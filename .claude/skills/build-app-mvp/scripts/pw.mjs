@@ -56,3 +56,25 @@ export async function lowerKeyboard(page, height) {
   await page.setViewportSize({ width, height });
   await page.waitForTimeout(600);
 }
+// Everything drawn outside the box that should hold it: in each open dialog, a visible element whose rect runs past the
+// dialog's card (or the screen) with no scroller between them clipping it. An empty list means nothing spills.
+export async function findSpills(page) {
+  return page.evaluate(() => {
+    const clips = (el) => getComputedStyle(el).overflowY !== 'visible' || getComputedStyle(el).overflowX !== 'visible';
+    const boxes = [...document.querySelectorAll('[role="dialog"]')].filter((d) => d.getBoundingClientRect().height > 0);
+    return boxes.flatMap((dialog) => {
+      const card = [dialog, ...dialog.querySelectorAll('*')].find((el) => getComputedStyle(el).maxHeight !== 'none') ?? dialog;
+      const edge = card.getBoundingClientRect();
+      const limit = { top: Math.max(edge.top, 0), bottom: Math.min(edge.bottom, window.innerHeight) };
+      return [...card.querySelectorAll('*')].flatMap((el) => {
+        const r = el.getBoundingClientRect();
+        if (r.height === 0 || r.width === 0 || getComputedStyle(el).visibility === 'hidden') return [];
+        if (getComputedStyle(el).position === 'fixed') return [];
+        const isPast = r.bottom > limit.bottom + 1 || r.top < limit.top - 1;
+        if (!isPast) return [];
+        const clipped = (() => { for (let p = el.parentElement; p && p !== card.parentElement; p = p.parentElement) { if (clips(p)) return true; } return false; })();
+        return clipped ? [] : [`${el.tagName.toLowerCase()} "${(el.textContent ?? '').trim().slice(0, 40)}" ${Math.round(r.top)}–${Math.round(r.bottom)} past ${Math.round(limit.top)}–${Math.round(limit.bottom)}`];
+      });
+    });
+  });
+}
