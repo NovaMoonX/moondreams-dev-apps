@@ -917,7 +917,7 @@ const paymentRows = (dueDays: number[]) =>
   );
 }
 
-// A cost payment's charges: any account, nearest amount first, nothing already held.
+// A cost payment's charges: any account, up to two months early, nearest amount first, nothing already held.
 {
   const payment = { dueOn: at(-1), totalCents: 10_000 };
   const list = rankCostChargeCandidates({
@@ -930,7 +930,8 @@ const paymentRows = (dueDays: number[]) =>
         accountId: 'other',
         paidByCardId: null,
       }),
-      charge('too-early', 10_000, at(-8)),
+      charge('early-deposit', 10_000, at(-40)),
+      charge('too-early', 10_000, at(-62)),
       charge('too-late', 10_000, at(10)),
       charge('pending', 10_000, at(-1), { status: 'pending' }),
       charge('history', 10_000, at(-1)),
@@ -950,6 +951,7 @@ const paymentRows = (dueDays: number[]) =>
   assert.deepEqual(list, [
     'on-time-exact',
     'late-exact',
+    'early-deposit',
     'placed',
     'close',
     'far-amount',

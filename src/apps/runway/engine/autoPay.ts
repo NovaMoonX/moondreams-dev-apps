@@ -405,7 +405,7 @@ export function rankCostChargeCandidates(input: {
   isLinkHistory: (purchase: OpenPurchase) => boolean;
 }): OpenPurchase[] {
   const { payment } = input;
-  const from = addUtcDays(payment.dueOn, -AUTO_PAY_DAYS.pickDaysBefore);
+  const from = addUtcDays(payment.dueOn, -AUTO_PAY_DAYS.costPickDaysBefore);
   const to = addUtcDays(payment.dueOn, AUTO_PAY_DAYS.pickDaysAfter);
   const result = [
     ...new Map(

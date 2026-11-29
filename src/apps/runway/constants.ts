@@ -2845,7 +2845,8 @@ export const PURCHASE_COST_WORDS = {
   chargeTitle: (cost: string) => `Which charge was ${cost}?`,
   chargeSub: (due: string) =>
     `The ${due} payment\u00A0· pick the charge from your bank`,
-  chargeEmpty: (due: string) => `No charge near ${due} yet`,
+  chargeEmpty: (due: string) =>
+    `No charge yet in the two months before ${due}`,
   chargeSearch: 'Search charges',
   notInYet: 'Not in yet? Add it and we’ll match it',
   waitingForBank:

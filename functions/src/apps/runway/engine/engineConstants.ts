@@ -249,6 +249,8 @@ export const AUTO_PAY_DAYS = {
   /** The picker looks this far before and after the due day. */
   pickDaysBefore: 5,
   pickDaysAfter: 10,
+  /** A Horizon cost is often paid well ahead (a deposit), so its picker looks this far before the due day. */
+  costPickDaysBefore: 60,
   /** A question about a payment stops being asked this many days after it was due. */
   askDays: 45,
   /** "Not here yet" hides a payment's question for this many days, on this device. */
