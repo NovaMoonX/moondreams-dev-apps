@@ -7,6 +7,7 @@ import DebugDetails from '@/components/DebugDetails';
 import FormSheet from '@/components/FormSheet';
 import ModalFooterActions from '@/components/ModalFooterActions';
 import { useAppSelector } from '@/store';
+import { SALE_PAGE_PATH } from '@apps/going-once/constants';
 import { toCsvFile } from '@/utils/csvUtils';
 import { shareOrDownloadFiles } from '@/utils/fileUtils';
 import {
@@ -40,14 +41,24 @@ function MarketplaceCsvSheet({
 }: MarketplaceCsvSheetProps) {
   const items = useAppSelector((state) => selectItems(state, saleId));
   const bundles = useAppSelector((state) => selectBundles(state, saleId));
-  const saleName = useAppSelector(
-    (state) => selectSaleById(state, saleId)?.name ?? '',
-  );
+  const sale = useAppSelector((state) => selectSaleById(state, saleId));
+  const saleName = sale?.name ?? '';
+  const [openedAt] = useState(() => Date.now());
   const [outcome, setOutcome] = useState<string | null>(null);
   const [failure, setFailure] = useState<Error | null>(null);
   const [savedKey, setSavedKey] = useState<string | null>(null);
   const things = getMarketplaceThings(items, bundles);
-  const sheets = toMarketplaceSheets(things);
+  const sheets =
+    sale === null
+      ? []
+      : toMarketplaceSheets(things, {
+          sale,
+          salePageUrl:
+            sale.publicLinkId === null
+              ? null
+              : `${window.location.origin}${SALE_PAGE_PATH}${sale.publicLinkId}`,
+          now: openedAt,
+        });
   const sheetsKey = JSON.stringify(sheets);
   const isSaved = savedKey === sheetsKey;
   const { noCategory, noCondition, wellUsed, withCents } =
@@ -59,6 +70,8 @@ function MarketplaceCsvSheet({
       `${plural(wellUsed, 'Well used thing goes', 'Well used things go')} in as Used - Fair.`,
     noCategory > 0 &&
       `${plural(noCategory, 'thing has', 'things have')} no category: Facebook will suggest one.`,
+    sale?.publicLinkId === null &&
+      'Your sale’s link is off, so the listings won’t link back to it.',
     withCents > 0 &&
       `${plural(withCents, 'price rounds', 'prices round')} to the whole dollar.`,
   ].filter((line) => line !== false);

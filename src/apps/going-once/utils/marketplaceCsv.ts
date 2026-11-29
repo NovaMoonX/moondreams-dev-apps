@@ -1,5 +1,11 @@
 import type { CsvCell } from '@/utils/csvUtils';
-import type { Bundle, Item, ItemCondition } from '@apps/going-once/types';
+import { formatDayRuns } from '@/utils/dayRunUtils';
+import type {
+  Bundle,
+  Item,
+  ItemCondition,
+  Sale,
+} from '@apps/going-once/types';
 import { getBundleParts, isSoloLocked } from '@apps/going-once/utils/bundles';
 import {
   formatShownOriginalPrice,
@@ -8,6 +14,9 @@ import {
   isListable,
   sortItems,
 } from '@apps/going-once/utils/listing';
+import { formatHousehold } from '@apps/going-once/utils/household';
+import { formatPaymentMethods } from '@apps/going-once/utils/paymentMethods';
+import { getUpcomingDays } from '@apps/going-once/utils/pickupDays';
 
 /** Facebook takes this many listings per bulk upload file. */
 export const MARKETPLACE_ROWS_PER_FILE = 50;
@@ -73,28 +82,87 @@ export function getMarketplaceCaveats(things: Item[]) {
   };
 }
 
-/** The listing's description: brand or model, size and a shown original price, then the thing's own description. Only what buyers already see. */
-function toDescription(item: Item): string {
-  const lines = [
+/** What the description says about the sale around the thing: only what the public page already shows. */
+export interface MarketplaceSaleContext {
+  sale: Pick<
+    Sale,
+    | 'name'
+    | 'pickupArea'
+    | 'buyerNote'
+    | 'paymentMethods'
+    | 'pickupDays'
+    | 'household'
+    | 'timeZone'
+  >;
+  /** The public page's address up to the thing's id ("https://…/going-once/s/abc"), or `null` while the page is off. */
+  salePageUrl: string | null;
+  now: number;
+}
+
+const toStoreUrl = (value: string | null) =>
+  value !== null && /^https?:\/\/\S+$/i.test(value.trim())
+    ? value.trim()
+    : null;
+
+const joinBlocks = (blocks: string[]) =>
+  blocks.filter((block) => block !== '').join('\n\n');
+
+/** The sale's details buyers see on its page, one per line: where, when, how to pay and the home. */
+function getSaleLines({ sale, now }: MarketplaceSaleContext): string[] {
+  const days = getUpcomingDays(sale.pickupDays, now, sale.timeZone);
+  return [
+    sale.pickupArea === null ? '' : `Pickup in ${sale.pickupArea}`,
+    days.length === 0 ? '' : `Pickups ${formatDayRuns(days)}`,
+    sale.paymentMethods.length === 0
+      ? ''
+      : `Pay with ${formatPaymentMethods(sale.paymentMethods)}`,
+    formatHousehold(sale.household) ?? '',
+  ].filter((line) => line !== '');
+}
+
+/**
+ * The listing's description: the sale's details, the thing's details and its own description, the store's link when
+ * shown, the sale's note, and last the thing's public page. Only what buyers already see; the thing's own description
+ * gives way when it runs past Facebook's limit, so the link at the end always fits.
+ */
+function toDescription(item: Item, context: MarketplaceSaleContext): string {
+  const details = [
     ...getListingDetailLines(item),
     formatShownOriginalPrice(item) ?? '',
   ].filter((line) => line !== '');
-  return [lines.join('\n'), item.description?.trim() ?? '']
-    .filter((block) => block !== '')
-    .join('\n\n')
-    .slice(0, MAX_DESCRIPTION);
+  const storeUrl = item.showBoughtUrl ? toStoreUrl(item.boughtUrl) : null;
+  const { sale, salePageUrl } = context;
+  const head = joinBlocks([getSaleLines(context).join('\n'), details.join('\n')]);
+  const tail = joinBlocks([
+    storeUrl === null ? '' : `From the store: ${storeUrl}`,
+    sale.buyerNote?.trim() ?? '',
+    salePageUrl === null
+      ? ''
+      : `Part of ${sale.name}. See this and more for sale: ${salePageUrl}/${item.id}`,
+  ]);
+  const own = item.description?.trim() ?? '';
+  const room = MAX_DESCRIPTION - head.length - tail.length - 4;
+  return joinBlocks([head, own.slice(0, Math.max(0, room)), tail]).slice(
+    0,
+    MAX_DESCRIPTION,
+  );
 }
 
-const toRow = (item: Item): CsvCell[] => [
-  getItemName(item).slice(0, MAX_TITLE),
-  Math.round((item.askingPriceCents ?? 0) / 100),
-  item.condition === null ? null : MARKETPLACE_CONDITIONS[item.condition],
-  toDescription(item),
-  item.category,
-];
+const toRow =
+  (context: MarketplaceSaleContext) =>
+  (item: Item): CsvCell[] => [
+    getItemName(item).slice(0, MAX_TITLE),
+    Math.round((item.askingPriceCents ?? 0) / 100),
+    item.condition === null ? null : MARKETPLACE_CONDITIONS[item.condition],
+    toDescription(item, context),
+    item.category,
+  ];
 
 /** The things in files of at most 50, each in Facebook's template layout. */
-export function toMarketplaceSheets(things: Item[]): CsvCell[][][] {
+export function toMarketplaceSheets(
+  things: Item[],
+  context: MarketplaceSaleContext,
+): CsvCell[][][] {
   const fileCount = Math.ceil(things.length / MARKETPLACE_ROWS_PER_FILE);
   return Array.from({ length: fileCount }, (_, index) => [
     ...TEMPLATE_HEAD,
@@ -103,7 +171,7 @@ export function toMarketplaceSheets(things: Item[]): CsvCell[][][] {
         index * MARKETPLACE_ROWS_PER_FILE,
         (index + 1) * MARKETPLACE_ROWS_PER_FILE,
       )
-      .map(toRow),
+      .map(toRow(context)),
   ]);
 }
 
