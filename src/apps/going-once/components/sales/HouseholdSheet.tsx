@@ -87,7 +87,8 @@ function HouseholdSheet({ saleId, value, onClose }: HouseholdSheetProps) {
     <FormSheet isOpen onClose={requestClose} title='Your home'>
       <div className='space-y-3 pb-4'>
         <p className='text-muted-foreground text-sm text-pretty'>
-          Only this sale. New sales start from your answers when you start them.
+          Changes only this sale. Your next sale starts from the answers you
+          gave in Start a sale. Tap an answer again to clear it.
         </p>
         <HouseholdQuestions value={draft} onChange={setDraft} />
         {failure !== null && (

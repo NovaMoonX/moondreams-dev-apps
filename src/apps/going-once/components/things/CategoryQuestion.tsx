@@ -40,8 +40,10 @@ function CategorySheet({ onPick, onClose }: CategorySheetProps) {
     };
   }, []);
 
-  const results =
-    categories === null ? [] : searchCategories(categories, query);
+  const { results, total } =
+    categories === null
+      ? { results: [], total: 0 }
+      : searchCategories(categories, query);
   const getStatus = () => {
     if (failure !== null)
       return "The categories didn't load. Check your connection and try again.";
@@ -49,6 +51,8 @@ function CategorySheet({ onPick, onClose }: CategorySheetProps) {
     if (query.trim() === '') return 'Type what it is, like “sofa” or “bike”.';
     if (results.length === 0)
       return 'No category matches that. Try another word.';
+    if (total > results.length)
+      return `Showing ${results.length} of ${total}. Add a word to narrow it.`;
     return null;
   };
   const status = getStatus();

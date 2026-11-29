@@ -31,6 +31,7 @@ import type { SaleHousehold } from '@apps/going-once/types';
 import { toHousehold } from '@apps/going-once/store/listeners/toSale';
 import {
   EMPTY_HOUSEHOLD,
+  hasHouseholdAnswer,
   isSameHousehold,
 } from '@apps/going-once/utils/household';
 
@@ -231,7 +232,9 @@ function SaleFormSheet({
             onChange={setChangedHousehold}
           />
           <p className='text-muted-foreground text-xs text-pretty'>
-            Buyers see this. We&apos;ll remember it for your next sale.
+            {changedHousehold === null && hasHouseholdAnswer(householdDefaults)
+              ? 'From your last sale. Change anything that’s different. Buyers see this.'
+              : 'Buyers see this. We’ll remember it for your next sale. Tap an answer again to clear it.'}
           </p>
         </div>
 

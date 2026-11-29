@@ -6,8 +6,8 @@ const petsPart = (
 ): string[] => {
   if (hasCats === true || hasDogs === true)
     return [
-      hasCats === true ? 'Cats in the home' : null,
-      hasDogs === true ? 'Dogs in the home' : null,
+      hasCats === null ? null : hasCats ? 'Cats in the home' : 'No cats',
+      hasDogs === null ? null : hasDogs ? 'Dogs in the home' : 'No dogs',
     ].filter((part): part is string => part !== null);
   if (hasCats === false && hasDogs === false) return ['No pets'];
   if (hasCats === false) return ['No cats'];
