@@ -141,6 +141,8 @@ export interface Item {
   description: string | null;
   brandModel: string | null;
   size: string | null;
+  /** Private: a Facebook Marketplace category, its levels joined by `//`. */
+  category: string | null;
   /** Private unless `showOriginalPrice`. */
   originalPriceCents: number | null;
   showOriginalPrice: boolean;

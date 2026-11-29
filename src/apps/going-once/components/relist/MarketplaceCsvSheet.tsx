@@ -50,12 +50,15 @@ function MarketplaceCsvSheet({
   const sheets = toMarketplaceSheets(things);
   const sheetsKey = JSON.stringify(sheets);
   const isSaved = savedKey === sheetsKey;
-  const { noCondition, wellUsed, withCents } = getMarketplaceCaveats(things);
+  const { noCategory, noCondition, wellUsed, withCents } =
+    getMarketplaceCaveats(things);
   const caveats = [
     noCondition > 0 &&
       `${plural(noCondition, 'thing needs', 'things need')} a condition picked on Facebook.`,
     wellUsed > 0 &&
       `${plural(wellUsed, 'Well used thing goes', 'Well used things go')} in as Used - Fair.`,
+    noCategory > 0 &&
+      `${plural(noCategory, 'thing has', 'things have')} no category: Facebook will suggest one.`,
     withCents > 0 &&
       `${plural(withCents, 'price rounds', 'prices round')} to the whole dollar.`,
   ].filter((line) => line !== false);

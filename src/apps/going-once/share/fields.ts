@@ -94,6 +94,7 @@ const ITEM_FIELDS = {
   description: 'notUseful',
   brandModel: 'notUseful',
   size: 'notUseful',
+  category: 'notUseful',
   originalPriceCents: 'never',
   showOriginalPrice: 'notUseful',
   boughtFrom: 'never',
