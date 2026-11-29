@@ -84,6 +84,8 @@ interface EffectPreviewProps {
   };
   /** What the change does to how far the plan holds, when the form has already worked it out. */
   holds?: { blocks: HoldsBlock[]; isSame: boolean } | null;
+  /** Leaves out the standing "still comes up short" warning, for a change that does not touch the shortfall. */
+  isStandingQuiet?: boolean;
 }
 
 interface EffectEntry {
@@ -248,6 +250,7 @@ function EffectPreview({
   lead = null,
   holds,
   shortNote,
+  isStandingQuiet = false,
 }: EffectPreviewProps) {
   const today = todayAsUtcDate();
   const items = useAppSelector((state) => state.runway.items);
@@ -571,6 +574,7 @@ function EffectPreview({
       ? holdsText.blocks.filter(
           (block) =>
             (describeLead === undefined || block.tone === 'warning') &&
+            !(isStandingQuiet && block.isStanding === true) &&
             !(
               block.isStanding === true &&
               shortText !== null &&

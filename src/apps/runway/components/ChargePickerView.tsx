@@ -29,11 +29,14 @@ import type { DateOnly, OpenPurchase } from '@apps/runway/types';
 import { getCardName } from '@apps/runway/utils/cardText';
 
 interface ChargeListProps {
-  title: string;
+  /** Left out where the sheet around the list already names the question. */
+  title?: string;
   candidates: readonly OpenPurchase[];
   emptyText: string;
   searchPlaceholder: string;
   getMatchWord: (purchase: OpenPurchase) => string | null;
+  /** Says where a charge sits now, under its name. */
+  getWhere?: (purchase: OpenPurchase) => string | null;
   /** Resolves true once the charge is picked. */
   onPick: (purchase: OpenPurchase) => Promise<boolean>;
   onDone: () => void;
@@ -50,6 +53,7 @@ export function ChargeList({
   emptyText,
   searchPlaceholder,
   getMatchWord,
+  getWhere,
   onPick,
   onDone,
   lead,
@@ -93,7 +97,7 @@ export function ChargeList({
 
   return (
     <div className='flex flex-col gap-4'>
-      <ActionTitle>{title}</ActionTitle>
+      {title !== undefined && <ActionTitle>{title}</ActionTitle>}
       {candidates.length >= RUNWAY_SEARCH_THRESHOLD && (
         <SearchInput
           value={query}
@@ -110,10 +114,15 @@ export function ChargeList({
             <ItemRow
               key={purchase.id}
               name={getName(purchase)}
-              detail={AUTO_PAY_WORDS.pickRow(
-                formatDateOrdinalUTC(purchase.date),
-                isOneSource ? null : getSource(purchase),
-              )}
+              detail={[
+                AUTO_PAY_WORDS.pickRow(
+                  formatDateOrdinalUTC(purchase.date),
+                  isOneSource ? null : getSource(purchase),
+                ),
+                getWhere?.(purchase) ?? null,
+              ]
+                .filter((part) => part !== null)
+                .join(' · ')}
               figure={formatCents(purchase.amountCents)}
               figureWord={getMatchWord(purchase)}
               isAction

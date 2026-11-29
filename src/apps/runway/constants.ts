@@ -629,9 +629,11 @@ export const HORIZON_WORDS = {
   putPayTitle: (name: string) => `Put money from a pay toward ${name}`,
   putPayWhich: 'Which pay',
   putPayPicks: 'Coming pays',
-  putPayDay: (source: string | null, date: string) =>
-    source === null ? date : `${source}, ${date}`,
-  putPayEmpty: 'Put it from this pay',
+  putPayChoice: (date: string, source: string | null, amount: string) =>
+    [date, source, amount].filter((part) => part !== null).join(' · '),
+  putPayNoRoomTag: 'No room',
+  putPayShowAll: 'Show all pays',
+  putPayEmpty: 'Put it in',
   putPayNone:
     'No pays are coming up yet, so there is nothing to put toward it.',
   putPayAmount: 'Amount from this pay',
@@ -640,11 +642,16 @@ export const HORIZON_WORDS = {
   putPayNeedsDay: 'Pick which pay it comes from.',
   putPayNeedsAmount: 'Enter how much this pay puts toward it.',
   putPayUnchanged: 'This pay already puts that in.',
-  putPayAction: (amount: string) => `Put ${amount} from this pay`,
-  putPayRemove: 'Take it off this pay',
-  putPayComingPart: (amount: string, date: string) => `${amount} on ${date}`,
-  putPayComing: (parts: string) =>
-    `Coming from your pays, on top of its costs: ${parts}.`,
+  putPayNoRoom: (name: string) => `That pay has no room for ${name}.`,
+  putPayPartialNote: (room: string, asked: string) =>
+    `That pay only has room for ${room} of the ${asked}.`,
+  putPayAction: (amount: string) => `Put ${amount} in`,
+  putPayRemove: 'Take it off',
+  putPayTakeOff: 'Take it off this pay',
+  putPayTakeOffSub: (name: string) =>
+    `${name} stops getting extra from this pay`,
+  putPayComingPart: (amount: string, date: string) => `${amount} \u00B7 ${date}`,
+  putPayFact: (parts: string) => `From pays: ${parts}`,
   putPaySummary: (item: string, cents: string, date: string) =>
     `${item}: the ${date} pay puts ${cents} toward it, on top of its costs.`,
   putPayRemovedSummary: (item: string, date: string) =>
@@ -2639,7 +2646,7 @@ export const PAY_ITEMS_WORDS = {
   add: 'Add to this pay',
   addTitle: (pay: string) => `What should come out of ${pay}?`,
   addNone: 'Every bill, envelope and goal that can is already here.',
-  addSearch: 'Search bills, envelopes, goals and Horizon items',
+  addSearch: 'Search what comes out of this pay',
   dayTitle: (name: string) => `Which pay should ${name} come out of?`,
   dayBodyMonthly: 'Only out of the pay on that day',
   dayBodyPay: 'Out of every pay it makes',
@@ -2653,7 +2660,7 @@ export const PAY_ITEMS_WORDS = {
   horizon: 'Horizon',
   horizonPuts: 'Put toward Horizon items',
   horizonRowDetail: (amount: string, date: string) =>
-    `${amount} from the ${date} pay, on top of its costs`,
+    `${amount} \u00B7 ${date} pay`,
 } as const;
 
 export const PAID_HISTORY_WORDS = {
@@ -2770,6 +2777,7 @@ export const COST_PAID_WORDS = {
   givesBackFree: (amount: string) => `${amount} goes back to Free to Spend`,
   purchaseRemoved: 'the purchase is removed from Spend',
   purchaseKept: 'the charge stays in Spend',
+  purchaseHome: 'the charge goes back to Needs a home',
   confirmMark: (
     cost: string,
     totalCents: string,
@@ -2876,15 +2884,25 @@ export const PURCHASE_COST_WORDS = {
   whichCostTitle: 'Which cost did it pay?',
   whichCostSub: (item: string) => `Linked to ${item}`,
   noneSub: (item: string) => `Lowers what ${item} has left; marks no cost paid`,
-  chargeTitle: (cost: string) => `Which charge was ${cost}?`,
-  chargeSub: (due: string) =>
-    `The ${due} payment\u00A0· pick the charge from your bank`,
-  chargeEmpty: (due: string) =>
-    `No charge yet in the two months before ${due}`,
+  chargeTitle: (cost: string) => `Pick the charge for ${cost}`,
+  chargeSub: (due: string) => `The ${due} payment`,
+  chargeEmpty: 'No charge from your bank yet that could be this one',
   chargeSearch: 'Search charges',
-  notInYet: 'Not in yet? Add it and we’ll match it',
-  waitingForBank:
-    'Not from your bank yet. It links up on its own when your bank sends the charge.',
+  chargeInHome: 'In Needs a home',
+  chargeIn: (place: string) => `In ${place}`,
+  closestMatch: 'Closest match',
+  notInYet: 'Not here yet? Add it',
+  differentTitle: 'Different amount',
+  differentText: (charge: string, cost: string, total: string) =>
+    `This charge is ${charge}; ${cost} is ${total}.`,
+  differentConfirm: (charge: string) => `Mark paid at ${charge}`,
+  differentCancel: 'Pick another',
+  waitingForBank: 'Waiting for your bank’s charge',
+  addedWaiting: (cost: string, amount: string, item: string) =>
+    `Added ${cost}, ${amount} from ${item}, waiting for your bank’s charge`,
+  waitingShort: 'waiting for your bank',
+  waitingMark: 'Waiting for bank',
+  fromLabel: 'From',
   takeBackChargeText: (amount: string, date: string, gives: string | null) =>
     `The ${amount} charge on ${date} goes back to Needs a home.${gives === null ? '' : ` ${gives}.`} It stays in History.`,
   forPayment: (due: string) => `For the ${due} payment`,
@@ -5158,6 +5176,7 @@ export const NEEDS_HOME_WORDS = {
   whichTitle: 'Which envelope?',
   sendHere: 'Send it here',
   otherEnvelope: 'Another envelope',
+  otherEnvelopeHorizon: 'Another envelope or Horizon item',
   chooseEnvelope: 'Choose an envelope',
   chooseEnvelopeSub: 'From all your envelopes',
   chooseEnvelopeHorizonSub: 'From all your envelopes and your horizon',

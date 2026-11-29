@@ -467,9 +467,15 @@ function CostSheet({
             formatDateOrdinalUTC(entry.paidOn),
             formatCents(entry.amountCents),
           );
-    return isRepeat
+    const isWaiting =
+      isLink &&
+      purchases.find(({ id }) => id === entry.purchaseId)?.source === 'manual';
+    const dated = isRepeat
       ? `${row}\u00A0· ${PURCHASE_COST_WORDS.paidFor(formatDateOrdinalUTC(entry.dueOn))}`
       : row;
+    return isWaiting
+      ? `${dated}\u00A0· ${PURCHASE_COST_WORDS.waitingShort}`
+      : dated;
   };
 
   const getBoughtLine = (entry: CostPaidEntry) => {

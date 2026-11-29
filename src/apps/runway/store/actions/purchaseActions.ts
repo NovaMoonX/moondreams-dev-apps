@@ -32,6 +32,7 @@ import {
 } from '@apps/runway/engine/purchases';
 import { createSealedReader } from '@lib/security';
 import { openJson, sealJson } from '@apps/runway/security';
+import { getMovedMark } from '@apps/runway/utils/costMarkMove';
 import { markLedgerWrite } from '@apps/runway/store/actions/closingActions';
 import { setLinesDone } from '@apps/runway/store/actions/moveActions';
 import { getMoveLineId } from '@apps/runway/store/selectors/moveSelectors';
@@ -304,11 +305,6 @@ export async function addPurchase(
     );
 
     const now = Date.now();
-    markLedgerWrite(transaction, uid, plan, [
-      input.date,
-      ...(cost === null ? [] : [cost.ref.dueOn]),
-    ]);
-    setNewExpense(transaction, uid, input, expenseSealed, now);
     const paid = await setCostMark(
       transaction,
       uid,
@@ -317,6 +313,11 @@ export async function addPurchase(
       markPayload,
       markSealed,
     );
+    markLedgerWrite(transaction, uid, plan, [
+      input.date,
+      ...(cost === null ? [] : [cost.ref.dueOn]),
+    ]);
+    setNewExpense(transaction, uid, input, expenseSealed, now);
     transaction.set(purchaseRef(uid, id), {
       id,
       date: input.date,
@@ -788,6 +789,7 @@ export async function assignChargeToCost(
   summary: string,
 ): Promise<ChargeOnCost> {
   if (
+    previous.status === 'pending' ||
     previous.amountCents <= 0 ||
     previous.pairedWithId !== null ||
     previous.incomeDayId !== null ||
@@ -834,7 +836,6 @@ export async function assignChargeToCost(
       false,
       previous.source === 'link',
     );
-    markLedgerWrite(transaction, uid, plan, [previous.date, cost.ref.dueOn]);
     const written = await setCostMark(
       transaction,
       uid,
@@ -843,6 +844,7 @@ export async function assignChargeToCost(
       markPayload,
       markSealed,
     );
+    markLedgerWrite(transaction, uid, plan, [previous.date, cost.ref.dueOn]);
     transaction.update(purchaseRef(uid, previous.id), {
       needsHome: false,
       updatedAt: now,
@@ -911,7 +913,7 @@ export async function unassignChargeFromCost(
       getCostPaidChange(
         encryption,
         paid,
-        { ...names, keepsPurchase: true },
+        { ...names, keepsPurchase: before.needsHome ? 'home' : true },
         true,
       ),
       finished
@@ -1607,25 +1609,12 @@ async function planMarkMove(
   uid: string,
   encryption: RunwayEncryption,
   from: Pick<OpenPurchase, 'id' | 'costRef'>,
-  to: { purchaseId: string; amountCents: Cents },
+  to: { purchaseId: string; amountCents: Cents; date: DateOnly },
 ): Promise<((transaction: Transaction) => Promise<() => void>) | null> {
   const live = await findLiveCostMark(uid, encryption, from);
   if (live === null) return null;
   const { paid, index } = live;
-  const moved: CostPaidSealed = {
-    costId: paid.costId,
-    dueOn: paid.dueOn,
-    amountCents: to.amountCents,
-    paidOn: paid.paidOn,
-    fromFreeCents: Math.max(
-      0,
-      paid.fromFreeCents + to.amountCents - paid.amountCents,
-    ),
-    mark: paid.mark,
-    purchaseId: to.purchaseId,
-    fromGoalCents: paid.fromGoalCents,
-    goalId: paid.goalId,
-  };
+  const moved = getMovedMark(paid, to);
   const [unmarkSealed, movedSealed] = await Promise.all([
     sealCostUnmark(encryption, paid),
     sealJson(moved, encryption),
@@ -1678,7 +1667,15 @@ export async function mergeBankPurchase(
   typed: OpenPurchase,
   summary: string,
 ): Promise<MergedPurchase> {
+  if ((bank.costRef ?? null) !== null || (bank.billRef ?? null) !== null) {
+    throw new Error(SPEND_WORDS.changedElsewhere);
+  }
   const lines = repriceTyped(typed, bank.amountCents);
+  const moveMark = await planMarkMove(uid, encryption, typed, {
+    purchaseId: bank.id,
+    amountCents: bank.amountCents,
+    date: bank.date,
+  });
   const typedMerchant = typed.merchant?.trim() || null;
   const [sealed, changeSealed, images] = await Promise.all([
     sealJson(
@@ -1697,6 +1694,7 @@ export async function mergeBankPurchase(
         lines,
         paidByCardId: bank.paidByCardId ?? null,
         notSameAs: null,
+        costRef: moveMark === null ? null : (typed.costRef ?? null),
       } satisfies PurchaseSealed,
       encryption,
     ),
@@ -1705,10 +1703,6 @@ export async function mergeBankPurchase(
   ]);
   const changeId = generateUuid();
   const now = Math.max(Date.now(), bank.updatedAt + 1);
-  const moveMark = await planMarkMove(uid, encryption, typed, {
-    purchaseId: bank.id,
-    amountCents: bank.amountCents,
-  });
 
   await runHeldTransaction(uid, async (transaction) => {
     await readUnchanged(transaction, uid, bank);
@@ -1839,7 +1833,11 @@ export async function splitBankPurchase(
     uid,
     encryption,
     { id: bank.id, costRef: typed.costRef ?? null },
-    { purchaseId: typed.id, amountCents: typed.amountCents },
+    {
+      purchaseId: typed.id,
+      amountCents: typed.amountCents,
+      date: typed.date,
+    },
   );
 
   await runHeldTransaction(uid, async (transaction) => {

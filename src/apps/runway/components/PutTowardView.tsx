@@ -150,10 +150,6 @@ function PutTowardView({
         itemId={itemId}
         name={name}
         days={comingDays}
-        isNamingSource={
-          new Set(comingDays.map((entry) => entry.sourceId ?? entry.payLineId))
-            .size > 1
-        }
         initialCents={cents}
         onBack={() => setPick(null)}
         onDone={onBack}

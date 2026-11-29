@@ -922,6 +922,7 @@ const paymentRows = (dueDays: number[]) =>
   const payment = { dueOn: at(-1), totalCents: 10_000 };
   const list = rankCostChargeCandidates({
     payment,
+    today,
     purchases: [
       charge('far-amount', 25_000, at(-1)),
       charge('late-exact', 10_000, at(3)),
@@ -956,6 +957,25 @@ const paymentRows = (dueDays: number[]) =>
     'close',
     'far-amount',
   ]);
+}
+
+// A charge from today counts for a cost due months ahead, a bank move never does.
+{
+  const later = { dueOn: at(90), totalCents: 10_000 };
+  const list = rankCostChargeCandidates({
+    payment: later,
+    today,
+    purchases: [
+      charge('two-days-ago', 10_000, at(-2)),
+      charge('today', 10_000, at(0)),
+      charge('transfer', 10_000, at(-1), {
+        category: 'TRANSFER_OUT_ACCOUNT_TRANSFER',
+      }),
+      charge('too-old', 10_000, at(-70)),
+    ],
+    isLinkHistory: () => false,
+  }).map((purchase) => purchase.id);
+  assert.deepEqual(list, ['today', 'two-days-ago']);
 }
 
 // A charge's likeliest cost payments: nearest amount, then nearest day.

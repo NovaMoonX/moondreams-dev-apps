@@ -237,8 +237,8 @@ export interface CostPaidNames {
   cost: string;
   /** The linked goal's name when it paid part of the payment. */
   goal?: string | null;
-  /** True when taking the payment back leaves its purchase in Spend (a bank or emailed charge). */
-  keepsPurchase?: boolean;
+  /** True when taking the payment back leaves its purchase in Spend (a bank or emailed charge); 'home' when it goes back to Needs a home. */
+  keepsPurchase?: boolean | 'home';
 }
 
 export type WrittenCostPaid = {

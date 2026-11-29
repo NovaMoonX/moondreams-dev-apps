@@ -343,6 +343,7 @@ function PurchaseScreen({
     (isPlaceable || isPlacedByHand) &&
     isTrackingLevel(level) &&
     lostPair === null &&
+    (purchase.costRef ?? null) === null &&
     canOfferRule(purchase);
   const merchantRule =
     canMakeRule && merchantKey !== null

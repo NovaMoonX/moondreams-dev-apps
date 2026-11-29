@@ -1,13 +1,18 @@
-import { useDeferredValue, useState } from 'react';
+import { useDeferredValue, useMemo, useState } from 'react';
 
 import { Button } from '@moondreamsdev/dreamer-ui/components';
 import { useToast } from '@moondreamsdev/dreamer-ui/hooks';
+import { join } from '@moondreamsdev/dreamer-ui/utils';
+import { Check, X } from 'lucide-react';
 
+import ActionGroup from '@/components/ActionGroup';
+import ActionRow from '@/components/ActionRow';
 import AmountHero from '@/components/AmountHero';
 import BackLink from '@/components/BackLink';
 import ClearOfFooter from '@/components/ClearOfFooter';
 import ModalFooterActions from '@/components/ModalFooterActions';
-import { PillGroup, type PillOption } from '@/components/PillGroup';
+import DebugDetails from '@/components/DebugDetails';
+import ShowMoreButton from '@/components/ShowMoreButton';
 import { useAuth } from '@/hooks/useAuth';
 import { useValuesHidden } from '@/hooks/useValuesHidden';
 import { UNDO_WINDOW_MS } from '@/lib/undo';
@@ -23,6 +28,7 @@ import {
   ActionSection,
   ActionTitle,
 } from '@apps/runway/components/ActionSection';
+import { formatRange } from '@apps/runway/utils/rangeText';
 import EffectPreview from '@apps/runway/components/EffectPreview';
 import { useMaskedText } from '@apps/runway/hooks/useMaskedText';
 import {
@@ -33,9 +39,21 @@ import {
 import type { ComingDay } from '@apps/runway/engine/comingDays';
 import { getRunwayEncryption } from '@apps/runway/queries/runwayKeyQueries';
 import { saveHorizonFromPay } from '@apps/runway/store/actions/dayActions';
-import type { PreviewChange } from '@apps/runway/store/selectors/previewSelectors';
+import {
+  previewHorizonPut,
+  type PreviewChange,
+  type PreviewInputs,
+} from '@apps/runway/store/selectors/previewSelectors';
+import {
+  selectBillProgress,
+  selectDraftHeldByItem,
+  selectSettledKey,
+  selectStance,
+} from '@apps/runway/store/selectors/runwaySelectors';
+import { todayAsUtcDate } from '@apps/runway/engine/dates';
 
 const MAX_PAYS_SHOWN = 12;
+const PAYS_FIRST_SHOWN = 4;
 
 interface HorizonFromPayViewProps {
   itemId: string;
@@ -45,8 +63,6 @@ interface HorizonFromPayViewProps {
   initialDayKey?: string | null;
   /** An amount to start the field on; the person can change it. */
   initialCents?: number | null;
-  /** Said beside each pay when the pays come from more than one income. */
-  isNamingSource?: boolean;
   onBack: () => void;
   onDone: () => void;
 }
@@ -58,7 +74,6 @@ function HorizonFromPayView({
   days,
   initialDayKey = null,
   initialCents = null,
-  isNamingSource = false,
   onBack,
   onDone,
 }: HorizonFromPayViewProps) {
@@ -66,7 +81,7 @@ function HorizonFromPayView({
   const { addToast } = useToast();
   const mask = useMaskedText();
   const { isHidden } = useValuesHidden();
-  const shown = days.slice(0, MAX_PAYS_SHOWN);
+  const shown = useMemo(() => days.slice(0, MAX_PAYS_SHOWN), [days]);
   const [dayKey, setDayKey] = useState<string | null>(
     initialDayKey ?? (shown.length === 1 ? shown[0].dayKey : null),
   );
@@ -81,7 +96,17 @@ function HorizonFromPayView({
     initialCents === null || isHidden ? '' : centsToInputValue(initialCents),
   );
   const [isSaving, setIsSaving] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [isAllShown, setIsAllShown] = useState(false);
+  const [error, setError] = useState<{ line: string; raw: string } | null>(
+    null,
+  );
+  const items = useAppSelector((state) => state.runway.items);
+  const versions = useAppSelector((state) => state.runway.versions);
+  const openDays = useAppSelector((state) => state.runway.days);
+  const stance = useAppSelector(selectStance);
+  const heldByItem = useAppSelector(selectDraftHeldByItem);
+  const settledKey = useAppSelector(selectSettledKey);
+  const billProgress = useAppSelector(selectBillProgress);
 
   const parsed = parseMoneyToCents(amount);
   const target =
@@ -90,6 +115,54 @@ function HorizonFromPayView({
       : null;
   const current = previous ?? 0;
   const settledTarget = useDeferredValue(target);
+  const probeCents =
+    settledTarget !== null && settledTarget > 0 ? settledTarget : 1;
+  const roomByDay = useMemo(() => {
+    const inputs: PreviewInputs = {
+      items,
+      versions,
+      openDays,
+      stance,
+      today: todayAsUtcDate(),
+      heldByItem,
+      settledKey,
+      billProgress,
+    };
+    return Object.fromEntries(
+      shown.map((entry) => [
+        entry.dayKey,
+        previewHorizonPut(inputs, {
+          kind: 'dayHorizon',
+          day: {
+            dayKey: entry.dayKey,
+            payLineId: entry.payLineId,
+            sourceId: entry.sourceId,
+            on: entry.on,
+          },
+          itemId,
+          cents: probeCents,
+        }).putCents,
+      ]),
+    ) as Record<string, number>;
+  }, [
+    items,
+    versions,
+    openDays,
+    stance,
+    heldByItem,
+    settledKey,
+    billProgress,
+    shown,
+    itemId,
+    probeCents,
+  ]);
+  const room = day === null ? null : (roomByDay[day.dayKey] ?? null);
+  const isSettled = target === settledTarget;
+  const hasNoRoom = target !== null && target > 0 && isSettled && room === 0;
+  const putCents =
+    target !== null && target > 0 && isSettled && room !== null && room > 0
+      ? Math.min(target, room)
+      : target;
   const changeJson =
     day !== null && settledTarget !== null && settledTarget !== current
       ? JSON.stringify({
@@ -108,20 +181,28 @@ function HorizonFromPayView({
     if (day === null) return HORIZON_WORDS.putPayNeedsDay;
     if (target === null || (target === 0 && previous === undefined))
       return HORIZON_WORDS.putPayNeedsAmount;
+    if (hasNoRoom) return HORIZON_WORDS.putPayNoRoom(name);
     return target === current ? HORIZON_WORDS.putPayUnchanged : null;
   };
   const blocker = getBlocker();
 
-  const options: PillOption<string>[] = shown.map((entry) => ({
-    value: entry.dayKey,
-    label: HORIZON_WORDS.putPayDay(
-      isNamingSource ? (entry.sourceName ?? entry.payLineName) : null,
-      formatDateOrdinalUTC(entry.on),
-    ),
-  }));
+  const partialNote =
+    target !== null && putCents !== null && putCents > 0 && putCents < target
+      ? HORIZON_WORDS.putPayPartialNote(
+          formatCents(putCents),
+          formatCents(target),
+        )
+      : null;
+  const pickedIndex = shown.findIndex((entry) => entry.dayKey === dayKey);
+  const shownCount =
+    isAllShown || pickedIndex >= PAYS_FIRST_SHOWN
+      ? shown.length
+      : PAYS_FIRST_SHOWN;
 
-  const save = async () => {
-    if (!user || day === null || target === null || blocker !== null) return;
+  const save = async (takeOff = false) => {
+    const written = takeOff ? 0 : putCents;
+    if (!user || day === null || written === null) return;
+    if (!takeOff && blocker !== null) return;
     if (isSaving) return;
     setError(null);
     setIsSaving(true);
@@ -137,15 +218,15 @@ function HorizonFromPayView({
         cents > 0
           ? HORIZON_WORDS.putPaySummary(name, formatCents(cents), date)
           : HORIZON_WORDS.putPayRemovedSummary(name, date);
-      await saveHorizonFromPay(user.uid, encryption, dayRef, itemId, target, {
+      await saveHorizonFromPay(user.uid, encryption, dayRef, itemId, written, {
         itemId,
-        summary: summaryOf(target),
+        summary: summaryOf(written),
         note: null,
       });
       addToast({
         title: mask(
-          target > 0
-            ? HORIZON_WORDS.putPayDone(formatCents(target), name, date)
+          written > 0
+            ? HORIZON_WORDS.putPayDone(formatCents(written), name, date)
             : HORIZON_WORDS.putPayRemovedDone(name, date),
         ),
         type: 'success',
@@ -171,7 +252,10 @@ function HorizonFromPayView({
       });
       onDone();
     } catch (saveError) {
-      setError(getErrorMessage(saveError, PAY_SHARE_WORDS.saveFailed));
+      setError({
+        line: PAY_SHARE_WORDS.saveFailed,
+        raw: getErrorMessage(saveError, PAY_SHARE_WORDS.saveFailed),
+      });
     } finally {
       setIsSaving(false);
     }
@@ -189,12 +273,60 @@ function HorizonFromPayView({
         <>
           {shown.length > 1 && (
             <ActionSection caption={HORIZON_WORDS.putPayWhich}>
-              <PillGroup
-                label={HORIZON_WORDS.putPayPicks}
-                options={options}
-                value={dayKey}
-                onChange={setDayKey}
-              />
+              <ul
+                aria-label={HORIZON_WORDS.putPayPicks}
+                className='border-border bg-card divide-border divide-y overflow-hidden rounded-2xl border'
+              >
+                {shown.slice(0, shownCount).map((entry) => {
+                  const isChosen = entry.dayKey === dayKey;
+                  const isFull = roomByDay[entry.dayKey] === 0;
+                  return (
+                    <li key={entry.dayKey}>
+                      <Button
+                        type='button'
+                        variant='tertiary'
+                        aria-pressed={isChosen}
+                        className={join(
+                          'text-foreground! h-auto w-full justify-between gap-3 rounded-none px-3! py-2.5! text-left font-normal whitespace-normal',
+                          isChosen && 'bg-accent!',
+                        )}
+                        onClick={() => setDayKey(entry.dayKey)}
+                      >
+                        <span className='min-w-0 flex-1 text-[15px] break-words'>
+                          {mask(
+                            HORIZON_WORDS.putPayChoice(
+                              formatDateOrdinalUTC(entry.on),
+                              entry.payLineName,
+                              formatRange(entry.amount),
+                            ),
+                          )}
+                          {isFull && (
+                            <span className='text-muted-foreground'>
+                              {` \u00B7 ${HORIZON_WORDS.putPayNoRoomTag}`}
+                            </span>
+                          )}
+                        </span>
+                        <span
+                          aria-hidden='true'
+                          className={join(
+                            'grid size-5 shrink-0 place-items-center rounded-full border',
+                            isChosen
+                              ? 'border-primary bg-primary text-primary-foreground'
+                              : 'border-border',
+                          )}
+                        >
+                          {isChosen && <Check className='size-3.5' />}
+                        </span>
+                      </Button>
+                    </li>
+                  );
+                })}
+              </ul>
+              {shown.length > shownCount && (
+                <ShowMoreButton onClick={() => setIsAllShown(true)}>
+                  {HORIZON_WORDS.putPayShowAll}
+                </ShowMoreButton>
+              )}
             </ActionSection>
           )}
           <ClearOfFooter>
@@ -206,11 +338,33 @@ function HorizonFromPayView({
               hint={HORIZON_WORDS.putPayOnTop(name)}
             />
           </ClearOfFooter>
-          <EffectPreview changeJson={changeJson} />
+          <EffectPreview changeJson={changeJson} isStandingQuiet />
+          {previous !== undefined && previous > 0 && (
+            <ActionGroup>
+              <ActionRow
+                isGrouped
+                isDestructive
+                icon={<X />}
+                label={HORIZON_WORDS.putPayTakeOff}
+                subtitle={HORIZON_WORDS.putPayTakeOffSub(name)}
+                isDisabled={isSaving}
+                onClick={() => void save(true)}
+              />
+            </ActionGroup>
+          )}
         </>
       )}
       <ModalFooterActions
-        note={error ?? (shown.length === 0 ? null : blocker)}
+        note={
+          error !== null ? (
+            <>
+              <span>{error.line}</span>
+              <DebugDetails className='mt-2' message={error.raw} />
+            </>
+          ) : shown.length === 0 ? null : (
+            (blocker ?? partialNote)
+          )
+        }
         cancelAction={
           <Button
             type='button'
@@ -224,16 +378,18 @@ function HorizonFromPayView({
         rightActions={
           <Button
             type='button'
-            className='whitespace-nowrap max-sm:px-3'
+            className='min-w-0 flex-1 max-sm:px-3'
             loading={isSaving}
             disabled={isSaving || blocker !== null}
             onClick={() => void save()}
           >
-            {target === 0
-              ? HORIZON_WORDS.putPayRemove
-              : target === null
-                ? HORIZON_WORDS.putPayEmpty
-                : mask(HORIZON_WORDS.putPayAction(formatCents(target)))}
+            <span className='truncate'>
+              {target === 0
+                ? HORIZON_WORDS.putPayRemove
+                : putCents === null
+                  ? HORIZON_WORDS.putPayEmpty
+                  : mask(HORIZON_WORDS.putPayAction(formatCents(putCents)))}
+            </span>
           </Button>
         }
       />

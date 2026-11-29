@@ -1,11 +1,12 @@
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 
-import { useToast } from '@moondreamsdev/dreamer-ui/hooks';
+import { useActionModal, useToast } from '@moondreamsdev/dreamer-ui/hooks';
 
 import { useAuth } from '@/hooks/useAuth';
 import { store, useAppSelector } from '@/store';
 import { UNDO_WINDOW_MS } from '@/lib/undo';
 import { getErrorMessage } from '@/utils/errorUtils';
+import { formatCents } from '@/utils/moneyUtils';
 import {
   CHECKLIST_R3_WORDS,
   NEEDS_HOME_WORDS,
@@ -13,6 +14,7 @@ import {
 } from '@apps/runway/constants';
 import { todayAsUtcDate } from '@apps/runway/engine/dates';
 import { rankCostChargeCandidates } from '@apps/runway/engine/autoPay';
+import { findAccountPairs } from '@apps/runway/engine/matching';
 import { countCostMarks } from '@apps/runway/engine/progress';
 import { getFinishedHorizon } from '@apps/runway/hooks/useCostPaid';
 import { useMaskedText } from '@apps/runway/hooks/useMaskedText';
@@ -74,6 +76,10 @@ export function useCostChargeCandidates(target: CostTarget) {
   const purchases = useAppSelector((state) => state.runway.purchases);
   const needsHome = useAppSelector((state) => state.runway.needsHome);
   const isLinkHistory = useAppSelector(selectIsLinkHistory);
+  const moveIds = useMemo(
+    () => new Set(findAccountPairs(needsHome, true).offers.keys()),
+    [needsHome],
+  );
   return useMemo(
     () =>
       payment
@@ -81,20 +87,34 @@ export function useCostChargeCandidates(target: CostTarget) {
             totalCents: payment.totalCents as Cents,
             candidates: rankCostChargeCandidates({
               payment,
+              today,
               purchases: [...needsHome, ...purchases],
               isLinkHistory,
+              moveIds,
             }),
           }
         : { totalCents: null, candidates: [] },
-    [payment, purchases, needsHome, isLinkHistory],
+    [payment, today, purchases, needsHome, isLinkHistory, moveIds],
   );
 }
 
-/** Ties an existing charge to a cost payment with an Undo toast; resolves true once it is tied. */
+export interface ChargeFailure {
+  message: string;
+  stack: string | null;
+}
+
+const toFailure = (error: unknown): ChargeFailure => ({
+  message: getErrorMessage(error, ''),
+  stack: error instanceof Error ? (error.stack ?? null) : null,
+});
+
+/** Ties an existing charge to a cost payment with an Undo toast; `send` resolves true once it is tied, and a charge of another amount than the payment asks first. `failure` holds the last error for the screen to show debug viewers. */
 export function useSendChargeToCost() {
   const { user } = useAuth();
   const { addToast } = useToast();
+  const { confirm } = useActionModal();
   const mask = useMaskedText();
+  const [failure, setFailure] = useState<ChargeFailure | null>(null);
 
   const takeBack = async (
     uid: string,
@@ -122,7 +142,8 @@ export function useSendChargeToCost() {
     }
   };
 
-  return async (purchase: OpenPurchase, target: CostTarget) => {
+  const send = async (purchase: OpenPurchase, target: CostTarget) => {
+    setFailure(null);
     if (!user) return false;
     const state = store.getState();
     const horizon = selectHorizonItems(state, todayAsUtcDate()).find(
@@ -141,6 +162,26 @@ export function useSendChargeToCost() {
       return false;
     }
     const names = { item: horizon.version.payload.name, cost: cost.name };
+    const total = selectCostPayments(state, todayAsUtcDate())[
+      target.itemId
+    ]?.find(
+      ({ costId, dueOn }) => costId === target.costId && dueOn === target.dueOn,
+    )?.totalCents;
+    if (total !== undefined && total !== purchase.amountCents) {
+      const isAccepted = await confirm({
+        title: PURCHASE_COST_WORDS.differentTitle,
+        message: PURCHASE_COST_WORDS.differentText(
+          formatCents(purchase.amountCents),
+          names.cost,
+          formatCents(total),
+        ),
+        confirmText: PURCHASE_COST_WORDS.differentConfirm(
+          formatCents(purchase.amountCents),
+        ),
+        cancelText: PURCHASE_COST_WORDS.differentCancel,
+      });
+      if (!isAccepted) return false;
+    }
     const left = selectBalances(state).assignedByItem[target.itemId] ?? 0;
     try {
       const linked = await inTurn(async () =>
@@ -177,6 +218,7 @@ export function useSendChargeToCost() {
       });
       return true;
     } catch (error) {
+      setFailure(toFailure(error));
       addToast({
         title: PURCHASE_COST_WORDS.chargeFailed,
         description: getErrorMessage(error, ''),
@@ -185,4 +227,5 @@ export function useSendChargeToCost() {
       return false;
     }
   };
+  return [send, failure] as const;
 }

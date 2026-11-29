@@ -17,6 +17,7 @@ import {
   type DayEffect,
 } from '@apps/runway/engine/whatIf';
 import { MAX_PREVIEW_DAYS, LOOKAHEAD_MONTHS } from '@apps/runway/constants';
+import { getHorizonExtraLineId } from '@apps/runway/engine/parts';
 import { addUtcMonths, payLineIdOfDayKey } from '@apps/runway/engine/dates';
 import {
   getFixedByBill,
@@ -470,6 +471,28 @@ export function previewChange(
   };
   const result = collect(0, []);
   return result;
+}
+
+/** What a pay puts toward a Horizon item on top of its costs once the change is layered over the plan: the part it carries and the part it has no room for. */
+export function previewHorizonPut(
+  inputs: PreviewInputs,
+  change: Extract<PreviewChange, { kind: 'dayHorizon' }>,
+): { putCents: number; shortCents: number } {
+  const layered = layerPlan(inputs, change);
+  const view = computeDraftView(
+    layered.items,
+    layered.versions,
+    inputs.stance,
+    layered.openDays,
+    change.day.dayKey,
+    inputs.today,
+    inputs.heldByItem,
+    inputs.settledKey,
+    inputs.billProgress,
+  );
+  const lineId = getHorizonExtraLineId(change.day.dayKey, change.itemId);
+  const line = view?.draft.lines.find((entry) => entry.lineId === lineId);
+  return { putCents: line?.cents ?? 0, shortCents: line?.shortBy ?? 0 };
 }
 
 export interface ItemShortsReading {

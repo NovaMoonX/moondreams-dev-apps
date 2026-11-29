@@ -998,12 +998,19 @@ function HorizonSheet({
               label={HORIZON_WORDS.left}
               figure={formatCents(figures.leftCents)}
               fact={
-                figures.setAsideCents === 0 && !isHidden
-                  ? null
-                  : HORIZON_WORDS.leftFact(
-                      formatCents(figures.setAsideCents),
-                      formatCents(figures.spentCents),
-                    )
+                [
+                  figures.setAsideCents === 0 && !isHidden
+                    ? null
+                    : HORIZON_WORDS.leftFact(
+                        formatCents(figures.setAsideCents),
+                        formatCents(figures.spentCents),
+                      ),
+                  comingPuts.length > 0
+                    ? HORIZON_WORDS.putPayFact(comingPuts.join(', '))
+                    : null,
+                ]
+                  .filter((part) => part !== null)
+                  .join(' \u00B7 ') || null
               }
             />
           )}
@@ -1022,13 +1029,6 @@ function HorizonSheet({
                   : null
               }
             />
-          )}
-          {comingPuts.length > 0 && !isChangesOnly && (
-            <p className='text-muted-foreground text-sm'>
-              <MaskedText>
-                {HORIZON_WORDS.putPayComing(comingPuts.join(', '))}
-              </MaskedText>
-            </p>
           )}
           {shortfall && isHidden && <NeedsALookRow />}
           {shortfall && !isHidden && (

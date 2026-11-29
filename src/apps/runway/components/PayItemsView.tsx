@@ -289,6 +289,9 @@ function PayItemsView({
     ...horizonCandidates,
   ];
 
+  const isHorizonCandidate = (candidate: Candidate) =>
+    candidate.kind === 'horizon';
+
   const write = async (
     itemKind: Kind,
     target: { itemId: string; name: string },
@@ -512,18 +515,38 @@ function PayItemsView({
                 placeholder={PAY_ITEMS_WORDS.addSearch}
               />
             )}
-            <ul className='border-border bg-card divide-border max-h-[max(9rem,calc(92dvh-29rem))] divide-y overflow-y-auto rounded-2xl border'>
-              {shown.map((candidate) => (
-                <ItemRow
-                  key={candidate.itemId}
-                  name={candidate.name}
-                  emoji={candidate.emoji}
-                  detail={KIND_WORDS[candidate.kind]}
-                  isPrivate={false}
-                  onOpen={() => pick(candidate)}
-                />
-              ))}
-            </ul>
+            <div className='max-h-[max(9rem,calc(92dvh-29rem))] space-y-3 overflow-y-auto'>
+              {[
+                { key: 'horizon', rows: shown.filter(isHorizonCandidate) },
+                {
+                  key: 'rest',
+                  rows: shown.filter(
+                    (candidate) => !isHorizonCandidate(candidate),
+                  ),
+                },
+              ].map(
+                ({ key, rows }) =>
+                  rows.length > 0 && (
+                    <div key={key} className='space-y-3'>
+                      {key === 'horizon' && (
+                        <SectionDivider label={PAY_ITEMS_WORDS.horizon} />
+                      )}
+                      <ul className='border-border bg-card divide-border divide-y rounded-2xl border'>
+                        {rows.map((candidate) => (
+                          <ItemRow
+                            key={candidate.itemId}
+                            name={candidate.name}
+                            emoji={candidate.emoji}
+                            detail={KIND_WORDS[candidate.kind]}
+                            isPrivate={false}
+                            onOpen={() => pick(candidate)}
+                          />
+                        ))}
+                      </ul>
+                    </div>
+                  ),
+              )}
+            </div>
           </>
         )}
       </div>

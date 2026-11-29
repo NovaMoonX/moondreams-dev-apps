@@ -36,11 +36,16 @@ import {
   readPurchaseNow,
   undoPlacement,
 } from '@apps/runway/store/actions/purchaseActions';
+import { selectBalances } from '@apps/runway/store/selectors/billCoverSelectors';
+import { selectGoalCovers } from '@apps/runway/store/selectors/overviewSelectors';
+import { getHorizonStatus } from '@apps/runway/utils/horizonText';
 import {
+  selectCostPaid,
   selectCostPayments,
   selectEnvelopes,
   selectHorizonItems,
   selectItemLooks,
+  selectStance,
 } from '@apps/runway/store/selectors/runwaySelectors';
 import {
   getPickEffect,
@@ -95,7 +100,7 @@ function NeedsHomeAssign({
     effect: PickEffect;
   } | null>(null);
   const moveShortfall = useShortfallMove();
-  const sendToCost = useSendChargeToCost();
+  const [sendToCost, sendFailure] = useSendChargeToCost();
   const horizons = useAppSelector((state) => selectHorizonItems(state, today));
   const costPayments = useAppSelector((state) =>
     selectCostPayments(state, today),
@@ -109,6 +114,28 @@ function NeedsHomeAssign({
       purchase.date,
     );
   useAppSelector(selectLedgerOnlyBalances);
+  const horizonEffectOf = (itemId: string) => {
+    const state = store.getState();
+    const balances = selectBalances(state);
+    const version = horizons.find(({ item }) => item.id === itemId)?.version;
+    const leftCents = version
+      ? getHorizonStatus(
+          version.payload,
+          balances.assignedByItem[itemId] ?? 0,
+          today,
+          selectStance(state),
+          selectCostPaid(state)[itemId],
+          balances.costPaidByItem[itemId] ?? 0,
+          balances.costFromFreeByItem[itemId] ?? 0,
+          selectGoalCovers(state, today)[itemId] ?? null,
+        ).figures.leftCents
+      : 0;
+    return {
+      leftCents,
+      afterCents: leftCents - purchase.amountCents,
+      spillTo: [],
+    };
+  };
 
   const nameOf = (envelopeId: string) =>
     looks.get(envelopeId)?.name ?? 'An envelope';
@@ -273,6 +300,7 @@ function NeedsHomeAssign({
         isTrackingLevel(selectLevel(store.getState())) &&
         canOfferRule(placed) &&
         !horizons.some(({ item }) => item.id === envelopeId) &&
+        (placed.costRef ?? null) === null &&
         merchantKey !== null &&
         !hasRule &&
         !isRuleDeclined(user.uid, merchantKey)
@@ -321,16 +349,19 @@ function NeedsHomeAssign({
   const canOfferHorizon =
     horizons.length > 0 &&
     purchase.amountCents > 0 &&
+    purchase.status !== 'pending' &&
     (purchase.billRef ?? null) === null &&
     (purchase.costRef ?? null) === null;
   if (envelopes.length === 0) return null;
   const chooseSub = canOfferHorizon
     ? NEEDS_HOME_WORDS.chooseEnvelopeHorizonSub
     : NEEDS_HOME_WORDS.chooseEnvelopeSub;
-  const otherLabel =
-    likely.length > 0
-      ? NEEDS_HOME_WORDS.otherEnvelope
-      : NEEDS_HOME_WORDS.chooseEnvelope;
+  const otherLabel = (() => {
+    if (likely.length === 0) return NEEDS_HOME_WORDS.chooseEnvelope;
+    return canOfferHorizon
+      ? NEEDS_HOME_WORDS.otherEnvelopeHorizon
+      : NEEDS_HOME_WORDS.otherEnvelope;
+  })();
   return (
     <div className='space-y-2'>
       {onlyEnvelopeId === undefined && (
@@ -385,7 +416,7 @@ function NeedsHomeAssign({
           horizon={
             canOfferHorizon
               ? {
-                  effectOf,
+                  effectOf: horizonEffectOf,
                   onPick: (itemId) => {
                     setIsPicking(false);
                     sendToHorizon(itemId);
@@ -406,11 +437,16 @@ function NeedsHomeAssign({
           itemId={costFor}
           itemName={nameOf(costFor)}
           isBusy={busyId !== null}
+          failure={sendFailure}
           onPick={(target) => void sendCharge(target)}
           onNone={() => {
             const itemId = costFor;
             setCostFor(null);
             void commit(itemId, spilledFor(itemId), null);
+          }}
+          onBack={() => {
+            setCostFor(null);
+            setIsPicking(true);
           }}
           onClose={() => setCostFor(null)}
         />

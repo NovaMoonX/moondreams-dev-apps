@@ -1,12 +1,23 @@
+import { X } from 'lucide-react';
+
+import BackLink from '@/components/BackLink';
+import DebugDetails from '@/components/DebugDetails';
 import FormSheet from '@/components/FormSheet';
 import ValuesEyeButton from '@/components/ValuesEyeButton';
 import { formatDateOrdinalUTC } from '@/utils/formatUtils';
 import { formatCents } from '@/utils/moneyUtils';
 import ItemRow from '@apps/runway/components/ItemRow';
-import { AUTO_PAY_WORDS, PURCHASE_COST_WORDS } from '@apps/runway/constants';
+import {
+  AUTO_PAY_WORDS,
+  NEEDS_HOME_WORDS,
+  PURCHASE_COST_WORDS,
+} from '@apps/runway/constants';
 import { rankCostPayments } from '@apps/runway/engine/autoPay';
 import { useUnpaidCostPayments } from '@apps/runway/hooks/useChargeToCost';
-import type { CostTarget } from '@apps/runway/hooks/useChargeToCost';
+import type {
+  ChargeFailure,
+  CostTarget,
+} from '@apps/runway/hooks/useChargeToCost';
 import type { OpenPurchase } from '@apps/runway/types';
 
 interface ChargeCostPickSheetProps {
@@ -14,6 +25,9 @@ interface ChargeCostPickSheetProps {
   itemId: string;
   itemName: string;
   isBusy: boolean;
+  failure?: ChargeFailure | null;
+  /** Back to the list of envelopes it came from. */
+  onBack: () => void;
   onPick: (target: CostTarget) => void;
   /** Sends the charge to the item with no cost marked paid. */
   onNone: () => void;
@@ -26,6 +40,8 @@ function ChargeCostPickSheet({
   itemId,
   itemName,
   isBusy,
+  failure = null,
+  onBack,
   onPick,
   onNone,
   onClose,
@@ -41,6 +57,7 @@ function ChargeCostPickSheet({
       actions={<ValuesEyeButton />}
     >
       <div className='space-y-3 pb-4'>
+        <BackLink label={NEEDS_HOME_WORDS.bulkPickTitle} onBack={onBack} />
         <p className='text-muted-foreground text-sm'>
           {PURCHASE_COST_WORDS.whichCostSub(itemName)}
         </p>
@@ -70,6 +87,14 @@ function ChargeCostPickSheet({
             />
           ))}
           <ItemRow
+            leading={
+              <span
+                className='border-border bg-accent text-muted-foreground grid size-10 shrink-0 place-items-center rounded-xl border'
+                aria-hidden='true'
+              >
+                <X className='h-5 w-5' />
+              </span>
+            }
             name={PURCHASE_COST_WORDS.none}
             detail={PURCHASE_COST_WORDS.noneSub(itemName)}
             isPrivate={false}
@@ -78,6 +103,16 @@ function ChargeCostPickSheet({
             ariaLabel={`${PURCHASE_COST_WORDS.none}, ${PURCHASE_COST_WORDS.noneSub(itemName)}`}
           />
         </ul>
+        {failure && (
+          <DebugDetails
+            message={failure.message}
+            trace={
+              failure.stack === null
+                ? null
+                : { label: 'Stack trace', text: failure.stack }
+            }
+          />
+        )}
       </div>
     </FormSheet>
   );

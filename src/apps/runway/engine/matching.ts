@@ -66,7 +66,12 @@ export function findPurchaseMatches(
   isBank: (purchase: OpenPurchase) => boolean = isWaitingCharge,
 ): PurchaseMatches {
   const typed = getTypedCandidates(purchases);
-  const banks = waiting.filter(isBank);
+  const banks = waiting.filter(
+    (purchase) =>
+      isBank(purchase) &&
+      (purchase.costRef ?? null) === null &&
+      (purchase.billRef ?? null) === null,
+  );
   const nearby = new Map(
     banks.map((bank) => [
       bank.id,
@@ -286,6 +291,10 @@ export const canOfferRule = (purchase: OpenPurchase) =>
   (purchase.source === 'link' || purchase.source === 'email') &&
   purchase.amountCents > 0 &&
   !OWN_MOVE_CATEGORIES.has(purchase.category ?? '');
+
+/** A purchase the bank files as a card payment or a move between the person's own accounts, waiting or placed. */
+export const isOwnMoveKind = (purchase: OpenPurchase) =>
+  OWN_MOVE_CATEGORIES.has(purchase.category ?? '');
 
 /** A synced purchase the bank calls a card payment or a move between the person's own accounts, still waiting and unpaired: not spending until the person says it is. */
 export const isBankMove = (purchase: OpenPurchase) =>
