@@ -15,6 +15,7 @@ export interface ThingAnswers {
   description: string;
   brandModel: string;
   size: string;
+  category: string;
   original: string;
   showOriginalPrice: boolean;
   boughtFrom: string;
@@ -37,6 +38,7 @@ export const EMPTY_ANSWERS: ThingAnswers = {
   description: '',
   brandModel: '',
   size: '',
+  category: '',
   original: '',
   showOriginalPrice: false,
   boughtFrom: '',
@@ -62,6 +64,7 @@ export const toAnswers = (item: Item): ThingAnswers => ({
   description: item.description ?? '',
   brandModel: item.brandModel ?? '',
   size: item.size ?? '',
+  category: item.category ?? '',
   original: centsToInputValue(item.originalPriceCents),
   showOriginalPrice: item.showOriginalPrice,
   boughtFrom: item.boughtFrom ?? '',
@@ -87,6 +90,7 @@ export const toFields = (answers: ThingAnswers): ThingFields => {
     description: toText(answers.description),
     brandModel: toText(answers.brandModel),
     size: toText(answers.size),
+    category: toText(answers.category),
     originalPriceCents,
     showOriginalPrice: originalPriceCents !== null && answers.showOriginalPrice,
     boughtFrom: toText(answers.boughtFrom),
@@ -106,6 +110,7 @@ export const EMPTY_FIELDS: ThingFields = {
   description: null,
   brandModel: null,
   size: null,
+  category: null,
   originalPriceCents: null,
   showOriginalPrice: false,
   boughtFrom: null,

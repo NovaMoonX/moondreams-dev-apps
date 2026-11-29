@@ -63,6 +63,7 @@ export function getMarketplaceThings(items: Item[], bundles: Bundle[]): Item[] {
 /** What Facebook's columns can't hold as the thing has it, counted for the sheet: no condition, a Well used condition (listed as Fair) and a price with cents (rounded to the dollar). */
 export function getMarketplaceCaveats(things: Item[]) {
   return {
+    noCategory: things.filter((item) => item.category === null).length,
     noCondition: things.filter((item) => item.condition === null).length,
     wellUsed: things.filter((item) => item.condition === 'WELL_USED').length,
     withCents: things.filter(
@@ -89,7 +90,7 @@ const toRow = (item: Item): CsvCell[] => [
   Math.round((item.askingPriceCents ?? 0) / 100),
   item.condition === null ? null : MARKETPLACE_CONDITIONS[item.condition],
   toDescription(item),
-  null,
+  item.category,
 ];
 
 /** The things in files of at most 50, each in Facebook's template layout. */

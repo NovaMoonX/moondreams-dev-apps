@@ -57,6 +57,7 @@ All app data under `apps/going-once/…`. Exceptions, deliberately not app-scope
 | `askingPriceCents` | `number \| null` | yes; `0` is Free, `null` is no price yet |
 | `originalPriceCents` | `number \| null` | only when `showOriginalPrice` |
 | `showOriginalPrice` | `boolean` | no |
+| `category` | `string \| null` | never; a Facebook Marketplace category exactly as the template validates it, levels joined by `//` (`share/fields.ts`: `notUseful`) |
 | `floorPriceCents` | `number \| null` | never |
 | `boughtFrom` | `string \| null` | never |
 | `boughtUrl` | `string \| null` | never; the store's page, an `https` link checked with `isValidHttpUrl` |
@@ -363,7 +364,11 @@ Available and Pending things only. 60 things × 5 photos × ~1 MB ≈ **300 MB**
 
 ### Marketplace spreadsheet
 
-Built on the device from the store, with no function: `utils/marketplaceCsv.ts` picks the things (`getMarketplaceThings`: Available, `isListable`, not `isSoloLocked` by an active bundle) and writes Facebook's template layout (`toMarketplaceSheets`: the template's four header rows word for word, then `TITLE, PRICE, CONDITION, DESCRIPTION, CATEGORY`, 50 rows per file), and `MarketplaceCsvSheet` turns each into a UTF-8 CSV with the shared `toCsvFile` (`@/utils/csvUtils`) and hands them to `shareOrDownloadFiles` inside the tap. The layout follows Facebook's Marketplace Bulk Upload Template (.xlsx, which Facebook also accepts as CSV): price a whole number of dollars (cents rounded), condition one of New / Used - Like New / Used - Good / Used - Fair. Only fields on the public allowlist reach it, the same as Copy listing text. Once a save goes through, the sheet's primary becomes Save the photos (Save again replaces Close; the saved state is keyed on the file's rows, so a change to the list offers Save the CSV again), which closes it and opens `SaveAllPhotosSheet` (the zip of Available and Pending things' photos); a sale with no photos keeps Save the CSV.
+Built on the device from the store, with no function: `utils/marketplaceCsv.ts` picks the things (`getMarketplaceThings`: Available, `isListable`, not `isSoloLocked` by an active bundle) and writes Facebook's template layout (`toMarketplaceSheets`: the template's four header rows word for word, then `TITLE, PRICE, CONDITION, DESCRIPTION, CATEGORY`, 50 rows per file), and `MarketplaceCsvSheet` turns each into a UTF-8 CSV with the shared `toCsvFile` (`@/utils/csvUtils`) and hands them to `shareOrDownloadFiles` inside the tap. The layout follows Facebook's Marketplace Bulk Upload Template (.xlsx, which Facebook also accepts as CSV): price a whole number of dollars (cents rounded), condition one of New / Used - Like New / Used - Good / Used - Fair. The description carries only fields on the public allowlist, the same as Copy listing text; the CATEGORY cell is the thing's `category` (empty when unset, and `getMarketplaceCaveats` counts those as `noCategory`). Once a save goes through, the sheet's primary becomes Save the photos (Save again replaces Close; the saved state is keyed on the file's rows, so a change to the list offers Save the CSV again), which closes it and opens `SaveAllPhotosSheet` (the zip of Available and Pending things' photos); a sale with no photos keeps Save the CSV.
+
+### Marketplace categories
+
+`data/marketplaceCategories.json` holds the 1,870 categories from the hidden VALIDATION sheet of Facebook's Marketplace Bulk Upload Template, each a string with its levels joined by `//` and stored on the thing unchanged. The picker (`CategoryQuestion`) loads it with a dynamic `import()` only when its sheet opens, so it is its own chunk and never in the main bundle; the CSV builder needs only the stored string. `utils/marketplaceCategory.ts` splits a string into its last level and path for display and searches it: every typed word must appear somewhere in the whole path, case-insensitively, with matches whose last level starts with the first word first, capped at 50 shown. The field is not on the public page's allowlist.
 
 ### Public copies
 

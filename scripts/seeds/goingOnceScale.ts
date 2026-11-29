@@ -49,6 +49,29 @@ const NOUNS = [
   'Shoe rack',
   'Toaster',
 ];
+/** A fitting Marketplace category for most nouns, copied exactly from the template's list; the rest have none. */
+const CATEGORIES: Record<string, string> = {
+  Bookcase: 'Furniture//Living Room Furniture//Bookcases',
+  Blender:
+    'Home & Kitchen//Kitchen & Dining//Small Kitchen Appliances//Mixers & Blenders',
+  'Camp stove':
+    'Sporting Goods//Outdoor Recreation//Camping & Hiking//Camping Cooking Supplies//Camping Stoves & Burners',
+  Dresser: 'Furniture//Bedroom Furniture//Dressers',
+  'Espresso machine':
+    'Home & Kitchen//Kitchen & Dining//Small Kitchen Appliances//Coffee Makers & Espresso Machines',
+  Fan: 'Tools & Home Improvement//Home Heating & Cooling//Fans',
+  Guitar: 'Musical Instruments//Guitars & Basses//Acoustic Guitars',
+  Hammock: 'Patio & Garden//Outdoor Furniture//Hammocks',
+  'Ironing board':
+    'Home & Kitchen//Household Supplies & Cleaning//Laundry Supplies//Ironing Boards',
+  Mirror: 'Home & Kitchen//Home Decor//Decorative Accents//Mirrors',
+  Printer: 'Electronics//Printers & Scanners//Printers, Copiers & Fax Machines',
+  Toaster:
+    'Home & Kitchen//Kitchen & Dining//Small Kitchen Appliances//Toasters & Toaster Ovens',
+  Nightstand: 'Furniture//Bedroom Furniture//Nightstands',
+  Ottoman: 'Furniture//Living Room Furniture//Ottomans & Footstools',
+};
+
 const MATERIALS = ['oak', 'steel', 'walnut', 'wicker', 'glass', 'linen'];
 
 const NEW_INQUIRY_COUNT = 12;
@@ -101,14 +124,16 @@ const buildThing = (index: number) => {
     condition: CONDITIONS[index % CONDITIONS.length],
     askingPriceCents: (5 + ((index * 7) % 60)) * 500,
     floorPriceCents: index % 4 === 0 ? (3 + ((index * 7) % 60)) * 500 : null,
-    optionals:
-      index % 3 === 0
+    optionals: {
+      category: CATEGORIES[noun] ?? null,
+      ...(index % 3 === 0
         ? {
             description: `A ${material} ${noun.toLowerCase()} in steady use for a few years.`,
             brandModel: index % 6 === 0 ? 'Made in Sweden' : null,
             notes: index % 5 === 0 ? 'Smells faintly of cedar.' : null,
           }
-        : {},
+        : {}),
+    },
   };
 };
 
