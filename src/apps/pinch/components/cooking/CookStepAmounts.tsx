@@ -47,10 +47,12 @@ export function CookAmountRows({
               <span className='min-w-0 wrap-break-word'>
                 {row.name}
                 {row.groupLabel && (
-                  <span className='text-muted-foreground text-xs sm:[@media(min-height:701px)]:text-sm'>
+                  <>
                     {' '}
-                    · {row.groupLabel}
-                  </span>
+                    <span className='text-muted-foreground inline-block max-w-full text-xs sm:[@media(min-height:701px)]:text-sm'>
+                      · {row.groupLabel}
+                    </span>
+                  </>
                 )}
               </span>
             </label>
