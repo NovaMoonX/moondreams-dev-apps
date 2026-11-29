@@ -91,6 +91,7 @@ export function startSale(
   dispatch(upsertSale(sale));
   setDoc(doc(db, 'apps', 'going-once', 'sales', sale.id), sale).catch(
     (error: unknown) => {
+      console.error(error);
       dispatch(removeSale(sale.id));
       const isRefused =
         error instanceof FirebaseError && error.code === 'permission-denied';

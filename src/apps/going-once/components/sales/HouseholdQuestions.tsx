@@ -31,7 +31,6 @@ function HouseholdQuestions({ value, onChange }: HouseholdQuestionsProps) {
           <span className='block text-sm font-medium'>{label}</span>
           <PillGroup
             label={label}
-            isThin
             options={ANSWERS}
             value={toAnswer(value[key])}
             onChange={(answer) =>
