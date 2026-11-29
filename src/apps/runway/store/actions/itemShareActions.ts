@@ -160,7 +160,7 @@ export async function writeEveryPay(
   }));
 }
 
-/** Takes back what `writeEveryPay` wrote, reading the item as it is now and restoring each stretch's own earlier funding and extras; refuses when a stretch it wrote was changed again since. */
+/** Restores each stretch's earlier funding and extras; refuses once a stretch changed since the every-pay write. */
 export async function revertEveryPay(
   uid: string,
   encryption: RunwayEncryption,

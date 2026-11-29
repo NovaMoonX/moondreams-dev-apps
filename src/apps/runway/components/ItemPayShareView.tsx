@@ -4,6 +4,7 @@ import { useStore } from 'react-redux';
 import { Button } from '@moondreamsdev/dreamer-ui/components';
 import { useToast } from '@moondreamsdev/dreamer-ui/hooks';
 
+import DebugDetails from '@/components/DebugDetails';
 import AmountHero from '@/components/AmountHero';
 import BackLink from '@/components/BackLink';
 import ClearOfFooter from '@/components/ClearOfFooter';
@@ -244,7 +245,7 @@ function ItemPayShareView({
     );
   const beforeView = useMemo(
     () => getView(openDays),
-    // `getView` closes over exactly these.
+    // The view builder closes over exactly these.
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [
       items,
@@ -270,6 +271,7 @@ function ItemPayShareView({
   );
   const [isSaving, setIsSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [failure, setFailure] = useState<unknown>(null);
   const [saved, setSaved] = useState<{
     pending: Pending;
     isPartial: boolean;
@@ -314,10 +316,14 @@ function ItemPayShareView({
         kind: 'day',
         day,
         itemId,
-        payload: withDayFigure(dayPayload ?? planned, settledTarget, day.dayKey),
+        payload: withDayFigure(
+          dayPayload ?? planned,
+          settledTarget,
+          day.dayKey,
+        ),
       }),
     );
-    // `getView` closes over the other inputs the view is rebuilt on.
+    // The view builder closes over the other inputs it is rebuilt on.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [settledTarget, day, planned, dayPayload, itemId, beforeView]);
 
@@ -378,11 +384,13 @@ function ItemPayShareView({
     if (isBusyRef.current) return;
     isBusyRef.current = true;
     setError(null);
+    setFailure(null);
     setIsSaving(true);
     try {
       await work();
     } catch (saveError) {
       setError(getErrorMessage(saveError, PAY_SHARE_WORDS.saveFailed));
+      setFailure(saveError);
     } finally {
       isBusyRef.current = false;
       setIsSaving(false);
@@ -524,6 +532,7 @@ function ItemPayShareView({
             onClick: () => void undoPending(withRule, addToast, store),
           },
         });
+        setFailure(clearError);
         setError(
           `${PAY_SHARE_WORDS.itemKeepPartial(name)} ${getErrorMessage(clearError, '')}`.trim(),
         );
@@ -562,7 +571,10 @@ function ItemPayShareView({
             payload:
               stretch.payload.funding.cadence.kind === 'none'
                 ? stretch.payload
-                : withEveryPayFigure(stretch.payload, saved?.pending.cents ?? 0),
+                : withEveryPayFigure(
+                    stretch.payload,
+                    saved?.pending.cents ?? 0,
+                  ),
           }) as PreviewVersion,
       ),
     };
@@ -624,6 +636,18 @@ function ItemPayShareView({
           )}
         </div>
         {error && <InlineNotice tone='warning'>{error}</InlineNotice>}
+        {failure !== null && (
+          <DebugDetails
+            message={
+              failure instanceof Error ? failure.message : String(failure)
+            }
+            trace={
+              failure instanceof Error && failure.stack
+                ? { label: 'Stack trace', text: failure.stack }
+                : null
+            }
+          />
+        )}
       </div>
     );
   }
@@ -671,6 +695,16 @@ function ItemPayShareView({
         </div>
       )}
       <EffectPreview changeJson={changeJson} />
+      {failure !== null && (
+        <DebugDetails
+          message={failure instanceof Error ? failure.message : String(failure)}
+          trace={
+            failure instanceof Error && failure.stack
+              ? { label: 'Stack trace', text: failure.stack }
+              : null
+          }
+        />
+      )}
       <ModalFooterActions
         note={error ?? blocker}
         cancelAction={

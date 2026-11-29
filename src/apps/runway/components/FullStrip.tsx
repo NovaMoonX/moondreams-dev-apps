@@ -4,6 +4,7 @@ import { Button } from '@moondreamsdev/dreamer-ui/components';
 import { join } from '@moondreamsdev/dreamer-ui/utils';
 import { useToast } from '@moondreamsdev/dreamer-ui/hooks';
 
+import DebugDetails from '@/components/DebugDetails';
 import { useAuth } from '@/hooks/useAuth';
 import { UNDO_WINDOW_MS } from '@/lib/undo';
 import { store } from '@/store';
@@ -31,7 +32,6 @@ interface FullStripProps {
   isAlone: boolean;
 }
 
-/** The quiet note under an envelope that already holds its amount with nothing to stop it filling: one tap sets its max to that amount from today, with an Undo. */
 function FullStrip({
   itemId,
   name,
@@ -45,6 +45,7 @@ function FullStrip({
   const [isSaving, setIsSaving] = useState(false);
   const isSavingRef = useRef(false);
   const [error, setError] = useState<string | null>(null);
+  const [failure, setFailure] = useState<unknown>(null);
   const amount = formatCents(amountCents);
 
   const stopFilling = async () => {
@@ -69,6 +70,7 @@ function FullStrip({
     });
     isSavingRef.current = true;
     setError(null);
+    setFailure(null);
     setIsSaving(true);
     try {
       const encryption = await getRunwayEncryption(uid);
@@ -110,6 +112,7 @@ function FullStrip({
       });
     } catch (saveError) {
       setError(getErrorMessage(saveError, FULL_STRIP_WORDS.failed));
+      setFailure(saveError);
     } finally {
       isSavingRef.current = false;
       setIsSaving(false);
@@ -142,6 +145,16 @@ function FullStrip({
         <p className='text-destructive mt-1.5 text-sm' role='alert'>
           {error}
         </p>
+      )}
+      {failure !== null && (
+        <DebugDetails
+          message={failure instanceof Error ? failure.message : String(failure)}
+          trace={
+            failure instanceof Error && failure.stack
+              ? { label: 'Stack trace', text: failure.stack }
+              : null
+          }
+        />
       )}
     </div>
   );

@@ -1453,7 +1453,7 @@ export const getEnvelopeStretches = (
 /** An envelope's stretches have changed since the write an Undo would take back. */
 export class StretchesChanged extends Error {}
 
-/** Writes an envelope's stretches as new versions (one per stretch, each keeping its own end) with one history line; returns nothing, so the caller keeps the stretches it read before as the Undo. */
+/** Writes an envelope's stretches as new versions, each keeping its own end, under one history line. */
 export async function writeEnvelopeStretches(
   uid: string,
   encryption: RunwayEncryption,
@@ -1478,7 +1478,7 @@ export async function writeEnvelopeStretches(
   });
 }
 
-/** Takes back `writeEnvelopeStretches`: puts `back` in place of `wrote`, only while `current` (the envelope's stretches read now, from the same first day) is still what that write made. */
+/** Restores an envelope's earlier stretches from today; refuses once they changed since the write being taken back. */
 export async function revertEnvelopeStretches(
   uid: string,
   encryption: RunwayEncryption,
