@@ -182,7 +182,9 @@ function HorizonFromPayView({
     if (target === null || (target === 0 && previous === undefined))
       return HORIZON_WORDS.putPayNeedsAmount;
     if (hasNoRoom) return HORIZON_WORDS.putPayNoRoom(name);
-    return target === current ? HORIZON_WORDS.putPayUnchanged : null;
+    return target === current || putCents === current
+      ? HORIZON_WORDS.putPayUnchanged
+      : null;
   };
   const blocker = getBlocker();
 

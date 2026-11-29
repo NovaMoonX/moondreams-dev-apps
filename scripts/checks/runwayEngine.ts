@@ -8,7 +8,6 @@ import {
   listChangesBetweenIncomeDays,
   listPlanChangeDays,
 } from '../../src/apps/runway/engine/planChanges.ts';
-import { getMovedMark } from '../../src/apps/runway/utils/costMarkMove.ts';
 import { parseAmountDraft } from '../../src/apps/runway/utils/rangeInput.ts';
 import { cleanBankName } from '../../src/apps/runway/utils/accountText.ts';
 import {
@@ -10852,70 +10851,6 @@ const version = (
     'one typed purchase at the same amount within three days merges',
   );
   assert.equal(single.offers.size, 0, 'a clear match is not also offered');
-
-  const marked = findPurchaseMatches(
-    [
-      make('b1', true, 4_000, 0, {
-        costRef: { itemId: 'h', costId: 'c', dueOn: base },
-      }),
-    ],
-    [make('t1', false, 4_000, -2)],
-  );
-  assert.equal(
-    marked.clear.size + marked.offers.size,
-    0,
-    'a charge a cost payment points at is never a bank side',
-  );
-
-  const moved = getMovedMark(
-    {
-      costId: 'c',
-      dueOn: base,
-      amountCents: 10_000,
-      paidOn: base,
-      fromFreeCents: 2_000,
-      mark: 'purchase',
-      purchaseId: 't1',
-      fromGoalCents: 5_000,
-      goalId: 'g',
-    },
-    { purchaseId: 'b1', amountCents: 3_000, date: base + day },
-  );
-  assert.equal(
-    moved.fromGoalCents,
-    3_000,
-    'the goal share never passes the new amount',
-  );
-  assert.equal(
-    moved.fromFreeCents,
-    0,
-    'Free to Spend takes up only what the goal left',
-  );
-  assert.equal(
-    moved.paidOn,
-    base + day,
-    'the mark takes the other purchase’s day',
-  );
-  assert.equal(moved.purchaseId, 'b1');
-  const grown = getMovedMark(
-    {
-      costId: 'c',
-      dueOn: base,
-      amountCents: 1_000,
-      paidOn: base,
-      fromFreeCents: 0,
-      mark: 'purchase',
-      purchaseId: 't1',
-      fromGoalCents: 0,
-      goalId: null,
-    },
-    { purchaseId: 'b1', amountCents: 1_600, date: base },
-  );
-  assert.equal(
-    grown.fromFreeCents,
-    600,
-    'a larger charge draws the difference from Free to Spend',
-  );
 
   const equal = findPurchaseMatches(
     [make('b1', true, 4_000, 0)],

@@ -19,6 +19,8 @@ import {
   type AutoPayment,
 } from '../../src/apps/runway/engine/autoPay.ts';
 import { DAY_MS } from '../../src/apps/runway/engine/dates.ts';
+import { findPurchaseMatches } from '../../src/apps/runway/engine/matching.ts';
+import { getMovedMark } from '../../src/apps/runway/utils/costMarkMove.ts';
 import { lookahead } from '../../src/apps/runway/engine/lookahead.ts';
 import type { PaidPayment } from '../../src/apps/runway/engine/progress.ts';
 import type { OpenMove, OpenPurchase } from '../../src/apps/runway/types.ts';
@@ -986,6 +988,82 @@ const paymentRows = (dueDays: number[]) =>
     { dueOn: at(1), totalCents: 9_000 },
   ]).map((payment) => payment.dueOn - at(0));
   assert.deepEqual(list, [2 * DAY_MS, 30 * DAY_MS, DAY_MS]);
+}
+
+{
+  const typed = charge('t1', 4_000, at(-2), {
+    source: 'manual',
+    status: null,
+    accountId: null,
+    needsHome: false,
+    paidByCardId: null,
+    lines: [{ envelopeId: 'gas', cents: 4_000, via: 'chosen' }],
+  });
+  const free = findPurchaseMatches([charge('b1', 4_000, at(0), { paidByCardId: null })], [typed]);
+  assert.equal(
+    free.clear.size + free.offers.size > 0,
+    true,
+    'a waiting charge of the same amount matches a typed purchase',
+  );
+  const marked = findPurchaseMatches(
+    [
+      charge('b1', 4_000, at(0), {
+        paidByCardId: null,
+        costRef: { itemId: 'h', costId: 'c', dueOn: at(0) },
+      }),
+    ],
+    [typed],
+  );
+  assert.equal(
+    marked.clear.size + marked.offers.size,
+    0,
+    'a charge a cost payment points at is never a bank side',
+  );
+  const moved = getMovedMark(
+    {
+      costId: 'c',
+      dueOn: at(0),
+      amountCents: 10_000,
+      paidOn: at(0),
+      fromFreeCents: 2_000,
+      mark: 'purchase',
+      purchaseId: 't1',
+      fromGoalCents: 5_000,
+      goalId: 'g',
+    },
+    { purchaseId: 'b1', amountCents: 3_000, date: at(1) },
+  );
+  assert.equal(
+    moved.fromGoalCents,
+    3_000,
+    'the goal share never passes the new amount',
+  );
+  assert.equal(
+    moved.fromFreeCents,
+    0,
+    'Free to Spend takes up only what the goal left',
+  );
+  assert.equal(moved.paidOn, at(1), 'the mark takes the other purchase’s day');
+  assert.equal(moved.purchaseId, 'b1');
+  const grown = getMovedMark(
+    {
+      costId: 'c',
+      dueOn: at(0),
+      amountCents: 1_000,
+      paidOn: at(0),
+      fromFreeCents: 0,
+      mark: 'purchase',
+      purchaseId: 't1',
+      fromGoalCents: 0,
+      goalId: null,
+    },
+    { purchaseId: 'b1', amountCents: 1_600, date: at(0) },
+  );
+  assert.equal(
+    grown.fromFreeCents,
+    600,
+    'a larger charge draws the difference from Free to Spend',
+  );
 }
 
 console.log('runway auto pay: ok');
