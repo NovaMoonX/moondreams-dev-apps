@@ -591,6 +591,7 @@ async function seedFinishedSale(context: SeedContext) {
     pickupArea: 'Ballard, Seattle',
     buyerNote: null,
     paymentMethods: [],
+    household: null,
     currency: 'USD',
     timeZone: 'America/Los_Angeles',
     ownerUid: maya.uid,
@@ -739,6 +740,7 @@ export async function seedGoingOnce(context: SeedContext): Promise<SeedResult> {
       ...[10, 11, 12, 14].map(day),
       ...[35, 36, 37, 38, 39, 40, 41].map(day),
     ],
+    household: { hasCats: true, hasDogs: false, isSmokeFree: true },
     currency: 'USD',
     timeZone: 'America/Los_Angeles',
     ownerUid: maya.uid,
@@ -765,6 +767,15 @@ export async function seedGoingOnce(context: SeedContext): Promise<SeedResult> {
       saleId: SALE_ID,
       createdBy: maya.uid,
       createdAt: context.now - 4 * DAY_MS,
+    });
+
+  await context.firestore
+    .collection('apps')
+    .doc('going-once')
+    .collection('people')
+    .doc(maya.uid)
+    .set({
+      householdDefaults: { hasCats: true, hasDogs: false, isSmokeFree: true },
     });
 
   const waitingEmail = 'sam@example.test';

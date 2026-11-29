@@ -1,7 +1,21 @@
 import type { DocumentData } from 'firebase/firestore';
 
 import { FINISHED_SALE_STATUS } from '@apps/going-once/constants';
-import type { Sale } from '@apps/going-once/types';
+import type { Sale, SaleHousehold } from '@apps/going-once/types';
+
+const toBoolOrNull = (value: unknown) =>
+  typeof value === 'boolean' ? value : null;
+
+/** Reads a stored household map; anything that is not a map reads as never asked. */
+export function toHousehold(value: unknown): SaleHousehold | null {
+  if (typeof value !== 'object' || value === null) return null;
+  const { hasCats, hasDogs, isSmokeFree } = value as Record<string, unknown>;
+  return {
+    hasCats: toBoolOrNull(hasCats),
+    hasDogs: toBoolOrNull(hasDogs),
+    isSmokeFree: toBoolOrNull(isSmokeFree),
+  };
+}
 
 /** Reads a stored sale, defaulting what an older document may lack. */
 export function toSale(id: string, data: DocumentData): Sale {
@@ -17,6 +31,7 @@ export function toSale(id: string, data: DocumentData): Sale {
     pickupDays: Array.isArray(sale.pickupDays)
       ? sale.pickupDays.filter((day) => typeof day === 'number')
       : [],
+    household: toHousehold(sale.household),
     currency: sale.currency ?? 'USD',
     timeZone: sale.timeZone ?? null,
     ownerUid: sale.ownerUid ?? '',

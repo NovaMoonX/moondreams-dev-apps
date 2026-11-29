@@ -63,6 +63,14 @@ export interface PublicSale {
   paymentMethods: string[];
   /** Date-only days (UTC midnight) that have not passed in the sale's zone. */
   pickupDays: number[];
+  /** The seller's answers about their home, each `null` when unanswered; `null` when never asked. */
+  household: PublicHousehold | null;
+}
+
+export interface PublicHousehold {
+  hasCats: boolean | null;
+  hasDogs: boolean | null;
+  isSmokeFree: boolean | null;
 }
 
 /** One photo's two copies, as Storage paths. */
@@ -294,6 +302,23 @@ export const toOpenPickupDays = (sale: unknown, now: number): number[] => {
   );
 };
 
+const toBoolOrNull = (value: unknown) =>
+  typeof value === 'boolean' ? value : null;
+
+const toHousehold = (value: unknown): PublicHousehold | null => {
+  if (!isRecord(value)) {
+    return null;
+  }
+  const household = {
+    hasCats: toBoolOrNull(value.hasCats),
+    hasDogs: toBoolOrNull(value.hasDogs),
+    isSmokeFree: toBoolOrNull(value.isSmokeFree),
+  };
+  return Object.values(household).every((answer) => answer === null)
+    ? null
+    : household;
+};
+
 const copySale = (raw: unknown, pickupDays: number[]): PublicSale | null => {
   if (!isRecord(raw)) {
     return null;
@@ -314,6 +339,7 @@ const copySale = (raw: unknown, pickupDays: number[]): PublicSale | null => {
         ),
         paymentMethods: toPaymentMethods(raw.paymentMethods),
         pickupDays,
+        household: toHousehold(raw.household),
       };
 };
 

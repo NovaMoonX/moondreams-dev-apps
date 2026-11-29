@@ -14,9 +14,15 @@ import type { AppDispatch } from '@/store';
 import { normalizePaymentMethods } from '@apps/going-once/utils/paymentMethods';
 import { normalizePickupDays } from '@apps/going-once/utils/pickupDays';
 import { removeSale, upsertSale } from '@apps/going-once/store';
+import { saveHouseholdDefaults } from '@apps/going-once/store/actions/peopleActions';
+import {
+  hasHouseholdAnswer,
+  isSameHousehold,
+} from '@apps/going-once/utils/household';
 import type {
   FinishAction,
   Sale,
+  SaleHousehold,
   SaleDetailField,
   SaleLinkAction,
 } from '@apps/going-once/types';
@@ -27,6 +33,10 @@ interface CreateSaleInput {
   pickupArea: string | null;
   buyerNote: string | null;
   paymentMethods: string[];
+  /** What the seller answered about their home; `null` when they answered none. */
+  household: SaleHousehold | null;
+  /** The answers stored as their defaults, so a changed answer is kept for the next sale. */
+  householdDefaults: SaleHousehold | null;
 }
 
 const toTrimmedOrNull = (value: string | null) => {
@@ -40,7 +50,15 @@ const toTrimmedOrNull = (value: string | null) => {
  */
 export function startSale(
   dispatch: AppDispatch,
-  { uid, name, pickupArea, buyerNote, paymentMethods }: CreateSaleInput,
+  {
+    uid,
+    name,
+    pickupArea,
+    buyerNote,
+    paymentMethods,
+    household,
+    householdDefaults,
+  }: CreateSaleInput,
   onSaveFailed: (message: string) => void,
 ): Sale {
   const sale: Sale = {
@@ -52,6 +70,7 @@ export function startSale(
       toTrimmedOrNull(buyerNote)?.slice(0, MAX_BUYER_NOTE_LENGTH) ?? null,
     paymentMethods: normalizePaymentMethods(paymentMethods),
     pickupDays: [],
+    household: hasHouseholdAnswer(household) ? household : null,
     currency: 'USD',
     timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone || null,
     ownerUid: uid,
@@ -82,6 +101,15 @@ export function startSale(
       );
     },
   );
+  if (
+    sale.household !== null &&
+    !isSameHousehold(sale.household, householdDefaults)
+  )
+    saveHouseholdDefaults(uid, sale.household).catch(() =>
+      onSaveFailed(
+        "We couldn't remember your home answers for next time. You can answer them again on your next sale.",
+      ),
+    );
   return sale;
 }
 
@@ -115,6 +143,17 @@ export function updateSalePickupDays(
 ): Promise<void> {
   return updateDoc(doc(db, 'apps', 'going-once', 'sales', saleId), {
     pickupDays: normalizePickupDays(pickupDays),
+    lastEditedAt: Date.now(),
+  });
+}
+
+/** Writes this sale's household answers and when they were edited, and nothing else; the seller's defaults are left as they are. */
+export function updateSaleHousehold(
+  saleId: string,
+  household: SaleHousehold | null,
+): Promise<void> {
+  return updateDoc(doc(db, 'apps', 'going-once', 'sales', saleId), {
+    household,
     lastEditedAt: Date.now(),
   });
 }

@@ -11,10 +11,11 @@ import AddFieldChips, {
 import Field from '@/components/forms/Field';
 import FormSheet from '@/components/FormSheet';
 import ModalFooterActions from '@/components/ModalFooterActions';
+import SectionDivider from '@/components/SectionDivider';
 import SuggestionChips from '@/components/SuggestionChips';
 import { useDiscardGuard } from '@/hooks/useDiscardGuard';
 import { useFormDraft, useKeepFormDraft } from '@/hooks/useFormDraft';
-import { useAppDispatch } from '@/store';
+import { useAppDispatch, useAppSelector } from '@/store';
 import {
   MAX_BUYER_NOTE_LENGTH,
   MAX_PICKUP_AREA_LENGTH,
@@ -23,7 +24,15 @@ import {
   SALE_NAME_SUGGESTIONS,
 } from '@apps/going-once/constants';
 import PaymentMethodsField from '@apps/going-once/components/sales/PaymentMethodsField';
+import HouseholdQuestions from '@apps/going-once/components/sales/HouseholdQuestions';
 import { startSale } from '@apps/going-once/store/actions/saleActions';
+import { selectHouseholdDefaults } from '@apps/going-once/store/selectors';
+import type { SaleHousehold } from '@apps/going-once/types';
+import { toHousehold } from '@apps/going-once/store/listeners/toSale';
+import {
+  EMPTY_HOUSEHOLD,
+  isSameHousehold,
+} from '@apps/going-once/utils/household';
 
 interface SaleFormSheetProps {
   isOpen: boolean;
@@ -57,6 +66,8 @@ interface SaleDraft {
   pickupArea: string | null;
   buyerNote: string | null;
   paymentMethods: string[] | null;
+  /** What the person changed in the home questions; `null` while they still show their defaults. */
+  household: SaleHousehold | null;
 }
 
 const isTextOrNull = (value: unknown) =>
@@ -64,10 +75,8 @@ const isTextOrNull = (value: unknown) =>
 
 const parseSaleDraft = (stored: unknown): SaleDraft | null => {
   if (typeof stored !== 'object' || stored === null) return null;
-  const { name, pickupArea, buyerNote, paymentMethods } = stored as Record<
-    string,
-    unknown
-  >;
+  const { name, pickupArea, buyerNote, paymentMethods, household } =
+    stored as Record<string, unknown>;
   if (typeof name !== 'string') return null;
   if (!isTextOrNull(pickupArea) || !isTextOrNull(buyerNote)) return null;
   return {
@@ -79,6 +88,7 @@ const parseSaleDraft = (stored: unknown): SaleDraft | null => {
       paymentMethods.every((method) => typeof method === 'string')
         ? paymentMethods
         : null,
+    household: toHousehold(household),
   };
 };
 
@@ -108,14 +118,27 @@ function SaleFormSheet({
     kept.restored?.paymentMethods ?? null,
   );
 
+  const householdDefaults = useAppSelector(selectHouseholdDefaults);
+  const [changedHousehold, setChangedHousehold] =
+    useState<SaleHousehold | null>(kept.restored?.household ?? null);
+  const household = changedHousehold ?? householdDefaults ?? EMPTY_HOUSEHOLD;
+
   const isDirty =
+    (changedHousehold !== null &&
+      !isSameHousehold(changedHousehold, householdDefaults)) ||
     name.trim() !== '' ||
     (paymentMethods?.length ?? 0) > 0 ||
     (pickupArea?.trim() ?? '') !== '' ||
     (buyerNote?.trim() ?? '') !== '';
   const keptValue = useMemo<SaleDraft>(
-    () => ({ name, pickupArea, buyerNote, paymentMethods }),
-    [name, pickupArea, buyerNote, paymentMethods],
+    () => ({
+      name,
+      pickupArea,
+      buyerNote,
+      paymentMethods,
+      household: changedHousehold,
+    }),
+    [name, pickupArea, buyerNote, paymentMethods, changedHousehold],
   );
   useKeepFormDraft({
     isRestored: kept.restored !== null,
@@ -129,6 +152,7 @@ function SaleFormSheet({
     setPickupArea(null);
     setBuyerNote(null);
     setPaymentMethods(null);
+    setChangedHousehold(null);
     kept.hideNotice();
   };
   const requestClose = useDiscardGuard({
@@ -159,6 +183,8 @@ function SaleFormSheet({
         pickupArea,
         buyerNote,
         paymentMethods: paymentMethods ?? [],
+        household,
+        householdDefaults,
       },
       (message) => addToast({ title: message, type: 'error' }),
     );
@@ -196,6 +222,17 @@ function SaleFormSheet({
             isDisabled={name.trim() !== ''}
             onPick={setName}
           />
+        </div>
+
+        <div className='space-y-3'>
+          <SectionDivider label='Your home' />
+          <HouseholdQuestions
+            value={household}
+            onChange={setChangedHousehold}
+          />
+          <p className='text-muted-foreground text-xs text-pretty'>
+            Buyers see this. We&apos;ll remember it for your next sale.
+          </p>
         </div>
 
         {pickupArea !== null && (
