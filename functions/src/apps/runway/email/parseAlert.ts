@@ -127,9 +127,16 @@ const EXCERPT_MAX = 600;
 const BOILERPLATE_LINE =
   /^(?:\[[^\]]*\]|[\W_]+|(?:view|open|read)\b.{0,40}\b(?:browser|online)\b.*|.{0,60}\bunsubscribe\b.{0,60})$/i;
 
-/** The email's readable text: line breaks kept, runs of blank lines collapsed, every web link shortened to its host name, capped at 4,000 characters. */
+// Preheader filler a mail client hides (soft hyphens, joiners, combining grapheme joiners) fills the top of a forwarded text part.
+const INVISIBLE =
+  /\u034F|\u115F|\u1160|\u17B4|\u17B5|\u180B|\u180C|\u180D|\u180E|\u180F|\u200C|\u200D|[\u00AD\u061C\u200B\u200E\u200F\u202A-\u202E\u2060-\u206F\u3164\uFEFF\uFFA0]/g;
+
+/** The text with the characters a mail client hides removed, nothing else changed. */
+export const withoutInvisible = (text: string) => text.replace(INVISIBLE, '');
+
+/** The email's readable text: hidden filler removed, line breaks kept, runs of blank lines collapsed, every web link shortened to its host name, capped at 4,000 characters. */
 export function readableBody(text: string): string {
-  return text
+  return withoutInvisible(text)
     .replace(
       /<?https?:\/\/([^\s/?#"'<>)\]]+)[^\s"'<>)\]]*>?/gi,
       (_whole, host: string) => host,
@@ -326,6 +333,14 @@ export const isMerchantHost = (address: string, merchant: string) => {
   );
 };
 
+/** The company an address's own host names ("auto-confirm@amazon.com" is "Amazon"); null for a mailbox provider's or an unusual ending. */
+export const companyFromAddress = (address: string): string | null => {
+  const label = readHostLabel(address);
+  return label.length >= 3
+    ? label.charAt(0).toUpperCase() + label.slice(1)
+    : null;
+};
+
 /** Whether a name is one of the known banks or card issuers the patterns read, as against a name guessed from a sender's host. */
 export const isKnownInstitution = (name: string) =>
   INSTITUTIONS.some(([, known]) => known === name);
@@ -333,6 +348,19 @@ export const isKnownInstitution = (name: string) =>
 /** Whether the sender's address belongs to one of the known banks or card issuers. */
 export const isKnownInstitutionSender = (from: string) =>
   INSTITUTIONS.some(([pattern]) => pattern.test(from));
+
+// A store's order, refund or cancellation reads to the patterns like a bank alert or nothing, so the AI reads it instead.
+const STORE_SIGNAL =
+  /\b(order (?:#|no\.?|number|confirm\w*|cancel\w*)|your orders?|ordered(?: \d+ items?)?(?=:)|refund(?:ed)?|return (?:received|processed)|cancel(?:led|ed|lation))\b/i;
+
+/** A store writing about its own order, refund or cancellation, read from the cleaned text. */
+export const isStoreLike = (mail: {
+  from: string;
+  subject: string;
+  text: string;
+}) =>
+  !isKnownInstitutionSender(mail.from) &&
+  STORE_SIGNAL.test(`${mail.subject} ${mail.text.slice(0, 600)}`);
 
 const readInstitution = (
   from: string,
@@ -351,7 +379,7 @@ const readInstitution = (
   return named(from) ?? named(subject) ?? fromHost ?? named(text.slice(0, 600));
 };
 
-/** Reads a bank's purchase alert by pattern. `null` when it cannot be sure (the caller may ask the AI); `isPurchase: false` when it is plainly something else. */
+/** Reads a bank's purchase alert by pattern. `null` when it cannot be sure (the caller asks the AI); `isPurchase: false` only when it has no number at all or its subject or opening plainly says it is something else. */
 export function parseAlertEmail({
   from,
   subject,
@@ -363,9 +391,13 @@ export function parseAlertEmail({
   text: string;
   receivedAt: number;
 }): ParsedAlert | null {
-  const body = text.replace(/\s*\n\s*/g, ' | ').replace(/[ \t]+/g, ' ');
+  const body = text
+    .replace(/\s*\n\s*/g, ' | ')
+    .replace(/[ \t]+/g, ' ')
+    .replace(/\$ \| (?=\d)/g, '$');
   const all = `${subject} | ${body}`;
-  if (!/\$\s?\d/.test(all)) return NOT_A_PURCHASE;
+  if (!/\d/.test(all)) return NOT_A_PURCHASE;
+  if (!/\$\s?\d/.test(all)) return null;
   if (NOT_PURCHASE_SIGNAL.test(subject) && !PURCHASE_SIGNAL.test(subject)) {
     return NOT_A_PURCHASE;
   }
@@ -381,10 +413,9 @@ export function parseAlertEmail({
   }
   const amountCents = readAmount(all);
   const merchant = readMerchant(all);
+  // A footer's "unsubscribe from" or "transfer" proves nothing, so an email with an amount the patterns can't place goes to the AI.
   if (amountCents === null || merchant === null || !PURCHASE_SIGNAL.test(all)) {
-    return NOT_PURCHASE_SIGNAL.test(all) && !PURCHASE_SIGNAL.test(all)
-      ? NOT_A_PURCHASE
-      : null;
+    return null;
   }
   return {
     isPurchase: true,
@@ -395,3 +426,16 @@ export function parseAlertEmail({
     institution: readInstitution(from, subject, body),
   };
 }
+
+const WEB_ADDRESS =
+  /^\s*(?:https?:\/\/)?(?:www\.)?([^\s.]+)\.(?:com|net|org|co|io|shop|store|us|ca|co\.uk|com\.au)\b\/?/i;
+
+/** A shop named by its website ("Amazon.com") is shown by its name ("Amazon"); any words after the address stay. */
+export const toShopName = (merchant: string) =>
+  merchant
+    .replace(WEB_ADDRESS, (_, label: string) =>
+      label === label.toLowerCase()
+        ? label.charAt(0).toUpperCase() + label.slice(1)
+        : label,
+    )
+    .trim() || merchant;

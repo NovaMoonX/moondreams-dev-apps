@@ -746,6 +746,7 @@ const PURCHASE_DOC_FIELDS = {
   expenseId: 'notUseful',
   emailEventId: 'notUseful',
   emailWaiting: 'notUseful',
+  emailWaitUntil: 'notUseful',
   wasPending: 'notUseful',
   createdAt: 'notUseful',
   updatedAt: 'notUseful',
@@ -798,6 +799,8 @@ const EMAIL_EVENT_DOC_FIELDS = {
   senderKind: 'notUseful',
   purchaseId: 'notUseful',
   savedAt: 'notUseful',
+  addedByPersonAt: 'notUseful',
+  purchaseRemovedAt: 'notUseful',
   expiresAt: 'notUseful',
   sealed: 'never',
 } satisfies Record<keyof EmailEventDoc, ShareDecision>;
@@ -1047,5 +1050,6 @@ export const NOT_STORED: Record<string, string> = {
   NormalizedAccount: 'provider account reading',
   ChargeMatchResult: 'in-memory result of matching a bank charge',
   MergedPurchase: 'in-memory result of merging two purchases',
-  MergedSplit: 'in-memory result of merging an order with the charges it posted as',
+  MergedSplit:
+    'in-memory result of merging an order with the charges it posted as',
 };

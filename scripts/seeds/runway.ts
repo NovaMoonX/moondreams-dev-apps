@@ -14,6 +14,11 @@ import {
   excerptOf,
   readableBody,
 } from '../../functions/src/apps/runway/email/parseAlert.ts';
+import {
+  MERCHANT_NAMES_PATH,
+  merchantDocId,
+  toMerchantKey,
+} from '../../functions/src/apps/runway/merchantNames.ts';
 import { formatDateOrdinalUTC } from '../../src/utils/formatUtils.ts';
 import {
   AUTO_PAY_WORDS,
@@ -3583,6 +3588,7 @@ async function writeSeedSelfPaying(
         ),
         emailEventId: null,
         emailWaiting: null,
+        emailWaitUntil: null,
       } satisfies PurchaseDoc);
     }),
   );
@@ -4147,6 +4153,7 @@ async function seedUnlinkedPlan(
         ),
         emailEventId: null,
         emailWaiting: null,
+        emailWaitUntil: null,
       } satisfies PurchaseDoc);
     }),
   );
@@ -4368,6 +4375,7 @@ async function writeSeedPurchases(
         ),
         emailEventId: null,
         emailWaiting: null,
+        emailWaitUntil: null,
         wasPending: null,
       } satisfies PurchaseDoc);
     }),
@@ -4680,6 +4688,7 @@ async function writeSeedPurchases(
         ),
         emailEventId: null,
         emailWaiting: null,
+        emailWaitUntil: null,
       } satisfies PurchaseDoc);
     }),
   );
@@ -4843,6 +4852,16 @@ async function writeSeedEmail(
       readBy: 'pattern',
       isWaitingForHome: true,
     },
+    {
+      id: 'seed-email-purchase-amazon-alert',
+      eventId: 'seed-email-event-amazon-alert',
+      daysAgo: 1,
+      receivedAt: today - DAY_MS + 11 * hour,
+      merchant: 'AMAZON MKTPL*AB12C',
+      cents: 5_689,
+      subject: 'A charge of $56.89 on your Venture X',
+      readBy: 'pattern',
+    },
   ];
   await Promise.all(
     purchases.map(async (entry) => {
@@ -4858,6 +4877,7 @@ async function writeSeedEmail(
         expenseId: null,
         emailEventId: entry.eventId,
         emailWaiting: true,
+        emailWaitUntil: null,
         wasPending: null,
         createdAt: entry.receivedAt,
         updatedAt: entry.receivedAt,
@@ -4896,6 +4916,7 @@ async function writeSeedEmail(
     dedupeKey: null,
     expenseId: null,
     emailWaiting: false,
+    emailWaitUntil: null,
     wasPending: null,
   } as const;
   const storeSealed = {
@@ -4972,6 +4993,7 @@ async function writeSeedEmail(
       needsHome: true,
       emailEventId: 'seed-email-event-walmart-refund',
       emailWaiting: false,
+      emailWaitUntil: null,
       wasPending: null,
       createdAt: today - DAY_MS + 9 * hour,
       updatedAt: today - DAY_MS + 9 * hour,
@@ -4988,6 +5010,43 @@ async function writeSeedEmail(
             orderNumber: '2000131-55180',
             isWholeOrder: false,
             merchant: 'Walmart',
+          },
+          orderLog: null,
+        } satisfies PurchaseSealed,
+        encryption,
+      ),
+    } satisfies PurchaseDoc,
+  );
+
+  // A store's order that names no card, which the app joins at load with the bank's alert for the same amount two days later.
+  const amazonOn = today - 3 * DAY_MS;
+  batch.set(
+    context.firestore.doc(`${plan}/purchases/seed-store-order-amazon`),
+    {
+      ...storeBase,
+      id: 'seed-store-order-amazon',
+      date: amazonOn,
+      source: 'email',
+      needsHome: true,
+      emailEventId: 'seed-email-event-amazon-order',
+      emailWaiting: true,
+      emailWaitUntil: null,
+      createdAt: amazonOn + 14 * hour,
+      updatedAt: amazonOn + 14 * hour,
+      sealed: await sealJson(
+        {
+          ...storeSealed,
+          paidByCardId: null,
+          amountCents: 5_689,
+          merchant: 'Amazon',
+          lines: [{ envelopeId: null, cents: 5_689, via: 'free' }],
+          refundOfId: null,
+          assignedBy: null,
+          storeEmail: {
+            kind: 'order',
+            orderNumber: '114-2213',
+            isWholeOrder: false,
+            merchant: 'Amazon',
           },
           orderLog: null,
         } satisfies PurchaseSealed,
@@ -5078,6 +5137,24 @@ async function writeSeedEmail(
       },
     })),
     {
+      id: 'seed-email-event-amazon-order',
+      receivedAt: amazonOn + 14 * hour,
+      outcome: 'purchase',
+      senderKind: 'store',
+      purchaseId: 'seed-store-order-amazon',
+      sealed: {
+        from: 'auto-confirm@amazon.com',
+        subject: 'Your Amazon.com order #114-2213',
+        subjectTemplate: 'your amazon.com order #{order}',
+        ...readEmail(
+          'Thanks for your order. Order #114-2213\nOrder total: $56.89\n\nWe’ll send a confirmation when your item ships.',
+          { amountCents: 5_689, merchant: 'Amazon' },
+        ),
+        readBy: 'ai',
+        senderCompany: 'Amazon',
+      },
+    },
+    {
       id: 'seed-email-event-deposit',
       receivedAt: context.now - 5 * hour,
       outcome: 'notPurchase',
@@ -5110,6 +5187,23 @@ async function writeSeedEmail(
         readBy: 'ai',
         senderLogo: SEED_LOGO_PURPLE,
         senderCompany: 'Target',
+      },
+    },
+    {
+      id: 'seed-email-event-amazon-order',
+      receivedAt: context.now - 10 * hour,
+      outcome: 'notPurchase',
+      senderKind: 'store',
+      purchaseId: null,
+      sealed: {
+        from: 'Amazon.com <auto-confirm@amazon.com>',
+        subject: 'Ordered: 1 item',
+        subjectTemplate: 'ordered: 1 item',
+        ...readEmail(
+          'Thanks for your order, Jamie!\nOrdered 1 item: Wireless Headphones\nArriving Tuesday\nOrder total $142.01\nView or manage order',
+        ),
+        readBy: 'ai',
+        senderCompany: 'Amazon',
       },
     },
     {
@@ -5198,6 +5292,8 @@ async function writeSeedEmail(
         id: entry.id,
         receivedAt: entry.receivedAt,
         savedAt: entry.receivedAt + 6_000,
+        addedByPersonAt: null,
+        purchaseRemovedAt: null,
         outcome: entry.outcome,
         senderKind: entry.senderKind,
         purchaseId: entry.purchaseId,
@@ -5214,6 +5310,22 @@ async function writeSeedEmail(
     }),
   );
 
+  // The shared shop list, as a bank sync leaves it, so an email's shop meets the same name and logo.
+  const amazonKey = toMerchantKey('Amazon');
+  if (amazonKey !== null) {
+    batch.set(
+      context.firestore.doc(
+        `${MERCHANT_NAMES_PATH}/${merchantDocId(amazonKey)}`,
+      ),
+      {
+        name: 'Amazon',
+        logo: 'https://plaid-merchant-logos.plaid.com/amazon_68.png',
+        category: 'GENERAL_MERCHANDISE_ONLINE_MARKETPLACES',
+        seenAt: context.now,
+      },
+    );
+  }
+
   const filterId = 'seed-email-filter-chase-marketing';
   batch.set(context.firestore.doc(`${plan}/emailFilters/${filterId}`), {
     id: filterId,
@@ -5228,7 +5340,7 @@ async function writeSeedEmail(
       encryption,
     ),
   } satisfies EmailFilterDoc);
-  return 1 + purchases.length + events.length + 1;
+  return 1 + purchases.length + 1 + events.length + 1;
 }
 
 /** Jamie's Done for you, one entry per kind a row can show, including one written before subjects were kept. */
@@ -5254,6 +5366,7 @@ async function seedDoneForYou(
     expenseId: null,
     emailEventId: null,
     emailWaiting: null,
+    emailWaitUntil: null,
     createdAt: placedAt,
     updatedAt: placedAt,
     amountCents: 4_725,
@@ -5614,6 +5727,7 @@ async function seedRules(
       ),
       emailEventId: null,
       emailWaiting: null,
+      emailWaitUntil: null,
     } satisfies PurchaseDoc,
   );
   await Promise.all(
@@ -5665,6 +5779,7 @@ async function seedRules(
         ),
         emailEventId: null,
         emailWaiting: null,
+        emailWaitUntil: null,
       } satisfies PurchaseDoc);
     }),
   );
@@ -5710,6 +5825,7 @@ async function seedRules(
     ),
     emailEventId: null,
     emailWaiting: null,
+    emailWaitUntil: null,
     wasPending: false,
   } satisfies PurchaseDoc);
   const twice: {
@@ -5785,6 +5901,7 @@ async function seedRules(
         ),
         emailEventId: null,
         emailWaiting: null,
+        emailWaitUntil: null,
         wasPending: null,
       } satisfies PurchaseDoc);
     }),

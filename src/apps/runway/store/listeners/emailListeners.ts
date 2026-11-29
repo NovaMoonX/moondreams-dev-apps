@@ -41,6 +41,8 @@ export interface OpenEmailEvent extends EmailEventSealed {
   senderKind: EmailEventDoc['senderKind'];
   purchaseId: string | null;
   savedAt: number | null;
+  addedByPersonAt: number | null;
+  purchaseRemovedAt: number | null;
   expiresAt: number;
 }
 
@@ -156,6 +158,8 @@ export function startEmailEventsListener(
               senderKind: data.senderKind ?? null,
               purchaseId: data.purchaseId ?? null,
               savedAt: data.savedAt ?? null,
+              addedByPersonAt: data.addedByPersonAt ?? null,
+              purchaseRemovedAt: data.purchaseRemovedAt ?? null,
               expiresAt: toMillis(data.expiresAt),
               from: payload.from ?? '',
               subject: payload.subject ?? '',

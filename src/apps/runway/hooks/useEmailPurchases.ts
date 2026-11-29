@@ -5,8 +5,10 @@ import {
   createEmailFilter,
   deleteEmailFilter,
   rotateEmailAddress,
+  setEmailWaitUntil,
   setEmailWaiting,
   suggestEmailFilters,
+  addEmailPurchase,
 } from '@apps/runway/store/actions/emailActions';
 import {
   selectEmailEvents,
@@ -23,6 +25,7 @@ import {
 import { retryEmailIntake } from '@apps/runway/store/runwaySlice';
 import { getRunwayEncryption } from '@apps/runway/queries/runwayKeyQueries';
 import type {
+  DateOnly,
   EmailEventSealed,
   EmailFilterSealed,
   EmailIntakeDoc,
@@ -58,6 +61,8 @@ export interface EmailEventRead extends EmailEventSealed {
   senderKind: EmailSenderKind | null;
   purchaseId: string | null;
   savedAt: number | null;
+  addedByPersonAt: number | null;
+  purchaseRemovedAt: number | null;
 }
 
 export type EmailFilterRead = {
@@ -72,8 +77,15 @@ export interface EmailActions {
   createFilter(filter: EmailFilterSealed): Promise<string>;
   deleteFilter(id: string): Promise<void>;
   suggestFilters(eventId: string): Promise<EmailFilterSuggestion[]>;
+  addAsPurchase(eventId: string): Promise<string>;
   stopWaiting(purchaseId: string): Promise<void>;
   resumeWaiting(purchaseId: string): Promise<void>;
+  /** Waits for the bank's charge until the day given, or the usual wait when null. */
+  setWaitUntil(
+    purchaseId: string,
+    until: DateOnly | null,
+    expected?: DateOnly | null,
+  ): Promise<void>;
 }
 
 const NO_UID = () => Promise.reject(new Error('Sign in to change this.'));
@@ -190,10 +202,15 @@ export function useEmailActions(): EmailActions {
       deleteFilter: (id) =>
         uid === null ? NO_UID() : deleteEmailFilter(uid, id),
       suggestFilters: suggestEmailFilters,
+      addAsPurchase: addEmailPurchase,
       stopWaiting: (purchaseId) =>
         uid === null ? NO_UID() : setEmailWaiting(uid, purchaseId, false),
       resumeWaiting: (purchaseId) =>
         uid === null ? NO_UID() : setEmailWaiting(uid, purchaseId, true),
+      setWaitUntil: (purchaseId, until, expected) =>
+        uid === null
+          ? NO_UID()
+          : setEmailWaitUntil(uid, purchaseId, until, expected),
     }),
     [uid],
   );

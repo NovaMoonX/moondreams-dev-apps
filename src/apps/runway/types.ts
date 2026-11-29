@@ -1283,6 +1283,8 @@ export interface PurchaseDoc {
   emailEventId: string | null;
   /** On a purchase read from an email: true while Runway waits for its bank to send the same charge, false once there is nothing to wait for (its card or account isn't linked, or the person stopped waiting); null on every other purchase (and missing on an older one). */
   emailWaiting: boolean | null;
+  /** On a waiting emailed purchase: the day the person chose to keep waiting until ("Keep waiting"), which widens the days its bank charge may be dated; null otherwise (and missing on an older one). */
+  emailWaitUntil: DateOnly | null;
   /** On a purchase from a linked bank, written by Functions: true once the bank has shown it as pending (or its posted charge named a pending one), false when it only ever arrived posted; null on any other purchase, and missing on an older one (read as null). */
   wasPending: boolean | null;
   createdAt: number;
@@ -1386,6 +1388,10 @@ export interface EmailEventDoc {
   purchaseId: string | null;
   /** When the server saved what it read, epoch ms; with `receivedAt` it gives how long the email took to read. Null on an older event. */
   savedAt: number | null;
+  /** When the person added it as a purchase themselves ("Add it as a purchase"), epoch ms; null when it was read on arrival or on an older event. */
+  addedByPersonAt: number | null;
+  /** When the person removed the purchase it became, epoch ms, so it can be added again; null otherwise (a merge into the bank's charge never sets it) and on an older event. */
+  purchaseRemovedAt: number | null;
   /** A Firestore Timestamp in the document (the TTL field); read as epoch ms. */
   expiresAt: number;
   sealed: Sealed;
@@ -1455,6 +1461,7 @@ export interface OpenPurchase extends PurchaseSealed {
   expenseId: string | null;
   emailEventId: string | null;
   emailWaiting: boolean | null;
+  emailWaitUntil: DateOnly | null;
   wasPending: boolean | null;
   createdAt: number;
   updatedAt: number;
@@ -1528,7 +1535,11 @@ export type DoneForYouKind =
 
 /** Exactly what the Undo of each automatic action needs, kept in the entry's sealed payload. */
 export type DoneForYouUndo =
-  | { kind: 'merge'; merged: MergedPurchase }
+  /**
+   * `isEmailJoin`: a store's order email and its bank's alert email joined (`bank` kept, `typed` removed).
+   * Kept under `merge` so an older build reads it as a match instead of failing on an unknown kind.
+   */
+  | { kind: 'merge'; merged: MergedPurchase; isEmailJoin: boolean }
   | { kind: 'mergeSplit'; merged: MergedSplit }
   | {
       kind: 'deposit';
@@ -1582,13 +1593,11 @@ export interface DoneForYouSealed {
 
 /** What an alert watches: Free to Spend, or one envelope's figure. */
 export type AlertTarget =
-  | { kind: 'freeToSpend' }
-  | { kind: 'envelope'; itemId: string };
+  { kind: 'freeToSpend' } | { kind: 'envelope'; itemId: string };
 
 /** Where an alert goes off: a set amount, or a share (in basis points) of what its envelope gets each time. */
 export type AlertLine =
-  | { kind: 'cents'; cents: Cents }
-  | { kind: 'share'; bps: number };
+  { kind: 'cents'; cents: Cents } | { kind: 'share'; bps: number };
 
 export interface AlertSealed {
   target: AlertTarget;

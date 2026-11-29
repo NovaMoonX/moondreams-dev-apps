@@ -1,11 +1,19 @@
-import { deleteDoc, doc, setDoc, updateDoc } from 'firebase/firestore';
+import {
+  deleteDoc,
+  doc,
+  runTransaction,
+  setDoc,
+  updateDoc,
+} from 'firebase/firestore';
 import { httpsCallable } from 'firebase/functions';
 
 import { db, functions } from '@lib/firebase/config';
 
 import { generateUuid } from '@/utils/idUtils';
+import { SPEND_WORDS } from '@apps/runway/constants';
 import { sealJson } from '@apps/runway/security';
 import type {
+  DateOnly,
   EmailFilterDoc,
   EmailFilterSealed,
   RunwayEncryption,
@@ -23,6 +31,11 @@ const suggestCallable = httpsCallable<
   { suggestions: EmailFilterSuggestion[] }
 >(functions, 'suggestRunwayEmailFilter');
 
+const addPurchaseCallable = httpsCallable<
+  { eventId: string },
+  { purchaseId: string }
+>(functions, 'addRunwayEmailPurchase');
+
 const planRef = (uid: string, collectionName: string, id: string) =>
   doc(db, 'apps', 'runway', 'plans', uid, collectionName, id);
 
@@ -38,6 +51,12 @@ export async function suggestEmailFilters(
 ): Promise<EmailFilterSuggestion[]> {
   const response = await suggestCallable({ eventId });
   return response.data.suggestions;
+}
+
+/** Makes a purchase from an email Runway didn't take as one, at the person's word. Resolves with the new purchase's id. */
+export async function addEmailPurchase(eventId: string): Promise<string> {
+  const response = await addPurchaseCallable({ eventId });
+  return response.data.purchaseId;
 }
 
 /** Saves a filter: a later email matching every condition it sets is dropped before anything reads it. Resolves with its id. */
@@ -78,5 +97,27 @@ export async function setEmailWaiting(
   await updateDoc(planRef(uid, 'purchases', purchaseId), {
     emailWaiting: isWaiting,
     updatedAt: Date.now(),
+  });
+}
+
+/** Widens how long a waiting emailed purchase waits for its bank's charge, to the day given; null goes back to its usual wait. */
+/** Sets how long an emailed purchase keeps waiting for its bank; with `expected`, only while it still holds that day, so an Undo never overwrites a later choice. */
+export async function setEmailWaitUntil(
+  uid: string,
+  purchaseId: string,
+  until: DateOnly | null,
+  expected?: DateOnly | null,
+): Promise<void> {
+  const ref = planRef(uid, 'purchases', purchaseId);
+  if (expected === undefined) {
+    await updateDoc(ref, { emailWaitUntil: until, updatedAt: Date.now() });
+    return;
+  }
+  await runTransaction(db, async (transaction) => {
+    const current = await transaction.get(ref);
+    if ((current.data()?.emailWaitUntil ?? null) !== expected) {
+      throw new Error(SPEND_WORDS.changedElsewhere);
+    }
+    transaction.update(ref, { emailWaitUntil: until, updatedAt: Date.now() });
   });
 }
