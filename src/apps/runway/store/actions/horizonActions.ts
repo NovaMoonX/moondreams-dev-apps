@@ -237,6 +237,8 @@ export interface CostPaidNames {
   cost: string;
   /** The linked goal's name when it paid part of the payment. */
   goal?: string | null;
+  /** True when taking the payment back leaves its purchase in Spend (a bank or emailed charge). */
+  keepsPurchase?: boolean;
 }
 
 export type WrittenCostPaid = {
@@ -271,6 +273,7 @@ export async function getCostPaidChange(
     paid.fromFreeCents,
     paid.mark,
     getGoalOf(paid, names),
+    names.keepsPurchase ?? false,
   );
   const id = generateUuid();
   return {

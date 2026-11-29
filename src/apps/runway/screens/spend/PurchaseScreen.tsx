@@ -895,6 +895,13 @@ function PurchaseScreen({
           {lostPair !== null && (
             <p className='text-muted-foreground text-sm'>{PAIR_WORDS.lost}</p>
           )}
+          {level === 'link' &&
+            purchase.source === 'manual' &&
+            paysRef !== null && (
+              <p className='text-muted-foreground text-sm'>
+                {PURCHASE_COST_WORDS.waitingForBank}
+              </p>
+            )}
           {(isWaiting || isMaybeTwice) && purchase.amountCents > 0 && (
             <SameAsOffer purchase={purchase} onDone={onClose} />
           )}

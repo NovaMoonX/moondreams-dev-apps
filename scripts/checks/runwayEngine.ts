@@ -10907,16 +10907,27 @@ const version = (
       make('far', false, 4_000, -4),
       make('card', false, 4_000, 0, { paidByCardId: 'venture' }),
       make('declined', false, 4_000, 0, { notSameAs: ['b1'] }),
-      make('cost', false, 4_000, 0, {
-        costRef: { itemId: 'h', costId: 'c', dueOn: base },
-      }),
       make('wide', false, 9_000, 0),
     ],
   );
   assert.equal(
     apart.clear.size + apart.offers.size,
     0,
-    'four days apart, another card, a declined pair, a cost payment and a far amount are never matched',
+    'four days apart, another card, a declined pair and a far amount are never matched',
+  );
+
+  const costTyped = findPurchaseMatches(
+    [make('b1', true, 4_000, 0)],
+    [
+      make('cost', false, 4_000, -1, {
+        costRef: { itemId: 'h', costId: 'c', dueOn: base },
+      }),
+    ],
+  );
+  assert.equal(
+    costTyped.clear.get('b1'),
+    'cost',
+    'a typed purchase that pays a cost waits for its bank charge and matches it',
   );
 
   const onCard = findPurchaseMatches(

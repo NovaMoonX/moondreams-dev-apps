@@ -399,6 +399,55 @@ export function rankChargeCandidates(input: {
   return result;
 }
 
+/** The charges a person can pick as a cost payment's, closest first: any account, five days before the due day to ten after, nothing a bill, a cost, a pair or a link's history already holds. The nearest amount comes first, then the nearest day. */
+export function rankCostChargeCandidates(input: {
+  payment: { dueOn: DateOnly; totalCents: Cents };
+  purchases: readonly OpenPurchase[];
+  isLinkHistory: (purchase: OpenPurchase) => boolean;
+}): OpenPurchase[] {
+  const { payment } = input;
+  const from = addUtcDays(payment.dueOn, -AUTO_PAY_DAYS.pickDaysBefore);
+  const to = addUtcDays(payment.dueOn, AUTO_PAY_DAYS.pickDaysAfter);
+  const result = [
+    ...new Map(
+      input.purchases.map((purchase) => [purchase.id, purchase]),
+    ).values(),
+  ]
+    .filter(
+      (purchase) =>
+        isCharge(purchase) &&
+        purchase.status !== 'pending' &&
+        purchase.date >= from &&
+        purchase.date <= to &&
+        !input.isLinkHistory(purchase),
+    )
+    .sort(
+      (a, b) =>
+        Math.abs(a.amountCents - payment.totalCents) -
+          Math.abs(b.amountCents - payment.totalCents) ||
+        Math.abs(a.date - payment.dueOn) - Math.abs(b.date - payment.dueOn) ||
+        (a.id < b.id ? -1 : a.id > b.id ? 1 : 0),
+    );
+  return result;
+}
+
+/** A charge's likeliest cost payments first: the nearest amount, then the nearest due day. */
+export function rankCostPayments<
+  T extends { dueOn: DateOnly; totalCents: Cents },
+>(
+  charge: Pick<OpenPurchase, 'amountCents' | 'date'>,
+  payments: readonly T[],
+): T[] {
+  const result = [...payments].sort(
+    (a, b) =>
+      Math.abs(a.totalCents - charge.amountCents) -
+        Math.abs(b.totalCents - charge.amountCents) ||
+      Math.abs(a.dueOn - charge.date) - Math.abs(b.dueOn - charge.date) ||
+      a.dueOn - b.dueOn,
+  );
+  return result;
+}
+
 /** A question a bill that pays itself leaves for the person. */
 export type AutoCheck =
   | {

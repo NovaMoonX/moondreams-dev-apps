@@ -33,7 +33,7 @@ export const isWaitingCharge = (purchase: OpenPurchase) =>
   purchase.amountCents > 0 &&
   (purchase.billRef ?? null) === null;
 
-/** A typed purchase can stand in for a bank one only when nothing else points at it: no cost it pays, no refund of or for it. */
+/** A typed purchase can stand in for a bank one only when nothing else points at it: no refund of or for it. One that pays a cost can: the merge moves the cost's mark onto the bank's charge. */
 const getTypedCandidates = (purchases: readonly OpenPurchase[]) => {
   const refunded = new Set(
     purchases.flatMap((purchase) =>
@@ -47,7 +47,6 @@ const getTypedCandidates = (purchases: readonly OpenPurchase[]) => {
       !purchase.needsHome &&
       purchase.amountCents > 0 &&
       purchase.refundOfId === null &&
-      (purchase.costRef ?? null) === null &&
       !refunded.has(purchase.id),
   );
 };

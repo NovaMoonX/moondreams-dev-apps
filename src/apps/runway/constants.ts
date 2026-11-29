@@ -2735,6 +2735,7 @@ export const COST_PAID_WORDS = {
     `Took back ${cost} for ${event}: ${amount} went back to this goal.`,
   givesBackFree: (amount: string) => `${amount} goes back to Free to Spend`,
   purchaseRemoved: 'the purchase is removed from Spend',
+  purchaseKept: 'the charge stays in Spend',
   confirmMark: (
     cost: string,
     totalCents: string,
@@ -2793,6 +2794,7 @@ export const COST_PAID_WORDS = {
 export const PURCHASE_COST_WORDS = {
   addRow: 'Add what you paid',
   addSub: 'Log it as a purchase',
+  addSubLink: 'Pick the charge from your bank',
   moreWays: 'More ways',
   addAria: (name: string) => `Add what you paid: ${name}`,
   whichTitle: 'Which cost does it pay?',
@@ -2826,6 +2828,30 @@ export const PURCHASE_COST_WORDS = {
   paysRow: (cost: string, item: string) => `${cost}\u00A0on ${item}`,
   lockedEnvelope: (cost: string, item: string) =>
     `It pays ${cost} on ${item}, so it stays on ${item}. Take the payment back to move it.`,
+  chargeTaken:
+    'That charge is already linked to something else. Nothing was changed.',
+  chargeLinkedSummary: (cost: string, item: string) =>
+    `Linked a charge to ${cost} on ${item}.`,
+  chargeUnlinkedSummary: (cost: string, item: string) =>
+    `Took the charge off ${cost} on ${item}; it is back in Needs a home.`,
+  sentToCost: (item: string, cost: string) =>
+    `Sent to ${item}\u00A0· ${cost} marked paid`,
+  chargeUndone: 'Charge put back',
+  chargeUndoFailed: 'That was not put back. Nothing was changed.',
+  chargeFailed: 'That did not save. Nothing was changed.',
+  whichCostTitle: 'Which cost did it pay?',
+  whichCostSub: (item: string) => `Linked to ${item}`,
+  noneSub: (item: string) => `Lowers what ${item} has left; marks no cost paid`,
+  chargeTitle: (cost: string) => `Which charge was ${cost}?`,
+  chargeSub: (due: string) =>
+    `The ${due} payment\u00A0· pick the charge from your bank`,
+  chargeEmpty: (due: string) => `No charge near ${due} yet`,
+  chargeSearch: 'Search charges',
+  notInYet: 'Not in yet? Add it and we’ll match it',
+  waitingForBank:
+    'Not from your bank yet. It links up on its own when your bank sends the charge.',
+  takeBackChargeText: (amount: string, date: string, gives: string | null) =>
+    `The ${amount} charge on ${date} goes back to Needs a home.${gives === null ? '' : ` ${gives}.`} It stays in History.`,
   forPayment: (due: string) => `For the ${due} payment`,
   paidFor: (due: string) => `for ${due}`,
   boughtIn: (name: string) => `${name}\u00A0· in Spend`,
@@ -5099,6 +5125,7 @@ export const NEEDS_HOME_WORDS = {
   otherEnvelope: 'Another envelope',
   chooseEnvelope: 'Choose an envelope',
   chooseEnvelopeSub: 'From all your envelopes',
+  chooseEnvelopeHorizonSub: 'From all your envelopes and your horizon',
   pickFor: (title: string) => `For ${title}`,
   moreOptions: 'Split it or change details',
   moreOptionsSub: 'Several envelopes, or fix the amount',

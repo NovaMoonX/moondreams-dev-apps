@@ -13,6 +13,8 @@ import {
   isAutoBill,
   isSelfPaying,
   rankChargeCandidates,
+  rankCostChargeCandidates,
+  rankCostPayments,
   type AutoBill,
   type AutoPayment,
 } from '../../src/apps/runway/engine/autoPay.ts';
@@ -913,6 +915,55 @@ const paymentRows = (dueDays: number[]) =>
     0,
     'a charge the person sent back holds nothing',
   );
+}
+
+// A cost payment's charges: any account, nearest amount first, nothing already held.
+{
+  const payment = { dueOn: at(-1), totalCents: 10_000 };
+  const list = rankCostChargeCandidates({
+    payment,
+    purchases: [
+      charge('far-amount', 25_000, at(-1)),
+      charge('late-exact', 10_000, at(3)),
+      charge('on-time-exact', 10_000, at(-1), { paidByCardId: null }),
+      charge('close', 10_400, at(-1), {
+        accountId: 'other',
+        paidByCardId: null,
+      }),
+      charge('too-early', 10_000, at(-8)),
+      charge('too-late', 10_000, at(10)),
+      charge('pending', 10_000, at(-1), { status: 'pending' }),
+      charge('history', 10_000, at(-1)),
+      charge('typed', 10_000, at(-1), { source: 'manual' }),
+      charge('on-bill', 10_000, at(-1), {
+        billRef: { billId: 'x', dueOn: at(-1), moveId: 'm' },
+      }),
+      charge('on-cost', 10_000, at(-1), {
+        costRef: { itemId: 'h', costId: 'c', dueOn: at(-1) },
+      }),
+      charge('paired', 10_000, at(-1), { pairedWithId: 'q' }),
+      charge('refund', -10_000, at(-1)),
+      charge('placed', 10_100, at(0), { needsHome: false }),
+    ],
+    isLinkHistory: (purchase) => purchase.id === 'history',
+  }).map((purchase) => purchase.id);
+  assert.deepEqual(list, [
+    'on-time-exact',
+    'late-exact',
+    'placed',
+    'close',
+    'far-amount',
+  ]);
+}
+
+// A charge's likeliest cost payments: nearest amount, then nearest day.
+{
+  const list = rankCostPayments({ amountCents: 5_000, date: at(0) }, [
+    { dueOn: at(30), totalCents: 5_000 },
+    { dueOn: at(2), totalCents: 5_000 },
+    { dueOn: at(1), totalCents: 9_000 },
+  ]).map((payment) => payment.dueOn - at(0));
+  assert.deepEqual(list, [2 * DAY_MS, 30 * DAY_MS, DAY_MS]);
 }
 
 console.log('runway auto pay: ok');

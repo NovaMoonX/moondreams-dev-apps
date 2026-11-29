@@ -62,6 +62,7 @@ import {
   type CostPaidEntry,
 } from '@apps/runway/engine/horizon';
 import BillForm from '@apps/runway/forms/BillForm';
+import { CostChargePickerSheet } from '@apps/runway/components/CostChargePickerView';
 import PurchaseForm from '@apps/runway/forms/PurchaseForm';
 import { useCostPaid } from '@apps/runway/hooks/useCostPaid';
 import {
@@ -230,13 +231,16 @@ function CostSheet({
   const [isAsking, setIsAsking] = useState(false);
   const [takingBackId, setTakingBackId] = useState<string | null>(null);
   const [isAddingPurchase, setIsAddingPurchase] = useState(false);
+  const [isPickingCharge, setIsPickingCharge] = useState(false);
   const [isMoreOpen, setIsMoreOpen] = useState(false);
   const [isMakingBill, setIsMakingBill] = useState(false);
   const [isLockOpen, setIsLockOpen] = useState(false);
   const { dialogId: lockDialogId, onDialogClose: onLockClose } =
     useSheetHistory(isLockOpen, () => setIsLockOpen(false));
   const { showOnPlan } = useRunwayUrlState();
-  const isTrack = isTrackingLevel(useAppSelector(selectLevel));
+  const level = useAppSelector(selectLevel);
+  const isTrack = isTrackingLevel(level);
+  const isLink = level === 'link';
   const isRestoring = useRef(false);
   const payments = useAppSelector((state) => selectCostPayments(state, today))[
     itemId
@@ -274,6 +278,8 @@ function CostSheet({
 
   const isDone = horizon.state !== 'open';
   const canAddPurchase = !isDone && isTrack && next !== null && !cost.isOutside;
+  const startAdding = () =>
+    isLink ? setIsPickingCharge(true) : setIsAddingPurchase(true);
   const isNear = next !== null && next.dueOn - 7 * DAY_MS <= today;
   const isFar = canAddPurchase && !isNear;
   const isMarkShown = !canAddPurchase || isNear || isMoreOpen;
@@ -482,6 +488,11 @@ function CostSheet({
     return name === null ? null : PURCHASE_COST_WORDS.paidWith(name);
   };
 
+  const isChargeEntry = (entry: CostPaidEntry) => {
+    const bought = purchases.find(({ id }) => id === entry.purchaseId);
+    return bought?.source === 'link' || bought?.source === 'email';
+  };
+
   const getTakeBackSubtitle = (entry: CostPaidEntry) => {
     const gives =
       entry.mark === 'outside'
@@ -490,7 +501,7 @@ function CostSheet({
             horizon.name,
             entry.amountCents,
             entry.fromFreeCents,
-            isTrack ? entry.mark : 'item',
+            isTrack && !isChargeEntry(entry) ? entry.mark : 'item',
           );
     if (horizon.state !== 'finished') return gives;
     const isFreeUntouched =
@@ -547,11 +558,14 @@ function CostSheet({
 
   const takeBackEntry = async (entry: CostPaidEntry) => {
     if (entry.mark === 'purchase' && isTrack) {
+      const isCharge = isChargeEntry(entry);
       const isConfirmed = await confirm({
         title: PURCHASE_COST_WORDS.takeBackTitle(cost.name),
         message:
           mask(
-            PURCHASE_COST_WORDS.takeBackText(
+            (isCharge
+              ? PURCHASE_COST_WORDS.takeBackChargeText
+              : PURCHASE_COST_WORDS.takeBackText)(
               formatCents(entry.amountCents),
               formatDateOrdinalUTC(entry.paidOn),
               describeCostGivesBack(
@@ -576,6 +590,9 @@ function CostSheet({
   const takingBack = paidEntries.find(({ moveId }) => moveId === takingBackId);
   const amountPayment = isAsking ? costPaid.toAmountPayment() : null;
 
+  const addSub = isLink
+    ? PURCHASE_COST_WORDS.addSubLink
+    : PURCHASE_COST_WORDS.addSub;
   const addRow = (
     <ActionRow
       isGrouped
@@ -585,11 +602,11 @@ function CostSheet({
       label={PURCHASE_COST_WORDS.addRow}
       subtitle={
         dueFor === null
-          ? PURCHASE_COST_WORDS.addSub
-          : `${PURCHASE_COST_WORDS.forPayment(dueFor)}. ${PURCHASE_COST_WORDS.addSub}`
+          ? addSub
+          : `${PURCHASE_COST_WORDS.forPayment(dueFor)}. ${addSub}`
       }
       isDisabled={!costPaid.isReady || costPaid.isBusy}
-      onClick={() => setIsAddingPurchase(true)}
+      onClick={startAdding}
     />
   );
   const markRow = (
@@ -795,7 +812,7 @@ function CostSheet({
             <Button
               type='button'
               disabled={!costPaid.isReady || costPaid.isBusy}
-              onClick={() => setIsAddingPurchase(true)}
+              onClick={startAdding}
             >
               {PURCHASE_COST_WORDS.addRow}
             </Button>
@@ -830,6 +847,21 @@ function CostSheet({
             hasOtherOpenCost: hasOtherOpen,
           }}
           onClose={() => setIsMakingBill(false)}
+        />
+      )}
+      {isPickingCharge && next && (
+        <CostChargePickerSheet
+          target={{ itemId, costId: cost.id, dueOn: next.dueOn }}
+          costName={cost.name}
+          onClose={() => setIsPickingCharge(false)}
+          onDone={() => {
+            setIsPickingCharge(false);
+            onBack();
+          }}
+          onAddNew={() => {
+            setIsPickingCharge(false);
+            setIsAddingPurchase(true);
+          }}
         />
       )}
       {isAddingPurchase && next && (

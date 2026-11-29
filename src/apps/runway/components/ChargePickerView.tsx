@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useRef, useState, type ReactNode } from 'react';
 import { SearchX } from 'lucide-react';
 
 import { Button } from '@moondreamsdev/dreamer-ui/components';
@@ -28,29 +28,37 @@ import {
 import type { DateOnly, OpenPurchase } from '@apps/runway/types';
 import { getCardName } from '@apps/runway/utils/cardText';
 
-interface ChargePickerViewProps {
-  billId: string;
-  billName: string;
-  dueOn: DateOnly;
-  /** Called once a charge is matched or the question is put off. */
+interface ChargeListProps {
+  title: string;
+  candidates: readonly OpenPurchase[];
+  emptyText: string;
+  searchPlaceholder: string;
+  getMatchWord: (purchase: OpenPurchase) => string | null;
+  /** Resolves true once the charge is picked. */
+  onPick: (purchase: OpenPurchase) => Promise<boolean>;
   onDone: () => void;
+  /** Sits between the search and the list. */
+  lead?: ReactNode;
+  /** Sits under the list. */
+  foot?: ReactNode;
 }
 
-/** The charges near a payment's due day, to pick the one that was it. */
-function ChargePickerView({
-  billId,
-  billName,
-  dueOn,
+/** Charges to pick from, with a search once the list is long; each row is one tap from being picked. */
+export function ChargeList({
+  title,
+  candidates,
+  emptyText,
+  searchPlaceholder,
+  getMatchWord,
+  onPick,
   onDone,
-}: ChargePickerViewProps) {
-  const { candidates, payment } = useChargeCandidates(billId, dueOn);
+  lead,
+  foot,
+}: ChargeListProps) {
   const cards = useAppSelector(selectAllCards);
   const accounts = useAppSelector(selectAccounts);
-  const pickCharge = usePickCharge();
-  const snooze = useSnoozeCharge();
   const [query, setQuery] = useState('');
   const isPicking = useRef(false);
-  const due = formatDateOrdinalUTC(dueOn);
 
   const getName = (purchase: OpenPurchase) =>
     purchase.label?.trim() ||
@@ -65,18 +73,6 @@ function ChargePickerView({
   };
   const isOneSource =
     new Set(candidates.map((purchase) => getSource(purchase))).size <= 1;
-  const getMatchWord = (purchase: OpenPurchase) => {
-    if (!payment) return null;
-    if (payment.lowCents === payment.highCents) {
-      return purchase.amountCents === payment.lowCents
-        ? AUTO_PAY_WORDS.pickSameAmount
-        : null;
-    }
-    return purchase.amountCents >= payment.lowCents &&
-      purchase.amountCents <= payment.highCents
-      ? AUTO_PAY_WORDS.pickInRange
-      : null;
-  };
   const needle = query.trim().toLowerCase();
   const shown =
     needle === ''
@@ -90,35 +86,24 @@ function ChargePickerView({
   const choose = async (purchase: OpenPurchase) => {
     if (isPicking.current) return;
     isPicking.current = true;
-    const isWritten = await pickCharge(purchase, billId, billName, dueOn);
+    const isWritten = await onPick(purchase);
     isPicking.current = false;
     if (isWritten) onDone();
   };
 
   return (
     <div className='flex flex-col gap-4'>
-      <ActionTitle>{AUTO_PAY_WORDS.pickTitle(due)}</ActionTitle>
+      <ActionTitle>{title}</ActionTitle>
       {candidates.length >= RUNWAY_SEARCH_THRESHOLD && (
         <SearchInput
           value={query}
           onChange={setQuery}
-          placeholder={AUTO_PAY_WORDS.pickSearch}
+          placeholder={searchPlaceholder}
         />
       )}
-      <Button
-        type='button'
-        variant='secondary'
-        onClick={() => {
-          snooze(billId, dueOn);
-          onDone();
-        }}
-      >
-        {AUTO_PAY_WORDS.notHereYet}
-      </Button>
+      {lead}
       {candidates.length === 0 ? (
-        <EmptyCard icon={<SearchX className='size-5' />}>
-          {AUTO_PAY_WORDS.pickEmpty(due)}
-        </EmptyCard>
+        <EmptyCard icon={<SearchX className='size-5' />}>{emptyText}</EmptyCard>
       ) : (
         <ul className='border-border divide-border bg-card divide-y rounded-2xl border'>
           {shown.map((purchase) => (
@@ -138,7 +123,66 @@ function ChargePickerView({
           ))}
         </ul>
       )}
+      {foot}
     </div>
+  );
+}
+
+interface ChargePickerViewProps {
+  billId: string;
+  billName: string;
+  dueOn: DateOnly;
+  /** Called once a charge is matched or the question is put off. */
+  onDone: () => void;
+}
+
+/** The charges near a payment's due day, to pick the one that was it. */
+function ChargePickerView({
+  billId,
+  billName,
+  dueOn,
+  onDone,
+}: ChargePickerViewProps) {
+  const { candidates, payment } = useChargeCandidates(billId, dueOn);
+  const pickCharge = usePickCharge();
+  const snooze = useSnoozeCharge();
+  const due = formatDateOrdinalUTC(dueOn);
+
+  const getMatchWord = (purchase: OpenPurchase) => {
+    if (!payment) return null;
+    if (payment.lowCents === payment.highCents) {
+      return purchase.amountCents === payment.lowCents
+        ? AUTO_PAY_WORDS.pickSameAmount
+        : null;
+    }
+    return purchase.amountCents >= payment.lowCents &&
+      purchase.amountCents <= payment.highCents
+      ? AUTO_PAY_WORDS.pickInRange
+      : null;
+  };
+
+  return (
+    <ChargeList
+      title={AUTO_PAY_WORDS.pickTitle(due)}
+      candidates={candidates}
+      emptyText={AUTO_PAY_WORDS.pickEmpty(due)}
+      searchPlaceholder={AUTO_PAY_WORDS.pickSearch}
+      getMatchWord={getMatchWord}
+      onPick={(purchase) => pickCharge(purchase, billId, billName, dueOn)}
+      onDone={onDone}
+      lead={
+        <Button
+          type='button'
+          variant='secondary'
+          onClick={() => {
+            snooze(billId, dueOn);
+            onDone();
+          }}
+        >
+          {AUTO_PAY_WORDS.notHereYet}
+        </Button>
+      }
+    />
   );
 }
 

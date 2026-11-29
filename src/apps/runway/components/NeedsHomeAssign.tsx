@@ -6,6 +6,7 @@ import { LayoutGrid } from 'lucide-react';
 import CoverShortfallSheet, {
   type CoverChoice,
 } from '@apps/runway/components/CoverShortfallSheet';
+import ChargeCostPickSheet from '@apps/runway/components/ChargeCostPickSheet';
 import EnvelopePickSheet from '@apps/runway/components/EnvelopePickSheet';
 import { useValuesHidden } from '@/hooks/useValuesHidden';
 import ItemRow from '@apps/runway/components/ItemRow';
@@ -19,6 +20,10 @@ import {
   SPEND_WORDS,
 } from '@apps/runway/constants';
 import { splitAtShortfall } from '@apps/runway/engine/spill';
+import {
+  useSendChargeToCost,
+  type CostTarget,
+} from '@apps/runway/hooks/useChargeToCost';
 import { useMaskedText } from '@apps/runway/hooks/useMaskedText';
 import { useShortfallMove } from '@apps/runway/hooks/useShortfallMove';
 import { todayAsUtcDate } from '@apps/runway/engine/dates';
@@ -32,7 +37,9 @@ import {
   undoPlacement,
 } from '@apps/runway/store/actions/purchaseActions';
 import {
+  selectCostPayments,
   selectEnvelopes,
+  selectHorizonItems,
   selectItemLooks,
 } from '@apps/runway/store/selectors/runwaySelectors';
 import {
@@ -82,11 +89,17 @@ function NeedsHomeAssign({
   const [busyId, setBusyId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [isPicking, setIsPicking] = useState(false);
+  const [costFor, setCostFor] = useState<string | null>(null);
   const [asking, setAsking] = useState<{
     envelopeId: string;
     effect: PickEffect;
   } | null>(null);
   const moveShortfall = useShortfallMove();
+  const sendToCost = useSendChargeToCost();
+  const horizons = useAppSelector((state) => selectHorizonItems(state, today));
+  const costPayments = useAppSelector((state) =>
+    selectCostPayments(state, today),
+  );
   const effectOf = (envelopeId: string) =>
     getPickEffect(
       store.getState(),
@@ -138,6 +151,36 @@ function NeedsHomeAssign({
       return;
     }
     void commit(envelopeId, spilledFor(envelopeId), null);
+  };
+
+  const sendToHorizon = (itemId: string) => {
+    if (!user || busyId !== null) return;
+    const hasUnpaidCost = (costPayments[itemId] ?? []).some(
+      (payment) =>
+        payment.paid === null &&
+        horizons
+          .find(({ item }) => item.id === itemId)
+          ?.version.payload.costs.some(
+            (cost) => cost.id === payment.costId && !cost.isOutside,
+          ),
+    );
+    if (hasUnpaidCost) {
+      setError(null);
+      setCostFor(itemId);
+      return;
+    }
+    void commit(itemId, spilledFor(itemId), null);
+  };
+
+  const sendCharge = async (target: CostTarget) => {
+    if (busyId !== null) return;
+    setBusyId(target.itemId);
+    setError(null);
+    const isSent = await sendToCost(purchase, target);
+    if (isSent) {
+      setCostFor(null);
+      onDone();
+    } else setBusyId(null);
   };
 
   const spilledFor = (envelopeId: string) =>
@@ -229,6 +272,7 @@ function NeedsHomeAssign({
         onSuggestRule &&
         isTrackingLevel(selectLevel(store.getState())) &&
         canOfferRule(placed) &&
+        !horizons.some(({ item }) => item.id === envelopeId) &&
         merchantKey !== null &&
         !hasRule &&
         !isRuleDeclined(user.uid, merchantKey)
@@ -274,7 +318,15 @@ function NeedsHomeAssign({
     }
   };
 
+  const canOfferHorizon =
+    horizons.length > 0 &&
+    purchase.amountCents > 0 &&
+    (purchase.billRef ?? null) === null &&
+    (purchase.costRef ?? null) === null;
   if (envelopes.length === 0) return null;
+  const chooseSub = canOfferHorizon
+    ? NEEDS_HOME_WORDS.chooseEnvelopeHorizonSub
+    : NEEDS_HOME_WORDS.chooseEnvelopeSub;
   const otherLabel =
     likely.length > 0
       ? NEEDS_HOME_WORDS.otherEnvelope
@@ -312,9 +364,9 @@ function NeedsHomeAssign({
               </span>
             }
             name={otherLabel}
-            detail={NEEDS_HOME_WORDS.chooseEnvelopeSub}
+            detail={chooseSub}
             isPrivate={false}
-            ariaLabel={`${otherLabel}, ${NEEDS_HOME_WORDS.chooseEnvelopeSub}`}
+            ariaLabel={`${otherLabel}, ${chooseSub}`}
             onOpen={() => setIsPicking(true)}
           />
         )}
@@ -330,11 +382,37 @@ function NeedsHomeAssign({
             getPurchaseTitle(purchase, nameOf),
           )}
           effectOf={effectOf}
+          horizon={
+            canOfferHorizon
+              ? {
+                  effectOf,
+                  onPick: (itemId) => {
+                    setIsPicking(false);
+                    sendToHorizon(itemId);
+                  },
+                }
+              : undefined
+          }
           onPick={(envelopeId) => {
             setIsPicking(false);
             send(envelopeId);
           }}
           onClose={() => setIsPicking(false)}
+        />
+      )}
+      {costFor !== null && (
+        <ChargeCostPickSheet
+          purchase={purchase}
+          itemId={costFor}
+          itemName={nameOf(costFor)}
+          isBusy={busyId !== null}
+          onPick={(target) => void sendCharge(target)}
+          onNone={() => {
+            const itemId = costFor;
+            setCostFor(null);
+            void commit(itemId, spilledFor(itemId), null);
+          }}
+          onClose={() => setCostFor(null)}
         />
       )}
       {asking && (

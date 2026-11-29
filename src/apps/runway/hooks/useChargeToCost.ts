@@ -1,0 +1,182 @@
+import { useMemo } from 'react';
+
+import { useToast } from '@moondreamsdev/dreamer-ui/hooks';
+
+import { useAuth } from '@/hooks/useAuth';
+import { store, useAppSelector } from '@/store';
+import { UNDO_WINDOW_MS } from '@/lib/undo';
+import { getErrorMessage } from '@/utils/errorUtils';
+import {
+  CHECKLIST_R3_WORDS,
+  NEEDS_HOME_WORDS,
+  PURCHASE_COST_WORDS,
+} from '@apps/runway/constants';
+import { todayAsUtcDate } from '@apps/runway/engine/dates';
+import { rankCostChargeCandidates } from '@apps/runway/engine/autoPay';
+import { countCostMarks } from '@apps/runway/engine/progress';
+import { getFinishedHorizon } from '@apps/runway/hooks/useCostPaid';
+import { useMaskedText } from '@apps/runway/hooks/useMaskedText';
+import { inTurn } from '@apps/runway/hooks/paidQueue';
+import { getRunwayEncryption } from '@apps/runway/queries/runwayKeyQueries';
+import {
+  assignChargeToCost,
+  unassignChargeFromCost,
+  type ChargeOnCost,
+} from '@apps/runway/store/actions/purchaseActions';
+import { selectBalances } from '@apps/runway/store/selectors/billCoverSelectors';
+import {
+  selectCostPayments,
+  selectHorizonItems,
+  selectIsLinkHistory,
+} from '@apps/runway/store/selectors/runwaySelectors';
+import type { Cents, DateOnly, OpenPurchase } from '@apps/runway/types';
+
+export interface CostTarget {
+  itemId: string;
+  costId: string;
+  dueOn: DateOnly;
+}
+
+/** The payments of an item's costs not yet marked paid and paid inside the plan, with each cost's name. */
+export function useUnpaidCostPayments(itemId: string) {
+  const today = todayAsUtcDate();
+  const horizons = useAppSelector((state) => selectHorizonItems(state, today));
+  const payments = useAppSelector((state) => selectCostPayments(state, today))[
+    itemId
+  ];
+  return useMemo(() => {
+    const costs =
+      horizons.find(({ item }) => item.id === itemId)?.version.payload.costs ??
+      [];
+    return (payments ?? []).flatMap((payment) => {
+      const cost = costs.find(({ id }) => id === payment.costId);
+      return payment.paid === null && cost && !cost.isOutside
+        ? [{ ...payment, costName: cost.name }]
+        : [];
+    });
+  }, [horizons, payments, itemId]);
+}
+
+/** The charges a person can pick as one cost payment's, closest first, with the payment's amount; empty until the payment is found. */
+export function useCostChargeCandidates(target: CostTarget) {
+  const today = todayAsUtcDate();
+  const payment = useAppSelector((state) => selectCostPayments(state, today))[
+    target.itemId
+  ]?.find(
+    ({ costId, dueOn }) => costId === target.costId && dueOn === target.dueOn,
+  );
+  const purchases = useAppSelector((state) => state.runway.purchases);
+  const needsHome = useAppSelector((state) => state.runway.needsHome);
+  const isLinkHistory = useAppSelector(selectIsLinkHistory);
+  return useMemo(
+    () =>
+      payment
+        ? {
+            totalCents: payment.totalCents as Cents,
+            candidates: rankCostChargeCandidates({
+              payment,
+              purchases: [...needsHome, ...purchases],
+              isLinkHistory,
+            }),
+          }
+        : { totalCents: null, candidates: [] },
+    [payment, purchases, needsHome, isLinkHistory],
+  );
+}
+
+/** Ties an existing charge to a cost payment with an Undo toast; resolves true once it is tied. */
+export function useSendChargeToCost() {
+  const { user } = useAuth();
+  const { addToast } = useToast();
+  const mask = useMaskedText();
+
+  const takeBack = async (
+    uid: string,
+    linked: ChargeOnCost,
+    names: { item: string; cost: string },
+  ) => {
+    try {
+      await inTurn(async () =>
+        unassignChargeFromCost(
+          uid,
+          await getRunwayEncryption(uid),
+          linked,
+          names,
+          PURCHASE_COST_WORDS.chargeUnlinkedSummary(names.cost, names.item),
+          getFinishedHorizon(linked.paid.itemId),
+        ),
+      );
+      addToast({ title: PURCHASE_COST_WORDS.chargeUndone, type: 'success' });
+    } catch (error) {
+      addToast({
+        title: PURCHASE_COST_WORDS.chargeUndoFailed,
+        description: getErrorMessage(error, ''),
+        type: 'error',
+      });
+    }
+  };
+
+  return async (purchase: OpenPurchase, target: CostTarget) => {
+    if (!user) return false;
+    const state = store.getState();
+    const horizon = selectHorizonItems(state, todayAsUtcDate()).find(
+      ({ item }) => item.id === target.itemId,
+    );
+    const cost = horizon?.version.payload.costs.find(
+      ({ id }) => id === target.costId,
+    );
+    if (!horizon || !cost) return false;
+    if (!navigator.onLine) {
+      addToast({
+        title: PURCHASE_COST_WORDS.chargeFailed,
+        description: CHECKLIST_R3_WORDS.needsConnection,
+        type: 'error',
+      });
+      return false;
+    }
+    const names = { item: horizon.version.payload.name, cost: cost.name };
+    const left = selectBalances(state).assignedByItem[target.itemId] ?? 0;
+    try {
+      const linked = await inTurn(async () =>
+        assignChargeToCost(
+          user.uid,
+          await getRunwayEncryption(user.uid),
+          purchase,
+          {
+            ref: target,
+            itemName: names.item,
+            costName: names.cost,
+            fromFreeCents: Math.max(
+              0,
+              purchase.amountCents - Math.max(0, left),
+            ),
+            marks: countCostMarks(
+              state.runway.moves,
+              target.itemId,
+              target.costId,
+              target.dueOn,
+            ),
+          },
+          PURCHASE_COST_WORDS.chargeLinkedSummary(names.cost, names.item),
+        ),
+      );
+      addToast({
+        title: mask(PURCHASE_COST_WORDS.sentToCost(names.item, names.cost)),
+        type: 'success',
+        duration: UNDO_WINDOW_MS,
+        action: {
+          label: NEEDS_HOME_WORDS.undo,
+          onClick: () => void takeBack(user.uid, linked, names),
+        },
+      });
+      return true;
+    } catch (error) {
+      addToast({
+        title: PURCHASE_COST_WORDS.chargeFailed,
+        description: getErrorMessage(error, ''),
+        type: 'error',
+      });
+      return false;
+    }
+  };
+}

@@ -149,16 +149,22 @@ export interface PurchaseCostMark {
 
 const MAX_MARK_LOOKUPS = 12;
 
+interface LiveCostMark {
+  paid: WrittenCostPaid;
+  /** Which mark of its payment this is, which the next one follows. */
+  index: number;
+}
+
 /** The live mark a purchase made, found by reading the marks of its payment in turn, for a delete whose screen has not loaded them. */
-async function readLiveCostMark(
+async function findLiveCostMark(
   uid: string,
   encryption: RunwayEncryption,
-  previous: OpenPurchase,
-): Promise<WrittenCostPaid | null> {
+  previous: Pick<OpenPurchase, 'id' | 'costRef'>,
+): Promise<LiveCostMark | null> {
   const ref = previous.costRef ?? null;
   if (ref === null) return null;
   const read = createSealedReader(encryption, openJson);
-  const lookup = async (index: number): Promise<WrittenCostPaid | null> => {
+  const lookup = async (index: number): Promise<LiveCostMark | null> => {
     if (index >= MAX_MARK_LOOKUPS) return null;
     const moveId = getCostPaidMoveId(ref.itemId, ref.costId, ref.dueOn, index);
     const [move, undo] = await Promise.all([
@@ -176,16 +182,25 @@ async function readLiveCostMark(
     return opened.kind === 'costPaid' &&
       opened.payload.purchaseId === previous.id
       ? {
-          moveId,
-          itemId: ref.itemId,
-          ...opened.payload,
-          fromGoalCents: opened.payload.fromGoalCents ?? 0,
-          goalId: opened.payload.goalId ?? null,
+          index,
+          paid: {
+            moveId,
+            itemId: ref.itemId,
+            ...opened.payload,
+            fromGoalCents: opened.payload.fromGoalCents ?? 0,
+            goalId: opened.payload.goalId ?? null,
+          },
         }
       : lookup(index + 1);
   };
   return lookup(0);
 }
+
+const readLiveCostMark = async (
+  uid: string,
+  encryption: RunwayEncryption,
+  previous: Pick<OpenPurchase, 'id' | 'costRef'>,
+) => (await findLiveCostMark(uid, encryption, previous))?.paid ?? null;
 
 export interface AddedPurchase {
   purchase: OpenPurchase;
@@ -756,6 +771,192 @@ export const undoPlacement = (
         false,
         { ruleId: before.ruleId, assignedBy: before.assignedBy },
       );
+
+/** A charge tied to a cost, with what it was before, which taking it back restores. */
+export interface ChargeOnCost {
+  placed: OpenPurchase;
+  paid: WrittenCostPaid;
+  before: Pick<OpenPurchase, 'lines' | 'needsHome' | 'ruleId' | 'assignedBy'>;
+}
+
+/** Ties a charge that already exists (from the bank or an email) to the cost it paid: its whole amount goes on the cost's item, and that payment is marked paid, in one transaction that refuses when another device changed the charge or marked the payment first. */
+export async function assignChargeToCost(
+  uid: string,
+  encryption: RunwayEncryption,
+  previous: OpenPurchase,
+  cost: AddPurchaseCost,
+  summary: string,
+): Promise<ChargeOnCost> {
+  if (
+    previous.amountCents <= 0 ||
+    previous.pairedWithId !== null ||
+    previous.incomeDayId !== null ||
+    (previous.billRef ?? null) !== null ||
+    (previous.costRef ?? null) !== null
+  ) {
+    throw new Error(PURCHASE_COST_WORDS.chargeTaken);
+  }
+  const lines: PurchaseLine[] = [
+    { envelopeId: cost.ref.itemId, cents: previous.amountCents, via: 'chosen' },
+  ];
+  const now = Math.max(Date.now(), previous.updatedAt + 1);
+  const markPayload: CostPaidSealed = {
+    costId: cost.ref.costId,
+    dueOn: cost.ref.dueOn,
+    amountCents: previous.amountCents,
+    paidOn: previous.date,
+    fromFreeCents: cost.fromFreeCents,
+    mark: 'purchase',
+    purchaseId: previous.id,
+  };
+  const [sealed, markSealed, changeSealed] = await Promise.all([
+    sealJson(
+      {
+        ...toAssignedSealed(previous, lines, null, 'person'),
+        costRef: cost.ref,
+      },
+      encryption,
+    ),
+    sealJson(markPayload, encryption),
+    sealJson({ summary, note: null } satisfies ChangeSealed, encryption),
+  ]);
+  const changeId = generateUuid();
+
+  const paid = await runHeldTransaction(uid, async (transaction) => {
+    await readUnchanged(transaction, uid, previous);
+    const plan = await checkDayAndEnvelopes(
+      transaction,
+      uid,
+      previous.date,
+      lines,
+      new Set(),
+      previous.date,
+      false,
+      previous.source === 'link',
+    );
+    markLedgerWrite(transaction, uid, plan, [previous.date, cost.ref.dueOn]);
+    const written = await setCostMark(
+      transaction,
+      uid,
+      encryption,
+      cost,
+      markPayload,
+      markSealed,
+    );
+    transaction.update(purchaseRef(uid, previous.id), {
+      needsHome: false,
+      updatedAt: now,
+      sealed,
+    });
+    transaction.set(
+      doc(db, 'apps', 'runway', 'plans', uid, 'changes', changeId),
+      {
+        id: changeId,
+        kind: 'purchaseChange',
+        createdAt: now,
+        effectiveFrom: null,
+        itemIds: [cost.ref.itemId],
+        sealed: changeSealed,
+      } satisfies ChangeDoc,
+    );
+    return written;
+  });
+  if (paid === null) throw new Error(PURCHASE_COST_WORDS.chargeTaken);
+  return {
+    paid,
+    before: {
+      lines: previous.lines,
+      needsHome: previous.needsHome,
+      ruleId: previous.ruleId,
+      assignedBy: previous.assignedBy,
+    },
+    placed: {
+      ...previous,
+      lines,
+      needsHome: false,
+      ruleId: null,
+      assignedBy: 'person',
+      costRef: cost.ref,
+      updatedAt: now,
+    },
+  };
+}
+
+/** Takes a charge back off the cost it was tied to: its lines, place and rule go back as they were and the payment's mark is taken back, a finished event reopening, in one transaction that refuses when the charge changed since or the mark is already taken back. */
+export async function unassignChargeFromCost(
+  uid: string,
+  encryption: RunwayEncryption,
+  linked: ChargeOnCost,
+  names: CostPaidNames,
+  summary: string,
+  finished: FinishedHorizon | null = null,
+): Promise<void> {
+  const { placed, paid, before } = linked;
+  const [sealed, changeSealed, unmarkSealed, unmarkChange, reopen] =
+    await Promise.all([
+      sealJson(
+        {
+          ...toAssignedSealed(
+            placed,
+            before.lines,
+            before.ruleId,
+            before.assignedBy,
+          ),
+          costRef: null,
+        },
+        encryption,
+      ),
+      sealJson({ summary, note: null } satisfies ChangeSealed, encryption),
+      sealCostUnmark(encryption, paid),
+      getCostPaidChange(
+        encryption,
+        paid,
+        { ...names, keepsPurchase: true },
+        true,
+      ),
+      finished
+        ? sealReopen(
+            encryption,
+            finished,
+            paid.itemId,
+            names.cost,
+            todayAsUtcDate(),
+            HORIZON_END_WORDS.calledOffRemovePurchase,
+          )
+        : Promise.resolve(null),
+    ]);
+  const changeId = generateUuid();
+  const now = Math.max(Date.now(), placed.updatedAt + 1);
+
+  await runHeldTransaction(uid, async (transaction) => {
+    await readUnchanged(transaction, uid, placed);
+    const [plan, isUnmarked, isReopenGone] = await Promise.all([
+      transaction.get(doc(db, 'apps', 'runway', 'plans', uid)),
+      isCostUnmarked(transaction, uid, paid),
+      isReopenTaken(transaction, uid, reopen),
+    ]);
+    if (isUnmarked) throw new Error(SPEND_WORDS.changedElsewhere);
+    if (isReopenGone) throw new Error(HORIZON_END_WORDS.changedJustNow);
+    markLedgerWrite(transaction, uid, plan.data(), [placed.date, paid.dueOn]);
+    setCostUnmark(transaction, uid, paid, unmarkSealed, unmarkChange, reopen);
+    transaction.update(purchaseRef(uid, placed.id), {
+      needsHome: before.needsHome,
+      updatedAt: now,
+      sealed,
+    });
+    transaction.set(
+      doc(db, 'apps', 'runway', 'plans', uid, 'changes', changeId),
+      {
+        id: changeId,
+        kind: 'purchaseChange',
+        createdAt: now,
+        effectiveFrom: null,
+        itemIds: getChangeItemIds(placed.lines, before.lines),
+        sealed: changeSealed,
+      } satisfies ChangeDoc,
+    );
+  });
+}
 
 export interface PurchaseAssignment {
   purchase: OpenPurchase;
@@ -1401,6 +1602,74 @@ function repriceTyped(typed: OpenPurchase, amountCents: Cents): PurchaseLine[] {
   return lines;
 }
 
+/** A cost's live mark moving onto another purchase, planned before the transaction: `stage` reads inside it and returns the writes. Moves are append-only, so the mark is taken back and written again under its next id with the other purchase's id and amount; a purchase that marks no cost, or whose mark is already taken back, plans nothing. */
+async function planMarkMove(
+  uid: string,
+  encryption: RunwayEncryption,
+  from: Pick<OpenPurchase, 'id' | 'costRef'>,
+  to: { purchaseId: string; amountCents: Cents },
+): Promise<((transaction: Transaction) => Promise<() => void>) | null> {
+  const live = await findLiveCostMark(uid, encryption, from);
+  if (live === null) return null;
+  const { paid, index } = live;
+  const moved: CostPaidSealed = {
+    costId: paid.costId,
+    dueOn: paid.dueOn,
+    amountCents: to.amountCents,
+    paidOn: paid.paidOn,
+    fromFreeCents: Math.max(
+      0,
+      paid.fromFreeCents + to.amountCents - paid.amountCents,
+    ),
+    mark: paid.mark,
+    purchaseId: to.purchaseId,
+    fromGoalCents: paid.fromGoalCents,
+    goalId: paid.goalId,
+  };
+  const [unmarkSealed, movedSealed] = await Promise.all([
+    sealCostUnmark(encryption, paid),
+    sealJson(moved, encryption),
+  ]);
+  return async (transaction) => {
+    const [isUnmarked, nextId] = await Promise.all([
+      isCostUnmarked(transaction, uid, paid),
+      findOpenCostMark(
+        transaction,
+        uid,
+        paid.itemId,
+        paid.costId,
+        paid.dueOn,
+        index + 1,
+      ),
+    ]);
+    if (isUnmarked || nextId === null) {
+      throw new Error(SPEND_WORDS.changedElsewhere);
+    }
+    return () => {
+      const createdAt = Date.now();
+      const undoId = getUndoMoveId(paid.moveId);
+      transaction.set(moveRef(uid, undoId), {
+        id: undoId,
+        kind: 'costPaid',
+        date: paid.dueOn,
+        refId: paid.itemId,
+        reversesMoveId: paid.moveId,
+        createdAt,
+        sealed: unmarkSealed,
+      } satisfies MoveDoc);
+      transaction.set(moveRef(uid, nextId), {
+        id: nextId,
+        kind: 'costPaid',
+        date: paid.dueOn,
+        refId: paid.itemId,
+        reversesMoveId: null,
+        createdAt,
+        sealed: movedSealed,
+      } satisfies MoveDoc);
+    };
+  };
+}
+
 /** Makes a bank purchase and the one typed by hand for it one purchase: the bank's keeps its day, amount, status and id and takes the typed one's envelopes, name, note, receipt and photos, and the typed one is removed. Refused when another device changed either first. */
 export async function mergeBankPurchase(
   uid: string,
@@ -1436,6 +1705,10 @@ export async function mergeBankPurchase(
   ]);
   const changeId = generateUuid();
   const now = Math.max(Date.now(), bank.updatedAt + 1);
+  const moveMark = await planMarkMove(uid, encryption, typed, {
+    purchaseId: bank.id,
+    amountCents: bank.amountCents,
+  });
 
   await runHeldTransaction(uid, async (transaction) => {
     await readUnchanged(transaction, uid, bank);
@@ -1450,7 +1723,9 @@ export async function mergeBankPurchase(
       false,
       true,
     );
+    const writeMark = moveMark === null ? null : await moveMark(transaction);
     markLedgerWrite(transaction, uid, plan, [bank.date, typed.date]);
+    writeMark?.();
     transaction.update(purchaseRef(uid, bank.id), {
       needsHome: false,
       expenseId: typed.expenseId,
@@ -1560,6 +1835,12 @@ export async function splitBankPurchase(
     sealJson({ summary, note: null } satisfies ChangeSealed, encryption),
   ]);
   const changeId = generateUuid();
+  const moveMark = await planMarkMove(
+    uid,
+    encryption,
+    { id: bank.id, costRef: typed.costRef ?? null },
+    { purchaseId: typed.id, amountCents: typed.amountCents },
+  );
 
   await runHeldTransaction(uid, async (transaction) => {
     const [stored, typedStored, plan] = await Promise.all([
@@ -1579,7 +1860,9 @@ export async function splitBankPurchase(
     );
     const stillThere = images.filter((_, index) => kept[index].exists());
     const now = Math.max(Date.now(), merged.updatedAt + 1);
+    const writeMark = moveMark === null ? null : await moveMark(transaction);
     markLedgerWrite(transaction, uid, plan.data(), [bank.date, typed.date]);
+    writeMark?.();
     transaction.set(purchaseRef(uid, typed.id), {
       id: typed.id,
       date: typed.date,
@@ -2195,7 +2478,7 @@ export async function clearReleasedCharge(
   });
 }
 
-/** Takes a cost's purchase mark back by removing the purchase that made it, which writes the undo with it. The purchase is read from its own document, since the loaded window may not hold it; one already gone leaves only the mark to take back. Resolves false when the mark was already taken back. */
+/** Takes a cost's purchase mark back by removing the purchase that made it, which writes the undo with it; a charge from the bank or an email is not removed but goes back to Needs a home. The purchase is read from its own document, since the loaded window may not hold it; one already gone leaves only the mark to take back. Resolves false when the mark was already taken back. */
 export async function removePurchaseOfCost(
   uid: string,
   encryption: RunwayEncryption,
@@ -2214,6 +2497,28 @@ export async function removePurchaseOfCost(
     { ...(snapshot.data() as PurchaseDoc), id: snapshot.id },
     createSealedReader(encryption, openJson),
   );
+  if (previous.source === 'link' || previous.source === 'email') {
+    await unassignChargeFromCost(
+      uid,
+      encryption,
+      {
+        placed: previous,
+        paid,
+        before: {
+          lines: [
+            { envelopeId: null, cents: previous.amountCents, via: 'free' },
+          ],
+          needsHome: true,
+          ruleId: null,
+          assignedBy: 'person',
+        },
+      },
+      names,
+      PURCHASE_COST_WORDS.chargeUnlinkedSummary(names.cost, names.item),
+      finished,
+    );
+    return true;
+  }
   await deletePurchase(
     uid,
     encryption,
