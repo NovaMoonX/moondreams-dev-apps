@@ -37,6 +37,7 @@ import {
   revertEveryPay,
   saveDayPayload,
   withDayFigure,
+  withEveryPayFigure,
   writeEveryPay,
   type EveryPayBefore,
 } from '@apps/runway/store/actions/itemShareActions';
@@ -313,7 +314,7 @@ function ItemPayShareView({
         kind: 'day',
         day,
         itemId,
-        payload: withDayFigure(dayPayload ?? planned, settledTarget),
+        payload: withDayFigure(dayPayload ?? planned, settledTarget, day.dayKey),
       }),
     );
     // `getView` closes over the other inputs the view is rebuilt on.
@@ -344,7 +345,7 @@ function ItemPayShareView({
             on: day.on,
           },
           itemId,
-          payload: withDayFigure(base, settledTarget),
+          payload: withDayFigure(base, settledTarget, day.dayKey),
         } satisfies PreviewChange)
       : null;
   const dayRef: DayRef = {
@@ -392,7 +393,7 @@ function ItemPayShareView({
     run(async () => {
       if (!user || writeCents === null || blocker !== null) return;
       const encryption = await getRunwayEncryption(user.uid);
-      const written = withDayFigure(base, writeCents);
+      const written = withDayFigure(base, writeCents, day.dayKey);
       const pending: Pending = {
         uid: user.uid,
         itemId,
@@ -561,7 +562,7 @@ function ItemPayShareView({
             payload:
               stretch.payload.funding.cadence.kind === 'none'
                 ? stretch.payload
-                : withDayFigure(stretch.payload, saved?.pending.cents ?? 0),
+                : withEveryPayFigure(stretch.payload, saved?.pending.cents ?? 0),
           }) as PreviewVersion,
       ),
     };

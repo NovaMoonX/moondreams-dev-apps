@@ -1001,16 +1001,25 @@ function ItemSheet({
 
   const getChange = (): PreviewChange | null => {
     if (view === 'pause' && envelope !== null) {
+      const stretches = getEnvelopeStretches(
+        versions,
+        itemId,
+        isPauseValid ? pauseOn : today,
+      );
+      if (stretches.length === 0) return null;
       return {
-        kind: 'version',
-        version: {
+        kind: 'versions',
+        versions: applyFieldChanges(stretches, stretches[0].payload, {
+          ...stretches[0].payload,
+          funding: IDLE_FUNDING,
+        }).map((stretch) => ({
           itemId,
-          kind: 'envelope',
-          effectiveFrom: isPauseValid ? pauseOn : today,
-          effectiveUntil: null,
+          kind: 'envelope' as const,
+          effectiveFrom: stretch.effectiveFrom,
+          effectiveUntil: stretch.effectiveUntil,
           changeId: 'what-if',
-          payload: { ...envelope, funding: IDLE_FUNDING },
-        },
+          payload: stretch.payload,
+        })),
       };
     }
     if (view === 'pause' || view === 'resume') {

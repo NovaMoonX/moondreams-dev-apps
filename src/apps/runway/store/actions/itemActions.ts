@@ -1494,11 +1494,21 @@ export async function revertEnvelopeStretches(
   if (input.back.length === 0 || !isSameValue(input.current, input.wrote)) {
     throw new StretchesChanged();
   }
+  const stretches = input.back
+    .filter(
+      (stretch) =>
+        stretch.effectiveUntil === null || stretch.effectiveUntil > input.today,
+    )
+    .map((stretch) => ({
+      ...stretch,
+      effectiveFrom: Math.max(stretch.effectiveFrom, input.today),
+    }));
+  if (stretches.length === 0) throw new StretchesChanged();
   await writeEnvelopeStretches(uid, encryption, {
     itemId: input.itemId,
-    stretches: input.back,
+    stretches,
     summary: input.summary,
     note: null,
-    effectiveFrom: Math.max(input.back[0].effectiveFrom, input.today),
+    effectiveFrom: stretches[0].effectiveFrom,
   });
 }

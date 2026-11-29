@@ -41,13 +41,28 @@ export const getEveryPayFunding = (
   cadence: { kind: 'everyIncomeDay' },
 });
 
-/** An item's payload for one income day alone: its own with the day's figure as the whole of what it asks. */
-export const withDayFigure = <P extends SharePayload>(
+/** The item's payload asking `cents` on every income day, with no extras. */
+export const withEveryPayFigure = <P extends SharePayload>(
   payload: P,
   cents: number,
 ): P => ({
   ...payload,
   funding: getEveryPayFunding(payload.funding, cents),
+  extras: null,
+});
+
+/** An item's payload for one income day alone: the day's figure is the whole of what it asks, and only on that day. */
+export const withDayFigure = <P extends SharePayload>(
+  payload: P,
+  cents: number,
+  dayKey: string,
+): P => ({
+  ...payload,
+  funding: {
+    ...payload.funding,
+    amount: { kind: 'exact', cents },
+    cadence: { kind: 'chosen', dayKeys: [dayKey] },
+  },
   extras: null,
 });
 
@@ -118,7 +133,7 @@ export async function writeEveryPay(
   const next = stretches.map((stretch) => ({
     ...stretch,
     payload: isSaving(stretch.payload)
-      ? withDayFigure(stretch.payload, input.cents)
+      ? withEveryPayFigure(stretch.payload, input.cents)
       : stretch.payload,
   }));
   if (
