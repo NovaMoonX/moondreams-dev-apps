@@ -128,12 +128,21 @@ type ListingItem = Pick<
   | 'boughtUrl'
 >;
 
-const toStoreUrl = (value: string | null) =>
-  value !== null &&
-  value.trim().length <= MAX_STORE_URL_LENGTH &&
-  /^https?:\/\/\S+$/i.test(value.trim())
-    ? value.trim()
-    : null;
+/** The store's link as the public page shows it: http(s), within its length, no sign-in or fragment; else `null`. */
+const toStoreUrl = (value: string | null) => {
+  const trimmed = value?.trim() ?? '';
+  if (trimmed === '' || trimmed.length > MAX_STORE_URL_LENGTH) return null;
+  try {
+    const url = new URL(trimmed);
+    if (url.protocol !== 'http:' && url.protocol !== 'https:') return null;
+    url.username = '';
+    url.password = '';
+    url.hash = '';
+    return url.toString();
+  } catch {
+    return null;
+  }
+};
 
 const joinBlocks = (blocks: string[]) =>
   blocks.filter((block) => block !== '').join('\n\n');

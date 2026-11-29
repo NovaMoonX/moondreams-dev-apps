@@ -1068,6 +1068,17 @@ check('the copied listing text holds only what buyers already see', () => {
       {
         ...thing,
         showBoughtUrl: true,
+        boughtUrl: 'https://user:SECRET-PW@shop.test/sofa#x',
+        showOriginalPrice: false,
+      },
+      null,
+    ).includes('SECRET'),
+  );
+  assert.ok(
+    !listingCopyText(
+      {
+        ...thing,
+        showBoughtUrl: true,
         boughtUrl: `https://x.test/${'a'.repeat(2100)}`,
         showOriginalPrice: false,
       },

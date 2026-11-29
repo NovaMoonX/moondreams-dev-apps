@@ -6,7 +6,7 @@ import ActionRow from '@/components/ActionRow';
 import { useAppSelector } from '@/store';
 import { copyToClipboard } from '@/utils/clipboardUtils';
 import { SALE_PAGE_PATH } from '@apps/going-once/constants';
-import { selectSaleById } from '@apps/going-once/store';
+import { selectSaleById } from '@apps/going-once/store/selectors';
 import { markListingCopied } from '@apps/going-once/store/actions/itemActions';
 import type { Item } from '@apps/going-once/types';
 import { listingCopyText } from '@apps/going-once/utils/marketplaceCsv';
@@ -18,7 +18,7 @@ interface CopyListingTextRowProps {
   uid: string;
 }
 
-/** Copies what buyers already see (never the private part), the sale's details and link included, and remembers who did, so Mark sold can say to take that listing down. */
+/** Copies what buyers already see (never the private part) and remembers who did, so Mark sold can say to take that listing down. */
 function CopyListingTextRow({ item, uid }: CopyListingTextRowProps) {
   const sale = useAppSelector((state) => selectSaleById(state, item.saleId));
   const [state, setState] = useState<'idle' | 'copied' | 'failed'>('idle');
