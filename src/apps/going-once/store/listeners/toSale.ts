@@ -10,11 +10,14 @@ const toBoolOrNull = (value: unknown) =>
 export function toHousehold(value: unknown): SaleHousehold | null {
   if (typeof value !== 'object' || value === null) return null;
   const { hasCats, hasDogs, isSmokeFree } = value as Record<string, unknown>;
-  return {
+  const household = {
     hasCats: toBoolOrNull(hasCats),
     hasDogs: toBoolOrNull(hasDogs),
     isSmokeFree: toBoolOrNull(isSmokeFree),
   };
+  return Object.values(household).every((answer) => answer === null)
+    ? null
+    : household;
 }
 
 /** Reads a stored sale, defaulting what an older document may lack. */

@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { Button } from '@moondreamsdev/dreamer-ui/components';
 import { useToast } from '@moondreamsdev/dreamer-ui/hooks';
 
+import DebugDetails from '@/components/DebugDetails';
 import FormSheet from '@/components/FormSheet';
 import ModalFooterActions from '@/components/ModalFooterActions';
 import { useDiscardGuard } from '@/hooks/useDiscardGuard';
@@ -30,7 +31,7 @@ function HouseholdSheet({ saleId, value, onClose }: HouseholdSheetProps) {
   const { addToast } = useToast();
   const [draft, setDraft] = useState(value ?? EMPTY_HOUSEHOLD);
   const [isSaving, setIsSaving] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [failure, setFailure] = useState<Error | null>(null);
   const isChanged = !isSameHousehold(draft, value);
   const requestClose = useDiscardGuard({
     isDirty: isChanged,
@@ -47,7 +48,7 @@ function HouseholdSheet({ saleId, value, onClose }: HouseholdSheetProps) {
       return;
     }
     setIsSaving(true);
-    setError(null);
+    setFailure(null);
     const write = updateSaleHousehold(
       saleId,
       hasHouseholdAnswer(draft) ? draft : null,
@@ -55,7 +56,12 @@ function HouseholdSheet({ saleId, value, onClose }: HouseholdSheetProps) {
     const outcome = await Promise.race([
       write.then(
         () => 'saved' as const,
-        () => 'failed' as const,
+        (reason: unknown) => {
+          setFailure(
+            reason instanceof Error ? reason : new Error(String(reason)),
+          );
+          return 'failed' as const;
+        },
       ),
       new Promise<'queued'>((resolve) =>
         window.setTimeout(() => resolve('queued'), QUEUED_AFTER_MS),
@@ -63,17 +69,17 @@ function HouseholdSheet({ saleId, value, onClose }: HouseholdSheetProps) {
     ]);
     if (outcome === 'failed') {
       setIsSaving(false);
-      setError(SAVE_FAILED);
       return;
     }
     if (outcome === 'queued')
-      write.catch(() =>
+      write.catch((reason: unknown) => {
+        console.error(reason);
         addToast({
           title: "Your home answers didn't save",
           description: 'Open them and try again.',
           type: 'error',
-        }),
-      );
+        });
+      });
     onClose();
   };
 
@@ -84,9 +90,21 @@ function HouseholdSheet({ saleId, value, onClose }: HouseholdSheetProps) {
           Only this sale. New sales start from your answers when you start them.
         </p>
         <HouseholdQuestions value={draft} onChange={setDraft} />
+        {failure !== null && (
+          <DebugDetails
+            message={`${failure.name}: ${failure.message}`}
+            facts={[
+              `Sale: ${saleId}`,
+              `Online: ${navigator.onLine ? 'yes' : 'no'}`,
+            ]}
+            trace={
+              failure.stack ? { label: 'Stack', text: failure.stack } : null
+            }
+          />
+        )}
       </div>
       <ModalFooterActions
-        note={error}
+        note={failure === null ? null : SAVE_FAILED}
         rightActions={
           <Button type='button' disabled={isSaving} onClick={() => void done()}>
             Done

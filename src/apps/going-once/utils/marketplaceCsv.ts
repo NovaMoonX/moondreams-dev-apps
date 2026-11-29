@@ -1,11 +1,6 @@
 import type { CsvCell } from '@/utils/csvUtils';
 import { formatDayRuns } from '@/utils/dayRunUtils';
-import type {
-  Bundle,
-  Item,
-  ItemCondition,
-  Sale,
-} from '@apps/going-once/types';
+import type { Bundle, Item, ItemCondition, Sale } from '@apps/going-once/types';
 import { getBundleParts, isSoloLocked } from '@apps/going-once/utils/bundles';
 import {
   formatShownOriginalPrice,
@@ -132,7 +127,10 @@ function toDescription(item: Item, context: MarketplaceSaleContext): string {
   ].filter((line) => line !== '');
   const storeUrl = item.showBoughtUrl ? toStoreUrl(item.boughtUrl) : null;
   const { sale, salePageUrl } = context;
-  const head = joinBlocks([getSaleLines(context).join('\n'), details.join('\n')]);
+  const head = joinBlocks([
+    getSaleLines(context).join('\n'),
+    details.join('\n'),
+  ]);
   const tail = joinBlocks([
     storeUrl === null ? '' : `From the store: ${storeUrl}`,
     sale.buyerNote?.trim() ?? '',
@@ -142,10 +140,11 @@ function toDescription(item: Item, context: MarketplaceSaleContext): string {
   ]);
   const own = item.description?.trim() ?? '';
   const room = MAX_DESCRIPTION - head.length - tail.length - 4;
-  return joinBlocks([head, own.slice(0, Math.max(0, room)), tail]).slice(
-    0,
-    MAX_DESCRIPTION,
-  );
+  return joinBlocks([
+    head,
+    Array.from(own).slice(0, Math.max(0, room)).join(''),
+    tail,
+  ]).slice(0, MAX_DESCRIPTION);
 }
 
 const toRow =

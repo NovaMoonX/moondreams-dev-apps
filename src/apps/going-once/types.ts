@@ -10,7 +10,6 @@ export type SaleDetailField = 'name' | 'pickupArea' | 'buyerNote';
 
 export type SaleStatus = 'OPEN' | 'FINISHED';
 
-/** A sale, the container its things belong to (`apps/going-once/sales/{saleId}`). */
 /** A seller's answers about their home, each `null` until answered. Public on the sale page. */
 export interface SaleHousehold {
   hasCats: boolean | null;
@@ -18,6 +17,7 @@ export interface SaleHousehold {
   isSmokeFree: boolean | null;
 }
 
+/** A sale, the container its things belong to (`apps/going-once/sales/{saleId}`). */
 export interface Sale {
   id: string;
   name: string;

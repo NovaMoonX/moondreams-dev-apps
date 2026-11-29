@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 
 import { Button } from '@moondreamsdev/dreamer-ui/components';
 
+import DebugDetails from '@/components/DebugDetails';
 import FormSheet from '@/components/FormSheet';
 import SearchInput from '@/components/SearchInput';
 import type { QuestionProps } from '@apps/going-once/components/things/ThingQuestions';
@@ -18,7 +19,7 @@ interface CategorySheetProps {
 /** Searches Facebook's 1,870 categories; the list is its own chunk, fetched only once this sheet opens. */
 function CategorySheet({ onPick, onClose }: CategorySheetProps) {
   const [categories, setCategories] = useState<string[] | null>(null);
-  const [hasFailed, setHasFailed] = useState(false);
+  const [failure, setFailure] = useState<Error | null>(null);
   const [query, setQuery] = useState('');
 
   useEffect(() => {
@@ -27,8 +28,11 @@ function CategorySheet({ onPick, onClose }: CategorySheetProps) {
       (module) => {
         if (isCurrent) setCategories(module.default);
       },
-      () => {
-        if (isCurrent) setHasFailed(true);
+      (reason: unknown) => {
+        if (isCurrent)
+          setFailure(
+            reason instanceof Error ? reason : new Error(String(reason)),
+          );
       },
     );
     return () => {
@@ -39,7 +43,7 @@ function CategorySheet({ onPick, onClose }: CategorySheetProps) {
   const results =
     categories === null ? [] : searchCategories(categories, query);
   const getStatus = () => {
-    if (hasFailed)
+    if (failure !== null)
       return "The categories didn't load. Check your connection and try again.";
     if (categories === null) return 'Loading categories…';
     if (query.trim() === '') return 'Type what it is, like “sofa” or “bike”.';
@@ -60,6 +64,15 @@ function CategorySheet({ onPick, onClose }: CategorySheetProps) {
         />
         {status !== null && (
           <p className='text-muted-foreground text-sm'>{status}</p>
+        )}
+        {failure !== null && (
+          <DebugDetails
+            message={`${failure.name}: ${failure.message}`}
+            facts={[`Online: ${navigator.onLine ? 'yes' : 'no'}`]}
+            trace={
+              failure.stack ? { label: 'Stack', text: failure.stack } : null
+            }
+          />
         )}
         <ul className='divide-border divide-y'>
           {results.map((category) => {

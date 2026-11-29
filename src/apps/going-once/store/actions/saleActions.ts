@@ -89,8 +89,19 @@ export function startSale(
   };
 
   dispatch(upsertSale(sale));
-  setDoc(doc(db, 'apps', 'going-once', 'sales', sale.id), sale).catch(
-    (error: unknown) => {
+  const shouldRemember =
+    household !== null && !isSameHousehold(household, householdDefaults);
+  setDoc(doc(db, 'apps', 'going-once', 'sales', sale.id), sale)
+    .then(() => {
+      if (!shouldRemember) return;
+      saveHouseholdDefaults(uid, household).catch((reason: unknown) => {
+        console.error(reason);
+        onSaveFailed(
+          "We couldn't remember your home answers for next time. You can answer them again on your next sale.",
+        );
+      });
+    })
+    .catch((error: unknown) => {
       dispatch(removeSale(sale.id));
       const isRefused =
         error instanceof FirebaseError && error.code === 'permission-denied';
@@ -99,17 +110,7 @@ export function startSale(
           ? `We couldn't start ${sale.name}. Starting sales may be turned off for you right now: ask ${ADMIN_NAME} if you'd like it on.`
           : `We couldn't save ${sale.name}. Check your connection and start it again.`,
       );
-    },
-  );
-  if (
-    sale.household !== null &&
-    !isSameHousehold(sale.household, householdDefaults)
-  )
-    saveHouseholdDefaults(uid, sale.household).catch(() =>
-      onSaveFailed(
-        "We couldn't remember your home answers for next time. You can answer them again on your next sale.",
-      ),
-    );
+    });
   return sale;
 }
 
