@@ -10020,7 +10020,10 @@ const version = (
     createdAt: 1,
     priority: 'should',
     orderIndex: 1,
-    funding: { amount: { kind: 'exact', cents: 0 }, cadence: { kind: 'none' } },
+    funding: {
+      amount: { kind: 'exact', cents: 0 },
+      cadence: { kind: 'everyIncomeDay' },
+    },
     targetCents: 100_000,
     heldCents,
   });
@@ -17030,52 +17033,58 @@ console.log('runway engine: ok');
   );
 }
 
-// A pay that pays an envelope first gives a paused one (nothing goes in) nothing.
+// A pay that pays an envelope or goal first gives one nothing goes into nothing.
 {
-  const draftWith = (cadence: FundingRule['cadence']) =>
-    buildDraft({
-      days: [
-        {
-          dayKey: 'pay_a',
-          sourceId: 'src',
-          on: utc(2026, 11, 2),
-          amount: { lowCents: 100_000, highCents: 100_000 },
-          pairings: {
-            day: null,
-            payLine: [
-              {
-                targetItemId: 'groceries',
-                amount: { kind: 'exact', cents: 30_000 },
-                topUpFromAnySource: false,
-              },
-            ],
-            source: [],
-          },
-        },
-      ],
-      plan: {
-        envelopes: [
+  const draftWith = (
+    cadence: FundingRule['cadence'],
+    kind: 'envelope' | 'goal' = 'envelope',
+  ) => {
+    const groceries = {
+      itemId: 'groceries',
+      createdAt: 1,
+      priority: 'must' as const,
+      orderIndex: 0,
+      funding: { amount: { kind: 'exact' as const, cents: 20_000 }, cadence },
+      extras: null,
+      maxCents: null,
+      heldCents: 0,
+    };
+    return (
+      buildDraft({
+        days: [
           {
-            itemId: 'groceries',
-            createdAt: 1,
-            priority: 'must',
-            orderIndex: 0,
-            funding: { amount: { kind: 'exact', cents: 20_000 }, cadence },
-            extras: null,
-            maxCents: null,
-            heldCents: 0,
+            dayKey: 'pay_a',
+            sourceId: 'src',
+            on: utc(2026, 11, 2),
+            amount: { lowCents: 100_000, highCents: 100_000 },
+            pairings: {
+              day: null,
+              payLine: [
+                {
+                  targetItemId: 'groceries',
+                  amount: { kind: 'exact', cents: 30_000 },
+                  topUpFromAnySource: false,
+                },
+              ],
+              source: [],
+            },
           },
         ],
-        bills: [],
-        goals: [],
-        horizon: utc(2027, 6, 1),
-        incomeDays: [
-          { dayKey: 'pay_a', on: utc(2026, 11, 2), moneyCents: 100_000 },
-        ],
-      },
-      stance: 'conservative',
-      overrides: { dayCents: {} },
-    }).lines.find((line) => line.itemId === 'groceries')?.cents ?? 0;
+        plan: {
+          envelopes: kind === 'envelope' ? [groceries] : [],
+          bills: [],
+          goals:
+            kind === 'goal' ? [{ ...groceries, targetCents: 100_000 }] : [],
+          horizon: utc(2027, 6, 1),
+          incomeDays: [
+            { dayKey: 'pay_a', on: utc(2026, 11, 2), moneyCents: 100_000 },
+          ],
+        },
+        stance: 'conservative',
+        overrides: { dayCents: {} },
+      }).lines.find((line) => line.itemId === 'groceries')?.cents ?? 0
+    );
+  };
   assert.equal(
     draftWith({ kind: 'everyIncomeDay' }),
     30_000,
@@ -17085,6 +17094,16 @@ console.log('runway engine: ok');
     draftWith({ kind: 'none' }),
     0,
     'and gives a paused envelope nothing',
+  );
+  assert.equal(
+    draftWith({ kind: 'everyIncomeDay' }, 'goal'),
+    30_000,
+    'a pay pays a goal first',
+  );
+  assert.equal(
+    draftWith({ kind: 'none' }, 'goal'),
+    0,
+    'and gives a goal nothing goes into nothing',
   );
 }
 
