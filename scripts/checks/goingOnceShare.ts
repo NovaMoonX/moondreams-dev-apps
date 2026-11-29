@@ -328,7 +328,15 @@ check('the sale keeps its name, pickup area and note and nothing else', () => {
     buyerNote: 'Evenings.',
     paymentMethods: ['Cash', 'Venmo'],
     pickupDays: [],
+    household: null,
   });
+  assert.deepEqual(
+    toPublicSale(
+      sale({ household: { hasCats: true, hasDogs: 'x', extra: 1 } }),
+      NOW,
+    )?.household,
+    { hasCats: true, hasDogs: null, isSmokeFree: null },
+  );
   assert.equal(toPublicSale(sale({ name: '' }), NOW), null);
 });
 
@@ -446,6 +454,7 @@ check(
     ]);
     assert.deepEqual(Object.keys(sealed.sale).sort(), [
       'buyerNote',
+      'household',
       'name',
       'paymentMethods',
       'pickupArea',
@@ -689,7 +698,7 @@ check(
   () => {
     assert.ok(
       saleBlock.includes(
-        "hasOnly(['name', 'pickupArea', 'buyerNote', 'paymentMethods', 'pickupDays', 'lastEditedAt'])",
+        "hasOnly(['name', 'pickupArea', 'buyerNote', 'paymentMethods', 'pickupDays', 'household', 'lastEditedAt'])",
       ),
     );
     assert.equal(

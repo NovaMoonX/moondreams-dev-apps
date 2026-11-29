@@ -217,6 +217,7 @@ export async function seedGoingOnceScale(
       'Check or money order in person',
     ],
     pickupDays: saleDays,
+    household: { hasCats: false, hasDogs: false, isSmokeFree: false },
     currency: 'USD',
     timeZone: 'America/Los_Angeles',
     ownerUid: maya.uid,

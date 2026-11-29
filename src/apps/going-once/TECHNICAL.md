@@ -27,6 +27,7 @@ All app data under `apps/going-once/…`. Exceptions, deliberately not app-scope
 | `paymentMethods` | `string[]` | The ways buyers can pay, as worded (at most 8, each at most 30 characters); public; a sale from before reads `[]` |
 | `pickupDays` | `number[]` | The days the sellers can hand things over: date-only values (UTC midnight), sorted, unique, at most 60; public once they haven't passed in the sale's `timeZone`; a sale from before reads `[]` |
 | `buyerNote` | `string \| null` | Public |
+| `household` | `{ hasCats, hasDogs, isSmokeFree } \| null` | Each inner key `boolean \| null` (not answered). Copied from the seller's `householdDefaults` when the sale starts and changed per sale from the Sale tab; the whole value is `null` on a sale never asked (every sale from before it), which the listener mapper also reads a missing field as. Public, copied by the server after a shape check |
 | `currency` | `'USD'` | Closed for now; read with a fallback |
 | `timeZone` | `string \| null` | The seller's IANA zone at create (`Intl` on their phone); the push quiet hours use it. A sale from before it was kept reads `null` (UTC in the function) until the seller opens it, which writes it once (a rule allows the seller to set it only while it is missing) |
 | `status` | `SaleStatus = 'OPEN' \| 'FINISHED'` | |
@@ -124,7 +125,7 @@ The buyer types one "Phone or email" field; the function reads it as an email wh
 
 ### `apps/going-once/people/{uid}` (per-person settings)
 
-`{ inquiryPushOffSaleIds: string[] }`. One-line `request.auth.uid == uid` rule (`data-contracts.md` "Per-member private data"). Read by the push function with the admin SDK. Kept outside the sale so a co-seller's switch is theirs alone and needs no rule on the sale.
+`{ inquiryPushOffSaleIds: string[], householdDefaults: SaleHousehold | null }`. `householdDefaults` is the seller's own answers, saved with a merge write when a started sale's answers differ from them (so the push switch's write never wipes it, nor it the switch's); the rule allows only these two keys, `inquiryPushOffSaleIds` optional, `householdDefaults` null or a map of the three keys each true, false or null. One-line `request.auth.uid == uid` rule (`data-contracts.md` "Per-member private data"). Read by the push function with the admin SDK. Kept outside the sale so a co-seller's switch is theirs alone and needs no rule on the sale.
 
 ### Function-only documents (no client rule matches them)
 
@@ -259,7 +260,7 @@ A member may write any `photos[].path` on a thing, so the public function (and t
 |---|---|---|---|---|
 | `sales/{saleId}` read | yes | yes | no | no |
 | create | yes when `ownerUid == createdBy == me`, `members == [me]`, `publicLink*` (absent or `null`), `finished*`, `contactsClear*` all `null`, `status == 'OPEN'`, and gate `create-sales` open | (same, as the seller of a new sale) | (same) | no |
-| update: `name`, `pickupArea`, `buyerNote`, `paymentMethods` (a list of at most 8), `pickupDays` (a list of at most 60), `lastEditedAt` | yes | no | no | no |
+| update: `name`, `pickupArea`, `buyerNote`, `paymentMethods` (a list of at most 8), `pickupDays` (a list of at most 60), `household` (null or the three-key map, each true, false or null; also allowed at create), `lastEditedAt` | yes | no | no | no |
 | update: remove a member | yes, anyone but themselves; only `members`, `memberJoinedAt`, `lastEditedAt` change, members only shrink and the removed uid's `memberJoinedAt` key is deleted (setting it is refused) | only themselves (leave), same keys | no | no |
 | update: join | — | — | yes when their verified token email has an invite `{saleId}_{email}` made by the seller, they add exactly themselves (and their own `memberJoinedAt` key), and the invite is gone after the commit | no |
 | update: `ownerUid`, `createdBy`, `status`, `finishedAt`, `finishedBy`, `contactsClearAt`, `contactsClearedAt`, `publicLinkId`, `publicLinkChangedAt` | no (functions) | no | no | no |
@@ -313,6 +314,7 @@ Verified per `firestore-rules.md`: the matrix above as seller, co-seller, other 
 | Sale `name`, `pickupArea`, `buyerNote` | include | The page needs them; shown as typed, the form warns against a name or address |
 | Sale `paymentMethods` | include | Up to 8 words, each trimmed and cut to 30 characters, blanks dropped; a non-list reads as none. Buyers see how they can pay |
 | Sale `pickupDays` | include | Whole days only, sorted, unique, at most 60, and only those that haven't passed in the sale's zone (UTC without one). Buyers see when they can pick up and choose from them |
+| Sale `household` | include | Only the three answers, each a boolean or `null`, rebuilt by name (a map with none answered, or anything else, reads as `null`). Buyers see it as one line with the sale's details |
 | Sale `ownerUid`, `members`, any name, email or photo, `timeZone`, `status` | exclude | Never says who shared it; a finished sale has no page |
 | Thing `id` | include | Opaque key for the interest form |
 | `title`, `description`, `brandModel`, `size`, `condition`, `askingPriceCents` | include | What a buyer decides on |
@@ -400,7 +402,7 @@ All `region: 'us-central1'`, callables with the site's `cors` list. Errors are `
 
 | Function | Kind | Who | Input | Output | Errors / statuses |
 |---|---|---|---|---|---|
-| `getSalePage` | callable, auth optional | anyone with the link | `{ linkId }` | `{ status: 'ok', sale: { name, pickupArea, buyerNote, paymentMethods, pickupDays }, things: PublicThing[], isMember }` or `{ status: 'not_found' }` | Only `not_found` (malformed, unknown, stopped, renewed-away, finished, deleted alike) |
+| `getSalePage` | callable, auth optional | anyone with the link | `{ linkId }` | `{ status: 'ok', sale: { name, pickupArea, buyerNote, paymentMethods, pickupDays, household }, things: PublicThing[], isMember }` or `{ status: 'not_found' }` | Only `not_found` (malformed, unknown, stopped, renewed-away, finished, deleted alike) |
 | `submitSaleInterest` | callable, auth optional | anyone with the link | `{ linkId, itemId, name, contact, message, pickupDays, needsAnotherDay, anotherDayNote, website }` (`website` is the honeypot; days not among the sale's open days are dropped) | `{ status: 'sent', contact: 'email' \| 'phone' }`, or `not_found`, `not_available`, `busy` (the sale's day is full), `full` (the thing already has 40), `slow_down`, `invalid` (with `field: 'name' \| 'contact' \| 'message' \| 'days'`; `days` when the sale has open days and the buyer picked none of them and didn't say they need another day) | `invalid` names the field; nothing else says more |
 | `changeSalePublicLink` | callable | seller | `{ saleId, action: 'create' \| 'renew' \| 'stop' }` | `{ linkId: string \| null }` | `unauthenticated`; `invalid-argument` (a sale id that isn't 1-128 letters, digits, `_` or `-`); `not-found` (missing, someone else's or a co-seller's call alike); `failed-precondition` "This sale is finished. Reopen it to turn the page on."; `aborted` "The link just changed. Check it and try again." (two changes at once); `internal` when a stopped link's public folder could not be cleared (nothing else was changed, so trying again is safe); create and renew also make the new address's copies before answering (512 MiB-1 GiB, 300 s) |
 | `syncSalePublicPhotos` | Firestore trigger, `apps/going-once/sales/{saleId}/items/{itemId}` written | — | the event's ids (re-reads both docs) | public copies made or deleted | Logs and returns; a photo that fails is logged (item and photo id) and the rest still copy; a failed copy is retried on the thing's next write or by a `create` on the on link |
