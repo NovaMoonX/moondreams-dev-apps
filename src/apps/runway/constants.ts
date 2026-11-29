@@ -1789,6 +1789,7 @@ export const PAY_SHARE_WORDS = {
   overCapHidden: (name: string) =>
     `That is more than ${name} still needs. Show amounts to see how much.`,
   keepEffect: 'If you keep it every paycheck',
+  itemKeepEffect: 'If you keep it for every pay',
   pinsBack: (name: string, dates: string) =>
     `${name}: per-pay changes on ${dates} put back.`,
   pinnedRow: (name: string, date: string) => `${name}, ${date} pay, set by you`,
@@ -1804,8 +1805,9 @@ export const PAY_SHARE_WORDS = {
   undoPartial: (name: string) =>
     `${name} comes out of its old pays again, but this pay's figure could not be restored.`,
   itemTitle: (name: string) => `What ${name} gets from this pay`,
-  itemActionSub: (name: string) =>
-    `Only this pay changes; ${name} keeps its plan`,
+  itemActionSub: 'Only this pay changes',
+  itemSavedToast: (name: string) => `Changed what this pay puts in ${name}`,
+  itemBackToPlan: (cents: string) => `Back to the plan's ${cents}`,
   itemSummary: (name: string, cents: string, date: string) =>
     `${name}: ${cents} from the ${date} pay only.`,
   itemCapped: (name: string, cents: string) =>
@@ -2894,8 +2896,7 @@ export const NEXT_FILL_WORDS = {
 
 /** An envelope that already holds its amount and has nothing that stops it: a quiet choice under its next fill to set where it stops filling. */
 export const FULL_STRIP_WORDS = {
-  lead: (held: string) =>
-    `Already holds ${held}. It keeps filling, since nothing stops it.`,
+  lead: (held: string) => `Already holds ${held} and keeps filling`,
   action: (amount: string) => `Stop filling at ${amount}`,
   done: (name: string, amount: string) => `${name} stops filling at ${amount}`,
   line: (name: string, amount: string) =>

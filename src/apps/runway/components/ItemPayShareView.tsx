@@ -263,6 +263,27 @@ function ItemPayShareView({
     ],
   );
   const currentCents = getAskOf(beforeView, itemId);
+  const planCents = useMemo(() => {
+    if (dayPayload === undefined) return null;
+    const planDays = openDays.map((entry) =>
+      entry.id === dayKey
+        ? {
+            ...entry,
+            override: {
+              ...entry.override,
+              payloads: Object.fromEntries(
+                Object.entries(entry.override.payloads ?? {}).filter(
+                  ([id]) => id !== itemId,
+                ),
+              ),
+            },
+          }
+        : entry,
+    );
+    return getAskOf(getView(planDays), itemId);
+    // The view builder closes over exactly these.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [dayPayload, openDays, dayKey, itemId, beforeView]);
   const hasExtras =
     (beforeView?.draft.lines ?? []).filter(
       (line) => line.itemId === itemId && !line.cost,
@@ -292,7 +313,7 @@ function ItemPayShareView({
       if (!pending || isFinishingRef.current) return;
       pendingRef.current = null;
       addToastRef.current({
-        title: PAY_SHARE_WORDS.savedToast(pending.name),
+        title: PAY_SHARE_WORDS.itemSavedToast(pending.name),
         type: 'success',
         duration: UNDO_WINDOW_MS,
         action: {
@@ -365,7 +386,7 @@ function ItemPayShareView({
 
   const toastSaved = (
     pending: Pending,
-    title = PAY_SHARE_WORDS.savedToast(name),
+    title = PAY_SHARE_WORDS.itemSavedToast(name),
   ) => {
     pendingRef.current = null;
     addToast({
@@ -598,7 +619,7 @@ function ItemPayShareView({
           <EffectPreview
             isCompact
             changeJson={getRuleChangeJson()}
-            caption={PAY_SHARE_WORDS.keepEffect}
+            caption={PAY_SHARE_WORDS.itemKeepEffect}
           />
         )}
         <div className='flex flex-col gap-2'>
@@ -686,7 +707,11 @@ function ItemPayShareView({
       {dayPayload !== undefined && (
         <ActionRow
           icon={<Undo2 />}
-          label={PAY_SHARE_WORDS.backToPlan}
+          label={
+            planCents === null || isHidden
+              ? PAY_SHARE_WORDS.backToPlan
+              : PAY_SHARE_WORDS.itemBackToPlan(formatCents(planCents))
+          }
           subtitle={PAY_SHARE_WORDS.backToPlanSub}
           isDisabled={isSaving}
           onClick={() => void resetToPlan()}

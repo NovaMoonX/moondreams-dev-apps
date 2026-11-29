@@ -302,6 +302,7 @@ export interface ItemSheetProps {
   dayAction?: {
     label: string;
     subtitle?: string;
+    icon?: ReactNode;
     /** Opens somewhere else instead of a view, closing this sheet first. */
     onOpen?: () => void;
     renderView?: (controls: {
@@ -1692,7 +1693,7 @@ function ItemSheet({
           <ActionRow
             isGrouped
             hasChevron
-            icon={<Pencil />}
+            icon={dayAction.icon ?? <Pencil />}
             label={dayAction.label}
             subtitle={dayAction.subtitle}
             onClick={() => {

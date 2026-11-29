@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react';
-import { ArrowUpToLine, Hourglass, Undo2 } from 'lucide-react';
+import { ArrowUpToLine, CalendarDays, Hourglass, Undo2 } from 'lucide-react';
 
 import ActionGroup from '@/components/ActionGroup';
 import ActionRow from '@/components/ActionRow';
@@ -285,7 +285,7 @@ function DraftLine({
           today,
           figureLabel: ITEM_SHEET_WORDS.fromThisDay,
           figure: amount,
-          fact: `${PRIORITY_LABELS[line.tier]} · ${isHidden && (pairingShort || shortText) ? NEEDS_LOOK_WORDS.short : (pairingShort ?? billShareShort ?? reason)}`,
+          fact: `${PRIORITY_LABELS[line.tier]} · ${isHidden && (pairingShort || shortText) ? NEEDS_LOOK_WORDS.short : (pairingShort ?? billShareShort ?? (isDayOnly ? PAY_SHARE_WORDS.changedFor : reason))}`,
           help:
             helpLines.length > 0 ? (
               <span className='block space-y-2'>
@@ -464,7 +464,8 @@ function ItemLineSheet({
       quickChange={undefined}
       dayAction={{
         label: PAY_SHARE_WORDS.action,
-        subtitle: PAY_SHARE_WORDS.itemActionSub(name),
+        icon: <CalendarDays />,
+        subtitle: PAY_SHARE_WORDS.itemActionSub,
         renderView: ({ onBack, onClose }) => (
           <ItemPayShareView
             itemId={line.itemId}

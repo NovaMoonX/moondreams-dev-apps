@@ -126,8 +126,8 @@ function FullStrip({
         isAlone ? 'pl-3' : 'border-border border-t pl-10',
       )}
     >
-      <div className='flex items-center gap-3'>
-        <p className='text-muted-foreground min-w-0 flex-1 text-[13px]'>
+      <div className='flex flex-col items-start gap-2 sm:flex-row sm:items-center sm:gap-3'>
+        <p className='text-muted-foreground min-w-0 text-[13px] sm:flex-1'>
           {FULL_STRIP_WORDS.lead(formatCents(heldCents))}
         </p>
         <Button
