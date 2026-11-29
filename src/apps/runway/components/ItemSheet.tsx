@@ -1487,7 +1487,7 @@ function ItemSheet({
     quickChange ?? (figureLabel === undefined ? ownQuick : undefined);
   const isPlainEdit =
     canChange &&
-    !dayAction &&
+    (!dayAction || kind !== 'bill') &&
     (quick === undefined || quick.label === ITEM_SHEET_R2_WORDS.change);
   const baseTiles: (ActionTile | false)[] = [
     canSetHeld && {

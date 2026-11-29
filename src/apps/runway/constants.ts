@@ -1799,6 +1799,35 @@ export const PAY_SHARE_WORDS = {
     `${name} now comes from ${pay}, but some per-pay changes are still on. Tap Try again to clear them.`,
   undoPartial: (name: string) =>
     `${name} comes out of its old pays again, but this pay's figure could not be restored.`,
+  itemTitle: (name: string) => `What ${name} gets from this pay`,
+  itemActionSub: (name: string) =>
+    `Only this pay changes; ${name} keeps its plan`,
+  itemSummary: (name: string, cents: string, date: string) =>
+    `${name}: ${cents} from the ${date} pay only.`,
+  itemCapped: (name: string, cents: string) =>
+    `${name} can take at most ${cents} on this pay.`,
+  itemOverCapHidden: (name: string) =>
+    `That is more than ${name} can take. Show amounts to see how much.`,
+  itemExtrasFolded: (name: string) =>
+    `${name}'s extras are counted in this one figure.`,
+  itemKeepTitle: (cents: string) => `Keep ${cents} for every paycheck?`,
+  itemKeepYes: 'Yes, from now on',
+  itemKeepYesBody: (name: string, cents: string) =>
+    `${name} gets ${cents} every time the plan sets money aside for it.`,
+  itemKeepJustOnceBody: (date: string) =>
+    `Only ${date} changes; other pays keep the plan's amount.`,
+  itemKeepSummary: (name: string, cents: string, date: string) =>
+    `${name}: gets ${cents} every income day, from ${date}.`,
+  itemRuleToast: (name: string) => `${name} now gets this amount every paycheck`,
+  itemKeepPartial: (name: string) =>
+    `${name} now gets this amount every paycheck, but this pay's own figure is still on. Tap Try again to clear it.`,
+  itemTryAgainBody: "Clears this pay's own figure.",
+  itemUndoPartial: (name: string) =>
+    `${name} is back to its old amount for every pay, but this pay's figure could not be restored.`,
+  itemRestoreSummary: (name: string, date: string) =>
+    `${name}: this pay goes back to the change you made for it, for ${date} only.`,
+  itemRuleBackSummary: (name: string, date: string) =>
+    `${name}: back to its earlier amounts, from ${date}.`,
 } as const;
 
 export const LEVEL_LABELS: Record<(typeof LEVELS)[number], string> = {

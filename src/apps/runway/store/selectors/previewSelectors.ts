@@ -117,7 +117,7 @@ export type PreviewChange =
       pairings: Pairing[];
     };
 
-const layerDay = (
+export const layerDay = (
   openDays: Slice['days'],
   change: Extract<PreviewChange, { kind: 'day' | 'dayBill' | 'dayPairings' }>,
 ): OpenDay[] => {
