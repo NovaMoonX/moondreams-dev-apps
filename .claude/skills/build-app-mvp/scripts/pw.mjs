@@ -61,6 +61,7 @@ export async function lowerKeyboard(page, height) {
 export async function findSpills(page) {
   return page.evaluate(() => {
     const clips = (el) => getComputedStyle(el).overflowY !== 'visible' || getComputedStyle(el).overflowX !== 'visible';
+    const isClipped = (el, stop) => Boolean(el) && el !== stop && (clips(el) || isClipped(el.parentElement, stop));
     const boxes = [...document.querySelectorAll('[role="dialog"]')].filter((d) => d.getBoundingClientRect().height > 0);
     return boxes.flatMap((dialog) => {
       const card = [dialog, ...dialog.querySelectorAll('*')].find((el) => getComputedStyle(el).maxHeight !== 'none') ?? dialog;
@@ -72,8 +73,7 @@ export async function findSpills(page) {
         if (getComputedStyle(el).position === 'fixed') return [];
         const isPast = r.bottom > limit.bottom + 1 || r.top < limit.top - 1;
         if (!isPast) return [];
-        const clipped = (() => { for (let p = el.parentElement; p && p !== card.parentElement; p = p.parentElement) { if (clips(p)) return true; } return false; })();
-        return clipped ? [] : [`${el.tagName.toLowerCase()} "${(el.textContent ?? '').trim().slice(0, 40)}" ${Math.round(r.top)}–${Math.round(r.bottom)} past ${Math.round(limit.top)}–${Math.round(limit.bottom)}`];
+        return isClipped(el.parentElement, card.parentElement) ? [] : [`${el.tagName.toLowerCase()} "${(el.textContent ?? '').trim().slice(0, 40)}" ${Math.round(r.top)}–${Math.round(r.bottom)} past ${Math.round(limit.top)}–${Math.round(limit.bottom)}`];
       });
     });
   });
