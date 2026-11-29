@@ -6590,65 +6590,10 @@ assert.deepEqual(
   "a timer is named by its step's first words, without a little word or a number left dangling at the end",
 );
 
-const trayLine = (name: string, amountText: string) => ({ name, amountText });
 assert.deepEqual(
-  [
-    cookUtils.getAmountsSummary([]),
-    cookUtils.getAmountsSummary([trayLine('Garlic', '4')]),
-    cookUtils.getAmountsSummary([
-      trayLine('Garlic', '4'),
-      trayLine('Soy sauce', '¼ cup'),
-    ]),
-    cookUtils.getAmountsSummary([
-      trayLine('Chicken thigh', '2 lb'),
-      trayLine('Soy sauce', '¼ cup'),
-      trayLine('Garlic', '4'),
-    ]),
-    cookUtils.getAmountsSummary([
-      trayLine('Chicken thigh', '2 lb'),
-      trayLine('Soy sauce', '¼ cup'),
-      trayLine('Garlic', '4'),
-      trayLine('Black pepper', '1 tsp'),
-    ]),
-    cookUtils.getAmountsSummary(
-      Array.from({ length: 12 }, (_, at) =>
-        trayLine(`Item ${at + 1}`, '1 cup'),
-      ),
-    ),
-  ],
-  [
-    { count: 0, caption: 'For this step · 0 items', text: '' },
-    { count: 1, caption: 'For this step · 1 item', text: 'Garlic 4' },
-    {
-      count: 2,
-      caption: 'For this step · 2 items',
-      text: 'Garlic 4 and Soy sauce ¼ cup',
-    },
-    {
-      count: 3,
-      caption: 'For this step · 3 items',
-      text: 'Chicken thigh 2 lb, Soy sauce ¼ cup, and Garlic 4',
-    },
-    {
-      count: 4,
-      caption: 'For this step · 4 items',
-      text: 'Chicken thigh 2 lb, Soy sauce ¼ cup, Garlic 4, and 1 more',
-    },
-    {
-      count: 12,
-      caption: 'For this step · 12 items',
-      text: 'Item 1 1 cup, Item 2 1 cup, Item 3 1 cup, and 9 more',
-    },
-  ],
-  "the tray names a step's first three lines with their amounts and counts the rest (twelve lines read as three and 9 more)",
-);
-assert.equal(
-  cookUtils.getAmountsSummary([
-    trayLine('Salt', ''),
-    trayLine('Pepper', 'to taste'),
-  ]).text,
-  'Salt and Pepper to taste',
-  'a line with no amount text is named alone, and one with only a note keeps the note',
+  [0, 1, 12].map(cookUtils.getAmountsCaption),
+  ['For this step · 0 items', 'For this step · 1 item', 'For this step · 12 items'],
+  "a step's lines are headed by how many there are, one item said in the singular",
 );
 
 assert.deepEqual(

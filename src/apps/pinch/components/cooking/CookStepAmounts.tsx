@@ -6,7 +6,7 @@ import {
   CookConversionLine,
 } from '@apps/pinch/components/cooking/CookAmount';
 import type { CookRow } from '@apps/pinch/components/cooking/CookIngredientsView';
-import { getAmountsSummary } from '@apps/pinch/utils/cooks';
+import { getAmountsCaption } from '@apps/pinch/utils/cooks';
 import { orderDryFirst } from '@apps/pinch/utils/measuringTools';
 
 /** A step's lines as flat rows, name on the left and amount on the right; with `onToggleAdded` each has a tick for what the person has put in, and the name beside it is its target. */
@@ -106,7 +106,7 @@ function CookStepAmounts({
       )}
     >
       <p className='text-muted-foreground text-xs font-medium sm:[@media(min-height:701px)]:text-sm'>
-        {getAmountsSummary(rows).caption}
+        {getAmountsCaption(rows.length)}
       </p>
       <CookAmountRows
         rows={ordered}
