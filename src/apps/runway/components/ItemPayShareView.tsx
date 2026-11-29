@@ -1,10 +1,12 @@
 import { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import { useStore } from 'react-redux';
+import { Undo2 } from 'lucide-react';
 
 import { Button } from '@moondreamsdev/dreamer-ui/components';
 import { useToast } from '@moondreamsdev/dreamer-ui/hooks';
 
 import DebugDetails from '@/components/DebugDetails';
+import ActionRow from '@/components/ActionRow';
 import AmountHero from '@/components/AmountHero';
 import BackLink from '@/components/BackLink';
 import ClearOfFooter from '@/components/ClearOfFooter';
@@ -682,17 +684,13 @@ function ItemPayShareView({
         />
       </ClearOfFooter>
       {dayPayload !== undefined && (
-        <div>
-          <Button
-            type='button'
-            variant='tertiary'
-            size='sm'
-            disabled={isSaving}
-            onClick={() => void resetToPlan()}
-          >
-            {PAY_SHARE_WORDS.backToPlan}
-          </Button>
-        </div>
+        <ActionRow
+          icon={<Undo2 />}
+          label={PAY_SHARE_WORDS.backToPlan}
+          subtitle={PAY_SHARE_WORDS.backToPlanSub}
+          isDisabled={isSaving}
+          onClick={() => void resetToPlan()}
+        />
       )}
       <EffectPreview changeJson={changeJson} />
       {failure !== null && (

@@ -1352,7 +1352,7 @@ export const LIFECYCLE_WORDS = {
   envelopeResume: 'Start again',
   envelopePauseTitle: 'Pause the envelope',
   envelopePauseFromLabel: 'Pause from',
-  envelopePauseSub: 'Nothing goes in for now. What it holds stays.',
+  envelopePauseSub: 'Nothing goes in for now; what it holds stays',
   envelopeResumeSub: 'Pick how often and how much goes in',
   envelopeChipsPause: [
     'Money is tight',
@@ -1814,17 +1814,18 @@ export const PAY_SHARE_WORDS = {
     `That is more than ${name} can take. Show amounts to see how much.`,
   itemExtrasFolded: (name: string) =>
     `${name}'s extras are counted in this one figure.`,
-  itemKeepTitle: (cents: string) => `Keep ${cents} for every paycheck?`,
+  itemKeepTitle: (cents: string) => `Keep ${cents} for every pay?`,
   itemKeepYes: 'Yes, from now on',
   itemKeepYesBody: (name: string, cents: string) =>
-    `${name} gets ${cents} every time the plan sets money aside for it.`,
+    `${name} gets ${cents} from every pay it comes out of.`,
   itemKeepJustOnceBody: (date: string) =>
     `Only ${date} changes; other pays keep the plan's amount.`,
   itemKeepSummary: (name: string, cents: string, date: string) =>
-    `${name}: gets ${cents} every income day, from ${date}.`,
-  itemRuleToast: (name: string) => `${name} now gets this amount every paycheck`,
+    `${name}: gets ${cents} from every pay, from ${date}.`,
+  itemRuleToast: (name: string) =>
+    `${name} now gets this amount from every pay`,
   itemKeepPartial: (name: string) =>
-    `${name} now gets this amount every paycheck, but this pay's own figure is still on. Tap Try again to clear it.`,
+    `${name} now gets this amount from every pay, but this pay's own figure is still on. Tap Try again to clear it.`,
   itemTryAgainBody: "Clears this pay's own figure.",
   itemUndoPartial: (name: string) =>
     `${name} is back to its old amount for every pay, but this pay's figure could not be restored.`,
@@ -4193,6 +4194,7 @@ export const PAIRING_STOP_WORDS = {
   archived: 'Archived, so it gets nothing from this pay',
   ended: (date: string) => `Ended ${date}, so it gets nothing from this pay`,
   notSaving: 'Not saving for it yet, so it gets nothing from this pay',
+  paused: 'Nothing goes in for now, so it gets nothing from this pay',
   stops: (names: readonly string[]) =>
     names.length === 1
       ? `${names[0]} stops paying it first, so that money stays with the pay.`

@@ -182,8 +182,7 @@ function DraftLine({
         ),
         isStrong: false,
       };
-    if (isDayOnly && line.bill)
-      return { text: PAY_SHARE_WORDS.changedFor, isStrong: false };
+    if (isDayOnly) return { text: PAY_SHARE_WORDS.changedFor, isStrong: false };
     return { text: billShareShort ?? reason, isStrong: false };
   };
   const detail = getDetail();
@@ -354,7 +353,7 @@ function DraftLine({
         (kind === 'envelope' || kind === 'goal') && (
           <ItemLineSheet
             line={line}
-            name={name}
+            name={itemName || name}
             kind={kind}
             dayKey={dayKey}
             sheetProps={sheetProps}
@@ -436,7 +435,7 @@ interface ItemLineSheetProps {
   onOpenFunds?: () => void;
 }
 
-/** An envelope's or goal's sheet from an income day: a change to what this one pay puts in comes first, and the item's own Change stays below it. */
+/** An envelope's or goal's sheet from an income day, with a change to what this one pay puts in. */
 function ItemLineSheet({
   line,
   name,

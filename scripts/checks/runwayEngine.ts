@@ -17030,6 +17030,64 @@ console.log('runway engine: ok');
   );
 }
 
+// A pay that pays an envelope first gives a paused one (nothing goes in) nothing.
+{
+  const draftWith = (cadence: FundingRule['cadence']) =>
+    buildDraft({
+      days: [
+        {
+          dayKey: 'pay_a',
+          sourceId: 'src',
+          on: utc(2026, 11, 2),
+          amount: { lowCents: 100_000, highCents: 100_000 },
+          pairings: {
+            day: null,
+            payLine: [
+              {
+                targetItemId: 'groceries',
+                amount: { kind: 'exact', cents: 30_000 },
+                topUpFromAnySource: false,
+              },
+            ],
+            source: [],
+          },
+        },
+      ],
+      plan: {
+        envelopes: [
+          {
+            itemId: 'groceries',
+            createdAt: 1,
+            priority: 'must',
+            orderIndex: 0,
+            funding: { amount: { kind: 'exact', cents: 20_000 }, cadence },
+            extras: null,
+            maxCents: null,
+            heldCents: 0,
+          },
+        ],
+        bills: [],
+        goals: [],
+        horizon: utc(2027, 6, 1),
+        incomeDays: [
+          { dayKey: 'pay_a', on: utc(2026, 11, 2), moneyCents: 100_000 },
+        ],
+      },
+      stance: 'conservative',
+      overrides: { dayCents: {} },
+    }).lines.find((line) => line.itemId === 'groceries')?.cents ?? 0;
+  assert.equal(
+    draftWith({ kind: 'everyIncomeDay' }),
+    30_000,
+    'a pay pays an envelope first',
+  );
+  assert.equal(
+    draftWith({ kind: 'none' }),
+    0,
+    'and gives a paused envelope nothing',
+  );
+}
+
 // F1 (round 7 review): a pairing's need is counted per payment, so two drafted days can fund two payments of one bill.
 {
   const rentPairing: Pairing = {

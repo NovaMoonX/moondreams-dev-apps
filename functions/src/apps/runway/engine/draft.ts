@@ -447,17 +447,21 @@ export function buildDraft(input: DraftInput): Draft {
   );
 
   const targets = new Map<string, Target>(
-    [...input.plan.envelopes, ...input.plan.bills, ...input.plan.goals].map(
-      (item) => [
-        item.itemId,
-        {
-          itemId: item.itemId,
-          tier: item.priority,
-          orderIndex: item.orderIndex,
-          createdAt: item.createdAt,
-        },
-      ],
-    ),
+    [
+      ...input.plan.envelopes.filter(
+        (envelope) => envelope.funding.cadence.kind !== 'none',
+      ),
+      ...input.plan.bills,
+      ...input.plan.goals,
+    ].map((item) => [
+      item.itemId,
+      {
+        itemId: item.itemId,
+        tier: item.priority,
+        orderIndex: item.orderIndex,
+        createdAt: item.createdAt,
+      },
+    ]),
   );
   const replaced = new Map(
     allDemands
