@@ -1017,6 +1017,8 @@ export interface DraftHorizonInput {
   heldCents: Cents;
   /** The goal the item draws its costs from, read before the item's own money; null or missing when it has none. */
   goalCover?: GoalCover | null;
+  /** Cents the person set a pay to put toward the item on top of its costs, by day key. */
+  extra?: Readonly<Record<string, Cents>>;
   /** Cents the person set a pay to put toward one cost, by cost id and then day key. */
   fixed?: Readonly<Record<string, Readonly<Record<string, Cents>>>>;
   /** Payments marked paid, with the part Free to Spend fronted; they ask nothing, and a fronted one is given back by the picked pay. */
@@ -1213,7 +1215,30 @@ function buildHorizonDemands(
         .filter(({ day }) => planned.has(day.dayKey))
         .map(({ day, cents }) => demandOf(plan, day, cents)),
     );
+    const extras = chronological.flatMap((day): Demand[] => {
+      const cents = item.extra?.[day.dayKey] ?? 0;
+      if (cents <= 0 || !planned.has(day.dayKey)) return [];
+      return [
+        {
+          dayKey: day.dayKey,
+          itemId: item.itemId,
+          part: null,
+          tier: item.priority,
+          dueBeforeNext: false,
+          orderIndex: item.orderIndex,
+          createdAt: item.createdAt,
+          cents,
+          cadence: 'horizonExtra',
+          bill: null,
+          ask: { kind: 'exact' },
+          capCents: null,
+          isFixed: true,
+          costId: null,
+        },
+      ];
+    });
     return [
+      ...extras,
       ...demands
         .reduce((acc, demand) => {
           const key = `${demand.dayKey}|${demand.costId}|${demand.repaysFree}`;

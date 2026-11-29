@@ -37,7 +37,7 @@ export interface CostTarget {
   dueOn: DateOnly;
 }
 
-/** The payments of an item's costs not yet marked paid and paid inside the plan, with each cost's name. */
+/** Each of an item's costs' next payment not yet marked paid (a repeating cost offers only its earliest), paid inside the plan, with the cost's name. */
 export function useUnpaidCostPayments(itemId: string) {
   const today = todayAsUtcDate();
   const horizons = useAppSelector((state) => selectHorizonItems(state, today));
@@ -48,12 +48,18 @@ export function useUnpaidCostPayments(itemId: string) {
     const costs =
       horizons.find(({ item }) => item.id === itemId)?.version.payload.costs ??
       [];
-    return (payments ?? []).flatMap((payment) => {
-      const cost = costs.find(({ id }) => id === payment.costId);
-      return payment.paid === null && cost && !cost.isOutside
-        ? [{ ...payment, costName: cost.name }]
-        : [];
-    });
+    const unpaid = [...(payments ?? [])]
+      .sort((a, b) => a.dueOn - b.dueOn)
+      .flatMap((payment) => {
+        const cost = costs.find(({ id }) => id === payment.costId);
+        return payment.paid === null && cost && !cost.isOutside
+          ? [{ ...payment, costName: cost.name }]
+          : [];
+      });
+    return unpaid.filter(
+      (payment, index) =>
+        unpaid.findIndex(({ costId }) => costId === payment.costId) === index,
+    );
   }, [horizons, payments, itemId]);
 }
 

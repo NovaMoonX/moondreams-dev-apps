@@ -112,6 +112,13 @@ export type PreviewChange =
       cents: number;
     }
   | {
+      /** What one pay puts toward a Horizon item on top of its costs; 0 takes it back. */
+      kind: 'dayHorizon';
+      day: Pick<ComingDay, 'dayKey' | 'payLineId' | 'sourceId' | 'on'>;
+      itemId: string;
+      cents: number;
+    }
+  | {
       kind: 'dayPairings';
       day: Pick<ComingDay, 'dayKey' | 'payLineId' | 'sourceId' | 'on'>;
       pairings: Pairing[];
@@ -119,7 +126,10 @@ export type PreviewChange =
 
 const layerDay = (
   openDays: Slice['days'],
-  change: Extract<PreviewChange, { kind: 'day' | 'dayBill' | 'dayPairings' }>,
+  change: Extract<
+    PreviewChange,
+    { kind: 'day' | 'dayBill' | 'dayHorizon' | 'dayPairings' }
+  >,
 ): OpenDay[] => {
   const { day } = change;
   const existing = openDays.find((entry) => entry.id === day.dayKey);
@@ -137,6 +147,7 @@ const layerDay = (
       holdResolutions: {},
       payloads: {},
       billCents: {},
+      horizonCents: null,
     },
   };
   const getOverride = (): OpenDay['override'] => {
@@ -148,6 +159,14 @@ const layerDay = (
         payloads: {
           ...base.override.payloads,
           [change.itemId]: change.payload,
+        },
+      };
+    if (change.kind === 'dayHorizon')
+      return {
+        ...base.override,
+        horizonCents: {
+          ...base.override.horizonCents,
+          [change.itemId]: change.cents,
         },
       };
     return {

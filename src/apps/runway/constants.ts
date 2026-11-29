@@ -612,7 +612,8 @@ export const HORIZON_WORDS = {
   restPaysNote: 'The rest comes from your pays before each cost is due.',
   restOnePayNote: (date: string) => `The rest comes from the ${date} pay.`,
   putMore: 'Put more toward it',
-  putMoreSub: 'Add money from Free to Spend, an envelope or goal, or outside.',
+  putMoreSub:
+    'Add money from Free to Spend, an envelope or goal, a coming pay, or outside.',
   putMoreTitle: 'Put more toward it',
   putMorePlaces: 'Places',
   putMoreEmpty: 'Add money',
@@ -624,6 +625,34 @@ export const HORIZON_WORDS = {
   putMoreAction: (amount: string) => `Put ${amount} toward it`,
   putMoreDone: (amount: string, name: string) => `Put ${amount} toward ${name}`,
   needsPutMoreFrom: 'Pick where it comes from.',
+  putMoreFromPay: 'A coming pay',
+  putPayTitle: (name: string) => `Put money from a pay toward ${name}`,
+  putPayWhich: 'Which pay',
+  putPayPicks: 'Coming pays',
+  putPayDay: (source: string | null, date: string) =>
+    source === null ? date : `${source}, ${date}`,
+  putPayEmpty: 'Put it from this pay',
+  putPayNone:
+    'No pays are coming up yet, so there is nothing to put toward it.',
+  putPayAmount: 'Amount from this pay',
+  putPayOnTop: (name: string) =>
+    `This is on top of what ${name}'s costs already ask from that pay.`,
+  putPayNeedsDay: 'Pick which pay it comes from.',
+  putPayNeedsAmount: 'Enter how much this pay puts toward it.',
+  putPayUnchanged: 'This pay already puts that in.',
+  putPayAction: (amount: string) => `Put ${amount} from this pay`,
+  putPayRemove: 'Take it off this pay',
+  putPayComingPart: (amount: string, date: string) => `${amount} on ${date}`,
+  putPayComing: (parts: string) =>
+    `Coming from your pays, on top of its costs: ${parts}.`,
+  putPaySummary: (item: string, cents: string, date: string) =>
+    `${item}: the ${date} pay puts ${cents} toward it, on top of its costs.`,
+  putPayRemovedSummary: (item: string, date: string) =>
+    `${item}: the ${date} pay no longer puts extra toward it.`,
+  putPayDone: (amount: string, item: string, date: string) =>
+    `${date} pay: ${amount} toward ${item}`,
+  putPayRemovedDone: (item: string, date: string) =>
+    `${date} pay no longer puts extra toward ${item}`,
   changeItem: 'Change it',
   changeItemSub: 'Name, emoji, date, how the rest is paid and priority',
   costDue: (date: string) => `Due\u00A0${date}`,
@@ -1383,6 +1412,7 @@ export const DRAFT_CADENCE_WORDS: Record<
 > = {
   horizonPays: 'Spread over your pays before it is due',
   horizonOnePay: 'Comes from the pay you picked',
+  horizonExtra: 'Put toward it from this pay',
   pairing: 'First from this pay',
   billSuggested: 'Spread over your income days',
   billChosen: 'A day you chose',
@@ -2609,7 +2639,7 @@ export const PAY_ITEMS_WORDS = {
   add: 'Add to this pay',
   addTitle: (pay: string) => `What should come out of ${pay}?`,
   addNone: 'Every bill, envelope and goal that can is already here.',
-  addSearch: 'Search bills, envelopes and goals',
+  addSearch: 'Search bills, envelopes, goals and Horizon items',
   dayTitle: (name: string) => `Which pay should ${name} come out of?`,
   dayBodyMonthly: 'Only out of the pay on that day',
   dayBodyPay: 'Out of every pay it makes',
@@ -2620,6 +2650,10 @@ export const PAY_ITEMS_WORDS = {
   bill: 'Bill',
   envelope: 'Envelope',
   goal: 'Goal',
+  horizon: 'Horizon',
+  horizonPuts: 'Put toward Horizon items',
+  horizonRowDetail: (amount: string, date: string) =>
+    `${amount} from the ${date} pay, on top of its costs`,
 } as const;
 
 export const PAID_HISTORY_WORDS = {

@@ -107,7 +107,7 @@ const getFallbackName = (line: DraftLineData) => {
 
 const getKind = (line: DraftLineData, isKnown: boolean): ItemKind | null => {
   if (!isKnown) return null;
-  if (line.costId) return 'horizon';
+  if (line.costId || line.reason.cadence === 'horizonExtra') return 'horizon';
   return line.bill ? 'bill' : 'envelope';
 };
 
@@ -182,7 +182,8 @@ function DraftDay({ dayKey, onClose }: IncomeDayScreenProps) {
     (override.pairings !== null ||
       Object.keys(override.holdResolutions).length > 0 ||
       Object.keys(override.payloads).length > 0 ||
-      Object.keys(override.billCents).length > 0);
+      Object.keys(override.billCents).length > 0 ||
+      Object.keys(override.horizonCents ?? {}).length > 0);
 
   const persist = async (
     change: (current: typeof EMPTY_OVERRIDE) => typeof EMPTY_OVERRIDE,

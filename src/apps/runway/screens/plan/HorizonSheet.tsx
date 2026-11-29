@@ -165,6 +165,19 @@ function HorizonSheet({
   );
   const purchases = useAppSelector(selectSpendPurchases);
   const comingDays = useAppSelector((state) => selectComingDays(state, today));
+  const openDays = useAppSelector((state) => state.runway.days);
+  const comingPuts = comingDays.flatMap(({ dayKey, on }) => {
+    const cents = openDays.find(({ id }) => id === dayKey)?.override
+      .horizonCents?.[itemId];
+    return cents !== undefined && cents > 0
+      ? [
+          HORIZON_WORDS.putPayComingPart(
+            formatCents(cents),
+            formatDateOrdinalUTC(on),
+          ),
+        ]
+      : [];
+  });
   const { isHidden } = useValuesHidden();
   const { showOnPlan } = useRunwayUrlState();
   const [isTakingFromPays, setIsTakingFromPays] = useState(false);
@@ -1009,6 +1022,13 @@ function HorizonSheet({
                   : null
               }
             />
+          )}
+          {comingPuts.length > 0 && !isChangesOnly && (
+            <p className='text-muted-foreground text-sm'>
+              <MaskedText>
+                {HORIZON_WORDS.putPayComing(comingPuts.join(', '))}
+              </MaskedText>
+            </p>
           )}
           {shortfall && isHidden && <NeedsALookRow />}
           {shortfall && !isHidden && (

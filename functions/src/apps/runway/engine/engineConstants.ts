@@ -217,8 +217,12 @@ export const PAIRING_STATES = [
 /** A draft line funded by a pairing rather than by the target's own rule. */
 export const PAIRING_DRAFT_CADENCES = ['pairing'] as const;
 
-/** A draft line for a Horizon cost: spread over the pays before it is due, or carried by the one pay picked. */
-export const HORIZON_DRAFT_CADENCES = ['horizonPays', 'horizonOnePay'] as const;
+/** A draft line for a Horizon cost: spread over the pays before it is due, or carried by the one pay picked; or the amount a pay was told to put toward the item on top of that. */
+export const HORIZON_DRAFT_CADENCES = [
+  'horizonPays',
+  'horizonOnePay',
+  'horizonExtra',
+] as const;
 
 export const DRAFT_REASON_CODES = [
   'funded',
@@ -280,7 +284,7 @@ export const DEFAULT_CURRENCY_CODE = 'USD';
 export const BILL_COVER_DAYS = 30;
 
 /** The version of the figures the engine works out; a stored snapshot from another version is never shown. */
-export const ENGINE_VERSION = 1;
+export const ENGINE_VERSION = 2;
 
 /** The collections under a plan that the figures read; a write to any other never makes stored figures stale. */
 export const FIGURE_INPUT_COLLECTIONS: readonly string[] = [

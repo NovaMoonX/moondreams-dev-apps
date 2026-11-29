@@ -27,6 +27,7 @@ export function hashOverride(override: {
   holdResolutions: Record<string, string>;
   payloads?: Record<string, unknown>;
   billCents?: Record<string, number>;
+  horizonCents?: Record<string, number> | null;
 }): string {
   const holds = Object.entries(override.holdResolutions).sort(([a], [b]) =>
     a < b ? -1 : a > b ? 1 : 0,
@@ -37,13 +38,18 @@ export function hashOverride(override: {
   const bills = Object.entries(override.billCents ?? {}).sort(([a], [b]) =>
     a < b ? -1 : a > b ? 1 : 0,
   );
+  const horizon = Object.entries(override.horizonCents ?? {}).sort(
+    ([a], [b]) => (a < b ? -1 : a > b ? 1 : 0),
+  );
   const result = hashText(
     JSON.stringify(
-      bills.length > 0
-        ? [override.pairings, holds, payloads, bills]
-        : payloads.length === 0
-          ? [override.pairings, holds]
-          : [override.pairings, holds, payloads],
+      horizon.length > 0
+        ? [override.pairings, holds, payloads, bills, horizon]
+        : bills.length > 0
+          ? [override.pairings, holds, payloads, bills]
+          : payloads.length === 0
+            ? [override.pairings, holds]
+            : [override.pairings, holds, payloads],
     ),
   );
   return result;

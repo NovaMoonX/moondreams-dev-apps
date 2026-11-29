@@ -48,6 +48,7 @@ export const EMPTY_OVERRIDE: DayOverrideSealed = {
   holdResolutions: {},
   payloads: {},
   billCents: {},
+  horizonCents: null,
 };
 
 export interface DayRef {
@@ -94,6 +95,7 @@ export async function saveDayOverride(
       holdResolutions: opened?.holdResolutions ?? {},
       payloads: opened?.payloads ?? {},
       billCents: opened?.billCents ?? {},
+      horizonCents: opened?.horizonCents ?? null,
     };
     const sealed = await sealJson(change(current), encryption);
     if (log && changeSealed) {
@@ -160,6 +162,36 @@ export function saveBillShare(
                 ),
               )
             : { ...current.billCents, [billId]: cents },
+      };
+    },
+    log,
+  );
+}
+
+/** Sets what one income day puts toward a Horizon item on top of what its costs ask (`null` or 0 takes it back), keeping the day's other choices. */
+export function saveHorizonFromPay(
+  uid: string,
+  encryption: RunwayEncryption,
+  day: DayRef,
+  itemId: string,
+  cents: Cents | null,
+  log?: { itemId: string; summary: string; note: string | null },
+): Promise<void> {
+  return saveDayOverride(
+    uid,
+    encryption,
+    day,
+    (current) => {
+      const others = Object.fromEntries(
+        Object.entries(current.horizonCents ?? {}).filter(
+          ([id]) => id !== itemId,
+        ),
+      );
+      const next =
+        cents === null || cents <= 0 ? others : { ...others, [itemId]: cents };
+      return {
+        ...current,
+        horizonCents: Object.keys(next).length > 0 ? next : null,
       };
     },
     log,
@@ -405,6 +437,7 @@ export async function confirmDay(
       holdResolutions: stored?.holdResolutions ?? {},
       payloads: stored?.payloads,
       billCents: stored?.billCents,
+      horizonCents: stored?.horizonCents,
     });
     if (current !== input.overrideFingerprint) {
       throw new DayChangedElsewhere(
@@ -626,6 +659,7 @@ const readChoices = async (
     holdResolutions: opened?.holdResolutions ?? {},
     payloads: opened?.payloads ?? {},
     billCents: opened?.billCents ?? {},
+    horizonCents: opened?.horizonCents ?? null,
   };
 };
 

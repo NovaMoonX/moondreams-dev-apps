@@ -111,6 +111,31 @@ export function getFixedByBill(
   return result;
 }
 
+const extraCache = new WeakMap<object, Map<string, Record<string, Cents>>>();
+
+/** What each draft day was told to put toward a Horizon item on top of its costs, by item id and then day key. */
+export function getHorizonExtraByItem(
+  days: readonly {
+    id: string;
+    status: DayStatus;
+    override: Pick<DayOverrideSealed, 'horizonCents'>;
+  }[],
+): Map<string, Record<string, Cents>> {
+  const known = extraCache.get(days);
+  if (known) return known;
+  const result = days.reduce((acc, day) => {
+    if (day.status !== 'draft') return acc;
+    Object.entries(day.override.horizonCents ?? {}).forEach(
+      ([itemId, cents]) => {
+        if (cents > 0) acc.set(itemId, { ...acc.get(itemId), [day.id]: cents });
+      },
+    );
+    return acc;
+  }, new Map<string, Record<string, Cents>>());
+  extraCache.set(days, result);
+  return result;
+}
+
 export interface BillShareEffect {
   dueOn: number;
   totalCents: Cents;

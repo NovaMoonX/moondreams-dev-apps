@@ -9978,6 +9978,7 @@ const version = (
       holdResolutions: { rent: 'leaveShort' },
       payloads: {},
       billCents: {},
+      horizonCents: null,
     },
   });
   const carry = planOverrideCarry([ownDay(utc(2026, 11, 20))], before, after);
@@ -19806,6 +19807,86 @@ console.log('runway engine: ok');
       ['b', 3_000],
     ],
     'each cost on a day has its own line',
+  );
+
+  // Money a pay is told to put toward the item sits on top of what its costs ask, on that pay only.
+  const extraLines = (draft: ReturnType<typeof draftOn>) =>
+    draft.lines.filter((line) => line.reason.cadence === 'horizonExtra');
+  const withExtra = (rest: Parameters<typeof item>[0], extra: number) =>
+    item(rest, [storage], 0, { extra: { [days[0].dayKey]: extra } });
+  const extraItem = withExtra({ kind: 'pays' }, 4_000);
+  assert.deepEqual(
+    [jan15, jan31].map((on) =>
+      extraLines(draftOn(on, extraItem)).map((line) => line.cents),
+    ),
+    [[4_000], []],
+    'the extra appears on the pay it was set for and no other',
+  );
+  assert.deepEqual(
+    costLines(draftOn(jan15, extraItem)).map((line) => line.cents),
+    costLines(draftOn(jan15, paysItem)).map((line) => line.cents),
+    'the extra stacks on top of the cost shares and never takes from them',
+  );
+  const extraLine = extraLines(draftOn(jan15, extraItem))[0];
+  assert.equal(extraLine.itemId, 'moving');
+  assert.equal(extraLine.costId, null);
+  assert.notEqual(
+    extraLine.lineId,
+    costLines(draftOn(jan15, extraItem))[0].lineId,
+    'the extra has its own line id',
+  );
+  assert.equal(
+    draftOn(jan15, extraItem).freeToSpend.cents,
+    draftOn(jan15, paysItem).freeToSpend.cents - 4_000,
+    'the extra leaves that pay with that much less',
+  );
+  assert.deepEqual(
+    extraLines(draftOn(jan15, withExtra({ kind: 'pays' }, 0))),
+    [],
+    'zero asks nothing',
+  );
+  assert.deepEqual(
+    extraLines(draftOn(jan15, paysItem)),
+    [],
+    'an item with no extra gives no extra line',
+  );
+  assert.deepEqual(
+    draftOn(
+      jan15,
+      item({ kind: 'pays' }, [storage], 0, { extra: undefined }),
+    ).lines.map((line) => [line.lineId, line.cents]),
+    draftOn(jan15, paysItem).lines.map((line) => [line.lineId, line.cents]),
+    'a day written before the extra existed is unchanged',
+  );
+  assert.ok(
+    laterShare(item({ kind: 'pays' }, [storage], 4_000)) < laterShare(paysItem),
+    'once the extra is confirmed the item holds it and later cost shares shrink',
+  );
+  ['later', 'outside'].forEach((kind) =>
+    assert.deepEqual(
+      extraLines(
+        draftOn(
+          jan15,
+          withExtra({ kind } as Parameters<typeof item>[0], 4_000),
+        ),
+      ).map((line) => line.cents),
+      [4_000],
+      `an item whose rest is ${kind} still gets the extra`,
+    ),
+  );
+  assert.equal(
+    hashOverride({
+      pairings: null,
+      holdResolutions: {},
+      horizonCents: { moving: 4_000 },
+    }) === hashOverride({ pairings: null, holdResolutions: {} }),
+    false,
+    'an extra changes the day fingerprint',
+  );
+  assert.equal(
+    hashOverride({ pairings: null, holdResolutions: {}, horizonCents: null }),
+    hashOverride({ pairings: null, holdResolutions: {} }),
+    'no extra leaves an old day fingerprint as it was',
   );
 
   // A record sealed before costs opens with the new keys, and a repays line takes nothing from the money.

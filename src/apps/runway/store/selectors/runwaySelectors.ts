@@ -60,7 +60,10 @@ import {
 import { compareDays, planBillPayments } from '@apps/runway/engine/demands';
 import { getCostNameKey, getCostShareKey } from '@apps/runway/engine/parts';
 import { hashOverride, hashText } from '@apps/runway/engine/fingerprint';
-import { getFixedByBill } from '@apps/runway/engine/billShare';
+import {
+  getFixedByBill,
+  getHorizonExtraByItem,
+} from '@apps/runway/engine/billShare';
 import {
   getFundingRunsOf,
   getStretchesOf,
@@ -1016,6 +1019,16 @@ export function computeDraftView(
             )
             .map((entry) => [entry.id, entry.status, entry.override.billCents]),
           openDays
+            .filter(
+              (entry) =>
+                Object.keys(entry.override.horizonCents ?? {}).length > 0,
+            )
+            .map((entry) => [
+              entry.id,
+              entry.status,
+              entry.override.horizonCents,
+            ]),
+          openDays
             .filter((entry) => entry.override.pairings !== null)
             .map((entry) => [entry.id, entry.override.pairings]),
         ]),
@@ -1045,6 +1058,7 @@ export function computeDraftView(
     };
   });
   const fixedByBill = getFixedByBill(openDays);
+  const horizonExtraByItem = getHorizonExtraByItem(openDays);
   const pairedByBill = getPairedByBill(versions, openDays, days, stance);
   const oneTimePayLineIds = getOneTimePayLineIds(versions);
   const bills = resolvedBills.map(({ item, version }) => ({
@@ -1084,6 +1098,7 @@ export function computeDraftView(
     ),
     paid: billProgress[item.id]?.costPaid ?? [],
     repaid: billProgress[item.id]?.repaid,
+    extra: horizonExtraByItem.get(item.id),
     fixed: Object.fromEntries(
       version.payload.costs.flatMap((cost) => {
         const pinned = fixedByBill.get(getCostShareKey(item.id, cost.id));
@@ -1182,6 +1197,7 @@ export function computeDraftView(
       holdResolutions: override?.holdResolutions ?? {},
       payloads: override?.payloads,
       billCents: override?.billCents,
+      horizonCents: override?.horizonCents,
     }),
     items: Object.fromEntries([
       ...[...resolved, ...resolvedBills, ...resolvedGoals].map(
