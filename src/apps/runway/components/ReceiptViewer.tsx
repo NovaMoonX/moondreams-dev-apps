@@ -36,7 +36,7 @@ interface ReceiptViewerProps {
 }
 
 const STEP_BUTTON_CLASS =
-  "relative size-10 rounded-full p-0! before:absolute before:-inset-1 before:content-['']";
+  "bg-muted relative size-10 rounded-full p-0! before:absolute before:-inset-1 before:content-['']";
 
 /** One receipt, opened on this device: the picture fitted to the width, a swipe or arrows to the purchase's other receipts, a download, and the way to remove it. While amounts are hidden it is a neutral tile that shows them, and while they are made up a tile that says why. */
 function ReceiptViewer({ image, images, onMove, onBack }: ReceiptViewerProps) {
