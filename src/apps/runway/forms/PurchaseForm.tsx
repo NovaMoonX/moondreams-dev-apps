@@ -610,7 +610,7 @@ function PurchaseFormBody({
       {SPEND_WORDS.addAnotherReceipt}
     </Button>
   );
-  const receiptSourceSheet = isAskingReceiptSource && !isReceiptsFull && (
+  const receiptSourceSheet = isAskingReceiptSource && (
     <ChoiceTilesSheet
       title={SPEND_WORDS.addReceiptPhoto}
       choices={[

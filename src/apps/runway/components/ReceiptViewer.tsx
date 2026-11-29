@@ -54,7 +54,7 @@ function ReceiptViewer({ image, images, onMove, onBack }: ReceiptViewerProps) {
   const next = index >= 0 ? (images[index + 1] ?? null) : null;
   const step = (direction: 1 | -1) => {
     const target = direction === 1 ? next : previous;
-    if (target) onMove(target.id);
+    if (target && !isBusy) onMove(target.id);
   };
 
   useLayoutEffect(() => {
@@ -139,7 +139,7 @@ function ReceiptViewer({ image, images, onMove, onBack }: ReceiptViewerProps) {
             variant='tertiary'
             className={STEP_BUTTON_CLASS}
             aria-label={SPEND_WORDS.previousReceipt}
-            disabled={previous === null}
+            disabled={previous === null || isBusy}
             onClick={() => step(-1)}
           >
             <ChevronLeft className='size-5' aria-hidden='true' />
@@ -155,7 +155,7 @@ function ReceiptViewer({ image, images, onMove, onBack }: ReceiptViewerProps) {
             variant='tertiary'
             className={STEP_BUTTON_CLASS}
             aria-label={SPEND_WORDS.nextReceipt}
-            disabled={next === null}
+            disabled={next === null || isBusy}
             onClick={() => step(1)}
           >
             <ChevronRight className='size-5' aria-hidden='true' />
