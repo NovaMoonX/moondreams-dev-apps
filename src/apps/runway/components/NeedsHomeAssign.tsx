@@ -356,12 +356,11 @@ function NeedsHomeAssign({
   const chooseSub = canOfferHorizon
     ? NEEDS_HOME_WORDS.chooseEnvelopeHorizonSub
     : NEEDS_HOME_WORDS.chooseEnvelopeSub;
-  const otherLabel = (() => {
-    if (likely.length === 0) return NEEDS_HOME_WORDS.chooseEnvelope;
-    return canOfferHorizon
-      ? NEEDS_HOME_WORDS.otherEnvelopeHorizon
-      : NEEDS_HOME_WORDS.otherEnvelope;
-  })();
+  const otherEnvelopeLabel = canOfferHorizon
+    ? NEEDS_HOME_WORDS.otherEnvelopeHorizon
+    : NEEDS_HOME_WORDS.otherEnvelope;
+  const otherLabel =
+    likely.length === 0 ? NEEDS_HOME_WORDS.chooseEnvelope : otherEnvelopeLabel;
   return (
     <div className='space-y-2'>
       {onlyEnvelopeId === undefined && (
