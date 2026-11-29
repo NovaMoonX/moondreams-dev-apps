@@ -1344,6 +1344,26 @@ export const LIFECYCLE_WORDS = {
   chipsEnd: ['Paid off', 'No longer needed', 'Changed my mind', 'Job ended'],
   chipsArchive: ['No longer needed', 'Replaced by another', 'Changed my mind'],
   chipsPause: ['Focusing on another goal', 'Money is tight', 'Changed my mind'],
+  envelopePause: 'Pause',
+  envelopeResume: 'Start again',
+  envelopePauseTitle: 'Pause the envelope',
+  envelopePauseFromLabel: 'Pause from',
+  envelopePauseSub: 'Nothing goes in for now. What it holds stays.',
+  envelopeResumeSub: 'Pick how often and how much goes in',
+  envelopeChipsPause: [
+    'Money is tight',
+    'Spending less here',
+    'Changed my mind',
+  ],
+  envelopePausedLine: (name: string, date: string) =>
+    `${name}: nothing goes in from ${date}.`,
+  envelopePaused: (name: string) => `${name} is paused`,
+  envelopePauseFailed: 'This did not save. Nothing was changed.',
+  envelopePauseUndone: 'Back to how it was',
+  envelopePauseUndoLine: (name: string, date: string) =>
+    `${name}: pause taken back, from ${date}.`,
+  envelopePauseUndoRefused:
+    'It was changed again since, so nothing was taken back.',
 } as const;
 
 const MIND_CHIPS = ['Changed my mind', 'Fixing a mistake'] as const;
@@ -2836,6 +2856,21 @@ export const NEXT_FILL_WORDS = {
   overUntil: (date: string) => `Over until ${date}`,
   leaving: (amount: string, left: string) => `Gets ${amount}, leaving ${left}`,
   stillOver: (over: string) => `Still ${over} over after that`,
+} as const;
+
+/** An envelope that already holds its amount and has nothing that stops it: a quiet choice under its next fill to set where it stops filling. */
+export const FULL_STRIP_WORDS = {
+  lead: (held: string) =>
+    `Already holds ${held}. It keeps filling, since nothing stops it.`,
+  action: (amount: string) => `Stop filling at ${amount}`,
+  done: (name: string, amount: string) => `${name} stops filling at ${amount}`,
+  line: (name: string, amount: string) =>
+    `${name}: stops filling at ${amount}.`,
+  undone: 'Back to how it was',
+  undoLine: (name: string) => `${name}: stop-filling limit taken back.`,
+  failed: 'This did not save. Nothing was changed.',
+  changedSince: 'It was changed again since, so nothing was taken back.',
+  undo: 'Undo',
 } as const;
 
 /** An envelope below zero: a quiet choice under its next fill to bring it to $0 now. */

@@ -142,6 +142,7 @@ import { getHolderById } from '@apps/runway/engine/accounts';
 import { addUtcDays, addUtcMonths, DAY_MS } from '@apps/runway/engine/dates';
 import type { BillPayment } from '@apps/runway/engine/demands';
 import {
+  applyFieldChanges,
   getVersionStretches,
   resolveCurrentOrNext,
 } from '@apps/runway/engine/resolve';
@@ -169,9 +170,14 @@ import {
   archiveItem,
   endItem,
   changeItem,
+  getEnvelopeStretches,
+  IDLE_FUNDING,
   releaseHeld,
+  revertEnvelopeStretches,
   setGoalState,
+  StretchesChanged,
   undoReleaseHeld,
+  writeEnvelopeStretches,
 } from '@apps/runway/store/actions/itemActions';
 import {
   getLaterReleaseDay,
@@ -217,6 +223,7 @@ import type {
   OpenVersion,
   Pairing,
   PayLineSealed,
+  RunwayEncryption,
 } from '@apps/runway/types';
 import {
   describeChange,
@@ -355,6 +362,8 @@ const NO_ACCOUNT = 'none';
 
 const getActionTitle = (view: View, kind: ItemKind) => {
   const noun = ITEM_KIND_NOUNS[kind];
+  if (view === 'pause' && kind === 'envelope')
+    return LIFECYCLE_WORDS.envelopePauseTitle;
   if (view === 'end') return `End the ${noun}`;
   if (view === 'archive') return `Archive the ${noun}`;
   if (view === 'resume') return LIFECYCLE_WORDS.resume;
@@ -569,7 +578,22 @@ function ItemSheet({
     header?.archivedAt == null &&
     (goal !== null || (itemKind === 'envelope' && heldCents > 0));
   const isPaused = goal !== null && (goal.state ?? 'active') === 'paused';
-  const isUnfunded = goal !== null && goal.funding.cadence.kind === 'none';
+  const envelope = itemKind === 'envelope' ? (payload as EnvelopeSealed) : null;
+  const isUnfunded = (goal ?? envelope)?.funding.cadence.kind === 'none';
+  const lastFunding = isUnfunded
+    ? allVersions
+        .filter(
+          (candidate): candidate is EnvelopeVersion =>
+            candidate.kind === 'envelope' &&
+            candidate.itemId === itemId &&
+            candidate.effectiveFrom <= today &&
+            candidate.payload.funding.cadence.kind !== 'none',
+        )
+        .sort(
+          (a, b) =>
+            b.effectiveFrom - a.effectiveFrom || b.createdAt - a.createdAt,
+        )[0]?.payload.funding
+    : undefined;
   const upcoming = isScheduled(payload)
     ? occurrences(
         getSchedule(payload),
@@ -976,6 +1000,19 @@ function ItemSheet({
   };
 
   const getChange = (): PreviewChange | null => {
+    if (view === 'pause' && envelope !== null) {
+      return {
+        kind: 'version',
+        version: {
+          itemId,
+          kind: 'envelope',
+          effectiveFrom: isPauseValid ? pauseOn : today,
+          effectiveUntil: null,
+          changeId: 'what-if',
+          payload: { ...envelope, funding: IDLE_FUNDING },
+        },
+      };
+    }
     if (view === 'pause' || view === 'resume') {
       return {
         kind: 'version',
@@ -1002,6 +1039,71 @@ function ItemSheet({
   const change = getChange();
   const changeJson = change === null ? null : JSON.stringify(change);
 
+  const pauseEnvelope = async (
+    uid: string,
+    encryption: RunwayEncryption,
+    name: string,
+    note: string | null,
+  ) => {
+    const from = isPauseValid ? pauseOn : today;
+    const readStretches = () =>
+      getEnvelopeStretches(store.getState().runway.versions, itemId, from);
+    const back = readStretches();
+    if (back.length === 0) return;
+    const wrote = applyFieldChanges(back, back[0].payload, {
+      ...back[0].payload,
+      funding: IDLE_FUNDING,
+    });
+    await writeEnvelopeStretches(uid, encryption, {
+      itemId,
+      stretches: wrote,
+      summary: LIFECYCLE_WORDS.envelopePausedLine(
+        name,
+        formatDateOrdinalUTC(from),
+      ),
+      note,
+      effectiveFrom: from,
+    });
+    addToast({
+      title: LIFECYCLE_WORDS.envelopePaused(name),
+      type: 'success',
+      duration: UNDO_WINDOW_MS,
+      action: {
+        label: ITEM_SHEET_R2_WORDS.undo,
+        onClick: () =>
+          void revertEnvelopeStretches(uid, encryption, {
+            itemId,
+            current: readStretches(),
+            wrote,
+            back,
+            summary: LIFECYCLE_WORDS.envelopePauseUndoLine(
+              name,
+              formatDateOrdinalUTC(from),
+            ),
+            today,
+          })
+            .then(() =>
+              addToast({
+                title: LIFECYCLE_WORDS.envelopePauseUndone,
+                type: 'success',
+              }),
+            )
+            .catch((undoError: unknown) =>
+              addToast({
+                title:
+                  undoError instanceof StretchesChanged
+                    ? LIFECYCLE_WORDS.envelopePauseUndoRefused
+                    : getErrorMessage(
+                        undoError,
+                        LIFECYCLE_WORDS.envelopePauseFailed,
+                      ),
+                type: 'error',
+              }),
+            ),
+      },
+    });
+  };
+
   const run = async () => {
     if (isSavingRef.current || !user) return;
     const why = reason.trim() === '' ? null : reason.trim();
@@ -1010,6 +1112,11 @@ function ItemSheet({
     setIsSaving(true);
     try {
       const encryption = await getRunwayEncryption(user.uid);
+      if (view === 'pause' && envelope !== null) {
+        await pauseEnvelope(user.uid, encryption, envelope.name, why);
+        onClose();
+        return;
+      }
       if (view === 'pause' || view === 'resume') {
         const state = view === 'pause' ? 'paused' : 'active';
         const effectiveFrom =
@@ -1118,6 +1225,7 @@ function ItemSheet({
           isOpen
           title={payload.name}
           editing={{ itemId, payload: version.payload }}
+          startFunding={lastFunding}
           presetDayKey={presetDayKey}
           presetEventId={presetEventId}
           planAhead={planAhead ?? undefined}
@@ -1218,7 +1326,9 @@ function ItemSheet({
       ? LIFECYCLE_WORDS.chipsEnd
       : view === 'archive'
         ? LIFECYCLE_WORDS.chipsArchive
-        : LIFECYCLE_WORDS.chipsPause;
+        : envelope !== null
+          ? LIFECYCLE_WORDS.envelopeChipsPause
+          : LIFECYCLE_WORDS.chipsPause;
   const getBlocker = () => {
     if (view === 'end' && !isEndValid) return LIFECYCLE_WORDS.endBlocker;
     if (view === 'pause' && !isPauseValid) return LIFECYCLE_WORDS.pauseBlocker;
@@ -1463,6 +1573,20 @@ function ItemSheet({
           heldCents={heldCents}
           hasDoor={presetDayKey === undefined}
           canCover={canChange && hasStarted && isArchivable}
+          stopAtCents={
+            envelope !== null &&
+            canChange &&
+            hasStarted &&
+            isArchivable &&
+            !isUnfunded &&
+            envelope.maxCents === null &&
+            envelope.funding.cadence.kind === 'calendar' &&
+            envelope.funding.cadence.period === 'yearly' &&
+            envelope.funding.amount.kind === 'exact' &&
+            envelope.funding.amount.cents > 0
+              ? envelope.funding.amount.cents
+              : null
+          }
         />
       )}
       {isTrackEnvelope && (
@@ -1623,8 +1747,16 @@ function ItemSheet({
             isGrouped
             hasChevron
             icon={<Play />}
-            label={LIFECYCLE_WORDS.resume}
-            subtitle={ITEM_SHEET_R2_WORDS.startSavingSub}
+            label={
+              envelope === null
+                ? LIFECYCLE_WORDS.resume
+                : LIFECYCLE_WORDS.envelopeResume
+            }
+            subtitle={
+              envelope === null
+                ? ITEM_SHEET_R2_WORDS.startSavingSub
+                : LIFECYCLE_WORDS.envelopeResumeSub
+            }
             onClick={() => openChange('often')}
           />
         )}
@@ -1891,20 +2023,28 @@ function ItemSheet({
       {isArchivable && (
         <ActionGroup
           caption={
-            goal && isStoppable
+            (goal ?? envelope) && isStoppable
               ? isPaused || isUnfunded
                 ? ITEM_SHEET_WORDS.startHeading
                 : ITEM_SHEET_WORDS.stopHeading
               : ITEM_SHEET_R2_WORDS.stopOnly
           }
         >
-          {isStoppable && goal && !isPaused && !isUnfunded && (
+          {isStoppable && (goal ?? envelope) && !isPaused && !isUnfunded && (
             <ActionRow
               isGrouped
               hasChevron
               icon={<Pause />}
-              label={LIFECYCLE_WORDS.pause}
-              subtitle={ITEM_SHEET_R2_WORDS.pauseSub}
+              label={
+                envelope === null
+                  ? LIFECYCLE_WORDS.pause
+                  : LIFECYCLE_WORDS.envelopePause
+              }
+              subtitle={
+                envelope === null
+                  ? ITEM_SHEET_R2_WORDS.pauseSub
+                  : LIFECYCLE_WORDS.envelopePauseSub
+              }
               onClick={() => openFromMore('pause')}
             />
           )}
@@ -2388,14 +2528,18 @@ function ItemSheet({
       return LIFECYCLE_WORDS.endAfterConfirm(formatDateOrdinalUTC(endOn));
     return getActionTitle(view, itemKind);
   };
+  const viewNote =
+    view === 'pause' && envelope !== null
+      ? LIFECYCLE_WORDS.envelopePauseSub
+      : VIEW_NOTES[view];
   const leaveAction = goBack;
   const action = (
     <div className='flex flex-1 flex-col gap-4 [&_.form-footer]:mt-auto'>
       <BackLink onBack={leaveAction} />
       <div className='space-y-1'>
         <ActionTitle>{getActionTitle(view, itemKind)}</ActionTitle>
-        {VIEW_NOTES[view] !== '' && (
-          <p className='text-muted-foreground text-sm'>{VIEW_NOTES[view]}</p>
+        {viewNote !== '' && (
+          <p className='text-muted-foreground text-sm'>{viewNote}</p>
         )}
       </div>
       {view === 'end' && (
@@ -2421,7 +2565,11 @@ function ItemSheet({
       {view === 'pause' && (
         <ActionSection caption={LIFECYCLE_WORDS.pauseFromHeading}>
           <FoldedDateField
-            label={LIFECYCLE_WORDS.pauseFromLabel}
+            label={
+              envelope === null
+                ? LIFECYCLE_WORDS.pauseFromLabel
+                : LIFECYCLE_WORDS.envelopePauseFromLabel
+            }
             todayValue={toDateInputValue(today)}
             min={toDateInputValue(today)}
             max={toDateInputValue(addUtcDays(today, MAX_CHANGE_DAYS_AHEAD))}
@@ -2430,7 +2578,7 @@ function ItemSheet({
           />
         </ActionSection>
       )}
-      {(view === 'pause' || view === 'end') && (
+      {(view === 'end' || (view === 'pause' && envelope === null)) && (
         <PartOfPicker value={eventId} onChange={setEventId} />
       )}
       <EffectPreview
