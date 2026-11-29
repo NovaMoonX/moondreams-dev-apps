@@ -694,7 +694,7 @@ export const getStepName = (step: string) => {
 const SUMMARY_NAMED_LINES = 3;
 const SUMMARY_FORMAT = new Intl.ListFormat('en-US', { type: 'conjunction' });
 
-/** What the tray under a step says before it is opened: how many lines the step names, and the first three of them with their amounts ("Soy sauce ¼ cup, Garlic 4, Black pepper 1 tsp, and 2 more"). */
+/** How the lines under a step are headed: how many lines the step names, and the first three of them with their amounts ("Soy sauce ¼ cup, Garlic 4, Black pepper 1 tsp, and 2 more"). */
 export const getAmountsSummary = (
   rows: { name: string; amountText: string }[],
 ) => {

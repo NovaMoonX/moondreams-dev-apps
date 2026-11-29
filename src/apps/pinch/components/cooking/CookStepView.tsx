@@ -4,6 +4,7 @@ import { join } from '@moondreamsdev/dreamer-ui/utils';
 
 import SwipeArea from '@/components/SwipeArea';
 import type { CookRow } from '@apps/pinch/components/cooking/CookIngredientsView';
+import CookStepAmounts from '@apps/pinch/components/cooking/CookStepAmounts';
 import CookStepTimer from '@apps/pinch/components/cooking/CookStepTimer';
 import type { RecipeNote } from '@apps/pinch/types';
 import CookStepDock, {
@@ -73,7 +74,7 @@ interface CookStepViewProps {
   /** The times the step mentions that have no timer yet. */
   timerSlots: StepTimerSlot[];
   isTimersFull: boolean;
-  /** Sits at the end of the step counter's row (the way to the ingredient list on a phone). */
+  /** Sits at the end of the step counter's row (the timers and the way to the ingredient list). */
   action: ReactNode | null;
   onStartTimer: (stepNumber: number, seconds: number, label: string) => void;
   onSwipe: (direction: 1 | -1) => void;
@@ -216,6 +217,13 @@ function CookStepView({
               {step}
             </p>
           </div>
+          <CookStepAmounts
+            rows={ingredients}
+            added={added}
+            onToggleAdded={onToggleAdded}
+            isAmountNoteShown={isAmountNoteShown}
+            className='mt-6 [@media(max-height:640px)]:mt-4'
+          />
           {timerSlots.length > 0 && (
             <div className='mt-8 space-y-2 [@media(max-height:640px)]:mt-5'>
               <ul aria-label='Timers in this step' className='space-y-2'>
@@ -260,10 +268,6 @@ function CookStepView({
           {dictation}
           <CookStepDock
             key={stepNumber}
-            rows={ingredients}
-            added={added}
-            onToggleAdded={onToggleAdded}
-            isAmountNoteShown={isAmountNoteShown}
             entries={entries}
             onEdit={onEditEntry}
             onApplyChange={onApplyChange}

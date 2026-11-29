@@ -6,6 +6,7 @@ import {
   CookConversionLine,
 } from '@apps/pinch/components/cooking/CookAmount';
 import type { CookRow } from '@apps/pinch/components/cooking/CookIngredientsView';
+import { getAmountsSummary } from '@apps/pinch/utils/cooks';
 import { orderDryFirst } from '@apps/pinch/utils/measuringTools';
 
 /** A step's lines as flat rows, name on the left and amount on the right; with `onToggleAdded` each has a tick for what the person has put in, and the name beside it is its target. */
@@ -73,6 +74,9 @@ interface CookStepAmountsProps {
   /** The lines the step names, scaled. */
   rows: CookRow[];
   isAmountNoteShown: boolean;
+  /** With these, each line has a tick for what the person has put in. */
+  added?: Record<string, boolean>;
+  onToggleAdded?: (id: string, isAdded: boolean) => void;
   className?: string;
 }
 
@@ -80,6 +84,8 @@ interface CookStepAmountsProps {
 function CookStepAmounts({
   rows,
   isAmountNoteShown,
+  added,
+  onToggleAdded,
   className,
 }: CookStepAmountsProps) {
   const { rows: ordered, hint } = orderDryFirst(rows);
@@ -99,8 +105,15 @@ function CookStepAmounts({
         className,
       )}
     >
-      <p className='text-muted-foreground text-xs font-medium'>For this step</p>
-      <CookAmountRows rows={ordered} className='mt-1' />
+      <p className='text-muted-foreground text-xs font-medium sm:[@media(min-height:701px)]:text-sm'>
+        {getAmountsSummary(rows).caption}
+      </p>
+      <CookAmountRows
+        rows={ordered}
+        added={added}
+        onToggleAdded={onToggleAdded}
+        className='mt-1'
+      />
       {hint !== null && (
         <p className='text-muted-foreground pt-1 text-xs'>{hint}</p>
       )}

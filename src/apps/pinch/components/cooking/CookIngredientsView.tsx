@@ -45,7 +45,6 @@ export interface CookIngredientRowProps extends Omit<
   CookRow,
   'group' | 'groupLabel' | 'measure' | 'isLiquid' | 'ingredientKey'
 > {
-  isInStep: boolean;
   isOut: boolean;
   onToggle: (id: string, isOut: boolean) => void;
 }
@@ -58,17 +57,13 @@ export const CookIngredientRow = memo(function CookIngredientRow({
   amountText,
   isMeasured,
   conversion,
-  isInStep,
   isOut,
   onToggle,
 }: CookIngredientRowProps) {
   return (
     <li>
       <div
-        className={join(
-          'flex items-start gap-3 py-2.5',
-          isInStep && 'bg-accent/60 -mx-2 rounded-lg px-2',
-        )}
+        className='flex items-start gap-3 py-2.5'
       >
         <label className='flex min-w-0 flex-1 cursor-pointer items-start gap-3'>
           <span className='mt-0.5 inline-flex shrink-0'>
@@ -147,8 +142,6 @@ export function TickAllRow({
 interface CookIngredientsViewProps {
   recipe: Recipe;
   rows: CookRow[];
-  /** The lines the step on screen names, marked in the list when it sits beside the steps. */
-  stepLineIds: string[] | null;
   /** Some step writes an amount of its own, which scaling leaves as it is. */
   hasWrittenAmounts: boolean;
   servings: number;
@@ -170,7 +163,6 @@ interface CookIngredientsViewProps {
 function CookIngredientsView({
   recipe,
   rows,
-  stepLineIds,
   hasWrittenAmounts,
   servings,
   plannedServings,
@@ -309,7 +301,6 @@ function CookIngredientsView({
                     amountText={row.amountText}
                     isMeasured={row.isMeasured}
                     conversion={row.conversion}
-                    isInStep={stepLineIds?.includes(row.id) ?? false}
                     isOut={gotOut[row.id] === true}
                     onToggle={onToggle}
                   />

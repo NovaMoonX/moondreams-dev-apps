@@ -13,20 +13,16 @@ import { Check, PenLine, Plus, Volume2, X } from 'lucide-react';
 import { useBackStep } from '@/hooks/useBackHistory';
 import { useAppSelector } from '@/store';
 import { formatDateShort } from '@/utils/formatUtils';
-import type { CookRow } from '@apps/pinch/components/cooking/CookIngredientsView';
-import { CookAmountRows } from '@apps/pinch/components/cooking/CookStepAmounts';
 import { NOTE_KIND_EMOJIS } from '@apps/pinch/constants';
 import { useLastTimeNote } from '@apps/pinch/hooks/useLastTimeNote';
 import {
   selectNoteSummaries,
 } from '@apps/pinch/store/selectors';
 import type { RecipeNote } from '@apps/pinch/types';
-import { getAmountsSummary } from '@apps/pinch/utils/cooks';
-import { orderDryFirst } from '@apps/pinch/utils/measuringTools';
 import { getNoteSummary, leadWithAdvice } from '@apps/pinch/utils/notes';
 
 export type DockKind = 'TIP' | 'NOTE' | 'CHANGE';
-export type DockView = 'LAST' | 'AMOUNTS' | DockKind;
+export type DockView = 'LAST' | DockKind;
 
 const KINDS: DockKind[] = ['TIP', 'NOTE', 'CHANGE'];
 
@@ -110,23 +106,17 @@ function Bubble({
 }
 
 interface CookStepDockProps {
-  rows: CookRow[];
-  /** Which of the rows the person has put in, and the tick that changes it. */
-  added: Record<string, boolean>;
-  onToggleAdded: (id: string, isAdded: boolean) => void;
-  isAmountNoteShown: boolean;
   /** Everything written for the step on screen (the whole recipe's too on the first), tips first. */
   entries: RecipeNote[];
   /** Opens one entry to read in full and change. */
   onEdit: (id: string) => void;
-  /** Opens the recipe's form to make a planned change. */
   /** Opens the recipe's form to make a planned change; null where leaving the step for it isn't offered. */
   onApplyChange: ((id: string) => void) | null;
   /** Reads one kind's entries aloud; null where the browser cannot speak. */
   onRead: ((kind: DockKind) => void) | null;
   /** Starts a new tip, note or change for this step; null where none can be written. */
   onAdd: (() => void) | null;
-  /** Where the cook starts, the recipe's latest whole-recipe note waits behind its bubble until "Got it"; null on every later step and on a wide screen, which shows it beside the step. */
+  /** Where the cook starts, the recipe's latest whole-recipe note waits behind its bubble until "Got it"; null on every later step. */
   lastTime: {
     recipeId: string;
     isDismissed: boolean;
@@ -141,13 +131,9 @@ interface CookStepDockProps {
 }
 
 /**
- * The foot of a step is a row of round buttons on the right (what the step uses, the note from last time, and each kind of thing written for it with its count) and a dashed + that writes a new one. Nothing else is drawn until one is tapped: its view opens above the row, over the step, with a close and, for tips, notes and changes, a speaker; tapping the same button, the ✕, Escape or the back gesture closes it. Several entries of a kind are cards that scroll sideways and snap, like the recipe's rows, each cut to a few lines and opening the entry to read in full.
+ * The foot of a step is a row of round buttons on the right (the note from last time and each kind of thing written for it with its count) and a dashed + that writes a new one. Nothing else is drawn until one is tapped: its view opens above the row, over the step, with a close and, for tips, notes and changes, a speaker; tapping the same button, the ✕, Escape or the back gesture closes it. Several entries of a kind are cards that scroll sideways and snap, like the recipe's rows, each cut to a few lines and opening the entry to read in full.
  */
 function CookStepDock({
-  rows,
-  added,
-  onToggleAdded,
-  isAmountNoteShown,
   entries,
   onEdit,
   onApplyChange,
@@ -168,7 +154,6 @@ function CookStepDock({
   );
   const views: DockView[] = [
     ...(lastNote === null ? [] : (['LAST'] as const)),
-    ...(rows.length > 0 ? (['AMOUNTS'] as const) : []),
     ...kinds,
   ];
   const open: DockView | null =
@@ -192,7 +177,7 @@ function CookStepDock({
   useBackStep(open !== null, () => onShow(null));
 
   const bodyRef = useRef<HTMLDivElement>(null);
-  /** How many of the amounts rows lie below the visible part of the panel's body (0: something is, but no row), or null while it is all in view or scrolled to the end. */
+  /** How many of the panel's rows lie below the visible part of the panel's body (0: something is, but no row), or null while it is all in view or scrolled to the end. */
   const [hiddenBelow, setHiddenBelow] = useState<number | null>(null);
   const measureBody = useCallback(() => {
     const body = bodyRef.current;
@@ -219,13 +204,6 @@ function CookStepDock({
   if (views.length === 0 && onAdd === null) return null;
 
   const isDismissed = lastTime?.isDismissed ?? true;
-  const summary = rows.length > 0 ? getAmountsSummary(rows) : null;
-  const dryFirst = orderDryFirst(rows);
-  const addedCount = rows.filter((row) => added[row.id] === true).length;
-  const getAddedBadge = () => {
-    if (addedCount === 0) return undefined;
-    return addedCount === rows.length ? '✓' : `${addedCount}/${rows.length}`;
-  };
   const openKind: DockKind | null =
     open === 'TIP' || open === 'NOTE' || open === 'CHANGE' ? open : null;
   const openEntries =
@@ -237,7 +215,6 @@ function CookStepDock({
     if (open === 'LAST' && lastNote !== null) {
       return `Last time · ${formatDateShort(lastNote.createdAt)}`;
     }
-    if (open === 'AMOUNTS') return summary?.caption ?? 'This step';
     if (openKind === null) return '';
     const words = KIND_WORDS[openKind];
     return `${openEntries.length} ${openEntries.length === 1 ? words.one : words.many}`;
@@ -256,28 +233,6 @@ function CookStepDock({
           {isChangedSince && (
             <p className='text-muted-foreground text-xs sm:[@media(min-height:701px)]:text-sm'>
               You've changed the recipe since.
-            </p>
-          )}
-        </div>
-      );
-    }
-    if (open === 'AMOUNTS' && summary) {
-      return (
-        <div className='px-1'>
-          <CookAmountRows
-            rows={dryFirst.rows}
-            added={added}
-            onToggleAdded={onToggleAdded}
-            className='border-border border-t'
-          />
-          {dryFirst.hint !== null && (
-            <p className='text-muted-foreground pt-1 text-xs sm:[@media(min-height:701px)]:text-sm'>
-              {dryFirst.hint}
-            </p>
-          )}
-          {isAmountNoteShown && (
-            <p className='text-muted-foreground pt-1 text-xs sm:[@media(min-height:701px)]:text-sm'>
-              Amounts written in this step stay as they are.
             </p>
           )}
         </div>
@@ -440,18 +395,6 @@ function CookStepDock({
             onClick={() => toggle('LAST')}
           >
             <span aria-hidden='true'>💬</span>
-          </Bubble>
-        )}
-        {rows.length > 0 && (
-          <Bubble
-            label={`Amounts for this step${addedCount === 0 ? '' : `, ${addedCount} of ${rows.length} added`}`}
-            isOn={open === 'AMOUNTS'}
-            count={getAddedBadge()}
-            controls={panelId}
-            view='AMOUNTS'
-            onClick={() => toggle('AMOUNTS')}
-          >
-            <span aria-hidden='true'>⚖️</span>
           </Bubble>
         )}
         {kinds.map((kind) => {

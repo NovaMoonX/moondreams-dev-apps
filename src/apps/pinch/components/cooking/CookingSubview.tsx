@@ -22,7 +22,6 @@ import { ChevronLeft, ListChecks, Pause, Play, Timer } from 'lucide-react';
 import { useTurnLogRecording } from '@/hooks/useTurnLog';
 import { useUnsavedWork } from '@/hooks/useUnsavedWork';
 import Subview from '@/components/Subview';
-import { useMediaQuery } from '@/hooks/useMediaQuery';
 import { useWakeLock } from '@/hooks/useWakeLock';
 import { useAppDispatch, useAppSelector, type RootState } from '@/store';
 import { generateUuid } from '@/utils';
@@ -686,7 +685,6 @@ function CookingSession({
   } | null>(null);
   const undoneIds = useRef(new Set<string>());
   const [goingCount] = useState(createLiveCount);
-  const isWide = useMediaQuery().isAtLeast('lg');
   const ingredientsById = useAppSelector(selectIngredientsById);
   const matchesByRecipe = useMemo(
     () =>
@@ -918,8 +916,7 @@ function CookingSession({
       : null;
   const isTimersView = view === 'timers';
   const isGatherView = view === 'gather';
-  const isStepsView =
-    view === 'steps' || (isWide && !isTimersView && !isGatherView);
+  const isStepsView = view === 'steps';
   const isFinishShown = isFinished && isStepsView && (hasSteps || isRecorded);
   const canMark =
     isCooksReady && entries.some((candidate) => !candidate.isRemoved);
@@ -1102,7 +1099,7 @@ function CookingSession({
     uid,
     dictationKey: pending?.kind === 'DICTATE' ? pending.token : null,
     onShowView: (view) => showDockView(view),
-    openView: shownView === 'AMOUNTS' ? null : shownView,
+    openView: shownView,
     step:
       isStepsView &&
       hasSteps &&
@@ -1117,7 +1114,7 @@ function CookingSession({
           }
         : null,
     peekStepOffer: () =>
-      isAddOfferMade.current || isWide || stepRows.length < 2
+      isAddOfferMade.current || stepRows.length < 2
         ? null
         : ADD_OFFER,
     commitStepOffer: () => {
@@ -2386,11 +2383,6 @@ function CookingSession({
     showIngredients: () => {
       if (focused !== null) backToStep();
       if (isGatherView) return done();
-      if (isWide) {
-        return focused !== null
-          ? done()
-          : refuse('The ingredients are already beside the steps.');
-      }
       if (view !== 'ingredients') showView('ingredients');
       return done();
     },
@@ -2717,7 +2709,6 @@ function CookingSession({
       if (stepRows.length === 0) {
         return refuse("This step doesn't name any ingredients.");
       }
-      if (!isWide) showDockView('AMOUNTS');
       const { show, speak } = describeAmounts(orderDryFirst(stepRows).rows);
       return done(show, `For this step: ${speak}`);
     },
@@ -2915,7 +2906,7 @@ function CookingSession({
       return done(plan.show, plan.speak);
     },
     markAdded: (queries, isAdded) => {
-      if (!isOnStep || isWide) {
+      if (!isOnStep) {
         return refuse('Go to a step to mark what you added.');
       }
       const { lineIds, outside } = readAddedLines(queries, voiceContext.lines);
@@ -2952,7 +2943,7 @@ function CookingSession({
       return done(text, text);
     },
     markAllAdded: () => {
-      if (!isOnStep || isWide) {
+      if (!isOnStep) {
         return refuse('Go to a step to mark what you added.');
       }
       if (stepRows.length === 0) {
@@ -3034,7 +3025,7 @@ function CookingSession({
     },
     readLeft: readGatherLeft,
     readTools: () => {
-      if (!isGatherView && view !== 'ingredients' && !(isWide && isStepsView)) {
+      if (!isGatherView && view !== 'ingredients') {
         return refuse('Say “ingredients” to see what to measure with.');
       }
       const answer = describeGatherTools(
@@ -3169,7 +3160,7 @@ function CookingSession({
     timers: timers.timers.map(toVoiceTimerRef),
     choice: getVoiceChoice(),
     isGathering: isGatherView,
-    isStepView: isOnStep && !isWide,
+    isStepView: isOnStep,
     lines: (isGatherView
       ? entries.flatMap((candidate) => candidate.recipe.ingredients)
       : voiceStep.recipe.ingredients
@@ -3256,7 +3247,7 @@ function CookingSession({
         toggleGotOutFor(recipeId, lineId, isOut),
       ),
     getAddedChanges: (queries, isAdded) => {
-      if (!isOnStep || isWide) return null;
+      if (!isOnStep) return null;
       const { lineIds } = readAddedLines(queries, voiceContext.lines);
       return {
         recipeId: recipe.id,
@@ -3357,7 +3348,7 @@ function CookingSession({
     if (isFinishShown) return 'finish';
     if (isGatherView) return 'gather';
     if (isTimersView || focused !== null) return 'timers';
-    return view === 'ingredients' && !isWide ? 'ingredients' : 'steps';
+    return view === 'ingredients' ? 'ingredients' : 'steps';
   };
   const getPepperGatherLayout = () => {
     if (!isGatherView) return null;
@@ -3665,7 +3656,7 @@ function CookingSession({
     isPlate && !isFinishShown && !isGatherView && focused === null ? (
       <CookDishStrip dishes={dishes} value={recipe.id} onChange={showRecipe} />
     ) : null;
-  const isDishStripInStep = isStepsView && hasSteps && !isWide;
+  const isDishStripInStep = isStepsView && hasSteps;
   const readEntries = (kind: 'TIP' | 'NOTE' | 'CHANGE') =>
     voice.speak(
       getSpokenEntries(
@@ -3707,7 +3698,7 @@ function CookingSession({
       <Timer className='h-4 w-4' aria-hidden='true' />
     </Button>
   );
-  const ingredientsButton = isWide ? null : (
+  const ingredientsButton = (
     <Button
       type='button'
       variant='secondary'
@@ -3725,7 +3716,7 @@ function CookingSession({
       steps={recipe.steps}
       sections={getStepSections(recipe)}
       index={index}
-      ingredients={isWide ? [] : stepRows}
+      ingredients={stepRows}
       added={added}
       onToggleAdded={toggleAdded}
       isAmountNoteShown={
@@ -3742,7 +3733,7 @@ function CookingSession({
       lastTime={lastTime}
       entries={stepEntries}
       onEditEntry={capture.edit}
-      onApplyChange={isWide ? null : (id) => void startEdit(recipe.id, [id])}
+      onApplyChange={(id) => void startEdit(recipe.id, [id])}
       onReadEntries={voice.isSupported ? readEntries : null}
       shownView={shownView}
       onShowView={showDockView}
@@ -3937,7 +3928,6 @@ function CookingSession({
     <CookIngredientsView
       recipe={recipe}
       rows={rows}
-      stepLineIds={isWide ? (stepMatch?.lineIds ?? null) : null}
       hasWrittenAmounts={stepMatches.some((match) => match.hasWrittenAmount)}
       servings={servings}
       plannedServings={plannedServings}
@@ -3956,7 +3946,10 @@ function CookingSession({
         className={
           isEditing
             ? undefined
-            : 'lg:max-w-5xl [@media(max-height:500px)]:max-w-4xl'
+            : join(
+                isGatherView ? 'lg:max-w-5xl' : 'lg:max-w-3xl',
+                '[@media(max-height:500px)]:max-w-4xl',
+              )
         }
         title={isEditing ? editTitle : title}
         headerAction={
@@ -4172,13 +4165,6 @@ function CookingSession({
               storedLayout={storedGatherLayout}
               onLayoutChange={setGatherLayout}
             />
-          ) : isWide ? (
-            <div className='grid flex-1 grid-cols-[minmax(0,1fr)_minmax(18rem,24rem)] items-stretch gap-10'>
-              <div className='flex flex-col gap-4'>{stepContent}</div>
-              <div className='border-border space-y-6 border-l pl-8'>
-                {ingredientsContent}
-              </div>
-            </div>
           ) : isStepsView ? (
             stepContent
           ) : (
@@ -4205,12 +4191,6 @@ function CookingSession({
           <div
             className={join(
               'form-footer pb-[calc(0.75rem+env(safe-area-inset-bottom))]!',
-              isWide &&
-                !isFinishShown &&
-                !isTimersView &&
-                !isGatherView &&
-                focused === null &&
-                'grid grid-cols-[minmax(0,1fr)_minmax(18rem,24rem)] gap-x-10',
             )}
           >
             <div
