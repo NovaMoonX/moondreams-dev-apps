@@ -1,7 +1,10 @@
 // Generated from src/apps/runway/engine/matching.ts by scripts/checks/serverCopies.ts. Do not edit; run npm run connections:vendor.
 import { toComparable } from '../../../vendor/optionMatchUtils.js';
 import { DAY_MS } from './dates.js';
-import { getMerchantWords, isSameMerchant } from './storeNames.js';
+import {
+  getMerchantWords,
+  isSameMerchant,
+} from './storeNames.js';
 import { getRefundableCents } from './purchases.js';
 import type {
   Cents,
