@@ -3,12 +3,17 @@ import { formatDayRuns } from '@/utils/dayRunUtils';
 import type { Bundle, Item, ItemCondition, Sale } from '@apps/going-once/types';
 import { getBundleParts, isSoloLocked } from '@apps/going-once/utils/bundles';
 import {
+  formatAskingPrice,
   formatShownOriginalPrice,
   getItemName,
   getListingDetailLines,
   isListable,
   sortItems,
 } from '@apps/going-once/utils/listing';
+import {
+  CONDITION_LABELS,
+  MAX_STORE_URL_LENGTH,
+} from '@apps/going-once/constants';
 import { formatHousehold } from '@apps/going-once/utils/household';
 import { formatPaymentMethods } from '@apps/going-once/utils/paymentMethods';
 import { getUpcomingDays } from '@apps/going-once/utils/pickupDays';
@@ -94,8 +99,39 @@ export interface MarketplaceSaleContext {
   now: number;
 }
 
+const NO_SALE: MarketplaceSaleContext = {
+  sale: {
+    name: '',
+    pickupArea: null,
+    buyerNote: null,
+    paymentMethods: [],
+    pickupDays: [],
+    household: null,
+    timeZone: null,
+  },
+  salePageUrl: null,
+  now: 0,
+};
+
+type ListingItem = Pick<
+  Item,
+  | 'id'
+  | 'title'
+  | 'askingPriceCents'
+  | 'condition'
+  | 'description'
+  | 'brandModel'
+  | 'size'
+  | 'originalPriceCents'
+  | 'showOriginalPrice'
+  | 'showBoughtUrl'
+  | 'boughtUrl'
+>;
+
 const toStoreUrl = (value: string | null) =>
-  value !== null && /^https?:\/\/\S+$/i.test(value.trim())
+  value !== null &&
+  value.trim().length <= MAX_STORE_URL_LENGTH &&
+  /^https?:\/\/\S+$/i.test(value.trim())
     ? value.trim()
     : null;
 
@@ -120,7 +156,10 @@ function getSaleLines({ sale, now }: MarketplaceSaleContext): string[] {
  * shown, the sale's note, and last the thing's public page. Only what buyers already see; the thing's own description
  * gives way when it runs past Facebook's limit, so the link at the end always fits.
  */
-function toDescription(item: Item, context: MarketplaceSaleContext): string {
+function toDescription(
+  item: ListingItem,
+  context: MarketplaceSaleContext,
+): string {
   const details = [
     ...getListingDetailLines(item),
     formatShownOriginalPrice(item) ?? '',
@@ -183,4 +222,22 @@ export function getMarketplaceFileName(
   const base = saleName.replace(/[\\/:*?"<>|]/g, '').trim() || 'Sale';
   const part = count > 1 ? ` (${index + 1} of ${count})` : '';
   return `${base} - Marketplace${part}.csv`;
+}
+
+/** The text a seller pastes into one listing by hand: the name, price and condition over the same description the CSV carries. */
+export function listingCopyText(
+  item: ListingItem,
+  context: MarketplaceSaleContext | null,
+): string {
+  const header = [
+    getItemName(item),
+    formatAskingPrice(item.askingPriceCents) ?? '',
+    item.condition === null
+      ? ''
+      : `Condition: ${CONDITION_LABELS[item.condition]}`,
+  ].filter((line) => line !== '');
+  return joinBlocks([
+    header.join('\n'),
+    toDescription(item, context ?? NO_SALE),
+  ]);
 }

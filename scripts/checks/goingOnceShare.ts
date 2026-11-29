@@ -32,10 +32,8 @@ import { OPEN_SALE_STATUS } from '../../functions/src/apps/going-once/finishPlan
 import * as clientConstants from '../../src/apps/going-once/constants.ts';
 import { getBundleParts } from '../../src/apps/going-once/utils/bundles.ts';
 import { readContact as readContactOnClient } from '../../src/apps/going-once/utils/contact.ts';
-import {
-  isListable as isListableOnClient,
-  listingText,
-} from '../../src/apps/going-once/utils/listing.ts';
+import { isListable as isListableOnClient } from '../../src/apps/going-once/utils/listing.ts';
+import { listingCopyText } from '../../src/apps/going-once/utils/marketplaceCsv.ts';
 import { SEED_SALE_LINK_ID } from '../seeds/goingOnce.ts';
 
 let passed = 0;
@@ -1030,13 +1028,51 @@ check('the copied listing text holds only what buyers already see', () => {
     notes: 'SECRET-NOTE',
     pending: { buyerName: 'SECRET-BUYER' },
   };
-  const hidden = listingText({ ...base, showOriginalPrice: false });
+  const sale = {
+    name: 'Fall clear-out',
+    pickupArea: 'Capitol Hill',
+    buyerNote: 'Evenings.',
+    paymentMethods: ['Cash'],
+    pickupDays: [],
+    household: { hasCats: true, hasDogs: false, isSmokeFree: true },
+    timeZone: 'America/Los_Angeles',
+  };
+  const context = { sale, salePageUrl: 'https://x.test/s/abc', now: 0 };
+  const thing = { ...base, id: 'sofa', showBoughtUrl: false };
+  const hidden = listingCopyText(
+    { ...thing, showOriginalPrice: false },
+    context,
+  );
   ['$300', '$1,299', 'SECRET'].forEach((value) =>
     assert.ok(!hidden.includes(value), `leaked ${value}`),
   );
   assert.ok(hidden.includes('$350') && hidden.includes('No stains.'));
   assert.ok(
-    listingText({ ...base, showOriginalPrice: true }).includes('Was $1,299'),
+    hidden.includes('Pickup in Capitol Hill') &&
+      hidden.includes('Cats in the home') &&
+      hidden.endsWith('https://x.test/s/abc/sofa'),
+  );
+  assert.ok(
+    listingCopyText({ ...thing, showOriginalPrice: true }, context).includes(
+      'Was $1,299',
+    ),
+  );
+  assert.ok(
+    listingCopyText(
+      { ...thing, showBoughtUrl: true, showOriginalPrice: false },
+      null,
+    ).includes('From the store: https://secret.example/sofa'),
+  );
+  assert.ok(
+    !listingCopyText(
+      {
+        ...thing,
+        showBoughtUrl: true,
+        boughtUrl: `https://x.test/${'a'.repeat(2100)}`,
+        showOriginalPrice: false,
+      },
+      null,
+    ).includes('From the store'),
   );
 });
 

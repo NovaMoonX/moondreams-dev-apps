@@ -89,7 +89,10 @@ const parseSaleDraft = (stored: unknown): SaleDraft | null => {
       paymentMethods.every((method) => typeof method === 'string')
         ? paymentMethods
         : null,
-    household: toHousehold(household),
+    household:
+      typeof household === 'object' && household !== null
+        ? (toHousehold(household) ?? EMPTY_HOUSEHOLD)
+        : null,
   };
 };
 
