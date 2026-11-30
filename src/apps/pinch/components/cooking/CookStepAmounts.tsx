@@ -81,7 +81,7 @@ interface CookStepAmountsProps {
   /** With these, each line has a tick for what the person has put in. */
   added?: Record<string, boolean>;
   onToggleAdded?: (id: string, isAdded: boolean) => void;
-  /** With this the block folds to one line and back; `onStopShowing` adds the foot that turns it off for good. */
+  /** With this the block folds to one line and back; `onStopShowing` adds Turn off to the folded line, which turns it off for good. */
   fold?: { isFolded: boolean; onSetFolded: (isFolded: boolean) => void };
   onStopShowing?: () => void;
   /** The setting is off: the block is not drawn, only this notice where it was just turned off. */
@@ -117,8 +117,8 @@ function CookStepAmounts({
             )}
           >
             <p>
-              Ingredients under the steps are off. They’re still behind
-              Ingredients.
+              Ingredients under each step are off. They’re still behind
+              Ingredients, and Settings can turn them back on.
             </p>
             <Button
               type='button'
@@ -144,7 +144,7 @@ function CookStepAmounts({
       <section
         aria-label='For this step'
         className={join(
-          'bg-muted/50 border-border rounded-2xl border',
+          'bg-muted/50 border-border flex items-center overflow-hidden rounded-2xl border',
           className,
         )}
       >
@@ -153,7 +153,7 @@ function CookStepAmounts({
           variant='tertiary'
           aria-expanded={false}
           aria-label={`Show this step's ingredients (${rows.length} ${rows.length === 1 ? 'item' : 'items'})`}
-          className='text-muted-foreground! h-10 min-h-0! w-full justify-between! gap-2 px-4! text-xs font-medium sm:[@media(min-height:701px)]:text-sm'
+          className='text-muted-foreground! h-10 min-h-0! min-w-0 flex-1 justify-between! gap-2 px-4! text-xs font-medium sm:[@media(min-height:701px)]:text-sm'
           onClick={() => fold.onSetFolded(false)}
         >
           <span className='mr-auto flex min-w-0 items-center gap-1 truncate'>
@@ -171,6 +171,17 @@ function CookStepAmounts({
           </span>
           <ChevronDown className='h-4 w-4 shrink-0' aria-hidden='true' />
         </Button>
+        {onStopShowing && (
+          <Button
+            type='button'
+            variant='tertiary'
+            aria-label='Stop showing ingredients under each step'
+            className='text-muted-foreground! border-border h-10 min-h-0! shrink-0 rounded-none! border-l px-3! text-xs font-normal'
+            onClick={onStopShowing}
+          >
+            Turn off
+          </Button>
+        )}
       </section>
     );
   }
@@ -193,7 +204,7 @@ function CookStepAmounts({
             variant='tertiary'
             aria-expanded={true}
             aria-label="Fold this step's ingredients"
-            className="text-muted-foreground relative z-10 -my-1.5 h-7! min-h-0! w-7! shrink-0 p-0! before:absolute before:-inset-1.5 before:content-['']"
+            className="text-muted-foreground relative z-10 -my-1.5 -mr-1.5 h-7! min-h-0! w-7! shrink-0 p-0! before:absolute before:-inset-1.5 before:content-['']"
             onClick={() => fold.onSetFolded(true)}
           >
             <ChevronUp className='h-4 w-4' aria-hidden='true' />
@@ -213,16 +224,6 @@ function CookStepAmounts({
         <p className='text-muted-foreground border-border mt-1 border-t pt-2 text-xs'>
           Amounts written in this step stay as they are.
         </p>
-      )}
-      {onStopShowing && (
-        <Button
-          type='button'
-          variant='secondary'
-          className="relative mt-2 h-8! min-h-0! rounded-full! px-3! text-xs font-normal before:absolute before:inset-x-0 before:-inset-y-1 before:content-['']"
-          onClick={onStopShowing}
-        >
-          Stop showing these on steps
-        </Button>
       )}
     </section>
   );

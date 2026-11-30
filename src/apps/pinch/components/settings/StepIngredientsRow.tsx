@@ -16,7 +16,7 @@ function StepIngredientsRow({ uid }: StepIngredientsRowProps) {
       <SettingsRow
         icon='🥄'
         title='Ingredients under each step'
-        description='What each step uses, with a tick for what’s gone in'
+        description='What each step uses, ticked off as you go'
         control={
           <AppToggle
             aria-label='Ingredients under each step'

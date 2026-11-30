@@ -93,7 +93,7 @@ import {
 } from '@apps/pinch/hooks/useCookVoice';
 import { usePepper } from '@apps/pinch/hooks/usePepper';
 import { usePinchSettings } from '@apps/pinch/hooks/usePinchSettings';
-import { useSettledTicks } from '@apps/pinch/hooks/useSettledTicks';
+import { useSettledFlag } from '@apps/pinch/hooks/useSettledTicks';
 import { usePepperActions } from '@apps/pinch/hooks/usePepperActions';
 import { usePinchOverlay } from '@apps/pinch/hooks/usePinchOverlay';
 import { usePantryTake } from '@apps/pinch/hooks/usePantryTake';
@@ -287,6 +287,8 @@ interface TimerArg {
 
 const NO_ARG: TimerArg = { ms: 0, name: '' };
 const NO_RECIPE_NOTES: RecipeNote[] = [];
+const AMOUNTS_OFF_TEXT =
+  'Ingredients under each step are off. Say “turn on step ingredients” to bring them back.';
 /** How long "undo that" can take back what was just dictated. */
 const UNDO_DICTATION_MS = 60_000;
 // A turn that changed the screen already shows its result there, so only a longer reply is worth holding.
@@ -939,16 +941,10 @@ function CookingSession({
     Record<string, 'open' | 'closed'>
   >({});
   const [amountsOffAt, setAmountsOffAt] = useState<string | null>(null);
-  const settledAdded = useSettledTicks(
-    stepRows
-      .filter((row) => added[row.id])
-      .map((row) => `${amountsKey}:${row.id}`),
+  const isAllInSettled = useSettledFlag(
+    amountsKey,
+    stepRows.length > 0 && stepRows.every((row) => added[row.id]),
   );
-  const isAllInSettled =
-    stepRows.length > 0 &&
-    stepRows.every(
-      (row) => added[row.id] && settledAdded.has(`${amountsKey}:${row.id}`),
-    );
   const amountsOverride = amountsFold[amountsKey];
   const isAmountsFolded =
     amountsOverride === 'closed' ||
@@ -958,6 +954,11 @@ function CookingSession({
       ...current,
       [amountsKey]: isFolded ? 'closed' : 'open',
     }));
+  useEffect(() => {
+    if (amountsOffAt === null || amountsOffAt === amountsKey) return;
+    const timeout = setTimeout(() => setAmountsOffAt(null), 0);
+    return () => clearTimeout(timeout);
+  }, [amountsOffAt, amountsKey]);
   const stopShowingAmounts = () => {
     setAmountsOffAt(amountsKey);
     void saveSettings({ stepIngredients: false });
@@ -2738,9 +2739,7 @@ function CookingSession({
     showStepAmounts: () => {
       if (!isOnStep) return refuse('Go to a step to see that.');
       if (!stepIngredients) {
-        return refuse(
-          'Ingredients under the steps are off. Say “turn on step ingredients” to bring them back.',
-        );
+        return refuse(AMOUNTS_OFF_TEXT);
       }
       if (stepRows.length === 0) {
         return refuse("This step doesn't name any ingredients.");
@@ -2760,7 +2759,7 @@ function CookingSession({
         return refuse("This step doesn't name any ingredients.");
       }
       if (!stepIngredients) {
-        return refuse('Ingredients under the steps are off.');
+        return refuse(AMOUNTS_OFF_TEXT);
       }
       if (isAmountsFolded) return done('Already folded');
       setAmountsFolded(true);
@@ -2774,8 +2773,8 @@ function CookingSession({
       if (!isShown && isOnStep) setAmountsOffAt(amountsKey);
       void saveSettings({ stepIngredients: isShown });
       const text = isShown
-        ? 'Ingredients are back under the steps.'
-        : 'Ingredients under the steps are off for every cook. They’re still behind Ingredients.';
+        ? 'Ingredients are back under each step.'
+        : 'Ingredients under each step are off for every cook. Say “turn on step ingredients” to bring them back.';
       return done(text, text);
     },
     showLastNote: () => {
@@ -2794,6 +2793,16 @@ function CookingSession({
     },
     closeEntries: () => {
       if (shownView === null) {
+        if (
+          shownAnswer === null &&
+          isOnStep &&
+          stepIngredients &&
+          stepRows.length > 0 &&
+          !isAmountsFolded
+        ) {
+          setAmountsFolded(true);
+          return done("Folded the step's ingredients");
+        }
         if (shownAnswer === null) return refuse('Nothing is open.');
         setHeldAnswer(null);
         return done('Closed');
@@ -2975,6 +2984,7 @@ function CookingSession({
       if (!isOnStep) {
         return refuse('Go to a step to mark what you added.');
       }
+      if (!stepIngredients) return refuse(AMOUNTS_OFF_TEXT);
       const { lineIds, outside } = readAddedLines(queries, voiceContext.lines);
       isAddOfferMade.current = true;
       const hit = stepRows.filter((row) => lineIds.includes(row.id));
@@ -3012,6 +3022,7 @@ function CookingSession({
       if (!isOnStep) {
         return refuse('Go to a step to mark what you added.');
       }
+      if (!stepIngredients) return refuse(AMOUNTS_OFF_TEXT);
       if (stepRows.length === 0) {
         return refuse("This step doesn't name any ingredients.");
       }

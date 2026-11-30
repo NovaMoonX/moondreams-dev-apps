@@ -234,7 +234,7 @@ export const buildPepperScreen = (input: PepperScreenInput) => {
         ]
       : input.stepAmounts === 'OFF'
         ? [
-            'The ingredients under the steps are turned off for every cook; the step_ingredients tool can turn them back on.',
+            'Ingredients under each step are turned off for every cook; the step_ingredients tool can turn them back on.',
           ]
         : []),
     ...(input.gatherLayout === undefined || input.gatherLayout === null
