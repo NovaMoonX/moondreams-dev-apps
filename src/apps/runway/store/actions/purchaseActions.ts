@@ -50,6 +50,7 @@ import {
   type WrittenCostPaid,
 } from '@apps/runway/store/actions/horizonActions';
 import { todayAsUtcDate } from '@apps/runway/engine/dates';
+import { getNextVersionId } from '@apps/runway/engine/horizon';
 import {
   isAnsweredEmail,
   isSettledByPerson,
@@ -90,8 +91,10 @@ import type {
   PurchaseDoc,
   PurchaseLine,
   PurchaseSealed,
+  PlanVersionDoc,
   ExpenseDoc,
   ExpenseSealed,
+  HorizonSealed,
   IncomeDayDoc,
   MergedPurchase,
   MergedSplit,
@@ -773,11 +776,59 @@ export const undoPlacement = (
         { ruleId: before.ruleId, assignedBy: before.assignedBy },
       );
 
+/** A cost a charge adds to its item as it is tied to it: the item's next version with the cost in it, from `on`. */
+export interface NewCostVersion {
+  /** The version after the one in force, so another device's change in between refuses the write. */
+  versionId: string;
+  /** The item as it stood, which taking the charge back restores. */
+  before: HorizonSealed;
+  after: HorizonSealed;
+  on: DateOnly;
+  summary: string;
+  undoSummary: string;
+}
+
 /** A charge tied to a cost, with what it was before, which taking it back restores. */
 export interface ChargeOnCost {
   placed: OpenPurchase;
   paid: WrittenCostPaid;
   before: Pick<OpenPurchase, 'lines' | 'needsHome' | 'ruleId' | 'assignedBy'>;
+  addedCost: NewCostVersion | null;
+}
+
+const versionRef = (uid: string, id: string) =>
+  doc(db, 'apps', 'runway', 'plans', uid, 'versions', id);
+
+/** Writes an item's next Horizon version and its plan change; the caller has read that the version id is free. */
+function writeHorizonVersion(
+  transaction: Transaction,
+  uid: string,
+  input: { versionId: string; itemId: string; on: DateOnly },
+  sealed: { version: Sealed; change: Sealed },
+) {
+  const now = Date.now();
+  const changeId = generateUuid();
+  transaction.set(versionRef(uid, input.versionId), {
+    id: input.versionId,
+    itemId: input.itemId,
+    kind: 'horizon',
+    createdAt: now,
+    effectiveFrom: input.on,
+    effectiveUntil: null,
+    changeId,
+    sealed: sealed.version,
+  } satisfies PlanVersionDoc);
+  transaction.set(
+    doc(db, 'apps', 'runway', 'plans', uid, 'changes', changeId),
+    {
+      id: changeId,
+      kind: 'planChange',
+      createdAt: now,
+      effectiveFrom: input.on,
+      itemIds: [input.itemId],
+      sealed: sealed.change,
+    } satisfies ChangeDoc,
+  );
 }
 
 /** Ties a charge that already exists (from the bank or an email) to the cost it paid: its whole amount goes on the cost's item, and that payment is marked paid, in one transaction that refuses when another device changed the charge or marked the payment first. */
@@ -787,6 +838,7 @@ export async function assignChargeToCost(
   previous: OpenPurchase,
   cost: AddPurchaseCost,
   summary: string,
+  newCost: NewCostVersion | null = null,
 ): Promise<ChargeOnCost> {
   if (
     previous.status === 'pending' ||
@@ -822,10 +874,23 @@ export async function assignChargeToCost(
     sealJson(markPayload, encryption),
     sealJson({ summary, note: null } satisfies ChangeSealed, encryption),
   ]);
+  const costSealed = newCost
+    ? {
+        version: await sealJson(newCost.after, encryption),
+        change: await sealJson(
+          { summary: newCost.summary, note: null } satisfies ChangeSealed,
+          encryption,
+        ),
+      }
+    : null;
   const changeId = generateUuid();
 
   const paid = await runHeldTransaction(uid, async (transaction) => {
     await readUnchanged(transaction, uid, previous);
+    if (newCost) {
+      const taken = await transaction.get(versionRef(uid, newCost.versionId));
+      if (taken.exists()) throw new Error(HORIZON_END_WORDS.changedJustNow);
+    }
     const plan = await checkDayAndEnvelopes(
       transaction,
       uid,
@@ -845,6 +910,14 @@ export async function assignChargeToCost(
       markSealed,
     );
     markLedgerWrite(transaction, uid, plan, [previous.date, cost.ref.dueOn]);
+    if (newCost && costSealed) {
+      writeHorizonVersion(
+        transaction,
+        uid,
+        { ...newCost, itemId: cost.ref.itemId },
+        costSealed,
+      );
+    }
     transaction.update(purchaseRef(uid, previous.id), {
       needsHome: false,
       updatedAt: now,
@@ -866,6 +939,7 @@ export async function assignChargeToCost(
   if (paid === null) throw new Error(PURCHASE_COST_WORDS.chargeTaken);
   return {
     paid,
+    addedCost: newCost,
     before: {
       lines: previous.lines,
       needsHome: previous.needsHome,
@@ -893,7 +967,17 @@ export async function unassignChargeFromCost(
   summary: string,
   finished: FinishedHorizon | null = null,
 ): Promise<void> {
-  const { placed, paid, before } = linked;
+  const { placed, paid, before, addedCost } = linked;
+  const restore = addedCost
+    ? {
+        versionId: getNextVersionId(addedCost.versionId),
+        version: await sealJson(addedCost.before, encryption),
+        change: await sealJson(
+          { summary: addedCost.undoSummary, note: null } satisfies ChangeSealed,
+          encryption,
+        ),
+      }
+    : null;
   const [sealed, changeSealed, unmarkSealed, unmarkChange, reopen] =
     await Promise.all([
       sealJson(
@@ -939,8 +1023,24 @@ export async function unassignChargeFromCost(
     ]);
     if (isUnmarked) throw new Error(SPEND_WORDS.changedElsewhere);
     if (isReopenGone) throw new Error(HORIZON_END_WORDS.changedJustNow);
+    if (restore) {
+      const taken = await transaction.get(versionRef(uid, restore.versionId));
+      if (taken.exists()) throw new Error(HORIZON_END_WORDS.changedJustNow);
+    }
     markLedgerWrite(transaction, uid, plan.data(), [placed.date, paid.dueOn]);
     setCostUnmark(transaction, uid, paid, unmarkSealed, unmarkChange, reopen);
+    if (restore) {
+      writeHorizonVersion(
+        transaction,
+        uid,
+        {
+          versionId: restore.versionId,
+          itemId: paid.itemId,
+          on: todayAsUtcDate(),
+        },
+        restore,
+      );
+    }
     transaction.update(purchaseRef(uid, placed.id), {
       needsHome: before.needsHome,
       updatedAt: now,
@@ -2510,6 +2610,7 @@ export async function removePurchaseOfCost(
           ruleId: null,
           assignedBy: 'person',
         },
+        addedCost: null,
       },
       names,
       PURCHASE_COST_WORDS.chargeUnlinkedSummary(names.cost, names.item),

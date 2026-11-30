@@ -1,4 +1,4 @@
-import { X } from 'lucide-react';
+import { Plus, X } from 'lucide-react';
 
 import BackLink from '@/components/BackLink';
 import DebugDetails from '@/components/DebugDetails';
@@ -31,6 +31,9 @@ interface ChargeCostPickSheetProps {
   onPick: (target: CostTarget) => void;
   /** Sends the charge to the item with no cost marked paid. */
   onNone: () => void;
+  /** What a cost made from the charge is called; null when the item can't take another cost. */
+  newCostName: string | null;
+  onNewCost: () => void;
   onClose: () => void;
 }
 
@@ -44,6 +47,8 @@ function ChargeCostPickSheet({
   onBack,
   onPick,
   onNone,
+  newCostName,
+  onNewCost,
   onClose,
 }: ChargeCostPickSheetProps) {
   const payments = rankCostPayments(purchase, useUnpaidCostPayments(itemId));
@@ -86,6 +91,24 @@ function ChargeCostPickSheet({
               ariaLabel={`${payment.costName}, ${formatDateOrdinalUTC(payment.dueOn)}`}
             />
           ))}
+          {newCostName !== null && (
+            <ItemRow
+              leading={
+                <span
+                  className='border-border bg-accent text-muted-foreground grid size-10 shrink-0 place-items-center rounded-xl border'
+                  aria-hidden='true'
+                >
+                  <Plus className='h-5 w-5' />
+                </span>
+              }
+              name={PURCHASE_COST_WORDS.newCost}
+              detail={PURCHASE_COST_WORDS.newCostSub(newCostName)}
+              isPrivate={false}
+              isAction
+              onOpen={() => (isBusy ? undefined : onNewCost())}
+              ariaLabel={`${PURCHASE_COST_WORDS.newCost}, ${PURCHASE_COST_WORDS.newCostSub(newCostName)}`}
+            />
+          )}
           <ItemRow
             leading={
               <span

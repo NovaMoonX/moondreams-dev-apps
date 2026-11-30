@@ -4,14 +4,18 @@ import { useActionModal, useToast } from '@moondreamsdev/dreamer-ui/hooks';
 
 import { useAuth } from '@/hooks/useAuth';
 import { store, useAppSelector } from '@/store';
+import type { RootState } from '@/store';
 import { UNDO_WINDOW_MS } from '@/lib/undo';
 import { getErrorMessage } from '@/utils/errorUtils';
 import { formatCents } from '@/utils/moneyUtils';
+import { generateUuid } from '@/utils/idUtils';
 import {
   CHECKLIST_R3_WORDS,
+  MAX_HORIZON_COSTS,
   NEEDS_HOME_WORDS,
   PURCHASE_COST_WORDS,
 } from '@apps/runway/constants';
+import { getNextVersionId } from '@apps/runway/engine/horizon';
 import { todayAsUtcDate } from '@apps/runway/engine/dates';
 import { rankCostChargeCandidates } from '@apps/runway/engine/autoPay';
 import { findAccountPairs } from '@apps/runway/engine/matching';
@@ -24,6 +28,7 @@ import {
   assignChargeToCost,
   unassignChargeFromCost,
   type ChargeOnCost,
+  type NewCostVersion,
 } from '@apps/runway/store/actions/purchaseActions';
 import { selectBalances } from '@apps/runway/store/selectors/billCoverSelectors';
 import {
@@ -31,7 +36,12 @@ import {
   selectHorizonItems,
   selectIsLinkHistory,
 } from '@apps/runway/store/selectors/runwaySelectors';
-import type { Cents, DateOnly, OpenPurchase } from '@apps/runway/types';
+import type {
+  Cents,
+  DateOnly,
+  HorizonCost,
+  OpenPurchase,
+} from '@apps/runway/types';
 
 export interface CostTarget {
   itemId: string;
@@ -108,6 +118,23 @@ const toFailure = (error: unknown): ChargeFailure => ({
   stack: error instanceof Error ? (error.stack ?? null) : null,
 });
 
+/** Whether a charge can add a cost to a Horizon item: under the cost cap, with no change already scheduled after today. */
+export function canAddCostTo(
+  state: RootState,
+  itemId: string,
+  today: DateOnly,
+) {
+  const horizon = selectHorizonItems(state, today).find(
+    ({ item }) => item.id === itemId,
+  );
+  if (!horizon || horizon.version.payload.costs.length >= MAX_HORIZON_COSTS)
+    return false;
+  return !state.runway.versions.some(
+    (version) =>
+      version.itemId === itemId && (version.effectiveFrom ?? 0) > today,
+  );
+}
+
 /** Ties an existing charge to a cost payment with an Undo toast; `send` resolves true once it is tied, and a charge of another amount than the payment asks first. `failure` holds the last error for the screen to show debug viewers. */
 export function useSendChargeToCost() {
   const { user } = useAuth();
@@ -142,6 +169,124 @@ export function useSendChargeToCost() {
     }
   };
 
+  const isOffline = () => {
+    if (navigator.onLine) return false;
+    addToast({
+      title: PURCHASE_COST_WORDS.chargeFailed,
+      description: CHECKLIST_R3_WORDS.needsConnection,
+      type: 'error',
+    });
+    return true;
+  };
+
+  const write = async (
+    uid: string,
+    purchase: OpenPurchase,
+    target: CostTarget,
+    names: { item: string; cost: string },
+    marks: number,
+    newCost: NewCostVersion | null,
+  ) => {
+    const state = store.getState();
+    const left = selectBalances(state).assignedByItem[target.itemId] ?? 0;
+    try {
+      const linked = await inTurn(async () =>
+        assignChargeToCost(
+          uid,
+          await getRunwayEncryption(uid),
+          purchase,
+          {
+            ref: target,
+            itemName: names.item,
+            costName: names.cost,
+            fromFreeCents: Math.max(
+              0,
+              purchase.amountCents - Math.max(0, left),
+            ),
+            marks,
+          },
+          PURCHASE_COST_WORDS.chargeLinkedSummary(names.cost, names.item),
+          newCost,
+        ),
+      );
+      addToast({
+        title: mask(
+          newCost
+            ? PURCHASE_COST_WORDS.newCostSent(names.cost, names.item)
+            : PURCHASE_COST_WORDS.sentToCost(names.item, names.cost),
+        ),
+        type: 'success',
+        duration: UNDO_WINDOW_MS,
+        action: {
+          label: NEEDS_HOME_WORDS.undo,
+          onClick: () => void takeBack(uid, linked, names),
+        },
+      });
+      return true;
+    } catch (error) {
+      setFailure(toFailure(error));
+      addToast({
+        title: PURCHASE_COST_WORDS.chargeFailed,
+        description: getErrorMessage(error, ''),
+        type: 'error',
+      });
+      return false;
+    }
+  };
+
+  /** Adds the charge to the item as a cost of its own, paid once on its day at its amount, and marks it paid by the charge in the same write. */
+  const sendAsNewCost = async (
+    purchase: OpenPurchase,
+    itemId: string,
+    name: string,
+  ) => {
+    setFailure(null);
+    if (!user) return false;
+    const state = store.getState();
+    const horizon = selectHorizonItems(state, todayAsUtcDate()).find(
+      ({ item }) => item.id === itemId,
+    );
+    if (!horizon || !canAddCostTo(state, itemId, todayAsUtcDate()))
+      return false;
+    if (isOffline()) return false;
+    const item = horizon.version.payload;
+    const cost: HorizonCost = {
+      id: generateUuid(),
+      name,
+      amount: {
+        lowCents: purchase.amountCents,
+        highCents: purchase.amountCents,
+      },
+      schedule: { kind: 'once', anchor: purchase.date, monthDays: [] },
+      ending: { onDate: null, afterCount: null },
+      isOutside: false,
+      pricedOn: null,
+      endsAfter: null,
+      becameBillId: null,
+      becameBillOn: null,
+      priority: null,
+      note: null,
+    };
+    return write(
+      user.uid,
+      purchase,
+      { itemId, costId: cost.id, dueOn: purchase.date },
+      { item: item.name, cost: cost.name },
+      0,
+      {
+        versionId: getNextVersionId(horizon.version.id),
+        before: item,
+        after: { ...item, costs: [...item.costs, cost] },
+        on: todayAsUtcDate(),
+        summary: PURCHASE_COST_WORDS.newCostSummary(cost.name, item.name),
+        undoSummary: PURCHASE_COST_WORDS.newCostUndoSummary(
+          cost.name,
+          item.name,
+        ),
+      },
+    );
+  };
+
   const send = async (purchase: OpenPurchase, target: CostTarget) => {
     setFailure(null);
     if (!user) return false;
@@ -153,14 +298,7 @@ export function useSendChargeToCost() {
       ({ id }) => id === target.costId,
     );
     if (!horizon || !cost) return false;
-    if (!navigator.onLine) {
-      addToast({
-        title: PURCHASE_COST_WORDS.chargeFailed,
-        description: CHECKLIST_R3_WORDS.needsConnection,
-        type: 'error',
-      });
-      return false;
-    }
+    if (isOffline()) return false;
     const names = { item: horizon.version.payload.name, cost: cost.name };
     const total = selectCostPayments(state, todayAsUtcDate())[
       target.itemId
@@ -182,50 +320,19 @@ export function useSendChargeToCost() {
       });
       if (!isAccepted) return false;
     }
-    const left = selectBalances(state).assignedByItem[target.itemId] ?? 0;
-    try {
-      const linked = await inTurn(async () =>
-        assignChargeToCost(
-          user.uid,
-          await getRunwayEncryption(user.uid),
-          purchase,
-          {
-            ref: target,
-            itemName: names.item,
-            costName: names.cost,
-            fromFreeCents: Math.max(
-              0,
-              purchase.amountCents - Math.max(0, left),
-            ),
-            marks: countCostMarks(
-              state.runway.moves,
-              target.itemId,
-              target.costId,
-              target.dueOn,
-            ),
-          },
-          PURCHASE_COST_WORDS.chargeLinkedSummary(names.cost, names.item),
-        ),
-      );
-      addToast({
-        title: mask(PURCHASE_COST_WORDS.sentToCost(names.item, names.cost)),
-        type: 'success',
-        duration: UNDO_WINDOW_MS,
-        action: {
-          label: NEEDS_HOME_WORDS.undo,
-          onClick: () => void takeBack(user.uid, linked, names),
-        },
-      });
-      return true;
-    } catch (error) {
-      setFailure(toFailure(error));
-      addToast({
-        title: PURCHASE_COST_WORDS.chargeFailed,
-        description: getErrorMessage(error, ''),
-        type: 'error',
-      });
-      return false;
-    }
+    return write(
+      user.uid,
+      purchase,
+      target,
+      names,
+      countCostMarks(
+        state.runway.moves,
+        target.itemId,
+        target.costId,
+        target.dueOn,
+      ),
+      null,
+    );
   };
-  return [send, failure] as const;
+  return [send, failure, sendAsNewCost] as const;
 }

@@ -2936,6 +2936,14 @@ export const PURCHASE_COST_WORDS = {
   whichCostTitle: 'Which cost did it pay?',
   whichCostSub: (item: string) => `Linked to ${item}`,
   noneSub: (item: string) => `Lowers what ${item} has left; marks no cost paid`,
+  newCost: 'Add it as a new cost',
+  newCostSub: (name: string) => `Adds ${name} to the list, already paid`,
+  newCostSummary: (cost: string, item: string) =>
+    `Added ${cost} to ${item} from a charge, already paid.`,
+  newCostUndoSummary: (cost: string, item: string) =>
+    `Took ${cost} off ${item}; the charge that added it went back.`,
+  newCostSent: (cost: string, item: string) =>
+    `Added ${cost} to ${item}\u00A0· marked paid`,
   chargeTitle: (cost: string) => `Pick the charge for ${cost}`,
   chargeSub: (due: string) => `The ${due} payment`,
   chargeEmpty: 'No charge from your bank yet that could be this one',

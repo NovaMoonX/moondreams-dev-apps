@@ -21,6 +21,7 @@ import {
 } from '@apps/runway/constants';
 import { splitAtShortfall } from '@apps/runway/engine/spill';
 import {
+  canAddCostTo,
   useSendChargeToCost,
   type CostTarget,
 } from '@apps/runway/hooks/useChargeToCost';
@@ -100,7 +101,7 @@ function NeedsHomeAssign({
     effect: PickEffect;
   } | null>(null);
   const moveShortfall = useShortfallMove();
-  const [sendToCost, sendFailure] = useSendChargeToCost();
+  const [sendToCost, sendFailure, sendAsNewCost] = useSendChargeToCost();
   const horizons = useAppSelector((state) => selectHorizonItems(state, today));
   const costPayments = useAppSelector((state) =>
     selectCostPayments(state, today),
@@ -191,12 +192,30 @@ function NeedsHomeAssign({
             (cost) => cost.id === payment.costId && !cost.isOutside,
           ),
     );
-    if (hasUnpaidCost) {
+    if (hasUnpaidCost || canAddCost(itemId)) {
       setError(null);
       setCostFor(itemId);
       return;
     }
     void commit(itemId, spilledFor(itemId), null);
+  };
+
+  const canAddCost = (itemId: string) =>
+    canAddCostTo(store.getState(), itemId, today);
+
+  const sendNewCost = async (itemId: string) => {
+    if (busyId !== null) return;
+    setBusyId(itemId);
+    setError(null);
+    const isSent = await sendAsNewCost(
+      purchase,
+      itemId,
+      getPurchaseTitle(purchase, nameOf),
+    );
+    if (isSent) {
+      setCostFor(null);
+      onDone();
+    } else setBusyId(null);
   };
 
   const sendCharge = async (target: CostTarget) => {
@@ -438,6 +457,10 @@ function NeedsHomeAssign({
           isBusy={busyId !== null}
           failure={sendFailure}
           onPick={(target) => void sendCharge(target)}
+          newCostName={
+            canAddCost(costFor) ? getPurchaseTitle(purchase, nameOf) : null
+          }
+          onNewCost={() => void sendNewCost(costFor)}
           onNone={() => {
             const itemId = costFor;
             setCostFor(null);
