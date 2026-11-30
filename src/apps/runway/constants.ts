@@ -1384,6 +1384,26 @@ export const LIFECYCLE_WORDS = {
   chipsEnd: ['Paid off', 'No longer needed', 'Changed my mind', 'Job ended'],
   chipsArchive: ['No longer needed', 'Replaced by another', 'Changed my mind'],
   chipsPause: ['Focusing on another goal', 'Money is tight', 'Changed my mind'],
+  envelopePause: 'Pause',
+  envelopeResume: 'Start again',
+  envelopePauseTitle: 'Pause the envelope',
+  envelopePauseFromLabel: 'Pause from',
+  envelopePauseSub: 'Nothing goes in for now; what it holds stays',
+  envelopeResumeSub: 'Pick how often and how much goes in',
+  envelopeChipsPause: [
+    'Money is tight',
+    'Spending less here',
+    'Changed my mind',
+  ],
+  envelopePausedLine: (name: string, date: string) =>
+    `${name}: nothing goes in from ${date}.`,
+  envelopePaused: (name: string) => `${name} is paused`,
+  envelopePauseFailed: 'This did not save. Nothing was changed.',
+  envelopePauseUndone: 'Back to how it was',
+  envelopePauseUndoLine: (name: string, date: string) =>
+    `${name}: pause taken back, from ${date}.`,
+  envelopePauseUndoRefused:
+    'It was changed again since, so nothing was taken back.',
 } as const;
 
 const MIND_CHIPS = ['Changed my mind', 'Fixing a mistake'] as const;
@@ -1806,6 +1826,7 @@ export const PAY_SHARE_WORDS = {
   overCapHidden: (name: string) =>
     `That is more than ${name} still needs. Show amounts to see how much.`,
   keepEffect: 'If you keep it every paycheck',
+  itemKeepEffect: 'If you keep it for every pay',
   pinsBack: (name: string, dates: string) =>
     `${name}: per-pay changes on ${dates} put back.`,
   pinnedRow: (name: string, date: string) => `${name}, ${date} pay, set by you`,
@@ -1820,6 +1841,37 @@ export const PAY_SHARE_WORDS = {
     `${name} now comes from ${pay}, but some per-pay changes are still on. Tap Try again to clear them.`,
   undoPartial: (name: string) =>
     `${name} comes out of its old pays again, but this pay's figure could not be restored.`,
+  itemTitle: (name: string) => `What ${name} gets from this pay`,
+  itemActionSub: 'Only this pay changes',
+  itemSavedToast: (name: string) => `Changed what this pay puts in ${name}`,
+  itemBackToPlan: (cents: string) => `Back to the plan's ${cents}`,
+  itemSummary: (name: string, cents: string, date: string) =>
+    `${name}: ${cents} from the ${date} pay only.`,
+  itemCapped: (name: string, cents: string) =>
+    `${name} can take at most ${cents} on this pay.`,
+  itemOverCapHidden: (name: string) =>
+    `That is more than ${name} can take. Show amounts to see how much.`,
+  itemExtrasFolded: (name: string) =>
+    `${name}'s extras are counted in this one figure.`,
+  itemKeepTitle: (cents: string) => `Keep ${cents} for every pay?`,
+  itemKeepYes: 'Yes, from now on',
+  itemKeepYesBody: (name: string, cents: string) =>
+    `${name} gets ${cents} from every pay it comes out of.`,
+  itemKeepJustOnceBody: (date: string) =>
+    `Only ${date} changes; other pays keep the plan's amount.`,
+  itemKeepSummary: (name: string, cents: string, date: string) =>
+    `${name}: gets ${cents} from every pay, from ${date}.`,
+  itemRuleToast: (name: string) =>
+    `${name} now gets this amount from every pay`,
+  itemKeepPartial: (name: string) =>
+    `${name} now gets this amount from every pay, but this pay's own figure is still on. Tap Try again to clear it.`,
+  itemTryAgainBody: "Clears this pay's own figure.",
+  itemUndoPartial: (name: string) =>
+    `${name} is back to its old amount for every pay, but this pay's figure could not be restored.`,
+  itemRestoreSummary: (name: string, date: string) =>
+    `${name}: this pay goes back to the change you made for it, for ${date} only.`,
+  itemRuleBackSummary: (name: string, date: string) =>
+    `${name}: back to its earlier amounts, from ${date}.`,
 } as const;
 
 export const LEVEL_LABELS: Record<(typeof LEVELS)[number], string> = {
@@ -2919,6 +2971,20 @@ export const NEXT_FILL_WORDS = {
   overUntil: (date: string) => `Over until ${date}`,
   leaving: (amount: string, left: string) => `Gets ${amount}, leaving ${left}`,
   stillOver: (over: string) => `Still ${over} over after that`,
+} as const;
+
+/** An envelope that already holds its amount and has nothing that stops it: a quiet choice under its next fill to set where it stops filling. */
+export const FULL_STRIP_WORDS = {
+  lead: (held: string) => `Already holds ${held} and keeps filling`,
+  action: (amount: string) => `Stop filling at ${amount}`,
+  done: (name: string, amount: string) => `${name} stops filling at ${amount}`,
+  line: (name: string, amount: string) =>
+    `${name}: stops filling at ${amount}.`,
+  undone: 'Back to how it was',
+  undoLine: (name: string) => `${name}: stop-filling limit taken back.`,
+  failed: 'This did not save. Nothing was changed.',
+  changedSince: 'It was changed again since, so nothing was taken back.',
+  undo: 'Undo',
 } as const;
 
 /** An envelope below zero: a quiet choice under its next fill to bring it to $0 now. */
@@ -4208,6 +4274,7 @@ export const PAIRING_STOP_WORDS = {
   archived: 'Archived, so it gets nothing from this pay',
   ended: (date: string) => `Ended ${date}, so it gets nothing from this pay`,
   notSaving: 'Not saving for it yet, so it gets nothing from this pay',
+  paused: 'Nothing goes in for now, so it gets nothing from this pay',
   stops: (names: readonly string[]) =>
     names.length === 1
       ? `${names[0]} stops paying it first, so that money stays with the pay.`

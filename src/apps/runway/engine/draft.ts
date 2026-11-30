@@ -385,6 +385,9 @@ function fundPairings(
  * order from the day's money, what is left as Free to Spend, and what ran short. Pure: the same
  * input gives the same output, whatever order the arrays arrive in.
  */
+const isFunded = (item: DraftEnvelopeInput) =>
+  item.funding.cadence.kind !== 'none';
+
 export function buildDraft(input: DraftInput): Draft {
   const pinnedKeys = new Set(
     input.plan.bills.flatMap((bill) =>
@@ -446,17 +449,19 @@ export function buildDraft(input: DraftInput): Draft {
   );
 
   const targets = new Map<string, Target>(
-    [...input.plan.envelopes, ...input.plan.bills, ...input.plan.goals].map(
-      (item) => [
-        item.itemId,
-        {
-          itemId: item.itemId,
-          tier: item.priority,
-          orderIndex: item.orderIndex,
-          createdAt: item.createdAt,
-        },
-      ],
-    ),
+    [
+      ...input.plan.envelopes.filter(isFunded),
+      ...input.plan.bills,
+      ...input.plan.goals.filter(isFunded),
+    ].map((item) => [
+      item.itemId,
+      {
+        itemId: item.itemId,
+        tier: item.priority,
+        orderIndex: item.orderIndex,
+        createdAt: item.createdAt,
+      },
+    ]),
   );
   const replaced = new Map(
     allDemands
