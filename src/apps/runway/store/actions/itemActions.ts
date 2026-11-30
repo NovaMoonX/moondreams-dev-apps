@@ -26,7 +26,11 @@ import { applyMove, type PriorityMove } from '@apps/runway/engine/priorities';
 import { describeFunding } from '@apps/runway/utils/fundingText';
 import { sealJson } from '@apps/runway/security';
 import { DAY_MS } from '@apps/runway/engine/dates';
-import type { VersionStretch } from '@apps/runway/engine/resolve';
+import {
+  getVersionStretches,
+  isSameValue,
+  type VersionStretch,
+} from '@apps/runway/engine/resolve';
 import {
   getHeldReleaseDay,
   readHeldReleasedOn,
@@ -39,6 +43,7 @@ import type {
   ChangeSealed,
   DateOnly,
   EnvelopeSealed,
+  EnvelopeVersion,
   FundingRule,
   GoalSealed,
   GroupSealed,
@@ -46,6 +51,7 @@ import type {
   Ending,
   MoneyRange,
   ItemKind,
+  OpenVersion,
   PayLineSealed,
   PlanItemDoc,
   PlanVersionDoc,
@@ -97,7 +103,7 @@ async function commitPlanWrites(
 }
 
 /** A new envelope or goal that starts later: the lists show it from today asking for nothing, and its real payload starts on `startsOn` as a planned change of its own (written a moment later, so it wins on its day). */
-const IDLE_FUNDING: FundingRule = {
+export const IDLE_FUNDING: FundingRule = {
   amount: { kind: 'exact', cents: 0 },
   cadence: { kind: 'none' },
 };
@@ -1426,5 +1432,83 @@ export async function setGoalState(
     effectiveFrom: input.effectiveFrom,
     stretches: input.stretches,
     link: input.link ?? null,
+  });
+}
+
+/** An envelope's stretches from `from` on, read from the versions as they are now. */
+export const getEnvelopeStretches = (
+  versions: readonly OpenVersion[],
+  itemId: string,
+  from: number,
+): VersionStretch<EnvelopeSealed>[] =>
+  getVersionStretches<EnvelopeVersion, EnvelopeSealed>(
+    versions.filter(
+      (candidate): candidate is EnvelopeVersion =>
+        candidate.kind === 'envelope',
+    ),
+    itemId,
+    from,
+  );
+
+/** An envelope's stretches have changed since the write an Undo would take back. */
+export class StretchesChanged extends Error {}
+
+/** Writes an envelope's stretches as new versions, each keeping its own end, under one history line. */
+export async function writeEnvelopeStretches(
+  uid: string,
+  encryption: RunwayEncryption,
+  input: {
+    itemId: string;
+    stretches: VersionStretch<ItemPayload>[];
+    summary: string;
+    note: string | null;
+    effectiveFrom: number;
+    link?: EventLink | null;
+  },
+): Promise<void> {
+  await changeItem(uid, encryption, {
+    itemId: input.itemId,
+    kind: 'envelope',
+    payload: input.stretches[0].payload,
+    summary: input.summary,
+    note: input.note,
+    effectiveFrom: input.effectiveFrom,
+    stretches: input.stretches,
+    link: input.link ?? null,
+  });
+}
+
+/** Restores an envelope's earlier stretches from today; refuses once they changed since the write being taken back. */
+export async function revertEnvelopeStretches(
+  uid: string,
+  encryption: RunwayEncryption,
+  input: {
+    itemId: string;
+    current: VersionStretch<ItemPayload>[];
+    wrote: VersionStretch<ItemPayload>[];
+    back: VersionStretch<ItemPayload>[];
+    summary: string;
+    today: number;
+  },
+): Promise<void> {
+  if (input.back.length === 0 || !isSameValue(input.current, input.wrote)) {
+    throw new StretchesChanged();
+  }
+  const stretches = input.back
+    .filter(
+      (stretch) =>
+        stretch.effectiveUntil === null || stretch.effectiveUntil > input.today,
+    )
+    .map((stretch) => ({
+      ...stretch,
+      effectiveFrom: Math.max(stretch.effectiveFrom, input.today),
+    }));
+  if (stretches.length === 0) throw new StretchesChanged();
+  await writeEnvelopeStretches(uid, encryption, {
+    itemId: input.itemId,
+    stretches,
+    summary: input.summary,
+    note: null,
+    effectiveFrom: stretches[0].effectiveFrom,
   });
 }
