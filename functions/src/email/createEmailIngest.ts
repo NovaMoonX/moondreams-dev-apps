@@ -26,6 +26,7 @@ import { isHandForwarded } from './unwrapForwarded.js';
 export const EMAIL_WEBHOOK_SECRET_NAME = 'EMAIL_WEBHOOK_SECRET';
 const SECRET_HEADER = 'x-app-email-secret';
 const MAX_BODY_BYTES = 500 * 1024;
+const MAX_HTML_BYTES = 4 * 1024 * 1024;
 const DAY_MS = 86_400_000;
 
 export interface EmailMail {
@@ -33,6 +34,8 @@ export interface EmailMail {
   from: string;
   subject: string;
   text: string;
+  /** The email's own HTML with its inline pictures written in, for drawing it; never stored. Empty for a text-only email. */
+  html: string;
   receivedAt: number;
   isDkimPassed: boolean;
   /** The domain that signed the email, when its signature passed. */
@@ -179,7 +182,7 @@ export function createEmailIngest(config: EmailIngestConfig) {
       response.status(429).send('Too many');
       return;
     }
-    const html = asString(body.html, MAX_BODY_BYTES);
+    const html = asString(body.html, MAX_HTML_BYTES);
     const text = asString(body.text, MAX_BODY_BYTES);
     const receivedAt =
       typeof body.receivedAt === 'number' &&
@@ -192,6 +195,7 @@ export function createEmailIngest(config: EmailIngestConfig) {
       from: asString(body.from, 320),
       subject: asString(body.subject, 1000),
       text: withoutImageMarks(text.trim() !== '' ? text : htmlToText(html)),
+      html,
       receivedAt,
       isDkimPassed: dkim === 'pass',
       dkimDomain: dkim === 'pass' ? asDomain(body.dkimDomain) : null,

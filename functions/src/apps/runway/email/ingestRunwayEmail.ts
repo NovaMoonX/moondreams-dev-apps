@@ -60,6 +60,7 @@ import {
   type PurchaseWrite,
 } from './emailPurchase.js';
 import { unwrapForwarded } from '../../../email/unwrapForwarded.js';
+import { addEmailReceipt } from './emailReceipt.js';
 
 if (getApps().length === 0) {
   initializeApp();
@@ -148,7 +149,6 @@ async function loadFilters(
     }
   });
 }
-
 
 // The patterns are written for bank alerts, so what they read is a bank's.
 const senderKindOf = (
@@ -414,6 +414,19 @@ async function handleMail(
   if (result.date !== null) {
     await markWithRetry(firestore, uid, result.date, now);
   }
+  if (
+    result.purchase !== null &&
+    result.senderKind !== 'bank' &&
+    mail.html.trim() !== ''
+  ) {
+    await addEmailReceipt({
+      firestore,
+      uid,
+      purchaseId: result.purchase.ref.id,
+      html: mail.html,
+      planKey,
+    });
+  }
   return { outcome: result.outcome };
 }
 
@@ -425,7 +438,8 @@ export const ingestRunwayEmail = onRequest(
   {
     region: 'us-central1',
     maxInstances: 5,
-    timeoutSeconds: 60,
+    timeoutSeconds: 120,
+    memory: '2GiB',
     secrets: [RUNWAY_MASTER_KEYS, ANTHROPIC_API_KEY],
   },
   createEmailIngest({

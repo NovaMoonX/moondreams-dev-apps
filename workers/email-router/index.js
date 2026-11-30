@@ -1,7 +1,9 @@
 import PostalMime from 'postal-mime';
 
-const MAX_BYTES = 500 * 1024;
+const MAX_BYTES = 5 * 1024 * 1024;
 const MAX_FIELD = 200 * 1024;
+const MAX_HTML = 4 * 1024 * 1024;
+const SHOWN_IMAGE = /^image\/(png|jpe?g|gif|webp)$/;
 const REJECTIONS = {
   403: 'Message not accepted',
   404: 'No such address',
@@ -38,6 +40,42 @@ const readDkimDomain = (headers) => {
   return domain ? domain.toLowerCase().slice(0, 255) : '';
 };
 
+const decodeSafely = (value) => {
+  try {
+    return decodeURIComponent(value);
+  } catch {
+    return value;
+  }
+};
+
+const toContentId = (value) =>
+  decodeSafely(String(value ?? ''))
+    .trim()
+    .replace(/^<|>$/g, '')
+    .toLowerCase();
+
+/** The email's HTML with each picture it carries inside itself (a `cid:` image, often the logo) written in place, so a picture of the email shows it. */
+export const withInlineImages = (html, attachments) => {
+  const images = new Map(
+    attachments
+      .filter((part) => part.contentId && SHOWN_IMAGE.test(part.mimeType ?? ''))
+      .map((part) => [
+        toContentId(part.contentId),
+        `data:${part.mimeType};base64,${part.content}`,
+      ]),
+  );
+  if (images.size === 0) return html;
+  return html.replace(
+    /cid:([^"'\s)>]+)/gi,
+    (whole, id) => images.get(toContentId(id)) ?? whole,
+  );
+};
+
+const toHtml = (mail) => {
+  const html = withInlineImages(mail.html ?? '', mail.attachments ?? []);
+  return html.length > MAX_HTML ? (mail.html ?? '').slice(0, MAX_HTML) : html;
+};
+
 export default {
   async email(message, env) {
     if (message.rawSize > MAX_BYTES) {
@@ -50,7 +88,9 @@ export default {
       return;
     }
     try {
-      const mail = await PostalMime.parse(message.raw);
+      const mail = await PostalMime.parse(message.raw, {
+        attachmentEncoding: 'base64',
+      });
       const response = await fetch(route.url, {
         method: 'POST',
         headers: {
@@ -63,7 +103,7 @@ export default {
           from: mail.from?.address || message.from,
           subject: mail.subject ?? '',
           text: (mail.text ?? '').slice(0, MAX_FIELD),
-          html: mail.text?.trim() ? '' : (mail.html ?? '').slice(0, MAX_FIELD),
+          html: toHtml(mail),
           messageId: mail.messageId ?? message.headers.get('message-id') ?? '',
           spf: readResult(mail.headers, 'spf'),
           dkim: readResult(mail.headers, 'dkim'),
