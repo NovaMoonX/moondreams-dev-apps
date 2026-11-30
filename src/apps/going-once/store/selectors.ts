@@ -159,3 +159,7 @@ export const selectIsInquiryPushOff = (
   const { pushOffSaleIds } = state.goingOnce;
   return pushOffSaleIds === null ? null : pushOffSaleIds.includes(saleId);
 };
+
+/** The seller's household answers that a new sale starts from; `null` until they have answered. */
+export const selectHouseholdDefaults = (state: RootState) =>
+  state.goingOnce.householdDefaults;

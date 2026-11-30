@@ -24,6 +24,7 @@ import {
   setOpenSale,
   setLeavingSaleId,
   setOpenSaleError,
+  setHouseholdDefaults,
   setPushOffSaleIds,
   setRemovedFrom,
   setSaleInvites,
@@ -143,12 +144,14 @@ export function useGoingOnceSync(
 
   useEffect(() => {
     if (!uid) return;
-    const stop = startPushOffListener(uid, (saleIds) =>
-      dispatch(setPushOffSaleIds(saleIds)),
-    );
+    const stop = startPushOffListener(uid, (settings) => {
+      dispatch(setPushOffSaleIds(settings.pushOffSaleIds));
+      dispatch(setHouseholdDefaults(settings.householdDefaults));
+    });
     return () => {
       stop();
       dispatch(setPushOffSaleIds(null));
+      dispatch(setHouseholdDefaults(null));
     };
   }, [uid, dispatch]);
 
