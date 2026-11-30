@@ -64,6 +64,8 @@ interface BillRowProps {
   isHighlighted?: boolean;
   isFaded?: boolean;
   itemId?: string;
+  /** The bill's id for its per-bill readings where the row carries no `itemId` (a list that names one bill on several days). */
+  billId?: string;
   onOpen?: () => void;
   /** While picking several: the row's tap ticks it and the chevron still opens the bill. */
   select?: { checked: boolean; onChange: (checked: boolean) => void };
@@ -136,6 +138,7 @@ function BillRow({
   isFaded = false,
   onOpen,
   itemId,
+  billId,
   select,
   onHold,
 }: BillRowProps) {
@@ -167,7 +170,7 @@ function BillRow({
     today,
   );
   const payerCard = useBillCardName(itemId ?? '', payment?.dueOn ?? null);
-  const readiness = useReadiness(itemId ?? '', payment);
+  const readiness = useReadiness(billId ?? itemId ?? '', payment);
   const detailLead =
     isUndated ||
     detailOverride !== null ||

@@ -262,7 +262,7 @@ export function describeBillReadiness(
         text: BILL_WORDS.shortLead(formatCents(shortCents)),
         isOver: true,
       };
-    if (fundedCents >= totalCents)
+    if (totalCents > 0 && fundedCents >= totalCents)
       return { text: BILL_WORDS.readyToPay, isOver: false };
     if (fundedCents > 0)
       return {
@@ -274,6 +274,7 @@ export function describeBillReadiness(
     return null;
   };
   const getLine = () => {
+    if (totalCents <= 0) return null;
     if (fundedCents >= totalCents) return BILL_WORDS.setAsideFull(date);
     const short =
       shortCents > 0 ? BILL_WORDS.shortBy(formatCents(shortCents), date) : null;
