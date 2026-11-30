@@ -27,7 +27,7 @@ export const EMAIL_WEBHOOK_SECRET_NAME = 'EMAIL_WEBHOOK_SECRET';
 const SECRET_HEADER = 'x-app-email-secret';
 const MAX_BODY_BYTES = 6 * 1024 * 1024;
 const MAX_TEXT = 500 * 1024;
-const MAX_HTML_BYTES = 4 * 1024 * 1024;
+const MAX_HTML_BYTES = MAX_BODY_BYTES;
 const DAY_MS = 86_400_000;
 
 export interface EmailMail {
