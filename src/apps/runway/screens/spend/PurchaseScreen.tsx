@@ -618,7 +618,10 @@ function PurchaseScreen({
       >
         <div className='pb-4'>
           <ReceiptViewer
+            key={viewedReceipt.id}
             image={viewedReceipt}
+            images={receipts}
+            onMove={setReceiptViewId}
             onBack={() => setReceiptViewId(null)}
           />
         </div>
@@ -881,16 +884,7 @@ function PurchaseScreen({
             </p>
           )}
           {receipts.length > 0 && (
-            <ReceiptsBlock
-              images={receipts}
-              onOpen={openReceipt}
-              onTakePhoto={
-                canTakePhoto && receipts.length < MAX_RECEIPTS_PER_PURCHASE
-                  ? () => receiptChooser.current?.open({ isCamera: true })
-                  : undefined
-              }
-              isAddDisabled={!isReceiptsLoaded || isAddingReceipt}
-            />
+            <ReceiptsBlock images={receipts} onOpen={openReceipt} />
           )}
           {lostPair !== null && (
             <p className='text-muted-foreground text-sm'>{PAIR_WORDS.lost}</p>
