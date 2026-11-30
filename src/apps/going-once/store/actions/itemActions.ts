@@ -42,6 +42,7 @@ export type ItemFields = Partial<
     | 'description'
     | 'brandModel'
     | 'size'
+    | 'category'
     | 'originalPriceCents'
     | 'showOriginalPrice'
     | 'boughtFrom'
@@ -87,6 +88,7 @@ export function createItem(
     description: null,
     brandModel: null,
     size: null,
+    category: null,
     originalPriceCents: null,
     showOriginalPrice: false,
     boughtFrom: null,

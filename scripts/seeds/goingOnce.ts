@@ -257,6 +257,7 @@ export const EMPTY_OPTIONALS = {
   description: null as string | null,
   brandModel: null as string | null,
   size: null as string | null,
+  category: null as string | null,
   originalPriceCents: null as number | null,
   showOriginalPrice: false,
   boughtFrom: null as string | null,
@@ -303,6 +304,8 @@ const SEED_THINGS: SeedThing[] = [
       description:
         'Three-seat sofa in light gray fabric. No stains, smoke-free home.',
       brandModel: 'West Elm Haven',
+      category:
+        'Furniture//Living Room Furniture//Sofas, Loveseats & Sectionals',
       size: '84 in wide',
       originalPriceCents: 129900,
       showOriginalPrice: true,
@@ -374,6 +377,7 @@ const SEED_THINGS: SeedThing[] = [
     floorPriceCents: 16000,
     optionals: {
       brandModel: 'Trek Domane',
+      category: 'Sporting Goods//Outdoor Recreation//Cycling//Bicycles',
       size: '56 cm frame',
       notes: 'New tires last spring. Pedals not included.',
     },
@@ -409,6 +413,8 @@ const SEED_THINGS: SeedThing[] = [
     floorPriceCents: null,
     optionals: {
       brandModel: 'Dell U2720Q',
+      category:
+        'Electronics//Computers, Laptops & Tablets//Computer Peripherals & Accessories//Monitors',
       originalPriceCents: 54900,
       showOriginalPrice: true,
       boughtFrom: 'Best Buy',
@@ -591,6 +597,7 @@ async function seedFinishedSale(context: SeedContext) {
     pickupArea: 'Ballard, Seattle',
     buyerNote: null,
     paymentMethods: [],
+    household: null,
     currency: 'USD',
     timeZone: 'America/Los_Angeles',
     ownerUid: maya.uid,
@@ -739,6 +746,7 @@ export async function seedGoingOnce(context: SeedContext): Promise<SeedResult> {
       ...[10, 11, 12, 14].map(day),
       ...[35, 36, 37, 38, 39, 40, 41].map(day),
     ],
+    household: { hasCats: true, hasDogs: false, isSmokeFree: true },
     currency: 'USD',
     timeZone: 'America/Los_Angeles',
     ownerUid: maya.uid,
@@ -765,6 +773,15 @@ export async function seedGoingOnce(context: SeedContext): Promise<SeedResult> {
       saleId: SALE_ID,
       createdBy: maya.uid,
       createdAt: context.now - 4 * DAY_MS,
+    });
+
+  await context.firestore
+    .collection('apps')
+    .doc('going-once')
+    .collection('people')
+    .doc(maya.uid)
+    .set({
+      householdDefaults: { hasCats: true, hasDogs: false, isSmokeFree: true },
     });
 
   const waitingEmail = 'sam@example.test';

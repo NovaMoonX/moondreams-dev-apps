@@ -4,6 +4,7 @@ import { formatDateUTC } from '@/utils/formatUtils';
 import { fromDateInputValue } from '@/utils/dateInputUtils';
 import { getWebLinkHost } from '@/utils/urlUtils';
 import { formatCentsShort, parseMoneyToCents } from '@/utils/moneyUtils';
+import { CategoryQuestion } from '@apps/going-once/components/things/CategoryQuestion';
 import {
   BoughtQuestion,
   BrandQuestion,
@@ -19,6 +20,7 @@ import {
   type QuestionProps,
 } from '@apps/going-once/components/things/ThingQuestions';
 import { CONDITION_LABELS } from '@apps/going-once/constants';
+import { splitCategory } from '@apps/going-once/utils/marketplaceCategory';
 import { formatAskingPrice } from '@apps/going-once/utils/listing';
 import {
   toFields,
@@ -33,6 +35,7 @@ export type RowKey =
   | 'description'
   | 'brand'
   | 'size'
+  | 'category'
   | 'showOriginal'
   | 'floor'
   | 'original'
@@ -42,7 +45,14 @@ export type RowKey =
 
 export type ExtraKey = Extract<
   RowKey,
-  'description' | 'brand' | 'size' | 'original' | 'bought' | 'link' | 'notes'
+  | 'description'
+  | 'brand'
+  | 'size'
+  | 'category'
+  | 'original'
+  | 'bought'
+  | 'link'
+  | 'notes'
 >;
 
 export interface ThingRow {
@@ -101,6 +111,13 @@ export const THING_ROWS: Record<RowKey, ThingRow> = {
     fields: ['size'],
     summary: (a) => clip(a.size),
     Question: SizeQuestion,
+  },
+  category: {
+    label: '🔒 Category',
+    icon: '🗂️',
+    fields: ['category'],
+    summary: (a) => (a.category === '' ? '' : splitCategory(a.category).name),
+    Question: CategoryQuestion,
   },
   showOriginal: {
     label: 'Show original price',
@@ -177,6 +194,7 @@ export const EXTRA_KEYS: ExtraKey[] = [
   'description',
   'brand',
   'size',
+  'category',
   'original',
   'bought',
   'link',
@@ -186,6 +204,7 @@ export const EXTRA_KEYS: ExtraKey[] = [
 /** The extras buyers can see, and the ones only the seller and co-sellers see; the walk-through's review draws them as two sections. */
 export const BUYER_EXTRA_KEYS: ExtraKey[] = ['description', 'brand', 'size'];
 export const PRIVATE_EXTRA_KEYS: ExtraKey[] = [
+  'category',
   'original',
   'bought',
   'link',
@@ -201,6 +220,7 @@ export const EXTRA_ANSWER_KEYS: Record<ExtraKey, (keyof ThingAnswers)[]> = {
   description: ['description'],
   brand: ['brandModel'],
   size: ['size'],
+  category: ['category'],
   original: ['original', 'showOriginalPrice'],
   bought: ['boughtFrom', 'boughtOn'],
   link: ['boughtUrl', 'boughtUrlPreview', 'showBoughtUrl'],

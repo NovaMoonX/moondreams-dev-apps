@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 
 import { Button, Skeleton } from '@moondreamsdev/dreamer-ui/components';
-import { CalendarDays, Wallet } from 'lucide-react';
+import { CalendarDays, Home, Wallet } from 'lucide-react';
 import { useQuery } from '@tanstack/react-query';
 
 import ClampedText from '@/components/ClampedText';
@@ -34,6 +34,7 @@ import type {
   SalePageResult,
 } from '@apps/going-once/types';
 import { getThingPagePath } from '@apps/going-once/utils/listing';
+import { formatHousehold } from '@apps/going-once/utils/household';
 import { formatPaymentMethods } from '@apps/going-once/utils/paymentMethods';
 import {
   EMPTY_DAYS_ANSWER,
@@ -264,6 +265,7 @@ function SaleView({ page, linkId, linkedThingId }: SaleViewProps) {
     bundles.find((bundle) => bundle.id === openThing?.bundleId) ?? null;
   const allAvailable = things.filter((thing) => thing.status === 'AVAILABLE');
   const allPending = things.filter((thing) => thing.status === 'PENDING');
+  const householdLine = formatHousehold(sale.household ?? null);
   const summary = [
     allAvailable.length === 0 ? null : `${allAvailable.length} for sale`,
     allPending.length === 0 ? null : `${allPending.length} pending`,
@@ -295,6 +297,14 @@ function SaleView({ page, linkId, linkedThingId }: SaleViewProps) {
             <Wallet className='mt-0.5 h-4 w-4 shrink-0' aria-hidden='true' />
             <span className='min-w-0 text-pretty break-words'>
               Pay with {formatPaymentMethods(sale.paymentMethods)}
+            </span>
+          </p>
+        )}
+        {householdLine !== null && (
+          <p className='text-muted-foreground flex items-start gap-1.5 text-sm'>
+            <Home className='mt-0.5 h-4 w-4 shrink-0' aria-hidden='true' />
+            <span className='min-w-0 text-pretty break-words'>
+              {householdLine}
             </span>
           </p>
         )}
