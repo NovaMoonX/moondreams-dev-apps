@@ -10,6 +10,13 @@ export type SaleDetailField = 'name' | 'pickupArea' | 'buyerNote';
 
 export type SaleStatus = 'OPEN' | 'FINISHED';
 
+/** A seller's answers about their home, each `null` until answered. Public on the sale page. */
+export interface SaleHousehold {
+  hasCats: boolean | null;
+  hasDogs: boolean | null;
+  isSmokeFree: boolean | null;
+}
+
 /** A sale, the container its things belong to (`apps/going-once/sales/{saleId}`). */
 export interface Sale {
   id: string;
@@ -21,6 +28,8 @@ export interface Sale {
   paymentMethods: string[];
   /** The days the sellers can hand things over: date-only values (UTC midnight), sorted, at most `MAX_PICKUP_DAYS`; empty when none are set. Public once they haven't passed. */
   pickupDays: number[];
+  /** `null` on a sale that was never asked (every sale from before it was kept); nothing is shown then. */
+  household: SaleHousehold | null;
   currency: SaleCurrency;
   /** The seller's IANA zone, which the push's quiet hours follow; `null` on a sale from before it was kept, until the seller opens it. */
   timeZone: string | null;
@@ -141,6 +150,8 @@ export interface Item {
   description: string | null;
   brandModel: string | null;
   size: string | null;
+  /** Private: a Facebook Marketplace category, its levels joined by `//`. */
+  category: string | null;
   /** Private unless `showOriginalPrice`. */
   originalPriceCents: number | null;
   showOriginalPrice: boolean;
@@ -290,7 +301,12 @@ export type SalePageResult =
       /** `pickupDays` holds only the days that haven't passed, in the sale's time zone. */
       sale: Pick<
         Sale,
-        'name' | 'pickupArea' | 'buyerNote' | 'paymentMethods' | 'pickupDays'
+        | 'name'
+        | 'pickupArea'
+        | 'buyerNote'
+        | 'paymentMethods'
+        | 'pickupDays'
+        | 'household'
       >;
       things: PublicThing[];
       bundles: PublicBundle[];
@@ -363,4 +379,6 @@ export type InboxView = 'new' | 'handled';
 export interface PersonSettings {
   /** Sales whose "someone's interested" push this person turned off; a sale not listed is on. */
   inquiryPushOffSaleIds: string[];
+  /** The seller's answers about their home, copied onto each sale they start; `null` until they answer. */
+  householdDefaults: SaleHousehold | null;
 }

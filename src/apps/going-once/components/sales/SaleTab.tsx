@@ -13,6 +13,7 @@ import { formatDayRuns } from '@/utils/dayRunUtils';
 import { formatCentsShort } from '@/utils/moneyUtils';
 import PeopleSection from '@apps/going-once/components/people/PeopleSection';
 import FinishSection from '@apps/going-once/components/sales/FinishSection';
+import HouseholdSheet from '@apps/going-once/components/sales/HouseholdSheet';
 import LinkCard from '@apps/going-once/components/sales/LinkCard';
 import PushSwitch from '@apps/going-once/components/sales/PushSwitch';
 import PaymentMethodsSheet from '@apps/going-once/components/sales/PaymentMethodsSheet';
@@ -29,6 +30,7 @@ import {
   selectStatusSummary,
 } from '@apps/going-once/store/selectors';
 import type { Sale, SaleDetailField } from '@apps/going-once/types';
+import { formatHousehold } from '@apps/going-once/utils/household';
 import { formatPaymentMethods } from '@apps/going-once/utils/paymentMethods';
 import { getUpcomingDays } from '@apps/going-once/utils/pickupDays';
 import { toFirstName } from '@apps/going-once/utils/personName';
@@ -90,10 +92,12 @@ function SaleTab({
   const [editing, setEditing] = useState<SaleDetailField | null>(null);
   const [isEditingPayment, setIsEditingPayment] = useState(false);
   const [isEditingDays, setIsEditingDays] = useState(false);
+  const [isEditingHousehold, setIsEditingHousehold] = useState(false);
   const [now] = useState(() => Date.now());
   const upcomingDays = getUpcomingDays(sale.pickupDays, now, sale.timeZone);
   const [isDeleting, setIsDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
+  const householdLine = formatHousehold(sale.household);
   const isSeller = isSaleSeller(sale, uid);
   const isFinished = sale.status === FINISHED_SALE_STATUS;
 
@@ -237,6 +241,17 @@ function SaleTab({
             </span>
           )}
         </SummaryRow>
+        <SummaryRow
+          label='Your home'
+          detail='Buyers see this'
+          onClick={isSeller ? () => setIsEditingHousehold(true) : undefined}
+        >
+          {householdLine === null ? (
+            <span className='text-muted-foreground'>Not answered</span>
+          ) : (
+            <span className='line-clamp-3'>{householdLine}</span>
+          )}
+        </SummaryRow>
       </div>
 
       {!isFinished && (
@@ -267,6 +282,14 @@ function SaleTab({
           saleId={sale.id}
           value={sale.paymentMethods}
           onClose={() => setIsEditingPayment(false)}
+        />
+      )}
+
+      {isEditingHousehold && (
+        <HouseholdSheet
+          saleId={sale.id}
+          value={sale.household}
+          onClose={() => setIsEditingHousehold(false)}
         />
       )}
 
