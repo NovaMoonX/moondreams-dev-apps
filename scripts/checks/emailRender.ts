@@ -1,0 +1,53 @@
+import assert from 'node:assert/strict';
+
+import {
+  isLoadAllowed,
+  toPageHtml,
+} from '../../functions/src/email/renderEmailImage.ts';
+import { withInlineImages } from '../../workers/email-router/index.js';
+
+assert.equal(
+  isLoadAllowed('https://cdn.store.example/logo.png', 'image'),
+  true,
+);
+assert.equal(isLoadAllowed('data:image/png;base64,AAA', 'image'), true);
+assert.equal(isLoadAllowed('https://fonts.example/a.woff2', 'font'), true);
+assert.equal(isLoadAllowed('https://store.example/track.js', 'script'), false);
+assert.equal(isLoadAllowed('https://store.example/', 'xhr'), false);
+assert.equal(isLoadAllowed('https://store.example/frame', 'sub_frame'), false);
+assert.equal(isLoadAllowed('http://169.254.169.254/x.png', 'image'), false);
+assert.equal(isLoadAllowed('http://10.0.0.4/x.png', 'image'), false);
+assert.equal(isLoadAllowed('http://[::1]/x.png', 'image'), false);
+assert.equal(isLoadAllowed('http://localhost:8080/x.png', 'image'), false);
+assert.equal(
+  isLoadAllowed('http://metadata.google.internal/x.png', 'image'),
+  false,
+);
+assert.equal(isLoadAllowed('file:///etc/passwd', 'image'), false);
+assert.equal(isLoadAllowed('ftp://store.example/x.png', 'image'), false);
+
+const bare = toPageHtml('<p>Hi</p>');
+assert.match(bare, /^<!doctype html>/);
+assert.match(bare, /script-src 'none'/);
+const withHead = toPageHtml(
+  '<html><head><title>x</title></head><body></body></html>',
+);
+assert.match(withHead, /<head><meta charset="utf-8">/);
+assert.equal(withHead.match(/<head/g)?.length, 1);
+
+assert.equal(
+  withInlineImages('<img src="cid:Logo@Store"><img src=cid:none>', [
+    { contentId: '<logo@store>', mimeType: 'image/png', content: 'AAA' },
+    { contentId: '<other>', mimeType: 'text/html', content: 'BBB' },
+  ]),
+  '<img src="data:image/png;base64,AAA"><img src=cid:none>',
+);
+assert.equal(withInlineImages('<p>plain</p>', []), '<p>plain</p>');
+assert.equal(
+  withInlineImages('<img src="cid:%E0%A4%A">', [
+    { contentId: '<x>', mimeType: 'image/png', content: 'A' },
+  ]),
+  '<img src="cid:%E0%A4%A">',
+);
+
+console.log('emailRender: ok');
