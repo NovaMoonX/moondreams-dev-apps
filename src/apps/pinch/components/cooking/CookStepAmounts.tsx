@@ -112,7 +112,7 @@ function CookStepAmounts({
         {off.isNoticeShown && (
           <div
             className={join(
-              'text-muted-foreground flex flex-wrap items-center gap-x-2 text-xs',
+              'text-muted-foreground flex flex-wrap items-center gap-x-3 gap-y-2 text-xs',
               className,
             )}
           >
@@ -122,8 +122,8 @@ function CookStepAmounts({
             </p>
             <Button
               type='button'
-              variant='tertiary'
-              className="relative h-7! min-h-0! px-0! text-xs before:absolute before:inset-x-0 before:-inset-y-1.5 before:content-['']"
+              variant='secondary'
+              className="relative h-8! min-h-0! rounded-full! px-3! text-xs before:absolute before:inset-x-0 before:-inset-y-1 before:content-['']"
               onClick={off.onTurnOn}
             >
               Turn back on
@@ -153,10 +153,10 @@ function CookStepAmounts({
           variant='tertiary'
           aria-expanded={false}
           aria-label={`Show this step's ingredients (${rows.length} ${rows.length === 1 ? 'item' : 'items'})`}
-          className='text-muted-foreground h-10 min-h-0! w-full justify-between gap-2 px-4! text-xs font-medium sm:[@media(min-height:701px)]:text-sm'
+          className='text-muted-foreground! h-10 min-h-0! w-full justify-between! gap-2 px-4! text-xs font-medium sm:[@media(min-height:701px)]:text-sm'
           onClick={() => fold.onSetFolded(false)}
         >
-          <span className='flex min-w-0 items-center gap-1 truncate'>
+          <span className='mr-auto flex min-w-0 items-center gap-1 truncate'>
             <span className='truncate'>{caption}</span>
             {isAllIn && (
               <>
@@ -193,7 +193,7 @@ function CookStepAmounts({
             variant='tertiary'
             aria-expanded={true}
             aria-label="Fold this step's ingredients"
-            className="text-muted-foreground relative -my-1.5 h-7! min-h-0! w-7! shrink-0 p-0! before:absolute before:-inset-1.5 before:content-['']"
+            className="text-muted-foreground relative z-10 -my-1.5 h-7! min-h-0! w-7! shrink-0 p-0! before:absolute before:-inset-1.5 before:content-['']"
             onClick={() => fold.onSetFolded(true)}
           >
             <ChevronUp className='h-4 w-4' aria-hidden='true' />
@@ -217,8 +217,8 @@ function CookStepAmounts({
       {onStopShowing && (
         <Button
           type='button'
-          variant='tertiary'
-          className="text-muted-foreground relative mt-1 h-7! min-h-0! justify-start px-0! text-xs font-normal before:absolute before:inset-x-0 before:-inset-y-1.5 before:content-['']"
+          variant='secondary'
+          className="relative mt-2 h-8! min-h-0! rounded-full! px-3! text-xs font-normal before:absolute before:inset-x-0 before:-inset-y-1 before:content-['']"
           onClick={onStopShowing}
         >
           Stop showing these on steps
