@@ -118,22 +118,36 @@ const toFailure = (error: unknown): ChargeFailure => ({
   stack: error instanceof Error ? (error.stack ?? null) : null,
 });
 
-/** Whether a charge can add a cost to a Horizon item: under the cost cap, with no change already scheduled after today. */
-export function canAddCostTo(
+/** Why a charge can't add a cost to a Horizon item, or null when it can: the cost cap, or a change already scheduled after today (its first day). */
+export function getNewCostBlock(
   state: RootState,
   itemId: string,
   today: DateOnly,
-) {
+):
+  | { kind: 'missing' }
+  | { kind: 'full' }
+  | { kind: 'later'; on: DateOnly }
+  | null {
   const horizon = selectHorizonItems(state, today).find(
     ({ item }) => item.id === itemId,
   );
-  if (!horizon || horizon.version.payload.costs.length >= MAX_HORIZON_COSTS)
-    return false;
-  return !state.runway.versions.some(
-    (version) =>
-      version.itemId === itemId && (version.effectiveFrom ?? 0) > today,
-  );
+  if (!horizon) return { kind: 'missing' };
+  if (horizon.version.payload.costs.length >= MAX_HORIZON_COSTS)
+    return { kind: 'full' };
+  const later = state.runway.versions
+    .filter(
+      (version) =>
+        version.itemId === itemId && (version.effectiveFrom ?? 0) > today,
+    )
+    .map((version) => version.effectiveFrom ?? 0);
+  return later.length === 0 ? null : { kind: 'later', on: Math.min(...later) };
 }
+
+export const canAddCostTo = (
+  state: RootState,
+  itemId: string,
+  today: DateOnly,
+) => getNewCostBlock(state, itemId, today) === null;
 
 /** Ties an existing charge to a cost payment with an Undo toast; `send` resolves true once it is tied, and a charge of another amount than the payment asks first. `failure` holds the last error for the screen to show debug viewers. */
 export function useSendChargeToCost() {

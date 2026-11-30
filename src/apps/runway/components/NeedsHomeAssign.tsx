@@ -12,16 +12,19 @@ import { useValuesHidden } from '@/hooks/useValuesHidden';
 import ItemRow from '@apps/runway/components/ItemRow';
 import { useAuth } from '@/hooks/useAuth';
 import { store, useAppSelector } from '@/store';
+import { formatDateOrdinalUTC } from '@/utils/formatUtils';
 import { getErrorMessage } from '@/utils/errorUtils';
 import { formatCents } from '@/utils/moneyUtils';
 import {
   COVER_WORDS,
   NEEDS_HOME_WORDS,
+  PURCHASE_COST_WORDS,
   SPEND_WORDS,
 } from '@apps/runway/constants';
 import { splitAtShortfall } from '@apps/runway/engine/spill';
 import {
   canAddCostTo,
+  getNewCostBlock,
   useSendChargeToCost,
   type CostTarget,
 } from '@apps/runway/hooks/useChargeToCost';
@@ -202,6 +205,18 @@ function NeedsHomeAssign({
 
   const canAddCost = (itemId: string) =>
     canAddCostTo(store.getState(), itemId, today);
+
+  const newCostNoteFor = (itemId: string) => {
+    const block = getNewCostBlock(store.getState(), itemId, today);
+    if (block?.kind === 'full')
+      return PURCHASE_COST_WORDS.newCostFull(nameOf(itemId));
+    if (block?.kind === 'later')
+      return PURCHASE_COST_WORDS.newCostLater(
+        nameOf(itemId),
+        formatDateOrdinalUTC(block.on),
+      );
+    return null;
+  };
 
   const sendNewCost = async (itemId: string) => {
     if (busyId !== null) return;
@@ -460,6 +475,7 @@ function NeedsHomeAssign({
           newCostName={
             canAddCost(costFor) ? getPurchaseTitle(purchase, nameOf) : null
           }
+          newCostNote={newCostNoteFor(costFor)}
           onNewCost={() => void sendNewCost(costFor)}
           onNone={() => {
             const itemId = costFor;

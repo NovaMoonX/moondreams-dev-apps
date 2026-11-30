@@ -2947,6 +2947,10 @@ export const PURCHASE_COST_WORDS = {
     `Added ${cost} to ${item} from a charge, already paid.`,
   newCostUndoSummary: (cost: string, item: string) =>
     `Took ${cost} off ${item}; the charge that added it went back.`,
+  newCostFull: (item: string) =>
+    `${item} already has ${MAX_HORIZON_COSTS} costs, so a new one can’t be added from here.`,
+  newCostLater: (item: string, date: string) =>
+    `${item} has a change planned from ${date}. To add a new cost, add it from ${item}’s sheet, then pick it here.`,
   newCostSent: (cost: string, item: string) =>
     `Added ${cost} to ${item}\u00A0·\u00A0marked\u00A0paid`,
   chargeTitle: (cost: string) => `Pick the charge for ${cost}`,

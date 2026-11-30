@@ -33,6 +33,8 @@ interface ChargeCostPickSheetProps {
   onNone: () => void;
   /** What a cost made from the charge is called; null when the item can't take another cost. */
   newCostName: string | null;
+  /** Why the item can't take a new cost, shown in place of that row. */
+  newCostNote: string | null;
   onNewCost: () => void;
   onClose: () => void;
 }
@@ -48,6 +50,7 @@ function ChargeCostPickSheet({
   onPick,
   onNone,
   newCostName,
+  newCostNote,
   onNewCost,
   onClose,
 }: ChargeCostPickSheetProps) {
@@ -126,6 +129,9 @@ function ChargeCostPickSheet({
             ariaLabel={`${PURCHASE_COST_WORDS.none}, ${PURCHASE_COST_WORDS.noneSub(itemName)}`}
           />
         </ul>
+        {newCostName === null && newCostNote !== null && (
+          <p className='text-muted-foreground text-sm'>{newCostNote}</p>
+        )}
         {failure && (
           <DebugDetails
             message={failure.message}
