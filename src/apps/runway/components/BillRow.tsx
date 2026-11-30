@@ -6,6 +6,7 @@ import CardForm from '@apps/runway/forms/CardForm';
 import { isCardFeeBill } from '@apps/runway/engine/cardFees';
 import { isTrackingLevel } from '@apps/runway/engine/level';
 import { selectLevel } from '@apps/runway/store/selectors/levelSelectors';
+import { selectBillCover } from '@apps/runway/store/selectors/billCoverSelectors';
 import { selectAllCards } from '@apps/runway/store/selectors/runwaySelectors';
 import { getCardName } from '@apps/runway/utils/cardText';
 import { formatDateOrdinalUTC } from '@/utils/formatUtils';
@@ -31,6 +32,7 @@ import { effectiveStance, pick } from '@apps/runway/engine/stance';
 import type { BillSealed, Schedule, Stance } from '@apps/runway/types';
 import {
   describeBillMonthly,
+  describeBillReadiness,
   describeBillRepeat,
   describeDueDay,
   isSavingUpBill,
@@ -106,6 +108,19 @@ const getDueLine = (
     : `Due\u00a0${date}`;
 };
 
+const useReadiness = (billId: string, payment: BillPayment | null) => {
+  const cover = useAppSelector((state) =>
+    payment === null
+      ? null
+      : (selectBillCover(state)?.payments.find(
+          (entry) => entry.billId === billId && entry.dueOn === payment.dueOn,
+        ) ?? null),
+  );
+  return payment === null
+    ? { lead: null, line: null }
+    : describeBillReadiness(payment, cover);
+};
+
 /** A bill in the plan: its name, when it is next due and its amount; it opens the bill's sheet. */
 function BillRow({
   bill,
@@ -152,6 +167,13 @@ function BillRow({
     today,
   );
   const payerCard = useBillCardName(itemId ?? '', payment?.dueOn ?? null);
+  const readiness = useReadiness(itemId ?? '', payment);
+  const detailLead =
+    isUndated ||
+    detailOverride !== null ||
+    (startsOn !== null && startsOn > today)
+      ? null
+      : readiness.lead;
   const payer =
     !isSelfPaying || isCardFeeBill(bill)
       ? null
@@ -178,9 +200,10 @@ function BillRow({
         (payer === null ? dueLine : AUTO_PAY_WORDS.dueLinePayer(dueLine, payer))
       }
       isDetailWarning={isUndated && detailOverride === null}
+      detailLead={detailLead}
       figure={amount}
       figureWord={figureWord}
-      ariaLabel={`${bill.name}, ${amount}${figureWord ? ` ${figureWord}` : ''}. ${dueLine}. Open`}
+      ariaLabel={`${bill.name}, ${amount}${figureWord ? ` ${figureWord}` : ''}. ${detailLead ? `${detailLead.text}. ` : ''}${dueLine}. Open`}
       onOpen={reorder ? undefined : onOpen}
       reorder={reorder}
       isHighlighted={isHighlighted}
@@ -229,6 +252,7 @@ export function BillSheet({
       .map((cost) => ({ item: version.payload.name, cost: cost.name })),
   )[0];
   const isSelfPaying = useIsSelfPaying(billId, payment?.dueOn ?? null, today);
+  const readiness = useReadiness(billId, payment);
   const stance = effectiveStance(planStance, bill.stanceOverride);
   const amount = formatCents(
     payment && !payment.paid
@@ -295,7 +319,14 @@ export function BillSheet({
       figure={amount}
       fact={fact}
       secondFact={
-        isSelfPaying && !hasChargedToRow ? AUTO_PAY_WORDS.paysItselfLine : null
+        [
+          readiness.line,
+          isSelfPaying && !hasChargedToRow
+            ? AUTO_PAY_WORDS.paysItselfLine
+            : null,
+        ]
+          .filter(Boolean)
+          .join(' · ') || null
       }
       help={rangeText}
       quickChange={
