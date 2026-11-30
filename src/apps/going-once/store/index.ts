@@ -15,6 +15,7 @@ import type {
   Item,
   Sale,
   SaleEmailInvite,
+  SaleHousehold,
 } from '@apps/going-once/types';
 
 type LoadStatus = 'loading' | 'ready' | 'error';
@@ -48,6 +49,8 @@ export interface GoingOnceState {
   removedFrom: RemovedFrom | null;
   /** The sales whose interest push this person turned off; `null` until it is read. */
   pushOffSaleIds: string[] | null;
+  /** The seller's household answers that new sales start from; `null` until answered (or read). */
+  householdDefaults: SaleHousehold | null;
   /** A sale the person is leaving right now, so the departure is not shown as a removal. */
   leavingSaleId: string | null;
   /** Photos being saved right now, by thing, so its row can say so. */
@@ -72,6 +75,7 @@ const initialState: GoingOnceState = {
   saleInvites: { saleId: null, invites: [] },
   removedFrom: null,
   pushOffSaleIds: null,
+  householdDefaults: null,
   leavingSaleId: null,
   photoUploads: {},
   loadAttempt: 0,
@@ -197,6 +201,9 @@ export const goingOnceSlice = createSlice({
     setPushOffSaleIds(state, action: PayloadAction<string[] | null>) {
       state.pushOffSaleIds = action.payload;
     },
+    setHouseholdDefaults(state, action: PayloadAction<SaleHousehold | null>) {
+      state.householdDefaults = action.payload;
+    },
     setLeavingSaleId(state, action: PayloadAction<string | null>) {
       state.leavingSaleId = action.payload;
     },
@@ -270,6 +277,7 @@ export const {
   clearSaleInvites,
   setRemovedFrom,
   setPushOffSaleIds,
+  setHouseholdDefaults,
   setLeavingSaleId,
   retryLoading,
   photoUploadStarted,

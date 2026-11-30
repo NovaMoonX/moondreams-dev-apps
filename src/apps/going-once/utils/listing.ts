@@ -2,7 +2,6 @@ import { formatTimeAgo } from '@/utils/formatUtils';
 import { formatCentsShort } from '@/utils/moneyUtils';
 import {
   CO_SELLER_DELETE_WINDOW_MS,
-  CONDITION_LABELS,
   DID_NOT_SELL_LABEL,
   NOT_LISTED_LABEL,
   SALE_PAGE_PATH,
@@ -53,18 +52,6 @@ export function formatAskingPrice(
   return askingPriceCents === 0 ? 'Free' : formatCentsShort(askingPriceCents);
 }
 
-type ListingFields = Pick<
-  Item,
-  | 'title'
-  | 'condition'
-  | 'askingPriceCents'
-  | 'description'
-  | 'brandModel'
-  | 'size'
-  | 'originalPriceCents'
-  | 'showOriginalPrice'
->;
-
 /** "Was $400" when the seller shows the original price, otherwise `null`. */
 export function formatShownOriginalPrice(
   item: Pick<Item, 'originalPriceCents' | 'showOriginalPrice'>,
@@ -82,23 +69,6 @@ export function getListingDetailLines(
     item.brandModel === null ? '' : `Brand or model: ${item.brandModel}`,
     item.size === null ? '' : `Size: ${item.size}`,
   ].filter((line) => line !== '');
-}
-
-/** The text a seller pastes into another listing: only what buyers already see on the public page. Never the floor price, notes, where it was bought, the store's link or a hidden original price. */
-export function listingText(item: ListingFields): string {
-  const price = formatAskingPrice(item.askingPriceCents);
-  const was = formatShownOriginalPrice(item);
-  const lines = [
-    getItemName(item),
-    [price, was].filter((part) => part !== null).join(' · '),
-    item.condition === null
-      ? ''
-      : `Condition: ${CONDITION_LABELS[item.condition]}`,
-    ...getListingDetailLines(item),
-  ].filter((line) => line !== '');
-  return [lines.join('\n'), item.description?.trim() ?? '']
-    .filter((block) => block !== '')
-    .join('\n\n');
 }
 
 /** What a thing is called on screen before it has a name. */
