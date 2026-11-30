@@ -145,6 +145,9 @@ export type CookCommand =
   | { kind: 'REPEAT' }
   | { kind: 'SHOW_INGREDIENTS' }
   | { kind: 'SHOW_STEP_AMOUNTS' }
+  | { kind: 'HIDE_STEP_AMOUNTS' }
+  /** Turns the ingredients under every step off or back on for every cook (a saved setting, never navigation). */
+  | { kind: 'SET_STEP_AMOUNTS'; isShown: boolean }
   | { kind: 'SHOW_LAST_NOTE' }
   | { kind: 'SHOW_STEPS' }
   | { kind: 'FINISH' }
@@ -239,6 +242,7 @@ type PlainKind =
   | 'REPEAT'
   | 'SHOW_INGREDIENTS'
   | 'SHOW_STEP_AMOUNTS'
+  | 'HIDE_STEP_AMOUNTS'
   | 'SHOW_LAST_NOTE'
   | 'SHOW_STEPS'
   | 'SHOW_TIMERS'
@@ -347,6 +351,26 @@ const PHRASES: Record<PlainKind, string[]> = {
     'what does this step use',
     'what does this step need',
     'show what this step uses',
+    'open the step ingredients',
+    'unfold the ingredients',
+    'unfold the step ingredients',
+    'expand the ingredients',
+    'expand the step ingredients',
+    'show this steps ingredients',
+  ],
+  HIDE_STEP_AMOUNTS: [
+    'hide the ingredients',
+    'hide ingredients',
+    'hide the step ingredients',
+    'hide step ingredients',
+    'close the ingredients',
+    'close the step ingredients',
+    'close step ingredients',
+    'fold the ingredients',
+    'fold ingredients',
+    'fold the step ingredients',
+    'collapse the ingredients',
+    'collapse the step ingredients',
   ],
   SHOW_LAST_NOTE: [
     'note from last time',
@@ -781,6 +805,36 @@ const LAYOUT_PHRASES: Record<string, 'ALL' | 'PARTS'> = Object.fromEntries([
     'list them by part',
     'list them by dish',
   ].map((phrase) => [phrase, 'PARTS'] as const),
+]);
+
+const STEP_AMOUNTS_SWITCH: Record<string, boolean> = Object.fromEntries([
+  ...[
+    'stop showing ingredients',
+    'stop showing the ingredients',
+    'stop showing step ingredients',
+    'stop showing the step ingredients',
+    'stop showing ingredients under the steps',
+    'turn off step ingredients',
+    'turn off the step ingredients',
+    'turn step ingredients off',
+    'turn off ingredients under the steps',
+    'dont show ingredients under the steps',
+    'hide ingredients for good',
+  ].map((phrase) => [phrase, false]),
+  ...[
+    'turn on step ingredients',
+    'turn on the step ingredients',
+    'turn step ingredients on',
+    'turn step ingredients back on',
+    'turn on ingredients under the steps',
+    'show ingredients under the steps',
+    'show the ingredients under the steps',
+    'show ingredients under each step',
+    'start showing ingredients',
+    'start showing step ingredients',
+    'bring back the step ingredients',
+    'bring back step ingredients',
+  ].map((phrase) => [phrase, true]),
 ]);
 
 const GATHER_ONLY_KINDS = new Set<PlainKind>([
@@ -2148,6 +2202,9 @@ const parseOne = (
     if (isGathering && Object.hasOwn(LAYOUT_PHRASES, text)) {
       return { kind: 'SET_GATHER_LAYOUT', layout: LAYOUT_PHRASES[text] };
     }
+  }
+  if (Object.hasOwn(STEP_AMOUNTS_SWITCH, text)) {
+    return { kind: 'SET_STEP_AMOUNTS', isShown: STEP_AMOUNTS_SWITCH[text] };
   }
   if (Object.hasOwn(SHOW_PHRASES, text)) {
     return { kind: 'SHOW_ENTRIES', entryKind: SHOW_PHRASES[text] };

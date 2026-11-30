@@ -10832,6 +10832,7 @@ assert.equal(
       freezerDays: null,
       suggestPhotos: true,
       calendarStats: false,
+      stepIngredients: true,
       defaultTab: 'recipes',
       voice: {
         hasAgreed: null,
@@ -10906,6 +10907,24 @@ assert.equal(
       false,
     ],
     'the Calendar stats choice is written on its own path and starts off',
+  );
+  assert.deepEqual(
+    [
+      stgDefaults.stepIngredients,
+      stgCreate({ stepIngredients: false }, 3, null).stepIngredients,
+      stgUpdates({ stepIngredients: false }, 9),
+      stgWithDefaults(null).stepIngredients,
+    ],
+    [
+      true,
+      false,
+      [
+        { path: ['stepIngredients'], value: false },
+        { path: ['updatedAt'], value: 9 },
+      ],
+      true,
+    ],
+    'the ingredients under each step start on and are written on their own path',
   );
   assert.deepEqual(
     [
@@ -11010,6 +11029,11 @@ assert.equal(
     stgWithDefaults(olderDocument)?.calendarStats,
     false,
     'and one written before the Calendar stats choice reads it as off',
+  );
+  assert.equal(
+    stgWithDefaults(olderDocument)?.stepIngredients,
+    true,
+    'and one written before the ingredients under each step reads them as on',
   );
   assert.deepEqual(
     stgWithDefaults(olderDocument)?.voice,

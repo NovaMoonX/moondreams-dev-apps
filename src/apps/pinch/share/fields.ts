@@ -111,6 +111,7 @@ const PINCH_SETTINGS_FIELDS = {
   freezerDays: 'notUseful',
   suggestPhotos: 'notUseful',
   calendarStats: 'notUseful',
+  stepIngredients: 'notUseful',
   defaultTab: 'notUseful',
   voice: 'notUseful',
   units: 'notUseful',

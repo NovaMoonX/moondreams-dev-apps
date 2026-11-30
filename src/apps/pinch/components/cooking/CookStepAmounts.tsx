@@ -1,4 +1,6 @@
+import { Button } from '@moondreamsdev/dreamer-ui/components';
 import { join } from '@moondreamsdev/dreamer-ui/utils';
+import { Check, ChevronDown, ChevronUp } from 'lucide-react';
 
 import AppCheckbox from '@/components/AppCheckbox';
 import {
@@ -79,6 +81,11 @@ interface CookStepAmountsProps {
   /** With these, each line has a tick for what the person has put in. */
   added?: Record<string, boolean>;
   onToggleAdded?: (id: string, isAdded: boolean) => void;
+  /** With this the block folds to one line and back; `onStopShowing` adds the foot that turns it off for good. */
+  fold?: { isFolded: boolean; onSetFolded: (isFolded: boolean) => void };
+  onStopShowing?: () => void;
+  /** The setting is off: the block is not drawn, only this notice where it was just turned off. */
+  off?: { isNoticeShown: boolean; onTurnOn: () => void };
   className?: string;
 }
 
@@ -88,15 +95,84 @@ function CookStepAmounts({
   isAmountNoteShown,
   added,
   onToggleAdded,
+  fold,
+  onStopShowing,
+  off,
   className,
 }: CookStepAmountsProps) {
   const { rows: ordered, hint } = orderDryFirst(rows);
-  if (rows.length === 0) {
-    return isAmountNoteShown ? (
-      <p className={join('text-muted-foreground text-xs', className)}>
-        Amounts written in this step stay as they are.
-      </p>
-    ) : null;
+  const amountNote = isAmountNoteShown ? (
+    <p className={join('text-muted-foreground text-xs', className)}>
+      Amounts written in this step stay as they are.
+    </p>
+  ) : null;
+  if (off) {
+    return (
+      <>
+        {off.isNoticeShown && (
+          <div
+            className={join(
+              'text-muted-foreground flex flex-wrap items-center gap-x-2 text-xs',
+              className,
+            )}
+          >
+            <p>
+              Ingredients under the steps are off. They’re still behind
+              Ingredients.
+            </p>
+            <Button
+              type='button'
+              variant='tertiary'
+              className="relative h-7! min-h-0! px-0! text-xs before:absolute before:inset-x-0 before:-inset-y-1.5 before:content-['']"
+              onClick={off.onTurnOn}
+            >
+              Turn back on
+            </Button>
+          </div>
+        )}
+        {amountNote}
+      </>
+    );
+  }
+  if (rows.length === 0) return amountNote;
+
+  const caption = getAmountsCaption(rows.length);
+  if (fold?.isFolded) {
+    const isAllIn =
+      added !== undefined && rows.every((row) => added[row.id] === true);
+    return (
+      <section
+        aria-label='For this step'
+        className={join(
+          'bg-muted/50 border-border rounded-2xl border',
+          className,
+        )}
+      >
+        <Button
+          type='button'
+          variant='tertiary'
+          aria-expanded={false}
+          aria-label={`Show this step's ingredients (${rows.length} ${rows.length === 1 ? 'item' : 'items'})`}
+          className='text-muted-foreground h-10 min-h-0! w-full justify-between gap-2 px-4! text-xs font-medium sm:[@media(min-height:701px)]:text-sm'
+          onClick={() => fold.onSetFolded(false)}
+        >
+          <span className='flex min-w-0 items-center gap-1 truncate'>
+            <span className='truncate'>{caption}</span>
+            {isAllIn && (
+              <>
+                <span aria-hidden='true'>·</span>
+                <span className='shrink-0'>all in</span>
+                <Check
+                  className='h-3.5 w-3.5 shrink-0 text-[var(--pinch-drizzle)]'
+                  aria-hidden='true'
+                />
+              </>
+            )}
+          </span>
+          <ChevronDown className='h-4 w-4 shrink-0' aria-hidden='true' />
+        </Button>
+      </section>
+    );
   }
 
   return (
@@ -107,9 +183,23 @@ function CookStepAmounts({
         className,
       )}
     >
-      <p className='text-muted-foreground text-xs font-medium sm:[@media(min-height:701px)]:text-sm'>
-        {getAmountsCaption(rows.length)}
-      </p>
+      <div className='flex items-center justify-between gap-2'>
+        <p className='text-muted-foreground text-xs font-medium sm:[@media(min-height:701px)]:text-sm'>
+          {caption}
+        </p>
+        {fold && (
+          <Button
+            type='button'
+            variant='tertiary'
+            aria-expanded={true}
+            aria-label="Fold this step's ingredients"
+            className="text-muted-foreground relative -my-1.5 h-7! min-h-0! w-7! shrink-0 p-0! before:absolute before:-inset-1.5 before:content-['']"
+            onClick={() => fold.onSetFolded(true)}
+          >
+            <ChevronUp className='h-4 w-4' aria-hidden='true' />
+          </Button>
+        )}
+      </div>
       <CookAmountRows
         rows={ordered}
         added={added}
@@ -123,6 +213,16 @@ function CookStepAmounts({
         <p className='text-muted-foreground border-border mt-1 border-t pt-2 text-xs'>
           Amounts written in this step stay as they are.
         </p>
+      )}
+      {onStopShowing && (
+        <Button
+          type='button'
+          variant='tertiary'
+          className="text-muted-foreground relative mt-1 h-7! min-h-0! justify-start px-0! text-xs font-normal before:absolute before:inset-x-0 before:-inset-y-1.5 before:content-['']"
+          onClick={onStopShowing}
+        >
+          Stop showing these on steps
+        </Button>
       )}
     </section>
   );

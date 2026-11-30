@@ -49,6 +49,10 @@ interface CookStepViewProps {
   added: Record<string, boolean>;
   onToggleAdded: (id: string, isAdded: boolean) => void;
   isAmountNoteShown: boolean;
+  fold: { isFolded: boolean; onSetFolded: (isFolded: boolean) => void };
+  onStopShowing: () => void;
+  /** The setting is off for every cook; the notice shows on the step where it was turned off. */
+  off: { isNoticeShown: boolean; onTurnOn: () => void } | null;
   /** Where the first step leads with the recipe's latest note, until "Got it"; null elsewhere. */
   lastTime: {
     recipeId: string;
@@ -108,6 +112,9 @@ function CookStepView({
   added,
   onToggleAdded,
   isAmountNoteShown,
+  fold,
+  onStopShowing,
+  off,
   lastTime,
   entries,
   onEditEntry,
@@ -222,6 +229,9 @@ function CookStepView({
             added={added}
             onToggleAdded={onToggleAdded}
             isAmountNoteShown={isAmountNoteShown}
+            fold={fold}
+            onStopShowing={onStopShowing}
+            off={off ?? undefined}
             className='mt-6 [@media(max-height:640px)]:mt-4'
           />
           {timerSlots.length > 0 && (

@@ -449,6 +449,11 @@ function CookVoiceSheet({
           'ingredients for this step',
           'Opens what this step uses, and reads it',
         ],
+        ['hide the ingredients', 'Folds what this step uses to one line'],
+        [
+          'turn off step ingredients',
+          'Stops them under every step, or say “turn on step ingredients”',
+        ],
         ['I added the flour', 'Ticks it off in this step’s amounts'],
         ['unmark the flour', 'Or say “added everything”'],
         ['note from last time', 'Opens it on the first step, and reads it'],

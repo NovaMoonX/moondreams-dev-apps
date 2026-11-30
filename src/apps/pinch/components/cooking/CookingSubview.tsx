@@ -92,6 +92,8 @@ import {
   type CookVoiceResult,
 } from '@apps/pinch/hooks/useCookVoice';
 import { usePepper } from '@apps/pinch/hooks/usePepper';
+import { usePinchSettings } from '@apps/pinch/hooks/usePinchSettings';
+import { useSettledTicks } from '@apps/pinch/hooks/useSettledTicks';
 import { usePepperActions } from '@apps/pinch/hooks/usePepperActions';
 import { usePinchOverlay } from '@apps/pinch/hooks/usePinchOverlay';
 import { usePantryTake } from '@apps/pinch/hooks/usePantryTake';
@@ -715,7 +717,8 @@ function CookingSession({
     [entries, ingredientsById],
   );
   const stepMatches = matchesByRecipe.get(recipe.id) ?? [];
-  const { units } = useAppSelector(selectPinchSettings);
+  const { units, stepIngredients } = useAppSelector(selectPinchSettings);
+  const { save: saveSettings } = usePinchSettings(uid);
   const getRows = useCallback(
     (target: Recipe, targetServings: number) => {
       const repeatedGroups = getRepeatedLineGroups(target.ingredients);
@@ -931,6 +934,34 @@ function CookingSession({
   const added = Object.fromEntries(
     stepRows.map((row) => [row.id, addedAll[`${index}:${row.id}`] === true]),
   );
+  const amountsKey = `${recipe.id}:${index}`;
+  const [amountsFold, setAmountsFold] = useState<
+    Record<string, 'open' | 'closed'>
+  >({});
+  const [amountsOffAt, setAmountsOffAt] = useState<string | null>(null);
+  const settledAdded = useSettledTicks(
+    stepRows
+      .filter((row) => added[row.id])
+      .map((row) => `${amountsKey}:${row.id}`),
+  );
+  const isAllInSettled =
+    stepRows.length > 0 &&
+    stepRows.every(
+      (row) => added[row.id] && settledAdded.has(`${amountsKey}:${row.id}`),
+    );
+  const amountsOverride = amountsFold[amountsKey];
+  const isAmountsFolded =
+    amountsOverride === 'closed' ||
+    (amountsOverride !== 'open' && isAllInSettled);
+  const setAmountsFolded = (isFolded: boolean) =>
+    setAmountsFold((current) => ({
+      ...current,
+      [amountsKey]: isFolded ? 'closed' : 'open',
+    }));
+  const stopShowingAmounts = () => {
+    setAmountsOffAt(amountsKey);
+    void saveSettings({ stepIngredients: false });
+  };
   const stepText = hasSteps ? recipe.steps[index] : '';
   const stepDurations = useMemo(
     () =>
@@ -2706,11 +2737,46 @@ function CookingSession({
     },
     showStepAmounts: () => {
       if (!isOnStep) return refuse('Go to a step to see that.');
+      if (!stepIngredients) {
+        return refuse(
+          'Ingredients under the steps are off. Say “turn on step ingredients” to bring them back.',
+        );
+      }
       if (stepRows.length === 0) {
         return refuse("This step doesn't name any ingredients.");
       }
+      setAmountsFold((current) => ({ ...current, [amountsKey]: 'open' }));
       const { show, speak } = describeAmounts(orderDryFirst(stepRows).rows);
       return done(show, `For this step: ${speak}`);
+    },
+    hideStepAmounts: () => {
+      if (view === 'ingredients') {
+        if (focused !== null) backToStep();
+        showStepsView();
+        return done();
+      }
+      if (!isOnStep) return refuse('Go to a step to see that.');
+      if (stepRows.length === 0) {
+        return refuse("This step doesn't name any ingredients.");
+      }
+      if (!stepIngredients) {
+        return refuse('Ingredients under the steps are off.');
+      }
+      if (isAmountsFolded) return done('Already folded');
+      setAmountsFolded(true);
+      const text = "Folded the step's ingredients";
+      return done(text, text);
+    },
+    setStepAmounts: (isShown) => {
+      if (isShown === stepIngredients) {
+        return refuse(isShown ? 'They’re already on.' : 'They’re already off.');
+      }
+      if (!isShown && isOnStep) setAmountsOffAt(amountsKey);
+      void saveSettings({ stepIngredients: isShown });
+      const text = isShown
+        ? 'Ingredients are back under the steps.'
+        : 'Ingredients under the steps are off for every cook. They’re still behind Ingredients.';
+      return done(text, text);
     },
     showLastNote: () => {
       if (!isOnStep) return refuse('Go to a step to see that.');
@@ -3415,6 +3481,13 @@ function CookingSession({
             isAdded: added[row.id] === true,
           }))
         : [],
+      stepAmounts: !isStepShown
+        ? null
+        : !stepIngredients
+          ? 'OFF'
+          : stepRows.length > 0 && isAmountsFolded
+            ? 'FOLDED'
+            : null,
       gather: isGatherView
         ? getGatherDishes().map((dish) => ({
             dish: isPlate ? dish.recipe.title : null,
@@ -3719,6 +3792,19 @@ function CookingSession({
       ingredients={stepRows}
       added={added}
       onToggleAdded={toggleAdded}
+      fold={{ isFolded: isAmountsFolded, onSetFolded: setAmountsFolded }}
+      onStopShowing={stopShowingAmounts}
+      off={
+        stepIngredients
+          ? null
+          : {
+              isNoticeShown: amountsOffAt === amountsKey,
+              onTurnOn: () => {
+                setAmountsOffAt(null);
+                void saveSettings({ stepIngredients: true });
+              },
+            }
+      }
       isAmountNoteShown={
         isScaled && stepMatch !== null && stepMatch.hasWrittenAmount
       }

@@ -195,7 +195,7 @@ flowchart TD
     RD -.->|You have it, Not in your pantry or Past its date on a line: a mark, not a door| RD
     SET -->|Sharing: Shared links, once a link exists| SHL["Shared links subview · each link with its date and a flag · a search from 8 · ‹ Back to Settings, or to the screen it was opened from"]
     SHL -->|tap a link| SHS["Link sheet · the same Share view, without Create link · Stop sharing closes it"]
-    ST --> SET["Settings · What you see: Opening screen, Calories and macros (calories, protein, carbs, fat), Units, each a summary row with its editor · Reminders (all on to start): food to eat soon and ingredients about to expire (days ahead, hour), timers when the screen is off (a switch on asks the browser for notifications on that tap) · How long things keep: fridge and freezer days · Photos: suggest photos for new recipes · Sharing: Shared links, once a link exists · About the numbers, the last line"]
+    ST --> SET["Settings · What you see: Opening screen, Calories and macros (calories, protein, carbs, fat), Units, each a summary row with its editor · Cooking: ingredients under each step (a switch, on to start) · Reminders (all on to start): food to eat soon and ingredients about to expire (days ahead, hour), timers when the screen is off (a switch on asks the browser for notifications on that tap) · How long things keep: fridge and freezer days · Photos: suggest photos for new recipes · Sharing: Shared links, once a link exists · About the numbers, the last line"]
     K --> KL["Ingredients list · Yours / All · search and filters"]
     KL -->|eye button| VO
     KL -->|+ New| IF["Ingredient form sheet · nutrition typed as the label prints it"]
@@ -1356,7 +1356,7 @@ block-beta
     K4["Step 2 of 3  ▬▬▬▬───"]:1
   K3["☰ Ingredients"]:1
   K5["Simmer everything with the bay leaves and pepper, covered, for 25 minutes."]:2
-  K5a["For this step · 4 items  ◯ Soy sauce ¼ cup · ◯ Garlic 4 …  (always under the step's words; a tick marks what went in)"]:2
+  K5a["For this step · 4 items  ◯ Soy sauce ¼ cup · ◯ Garlic 4 …  (always under the step's words; a tick marks what went in; a chevron folds it to one line, '· all in' once every line is ticked, and it folds itself when ticking pauses; 'Stop showing these on steps' at its foot turns it off, Settings · Cooking turns it back on)"]:2
   K6["⏲️ Timer · 25:00   ▶ Start"]:2
   K5b["🕘 💡2 🗒️1 ✏️1 ＋  (round bubbles at the right of the foot, 40px; each opens its view above the row; closed, a step with nothing written shows only the ＋)"]:2
   K7v["● Listening ⌄  Say “next” or “how much garlic”  (or Heard “next”, or Garlic: 6; the chip says Waiting, or the time left; only while voice is on, above the pills)"]:2
