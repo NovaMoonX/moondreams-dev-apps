@@ -1,15 +1,15 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ImagePlus, Search } from 'lucide-react';
+import { Camera, ImagePlus, Images, Search } from 'lucide-react';
 
 import { Button, Input, Textarea } from '@moondreamsdev/dreamer-ui/components';
 import { join } from '@moondreamsdev/dreamer-ui/utils';
 import { useToast } from '@moondreamsdev/dreamer-ui/hooks';
 
 import AmountHero from '@/components/AmountHero';
-import CameraGridTile from '@/components/forms/CameraGridTile';
 import CameraTile from '@/components/forms/CameraTile';
 import FallbackImage from '@/components/FallbackImage';
 import BackLink from '@/components/BackLink';
+import ChoiceTilesSheet from '@/components/ChoiceTilesSheet';
 import DraftRestoredNotice from '@/components/DraftRestoredNotice';
 import FormSheet from '@/components/FormSheet';
 import LockedButton from '@/components/LockedButton';
@@ -578,6 +578,7 @@ function PurchaseFormBody({
   const isReceiptsFull =
     heldReceiptCount + (pickedReceipts?.length ?? 0) >=
     MAX_RECEIPTS_PER_PURCHASE;
+  const [isAskingReceiptSource, setIsAskingReceiptSource] = useState(false);
   const chooseReceiptsButton = (
     <Button
       type='button'
@@ -592,6 +593,48 @@ function PurchaseFormBody({
       <ImagePlus className='h-4 w-4 shrink-0' aria-hidden='true' />
       {SPEND_WORDS.chooseReceipts}
     </Button>
+  );
+  const addAnotherReceiptButton = (
+    <Button
+      type='button'
+      variant='tertiary'
+      className='border-border h-11 w-full gap-2 border whitespace-nowrap'
+      disabled={isReceiptsFull}
+      onClick={() =>
+        canTakePhoto
+          ? setIsAskingReceiptSource(true)
+          : receiptChooser.current?.open()
+      }
+    >
+      <ImagePlus className='h-4 w-4 shrink-0' aria-hidden='true' />
+      {SPEND_WORDS.addAnotherReceipt}
+    </Button>
+  );
+  const receiptSourceSheet = isAskingReceiptSource && (
+    <ChoiceTilesSheet
+      title={SPEND_WORDS.addReceiptPhoto}
+      choices={[
+        {
+          key: 'take',
+          icon: <Camera />,
+          label: SPEND_WORDS.takePhoto,
+          onPick: () => {
+            setIsAskingReceiptSource(false);
+            receiptChooser.current?.open({ isCamera: true });
+          },
+        },
+        {
+          key: 'choose',
+          icon: <Images />,
+          label: SPEND_WORDS.chooseFromGallery,
+          onPick: () => {
+            setIsAskingReceiptSource(false);
+            receiptChooser.current?.open();
+          },
+        },
+      ]}
+      onClose={() => setIsAskingReceiptSource(false)}
+    />
   );
   const [reading, setReading] = useState<{
     isBusy: boolean;
@@ -2209,22 +2252,10 @@ function PurchaseFormBody({
                                   </Button>
                                 </li>
                               ))}
-                              {canTakePhoto && (
-                                <li>
-                                  <CameraGridTile
-                                    label={SPEND_WORDS.takeAnotherPhoto}
-                                    isDisabled={isReceiptsFull}
-                                    onClick={() =>
-                                      receiptChooser.current?.open({
-                                        isCamera: true,
-                                      })
-                                    }
-                                  />
-                                </li>
-                              )}
                             </ul>
                           )}
-                          {pickedReceipts.length > 0 && chooseReceiptsButton}
+                          {pickedReceipts.length > 0 && addAnotherReceiptButton}
+                          {receiptSourceSheet}
                         </div>
                       ),
                     },

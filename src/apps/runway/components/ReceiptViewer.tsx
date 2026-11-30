@@ -1,5 +1,11 @@
 import { useLayoutEffect, useRef, useState } from 'react';
-import { Download, ReceiptText, Trash2 } from 'lucide-react';
+import {
+  ChevronLeft,
+  ChevronRight,
+  Download,
+  ReceiptText,
+  Trash2,
+} from 'lucide-react';
 
 import { Button } from '@moondreamsdev/dreamer-ui/components';
 import { useActionModal, useToast } from '@moondreamsdev/dreamer-ui/hooks';
@@ -8,6 +14,7 @@ import ActionGroup from '@/components/ActionGroup';
 import ActionRow from '@/components/ActionRow';
 import BackLink from '@/components/BackLink';
 import FallbackImage from '@/components/FallbackImage';
+import SwipeArea from '@/components/SwipeArea';
 import { useAuth } from '@/hooks/useAuth';
 import { useValuesHidden } from '@/hooks/useValuesHidden';
 import { getErrorMessage } from '@/utils/errorUtils';
@@ -22,11 +29,17 @@ import { findScrollParent } from '@apps/runway/utils/receiptFiles';
 
 interface ReceiptViewerProps {
   image: OpenReceiptImage;
+  /** Every receipt on the purchase, in order, so a swipe or the arrows move between them. */
+  images: OpenReceiptImage[];
+  onMove: (imageId: string) => void;
   onBack: () => void;
 }
 
-/** One receipt, opened on this device: the picture fitted to the width, a download, and the way to remove it. While amounts are hidden it is a neutral tile that shows them, and while they are made up a tile that says why. */
-function ReceiptViewer({ image, onBack }: ReceiptViewerProps) {
+const STEP_BUTTON_CLASS =
+  "bg-muted relative size-10 rounded-full p-0! before:absolute before:-inset-1 before:content-['']";
+
+/** One receipt, opened on this device: the picture fitted to the width, a swipe or arrows to the purchase's other receipts, a download, and the way to remove it. While amounts are hidden it is a neutral tile that shows them, and while they are made up a tile that says why. */
+function ReceiptViewer({ image, images, onMove, onBack }: ReceiptViewerProps) {
   const { user } = useAuth();
   const { confirm } = useActionModal();
   const { addToast } = useToast();
@@ -36,6 +49,13 @@ function ReceiptViewer({ image, onBack }: ReceiptViewerProps) {
   const root = useRef<HTMLDivElement>(null);
   const [isBusy, setIsBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const index = images.findIndex((entry) => entry.id === image.id);
+  const previous = index > 0 ? images[index - 1] : null;
+  const next = index >= 0 ? (images[index + 1] ?? null) : null;
+  const step = (direction: 1 | -1) => {
+    const target = direction === 1 ? next : previous;
+    if (target && !isBusy) onMove(target.id);
+  };
 
   useLayoutEffect(() => {
     const scroller = findScrollParent(root.current);
@@ -75,41 +95,73 @@ function ReceiptViewer({ image, onBack }: ReceiptViewerProps) {
   return (
     <div ref={root} className='space-y-4'>
       <BackLink onBack={onBack} />
-      <div data-sensitive=''>
-        {isScrambled ? (
-          <div className='bg-muted text-muted-foreground flex min-h-48 w-full flex-col items-center justify-center gap-2 rounded-2xl p-4 text-center'>
-            <ReceiptText className='size-8' aria-hidden='true' />
-            <span className='text-sm'>{MADE_UP_WORDS.receiptHidden}</span>
-          </div>
-        ) : isHidden ? (
+      <SwipeArea onSwipe={step}>
+        <div data-sensitive=''>
+          {isScrambled ? (
+            <div className='bg-muted text-muted-foreground flex min-h-48 w-full flex-col items-center justify-center gap-2 rounded-2xl p-4 text-center'>
+              <ReceiptText className='size-8' aria-hidden='true' />
+              <span className='text-sm'>{MADE_UP_WORDS.receiptHidden}</span>
+            </div>
+          ) : isHidden ? (
+            <Button
+              type='button'
+              variant='tertiary'
+              className='bg-muted text-muted-foreground h-auto min-h-48 w-full flex-col gap-2 rounded-2xl whitespace-normal'
+              onClick={toggle}
+            >
+              <ReceiptText className='size-8' aria-hidden='true' />
+              <span className='text-sm'>{SPEND_WORDS.receiptHidden}</span>
+            </Button>
+          ) : url === null ? (
+            <p className='text-muted-foreground text-sm'>
+              {isFailed
+                ? SPEND_WORDS.receiptOpenFailed
+                : SPEND_WORDS.receiptOpening}
+            </p>
+          ) : (
+            <FallbackImage
+              src={url}
+              alt={SPEND_WORDS.receipt}
+              fallback={
+                <p className='text-muted-foreground text-sm'>
+                  {SPEND_WORDS.receiptOpenFailed}
+                </p>
+              }
+              className='border-border mx-auto h-auto max-h-[60vh] w-auto max-w-full rounded-2xl border object-contain'
+            />
+          )}
+        </div>
+      </SwipeArea>
+      {images.length > 1 && index >= 0 && (
+        <div className='flex items-center justify-center gap-3'>
           <Button
             type='button'
             variant='tertiary'
-            className='bg-muted text-muted-foreground h-auto min-h-48 w-full flex-col gap-2 rounded-2xl whitespace-normal'
-            onClick={toggle}
+            className={STEP_BUTTON_CLASS}
+            aria-label={SPEND_WORDS.previousReceipt}
+            disabled={previous === null || isBusy}
+            onClick={() => step(-1)}
           >
-            <ReceiptText className='size-8' aria-hidden='true' />
-            <span className='text-sm'>{SPEND_WORDS.receiptHidden}</span>
+            <ChevronLeft className='size-5' aria-hidden='true' />
           </Button>
-        ) : url === null ? (
-          <p className='text-muted-foreground text-sm'>
-            {isFailed
-              ? SPEND_WORDS.receiptOpenFailed
-              : SPEND_WORDS.receiptOpening}
-          </p>
-        ) : (
-          <FallbackImage
-            src={url}
-            alt={SPEND_WORDS.receipt}
-            fallback={
-              <p className='text-muted-foreground text-sm'>
-                {SPEND_WORDS.receiptOpenFailed}
-              </p>
-            }
-            className='border-border mx-auto h-auto max-h-[60vh] w-auto max-w-full rounded-2xl border object-contain'
-          />
-        )}
-      </div>
+          <span
+            className='text-muted-foreground min-w-14 text-center text-sm tabular-nums'
+            aria-live='polite'
+          >
+            {SPEND_WORDS.receiptPosition(index + 1, images.length)}
+          </span>
+          <Button
+            type='button'
+            variant='tertiary'
+            className={STEP_BUTTON_CLASS}
+            aria-label={SPEND_WORDS.nextReceipt}
+            disabled={next === null || isBusy}
+            onClick={() => step(1)}
+          >
+            <ChevronRight className='size-5' aria-hidden='true' />
+          </Button>
+        </div>
+      )}
       {!isPictureHidden && (
         <ActionGroup isRoomy>
           <ActionRow
