@@ -9,7 +9,15 @@ import { planPath } from './emailShared.js';
 
 type PlanKey = Awaited<ReturnType<typeof unwrapPlanKey>>;
 
-const RECEIPT_FILE_NAME = 'email-receipt.webp';
+/** A download name that tells two stores' receipts apart: the store and the day, in plain characters. */
+const toFileName = (store: string | null, date: number) => {
+  const day = new Date(date).toISOString().slice(0, 10);
+  const name = (store ?? '')
+    .replace(/[^\p{L}\p{N} .&'-]/gu, '')
+    .trim()
+    .slice(0, 60);
+  return `${name === '' ? 'Email' : name} receipt ${day}.webp`;
+};
 
 /** Draws a store's email as a phone shows it and adds the picture to the purchase it made, sealed like a photo the person took; a failure is logged and the purchase stands. */
 export async function addEmailReceipt(input: {
@@ -17,19 +25,21 @@ export async function addEmailReceipt(input: {
   uid: string;
   purchaseId: string;
   html: string;
+  store: string | null;
+  date: number;
   planKey: PlanKey;
 }): Promise<boolean> {
-  const { firestore, uid, purchaseId, html, planKey } = input;
+  const { firestore, uid, purchaseId, html, store, date, planKey } = input;
   const picture = await renderEmailImage(html);
   if (picture === null) return false;
-  const imageRef = firestore
-    .collection(`${planPath(uid)}/purchases/${purchaseId}/receiptImages`)
-    .doc();
+  const purchaseRef = firestore.doc(`${planPath(uid)}/purchases/${purchaseId}`);
+  const imageRef = purchaseRef.collection('receiptImages').doc();
   const path = `apps/runway/receipts/${uid}/${purchaseId}/${imageRef.id}`;
-  const { ciphertext, nonce } = gcmEncrypt(planKey.key, picture, null);
-  const sealedBytes = Buffer.from(ciphertext, 'base64');
   const file = getStorage().bucket().file(path);
   try {
+    if (!(await purchaseRef.get()).exists) return false;
+    const { ciphertext, nonce } = gcmEncrypt(planKey.key, picture, null);
+    const sealedBytes = Buffer.from(ciphertext, 'base64');
     await file.save(sealedBytes, {
       contentType: 'application/octet-stream',
       resumable: false,
@@ -41,7 +51,7 @@ export async function addEmailReceipt(input: {
       bytes: sealedBytes.length,
       sealed: sealWithKey(
         planKey,
-        { fileName: RECEIPT_FILE_NAME, contentType: 'image/webp', nonce },
+        { fileName: toFileName(store, date), contentType: 'image/webp', nonce },
         SEALED_SCHEMA_VERSION,
       ),
     });

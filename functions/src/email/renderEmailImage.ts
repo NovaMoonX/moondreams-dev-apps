@@ -1,3 +1,8 @@
+import { lookup } from 'node:dns';
+import { request as httpRequest } from 'node:http';
+import { request as httpsRequest } from 'node:https';
+import { BlockList, isIP, type LookupFunction } from 'node:net';
+
 import { logger } from 'firebase-functions';
 import type { Browser, HTTPRequest } from 'puppeteer-core';
 
@@ -7,29 +12,147 @@ const PIXEL_RATIO = 2;
 /** WebP refuses a side over 16,383 pixels, so a very long email is cut there. */
 const MAX_HEIGHT = Math.floor(16_000 / PIXEL_RATIO);
 const LOAD_WAIT_MS = 15_000;
+const DRAW_LIMIT_MS = 45_000;
+const RESOURCE_WAIT_MS = 8_000;
+const MAX_RESOURCE_BYTES = 5 * 1024 * 1024;
 const LOADED_TYPES = new Set(['document', 'image', 'font', 'stylesheet']);
 
-const isPrivateHost = (host: string) =>
-  host === 'localhost' ||
-  host.endsWith('.localhost') ||
-  host.endsWith('.internal') ||
-  host.endsWith('.local') ||
-  /^\[|^\d+\.\d+\.\d+\.\d+$|^\d+$/.test(host);
+const PRIVATE_RANGES = new BlockList();
+(
+  [
+    ['0.0.0.0', 8],
+    ['10.0.0.0', 8],
+    ['100.64.0.0', 10],
+    ['127.0.0.0', 8],
+    ['169.254.0.0', 16],
+    ['172.16.0.0', 12],
+    ['192.0.0.0', 24],
+    ['192.168.0.0', 16],
+    ['198.18.0.0', 15],
+    ['224.0.0.0', 3],
+  ] as const
+).forEach(([net, prefix]) => PRIVATE_RANGES.addSubnet(net, prefix, 'ipv4'));
+(
+  [
+    ['::', 127],
+    ['fc00::', 7],
+    ['fe80::', 10],
+    ['ff00::', 8],
+  ] as const
+).forEach(([net, prefix]) => PRIVATE_RANGES.addSubnet(net, prefix, 'ipv6'));
 
-/** Only the page itself and the pictures, fonts and styles an email shows load: nothing on the device's own network, no frames or calls. */
+/** True for an address on a private, loopback, link-local or otherwise non-public range, IPv4 written inside IPv6 included. */
+export function isPrivateAddress(address: string): boolean {
+  const mapped = /^::ffff:(\d+\.\d+\.\d+\.\d+)$/i.exec(address);
+  if (mapped) return PRIVATE_RANGES.check(mapped[1], 'ipv4');
+  const family = isIP(address);
+  if (family === 0) return true;
+  return PRIVATE_RANGES.check(address, family === 6 ? 'ipv6' : 'ipv4');
+}
+
+/** Only the page itself and the pictures, fonts and styles an email shows, from a named public host: no frames or calls, no address typed as numbers, no single-word host. */
 export function isLoadAllowed(url: string, resourceType: string): boolean {
   if (!LOADED_TYPES.has(resourceType)) return false;
   if (url.startsWith('data:') || url === 'about:blank') return true;
   try {
     const parsed = new URL(url);
+    const host = parsed.hostname.toLowerCase().replace(/\.$/, '');
     return (
       (parsed.protocol === 'https:' || parsed.protocol === 'http:') &&
-      !isPrivateHost(parsed.hostname.toLowerCase())
+      host.includes('.') &&
+      isIP(host.replace(/^\[|\]$/g, '')) === 0 &&
+      !/(^|\.)(localhost|internal|local)$/.test(host)
     );
   } catch {
     return false;
   }
 }
+
+/** Resolves a host and refuses it when any answer is private; the connection uses the answer that was checked, so a name can't change its address in between. */
+const publicLookup: LookupFunction = (hostname, options, callback) => {
+  lookup(hostname, { ...options, all: true }, (error, answers) => {
+    if (error) return callback(error, '', 0);
+    const found = answers as unknown as { address: string; family: number }[];
+    if (
+      found.length === 0 ||
+      found.some((entry) => isPrivateAddress(entry.address))
+    ) {
+      return callback(new Error('private address refused'), '', 0);
+    }
+    if ((options as { all?: boolean }).all) {
+      return (callback as unknown as (e: null, a: typeof found) => void)(
+        null,
+        found,
+      );
+    }
+    return callback(null, found[0].address, found[0].family);
+  });
+};
+
+interface Fetched {
+  status: number;
+  headers: Record<string, string>;
+  body: Buffer;
+}
+
+/** Fetches one of the email's resources from the function itself, through the checked lookup, without following redirects (the page asks again for the new address and that ask is checked too). */
+const fetchResource = (url: string) =>
+  new Promise<Fetched>((resolve, reject) => {
+    const parsed = new URL(url);
+    const send = parsed.protocol === 'https:' ? httpsRequest : httpRequest;
+    const outgoing = send(
+      parsed,
+      {
+        lookup: publicLookup,
+        timeout: RESOURCE_WAIT_MS,
+        headers: { accept: '*/*' },
+      },
+      (incoming) => {
+        const chunks: Buffer[] = [];
+        let size = 0;
+        incoming.on('data', (chunk: Buffer) => {
+          size += chunk.length;
+          if (size > MAX_RESOURCE_BYTES) {
+            incoming.destroy(new Error('resource too large'));
+            return;
+          }
+          chunks.push(chunk);
+        });
+        incoming.on('error', reject);
+        incoming.on('end', () => {
+          const kept = ['content-type', 'location'].flatMap((name) => {
+            const value = incoming.headers[name];
+            return typeof value === 'string' ? [[name, value] as const] : [];
+          });
+          resolve({
+            status: incoming.statusCode ?? 502,
+            headers: Object.fromEntries(kept),
+            body: Buffer.concat(chunks),
+          });
+        });
+      },
+    );
+    outgoing.on('timeout', () =>
+      outgoing.destroy(new Error('resource timed out')),
+    );
+    outgoing.on('error', reject);
+    outgoing.end();
+  });
+
+const answer = async (request: HTTPRequest) => {
+  const url = request.url();
+  if (!isLoadAllowed(url, request.resourceType())) {
+    return request.abort('blockedbyclient');
+  }
+  if (url.startsWith('data:') || url === 'about:blank')
+    return request.continue();
+  try {
+    const fetched = await fetchResource(url);
+    return await request.respond(fetched);
+  } catch {
+    return request.abort('blockedbyclient');
+  }
+};
 
 const PAGE_HEAD =
   '<meta charset="utf-8"><meta name="color-scheme" content="light">' +
@@ -104,22 +227,24 @@ const fitToPhone = (width: number) => `(() => {
 let browserStart: Promise<Browser> | null = null;
 let queue: Promise<unknown> = Promise.resolve();
 
+const launchBrowser = async () => {
+  const [{ default: chromium }, { default: puppeteer }] = await Promise.all([
+    import('@sparticuz/chromium'),
+    import('puppeteer-core'),
+  ]);
+  const browser = await puppeteer.launch({
+    args: chromium.args,
+    executablePath: await chromium.executablePath(),
+    headless: true,
+  });
+  browser.on('disconnected', () => {
+    browserStart = null;
+  });
+  return browser;
+};
+
 const openBrowser = () => {
-  browserStart ??= (async () => {
-    const [{ default: chromium }, { default: puppeteer }] = await Promise.all([
-      import('@sparticuz/chromium'),
-      import('puppeteer-core'),
-    ]);
-    const browser = await puppeteer.launch({
-      args: chromium.args,
-      executablePath: await chromium.executablePath(),
-      headless: true,
-    });
-    browser.on('disconnected', () => {
-      browserStart = null;
-    });
-    return browser;
-  })().catch((error: unknown) => {
+  browserStart ??= launchBrowser().catch((error: unknown) => {
     browserStart = null;
     throw error;
   });
@@ -137,11 +262,7 @@ async function draw(html: string): Promise<Buffer> {
     });
     await page.setRequestInterception(true);
     page.on('request', (request: HTTPRequest) => {
-      if (isLoadAllowed(request.url(), request.resourceType())) {
-        void request.continue();
-      } else {
-        void request.abort('blockedbyclient');
-      }
+      void answer(request).catch(() => undefined);
     });
     await page
       .setContent(toPageHtml(html), {
@@ -168,9 +289,23 @@ async function draw(html: string): Promise<Buffer> {
   }
 }
 
+/** A draw that hangs closes the browser, so the next email starts a fresh one instead of waiting behind it. */
+const drawWithin = (html: string) => {
+  let timer: NodeJS.Timeout | undefined;
+  const limit = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => {
+      const closing = browserStart;
+      browserStart = null;
+      void closing?.then((browser) => browser.close()).catch(() => undefined);
+      reject(new Error('drawing took too long'));
+    }, DRAW_LIMIT_MS);
+  });
+  return Promise.race([draw(html), limit]).finally(() => clearTimeout(timer));
+};
+
 /** A picture of an email's HTML as a phone's mail app shows it, its pictures loaded; null when it can't be drawn. One email is drawn at a time per instance. */
 export function renderEmailImage(html: string): Promise<Buffer | null> {
-  const run = queue.then(() => draw(html));
+  const run = queue.then(() => drawWithin(html));
   queue = run.catch(() => undefined);
   return run.catch((error: unknown) => {
     logger.warn('email.renderFailed', {

@@ -126,7 +126,7 @@ function ReceiptViewer({ image, images, onMove, onBack }: ReceiptViewerProps) {
             <div
               className={join(
                 isTall &&
-                  'border-border max-h-[65vh] overflow-y-auto overscroll-contain rounded-2xl border',
+                  'border-border max-h-[min(65vh,calc(100dvh-18rem))] overflow-y-auto overscroll-contain rounded-2xl border',
               )}
             >
               <FallbackImage

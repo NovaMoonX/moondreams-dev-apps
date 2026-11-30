@@ -424,8 +424,10 @@ async function handleMail(
       uid,
       purchaseId: result.purchase.ref.id,
       html: mail.html,
+      store: sender.company ?? result.found?.merchant ?? null,
+      date: result.date ?? now,
       planKey,
-    });
+    }).catch(() => false);
   }
   return { outcome: result.outcome };
 }

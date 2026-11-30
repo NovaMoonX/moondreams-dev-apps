@@ -71,9 +71,14 @@ export const withInlineImages = (html, attachments) => {
   );
 };
 
+const byteLength = (text) => new TextEncoder().encode(text).length;
+
+/** The HTML measured in bytes, since a body over the function's limit loses the whole email: the inlined pictures go first, then all but a readable slice. */
 const toHtml = (mail) => {
-  const html = withInlineImages(mail.html ?? '', mail.attachments ?? []);
-  return html.length > MAX_HTML ? (mail.html ?? '').slice(0, MAX_HTML) : html;
+  const raw = mail.html ?? '';
+  const inlined = withInlineImages(raw, mail.attachments ?? []);
+  if (byteLength(inlined) <= MAX_HTML) return inlined;
+  return byteLength(raw) <= MAX_HTML ? raw : raw.slice(0, MAX_FIELD);
 };
 
 export default {

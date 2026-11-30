@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 
 import {
   isLoadAllowed,
+  isPrivateAddress,
   toPageHtml,
 } from '../../functions/src/email/renderEmailImage.ts';
 import { withInlineImages } from '../../workers/email-router/index.js';
@@ -24,6 +25,29 @@ assert.equal(
   false,
 );
 assert.equal(isLoadAllowed('file:///etc/passwd', 'image'), false);
+assert.equal(isLoadAllowed('http://metadata/x.png', 'image'), false);
+assert.equal(isLoadAllowed('http://localhost./x.png', 'image'), false);
+assert.equal(isLoadAllowed('http://0.0.0.0/x.png', 'image'), false);
+assert.equal(isLoadAllowed('http://2130706433/x.png', 'image'), false);
+assert.equal(isLoadAllowed('http://[::ffff:7f00:1]/x.png', 'image'), false);
+[
+  '127.0.0.1',
+  '10.1.2.3',
+  '169.254.169.254',
+  '172.20.0.1',
+  '192.168.1.1',
+  '100.64.0.1',
+  '0.0.0.0',
+  '::1',
+  '::',
+  'fd00::1',
+  'fe80::1',
+  '::ffff:127.0.0.1',
+  'not-an-ip',
+].forEach((address) => assert.equal(isPrivateAddress(address), true, address));
+['8.8.8.8', '151.101.1.69', '2606:4700::1111', '::ffff:8.8.8.8'].forEach(
+  (address) => assert.equal(isPrivateAddress(address), false, address),
+);
 assert.equal(isLoadAllowed('ftp://store.example/x.png', 'image'), false);
 
 const bare = toPageHtml('<p>Hi</p>');
