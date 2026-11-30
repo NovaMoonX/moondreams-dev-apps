@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react';
-import { ArrowUpToLine, Hourglass, Undo2 } from 'lucide-react';
+import { ArrowUpToLine, CalendarDays, Hourglass, Undo2 } from 'lucide-react';
 
 import ActionGroup from '@/components/ActionGroup';
 import ActionRow from '@/components/ActionRow';
@@ -12,6 +12,7 @@ import { formatCents, formatCentsShort } from '@/utils/moneyUtils';
 import { describeRange } from '@apps/runway/utils/rangeText';
 import ItemRow from '@apps/runway/components/ItemRow';
 import BillShareView from '@apps/runway/components/BillShareView';
+import ItemPayShareView from '@apps/runway/components/ItemPayShareView';
 import CostLineSheet from '@apps/runway/components/CostLineSheet';
 import ItemSheet, {
   type ItemSheetProps,
@@ -181,8 +182,7 @@ function DraftLine({
         ),
         isStrong: false,
       };
-    if (isDayOnly && line.bill)
-      return { text: PAY_SHARE_WORDS.changedFor, isStrong: false };
+    if (isDayOnly) return { text: PAY_SHARE_WORDS.changedFor, isStrong: false };
     return { text: billShareShort ?? reason, isStrong: false };
   };
   const detail = getDetail();
@@ -285,7 +285,7 @@ function DraftLine({
           today,
           figureLabel: ITEM_SHEET_WORDS.fromThisDay,
           figure: amount,
-          fact: `${PRIORITY_LABELS[line.tier]} · ${isHidden && (pairingShort || shortText) ? NEEDS_LOOK_WORDS.short : (pairingShort ?? billShareShort ?? reason)}`,
+          fact: `${PRIORITY_LABELS[line.tier]} · ${isHidden && (pairingShort || shortText) ? NEEDS_LOOK_WORDS.short : (pairingShort ?? billShareShort ?? (isDayOnly ? PAY_SHARE_WORDS.changedFor : reason))}`,
           help:
             helpLines.length > 0 ? (
               <span className='block space-y-2'>
@@ -347,9 +347,25 @@ function DraftLine({
           onOpenFunds={onOpenFunds}
         />
       )}
-      {isOpen && !line.cost && sheetProps !== null && kind !== 'bill' && (
-        <ItemSheet {...sheetProps} />
-      )}
+      {isOpen &&
+        !line.cost &&
+        sheetProps !== null &&
+        (kind === 'envelope' || kind === 'goal') && (
+          <ItemLineSheet
+            line={line}
+            name={itemName || name}
+            kind={kind}
+            dayKey={dayKey}
+            sheetProps={sheetProps}
+            onOpenFunds={onOpenFunds}
+          />
+        )}
+      {isOpen &&
+        !line.cost &&
+        sheetProps !== null &&
+        kind !== 'bill' &&
+        kind !== 'envelope' &&
+        kind !== 'goal' && <ItemSheet {...sheetProps} />}
     </>
   );
 }
@@ -406,6 +422,60 @@ function BillLineSheet({
               }
             : undefined
       }
+    />
+  );
+}
+
+interface ItemLineSheetProps {
+  line: DraftLineData;
+  name: string;
+  kind: 'envelope' | 'goal';
+  dayKey: string;
+  sheetProps: ItemSheetProps;
+  onOpenFunds?: () => void;
+}
+
+/** An envelope's or goal's sheet from an income day, with a change to what this one pay puts in. */
+function ItemLineSheet({
+  line,
+  name,
+  kind,
+  dayKey,
+  sheetProps,
+  onOpenFunds,
+}: ItemLineSheetProps) {
+  if (line.pairing !== null) {
+    return (
+      <ItemSheet
+        {...sheetProps}
+        dayAction={
+          onOpenFunds && {
+            label: ITEM_SHEET_WORDS.funds,
+            subtitle: PAY_SHARE_WORDS.pairedSub(name),
+            onOpen: onOpenFunds,
+          }
+        }
+      />
+    );
+  }
+  return (
+    <ItemSheet
+      {...sheetProps}
+      quickChange={undefined}
+      dayAction={{
+        label: PAY_SHARE_WORDS.action,
+        icon: <CalendarDays />,
+        subtitle: PAY_SHARE_WORDS.itemActionSub,
+        renderView: ({ onBack, onClose }) => (
+          <ItemPayShareView
+            itemId={line.itemId}
+            kind={kind}
+            dayKey={dayKey}
+            onBack={onBack}
+            onClose={onClose}
+          />
+        ),
+      }}
     />
   );
 }

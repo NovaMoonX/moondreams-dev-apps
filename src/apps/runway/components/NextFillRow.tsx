@@ -6,6 +6,7 @@ import { afterBackLayersClose } from '@/hooks/useBackHistory';
 import { useValuesHidden } from '@/hooks/useValuesHidden';
 import { formatDateOrdinalUTC } from '@/utils/formatUtils';
 import { formatCents } from '@/utils/moneyUtils';
+import FullStrip from '@apps/runway/components/FullStrip';
 import NeedsALookRow from '@apps/runway/components/NeedsALookRow';
 import OverCoverStrip from '@apps/runway/components/OverCoverStrip';
 import { NEXT_FILL_WORDS } from '@apps/runway/constants';
@@ -25,6 +26,8 @@ interface NextFillRowProps {
   hasDoor: boolean;
   /** Offers to bring an envelope below zero back to $0 from Free to Spend. */
   canCover: boolean;
+  /** A yearly envelope's exact amount when it has no max; the strip shows once it already holds that much. */
+  stopAtCents: Cents | null;
 }
 
 /** An envelope's next income day as a door to it, said as when the envelope stops being over when it is below zero, with covering it now as a quiet choice under it. */
@@ -35,6 +38,7 @@ function NextFillRow({
   heldCents,
   hasDoor,
   canCover,
+  stopAtCents,
 }: NextFillRowProps) {
   const mask = useMaskedText();
   const { isHidden } = useValuesHidden();
@@ -46,7 +50,8 @@ function NextFillRow({
       : getNextFill(lookahead.steps, itemId);
   const isOver = heldCents < 0 && !isHidden;
   const hasStrip = isOver && canCover;
-  if (fill === null && !hasStrip)
+  const hasFull = stopAtCents !== null && !isHidden && heldCents >= stopAtCents;
+  if (fill === null && !hasStrip && !hasFull)
     return heldCents < 0 && isHidden && canCover ? <NeedsALookRow /> : null;
 
   const getWords = (on: number, cents: Cents) => {
@@ -111,6 +116,15 @@ function NextFillRow({
           <OverCoverStrip
             itemId={itemId}
             name={name}
+            heldCents={heldCents}
+            isAlone={fill === null}
+          />
+        )}
+        {hasFull && (
+          <FullStrip
+            itemId={itemId}
+            name={name}
+            amountCents={stopAtCents}
             heldCents={heldCents}
             isAlone={fill === null}
           />
