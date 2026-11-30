@@ -1566,6 +1566,7 @@ export const PAID_AMOUNT_WORDS = {
 } as const;
 
 export const BILL_WORDS = {
+  startsOn: (date: string) => `Starts\u00a0${date}`,
   payOnLine: (payOn: string, dueOn: string) =>
     `Pay\u00a0${payOn} · due\u00a0${dueOn}`,
   paid: 'Paid',

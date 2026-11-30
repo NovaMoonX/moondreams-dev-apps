@@ -40,6 +40,10 @@ import {
   usePlanTotals,
 } from '@apps/runway/hooks/useGroupFigures';
 import { todayAsUtcDate } from '@apps/runway/engine/dates';
+import type { BillPayment } from '@apps/runway/engine/demands';
+import { toMonthlyRange } from '@apps/runway/engine/groups';
+import { effectiveStance, pick } from '@apps/runway/engine/stance';
+import type { BillSealed, Stance } from '@apps/runway/types';
 import BillForm from '@apps/runway/forms/BillForm';
 import { describePlanTotal, isUndatedBill } from '@apps/runway/utils/billText';
 import { useDueCostRows } from '@apps/runway/hooks/useDueCostRows';
@@ -58,6 +62,26 @@ import {
 const ROWS_PER_CHUNK = 12;
 const TIP_MIN_ROWS = 3;
 const ESTIMATED_ROW_HEIGHT = 69;
+
+/** The figure a bill's row leads with (a usual month, or the payment when it has no regular beat), so rows sort by what they show. */
+const getRowFigureCents = (
+  bill: BillSealed,
+  payment: BillPayment | null,
+  stance: Stance,
+) => {
+  const cents =
+    payment && !payment.paid
+      ? payment.totalCents
+      : pick(
+          effectiveStance(stance, bill.stanceOverride),
+          bill.amount,
+          'expense',
+        );
+  return (
+    toMonthlyRange({ lowCents: cents, highCents: cents }, bill.timing.schedule)
+      ?.highCents ?? cents
+  );
+};
 
 function BillsScreen() {
   const today = todayAsUtcDate(useNow(60_000));
@@ -96,18 +120,21 @@ function BillsScreen() {
   const hasSearch = bills.length >= RUNWAY_SEARCH_THRESHOLD;
   const needle = hasSearch ? query.trim().toLowerCase() : '';
   const groupIds = new Set(groups.map(({ item }) => item.id));
-  const listed = bills.map(({ item, version }) => {
-    const payment =
-      (payments[item.id] ?? []).find((entry) => entry.dueOn >= today) ?? null;
-    const { groupId } = version.payload;
-    return {
-      item,
-      startsOn: version.effectiveFrom,
-      payload: version.payload,
-      payment,
-      groupId: groupId !== null && groupIds.has(groupId) ? groupId : null,
-    };
-  });
+  const listed = bills
+    .map(({ item, version }) => {
+      const payment =
+        (payments[item.id] ?? []).find((entry) => entry.dueOn >= today) ?? null;
+      const { groupId } = version.payload;
+      return {
+        item,
+        startsOn: version.effectiveFrom,
+        payload: version.payload,
+        payment,
+        groupId: groupId !== null && groupIds.has(groupId) ? groupId : null,
+        figureCents: getRowFigureCents(version.payload, payment, stance),
+      };
+    })
+    .sort((a, b) => b.figureCents - a.figureCents);
   const selection = usePlanSelection(
     'bills',
     listed.map(({ item }) => item.id),
@@ -186,12 +213,13 @@ function BillsScreen() {
             estimatedHeight={chunk.length * ESTIMATED_ROW_HEIGHT}
           >
             <ul className='divide-border divide-y'>
-              {chunk.map(({ item, payload, payment, groupId }) => (
+              {chunk.map(({ item, payload, payment, groupId, startsOn }) => (
                 <BillRow
                   key={item.id}
                   itemId={item.id}
                   bill={payload}
                   payment={payment}
+                  startsOn={startsOn}
                   planStance={stance}
                   today={today}
                   onOpen={() => setOpenBillId(item.id)}

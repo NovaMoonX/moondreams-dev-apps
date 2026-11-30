@@ -50,6 +50,8 @@ interface BillRowProps {
   payment: BillPayment | null;
   planStance: Stance;
   today: number;
+  /** The day the bill begins; a day after today leads its line with when it starts. */
+  startsOn?: number | null;
   /** A one-time bill in a group: the group's monthly total leaves it out, and its row says so. */
   isOutsideTotal?: boolean;
   /** Said in the row's one line in place of the due date. */
@@ -86,8 +88,11 @@ const getDueLine = (
   isUndated: boolean,
   today: number,
   isSavingUp: boolean,
+  startsOn: number | null,
 ) => {
   if (isUndated) return BILL_WORDS.needsDueDate;
+  if (startsOn !== null && startsOn > today)
+    return BILL_WORDS.startsOn(formatDateOrdinalUTC(startsOn));
   if (!payment) return 'No payment left';
   const date = describeDueDay(schedule, payment.dueOn, today);
   if (payment.paid)
@@ -107,6 +112,7 @@ function BillRow({
   payment,
   planStance,
   today,
+  startsOn = null,
   isOutsideTotal = false,
   detailOverride = null,
   figureKind = 'monthly',
@@ -138,6 +144,7 @@ function BillRow({
     isUndated,
     today,
     isSavingUp && monthly === null,
+    startsOn,
   );
   const isSelfPaying = useIsSelfPaying(
     itemId ?? '',
