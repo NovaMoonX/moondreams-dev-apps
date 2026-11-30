@@ -2948,7 +2948,7 @@ export const PURCHASE_COST_WORDS = {
   newCostUndoSummary: (cost: string, item: string) =>
     `Took ${cost} off ${item}; the charge that added it went back.`,
   newCostSent: (cost: string, item: string) =>
-    `Added ${cost} to ${item}\u00A0· marked paid`,
+    `Added ${cost} to ${item}\u00A0·\u00A0marked\u00A0paid`,
   chargeTitle: (cost: string) => `Pick the charge for ${cost}`,
   chargeSub: (due: string) => `The ${due} payment`,
   chargeEmpty: 'No charge from your bank yet that could be this one',
