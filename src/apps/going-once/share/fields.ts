@@ -1,6 +1,7 @@
 import type { ShareDecision } from '@/lib/connections/fieldDecisions';
 import type {
   Sale,
+  SaleHousehold,
   SaleEmailInvite,
   ItemPendingRecord,
   ItemSaleRecord,
@@ -21,6 +22,7 @@ const SALE_FIELDS = {
   buyerNote: 'shared',
   paymentMethods: 'shared',
   pickupDays: 'shared',
+  household: 'notUseful',
   currency: 'shared',
   timeZone: 'filter',
   ownerUid: 'notUseful',
@@ -37,6 +39,12 @@ const SALE_FIELDS = {
   createdAt: 'notUseful',
   lastEditedAt: 'shared',
 } satisfies Record<keyof Sale, ShareDecision>;
+
+const SALE_HOUSEHOLD_FIELDS = {
+  hasCats: 'notUseful',
+  hasDogs: 'notUseful',
+  isSmokeFree: 'notUseful',
+} satisfies Record<keyof SaleHousehold, ShareDecision>;
 
 const SALE_EMAIL_INVITE_FIELDS = {
   saleId: 'never',
@@ -94,6 +102,7 @@ const ITEM_FIELDS = {
   description: 'notUseful',
   brandModel: 'notUseful',
   size: 'notUseful',
+  category: 'notUseful',
   originalPriceCents: 'never',
   showOriginalPrice: 'notUseful',
   boughtFrom: 'never',
@@ -178,11 +187,13 @@ const BUNDLE_FIELDS = {
 
 const PERSON_SETTINGS_FIELDS = {
   inquiryPushOffSaleIds: 'notUseful',
+  householdDefaults: 'notUseful',
 } satisfies Record<keyof PersonSettings, ShareDecision>;
 
 /** What going-once lets Helm read, per stored field; an added, removed or renamed field fails the typecheck until it is decided here. */
 export const SHARE_FIELDS = {
   Sale: SALE_FIELDS,
+  SaleHousehold: SALE_HOUSEHOLD_FIELDS,
   SaleEmailInvite: SALE_EMAIL_INVITE_FIELDS,
   ItemPendingRecord: ITEM_PENDING_RECORD_FIELDS,
   ItemSaleRecord: ITEM_SALE_RECORD_FIELDS,

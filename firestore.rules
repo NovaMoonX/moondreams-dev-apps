@@ -630,8 +630,9 @@ service cloud.firestore {
 
     // A sale is read by the seller and co-sellers. Anyone signed in may start one while the `create-sales`
     // switch is open for them, as its seller and only member. The seller may change its name, pickup area, note for
-    // buyers and the list of ways buyers can pay (a list of at most 8; each word's length is the app's and the public
-    // page's to cap, since rules cannot loop); deleting is the `deleteSale` function's. People come and go by two narrow updates that touch only
+    // buyers, the list of ways buyers can pay (a list of at most 8; each word's length is the app's and the public
+    // page's to cap, since rules cannot loop) and its household answers (cats, dogs, smoke-free: each true, false or
+    // null, or the whole thing null; a new sale may carry them too); deleting is the `deleteSale` function's. People come and go by two narrow updates that touch only
     // `members`, `memberJoinedAt` and `lastEditedAt`: the seller removes a co-seller or a co-seller leaves, and someone
     // with a verified email the seller added joins as themselves, using up their invitation in the same commit.
     // The public link's two fields on the sale are written only by `changeSalePublicLink`, and `status`, `finishedAt`,
@@ -644,6 +645,15 @@ service cloud.firestore {
 
       function joinedAtOf(data) {
         return data.get('memberJoinedAt', {});
+      }
+
+      function isHouseholdValid(household) {
+        return household == null
+          || (household is map
+            && household.keys().hasOnly(['hasCats', 'hasDogs', 'isSmokeFree'])
+            && (household.get('hasCats', null) == null || household.get('hasCats', null) is bool)
+            && (household.get('hasDogs', null) == null || household.get('hasDogs', null) is bool)
+            && (household.get('isSmokeFree', null) == null || household.get('isSmokeFree', null) is bool));
       }
 
       function isMemberRemoval() {
@@ -704,6 +714,7 @@ service cloud.firestore {
         && request.resource.data.get('paymentMethods', []).size() <= 8
         && request.resource.data.get('pickupDays', []) is list
         && request.resource.data.get('pickupDays', []).size() <= 60
+        && isHouseholdValid(request.resource.data.get('household', null))
         && request.resource.data.get('publicLinkId', null) == null
         && request.resource.data.get('publicLinkChangedAt', null) == null
         && request.resource.data.get('status', 'OPEN') == 'OPEN'
@@ -713,7 +724,7 @@ service cloud.firestore {
         && request.resource.data.get('contactsClearedAt', null) == null;
       allow update: if (request.auth != null
           && request.auth.uid == resource.data.ownerUid
-          && changedKeys().hasOnly(['name', 'pickupArea', 'buyerNote', 'paymentMethods', 'pickupDays', 'lastEditedAt'])
+          && changedKeys().hasOnly(['name', 'pickupArea', 'buyerNote', 'paymentMethods', 'pickupDays', 'household', 'lastEditedAt'])
           && request.resource.data.name is string
           && request.resource.data.name.size() > 0
           && request.resource.data.name.size() <= 80
@@ -725,6 +736,7 @@ service cloud.firestore {
           && request.resource.data.get('paymentMethods', []).size() <= 8
           && request.resource.data.get('pickupDays', []) is list
           && request.resource.data.get('pickupDays', []).size() <= 60
+          && isHouseholdValid(request.resource.data.get('household', null))
           && request.resource.data.lastEditedAt is int)
         || isTimeZoneBackfill()
         || isMemberRemoval()
@@ -795,16 +807,26 @@ service cloud.firestore {
       allow delete: if isSaleMember(saleId);
     }
 
-    // A person's own settings (which sales' interest push they turned off) are read and written by them alone, and
-    // hold only that list. The push function reads them with the admin SDK. `pushBundles` (the push window's state)
+    // A person's own settings are read and written by them alone, and hold only the list of sales whose interest push
+    // they turned off and their household answers (the three keys of a sale's `household`, each true, false or null). The push function reads them with the admin SDK. `pushBundles` (the push window's state)
     // has no rule, so no client reads or writes it.
     match /apps/going-once/people/{uid} {
+      function isHouseholdValid(household) {
+        return household == null
+          || (household is map
+            && household.keys().hasOnly(['hasCats', 'hasDogs', 'isSmokeFree'])
+            && (household.get('hasCats', null) == null || household.get('hasCats', null) is bool)
+            && (household.get('hasDogs', null) == null || household.get('hasDogs', null) is bool)
+            && (household.get('isSmokeFree', null) == null || household.get('isSmokeFree', null) is bool));
+      }
+
       allow read: if request.auth != null && request.auth.uid == uid;
       allow create, update: if request.auth != null
         && request.auth.uid == uid
-        && request.resource.data.keys().hasOnly(['inquiryPushOffSaleIds'])
-        && request.resource.data.inquiryPushOffSaleIds is list
-        && request.resource.data.inquiryPushOffSaleIds.size() <= 200;
+        && request.resource.data.keys().hasOnly(['inquiryPushOffSaleIds', 'householdDefaults'])
+        && request.resource.data.get('inquiryPushOffSaleIds', []) is list
+        && request.resource.data.get('inquiryPushOffSaleIds', []).size() <= 200
+        && isHouseholdValid(request.resource.data.get('householdDefaults', null));
     }
 
     // An inquiry is written only by the server, so no client creates one. The sale's members read it, delete it,
