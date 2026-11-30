@@ -15,6 +15,7 @@ const PIXEL_RATIO = 2;
 const MAX_HEIGHT = Math.floor(16_000 / PIXEL_RATIO);
 const LOAD_WAIT_MS = 15_000;
 const DRAW_LIMIT_MS = 45_000;
+const QUEUE_LIMIT_MS = 50_000;
 const RESOURCE_WAIT_MS = 8_000;
 const MAX_RESOURCE_BYTES = 5 * 1024 * 1024;
 const LOADED_TYPES = new Set(['document', 'image', 'font', 'stylesheet']);
@@ -206,18 +207,26 @@ const launchBrowser = async () => {
     executablePath: await chromium.executablePath(),
     headless: true,
   });
-  browser.on('disconnected', () => {
-    browserStart = null;
-  });
   return browser;
 };
 
+/** The shared slot is cleared only while it still holds this browser, so a closing old one never orphans its replacement. */
 const openBrowser = () => {
-  browserStart ??= launchBrowser().catch((error: unknown) => {
-    browserStart = null;
-    throw error;
-  });
-  return browserStart;
+  if (browserStart) return browserStart;
+  const mine: Promise<Browser> = launchBrowser().then(
+    (browser) => {
+      browser.on('disconnected', () => {
+        if (browserStart === mine) browserStart = null;
+      });
+      return browser;
+    },
+    (error: unknown) => {
+      if (browserStart === mine) browserStart = null;
+      throw error;
+    },
+  );
+  browserStart = mine;
+  return mine;
 };
 
 async function draw(html: string): Promise<Buffer> {
@@ -274,7 +283,13 @@ const drawWithin = (html: string) => {
 
 /** A picture of an email's HTML as a phone's mail app shows it, its pictures loaded; null when it can't be drawn. One email is drawn at a time per instance. */
 export function renderEmailImage(html: string): Promise<Buffer | null> {
-  const run = queue.then(() => drawWithin(html));
+  const queuedAt = Date.now();
+  const run = queue.then(() => {
+    if (Date.now() - queuedAt > QUEUE_LIMIT_MS) {
+      throw new Error('waited too long for an earlier email');
+    }
+    return drawWithin(html);
+  });
   queue = run.catch(() => undefined);
   return run.catch((error: unknown) => {
     logger.warn('email.renderFailed', {

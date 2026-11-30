@@ -25,7 +25,8 @@ import { isHandForwarded } from './unwrapForwarded.js';
 /** The one secret every app's address shares, set as a Functions secret and on the email worker. */
 export const EMAIL_WEBHOOK_SECRET_NAME = 'EMAIL_WEBHOOK_SECRET';
 const SECRET_HEADER = 'x-app-email-secret';
-const MAX_BODY_BYTES = 500 * 1024;
+const MAX_BODY_BYTES = 6 * 1024 * 1024;
+const MAX_TEXT = 500 * 1024;
 const MAX_HTML_BYTES = 4 * 1024 * 1024;
 const DAY_MS = 86_400_000;
 
@@ -183,7 +184,7 @@ export function createEmailIngest(config: EmailIngestConfig) {
       return;
     }
     const html = asString(body.html, MAX_HTML_BYTES);
-    const text = asString(body.text, MAX_BODY_BYTES);
+    const text = asString(body.text, MAX_TEXT);
     const receivedAt =
       typeof body.receivedAt === 'number' &&
       Number.isFinite(body.receivedAt) &&
@@ -194,7 +195,9 @@ export function createEmailIngest(config: EmailIngestConfig) {
       to: asString(body.to, 320),
       from: asString(body.from, 320),
       subject: asString(body.subject, 1000),
-      text: withoutImageMarks(text.trim() !== '' ? text : htmlToText(html)),
+      text: withoutImageMarks(
+        text.trim() !== '' ? text : htmlToText(html.slice(0, MAX_TEXT)),
+      ),
       html,
       receivedAt,
       isDkimPassed: dkim === 'pass',

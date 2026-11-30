@@ -5,7 +5,7 @@ import {
   toPageHtml,
 } from '../../functions/src/email/renderEmailImage.ts';
 import { isPublicAddress } from '../../functions/src/linkMetadata/safeFetch.ts';
-import { withInlineImages } from '../../workers/email-router/index.js';
+import { toBody, withInlineImages } from '../../workers/email-router/index.js';
 
 assert.equal(
   isLoadAllowed('https://cdn.store.example/logo.png', 'image'),
@@ -75,3 +75,26 @@ assert.equal(
 );
 
 console.log('emailRender: ok');
+
+const bodySize = (body: string) => Buffer.byteLength(body);
+const logo = {
+  contentId: '<logo>',
+  mimeType: 'image/png',
+  content: 'A'.repeat(3_000_000),
+};
+const big = '<p>é</p>'.repeat(120_000) + '<img src="cid:logo">';
+const withPictures = toBody({ to: 'x' }, { html: big, attachments: [logo] });
+assert.ok(bodySize(withPictures) <= 5 * 1024 * 1024);
+assert.match(JSON.parse(withPictures).html, /data:image\/png/);
+const tooBig = toBody(
+  { to: 'x' },
+  { html: big, attachments: [{ ...logo, content: 'A'.repeat(5_000_000) }] },
+);
+assert.ok(bodySize(tooBig) <= 5 * 1024 * 1024);
+assert.equal(JSON.parse(tooBig).html, big);
+const huge = toBody(
+  { to: 'x' },
+  { html: 'ü'.repeat(4_000_000), attachments: [] },
+);
+assert.ok(bodySize(huge) <= 5 * 1024 * 1024);
+assert.equal(JSON.parse(huge).html.length, 200 * 1024);

@@ -2,7 +2,8 @@ import PostalMime from 'postal-mime';
 
 const MAX_BYTES = 5 * 1024 * 1024;
 const MAX_FIELD = 200 * 1024;
-const MAX_HTML = 4 * 1024 * 1024;
+/** Kept under the function's request cap, so the email is never bounced for its size. */
+const MAX_BODY = 5 * 1024 * 1024;
 const SHOWN_IMAGE = /^image\/(png|jpe?g|gif|webp)$/;
 const REJECTIONS = {
   403: 'Message not accepted',
@@ -73,12 +74,17 @@ export const withInlineImages = (html, attachments) => {
 
 const byteLength = (text) => new TextEncoder().encode(text).length;
 
-/** The HTML measured in bytes, since a body over the function's limit loses the whole email: the inlined pictures go first, then all but a readable slice. */
-const toHtml = (mail) => {
+/** The request body with the fullest HTML that fits: inline pictures written in, then without them, then a readable slice. */
+export const toBody = (fields, mail) => {
   const raw = mail.html ?? '';
-  const inlined = withInlineImages(raw, mail.attachments ?? []);
-  if (byteLength(inlined) <= MAX_HTML) return inlined;
-  return byteLength(raw) <= MAX_HTML ? raw : raw.slice(0, MAX_FIELD);
+  const choices = [
+    withInlineImages(raw, mail.attachments ?? []),
+    raw,
+    raw.slice(0, MAX_FIELD),
+  ];
+  const bodyFor = (html) => JSON.stringify({ ...fields, html });
+  const fitting = choices.find((html) => byteLength(bodyFor(html)) <= MAX_BODY);
+  return bodyFor(fitting ?? '');
 };
 
 export default {
@@ -102,19 +108,22 @@ export default {
           'content-type': 'application/json',
           'x-app-email-secret': route.secret,
         },
-        body: JSON.stringify({
-          to: message.to,
-          // The envelope sender is the forwarder's (a Gmail rule sends as postmaster@…google.com); the header From is the bank or store.
-          from: mail.from?.address || message.from,
-          subject: mail.subject ?? '',
-          text: (mail.text ?? '').slice(0, MAX_FIELD),
-          html: toHtml(mail),
-          messageId: mail.messageId ?? message.headers.get('message-id') ?? '',
-          spf: readResult(mail.headers, 'spf'),
-          dkim: readResult(mail.headers, 'dkim'),
-          dkimDomain: readDkimDomain(mail.headers),
-          receivedAt: Date.now(),
-        }),
+        body: toBody(
+          {
+            to: message.to,
+            // The envelope sender is the forwarder's (a Gmail rule sends as postmaster@…google.com); the header From is the bank or store.
+            from: mail.from?.address || message.from,
+            subject: mail.subject ?? '',
+            text: (mail.text ?? '').slice(0, MAX_FIELD),
+            messageId:
+              mail.messageId ?? message.headers.get('message-id') ?? '',
+            spf: readResult(mail.headers, 'spf'),
+            dkim: readResult(mail.headers, 'dkim'),
+            dkimDomain: readDkimDomain(mail.headers),
+            receivedAt: Date.now(),
+          },
+          mail,
+        ),
       });
       const reason = REJECTIONS[response.status];
       if (reason) message.setReject(reason);
