@@ -103,7 +103,12 @@ import {
   selectEnvelopes,
   selectGroups,
 } from '@apps/runway/store/selectors/runwaySelectors';
-import type { DateOnly, EnvelopeSealed, Priority } from '@apps/runway/types';
+import type {
+  DateOnly,
+  EnvelopeSealed,
+  FundingRule,
+  Priority,
+} from '@apps/runway/types';
 import { maskSummaries } from '@apps/runway/utils/maskSummaries';
 import { useMaskedText } from '@apps/runway/hooks/useMaskedText';
 import { useValuesHidden } from '@/hooks/useValuesHidden';
@@ -144,6 +149,8 @@ interface EnvelopeFormProps {
   title: string;
   /** The envelope to change; its saved values start the form and a save adds a version from a date. */
   editing?: { itemId: string; payload: EnvelopeSealed };
+  /** What the funding questions start from instead of the saved funding: an envelope nothing goes into starts again from what it last had. */
+  startFunding?: FundingRule;
   /** The income day whose screen opened the edit; "this income day" then means it. */
   presetDayKey?: string;
   /** The open event a change from here is part of when the form opens. */
@@ -229,6 +236,7 @@ function EnvelopeFormBody({
   onCancel,
   title,
   editing,
+  startFunding,
   presetDayKey,
   presetEventId,
   planAhead,
@@ -261,7 +269,10 @@ function EnvelopeFormBody({
   }));
   const [startData] = useState<EnvelopeFormData>(() =>
     editing
-      ? getEditingData(editing.payload)
+      ? {
+          ...getEditingData(editing.payload),
+          ...(startFunding ? toFundingForm(startFunding) : {}),
+        }
       : draft?.initial
         ? {
             ...getEditingData(draft.initial),
