@@ -82,6 +82,7 @@ import {
   getAvailableLabel,
   isListable,
 } from '@apps/going-once/utils/listing';
+import { splitCategory } from '@apps/going-once/utils/marketplaceCategory';
 import {
   getStatusFacts,
   getThingOffer,
@@ -224,6 +225,9 @@ const getPrivateRows = (item: Item): Row[] => {
             value: formatCentsShort(item.originalPriceCents),
           },
         ]),
+    ...(item.category === null
+      ? []
+      : [{ label: 'Category', value: splitCategory(item.category).name }]),
     ...(bought === '' ? [] : [{ label: 'Where you got it', value: bought }]),
   ];
 };
