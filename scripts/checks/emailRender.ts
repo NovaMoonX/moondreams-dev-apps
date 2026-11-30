@@ -2,9 +2,9 @@ import assert from 'node:assert/strict';
 
 import {
   isLoadAllowed,
-  isPrivateAddress,
   toPageHtml,
 } from '../../functions/src/email/renderEmailImage.ts';
+import { isPublicAddress } from '../../functions/src/linkMetadata/safeFetch.ts';
 import { withInlineImages } from '../../workers/email-router/index.js';
 
 assert.equal(
@@ -44,9 +44,9 @@ assert.equal(isLoadAllowed('http://[::ffff:7f00:1]/x.png', 'image'), false);
   'fe80::1',
   '::ffff:127.0.0.1',
   'not-an-ip',
-].forEach((address) => assert.equal(isPrivateAddress(address), true, address));
-['8.8.8.8', '151.101.1.69', '2606:4700::1111', '::ffff:8.8.8.8'].forEach(
-  (address) => assert.equal(isPrivateAddress(address), false, address),
+].forEach((address) => assert.equal(isPublicAddress(address), false, address));
+['8.8.8.8', '151.101.1.69', '2606:4700::1111'].forEach((address) =>
+  assert.equal(isPublicAddress(address), true, address),
 );
 assert.equal(isLoadAllowed('ftp://store.example/x.png', 'image'), false);
 

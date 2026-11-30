@@ -1,10 +1,12 @@
 import { lookup } from 'node:dns';
 import { request as httpRequest } from 'node:http';
 import { request as httpsRequest } from 'node:https';
-import { BlockList, isIP, type LookupFunction } from 'node:net';
+import { isIP, type LookupFunction } from 'node:net';
 
 import { logger } from 'firebase-functions';
 import type { Browser, HTTPRequest } from 'puppeteer-core';
+
+import { isPublicAddress } from '../linkMetadata/safeFetch.js';
 
 /** The width of a typical phone's screen in CSS pixels; an email is drawn as a phone's mail app draws it. */
 export const PHONE_WIDTH = 390;
@@ -16,39 +18,6 @@ const DRAW_LIMIT_MS = 45_000;
 const RESOURCE_WAIT_MS = 8_000;
 const MAX_RESOURCE_BYTES = 5 * 1024 * 1024;
 const LOADED_TYPES = new Set(['document', 'image', 'font', 'stylesheet']);
-
-const PRIVATE_RANGES = new BlockList();
-(
-  [
-    ['0.0.0.0', 8],
-    ['10.0.0.0', 8],
-    ['100.64.0.0', 10],
-    ['127.0.0.0', 8],
-    ['169.254.0.0', 16],
-    ['172.16.0.0', 12],
-    ['192.0.0.0', 24],
-    ['192.168.0.0', 16],
-    ['198.18.0.0', 15],
-    ['224.0.0.0', 3],
-  ] as const
-).forEach(([net, prefix]) => PRIVATE_RANGES.addSubnet(net, prefix, 'ipv4'));
-(
-  [
-    ['::', 127],
-    ['fc00::', 7],
-    ['fe80::', 10],
-    ['ff00::', 8],
-  ] as const
-).forEach(([net, prefix]) => PRIVATE_RANGES.addSubnet(net, prefix, 'ipv6'));
-
-/** True for an address on a private, loopback, link-local or otherwise non-public range, IPv4 written inside IPv6 included. */
-export function isPrivateAddress(address: string): boolean {
-  const mapped = /^::ffff:(\d+\.\d+\.\d+\.\d+)$/i.exec(address);
-  if (mapped) return PRIVATE_RANGES.check(mapped[1], 'ipv4');
-  const family = isIP(address);
-  if (family === 0) return true;
-  return PRIVATE_RANGES.check(address, family === 6 ? 'ipv6' : 'ipv4');
-}
 
 /** Only the page itself and the pictures, fonts and styles an email shows, from a named public host: no frames or calls, no address typed as numbers, no single-word host. */
 export function isLoadAllowed(url: string, resourceType: string): boolean {
@@ -75,7 +44,7 @@ const publicLookup: LookupFunction = (hostname, options, callback) => {
     const found = answers as unknown as { address: string; family: number }[];
     if (
       found.length === 0 ||
-      found.some((entry) => isPrivateAddress(entry.address))
+      found.some((entry) => !isPublicAddress(entry.address))
     ) {
       return callback(new Error('private address refused'), '', 0);
     }
