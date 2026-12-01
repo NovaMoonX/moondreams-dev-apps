@@ -54,6 +54,10 @@ import type { DockView } from '@apps/pinch/components/cooking/CookStepDock';
 import { useLastTimeNote } from '@apps/pinch/hooks/useLastTimeNote';
 import CookDictationCard from '@apps/pinch/components/cooking/CookDictationCard';
 import CookPepperAnswer from '@apps/pinch/components/cooking/CookPepperAnswer';
+import {
+  CookSettingsButton,
+  CookSettingsSheet,
+} from '@apps/pinch/components/cooking/CookSettings';
 import CookStopwatch from '@apps/pinch/components/cooking/CookStopwatch';
 import CookStepView, {
   type StepTimerSlot,
@@ -941,6 +945,7 @@ function CookingSession({
     Record<string, 'open' | 'closed'>
   >({});
   const [amountsOffAt, setAmountsOffAt] = useState<string | null>(null);
+  const [isSettingsOpen, setIsSettingsOpen] = useState(false);
   const isAllInSettled = useSettledFlag(
     amountsKey,
     stepRows.length > 0 && stepRows.every((row) => added[row.id]),
@@ -4056,13 +4061,9 @@ function CookingSession({
         title={isEditing ? editTitle : title}
         headerAction={
           isFinishShown || isEditing ? null : (
-            <div
-              className={join(
-                'flex items-center',
-                isPepperOn && voice.isSupported ? 'gap-3' : 'gap-1',
-              )}
-            >
+            <div className='flex items-center gap-3'>
               <CookStopwatch startedAt={clockStartedAt} />
+              <CookSettingsButton onOpen={() => setIsSettingsOpen(true)} />
               {voice.isSupported &&
                 (isPepperOn ? (
                   <PepperHeaderOrb voice={voice} state={pepperOrbState} />
@@ -4318,13 +4319,6 @@ function CookingSession({
                   }
                   ingredientExample={ingredientExample}
                   dishExample={dishExample}
-                  stepIngredients={{
-                    isOn: stepIngredients,
-                    onChange: (isOn) => {
-                      setAmountsOffAt(null);
-                      void saveSettings({ stepIngredients: isOn });
-                    },
-                  }}
                   className='[@media(max-height:500px)]:max-w-44 [@media(max-height:500px)]:shrink-0'
                 />
               )}
@@ -4547,6 +4541,18 @@ function CookingSession({
         <CookVoiceExplainer
           voice={voice}
           ingredientExample={ingredientExample}
+        />
+        <CookSettingsSheet
+          isOpen={isSettingsOpen}
+          onClose={() => setIsSettingsOpen(false)}
+          voice={voice}
+          stepIngredients={{
+            isOn: stepIngredients,
+            onChange: (isOn) => {
+              setAmountsOffAt(null);
+              void saveSettings({ stepIngredients: isOn });
+            },
+          }}
         />
       </Subview>
     </CookConversionContext.Provider>

@@ -3,7 +3,6 @@ import { join } from '@moondreamsdev/dreamer-ui/utils';
 import {
   Check,
   ChevronDown,
-  ChevronRight,
   Ear,
   Hand,
   Lock,
@@ -26,9 +25,7 @@ import AssistantOrb, {
 } from '@/components/AssistantOrb';
 import MicrophoneAccess from '@/components/MicrophoneAccess';
 import ModalFooterActions from '@/components/ModalFooterActions';
-import { NaturalVoiceOption } from '@/components/NaturalVoiceOption';
 import { PillGroup } from '@/components/PillGroup';
-import { ViewOptionSwitch } from '@/components/ViewOptions';
 import { useSheetHistory } from '@/hooks/useBackHistory';
 import { useIsGateOpen } from '@/hooks/useFeatureGates';
 import { useMicrophonePermission } from '@/hooks/useMicrophonePermission';
@@ -41,12 +38,8 @@ import {
   COOK_WAKE_PHRASE,
   COOK_WAKE_TIMER_GRACE_MS,
   COOK_WINDOW_MS,
-  PEPPER_LOOKS,
 } from '@apps/pinch/constants';
 import PepperFace from '@apps/pinch/components/cooking/PepperFace';
-import PepperLookView, {
-  PepperLookMark,
-} from '@apps/pinch/components/cooking/PepperLookView';
 import {
   CookTurnLogRow,
   CookTurnLogView,
@@ -375,25 +368,21 @@ interface CookVoiceSheetProps {
   ingredientExample: string;
   /** Another dish on the plate, for the "switch to" example; null for one recipe. */
   dishExample: string | null;
-  /** The saved switch for each step's ingredients under its words. */
-  stepIngredients: { isOn: boolean; onChange: (isOn: boolean) => void };
 }
 
-/** The sheet the status chip opens: how the mic listens (tap to talk, wait for the wake phrase, or stay open for fifteen minutes) with Read steps aloud and cooking mode's other switches, and what to say folded under them. */
+/** The sheet the status chip opens: how the mic listens (tap to talk, wait for the wake phrase, or stay open for fifteen minutes), and what to say folded under it. Cooking's switches live in its settings sheet, which opens with the voice off. */
 function CookVoiceSheet({
   voice,
   ingredientExample,
   dishExample,
-  stepIngredients,
 }: CookVoiceSheetProps) {
   const [isSayShown, setIsSayShown] = useState(false);
   const [isMoreShown, setIsMoreShown] = useState(false);
-  const [isLookShown, setIsLookShown] = useState(false);
   const [isLogShown, setIsLogShown] = useState(false);
   const doneRef = useRef<HTMLButtonElement>(null);
   const bodyRef = useRef<HTMLDivElement>(null);
   const keptScroll = useRef(0);
-  const isSwapped = isLookShown || isLogShown;
+  const isSwapped = isLogShown;
   useLayoutEffect(() => {
     const scroller = getScroller(bodyRef.current);
     if (scroller) scroller.scrollTop = isSwapped ? 0 : keptScroll.current;
@@ -405,7 +394,6 @@ function CookVoiceSheet({
   const close = () => {
     setIsSayShown(false);
     setIsMoreShown(false);
-    setIsLookShown(false);
     setIsLogShown(false);
     voice.closeSheet();
   };
@@ -546,18 +534,7 @@ function CookVoiceSheet({
     >
       {isSwapped && (
         <div className='text-left text-sm'>
-          {isLogShown ? (
-            <CookTurnLogView
-              voice={voice}
-              onBack={() => setIsLogShown(false)}
-            />
-          ) : (
-            <PepperLookView
-              look={voice.look}
-              onChoose={voice.setLook}
-              onBack={() => setIsLookShown(false)}
-            />
-          )}
+          <CookTurnLogView voice={voice} onBack={() => setIsLogShown(false)} />
         </div>
       )}
       <div
@@ -579,58 +556,7 @@ function CookVoiceSheet({
         <p className='text-muted-foreground text-xs'>
           {LISTEN_NOTES[selected]}
         </p>
-        <div className='border-border grid border-t [@media(max-height:500px)]:grid-cols-2 [@media(max-height:500px)]:gap-x-6'>
-          <ViewOptionSwitch
-            label='Read steps aloud'
-            description={
-              isPepperOn
-                ? 'Reads each step as it appears, while Pepper is on.'
-                : 'Reads each step as it appears, while the mic is on.'
-            }
-            checked={voice.isReadingAloud}
-            onCheckedChange={voice.setIsReadingAloud}
-          />
-          <ViewOptionSwitch
-            label='Read tips, notes and changes after each step'
-            description='Once a step has been read, pauses a moment, then reads what you wrote for it.'
-            checked={voice.isReadingNotes}
-            isDisabled={!voice.isReadingAloud}
-            onCheckedChange={voice.setIsReadingNotes}
-          />
-          <ViewOptionSwitch
-            label='Ingredients under each step'
-            description='What each step uses, ticked off as you go. Off, they stay behind Ingredients.'
-            checked={stepIngredients.isOn}
-            onCheckedChange={stepIngredients.onChange}
-          />
-          {isPepperOn && (
-            <Button
-              type='button'
-              variant='tertiary'
-              className='h-auto! min-h-0! w-full justify-between gap-3 px-0! py-3! text-left font-normal'
-              onClick={() => swapIn(() => setIsLookShown(true))}
-            >
-              <span className='min-w-0 flex-1'>
-                <span className='block text-sm font-medium'>Pepper’s look</span>
-                <span className='text-muted-foreground block text-xs'>
-                  {
-                    PEPPER_LOOKS.find((choice) => choice.value === voice.look)
-                      ?.label
-                  }
-                </span>
-              </span>
-              <PepperLookMark look={voice.look} className='size-7' />
-              <ChevronRight className='h-4 w-4 shrink-0' aria-hidden='true' />
-            </Button>
-          )}
-          <NaturalVoiceOption
-            voice={voice.natural}
-            intro={
-              isPepperOn
-                ? 'Pepper’s own voice does the talking. This one steps in when it can’t load.'
-                : undefined
-            }
-          />
+        <div className='border-border grid border-t'>
           <DisclosureLine
             label='What to say'
             isOpen={isSayShown}
