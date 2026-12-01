@@ -10,7 +10,7 @@ import { PURCHASE_COST_WORDS } from '@apps/runway/constants';
 interface CostPartChoiceSheetProps {
   /** The sentence that compares the charge with the cost; its amounts are masked here. */
   text: string;
-  /** What the cost comes to if this charge settles it, already masked. */
+  /** What the cost comes to if this charge settles it; masked here. */
   totalText: string;
   hasEarlier: boolean;
   onChoose: (isPart: boolean) => void;
@@ -52,7 +52,6 @@ function CostPartChoiceSheet({
             leading={tile(<Check className='h-5 w-5' />)}
             name={PURCHASE_COST_WORDS.partAll}
             detail={PURCHASE_COST_WORDS.partAllSub(totalText, hasEarlier)}
-            isPrivate={false}
             isAction
             onOpen={() => onChoose(false)}
             ariaLabel={`${PURCHASE_COST_WORDS.partAll}, ${PURCHASE_COST_WORDS.partAllSub(totalText, hasEarlier)}`}

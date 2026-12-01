@@ -419,9 +419,10 @@ export function useSendChargeToCost() {
           formatCents(purchase.amountCents),
           costName,
           formatCents(total),
-          cost.amount.lowCents !== cost.amount.highCents,
+          cost.amount.lowCents !== cost.amount.highCents &&
+            total + earlierCents === cost.amount.highCents,
         ),
-        mask(formatCents(earlierCents + purchase.amountCents)),
+        formatCents(earlierCents + purchase.amountCents),
         earlierCents > 0,
       );
     }

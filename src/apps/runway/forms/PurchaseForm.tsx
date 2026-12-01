@@ -939,7 +939,18 @@ function PurchaseFormBody({
                 isOnce,
                 isSettled: next.paid !== null,
                 leftCents: next.totalCents,
-                isRange: cost.amount.lowCents !== cost.amount.highCents,
+                isUpTo:
+                  cost.amount.lowCents !== cost.amount.highCents &&
+                  next.totalCents +
+                    payments
+                      .filter(
+                        (payment) =>
+                          payment.costId === cost.id &&
+                          payment.dueOn === next.dueOn &&
+                          payment.paid?.isPart,
+                      )
+                      .reduce((sum, payment) => sum + payment.totalCents, 0) ===
+                    cost.amount.highCents,
               },
             ];
       })
@@ -1852,7 +1863,7 @@ function PurchaseFormBody({
                       formatCents(amount),
                       chosenPay.name,
                       formatCents(chosenPay.leftCents),
-                      chosenPay.isRange,
+                      chosenPay.isUpTo,
                     ),
                   )}
                 </p>
