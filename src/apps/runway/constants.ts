@@ -2878,7 +2878,8 @@ export const COST_PAID_WORDS = {
   closedRow: (on: string) => `That’s everything\u00A0· ${on}`,
   closedTakeBackSub: (cost: string) => `${cost} opens again for more charges`,
   partsHead: (spent: string, count: number) =>
-    `${spent} spent so far\u00A0· ${count} ${count === 1 ? 'charge' : 'charges'}`,
+    `${spent} spent so far\u00A0· ${count}\u00A0${count === 1 ? 'charge' : 'charges'}`,
+  partsRow: (spent: string) => `${spent} so\u00A0far`,
   cameToHead: (paidOn: string) => `Done ${paidOn}`,
   paidSheetTitle: (cost: string) => `${cost} payment`,
   cameTo: 'What it came to',

@@ -344,11 +344,10 @@ function HorizonSheet({
     const parts = paidEntries.filter(({ isPart }) => isPart);
     const isOnce =
       horizon.costs.find(({ id }) => id === costId)?.schedule.kind === 'once';
-    const latest = paidEntries
-      .reduce<CostPaidEntry | null>(
-        (best, entry) => (best && best.paidOn >= entry.paidOn ? best : entry),
-        null,
-      );
+    const latest = paidEntries.reduce<CostPaidEntry | null>(
+      (best, entry) => (best && best.paidOn >= entry.paidOn ? best : entry),
+      null,
+    );
     if (!latest) return null;
     const entry =
       latest.mark === 'purchase'
@@ -371,7 +370,7 @@ function HorizonSheet({
       if (latest.mark === 'outside')
         return COST_PAID_WORDS.paidOutsideRow(paidOn);
       if (!isSettled && parts.length > 0)
-        return COST_PAID_WORDS.partsHead(formatCents(partsCents), parts.length);
+        return COST_PAID_WORDS.partsRow(formatCents(partsCents));
       // A settled row's figure is already what it came to.
       return isSettled
         ? COST_PAID_WORDS.paidHead(paidOn)

@@ -498,6 +498,13 @@ async function writeSeedHorizon(
             true,
             today - 2 * DAY_MS,
           ),
+          cost(
+            'seed-cost-packing',
+            'Packing supplies',
+            15_000,
+            25_000,
+            jan15 - 7 * DAY_MS,
+          ),
         ],
       },
     },
