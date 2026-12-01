@@ -245,6 +245,8 @@ export interface DayOverrideSealed {
   payloads: Record<string, EnvelopeSealed | GoalSealed>;
   /** What this income day puts toward a bill's payment, by bill id; a day written before it existed has none. */
   billCents: Record<string, Cents>;
+  /** What this income day sets aside for a Horizon item on top of what its costs ask, by item id; null or missing for a day written before it existed. */
+  horizonCents: Record<string, Cents> | null;
 }
 
 export interface IncomeDayDoc {

@@ -2,13 +2,15 @@ import { Mail } from 'lucide-react';
 
 import { formatDateOrdinalUTC } from '@/utils/formatUtils';
 import FallbackImage from '@/components/FallbackImage';
+import { useAppSelector } from '@/store';
 import { useValuesHidden } from '@/hooks/useValuesHidden';
 import { formatCents } from '@/utils/moneyUtils';
 import { EMAIL_WORDS } from '@apps/runway/components/emailWords';
-import { ITEM_VIEW_WORDS } from '@apps/runway/constants';
+import { ITEM_VIEW_WORDS, PURCHASE_COST_WORDS } from '@apps/runway/constants';
 import ItemBadge from '@apps/runway/components/ItemBadge';
 import ItemRow from '@apps/runway/components/ItemRow';
 import { useWaitingBank } from '@apps/runway/hooks/useEmailPurchases';
+import { selectLevel } from '@apps/runway/store/selectors/levelSelectors';
 import type { OpenPurchase } from '@apps/runway/types';
 import {
   describeEnvelopes,
@@ -55,6 +57,7 @@ function PurchaseRow({
 }: PurchaseRowProps) {
   const { isHidden } = useValuesHidden();
   const bank = useWaitingBank(purchase);
+  const level = useAppSelector(selectLevel);
   const nameOf = (envelopeId: string) =>
     looks.get(envelopeId)?.name ?? 'An envelope';
   const refund = isRefund(purchase);
@@ -95,6 +98,11 @@ function PurchaseRow({
     date,
     ...(paidWith ? [paidWith] : []),
     ...facts,
+    ...(level === 'link' &&
+    purchase.source === 'manual' &&
+    (purchase.costRef ?? null) !== null
+      ? [PURCHASE_COST_WORDS.waitingMark]
+      : []),
     ...extraFacts,
   ].join(' · ');
   const amount =

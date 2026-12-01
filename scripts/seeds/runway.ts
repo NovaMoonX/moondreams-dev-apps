@@ -2279,6 +2279,7 @@ async function writeSeedIncome(
     holdResolutions: { 'seed-envelope-trip': 'leaveShort' },
     payloads: {},
     billCents: {},
+    horizonCents: null,
   };
   const bonusDayId = toDayKey(ids.bonus, bonusDay);
   const overrideDoc: IncomeDayDoc = {
@@ -2648,6 +2649,7 @@ const EMPTY_SEED_OVERRIDE: DayOverrideSealed = {
   holdResolutions: {},
   payloads: {},
   billCents: {},
+  horizonCents: null,
 };
 
 /** Seven envelopes across Must, Should and Want, all three cadences, a percentage of the day and the rest, sealed the way the app seals them. */
