@@ -393,6 +393,9 @@ import {
   sumCostSpent,
   sumCountedShortCents,
   getHorizonPaceCents,
+  isPaymentSettled,
+  lessPaidParts,
+  sumCostParts,
   type CostPaidEntry,
 } from '../../src/apps/runway/engine/horizon.ts';
 import { formatDateRangeOrdinalUTC } from '../../src/apps/runway/utils/horizonText.ts';
@@ -8441,6 +8444,51 @@ const version = (
     'the plan has paid payments to carry',
   );
 
+  {
+    const last = closings.at(-1)!;
+    const withParts = {
+      ...last,
+      costPaid: {
+        ...last.costPaid,
+        partsItem: [
+          {
+            costId: 'gear',
+            dueOn: last.startDate,
+            amountCents: 24_000,
+            paidOn: last.startDate,
+            fromFreeCents: 0,
+            mark: 'purchase' as const,
+            purchaseId: 'p1',
+            moveId: 'm1',
+            fromGoalCents: 0,
+            goalId: null,
+            isPart: true,
+            closesParts: false,
+          },
+          {
+            costId: 'gear',
+            dueOn: last.startDate,
+            amountCents: 0,
+            paidOn: last.startDate,
+            fromFreeCents: 0,
+            mark: 'item' as const,
+            purchaseId: null,
+            moveId: 'm2',
+            fromGoalCents: 0,
+            goalId: null,
+            isPart: false,
+            closesParts: true,
+          },
+        ],
+      },
+    };
+    assert.deepEqual(
+      decodeClosing(last.month, encodeClosing(withParts)).costPaid.partsItem,
+      withParts.costPaid.partsItem,
+      'a closing keeps which marks are parts and which one said that’s everything',
+    );
+  }
+
   closings.forEach((state, index) => {
     const month = allMonths[index];
     assert.deepEqual(
@@ -13401,6 +13449,78 @@ const version = (
     listCostPayments(movers, jan15 - DAY_MS, 'conservative').length,
     0,
     'a cost after the horizon is not listed',
+  );
+  const partOf = (
+    amountCents: number,
+    paidOn: number,
+    extra: Partial<CostPaidEntry> = {},
+  ): CostPaidEntry => ({
+    costId: 'movers',
+    dueOn: jan15,
+    amountCents,
+    paidOn,
+    fromFreeCents: 0,
+    mark: 'purchase',
+    purchaseId: `p${paidOn}`,
+    moveId: `m${paidOn}`,
+    fromGoalCents: 0,
+    goalId: null,
+    isPart: true,
+    closesParts: false,
+    ...extra,
+  });
+  const second = partOf(20_000, jan15 - DAY_MS);
+  const first = partOf(30_000, jan15 - 3 * DAY_MS);
+  assert.deepEqual(
+    listCostPayments(movers, end, 'conservative', [second, first]),
+    [
+      { costId: 'movers', dueOn: jan15, totalCents: 30_000, paid: first },
+      { costId: 'movers', dueOn: jan15, totalCents: 20_000, paid: second },
+      { costId: 'movers', dueOn: jan15, totalCents: 30_000, paid: null },
+    ],
+    'charges paid in parts each list as paid, oldest first, and the rest still asks what the plan has left',
+  );
+  assert.equal(
+    listCostPayments(movers, end, 'conservative', [
+      first,
+      partOf(60_000, jan15),
+    ]).at(-1)?.totalCents,
+    0,
+    'parts past what was planned leave nothing to ask, never below zero',
+  );
+  const close = partOf(0, jan15, {
+    mark: 'item',
+    purchaseId: null,
+    isPart: false,
+    closesParts: true,
+  });
+  assert.deepEqual(
+    listCostPayments(movers, end, 'conservative', [first, close]).at(-1),
+    { costId: 'movers', dueOn: jan15, totalCents: 0, paid: close },
+    'that’s everything settles the payment at nothing more, so what was still planned stays with the event',
+  );
+  assert.deepEqual(
+    sumCostParts([first, second, close], 'movers', jan15),
+    { cents: 50_000, count: 2 },
+    'the parts add up without the mark that closed them',
+  );
+  assert.equal(
+    isPaymentSettled([first, second], 'movers', jan15),
+    false,
+    'parts alone never settle a payment',
+  );
+  assert.equal(
+    isPaymentSettled([first, close], 'movers', jan15),
+    true,
+    'the closing mark settles it',
+  );
+  assert.equal(
+    lessPaidParts({ costId: 'movers', dueOn: jan15, totalCents: 80_000 }, [
+      first,
+      second,
+    ]).totalCents,
+    30_000,
+    'a planner asks only what the parts left',
   );
   const storage = {
     ...movers,
