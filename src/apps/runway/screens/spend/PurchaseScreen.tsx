@@ -466,6 +466,11 @@ function PurchaseScreen({
           .payload ?? null);
   const paysCostName =
     paysHorizon?.costs.find(({ id }) => id === paysRef?.costId)?.name ?? null;
+  const isPaysPart =
+    paysRef !== null &&
+    (costMarks[paysRef.itemId] ?? []).some(
+      (entry) => entry.purchaseId === purchase.id && entry.isPart,
+    );
 
   const unmatchCharge = async () => {
     if (isBusy) return;
@@ -512,10 +517,15 @@ function PurchaseScreen({
             : null,
           costMark === null
             ? null
-            : PURCHASE_COST_WORDS.removeAlsoUnpays(
-                costMark.names.cost,
-                costMark.names.item,
-              ),
+            : costMark.paid?.isPart
+              ? PURCHASE_COST_WORDS.removeAlsoPart(
+                  costMark.names.cost,
+                  costMark.names.item,
+                )
+              : PURCHASE_COST_WORDS.removeAlsoUnpays(
+                  costMark.names.cost,
+                  costMark.names.item,
+                ),
           costMark?.finished?.horizon.state === 'finished'
             ? HORIZON_END_WORDS.opensAgain(costMark.finished.horizon.name)
             : null,
@@ -1015,7 +1025,11 @@ function PurchaseScreen({
                     paysCostName,
                     paysHorizon.name,
                   )}
-                  subtitle={PURCHASE_COST_WORDS.paysSub}
+                  subtitle={
+                    isPaysPart
+                      ? PURCHASE_COST_WORDS.partPaysSub
+                      : PURCHASE_COST_WORDS.paysSub
+                  }
                   onClick={() => setIsCostOpen(true)}
                 />
               )}

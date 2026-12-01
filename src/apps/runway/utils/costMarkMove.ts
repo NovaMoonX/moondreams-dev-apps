@@ -20,5 +20,6 @@ export function getMovedMark(
     purchaseId: to.purchaseId,
     fromGoalCents,
     goalId: paid.goalId,
+    isPart: paid.isPart ?? false,
   };
 }

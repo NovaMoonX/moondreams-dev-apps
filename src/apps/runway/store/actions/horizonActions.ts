@@ -229,6 +229,8 @@ export interface MarkCostPaidInput {
   goal: GoalPart | null;
   /** How many times this payment has been marked before, undone marks included. */
   marks: number;
+  /** "That's everything" on a payment charges paid in parts: amount zero, moving nothing. */
+  closesParts?: boolean;
 }
 
 /** The names a cost payment's History entries and toasts are written with. */
@@ -245,7 +247,7 @@ export type WrittenCostPaid = {
   moveId: string;
   itemId: string;
 } & CostPaidSealed &
-  Pick<CostPaidEntry, 'fromGoalCents' | 'goalId'>;
+  Pick<CostPaidEntry, 'fromGoalCents' | 'goalId' | 'isPart' | 'closesParts'>;
 
 const getGoalOf = (paid: WrittenCostPaid, names: CostPaidNames) =>
   paid.goalId !== null && paid.fromGoalCents > 0
@@ -319,6 +321,8 @@ export async function getCostPaidChange(
             fromGoalCents: paid.fromGoalCents,
             goalId: paid.goalId,
             goalName: names.goal ?? null,
+            isPart: paid.isPart,
+            closesParts: paid.closesParts,
           },
         },
       } satisfies ChangeSealed,
@@ -355,7 +359,8 @@ export async function getGoalPaidChange(
 
 /**
  * The id the next mark of one payment takes, past marks that were undone; null when a live mark already
- * holds the payment, which is how a second mark of it is refused.
+ * holds the payment, which is how a second mark of it is refused. A part (`skipsLive`) goes past live
+ * marks too, since a payment paid in parts holds several.
  */
 export async function findOpenCostMark(
   transaction: Transaction,
@@ -365,6 +370,7 @@ export async function findOpenCostMark(
   dueOn: DateOnly,
   marks: number,
   firstMark = marks,
+  skipsLive = false,
 ): Promise<string | null> {
   if (marks >= firstMark + MAX_MARK_PROBES) {
     throw new Error(
@@ -377,7 +383,7 @@ export async function findOpenCostMark(
   const undone = await transaction.get(
     planDoc(uid, 'moves', getUndoMoveId(id)),
   );
-  return undone.exists()
+  return undone.exists() || skipsLive
     ? findOpenCostMark(
         transaction,
         uid,
@@ -386,6 +392,7 @@ export async function findOpenCostMark(
         dueOn,
         marks + 1,
         firstMark,
+        skipsLive,
       )
     : null;
 }
@@ -402,17 +409,20 @@ export async function markCostPaid(
 ): Promise<WrittenCostPaid | null> {
   const goal = input.mark === 'outside' ? null : input.goal;
   const payload: CostPaidSealed &
-    Pick<CostPaidEntry, 'fromGoalCents' | 'goalId'> = {
-    costId: input.costId,
-    dueOn: input.dueOn,
-    amountCents: input.amountCents,
-    paidOn: input.paidOn,
-    fromFreeCents: input.mark === 'outside' ? 0 : input.fromFreeCents,
-    mark: input.mark,
-    purchaseId: null,
-    fromGoalCents: goal?.cents ?? 0,
-    goalId: goal?.goalId ?? null,
-  };
+    Pick<CostPaidEntry, 'fromGoalCents' | 'goalId' | 'isPart' | 'closesParts'> =
+    {
+      costId: input.costId,
+      dueOn: input.dueOn,
+      amountCents: input.amountCents,
+      paidOn: input.paidOn,
+      fromFreeCents: input.mark === 'outside' ? 0 : input.fromFreeCents,
+      mark: input.mark,
+      purchaseId: null,
+      fromGoalCents: goal?.cents ?? 0,
+      goalId: goal?.goalId ?? null,
+      isPart: false,
+      closesParts: input.closesParts ?? false,
+    };
   const sealed = await sealJson(payload, encryption);
   const written = await runHeldTransaction(uid, async (transaction) => {
     const plan = await transaction.get(doc(db, 'apps', 'runway', 'plans', uid));
@@ -472,6 +482,8 @@ export const sealCostUnmark = (
       purchaseId: paid.purchaseId,
       fromGoalCents: paid.fromGoalCents,
       goalId: paid.goalId,
+      isPart: paid.isPart,
+      closesParts: paid.closesParts,
     } satisfies CostPaidSealed,
     encryption,
   );

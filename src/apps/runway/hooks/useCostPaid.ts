@@ -371,6 +371,48 @@ export function useCostPaid({
     return true;
   };
 
+  /** "That's everything": settles a payment charges paid in parts at what they came to, moving no money, so what was still planned stays with the event. */
+  const closeParts = async (partsCents: Cents) => {
+    if (!payment || payment.paid || cost.isOutside) return false;
+    const done = await run(async (uid) => {
+      const encryption = await getRunwayEncryption(uid);
+      return inTurn(() =>
+        markCostPaid(uid, encryption, {
+          itemId,
+          itemName,
+          costId: cost.id,
+          costName: cost.name,
+          dueOn: payment.dueOn,
+          amountCents: 0,
+          fromFreeCents: 0,
+          goal: null,
+          paidOn: todayAsUtcDate(),
+          mark: 'item',
+          marks: countCostMarks(moves, itemId, cost.id, payment.dueOn),
+          closesParts: true,
+        }),
+      );
+    }, COST_PAID_WORDS.failed(cost.name));
+    if (done === null) return false;
+    const written = done.value;
+    if (written === null) {
+      addToast({ title: COST_PAID_WORDS.alreadyPaid(cost.name), type: 'info' });
+      return true;
+    }
+    addToast({
+      title: mask(
+        COST_PAID_WORDS.closedParts(cost.name, formatCents(partsCents)),
+      ),
+      type: 'success',
+      duration: UNDO_WINDOW_MS,
+      action: {
+        label: ITEM_SHEET_R2_WORDS.undo,
+        onClick: () => void takeBack(written),
+      },
+    });
+    return true;
+  };
+
   const undo = async () => (payment?.paid ? takeBack(payment.paid) : false);
 
   /** What the amount sheet reads for a cost whose price varies; the money left over stays with the event. */
@@ -402,6 +444,7 @@ export function useCostPaid({
     needsAmount,
     isBusy,
     mark: markPaid,
+    closeParts,
     undo,
     takeBack,
     toAmountPayment,
