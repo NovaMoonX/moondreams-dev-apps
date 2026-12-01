@@ -23,6 +23,7 @@ import type {
 import type {
   BillFundedBy,
   Cents,
+  DateOnly,
   FundingRule,
   MoneyRange,
   Priority,
@@ -334,3 +335,34 @@ export const describePayOnDay = (payOnDay: number | null | undefined) =>
       : FORM_FLOW_WORDS.payOnDaySummary(toDayOrdinal(payOnDay));
 
 export { describeBillRepeat, describeEveryMonths };
+
+const addMonthsUTC = (day: DateOnly, months: number) => {
+  const date = new Date(day);
+  return Date.UTC(
+    date.getUTCFullYear(),
+    date.getUTCMonth() + months,
+    date.getUTCDate(),
+  );
+};
+
+const WEEK_MS = 7 * 86_400_000;
+
+const getOneRepeatAhead = (schedule: Schedule, today: DateOnly) => {
+  if (schedule.kind === 'weekly') return today + WEEK_MS;
+  if (schedule.kind === 'everyOtherWeek') return today + 2 * WEEK_MS;
+  if (schedule.kind === 'monthly' || schedule.kind === 'twiceMonthly')
+    return addMonthsUTC(today, 1);
+  const months = getIntervalMonths(schedule);
+  return months === null ? null : addMonthsUTC(today, months);
+};
+
+/** A repeating bill's first payment day when it is further off than one repeat, so the bill reads as planned rather than ongoing; null otherwise. */
+export const getPlannedStart = (
+  schedule: Schedule,
+  today: DateOnly,
+): DateOnly | null => {
+  const { anchor } = schedule;
+  if (anchor === null || anchor <= today) return null;
+  const bound = getOneRepeatAhead(schedule, today);
+  return bound !== null && anchor > bound ? anchor : null;
+};

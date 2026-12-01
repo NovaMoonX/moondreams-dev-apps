@@ -52,7 +52,11 @@ import { toMonthlyRange } from '@apps/runway/engine/groups';
 import { effectiveStance, pick } from '@apps/runway/engine/stance';
 import type { BillSealed, Stance } from '@apps/runway/types';
 import BillForm from '@apps/runway/forms/BillForm';
-import { describePlanTotal, isUndatedBill } from '@apps/runway/utils/billText';
+import {
+  describePlanTotal,
+  getPlannedStart,
+  isUndatedBill,
+} from '@apps/runway/utils/billText';
 import { useDueCostRows } from '@apps/runway/hooks/useDueCostRows';
 import { useRunwayUrlState } from '@apps/runway/useRunwayUrlState';
 import GroupSheet from '@apps/runway/forms/GroupSheet';
@@ -158,7 +162,10 @@ function BillsScreen() {
       const { groupId } = version.payload;
       return {
         item,
-        startsOn: version.effectiveFrom,
+        startsOn: Math.max(
+          version.effectiveFrom,
+          getPlannedStart(version.payload.timing.schedule, today) ?? 0,
+        ),
         comingLine: getComingLine(item.id, item.endedAt ?? null),
         payload: version.payload,
         payment,
@@ -189,13 +196,19 @@ function BillsScreen() {
   );
   const visible = listed.filter(isShown);
   const figuresByGroup = useGroupFigures(today, dial);
+  const getGroupCents = (groupId: string) =>
+    listed
+      .filter((entry) => entry.groupId === groupId)
+      .reduce((sum, { figureCents }) => sum + figureCents, 0);
   const sections = figuresByGroup
     .map((figures) => ({
       figures,
+      cents: getGroupCents(figures.id),
       rows: listed
         .filter((entry) => entry.groupId === figures.id)
         .filter(isShown),
     }))
+    .sort((a, b) => b.cents - a.cents)
     .filter(
       ({ figures, rows }) =>
         rows.length > 0 ||
