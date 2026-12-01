@@ -15,6 +15,7 @@ import { formatDateOrdinalUTC } from '@/utils/formatUtils';
 import { formatCents } from '@/utils/moneyUtils';
 import { MaskedText } from '@apps/runway/components/MaskedText';
 import {
+  BILL_WORDS,
   GOAL_TRACK_WORDS,
   GROUP_WORDS,
   RUNWAY_SEARCH_THRESHOLD,
@@ -98,11 +99,13 @@ function GoalsScreen() {
   const needle = hasSearch ? query.trim().toLowerCase() : '';
   const trackedGoals = paces.filter(({ track }) => track !== null);
   const behindGoals = trackedGoals.filter(({ track }) => track === 'behind');
-  const visible = paces.filter(({ payload }) =>
-    `${payload.name} ${payload.targetDate === null ? '' : formatDateOrdinalUTC(payload.targetDate)}`
-      .toLowerCase()
-      .includes(needle),
-  );
+  const visible = paces
+    .filter(({ payload }) =>
+      `${payload.name} ${payload.targetDate === null ? '' : formatDateOrdinalUTC(payload.targetDate)}`
+        .toLowerCase()
+        .includes(needle),
+    )
+    .sort((a, b) => b.payload.targetCents - a.payload.targetCents);
 
   const groupIds = new Set(figuresByGroup.map(({ id }) => id));
   const sections = figuresByGroup
@@ -115,6 +118,16 @@ function GoalsScreen() {
     ({ payload }) => payload.groupId === null || !groupIds.has(payload.groupId),
   );
 
+  const startsOnById = new Map(
+    goals.map(({ item, version }) => [item.id, version.effectiveFrom]),
+  );
+  const getStartsLine = (id: string) => {
+    const startsOn = startsOnById.get(id) ?? null;
+    return startsOn !== null && startsOn > today
+      ? BILL_WORDS.startsOn(formatDateOrdinalUTC(startsOn))
+      : null;
+  };
+
   const getList = (rows: typeof visible) => (
     <ul className='border-border divide-border bg-card divide-y rounded-2xl border'>
       {rows.map(({ item, payload, pace, paceDial }) => (
@@ -125,6 +138,7 @@ function GoalsScreen() {
           pace={pace}
           paceDial={paceDial}
           heldCents={heldByItem[item.id] ?? 0}
+          detailLead={getStartsLine(item.id)}
           request={openItem?.itemId === item.id ? openItem : null}
           onRequestDone={() => {
             const returnTo = openItem?.returnTo ?? null;
