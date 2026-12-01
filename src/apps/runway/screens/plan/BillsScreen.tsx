@@ -108,11 +108,25 @@ function BillsScreen() {
   const payments = useAppSelector((state) => selectBillPayments(state, today));
   const stance = useAppSelector(selectStance);
   const versions = useAppSelector((state) => state.runway.versions);
+  const billIds = new Set(bills.map(({ item }) => item.id));
+  const versionsByBill = versions
+    .filter((version) => billIds.has(version.itemId))
+    .reduce<Map<string, typeof versions>>(
+      (byId, version) =>
+        byId.set(version.itemId, [
+          ...(byId.get(version.itemId) ?? []),
+          version,
+        ]),
+      new Map(),
+    );
   const cardNamer = getCardNamer(useAppSelector(selectAllCards));
   const getComingLine = (itemId: string, endedAt: number | null) => {
-    const coming = listComingChanges(versions, itemId, today, endedAt).find(
-      (change) => change.kind !== 'start',
-    );
+    const coming = listComingChanges(
+      versionsByBill.get(itemId) ?? [],
+      itemId,
+      today,
+      endedAt,
+    ).find((change) => change.kind !== 'start');
     return coming
       ? describeComingHeadline(toPlanChange(coming), cardNamer)
       : null;

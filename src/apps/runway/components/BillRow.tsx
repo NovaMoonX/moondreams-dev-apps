@@ -197,20 +197,20 @@ function BillRow({
       ? joinPaymentAndState(monthly.payment, stateLine)
       : stateLine;
   const dueLine = comingLine ? `${baseLine} · ${comingLine}` : baseLine;
+  const shownLine =
+    detailOverride ??
+    (payer === null ? dueLine : AUTO_PAY_WORDS.dueLinePayer(dueLine, payer));
 
   return (
     <ItemRow
       name={bill.name}
       emoji={emoji}
-      detail={
-        detailOverride ??
-        (payer === null ? dueLine : AUTO_PAY_WORDS.dueLinePayer(dueLine, payer))
-      }
+      detail={shownLine}
       isDetailWarning={isUndated && detailOverride === null}
       detailLead={detailLead}
       figure={amount}
       figureWord={figureWord}
-      ariaLabel={`${bill.name}, ${amount}${figureWord ? ` ${figureWord}` : ''}. ${detailLead ? `${detailLead.text}. ` : ''}${dueLine}. Open`}
+      ariaLabel={`${bill.name}, ${amount}${figureWord ? ` ${figureWord}` : ''}. ${detailLead ? `${detailLead.text}. ` : ''}${shownLine}. Open`}
       onOpen={reorder ? undefined : onOpen}
       reorder={reorder}
       isHighlighted={isHighlighted}
