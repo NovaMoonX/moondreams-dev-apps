@@ -53,7 +53,14 @@ function ChargeCostPickSheet({
   onNewCost,
   onClose,
 }: ChargeCostPickSheetProps) {
-  const payments = rankCostPayments(purchase, useUnpaidCostPayments(itemId));
+  const offered = useUnpaidCostPayments(itemId);
+  const payments = [
+    ...rankCostPayments(
+      purchase,
+      offered.filter(({ isSettled }) => !isSettled),
+    ),
+    ...offered.filter(({ isSettled }) => isSettled),
+  ];
 
   return (
     <FormSheet
@@ -73,12 +80,22 @@ function ChargeCostPickSheet({
             <ItemRow
               key={`${payment.costId}|${payment.dueOn}`}
               name={payment.costName}
-              detail={formatDateOrdinalUTC(payment.dueOn)}
-              figure={formatCents(payment.totalCents)}
+              detail={
+                payment.isSettled || payment.soFarCents > 0
+                  ? PURCHASE_COST_WORDS.addToIt(formatCents(payment.soFarCents))
+                  : formatDateOrdinalUTC(payment.dueOn)
+              }
+              figure={
+                payment.isSettled ? undefined : formatCents(payment.totalCents)
+              }
               figureWord={
-                payment.totalCents === purchase.amountCents
-                  ? AUTO_PAY_WORDS.pickSameAmount
-                  : null
+                payment.isSettled
+                  ? null
+                  : payment.totalCents === purchase.amountCents
+                    ? AUTO_PAY_WORDS.pickSameAmount
+                    : payment.soFarCents > 0
+                      ? PURCHASE_COST_WORDS.leftWord
+                      : null
               }
               isAction
               onOpen={() =>

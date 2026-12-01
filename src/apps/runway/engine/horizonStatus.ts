@@ -7,6 +7,7 @@ import {
   type CostPaidEntry,
   listHorizonPayments,
   planHorizon,
+  sumCostParts,
 } from './horizon';
 import type { GoalCover } from './horizonGoal';
 import type { HorizonSealed, Stance } from '@apps/runway/types';
@@ -55,18 +56,23 @@ export function getHorizonStatus(
     plan,
     stage: getHorizonStage(horizon, today, stance, paid),
     /** A cost pays more than once in the year ahead, so the totals count that year. */
-    hasRepeats: payments.some(
-      ({ costId }, index) =>
-        payments.findIndex((payment) => payment.costId === costId) !== index,
+    hasRepeats: payments.some(({ costId, dueOn }) =>
+      payments.some(
+        (payment) => payment.costId === costId && payment.dueOn !== dueOn,
+      ),
     ),
     plannedCents: planned.reduce((sum, { totalCents }) => sum + totalCents, 0),
     plannedHighCents: planned.reduce(
-      (sum, { costId, totalCents, paid: mark }) =>
+      (sum, { costId, dueOn, totalCents, paid: mark }) =>
         sum +
         (mark
           ? totalCents
-          : (horizon.costs.find(({ id }) => id === costId)?.amount.highCents ??
-            0)),
+          : Math.max(
+              0,
+              (horizon.costs.find(({ id }) => id === costId)?.amount
+                .highCents ?? 0) -
+                sumCostParts(paid, costId, dueOn).cents,
+            )),
       0,
     ),
     isPlannedRange: planned.some(({ costId, paid: mark }) => {

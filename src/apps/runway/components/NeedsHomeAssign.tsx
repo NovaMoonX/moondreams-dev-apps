@@ -104,7 +104,8 @@ function NeedsHomeAssign({
     effect: PickEffect;
   } | null>(null);
   const moveShortfall = useShortfallMove();
-  const [sendToCost, sendFailure, sendAsNewCost] = useSendChargeToCost();
+  const [sendToCost, sendFailure, sendAsNewCost, partChoice] =
+    useSendChargeToCost();
   const horizons = useAppSelector((state) => selectHorizonItems(state, today));
   const costPayments = useAppSelector((state) =>
     selectCostPayments(state, today),
@@ -186,16 +187,18 @@ function NeedsHomeAssign({
 
   const sendToHorizon = (itemId: string) => {
     if (!user || busyId !== null) return;
-    const hasUnpaidCost = (costPayments[itemId] ?? []).some(
-      (payment) =>
-        payment.paid === null &&
-        horizons
-          .find(({ item }) => item.id === itemId)
-          ?.version.payload.costs.some(
-            (cost) => cost.id === payment.costId && !cost.isOutside,
-          ),
+    const costs =
+      horizons.find(({ item }) => item.id === itemId)?.version.payload.costs ??
+      [];
+    const hasOfferedCost = (costPayments[itemId] ?? []).some((payment) =>
+      costs.some(
+        (cost) =>
+          cost.id === payment.costId &&
+          !cost.isOutside &&
+          (payment.paid === null || cost.schedule.kind === 'once'),
+      ),
     );
-    if (hasUnpaidCost || canAddCost(itemId)) {
+    if (hasOfferedCost || canAddCost(itemId)) {
       setError(null);
       setCostFor(itemId);
       return;
@@ -464,6 +467,7 @@ function NeedsHomeAssign({
           onClose={() => setIsPicking(false)}
         />
       )}
+      {partChoice}
       {costFor !== null && (
         <ChargeCostPickSheet
           purchase={purchase}

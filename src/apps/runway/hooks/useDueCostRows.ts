@@ -11,6 +11,8 @@ export interface DueCostEntry {
   entry: Lookahead['dueCosts'][number];
   cost: HorizonCost;
   payment: CostPayment;
+  /** What charges paid in parts came to so far; zero when it has none. */
+  partsCents: number;
   emoji: string | null;
 }
 
@@ -28,11 +30,23 @@ export function useDueCostRows(
     const cost = horizon?.version.payload.costs.find(
       ({ id }) => id === entry.costId,
     );
-    const payment = (costPayments[entry.itemId] ?? []).find(
+    const ofPayment = (costPayments[entry.itemId] ?? []).filter(
       ({ costId, dueOn }) => costId === entry.costId && dueOn === entry.dueOn,
     );
+    const payment = ofPayment.find(({ paid }) => !paid?.isPart);
+    const partsCents = ofPayment
+      .filter(({ paid }) => paid?.isPart)
+      .reduce((sum, part) => sum + part.totalCents, 0);
     return horizon && cost && payment && payment.paid === null
-      ? [{ entry, cost, payment, emoji: horizon.version.payload.emoji }]
+      ? [
+          {
+            entry,
+            cost,
+            payment,
+            partsCents,
+            emoji: horizon.version.payload.emoji,
+          },
+        ]
       : [];
   });
 }

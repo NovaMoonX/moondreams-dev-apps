@@ -650,7 +650,8 @@ export const HORIZON_WORDS = {
   putPayTakeOff: 'Take it off this pay',
   putPayTakeOffSub: (name: string) =>
     `${name} stops getting extra from this pay`,
-  putPayComingPart: (amount: string, date: string) => `${amount} \u00B7 ${date}`,
+  putPayComingPart: (amount: string, date: string) =>
+    `${amount} \u00B7 ${date}`,
   putPayFact: (parts: string) => `From pays: ${parts}`,
   putPaySummary: (item: string, cents: string, date: string) =>
     `${item}: the ${date} pay puts ${cents} toward it, on top of its costs.`,
@@ -2883,6 +2884,16 @@ export const COST_PAID_WORDS = {
     isOutside
       ? `Paid ${paidOn}\u00A0· outside\u00A0the\u00A0plan`
       : `Paid ${paidOn}`,
+  closedParts: (cost: string, amount: string) => `${cost} is done at ${amount}`,
+  closeRow: 'That’s everything',
+  closeSub: (cost: string, spent: string, item: string) =>
+    `${cost} came to ${spent}; what’s left stays with ${item}`,
+  closedRow: (on: string) => `That’s everything\u00A0· ${on}`,
+  closedTakeBackSub: (cost: string) => `${cost} opens again for more charges`,
+  partsHead: (spent: string, count: number) =>
+    `${spent} spent so far\u00A0· ${count}\u00A0${count === 1 ? 'charge' : 'charges'}`,
+  partsRow: (spent: string) => `${spent} so\u00A0far`,
+  cameToHead: (paidOn: string) => `Done ${paidOn}`,
   paidSheetTitle: (cost: string) => `${cost} payment`,
   cameTo: 'What it came to',
   fromItem: (item: string, amount: string) => `${amount} from ${item}`,
@@ -2933,9 +2944,13 @@ export const PURCHASE_COST_WORDS = {
   needsPaidBy: 'Pick how you paid to add this.',
   noPurchase: 'No purchase',
   paysSub: 'Paid by this purchase',
+  partPaysSub: 'One of the charges that pay it',
+  removeAlsoPart: (cost: string, item: string) =>
+    `It was one of the charges paying ${cost} on ${item}, and comes off what’s counted so far.`,
   stays: (item: string) => `It stays on ${item}`,
   noneHint: (item: string) => `Lowers what ${item} has left; pays no cost`,
   pickHint: (cost: string) => `Marks ${cost} paid`,
+  partHint: (cost: string) => `Adds to ${cost}`,
   paysFact: (cost: string, item: string) => `${cost}\u00A0on ${item}`,
   paysRow: (cost: string, item: string) => `${cost}\u00A0on ${item}`,
   lockedEnvelope: (cost: string, item: string) =>
@@ -2979,6 +2994,26 @@ export const PURCHASE_COST_WORDS = {
     `This charge is ${charge}; ${cost} is ${total}.`,
   differentConfirm: (charge: string) => `Mark paid at ${charge}`,
   differentCancel: 'Pick another',
+  partTitle: 'Is that all of it?',
+  partText: (charge: string, cost: string, left: string, isUpTo: boolean) =>
+    `This charge is ${charge}; ${cost} has ${isUpTo ? 'up to ' : ''}${left} left to pay.`,
+  partAll: 'That’s all of it',
+  partAllSub: (total: string, hasEarlier: boolean) =>
+    `Marks it paid at ${total}${hasEarlier ? ' in all' : ''}`,
+  needsPart: 'Say whether that’s all of it',
+  partMore: 'More charges to come',
+  partMoreSub: 'Stays open for the rest',
+  partLabel: 'All of it?',
+  partSummaryAll: 'All of it',
+  partSummaryMore: 'More to come',
+  /** Under a cost's figure once some of it is paid: the figure is what is left. */
+  leftWord: 'left',
+  addToIt: (soFar: string) => `Add to it\u00A0· ${soFar} so far`,
+  addToItPick: (cost: string) => `${cost}\u00A0· add to it`,
+  partSent: (item: string, cost: string) =>
+    `Sent to ${item}\u00A0· added to ${cost}`,
+  partAdded: (cost: string, amount: string, item: string) =>
+    `Added ${amount} to ${cost} on ${item}`,
   waitingForBank: 'Waiting for your bank’s charge',
   addedWaiting: (cost: string, amount: string, item: string) =>
     `Added ${cost}, ${amount} from ${item}, waiting for your bank’s charge`,

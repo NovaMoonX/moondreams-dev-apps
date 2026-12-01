@@ -135,6 +135,8 @@ export function collectCostPaid(
       ...move.payload,
       fromGoalCents: move.payload.fromGoalCents ?? 0,
       goalId: move.payload.goalId ?? null,
+      isPart: move.payload.isPart ?? false,
+      closesParts: move.payload.closesParts ?? false,
     });
     return acc;
   }, {});
