@@ -4065,7 +4065,7 @@ function CookingSession({
         headerAction={
           isFinishShown || isEditing ? null : (
             <div className='flex items-center gap-3'>
-              <span className='max-[359px]:hidden'>
+              <span className='max-sm:hidden'>
                 <CookStopwatch startedAt={clockStartedAt} />
               </span>
               <CookSettingsButton onOpen={() => setIsSettingsOpen(true)} />

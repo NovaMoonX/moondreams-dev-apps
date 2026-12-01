@@ -3,7 +3,6 @@ import { join } from '@moondreamsdev/dreamer-ui/utils';
 import {
   Check,
   ChevronDown,
-  ChevronRight,
   Ear,
   Hand,
   Lock,
@@ -21,6 +20,7 @@ import {
   type RefObject,
 } from 'react';
 
+import EntryTile from '@/components/EntryTile';
 import LatestWordsLine from '@/components/LatestWordsLine';
 import AssistantOrb, {
   type AssistantOrbState,
@@ -562,26 +562,6 @@ function CookVoiceSheet({
           {LISTEN_NOTES[selected]}
         </p>
         <div className='border-border grid border-t'>
-          <Button
-            type='button'
-            variant='tertiary'
-            className='h-auto! min-h-0! w-full justify-between gap-3 px-0! py-3! text-left font-normal'
-            onClick={() => {
-              close();
-              onOpenSettings();
-            }}
-          >
-            <span className='min-w-0 flex-1'>
-              <span className='block text-sm font-medium'>
-                Cooking settings
-              </span>
-              <span className='text-muted-foreground block text-xs'>
-                Read steps aloud, the voice and more
-              </span>
-            </span>
-            <Settings className='h-4 w-4 shrink-0' aria-hidden='true' />
-            <ChevronRight className='h-4 w-4 shrink-0' aria-hidden='true' />
-          </Button>
           <DisclosureLine
             label='What to say'
             isOpen={isSayShown}
@@ -622,6 +602,15 @@ function CookVoiceSheet({
             )}
           </>
         )}
+        <EntryTile
+          icon={<Settings className='size-4' aria-hidden='true' />}
+          label='Cooking settings'
+          status='Read steps aloud, the voice and more'
+          onClick={() => {
+            close();
+            onOpenSettings();
+          }}
+        />
         <CookTurnLogRow onOpen={() => swapIn(() => setIsLogShown(true))} />
         <div
           className={join(
