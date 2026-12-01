@@ -2944,6 +2944,9 @@ export const PURCHASE_COST_WORDS = {
   needsPaidBy: 'Pick how you paid to add this.',
   noPurchase: 'No purchase',
   paysSub: 'Paid by this purchase',
+  partPaysSub: 'One of the charges that pay it',
+  removeAlsoPart: (cost: string, item: string) =>
+    `It was one of the charges paying ${cost} on ${item}, and comes off what’s counted so far.`,
   stays: (item: string) => `It stays on ${item}`,
   noneHint: (item: string) => `Lowers what ${item} has left; pays no cost`,
   pickHint: (cost: string) => `Marks ${cost} paid`,
