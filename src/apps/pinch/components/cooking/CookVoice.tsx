@@ -986,8 +986,8 @@ export function CookVoiceExplainer({
             </li>
             <li>Answers are read aloud.</li>
             <li>
-              Read steps aloud, in that chip’s sheet, reads each step while the
-              mic is on.
+              Read steps aloud, in cooking settings (the gear), reads each step
+              while the mic is on.
             </li>
             <li>
               Some browser voices work online, so what they read is sent too.
