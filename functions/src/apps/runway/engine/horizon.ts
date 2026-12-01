@@ -284,6 +284,7 @@ export const readHorizon = (stored: HorizonStored): HorizonSealed => ({
     becameBillId: cost.becameBillId ?? null,
     becameBillOn: cost.becameBillOn ?? null,
     priority: cost.priority ?? null,
+    hasNoDate: cost.hasNoDate ?? false,
   })),
   state: stored.state ?? 'open',
   stateOn: stored.stateOn ?? null,

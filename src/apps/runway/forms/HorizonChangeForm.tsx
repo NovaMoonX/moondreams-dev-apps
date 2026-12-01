@@ -33,6 +33,7 @@ import { getNextTierRank } from '@apps/runway/engine/priorities';
 import {
   selectBills,
   selectComingDays,
+  selectCostPaid,
   selectEnvelopes,
   selectGoals,
   selectHorizonItems,
@@ -77,6 +78,8 @@ function HorizonChangeForm({
   const goals = useAppSelector((state) => selectGoals(state, today));
   const horizons = useAppSelector((state) => selectHorizonItems(state, today));
   const comingDays = useAppSelector((state) => selectComingDays(state, today));
+  const costPaid = useAppSelector((state) => selectCostPaid(state)[itemId]);
+  const paidCostIds = (costPaid ?? []).map(({ costId }) => costId);
   const [name, setName] = useState(horizon.name);
   const [emoji, setEmoji] = useState<string | null>(horizon.emoji);
   const [date, setDate] = useState(toDateInputValue(horizon.happensOn));
@@ -152,6 +155,12 @@ function HorizonChangeForm({
                   priority,
                 ),
           rest: getRest(),
+          // A cost with no set date saves toward the event's day, unless a charge is already in.
+          costs: horizon.costs.map((cost) =>
+            cost.hasNoDate && !paidCostIds.includes(cost.id)
+              ? { ...cost, schedule: { ...cost.schedule, anchor: happensOn } }
+              : cost,
+          ),
         };
 
   const { isHidden } = useValuesHidden();

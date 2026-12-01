@@ -441,6 +441,7 @@ async function writeSeedHorizon(
     becameBillOn: null,
     priority: null,
     note: null,
+    hasNoDate: false,
   });
   const feb1 = nextCalendarDay(today, 1, 1);
   const dec20 = nextCalendarDay(today, 11, 20);

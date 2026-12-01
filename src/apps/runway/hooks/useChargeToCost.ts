@@ -334,6 +334,7 @@ export function useSendChargeToCost() {
       becameBillOn: null,
       priority: null,
       note: null,
+      hasNoDate: false,
     };
     return write(
       user.uid,

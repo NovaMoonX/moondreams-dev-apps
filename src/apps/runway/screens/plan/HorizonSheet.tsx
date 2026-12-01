@@ -736,6 +736,7 @@ function HorizonSheet({
         itemPriority={horizon.priority}
         happensOn={horizon.happensOn}
         cost={openCost}
+        isDayKept={(paid ?? []).some(({ costId }) => costId === openCost.id)}
         takenNames={horizon.costs
           .filter(({ id }) => id !== openCost.id)
           .map(({ name }) => name)}
