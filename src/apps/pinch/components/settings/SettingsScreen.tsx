@@ -11,7 +11,6 @@ import KeepingSection from '@apps/pinch/components/settings/KeepingSection';
 import NumbersRow from '@apps/pinch/components/settings/NumbersRow';
 import PhotosSection from '@apps/pinch/components/settings/PhotosSection';
 import RemindersSection from '@apps/pinch/components/settings/RemindersSection';
-import StepIngredientsRow from '@apps/pinch/components/settings/StepIngredientsRow';
 import StartTabRow from '@apps/pinch/components/settings/StartTabRow';
 import UnitsRow from '@apps/pinch/components/settings/UnitsRow';
 import SharedLinksSection from '@apps/pinch/components/settings/SharedLinksSection';
@@ -48,7 +47,6 @@ function SettingsScreen({ uid }: SettingsScreenProps) {
             />
             {loadError === null && <UnitsRow uid={uid} position='last' />}
           </SettingsGroup>
-          {loadError === null && <StepIngredientsRow uid={uid} />}
           {loadError !== null ? (
             <IntroCard
               icon='🧂'

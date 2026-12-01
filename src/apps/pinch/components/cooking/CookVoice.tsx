@@ -375,13 +375,16 @@ interface CookVoiceSheetProps {
   ingredientExample: string;
   /** Another dish on the plate, for the "switch to" example; null for one recipe. */
   dishExample: string | null;
+  /** The saved switch for each step's ingredients under its words. */
+  stepIngredients: { isOn: boolean; onChange: (isOn: boolean) => void };
 }
 
-/** The sheet the status chip opens: how the mic listens (tap to talk, wait for the wake phrase, or stay open for fifteen minutes) with Read steps aloud, and what to say folded under them. */
+/** The sheet the status chip opens: how the mic listens (tap to talk, wait for the wake phrase, or stay open for fifteen minutes) with Read steps aloud and cooking mode's other switches, and what to say folded under them. */
 function CookVoiceSheet({
   voice,
   ingredientExample,
   dishExample,
+  stepIngredients,
 }: CookVoiceSheetProps) {
   const [isSayShown, setIsSayShown] = useState(false);
   const [isMoreShown, setIsMoreShown] = useState(false);
@@ -593,6 +596,12 @@ function CookVoiceSheet({
             checked={voice.isReadingNotes}
             isDisabled={!voice.isReadingAloud}
             onCheckedChange={voice.setIsReadingNotes}
+          />
+          <ViewOptionSwitch
+            label='Ingredients under each step'
+            description='What each step uses, ticked off as you go. Off, they stay behind Ingredients.'
+            checked={stepIngredients.isOn}
+            onCheckedChange={stepIngredients.onChange}
           />
           {isPepperOn && (
             <Button

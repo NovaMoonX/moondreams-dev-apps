@@ -118,7 +118,7 @@ function CookStepAmounts({
           >
             <p>
               Ingredients under each step are off. They’re still behind
-              Ingredients, and Settings can turn them back on.
+              Ingredients, which can bring them back here.
             </p>
             <Button
               type='button'

@@ -4032,6 +4032,11 @@ function CookingSession({
       onServingsChange={setServings}
       onToggle={toggleGotOut}
       onReset={resetGotOut}
+      onShowUnderSteps={
+        stepIngredients
+          ? undefined
+          : () => void saveSettings({ stepIngredients: true })
+      }
     />
   );
 
@@ -4313,6 +4318,13 @@ function CookingSession({
                   }
                   ingredientExample={ingredientExample}
                   dishExample={dishExample}
+                  stepIngredients={{
+                    isOn: stepIngredients,
+                    onChange: (isOn) => {
+                      setAmountsOffAt(null);
+                      void saveSettings({ stepIngredients: isOn });
+                    },
+                  }}
                   className='[@media(max-height:500px)]:max-w-44 [@media(max-height:500px)]:shrink-0'
                 />
               )}

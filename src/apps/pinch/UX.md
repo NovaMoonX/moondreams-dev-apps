@@ -1356,7 +1356,7 @@ block-beta
     K4["Step 2 of 3  ▬▬▬▬───"]:1
   K3["☰ Ingredients"]:1
   K5["Simmer everything with the bay leaves and pepper, covered, for 25 minutes."]:2
-  K5a["For this step · 4 items  ◯ Soy sauce ¼ cup · ◯ Garlic 4 …  (under the step's words by default; a tick marks what went in; a chevron folds it to one line, '· all in' once every line is ticked, and it folds itself when ticking pauses; 'Turn off' on the folded line turns it off, the notice's 'Turn back on' or Settings · Cooking turns it back on)"]:2
+  K5a["For this step · 4 items  ◯ Soy sauce ¼ cup · ◯ Garlic 4 …  (under the step's words by default; a tick marks what went in; a chevron folds it to one line, '· all in' once every line is ticked, and it folds itself when ticking pauses; 'Turn off' on the folded line turns it off, the notice's 'Turn back on', the voice sheet's switch or the Ingredients list's 'Show these under each step' turns it back on)"]:2
   K6["⏲️ Timer · 25:00   ▶ Start"]:2
   K5b["🕘 💡2 🗒️1 ✏️1 ＋  (round bubbles at the right of the foot, 40px; each opens its view above the row; closed, a step with nothing written shows only the ＋)"]:2
   K7v["● Listening ⌄  Say “next” or “how much garlic”  (or Heard “next”, or Garlic: 6; the chip says Waiting, or the time left; only while voice is on, above the pills)"]:2
