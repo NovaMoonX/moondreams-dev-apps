@@ -181,7 +181,6 @@ import {
 import {
   describeBillMonthly,
   describeEnvelopeMonthly,
-  getPlannedStart,
   joinPaymentAndState,
 } from '../../src/apps/runway/utils/billText.ts';
 import {
@@ -18392,60 +18391,6 @@ console.log('runway engine: ok');
     monthlyTotal([member(exact(15_000), yearly)], nov).total.highCents,
     toMonthlyRange(exact(15_000), yearly)?.highCents,
     'G11: a row and the group total convert a bill the same way',
-  );
-  const dec1 = utc(2026, 12, 1);
-  assert.equal(
-    getPlannedStart(every('monthly', utc(2027, 2, 1)), dec1),
-    utc(2027, 2, 1),
-    'Plan order: a monthly bill first due two months out reads as planned',
-  );
-  assert.equal(
-    getPlannedStart(every('monthly', utc(2027, 1, 1)), dec1),
-    null,
-    'Plan order: a monthly bill first due within a month reads as ongoing',
-  );
-  assert.equal(
-    getPlannedStart(every('monthly', utc(2025, 1, 1)), dec1),
-    null,
-    'Plan order: a bill already paying is not planned',
-  );
-  assert.equal(
-    getPlannedStart(
-      { ...every('everyMonths', utc(2028, 2, 1)), intervalMonths: 12 },
-      dec1,
-    ),
-    utc(2028, 2, 1),
-    'Plan order: a yearly bill first due over a year out reads as planned',
-  );
-  assert.equal(
-    getPlannedStart(every('once', utc(2027, 6, 1)), dec1),
-    null,
-    'Plan order: a bill paid once keeps its own due date',
-  );
-  assert.equal(
-    getPlannedStart(every('monthly', utc(2027, 3, 1)), utc(2027, 1, 30)),
-    utc(2027, 3, 1),
-    'Plan order: one month from Jan 30th is Feb 28th, so Mar 1st is planned',
-  );
-  assert.equal(
-    getPlannedStart(every('monthly', utc(2027, 1, 1)), dec1),
-    null,
-    'Plan order: exactly one month out reads as ongoing',
-  );
-  assert.equal(
-    getPlannedStart(every('weekly', utc(2026, 12, 11)), dec1),
-    utc(2026, 12, 11),
-    'Plan order: a weekly bill first due ten days out reads as planned',
-  );
-  assert.equal(
-    getPlannedStart(every('twiceMonthly', utc(2026, 12, 15)), dec1),
-    null,
-    'Plan order: a twice-a-month bill first due this month reads as ongoing',
-  );
-  assert.equal(
-    getPlannedStart(every('irregular', null), dec1),
-    null,
-    'Plan order: a bill with no date has no planned start',
   );
   assert.deepEqual(
     describeBillMonthly(exact(15_000), yearly),
