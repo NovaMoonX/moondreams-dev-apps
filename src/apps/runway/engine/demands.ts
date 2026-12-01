@@ -47,6 +47,8 @@ import {
   getPriorBeat,
   listHorizonPayments,
   planHorizon,
+  isPaymentSettled,
+  lessPaidParts,
 } from './horizon';
 import { planGoalContributions } from './pace';
 import { effectiveStance, pick } from './stance';
@@ -1027,6 +1029,8 @@ export interface DraftHorizonInput {
     dueOn: DateOnly;
     paidOn: DateOnly;
     fromFreeCents: Cents;
+    amountCents?: Cents;
+    isPart?: boolean;
   }[];
   /** Confirmed days that gave back a fronted payment of a cost; a mark paid before such a day is not given back again. */
   repaid?: readonly { costId: string; on: DateOnly }[];
@@ -1062,7 +1066,7 @@ export function planCostShares(
   const all = listHorizonPayments(item.costs, horizon, stance);
   const paid = item.paid ?? [];
   const isPaid = (costId: string, dueOn: DateOnly) =>
-    paid.some((entry) => entry.costId === costId && entry.dueOn === dueOn);
+    isPaymentSettled(paid, costId, dueOn);
   const picked =
     rest.kind === 'onePay'
       ? chronological.find((day) => day.dayKey === rest.dayKey)
@@ -1072,7 +1076,9 @@ export function planCostShares(
       ? planHorizon(
           item,
           item.heldCents,
-          all.filter(({ costId, dueOn }) => !isPaid(costId, dueOn)),
+          all
+            .filter(({ costId, dueOn }) => !isPaid(costId, dueOn))
+            .map((payment) => lessPaidParts(payment, paid)),
           item.goalCover ?? null,
         )
       : { covers: [] };

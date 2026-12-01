@@ -651,6 +651,8 @@ const COST_PAID_SEALED_FIELDS = {
   purchaseId: 'notUseful',
   fromGoalCents: 'never',
   goalId: 'notUseful',
+  isPart: 'notUseful',
+  closesParts: 'notUseful',
 } satisfies Record<keyof CostPaidSealed, ShareDecision>;
 
 const CARD_PAYMENT_SEALED_FIELDS = {

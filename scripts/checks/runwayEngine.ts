@@ -8442,6 +8442,51 @@ const version = (
     'the plan has paid payments to carry',
   );
 
+  {
+    const last = closings.at(-1)!;
+    const withParts = {
+      ...last,
+      costPaid: {
+        ...last.costPaid,
+        partsItem: [
+          {
+            costId: 'gear',
+            dueOn: last.startDate,
+            amountCents: 24_000,
+            paidOn: last.startDate,
+            fromFreeCents: 0,
+            mark: 'purchase' as const,
+            purchaseId: 'p1',
+            moveId: 'm1',
+            fromGoalCents: 0,
+            goalId: null,
+            isPart: true,
+            closesParts: false,
+          },
+          {
+            costId: 'gear',
+            dueOn: last.startDate,
+            amountCents: 0,
+            paidOn: last.startDate,
+            fromFreeCents: 0,
+            mark: 'item' as const,
+            purchaseId: null,
+            moveId: 'm2',
+            fromGoalCents: 0,
+            goalId: null,
+            isPart: false,
+            closesParts: true,
+          },
+        ],
+      },
+    };
+    assert.deepEqual(
+      decodeClosing(last.month, encodeClosing(withParts)).costPaid.partsItem,
+      withParts.costPaid.partsItem,
+      'a closing keeps which marks are parts and which one said that’s everything',
+    );
+  }
+
   closings.forEach((state, index) => {
     const month = allMonths[index];
     assert.deepEqual(
@@ -13877,6 +13922,8 @@ const version = (
     purchaseId: null,
     fromGoalCents: 0,
     goalId: null,
+    isPart: false,
+    closesParts: false,
   };
   assert.deepEqual(
     listCostPayments(earlyEnd, jan15 + 90 * 86_400_000, 'conservative', [
@@ -14113,6 +14160,8 @@ const version = (
     purchaseId: null,
     fromGoalCents: 0,
     goalId: null,
+    isPart: false,
+    closesParts: false,
   });
   const markMove = (paid: CostPaidEntry): OpenMove => ({
     id: paid.moveId,
@@ -20612,6 +20661,8 @@ const checkHorizonMoves = () => {
     purchaseId: null,
     fromGoalCents: 0,
     goalId: null,
+    isPart: false,
+    closesParts: false,
   };
   assert.deepEqual(
     getMakeBillBlock(
@@ -21586,6 +21637,8 @@ checkRulePlacements();
     purchaseId: null,
     fromGoalCents: 45_000,
     goalId: 'goal',
+    isPart: false,
+    closesParts: false,
   };
   const paidMove: OpenMove = {
     id: paidEntry.moveId,

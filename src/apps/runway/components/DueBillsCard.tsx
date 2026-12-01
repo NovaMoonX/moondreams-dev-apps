@@ -27,6 +27,7 @@ import {
 import {
   AUTO_PAY_WORDS,
   CARD_WORDS,
+  COST_PAID_WORDS,
   DUE_WORDS,
   HORIZON_WORDS,
   ITEM_SHEET_R2_WORDS,
@@ -72,6 +73,7 @@ type DueRow =
       entry: DueCost;
       cost: HorizonCost;
       payment: CostPayment;
+      partsCents: number;
       emoji: string | null;
     };
 
@@ -259,12 +261,20 @@ interface DueCostRowProps {
   due: DueCost;
   cost: HorizonCost;
   payment: CostPayment;
+  partsCents: number;
   emoji: string | null;
   today: number;
 }
 
 /** One cost to pay, named with its event ("Movers · Moving"): the amount, and a quick Mark paid with an Undo toast. Opening it opens the event. */
-function DueCostRow({ due, cost, payment, emoji, today }: DueCostRowProps) {
+function DueCostRow({
+  due,
+  cost,
+  payment,
+  partsCents,
+  emoji,
+  today,
+}: DueCostRowProps) {
   const horizons = useAppSelector((state) => selectHorizonItems(state, today));
   const stance = useAppSelector(selectStance);
   const [isOpen, setIsOpen] = useState(false);
@@ -288,6 +298,7 @@ function DueCostRow({ due, cost, payment, emoji, today }: DueCostRowProps) {
     horizons.find(({ item }) => item.id === due.itemId)?.version.payload ??
     null;
   const amountPayment = isAsking ? paid.toAmountPayment() : null;
+  const isCovered = partsCents > 0 && payment.totalCents === 0;
 
   return (
     <li className='flex items-center first:[&>button]:rounded-t-2xl last:[&>button]:rounded-b-2xl'>
@@ -316,9 +327,11 @@ function DueCostRow({ due, cost, payment, emoji, today }: DueCostRowProps) {
       <span className='flex shrink-0 flex-col items-end gap-1 py-2 pr-3'>
         <span className='font-semibold whitespace-nowrap tabular-nums'>
           <SensitiveValue>
-            {paid.needsAmount
-              ? DUE_WORDS.upTo(formatCents(payment.totalCents))
-              : formatCents(payment.totalCents)}
+            {isCovered
+              ? formatCents(partsCents)
+              : paid.needsAmount
+                ? DUE_WORDS.upTo(formatCents(payment.totalCents))
+                : formatCents(payment.totalCents)}
           </SensitiveValue>
         </span>
         <Button
@@ -327,20 +340,27 @@ function DueCostRow({ due, cost, payment, emoji, today }: DueCostRowProps) {
           size='sm'
           className="relative before:absolute before:-inset-x-1 before:-inset-y-1.5 before:content-['']"
           aria-label={
-            isTrack
-              ? PURCHASE_COST_WORDS.addAria(name)
-              : `${DUE_WORDS.markPaid}: ${name}`
+            isCovered
+              ? `${COST_PAID_WORDS.closeRow}: ${name}`
+              : isTrack
+                ? PURCHASE_COST_WORDS.addAria(name)
+                : `${DUE_WORDS.markPaid}: ${name}`
           }
           loading={paid.isBusy}
           disabled={!paid.isReady || paid.isBusy}
           onClick={() => {
-            if (isLink) setIsPickingCharge(true);
+            if (isCovered) void paid.closeParts(partsCents);
+            else if (isLink) setIsPickingCharge(true);
             else if (isTrack) setIsAddingPurchase(true);
             else if (paid.needsAmount) setIsAsking(true);
             else void paid.mark();
           }}
         >
-          {isTrack ? PURCHASE_COST_WORDS.addRow : DUE_WORDS.markPaid}
+          {isCovered
+            ? COST_PAID_WORDS.closeRow
+            : isTrack
+              ? PURCHASE_COST_WORDS.addRow
+              : DUE_WORDS.markPaid}
         </Button>
       </span>
       {amountPayment && (
@@ -542,6 +562,7 @@ function DueBillsCard({
           due={row.entry}
           cost={row.cost}
           payment={row.payment}
+          partsCents={row.partsCents}
           emoji={emojiOf(row.emoji, null)}
           today={today}
         />

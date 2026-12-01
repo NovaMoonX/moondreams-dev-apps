@@ -33,7 +33,7 @@ function CostChargePickerView({
   onAddNew,
 }: CostChargePickerViewProps) {
   const { candidates, totalCents } = useCostChargeCandidates(target);
-  const [send, failure] = useSendChargeToCost();
+  const [send, failure, , partChoice] = useSendChargeToCost();
   const looks = useAppSelector(selectItemLooks);
   const due = formatDateOrdinalUTC(target.dueOn);
   const first = candidates[0];
@@ -73,6 +73,7 @@ function CostChargePickerView({
           <p className='text-muted-foreground -mt-2 text-sm'>
             {PURCHASE_COST_WORDS.chargeSub(due)}
           </p>
+          {partChoice}
           {failure && (
             <DebugDetails
               message={failure.message}

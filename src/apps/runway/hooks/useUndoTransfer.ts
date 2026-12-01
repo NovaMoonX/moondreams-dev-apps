@@ -94,6 +94,8 @@ export function useUndoTransfer() {
             ...cost,
             fromGoalCents: cost.fromGoalCents ?? 0,
             goalId: cost.goalId ?? null,
+            isPart: cost.isPart ?? false,
+            closesParts: cost.closesParts ?? false,
             moveId: moved.moveId,
           },
         );

@@ -117,6 +117,8 @@ export interface AddPurchaseCost {
   fromFreeCents: Cents;
   /** How many times this payment has been marked before, undone marks included. */
   marks: number;
+  /** The purchase is one part of the payment, which stays open for more; false when it settles it. */
+  isPart: boolean;
 }
 
 export interface AddPurchaseInput {
@@ -151,7 +153,7 @@ export interface PurchaseCostMark {
   finished?: FinishedHorizon | null;
 }
 
-const MAX_MARK_LOOKUPS = 12;
+const MAX_MARK_LOOKUPS = 40;
 
 interface LiveCostMark {
   paid: WrittenCostPaid;
@@ -193,6 +195,8 @@ async function findLiveCostMark(
             ...opened.payload,
             fromGoalCents: opened.payload.fromGoalCents ?? 0,
             goalId: opened.payload.goalId ?? null,
+            isPart: opened.payload.isPart ?? false,
+            closesParts: opened.payload.closesParts ?? false,
           },
         }
       : lookup(index + 1);
@@ -293,6 +297,7 @@ export async function addPurchase(
           fromFreeCents: cost.fromFreeCents,
           mark: 'purchase',
           purchaseId: id,
+          isPart: cost.isPart,
         };
   const markSealed =
     markPayload === null ? null : await sealJson(markPayload, encryption);
@@ -378,6 +383,8 @@ async function setCostMark(
     cost.ref.costId,
     cost.ref.dueOn,
     cost.marks,
+    cost.marks,
+    payload.isPart ?? false,
   );
   if (moveId === null) {
     throw new Error(PURCHASE_COST_WORDS.alreadyPaid(cost.costName));
@@ -388,6 +395,8 @@ async function setCostMark(
     ...payload,
     fromGoalCents: 0,
     goalId: null,
+    isPart: payload.isPart ?? false,
+    closesParts: false,
   };
   const change = await getCostPaidChange(
     encryption,
@@ -862,6 +871,7 @@ export async function assignChargeToCost(
     fromFreeCents: cost.fromFreeCents,
     mark: 'purchase',
     purchaseId: previous.id,
+    isPart: cost.isPart,
   };
   const [sealed, markSealed, changeSealed] = await Promise.all([
     sealJson(
@@ -1729,6 +1739,8 @@ async function planMarkMove(
         paid.costId,
         paid.dueOn,
         index + 1,
+        index + 1,
+        paid.isPart,
       ),
     ]);
     if (isUnmarked || nextId === null) {
