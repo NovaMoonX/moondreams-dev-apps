@@ -3,11 +3,13 @@ import { join } from '@moondreamsdev/dreamer-ui/utils';
 import {
   Check,
   ChevronDown,
+  ChevronRight,
   Ear,
   Hand,
   Lock,
   Mic,
   MicOff,
+  Settings,
 } from 'lucide-react';
 import {
   useEffect,
@@ -368,6 +370,8 @@ interface CookVoiceSheetProps {
   ingredientExample: string;
   /** Another dish on the plate, for the "switch to" example; null for one recipe. */
   dishExample: string | null;
+  /** Closes this sheet and opens cooking settings, where reading aloud and the voice's look live. */
+  onOpenSettings: () => void;
 }
 
 /** The sheet the status chip opens: how the mic listens (tap to talk, wait for the wake phrase, or stay open for fifteen minutes), and what to say folded under it. Cooking's switches live in its settings sheet, which opens with the voice off. */
@@ -375,6 +379,7 @@ function CookVoiceSheet({
   voice,
   ingredientExample,
   dishExample,
+  onOpenSettings,
 }: CookVoiceSheetProps) {
   const [isSayShown, setIsSayShown] = useState(false);
   const [isMoreShown, setIsMoreShown] = useState(false);
@@ -557,6 +562,26 @@ function CookVoiceSheet({
           {LISTEN_NOTES[selected]}
         </p>
         <div className='border-border grid border-t'>
+          <Button
+            type='button'
+            variant='tertiary'
+            className='h-auto! min-h-0! w-full justify-between gap-3 px-0! py-3! text-left font-normal'
+            onClick={() => {
+              close();
+              onOpenSettings();
+            }}
+          >
+            <span className='min-w-0 flex-1'>
+              <span className='block text-sm font-medium'>
+                Cooking settings
+              </span>
+              <span className='text-muted-foreground block text-xs'>
+                Read steps aloud, the voice and more
+              </span>
+            </span>
+            <Settings className='h-4 w-4 shrink-0' aria-hidden='true' />
+            <ChevronRight className='h-4 w-4 shrink-0' aria-hidden='true' />
+          </Button>
           <DisclosureLine
             label='What to say'
             isOpen={isSayShown}

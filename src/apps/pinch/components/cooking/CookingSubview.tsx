@@ -4062,7 +4062,9 @@ function CookingSession({
         headerAction={
           isFinishShown || isEditing ? null : (
             <div className='flex items-center gap-3'>
-              <CookStopwatch startedAt={clockStartedAt} />
+              <span className='max-[359px]:hidden'>
+                <CookStopwatch startedAt={clockStartedAt} />
+              </span>
               <CookSettingsButton onOpen={() => setIsSettingsOpen(true)} />
               {voice.isSupported &&
                 (isPepperOn ? (
@@ -4319,6 +4321,7 @@ function CookingSession({
                   }
                   ingredientExample={ingredientExample}
                   dishExample={dishExample}
+                  onOpenSettings={() => setIsSettingsOpen(true)}
                   className='[@media(max-height:500px)]:max-w-44 [@media(max-height:500px)]:shrink-0'
                 />
               )}
