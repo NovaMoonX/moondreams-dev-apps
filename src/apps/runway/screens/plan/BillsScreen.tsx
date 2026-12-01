@@ -40,6 +40,13 @@ import {
   usePlanTotals,
 } from '@apps/runway/hooks/useGroupFigures';
 import { todayAsUtcDate } from '@apps/runway/engine/dates';
+import { listComingChanges } from '@apps/runway/engine/horizonLinks';
+import { selectAllCards } from '@apps/runway/store/selectors/runwaySelectors';
+import { getCardNamer } from '@apps/runway/utils/cardText';
+import {
+  describeComingHeadline,
+  toPlanChange,
+} from '@apps/runway/utils/comingChangeText';
 import type { BillPayment } from '@apps/runway/engine/demands';
 import { toMonthlyRange } from '@apps/runway/engine/groups';
 import { effectiveStance, pick } from '@apps/runway/engine/stance';
@@ -100,6 +107,16 @@ function BillsScreen() {
   const groups = useAppSelector((state) => selectGroups(state, today));
   const payments = useAppSelector((state) => selectBillPayments(state, today));
   const stance = useAppSelector(selectStance);
+  const versions = useAppSelector((state) => state.runway.versions);
+  const cardNamer = getCardNamer(useAppSelector(selectAllCards));
+  const getComingLine = (itemId: string, endedAt: number | null) => {
+    const coming = listComingChanges(versions, itemId, today, endedAt).find(
+      (change) => change.kind !== 'start',
+    );
+    return coming
+      ? describeComingHeadline(toPlanChange(coming), cardNamer)
+      : null;
+  };
   const {
     addRequest,
     clearAdd,
@@ -128,6 +145,7 @@ function BillsScreen() {
       return {
         item,
         startsOn: version.effectiveFrom,
+        comingLine: getComingLine(item.id, item.endedAt ?? null),
         payload: version.payload,
         payment,
         groupId: groupId !== null && groupIds.has(groupId) ? groupId : null,
@@ -213,31 +231,35 @@ function BillsScreen() {
             estimatedHeight={chunk.length * ESTIMATED_ROW_HEIGHT}
           >
             <ul className='divide-border divide-y'>
-              {chunk.map(({ item, payload, payment, groupId, startsOn }) => (
-                <BillRow
-                  key={item.id}
-                  itemId={item.id}
-                  bill={payload}
-                  payment={payment}
-                  startsOn={startsOn}
-                  planStance={stance}
-                  today={today}
-                  onOpen={() => setOpenBillId(item.id)}
-                  select={
-                    isSelecting
-                      ? {
-                          checked: selection.ids.has(item.id),
-                          onChange: () => selection.toggle([item.id]),
-                        }
-                      : undefined
-                  }
-                  onHold={() => selection.begin([item.id])}
-                  isFaded={!isCountedAt(payload.priority, dial)}
-                  isOutsideTotal={
-                    groupId !== null && payload.timing.schedule.kind === 'once'
-                  }
-                />
-              ))}
+              {chunk.map(
+                ({ item, payload, payment, groupId, startsOn, comingLine }) => (
+                  <BillRow
+                    key={item.id}
+                    itemId={item.id}
+                    bill={payload}
+                    payment={payment}
+                    startsOn={startsOn}
+                    comingLine={comingLine}
+                    planStance={stance}
+                    today={today}
+                    onOpen={() => setOpenBillId(item.id)}
+                    select={
+                      isSelecting
+                        ? {
+                            checked: selection.ids.has(item.id),
+                            onChange: () => selection.toggle([item.id]),
+                          }
+                        : undefined
+                    }
+                    onHold={() => selection.begin([item.id])}
+                    isFaded={!isCountedAt(payload.priority, dial)}
+                    isOutsideTotal={
+                      groupId !== null &&
+                      payload.timing.schedule.kind === 'once'
+                    }
+                  />
+                ),
+              )}
             </ul>
           </LazyMount>
         </div>

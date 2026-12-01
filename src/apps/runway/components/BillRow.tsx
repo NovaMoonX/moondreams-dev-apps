@@ -54,6 +54,8 @@ interface BillRowProps {
   today: number;
   /** The day the bill begins; a day after today leads its line with when it starts. */
   startsOn?: number | null;
+  /** The bill's next planned change in the sheet's words ("$1,250 → $1,300 from Feb 1st, 2027"), said after its due line. */
+  comingLine?: string | null;
   /** A one-time bill in a group: the group's monthly total leaves it out, and its row says so. */
   isOutsideTotal?: boolean;
   /** Said in the row's one line in place of the due date. */
@@ -130,6 +132,7 @@ function BillRow({
   planStance,
   today,
   startsOn = null,
+  comingLine = null,
   isOutsideTotal = false,
   detailOverride = null,
   figureKind = 'monthly',
@@ -188,11 +191,12 @@ function BillRow({
     : figureKind === 'monthly' && bill.timing.schedule.kind === 'once'
       ? BILL_WORDS.once
       : null;
-  const dueLine = isOutsideTotal
+  const baseLine = isOutsideTotal
     ? `${stateLine} · ${GROUP_WORDS.oneTimeNote}`
     : monthly
       ? joinPaymentAndState(monthly.payment, stateLine)
       : stateLine;
+  const dueLine = comingLine ? `${baseLine} · ${comingLine}` : baseLine;
 
   return (
     <ItemRow
