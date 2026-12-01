@@ -939,6 +939,7 @@ function PurchaseFormBody({
                 isOnce,
                 isSettled: next.paid !== null,
                 leftCents: next.totalCents,
+                isRange: cost.amount.lowCents !== cost.amount.highCents,
               },
             ];
       })
@@ -1008,6 +1009,7 @@ function PurchaseFormBody({
     if (shortKey !== undefined) {
       return `${shortKey === FREE_VALUE ? SPEND_WORDS.freeToSpend : nameOf(shortKey)} already got back more than that from refunds.`;
     }
+    if (asksPart && partChoice === null) return PURCHASE_COST_WORDS.needsPart;
     if (date === null || date > today) return SPEND_WORDS.needsDay;
     if (!isInTrackingPeriods(periods, date)) {
       return `Tracking was not on for ${formatDateOrdinalUTC(date)}.`;
@@ -1631,7 +1633,9 @@ function PurchaseFormBody({
       summaryValue: getEnvelopeSummary(),
       summaryDetail:
         isPresetPay && preset !== null
-          ? PURCHASE_COST_WORDS.pickHint(preset.cost.name)
+          ? isPart
+            ? PURCHASE_COST_WORDS.partHint(preset.cost.name)
+            : PURCHASE_COST_WORDS.pickHint(preset.cost.name)
           : undefined,
       isAnswered: lines !== null,
       blocker: isRefund
@@ -1796,7 +1800,9 @@ function PurchaseFormBody({
                 ? undefined
                 : chosenPay === null
                   ? PURCHASE_COST_WORDS.noneHint(nameOf(envelopeId))
-                  : PURCHASE_COST_WORDS.pickHint(chosenPay.name),
+                  : isPart
+                    ? PURCHASE_COST_WORDS.partHint(chosenPay.name)
+                    : PURCHASE_COST_WORDS.pickHint(chosenPay.name),
             isAnswered: payKey !== undefined,
             render: ({ moveOn }: QuestionControls) => (
               <PillGroup
@@ -1846,6 +1852,7 @@ function PurchaseFormBody({
                       formatCents(amount),
                       chosenPay.name,
                       formatCents(chosenPay.leftCents),
+                      chosenPay.isRange,
                     ),
                   )}
                 </p>

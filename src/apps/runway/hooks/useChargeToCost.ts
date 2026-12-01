@@ -180,14 +180,16 @@ export function useSendChargeToCost() {
   const [failure, setFailure] = useState<ChargeFailure | null>(null);
   const [asking, setAsking] = useState<{
     text: string;
-    chargeText: string;
+    totalText: string;
+    hasEarlier: boolean;
     answer: (isPart: boolean | null) => void;
   } | null>(null);
-  const askIsPart = (text: string, chargeText: string) =>
+  const askIsPart = (text: string, totalText: string, hasEarlier: boolean) =>
     new Promise<boolean | null>((resolve) =>
       setAsking({
         text,
-        chargeText,
+        totalText,
+        hasEarlier,
         answer: (isPart) => {
           setAsking(null);
           resolve(isPart);
@@ -199,7 +201,8 @@ export function useSendChargeToCost() {
       ? null
       : createElement(CostPartChoiceSheet, {
           text: asking.text,
-          chargeText: asking.chargeText,
+          totalText: asking.totalText,
+          hasEarlier: asking.hasEarlier,
           onChoose: asking.answer,
           onClose: () => asking.answer(null),
         });
@@ -365,13 +368,22 @@ export function useSendChargeToCost() {
     if (!horizon || !cost) return false;
     if (isOffline()) return false;
     const names = { item: horizon.version.payload.name, cost: cost.name };
-    const payment = selectCostPayments(state, todayAsUtcDate())[
-      target.itemId
-    ]?.find(
-      ({ costId, dueOn, paid }) =>
-        costId === target.costId && dueOn === target.dueOn && !paid?.isPart,
+    const costRows = (
+      selectCostPayments(state, todayAsUtcDate())[target.itemId] ?? []
+    ).filter(
+      ({ costId, dueOn }) => costId === target.costId && dueOn === target.dueOn,
     );
-    const isPart = await choosePart(cost, payment, purchase, names.cost);
+    const payment = costRows.find(({ paid }) => !paid?.isPart);
+    const earlierCents = costRows
+      .filter(({ paid }) => paid?.isPart)
+      .reduce((sum, row) => sum + row.totalCents, 0);
+    const isPart = await choosePart(
+      cost,
+      payment,
+      purchase,
+      names.cost,
+      earlierCents,
+    );
     if (isPart === null) return false;
     return write(
       user.uid,
@@ -395,6 +407,7 @@ export function useSendChargeToCost() {
     payment: CostPayment | undefined,
     purchase: OpenPurchase,
     costName: string,
+    earlierCents: number,
   ) => {
     if (payment === undefined) return false;
     const total = payment.totalCents;
@@ -407,9 +420,11 @@ export function useSendChargeToCost() {
             formatCents(purchase.amountCents),
             costName,
             formatCents(total),
+            cost.amount.lowCents !== cost.amount.highCents,
           ),
         ),
-        mask(formatCents(purchase.amountCents)),
+        mask(formatCents(earlierCents + purchase.amountCents)),
+        earlierCents > 0,
       );
     }
     if (total !== purchase.amountCents) {

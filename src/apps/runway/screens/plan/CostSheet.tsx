@@ -257,19 +257,26 @@ function CostSheet({
   const itemFromFreeCents = useAppSelector(
     (state) => selectBalances(state).costFromFreeByItem[itemId] ?? 0,
   );
-  const paidEntries = costPayments.flatMap(({ paid }) =>
-    paid
-      ? [
-          paid.mark === 'purchase'
-            ? getPurchaseMarkFigures(
-                paid,
-                purchases.find(({ id }) => id === paid.purchaseId) ?? null,
-                itemFromFreeCents,
-              )
-            : paid,
-        ]
-      : [],
-  );
+  const paidEntries = [...costPayments]
+    .sort(
+      (a, b) =>
+        (a.paid?.paidOn ?? 0) - (b.paid?.paidOn ?? 0) ||
+        Number(a.paid?.closesParts ?? false) -
+          Number(b.paid?.closesParts ?? false),
+    )
+    .flatMap(({ paid }) =>
+      paid
+        ? [
+            paid.mark === 'purchase'
+              ? getPurchaseMarkFigures(
+                  paid,
+                  purchases.find(({ id }) => id === paid.purchaseId) ?? null,
+                  itemFromFreeCents,
+                )
+              : paid,
+          ]
+        : [],
+    );
   const costPaid = useCostPaid({
     itemId,
     itemName: horizon.name,

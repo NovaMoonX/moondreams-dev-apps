@@ -9,7 +9,9 @@ import { PURCHASE_COST_WORDS } from '@apps/runway/constants';
 interface CostPartChoiceSheetProps {
   /** The sentence that compares the charge with the cost, already masked. */
   text: string;
-  chargeText: string;
+  /** What the cost comes to if this charge settles it, already masked. */
+  totalText: string;
+  hasEarlier: boolean;
   onChoose: (isPart: boolean) => void;
   onClose: () => void;
 }
@@ -26,7 +28,8 @@ const tile = (icon: React.ReactNode) => (
 /** Asks whether a charge against a one-time cost settles it or is one of several charges that pay it. */
 function CostPartChoiceSheet({
   text,
-  chargeText,
+  totalText,
+  hasEarlier,
   onChoose,
   onClose,
 }: CostPartChoiceSheetProps) {
@@ -45,11 +48,11 @@ function CostPartChoiceSheet({
           <ItemRow
             leading={tile(<Check className='h-5 w-5' />)}
             name={PURCHASE_COST_WORDS.partAll}
-            detail={PURCHASE_COST_WORDS.partAllSub(chargeText)}
+            detail={PURCHASE_COST_WORDS.partAllSub(totalText, hasEarlier)}
             isPrivate={false}
             isAction
             onOpen={() => onChoose(false)}
-            ariaLabel={`${PURCHASE_COST_WORDS.partAll}, ${PURCHASE_COST_WORDS.partAllSub(chargeText)}`}
+            ariaLabel={`${PURCHASE_COST_WORDS.partAll}, ${PURCHASE_COST_WORDS.partAllSub(totalText, hasEarlier)}`}
           />
           <ItemRow
             leading={tile(<Plus className='h-5 w-5' />)}

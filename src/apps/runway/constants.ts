@@ -2947,6 +2947,7 @@ export const PURCHASE_COST_WORDS = {
   stays: (item: string) => `It stays on ${item}`,
   noneHint: (item: string) => `Lowers what ${item} has left; pays no cost`,
   pickHint: (cost: string) => `Marks ${cost} paid`,
+  partHint: (cost: string) => `Adds to ${cost}`,
   paysFact: (cost: string, item: string) => `${cost}\u00A0on ${item}`,
   paysRow: (cost: string, item: string) => `${cost}\u00A0on ${item}`,
   lockedEnvelope: (cost: string, item: string) =>
@@ -2991,10 +2992,12 @@ export const PURCHASE_COST_WORDS = {
   differentConfirm: (charge: string) => `Mark paid at ${charge}`,
   differentCancel: 'Pick another',
   partTitle: 'Is that all of it?',
-  partText: (charge: string, cost: string, left: string) =>
-    `This charge is ${charge}; ${cost} has ${left} left to pay.`,
+  partText: (charge: string, cost: string, left: string, isUpTo: boolean) =>
+    `This charge is ${charge}; ${cost} has ${isUpTo ? 'up to ' : ''}${left} left to pay.`,
   partAll: 'That’s all of it',
-  partAllSub: (charge: string) => `Marks it paid at ${charge}`,
+  partAllSub: (total: string, hasEarlier: boolean) =>
+    `Marks it paid at ${total}${hasEarlier ? ' in all' : ''}`,
+  needsPart: 'Say whether that’s all of it',
   partMore: 'More charges to come',
   partMoreSub: 'Keeps it open for more charges',
   partLabel: 'All of it?',
