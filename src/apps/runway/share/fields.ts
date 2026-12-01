@@ -197,6 +197,7 @@ const DAY_OVERRIDE_SEALED_FIELDS = {
   holdResolutions: 'notUseful',
   payloads: 'notUseful',
   billCents: 'never',
+  horizonCents: 'never',
 } satisfies Record<keyof DayOverrideSealed, ShareDecision>;
 
 const INCOME_DAY_DOC_FIELDS = {

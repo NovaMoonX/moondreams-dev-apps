@@ -28,7 +28,7 @@ import {
   type DraftTieKey,
 } from './demands';
 import { percentOf } from './money';
-import { getCostLineId, getLineId } from './parts';
+import { getCostLineId, getHorizonExtraLineId, getLineId } from './parts';
 import { effectiveStance, pick } from './stance';
 
 export interface DraftOverrides {
@@ -702,7 +702,9 @@ export function buildDraft(input: DraftInput): Draft {
             demand.costId,
             demand.repaysFree,
           )
-        : getLineId(demand.dayKey, demand.itemId, demand.part),
+        : demand.cadence === 'horizonExtra'
+          ? getHorizonExtraLineId(demand.dayKey, demand.itemId)
+          : getLineId(demand.dayKey, demand.itemId, demand.part),
       dayKey: demand.dayKey,
       itemId: demand.itemId,
       part: demand.part,

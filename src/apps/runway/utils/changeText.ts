@@ -568,6 +568,7 @@ export const describeCostGivesBack = (
   fromFreeCents: number,
   mark: CostPaidMark,
   fromGoal: { name: string; cents: number } | null = null,
+  keepsPurchase: boolean | 'home' = false,
 ) => {
   const goal = mark === 'outside' || fromGoal === null ? 0 : fromGoal.cents;
   const fromItem = mark === 'outside' ? 0 : amountCents - fromFreeCents - goal;
@@ -578,7 +579,12 @@ export const describeCostGivesBack = (
       COST_PAID_WORDS.givesBackGoal(fromGoal.name, formatCents(goal)),
     fromItem > 0 && COST_PAID_WORDS.givesBackItem(item, formatCents(fromItem)),
     free > 0 && COST_PAID_WORDS.givesBackFree(formatCents(free)),
-    mark === 'purchase' && COST_PAID_WORDS.purchaseRemoved,
+    mark === 'purchase' &&
+      (keepsPurchase === 'home'
+        ? COST_PAID_WORDS.purchaseHome
+        : keepsPurchase
+          ? COST_PAID_WORDS.purchaseKept
+          : COST_PAID_WORDS.purchaseRemoved),
   ].filter(Boolean);
   if (parts.length === 0) return null;
   return parts.length > 2
@@ -595,10 +601,18 @@ export const describeCostTakenBack = (
   fromFreeCents: number,
   mark: CostPaidMark,
   fromGoal: { name: string; cents: number } | null = null,
+  keepsPurchase: boolean | 'home' = false,
 ) =>
   COST_PAID_WORDS.undoText(
     cost,
     item,
     formatDateOrdinalUTC(dueOn),
-    describeCostGivesBack(item, amountCents, fromFreeCents, mark, fromGoal),
+    describeCostGivesBack(
+      item,
+      amountCents,
+      fromFreeCents,
+      mark,
+      fromGoal,
+      keepsPurchase,
+    ),
   );

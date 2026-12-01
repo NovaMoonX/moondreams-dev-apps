@@ -612,7 +612,8 @@ export const HORIZON_WORDS = {
   restPaysNote: 'The rest comes from your pays before each cost is due.',
   restOnePayNote: (date: string) => `The rest comes from the ${date} pay.`,
   putMore: 'Put more toward it',
-  putMoreSub: 'Add money from Free to Spend, an envelope or goal, or outside.',
+  putMoreSub:
+    'Add money from Free to Spend, an envelope or goal, a coming pay, or outside.',
   putMoreTitle: 'Put more toward it',
   putMorePlaces: 'Places',
   putMoreEmpty: 'Add money',
@@ -624,6 +625,41 @@ export const HORIZON_WORDS = {
   putMoreAction: (amount: string) => `Put ${amount} toward it`,
   putMoreDone: (amount: string, name: string) => `Put ${amount} toward ${name}`,
   needsPutMoreFrom: 'Pick where it comes from.',
+  putMoreFromPay: 'A coming pay',
+  putPayTitle: (name: string) => `Put money from a pay toward ${name}`,
+  putPayWhich: 'Which pay',
+  putPayPicks: 'Coming pays',
+  putPayChoice: (date: string, source: string | null, amount: string) =>
+    [date, source, amount].filter((part) => part !== null).join(' · '),
+  putPayNoRoomTag: 'No room',
+  putPayShowAll: 'Show all pays',
+  putPayEmpty: 'Put it in',
+  putPayNone:
+    'No pays are coming up yet, so there is nothing to put toward it.',
+  putPayAmount: 'Amount from this pay',
+  putPayOnTop: (name: string) =>
+    `This is on top of what ${name}'s costs already ask from that pay.`,
+  putPayNeedsDay: 'Pick which pay it comes from.',
+  putPayNeedsAmount: 'Enter how much this pay puts toward it.',
+  putPayUnchanged: 'This pay already puts that in.',
+  putPayNoRoom: (name: string) => `That pay has no room for ${name}.`,
+  putPayPartialNote: (room: string, asked: string) =>
+    `That pay only has room for ${room} of the ${asked}.`,
+  putPayAction: (amount: string) => `Put ${amount} in`,
+  putPayRemove: 'Take it off',
+  putPayTakeOff: 'Take it off this pay',
+  putPayTakeOffSub: (name: string) =>
+    `${name} stops getting extra from this pay`,
+  putPayComingPart: (amount: string, date: string) => `${amount} \u00B7 ${date}`,
+  putPayFact: (parts: string) => `From pays: ${parts}`,
+  putPaySummary: (item: string, cents: string, date: string) =>
+    `${item}: the ${date} pay puts ${cents} toward it, on top of its costs.`,
+  putPayRemovedSummary: (item: string, date: string) =>
+    `${item}: the ${date} pay no longer puts extra toward it.`,
+  putPayDone: (amount: string, item: string, date: string) =>
+    `${date} pay: ${amount} toward ${item}`,
+  putPayRemovedDone: (item: string, date: string) =>
+    `${date} pay no longer puts extra toward ${item}`,
   changeItem: 'Change it',
   changeItemSub: 'Name, emoji, date, how the rest is paid and priority',
   costDue: (date: string) => `Due\u00A0${date}`,
@@ -1403,6 +1439,7 @@ export const DRAFT_CADENCE_WORDS: Record<
 > = {
   horizonPays: 'Spread over your pays before it is due',
   horizonOnePay: 'Comes from the pay you picked',
+  horizonExtra: 'Put toward it from this pay',
   pairing: 'First from this pay',
   billSuggested: 'Spread over your income days',
   billChosen: 'A day you chose',
@@ -2666,7 +2703,7 @@ export const PAY_ITEMS_WORDS = {
   add: 'Add to this pay',
   addTitle: (pay: string) => `What should come out of ${pay}?`,
   addNone: 'Every bill, envelope and goal that can is already here.',
-  addSearch: 'Search bills, envelopes and goals',
+  addSearch: 'Search what comes out of this pay',
   dayTitle: (name: string) => `Which pay should ${name} come out of?`,
   dayBodyMonthly: 'Only out of the pay on that day',
   dayBodyPay: 'Out of every pay it makes',
@@ -2677,6 +2714,10 @@ export const PAY_ITEMS_WORDS = {
   bill: 'Bill',
   envelope: 'Envelope',
   goal: 'Goal',
+  horizon: 'Horizon',
+  horizonPuts: 'Put toward Horizon items',
+  horizonRowDetail: (amount: string, date: string) =>
+    `${amount} \u00B7 ${date} pay`,
 } as const;
 
 export const PAID_HISTORY_WORDS = {
@@ -2792,6 +2833,8 @@ export const COST_PAID_WORDS = {
     `Took back ${cost} for ${event}: ${amount} went back to this goal.`,
   givesBackFree: (amount: string) => `${amount} goes back to Free to Spend`,
   purchaseRemoved: 'the purchase is removed from Spend',
+  purchaseKept: 'the charge stays in Spend',
+  purchaseHome: 'the charge goes back to Needs a home',
   confirmMark: (
     cost: string,
     totalCents: string,
@@ -2850,6 +2893,7 @@ export const COST_PAID_WORDS = {
 export const PURCHASE_COST_WORDS = {
   addRow: 'Add what you paid',
   addSub: 'Log it as a purchase',
+  addSubLink: 'Pick the charge from your bank',
   moreWays: 'More ways',
   addAria: (name: string) => `Add what you paid: ${name}`,
   whichTitle: 'Which cost does it pay?',
@@ -2883,6 +2927,53 @@ export const PURCHASE_COST_WORDS = {
   paysRow: (cost: string, item: string) => `${cost}\u00A0on ${item}`,
   lockedEnvelope: (cost: string, item: string) =>
     `It pays ${cost} on ${item}, so it stays on ${item}. Take the payment back to move it.`,
+  chargeTaken:
+    'That charge is already linked to something else. Nothing was changed.',
+  chargeLinkedSummary: (cost: string, item: string) =>
+    `Linked a charge to ${cost} on ${item}.`,
+  chargeUnlinkedSummary: (cost: string, item: string) =>
+    `Took the charge off ${cost} on ${item}; it is back in Needs a home.`,
+  sentToCost: (item: string, cost: string) =>
+    `Sent to ${item}\u00A0· ${cost} marked paid`,
+  chargeUndone: 'Charge put back',
+  chargeUndoFailed: 'That was not put back. Nothing was changed.',
+  chargeFailed: 'That did not save. Nothing was changed.',
+  whichCostTitle: 'Which cost did it pay?',
+  whichCostSub: (item: string) => `Linked to ${item}`,
+  noneSub: (item: string) => `Lowers what ${item} has left; marks no cost paid`,
+  newCost: 'Add it as a new cost',
+  newCostSub: (name: string) => `Adds ${name} to the list, already paid`,
+  newCostSummary: (cost: string, item: string) =>
+    `Added ${cost} to ${item} from a charge, already paid.`,
+  newCostUndoSummary: (cost: string, item: string) =>
+    `Took ${cost} off ${item}; the charge that added it went back.`,
+  newCostFull: (item: string) =>
+    `${item} already has ${MAX_HORIZON_COSTS} costs, so a new one can’t be added from here.`,
+  newCostLater: (item: string, date: string) =>
+    `${item} has a change planned from ${date}. To add a new cost, add it from ${item}’s sheet, then pick it here.`,
+  newCostSent: (cost: string, item: string) =>
+    `Added ${cost} to ${item}\u00A0·\u00A0marked\u00A0paid`,
+  chargeTitle: (cost: string) => `Pick the charge for ${cost}`,
+  chargeSub: (due: string) => `The ${due} payment`,
+  chargeEmpty: 'No charge from your bank yet that could be this one',
+  chargeSearch: 'Search charges',
+  chargeInHome: 'In Needs a home',
+  chargeIn: (place: string) => `In ${place}`,
+  closestMatch: 'Closest match',
+  notInYet: 'Not here yet? Add it',
+  differentTitle: 'Different amount',
+  differentText: (charge: string, cost: string, total: string) =>
+    `This charge is ${charge}; ${cost} is ${total}.`,
+  differentConfirm: (charge: string) => `Mark paid at ${charge}`,
+  differentCancel: 'Pick another',
+  waitingForBank: 'Waiting for your bank’s charge',
+  addedWaiting: (cost: string, amount: string, item: string) =>
+    `Added ${cost}, ${amount} from ${item}, waiting for your bank’s charge`,
+  waitingShort: 'waiting for your bank',
+  waitingMark: 'Waiting for bank',
+  fromLabel: 'From',
+  takeBackChargeText: (amount: string, date: string, gives: string | null) =>
+    `The ${amount} charge on ${date} goes back to Needs a home.${gives === null ? '' : ` ${gives}.`} It stays in History.`,
   forPayment: (due: string) => `For the ${due} payment`,
   paidFor: (due: string) => `for ${due}`,
   boughtIn: (name: string) => `${name}\u00A0· in Spend`,
@@ -5169,8 +5260,10 @@ export const NEEDS_HOME_WORDS = {
   whichTitle: 'Which envelope?',
   sendHere: 'Send it here',
   otherEnvelope: 'Another envelope',
+  otherEnvelopeHorizon: 'Another envelope or Horizon item',
   chooseEnvelope: 'Choose an envelope',
   chooseEnvelopeSub: 'From all your envelopes',
+  chooseEnvelopeHorizonSub: 'From all your envelopes and your horizon',
   pickFor: (title: string) => `For ${title}`,
   moreOptions: 'Split it or change details',
   moreOptionsSub: 'Several envelopes, or fix the amount',

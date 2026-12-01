@@ -217,8 +217,12 @@ export const PAIRING_STATES = [
 /** A draft line funded by a pairing rather than by the target's own rule. */
 export const PAIRING_DRAFT_CADENCES = ['pairing'] as const;
 
-/** A draft line for a Horizon cost: spread over the pays before it is due, or carried by the one pay picked. */
-export const HORIZON_DRAFT_CADENCES = ['horizonPays', 'horizonOnePay'] as const;
+/** A draft line for a Horizon cost: spread over the pays before it is due, or carried by the one pay picked; or the amount a pay was told to put toward the item on top of that. */
+export const HORIZON_DRAFT_CADENCES = [
+  'horizonPays',
+  'horizonOnePay',
+  'horizonExtra',
+] as const;
 
 export const DRAFT_REASON_CODES = [
   'funded',
@@ -249,6 +253,8 @@ export const AUTO_PAY_DAYS = {
   /** The picker looks this far before and after the due day. */
   pickDaysBefore: 5,
   pickDaysAfter: 10,
+  /** A Horizon cost is often paid well ahead (a deposit), so its picker looks this far before the due day. */
+  costPickDaysBefore: 60,
   /** A question about a payment stops being asked this many days after it was due. */
   askDays: 45,
   /** "Not here yet" hides a payment's question for this many days, on this device. */
