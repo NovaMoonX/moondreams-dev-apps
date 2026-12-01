@@ -331,6 +331,7 @@ export async function openDay(
       holdResolutions: opened?.holdResolutions ?? {},
       payloads: opened?.payloads ?? {},
       billCents: opened?.billCents ?? {},
+      horizonCents: opened?.horizonCents ?? null,
     },
   };
   return result;

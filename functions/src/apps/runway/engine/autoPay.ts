@@ -12,6 +12,7 @@ import type {
 } from '../runwayTypes.js';
 
 import { resolvePayFromAccountId } from './accounts.js';
+import { isOwnMoveKind } from './matching.js';
 import { DAY_MS, addUtcDays, startOfUtcDay, toDayStamp } from './dates.js';
 import type { planAllBillPayments, ResolvedBill } from './figures.js';
 import { isTrackingLevel } from './level.js';
@@ -396,6 +397,66 @@ export function rankChargeCandidates(input: {
         Math.abs(a.date - payment.dueOn) - Math.abs(b.date - payment.dueOn) ||
         (a.id < b.id ? -1 : a.id > b.id ? 1 : 0),
     );
+  return result;
+}
+
+/** The charges a person can pick as a cost payment's, closest first: any account, two months before the due day (or today, if that is earlier) to ten days after it (or today, if that is later), no card payment or move between the person's own accounts (by the bank's kind or a same-amount deposit into another of their accounts), nothing a bill, a cost, a pair or a link's history already holds. The nearest amount comes first, then the nearest day. */
+export function rankCostChargeCandidates(input: {
+  payment: { dueOn: DateOnly; totalCents: Cents };
+  today: DateOnly;
+  purchases: readonly OpenPurchase[];
+  isLinkHistory: (purchase: OpenPurchase) => boolean;
+  /** Charges offered as one side of a move between the person's own accounts. */
+  moveIds?: ReadonlySet<string>;
+}): OpenPurchase[] {
+  const { payment } = input;
+  const from = addUtcDays(
+    Math.min(payment.dueOn, input.today),
+    -AUTO_PAY_DAYS.costPickDaysBefore,
+  );
+  const to = Math.max(
+    addUtcDays(payment.dueOn, AUTO_PAY_DAYS.pickDaysAfter),
+    input.today,
+  );
+  const result = [
+    ...new Map(
+      input.purchases.map((purchase) => [purchase.id, purchase]),
+    ).values(),
+  ]
+    .filter(
+      (purchase) =>
+        isCharge(purchase) &&
+        purchase.status !== 'pending' &&
+        purchase.date >= from &&
+        purchase.date <= to &&
+        !isOwnMoveKind(purchase) &&
+        !(input.moveIds?.has(purchase.id) ?? false) &&
+        !input.isLinkHistory(purchase),
+    )
+    .sort(
+      (a, b) =>
+        Math.abs(a.amountCents - payment.totalCents) -
+          Math.abs(b.amountCents - payment.totalCents) ||
+        Math.abs(a.date - payment.dueOn) - Math.abs(b.date - payment.dueOn) ||
+        (a.id < b.id ? -1 : a.id > b.id ? 1 : 0),
+    );
+  return result;
+}
+
+/** A charge's likeliest cost payments first: the nearest amount, then the nearest due day. */
+export function rankCostPayments<
+  T extends { dueOn: DateOnly; totalCents: Cents },
+>(
+  charge: Pick<OpenPurchase, 'amountCents' | 'date'>,
+  payments: readonly T[],
+): T[] {
+  const result = [...payments].sort(
+    (a, b) =>
+      Math.abs(a.totalCents - charge.amountCents) -
+        Math.abs(b.totalCents - charge.amountCents) ||
+      Math.abs(a.dueOn - charge.date) - Math.abs(b.dueOn - charge.date) ||
+      a.dueOn - b.dueOn,
+  );
   return result;
 }
 

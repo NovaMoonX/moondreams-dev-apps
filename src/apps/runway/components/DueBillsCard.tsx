@@ -33,6 +33,7 @@ import {
   PAID_HISTORY_WORDS,
   PURCHASE_COST_WORDS,
 } from '@apps/runway/constants';
+import { CostChargePickerSheet } from '@apps/runway/components/CostChargePickerView';
 import PurchaseForm from '@apps/runway/forms/PurchaseForm';
 import type { BillPayment } from '@apps/runway/engine/demands';
 import type { Cents } from '@apps/runway/types';
@@ -269,6 +270,10 @@ function DueCostRow({ due, cost, payment, emoji, today }: DueCostRowProps) {
   const [isOpen, setIsOpen] = useState(false);
   const [isAsking, setIsAsking] = useState(false);
   const [isAddingPurchase, setIsAddingPurchase] = useState(false);
+  const [isPickingCharge, setIsPickingCharge] = useState(false);
+  const isLink = useAppSelector(
+    (state) => selectLevel(state) === 'link' && !cost.isOutside,
+  );
   const isTrack = useAppSelector((state) =>
     isTrackingLevel(selectLevel(state)),
   );
@@ -329,7 +334,8 @@ function DueCostRow({ due, cost, payment, emoji, today }: DueCostRowProps) {
           loading={paid.isBusy}
           disabled={!paid.isReady || paid.isBusy}
           onClick={() => {
-            if (isTrack) setIsAddingPurchase(true);
+            if (isLink) setIsPickingCharge(true);
+            else if (isTrack) setIsAddingPurchase(true);
             else if (paid.needsAmount) setIsAsking(true);
             else void paid.mark();
           }}
@@ -342,6 +348,22 @@ function DueCostRow({ due, cost, payment, emoji, today }: DueCostRowProps) {
           payment={amountPayment}
           onMark={paid.mark}
           onClose={() => setIsAsking(false)}
+        />
+      )}
+      {isPickingCharge && (
+        <CostChargePickerSheet
+          target={{
+            itemId: due.itemId,
+            costId: due.costId,
+            dueOn: due.dueOn,
+          }}
+          costName={cost.name}
+          onClose={() => setIsPickingCharge(false)}
+          onDone={() => setIsPickingCharge(false)}
+          onAddNew={() => {
+            setIsPickingCharge(false);
+            setIsAddingPurchase(true);
+          }}
         />
       )}
       {isAddingPurchase && (

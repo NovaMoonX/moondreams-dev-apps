@@ -8,7 +8,10 @@ import ActionRow from '@/components/ActionRow';
 import BackLink from '@/components/BackLink';
 import SearchInput from '@/components/SearchInput';
 import SectionDivider from '@/components/SectionDivider';
+import { formatDateOrdinalUTC } from '@/utils/formatUtils';
+import { formatCents } from '@/utils/moneyUtils';
 import { useAppSelector } from '@/store';
+import HorizonFromPayView from '@apps/runway/components/HorizonFromPayView';
 import { ActionTitle } from '@apps/runway/components/ActionSection';
 import ChoiceCards from '@apps/runway/components/ChoiceCards';
 import ItemRow from '@apps/runway/components/ItemRow';
@@ -24,6 +27,8 @@ import { useLiveEmojiResolver } from '@apps/runway/hooks/useItemEmoji';
 import { usePlanBulk } from '@apps/runway/hooks/usePlanBulk';
 import {
   selectBillPayments,
+  selectComingDays,
+  selectHorizonItems,
   selectItemNames,
 } from '@apps/runway/store/selectors/runwaySelectors';
 import type {
@@ -49,18 +54,26 @@ import {
 
 type Kind = PayMember['kind'];
 
-interface Candidate {
-  kind: Kind;
+interface CandidateBase {
   itemId: string;
   name: string;
   emoji: string | null;
 }
 
+type PlanCandidate = CandidateBase & { kind: Kind };
+type Candidate = PlanCandidate | (CandidateBase & { kind: 'horizon' });
+
 type Step =
   | { name: 'list' }
   | { name: 'action'; member: PayMember }
   | { name: 'add' }
-  | { name: 'day'; candidate: Candidate };
+  | { name: 'day'; candidate: PlanCandidate }
+  | {
+      name: 'horizon';
+      candidate: Candidate;
+      dayKey: string | null;
+      cents: number | null;
+    };
 
 interface PayItemsViewProps {
   itemId: string;
@@ -74,10 +87,11 @@ interface PayItemsViewProps {
   onEditPairings: (initial: Pairing[]) => void;
 }
 
-const KIND_WORDS: Record<Kind, string> = {
+const KIND_WORDS: Record<Candidate['kind'], string> = {
   bill: PAY_ITEMS_WORDS.bill,
   envelope: PAY_ITEMS_WORDS.envelope,
   goal: PAY_ITEMS_WORDS.goal,
+  horizon: PAY_ITEMS_WORDS.horizon,
 };
 
 const capitalize = (text: string) =>
@@ -105,6 +119,9 @@ function PayItemsView({
     selectBillPayments(state, today),
   );
   const itemNames = useAppSelector(selectItemNames);
+  const horizons = useAppSelector((state) => selectHorizonItems(state, today));
+  const comingDays = useAppSelector((state) => selectComingDays(state, today));
+  const openDays = useAppSelector((state) => state.runway.days);
   const emojiOf = useLiveEmojiResolver();
   const billBulk = usePlanBulk('bills');
   const envelopeBulk = usePlanBulk('envelopes');
@@ -208,11 +225,39 @@ function PayItemsView({
       PAY_ITEMS_WORDS.anyPay
     );
   };
+  const payDays = comingDays.filter((entry) =>
+    kind === 'source' ? entry.sourceId === itemId : entry.payLineId === itemId,
+  );
+  const horizonPuts = payDays.flatMap((entry) =>
+    Object.entries(
+      openDays.find(({ id }) => id === entry.dayKey)?.override.horizonCents ??
+        {},
+    ).flatMap(([horizonId, cents]) => {
+      const found = horizons.find(({ item }) => item.id === horizonId);
+      return found && cents > 0
+        ? [
+            {
+              day: entry,
+              cents,
+              itemId: horizonId,
+              name: found.version.payload.name,
+              emoji: found.version.payload.emoji,
+            },
+          ]
+        : [];
+    }),
+  );
   const hasHeadings = hasPaidFirst || groups.length > 1 || options.length > 1;
-  const rowCount = pairings.length + tied.length;
+  const rowCount = pairings.length + tied.length + horizonPuts.length;
   const isSearchable = rowCount >= RUNWAY_SEARCH_THRESHOLD;
   const filter = isSearchable ? query : '';
 
+  const horizonCandidates = horizons.map(({ item, version }): Candidate => ({
+    kind: 'horizon' as const,
+    itemId: item.id,
+    name: version.payload.name,
+    emoji: version.payload.emoji,
+  }));
   const toCandidates = (): Candidate[] => [
     ...bills.flatMap(({ item, version }) =>
       version.payload.timing.schedule.kind === 'once'
@@ -239,9 +284,13 @@ function PayItemsView({
       emoji: emojiOf(version.payload.emoji, version.payload.groupId),
     })),
   ];
-  const candidates = toCandidates().filter(
-    (candidate) => !memberIds.has(candidate.itemId),
-  );
+  const candidates = [
+    ...toCandidates().filter((candidate) => !memberIds.has(candidate.itemId)),
+    ...horizonCandidates,
+  ];
+
+  const isHorizonCandidate = (candidate: Candidate) =>
+    candidate.kind === 'horizon';
 
   const write = async (
     itemKind: Kind,
@@ -401,11 +450,35 @@ function PayItemsView({
     );
   }
 
+  if (step.name === 'horizon') {
+    const { candidate } = step;
+    return (
+      <HorizonFromPayView
+        itemId={candidate.itemId}
+        name={candidate.name}
+        days={payDays}
+        initialDayKey={step.dayKey}
+        initialCents={step.cents}
+        onBack={() =>
+          setStep(step.dayKey === null ? { name: 'add' } : { name: 'list' })
+        }
+        onDone={() => {
+          setAddQuery('');
+          setStep({ name: 'list' });
+        }}
+      />
+    );
+  }
+
   if (step.name === 'add') {
     const shown = candidates.filter((candidate) =>
       matches(candidate.name, addQuery),
     );
     const pick = (candidate: Candidate) => {
+      if (candidate.kind === 'horizon') {
+        setStep({ name: 'horizon', candidate, dayKey: null, cents: null });
+        return;
+      }
       if (options.length > 1) {
         setPickedDay(null);
         setStep({ name: 'day', candidate });
@@ -442,18 +515,38 @@ function PayItemsView({
                 placeholder={PAY_ITEMS_WORDS.addSearch}
               />
             )}
-            <ul className='border-border bg-card divide-border max-h-[max(9rem,calc(92dvh-29rem))] divide-y overflow-y-auto rounded-2xl border'>
-              {shown.map((candidate) => (
-                <ItemRow
-                  key={candidate.itemId}
-                  name={candidate.name}
-                  emoji={candidate.emoji}
-                  detail={KIND_WORDS[candidate.kind]}
-                  isPrivate={false}
-                  onOpen={() => pick(candidate)}
-                />
-              ))}
-            </ul>
+            <div className='max-h-[max(9rem,calc(92dvh-29rem))] space-y-3 overflow-y-auto'>
+              {[
+                { key: 'horizon', rows: shown.filter(isHorizonCandidate) },
+                {
+                  key: 'rest',
+                  rows: shown.filter(
+                    (candidate) => !isHorizonCandidate(candidate),
+                  ),
+                },
+              ].map(
+                ({ key, rows }) =>
+                  rows.length > 0 && (
+                    <div key={key} className='space-y-3'>
+                      {key === 'horizon' && (
+                        <SectionDivider label={PAY_ITEMS_WORDS.horizon} />
+                      )}
+                      <ul className='border-border bg-card divide-border divide-y rounded-2xl border'>
+                        {rows.map((candidate) => (
+                          <ItemRow
+                            key={candidate.itemId}
+                            name={candidate.name}
+                            emoji={candidate.emoji}
+                            detail={KIND_WORDS[candidate.kind]}
+                            isPrivate={false}
+                            onOpen={() => pick(candidate)}
+                          />
+                        ))}
+                      </ul>
+                    </div>
+                  ),
+              )}
+            </div>
           </>
         )}
       </div>
@@ -471,6 +564,9 @@ function PayItemsView({
   );
   const shownPairings = pairings.filter((pairing) =>
     matches(nameOf(pairing.targetItemId), filter),
+  );
+  const shownHorizonPuts = horizonPuts.filter((put) =>
+    matches(put.name, filter),
   );
   const list = (rows: ReactNode) => (
     <ul className='border-border bg-card divide-border divide-y rounded-2xl border'>
@@ -506,6 +602,37 @@ function PayItemsView({
                   emoji={emojiById(pairing.targetItemId)}
                   detail={getPairingLine(pairing)}
                   onOpen={() => onEditPairings([...pairings])}
+                />
+              )),
+            )}
+          </>
+        )}
+        {shownHorizonPuts.length > 0 && (
+          <>
+            <SectionDivider label={PAY_ITEMS_WORDS.horizonPuts} />
+            {list(
+              shownHorizonPuts.map((put) => (
+                <ItemRow
+                  key={`${put.day.dayKey}:${put.itemId}`}
+                  name={put.name}
+                  emoji={put.emoji}
+                  detail={PAY_ITEMS_WORDS.horizonRowDetail(
+                    formatCents(put.cents),
+                    formatDateOrdinalUTC(put.day.on),
+                  )}
+                  onOpen={() =>
+                    setStep({
+                      name: 'horizon',
+                      candidate: {
+                        kind: 'horizon',
+                        itemId: put.itemId,
+                        name: put.name,
+                        emoji: put.emoji,
+                      },
+                      dayKey: put.day.dayKey,
+                      cents: put.cents,
+                    })
+                  }
                 />
               )),
             )}

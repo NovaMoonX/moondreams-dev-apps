@@ -6,19 +6,28 @@ import { LayoutGrid } from 'lucide-react';
 import CoverShortfallSheet, {
   type CoverChoice,
 } from '@apps/runway/components/CoverShortfallSheet';
+import ChargeCostPickSheet from '@apps/runway/components/ChargeCostPickSheet';
 import EnvelopePickSheet from '@apps/runway/components/EnvelopePickSheet';
 import { useValuesHidden } from '@/hooks/useValuesHidden';
 import ItemRow from '@apps/runway/components/ItemRow';
 import { useAuth } from '@/hooks/useAuth';
 import { store, useAppSelector } from '@/store';
+import { formatDateOrdinalUTC } from '@/utils/formatUtils';
 import { getErrorMessage } from '@/utils/errorUtils';
 import { formatCents } from '@/utils/moneyUtils';
 import {
   COVER_WORDS,
   NEEDS_HOME_WORDS,
+  PURCHASE_COST_WORDS,
   SPEND_WORDS,
 } from '@apps/runway/constants';
 import { splitAtShortfall } from '@apps/runway/engine/spill';
+import {
+  canAddCostTo,
+  getNewCostBlock,
+  useSendChargeToCost,
+  type CostTarget,
+} from '@apps/runway/hooks/useChargeToCost';
 import { useMaskedText } from '@apps/runway/hooks/useMaskedText';
 import { useShortfallMove } from '@apps/runway/hooks/useShortfallMove';
 import { todayAsUtcDate } from '@apps/runway/engine/dates';
@@ -31,9 +40,16 @@ import {
   readPurchaseNow,
   undoPlacement,
 } from '@apps/runway/store/actions/purchaseActions';
+import { selectBalances } from '@apps/runway/store/selectors/billCoverSelectors';
+import { selectGoalCovers } from '@apps/runway/store/selectors/overviewSelectors';
+import { getHorizonStatus } from '@apps/runway/utils/horizonText';
 import {
+  selectCostPaid,
+  selectCostPayments,
   selectEnvelopes,
+  selectHorizonItems,
   selectItemLooks,
+  selectStance,
 } from '@apps/runway/store/selectors/runwaySelectors';
 import {
   getPickEffect,
@@ -82,11 +98,17 @@ function NeedsHomeAssign({
   const [busyId, setBusyId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [isPicking, setIsPicking] = useState(false);
+  const [costFor, setCostFor] = useState<string | null>(null);
   const [asking, setAsking] = useState<{
     envelopeId: string;
     effect: PickEffect;
   } | null>(null);
   const moveShortfall = useShortfallMove();
+  const [sendToCost, sendFailure, sendAsNewCost] = useSendChargeToCost();
+  const horizons = useAppSelector((state) => selectHorizonItems(state, today));
+  const costPayments = useAppSelector((state) =>
+    selectCostPayments(state, today),
+  );
   const effectOf = (envelopeId: string) =>
     getPickEffect(
       store.getState(),
@@ -96,6 +118,28 @@ function NeedsHomeAssign({
       purchase.date,
     );
   useAppSelector(selectLedgerOnlyBalances);
+  const horizonEffectOf = (itemId: string) => {
+    const state = store.getState();
+    const balances = selectBalances(state);
+    const version = horizons.find(({ item }) => item.id === itemId)?.version;
+    const leftCents = version
+      ? getHorizonStatus(
+          version.payload,
+          balances.assignedByItem[itemId] ?? 0,
+          today,
+          selectStance(state),
+          selectCostPaid(state)[itemId],
+          balances.costPaidByItem[itemId] ?? 0,
+          balances.costFromFreeByItem[itemId] ?? 0,
+          selectGoalCovers(state, today)[itemId] ?? null,
+        ).figures.leftCents
+      : 0;
+    return {
+      leftCents,
+      afterCents: leftCents - purchase.amountCents,
+      spillTo: [],
+    };
+  };
 
   const nameOf = (envelopeId: string) =>
     looks.get(envelopeId)?.name ?? 'An envelope';
@@ -138,6 +182,66 @@ function NeedsHomeAssign({
       return;
     }
     void commit(envelopeId, spilledFor(envelopeId), null);
+  };
+
+  const sendToHorizon = (itemId: string) => {
+    if (!user || busyId !== null) return;
+    const hasUnpaidCost = (costPayments[itemId] ?? []).some(
+      (payment) =>
+        payment.paid === null &&
+        horizons
+          .find(({ item }) => item.id === itemId)
+          ?.version.payload.costs.some(
+            (cost) => cost.id === payment.costId && !cost.isOutside,
+          ),
+    );
+    if (hasUnpaidCost || canAddCost(itemId)) {
+      setError(null);
+      setCostFor(itemId);
+      return;
+    }
+    void commit(itemId, spilledFor(itemId), null);
+  };
+
+  const canAddCost = (itemId: string) =>
+    canAddCostTo(store.getState(), itemId, today);
+
+  const newCostNoteFor = (itemId: string) => {
+    const block = getNewCostBlock(store.getState(), itemId, today);
+    if (block?.kind === 'full')
+      return PURCHASE_COST_WORDS.newCostFull(nameOf(itemId));
+    if (block?.kind === 'later')
+      return PURCHASE_COST_WORDS.newCostLater(
+        nameOf(itemId),
+        formatDateOrdinalUTC(block.on),
+      );
+    return null;
+  };
+
+  const sendNewCost = async (itemId: string) => {
+    if (busyId !== null) return;
+    setBusyId(itemId);
+    setError(null);
+    const isSent = await sendAsNewCost(
+      purchase,
+      itemId,
+      getPurchaseTitle(purchase, nameOf),
+    );
+    if (isSent) {
+      setCostFor(null);
+      onDone();
+    } else setBusyId(null);
+  };
+
+  const sendCharge = async (target: CostTarget) => {
+    if (busyId !== null) return;
+    setBusyId(target.itemId);
+    setError(null);
+    const isSent = await sendToCost(purchase, target);
+    if (isSent) {
+      setCostFor(null);
+      onDone();
+    } else setBusyId(null);
   };
 
   const spilledFor = (envelopeId: string) =>
@@ -229,6 +333,8 @@ function NeedsHomeAssign({
         onSuggestRule &&
         isTrackingLevel(selectLevel(store.getState())) &&
         canOfferRule(placed) &&
+        !horizons.some(({ item }) => item.id === envelopeId) &&
+        (placed.costRef ?? null) === null &&
         merchantKey !== null &&
         !hasRule &&
         !isRuleDeclined(user.uid, merchantKey)
@@ -274,11 +380,21 @@ function NeedsHomeAssign({
     }
   };
 
+  const canOfferHorizon =
+    horizons.length > 0 &&
+    purchase.amountCents > 0 &&
+    purchase.status !== 'pending' &&
+    (purchase.billRef ?? null) === null &&
+    (purchase.costRef ?? null) === null;
   if (envelopes.length === 0) return null;
+  const chooseSub = canOfferHorizon
+    ? NEEDS_HOME_WORDS.chooseEnvelopeHorizonSub
+    : NEEDS_HOME_WORDS.chooseEnvelopeSub;
+  const otherEnvelopeLabel = canOfferHorizon
+    ? NEEDS_HOME_WORDS.otherEnvelopeHorizon
+    : NEEDS_HOME_WORDS.otherEnvelope;
   const otherLabel =
-    likely.length > 0
-      ? NEEDS_HOME_WORDS.otherEnvelope
-      : NEEDS_HOME_WORDS.chooseEnvelope;
+    likely.length === 0 ? NEEDS_HOME_WORDS.chooseEnvelope : otherEnvelopeLabel;
   return (
     <div className='space-y-2'>
       {onlyEnvelopeId === undefined && (
@@ -312,9 +428,9 @@ function NeedsHomeAssign({
               </span>
             }
             name={otherLabel}
-            detail={NEEDS_HOME_WORDS.chooseEnvelopeSub}
+            detail={chooseSub}
             isPrivate={false}
-            ariaLabel={`${otherLabel}, ${NEEDS_HOME_WORDS.chooseEnvelopeSub}`}
+            ariaLabel={`${otherLabel}, ${chooseSub}`}
             onOpen={() => setIsPicking(true)}
           />
         )}
@@ -330,11 +446,47 @@ function NeedsHomeAssign({
             getPurchaseTitle(purchase, nameOf),
           )}
           effectOf={effectOf}
+          horizon={
+            canOfferHorizon
+              ? {
+                  effectOf: horizonEffectOf,
+                  onPick: (itemId) => {
+                    setIsPicking(false);
+                    sendToHorizon(itemId);
+                  },
+                }
+              : undefined
+          }
           onPick={(envelopeId) => {
             setIsPicking(false);
             send(envelopeId);
           }}
           onClose={() => setIsPicking(false)}
+        />
+      )}
+      {costFor !== null && (
+        <ChargeCostPickSheet
+          purchase={purchase}
+          itemId={costFor}
+          itemName={nameOf(costFor)}
+          isBusy={busyId !== null}
+          failure={sendFailure}
+          onPick={(target) => void sendCharge(target)}
+          newCostName={
+            canAddCost(costFor) ? getPurchaseTitle(purchase, nameOf) : null
+          }
+          newCostNote={newCostNoteFor(costFor)}
+          onNewCost={() => void sendNewCost(costFor)}
+          onNone={() => {
+            const itemId = costFor;
+            setCostFor(null);
+            void commit(itemId, spilledFor(itemId), null);
+          }}
+          onBack={() => {
+            setCostFor(null);
+            setIsPicking(true);
+          }}
+          onClose={() => setCostFor(null)}
         />
       )}
       {asking && (
