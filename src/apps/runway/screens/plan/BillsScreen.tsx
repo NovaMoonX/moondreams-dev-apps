@@ -52,7 +52,11 @@ import { toMonthlyRange } from '@apps/runway/engine/groups';
 import { effectiveStance, pick } from '@apps/runway/engine/stance';
 import type { BillSealed, Stance } from '@apps/runway/types';
 import BillForm from '@apps/runway/forms/BillForm';
-import { describePlanTotal, isUndatedBill } from '@apps/runway/utils/billText';
+import {
+  describePlanTotal,
+  getPlannedStart,
+  isUndatedBill,
+} from '@apps/runway/utils/billText';
 import { useDueCostRows } from '@apps/runway/hooks/useDueCostRows';
 import { useRunwayUrlState } from '@apps/runway/useRunwayUrlState';
 import GroupSheet from '@apps/runway/forms/GroupSheet';
@@ -119,6 +123,13 @@ function BillsScreen() {
         ]),
       new Map(),
     );
+  const hasStartedBefore = (itemId: string) =>
+    (versionsByBill.get(itemId) ?? []).some(
+      (version) =>
+        version.kind === 'bill' &&
+        version.payload.timing.schedule.anchor !== null &&
+        version.payload.timing.schedule.anchor <= today,
+    );
   const cardNamer = getCardNamer(useAppSelector(selectAllCards));
   const getComingLine = (itemId: string, endedAt: number | null) => {
     const coming = listComingChanges(
@@ -158,7 +169,12 @@ function BillsScreen() {
       const { groupId } = version.payload;
       return {
         item,
-        startsOn: version.effectiveFrom,
+        startsOn: Math.max(
+          version.effectiveFrom,
+          hasStartedBefore(item.id)
+            ? 0
+            : (getPlannedStart(version.payload.timing.schedule, today) ?? 0),
+        ),
         comingLine: getComingLine(item.id, item.endedAt ?? null),
         payload: version.payload,
         payment,
@@ -192,10 +208,12 @@ function BillsScreen() {
   const sections = figuresByGroup
     .map((figures) => ({
       figures,
+      cents: figures.billsTotal.total.highCents,
       rows: listed
         .filter((entry) => entry.groupId === figures.id)
         .filter(isShown),
     }))
+    .sort((a, b) => b.cents - a.cents)
     .filter(
       ({ figures, rows }) =>
         rows.length > 0 ||

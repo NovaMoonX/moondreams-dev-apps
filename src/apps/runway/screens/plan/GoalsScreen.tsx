@@ -111,9 +111,13 @@ function GoalsScreen() {
   const sections = figuresByGroup
     .map((figures) => ({
       figures,
+      cents: paces
+        .filter(({ payload }) => payload.groupId === figures.id)
+        .reduce((sum, { payload }) => sum + payload.targetCents, 0),
       rows: visible.filter(({ payload }) => payload.groupId === figures.id),
     }))
-    .filter(({ rows }) => rows.length > 0);
+    .filter(({ rows }) => rows.length > 0)
+    .sort((a, b) => b.cents - a.cents);
   const ungrouped = visible.filter(
     ({ payload }) => payload.groupId === null || !groupIds.has(payload.groupId),
   );
