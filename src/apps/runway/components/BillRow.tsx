@@ -6,6 +6,7 @@ import CardForm from '@apps/runway/forms/CardForm';
 import { isCardFeeBill } from '@apps/runway/engine/cardFees';
 import { isTrackingLevel } from '@apps/runway/engine/level';
 import { selectLevel } from '@apps/runway/store/selectors/levelSelectors';
+import { selectBillCover } from '@apps/runway/store/selectors/billCoverSelectors';
 import { selectAllCards } from '@apps/runway/store/selectors/runwaySelectors';
 import { getCardName } from '@apps/runway/utils/cardText';
 import { formatDateOrdinalUTC } from '@/utils/formatUtils';
@@ -31,6 +32,7 @@ import { effectiveStance, pick } from '@apps/runway/engine/stance';
 import type { BillSealed, Schedule, Stance } from '@apps/runway/types';
 import {
   describeBillMonthly,
+  describeBillReadiness,
   describeBillRepeat,
   describeDueDay,
   isSavingUpBill,
@@ -50,6 +52,10 @@ interface BillRowProps {
   payment: BillPayment | null;
   planStance: Stance;
   today: number;
+  /** The day the bill begins; a day after today leads its line with when it starts. */
+  startsOn?: number | null;
+  /** The bill's next planned change in the sheet's words ("$1,250 → $1,300 from Feb 1st, 2027"), said after its due line. */
+  comingLine?: string | null;
   /** A one-time bill in a group: the group's monthly total leaves it out, and its row says so. */
   isOutsideTotal?: boolean;
   /** Said in the row's one line in place of the due date. */
@@ -60,6 +66,8 @@ interface BillRowProps {
   isHighlighted?: boolean;
   isFaded?: boolean;
   itemId?: string;
+  /** The bill's id for its per-bill readings where the row carries no `itemId` (a list that names one bill on several days). */
+  billId?: string;
   onOpen?: () => void;
   /** While picking several: the row's tap ticks it and the chevron still opens the bill. */
   select?: { checked: boolean; onChange: (checked: boolean) => void };
@@ -86,8 +94,11 @@ const getDueLine = (
   isUndated: boolean,
   today: number,
   isSavingUp: boolean,
+  startsOn: number | null,
 ) => {
   if (isUndated) return BILL_WORDS.needsDueDate;
+  if (startsOn !== null && startsOn > today)
+    return BILL_WORDS.startsOn(formatDateOrdinalUTC(startsOn));
   if (!payment) return 'No payment left';
   const date = describeDueDay(schedule, payment.dueOn, today);
   if (payment.paid)
@@ -101,12 +112,27 @@ const getDueLine = (
     : `Due\u00a0${date}`;
 };
 
+const useReadiness = (billId: string, payment: BillPayment | null) => {
+  const cover = useAppSelector((state) =>
+    payment === null
+      ? null
+      : (selectBillCover(state)?.payments.find(
+          (entry) => entry.billId === billId && entry.dueOn === payment.dueOn,
+        ) ?? null),
+  );
+  return payment === null
+    ? { lead: null, line: null }
+    : describeBillReadiness(payment, cover);
+};
+
 /** A bill in the plan: its name, when it is next due and its amount; it opens the bill's sheet. */
 function BillRow({
   bill,
   payment,
   planStance,
   today,
+  startsOn = null,
+  comingLine = null,
   isOutsideTotal = false,
   detailOverride = null,
   figureKind = 'monthly',
@@ -115,6 +141,7 @@ function BillRow({
   isFaded = false,
   onOpen,
   itemId,
+  billId,
   select,
   onHold,
 }: BillRowProps) {
@@ -138,6 +165,7 @@ function BillRow({
     isUndated,
     today,
     isSavingUp && monthly === null,
+    startsOn,
   );
   const isSelfPaying = useIsSelfPaying(
     itemId ?? '',
@@ -145,6 +173,13 @@ function BillRow({
     today,
   );
   const payerCard = useBillCardName(itemId ?? '', payment?.dueOn ?? null);
+  const readiness = useReadiness(billId ?? itemId ?? '', payment);
+  const detailLead =
+    isUndated ||
+    detailOverride !== null ||
+    (startsOn !== null && startsOn > today)
+      ? null
+      : readiness.lead;
   const payer =
     !isSelfPaying || isCardFeeBill(bill)
       ? null
@@ -156,24 +191,26 @@ function BillRow({
     : figureKind === 'monthly' && bill.timing.schedule.kind === 'once'
       ? BILL_WORDS.once
       : null;
-  const dueLine = isOutsideTotal
+  const baseLine = isOutsideTotal
     ? `${stateLine} · ${GROUP_WORDS.oneTimeNote}`
     : monthly
       ? joinPaymentAndState(monthly.payment, stateLine)
       : stateLine;
+  const dueLine = comingLine ? `${baseLine} · ${comingLine}` : baseLine;
+  const shownLine =
+    detailOverride ??
+    (payer === null ? dueLine : AUTO_PAY_WORDS.dueLinePayer(dueLine, payer));
 
   return (
     <ItemRow
       name={bill.name}
       emoji={emoji}
-      detail={
-        detailOverride ??
-        (payer === null ? dueLine : AUTO_PAY_WORDS.dueLinePayer(dueLine, payer))
-      }
+      detail={shownLine}
       isDetailWarning={isUndated && detailOverride === null}
+      detailLead={detailLead}
       figure={amount}
       figureWord={figureWord}
-      ariaLabel={`${bill.name}, ${amount}${figureWord ? ` ${figureWord}` : ''}. ${dueLine}. Open`}
+      ariaLabel={`${bill.name}, ${amount}${figureWord ? ` ${figureWord}` : ''}. ${detailLead ? `${detailLead.text}. ` : ''}${shownLine}. Open`}
       onOpen={reorder ? undefined : onOpen}
       reorder={reorder}
       isHighlighted={isHighlighted}
@@ -222,6 +259,7 @@ export function BillSheet({
       .map((cost) => ({ item: version.payload.name, cost: cost.name })),
   )[0];
   const isSelfPaying = useIsSelfPaying(billId, payment?.dueOn ?? null, today);
+  const readiness = useReadiness(billId, payment);
   const stance = effectiveStance(planStance, bill.stanceOverride);
   const amount = formatCents(
     payment && !payment.paid
@@ -288,7 +326,14 @@ export function BillSheet({
       figure={amount}
       fact={fact}
       secondFact={
-        isSelfPaying && !hasChargedToRow ? AUTO_PAY_WORDS.paysItselfLine : null
+        [
+          readiness.line,
+          isSelfPaying && !hasChargedToRow
+            ? AUTO_PAY_WORDS.paysItselfLine
+            : null,
+        ]
+          .filter(Boolean)
+          .join(' · ') || null
       }
       help={rangeText}
       quickChange={

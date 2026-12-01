@@ -1604,6 +1604,19 @@ export const PAID_AMOUNT_WORDS = {
 } as const;
 
 export const BILL_WORDS = {
+  startsOn: (date: string) => `Starts\u00a0${date}`,
+  setAsideLead: (amount: string) => `${amount} set aside`,
+  shortLead: (amount: string) => `${amount} short`,
+  coveredLead: 'Covered by Free to Spend',
+  setAsideFull: (date: string) => `All of it is set aside for ${date}`,
+  setAsideSome: (some: string, total: string) =>
+    `${some} of ${total} set aside`,
+  fromPays: (count: number) =>
+    count === 1 ? 'your next pay' : `your next ${count} pays`,
+  restFrom: (source: string) => `the rest comes from ${source}`,
+  setAsideFrom: (source: string) => `Set aside from ${source}`,
+  freeToSpend: 'Free to Spend',
+  shortBy: (amount: string, date: string) => `${amount} short by ${date}`,
   payOnLine: (payOn: string, dueOn: string) =>
     `Pay\u00a0${payOn} · due\u00a0${dueOn}`,
   paid: 'Paid',

@@ -2923,7 +2923,12 @@ async function writeSeedBills(
     },
   });
 
-  const bills: { id: string; payload: BillSealed }[] = [
+  const parkingStartsOn = Date.UTC(
+    new Date(today).getUTCFullYear(),
+    new Date(today).getUTCMonth() + 2,
+    1,
+  );
+  const bills: { id: string; payload: BillSealed; startsOn?: number }[] = [
     {
       id: 'seed-bill-rent',
       payload: {
@@ -3125,6 +3130,29 @@ async function writeSeedBills(
         groupId: null,
       },
     })),
+    {
+      id: 'seed-bill-parking',
+      startsOn: parkingStartsOn,
+      payload: {
+        name: 'Parking spot',
+        emoji: '🅿️',
+        priority: 'should',
+        orderIndex: 6,
+        amount: exact(15_000),
+        timing: {
+          kind: 'date',
+          schedule: {
+            kind: 'monthly',
+            anchor: parkingStartsOn,
+            monthDays: [1],
+          },
+        },
+        ending: never,
+        fundedBy: { kind: 'suggested' },
+        stanceOverride: null,
+        groupId: null,
+      },
+    },
   ];
   const groups: { id: string; payload: GroupSealed }[] = [
     {
@@ -3198,7 +3226,7 @@ async function writeSeedBills(
       change(changeId, createdAt, today, [id], sealedGroupChanges[index]),
     );
   });
-  bills.forEach(({ id }, index) => {
+  bills.forEach(({ id, startsOn = today }, index) => {
     const createdAt = addedAt + index * 1000;
     const changeId = `seed-change-${id}`;
     batch.set(
@@ -3212,14 +3240,14 @@ async function writeSeedBills(
         id,
         'bill',
         createdAt,
-        today,
+        startsOn,
         changeId,
         sealedBills[index],
       ),
     );
     batch.set(
       context.firestore.doc(`${plan}/changes/${changeId}`),
-      change(changeId, createdAt, today, [id], sealedChanges[index]),
+      change(changeId, createdAt, startsOn, [id], sealedChanges[index]),
     );
   });
   const raise = {
