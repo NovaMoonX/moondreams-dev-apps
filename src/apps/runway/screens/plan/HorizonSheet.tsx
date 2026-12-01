@@ -376,7 +376,12 @@ function HorizonSheet({
         ? COST_PAID_WORDS.paidHead(paidOn)
         : COST_PAID_WORDS.paidRow(paidOn, formatCents(entry.amountCents));
     };
-    return { line: getLine(), amountCents, isSettled };
+    return {
+      line: getLine(),
+      amountCents,
+      isSettled,
+      isPartial: !isSettled && parts.length > 0 && latest.mark !== 'outside',
+    };
   };
   const outsideToMark = horizon.costs.flatMap((cost) => {
     const payment = payments.find(

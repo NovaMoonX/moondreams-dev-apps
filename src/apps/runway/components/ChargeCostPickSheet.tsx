@@ -89,10 +89,13 @@ function ChargeCostPickSheet({
                 payment.isSettled ? undefined : formatCents(payment.totalCents)
               }
               figureWord={
-                !payment.isSettled &&
-                payment.totalCents === purchase.amountCents
-                  ? AUTO_PAY_WORDS.pickSameAmount
-                  : null
+                payment.isSettled
+                  ? null
+                  : payment.totalCents === purchase.amountCents
+                    ? AUTO_PAY_WORDS.pickSameAmount
+                    : payment.soFarCents > 0
+                      ? PURCHASE_COST_WORDS.leftWord
+                      : null
               }
               isAction
               onOpen={() =>

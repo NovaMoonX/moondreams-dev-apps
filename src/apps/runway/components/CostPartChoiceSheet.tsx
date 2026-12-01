@@ -1,6 +1,8 @@
 import { Check, Plus } from 'lucide-react';
 
+import BackLink from '@/components/BackLink';
 import FormSheet from '@/components/FormSheet';
+import ValuesEyeButton from '@/components/ValuesEyeButton';
 import ItemRow from '@apps/runway/components/ItemRow';
 import { PURCHASE_COST_WORDS } from '@apps/runway/constants';
 
@@ -34,8 +36,10 @@ function CostPartChoiceSheet({
       isDrawerWhenShort
       onClose={onClose}
       title={PURCHASE_COST_WORDS.partTitle}
+      actions={<ValuesEyeButton />}
     >
       <div className='space-y-3 pb-4'>
+        <BackLink label={PURCHASE_COST_WORDS.whichCostTitle} onBack={onClose} />
         <p className='text-muted-foreground text-sm'>{text}</p>
         <ul className='border-border divide-border bg-card divide-y rounded-2xl border'>
           <ItemRow

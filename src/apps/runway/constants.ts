@@ -2996,10 +2996,12 @@ export const PURCHASE_COST_WORDS = {
   partAll: 'That’s all of it',
   partAllSub: (charge: string) => `Marks it paid at ${charge}`,
   partMore: 'More charges to come',
-  partMoreSub: 'Counts this one and keeps it open for the rest',
+  partMoreSub: 'Keeps it open for more charges',
   partLabel: 'All of it?',
   partSummaryAll: 'All of it',
   partSummaryMore: 'More to come',
+  /** Under a cost's figure once some of it is paid: the figure is what is left. */
+  leftWord: 'left',
   addToIt: (soFar: string) => `Add to it\u00A0· ${soFar} so far`,
   addToItPick: (cost: string) => `${cost}\u00A0· add to it`,
   partSent: (item: string, cost: string) =>
