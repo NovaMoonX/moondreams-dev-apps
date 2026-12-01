@@ -159,7 +159,6 @@ interface CookIngredientsViewProps {
   isToolsShown?: boolean;
   /** A box over the whole list, and over each part when there are several, that ticks them all at once. */
   isTickAllShown?: boolean;
-  /** Ingredients under each step are off: the list's foot offers them back. */
   onShowUnderSteps?: () => void;
 }
 

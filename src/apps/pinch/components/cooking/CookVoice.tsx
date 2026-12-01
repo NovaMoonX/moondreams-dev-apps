@@ -28,7 +28,7 @@ import AssistantOrb, {
 import MicrophoneAccess from '@/components/MicrophoneAccess';
 import ModalFooterActions from '@/components/ModalFooterActions';
 import { PillGroup } from '@/components/PillGroup';
-import { useSheetHistory } from '@/hooks/useBackHistory';
+import { useBackStep, useSheetHistory } from '@/hooks/useBackHistory';
 import { useIsGateOpen } from '@/hooks/useFeatureGates';
 import { useMicrophonePermission } from '@/hooks/useMicrophonePermission';
 import { useNow } from '@/hooks/useNow';
@@ -370,11 +370,10 @@ interface CookVoiceSheetProps {
   ingredientExample: string;
   /** Another dish on the plate, for the "switch to" example; null for one recipe. */
   dishExample: string | null;
-  /** Closes this sheet and opens cooking settings, where reading aloud and the voice's look live. */
   onOpenSettings: () => void;
 }
 
-/** The sheet the status chip opens: how the mic listens (tap to talk, wait for the wake phrase, or stay open for fifteen minutes), and what to say folded under it. Cooking's switches live in its settings sheet, which opens with the voice off. */
+/** The sheet the status chip opens: how the mic listens (tap to talk, wait for the wake phrase, or stay open for fifteen minutes), and what to say folded under it. */
 function CookVoiceSheet({
   voice,
   ingredientExample,
@@ -403,6 +402,7 @@ function CookVoiceSheet({
     voice.closeSheet();
   };
   const { dialogId, onDialogClose } = useSheetHistory(voice.isSheetOpen, close);
+  useBackStep(voice.isSheetOpen && isLogShown, () => setIsLogShown(false));
   useFocusOnOpen(voice.isSheetOpen, doneRef);
   const permission = useMicrophonePermission();
   const isPepperOn = useIsGateOpen('pinch', 'pepper');

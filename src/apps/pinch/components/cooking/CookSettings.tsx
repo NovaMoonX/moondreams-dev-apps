@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 
 import { NaturalVoiceOption } from '@/components/NaturalVoiceOption';
 import { ViewOptionSwitch } from '@/components/ViewOptions';
-import { useSheetHistory } from '@/hooks/useBackHistory';
+import { useBackStep, useSheetHistory } from '@/hooks/useBackHistory';
 import { useIsGateOpen } from '@/hooks/useFeatureGates';
 import PepperLookView, {
   PepperLookMark,
@@ -37,7 +37,6 @@ interface CookSettingsSheetProps {
   isOpen: boolean;
   onClose: () => void;
   voice: CookVoice;
-  /** The saved switch for each step's ingredients under its words. */
   stepIngredients: { isOn: boolean; onChange: (isOn: boolean) => void };
 }
 
@@ -55,6 +54,7 @@ export function CookSettingsSheet({
     onClose();
   };
   const { dialogId, onDialogClose } = useSheetHistory(isOpen, close);
+  useBackStep(isOpen && isLookShown, () => setIsLookShown(false));
   const isPepperOn = useIsGateOpen('pinch', 'pepper');
   useEffect(() => {
     if (!isOpen) return;

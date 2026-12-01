@@ -4040,7 +4040,10 @@ function CookingSession({
       onShowUnderSteps={
         stepIngredients
           ? undefined
-          : () => void saveSettings({ stepIngredients: true })
+          : () => {
+              setAmountsOffAt(null);
+              void saveSettings({ stepIngredients: true });
+            }
       }
     />
   );
