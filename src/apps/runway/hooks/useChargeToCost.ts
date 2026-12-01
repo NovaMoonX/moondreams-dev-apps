@@ -415,13 +415,11 @@ export function useSendChargeToCost() {
       if (payment.paid !== null) return true;
       if (total === purchase.amountCents) return false;
       return askIsPart(
-        mask(
-          PURCHASE_COST_WORDS.partText(
-            formatCents(purchase.amountCents),
-            costName,
-            formatCents(total),
-            cost.amount.lowCents !== cost.amount.highCents,
-          ),
+        PURCHASE_COST_WORDS.partText(
+          formatCents(purchase.amountCents),
+          costName,
+          formatCents(total),
+          cost.amount.lowCents !== cost.amount.highCents,
         ),
         mask(formatCents(earlierCents + purchase.amountCents)),
         earlierCents > 0,

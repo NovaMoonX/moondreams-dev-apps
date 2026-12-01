@@ -2999,7 +2999,7 @@ export const PURCHASE_COST_WORDS = {
     `Marks it paid at ${total}${hasEarlier ? ' in all' : ''}`,
   needsPart: 'Say whether that’s all of it',
   partMore: 'More charges to come',
-  partMoreSub: 'Keeps it open for more charges',
+  partMoreSub: 'Stays open for the rest',
   partLabel: 'All of it?',
   partSummaryAll: 'All of it',
   partSummaryMore: 'More to come',
