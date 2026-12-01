@@ -44,7 +44,7 @@ function ReceiptThumb({ image, onOpen }: ReceiptThumbProps) {
           src={url}
           alt=''
           fallback={<ReceiptTile />}
-          className='size-full object-cover'
+          className='size-full object-cover object-top'
         />
       )}
     </Button>
