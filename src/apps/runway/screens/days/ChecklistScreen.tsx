@@ -398,7 +398,10 @@ function ChecklistScreen({ day, lines }: ChecklistScreenProps) {
       ({ id }) => id === line.costId,
     );
     const payment = (costPayments[line.itemId] ?? []).find(
-      (entry) => entry.costId === line.costId && entry.dueOn >= day.on,
+      (entry) =>
+        entry.costId === line.costId &&
+        entry.dueOn >= day.on &&
+        !entry.paid?.isPart,
     );
     return horizon &&
       cost &&

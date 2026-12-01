@@ -338,10 +338,13 @@ function HorizonSheet({
   }, [viewKey]);
   const payments = costPayments[itemId] ?? [];
   const getPaid = (costId: string) => {
-    const latest = payments
-      .flatMap((payment) =>
-        payment.costId === costId && payment.paid ? [payment.paid] : [],
-      )
+    const paidEntries = payments.flatMap((payment) =>
+      payment.costId === costId && payment.paid ? [payment.paid] : [],
+    );
+    const parts = paidEntries.filter(({ isPart }) => isPart);
+    const isOnce =
+      horizon.costs.find(({ id }) => id === costId)?.schedule.kind === 'once';
+    const latest = paidEntries
       .reduce<CostPaidEntry | null>(
         (best, entry) => (best && best.paidOn >= entry.paidOn ? best : entry),
         null,
@@ -359,15 +362,22 @@ function HorizonSheet({
       (payment) => payment.costId === costId && payment.paid === null,
     );
     const paidOn = formatDateOrdinalUTC(entry.paidOn);
+    const partsCents = parts.reduce((sum, part) => sum + part.amountCents, 0);
+    const amountCents =
+      isOnce && parts.length > 0
+        ? paidEntries.reduce((sum, paid) => sum + paid.amountCents, 0)
+        : entry.amountCents;
     const getLine = () => {
       if (latest.mark === 'outside')
         return COST_PAID_WORDS.paidOutsideRow(paidOn);
+      if (!isSettled && parts.length > 0)
+        return COST_PAID_WORDS.partsHead(formatCents(partsCents), parts.length);
       // A settled row's figure is already what it came to.
       return isSettled
         ? COST_PAID_WORDS.paidHead(paidOn)
         : COST_PAID_WORDS.paidRow(paidOn, formatCents(entry.amountCents));
     };
-    return { line: getLine(), amountCents: entry.amountCents, isSettled };
+    return { line: getLine(), amountCents, isSettled };
   };
   const outsideToMark = horizon.costs.flatMap((cost) => {
     const payment = payments.find(
