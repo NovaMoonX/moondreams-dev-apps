@@ -310,6 +310,7 @@ Many people pay a bill on a day that suits their pay, not on its due date (the o
 - **Track has two ways, as bills do.** "Add what you paid" opens the purchase form pointed at the item and that cost (amount filled for an exact cost, empty with the hint for a range; the card is never assumed); the purchase lands in Spend and comes out of the item's left. Plain "Mark paid" is there too, for a payment that isn't a purchase worth logging (a transfer, a cheque): it comes out of left and adds nothing to Spend. Plan shows only "Mark paid" and never names a purchase or card.
 - **Less than planned stays with the item; more comes from what's left.** If left would go below zero, the form says before saving how much comes from Free to Spend.
 - **A purchase added from Spend can point at the item.** Runway asks which cost it pays, or "None of these" (it lowers left and pays no cost).
+- **A charge that came first can add its own cost.** A bank or emailed charge sent to the item from its Which envelope? (paid before the cost was listed) also offers "Add it as a new cost": one tap adds a one-time cost named after the charge, at its amount and on its day, already paid by it, and its Undo takes the cost off with the link while nothing else on the item has changed since. The cost can be renamed afterwards. It isn't offered once the item holds 20 costs, or while the item has a change planned for a later day (the new cost would have to be written into that change too); the sheet then says why under its rows and points to adding the cost from the item's sheet, and picking the cost or None of these still works.
 - **Where paying shows.** A cost due before the next pay sits on that pay's checklist under "Bills to pay" as "Movers · Moving"; due today or late, it joins "To pay today" on Home. Paying it from either place is the same action. An outside cost is marked from its own sheet (or the item's footer once its date passes), never from a checklist or Home.
 - **Taking a payment back.** The paid row on the cost ("Paid Jan 15th · $600.00") opens a small sheet with "Take it back", which shows what it does to left first. On Track, when a purchase paid it, Take it back removes the purchase too and says so; removing the purchase in Spend does the same. Bills' own Mark paid is not changed by any of this.
 
@@ -321,6 +322,7 @@ Many people pay a bill on a day that suits their pay, not on its due date (the o
 **Changing and removing costs**
 
 - **A cost's Change** edits its name, date or repeat, ending, and whether it is paid outside the plan; its amount changes only through Set the price, so the cost has one place for each. Any change that moves a pay shows its effect first and applies from today.
+- **A pay can put extra toward a Horizon item, from either side.** From the item ("Put more toward it", "A coming pay") or from a pay ("Add to this pay"), the person picks one pay, said by its date, income and amount, and how much it puts in on top of the item's costs. A pay with no room for it says so and the put is not offered; a pay with only part of the room says the part it will really put in. The put shows what it changes on the pays, and warns of the plan's shortfall only when the put creates or worsens it. It can be taken off the pay at any time, and every put and removal has an Undo. The item's sheet lists what the pays put in beside its other facts.
 - **The item's Change** edits its name, emoji, date, priority and the answer to "Where does the rest come from?", with the effect on the pays first. "Put more toward it" adds money from Free to Spend, an envelope or a goal, or from outside the plan (a gift toward the move, which counts in set aside and takes nothing from Free to Spend).
 - **Remove this cost** confirms with its name and date ("Remove Movers, Jan 15th?") and drops its lines from every coming pay. A cost with a paid payment can't be removed: a one-time cost is taken back first, and a repeating one is ended instead (its paid payments stay). The last cost can't be removed; the item offers "Call it off" in its place.
 
@@ -351,6 +353,14 @@ Many people pay a bill on a day that suits their pay, not on its due date (the o
 - **Home:** due and late costs in "To pay today"; a gap within 30 days on the warning row, on its own line.
 - **Priorities:** one row per item, carrying its priority for all its costs.
 - **Free to Spend's detail:** one row, "Held for Horizon", each open or kept-held item's left.
+
+### A Charge and a Horizon Cost, In Detail
+
+- **Two ways to tie them.** From the cost, Add what you paid at Link lists the charges from your bank that could be it; from a charge, Which envelope? lists Horizon items beside the envelopes and, for an item with unpaid costs, asks which cost it paid. Either way the charge is linked to the cost, which is marked paid, with an Undo.
+- **The list reaches today.** It shows charges from two months before the due day (or before today, if that is earlier) to ten days after it (or today, if that is later), so a deposit charged today for a cost due months away is there. Bank moves and card payments never are. Each row says where the charge sits now ("In Groceries", "In Needs a home"), and the first row says "Closest match" when its amount is the cost's or within 5%.
+- **A different amount asks first.** "This charge is $16.40; Storage unit is $100.00." with Mark paid at $16.40 or Pick another. A payment is never part paid.
+- **A purchase typed first waits.** When the bank's charge is not in yet, the purchase says "Waiting for your bank's charge" and merges with it when it arrives: the cost's mark moves onto the charge.
+- **Taking it back** sends a bank or emailed charge to Needs a home, and a typed purchase is removed. No "Always do this" offer follows a charge sent to a Horizon item.
 
 ### Changing the Plan, In Detail
 
