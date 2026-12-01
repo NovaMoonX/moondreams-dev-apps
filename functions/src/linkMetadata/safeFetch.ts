@@ -1,4 +1,5 @@
 import { lookup } from 'node:dns/promises';
+import { isIP } from 'node:net';
 
 import { HttpsError } from 'firebase-functions/v2/https';
 
@@ -24,6 +25,8 @@ function isPrivateIPv4(ip: string): boolean {
   if (a === 172 && b >= 16 && b <= 31) return true;
   if (a === 192 && b === 168) return true;
   if (a === 100 && b >= 64 && b <= 127) return true; // CGNAT
+  if (a === 192 && b === 0 && parts[2] === 0) return true;
+  if (a === 198 && (b === 18 || b === 19)) return true; // benchmarking
   if (a >= 224) return true; // multicast/reserved
   return false;
 }
@@ -36,6 +39,13 @@ function isPrivateIPv6(ip: string): boolean {
   if (first === 0x2002) return true; // 6to4 embeds an IPv4 address
   if (first === 0x2001 && (second === 0 || second === 0xdb8)) return true;
   return false;
+}
+
+/** True for an address a function may connect to on a person's behalf: global unicast only, anything malformed refused. */
+export function isPublicAddress(address: string): boolean {
+  const family = isIP(address);
+  if (family === 0) return false;
+  return family === 6 ? !isPrivateIPv6(address) : !isPrivateIPv4(address);
 }
 
 async function assertPublicHost(hostname: string): Promise<void> {

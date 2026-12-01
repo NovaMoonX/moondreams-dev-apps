@@ -9,6 +9,7 @@ import {
 
 import { Button } from '@moondreamsdev/dreamer-ui/components';
 import { useActionModal, useToast } from '@moondreamsdev/dreamer-ui/hooks';
+import { join } from '@moondreamsdev/dreamer-ui/utils';
 
 import ActionGroup from '@/components/ActionGroup';
 import ActionRow from '@/components/ActionRow';
@@ -35,6 +36,8 @@ interface ReceiptViewerProps {
   onBack: () => void;
 }
 
+/** A picture taller than this many widths (a long email) scrolls at full width instead of shrinking to fit. */
+const TALL_RATIO = 2.2;
 const STEP_BUTTON_CLASS =
   "bg-muted relative size-10 rounded-full p-0! before:absolute before:-inset-1 before:content-['']";
 
@@ -49,6 +52,7 @@ function ReceiptViewer({ image, images, onMove, onBack }: ReceiptViewerProps) {
   const root = useRef<HTMLDivElement>(null);
   const [isBusy, setIsBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [isTall, setIsTall] = useState(false);
   const index = images.findIndex((entry) => entry.id === image.id);
   const previous = index > 0 ? images[index - 1] : null;
   const next = index >= 0 ? (images[index + 1] ?? null) : null;
@@ -119,16 +123,33 @@ function ReceiptViewer({ image, images, onMove, onBack }: ReceiptViewerProps) {
                 : SPEND_WORDS.receiptOpening}
             </p>
           ) : (
-            <FallbackImage
-              src={url}
-              alt={SPEND_WORDS.receipt}
-              fallback={
-                <p className='text-muted-foreground text-sm'>
-                  {SPEND_WORDS.receiptOpenFailed}
-                </p>
-              }
-              className='border-border mx-auto h-auto max-h-[60vh] w-auto max-w-full rounded-2xl border object-contain'
-            />
+            <div
+              className={join(
+                isTall &&
+                  'border-border max-h-[min(65vh,calc(100dvh-18rem))] overflow-y-auto overscroll-contain rounded-2xl border',
+              )}
+            >
+              <FallbackImage
+                src={url}
+                alt={SPEND_WORDS.receipt}
+                fallback={
+                  <p className='text-muted-foreground text-sm'>
+                    {SPEND_WORDS.receiptOpenFailed}
+                  </p>
+                }
+                onLoad={(event) =>
+                  setIsTall(
+                    event.currentTarget.naturalHeight >
+                      event.currentTarget.naturalWidth * TALL_RATIO,
+                  )
+                }
+                className={
+                  isTall
+                    ? 'block h-auto w-full'
+                    : 'border-border mx-auto h-auto max-h-[60vh] w-auto max-w-full rounded-2xl border object-contain'
+                }
+              />
+            </div>
           )}
         </div>
       </SwipeArea>

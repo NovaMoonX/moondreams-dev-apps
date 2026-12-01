@@ -2184,7 +2184,7 @@ export const SPEND_WORDS = {
   downloadReceipt: 'Download',
   removeReceipt: 'Remove this receipt',
   removeReceiptTitle: 'Remove this receipt?',
-  removeReceiptMessage: 'The photo is deleted for good. The purchase stays.',
+  removeReceiptMessage: 'The receipt is deleted for good. The purchase stays.',
   receiptRemoved: 'Receipt removed',
   receiptRemoveFailed: 'The receipt did not remove. Nothing was changed.',
   receiptDownloadName: 'receipt.webp',
