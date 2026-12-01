@@ -18373,6 +18373,31 @@ console.log('runway engine: ok');
     null,
     'Plan order: a bill paid once keeps its own due date',
   );
+  assert.equal(
+    getPlannedStart(every('monthly', utc(2027, 3, 1)), utc(2027, 1, 30)),
+    utc(2027, 3, 1),
+    'Plan order: one month from Jan 30th is Feb 28th, so Mar 1st is planned',
+  );
+  assert.equal(
+    getPlannedStart(every('monthly', utc(2027, 1, 1)), dec1),
+    null,
+    'Plan order: exactly one month out reads as ongoing',
+  );
+  assert.equal(
+    getPlannedStart(every('weekly', utc(2026, 12, 11)), dec1),
+    utc(2026, 12, 11),
+    'Plan order: a weekly bill first due ten days out reads as planned',
+  );
+  assert.equal(
+    getPlannedStart(every('twiceMonthly', utc(2026, 12, 15)), dec1),
+    null,
+    'Plan order: a twice-a-month bill first due this month reads as ongoing',
+  );
+  assert.equal(
+    getPlannedStart(every('irregular', null), dec1),
+    null,
+    'Plan order: a bill with no date has no planned start',
+  );
   assert.deepEqual(
     describeBillMonthly(exact(15_000), yearly),
     { figure: '$12.50', payment: '$150 yearly' },

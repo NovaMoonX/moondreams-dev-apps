@@ -338,11 +338,10 @@ export { describeBillRepeat, describeEveryMonths };
 
 const addMonthsUTC = (day: DateOnly, months: number) => {
   const date = new Date(day);
-  return Date.UTC(
-    date.getUTCFullYear(),
-    date.getUTCMonth() + months,
-    date.getUTCDate(),
-  );
+  const year = date.getUTCFullYear();
+  const month = date.getUTCMonth() + months;
+  const lastDay = new Date(Date.UTC(year, month + 1, 0)).getUTCDate();
+  return Date.UTC(year, month, Math.min(date.getUTCDate(), lastDay));
 };
 
 const WEEK_MS = 7 * 86_400_000;

@@ -123,6 +123,13 @@ function BillsScreen() {
         ]),
       new Map(),
     );
+  const hasStartedBefore = (itemId: string) =>
+    (versionsByBill.get(itemId) ?? []).some(
+      (version) =>
+        version.kind === 'bill' &&
+        version.payload.timing.schedule.anchor !== null &&
+        version.payload.timing.schedule.anchor <= today,
+    );
   const cardNamer = getCardNamer(useAppSelector(selectAllCards));
   const getComingLine = (itemId: string, endedAt: number | null) => {
     const coming = listComingChanges(
@@ -164,7 +171,9 @@ function BillsScreen() {
         item,
         startsOn: Math.max(
           version.effectiveFrom,
-          getPlannedStart(version.payload.timing.schedule, today) ?? 0,
+          hasStartedBefore(item.id)
+            ? 0
+            : (getPlannedStart(version.payload.timing.schedule, today) ?? 0),
         ),
         comingLine: getComingLine(item.id, item.endedAt ?? null),
         payload: version.payload,
@@ -196,14 +205,10 @@ function BillsScreen() {
   );
   const visible = listed.filter(isShown);
   const figuresByGroup = useGroupFigures(today, dial);
-  const getGroupCents = (groupId: string) =>
-    listed
-      .filter((entry) => entry.groupId === groupId)
-      .reduce((sum, { figureCents }) => sum + figureCents, 0);
   const sections = figuresByGroup
     .map((figures) => ({
       figures,
-      cents: getGroupCents(figures.id),
+      cents: figures.billsTotal.total.highCents,
       rows: listed
         .filter((entry) => entry.groupId === figures.id)
         .filter(isShown),

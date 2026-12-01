@@ -101,10 +101,7 @@ function EnvelopesScreen() {
   const sections = figuresByGroup
     .map((figures) => ({
       figures,
-      cents: figures.envelopes.reduce(
-        (sum, row) => sum + getFigureCents(row),
-        0,
-      ),
+      cents: figures.envelopesTotal.total.highCents,
       rows: byFigure(figures.envelopes.filter(isShown)),
     }))
     .filter(({ rows }) => rows.length > 0)
