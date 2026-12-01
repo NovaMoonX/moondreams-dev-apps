@@ -118,6 +118,7 @@ import {
   deletePurchase,
   editPurchase,
 } from '@apps/runway/store/actions/purchaseActions';
+import { selectLevel } from '@apps/runway/store/selectors/levelSelectors';
 import { selectBalances } from '@apps/runway/store/selectors/billCoverSelectors';
 import { getSpilledLines } from '@apps/runway/store/selectors/spillSelectors';
 import { unspill } from '@apps/runway/engine/spill';
@@ -369,6 +370,7 @@ function PurchaseFormBody({
   const today = todayAsUtcDate();
   const envelopes = useAppSelector((state) => selectEnvelopes(state, today));
   const horizons = useAppSelector((state) => selectHorizonItems(state, today));
+  const level = useAppSelector(selectLevel);
   const costPayments = useAppSelector((state) =>
     selectCostPayments(state, today),
   );
@@ -1311,7 +1313,13 @@ function PurchaseFormBody({
         const { itemName, costName, fromFreeCents } = input.cost;
         addToast({
           title: mask(
-            PURCHASE_COST_WORDS.added(costName, formatCents(amount), itemName),
+            (level === 'link'
+              ? PURCHASE_COST_WORDS.addedWaiting
+              : PURCHASE_COST_WORDS.added)(
+              costName,
+              formatCents(amount),
+              itemName,
+            ),
           ),
           description:
             fromFreeCents > 0
@@ -1593,7 +1601,11 @@ function PurchaseFormBody({
       title: isRefund
         ? FORM_FLOW_WORDS.refundForTitle
         : FORM_FLOW_WORDS.purchaseForTitle,
-      summaryLabel: isRefund ? SPEND_WORDS.returnsTo : SPEND_WORDS.envelope,
+      summaryLabel: isRefund
+        ? SPEND_WORDS.returnsTo
+        : isPresetPay
+          ? PURCHASE_COST_WORDS.fromLabel
+          : SPEND_WORDS.envelope,
       summaryValue: getEnvelopeSummary(),
       summaryDetail:
         isPresetPay && preset !== null

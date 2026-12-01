@@ -148,6 +148,10 @@ export const getCostLineId = (
   repaysFree = false,
 ) => `${dayKey}:${itemId}:cost:${costId}${repaysFree ? ':free' : ''}`;
 
+/** The line for what a pay was told to put toward a Horizon item on top of its costs. */
+export const getHorizonExtraLineId = (dayKey: string, itemId: string) =>
+  `${dayKey}:${itemId}:extra`;
+
 /** Where a day keeps what a pay was told to put toward one cost, beside a bill's id in the same overrides. */
 export const getCostShareKey = (itemId: string, costId: string) =>
   `${itemId}:${costId}`;
