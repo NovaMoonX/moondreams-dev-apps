@@ -82,7 +82,7 @@ export function describeRuleParts(
   return { subject, outcome: `${verb} to ${names.envelope}` };
 }
 
-/** The rule as a sentence: "Restaurants go to Dining out", "Everything on Venture X goes to Dining out", "Gas on any card, and everything on Citi, go to Gas", "Safeway goes to Groceries", "Amazon: ask me every time". */
+/** The rule as a sentence: "Restaurants go to Dining out", "Everything on Venture X goes to Dining out", "Gas on any card, and everything on Citi, go to Gas", "Safeway goes to Groceries", "Amazon: ask which envelope each time". */
 export function describeRule(rule: RuleSealed, names: RuleNames): string {
   const { subject, outcome } = describeRuleParts(rule, names);
   if (rule.merchantName !== null && rule.target === RULE_VARIES) {

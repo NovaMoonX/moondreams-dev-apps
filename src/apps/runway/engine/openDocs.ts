@@ -348,6 +348,7 @@ export const openItem = (
   endedAt: data.endedAt ?? null,
   archivedAt: data.archivedAt ?? null,
   heldReleasedOn: readHeldReleasedOn(data),
+  becameItemId: data.becameItemId ?? null,
 });
 
 export async function openRecord(
