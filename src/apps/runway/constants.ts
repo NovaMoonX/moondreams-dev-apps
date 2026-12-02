@@ -1623,6 +1623,7 @@ export const BILL_WORDS = {
   shortBy: (amount: string, date: string) => `${amount} short by ${date}`,
   payOnLine: (payOn: string, dueOn: string) =>
     `Pay\u00a0${payOn} · due\u00a0${dueOn}`,
+  payOnFact: (when: string) => `pay\u00a0${when}`,
   paid: 'Paid',
   paidAhead: 'Paid ahead',
   waiting: 'Waiting for the rest',

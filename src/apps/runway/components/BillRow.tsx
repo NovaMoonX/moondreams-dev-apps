@@ -278,9 +278,15 @@ export function BillSheet({
       return `due\u00a0${describeDueDay(schedule, payment.dueOn, today)}`;
     return 'No payment left';
   };
+  const getPayOnFact = () => {
+    if (!payment || payment.paid || payment.payOn === payment.dueOn)
+      return null;
+    return BILL_WORDS.payOnFact(describeDueDay(null, payment.payOn, today));
+  };
   const fact = [
     PRIORITY_LABELS[bill.priority],
     [repeat, getDueFact()].filter(Boolean).join(', '),
+    getPayOnFact(),
   ]
     .filter(Boolean)
     .join(' · ');
