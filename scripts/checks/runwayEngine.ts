@@ -13981,6 +13981,7 @@ const version = (
       ending: movers.ending,
       isOutside: true,
       priority: null,
+      hasNoDate: false,
     },
   );
   assert.equal(
@@ -13998,6 +13999,7 @@ const version = (
       ending: movers.ending,
       isOutside: false,
       priority: null,
+      hasNoDate: false,
     }),
     null,
     'a cost taken out meanwhile gives no candidate',

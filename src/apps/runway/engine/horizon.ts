@@ -414,10 +414,10 @@ export const setCostPrice = (
 /** The cost fields a cost's Change form owns; its price, the day it was priced and where it ended stay as they are. */
 export type CostChange = Pick<
   HorizonCost,
-  'name' | 'schedule' | 'ending' | 'isOutside' | 'priority'
+  'name' | 'schedule' | 'ending' | 'isOutside' | 'priority' | 'hasNoDate'
 >;
 
-/** The item with one cost's name, schedule, ending, paid-outside answer and priority replaced; null when the cost is no longer in it. */
+/** The item with one cost's name, schedule, ending, paid-outside answer, priority and whether it has a set date replaced; null when the cost is no longer in it. */
 export const changeCost = (
   horizon: HorizonSealed,
   costId: string,
@@ -435,6 +435,7 @@ export const changeCost = (
                 ending: fields.ending,
                 isOutside: fields.isOutside,
                 priority: fields.priority,
+                hasNoDate: fields.hasNoDate,
               }
             : cost,
         ),

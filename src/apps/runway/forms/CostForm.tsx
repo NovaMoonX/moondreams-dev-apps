@@ -304,12 +304,12 @@ function CostForm({
             }
           />
           {formData.repeat.frequency === 'once' && (
-            <label className='flex cursor-pointer items-start gap-1 pt-1'>
+            <label className='flex cursor-pointer items-start gap-3 pt-1'>
               <AppCheckbox
                 checked={formData.hasNoDate}
                 onCheckedChange={(checked) => set({ hasNoDate: checked })}
               />
-              <span className='min-w-0 pt-2.5'>
+              <span className='min-w-0'>
                 <span className='block text-sm font-medium'>
                   {HORIZON_WORDS.costNoDate}
                 </span>
