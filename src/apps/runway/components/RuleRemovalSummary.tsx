@@ -8,7 +8,6 @@ interface RuleRemovalSummaryProps {
   removal: Removal;
 }
 
-/** Where new purchases go once rules are removed, one row per destination. */
 function RuleRemovalSummary({ removal }: RuleRemovalSummaryProps) {
   const { names, destinations, more } = removal;
 
