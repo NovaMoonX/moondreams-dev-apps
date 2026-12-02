@@ -2024,6 +2024,7 @@ async function writeSeedStart(
     { refId: null, holding: 'money', cents: 340_000 },
     { refId: 'seed-goal-vacation', holding: 'goal', cents: 25_000 },
     { refId: 'seed-goal-cushion', holding: 'goal', cents: 20_000 },
+    { refId: 'seed-goal-tires', holding: 'goal', cents: 60_000 },
     { refId: 'seed-bill-rent', holding: 'bill', cents: 45_000 },
     { refId: 'seed-bill-car', holding: 'bill', cents: 6_000 },
   ];
@@ -2686,7 +2687,7 @@ const EMPTY_SEED_OVERRIDE: DayOverrideSealed = {
   horizonCents: null,
 };
 
-/** Seven envelopes across Must, Should and Want, all three cadences, a percentage of the day and the rest, sealed the way the app seals them. */
+/** Seven envelopes across Must, Should and Want, all three cadences, a percentage of the day and the rest, plus one nothing goes into yet, sealed the way the app seals them. */
 async function writeSeedEnvelopes(
   context: SeedContext,
   uid: string,
@@ -2714,6 +2715,19 @@ async function writeSeedEnvelopes(
         spillTo: [],
         funding: { amount: exact(15_000), cadence: { kind: 'everyIncomeDay' } },
         extras: [{ tier: 'want', cents: 5_000, orderIndex: 9 }],
+      },
+    },
+    {
+      id: 'seed-envelope-furniture',
+      payload: {
+        name: 'New furniture',
+        emoji: '🛋️',
+        priority: 'want',
+        orderIndex: 5,
+        groupId: 'seed-group-home',
+        maxCents: null,
+        spillTo: [],
+        funding: { amount: exact(0), cadence: { kind: 'none' } },
       },
     },
     {
@@ -3801,6 +3815,20 @@ async function writeSeedGoals(
         orderIndex: 4,
         targetCents: 40_000,
         targetDate: nextCalendarDay(today, 11, 19) + 42 * DAY_MS,
+        state: 'active',
+        groupId: null,
+        funding: { amount: exact(5_000), cadence: { kind: 'everyIncomeDay' } },
+      },
+    },
+    {
+      id: 'seed-goal-tires',
+      payload: {
+        name: 'Winter tires',
+        emoji: '🛞',
+        priority: 'should',
+        orderIndex: 5,
+        targetCents: 60_000,
+        targetDate: null,
         state: 'active',
         groupId: null,
         funding: { amount: exact(5_000), cadence: { kind: 'everyIncomeDay' } },
