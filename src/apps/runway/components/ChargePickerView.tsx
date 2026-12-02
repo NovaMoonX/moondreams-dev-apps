@@ -26,6 +26,7 @@ import {
   selectAllCards,
 } from '@apps/runway/store/selectors/runwaySelectors';
 import type { DateOnly, OpenPurchase } from '@apps/runway/types';
+import { EMAIL_WORDS } from './emailWords';
 import { getCardName } from '@apps/runway/utils/cardText';
 
 interface ChargeListProps {
@@ -119,6 +120,7 @@ export function ChargeList({
                   formatDateOrdinalUTC(purchase.date),
                   isOneSource ? null : getSource(purchase),
                 ),
+                purchase.source === 'email' ? EMAIL_WORDS.fromEmail : null,
                 getWhere?.(purchase) ?? null,
               ]
                 .filter((part) => part !== null)

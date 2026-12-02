@@ -20,6 +20,7 @@ import {
 } from '../../src/apps/runway/engine/autoPay.ts';
 import { DAY_MS } from '../../src/apps/runway/engine/dates.ts';
 import { findPurchaseMatches } from '../../src/apps/runway/engine/matching.ts';
+import { findEmailTwins } from '../../src/apps/runway/engine/emailTwins.ts';
 import { getMovedMark } from '../../src/apps/runway/utils/costMarkMove.ts';
 import { lookahead } from '../../src/apps/runway/engine/lookahead.ts';
 import type { PaidPayment } from '../../src/apps/runway/engine/progress.ts';
@@ -980,6 +981,37 @@ const paymentRows = (dueDays: number[]) =>
   assert.deepEqual(list, ['today', 'two-days-ago']);
 }
 
+// A charge read from a bank's alert email is offered for a cost, in place of the bank charge it stands for.
+{
+  const list = rankCostChargeCandidates({
+    payment: { dueOn: at(-1), totalCents: 5_319 },
+    today,
+    purchases: [
+      charge('emailed', 5_319, at(-1), {
+        source: 'email',
+        status: null,
+        emailWaiting: true,
+      }),
+      charge('its-twin', 5_319, at(-1)),
+      charge('other', 6_000, at(-1)),
+    ],
+    isLinkHistory: () => false,
+    heldIds: new Set(
+      [
+        ...findEmailTwins([
+          charge('emailed', 5_319, at(-1), {
+            source: 'email',
+            status: null,
+            emailWaiting: true,
+          }),
+          charge('its-twin', 5_319, at(-1)),
+        ]).candidates.values(),
+      ].flat(),
+    ),
+  }).map((purchase) => purchase.id);
+  assert.deepEqual(list, ['emailed', 'other']);
+}
+
 // A charge's likeliest cost payments: nearest amount, then nearest day.
 {
   const list = rankCostPayments({ amountCents: 5_000, date: at(0) }, [
@@ -999,7 +1031,10 @@ const paymentRows = (dueDays: number[]) =>
     paidByCardId: null,
     lines: [{ envelopeId: 'gas', cents: 4_000, via: 'chosen' }],
   });
-  const free = findPurchaseMatches([charge('b1', 4_000, at(0), { paidByCardId: null })], [typed]);
+  const free = findPurchaseMatches(
+    [charge('b1', 4_000, at(0), { paidByCardId: null })],
+    [typed],
+  );
   assert.equal(
     free.clear.size + free.offers.size > 0,
     true,
