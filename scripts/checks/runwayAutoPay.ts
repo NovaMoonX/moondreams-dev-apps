@@ -20,6 +20,7 @@ import {
 } from '../../src/apps/runway/engine/autoPay.ts';
 import { DAY_MS } from '../../src/apps/runway/engine/dates.ts';
 import { findPurchaseMatches } from '../../src/apps/runway/engine/matching.ts';
+import { findEmailTwins } from '../../src/apps/runway/engine/emailTwins.ts';
 import { getMovedMark } from '../../src/apps/runway/utils/costMarkMove.ts';
 import { lookahead } from '../../src/apps/runway/engine/lookahead.ts';
 import type { PaidPayment } from '../../src/apps/runway/engine/progress.ts';
@@ -986,12 +987,27 @@ const paymentRows = (dueDays: number[]) =>
     payment: { dueOn: at(-1), totalCents: 5_319 },
     today,
     purchases: [
-      charge('emailed', 5_319, at(-1), { source: 'email', status: null }),
+      charge('emailed', 5_319, at(-1), {
+        source: 'email',
+        status: null,
+        emailWaiting: true,
+      }),
       charge('its-twin', 5_319, at(-1)),
       charge('other', 6_000, at(-1)),
     ],
     isLinkHistory: () => false,
-    heldIds: new Set(['its-twin']),
+    heldIds: new Set(
+      [
+        ...findEmailTwins([
+          charge('emailed', 5_319, at(-1), {
+            source: 'email',
+            status: null,
+            emailWaiting: true,
+          }),
+          charge('its-twin', 5_319, at(-1)),
+        ]).candidates.values(),
+      ].flat(),
+    ),
   }).map((purchase) => purchase.id);
   assert.deepEqual(list, ['emailed', 'other']);
 }

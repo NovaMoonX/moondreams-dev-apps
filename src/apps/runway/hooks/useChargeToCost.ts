@@ -32,7 +32,7 @@ import {
   type NewCostVersion,
 } from '@apps/runway/store/actions/purchaseActions';
 import { selectBalances } from '@apps/runway/store/selectors/billCoverSelectors';
-import { selectTwinHeldIds } from '@apps/runway/store/selectors/emailSelectors';
+import { selectEmailTwins } from '@apps/runway/store/selectors/emailSelectors';
 import {
   selectCostPayments,
   selectHorizonItems,
@@ -109,7 +109,11 @@ export function useCostChargeCandidates(target: CostTarget) {
   const purchases = useAppSelector((state) => state.runway.purchases);
   const needsHome = useAppSelector((state) => state.runway.needsHome);
   const isLinkHistory = useAppSelector(selectIsLinkHistory);
-  const heldIds = useAppSelector(selectTwinHeldIds);
+  const twins = useAppSelector(selectEmailTwins);
+  const heldIds = useMemo(
+    () => new Set([...twins.candidates.values()].flat()),
+    [twins],
+  );
   const moveIds = useMemo(
     () => new Set(findAccountPairs(needsHome, true).offers.keys()),
     [needsHome],
