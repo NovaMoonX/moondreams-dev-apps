@@ -112,7 +112,7 @@ function EnvelopeTile({
       : extras.filter((extra) => !isCountedAt(extra.tier, dial));
   const whole = withExtras(envelope);
   const funding = describeFundingShort(whole);
-  const isFull = isEnvelopeFull(envelope.maxCents, cents);
+  const isFull = !isHidden && isEnvelopeFull(envelope.maxCents, cents);
   const limitText = formatCents(envelope.maxCents ?? 0);
   const helpNote = isFull
     ? ITEM_SHEET_R2_WORDS.fullHelp(formatCents(cents), limitText)
@@ -152,8 +152,9 @@ function EnvelopeTile({
     figureKind === 'monthly' && isPlanRow
       ? describeEnvelopeMonthly(counted, getIncomeDays(envelope.funding))
       : null;
+  const isFullMonth = isFull && figureKind === 'monthly';
   const rowFigure = isPlanRow
-    ? isFull
+    ? isFullMonth
       ? formatCents(0)
       : (monthly?.figure ?? eachTime)
     : value;
@@ -241,7 +242,7 @@ function EnvelopeTile({
           detailLead={detailLead}
           figure={rowFigure}
           figureWord={
-            monthly || (isFull && isPlanRow) ? BILL_WORDS.aMonth : null
+            monthly || (isFullMonth && isPlanRow) ? BILL_WORDS.aMonth : null
           }
           ariaLabel={`${envelope.name}, ${isPlanRow ? `${monthly ? `${monthly.figure} ${BILL_WORDS.aMonth}, ` : rowFigure ? `${rowFigure}, ` : ''}${detailLead ? `${detailLead.text}, ` : ''}${rowDetail}` : `${value} ${word}. ${funding}`}. Open`}
           onOpen={reorder ? undefined : open}
@@ -277,16 +278,20 @@ function EnvelopeTile({
           figure={
             isPlan ? (isFull ? formatCents(0) : (eachTime ?? undefined)) : value
           }
-          fact={[
-            isPlan && eachTime ? partsText : PRIORITY_LABELS[envelope.priority],
-            isPlan && eachTime
-              ? null
-              : isFull
-                ? ITEM_SHEET_R2_WORDS.fullStopsAt(
-                    formatCentsShort(envelope.maxCents ?? 0),
-                  )
-                : funding,
-          ]
+          fact={(isFull
+            ? [
+                PRIORITY_LABELS[envelope.priority],
+                ITEM_SHEET_R2_WORDS.fullStopsAt(
+                  formatCentsShort(envelope.maxCents ?? 0),
+                ),
+              ]
+            : [
+                isPlan && eachTime
+                  ? partsText
+                  : PRIORITY_LABELS[envelope.priority],
+                isPlan && eachTime ? null : funding,
+              ]
+          )
             .filter(Boolean)
             .join(' · ')}
           help={helpNote}

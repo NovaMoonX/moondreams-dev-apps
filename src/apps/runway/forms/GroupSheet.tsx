@@ -1255,18 +1255,20 @@ function GroupSheet({ groupId, today, dial, onClose }: GroupSheetProps) {
                 <ul className='border-border divide-border bg-card divide-y rounded-2xl border'>
                   {envelopes.map(({ item, version }) => {
                     const { maxCents } = version.payload;
-                    const row = isEnvelopeFull(
-                      maxCents,
-                      balances.assignedByItem[item.id] ?? 0,
-                    )
-                      ? {
-                          detail: ITEM_SHEET_R2_WORDS.fullStopsAt(
-                            formatCentsShort(maxCents ?? 0),
-                          ),
-                          figure: formatCents(0),
-                          figureWord: BILL_WORDS.aMonth,
-                        }
-                      : getFundedRow(version.payload);
+                    const row =
+                      !isHidden &&
+                      isEnvelopeFull(
+                        maxCents,
+                        balances.assignedByItem[item.id] ?? 0,
+                      )
+                        ? {
+                            detail: ITEM_SHEET_R2_WORDS.fullAt(
+                              formatCentsShort(maxCents ?? 0),
+                            ),
+                            figure: formatCents(0),
+                            figureWord: BILL_WORDS.aMonth,
+                          }
+                        : getFundedRow(version.payload);
                     return (
                       <ItemRow
                         key={item.id}

@@ -1003,7 +1003,9 @@ function ItemSheet({
   };
 
   const isLimitReached =
-    envelope !== null && isEnvelopeFull(envelope.maxCents, heldCents);
+    !isHidden &&
+    envelope !== null &&
+    isEnvelopeFull(envelope.maxCents, heldCents);
 
   const removeLimit = async () => {
     if (isSavingRef.current || !user || envelope === null) return;
@@ -1018,21 +1020,23 @@ function ItemSheet({
     setIsSaving(true);
     try {
       const encryption = await getRunwayEncryption(user.uid);
-      const stretches = getVersionStretches<EnvelopeVersion, EnvelopeSealed>(
-        store
-          .getState()
-          .runway.versions.filter(
-            (candidate): candidate is EnvelopeVersion =>
-              candidate.kind === 'envelope',
-          ),
-        itemId,
-        today,
-      );
+      const limitCents = envelope.maxCents;
+      const readStretches = () =>
+        getVersionStretches<EnvelopeVersion, EnvelopeSealed>(
+          store
+            .getState()
+            .runway.versions.filter(
+              (candidate): candidate is EnvelopeVersion =>
+                candidate.kind === 'envelope',
+            ),
+          itemId,
+          today,
+        );
       const writeLimit = (isRemoved: boolean) =>
         changeItem(user.uid, encryption, {
           itemId,
           kind: 'envelope',
-          payload: isRemoved ? { ...envelope, maxCents: null } : envelope,
+          payload: { ...envelope, maxCents: isRemoved ? null : limitCents },
           summary: isRemoved
             ? ITEM_SHEET_R2_WORDS.removeLimitSummary(envelope.name, limit)
             : ITEM_SHEET_R2_WORDS.limitBackSummary(envelope.name, limit),
@@ -1040,12 +1044,13 @@ function ItemSheet({
           effectiveFrom: today,
           changeEffectiveFrom: null,
           newGroup: null,
-          stretches: isRemoved
-            ? stretches.map((stretch) => ({
-                ...stretch,
-                payload: { ...stretch.payload, maxCents: null },
-              }))
-            : stretches,
+          stretches: readStretches().map((stretch) => ({
+            ...stretch,
+            payload: {
+              ...stretch.payload,
+              maxCents: isRemoved ? null : limitCents,
+            },
+          })),
         });
       await writeLimit(true);
       addToast({

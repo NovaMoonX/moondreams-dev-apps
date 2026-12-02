@@ -44,6 +44,8 @@ import { usePlanTotals } from '@apps/runway/hooks/useGroupFigures';
 import { describePlanTotal } from '@apps/runway/utils/billText';
 import EnvelopeTile from '@apps/runway/components/EnvelopeTile';
 import { selectBalances } from '@apps/runway/store/selectors/billCoverSelectors';
+import { isEnvelopeFull } from '@apps/runway/engine/convertItem';
+import { useValuesHidden } from '@/hooks/useValuesHidden';
 import { useRunwayUrlState } from '@apps/runway/useRunwayUrlState';
 
 const TIP_MIN_ROWS = 3;
@@ -51,6 +53,7 @@ const TIP_MIN_ROWS = 3;
 function EnvelopesScreen() {
   const today = todayAsUtcDate(useNow(60_000));
   const balances = useAppSelector(selectBalances);
+  const { isHidden } = useValuesHidden();
   const isLoaded = useAppSelector(
     (state) =>
       selectIsPlanItemsLoaded(state) &&
@@ -85,7 +88,16 @@ function EnvelopesScreen() {
   const isShown = ({ version }: (typeof envelopes)[number]) =>
     version.payload.name.toLowerCase().includes(needle);
   const getIncomeDays = useIncomeDaysPerMonth(today);
-  const getFigureCents = ({ version }: (typeof envelopes)[number]) => {
+  const getFigureCents = ({ item, version }: (typeof envelopes)[number]) => {
+    if (
+      !isHidden &&
+      isEnvelopeFull(
+        version.payload.maxCents,
+        balances.assignedByItem[item.id] ?? 0,
+      )
+    ) {
+      return 0;
+    }
     const funding = withExtras(version.payload);
     const eachTime = funding.amount.kind === 'exact' ? funding.amount.cents : 0;
     return (
@@ -114,9 +126,7 @@ function EnvelopesScreen() {
     .map((figures) => ({
       figures,
       cents: figures.envelopesTotal.total.highCents,
-      rows: byFigure(
-        figures.envelopes.filter(isLive).filter(isShown),
-      ),
+      rows: byFigure(figures.envelopes.filter(isLive).filter(isShown)),
     }))
     .filter(
       ({ figures, rows }) =>
