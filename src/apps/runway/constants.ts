@@ -4201,14 +4201,10 @@ export const GROUP_WORDS = {
   ofWord: 'of',
   basisTitle: 'What this counts',
   basis: 'A usual month. One-time bills aren’t in it.',
-  rangePicked: (pay: boolean, end: string) =>
-    pay
-      ? `Pay that varies counts at ${end}.`
-      : `Bills that vary count at ${end}.`,
-  rangeShown: (pay: boolean, end: string) =>
-    pay
-      ? `Pay that varies shows as a range. Your plan uses ${end}.`
-      : `Bills that vary show as a range. Your plan uses ${end}.`,
+  rangePicked: (pay: boolean, end: string, hasOwn: boolean) =>
+    `${pay ? `Pay that varies counts at ${end}` : `Bills that vary count at ${end}`}${hasOwn ? ', unless one has its own setting' : ''}.`,
+  rangeShown: (pay: boolean, end: string, hasOwn: boolean) =>
+    `${pay ? 'Pay that varies shows as a range' : 'Bills that vary show as a range'}. Your plan uses ${end}${hasOwn ? ', unless one has its own setting' : ''}.`,
   onlyKind: (kind: 'bills' | 'envelopes' | 'goals', name: string) =>
     `Only ${name}’s ${kind}. Tap ${name} for the rest.`,
   shareKind: { bills: 'Bills', envelopes: 'Envelopes', goals: 'Goals' },
@@ -4219,7 +4215,7 @@ export const GROUP_WORDS = {
   removeEmoji: 'Remove emoji',
   uncounted: (count: number) =>
     count === 1
-      ? 'One of these has no set amount or schedule, so it’s left out.'
+      ? 'One item here has no set amount or schedule, so it’s left out.'
       : `${count} of these have no set amount or schedule, so they’re left out.`,
 } as const;
 

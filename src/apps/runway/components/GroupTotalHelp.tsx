@@ -11,6 +11,8 @@ interface GroupTotalHelpProps {
   /** The figure beside the icon is the range itself, not the one figure the stance plans. */
   isRangeShown?: boolean;
   stance: Stance;
+  /** A varying item in the total plans at its own stance, not the plan's. */
+  hasOwnStance?: boolean;
   /** Whose range it is; a group's is expenses. */
   side?: 'income' | 'expense';
   /** What a heading counts when the group has the other kind too; the sheet counts both. */
@@ -28,6 +30,7 @@ function GroupTotalHelp({
   hasRange,
   isRangeShown = false,
   stance,
+  hasOwnStance = false,
   side = 'expense',
   only,
 }: GroupTotalHelpProps) {
@@ -60,8 +63,8 @@ function GroupTotalHelp({
       {hasRange && (
         <p>
           {isRangeShown
-            ? GROUP_WORDS.rangeShown(isPay, end)
-            : GROUP_WORDS.rangePicked(isPay, end)}
+            ? GROUP_WORDS.rangeShown(isPay, end, hasOwnStance)
+            : GROUP_WORDS.rangePicked(isPay, end, hasOwnStance)}
         </p>
       )}
       {total.uncounted > 0 && <p>{GROUP_WORDS.uncounted(total.uncounted)}</p>}

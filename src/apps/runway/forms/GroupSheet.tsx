@@ -64,6 +64,7 @@ import EnvelopeForm from '@apps/runway/forms/EnvelopeForm';
 import GoalForm from '@apps/runway/forms/GoalForm';
 import ItemRow from '@apps/runway/components/ItemRow';
 import {
+  hasOwnStanceRange,
   useGroupFigures,
   useIncomeDaysPerMonth,
 } from '@apps/runway/hooks/useGroupFigures';
@@ -1175,6 +1176,7 @@ function GroupSheet({ groupId, today, dial, onClose }: GroupSheetProps) {
                   total={total}
                   hasRange={hasRange}
                   isRangeShown
+                  hasOwnStance={hasOwnStanceRange(figures.bills)}
                   stance={stance}
                 />
               }

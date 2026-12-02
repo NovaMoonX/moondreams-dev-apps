@@ -38,6 +38,7 @@ import GroupHeading from '@apps/runway/components/GroupHeading';
 import {
   useGroupFigures,
   useNotBegunIds,
+  hasOwnStanceRange,
   usePlanTotals,
 } from '@apps/runway/hooks/useGroupFigures';
 import { todayAsUtcDate } from '@apps/runway/engine/dates';
@@ -196,9 +197,10 @@ function BillsScreen() {
       .toLowerCase()
       .includes(needle);
   const { dial } = usePriorityDial();
-  const total = usePlanTotals(today, dial).bills;
+  const totals = usePlanTotals(today, dial);
+  const total = totals.bills;
   const totalFigure = describePlanTotal(
-    { kind: 'monthly', total },
+    { kind: 'monthly', total: totals.plannedBills },
     dial,
     bills.length > 0,
   );
@@ -458,7 +460,7 @@ function BillsScreen() {
                   <GroupTotalHelp
                     total={total}
                     hasRange={total.total.lowCents !== total.total.highCents}
-                    isRangeShown
+                    hasOwnStance={hasOwnStanceRange(bills)}
                     stance={stance}
                   />
                 }
