@@ -31,6 +31,7 @@ import {
 } from '@apps/runway/utils/fundingText';
 import { formatCents, formatCentsShort } from '@/utils/moneyUtils';
 import { formatDateOrdinalUTC } from '@/utils/formatUtils';
+import { isEnvelopeFull } from '@apps/runway/engine/convertItem';
 import {
   fundingAtLevel,
   getExtras,
@@ -111,14 +112,18 @@ function EnvelopeTile({
       : extras.filter((extra) => !isCountedAt(extra.tier, dial));
   const whole = withExtras(envelope);
   const funding = describeFundingShort(whole);
-  const helpNote = [
-    pairedNote,
-    envelope.maxCents === null
-      ? null
-      : `${ITEM_SHEET_R2_WORDS.stopsAt(formatCents(envelope.maxCents))}.`,
-  ]
-    .filter(Boolean)
-    .join(' ');
+  const isFull = !isHidden && isEnvelopeFull(envelope.maxCents, cents);
+  const limitText = formatCents(envelope.maxCents ?? 0);
+  const helpNote = isFull
+    ? ITEM_SHEET_R2_WORDS.fullHelp(formatCents(cents), limitText)
+    : [
+        pairedNote,
+        envelope.maxCents === null
+          ? null
+          : `${ITEM_SHEET_R2_WORDS.stopsAt(limitText)}.`,
+      ]
+        .filter(Boolean)
+        .join(' ');
   const emoji = useItemEmoji(envelope.emoji, envelope.groupId);
   const { amount } = counted;
   const eachTime = amount.kind === 'exact' ? formatCents(amount.cents) : null;
@@ -147,10 +152,17 @@ function EnvelopeTile({
     figureKind === 'monthly' && isPlanRow
       ? describeEnvelopeMonthly(counted, getIncomeDays(envelope.funding))
       : null;
-  const rowFigure = isPlanRow ? (monthly?.figure ?? eachTime) : value;
-  const planDetail = eachTime
-    ? `${monthly?.payment ?? describeCadenceLine(envelope.funding.cadence)}${describeExtras(leftOut, formatCentsShort)}`
-    : funding;
+  const isFullMonth = isFull && figureKind === 'monthly';
+  const rowFigure = isPlanRow
+    ? isFullMonth
+      ? formatCents(0)
+      : (monthly?.figure ?? eachTime)
+    : value;
+  const planDetail = isFull
+    ? ITEM_SHEET_R2_WORDS.fullAt(formatCentsShort(envelope.maxCents ?? 0))
+    : eachTime
+      ? `${monthly?.payment ?? describeCadenceLine(envelope.funding.cadence)}${describeExtras(leftOut, formatCentsShort)}`
+      : funding;
   const isHeldShown = isPlanRow && !isPlan && !isPart && !isHidden;
   const detailLead = isHeldShown
     ? {
@@ -160,6 +172,7 @@ function EnvelopeTile({
     : null;
   const getRowDetail = () => {
     if (isPlanRow) {
+      if (isFull) return planDetail;
       if (!isHeldShown || leftOut.length === 0) return planDetail;
       return leftOut
         .map(
@@ -228,7 +241,9 @@ function EnvelopeTile({
           detail={rowDetail}
           detailLead={detailLead}
           figure={rowFigure}
-          figureWord={monthly ? BILL_WORDS.aMonth : null}
+          figureWord={
+            monthly || (isFullMonth && isPlanRow) ? BILL_WORDS.aMonth : null
+          }
           ariaLabel={`${envelope.name}, ${isPlanRow ? `${monthly ? `${monthly.figure} ${BILL_WORDS.aMonth}, ` : rowFigure ? `${rowFigure}, ` : ''}${detailLead ? `${detailLead.text}, ` : ''}${rowDetail}` : `${value} ${word}. ${funding}`}. Open`}
           onOpen={reorder ? undefined : open}
           reorder={reorder}
@@ -251,18 +266,36 @@ function EnvelopeTile({
           today={today}
           figureLabel={
             isPlan
-              ? eachTime
-                ? `${describeCadenceLine(envelope.funding.cadence)}${isLeftOut ? `, ${notCountedWord}` : isTrimmedHere && dial !== 'want' ? `, ${PRIORITY_DIAL_WORDS.sheetSuffix[dial]}` : ''}`
-                : `${ITEM_SHEET_R2_WORDS.eachTime}${isLeftOut ? `, ${notCountedWord}` : ''}`
+              ? isFullMonth
+                ? BILL_WORDS.aMonth
+                : eachTime
+                  ? `${describeCadenceLine(envelope.funding.cadence)}${isLeftOut ? `, ${notCountedWord}` : isTrimmedHere && dial !== 'want' ? `, ${PRIORITY_DIAL_WORDS.sheetSuffix[dial]}` : ''}`
+                  : `${ITEM_SHEET_R2_WORDS.eachTime}${isLeftOut ? `, ${notCountedWord}` : ''}`
               : isHidden
                 ? ITEM_SHEET_R2_WORDS.balance
                 : capitalize(word)
           }
-          figure={isPlan ? (eachTime ?? undefined) : value}
-          fact={[
-            isPlan && eachTime ? partsText : PRIORITY_LABELS[envelope.priority],
-            isPlan && eachTime ? null : funding,
-          ]
+          figure={
+            isPlan
+              ? isFullMonth
+                ? formatCents(0)
+                : (eachTime ?? undefined)
+              : value
+          }
+          fact={(isFull
+            ? [
+                PRIORITY_LABELS[envelope.priority],
+                ITEM_SHEET_R2_WORDS.fullStopsAt(
+                  formatCentsShort(envelope.maxCents ?? 0),
+                ),
+              ]
+            : [
+                isPlan && eachTime
+                  ? partsText
+                  : PRIORITY_LABELS[envelope.priority],
+                isPlan && eachTime ? null : funding,
+              ]
+          )
             .filter(Boolean)
             .join(' · ')}
           help={helpNote}
