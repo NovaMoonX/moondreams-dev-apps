@@ -11,6 +11,7 @@ import {
   formatDateOrdinalUTC,
   formatRelativeDayUTC,
 } from '@/utils/formatUtils';
+import { getErrorMessage } from '@/utils/errorUtils';
 import { UNDO_WINDOW_MS } from '@/lib/undo';
 import ItemRow from '@apps/runway/components/ItemRow';
 import { PUT_OFF_WORDS } from '@apps/runway/constants';
@@ -77,13 +78,21 @@ function PutOffRow({ billId, name, dueOn, today }: PutOffRowProps) {
         action: {
           label: PUT_OFF_WORDS.undo,
           onClick: () =>
-            void restoreBillReminder(user.uid, id, previous).catch(() =>
-              addToast({ title: PUT_OFF_WORDS.failed(name), type: 'error' }),
+            void restoreBillReminder(user.uid, id, previous).catch((error) =>
+              addToast({
+                title: PUT_OFF_WORDS.failed(name),
+                description: getErrorMessage(error, ''),
+                type: 'error',
+              }),
             ),
         },
       });
-    } catch {
-      addToast({ title: PUT_OFF_WORDS.failed(name), type: 'error' });
+    } catch (error) {
+      addToast({
+        title: PUT_OFF_WORDS.failed(name),
+        description: getErrorMessage(error, ''),
+        type: 'error',
+      });
     } finally {
       setIsBusy(false);
     }
@@ -118,7 +127,7 @@ function PutOffRow({ billId, name, dueOn, today }: PutOffRowProps) {
         label={getRowLabel()}
         subtitle={
           putOffUntil === null
-            ? PUT_OFF_WORDS.rowSub(dueText)
+            ? PUT_OFF_WORDS.rowSub
             : PUT_OFF_WORDS.rowPutOffSub
         }
         onClick={() => setIsOpen(true)}

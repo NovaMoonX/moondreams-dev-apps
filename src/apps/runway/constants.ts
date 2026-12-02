@@ -1651,17 +1651,17 @@ export const BILL_WORDS = {
 /** Putting a bill's payment off the to-pay list after its Pay on day, until a later day or its due date. */
 export const PUT_OFF_WORDS = {
   row: 'Remind me later',
-  rowSub: (due: string) => `Off your to-pay list for now · due\u00a0${due}`,
+  rowSub: 'Hide it until a day you pick',
   rowPutOff: (when: string) => `Reminding you ${when}`,
   rowWaiting: 'Reminding you when it’s due',
   rowPutOffSub: 'Change the day or bring it back now',
   title: 'Remind me later',
   intro: (name: string, due: string) =>
-    `${name} is due ${due}. It leaves your to-pay list until the day you pick, and the money stays set aside for it.`,
+    `${name} is due ${due}. The money stays set aside for it.`,
   tomorrow: 'Tomorrow',
   inDays: (days: number) => (days === 7 ? 'In a week' : `In ${days} days`),
   untilDue: 'Wait until it’s due',
-  untilDueSub: (due: string) => `Back on ${due}, its due date`,
+  untilDueSub: (due: string) => `Back on ${due}`,
   now: 'Remind me now',
   nowSub: 'Back on your to-pay list today',
   chosen: 'Chosen',

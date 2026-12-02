@@ -341,7 +341,10 @@ export function useRunwaySync(uid: string | null, attempt: number) {
         startBillRemindersListener(
           uid,
           (reminders) => dispatch(setBillReminders(reminders)),
-          fail,
+          () => {
+            dispatch(setBillReminders([]));
+            fail();
+          },
         ),
         startNeedsHomeListener(
           uid,

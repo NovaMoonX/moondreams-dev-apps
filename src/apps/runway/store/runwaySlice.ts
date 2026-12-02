@@ -108,6 +108,7 @@ export interface RunwayState {
   isAlertsLoaded: boolean;
   alertStates: AlertStateDoc[];
   billReminders: BillReminderDoc[];
+  isBillRemindersLoaded: boolean;
   /** The forwarding address, the latest emails that reached it and the person's filters; read only while the email switch is open. */
   emailIntake: OpenEmailIntake | null;
   isEmailIntakeLoaded: boolean;
@@ -260,6 +261,7 @@ const initialState: RunwayState = {
   isAlertsLoaded: false,
   alertStates: [],
   billReminders: [],
+  isBillRemindersLoaded: false,
   emailIntake: null,
   isEmailIntakeLoaded: false,
   isEmailIntakeFailed: false,
@@ -404,6 +406,7 @@ export const runwaySlice = createSlice({
     },
     setBillReminders: (state, action: PayloadAction<BillReminderDoc[]>) => {
       state.billReminders = action.payload;
+      state.isBillRemindersLoaded = true;
     },
     setEmailIntake: (state, action: PayloadAction<OpenEmailIntake | null>) => {
       state.emailIntake = action.payload;
