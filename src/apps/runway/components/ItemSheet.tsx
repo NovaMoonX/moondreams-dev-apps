@@ -1032,6 +1032,13 @@ function ItemSheet({
           itemId,
           today,
         );
+      const before = readStretches();
+      const getLimitBefore = (on: number) =>
+        before.find(
+          (stretch) =>
+            stretch.effectiveFrom <= on &&
+            (stretch.effectiveUntil === null || on < stretch.effectiveUntil),
+        )?.payload.maxCents ?? limitCents;
       const writeLimit = (isRemoved: boolean) =>
         changeItem(user.uid, encryption, {
           itemId,
@@ -1048,7 +1055,10 @@ function ItemSheet({
             ...stretch,
             payload: {
               ...stretch.payload,
-              maxCents: isRemoved ? null : limitCents,
+              maxCents: isRemoved
+                ? null
+                : (stretch.payload.maxCents ??
+                  getLimitBefore(stretch.effectiveFrom)),
             },
           })),
         });

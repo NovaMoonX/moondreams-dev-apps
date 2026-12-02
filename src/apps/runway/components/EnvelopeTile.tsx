@@ -266,7 +266,7 @@ function EnvelopeTile({
           today={today}
           figureLabel={
             isPlan
-              ? isFull
+              ? isFullMonth
                 ? BILL_WORDS.aMonth
                 : eachTime
                   ? `${describeCadenceLine(envelope.funding.cadence)}${isLeftOut ? `, ${notCountedWord}` : isTrimmedHere && dial !== 'want' ? `, ${PRIORITY_DIAL_WORDS.sheetSuffix[dial]}` : ''}`
@@ -276,7 +276,11 @@ function EnvelopeTile({
                 : capitalize(word)
           }
           figure={
-            isPlan ? (isFull ? formatCents(0) : (eachTime ?? undefined)) : value
+            isPlan
+              ? isFullMonth
+                ? formatCents(0)
+                : (eachTime ?? undefined)
+              : value
           }
           fact={(isFull
             ? [
