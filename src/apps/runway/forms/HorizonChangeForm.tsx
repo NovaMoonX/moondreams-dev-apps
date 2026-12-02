@@ -155,7 +155,7 @@ function HorizonChangeForm({
                   priority,
                 ),
           rest: getRest(),
-          // A cost with no set date saves toward the event's day, unless a charge is already in.
+          // Paid marks find a cost by its day, so a charged cost keeps the day it had.
           costs: horizon.costs.map((cost) =>
             cost.hasNoDate && !paidCostIds.includes(cost.id)
               ? { ...cost, schedule: { ...cost.schedule, anchor: happensOn } }
