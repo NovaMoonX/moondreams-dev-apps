@@ -4039,6 +4039,7 @@ export const GROUP_WORDS = {
   dueSummary: (name: string, change: string, from: string) =>
     `${name}: ${change}, from ${from}.`,
   ungrouped: 'Other bills',
+  startingLater: 'Starting later',
   ungroupedEnvelopes: 'Other envelopes',
   ungroupedGoals: 'Other goals',
   setTip:
