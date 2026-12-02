@@ -27,6 +27,12 @@ import type {
 /** The `target` of a rule that asks every time. */
 export const RULE_VARIES = 'varies';
 
+/** Whether a rule names an envelope that is no longer live (archived, ended or turned into a goal), so it sorts nothing until it is given another. A rule that asks every time names none. */
+export const needsNewHome = (
+  rule: Pick<OpenRule, 'target'>,
+  liveEnvelopeIds: ReadonlySet<string>,
+): boolean => rule.target !== RULE_VARIES && !liveEnvelopeIds.has(rule.target);
+
 /** Stores that sell everything, so what they sold says nothing about the kind of place. */
 const BROAD_MERCHANTS = [
   'amazon',
@@ -146,6 +152,114 @@ export function findCoveringRules(
         ? null
         : oldest((rule) => rule.cardId === facts.cardId),
   };
+}
+
+/** Where purchases go under the rule that now wins them: placed by a live rule (`by`), asked each time, or waiting (no rule fits, or the one that wins is paused). */
+export interface NextPlace {
+  by: OpenRule | null;
+  isAsk: boolean;
+}
+
+export interface NextHome extends NextPlace {
+  removed: OpenRule;
+  /** The card these purchases are on; null for every card no rule names. */
+  cardId: string | null;
+  /** For a rule with a kind of place and a card: these are the card's purchases of every other kind, which its card tick catches on its own. */
+  isRestOfCard: boolean;
+  /** For a store rule: each kind of place a kind-of-place rule left would win for this store's purchases the bank files under it, where that differs from the rest. */
+  byKind: (NextPlace & { category: string })[];
+}
+
+const toPlace = (
+  match: RuleMatch | null,
+  liveEnvelopeIds: ReadonlySet<string>,
+): NextPlace => ({
+  by:
+    match !== null && !match.isAsk && !needsNewHome(match.rule, liveEnvelopeIds)
+      ? match.rule
+      : null,
+  isAsk: match?.isAsk ?? false,
+});
+
+/** A kind of place no rule names, standing for a card's purchases of every other kind. */
+const OTHER_KIND = '~other kind';
+
+/** Where the purchases each removed rule wins today go once it is gone, card by card, by `findRule`'s own ranking; a card where the rule wins nothing (a more specific rule outranks it) has no entry. The main answer is for purchases with no kind of place; a store rule's `byKind` adds the kinds of place a rule left would still claim. */
+export function findNextHomes(
+  removing: readonly OpenRule[],
+  rules: readonly OpenRule[],
+  liveEnvelopeIds: ReadonlySet<string>,
+): NextHome[] {
+  const goingIds = new Set(removing.map((rule) => rule.id));
+  const left = rules.filter((rule) => !goingIds.has(rule.id));
+  const namedCards = [
+    ...new Set(
+      rules.flatMap((rule) => (rule.cardId === null ? [] : [rule.cardId])),
+    ),
+  ];
+  const leftKinds = [
+    ...new Set(
+      left.flatMap((rule) =>
+        rule.merchantKey === null && rule.category !== null
+          ? [rule.category]
+          : [],
+      ),
+    ),
+  ];
+  return removing.flatMap((removed) => {
+    const isKindAndCard =
+      removed.merchantKey === null &&
+      removed.category !== null &&
+      removed.cardId !== null;
+    const cases = [
+      ...(removed.cardId === null || isKindAndCard
+        ? [...namedCards, null]
+        : [removed.cardId]
+      ).map((cardId) => ({
+        cardId,
+        isRestOfCard: false,
+        facts: {
+          merchant: removed.merchantKey,
+          category: removed.category,
+          cardId,
+        },
+      })),
+      ...(isKindAndCard
+        ? [
+            {
+              cardId: removed.cardId,
+              isRestOfCard: true,
+              facts: {
+                merchant: null,
+                category: OTHER_KIND,
+                cardId: removed.cardId,
+              },
+            },
+          ]
+        : []),
+    ];
+    return cases
+      .filter(({ facts }) => findRule(facts, rules)?.rule.id === removed.id)
+      .map(({ cardId, isRestOfCard, facts }) => {
+        const place = toPlace(findRule(facts, left), liveEnvelopeIds);
+        const byKind =
+          removed.merchantKey === null || removed.category !== null
+            ? []
+            : leftKinds.flatMap((category) => {
+                const kindFacts = { ...facts, category };
+                if (findRule(kindFacts, rules)?.rule.id !== removed.id)
+                  return [];
+                const match = findRule(kindFacts, left);
+                if (match === null || match.rule.category === null) return [];
+                const kind = toPlace(match, liveEnvelopeIds);
+                return kind.by?.id === place.by?.id &&
+                  kind.isAsk === place.isAsk
+                  ? []
+                  : [{ ...kind, category }];
+              });
+        return { removed, cardId, isRestOfCard, ...place, byKind };
+      });
+  });
 }
 
 export interface RulePlacement {

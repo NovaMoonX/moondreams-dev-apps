@@ -181,6 +181,7 @@ export const header = (
   endedAt: null,
   archivedAt: null,
   heldReleasedOn: null,
+  becameItemId: null,
 });
 export const version = (
   id: string,
@@ -1671,6 +1672,7 @@ async function writeSeedCards(
         endedAt: null,
         archivedAt: null,
         heldReleasedOn: null,
+        becameItemId: null,
       });
       batch.set(
         context.firestore.doc(`${plan}/versions/seed-version-${entry.id}`),
@@ -2711,7 +2713,7 @@ async function writeSeedEnvelopes(
         priority: 'must',
         orderIndex: 1,
         groupId: 'seed-group-home',
-        maxCents: null,
+        maxCents: 90_000,
         spillTo: [],
         funding: { amount: exact(15_000), cadence: { kind: 'everyIncomeDay' } },
         extras: [{ tier: 'want', cents: 5_000, orderIndex: 9 }],
@@ -5729,7 +5731,7 @@ async function seedAlerts(
 }
 
 /**
- * Jamie's rules, sealed like the app seals them: Safeway, restaurants on the Venture X, everything on the Discover, and Amazon asks every time. Rules from an earlier run go first.
+ * Jamie's rules, sealed like the app seals them: Safeway, restaurants on the Venture X, everything on the Discover, Amazon asks every time, and Clay Studio points at the archived Pottery class envelope, so Rules lists it under "Needs a new home". Home's row waits in the quiet slot, which Jamie's warnings keep empty. Rules from an earlier run go first.
  * Only the Amazon charge is left to ask about; the Sweetgreen lunch waits on its merge offer, not on a rule.
  */
 async function seedRules(
@@ -5780,6 +5782,16 @@ async function seedRules(
         category: null,
         cardId: null,
         target: 'varies',
+      },
+    },
+    {
+      id: 'seed-rule-clay-studio',
+      payload: {
+        merchantKey: 'clay studio',
+        merchantName: 'Clay Studio',
+        category: null,
+        cardId: null,
+        target: 'seed-envelope-old-hobby',
       },
     },
   ];
