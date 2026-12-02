@@ -181,8 +181,15 @@ Each PR you drive has one comment that starts with `<!-- pr-status -->`, which y
 **Pipeline proposals** (only when there are any; `docs/conventions/pipeline.md` "The pipeline improves itself")
 - <a change to a skill, hook, agent or convention you aren't sure the owner wants: the change, the evidence, the cost either way>
 
-**Decisions I made for you** (only when there are any; light calls made on the owner's behalf, `automerge`; the dashboard lists them with a box each, and they never hold a merge)
-- <the call, then the other option: "Haircuts are named as envelopes in the prompt (other option: leave them to the model)">
+**Decisions I made for you** (only when there are any; only the calls that matter, `CLAUDE.md` "A PR body reads from the person's side first": hard to revert, a big change to what a person sees or does, or the technical setup; the dashboard lists them with a box each, and they never hold a merge)
+- <the call, then the other option: "Paused rules keep their purchases until removed (other option: they fall to the next rule)">
+
+**Minor calls** (only when there are any; every other call, copy and labels included; the dashboard leaves them out)
+<details><summary>N minor calls</summary>
+
+- <the call, then the other option>
+
+</details>
 
 **Possible follow-ups** (only when there are any; work the owner might want next, one line each; the dashboard lists them with a box each, unticked meaning not now, and they never hold a merge)
 - <the follow-up, in a line a person can decide on>

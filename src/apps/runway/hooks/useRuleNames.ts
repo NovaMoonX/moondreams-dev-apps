@@ -75,11 +75,8 @@ export function useRuleNames() {
       targets: readonly OpenRule[],
       rules: readonly OpenRule[],
     ) => {
-      const onYourCard = (cardId: string | null) => {
-        const label = getCardLabel(cardId);
-        if (label === null) return 'a card';
-        return /\bcard$/i.test(label) ? `your ${label}` : `your ${label} card`;
-      };
+      const onYourCard = (cardId: string | null) =>
+        getCardLabel(cardId) ?? RULE_WORDS.aCard;
       const nextHomes = findNextHomes(targets, rules, liveIds);
       const goingIds = new Set(targets.map((rule) => rule.id));
       const isAsk = (rule: OpenRule) => rule.target === RULE_VARIES;
@@ -147,39 +144,34 @@ export function useRuleNames() {
           ({ key }) => key !== WAITS || (!isEnded(removed) && !isAsk(removed)),
         ),
       );
-      const order = (key: string) => (key === WAITS ? 2 : key === ASKS ? 1 : 0);
-      const byKey = [
-        ...homes.reduce<Map<string, typeof homes>>(
-          (groups, home) =>
-            groups.set(home.key, [...(groups.get(home.key) ?? []), home]),
-          new Map(),
-        ),
-      ].sort(([a], [b]) => order(a) - order(b));
+      const order = (key: string) => (key === WAITS ? 0 : key === ASKS ? 1 : 2);
       const listAll = (names: readonly string[]) =>
         names.length > 1 && names.length <= 6
           ? `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`
           : joinNames(names);
-      const describeWhat = (entries: typeof homes) => {
-        const scopes = entries.reduce<Map<string, string[]>>(
-          (groups, { scope, subject }) =>
-            groups.set(scope, [...(groups.get(scope) ?? []), subject]),
-          new Map(),
-        );
-        const scoped = [...scopes]
-          .filter(([scope]) => scope !== '')
-          .map(([scope, subjects]) => `${listAll(subjects)} ${scope}`);
-        return listAll([...scoped, ...(scopes.get('') ?? [])]);
-      };
-      const toLine = (key: string, what: string) =>
-        key === WAITS
-          ? RULE_WORDS.takeoverWait(what)
-          : key === ASKS
-            ? RULE_WORDS.takeoverAsk(what)
-            : RULE_WORDS.takeover(what, getEnvelopeName(key));
-      const lines = byKey.map(([key, entries]) =>
-        toLine(key, describeWhat(entries)),
+      const capitalise = (line: string) =>
+        `${line.charAt(0).toUpperCase()}${line.slice(1)}`;
+      const storeNames = [
+        ...new Set(targets.flatMap((rule) => nameOf(rule) ?? [])),
+      ];
+      const isStoreLed = targets.every((rule) => nameOf(rule) !== null);
+      const parts = homes.map(({ key, subject, scope }) =>
+        isStoreLed && storeNames.includes(subject)
+          ? {
+              key,
+              condition:
+                scope === '' ? RULE_WORDS.onAnyCard : capitalise(scope),
+              stores: [subject],
+            }
+          : {
+              key,
+              condition: capitalise(
+                scope === '' ? subject : `${subject} ${scope}`,
+              ),
+              stores: [],
+            },
       );
-      const kindLines = [
+      const kindParts = [
         ...[
           ...targets
             .flatMap((removed) => {
@@ -224,7 +216,14 @@ export function useRuleNames() {
             kind,
             store: nameOf(removed) ?? '',
             scope:
-              removed.cardId === null && cards.length === count
+              (removed.cardId === null && cards.length === count) ||
+              (cards.includes(null) &&
+                nextHomes.every(
+                  (home) =>
+                    home.removed.id !== removed.id ||
+                    cards.includes(home.cardId) ||
+                    toKey(home) === toKey(kind),
+                ))
                 ? null
                 : joinNames([
                     ...cards.flatMap((cardId) =>
@@ -251,62 +250,69 @@ export function useRuleNames() {
             });
           }, new Map())
           .values(),
-      ].map(({ kind, scope, stores }) =>
-        toLine(
-          toKey(kind),
-          RULE_WORDS.kindOf(
-            listAll([...new Set(stores)]),
-            kindLabel(kind.category),
-            scope,
+      ].map(({ kind, scope, stores }) => ({
+        key: toKey(kind),
+        condition: RULE_WORDS.kindOf(kindLabel(kind.category), scope),
+        stores: isStoreLed ? stores : [],
+      }));
+      const toLine = ({
+        condition,
+        stores,
+      }: {
+        condition: string;
+        stores: readonly string[];
+      }) => {
+        const named = [...new Set(stores)];
+        return named.length > 0 && named.length < storeNames.length
+          ? `${condition} · ${listAll(named)}`
+          : condition;
+      };
+      const destinations = [
+        ...[...parts, ...kindParts]
+          .reduce<Map<string, Map<string, string[]>>>(
+            (groups, { key, condition, stores }) => {
+              const conditions = groups.get(key) ?? new Map<string, string[]>();
+              conditions.set(condition, [
+                ...(conditions.get(condition) ?? []),
+                ...stores,
+              ]);
+              return groups.set(key, conditions);
+            },
+            new Map(),
+          )
+          .entries(),
+      ]
+        .sort(([a], [b]) => order(a) - order(b))
+        .map(([key, conditions]) => ({
+          key,
+          kind:
+            key === WAITS
+              ? ('waits' as const)
+              : key === ASKS
+                ? ('asks' as const)
+                : ('envelope' as const),
+          emoji:
+            key === WAITS || key === ASKS
+              ? null
+              : (looks.get(key)?.emoji ?? null),
+          title:
+            key === WAITS
+              ? RULE_WORDS.needsHomeTitle
+              : key === ASKS
+                ? RULE_WORDS.asksEachTime
+                : getEnvelopeName(key),
+          details: [...conditions].map(([condition, stores]) =>
+            toLine({ condition, stores }),
           ),
-        ),
-      );
-      const waitLine = byKey.some(([key]) => key === WAITS)
-        ? lines.slice(-1)
-        : [];
-      const firstLines = lines.slice(0, lines.length - waitLine.length);
-      const total = lines.length + kindLines.length;
-      const room = Math.max(0, (total === 4 ? 4 : 3) - waitLine.length);
-      const shownFirst = firstLines.slice(0, room);
-      const shown = [
-        ...shownFirst,
-        ...waitLine,
-        ...kindLines.slice(0, Math.max(0, room - shownFirst.length)),
-      ];
-      const hidden = total - shown.length;
-      const shortNames = (keep: (rule: OpenRule) => boolean) => [
-        ...new Set(
-          targets.filter(keep).map((rule) => {
-            const name = nameOf(rule);
-            if (name === null)
-              return `everything on ${onYourCard(rule.cardId)}`;
-            return rule.cardId === null
-              ? name
-              : `${name} on ${onYourCard(rule.cardId)}`;
-          }),
-        ),
-      ];
-      const capitalise = (line: string) =>
-        `${line.charAt(0).toUpperCase()}${line.slice(1)}`;
+        }));
+      const room = destinations.length === 4 ? 4 : 3;
       return {
-        stops: RULE_WORDS.deleteConfirmBody({
-          all: targets.length > 1 ? shortNames(() => true) : [],
-          ask: shortNames(isAsk),
-          paused: shortNames(isEnded),
-        }),
-        next: [
-          ...(shown.length === 0
-            ? [
-                targets.some((rule) => isEnded(rule) || isAsk(rule))
-                  ? RULE_WORDS.staysSame
-                  : RULE_WORDS.nothingMoves,
-              ]
-            : shown.map((line, index) =>
-                index === 0 ? RULE_WORDS.afterThis(line) : capitalise(line),
-              )),
-          ...(hidden > 0 ? [RULE_WORDS.takeoverMore(hidden)] : []),
-          RULE_WORDS.placedStay,
-        ],
+        lead:
+          isStoreLed && storeNames.length > 0
+            ? RULE_WORDS.removeLeadFrom(listAll(storeNames))
+            : RULE_WORDS.removeLead,
+        destinations: destinations.slice(0, room),
+        more: Math.max(0, destinations.length - room),
       };
     },
     getEnvelopeName,

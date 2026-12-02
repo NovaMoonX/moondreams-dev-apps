@@ -4305,31 +4305,24 @@ export const GROUP_WORDS = {
   archiveFailed: 'This did not stop. Nothing was changed.',
   saveFailed: 'This did not save. Nothing was changed.',
   ofWord: 'of',
-  basisTitle: 'How a month is worked out',
-  rangeTotal:
-    'A bill, envelope or goal that varies counts at its low and its high amount, so the total is a range.',
-  basis:
-    'A usual month: each repeating bill at what it comes to in an average month, and each envelope or active goal at what it gets in one. A one-time bill is not in it.',
-  onlyBills: (name: string, part: string | null, whole: string | null) =>
-    part === null || whole === null
-      ? `This counts bills only. Tap ${name} to see everything in it.`
-      : `Bills come to ${part} of ${name}'s ${whole} a month. Tap ${name} to see everything in it.`,
-  onlyEnvelopes: (name: string, part: string | null, whole: string | null) =>
-    part === null || whole === null
-      ? `This counts envelopes only. Tap ${name} to see everything in it.`
-      : `Envelopes come to ${part} of ${name}'s ${whole} a month. Tap ${name} to see everything in it.`,
-  onlyGoals: (name: string, part: string | null, whole: string | null) =>
-    part === null || whole === null
-      ? `This counts goals only. Tap ${name} to see everything in it.`
-      : `Goals come to ${part} of ${name}'s ${whole} a month. Tap ${name} to see everything in it.`,
+  basisTitle: 'What this counts',
+  basis: 'A usual month. One-time bills aren’t in it.',
+  rangePicked: (pay: boolean, end: string, hasOwn: boolean) =>
+    `${pay ? `Pay that varies counts at ${end}` : `Bills that vary count at ${end}`}${hasOwn ? ', unless one has its own setting' : ''}.`,
+  rangeShown: (pay: boolean, end: string, hasOwn: boolean) =>
+    `${pay ? 'Pay that varies shows as a range' : 'Bills that vary show as a range'}. Your plan uses ${end}${hasOwn ? ', unless one has its own setting' : ''}.`,
+  onlyKind: (kind: 'bills' | 'envelopes' | 'goals', name: string) =>
+    `Only ${name}’s ${kind}. Tap ${name} for the rest.`,
+  shareKind: { bills: 'Bills', envelopes: 'Envelopes', goals: 'Goals' },
+  shareWhole: (name: string) => `All of ${name}`,
   chooseEmoji: (name: string) => `Choose an emoji for ${name}`,
   changeEmoji: (name: string) => `Change the emoji for ${name}`,
   emojiLabel: 'Emoji',
   removeEmoji: 'Remove emoji',
   uncounted: (count: number) =>
     count === 1
-      ? 'One bill, envelope or goal has no regular amount or schedule, so it is not in this total.'
-      : `${count} bills, envelopes and goals have no regular amount or schedule, so they are not in this total.`,
+      ? 'One item here has no set amount or schedule, so it’s left out.'
+      : `${count} of these have no set amount or schedule, so they’re left out.`,
 } as const;
 
 const countMembers = (bills: number, envelopes: number, goals: number) =>
@@ -5889,23 +5882,22 @@ export const RULE_WORDS = {
   pickOne: 'Tick at least one thing for the rule to catch.',
   pickEnvelope: 'Pick an envelope',
   remove: 'Remove the rule',
-  takeover: (what: string, envelope: string) =>
-    `${what} will go to ${envelope}.`,
-  takeoverWait: (what: string) => `${what} will wait in Needs a home.`,
-  takeoverAsk: (what: string) => `${what} will ask which envelope each time.`,
-  kindOf: (store: string, kind: string, cards: string | null) =>
-    `${store} purchases the bank labels “${kind}”${cards === null ? '' : ` on ${cards}`}`,
-  everythingElseOn: (card: string) =>
-    `purchases on ${card} that no other rule covers`,
-  afterThis: (line: string) => `After this, ${line}`,
-  takeoverMore: (count: number) =>
-    `${count} more ${count === 1 ? 'change' : 'changes'} like these.`,
-  nothingMoves:
-    'Where purchases go next stays the same: a closer rule already sends them.',
-  staysSame: 'Where purchases go next stays the same.',
-  placedStay: 'Purchases already placed stay where they are.',
-  onOtherCards: 'on your other cards',
-  otherCards: 'your other cards',
+  kindOf: (kind: string, cards: string | null) =>
+    `Charges your bank calls “${kind}”${cards === null ? '' : ` on ${cards}`}`,
+  onAnyCard: 'On any card',
+  everythingElseOn: (card: string) => `everything else on ${card}`,
+  removeLead: 'From now on, your new purchases go to:',
+  removeLeadFrom: (stores: string) =>
+    `From now on, your new ${stores} purchases go to:`,
+  removeNoChange: 'New purchases keep going where they go now.',
+  removeMore: (count: number) =>
+    `${count} more ${count === 1 ? 'place' : 'places'}`,
+  removePastStay: 'Past purchases stay where they are.',
+  needsHomeTitle: 'Needs a home',
+  asksEachTime: 'Asks which envelope each time',
+  onOtherCards: 'on other cards',
+  otherCards: 'other cards',
+  aCard: 'a card',
   removed: 'Rule removed',
   removeFailed: 'That did not remove. Nothing was changed.',
   saved: 'Rule saved',
@@ -5980,26 +5972,6 @@ export const RULE_WORDS = {
     "A rule for a card or kind of place can't ask each time. Pick a rule for one place.",
   deleteConfirmTitle: (count: number) =>
     count === 1 ? 'Remove this rule?' : `Remove ${ruleCount(count)}?`,
-  deleteConfirmBody: (kinds: {
-    all: readonly string[];
-    ask: readonly string[];
-    paused: readonly string[];
-  }) => {
-    const name = (names: readonly string[]) =>
-      `Your ${names.length === 1 ? 'rule' : 'rules'} for ${joinNames(names)}`;
-    const isOne = (names: readonly string[]) => names.length === 1;
-    return [
-      kinds.all.length > 0 &&
-        `This removes your rules for ${joinNames(kinds.all)}.`,
-      kinds.ask.length > 0 &&
-        `${name(kinds.ask)} will stop asking which envelope each time.`,
-      kinds.paused.length > 0 &&
-        `${name(kinds.paused)} ${isOne(kinds.paused) ? 'is' : 'are'} paused, so right now ${isOne(kinds.paused) ? 'its' : 'their'} purchases wait in Needs a home.`,
-    ]
-      .filter(Boolean)
-      .join(' ');
-  },
-
   deleteConfirmButton: (count: number) =>
     count === 1 ? 'Remove this rule' : `Remove ${ruleCount(count)}`,
   movedMany: (count: number, envelope: string) =>
