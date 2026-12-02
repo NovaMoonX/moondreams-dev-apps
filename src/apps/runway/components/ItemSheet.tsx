@@ -1599,11 +1599,11 @@ function ItemSheet({
     canPlanOnHorizon && !linkedEvent && ITEM_TILE_WORDS.moreHorizon,
     isTrackEnvelope && ITEM_TILE_WORDS.moreAlerts,
     isTrackEnvelope && ITEM_TILE_WORDS.moreCheck,
-    canChange && isGroupable && ITEM_TILE_WORDS.moreFor,
     canConvert &&
       (itemKind === 'goal'
         ? ITEM_TILE_WORDS.moreToEnvelope
         : ITEM_TILE_WORDS.moreToGoal),
+    canChange && isGroupable && ITEM_TILE_WORDS.moreFor,
     canForget && ITEM_TILE_WORDS.moreForget,
     itemKind === 'envelope' && isArchivable && ITEM_TILE_WORDS.morePin,
   ].filter((name) => typeof name === 'string');
