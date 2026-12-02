@@ -106,13 +106,8 @@ const readHeldBy = async (
 };
 
 /**
- * Turns an envelope into a goal or a bill, a bill into an envelope, a goal into an envelope or an event, or
- * an event into a goal, in one transaction. The old item is closed
- * (its write-once `archivedAt`, with `heldReleasedOn` left null) and a new item of the new kind begins
- * the same day with everything the old one held moved across by one `transfer`, so the money and the
- * history stay and an item's `kind` is never rewritten. One change entry names both items. The accounts
- * that held the old item hold the new one, and an envelope's Home pin is dropped. A second run with the
- * same ids finds the first one's documents and writes nothing.
+ * Closes an item and opens one of another kind the same day with what it held, in one transaction;
+ * a header's `kind` is never rewritten, and a second run with the same ids writes nothing.
  */
 export async function convertItem(
   uid: string,
