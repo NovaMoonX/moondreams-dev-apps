@@ -11,7 +11,9 @@ export function describeCostTiming(
   schedule: Schedule,
   ending: Ending,
   isSummary = false,
+  hasNoDate = false,
 ) {
+  if (hasNoDate && schedule.kind === 'once') return HORIZON_WORDS.costNoDate;
   const { anchor } = schedule;
   if (anchor === null) return '';
   const date = formatDateOrdinalUTC(anchor);
@@ -34,16 +36,24 @@ const lowerFirst = (text: string) =>
   text.charAt(0).toLowerCase() + text.slice(1);
 
 /** A cost's day inside a sentence: "Feb 1st" for one paid once, "monthly from Feb 1st, 6 times" for a repeat. */
-export const describeCostWhen = (schedule: Schedule, ending: Ending) =>
+export const describeCostWhen = (
+  schedule: Schedule,
+  ending: Ending,
+  hasNoDate = false,
+) =>
   schedule.kind === 'once'
-    ? describeCostTiming(schedule, ending)
+    ? hasNoDate
+      ? HORIZON_WORDS.costNoDateLower
+      : describeCostTiming(schedule, ending)
     : lowerFirst(describeCostTiming(schedule, ending, true));
 
 /** A cost's timing as a sentence names it: "due Jan 15th" for one paid once, "from Feb 1st · $100 a month" for a repeat. */
 export function describeCostInSentence(cost: HorizonCost) {
   const { schedule, ending } = cost;
   if (schedule.kind === 'once') {
-    return HORIZON_WORDS.costDueLower(describeCostTiming(schedule, ending));
+    return cost.hasNoDate
+      ? HORIZON_WORDS.costNoDateLower
+      : HORIZON_WORDS.costDueLower(describeCostTiming(schedule, ending));
   }
   const { per } = describeCost(cost);
   const { lowCents, highCents } = cost.amount;
@@ -75,7 +85,7 @@ export function describeCost(cost: HorizonCost, isTagged = true) {
   const per = describeCostPer(cost.schedule);
   return {
     line: [
-      describeCostTiming(cost.schedule, cost.ending),
+      describeCostTiming(cost.schedule, cost.ending, false, cost.hasNoDate),
       isTagged &&
         cost.isOutside &&
         HORIZON_WORDS.outsideTag.toLowerCase().replaceAll(' ', '\u00A0'),

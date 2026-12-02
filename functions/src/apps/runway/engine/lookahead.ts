@@ -172,7 +172,7 @@ export interface Lookahead {
     isOverdue: boolean;
     laterDueOn: DateOnly[];
   }[];
-  /** Costs to pay now: the first unpaid payment of each cost inside the plan that is due today or before, soonest first (a tie by name), with the due dates of the unpaid ones after it. A cost paid outside the plan is never listed. They are to-dos, not gaps in the plan, so they are not in `problems`. */
+  /** Costs to pay now: the first unpaid payment of each cost inside the plan that is due today or before, soonest first (a tie by name), with the due dates of the unpaid ones after it. A cost paid outside the plan, or one with no set date, is never listed. They are to-dos, not gaps in the plan, so they are not in `problems`. */
   dueCosts: {
     itemId: string;
     itemName: string;
@@ -335,7 +335,7 @@ const findDueCosts = (input: LookaheadInput): Lookahead['dueCosts'] =>
     .filter((item) => (item.state ?? 'open') === 'open')
     .flatMap((item) =>
       item.costs
-        .filter(({ isOutside }) => !isOutside)
+        .filter(({ isOutside, hasNoDate }) => !isOutside && !hasNoDate)
         .flatMap((cost) => {
           const unpaid = listCostPayments(
             cost,

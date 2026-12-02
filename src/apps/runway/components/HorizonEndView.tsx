@@ -634,7 +634,7 @@ function HorizonEndView({
                     <MaskedText>
                       {HORIZON_END_WORDS.stopsRow(
                         cost.name,
-                        describeCostWhen(cost.schedule, cost.ending),
+                        describeCostWhen(cost.schedule, cost.ending, cost.hasNoDate),
                         cost.schedule.kind === 'once'
                           ? describeCost(cost).figure
                           : null,

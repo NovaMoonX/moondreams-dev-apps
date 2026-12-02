@@ -570,6 +570,7 @@ export type HorizonStored = Omit<
     | 'becameBillId'
     | 'becameBillOn'
     | 'priority'
+    | 'hasNoDate'
   > & {
     isOutside?: boolean;
     ending?: Ending;
@@ -578,6 +579,7 @@ export type HorizonStored = Omit<
     becameBillId?: string | null;
     becameBillOn?: DateOnly | null;
     priority?: Priority | null;
+    hasNoDate?: boolean;
   })[];
 };
 
@@ -603,6 +605,8 @@ export interface HorizonCost {
   /** Null follows the Horizon item's own priority. */
   priority: Priority | null;
   note: string | null;
+  /** A cost paid once with no set date: never due, so never a bill to pay; it saves toward the event's day, which its anchor holds. */
+  hasNoDate: boolean;
 }
 
 export interface PlanItemDoc {
