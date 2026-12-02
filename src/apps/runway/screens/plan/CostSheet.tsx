@@ -121,11 +121,25 @@ interface PriceViewProps {
   horizon: HorizonSealed;
   cost: HorizonCost;
   today: number;
+  /** What its charges have come to so far, when it has any; zero otherwise. */
+  paidCents: number;
+  /** Settles the cost at what is paid, the way That's everything does. */
+  onSettle: () => Promise<unknown>;
   onBack: () => void;
 }
 
 /** Say what the cost really is: an exact amount or a range, from today. The way is asked first, with nothing chosen for the person. */
-function PriceView({ itemId, horizon, cost, today, onBack }: PriceViewProps) {
+function PriceView({
+  itemId,
+  horizon,
+  cost,
+  today,
+  paidCents,
+  onSettle,
+  onBack,
+}: PriceViewProps) {
+  const { confirm } = useActionModal();
+  const mask = useMaskedText();
   const [way, setWay] = useState<PriceWay | null>(null);
   const [draft, setDraft] = useState<AmountDraft>(EMPTY_AMOUNT_DRAFT);
   const range = way === null ? null : parseAmountDraft(draft);
@@ -139,6 +153,22 @@ function PriceView({ itemId, horizon, cost, today, onBack }: PriceViewProps) {
       return getAmountDraftProblem(draft) ?? FORM_FLOW_WORDS.badAmount;
     }
     return isSame ? HORIZON_WORDS.samePrice : null;
+  };
+  const askIfBelowPaid = async () => {
+    if (range === null || paidCents <= 0 || range.highCents > paidCents)
+      return true;
+    const isSettling = await confirm({
+      title: HORIZON_WORDS.lessThanPaidTitle,
+      message: mask(
+        HORIZON_WORDS.lessThanPaidText(formatCents(paidCents), cost.name),
+      ),
+      confirmText: mask(
+        HORIZON_WORDS.lessThanPaidConfirm(formatCents(paidCents)),
+      ),
+      cancelText: HORIZON_WORDS.lessThanPaidCancel,
+    });
+    if (isSettling && (await onSettle())) onBack();
+    return false;
   };
   const pickWay = (next: PriceWay) => {
     setWay(next);
@@ -163,6 +193,7 @@ function PriceView({ itemId, horizon, cost, today, onBack }: PriceViewProps) {
       blocker={getBlocker()}
       reasonChips={HORIZON_PRICE_REASON_CHIPS}
       saveLabel={HORIZON_WORDS.setPriceSave}
+      onBeforeSave={askIfBelowPaid}
       onBack={onBack}
       onDone={onBack}
     >
@@ -179,9 +210,18 @@ function PriceView({ itemId, horizon, cost, today, onBack }: PriceViewProps) {
           highValue={draft.high}
           onHighChange={(high) => setDraft({ ...draft, high })}
           hint={
-            way === 'exact' && (
+            (way === 'exact' || paidCents > 0) && (
               <MaskedText>
-                {HORIZON_WORDS.priceHint(formatRange(cost.amount))}
+                {[
+                  way === 'exact'
+                    ? HORIZON_WORDS.priceHint(formatRange(cost.amount))
+                    : null,
+                  paidCents > 0
+                    ? HORIZON_WORDS.pricePaidSoFar(formatCents(paidCents))
+                    : null,
+                ]
+                  .filter((part) => part !== null)
+                  .join('\u00A0· ')}
               </MaskedText>
             )
           }
@@ -354,6 +394,8 @@ function CostSheet({
         horizon={horizon}
         cost={cost}
         today={today}
+        paidCents={canClose ? partsCents : 0}
+        onSettle={() => costPaid.closeParts(partsCents)}
         onBack={() => setView('menu')}
       />
     );
@@ -723,6 +765,7 @@ function CostSheet({
                 cost.name,
                 formatCents(partsCents),
                 horizon.name,
+                (next?.totalCents ?? 0) > 0,
               ),
             )}
             isDisabled={!costPaid.isReady || costPaid.isBusy}

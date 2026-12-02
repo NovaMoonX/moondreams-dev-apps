@@ -593,6 +593,7 @@ export const HORIZON_WORDS = {
   left: 'Left',
   leftFact: (setAside: string, spent: string) =>
     `${setAside} set aside, ${spent} spent`,
+  overFact: (over: string) => `${over} over\u00A0· came from Free to Spend`,
   shortTitle: (amount: string, date: string, more: string | null) =>
     `${amount} short on ${date}${more ? `, ${more} more after` : ''}`,
   shortBody: (
@@ -698,6 +699,12 @@ export const HORIZON_WORDS = {
   priceRangeBody: 'A low and a high end.',
   pickPriceWay: 'Pick an exact amount or still a range.',
   priceHint: (range: string) => `Planned at ${range} now`,
+  pricePaidSoFar: (paid: string) => `${paid} paid so far`,
+  lessThanPaidTitle: 'That’s less than what’s paid',
+  lessThanPaidText: (paid: string, cost: string) =>
+    `${paid} is already paid toward ${cost}.`,
+  lessThanPaidConfirm: (paid: string) => `Mark it paid at ${paid}`,
+  lessThanPaidCancel: 'Change the price',
   samePrice: "That's the price already.",
   effectBefore: 'Now',
   effectAfter: 'After this change',
@@ -1275,6 +1282,8 @@ export const CHANGE_WORDS = {
     'Saved, but the changes you made for one pay could not be cleared. They are still on those pays.',
   changedElsewhere:
     'This changed somewhere else. What it does now is shown below. Check it, then save again.',
+  changedWhileReviewing:
+    'This changed somewhere else just now, so nothing was saved yet. What your change does now is above; save again to keep it.',
   fromHeading: 'When it starts',
   fromNow: 'From now on',
   fromNowNote: 'Starts now. For a later date, use Plan a change.',
@@ -1506,7 +1515,7 @@ export const PACE_WORDS = {
 } as const;
 
 /** Names in a sentence: "A", "A and B", "A, B and C", then three and "N more". */
-const joinNames = (names: readonly string[]) =>
+export const joinNames = (names: readonly string[]) =>
   names.length <= 3
     ? names.length <= 1
       ? (names[0] ?? '')
@@ -2916,8 +2925,10 @@ export const COST_PAID_WORDS = {
       : `Paid ${paidOn}`,
   closedParts: (cost: string, amount: string) => `${cost} is done at ${amount}`,
   closeRow: 'That’s everything',
-  closeSub: (cost: string, spent: string, item: string) =>
-    `${cost} came to ${spent}; what’s left stays with ${item}`,
+  closeSub: (cost: string, spent: string, item: string, isLeft = true) =>
+    isLeft
+      ? `${cost} came to ${spent}; what’s left stays with ${item}`
+      : `${cost} came to ${spent}`,
   closedRow: (on: string) => `That’s everything\u00A0· ${on}`,
   closedTakeBackSub: (cost: string) => `${cost} opens again for more charges`,
   partsHead: (spent: string, count: number) =>
@@ -3027,6 +3038,21 @@ export const PURCHASE_COST_WORDS = {
   partTitle: 'Is that all of it?',
   partText: (charge: string, cost: string, left: string, isUpTo: boolean) =>
     `This charge is ${charge}; ${cost} has ${isUpTo ? 'up to ' : ''}${left} left to pay.`,
+  partOverTitle: 'More than it has left',
+  partOverText: (
+    charge: string,
+    over: string,
+    left: string,
+    cost: string,
+    isUpTo: boolean,
+  ) =>
+    `This charge is ${charge}; ${cost} has ${isUpTo ? 'up to ' : ''}${left} left, so it’s ${over} more.`,
+  partOverAll: (total: string) => `It came to ${total}`,
+  partOverOther: 'Pick another cost',
+  partOverOtherSub: 'Back to the list of costs',
+  fromFreeNote: (amount: string) => `${amount} came from Free to Spend`,
+  upToFigure: (figure: string) => `up\u00A0to\u00A0${figure}`,
+  atRangeEnd: (end: string) => `at ${end}`,
   partAll: 'That’s all of it',
   partAllSub: (total: string, hasEarlier: boolean) =>
     `Marks it paid at ${total}${hasEarlier ? ' in all' : ''}`,
@@ -3038,7 +3064,8 @@ export const PURCHASE_COST_WORDS = {
   partSummaryMore: 'More to come',
   /** Under a cost's figure once some of it is paid: the figure is what is left. */
   leftWord: 'left',
-  addToIt: (soFar: string) => `Add to it\u00A0· ${soFar} so far`,
+  addToIt: (soFar: string, comesTo: string) =>
+    `Add to it\u00A0· ${soFar} so far\u00A0· comes to ${comesTo}`,
   /** What a charge does to a cost it is picked for, after the cost's day or what it has so far. */
   chargeLeaves: (lead: string, left: string) =>
     `${lead}\u00A0· ${left} still to pay`,
@@ -3139,6 +3166,74 @@ export const MOVE_WORDS = {
   failed: 'This did not save. Nothing was changed.',
   undoFailed: 'That was not undone.',
   offline: 'Moving money needs a connection. Nothing was changed.',
+} as const;
+
+/** Turning a goal into an envelope and an envelope into a goal: the money and the history stay, a new item of the other kind takes over. */
+export const CONVERT_WORDS = {
+  toEnvelope: 'Make it an envelope',
+  toEnvelopeSub: 'Keep the money, spend from it as you go',
+  toGoal: 'Make it a goal',
+  toGoalSub: 'Keep the money, save toward a target',
+  target: 'Target',
+  byWhen: 'Reach it by (optional)',
+  noDate: 'No date',
+  farDay: (months: number) =>
+    `Pick a date within the next ${months} months, which is as far as the income days are planned, or remove it.`,
+  reachedAtOnce: (name: string) =>
+    `${name} already holds the target, so the goal would be reached at once.`,
+  changesHeading: 'What changes',
+  moneyStays: (amount: string) => `Its ${amount} and its history move with it.`,
+  historyStays: 'Its history moves with it.',
+  wontCarry: (parts: string) =>
+    `${parts.charAt(0).toUpperCase()}${parts.slice(1)} won't carry over.`,
+  limit: 'its limit',
+  overflow: 'its overflow',
+  homePin: 'its Home pin',
+  targetAndDate: 'its target and date',
+  targetOnly: 'its target',
+  paused: 'It is paused, so nothing goes in for now.',
+  plannedAhead: (count: number) =>
+    `${count} planned ${count === 1 ? 'change' : 'changes'} ahead won't carry over.`,
+  rulesPause: (rules: readonly string[]) =>
+    rules.length === 1
+      ? `Your rule “${rules[0]}” pauses, since a goal can't be spent from. Next you'll send it to another envelope.`
+      : `${rules.length} shop rules that send spending here pause, since a goal can't be spent from. Next you'll send them to another envelope.`,
+  lockedTitle: 'Not yet',
+  lockedGoalLinked: (event: string) => `Linked to ${event}. Unlink it first.`,
+  lockedPartOf: (event: string) => `Part of ${event}. Take it out there first.`,
+  lockedOver: (name: string, amount: string) =>
+    `${name} is ${amount} over. Set what it holds first.`,
+  showToSet: 'Show amounts to set the target',
+  blockedOver: 'It is over. Set what it holds first.',
+  showToConvert: 'Show amounts to see what moves across first',
+  payWontCarry: (names: string) =>
+    `${names} won't put money into it first anymore.`,
+  daysWontCarry: (count: number) =>
+    `${count} income ${count === 1 ? 'day' : 'days'} ahead with changes for it won't carry over.`,
+  spillWontCarry: (names: string[]) =>
+    names.length === 1
+      ? `${names[0]}'s extra won't spill into it anymore.`
+      : `The extra from ${formatList(names)} won't spill into it anymore.`,
+  toGoalSummary: (name: string, amount: string | null) =>
+    `Made ${name} a goal${amount === null ? '' : `, ${amount} moved across`}.`,
+  toEnvelopeSummary: (name: string, amount: string | null) =>
+    `Made ${name} an envelope${amount === null ? '' : `, ${amount} moved across`}.`,
+  undoSummary: (name: string, was: 'envelope' | 'goal') =>
+    `Undid making ${name} ${was === 'envelope' ? 'a goal' : 'an envelope'}. It is ${was === 'envelope' ? 'an envelope' : 'a goal'} again.`,
+  nowGoal: (name: string) => `${name} is now a goal`,
+  nowEnvelope: (name: string) => `${name} is now an envelope`,
+  undoneGoal: (name: string) => `${name} is an envelope again`,
+  undoneEnvelope: (name: string) => `${name} is a goal again`,
+  undo: 'Undo',
+  undoFailed: 'That was not undone.',
+  undoShort: (name: string) =>
+    `${name} has used some of the money since, so this can't be undone.`,
+  undoLater: (name: string) =>
+    `${name} has its own history now, so this can't be undone.`,
+  undoChanged: 'It was changed since, so nothing was undone.',
+  alreadyDone: 'That was already changed.',
+  offline: 'This needs a connection. Nothing was changed.',
+  failed: 'This did not save. Nothing was changed.',
 } as const;
 
 export const SET_HELD_WORDS = {
@@ -3452,6 +3547,8 @@ export const ITEM_TILE_WORDS = {
   moreAlerts: 'alerts',
   moreCheck: 'checks',
   moreFor: 'what it is for',
+  moreToGoal: 'making it a goal',
+  moreToEnvelope: 'making it an envelope',
   morePin: 'pin',
   moreForget: 'what it learned',
   moreStop: 'ending it',
@@ -4077,14 +4174,15 @@ export const GROUP_WORDS = {
   startingLater: 'Starting later',
   ungroupedEnvelopes: 'Other envelopes',
   ungroupedGoals: 'Other goals',
+  goalsIdle: 'Not saving yet',
+  goalsCompleted: 'Completed',
+  envelopesIdle: 'Nothing going in',
   setTip:
     'Tip: say what a bill, envelope or goal is for, like Pets, to see what it costs each month.',
   perMonth: (amount: string) => `${amount} a month`,
   saved: 'saved',
   goalsHelpTitle: 'What your goals add up to',
   savingToward: (amount: string) => `Saving toward ${amount} in all.`,
-  notSavingFor: (count: number) =>
-    `${count} ${count === 1 ? 'goal' : 'goals'} you are not saving for yet`,
   monthLabel: 'Together, each month',
   openLabel: (name: string) => `${name}, open`,
   rename: (name: string) => `Rename ${name}`,
@@ -4198,31 +4296,24 @@ export const GROUP_WORDS = {
   archiveFailed: 'This did not stop. Nothing was changed.',
   saveFailed: 'This did not save. Nothing was changed.',
   ofWord: 'of',
-  basisTitle: 'How a month is worked out',
-  rangeTotal:
-    'A bill, envelope or goal that varies counts at its low and its high amount, so the total is a range.',
-  basis:
-    'A usual month: each repeating bill at what it comes to in an average month, and each envelope or active goal at what it gets in one. A one-time bill is not in it.',
-  onlyBills: (name: string, part: string | null, whole: string | null) =>
-    part === null || whole === null
-      ? `This counts bills only. Tap ${name} to see everything in it.`
-      : `Bills come to ${part} of ${name}'s ${whole} a month. Tap ${name} to see everything in it.`,
-  onlyEnvelopes: (name: string, part: string | null, whole: string | null) =>
-    part === null || whole === null
-      ? `This counts envelopes only. Tap ${name} to see everything in it.`
-      : `Envelopes come to ${part} of ${name}'s ${whole} a month. Tap ${name} to see everything in it.`,
-  onlyGoals: (name: string, part: string | null, whole: string | null) =>
-    part === null || whole === null
-      ? `This counts goals only. Tap ${name} to see everything in it.`
-      : `Goals come to ${part} of ${name}'s ${whole} a month. Tap ${name} to see everything in it.`,
+  basisTitle: 'What this counts',
+  basis: 'A usual month. One-time bills aren’t in it.',
+  rangePicked: (pay: boolean, end: string, hasOwn: boolean) =>
+    `${pay ? `Pay that varies counts at ${end}` : `Bills that vary count at ${end}`}${hasOwn ? ', unless one has its own setting' : ''}.`,
+  rangeShown: (pay: boolean, end: string, hasOwn: boolean) =>
+    `${pay ? 'Pay that varies shows as a range' : 'Bills that vary show as a range'}. Your plan uses ${end}${hasOwn ? ', unless one has its own setting' : ''}.`,
+  onlyKind: (kind: 'bills' | 'envelopes' | 'goals', name: string) =>
+    `Only ${name}’s ${kind}. Tap ${name} for the rest.`,
+  shareKind: { bills: 'Bills', envelopes: 'Envelopes', goals: 'Goals' },
+  shareWhole: (name: string) => `All of ${name}`,
   chooseEmoji: (name: string) => `Choose an emoji for ${name}`,
   changeEmoji: (name: string) => `Change the emoji for ${name}`,
   emojiLabel: 'Emoji',
   removeEmoji: 'Remove emoji',
   uncounted: (count: number) =>
     count === 1
-      ? 'One bill, envelope or goal has no regular amount or schedule, so it is not in this total.'
-      : `${count} bills, envelopes and goals have no regular amount or schedule, so they are not in this total.`,
+      ? 'One item here has no set amount or schedule, so it’s left out.'
+      : `${count} of these have no set amount or schedule, so they’re left out.`,
 } as const;
 
 const countMembers = (bills: number, envelopes: number, goals: number) =>
@@ -5280,6 +5371,8 @@ export const COVER_WORDS = {
   allFreeSub: (name: string) => `${name} stays as it is`,
   moveIn: (short: string, name: string) => `Move ${short} into ${name} first`,
   moveInSub: 'From Free to Spend, then all of it comes out of the envelope',
+  moveInSubItem: (name: string) =>
+    `From Free to Spend, then all of it comes out of ${name}`,
   moveInSubOver: (name: string, over: string) =>
     `Covers this purchase; ${name} stays ${over} over`,
   goOver: (name: string, short: string) => `Let ${name} go ${short} over`,
@@ -5707,6 +5800,9 @@ export const LINK_WORDS = {
 
 export { CATEGORY_LABELS, CATEGORY_PRIMARIES };
 
+const ruleCount = (count: number) =>
+  count === 1 ? '1 rule' : `${count} rules`;
+
 export const RULE_WORDS = {
   title: 'Rules',
   add: 'Add a rule',
@@ -5729,6 +5825,8 @@ export const RULE_WORDS = {
   noCards: 'No cards to pick from yet.',
   noKinds: 'No kinds of purchase to pick from yet.',
   doorLabel: 'Rules',
+  doorNeedsHome: (count: number) =>
+    `${ruleCount(count)} ${count === 1 ? 'needs' : 'need'} a new envelope`,
   empty: 'No rules yet. Make one from a purchase with “Always do this”.',
   emptyAdd:
     'No rules yet. Add one for a store, a card or a kind of purchase, and Runway sends those purchases to an envelope for you.',
@@ -5771,16 +5869,31 @@ export const RULE_WORDS = {
   pickOne: 'Tick at least one thing for the rule to catch.',
   pickEnvelope: 'Pick an envelope',
   remove: 'Remove the rule',
-  removeConfirmTitle: 'Remove this rule?',
-  removeConfirm: (sentence: string) =>
-    `“${sentence}” will stop sending purchases on its own. Purchases it already placed stay where they are.`,
-  removeConfirmButton: 'Remove the rule',
+  kindOf: (kind: string, cards: string | null) =>
+    `Charges your bank calls “${kind}”${cards === null ? '' : ` on ${cards}`}`,
+  onAnyCard: 'On any card',
+  everythingElseOn: (card: string) => `everything else on ${card}`,
+  removeLead: 'From now on, your new purchases go to:',
+  removeLeadFrom: (stores: string) =>
+    `From now on, your new ${stores} purchases go to:`,
+  removeNoChange: 'New purchases keep going where they go now.',
+  removeMore: (count: number) =>
+    `${count} more ${count === 1 ? 'place' : 'places'}`,
+  removePastStay: 'Past purchases stay where they are.',
+  needsHomeTitle: 'Needs a home',
+  asksEachTime: 'Asks which envelope each time',
+  onOtherCards: 'on other cards',
+  otherCards: 'other cards',
+  aCard: 'a card',
   removed: 'Rule removed',
   removeFailed: 'That did not remove. Nothing was changed.',
   saved: 'Rule saved',
   made: 'Rule made',
   gone: 'This rule was changed or removed on another device.',
-  endedEnvelope: (name: string) => `${name} has ended, so this rule is paused`,
+  endedEnvelope: (name: string | null) =>
+    name === null
+      ? 'Its envelope has ended, so this rule is paused'
+      : `${name} has ended, so this rule is paused`,
   noEnvelope: 'an envelope that has ended',
   placedBy: (envelope: string) => `Went to ${envelope}`,
   placedBySub: (sentence: string) => `Your rule: ${sentence}`,
@@ -5800,6 +5913,78 @@ export const RULE_WORDS = {
   changeMade: (sentence: string) => `Rule made: ${sentence}.`,
   changeChanged: (sentence: string) => `Rule changed: ${sentence}.`,
   changeRemoved: (sentence: string) => `Rule removed: ${sentence}.`,
+  homeHeading: 'Needs a new envelope',
+  goalNow: (name: string) => `${name} is a goal now, so this rule is paused`,
+  pausedRestart: 'Pick an envelope and save to start it again.',
+  landingTitle: (count: number) =>
+    count === 1
+      ? 'This rule needs a new envelope'
+      : `These ${count} rules need a new envelope`,
+  landing: (name: string, count: number) =>
+    count === 1
+      ? `${name} became a goal, and a goal can't be spent from, so it's paused. Pick where it should send purchases.`
+      : `${name} became a goal, and a goal can't be spent from, so they're paused. Pick where they should send purchases.`,
+  landingUndo: 'Undo making it a goal',
+  groupTick: (label: string) => `Pick every rule in ${label}`,
+  groupUntick: (label: string) => `Unpick every rule in ${label}`,
+  groupPicked: (picked: number, total: number) =>
+    `${picked} of ${total} picked`,
+  pickRule: (sentence: string) => `Pick ${sentence}`,
+  nothingPicked: 'Pick the rules to change',
+  pickedCount: (count: number) => `${ruleCount(count)} picked`,
+  selectAll: 'Pick all',
+  clearAll: 'Clear',
+  done: 'Done',
+  bulkSend: 'Send to another envelope',
+  bulkAsk: 'Ask me which envelope',
+  pick: 'Select',
+  bulkDelete: 'Remove',
+  bulkPickTitle: (count: number) =>
+    count === 1
+      ? 'Where should this rule send purchases?'
+      : `Where should these ${count} rules send purchases?`,
+  bulkPickSub: (names: readonly string[]) =>
+    names.length === 1
+      ? `“${names[0]}” will send its purchases there from now on.`
+      : 'Their purchases will go there from now on.',
+  bulkNoEnvelopes: 'You have no envelope to send them to yet.',
+  bulkSearch: 'Search your envelopes',
+  bulkNoMatch: 'No envelope matches that.',
+  askSkipNote: (stay: number, total: number) =>
+    `${stay} of ${total} name a card or kind of place and stay as they are.`,
+  askConfirmTitle: (count: number) =>
+    `Have ${ruleCount(count)} ask which envelope each time?`,
+  askConfirmButton: 'Ask each time',
+  askNone:
+    "A rule for a card or kind of place can't ask each time. Pick a rule for one place.",
+  deleteConfirmTitle: (count: number) =>
+    count === 1 ? 'Remove this rule?' : `Remove ${ruleCount(count)}?`,
+  deleteConfirmButton: (count: number) =>
+    count === 1 ? 'Remove this rule' : `Remove ${ruleCount(count)}`,
+  movedMany: (count: number, envelope: string) =>
+    `Moved ${ruleCount(count)} to ${envelope}`,
+  askedMany: (count: number) =>
+    `${ruleCount(count)} will ask which envelope each time`,
+  removedMany: (count: number) => `Removed ${ruleCount(count)}`,
+  bulkNothing: 'Nothing was changed.',
+  bulkFailed: 'That did not save. Nothing was changed.',
+  leftAlone: (names: readonly string[]) =>
+    `${listNames(names)} changed on another device, so ${names.length === 1 ? 'it' : 'they'} stayed as ${names.length === 1 ? 'it is' : 'they are'}.`,
+  notSaved: (count: number) => `${ruleCount(count)} did not save.`,
+  undoneMany: (count: number) => `Put ${ruleCount(count)} back`,
+  undoLeft: (names: readonly string[]) =>
+    `${listNames(names)} changed since, so ${names.length === 1 ? 'it' : 'they'} stayed as ${names.length === 1 ? 'it is' : 'they are'}.`,
+  changeMovedMany: (count: number, envelope: string) =>
+    `Moved ${ruleCount(count)} to ${envelope}.`,
+  changeAskMany: (count: number) =>
+    `Set ${ruleCount(count)} to ask which envelope each time.`,
+  changeRemovedMany: (count: number) => `Removed ${ruleCount(count)}.`,
+  changeUndoMoved: (count: number) =>
+    `Put ${ruleCount(count)} back as ${count === 1 ? 'it was' : 'they were'}.`,
+  changeUndoRemoved: (count: number) => `Made ${ruleCount(count)} again.`,
+  homeRowTitle: (count: number) =>
+    `${count} shop ${count === 1 ? 'rule needs' : 'rules need'} a new envelope`,
+  homeRowSub: 'Paused until you pick one',
 } as const;
 
 const listNames = (names: readonly string[]) =>

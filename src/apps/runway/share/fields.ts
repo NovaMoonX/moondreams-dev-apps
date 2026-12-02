@@ -402,6 +402,7 @@ const PLAN_ITEM_DOC_FIELDS = {
   archivedAt: 'filter',
   heldReleasedOn: 'notUseful',
   matchSealed: 'notUseful',
+  becameItemId: 'notUseful',
 } satisfies Record<keyof PlanItemDoc, ShareDecision>;
 
 const MATCH_SEALED_FIELDS = {
