@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { useRef, type ReactNode } from 'react';
 
 import { Button } from '@moondreamsdev/dreamer-ui/components';
 
@@ -41,6 +41,8 @@ interface HorizonChangeViewProps {
   reasonChips: readonly string[];
   /** The reason step's save button once a reason is typed. */
   saveLabel?: string;
+  /** Asked when Save or Review is tapped; resolves false to stop the change (the caller says why or leaves the form itself). */
+  onBeforeSave?: () => Promise<boolean>;
   onBack: () => void;
   onDone: () => void;
   children?: ReactNode;
@@ -56,10 +58,12 @@ function HorizonChangeView({
   blocker,
   reasonChips,
   saveLabel,
+  onBeforeSave,
   onBack,
   onDone,
   children,
 }: HorizonChangeViewProps) {
+  const isAskingRef = useRef(false);
   const flow = useChangeFlow({
     itemId,
     kind: 'horizon',
@@ -201,7 +205,14 @@ function HorizonChangeView({
               type='button'
               loading={flow.isSaving}
               disabled={flow.isSaving || shownBlocker !== null}
-              onClick={() => {
+              onClick={async () => {
+                if (isAskingRef.current) return;
+                isAskingRef.current = true;
+                const isGo = onBeforeSave
+                  ? await onBeforeSave().catch(() => false)
+                  : true;
+                isAskingRef.current = false;
+                if (!isGo) return;
                 if (flow.isMoneyless) void flow.save(null);
                 else flow.setStep('reason');
               }}

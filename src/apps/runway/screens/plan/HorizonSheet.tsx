@@ -286,14 +286,20 @@ function HorizonSheet({
             horizon.happensUntil,
           ).replace(/ /g, '\u00A0'),
         );
+  const isPlannedUpTo =
+    isPlannedRange && getRangeEnd(stance, 'expense') === 'high';
+  const overCents = Math.min(
+    figures.fromFreeCents,
+    Math.max(0, figures.spentCents - figures.setAsideCents),
+  );
   const yearLead = hasRepeats ? `${HORIZON_WORDS.overNextYear} ` : '';
   const fact = [
     horizon.costs.length === 0
       ? ''
       : yearLead +
         HORIZON_WORDS.plannedTotal(
-          formatCents(isPlannedRange ? plannedHighCents : plannedCents),
-          isPlannedRange,
+          formatCents(isPlannedUpTo ? plannedHighCents : plannedCents),
+          isPlannedUpTo,
           hasRepeats,
         ),
     when,
@@ -1020,6 +1026,9 @@ function HorizonSheet({
                         formatCents(figures.setAsideCents),
                         formatCents(figures.spentCents),
                       ),
+                  overCents > 0
+                    ? HORIZON_WORDS.overFact(formatCents(overCents))
+                    : null,
                   comingPuts.length > 0
                     ? HORIZON_WORDS.putPayFact(comingPuts.join(', '))
                     : null,

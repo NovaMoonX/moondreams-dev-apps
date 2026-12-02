@@ -181,6 +181,7 @@ export const header = (
   endedAt: null,
   archivedAt: null,
   heldReleasedOn: null,
+  becameItemId: null,
 });
 export const version = (
   id: string,
@@ -1671,6 +1672,7 @@ async function writeSeedCards(
         endedAt: null,
         archivedAt: null,
         heldReleasedOn: null,
+        becameItemId: null,
       });
       batch.set(
         context.firestore.doc(`${plan}/versions/seed-version-${entry.id}`),
@@ -2024,6 +2026,7 @@ async function writeSeedStart(
     { refId: null, holding: 'money', cents: 340_000 },
     { refId: 'seed-goal-vacation', holding: 'goal', cents: 25_000 },
     { refId: 'seed-goal-cushion', holding: 'goal', cents: 20_000 },
+    { refId: 'seed-goal-tires', holding: 'goal', cents: 60_000 },
     { refId: 'seed-bill-rent', holding: 'bill', cents: 45_000 },
     { refId: 'seed-bill-car', holding: 'bill', cents: 6_000 },
   ];
@@ -2683,7 +2686,7 @@ const EMPTY_SEED_OVERRIDE: DayOverrideSealed = {
   horizonCents: null,
 };
 
-/** Seven envelopes across Must, Should and Want, all three cadences, a percentage of the day and the rest, sealed the way the app seals them. */
+/** Seven envelopes across Must, Should and Want, all three cadences, a percentage of the day and the rest, plus one nothing goes into yet, sealed the way the app seals them. */
 async function writeSeedEnvelopes(
   context: SeedContext,
   uid: string,
@@ -2707,10 +2710,23 @@ async function writeSeedEnvelopes(
         priority: 'must',
         orderIndex: 1,
         groupId: 'seed-group-home',
-        maxCents: null,
+        maxCents: 90_000,
         spillTo: [],
         funding: { amount: exact(15_000), cadence: { kind: 'everyIncomeDay' } },
         extras: [{ tier: 'want', cents: 5_000, orderIndex: 9 }],
+      },
+    },
+    {
+      id: 'seed-envelope-furniture',
+      payload: {
+        name: 'New furniture',
+        emoji: '🛋️',
+        priority: 'want',
+        orderIndex: 5,
+        groupId: 'seed-group-home',
+        maxCents: null,
+        spillTo: [],
+        funding: { amount: exact(0), cadence: { kind: 'none' } },
       },
     },
     {
@@ -3798,6 +3814,20 @@ async function writeSeedGoals(
         orderIndex: 4,
         targetCents: 40_000,
         targetDate: nextCalendarDay(today, 11, 19) + 42 * DAY_MS,
+        state: 'active',
+        groupId: null,
+        funding: { amount: exact(5_000), cadence: { kind: 'everyIncomeDay' } },
+      },
+    },
+    {
+      id: 'seed-goal-tires',
+      payload: {
+        name: 'Winter tires',
+        emoji: '🛞',
+        priority: 'should',
+        orderIndex: 5,
+        targetCents: 60_000,
+        targetDate: null,
         state: 'active',
         groupId: null,
         funding: { amount: exact(5_000), cadence: { kind: 'everyIncomeDay' } },
@@ -5698,7 +5728,7 @@ async function seedAlerts(
 }
 
 /**
- * Jamie's rules, sealed like the app seals them: Safeway, restaurants on the Venture X, everything on the Discover, and Amazon asks every time. Rules from an earlier run go first.
+ * Jamie's rules, sealed like the app seals them: Safeway, restaurants on the Venture X, everything on the Discover, Amazon asks every time, and Clay Studio points at the archived Pottery class envelope, so Rules lists it under "Needs a new home". Home's row waits in the quiet slot, which Jamie's warnings keep empty. Rules from an earlier run go first.
  * Only the Amazon charge is left to ask about; the Sweetgreen lunch waits on its merge offer, not on a rule.
  */
 async function seedRules(
@@ -5749,6 +5779,16 @@ async function seedRules(
         category: null,
         cardId: null,
         target: 'varies',
+      },
+    },
+    {
+      id: 'seed-rule-clay-studio',
+      payload: {
+        merchantKey: 'clay studio',
+        merchantName: 'Clay Studio',
+        category: null,
+        cardId: null,
+        target: 'seed-envelope-old-hobby',
       },
     },
   ];

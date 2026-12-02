@@ -1,4 +1,4 @@
-import { createElement, useMemo, useState } from 'react';
+import { createElement, useMemo, useRef, useState } from 'react';
 
 import { useActionModal, useToast } from '@moondreamsdev/dreamer-ui/hooks';
 
@@ -11,11 +11,15 @@ import { formatCents } from '@/utils/moneyUtils';
 import { generateUuid } from '@/utils/idUtils';
 import {
   CHECKLIST_R3_WORDS,
+  COVER_WORDS,
   MAX_HORIZON_COSTS,
   NEEDS_HOME_WORDS,
   PURCHASE_COST_WORDS,
 } from '@apps/runway/constants';
 import CostPartChoiceSheet from '@apps/runway/components/CostPartChoiceSheet';
+import CoverShortfallSheet, {
+  type CoverChoice,
+} from '@apps/runway/components/CoverShortfallSheet';
 import { getNextVersionId } from '@apps/runway/engine/horizon';
 import { todayAsUtcDate } from '@apps/runway/engine/dates';
 import { rankCostChargeCandidates } from '@apps/runway/engine/autoPay';
@@ -23,6 +27,7 @@ import { findAccountPairs } from '@apps/runway/engine/matching';
 import { countCostMarks } from '@apps/runway/engine/progress';
 import { getFinishedHorizon } from '@apps/runway/hooks/useCostPaid';
 import { useMaskedText } from '@apps/runway/hooks/useMaskedText';
+import { useShortfallMove } from '@apps/runway/hooks/useShortfallMove';
 import { inTurn } from '@apps/runway/hooks/paidQueue';
 import { getRunwayEncryption } from '@apps/runway/queries/runwayKeyQueries';
 import {
@@ -52,7 +57,7 @@ export interface CostTarget {
   dueOn: DateOnly;
 }
 
-/** Each of an item's costs' next payment not yet marked paid (a repeating cost offers only its earliest), paid inside the plan, with the cost's name; a one-time cost already paid is offered too, to add another charge to. `soFarCents` is what its charges came to so far. */
+/** Each of an item's costs' next payment not yet marked paid (a repeating cost offers only its earliest), paid inside the plan, with the cost's name; a one-time cost already paid is offered too, to add another charge to. `soFarCents` is what its charges came to so far; `isUpTo` is a range's figure standing at its high end. */
 export function useUnpaidCostPayments(itemId: string) {
   const today = todayAsUtcDate();
   const horizons = useAppSelector((state) => selectHorizonItems(state, today));
@@ -80,12 +85,18 @@ export function useUnpaidCostPayments(itemId: string) {
         if (!cost || cost.isOutside || payment.paid?.isPart) return [];
         const isSettled = payment.paid !== null;
         if (isSettled && cost.schedule.kind !== 'once') return [];
+        const soFarCents = soFarOf(payment.costId, payment.dueOn) as Cents;
+        const isRange = cost.amount.lowCents !== cost.amount.highCents;
         return [
           {
             ...payment,
             costName: cost.name,
             isSettled,
-            soFarCents: soFarOf(payment.costId, payment.dueOn) as Cents,
+            soFarCents,
+            isRange,
+            isUpTo:
+              isRange &&
+              payment.totalCents + soFarCents === cost.amount.highCents,
           },
         ];
       })
@@ -178,6 +189,25 @@ export const canAddCostTo = (
   today: DateOnly,
 ) => getNewCostBlock(state, itemId, today) === null;
 
+interface Covering {
+  name: string;
+  leftCents: number;
+  shortCents: number;
+  isBusy: boolean;
+  error: string | null;
+  choose: (choice: CoverChoice) => void;
+  close: () => void;
+}
+
+interface WriteOptions {
+  /** What comes out of Free to Spend; worked out from the item's balance when missing. */
+  fromFreeCents?: number;
+  /** Money moved into the item just before, which an Undo moves back. */
+  moved?: { takeBack: () => Promise<unknown>; cents: number } | null;
+  /** Shows a failure where the caller asked, in place of a toast. */
+  onFailed?: () => void;
+}
+
 /** Ties an existing charge to a cost payment with an Undo toast; `send` resolves true once it is tied, and a charge of another amount than the payment asks first. `failure` holds the last error for the screen to show debug viewers. */
 export function useSendChargeToCost() {
   const { user } = useAuth();
@@ -189,29 +219,55 @@ export function useSendChargeToCost() {
     text: string;
     totalText: string;
     hasEarlier: boolean;
+    isOver: boolean;
     answer: (isPart: boolean | null) => void;
   } | null>(null);
-  const askIsPart = (text: string, totalText: string, hasEarlier: boolean) =>
+  const [covering, setCovering] = useState<Covering | null>(null);
+  const pendingCoverRef = useRef<((isSent: boolean) => void) | null>(null);
+  const moveShortfall = useShortfallMove();
+  const askIsPart = (
+    text: string,
+    totalText: string,
+    hasEarlier: boolean,
+    isOver = false,
+  ) =>
     new Promise<boolean | null>((resolve) =>
       setAsking({
         text,
         totalText,
         hasEarlier,
+        isOver,
         answer: (isPart) => {
           setAsking(null);
           resolve(isPart);
         },
       }),
     );
-  const partChoice =
+  const partSheet =
     asking === null
       ? null
       : createElement(CostPartChoiceSheet, {
           text: asking.text,
           totalText: asking.totalText,
           hasEarlier: asking.hasEarlier,
+          isOver: asking.isOver,
           onChoose: asking.answer,
           onClose: () => asking.answer(null),
+        });
+  const coverSheet =
+    covering === null
+      ? null
+      : createElement(CoverShortfallSheet, {
+          name: covering.name,
+          leftCents: covering.leftCents,
+          shortCents: covering.shortCents,
+          isGoOverHidden: true,
+          isBusy: covering.isBusy,
+          error: covering.error,
+          onChoose: covering.choose,
+          onClose: () => {
+            if (!covering.isBusy) covering.close();
+          },
         });
 
   const takeBack = async (
@@ -231,12 +287,14 @@ export function useSendChargeToCost() {
         ),
       );
       addToast({ title: PURCHASE_COST_WORDS.chargeUndone, type: 'success' });
+      return true;
     } catch (error) {
       addToast({
         title: PURCHASE_COST_WORDS.chargeUndoFailed,
         description: getErrorMessage(error, ''),
         type: 'error',
       });
+      return false;
     }
   };
 
@@ -258,9 +316,14 @@ export function useSendChargeToCost() {
     marks: number,
     newCost: NewCostVersion | null,
     isPart = false,
+    options: WriteOptions = {},
   ) => {
     const state = store.getState();
     const left = selectBalances(state).assignedByItem[target.itemId] ?? 0;
+    const fromFreeCents =
+      options.fromFreeCents ??
+      Math.max(0, purchase.amountCents - Math.max(0, left));
+    const { moved = null, onFailed } = options;
     try {
       const linked = await inTurn(async () =>
         assignChargeToCost(
@@ -271,10 +334,7 @@ export function useSendChargeToCost() {
             ref: target,
             itemName: names.item,
             costName: names.cost,
-            fromFreeCents: Math.max(
-              0,
-              purchase.amountCents - Math.max(0, left),
-            ),
+            fromFreeCents,
             marks,
             isPart,
           },
@@ -290,23 +350,137 @@ export function useSendChargeToCost() {
               ? PURCHASE_COST_WORDS.partSent(names.item, names.cost)
               : PURCHASE_COST_WORDS.sentToCost(names.item, names.cost),
         ),
+        description: moved
+          ? mask(COVER_WORDS.movedIn(formatCents(moved.cents), names.item))
+          : fromFreeCents > 0
+            ? mask(PURCHASE_COST_WORDS.fromFreeNote(formatCents(fromFreeCents)))
+            : undefined,
         type: 'success',
         duration: UNDO_WINDOW_MS,
         action: {
           label: NEEDS_HOME_WORDS.undo,
-          onClick: () => void takeBack(uid, linked, names),
+          onClick: () =>
+            void takeBack(uid, linked, names).then((isBack) =>
+              isBack && moved ? moved.takeBack() : null,
+            ),
         },
       });
       return true;
     } catch (error) {
       setFailure(toFailure(error));
-      addToast({
-        title: PURCHASE_COST_WORDS.chargeFailed,
-        description: getErrorMessage(error, ''),
-        type: 'error',
-      });
+      if (onFailed) onFailed();
+      else
+        addToast({
+          title: PURCHASE_COST_WORDS.chargeFailed,
+          description: getErrorMessage(error, ''),
+          type: 'error',
+        });
       return false;
     }
+  };
+
+  /** Writes the charge, first asking how to cover what the event's balance can't: take it from Free to Spend, or move that much in first. Closing the sheet sends nothing and resolves false. */
+  const writeCovered = (
+    uid: string,
+    purchase: OpenPurchase,
+    target: CostTarget,
+    names: { item: string; cost: string },
+    marks: number,
+    newCost: NewCostVersion | null,
+    isPart = false,
+  ) => {
+    const leftCents = Math.max(
+      0,
+      selectBalances(store.getState()).assignedByItem[target.itemId] ?? 0,
+    );
+    const shortCents = purchase.amountCents - leftCents;
+    if (shortCents <= 0)
+      return write(uid, purchase, target, names, marks, newCost, isPart);
+    pendingCoverRef.current?.(false);
+    return new Promise<boolean>((resolve) => {
+      const guard = { isChoosing: false };
+      const update = (patch: Partial<Covering>) =>
+        setCovering((prev) => prev && { ...prev, ...patch });
+      const finish = (isSent: boolean) => {
+        if (pendingCoverRef.current === finish) {
+          pendingCoverRef.current = null;
+          setCovering(null);
+        }
+        resolve(isSent);
+      };
+      pendingCoverRef.current = finish;
+      const showFailure = (error: string) => update({ isBusy: false, error });
+      const choose = async (choice: CoverChoice) => {
+        if (choice === 'goOver' || guard.isChoosing) return;
+        guard.isChoosing = true;
+        update({ isBusy: true, error: null });
+        const onFailed = () => showFailure(PURCHASE_COST_WORDS.chargeFailed);
+        if (choice === 'useRest') {
+          const isSent = await write(
+            uid,
+            purchase,
+            target,
+            names,
+            marks,
+            newCost,
+            isPart,
+            { onFailed },
+          );
+          guard.isChoosing = false;
+          if (isSent) finish(true);
+          return;
+        }
+        const nowShortCents =
+          purchase.amountCents -
+          Math.max(
+            0,
+            selectBalances(store.getState()).assignedByItem[target.itemId] ?? 0,
+          );
+        const takeBackMove = await moveShortfall(
+          target.itemId,
+          nowShortCents,
+          names.item,
+        ).catch((error: unknown) => {
+          setFailure(toFailure(error));
+          showFailure(getErrorMessage(error, COVER_WORDS.moveFailed));
+          return null;
+        });
+        if (takeBackMove === null) {
+          guard.isChoosing = false;
+          return;
+        }
+        const isSent = await write(
+          uid,
+          purchase,
+          target,
+          names,
+          marks,
+          newCost,
+          isPart,
+          {
+            fromFreeCents: 0,
+            moved: { takeBack: takeBackMove, cents: nowShortCents },
+            onFailed: () =>
+              void takeBackMove().then(onFailed, () =>
+                showFailure(
+                  `${PURCHASE_COST_WORDS.chargeFailed} ${COVER_WORDS.moveStays}`,
+                ),
+              ),
+          },
+        );
+        guard.isChoosing = false;
+        if (isSent) finish(true);
+      };
+      setCovering({
+        name: names.item,
+        leftCents,
+        shortCents,
+        isBusy: false,
+        error: null,
+        choose: (choice) => void choose(choice),
+        close: () => finish(false),
+      });
+    });
   };
 
   /** Adds the charge to the item as a cost of its own, paid once on its day at its amount, and marks it paid by the charge in the same write. */
@@ -343,7 +517,7 @@ export function useSendChargeToCost() {
       note: null,
       hasNoDate: false,
     };
-    return write(
+    return writeCovered(
       user.uid,
       purchase,
       { itemId, costId: cost.id, dueOn: purchase.date },
@@ -393,7 +567,7 @@ export function useSendChargeToCost() {
       earlierCents,
     );
     if (isPart === null) return false;
-    return write(
+    return writeCovered(
       user.uid,
       purchase,
       target,
@@ -422,15 +596,31 @@ export function useSendChargeToCost() {
     if (cost.schedule.kind === 'once') {
       if (payment.paid !== null) return true;
       if (total === purchase.amountCents) return false;
+      const isUpTo =
+        cost.amount.lowCents !== cost.amount.highCents &&
+        total + earlierCents === cost.amount.highCents;
+      const allText = formatCents(earlierCents + purchase.amountCents);
+      if (purchase.amountCents > total)
+        return askIsPart(
+          PURCHASE_COST_WORDS.partOverText(
+            formatCents(purchase.amountCents),
+            formatCents(purchase.amountCents - total),
+            formatCents(total),
+            costName,
+            isUpTo,
+          ),
+          allText,
+          earlierCents > 0,
+          true,
+        );
       return askIsPart(
         PURCHASE_COST_WORDS.partText(
           formatCents(purchase.amountCents),
           costName,
           formatCents(total),
-          cost.amount.lowCents !== cost.amount.highCents &&
-            total + earlierCents === cost.amount.highCents,
+          isUpTo,
         ),
-        formatCents(earlierCents + purchase.amountCents),
+        allText,
         earlierCents > 0,
       );
     }
@@ -451,5 +641,5 @@ export function useSendChargeToCost() {
     }
     return false;
   };
-  return [send, failure, sendAsNewCost, partChoice] as const;
+  return [send, failure, sendAsNewCost, partSheet ?? coverSheet] as const;
 }
