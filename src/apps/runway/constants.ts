@@ -2718,9 +2718,9 @@ export const ITEM_SHEET_WORDS = {
     'For a bill, this is what this pay puts in, whichever pays it comes out of.',
   allOfThisPay: 'All of this pay',
   restGoesToPlan: 'What these rows leave goes to your bills and envelopes.',
-  keepFreeInstead: 'Keep it free instead',
+  keepFreeInstead: 'Change how the plan uses it',
   keepFreeAfterSave:
-    'To keep it free instead, save these, then change How the plan uses it on the pay.',
+    'To keep the rest free, save these, then change How the plan uses it on the pay.',
   history: 'History',
   historySub: 'Every change to it, with your reasons',
   notPaid: 'Mark not paid',
