@@ -320,12 +320,6 @@ function PairingRowSheet({
             <p className='text-muted-foreground text-sm'>
               Takes what is left of {fromLabel} after the others.
             </p>
-          ) : isAllOfIt ? (
-            <p className='text-muted-foreground text-sm'>
-              What {fromLabel} has after the rows above goes to{' '}
-              {picked?.text ?? 'it'}, up to what it still needs. Bills and
-              envelopes stop counting on it unless you tied them to this day.
-            </p>
           ) : (
             <div
               onBlurCapture={() => {
@@ -351,7 +345,7 @@ function PairingRowSheet({
               />
             </div>
           )}
-          {row.mode === 'percent' && !isAllOfIt && (
+          {row.mode === 'percent' && (
             <PillGroup
               label='A percentage of'
               isThin
@@ -359,6 +353,13 @@ function PairingRowSheet({
               value={row.of}
               onChange={(of) => onChange({ of })}
             />
+          )}
+          {isAllOfIt && (
+            <p className='text-muted-foreground text-sm'>
+              What {fromLabel} has after the rows above goes to{' '}
+              {picked?.text ?? 'it'}, up to what it still needs. Bills and
+              envelopes stop counting on it unless you tied them to this day.
+            </p>
           )}
         </div>
       );

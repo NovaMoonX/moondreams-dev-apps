@@ -3352,7 +3352,7 @@ export const HORIZON_WARN_DAYS = 30;
 /** The words of the one-question-at-a-time forms and their hero amounts. */
 export const FORM_FLOW_WORDS = {
   useTitle: 'How should the plan use it?',
-  useLabel: 'Plan',
+  useLabel: 'How the plan uses it',
   usePlan: 'Plan with it',
   usePlanDetail:
     'Plan with it: bills and envelopes can count on it, so your other pays ask a little less.',
@@ -4487,9 +4487,9 @@ export const PAIRING_STOP_WORDS = {
   payStops: (names: readonly string[]) =>
     names.length <= 3
       ? names.length === 1
-        ? `${names[0]} is getting money from it first.`
-        : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]} are getting money from it first.`
-      : `${names.slice(0, 3).join(', ')} and ${names.length - 3} more are getting money from it first.`,
+        ? `${names[0]} stops getting money from it first.`
+        : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]} stop getting money from it first.`
+      : `${names.slice(0, 3).join(', ')} and ${names.length - 3} more stop getting money from it first.`,
 } as const;
 
 // Round 7, package G8: money that arrives different from the plan.
@@ -5352,7 +5352,7 @@ export const CARD_FEE_WORDS = {
 export const SORTING_WORDS = {
   caption: 'Needs a home',
   label: "I'm not sorting yet",
-  help: "New charges stay in Free to Spend and in Spend, and don't wait here. Money in and moves between accounts still ask",
+  help: 'New charges from the bank skip Needs a home. Money in and moves between accounts still ask.',
   saveFailed: 'That did not save. Nothing was changed.',
 } as const;
 
