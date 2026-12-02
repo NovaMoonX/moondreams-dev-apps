@@ -83,8 +83,8 @@ export function useRuleNames() {
       const nextHomes = findNextHomes(targets, rules, liveIds);
       const goingIds = new Set(targets.map((rule) => rule.id));
       const isAsk = (rule: OpenRule) => rule.target === RULE_VARIES;
-      const toKey = ({ by, isAsk }: NextPlace) =>
-        by?.target ?? (isAsk ? ASKS : WAITS);
+      const toKey = (place: NextPlace) =>
+        place.by?.target ?? (place.isAsk ? ASKS : WAITS);
       const nameOf = (rule: OpenRule) => {
         const store =
           rule.merchantName ??
