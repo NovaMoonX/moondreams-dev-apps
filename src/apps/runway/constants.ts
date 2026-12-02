@@ -3355,10 +3355,10 @@ export const FORM_FLOW_WORDS = {
   useLabel: 'Plan',
   usePlan: 'Plan with it',
   usePlanDetail:
-    'Bills and envelopes can count on it, so your other pays ask a little less.',
+    'Plan with it: bills and envelopes can count on it, so your other pays ask a little less.',
   useFree: 'Keep it free',
   useFreeDetail:
-    'Only what you send it to comes out. The rest is yours to spend.',
+    'Keep it free: only what you send it to comes out. The rest is yours to spend.',
   next: 'Next',
   done: 'Done',
   compactOne: 'One income day changes,',
@@ -4494,9 +4494,9 @@ export const PAIRING_STOP_WORDS = {
   payStops: (names: readonly string[]) =>
     names.length <= 3
       ? names.length === 1
-        ? `${names[0]} was getting money from it first.`
-        : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]} were getting money from it first.`
-      : `${names.slice(0, 3).join(', ')} and ${names.length - 3} more were getting money from it first.`,
+        ? `${names[0]} is getting money from it first.`
+        : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]} are getting money from it first.`
+      : `${names.slice(0, 3).join(', ')} and ${names.length - 3} more are getting money from it first.`,
 } as const;
 
 // Round 7, package G8: money that arrives different from the plan.

@@ -769,28 +769,27 @@ function IncomeFormBody({
               ? FORM_FLOW_WORDS.useFree
               : FORM_FLOW_WORDS.usePlan,
             isAnswered: true,
-            isPreAnswered: true,
+            isPreAnswered: !isOnce,
             render: ({ moveOn }: QuestionControls) => (
-              <PillGroup
-                label={FORM_FLOW_WORDS.useLabel}
-                options={[
-                  {
-                    value: 'plan',
-                    label: FORM_FLOW_WORDS.usePlan,
-                    detail: FORM_FLOW_WORDS.usePlanDetail,
-                  },
-                  {
-                    value: 'free',
-                    label: FORM_FLOW_WORDS.useFree,
-                    detail: FORM_FLOW_WORDS.useFreeDetail,
-                  },
-                ]}
-                value={formData.keepsFree ? 'free' : 'plan'}
-                onChange={(value) => {
-                  set({ keepsFree: value === 'free' });
-                  moveOn();
-                }}
-              />
+              <div className='space-y-3'>
+                <PillGroup
+                  label={FORM_FLOW_WORDS.useLabel}
+                  options={[
+                    { value: 'plan', label: FORM_FLOW_WORDS.usePlan },
+                    { value: 'free', label: FORM_FLOW_WORDS.useFree },
+                  ]}
+                  value={formData.keepsFree ? 'free' : 'plan'}
+                  onChange={(value) => {
+                    set({ keepsFree: value === 'free' });
+                    moveOn();
+                  }}
+                />
+                <p className='text-muted-foreground text-sm'>
+                  {formData.keepsFree
+                    ? FORM_FLOW_WORDS.useFreeDetail
+                    : FORM_FLOW_WORDS.usePlanDetail}
+                </p>
+              </div>
             ),
           },
         ]

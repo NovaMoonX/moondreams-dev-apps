@@ -322,8 +322,9 @@ function PairingRowSheet({
             </p>
           ) : isAllOfIt ? (
             <p className='text-muted-foreground text-sm'>
-              Every dollar of {fromLabel} goes to {picked?.text ?? 'it'}, up to
-              what it still needs. Anything left stays yours to spend.
+              What {fromLabel} has after the rows above goes to{' '}
+              {picked?.text ?? 'it'}, up to what it still needs. Bills and
+              envelopes stop counting on it unless you tied them to this day.
             </p>
           ) : (
             <div
@@ -350,7 +351,7 @@ function PairingRowSheet({
               />
             </div>
           )}
-          {row.mode === 'percent' && (
+          {row.mode === 'percent' && !isAllOfIt && (
             <PillGroup
               label='A percentage of'
               isThin

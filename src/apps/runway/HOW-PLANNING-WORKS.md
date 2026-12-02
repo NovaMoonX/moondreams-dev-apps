@@ -39,7 +39,7 @@ Some pays are left out when bills, envelopes and goals share things out. Two rea
 1. Its Pay these first rows already take all of it, even at the top of its range: 100% (All of it), or exact amounts adding to at least its high end. Nothing is left to share. A "The rest" row doesn't count, since it only takes what other rows leave.
 2. It is a one-time pay you chose to "Keep it free". Adding a one-time pay asks "How should the plan use it?": Plan with it, or Keep it free. Skipping means Plan with it, and repeating paychecks are always planned with.
 
-Such a pay is also left out of a usual month's pay count, the stance cushion, a goal's per-pay pace and Horizon cost shares. It still pays its Pay these first rows. The exceptions: an item that names that pay, picks that day, or a bill with its own figure on that day still uses it. And if every pay you have is left out, they all count again, so a bill nothing can cover shows as short rather than quietly going unplanned.
+Such a pay is also left out of a usual month's pay count, the stance cushion, a goal's per-pay pace and Horizon cost shares. It still pays its Pay these first rows. An envelope that splits a week or a month over its pays splits it over the pays left in that stretch, so its share can move to a different payday. The exceptions: an item that names that pay, picks that day, or a bill with its own figure on that day still uses it. And if every pay you have is left out, they all count again, so a bill nothing can cover shows as short rather than quietly going unplanned.
 
 ## What's left
 
