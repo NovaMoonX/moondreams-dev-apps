@@ -23,7 +23,7 @@ export const getUsualMonthOn = (today: number) => {
   return Math.max(today, Date.UTC(day.getUTCFullYear(), day.getUTCMonth(), 1));
 };
 
-/** The bills, envelopes, goals and income the plan holds in a usual month, so a change from the 1st counts and an item that ended or has not started is read for that month, not for today. Bills, envelopes and income are read at the version in force when the month begins; goals at its last day, so one that starts mid-month counts from its start month. */
+/** The bills, envelopes, goals and income the plan holds in a usual month, so a change from the 1st counts and an item that ended or has not started is read for that month, not for today. Bills, envelopes and income are read at the version in force when the month begins; goals at its last day. Totals still leave out an item not begun by today (`selectNotBegunIds`). */
 export const selectUsualMonthPlan = createSelector(
   [
     (state: RootState) => state.runway.items,
