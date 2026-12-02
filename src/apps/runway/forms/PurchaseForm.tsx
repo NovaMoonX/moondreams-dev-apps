@@ -567,6 +567,10 @@ function PurchaseFormBody({
   } | null>(() =>
     preset === null ? null : { itemId: preset.itemId, key: preset.key },
   );
+  const [partPick, setPartPick] = useState<{
+    key: string;
+    isPart: boolean;
+  } | null>(null);
   const [usualNotesSeen] = useState(readUsualNotesSeen);
   const [originQuery, setOriginQuery] = useState('');
   const [openExtra, setOpenExtra] = useState<ExtraKey | null>(null);
@@ -917,10 +921,11 @@ function PurchaseFormBody({
           preset?.itemId === horizon.item.id && preset.cost.id === cost.id
             ? preset.key
             : null;
+        const isOnce = cost.schedule.kind === 'once';
         const next = payments.find(
           (payment) =>
             payment.costId === cost.id &&
-            payment.paid === null &&
+            (payment.paid === null || (isOnce && !payment.paid.isPart)) &&
             (wanted === null || toPayKey(cost.id, payment.dueOn) === wanted),
         );
         return cost.isOutside || !next
@@ -931,6 +936,21 @@ function PurchaseFormBody({
                 costId: cost.id,
                 dueOn: next.dueOn,
                 name: cost.name,
+                isOnce,
+                isSettled: next.paid !== null,
+                leftCents: next.totalCents,
+                isUpTo:
+                  cost.amount.lowCents !== cost.amount.highCents &&
+                  next.totalCents +
+                    payments
+                      .filter(
+                        (payment) =>
+                          payment.costId === cost.id &&
+                          payment.dueOn === next.dueOn &&
+                          payment.paid?.isPart,
+                      )
+                      .reduce((sum, payment) => sum + payment.totalCents, 0) ===
+                    cost.amount.highCents,
               },
             ];
       })
@@ -952,6 +972,19 @@ function PurchaseFormBody({
           dueOn: chosenPay.dueOn,
         };
   const isPresetPay = preset !== null && payKey === preset.key;
+  const asksPart =
+    chosenPay !== null &&
+    chosenPay.isOnce &&
+    !chosenPay.isSettled &&
+    amount !== null &&
+    amount > 0 &&
+    amount !== chosenPay.leftCents;
+  const partChoice =
+    chosenPay !== null && partPick?.key === chosenPay.key
+      ? partPick.isPart
+      : null;
+  const isPart =
+    chosenPay?.isSettled === true || (asksPart && partChoice === true);
 
   const linkText = formData.extras.link?.trim() ?? '';
   const linkPreview = useLinkPreview(linkText, {
@@ -987,6 +1020,7 @@ function PurchaseFormBody({
     if (shortKey !== undefined) {
       return `${shortKey === FREE_VALUE ? SPEND_WORDS.freeToSpend : nameOf(shortKey)} already got back more than that from refunds.`;
     }
+    if (asksPart && partChoice === null) return PURCHASE_COST_WORDS.needsPart;
     if (date === null || date > today) return SPEND_WORDS.needsDay;
     if (!isInTrackingPeriods(periods, date)) {
       return `Tracking was not on for ${formatDateOrdinalUTC(date)}.`;
@@ -1268,6 +1302,7 @@ function PurchaseFormBody({
                   costRef.costId,
                   costRef.dueOn,
                 ),
+                isPart,
               },
       };
       if (editing) {
@@ -1609,7 +1644,9 @@ function PurchaseFormBody({
       summaryValue: getEnvelopeSummary(),
       summaryDetail:
         isPresetPay && preset !== null
-          ? PURCHASE_COST_WORDS.pickHint(preset.cost.name)
+          ? isPart
+            ? PURCHASE_COST_WORDS.partHint(preset.cost.name)
+            : PURCHASE_COST_WORDS.pickHint(preset.cost.name)
           : undefined,
       isAnswered: lines !== null,
       blocker: isRefund
@@ -1774,7 +1811,9 @@ function PurchaseFormBody({
                 ? undefined
                 : chosenPay === null
                   ? PURCHASE_COST_WORDS.noneHint(nameOf(envelopeId))
-                  : PURCHASE_COST_WORDS.pickHint(chosenPay.name),
+                  : isPart
+                    ? PURCHASE_COST_WORDS.partHint(chosenPay.name)
+                    : PURCHASE_COST_WORDS.pickHint(chosenPay.name),
             isAnswered: payKey !== undefined,
             render: ({ moveOn }: QuestionControls) => (
               <PillGroup
@@ -1782,10 +1821,12 @@ function PurchaseFormBody({
                 options={[
                   ...payChoices.map((choice) => ({
                     value: choice.key,
-                    label: PURCHASE_COST_WORDS.pick(
-                      choice.name,
-                      formatDateOrdinalUTC(choice.dueOn),
-                    ),
+                    label: choice.isSettled
+                      ? PURCHASE_COST_WORDS.addToItPick(choice.name)
+                      : PURCHASE_COST_WORDS.pick(
+                          choice.name,
+                          formatDateOrdinalUTC(choice.dueOn),
+                        ),
                   })),
                   { value: NO_COST_VALUE, label: PURCHASE_COST_WORDS.none },
                 ]}
@@ -1797,6 +1838,53 @@ function PurchaseFormBody({
                   moveOn();
                 }}
               />
+            ),
+          },
+        ]
+      : []),
+    ...(asksPart && chosenPay !== null && amount !== null
+      ? [
+          {
+            id: 'part',
+            title: PURCHASE_COST_WORDS.partTitle,
+            summaryLabel: PURCHASE_COST_WORDS.partLabel,
+            summaryValue:
+              partChoice === null
+                ? ''
+                : partChoice
+                  ? PURCHASE_COST_WORDS.partSummaryMore
+                  : PURCHASE_COST_WORDS.partSummaryAll,
+            isAnswered: partChoice !== null,
+            render: ({ moveOn }: QuestionControls) => (
+              <div className='space-y-2'>
+                <p className='text-muted-foreground text-sm'>
+                  {mask(
+                    PURCHASE_COST_WORDS.partText(
+                      formatCents(amount),
+                      chosenPay.name,
+                      formatCents(chosenPay.leftCents),
+                      chosenPay.isUpTo,
+                    ),
+                  )}
+                </p>
+                <PillGroup
+                  label={PURCHASE_COST_WORDS.partLabel}
+                  options={[
+                    { value: 'all', label: PURCHASE_COST_WORDS.partAll },
+                    { value: 'more', label: PURCHASE_COST_WORDS.partMore },
+                  ]}
+                  value={
+                    partChoice === null ? null : partChoice ? 'more' : 'all'
+                  }
+                  onChange={(value) => {
+                    setPartPick({
+                      key: chosenPay.key,
+                      isPart: value === 'more',
+                    });
+                    moveOn();
+                  }}
+                />
+              </div>
             ),
           },
         ]

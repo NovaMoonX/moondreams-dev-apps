@@ -441,6 +441,7 @@ async function writeSeedHorizon(
     becameBillOn: null,
     priority: null,
     note: null,
+    hasNoDate: false,
   });
   const feb1 = nextCalendarDay(today, 1, 1);
   const dec20 = nextCalendarDay(today, 11, 20);
@@ -497,6 +498,13 @@ async function writeSeedHorizon(
             false,
             true,
             today - 2 * DAY_MS,
+          ),
+          cost(
+            'seed-cost-packing',
+            'Packing supplies',
+            15_000,
+            25_000,
+            jan15 - 7 * DAY_MS,
           ),
         ],
       },
@@ -2879,9 +2887,10 @@ async function writeSeedBills(
     toDayKey('seed-income-paycheck', firstPayday + index * 14 * DAY_MS);
   const exact = (cents: number) => ({ lowCents: cents, highCents: cents });
   const never = { onDate: null, afterCount: null };
-  const dayOfNextMonth = (day: number) => {
+  const nextDayOfMonth = (day: number) => {
     const now = new Date(today);
-    return Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, day);
+    const months = day > now.getUTCDate() ? 0 : 1;
+    return Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + months, day);
   };
 
   const monthly = (
@@ -2905,7 +2914,7 @@ async function writeSeedBills(
         kind: 'date',
         schedule: {
           kind: 'monthly',
-          anchor: dayOfNextMonth(day),
+          anchor: nextDayOfMonth(day),
           monthDays: [day],
         },
       },
@@ -2916,7 +2925,12 @@ async function writeSeedBills(
     },
   });
 
-  const bills: { id: string; payload: BillSealed }[] = [
+  const parkingStartsOn = Date.UTC(
+    new Date(today).getUTCFullYear(),
+    new Date(today).getUTCMonth() + 2,
+    1,
+  );
+  const bills: { id: string; payload: BillSealed; startsOn?: number }[] = [
     {
       id: 'seed-bill-rent',
       payload: {
@@ -2929,7 +2943,7 @@ async function writeSeedBills(
           kind: 'date',
           schedule: {
             kind: 'monthly',
-            anchor: dayOfNextMonth(1),
+            anchor: nextDayOfMonth(1),
             monthDays: [1],
           },
         },
@@ -2999,7 +3013,7 @@ async function writeSeedBills(
           kind: 'date',
           schedule: {
             kind: 'monthly',
-            anchor: dayOfNextMonth(15),
+            anchor: nextDayOfMonth(15),
             monthDays: [15],
           },
         },
@@ -3118,6 +3132,51 @@ async function writeSeedBills(
         groupId: null,
       },
     })),
+    {
+      id: 'seed-bill-parking',
+      startsOn: parkingStartsOn,
+      payload: {
+        name: 'Parking spot',
+        emoji: '🅿️',
+        priority: 'should',
+        orderIndex: 6,
+        amount: exact(15_000),
+        timing: {
+          kind: 'date',
+          schedule: {
+            kind: 'monthly',
+            anchor: parkingStartsOn,
+            monthDays: [1],
+          },
+        },
+        ending: never,
+        fundedBy: { kind: 'suggested' },
+        stanceOverride: null,
+        groupId: null,
+      },
+    },
+    {
+      id: 'seed-bill-new-rent',
+      payload: {
+        name: 'Rent for the new place',
+        emoji: '🏡',
+        priority: 'must',
+        orderIndex: 7,
+        amount: exact(180_000),
+        timing: {
+          kind: 'date',
+          schedule: {
+            kind: 'monthly',
+            anchor: parkingStartsOn,
+            monthDays: [1],
+          },
+        },
+        ending: never,
+        fundedBy: { kind: 'suggested' },
+        stanceOverride: null,
+        groupId: null,
+      },
+    },
   ];
   const groups: { id: string; payload: GroupSealed }[] = [
     {
@@ -3191,7 +3250,7 @@ async function writeSeedBills(
       change(changeId, createdAt, today, [id], sealedGroupChanges[index]),
     );
   });
-  bills.forEach(({ id }, index) => {
+  bills.forEach(({ id, startsOn = today }, index) => {
     const createdAt = addedAt + index * 1000;
     const changeId = `seed-change-${id}`;
     batch.set(
@@ -3205,14 +3264,14 @@ async function writeSeedBills(
         id,
         'bill',
         createdAt,
-        today,
+        startsOn,
         changeId,
         sealedBills[index],
       ),
     );
     batch.set(
       context.firestore.doc(`${plan}/changes/${changeId}`),
-      change(changeId, createdAt, today, [id], sealedChanges[index]),
+      change(changeId, createdAt, startsOn, [id], sealedChanges[index]),
     );
   });
   const raise = {

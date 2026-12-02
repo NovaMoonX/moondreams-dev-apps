@@ -353,6 +353,7 @@ function PrioritiesScreen({ onClose }: PrioritiesScreenProps) {
             <BillRow
               key={item.id}
               bill={payload}
+              billId={item.id}
               payment={
                 (payments[item.id] ?? []).find(
                   (entry) => entry.dueOn >= today,

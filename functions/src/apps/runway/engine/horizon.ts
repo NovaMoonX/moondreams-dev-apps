@@ -38,6 +38,10 @@ export interface CostPaidEntry {
   /** The part paid out of the event's linked goal; zero when none was. */
   fromGoalCents: Cents;
   goalId: string | null;
+  /** A charge's share that leaves the payment open for more. */
+  isPart: boolean;
+  /** "That's everything": settles a payment paid in parts, at nothing more. */
+  closesParts: boolean;
 }
 
 /** One time a cost asks for money. */
@@ -50,7 +54,7 @@ export interface CostPayment {
   paid: CostPaidEntry | null;
 }
 
-/** A cost's payments through `horizon`, soonest first; one in `paid` carries its mark and what it came to. */
+/** A cost's payments through `horizon`, soonest first; one in `paid` carries its mark and what it came to. A payment charges paid in parts lists each part as its own paid payment, then the rest: what the plan still asks once the parts are counted, or the mark that settled it. */
 export function listCostPayments(
   cost: HorizonCost,
   horizon: DateOnly,
@@ -58,27 +62,95 @@ export function listCostPayments(
   paid: readonly CostPaidEntry[] = [],
 ): CostPayment[] {
   const planned = pick(stance, cost.amount, 'expense');
-  const markOf = (dueOn: DateOnly) =>
-    paid.find((entry) => entry.costId === cost.id && entry.dueOn === dueOn) ??
-    null;
+  const marksOf = (dueOn: DateOnly) =>
+    paid.filter((entry) => entry.costId === cost.id && entry.dueOn === dueOn);
   const result = occurrences(cost.schedule, cost.ending, 0, horizon)
     .filter(
       (dueOn) =>
-        markOf(dueOn) !== null ||
+        marksOf(dueOn).length > 0 ||
         ((cost.endsAfter === null || dueOn <= cost.endsAfter) &&
           (cost.becameBillOn === null || dueOn < cost.becameBillOn)),
     )
-    .map((dueOn) => {
-      const mark = markOf(dueOn);
-      return {
-        costId: cost.id,
-        dueOn,
-        totalCents: mark ? mark.amountCents : planned,
-        paid: mark,
-      };
+    .flatMap((dueOn) => {
+      const marks = marksOf(dueOn);
+      const parts = marks
+        .filter((entry) => entry.isPart)
+        .sort((a, b) => a.paidOn - b.paidOn);
+      const mark = marks.find((entry) => !entry.isPart) ?? null;
+      const partsCents = parts.reduce((sum, part) => sum + part.amountCents, 0);
+      return [
+        ...parts.map((part) => ({
+          costId: cost.id,
+          dueOn,
+          totalCents: part.amountCents,
+          paid: part,
+        })),
+        {
+          costId: cost.id,
+          dueOn,
+          totalCents: mark
+            ? mark.amountCents
+            : Math.max(0, planned - partsCents),
+          paid: mark,
+        },
+      ];
     });
   return result;
 }
+
+/** What the parts of a cost's payment came to, and how many there are; zero for a payment paid in one go. */
+export function sumCostParts(
+  paid: readonly CostPaidEntry[],
+  costId: string,
+  dueOn: DateOnly,
+): { cents: Cents; count: number } {
+  const parts = paid.filter(
+    (entry) => entry.isPart && entry.costId === costId && entry.dueOn === dueOn,
+  );
+  return {
+    cents: parts.reduce((sum, part) => sum + part.amountCents, 0),
+    count: parts.length,
+  };
+}
+
+/** A paid mark as the planners read it: a part (one of several charges that pay a payment) settles nothing and only lowers what the payment still asks. */
+export interface PlannedPaidMark {
+  costId: string;
+  dueOn: DateOnly;
+  amountCents?: Cents;
+  isPart?: boolean;
+}
+
+/** Whether a mark settled the payment; a part never does. */
+export const isPaymentSettled = (
+  paid: readonly PlannedPaidMark[] | undefined,
+  costId: string,
+  dueOn: DateOnly,
+) =>
+  (paid ?? []).some(
+    (entry) =>
+      !entry.isPart && entry.costId === costId && entry.dueOn === dueOn,
+  );
+
+/** The payment less what charges paid in parts already came to, never below zero. */
+export const lessPaidParts = <
+  T extends { costId: string; dueOn: DateOnly; totalCents: Cents },
+>(
+  payment: T,
+  paid: readonly PlannedPaidMark[] | undefined,
+): T => {
+  const partsCents = (paid ?? [])
+    .filter(
+      (entry) =>
+        entry.isPart &&
+        entry.costId === payment.costId &&
+        entry.dueOn === payment.dueOn,
+    )
+    .reduce((sum, entry) => sum + (entry.amountCents ?? 0), 0);
+  return partsCents === 0
+    ? payment
+    : { ...payment, totalCents: Math.max(0, payment.totalCents - partsCents) };
+};
 
 /** The day a repeating cost's first payment looks back to for its pays: one beat before it, so a monthly cost due Feb 1st asks the pays since Jan 1st. Null for a cost paid once, whose pays are every one before it. */
 export function getPriorBeat(schedule: Schedule): DateOnly | null {
@@ -212,6 +284,7 @@ export const readHorizon = (stored: HorizonStored): HorizonSealed => ({
     becameBillId: cost.becameBillId ?? null,
     becameBillOn: cost.becameBillOn ?? null,
     priority: cost.priority ?? null,
+    hasNoDate: cost.hasNoDate ?? false,
   })),
   state: stored.state ?? 'open',
   stateOn: stored.stateOn ?? null,
@@ -342,10 +415,10 @@ export const setCostPrice = (
 /** The cost fields a cost's Change form owns; its price, the day it was priced and where it ended stay as they are. */
 export type CostChange = Pick<
   HorizonCost,
-  'name' | 'schedule' | 'ending' | 'isOutside' | 'priority'
+  'name' | 'schedule' | 'ending' | 'isOutside' | 'priority' | 'hasNoDate'
 >;
 
-/** The item with one cost's name, schedule, ending, paid-outside answer and priority replaced; null when the cost is no longer in it. */
+/** The item with one cost's name, schedule, ending, paid-outside answer, priority and whether it has a set date replaced; null when the cost is no longer in it. */
 export const changeCost = (
   horizon: HorizonSealed,
   costId: string,
@@ -363,6 +436,7 @@ export const changeCost = (
                 ending: fields.ending,
                 isOutside: fields.isOutside,
                 priority: fields.priority,
+                hasNoDate: fields.hasNoDate,
               }
             : cost,
         ),

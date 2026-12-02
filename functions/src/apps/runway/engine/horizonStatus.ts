@@ -8,6 +8,7 @@ import {
   type CostPaidEntry,
   listHorizonPayments,
   planHorizon,
+  sumCostParts,
 } from './horizon.js';
 import type { GoalCover } from './horizonGoal.js';
 import type { HorizonSealed, Stance } from '../runwayTypes.js';
@@ -45,29 +46,43 @@ export function getHorizonStatus(
     sumGoalPaid(paid),
   );
   const plan = planHorizon(horizon, figures.leftCents, payments, goal);
+  const undatedIds = new Set(
+    horizon.costs.filter(({ hasNoDate }) => hasNoDate).map(({ id }) => id),
+  );
   const next =
     horizon.state === 'open'
-      ? getNextUnpaidPayment(horizon.costs, today, stance, paid)
+      ? getNextUnpaidPayment(
+          horizon.costs.filter(({ hasNoDate }) => !hasNoDate),
+          today,
+          stance,
+          paid,
+        )
       : planned.find(
-          ({ dueOn, paid: mark }) => mark === null && dueOn >= today,
+          ({ costId, dueOn, paid: mark }) =>
+            mark === null && dueOn >= today && !undatedIds.has(costId),
         );
   return {
     figures,
     plan,
     stage: getHorizonStage(horizon, today, stance, paid),
     /** A cost pays more than once in the year ahead, so the totals count that year. */
-    hasRepeats: payments.some(
-      ({ costId }, index) =>
-        payments.findIndex((payment) => payment.costId === costId) !== index,
+    hasRepeats: payments.some(({ costId, dueOn }) =>
+      payments.some(
+        (payment) => payment.costId === costId && payment.dueOn !== dueOn,
+      ),
     ),
     plannedCents: planned.reduce((sum, { totalCents }) => sum + totalCents, 0),
     plannedHighCents: planned.reduce(
-      (sum, { costId, totalCents, paid: mark }) =>
+      (sum, { costId, dueOn, totalCents, paid: mark }) =>
         sum +
         (mark
           ? totalCents
-          : (horizon.costs.find(({ id }) => id === costId)?.amount.highCents ??
-            0)),
+          : Math.max(
+              0,
+              (horizon.costs.find(({ id }) => id === costId)?.amount
+                .highCents ?? 0) -
+                sumCostParts(paid, costId, dueOn).cents,
+            )),
       0,
     ),
     isPlannedRange: planned.some(({ costId, paid: mark }) => {

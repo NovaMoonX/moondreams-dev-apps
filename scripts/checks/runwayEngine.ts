@@ -5792,6 +5792,7 @@ const version = (
             becameBillOn: null,
             priority: null,
             note: null,
+            hasNoDate: false,
           },
           ...extraCosts.map((extra) => ({
             id: extra.id,
@@ -5810,6 +5811,7 @@ const version = (
             becameBillOn: null,
             priority: null,
             note: null,
+            hasNoDate: false,
           })),
         ],
       },
@@ -5952,6 +5954,7 @@ const version = (
       becameBillOn: null,
       priority: null,
       note: null,
+      hasNoDate: false,
     });
     const dec19 = today + 57 * DAY_MS;
     const wedding = {
@@ -8440,6 +8443,51 @@ const version = (
     Object.values(full.track.progress).some((entry) => entry.paid.length > 1),
     'the plan has paid payments to carry',
   );
+
+  {
+    const last = closings.at(-1)!;
+    const withParts = {
+      ...last,
+      costPaid: {
+        ...last.costPaid,
+        partsItem: [
+          {
+            costId: 'gear',
+            dueOn: last.startDate,
+            amountCents: 24_000,
+            paidOn: last.startDate,
+            fromFreeCents: 0,
+            mark: 'purchase' as const,
+            purchaseId: 'p1',
+            moveId: 'm1',
+            fromGoalCents: 0,
+            goalId: null,
+            isPart: true,
+            closesParts: false,
+          },
+          {
+            costId: 'gear',
+            dueOn: last.startDate,
+            amountCents: 0,
+            paidOn: last.startDate,
+            fromFreeCents: 0,
+            mark: 'item' as const,
+            purchaseId: null,
+            moveId: 'm2',
+            fromGoalCents: 0,
+            goalId: null,
+            isPart: false,
+            closesParts: true,
+          },
+        ],
+      },
+    };
+    assert.deepEqual(
+      decodeClosing(last.month, encodeClosing(withParts)).costPaid.partsItem,
+      withParts.costPaid.partsItem,
+      'a closing keeps which marks are parts and which one said that’s everything',
+    );
+  }
 
   closings.forEach((state, index) => {
     const month = allMonths[index];
@@ -13368,6 +13416,7 @@ const version = (
     becameBillOn: null,
     priority: null,
     note: null,
+    hasNoDate: false,
   };
   const truck = {
     ...movers,
@@ -13511,6 +13560,7 @@ const version = (
     becameBillOn: null,
     priority: null,
     note: null,
+    hasNoDate: false,
   });
   const costs = [
     cost('c-movers', 60_000, 80_000, jan15),
@@ -13788,6 +13838,7 @@ const version = (
     becameBillOn: null,
     priority: null,
     note: null,
+    hasNoDate: false,
   });
   const movers = cost('movers', range(60_000, 80_000), jan15);
   const storage = cost('storage', range(10_000, 10_000), feb1, 'monthly');
@@ -13876,6 +13927,8 @@ const version = (
     purchaseId: null,
     fromGoalCents: 0,
     goalId: null,
+    isPart: false,
+    closesParts: false,
   };
   assert.deepEqual(
     listCostPayments(earlyEnd, jan15 + 90 * 86_400_000, 'conservative', [
@@ -13928,6 +13981,7 @@ const version = (
       ending: movers.ending,
       isOutside: true,
       priority: null,
+      hasNoDate: false,
     },
   );
   assert.equal(
@@ -13945,6 +13999,7 @@ const version = (
       ending: movers.ending,
       isOutside: false,
       priority: null,
+      hasNoDate: false,
     }),
     null,
     'a cost taken out meanwhile gives no candidate',
@@ -14067,6 +14122,7 @@ const version = (
     becameBillOn: null,
     priority: null,
     note: null,
+    hasNoDate: false,
   };
   const truck: HorizonCost = {
     ...movers,
@@ -14112,6 +14168,8 @@ const version = (
     purchaseId: null,
     fromGoalCents: 0,
     goalId: null,
+    isPart: false,
+    closesParts: false,
   });
   const markMove = (paid: CostPaidEntry): OpenMove => ({
     id: paid.moveId,
@@ -14607,6 +14665,7 @@ const version = (
     becameBillOn: null,
     priority: null,
     note: null,
+    hasNoDate: false,
   };
   const made = {
     ...storage,
@@ -14705,6 +14764,7 @@ const version = (
     becameBillOn: null,
     priority: null,
     note: null,
+    hasNoDate: false,
   });
   const movers = makeCost('movers', 60_000, dueOn);
   const storage = makeCost('storage', 10_000, dueOn + 20 * DAY_MS, 'monthly');
@@ -19406,6 +19466,7 @@ console.log('runway engine: ok');
     becameBillOn: null,
     priority: null,
     note: null,
+    hasNoDate: false,
   });
   const jan15 = utc(2027, 0, 15);
   const jan31 = utc(2027, 0, 31);
@@ -20448,6 +20509,7 @@ const checkHorizonMoves = () => {
     becameBillOn: null,
     priority: null,
     note: null,
+    hasNoDate: false,
     ...over,
   });
   const item = {
@@ -20557,6 +20619,8 @@ const checkHorizonMoves = () => {
     purchaseId: null,
     fromGoalCents: 0,
     goalId: null,
+    isPart: false,
+    closesParts: false,
   };
   assert.deepEqual(
     getMakeBillBlock(
@@ -21321,6 +21385,7 @@ checkRulePlacements();
     becameBillOn: null,
     priority: null,
     note: null,
+    hasNoDate: false,
   });
   const suit = once('suit', 30_000, jan15);
   const venue = once('venue', 100_000, mar1);
@@ -21531,6 +21596,8 @@ checkRulePlacements();
     purchaseId: null,
     fromGoalCents: 45_000,
     goalId: 'goal',
+    isPart: false,
+    closesParts: false,
   };
   const paidMove: OpenMove = {
     id: paidEntry.moveId,

@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { createElement, useMemo, useState } from 'react';
 
 import { useActionModal, useToast } from '@moondreamsdev/dreamer-ui/hooks';
 
@@ -15,6 +15,7 @@ import {
   NEEDS_HOME_WORDS,
   PURCHASE_COST_WORDS,
 } from '@apps/runway/constants';
+import CostPartChoiceSheet from '@apps/runway/components/CostPartChoiceSheet';
 import { getNextVersionId } from '@apps/runway/engine/horizon';
 import { todayAsUtcDate } from '@apps/runway/engine/dates';
 import { rankCostChargeCandidates } from '@apps/runway/engine/autoPay';
@@ -36,6 +37,7 @@ import {
   selectHorizonItems,
   selectIsLinkHistory,
 } from '@apps/runway/store/selectors/runwaySelectors';
+import type { CostPayment } from '@apps/runway/engine/horizon';
 import type {
   Cents,
   DateOnly,
@@ -49,7 +51,7 @@ export interface CostTarget {
   dueOn: DateOnly;
 }
 
-/** Each of an item's costs' next payment not yet marked paid (a repeating cost offers only its earliest), paid inside the plan, with the cost's name. */
+/** Each of an item's costs' next payment not yet marked paid (a repeating cost offers only its earliest), paid inside the plan, with the cost's name; a one-time cost already paid is offered too, to add another charge to. `soFarCents` is what its charges came to so far. */
 export function useUnpaidCostPayments(itemId: string) {
   const today = todayAsUtcDate();
   const horizons = useAppSelector((state) => selectHorizonItems(state, today));
@@ -60,14 +62,33 @@ export function useUnpaidCostPayments(itemId: string) {
     const costs =
       horizons.find(({ item }) => item.id === itemId)?.version.payload.costs ??
       [];
-    const unpaid = [...(payments ?? [])]
+    const all = payments ?? [];
+    const soFarOf = (costId: string, dueOn: DateOnly) =>
+      all
+        .filter(
+          (payment) =>
+            payment.costId === costId &&
+            payment.dueOn === dueOn &&
+            payment.paid !== null,
+        )
+        .reduce((sum, payment) => sum + payment.totalCents, 0);
+    const unpaid = [...all]
       .sort((a, b) => a.dueOn - b.dueOn)
       .flatMap((payment) => {
         const cost = costs.find(({ id }) => id === payment.costId);
-        return payment.paid === null && cost && !cost.isOutside
-          ? [{ ...payment, costName: cost.name }]
-          : [];
-      });
+        if (!cost || cost.isOutside || payment.paid?.isPart) return [];
+        const isSettled = payment.paid !== null;
+        if (isSettled && cost.schedule.kind !== 'once') return [];
+        return [
+          {
+            ...payment,
+            costName: cost.name,
+            isSettled,
+            soFarCents: soFarOf(payment.costId, payment.dueOn) as Cents,
+          },
+        ];
+      })
+      .sort((a, b) => Number(a.isSettled) - Number(b.isSettled));
     return unpaid.filter(
       (payment, index) =>
         unpaid.findIndex(({ costId }) => costId === payment.costId) === index,
@@ -81,7 +102,8 @@ export function useCostChargeCandidates(target: CostTarget) {
   const payment = useAppSelector((state) => selectCostPayments(state, today))[
     target.itemId
   ]?.find(
-    ({ costId, dueOn }) => costId === target.costId && dueOn === target.dueOn,
+    ({ costId, dueOn, paid }) =>
+      costId === target.costId && dueOn === target.dueOn && !paid?.isPart,
   );
   const purchases = useAppSelector((state) => state.runway.purchases);
   const needsHome = useAppSelector((state) => state.runway.needsHome);
@@ -156,6 +178,34 @@ export function useSendChargeToCost() {
   const { confirm } = useActionModal();
   const mask = useMaskedText();
   const [failure, setFailure] = useState<ChargeFailure | null>(null);
+  const [asking, setAsking] = useState<{
+    text: string;
+    totalText: string;
+    hasEarlier: boolean;
+    answer: (isPart: boolean | null) => void;
+  } | null>(null);
+  const askIsPart = (text: string, totalText: string, hasEarlier: boolean) =>
+    new Promise<boolean | null>((resolve) =>
+      setAsking({
+        text,
+        totalText,
+        hasEarlier,
+        answer: (isPart) => {
+          setAsking(null);
+          resolve(isPart);
+        },
+      }),
+    );
+  const partChoice =
+    asking === null
+      ? null
+      : createElement(CostPartChoiceSheet, {
+          text: asking.text,
+          totalText: asking.totalText,
+          hasEarlier: asking.hasEarlier,
+          onChoose: asking.answer,
+          onClose: () => asking.answer(null),
+        });
 
   const takeBack = async (
     uid: string,
@@ -200,6 +250,7 @@ export function useSendChargeToCost() {
     names: { item: string; cost: string },
     marks: number,
     newCost: NewCostVersion | null,
+    isPart = false,
   ) => {
     const state = store.getState();
     const left = selectBalances(state).assignedByItem[target.itemId] ?? 0;
@@ -218,6 +269,7 @@ export function useSendChargeToCost() {
               purchase.amountCents - Math.max(0, left),
             ),
             marks,
+            isPart,
           },
           PURCHASE_COST_WORDS.chargeLinkedSummary(names.cost, names.item),
           newCost,
@@ -227,7 +279,9 @@ export function useSendChargeToCost() {
         title: mask(
           newCost
             ? PURCHASE_COST_WORDS.newCostSent(names.cost, names.item)
-            : PURCHASE_COST_WORDS.sentToCost(names.item, names.cost),
+            : isPart
+              ? PURCHASE_COST_WORDS.partSent(names.item, names.cost)
+              : PURCHASE_COST_WORDS.sentToCost(names.item, names.cost),
         ),
         type: 'success',
         duration: UNDO_WINDOW_MS,
@@ -280,6 +334,7 @@ export function useSendChargeToCost() {
       becameBillOn: null,
       priority: null,
       note: null,
+      hasNoDate: false,
     };
     return write(
       user.uid,
@@ -314,26 +369,23 @@ export function useSendChargeToCost() {
     if (!horizon || !cost) return false;
     if (isOffline()) return false;
     const names = { item: horizon.version.payload.name, cost: cost.name };
-    const total = selectCostPayments(state, todayAsUtcDate())[
-      target.itemId
-    ]?.find(
+    const costRows = (
+      selectCostPayments(state, todayAsUtcDate())[target.itemId] ?? []
+    ).filter(
       ({ costId, dueOn }) => costId === target.costId && dueOn === target.dueOn,
-    )?.totalCents;
-    if (total !== undefined && total !== purchase.amountCents) {
-      const isAccepted = await confirm({
-        title: PURCHASE_COST_WORDS.differentTitle,
-        message: PURCHASE_COST_WORDS.differentText(
-          formatCents(purchase.amountCents),
-          names.cost,
-          formatCents(total),
-        ),
-        confirmText: PURCHASE_COST_WORDS.differentConfirm(
-          formatCents(purchase.amountCents),
-        ),
-        cancelText: PURCHASE_COST_WORDS.differentCancel,
-      });
-      if (!isAccepted) return false;
-    }
+    );
+    const payment = costRows.find(({ paid }) => !paid?.isPart);
+    const earlierCents = costRows
+      .filter(({ paid }) => paid?.isPart)
+      .reduce((sum, row) => sum + row.totalCents, 0);
+    const isPart = await choosePart(
+      cost,
+      payment,
+      purchase,
+      names.cost,
+      earlierCents,
+    );
+    if (isPart === null) return false;
     return write(
       user.uid,
       purchase,
@@ -346,7 +398,51 @@ export function useSendChargeToCost() {
         target.dueOn,
       ),
       null,
+      isPart,
     );
   };
-  return [send, failure, sendAsNewCost] as const;
+
+  /** Whether the charge is one part of the payment (true), settles it (false) or was called off (null); a one-time cost asks when the charge isn't what is left, and one already paid takes it as another part. */
+  const choosePart = async (
+    cost: HorizonCost,
+    payment: CostPayment | undefined,
+    purchase: OpenPurchase,
+    costName: string,
+    earlierCents: number,
+  ) => {
+    if (payment === undefined) return false;
+    const total = payment.totalCents;
+    if (cost.schedule.kind === 'once') {
+      if (payment.paid !== null) return true;
+      if (total === purchase.amountCents) return false;
+      return askIsPart(
+        PURCHASE_COST_WORDS.partText(
+          formatCents(purchase.amountCents),
+          costName,
+          formatCents(total),
+          cost.amount.lowCents !== cost.amount.highCents &&
+            total + earlierCents === cost.amount.highCents,
+        ),
+        formatCents(earlierCents + purchase.amountCents),
+        earlierCents > 0,
+      );
+    }
+    if (total !== purchase.amountCents) {
+      const isAccepted = await confirm({
+        title: PURCHASE_COST_WORDS.differentTitle,
+        message: PURCHASE_COST_WORDS.differentText(
+          formatCents(purchase.amountCents),
+          costName,
+          formatCents(total),
+        ),
+        confirmText: PURCHASE_COST_WORDS.differentConfirm(
+          formatCents(purchase.amountCents),
+        ),
+        cancelText: PURCHASE_COST_WORDS.differentCancel,
+      });
+      if (!isAccepted) return null;
+    }
+    return false;
+  };
+  return [send, failure, sendAsNewCost, partChoice] as const;
 }

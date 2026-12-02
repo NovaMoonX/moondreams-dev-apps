@@ -23,7 +23,13 @@ import type { Draft } from './draft.js';
 import { addUtcDays, DAY_MS } from './dates.js';
 import type { FundedDay } from './progress.js';
 import type { GoalCover } from './horizonGoal.js';
-import { listCostPayments, listHorizonPayments, planHorizon } from './horizon.js';
+import {
+  isPaymentSettled,
+  lessPaidParts,
+  listCostPayments,
+  listHorizonPayments,
+  planHorizon,
+} from './horizon.js';
 import { getCostNameKey } from './parts.js';
 import { effectiveStance, pick } from './stance.js';
 
@@ -75,8 +81,13 @@ export interface LookaheadHorizonItem {
   goalCover?: GoalCover | null;
   /** A finished or called-off item asks nothing and is never warned about; read as open when missing. */
   state?: HorizonState;
-  /** Payments already marked paid; they ask nothing and are not warned about. */
-  paid?: readonly { costId: string; dueOn: DateOnly }[];
+  /** Payments already marked paid; they ask nothing and are not warned about. A part (one of several charges that pay it) settles nothing: it only lowers what the payment still asks. */
+  paid?: readonly {
+    costId: string;
+    dueOn: DateOnly;
+    amountCents?: Cents;
+    isPart?: boolean;
+  }[];
 }
 
 /** A Horizon warning that is not a gap in the plan: it never moves `holdsThrough` and is not in `problems`. */
@@ -161,7 +172,7 @@ export interface Lookahead {
     isOverdue: boolean;
     laterDueOn: DateOnly[];
   }[];
-  /** Costs to pay now: the first unpaid payment of each cost inside the plan that is due today or before, soonest first (a tie by name), with the due dates of the unpaid ones after it. A cost paid outside the plan is never listed. They are to-dos, not gaps in the plan, so they are not in `problems`. */
+  /** Costs to pay now: the first unpaid payment of each cost inside the plan that is due today or before, soonest first (a tie by name), with the due dates of the unpaid ones after it. A cost paid outside the plan, or one with no set date, is never listed. They are to-dos, not gaps in the plan, so they are not in `problems`. */
   dueCosts: {
     itemId: string;
     itemName: string;
@@ -324,18 +335,13 @@ const findDueCosts = (input: LookaheadInput): Lookahead['dueCosts'] =>
     .filter((item) => (item.state ?? 'open') === 'open')
     .flatMap((item) =>
       item.costs
-        .filter(({ isOutside }) => !isOutside)
+        .filter(({ isOutside, hasNoDate }) => !isOutside && !hasNoDate)
         .flatMap((cost) => {
           const unpaid = listCostPayments(
             cost,
             input.today,
             input.stance ?? 'conservative',
-          ).filter(
-            ({ dueOn }) =>
-              !(item.paid ?? []).some(
-                (entry) => entry.costId === cost.id && entry.dueOn === dueOn,
-              ),
-          );
+          ).filter(({ dueOn }) => !isPaymentSettled(item.paid, cost.id, dueOn));
           const [first] = unpaid;
           return first
             ? [
@@ -415,12 +421,11 @@ const findHorizonShort = (
       [],
       item.state ?? 'open',
     );
-    const open = all.filter(
-      ({ costId, dueOn }) =>
-        !(item.paid ?? []).some(
-          (entry) => entry.costId === costId && entry.dueOn === dueOn,
-        ),
-    );
+    const open = all
+      .filter(
+        ({ costId, dueOn }) => !isPaymentSettled(item.paid, costId, dueOn),
+      )
+      .map((payment) => lessPaidParts(payment, item.paid));
     return {
       item,
       all,

@@ -283,6 +283,7 @@ function DaysCalendarView({ today, getShorts }: DaysCalendarViewProps) {
         <BillRow
           key={`${entry.billId}${entry.dueOn}`}
           bill={bill.version.payload}
+          billId={entry.billId}
           payment={
             (payments[entry.billId] ?? []).find(
               (payment) => payment.dueOn === entry.dueOn,

@@ -9,7 +9,12 @@ import SectionDivider from '@/components/SectionDivider';
 import { GROUP_WORDS, RUNWAY_SEARCH_THRESHOLD } from '@apps/runway/constants';
 import GroupHeading from '@apps/runway/components/GroupHeading';
 import GroupSheet from '@apps/runway/forms/GroupSheet';
-import { useGroupFigures } from '@apps/runway/hooks/useGroupFigures';
+import {
+  useGroupFigures,
+  useIncomeDaysPerMonth,
+} from '@apps/runway/hooks/useGroupFigures';
+import { toMonthlyEnvelopeCents } from '@apps/runway/engine/groups';
+import { withExtras } from '@apps/runway/engine/parts';
 import SectionHeader from '@/components/SectionHeader';
 import { useNow } from '@/hooks/useNow';
 import { useAppSelector } from '@/store';
@@ -78,13 +83,29 @@ function EnvelopesScreen() {
   const groupIds = new Set(figuresByGroup.map(({ id }) => id));
   const isShown = ({ version }: (typeof envelopes)[number]) =>
     version.payload.name.toLowerCase().includes(needle);
-  const visible = envelopes.filter(isShown);
+  const getIncomeDays = useIncomeDaysPerMonth(today);
+  const getFigureCents = ({ version }: (typeof envelopes)[number]) => {
+    const funding = withExtras(version.payload);
+    const eachTime = funding.amount.kind === 'exact' ? funding.amount.cents : 0;
+    return (
+      toMonthlyEnvelopeCents(funding, getIncomeDays(version.payload.funding)) ??
+      eachTime
+    );
+  };
+  const byFigure = (rows: typeof envelopes) =>
+    rows
+      .map((row) => ({ row, cents: getFigureCents(row) }))
+      .sort((a, b) => b.cents - a.cents)
+      .map(({ row }) => row);
+  const visible = byFigure(envelopes.filter(isShown));
   const sections = figuresByGroup
     .map((figures) => ({
       figures,
-      rows: figures.envelopes.filter(isShown),
+      cents: figures.envelopesTotal.total.highCents,
+      rows: byFigure(figures.envelopes.filter(isShown)),
     }))
-    .filter(({ rows }) => rows.length > 0);
+    .filter(({ rows }) => rows.length > 0)
+    .sort((a, b) => b.cents - a.cents);
   const ungrouped = visible.filter(
     ({ version }) =>
       version.payload.groupId === null ||
@@ -102,6 +123,7 @@ function EnvelopesScreen() {
           itemId={item.id}
           envelope={version.payload}
           cents={balances.assignedByItem[item.id] ?? 0}
+          startsOn={version.effectiveFrom}
           pairedNote={describePairedBy(pairedBy[item.id] ?? [])}
           today={today}
           isFaded={!isCountedAt(version.payload.priority, dial)}

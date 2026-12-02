@@ -30,6 +30,7 @@ import {
   describeExtras,
 } from '@apps/runway/utils/fundingText';
 import { formatCents, formatCentsShort } from '@/utils/moneyUtils';
+import { formatDateOrdinalUTC } from '@/utils/formatUtils';
 import {
   fundingAtLevel,
   getExtras,
@@ -57,6 +58,8 @@ interface EnvelopeTileProps {
   dial?: Priority;
   /** Which figure leads: what it comes to a month, or what each time puts in. */
   figureKind?: 'monthly' | 'payment';
+  /** The day the envelope begins; a day after today leads its row's line with when it starts. */
+  startsOn?: number | null;
   /** Pinned to Home's first tiles: the tile wears a small pin. */
   isPinned?: boolean;
   /** While picking several: the row's tap ticks it and the chevron still opens it. */
@@ -81,6 +84,7 @@ function EnvelopeTile({
   isFaded = false,
   isPart = false,
   dial = 'want',
+  startsOn = null,
   figureKind = 'monthly',
   isPinned = false,
   select,
@@ -166,7 +170,10 @@ function EnvelopeTile({
     }
     return isHidden ? funding : `${capitalize(word)} · ${funding}`;
   };
-  const rowDetail = getRowDetail();
+  const rowDetail =
+    startsOn !== null && startsOn > today
+      ? `${BILL_WORDS.startsOn(formatDateOrdinalUTC(startsOn))} · ${getRowDetail()}`
+      : getRowDetail();
   const isOver = word === 'over';
   const open = () => setIsOpen(true);
 

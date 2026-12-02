@@ -389,6 +389,7 @@ const HORIZON_COST_FIELDS = {
   becameBillOn: 'notUseful',
   priority: 'notUseful',
   note: 'never',
+  hasNoDate: 'notUseful',
 } satisfies Record<keyof HorizonCost, ShareDecision>;
 
 const PLAN_ITEM_DOC_FIELDS = {
@@ -651,6 +652,8 @@ const COST_PAID_SEALED_FIELDS = {
   purchaseId: 'notUseful',
   fromGoalCents: 'never',
   goalId: 'notUseful',
+  isPart: 'notUseful',
+  closesParts: 'notUseful',
 } satisfies Record<keyof CostPaidSealed, ShareDecision>;
 
 const CARD_PAYMENT_SEALED_FIELDS = {

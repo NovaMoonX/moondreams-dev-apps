@@ -138,4 +138,5 @@ export const getGoalCost = (
   becameBillOn: null,
   priority: null,
   note: null,
+  hasNoDate: false,
 });

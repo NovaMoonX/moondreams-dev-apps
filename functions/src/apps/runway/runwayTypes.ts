@@ -571,6 +571,7 @@ export type HorizonStored = Omit<
     | 'becameBillId'
     | 'becameBillOn'
     | 'priority'
+    | 'hasNoDate'
   > & {
     isOutside?: boolean;
     ending?: Ending;
@@ -579,6 +580,7 @@ export type HorizonStored = Omit<
     becameBillId?: string | null;
     becameBillOn?: DateOnly | null;
     priority?: Priority | null;
+    hasNoDate?: boolean;
   })[];
 };
 
@@ -604,6 +606,8 @@ export interface HorizonCost {
   /** Null follows the Horizon item's own priority. */
   priority: Priority | null;
   note: string | null;
+  /** A cost paid once with no set date: never due, so never a bill to pay; it saves toward the event's day, which its anchor holds. */
+  hasNoDate: boolean;
 }
 
 export interface PlanItemDoc {
@@ -995,6 +999,9 @@ export interface ChangeMove {
     fromGoalCents?: Cents;
     goalId?: string | null;
     goalName?: string | null;
+    /** Whether the mark was a part, or the "That's everything" that settled the parts; missing on an entry written before costs could be paid in parts. */
+    isPart?: boolean;
+    closesParts?: boolean;
   } | null;
 }
 
@@ -1109,6 +1116,10 @@ export interface CostPaidSealed {
   fromGoalCents?: Cents;
   /** The goal `fromGoalCents` came out of; null or missing when none did. */
   goalId?: string | null;
+  /** A charge's share of a one-time cost that leaves the payment open for more; false or missing on a mark that settles it. */
+  isPart?: boolean;
+  /** "That's everything" on a payment that charges paid in parts: it settles at what the parts came to and moves nothing; false or missing elsewhere. */
+  closesParts?: boolean;
 }
 
 /** A card paid off: `refId` is the card, `date` the day it was paid. */
@@ -1492,7 +1503,7 @@ export interface ClosingSealed {
   cardPaid: Record<string, [number, Cents, string][]>;
   /** `[day, fromId, toId, cents, moveId, isOutside]` for each transfer not undone; a null `toId` is Free to Spend. */
   transfers: [number, string | null, string | null, Cents, string, boolean][];
-  /** `[costId, dueDay, amountCents, paidDay, fromFreeCents, mark, purchaseId, moveId, fromGoalCents, goalId]` for each paid cost not undone, by item id; missing on a closing written before Horizon costs could be paid. */
+  /** `[costId, dueDay, amountCents, paidDay, fromFreeCents, mark, purchaseId, moveId, fromGoalCents, goalId, isPart, closesParts]` for each paid cost not undone, by item id; missing on a closing written before Horizon costs could be paid. */
   costPaid?: Record<
     string,
     [
@@ -1506,6 +1517,8 @@ export interface ClosingSealed {
       string,
       Cents?,
       (string | null)?,
+      boolean?,
+      boolean?,
     ][]
   >;
   /** `[costId, day]` for each confirmed day that gave back a fronted payment, by item id; missing on a closing written before it. */
