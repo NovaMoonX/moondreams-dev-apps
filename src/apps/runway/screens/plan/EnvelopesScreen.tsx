@@ -101,9 +101,11 @@ function EnvelopesScreen() {
   const sections = figuresByGroup
     .map((figures) => ({
       figures,
+      cents: figures.envelopesTotal.total.highCents,
       rows: byFigure(figures.envelopes.filter(isShown)),
     }))
-    .filter(({ rows }) => rows.length > 0);
+    .filter(({ rows }) => rows.length > 0)
+    .sort((a, b) => b.cents - a.cents);
   const ungrouped = visible.filter(
     ({ version }) =>
       version.payload.groupId === null ||

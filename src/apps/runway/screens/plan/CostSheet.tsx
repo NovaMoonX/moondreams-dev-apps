@@ -341,7 +341,9 @@ function CostSheet({
   const isStopped = isDone && !isBill && !settled;
   const when = isRepeat
     ? describeCostTiming(cost.schedule, cost.ending)
-    : HORIZON_WORDS.costDue(
+    : cost.hasNoDate
+      ? HORIZON_WORDS.costNoDate
+      : HORIZON_WORDS.costDue(
         formatDateOrdinalUTC(cost.schedule.anchor ?? today),
       );
 

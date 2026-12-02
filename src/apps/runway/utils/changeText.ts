@@ -128,7 +128,9 @@ const describeAmountMove = (cost: HorizonCost, old: MoneyRange): Part =>
       );
 
 const describeTimingMove = (cost: HorizonCost, old: HorizonCost): Part => {
+  if (old.hasNoDate && cost.hasNoDate) return null;
   if (
+    old.hasNoDate === cost.hasNoDate &&
     same(
       { schedule: old.schedule, ending: old.ending },
       { schedule: cost.schedule, ending: cost.ending },
@@ -136,8 +138,8 @@ const describeTimingMove = (cost: HorizonCost, old: HorizonCost): Part => {
   ) {
     return null;
   }
-  const from = describeCostWhen(old.schedule, old.ending);
-  const to = describeCostWhen(cost.schedule, cost.ending);
+  const from = describeCostWhen(old.schedule, old.ending, old.hasNoDate);
+  const to = describeCostWhen(cost.schedule, cost.ending, cost.hasNoDate);
   return old.schedule.kind === 'once' && cost.schedule.kind === 'once'
     ? HORIZON_WORDS.changeMoved(cost.name, from, to)
     : HORIZON_WORDS.changeFromTo(cost.name, from, to);
@@ -177,7 +179,7 @@ const getHorizonParts = (
       HORIZON_WORDS.changeAdded(
         cost.name,
         formatRangeDash(cost.amount),
-        describeCostWhen(cost.schedule, cost.ending),
+        describeCostWhen(cost.schedule, cost.ending, cost.hasNoDate),
       ),
     ),
   ...before.costs

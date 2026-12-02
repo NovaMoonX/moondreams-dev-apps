@@ -474,6 +474,10 @@ export const HORIZON_WORDS = {
   costDateHint: 'The day it is due.',
   costFirstDateHint: 'The day of the first payment.',
   costOnceSummary: (date: string) => `Once, ${date}`,
+  costNoDate: 'No set date',
+  costNoDateLower: 'no set date',
+  costNoDateSub:
+    "For a cost paid bit by bit. It saves toward the event and isn't listed as a bill to pay.",
   costRepeatSummary: (repeat: string, from: string) => `${repeat} from ${from}`,
   costFrom: (from: string) => `From ${from}`,
   costEndsOn: (date: string) => ` to ${date}`,

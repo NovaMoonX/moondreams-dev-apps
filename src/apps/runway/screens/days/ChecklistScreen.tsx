@@ -407,6 +407,7 @@ function ChecklistScreen({ day, lines }: ChecklistScreenProps) {
       cost &&
       payment &&
       !cost.isOutside &&
+      !cost.hasNoDate &&
       !line.repaysFree &&
       line.cents > 0
       ? [{ line, horizon: horizon.version.payload, cost, payment }]
