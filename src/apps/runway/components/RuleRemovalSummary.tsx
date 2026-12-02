@@ -9,7 +9,7 @@ interface RuleRemovalSummaryProps {
 }
 
 function RuleRemovalSummary({ removal }: RuleRemovalSummaryProps) {
-  const { destinations, more } = removal;
+  const { lead, destinations, more } = removal;
 
   return (
     <div className='scroll-cue max-h-[45dvh] space-y-3 overflow-y-auto text-left'>
@@ -17,9 +17,7 @@ function RuleRemovalSummary({ removal }: RuleRemovalSummaryProps) {
         <p className='text-sm'>{RULE_WORDS.removeNoChange}</p>
       ) : (
         <div className='space-y-1.5'>
-          <p className='text-muted-foreground text-xs'>
-            {RULE_WORDS.removeGoesTo}
-          </p>
+          <p className='text-foreground text-sm'>{lead}</p>
           <ul className='border-border divide-border divide-y rounded-xl border'>
             {destinations.map(({ key, kind, emoji, title, details }) => (
               <li key={key} className='flex items-start gap-3 px-3 py-2.5'>

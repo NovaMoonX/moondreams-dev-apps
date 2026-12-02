@@ -5876,10 +5876,13 @@ export const RULE_WORDS = {
   pickOne: 'Tick at least one thing for the rule to catch.',
   pickEnvelope: 'Pick an envelope',
   remove: 'Remove the rule',
-  kindOf: (store: string, kind: string, cards: string | null) =>
-    `${store} charges marked “${kind}”${cards === null ? '' : ` on ${cards}`}`,
+  kindOf: (kind: string, cards: string | null) =>
+    `Charges your bank calls “${kind}”${cards === null ? '' : ` on ${cards}`}`,
+  onAnyCard: 'On any card',
   everythingElseOn: (card: string) => `everything else on ${card}`,
-  removeGoesTo: 'New purchases go to',
+  removeLead: 'From now on, your new purchases go to:',
+  removeLeadFrom: (stores: string) =>
+    `From now on, your new ${stores} purchases go to:`,
   removeNoChange: 'New purchases keep going where they go now.',
   removeMore: (count: number) =>
     `${count} more ${count === 1 ? 'place' : 'places'}`,
