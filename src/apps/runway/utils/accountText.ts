@@ -116,9 +116,7 @@ export { cleanBankName };
 export interface BankChoice {
   id: string;
   name: string;
-  /** The muted second line ("Capital One ••1234"); null for none. */
   line: string | null;
-  /** The bank whose logo leads the row; null draws `icon` instead. */
   bank: { name: string; linkId: string | null } | null;
   /** The mark for a row with no bank (no account, cash); a crossed circle when left out. */
   icon?: ReactNode;
