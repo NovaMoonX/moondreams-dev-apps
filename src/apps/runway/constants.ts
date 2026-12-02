@@ -4086,8 +4086,6 @@ export const GROUP_WORDS = {
   saved: 'saved',
   goalsHelpTitle: 'What your goals add up to',
   savingToward: (amount: string) => `Saving toward ${amount} in all.`,
-  notSavingFor: (count: number) =>
-    `${count} ${count === 1 ? 'goal' : 'goals'} you are not saving for yet`,
   monthLabel: 'Together, each month',
   openLabel: (name: string) => `${name}, open`,
   rename: (name: string) => `Rename ${name}`,

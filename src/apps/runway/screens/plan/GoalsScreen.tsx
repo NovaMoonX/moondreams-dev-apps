@@ -135,16 +135,20 @@ function GoalsScreen() {
   const idle = visible.filter((row) => getShelf(row) === 'idle');
   const completed = visible.filter((row) => getShelf(row) === 'completed');
   const groupIds = new Set(figuresByGroup.map(({ id }) => id));
-  const getGroupSaved = (groupId: string) =>
-    paces
-      .filter((row) => row.payload.groupId === groupId && !isLater(row))
-      .reduce(
-        (sum, row) => ({
-          savedCents: sum.savedCents + getSavedCents(row),
-          targetCents: sum.targetCents + row.payload.targetCents,
-        }),
-        { savedCents: 0, targetCents: 0 },
-      );
+  const getGroupSaved = (groupId: string) => {
+    const inGroup = paces.filter(
+      (row) => row.payload.groupId === groupId && !isLater(row),
+    );
+    const live = inGroup.filter(isLive);
+    return (live.length > 0 ? live : inGroup).reduce(
+      (sum, row) => ({
+        hasLive: live.length > 0,
+        savedCents: sum.savedCents + getSavedCents(row),
+        targetCents: sum.targetCents + row.payload.targetCents,
+      }),
+      { hasLive: live.length > 0, savedCents: 0, targetCents: 0 },
+    );
+  };
   const sections = figuresByGroup
     .map((figures) => ({
       figures,
@@ -162,6 +166,7 @@ function GoalsScreen() {
     )
     .sort(
       (a, b) =>
+        Number(b.saved.hasLive) - Number(a.saved.hasLive) ||
         b.saved.savedCents - a.saved.savedCents ||
         b.saved.targetCents - a.saved.targetCents,
     );
