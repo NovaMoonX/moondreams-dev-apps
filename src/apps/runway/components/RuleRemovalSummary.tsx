@@ -1,4 +1,4 @@
-import { CircleHelp, Inbox } from 'lucide-react';
+import { CircleHelp, Inbox, Mail } from 'lucide-react';
 import { RULE_WORDS } from '@apps/runway/constants';
 import type { useRuleNames } from '@apps/runway/hooks/useRuleNames';
 
@@ -9,11 +9,10 @@ interface RuleRemovalSummaryProps {
 }
 
 function RuleRemovalSummary({ removal }: RuleRemovalSummaryProps) {
-  const { names, destinations, more } = removal;
+  const { destinations, more } = removal;
 
   return (
     <div className='scroll-cue max-h-[45dvh] space-y-3 overflow-y-auto text-left'>
-      {names !== '' && <p className='text-muted-foreground text-sm'>{names}</p>}
       {destinations.length === 0 ? (
         <p className='text-sm'>{RULE_WORDS.removeNoChange}</p>
       ) : (
@@ -22,10 +21,10 @@ function RuleRemovalSummary({ removal }: RuleRemovalSummaryProps) {
             {RULE_WORDS.removeGoesTo}
           </p>
           <ul className='border-border divide-border divide-y rounded-xl border'>
-            {destinations.map(({ key, kind, mark, title, details }) => (
+            {destinations.map(({ key, kind, emoji, title, details }) => (
               <li key={key} className='flex items-start gap-3 px-3 py-2.5'>
                 <span
-                  className='bg-muted text-foreground flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-sm leading-none font-semibold'
+                  className='bg-muted text-foreground flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-sm leading-none font-semibold'
                   aria-hidden='true'
                 >
                   {kind === 'waits' ? (
@@ -33,7 +32,7 @@ function RuleRemovalSummary({ removal }: RuleRemovalSummaryProps) {
                   ) : kind === 'asks' ? (
                     <CircleHelp className='h-4 w-4' />
                   ) : (
-                    mark
+                    (emoji ?? <Mail className='h-4 w-4' />)
                   )}
                 </span>
                 <div className='min-w-0 space-y-0.5'>

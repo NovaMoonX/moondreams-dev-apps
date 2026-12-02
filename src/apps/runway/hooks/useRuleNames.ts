@@ -144,7 +144,7 @@ export function useRuleNames() {
           ({ key }) => key !== WAITS || (!isEnded(removed) && !isAsk(removed)),
         ),
       );
-      const order = (key: string) => (key === WAITS ? 2 : key === ASKS ? 1 : 0);
+      const order = (key: string) => (key === WAITS ? 0 : key === ASKS ? 1 : 2);
       const byKey = [
         ...homes.reduce<Map<string, typeof homes>>(
           (groups, home) =>
@@ -271,12 +271,10 @@ export function useRuleNames() {
               : key === ASKS
                 ? ('asks' as const)
                 : ('envelope' as const),
-          mark:
+          emoji:
             key === WAITS || key === ASKS
               ? null
-              : (looks.get(key)?.emoji ??
-                Array.from(getEnvelopeName(key).trim())[0]?.toUpperCase() ??
-                null),
+              : (looks.get(key)?.emoji ?? null),
           title:
             key === WAITS
               ? RULE_WORDS.needsHomeTitle
@@ -286,20 +284,7 @@ export function useRuleNames() {
           details: whats.map(capitalise),
         }));
       const room = destinations.length === 4 ? 4 : 3;
-      const names = [
-        ...new Set(
-          targets.map((rule) => {
-            const name = nameOf(rule);
-            if (name === null)
-              return `everything on ${onYourCard(rule.cardId)}`;
-            return rule.cardId === null
-              ? name
-              : `${name} on ${onYourCard(rule.cardId)}`;
-          }),
-        ),
-      ];
       return {
-        names: capitalise(listAll(names)),
         destinations: destinations.slice(0, room),
         more: Math.max(0, destinations.length - room),
       };

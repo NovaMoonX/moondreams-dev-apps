@@ -5877,7 +5877,7 @@ export const RULE_WORDS = {
   pickEnvelope: 'Pick an envelope',
   remove: 'Remove the rule',
   kindOf: (store: string, kind: string, cards: string | null) =>
-    `${store} filed as “${kind}”${cards === null ? '' : ` on ${cards}`}`,
+    `${store} charges marked “${kind}”${cards === null ? '' : ` on ${cards}`}`,
   everythingElseOn: (card: string) => `everything else on ${card}`,
   removeGoesTo: 'New purchases go to',
   removeNoChange: 'New purchases keep going where they go now.',
