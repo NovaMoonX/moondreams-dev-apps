@@ -24,6 +24,7 @@ import {
   toMerchantKey,
 } from '@apps/runway/engine/rules';
 import { useRuleNames } from '@apps/runway/hooks/useRuleNames';
+import RuleRemovalSummary from '@apps/runway/components/RuleRemovalSummary';
 import { placingByHand } from '@apps/runway/hooks/useRuleMatch';
 import { getRunwayEncryption } from '@apps/runway/queries/runwayKeyQueries';
 import {
@@ -398,16 +399,7 @@ function RuleSheet({
     const removal = describeRemoval([rule], rules);
     const isConfirmed = await confirm({
       title: RULE_WORDS.deleteConfirmTitle(1),
-      message: (
-        <div className='scroll-cue max-h-[45dvh] space-y-2 overflow-y-auto'>
-          {removal.stops !== '' && <p>{removal.stops}</p>}
-          <div className='space-y-1'>
-            {removal.next.map((line, index) => (
-              <p key={`${index}-${line}`}>{line}</p>
-            ))}
-          </div>
-        </div>
-      ),
+      message: <RuleRemovalSummary removal={removal} />,
       confirmText: RULE_WORDS.deleteConfirmButton(1),
       destructive: true,
     });
