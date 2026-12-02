@@ -36,6 +36,7 @@ export interface PaceDay {
   dayKey: string;
   on: number;
   sourceId?: string | null;
+  isExtra?: boolean;
   /** The day's money, which a percentage reads; a day without it asks nothing. */
   moneyCents?: Cents;
 }
@@ -249,10 +250,18 @@ export function getTimelinePace(
     stretch.isSaving && stretch.goal.funding.cadence.kind !== 'none';
   const starts = stretches.filter(isFunding).map((stretch) => stretch.from);
   const savingFrom = starts.length === 0 ? -Infinity : Math.min(...starts);
+  const takesExtra =
+    (last.goal.funding.pay ?? null) !== null ||
+    last.goal.funding.cadence.kind === 'chosen';
   const counted =
     date === null
       ? []
-      : incomeDays.filter((day) => day.on <= date && day.on >= savingFrom);
+      : incomeDays.filter(
+          (day) =>
+            day.on <= date &&
+            day.on >= savingFrom &&
+            (takesExtra || day.isExtra !== true),
+        );
   const isRest = last.goal.funding.amount.kind === 'rest';
   const { contributions, fundedDays } = planGoalTimeline(
     stretches,

@@ -1,17 +1,22 @@
 import assert from 'node:assert/strict';
 
-import { getCalendarCents, scopeToSource } from '../../src/apps/runway/engine/calendar.ts';
+import {
+  getCalendarCents,
+  scopeToSource,
+} from '../../src/apps/runway/engine/calendar.ts';
 import {
   planBillPayments,
   planCostShares,
   type DraftBillInput,
 } from '../../src/apps/runway/engine/demands.ts';
 import { getIncomeDaysPerMonth } from '../../src/apps/runway/engine/groups.ts';
+import { getStanceCushion } from '../../src/apps/runway/engine/lookahead.ts';
 import type { HorizonCost, Schedule } from '../../src/apps/runway/types.ts';
 
 const utc = (year: number, month: number, day: number) =>
   Date.UTC(year, month - 1, day);
-const stamp = (on: number) => new Date(on).toISOString().slice(0, 10).replaceAll('-', '');
+const stamp = (on: number) =>
+  new Date(on).toISOString().slice(0, 10).replaceAll('-', '');
 const day = (line: string, on: number, isExtra = false) => ({
   dayKey: `${line}_${stamp(on)}`,
   on,
@@ -27,12 +32,17 @@ const days = [
 ];
 
 assert.deepEqual(
-  scopeToSource({ sourceId: null, pay: null }, days).map((entry) => entry.dayKey),
+  scopeToSource({ sourceId: null, pay: null }, days).map(
+    (entry) => entry.dayKey,
+  ),
   ['pay_20261201', 'pay_20261215', 'pay_20270101'],
   'a rule on every income day never counts an extra-money pay',
 );
 assert.equal(
-  scopeToSource({ sourceId: null, pay: { payLineId: 'espp', monthDay: null } }, days).length,
+  scopeToSource(
+    { sourceId: null, pay: { payLineId: 'espp', monthDay: null } },
+    days,
+  ).length,
   1,
   'a rule that names the extra pay still takes from it',
 );
@@ -66,14 +76,22 @@ assert.equal(
 
 const lines = [
   {
-    schedule: { kind: 'twiceMonthly', anchor: utc(2026, 1, 1), monthDays: [1, 15] } as Schedule,
+    schedule: {
+      kind: 'twiceMonthly',
+      anchor: utc(2026, 1, 1),
+      monthDays: [1, 15],
+    } as Schedule,
     startsOn: utc(2026, 1, 1),
     ending: { onDate: null, afterCount: null },
     sourceId: 'work',
     payLineId: 'pay',
   },
   {
-    schedule: { kind: 'monthly', anchor: utc(2026, 1, 2), monthDays: [2] } as Schedule,
+    schedule: {
+      kind: 'monthly',
+      anchor: utc(2026, 1, 2),
+      monthDays: [2],
+    } as Schedule,
     startsOn: utc(2026, 1, 1),
     ending: { onDate: null, afterCount: null },
     sourceId: 'work',
@@ -87,7 +105,10 @@ assert.equal(
   'a usual month counts only the pays bills and envelopes lean on',
 );
 assert.equal(
-  getIncomeDaysPerMonth(lines, utc(2026, 12, 1), null, { payLineId: 'espp', monthDay: null }),
+  getIncomeDaysPerMonth(lines, utc(2026, 12, 1), null, {
+    payLineId: 'espp',
+    monthDay: null,
+  }),
   1,
   'a rule naming the extra pay counts it',
 );
@@ -105,7 +126,9 @@ const bill = (over: Partial<DraftBillInput> = {}): DraftBillInput => ({
 });
 const horizon = utc(2027, 6, 1);
 const partKeys = (input: DraftBillInput) =>
-  planBillPayments(input, days, horizon)[0]?.parts.map((part) => part.day.dayKey);
+  planBillPayments(input, days, horizon)[0]?.parts.map(
+    (part) => part.day.dayKey,
+  );
 
 assert.deepEqual(
   partKeys(bill()),
@@ -113,16 +136,24 @@ assert.deepEqual(
   'a bill spread over pays leaves the extra pay alone',
 );
 assert.deepEqual(
-  partKeys(bill({ fundedBy: { kind: 'pay', payLineId: 'espp', monthDay: null } })),
+  partKeys(
+    bill({ fundedBy: { kind: 'pay', payLineId: 'espp', monthDay: null } }),
+  ),
   ['espp_20261202'],
   'a bill paid from the extra pay takes it from there',
 );
 assert.ok(
-  partKeys(bill({ paired: { espp_20261202: 4_000 } }))?.includes('espp_20261202'),
+  partKeys(bill({ paired: { espp_20261202: 4_000 } }))?.includes(
+    'espp_20261202',
+  ),
   'a bill the extra pay pays first still counts that pay',
 );
 assert.deepEqual(
-  planBillPayments(bill(), days.map((entry) => ({ ...entry, isExtra: false })), horizon)[0]?.parts.length,
+  planBillPayments(
+    bill(),
+    days.map((entry) => ({ ...entry, isExtra: false })),
+    horizon,
+  )[0]?.parts.length,
   4,
   'with no extra pay every pay shares the bill',
 );
@@ -166,6 +197,35 @@ assert.ok(
     'espp_20261202',
   ),
   'a cost the person set the extra pay to put toward still counts it',
+);
+
+const rangedDay = (payLineId: string, isExtra: boolean) => ({
+  on: utc(2026, 12, 2),
+  sourceId: null,
+  payLineId,
+  amount: { lowCents: 50_000, highCents: 150_000 },
+  stanceOverride: null,
+  isExtra,
+});
+assert.equal(
+  getStanceCushion(
+    'conservative',
+    utc(2026, 12, 1),
+    [rangedDay('espp', true)],
+    {},
+  ),
+  null,
+  'a ranged extra pay holds nothing back for the bills it never pays',
+);
+assert.notEqual(
+  getStanceCushion(
+    'conservative',
+    utc(2026, 12, 1),
+    [rangedDay('pay', false)],
+    {},
+  ),
+  null,
+  'a ranged regular pay still holds back its cushion',
 );
 
 console.log('runway extra pay: extra-money pays are left to what names them');

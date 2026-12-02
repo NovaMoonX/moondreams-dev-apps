@@ -293,6 +293,12 @@ const getParts = (
         accountNameOf,
       ),
       diff(
+        'Extra money',
+        lineBefore.isExtra === true,
+        lineAfter.isExtra === true,
+        (value) => (value ? 'only for what it pays first' : 'off'),
+      ),
+      diff(
         'Paid first',
         lineBefore.pairings ?? [],
         lineAfter.pairings ?? [],

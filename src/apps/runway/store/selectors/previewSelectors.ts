@@ -287,7 +287,10 @@ const layerPlan = (
         : versions.map((version) =>
             version.kind === 'payLine' &&
             version.itemId === change.day.payLineId
-              ? { ...version, payload: { ...version.payload, isExtra } }
+              ? {
+                ...version,
+                payload: { ...version.payload, isExtra: isExtra ? true : null },
+              }
               : version,
           ),
     openDays: layerDay(openDays, change),

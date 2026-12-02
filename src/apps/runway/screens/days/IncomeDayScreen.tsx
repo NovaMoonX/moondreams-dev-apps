@@ -212,14 +212,14 @@ function DraftDay({ dayKey, onClose }: IncomeDayScreenProps) {
     day.payLineId,
     today,
   );
-  const isExtraPay = payStretches[0]?.payload.isExtra === true;
+  const isExtraPay = day.isExtra === true;
   const saveFunds = async (pairings: Pairing[], isExtra: boolean | null) => {
     if (!user) return;
     if (isExtra !== null && isExtra !== isExtraPay && payStretches[0]) {
       const encryption = await getRunwayEncryption(user.uid);
       const written = payStretches.map((stretch) => ({
         ...stretch,
-        payload: { ...stretch.payload, isExtra },
+        payload: { ...stretch.payload, isExtra: isExtra ? true : null },
       }));
       await changeItem(user.uid, encryption, {
         itemId: day.payLineId,

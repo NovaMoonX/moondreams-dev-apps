@@ -302,7 +302,8 @@ function PairingRowSheet({
             </p>
           ) : row.mode === 'all' ? (
             <p className='text-muted-foreground text-sm'>
-              Every dollar of {fromLabel} goes to {picked?.text ?? 'it'}.
+              Every dollar of {fromLabel} goes to {picked?.text ?? 'it'}, up to
+              what it still needs. Anything left stays yours to spend.
             </p>
           ) : (
             <div

@@ -348,7 +348,7 @@ function PairingsEditor({
       ? {
           ...change.current,
           pairings: [...locked, ...buildPairings(formData.rows)],
-          ...(change.kind === 'payLine' ? { isExtra } : {}),
+          ...(change.kind === 'payLine' ? { isExtra: isExtra ? true : null } : {}),
         }
       : null;
   const dayPairings = buildPairings(formData.rows);
@@ -414,7 +414,7 @@ function PairingsEditor({
             ? `Asks ${describeAmount(amount)} of this pay`
             : `${describeAmount(amount)} each pay`
           : day && isAllOfIt(amount)
-            ? 'All of this pay'
+            ? ITEM_SHEET_WORDS.allOfThisPay
             : describeAmount(amount, fromLabel);
   };
 

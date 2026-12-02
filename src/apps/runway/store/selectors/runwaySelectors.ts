@@ -986,6 +986,7 @@ export function computeDraftView(
             entry.dayKey,
             entry.amount,
             entry.stanceOverride,
+            entry.isExtra ?? false,
           ]),
           resolved.map(({ version }) => version.id),
           resolvedBills.map(({ version }) => version.id),
