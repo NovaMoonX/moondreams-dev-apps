@@ -5869,23 +5869,22 @@ export const RULE_WORDS = {
   pickOne: 'Tick at least one thing for the rule to catch.',
   pickEnvelope: 'Pick an envelope',
   remove: 'Remove the rule',
-  takeover: (what: string, envelope: string) =>
-    `${what} will go to ${envelope}.`,
-  takeoverWait: (what: string) => `${what} will wait in Needs a home.`,
-  takeoverAsk: (what: string) => `${what} will ask which envelope each time.`,
-  kindOf: (store: string, kind: string, cards: string | null) =>
-    `${store} purchases the bank labels “${kind}”${cards === null ? '' : ` on ${cards}`}`,
-  everythingElseOn: (card: string) =>
-    `purchases on ${card} that no other rule covers`,
-  afterThis: (line: string) => `After this, ${line}`,
-  takeoverMore: (count: number) =>
-    `${count} more ${count === 1 ? 'change' : 'changes'} like these.`,
-  nothingMoves:
-    'Where purchases go next stays the same: a closer rule already sends them.',
-  staysSame: 'Where purchases go next stays the same.',
-  placedStay: 'Purchases already placed stay where they are.',
-  onOtherCards: 'on your other cards',
-  otherCards: 'your other cards',
+  kindOf: (kind: string, cards: string | null) =>
+    `Charges your bank calls “${kind}”${cards === null ? '' : ` on ${cards}`}`,
+  onAnyCard: 'On any card',
+  everythingElseOn: (card: string) => `everything else on ${card}`,
+  removeLead: 'From now on, your new purchases go to:',
+  removeLeadFrom: (stores: string) =>
+    `From now on, your new ${stores} purchases go to:`,
+  removeNoChange: 'New purchases keep going where they go now.',
+  removeMore: (count: number) =>
+    `${count} more ${count === 1 ? 'place' : 'places'}`,
+  removePastStay: 'Past purchases stay where they are.',
+  needsHomeTitle: 'Needs a home',
+  asksEachTime: 'Asks which envelope each time',
+  onOtherCards: 'on other cards',
+  otherCards: 'other cards',
+  aCard: 'a card',
   removed: 'Rule removed',
   removeFailed: 'That did not remove. Nothing was changed.',
   saved: 'Rule saved',
@@ -5960,26 +5959,6 @@ export const RULE_WORDS = {
     "A rule for a card or kind of place can't ask each time. Pick a rule for one place.",
   deleteConfirmTitle: (count: number) =>
     count === 1 ? 'Remove this rule?' : `Remove ${ruleCount(count)}?`,
-  deleteConfirmBody: (kinds: {
-    all: readonly string[];
-    ask: readonly string[];
-    paused: readonly string[];
-  }) => {
-    const name = (names: readonly string[]) =>
-      `Your ${names.length === 1 ? 'rule' : 'rules'} for ${joinNames(names)}`;
-    const isOne = (names: readonly string[]) => names.length === 1;
-    return [
-      kinds.all.length > 0 &&
-        `This removes your rules for ${joinNames(kinds.all)}.`,
-      kinds.ask.length > 0 &&
-        `${name(kinds.ask)} will stop asking which envelope each time.`,
-      kinds.paused.length > 0 &&
-        `${name(kinds.paused)} ${isOne(kinds.paused) ? 'is' : 'are'} paused, so right now ${isOne(kinds.paused) ? 'its' : 'their'} purchases wait in Needs a home.`,
-    ]
-      .filter(Boolean)
-      .join(' ');
-  },
-
   deleteConfirmButton: (count: number) =>
     count === 1 ? 'Remove this rule' : `Remove ${ruleCount(count)}`,
   movedMany: (count: number, envelope: string) =>
