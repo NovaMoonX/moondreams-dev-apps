@@ -1,3 +1,4 @@
+import { isEnvelopeFull } from '@apps/runway/engine/convertItem';
 import { useRef, useState, type ReactNode } from 'react';
 import {
   Archive,
@@ -111,7 +112,7 @@ const canPayOnDay = (payload: MemberPayload) =>
 const isFeeBill = (payload: MemberPayload) =>
   'timing' in payload && isCardFeeBill(payload);
 
-/** Whether an item adds to a usual month at the dial, as the selection's total counts it: a bill paid once or with no fixed beat, an envelope with no fixed amount at the dial, and a goal not being saved for or already reached add nothing. */
+/** Whether an item adds to a usual month at the dial, as the selection's total counts it: a bill paid once or with no fixed beat, an envelope with no fixed amount at the dial, and a goal not being saved for or already reached, and an envelope at its limit add nothing. */
 const isInMonthly = (
   payload: MemberPayload,
   dial: Priority,
@@ -128,7 +129,10 @@ const isInMonthly = (
       isSavingFor(payload) &&
       heldCents < payload.targetCents
     );
-  return fundingAtLevel(payload, dial)?.amount.kind === 'exact';
+  return (
+    fundingAtLevel(payload, dial)?.amount.kind === 'exact' &&
+    !isEnvelopeFull(payload.maxCents, heldCents)
+  );
 };
 
 export interface TickedItem {
