@@ -2717,6 +2717,10 @@ export const ITEM_SHEET_WORDS = {
   fundsBillNote:
     'For a bill, this is what this pay puts in, whichever pays it comes out of.',
   allOfThisPay: 'All of this pay',
+  restGoesToPlan: 'What these rows leave goes to your bills and envelopes.',
+  keepFreeInstead: 'Keep it free instead',
+  keepFreeAfterSave:
+    'To keep it free instead, save these, then change How the plan uses it on the pay.',
   history: 'History',
   historySub: 'Every change to it, with your reasons',
   notPaid: 'Mark not paid',
@@ -3596,6 +3600,7 @@ export const ITEM_SHEET_R2_WORDS = {
   stopsAt: (amount: string) => `Stops filling at ${amount}`,
   setDueDate: 'Set the due date',
   eachTime: 'Each time',
+  oncePay: 'One-time pay',
   balance: 'Balance',
   changeName: 'Change name',
   heldDetail: (amount: string) => `${amount} held · choose`,

@@ -40,6 +40,7 @@ import ChangeReason from '@apps/runway/components/ChangeReason';
 import { changeField } from '@apps/runway/forms/changeField';
 import { ChangeFlowContext } from '@apps/runway/forms/changeFlowContext';
 import { useChangeFlow } from '@apps/runway/forms/useChangeFlow';
+import { takesWholePay } from '@apps/runway/engine/comingDays';
 import { todayAsUtcDate } from '@apps/runway/engine/dates';
 import {
   selectBillPayments,
@@ -49,6 +50,7 @@ import {
   selectItemNames,
 } from '@apps/runway/store/selectors/runwaySelectors';
 import type {
+  MoneyRange,
   Pairing,
   PairingAmount,
   PayLineSealed,
@@ -84,6 +86,8 @@ interface PairingsEditorProps {
     kind: 'source' | 'payLine';
     current: SourceSealed | PayLineSealed;
   };
+  /** A one-time pay that is planned with: its rows that take less than all of it say the rest goes to the plan, and offer to keep it free. */
+  oncePay?: { amount: MoneyRange; onKeepFree: () => void };
   /** Shown when a set of pairings can be cleared back to the plan. */
   note?: string;
   /** The income day whose own set this changes: its effect is shown before saving, and an amount for a bill is held to what the bill still needs. */
@@ -197,6 +201,7 @@ function PairingsEditor({
   initial,
   onSave,
   change,
+  oncePay,
   note,
   day,
 }: PairingsEditorProps) {
@@ -507,6 +512,31 @@ function PairingsEditor({
                       Add something to pay first
                     </RevealChip>
                   </div>
+                )}
+              {oncePay &&
+                rows.length > 0 &&
+                rows.every((row) => row.mode !== 'rest') &&
+                !takesWholePay(buildPairings(rows), oncePay.amount) && (
+                  <p className='text-muted-foreground text-sm'>
+                    {ITEM_SHEET_WORDS.restGoesToPlan}
+                    {JSON.stringify(buildPairings(rows)) !==
+                    JSON.stringify(buildPairings(initialData.rows)) ? (
+                      ` ${ITEM_SHEET_WORDS.keepFreeAfterSave}`
+                    ) : (
+                      <>
+                        {' '}
+                        <Button
+                          type='button'
+                          variant='tertiary'
+                          size='sm'
+                          className="relative inline-flex h-auto p-0 align-baseline text-sm underline after:absolute after:inset-x-0 after:-inset-y-3 after:content-['']"
+                          onClick={oncePay.onKeepFree}
+                        >
+                          {ITEM_SHEET_WORDS.keepFreeInstead}
+                        </Button>
+                      </>
+                    )}
+                  </p>
                 )}
               {note && <p className='text-muted-foreground text-xs'>{note}</p>}
               {day && !change && <EffectPreview changeJson={dayChangeJson} />}

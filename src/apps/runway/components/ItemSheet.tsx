@@ -1334,6 +1334,19 @@ function ItemSheet({
         locked={[]}
         initial={pairingsSeed ?? pairings}
         change={{ itemId, kind: version.kind, current: version.payload }}
+        oncePay={
+          version.kind === 'payLine' &&
+          version.payload.schedule.kind === 'once' &&
+          version.payload.isKeptFree !== true
+            ? {
+                amount: version.payload.amount,
+                onKeepFree: () => {
+                  setPairingsSeed(null);
+                  openChange('use');
+                },
+              }
+            : undefined
+        }
         onClose={() => {
           if (pairingsSeed === null) return onClose();
           setPairingsSeed(null);
@@ -1430,6 +1443,10 @@ function ItemSheet({
       : [];
   const canForget =
     itemKind === 'bill' && isTrackingLevel(level) && learnedCount > 0;
+  const onceUse =
+    version.kind === 'payLine' && version.payload.schedule.kind === 'once'
+      ? { isKeptFree: version.payload.isKeptFree === true }
+      : null;
 
   const getOwnHero = (): {
     label: string;
@@ -1439,7 +1456,10 @@ function ItemSheet({
     if (itemKind === 'payLine') {
       const pay = payload as PayLineSealed;
       return {
-        label: 'Each pay',
+        label:
+          pay.schedule.kind === 'once'
+            ? ITEM_SHEET_R2_WORDS.oncePay
+            : 'Each pay',
         figure: formatCents(
           pick(
             effectiveStance(planStance, pay.stanceOverride),
@@ -1962,6 +1982,20 @@ function ItemSheet({
               />
             )}
           </>
+        )}
+        {canChange && onceUse !== null && (
+          <ActionRow
+            isGrouped
+            hasChevron
+            icon={<PiggyBank />}
+            label={FORM_FLOW_WORDS.useLabel}
+            subtitle={
+              onceUse.isKeptFree
+                ? FORM_FLOW_WORDS.useFree
+                : FORM_FLOW_WORDS.usePlan
+            }
+            onClick={() => openChange('use')}
+          />
         )}
         <ActionRow
           isGrouped
