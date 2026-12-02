@@ -1,5 +1,6 @@
 import { Button } from '@moondreamsdev/dreamer-ui/components';
 
+import DebugDetails from '@/components/DebugDetails';
 import InlineNotice from '@/components/InlineNotice';
 import BackLink from '@/components/BackLink';
 import ModalFooterActions from '@/components/ModalFooterActions';
@@ -64,6 +65,12 @@ function ChangeReason({
         isDisabled={isSaving}
         onPick={setNote}
       />
+      {flow.staleFacts && (
+        <DebugDetails
+          message='The plan to save changed between review and save'
+          facts={flow.staleFacts}
+        />
+      )}
       <NoteTextField
         label='Note'
         value={note}

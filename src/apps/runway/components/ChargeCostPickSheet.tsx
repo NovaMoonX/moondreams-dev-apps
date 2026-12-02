@@ -5,19 +5,23 @@ import DebugDetails from '@/components/DebugDetails';
 import FormSheet from '@/components/FormSheet';
 import ValuesEyeButton from '@/components/ValuesEyeButton';
 import { formatDateOrdinalUTC } from '@/utils/formatUtils';
+import { useAppSelector } from '@/store';
 import { formatCents } from '@/utils/moneyUtils';
 import ItemRow from '@apps/runway/components/ItemRow';
 import {
   AUTO_PAY_WORDS,
   NEEDS_HOME_WORDS,
   PURCHASE_COST_WORDS,
+  RANGE_END_WORDS,
 } from '@apps/runway/constants';
 import { rankCostPayments } from '@apps/runway/engine/autoPay';
+import { getRangeEnd } from '@apps/runway/engine/stance';
 import { useUnpaidCostPayments } from '@apps/runway/hooks/useChargeToCost';
 import type {
   ChargeFailure,
   CostTarget,
 } from '@apps/runway/hooks/useChargeToCost';
+import { selectStance } from '@apps/runway/store/selectors/runwaySelectors';
 import type { OpenPurchase } from '@apps/runway/types';
 
 /** A cost's row line: its day (or what it has so far), then what the charge leaves on it. */
@@ -31,7 +35,10 @@ const getEffect = (
   chargeCents: number,
 ) => {
   if (payment.isSettled)
-    return PURCHASE_COST_WORDS.addToIt(formatCents(payment.soFarCents));
+    return PURCHASE_COST_WORDS.addToIt(
+      formatCents(payment.soFarCents),
+      formatCents(payment.soFarCents + chargeCents),
+    );
   const lead =
     payment.soFarCents > 0
       ? PURCHASE_COST_WORDS.soFarLead(formatCents(payment.soFarCents))
@@ -77,6 +84,7 @@ function ChargeCostPickSheet({
   onClose,
 }: ChargeCostPickSheetProps) {
   const offered = useUnpaidCostPayments(itemId);
+  const end = getRangeEnd(useAppSelector(selectStance), 'expense');
   const payments = [
     ...rankCostPayments(
       purchase,
@@ -105,7 +113,13 @@ function ChargeCostPickSheet({
               name={payment.costName}
               detail={getEffect(payment, purchase.amountCents)}
               figure={
-                payment.isSettled ? undefined : formatCents(payment.totalCents)
+                payment.isSettled
+                  ? undefined
+                  : payment.isUpTo
+                    ? PURCHASE_COST_WORDS.upToFigure(
+                        formatCents(payment.totalCents),
+                      )
+                    : formatCents(payment.totalCents)
               }
               figureWord={
                 payment.isSettled
@@ -114,7 +128,9 @@ function ChargeCostPickSheet({
                     ? AUTO_PAY_WORDS.pickSameAmount
                     : payment.soFarCents > 0
                       ? PURCHASE_COST_WORDS.leftWord
-                      : null
+                      : payment.isRange && !payment.isUpTo
+                        ? PURCHASE_COST_WORDS.atRangeEnd(RANGE_END_WORDS[end])
+                        : null
               }
               isAction
               onOpen={() =>
