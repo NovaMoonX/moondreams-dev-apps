@@ -75,11 +75,8 @@ export function useRuleNames() {
       targets: readonly OpenRule[],
       rules: readonly OpenRule[],
     ) => {
-      const onYourCard = (cardId: string | null) => {
-        const label = getCardLabel(cardId);
-        if (label === null) return 'a card';
-        return /\bcard$/i.test(label) ? `your ${label}` : `your ${label} card`;
-      };
+      const onYourCard = (cardId: string | null) =>
+        getCardLabel(cardId) ?? RULE_WORDS.aCard;
       const nextHomes = findNextHomes(targets, rules, liveIds);
       const goingIds = new Set(targets.map((rule) => rule.id));
       const isAsk = (rule: OpenRule) => rule.target === RULE_VARIES;
@@ -170,16 +167,11 @@ export function useRuleNames() {
           .map(([scope, subjects]) => `${listAll(subjects)} ${scope}`);
         return listAll([...scoped, ...(scopes.get('') ?? [])]);
       };
-      const toLine = (key: string, what: string) =>
-        key === WAITS
-          ? RULE_WORDS.takeoverWait(what)
-          : key === ASKS
-            ? RULE_WORDS.takeoverAsk(what)
-            : RULE_WORDS.takeover(what, getEnvelopeName(key));
-      const lines = byKey.map(([key, entries]) =>
-        toLine(key, describeWhat(entries)),
-      );
-      const kindLines = [
+      const parts = byKey.map(([key, entries]) => ({
+        key,
+        what: describeWhat(entries),
+      }));
+      const kindParts = [
         ...[
           ...targets
             .flatMap((removed) => {
@@ -251,32 +243,52 @@ export function useRuleNames() {
             });
           }, new Map())
           .values(),
-      ].map(({ kind, scope, stores }) =>
-        toLine(
-          toKey(kind),
-          RULE_WORDS.kindOf(
-            listAll([...new Set(stores)]),
-            kindLabel(kind.category),
-            scope,
-          ),
+      ].map(({ kind, scope, stores }) => ({
+        key: toKey(kind),
+        what: RULE_WORDS.kindOf(
+          listAll([...new Set(stores)]),
+          kindLabel(kind.category),
+          scope,
         ),
-      );
-      const waitLine = byKey.some(([key]) => key === WAITS)
-        ? lines.slice(-1)
-        : [];
-      const firstLines = lines.slice(0, lines.length - waitLine.length);
-      const total = lines.length + kindLines.length;
-      const room = Math.max(0, (total === 4 ? 4 : 3) - waitLine.length);
-      const shownFirst = firstLines.slice(0, room);
-      const shown = [
-        ...shownFirst,
-        ...waitLine,
-        ...kindLines.slice(0, Math.max(0, room - shownFirst.length)),
-      ];
-      const hidden = total - shown.length;
-      const shortNames = (keep: (rule: OpenRule) => boolean) => [
+      }));
+      const capitalise = (line: string) =>
+        `${line.charAt(0).toUpperCase()}${line.slice(1)}`;
+      const destinations = [
+        ...[...parts, ...kindParts]
+          .reduce<Map<string, string[]>>(
+            (groups, { key, what }) =>
+              groups.set(key, [...(groups.get(key) ?? []), what]),
+            new Map(),
+          )
+          .entries(),
+      ]
+        .sort(([a], [b]) => order(a) - order(b))
+        .map(([key, whats]) => ({
+          key,
+          kind:
+            key === WAITS
+              ? ('waits' as const)
+              : key === ASKS
+                ? ('asks' as const)
+                : ('envelope' as const),
+          mark:
+            key === WAITS || key === ASKS
+              ? null
+              : (looks.get(key)?.emoji ??
+                Array.from(getEnvelopeName(key).trim())[0]?.toUpperCase() ??
+                null),
+          title:
+            key === WAITS
+              ? RULE_WORDS.needsHomeTitle
+              : key === ASKS
+                ? RULE_WORDS.asksEachTime
+                : getEnvelopeName(key),
+          details: whats.map(capitalise),
+        }));
+      const room = destinations.length === 4 ? 4 : 3;
+      const names = [
         ...new Set(
-          targets.filter(keep).map((rule) => {
+          targets.map((rule) => {
             const name = nameOf(rule);
             if (name === null)
               return `everything on ${onYourCard(rule.cardId)}`;
@@ -286,27 +298,10 @@ export function useRuleNames() {
           }),
         ),
       ];
-      const capitalise = (line: string) =>
-        `${line.charAt(0).toUpperCase()}${line.slice(1)}`;
       return {
-        stops: RULE_WORDS.deleteConfirmBody({
-          all: targets.length > 1 ? shortNames(() => true) : [],
-          ask: shortNames(isAsk),
-          paused: shortNames(isEnded),
-        }),
-        next: [
-          ...(shown.length === 0
-            ? [
-                targets.some((rule) => isEnded(rule) || isAsk(rule))
-                  ? RULE_WORDS.staysSame
-                  : RULE_WORDS.nothingMoves,
-              ]
-            : shown.map((line, index) =>
-                index === 0 ? RULE_WORDS.afterThis(line) : capitalise(line),
-              )),
-          ...(hidden > 0 ? [RULE_WORDS.takeoverMore(hidden)] : []),
-          RULE_WORDS.placedStay,
-        ],
+        names: capitalise(listAll(names)),
+        destinations: destinations.slice(0, room),
+        more: Math.max(0, destinations.length - room),
       };
     },
     getEnvelopeName,
