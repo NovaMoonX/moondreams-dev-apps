@@ -9,10 +9,7 @@ import { useLongPress } from '@/hooks/useLongPress';
 import { useValuesHidden } from '@/hooks/useValuesHidden';
 import { useAppSelector } from '@/store';
 import GroupTotalHelp from '@apps/runway/components/GroupTotalHelp';
-import {
-  GROUP_WORDS,
-  PLAN_SELECT_WORDS,
-} from '@apps/runway/constants';
+import { GROUP_WORDS, PLAN_SELECT_WORDS } from '@apps/runway/constants';
 import type { GroupFigures } from '@apps/runway/hooks/useGroupFigures';
 import {
   selectPurposeEmojis,
@@ -53,20 +50,29 @@ function GroupHeading({
     envelopes: figures.envelopesTotal,
     goals: figures.goalsTotal,
   }[kind];
+  const planned = kind === 'bills' ? figures.plannedBillsTotal : total;
   const count = figures[kind].length;
   const otherCount =
     figures.bills.length +
     figures.envelopes.length +
     figures.goals.length -
     count;
-  const hasRange = !isHidden && total.total.lowCents !== total.total.highCents;
+  const isRange = ({ total: range }: GroupFigures['total']) =>
+    range.lowCents !== range.highCents;
+  const hasRange =
+    !isHidden && (isRange(total) || (otherCount > 0 && isRange(figures.total)));
   const lead = saved
     ? {
         amount: formatCentsShort(saved.savedCents),
         whole: formatCentsShort(saved.targetCents),
         rest: GROUP_WORDS.savedWord,
       }
-    : describeGroupHeadingLead(total, figures.total, count, otherCount);
+    : describeGroupHeadingLead(
+        planned,
+        figures.plannedTotal,
+        count,
+        otherCount,
+      );
 
   if (select) {
     const isAll = select.total > 0 && select.ticked === select.total;
@@ -167,6 +173,7 @@ function GroupHeading({
                 <GroupTotalHelp
                   total={total}
                   hasRange={hasRange}
+                  hasOwnStance={figures.hasOwnStance}
                   stance={stance}
                   only={
                     otherCount > 0
