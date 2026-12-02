@@ -38,7 +38,6 @@ import GroupHeading from '@apps/runway/components/GroupHeading';
 import {
   useGroupFigures,
   useNotBegunIds,
-  hasOwnStanceRange,
   usePlanTotals,
 } from '@apps/runway/hooks/useGroupFigures';
 import { todayAsUtcDate } from '@apps/runway/engine/dates';
@@ -460,7 +459,7 @@ function BillsScreen() {
                   <GroupTotalHelp
                     total={total}
                     hasRange={total.total.lowCents !== total.total.highCents}
-                    hasOwnStance={hasOwnStanceRange(bills)}
+                    hasOwnStance={totals.hasOwnStance}
                     stance={stance}
                   />
                 }

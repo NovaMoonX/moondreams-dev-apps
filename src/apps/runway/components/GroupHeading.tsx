@@ -10,10 +10,7 @@ import { useValuesHidden } from '@/hooks/useValuesHidden';
 import { useAppSelector } from '@/store';
 import GroupTotalHelp from '@apps/runway/components/GroupTotalHelp';
 import { GROUP_WORDS, PLAN_SELECT_WORDS } from '@apps/runway/constants';
-import {
-  hasOwnStanceRange,
-  type GroupFigures,
-} from '@apps/runway/hooks/useGroupFigures';
+import type { GroupFigures } from '@apps/runway/hooks/useGroupFigures';
 import {
   selectPurposeEmojis,
   selectStance,
@@ -176,7 +173,7 @@ function GroupHeading({
                 <GroupTotalHelp
                   total={total}
                   hasRange={hasRange}
-                  hasOwnStance={hasOwnStanceRange(figures.bills)}
+                  hasOwnStance={figures.hasOwnStance}
                   stance={stance}
                   only={
                     otherCount > 0

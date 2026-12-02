@@ -92,15 +92,16 @@ export function useIncomeDaysPerMonth(today: number) {
 export const useNotBegunIds = (today: number) =>
   useAppSelector((state) => selectNotBegunIds(state, today));
 
-/** A bill as a total counts it, its range pinned to the one figure its stance plans. */
-/** Some bill that varies plans at its own stance rather than the plan's. */
-export const hasOwnStanceRange = (bills: readonly ResolvedBill[]) =>
+/** Some repeating bill that varies plans at its own stance rather than the plan's. */
+const hasOwnStanceRange = (bills: readonly ResolvedBill[]) =>
   bills.some(
     ({ version: { payload } }) =>
       payload.stanceOverride !== null &&
+      payload.timing.schedule.kind !== 'once' &&
       payload.amount.lowCents !== payload.amount.highCents,
   );
 
+/** A bill as a total counts it, its range pinned to the one figure its stance plans. */
 const toPlannedBillMember = (bill: ResolvedBill, planStance: Stance) => {
   const member = toBillMember(bill);
   const cents = pick(
@@ -119,7 +120,9 @@ export function usePlanTotals(
   today: number,
   dial: Priority = 'want',
   onlyIds: ReadonlySet<string> | null = null,
-): Record<'income' | 'bills' | 'plannedBills' | 'envelopes', GroupTotal> {
+): Record<'income' | 'bills' | 'plannedBills' | 'envelopes', GroupTotal> & {
+  hasOwnStance: boolean;
+} {
   const usual = useAppSelector((state) => selectUsualMonthPlan(state, today));
   const stance = useAppSelector(selectStance);
   const notBegun = useNotBegunIds(today);
@@ -141,6 +144,7 @@ export function usePlanTotals(
       bills.map((bill) => toPlannedBillMember(bill, stance)),
       usualMonth,
     ),
+    hasOwnStance: hasOwnStanceRange(bills),
     envelopes: monthlyTotal(
       [],
       usualMonth,
@@ -221,6 +225,8 @@ export interface GroupFigures {
   /** `total` and `billsTotal` with each bill at the end its stance plans: the single figure a list heading shows, while the sheet keeps the range. */
   plannedTotal: GroupTotal;
   plannedBillsTotal: GroupTotal;
+  /** A counted bill that varies plans at its own stance, which the help names. */
+  hasOwnStance: boolean;
   bills: ResolvedBill[];
   envelopes: ResolvedEnvelope[];
   goals: ResolvedGoal[];
@@ -296,6 +302,7 @@ export function useGroupFigures(
         ...countedGoals,
       ]),
       plannedBillsTotal: monthlyTotal(plannedBills, today),
+      hasOwnStance: hasOwnStanceRange(countedResolved),
       bills: memberBills,
       envelopes: memberEnvelopes,
       goals: memberGoals,

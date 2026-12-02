@@ -94,7 +94,7 @@ export function usePlanOverview(today: number, mode: OverviewMode) {
   );
 
   const getBills = (): FigureSegment[] => {
-    const monthly = monthlyFigure(totals.bills.total, monthRest);
+    const monthly = monthlyFigure(totals.plannedBills.total, monthRest);
     if (
       isMonthly ||
       dueBeforePay === null ||
@@ -143,12 +143,12 @@ export function usePlanOverview(today: number, mode: OverviewMode) {
 
   const priorityTotal: MoneyRange = {
     lowCents:
-      totals.bills.total.lowCents +
+      totals.plannedBills.total.lowCents +
       totals.envelopes.total.lowCents +
       goalsMonthly.lowCents +
       horizonMonthCents,
     highCents:
-      totals.bills.total.highCents +
+      totals.plannedBills.total.highCents +
       totals.envelopes.total.highCents +
       goalsMonthly.highCents +
       horizonMonthCents,
