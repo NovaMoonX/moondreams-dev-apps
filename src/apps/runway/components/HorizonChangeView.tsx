@@ -41,6 +41,8 @@ interface HorizonChangeViewProps {
   reasonChips: readonly string[];
   /** The reason step's save button once a reason is typed. */
   saveLabel?: string;
+  /** Asked when Save or Review is tapped; resolves false to stop the change (the caller says why or leaves the form itself). */
+  onBeforeSave?: () => Promise<boolean>;
   onBack: () => void;
   onDone: () => void;
   children?: ReactNode;
@@ -56,6 +58,7 @@ function HorizonChangeView({
   blocker,
   reasonChips,
   saveLabel,
+  onBeforeSave,
   onBack,
   onDone,
   children,
@@ -201,7 +204,8 @@ function HorizonChangeView({
               type='button'
               loading={flow.isSaving}
               disabled={flow.isSaving || shownBlocker !== null}
-              onClick={() => {
+              onClick={async () => {
+                if (onBeforeSave && !(await onBeforeSave())) return;
                 if (flow.isMoneyless) void flow.save(null);
                 else flow.setStep('reason');
               }}
