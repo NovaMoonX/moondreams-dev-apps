@@ -95,10 +95,23 @@ export function withDayPairings<D extends ComingDay>(
       ? day
       : { ...day, carriesNoShares };
   });
+  return withAllCarryGuard(applied);
+}
+
+/** Only a one-time pay can be kept free; a repeating one that was written so still carries shares. */
+export const isKeptFreePay = (payload: {
+  isKeptFree?: boolean | null;
+  schedule: { kind: string };
+}) => payload.isKeptFree === true && payload.schedule.kind === 'once';
+
+/** When every one of these would carry no shares, none does, so bills show as short instead of asking no pay at all. */
+export function withAllCarryGuard<T extends { carriesNoShares?: boolean }>(
+  items: readonly T[],
+): T[] {
   const result =
-    applied.length > 0 && applied.every((day) => day.carriesNoShares === true)
-      ? applied.map((day) => ({ ...day, carriesNoShares: false }))
-      : applied;
+    items.length > 0 && items.every((item) => item.carriesNoShares === true)
+      ? items.map((item) => ({ ...item, carriesNoShares: false }))
+      : [...items];
   return result;
 }
 
@@ -179,9 +192,9 @@ export function buildComingDays(
             payLineName: inForce.payload.name,
             amount: inForce.payload.amount,
             stanceOverride: inForce.payload.stanceOverride ?? null,
-            isKeptFree: inForce.payload.isKeptFree === true,
+            isKeptFree: isKeptFreePay(inForce.payload),
             carriesNoShares:
-              inForce.payload.isKeptFree === true ||
+              isKeptFreePay(inForce.payload) ||
               takesWholePay(
                 getPaySet(
                   inForce.payload.pairings,
@@ -339,9 +352,9 @@ export function describeDay(
     payLineName: payLine.payload.name,
     amount: payLine.payload.amount,
     stanceOverride: payLine.payload.stanceOverride ?? null,
-    isKeptFree: payLine.payload.isKeptFree === true,
+    isKeptFree: isKeptFreePay(payLine.payload),
     carriesNoShares:
-      payLine.payload.isKeptFree === true ||
+      isKeptFreePay(payLine.payload) ||
       takesWholePay(
         getPaySet(payLine.payload.pairings, sourceVersion?.payload.pairings),
         payLine.payload.amount,

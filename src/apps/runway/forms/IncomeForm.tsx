@@ -552,8 +552,6 @@ function IncomeFormBody({
         isEditing,
       );
   const isOnce = formData.frequency === 'once';
-  const wasKeptFree =
-    editing?.kind === 'payLine' && editing.payload.isKeptFree === true;
   const startDate = fromDateInputValue(formData.startDate);
   const isScheduleAnswered =
     formData.frequency !== null && buildSchedule(formData) !== null;
@@ -759,7 +757,7 @@ function IncomeFormBody({
         </div>
       ),
     },
-    ...(isOnce || wasKeptFree
+    ...(isOnce
       ? [
           {
             id: 'use',
@@ -769,7 +767,6 @@ function IncomeFormBody({
               ? FORM_FLOW_WORDS.useFree
               : FORM_FLOW_WORDS.usePlan,
             isAnswered: true,
-            isPreAnswered: !isOnce,
             render: ({ moveOn }: QuestionControls) => (
               <div className='space-y-3'>
                 <PillGroup
@@ -896,10 +893,7 @@ function IncomeFormBody({
         openAccounts,
         isAccountsLoaded,
       ),
-      isKeptFree:
-        data.keepsFree && (data.frequency === 'once' || wasKeptFree)
-          ? true
-          : null,
+      isKeptFree: data.keepsFree && data.frequency === 'once' ? true : null,
     };
     return result;
   };

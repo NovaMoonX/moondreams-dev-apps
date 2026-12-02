@@ -1,4 +1,8 @@
-import { takesWholePay } from '@apps/runway/engine/comingDays';
+import {
+  isKeptFreePay,
+  takesWholePay,
+  withAllCarryGuard,
+} from '@apps/runway/engine/comingDays';
 import { createSelector } from '@reduxjs/toolkit';
 
 import type { RootState } from '@/store';
@@ -57,23 +61,25 @@ export const toBillMember = ({ item, version: bill }: ResolvedBill) => ({
 
 /** The plan's pay lines as a total counts them, each ending cut at the day it was ended. */
 export const toPayLines = (plan: ReturnType<typeof selectResolvedPlan>) =>
-  plan.flatMap(({ item: source, version: sourceVersion, payLines: lines }) =>
-    lines.map(({ item, version }) => ({
-      sourceId: source.id,
-      payLineId: item.id,
-      schedule: version.payload.schedule,
-      amount: version.payload.amount,
-      startsOn: version.effectiveFrom,
-      ending: capEnding(version.payload.ending, item.endedAt),
-      carriesNoShares:
-        version.payload.isKeptFree === true ||
-        takesWholePay(
-          version.payload.pairings.length > 0
-            ? version.payload.pairings
-            : sourceVersion.payload.pairings,
-          version.payload.amount,
-        ),
-    })),
+  withAllCarryGuard(
+    plan.flatMap(({ item: source, version: sourceVersion, payLines: lines }) =>
+      lines.map(({ item, version }) => ({
+        sourceId: source.id,
+        payLineId: item.id,
+        schedule: version.payload.schedule,
+        amount: version.payload.amount,
+        startsOn: version.effectiveFrom,
+        ending: capEnding(version.payload.ending, item.endedAt),
+        carriesNoShares:
+          isKeptFreePay(version.payload) ||
+          takesWholePay(
+            version.payload.pairings.length > 0
+              ? version.payload.pairings
+              : sourceVersion.payload.pairings,
+            version.payload.amount,
+          ),
+      })),
+    ),
   );
 
 /** The bills, envelopes and goals not begun by today: their rows sit under "Starting later" and no Plan total counts them. A bill begins at `getBillStartsOn`, an envelope or goal at its version's day. */

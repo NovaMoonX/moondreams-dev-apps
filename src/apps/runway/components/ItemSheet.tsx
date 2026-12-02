@@ -1342,7 +1342,10 @@ function ItemSheet({
                 amount: version.payload.amount,
                 onKeepFree: () => {
                   setPairingsSeed(null);
-                  openChange('use');
+                  setIsPausing(false);
+                  setPlanAhead(null);
+                  setOpenStep('use');
+                  setPhase('change');
                 },
               }
             : undefined

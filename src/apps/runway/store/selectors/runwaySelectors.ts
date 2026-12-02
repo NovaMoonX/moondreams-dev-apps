@@ -262,7 +262,7 @@ export const selectSettledKey = (state: RootState) =>
 const toSet = (key: string) => new Set(key === '' ? [] : key.split(','));
 
 /** The income days ahead, computed from schedules each time the plan changes and never stored. A day that is confirmed or marked not arrived is no longer coming. */
-const selectDayPairings = createSelector(
+export const selectDayPairings = createSelector(
   [(state: RootState) => state.runway.days],
   getDayPairingMap,
 );
@@ -824,6 +824,7 @@ export function getEventGoalCover(
   days: readonly ComingDay[],
   heldByItem: Readonly<Record<string, number>>,
   stance: ReturnType<typeof readStance>,
+  dayPairings: ReadonlyMap<string, readonly Pairing[]>,
 ): GoalCover | null {
   const { goalId } = payload;
   if (goalId === null || payload.state !== 'open') return null;
@@ -849,6 +850,7 @@ export function getEventGoalCover(
       today,
       days,
       stretches.map(({ payload }) => payload.funding),
+      dayPairings,
     ),
   );
 }
@@ -859,7 +861,7 @@ export function getPriorDays(
   today: number,
   days: readonly { dayKey: string; on: number }[],
   fundings: readonly FundingRule[],
-  dayPairings: ReadonlyMap<string, readonly Pairing[]> = new Map(),
+  dayPairings: ReadonlyMap<string, readonly Pairing[]>,
 ): ComingDay[] {
   if (days.length === 0) return [];
   const firstOn = days.reduce(
@@ -882,7 +884,7 @@ export function getPriorDays(
 }
 
 export interface DraftViewOptions {
-  /** The coming days when the caller already has them, so a walk over many days builds them once. */
+  /** The coming days, already with each day's own pay-first set applied (`selectComingDays`), when the caller has them, so a walk over many days builds them once. */
   coming?: readonly ComingDay[];
   /** False for a draft that is used once and not kept, such as one step of a lookahead. */
   isCached?: boolean;
@@ -904,13 +906,14 @@ export function computeDraftView(
 ): DraftView | null {
   const settled = toSet(settledKey);
   const dayPairings = getDayPairingMap(openDays);
-  const coming = withDayPairings(
+  const coming =
     options.coming ??
+    withDayPairings(
       buildComingDays(items, versions, today).filter(
         (entry) => !settled.has(entry.dayKey),
       ),
-    dayPairings,
-  );
+      dayPairings,
+    );
   const day =
     coming.find((entry) => entry.dayKey === dayKey) ??
     withDayPairings(
@@ -1116,6 +1119,7 @@ export function computeDraftView(
       days,
       heldByItem,
       stance,
+      dayPairings,
     ),
     paid: billProgress[item.id]?.costPaid ?? [],
     repaid: billProgress[item.id]?.repaid,

@@ -10,7 +10,9 @@ import {
   type DraftBillInput,
 } from '../../src/apps/runway/engine/demands.ts';
 import {
+  isKeptFreePay,
   takesWholePay,
+  withAllCarryGuard,
   withDayPairings,
   type ComingDay,
 } from '../../src/apps/runway/engine/comingDays.ts';
@@ -397,6 +399,34 @@ assert.equal(
   )[0].carriesNoShares,
   true,
   "a day without its own set keeps its pay's answer",
+);
+
+const onceSchedule = { kind: 'once' };
+const monthlySchedule = { kind: 'monthly' };
+assert.equal(
+  isKeptFreePay({ isKeptFree: true, schedule: onceSchedule }),
+  true,
+  'a one-time pay kept free carries no shares',
+);
+assert.equal(
+  isKeptFreePay({ isKeptFree: true, schedule: monthlySchedule }),
+  false,
+  'a repeating pay with isKeptFree still carries shares',
+);
+assert.deepEqual(
+  withAllCarryGuard([{ carriesNoShares: true }, { carriesNoShares: true }]).map(
+    (entry) => entry.carriesNoShares,
+  ),
+  [false, false],
+  'the usual month counts every pay when all of them would carry none',
+);
+assert.deepEqual(
+  withAllCarryGuard([
+    { carriesNoShares: true },
+    { carriesNoShares: false },
+  ]).map((entry) => entry.carriesNoShares),
+  [true, false],
+  'one pay left to carry shares keeps the others out',
 );
 
 console.log(
