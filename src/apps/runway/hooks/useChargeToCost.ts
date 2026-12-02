@@ -441,6 +441,7 @@ export function useSendChargeToCost() {
           nowShortCents,
           names.item,
         ).catch((error: unknown) => {
+          setFailure(toFailure(error));
           showFailure(getErrorMessage(error, COVER_WORDS.moveFailed));
           return null;
         });
