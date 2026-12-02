@@ -178,16 +178,25 @@ function SettingsScreen({ onClose }: SettingsScreenProps) {
   const links = useAppSelector((state) => state.runway.links);
   const unfinished = links.filter(isUnfinishedLink);
   const finished = links.filter((link) => !isUnfinishedLink(link));
-  const hasLogoByName = useAppSelector(
-    (state) =>
+  const hasLogoByName = useAppSelector((state) => {
+    const hasNoLink = (linkId: string | null) =>
+      linkId === null ||
+      !state.runway.links.some((link) => link.id === linkId);
+    return (
       state.runway.accounts.some(
         (account) =>
-          account.linkId === null && isStandInLogo(null, account.institution),
+          account.archivedAt === null &&
+          hasNoLink(account.linkId) &&
+          isStandInLogo(null, account.institution),
       ) ||
       state.runway.cards.some(
-        (card) => card.linkId === null && isStandInLogo(null, card.issuer),
-      ),
-  );
+        (card) =>
+          card.archivedAt === null &&
+          hasNoLink(card.linkId) &&
+          isStandInLogo(null, card.issuer),
+      )
+    );
+  });
   const describeBankRow = (link: OpenLink) => {
     const since = formatTimeAgo(link.lastSyncAt ?? link.createdAt, now, true);
     if (link.status === 'revoked') {
