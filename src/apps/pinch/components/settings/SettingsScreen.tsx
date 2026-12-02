@@ -1,13 +1,18 @@
 import { useEffect, useRef } from 'react';
 
+import GatesClosedNote from '@/components/GatesClosedNote';
 import IntroCard from '@/components/IntroCard';
+import LogoCredit from '@/components/LogoCredit';
 import SectionHeader from '@/components/SectionHeader';
+import SettingsGroup from '@/components/SettingsGroup';
 import { useAppSelector } from '@/store';
+import { hasBrandLogos } from '@/utils/brandLogoUtils';
 import KeepingSection from '@apps/pinch/components/settings/KeepingSection';
-import NutritionSection from '@apps/pinch/components/settings/NutritionSection';
+import NumbersRow from '@apps/pinch/components/settings/NumbersRow';
 import PhotosSection from '@apps/pinch/components/settings/PhotosSection';
 import RemindersSection from '@apps/pinch/components/settings/RemindersSection';
-import StartTabSection from '@apps/pinch/components/settings/StartTabSection';
+import StartTabRow from '@apps/pinch/components/settings/StartTabRow';
+import UnitsRow from '@apps/pinch/components/settings/UnitsRow';
 import SharedLinksSection from '@apps/pinch/components/settings/SharedLinksSection';
 import { selectPinchSettingsLoadError } from '@apps/pinch/store/selectors';
 
@@ -34,8 +39,14 @@ function SettingsScreen({ uid }: SettingsScreenProps) {
       <SectionHeader title='Settings' />
       <div className='space-y-5 md:grid md:grid-cols-2 md:items-start md:space-y-0 md:gap-x-6'>
         <div className='space-y-5'>
-          {loadError === null && <StartTabSection uid={uid} />}
-          <NutritionSection uid={uid} />
+          <SettingsGroup title='What you see'>
+            {loadError === null && <StartTabRow uid={uid} position='first' />}
+            <NumbersRow
+              uid={uid}
+              position={loadError === null ? 'middle' : 'only'}
+            />
+            {loadError === null && <UnitsRow uid={uid} position='last' />}
+          </SettingsGroup>
           {loadError !== null ? (
             <IntroCard
               icon='🧂'
@@ -55,11 +66,12 @@ function SettingsScreen({ uid }: SettingsScreenProps) {
           <SharedLinksSection />
         </div>
       </div>
+      <GatesClosedNote appId='pinch' />
       <p className='text-muted-foreground px-1 pt-1 text-xs text-pretty'>
         <span className='font-medium'>About the numbers:</span> nutrition values
-        are approximate, based on USDA FoodData Central. Store logos are
-        provided by Logo.dev and remain their owners' trademarks.
+        are approximate, based on USDA FoodData Central.
       </p>
+      {hasBrandLogos() && <LogoCredit subject='Store logos' className='px-1' />}
     </section>
   );
 }

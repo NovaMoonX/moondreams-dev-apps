@@ -86,6 +86,7 @@ export type AListOverlay =
   | { kind: 'tickets'; view: 'paid' | 'unpriced' }
   | { kind: 'theaters' }
   | { kind: 'membership' }
+  | { kind: 'emailTickets'; returnTo?: 'membership' }
   | { kind: 'projection' }
   | { kind: 'share' };
 
@@ -126,9 +127,19 @@ export interface Viewing {
   rating: number | null;
   /** The pending push that nudges them to add trailers once the showing starts. Documents written before it existed lack the key. */
   trailerReminderId: string | null;
+  /** AMC's ticket confirmation number, from a forwarded reservation email; a cancellation email finds the showing by it. null when typed in; documents written before it lack the key. */
+  amcConfirmation: string | null;
+  /** The tickets AMC's order still holds, from the reservation email and less each partial refund; null when typed in or written before it existed (a cancellation then takes the whole showing). */
+  amcTicketCount: number | null;
+  /** The refund emails already counted (an order number, else a key of confirmation, count and date), so a repeated email changes nothing. null when none, and on older documents. */
+  amcRefundedOrders: string[] | null;
+  /** The forwarded email that added or priced this showing; null otherwise, and missing on older documents. */
+  emailEventId: string | null;
   createdAt: number;
   lastEditedAt: number;
 }
+
+export type TaxChoice = 'AMC' | 'USUAL';
 
 /** What a non-member would have paid. Always `totalCents = priceCents + feeAvoidedCents + taxCents`. */
 export interface Ticket {
@@ -144,6 +155,8 @@ export interface Ticket {
   /** The rate chosen on this ticket; null when none was chosen. */
   taxRate: number | null;
   taxCents: number;
+  /** Which figure the tax matched when AMC's tax and the usual rate disagreed; null otherwise. Tickets saved before it lack the key. */
+  taxChoice: TaxChoice | null;
   /** Exact as entered when all-in. */
   totalCents: number;
 }
@@ -179,7 +192,10 @@ export interface AListTheatre {
 export type TheatreDraft = Omit<AListTheatre, 'createdAt' | 'lastEditedAt'>;
 
 export type ShareRangeKind =
-  'THIS_WEEK' | 'NEXT_WEEK' | 'THIS_MONTH' | 'NEXT_MONTH' | 'CUSTOM';
+  'LIVE' | 'THIS_WEEK' | 'NEXT_WEEK' | 'THIS_MONTH' | 'NEXT_MONTH' | 'CUSTOM';
+
+/** A snapshot is frozen when it is made; a live share always shows the calendar as it is now. */
+export type ShareKind = 'SNAPSHOT' | 'LIVE';
 
 /** One showing as a visitor sees it: no ids, prices, ratings or anything that says whose calendar it is. */
 export interface SharedViewing {
@@ -195,18 +211,27 @@ export interface SharedViewing {
   theatreName: string | null;
 }
 
-/** A frozen copy of part of the calendar behind an unguessable link; later changes to the calendar never reach it. */
+/**
+ * Part of the calendar behind an unguessable link: a frozen copy of some dates (a snapshot), or the whole calendar as it is now (live).
+ */
 export interface CalendarShare {
   /** Equals the document id and the token in the link; immutable. */
   id: string;
   /** Immutable; only the owner can read, change or delete the share. */
   ownerUid: string;
-  /** Date-only (UTC midnight): the first day included. */
-  startDate: number;
-  /** Date-only (UTC midnight): the last day included. */
-  endDate: number;
+  /** Immutable. Missing on shares made before live ones existed, which are snapshots. */
+  kind: ShareKind | null;
+  /** Date-only (UTC midnight): the first day included; null for a live share. */
+  startDate: number | null;
+  /** Date-only (UTC midnight): the last day included; null for a live share. */
+  endDate: number | null;
+  /** Set only by the server once someone signed in adds the share; changing the PIN or deleting the share retires it. */
+  feedId: string | null;
+  /** Server-only: the PIN the feed was made under, so a feed from before a PIN change is never handed out. */
+  feedPin: string | null;
   /** Four characters a visitor must enter; null when the link is open to anyone who has it. */
   pin: string | null;
+  /** The frozen copy for a snapshot; always empty for a live share. */
   viewings: SharedViewing[];
   createdAt: number;
   lastEditedAt: number;
@@ -214,14 +239,33 @@ export interface CalendarShare {
 
 /** What the share function returns to a visitor: the calendar without the owner or the PIN. */
 export interface SharedCalendar {
-  startDate: number;
-  endDate: number;
+  kind: ShareKind;
+  startDate: number | null;
+  endDate: number | null;
   createdAt: number;
   viewings: SharedViewing[];
 }
 
+/** The server-kept copy of a share that people who added it listen to (`apps/a-list/shareFeeds/{feedId}`). */
+export interface ShareFeed extends SharedCalendar {
+  updatedAt: number;
+}
+
+/** A share a member added to their own calendar, under the name of the person it is from. Doc id = the share id. */
+export interface AddedCalendar {
+  id: string;
+  feedId: string;
+  /** Who it is from, as the member typed it; unique among the member's people, and shared by every link from one person. */
+  personName: string;
+  kind: ShareKind;
+  /** Whether its showings appear on the member's calendar. */
+  isShown: boolean;
+  createdAt: number;
+  lastEditedAt: number;
+}
+
 export type SharedCalendarResult =
-  | { status: 'ok'; calendar: SharedCalendar }
+  | { status: 'ok'; calendar: SharedCalendar; feedId: string | null }
   | { status: 'pin_required' | 'wrong_pin' | 'not_found' };
 
 /** A theater found through AMC, before it is saved. */
@@ -252,6 +296,8 @@ export interface ShowtimeOption {
   /** https link to buy this showing on amctheatres.com. */
   purchaseUrl: string;
   isSoldOut: boolean;
+  /** AMC marks the showing as a discount day, so checkout may charge less than these list prices. */
+  isDiscountDay: boolean;
 }
 
 /** What the member picked on AMC's showtime list; the ticket itself is only recorded once they come back with the fee and tax. */
@@ -263,6 +309,8 @@ export interface PurchasePlan {
   /** AMC's sales tax on one ticket at that price; null when AMC listed none. Plans saved before it existed lack the key. */
   taxCents: number | null;
   purchaseUrl: string;
+  /** AMC marks the showing as a discount day; null on plans saved before it existed, which lack the key. */
+  isDiscountDay: boolean | null;
   /** Instant: when the member last left for AMC to buy; null until they do. */
   startedAt: number | null;
 }
@@ -275,4 +323,68 @@ export interface TheatrePlace {
   longitude: number | null;
   /** AMC's name for the state, like "washington", for kind "state". */
   state: string | null;
+}
+
+/** What became of one email that reached the member's forwarding address. */
+export type AListEmailOutcome =
+  /** A reservation that became a new showing. */
+  | 'added'
+  /** A reservation whose ticket went onto a showing already planned. */
+  | 'attached'
+  /** A cancellation that took its showing off the calendar. */
+  | 'canceled'
+  /** A refund of some of a reservation's tickets; the showing stays. */
+  | 'partlyCanceled'
+  /** A cancellation whose showing wasn't on the calendar. */
+  | 'cancelNotFound'
+  /** A reservation or cancellation for a showing already handled. */
+  | 'alreadyHandled'
+  /** A provider's forwarding confirmation. */
+  | 'confirm'
+  /** An email that isn't an AMC reservation or cancellation. */
+  | 'notTicket'
+  /** An AMC email that couldn't be read. */
+  | 'unread';
+
+/** One email that reached the address, written only by Functions at `emailEvents/{id}` and removed on its own after `EMAIL_EVENT_KEEP_DAYS` (Firestore TTL on `expiresAt`). */
+export interface AListEmailEvent {
+  id: string;
+  /** Instant the email arrived. */
+  receivedAt: number;
+  outcome: AListEmailOutcome;
+  /** The sender's address, lowercase, when it is AMC's (amctheatres.com or a subdomain); otherwise only its domain, so a forwarder's own address is never kept. */
+  from: string;
+  subject: string;
+  /** The start of the email's text with email addresses and member details removed, at most 300 characters (200 for an email that was skipped); empty for a forwarding confirmation. */
+  snippet: string;
+  /** How it was read: AMC's known layout, or Gemini when the layout didn't match; null when nothing was read. */
+  readBy: 'pattern' | 'ai' | null;
+  /** The showing it added, priced or removed; null for any other outcome. */
+  viewingId: string | null;
+  movieTitle: string | null;
+  /** Instant the showing starts; null when unknown. */
+  showtimeAt: number | null;
+  theatreName: string | null;
+  confirmation: string | null;
+  /** How many tickets the reservation was for; the showing records one. null when not a reservation. */
+  ticketCount: number | null;
+  /** The showing as it was before a cancellation removed it, so Undo can put it back; null otherwise. */
+  removedViewing: Viewing | null;
+  /** The planned showing as it was before this email put its ticket on it, so Undo can restore it; null otherwise. */
+  priorViewing: Viewing | null;
+  /** The watchlist entry this email created for the movie, so Undo of an added showing can remove it; null otherwise. */
+  watchlistKey: string | null;
+  /** When the member undid what this email did; null otherwise. */
+  undoneAt: number | null;
+  /** A Firestore Timestamp in the document (the TTL field); read as epoch ms. */
+  expiresAt: number;
+}
+
+/** What the member has been told about email changes, written by the app at `emailSetup/progress`; one per member. */
+export interface AListEmailProgress {
+  id: 'progress';
+  /** The newest email change shown to the member (an email's `receivedAt`, a server time); null until one has been seen. */
+  noticeSeenThrough: number | null;
+  createdAt: number;
+  updatedAt: number;
 }

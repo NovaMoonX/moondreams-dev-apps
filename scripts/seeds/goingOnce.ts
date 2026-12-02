@@ -89,6 +89,10 @@ export interface SeedInquiry {
   message: string;
   sentAt: number;
   sendCount?: number;
+  /** The sale's days the buyer said work; null (the default) for an inquiry from before days were asked. */
+  pickupDays?: number[] | null;
+  needsAnotherDay?: boolean;
+  anotherDayNote?: string | null;
   handled?: { by: string; at: number };
 }
 
@@ -103,10 +107,16 @@ export function buildSeedInquiry(saleId: string, seed: SeedInquiry) {
     saleId,
     itemId: seed.itemId,
     itemTitleAtSend: seed.itemTitle,
+    bundleId: null,
+    bundleLabelAtSend: null,
     name: seed.name,
     email: isEmail ? seed.contact : null,
     phone: isEmail ? null : seed.contact,
     message: seed.message,
+    pickupDays: seed.pickupDays ?? null,
+    needsAnotherDay: seed.needsAnotherDay ?? false,
+    anotherDayNote:
+      seed.needsAnotherDay === true ? (seed.anotherDayNote ?? null) : null,
     status: seed.handled === undefined ? 'NEW' : 'HANDLED',
     handledBy: seed.handled?.by ?? null,
     handledAt: seed.handled?.at ?? null,
@@ -117,20 +127,32 @@ export function buildSeedInquiry(saleId: string, seed: SeedInquiry) {
   };
 }
 
+/** A seeded hold's pickup day as the date-only value a date picker writes, counted from the seed's "now". */
+export function getSeedPickupOn(
+  now: number,
+  pickup: number | 'saturday' | null,
+) {
+  if (pickup === null) return null;
+  const today = new Date(now);
+  const untilSaturday = (6 - today.getDay() + 7) % 7 || 7;
+  // The person's calendar day (local getters), stored as UTC midnight.
+  return Date.UTC(
+    today.getFullYear(),
+    today.getMonth(),
+    today.getDate() + (pickup === 'saturday' ? untilSaturday : pickup),
+  );
+}
+
 /** Builds a thing's status fields relative to the seed's "now", so the sale reads the same on any day. */
 export function buildSeedStatus(
   status: SeedStatus,
   now: number,
 ): SeedStatusFields {
   const today = new Date(now);
-  // The person's calendar day (local getters), stored as the date-only value a date picker writes (UTC midnight).
   const dayOnly = (offset: number) =>
     Date.UTC(today.getFullYear(), today.getMonth(), today.getDate() + offset);
-  const untilSaturday = (6 - today.getDay() + 7) % 7 || 7;
-  const getPickupOn = (pickup: number | 'saturday' | null) => {
-    if (pickup === null) return null;
-    return dayOnly(pickup === 'saturday' ? untilSaturday : pickup);
-  };
+  const getPickupOn = (pickup: number | 'saturday' | null) =>
+    getSeedPickupOn(now, pickup);
   if (status.kind === 'AVAILABLE')
     return {
       status: 'AVAILABLE',
@@ -235,6 +257,7 @@ export const EMPTY_OPTIONALS = {
   description: null as string | null,
   brandModel: null as string | null,
   size: null as string | null,
+  category: null as string | null,
   originalPriceCents: null as number | null,
   showOriginalPrice: false,
   boughtFrom: null as string | null,
@@ -252,6 +275,9 @@ export const EMPTY_OPTIONALS = {
   isDraft: false,
 };
 
+const CAT_BUNDLE_ID = 'seed-go-bundle-cat-stuff';
+const LIVING_ROOM_BUNDLE_ID = 'seed-go-bundle-living-room';
+
 interface SeedThing {
   id: string;
   title: string;
@@ -260,6 +286,8 @@ interface SeedThing {
   askingPriceCents: number | null;
   floorPriceCents: number | null;
   optionals?: Partial<typeof EMPTY_OPTIONALS>;
+  bundleId?: string;
+  isBundleOnly?: boolean;
   status?: (people: { maya: string; theo: string }) => SeedStatus;
 }
 
@@ -276,6 +304,8 @@ const SEED_THINGS: SeedThing[] = [
       description:
         'Three-seat sofa in light gray fabric. No stains, smoke-free home.',
       brandModel: 'West Elm Haven',
+      category:
+        'Furniture//Living Room Furniture//Sofas, Loveseats & Sectionals',
       size: '84 in wide',
       originalPriceCents: 129900,
       showOriginalPrice: true,
@@ -316,6 +346,7 @@ const SEED_THINGS: SeedThing[] = [
     condition: 'GOOD',
     askingPriceCents: 2500,
     floorPriceCents: null,
+    bundleId: LIVING_ROOM_BUNDLE_ID,
     optionals: {
       description: 'Brushed brass with a linen shade.',
     },
@@ -335,6 +366,7 @@ const SEED_THINGS: SeedThing[] = [
     condition: 'LIKE_NEW',
     askingPriceCents: 1500,
     floorPriceCents: null,
+    bundleId: LIVING_ROOM_BUNDLE_ID,
   },
   {
     id: 'road-bike',
@@ -345,6 +377,7 @@ const SEED_THINGS: SeedThing[] = [
     floorPriceCents: 16000,
     optionals: {
       brandModel: 'Trek Domane',
+      category: 'Sporting Goods//Outdoor Recreation//Cycling//Bicycles',
       size: '56 cm frame',
       notes: 'New tires last spring. Pedals not included.',
     },
@@ -380,6 +413,8 @@ const SEED_THINGS: SeedThing[] = [
     floorPriceCents: null,
     optionals: {
       brandModel: 'Dell U2720Q',
+      category:
+        'Electronics//Computers, Laptops & Tablets//Computer Peripherals & Accessories//Monitors',
       originalPriceCents: 54900,
       showOriginalPrice: true,
       boughtFrom: 'Best Buy',
@@ -414,6 +449,7 @@ const SEED_THINGS: SeedThing[] = [
     condition: 'FAIR',
     askingPriceCents: 4000,
     floorPriceCents: null,
+    bundleId: LIVING_ROOM_BUNDLE_ID,
     status: ({ maya }) => ({
       kind: 'SOLD',
       by: maya,
@@ -461,6 +497,34 @@ const SEED_THINGS: SeedThing[] = [
     askingPriceCents: 4000,
     floorPriceCents: null,
     status: ({ maya }) => ({ kind: 'WITHDRAWN', by: maya, daysAgo: 1 }),
+  },
+  {
+    id: 'cat-tree',
+    title: 'Cat tree',
+    photoCount: 2,
+    condition: 'GOOD',
+    askingPriceCents: 4500,
+    floorPriceCents: null,
+    bundleId: CAT_BUNDLE_ID,
+    isBundleOnly: true,
+  },
+  {
+    id: 'cat-carrier',
+    title: 'Cat carrier',
+    photoCount: 2,
+    condition: 'LIKE_NEW',
+    askingPriceCents: 2000,
+    floorPriceCents: null,
+    bundleId: CAT_BUNDLE_ID,
+  },
+  {
+    id: 'litter-box',
+    title: 'Litter box with scoop',
+    photoCount: 1,
+    condition: 'GOOD',
+    askingPriceCents: 1200,
+    floorPriceCents: null,
+    bundleId: CAT_BUNDLE_ID,
   },
 ];
 
@@ -533,6 +597,7 @@ async function seedFinishedSale(context: SeedContext) {
     pickupArea: 'Ballard, Seattle',
     buyerNote: null,
     paymentMethods: [],
+    household: null,
     currency: 'USD',
     timeZone: 'America/Los_Angeles',
     ownerUid: maya.uid,
@@ -615,6 +680,8 @@ async function seedFinishedSale(context: SeedContext) {
               createdAt,
             },
           ],
+          bundleId: null,
+          isBundleOnly: false,
           ...buildSeedStatus(thing.status, context.now),
           createdBy: maya.uid,
           createdAt,
@@ -662,18 +729,33 @@ export async function seedGoingOnce(context: SeedContext): Promise<SeedResult> {
     .collection('sales')
     .doc(SALE_ID);
 
+  const day = (offset: number) =>
+    Date.UTC(
+      new Date(context.now).getFullYear(),
+      new Date(context.now).getMonth(),
+      new Date(context.now).getDate() + offset,
+    );
+
   await sale.set({
     id: SALE_ID,
     name: 'Fall clear-out',
     pickupArea: 'Capitol Hill, Seattle',
     buyerNote: 'Evenings and weekends.',
     paymentMethods: ['Cash', 'Venmo', 'Zelle'],
+    pickupDays: [
+      ...[10, 11, 12, 14].map(day),
+      ...[35, 36, 37, 38, 39, 40, 41].map(day),
+    ],
+    household: { hasCats: true, hasDogs: false, isSmokeFree: true },
     currency: 'USD',
     timeZone: 'America/Los_Angeles',
     ownerUid: maya.uid,
     createdBy: maya.uid,
-    members: [maya.uid, theo.uid],
-    memberJoinedAt: { [theo.uid]: context.now - 5 * DAY_MS },
+    members: [maya.uid, theo.uid, FIXTURE_USERS.partnerOne.uid],
+    memberJoinedAt: {
+      [theo.uid]: context.now - 5 * DAY_MS,
+      [FIXTURE_USERS.partnerOne.uid]: context.now - 3 * DAY_MS,
+    },
     publicLinkId: SEED_SALE_LINK_ID,
     publicLinkChangedAt: context.now - 4 * DAY_MS,
     ...OPEN_SALE_FIELDS,
@@ -691,6 +773,15 @@ export async function seedGoingOnce(context: SeedContext): Promise<SeedResult> {
       saleId: SALE_ID,
       createdBy: maya.uid,
       createdAt: context.now - 4 * DAY_MS,
+    });
+
+  await context.firestore
+    .collection('apps')
+    .doc('going-once')
+    .collection('people')
+    .doc(maya.uid)
+    .set({
+      householdDefaults: { hasCats: true, hasDogs: false, isSmokeFree: true },
     });
 
   const waitingEmail = 'sam@example.test';
@@ -742,6 +833,8 @@ export async function seedGoingOnce(context: SeedContext): Promise<SeedResult> {
           ...EMPTY_OPTIONALS,
           ...thing.optionals,
           photos: photos.map(({ photo }) => photo),
+          bundleId: thing.bundleId ?? null,
+          isBundleOnly: thing.isBundleOnly ?? false,
           ...buildSeedStatus(
             thing.status?.({ maya: maya.uid, theo: theo.uid }) ?? {
               kind: 'AVAILABLE',
@@ -757,6 +850,81 @@ export async function seedGoingOnce(context: SeedContext): Promise<SeedResult> {
     }),
   );
 
+  const emptyChange = {
+    itemId: null,
+    itemStatus: null,
+    priceCents: null,
+    fromPriceCents: null,
+  };
+  const bundleBase = {
+    saleId: SALE_ID,
+    status: 'ACTIVE',
+    dealItemIds: null,
+    sale: null,
+    keptAtGoneCount: null,
+    createdBy: maya.uid,
+    lastEditedAt: null,
+    lastEditedBy: null,
+  };
+  await sale
+    .collection('bundles')
+    .doc(CAT_BUNDLE_ID)
+    .set({
+      ...bundleBase,
+      id: CAT_BUNDLE_ID,
+      name: 'Cat stuff',
+      itemIds: [
+        'seed-go-cat-tree',
+        'seed-go-cat-carrier',
+        'seed-go-litter-box',
+      ],
+      priceCents: 6700,
+      history: [
+        {
+          ...emptyChange,
+          kind: 'CREATE',
+          byUid: maya.uid,
+          at: context.now - 2 * DAY_MS,
+          priceCents: 6700,
+        },
+      ],
+      createdAt: context.now - 2 * DAY_MS,
+    });
+  // The bookshelf sold on its own, so the bundle's price dropped by its $40 asking price.
+  await sale
+    .collection('bundles')
+    .doc(LIVING_ROOM_BUNDLE_ID)
+    .set({
+      ...bundleBase,
+      id: LIVING_ROOM_BUNDLE_ID,
+      name: 'Living room extras',
+      itemIds: [
+        'seed-go-floor-lamp',
+        'seed-go-plant-stand',
+        'seed-go-bookshelf',
+      ],
+      priceCents: 3000,
+      history: [
+        {
+          ...emptyChange,
+          kind: 'CREATE',
+          byUid: maya.uid,
+          at: context.now - 4 * DAY_MS,
+          priceCents: 7000,
+        },
+        {
+          kind: 'THING_LEFT',
+          byUid: maya.uid,
+          at: context.now - 3 * DAY_MS,
+          itemId: 'seed-go-bookshelf',
+          itemStatus: 'SOLD',
+          priceCents: 3000,
+          fromPriceCents: 7000,
+        },
+      ],
+      createdAt: context.now - 4 * DAY_MS,
+    });
+
   const sofa = { itemId: 'seed-go-gray-sofa', itemTitle: 'Gray sofa' };
   const inquiries: SeedInquiry[] = [
     {
@@ -764,6 +932,7 @@ export async function seedGoingOnce(context: SeedContext): Promise<SeedResult> {
       name: 'Priya',
       contact: '2065550142',
       message: 'Could I come see it Thursday after 6?',
+      pickupDays: [day(10), day(11)],
       sentAt: context.now - 2 * HOUR_MS,
     },
     {
@@ -771,6 +940,7 @@ export async function seedGoingOnce(context: SeedContext): Promise<SeedResult> {
       name: 'Dan',
       contact: 'dan.w@example.com',
       message: 'Hi! Is the Gray sofa still available?',
+      pickupDays: [day(12), day(14), day(36)],
       sentAt: context.now - 3 * HOUR_MS,
     },
     {
@@ -779,6 +949,7 @@ export async function seedGoingOnce(context: SeedContext): Promise<SeedResult> {
       name: 'Marcus',
       contact: 'marcus.l@example.com',
       message: 'What size is the frame?',
+      pickupDays: [day(10), day(11), day(12)],
       sentAt: context.now - 4 * HOUR_MS,
     },
     {
@@ -836,11 +1007,14 @@ export async function seedGoingOnce(context: SeedContext): Promise<SeedResult> {
     },
     {
       ...sofa,
-      name: 'Alex',
-      contact: 'alex.m@example.com',
+      name: 'Morgan',
+      contact: 'morgan.m@example.com',
       message:
         "Hi! I saw the sofa on your page and I'm really interested. I'm moving into a third-floor walk-up on Saturday, so before I make the trip I wanted to ask a few things. First, how deep is the seat? My doorway is narrow and I'd like to be sure it fits through, and the stairwell turns twice. Second, does it come apart at all, like legs that unscrew or a back that lifts off?\n\nI have a friend with a pickup truck who can help me carry it, so I can come any evening this week after 6, or Sunday afternoon if that suits you better. I'd bring cash, or send it with Venmo ahead of time if you would rather hold it for me until then.\n\nOne more thing: are there any pets or smoke in the home? I'm allergic to cat hair, so a quick honest answer would help me a lot. Thanks so much, and sorry for all the questions!",
       sentAt: context.now - 5 * HOUR_MS,
+      pickupDays: [],
+      needsAnotherDay: true,
+      anotherDayNote: 'Weekday evenings after 6',
     },
   ];
   await Promise.all(
@@ -873,6 +1047,6 @@ export async function seedGoingOnce(context: SeedContext): Promise<SeedResult> {
 
   return {
     ...EMPTY_SEED_RESULT,
-    firestoreDocuments: 3 + SEED_THINGS.length + 9 + finishedDocuments,
+    firestoreDocuments: 3 + SEED_THINGS.length + 2 + 9 + finishedDocuments,
   };
 }

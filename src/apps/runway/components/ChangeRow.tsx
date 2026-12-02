@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, type ComponentProps } from 'react';
 import { ChevronRight, FileText, Undo2 } from 'lucide-react';
 
 import { Button } from '@moondreamsdev/dreamer-ui/components';
@@ -10,6 +10,7 @@ import FormSheet from '@/components/FormSheet';
 import InlineNotice from '@/components/InlineNotice';
 import ValuesEyeButton from '@/components/ValuesEyeButton';
 import ActionChips from '@/components/ActionChips';
+import ItemRow from '@apps/runway/components/ItemRow';
 import {
   formatDateOrdinalUTC,
   formatDateOrdinal,
@@ -17,6 +18,7 @@ import {
 } from '@/utils/formatUtils';
 import { formatCents } from '@/utils/moneyUtils';
 import { describeCostGivesBack } from '@apps/runway/utils/changeText';
+import { readPurchaseChange } from '@apps/runway/utils/purchaseText';
 import { MaskedText } from '@apps/runway/components/MaskedText';
 import {
   CHANGE_KIND_LABELS,
@@ -43,6 +45,10 @@ interface ChangeRowProps {
   onOpenRecord: (dayKey: string) => void;
   /** The ids of moves of money that a later entry in the log took back. */
   undoneMoveIds?: ReadonlySet<string>;
+  /** The item whose history this is, so a purchase row doesn't repeat that it went there. */
+  itemName?: string | null;
+  /** Draws a move as a money row (its amount and what the item held after) that opens the same Take back sheet. */
+  moneyRow?: Omit<ComponentProps<typeof ItemRow>, 'onOpen'> | null;
 }
 
 /** One entry of the change log: when it was made, what it was, the day it starts from and the person's reason. */
@@ -51,6 +57,8 @@ function ChangeRow({
   confirmedDayKey,
   onOpenRecord,
   undoneMoveIds,
+  itemName = null,
+  moneyRow = null,
 }: ChangeRowProps) {
   const { confirm } = useActionModal();
   const mask = useMaskedText();
@@ -118,6 +126,57 @@ function ChangeRow({
     });
     if (isConfirmed) await undoMove(move);
   };
+  const sheet = isOpen && move !== null && (
+    <FormSheet
+      isOpen
+      isDrawerWhenShort
+      onClose={() => setIsOpen(false)}
+      title={
+        move?.bill || move?.cost
+          ? PAID_HISTORY_WORDS.title
+          : MOVE_WORDS.moveTitle
+      }
+      actions={<ValuesEyeButton />}
+    >
+      <div className='space-y-4 pb-4'>
+        <p className='text-sm break-words'>
+          <MaskedText>{change.summary}</MaskedText>
+        </p>
+        {takeBackBlock === null ? (
+          <ActionGroup>
+            <ActionRow
+              isGrouped
+              isDestructive
+              icon={<Undo2 />}
+              label={words.undoThis}
+              onClick={() => {
+                setIsOpen(false);
+                void takeBack();
+              }}
+            />
+          </ActionGroup>
+        ) : (
+          <p className='text-muted-foreground text-sm'>{mask(takeBackBlock)}</p>
+        )}
+      </div>
+    </FormSheet>
+  );
+  if (moneyRow !== null) {
+    return (
+      <>
+        <ItemRow
+          {...moneyRow}
+          detail={
+            change.note
+              ? `${moneyRow.detail ?? ''} · ${change.note}`
+              : moneyRow.detail
+          }
+          onOpen={canUndo ? () => setIsOpen(true) : undefined}
+        />
+        {sheet}
+      </>
+    );
+  }
   const headTop = (
     <div className='flex flex-wrap items-center gap-x-2 gap-y-1'>
       {change.kind !== 'planChange' && (
@@ -136,7 +195,44 @@ function ChangeRow({
       )}
     </div>
   );
-  const headText = change.isUnreadable ? (
+  const purchase =
+    change.kind === 'purchaseChange' && !change.isUnreadable
+      ? readPurchaseChange(change.summary)
+      : null;
+  const purchaseFacts =
+    purchase === null
+      ? ''
+      : [
+          purchase.date,
+          itemName !== null && purchase.action === `Sent to ${itemName}`
+            ? null
+            : purchase.action,
+          purchase.rule === null ? null : 'By your rule',
+        ]
+          .filter(Boolean)
+          .join(' · ');
+  const headText = purchase ? (
+    <div className='space-y-0.5'>
+      <div className='flex items-baseline justify-between gap-3'>
+        <p className='min-w-0 text-[15px] font-medium break-words'>
+          {purchase.title}
+        </p>
+        {purchase.amount && (
+          <p className='shrink-0 text-[15px] font-semibold whitespace-nowrap tabular-nums'>
+            <MaskedText>{purchase.amount}</MaskedText>
+          </p>
+        )}
+      </div>
+      <p className='text-muted-foreground text-sm break-words'>
+        <MaskedText>{purchaseFacts}</MaskedText>
+      </p>
+      {purchase.extra && (
+        <p className='text-muted-foreground text-sm break-words'>
+          <MaskedText>{purchase.extra}</MaskedText>
+        </p>
+      )}
+    </div>
+  ) : change.isUnreadable ? (
     <InlineNotice tone='info'>
       This entry could not be opened on this device.
     </InlineNotice>
@@ -191,43 +287,7 @@ function ChangeRow({
           ]}
         />
       )}
-      {isOpen && move !== null && (
-        <FormSheet
-          isOpen
-          isDrawerWhenShort
-          onClose={() => setIsOpen(false)}
-          title={
-            move?.bill || move?.cost
-              ? PAID_HISTORY_WORDS.title
-              : MOVE_WORDS.moveTitle
-          }
-          actions={<ValuesEyeButton />}
-        >
-          <div className='space-y-4 pb-4'>
-            <p className='text-sm break-words'>
-              <MaskedText>{change.summary}</MaskedText>
-            </p>
-            {takeBackBlock === null ? (
-              <ActionGroup>
-                <ActionRow
-                  isGrouped
-                  isDestructive
-                  icon={<Undo2 />}
-                  label={words.undoThis}
-                  onClick={() => {
-                    setIsOpen(false);
-                    void takeBack();
-                  }}
-                />
-              </ActionGroup>
-            ) : (
-              <p className='text-muted-foreground text-sm'>
-                {mask(takeBackBlock)}
-              </p>
-            )}
-          </div>
-        </FormSheet>
-      )}
+      {sheet}
     </li>
   );
 }

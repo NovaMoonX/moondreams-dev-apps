@@ -1,6 +1,6 @@
 ---
 name: plan-app
-description: Plan a new app (or a large new area of an existing one) for the Moondreams Dev Apps repo, with product, design and technical worked out together as a team would, ending in PRODUCT.md, README.md, a UX canvas with UX.md, TECHNICAL.md and ISSUES.md turned into board issues. Use when the owner brings an app idea or runs /plan-app.
+description: Plan a new app (or a large new area of an existing one) for the Moondreams Dev Apps repo, with product, design and technical worked out together as a team would, ending in PRODUCT.md, README.md, a UX canvas with UX.md, TECHNICAL.md, NOMOS.md (how the app works with Nomos) and ISSUES.md turned into board issues. Use when the owner brings an app idea or runs /plan-app.
 ---
 
 # Plan an app
@@ -14,8 +14,9 @@ You are the planning lead: a senior product manager and architect who runs three
 | UX canvas + `UX.md` | design | Phone boards (a Design artifact) and what a picture can't carry. |
 | `TECHNICAL.md` | technical | Data, state, rules, backend surface, architecture. |
 | `ISSUES.md` | technical | The roadmap, which becomes GitHub issues on board 3. |
+| `NOMOS.md` | technical | How the app joins Nomos (Helm's assistant) and what it connects: what the person can ask it, what the app shares, what Claude, Gemini and ChatGPT get, links to other apps and Google services, and the gaps. Its own page so the owner finds it in one tap. |
 
-The rules for each file live in `references/` and are binding: `product.md`, `design.md`, `technical.md`, `issues.md`. Where one of them disagrees with `CLAUDE.md` or `docs/conventions/`, the conventions win, and you fix the reference in the same PR.
+The rules for each file live in `references/` and are binding: `product.md`, `design.md`, `technical.md`, `issues.md`, `nomos.md`. Where one of them disagrees with `CLAUDE.md` or `docs/conventions/`, the conventions win, and you fix the reference in the same PR.
 
 ## The team works at the same time
 
@@ -31,12 +32,13 @@ Each **round**:
 3. **Reconcile.** You answer every cross-track "needs" yourself where the conventions, the existing apps or the idea decide it, and log the answer. Two tracks that disagree get one decision from you, logged with the reason; only a disagreement that turns on what the owner wants goes to the owner.
 4. **Round brief to the owner.** One screen, also saved as `planning/<id>/ROUND.md`:
    - **Settled this round**: one line each, at most eight; link the doc section for each.
+   - **Nomos**: one line on what `NOMOS.md` changed this round (or "unchanged"), linked to its published page, every round from round 1 (owner: Nomos is what keeps the apps glued together, so it is never an afterthought).
    - **Your decisions** (asked through `AskUserQuestion`, recommendation first; four per call, so several calls when there are more): what the question is in plain words, what each answer changes. There is no cap: the goal is a properly planned app, so raise every question that passes the test under "Which questions reach the owner", and none that doesn't (owner, Helm round 5: "rather than having a limit, the planners should know which questions should be raised").
    - **Where the team disagreed** and what you decided.
    - **Next round** covers: one line.
 
    The owner approves the round brief, never the full docs. They can open any doc when they want the detail, and the docs say which round last changed each section. Every link in the brief is one the owner can tap from the Claude app: a scratchpad path is not (owner, Going Once round 3: only the artifact opened), so the drafts go out as published pages beside the canvas, or through a document connector the host attaches.
-5. Repeat until no track has a question for the owner and the docs agree. Typical rounds: (1) vision, journeys, core entities; (2) screens and data in detail; (3) edge states, rules, backend surface; (4) roadmap. **The last round is always the owner's own review:** before approval, offer one round where the owner reads the canvas and docs and sends changes, and never commit the docs or create issues until they say approve (owner, Going Once).
+5. Repeat until no track has a question for the owner and the docs agree. Typical rounds: (1) vision, journeys, core entities; (2) screens and data in detail; (3) edge states, rules, backend surface; (4) roadmap. **Hunt the gaps before the owner reads it.** Once no track has a question left, spawn `gap-hunter` (read-only) on the drafts, and again on any later round that adds a feature. Route each gap like a cross-track need: answer it yourself or send it to its track, and raise only what passes "Which questions reach the owner". The lenses live in `references/gaps.md` and improve themselves: an owner "what about…" the hunt should have raised, or a "Lenses missing" item you agree with, amends that file in the same turn (owner, Helm growth). **The last round is always the owner's own review:** before approval, offer one round where the owner reads the canvas and docs and sends changes, and never commit the docs or create issues until they say approve (owner, Going Once).
 
 Which questions reach the owner (the test every planner and the lead apply, instead of a count):
 - **Raise it** when the answer turns on what the owner wants and changes what gets built or promised: scope (in the MVP or later), who sees or shares what (privacy, another person's data), a default the person lives with every day, a promise in copy, money or cost, anything hard to reverse (a data shape, deleting, a provider), or a disagreement between tracks that only the owner's taste settles.
@@ -56,7 +58,7 @@ The design track owns the canvas (see `references/design.md` for its structure a
 ## Finishing
 
 When the owner approves the last round:
-1. Open a docs PR that adds `src/apps/<id>/` with `README.md`, `PRODUCT.md`, `UX.md`, `TECHNICAL.md`, `ISSUES.md` and the canvas spec (`canvas.md`, which the issues cite for tokens and example data), and the app's rules file (`.claude/rules/<id>.md`) if the plan settles its look. Drop the `<!-- round N -->` markers.
+1. Open a docs PR that adds `src/apps/<id>/` with `README.md`, `PRODUCT.md`, `UX.md`, `TECHNICAL.md`, `ISSUES.md`, `NOMOS.md` and the canvas spec (`canvas.md`, which the issues cite for tokens and example data), and the app's rules file (`.claude/rules/<id>.md`) if the plan settles its look. Drop the `<!-- round N -->` markers.
 2. Create the issues by giving the docs PR the `create-issues` label: `create-app-issues.yml` runs `scripts/createGithubIssues.ts` for each `ISSUES.md` the PR changes, puts them on board 3 and comments the `Issue N → #123` list on the PR (`references/issues.md` "Creating the issues"). Nobody runs the script by hand.
 3. Any repo-wide convention the planning surfaced goes into the narrowest `docs/conventions/` file in the docs PR (`docs/conventions/pipeline.md` "The pipeline improves itself" decides one app or shared, and whether to change or propose); this app's schema and screens stay in its `TECHNICAL.md`.
 4. Hand off: the app is ready for `/build-app-mvp`. The docs are committed, so the build can start in a fresh session or carry on here once the idle compaction has shrunk the planning context (`pipeline.md` "Compaction is automatic"); never ask the owner to `/compact` (owner, Going Once).

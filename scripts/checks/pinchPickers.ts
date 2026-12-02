@@ -23,10 +23,13 @@ import {
 const line = (ingredientId: string) => ({
   id: `line-${ingredientId}`,
   ingredientId,
+  freeText: null,
   amount: 1,
   unit: 'EACH' as const,
+  amountText: null,
   note: null,
   group: null,
+  adaptedFrom: null,
 });
 const recipe = (
   id: string,
@@ -43,10 +46,14 @@ const item = (
 ): ShoppingItem => ({
   id: `${ingredientId}__EACH`,
   ingredientId,
+  freeText: null,
+  shopSection: null,
   amount: 1,
   unit: 'EACH',
   isChecked: false,
   sources: [],
+  note: null,
+  amountText: null,
   pantryAddedAt: null,
   createdAt: 1000,
   updatedAt: 1000,

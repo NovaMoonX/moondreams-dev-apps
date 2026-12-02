@@ -9,9 +9,14 @@ import type {
   Cook,
   NoteKind,
   RecipeNote,
+  RecipeNoteBy,
   RecipeSnapshot,
 } from '@apps/pinch/types';
-import { isContentTweak } from '@apps/pinch/utils/recipeChanges';
+import {
+  getRecipeSnapshot,
+  isContentTweak,
+  type RecipeContent,
+} from '@apps/pinch/utils/recipeChanges';
 
 export interface NoteSummary {
   count: number;
@@ -42,10 +47,9 @@ export const getNoteSummaries = (notes: RecipeNote[]) => {
     const known = summaries.get(note.recipeId);
     summaries.set(note.recipeId, {
       count: (known?.count ?? 0) + 1,
-      lastTweakAt:
-        isContentTweak(note)
-          ? Math.max(known?.lastTweakAt ?? -Infinity, note.createdAt)
-          : (known?.lastTweakAt ?? null),
+      lastTweakAt: isContentTweak(note)
+        ? Math.max(known?.lastTweakAt ?? -Infinity, note.createdAt)
+        : (known?.lastTweakAt ?? null),
     });
     return summaries;
   }, new Map<string, NoteSummary>());
@@ -76,7 +80,10 @@ export const getNoteSummary = (
 
 const getSummaryBody = (note: RecipeNote, squash: (text: string) => string) => {
   if (note.kind === 'TWEAK') {
-    return [(note.changes ?? []).map(squash).join('; '), squash(note.text ?? '')]
+    return [
+      (note.changes ?? []).map(squash).join('; '),
+      squash(note.text ?? ''),
+    ]
       .filter(Boolean)
       .join('. ');
   }
@@ -112,6 +119,9 @@ export const getOutsideTweak = (input: {
   stepText: null,
   reason: null,
   previous: null,
+  resolvedAt: null,
+  resolvedBy: null,
+  by: { kind: 'you', name: null },
   createdAt: input.now,
   updatedAt: input.now,
 });
@@ -136,6 +146,9 @@ export const getMissingNoteFields = (existing: object) => ({
   ...('stepText' in existing ? {} : { stepText: null }),
   ...('reason' in existing ? {} : { reason: null }),
   ...('previous' in existing ? {} : { previous: null }),
+  ...('by' in existing ? {} : { by: null }),
+  ...('resolvedAt' in existing ? {} : { resolvedAt: null }),
+  ...('resolvedBy' in existing ? {} : { resolvedBy: null }),
 });
 
 const getLatestTweaks = (notes: RecipeNote[]) => {
@@ -198,21 +211,124 @@ export const planTweakUndo = (
   const result: TweakUndoPlan =
     previous === null
       ? refuse('There is nothing to put back.')
-      : { kind: 'REVERT', fields: previous };
+      : { kind: 'REVERT', fields: getRestoreFields(previous) };
 
   return result;
 };
 
-/** Whether edits to a recipe are recorded as a tweak: the recipe has been cooked, both lists have loaded without error and the journal has room. */
+const getRestoreFields = (previous: RecipeSnapshot): RecipeSnapshot => ({
+  ...previous,
+  stepSections: previous.stepSections ?? [],
+  ingredients: previous.ingredients.map((line) => ({
+    ...line,
+    freeText: line.freeText ?? null,
+    amountText: line.amountText ?? null,
+  })),
+});
+
+export type GoBackPlan =
+  | { kind: 'RESTORE'; fields: RecipeSnapshot; entry: RecipeNote }
+  | { kind: 'REFUSE'; message: string };
+
+/** What going back to before a recorded change does to the recipe as the server has it now: the recipe takes that entry's snapshot and a new, undoable entry records it, or nothing is written and the sentence says why. `seenUpdatedAt` is the recipe's date as the person's screen showed it, so a save made elsewhere since refuses. */
+export const planGoBack = (input: {
+  recipe: (RecipeContent & { id: string; updatedAt: number }) | null;
+  target: RecipeNote | null;
+  seenUpdatedAt: number;
+  newId: string;
+  dayLabel: string;
+  now: number;
+}): GoBackPlan => {
+  const { recipe, target } = input;
+  if (recipe === null)
+    return {
+      kind: 'REFUSE',
+      message: 'This recipe is gone, so there is nothing to go back to.',
+    };
+  if (target === null || target.kind !== 'TWEAK') {
+    return {
+      kind: 'REFUSE',
+      message: 'That change was removed. Close this and look again.',
+    };
+  }
+  if (target.previous == null) {
+    return {
+      kind: 'REFUSE',
+      message:
+        "This change was saved before going back existed, so it can't be put back.",
+    };
+  }
+  if (recipe.updatedAt !== input.seenUpdatedAt) {
+    return {
+      kind: 'REFUSE',
+      message:
+        'The recipe was saved again while this was open, so going back would lose that. Close this and look again.',
+    };
+  }
+
+  return {
+    kind: 'RESTORE',
+    fields: getRestoreFields(target.previous),
+    entry: {
+      id: input.newId,
+      recipeId: recipe.id,
+      kind: 'TWEAK',
+      text: null,
+      changes: [`Went back to before the ${input.dayLabel} change`],
+      cookId: null,
+      stepIndex: null,
+      stepText: null,
+      reason: null,
+      previous: getRecipeSnapshot(recipe),
+      resolvedAt: null,
+      resolvedBy: null,
+      by: { kind: 'you', name: null },
+      createdAt: input.now,
+      updatedAt: input.now,
+    },
+  };
+};
+
+/** An instant as "Nov 24, 6:28 PM" in the viewer's time zone, with the year only when it isn't this one. */
+export const formatChangeWhen = (at: number) =>
+  new Date(at).toLocaleString(undefined, {
+    ...(new Date(at).getFullYear() === new Date().getFullYear()
+      ? {}
+      : { year: 'numeric' }),
+    month: 'short',
+    day: 'numeric',
+    hour: 'numeric',
+    minute: '2-digit',
+  });
+
+/** "You", "Gemini, through Helm", or the assistant's own name for Nomos. An entry with no `by` is the person's. */
+export const getChangeWho = (note: Pick<RecipeNote, 'by'>) => {
+  const by = note.by ?? null;
+  if (by === null || by.kind === 'you') return 'You';
+  if (by.kind === 'assistant')
+    return `${by.name ?? 'An assistant'}, through Helm`;
+  return by.name ?? "Helm's assistant";
+};
+
+/** The assistant's own name for a row that says "From Gemini"; null when the person made it. */
+export const getMadeByName = (by: RecipeNoteBy | null | undefined) =>
+  by == null || by.kind === 'you'
+    ? null
+    : (by.name ??
+      (by.kind === 'assistant' ? 'An assistant' : "Helm's assistant"));
+
+/** "You · Nov 24, 6:28 PM", "Gemini, through Helm · …", or the assistant's own name for Nomos. */
+export const getChangeByLine = (
+  note: RecipeNote,
+  formatWhen: (at: number) => string,
+) => `${getChangeWho(note)} · ${formatWhen(note.createdAt)}`;
+
+/** Whether edits to a recipe are recorded as a tweak: the notes have loaded without error and the journal has room. */
 export const getTweakTracking = (state: {
-  isCooksReady: boolean;
   isNotesReady: boolean;
-  cookCount: number;
   noteCount: number;
 }): TweakTracking => {
-  if (!state.isCooksReady || !state.isNotesReady || state.cookCount === 0) {
-    return 'off';
-  }
+  if (!state.isNotesReady) return 'off';
   return isNoteHistoryFull(state.noteCount) ? 'full' : 'on';
 };
 
@@ -300,9 +416,7 @@ export const resolveNoteStep = (
   if (steps[index] !== undefined && readsAs(steps[index], text)) {
     return index;
   }
-  const moved = steps.flatMap((step, at) =>
-    readsAs(step, text) ? [at] : [],
-  );
+  const moved = steps.flatMap((step, at) => (readsAs(step, text) ? [at] : []));
   if (moved.length === 0) return null;
   // Two steps can read the same ("Stir."): the one nearest where the entry was written, the later one when both are, since a step is added more often than taken out.
   return moved.reduce((nearest, at) =>
@@ -324,7 +438,64 @@ const KIND_RANK: Record<NoteKind, number> = {
 };
 
 /** The entries a person writes to be read while cooking (never a tweak), in the order they show: tips, planned changes, then notes, each newest first. */
-export const isStepEntry = (note: RecipeNote) => note.kind !== 'TWEAK';
+export const isStepEntry = (note: RecipeNote) =>
+  note.kind !== 'TWEAK' && !isDoneChange(note);
+
+/** A CHANGE the person still means to make. */
+export const isOpenChange = (note: RecipeNote) =>
+  note.kind === 'CHANGE' && (note.resolvedAt ?? null) === null;
+
+/** A CHANGE the person marked done, by an edit or on its own. */
+export const isDoneChange = (note: RecipeNote) =>
+  note.kind === 'CHANGE' && (note.resolvedAt ?? null) !== null;
+
+/** The planned changes an edit took care of, oldest first. */
+export const getChangesDoneBy = (notes: RecipeNote[], tweakId: string) =>
+  notes
+    .filter((note) => isDoneChange(note) && note.resolvedBy === tweakId)
+    .sort((a, b) => a.createdAt - b.createdAt);
+
+/** The edits that could have taken care of a change: the recipe's recorded edits since it was written, newest first, at most `limit`. */
+export const getResolveCandidates = (
+  notes: RecipeNote[],
+  change: RecipeNote,
+  limit: number,
+) =>
+  notes
+    .filter(
+      (note) =>
+        note.kind === 'TWEAK' &&
+        note.recipeId === change.recipeId &&
+        note.createdAt >= change.createdAt,
+    )
+    .sort(byNewest)
+    .slice(0, limit);
+
+/** Entries with no cook (or a cook that is gone) written in the day after this cook and before the recipe's next one: most likely written about it, so its page offers to link them. */
+export const getUnlinkedNearCook = (
+  notes: RecipeNote[],
+  cook: Pick<Cook, 'id' | 'recipeId' | 'cookedAt'>,
+  cooks: Pick<Cook, 'id' | 'recipeId' | 'cookedAt'>[],
+  windowMs: number,
+) => {
+  const cookIds = new Set(cooks.map((entry) => entry.id));
+  const nextAt = cooks
+    .filter(
+      (entry) =>
+        entry.recipeId === cook.recipeId && entry.cookedAt > cook.cookedAt,
+    )
+    .reduce((soonest, entry) => Math.min(soonest, entry.cookedAt), Infinity);
+  const endAt = Math.min(cook.cookedAt + windowMs, nextAt);
+
+  return notes.filter(
+    (note) =>
+      note.recipeId === cook.recipeId &&
+      note.kind !== 'TWEAK' &&
+      (note.cookId == null || !cookIds.has(note.cookId)) &&
+      note.createdAt >= cook.cookedAt &&
+      note.createdAt < endAt,
+  );
+};
 
 export const sortStepEntries = (notes: RecipeNote[]) =>
   [...notes]
@@ -379,9 +550,12 @@ export const getLastTimeNote = (notes: RecipeNote[], steps: string[]) =>
 export const getJoinedChangeReason = (changes: RecipeNote[]) => {
   const reasons = changes
     .map((change) => squashText(change.reason ?? '').replace(/[.!?]+$/, ''))
-    .filter((reason, index, all) => reason !== '' && all.indexOf(reason) === index);
+    .filter(
+      (reason, index, all) => reason !== '' && all.indexOf(reason) === index,
+    );
   const joined = reasons.join('. ');
-  const result = joined === '' ? null : clipAtWord(joined, MAX_RECIPE_NOTE_LENGTH);
+  const result =
+    joined === '' ? null : clipAtWord(joined, MAX_RECIPE_NOTE_LENGTH);
 
   return result;
 };
@@ -402,7 +576,10 @@ export const getSpokenEntries = (
   if (wanted.length === 0) return null;
 
   const sentences = wanted.map((entry) => {
-    const text = clipAtWord(squashText(entry.text ?? ''), MAX_SPOKEN_NOTE_CHARS);
+    const text = clipAtWord(
+      squashText(entry.text ?? ''),
+      MAX_SPOKEN_NOTE_CHARS,
+    );
     const end = (value: string) => (/[.!?]$/.test(value) ? value : `${value}.`);
     if (entry.kind === 'TIP') return `Tip: ${end(text)}`;
     if (entry.kind === 'CHANGE') {

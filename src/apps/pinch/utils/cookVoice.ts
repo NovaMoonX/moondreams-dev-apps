@@ -1,5 +1,14 @@
+import {
+  type HeardCountSoundAlikes,
+  readHeardCount,
+} from '@/lib/speech/heardCount';
 import { toPlainText } from '@/lib/speech/speechText';
 import { findDurations, formatDuration } from '@/utils/durationUtils';
+import {
+  MEASURE_KIND,
+  type MeasureUnit,
+  readMeasureUnitWord,
+} from '@/utils/measureUtils';
 import { createOptionMatcher } from '@/utils/optionMatchUtils';
 import {
   MAX_COOK_DICTATION_CHARS,
@@ -128,6 +137,8 @@ export const stepCookReading = (
   };
 };
 
+export type CookScrollTo = 'DOWN' | 'UP' | 'TOP' | 'BOTTOM';
+
 export type CookCommand =
   | { kind: 'NEXT' }
   | { kind: 'BACK' }
@@ -147,8 +158,20 @@ export type CookCommand =
   | { kind: 'TIME_LEFT'; target: CookTimerTarget }
   | { kind: 'TIMER_ANSWER'; answer: CookTimerAnswer }
   | { kind: 'AMOUNT'; query: string; lineIds: string[] }
+  /** "How much butter in grams": the lines the words found (none when the recipe has no such ingredient) in the unit asked for. */
+  | { kind: 'CONVERT'; query: string; lineIds: string[]; unit: MeasureUnit }
+  /** "What's 200 ml in cups": a plain conversion with no ingredient. */
+  | {
+      kind: 'CONVERT_AMOUNT';
+      amount: number;
+      from: MeasureUnit;
+      to: MeasureUnit;
+    }
   | { kind: 'SWITCH_RECIPE'; recipeId: string | null; candidates: string[] }
   | { kind: 'CYCLE_RECIPE'; direction: 1 | -1 }
+  | { kind: 'SET_SERVINGS'; change: CookServingsChange; recipeId?: string }
+  | { kind: 'DISH_ANSWER'; recipeId: string }
+  | { kind: 'TELL_SERVINGS' }
   | { kind: 'READ_TIPS' }
   | { kind: 'READ_NOTES' }
   | { kind: 'READ_CHANGES' }
@@ -158,9 +181,28 @@ export type CookCommand =
   /** The words said after "add a tip": heard only while that question waits. */
   | { kind: 'DICTATION'; text: string }
   | { kind: 'UNDO_ENTRY' }
+  | { kind: 'START_COOKING' }
+  | { kind: 'GOT_INGREDIENT'; queries: string[]; isOut: boolean }
+  /** "I've got everything for the cornbread": every line of one part or dish on the gather screen. */
+  | { kind: 'GOT_GROUP'; group: string; isOut: boolean }
+  /** "I added the flour": ticks what the shown step uses as put in, apart from the gather screen's got-out ticks. */
+  | { kind: 'MARK_ADDED'; queries: string[]; isAdded: boolean }
+  | { kind: 'MARK_ALL_ADDED' }
+  | { kind: 'SCROLL'; to: CookScrollTo }
+  | { kind: 'TICK_ALL' }
+  | { kind: 'UNTICK_ALL' }
+  | { kind: 'READ_LEFT' }
+  | { kind: 'READ_TOOLS' }
+  | { kind: 'SET_GATHER_LAYOUT'; layout: 'ALL' | 'PARTS' }
   | { kind: 'STOP_LISTENING' };
 
 /** A timer as a spoken name can reach it: every name it goes by (its step's first words, a kitchen timer's name, its recipe) and its length as the card shows it ("10 min"). */
+/** A spoken change to the servings being made: a number, servings added (negative takes away) or a multiple. */
+export type CookServingsChange =
+  | { kind: 'TO'; servings: number }
+  | { kind: 'BY'; delta: number }
+  | { kind: 'TIMES'; factor: number };
+
 export interface CookVoiceTimer {
   id: string;
   names: string[];
@@ -172,6 +214,7 @@ export type CookVoiceChoice =
   /** `isConfirm`: one timer the app guessed at, waiting for a yes or a no. */
   | { kind: 'TIMER'; timers: CookVoiceTimer[]; isConfirm?: boolean }
   | { kind: 'LENGTH' }
+  | { kind: 'DISH'; dishes: { id: string; title: string }[] }
   /** Waiting for the words of a tip, note or change; the next thing said is written down. */
   | { kind: 'DICTATE'; entryKind: CookEntryKind };
 
@@ -185,6 +228,9 @@ export interface CookVoiceContext {
   timers: CookVoiceTimer[];
   /** The question waiting for an answer, if any; only then does a bare name, "the second one" or "ten minutes" mean something. */
   choice: CookVoiceChoice | null;
+  isGathering?: boolean;
+  /** The steps are on screen with the step's amounts a tap away: only then does "I added the flour" mean anything. */
+  isStepView?: boolean;
 }
 
 type PlainKind =
@@ -201,6 +247,11 @@ type PlainKind =
   | 'READ_CHANGES'
   | 'CLOSE_ENTRIES'
   | 'UNDO_ENTRY'
+  | 'START_COOKING'
+  | 'TICK_ALL'
+  | 'UNTICK_ALL'
+  | 'READ_LEFT'
+  | 'READ_TOOLS'
   | 'FINISH'
   | 'STOP_LISTENING';
 
@@ -220,6 +271,16 @@ const SHOW_VERBS = ['show', 'show me', 'open', 'see'];
 const CLOSE_VERBS = ['close', 'hide'];
 
 // Only what "What to say" shows and plain synonyms of it: an everyday phrase ("go on", "again") is said to people too.
+const GATHER_START_PHRASES = [
+  'im ready',
+  'i am ready',
+  'ready to cook',
+  'im ready to cook',
+  'i am ready to cook',
+  'ready to start cooking',
+  'im ready to start cooking',
+];
+
 const PHRASES: Record<PlainKind, string[]> = {
   NEXT: [
     'next',
@@ -423,6 +484,97 @@ const PHRASES: Record<PlainKind, string[]> = {
     'undo that note',
     'undo that change',
   ],
+  START_COOKING: [
+    'start cooking',
+    'start cooking now',
+    'begin cooking',
+    'start the cooking',
+    ...GATHER_START_PHRASES,
+  ],
+  TICK_ALL: [
+    'got everything',
+    'got it all',
+    'got them all',
+    'got all of it',
+    'i have everything',
+    'i have it all',
+    'i have them all',
+    'ive got everything',
+    'ive got it all',
+    'ive got them all',
+    'we have everything',
+    'weve got everything',
+    'tick all',
+    'tick everything',
+    'tick them all',
+    'tick off all',
+    'tick off everything',
+    'tick off them all',
+    'check all',
+    'check everything',
+    'check off all',
+    'check off everything',
+    'check them all',
+  ],
+  UNTICK_ALL: [
+    'untick everything',
+    'untick all',
+    'untick them all',
+    'uncheck everything',
+    'uncheck all',
+    'uncheck them all',
+    'start over',
+    'clear the ticks',
+    'clear all the ticks',
+    'reset the list',
+    'reset',
+  ],
+  READ_LEFT: [
+    'whats left',
+    'what is left',
+    'what do i still need',
+    'what else do i need',
+    'what do i still have to get',
+    'what else do i have to get',
+    'what am i missing',
+    'read the ingredients',
+    'read ingredients',
+    'read me the ingredients',
+    'read whats left',
+    'read what is left',
+    'read me whats left',
+    'read what i still need',
+  ],
+  READ_TOOLS: [
+    'what do i measure with',
+    'what should i measure with',
+    'what do i need to measure with',
+    'what tools do i need',
+    'what measuring tools do i need',
+    'which tools do i need',
+    'which measuring tools do i need',
+    'which measuring cups',
+    'which measuring cup',
+    'which measuring spoons',
+    'which measuring spoon',
+    'which measuring cups do i need',
+    'which measuring spoons do i need',
+    'which spoons do i need',
+    'which spoons',
+    'which cups do i need',
+    'read the tools',
+    'read tools',
+    'read the measuring tools',
+    'read me the tools',
+    'measuring tools',
+    'the measuring tools',
+    'show the measuring tools',
+    'what equipment do i need',
+    'what equipment',
+    'which equipment do i need',
+    'what equipment does this need',
+    'what tools does this need',
+  ],
   FINISH: [
     'finish',
     'done',
@@ -495,6 +647,78 @@ const CYCLE_PHRASES: Record<string, 1 | -1> = {
   'previous dish': -1,
 };
 
+const SCROLL_PHRASES: Record<string, CookScrollTo> = Object.fromEntries(
+  (
+    [
+      [
+        'DOWN',
+        [
+          'scroll down',
+          'scroll down a bit',
+          'scroll down a little',
+          'scroll down a little bit',
+          'scroll down some',
+          'scroll down more',
+          'scroll down a bit more',
+          'scroll down the list',
+          'scroll down the page',
+          'scroll further down',
+          'scroll the list down',
+          'page down',
+        ],
+      ],
+      [
+        'UP',
+        [
+          'scroll up',
+          'scroll up a bit',
+          'scroll up a little',
+          'scroll up a little bit',
+          'scroll up some',
+          'scroll up more',
+          'scroll up a bit more',
+          'scroll up the list',
+          'scroll up the page',
+          'scroll further up',
+          'scroll the list up',
+          'page up',
+        ],
+      ],
+      [
+        'TOP',
+        [
+          'scroll to the top',
+          'scroll to top',
+          'scroll all the way up',
+          'scroll up to the top',
+          'go to the top',
+          'go to top',
+          'jump to the top',
+          'back to the top',
+          'top of the list',
+          'the top of the list',
+          'top of the page',
+        ],
+      ],
+      [
+        'BOTTOM',
+        [
+          'scroll to the bottom',
+          'scroll to bottom',
+          'scroll all the way down',
+          'scroll down to the bottom',
+          'go to the bottom',
+          'go to bottom',
+          'jump to the bottom',
+          'bottom of the list',
+          'the bottom of the list',
+          'bottom of the page',
+        ],
+      ],
+    ] as const
+  ).flatMap(([to, phrases]) => phrases.map((phrase) => [phrase, to] as const)),
+);
+
 const ADD_PHRASES: Record<string, CookEntryKind> = {
   'add a tip': 'TIP',
   'add tip': 'TIP',
@@ -524,6 +748,54 @@ const SHOW_PHRASES: Record<string, CookEntryKind> = Object.fromEntries(
     ),
   ),
 );
+
+const LAYOUT_PHRASES: Record<string, 'ALL' | 'PARTS'> = Object.fromEntries([
+  ...[
+    'all together',
+    'show them all together',
+    'show all together',
+    'show it all together',
+    'list them all together',
+    'list all together',
+    'combine them',
+    'combine the ingredients',
+    'combine ingredients',
+    'put them together',
+  ].map((phrase) => [phrase, 'ALL'] as const),
+  ...[
+    'by part',
+    'by parts',
+    'buy part',
+    'by dish',
+    'by dishes',
+    'by recipe',
+    'separately',
+    'separate them',
+    'split them up',
+    'split them',
+    'show them by part',
+    'show them by dish',
+    'show them separately',
+    'show by part',
+    'show by dish',
+    'list them by part',
+    'list them by dish',
+  ].map((phrase) => [phrase, 'PARTS'] as const),
+]);
+
+const GATHER_ONLY_KINDS = new Set<PlainKind>([
+  'TICK_ALL',
+  'UNTICK_ALL',
+  'READ_LEFT',
+]);
+const GATHER_ONLY_PHRASES = new Set(GATHER_START_PHRASES);
+const NEEDS_NO_QUESTION_KINDS = new Set<PlainKind>([
+  'START_COOKING',
+  'TICK_ALL',
+  'UNTICK_ALL',
+  'READ_LEFT',
+  'READ_TOOLS',
+]);
 
 const EXACT = new Map<string, PlainKind>(
   (Object.entries(PHRASES) as [PlainKind, string[]][]).flatMap(
@@ -1132,6 +1404,30 @@ const parseTimerAnswer = (
       });
 };
 
+const parseDishAnswer = (
+  text: string,
+  dishes: { id: string; title: string }[],
+): CookCommand | null => {
+  const trimmed = text
+    .split(' ')
+    .filter((word) => !ANSWER_NOISE.has(word))
+    .join(' ');
+  const ordinal =
+    trimmed === 'last'
+      ? dishes.length
+      : (ORDINALS[trimmed] ?? Number(wordsToDigits(trimmed)));
+  const picked =
+    Number.isInteger(ordinal) && ordinal >= 1 && ordinal <= dishes.length
+      ? [dishes[ordinal - 1]]
+      : matchByName(
+          trimmed,
+          dishes.map((dish) => ({ id: dish.id, names: [dish.title] })),
+        );
+  return picked.length === 1
+    ? { kind: 'DISH_ANSWER', recipeId: picked[0].id }
+    : null;
+};
+
 /** What a bare answer means while a question waits: never mind, how long, or which timer. Null for anything else, so ordinary talk is still not a command. */
 const parseChoiceAnswer = (
   text: string,
@@ -1141,6 +1437,7 @@ const parseChoiceAnswer = (
   if (choice === null) return null;
   if (CANCEL_ANSWERS.has(text)) return answer({ kind: 'NEVER_MIND' });
   if (choice.kind === 'DICTATE') return null;
+  if (choice.kind === 'DISH') return parseDishAnswer(text, choice.dishes);
   return choice.kind === 'LENGTH'
     ? parseLengthAnswer(text)
     : parseTimerAnswer(text, choice.timers, choice.isConfirm === true);
@@ -1185,6 +1482,325 @@ const parseAmount = (
   return { kind: 'AMOUNT', query, lineIds };
 };
 
+const lineNameMatcher = createOptionMatcher<CookVoiceContext['lines'][number]>({
+  names: (line) => line.names,
+  foldPlurals: true,
+});
+
+const AMOUNT_WORD = String.raw`(?:\d+(?:\.\d+)?|an?)`;
+const CONVERT_PURE = [
+  new RegExp(
+    String.raw`^(?:what is|whats|convert) (?<n>${AMOUNT_WORD}) (?<from>.+?) (?:in|to|into|in to) (?<to>.+)$`,
+  ),
+  new RegExp(
+    String.raw`^how (?:much|many) (?<to>.+?) (?:is|are|in|are in|is in) (?<n>${AMOUNT_WORD}) (?<from>.+)$`,
+  ),
+];
+const NEED_TAIL = String.raw`(?: do (?:i|we) (?:need|use|add))?`;
+const CONVERT_INGREDIENT = [
+  new RegExp(
+    String.raw`^how (?:much|many) (?<unit>.+?) (?:of|is|are) (?<ing>.+?)${NEED_TAIL}$`,
+  ),
+  new RegExp(
+    String.raw`^how (?:much|many) (?:of )?(?<ing>.+?)${NEED_TAIL} (?:in|as) (?<unit>.+?)${NEED_TAIL}$`,
+  ),
+  /^convert (?:the |my )?(?<ing>.+?) (?:to|into) (?<unit>.+)$/,
+];
+const BARE_CONVERT = /^(?<ing>.+?) in (?<unit>.+)$/;
+const MIN_BARE_UNIT_LETTERS = 3;
+
+const hasConvertLeadIn = (text: string) =>
+  CONVERT_INGREDIENT.some((pattern) => pattern.test(wordsToDigits(text)));
+
+/** Ounces said of a volume are fluid ounces. */
+const toKindOfUnit = (unit: MeasureUnit, from: MeasureUnit): MeasureUnit =>
+  unit === 'OZ' && MEASURE_KIND[from] === 'VOLUME' ? 'FL_OZ' : unit;
+
+/** A fraction said in words becomes the number a conversion reads ("half a cup" is "0.5 cup"). */
+const fractionWordsToDigits = (text: string) =>
+  text
+    .replace(/\b(\d+) and a half\b/g, '$1.5')
+    .replace(/\b(\d+) and a quarter\b/g, '$1.25')
+    .replace(/\b(?:a )?half(?: of)?(?: an?)? (?=[a-z])/g, '0.5 ')
+    .replace(/\b(?:three|3) quarters(?: of)?(?: an?)? (?=[a-z])/g, '0.75 ')
+    .replace(/\b(?:a )?quarter(?: of)?(?: an?)? (?=[a-z])/g, '0.25 ');
+
+const parseConvertAmount = (text: string): CookCommand | null => {
+  const spoken = fractionWordsToDigits(text);
+  const groups = CONVERT_PURE.map(
+    (pattern) => spoken.match(pattern)?.groups,
+  ).find(Boolean);
+  if (!groups) return null;
+  const from = readMeasureUnitWord(groups.from);
+  const to = readMeasureUnitWord(groups.to);
+  const amount = /^an?$/.test(groups.n) ? 1 : Number(groups.n);
+  if (from === null || to === null || !(amount > 0)) return null;
+  return { kind: 'CONVERT_AMOUNT', amount, from, to: toKindOfUnit(to, from) };
+};
+
+const findConvertLines = (query: string, context: CookVoiceContext) => {
+  const words = query.split(' ').filter(Boolean);
+  if (
+    words.length === 0 ||
+    words.length > MAX_QUERY_WORDS ||
+    words.some((word) => QUERY_STOP_WORDS.has(word) || /^\d/.test(word))
+  ) {
+    return null;
+  }
+  const byName = matchByName(query, context.lines);
+  const close = lineNameMatcher.match(query, context.lines);
+  const matches = byName.length > 0 ? byName : close ? [close] : [];
+  const inStep = matches.filter((line) => line.isInStep);
+  return (inStep.length > 0 ? inStep : matches)
+    .slice(0, MAX_AMOUNT_MATCHES)
+    .map((line) => line.id);
+};
+
+/** A conversion that clearly asks for one: a unit word and, unless it is a plain measure, an ingredient. "Butter in grams" alone counts only when the recipe has that ingredient, so ordinary talk never converts. */
+const parseConvert = (
+  text: string,
+  context: CookVoiceContext,
+): CookCommand | null => {
+  const spoken = wordsToDigits(text);
+  const pure = parseConvertAmount(spoken);
+  if (pure) return pure;
+  const asked = CONVERT_INGREDIENT.map(
+    (pattern) => spoken.match(pattern)?.groups,
+  ).find((groups) => groups && readMeasureUnitWord(groups.unit) !== null);
+  const bareMatch = asked ? null : spoken.match(BARE_CONVERT)?.groups;
+  const bare =
+    bareMatch && bareMatch.unit.length >= MIN_BARE_UNIT_LETTERS
+      ? bareMatch
+      : null;
+  const groups = asked ?? bare;
+  const unit = groups ? readMeasureUnitWord(groups.unit) : null;
+  if (!groups || unit === null) return null;
+  const query = cleanQuery(groups.ing);
+  const lineIds = findConvertLines(query, context);
+  if (lineIds === null || (bare && lineIds.length === 0)) return null;
+  return { kind: 'CONVERT', query, lineIds, unit };
+};
+
+/** Words that only ever mean servings, so a count right before one is read loosely ("for servings" is four). */
+const STRICT_NOUN =
+  '(?:servings?|servins?|serving size|servants?|service|portions?|helpings?)';
+/** Words that mean servings only after "make it for", so "four people" or "a plate" on its own never changes a recipe. */
+const LOOSE_NOUN = '(?:people|persons?|plates?)';
+const ANY_NOUN = `(?:${STRICT_NOUN}|${LOOSE_NOUN})`;
+const ONE_SERVING = '(?:a|an|one|1)';
+const EXTRA_SERVING = '(?:another|an extra|one more|1 more)';
+/** Up to five words where a count stands ("twenty four and a half"); `readHeardCount` decides whether they are one. */
+const COUNT_SLOT = String.raw`(?<n>[a-z0-9.]+(?: [a-z0-9.]+){0,4}?)`;
+const SERVINGS_VERB =
+  '(?:make|cook|do|set|change|scale|adjust|update|bump|increase|decrease|reduce|lower|raise)';
+const SERVINGS_OBJECT =
+  '(?: it| this| that| the recipe| recipe| the servings| servings| the serving size| serving size| the portions| portions)?';
+
+type CountPattern = { pattern: RegExp; soundAlikes: HeardCountSoundAlikes };
+
+/** Reads a matched count, refusing "a"/"an" unless a verb asked for it ("make a serving", never a bare "a serving"). */
+const readMatchedCount = (
+  groups: Record<string, string | undefined>,
+  soundAlikes: HeardCountSoundAlikes,
+) => {
+  const n = groups.n;
+  if (n === undefined) return null;
+  if (/^an?$/.test(n) && groups.verb === undefined) return null;
+  const count = readHeardCount(n, soundAlikes);
+  return count !== null && count > 0 ? count : null;
+};
+
+const SET_SERVINGS_PATTERNS: CountPattern[] = [
+  {
+    pattern: new RegExp(
+      String.raw`^(?:(?<verb>${SERVINGS_VERB}|i need|we need|i want|we want|id like|i would like|give me)${SERVINGS_OBJECT}(?: up| down)?(?: to| for| at)? )?(?:enough for )?${COUNT_SLOT} ${STRICT_NOUN}(?: instead)?$`,
+    ),
+    soundAlikes: 'all',
+  },
+  {
+    pattern: new RegExp(
+      String.raw`^(?:${SERVINGS_VERB} )?(?:the )?(?:serving size|servings?|portions?|serves|yield)(?: up| down)? (?:to|at|for) ${COUNT_SLOT}$`,
+    ),
+    soundAlikes: 'all',
+  },
+  {
+    pattern: new RegExp(
+      String.raw`^(?:${SERVINGS_VERB} )?(?:the )?(?:serving size|servings?|portions?|serves|yield)(?: up| down)? ${COUNT_SLOT}$`,
+    ),
+    soundAlikes: 'distinct',
+  },
+  {
+    pattern: new RegExp(
+      String.raw`^(?:make|scale|do) (?:it|this|the recipe|that)(?: up| down)? (?:to|for) ${COUNT_SLOT}$`,
+    ),
+    soundAlikes: 'distinct',
+  },
+  {
+    pattern: new RegExp(String.raw`^scale(?: up| down)? to ${COUNT_SLOT}$`),
+    soundAlikes: 'distinct',
+  },
+  {
+    pattern: new RegExp(
+      String.raw`^(?:(?:make|scale) (?:it |this )?|(?:make )?enough )for ${COUNT_SLOT}(?: ${LOOSE_NOUN})?$`,
+    ),
+    soundAlikes: 'distinct',
+  },
+  {
+    pattern: new RegExp(
+      String.raw`^(?:make (?:it|this) |(?:it|this) should |so it )(?:serve|feed) ${COUNT_SLOT}(?: ${LOOSE_NOUN})?$`,
+    ),
+    soundAlikes: 'distinct',
+  },
+];
+
+const ADD_SERVINGS_PATTERNS: (CountPattern & { sign: 1 | -1 })[] = [
+  {
+    pattern: new RegExp(
+      String.raw`^(?:add ${ONE_SERVING}|(?:(?:add|give me|make|i need|we need) )?${EXTRA_SERVING}|${ONE_SERVING} more) ${STRICT_NOUN}(?: more)?$`,
+    ),
+    soundAlikes: 'all',
+    sign: 1,
+  },
+  {
+    pattern: new RegExp(
+      String.raw`^(?:(?:add|plus|make) )?${COUNT_SLOT} (?:more|extra) ${STRICT_NOUN}$`,
+    ),
+    soundAlikes: 'all',
+    sign: 1,
+  },
+  {
+    pattern: new RegExp(
+      String.raw`^(?:add|plus) ${COUNT_SLOT} ${STRICT_NOUN}(?: more)?$`,
+    ),
+    soundAlikes: 'distinct',
+    sign: 1,
+  },
+  {
+    pattern: new RegExp(
+      String.raw`^(?:increase|raise|bump up|up|add to)(?: the)? ${STRICT_NOUN} by ${COUNT_SLOT}$`,
+    ),
+    soundAlikes: 'distinct',
+    sign: 1,
+  },
+  {
+    pattern: new RegExp(
+      String.raw`^(?:${ONE_SERVING} )?(?:less|fewer) ${STRICT_NOUN}$`,
+    ),
+    soundAlikes: 'all',
+    sign: -1,
+  },
+  {
+    pattern: new RegExp(
+      String.raw`^${COUNT_SLOT} (?:less|fewer) ${STRICT_NOUN}$`,
+    ),
+    soundAlikes: 'all',
+    sign: -1,
+  },
+  {
+    pattern: new RegExp(
+      String.raw`^(?:(?:take away|take off|remove|drop|minus|subtract|cut|lose) ${ONE_SERVING} ${STRICT_NOUN}|take ${ONE_SERVING} ${STRICT_NOUN} (?:off|away))$`,
+    ),
+    soundAlikes: 'all',
+    sign: -1,
+  },
+  {
+    pattern: new RegExp(
+      String.raw`^(?:take away|take off|remove|drop|minus|subtract|cut|lose) ${COUNT_SLOT} ${STRICT_NOUN}$`,
+    ),
+    soundAlikes: 'all',
+    sign: -1,
+  },
+  {
+    pattern: new RegExp(
+      String.raw`^(?:decrease|reduce|lower|cut|drop)(?: the)? ${STRICT_NOUN} by ${COUNT_SLOT}$`,
+    ),
+    soundAlikes: 'distinct',
+    sign: -1,
+  },
+];
+
+const STEP_SERVINGS: Record<string, 1 | -1> = {
+  'more servings': 1,
+  'increase servings': 1,
+  'increase the servings': 1,
+  'raise the servings': 1,
+  'add a serving': 1,
+  'servings up': 1,
+  'fewer servings': -1,
+  'less servings': -1,
+  'decrease servings': -1,
+  'decrease the servings': -1,
+  'reduce servings': -1,
+  'reduce the servings': -1,
+  'lower the servings': -1,
+  'servings down': -1,
+};
+
+const FACTOR_WORDS: Record<string, number> = {
+  double: 2,
+  triple: 3,
+  quadruple: 4,
+  halve: 0.5,
+  half: 0.5,
+};
+/** A multiple names the recipe or follows "make it", so "double it" or "cut it in half" said about an onion never rescales anything. */
+const TIMES_PATTERNS = [
+  /^(?:make )?(?<factor>double|triple|quadruple|halve|half) (?:the recipe|recipe|the servings|servings|the batch|the amounts)$/,
+  /^(?:make )?(?:a )?(?<factor>double|triple|quadruple|half) (?:batch|recipe|the recipe)$/,
+  /^make (?:it|this) (?<factor>double|triple|half)$/,
+  /^make (?<factor>half) (?:a batch|as much)$/,
+];
+const TWICE_PATTERN =
+  /^make (?:it |this )?(?:twice as (?:much|big)|double the amount)$/;
+const HALF_PATTERN =
+  /^(?:cut|make) (?:the recipe|the servings|the batch) in half$/;
+
+const TELL_SERVINGS_PATTERN = new RegExp(
+  String.raw`^(?:how many (?:${ANY_NOUN}|(?:${ANY_NOUN} )?(?:is|are) (?:this|it|that) for|does (?:it|this) (?:make|serve|feed)|people does (?:it|this) (?:serve|feed|make)|am i making|are we making)(?: (?:is (?:it|this|that)|am i making|are we making|does (?:it|this) make|is it set to|are there|right now|now))?|how much does (?:it|this|the recipe) make|whats the yield|whats the serving size|what are the servings|what is the serving size|servings)$`,
+);
+
+/** Servings set, added, taken away, multiplied or asked about. A count only counts beside a servings word or after "make it for", so a bare "six", "four people" or "cook for ten" is never one, and an everyday word heard as a number ("for", "free") only right before a servings word. */
+const parseServings = (text: string): CookCommand | null => {
+  if (TELL_SERVINGS_PATTERN.test(text)) return { kind: 'TELL_SERVINGS' };
+  if (Object.hasOwn(STEP_SERVINGS, text)) {
+    return {
+      kind: 'SET_SERVINGS',
+      change: { kind: 'BY', delta: STEP_SERVINGS[text] },
+    };
+  }
+  const factor = TIMES_PATTERNS.map((pattern) => text.match(pattern)).find(
+    Boolean,
+  )?.groups?.factor;
+  if (factor) {
+    return {
+      kind: 'SET_SERVINGS',
+      change: { kind: 'TIMES', factor: FACTOR_WORDS[factor] },
+    };
+  }
+  if (TWICE_PATTERN.test(text)) {
+    return { kind: 'SET_SERVINGS', change: { kind: 'TIMES', factor: 2 } };
+  }
+  if (HALF_PATTERN.test(text)) {
+    return { kind: 'SET_SERVINGS', change: { kind: 'TIMES', factor: 0.5 } };
+  }
+  const added = ADD_SERVINGS_PATTERNS.map(({ pattern, soundAlikes, sign }) => {
+    const groups = text.match(pattern)?.groups;
+    if (groups === undefined) return text.match(pattern) ? sign : null;
+    const count = readMatchedCount({ ...groups, verb: '' }, soundAlikes);
+    return count === null || !Number.isInteger(count) ? null : sign * count;
+  }).find((delta) => delta !== null);
+  if (typeof added === 'number') {
+    return { kind: 'SET_SERVINGS', change: { kind: 'BY', delta: added } };
+  }
+  const servings = SET_SERVINGS_PATTERNS.map(({ pattern, soundAlikes }) => {
+    const groups = text.match(pattern)?.groups;
+    return groups === undefined ? null : readMatchedCount(groups, soundAlikes);
+  }).find((count) => count !== null);
+  return typeof servings === 'number'
+    ? { kind: 'SET_SERVINGS', change: { kind: 'TO', servings } }
+    : null;
+};
+
 const parseSwitch = (
   text: string,
   context: CookVoiceContext,
@@ -1220,13 +1836,282 @@ const parseDictation = (transcript: string): CookCommand | null => {
   if (plain === '') return null;
   if (CANCEL_ANSWERS.has(plain)) return answer({ kind: 'NEVER_MIND' });
   if (EXACT.get(plain) === 'STOP_LISTENING') return { kind: 'STOP_LISTENING' };
-  if (text.length <= MAX_COOK_DICTATION_CHARS) return { kind: 'DICTATION', text };
+  if (text.length <= MAX_COOK_DICTATION_CHARS)
+    return { kind: 'DICTATION', text };
   const cut = text.slice(0, MAX_COOK_DICTATION_CHARS);
   const space = cut.lastIndexOf(' ');
   return {
     kind: 'DICTATION',
-    text: (space > MAX_COOK_DICTATION_CHARS / 2 ? cut.slice(0, space) : cut).trimEnd(),
+    text: (space > MAX_COOK_DICTATION_CHARS / 2
+      ? cut.slice(0, space)
+      : cut
+    ).trimEnd(),
   };
+};
+
+const LETS_START =
+  /^(?:(?:ok|okay|hey|hi|pepper|pinch|alright|all right|so|um|uh|er|please)\s+)*lets (?<rest>.+?)(?:\s+(?:please|now))?$/;
+const LETS_START_REST = new Set([
+  'cook',
+  'get cooking',
+  'start cooking',
+  'begin cooking',
+]);
+const GATHER_LETS_START_REST = new Set(['start', 'begin']);
+
+const TICK_PATTERNS = [
+  /^(?:(?:i have|we have|ive|weve|i got|we got)(?: got)?|got) (?<query>.+)$/,
+  /^(?:tick(?: off)?|check off|mark off|cross off) (?<query>.+)$/,
+];
+const LOOSE_TICK_PATTERNS = [
+  /^(?<query>.+?) (?:is|are) out$/,
+  /^(?<query>(?:(?:the|my) )?[a-z]+(?: [a-z]+)?s) out$/,
+];
+const UNTICK_PATTERNS = [/^(?:untick|uncheck|unmark|un tick) (?<query>.+)$/];
+const LOOSE_UNTICK_PATTERNS = [
+  /^(?:i )?(?:dont|do not|havent|have not) (?:have|got) (?<query>.+)$/,
+  /^no (?<query>.+?) yet$/,
+  /^put (?<query>.+?) back$/,
+];
+
+const MAX_TICK_QUERY_WORDS = 4;
+
+const readTickQuery = (raw: string | undefined) => {
+  if (!raw) return null;
+  const query = cleanQuery(raw.replace(/^(?:my|any) /, ''));
+  const words = query.split(' ').filter(Boolean);
+  if (
+    words.length === 0 ||
+    words.length > MAX_TICK_QUERY_WORDS ||
+    words.some(
+      (word) =>
+        QUERY_STOP_WORDS.has(word) || ALL_WORDS.has(word) || /^\d/.test(word),
+    )
+  ) {
+    return null;
+  }
+  return query;
+};
+
+const looseLineMatcher = createOptionMatcher<CookVoiceContext['lines'][number]>(
+  { names: (line) => line.names, foldPlurals: true, typos: 'loose' },
+);
+
+const parseGather = (
+  transcript: string,
+  context: CookVoiceContext,
+): CookCommand | null => {
+  const text = normalizeTranscript(transcript.replace(/,/g, ' and '));
+  const isHeld = (query: string) =>
+    matchByName(query, context.lines).length > 0 ||
+    lineNameMatcher.match(query, context.lines) !== null;
+  const isNear = (query: string) =>
+    isHeld(query) || looseLineMatcher.match(query, context.lines) !== null;
+  const readQueries = (raw: string | undefined) => {
+    const whole = readTickQuery(raw);
+    if (whole !== null && isHeld(whole)) return [whole];
+    const parts = (raw ?? '').split(' and ').map(readTickQuery);
+    return parts.every((part) => part !== null)
+      ? Array.from(new Set(parts))
+      : [];
+  };
+  const read = (
+    patterns: RegExp[],
+    isOut: boolean,
+    isLoose: boolean,
+  ): CookCommand | null => {
+    const queries =
+      patterns
+        .map((pattern) => readQueries(text.match(pattern)?.groups?.query))
+        .find((found) => found.length > 0) ?? [];
+    const isHeard = isLoose ? queries.every(isHeld) : queries.some(isNear);
+    return queries.length > 0 && isHeard
+      ? { kind: 'GOT_INGREDIENT', queries, isOut }
+      : null;
+  };
+  return (
+    read(UNTICK_PATTERNS, false, false) ??
+    read(TICK_PATTERNS, true, false) ??
+    read(LOOSE_UNTICK_PATTERNS, false, true) ??
+    read(LOOSE_TICK_PATTERNS, true, true)
+  );
+};
+
+const ADDED_ALL = new Set([
+  'added everything',
+  'i added everything',
+  'ive added everything',
+  'weve added everything',
+  'added it all',
+  'i added it all',
+  'added them all',
+  'i added them all',
+  'added all of it',
+  'all in',
+  'its all in',
+  'everything is in',
+  'everythings in',
+  'mark everything',
+  'mark all',
+  'mark them all',
+  'mark everything as added',
+  'tick off everything',
+  'tick everything',
+  'tick off all',
+  'tick off them all',
+]);
+const ADDED_PATTERNS = [
+  /^(?:(?:i|we) (?:have |just |already )?|ive |weve )?(?:added|put in|threw in) (?<query>.+)$/,
+  /^(?:i|we) (?:just |already )?put (?<query>.+?) in$/,
+  /^(?<query>.+?) (?:is|are) in$/,
+  /^(?<query>(?:(?:the|my) )?[a-z]+(?: [a-z]+)?)s in$/,
+];
+const MARKED_PATTERNS = [
+  /^(?:mark(?: off)?|tick(?: off)?|check off|cross off) (?<query>.+?)(?: as added| added)?$/,
+];
+const UNMARKED_PATTERNS = [/^(?:unmark|untick|uncheck|un tick) (?<query>.+)$/];
+const UNADDED_PATTERNS = [
+  /^(?:i |we )?(?:didnt|did not|havent|have not) (?:yet )?add(?:ed)? (?<query>.+?)(?: yet)?$/,
+];
+
+/** What a step's added ticks answer to: "I added the flour", "the butter's in", "mark off the eggs", "unmark the flour", "added everything". A name has to be one of the recipe's own lines, and a bare name never acts. */
+const parseAdded = (
+  transcript: string,
+  context: CookVoiceContext,
+): CookCommand | null => {
+  const text = normalizeTranscript(transcript.replace(/,/g, ' and '));
+  if (ADDED_ALL.has(text)) return { kind: 'MARK_ALL_ADDED' };
+  const readQueries = (raw: string | undefined, isLoose: boolean) => {
+    const isHeld = (query: string) =>
+      matchByName(query, context.lines).length > 0 ||
+      (isLoose && lineNameMatcher.match(query, context.lines) !== null);
+    const readOne = (part: string) => {
+      const query = readTickQuery(part);
+      return query === null
+        ? null
+        : ([query, `${query}s`].find(isHeld) ?? null);
+    };
+    const parts = (raw ?? '').split(' and ').map(readOne);
+    return parts.length > 0 && parts.every((part) => part !== null)
+      ? Array.from(new Set(parts))
+      : [];
+  };
+  const read = (
+    patterns: RegExp[],
+    isAdded: boolean,
+    isLoose: boolean,
+  ): CookCommand | null => {
+    const queries =
+      patterns
+        .map((pattern) =>
+          readQueries(text.match(pattern)?.groups?.query, isLoose),
+        )
+        .find((found) => found.length > 0) ?? [];
+    return queries.length > 0 ? { kind: 'MARK_ADDED', queries, isAdded } : null;
+  };
+  return (
+    read(UNMARKED_PATTERNS, false, false) ??
+    read(UNADDED_PATTERNS, false, true) ??
+    read(MARKED_PATTERNS, true, false) ??
+    read(ADDED_PATTERNS, true, true)
+  );
+};
+
+/** The step's lines a spoken name stands for, and the names that belong to the recipe but not to this step. */
+export const readAddedLines = (
+  queries: string[],
+  lines: CookVoiceContext['lines'],
+) => {
+  const inStep = lines.filter((line) => line.isInStep);
+  const found = queries.map((query) => {
+    const exact = matchByName(query, inStep);
+    const near = lineNameMatcher.match(query, inStep);
+    return {
+      query,
+      ids:
+        exact.length > 0 ? exact.map((line) => line.id) : near ? [near.id] : [],
+    };
+  });
+  return {
+    lineIds: Array.from(new Set(found.flatMap(({ ids }) => ids))),
+    outside: found
+      .filter(({ ids }) => ids.length === 0)
+      .map(({ query }) => query),
+  };
+};
+
+const LIST_AND = new Intl.ListFormat('en-US', { type: 'conjunction' });
+
+const lowerFirst = (text: string) =>
+  `${text.charAt(0).toLowerCase()}${text.slice(1)}`;
+
+/** The answer to an added tick: the lines it changed, any name this step doesn't use, and how many of the step's lines are still to add. */
+export const describeAdded = (answer: {
+  names: string[];
+  already: string[];
+  outside: { name: string; step: number | null }[];
+  isAdded: boolean;
+  left: number;
+}) => {
+  const say = (names: string[]) =>
+    `the ${LIST_AND.format(names.map(lowerFirst))}`;
+  const cap = (text: string) =>
+    `${text.charAt(0).toUpperCase()}${text.slice(1)}`;
+  const outside = answer.outside
+    .map(({ name, step }) =>
+      step === null
+        ? `${cap(name)} isn't in this step.`
+        : `The ${lowerFirst(name)} is for step ${step}.`,
+    )
+    .join(' ');
+  const state = answer.isAdded ? 'ticked' : 'unticked';
+  const already =
+    answer.already.length === 0
+      ? ''
+      : answer.already.length === 1
+        ? cap(`${say(answer.already)}'s already ${state}.`)
+        : cap(`${say(answer.already)} are already ${state}.`);
+  const changed =
+    answer.names.length === 0
+      ? ''
+      : answer.isAdded && answer.left === 0
+        ? "That's everything for this step."
+        : `${answer.isAdded ? 'Ticked' : 'Unticked'} ${say(answer.names)}. ${answer.left} left.`;
+  return [changed, already, outside].filter(Boolean).join(' ');
+};
+
+const parseDishServings = (
+  text: string,
+  context: CookVoiceContext,
+): CookCommand | null => {
+  const named = context.recipes.flatMap((recipe) => {
+    const words = toNameWords(recipe.title);
+    const others = context.recipes
+      .filter((other) => other.id !== recipe.id)
+      .flatMap((other) => toNameWords(other.title));
+    const word = text
+      .split(' ')
+      .find(
+        (candidate) =>
+          candidate.length >= 3 &&
+          words.includes(toSingular(candidate)) &&
+          !others.includes(toSingular(candidate)),
+      );
+    return word === undefined ? [] : [{ recipe, word }];
+  });
+  if (named.length !== 1) return null;
+  const { recipe, word } = named[0];
+  const rest = text
+    .replace(
+      new RegExp(String.raw`(?:^| )(?:(?:of|for|on) )?(?:the )?${word}(?= |$)`),
+      '',
+    )
+    .replace(/\s+/g, ' ')
+    .trim();
+  const command = parseServings(rest);
+  return command?.kind === 'SET_SERVINGS'
+    ? { ...command, recipeId: recipe.id }
+    : null;
 };
 
 const parseOne = (
@@ -1238,10 +2123,37 @@ const parseOne = (
   const text = normalizeTranscript(transcript);
   if (text === '' || text.length > MAX_COMMAND_CHARS) return null;
 
+  const isAsking = context.choice !== null;
+  const isGathering = context.isGathering === true;
   const exact = EXACT.get(text);
-  if (exact) return { kind: exact };
+  if (
+    exact &&
+    !(isAsking && NEEDS_NO_QUESTION_KINDS.has(exact)) &&
+    !(
+      (GATHER_ONLY_KINDS.has(exact) || GATHER_ONLY_PHRASES.has(text)) &&
+      !isGathering
+    )
+  ) {
+    return { kind: exact };
+  }
+  if (!isAsking) {
+    const lets = toPlainText(transcript).match(LETS_START)?.groups?.rest;
+    if (
+      lets !== undefined &&
+      (LETS_START_REST.has(lets) ||
+        (isGathering && GATHER_LETS_START_REST.has(lets)))
+    ) {
+      return { kind: 'START_COOKING' };
+    }
+    if (isGathering && Object.hasOwn(LAYOUT_PHRASES, text)) {
+      return { kind: 'SET_GATHER_LAYOUT', layout: LAYOUT_PHRASES[text] };
+    }
+  }
   if (Object.hasOwn(SHOW_PHRASES, text)) {
     return { kind: 'SHOW_ENTRIES', entryKind: SHOW_PHRASES[text] };
+  }
+  if (Object.hasOwn(SCROLL_PHRASES, text)) {
+    return { kind: 'SCROLL', to: SCROLL_PHRASES[text] };
   }
   if (Object.hasOwn(ADD_PHRASES, text)) {
     return { kind: 'ADD_ENTRY', entryKind: ADD_PHRASES[text] };
@@ -1260,7 +2172,16 @@ const parseOne = (
     return { kind: 'CYCLE_RECIPE', direction: CYCLE_PHRASES[text] };
   }
   const result =
+    (context.choice === null ? parseServings(text) : null) ??
+    (isGathering && context.recipes.length > 1 && !isAsking
+      ? parseDishServings(text, context)
+      : null) ??
+    (isGathering && !isAsking ? parseGather(transcript, context) : null) ??
+    (context.isStepView === true && !isGathering && !isAsking
+      ? parseAdded(transcript, context)
+      : null) ??
     parseTimer(text, context) ??
+    parseConvert(text, context) ??
     parseAmount(text, context) ??
     parseSwitch(text, context) ??
     parseChoiceAnswer(text, context);
@@ -1273,6 +2194,7 @@ const NAVIGATION_KINDS = new Set<CookCommand['kind']>([
   'REPEAT',
   'SHOW_INGREDIENTS',
   'SHOW_STEPS',
+  'START_COOKING',
   'FINISH',
 ]);
 
@@ -1296,6 +2218,13 @@ export const readCookCommand = (
     const command = parseOne(guess, context);
     if (command === null) return null;
     if (rank > 0 && !isTrustedAlternate(guess, command)) return null;
+    if (
+      rank > 0 &&
+      command.kind === 'CONVERT' &&
+      !hasConvertLeadIn(normalizeTranscript(guess))
+    ) {
+      return null;
+    }
     return { command, transcript: normalizeTranscript(guess) };
   }, null);
   return result;
@@ -1336,8 +2265,15 @@ const SPOKEN_UNITS: Record<string, [string, string]> = {
 const AMOUNT_TEXT =
   /^(?<about>about )?(?<whole>\d+(?:\.\d+)?)?(?<fraction>[½¼¾⅓⅔⅛])?(?: (?<unit>.+))?$/;
 
-/** A kitchen amount as it is said rather than written: "1½ tbsp" is "1 and a half tablespoons". */
-export const toSpokenAmount = (amountText: string) => {
+const POUNDS_AND_OUNCES =
+  /^(?<about>about )?(?<pounds>\d+) lb (?<ounces>\d+) oz$/;
+
+/** A kitchen amount as it is said rather than written: "1½ tbsp" is "1 and a half tablespoons", "2 lb 8 oz" is "2 pounds 8 ounces". */
+export const toSpokenAmount = (amountText: string): string => {
+  const both = amountText.match(POUNDS_AND_OUNCES)?.groups;
+  if (both) {
+    return `${both.about ?? ''}${toSpokenAmount(`${both.pounds} lb`)} ${toSpokenAmount(`${both.ounces} oz`)}`;
+  }
   const groups = amountText.match(AMOUNT_TEXT)?.groups;
   if (!groups || (!groups.whole && !groups.fraction)) return amountText;
   const whole = groups.whole ? Number(groups.whole) : 0;
@@ -1348,7 +2284,8 @@ export const toSpokenAmount = (amountText: string) => {
     return `${groups.whole} and ${fraction}`;
   };
   const unitWords = groups.unit ? SPOKEN_UNITS[groups.unit] : undefined;
-  const isOne = whole <= 1 && (whole === 0 || fraction === null);
+  const isOne =
+    (whole === 1 && fraction === null) || (whole === 0 && fraction !== null);
   const getUnit = () => {
     if (!groups.unit) return '';
     if (!unitWords) return ` ${groups.unit}`;

@@ -7,7 +7,6 @@ import { join } from '@moondreamsdev/dreamer-ui/utils';
 import SensitiveValue from '@/components/SensitiveValue';
 import { useValuesHidden } from '@/hooks/useValuesHidden';
 import { useAppSelector } from '@/store';
-import { todayAsUtcDate } from '@apps/runway/engine/dates';
 import ItemBadge from '@apps/runway/components/ItemBadge';
 import { useItemEmoji } from '@apps/runway/hooks/useItemEmoji';
 import ItemRow, { type ItemRowReorder } from '@apps/runway/components/ItemRow';
@@ -23,16 +22,15 @@ import {
 } from '@apps/runway/constants';
 import { useIncomeDaysPerMonth } from '@apps/runway/hooks/useGroupFigures';
 import { describeEnvelopeMonthly } from '@apps/runway/utils/billText';
-import { selectResolvedPlan } from '@apps/runway/store/selectors/runwaySelectors';
 import { selectLevel } from '@apps/runway/store/selectors/levelSelectors';
 import type { EnvelopeSealed, Priority } from '@apps/runway/types';
 import {
   describeCadenceLine,
-  describeFundingPayFact,
   describeFundingShort,
   describeExtras,
 } from '@apps/runway/utils/fundingText';
 import { formatCents, formatCentsShort } from '@/utils/moneyUtils';
+import { formatDateOrdinalUTC } from '@/utils/formatUtils';
 import {
   fundingAtLevel,
   getExtras,
@@ -60,6 +58,8 @@ interface EnvelopeTileProps {
   dial?: Priority;
   /** Which figure leads: what it comes to a month, or what each time puts in. */
   figureKind?: 'monthly' | 'payment';
+  /** The day the envelope begins; a day after today leads its row's line with when it starts. */
+  startsOn?: number | null;
   /** Pinned to Home's first tiles: the tile wears a small pin. */
   isPinned?: boolean;
   /** While picking several: the row's tap ticks it and the chevron still opens it. */
@@ -84,6 +84,7 @@ function EnvelopeTile({
   isFaded = false,
   isPart = false,
   dial = 'want',
+  startsOn = null,
   figureKind = 'monthly',
   isPinned = false,
   select,
@@ -95,8 +96,7 @@ function EnvelopeTile({
     look === 'row' &&
     figureKind === 'monthly' &&
     !isPart &&
-    openItem?.itemId === itemId &&
-    openItem.eventId !== null
+    openItem?.itemId === itemId
       ? openItem
       : null;
   const { isHidden } = useValuesHidden();
@@ -111,10 +111,14 @@ function EnvelopeTile({
       : extras.filter((extra) => !isCountedAt(extra.tier, dial));
   const whole = withExtras(envelope);
   const funding = describeFundingShort(whole);
-  const plan = useAppSelector((state) =>
-    selectResolvedPlan(state, todayAsUtcDate()),
-  );
-  const payFact = describeFundingPayFact(envelope.funding, plan);
+  const helpNote = [
+    pairedNote,
+    envelope.maxCents === null
+      ? null
+      : `${ITEM_SHEET_R2_WORDS.stopsAt(formatCents(envelope.maxCents))}.`,
+  ]
+    .filter(Boolean)
+    .join(' ');
   const emoji = useItemEmoji(envelope.emoji, envelope.groupId);
   const { amount } = counted;
   const eachTime = amount.kind === 'exact' ? formatCents(amount.cents) : null;
@@ -166,7 +170,10 @@ function EnvelopeTile({
     }
     return isHidden ? funding : `${capitalize(word)} · ${funding}`;
   };
-  const rowDetail = getRowDetail();
+  const rowDetail =
+    startsOn !== null && startsOn > today
+      ? `${BILL_WORDS.startsOn(formatDateOrdinalUTC(startsOn))} · ${getRowDetail()}`
+      : getRowDetail();
   const isOver = word === 'over';
   const open = () => setIsOpen(true);
 
@@ -255,17 +262,10 @@ function EnvelopeTile({
           fact={[
             isPlan && eachTime ? partsText : PRIORITY_LABELS[envelope.priority],
             isPlan && eachTime ? null : funding,
-            payFact,
-            envelope.maxCents === null
-              ? null
-              : ITEM_SHEET_R2_WORDS.stopsAt(formatCents(envelope.maxCents)),
-            isPlan && cents !== 0 && extras.length === 0
-              ? `${value} ${word}`
-              : null,
           ]
             .filter(Boolean)
             .join(' · ')}
-          help={pairedNote}
+          help={helpNote}
           quickChange={{
             label: ITEM_SHEET_R2_WORDS.change,
             ...(envelope.funding.cadence.kind === 'none'

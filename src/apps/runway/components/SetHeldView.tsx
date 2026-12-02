@@ -9,6 +9,7 @@ import { join } from '@moondreamsdev/dreamer-ui/utils';
 import AmountHero from '@/components/AmountHero';
 import BackLink from '@/components/BackLink';
 import ModalFooterActions from '@/components/ModalFooterActions';
+import RevealChip from '@/components/RevealChip';
 import { useAuth } from '@/hooks/useAuth';
 import { useValuesHidden } from '@/hooks/useValuesHidden';
 import { useAppSelector } from '@/store';
@@ -37,6 +38,7 @@ import { selectBalanceInputs } from '@apps/runway/store/selectors/balanceSelecto
 import type { Cents, OpenMove } from '@apps/runway/types';
 import { describeEnvelopeFigure } from '@apps/runway/utils/purchaseText';
 import { isOfflineFailure } from '@apps/runway/utils/offlineText';
+import { UNDO_WINDOW_MS } from '@/lib/undo';
 
 interface SetHeldViewProps {
   itemId: string;
@@ -90,9 +92,9 @@ function SetHeldView({
   itemId,
   kind,
   name,
-  heldCents,
+  heldCents: liveHeldCents,
   coverNote = null,
-  account,
+  account: liveAccount,
   today,
   onBack,
 }: SetHeldViewProps) {
@@ -100,7 +102,16 @@ function SetHeldView({
   const { addToast } = useToast();
   const { isHidden, toggle: showAmounts } = useValuesHidden();
   const undoMove = useUndoTransfer();
-  const inputs = useAppSelector(selectBalanceInputs);
+  const liveInputs = useAppSelector(selectBalanceInputs);
+  // The save shows its result in the store at once; the form keeps the figures it asked about until the save ends.
+  const [frozen, setFrozen] = useState<{
+    heldCents: Cents;
+    account: typeof liveAccount;
+    inputs: typeof liveInputs;
+  } | null>(null);
+  const heldCents = frozen?.heldCents ?? liveHeldCents;
+  const account = frozen === null ? liveAccount : frozen.account;
+  const inputs = frozen?.inputs ?? liveInputs;
   const [moveId] = useState(newTransferMoveId);
   const isBill = kind === 'bill';
   const [amount, setAmount] = useState(() =>
@@ -293,6 +304,7 @@ function SetHeldView({
     isSavingRef.current = true;
     setError(null);
     setIsSaving(true);
+    setFrozen({ heldCents, account, inputs });
     try {
       const encryption = await getRunwayEncryption(user.uid);
       const date = await moveLeftover(user.uid, encryption, {
@@ -311,6 +323,7 @@ function SetHeldView({
           ? BILL_SET_ASIDE_WORDS.moved(money, name)
           : SET_HELD_WORDS.moved(name),
         type: 'success',
+        duration: UNDO_WINDOW_MS,
         action: {
           label: MOVE_WORDS.undo,
           onClick: () =>
@@ -338,6 +351,7 @@ function SetHeldView({
     } finally {
       isSavingRef.current = false;
       setIsSaving(false);
+      setFrozen(null);
     }
   };
 
@@ -358,6 +372,18 @@ function SetHeldView({
         onChange={setAmount}
         disabled={isSaving}
       />
+      {!isBill && heldCents < 0 && target !== 0 && (
+        <div className='flex justify-center'>
+          <RevealChip
+            onClick={() => {
+              setAmount(centsToInputValue(0));
+              setPicked({ choice: 'free', isRaising: true });
+            }}
+          >
+            {SET_HELD_WORDS.toZero}
+          </RevealChip>
+        </div>
+      )}
       {amountBlocker === null && (
         <p className='text-foreground text-[15px] font-medium'>
           {getSourceQuestion()}

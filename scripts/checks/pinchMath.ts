@@ -6,6 +6,11 @@ import {
   scaleNutrition,
   toPer100g,
 } from '../../src/apps/pinch/utils/nutritionBasis.ts';
+import { getFreedIngredientIds } from '../../src/apps/pinch/utils/freeLines.ts';
+import {
+  settleNewIngredients,
+  type IngredientRow,
+} from '../../src/apps/pinch/components/recipes/recipeFormModel.ts';
 import { scaleAmount } from '../../src/apps/pinch/utils/quantity.ts';
 import {
   buildRepricedSnapshot,
@@ -130,6 +135,7 @@ import {
   getRatingAverage,
   isValidCookRating,
   getMarkableRecipes,
+  getCookPhotoPaths,
   getMissingCookFields,
   getPlannedCookId,
   getPlannedCookedAt,
@@ -143,6 +149,11 @@ import {
   getJoinedChangeReason,
   getLastTimeNote,
   getMissingNoteFields,
+  getChangesDoneBy,
+  getResolveCandidates,
+  getUnlinkedNearCook,
+  isOpenChange,
+  isStepEntry,
   getNoteSummary,
   getNoteCookChoices,
   getNoteSummaries,
@@ -161,6 +172,8 @@ import {
   resolveNoteStep,
 } from '../../src/apps/pinch/utils/notes.ts';
 import {
+  getChangeTopics,
+  getDraftChanges,
   getRecipeChanges,
   type RecipeContent,
 } from '../../src/apps/pinch/utils/recipeChanges.ts';
@@ -185,6 +198,7 @@ import {
 import {
   findIdeaByUrl,
   getIdeaDetail,
+  getIdeaPhotoPaths,
   getIdeaRecipeMethod,
   getIdeaSearchText,
   getMissingIdeaFields,
@@ -197,9 +211,11 @@ import {
   getMergedFields,
   getRecipeLines,
   getShoppingCost,
+  isIngredientItem,
   getShoppingItemId,
   getShownShoppingView,
   groupShoppingItems,
+  countOpenShopRows as countOpenRows,
   isPutAway,
   isValidAmount,
   mergeLines,
@@ -293,7 +309,7 @@ import {
 import { getDayOnList as srcDayOnList } from '../../src/apps/pinch/utils/shopping.ts';
 import {
   getShoppingSourceLabels as srcLabels,
-  getShoppingSourcesText as srcText,
+  getShoppingForText as srcText,
 } from '../../src/apps/pinch/utils/shopping.ts';
 import { getIngredientAdjustments as adjLines } from '../../src/apps/pinch/utils/ingredientAdjustments.ts';
 import {
@@ -667,10 +683,14 @@ const shopItem = (
 ): ShoppingItem => ({
   id: getShoppingItemId(ingredientId, unit),
   ingredientId,
+  freeText: null,
+  shopSection: null,
   amount,
   unit,
   isChecked,
   sources: [],
+  note: null,
+  amountText: null,
   pantryAddedAt: null,
   createdAt: 1,
   updatedAt: 1,
@@ -721,6 +741,71 @@ assert.deepEqual(
   ]),
   [['Pantry', [['rice__LB']]]],
   'a checked item is in "Got it", grouped by its section, and not in "To buy"',
+);
+
+const listOnly = (
+  id: string,
+  freeText: string,
+  shopSection: ShoppingItem['shopSection'],
+  isChecked = false,
+): ShoppingItem => ({
+  ...shopItem('unused', 'EACH', 1, isChecked),
+  id,
+  ingredientId: null,
+  freeText,
+  shopSection,
+  amount: null,
+});
+const listOnlyItems = [
+  shopItem('rice', 'CUP', 1, false),
+  listOnly('free__a', 'Paper towels', null),
+  listOnly('free__b', 'Paper towels', null),
+  listOnly('free__c', 'Ice', 'frozen'),
+  listOnly('free__d', 'Dish soap', 'other', true),
+];
+const listOnlyGrouped = groupShoppingItems(
+  listOnlyItems,
+  shopSectionIngredients,
+);
+assert.deepEqual(
+  listOnlyGrouped.toBuy.map((group) => [
+    group.name,
+    group.rows.map((row) => [row.name, row.itemIds, row.ingredientId]),
+  ]),
+  [
+    ['Pantry', [['Rice', ['rice__CUP'], 'rice']]],
+    ['Frozen', [['Ice', ['free__c'], null]]],
+    [
+      'Other',
+      [
+        ['Paper towels', ['free__a'], null],
+        ['Paper towels', ['free__b'], null],
+      ],
+    ],
+  ],
+  'a list-only line is its own row, named by its words, in the part of the shop the person picked or Other, and never merges with another line',
+);
+assert.deepEqual(
+  listOnlyGrouped.got.map((group) => [
+    group.name,
+    group.rows.map((row) => [row.name, row.amountText]),
+  ]),
+  [['Other', [['Dish soap', null]]]],
+  'a ticked list-only line moves to Got it with no amount',
+);
+assert.equal(
+  countOpenRows(listOnlyItems),
+  4,
+  "the Shopping tab's badge counts each open list-only line as a row",
+);
+assert.deepEqual(
+  getShoppingCost(
+    listOnlyItems.filter(isIngredientItem),
+    shopSectionIngredients,
+    new Map(),
+  ).rowCount,
+  1,
+  'cost never sees a list-only line',
 );
 
 const heldItems = [
@@ -1104,6 +1189,7 @@ assert.equal(comparable('hello'), null, 'text is not a page');
 
 const idea = (fields: Partial<Idea>): Idea => ({
   id: 'idea',
+  by: null,
   kind: 'TEXT',
   title: 'Lemon bars',
   note: null,
@@ -1111,6 +1197,7 @@ const idea = (fields: Partial<Idea>): Idea => ({
   siteName: null,
   imageUrl: null,
   photoPath: null,
+  photoPaths: [],
   recipeId: null,
   createdAt: 1,
   updatedAt: 1,
@@ -1318,8 +1405,26 @@ assert.deepEqual(
     x.localeCompare(y),
   ),
   [
-    ['adobo', { count: 4, lastCookedAt: 500, ratedCount: 0, ratingTotal: 0, photoCount: 0 }],
-    ['rice', { count: 1, lastCookedAt: 300, ratedCount: 0, ratingTotal: 0, photoCount: 0 }],
+    [
+      'adobo',
+      {
+        count: 4,
+        lastCookedAt: 500,
+        ratedCount: 0,
+        ratingTotal: 0,
+        photoCount: 0,
+      },
+    ],
+    [
+      'rice',
+      {
+        count: 1,
+        lastCookedAt: 300,
+        ratedCount: 0,
+        ratingTotal: 0,
+        photoCount: 0,
+      },
+    ],
   ],
   'the summary counts each recipe and keeps its latest cook, in one pass',
 );
@@ -1448,24 +1553,68 @@ assert.deepEqual(
 );
 assert.deepEqual(
   getMissingCookFields({ id: 'x', recipeId: 'adobo' }),
-  { plannedMealId: null, rating: null, photoPath: null },
-  'an older cook gets the keys it lacks, as null',
+  {
+    plannedMealId: null,
+    rating: null,
+    photoPath: null,
+    photoPaths: [],
+    durationSeconds: null,
+    stepTimes: null,
+  },
+  'an older cook gets the keys it lacks, as null or an empty list',
 );
 assert.deepEqual(
-  getMissingCookFields({ plannedMealId: null, rating: null, photoPath: null }),
+  getMissingCookFields({
+    plannedMealId: null,
+    rating: null,
+    photoPath: null,
+    photoPaths: [],
+    durationSeconds: null,
+    stepTimes: null,
+  }),
   {},
   'a cook with the keys, even null ones, lacks nothing',
 );
 assert.deepEqual(
   getMissingCookFields({ plannedMealId: 'p', rating: 4 }),
-  { photoPath: null },
-  'a cook rated before photos gets only the photo key',
+  { photoPath: null, photoPaths: [], durationSeconds: null, stepTimes: null },
+  'a cook rated before photos gets only the photo keys',
+);
+assert.deepEqual(
+  getMissingCookFields({ plannedMealId: 'p', rating: 4, photoPath: 'p/one' }),
+  { photoPaths: ['p/one'], durationSeconds: null, stepTimes: null },
+  "a cook from before several photos keeps its one photo as the list's first",
+);
+assert.deepEqual(
+  [
+    getCookPhotoPaths({}),
+    getCookPhotoPaths({ photoPath: 'p/old' }),
+    getCookPhotoPaths({ photoPath: 'p/old', photoPaths: [] }),
+    getCookPhotoPaths({ photoPath: null, photoPaths: ['p/a', 'p/b'] }),
+  ],
+  [[], ['p/old'], ['p/old'], ['p/a', 'p/b']],
+  "a cook's photos come from its list, else its one older photo",
 );
 
 {
   assert.deepEqual(
-    [0, 0.25, 0.5, 1, 1.5, 4.5, 5, 5.5, 6, -1, NaN, Infinity].map(isValidCookRating),
-    [false, false, true, true, true, true, true, false, false, false, false, false],
+    [0, 0.25, 0.5, 1, 1.5, 4.5, 5, 5.5, 6, -1, NaN, Infinity].map(
+      isValidCookRating,
+    ),
+    [
+      false,
+      false,
+      true,
+      true,
+      true,
+      true,
+      true,
+      false,
+      false,
+      false,
+      false,
+      false,
+    ],
     'a rating is half a star to five stars, in half steps',
   );
   assert.deepEqual(
@@ -1488,16 +1637,28 @@ assert.deepEqual(
     { ...cookOf('b', 'adobo', 200), rating: null, photoPath: null },
     { ...cookOf('c', 'adobo', 300) },
     { ...cookOf('d', 'adobo', 400), rating: 3, photoPath: null },
+    {
+      ...cookOf('e', 'adobo', 50),
+      rating: null,
+      photoPath: null,
+      photoPaths: ['p/e1', 'p/e2'],
+    },
   ] as Cook[];
   assert.deepEqual(
     getCookSummaries(rated).get('adobo'),
-    { count: 4, lastCookedAt: 400, ratedCount: 2, ratingTotal: 7.5, photoCount: 1 },
+    {
+      count: 5,
+      lastCookedAt: 400,
+      ratedCount: 2,
+      ratingTotal: 7.5,
+      photoCount: 3,
+    },
     'cooks with no rating (null, or a key an older cook lacks) are not counted as 0 stars',
   );
   assert.equal(
     getCookPhotoPath('alex', 'p__r', 1760000000000),
     'apps/pinch/kitchens/alex/cooks/p__r/photo-1760000000000.webp',
-    'a cook\'s photo has its own folder and a new name for each upload',
+    "a cook's photo has its own folder and a new name for each upload",
   );
 }
 
@@ -1879,7 +2040,17 @@ const recipeLine = (
   amount: number,
   unit: Unit,
   note: string | null = null,
-): RecipeIngredient => ({ id, ingredientId, amount, unit, note, group: null });
+): RecipeIngredient => ({
+  id,
+  ingredientId,
+  freeText: null,
+  amount,
+  unit,
+  amountText: null,
+  note,
+  group: null,
+  adaptedFrom: null,
+});
 const baseRecipe: RecipeContent = {
   title: 'Adobo chicken',
   description: 'Sticky and tangy.',
@@ -1954,7 +2125,7 @@ assert.deepEqual(
       baseRecipe.ingredients[2],
     ],
   }),
-  ['Garlic 4 each → 0.5 cup'],
+  ['Garlic 4 each → ½ cup'],
   'a unit change shows both units',
 );
 assert.deepEqual(
@@ -2127,7 +2298,21 @@ assert.deepEqual(changesFor({ servings: 6 }), ['Serves 4 → 6']);
 assert.deepEqual(changesFor({ servings: 2.5 }), ['Serves 4 → 2.5']);
 assert.deepEqual(
   changesFor({ description: 'Sticky, tangy and a little sweet.' }),
+  ['Description: “Sticky and tangy.” → “Sticky, tangy and a little sweet.”'],
+);
+assert.deepEqual(
+  changesFor({
+    description: `${'Sticky and tangy and glazed '.repeat(4)}end.\nSecond line.`,
+  }),
+  [
+    'Description: “Sticky and tangy.” → “Sticky and tangy and glazed Sticky and tangy and glazed…”',
+  ],
+  'a long first line is shortened at a word',
+);
+assert.deepEqual(
+  changesFor({ description: 'Sticky and tangy.\nServe warm.' }),
   ['Description changed'],
+  'a change below the first line has nothing to quote',
 );
 assert.deepEqual(changesFor({ description: null }), [
   'Removed the description',
@@ -2636,6 +2821,9 @@ assert.deepEqual(
     stepText: null,
     reason: null,
     previous: null,
+    by: null,
+    resolvedAt: null,
+    resolvedBy: null,
   },
   'an older note gets the keys it lacks, empty',
 );
@@ -2648,10 +2836,97 @@ assert.deepEqual(
     stepText: null,
     reason: null,
     previous: null,
+    by: null,
+    resolvedAt: null,
+    resolvedBy: null,
   }),
   {},
   'a note with every key, even null ones, lacks nothing',
 );
+{
+  const journal = (
+    id: string,
+    kind: RecipeNote['kind'],
+    createdAt: number,
+    extra: Partial<RecipeNote> = {},
+  ) =>
+    ({
+      id,
+      recipeId: 'adobo',
+      kind,
+      text: id,
+      cookId: null,
+      createdAt,
+      resolvedAt: null,
+      resolvedBy: null,
+      ...extra,
+    }) as RecipeNote;
+  const open = journal('open', 'CHANGE', 10);
+  const legacy = { ...journal('legacy', 'CHANGE', 11) } as Partial<RecipeNote>;
+  delete legacy.resolvedAt;
+  const done = journal('done', 'CHANGE', 12, {
+    resolvedAt: 50,
+    resolvedBy: 't2',
+  });
+  assert.equal(isOpenChange(open), true, 'a planned change is open');
+  assert.equal(
+    isOpenChange(legacy as RecipeNote),
+    true,
+    'a change written before done existed is still open',
+  );
+  assert.equal(isOpenChange(done), false, 'a done change is not open');
+  assert.equal(isStepEntry(done), false, 'cooking leaves out a done change');
+  assert.equal(isStepEntry(open), true, 'cooking shows a planned change');
+  const tweaks = [
+    journal('t1', 'TWEAK', 5),
+    journal('t2', 'TWEAK', 20),
+    journal('t3', 'TWEAK', 30),
+  ];
+  assert.deepEqual(
+    getResolveCandidates([...tweaks, open], open, 5).map((note) => note.id),
+    ['t3', 't2'],
+    'only edits since the change was written can have taken care of it, newest first',
+  );
+  assert.deepEqual(
+    getChangesDoneBy([open, done, ...tweaks], 't2').map((note) => note.id),
+    ['done'],
+    'an edit lists the changes it took care of',
+  );
+  const day = 24 * 60 * 60 * 1000;
+  const cooks = [
+    { id: 'c1', recipeId: 'adobo', cookedAt: 1000 },
+    { id: 'c2', recipeId: 'adobo', cookedAt: 1000 + day * 3 },
+  ];
+  const near = getUnlinkedNearCook(
+    [
+      journal('after', 'CHANGE', 2000),
+      journal('tip', 'TIP', 3000),
+      journal('linked', 'NOTE', 2500, { cookId: 'c1' }),
+      journal('gone', 'NOTE', 2600, { cookId: 'deleted' }),
+      journal('before', 'NOTE', 500),
+      journal('late', 'NOTE', 1000 + day * 2),
+      journal('edit', 'TWEAK', 2100),
+    ],
+    cooks[0],
+    cooks,
+    day,
+  ).map((note) => note.id);
+  assert.deepEqual(
+    near,
+    ['after', 'tip', 'gone'],
+    'a cook offers the entries with no cook written in the day after it',
+  );
+  assert.deepEqual(
+    getUnlinkedNearCook(
+      [journal('x', 'NOTE', 1000 + day / 2)],
+      cooks[0],
+      [...cooks, { id: 'c3', recipeId: 'adobo', cookedAt: 1000 + day / 4 }],
+      day,
+    ),
+    [],
+    'an entry written after the next cook belongs to that one',
+  );
+}
 assert.deepEqual(
   [
     '',
@@ -2669,30 +2944,15 @@ assert.equal(getTweakReason('  because  '), 'because', 'a reason is trimmed');
 assert.equal(getTweakReason('  \n '), null, 'a blank reason is none');
 assert.equal(isNoteHistoryFull(299), false, '299 notes still fits');
 assert.equal(isNoteHistoryFull(300), true, '300 notes is full');
-const tracking = (
-  isCooksReady: boolean,
-  isNotesReady: boolean,
-  cookCount: number,
-  noteCount: number,
-) => getTweakTracking({ isCooksReady, isNotesReady, cookCount, noteCount });
-assert.equal(tracking(true, true, 3, 5), 'on', 'a cooked recipe is tracked');
-assert.equal(tracking(true, true, 0, 5), 'off', 'a recipe never cooked is not');
+const tracking = (isNotesReady: boolean, noteCount: number) =>
+  getTweakTracking({ isNotesReady, noteCount });
+assert.equal(tracking(true, 5), 'on', 'every recipe is tracked, cooked or not');
 assert.equal(
-  tracking(false, true, 3, 5),
+  tracking(false, 5),
   'off',
-  'nor while the cooks are unknown',
+  'but not while the notes are unknown or failed',
 );
-assert.equal(
-  tracking(true, false, 3, 5),
-  'off',
-  'nor while the notes are unknown or failed',
-);
-assert.equal(tracking(true, true, 3, 300), 'full', 'a full journal says so');
-assert.equal(
-  tracking(true, true, 0, 300),
-  'off',
-  'a full journal of a recipe never cooked is still off',
-);
+assert.equal(tracking(true, 300), 'full', 'a full journal says so');
 
 const cookAt = (id: string, cookedAt: number) =>
   ({ id, recipeId: 'adobo', cookedAt }) as Cook;
@@ -2983,7 +3243,35 @@ assert.equal(
 assert.equal(
   getIdeaRecipeMethod(idea({ kind: 'PHOTO', url: null })),
   'manual',
-  'a photo idea starts by hand',
+  'a photo idea with no stored picture starts by hand',
+);
+assert.equal(
+  getIdeaRecipeMethod(
+    idea({ kind: 'PHOTO', url: null, photoPaths: ['a/photo.webp'] }),
+  ),
+  'file',
+  'a photo idea is read from the pictures it holds',
+);
+assert.deepEqual(
+  getIdeaPhotoPaths(idea({ kind: 'PHOTO', photoPath: 'a/photo.webp' })),
+  ['a/photo.webp'],
+  'an idea from before photoPaths reads its one photoPath as a list',
+);
+assert.deepEqual(
+  getIdeaPhotoPaths(
+    idea({
+      kind: 'PHOTO',
+      photoPath: 'old',
+      photoPaths: ['a/photo.webp', 'a/photo-1.webp'],
+    }),
+  ),
+  ['a/photo.webp', 'a/photo-1.webp'],
+  'photoPaths wins over the deprecated photoPath',
+);
+assert.deepEqual(
+  getIdeaPhotoPaths(idea({ kind: 'LINK', photoPaths: ['x'] })),
+  [],
+  'only a photo idea has pictures',
 );
 assert.equal(
   getIdeaRecipeMethod(idea({ kind: 'TEXT', url: 'https://example.com/a' })),
@@ -2994,6 +3282,8 @@ assert.equal(
 const reading: ExtractedRecipe = {
   title: 'Chicken adobo',
   servings: 4,
+  isServingsEstimate: false,
+  categories: [],
   prepMinutes: 10,
   cookMinutes: 40,
   description: 'Soy and vinegar, braised.',
@@ -3002,14 +3292,18 @@ const reading: ExtractedRecipe = {
       name: 'chicken thigh',
       amount: 2,
       unit: 'LB',
+      amountText: null,
       note: null,
       alsoCalled: null,
       group: null,
     },
   ],
   steps: ['Braise.'],
+  stepSections: [],
   care: null,
+  photoSearch: null,
   unread: [],
+  guided: [],
 };
 const linkIdea = idea({
   kind: 'LINK',
@@ -4200,8 +4494,14 @@ assert.deepEqual(
 );
 assert.deepEqual(
   [
-    getNewContainersProblem([fromCookInput, fromCookInput, fromCookInput, fromCookInput], 496),
-    getNewContainersProblem([fromCookInput, fromCookInput, fromCookInput, fromCookInput], 497),
+    getNewContainersProblem(
+      [fromCookInput, fromCookInput, fromCookInput, fromCookInput],
+      496,
+    ),
+    getNewContainersProblem(
+      [fromCookInput, fromCookInput, fromCookInput, fromCookInput],
+      497,
+    ),
     getNewContainersProblem([fromCookInput], 499),
     getNewContainersProblem([fromCookInput], 500),
   ].map((problem) => problem !== null),
@@ -6582,11 +6882,11 @@ assert.deepEqual(
 
 const shopLineRows = shopGroupLines(
   [
-    { ingredientId: 'cat-doritos', amount: 4.5, unit: 'OZ' , source: null },
-    { ingredientId: 'cat-garlic', amount: 6, unit: 'EACH' , source: null },
-    { ingredientId: 'cat-doritos', amount: 28, unit: 'G' , source: null },
-    { ingredientId: 'cat-garlic', amount: 2, unit: 'TSP' , source: null },
-    { ingredientId: 'cat-salt', amount: 0.25, unit: 'TSP' , source: null },
+    { ingredientId: 'cat-doritos', amount: 4.5, unit: 'OZ', source: null },
+    { ingredientId: 'cat-garlic', amount: 6, unit: 'EACH', source: null },
+    { ingredientId: 'cat-doritos', amount: 28, unit: 'G', source: null },
+    { ingredientId: 'cat-garlic', amount: 2, unit: 'TSP', source: null },
+    { ingredientId: 'cat-salt', amount: 0.25, unit: 'TSP', source: null },
   ],
   new Map([
     [
@@ -6649,7 +6949,7 @@ assert.deepEqual(
     '6 tbsp',
     '½ cup',
     '1½ tbsp',
-    '2100 g',
+    '2.1 kg',
     '0.37 lb',
     '12 lb',
     '1.5 l',
@@ -7549,8 +7849,7 @@ const srcLabelMap = srcLabels(
     ResolvedIngredient
   >,
 );
-const srcFor = (sources: string[]) =>
-  srcText(sources, srcLabelMap, '2026-10-15');
+const srcFor = (sources: string[]) => srcText(sources, srcLabelMap);
 assert.deepEqual(
   [
     srcFor(['p-thu', 'p-gone']),
@@ -7564,17 +7863,17 @@ assert.deepEqual(
     srcFor([]),
   ],
   [
-    'Thu dinner',
-    'Thu dinner and Fri dinner',
-    'Oct 30 dinner',
-    'Rice pot',
-    'Adobo and rice and Beans',
-    'Fri dinner, Adobo and rice and Rice pot',
-    'Beans, Rice pot and Soup',
+    'for 1 meal',
+    'for 2 meals',
+    'for 1 meal',
+    'for 1 recipe',
+    'for 2 meals',
+    'for 3 meals',
+    'for 3 recipes',
     null,
     null,
   ],
-  'a line says what it is for by name, planned meals by day and meal first, then recipes and saved meals by name, three in full and never only a count; a source that is gone is dropped quietly',
+  'a line says how many recipes or meals it is for, recipes alone as recipes and anything with a meal as meals; a source that is gone is dropped quietly',
 );
 assert.equal(
   srcLabelMap.has('p-empty'),
@@ -7663,10 +7962,10 @@ assert.deepEqual(
     { recipeId: 'none', recipeServings: 0, plannedServings: null },
   ]),
   {
-    adobo: { stepIndex: 0, servings: 4, gotOut: {} },
-    rice: { stepIndex: 0, servings: 6, gotOut: {} },
-    one: { stepIndex: 0, servings: 6, gotOut: {} },
-    none: { stepIndex: 0, servings: 1, gotOut: {} },
+    adobo: { stepIndex: 0, servings: 4, gotOut: {}, added: {} },
+    rice: { stepIndex: 0, servings: 6, gotOut: {}, added: {} },
+    one: { stepIndex: 0, servings: 6, gotOut: {}, added: {} },
+    none: { stepIndex: 0, servings: 1, gotOut: {}, added: {} },
   },
   'each recipe of a session starts on its first step, nothing ticked, at its own servings or the plan’s when that is more',
 );
@@ -8322,7 +8621,17 @@ assert.equal(
     amount: number | null,
     unit: Unit,
     note: string | null = null,
-  ): RecipeIngredient => ({ id, ingredientId, amount, unit, note, group: null });
+  ): RecipeIngredient => ({
+    id,
+    ingredientId,
+    freeText: null,
+    amount,
+    unit,
+    amountText: null,
+    note,
+    group: null,
+    adaptedFrom: null,
+  });
   const amtRecipe = (
     id: string,
     servings: number,
@@ -8401,6 +8710,29 @@ assert.equal(
     Math.round((2 * 453.59237 * 2) / 4),
     'the per-serving calories come from the measured lines alone',
   );
+  const amtFreeNutrition = getRecipeNutrition(
+    {
+      ...amtAdobo,
+      ingredients: [
+        ...amtAdobo.ingredients,
+        {
+          id: 'free',
+          ingredientId: null,
+          freeText: 'Reserved pasta water',
+          amount: 1,
+          unit: 'CUP',
+          note: null,
+          group: null,
+        },
+      ],
+    } as unknown as Recipe,
+    amtById,
+  );
+  assert.deepEqual(
+    [amtFreeNutrition.missing, amtFreeNutrition.values],
+    [amtNutrition.missing, amtNutrition.values],
+    'a free line is no gap in the nutrition and adds none',
+  );
 
   // coverage and the period's gaps: lines with no amount don't count
   const amtMeal = {
@@ -8447,8 +8779,13 @@ assert.equal(
     getRecipeLines(amtAdobo, amtById, 1),
     [
       { ingredientId: 'thigh', amount: 0.5, unit: 'LB' },
-      { ingredientId: 'salt', amount: null, unit: 'EACH' },
-      { ingredientId: 'parsley', amount: null, unit: 'EACH' },
+      { ingredientId: 'salt', amount: null, unit: 'EACH', note: 'to taste' },
+      {
+        ingredientId: 'parsley',
+        amount: null,
+        unit: 'EACH',
+        note: 'a handful',
+      },
     ],
     'scaling down halves the chicken and leaves salt and parsley as names',
   );
@@ -8523,7 +8860,12 @@ assert.equal(
     ),
     [
       { ingredientId: 'thigh', amount: 2, unit: 'LB' },
-      { ingredientId: 'parsley', amount: null, unit: 'EACH' },
+      {
+        ingredientId: 'parsley',
+        amount: null,
+        unit: 'EACH',
+        note: 'a handful',
+      },
       { ingredientId: 'salt', amount: 2, unit: 'TSP' },
     ],
     'from a plan, salt to taste and 2 tsp of salt is 2 tsp, and parsley stays a name',
@@ -8643,7 +8985,7 @@ assert.equal(
 
   // the list's cost: a name-only line is neither counted nor left out
   const amtListCost = getShoppingCost(
-    amtList.filter((item) => !item.isChecked),
+    amtList.filter((item) => !item.isChecked).filter(isIngredientItem),
     amtById,
     new Map([['thigh', amtThighProduct]]),
   );
@@ -8730,6 +9072,8 @@ assert.equal(
     {
       title: 'Shakshuka',
       servings: 3,
+      isServingsEstimate: false,
+      categories: [],
       prepMinutes: null,
       cookMinutes: null,
       description: null,
@@ -8738,6 +9082,7 @@ assert.equal(
           name: 'eggs',
           amount: 6,
           unit: 'EACH',
+          amountText: null,
           note: null,
           alsoCalled: null,
           group: null,
@@ -8746,6 +9091,7 @@ assert.equal(
           name: 'salt',
           amount: null,
           unit: null,
+          amountText: null,
           note: 'to taste',
           alsoCalled: null,
           group: null,
@@ -8754,6 +9100,7 @@ assert.equal(
           name: 'parsley',
           amount: null,
           unit: null,
+          amountText: null,
           note: 'a handful',
           alsoCalled: null,
           group: null,
@@ -8762,14 +9109,18 @@ assert.equal(
           name: 'salt',
           amount: null,
           unit: null,
+          amountText: null,
           note: 'to taste',
           alsoCalled: null,
           group: null,
         },
       ],
       steps: [],
+      stepSections: [],
       care: null,
+      photoSearch: null,
       unread: [],
+      guided: [],
     },
     resolveIngredients([]),
   );
@@ -8793,10 +9144,13 @@ assert.equal(
     {
       id: amtRead.ingredients[1].id,
       ingredientId: amtRead.ingredients[1].ingredientId,
+      freeText: null,
       amount: null,
       unit: 'EACH',
+      amountText: null,
       note: 'to taste',
       group: null,
+      adaptedFrom: null,
     },
     'a row with no amount saves none, in EACH, whatever unit the drawer last had',
   );
@@ -8822,21 +9176,28 @@ assert.equal(
       {
         id: 'a',
         ingredientId: 'cat-chicken-thigh',
+        freeText: null,
         amount: 2,
         unit: 'LB' as const,
+        amountText: null,
         note: null,
         group: null,
+        adaptedFrom: null,
       },
       {
         id: 'b',
         ingredientId: 'cat-salt',
+        freeText: null,
         amount: null,
         unit: 'EACH' as const,
+        amountText: null,
         note: 'to taste',
         group: null,
+        adaptedFrom: null,
       },
     ],
     steps: [],
+    stepSections: [],
     nutritionOverride: null,
     source: 'MANUAL' as const,
     sourceId: null,
@@ -9015,31 +9376,62 @@ assert.equal(
   const taken = { meal: adobo, status: 'taken' as const };
   const rowsFor = (
     live: ReturnType<typeof meal>[],
-    held: [string, { meal: ReturnType<typeof meal>; status: 'removing' | 'taken' | 'restored' }][],
-  ) => stopMealRows(live, new Map(held)).map((row) => [row.meal.source, row.held?.status ?? null]);
+    held: [
+      string,
+      {
+        meal: ReturnType<typeof meal>;
+        status: 'removing' | 'taken' | 'restored';
+      },
+    ][],
+  ) =>
+    stopMealRows(live, new Map(held)).map((row) => [
+      row.meal.source,
+      row.held?.status ?? null,
+    ]);
   assert.deepEqual(
     rowsFor([adobo, rice], []),
-    [['recipe:adobo', null], ['recipe:rice', null]],
+    [
+      ['recipe:adobo', null],
+      ['recipe:rice', null],
+    ],
     'with nothing held every live meal is an ordinary row',
   );
   assert.deepEqual(
     rowsFor([rice], [['recipe:adobo', taken]]),
-    [['recipe:adobo', 'taken'], ['recipe:rice', null]],
+    [
+      ['recipe:adobo', 'taken'],
+      ['recipe:rice', null],
+    ],
     'a meal the listener already dropped stays in its place as a taken row',
   );
   assert.deepEqual(
-    rowsFor([adobo, rice], [['recipe:adobo', { meal: adobo, status: 'removing' }]]),
-    [['recipe:adobo', 'removing'], ['recipe:rice', null]],
+    rowsFor(
+      [adobo, rice],
+      [['recipe:adobo', { meal: adobo, status: 'removing' }]],
+    ),
+    [
+      ['recipe:adobo', 'removing'],
+      ['recipe:rice', null],
+    ],
     'a meal still being taken off is one row, not a live and a held copy',
   );
   assert.deepEqual(
-    rowsFor([adobo, rice], [['recipe:adobo', { meal: adobo, status: 'restored' }]]),
-    [['recipe:adobo', null], ['recipe:rice', null]],
+    rowsFor(
+      [adobo, rice],
+      [['recipe:adobo', { meal: adobo, status: 'restored' }]],
+    ),
+    [
+      ['recipe:adobo', null],
+      ['recipe:rice', null],
+    ],
     'a restored meal is an ordinary row again once the listener has it',
   );
   assert.deepEqual(
     rowsFor([rice], [['recipe:adobo', { meal: adobo, status: 'restored' }]]),
-    [['recipe:adobo', null], ['recipe:rice', null]],
+    [
+      ['recipe:adobo', null],
+      ['recipe:rice', null],
+    ],
     'a restored meal the listener has not caught up with stays on screen',
   );
 }
@@ -9066,11 +9458,14 @@ assert.equal(
     adjLines(
       chicken,
       record(patch),
-      (id) => ({ 'cat-fam-chicken': 'Chicken', 'cat-fam-pork': 'Pork' })[id] ?? null,
-    ).map(
-      (line) => `${line.label}: ${line.builtIn} -> ${line.yours}`,
-    );
-  assert.deepEqual(lines({}), [], 'a record that only points at a product changes nothing');
+      (id) =>
+        ({ 'cat-fam-chicken': 'Chicken', 'cat-fam-pork': 'Pork' })[id] ?? null,
+    ).map((line) => `${line.label}: ${line.builtIn} -> ${line.yours}`);
+  assert.deepEqual(
+    lines({}),
+    [],
+    'a record that only points at a product changes nothing',
+  );
   assert.deepEqual(
     lines({
       name: 'Chicken thigh',
@@ -9087,7 +9482,12 @@ assert.equal(
     lines({
       name: 'Boneless thigh',
       familyId: 'cat-fam-pork',
-      nutritionPer100g: { calories: 230.4, protein: null, carbs: null, fat: 11 },
+      nutritionPer100g: {
+        calories: 230.4,
+        protein: null,
+        carbs: null,
+        fat: 11,
+      },
       servingAmount: 0.5,
       servingUnit: 'LB',
       gramsPerMl: 0.9,
@@ -9150,7 +9550,7 @@ assert.equal(
     new Map(),
     ingredients,
   );
-  const textFor = (sources: string[]) => srcText(sources, labels, '2026-10-15');
+  const textFor = (sources: string[]) => srcText(sources, labels);
   assert.deepEqual(
     [
       textFor(['fri']),
@@ -9158,13 +9558,8 @@ assert.equal(
       textFor(['fri', 'recipe:rice-pot', 'thu-lunch']),
       textFor(many.map((meal) => meal.id)),
     ],
-    [
-      'Fri dinner',
-      'Thu dinner and Fri dinner',
-      'Thu lunch, Fri dinner and Rice pot',
-      'Tue dinner (Plate 0), Tue dinner (Plate 1) and 48 more',
-    ],
-    'a row names its meals, up to three in full and then two and how many more (50 reads "and 48 more", never a bare count)',
+    ['for 1 meal', 'for 2 meals', 'for 3 meals', 'for 50 meals'],
+    'a row counts what it is for',
   );
   assert.deepEqual(
     stopNames(['thu', 'thu-lunch', 'fri', 'long-a'], labels, '2026-10-15').map(
@@ -9307,10 +9702,14 @@ assert.equal(
   ): ShoppingItem => ({
     id: getShoppingItemId(ingredientId, unit),
     ingredientId,
+    freeText: null,
+    shopSection: null,
     amount,
     unit,
     isChecked,
     sources,
+    note: null,
+    amountText: null,
     pantryAddedAt: null,
     createdAt: 1,
     updatedAt: 1,
@@ -9617,7 +10016,11 @@ assert.equal(
       return new Map(next).set(id, {
         id,
         ingredientId: line.ingredientId,
+        freeText: null,
+        shopSection: null,
         unit: line.unit,
+        note: null,
+        amountText: null,
         pantryAddedAt: existing?.pantryAddedAt ?? null,
         createdAt: existing?.createdAt ?? 1,
         ...fields,
@@ -9774,10 +10177,14 @@ assert.equal(
         {
           id: 'x__CUP',
           ingredientId: 'x',
+          freeText: null,
+          shopSection: null,
           unit: 'CUP',
           amount,
           isChecked: false,
           sources: ['S'],
+          note: null,
+          amountText: null,
           pantryAddedAt: null,
           createdAt: 1,
           updatedAt: 1,
@@ -9937,7 +10344,17 @@ assert.equal(
     group: string | null,
     amount: number | null = 1,
     unit: Unit = 'TBSP',
-  ) => ({ id, ingredientId, amount, unit, note: null, group });
+  ) => ({
+    id,
+    ingredientId,
+    freeText: null,
+    amount,
+    unit,
+    amountText: null,
+    note: null,
+    group,
+    adaptedFrom: null,
+  });
   const ids = (lines: { id: string }[]) => lines.map((line) => line.id);
   const heads = (lines: { group?: string | null }[]) =>
     groupIngredientLines(lines).map((group) => [
@@ -10126,10 +10543,111 @@ assert.equal(
     'removing a group and moving a line to another group are recorded, and a change to an ingredient in several groups names its group',
   );
 
+  const sectioned = (sections: (string | null)[]) => ({
+    ...baseRecipe,
+    steps: ['Marinate.', 'Simmer.', 'Reduce.', 'Plate.'],
+    stepSections: sections,
+  });
+  const sectionLines = (before: (string | null)[], after: (string | null)[]) =>
+    getRecipeChanges(sectioned(before), sectioned(after), new Map());
+  assert.deepEqual(
+    [
+      sectionLines([], [null, 'Cook the chicken', 'Cook the chicken', null]),
+      sectionLines([null, null, 'Sauce', null], [null, null, null, null]),
+      sectionLines([null, 'A', 'A', null], [null, 'B', 'B', null]),
+      sectionLines([null, 'A', 'A', null], [null, 'a', 'a', null]),
+      sectionLines(['A', 'A', 'A', 'A'], ['A', 'A', null, 'A']),
+      sectionLines(['A', 'A', 'A', 'A'], ['A', 'A', 'A', 'A']),
+      sectionLines([], ['A', 'B', 'C', 'D']),
+      sectionLines(['A', 'B', 'C', 'D'], [null, null, null, null]),
+    ],
+    [
+      ['Moved 2 steps to “Cook the chicken”'],
+      ['Removed the section “Sauce”'],
+      ['Renamed the section “A” to “B”'],
+      ['Renamed the section “A” to “a”'],
+      ['Took step 3 out of its section'],
+      [],
+      ['Steps sorted into sections'],
+      ['Steps taken out of their sections'],
+    ],
+    'every edit to step sections is recorded, one line for many at once, and none for a recipe whose sections did not change',
+  );
+  assert.deepEqual(
+    getRecipeChanges(
+      sectioned([null, null, null, null]),
+      {
+        ...sectioned([null, 'Sauce', 'Sauce', null]),
+        steps: ['Marinate.', 'Simmer longer.', 'Reduce.', 'Plate.'],
+      },
+      new Map(),
+    ),
+    ['Step 2 now reads: “Simmer longer.”', 'Moved step 3 to “Sauce”'],
+    'a step reworded and put in a section keeps its own lines; only the unchanged step is matched',
+  );
+  assert.deepEqual(
+    getChangeTopics(sectioned([]), sectioned(['A', 'A', null, null])),
+    { hasIngredients: false, hasSteps: false },
+    'an edit that only puts steps in sections asks nothing',
+  );
+  const splitDraft = (steps: string[]) => ({
+    ...sectioned([]),
+    steps,
+    stepSections: steps.map((_, at) => (at < 2 ? 'Marinate' : 'Finish')),
+    newIngredients: [],
+    newSource: null,
+    splitSteps: {
+      steps: ['Marinate.', 'Wait.', 'Simmer.', 'Reduce.', 'Plate.'],
+      stepSections: ['Marinate', 'Marinate', 'Finish', 'Finish', 'Finish'],
+    },
+  });
+  const usedSplit = getDraftChanges(
+    sectioned([]),
+    splitDraft(['Marinate.', 'Wait.', 'Simmer.', 'Reduce.', 'Plate.']),
+    new Map(),
+    new Map(),
+  );
+  const undoneSplit = getDraftChanges(
+    sectioned([]),
+    { ...splitDraft(sectioned([]).steps), stepSections: [] },
+    new Map(),
+    new Map(),
+  );
+  assert.deepEqual(
+    undoneSplit.changes,
+    [],
+    'a split put back by hand before saving records nothing',
+  );
+  const editedSplit = getDraftChanges(
+    sectioned([]),
+    splitDraft(['Marinate.', 'Wait.', 'Simmer gently.', 'Reduce.', 'Plate.']),
+    new Map(),
+    new Map(),
+  );
+  assert.deepEqual(
+    [usedSplit, editedSplit],
+    [
+      {
+        changes: ['Steps split into sections'],
+        topics: { hasIngredients: false, hasSteps: false },
+      },
+      {
+        changes: [
+          'Steps split into sections',
+          'Step 3 now reads: “Simmer gently.”',
+        ],
+        topics: { hasIngredients: false, hasSteps: true },
+      },
+    ],
+    'a split the person used is one line and asks nothing; an edit on top of it is recorded against the split',
+  );
+
   const read = getDataFromExtracted(
     {
       title: 'Adobo',
       servings: 4,
+      isServingsEstimate: false,
+      categories: [],
       prepMinutes: null,
       cookMinutes: null,
       description: null,
@@ -10138,6 +10656,7 @@ assert.equal(
           name: 'soy sauce',
           amount: 2,
           unit: 'TBSP',
+          amountText: null,
           note: null,
           alsoCalled: null,
           group: null,
@@ -10146,6 +10665,7 @@ assert.equal(
           name: 'soy sauce',
           amount: 4,
           unit: 'TBSP',
+          amountText: null,
           note: null,
           alsoCalled: null,
           group: 'For the chicken',
@@ -10154,6 +10674,7 @@ assert.equal(
           name: 'soy sauce',
           amount: 1,
           unit: 'TBSP',
+          amountText: null,
           note: null,
           alsoCalled: null,
           group: 'For the chicken',
@@ -10162,6 +10683,7 @@ assert.equal(
           name: 'garlic',
           amount: 2,
           unit: 'EACH',
+          amountText: null,
           note: null,
           alsoCalled: null,
           group: 'For the sauce',
@@ -10170,6 +10692,7 @@ assert.equal(
           name: 'soy sauce',
           amount: 2,
           unit: 'TBSP',
+          amountText: null,
           note: null,
           alsoCalled: null,
           group: 'For the sauce',
@@ -10178,14 +10701,18 @@ assert.equal(
           name: 'jasmine rice',
           amount: 1,
           unit: 'CUP',
+          amountText: null,
           note: null,
           alsoCalled: null,
           group: null,
         },
       ],
       steps: [],
+      stepSections: [],
       care: null,
+      photoSearch: null,
       unread: [],
+      guided: [],
     },
     resolveIngredients([]),
   );
@@ -10212,10 +10739,13 @@ assert.equal(
       {
         id: 'a',
         ingredientId: 'x',
+        freeText: null,
         amount: 1,
         unit: 'TBSP',
+        amountText: null,
         note: null,
         group: null,
+        adaptedFrom: null,
       },
     ],
     'a line saved before groups opens with no group and saves back with `group: null`',
@@ -10237,7 +10767,6 @@ assert.equal(
     "one ingredient's lines in two groups are one line on the shopping list",
   );
 }
-
 
 // Settings: how long a new box keeps, and the document a first change writes
 {
@@ -10284,7 +10813,11 @@ assert.equal(
     [
       getEatByDefault('FRIDGE', careOf(3, null), lateOnThe14th, null, usual),
       getEatByDefault('FREEZER', careOf(3, 60), lateOnThe14th, null, usual),
-    ].map((preset) => [preset.days, preset.isFromRecipe, preset.isFromSettings]),
+    ].map((preset) => [
+      preset.days,
+      preset.isFromRecipe,
+      preset.isFromSettings,
+    ]),
     [
       [3, true, false],
       [60, true, false],
@@ -10338,10 +10871,14 @@ assert.equal(
     [true, true, true, false, false],
     'a note can look one to three days ahead',
   );
-  assert.deepEqual(
-    [0, 9, 23, -1, 24, 9.5].map(stgValidHour),
-    [true, true, true, false, false, false],
-  );
+  assert.deepEqual([0, 9, 23, -1, 24, 9.5].map(stgValidHour), [
+    true,
+    true,
+    true,
+    false,
+    false,
+    false,
+  ]);
 
   assert.deepEqual(
     stgCreate({ fridgeDays: 5 }, 1000, null),
@@ -10351,7 +10888,14 @@ assert.equal(
       suggestPhotos: true,
       calendarStats: false,
       defaultTab: 'recipes',
-      voice: { hasAgreed: null, isReadingAloud: null, isReadingNotes: null, isWaiting: null },
+      voice: {
+        hasAgreed: null,
+        isReadingAloud: null,
+        isReadingNotes: null,
+        isWaiting: null,
+        look: 'CALM',
+      },
+      units: { weight: 'AS_WRITTEN', volume: 'AS_WRITTEN', keepSpoons: true },
       reminders: {
         eatSoon: true,
         expiring: true,
@@ -10379,14 +10923,18 @@ assert.equal(
       hour: 9,
       timeZone: 'America/Denver',
     },
-    "a first reminder change keeps the other reminder defaults",
+    'a first reminder change keeps the other reminder defaults',
   );
   assert.equal(
     stgCreate({ fridgeDays: 5 }, 7, 'Asia/Tokyo').reminders.timeZone,
     'Asia/Tokyo',
     'a first change made before the zone was written still sends the note in the device’s zone, never at UTC',
   );
-  assert.equal(stgDefaults.updatedAt, 0, 'the defaults are never written as they are');
+  assert.equal(
+    stgDefaults.updatedAt,
+    0,
+    'the defaults are never written as they are',
+  );
   assert.equal(stgDefaults.suggestPhotos, true, 'photo suggestions start on');
   assert.deepEqual(
     [
@@ -10406,7 +10954,10 @@ assert.equal(
     ],
     [
       true,
-      [{ path: ['calendarStats'], value: true }, { path: ['updatedAt'], value: 9 }],
+      [
+        { path: ['calendarStats'], value: true },
+        { path: ['updatedAt'], value: 9 },
+      ],
       false,
     ],
     'the Calendar stats choice is written on its own path and starts off',
@@ -10418,13 +10969,18 @@ assert.equal(
       stgWithDefaults(null).defaultTab,
       stgWithDefaults(
         Object.fromEntries(
-          Object.entries(stgWithDefaults(null)).filter(([key]) => key !== 'defaultTab'),
+          Object.entries(stgWithDefaults(null)).filter(
+            ([key]) => key !== 'defaultTab',
+          ),
         ) as never,
       ).defaultTab,
     ],
     [
       'kitchen',
-      [{ path: ['defaultTab'], value: 'kitchen' }, { path: ['updatedAt'], value: 9 }],
+      [
+        { path: ['defaultTab'], value: 'kitchen' },
+        { path: ['updatedAt'], value: 9 },
+      ],
       'recipes',
       'recipes',
     ],
@@ -10437,12 +10993,18 @@ assert.equal(
   );
   assert.deepEqual(
     stgUpdates({ suggestPhotos: false }, 9),
-    [{ path: ['suggestPhotos'], value: false }, { path: ['updatedAt'], value: 9 }],
+    [
+      { path: ['suggestPhotos'], value: false },
+      { path: ['updatedAt'], value: 9 },
+    ],
     'a later change to suggestions names only its own field',
   );
   assert.deepEqual(
     stgUpdates({ fridgeDays: 6 }, 9),
-    [{ path: ['fridgeDays'], value: 6 }, { path: ['updatedAt'], value: 9 }],
+    [
+      { path: ['fridgeDays'], value: 6 },
+      { path: ['updatedAt'], value: 9 },
+    ],
     'a later change names only its own field, so another device is never overwritten',
   );
   assert.deepEqual(
@@ -10457,10 +11019,13 @@ assert.equal(
     ],
     'a reminder change is one dotted path per field and skips what it leaves out',
   );
-  assert.deepEqual(
-    [0, 9, 12, 13, 23].map(stgHour),
-    ['12:00 am', '9:00 am', '12:00 pm', '1:00 pm', '11:00 pm'],
-  );
+  assert.deepEqual([0, 9, 12, 13, 23].map(stgHour), [
+    '12:00 am',
+    '9:00 am',
+    '12:00 pm',
+    '1:00 pm',
+    '11:00 pm',
+  ]);
   assert.equal(stgZone('America/Los_Angeles', Date.UTC(2026, 9, 18)), 'PDT');
   assert.equal(stgZone('America/Los_Angeles', Date.UTC(2026, 0, 18)), 'PST');
   assert.deepEqual(
@@ -10503,8 +11068,14 @@ assert.equal(
   );
   assert.deepEqual(
     stgWithDefaults(olderDocument)?.voice,
-    { hasAgreed: null, isReadingAloud: null, isReadingNotes: null, isWaiting: null },
-    'and one written before the voice choices reads each as not chosen yet, so this device\'s own earlier choice still stands',
+    {
+      hasAgreed: null,
+      isReadingAloud: null,
+      isReadingNotes: null,
+      isWaiting: null,
+      look: 'CALM',
+    },
+    "and one written before the voice choices reads each as not chosen yet, so this device's own earlier choice still stands",
   );
   assert.deepEqual(
     [
@@ -10512,8 +11083,17 @@ assert.equal(
       stgUpdates({ voice: { hasAgreed: true } }, 9),
     ],
     [
-      { hasAgreed: null, isReadingAloud: null, isReadingNotes: null, isWaiting: true },
-      [{ path: ['voice', 'hasAgreed'], value: true }, { path: ['updatedAt'], value: 9 }],
+      {
+        hasAgreed: null,
+        isReadingAloud: null,
+        isReadingNotes: null,
+        isWaiting: true,
+        look: 'CALM',
+      },
+      [
+        { path: ['voice', 'hasAgreed'], value: true },
+        { path: ['updatedAt'], value: 9 },
+      ],
     ],
     'a voice choice is written on its own path and leaves the others unchosen',
   );
@@ -10531,7 +11111,13 @@ assert.equal(
     (['on', 'blocked', 'unsupported', 'dismissed', 'failed'] as const).map(
       stgFailureText,
     ),
-    [null, null, null, null, 'We couldn’t turn reminders on. Check your connection and try again.'],
+    [
+      null,
+      null,
+      null,
+      null,
+      'We couldn’t turn reminders on. Check your connection and try again.',
+    ],
     'a closed question and a refused one say nothing here; a failed setup is worded with a retry hint',
   );
   assert.deepEqual(
@@ -10566,7 +11152,10 @@ assert.equal(
       cookId: null,
       ...getStepAnchor(steps, stepIndex),
       reason,
+      by: null,
       previous: null,
+      resolvedAt: null,
+      resolvedBy: null,
       createdAt,
       updatedAt: createdAt,
     }) as RecipeNote;
@@ -10574,7 +11163,7 @@ assert.equal(
   assert.deepEqual(
     getStepAnchor(steps, 1),
     { stepIndex: 1, stepText: steps[1] },
-    'an entry keeps its step number and the step\'s words',
+    "an entry keeps its step number and the step's words",
   );
   assert.deepEqual(
     getStepAnchor(steps, null),
@@ -10609,29 +11198,45 @@ assert.equal(
       'a step that reads like another and moved is found at the nearest of the two, not the first',
     );
     assert.equal(
-      resolveNoteStep({ stepIndex: 1, stepText: getStepAnchorText('Stir.') }, ['Mix.', ...repeated]),
+      resolveNoteStep({ stepIndex: 1, stepText: getStepAnchorText('Stir.') }, [
+        'Mix.',
+        ...repeated,
+      ]),
       2,
       'and the other one when the entry was written near it',
     );
   }
   assert.equal(
-    (getJoinedChangeReason([
-      { ...entry('long', 'CHANGE', 1, null), reason: 'x'.repeat(2500) } as RecipeNote,
-    ]) ?? '').length <= 2000,
+    (
+      getJoinedChangeReason([
+        {
+          ...entry('long', 'CHANGE', 1, null),
+          reason: 'x'.repeat(2500),
+        } as RecipeNote,
+      ]) ?? ''
+    ).length <= 2000,
     true,
-    'a reason with no spaces is still cut to the rules\' 2,000 characters, the ellipsis included',
+    "a reason with no spaces is still cut to the rules' 2,000 characters, the ellipsis included",
   );
 
   const tip = entry('tip', 'TIP', 100, 1);
-  assert.equal(resolveNoteStep(tip, steps), 1, 'a step that did not move stays');
+  assert.equal(
+    resolveNoteStep(tip, steps),
+    1,
+    'a step that did not move stays',
+  );
   const longStep = `Simmer the sauce gently, stirring now and then, until it coats the back of a spoon and the oil starts to separate at the edges.`;
   assert.equal(
-    resolveNoteStep({ stepIndex: 0, stepText: `${longStep.slice(0, 40)}…` }, [longStep]),
+    resolveNoteStep({ stepIndex: 0, stepText: `${longStep.slice(0, 40)}…` }, [
+      longStep,
+    ]),
     0,
     'a kept beginning of any length finds its long step, so changing the clip never strands entries',
   );
   assert.equal(
-    resolveNoteStep({ stepIndex: 0, stepText: `${longStep.slice(0, 40)}…` }, ['Boil the water.']),
+    resolveNoteStep({ stepIndex: 0, stepText: `${longStep.slice(0, 40)}…` }, [
+      'Boil the water.',
+    ]),
     null,
     'and a different step does not match it',
   );
@@ -10645,7 +11250,11 @@ assert.equal(
     null,
     'a rewritten step no longer holds the entry',
   );
-  assert.equal(isStepLost(tip, [steps[0]]), true, 'a lost step is told apart from none');
+  assert.equal(
+    isStepLost(tip, [steps[0]]),
+    true,
+    'a lost step is told apart from none',
+  );
   assert.equal(
     isStepLost(entry('whole', 'NOTE', 1, null), steps),
     false,
@@ -10654,7 +11263,7 @@ assert.equal(
   assert.equal(
     resolveNoteStep({ stepIndex: 1, stepText: null }, steps),
     1,
-    'an entry written without the step\'s words trusts its number',
+    "an entry written without the step's words trusts its number",
   );
   assert.equal(
     resolveNoteStep({ stepIndex: 5, stepText: null }, steps),
@@ -10662,7 +11271,10 @@ assert.equal(
     'and drops it when that number is past the last step',
   );
   assert.equal(
-    resolveNoteStep({ stepIndex: undefined, stepText: undefined } as never, steps),
+    resolveNoteStep(
+      { stepIndex: undefined, stepText: undefined } as never,
+      steps,
+    ),
     null,
     'an entry written before steps lacks both keys and reads as the whole recipe',
   );
@@ -10706,7 +11318,7 @@ assert.equal(
       steps,
     )?.id,
     'n3',
-    'the note the cook leads with is the latest about the whole recipe: a step\'s own note shows with that step and a tip is no note',
+    "the note the cook leads with is the latest about the whole recipe: a step's own note shows with that step and a tip is no note",
   );
   assert.equal(getLastTimeNote([], steps), null, 'no note leads with nothing');
 
@@ -10723,13 +11335,16 @@ assert.equal(
   assert.equal(
     getJoinedChangeReason([entry('c', 'CHANGE', 1, null, 'x', null)]),
     null,
-    'changes with no reasons leave the tweak\'s reason empty',
+    "changes with no reasons leave the tweak's reason empty",
   );
 
   const day = (at: number) => `day${at}`;
   assert.equal(
     getSpokenEntries(
-      [entry('t1', 'TIP', 1, 1, "Don't crowd the pan"), entry('t2', 'TIP', 2, 1, 'Pat it dry.')],
+      [
+        entry('t1', 'TIP', 1, 1, "Don't crowd the pan"),
+        entry('t2', 'TIP', 2, 1, 'Pat it dry.'),
+      ],
       'TIPS',
       day,
     ),
@@ -10757,16 +11372,117 @@ assert.equal(
     'a step with no notes says so by saying nothing',
   );
   assert.equal(
-    (getSpokenEntries([entry('n', 'NOTE', 1, 1, 'word '.repeat(300))], 'NOTES', day) ?? '')
-      .length < 500,
+    (
+      getSpokenEntries(
+        [entry('n', 'NOTE', 1, 1, 'word '.repeat(300))],
+        'NOTES',
+        day,
+      ) ?? ''
+    ).length < 500,
     true,
     'a long note is read in part, so it never holds the kitchen up',
   );
   assert.equal(
-    getNoteSummary(entry('c', 'CHANGE', 1, 1, 'More garlic', 'Bland'), day).body,
+    getNoteSummary(entry('c', 'CHANGE', 1, 1, 'More garlic', 'Bland'), day)
+      .body,
     'More garlic. Bland',
     'a planned change reads as what and why',
   );
+}
+
+// A line that isn't a kitchen ingredient ("reserved pasta water") stays a line of the recipe and nothing else
+{
+  const pastaWater = {
+    id: 'free-1',
+    ingredientId: null,
+    freeText: 'Reserved pasta water',
+    amount: 1,
+    unit: 'CUP',
+    note: null,
+    group: null,
+  } as unknown as RecipeIngredient;
+  const withFree = (base: Recipe) =>
+    ({ ...base, ingredients: [...base.ingredients, pastaWater] }) as Recipe;
+  assert.deepEqual(
+    getRecipeLines(withFree(adobo), shopIngredients),
+    getRecipeLines(adobo, shopIngredients),
+    'a free line never reaches the shopping list',
+  );
+  const plain = recipe(4, [['chicken', 2, 'LB']]) as Recipe;
+  const plainCost = cost(plain, [chicken], [chickenProduct]);
+  const freeCost = cost(withFree(plain), [chicken], [chickenProduct]);
+  assert.equal(
+    freeCost.totalCents,
+    plainCost.totalCents,
+    'a free line adds no cost',
+  );
+  assert.deepEqual(
+    freeCost.leftOut,
+    plainCost.leftOut,
+    'a free line is no gap in the cost',
+  );
+  assert.deepEqual(
+    getRecipeChanges(
+      baseRecipe,
+      {
+        ...baseRecipe,
+        ingredients: baseRecipe.ingredients.map((line, index) =>
+          index === 2
+            ? ({
+                ...line,
+                ingredientId: null,
+                freeText: 'Cold butter',
+              } as RecipeIngredient)
+            : line,
+        ),
+      },
+      names,
+    ).filter((entry) => entry.includes('plain line')),
+    ['Made Cold butter a plain line, not a kitchen ingredient'],
+    'turning an ingredient into a free line is recorded by its name',
+  );
+  assert.deepEqual(
+    getFreedIngredientIds(
+      [
+        { id: 'a', ingredientId: 'pasta-water' },
+        { id: 'b', ingredientId: 'salt' },
+        { id: 'c', ingredientId: 'oil' },
+        { id: 'd', ingredientId: 'oil' },
+      ],
+      [
+        { id: 'a', ingredientId: null },
+        { id: 'b', ingredientId: 'salt' },
+        { id: 'c', ingredientId: null },
+        { id: 'd', ingredientId: 'oil' },
+      ],
+    ),
+    ['pasta-water'],
+    'an ingredient another line still names is not offered for removal',
+  );
+  const row = (id: string, ingredientId: string, newName: string | null) =>
+    ({
+      id,
+      ingredientId,
+      freeText: null,
+      amount: '1',
+      unit: 'EACH',
+      isAmountless: false,
+      note: null,
+      proposedName: null,
+      newName,
+      group: null,
+    }) as IngredientRow;
+  const settled = settleNewIngredients([
+    row('r1', 'n-1', 'Scallion'),
+    row('r2', 'n-2', ' scallion '),
+    row('r3', 'existing', null),
+  ]);
+  assert.deepEqual(
+    settled.rows.map((entry) => entry.ingredientId),
+    ['n-1', 'n-1', 'existing'],
+    'a name repeated across rows is one new ingredient',
+  );
+  assert.equal(settled.newIngredients.length, 1);
 }
 
 console.log('pinchMath: all checks passed');

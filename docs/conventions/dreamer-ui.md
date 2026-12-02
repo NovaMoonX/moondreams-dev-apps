@@ -27,7 +27,7 @@ All components are imported from `@moondreamsdev/dreamer-ui/components`.
 
 ### Form Components
 
-- **Button**: Versatile button component with multiple variants, sizes, and states.
+- **Button**: Versatile button component with multiple variants, sizes, and states. Its variant's colour (`text-primary` on `tertiary`) wins over a plain `text-*` passed in `className`, so a colour that must hold is written with `!` (`text-muted-foreground/50!`) and checked in the browser by computed colour, never from the class list (Pinch reorder: a "quieter" grip shipped near-black).
 - **Calendar**: Comprehensive calendar component supporting single date and range selection with multiple views.
 - **Date input**: never a raw `Input type='date'`; use `@/components/DateInput` (a form factory field is `createDateInputField`), which draws the format as a placeholder while empty since phones show an empty date box blank. `className` styles the input, `wrapperClassName` sizes the field (`w-44`, `flex-1`), `errorMessage` draws under it.
 - **Checkbox**: Not used: `@/components/AppCheckbox` replaces it (ESLint refuses the import), so every tick takes the app theme's shape and weight.
@@ -36,7 +36,7 @@ All components are imported from `@moondreamsdev/dreamer-ui/components`.
 - **Input**: Flexible input component with validation states and different types.
 - **Label**: Form label component with proper accessibility attributes.
 - **Radio Group**: Group of radio buttons for single selection from multiple options.
-- **Select**: Dropdown selection component with search and keyboard navigation.
+- **Select**: Dropdown selection component with search and keyboard navigation. Never imported directly: use `@/components/AppSelect`, which takes the same props and floats the list so a drawer or modal never cuts it off.
 - **Slider**: Range input component for selecting numeric values.
 - **Textarea**: Multi-line text input with auto-expand and character limit features.
 - **Toggle**: Switch component for boolean states and settings.
@@ -88,4 +88,4 @@ Some components use factory patterns for type-safe creation:
 ## Utilities
 
 - **join**: Import from `@moondreamsdev/dreamer-ui/utils` - Utility function for conditionally joining class names.
-- **A row that overrides a `Button`'s horizontal padding writes `px-N!`.** The library's own `px-4` wins over a plain `px-1` without any warning, so a row drawn for a 4px inset sat 12px off its card's heading (design review, the pipeline dashboard).
+- **A row that overrides a `Button`'s horizontal padding writes `px-N!`.** `Button` doesn't merge classes, so the library's own `px-4` wins over a plain `px-1` or `px-3` without any warning (and of two gaps on one button the larger wins, so a variant sets only its own), so a row drawn for a 4px inset sat 12px off its card's heading (design review, the pipeline dashboard).

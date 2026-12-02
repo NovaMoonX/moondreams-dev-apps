@@ -49,6 +49,12 @@ own_commits=$(git rev-list "origin/$default_branch..HEAD" --count 2>/dev/null) |
 
 base=$(git merge-base "origin/$default_branch" HEAD 2>/dev/null || echo "")
 [[ -n "$base" ]] || exit 0
+# A stacked PR (`branch.<head>.prBase`) is measured from the branch under it.
+stack_base=$(git config "branch.$current_branch.prBase" 2>/dev/null || true)
+if [[ -n "$stack_base" && "$stack_base" != "$default_branch" ]]; then
+  timeout 15 git fetch -q origin "$stack_base" >/dev/null 2>&1 || true
+  base=$(git merge-base "origin/$stack_base" HEAD 2>/dev/null || echo "$base")
+fi
 echo "$head_sha" > "$marker_file"
 
 # The delta since the last pass, or the whole PR on the first one.
@@ -89,6 +95,14 @@ if [[ -f "$sync_script" ]]; then
   sync_line=$(timeout 8 bash "$sync_script" "$current_branch:$pr_base" 2>/dev/null | head -1)
 fi
 
+# A push whose code lines are all comments counts like a docs-only push.
+code_delta=$(echo "$delta_files" | grep -E "$code_re" || true)
+if [[ -n "$code_delta" ]]; then
+  changed_code=$(git diff -U0 "$since" HEAD -- $code_delta | grep -E '^[+-]' | grep -vE '^(\+\+\+|---) ' \
+    | sed -E 's/^[+-][[:space:]]*//' | grep -vE '^$|^(//|/\*|\*|#)' || true)
+  [[ -z "$changed_code" ]] && delta_files=$(echo "$delta_files" | grep -vE "$code_re" || true)
+fi
+
 steps=("Make sure an open pull request exists for '$current_branch'; if none, open it as a DRAFT with its patch/minor label and a 'Resolves #N' line per issue it delivers.")
 if has "$delta_files" "$code_re" || has "$delta_files" "$rules_re" || has "$delta_files" '^functions/'; then
   steps+=("Run the validator agent over the PR.")
@@ -102,12 +116,14 @@ if has "$delta_files" "$code_re" || has "$delta_files" "$rules_re" || has "$delt
   fi
   steps+=("Review at size $size ($pr_lines changed lines of code in the PR) per orchestrate 'Sizing the review', covering only what changed since the last review if one ran.")
 else
-  steps+=("This push changed no code (docs or config only): no screenshots or review agents; check the PR body still matches.")
+  steps+=("This push changed no code (docs, config or comments only): no screenshots or review agents; check the PR body still matches.")
 fi
 case "$sync_line" in
   *CONFLICTS*) steps+=("The branch conflicts with '$pr_base' ($sync_line): merge '$pr_base' in and resolve it by orchestrate 'Keeping your PRs current' (never rebase or force-push, never ask the owner to resolve it), validate, push, and say what you chose in the status comment.") ;;
   *behind*) steps+=("The branch is behind '$pr_base': run 'npm run prs:sync -- $current_branch:$pr_base' (merges and pushes on origin), then 'git pull --ff-only' so your local branch has the merge, and validate.") ;;
 esac
+stub_hits=$(git grep -l 'SCREENSHOT-STUB' HEAD -- src functions 2>/dev/null | sed 's/^HEAD://' | tr '\n' ' ')
+[[ -n "$stub_hits" ]] && steps=("A screenshot stub is committed ($stub_hits): revert it in a new commit and push before anything else; stubs stay in the working tree only (pr-wrap-up 'A stub for screenshots never reaches a commit')." "${steps[@]}")
 steps+=("Rewrite the PR's status comment (orchestrate 'The PR status comment') with what must and should be done, next moves and where the PR sits among the planned issues.")
 
 {

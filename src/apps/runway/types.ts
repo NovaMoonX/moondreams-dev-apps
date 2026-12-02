@@ -20,7 +20,7 @@ import type {
   PRIORITIES,
   SCHEDULE_KINDS,
   STANCES,
-} from '@apps/runway/constants';
+} from '@apps/runway/engine/engineConstants';
 
 export type RunwayTab = 'home' | 'days' | 'spend' | 'plan';
 
@@ -53,6 +53,23 @@ export interface PlanSealedFields {
   horizonNudgeDismissed: Record<string, number> | null;
   /** Envelope ids pinned to Home's first tiles, in the person's order. Null until one is pinned; a plan sealed before it existed lacks the key. */
   homePins: string[] | null;
+  /** IANA zone of the person's device, which the server reads a day's start in; the phone writes it when it differs. Null until then; a plan sealed before it existed lacks the key. */
+  timeZone: string | null;
+}
+
+/** `figures/current`: the figures the server last worked out for the plan, so the app can draw Home before its own sums finish. Written only by Functions. */
+export interface FiguresSnapshotDoc {
+  id: 'current';
+  /** The engine version that worked it out; a snapshot from another version is never shown. */
+  engineVersion: number;
+  /** The plan day (UTC midnight, in the plan's zone) the figures are for. */
+  asOf: DateOnly;
+  /** Server epoch ms the figures were worked out. */
+  computedAt: number;
+  /** The plan's `updatedAt` the figures were worked out from. */
+  planStamp: number;
+  /** `FiguresSnapshotSealed`. */
+  sealed: Sealed;
 }
 
 export interface HoldsPromptChoice {
@@ -99,6 +116,39 @@ export interface PlanDoc {
   sorting: SortingState | null;
   keyId: string | null;
   sealed: Sealed | null;
+  /** The sealed totals-and-names summary a connected app reads; null when Free to Spend is unknown, and absent on a plan made before it existed. */
+  shareSummary: Sealed | null;
+  /** Epoch ms the person last opened Done for you; null before they have, and on a plan made before it existed. */
+  doneForYouSeenAt: number | null;
+}
+
+/** What a plan shares through a connection: totals and names only, never an account, balance per account, card, income source, note, receipt, link or purchase. */
+export interface ShareSummary {
+  computedAt: number;
+  currency: string;
+  /** Signed: negative means over. */
+  freeToSpendCents: Cents;
+  /** 'YYYY-MM-DD' of the next income day; null when none is coming. */
+  nextIncomeOn: string | null;
+  /** Every bill due before that day at the Want dial, overdue ones included. */
+  dueBeforeIncomeCents: Cents;
+  /** Unpaid ones overdue or due within 30 days (else the next one within a year), and those paid this month. A summary an older phone wrote lacks the last four and `paysItself` (true when Runway pays that payment itself; null or missing reads as false). */
+  bills: {
+    name: string;
+    amountCents: Cents;
+    dueOn: string;
+    repeats: string;
+    endsOn: string | null;
+    endsAfter: number | null;
+    paidOn: string | null;
+    paysItself: boolean | null;
+  }[];
+  horizon: {
+    name: string;
+    targetCents: Cents;
+    setAsideCents: Cents;
+    targetOn: string | null;
+  }[];
 }
 
 export interface OpenPlan extends PlanSealedFields {
@@ -112,6 +162,7 @@ export interface OpenPlan extends PlanSealedFields {
   notify: PlanNotify | null;
   sorting: SortingState | null;
   keyId: string | null;
+  doneForYouSeenAt: number | null;
 }
 
 /** Integer cents. */
@@ -193,6 +244,8 @@ export interface DayOverrideSealed {
   payloads: Record<string, EnvelopeSealed | GoalSealed>;
   /** What this income day puts toward a bill's payment, by bill id; a day written before it existed has none. */
   billCents: Record<string, Cents>;
+  /** What this income day sets aside for a Horizon item on top of what its costs ask, by item id; null or missing for a day written before it existed. */
+  horizonCents: Record<string, Cents> | null;
 }
 
 export interface IncomeDayDoc {
@@ -517,6 +570,7 @@ export type HorizonStored = Omit<
     | 'becameBillId'
     | 'becameBillOn'
     | 'priority'
+    | 'hasNoDate'
   > & {
     isOutside?: boolean;
     ending?: Ending;
@@ -525,6 +579,7 @@ export type HorizonStored = Omit<
     becameBillId?: string | null;
     becameBillOn?: DateOnly | null;
     priority?: Priority | null;
+    hasNoDate?: boolean;
   })[];
 };
 
@@ -550,6 +605,8 @@ export interface HorizonCost {
   /** Null follows the Horizon item's own priority. */
   priority: Priority | null;
   note: string | null;
+  /** A cost paid once with no set date: never due, so never a bill to pay; it saves toward the event's day, which its anchor holds. */
+  hasNoDate: boolean;
 }
 
 export interface PlanItemDoc {
@@ -668,6 +725,8 @@ export interface LinkDoc {
   needsCardConsent: boolean | null;
   /** The bank's last answer about card details: shared, waiting for the person's agreement, or not offered for this sign-in; null until first asked, and missing on a link written before it was kept. */
   cardDetails: CardDetailsAnswer | null;
+  /** Whether the provider's own name and logo for this bank were added to the shared bank list; null until then, and missing on a link written before it was kept. */
+  logoShared: boolean | null;
   sealed: Sealed;
 }
 
@@ -692,6 +751,10 @@ export interface LinkSealed {
   institutionName: string;
   /** The bank's logo as a PNG data URL; null when the bank sent none. */
   institutionLogo: string | null;
+  /** The bank's website (`capitalone.com`), for a stand-in logo while the bank sends none; null when unknown. */
+  institutionDomain: string | null;
+  /** When the bank's logo and website were last asked for; written by Functions, never read here. */
+  institutionCheckedAt: number | null;
   providerAccounts: LinkProviderAccount[];
 }
 
@@ -806,6 +869,26 @@ export interface OpenRule extends RuleSealed {
   updatedAt: number;
 }
 
+/** A card payment the person says they started at their bank, under `startedPayments`; at Link it waits for the bank to show it. */
+export interface StartedPaymentDoc {
+  id: string;
+  cardId: string;
+  startedOn: DateOnly;
+  createdAt: number;
+  sealed: Sealed;
+}
+
+export interface StartedPaymentSealed {
+  amountCents: Cents;
+}
+
+export interface OpenStartedPayment extends StartedPaymentSealed {
+  id: string;
+  cardId: string;
+  startedOn: DateOnly;
+  createdAt: number;
+}
+
 /** Something the person confirmed by hand that Runway uses to settle a later match, under `memories`. */
 export interface MemoryDoc {
   id: string;
@@ -917,6 +1000,9 @@ export interface ChangeMove {
     fromGoalCents?: Cents;
     goalId?: string | null;
     goalName?: string | null;
+    /** Whether the mark was a part, or the "That's everything" that settled the parts; missing on an entry written before costs could be paid in parts. */
+    isPart?: boolean;
+    closesParts?: boolean;
   } | null;
 }
 
@@ -1031,6 +1117,10 @@ export interface CostPaidSealed {
   fromGoalCents?: Cents;
   /** The goal `fromGoalCents` came out of; null or missing when none did. */
   goalId?: string | null;
+  /** A charge's share of a one-time cost that leaves the payment open for more; false or missing on a mark that settles it. */
+  isPart?: boolean;
+  /** "That's everything" on a payment that charges paid in parts: it settles at what the parts came to and moves nothing; false or missing elsewhere. */
+  closesParts?: boolean;
 }
 
 /** A card paid off: `refId` is the card, `date` the day it was paid. */
@@ -1157,6 +1247,34 @@ export interface PurchaseSealed {
   cardPaymentMoveId: string | null;
   /** On the money-in side of a transfer: the income day whose "Move to" item the pairing ticked; null when it ticked none (and read as null on an older purchase). */
   tickedDayKey: string | null;
+  /** What a store's email made of it: an order, a refund or a cancellation, with the order number; null on anything else (missing on an older purchase, read as null). */
+  storeEmail?: StoreEmail | null;
+  /** On an order: each cancellation the app took off it before it was charged, newest last; null when none (missing on an older purchase, read as null). */
+  orderLog?: OrderLogEntry[] | null;
+}
+
+/** What a store's email does to an order: places it, returns money for it, or cancels some or all of it. */
+export interface StoreEmail {
+  kind: 'order' | 'refund' | 'cancel';
+  /** As the store printed it; null when the email gave none. */
+  orderNumber: string | null;
+  /** A cancellation of the whole order; false for anything else. */
+  isWholeOrder: boolean;
+  /** The store as the email named it. */
+  merchant: string | null;
+}
+
+/** A cancellation taken off an order that had not been charged yet. */
+export interface OrderLogEntry {
+  kind: 'cancel';
+  cents: Cents;
+  /** The day the email arrived. */
+  on: DateOnly;
+  emailEventId: string | null;
+  /** The cancellation's own purchase, kept with no lines so it counts nowhere; null when the email gave no amount. */
+  purchaseId: string | null;
+  /** Set when the person undid it: the order is back to what it was, and the entry stays so the app never takes it off again. */
+  undoneAt: number | null;
 }
 
 /** A bank charge that has not settled yet is pending; once it settles it is posted, on the same document. */
@@ -1176,9 +1294,157 @@ export interface PurchaseDoc {
   dedupeKey: string | null;
   /** The expense group it belongs to; null (or missing on an older purchase) when none. */
   expenseId: string | null;
+  /** On a purchase read from a bank's alert email (`source` 'email'): the email it came from; null otherwise (and missing on an older purchase, read as null). */
+  emailEventId: string | null;
+  /** On a purchase read from an email: true while Runway waits for its bank to send the same charge, false once there is nothing to wait for (its card or account isn't linked, or the person stopped waiting); null on every other purchase (and missing on an older one). */
+  emailWaiting: boolean | null;
+  /** On a waiting emailed purchase: the day the person chose to keep waiting until ("Keep waiting"), which widens the days its bank charge may be dated; null otherwise (and missing on an older one). */
+  emailWaitUntil: DateOnly | null;
+  /** On a purchase from a linked bank, written by Functions: true once the bank has shown it as pending (or its posted charge named a pending one), false when it only ever arrived posted; null on any other purchase, and missing on an older one (read as null). */
+  wasPending: boolean | null;
   createdAt: number;
   updatedAt: number;
   sealed: Sealed;
+}
+
+/** The person's forwarding address for bank alert emails, written only by Functions; one per plan, at `emailIntake/address`. The address is `runway-<token>@moondreamsmail.com`. */
+export interface EmailIntakeDoc {
+  id: 'address';
+  /** Lowercase letters and digits; changes when the person asks for a new address, and the old one stops working at once. */
+  token: string;
+  createdAt: number;
+  updatedAt: number;
+  /** When an email last reached the address; null until one does. */
+  lastReceivedAt: number | null;
+  /** When a mail provider's forwarding confirmation last arrived; null until one does. */
+  confirmAt: number | null;
+  /** When an email a provider forwarded on its own (not by hand) last arrived; null until one does (missing on an older document, read as null). */
+  forwardedAt: number | null;
+  /** Whether Functions followed the confirmation link themselves: 'confirmed', 'failed' or 'skipped' (a provider they don't follow); null until a confirmation arrives (and on an older document, which the person confirms by hand). */
+  autoConfirm: 'confirmed' | 'failed' | 'skipped' | null;
+  /** Whose confirmation arrived; null until one does, or when the provider is not one of these. */
+  confirmProvider: 'gmail' | 'yahoo' | 'proton' | null;
+  /** `EmailIntakeSealed`; null until a confirmation arrives. */
+  sealed: Sealed | null;
+}
+
+export interface EmailIntakeSealed {
+  /** The https link that confirms forwarding, from the provider's confirmation email. */
+  confirmUrl: string | null;
+  /** The confirmation code the same email carries, for a provider that asks for it instead; null when none was found. */
+  confirmCode: string | null;
+}
+
+/** @deprecated The setup walkthrough is gone; kept for the stored progress documents, which nothing reads or writes now. */
+export type EmailProvider =
+  'gmail' | 'outlook' | 'icloud' | 'yahoo' | 'proton' | 'other';
+
+/** @deprecated See `EmailProvider`. */
+export type EmailSetupStepId =
+  | 'provider'
+  | 'copy'
+  | 'forwarding'
+  | 'bank'
+  | 'rule'
+  | 'confirm'
+  | 'filter'
+  | 'test';
+
+/** @deprecated The setup walkthrough is gone and nothing reads or writes this document now; older ones stay in place. It held how far the person got setting up forwarding, at `emailSetup/progress`, with the banks whose alerts were forwarded sealed. */
+export interface EmailSetupDoc {
+  id: 'progress';
+  provider: EmailProvider | null;
+  /** The furthest step reached, by id so a provider's list can change without moving it; null before a provider is chosen. */
+  stepId: EmailSetupStepId | null;
+  /** When setup was finished (the first purchase arrived, or the person completed it); null while unfinished. */
+  doneAt: number | null;
+  /** `EmailSetupSealed`: the banks whose alerts the person forwards; null until one is added (and missing on an older doc). */
+  sealed: Sealed | null;
+  createdAt: number;
+  updatedAt: number;
+}
+
+/** @deprecated See `EmailSetupDoc`. */
+export interface EmailBank {
+  id: string;
+  name: string;
+  /** Lowercase; at least one. */
+  addresses: string[];
+  addedAt: number;
+}
+
+/** @deprecated See `EmailSetupDoc`. */
+export interface EmailSetupSealed {
+  banks: EmailBank[];
+}
+
+/** What became of one email that reached the address. */
+export type EmailOutcome =
+  | 'purchase'
+  | 'notPurchase'
+  | 'filtered'
+  | 'confirm'
+  | 'unread'
+  | 'notTracking'
+  | 'refund'
+  | 'cancel';
+
+/** What kind of sender an email came from, as Functions judged it: a bank's alert, a store's receipt, or something that is not money. */
+export type EmailSenderKind = 'bank' | 'store' | 'other';
+
+/** One email that reached the address, written only by Functions and removed on its own after `EMAIL_EVENT_KEEP_DAYS`; kept so a filter can be built from it. */
+export interface EmailEventDoc {
+  id: string;
+  receivedAt: number;
+  outcome: EmailOutcome;
+  /** The sender's kind; null on an older event (read as a bank when it became a purchase, else not money). */
+  senderKind: EmailSenderKind | null;
+  /** The purchase it became; null for any other outcome. */
+  purchaseId: string | null;
+  /** When the server saved what it read, epoch ms; with `receivedAt` it gives how long the email took to read. Null on an older event. */
+  savedAt: number | null;
+  /** When the person added it as a purchase themselves ("Add it as a purchase"), epoch ms; null when it was read on arrival or on an older event. */
+  addedByPersonAt: number | null;
+  /** When the person removed the purchase it became, epoch ms, so it can be added again; null otherwise (a merge into the bank's charge never sets it) and on an older event. */
+  purchaseRemovedAt: number | null;
+  /** A Firestore Timestamp in the document (the TTL field); read as epoch ms. */
+  expiresAt: number;
+  sealed: Sealed;
+}
+
+export interface EmailEventSealed {
+  /** The sender's address, lowercase. */
+  from: string;
+  subject: string;
+  /** The subject with amounts, card numbers and dates replaced (`toSubjectTemplate`), lowercase. */
+  subjectTemplate: string;
+  /** An excerpt of the email's text, up to 6 lines joined with a line break, for building a filter; older events hold one line. */
+  snippet: string;
+  /** The whole readable text with its line breaks and links reduced to host names (up to 4000 characters); null on older events. */
+  bodyText: string | null;
+  /** How the purchase was read: a known pattern or the AI; null when nothing was read. */
+  readBy: 'pattern' | 'ai' | null;
+  /** What a store's email does to an order; null for any other email (missing on an older event, read as null). */
+  storeEmail?: StoreEmail | null;
+  /** The company's logo (an https address or an image data URL) when the email is confidently from one; null when unknown (missing on an older event, read as null). */
+  senderLogo: string | null;
+  /** That company's name, a store the shared shop list knows or a bank the alert names; null when unknown (missing on an older event, read as null). */
+  senderCompany: string | null;
+}
+
+/** A filter the person made from an email: an email that matches every condition it sets is skipped before anything reads it. Created and deleted by the app, read by Functions. */
+export interface EmailFilterDoc {
+  id: string;
+  createdAt: number;
+  sealed: Sealed;
+}
+
+/** Every condition is lowercase; an empty list or null is no condition, and a filter with no condition matches nothing. */
+export interface EmailFilterSealed {
+  fromAddress: string | null;
+  subjectTemplate: string | null;
+  subjectContains: string[];
+  bodyContains: string[];
 }
 
 /** A placed pending charge the bank dropped, noted by Functions so the app can say where its money went back; the app deletes it once read. */
@@ -1208,6 +1474,10 @@ export interface OpenPurchase extends PurchaseSealed {
   accountId: string | null;
   needsHome: boolean;
   expenseId: string | null;
+  emailEventId: string | null;
+  emailWaiting: boolean | null;
+  emailWaitUntil: DateOnly | null;
+  wasPending: boolean | null;
   createdAt: number;
   updatedAt: number;
 }
@@ -1234,7 +1504,7 @@ export interface ClosingSealed {
   cardPaid: Record<string, [number, Cents, string][]>;
   /** `[day, fromId, toId, cents, moveId, isOutside]` for each transfer not undone; a null `toId` is Free to Spend. */
   transfers: [number, string | null, string | null, Cents, string, boolean][];
-  /** `[costId, dueDay, amountCents, paidDay, fromFreeCents, mark, purchaseId, moveId, fromGoalCents, goalId]` for each paid cost not undone, by item id; missing on a closing written before Horizon costs could be paid. */
+  /** `[costId, dueDay, amountCents, paidDay, fromFreeCents, mark, purchaseId, moveId, fromGoalCents, goalId, isPart, closesParts]` for each paid cost not undone, by item id; missing on a closing written before Horizon costs could be paid. */
   costPaid?: Record<
     string,
     [
@@ -1248,6 +1518,8 @@ export interface ClosingSealed {
       string,
       Cents?,
       (string | null)?,
+      boolean?,
+      boolean?,
     ][]
   >;
   /** `[costId, day]` for each confirmed day that gave back a fronted payment, by item id; missing on a closing written before it. */
@@ -1264,3 +1536,185 @@ export interface ClosingDoc {
 
 // Round 4: funding on the calendar.
 export type CalendarPeriod = (typeof CALENDAR_PERIODS)[number];
+
+export type DoneForYouKind =
+  | 'merge'
+  | 'deposit'
+  | 'pair'
+  | 'rule'
+  | 'charge'
+  | 'autoMark'
+  | 'history'
+  | 'released'
+  | 'ended'
+  | 'storeRefund'
+  | 'storeCancel';
+
+/** Exactly what the Undo of each automatic action needs, kept in the entry's sealed payload. */
+export type DoneForYouUndo =
+  /**
+   * `isEmailJoin`: a store's order email and its bank's alert email joined (`bank` kept, `typed` removed).
+   * Kept under `merge` so an older build reads it as a match instead of failing on an unknown kind.
+   */
+  | { kind: 'merge'; merged: MergedPurchase; isEmailJoin: boolean }
+  | { kind: 'mergeSplit'; merged: MergedSplit }
+  | {
+      kind: 'deposit';
+      deposit: OpenPurchase;
+      linked: OpenPurchase;
+      dayOn: DateOnly;
+    }
+  | {
+      kind: 'pair';
+      out: OpenPurchase;
+      into: OpenPurchase;
+      pairKind: PurchasePairKind;
+      names: { from: string; to: string };
+      paired: { out: OpenPurchase; into: OpenPurchase };
+    }
+  | { kind: 'rule'; placed: OpenPurchase }
+  | { kind: 'storeRefund'; applied: OpenPurchase }
+  | {
+      kind: 'storeCancel';
+      /** The order before the cancellation came off it, and as the app wrote it. */
+      before: OpenPurchase;
+      written: OpenPurchase;
+      /** The cancellation's own purchase as the app left it (no lines); null when the email gave no amount. */
+      cancel: OpenPurchase | null;
+      emailEventId: string | null;
+    }
+  | { kind: 'charge'; result: ChargeMatchResult };
+
+/** What an entry acted on, so its item can show it and open it; each kind fills what it has. */
+export interface DoneForYouSubject {
+  purchaseId: string | null;
+  merchant: string | null;
+  merchantLogo: string | null;
+  amountCents: Cents | null;
+  ruleId: string | null;
+  billId: string | null;
+  itemId: string | null;
+  toName: string | null;
+  toEmoji: string | null;
+  fromName: string | null;
+}
+
+export interface DoneForYouSealed {
+  title: string;
+  detail: string | null;
+  why: string | null;
+  undo: DoneForYouUndo | null;
+  /** Null on an entry written before it was kept. */
+  subject: DoneForYouSubject | null;
+}
+
+/** What an alert watches: Free to Spend, or one envelope's figure. */
+export type AlertTarget =
+  { kind: 'freeToSpend' } | { kind: 'envelope'; itemId: string };
+
+/** Where an alert goes off: a set amount, or a share (in basis points) of what its envelope gets each time. */
+export type AlertLine =
+  { kind: 'cents'; cents: Cents } | { kind: 'share'; bps: number };
+
+export interface AlertSealed {
+  target: AlertTarget;
+  line: AlertLine;
+  /** The person chose to have the envelope's name on the lock screen; amounts never are. */
+  isNamed: boolean;
+}
+
+/** One alert the person set, under `alerts`. */
+export interface AlertDoc {
+  id: string;
+  createdAt: number;
+  updatedAt: number;
+  sealed: Sealed;
+}
+
+export interface OpenAlert extends AlertSealed {
+  id: string;
+  createdAt: number;
+  updatedAt: number;
+}
+
+/** A bill payment the person put off, under `billReminders/{billId}_{dueOn}`: it leaves the to-pay list until `remindOn`. Ids and dates only, so nothing is sealed; when money is set aside never changes. */
+export interface BillReminderDoc {
+  id: string;
+  billId: string;
+  /** The payment it puts off, as its paid mark is keyed. */
+  dueOn: DateOnly;
+  /** The day it comes back to the to-pay list: before `dueOn`, or `dueOn` itself for "wait until it's due". */
+  remindOn: DateOnly;
+  createdAt: number;
+  updatedAt: number;
+}
+
+/** Where an alert stands, under `alertStates/{alertId}`: written only by the server, which evaluates alerts after each rework. */
+export interface AlertStateDoc {
+  id: string;
+  /** The alert's `updatedAt` this state was taken against; a changed alert starts over without going off. */
+  alertUpdatedAt: number;
+  /** The envelope version a share line was worked out from, so a changed amount starts over too; null for an amount. */
+  lineFrom: string | null;
+  /** The figure was at or below the line at the last evaluation. */
+  isBelow: boolean;
+  lastFiredAt: number | null;
+  /** It went off in quiet hours and waits for the morning push; cleared once sent or once the figure is back above. */
+  heldSince: number | null;
+  updatedAt: number;
+}
+
+/** Something the app did on its own, under `doneForYou`; only `undoneAt` and removal change it. */
+export interface DoneForYouDoc {
+  id: string;
+  kind: DoneForYouKind;
+  createdAt: number;
+  undoneAt: number | null;
+  sealed: Sealed;
+}
+
+export interface OpenDoneForYou extends DoneForYouSealed {
+  id: string;
+  kind: DoneForYouKind;
+  createdAt: number;
+  undoneAt: number | null;
+}
+
+/** A bill payment mark as the ledger holds it. */
+export type WrittenPaidMark = {
+  moveId: string;
+  billId: string;
+  dueOn: DateOnly;
+} & BillPaidSealed;
+
+/** What an Undo of a match needs. */
+export interface ChargeMatchResult {
+  /** The charge as it was before the match. */
+  purchase: OpenPurchase;
+  billId: string;
+  billName: string;
+  dueOn: DateOnly;
+  /** The charge's `updatedAt` after the match, which an Undo checks nothing has changed since. */
+  updatedAt: number;
+  written: WrittenPaidMark | null;
+  replaced: WrittenPaidMark | null;
+  keysBefore: string[] | null;
+  keysAfter: string[] | null;
+}
+
+export interface MergedPurchase {
+  bank: OpenPurchase;
+  typed: OpenPurchase;
+  images: ReceiptImageDoc[];
+  /** The merged purchase's `updatedAt`, which an Undo checks nothing has changed since. */
+  updatedAt: number;
+}
+
+export interface MergedSplit {
+  /** The charges as they were, the first holding the email's note, receipt text, order log and photos. */
+  banks: OpenPurchase[];
+  typed: OpenPurchase;
+  images: ReceiptImageDoc[];
+  /** Every merged charge's `updatedAt`, which an Undo checks nothing has changed since. */
+  updatedAt: number;
+}

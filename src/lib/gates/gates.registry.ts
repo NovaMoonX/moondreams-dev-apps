@@ -40,6 +40,16 @@ export const FEATURE_GATES: FeatureGateEntry[] = [
     warning: null,
   },
   {
+    id: 'friend-day-stars',
+    appId: 'a-list',
+    label: "Friends' days as stars",
+    description:
+      "Someone without it sees a small mark in the corner of a day when friends have plans. Someone with it sees that day's number inside a light purple star instead.",
+    defaultRollout: 'off',
+    isServerEnforced: false,
+    warning: null,
+  },
+  {
     id: 'create-trips',
     appId: 'waypoint',
     label: 'Create trips',
@@ -69,6 +79,72 @@ export const FEATURE_GATES: FeatureGateEntry[] = [
     isServerEnforced: false,
     warning:
       "Runway is on Plaid's Trial plan: 10 bank sign-ins in total for everyone, and one removed never frees its slot. Give this to its one tester only, until full production access is set up.",
+  },
+  {
+    id: 'amc-emails',
+    appId: 'a-list',
+    label: 'AMC emails',
+    description:
+      "Someone without it never sees a forwarding address, and anything sent to an old one is dropped. Someone with it gets a private address to forward AMC's emails to: each reservation goes on the calendar with its ticket, and each cancellation takes its showing off.",
+    defaultRollout: 'off',
+    isServerEnforced: true,
+    warning:
+      'An AMC email whose layout the reader does not know is sent to Gemini to read.',
+  },
+  {
+    id: 'email-purchases',
+    appId: 'runway',
+    label: 'Purchases from email',
+    description:
+      "Someone without it never sees a forwarding address, and anything sent to an old one is dropped. Someone with it gets a private address to forward their bank's purchase alerts to, and each alert becomes a purchase in Runway within seconds.",
+    defaultRollout: 'off',
+    isServerEnforced: true,
+    warning:
+      'Each alert the patterns cannot read is sent to Claude (Anthropic) to read, and so is an email the person adds as a purchase. Give it to people who track purchases in Runway.',
+  },
+  {
+    id: 'google-mail-and-drive',
+    appId: 'helm',
+    label: 'Gmail and Drive',
+    description:
+      'Someone kept out sees no Gmail or Drive switch on their Google account, and a connect link they already hold is refused. Someone with it can let the assistant look in their Gmail and Drive when a question needs it.',
+    defaultRollout: 'testing',
+    isServerEnforced: false,
+    warning:
+      'Google lets only the people on its test-user list connect these until the app passes its review.',
+  },
+  {
+    id: 'helm-assistants',
+    appId: 'helm',
+    label: 'Connected assistants',
+    description:
+      "Someone kept out sees no Connected assistants in Helm's settings, and an assistant they connected earlier is turned away. Someone with it can connect Claude or Gemini to Helm, so that assistant can read their Helm and, if they allow it, add things to it.",
+    defaultRollout: 'off',
+    isServerEnforced: false,
+    warning:
+      "Whatever the assistant reads from Helm is sent to that company and handled under its own terms, outside Helm's private storage.",
+  },
+  {
+    id: 'pepper',
+    appId: 'pinch',
+    label: 'Pepper',
+    description:
+      'Someone kept out talks to cooking mode with the set commands as before, heard on their device. Someone with it can say "Hey Pepper" and ask anything while they cook: Pepper answers in a natural voice, keeps notes and the shopping list, and looks up exact facts on the web.',
+    defaultRollout: 'testing',
+    isServerEnforced: false,
+    warning:
+      'Each question is sent to Deepgram to hear, to Claude to answer and to Google to speak, and each costs a little. Web lookups are capped at 50 a day per person.',
+  },
+  {
+    id: 'pepper-edits',
+    appId: 'pinch',
+    label: 'Change a recipe with Pepper',
+    description:
+      'Someone without it edits recipes by hand as before. Someone with it can open a recipe, say or type what to change ("make it spicier", "swap the butter for olive oil"), and see Pepper\'s version in the recipe form, marked, before they save it.',
+    defaultRollout: 'off',
+    isServerEnforced: false,
+    warning:
+      'Each change asked for sends the recipe and the request to Claude to change, which may search the web for a link, and costs a little. Spoken requests are heard by Deepgram, or by the browser’s own recognition when that can’t start; Pinch keeps nothing that is spoken.',
   },
 ];
 

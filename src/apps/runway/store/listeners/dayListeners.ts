@@ -8,45 +8,23 @@ import {
 
 import { db } from '@lib/firebase/config';
 
-import { createSealedReader, type SealedReader } from '@apps/runway/security';
+import { createSealedReader } from '@lib/security';
+import { openJson } from '@apps/runway/security';
+import { openDay } from '@apps/runway/engine/openDocs';
 import { openRecord } from '@apps/runway/store/listeners/openLedger';
 import type {
-  DayOverrideSealed,
   DayRecordDoc,
   IncomeDayDoc,
   OpenDay,
   OpenRecord,
   RunwayEncryption,
 } from '@apps/runway/types';
+import { noteLocalWrite } from '@apps/runway/store/listeners/localWriteMark';
 
 const toError = (error: unknown) =>
   error instanceof Error ? error : new Error('The plan did not open.');
 
-async function openDay(
-  entry: IncomeDayDoc,
-  read: SealedReader,
-): Promise<OpenDay> {
-  const opened = entry.sealed
-    ? await read<Partial<DayOverrideSealed>>(entry.sealed)
-    : null;
-  const result: OpenDay = {
-    id: entry.id,
-    payLineId: entry.payLineId,
-    sourceId: entry.sourceId ?? null,
-    expectedOn: entry.expectedOn,
-    arrivedOn: entry.arrivedOn ?? null,
-    confirmedAt: entry.confirmedAt ?? null,
-    status: entry.status,
-    doneLineIds: entry.doneLineIds ?? [],
-    override: {
-      pairings: opened?.pairings ?? null,
-      holdResolutions: opened?.holdResolutions ?? {},
-      payloads: opened?.payloads ?? {},
-      billCents: opened?.billCents ?? {},
-    },
-  };
-  return result;
-}
+export { openDay };
 
 /** The days from `from` on (before `to` when it is given) that the person has changed. Each snapshot is opened before it is delivered; a slow open never overwrites a newer snapshot or lands after the listener stopped. */
 export function startDaysListener(
@@ -58,7 +36,7 @@ export function startDaysListener(
   to: number | null = null,
 ): Unsubscribe {
   const sequence = { latest: 0 };
-  const read = createSealedReader(encryption);
+  const read = createSealedReader(encryption, openJson);
 
   const stop = onSnapshot(
     query(
@@ -67,6 +45,7 @@ export function startDaysListener(
       ...(to === null ? [] : [where('expectedOn', '<', to)]),
     ),
     async (snapshot) => {
+      noteLocalWrite(uid, snapshot);
       sequence.latest += 1;
       const mine = sequence.latest;
       try {
@@ -108,6 +87,7 @@ export function startRecordsListener(
     onSnapshot(
       collection(db, 'apps', 'runway', 'plans', uid, 'days', dayId, 'records'),
       async (snapshot) => {
+        noteLocalWrite(uid, snapshot);
         const mine = (sequences.get(dayId) ?? 0) + 1;
         sequences.set(dayId, mine);
         try {

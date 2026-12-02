@@ -4,7 +4,7 @@ import { Button, Input, Textarea } from '@moondreamsdev/dreamer-ui/components';
 import { join } from '@moondreamsdev/dreamer-ui/utils';
 import { useQueryClient } from '@tanstack/react-query';
 import { AIError } from 'firebase/ai';
-import { Lightbulb, RefreshCw, X } from 'lucide-react';
+import { Lightbulb, Plus, X } from 'lucide-react';
 
 import ActionChips, { type ActionChip } from '@/components/ActionChips';
 import FilePickCard from '@/components/FilePickCard';
@@ -14,6 +14,7 @@ import LinkPreviewCard from '@/components/LinkPreviewCard';
 import MethodPicker, { type Method } from '@/components/MethodPicker';
 import ModalFooterActions from '@/components/ModalFooterActions';
 import ShowMoreButton from '@/components/ShowMoreButton';
+import { useGrowingTextarea } from '@/hooks/useGrowingTextarea';
 import { useLinkPreview } from '@/hooks/useLinkPreview';
 import { useAppSelector } from '@/store';
 import { useCanTakePhoto } from '@/hooks/useCanTakePhoto';
@@ -22,12 +23,14 @@ import { fitsReadLimit } from '@/utils/imageCompression';
 import { toWebLink } from '@/utils/urlUtils';
 import IdeaRow from '@apps/pinch/components/ideas/IdeaRow';
 import {
+  MAX_GUIDANCE_CHARS,
   MAX_PASTE_CHARS,
+  MAX_RECIPE_FILES,
   MAX_UPLOAD_BYTES,
   RECIPE_START_METHODS,
 } from '@apps/pinch/constants';
 import {
-  extractRecipeFromFile,
+  extractRecipeFromFiles,
   extractRecipeFromPage,
   extractRecipeFromText,
   extractRecipeFromVideo,
@@ -68,6 +71,8 @@ const toReading = (recipe: ExtractedRecipe): Reading => ({
 });
 
 const SAVED_LINE = 'You look it over before anything is saved.';
+
+const GUIDANCE_MAX_LINES = 4;
 
 const IDEAS_SHOWN = 3;
 const IDEAS_SHOWN_MOST = 10;
@@ -144,6 +149,24 @@ interface RecipeReaderProps {
   onSaveAsIdea?: (kept: { text: string } | { link: string }) => void;
 }
 
+const getPicked = (files: readonly File[]) => {
+  const [first] = files;
+  if (first === undefined) return null;
+  const size = files.reduce((total, one) => total + one.size, 0);
+  if (files.length === 1) {
+    return {
+      name: first.name,
+      size,
+      emoji: first.type === 'application/pdf' ? '📄' : '🖼️',
+    };
+  }
+  return {
+    name: `${files.length} files, read as one recipe`,
+    size,
+    emoji: '🗂️',
+  };
+};
+
 /** One way of starting a recipe, finished on its own screen: say what the AI will do, take the text, link or file, and read it from a pinned footer. */
 function RecipeReader({
   method,
@@ -162,16 +185,25 @@ function RecipeReader({
   const [state, setState] = useState<State>({ status: 'idle' });
   const [text, setText] = useState(initialText);
   const [link, setLink] = useState(initialUrl ?? initialLink);
-  const [file, setFile] = useState<File | null>(null);
+  const [files, setFiles] = useState<File[]>([]);
   const [fileKey, setFileKey] = useState(0);
-  const fileRef = useRef<HTMLInputElement>(null);
+  const [fileInput, setFileInput] = useState<HTMLInputElement | null>(null);
   const linkRef = useRef<HTMLTextAreaElement>(null);
   const textRef = useRef<HTMLTextAreaElement>(null);
+  const guidanceRef = useRef<HTMLTextAreaElement>(null);
+  const [guidanceText, setGuidanceText] = useState('');
   const isMounted = useIsMounted();
   const isReading = state.status === 'reading';
   const canPasteText = initialUrl === undefined;
-  const typed = method === 'text' ? text : link;
+  const getTyped = () => {
+    if (method === 'text') return text;
+    if (method === 'file') return files.length === 0 ? '' : 'picked';
+    return link;
+  };
+  const typed = getTyped();
   const copy = READER_COPY[method];
+  const guidance = guidanceText.trim() || null;
+  useGrowingTextarea(guidanceRef, guidanceText, GUIDANCE_MAX_LINES);
   const [isIdeasOpen, setIsIdeasOpen] = useState(false);
   const toTry = useAppSelector(selectIdeaGroups).toTry;
   const linkIdeas =
@@ -238,26 +270,64 @@ function RecipeReader({
   };
 
   const rejectFile = (message: string) => {
-    setFile(null);
     setState(failed(message));
     setFileKey((current) => current + 1);
   };
 
-  const handleFile = async (next: File) => {
-    if (!isReadableFile(next)) {
+  const handleFiles = async (picked: File[]) => {
+    const room = MAX_RECIPE_FILES - files.length;
+    if (room <= 0) {
+      rejectFile(
+        `That's ${MAX_RECIPE_FILES} files already, the most one recipe reads.`,
+      );
+      return;
+    }
+    const next = picked.slice(0, room);
+    if (next.some((one) => !isReadableFile(one))) {
       rejectFile("That file isn't a photo or a PDF.");
       return;
     }
-    if (!(await fitsReadLimit(next, MAX_UPLOAD_BYTES))) {
+    const pdfBytes = [...files, ...next]
+      .filter((one) => one.type === 'application/pdf')
+      .reduce((total, one) => total + one.size, 0);
+    const fits = await Promise.all(
+      next.map((one) => fitsReadLimit(one, MAX_UPLOAD_BYTES)),
+    );
+    if (fits.includes(false) || pdfBytes > MAX_UPLOAD_BYTES) {
       rejectFile(
-        'That file is too big to read. Try a photo, or a PDF under 10 MB.',
+        'That is too big to read. Try photos, or PDFs under 10 MB in all.',
       );
       return;
     }
 
-    setFile(next);
-    void run(next.name, 'AI_FILE', async () =>
-      toReading(await extractRecipeFromFile(next)),
+    setFiles((current) => [...current, ...next].slice(0, MAX_RECIPE_FILES));
+    reportTyped('picked', guidanceText);
+    if (picked.length > room) {
+      setState(
+        failed(
+          `Up to ${MAX_RECIPE_FILES} files, so only ${room === 1 ? 'the first one was' : `the first ${room} were`} added.`,
+        ),
+      );
+      setFileKey((current) => current + 1);
+      return;
+    }
+    setState({ status: 'idle' });
+    setFileKey((current) => current + 1);
+  };
+
+  const chooseFile = () => openFileChooser(fileInput);
+
+  const clearFiles = () => {
+    setFiles([]);
+    reportTyped('', guidanceText);
+    setState({ status: 'idle' });
+  };
+
+  const readFile = () => {
+    const [first] = files;
+    if (first === undefined) return;
+    void run(first.name, 'AI_FILE', async () =>
+      toReading(await extractRecipeFromFiles(files, guidance)),
     );
   };
 
@@ -276,7 +346,7 @@ function RecipeReader({
         'youtube.com',
         'AI_LINK',
         async () => ({
-          recipe: await extractRecipeFromVideo(videoId),
+          recipe: await extractRecipeFromVideo(videoId, guidance),
           extras: getVideoExtras(url),
         }),
         true,
@@ -287,7 +357,7 @@ function RecipeReader({
     void run(new URL(url).hostname, 'AI_LINK', async () => {
       const page = await queryClient.fetchQuery(recipePageQueryOptions(url));
       return {
-        recipe: await extractRecipeFromPage(page),
+        recipe: await extractRecipeFromPage(page, guidance),
         extras: getPageExtras(page, url),
       };
     });
@@ -302,19 +372,19 @@ function RecipeReader({
     handleTyped(url);
   };
 
-  const handleRetryFile = () => {
-    if (file !== null) {
-      void handleFile(file);
-    }
-  };
-
   const handleText = () =>
     void run('your text', 'AI_TEXT', async () =>
-      toReading(await extractRecipeFromText(text)),
+      toReading(await extractRecipeFromText(text, guidance)),
+    );
+
+  const reportTyped = (main: string, guide: string) =>
+    onTypedChange?.(
+      (main.trim() !== '' && main !== (initialUrl ?? '')) ||
+        guide.trim() !== '',
     );
 
   const handleTyped = (next: string) => {
-    onTypedChange?.(next.trim() !== '' && next !== (initialUrl ?? ''));
+    reportTyped(next, guidanceText);
     setState((current) =>
       current.status === 'failed' ? { status: 'idle' } : current,
     );
@@ -393,6 +463,30 @@ function RecipeReader({
     );
   };
 
+  const getGuidanceField = () => (
+    <div className='border-border focus-within:border-foreground/40 rounded-xl border'>
+      <p aria-hidden className='text-muted-foreground px-4 pt-2 text-xs'>
+        Guidance for the AI (optional)
+      </p>
+      <Textarea
+        aria-label='Guidance for the AI (optional)'
+        ref={guidanceRef}
+        rows={2}
+        variant='base'
+        rounded='none'
+        placeholder="It's the second recipe on the page. I'm making it for 2, with chicken."
+        maxLength={MAX_GUIDANCE_CHARS}
+        disabled={isReading}
+        className={join(FIELD_CLASS, 'min-h-0 resize-none py-1.5 text-sm')}
+        value={guidanceText}
+        onChange={(event) => {
+          setGuidanceText(event.target.value);
+          reportTyped(typed, event.target.value);
+        }}
+      />
+    </div>
+  );
+
   const getIntro = () => {
     if (ideaTitle === undefined || initialUrl === undefined) {
       return { lead: copy.lead, rest: SAVED_LINE };
@@ -408,7 +502,9 @@ function RecipeReader({
 
   const getHint = () => {
     if (method === 'file') {
-      return 'Clear, straight-on photos read best.';
+      return files.length === 0
+        ? `Clear, straight-on photos read best. Up to ${MAX_RECIPE_FILES} for one recipe.`
+        : 'Add guidance below if you like, then tap Fill in the recipe.';
     }
     if (method === 'text') {
       return `Up to ${MAX_PASTE_CHARS.toLocaleString()} characters.`;
@@ -424,16 +520,28 @@ function RecipeReader({
 
   const getChips = (): ActionChip[] => {
     if (method === 'file') {
-      return file !== null && state.status === 'failed'
-        ? [
-            {
-              key: 'retry',
-              icon: <RefreshCw className='h-4 w-4' />,
-              label: 'Try this file again',
-              onClick: handleRetryFile,
-            },
-          ]
-        : [];
+      if (files.length === 0) return [];
+      return [
+        ...(files.length < MAX_RECIPE_FILES
+          ? [
+              {
+                key: 'another',
+                icon: <Plus className='h-4 w-4' />,
+                label: 'Add another file',
+                description: `Add a page or photo, up to ${MAX_RECIPE_FILES}`,
+                isDisabled: isReading,
+                onClick: chooseFile,
+              },
+            ]
+          : []),
+        {
+          key: 'clear',
+          icon: <X className='h-4 w-4' />,
+          label: files.length === 1 ? 'Remove the file' : 'Remove the files',
+          isDisabled: isReading,
+          onClick: clearFiles,
+        },
+      ];
     }
     const clearChips: ActionChip[] =
       method === 'text' || canPasteText
@@ -444,10 +552,14 @@ function RecipeReader({
               label: 'Clear',
               description:
                 method === 'text' ? 'Clear the text' : 'Clear the link',
-              isDisabled: isReading || typed === '',
+              isDisabled: isReading || (typed === '' && guidanceText === ''),
               onClick: () => {
                 (method === 'text' ? setText : setLink)('');
-                handleTyped('');
+                setGuidanceText('');
+                reportTyped('', '');
+                setState((current) =>
+                  current.status === 'failed' ? { status: 'idle' } : current,
+                );
                 (method === 'text' ? textRef : linkRef).current?.focus();
               },
             },
@@ -480,18 +592,23 @@ function RecipeReader({
   };
 
   const getPrimary = () => {
-    if (method === 'file' && isTouch && file === null) return null;
+    if (method === 'file' && isTouch && files.length === 0) return null;
+    if (method === 'file' && files.length === 0) {
+      return (
+        <Button type='button' onClick={() => openFileChooser(fileInput)}>
+          Choose a file
+        </Button>
+      );
+    }
     if (method === 'file') {
       return (
         <Button
           type='button'
           loading={isReading}
           disabled={isReading}
-          onClick={() => openFileChooser(fileRef.current)}
+          onClick={readFile}
         >
-          {file !== null && state.status === 'failed'
-            ? 'Choose another file'
-            : 'Choose a file'}
+          Fill in the recipe
         </Button>
       );
     }
@@ -533,27 +650,24 @@ function RecipeReader({
       <IntroCard icon={getMethodEmoji(method)} lead={intro.lead}>
         {intro.rest}
       </IntroCard>
-      <FormSection title={copy.caption} isFilling={method !== 'text'}>
+      <FormSection
+        title={copy.caption}
+        isFilling={
+          method === 'link' || (method === 'file' && files.length === 0)
+        }
+      >
         {method === 'file' ? (
           <FilePickCard
-            title='Tap to choose a file'
+            title='Tap to choose files'
             accepts='Photo, screenshot or PDF'
             limit={`PDF up to ${MAX_UPLOAD_BYTES / (1024 * 1024)} MB`}
-            picked={
-              file && {
-                name: file.name,
-                size: file.size,
-                emoji: file.type === 'application/pdf' ? '📄' : '🖼️',
-              }
-            }
+            picked={getPicked(files)}
             status={getStatusLine()}
             isDisabled={isReading}
-            isFilling
-            onPick={() => openFileChooser(fileRef.current)}
-            onTakePhoto={() =>
-              openFileChooser(fileRef.current, { isCamera: true })
-            }
-            onDropFile={(dropped) => void handleFile(dropped)}
+            isFilling={files.length === 0}
+            onPick={() => openFileChooser(fileInput)}
+            onTakePhoto={() => openFileChooser(fileInput, { isCamera: true })}
+            onDropFile={(dropped) => void handleFiles([dropped])}
           />
         ) : (
           <div
@@ -568,6 +682,7 @@ function RecipeReader({
             </div>
           </div>
         )}
+        {getGuidanceField()}
         {preview !== null && <LinkPreviewCard preview={preview} />}
       </FormSection>
       <ActionChips actions={getChips()} label='What else you can do with it' />
@@ -596,14 +711,15 @@ function RecipeReader({
       {method === 'file' && (
         <Input
           key={fileKey}
-          ref={fileRef}
+          ref={setFileInput}
           type='file'
+          multiple
           accept='application/pdf,image/*'
           aria-label='Upload a recipe'
           className='hidden'
           onChange={(event) => {
-            const next = event.target.files?.[0];
-            if (next) void handleFile(next);
+            const picked = Array.from(event.target.files ?? []);
+            if (picked.length > 0) void handleFiles(picked);
           }}
         />
       )}

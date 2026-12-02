@@ -27,12 +27,14 @@ import {
 import {
   AUTO_PAY_WORDS,
   CARD_WORDS,
+  COST_PAID_WORDS,
   DUE_WORDS,
   HORIZON_WORDS,
   ITEM_SHEET_R2_WORDS,
   PAID_HISTORY_WORDS,
   PURCHASE_COST_WORDS,
 } from '@apps/runway/constants';
+import { CostChargePickerSheet } from '@apps/runway/components/CostChargePickerView';
 import PurchaseForm from '@apps/runway/forms/PurchaseForm';
 import type { BillPayment } from '@apps/runway/engine/demands';
 import type { Cents } from '@apps/runway/types';
@@ -47,7 +49,7 @@ import type { HorizonCost } from '@apps/runway/types';
 import { useLiveEmojiResolver } from '@apps/runway/hooks/useItemEmoji';
 import { useMaskedText } from '@apps/runway/hooks/useMaskedText';
 import { undoPaymentPaid, useBillPaid } from '@apps/runway/hooks/useBillPaid';
-import type { WrittenPaidMark } from '@apps/runway/store/actions/moveActions';
+import type { WrittenPaidMark } from '@apps/runway/types';
 import { selectLevel } from '@apps/runway/store/selectors/levelSelectors';
 import {
   selectBillPayments,
@@ -58,7 +60,9 @@ import {
 import { useRunwayUrlState } from '@apps/runway/useRunwayUrlState';
 import { getBillCardName } from '@apps/runway/utils/cardText';
 import { describeDueDay } from '@apps/runway/utils/billText';
+import { useDueBillEntries } from '@apps/runway/hooks/useDueBillEntries';
 import { isTrackingLevel } from '@apps/runway/engine/level';
+import { UNDO_WINDOW_MS } from '@/lib/undo';
 
 type DueBill = Lookahead['due'][number];
 type DueCost = Lookahead['dueCosts'][number];
@@ -70,6 +74,7 @@ type DueRow =
       entry: DueCost;
       cost: HorizonCost;
       payment: CostPayment;
+      partsCents: number;
       emoji: string | null;
     };
 
@@ -190,6 +195,7 @@ function DueBillRow({ due, payment, emoji, today, onOpen }: DueBillRowProps) {
               )
             : undefined,
       type: 'success',
+      duration: UNDO_WINDOW_MS,
       action: {
         label: ITEM_SHEET_R2_WORDS.undo,
         onClick: () => void undo(written),
@@ -256,17 +262,29 @@ interface DueCostRowProps {
   due: DueCost;
   cost: HorizonCost;
   payment: CostPayment;
+  partsCents: number;
   emoji: string | null;
   today: number;
 }
 
 /** One cost to pay, named with its event ("Movers · Moving"): the amount, and a quick Mark paid with an Undo toast. Opening it opens the event. */
-function DueCostRow({ due, cost, payment, emoji, today }: DueCostRowProps) {
+function DueCostRow({
+  due,
+  cost,
+  payment,
+  partsCents,
+  emoji,
+  today,
+}: DueCostRowProps) {
   const horizons = useAppSelector((state) => selectHorizonItems(state, today));
   const stance = useAppSelector(selectStance);
   const [isOpen, setIsOpen] = useState(false);
   const [isAsking, setIsAsking] = useState(false);
   const [isAddingPurchase, setIsAddingPurchase] = useState(false);
+  const [isPickingCharge, setIsPickingCharge] = useState(false);
+  const isLink = useAppSelector(
+    (state) => selectLevel(state) === 'link' && !cost.isOutside,
+  );
   const isTrack = useAppSelector((state) =>
     isTrackingLevel(selectLevel(state)),
   );
@@ -281,6 +299,7 @@ function DueCostRow({ due, cost, payment, emoji, today }: DueCostRowProps) {
     horizons.find(({ item }) => item.id === due.itemId)?.version.payload ??
     null;
   const amountPayment = isAsking ? paid.toAmountPayment() : null;
+  const isCovered = partsCents > 0 && payment.totalCents === 0;
 
   return (
     <li className='flex items-center first:[&>button]:rounded-t-2xl last:[&>button]:rounded-b-2xl'>
@@ -309,9 +328,11 @@ function DueCostRow({ due, cost, payment, emoji, today }: DueCostRowProps) {
       <span className='flex shrink-0 flex-col items-end gap-1 py-2 pr-3'>
         <span className='font-semibold whitespace-nowrap tabular-nums'>
           <SensitiveValue>
-            {paid.needsAmount
-              ? DUE_WORDS.upTo(formatCents(payment.totalCents))
-              : formatCents(payment.totalCents)}
+            {isCovered
+              ? formatCents(partsCents)
+              : paid.needsAmount
+                ? DUE_WORDS.upTo(formatCents(payment.totalCents))
+                : formatCents(payment.totalCents)}
           </SensitiveValue>
         </span>
         <Button
@@ -320,19 +341,27 @@ function DueCostRow({ due, cost, payment, emoji, today }: DueCostRowProps) {
           size='sm'
           className="relative before:absolute before:-inset-x-1 before:-inset-y-1.5 before:content-['']"
           aria-label={
-            isTrack
-              ? PURCHASE_COST_WORDS.addAria(name)
-              : `${DUE_WORDS.markPaid}: ${name}`
+            isCovered
+              ? `${COST_PAID_WORDS.closeRow}: ${name}`
+              : isTrack
+                ? PURCHASE_COST_WORDS.addAria(name)
+                : `${DUE_WORDS.markPaid}: ${name}`
           }
           loading={paid.isBusy}
           disabled={!paid.isReady || paid.isBusy}
           onClick={() => {
-            if (isTrack) setIsAddingPurchase(true);
+            if (isCovered) void paid.closeParts(partsCents);
+            else if (isLink) setIsPickingCharge(true);
+            else if (isTrack) setIsAddingPurchase(true);
             else if (paid.needsAmount) setIsAsking(true);
             else void paid.mark();
           }}
         >
-          {isTrack ? PURCHASE_COST_WORDS.addRow : DUE_WORDS.markPaid}
+          {isCovered
+            ? COST_PAID_WORDS.closeRow
+            : isTrack
+              ? PURCHASE_COST_WORDS.addRow
+              : DUE_WORDS.markPaid}
         </Button>
       </span>
       {amountPayment && (
@@ -340,6 +369,22 @@ function DueCostRow({ due, cost, payment, emoji, today }: DueCostRowProps) {
           payment={amountPayment}
           onMark={paid.mark}
           onClose={() => setIsAsking(false)}
+        />
+      )}
+      {isPickingCharge && (
+        <CostChargePickerSheet
+          target={{
+            itemId: due.itemId,
+            costId: due.costId,
+            dueOn: due.dueOn,
+          }}
+          costName={cost.name}
+          onClose={() => setIsPickingCharge(false)}
+          onDone={() => setIsPickingCharge(false)}
+          onAddNew={() => {
+            setIsPickingCharge(false);
+            setIsAddingPurchase(true);
+          }}
         />
       )}
       {isAddingPurchase && (
@@ -448,8 +493,9 @@ function DueBillsCard({
   const emojiOf = useLiveEmojiResolver();
   const costRows = useDueCostRows(lookahead, today);
   const { checks } = useAutoChecks();
+  const dueBills = useDueBillEntries(lookahead, today);
   const due: DueRow[] = [
-    ...(lookahead?.due ?? []).map((entry) => ({
+    ...dueBills.map((entry) => ({
       kind: 'bill' as const,
       entry,
     })),
@@ -518,6 +564,7 @@ function DueBillsCard({
           due={row.entry}
           cost={row.cost}
           payment={row.payment}
+          partsCents={row.partsCents}
           emoji={emojiOf(row.emoji, null)}
           today={today}
         />

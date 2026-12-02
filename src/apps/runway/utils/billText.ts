@@ -1,11 +1,8 @@
 import {
   BILL_WORDS,
-  BILL_FREQUENCY_LABELS,
-  BILL_REPEAT_KINDS,
   FORM_FLOW_WORDS,
   GROUP_WORDS,
   PRIORITY_DIAL_WORDS,
-  SCHEDULE_LABELS,
 } from '@apps/runway/constants';
 import type { BillPayment } from '@apps/runway/engine/demands';
 import {
@@ -14,6 +11,10 @@ import {
   toMonthlyRange,
 } from '@apps/runway/engine/groups';
 import { getIntervalMonths } from '@apps/runway/engine/schedule';
+import {
+  describeBillRepeat,
+  describeEveryMonths,
+} from '@apps/runway/engine/billRepeat';
 import type {
   GroupEnvelopeMember,
   GroupMember,
@@ -21,6 +22,8 @@ import type {
 } from '@apps/runway/engine/groups';
 import type {
   BillFundedBy,
+  Cents,
+  DateOnly,
   FundingRule,
   MoneyRange,
   Priority,
@@ -99,25 +102,6 @@ export function getGroupMemberNames(
   return (counted.length > 0 ? counted : [...bills, ...envelopes]).map(
     ({ name }) => name,
   );
-}
-
-/** How often a bill repeats every few months, from the months between its dates: "Every other month", "Every 3 months", "Yearly", "Every 2 years". */
-export function describeEveryMonths(interval: number) {
-  if (interval === 1) return BILL_FREQUENCY_LABELS.monthly;
-  if (interval === 2) return 'Every other month';
-  if (interval === 12) return BILL_FREQUENCY_LABELS.yearly;
-  if (interval % 12 === 0) return `Every ${interval / 12} years`;
-  return `Every ${interval} months`;
-}
-
-export function describeBillRepeat(schedule: Schedule) {
-  const interval = getIntervalMonths(schedule);
-  if (interval !== null) return describeEveryMonths(interval);
-  const known = BILL_REPEAT_KINDS.find((kind) => kind === schedule.kind);
-  const result = known
-    ? BILL_FREQUENCY_LABELS[known]
-    : SCHEDULE_LABELS[schedule.kind];
-  return result;
 }
 
 /** A repeating bill's figure for a usual month and its payment; null when it is paid once, has no fixed beat or is already monthly. */
@@ -257,22 +241,58 @@ export function describeBillFunding(
   return result;
 }
 
-/** Where a payment stands: paid, set aside in part ("$400.00 of $1,200.00 set aside · 1 of 3 days"), set aside in full, or nothing yet (null). */
-export function describeBillProgress(payment: BillPayment) {
-  const { paid, fundedCents, totalCents } = payment;
-  if (paid) {
-    const when =
-      paid.paidOn < payment.dueOn
-        ? `Paid ahead on ${formatDateOrdinalUTC(paid.paidOn)}`
-        : `Paid ${formatDateOrdinalUTC(paid.paidOn)}`;
-    return paid.fromFreeCents > 0
-      ? `${when} · ${formatCents(paid.fromFreeCents)} came from Free to Spend`
-      : when;
-  }
-  if (fundedCents <= 0) return null;
-  if (fundedCents >= totalCents) return BILL_WORDS.readyToPay;
-  const days = payment.fundedDays + payment.parts.length;
-  return `${formatCents(fundedCents)} of ${formatCents(totalCents)} set aside · ${payment.fundedDays} of ${days} income days`;
+/** What an unpaid payment has set aside and whether it reaches its due date: a short lead for its row (the figure set aside, or what it is short) and a line for its sheet that says where the rest comes from. Nothing for a paid payment. */
+export function describeBillReadiness(
+  payment: BillPayment,
+  cover: { coveredCents: Cents; shortCents: Cents } | null,
+) {
+  if (payment.paid) return { lead: null, line: null };
+  const { fundedCents, totalCents } = payment;
+  const date = formatDateOrdinalUTC(payment.dueOn);
+  const shortCents = cover?.shortCents ?? 0;
+  const coveredCents = cover?.coveredCents ?? 0;
+  const payCount = payment.parts.filter((part) => part.cents > 0).length;
+  const sources = [
+    payCount > 0 ? BILL_WORDS.fromPays(payCount) : null,
+    coveredCents > 0 ? BILL_WORDS.freeToSpend : null,
+  ].filter((source) => source !== null);
+  const source = sources.join(' and ');
+  const getLead = () => {
+    if (shortCents > 0)
+      return {
+        text: BILL_WORDS.shortLead(formatCents(shortCents)),
+        isOver: true,
+      };
+    if (totalCents > 0 && fundedCents >= totalCents)
+      return { text: BILL_WORDS.readyToPay, isOver: false };
+    if (fundedCents > 0)
+      return {
+        text: BILL_WORDS.setAsideLead(formatCents(fundedCents)),
+        isOver: false,
+      };
+    if (coveredCents > 0 && payCount === 0)
+      return { text: BILL_WORDS.coveredLead, isOver: false };
+    return null;
+  };
+  const getLine = () => {
+    if (totalCents <= 0) return null;
+    if (fundedCents >= totalCents) return BILL_WORDS.setAsideFull(date);
+    const short =
+      shortCents > 0 ? BILL_WORDS.shortBy(formatCents(shortCents), date) : null;
+    if (fundedCents > 0)
+      return [
+        BILL_WORDS.setAsideSome(
+          formatCents(fundedCents),
+          formatCents(totalCents),
+        ),
+        short ?? (source ? BILL_WORDS.restFrom(source) : null),
+      ]
+        .filter(Boolean)
+        .join(' · ');
+    if (short) return short;
+    return source ? BILL_WORDS.setAsideFrom(source) : null;
+  };
+  return { lead: getLead(), line: getLine() };
 }
 
 /** The one total on a Plan view's header line: a usual month's figure, or what goals hold against what they aim for. `amount` and `whole` are the private parts. */
@@ -313,3 +333,49 @@ export const describePayOnDay = (payOnDay: number | null | undefined) =>
     : payOnDay === LAST_DAY
       ? FORM_FLOW_WORDS.payOnLastDay
       : FORM_FLOW_WORDS.payOnDaySummary(toDayOrdinal(payOnDay));
+
+export { describeBillRepeat, describeEveryMonths };
+
+const addMonthsUTC = (day: DateOnly, months: number) => {
+  const date = new Date(day);
+  const year = date.getUTCFullYear();
+  const month = date.getUTCMonth() + months;
+  const lastDay = new Date(Date.UTC(year, month + 1, 0)).getUTCDate();
+  return Date.UTC(year, month, Math.min(date.getUTCDate(), lastDay));
+};
+
+const WEEK_MS = 7 * 86_400_000;
+
+const getOneRepeatAhead = (schedule: Schedule, today: DateOnly) => {
+  if (schedule.kind === 'weekly') return today + WEEK_MS;
+  if (schedule.kind === 'everyOtherWeek') return today + 2 * WEEK_MS;
+  if (schedule.kind === 'monthly' || schedule.kind === 'twiceMonthly')
+    return addMonthsUTC(today, 1);
+  const months = getIntervalMonths(schedule);
+  return months === null ? null : addMonthsUTC(today, months);
+};
+
+/** A repeating bill's first payment day when it is further off than one repeat, so the bill reads as planned rather than ongoing; null otherwise. */
+export const getPlannedStart = (
+  schedule: Schedule,
+  today: DateOnly,
+): DateOnly | null => {
+  const { anchor } = schedule;
+  if (anchor === null || anchor <= today) return null;
+  const bound = getOneRepeatAhead(schedule, today);
+  return bound !== null && anchor > bound ? anchor : null;
+};
+
+/** The day a bill begins, as its row and every total read it: its version's day, or its first payment when that is more than one repeat away and no version of it (`anchors`) was already due by today. */
+export const getBillStartsOn = (
+  effectiveFrom: DateOnly,
+  schedule: Schedule,
+  anchors: readonly (DateOnly | null)[],
+  today: DateOnly,
+): DateOnly =>
+  Math.max(
+    effectiveFrom,
+    anchors.some((anchor) => anchor !== null && anchor <= today)
+      ? 0
+      : (getPlannedStart(schedule, today) ?? 0),
+  );

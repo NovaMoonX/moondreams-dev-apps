@@ -45,6 +45,7 @@ export function toItem(id: string, saleId: string, data: DocumentData): Item {
     description: item.description ?? null,
     brandModel: item.brandModel ?? null,
     size: item.size ?? null,
+    category: item.category ?? null,
     originalPriceCents: item.originalPriceCents ?? null,
     showOriginalPrice: item.showOriginalPrice ?? false,
     boughtFrom: item.boughtFrom ?? null,
@@ -63,6 +64,8 @@ export function toItem(id: string, saleId: string, data: DocumentData): Item {
     statusHistory: Array.isArray(item.statusHistory)
       ? item.statusHistory.map(toStatusChange)
       : [],
+    bundleId: item.bundleId ?? null,
+    isBundleOnly: item.isBundleOnly ?? false,
     listingCopiedAt: item.listingCopiedAt ?? null,
     listingCopiedBy: item.listingCopiedBy ?? null,
     createdBy: item.createdBy ?? '',

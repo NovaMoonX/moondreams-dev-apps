@@ -1,7 +1,4 @@
-import type {
-  DRAFT_REASON_CODES,
-  PAIRING_STATES,
-} from '@apps/runway/constants';
+import type { DRAFT_REASON_CODES, PAIRING_STATES } from './engineConstants';
 import type {
   Cents,
   HoldChoice,
@@ -31,7 +28,7 @@ import {
   type DraftTieKey,
 } from './demands';
 import { percentOf } from './money';
-import { getCostLineId, getLineId } from './parts';
+import { getCostLineId, getHorizonExtraLineId, getLineId } from './parts';
 import { effectiveStance, pick } from './stance';
 
 export interface DraftOverrides {
@@ -388,6 +385,9 @@ function fundPairings(
  * order from the day's money, what is left as Free to Spend, and what ran short. Pure: the same
  * input gives the same output, whatever order the arrays arrive in.
  */
+const isFunded = (item: DraftEnvelopeInput) =>
+  item.funding.cadence.kind !== 'none';
+
 export function buildDraft(input: DraftInput): Draft {
   const pinnedKeys = new Set(
     input.plan.bills.flatMap((bill) =>
@@ -449,17 +449,19 @@ export function buildDraft(input: DraftInput): Draft {
   );
 
   const targets = new Map<string, Target>(
-    [...input.plan.envelopes, ...input.plan.bills, ...input.plan.goals].map(
-      (item) => [
-        item.itemId,
-        {
-          itemId: item.itemId,
-          tier: item.priority,
-          orderIndex: item.orderIndex,
-          createdAt: item.createdAt,
-        },
-      ],
-    ),
+    [
+      ...input.plan.envelopes.filter(isFunded),
+      ...input.plan.bills,
+      ...input.plan.goals.filter(isFunded),
+    ].map((item) => [
+      item.itemId,
+      {
+        itemId: item.itemId,
+        tier: item.priority,
+        orderIndex: item.orderIndex,
+        createdAt: item.createdAt,
+      },
+    ]),
   );
   const replaced = new Map(
     allDemands
@@ -700,7 +702,9 @@ export function buildDraft(input: DraftInput): Draft {
             demand.costId,
             demand.repaysFree,
           )
-        : getLineId(demand.dayKey, demand.itemId, demand.part),
+        : demand.cadence === 'horizonExtra'
+          ? getHorizonExtraLineId(demand.dayKey, demand.itemId)
+          : getLineId(demand.dayKey, demand.itemId, demand.part),
       dayKey: demand.dayKey,
       itemId: demand.itemId,
       part: demand.part,

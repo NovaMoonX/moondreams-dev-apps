@@ -9,6 +9,28 @@ import {
   type ComingDay,
 } from '@apps/runway/engine/comingDays';
 import { todayAsUtcDate } from '@apps/runway/engine/dates';
+import { toItemLooks } from '@apps/runway/engine/itemLooks';
+import { getSplitKey, getTwinMergingIds } from '@apps/runway/engine/emailTwins';
+import {
+  selectAllPurchases,
+  selectEmailTwins,
+} from '@apps/runway/store/selectors/emailSelectors';
+import {
+  getBillProgress,
+  getCostPaid,
+  getRecordsSinceStart,
+  getSettledKey,
+  isListed,
+  planAllBillPayments,
+  resolveAllHorizonItems,
+  resolveBills,
+  resolveComingDays,
+  resolveEnvelopes,
+  resolveHorizonItems,
+  type ResolvedBill,
+  type ResolvedEnvelope,
+  type ResolvedHorizon,
+} from '@apps/runway/engine/figures';
 import {
   findHistoryDuplicates,
   makeIsLinkHistory,
@@ -18,10 +40,7 @@ import {
   getHolderById,
 } from '@apps/runway/engine/accounts';
 import { selectLedgerOnlyBalances as selectBalances } from '@apps/runway/store/selectors/balanceSelectors';
-import {
-  deriveBillProgress,
-  deriveHeldByItem,
-} from '@apps/runway/engine/closings';
+import { deriveHeldByItem } from '@apps/runway/engine/closings';
 import {
   selectClosingBase,
   selectIsWindowLoaded,
@@ -38,22 +57,19 @@ import {
   NO_PROGRESS,
   type BillProgressInput,
 } from '@apps/runway/engine/progress';
-import {
-  compareDays,
-  planBillPayments,
-  type BillPayment,
-} from '@apps/runway/engine/demands';
+import { compareDays, planBillPayments } from '@apps/runway/engine/demands';
 import { getCostNameKey, getCostShareKey } from '@apps/runway/engine/parts';
-import { resolveItemEmoji } from '@apps/runway/utils/purposeEmoji';
 import { hashOverride, hashText } from '@apps/runway/engine/fingerprint';
-import { getFixedByBill } from '@apps/runway/engine/billShare';
+import {
+  getFixedByBill,
+  getHorizonExtraByItem,
+} from '@apps/runway/engine/billShare';
 import {
   getFundingRunsOf,
   getStretchesOf,
 } from '@apps/runway/engine/billStretches';
 import {
   listHorizonPayments,
-  type CostPaidEntry,
   type CostPayment,
 } from '@apps/runway/engine/horizon';
 import {
@@ -108,6 +124,7 @@ import type {
   GoalSealed,
   MoneyRange,
   OpenPurchase,
+  SortingState,
   PurchasePairKind,
   GoalVersion,
   GroupVersion,
@@ -122,10 +139,6 @@ import type {
 
 const selectItems = (state: RootState) => state.runway.items;
 
-/** On the lists on `on`: not archived and not ended before it. An older day still resolves what has since gone. */
-const isListed = (item: PlanItemDoc, on: number) =>
-  (item.archivedAt === null || on < item.archivedAt) &&
-  (item.endedAt === null || on <= item.endedAt);
 const selectVersions = (state: RootState) => state.runway.versions;
 const selectOn = (_state: RootState, on: number) => on;
 
@@ -242,24 +255,14 @@ export const selectPairedBy = createSelector(
 );
 
 export const selectSettledKey = (state: RootState) =>
-  state.runway.days
-    .filter((day) => day.status !== 'draft')
-    .map((day) => day.id)
-    .sort()
-    .join(',');
+  getSettledKey(state.runway.days);
 
 const toSet = (key: string) => new Set(key === '' ? [] : key.split(','));
 
 /** The income days ahead, computed from schedules each time the plan changes and never stored. A day that is confirmed or marked not arrived is no longer coming. */
 export const selectComingDays = createSelector(
   [selectItems, selectVersions, selectOn, selectSettledKey],
-  (items, versions, today, settledKey) => {
-    const settled = toSet(settledKey);
-    const result = buildComingDays(items, versions, today).filter(
-      (day) => !settled.has(day.dayKey),
-    );
-    return result;
-  },
+  resolveComingDays,
 );
 
 /** Days from the last weeks that passed without being confirmed or marked, still waiting for the person. */
@@ -391,15 +394,7 @@ const selectOpenDays = (state: RootState) => state.runway.days;
 /** The records a starting amount does not already include: those of days whose money arrived on or after the starting day. */
 const selectRecordsSinceStart = createSelector(
   [selectRecords, selectOpenDays, selectStartDate],
-  (records, days, startDate) => {
-    if (startDate === null) return records;
-    const arrivedOn = new Map(
-      days.map((day) => [day.id, day.arrivedOn ?? day.expectedOn]),
-    );
-    return records.filter(
-      (record) => (arrivedOn.get(record.dayId) ?? 0) >= startDate,
-    );
-  },
+  getRecordsSinceStart,
 );
 
 /** What each plan item holds from the ledger: its starting amount plus what confirmed days gave it; a goal's held money. */
@@ -416,25 +411,16 @@ export const selectBillProgress = createSelector(
     selectStartDate,
     selectClosingBase,
   ],
-  (
-    records,
-    days,
-    moves,
-    startDate,
-    closing,
-  ): Record<string, BillProgressInput> =>
-    deriveBillProgress(
-      records,
-      new Map(days.map((day) => [day.id, day.expectedOn])),
-      moves,
-      startDate,
-      closing,
-    ),
+  getBillProgress,
 );
 
 /** The ledger the balances are summed from is read: the moves and the purchases of the window that follows the closing, and the cards that say which starting amounts are debts. */
 export const selectIsMovesLoaded = (state: RootState) =>
   selectIsWindowLoaded(state) && state.runway.isCardsLoaded;
+
+/** The moves and records the figures are summed from have all been read. */
+export const selectIsLedgerReady = (state: RootState) =>
+  selectIsMovesLoaded(state) && selectIsRecordsReady(state);
 
 const selectHistoryRecords = (state: RootState) => state.runway.historyRecords;
 
@@ -563,10 +549,7 @@ export const selectIsDayRecordsReady = (state: RootState, dayKey: string) =>
     ? selectIsHistoryReady(state, state.runway.historyFor ?? '')
     : selectIsRecordsReady(state);
 
-export interface ResolvedEnvelope {
-  item: PlanItemDoc;
-  version: EnvelopeVersion;
-}
+export type { ResolvedEnvelope };
 
 const isEnvelope = (version: OpenVersion): version is EnvelopeVersion =>
   version.kind === 'envelope';
@@ -574,24 +557,7 @@ const isEnvelope = (version: OpenVersion): version is EnvelopeVersion =>
 /** The envelopes in the plan on a date, in plan order: Must before Should before Want, then rank, then creation. */
 export const selectEnvelopes = createSelector(
   [selectItems, selectVersions, selectOn],
-  (items, versions, on): ResolvedEnvelope[] => {
-    const envelopeVersions = versions.filter(isEnvelope);
-    const result = items
-      .filter((item) => item.kind === 'envelope' && isListed(item, on))
-      .flatMap((item) => {
-        const version = resolveCurrentOrNext(envelopeVersions, item.id, on);
-        return version ? [{ item, version }] : [];
-      })
-      .sort(
-        (a, b) =>
-          PRIORITIES.indexOf(a.version.payload.priority) -
-            PRIORITIES.indexOf(b.version.payload.priority) ||
-          a.version.payload.orderIndex - b.version.payload.orderIndex ||
-          a.item.createdAt - b.item.createdAt ||
-          a.item.id.localeCompare(b.item.id),
-      );
-    return result;
-  },
+  resolveEnvelopes,
 );
 
 const selectSavedHomePins = (state: RootState) =>
@@ -607,10 +573,7 @@ export const selectHomePins = createSelector(
     ),
 );
 
-export interface ResolvedBill {
-  item: PlanItemDoc;
-  version: BillVersion;
-}
+export type { ResolvedBill };
 
 const isBill = (version: OpenVersion): version is BillVersion =>
   version.kind === 'bill';
@@ -618,24 +581,7 @@ const isBill = (version: OpenVersion): version is BillVersion =>
 /** The bills in the plan on a date, in plan order: Must before Should before Want, then rank, then creation. */
 export const selectBills = createSelector(
   [selectItems, selectVersions, selectOn],
-  (items, versions, on): ResolvedBill[] => {
-    const billVersions = versions.filter(isBill);
-    const result = items
-      .filter((item) => item.kind === 'bill' && isListed(item, on))
-      .flatMap((item) => {
-        const version = resolveCurrentOrNext(billVersions, item.id, on);
-        return version ? [{ item, version }] : [];
-      })
-      .sort(
-        (a, b) =>
-          PRIORITIES.indexOf(a.version.payload.priority) -
-            PRIORITIES.indexOf(b.version.payload.priority) ||
-          a.version.payload.orderIndex - b.version.payload.orderIndex ||
-          a.item.createdAt - b.item.createdAt ||
-          a.item.id.localeCompare(b.item.id),
-      );
-    return result;
-  },
+  resolveBills,
 );
 
 export interface ResolvedGroup {
@@ -697,46 +643,15 @@ export const selectGoals = createSelector(
   },
 );
 
-export interface ResolvedHorizon {
-  item: PlanItemDoc;
-  version: HorizonVersion;
-}
+export type { ResolvedHorizon };
 
 const isHorizon = (version: OpenVersion): version is HorizonVersion =>
   version.kind === 'horizon';
 
-const getNextCostOn = (version: HorizonVersion, on: number) =>
-  Math.min(
-    Number.MAX_SAFE_INTEGER,
-    ...version.payload.costs.flatMap(({ schedule, endsAfter }) =>
-      schedule.anchor !== null &&
-      schedule.anchor >= on &&
-      (endsAfter === null || schedule.anchor <= endsAfter)
-        ? [schedule.anchor]
-        : [],
-    ),
-  );
-
 /** Every Horizon item listed on a date, open or done, soonest next cost first, then the event's own date. */
 export const selectAllHorizonItems = createSelector(
   [selectItems, selectVersions, selectOn],
-  (items, versions, on): ResolvedHorizon[] => {
-    const horizonVersions = versions.filter(isHorizon);
-    const result = items
-      .filter((item) => item.kind === 'horizon' && isListed(item, on))
-      .flatMap((item) => {
-        const version = resolveCurrentOrNext(horizonVersions, item.id, on);
-        return version ? [{ item, version }] : [];
-      })
-      .sort(
-        (a, b) =>
-          getNextCostOn(a.version, on) - getNextCostOn(b.version, on) ||
-          a.version.payload.happensOn - b.version.payload.happensOn ||
-          a.item.createdAt - b.item.createdAt ||
-          a.item.id.localeCompare(b.item.id),
-      );
-    return result;
-  },
+  resolveAllHorizonItems,
 );
 
 /** The id of the version of an event in force on a date, which an edit of it is named after; undefined when it is not listed. */
@@ -763,13 +678,7 @@ export const selectHorizonItems = createSelector(
     selectItemStops,
     selectItemEnds,
   ],
-  (all, versions, on, stops, ends): ResolvedHorizon[] =>
-    all.filter(
-      ({ version }) =>
-        version.payload.state === 'open' &&
-        getChangesOnlyDoneOn(version.payload, versions, on, stops, ends) ===
-          null,
-    ),
+  resolveHorizonItems,
 );
 
 /** Every event still open, a finished-by-its-changes one included, which a change can still be linked to. */
@@ -845,15 +754,7 @@ export const selectCostPayments = createSelector(
 );
 
 /** Each Horizon item's payments marked paid and not undone, by item id. */
-export const selectCostPaid = createSelector(
-  [selectBillProgress],
-  (progress): Record<string, CostPaidEntry[]> =>
-    Object.fromEntries(
-      Object.entries(progress).flatMap(([id, entry]) =>
-        entry.costPaid ? [[id, entry.costPaid]] : [],
-      ),
-    ),
-);
+export const selectCostPaid = createSelector([selectBillProgress], getCostPaid);
 
 /** Each item's payments of costs paid outside the plan that nobody has marked: until they are, the item cannot finish, whatever the date. */
 export const selectUnmarkedOutside = createSelector(
@@ -1119,6 +1020,16 @@ export function computeDraftView(
             )
             .map((entry) => [entry.id, entry.status, entry.override.billCents]),
           openDays
+            .filter(
+              (entry) =>
+                Object.keys(entry.override.horizonCents ?? {}).length > 0,
+            )
+            .map((entry) => [
+              entry.id,
+              entry.status,
+              entry.override.horizonCents,
+            ]),
+          openDays
             .filter((entry) => entry.override.pairings !== null)
             .map((entry) => [entry.id, entry.override.pairings]),
         ]),
@@ -1148,6 +1059,7 @@ export function computeDraftView(
     };
   });
   const fixedByBill = getFixedByBill(openDays);
+  const horizonExtraByItem = getHorizonExtraByItem(openDays);
   const pairedByBill = getPairedByBill(versions, openDays, days, stance);
   const oneTimePayLineIds = getOneTimePayLineIds(versions);
   const bills = resolvedBills.map(({ item, version }) => ({
@@ -1187,6 +1099,7 @@ export function computeDraftView(
     ),
     paid: billProgress[item.id]?.costPaid ?? [],
     repaid: billProgress[item.id]?.repaid,
+    extra: horizonExtraByItem.get(item.id),
     fixed: Object.fromEntries(
       version.payload.costs.flatMap((cost) => {
         const pinned = fixedByBill.get(getCostShareKey(item.id, cost.id));
@@ -1285,6 +1198,7 @@ export function computeDraftView(
       holdResolutions: override?.holdResolutions ?? {},
       payloads: override?.payloads,
       billCents: override?.billCents,
+      horizonCents: override?.horizonCents,
     }),
     items: Object.fromEntries([
       ...[...resolved, ...resolvedBills, ...resolvedGoals].map(
@@ -1371,58 +1285,7 @@ export const selectBillPayments = createSelector(
     selectOpenDays,
     selectVersions,
   ],
-  (
-    bills,
-    comingDays,
-    stance,
-    progress,
-    today,
-    startDate,
-    openDays,
-    versions,
-  ): Record<string, BillPayment[]> => {
-    const horizon = addUtcMonths(today, LOOKAHEAD_MONTHS);
-    const fixedByBill = getFixedByBill(openDays);
-    const pairedByBill = getPairedByBill(
-      versions,
-      openDays,
-      comingDays,
-      stance,
-    );
-    const oneTimePayLineIds = getOneTimePayLineIds(versions);
-    const result = Object.fromEntries(
-      bills.map(({ item, version }) => {
-        const { payload } = version;
-        return [
-          item.id,
-          planBillPayments(
-            {
-              itemId: item.id,
-              createdAt: item.createdAt,
-              priority: payload.priority,
-              orderIndex: payload.orderIndex,
-              amount: payload.amount,
-              stanceOverride: payload.stanceOverride ?? null,
-              schedule: payload.timing.schedule,
-              ending: capEnding(payload.ending, item.endedAt),
-              fundedBy: payload.fundedBy,
-              payOnDay: payload.payOnDay ?? null,
-              stretches: getStretchesOf(versions, item),
-              fixed: fixedByBill.get(item.id),
-              paired: pairedByBill.get(item.id),
-              oneTimePayLineIds,
-              progress: progress[item.id] ?? NO_PROGRESS,
-            },
-            comingDays,
-            horizon,
-            stance,
-            { today, startDate },
-          ),
-        ];
-      }),
-    );
-    return result;
-  },
+  planAllBillPayments,
 );
 
 const CHANGEABLE_KINDS = new Set(['envelope', 'goal', 'bill']);
@@ -1554,28 +1417,7 @@ export const selectAllPurposeEmojis = createSelector(
 /** Every item's name and emoji by id, from its newest version (a bill's or envelope's own emoji, else its purpose's), so a purchase still names an envelope that was renamed or archived. */
 export const selectItemLooks = createSelector(
   [selectVersions, selectAllPurposeEmojis],
-  (versions, purposeEmojis) => {
-    const newest = versions.reduce<Map<string, OpenVersion>>((acc, version) => {
-      const seen = acc.get(version.itemId);
-      return seen && seen.createdAt >= version.createdAt
-        ? acc
-        : acc.set(version.itemId, version);
-    }, new Map());
-    const result = new Map(
-      [...newest.entries()].map(([id, version]) => [
-        id,
-        {
-          name: version.payload.name,
-          emoji: resolveItemEmoji(
-            'emoji' in version.payload ? version.payload.emoji : null,
-            'groupId' in version.payload ? version.payload.groupId : null,
-            purposeEmojis,
-          ),
-        },
-      ]),
-    );
-    return result;
-  },
+  (versions, purposeEmojis) => toItemLooks(versions, purposeEmojis),
 );
 
 const selectPurchases = (state: RootState) => state.runway.purchases;
@@ -1811,6 +1653,29 @@ export const selectIsLinkHistory = createSelector(
   makeIsLinkHistory,
 );
 
+/** The bank charges that merge with their email on their own, so Needs a home leaves them out. A split's charges count only while its merge can still run: not when any charge is link history (nothing merges history) and not once its tries are spent. */
+const selectTwinMergingIds = createSelector(
+  [
+    selectEmailTwins,
+    selectAllPurchases,
+    selectIsLinkHistory,
+    (state: RootState) => state.runway.splitGivenUp,
+  ],
+  (twins, purchases, isLinkHistory, givenUp) => {
+    const byId = new Map(purchases.map((purchase) => [purchase.id, purchase]));
+    return getTwinMergingIds(twins, (emailId, bankIds) => {
+      const email = byId.get(emailId);
+      const banks = bankIds.flatMap((id) => byId.get(id) ?? []);
+      return (
+        email !== undefined &&
+        banks.length === bankIds.length &&
+        !banks.some(isLinkHistory) &&
+        !givenUp.includes(getSplitKey(banks, email))
+      );
+    });
+  },
+);
+
 /** What waits for a home, leaving out what a link brought in from before it was made: history is never asked about or placed by a pass. */
 export const selectLinkWaiting = createSelector(
   [
@@ -1932,7 +1797,17 @@ export const selectLostPairs = createSelector(
 export const selectIsSortingPaused = (state: RootState) =>
   state.runway.plan?.sorting?.isPaused ?? false;
 
-const selectSorting = (state: RootState) => state.runway.plan?.sorting ?? null;
+export const selectSorting = (state: RootState) =>
+  state.runway.plan?.sorting ?? null;
+
+/** Whether "I'm not sorting yet" keeps a charge out of Needs a home (paused, or made before sorting began); the list adds its own exceptions for pairs and lost links. */
+export const isQuietBySorting = (
+  purchase: Pick<OpenPurchase, 'amountCents' | 'createdAt'>,
+  sorting: SortingState | null,
+) =>
+  sorting !== null &&
+  purchase.amountCents > 0 &&
+  (sorting.isPaused || purchase.createdAt < sorting.from);
 
 /** The money in Needs a home has a question for: a pairing or pay link it lost, a move or a pay day it may be, or a refund of a purchase that went to an envelope or goal (`findRefundOriginal`). At Link the rest, a card refund of a Free to Spend purchase included, is already in Free to Spend through the balance, so it never waits; it is found under Spend's Money in and its Refunds. Money in still pending, and a posted side held by a pending money out, never asks: it is on its way. */
 export const selectMoneyInAsks = createSelector(
@@ -2004,6 +1879,8 @@ export const selectNeedsHome = createSelector(
     selectHistoryDuplicates,
     selectSorting,
     selectMoneyInAsks,
+    selectTwinMergingIds,
+    selectIsLinkHistory,
   ],
   (
     waitingList,
@@ -2013,10 +1890,14 @@ export const selectNeedsHome = createSelector(
     duplicates,
     sorting,
     moneyInAsks,
+    merging,
+    isLinkHistory,
   ) => {
     const lost = [...lostDeposits, ...lostPairs];
     const waiting = [
-      ...waitingList,
+      ...waitingList.filter(
+        (purchase) => !merging.has(purchase.id) || isLinkHistory(purchase),
+      ),
       ...lost.filter(
         (entry, index) =>
           !waitingList.some((other) => other.id === entry.id) &&
@@ -2033,9 +1914,7 @@ export const selectNeedsHome = createSelector(
     const alwaysShown = new Set(lost.map((entry) => entry.id));
     const pairs = sorting === null ? null : findAccountPairs(sorted, true);
     const isQuiet = (purchase: OpenPurchase) =>
-      sorting !== null &&
-      purchase.amountCents > 0 &&
-      (sorting.isPaused || purchase.createdAt < sorting.from) &&
+      isQuietBySorting(purchase, sorting) &&
       !alwaysShown.has(purchase.id) &&
       !(pairs?.offers.has(purchase.id) || pairs?.clear.has(purchase.id));
     const spending = sortable.filter(

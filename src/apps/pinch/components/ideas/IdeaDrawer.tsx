@@ -3,11 +3,15 @@ import { ChevronRight, ExternalLink } from 'lucide-react';
 
 import DetailSheet from '@/components/DetailSheet';
 import FallbackImage from '@/components/FallbackImage';
+import { useNow } from '@/hooks/useNow';
 import { useAppSelector } from '@/store';
+import { formatTimeAgo } from '@/utils/formatUtils';
+import { SavedIdeaPhotoTile } from '@apps/pinch/components/ideas/IdeaPhotosField';
 import { useIdeaImageUrl } from '@apps/pinch/hooks/useIdeaImageUrl';
 import { selectRecipesById } from '@apps/pinch/store/selectors';
 import type { Idea } from '@apps/pinch/types';
-import { getIdeaSiteName } from '@apps/pinch/utils/ideas';
+import { getIdeaPhotoPaths, getIdeaSiteName } from '@apps/pinch/utils/ideas';
+import { getChangeWho, getMadeByName } from '@apps/pinch/utils/notes';
 
 interface IdeaDrawerProps {
   idea: Idea;
@@ -24,11 +28,13 @@ function IdeaDrawer({
   onTurnIntoRecipe,
   onOpenRecipe,
 }: IdeaDrawerProps) {
+  const now = useNow();
   const imageUrl = useIdeaImageUrl(idea);
   const recipe = useAppSelector(selectRecipesById).get(idea.recipeId ?? '');
   const madeRecipe = recipe && recipe.isArchived !== true ? recipe : null;
   const pageUrl = idea.url && /^https?:\/\//i.test(idea.url) ? idea.url : null;
   const siteName = getIdeaSiteName(idea);
+  const photoPaths = getIdeaPhotoPaths(idea);
 
   return (
     <DetailSheet
@@ -60,7 +66,20 @@ function IdeaDrawer({
       }
     >
       <div className='space-y-4'>
-        {imageUrl && (
+        {photoPaths.length > 1 && (
+          <ul className='grid grid-cols-3 gap-2'>
+            {photoPaths.map((path) => (
+              <li key={path}>
+                <SavedIdeaPhotoTile
+                  path={path}
+                  version={idea.updatedAt}
+                  size='fill'
+                />
+              </li>
+            ))}
+          </ul>
+        )}
+        {photoPaths.length <= 1 && imageUrl && (
           <FallbackImage
             src={imageUrl}
             alt=''
@@ -68,6 +87,11 @@ function IdeaDrawer({
           />
         )}
         <h3 className='text-lg font-semibold wrap-break-word'>{idea.title}</h3>
+        {getMadeByName(idea.by) !== null && (
+          <p className='text-muted-foreground text-xs'>
+            Saved by {getChangeWho(idea)} · {formatTimeAgo(idea.createdAt, now)}
+          </p>
+        )}
         {idea.note && (
           <p className='text-sm wrap-break-word whitespace-pre-wrap'>
             {idea.note}

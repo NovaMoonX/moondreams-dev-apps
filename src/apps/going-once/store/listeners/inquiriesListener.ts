@@ -26,6 +26,8 @@ export function toInquiry(
     saleId,
     itemId: inquiry.itemId ?? '',
     itemTitleAtSend: inquiry.itemTitleAtSend ?? '',
+    bundleId: inquiry.bundleId ?? null,
+    bundleLabelAtSend: inquiry.bundleLabelAtSend ?? null,
     name: inquiry.name ?? null,
     email: inquiry.email ?? null,
     phone: inquiry.phone ?? null,
@@ -37,6 +39,11 @@ export function toInquiry(
     createdAt: inquiry.createdAt ?? 0,
     lastSentAt: inquiry.lastSentAt ?? 0,
     contactClearedAt: inquiry.contactClearedAt ?? null,
+    pickupDays: Array.isArray(inquiry.pickupDays)
+      ? inquiry.pickupDays.filter((day) => typeof day === 'number')
+      : null,
+    needsAnotherDay: inquiry.needsAnotherDay === true,
+    anotherDayNote: inquiry.anotherDayNote ?? null,
   };
 }
 

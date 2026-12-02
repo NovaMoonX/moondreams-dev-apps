@@ -2,6 +2,7 @@ import FormSection from '@/components/FormSection';
 import SectionDivider from '@/components/SectionDivider';
 import RecipeCareSection from '@apps/pinch/components/recipes/RecipeCareSection';
 import RecipeLinksSection from '@apps/pinch/components/recipes/RecipeLinksSection';
+import RecipeStepList from '@apps/pinch/components/recipes/RecipeStepList';
 import { UNIT_LABELS } from '@apps/pinch/constants';
 import type {
   SharedIngredient,
@@ -10,6 +11,7 @@ import type {
 } from '@apps/pinch/types';
 import { groupIngredientLines } from '@apps/pinch/utils/ingredientGroups';
 import { getRecipeCare } from '@apps/pinch/utils/recipeCare';
+import { getAmountWords } from '@apps/pinch/utils/recipeFormat';
 import { cleanLinks } from '@apps/pinch/utils/recipeLinks';
 
 const LINK_REL = 'noopener noreferrer nofollow ugc';
@@ -87,16 +89,16 @@ function SharedRecipeBody({ recipe }: SharedRecipeBodyProps) {
                   >
                     <span className='min-w-0 wrap-break-word'>
                       {line.name}
-                      {line.note && line.amount !== null && (
+                      {line.note && (
                         <span className='text-muted-foreground block text-xs'>
                           {line.note}
                         </span>
                       )}
                     </span>
                     {line.amount === null ? (
-                      line.note && (
+                      getAmountWords(line) && (
                         <span className='text-muted-foreground max-w-[55%] shrink-0 text-right text-sm wrap-break-word'>
-                          {line.note}
+                          {getAmountWords(line)}
                         </span>
                       )
                     ) : (
@@ -114,18 +116,11 @@ function SharedRecipeBody({ recipe }: SharedRecipeBodyProps) {
 
       {recipe.steps.length > 0 && (
         <FormSection title='Steps'>
-          <ol className='space-y-5 pt-1'>
-            {recipe.steps.map((step, index) => (
-              <li key={index} className='flex gap-3.5'>
-                <span className='bg-accent text-accent-foreground flex size-7 shrink-0 items-center justify-center rounded-full text-sm font-semibold'>
-                  {index + 1}
-                </span>
-                <span className='min-w-0 text-base/7 wrap-break-word whitespace-pre-wrap'>
-                  {step}
-                </span>
-              </li>
-            ))}
-          </ol>
+          <RecipeStepList
+            steps={recipe.steps}
+            sections={recipe.stepSections ?? []}
+            isRoomy
+          />
         </FormSection>
       )}
 
@@ -141,7 +136,7 @@ function SharedRecipeBody({ recipe }: SharedRecipeBodyProps) {
         caption='Notes stay on this page when you add the recipe.'
       />
 
-      <RecipeLinksSection links={links} rel={LINK_REL} isPlayerHidden />
+      <RecipeLinksSection links={links} rel={LINK_REL} isPosterLocal />
     </div>
   );
 }

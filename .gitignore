@@ -24,7 +24,7 @@ dist-ssr
 *.sw?
 
 # TypeScript build info
-tsconfig.app.tsbuildinfo
+*.tsbuildinfo
 
 # Firebase
 .firebase
@@ -43,3 +43,6 @@ __pycache__/
 # Throwaway screenshot harness (pr-wrap-up), never committed
 harness.html
 src/__harness.tsx
+
+# Voice benchmark output (npm run voice:benchmark)
+voice-benchmark/

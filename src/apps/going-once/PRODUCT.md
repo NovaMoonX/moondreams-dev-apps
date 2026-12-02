@@ -52,7 +52,7 @@ It started with a home to clear out and a seller who hates selling. A friend was
 
 The real input is a person walking through a home with a phone: twenty to a hundred things, often over several sittings, three to six photos each, most from the camera, some already in the photo library. So adding a thing starts from its photos (several picked at once, or taken one after another, up to 12), the thing is saved from its first photo or its name, and the walk goes on to the next thing without a Save button. A thing goes on the public page only once it has a photo, a name and a price ("Free" counts as a price) and is saved; until then it is a draft that buyers never see.
 
-**No categories.** Things are found by status (Available, Pending, Sold) and search; nobody sorts them into kinds, so adding a thing stays four answers.
+**No categories.** Things are found by status (Available, Pending, Sold) and search; nobody sorts them into kinds, so adding a thing stays four answers. A bundle (below) is the one grouping, and it is about price, not kind: it is made afterwards, from things already added.
 
 | Field | Who sees it |
 |---|---|
@@ -63,6 +63,7 @@ The real input is a person walking through a home with a phone: twenty to a hund
 | Original price | Seller and co-sellers; buyers too when "Show original price" is on ("Was $400, now $150") |
 | Where it was bought, and a link to the store's page ("Wayfair · Oak writing desk"), shown as a preview card | Seller and co-sellers |
 | Floor price | Seller and co-sellers |
+| Marketplace category (optional, from Facebook's own list: "Furniture › Living Room Furniture › Sofas, Loveseats & Sectionals"), used only when listing on Facebook Marketplace | Seller and co-sellers |
 | Notes ("scratch on the left leg", "comes with the cushions") | Seller and co-sellers |
 | Status, price paid, who marked it | Seller and co-sellers; buyers see only Available or Pending |
 
@@ -81,10 +82,25 @@ One noun, three states. The same words are used on every screen, in the inbox, i
 | **Pending** | A buyer is set to pick it up | Shown as "Pending · someone's picking this up", with "I'm interested" kept as a backup ask |
 | **Sold** | Gone, with what was paid | Not shown |
 
+- **Your home.** Three optional yes/no questions, asked once when the seller starts a sale: cats in the home, dogs in the home, a smoke-free home. Buyers see the answers as one line with the sale's other details ("No pets · Smoke-free home"), since they decide whether to come on them. The seller's answers are remembered as their own, so every new sale starts from them and each sale can change its own on the Sale tab without touching the next. A sale from before the questions existed shows nothing to buyers until its seller answers.
+- **Pickup days.** The seller can set the days they're around to hand things over (a few days, a stretch, or both, on a calendar in the sale's details). Buyers see them under the sale's name and in each thing, and when days are set the interest form asks which work, required: every day, a whole stretch, single days, or "None of these, I'd need another day" with an optional line for when they could come. The answer is kept for the rest of the visit, so a second ask starts with it. The co-seller sees the days on each inquiry, and Mark pending from it offers those days first. Days that have passed drop off on their own; with none left, nothing is asked.
 - **Pending can name who is picking it up** (one of its inquiries, or a typed name) and a pickup day, both optional, so a co-seller sees who is coming and when, and Mark pending is one tap with neither. The hold can be corrected ("Change who or when"), and Back to Available is one tap if the pickup falls through. Taking a held thing off the list ends the hold; History remembers who held it.
 - **Sold asks for what was paid**, filled with the asking price so the usual case is one tap, and optionally how they paid (Cash, Venmo, Zelle, Other) and the day (today by default). It records who marked it.
 - **Change it, or look it up.** A sold thing's price and day can be corrected (a typo), and the sheet says what the change does to the sale's total before it saves ("Collected goes from $225 to $215"). "Not sold after all" puts it back to Available and takes it out of the total, with a six-second Undo that restores the sale exactly, unless someone changed the thing in between. A thing sold for $0 offers "Take it off the list instead", for something given away. Each thing keeps a short history of its status changes (who and when), which is looked up, never edited.
 - **Two people at once.** If Theo marks a thing Sold while Maya has it open, her screen follows the live status; a status change made from a stale screen is refused in words ("Theo already marked this sold for $170").
+
+### Bundles, In Detail
+
+A bundle is a few things sold together for less ("Cat stuff: $75, or $85 separately"). It serves Maya, who wants the cat things gone together; Theo, who sells it in one tap like a thing; and Priya, who sees what each thing costs and what she saves taking them all.
+
+- **Made from the list.** Press and hold things on the Things tab, then **Group into a bundle**: a name, a bundle price (filled with the things' asking total, with "Separately $85 · buyers save $10" under it, and a 🔒 hint when it is under their floor prices added up) and, per thing, **Only sold with the bundle**. A thing is in at most one bundle; a draft, or a thing already Pending or Sold, can't be put in one.
+- **Each thing keeps its own price.** Buyers see every thing on its own with its asking price, and the bundle as one more card: its things, their total struck through, the bundle price and "Save $10". A thing marked Only sold with the bundle shows its price but says it comes only with the bundle, and asking about it asks about the bundle.
+- **When a thing goes on its own** (held, sold or taken off by itself), the bundle price drops by that thing's asking price, never below $0 and never above what is left bought separately; it comes back up if the thing comes back. The seller can set any price at any time after that. The bundle sheet says why the price is what it is ("Gray bed sold on its own, so the bundle is $35 now").
+- **Nothing is undone for the seller; the app suggests.** Unbundle is always there. Once half or more of the bundle's original asking total has gone, or one thing is left, or the price reached $0 with things left, the bundle sheet suggests **Unbundle what's left**, with **Keep the bundle**, which quiets it until another thing goes; the notice names what went ("Bookshelf and 2 other things went on their own. Sell what's left separately?") and the row counts it ("1 went on its own"). A thing marked Only sold with the bundle can sell on its own once it is the last one left, and its sheet says why.
+- **Gone things stay in view** while the bundle is active: faded at the bottom of the bundle for Maya and Theo, and as a count for buyers ("1 thing from this bundle is already gone"), never their names or photos, so sold things stay off the public page.
+- **Sold or held as a whole.** Mark pending and Mark sold work on the bundle like on a thing; what was paid is split across its things by their asking prices, to the cent, so Where the sale stands keeps adding up with no bundle figure of its own. Not sold after all puts the bundle back, with an Undo. While a bundle is held or sold, its things change only from the bundle.
+- **Its own history.** Who made it, price changes, things that went or came back, holds and sales, looked up on the bundle sheet and never edited.
+- **Asking about a bundle** is one inquiry, on its first thing, labelled "Bundle: Cat stuff (4 things)" in the inbox and the thing's list of who asked; the push names the bundle.
 
 ### Interest and the Inbox, In Detail
 
@@ -126,11 +142,12 @@ This is Theo's loop, and every tool in it is one tap from where he is.
 3. **A pickup is set.** Mark Pending, naming who and the day if it helps.
 4. **It's picked up.** Mark Sold: the price is filled with the asking price, so the usual case is one tap, with how they paid optional.
 5. **Relist one thing.** Copy listing text, then Save photos, and paste and attach on Marketplace.
-6. **Relist the whole sale.** Save all photos once, then copy each thing's text as it is listed.
+6. **Relist the whole sale.** Save the Marketplace spreadsheet and upload it on Facebook to make every listing at once, then Save all photos to attach them; or copy each thing's text as it is listed.
 
-- **Copy listing text** (seller and co-sellers) copies the thing's name, condition, price and description in a plain form ready to paste into Marketplace, with "Was $400" only when Show original price is on. It never includes the floor price, notes, where it was bought or any buyer's details, and the button says what it copies.
-- **Save photos (one thing)** sends that thing's photos at listing quality to the device's share sheet, to save to the camera roll, and downloads them where the browser has no share sheet. This is the way into the camera roll.
+- **Copy listing text** (seller and co-sellers) copies the thing's name, condition, price and description in a plain form ready to paste into Marketplace, with "Was $400" only when Show original price is on, the store's link only when it is shown, and the same sale details and link back to the public page as the Marketplace spreadsheet. It never includes the floor price, notes, where it was bought or any buyer's details, and the button says what it copies.
+- **Save photos (one thing)** sends that thing's photos at listing quality to the device's share sheet, to save to the camera roll, and downloads them on a computer, where the browser has no share sheet, or when the share sheet refuses them. This is the way into the camera roll.
 - **Save all photos (the whole sale)** makes one zip of every Available and Pending thing's photos at listing quality, one folder per thing named after it, so each set matches its listing. Before starting it says how many things and photos it holds and about how large it is, and that it is best on Wi-Fi. It lands in the phone's Files or a computer's downloads, not the camera roll; Sold, taken-off and not-yet-listed things are left out.
+- **Marketplace spreadsheet (the whole sale)** saves a CSV in Facebook Marketplace's bulk upload layout (its own template's four header rows, then one row per thing: title up to 150 characters, price in whole dollars, condition, description up to 5,000 characters, category from the thing's Marketplace category, left empty for Facebook to guess when none is set). It holds the Available things buyers can be shown that can be bought on their own; drafts, Pending, Sold and taken-off things and things sold only in a bundle are left out. Facebook takes 50 listings per upload, so a bigger sale saves as several files ("(1 of 2)"). Conditions map to Facebook's four: Like new is "Used - Like New", Good and Fair are their "Used" versions, and Well used is "Used - Fair"; a thing with no condition leaves the cell empty, and the sheet counts each of these before saving: things with no condition (to pick on Facebook), Well used things listed as Used - Fair, things with no category (Facebook suggests one), and prices with cents rounded to the nearest dollar. Things go in by name, so each file holds the same things on every save. The description carries only what buyers already see on the sale page, in this order: the sale's pickup area, its upcoming pickup days, how to pay and the household line; the thing's brand or model, size and "Was $400" when shown; its description; "From the store:" and the link when the seller shows it; the sale's note for buyers; and last "Part of {sale}. See this and more for sale:" with the thing's own link on the sale page, while the sale's link is on (the sheet says when it is off). When it would run past 5,000 characters, the thing's own description is cut so the link always fits. Photos aren't part of Facebook's upload, so once the CSV is saved the sheet's next step is Save the photos, which opens Save all photos (a folder per thing, named like its listing) to attach on Facebook. Its door is a labelled row with Facebook's mark, "List these on Facebook Marketplace", under the Available view's pills, shown while the sale is open and has something to put in it.
 - **The app remembers what was relisted.** Copying a thing's listing text records who copied it and when, keeping only the most recent copy ("Theo copied this listing on Oct 28"; if Maya copies it later, the line names Maya and her day instead), shown on the thing, so whoever marks it Sold is reminded to take the other listing down (below).
 - Going Once doesn't post to Marketplace or track listings there.
 
@@ -184,7 +201,7 @@ Each item names the person it serves first. Final for planning; the MVP is what 
 ### Core MVP
 
 - [x] **Seller:** start a sale with a name, pickup area and note (behind the `create-sales` switch, open to everyone); keep several, open or finished
-- [x] **Seller:** add things in four answers (photos, up to 12; name; asking price or Free; condition), with the floor price beside the price and the rest optional (description, brand or model, size, original price with Show original price, where bought and the store's link, notes); saved from the first photo or name, a draft until it is saved with a photo, a name and a price; no categories, found by status and search
+- [x] **Seller:** add things in four answers (photos, up to 12; name; asking price or Free; condition), with the floor price beside the price and the rest optional (description, brand or model, size, original price with Show original price, where bought and the store's link, notes, a Marketplace category); saved from the first photo or name, a draft until it is saved with a photo, a name and a price; found by status and search
 - [x] **Seller:** add co-sellers by email and remove them, with a confirm that says what they marked stays; **Co-seller:** join, leave, and be told plainly when removed
 - [x] **Co-seller:** Available, Pending (optionally who and a pickup day) and Sold with what was paid, how and when; Not sold after all; take off the list and put back; a short history per thing; refused in words from a stale screen (the seller has the same controls)
 - [x] **Co-seller:** add and edit things, undo his own add within 10 minutes, and the private part of every thing (floor price, original price, where bought with the store's link, notes) in view while negotiating
@@ -192,12 +209,14 @@ Each item names the person it serves first. Final for planning; the MVP is what 
 - [x] **Co-seller:** a push when someone is interested, on by default, bundled to one per 15 minutes, quiet 10 PM to 8 AM with one morning push, never dropped; permission asked on first opening the inbox or on joining, up to three times; a per-sale switch to turn it off (the seller gets the same)
 - [x] **Co-seller:** the shared inbox with Call, Text and Email, New / Handled by hand and resends folded into one inquiry (the seller sees it too)
 - [x] **Co-seller:** each thing's own list of who asked, and Hold for someone from their inquiry
-- [x] **Co-seller:** Copy listing text (remembered on the thing, with a take-it-down reminder at Sold), Save photos for one thing, and Save all photos as one zip for the whole sale, at listing quality
+- [x] **Co-seller:** Copy listing text (remembered on the thing, with a take-it-down reminder at Sold), Save photos for one thing, Save all photos as one zip for the whole sale, at listing quality, and a Marketplace bulk upload CSV of the Available things
 - [x] **Seller:** the public link: live, Available and Pending only, Show original price per thing, get a new address or turn it off; **Co-seller:** copy, open and share it, marked as their sale's page
 - [x] **Buyer:** the public page, with no account, with each thing's photos
 - [x] **Buyer:** the "I'm interested" form, with no account, refused in words for a thing that just sold
 - [x] **Seller:** where the sale stands: collected against asked, pending, left
 - [x] **Seller:** Finish the sale, naming what didn't sell and what is pending; pickups still recordable; buyers' details cleared 30 days later; reopen until then
+
+- [x] **Seller:** bundles: group things to sell together for less, each thing still priced on its own, Only sold with the bundle per thing, a price that follows what goes on its own with an Unbundle suggestion, and holds and sales of the whole bundle
 
 ### Next Steps
 

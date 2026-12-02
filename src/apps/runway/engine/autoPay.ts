@@ -1,15 +1,19 @@
 import { toComparable } from '@/utils/optionMatchUtils';
-import { AUTO_PAY_DAYS } from '@apps/runway/constants';
+import { AUTO_PAY_DAYS } from './engineConstants';
 import type {
   Cents,
   DateOnly,
   Level,
+  OpenAccount,
   OpenMove,
   OpenPurchase,
   BillSealed,
 } from '@apps/runway/types';
 
+import { resolvePayFromAccountId } from './accounts';
+import { isOwnMoveKind } from './matching';
 import { DAY_MS, addUtcDays, startOfUtcDay, toDayStamp } from './dates';
+import type { planAllBillPayments, ResolvedBill } from './figures';
 import { isTrackingLevel } from './level';
 import type { PaidPayment } from './progress';
 
@@ -203,14 +207,16 @@ export function findAutoMarks(input: {
   return result;
 }
 
-/** A bank charge a bill's payment could be: not already somewhere else. */
-const isCharge = (purchase: OpenPurchase) =>
-  purchase.source === 'link' &&
+const isFree = (purchase: OpenPurchase) =>
   purchase.amountCents > 0 &&
   purchase.pairedWithId === null &&
   purchase.incomeDayId === null &&
   (purchase.billRef ?? null) === null &&
   (purchase.costRef ?? null) === null;
+
+/** A bank charge a bill's payment could be: not already somewhere else. */
+const isCharge = (purchase: OpenPurchase) =>
+  purchase.source === 'link' && isFree(purchase);
 
 const isOnBill = (
   bill: AutoBill,
@@ -395,6 +401,70 @@ export function rankChargeCandidates(input: {
   return result;
 }
 
+/** The charges a person can pick as a cost payment's, closest first: a bank charge or one read from a bank's alert email (never the bank charge such an email stands for, `heldIds`), any account, two months before the due day (or today, if that is earlier) to ten days after it (or today, if that is later), no card payment or move between the person's own accounts (by the bank's kind or a same-amount deposit into another of their accounts), nothing a bill, a cost, a pair or a link's history already holds. The nearest amount comes first, then the nearest day. */
+export function rankCostChargeCandidates(input: {
+  payment: { dueOn: DateOnly; totalCents: Cents };
+  today: DateOnly;
+  purchases: readonly OpenPurchase[];
+  isLinkHistory: (purchase: OpenPurchase) => boolean;
+  /** Charges offered as one side of a move between the person's own accounts. */
+  moveIds?: ReadonlySet<string>;
+  /** Bank charges a waiting emailed purchase is or may be; the email is offered in their place. */
+  heldIds?: ReadonlySet<string>;
+}): OpenPurchase[] {
+  const { payment } = input;
+  const from = addUtcDays(
+    Math.min(payment.dueOn, input.today),
+    -AUTO_PAY_DAYS.costPickDaysBefore,
+  );
+  const to = Math.max(
+    addUtcDays(payment.dueOn, AUTO_PAY_DAYS.pickDaysAfter),
+    input.today,
+  );
+  const result = [
+    ...new Map(
+      input.purchases.map((purchase) => [purchase.id, purchase]),
+    ).values(),
+  ]
+    .filter(
+      (purchase) =>
+        (purchase.source === 'link' || purchase.source === 'email') &&
+        isFree(purchase) &&
+        purchase.status !== 'pending' &&
+        purchase.date >= from &&
+        purchase.date <= to &&
+        !isOwnMoveKind(purchase) &&
+        !(input.moveIds?.has(purchase.id) ?? false) &&
+        !(input.heldIds?.has(purchase.id) ?? false) &&
+        !input.isLinkHistory(purchase),
+    )
+    .sort(
+      (a, b) =>
+        Math.abs(a.amountCents - payment.totalCents) -
+          Math.abs(b.amountCents - payment.totalCents) ||
+        Math.abs(a.date - payment.dueOn) - Math.abs(b.date - payment.dueOn) ||
+        (a.id < b.id ? -1 : a.id > b.id ? 1 : 0),
+    );
+  return result;
+}
+
+/** A charge's likeliest cost payments first: the nearest amount, then the nearest due day. */
+export function rankCostPayments<
+  T extends { dueOn: DateOnly; totalCents: Cents },
+>(
+  charge: Pick<OpenPurchase, 'amountCents' | 'date'>,
+  payments: readonly T[],
+): T[] {
+  const result = [...payments].sort(
+    (a, b) =>
+      Math.abs(a.totalCents - charge.amountCents) -
+        Math.abs(b.totalCents - charge.amountCents) ||
+      Math.abs(a.dueOn - charge.date) - Math.abs(b.dueOn - charge.date) ||
+      a.dueOn - b.dueOn,
+  );
+  return result;
+}
+
 /** A question a bill that pays itself leaves for the person. */
 export type AutoCheck =
   | {
@@ -456,3 +526,45 @@ export function findAutoChecks(input: {
     .sort((a, b) => a.dueOn - b.dueOn || a.billName.localeCompare(b.billName));
   return result;
 }
+
+/** The bills that pay themselves as the engine reads them, from the plan's bills and what the ledger holds. */
+export const toAutoBills = (
+  bills: readonly ResolvedBill[],
+  payments: ReturnType<typeof planAllBillPayments>,
+  level: Level,
+  moves: readonly OpenMove[],
+  accounts: readonly OpenAccount[],
+  matchKeys: Readonly<Record<string, string[]>>,
+  startDate: DateOnly | null,
+  recentFrom: DateOnly | null,
+  paysItselfFrom: Readonly<Record<string, number | null>>,
+): AutoBill[] => {
+  const undone = getUndoneDueDays(moves);
+  return bills
+    .filter(({ version }) => isAutoBill(version.payload, level))
+    .map(({ item, version }) => ({
+      id: item.id,
+      name: version.payload.name,
+      since: Math.max(
+        startOfUtcDay(item.createdAt),
+        startDate ?? 0,
+        recentFrom ?? 0,
+        paysItselfFrom[item.id] ?? 0,
+      ),
+      cardId: version.payload.paidByCardId ?? null,
+      accountId: resolvePayFromAccountId(version.payload.accountId, accounts),
+      merchantKeys: matchKeys[item.id] ?? [],
+      payments: (payments[item.id] ?? []).map((payment) => ({
+        dueOn: payment.dueOn,
+        payOn: payment.payOn,
+        lowCents: payment.ranged
+          ? payment.ranged.range.lowCents
+          : payment.totalCents,
+        highCents: payment.ranged
+          ? payment.ranged.range.highCents
+          : payment.totalCents,
+        paid: payment.paid,
+      })),
+      undoneDueOn: undone[item.id] ?? [],
+    }));
+};

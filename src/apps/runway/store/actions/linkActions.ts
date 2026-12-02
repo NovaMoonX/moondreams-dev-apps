@@ -3,6 +3,7 @@ import { httpsCallable } from 'firebase/functions';
 import { functions } from '@lib/firebase/config';
 
 import { openBankLink } from '@apps/runway/lib/bankLink';
+import { inLinkStep } from '@apps/runway/lib/linkFailure';
 import { LINK_WORDS } from '@apps/runway/constants';
 import type { LinkChoice } from '@apps/runway/engine/linkMatch';
 import { todayAsUtcDate } from '@apps/runway/engine/dates';
@@ -56,6 +57,10 @@ const createSessionCallable = httpsCallable<
   { linkId?: string; forCardDetails?: true },
   { linkToken: string }
 >(functions, 'createRunwayLinkSession');
+const cardSessionCallable = httpsCallable<
+  { linkId: string; forCardDetails: true },
+  { linkToken: string | null }
+>(functions, 'createRunwayLinkSession');
 const reconnectCallable = httpsCallable<
   { linkId: string },
   LinkReconnectResult
@@ -79,6 +84,11 @@ const unlinkCallable = httpsCallable<
   { unlinked: boolean; isRevokedAtBank: boolean }
 >(functions, 'unlinkRunwayAccount');
 
+const combineCallable = httpsCallable<
+  { linkId: string; otherLinkId: string },
+  { keptLinkId: string; moved: number; needsSignIn: boolean }
+>(functions, 'combineRunwayLinks');
+
 /** Asks for a one-time token for the bank's window. */
 export async function createLinkSession(): Promise<string> {
   const response = await createSessionCallable({});
@@ -99,6 +109,15 @@ export async function discardLink(linkId: string): Promise<void> {
   await discardCallable({ linkId });
 }
 
+/** Folds two sign-ins that hold the same accounts at one bank into one: every placed account stays where it is, and the other sign-in is removed at the bank. `needsSignIn` when removing it signed the kept one out too (an older function leaves it out). */
+export async function combineLinks(
+  linkId: string,
+  otherLinkId: string,
+): Promise<{ keptLinkId: string; moved: number; needsSignIn: boolean }> {
+  const response = await combineCallable({ linkId, otherLinkId });
+  return { ...response.data, needsSignIn: response.data.needsSignIn === true };
+}
+
 /** Stops a finished link on the server and at the bank; what already came in stays. Whether the bank confirmed (a refresh retries it when not). Safe to repeat. */
 export async function unlinkLink(linkId: string): Promise<boolean> {
   const response = await unlinkCallable({ linkId });
@@ -116,7 +135,7 @@ export async function syncLinks(
   return response.data.results;
 }
 
-/** Opens the bank's window on a link with account selection (to sign in again after it stopped syncing, or to add accounts to a live one), folds in what the person picked and syncs it; whatever is new comes back unbound in `added`. Null when the person closed the bank's window. Plaid's update mode hands back no new grant, so nothing is exchanged. */
+/** Opens the bank's window on a link with account selection (to sign in again after it stopped syncing, or to add accounts to a live one), folds in what the person picked and syncs it; whatever is new comes back unbound in `added`. Null when the person closed the bank's window; throws `BankWindowError` when it closed on its own error. Plaid's update mode hands back no new grant, so nothing is exchanged. */
 export async function reconnectLink(
   linkId: string,
 ): Promise<LinkReconnectResult | null> {
@@ -127,14 +146,20 @@ export async function reconnectLink(
   return response.data;
 }
 
-/** Opens the bank's window on an active link asking only for agreement to share card details (no account picking, so another sign-in's accounts never join this one), then syncs it with its statements. Null when the person closed the window. */
+/** Opens the bank's window on an active link asking only for agreement to share card details (no account picking, so another sign-in's accounts never join this one), then syncs it with its statements. Null when the person closed the window, `unsupported` when the bank can't share them (the link now says so); a failure is a `LinkStepError` naming the step. */
 export async function agreeToCardDetails(
   linkId: string,
-): Promise<LinkReconnectResult | null> {
-  const session = await createSessionCallable({ linkId, forCardDetails: true });
-  const opened = await openBankLink(session.data.linkToken);
+): Promise<LinkReconnectResult | 'unsupported' | null> {
+  const session = await inLinkStep('Ask the bank for a window', () =>
+    cardSessionCallable({ linkId, forCardDetails: true }),
+  );
+  const { linkToken } = session.data;
+  if (linkToken === null) return 'unsupported';
+  const opened = await inLinkStep('Bank window', () => openBankLink(linkToken));
   if (opened === null) return null;
-  const response = await reconnectCallable({ linkId });
+  const response = await inLinkStep('Sync after agreeing', () =>
+    reconnectCallable({ linkId }),
+  );
   return response.data;
 }
 

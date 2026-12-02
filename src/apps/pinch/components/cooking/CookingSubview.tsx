@@ -10,17 +10,16 @@ import {
 } from 'react';
 import { useStore } from 'react-redux';
 
+import type { AssistantOrbState } from '@/components/AssistantOrb';
+import { useIsGateOpen } from '@/hooks/useFeatureGates';
+import { useLocalStorageState } from '@/hooks/useLocalStorageState';
+
 import { Button } from '@moondreamsdev/dreamer-ui/components';
 import { useActionModal } from '@moondreamsdev/dreamer-ui/hooks';
 import { join } from '@moondreamsdev/dreamer-ui/utils';
-import {
-  ChevronLeft,
-  ListChecks,
-  Pause,
-  Play,
-  Timer,
-} from 'lucide-react';
+import { ChevronLeft, ListChecks, Pause, Play, Timer } from 'lucide-react';
 
+import { useTurnLogRecording } from '@/hooks/useTurnLog';
 import { useUnsavedWork } from '@/hooks/useUnsavedWork';
 import Subview from '@/components/Subview';
 import { useMediaQuery } from '@/hooks/useMediaQuery';
@@ -37,7 +36,11 @@ import { getErrorMessage } from '@/utils/errorUtils';
 import { formatDateShort } from '@/utils/formatUtils';
 import CookDishStrip from '@apps/pinch/components/cooking/CookDishStrip';
 import CookCaptureView from '@apps/pinch/components/cooking/CookCaptureView';
-import CookIngredientsView from '@apps/pinch/components/cooking/CookIngredientsView';
+import { CookConversionContext } from '@apps/pinch/components/cooking/cookConversionContext';
+import CookIngredientsView, {
+  type CookRow,
+} from '@apps/pinch/components/cooking/CookIngredientsView';
+import CookGatherView from '@apps/pinch/components/cooking/CookGatherView';
 import CookTimerBuzz from '@apps/pinch/components/cooking/CookTimerBuzz';
 import CookPantryTake from '@apps/pinch/components/cooking/CookPantryTake';
 import CookPutAway from '@apps/pinch/components/cooking/CookPutAway';
@@ -51,6 +54,8 @@ import CookResultCard from '@apps/pinch/components/cooking/CookResultCard';
 import type { DockView } from '@apps/pinch/components/cooking/CookStepDock';
 import { useLastTimeNote } from '@apps/pinch/hooks/useLastTimeNote';
 import CookDictationCard from '@apps/pinch/components/cooking/CookDictationCard';
+import CookPepperAnswer from '@apps/pinch/components/cooking/CookPepperAnswer';
+import CookStopwatch from '@apps/pinch/components/cooking/CookStopwatch';
 import CookStepView, {
   type StepTimerSlot,
 } from '@apps/pinch/components/cooking/CookStepView';
@@ -63,11 +68,14 @@ import {
   CookVoiceButton,
   CookVoiceExplainer,
   CookVoiceLine,
+  PepperHeaderOrb,
 } from '@apps/pinch/components/cooking/CookVoice';
 import {
   COOK_CHOICE_MS,
   KITCHEN_TIMER_NAME,
+  MAX_COOK_SERVINGS,
   MAX_COOK_TIMERS,
+  MIN_COOK_SERVINGS,
 } from '@apps/pinch/constants';
 import { useCookActions } from '@apps/pinch/hooks/useCookActions';
 import { useCookCapture } from '@apps/pinch/hooks/useCookCapture';
@@ -80,9 +88,12 @@ import {
   runCookCommand,
   useCookVoice,
   type CookActionCommand,
+  type CookPepperRoute,
   type CookVoiceActions,
   type CookVoiceResult,
 } from '@apps/pinch/hooks/useCookVoice';
+import { usePepper } from '@apps/pinch/hooks/usePepper';
+import { usePepperActions } from '@apps/pinch/hooks/usePepperActions';
 import { usePinchOverlay } from '@apps/pinch/hooks/usePinchOverlay';
 import { usePantryTake } from '@apps/pinch/hooks/usePantryTake';
 import { usePutAway } from '@apps/pinch/hooks/usePutAway';
@@ -92,10 +103,14 @@ import {
   selectIngredientsById,
   selectNotesById,
   selectNotesByRecipe,
+  selectPinchSettings,
   selectPlannedMeals,
   selectRecipesById,
 } from '@apps/pinch/store/selectors';
-import { updateCook } from '@apps/pinch/store/actions/cookActions';
+import {
+  setCookTiming,
+  updateCook,
+} from '@apps/pinch/store/actions/cookActions';
 import { attachNotesToCook } from '@apps/pinch/store/actions/noteActions';
 import { announceCookingSession } from '@apps/pinch/lib/cookingSessionPresence';
 import {
@@ -116,9 +131,20 @@ import {
   buildCookingSnapshot,
 } from '@apps/pinch/utils/cookSession';
 import {
+  GATHER_CLOCK_KEY,
+  getCookStepTimes,
+  getStepClockKey,
+  moveStepClock,
+  readStepClock,
+  sumStepClock,
+  startStepClock,
+  type StepClockTotals,
+} from '@apps/pinch/utils/stepClock';
+import {
   getLastTimeNote,
   getSpokenEntries,
   groupEntriesByStep,
+  isOpenChange,
   resolveNoteStep,
 } from '@apps/pinch/utils/notes';
 import {
@@ -131,6 +157,7 @@ import {
   getPlateNext,
   getPlateStart,
   getReadyStepTimers,
+  getSpokenServings,
   getStepName,
   getTimerNext,
   getTimerRows,
@@ -143,7 +170,11 @@ import {
   type PlateCookState,
 } from '@apps/pinch/utils/cooks';
 import {
+  describeAdded,
   describeAmounts,
+  matchByName,
+  readAddedLines,
+  toSpokenAmount,
   describeTimerGuess,
   describeTimerQuestion,
   describeTimersLeft,
@@ -152,19 +183,82 @@ import {
   resolveVoiceTimers,
   toSpokenLabel,
   withTimeLeft,
+  type CookServingsChange,
   type CookTimerAnswer,
+  type CookScrollTo,
   type CookTimerTarget,
   type CookVoiceChoice,
   type CookEntryKind,
   type CookVoiceTimer,
 } from '@apps/pinch/utils/cookVoice';
 import { getPlateTitle } from '@apps/pinch/utils/mealFormat';
-import { formatKitchenAmount } from '@apps/pinch/utils/kitchenMeasure';
+import {
+  describeIngredientConversion,
+  describeMeasureConversion,
+  getConversionLine,
+} from '@apps/pinch/utils/cookConversions';
+import { getLineKey, getLineName } from '@apps/pinch/utils/freeLines';
+import {
+  formatReadableAmount,
+  stepUpAmount,
+} from '@apps/pinch/utils/kitchenMeasure';
+import { adaptAmount } from '@apps/pinch/utils/units';
 import { scaleAmount } from '@apps/pinch/utils/quantity';
-import { getRecipeCare } from '@apps/pinch/utils/recipeCare';
+import { formatServings, getAmountWords } from '@apps/pinch/utils/recipeFormat';
+import { getLeftoversLine, getRecipeCare } from '@apps/pinch/utils/recipeCare';
+import {
+  buildPepperScreen,
+  buildPepperStanding,
+  getPepperProblemLine,
+  PEPPER_BODY_LIMITS,
+  type PepperView,
+} from '@apps/pinch/utils/pepperContext';
 import { getRecipeLines } from '@apps/pinch/utils/shopping';
 import { matchStepIngredients } from '@apps/pinch/utils/stepIngredients';
+import {
+  getStepSectionPlace,
+  getStepSections,
+} from '@apps/pinch/utils/stepSections';
+import { toSpokenStep } from '@apps/pinch/utils/spokenStep';
 import { getRepeatedLineGroups } from '@apps/pinch/utils/ingredientGroups';
+import {
+  isPouredIngredient,
+  orderDryFirst,
+} from '@apps/pinch/utils/measuringTools';
+import {
+  canCombineGather,
+  combineGatherDishes,
+  describeGatherLeft,
+  describeGatherTools,
+  getGatherLayout,
+  getGatherTools,
+  isGatherLineOut,
+  parseGatherLayout,
+  planGatherTick,
+  planGroupTick,
+  type GatherLayout,
+} from '@apps/pinch/utils/cookGather';
+
+/** The scrolled box the person is most likely reading inside `root`: the one that can scroll and shows the most of itself on screen. */
+const findScrollable = (root: HTMLElement) => {
+  const viewHeight = window.innerHeight;
+  const ranked = [root, ...Array.from(root.querySelectorAll<HTMLElement>('*'))]
+    .filter(
+      (element) =>
+        element.scrollHeight > element.clientHeight + 1 &&
+        /auto|scroll/.test(getComputedStyle(element).overflowY),
+    )
+    .map((element) => {
+      const box = element.getBoundingClientRect();
+      const shown =
+        Math.max(0, Math.min(box.bottom, viewHeight) - Math.max(box.top, 0)) *
+        box.width;
+      return { element, shown };
+    })
+    .filter(({ shown }) => shown > 0)
+    .sort((a, b) => b.shown - a.shown);
+  return ranked.length > 0 ? ranked[0].element : null;
+};
 
 /** Taps on Next that land after Finish swapped in Done are ignored for this long, so skimming to the end never leaves at once. */
 interface ChangeTarget {
@@ -175,8 +269,13 @@ interface ChangeTarget {
 }
 
 const DONE_GUARD_MS = 600;
+const CLOCK_SAVE_MS = 20_000;
 /** A spoken command lands up to a couple of seconds after the words, so "next" or "dismiss" this soon after a Time's up was meant before it. */
 const VOICE_DONE_GUARD_MS = 2000;
+// A server left idle about 15 minutes starts cold, so both of Pepper's are woken on arrival and kept warm while cooking is open.
+const PEPPER_WARM_MS = 10 * 60_000;
+/** How long after Pepper moves a step the change still counts as Pepper's, not a tap's. */
+const PEPPER_MOVE_MS = 2000;
 
 type PendingTimerVerb = 'PAUSE' | 'RESUME' | 'STOP' | 'EXTEND' | 'RENAME';
 
@@ -189,6 +288,18 @@ const NO_ARG: TimerArg = { ms: 0, name: '' };
 const NO_RECIPE_NOTES: RecipeNote[] = [];
 /** How long "undo that" can take back what was just dictated. */
 const UNDO_DICTATION_MS = 60_000;
+// A turn that changed the screen already shows its result there, so only a longer reply is worth holding.
+const HELD_ACTION_REPLY_CHARS = 120;
+
+interface HeldAnswer {
+  turnKey: number;
+  /** The recipe and step it was asked on. */
+  place: string;
+  heard: string;
+  text: string;
+  isSearching: boolean;
+  hasAction: boolean;
+}
 /** What the mic still does while a tip, note or change is being typed: only the ways out and the timers. */
 const VOICE_WHILE_WRITING = new Set<CookActionCommand['kind']>([
   'PAUSE_TIMER',
@@ -200,6 +311,8 @@ const VOICE_WHILE_WRITING = new Set<CookActionCommand['kind']>([
   'START_TIMER',
   'TIMER_ANSWER',
 ]);
+const TICK_OFFER_WORDS = /tick (it|them) off|mark (it|them) off/i;
+const ADD_OFFER = "Tell me what you add and I'll tick it off.";
 const ENTRY_WORDS: Record<CookEntryKind, string> = {
   TIP: 'tip',
   NOTE: 'note',
@@ -217,6 +330,7 @@ type PendingQuestion =
       isConfirm?: boolean;
     }
   | { kind: 'LENGTH'; name: string | null }
+  | { kind: 'DISH'; change: CookServingsChange }
   /** Waiting for the words of a tip, note or change to write for the step on screen. */
   | {
       kind: 'DICTATE';
@@ -414,11 +528,17 @@ function CookingSession({
   const store = useStore<RootState>();
   const { closeSubview, closeSubviewIf, replaceSubviewIf } = usePinchOverlay();
   const { confirm } = useActionModal();
-  const [view, setView] = useState<CookView>('steps');
+  const [view, setView] = useState<CookView>(() =>
+    resume === null &&
+    entries.some((candidate) => candidate.recipe.ingredients.length > 0)
+      ? 'gather'
+      : 'steps',
+  );
   const [timerDraft, setTimerDraft] = useState<KitchenTimerDraft>(
     EMPTY_KITCHEN_TIMER_DRAFT,
   );
   const [pending, setPending] = useState<PendingQuestion | null>(null);
+  const [heldAnswer, setHeldAnswer] = useState<HeldAnswer | null>(null);
   const [saved, setSaved] = useState<{
     id: string;
     word: string;
@@ -476,15 +596,34 @@ function CookingSession({
     entries.find((candidate) => candidate.recipe.id === currentId) ??
     entries[0];
   const { recipe, isRemoved, plannedServings } = entry;
-  const { stepIndex, servings, gotOut } = plate[recipe.id] ?? {
+  const {
+    stepIndex,
+    servings,
+    gotOut,
+    added: addedAll,
+  } = plate[recipe.id] ?? {
     stepIndex: 0,
     servings: getCookStartServings(recipe.servings, plannedServings),
     gotOut: {},
+    added: {},
   };
   const isPlate = entries.length > 1;
   const [isFinished, setIsFinished] = useState(false);
   const [gotItNotes, setGotItNotes] = useState<string[]>([]);
-  const [dockOpen, setDockOpen] = useState<{ key: string; view: DockView | null } | null>(null);
+  const [dockOpen, setDockOpen] = useState<{
+    key: string;
+    view: DockView | null;
+  } | null>(null);
+  const [openConversion, setOpenConversion] = useState<string | null>(null);
+  const conversionState = useMemo(
+    () => ({
+      openKey: openConversion,
+      onToggle: (key: string) =>
+        setOpenConversion((current) => (current === key ? null : key)),
+    }),
+    [openConversion],
+  );
+  const isAddOfferMade = useRef(false);
   const [isMarking, setIsMarking] = useState(false);
   const [markError, setMarkError] = useState<string | null>(null);
   /** The cooks this screen wrote, by recipe: only these can be taken back with Undo. */
@@ -495,6 +634,8 @@ function CookingSession({
   const voiceGuardedUntil = useRef(0);
   const hasCoachedNext = useRef(false);
   const hasCoachedUndo = useRef(false);
+  const isPepperRun = useRef(false);
+  const pepperMovedAt = useRef(0);
   const lastDictated = useRef<{
     id: string;
     at: number;
@@ -510,6 +651,40 @@ function CookingSession({
   const timers = useCookTimers(restored.timers, restored.reminderIds);
   const { getReminderId, pushRevision } = timers;
   const [sessionId] = useState(generateUuid);
+  const [startedAt] = useState(() => resume?.startedAt ?? Date.now());
+  const [cookedForMs, setCookedForMs] = useState<number | null>(null);
+  const stepClock = useRef(startStepClock(resume?.stepClock ?? {}));
+  const [clockStartedAt] = useState(
+    () => Date.now() - sumStepClock(resume?.stepClock ?? {}),
+  );
+  const clockKey = isFinished
+    ? null
+    : view === 'gather'
+      ? GATHER_CLOCK_KEY
+      : getStepClockKey(recipe.id, stepIndex);
+  useEffect(() => {
+    stepClock.current = moveStepClock(stepClock.current, clockKey, Date.now());
+  }, [clockKey]);
+  const [clockSaves, setClockSaves] = useState(0);
+  useEffect(() => {
+    const save = () => setClockSaves((count) => count + 1);
+    const saveWhenHidden = () => {
+      if (document.visibilityState === 'hidden') save();
+    };
+    const interval = window.setInterval(save, CLOCK_SAVE_MS);
+    document.addEventListener('visibilitychange', saveWhenHidden);
+    window.addEventListener('pagehide', save);
+    return () => {
+      window.clearInterval(interval);
+      document.removeEventListener('visibilitychange', saveWhenHidden);
+      window.removeEventListener('pagehide', save);
+    };
+  }, []);
+  const finishTiming = useRef<{
+    totals: StepClockTotals;
+    durationSeconds: number;
+  } | null>(null);
+  const undoneIds = useRef(new Set<string>());
   const [goingCount] = useState(createLiveCount);
   const isWide = useMediaQuery().isAtLeast('lg');
   const ingredientsById = useAppSelector(selectIngredientsById);
@@ -521,13 +696,18 @@ function CookingSession({
           matchStepIngredients(
             candidate.recipe.steps,
             candidate.recipe.ingredients.map((line) => {
-              const ingredient = ingredientsById.get(line.ingredientId);
+              const ingredient =
+                line.ingredientId === null
+                  ? undefined
+                  : ingredientsById.get(line.ingredientId);
               return {
                 id: line.id,
-                ingredientId: line.ingredientId,
+                ingredientId: getLineKey(line),
                 names: ingredient
                   ? [ingredient.name, ...ingredient.aliases]
-                  : [],
+                  : line.freeText
+                    ? [line.freeText]
+                    : [],
                 group: line.group ?? null,
               };
             }),
@@ -537,33 +717,76 @@ function CookingSession({
     [entries, ingredientsById],
   );
   const stepMatches = matchesByRecipe.get(recipe.id) ?? [];
+  const { units } = useAppSelector(selectPinchSettings);
   const getRows = useCallback(
     (target: Recipe, targetServings: number) => {
       const repeatedGroups = getRepeatedLineGroups(target.ingredients);
-      const result = target.ingredients.map((line) => ({
-        id: line.id,
-        name:
-          ingredientsById.get(line.ingredientId)?.name ?? 'Removed ingredient',
-        note: line.amount === null ? null : line.note,
-        amountText:
+      const result = target.ingredients.map((line) => {
+        const scaled =
           line.amount === null
-            ? (line.note ?? '')
-            : formatKitchenAmount(
-                scaleAmount(line.amount, targetServings, target.servings),
-                line.unit,
-              ),
-        isMeasured: line.amount !== null,
-        group: line.group ?? null,
-        groupLabel: repeatedGroups.get(line.id) ?? null,
-      }));
+            ? null
+            : scaleAmount(line.amount, targetServings, target.servings);
+        const adapted =
+          scaled === null
+            ? null
+            : (adaptAmount(scaled, line.unit, units) ?? {
+                amount: scaled,
+                unit: line.unit,
+              });
+        const shown =
+          adapted === null
+            ? null
+            : stepUpAmount(adapted.amount, adapted.unit, units);
+        const measure =
+          shown === null
+            ? null
+            : {
+                ...shown,
+                gramsPerMl:
+                  line.ingredientId === null
+                    ? null
+                    : (ingredientsById.get(line.ingredientId)?.gramsPerMl ??
+                      null),
+              };
+        const conversion = measure === null ? null : getConversionLine(measure);
+        return {
+          id: line.id,
+          name: getLineName(line, ingredientsById),
+          note: line.note,
+          amountText:
+            shown === null
+              ? (getAmountWords(line) ?? '')
+              : formatReadableAmount(shown.amount, shown.unit, units),
+          isMeasured: line.amount !== null,
+          measure,
+          conversion:
+            conversion === null
+              ? null
+              : { key: `${target.id}:${line.id}`, text: conversion },
+          group: line.group ?? null,
+          groupLabel: repeatedGroups.get(line.id) ?? null,
+          isLiquid: isPouredIngredient(
+            line.ingredientId === null
+              ? undefined
+              : ingredientsById.get(line.ingredientId),
+          ),
+          ingredientKey: getLineKey(line),
+        };
+      });
       return result;
     },
-    [ingredientsById],
+    [ingredientsById, units],
   );
   const rows = useMemo(
     () => getRows(recipe, servings),
     [getRows, recipe, servings],
   );
+  const [storedGatherLayout, setGatherLayout] =
+    useLocalStorageState<GatherLayout | null>(
+      `pinch:${uid}:cook-gather-layout`,
+      null,
+      parseGatherLayout,
+    );
   const wakeLock = useWakeLock(true);
   const {
     isReady: isCooksReady,
@@ -694,7 +917,9 @@ function CookingSession({
           ?.recipe ?? null)
       : null;
   const isTimersView = view === 'timers';
-  const isStepsView = view === 'steps' || (isWide && !isTimersView);
+  const isGatherView = view === 'gather';
+  const isStepsView =
+    view === 'steps' || (isWide && !isTimersView && !isGatherView);
   const isFinishShown = isFinished && isStepsView && (hasSteps || isRecorded);
   const canMark =
     isCooksReady && entries.some((candidate) => !candidate.isRemoved);
@@ -706,6 +931,9 @@ function CookingSession({
       : stepMatch.lineIds
           .map((id) => rows.find((row) => row.id === id))
           .filter((row) => row !== undefined);
+  const added = Object.fromEntries(
+    stepRows.map((row) => [row.id, addedAll[`${index}:${row.id}`] === true]),
+  );
   const stepText = hasSteps ? recipe.steps[index] : '';
   const stepDurations = useMemo(
     () =>
@@ -788,7 +1016,21 @@ function CookingSession({
     };
   });
 
-  const spokenStep = `${isPlate ? `${recipe.title}. ` : ''}Step ${index + 1} of ${recipe.steps.length}. ${stepText}`;
+  const stepPlace = getStepSectionPlace(
+    recipe.steps,
+    getStepSections(recipe),
+    index,
+  );
+  const spokenStep = toSpokenStep({
+    number: index + 1,
+    count: recipe.steps.length,
+    text: stepText,
+    section:
+      stepPlace === null
+        ? null
+        : { name: stepPlace.name, isStart: stepPlace.position === 1 },
+    dishTitle: isPlate ? recipe.title : null,
+  });
   /** The tips, planned changes and notes for a step (the whole recipe's too on the first); the note the first step leads with is left out unless asked for, since its card is on screen. */
   const getEntriesAt = (target: Recipe, at: number, withLastTime: boolean) => {
     const all = notesByRecipe.get(target.id) ?? NO_RECIPE_NOTES;
@@ -807,17 +1049,37 @@ function CookingSession({
     const lastEntry =
       index !== 0
         ? null
-        : getLastTimeNote(notesByRecipe.get(recipe.id) ?? NO_RECIPE_NOTES, recipe.steps);
+        : getLastTimeNote(
+            notesByRecipe.get(recipe.id) ?? NO_RECIPE_NOTES,
+            recipe.steps,
+          );
     return [
-      { view: 'LAST' as const, text: getSpokenEntries(lastEntry === null ? [] : [lastEntry], 'NOTES', formatDateShort) },
-      { view: 'TIP' as const, text: getSpokenEntries(stepEntries, 'TIPS', formatDateShort) },
-      { view: 'NOTE' as const, text: getSpokenEntries(stepEntries, 'NOTES', formatDateShort) },
-      { view: 'CHANGE' as const, text: getSpokenEntries(stepEntries, 'CHANGES', formatDateShort) },
+      {
+        view: 'LAST' as const,
+        text: getSpokenEntries(
+          lastEntry === null ? [] : [lastEntry],
+          'NOTES',
+          formatDateShort,
+        ),
+      },
+      {
+        view: 'TIP' as const,
+        text: getSpokenEntries(stepEntries, 'TIPS', formatDateShort),
+      },
+      {
+        view: 'NOTE' as const,
+        text: getSpokenEntries(stepEntries, 'NOTES', formatDateShort),
+      },
+      {
+        view: 'CHANGE' as const,
+        text: getSpokenEntries(stepEntries, 'CHANGES', formatDateShort),
+      },
     ].flatMap((segment) =>
       segment.text === null ? [] : [{ view: segment.view, text: segment.text }],
     );
   };
-  const isOnStep = focused === null && isStepsView && hasSteps && !isFinishShown;
+  const isOnStep =
+    focused === null && isStepsView && hasSteps && !isFinishShown;
   const dockKey = `${recipe.id}:${index}`;
   const leadingNote = useLastTimeNote(index === 0 ? recipe.id : null);
   const isLeadingNoteOpen =
@@ -854,6 +1116,13 @@ function CookingSession({
             notesSegments: getSpokenSegments(),
           }
         : null,
+    peekStepOffer: () =>
+      isAddOfferMade.current || isWide || stepRows.length < 2
+        ? null
+        : ADD_OFFER,
+    commitStepOffer: () => {
+      isAddOfferMade.current = true;
+    },
     onTurnOn: timers.prepareSound,
     isAlarmRinging: timers.timers.some((timer) => timer.status === 'done'),
     runningTimers: timers.timers.filter((timer) => timer.status === 'running')
@@ -884,9 +1153,46 @@ function CookingSession({
       ?.closest<HTMLElement>('[data-subview-scroller]')
       ?.scrollTo({ top: 0 });
 
+  /** The open step panel's body when it has more than fits, else the subview's own scroller. */
+  const getScrollTarget = () => {
+    const root = rootRef.current;
+    const inSheet = Array.from(
+      document.querySelectorAll<HTMLElement>('[role="dialog"]'),
+    )
+      .filter((dialog) => root === null || !dialog.contains(root))
+      .map(findScrollable)
+      .find((found) => found !== null);
+    if (inSheet !== undefined && inSheet !== null) return inSheet;
+    const panel = document.querySelector<HTMLElement>(
+      '#cook-step-panel [data-cook-scroll]',
+    );
+    if (panel !== null && panel.scrollHeight > panel.clientHeight + 1) {
+      return panel;
+    }
+    return (
+      (root === null ? null : findScrollable(root)) ??
+      root?.closest<HTMLElement>('[data-subview-scroller]') ??
+      null
+    );
+  };
+  const getScrollTop = (target: HTMLElement, to: CookScrollTo) => {
+    const max = target.scrollHeight - target.clientHeight;
+    const page = Math.round(target.clientHeight * 0.8);
+    const wanted = {
+      DOWN: target.scrollTop + page,
+      UP: target.scrollTop - page,
+      TOP: 0,
+      BOTTOM: max,
+    }[to];
+    return Math.min(max, Math.max(0, wanted));
+  };
+
   const goBy = (direction: 1 | -1) => {
     if (isFinished) {
-      if (direction === -1) setIsFinished(false);
+      if (direction === -1) {
+        finishTiming.current = null;
+        setIsFinished(false);
+      }
       return;
     }
     const next = index + direction;
@@ -927,9 +1233,7 @@ function CookingSession({
           cookId: record.recordedCookId,
           noteIds: pending,
         }),
-      ).finally(() =>
-        pending.forEach((id) => tyingToCook.current.delete(id)),
-      );
+      ).finally(() => pending.forEach((id) => tyingToCook.current.delete(id)));
     });
   }, [records, capture.captured, notesByRecipe, cooksById, dispatch, uid]);
 
@@ -959,6 +1263,8 @@ function CookingSession({
         currentId,
         positions: plate,
         captured: capture.captured,
+        startedAt,
+        stepClock: readStepClock(stepClock.current, Date.now()),
         timers: timers.timers.map((timer): ResumeTimer => {
           const name = timer.recipeId === null ? timer.stepName : null;
           return timer.status === 'running'
@@ -970,7 +1276,10 @@ function CookingSession({
   }, [
     uid,
     sessionId,
+    startedAt,
     isFinished,
+    clockKey,
+    clockSaves,
     entries,
     openedRecipeId,
     plannedMealId,
@@ -992,14 +1301,25 @@ function CookingSession({
     return isConfirmed;
   };
 
-  const confirmLeave = async () => {
-    if (timers.liveCount === 0) return true;
+  /** Once a cook is recorded (or this is the finish tap) leaving asks only about live timers; a cook not yet recorded always asks, since leaving drops its place. */
+  const confirmLeave = async (isFinishing: boolean) => {
+    if (timers.liveCount === 0) {
+      if (isFinishing || isRecorded) return true;
+      return ask({
+        title: 'Leave cooking?',
+        message:
+          "Your place in the recipe won't be kept, and it won't be marked as cooked.",
+        confirmText: 'Leave',
+        cancelText: 'Keep cooking',
+        destructive: true,
+      });
+    }
 
     const isConfirmed = await ask({
       title: 'Stop timers and leave?',
       message: <LeaveMessage count={goingCount} />,
       confirmText: 'Leave',
-      cancelText: 'Stay',
+      cancelText: 'Keep cooking',
       destructive: true,
     });
     return isConfirmed;
@@ -1063,9 +1383,9 @@ function CookingSession({
     else replaceSubviewIf(isStillOpen, then);
   };
 
-  const leave = async () => {
+  const leave = async (isFinishing = false) => {
     if (!(await confirmDiscard())) return;
-    if (!(await confirmLeave())) return;
+    if (!(await confirmLeave(isFinishing))) return;
     leaveNow();
   };
 
@@ -1220,7 +1540,7 @@ function CookingSession({
   };
 
   const markCooked = async () => {
-    if (isMarking || !canMark || markable.length === 0) return;
+    if (isMarking || !canMark || markable.length === 0) return [];
     setMarkError(null);
     setIsMarking(true);
     try {
@@ -1231,9 +1551,39 @@ function CookingSession({
         ...Object.fromEntries(written),
       }));
       setIsMarking(false);
+      return written;
     } catch (error) {
       setMarkError(getErrorMessage(error, 'Unable to mark this as cooked.'));
       setIsMarking(false);
+      return [];
+    }
+  };
+
+  const saveTiming = async (
+    cooks: (readonly [string, string])[],
+    totals: StepClockTotals,
+    durationSeconds: number,
+  ) => {
+    if (cooks.length === 0) return;
+    try {
+      await dispatch(
+        setCookTiming({
+          uid,
+          timings: cooks.map(([recipeId, id]) => ({
+            id,
+            durationSeconds: durationSeconds > 0 ? durationSeconds : null,
+            stepTimes: getCookStepTimes(
+              totals,
+              recipeId,
+              entries.find((candidate) => candidate.recipe.id === recipeId)
+                ?.recipe.steps ?? [],
+            ),
+          })),
+        }),
+      ).unwrap();
+    } catch (error) {
+      if (cooks.every(([, id]) => undoneIds.current.has(id))) return;
+      setMarkError(getErrorMessage(error, 'Unable to save how long it took.'));
     }
   };
 
@@ -1242,6 +1592,7 @@ function CookingSession({
     if (ids.length === 0 || undoState !== null) return;
     setMarkError(null);
     setUndoState('PENDING');
+    ids.forEach((id) => undoneIds.current.add(id));
     try {
       await undoCooks(ids);
       setFollowUps({});
@@ -1252,6 +1603,7 @@ function CookingSession({
       );
       setUndoState(null);
     } catch (error) {
+      ids.forEach((id) => undoneIds.current.delete(id));
       setUndoState('FAILED');
       setMarkError(
         `Couldn't undo that. ${getErrorMessage(error, 'You can delete it from the cooking history.')}`,
@@ -1275,28 +1627,41 @@ function CookingSession({
       return;
     }
     if (!canMark) {
-      void leave();
+      void leave(true);
       return;
     }
     voice.stop();
     // eslint-disable-next-line react-hooks/purity -- runs from a tap; once the voice actions are connected the compiler flags every clock read here
     finishedAt.current = Date.now();
+    const totals = readStepClock(stepClock.current, finishedAt.current);
+    const cookedMs = sumStepClock(totals);
+    const durationSeconds = Math.round(cookedMs / 1_000);
+    finishTiming.current = { totals, durationSeconds };
+    setCookedForMs(cookedMs);
     setIsFinished(true);
     scrollToTop();
     focusPrimary();
-    records.forEach((record) => {
-      if (record.recordedCookId !== null) {
-        void saveServings(record.recordedCookId, record.servings);
-      }
+    const recorded = records.flatMap((record) =>
+      record.recordedCookId === null
+        ? []
+        : [[record.recipeId, record.recordedCookId] as const],
+    );
+    recorded.forEach(([recipeId, id]) => {
+      const record = records.find(
+        (candidate) => candidate.recipeId === recipeId,
+      );
+      if (record) void saveServings(id, record.servings);
     });
-    void markCooked();
+    void markCooked().then((written) =>
+      saveTiming([...recorded, ...written], totals, durationSeconds),
+    );
   };
 
   const handleDone = async () => {
     // eslint-disable-next-line react-hooks/purity -- runs from a tap; once the voice actions are connected the compiler flags every clock read here
     if (Date.now() - finishedAt.current < DONE_GUARD_MS) return;
     if (!(await confirmDiscard())) return;
-    if (!(await confirmLeave())) return;
+    if (!(await confirmLeave(true))) return;
     const target = await askToUpdate(changeTargets);
     leaveNow(
       target === null
@@ -1321,6 +1686,46 @@ function CookingSession({
       }),
     [recipe.id],
   );
+  const toggleGotOutFor = (recipeId: string, id: string, isOut: boolean) =>
+    setPlate((current) => {
+      const known = current[recipeId];
+      return known
+        ? {
+            ...current,
+            [recipeId]: {
+              ...known,
+              gotOut: { ...known.gotOut, [id]: isOut },
+            },
+          }
+        : current;
+    });
+  const setAddedIds = (
+    ids: string[],
+    isAdded: boolean,
+    step = index,
+    recipeId = recipe.id,
+  ) =>
+    setPlate((current) => {
+      const known = current[recipeId];
+      return known
+        ? {
+            ...current,
+            [recipeId]: {
+              ...known,
+              added: {
+                ...known.added,
+                ...Object.fromEntries(
+                  ids.map((id) => [`${step}:${id}`, isAdded]),
+                ),
+              },
+            },
+          }
+        : current;
+    });
+  const toggleAdded = (id: string, isAdded: boolean) =>
+    setAddedIds([id], isAdded);
+  const resetGotOutFor = (recipeId: string) =>
+    updateRecipe(recipeId, { gotOut: {} });
   const resetGotOut = useCallback(
     () =>
       setPlate((current) => {
@@ -1519,7 +1924,13 @@ function CookingSession({
       : { recipe, stepNumber: index + 1, text: stepText };
   const spokenShownStep =
     focused !== null && focusedEntry !== null
-      ? `${isPlate ? `${focusedEntry.recipe.title}. ` : ''}Step ${focusedIndex + 1} of ${focusedSteps.length}. ${focusedStepText}`
+      ? toSpokenStep({
+          number: focusedIndex + 1,
+          count: focusedSteps.length,
+          text: focusedStepText,
+          section: null,
+          dishTitle: isPlate ? focusedEntry.recipe.title : null,
+        })
       : spokenStep;
   const getVoiceTimers = () =>
     withTimeLeft(timers.timers, getRemainingMs).map((timer) => ({
@@ -1577,26 +1988,103 @@ function CookingSession({
       "Finish is on the last step. Tap it yourself when you're done.",
     );
   };
-  const getVoiceRows = () =>
-    voiceStep.recipe.id === recipe.id
-      ? rows
-      : getRows(
-          voiceStep.recipe,
-          plate[voiceStep.recipe.id]?.servings ?? voiceStep.recipe.servings,
+  const getVoiceServings = (recipeId: string) => {
+    const entry = entries.find((candidate) => candidate.recipe.id === recipeId);
+    return (
+      plate[recipeId]?.servings ??
+      (entry
+        ? getCookStartServings(entry.recipe.servings, entry.plannedServings)
+        : voiceStep.recipe.servings)
+    );
+  };
+  const getGatherDishes = () =>
+    entries.map((candidate) => {
+      const state = plate[candidate.recipe.id];
+      const dishServings =
+        state?.servings ??
+        getCookStartServings(
+          candidate.recipe.servings,
+          candidate.plannedServings,
         );
+      return {
+        recipe: candidate.recipe,
+        rows: getRows(candidate.recipe, dishServings),
+        hasWrittenAmounts: (
+          matchesByRecipe.get(candidate.recipe.id) ?? []
+        ).some((match) => match.hasWrittenAmount),
+        servings: dishServings,
+        plannedServings: candidate.plannedServings,
+        gotOut: state?.gotOut ?? {},
+      };
+    });
+  const getLineNames = (line: Recipe['ingredients'][number]) => {
+    const ingredient =
+      line.ingredientId === null
+        ? undefined
+        : ingredientsById.get(line.ingredientId);
+    if (ingredient) return [ingredient.name, ...ingredient.aliases];
+    return line.freeText ? [line.freeText] : [];
+  };
+  const getGatherItems = (dishes: ReturnType<typeof getGatherDishes>) => {
+    const namesByKey = new Map(
+      entries.flatMap((candidate) =>
+        candidate.recipe.ingredients.map(
+          (line) => [getLineKey(line), getLineNames(line)] as const,
+        ),
+      ),
+    );
+    return combineGatherDishes(dishes, units).map((line) => ({
+      key: line.key,
+      name: line.name,
+      names: [line.name, ...(namesByKey.get(line.key) ?? [])],
+      sources: line.sources,
+      isOut: isGatherLineOut(line, dishes),
+      isAnyOut: line.sources.some(
+        ({ recipeId, lineId }) =>
+          dishes.find((dish) => dish.recipe.id === recipeId)?.gotOut[lineId] ===
+          true,
+      ),
+    }));
+  };
+  const getGatherVoiceRows = () => {
+    const dishes = getGatherDishes();
+    return dishes.flatMap((dish) =>
+      dish.rows.map((row) => ({
+        ...row,
+        dishTitle: dish.recipe.title,
+        groupLabel: isPlate
+          ? [dish.recipe.title, row.groupLabel].filter(Boolean).join(', ')
+          : row.groupLabel,
+      })),
+    );
+  };
+  const getVoiceRows = () =>
+    isGatherView
+      ? getGatherDishes().flatMap((dish) => dish.rows)
+      : voiceStep.recipe.id === recipe.id
+        ? rows
+        : getRows(
+            voiceStep.recipe,
+            plate[voiceStep.recipe.id]?.servings ?? voiceStep.recipe.servings,
+          );
 
+  /** A question from a Pepper turn is a line to say, never a pending voice question: the person's answer goes back to Pepper as the next turn. */
+  const askAloud = (show: string, speak: string): CookVoiceResult =>
+    isPepperRun.current ? refuse(show, speak) : done(show, speak);
   const askWhich = (
     verb: PendingTimerVerb,
     asked: VoiceTimer[],
     arg: TimerArg,
     missed: string | null = null,
   ): CookVoiceResult => {
-    setPending({
-      kind: 'TIMER',
-      ids: asked.map((timer) => timer.id),
-      verb,
-      ...arg,
-    });
+    if (!isPepperRun.current) {
+      setPending({
+        kind: 'TIMER',
+        ids: asked.map((timer) => timer.id),
+        verb,
+        ...arg,
+      });
+    }
     const { show, speak } = describeTimerQuestion(
       asked.map((timer) => ({
         name:
@@ -1608,7 +2096,7 @@ function CookingSession({
       TIMER_VERB_WORDS[verb],
       missed,
     );
-    return done(show, speak);
+    return askAloud(show, speak);
   };
   const askGuess = (
     verb: PendingTimerVerb,
@@ -1616,19 +2104,21 @@ function CookingSession({
     arg: TimerArg,
     missed: string,
   ): CookVoiceResult => {
-    setPending({
-      kind: 'TIMER',
-      ids: [guess.id],
-      verb,
-      isConfirm: true,
-      ...arg,
-    });
+    if (!isPepperRun.current) {
+      setPending({
+        kind: 'TIMER',
+        ids: [guess.id],
+        verb,
+        isConfirm: true,
+        ...arg,
+      });
+    }
     const { show, speak } = describeTimerGuess(guess.stepName, missed);
-    return done(show, speak);
+    return askAloud(show, speak);
   };
   const askLength = (name: string | null): CookVoiceResult => {
-    setPending({ kind: 'LENGTH', name });
-    return done(
+    if (!isPepperRun.current) setPending({ kind: 'LENGTH', name });
+    return askAloud(
       name === null ? 'How long?' : `How long for ${name}?`,
       name === null
         ? 'How long should the timer run?'
@@ -1784,6 +2274,58 @@ function CookingSession({
   const isUntargeted = (target: CookTimerTarget) =>
     target.seconds === null && target.name === null && !target.isAll;
 
+  const readGatherLeft = (): CookVoiceResult => {
+    const dishes = getGatherDishes();
+    const answer = describeGatherLeft(
+      dishes,
+      getGatherLayout(storedGatherLayout, dishes),
+      units,
+    );
+    return done(answer.show, answer.speak);
+  };
+
+  const applyVoiceServings = (
+    target: Recipe,
+    change: CookServingsChange,
+  ): CookVoiceResult => {
+    const current = getVoiceServings(target.id);
+    const next = getSpokenServings(current, change);
+    if (next < MIN_COOK_SERVINGS) {
+      return refuse(
+        'Half a serving is the least.',
+        'Half a serving is the least I can make it.',
+      );
+    }
+    if (next > MAX_COOK_SERVINGS) {
+      return refuse(`${MAX_COOK_SERVINGS} servings is the most.`);
+    }
+    const lead = isPlate ? `${target.title}: ` : '';
+    if (next === current) {
+      return done(
+        `${lead}Already ${formatServings(next)}`,
+        `${lead}It's already ${formatServings(next)}.`,
+      );
+    }
+    updateRecipe(target.id, { servings: next });
+    const was = `${next > current ? 'up' : 'down'} from ${Math.round(current * 100) / 100}`;
+    return done(
+      `${lead}Now ${formatServings(next)}, ${was}`,
+      `${lead}Okay, ${formatServings(next)}, ${was}. The amounts are updated.`,
+    );
+  };
+
+  /** Why a tip, note or change can't be written from the step on screen right now, or null. */
+  const getEntryBlock = () => {
+    if (focused !== null || !isStepsView || !hasSteps || isFinishShown) {
+      return 'Go to a step to add that.';
+    }
+    if (capture.isOpen) return 'Finish writing this one first.';
+    if (!capture.isAvailable(recipe.id) || isRemoved) {
+      return "Your notes aren't ready, or this recipe's are full.";
+    }
+    return null;
+  };
+
   const makeVoiceActions = (): CookVoiceActions => ({
     next: () => {
       if (timerSecondary === 'NEXT') {
@@ -1791,7 +2333,10 @@ function CookingSession({
         const crossesTo =
           timerNext?.kind === 'RECIPE' ? getTitle(timerNext.recipeId) : null;
         goNextFromTimer();
-        return done(crossesTo === null ? undefined : `Showing ${crossesTo}`, '');
+        return done(
+          crossesTo === null ? undefined : `Showing ${crossesTo}`,
+          '',
+        );
       }
       if (timerSecondary === 'BACK') {
         backToStep();
@@ -1802,6 +2347,10 @@ function CookingSession({
           "Time's up: say “dismiss” first.",
           'The timer is ringing. Say dismiss to go back to your step.',
         );
+      }
+      if (isGatherView) {
+        showView('steps');
+        return done();
       }
       if (!isStepsView) return refuse('Say “steps” to go back to the steps.');
       if (next.kind === 'FINISH') return finishRefusal();
@@ -1818,6 +2367,9 @@ function CookingSession({
         backToStep();
         return done();
       }
+      if (isGatherView) {
+        return refuse("You haven't started yet. Say “next” to start cooking.");
+      }
       if (!isStepsView) {
         showView('steps');
         return done();
@@ -1833,6 +2385,7 @@ function CookingSession({
         : done(undefined, spokenShownStep),
     showIngredients: () => {
       if (focused !== null) backToStep();
+      if (isGatherView) return done();
       if (isWide) {
         return focused !== null
           ? done()
@@ -2034,7 +2587,7 @@ function CookingSession({
           );
     },
     amount: (lineIds, query) => {
-      const voiceRows = getVoiceRows();
+      const voiceRows = isGatherView ? getGatherVoiceRows() : getVoiceRows();
       const found = lineIds.flatMap((id) =>
         voiceRows.filter((row) => row.id === id),
       );
@@ -2046,6 +2599,51 @@ function CookingSession({
       }
       const { show, speak } = describeAmounts(found);
       return done(show, speak);
+    },
+    convert: (lineIds, query, unit) => {
+      const voiceRows: (CookRow & { dishTitle?: string })[] = isGatherView
+        ? getGatherVoiceRows()
+        : getVoiceRows();
+      const found = lineIds.flatMap((id) =>
+        voiceRows.filter((row) => row.id === id),
+      );
+      if (found.length === 0) {
+        const sentence = `I couldn't find ${query} in this recipe.`;
+        return refuse(sentence, sentence);
+      }
+      const answers = found.map((row) =>
+        describeIngredientConversion(
+          isPlate && row.dishTitle !== undefined
+            ? { ...row, name: `${row.name} for ${row.dishTitle}` }
+            : row,
+          unit,
+          toSpokenAmount,
+        ),
+      );
+      const show = answers.map((answer) => answer.show).join(' ');
+      const speak = answers.map((answer) => answer.speak).join(' ');
+      if (!answers.every((answer) => answer.ok)) return refuse(show, speak);
+      const shown = found.find((row) => row.conversion !== null);
+      if (isGatherView && shown?.conversion) {
+        const dishes = getGatherDishes();
+        setOpenConversion(
+          getGatherLayout(storedGatherLayout, dishes) === 'ALL'
+            ? `all:${shown.ingredientKey}`
+            : shown.conversion.key,
+        );
+      }
+      return done(show, speak);
+    },
+    convertAmount: (amount, from, to) => {
+      const answer = describeMeasureConversion(
+        amount,
+        from,
+        to,
+        toSpokenAmount,
+      );
+      return answer.ok
+        ? done(answer.show, answer.speak)
+        : refuse(answer.show, answer.speak);
     },
     switchRecipe: (recipeId, candidates) => {
       if (recipeId === null) {
@@ -2120,7 +2718,7 @@ function CookingSession({
         return refuse("This step doesn't name any ingredients.");
       }
       if (!isWide) showDockView('AMOUNTS');
-      const { show, speak } = describeAmounts(stepRows);
+      const { show, speak } = describeAmounts(orderDryFirst(stepRows).rows);
       return done(show, `For this step: ${speak}`);
     },
     showLastNote: () => {
@@ -2132,23 +2730,23 @@ function CookingSession({
         leadingNote === null
           ? null
           : getSpokenEntries([leadingNote], 'NOTES', formatDateShort);
-      if (text === null) return refuse("You haven't left a note from last time.");
+      if (text === null)
+        return refuse("You haven't left a note from last time.");
       showDockView('LAST');
       return done('Last time', text);
     },
     closeEntries: () => {
-      if (shownView === null) return refuse('Nothing is open.');
+      if (shownView === null) {
+        if (shownAnswer === null) return refuse('Nothing is open.');
+        setHeldAnswer(null);
+        return done('Closed');
+      }
       showDockView(null);
       return done('Closed');
     },
     addEntry: (kind) => {
-      if (focused !== null || !isStepsView || !hasSteps || isFinishShown) {
-        return refuse('Go to a step to add that.');
-      }
-      if (capture.isOpen) return refuse('Finish writing this one first.');
-      if (!capture.isAvailable(recipe.id) || isRemoved) {
-        return refuse("Your notes aren't ready, or this recipe's are full.");
-      }
+      const block = getEntryBlock();
+      if (block !== null) return refuse(block);
       showDockView(null);
       setPending({
         kind: 'DICTATE',
@@ -2166,7 +2764,8 @@ function CookingSession({
       if (question === null || question.kind !== 'DICTATE') {
         return refuse('Nothing was asked.');
       }
-      if (!isDictationHere(question)) return refuse('That step is no longer open.');
+      if (!isDictationHere(question))
+        return refuse('That step is no longer open.');
       const word = ENTRY_WORDS[question.entryKind];
       const id = generateUuid();
       setSaved({
@@ -2199,7 +2798,9 @@ function CookingSession({
           setSaved(null);
           voice.speak(`Sorry, I couldn't save that ${word}.`);
         });
-      const coaching = hasCoachedUndo.current ? '' : ' Say undo that to take it back.';
+      const coaching = hasCoachedUndo.current
+        ? ''
+        : ' Say undo that to take it back.';
       hasCoachedUndo.current = true;
       return done(
         `Saved your ${word} for step ${question.stepIndex + 1}`,
@@ -2215,7 +2816,6 @@ function CookingSession({
         written === undefined ||
         written.kind === 'TWEAK' ||
         written.updatedAt !== written.createdAt ||
-         
         Date.now() - last.at > UNDO_DICTATION_MS ||
         isFinishShown ||
         last.recipeId !== recipe.id ||
@@ -2240,6 +2840,222 @@ function CookingSession({
       showDish(target.id);
       return done(`Showing ${target.title}`, '');
     },
+    setServings: (change, recipeId) => {
+      if (isFinishShown) {
+        return refuse(
+          'Set Servings made on screen.',
+          'Cooking is finished. Set the servings made on the screen.',
+        );
+      }
+      const named = entries.find(
+        (candidate) => candidate.recipe.id === recipeId,
+      );
+      if (isGatherView && isPlate && !named) {
+        setPending({ kind: 'DISH', change });
+        const question = `Which dish: ${CHOICE_FORMAT.format(entries.map((candidate) => candidate.recipe.title))}?`;
+        return done(question, question);
+      }
+      return applyVoiceServings(named?.recipe ?? voiceStep.recipe, change);
+    },
+    answerDish: (recipeId) => {
+      const question = pending;
+      setPending(null);
+      if (question?.kind !== 'DISH') return refuse('Nothing was asked.');
+      const target = entries.find(
+        (candidate) => candidate.recipe.id === recipeId,
+      );
+      return target
+        ? applyVoiceServings(target.recipe, question.change)
+        : refuse('That dish isn’t on this plate.');
+    },
+    tellServings: () => {
+      const target = voiceStep.recipe;
+      const current = getVoiceServings(target.id);
+      const lead = isPlate ? `${target.title}: ` : '';
+      const written =
+        target.servings > 0 && target.servings !== current
+          ? ` · the recipe makes ${target.servings}`
+          : '';
+      return done(
+        `${lead}Making ${formatServings(current)}${written}`,
+        `${lead}You're making ${formatServings(current)}.${written === '' ? '' : ` The recipe makes ${target.servings}.`}`,
+      );
+    },
+    startCooking: () => {
+      if (!isGatherView) return refuse("You're already cooking.");
+      showView('steps');
+      return done();
+    },
+    gotIngredient: (queries, isOut) => {
+      if (!isGatherView) {
+        return refuse('Ticking is on the “Get your ingredients out” screen.');
+      }
+      const dishes = getGatherDishes();
+      const plan = planGatherTick(
+        queries,
+        getGatherItems(dishes),
+        isOut,
+        isPlate,
+      );
+      if (!plan.ok) return refuse(plan.show, plan.speak);
+      plan.sources.forEach(({ recipeId, lineId }) =>
+        toggleGotOutFor(recipeId, lineId, isOut),
+      );
+      return done(plan.show, plan.speak);
+    },
+    gotGroup: (group, isOut) => {
+      if (!isGatherView) {
+        return refuse('Ticking is on the “Get your ingredients out” screen.');
+      }
+      const plan = planGroupTick(group, getGatherDishes(), isOut);
+      if (!plan.ok) return refuse(plan.show, plan.speak);
+      plan.sources.forEach(({ recipeId, lineId }) =>
+        toggleGotOutFor(recipeId, lineId, isOut),
+      );
+      return done(plan.show, plan.speak);
+    },
+    markAdded: (queries, isAdded) => {
+      if (!isOnStep || isWide) {
+        return refuse('Go to a step to mark what you added.');
+      }
+      const { lineIds, outside } = readAddedLines(queries, voiceContext.lines);
+      isAddOfferMade.current = true;
+      const hit = stepRows.filter((row) => lineIds.includes(row.id));
+      const changing = hit.filter(
+        (row) => (added[row.id] === true) !== isAdded,
+      );
+      const isAddedAfter = (row: CookRow) =>
+        hit.some((each) => each.id === row.id)
+          ? isAdded
+          : added[row.id] === true;
+      const getNames = (list: CookRow[]) =>
+        Array.from(new Set(list.map((row) => row.name)));
+      const text = describeAdded({
+        names: getNames(changing),
+        already: getNames(hit.filter((row) => !changing.includes(row))),
+        outside: outside.map((name) => {
+          const lineId = matchByName(name, voiceContext.lines)[0]?.id;
+          const at = stepMatches.findIndex(
+            (match, matchIndex) =>
+              matchIndex !== index && match.lineIds.includes(lineId ?? ''),
+          );
+          return { name, step: at === -1 ? null : at + 1 };
+        }),
+        isAdded,
+        left: stepRows.filter((row) => !isAddedAfter(row)).length,
+      });
+      if (changing.length === 0) return refuse(text);
+      setAddedIds(
+        changing.map((row) => row.id),
+        isAdded,
+      );
+      return done(text, text);
+    },
+    markAllAdded: () => {
+      if (!isOnStep || isWide) {
+        return refuse('Go to a step to mark what you added.');
+      }
+      if (stepRows.length === 0) {
+        return refuse("This step doesn't name any ingredients.");
+      }
+      isAddOfferMade.current = true;
+      setAddedIds(
+        stepRows.map((row) => row.id),
+        true,
+      );
+      const text = "That's everything for this step.";
+      return done(text, text);
+    },
+    scroll: (to) => {
+      const target = getScrollTarget();
+      if (target === null || target.scrollHeight <= target.clientHeight + 1) {
+        return refuse("Everything's already on screen.");
+      }
+      const top = getScrollTop(target, to);
+      target.scrollTo({ top, behavior: 'smooth' });
+      const max = target.scrollHeight - target.clientHeight;
+      const text =
+        top >= max - 1 && (to === 'DOWN' || to === 'BOTTOM')
+          ? "That's the bottom."
+          : top <= 0 && (to === 'UP' || to === 'TOP')
+            ? "That's the top."
+            : to === 'UP'
+              ? 'Scrolled up.'
+              : 'Scrolled down.';
+      return done(text, text);
+    },
+    tickAll: () => {
+      if (!isGatherView) {
+        return refuse('Ticking is on the “Get your ingredients out” screen.');
+      }
+      const dishes = getGatherDishes();
+      const items = getGatherItems(dishes);
+      if (items.every((item) => item.isOut)) {
+        return refuse('Everything is already ticked.');
+      }
+      dishes.forEach((dish) =>
+        dish.rows.forEach((row) =>
+          toggleGotOutFor(dish.recipe.id, row.id, true),
+        ),
+      );
+      const count =
+        getGatherLayout(storedGatherLayout, dishes) === 'ALL'
+          ? items.filter((item) => !item.isOut).length
+          : dishes.reduce(
+              (sum, dish) =>
+                sum +
+                dish.rows.filter((row) => dish.gotOut[row.id] !== true).length,
+              0,
+            );
+      const text = `Ticked all ${count}.`;
+      return done(text, text);
+    },
+    untickAll: () => {
+      if (!isGatherView) {
+        return refuse('Ticking is on the “Get your ingredients out” screen.');
+      }
+      const dishes = getGatherDishes();
+      const ticked = dishes.map((dish) => ({
+        dish,
+        rows: dish.rows.filter((row) => dish.gotOut[row.id] === true),
+      }));
+      if (ticked.every(({ rows }) => rows.length === 0)) {
+        return refuse('Nothing is ticked.');
+      }
+      ticked.forEach(({ dish, rows }) =>
+        rows.forEach((row) => toggleGotOutFor(dish.recipe.id, row.id, false)),
+      );
+      const count =
+        getGatherLayout(storedGatherLayout, dishes) === 'ALL'
+          ? getGatherItems(dishes).filter((item) => item.isAnyOut).length
+          : ticked.reduce((sum, { rows }) => sum + rows.length, 0);
+      const text = `Unticked all ${count}.`;
+      return done(text, text);
+    },
+    readLeft: readGatherLeft,
+    readTools: () => {
+      if (!isGatherView && view !== 'ingredients' && !(isWide && isStepsView)) {
+        return refuse('Say “ingredients” to see what to measure with.');
+      }
+      const answer = describeGatherTools(
+        getGatherTools(
+          isGatherView ? getGatherDishes().flatMap((dish) => dish.rows) : rows,
+          units,
+        ),
+      );
+      return done(answer.show, answer.speak);
+    },
+    setGatherLayout: (layout) => {
+      if (!isGatherView || !canCombineGather(getGatherDishes())) {
+        return refuse("There's only one way to list these.");
+      }
+      const text =
+        layout === 'ALL'
+          ? 'Showing them all together.'
+          : `Showing them by ${isPlate ? 'dish' : 'part'}.`;
+      setGatherLayout(layout);
+      return done(text, text);
+    },
   });
   const voiceStepMatch =
     matchesByRecipe.get(voiceStep.recipe.id)?.[voiceStep.stepNumber - 1] ??
@@ -2257,6 +3073,17 @@ function CookingSession({
   const getVoiceChoice = (): CookVoiceChoice | null => {
     if (!voice.isOn || pending === null) return null;
     if (pending.kind === 'LENGTH') return { kind: 'LENGTH' };
+    if (pending.kind === 'DISH') {
+      return isGatherView && isPlate
+        ? {
+            kind: 'DISH',
+            dishes: entries.map((candidate) => ({
+              id: candidate.recipe.id,
+              title: candidate.recipe.title,
+            })),
+          }
+        : null;
+    }
     if (pending.kind === 'DICTATE') {
       return isDictationHere(pending)
         ? { kind: 'DICTATE', entryKind: pending.entryKind }
@@ -2305,6 +3132,34 @@ function CookingSession({
     return null;
   };
   const dictationCard = getDictationCard();
+  /** The answer Pepper holds for the step on screen, until it is dismissed, another question replaces it or the step changes; a short reply to a turn that already changed the screen isn't held. */
+  const getShownAnswer = () => {
+    if (heldAnswer === null || !isOnStep || heldAnswer.place !== dockKey) {
+      return null;
+    }
+    if (heldAnswer.text.trim() === '' && !heldAnswer.isSearching) return null;
+    if (
+      heldAnswer.hasAction &&
+      heldAnswer.text.length < HELD_ACTION_REPLY_CHARS
+    ) {
+      return null;
+    }
+    return heldAnswer;
+  };
+  const shownAnswer = getShownAnswer();
+  const getAnswerCard = () =>
+    shownAnswer === null ? null : (
+      <CookPepperAnswer
+        heard={shownAnswer.heard}
+        text={shownAnswer.text}
+        isSearching={shownAnswer.isSearching}
+        onReadAloud={() => {
+          pepper.cancel();
+          void voice.speakInOrder(shownAnswer.text, { canAnswer: false });
+        }}
+        onDismiss={() => setHeldAnswer(null)}
+      />
+    );
   const voiceContext = {
     recipes: entries.map((candidate) => ({
       id: candidate.recipe.id,
@@ -2313,22 +3168,379 @@ function CookingSession({
     shownRecipeId: voiceStep.recipe.id,
     timers: timers.timers.map(toVoiceTimerRef),
     choice: getVoiceChoice(),
-    lines: voiceStep.recipe.ingredients.map((line) => {
-      const ingredient = ingredientsById.get(line.ingredientId);
-      return {
-        id: line.id,
-        names: ingredient ? [ingredient.name, ...ingredient.aliases] : [],
-        isInStep: voiceStepMatch?.lineIds.includes(line.id) ?? false,
-      };
-    }),
+    isGathering: isGatherView,
+    isStepView: isOnStep && !isWide,
+    lines: (isGatherView
+      ? entries.flatMap((candidate) => candidate.recipe.ingredients)
+      : voiceStep.recipe.ingredients
+    ).map((line) => ({
+      id: line.id,
+      names: getLineNames(line),
+      isInStep:
+        !isGatherView && (voiceStepMatch?.lineIds.includes(line.id) ?? false),
+    })),
   };
   const { connect: connectVoice } = voice;
-  const runVoiceCommand = useEffectEvent((command: CookActionCommand) =>
+  const runCookAction = (command: CookActionCommand) =>
     capture.isOpen && !VOICE_WHILE_WRITING.has(command.kind)
       ? refuse('Finish writing this one first.')
-      : runCookCommand(command, makeVoiceActions()),
-  );
+      : runCookCommand(command, makeVoiceActions());
+  const runVoiceCommand = useEffectEvent(runCookAction);
   useEffect(() => connectVoice(runVoiceCommand, voiceContext));
+  const goToStepForPepper = (step: number): CookVoiceResult => {
+    if (focused !== null) {
+      return refuse(
+        "Time's up: dismiss it first.",
+        'The timer is ringing. Dismiss it first.',
+      );
+    }
+    if (isGatherView) {
+      return refuse("You haven't started yet. Say “next” to start cooking.");
+    }
+    if (isFinishShown) {
+      return refuse('Cooking is finished. Tap Back to return to a step.');
+    }
+    if (!hasSteps) return refuse('This recipe has no steps yet.');
+    if (step > recipe.steps.length) {
+      return refuse(`This recipe has ${recipe.steps.length} steps.`);
+    }
+    showStepsView();
+    setStepIndex(step - 1);
+    pepperMovedAt.current = Date.now();
+    scrollToTop();
+    return done();
+  };
+  const runCookForPepper = (command: CookActionCommand) => {
+    isPepperRun.current = true;
+    try {
+      const result = runCookAction(command);
+      if (result.ok && (command.kind === 'NEXT' || command.kind === 'BACK')) {
+        pepperMovedAt.current = Date.now();
+      }
+      return result;
+    } finally {
+      isPepperRun.current = false;
+    }
+  };
+  const getTickChanges = (queries: string[], isOut: boolean) => {
+    if (!isGatherView) return [];
+    const dishes = getGatherDishes();
+    const plan = planGatherTick(
+      queries,
+      getGatherItems(dishes),
+      isOut,
+      isPlate,
+    );
+    return plan.ok
+      ? plan.sources.filter(
+          ({ recipeId, lineId }) =>
+            (dishes.find((dish) => dish.recipe.id === recipeId)?.gotOut[
+              lineId
+            ] ===
+              true) !==
+            isOut,
+        )
+      : [];
+  };
+  const pepperActions = usePepperActions({
+    uid,
+    runCook: runCookForPepper,
+    getTickChanges,
+    getGroupTickChanges: (group, isOut) => {
+      if (!isGatherView) return [];
+      const plan = planGroupTick(group, getGatherDishes(), isOut);
+      return plan.ok ? plan.sources : [];
+    },
+    setTicks: (lines, isOut) =>
+      lines.forEach(({ recipeId, lineId }) =>
+        toggleGotOutFor(recipeId, lineId, isOut),
+      ),
+    getAddedChanges: (queries, isAdded) => {
+      if (!isOnStep || isWide) return null;
+      const { lineIds } = readAddedLines(queries, voiceContext.lines);
+      return {
+        recipeId: recipe.id,
+        step: index,
+        lineIds: stepRows
+          .filter(
+            (row) =>
+              lineIds.includes(row.id) && (added[row.id] === true) !== isAdded,
+          )
+          .map((row) => row.id),
+      };
+    },
+    setAdded: (change, isAdded) =>
+      setAddedIds(change.lineIds, isAdded, change.step, change.recipeId),
+    goToStep: goToStepForPepper,
+    say: (text) => voice.speak(text),
+    capture,
+    shown: {
+      recipeId: voiceStep.recipe.id,
+      servings: getVoiceServings(voiceStep.recipe.id),
+      stepCount: voiceStep.recipe.steps.length,
+    },
+    recipeIds: entries.map((candidate) => candidate.recipe.id),
+    entryBlock: getEntryBlock(),
+    isWriting: capture.isOpen,
+    isDishAmbiguous: isGatherView && isPlate,
+  });
+  const isPepperOn = useIsGateOpen('pinch', 'pepper');
+  // A question the app already answered says that answer itself when Pepper can't.
+  const pepperFallback = useRef<string | null>(null);
+  useTurnLogRecording();
+  const pepperAsked = useRef<{
+    turnKey: number;
+    place: string;
+    heard: string;
+    hasAction: boolean;
+  }>({ turnKey: 0, place: '', heard: '', hasAction: false });
+  const pepper = usePepper({
+    speak: (text, { canAnswer }) => voice.speakInOrder(text, { canAnswer }),
+    onStart: ({ turnKey, heard }) => {
+      pepperAsked.current = {
+        turnKey,
+        place: dockKey,
+        heard,
+        hasAction: false,
+      };
+      setHeldAnswer(null);
+    },
+    onText: ({ turnKey, text, isSearching }) => {
+      const asked = pepperAsked.current;
+      if (asked.turnKey !== turnKey) return;
+      setHeldAnswer({
+        turnKey,
+        place: asked.place,
+        heard: asked.heard,
+        text,
+        isSearching,
+        hasAction: asked.hasAction,
+      });
+    },
+    onAction: (action) => {
+      pepperAsked.current.hasAction = true;
+      const askedKey = pepperAsked.current.turnKey;
+      setHeldAnswer((current) =>
+        current?.turnKey === askedKey
+          ? { ...current, hasAction: true }
+          : current,
+      );
+      const result = pepperActions.run(action);
+      if (result.isEnding === true) voice.endAfterReply();
+      if (result.said === undefined) return;
+      void voice.speakInOrder(result.said, {
+        canAnswer: pepperActions.hasPending(),
+      });
+    },
+    onReply: (text) => {
+      if (TICK_OFFER_WORDS.test(text)) isAddOfferMade.current = true;
+    },
+    onProblem: (held) => {
+      const askedKey = pepperAsked.current.turnKey;
+      setHeldAnswer((current) =>
+        current?.turnKey === askedKey && current.text.trim() === ''
+          ? null
+          : current,
+      );
+      const fallback = pepperFallback.current;
+      pepperFallback.current = null;
+      void voice.speakInOrder(fallback ?? getPepperProblemLine(held), {
+        canAnswer: false,
+      });
+    },
+  });
+  const pepperStatus = useRef(pepper.status);
+  useEffect(() => {
+    pepperStatus.current = pepper.status;
+  });
+  const getPepperView = (): PepperView => {
+    if (isFinishShown) return 'finish';
+    if (isGatherView) return 'gather';
+    if (isTimersView || focused !== null) return 'timers';
+    return view === 'ingredients' && !isWide ? 'ingredients' : 'steps';
+  };
+  const getPepperGatherLayout = () => {
+    if (!isGatherView) return null;
+    const dishes = getGatherDishes();
+    if (!canCombineGather(dishes)) return null;
+    return {
+      isTogether: getGatherLayout(storedGatherLayout, dishes) === 'ALL',
+      groupWord: isPlate ? ('dish' as const) : ('part' as const),
+    };
+  };
+  const askPepper: CookPepperRoute['ask'] = (heard, alternatives, lookup) => {
+    pepperFallback.current =
+      lookup === undefined || lookup.fallback.trim() === ''
+        ? null
+        : lookup.fallback;
+    const pepperView = getPepperView();
+    const isStepShown = pepperView === 'steps' && hasSteps;
+    const shownSteps = voiceStep.recipe.steps;
+    const sectionName = isStepShown
+      ? getStepSectionPlace(
+          shownSteps,
+          getStepSections(voiceStep.recipe),
+          voiceStep.stepNumber - 1,
+        )?.name
+      : null;
+    const now = Date.now();
+    const standing = buildPepperStanding(
+      entries.map((candidate) => ({
+        title: candidate.recipe.title,
+        servings: candidate.recipe.servings,
+        lines: getRows(candidate.recipe, candidate.recipe.servings),
+        steps: candidate.recipe.steps,
+        sections: getStepSections(candidate.recipe),
+        keeping: getLeftoversLine(getRecipeCare(candidate.recipe)),
+      })),
+    );
+    const screen = buildPepperScreen({
+      isAddOffered: isAddOfferMade.current,
+      view: pepperView,
+      recipeTitle: voiceStep.recipe.title,
+      step: isStepShown
+        ? {
+            number: voiceStep.stepNumber,
+            count: shownSteps.length,
+            text: voiceStep.text,
+            section: sectionName ?? null,
+          }
+        : null,
+      servings: entries.map((candidate) => ({
+        title: candidate.recipe.title,
+        servings: getVoiceServings(candidate.recipe.id),
+      })),
+      timers: timers.timers.map((timer) => ({
+        name: isNamedKitchenTimer(timer)
+          ? timer.stepName
+          : `${timer.label}, ${timer.stepName}`,
+        status: timer.status,
+        leftMs: getRemainingMs(timer, now),
+      })),
+      stepLines: isStepShown
+        ? stepRows.map((row) => ({
+            name: row.name,
+            amountText: row.amountText,
+            isAdded: added[row.id] === true,
+          }))
+        : [],
+      gather: isGatherView
+        ? getGatherDishes().map((dish) => ({
+            dish: isPlate ? dish.recipe.title : null,
+            lines: dish.rows.map((row) => ({
+              name: row.name,
+              amountText: row.amountText,
+              isOut: dish.gotOut[row.id] === true,
+              group: row.group,
+            })),
+          }))
+        : null,
+      entries: (notesByRecipe.get(voiceStep.recipe.id) ?? NO_RECIPE_NOTES)
+        .filter((note) => note.kind !== 'TWEAK')
+        .map((note) => {
+          const at = resolveNoteStep(note, shownSteps);
+          return {
+            id: note.id,
+            kind:
+              note.kind === 'TIP'
+                ? 'tip'
+                : note.kind === 'CHANGE'
+                  ? 'change'
+                  : 'note',
+            text: note.text ?? '',
+            reason: note.reason,
+            step: at === null ? null : at + 1,
+          };
+        }),
+      lookedUp: lookup?.found ?? null,
+      tools:
+        isGatherView || view === 'ingredients'
+          ? describeGatherTools(
+              getGatherTools(
+                isGatherView
+                  ? getGatherDishes().flatMap((dish) => dish.rows)
+                  : rows,
+                units,
+              ),
+            ).show
+          : null,
+      gatherLayout: getPepperGatherLayout(),
+    });
+    void pepper.ask({
+      standing,
+      screen,
+      heard: heard.slice(0, PEPPER_BODY_LIMITS.heard),
+      alternatives: alternatives
+        .slice(0, PEPPER_BODY_LIMITS.alternatives)
+        .map((guess) => guess.slice(0, PEPPER_BODY_LIMITS.heard)),
+    });
+  };
+  const pepperRoute: CookPepperRoute = {
+    isBusy: () =>
+      pepperStatus.current === 'thinking' ||
+      pepperStatus.current === 'speaking',
+    takeMove: () => {
+      const isMove = Date.now() - pepperMovedAt.current < PEPPER_MOVE_MS;
+      pepperMovedAt.current = 0;
+      return isMove;
+    },
+    hasPending: pepperActions.hasPending,
+    answerPending: pepperActions.answerPending,
+    clearPending: pepperActions.clearPending,
+    ask: askPepper,
+    cancel: pepper.cancel,
+    getHeldAnswer: () => {
+      const shown = getShownAnswer();
+      return shown === null || shown.text.trim() === '' ? null : shown.text;
+    },
+    dropHeldAnswer: () => setHeldAnswer(null),
+  };
+  const { connectPepper } = voice;
+  useEffect(() => connectPepper(isPepperOn ? pepperRoute : null));
+  const warmers = useRef({ pepper: pepper.warm, speech: voice.warmSpeech });
+  useEffect(() => {
+    warmers.current = { pepper: pepper.warm, speech: voice.warmSpeech };
+  });
+  const warmedAt = useRef(0);
+  useEffect(() => {
+    if (!isPepperOn) return;
+    const warm = async () => {
+      const isDue = Date.now() - warmedAt.current >= PEPPER_WARM_MS - 5000;
+      if (
+        !isDue ||
+        document.visibilityState !== 'visible' ||
+        !navigator.onLine
+      ) {
+        return;
+      }
+      warmedAt.current = Date.now();
+      void warmers.current.speech?.();
+      const isWarm = await warmers.current.pepper();
+      if (!isWarm) warmedAt.current = 0;
+    };
+    const warmSoon = () => void warm();
+    warmSoon();
+    const id = window.setInterval(warmSoon, PEPPER_WARM_MS);
+    document.addEventListener('visibilitychange', warmSoon);
+    window.addEventListener('online', warmSoon);
+    return () => {
+      window.clearInterval(id);
+      document.removeEventListener('visibilitychange', warmSoon);
+      window.removeEventListener('online', warmSoon);
+    };
+  }, [isPepperOn]);
+  const getPepperOrbState = (): AssistantOrbState => {
+    if (!isPepperOn || !voice.isOn) return 'off';
+    if (pepper.status === 'thinking') return 'thinking';
+    if (pepper.status === 'speaking' || voice.status === 'speaking') {
+      return 'speaking';
+    }
+    if (voice.phase !== 'WAITING' && voice.status === 'listening') {
+      return 'listening';
+    }
+    return 'waiting';
+  };
+  const pepperOrbState = getPepperOrbState();
   const namedLines = voiceContext.lines.filter((line) => line.names.length > 0);
   const stepLines = namedLines.filter((line) => line.isInStep);
   const ingredientExample = (
@@ -2396,8 +3608,7 @@ function CookingSession({
     if (!isIncludingEarlier) return written;
     const earlier = (notesByRecipe.get(recipeId) ?? NO_RECIPE_NOTES)
       .filter(
-        (found) =>
-          found.kind === 'CHANGE' && !capture.captured.includes(found.id),
+        (found) => isOpenChange(found) && !capture.captured.includes(found.id),
       )
       .map(toEntry)
       .reverse();
@@ -2405,8 +3616,8 @@ function CookingSession({
   };
   /** The recipes with a change still planned: Done asks about each in turn whether to update it now. */
   const changeTargets = followUpRecords.flatMap((record) => {
-    const changes = getReviewEntries(record.recipeId, true).filter(
-      (entry) => entry.note.kind === 'CHANGE',
+    const changes = getReviewEntries(record.recipeId, true).filter((entry) =>
+      isOpenChange(entry.note),
     );
     return changes.length === 0
       ? []
@@ -2451,7 +3662,7 @@ function CookingSession({
     (!isEditedHere && recipe.updatedAt !== openedUpdatedAt.get(recipe.id));
 
   const dishStrip =
-    isPlate && !isFinishShown && focused === null ? (
+    isPlate && !isFinishShown && !isGatherView && focused === null ? (
       <CookDishStrip dishes={dishes} value={recipe.id} onChange={showRecipe} />
     ) : null;
   const isDishStripInStep = isStepsView && hasSteps && !isWide;
@@ -2488,7 +3699,9 @@ function CookingSession({
       size='icon'
       rounded='full'
       className='size-10 shrink-0'
-      aria-label={timers.liveCount > 0 ? `Timers, ${timers.liveCount} going` : 'Timers'}
+      aria-label={
+        timers.liveCount > 0 ? `Timers, ${timers.liveCount} going` : 'Timers'
+      }
       onClick={handleShowTimers}
     >
       <Timer className='h-4 w-4' aria-hidden='true' />
@@ -2510,8 +3723,11 @@ function CookingSession({
     <CookStepView
       key={`steps-${recipe.id}`}
       steps={recipe.steps}
+      sections={getStepSections(recipe)}
       index={index}
       ingredients={isWide ? [] : stepRows}
+      added={added}
+      onToggleAdded={toggleAdded}
       isAmountNoteShown={
         isScaled && stepMatch !== null && stepMatch.hasWrittenAmount
       }
@@ -2535,6 +3751,7 @@ function CookingSession({
         capture.isAvailable(recipe.id) && !isRemoved ? openStepCapture : null
       }
       dictation={dictationCard}
+      answer={getAnswerCard()}
       dishes={isDishStripInStep ? dishStrip : null}
       onStartTimer={(stepNumber, seconds, label) =>
         startTimer(recipe, stepNumber, seconds, label)
@@ -2732,346 +3949,432 @@ function CookingSession({
   );
 
   return (
-    <Subview
-      overlay
-      isTitleWrapped
-      className={
-        isEditing
-          ? undefined
-          : 'lg:max-w-5xl [@media(max-height:500px)]:max-w-4xl'
-      }
-      title={isEditing ? editTitle : title}
-      headerAction={
-        voice.isSupported && !isFinishShown && !isEditing ? (
-          <CookVoiceButton voice={voice} />
-        ) : null
-      }
-      onClose={closeSubview}
-      onBack={() => {
-        if (isEditing) {
-          void leaveEdit();
-        } else if (capture.isOpen) {
-          void cancelCapture();
-        } else if (focused !== null) {
-          backToStep();
-        } else if (isStepsView && shownView !== null) {
-          showDockView(null);
-        } else if (isStepsView) {
-          void leave();
-        } else {
-          showView('steps');
+    <CookConversionContext.Provider value={conversionState}>
+      <Subview
+        overlay
+        isTitleWrapped
+        className={
+          isEditing
+            ? undefined
+            : 'lg:max-w-5xl [@media(max-height:500px)]:max-w-4xl'
         }
-      }}
-    >
-      <div
-        ref={rootRef}
-        onClickCapture={() => {
-          if (!isDraftOpen) scrollAtTap.current = getOverlay()?.scrollTop ?? 0;
-        }}
-        className={join(
-          'flex flex-1 flex-col gap-4 [@media(max-height:500px)]:gap-2',
-          isEditing && 'hidden!',
-        )}
-      >
-        {!isDishStripInStep && dishStrip}
-        {focused !== null ? (
-          getTimerContent()
-        ) : capture.isOpen && !isFinishShown ? (
-          <CookCaptureView
-            capture={capture}
-            steps={recipe.steps}
-            caption={isPlate ? recipe.title : null}
-            backLabel='Back to the step'
-            onBack={() => void cancelCapture()}
-            onDelete={() => void deleteCaptured()}
-          />
-        ) : isTimersView ? (
-          <CookTimersView
-            timers={getTimerRows(timers.timers, null)}
-            draft={timerDraft}
-            isFull={timers.isFull}
-            onDraftChange={setTimerDraft}
-            onBack={() => showView('steps')}
-            onTick={timers.settle}
-            onFocus={timers.focus}
-            onPause={timers.pause}
-            onResume={timers.resume}
-            onExtend={(id, ms) => void timers.extend(id, ms)}
-            onEnd={endTimer}
-          />
-        ) : isFinishShown ? (
-          <div className='mx-auto flex w-full max-w-md flex-1 flex-col justify-center gap-4 py-6 [@media(max-height:600px)]:gap-3 [@media(max-height:600px)]:py-2'>
-            <p className='text-center text-2xl leading-snug font-medium'>
-              Nice work
-            </p>
-            {!capture.isOpen && !putAway.isOpen && (
-              <CookRecord
-                status={recordStatus}
-                rows={records.map((record) => ({
-                  id: record.recipeId,
-                  label: isPlate ? record.entry.recipe.title : 'Servings made',
-                  servings: record.servings,
-                  isRecorded: record.recordedCookId !== null,
-                }))}
-                caption={isPlate ? 'Servings made' : null}
-                onServingsChange={changeServings}
-                undoState={
-                  !hasFollowUps &&
-                  (records.some((record) => record.isCooked) ||
-                    undoState === 'PENDING')
-                    ? (undoState ?? 'READY')
-                    : null
-                }
-                onUndo={() => void undoMarked()}
-                onMark={
-                  markable.length === 0 || undoState === 'PENDING'
-                    ? null
-                    : () => void markCooked()
-                }
-                problem={getRecordProblem()}
-              />
-            )}
-            {!capture.isOpen &&
-              !putAway.isOpen &&
-              followUpRecords.map((record) => (
-                <CookResultCard
-                  key={record.recipeId}
-                  uid={uid}
-                  cookId={record.recordedCookId ?? ''}
-                  caption={isPlate ? record.entry.recipe.title : null}
-                />
-              ))}
-            {!capture.isOpen && !putAway.isOpen && isRecorded && (
-              <CookPantryTake take={pantryTake} />
-            )}
-            {!capture.isOpen &&
-              recordedEntries.map((record) => (
-                <CookPutAway
-                  key={record.recipeId}
-                  putAway={putAway}
-                  recipeId={record.recipeId}
-                  care={getRecipeCare(record.entry.recipe)}
-                  caption={isPlate ? record.entry.recipe.title : null}
-                />
-              ))}
-            {isRecorded && capture.isOpen && (
-              <CookCaptureView
-                capture={capture}
-                steps={
-                  entries.find(
-                    (candidate) =>
-                      candidate.recipe.id === capture.draft?.recipeId,
-                  )?.recipe.steps ?? []
-                }
-                caption={isPlate ? openCaptureTitle : null}
-                backLabel='Back'
-                onBack={() => void cancelCapture()}
-                onDelete={() => void deleteCaptured()}
-              />
-            )}
-            {!capture.isOpen &&
-              !putAway.isOpen &&
-              followUpRecords.map((record) => {
-                const reviewEntries = getReviewEntries(record.recipeId, true);
-                const plannedChanges = reviewEntries.filter(
-                  (entry) => entry.note.kind === 'CHANGE',
-                );
-                return (
-                  <CookReview
-                    key={record.recipeId}
-                    caption={isPlate ? record.entry.recipe.title : null}
-                    entries={reviewEntries}
-                    canAdd={capture.isAvailable(record.recipeId)}
-                    isNothingChosen={followUps[record.recipeId] === 'NOTHING'}
-                    doneText={getFollowUpDone(record.recipeId)}
-                    plannedChangeCount={plannedChanges.length}
-                    onAdd={() =>
-                      capture.open({
-                        recipeId: record.recipeId,
-                        stepIndex: null,
-                        kind: 'NOTE',
-                      })
-                    }
-                    onEdit={capture.edit}
-                    onChangeRecipe={() => void startEdit(record.recipeId, [])}
-                    onNothing={() => chooseNothing(record.recipeId)}
-                  />
-                );
-              })}
-            {!capture.isOpen && !putAway.isOpen && (
-              <Button
-                type='button'
-                variant='secondary'
-                className='border-border h-10 gap-1 self-center border'
-                onClick={() => setIsFinished(false)}
-              >
-                <ChevronLeft className='h-4 w-4' />
-                Back to the last step
-              </Button>
-            )}
-          </div>
-        ) : isWide ? (
-          <div className='grid flex-1 grid-cols-[minmax(0,1fr)_minmax(18rem,24rem)] items-stretch gap-10'>
-            <div className='flex flex-col gap-4'>{stepContent}</div>
-            <div className='border-border space-y-6 border-l pl-8'>
-              {ingredientsContent}
+        title={isEditing ? editTitle : title}
+        headerAction={
+          isFinishShown || isEditing ? null : (
+            <div
+              className={join(
+                'flex items-center',
+                isPepperOn && voice.isSupported ? 'gap-3' : 'gap-1',
+              )}
+            >
+              <CookStopwatch startedAt={clockStartedAt} />
+              {voice.isSupported &&
+                (isPepperOn ? (
+                  <PepperHeaderOrb voice={voice} state={pepperOrbState} />
+                ) : (
+                  <CookVoiceButton voice={voice} />
+                ))}
             </div>
-          </div>
-        ) : isStepsView ? (
-          stepContent
-        ) : (
-          <div className='space-y-6'>
-            {ingredientsContent}
-            {notesDoor}
-          </div>
-        )}
-        <div role='status' className='space-y-1 empty:hidden'>
-          {isChanged && focused === null && (
-            <p className='text-muted-foreground text-xs'>
-              This recipe was changed or removed elsewhere.
-            </p>
-          )}
-          {isEditedHere && !isChanged && focused === null && !isFinishShown && (
-            <p className='text-muted-foreground text-xs'>
-              Cooking now follows your changes.
-            </p>
-          )}
-        </div>
+          )
+        }
+        onClose={closeSubview}
+        onBack={() => {
+          if (isEditing) {
+            void leaveEdit();
+          } else if (capture.isOpen) {
+            void cancelCapture();
+          } else if (focused !== null) {
+            backToStep();
+          } else if (isGatherView) {
+            void leave();
+          } else if (isStepsView && shownView !== null) {
+            showDockView(null);
+          } else if (isStepsView) {
+            void leave();
+          } else {
+            showView('steps');
+          }
+        }}
+      >
         <div
+          ref={rootRef}
+          onClickCapture={() => {
+            if (!isDraftOpen)
+              scrollAtTap.current = getOverlay()?.scrollTop ?? 0;
+          }}
           className={join(
-            'form-footer pb-[calc(0.75rem+env(safe-area-inset-bottom))]!',
-            isWide &&
-              !isFinishShown &&
-              !isTimersView &&
-              focused === null &&
-              'grid grid-cols-[minmax(0,1fr)_minmax(18rem,24rem)] gap-x-10',
+            'flex flex-1 flex-col gap-4 [@media(max-height:500px)]:gap-2',
+            isEditing && 'hidden!',
           )}
         >
-          <div
-            className={join(
-              'flex flex-col gap-2 [@media(max-height:500px)]:flex-row [@media(max-height:500px)]:gap-3',
-              focused !== null &&
-                'lg:[@media(min-height:501px)]:mx-auto lg:[@media(min-height:501px)]:max-w-xl',
-              isFinishShown &&
-                focused === null &&
-                'lg:[@media(min-height:501px)]:mx-auto lg:[@media(min-height:501px)]:max-w-md',
-            )}
-          >
-            {!isFinishShown && (
-              <CookVoiceLine
-                voice={voice}
-                ingredientExample={ingredientExample}
-                dishExample={dishExample}
-                className='[@media(max-height:500px)]:max-w-44 [@media(max-height:500px)]:shrink-0'
-              />
-            )}
-            {isTimersView && focused === null && getStartNote() !== null && (
-              <p role='status' className='text-muted-foreground text-xs'>
-                {getStartNote()}
+          {!isDishStripInStep && dishStrip}
+          {focused !== null ? (
+            getTimerContent()
+          ) : capture.isOpen && !isFinishShown ? (
+            <CookCaptureView
+              capture={capture}
+              steps={recipe.steps}
+              caption={isPlate ? recipe.title : null}
+              backLabel='Back to the step'
+              onBack={() => void cancelCapture()}
+              onDelete={() => void deleteCaptured()}
+            />
+          ) : isTimersView ? (
+            <CookTimersView
+              timers={getTimerRows(timers.timers, null)}
+              draft={timerDraft}
+              isFull={timers.isFull}
+              onDraftChange={setTimerDraft}
+              onBack={() => showView('steps')}
+              onTick={timers.settle}
+              onFocus={timers.focus}
+              onPause={timers.pause}
+              onResume={timers.resume}
+              onExtend={(id, ms) => void timers.extend(id, ms)}
+              onEnd={endTimer}
+            />
+          ) : isFinishShown ? (
+            <div className='mx-auto flex w-full max-w-md flex-1 flex-col justify-center gap-4 py-6 [@media(max-height:600px)]:gap-3 [@media(max-height:600px)]:py-2'>
+              <div className='text-center'>
+                <p className='text-2xl leading-snug font-medium'>Nice work</p>
+                {cookedForMs !== null && cookedForMs >= 60_000 && (
+                  <p className='text-muted-foreground mt-1 text-sm'>
+                    Cooked in{' '}
+                    {formatDuration(Math.floor(cookedForMs / 60_000) * 60)}
+                  </p>
+                )}
+              </div>
+              {!capture.isOpen && !putAway.isOpen && (
+                <CookRecord
+                  status={recordStatus}
+                  rows={records.map((record) => ({
+                    id: record.recipeId,
+                    label: isPlate
+                      ? record.entry.recipe.title
+                      : 'Servings made',
+                    servings: record.servings,
+                    isRecorded: record.recordedCookId !== null,
+                  }))}
+                  caption={isPlate ? 'Servings made' : null}
+                  onServingsChange={changeServings}
+                  undoState={
+                    !hasFollowUps &&
+                    (records.some((record) => record.isCooked) ||
+                      undoState === 'PENDING')
+                      ? (undoState ?? 'READY')
+                      : null
+                  }
+                  onUndo={() => void undoMarked()}
+                  onMark={
+                    markable.length === 0 || undoState === 'PENDING'
+                      ? null
+                      : () =>
+                          void markCooked().then((written) =>
+                            finishTiming.current === null
+                              ? undefined
+                              : saveTiming(
+                                  written,
+                                  finishTiming.current.totals,
+                                  finishTiming.current.durationSeconds,
+                                ),
+                          )
+                  }
+                  problem={getRecordProblem()}
+                />
+              )}
+              {!capture.isOpen &&
+                !putAway.isOpen &&
+                followUpRecords.map((record) => (
+                  <CookResultCard
+                    key={record.recipeId}
+                    uid={uid}
+                    cookId={record.recordedCookId ?? ''}
+                    caption={isPlate ? record.entry.recipe.title : null}
+                  />
+                ))}
+              {!capture.isOpen && !putAway.isOpen && isRecorded && (
+                <CookPantryTake take={pantryTake} />
+              )}
+              {!capture.isOpen &&
+                recordedEntries.map((record) => (
+                  <CookPutAway
+                    key={record.recipeId}
+                    putAway={putAway}
+                    recipeId={record.recipeId}
+                    care={getRecipeCare(record.entry.recipe)}
+                    caption={isPlate ? record.entry.recipe.title : null}
+                  />
+                ))}
+              {isRecorded && capture.isOpen && (
+                <CookCaptureView
+                  capture={capture}
+                  steps={
+                    entries.find(
+                      (candidate) =>
+                        candidate.recipe.id === capture.draft?.recipeId,
+                    )?.recipe.steps ?? []
+                  }
+                  caption={isPlate ? openCaptureTitle : null}
+                  backLabel='Back'
+                  onBack={() => void cancelCapture()}
+                  onDelete={() => void deleteCaptured()}
+                />
+              )}
+              {!capture.isOpen &&
+                !putAway.isOpen &&
+                followUpRecords.map((record) => {
+                  const reviewEntries = getReviewEntries(record.recipeId, true);
+                  const plannedChanges = reviewEntries.filter((entry) =>
+                    isOpenChange(entry.note),
+                  );
+                  return (
+                    <CookReview
+                      key={record.recipeId}
+                      caption={isPlate ? record.entry.recipe.title : null}
+                      entries={reviewEntries}
+                      canAdd={capture.isAvailable(record.recipeId)}
+                      isNothingChosen={followUps[record.recipeId] === 'NOTHING'}
+                      doneText={getFollowUpDone(record.recipeId)}
+                      plannedChangeCount={plannedChanges.length}
+                      onAdd={() =>
+                        capture.open({
+                          recipeId: record.recipeId,
+                          stepIndex: null,
+                          kind: 'NOTE',
+                        })
+                      }
+                      onEdit={capture.edit}
+                      onChangeRecipe={() => void startEdit(record.recipeId, [])}
+                      onNothing={() => chooseNothing(record.recipeId)}
+                    />
+                  );
+                })}
+              {!capture.isOpen && !putAway.isOpen && (
+                <Button
+                  type='button'
+                  variant='secondary'
+                  className='border-border h-10 gap-1 self-center border'
+                  onClick={() => setIsFinished(false)}
+                >
+                  <ChevronLeft className='h-4 w-4' />
+                  Back to the last step
+                </Button>
+              )}
+            </div>
+          ) : isGatherView ? (
+            <CookGatherView
+              dishes={getGatherDishes()}
+              onServingsChange={(recipeId, next) =>
+                updateRecipe(recipeId, { servings: next })
+              }
+              onToggle={toggleGotOutFor}
+              onReset={resetGotOutFor}
+              storedLayout={storedGatherLayout}
+              onLayoutChange={setGatherLayout}
+            />
+          ) : isWide ? (
+            <div className='grid flex-1 grid-cols-[minmax(0,1fr)_minmax(18rem,24rem)] items-stretch gap-10'>
+              <div className='flex flex-col gap-4'>{stepContent}</div>
+              <div className='border-border space-y-6 border-l pl-8'>
+                {ingredientsContent}
+              </div>
+            </div>
+          ) : isStepsView ? (
+            stepContent
+          ) : (
+            <div className='space-y-6'>
+              {ingredientsContent}
+              {notesDoor}
+            </div>
+          )}
+          <div role='status' className='space-y-1 empty:hidden'>
+            {isChanged && focused === null && (
+              <p className='text-muted-foreground text-xs'>
+                This recipe was changed or removed elsewhere.
               </p>
             )}
-            <CookTimerStrip
-              timers={
-                focused === null && !isTimersView
-                  ? getTimerRows(timers.timers, null)
-                  : []
-              }
-              className='[@media(max-height:500px)]:min-w-0 [@media(max-height:500px)]:flex-1 [@media(max-height:500px)]:self-center'
-              onTick={timers.settle}
-              onFocus={isDraftOpen ? null : timers.focus}
-            />
-            <div className='flex gap-3 [@media(max-height:500px)]:min-w-0 [@media(max-height:500px)]:flex-1'>
-              {focused !== null ? (
-                <>
-                  {timerSecondary === 'NEXT' && (
+            {isEditedHere &&
+              !isChanged &&
+              focused === null &&
+              !isFinishShown && (
+                <p className='text-muted-foreground text-xs'>
+                  Cooking now follows your changes.
+                </p>
+              )}
+          </div>
+          <div
+            className={join(
+              'form-footer pb-[calc(0.75rem+env(safe-area-inset-bottom))]!',
+              isWide &&
+                !isFinishShown &&
+                !isTimersView &&
+                !isGatherView &&
+                focused === null &&
+                'grid grid-cols-[minmax(0,1fr)_minmax(18rem,24rem)] gap-x-10',
+            )}
+          >
+            <div
+              className={join(
+                'flex flex-col gap-2 [@media(max-height:500px)]:flex-row [@media(max-height:500px)]:gap-3',
+                focused !== null &&
+                  'lg:[@media(min-height:501px)]:mx-auto lg:[@media(min-height:501px)]:max-w-xl',
+                isFinishShown &&
+                  focused === null &&
+                  'lg:[@media(min-height:501px)]:mx-auto lg:[@media(min-height:501px)]:max-w-md',
+                isGatherView &&
+                  focused === null &&
+                  'lg:mx-auto lg:w-full lg:max-w-2xl',
+              )}
+            >
+              {!isFinishShown && (
+                <CookVoiceLine
+                  voice={voice}
+                  isPepperOn={isPepperOn}
+                  isAnswerShown={shownAnswer !== null}
+                  isNextShown={
+                    isStepsView && focused === null && next.kind !== 'FINISH'
+                  }
+                  ingredientExample={ingredientExample}
+                  dishExample={dishExample}
+                  className='[@media(max-height:500px)]:max-w-44 [@media(max-height:500px)]:shrink-0'
+                />
+              )}
+              {isTimersView && focused === null && getStartNote() !== null && (
+                <p role='status' className='text-muted-foreground text-xs'>
+                  {getStartNote()}
+                </p>
+              )}
+              <CookTimerStrip
+                timers={
+                  focused === null && !isTimersView
+                    ? getTimerRows(timers.timers, null)
+                    : []
+                }
+                className='[@media(max-height:500px)]:min-w-0 [@media(max-height:500px)]:flex-1 [@media(max-height:500px)]:self-center'
+                onTick={timers.settle}
+                onFocus={isDraftOpen ? null : timers.focus}
+              />
+              <div className='flex gap-3 [@media(max-height:500px)]:min-w-0 [@media(max-height:500px)]:flex-1'>
+                {focused !== null ? (
+                  <>
+                    {timerSecondary === 'NEXT' && (
+                      <Button
+                        type='button'
+                        variant='secondary'
+                        className={join(
+                          'h-14 shrink-0 px-5 text-base',
+                          '[@media(max-height:500px)]:h-11',
+                        )}
+                        aria-label={secondaryLabels.aria}
+                        onClick={handleSecondary}
+                      >
+                        {secondaryLabels.text}
+                      </Button>
+                    )}
+                    <Button
+                      ref={primaryRef}
+                      type='button'
+                      className={join(
+                        'h-14 min-w-0 flex-1 gap-2 text-lg',
+                        '[@media(max-height:500px)]:h-11',
+                      )}
+                      aria-label={`${focusedVerb} the ${focused.label} timer`}
+                      onClick={handleFocusedAction}
+                    >
+                      {focused.status === 'running' && (
+                        <Pause className='h-5 w-5' aria-hidden='true' />
+                      )}
+                      {focused.status === 'paused' && (
+                        <Play className='h-5 w-5' aria-hidden='true' />
+                      )}
+                      {focusedVerb}
+                    </Button>
+                  </>
+                ) : isFinishShown && isRecorded && putAway.isOpen ? (
+                  <>
                     <Button
                       type='button'
                       variant='secondary'
                       className={join(
-                        'h-14 shrink-0 px-5 text-base',
+                        'h-14 shrink-0 px-6 text-base',
                         '[@media(max-height:500px)]:h-11',
                       )}
-                      aria-label={secondaryLabels.aria}
-                      onClick={handleSecondary}
+                      disabled={putAway.isSaving}
+                      onClick={putAway.skip}
                     >
-                      {secondaryLabels.text}
+                      Skip
                     </Button>
-                  )}
-                  <Button
-                    ref={primaryRef}
-                    type='button'
-                    className={join(
-                      'h-14 min-w-0 flex-1 gap-2 text-lg',
-                      '[@media(max-height:500px)]:h-11',
-                    )}
-                    aria-label={`${focusedVerb} the ${focused.label} timer`}
-                    onClick={handleFocusedAction}
-                  >
-                    {focused.status === 'running' && (
-                      <Pause className='h-5 w-5' aria-hidden='true' />
-                    )}
-                    {focused.status === 'paused' && (
+                    <Button
+                      type='button'
+                      className={join(
+                        'h-14 min-w-0 flex-1 text-lg',
+                        '[@media(max-height:500px)]:h-11',
+                      )}
+                      loading={putAway.isSaving}
+                      disabled={putAway.isSaving || !putAway.canSave}
+                      onClick={() => void putAway.save()}
+                    >
+                      Save
+                    </Button>
+                  </>
+                ) : capture.isOpen && (isRecorded || !isFinishShown) ? (
+                  <>
+                    <Button
+                      type='button'
+                      variant='secondary'
+                      className={join(
+                        'h-14 shrink-0 px-6 text-base',
+                        '[@media(max-height:500px)]:h-11',
+                      )}
+                      disabled={capture.isSaving}
+                      onClick={() => void cancelCapture()}
+                    >
+                      Cancel
+                    </Button>
+                    <Button
+                      type='button'
+                      className={join(
+                        'h-14 min-w-0 flex-1 text-lg',
+                        '[@media(max-height:500px)]:h-11',
+                      )}
+                      loading={capture.isSaving}
+                      disabled={capture.isSaving || !capture.canSave}
+                      onClick={() => void capture.save()}
+                    >
+                      Save
+                    </Button>
+                  </>
+                ) : isFinishShown ? (
+                  <>
+                    <Button
+                      ref={primaryRef}
+                      type='button'
+                      className={join(
+                        'h-14 min-w-0 flex-1 text-lg',
+                        '[@media(max-height:500px)]:h-11',
+                      )}
+                      onClick={() => void handleDone()}
+                    >
+                      Done
+                    </Button>
+                  </>
+                ) : isTimersView ? (
+                  <>
+                    <Button
+                      ref={primaryRef}
+                      type='button'
+                      className={join(
+                        'h-14 min-w-0 flex-1 gap-2 text-lg',
+                        '[@media(max-height:500px)]:h-11',
+                      )}
+                      disabled={draftSeconds === null || timers.isFull}
+                      onClick={handleStartDraft}
+                    >
                       <Play className='h-5 w-5' aria-hidden='true' />
-                    )}
-                    {focusedVerb}
-                  </Button>
-                </>
-              ) : isFinishShown && isRecorded && putAway.isOpen ? (
-                <>
-                  <Button
-                    type='button'
-                    variant='secondary'
-                    className={join(
-                      'h-14 shrink-0 px-6 text-base',
-                      '[@media(max-height:500px)]:h-11',
-                    )}
-                    disabled={putAway.isSaving}
-                    onClick={putAway.skip}
-                  >
-                    Skip
-                  </Button>
-                  <Button
-                    type='button'
-                    className={join(
-                      'h-14 min-w-0 flex-1 text-lg',
-                      '[@media(max-height:500px)]:h-11',
-                    )}
-                    loading={putAway.isSaving}
-                    disabled={putAway.isSaving || !putAway.canSave}
-                    onClick={() => void putAway.save()}
-                  >
-                    Save
-                  </Button>
-                </>
-              ) : capture.isOpen && (isRecorded || !isFinishShown) ? (
-                <>
-                  <Button
-                    type='button'
-                    variant='secondary'
-                    className={join(
-                      'h-14 shrink-0 px-6 text-base',
-                      '[@media(max-height:500px)]:h-11',
-                    )}
-                    disabled={capture.isSaving}
-                    onClick={() => void cancelCapture()}
-                  >
-                    Cancel
-                  </Button>
-                  <Button
-                    type='button'
-                    className={join(
-                      'h-14 min-w-0 flex-1 text-lg',
-                      '[@media(max-height:500px)]:h-11',
-                    )}
-                    loading={capture.isSaving}
-                    disabled={capture.isSaving || !capture.canSave}
-                    onClick={() => void capture.save()}
-                  >
-                    Save
-                  </Button>
-                </>
-              ) : isFinishShown ? (
-                <>
+                      Start timer
+                    </Button>
+                  </>
+                ) : isGatherView ? (
                   <Button
                     ref={primaryRef}
                     type='button'
@@ -3079,42 +4382,50 @@ function CookingSession({
                       'h-14 min-w-0 flex-1 text-lg',
                       '[@media(max-height:500px)]:h-11',
                     )}
-                    onClick={() => void handleDone()}
+                    onClick={() => showView('steps')}
                   >
-                    Done
+                    Start cooking
                   </Button>
-                </>
-              ) : isTimersView ? (
-                <>
-                  <Button
-                    ref={primaryRef}
-                    type='button'
-                    className={join(
-                      'h-14 min-w-0 flex-1 gap-2 text-lg',
-                      '[@media(max-height:500px)]:h-11',
-                    )}
-                    disabled={draftSeconds === null || timers.isFull}
-                    onClick={handleStartDraft}
-                  >
-                    <Play className='h-5 w-5' aria-hidden='true' />
-                    Start timer
-                  </Button>
-                </>
-              ) : isStepsView ? (
-                <>
-                  <Button
-                    type='button'
-                    variant='secondary'
-                    className={join(
-                      'h-14 shrink-0 px-6 text-base',
-                      '[@media(max-height:500px)]:h-11',
-                    )}
-                    aria-label='Back to the previous step'
-                    disabled={index <= 0}
-                    onClick={() => goBy(-1)}
-                  >
-                    Back
-                  </Button>
+                ) : isStepsView ? (
+                  <>
+                    <Button
+                      type='button'
+                      variant='secondary'
+                      className={join(
+                        'h-14 shrink-0 px-6 text-base',
+                        '[@media(max-height:500px)]:h-11',
+                      )}
+                      aria-label='Back to the previous step'
+                      disabled={index <= 0}
+                      onClick={() => goBy(-1)}
+                    >
+                      Back
+                    </Button>
+                    <Button
+                      ref={primaryRef}
+                      type='button'
+                      className={join(
+                        'h-14 min-w-0 flex-1 text-lg',
+                        '[@media(max-height:500px)]:h-11',
+                      )}
+                      aria-label={
+                        nextRecipe ? `Next: ${nextRecipe.title}` : undefined
+                      }
+                      disabled={!hasSteps && nextRecipe === null}
+                      onClick={handleNext}
+                    >
+                      {nextRecipe ? (
+                        <span className='min-w-0 truncate'>
+                          Next: {nextRecipe.title}
+                        </span>
+                      ) : next.kind === 'FINISH' && hasSteps ? (
+                        'Finish'
+                      ) : (
+                        'Next'
+                      )}
+                    </Button>
+                  </>
+                ) : (
                   <Button
                     ref={primaryRef}
                     type='button'
@@ -3122,55 +4433,34 @@ function CookingSession({
                       'h-14 min-w-0 flex-1 text-lg',
                       '[@media(max-height:500px)]:h-11',
                     )}
-                    aria-label={
-                      nextRecipe ? `Next: ${nextRecipe.title}` : undefined
-                    }
-                    disabled={!hasSteps && nextRecipe === null}
-                    onClick={handleNext}
+                    onClick={() => showView('steps')}
                   >
-                    {nextRecipe ? (
-                      <span className='min-w-0 truncate'>
-                        Next: {nextRecipe.title}
-                      </span>
-                    ) : next.kind === 'FINISH' && hasSteps ? (
-                      'Finish'
-                    ) : (
-                      'Next'
-                    )}
+                    Back to the steps
                   </Button>
-                </>
-              ) : (
-                <Button
-                  ref={primaryRef}
-                  type='button'
-                  className={join(
-                    'h-14 min-w-0 flex-1 text-lg',
-                    '[@media(max-height:500px)]:h-11',
-                  )}
-                  onClick={() => showView('steps')}
-                >
-                  Back to the steps
-                </Button>
-              )}
+                )}
+              </div>
             </div>
           </div>
         </div>
-      </div>
-      {edit !== null && (
-        <CookRecipeEdit
-          key={edit.token}
-          uid={uid}
-          recipeId={edit.recipeId}
-          changeIds={edit.changeIds}
-          isDirtyRef={editDirtyRef}
-          backStepRef={editBackStepRef}
-          onTitleChange={setEditTitle}
-          onLeave={() => void leaveEdit()}
-          onSaved={() => finishEdit(edit)}
+        {edit !== null && (
+          <CookRecipeEdit
+            key={edit.token}
+            uid={uid}
+            recipeId={edit.recipeId}
+            changeIds={edit.changeIds}
+            isDirtyRef={editDirtyRef}
+            backStepRef={editBackStepRef}
+            onTitleChange={setEditTitle}
+            onLeave={() => void leaveEdit()}
+            onSaved={() => finishEdit(edit)}
+          />
+        )}
+        <CookVoiceExplainer
+          voice={voice}
+          ingredientExample={ingredientExample}
         />
-      )}
-      <CookVoiceExplainer voice={voice} ingredientExample={ingredientExample} />
-    </Subview>
+      </Subview>
+    </CookConversionContext.Provider>
   );
 }
 

@@ -6,6 +6,8 @@ on:
       - 'functions/src/**'
       - 'firestore.indexes.json'
       - 'firestore.rules'
+      - 'firebase.json'
+      - 'cloudflare-worker.js'
       - 'scripts/checkRulesSize.ts'
       - 'scripts/checkFirestoreIndexes.ts'
       - 'scripts/fbInvoker.ts'
@@ -27,12 +29,18 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run check:indexes
+      - run: npm run check:server-copies
+      - run: npm run check:connection-boundaries
+      - run: npm run check:share-fields
       - run: npm run check:rules-size
+      - run: npm run check:rules-wildcard
+      - run: npm run check:serving
       - run: npm run check:gates
       - run: npm run check:pipeline-map
       - run: npm run check:pipeline-answers
       - run: npm run check:owner-inbox
       - run: npm run check:z-layers
+      - run: npm run check:undo-window
       # The deploy opens callables by reading this list; a line it can't read stops the deploy after the functions are out.
       - run: npm run fb:invoker -- --all --dry
   check_pinch:
@@ -58,9 +66,11 @@ jobs:
       - run: npm run check:pinch-ingest
       - run: npm run check:pinch-voice
       - run: npm run check:pinch-share
+      - run: npm run check:pinch-outside
       - run: npm run check:going-once-share
       - run: npm run check:going-once-push
       - run: npm run check:going-once-finish
+      - run: npm run check:a-list-email
   check_shared:
     runs-on: ubuntu-latest
     steps:
@@ -71,7 +81,62 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run check:option-match
+      - run: npm run check:held-writes
+      - run: npm run check:runway-purchase-holds
+      - run: npm run check:project-writes
+      - run: npm run check:helm-held-lists
+      - run: npm run check:pinch-held-lists
+      - run: npm run check:waypoint-held-lists
+      - run: npm run check:a-list-held-lists
+      - run: npm run check:going-once-held-lists
       - run: npm run check:runway-notify-text
       - run: npm run check:waypoint-pushes
+      - run: npm run check:waypoint-balances
       - run: npm run check:a-list
       - run: npm run check:receipts
+      - run: npm run check:helm-copy
+      - run: npm run check:natural-dates
+      - run: npm run check:helm-close
+      - run: npm run check:helm-voice-turn
+      - run: npm run check:helm-activation
+      - run: npm run check:helm-task-edits
+      - run: npm ci --prefix functions
+      - run: npm run check:runway-email
+      - run: npm run check:runway-server-parity
+      - run: npm run check:runway-rework
+      - run: npm run check:runway-alert-engine
+      - run: npm run check:helm-undo
+      - run: npm run check:helm-mcp
+      - run: npm run check:batch-jobs
+      - run: npm run check:helm-sort
+      - run: npm run check:helm-name-hints
+      - run: npm run check:repeat-rule
+      - run: npm run check:helm-private
+      - run: npm run check:helm-kin
+      - run: npm run check:helm-screen
+      - run: npm run check:helm-topic-tree
+      - run: npm run check:helm-notes
+      - run: npm run check:helm-note-search
+      - run: npm run check:helm-topic-write
+      - run: npm run check:helm-procedures
+      - run: npm run check:helm-procedure-steps
+      - run: npm run check:helm-runs
+      - run: npm run check:helm-style
+      - run: npm run check:helm-assistant
+      - run: npm run check:helm-personality
+      - run: npm run check:helm-search
+      - run: npm run check:helm-drop-box
+      - run: npm run check:helm-trust
+      - run: npm run check:helm-where
+      - run: npm run check:helm-whereabouts
+      - run: npm run check:helm-habits
+      - run: npm run check:helm-checkin-match
+      - run: npm run check:helm-habit-commands
+      - run: npm run check:helm-importance
+      - run: npm run check:helm-said
+      - run: npm run check:helm-patterns
+      - run: npm run check:helm-seen-as
+      - run: npm run check:helm-scheduled
+      - run: npm run check:helm-guardrails
+      - run: npm run check:helm-act-now
+      - run: npm run check:helm-retention

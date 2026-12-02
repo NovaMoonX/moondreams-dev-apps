@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
+import { parseAsStringLiteral, useQueryState } from 'nuqs';
 
 import { Button } from '@moondreamsdev/dreamer-ui/components';
 import { join } from '@moondreamsdev/dreamer-ui/utils';
@@ -26,10 +27,16 @@ import SeenPromptHost from '@apps/a-list/components/viewing/SeenPromptHost';
 import ViewingDrawer from '@apps/a-list/components/viewing/ViewingDrawer';
 import WatchlistItemDrawer from '@apps/a-list/components/watchlist/WatchlistItemDrawer';
 import WatchlistScreen from '@apps/a-list/components/watchlist/WatchlistScreen';
-import { A_LIST_TABS, DEFAULT_A_LIST_TAB } from '@apps/a-list/constants';
+import {
+  A_LIST_TABS,
+  DEFAULT_A_LIST_TAB,
+  EMAIL_TICKETS_GATE_ID,
+} from '@apps/a-list/constants';
 import { AListOverlayContext } from '@apps/a-list/hooks/useAListOverlay';
-import { useLoadFeatureGates } from '@/hooks/useFeatureGates';
+import EmailTicketsSubview from '@apps/a-list/components/email/EmailTicketsSubview';
+import { useIsGateOpen, useLoadFeatureGates } from '@/hooks/useFeatureGates';
 import { useTrackAppUsage } from '@/hooks/useTrackAppUsage';
+import { useAListEmailSync } from '@apps/a-list/hooks/useAListEmailSync';
 import { useAListSync } from '@apps/a-list/hooks/useAListSync';
 import { useAListTheme } from '@apps/a-list/hooks/useAListTheme';
 import { useRefreshUnreleasedMovies } from '@apps/a-list/hooks/useRefreshUnreleasedMovies';
@@ -37,9 +44,47 @@ import {
   selectIsAListLoaded,
   selectMembership,
   selectAListLoadError,
+  selectViewingById,
 } from '@apps/a-list/store/selectors';
 import type { AListOverlay, AListTab } from '@apps/a-list/types';
 import { getDayKey } from '@apps/a-list/utils/dayKeys';
+
+// Page-sized screens live in the URL so a reload lands on them; drawers and the add flow stay in memory.
+const A_LIST_URL_VIEWS = [
+  'settings',
+  'email',
+  'settings-email',
+  'projection',
+  'share',
+  'theaters',
+  'paid-tickets',
+  'unpriced-tickets',
+] as const;
+type AListUrlView = (typeof A_LIST_URL_VIEWS)[number];
+
+const toUrlOverlay = (view: AListUrlView): AListOverlay => {
+  if (view === 'settings') return { kind: 'membership' };
+  if (view === 'email') return { kind: 'emailTickets' };
+  if (view === 'settings-email')
+    return { kind: 'emailTickets', returnTo: 'membership' };
+  if (view === 'paid-tickets') return { kind: 'tickets', view: 'paid' };
+  if (view === 'unpriced-tickets') return { kind: 'tickets', view: 'unpriced' };
+  return { kind: view };
+};
+
+const toUrlView = (overlay: AListOverlay): AListUrlView | null => {
+  if (overlay.kind === 'membership') return 'settings';
+  if (overlay.kind === 'emailTickets')
+    return overlay.returnTo === 'membership' ? 'settings-email' : 'email';
+  if (overlay.kind === 'tickets') return `${overlay.view}-tickets`;
+  if (
+    overlay.kind === 'projection' ||
+    overlay.kind === 'share' ||
+    overlay.kind === 'theaters'
+  )
+    return overlay.kind;
+  return null;
+};
 
 function getYesterdayKey() {
   const yesterday = new Date();
@@ -51,7 +96,17 @@ function AList() {
   const { user, loading } = useAuth();
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
-  const [overlay, setOverlay] = useState<AListOverlay | null>(null);
+  const [heldOverlay, setHeldOverlay] = useState<AListOverlay | null>(null);
+  const [urlView, setUrlView] = useQueryState(
+    'view',
+    parseAsStringLiteral(A_LIST_URL_VIEWS),
+  );
+  const linkedViewingId = searchParams.get('viewing');
+  const isLinkedViewingKnown = useAppSelector(
+    (state) =>
+      linkedViewingId !== null &&
+      selectViewingById(state, linkedViewingId) !== null,
+  );
   // Ephemeral: a reload simply lands on the empty calendar, whose nudge offers the same thing.
   const [isPastOfferOpen, setIsPastOfferOpen] = useState(false);
   const [isSetupDismissed, setIsSetupDismissed] = useState(false);
@@ -62,6 +117,11 @@ function AList() {
   useAListTheme();
   useAListSync(user?.uid ?? null);
   useLoadFeatureGates('a-list', user?.uid ?? null);
+  const isEmailGateOpen = useIsGateOpen('a-list', EMAIL_TICKETS_GATE_ID);
+  useAListEmailSync(
+    user?.uid ?? null,
+    isEmailGateOpen && isLoaded && !loadError && membership !== null,
+  );
   useTrackAppUsage('a-list', user?.uid ?? null);
   useRefreshUnreleasedMovies(
     user?.uid ?? null,
@@ -134,6 +194,32 @@ function AList() {
     );
   }
 
+  const openedOverlay = urlView === null ? heldOverlay : toUrlOverlay(urlView);
+
+  const setOverlay = (next: AListOverlay | null) => {
+    const view = next === null ? null : toUrlView(next);
+    setHeldOverlay(view === null ? next : null);
+    void setUrlView(view, { history: 'replace' });
+  };
+
+  // A link to a showing deleted since it was shared opens nothing rather than an empty sheet.
+  const overlay: AListOverlay | null =
+    (openedOverlay?.kind === 'emailTickets' && !isEmailGateOpen
+      ? null
+      : openedOverlay) ??
+    (linkedViewingId !== null && isLinkedViewingKnown
+      ? { kind: 'viewing', id: linkedViewingId }
+      : null);
+
+  const closeOverlay = () => {
+    setOverlay(null);
+    if (!searchParams.has('viewing')) return;
+    const nextSearchParams = new URLSearchParams(searchParams);
+    nextSearchParams.delete('viewing');
+    nextSearchParams.delete('view');
+    setSearchParams(nextSearchParams, { replace: true });
+  };
+
   const getScreen = () => {
     if (activeTab === 'dashboard')
       return <DashboardScreen membership={membership} />;
@@ -144,12 +230,13 @@ function AList() {
   const overlayContext = {
     overlay,
     openOverlay: setOverlay,
-    closeOverlay: () => setOverlay(null),
+    closeOverlay,
   };
 
   const isSubviewOpen =
     overlay?.kind === 'add' ||
     overlay?.kind === 'membership' ||
+    overlay?.kind === 'emailTickets' ||
     overlay?.kind === 'projection' ||
     overlay?.kind === 'share' ||
     overlay?.kind === 'theaters' ||
@@ -158,30 +245,31 @@ function AList() {
   return (
     <AListOverlayContext.Provider value={overlayContext}>
       {overlay?.kind === 'add' && (
-        <AddSubview overlay={overlay} onClose={() => setOverlay(null)} />
+        <AddSubview overlay={overlay} onClose={closeOverlay} />
       )}
       {overlay?.kind === 'tickets' && (
-        <TicketsList
-          initialView={overlay.view}
-          onClose={() => setOverlay(null)}
-        />
+        <TicketsList initialView={overlay.view} onClose={closeOverlay} />
       )}
-      {overlay?.kind === 'share' && (
-        <ShareSubview onClose={() => setOverlay(null)} />
-      )}
+      {overlay?.kind === 'share' && <ShareSubview onClose={closeOverlay} />}
       {overlay?.kind === 'theaters' && (
-        <TheatersSubview onClose={() => setOverlay(null)} />
+        <TheatersSubview onClose={closeOverlay} />
       )}
       {overlay?.kind === 'projection' && (
-        <ProjectionSubview
-          membership={membership}
-          onClose={() => setOverlay(null)}
+        <ProjectionSubview membership={membership} onClose={closeOverlay} />
+      )}
+      {overlay?.kind === 'emailTickets' && (
+        <EmailTicketsSubview
+          onClose={() =>
+            overlay.returnTo === 'membership'
+              ? setOverlay({ kind: 'membership' })
+              : closeOverlay()
+          }
         />
       )}
       {overlay?.kind === 'membership' && (
         <MembershipSettingsSubview
           membership={membership}
-          onClose={() => setOverlay(null)}
+          onClose={closeOverlay}
         />
       )}
       {/* A subview takes over the app; the screens stay mounted underneath so filters and the selected day survive. */}
@@ -195,21 +283,21 @@ function AList() {
         <DayDrawer
           key={overlay.dayKey}
           dayKey={overlay.dayKey}
-          onClose={() => setOverlay(null)}
+          onClose={closeOverlay}
         />
       )}
       {overlay?.kind === 'viewing' && (
         <ViewingDrawer
           key={overlay.id}
           viewingId={overlay.id}
-          onClose={() => setOverlay(null)}
+          onClose={closeOverlay}
         />
       )}
       {overlay?.kind === 'watchlistItem' && (
         <WatchlistItemDrawer
           key={overlay.movieKey}
           movieKey={overlay.movieKey}
-          onClose={() => setOverlay(null)}
+          onClose={closeOverlay}
         />
       )}
       {isPastOfferOpen && overlay === null && (

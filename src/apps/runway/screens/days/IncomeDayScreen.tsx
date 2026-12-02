@@ -87,6 +87,7 @@ import {
 import { describeRange } from '@apps/runway/utils/rangeText';
 
 import { formatDayTitle } from '@apps/runway/utils/dayTitle';
+import { UNDO_WINDOW_MS } from '@/lib/undo';
 
 interface IncomeDayScreenProps {
   dayKey: string;
@@ -106,7 +107,7 @@ const getFallbackName = (line: DraftLineData) => {
 
 const getKind = (line: DraftLineData, isKnown: boolean): ItemKind | null => {
   if (!isKnown) return null;
-  if (line.costId) return 'horizon';
+  if (line.costId || line.reason.cadence === 'horizonExtra') return 'horizon';
   return line.bill ? 'bill' : 'envelope';
 };
 
@@ -181,7 +182,8 @@ function DraftDay({ dayKey, onClose }: IncomeDayScreenProps) {
     (override.pairings !== null ||
       Object.keys(override.holdResolutions).length > 0 ||
       Object.keys(override.payloads).length > 0 ||
-      Object.keys(override.billCents).length > 0);
+      Object.keys(override.billCents).length > 0 ||
+      Object.keys(override.horizonCents ?? {}).length > 0);
 
   const persist = async (
     change: (current: typeof EMPTY_OVERRIDE) => typeof EMPTY_OVERRIDE,
@@ -225,6 +227,7 @@ function DraftDay({ dayKey, onClose }: IncomeDayScreenProps) {
       addToast({
         title: CONFIRM_WORDS.markedNotArrived,
         type: 'success',
+        duration: UNDO_WINDOW_MS,
         action: {
           label: ITEM_SHEET_R2_WORDS.undo,
           onClick: () => void undoNotArrived(user.uid, encryption, ref),
@@ -282,6 +285,7 @@ function DraftDay({ dayKey, onClose }: IncomeDayScreenProps) {
       addToast({
         title: PAY_SHARE_WORDS.resetToast(name),
         type: 'success',
+        duration: UNDO_WINDOW_MS,
         action: {
           label: PAY_SHARE_WORDS.undo,
           onClick: () =>

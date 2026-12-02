@@ -32,6 +32,7 @@ import { resolveIngredients } from '@apps/pinch/utils/resolveIngredient';
 import {
   countOpenShopRows,
   getShoppingCost,
+  isIngredientItem,
   getPlannedParts,
   getShoppingMeals,
   getShoppingSourceLabels,
@@ -413,11 +414,8 @@ export const selectTweakTracking = (
   recipeId === null
     ? 'off'
     : getTweakTracking({
-        isCooksReady:
-          state.pinch.cooks.isLoaded && state.pinch.cooks.loadError === null,
         isNotesReady:
           state.pinch.notes.isLoaded && selectNotesLoadError(state) === null,
-        cookCount: selectCookSummaries(state).get(recipeId)?.count ?? 0,
         noteCount: selectNoteSummaries(state).get(recipeId)?.count ?? 0,
       });
 
@@ -442,17 +440,25 @@ const selectHeldShoppingRows = (
   held: ReadonlyMap<string, boolean>,
 ) => held;
 
+export const selectUnitSettings = (state: RootState) =>
+  selectPinchSettings(state).units;
+
 export const selectShoppingRows = createSelector(
-  [selectShoppingItems, selectIngredientsById, selectHeldShoppingRows],
-  (items, ingredientsById, held) =>
-    groupShoppingItems(items, ingredientsById, held),
+  [
+    selectShoppingItems,
+    selectIngredientsById,
+    selectHeldShoppingRows,
+    selectUnitSettings,
+  ],
+  (items, ingredientsById, held, units) =>
+    groupShoppingItems(items, ingredientsById, held, units),
 );
 
 export const selectShoppingCost = createSelector(
   [selectShoppingItems, selectIngredientsById, selectDefaultProducts],
   (items, ingredientsById, defaultProducts) =>
     getShoppingCost(
-      items.filter((item) => !item.isChecked),
+      items.filter((item) => !item.isChecked).filter(isIngredientItem),
       ingredientsById,
       defaultProducts,
     ),
@@ -486,7 +492,9 @@ export const selectUsedIngredientIds = createSelector(
     new Set([
       ...recipes.flatMap((recipe) =>
         recipe.ingredients.flatMap((line) =>
-          line.amount === null ? [] : [line.ingredientId],
+          line.amount === null || line.ingredientId === null
+            ? []
+            : [line.ingredientId],
         ),
       ),
       ...[
@@ -733,3 +741,6 @@ export const selectSharesLoadError = (state: RootState) =>
 /** Until it has loaded, or after it failed, whether a recipe is already shared isn't known. */
 export const selectIsSharesReady = (state: RootState) =>
   state.pinch.shares.isLoaded && state.pinch.shares.loadError === null;
+
+export const selectOutsideChanges = (state: RootState) =>
+  state.pinch.outsideChanges.items;

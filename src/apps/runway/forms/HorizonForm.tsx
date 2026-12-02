@@ -231,7 +231,9 @@ function HorizonForm({
   };
   const dateBlocker = getDateBlocker();
   const costs = formData.costs.map((cost) =>
-    cost.schedule.anchor === null && date !== undefined && isDateValid
+    (cost.schedule.anchor === null || cost.hasNoDate) &&
+    date !== undefined &&
+    isDateValid
       ? { ...cost, schedule: { ...cost.schedule, anchor: date } }
       : cost,
   );

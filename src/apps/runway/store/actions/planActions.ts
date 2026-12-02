@@ -1,9 +1,5 @@
-import {
-  doc,
-  getDocFromCache,
-  runTransaction,
-  updateDoc,
-} from 'firebase/firestore';
+import { runHeldTransaction } from '@apps/runway/store/actions/heldTransaction';
+import { doc, getDocFromCache, updateDoc } from 'firebase/firestore';
 
 import { db } from '@lib/firebase/config';
 
@@ -68,11 +64,12 @@ export async function ensurePlan(uid: string, encryption: RunwayEncryption) {
       bankBackedSeenAt: null,
       horizonNudgeDismissed: null,
       homePins: null,
+      timeZone: null,
     } satisfies PlanSealedFields,
     encryption,
   );
 
-  await runTransaction(db, async (transaction) => {
+  await runHeldTransaction(uid, async (transaction) => {
     const snapshot = await transaction.get(planRef);
     if (snapshot.exists()) return;
 
@@ -87,8 +84,10 @@ export async function ensurePlan(uid: string, encryption: RunwayEncryption) {
       dirtyFrom: null,
       notify: { needsHome: false },
       sorting: null,
+      doneForYouSeenAt: null,
       keyId: encryption.keyId,
       sealed,
+      shareSummary: null,
     };
     transaction.set(planRef, plan);
   });
@@ -123,7 +122,7 @@ export async function setNotify(
   patch: NotifyPatch,
 ) {
   const ref = doc(db, 'apps', 'runway', 'plans', uid);
-  await runTransaction(db, async (transaction) => {
+  await runHeldTransaction(uid, async (transaction) => {
     const snapshot = await transaction.get(ref);
     if (!snapshot.exists()) throw new Error(STALE_MESSAGE);
     const plan = snapshot.data() as PlanDoc;
@@ -143,6 +142,7 @@ export async function setNotify(
         bankBackedSeenAt: current.bankBackedSeenAt ?? null,
         horizonNudgeDismissed: current.horizonNudgeDismissed ?? null,
         homePins: current.homePins ?? null,
+        timeZone: current.timeZone ?? null,
       } satisfies PlanSealedFields,
       encryption,
     );
@@ -157,7 +157,11 @@ export async function setNotify(
 export type SealedPatch = Partial<
   Pick<
     PlanSealedFields,
-    'holdsPrompt' | 'bankBackedSeenAt' | 'horizonNudgeDismissed' | 'homePins'
+    | 'holdsPrompt'
+    | 'bankBackedSeenAt'
+    | 'horizonNudgeDismissed'
+    | 'homePins'
+    | 'timeZone'
   >
 >;
 
@@ -186,6 +190,7 @@ export async function sealPlanFields(
       bankBackedSeenAt: current.bankBackedSeenAt ?? null,
       horizonNudgeDismissed: current.horizonNudgeDismissed ?? null,
       homePins: current.homePins ?? null,
+      timeZone: current.timeZone ?? null,
       ...patch,
     } satisfies PlanSealedFields,
     encryption,
@@ -197,9 +202,10 @@ async function patchSealedFields(
   uid: string,
   encryption: RunwayEncryption,
   patch: SealedPatch | ((current: Partial<PlanSealedFields>) => SealedPatch),
+  isStamped = true,
 ) {
   const ref = doc(db, 'apps', 'runway', 'plans', uid);
-  await runTransaction(db, async (transaction) => {
+  await runHeldTransaction(uid, async (transaction) => {
     const snapshot = await transaction.get(ref);
     if (!snapshot.exists()) throw new Error(STALE_MESSAGE);
     const plan = snapshot.data() as PlanDoc;
@@ -209,7 +215,10 @@ async function patchSealedFields(
       encryption,
       typeof patch === 'function' ? patch(current) : patch,
     );
-    transaction.update(ref, { sealed, updatedAt: Date.now() });
+    transaction.update(
+      ref,
+      isStamped ? { sealed, updatedAt: Date.now() } : { sealed },
+    );
   });
 }
 
@@ -238,6 +247,17 @@ export async function setBankBackedSeen(
   await patchSealedFields(uid, encryption, { bankBackedSeenAt: Date.now() });
 }
 
+/** Tells the server which zone the phone is in, so it reads a day's start where the person is. */
+export async function setPlanTimeZone(
+  uid: string,
+  encryption: RunwayEncryption,
+  timeZone: string,
+) {
+  // Unstamped: the server's figures are checked against `updatedAt`, and a zone changes only which day is
+  // today, which they carry themselves, so two devices in different zones never void each other's.
+  await patchSealedFields(uid, encryption, { timeZone }, false);
+}
+
 /** Stops asking about Horizon for one goal at its current target date; a changed date asks again. Reads the plan fresh so another goal's answer is kept. */
 export async function dismissHorizonNudge(
   uid: string,
@@ -246,7 +266,7 @@ export async function dismissHorizonNudge(
   targetDate: DateOnly,
 ) {
   const ref = doc(db, 'apps', 'runway', 'plans', uid);
-  await runTransaction(db, async (transaction) => {
+  await runHeldTransaction(uid, async (transaction) => {
     const snapshot = await transaction.get(ref);
     if (!snapshot.exists()) throw new Error(STALE_MESSAGE);
     const plan = snapshot.data() as PlanDoc;
@@ -265,6 +285,7 @@ export async function dismissHorizonNudge(
           [goalId]: targetDate,
         },
         homePins: current.homePins ?? null,
+        timeZone: current.timeZone ?? null,
       } satisfies PlanSealedFields,
       encryption,
     );
@@ -366,7 +387,7 @@ export async function moveToTrack(
     ),
   );
   const ref = planPath(uid);
-  await runTransaction(db, async (transaction) => {
+  await runHeldTransaction(uid, async (transaction) => {
     const snapshot = await transaction.get(ref);
     if (!snapshot.exists()) throw new Error(STALE_MESSAGE);
     const plan = snapshot.data() as PlanDoc;
@@ -435,7 +456,7 @@ export async function moveToPlan(
     stopDate,
   );
   const ref = planPath(uid);
-  await runTransaction(db, async (transaction) => {
+  await runHeldTransaction(uid, async (transaction) => {
     const snapshot = await transaction.get(ref);
     if (!snapshot.exists()) throw new Error(STALE_MESSAGE);
     const periods = (snapshot.data() as PlanDoc).trackingPeriods ?? [];
@@ -479,7 +500,7 @@ export async function moveToLink(
     encryption,
   );
   const ref = planPath(uid);
-  await runTransaction(db, async (transaction) => {
+  await runHeldTransaction(uid, async (transaction) => {
     const snapshot = await transaction.get(ref);
     if (!snapshot.exists()) throw new Error(STALE_MESSAGE);
     const periods = (snapshot.data() as PlanDoc).trackingPeriods ?? [];
@@ -515,7 +536,7 @@ export async function recordUnlink(
     encryption,
   );
   const ref = planPath(uid);
-  await runTransaction(db, async (transaction) => {
+  await runHeldTransaction(uid, async (transaction) => {
     const snapshot = await transaction.get(ref);
     if (!snapshot.exists()) throw new Error(STALE_MESSAGE);
     const periods = (snapshot.data() as PlanDoc).trackingPeriods ?? [];

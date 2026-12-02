@@ -2,16 +2,14 @@
 import assert from 'node:assert/strict';
 import { START_DAY_KEY } from '../../src/apps/runway/constants.ts';
 
+import { createSealedReader } from '../../src/lib/security/sealedReader.ts';
+import { openJson, sealJson } from '../../src/apps/runway/security.ts';
 import {
   listChangesBetweenIncomeDays,
   listPlanChangeDays,
 } from '../../src/apps/runway/engine/planChanges.ts';
 import { parseAmountDraft } from '../../src/apps/runway/utils/rangeInput.ts';
 import { cleanBankName } from '../../src/apps/runway/utils/accountText.ts';
-import {
-  createSealedReader,
-  sealJson,
-} from '../../src/apps/runway/security.ts';
 import {
   addLink,
   canCancelChange,
@@ -31,12 +29,12 @@ import {
   sortLinksByDate,
 } from '../../src/apps/runway/engine/horizonLinks.ts';
 import { DAY_MS as LINK_DAY_MS } from '../../src/apps/runway/engine/dates.ts';
+import { isSameStore } from '../../src/apps/runway/engine/storeNames.ts';
 import {
   findAccountPairs,
   findLostPairs,
   findRefundOriginal,
   isRefundCandidate,
-  isSameStore,
   isBankMove,
   isRefundLike,
   findDepositDays,
@@ -74,10 +72,12 @@ import {
   withBankBalances,
 } from '../../src/apps/runway/engine/accounts.ts';
 import {
+  findCoveringRules,
   findRule,
   findPlacementRun,
   findRulePlacements,
   isBroadMerchant,
+  planRulePlacements,
   RULE_VARIES,
 } from '../../src/apps/runway/engine/rules.ts';
 import type {
@@ -191,12 +191,27 @@ import {
   previewBillShare,
 } from '../../src/apps/runway/engine/billShare.ts';
 import { checkAmount } from '../../src/apps/runway/engine/checkAmount.ts';
-import { resolveSpill, unspill } from '../../src/apps/runway/engine/spill.ts';
+import {
+  resolveSpill,
+  splitAtShortfall,
+  moveShortToFree,
+  unspill,
+} from '../../src/apps/runway/engine/spill.ts';
 import { hasPaysToChoose } from '../../src/apps/runway/utils/payFrom.ts';
 import {
+  describePurchaseAssigned,
   describePurchaseEdit,
+  describePurchaseHistory,
+  describePurchaseKeptFree,
   describePurchaseRemoval,
+  describePurchaseReturned,
+  readPurchaseChange,
 } from '../../src/apps/runway/utils/purchaseText.ts';
+import { describeRulePlaced } from '../../src/apps/runway/utils/ruleText.ts';
+import {
+  describeRule,
+  describeRuleParts,
+} from '../../src/apps/runway/engine/doneText.ts';
 import { describeAmountCheck } from '../../src/apps/runway/utils/checkText.ts';
 import {
   describeCoverage,
@@ -339,6 +354,7 @@ import {
 } from '../../src/apps/runway/store/listeners/openLedger.ts';
 import { describeCostGivesBack } from '../../src/apps/runway/utils/changeText.ts';
 import {
+  getNextFill,
   getStanceCushion,
   lookahead,
   type LookaheadCarry,
@@ -5780,6 +5796,7 @@ const version = (
             becameBillOn: null,
             priority: null,
             note: null,
+            hasNoDate: false,
           },
           ...extraCosts.map((extra) => ({
             id: extra.id,
@@ -5798,6 +5815,7 @@ const version = (
             becameBillOn: null,
             priority: null,
             note: null,
+            hasNoDate: false,
           })),
         ],
       },
@@ -5940,6 +5958,7 @@ const version = (
       becameBillOn: null,
       priority: null,
       note: null,
+      hasNoDate: false,
     });
     const dec19 = today + 57 * DAY_MS;
     const wedding = {
@@ -7175,6 +7194,10 @@ const version = (
       pairKind: null,
       cardPaymentMoveId: null,
       tickedDayKey: null,
+      emailEventId: null,
+      emailWaiting: null,
+      emailWaitUntil: null,
+      wasPending: null,
       category: null,
       ruleId: null,
       needsHome: false,
@@ -7769,6 +7792,10 @@ const version = (
     pairKind: null,
     cardPaymentMoveId: null,
     tickedDayKey: null,
+    emailEventId: null,
+    emailWaiting: null,
+    emailWaitUntil: null,
+    wasPending: null,
     category: null,
     ruleId: null,
     needsHome: false,
@@ -7815,6 +7842,109 @@ const version = (
     ),
     'Purchase changed: Safeway, taken out of Chicago trip.',
   );
+  {
+    const on = Date.UTC(2024, 10, 23);
+    const sent = {
+      ...before,
+      id: 'p',
+      date: on,
+      merchant: 'Petco, Inc',
+      amountCents: 4_393,
+    } as unknown as Parameters<typeof describePurchaseRemoval>[0];
+    const lines = [
+      { envelopeId: 'Pet Care', cents: 4_393, via: 'chosen' as const },
+    ];
+    const name = (id: string) => id;
+    assert.deepEqual(splitAtShortfall('pets', 4393, 2393), [
+      { envelopeId: 'pets', cents: 2000, via: 'chosen' },
+      { envelopeId: null, cents: 2393, via: 'chosen' },
+    ]);
+    assert.deepEqual(splitAtShortfall('pets', 4393, 4393), [
+      { envelopeId: null, cents: 4393, via: 'chosen' },
+    ]);
+    assert.deepEqual(splitAtShortfall('pets', 4393, 0), [
+      { envelopeId: 'pets', cents: 4393, via: 'chosen' },
+    ]);
+    assert.deepEqual(
+      moveShortToFree(
+        [{ envelopeId: 'pets', cents: 4393, via: 'chosen' }],
+        'pets',
+        2393,
+      ),
+      [
+        { envelopeId: 'pets', cents: 2000, via: 'chosen' },
+        { envelopeId: null, cents: 2393, via: 'chosen' },
+      ],
+    );
+    assert.deepEqual(
+      moveShortToFree(
+        [
+          { envelopeId: 'pets', cents: 1000, via: 'chosen' },
+          { envelopeId: null, cents: 500, via: 'chosen' },
+          { envelopeId: 'pets', cents: 300, via: 'spill' },
+        ],
+        'pets',
+        800,
+      ),
+      [
+        { envelopeId: 'pets', cents: 500, via: 'chosen' },
+        { envelopeId: null, cents: 1300, via: 'chosen' },
+      ],
+      'takes from the latest line on the envelope first and joins the Free to Spend line',
+    );
+    const read = (summary: string) => readPurchaseChange(summary);
+    const base = {
+      title: 'Petco, Inc',
+      amount: '$43.93',
+      date: 'Nov\u00a023rd,\u00a02024',
+      rule: null,
+      extra: '',
+    };
+    assert.deepEqual(read(describePurchaseAssigned(sent, lines, name)), {
+      ...base,
+      action: 'Sent to Pet Care',
+    });
+    assert.deepEqual(
+      read(describeRulePlaced(sent, lines, name, 'Petco goes to Pet Care')),
+      { ...base, action: 'Sent to Pet Care', rule: 'Petco goes to Pet Care' },
+    );
+    assert.deepEqual(read(describePurchaseAssigned(sent, [], name)), {
+      ...base,
+      action: 'Left out of spending',
+    });
+    assert.deepEqual(read(describePurchaseRemoval(sent, name)), {
+      ...base,
+      action: 'Removed',
+    });
+    assert.deepEqual(read(describePurchaseKeptFree(sent, name)), {
+      ...base,
+      action: 'Kept in Free to Spend',
+    });
+    assert.deepEqual(read(describePurchaseReturned(sent, name)), {
+      ...base,
+      action: 'Put back in Needs a home',
+    });
+    assert.equal(
+      read(describePurchaseHistory(sent, name))?.title,
+      'Petco, Inc',
+    );
+    assert.deepEqual(
+      read('Purchase changed: Safeway, taken out of Chicago trip.'),
+      {
+        action: 'Changed taken out of Chicago trip',
+        title: 'Safeway',
+        amount: '',
+        date: '',
+        rule: null,
+        extra: '',
+      },
+    );
+    assert.equal(
+      read('Rule made: Petco goes to Pet Care.'),
+      null,
+      'a sentence that is not a purchase reads as itself',
+    );
+  }
   assert.equal(
     describePurchaseEdit(
       before,
@@ -7845,7 +7975,7 @@ const version = (
   };
   const first = await sealJson({ name: 'Rent' }, encryption);
   const second = await sealJson({ name: 'Rent' }, encryption);
-  const read = createSealedReader(encryption);
+  const read = createSealedReader(encryption, openJson);
   const [again, once, other] = await Promise.all([
     read<{ name: string }>(first),
     read<{ name: string }>(first),
@@ -8171,6 +8301,10 @@ const version = (
       pairKind: null,
       cardPaymentMoveId: null,
       tickedDayKey: null,
+      emailEventId: null,
+      emailWaiting: null,
+      emailWaitUntil: null,
+      wasPending: null,
       category: null,
       ruleId: null,
       needsHome: false,
@@ -8313,6 +8447,51 @@ const version = (
     Object.values(full.track.progress).some((entry) => entry.paid.length > 1),
     'the plan has paid payments to carry',
   );
+
+  {
+    const last = closings.at(-1)!;
+    const withParts = {
+      ...last,
+      costPaid: {
+        ...last.costPaid,
+        partsItem: [
+          {
+            costId: 'gear',
+            dueOn: last.startDate,
+            amountCents: 24_000,
+            paidOn: last.startDate,
+            fromFreeCents: 0,
+            mark: 'purchase' as const,
+            purchaseId: 'p1',
+            moveId: 'm1',
+            fromGoalCents: 0,
+            goalId: null,
+            isPart: true,
+            closesParts: false,
+          },
+          {
+            costId: 'gear',
+            dueOn: last.startDate,
+            amountCents: 0,
+            paidOn: last.startDate,
+            fromFreeCents: 0,
+            mark: 'item' as const,
+            purchaseId: null,
+            moveId: 'm2',
+            fromGoalCents: 0,
+            goalId: null,
+            isPart: false,
+            closesParts: true,
+          },
+        ],
+      },
+    };
+    assert.deepEqual(
+      decodeClosing(last.month, encodeClosing(withParts)).costPaid.partsItem,
+      withParts.costPaid.partsItem,
+      'a closing keeps which marks are parts and which one said that’s everything',
+    );
+  }
 
   closings.forEach((state, index) => {
     const month = allMonths[index];
@@ -9852,6 +10031,7 @@ const version = (
       holdResolutions: { rent: 'leaveShort' },
       payloads: {},
       billCents: {},
+      horizonCents: null,
     },
   });
   const carry = planOverrideCarry([ownDay(utc(2026, 11, 20))], before, after);
@@ -9894,7 +10074,10 @@ const version = (
     createdAt: 1,
     priority: 'should',
     orderIndex: 1,
-    funding: { amount: { kind: 'exact', cents: 0 }, cadence: { kind: 'none' } },
+    funding: {
+      amount: { kind: 'exact', cents: 0 },
+      cadence: { kind: 'everyIncomeDay' },
+    },
     targetCents: 100_000,
     heldCents,
   });
@@ -10099,6 +10282,10 @@ const version = (
     pairKind: null,
     cardPaymentMoveId: null,
     tickedDayKey: null,
+    emailEventId: null,
+    emailWaiting: null,
+    emailWaitUntil: null,
+    wasPending: null,
     category: null,
     ruleId: null,
     needsHome: false,
@@ -10701,6 +10888,10 @@ const version = (
     pairKind: null,
     cardPaymentMoveId: null,
     tickedDayKey: null,
+    emailEventId: null,
+    emailWaiting: null,
+    emailWaitUntil: null,
+    wasPending: null,
     category: null,
     ruleId: null,
     ...extra,
@@ -10773,16 +10964,27 @@ const version = (
       make('far', false, 4_000, -4),
       make('card', false, 4_000, 0, { paidByCardId: 'venture' }),
       make('declined', false, 4_000, 0, { notSameAs: ['b1'] }),
-      make('cost', false, 4_000, 0, {
-        costRef: { itemId: 'h', costId: 'c', dueOn: base },
-      }),
       make('wide', false, 9_000, 0),
     ],
   );
   assert.equal(
     apart.clear.size + apart.offers.size,
     0,
-    'four days apart, another card, a declined pair, a cost payment and a far amount are never matched',
+    'four days apart, another card, a declined pair and a far amount are never matched',
+  );
+
+  const costTyped = findPurchaseMatches(
+    [make('b1', true, 4_000, 0)],
+    [
+      make('cost', false, 4_000, -1, {
+        costRef: { itemId: 'h', costId: 'c', dueOn: base },
+      }),
+    ],
+  );
+  assert.equal(
+    costTyped.clear.get('b1'),
+    'cost',
+    'a typed purchase that pays a cost waits for its bank charge and matches it',
   );
 
   const onCard = findPurchaseMatches(
@@ -10858,6 +11060,10 @@ const version = (
     pairKind: null,
     cardPaymentMoveId: null,
     tickedDayKey: null,
+    emailEventId: null,
+    emailWaiting: null,
+    emailWaitUntil: null,
+    wasPending: null,
     category: null,
     ruleId: null,
     ...extra,
@@ -11303,6 +11509,10 @@ const version = (
     pairKind: null,
     cardPaymentMoveId: null,
     tickedDayKey: null,
+    emailEventId: null,
+    emailWaiting: null,
+    emailWaitUntil: null,
+    wasPending: null,
     category: null,
     ruleId: null,
     ...extra,
@@ -13211,6 +13421,7 @@ const version = (
     becameBillOn: null,
     priority: null,
     note: null,
+    hasNoDate: false,
   };
   const truck = {
     ...movers,
@@ -13354,6 +13565,7 @@ const version = (
     becameBillOn: null,
     priority: null,
     note: null,
+    hasNoDate: false,
   });
   const costs = [
     cost('c-movers', 60_000, 80_000, jan15),
@@ -13631,6 +13843,7 @@ const version = (
     becameBillOn: null,
     priority: null,
     note: null,
+    hasNoDate: false,
   });
   const movers = cost('movers', range(60_000, 80_000), jan15);
   const storage = cost('storage', range(10_000, 10_000), feb1, 'monthly');
@@ -13719,6 +13932,8 @@ const version = (
     purchaseId: null,
     fromGoalCents: 0,
     goalId: null,
+    isPart: false,
+    closesParts: false,
   };
   assert.deepEqual(
     listCostPayments(earlyEnd, jan15 + 90 * 86_400_000, 'conservative', [
@@ -13771,6 +13986,7 @@ const version = (
       ending: movers.ending,
       isOutside: true,
       priority: null,
+      hasNoDate: false,
     },
   );
   assert.equal(
@@ -13788,6 +14004,7 @@ const version = (
       ending: movers.ending,
       isOutside: false,
       priority: null,
+      hasNoDate: false,
     }),
     null,
     'a cost taken out meanwhile gives no candidate',
@@ -13910,6 +14127,7 @@ const version = (
     becameBillOn: null,
     priority: null,
     note: null,
+    hasNoDate: false,
   };
   const truck: HorizonCost = {
     ...movers,
@@ -13955,6 +14173,8 @@ const version = (
     purchaseId: null,
     fromGoalCents: 0,
     goalId: null,
+    isPart: false,
+    closesParts: false,
   });
   const markMove = (paid: CostPaidEntry): OpenMove => ({
     id: paid.moveId,
@@ -14182,6 +14402,10 @@ const version = (
     pairKind: null,
     cardPaymentMoveId: null,
     tickedDayKey: null,
+    emailEventId: null,
+    emailWaiting: null,
+    emailWaitUntil: null,
+    wasPending: null,
     category: null,
     ruleId: null,
     needsHome: false,
@@ -14393,6 +14617,10 @@ const version = (
       dedupeKey: null,
       needsHome: false,
       expenseId: null,
+      emailEventId: null,
+      emailWaiting: null,
+      emailWaitUntil: null,
+      wasPending: null,
       createdAt: 1,
       updatedAt: 1,
       sealed: {
@@ -14442,6 +14670,7 @@ const version = (
     becameBillOn: null,
     priority: null,
     note: null,
+    hasNoDate: false,
   };
   const made = {
     ...storage,
@@ -14540,6 +14769,7 @@ const version = (
     becameBillOn: null,
     priority: null,
     note: null,
+    hasNoDate: false,
   });
   const movers = makeCost('movers', 60_000, dueOn);
   const storage = makeCost('storage', 10_000, dueOn + 20 * DAY_MS, 'monthly');
@@ -16484,6 +16714,42 @@ const version = (
   );
 }
 
+{
+  // An envelope's next fill is the first walked day that gives it anything, its parts added together.
+  const steps: Lookahead['steps'] = [
+    {
+      dayKey: 'pay:1',
+      on: utc(2027, 0, 1),
+      moneyCents: 100_000,
+      freeCents: 0,
+      lines: [
+        { itemId: 'food', cents: 0 },
+        { itemId: 'rent', cents: 50_000 },
+      ],
+    },
+    {
+      dayKey: 'pay:2',
+      on: utc(2027, 0, 15),
+      moneyCents: 100_000,
+      freeCents: 0,
+      lines: [
+        { itemId: 'food', cents: 15_000 },
+        { itemId: 'food', cents: 5_000 },
+      ],
+    },
+  ];
+  assert.deepEqual(
+    getNextFill(steps, 'food'),
+    { dayKey: 'pay:2', on: utc(2027, 0, 15), cents: 20_000 },
+    'a day that gives an envelope nothing is skipped, and its must and want parts count as one fill',
+  );
+  assert.equal(
+    getNextFill(steps, 'gym'),
+    null,
+    'an envelope no walked day gives money to has no next fill',
+  );
+}
+
 console.log('runway engine: ok');
 
 // Round 7, package G8: money that arrives short. Cover from Free to Spend, then what gets less.
@@ -16843,6 +17109,80 @@ console.log('runway engine: ok');
     ),
     progressB.rent.paid.map((payment) => payment.fromFreeCents),
     'F1 B: and the bill progress from the closing settles the payment the same way',
+  );
+}
+
+// A pay that pays an envelope or goal first gives one nothing goes into nothing.
+{
+  const draftWith = (
+    cadence: FundingRule['cadence'],
+    kind: 'envelope' | 'goal' = 'envelope',
+  ) => {
+    const groceries = {
+      itemId: 'groceries',
+      createdAt: 1,
+      priority: 'must' as const,
+      orderIndex: 0,
+      funding: { amount: { kind: 'exact' as const, cents: 20_000 }, cadence },
+      extras: null,
+      maxCents: null,
+      heldCents: 0,
+    };
+    return (
+      buildDraft({
+        days: [
+          {
+            dayKey: 'pay_a',
+            sourceId: 'src',
+            on: utc(2026, 11, 2),
+            amount: { lowCents: 100_000, highCents: 100_000 },
+            pairings: {
+              day: null,
+              payLine: [
+                {
+                  targetItemId: 'groceries',
+                  amount: { kind: 'exact', cents: 30_000 },
+                  topUpFromAnySource: false,
+                },
+              ],
+              source: [],
+            },
+          },
+        ],
+        plan: {
+          envelopes: kind === 'envelope' ? [groceries] : [],
+          bills: [],
+          goals:
+            kind === 'goal' ? [{ ...groceries, targetCents: 100_000 }] : [],
+          horizon: utc(2027, 6, 1),
+          incomeDays: [
+            { dayKey: 'pay_a', on: utc(2026, 11, 2), moneyCents: 100_000 },
+          ],
+        },
+        stance: 'conservative',
+        overrides: { dayCents: {} },
+      }).lines.find((line) => line.itemId === 'groceries')?.cents ?? 0
+    );
+  };
+  assert.equal(
+    draftWith({ kind: 'everyIncomeDay' }),
+    30_000,
+    'a pay pays an envelope first',
+  );
+  assert.equal(
+    draftWith({ kind: 'none' }),
+    0,
+    'and gives a paused envelope nothing',
+  );
+  assert.equal(
+    draftWith({ kind: 'everyIncomeDay' }, 'goal'),
+    30_000,
+    'a pay pays a goal first',
+  );
+  assert.equal(
+    draftWith({ kind: 'none' }, 'goal'),
+    0,
+    'and gives a goal nothing goes into nothing',
   );
 }
 
@@ -19133,6 +19473,7 @@ console.log('runway engine: ok');
     becameBillOn: null,
     priority: null,
     note: null,
+    hasNoDate: false,
   });
   const jan15 = utc(2027, 0, 15);
   const jan31 = utc(2027, 0, 31);
@@ -19611,6 +19952,86 @@ console.log('runway engine: ok');
       ['b', 3_000],
     ],
     'each cost on a day has its own line',
+  );
+
+  // Money a pay is told to put toward the item sits on top of what its costs ask, on that pay only.
+  const extraLines = (draft: ReturnType<typeof draftOn>) =>
+    draft.lines.filter((line) => line.reason.cadence === 'horizonExtra');
+  const withExtra = (rest: Parameters<typeof item>[0], extra: number) =>
+    item(rest, [storage], 0, { extra: { [days[0].dayKey]: extra } });
+  const extraItem = withExtra({ kind: 'pays' }, 4_000);
+  assert.deepEqual(
+    [jan15, jan31].map((on) =>
+      extraLines(draftOn(on, extraItem)).map((line) => line.cents),
+    ),
+    [[4_000], []],
+    'the extra appears on the pay it was set for and no other',
+  );
+  assert.deepEqual(
+    costLines(draftOn(jan15, extraItem)).map((line) => line.cents),
+    costLines(draftOn(jan15, paysItem)).map((line) => line.cents),
+    'the extra stacks on top of the cost shares and never takes from them',
+  );
+  const extraLine = extraLines(draftOn(jan15, extraItem))[0];
+  assert.equal(extraLine.itemId, 'moving');
+  assert.equal(extraLine.costId, null);
+  assert.notEqual(
+    extraLine.lineId,
+    costLines(draftOn(jan15, extraItem))[0].lineId,
+    'the extra has its own line id',
+  );
+  assert.equal(
+    draftOn(jan15, extraItem).freeToSpend.cents,
+    draftOn(jan15, paysItem).freeToSpend.cents - 4_000,
+    'the extra leaves that pay with that much less',
+  );
+  assert.deepEqual(
+    extraLines(draftOn(jan15, withExtra({ kind: 'pays' }, 0))),
+    [],
+    'zero asks nothing',
+  );
+  assert.deepEqual(
+    extraLines(draftOn(jan15, paysItem)),
+    [],
+    'an item with no extra gives no extra line',
+  );
+  assert.deepEqual(
+    draftOn(
+      jan15,
+      item({ kind: 'pays' }, [storage], 0, { extra: undefined }),
+    ).lines.map((line) => [line.lineId, line.cents]),
+    draftOn(jan15, paysItem).lines.map((line) => [line.lineId, line.cents]),
+    'a day written before the extra existed is unchanged',
+  );
+  assert.ok(
+    laterShare(item({ kind: 'pays' }, [storage], 4_000)) < laterShare(paysItem),
+    'once the extra is confirmed the item holds it and later cost shares shrink',
+  );
+  ['later', 'outside'].forEach((kind) =>
+    assert.deepEqual(
+      extraLines(
+        draftOn(
+          jan15,
+          withExtra({ kind } as Parameters<typeof item>[0], 4_000),
+        ),
+      ).map((line) => line.cents),
+      [4_000],
+      `an item whose rest is ${kind} still gets the extra`,
+    ),
+  );
+  assert.equal(
+    hashOverride({
+      pairings: null,
+      holdResolutions: {},
+      horizonCents: { moving: 4_000 },
+    }) === hashOverride({ pairings: null, holdResolutions: {} }),
+    false,
+    'an extra changes the day fingerprint',
+  );
+  assert.equal(
+    hashOverride({ pairings: null, holdResolutions: {}, horizonCents: null }),
+    hashOverride({ pairings: null, holdResolutions: {} }),
+    'no extra leaves an old day fingerprint as it was',
   );
 
   // A record sealed before costs opens with the new keys, and a repays line takes nothing from the money.
@@ -20095,6 +20516,7 @@ const checkHorizonMoves = () => {
     becameBillOn: null,
     priority: null,
     note: null,
+    hasNoDate: false,
     ...over,
   });
   const item = {
@@ -20204,6 +20626,8 @@ const checkHorizonMoves = () => {
     purchaseId: null,
     fromGoalCents: 0,
     goalId: null,
+    isPart: false,
+    closesParts: false,
   };
   assert.deepEqual(
     getMakeBillBlock(
@@ -20418,7 +20842,7 @@ checkHorizonMoves();
   );
 }
 
-{
+const checkRulePlacements = () => {
   const rule = (id: string, over: Partial<OpenRule>): OpenRule => ({
     id,
     createdAt: 1,
@@ -20443,6 +20867,10 @@ checkHorizonMoves();
     pairKind: null,
     cardPaymentMoveId: null,
     tickedDayKey: null,
+    emailEventId: null,
+    emailWaiting: null,
+    emailWaitUntil: null,
+    wasPending: null,
     category: null,
     ruleId: null,
     needsHome: false,
@@ -20485,15 +20913,15 @@ checkHorizonMoves();
   assert.equal(
     findRule(fact('Chipotle', 'FOOD', 'c1'), all)?.rule.id,
     'kc',
-    'a kind with a card beats a kind alone',
+    'a rule whose kind and card both fit beats a kind alone',
   );
   assert.equal(
-    findRule(fact('Chipotle', 'FOOD', 'c2'), all)?.rule.id,
+    findRule(fact('Chipotle', 'FOOD', 'c2'), [cardRule, kindRule])?.rule.id,
     'k',
     'a kind beats a card',
   );
   assert.equal(
-    findRule(fact('Chipotle', 'GAS', 'c1'), all)?.rule.id,
+    findRule(fact('Chipotle', 'GAS', 'c1'), [kindRule, cardRule])?.rule.id,
     'c',
     'a card rule is the last resort',
   );
@@ -20518,15 +20946,156 @@ checkHorizonMoves();
     'a broad merchant escapes a kind rule',
   );
   assert.equal(
-    findRule(fact('Amazon', 'FOOD', 'c1'), [kindCardRule]),
+    findRule(fact('Amazon', 'FOOD', 'c2'), [kindCardRule]),
     null,
-    'also a kind with a card',
+    'also the kind tick of a rule that ticks a card',
   );
   assert.equal(
     findRule(fact('Amazon', 'FOOD', 'c1'), [cardRule])?.rule.id,
     'c',
     'but a card rule still fits it',
   );
+  assert.equal(
+    findRule(fact("BJ's Wholesale Club Fuel", 'GAS', 'c1'), [kindCardRule])
+      ?.rule.id,
+    'kc',
+    'each tick catches on its own: everything on the card, even a broad store',
+  );
+  assert.equal(
+    findRule(fact('Chipotle', 'FOOD', 'c2'), [kindCardRule])?.rule.id,
+    'kc',
+    'and the kind of place on any card',
+  );
+  assert.equal(
+    findRule(fact('Chipotle', 'GAS', 'c2'), [kindCardRule]),
+    null,
+    'a purchase that fits neither tick is not caught',
+  );
+  assert.equal(
+    describeRule(
+      { ...kindCardRule, target: 'e-kc' },
+      { envelope: 'Gas', card: 'Citi' },
+    ),
+    'Food on any card, and everything on Citi, go to Gas',
+    'a rule with both ticks reads as two catches',
+  );
+  assert.equal(
+    describeRule(
+      { ...kindCardRule, target: 'e-kc' },
+      { envelope: 'Gas', card: 'Citi', isCardLeftOut: true },
+    ),
+    'Food on any card, and everything on this card, go to Gas',
+    'and keeps the card under its heading',
+  );
+  assert.equal(
+    findRule(fact('Chipotle', 'GAS', 'c1'), [
+      { ...kindCardRule, createdAt: 2 },
+      { ...cardRule, createdAt: 1 },
+    ])?.rule.id,
+    'c',
+    'two rules that fit by the card alone: the older one wins',
+  );
+  assert.equal(
+    describeRule(cardRule, { envelope: 'Gas', card: 'Citi' }),
+    'Everything on Citi goes to Gas',
+    'a card alone reads as everything on it',
+  );
+  assert.equal(
+    describeRule(cardRule, {
+      envelope: 'Gas',
+      card: 'Citi',
+      isCardLeftOut: true,
+    }),
+    'Everything goes to Gas',
+    'and under its heading needs no card',
+  );
+  assert.equal(
+    describeRule(rule('g', { category: 'GAS' }), {
+      envelope: 'Fuel',
+      card: null,
+    }),
+    'Gas goes to Fuel',
+    'a kind alone reads on its own',
+  );
+  assert.equal(
+    describeRule(kindCardRule, { envelope: 'Gas', card: null }),
+    'Food on any card, and everything on a card, go to Gas',
+    'a missing card name still reads',
+  );
+  assert.deepEqual(
+    describeRuleParts(kindCardRule, {
+      envelope: 'Gas',
+      card: 'Citi',
+      isCardLeftOut: true,
+    }),
+    {
+      subject: 'Food on any card, and everything on this card',
+      outcome: 'Go to Gas',
+    },
+    'a rule row splits what it catches from where it goes',
+  );
+  assert.deepEqual(
+    describeRuleParts(
+      rule('v2', {
+        merchantKey: 'corner shop',
+        merchantName: 'Corner Shop',
+        target: RULE_VARIES,
+      }),
+      { envelope: '', card: null },
+    ),
+    { subject: 'Corner Shop', outcome: 'Ask which envelope each time' },
+    'and a rule that asks says so on its second line',
+  );
+  {
+    const live = new Set(['e-kc', 'e-card', 'e-kind']);
+    const covered = findCoveringRules(
+      fact("BJ's Wholesale Club Fuel", 'GAS', 'c1'),
+      [
+        { ...kindCardRule, category: 'GAS', createdAt: 2 },
+        { ...cardRule, id: 'c-old', createdAt: 1 },
+      ],
+      live,
+    );
+    assert.equal(
+      covered.card?.id,
+      'c-old',
+      'a card tick an older rule already catches is covered by that rule',
+    );
+    assert.equal(
+      covered.kind,
+      null,
+      'a broad store is never covered by a kind of place',
+    );
+    const kindCovered = findCoveringRules(
+      fact('Shell', 'GAS', 'c2'),
+      [
+        { ...kindCardRule, category: 'GAS' },
+        rule('m', { merchantKey: 'shell', merchantName: 'Shell' }),
+      ],
+      live,
+    );
+    assert.equal(
+      kindCovered.kind?.id,
+      'kc',
+      'a two-tick rule covers the kind on any card',
+    );
+    assert.equal(
+      kindCovered.card,
+      null,
+      'but not a card it does not name, and a merchant rule covers no tick',
+    );
+    const ended = findCoveringRules(
+      fact('Shell', 'FOOD', 'c1'),
+      [cardRule, kindRule, rule('cv', { cardId: 'c1', target: RULE_VARIES })],
+      new Set(['e-kind']),
+    );
+    assert.equal(
+      ended.card,
+      null,
+      'a rule whose envelope ended, or that asks, covers nothing',
+    );
+    assert.equal(ended.kind?.id, 'k', 'while a live one still does');
+  }
   const variesRule = rule('v', {
     merchantKey: 'corner shop',
     merchantName: 'Corner Shop',
@@ -20585,6 +21154,37 @@ checkHorizonMoves();
   );
   assert.deepEqual(
     findRulePlacements(
+      [
+        waitingCharge('mail', { source: 'email' as const }),
+        waitingCharge('mail-hand', {
+          source: 'email' as const,
+          assignedBy: 'person',
+        }),
+        waitingCharge('mail-placed', {
+          source: 'email' as const,
+          needsHome: false,
+        }),
+      ],
+      [],
+      [merchantRule],
+      ids,
+    ).map((entry) => entry.purchase.id),
+    ['mail'],
+    'a rule places a purchase read from email like a bank charge',
+  );
+  assert.deepEqual(
+    findRulePlacements(
+      [waitingCharge('ok', {}), waitingCharge('other', {})],
+      [],
+      [merchantRule],
+      ids,
+      new Set(['ok']),
+    ).map((entry) => entry.purchase.id),
+    ['other'],
+    'a bank charge a waiting email is or may be is left to the pair',
+  );
+  assert.deepEqual(
+    findRulePlacements(
       [waitingCharge('ok', {})],
       [],
       [merchantRule],
@@ -20602,6 +21202,112 @@ checkHorizonMoves();
     ),
     [],
     'a rule that asks places nothing',
+  );
+
+  const planDay = Date.UTC(2026, 10, 9);
+  const planInput = (
+    charges: OpenPurchase[],
+    over: Partial<Parameters<typeof planRulePlacements>[0]> = {},
+  ): Parameters<typeof planRulePlacements>[0] => ({
+    level: 'link',
+    today: planDay,
+    needsHome: charges,
+    purchases: [],
+    rules: [merchantRule],
+    autoBills: [],
+    accounts: [],
+    spill: {
+      trackingPeriods: [
+        { from: planDay - 90 * LINK_DAY_MS, to: null, linkedFrom: null },
+      ],
+      envelopes: [
+        {
+          item: { id: 'e-merchant' },
+          version: { payload: { spillTo: [] } },
+        },
+      ] as unknown as Parameters<
+        typeof planRulePlacements
+      >[0]['spill']['envelopes'],
+      assignedByItem: () => ({ 'e-merchant': 10_000 }),
+    },
+    twinHeld: new Set<string>(),
+    isLinkHistory: () => false,
+    ...over,
+  });
+  const planned = (
+    charges: OpenPurchase[],
+    postedOnly: boolean,
+    over: Partial<Parameters<typeof planRulePlacements>[0]> = {},
+  ) =>
+    planRulePlacements(planInput(charges, over), { postedOnly }).map(
+      ({ purchase }) => purchase.id,
+    );
+  const posted = waitingCharge('posted', { status: 'posted' as const });
+  const pending = waitingCharge('pending', { status: 'pending' as const });
+  assert.deepEqual(
+    planned([posted, pending], false),
+    ['posted', 'pending'],
+    'the phone places a pending charge too',
+  );
+  assert.deepEqual(
+    planned([posted, pending], true),
+    ['posted'],
+    'a posted-only pass leaves a pending charge until it posts',
+  );
+  assert.deepEqual(
+    planned([posted, waitingCharge('mine', { assignedBy: 'person' })], false),
+    ['posted'],
+    'a charge the person placed is untouched',
+  );
+  const bill = {
+    id: 'safeway-bill',
+    name: 'Safeway',
+    since: planDay - 60 * LINK_DAY_MS,
+    cardId: 'c1',
+    accountId: null,
+    merchantKeys: [],
+    payments: [
+      {
+        dueOn: planDay - LINK_DAY_MS,
+        lowCents: 2_500,
+        highCents: 2_500,
+        paid: null,
+      },
+    ],
+    undoneDueOn: [],
+  };
+  const onCard = (id: string, date: number) =>
+    waitingCharge(id, { paidByCardId: 'c1', date });
+  assert.deepEqual(
+    planned([onCard('bill-held', planDay - LINK_DAY_MS)], false, {
+      autoBills: [bill],
+    }),
+    [],
+    'a charge a bill that pays itself is waiting for is left to the bill',
+  );
+  assert.deepEqual(
+    planned([onCard('bill-held', planDay - LINK_DAY_MS)], false),
+    ['bill-held'],
+    'the same charge is placed once no bill is waiting for it',
+  );
+  assert.deepEqual(
+    planned([posted, waitingCharge('twin', {})], false, {
+      twinHeld: new Set(['twin']),
+    }),
+    ['posted'],
+    'a charge a waiting emailed purchase is or may be is left to the pair',
+  );
+  assert.deepEqual(
+    planned([posted, waitingCharge('old', {})], false, {
+      isLinkHistory: (purchase) => purchase.id === 'old',
+    }),
+    ['posted'],
+    'bank history is never placed',
+  );
+  assert.deepEqual(
+    planRulePlacements(planInput([posted]), { postedOnly: false })[0].lines,
+    [{ envelopeId: 'e-merchant', cents: 2_500, via: 'chosen' }],
+    'a charge the envelope covers is one chosen line',
   );
 
   const own = (
@@ -20664,7 +21370,8 @@ checkHorizonMoves();
     'and the split still adds up',
   );
   assert.equal(rulePlaced.length, 2, 'the chain pays what the envelope cannot');
-}
+};
+checkRulePlacements();
 
 // A goal linked to a Horizon event: the walk covers each cost from the goal first, a payment takes from the goal then the event, and the nudge asks as the date nears.
 {
@@ -20685,6 +21392,7 @@ checkHorizonMoves();
     becameBillOn: null,
     priority: null,
     note: null,
+    hasNoDate: false,
   });
   const suit = once('suit', 30_000, jan15);
   const venue = once('venue', 100_000, mar1);
@@ -20895,6 +21603,8 @@ checkHorizonMoves();
     purchaseId: null,
     fromGoalCents: 45_000,
     goalId: 'goal',
+    isPart: false,
+    closesParts: false,
   };
   const paidMove: OpenMove = {
     id: paidEntry.moveId,

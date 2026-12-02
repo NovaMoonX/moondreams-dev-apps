@@ -5,8 +5,8 @@ import type {
   FUNDING_CADENCES,
   HORIZON_DRAFT_CADENCES,
   PAIRING_DRAFT_CADENCES,
-} from '@apps/runway/constants';
-import { START_DAY_KEY } from '@apps/runway/constants';
+} from './engineConstants';
+import { START_DAY_KEY } from './engineConstants';
 import type {
   BillFundedBy,
   Cents,
@@ -47,6 +47,8 @@ import {
   getPriorBeat,
   listHorizonPayments,
   planHorizon,
+  isPaymentSettled,
+  lessPaidParts,
 } from './horizon';
 import { planGoalContributions } from './pace';
 import { effectiveStance, pick } from './stance';
@@ -1017,6 +1019,8 @@ export interface DraftHorizonInput {
   heldCents: Cents;
   /** The goal the item draws its costs from, read before the item's own money; null or missing when it has none. */
   goalCover?: GoalCover | null;
+  /** Cents the person set a pay to put toward the item on top of its costs, by day key. */
+  extra?: Readonly<Record<string, Cents>>;
   /** Cents the person set a pay to put toward one cost, by cost id and then day key. */
   fixed?: Readonly<Record<string, Readonly<Record<string, Cents>>>>;
   /** Payments marked paid, with the part Free to Spend fronted; they ask nothing, and a fronted one is given back by the picked pay. */
@@ -1025,6 +1029,8 @@ export interface DraftHorizonInput {
     dueOn: DateOnly;
     paidOn: DateOnly;
     fromFreeCents: Cents;
+    amountCents?: Cents;
+    isPart?: boolean;
   }[];
   /** Confirmed days that gave back a fronted payment of a cost; a mark paid before such a day is not given back again. */
   repaid?: readonly { costId: string; on: DateOnly }[];
@@ -1060,7 +1066,7 @@ export function planCostShares(
   const all = listHorizonPayments(item.costs, horizon, stance);
   const paid = item.paid ?? [];
   const isPaid = (costId: string, dueOn: DateOnly) =>
-    paid.some((entry) => entry.costId === costId && entry.dueOn === dueOn);
+    isPaymentSettled(paid, costId, dueOn);
   const picked =
     rest.kind === 'onePay'
       ? chronological.find((day) => day.dayKey === rest.dayKey)
@@ -1070,7 +1076,9 @@ export function planCostShares(
       ? planHorizon(
           item,
           item.heldCents,
-          all.filter(({ costId, dueOn }) => !isPaid(costId, dueOn)),
+          all
+            .filter(({ costId, dueOn }) => !isPaid(costId, dueOn))
+            .map((payment) => lessPaidParts(payment, paid)),
           item.goalCover ?? null,
         )
       : { covers: [] };
@@ -1213,7 +1221,30 @@ function buildHorizonDemands(
         .filter(({ day }) => planned.has(day.dayKey))
         .map(({ day, cents }) => demandOf(plan, day, cents)),
     );
+    const extras = chronological.flatMap((day): Demand[] => {
+      const cents = item.extra?.[day.dayKey] ?? 0;
+      if (cents <= 0 || !planned.has(day.dayKey)) return [];
+      return [
+        {
+          dayKey: day.dayKey,
+          itemId: item.itemId,
+          part: null,
+          tier: item.priority,
+          dueBeforeNext: false,
+          orderIndex: item.orderIndex,
+          createdAt: item.createdAt,
+          cents,
+          cadence: 'horizonExtra',
+          bill: null,
+          ask: { kind: 'exact' },
+          capCents: null,
+          isFixed: true,
+          costId: null,
+        },
+      ];
+    });
     return [
+      ...extras,
       ...demands
         .reduce((acc, demand) => {
           const key = `${demand.dayKey}|${demand.costId}|${demand.repaysFree}`;

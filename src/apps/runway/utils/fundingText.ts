@@ -12,14 +12,14 @@ import {
   PAIRING_BILL_WORDS,
   PRIORITY_LABELS,
 } from '@apps/runway/constants';
+import { normalizeFunding } from '@apps/runway/engine/openDocs';
 import type { ResolvedSource } from '@apps/runway/store/selectors/runwaySelectors';
 import type {
-  FundingAmount,
   FundingRule,
   PairingAmount,
   PriorityExtra,
 } from '@apps/runway/types';
-import { describePayChoice, listPayOptions } from '@apps/runway/utils/payFrom';
+import { describePayChoice } from '@apps/runway/utils/payFrom';
 
 export const SHARE_BPS = { full: 10_000, half: 5_000 } as const;
 
@@ -52,17 +52,6 @@ const describeCadence = (cadence: FundingRule['cadence']) => {
   const count = cadence.dayKeys.length;
   return count === 1 ? 'on 1 chosen day' : `on ${count} chosen days`;
 };
-
-/** A funding rule read from a document written before amounts had a `kind`: a bare `{ cents }` is exact. */
-export function normalizeFunding(funding: FundingRule): FundingRule {
-  const amount = funding.amount as FundingAmount | { cents: number };
-  if ('kind' in amount) return funding;
-  const result: FundingRule = {
-    ...funding,
-    amount: { kind: 'exact', cents: amount.cents },
-  };
-  return result;
-}
 
 /** What a line asks for: "$50.00", "10% of Main job" (or "of the day's money" when no day is named), "the rest", "half the bill". */
 export function describeAmount(amount: PairingAmount, of?: string) {
@@ -149,21 +138,4 @@ export function describeFundingShort(
   return result.charAt(0).toUpperCase() + result.slice(1);
 }
 
-/** "From the pay on the 30th" for a rule that comes out of one pay, for an item's sheet; null for every pay. */
-export function describeFundingPayFact(
-  funding: FundingRule,
-  plan: readonly ResolvedSource[],
-): string | null {
-  if (!funding.pay || funding.cadence.kind === 'none') return null;
-  const { payLineId, monthDay } = funding.pay;
-  const isLive = listPayOptions(plan).some(
-    ({ fundedBy }) =>
-      fundedBy.payLineId === payLineId && fundedBy.monthDay === monthDay,
-  );
-  if (!isLive) return FUNDING_PAY_WORDS.gone;
-  const words = FUNDING_PAY_WORDS.suffix(
-    describePayChoice({ kind: 'pay', ...funding.pay }, plan, true),
-  );
-  const result = words.charAt(0).toUpperCase() + words.slice(1);
-  return result;
-}
+export { normalizeFunding };

@@ -1,9 +1,16 @@
 // shared helpers for throwaway validation scripts
 import { chromium } from '/opt/node22/lib/node_modules/playwright/index.mjs';
-export const BASE = 'http://127.0.0.1:5173';
+export const BASE = process.env.PW_BASE ?? 'http://127.0.0.1:5173';
 // The sandbox can't reach outside services, so a screen fed by them would look complete without them: answer with fixtures.
 const FIXTURE_IMAGE = `<svg xmlns="http://www.w3.org/2000/svg" width="800" height="450"><defs><linearGradient id="g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f6c177"/><stop offset=".6" stop-color="#e07a5f"/><stop offset="1" stop-color="#2a9d8f"/></linearGradient></defs><rect width="800" height="450" fill="url(#g)"/></svg>`;
 export async function fillOutsideData(ctx) {
+  // App Check's debug-token exchange goes to Google, which the sandbox can't reach; without a token every enforced callable answers 401. The emulator accepts any well-formed token.
+  await ctx.route(/firebaseappcheck\.googleapis\.com/, (route) => {
+    const b64 = (o) => Buffer.from(JSON.stringify(o)).toString('base64url');
+    const now = Math.floor(Date.now() / 1000);
+    const token = `${b64({ alg: 'RS256', typ: 'JWT' })}.${b64({ sub: 'local', provider: 'debug', iat: now, exp: now + 3600 })}.sig`;
+    route.fulfill({ contentType: 'application/json', body: JSON.stringify({ token, ttl: '3600s' }) });
+  });
   await ctx.route(/picsum\.photos|images\.unsplash\.com/, (route) => route.fulfill({ contentType: 'image/svg+xml', body: FIXTURE_IMAGE }));
   await ctx.route(/api\.open-meteo\.com\/v1\/forecast/, (route) => {
     const url = new URL(route.request().url());
@@ -21,9 +28,9 @@ export async function fillOutsideData(ctx) {
     });
   });
 }
-export async function open({ mobile = true, showToasts = false } = {}) {
+export async function open({ mobile = true, showToasts = false, colorScheme = 'light', viewport = null, deviceScaleFactor = 1 } = {}) {
   const browser = await chromium.launch();
-  const ctx = await browser.newContext({ timezoneId: 'America/Los_Angeles', viewport: mobile ? { width: 390, height: 844 } : { width: 1280, height: 900 } });
+  const ctx = await browser.newContext({ timezoneId: 'America/Los_Angeles', colorScheme, deviceScaleFactor, viewport: viewport ?? (mobile ? { width: 390, height: 844 } : { width: 1280, height: 900 }) });
   await ctx.addInitScript((keepToasts) => { document.addEventListener('DOMContentLoaded', () => { const st = document.createElement('style'); st.textContent = '.firebase-emulator-warning{display:none!important}' + (keepToasts ? '' : ' [role="region"].fixed.pointer-events-none{display:none!important}'); document.head.appendChild(st); }); }, showToasts);
   await fillOutsideData(ctx);
   const page = await ctx.newPage();
@@ -48,4 +55,26 @@ export async function lowerKeyboard(page, height) {
   const { width } = page.viewportSize();
   await page.setViewportSize({ width, height });
   await page.waitForTimeout(600);
+}
+// Everything drawn outside the box that should hold it: in each open dialog, a visible element whose rect runs past the
+// dialog's card (or the screen) with no scroller between them clipping it. An empty list means nothing spills.
+export async function findSpills(page) {
+  return page.evaluate(() => {
+    const clips = (el) => getComputedStyle(el).overflowY !== 'visible' || getComputedStyle(el).overflowX !== 'visible';
+    const isClipped = (el, stop) => Boolean(el) && el !== stop && (clips(el) || isClipped(el.parentElement, stop));
+    const boxes = [...document.querySelectorAll('[role="dialog"]')].filter((d) => d.getBoundingClientRect().height > 0);
+    return boxes.flatMap((dialog) => {
+      const card = [dialog, ...dialog.querySelectorAll('*')].find((el) => getComputedStyle(el).maxHeight !== 'none') ?? dialog;
+      const edge = card.getBoundingClientRect();
+      const limit = { top: Math.max(edge.top, 0), bottom: Math.min(edge.bottom, window.innerHeight) };
+      return [...card.querySelectorAll('*')].flatMap((el) => {
+        const r = el.getBoundingClientRect();
+        if (r.height === 0 || r.width === 0 || getComputedStyle(el).visibility === 'hidden') return [];
+        if (getComputedStyle(el).position === 'fixed') return [];
+        const isPast = r.bottom > limit.bottom + 1 || r.top < limit.top - 1;
+        if (!isPast) return [];
+        return isClipped(el.parentElement, card.parentElement) ? [] : [`${el.tagName.toLowerCase()} "${(el.textContent ?? '').trim().slice(0, 40)}" ${Math.round(r.top)}–${Math.round(r.bottom)} past ${Math.round(limit.top)}–${Math.round(limit.bottom)}`];
+      });
+    });
+  });
 }

@@ -2,11 +2,20 @@ import { createSlice, type PayloadAction } from '@reduxjs/toolkit';
 
 import type { RootState } from '@/store';
 import { resetAllState } from '@/store/actions/globalActions';
+import {
+  addHeldListsCases,
+  deliverHeld,
+  emptyHeldList,
+  type HeldList,
+} from '@/store/heldLists';
+import { goingOnceHeldActions } from '@apps/going-once/store/heldLists';
 import type {
+  Bundle,
   Inquiry,
   Item,
   Sale,
   SaleEmailInvite,
+  SaleHousehold,
 } from '@apps/going-once/types';
 
 type LoadStatus = 'loading' | 'ready' | 'error';
@@ -23,6 +32,10 @@ export interface GoingOnceState {
   openSale: { sale: Sale | null; status: LoadStatus };
   /** Tagged with the sale they were read for, so a stale list is never shown. */
   items: { saleId: string | null; items: Item[]; status: LoadStatus };
+  /** Tagged with the sale they were read for, like the things. */
+  bundles: { saleId: string | null; items: Bundle[]; status: LoadStatus };
+  hold: HeldList<Item>;
+  bundleHold: HeldList<Bundle>;
   inquiries: {
     saleId: string | null;
     new: { items: Inquiry[]; status: LoadStatus };
@@ -36,6 +49,8 @@ export interface GoingOnceState {
   removedFrom: RemovedFrom | null;
   /** The sales whose interest push this person turned off; `null` until it is read. */
   pushOffSaleIds: string[] | null;
+  /** The seller's household answers that new sales start from; `null` until answered (or read). */
+  householdDefaults: SaleHousehold | null;
   /** A sale the person is leaving right now, so the departure is not shown as a removal. */
   leavingSaleId: string | null;
   /** Photos being saved right now, by thing, so its row can say so. */
@@ -48,6 +63,9 @@ const initialState: GoingOnceState = {
   sales: { items: [], status: 'loading' },
   openSale: { sale: null, status: 'loading' },
   items: { saleId: null, items: [], status: 'loading' },
+  bundles: { saleId: null, items: [], status: 'loading' },
+  hold: emptyHeldList<Item>(),
+  bundleHold: emptyHeldList<Bundle>(),
   inquiries: {
     saleId: null,
     new: { items: [], status: 'loading' },
@@ -57,6 +75,7 @@ const initialState: GoingOnceState = {
   saleInvites: { saleId: null, invites: [] },
   removedFrom: null,
   pushOffSaleIds: null,
+  householdDefaults: null,
   leavingSaleId: null,
   photoUploads: {},
   loadAttempt: 0,
@@ -93,13 +112,51 @@ export const goingOnceSlice = createSlice({
       state.openSale = initialState.openSale;
     },
     setItems(state, action: PayloadAction<{ saleId: string; items: Item[] }>) {
-      state.items = { ...action.payload, status: 'ready' };
+      const { saleId, items } = action.payload;
+      if (state.items.saleId !== saleId) state.hold = emptyHeldList();
+      state.items = {
+        saleId,
+        items: deliverHeld(state.hold, items, () => true),
+        status: 'ready',
+      };
     },
     setItemsError(state) {
+      if (state.hold.deliveredAt !== null)
+        state.items.items = state.hold.incoming;
+      state.hold = emptyHeldList();
       state.items.status = 'error';
     },
     clearItems(state) {
+      state.hold = emptyHeldList();
       state.items = initialState.items;
+    },
+    setBundles(
+      state,
+      action: PayloadAction<{ saleId: string; bundles: Bundle[] }>,
+    ) {
+      const { saleId, bundles } = action.payload;
+      if (state.bundles.saleId !== saleId) state.bundleHold = emptyHeldList();
+      state.bundles = {
+        saleId,
+        items: deliverHeld(state.bundleHold, bundles, () => true),
+        status: 'ready',
+      };
+    },
+    setBundlesError(state, action: PayloadAction<string>) {
+      if (
+        state.bundles.saleId === action.payload &&
+        state.bundleHold.deliveredAt !== null
+      )
+        state.bundles.items = state.bundleHold.incoming;
+      state.bundleHold = emptyHeldList();
+      state.bundles =
+        state.bundles.saleId === action.payload
+          ? { ...state.bundles, status: 'error' }
+          : { saleId: action.payload, items: [], status: 'error' };
+    },
+    clearBundles(state) {
+      state.bundleHold = emptyHeldList();
+      state.bundles = initialState.bundles;
     },
     setInquiries(
       state,
@@ -144,15 +201,18 @@ export const goingOnceSlice = createSlice({
     setPushOffSaleIds(state, action: PayloadAction<string[] | null>) {
       state.pushOffSaleIds = action.payload;
     },
+    setHouseholdDefaults(state, action: PayloadAction<SaleHousehold | null>) {
+      state.householdDefaults = action.payload;
+    },
     setLeavingSaleId(state, action: PayloadAction<string | null>) {
       state.leavingSaleId = action.payload;
     },
     retryLoading(state) {
       state.loadAttempt += 1;
       if (state.sales.status === 'error') state.sales.status = 'loading';
-      if (state.openSale.status === 'error')
-        state.openSale.status = 'loading';
+      if (state.openSale.status === 'error') state.openSale.status = 'loading';
       if (state.items.status === 'error') state.items.status = 'loading';
+      if (state.bundles.status === 'error') state.bundles.status = 'loading';
       if (state.inquiries.new.status === 'error')
         state.inquiries.new.status = 'loading';
       if (state.inquiries.handled.status === 'error')
@@ -170,6 +230,28 @@ export const goingOnceSlice = createSlice({
   },
   extraReducers: (builder) => {
     builder.addCase(resetAllState, () => initialState);
+    addHeldListsCases<GoingOnceState>(builder, goingOnceHeldActions, [
+      {
+        kind: 'items',
+        holdOf: (state) => state.hold,
+        belongs: () => true,
+        show: (state, list) => {
+          state.items.items = list as Item[];
+        },
+        accepts: (state, scope) =>
+          state.items.status === 'ready' && state.items.saleId === scope,
+      },
+      {
+        kind: 'bundles',
+        holdOf: (state) => state.bundleHold,
+        belongs: () => true,
+        show: (state, list) => {
+          state.bundles.items = list as Bundle[];
+        },
+        accepts: (state, scope) =>
+          state.bundles.status === 'ready' && state.bundles.saleId === scope,
+      },
+    ]);
   },
 });
 
@@ -184,6 +266,9 @@ export const {
   setItems,
   setItemsError,
   clearItems,
+  setBundles,
+  setBundlesError,
+  clearBundles,
   setInquiries,
   setInquiriesError,
   clearInquiries,
@@ -192,6 +277,7 @@ export const {
   clearSaleInvites,
   setRemovedFrom,
   setPushOffSaleIds,
+  setHouseholdDefaults,
   setLeavingSaleId,
   retryLoading,
   photoUploadStarted,

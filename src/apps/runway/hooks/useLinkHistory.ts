@@ -6,8 +6,6 @@ import {
   where,
 } from 'firebase/firestore';
 
-import { useToast } from '@moondreamsdev/dreamer-ui/hooks';
-
 import { db } from '@lib/firebase/config';
 import { useAppSelector } from '@/store';
 import { NEEDS_HOME_WORDS, SPEND_WORDS } from '@apps/runway/constants';
@@ -16,9 +14,11 @@ import {
   getPairSideIds,
   isStillCounted,
 } from '@apps/runway/engine/linkHistory';
+import { recordDone } from '@apps/runway/hooks/useDoneForYou';
 import { AUTO_MATCH_DAYS } from '@apps/runway/hooks/useBankMatch';
 import { getRunwayEncryption } from '@apps/runway/queries/runwayKeyQueries';
-import { createSealedReader } from '@apps/runway/security';
+import { createSealedReader } from '@lib/security';
+import { openJson } from '@apps/runway/security';
 import { assignPurchase } from '@apps/runway/store/actions/purchaseActions';
 import { openPurchase } from '@apps/runway/store/listeners/openLedger';
 import { selectLevel } from '@apps/runway/store/selectors/levelSelectors';
@@ -59,7 +59,6 @@ const keepSwept = (key: string) => {
  * Waiting ones are turned as they arrive; ones already placed in spending are found once per link on this device.
  */
 export function useLinkHistory(uid: string | null) {
-  const { addToast } = useToast();
   const level = useAppSelector(selectLevel);
   const isReady = useAppSelector(selectIsNeedsHomeLoaded);
   const waiting = useAppSelector((state) => state.runway.needsHome);
@@ -71,12 +70,6 @@ export function useLinkHistory(uid: string | null) {
   const isMemoriesLoaded = useAppSelector(selectIsMemoriesLoaded);
   const routes = useAppSelector(selectRouteMemories);
   const tried = useRef(new Set<string>());
-  const latest = useRef({ addToast });
-
-  useEffect(() => {
-    latest.current = { addToast };
-  });
-
   useEffect(() => {
     if (uid === null || !isReady || !isMemoriesLoaded || level !== 'link') {
       return;
@@ -117,7 +110,7 @@ export function useLinkHistory(uid: string | null) {
         addUtcDays(Math.min(...linkDays), -LINK_DAYS_BACK),
       );
       if (from >= to) return [];
-      const read = createSealedReader(await getRunwayEncryption(uid));
+      const read = createSealedReader(await getRunwayEncryption(uid), openJson);
       const snapshot = await getDocsFromServer(
         query(
           collection(db, 'apps', 'runway', 'plans', uid, 'purchases'),
@@ -189,14 +182,19 @@ export function useLinkHistory(uid: string | null) {
         toSweep.forEach((link) => tried.current.delete(`swept:${link.id}`));
       }
       if (outcomes.turned === 0) return;
-      latest.current.addToast({
-        title:
-          outcomes.turned === 1
-            ? NEEDS_HOME_WORDS.historyOne
-            : NEEDS_HOME_WORDS.historyMany(outcomes.turned),
-        description: NEEDS_HOME_WORDS.historySub,
-        type: 'info',
-      });
+      recordDone(uid, [
+        {
+          kind: 'history',
+          title:
+            outcomes.turned === 1
+              ? NEEDS_HOME_WORDS.historyOne
+              : NEEDS_HOME_WORDS.historyMany(outcomes.turned),
+          detail: NEEDS_HOME_WORDS.historySub,
+          why: null,
+          undo: null,
+          subject: null,
+        },
+      ]);
     };
 
     void run();

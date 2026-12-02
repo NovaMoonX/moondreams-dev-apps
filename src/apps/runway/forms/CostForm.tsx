@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { Button, Input } from '@moondreamsdev/dreamer-ui/components';
 
 import AmountField from '@/components/AmountField';
+import AppCheckbox from '@/components/AppCheckbox';
 import DateInput from '@/components/DateInput';
 import DeleteIconButton from '@/components/DeleteIconButton';
 import FormSheet from '@/components/FormSheet';
@@ -56,6 +57,8 @@ interface CostFormData {
   repeat: RepeatDraft;
   isOutside: boolean;
   priority: Priority;
+  /** Only read for a cost paid once. */
+  hasNoDate: boolean;
 }
 
 const PRIORITY_OPTIONS = PRIORITIES.map((value) => ({
@@ -103,6 +106,8 @@ interface CostFormProps {
   onRemove?: () => void;
   /** The amount is not asked: a priced cost's amount changes only through Set the price. */
   isAmountFixed?: boolean;
+  /** A charge is in, so a cost given no set date keeps the day it saves toward rather than taking the event's. */
+  isDayKept?: boolean;
   onClose: () => void;
 }
 
@@ -124,6 +129,7 @@ const toDraftData = (
       repeat: toRepeatDraft(cost.schedule, cost.ending),
       isOutside: cost.isOutside,
       priority: cost.priority ?? itemPriority,
+      hasNoDate: cost.hasNoDate,
     };
   }
   return {
@@ -136,6 +142,7 @@ const toDraftData = (
     repeat: ONCE_REPEAT_DRAFT,
     isOutside: false,
     priority: itemPriority,
+    hasNoDate: false,
   };
 };
 
@@ -149,6 +156,7 @@ function CostForm({
   onSave,
   onRemove,
   isAmountFixed = false,
+  isDayKept = false,
   onClose,
 }: CostFormProps) {
   const today = todayAsUtcDate();
@@ -163,13 +171,19 @@ function CostForm({
   const range =
     isAmountFixed && cost ? cost.amount : parseAmountDraft(formData.amount);
   const name = formData.name.trim();
-  const date = fromDateInputValue(formData.date);
+  const isNoDate =
+    formData.hasNoDate && formData.repeat.frequency === 'once';
+  const keptDay = isDayKept ? (cost?.schedule.anchor ?? null) : null;
+  const date = isNoDate
+    ? (keptDay ?? happensOn)
+    : fromDateInputValue(formData.date);
   const isStarted =
     cost !== undefined &&
     cost.schedule.kind !== 'once' &&
     date === cost.schedule.anchor;
   const isDateValid =
-    date !== undefined && (date >= today || isStarted) && date <= lastDate;
+    date !== undefined &&
+    (isNoDate || ((date >= today || isStarted) && date <= lastDate));
   const schedule = isDateValid ? buildSchedule(formData.repeat, date) : null;
   const ending = buildEnding(formData.repeat, date);
   const isWhenAnswered =
@@ -257,27 +271,31 @@ function CostForm({
       summaryLabel: HORIZON_WORDS.costWhen,
       summaryValue:
         schedule && ending
-          ? describeCostTiming(schedule, ending, true)
+          ? describeCostTiming(schedule, ending, true, isNoDate)
           : isDateValid
             ? formatDateOrdinalUTC(date)
             : '',
       isAnswered: isWhenAnswered,
-      blocker: formData.date === '' ? null : whenBlocker,
+      blocker: formData.date === '' && !isNoDate ? null : whenBlocker,
       render: () => (
         <div className='space-y-3'>
-          <DateInput
-            variant='outline'
-            aria-label={HORIZON_WORDS.costWhen}
-            min={toDateInputValue(today)}
-            max={toDateInputValue(lastDate)}
-            value={formData.date}
-            onChange={(event) => set({ date: event.target.value })}
-          />
-          <p className='text-muted-foreground text-sm'>
-            {formData.repeat.frequency === 'once'
-              ? HORIZON_WORDS.costDateHint
-              : HORIZON_WORDS.costFirstDateHint}
-          </p>
+          {!isNoDate && (
+            <>
+              <DateInput
+                variant='outline'
+                aria-label={HORIZON_WORDS.costWhen}
+                min={toDateInputValue(today)}
+                max={toDateInputValue(lastDate)}
+                value={formData.date}
+                onChange={(event) => set({ date: event.target.value })}
+              />
+              <p className='text-muted-foreground text-sm'>
+                {formData.repeat.frequency === 'once'
+                  ? HORIZON_WORDS.costDateHint
+                  : HORIZON_WORDS.costFirstDateHint}
+              </p>
+            </>
+          )}
           <RepeatFields
             draft={formData.repeat}
             startDate={formData.date}
@@ -285,6 +303,22 @@ function CostForm({
               set({ repeat: { ...formData.repeat, ...patch } })
             }
           />
+          {formData.repeat.frequency === 'once' && (
+            <label className='flex cursor-pointer items-start gap-3 pt-1'>
+              <AppCheckbox
+                checked={formData.hasNoDate}
+                onCheckedChange={(checked) => set({ hasNoDate: checked })}
+              />
+              <span className='min-w-0'>
+                <span className='block text-sm font-medium'>
+                  {HORIZON_WORDS.costNoDate}
+                </span>
+                <span className='text-muted-foreground block text-sm'>
+                  {HORIZON_WORDS.costNoDateSub}
+                </span>
+              </span>
+            </label>
+          )}
         </div>
       ),
     },
@@ -393,6 +427,7 @@ function CostForm({
       becameBillOn: cost?.becameBillOn ?? null,
       priority: formData.priority === itemPriority ? null : formData.priority,
       note: cost?.note ?? null,
+      hasNoDate: isNoDate,
     });
   };
 

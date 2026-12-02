@@ -1,8 +1,8 @@
 import {
   CUSHION_DAYS,
-  HORIZON_WORDS,
+  getCostLineName,
   INCOME_END_GAP_DAYS,
-} from '@apps/runway/constants';
+} from './engineConstants';
 import type {
   Cents,
   DateOnly,
@@ -22,7 +22,13 @@ import type { Draft } from './draft';
 import { addUtcDays, DAY_MS } from './dates';
 import type { FundedDay } from './progress';
 import type { GoalCover } from './horizonGoal';
-import { listCostPayments, listHorizonPayments, planHorizon } from './horizon';
+import {
+  isPaymentSettled,
+  lessPaidParts,
+  listCostPayments,
+  listHorizonPayments,
+  planHorizon,
+} from './horizon';
 import { getCostNameKey } from './parts';
 import { effectiveStance, pick } from './stance';
 
@@ -74,8 +80,13 @@ export interface LookaheadHorizonItem {
   goalCover?: GoalCover | null;
   /** A finished or called-off item asks nothing and is never warned about; read as open when missing. */
   state?: HorizonState;
-  /** Payments already marked paid; they ask nothing and are not warned about. */
-  paid?: readonly { costId: string; dueOn: DateOnly }[];
+  /** Payments already marked paid; they ask nothing and are not warned about. A part (one of several charges that pay it) settles nothing: it only lowers what the payment still asks. */
+  paid?: readonly {
+    costId: string;
+    dueOn: DateOnly;
+    amountCents?: Cents;
+    isPart?: boolean;
+  }[];
 }
 
 /** A Horizon warning that is not a gap in the plan: it never moves `holdsThrough` and is not in `problems`. */
@@ -160,7 +171,7 @@ export interface Lookahead {
     isOverdue: boolean;
     laterDueOn: DateOnly[];
   }[];
-  /** Costs to pay now: the first unpaid payment of each cost inside the plan that is due today or before, soonest first (a tie by name), with the due dates of the unpaid ones after it. A cost paid outside the plan is never listed. They are to-dos, not gaps in the plan, so they are not in `problems`. */
+  /** Costs to pay now: the first unpaid payment of each cost inside the plan that is due today or before, soonest first (a tie by name), with the due dates of the unpaid ones after it. A cost paid outside the plan, or one with no set date, is never listed. They are to-dos, not gaps in the plan, so they are not in `problems`. */
   dueCosts: {
     itemId: string;
     itemName: string;
@@ -176,6 +187,7 @@ export interface Lookahead {
   horizonShort: HorizonShort[];
   /** Each walked income day: what it brings in, what its draft leaves free to spend and what it gives each item. */
   steps: {
+    dayKey: string;
     on: DateOnly;
     moneyCents: Cents;
     freeCents: Cents;
@@ -259,7 +271,7 @@ const getShortName = (
       other.costId &&
       names[getCostNameKey(other.itemId, other.costId)]?.name === costName,
   );
-  return isShared ? HORIZON_WORDS.costLineName(costName, itemName) : costName;
+  return isShared ? getCostLineName(costName, itemName) : costName;
 };
 
 /** Every Must that goes unfunded, and every bill or cost payment that falls due before the next income day and is not set aside in full, in the draft's own order. */
@@ -322,18 +334,13 @@ const findDueCosts = (input: LookaheadInput): Lookahead['dueCosts'] =>
     .filter((item) => (item.state ?? 'open') === 'open')
     .flatMap((item) =>
       item.costs
-        .filter(({ isOutside }) => !isOutside)
+        .filter(({ isOutside, hasNoDate }) => !isOutside && !hasNoDate)
         .flatMap((cost) => {
           const unpaid = listCostPayments(
             cost,
             input.today,
             input.stance ?? 'conservative',
-          ).filter(
-            ({ dueOn }) =>
-              !(item.paid ?? []).some(
-                (entry) => entry.costId === cost.id && entry.dueOn === dueOn,
-              ),
-          );
+          ).filter(({ dueOn }) => !isPaymentSettled(item.paid, cost.id, dueOn));
           const [first] = unpaid;
           return first
             ? [
@@ -413,12 +420,11 @@ const findHorizonShort = (
       [],
       item.state ?? 'open',
     );
-    const open = all.filter(
-      ({ costId, dueOn }) =>
-        !(item.paid ?? []).some(
-          (entry) => entry.costId === costId && entry.dueOn === dueOn,
-        ),
-    );
+    const open = all
+      .filter(
+        ({ costId, dueOn }) => !isPaymentSettled(item.paid, costId, dueOn),
+      )
+      .map((payment) => lessPaidParts(payment, item.paid));
     return {
       item,
       all,
@@ -543,6 +549,7 @@ export function lookahead(input: LookaheadInput): Lookahead {
         steps: [
           ...acc.steps,
           {
+            dayKey: day.dayKey,
             on: day.on,
             moneyCents: result.draft.moneyCents,
             freeCents: result.draft.freeToSpend.cents,
@@ -595,6 +602,18 @@ export function lookahead(input: LookaheadInput): Lookahead {
     steps: walked.steps,
   };
   return result;
+}
+
+/** The first walked income day that gives an item money, with what all its parts get that day; null when none in the walked stretch does. */
+export function getNextFill(steps: Lookahead['steps'], itemId: string) {
+  const fills = steps.map((step) => ({
+    dayKey: step.dayKey,
+    on: step.on,
+    cents: step.lines
+      .filter((line) => line.itemId === itemId)
+      .reduce((sum, line) => sum + line.cents, 0),
+  }));
+  return fills.find((fill) => fill.cents > 0) ?? null;
 }
 
 export interface StanceCushion {

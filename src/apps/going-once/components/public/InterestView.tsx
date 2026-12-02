@@ -1,6 +1,7 @@
 import { useState } from 'react';
 
 import { Button, Input, Textarea } from '@moondreamsdev/dreamer-ui/components';
+import { useQueryClient } from '@tanstack/react-query';
 import { createPortal } from 'react-dom';
 
 import BackLink from '@/components/BackLink';
@@ -13,17 +14,36 @@ import {
   MAX_INQUIRY_MESSAGE_LENGTH,
   MAX_INQUIRY_NAME_LENGTH,
 } from '@apps/going-once/constants';
+import PickupDaysQuestion from '@apps/going-once/components/public/PickupDaysQuestion';
 import { useSingleFlight } from '@apps/going-once/hooks/useSingleFlight';
-import { sendInterest } from '@apps/going-once/queries/salePageQueries';
-import type { InterestResult, PublicThing } from '@apps/going-once/types';
+import {
+  salePageQueryKeys,
+  sendInterest,
+} from '@apps/going-once/queries/salePageQueries';
+import type {
+  InterestResult,
+  PublicBundle,
+  PublicThing,
+} from '@apps/going-once/types';
 import { formatPhone, readContact } from '@apps/going-once/utils/contact';
 import { toPrefilledMessage } from '@apps/going-once/utils/inquiries';
 import { formatPaymentMethods } from '@apps/going-once/utils/paymentMethods';
+import {
+  isDaysAnswered,
+  type DaysAnswer,
+} from '@apps/going-once/utils/pickupDays';
 
 interface InterestViewProps {
   thing: PublicThing;
+  /** Set when the buyer is asking about the whole bundle; the ask goes on its first thing. */
+  bundle?: PublicBundle | null;
   linkId: string;
   paymentMethods: string[];
+  /** The sale's pickup days that haven't passed; the buyer must answer when there are any. */
+  openDays: number[];
+  /** What the buyer said about days earlier in this visit. */
+  daysAnswer: DaysAnswer;
+  onDaysAnswered: (answer: DaysAnswer) => void;
   footerNode: HTMLElement | null;
   onBack: () => void;
   onDone: () => void;
@@ -55,8 +75,12 @@ const getContactNote = (
 /** The buyer's I'm interested form, swapped into the thing's drawer: a name, one phone-or-email field and a message, then its own Sent confirmation. Nothing on it says who is selling. */
 function InterestView({
   thing,
+  bundle = null,
   linkId,
   paymentMethods,
+  openDays,
+  daysAnswer,
+  onDaysAnswered,
   footerNode,
   onBack,
   onDone,
@@ -64,16 +88,28 @@ function InterestView({
 }: InterestViewProps) {
   const [name, setName] = useState('');
   const [contact, setContact] = useState('');
+  const isPending = (bundle ?? thing).status === 'PENDING';
   const [message, setMessage] = useState(
-    toPrefilledMessage(thing.title, thing.status === 'PENDING'),
+    toPrefilledMessage(
+      bundle === null ? thing.title : `${bundle.name} bundle`,
+      isPending,
+    ),
   );
+  const [pickedDays, setDays] = useState<DaysAnswer>(daysAnswer);
+  const days = {
+    ...pickedDays,
+    days: pickedDays.days.filter((day) => openDays.includes(day)),
+  };
+  const queryClient = useQueryClient();
   const [website, setWebsite] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [sent, setSent] = useState<Sent | null>(null);
   const { isWorking, run } = useSingleFlight();
   const read = readContact(contact);
   const [touched, setTouched] = useState({ name: false, contact: false });
-  const isReady = name.trim() !== '' && read !== null;
+  const isAsked = openDays.length > 0;
+  const hasDays = !isAsked || isDaysAnswered(days);
+  const isReady = name.trim() !== '' && read !== null && hasDays;
   const nameNote = touched.name && name.trim() === '' ? NAME_NOTE : null;
   const contactNote = getContactNote(touched.contact, contact, read);
   const touch = (field: 'name' | 'contact') => () =>
@@ -85,13 +121,19 @@ function InterestView({
       try {
         const result = await sendInterest({
           linkId,
-          itemId: thing.id,
+          itemId: bundle?.thingIds[0] ?? thing.id,
+          bundleId: bundle?.id ?? null,
           name: name.trim(),
           contact: contact.trim(),
           message: message.trim(),
+          pickupDays: isAsked ? days.days : [],
+          needsAnotherDay: isAsked && days.needsAnotherDay,
+          anotherDayNote:
+            isAsked && days.needsAnotherDay ? days.note.trim() : '',
           website,
         });
         if (result.status === 'sent') {
+          if (isAsked) onDaysAnswered(days);
           setSent({
             contact:
               read?.kind === 'phone'
@@ -102,13 +144,24 @@ function InterestView({
         }
         if (result.status === 'not_available' || result.status === 'not_found')
           onRefused(result.status);
+        if (result.status === 'invalid' && result.field === 'days')
+          void queryClient.invalidateQueries({
+            queryKey: [...salePageQueryKeys.all, linkId],
+          });
         setError(getRefusal(result));
       } catch {
         setError(INTEREST_FAILURE);
       }
     });
 
-  const footerNote = sent === null ? error : null;
+  const getFooterNote = () => {
+    if (sent !== null) return null;
+    if (error !== null) return error;
+    if (!hasDays && name.trim() !== '' && read !== null)
+      return 'Pick the days that work for you to send it.';
+    return null;
+  };
+  const footerNote = getFooterNote();
   const footer =
     footerNode === null
       ? null
@@ -116,11 +169,19 @@ function InterestView({
           <div className='space-y-2'>
             {sent === null && paymentMethods.length > 0 && (
               <p className='text-muted-foreground text-center text-xs text-pretty'>
-                Pay with {formatPaymentMethods(paymentMethods)} when you pick it up.
+                Pay with {formatPaymentMethods(paymentMethods)} when you pick it
+                up.
               </p>
             )}
             {footerNote && (
-              <p role='alert' className='text-destructive text-sm'>
+              <p
+                role={error === null ? 'status' : 'alert'}
+                className={
+                  error === null
+                    ? 'text-center text-sm text-(--going-once-hint)'
+                    : 'text-destructive text-sm'
+                }
+              >
                 {footerNote}
               </p>
             )}
@@ -130,6 +191,7 @@ function InterestView({
                 size='lg'
                 rounded='full'
                 className='w-full'
+                loading={isWorking}
                 disabled={isWorking || !isReady}
                 onClick={() => void send()}
               >
@@ -157,7 +219,10 @@ function InterestView({
           Sent. The people running this sale can reach you at {sent.contact}.
         </p>
         <p className='text-muted-foreground text-sm'>
-          About: {thing.title} · {formatCentsShort(thing.askingPriceCents)}
+          About: {bundle === null ? thing.title : `${bundle.name} bundle`} ·{' '}
+          {formatCentsShort(
+            bundle === null ? thing.askingPriceCents : bundle.priceCents,
+          )}
         </p>
         {footer}
       </div>
@@ -165,8 +230,13 @@ function InterestView({
 
   return (
     <div className='space-y-5 pb-28'>
-      <BackLink onBack={onBack} label={thing.title} />
-      {thing.status === 'PENDING' && (
+      <BackLink onBack={onBack} label={bundle?.name ?? thing.title} />
+      {bundle !== null && (
+        <p className='text-sm font-medium text-pretty'>
+          About the {bundle.name} bundle ({bundle.thingIds.length} things)
+        </p>
+      )}
+      {isPending && (
         <p className='text-sm text-pretty'>
           Someone&apos;s picking this up. Ask anyway in case it falls through.
         </p>
@@ -207,6 +277,16 @@ function InterestView({
           {contactNote}
         </p>
       </div>
+      {isAsked && (
+        <PickupDaysQuestion
+          openDays={openDays}
+          answer={days}
+          onChange={(answer) => {
+            setDays(answer);
+            setError(null);
+          }}
+        />
+      )}
       <div className='space-y-2'>
         <p className='text-muted-foreground text-sm'>Message</p>
         <Textarea

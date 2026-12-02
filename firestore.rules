@@ -171,6 +171,14 @@ service cloud.firestore {
       allow read: if isAdmin();
     }
 
+    // Emails whose owners see error details. A person reads only their own entry.
+    match /debugProfiles/{emailLower} {
+      allow read, write: if isAdmin();
+      allow get: if request.auth != null
+        && request.auth.token.get('email_verified', false) == true
+        && emailLower == request.auth.token.email.lower();
+    }
+
     // What a member without access may see of an app open to requests: no access list, nothing else.
     // The admin writes it beside the app doc and deletes it when the app stops taking requests.
     match /appListings/{appId} {
@@ -210,9 +218,21 @@ service cloud.firestore {
 
     // --- App: a-list ---
 
-    // Everything of a member's is private to them and nests under their uid.
-    match /apps/a-list/memberships/{uid}/{document=**} {
+    // Email intake and events are written only by Functions; the member reads them and may delete an event.
+    // Setup progress holds nothing sensitive and is never deleted. Email tokens and server state match no rule.
+    match /apps/a-list/memberships/{uid} {
       allow read, write: if isUser(uid);
+    }
+
+    match /apps/a-list/memberships/{uid}/{document=**} {
+      allow read: if isUser(uid);
+      allow create, update: if isUser(uid)
+        && !(document[0] in ['emailIntake', 'emailEvents'])
+        && (document[0] != 'emailSetup' || (document[1] == 'progress' && isGateOpen('a-list', 'amc-emails', 'off')));
+      // Undo marks an email's change as taken back; everything else on the event is the server's.
+      allow update: if isUser(uid) && document[0] == 'emailEvents'
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['undoneAt']);
+      allow delete: if isUser(uid) && !(document[0] in ['emailIntake', 'emailSetup']);
     }
 
     // A share is addressed by an unguessable id; visitors never read it, a Function does.
@@ -222,11 +242,234 @@ service cloud.firestore {
       }
 
       allow read, delete: if isShareOwner();
+      // The feed id is the server's: a client never sets or changes it, nor turns a snapshot into a live share.
       allow create: if request.auth != null
         && request.resource.data.ownerUid == request.auth.uid
         && shareId.matches('^[2-9a-hj-np-z]{26}$')
+        && request.resource.data.get('feedId', null) == null
+        && request.resource.data.get('feedPin', null) == null
+        && request.resource.data.get('kind', 'SNAPSHOT') in ['SNAPSHOT', 'LIVE']
+        && (request.resource.data.get('kind', 'SNAPSHOT') == 'SNAPSHOT' || request.resource.data.viewings.size() == 0)
         && exists(/databases/$(database)/documents/apps/a-list/memberships/$(request.auth.uid));
-      allow update: if isShareOwner() && request.resource.data.ownerUid == resource.data.ownerUid;
+      allow update: if isShareOwner()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['pin', 'lastEditedAt']);
+    }
+
+    // A share's feed is found only by its own unguessable id, which the share function hands a signed-in visitor who passed the PIN.
+    // Anyone holding that id may read it; nobody may list feeds, and only Functions write them.
+    match /apps/a-list/shareFeeds/{feedId} {
+      allow get: if request.auth != null;
+    }
+
+    // --- App: helm ---
+
+    function isHelmOwner(uid) {
+      return request.auth != null && request.auth.uid == uid;
+    }
+
+    // A profile written before themes has no key; a written one is null or a palette Helm ships.
+    function isHelmTheme(data) {
+      return !('theme' in data) || data.theme == null || data.theme in ['chestnut', 'plum', 'teal', 'indigo'];
+    }
+
+    // A profile written before voices has none of these keys; a written voice is a short name, its speed stays within what the server speaks and whisperHeld is a plain switch.
+    function isHelmVoice(data) {
+      return (!('voiceId' in data) || data.voiceId == null || (data.voiceId is string && data.voiceId.size() <= 32))
+        && (!('voiceSpeed' in data) || data.voiceSpeed == null || (data.voiceSpeed is number && data.voiceSpeed >= 0.8 && data.voiceSpeed <= 1.2))
+        && (!('whisperHeld' in data) || data.whisperHeld == null || data.whisperHeld is bool);
+    }
+
+    // A profile written before the learning switch has no key; a written one is a plain true or false, so the server's read of it never meets another type.
+    function isHelmLearning(data) {
+      return !('isLearningOn' in data) || data.isLearningOn is bool;
+    }
+
+    // A profile is private to one person and only the server deletes it, so a stray client can't half-delete a Helm.
+    match /apps/helm/users/{uid} {
+      allow read: if isHelmOwner(uid);
+      allow create: if isHelmOwner(uid) && isHelmTheme(request.resource.data) && isHelmVoice(request.resource.data) && isHelmLearning(request.resource.data)
+        && request.resource.data.get('reflectDueAt', null) == null
+        && request.resource.data.get('relateDueAt', null) == null;
+      // When the nightly pass is due is the server's to set: the person's device may only leave it as it is or clear it.
+      allow update: if isHelmOwner(uid) && isHelmTheme(request.resource.data) && isHelmVoice(request.resource.data) && isHelmLearning(request.resource.data)
+        && (request.resource.data.get('reflectDueAt', null) == null || request.resource.data.get('reflectDueAt', null) == resource.data.get('reflectDueAt', null))
+        && (request.resource.data.get('relateDueAt', null) == null || request.resource.data.get('relateDueAt', null) == resource.data.get('relateDueAt', null));
+    }
+
+    // The reminder planner's queue (when to look at a person next, its lease and the reminders it wrote) is for the Admin SDK alone.
+    match /apps/helm/reminderQueue/{uid} {
+      allow read, write: if false;
+    }
+
+    // The day job's queue (when to look at a person's day next, its lease) is for the Admin SDK alone.
+    match /apps/helm/dayQueue/{uid} {
+      allow read, write: if false;
+    }
+
+    // The person's own content, one collection name at a time: a condition on the wildcard keeps every other path out.
+    // `facts` are what an answer noted, `planDays` one plan per day, `keyDates` and `meta` (their sealed index) move in one transaction,
+    // and `notes` and `topics` are the person's Knowledge, sealed. `habits`, `habitDays` and `patterns` are the person's habits, their ticks by day and what Helm noticed, `observations` and `reflections` are what was said about them and the nightly pass's candidates (the server writes both and the owner reads, marks a reflection seen and deletes; the rule is the owner list, so only the code keeps the writer to the server), `seenAs` is how the assistant sees them (the server writes the derived lines; the owner reads, corrects, removes and deletes them, again held to the server's writer only by the code), and `connections` are how two of their people are connected (the pair and kind in the id, the words sealed), and `scheduledActions` are what the assistant does at a set time (the server's runs write their last-run fields; the person's own writes only change their own Helm), and `dayAims` is one document per day holding the aims and how the day wound down (the server only sets `windDownState`, `lookAt` and `rolledAt`).
+    match /apps/helm/users/{uid}/{collection}/{docId} {
+      allow read, create, update, delete: if isHelmOwner(uid)
+        && collection in ['captures', 'tasks', 'facts', 'planDays', 'who', 'places', 'keyDates', 'meta', 'projects', 'notes', 'topics', 'habits', 'habitDays', 'patterns', 'observations', 'reflections', 'seenAs', 'connections', 'scheduledActions', 'dayAims'];
+    }
+
+    // A day's written summary is made by the server; the owner reads it and may only mark it stale so the next open rewrites it.
+    match /apps/helm/users/{uid}/daySummaries/{dayKey} {
+      allow read: if isHelmOwner(uid);
+      allow update: if isHelmOwner(uid)
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['staleAt'])
+        && (request.resource.data.staleAt == null || request.resource.data.staleAt is int);
+    }
+
+    // Server-created; the owner reads, answers and deletes it, never the fields the server decided.
+    match /apps/helm/users/{uid}/groupings/{groupingId} {
+      allow read, delete: if isHelmOwner(uid);
+      allow update: if isHelmOwner(uid)
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['state', 'parentId', 'linkedKeys', 'declineCount', 'nextOfferAfter', 'answeredAt', 'toldAt', 'executionId', 'sources', 'sourceKeys', 'privacy', 'sealed', 'updatedAt'])
+        && request.resource.data.state in ['proposed', 'filed', 'groupedByYou', 'notRelated', 'notNow']
+        && request.resource.data.declineCount is int
+        && request.resource.data.declineCount >= 0
+        && request.resource.data.declineCount <= 3
+        && (request.resource.data.parentId == null || request.resource.data.parentId is string)
+        && request.resource.data.linkedKeys is list
+        && request.resource.data.linkedKeys.size() <= 12
+        && request.resource.data.sourceKeys is list
+        && request.resource.data.sourceKeys.size() <= 12
+        && request.resource.data.sources is list
+        && request.resource.data.sources.size() <= 12
+        && (request.resource.data.nextOfferAfter == null || request.resource.data.nextOfferAfter is int)
+        && (request.resource.data.answeredAt == null || request.resource.data.answeredAt is int)
+        && (request.resource.data.toldAt == null || request.resource.data.toldAt is int)
+        && (request.resource.data.executionId == null || request.resource.data.executionId is string)
+        && request.resource.data.sealed is map
+        && request.resource.data.updatedAt is int;
+    }
+
+    // A research item is made, run and settled by the server; the owner reads it and may only stop it while it is asking, preparing or planned for its night (status to dismissed, with when) so the server gives back what it held. A learn-later item also takes the owner's answers (see below).
+    match /apps/helm/users/{uid}/research/{researchId} {
+      allow read: if isHelmOwner(uid);
+      allow update: if isHelmOwner(uid)
+        && resource.data.status in ['asking', 'preparing', 'planned']
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'cancelledAt', 'lastEditedAt'])
+        && request.resource.data.status == 'dismissed'
+        && (request.resource.data.cancelledAt == null || request.resource.data.cancelledAt is int)
+        && (request.resource.data.lastEditedAt == null || request.resource.data.lastEditedAt is int);
+      // A learn-later item is also the owner's to answer once the server has prepared it: not now, show me, keep it, done with it, remove it and Undo of each, and a reseal when Undo of a merge or an edit restores the words. What the server runs (the allowance, the start, the video lookup, when to prepare) stays out of reach, and nothing changes while it is being prepared.
+      allow update: if isHelmOwner(uid)
+        && resource.data.mode == 'learnLater'
+        && resource.data.status != 'preparing'
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'notNowStreak', 'declineReason', 'offeredOn', 'offers', 'relatedOfferedAt', 'mergedInto', 'resultNoteId', 'removedAt', 'sealed', 'lastEditedAt'])
+        && request.resource.data.status in ['planned', 'ready', 'offered', 'done', 'dismissed']
+        && request.resource.data.notNowStreak is int
+        && request.resource.data.notNowStreak >= 0
+        && request.resource.data.notNowStreak <= 10
+        && (request.resource.data.declineReason == null || request.resource.data.declineReason in ['timing', 'lostInterest', 'changedMind'])
+        && (request.resource.data.offeredOn == null || request.resource.data.offeredOn is string)
+        && request.resource.data.offers is list
+        && request.resource.data.offers.size() <= 10
+        && request.resource.data.relatedOfferedAt is map
+        && (request.resource.data.mergedInto == null || request.resource.data.mergedInto is string)
+        && (request.resource.data.resultNoteId == null || request.resource.data.resultNoteId is string)
+        && (request.resource.data.removedAt == null || request.resource.data.removedAt is int)
+        && request.resource.data.sealed is map
+        && (request.resource.data.lastEditedAt == null || request.resource.data.lastEditedAt is int);
+    }
+
+    // A topic's versions are history: the owner reads, adds and trims them, and nobody rewrites one.
+    match /apps/helm/users/{uid}/topics/{topicId}/versions/{version} {
+      allow read, create, delete: if isHelmOwner(uid);
+    }
+
+    // A procedure's steps and their groups are sealed; the readable part is its shape, so the number of steps and groups stays capped.
+    match /apps/helm/users/{uid}/procedures/{procedureId} {
+      function isProcedureShape(data) {
+        return data.keys().hasAll(['stepState', 'groupOrder', 'version', 'createdBy', 'sealed'])
+          && data.stepState is map && data.stepState.size() <= 60
+          && data.groupOrder is list && data.groupOrder.size() <= 12
+          && data.version is int && data.version >= 1
+          && data.createdBy in ['person', 'nomos']
+          && data.sealed is map;
+      }
+      allow read, delete: if isHelmOwner(uid);
+      allow create, update: if isHelmOwner(uid) && isProcedureShape(request.resource.data);
+    }
+
+    // A procedure's versions are history: the owner reads, adds and trims them, and nobody rewrites one.
+    match /apps/helm/users/{uid}/procedures/{procedureId}/versions/{version} {
+      allow read, create, delete: if isHelmOwner(uid);
+    }
+
+    // A run is one go through a procedure: its words are sealed, the readable part is its place and ticks, so its size stays capped and it attaches only to a project or a synced copy.
+    match /apps/helm/users/{uid}/procedureRuns/{runId} {
+      function isRunShape(data) {
+        return data.keys().hasAll(['procedureId', 'procedureVersion', 'attachedTo', 'dueOn', 'stepState', 'groupOrder', 'startedAt', 'finishedAt', 'createdBy', 'executionId', 'lastEditedAt', 'sealed'])
+          && data.procedureId is string
+          && data.procedureVersion is int && data.procedureVersion >= 1
+          && (data.attachedTo == null
+            || (data.attachedTo is map
+              && data.attachedTo.keys().hasOnly(['kind', 'id'])
+              && data.attachedTo.kind in ['project', 'synced']
+              && data.attachedTo.id is string && data.attachedTo.id.size() <= 128))
+          && (data.dueOn == null || data.dueOn is int)
+          && data.stepState is map && data.stepState.size() <= 80
+          && data.groupOrder is list && data.groupOrder.size() <= 12
+          && data.startedAt is int
+          && (data.finishedAt == null || data.finishedAt is int)
+          && data.createdBy in ['person', 'nomos']
+          && data.sealed is map;
+      }
+      allow read, delete: if isHelmOwner(uid);
+      allow create, update: if isHelmOwner(uid) && isRunShape(request.resource.data);
+    }
+
+    // A medium's document names sealed bytes in Storage and what they show on; the words in it stay sealed, so the shape checked here is the readable part.
+    match /apps/helm/users/{uid}/media/{mediaId} {
+      function isMediumShape(data) {
+        return data.kind in ['photo', 'pdf', 'voiceNote', 'markdown']
+          && data.role in ['attachment', 'photo']
+          && data.status in ['uploading', 'received', 'kept', 'discarded']
+          && data.mimeType is string && data.mimeType.size() <= 100
+          && ((data.kind == 'photo' && data.mimeType.matches('image/.*'))
+            || (data.kind == 'pdf' && data.mimeType == 'application/pdf')
+            || (data.kind == 'voiceNote' && data.mimeType.matches('audio/.*'))
+            || (data.kind == 'markdown' && data.mimeType in ['text/markdown', 'text/plain']))
+          && data.hasThumb is bool
+          && data.attachedTo is list && data.attachedTo.size() <= 10
+          && data.createdAt is int
+          && data.sealed is map;
+      }
+      allow read, delete: if isHelmOwner(uid);
+      allow create, update: if isHelmOwner(uid) && isMediumShape(request.resource.data);
+    }
+
+    // A style profile's words are sealed; the readable part is its scope, who it is about and how much writing it rests on.
+    match /apps/helm/users/{uid}/style/{styleId} {
+      function isStyleShape(data) {
+        return data.keys().hasOnly(['scope', 'audienceWhoId', 'learnedFrom', 'sampleCount', 'personEditedAt', 'createdAt', 'lastEditedAt', 'sealed'])
+          && data.keys().hasAll(['scope', 'audienceWhoId', 'learnedFrom', 'sampleCount', 'personEditedAt', 'createdAt', 'lastEditedAt', 'sealed'])
+          && data.scope in ['general', 'occasion', 'audience']
+          && (data.audienceWhoId == null || (data.audienceWhoId is string && data.audienceWhoId.size() <= 128))
+          && data.learnedFrom is list && data.learnedFrom.size() <= 2
+          && data.sampleCount is int && data.sampleCount >= 0
+          && (data.personEditedAt == null || data.personEditedAt is int)
+          && data.createdAt is int
+          && (data.lastEditedAt == null || data.lastEditedAt is int)
+          && data.sealed is map;
+      }
+      allow read, delete: if isHelmOwner(uid);
+      allow create, update: if isHelmOwner(uid) && isStyleShape(request.resource.data);
+    }
+
+    // Copies of what another app shares are read by their owner and written only by the platform's functions; `synced` stays out of the list above on purpose.
+    match /apps/helm/users/{uid}/synced/{syncedId} {
+      allow read: if isHelmOwner(uid);
+    }
+
+    // Activity never loses a recent line: the owner reads, writes and marks an execution undone, and only one older than 396 days (13 months and a little) can be deleted, by the weekly clean-up.
+    match /apps/helm/users/{uid}/executions/{executionId} {
+      allow read, create, update: if isHelmOwner(uid);
+      allow delete: if isHelmOwner(uid) && resource.data.createdAt < request.time.toMillis() - 34214400000;
     }
 
     // --- App: nine-lives ---
@@ -310,9 +553,23 @@ service cloud.firestore {
       allow read: if request.auth != null && resource.data.ownerUid == request.auth.uid;
     }
 
-    // Everything in a kitchen is private to one person and nests under their uid.
-    match /apps/pinch/kitchens/{uid}/{document=**} {
+    // Everything in a kitchen is private to one person and nests under their uid. The one exception is
+    // `outsideChanges`: the record of what an outside assistant changed, written only by Functions so a
+    // client can neither forge one nor mark one undone; its owner reads it to show and take it back.
+    match /apps/pinch/kitchens/{uid} {
       allow read, write: if isUser(uid);
+    }
+
+    // The collection is named, never read by index from a recursive wildcard: that wildcard also matches
+    // the kitchen document itself, where indexing errors and denies every write.
+    match /apps/pinch/kitchens/{uid}/{collection}/{rest=**} {
+      allow read: if isUser(uid);
+      allow write: if isUser(uid) && collection != 'outsideChanges';
+    }
+
+    match /apps/pinch/kitchens/{uid}/outsideChanges/{changeId} {
+      allow read: if isUser(uid);
+      allow write: if false;
     }
 
     match /apps/pinch/settings/{uid} {
@@ -322,20 +579,26 @@ service cloud.firestore {
     // --- App: runway ---
 
     // A plan is private to one person and nests under their uid. The server-only paths
-    // (apps/runway/server, apps/runway/keyChecks) have no match, so only Functions reach them.
+    // (apps/runway/server, apps/runway/keyChecks, apps/runway/merchantNames, apps/runway/reworks, apps/runway/institutionLogos) have no match, so only Functions reach them.
     // Versions, changes, moves and a day's records are append-only: their ids come from their own
     // fields, so writing the same record twice is refused rather than overwriting it.
     // `links`, `accountBalances` and `cardStatements` are written only by Functions (bank data), and a card's or account's `linkId`
     // is set only by `attachRunwayAccounts`: a client creates them unlinked and never changes it. A purchase brought
     // in from a bank (`source` 'link', a `dedupeKey`) is made only by Functions: a client creates purchases with
     // neither and never changes either. `releasedCharges` notes (a pending charge the bank dropped) are made only by
-    // Functions; the app deletes one once it has told the person.
+    // Functions; the app deletes one once it has told the person. A `startedPayments` note (a card payment the person
+    // started at their bank) is created and deleted by the app, never changed. A purchase read from an email
+    // (`source` 'email', an `emailEventId`) is made only by Functions, as are `emailIntake` and `emailEvents`
+    // (the app deletes an event, repoints its `purchaseId` when two emails about one purchase join or part, and marks `purchaseRemovedAt` on one whose purchase it removes in the same write); an `emailFilters` rule is created and deleted by the app, never changed (and only while the `email-purchases` switch is open for them), and
+    // `emailWaiting` is the one email field the app updates. `emailSetup/progress` is deprecated and no longer read or written (the walkthrough is gone); older documents stay, and the owner may still update one, never delete it. `doneForYou` is what the app did on its
+    // own: the app marks one undone and removes the ones older than 30 days. `figures` (the figures the server worked out) and `alertStates` (where each alert stands) are written only by Functions; the owner reads them. An `alerts` document is the person's own: created, changed and deleted by the app. So is a `billReminders` note (a bill payment put off; ids and dates only).
     match /apps/runway/plans/{uid}/{document=**} {
       allow read: if isUser(uid);
       allow create: if isUser(uid)
-        && !(document[0] in ['links', 'accountBalances', 'cardStatements', 'releasedCharges'])
+        && !(document[0] in ['links', 'accountBalances', 'cardStatements', 'releasedCharges', 'emailIntake', 'emailEvents', 'figures', 'alertStates'])
+        && (document[0] != 'emailFilters' || isGateOpen('runway', 'email-purchases', 'off'))
         && (!(document[0] in ['cards', 'accounts']) || request.resource.data.get('linkId', null) == null)
-        && (document[0] != 'purchases' || (request.resource.data.get('dedupeKey', null) == null && request.resource.data.get('source', null) != 'link'));
+        && (document[0] != 'purchases' || (request.resource.data.get('dedupeKey', null) == null && request.resource.data.get('source', null) != 'link' && request.resource.data.get('source', null) != 'email' && request.resource.data.get('emailEventId', null) == null));
     }
 
     match /apps/runway/plans/{uid} {
@@ -344,10 +607,19 @@ service cloud.firestore {
 
     match /apps/runway/plans/{uid}/{collection}/{id} {
       allow update: if isUser(uid)
-        && collection in ['items', 'days', 'purchases', 'closings', 'cards', 'accounts', 'expenses', 'rules']
+        && collection in ['items', 'days', 'purchases', 'closings', 'cards', 'accounts', 'expenses', 'rules', 'emailSetup', 'doneForYou', 'alerts', 'billReminders']
         && (!(collection in ['cards', 'accounts']) || request.resource.data.get('linkId', null) == resource.data.get('linkId', null))
-        && (collection != 'purchases' || (request.resource.data.get('dedupeKey', null) == resource.data.get('dedupeKey', null) && request.resource.data.get('source', null) == resource.data.get('source', null)));
-      allow delete: if isUser(uid) && collection in ['purchases', 'closings', 'expenses', 'rules', 'memories', 'releasedCharges'];
+        && (collection != 'purchases' || (request.resource.data.get('dedupeKey', null) == resource.data.get('dedupeKey', null) && request.resource.data.get('source', null) == resource.data.get('source', null) && request.resource.data.get('emailEventId', null) == resource.data.get('emailEventId', null)));
+      allow update: if isUser(uid) && collection == 'emailEvents'
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['purchaseId'])
+        && request.resource.data.purchaseId is string;
+      allow delete: if isUser(uid) && collection in ['purchases', 'closings', 'expenses', 'rules', 'memories', 'releasedCharges', 'startedPayments', 'emailEvents', 'emailFilters', 'doneForYou', 'alerts', 'billReminders'];
+      // Removing an email's purchase marks the email, so it can be added again; a merge never does. Only that mark, and only once the purchase is gone.
+      allow update: if isUser(uid) && collection == 'emailEvents'
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['purchaseRemovedAt'])
+        && request.resource.data.purchaseRemovedAt is int
+        && resource.data.get('purchaseId', null) is string
+        && !existsAfter(/databases/$(database)/documents/apps/runway/plans/$(uid)/purchases/$(resource.data.purchaseId));
     }
 
     match /apps/runway/plans/{uid}/purchases/{purchaseId}/receiptImages/{imageId} {
@@ -358,8 +630,9 @@ service cloud.firestore {
 
     // A sale is read by the seller and co-sellers. Anyone signed in may start one while the `create-sales`
     // switch is open for them, as its seller and only member. The seller may change its name, pickup area, note for
-    // buyers and the list of ways buyers can pay (a list of at most 8; each word's length is the app's and the public
-    // page's to cap, since rules cannot loop); deleting is the `deleteSale` function's. People come and go by two narrow updates that touch only
+    // buyers, the list of ways buyers can pay (a list of at most 8; each word's length is the app's and the public
+    // page's to cap, since rules cannot loop) and its household answers (cats, dogs, smoke-free: each true, false or
+    // null, or the whole thing null; a new sale may carry them too); deleting is the `deleteSale` function's. People come and go by two narrow updates that touch only
     // `members`, `memberJoinedAt` and `lastEditedAt`: the seller removes a co-seller or a co-seller leaves, and someone
     // with a verified email the seller added joins as themselves, using up their invitation in the same commit.
     // The public link's two fields on the sale are written only by `changeSalePublicLink`, and `status`, `finishedAt`,
@@ -372,6 +645,15 @@ service cloud.firestore {
 
       function joinedAtOf(data) {
         return data.get('memberJoinedAt', {});
+      }
+
+      function isHouseholdValid(household) {
+        return household == null
+          || (household is map
+            && household.keys().hasOnly(['hasCats', 'hasDogs', 'isSmokeFree'])
+            && (household.get('hasCats', null) == null || household.get('hasCats', null) is bool)
+            && (household.get('hasDogs', null) == null || household.get('hasDogs', null) is bool)
+            && (household.get('isSmokeFree', null) == null || household.get('isSmokeFree', null) is bool));
       }
 
       function isMemberRemoval() {
@@ -430,6 +712,9 @@ service cloud.firestore {
         && request.resource.data.members == [request.auth.uid]
         && request.resource.data.get('paymentMethods', []) is list
         && request.resource.data.get('paymentMethods', []).size() <= 8
+        && request.resource.data.get('pickupDays', []) is list
+        && request.resource.data.get('pickupDays', []).size() <= 60
+        && isHouseholdValid(request.resource.data.get('household', null))
         && request.resource.data.get('publicLinkId', null) == null
         && request.resource.data.get('publicLinkChangedAt', null) == null
         && request.resource.data.get('status', 'OPEN') == 'OPEN'
@@ -439,7 +724,7 @@ service cloud.firestore {
         && request.resource.data.get('contactsClearedAt', null) == null;
       allow update: if (request.auth != null
           && request.auth.uid == resource.data.ownerUid
-          && changedKeys().hasOnly(['name', 'pickupArea', 'buyerNote', 'paymentMethods', 'lastEditedAt'])
+          && changedKeys().hasOnly(['name', 'pickupArea', 'buyerNote', 'paymentMethods', 'pickupDays', 'household', 'lastEditedAt'])
           && request.resource.data.name is string
           && request.resource.data.name.size() > 0
           && request.resource.data.name.size() <= 80
@@ -449,6 +734,9 @@ service cloud.firestore {
             || (request.resource.data.buyerNote is string && request.resource.data.buyerNote.size() <= 300))
           && request.resource.data.get('paymentMethods', []) is list
           && request.resource.data.get('paymentMethods', []).size() <= 8
+          && request.resource.data.get('pickupDays', []) is list
+          && request.resource.data.get('pickupDays', []).size() <= 60
+          && isHouseholdValid(request.resource.data.get('household', null))
           && request.resource.data.lastEditedAt is int)
         || isTimeZoneBackfill()
         || isMemberRemoval()
@@ -494,16 +782,51 @@ service cloud.firestore {
           && resource.data.get('pending', null) == null);
     }
 
-    // A person's own settings (which sales' interest push they turned off) are read and written by them alone, and
-    // hold only that list. The push function reads them with the admin SDK. `pushBundles` (the push window's state)
+    // A bundle (things sold together for one price) is read and written by the sale's members, judged by the sale in
+    // its path. It starts Active with two to thirty things and a price in whole cents; who made it and when never
+    // change. Members can delete it in any status, so deleting the last thing of a held or sold bundle takes it along.
+    match /apps/going-once/sales/{saleId}/bundles/{bundleId} {
+      allow read: if isSaleMember(saleId);
+      allow create: if isSaleMember(saleId) && isCreatedByMe()
+        && request.resource.data.name is string
+        && request.resource.data.name.size() >= 1
+        && request.resource.data.name.size() <= 60
+        && request.resource.data.itemIds is list
+        && request.resource.data.itemIds.size() >= 2
+        && request.resource.data.itemIds.size() <= 30
+        && request.resource.data.priceCents is int
+        && request.resource.data.priceCents >= 0
+        && request.resource.data.status == 'ACTIVE';
+      allow update: if isSaleMember(saleId) && isCreatedByKept()
+        && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['createdAt', 'saleId', 'id'])
+        && request.resource.data.priceCents is int
+        && request.resource.data.priceCents >= 0
+        && request.resource.data.itemIds is list
+        && request.resource.data.itemIds.size() <= 30
+        && request.resource.data.status in ['ACTIVE', 'PENDING', 'SOLD'];
+      allow delete: if isSaleMember(saleId);
+    }
+
+    // A person's own settings are read and written by them alone, and hold only the list of sales whose interest push
+    // they turned off and their household answers (the three keys of a sale's `household`, each true, false or null). The push function reads them with the admin SDK. `pushBundles` (the push window's state)
     // has no rule, so no client reads or writes it.
     match /apps/going-once/people/{uid} {
+      function isHouseholdValid(household) {
+        return household == null
+          || (household is map
+            && household.keys().hasOnly(['hasCats', 'hasDogs', 'isSmokeFree'])
+            && (household.get('hasCats', null) == null || household.get('hasCats', null) is bool)
+            && (household.get('hasDogs', null) == null || household.get('hasDogs', null) is bool)
+            && (household.get('isSmokeFree', null) == null || household.get('isSmokeFree', null) is bool));
+      }
+
       allow read: if request.auth != null && request.auth.uid == uid;
       allow create, update: if request.auth != null
         && request.auth.uid == uid
-        && request.resource.data.keys().hasOnly(['inquiryPushOffSaleIds'])
-        && request.resource.data.inquiryPushOffSaleIds is list
-        && request.resource.data.inquiryPushOffSaleIds.size() <= 200;
+        && request.resource.data.keys().hasOnly(['inquiryPushOffSaleIds', 'householdDefaults'])
+        && request.resource.data.get('inquiryPushOffSaleIds', []) is list
+        && request.resource.data.get('inquiryPushOffSaleIds', []).size() <= 200
+        && isHouseholdValid(request.resource.data.get('householdDefaults', null));
     }
 
     // An inquiry is written only by the server, so no client creates one. The sale's members read it, delete it,
@@ -1055,6 +1378,16 @@ service cloud.firestore {
         && request.resource.data.starredAppIds is list
         && request.resource.data.starredAppIds.size() <= 50
         && request.resource.data.updatedAt is number;
+    }
+
+    // What one person lets an app read from another: only they read it, from any app, and only the platform's callables write it. `connectionsServer/` has no match: server only.
+    match /connections/{uid}/{document=**} {
+      allow read: if isUser(uid);
+    }
+
+    // The assistants a person connected over MCP: only they read the list; the callables and the MCP server write it. `mcpServer/` has no match: server only.
+    match /mcpClients/{uid}/clients/{clientKey} {
+      allow read: if isUser(uid);
     }
 
     match /users/{userId} {

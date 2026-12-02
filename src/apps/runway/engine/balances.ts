@@ -16,7 +16,7 @@ import {
   type ClosingState,
 } from './closings';
 import { getEffectiveSplits } from './correct';
-import { START_DAY_KEY } from '@apps/runway/constants';
+import { START_DAY_KEY } from './engineConstants';
 
 import {
   collectCardPaid,
@@ -32,7 +32,7 @@ import {
 } from './progress';
 
 /** What a paid mark took from the event's goal, never more than the payment came to less what Free to Spend fronted. */
-const getGoalPart = (entry: {
+export const getGoalPart = (entry: {
   amountCents: Cents;
   fromFreeCents: Cents;
   fromGoalCents: Cents;
@@ -66,6 +66,8 @@ export interface BalancesInput {
   closing?: ClosingState | null;
   /** At Link, what the account balances hold beyond (or short of) what the ledger counts, added to the money on hand so Free to Spend matches the banks. Zero when left out. */
   bankAdjustCents?: Cents;
+  /** At Link, what each linked card's bank says it holds back (`getBankOwedByCard`), in place of the ledger's figure for that card. Held at today's figure for earlier days too, since the ledger's own card sum is what the bank corrects; the money history's starting point leaves it out. */
+  bankOwedByCard?: Readonly<Record<string, Cents>>;
 }
 
 export interface Balances {
@@ -338,10 +340,12 @@ export function deriveBalances(input: BalancesInput): Balances {
     ...Object.keys(charged),
     ...Object.keys(cardPaid),
   ]);
+  const bankOwed = isCountingCards ? (input.bankOwedByCard ?? {}) : {};
   const reserveByCard = Object.fromEntries(
-    [...cardIds].map((id) => [
+    [...new Set([...cardIds, ...Object.keys(bankOwed)])].map((id) => [
       id,
-      (started.byItem[id] ?? 0) + (charged[id] ?? 0) - (cardPaid[id] ?? 0),
+      bankOwed[id] ??
+        (started.byItem[id] ?? 0) + (charged[id] ?? 0) - (cardPaid[id] ?? 0),
     ]),
   );
   const assignedToCardsCents = Object.values(reserveByCard).reduce(

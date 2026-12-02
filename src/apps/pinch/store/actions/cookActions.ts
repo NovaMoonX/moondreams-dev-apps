@@ -6,7 +6,6 @@ import {
   doc,
   getDocs,
   query,
-  runTransaction,
   setDoc,
   updateDoc,
   where,
@@ -17,22 +16,23 @@ import { db } from '@/lib/firebase/config';
 import { deleteFile, uploadFile } from '@/lib/firebase/storage';
 import type { RootState } from '@/store';
 import { generateUuid } from '@/utils';
-import {
-  getErrorMessage,
-  getStorageErrorMessage,
-} from '@/utils/errorUtils';
-import { compressImageForUse } from '@/utils/imageCompression';
+import { getErrorMessage, getStorageErrorMessage } from '@/utils/errorUtils';
+import { runHeldTransaction } from '@apps/pinch/store/actions/heldTransaction';
 import {
   COOK_BATCH_SIZE,
+  MAX_COOK_DURATION_HOURS,
+  MAX_COOK_PHOTOS,
   MAX_COOKED_SERVINGS,
   SOFT_MAX_COOKS_PER_RECIPE,
 } from '@apps/pinch/constants';
-import type { Cook } from '@apps/pinch/types';
+import type { Cook, CookStepTimes } from '@apps/pinch/types';
 import {
   getCookId,
   getCookPhotoPath,
+  getCookPhotoPaths,
   getMissingCookFields,
   isCookHistoryFull,
+  isValidCookDuration,
   isValidCookRating,
   isValidCookServings,
   mergePlannedCook,
@@ -43,6 +43,7 @@ const cookDoc = (uid: string, id: string) =>
 
 const BAD_SERVINGS = `Pick a number of servings above zero, up to ${MAX_COOKED_SERVINGS.toLocaleString('en-US')}.`;
 const BAD_TIME = 'Pick a time that has already passed.';
+const BAD_DURATION = `Pick how long it took, up to ${MAX_COOK_DURATION_HOURS} hours.`;
 const FULL = `A recipe's history holds up to ${SOFT_MAX_COOKS_PER_RECIPE} cooks. Delete an older one to make room.`;
 const OFFLINE_MESSAGE = 'Check your connection and try again.';
 const MINUTE_MS = 60_000;
@@ -86,6 +87,7 @@ interface AddCookInput {
   recipeId: string;
   servings: number;
   cookedAt: number;
+  durationSeconds: number | null;
 }
 
 export const addCook = createAsyncThunk<
@@ -95,11 +97,14 @@ export const addCook = createAsyncThunk<
 >(
   'pinch/cooks/add',
   async (
-    { uid, recipeId, servings, cookedAt },
+    { uid, recipeId, servings, cookedAt, durationSeconds },
     { getState, rejectWithValue },
   ) => {
     const problem = getAddProblem(getState(), recipeId, servings, cookedAt);
     if (problem !== null) return rejectWithValue(problem);
+    if (!isValidCookDuration(durationSeconds)) {
+      return rejectWithValue(BAD_DURATION);
+    }
 
     const now = Date.now();
     const cook: Cook = {
@@ -110,6 +115,9 @@ export const addCook = createAsyncThunk<
       cookedAt,
       rating: null,
       photoPath: null,
+      photoPaths: [],
+      durationSeconds,
+      stepTimes: null,
       createdAt: now,
       updatedAt: now,
     };
@@ -160,7 +168,7 @@ export const markPlannedCooked = createAsyncThunk<
     if (problem !== null) return rejectWithValue(problem);
 
     try {
-      const isNew = await runTransaction(db, async (transaction) => {
+      const isNew = await runHeldTransaction(uid, async (transaction) => {
         const ref = cookDoc(uid, id);
         const snapshot = await transaction.get(ref);
         const now = Date.now();
@@ -174,6 +182,9 @@ export const markPlannedCooked = createAsyncThunk<
             cookedAt,
             rating: null,
             photoPath: null,
+            photoPaths: [],
+            durationSeconds: null,
+            stepTimes: null,
             createdAt: now,
             updatedAt: now,
           },
@@ -226,7 +237,7 @@ export const markPlannedPlateCooked = createAsyncThunk<
     if (problem !== null) return rejectWithValue(problem);
 
     try {
-      const results = await runTransaction(db, async (transaction) => {
+      const results = await runHeldTransaction(uid, async (transaction) => {
         const targets = entries.map((entry) => {
           const id = getCookId(plannedMealId, entry.recipeId);
           return { entry, id, ref: cookDoc(uid, id) };
@@ -247,6 +258,9 @@ export const markPlannedPlateCooked = createAsyncThunk<
               cookedAt,
               rating: null,
               photoPath: null,
+              photoPaths: [],
+              durationSeconds: null,
+              stepTimes: null,
               createdAt: now,
               updatedAt: now,
             },
@@ -270,6 +284,8 @@ interface UpdateCookInput {
   id: string;
   servings: number;
   cookedAt: number;
+  /** Left out to keep what the cook already says. */
+  durationSeconds?: number | null;
 }
 
 export const updateCook = createAsyncThunk<
@@ -278,7 +294,10 @@ export const updateCook = createAsyncThunk<
   { state: RootState; rejectValue: string }
 >(
   'pinch/cooks/update',
-  async ({ uid, id, servings, cookedAt }, { getState, rejectWithValue }) => {
+  async (
+    { uid, id, servings, cookedAt, durationSeconds },
+    { getState, rejectWithValue },
+  ) => {
     const existing = getState().pinch.cooks.items.find(
       (cook) => cook.id === id,
     );
@@ -289,12 +308,19 @@ export const updateCook = createAsyncThunk<
     if (!Number.isFinite(cookedAt) || cookedAt > Date.now() + MINUTE_MS) {
       return rejectWithValue(BAD_TIME);
     }
+    if (
+      durationSeconds !== undefined &&
+      !isValidCookDuration(durationSeconds)
+    ) {
+      return rejectWithValue(BAD_DURATION);
+    }
 
     try {
       await updateDoc(cookDoc(uid, id), {
         ...getMissingCookFields(existing),
         servings,
         cookedAt,
+        ...(durationSeconds === undefined ? {} : { durationSeconds }),
         updatedAt: Date.now(),
       });
     } catch (error) {
@@ -331,9 +357,8 @@ export const removeCook = createAsyncThunk<
   RemoveCookInput,
   { state: RootState; rejectValue: string }
 >('pinch/cooks/remove', async ({ uid, id }, { getState, rejectWithValue }) => {
-  const photoPath = getState().pinch.cooks.items.find(
-    (cook) => cook.id === id,
-  )?.photoPath;
+  const existing = getState().pinch.cooks.items.find((cook) => cook.id === id);
+  const photoPaths = existing ? getCookPhotoPaths(existing) : [];
   try {
     await deleteDoc(cookDoc(uid, id));
   } catch (error) {
@@ -341,7 +366,7 @@ export const removeCook = createAsyncThunk<
       getWriteMessage(error, 'Unable to delete this cook.'),
     );
   }
-  await deletePhotos([photoPath]);
+  await deletePhotos(photoPaths);
 
   return id;
 });
@@ -356,41 +381,42 @@ export const removeCooks = createAsyncThunk<
   string[],
   RemoveCooksInput,
   { state: RootState; rejectValue: string }
->('pinch/cooks/removeMany', async ({ uid, ids }, { getState, rejectWithValue }) => {
-  const photoPaths = getState()
-    .pinch.cooks.items.filter((cook) => ids.includes(cook.id))
-    .map((cook) => cook.photoPath);
-  try {
-    const batch = writeBatch(db);
-    ids.forEach((id) => batch.delete(cookDoc(uid, id)));
-    await batch.commit();
-  } catch (error) {
-    return rejectWithValue(
-      getWriteMessage(error, 'Unable to delete these cooks.'),
-    );
-  }
-  await deletePhotos(photoPaths);
+>(
+  'pinch/cooks/removeMany',
+  async ({ uid, ids }, { getState, rejectWithValue }) => {
+    const photoPaths = getState()
+      .pinch.cooks.items.filter((cook) => ids.includes(cook.id))
+      .flatMap((cook) => getCookPhotoPaths(cook));
+    try {
+      const batch = writeBatch(db);
+      ids.forEach((id) => batch.delete(cookDoc(uid, id)));
+      await batch.commit();
+    } catch (error) {
+      return rejectWithValue(
+        getWriteMessage(error, 'Unable to delete these cooks.'),
+      );
+    }
+    await deletePhotos(photoPaths);
 
-  return ids;
-});
+    return ids;
+  },
+);
 
 interface SetCookReviewInput {
   uid: string;
   id: string;
-  /** A new rating, or null to take it off; leave out to keep it. */
-  rating?: number | null;
-  /** A new photo, or null to take it off; leave out to keep it. */
-  photoFile?: File | null;
+  /** A new rating, or null to take it off. */
+  rating: number | null;
 }
 
-/** How a cook turned out: its rating and its one photo, each written on its own as a field-scoped `updateDoc` that touches nothing else on the cook. A photo goes to Storage first under a new name and is cleaned up if the write fails; the one it replaces is deleted once the write has committed. */
+/** How a cook turned out, as a field-scoped `updateDoc` that touches nothing else on the cook. */
 export const setCookReview = createAsyncThunk<
   string,
   SetCookReviewInput,
   { state: RootState; rejectValue: string }
 >(
   'pinch/cooks/setReview',
-  async ({ uid, id, rating, photoFile }, { getState, rejectWithValue }) => {
+  async ({ uid, id, rating }, { getState, rejectWithValue }) => {
     const existing = getState().pinch.cooks.items.find(
       (cook) => cook.id === id,
     );
@@ -401,43 +427,127 @@ export const setCookReview = createAsyncThunk<
       return rejectWithValue('Pick between half a star and five stars.');
     }
 
-    const now = Date.now();
-    const newPath =
-      photoFile instanceof File ? getCookPhotoPath(uid, id, now) : null;
     try {
-      if (newPath !== null && photoFile) {
-        const resized = await compressImageForUse(photoFile, 'photo');
-        if (resized === null) {
-          return rejectWithValue(
-            "That picture couldn't be read. Try a JPG, PNG or WebP photo.",
-          );
-        }
-        await uploadFile(newPath, resized);
-      }
       await updateDoc(cookDoc(uid, id), {
         ...getMissingCookFields(existing),
-        ...(rating === undefined ? {} : { rating }),
-        ...(photoFile === undefined
-          ? {}
-          : { photoPath: newPath }),
-        updatedAt: now,
+        rating,
+        updatedAt: Date.now(),
       });
     } catch (error) {
-      if (newPath !== null) await deleteFile(newPath).catch(() => undefined);
       return rejectWithValue(
-        error instanceof FirebaseError && error.code.startsWith('storage/')
-          ? getStorageErrorMessage(error, "We couldn't save that picture.")
-          : getWriteMessage(error, "Unable to save how it turned out."),
+        getWriteMessage(error, 'Unable to save how it turned out.'),
       );
-    }
-
-    if (photoFile !== undefined && existing.photoPath) {
-      await deletePhotos([existing.photoPath]);
     }
 
     return id;
   },
 );
+
+interface SetCookTimingInput {
+  uid: string;
+  timings: {
+    id: string;
+    durationSeconds: number | null;
+    stepTimes: CookStepTimes;
+  }[];
+}
+
+/** What cooking mode timed, written onto the cooks its Finish recorded in one batch of field-scoped updates. */
+export const setCookTiming = createAsyncThunk<
+  string[],
+  SetCookTimingInput,
+  { state: RootState; rejectValue: string }
+>(
+  'pinch/cooks/setTiming',
+  async ({ uid, timings }, { getState, rejectWithValue }) => {
+    const items = getState().pinch.cooks.items;
+    const now = Date.now();
+    try {
+      const batch = writeBatch(db);
+      timings.forEach(({ id, durationSeconds, stepTimes }) => {
+        const existing = items.find((cook) => cook.id === id);
+        batch.update(cookDoc(uid, id), {
+          ...(existing ? getMissingCookFields(existing) : {}),
+          durationSeconds: isValidCookDuration(durationSeconds)
+            ? durationSeconds
+            : null,
+          stepTimes,
+          updatedAt: now,
+        });
+      });
+      await batch.commit();
+    } catch (error) {
+      return rejectWithValue(
+        getWriteMessage(error, 'Unable to save how long it took.'),
+      );
+    }
+    return timings.map(({ id }) => id);
+  },
+);
+
+const GONE_COOK = 'This cook is gone, so there is nothing to save.';
+
+/** Rewrites a cook's photo list inside a transaction, so photos added one after another never overwrite each other before the listener catches up. An older cook's single photo joins the list, and the deprecated field is cleared. */
+const writeCookPhotos = (
+  uid: string,
+  id: string,
+  change: (paths: string[]) => string[],
+) =>
+  runHeldTransaction(uid, async (transaction) => {
+    const ref = cookDoc(uid, id);
+    const snapshot = await transaction.get(ref);
+    if (!snapshot.exists()) throw new Error(GONE_COOK);
+    const existing = snapshot.data() as Partial<Cook>;
+    transaction.update(ref, {
+      ...getMissingCookFields(existing),
+      photoPath: null,
+      photoPaths: change(getCookPhotoPaths(existing)),
+      updatedAt: Date.now(),
+    });
+  });
+
+/** Saves one more photo of a cook (already shrunk on the device) and returns its path; at the cap, or when the write fails, the uploaded file is cleaned up and a readable message thrown. */
+export async function addCookPhoto(uid: string, id: string, file: File) {
+  const path = getCookPhotoPath(uid, id, Date.now());
+  try {
+    await uploadFile(path, file);
+    await writeCookPhotos(uid, id, (paths) => {
+      if (paths.length >= MAX_COOK_PHOTOS) {
+        throw new Error(`A cook holds up to ${MAX_COOK_PHOTOS} photos.`);
+      }
+      return [...paths, path];
+    });
+  } catch (error) {
+    await deleteFile(path).catch(() => undefined);
+    throw new Error(
+      error instanceof FirebaseError && error.code.startsWith('storage/')
+        ? getStorageErrorMessage(error, "We couldn't save that picture.")
+        : getWriteMessage(error, "We couldn't save that picture."),
+      { cause: error },
+    );
+  }
+  return path;
+}
+
+/** Takes one photo off a cook, then deletes the file once the write has committed. */
+export async function removeCookPhoto(uid: string, id: string, path: string) {
+  await writeCookPhotos(uid, id, (paths) =>
+    paths.filter((known) => known !== path),
+  );
+  await deletePhotos([path]);
+}
+
+/** Saves a new order for a cook's photos; the first is its cover. A path the cook no longer holds is dropped, and one missing from the order keeps its place at the end. */
+export async function reorderCookPhotos(
+  uid: string,
+  id: string,
+  order: string[],
+) {
+  await writeCookPhotos(uid, id, (paths) => [
+    ...order.filter((path) => paths.includes(path)),
+    ...paths.filter((path) => !order.includes(path)),
+  ]);
+}
 
 /** Reads the recipe's cooks from Firestore, since the store is empty while they load or after they fail to. A failure is the caller's to ignore: a cook whose recipe is gone is never read. */
 export async function deleteCooks(uid: string, recipeId: string) {
@@ -461,6 +571,6 @@ export async function deleteCooks(uid: string, recipeId: string) {
     }),
   );
   await deletePhotos(
-    docs.map((cook) => (cook.data() as Partial<Cook>).photoPath),
+    docs.flatMap((cook) => getCookPhotoPaths(cook.data() as Partial<Cook>)),
   );
 }

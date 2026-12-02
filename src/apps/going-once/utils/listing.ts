@@ -1,7 +1,7 @@
+import { formatTimeAgo } from '@/utils/formatUtils';
 import { formatCentsShort } from '@/utils/moneyUtils';
 import {
   CO_SELLER_DELETE_WINDOW_MS,
-  CONDITION_LABELS,
   DID_NOT_SELL_LABEL,
   NOT_LISTED_LABEL,
   SALE_PAGE_PATH,
@@ -52,37 +52,23 @@ export function formatAskingPrice(
   return askingPriceCents === 0 ? 'Free' : formatCentsShort(askingPriceCents);
 }
 
-/** The text a seller pastes into another listing: only what buyers already see on the public page. Never the floor price, notes, where it was bought, the store's link or a hidden original price. */
-export function listingText(
-  item: Pick<
-    Item,
-    | 'title'
-    | 'condition'
-    | 'askingPriceCents'
-    | 'description'
-    | 'brandModel'
-    | 'size'
-    | 'originalPriceCents'
-    | 'showOriginalPrice'
-  >,
-): string {
-  const price = formatAskingPrice(item.askingPriceCents);
-  const was =
-    item.showOriginalPrice && item.originalPriceCents !== null
-      ? `Was ${formatCentsShort(item.originalPriceCents)}`
-      : null;
-  const lines = [
-    getItemName(item),
-    [price, was].filter((part) => part !== null).join(' · '),
-    item.condition === null
-      ? ''
-      : `Condition: ${CONDITION_LABELS[item.condition]}`,
+/** "Was $400" when the seller shows the original price, otherwise `null`. */
+export function formatShownOriginalPrice(
+  item: Pick<Item, 'originalPriceCents' | 'showOriginalPrice'>,
+): string | null {
+  return item.showOriginalPrice && item.originalPriceCents !== null
+    ? `Was ${formatCentsShort(item.originalPriceCents)}`
+    : null;
+}
+
+/** "Brand or model: …" and "Size: …", for whichever the thing has. */
+export function getListingDetailLines(
+  item: Pick<Item, 'brandModel' | 'size'>,
+): string[] {
+  return [
     item.brandModel === null ? '' : `Brand or model: ${item.brandModel}`,
     item.size === null ? '' : `Size: ${item.size}`,
   ].filter((line) => line !== '');
-  return [lines.join('\n'), item.description?.trim() ?? '']
-    .filter((block) => block !== '')
-    .join('\n\n');
 }
 
 /** What a thing is called on screen before it has a name. */
@@ -107,9 +93,7 @@ export function canDeleteItem(
 
 /** "You added it 4 minutes ago", the sub-line under a co-seller's Delete thing. */
 export function formatAddedAgo(createdAt: number, now: number): string {
-  const minutes = Math.floor((now - createdAt) / 60_000);
-  if (minutes < 1) return 'You added it just now';
-  return `You added it ${minutes} ${minutes === 1 ? 'minute' : 'minutes'} ago`;
+  return `You added it ${formatTimeAgo(createdAt, now, true)}`;
 }
 
 const describeAsked = ({ count, isAtLeast }: AskedCount) => {

@@ -1,9 +1,14 @@
 import { combineReducers } from '@reduxjs/toolkit';
 
 import {
+  addedCalendarsReducer,
+  type AddedCalendarsState,
+} from './slices/addedCalendarsSlice';
+import {
   calendarSharesReducer,
   type CalendarSharesState,
 } from './slices/calendarSharesSlice';
+import { emailReducer, type EmailState } from './slices/emailSlice';
 import {
   membershipReducer,
   type MembershipState,
@@ -18,6 +23,8 @@ export interface AListState {
   viewings: ViewingsState;
   theatres: TheatresState;
   calendarShares: CalendarSharesState;
+  addedCalendars: AddedCalendarsState;
+  email: EmailState;
 }
 
 export const aListReducer = combineReducers({
@@ -26,6 +33,8 @@ export const aListReducer = combineReducers({
   viewings: viewingsReducer,
   theatres: theatresReducer,
   calendarShares: calendarSharesReducer,
+  addedCalendars: addedCalendarsReducer,
+  email: emailReducer,
 });
 
 export { type MembershipState } from './slices/membershipSlice';
@@ -33,3 +42,5 @@ export { type WatchlistState } from './slices/watchlistSlice';
 export { type ViewingsState } from './slices/viewingsSlice';
 export { type TheatresState } from './slices/theatresSlice';
 export { type CalendarSharesState } from './slices/calendarSharesSlice';
+export { type EmailState } from './slices/emailSlice';
+export { type AddedCalendarsState } from './slices/addedCalendarsSlice';

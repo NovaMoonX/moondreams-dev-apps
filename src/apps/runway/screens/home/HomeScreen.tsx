@@ -16,6 +16,7 @@ import DueBillsCard from '@apps/runway/components/DueBillsCard';
 import ReconnectLinkRows from '@apps/runway/components/ReconnectLinkRows';
 import HoldsPromptRow from '@apps/runway/components/HoldsPromptRow';
 import BankBackedRow from '@apps/runway/components/BankBackedRow';
+import EmailOverdueRow from '@apps/runway/components/EmailOverdueRow';
 import NeedsHomeDoor from '@apps/runway/components/NeedsHomeDoor';
 import LevelGate from '@apps/runway/components/LevelGate';
 import EnvelopeTile from '@apps/runway/components/EnvelopeTile';
@@ -32,7 +33,10 @@ import {
   HOME_WORDS,
   SPEND_WORDS,
 } from '@apps/runway/constants';
-import { selectCardsWithBankDue } from '@apps/runway/store/selectors/cardStatementSelectors';
+import {
+  selectBankDueByCard,
+  selectCardsWithBankDue,
+} from '@apps/runway/store/selectors/cardStatementSelectors';
 import { getDueCards } from '@apps/runway/engine/cards';
 import { todayAsUtcDate } from '@apps/runway/engine/dates';
 import DraftPickUpRow from '@apps/runway/components/DraftPickUpRow';
@@ -45,15 +49,17 @@ import { selectHomeMoves } from '@apps/runway/store/selectors/moveSelectors';
 import { selectLevel } from '@apps/runway/store/selectors/levelSelectors';
 import { getListedCards } from '@apps/runway/utils/cardText';
 import PurchaseForm from '@apps/runway/forms/PurchaseForm';
-import { selectBalances } from '@apps/runway/store/selectors/billCoverSelectors';
+import {
+  selectBalances,
+  selectHeadStart,
+} from '@apps/runway/store/selectors/billCoverSelectors';
 import { selectRangeSides } from '@apps/runway/store/selectors/lookaheadSelectors';
 import {
   selectHasIncome,
   selectEnvelopes,
   selectIsDaysLoaded,
-  selectIsMovesLoaded,
+  selectIsLedgerReady,
   selectIsPlanItemsLoaded,
-  selectIsRecordsReady,
   selectListedDays,
   selectPairedBy,
   selectRulesNeedingHome,
@@ -63,6 +69,7 @@ import { getHomeHorizonShort } from '@apps/runway/utils/lookaheadText';
 import { describePairedBy } from '@apps/runway/utils/fundingText';
 import { describeRangeBasis } from '@apps/runway/utils/rangeText';
 import { useDeferredLookahead } from '@apps/runway/useDeferredLookahead';
+import { useDueBillEntries } from '@apps/runway/hooks/useDueBillEntries';
 import { useDueCostRows } from '@apps/runway/hooks/useDueCostRows';
 import { useRunwayUrlState } from '@apps/runway/useRunwayUrlState';
 import { isTrackingLevel } from '@apps/runway/engine/level';
@@ -71,14 +78,16 @@ function HomeScreen() {
   const today = todayAsUtcDate(useNow(60_000));
   const isItemsLoaded = useAppSelector(selectIsPlanItemsLoaded);
   const isDaysLoaded = useAppSelector(selectIsDaysLoaded);
-  const isLedgerReady = useAppSelector(
-    (state) => selectIsMovesLoaded(state) && selectIsRecordsReady(state),
+  const isLedgerReady = useAppSelector(selectIsLedgerReady);
+  const hasHeadStart = useAppSelector(
+    (state) => selectHeadStart(state) !== null,
   );
   const isLoaded = isItemsLoaded && isDaysLoaded;
   const hasIncome = useAppSelector((state) => selectHasIncome(state, today));
   const balances = useAppSelector(selectBalances);
   const lookahead = useDeferredLookahead(today, isLedgerReady);
   const dueCosts = useDueCostRows(lookahead, today);
+  const dueBills = useDueBillEntries(lookahead, today);
   const { checks } = useAutoChecks();
   const rangeSides = useAppSelector((state) => selectRangeSides(state, today));
   const stance = useAppSelector(selectStance);
@@ -86,7 +95,10 @@ function HomeScreen() {
   const pairedBy = useAppSelector((state) => selectPairedBy(state, today));
   const { open } = useAppSelector((state) => selectListedDays(state, today));
   const bankDueCards = useAppSelector(selectCardsWithBankDue);
-  const homeMoves = useAppSelector((state) => selectHomeMoves(state, today));
+  const bankDue = useAppSelector(selectBankDueByCard);
+  const homeMoves = useAppSelector((state) =>
+    selectIsLedgerReady(state) ? selectHomeMoves(state, today) : null,
+  );
   const isTrack = useAppSelector((state) =>
     isTrackingLevel(selectLevel(state)),
   );
@@ -107,7 +119,7 @@ function HomeScreen() {
     return <p className='text-muted-foreground text-sm'>Getting your plan.</p>;
   }
 
-  if (hasIncome && !isLedgerReady) {
+  if (hasIncome && !isLedgerReady && !hasHeadStart) {
     return <p className='text-muted-foreground text-sm'>Getting your plan.</p>;
   }
 
@@ -130,17 +142,20 @@ function HomeScreen() {
   const hasMoney = ({ item }: (typeof envelopes)[number]) =>
     (balances.assignedByItem[item.id] ?? 0) !== 0;
   const shown = orderHomeTiles(envelopes, pins, hasMoney, HOME_TILE_COUNT);
-  const dueCards = isTrack
-    ? getDueCards(
-        getListedCards(bankDueCards, balances.reserveByCard),
-        balances.reserveByCard,
-        moves,
-        today,
-        CARD_DUE_WARN_DAYS,
-        startDate,
-      )
-    : [];
+  const dueCards =
+    isTrack && isLedgerReady
+      ? getDueCards(
+          getListedCards(bankDueCards, balances.reserveByCard),
+          balances.reserveByCard,
+          moves,
+          today,
+          CARD_DUE_WARN_DAYS,
+          startDate,
+          bankDue,
+        )
+      : [];
   const hasRanges = rangeSides.income || rangeSides.expense;
+  const isSettled = isLedgerReady && lookahead !== null;
   const hasWarnings =
     dueCards.length > 0 ||
     homeMoves !== null ||
@@ -153,7 +168,7 @@ function HomeScreen() {
   const isQuietSlotHeld =
     lookahead === null ||
     hasWarnings ||
-    lookahead.due.length > 0 ||
+    dueBills.length > 0 ||
     dueCosts.length > 0 ||
     checks.length > 0;
   const hasRulesRow = isLink && rulesNeedingHome.length > 0 && !isQuietSlotHeld;
@@ -179,28 +194,33 @@ function HomeScreen() {
           onOpen={() => openView('freeToSpend')}
         />
       </div>
-      <ReconnectLinkRows />
       <BankBackedRow />
-      <HoldsPromptRow />
-      <LevelGate level='track'>
-        <NeedsHomeDoor />
-      </LevelGate>
-      <DueBillsCard lookahead={lookahead} today={today} overflow='door' />
-      {!isAddingPurchase && (
-        <DraftPickUpRow
-          isTrack={isTrack}
-          onPickUpPurchase={() => setIsAddingPurchase(true)}
-        />
+      {isLedgerReady && (
+        <>
+          <ReconnectLinkRows />
+          <HoldsPromptRow />
+          {!hasWarnings && <EmailOverdueRow />}
+          <LevelGate level='track'>
+            <NeedsHomeDoor />
+          </LevelGate>
+          <DueBillsCard lookahead={lookahead} today={today} overflow='door' />
+          {!isAddingPurchase && (
+            <DraftPickUpRow
+              isTrack={isTrack}
+              onPickUpPurchase={() => setIsAddingPurchase(true)}
+            />
+          )}
+          {hasRulesRow && <RulesNeedHomeRow rules={rulesNeedingHome} />}
+          <PrioritiesNudge
+            isHeldBack={isQuietSlotHeld || hasRulesRow}
+            otherwise={<HorizonNudge otherwise={<TrackInviteCard />} />}
+          />
+          <LevelGate level='track'>
+            <HomeCards today={today} />
+          </LevelGate>
+        </>
       )}
-      {hasRulesRow && <RulesNeedHomeRow rules={rulesNeedingHome} />}
-      <PrioritiesNudge
-        isHeldBack={isQuietSlotHeld || hasRulesRow}
-        otherwise={<HorizonNudge otherwise={<TrackInviteCard />} />}
-      />
-      <LevelGate level='track'>
-        <HomeCards today={today} />
-      </LevelGate>
-      {envelopes.length > 0 && (
+      {isSettled && envelopes.length > 0 && (
         <div className='space-y-2'>
           <SectionHeader
             title={HOME_WORDS.envelopes}
@@ -260,7 +280,7 @@ function HomeScreen() {
           </div>
         </FormSheet>
       )}
-      {nextDay && (
+      {isSettled && nextDay && (
         <div className='space-y-2'>
           <SectionHeader title={HOME_WORDS.nextIncome} />
           <ul className='border-border divide-border bg-card divide-y rounded-2xl border'>
@@ -271,7 +291,7 @@ function HomeScreen() {
           </ul>
         </div>
       )}
-      {envelopes.length > 0 && (
+      {isSettled && envelopes.length > 0 && (
         <LevelGate level='track'>
           <FloatingAction
             label={SPEND_WORDS.newPurchase}

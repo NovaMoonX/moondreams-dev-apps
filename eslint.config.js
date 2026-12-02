@@ -24,6 +24,11 @@ export default defineConfig([
         {
           paths: [
             {
+              name: 'rrule',
+              message:
+                "'rrule' is the check:repeat-rule oracle only: nothing under src/ or functions/ imports it. Use '@/utils/repeatRule'.",
+            },
+            {
               name: '@moondreamsdev/dreamer-ui/components',
               importNames: ['Callout'],
               message:
@@ -34,6 +39,12 @@ export default defineConfig([
               importNames: ['Checkbox'],
               message:
                 "Use '@/components/AppCheckbox': it takes the app theme's shape, weight and accent, keeps its tick readable in dark mode and has a 40px target.",
+            },
+            {
+              name: '@moondreamsdev/dreamer-ui/components',
+              importNames: ['Select'],
+              message:
+                "Use '@/components/AppSelect': Select's list is cut off inside a drawer, modal or any scroll box, and AppSelect floats it over the page and opens it upward when there is more room above.",
             },
             {
               name: '@moondreamsdev/dreamer-ui/components',
@@ -53,7 +64,7 @@ export default defineConfig([
         },
         {
           selector:
-            "CallExpression[callee.property.name=/^(replaceState|pushState)$/] > ObjectExpression > Property > Literal[value=true]",
+            'CallExpression[callee.property.name=/^(replaceState|pushState)$/] > ObjectExpression > Property > Literal[value=true]',
           message:
             "Mark a Back step with markHistoryStep/isHistoryStep ('@/hooks/useBackHistory'): history.state outlives a reload, so a `true` mark from an earlier load pops onto the old page and loads the app again.",
         },
@@ -65,7 +76,11 @@ export default defineConfig([
     rules: { 'no-restricted-syntax': 'off' },
   },
   {
-    files: ['src/components/Drawer.tsx'],
+    files: ['src/components/Drawer.tsx', 'src/components/AppSelect.tsx'],
+    rules: { 'no-restricted-imports': 'off' },
+  },
+  {
+    files: ['scripts/checks/repeatRule.ts'],
     rules: { 'no-restricted-imports': 'off' },
   },
   {

@@ -15,7 +15,7 @@ import { useToast } from '@moondreamsdev/dreamer-ui/hooks';
 
 import ActionGroup from '@/components/ActionGroup';
 import ActionRow from '@/components/ActionRow';
-import BackLink from '@/components/BackLink';
+import BackHeading from '@/components/BackHeading';
 import FormSheet from '@/components/FormSheet';
 import InlineNotice from '@/components/InlineNotice';
 import {
@@ -128,6 +128,7 @@ import {
   type ItemPayload,
 } from '@apps/runway/utils/changeText';
 import { getHorizonStatus } from '@apps/runway/utils/horizonText';
+import { UNDO_WINDOW_MS } from '@/lib/undo';
 
 interface HorizonSheetProps {
   itemId: string;
@@ -164,6 +165,19 @@ function HorizonSheet({
   );
   const purchases = useAppSelector(selectSpendPurchases);
   const comingDays = useAppSelector((state) => selectComingDays(state, today));
+  const openDays = useAppSelector((state) => state.runway.days);
+  const comingPuts = comingDays.flatMap(({ dayKey, on }) => {
+    const cents = openDays.find(({ id }) => id === dayKey)?.override
+      .horizonCents?.[itemId];
+    return cents !== undefined && cents > 0
+      ? [
+          HORIZON_WORDS.putPayComingPart(
+            formatCents(cents),
+            formatDateOrdinalUTC(on),
+          ),
+        ]
+      : [];
+  });
   const { isHidden } = useValuesHidden();
   const { showOnPlan } = useRunwayUrlState();
   const [isTakingFromPays, setIsTakingFromPays] = useState(false);
@@ -324,14 +338,16 @@ function HorizonSheet({
   }, [viewKey]);
   const payments = costPayments[itemId] ?? [];
   const getPaid = (costId: string) => {
-    const latest = payments
-      .flatMap((payment) =>
-        payment.costId === costId && payment.paid ? [payment.paid] : [],
-      )
-      .reduce<CostPaidEntry | null>(
-        (best, entry) => (best && best.paidOn >= entry.paidOn ? best : entry),
-        null,
-      );
+    const paidEntries = payments.flatMap((payment) =>
+      payment.costId === costId && payment.paid ? [payment.paid] : [],
+    );
+    const parts = paidEntries.filter(({ isPart }) => isPart);
+    const isOnce =
+      horizon.costs.find(({ id }) => id === costId)?.schedule.kind === 'once';
+    const latest = paidEntries.reduce<CostPaidEntry | null>(
+      (best, entry) => (best && best.paidOn >= entry.paidOn ? best : entry),
+      null,
+    );
     if (!latest) return null;
     const entry =
       latest.mark === 'purchase'
@@ -345,15 +361,27 @@ function HorizonSheet({
       (payment) => payment.costId === costId && payment.paid === null,
     );
     const paidOn = formatDateOrdinalUTC(entry.paidOn);
+    const partsCents = parts.reduce((sum, part) => sum + part.amountCents, 0);
+    const amountCents =
+      isOnce && parts.length > 0
+        ? paidEntries.reduce((sum, paid) => sum + paid.amountCents, 0)
+        : entry.amountCents;
     const getLine = () => {
       if (latest.mark === 'outside')
         return COST_PAID_WORDS.paidOutsideRow(paidOn);
+      if (!isSettled && parts.length > 0)
+        return COST_PAID_WORDS.partsRow(formatCents(partsCents));
       // A settled row's figure is already what it came to.
       return isSettled
         ? COST_PAID_WORDS.paidHead(paidOn)
         : COST_PAID_WORDS.paidRow(paidOn, formatCents(entry.amountCents));
     };
-    return { line: getLine(), amountCents: entry.amountCents, isSettled };
+    return {
+      line: getLine(),
+      amountCents,
+      isSettled,
+      isPartial: !isSettled && parts.length > 0 && latest.mark !== 'outside',
+    };
   };
   const outsideToMark = horizon.costs.flatMap((cost) => {
     const payment = payments.find(
@@ -439,6 +467,7 @@ function HorizonSheet({
       addToast({
         title: mask(HORIZON_END_WORDS.releasedAmount(money, horizon.name)),
         type: 'success',
+        duration: UNDO_WINDOW_MS,
         action: {
           label: HORIZON_END_WORDS.undo,
           onClick: () => {
@@ -707,6 +736,7 @@ function HorizonSheet({
         itemPriority={horizon.priority}
         happensOn={horizon.happensOn}
         cost={openCost}
+        isDayKept={(paid ?? []).some(({ costId }) => costId === openCost.id)}
         takenNames={horizon.costs
           .filter(({ id }) => id !== openCost.id)
           .map(({ name }) => name)}
@@ -783,12 +813,10 @@ function HorizonSheet({
         />
       ) : view === 'history' ? (
         <div className='flex flex-1 flex-col gap-4'>
-          <div className='flex items-center gap-1'>
-            <BackLink isChevronOnly onBack={() => setView('main')} />
-            <p className='min-w-0 text-2xl font-semibold'>
-              {ITEM_VIEW_WORDS.historyTitle}
-            </p>
-          </div>
+          <BackHeading
+            onBack={() => setView('main')}
+            title={ITEM_VIEW_WORDS.historyTitle}
+          />
           <ItemHistoryView itemId={itemId} />
         </div>
       ) : openCost && costEdit !== null && costEdit !== 'form' ? (
@@ -985,15 +1013,19 @@ function HorizonSheet({
               label={HORIZON_WORDS.left}
               figure={formatCents(figures.leftCents)}
               fact={
-                figures.setAsideCents === 0 && !isHidden
-                  ? null
-                  : HORIZON_WORDS.leftFact(
-                      formatCents(figures.setAsideCents),
-                      formatCents(figures.spentCents),
-                      figures.fromFreeCents > 0 || isHidden
-                        ? formatCents(figures.fromFreeCents)
-                        : null,
-                    )
+                [
+                  figures.setAsideCents === 0 && !isHidden
+                    ? null
+                    : HORIZON_WORDS.leftFact(
+                        formatCents(figures.setAsideCents),
+                        formatCents(figures.spentCents),
+                      ),
+                  comingPuts.length > 0
+                    ? HORIZON_WORDS.putPayFact(comingPuts.join(', '))
+                    : null,
+                ]
+                  .filter((part) => part !== null)
+                  .join(' \u00B7 ') || null
               }
             />
           )}

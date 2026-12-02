@@ -4,7 +4,7 @@ import {
   CLOSING_VERSION,
   RECENT_DAYS_WINDOW,
   START_DAY_KEY,
-} from '@apps/runway/constants';
+} from './engineConstants';
 import type {
   Cents,
   ClosingSealed,
@@ -597,6 +597,8 @@ export function encodeClosing(state: ClosingState): ClosingSealed {
             entry.moveId,
             entry.fromGoalCents,
             entry.goalId,
+            entry.isPart,
+            entry.closesParts,
           ],
         ),
       ]),
@@ -697,6 +699,8 @@ export function decodeClosing(
             moveId,
             fromGoalCents,
             goalId,
+            isPart,
+            closesParts,
           ]) => ({
             moveId,
             costId,
@@ -708,6 +712,8 @@ export function decodeClosing(
             purchaseId,
             fromGoalCents: fromGoalCents ?? 0,
             goalId: goalId ?? null,
+            isPart: isPart ?? false,
+            closesParts: closesParts ?? false,
           }),
         ),
       ]),

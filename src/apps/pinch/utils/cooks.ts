@@ -1,4 +1,3 @@
-import type { DevicePushState } from '@/lib/notifications/devicePush';
 import { toDateInputValue } from '@/utils/dateInputUtils';
 import {
   ALERT_REPEAT_MS,
@@ -6,6 +5,7 @@ import {
   KITCHEN_TIMER_NAME,
   MAX_ALERT_REPEATS,
   MAX_COOK_TIMERS,
+  MAX_COOK_DURATION_HOURS,
   MAX_COOKED_SERVINGS,
   MAX_KITCHEN_TIMER_NAME,
   MAX_KITCHEN_TIMER_SECONDS,
@@ -72,7 +72,7 @@ export const getCookSummaries = (cooks: Cook[]) => {
       lastCookedAt: Math.max(known?.lastCookedAt ?? -Infinity, cook.cookedAt),
       ratedCount: (known?.ratedCount ?? 0) + (cook.rating == null ? 0 : 1),
       ratingTotal: (known?.ratingTotal ?? 0) + (cook.rating ?? 0),
-      photoCount: (known?.photoCount ?? 0) + (cook.photoPath ? 1 : 0),
+      photoCount: (known?.photoCount ?? 0) + getCookPhotoPaths(cook).length,
     });
     return summaries;
   }, new Map<string, CookSummary>());
@@ -126,12 +126,34 @@ export const mergePlannedCook = (existing: Cook | null, incoming: Cook) =>
     ? { isNew: true, cook: incoming }
     : { isNew: false, cook: existing };
 
-/** The rules want every key on the merged document, so an edit writes back the one an older cook lacks. */
-export const getMissingCookFields = (existing: object) => ({
+/** A cook's photos, cover first; a cook from before `photoPaths` has its single `photoPath` as a one-item list. */
+export const getCookPhotoPaths = (
+  cook: Partial<Pick<Cook, 'photoPath' | 'photoPaths'>>,
+): string[] => {
+  if (Array.isArray(cook.photoPaths) && cook.photoPaths.length > 0) {
+    return cook.photoPaths;
+  }
+  return cook.photoPath ? [cook.photoPath] : [];
+};
+
+/** Every key a cook now carries, filled in for an older cook on its next write; an older cook's one photo becomes its list. */
+export const getMissingCookFields = (existing: Partial<Cook>) => ({
   ...('plannedMealId' in existing ? {} : { plannedMealId: null }),
   ...('rating' in existing ? {} : { rating: null }),
   ...('photoPath' in existing ? {} : { photoPath: null }),
+  ...('photoPaths' in existing
+    ? {}
+    : { photoPaths: getCookPhotoPaths(existing) }),
+  ...('durationSeconds' in existing ? {} : { durationSeconds: null }),
+  ...('stepTimes' in existing ? {} : { stepTimes: null }),
 });
+
+/** How long a cook took, in whole seconds above zero and under the cap, or null for not known. */
+export const isValidCookDuration = (seconds: number | null) =>
+  seconds === null ||
+  (Number.isInteger(seconds) &&
+    seconds > 0 &&
+    seconds <= MAX_COOK_DURATION_HOURS * 3_600 + 59 * 60);
 
 /** A rating the person can give: half a star to five, in half steps. */
 export const isValidCookRating = (rating: number) =>
@@ -140,7 +162,7 @@ export const isValidCookRating = (rating: number) =>
   rating <= 5 &&
   Number.isInteger(rating / COOK_RATING_STEP);
 
-/** The average of the ratings given, to one decimal, or null before any; and how many cooks have a photo. */
+/** The average of the ratings given, to one decimal, or null before any. */
 export const getRatingAverage = (summary: {
   ratedCount: number;
   ratingTotal: number;
@@ -169,11 +191,12 @@ export const getCookStartServings = (
     Math.max(recipeServings > 0 ? recipeServings : 1, plannedServings ?? 0),
   );
 
-/** Where one recipe of a cooking session is: the step on screen, its servings and what has been ticked as got out. */
+/** Where one recipe of a cooking session is: the step on screen, its servings, what has been ticked as got out and, apart from that, what the person has added while cooking a step, keyed `${stepIndex}:${lineId}` so a line used in two steps is ticked in each. */
 export interface PlateCookState {
   stepIndex: number;
   servings: number;
   gotOut: Record<string, boolean>;
+  added: Record<string, boolean>;
 }
 
 /** The recipes a planned plate cooks together: each one with steps among `cookRecipeIds`, once, in plate order, with the servings its items plan for tonight. */
@@ -221,6 +244,7 @@ export const getPlateStart = (
         stepIndex: 0,
         servings: getCookStartServings(recipeServings, plannedServings),
         gotOut: {},
+        added: {},
       },
     ]),
   );
@@ -288,17 +312,6 @@ export const needsTimerPush = (
   now: number,
 ): timer is Extract<PushClock, { status: 'running' }> =>
   timer.status === 'running' && timer.endsAt > now;
-
-export type TimerBuzzOffer = 'none' | 'ask' | 'blocked' | 'unsupported';
-
-/** What the timer view offers about a push for when the screen is off: nothing while this device's state is unread or once it can be reached with timer pushes on, else a way in, whose sheet says what stands in the way when the browser can't do it. */
-export const getTimerBuzzOffer = (
-  device: DevicePushState | null,
-  isTimersOn: boolean,
-): TimerBuzzOffer => {
-  if (device === null || (device === 'on' && isTimersOn)) return 'none';
-  return device === 'blocked' || device === 'unsupported' ? device : 'ask';
-};
 
 /** Running and paused timers count against the session's cap; a finished one waits for Dismiss and doesn't. */
 export const countLiveTimers = (timers: { status: string }[]) =>
@@ -606,6 +619,33 @@ export const stepCookServings = (current: number, direction: 1 | -1) => {
   }
   const next = Math.ceil(current) - 1;
   return next >= 1 ? next : MIN_COOK_SERVINGS;
+};
+
+/** The servings a spoken change asks for, before any limit: a number or a multiple rounds to a half, and servings added or taken away move as the stepper does. */
+export const getSpokenServings = (
+  current: number,
+  change:
+    | { kind: 'TO'; servings: number }
+    | { kind: 'BY'; delta: number }
+    | { kind: 'TIMES'; factor: number },
+) => {
+  if (change.kind === 'TO') return Math.round(change.servings * 2) / 2;
+  if (change.kind === 'TIMES') {
+    return Math.max(
+      MIN_COOK_SERVINGS,
+      Math.round(current * change.factor * 2) / 2,
+    );
+  }
+  const reached = current + change.delta;
+  const isPastEnd =
+    reached >= MAX_COOKED_SERVINGS + 1 ||
+    (reached < MIN_COOK_SERVINGS && Math.abs(change.delta) > 1);
+  if (isPastEnd) return reached;
+  const direction = change.delta > 0 ? 1 : -1;
+  return Array.from({ length: Math.abs(change.delta) }).reduce<number>(
+    (servings) => stepCookServings(servings, direction),
+    current,
+  );
 };
 
 const TRAILING_LITTLE_WORDS = new Set([

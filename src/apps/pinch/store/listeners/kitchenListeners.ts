@@ -1,7 +1,9 @@
 import {
   collection,
   doc,
+  limit,
   onSnapshot,
+  orderBy,
   query,
   where,
   type Unsubscribe,
@@ -19,6 +21,7 @@ import type {
   Meal,
   Package,
   PinchSettings,
+  PinchOutsideChange,
   PinchShare,
   PlannedMeal,
   Product,
@@ -86,6 +89,17 @@ export function startProductsListener(
   );
 }
 
+/** Lines saved before a field existed read it as null, as every reader expects. */
+export const readRecipe = (recipe: Recipe): Recipe => ({
+  ...recipe,
+  ingredients: recipe.ingredients.map((line) => ({
+    ...line,
+    adaptedFrom: line.adaptedFrom ?? null,
+    freeText: line.freeText ?? null,
+    amountText: line.amountText ?? null,
+  })),
+});
+
 export function startRecipesListener(
   uid: string,
   onChange: (recipes: Recipe[]) => void,
@@ -94,7 +108,9 @@ export function startRecipesListener(
   return onSnapshot(
     kitchenCollection(uid, 'recipes'),
     (snapshot) =>
-      onChange(snapshot.docs.map((document) => document.data() as Recipe)),
+      onChange(
+        snapshot.docs.map((document) => readRecipe(document.data() as Recipe)),
+      ),
     onError,
   );
 }
@@ -134,7 +150,15 @@ export function startShoppingListener(
     kitchenCollection(uid, 'shoppingItems'),
     (snapshot) =>
       onChange(
-        snapshot.docs.map((document) => document.data() as ShoppingItem),
+        snapshot.docs.map((document) => {
+          const item = document.data() as ShoppingItem;
+          return {
+            ...item,
+            amountText: item.amountText ?? null,
+            freeText: item.freeText ?? null,
+            shopSection: item.shopSection ?? null,
+          };
+        }),
       ),
     onError,
   );
@@ -283,6 +307,28 @@ export function startSharesListener(
     ),
     (snapshot) =>
       onChange(snapshot.docs.map((document) => document.data() as PinchShare)),
+    onError,
+  );
+}
+
+/** What outside assistants changed in the last 30 days, newest first; the server writes it and only this person reads it. */
+export function startOutsideChangesListener(
+  uid: string,
+  since: number,
+  onChange: (changes: PinchOutsideChange[]) => void,
+  onError: (error: Error) => void,
+): Unsubscribe {
+  return onSnapshot(
+    query(
+      kitchenCollection(uid, 'outsideChanges'),
+      where('createdAt', '>', since),
+      orderBy('createdAt', 'desc'),
+      limit(50),
+    ),
+    (snapshot) =>
+      onChange(
+        snapshot.docs.map((document) => document.data() as PinchOutsideChange),
+      ),
     onError,
   );
 }

@@ -16,6 +16,7 @@ import {
   formatCents,
   parseMoneyToCents,
 } from '@/utils/moneyUtils';
+import HorizonFromPayView from '@apps/runway/components/HorizonFromPayView';
 import { MaskedText } from '@apps/runway/components/MaskedText';
 import {
   ActionSection,
@@ -36,13 +37,16 @@ import {
 } from '@apps/runway/store/actions/transferActions';
 import { selectBalances } from '@apps/runway/store/selectors/billCoverSelectors';
 import {
+  selectComingDays,
   selectEnvelopes,
   selectGoals,
 } from '@apps/runway/store/selectors/runwaySelectors';
 import { isOfflineFailure } from '@apps/runway/utils/offlineText';
+import { UNDO_WINDOW_MS } from '@/lib/undo';
 
 const FREE = 'free';
 const OUTSIDE = 'outside';
+const PAY = 'pay';
 
 interface PutTowardViewProps {
   itemId: string;
@@ -69,6 +73,7 @@ function PutTowardView({
   const balances = useAppSelector(selectBalances);
   const envelopes = useAppSelector((state) => selectEnvelopes(state, today));
   const goals = useAppSelector((state) => selectGoals(state, today));
+  const comingDays = useAppSelector((state) => selectComingDays(state, today));
   const emojiOf = useLiveEmojiResolver();
   const [moveId] = useState(newTransferMoveId);
   const [amount, setAmount] = useState(() =>
@@ -96,6 +101,9 @@ function PutTowardView({
   const options: PillOption<string>[] = [
     { value: FREE, label: MOVE_WORDS.freeToSpend },
     { value: OUTSIDE, label: HORIZON_WORDS.putMoreOutside },
+    ...(comingDays.length > 0
+      ? [{ value: PAY, label: HORIZON_WORDS.putMoreFromPay }]
+      : []),
     ...places.map(({ id, name: placeName, emoji }) => ({
       value: id,
       label: placeName,
@@ -136,6 +144,19 @@ function PutTowardView({
   };
   const blocker = getBlocker();
 
+  if (pick === PAY) {
+    return (
+      <HorizonFromPayView
+        itemId={itemId}
+        name={name}
+        days={comingDays}
+        initialCents={cents}
+        onBack={() => setPick(null)}
+        onDone={onBack}
+      />
+    );
+  }
+
   const put = async () => {
     if (
       isSavingRef.current ||
@@ -173,6 +194,7 @@ function PutTowardView({
       addToast({
         title: mask(HORIZON_WORDS.putMoreDone(money, name)),
         type: 'success',
+        duration: UNDO_WINDOW_MS,
         action: {
           label: MOVE_WORDS.undo,
           onClick: () =>

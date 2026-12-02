@@ -65,6 +65,7 @@ const transaction = (
   merchantLogo: null,
   bankName: null,
   category,
+  isKnownBusiness: false,
   isPending: false,
   ...extra,
 });
@@ -148,12 +149,20 @@ const statementFor = (providerAccountId: string): NormalizedCardStatement => ({
 
 /** A bank that answers without a network, for the Functions emulator when no provider keys are set. Emulators only. */
 export const standInProvider: BankDataProvider = {
-  createLinkSession: async () => ({ linkToken: STAND_IN_LINK_TOKEN }),
+  createLinkSession: async () => ({
+    linkToken: STAND_IN_LINK_TOKEN,
+    isCardConsentUnsupported: false,
+  }),
   exchange: async () => ({
     credential: 'stand-in',
     providerItemId: `stand-in-${randomUUID()}`,
   }),
-  getInstitution: async () => ({ name: 'Chase', logo: null }),
+  getInstitution: async () => ({
+    id: 'ins_stand_in',
+    name: 'Chase',
+    logo: null,
+    domain: 'chase.com',
+  }),
   listAccounts: async () => ACCOUNTS,
   listCardStatements: async () => ({
     kind: 'ok',

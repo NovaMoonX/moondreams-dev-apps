@@ -10,6 +10,7 @@ interface ShoppingRowProps {
   name: string;
   amountText: string | null;
   forText: string | null;
+  notesText: string | null;
   isChecked: boolean;
   onToggle: (id: string, isChecked: boolean) => void;
   onOpen: (id: string) => void;
@@ -21,6 +22,7 @@ function ShoppingRow({
   name,
   amountText,
   forText,
+  notesText,
   isChecked,
   onToggle,
   onOpen,
@@ -50,7 +52,14 @@ function ShoppingRow({
                 <span className='whitespace-nowrap'>{amountText}</span>
               )}
               {forText &&
-                (amountText ? `\u00a0·\u00a0for ${forText}` : `For ${forText}`)}
+                (amountText
+                  ? `\u00a0·\u00a0${forText}`
+                  : forText.charAt(0).toUpperCase() + forText.slice(1))}
+            </span>
+          )}
+          {notesText && (
+            <span className='text-muted-foreground line-clamp-2 text-xs'>
+              {notesText}
             </span>
           )}
         </span>

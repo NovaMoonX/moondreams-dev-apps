@@ -246,6 +246,9 @@ function PairingsEditor({
     const goal = goals.find((entry) => entry.item.id === id);
     if (goal && !isSavingFor(goal.version.payload))
       return PAIRING_STOP_WORDS.notSaving;
+    const envelope = envelopes.find((entry) => entry.item.id === id);
+    if (envelope?.version.payload.funding.cadence.kind === 'none')
+      return PAIRING_STOP_WORDS.paused;
     return null;
   };
   const lockedIds = new Set(locked.map((pairing) => pairing.targetItemId));

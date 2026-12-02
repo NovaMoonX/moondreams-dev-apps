@@ -37,11 +37,28 @@ import GroupTotalHelp from '@apps/runway/components/GroupTotalHelp';
 import GroupHeading from '@apps/runway/components/GroupHeading';
 import {
   useGroupFigures,
+  useNotBegunIds,
   usePlanTotals,
 } from '@apps/runway/hooks/useGroupFigures';
 import { todayAsUtcDate } from '@apps/runway/engine/dates';
+import { listComingChanges } from '@apps/runway/engine/horizonLinks';
+import { selectAllCards } from '@apps/runway/store/selectors/runwaySelectors';
+import { getCardNamer } from '@apps/runway/utils/cardText';
+import {
+  describeComingHeadline,
+  toPlanChange,
+} from '@apps/runway/utils/comingChangeText';
+import type { BillPayment } from '@apps/runway/engine/demands';
+import { toMonthlyRange } from '@apps/runway/engine/groups';
+import { effectiveStance, pick } from '@apps/runway/engine/stance';
+import type { BillSealed, Stance } from '@apps/runway/types';
 import BillForm from '@apps/runway/forms/BillForm';
-import { describePlanTotal, isUndatedBill } from '@apps/runway/utils/billText';
+import {
+  describePlanTotal,
+  getBillStartsOn,
+  isUndatedBill,
+} from '@apps/runway/utils/billText';
+import { useDueBillEntries } from '@apps/runway/hooks/useDueBillEntries';
 import { useDueCostRows } from '@apps/runway/hooks/useDueCostRows';
 import { useRunwayUrlState } from '@apps/runway/useRunwayUrlState';
 import GroupSheet from '@apps/runway/forms/GroupSheet';
@@ -59,6 +76,26 @@ const ROWS_PER_CHUNK = 12;
 const TIP_MIN_ROWS = 3;
 const ESTIMATED_ROW_HEIGHT = 69;
 
+/** The figure a bill's row leads with (a usual month, or the payment when it has no regular beat), so rows sort by what they show. */
+const getRowFigureCents = (
+  bill: BillSealed,
+  payment: BillPayment | null,
+  stance: Stance,
+) => {
+  const cents =
+    payment && !payment.paid
+      ? payment.totalCents
+      : pick(
+          effectiveStance(stance, bill.stanceOverride),
+          bill.amount,
+          'expense',
+        );
+  return (
+    toMonthlyRange({ lowCents: cents, highCents: cents }, bill.timing.schedule)
+      ?.highCents ?? cents
+  );
+};
+
 function BillsScreen() {
   const today = todayAsUtcDate(useNow(60_000));
   const isLoaded = useAppSelector(
@@ -70,12 +107,40 @@ function BillsScreen() {
   const bills = useAppSelector((state) => selectBills(state, today));
   const lookahead = useDeferredLookahead(today, isLoaded);
   const dueCosts = useDueCostRows(lookahead, today);
+  const dueBills = useDueBillEntries(lookahead, today);
   const { checks } = useAutoChecks();
-  const hasDue =
-    (lookahead?.due.length ?? 0) + dueCosts.length + checks.length > 0;
+  const hasDue = dueBills.length + dueCosts.length + checks.length > 0;
   const groups = useAppSelector((state) => selectGroups(state, today));
   const payments = useAppSelector((state) => selectBillPayments(state, today));
   const stance = useAppSelector(selectStance);
+  const versions = useAppSelector((state) => state.runway.versions);
+  const billIds = new Set(bills.map(({ item }) => item.id));
+  const versionsByBill = versions
+    .filter((version) => billIds.has(version.itemId))
+    .reduce<Map<string, typeof versions>>(
+      (byId, version) =>
+        byId.set(version.itemId, [
+          ...(byId.get(version.itemId) ?? []),
+          version,
+        ]),
+      new Map(),
+    );
+  const getAnchors = (itemId: string) =>
+    (versionsByBill.get(itemId) ?? []).flatMap((version) =>
+      version.kind === 'bill' ? [version.payload.timing.schedule.anchor] : [],
+    );
+  const cardNamer = getCardNamer(useAppSelector(selectAllCards));
+  const getComingLine = (itemId: string, endedAt: number | null) => {
+    const coming = listComingChanges(
+      versionsByBill.get(itemId) ?? [],
+      itemId,
+      today,
+      endedAt,
+    ).find((change) => change.kind !== 'start');
+    return coming
+      ? describeComingHeadline(toPlanChange(coming), cardNamer)
+      : null;
+  };
   const {
     addRequest,
     clearAdd,
@@ -96,18 +161,27 @@ function BillsScreen() {
   const hasSearch = bills.length >= RUNWAY_SEARCH_THRESHOLD;
   const needle = hasSearch ? query.trim().toLowerCase() : '';
   const groupIds = new Set(groups.map(({ item }) => item.id));
-  const listed = bills.map(({ item, version }) => {
-    const payment =
-      (payments[item.id] ?? []).find((entry) => entry.dueOn >= today) ?? null;
-    const { groupId } = version.payload;
-    return {
-      item,
-      startsOn: version.effectiveFrom,
-      payload: version.payload,
-      payment,
-      groupId: groupId !== null && groupIds.has(groupId) ? groupId : null,
-    };
-  });
+  const listed = bills
+    .map(({ item, version }) => {
+      const payment =
+        (payments[item.id] ?? []).find((entry) => entry.dueOn >= today) ?? null;
+      const { groupId } = version.payload;
+      return {
+        item,
+        startsOn: getBillStartsOn(
+          version.effectiveFrom,
+          version.payload.timing.schedule,
+          getAnchors(item.id),
+          today,
+        ),
+        comingLine: getComingLine(item.id, item.endedAt ?? null),
+        payload: version.payload,
+        payment,
+        groupId: groupId !== null && groupIds.has(groupId) ? groupId : null,
+        figureCents: getRowFigureCents(version.payload, payment, stance),
+      };
+    })
+    .sort((a, b) => b.figureCents - a.figureCents);
   const selection = usePlanSelection(
     'bills',
     listed.map(({ item }) => item.id),
@@ -129,14 +203,21 @@ function BillsScreen() {
     bills.length > 0,
   );
   const visible = listed.filter(isShown);
+  const notBegun = useNotBegunIds(today);
+  const isLater = ({ item }: (typeof listed)[number]) => notBegun.has(item.id);
+  const later = visible
+    .filter(isLater)
+    .sort((a, b) => a.startsOn - b.startsOn || b.figureCents - a.figureCents);
   const figuresByGroup = useGroupFigures(today, dial);
   const sections = figuresByGroup
     .map((figures) => ({
       figures,
+      cents: figures.billsTotal.total.highCents,
       rows: listed
-        .filter((entry) => entry.groupId === figures.id)
+        .filter((entry) => entry.groupId === figures.id && !isLater(entry))
         .filter(isShown),
     }))
+    .sort((a, b) => b.cents - a.cents)
     .filter(
       ({ figures, rows }) =>
         rows.length > 0 ||
@@ -144,15 +225,20 @@ function BillsScreen() {
           needle === '' &&
           !isNarrowed &&
           !isCardFeeGroup(figures.id) &&
-          figures.bills.length +
+          (figures.bills.length +
             figures.envelopes.length +
             figures.goals.length ===
-            0),
+            0 ||
+            listed.some(
+              (entry) => entry.groupId === figures.id && isLater(entry),
+            ))),
     );
   const isShowingTip =
     bills.length >= TIP_MIN_ROWS &&
     figuresByGroup.every(({ bills: inGroup }) => inGroup.length === 0);
-  const ungrouped = visible.filter(({ groupId }) => groupId === null);
+  const ungrouped = visible.filter(
+    (entry) => entry.groupId === null && !isLater(entry),
+  );
   const openBill = listed.find(
     ({ item }) => item.id === (openBillId ?? openItem?.itemId),
   );
@@ -186,30 +272,35 @@ function BillsScreen() {
             estimatedHeight={chunk.length * ESTIMATED_ROW_HEIGHT}
           >
             <ul className='divide-border divide-y'>
-              {chunk.map(({ item, payload, payment, groupId }) => (
-                <BillRow
-                  key={item.id}
-                  itemId={item.id}
-                  bill={payload}
-                  payment={payment}
-                  planStance={stance}
-                  today={today}
-                  onOpen={() => setOpenBillId(item.id)}
-                  select={
-                    isSelecting
-                      ? {
-                          checked: selection.ids.has(item.id),
-                          onChange: () => selection.toggle([item.id]),
-                        }
-                      : undefined
-                  }
-                  onHold={() => selection.begin([item.id])}
-                  isFaded={!isCountedAt(payload.priority, dial)}
-                  isOutsideTotal={
-                    groupId !== null && payload.timing.schedule.kind === 'once'
-                  }
-                />
-              ))}
+              {chunk.map(
+                ({ item, payload, payment, groupId, startsOn, comingLine }) => (
+                  <BillRow
+                    key={item.id}
+                    itemId={item.id}
+                    bill={payload}
+                    payment={payment}
+                    startsOn={startsOn}
+                    comingLine={comingLine}
+                    planStance={stance}
+                    today={today}
+                    onOpen={() => setOpenBillId(item.id)}
+                    select={
+                      isSelecting
+                        ? {
+                            checked: selection.ids.has(item.id),
+                            onChange: () => selection.toggle([item.id]),
+                          }
+                        : undefined
+                    }
+                    onHold={() => selection.begin([item.id])}
+                    isFaded={!isCountedAt(payload.priority, dial)}
+                    isOutsideTotal={
+                      groupId !== null &&
+                      payload.timing.schedule.kind === 'once'
+                    }
+                  />
+                ),
+              )}
             </ul>
           </LazyMount>
         </div>
@@ -328,6 +419,12 @@ function BillsScreen() {
                   <SectionDivider label={GROUP_WORDS.ungrouped} />
                 )}
                 {getCard(ungrouped)}
+              </div>
+            )}
+            {later.length > 0 && (
+              <div className='space-y-2'>
+                <SectionDivider label={GROUP_WORDS.startingLater} />
+                {getCard(later)}
               </div>
             )}
           </>

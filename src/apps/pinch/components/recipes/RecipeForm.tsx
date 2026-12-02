@@ -13,10 +13,11 @@ import {
   FormFactories,
   type FormCustomFieldProps,
 } from '@moondreamsdev/dreamer-ui/components';
+import AiChangeNotice from '@/components/AiChangeNotice';
 import AppCheckbox from '@/components/AppCheckbox';
 import { useActionModal, useToast } from '@moondreamsdev/dreamer-ui/hooks';
 import { join } from '@moondreamsdev/dreamer-ui/utils';
-import { ArrowUp, X } from 'lucide-react';
+import { ArrowUp, Sparkles, X } from 'lucide-react';
 
 import ClampedText from '@/components/ClampedText';
 import ShowMoreButton from '@/components/ShowMoreButton';
@@ -26,19 +27,26 @@ import { NEW_CHOICE } from '@/components/forms/PickOrCreate';
 import ModalFooterActions from '@/components/ModalFooterActions';
 import {
   SUMMARY_GROUP_FRAME,
+  SUMMARY_GROUP_ROUNDING,
   type SummaryGroupPosition,
 } from '@/components/summaryGroup';
 import UndoSnackbar from '@/components/UndoSnackbar';
 import DraftRestoredNotice from '@/components/DraftRestoredNotice';
+import { useIsGateOpen } from '@/hooks/useFeatureGates';
 import { useFormDraft, useKeepFormDraft } from '@/hooks/useFormDraft';
 import { useImageUpload } from '@/hooks/useImageUpload';
 import { useUndoRemoval } from '@/hooks/useUndoRemoval';
+import { normalizeName } from '@apps/pinch/utils/ingredientMatch';
 import { store, useAppDispatch, useAppSelector } from '@/store';
 import { generateUuid } from '@/utils';
 import { getErrorMessage } from '@/utils/errorUtils';
+import { formatList } from '@/utils/formatUtils';
 import { blockEnterSubmit } from '@/utils/formKeyUtils';
 import { canLoadImage } from '@/utils/imageUtils';
 import Stepper from '@/components/Stepper';
+import PepperDock from '@apps/pinch/components/recipes/PepperDock';
+import AiChangeFinder from '@/components/AiChangeFinder';
+import { useChangeFinder } from '@/hooks/useChangeFinder';
 import NutritionReview from '@apps/pinch/components/recipes/NutritionReview';
 import CategoryField from '@apps/pinch/components/shared/CategoryField';
 import RecipeCareField from '@apps/pinch/components/recipes/RecipeCareField';
@@ -53,24 +61,30 @@ import RecipeLinksField from '@apps/pinch/components/recipes/RecipeLinksField';
 import RecipePhotoField from '@apps/pinch/components/recipes/RecipePhotoField';
 import RecipeSourceField from '@apps/pinch/components/recipes/RecipeSourceField';
 import {
+  adaptRows,
   getDataFromExtracted,
   getDataFromIdea,
   getInitialData,
   getReadSourceChoice,
   isRowAmountValid,
+  isRowUnresolved,
   isValidMinutes,
   isValidNutrition,
   parseMinutes,
   parseNutrition,
   parseRecipeFormDraft,
   getRecipeDraftKey,
+  settleNewIngredients,
   toRecipeLine,
   type IngredientRow,
   type RecipeFormData,
 } from '@apps/pinch/components/recipes/recipeFormModel';
 import RecipeSteps from '@apps/pinch/components/recipes/RecipeSteps';
+import StepSectionsReview from '@apps/pinch/components/recipes/StepSectionsReview';
+import ActionRow from '@/components/ActionRow';
 import RecipeWhyStep from '@apps/pinch/components/recipes/RecipeWhyStep';
 import {
+  MAX_RECIPE_NOTE_LENGTH,
   MAX_RECIPE_DESCRIPTION_LENGTH,
   MAX_RECIPE_INGREDIENTS,
   MAX_RECIPE_TITLE_LENGTH,
@@ -84,11 +98,17 @@ import { usePinchOverlay } from '@apps/pinch/hooks/usePinchOverlay';
 import { announceRecipeAdded } from '@apps/pinch/hooks/useRecipeAdded';
 import { useStorageImageUrl } from '@apps/pinch/hooks/useStorageImageUrl';
 import type { ExtractedRecipe } from '@apps/pinch/lib/extractRecipe';
+import { dropUnopenableLinks } from '@apps/pinch/lib/checkRevisionLinks';
+import {
+  reviseRecipe,
+  type RevisionSource,
+} from '@apps/pinch/lib/reviseRecipe';
 import {
   removeRecipe,
   saveRecipe,
   type RecipeDraft,
 } from '@apps/pinch/store/actions/recipeActions';
+import { removeIngredient } from '@apps/pinch/store/actions/ingredientActions';
 import { getUsage } from '@apps/pinch/store/actions/usageActions';
 import {
   selectCollections,
@@ -100,6 +120,7 @@ import {
   selectCollectionsById,
   selectIsCollectionsReady,
   selectNotesByRecipe,
+  selectPinchSettings,
   selectRecipesById,
   selectShareBySource,
   selectShowNutrition,
@@ -113,6 +134,7 @@ import type {
   DishCategory,
   Idea,
   NutritionMetric,
+  PinchUnitSettings,
   Recipe,
   RecipeNote,
   RecipeSource,
@@ -126,15 +148,31 @@ import {
   type CollectionsChoice,
 } from '@apps/pinch/utils/collections';
 import { getCellDayKey } from '@apps/pinch/utils/dayKeys';
+import { getIdeaPhotoPaths } from '@apps/pinch/utils/ideas';
 import { getIdeaExtras, type ReadExtras } from '@apps/pinch/utils/readExtras';
-import { toTypedIngredientName } from '@apps/pinch/utils/ingredientNames';
-import { getJoinedChangeReason } from '@apps/pinch/utils/notes';
+import {
+  getJoinedChangeReason,
+  isOpenChange,
+  resolveNoteStep,
+} from '@apps/pinch/utils/notes';
+import {
+  describePepperChange,
+  getAllLiveMarks,
+  getPepperReason,
+  getRoundChangeKeys,
+} from '@apps/pinch/utils/pepperMarks';
+import {
+  applyRevision,
+  toRevisionInput,
+  type RevisionMarks,
+} from '@apps/pinch/utils/pepperRevision';
 import { getRecipeNutrition } from '@apps/pinch/utils/nutritionMath';
 import {
   getDraftChanges,
   getWhyChoices,
   isWhyAsked,
 } from '@apps/pinch/utils/recipeChanges';
+import { readaptLine } from '@apps/pinch/utils/units';
 import { getCareProblem, parseCareText } from '@apps/pinch/utils/recipeCare';
 import { getShownCover } from '@apps/pinch/utils/recipeCover';
 import {
@@ -142,6 +180,7 @@ import {
   isOverLinkCap,
   toRecipeLinks,
 } from '@apps/pinch/utils/recipeLinks';
+import { getFreedIngredientIds } from '@apps/pinch/utils/freeLines';
 import { describeUsage, isInUse } from '@apps/pinch/utils/references';
 
 const { custom } = FormFactories;
@@ -155,6 +194,8 @@ export interface RecipeRead {
   label: string;
   extras: ReadExtras;
 }
+
+const USAGE_READ_TIMEOUT_MS = 4000;
 
 /** The first of the pictures a source offers that loads; they are tried in order so a missing large one falls back to the next. */
 const findLoadablePhoto = (photos: WebPhoto[]) =>
@@ -172,7 +213,9 @@ const findLoadablePhoto = (photos: WebPhoto[]) =>
   );
 
 const isRowValid = (row: IngredientRow) =>
-  row.ingredientId !== '' && isRowAmountValid(row);
+  (row.freeText === null
+    ? row.ingredientId !== ''
+    : row.freeText.trim() !== '') && isRowAmountValid(row);
 
 interface RecipeFormProps {
   uid: string;
@@ -182,7 +225,7 @@ interface RecipeFormProps {
   initialRead: RecipeRead | null;
   /** The idea a new recipe is made from: the form opens with what it knows, and saving marks it made. */
   initialIdea: Idea | null;
-  /** The planned changes this edit applies: shown as quotes, and the tweak's reason starts as theirs. Saving turns the oldest into the tweak and takes the rest off, unless nothing changed. */
+  /** The planned changes the person came to apply: they start ticked and the edit's reason starts as theirs. Every other open change of the recipe shows unticked. */
   initialChanges: RecipeNote[];
   /** Keeps the screen's header on the recipe's name as it is typed. */
   onTitleChange: (title: string) => void;
@@ -190,10 +233,93 @@ interface RecipeFormProps {
   isDirtyRef: RefObject<boolean>;
   /** Holds a function that steps back inside the form (out of the question about why) and says whether it did, for the screen's own back to call first. */
   backStepRef: RefObject<(() => boolean) | null>;
+  /** Opens with the Change with Pepper box focused. */
+  autoFocusPepper?: boolean;
   /** Cancel and the screen's own back go through the screen, which asks before discarding. */
   onLeave: () => void;
   /** For a form shown inside another screen: runs after a save instead of closing the open subview, and the form offers no delete. */
   onSaved?: () => void;
+}
+
+// Adapting units or putting them back is not an edit, so it never asks why.
+const withLinesAsWritten = (
+  draft: RecipeDraft,
+  recipe: Recipe,
+  units: PinchUnitSettings,
+): RecipeDraft => ({
+  ...draft,
+  ingredients: draft.ingredients.map((line) => {
+    const before = recipe.ingredients.find((saved) => saved.id === line.id);
+    if (before === undefined) return line;
+    const adapted = readaptLine(before, units);
+    const isAdaptedNow =
+      adapted !== null &&
+      line.amount === adapted.amount &&
+      line.unit === adapted.unit;
+    const isPutBackNow =
+      before.adaptedFrom !== null &&
+      line.adaptedFrom === null &&
+      line.amount === before.adaptedFrom.amount &&
+      line.unit === before.adaptedFrom.unit;
+    return isAdaptedNow || isPutBackNow
+      ? { ...line, amount: before.amount, unit: before.unit }
+      : line;
+  }),
+});
+
+const getRowName = (
+  row: RecipeFormData['ingredients'][number],
+  ingredientsById: Map<string, { name: string }>,
+) =>
+  row.freeText !== null
+    ? row.freeText
+    : (ingredientsById.get(row.ingredientId)?.name ??
+      row.newName ??
+      row.proposedName ??
+      '');
+
+const TICK_HINT =
+  "Tick the ones this edit takes care of. They're marked done when you save.";
+
+interface PlannedChangeRowProps {
+  change: RecipeNote;
+  isTicked: boolean;
+  isPlain?: boolean;
+  onTick: (id: string, isTicked: boolean) => void;
+}
+
+function PlannedChangeRow({
+  change,
+  isTicked,
+  isPlain = false,
+  onTick,
+}: PlannedChangeRowProps) {
+  const Tag = isPlain ? 'li' : 'div';
+  return (
+    <Tag
+      className={
+        isPlain
+          ? 'space-y-1.5'
+          : 'bg-accent border-border space-y-1.5 rounded-xl border p-2.5 text-sm'
+      }
+    >
+      <span className='block min-w-0 space-y-0.5'>
+        <ClampedText text={`✏️ To change: ${change.text ?? ''}`} />
+        {(change.reason ?? '') !== '' && (
+          <span className='text-muted-foreground block text-xs'>
+            Why: {change.reason}
+          </span>
+        )}
+      </span>
+      <label className='flex items-center gap-2 text-xs'>
+        <AppCheckbox
+          checked={isTicked}
+          onCheckedChange={(checked) => onTick(change.id, checked === true)}
+        />
+        Done in this edit
+      </label>
+    </Tag>
+  );
 }
 
 function RecipeForm({
@@ -202,6 +328,7 @@ function RecipeForm({
   initialRead,
   initialIdea,
   initialChanges,
+  autoFocusPepper = false,
   onTitleChange,
   isDirtyRef,
   backStepRef,
@@ -231,20 +358,35 @@ function RecipeForm({
   const tracking = useAppSelector((state) =>
     selectTweakTracking(state, recipeId),
   );
+  const hasCooks = useAppSelector(
+    (state) =>
+      recipeId !== null &&
+      (selectCookSummaries(state).get(recipeId)?.count ?? 0) > 0,
+  );
   const existingCoverUrl = useStorageImageUrl(
     recipe?.coverPath ?? null,
     recipe?.updatedAt ?? 0,
   );
   const upload = useImageUpload(null, 'cover');
   const { pick: pickCover, clear: clearCover, error: coverError } = upload;
+  const { units, voice: voiceSettings } = useAppSelector(selectPinchSettings);
+  const formRootRef = useRef<HTMLDivElement>(null);
+  const changeFinder = useChangeFinder(formRootRef, '.ai-changed');
+  const [readStart] = useState(() => {
+    if (!initialRead) return null;
+    const read = getDataFromExtracted(
+      initialRead.recipe,
+      ingredients,
+      initialRead.extras,
+    );
+    const adapted = adaptRows(read.ingredients, units);
+    return { data: { ...read, ingredients: adapted.rows }, ids: adapted.ids };
+  });
+  const [adaptedIds, setAdaptedIds] = useState<string[]>(readStart?.ids ?? []);
   const [initialData] = useState(() =>
-    initialRead
+    initialRead && readStart
       ? {
-          ...getDataFromExtracted(
-            initialRead.recipe,
-            ingredients,
-            initialRead.extras,
-          ),
+          ...readStart.data,
           sourceChoice: getReadSourceChoice(
             initialRead.source,
             initialRead.label,
@@ -299,6 +441,7 @@ function RecipeForm({
       ingredients: restored.ingredients.filter(
         (row) =>
           row.ingredientId === '' ||
+          row.freeText !== null ||
           row.newName !== null ||
           ingredientIds.has(row.ingredientId),
       ),
@@ -309,7 +452,36 @@ function RecipeForm({
     };
   });
   const [formData, setFormData] = useState<RecipeFormData>(formStart);
+  const openedHowToUrl =
+    (formStart.links as Partial<RecipeFormData['links']> | undefined)?.howTo
+      ?.url ?? '';
+  const sectionsRef = useRef(formStart.stepSections);
+  const [isSplitOpen, setIsSplitOpen] = useState(false);
+  const splitRef = useRef<Pick<Recipe, 'steps' | 'stepSections'> | null>(null);
   const [formKey, setFormKey] = useState(0);
+  const isPepperOn =
+    useIsGateOpen('pinch', 'pepper-edits') && recipeId !== null;
+  const [pepper, setPepper] = useState<{
+    rounds: {
+      previousData: RecipeFormData;
+      data: RecipeFormData;
+      marks: RevisionMarks;
+      reply: string;
+      sources: RevisionSource[];
+      ask: string;
+    }[];
+    asks: string[];
+    sent: number;
+    unchangedReply: string | null;
+    unchangedSources: RevisionSource[];
+  }>({
+    rounds: [],
+    asks: [],
+    sent: 0,
+    unchangedReply: null,
+    unchangedSources: [],
+  });
+  const latestData = useRef(formData);
   const isDraftDirty = useMemo(
     () =>
       webCover !== null ||
@@ -339,27 +511,102 @@ function RecipeForm({
     hasChosenCover.current = false;
     setFormStart(initialData);
     setFormData(initialData);
+    latestData.current = initialData;
+    sectionsRef.current = initialData.stepSections;
+    splitRef.current = null;
     setFormKey((current) => current + 1);
     onTitleChange(initialData.title);
     isDirtyRef.current = false;
     draft.hideNotice();
+    setPepper({
+      rounds: [],
+      asks: [],
+      sent: 0,
+      unchangedReply: null,
+      unchangedSources: [],
+    });
+    clearUndo();
+  };
+  const seedForm = (data: RecipeFormData) => {
+    latestData.current = data;
+    clearUndo();
+    setFormStart(data);
+    setFormData(data);
+    sectionsRef.current = data.stepSections;
+    splitRef.current = null;
+    setFormKey((current) => current + 1);
+    onTitleChange(data.title);
+    isDirtyRef.current =
+      webCover !== null ||
+      isCoverRemoved ||
+      JSON.stringify(data) !== JSON.stringify(initialData);
   };
   const [isNoteClosed, setIsNoteClosed] = useState(false);
   const [isAllChangesShown, setIsAllChangesShown] = useState(false);
-  const [appliedIds, setAppliedIds] = useState(() =>
+  const [tickedIds, setTickedIds] = useState(() =>
     initialChanges.map((change) => change.id),
   );
-  const [typedWhy, setWhy] = useState<string | null>(null);
-  const applied = initialChanges.filter((change) =>
-    appliedIds.includes(change.id),
+  const recipeNotes = useAppSelector(selectNotesByRecipe).get(recipeId ?? '');
+  const plannedChanges = useMemo(
+    () => (recipe === null ? [] : (recipeNotes ?? []).filter(isOpenChange)),
+    [recipe, recipeNotes],
   );
-  const why = typedWhy ?? getJoinedChangeReason(applied) ?? '';
+  const applied = plannedChanges.filter((change) =>
+    tickedIds.includes(change.id),
+  );
+  const steps = formData.steps;
+  const topChanges = plannedChanges.filter(
+    (change) => resolveNoteStep(change, steps) === null,
+  );
+  const stepChangeCount = plannedChanges.length - topChanges.length;
+  const [typedWhy, setWhy] = useState<string | null>(null);
+  const pepperRound = pepper.rounds.at(-1) ?? null;
+  const why =
+    typedWhy ??
+    ([
+      getJoinedChangeReason(
+        applied.filter((change) =>
+          initialChanges.some((first) => first.id === change.id),
+        ),
+      ),
+      getPepperReason(pepper.rounds.map((round) => round.ask)),
+    ]
+      .filter((part): part is string => part !== null)
+      .join(' · ')
+      .slice(0, MAX_RECIPE_NOTE_LENGTH) ||
+      '');
+  const setChangeTicked = (id: string, isTicked: boolean) =>
+    setTickedIds((current) =>
+      isTicked ? [...current, id] : current.filter((ticked) => ticked !== id),
+    );
+  const liveMarks = useMemo(() => {
+    const marks = getAllLiveMarks(pepper.rounds, formData);
+    if (marks === null) return null;
+    const present = new Set(
+      formData.ingredients.map((row) =>
+        normalizeName(getRowName(row, ingredientsById)),
+      ),
+    );
+    return {
+      ...marks,
+      removedIngredientNames: marks.removedIngredientNames.filter(
+        (name) => !present.has(normalizeName(name)),
+      ),
+    };
+  }, [pepper.rounds, formData, ingredientsById]);
+  const aiMarkedIds = useMemo(
+    () =>
+      liveMarks === null
+        ? []
+        : [...liveMarks.addedIngredientIds, ...liveMarks.changedIngredientIds],
+    [liveMarks],
+  );
   const [ask, setAsk] = useState<{
     data: RecipeFormData;
     changes: string[];
     choices: string[];
   } | null>(null);
-  const { pending, showUndo, undo } = useUndoRemoval();
+  const { pending, showUndo, undo, clear: clearUndo } = useUndoRemoval();
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -401,6 +648,7 @@ function RecipeForm({
         coverUrl: null,
         ingredients: lines.map(toRecipeLine),
         steps: [],
+        stepSections: [],
         care: null,
         links: [],
         nutritionOverride: null,
@@ -416,9 +664,7 @@ function RecipeForm({
       ingredientsById,
     );
 
-    const unresolved = formData.ingredients.filter(
-      (row) => row.ingredientId === '',
-    ).length;
+    const unresolved = formData.ingredients.filter(isRowUnresolved).length;
 
     return {
       values: result.values,
@@ -427,7 +673,9 @@ function RecipeForm({
         count:
           new Set(result.missing.map((entry) => entry.ingredientId)).size +
           unresolved,
-        total: lines.filter((row) => !row.isAmountless).length + unresolved,
+        total:
+          lines.filter((row) => !row.isAmountless && row.freeText === null)
+            .length + unresolved,
       },
     };
   }, [formData.ingredients, formData.basics.servings, ingredientsById]);
@@ -461,9 +709,7 @@ function RecipeForm({
     initialRead === null &&
     initialIdea === null &&
     draft.restored === null;
-  const unresolvedCount = formData.ingredients.filter(
-    (row) => row.ingredientId === '',
-  ).length;
+  const unresolvedCount = formData.ingredients.filter(isRowUnresolved).length;
   const getBlocker = (): { text: string; target: string | null } | null => {
     const plain = (text: string) => ({ text, target: null });
     if (
@@ -599,6 +845,17 @@ function RecipeForm({
             value={props.value as RecipeFormData['links']}
             onChange={props.onValueChange}
             position={position}
+            debug={
+              recipe === null
+                ? null
+                : {
+                    recipeId: recipe.id,
+                    savedAt: recipe.updatedAt,
+                    savedLinks: recipe.links,
+                    openedHowToUrl,
+                    isDraftRestored: isRestored,
+                  }
+            }
           />
         ),
       },
@@ -610,11 +867,27 @@ function RecipeForm({
     };
     const groupFields = groupRows.map((row, index) => {
       const position = getPosition(index);
+      const isMarked = Boolean(
+        (row.name === 'sourceChoice' && liveMarks?.source) ||
+        (row.name === 'collections' && liveMarks?.collections) ||
+        (row.name === 'care' && liveMarks?.care) ||
+        (row.name === 'links' && liveMarks?.links),
+      );
       return custom({
         name: row.name,
         label: '',
         className: SUMMARY_GROUP_FRAME[position],
-        renderComponent: (props) => row.render(props, position),
+        renderComponent: (props) => (
+          <div
+            className={join(
+              isMarked && 'ai-changed',
+              isMarked && SUMMARY_GROUP_ROUNDING[position],
+            )}
+            data-change-key={row.name === 'sourceChoice' ? 'source' : row.name}
+          >
+            {row.render(props, position)}
+          </div>
+        ),
       });
     });
 
@@ -623,21 +896,35 @@ function RecipeForm({
         name: 'title',
         label: '',
         renderComponent: (props) => (
-          <RecipeTitleField
-            value={String(props.value)}
-            onChange={props.onValueChange}
-            defaultOpen={isBlankByHand}
-          />
+          <div
+            className={join(
+              liveMarks?.title && 'ai-changed -mx-2 rounded-xl px-2',
+            )}
+            data-change-key='title'
+          >
+            <RecipeTitleField
+              value={String(props.value)}
+              onChange={props.onValueChange}
+              defaultOpen={isBlankByHand}
+            />
+          </div>
         ),
       }),
       custom({
         name: 'categories',
         label: '',
         renderComponent: (props) => (
-          <CategoryField
-            value={props.value as DishCategory[]}
-            onChange={props.onValueChange}
-          />
+          <div
+            className={join(
+              liveMarks?.categories && 'ai-changed -mx-2 rounded-xl px-2',
+            )}
+            data-change-key='categories'
+          >
+            <CategoryField
+              value={props.value as DishCategory[]}
+              onChange={props.onValueChange}
+            />
+          </div>
         ),
       }),
       custom({
@@ -649,7 +936,13 @@ function RecipeForm({
             props.onValueChange({ ...basics, ...patch });
           return (
             <div className='space-y-1' onKeyDown={blockEnterSubmit}>
-              <div className='flex min-h-11 items-center justify-between gap-3'>
+              <div
+                className={join(
+                  'flex min-h-11 items-center justify-between gap-3',
+                  liveMarks?.servings && 'ai-changed -mx-2 rounded-xl px-2',
+                )}
+                data-change-key='servings'
+              >
                 <span className='text-sm font-medium'>Servings</span>
                 <Stepper
                   label='Servings'
@@ -657,11 +950,18 @@ function RecipeForm({
                   onChange={(servings) => set({ servings })}
                 />
               </div>
-              <RecipeTimesField
-                prep={basics.prep}
-                cook={basics.cook}
-                onChange={set}
-              />
+              <div
+                className={join(
+                  liveMarks?.times && 'ai-changed -mx-2 rounded-xl px-2',
+                )}
+                data-change-key='times'
+              >
+                <RecipeTimesField
+                  prep={basics.prep}
+                  cook={basics.cook}
+                  onChange={set}
+                />
+              </div>
             </div>
           );
         },
@@ -670,10 +970,17 @@ function RecipeForm({
         name: 'description',
         label: '',
         renderComponent: (props) => (
-          <RecipeDescriptionField
-            value={String(props.value)}
-            onChange={props.onValueChange}
-          />
+          <div
+            className={join(
+              liveMarks?.description && 'ai-changed -mx-2 rounded-xl px-2',
+            )}
+            data-change-key='description'
+          >
+            <RecipeDescriptionField
+              value={String(props.value)}
+              onChange={props.onValueChange}
+            />
+          </div>
         ),
       }),
       custom({
@@ -687,6 +994,12 @@ function RecipeForm({
             canSuggest={recipe === null}
             sourcePhoto={sourcePhoto}
             title={formData.title}
+            searchWords={
+              initialRead?.recipe.photoSearch &&
+              formData.title === initialData.title
+                ? initialRead.recipe.photoSearch
+                : null
+            }
             onSelect={(file) => {
               hasChosenCover.current = true;
               void pickCover(file);
@@ -727,6 +1040,10 @@ function RecipeForm({
               rows={props.value as IngredientRow[]}
               onChange={props.onValueChange}
               onRemoved={showUndo}
+              adaptedIds={adaptedIds}
+              onAdaptedIdsChange={setAdaptedIds}
+              adaptUnits={recipe === null ? null : units}
+              aiMarkedIds={aiMarkedIds}
             />
           </FormSection>
         ),
@@ -736,11 +1053,64 @@ function RecipeForm({
         label: '',
         renderComponent: (props) => (
           <FormSection title='Steps'>
+            {topChanges.length === 0 && stepChangeCount > 0 && (
+              <p className='text-muted-foreground mb-2 text-xs'>{TICK_HINT}</p>
+            )}
             <RecipeSteps
               steps={props.value as string[]}
-              onChange={props.onValueChange}
+              sections={formData.stepSections}
+              onChange={(steps, stepSections) => {
+                sectionsRef.current = stepSections;
+                props.onValueChange(steps);
+              }}
               onRemoved={showUndo}
+              aiMarkedIndices={liveMarks?.changedStepIndices}
+              renderStepExtra={(index) => {
+                const here = plannedChanges.filter(
+                  (change) =>
+                    resolveNoteStep(change, props.value as string[]) === index,
+                );
+                return here.length === 0 ? null : (
+                  <div className='space-y-2 pb-2 pl-9'>
+                    {here.map((change) => (
+                      <PlannedChangeRow
+                        key={change.id}
+                        change={change}
+                        isTicked={tickedIds.includes(change.id)}
+                        onTick={setChangeTicked}
+                      />
+                    ))}
+                  </div>
+                );
+              }}
+              footerAction={
+                initialRead === null &&
+                (props.value as string[]).filter((step) => step.trim()).length >
+                  1 &&
+                formData.stepSections.every((section) => section === null) && (
+                  <ActionRow
+                    icon={<Sparkles className='h-4 w-4' />}
+                    label='Split into sections'
+                    subtitle='An AI reads your steps; you see the result before anything changes'
+                    onClick={() => setIsSplitOpen(true)}
+                  />
+                )
+              }
             />
+            {isSplitOpen && (
+              <StepSectionsReview
+                isOpen
+                steps={(props.value as string[]).filter((step) => step.trim())}
+                title={formData.title}
+                onApply={(steps, stepSections) => {
+                  splitRef.current = { steps, stepSections };
+                  sectionsRef.current = stepSections;
+                  props.onValueChange(steps);
+                  setIsSplitOpen(false);
+                }}
+                onClose={() => setIsSplitOpen(false)}
+              />
+            )}
           </FormSection>
         ),
       }),
@@ -779,11 +1149,13 @@ function RecipeForm({
         : []),
     ];
   }, [
+    initialData.title,
     uid,
     cover,
     sourcePhoto,
     recipe,
     formData.title,
+    formData.stepSections,
     coverError,
     pickCover,
     clearCover,
@@ -796,8 +1168,20 @@ function RecipeForm({
     collections,
     suggestions,
     isBlankByHand,
+    initialRead,
     showUndo,
+    isSplitOpen,
     tracking,
+    adaptedIds,
+    units,
+    liveMarks,
+    aiMarkedIds,
+    plannedChanges,
+    tickedIds,
+    topChanges.length,
+    stepChangeCount,
+    openedHowToUrl,
+    isRestored,
   ]);
 
   const handleDelete = async () => {
@@ -901,6 +1285,13 @@ function RecipeForm({
     reason: string,
     coverFile: File | null = upload.file,
   ): RecipeDraft => {
+    const settled = settleNewIngredients(data.ingredients);
+    const kept = data.steps
+      .map((step, at) => ({
+        step: step.trim(),
+        section: data.stepSections[at] ?? null,
+      }))
+      .filter(({ step }) => step !== '');
     const { sourceId, newSource } = getSourceDraft(data.sourceChoice);
     const { collectionIds, newCollections } = ownsCollections
       ? getCollectionsToSave(data.collections, collections)
@@ -913,7 +1304,7 @@ function RecipeForm({
       servings: data.basics.servings,
       prepMinutes: parseMinutes(data.basics.prep),
       cookMinutes: parseMinutes(data.basics.cook),
-      ingredients: data.ingredients.map(toRecipeLine),
+      ingredients: settled.rows.map(toRecipeLine),
       source: recipe ? recipe.source : (initialRead?.source ?? 'MANUAL'),
       sourceId,
       newSource,
@@ -922,23 +1313,13 @@ function RecipeForm({
           ? null
           : getCollectionChange(initialData.collections.ids, collectionIds),
       newCollections,
-      newIngredients: [
-        ...new Map(
-          data.ingredients
-            .filter((row) => row.newName !== null)
-            .map((row) => [
-              row.ingredientId,
-              {
-                id: row.ingredientId,
-                name: toTypedIngredientName(row.newName ?? ''),
-              },
-            ]),
-        ).values(),
-      ],
+      newIngredients: settled.newIngredients,
       nutritionOverride: parseNutrition(data.nutrition),
       care: parseCareText(data.care),
       links: toRecipeLinks(data.links),
-      steps: data.steps.map((step) => step.trim()).filter(Boolean),
+      steps: kept.map(({ step }) => step),
+      stepSections: kept.map(({ section }) => section),
+      splitSteps: splitRef.current,
       coverFile,
       coverUrl: coverFile ? null : (webCover?.imageUrl ?? null),
       removeCover: isCoverRemoved,
@@ -948,15 +1329,63 @@ function RecipeForm({
     };
   };
 
+  const offerKitchenRemoval = async (ingredientId: string, savedId: string) => {
+    const state = store.getState().pinch;
+    const record = state.ingredients.records.find(
+      (entry) => entry.id === ingredientId,
+    );
+    if (!record || record.catalogId !== null || !record.name) return;
+    const usage = await Promise.race([
+      dispatch(getUsage({ uid, kind: 'INGREDIENT', id: ingredientId }))
+        .unwrap()
+        .catch(() => null),
+      new Promise<null>((resolve) =>
+        window.setTimeout(() => resolve(null), USAGE_READ_TIMEOUT_MS),
+      ),
+    ]);
+    if (usage === null) return;
+    const isUsedElsewhere =
+      isInUse({
+        ...usage,
+        recipes: state.recipes.items.filter(
+          (other) =>
+            other.id !== savedId &&
+            other.ingredients.some(
+              (line) => line.ingredientId === ingredientId,
+            ),
+        ).length,
+      }) ||
+      state.packages.items.some((item) => item.ingredientId === ingredientId) ||
+      state.shopping.items.some((item) => item.ingredientId === ingredientId);
+    if (isUsedElsewhere) return;
+    const isConfirmed = await confirm({
+      title: `Also remove ${record.name} from your kitchen?`,
+      message: `No other recipe uses ${record.name}, and it has no prices or stock. This recipe keeps the line as plain text.`,
+      confirmText: 'Remove',
+      cancelText: 'Keep it',
+      destructive: true,
+    });
+    if (!isConfirmed) return;
+    await dispatch(removeIngredient({ uid, id: ingredientId }))
+      .unwrap()
+      .catch((removeError) =>
+        addToast({
+          title: getErrorMessage(
+            removeError,
+            'Unable to remove this ingredient.',
+          ),
+          type: 'error',
+        }),
+      );
+  };
+
   const save = async (data: RecipeFormData) => {
     setError(null);
     setIsSubmitting(true);
     try {
+      const draft = getDraft(data, why, await upload.readyFile());
       const { recipeId: savedId } = await dispatch(
-        saveRecipe({
-          uid,
-          draft: getDraft(data, why, await upload.readyFile()),
-        }),
+        saveRecipe({ uid, draft }),
       ).unwrap();
       if (!recipe) {
         addToast({
@@ -979,18 +1408,134 @@ function RecipeForm({
       }
       if (onSaved) onSaved();
       else closeSubviewIf((current) => current === subview);
+      if (recipe) {
+        void getFreedIngredientIds(recipe.ingredients, draft.ingredients)
+          .reduce(
+            (done, ingredientId) =>
+              done.then(() => offerKitchenRemoval(ingredientId, savedId)),
+            Promise.resolve(),
+          )
+          .catch(() => undefined);
+      }
     } catch (submitError) {
       setError(getErrorMessage(submitError, 'Unable to save this recipe.'));
       setIsSubmitting(false);
     }
   };
 
+  const sendToPepper = async (askText: string) => {
+    const context = { sources, collections };
+    const { input, refMap } = toRevisionInput(
+      latestData.current,
+      ingredientsById,
+      context,
+      { ask: askText, earlierAsks: pepper.asks },
+    );
+    const before = latestData.current;
+    const { revision: revised, sources: found } = await reviseRecipe(input);
+    const revision = await dropUnopenableLinks(revised, input);
+    if (JSON.stringify(latestData.current) !== JSON.stringify(before)) {
+      setPepper((current) => ({
+        ...current,
+        unchangedReply:
+          'You changed the recipe while Pepper was working, so nothing was changed. Ask again.',
+        unchangedSources: found,
+      }));
+      return;
+    }
+    const { data, marks } = applyRevision(
+      before,
+      revision,
+      refMap,
+      ingredients,
+      context,
+    );
+    if (!revision.isChanged || marks.isEmpty) {
+      setPepper((current) => ({
+        ...current,
+        asks: [...current.asks, askText],
+        sent: current.sent + 1,
+        unchangedReply: revision.reply,
+        unchangedSources: found,
+      }));
+      return;
+    }
+    changeFinder.goFirstOnNextChange(getRoundChangeKeys(marks, data.steps));
+    seedForm(data);
+    setPepper((current) => ({
+      rounds: [
+        ...current.rounds,
+        {
+          previousData: before,
+          data,
+          marks,
+          reply: revision.reply,
+          sources: found,
+          ask: askText,
+        },
+      ],
+      asks: [...current.asks, askText],
+      sent: current.sent + 1,
+      unchangedReply: null,
+      unchangedSources: [],
+    }));
+  };
+
+  const getPepperSummary = () => {
+    if (liveMarks === null) return '';
+    if (liveMarks.isEmpty && liveMarks.removedIngredientNames.length === 0) {
+      return 'changed the recipe';
+    }
+    const markedIds = [
+      ...liveMarks.addedIngredientIds,
+      ...liveMarks.changedIngredientIds,
+    ];
+    const names = formData.ingredients
+      .filter((row) => markedIds.includes(row.id))
+      .map((row) => getRowName(row, ingredientsById))
+      .filter((name) => name !== '');
+    const summary = describePepperChange(liveMarks, names);
+    return pepper.rounds.length > 1
+      ? `${summary} over ${pepper.rounds.length} asks`
+      : summary;
+  };
+
+  const undoPepper = async () => {
+    if (pepperRound === null) return;
+    const round = pepperRound;
+    if (JSON.stringify(latestData.current) !== JSON.stringify(round.data)) {
+      const isConfirmed = await confirm({
+        title: "Undo Pepper's change?",
+        message:
+          "You've edited the recipe since. Undoing puts it back as it was before Pepper's change, so those edits go too.",
+        confirmText: 'Undo both',
+        cancelText: 'Keep it',
+        destructive: true,
+      });
+      if (!isConfirmed || pepper.rounds.at(-1) !== round) return;
+    }
+    seedForm(round.previousData);
+    setPepper((current) => ({
+      ...current,
+      rounds: current.rounds.slice(0, -1),
+      asks: current.asks.filter(
+        (_, at) => at !== current.asks.lastIndexOf(round.ask),
+      ),
+      unchangedReply: null,
+      unchangedSources: [],
+    }));
+  };
+
   const handleSubmit = async (data: RecipeFormData) => {
     const hasReason = applied.length > 0 && why.trim() !== '';
-    if (recipe && (tracking === 'on' || applied.length > 0) && !hasReason) {
+    if (
+      recipe &&
+      ((tracking === 'on' && hasCooks) || applied.length > 0) &&
+      !hasReason
+    ) {
       const { changes, topics } = getDraftChanges(
         recipe,
-        getDraft(data, ''),
+        withLinesAsWritten(getDraft(data, ''), recipe, units),
         ingredientsById,
         sourcesById,
         collectionsById,
@@ -1028,6 +1573,42 @@ function RecipeForm({
     };
   }, [ask, backStepRef]);
 
+  const pepperDock = isPepperOn && ask === null && (
+    <PepperDock
+      rounds={pepper.sent}
+      isStartFocused={autoFocusPepper && pepper.sent === 0}
+      look={voiceSettings.look}
+      onSend={sendToPepper}
+      above={
+        <>
+          {pepperRound !== null && (
+            <AiChangeNotice
+              who='Pepper'
+              summary={getPepperSummary()}
+              reply={pepperRound.reply}
+              removed={liveMarks?.removedIngredientNames ?? []}
+              sources={pepperRound.sources}
+              undoLabel={pepper.rounds.length > 1 ? 'Undo last' : 'Undo'}
+              onUndo={() => void undoPepper()}
+              footer={<AiChangeFinder finder={changeFinder} />}
+              isCompact
+            />
+          )}
+          {pepper.unchangedReply !== null && (
+            <AiChangeNotice
+              who='Pepper'
+              summary=''
+              reply={pepper.unchangedReply}
+              removed={[]}
+              sources={pepper.unchangedSources}
+              isCompact
+            />
+          )}
+        </>
+      }
+    />
+  );
+
   if (recipeId !== null && !recipe) {
     return (
       <p className='text-muted-foreground py-6 text-center text-sm'>
@@ -1037,7 +1618,7 @@ function RecipeForm({
   }
 
   return (
-    <>
+    <div ref={formRootRef}>
       {draft.isNoticeShown && (
         <div className='mb-4'>
           <DraftRestoredNotice
@@ -1049,55 +1630,36 @@ function RecipeForm({
       <UndoSnackbar pending={pending} onUndo={undo} />
       {initialIdea?.kind === 'PHOTO' && (
         <p className='text-muted-foreground mb-4 text-sm'>
-          Its photo stays with the idea. To have an AI read a picture, start a
-          new recipe with “From a file”.
+          {getIdeaPhotoPaths(initialIdea).length > 1
+            ? 'Its photos stay with the idea.'
+            : 'Its photo stays with the idea.'}
         </p>
       )}
-      {initialChanges.length > 0 && (
+      {topChanges.length > 0 && (
         <div className='bg-accent border-border mb-4 space-y-2 rounded-2xl border p-3 text-sm'>
-          <p className='text-muted-foreground text-xs'>
-            {initialChanges.length === 1
-              ? 'Applying the change you planned'
-              : `Applying the ${initialChanges.length} changes you planned. Untick one this edit doesn't make, and it stays planned.`}
-          </p>
+          <p className='text-xs font-medium'>Planned changes</p>
+          <p className='text-muted-foreground text-xs'>{TICK_HINT}</p>
           <ul className='space-y-2'>
-            {(isAllChangesShown
-              ? initialChanges
-              : initialChanges.slice(0, 3)
-            ).map((change) => (
-              <li key={change.id} className='flex items-start gap-3'>
-                {initialChanges.length > 1 && (
-                  <AppCheckbox
-                    aria-label={`Apply: ${change.text ?? ''}`}
-                    checked={appliedIds.includes(change.id)}
-                    onCheckedChange={(checked) =>
-                      setAppliedIds((current) =>
-                        checked === true
-                          ? [...current, change.id]
-                          : current.filter((id) => id !== change.id),
-                      )
-                    }
-                  />
-                )}
-                <span className='min-w-0 flex-1 space-y-0.5'>
-                  <ClampedText text={change.text ?? ''} />
-                  {(change.reason ?? '') !== '' && (
-                    <span className='text-muted-foreground block text-xs'>
-                      Why: {change.reason}
-                    </span>
-                  )}
-                </span>
-              </li>
-            ))}
+            {(isAllChangesShown ? topChanges : topChanges.slice(0, 3)).map(
+              (change) => (
+                <PlannedChangeRow
+                  key={change.id}
+                  isPlain
+                  change={change}
+                  isTicked={tickedIds.includes(change.id)}
+                  onTick={setChangeTicked}
+                />
+              ),
+            )}
           </ul>
-          {initialChanges.length > 3 && (
+          {topChanges.length > 3 && (
             <ShowMoreButton
               isOpen={isAllChangesShown}
               onClick={() => setIsAllChangesShown((shown) => !shown)}
             >
               {isAllChangesShown
                 ? 'Show fewer'
-                : `and ${initialChanges.length - 3} more`}
+                : `and ${topChanges.length - 3} more`}
             </ShowMoreButton>
           )}
         </div>
@@ -1111,9 +1673,21 @@ function RecipeForm({
             <p>
               Filled in from {initialRead.label}. Take a look before you save.
             </p>
+            {initialRead.recipe.isServingsEstimate &&
+              initialRead.recipe.servings !== null && (
+                <p className='text-muted-foreground text-xs'>
+                  The recipe didn&apos;t say how many it serves, so we guessed{' '}
+                  {initialRead.recipe.servings} from the amounts.
+                </p>
+              )}
             {initialRead.recipe.unread.length > 0 && (
               <p className='text-muted-foreground text-xs'>
                 We couldn&apos;t read: {initialRead.recipe.unread.join(', ')}.
+              </p>
+            )}
+            {initialRead.recipe.guided.length > 0 && (
+              <p className='text-muted-foreground text-xs'>
+                Followed your guidance: {formatList(initialRead.recipe.guided)}.
               </p>
             )}
           </div>
@@ -1137,7 +1711,11 @@ function RecipeForm({
         initialData={formStart}
         columns={1}
         onDataChange={(data) => {
-          const next = data as RecipeFormData;
+          const next = {
+            ...(data as RecipeFormData),
+            stepSections: sectionsRef.current,
+          };
+          latestData.current = next;
           setFormData(next);
           setError(null);
           onTitleChange(next.title);
@@ -1147,10 +1725,14 @@ function RecipeForm({
             JSON.stringify(next) !== JSON.stringify(initialData);
         }}
         onSubmit={(data) => {
-          void handleSubmit(data as RecipeFormData);
+          void handleSubmit({
+            ...(data as RecipeFormData),
+            stepSections: sectionsRef.current,
+          });
         }}
         submitButton={
           <ModalFooterActions
+            top={pepperDock}
             note={
               error ? (
                 <span className='text-destructive'>{error}</span>
@@ -1212,7 +1794,7 @@ function RecipeForm({
           error={error}
         />
       )}
-    </>
+    </div>
   );
 }
 

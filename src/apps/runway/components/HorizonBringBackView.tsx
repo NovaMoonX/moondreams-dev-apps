@@ -45,6 +45,7 @@ import {
 import type { HorizonSealed, Stance } from '@apps/runway/types';
 import { describeCost, describeCostWhen } from '@apps/runway/utils/horizonText';
 import { isOfflineFailure } from '@apps/runway/utils/offlineText';
+import { UNDO_WINDOW_MS } from '@/lib/undo';
 
 type Answer = 'bring' | 'start';
 
@@ -105,7 +106,7 @@ function HorizonBringBackView({
     return {
       cost,
       dueOn: next?.dueOn ?? Number.MAX_SAFE_INTEGER,
-      isDue: next !== undefined && next.dueOn <= today,
+      isDue: !cost.hasNoDate && next !== undefined && next.dueOn <= today,
     };
   });
   comes.sort((a, b) => a.dueOn - b.dueOn);
@@ -266,6 +267,7 @@ function HorizonBringBackView({
             ? undefined
             : mask(backWords.description),
         type: 'success',
+        duration: UNDO_WINDOW_MS,
         action: {
           label: HORIZON_END_WORDS.undo,
           onClick: () => void undo(written),
@@ -315,7 +317,7 @@ function HorizonBringBackView({
                   <MaskedText>
                     {HORIZON_END_WORDS.stopsRow(
                       cost.name,
-                      describeCostWhen(cost.schedule, cost.ending),
+                      describeCostWhen(cost.schedule, cost.ending, cost.hasNoDate),
                       cost.schedule.kind === 'once'
                         ? describeCost(cost).figure
                         : null,

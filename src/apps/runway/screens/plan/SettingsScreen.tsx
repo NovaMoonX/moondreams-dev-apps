@@ -8,6 +8,7 @@ import {
   Gauge,
   Landmark,
   Link2,
+  Mail,
   Shuffle,
   Trash2,
 } from 'lucide-react';
@@ -17,21 +18,26 @@ import { Button } from '@moondreamsdev/dreamer-ui/components';
 
 import AppToggle from '@/components/AppToggle';
 import GatesClosedNote from '@/components/GatesClosedNote';
+import LogoCredit from '@/components/LogoCredit';
 import { PillGroup } from '@/components/PillGroup';
 import Subview from '@/components/Subview';
 import SettingsRowWithSwitch from '@/components/SettingsRow';
 import SummaryEditor from '@/components/SummaryEditor';
 import TrustBrowserRow from '@/components/TrustBrowserRow';
+import { useIsGateOpen } from '@/hooks/useFeatureGates';
 import { useAuth } from '@/hooks/useAuth';
 import { devicePushQueryOptions } from '@/lib/notifications/notificationsQueries';
 import { canKeepDeviceSecrets } from '@/lib/security';
 import { useNow } from '@/hooks/useNow';
 import { useValuesHidden } from '@/hooks/useValuesHidden';
 import { useAppSelector } from '@/store';
+import { hasBrandLogos } from '@/utils/brandLogoUtils';
 import { getErrorMessage } from '@/utils/errorUtils';
-import { formatDateOrdinalUTC } from '@/utils/formatUtils';
+import { formatDateOrdinalUTC, formatTimeAgo } from '@/utils/formatUtils';
 import {
+  ALERT_WORDS,
   DELETE_PLAN_WORDS,
+  EMAIL_PURCHASES_GATE_ID,
   LINK_WORDS,
   MADE_UP_WORDS,
   NOTIFY_WORDS,
@@ -45,12 +51,18 @@ import {
   TRUSTED_BROWSER_WORDS,
 } from '@apps/runway/constants';
 import { ActionSection } from '@apps/runway/components/ActionSection';
+import BankLogo from '@apps/runway/components/BankLogo';
+import { EMAIL_WORDS } from '@apps/runway/components/emailWords';
 import SortingPausedRow from '@apps/runway/components/SortingPausedRow';
-import { getOpenPeriod } from '@apps/runway/engine/level';
+import { getOpenPeriod, isTrackingLevel } from '@apps/runway/engine/level';
 import { useCanLinkBank } from '@apps/runway/hooks/useCanLinkBank';
+import EmailPurchasesScreen from '@apps/runway/screens/plan/EmailPurchasesScreen';
+import { selectLevel } from '@apps/runway/store/selectors/levelSelectors';
 import { runwayKeyStore } from '@apps/runway/queries/runwayKeyQueries';
 import BankSheet from '@apps/runway/screens/link/BankSheet';
 import LinkBankScreen from '@apps/runway/screens/link/LinkBankScreen';
+import { isStandInLogo } from '@apps/runway/utils/bankLogo';
+import { findTwinOf } from '@apps/runway/engine/twinLinks';
 import { formatNotifyHour } from '@apps/runway/utils/notifyTime';
 import { useRunwayUrlState } from '@apps/runway/useRunwayUrlState';
 import { setStance } from '@apps/runway/store/actions/planActions';
@@ -59,7 +71,6 @@ import type { OpenLink, Stance } from '@apps/runway/types';
 import {
   countBroughtIn,
   describeUnfinishedLink,
-  formatUpdatedAgo,
   isUnfinishedLink,
 } from '@apps/runway/utils/linkText';
 
@@ -149,6 +160,15 @@ function SettingsScreen({ onClose }: SettingsScreenProps) {
   const open = getOpenPeriod(periods);
   const [error, setError] = useState<string | null>(null);
   const canLink = useCanLinkBank();
+  const freeAlertCount = useAppSelector(
+    (state) =>
+      state.runway.alerts.filter((alert) => alert.target.kind === 'freeToSpend')
+        .length,
+  );
+  const level = useAppSelector(selectLevel);
+  const canEmail =
+    useIsGateOpen('runway', EMAIL_PURCHASES_GATE_ID) && level !== 'plan';
+  const [isEmailOpen, setIsEmailOpen] = useState(false);
   const deviceState = useQuery({
     ...devicePushQueryOptions(user?.uid ?? ''),
     enabled: canLink && user !== null,
@@ -158,6 +178,17 @@ function SettingsScreen({ onClose }: SettingsScreenProps) {
   const links = useAppSelector((state) => state.runway.links);
   const unfinished = links.filter(isUnfinishedLink);
   const finished = links.filter((link) => !isUnfinishedLink(link));
+  const describeBankRow = (link: OpenLink) => {
+    const since = formatTimeAgo(link.lastSyncAt ?? link.createdAt, now, true);
+    if (link.status === 'revoked') {
+      return LINK_WORDS.unlinkedRowValue(countBroughtIn(link));
+    }
+    if (findTwinOf(link, links) !== null) return LINK_WORDS.twinRowValue;
+    if (link.status === 'needsAttention') {
+      return LINK_WORDS.needsSignInRowValue(since);
+    }
+    return LINK_WORDS.linkedRowValue(countBroughtIn(link), since);
+  };
   const now = useNow(60_000);
   const { isScrambled, setScrambled } = useValuesHidden();
   const [openBankId, setOpenBankId] = useState<string | null>(null);
@@ -242,35 +273,14 @@ function SettingsScreen({ onClose }: SettingsScreenProps) {
                   key={link.id}
                   isMiddle
                   icon={
-                    link.institutionLogo === null ? (
-                      <Landmark />
-                    ) : (
-                      <img
-                        src={link.institutionLogo}
-                        alt=''
-                        className='border-border size-10 rounded-full border bg-white object-contain p-1.5'
-                      />
-                    )
+                    <BankLogo
+                      link={link}
+                      className='border-border size-10 rounded-full border bg-white object-contain p-1.5'
+                      fallback={<Landmark />}
+                    />
                   }
                   label={link.institutionName}
-                  value={
-                    link.status === 'revoked'
-                      ? LINK_WORDS.unlinkedRowValue(countBroughtIn(link))
-                      : link.status === 'needsAttention'
-                        ? LINK_WORDS.needsSignInRowValue(
-                            formatUpdatedAgo(
-                              link.lastSyncAt ?? link.createdAt,
-                              now,
-                            ),
-                          )
-                        : LINK_WORDS.linkedRowValue(
-                          countBroughtIn(link),
-                          formatUpdatedAgo(
-                            link.lastSyncAt ?? link.createdAt,
-                            now,
-                          ),
-                        )
-                  }
+                  value={describeBankRow(link)}
                   onOpen={() => setOpenBankId(link.id)}
                 />
               ))}
@@ -282,6 +292,19 @@ function SettingsScreen({ onClose }: SettingsScreenProps) {
                 onOpen={() => setLinking({ resume: null, addTo: null })}
               />
             </div>
+            {hasBrandLogos() && finished.some(isStandInLogo) && (
+              <LogoCredit subject='Some bank logos' className='px-1' />
+            )}
+          </ActionSection>
+        )}
+        {canEmail && (
+          <ActionSection caption={EMAIL_WORDS.rowCaption}>
+            <SettingsRow
+              icon={<Mail />}
+              label={EMAIL_WORDS.title}
+              value={EMAIL_WORDS.rowSub}
+              onOpen={() => setIsEmailOpen(true)}
+            />
           </ActionSection>
         )}
         {canLink && (
@@ -289,19 +312,23 @@ function SettingsScreen({ onClose }: SettingsScreenProps) {
             <SortingPausedRow />
           </ActionSection>
         )}
-        {canLink && (
+        {isTrackingLevel(level) && (
           <ActionSection caption={NOTIFY_WORDS.sectionCaption}>
             <SettingsRow
               icon={<Bell />}
               label={NOTIFY_WORDS.rowLabel}
               value={
-                plan?.notify?.needsHome
+                canLink && plan?.notify?.needsHome
                   ? (isDeviceOn
                       ? NOTIFY_WORDS.rowOn
                       : NOTIFY_WORDS.rowOnDeviceOff)(
                       formatNotifyHour(plan.notifyHour ?? DEFAULT_NOTIFY_HOUR),
                     )
-                  : NOTIFY_WORDS.rowOff
+                  : canLink
+                    ? NOTIFY_WORDS.rowOff
+                    : freeAlertCount === 0
+                      ? ALERT_WORDS.rowEmpty
+                      : ALERT_WORDS.rowCount(freeAlertCount)
               }
               onOpen={() => openSettingsView('notifications')}
             />
@@ -360,6 +387,9 @@ function SettingsScreen({ onClose }: SettingsScreenProps) {
             setLinking({ resume: link, addTo: null });
           }}
         />
+      )}
+      {isEmailOpen && (
+        <EmailPurchasesScreen onClose={() => setIsEmailOpen(false)} />
       )}
       {linking && (
         <LinkBankScreen

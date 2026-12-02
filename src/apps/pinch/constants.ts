@@ -11,6 +11,7 @@ import type {
   NoteKind,
   PackageEventKind,
   PackagePlace,
+  PepperLook,
   PinchStartTab,
   PinchTab,
   ReminderKind,
@@ -159,7 +160,14 @@ export const MAX_DISMISSED_NUDGES = 500;
 /** The most ingredient names one copy carries. */
 /** The longest recipe text the reader takes, and the biggest photo, screenshot or PDF. */
 export const MAX_PASTE_CHARS = 20_000;
+
+/** The longest guidance the person can give a reading, and how much of what it changed the form tells back. */
+export const MAX_GUIDANCE_CHARS = 300;
+export const MAX_GUIDED_ITEMS = 5;
+export const MAX_GUIDED_LENGTH = 80;
 export const MAX_UPLOAD_BYTES = 10 * 1024 * 1024;
+/** How many photos, screenshots or PDFs one reading takes, read together as one recipe. */
+export const MAX_RECIPE_FILES = 3;
 export const MAX_MEAL_ITEMS = 10;
 
 /** What the slot on the page behind a share link says, by what was shared. */
@@ -502,8 +510,15 @@ export const MAX_RECIPE_TITLE_LENGTH = 200;
 export const MAX_RECIPE_DESCRIPTION_LENGTH = 2000;
 export const MAX_STEP_LENGTH = 2000;
 export const MAX_NOTE_LENGTH = 200;
+export const MAX_AMOUNT_TEXT_LENGTH = 40;
+export const MAX_PEPPER_ASK_LENGTH = 500;
+export const MAX_PEPPER_REPLY_LENGTH = 140;
+export const MAX_PEPPER_ROUNDS = 12;
+export const MAX_SHOPPING_NOTE_LENGTH = 300;
 /** The client's cap on the heading a recipe line sits under ("For the sauce"); the rules don't check a line's fields. */
 export const MAX_INGREDIENT_GROUP_LENGTH = 40;
+/** The client's cap on a steps section's name ("Cook the chicken"); the rules don't check it. */
+export const MAX_STEP_SECTION_LENGTH = 40;
 export const MAX_MINUTES = 100_000;
 /** The cap the rules enforce. */
 export const MAX_CARE_DAYS = 365;
@@ -515,6 +530,7 @@ export const MAX_CARE_TIP_LENGTH = 300;
 export const MAX_COVER_URL_LENGTH = 2000;
 export const PHOTO_QUERY_MIN_TITLE_LENGTH = 3;
 export const PHOTO_QUERY_MAX_TITLE_LENGTH = 70;
+export const PHOTO_QUERY_MAX_WORDS_LENGTH = 80;
 export const PHOTO_RESULT_COUNT = 6;
 /** The callable gives up at 10 seconds; the app waits a little longer than that for its answer. */
 export const PHOTO_LOOKUP_TIMEOUT_MS = 14_000;
@@ -696,6 +712,10 @@ export const MAX_COOKED_SERVINGS = 1000;
 export const COOK_RATING_STEP = 0.5;
 /** The most cooks one recipe's history takes before asking to delete one: the action and the screens, not the rules. */
 export const SOFT_MAX_COOKS_PER_RECIPE = 500;
+
+export const MAX_COOK_PHOTOS = 3;
+/** The longest a cook can say it took, typed or timed: a two-day braise fits, a cooking screen left open for a week does not. */
+export const MAX_COOK_DURATION_HOURS = 99;
 /** Under Firestore's 500 writes per batch. */
 export const COOK_BATCH_SIZE = 400;
 export const COOK_HISTORY_FIRST_PAGE = 8;
@@ -721,12 +741,15 @@ export const NOTE_KIND_EMOJIS: Record<NoteKind, string> = {
 };
 
 /** What each kind is for, said under its pill. */
-export const NOTE_KIND_HINTS: Record<(typeof WRITTEN_NOTE_KINDS)[number], string> =
-  {
-    TIP: 'Advice for making it, any time you cook it.',
-    CHANGE: 'A change to make to the recipe. It stays planned until you update the recipe.',
-    NOTE: 'Something you noticed, for next time.',
-  };
+export const NOTE_KIND_HINTS: Record<
+  (typeof WRITTEN_NOTE_KINDS)[number],
+  string
+> = {
+  TIP: 'Advice for making it, any time you cook it.',
+  CHANGE:
+    'A change to make to the recipe. It stays planned until you update the recipe.',
+  NOTE: 'Something you noticed, for next time.',
+};
 
 /** The label and example under the words box for each kind. */
 export const NOTE_TEXT_COPY: Record<
@@ -762,12 +785,19 @@ export const MAX_TWEAK_CHANGES = 8;
 export const MAX_TWEAK_CHANGE_LENGTH = 200;
 /** The most notes one recipe's journal takes before asking to delete one: the action and the screens, not the rules. */
 export const SOFT_MAX_RECIPE_NOTES = 300;
+/** The most recipes and planned meals an outside assistant's change can take a kitchen to: counted by the server only; the rules and the screens do not count documents. */
+export const SOFT_MAX_RECIPES = 2000;
+export const SOFT_MAX_PLANNED_MEALS = 3000;
 /** Under Firestore's 500 writes per batch. */
 export const RECIPE_NOTE_BATCH_SIZE = 400;
 export const RECIPE_NOTES_FIRST_PAGE = 5;
 export const RECIPE_NOTES_PAGE_SIZE = 50;
 /** How many of a recipe's latest cooks the note sheet offers as answers. */
 export const NOTE_COOK_CHOICES = 4;
+/** How long after a cook an entry with no cook is taken to be about it, for the cook's page's offer to link it. */
+export const COOK_LINK_WINDOW_MS = 24 * 60 * 60 * 1000;
+/** How many recent edits "Mark done" offers as the one that took care of a change. */
+export const RESOLVE_EDIT_CHOICES = 5;
 /** The most meals one day can have priced again in the one transaction that does it, under Firestore's 500 writes: the action's limit, not the rules'. */
 export const MAX_REPRICE_MEALS = 400;
 
@@ -913,7 +943,22 @@ export const REMINDER_KINDS: {
 /** A timer's push goes out this long after its end, so a page that is awake can cancel it first and ring on its own. */
 export const TIMER_PUSH_GRACE_MS = 3000;
 
-/** What wakes cooking voice, as shown. `COOK_WAKE_SPELLINGS` are the ways a recognizer writes it, in plain text and in one place. Matching is only at the start of what was heard, so a step that says "pepper" or "a pepper mill" never wakes it. */
+/** Pepper's looks in the order the picker shows them, each with its name. A stored value that is not one of them (a look removed since) reads as the default. */
+export const PEPPER_LOOKS: { value: PepperLook; label: string }[] = [
+  { value: 'CALM', label: 'Calm eyes' },
+  { value: 'BRIGHT', label: 'Bright eyes' },
+  { value: 'WARM', label: 'Warm smile' },
+  { value: 'BROWS', label: 'Soft brows' },
+  { value: 'LINE', label: 'Line mark' },
+  { value: 'GLANCE', label: 'Knowing glance' },
+  { value: 'ORB', label: 'Just the orb' },
+];
+export const DEFAULT_PEPPER_LOOK: PepperLook = 'CALM';
+export const toPepperLook = (value: unknown): PepperLook =>
+  PEPPER_LOOKS.find((look) => look.value === value)?.value ??
+  DEFAULT_PEPPER_LOOK;
+
+/** What wakes cooking voice, as shown, with the ways a recognizer writes it and the greetings people use for a name, in one place. Matching is only at the start of what was heard, so a step that says "pepper" or "a pepper mill" never wakes it. */
 export const COOK_WAKE_PHRASE = 'Hey Pepper';
 export const COOK_WAKE_SPELLINGS = [
   'hey pepper',
@@ -926,6 +971,12 @@ export const COOK_WAKE_SPELLINGS = [
   'hey papper',
   'hey peppa',
   'hey pepa',
+  'oh pepper',
+  'okay pepper',
+  'ok pepper',
+  'hi pepper',
+  'hello pepper',
+  'yo pepper',
 ];
 /** How long a command window stays open after the last thing it understood. */
 export const COOK_WINDOW_MS = 10_000;
@@ -952,3 +1003,63 @@ export const MAX_SHARED_NOTES = 30;
 export const MAX_SHARED_NOTE_LENGTH = 2000;
 /** The most tips one add brings across all its recipes, so the add stays one batch under Firestore's 500 writes. */
 export const MAX_IMPORTED_TIPS = 150;
+
+/** What an assistant's changes are kept for, in days. */
+export const OUTSIDE_CHANGES_DAYS = 30;
+
+export const OUTSIDE_CHANGES_WORDS = {
+  title: 'Done for you',
+  summary: (count: number) =>
+    count === 1
+      ? 'An assistant changed something in your kitchen'
+      : `Your assistants made ${count} changes in your kitchen`,
+  view: 'View',
+  empty: 'Nothing done for you yet',
+  emptyBody:
+    'When an assistant you connected to Helm changes your recipes, meal plan or shopping list, it shows here for 30 days, with a way to undo it.',
+  undo: 'Undo',
+  undoneAgo: (ago: string) => `Taken back ${ago}`,
+  undoneNotice: (ago: string) => `Taken back ${ago}`,
+  undoFailed: "That wasn't taken back. Nothing was changed.",
+  today: 'Today',
+  yesterday: 'Yesterday',
+  buttonLabel: 'Done for you',
+  recipeUpdated: (title: string) => `Changed ${title}`,
+  recipeAdded: (title: string) => `Added ${title}`,
+  mealPlanned: (title: string) => `Planned ${title}`,
+  shoppingAdded: (title: string) => `Added ${title} to your list`,
+  ideaSaved: (title: string) => `Saved ${title} as an idea`,
+  nutritionFilled: (title: string) => `Filled in nutrition for ${title}`,
+  undoIdeaSaved: 'Undo and remove the idea',
+  undoNutritionFilled: 'Undo and take the nutrition off',
+  ideaChangedAfter:
+    "The idea was changed after this, so it can't be taken back here.",
+  nutritionChangedAfter:
+    "The nutrition was changed after this, so it can't be taken back here.",
+  openIdea: 'Open the idea',
+  openIdeaSub: 'See it as it is now',
+  ideaGone: 'That idea is no longer in your kitchen.',
+  openIngredient: 'Open the ingredient',
+  openIngredientSub: 'See it as it is now',
+  ingredientGone: 'That ingredient is no longer in your kitchen.',
+  undoRecipeUpdated: 'Undo and put the recipe back',
+  undoRecipeAdded: 'Undo and remove the recipe',
+  undoRecipeAddedWithNew: (count: number) =>
+    `Undo and remove the recipe and its new ${count === 1 ? 'ingredient' : 'ingredients'}`,
+  undoRecipeUpdatedWithNew: (count: number) =>
+    `Undo, put the recipe back and remove its new ${count === 1 ? 'ingredient' : 'ingredients'}`,
+  undoShoppingAddedWithNew:
+    'Undo, take it off your list and remove the new ingredient',
+  newIngredientKept:
+    'A new ingredient stays in your kitchen if something else uses it by then.',
+  undoMealPlanned: 'Undo and take it off the calendar',
+  undoShoppingAdded: 'Undo and take it off your list',
+  undoShoppingMerged: 'Undo and take off what was added',
+  recipeChangedAfter:
+    "The recipe was changed after this, so it can't be taken back here.",
+  openRecipe: 'Open the recipe',
+  openRecipeSub: 'See it as it is now',
+  recipeGone: 'That recipe is no longer in your kitchen.',
+  openShopping: 'Open your shopping list',
+  openShoppingSub: 'See what is on it now',
+} as const;

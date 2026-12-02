@@ -34,6 +34,8 @@ const custom = (id: string, name: string): IngredientRecord => ({
   gramsPerMl: null,
   gramsEach: null,
   defaultProductId: null,
+  addedBy: null,
+  nutritionBy: null,
   isArchived: false,
   createdAt: 0,
   updatedAt: 0,
@@ -365,6 +367,17 @@ const hostile = normalizeExtractedRecipe({
   fridgeDays: 800,
   tip: 7,
   unread: ['the last line is cut off', 42],
+  guided: [
+    '  swapped the chicken for tofu  ',
+    '',
+    7,
+    'x'.repeat(200),
+    'a',
+    'b',
+    'c',
+    'd',
+    'e',
+  ],
 });
 assert.equal(hostile.title, 'Soup');
 assert.equal(hostile.servings, null, 'a negative serving count is not read');
@@ -377,11 +390,16 @@ assert.equal(
 );
 assert.deepEqual(Object.keys(hostile).sort(), [
   'care',
+  'categories',
   'cookMinutes',
   'description',
+  'guided',
   'ingredients',
+  'isServingsEstimate',
+  'photoSearch',
   'prepMinutes',
   'servings',
+  'stepSections',
   'steps',
   'title',
   'unread',
@@ -394,7 +412,63 @@ assert.deepEqual(
   ],
 );
 assert.deepEqual(hostile.steps, ['Chop.', 'Simmer.']);
+assert.deepEqual(hostile.stepSections, [], 'plain steps carry no sections');
+
+const sectioned = normalizeExtractedRecipe({
+  title: 'Pasta',
+  ingredients: [],
+  steps: [
+    { text: 'Boil the water.', section: ' Boil the pasta: ' },
+    { text: '', section: 'Lost' },
+    { text: 'Add the penne.', section: 'Boil the pasta' },
+    { text: 'Sear the chicken.', section: null },
+    'Serve.',
+  ],
+});
+assert.deepEqual(sectioned.steps, [
+  'Boil the water.',
+  'Add the penne.',
+  'Sear the chicken.',
+  'Serve.',
+]);
+assert.deepEqual(
+  sectioned.stepSections,
+  ['Boil the pasta', 'Boil the pasta', null, null],
+  'a blank step leaves with its section, and a section name is tidied',
+);
 assert.deepEqual(hostile.unread, ['the last line is cut off']);
+assert.deepEqual(hostile.guided, [
+  'swapped the chicken for tofu',
+  'x'.repeat(80),
+  'a',
+  'b',
+  'c',
+]);
+assert.deepEqual(
+  normalizeExtractedRecipe({ ingredients: [], steps: [] }).guided,
+  [],
+  'a reading with no guided key is an empty list',
+);
+assert.equal(
+  normalizeExtractedRecipe({
+    photoSearch: '  creamy   cajun\n chicken linguine ',
+  }).photoSearch,
+  'creamy cajun chicken linguine',
+  'photo search words are trimmed and single-spaced',
+);
+assert.equal(
+  normalizeExtractedRecipe({ photoSearch: '   ' }).photoSearch,
+  null,
+);
+assert.equal(normalizeExtractedRecipe({ photoSearch: 7 }).photoSearch, null);
+assert.equal(
+  (
+    normalizeExtractedRecipe({ photoSearch: 'word '.repeat(40) }).photoSearch ??
+    ''
+  ).length <= 80,
+  true,
+  'photo search words are capped at 80 characters',
+);
 assert.equal(normalizeExtractedRecipe('nonsense').ingredients.length, 0);
 assert.equal(normalizeExtractedRecipe(null).title, null);
 assert.equal(
@@ -448,19 +522,20 @@ assert.deepEqual(
     line.amount,
     line.unit,
     line.note,
+    line.amountText,
   ]),
   [
-    ['olive oil', 2, 'TBSP', null],
-    ['salt', null, null, 'to taste'],
-    ['pepper', null, null, 'to taste'],
-    ['fresh parsley', null, null, 'a handful, chopped'],
-    ['salt', null, null, 'to taste'],
-    ['Half and half', null, null, null],
-    ['half and half', 1, 'CUP', null],
-    ['macaroni and cheese', null, null, null],
-    ['sweet and sour sauce', null, null, null],
+    ['olive oil', 2, 'TBSP', null, null],
+    ['salt', null, null, 'to taste', null],
+    ['pepper', null, null, 'to taste', null],
+    ['fresh parsley', null, null, 'chopped', 'a handful'],
+    ['salt', null, null, null, 'to taste'],
+    ['Half and half', null, null, null, null],
+    ['half and half', 1, 'CUP', null, null],
+    ['macaroni and cheese', null, null, null, null],
+    ['sweet and sour sauce', null, null, null, null],
   ],
-  '"salt and pepper to taste" is two lines and "handful of parsley" is parsley noted "a handful"; half and half, macaroni and cheese and sweet and sour sauce stay whole',
+  '"salt and pepper to taste" is two lines and "handful of parsley" is parsley with the amount "a handful" and the note "chopped"; "salt to taste" keeps "to taste" as its amount; half and half, macaroni and cheese and sweet and sour sauce stay whole',
 );
 assert.deepEqual(
   shakshuka.ingredients.slice(1, 4).map((line) => idOf(line.name)),
@@ -495,17 +570,22 @@ const pasta = normalizeExtractedRecipe({
   unread: [],
 });
 assert.deepEqual(
-  pasta.ingredients.map((line) => [line.name, line.amount, line.note]),
+  pasta.ingredients.map((line) => [
+    line.name,
+    line.amount,
+    line.note,
+    line.amountText,
+  ]),
   [
-    ['spaghetti', 12, null],
-    ['Kosher salt', null, null],
-    ['freshly ground black pepper', null, null],
-    ['basil leaves', null, 'a small handful'],
-    ['parmesan', null, 'for serving, to taste'],
-    ['thyme', null, 'sprigs'],
-    ['a pinch of salt', 1, null],
+    ['spaghetti', 12, null, null],
+    ['Kosher salt', null, null, null],
+    ['freshly ground black pepper', null, null, null],
+    ['basil leaves', null, null, 'a small handful'],
+    ['parmesan', null, 'to taste', 'for serving'],
+    ['thyme', null, null, 'sprigs'],
+    ['a pinch of salt', 1, null, null],
   ],
-  'a measured line is left as read; an unmeasured one loses its measure words to the note',
+  'a measured line is left as read; an unmeasured one moves its measure words to the amount in words',
 );
 assert.equal(
   normalizeExtractedRecipe({

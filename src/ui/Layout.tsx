@@ -6,9 +6,11 @@ import { join } from '@moondreamsdev/dreamer-ui/utils';
 import {
   getRegistryAppForPath,
   rememberAppLocation,
+  stampAppOpened,
   SITE_VERSION,
 } from '@/lib/app';
 import { DevAccountSwitcher } from '@components/DevAccountSwitcher';
+import FallbackNotices from '@components/FallbackNotices';
 import { EmulatorStatus } from '@components/EmulatorStatus';
 import { useAuth } from '@hooks/useAuth';
 import { useHideOnScroll } from '@hooks/useHideOnScroll';
@@ -25,7 +27,7 @@ import { useSiteNotice } from '@hooks/useSiteNotice';
 /** Pages a visitor opens from a link: the site's menu and account button have no use there, so the header is left off. */
 const PUBLIC_SHARE_PREFIXES = ['/pinch/shared/', '/going-once/s/'];
 
-/** A link's page never names what it shows: its title is the same for every link. */
+/** The title until a page names what it shows; Pinch's shared page swaps in the recipe's name once it loads. */
 const getPageTitle = (pathname: string, appName: string | null) => {
   if (pathname.startsWith('/a-list/shared/')) {
     return 'Movie calendar - A-List Tracker';
@@ -76,6 +78,12 @@ function LocationSync() {
       rememberAppLocation(user.uid, location.pathname, location.search);
     }
   }, [user, location.pathname, location.search]);
+
+  const uid = user?.uid ?? null;
+  const openAppId = getRegistryAppForPath(location.pathname)?.id ?? null;
+  useEffect(() => {
+    if (uid && openAppId) stampAppOpened(uid, openAppId);
+  }, [uid, openAppId]);
 
   // The hub's manifest (index.html) is the only one, so the site installs as a single app; each app only gets its own tab icon and title.
   useEffect(() => {
@@ -141,6 +149,7 @@ function Layout() {
 
       <OfflineBanner />
       <EmulatorStatus />
+      <FallbackNotices />
 
       {/* header — shifted down while the offline banner occupies the top of the screen; pinned on mobile only, where it slides away while scrolling down and returns on the way up */}
       {!isPublicShare && (

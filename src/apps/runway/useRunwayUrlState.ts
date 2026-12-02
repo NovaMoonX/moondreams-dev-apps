@@ -94,6 +94,10 @@ export function useRunwayUrlState() {
     'logPage',
     parseAsInteger,
   );
+  const [requestedOpenEnvelope, setRequestedOpenEnvelope] = useQueryState(
+    'openEnvelope',
+    parseAsString,
+  );
   const [requestedItem, setRequestedItem] = useQueryState(
     'logItem',
     parseAsString,
@@ -161,6 +165,10 @@ export function useRunwayUrlState() {
   const openCashPosition = () =>
     setRequestedView('cashPosition', { history: 'replace' });
   const closeCashPosition = () =>
+    setRequestedView('freeToSpend', { history: 'replace' });
+  const openFreeAlerts = () =>
+    setRequestedView('freeToSpendAlerts', { history: 'replace' });
+  const closeFreeAlerts = () =>
     setRequestedView('freeToSpend', { history: 'replace' });
   const openHeldView = (
     held:
@@ -435,6 +443,8 @@ export function useRunwayUrlState() {
     closeCheckBalance,
     openCashPosition,
     closeCashPosition,
+    openFreeAlerts,
+    closeFreeAlerts,
     openHeldView,
     closeHeldView,
     openPurchase,
@@ -462,6 +472,9 @@ export function useRunwayUrlState() {
     openDueBill,
     closeOpenItem,
     showOnPlan,
+    openEnvelope: requestedOpenEnvelope,
+    clearOpenEnvelope: () =>
+      setRequestedOpenEnvelope(null, { history: 'replace' }),
     isUndatedBillsOnly: requestedUndatedBills === true,
     openUndatedBills,
     closeUndatedBills,
@@ -503,6 +516,7 @@ export function useRunwayUrlState() {
     moreEntry: null,
     isFixesOpen: false,
     openItem: null,
+    openEnvelope: null,
     isUndatedBillsOnly: false,
     isAllDueOpen: false,
     isGroupsOpen: false,

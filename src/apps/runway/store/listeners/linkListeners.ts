@@ -2,7 +2,12 @@ import { collection, onSnapshot, type Unsubscribe } from 'firebase/firestore';
 
 import { db } from '@lib/firebase/config';
 
-import { createSealedReader } from '@apps/runway/security';
+import { createSealedReader } from '@lib/security';
+import {
+  openAccountBalance,
+  openStartedPayment,
+} from '@apps/runway/engine/openDocs';
+import { openJson } from '@apps/runway/security';
 import type {
   AccountBalanceDoc,
   CardDetailsAnswer,
@@ -17,7 +22,10 @@ import type {
   ReleasedChargeDoc,
   ReleasedChargeSealed,
   RunwayEncryption,
+  OpenStartedPayment,
+  StartedPaymentDoc,
 } from '@apps/runway/types';
+import { noteLocalWrite } from '@apps/runway/store/listeners/localWriteMark';
 
 const toError = (error: unknown) =>
   error instanceof Error ? error : new Error('The plan did not open.');
@@ -36,6 +44,7 @@ function startOpenedListener<TDoc extends { id: string }, TOpen>(
   const stop = onSnapshot(
     collection(db, 'apps', 'runway', 'plans', uid, collectionName),
     async (snapshot) => {
+      noteLocalWrite(uid, snapshot);
       sequence.latest += 1;
       const current = sequence.latest;
       /* Bank data is optional: a document that won't open is left out rather than closing the plan. */
@@ -62,6 +71,11 @@ function startOpenedListener<TDoc extends { id: string }, TOpen>(
 }
 
 /** Every link the bank sign-ins made; Functions write them, this only reads. */
+const DOMAIN_PATTERN = /^(?:[a-z0-9-]+\.)+[a-z]{2,}$/;
+
+const toDomain = (value: unknown) =>
+  typeof value === 'string' && DOMAIN_PATTERN.test(value) ? value : null;
+
 const toCardDetails = (
   data: Pick<LinkDoc, 'cardDetails' | 'needsCardConsent'>,
 ): CardDetailsAnswer | null => {
@@ -77,7 +91,7 @@ export function startLinksListener(
   onChange: (links: OpenLink[]) => void,
   onError: (error: Error) => void,
 ) {
-  const read = createSealedReader(encryption);
+  const read = createSealedReader(encryption, openJson);
   return startOpenedListener<LinkDoc, OpenLink>(
     uid,
     'links',
@@ -96,6 +110,8 @@ export function startLinksListener(
         )
           ? payload.institutionLogo
           : null,
+        institutionDomain: toDomain(payload.institutionDomain),
+        institutionCheckedAt: payload.institutionCheckedAt ?? null,
         providerAccounts: (payload.providerAccounts ?? []).map((entry) => ({
           ...entry,
           mask: entry.mask ?? null,
@@ -118,26 +134,11 @@ export function startAccountBalancesListener(
   onChange: (balances: OpenAccountBalance[]) => void,
   onError: (error: Error) => void,
 ) {
-  const read = createSealedReader(encryption);
+  const read = createSealedReader(encryption, openJson);
   return startOpenedListener<AccountBalanceDoc, OpenAccountBalance>(
     uid,
     'accountBalances',
-    async (data) => {
-      const payload = await read<{
-        cents: number;
-        availableCents?: number | null;
-        limitCents?: number | null;
-        hasInstantBalance?: boolean | null;
-      }>(data.sealed);
-      return {
-        id: data.id,
-        asOf: data.asOf,
-        cents: payload.cents,
-        availableCents: payload.availableCents ?? null,
-        limitCents: payload.limitCents ?? null,
-        hasInstantBalance: payload.hasInstantBalance ?? null,
-      };
-    },
+    (data) => openAccountBalance(data, read),
     onChange,
     onError,
   );
@@ -150,7 +151,7 @@ export function startCardStatementsListener(
   onChange: (statements: OpenCardStatement[]) => void,
   onError: (error: Error) => void,
 ) {
-  const read = createSealedReader(encryption);
+  const read = createSealedReader(encryption, openJson);
   return startOpenedListener<CardStatementDoc, OpenCardStatement>(
     uid,
     'cardStatements',
@@ -179,7 +180,7 @@ export function startReleasedChargesListener(
   onChange: (charges: OpenReleasedCharge[]) => void,
   onError: (error: Error) => void,
 ) {
-  const read = createSealedReader(encryption);
+  const read = createSealedReader(encryption, openJson);
   return startOpenedListener<ReleasedChargeDoc, OpenReleasedCharge>(
     uid,
     'releasedCharges',
@@ -193,6 +194,23 @@ export function startReleasedChargesListener(
         lines: payload.lines ?? [],
       };
     },
+    onChange,
+    onError,
+  );
+}
+
+/** Card payments the person said they started at their bank. */
+export function startStartedPaymentsListener(
+  uid: string,
+  encryption: RunwayEncryption,
+  onChange: (payments: OpenStartedPayment[]) => void,
+  onError: (error: Error) => void,
+) {
+  const read = createSealedReader(encryption, openJson);
+  return startOpenedListener<StartedPaymentDoc, OpenStartedPayment>(
+    uid,
+    'startedPayments',
+    (data) => openStartedPayment(data, read),
     onChange,
     onError,
   );

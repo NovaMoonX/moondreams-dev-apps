@@ -1,12 +1,27 @@
 import { useEffect, useState } from 'react';
 
 import { useOnTabReturn } from '@/hooks/useOnTabReturn';
-import { unlockAudio, unlockAudioOnNextTap } from '@/lib/speech/audioContext';
+import {
+  getMicrophoneSettleMs,
+  noteMicrophoneReleased,
+  unlockAudio,
+  unlockAudioOnNextTap,
+} from '@/lib/speech/audioContext';
 import {
   CUE_DEAF_EXTRA_MS,
   playListeningSound,
   type ListeningCue,
 } from '@/lib/speech/listeningSound';
+import {
+  needsMicrophoneAsk,
+  peekMicrophonePermission,
+  rememberRecognitionRefused,
+  wasMicrophoneGranted,
+} from '@/lib/speech/microphonePermission';
+import {
+  describeThrown,
+  recordSpeechEvent,
+} from '@/lib/speech/speechDiagnostics';
 import { readAloud } from '@/lib/speech/readAloud';
 import { primeSpeech } from '@/utils/speechUtils';
 
@@ -21,9 +36,32 @@ interface SpeechRecognitionLike {
   onresult: ((event: SpeechRecognitionEvent) => void) | null;
   start: () => void;
   abort: () => void;
+  phrases?: unknown[];
 }
 
 type RecognitionConstructor = new () => SpeechRecognitionLike;
+
+export type PhraseConstructor = new (phrase: string, boost: number) => unknown;
+
+const MAX_PHRASES = 50;
+const PHRASE_BOOST = 5;
+
+/** Browser phrase objects for words to expect (at most 50); null where unsupported. */
+export const toRecognitionPhrases = (
+  phrases: readonly string[],
+  Phrase: PhraseConstructor | null,
+) =>
+  Phrase === null
+    ? null
+    : phrases
+        .slice(0, MAX_PHRASES)
+        .map((phrase) => new Phrase(phrase, PHRASE_BOOST));
+
+const getPhraseConstructor = () =>
+  typeof window === 'undefined'
+    ? null
+    : ((window as Window & { SpeechRecognitionPhrase?: PhraseConstructor })
+        .SpeechRecognitionPhrase ?? null);
 
 /** A session that ends sooner than this without hearing anything counts as a failed start. */
 const FAST_SESSION_MS = 1500;
@@ -35,6 +73,13 @@ const SPEECH_START_TIMEOUT_MS = 1500;
 // A voice that stays silent this many readings in a row is given up on; one silent reading is a hiccup.
 const MAX_NO_STARTS = 2;
 const REPEATED_FINAL_MS = 700;
+
+/** What a custom `speak` reports back about the line it says: it started sounding, it ended (also when cut or failed), or it never started. */
+export interface SpeakHandlers {
+  onStart: () => void;
+  onEnd: () => void;
+  onNoStart: () => void;
+}
 
 export type SpeechCommandsStatus =
   'off' | 'starting' | 'listening' | 'speaking';
@@ -55,8 +100,11 @@ interface Session {
 interface ListenerOptions {
   lang: string;
   speechLang: string;
-  /** Gets each finished phrase's guesses, best first; returns true when it used the phrase. */
-  onFinalTranscript: (alternatives: string[]) => boolean | void;
+  /** Gets each finished phrase's guesses, best first, with the recognizer's confidence in each (null when it gave none); returns true when it used the phrase. */
+  onFinalTranscript: (
+    alternatives: string[],
+    confidences: (number | null)[],
+  ) => boolean | void;
   /** Gets the words of the phrase being said before it is finished, so a screen can show what is being picked up. */
   onInterimTranscript?: (text: string) => void;
   /** Stops listening after this long with no phrase used; never when left out. */
@@ -65,6 +113,12 @@ interface ListenerOptions {
   onHalt?: (error: SpeechCommandsError) => void;
   /** Read with the natural voice (see `useNaturalVoice`) whenever it is ready; the browser's voice otherwise. */
   isNaturalVoice?: boolean;
+  /** Says each line in place of `readAloud` (a cloud voice, say), returning a function that stops it; the listening around it works as it does for any reading. Fire `onEnd` asynchronously, never before this returns. */
+  speak?: (text: string, handlers: SpeakHandlers) => () => void;
+  /** Says which voice reads a line (a reading that falls back to the browser's voice reports twice), for a debug log. */
+  onVoice?: (voice: 'natural' | 'system', text: string) => void;
+  phrases?: string[] | null;
+  onPhrasesRefused?: () => void;
 }
 
 const getRecognitionConstructor = (): RecognitionConstructor | null => {
@@ -94,6 +148,7 @@ export const createSpeechListener = (
     isWanted: false,
     isSpeaking: false,
     isHidden: false,
+    isTornDown: false,
     failures: 0,
     restartId: 0,
     idleId: 0,
@@ -102,6 +157,7 @@ export const createSpeechListener = (
     speechToken: 0,
     stopReading: null as (() => void) | null,
     deafUntil: 0,
+    arePhrasesOff: false,
   };
 
   const clearRestart = () => {
@@ -135,6 +191,7 @@ export const createSpeechListener = (
     if (!state.isRunning || state.recognition === null) return;
     if (state.session !== null) state.session.isAborted = true;
     state.recognition.abort();
+    noteMicrophoneReleased();
   };
 
   function halt(error: SpeechCommandsError) {
@@ -156,7 +213,9 @@ export const createSpeechListener = (
       { length: event.results.length },
       (_, index) => index,
     )
-      .filter((index) => index >= event.resultIndex && !event.results[index].isFinal)
+      .filter(
+        (index) => index >= event.resultIndex && !event.results[index].isFinal,
+      )
       .map((index) => event.results[index][0].transcript.trim())
       .join(' ');
     if (interim !== '') state.options?.onInterimTranscript?.(interim);
@@ -170,9 +229,14 @@ export const createSpeechListener = (
       .forEach((index) => {
         session.handled.add(index);
         const result = event.results[index];
-        const alternatives = Array.from({ length: result.length }, (_, at) =>
-          result[at].transcript.trim(),
-        ).filter((transcript) => transcript !== '');
+        const guesses = Array.from({ length: result.length }, (_, at) => ({
+          text: result[at].transcript.trim(),
+          confidence:
+            typeof result[at].confidence === 'number'
+              ? result[at].confidence
+              : null,
+        })).filter((guess) => guess.text !== '');
+        const alternatives = guesses.map((guess) => guess.text);
         const now = Date.now();
         const last = session.lastFinal;
         // Some browsers re-send a finished phrase under a new index once interim results are on.
@@ -188,7 +252,10 @@ export const createSpeechListener = (
         }
         if (
           alternatives.length > 0 &&
-          state.options?.onFinalTranscript(alternatives)
+          state.options?.onFinalTranscript(
+            alternatives,
+            guesses.map((guess) => guess.confidence),
+          )
         ) {
           armIdle();
         }
@@ -198,10 +265,28 @@ export const createSpeechListener = (
   const handleError = (event: SpeechRecognitionErrorEvent) => {
     const session = state.session;
     if (session === null) return;
-    if (event.error === 'not-allowed') return halt('denied');
+    recordSpeechEvent(
+      `Recognition error: ${event.error}${event.message ? ` (${event.message})` : ''}`,
+    );
+    if (event.error === 'not-allowed') {
+      // With the microphone already allowed, the refusal is the speech service's.
+      if (peekMicrophonePermission() === 'granted' || wasMicrophoneGranted())
+        return halt('service');
+      rememberRecognitionRefused();
+      return halt('denied');
+    }
     if (event.error === 'service-not-allowed') return halt('service');
     if (event.error === 'audio-capture') return halt('no-microphone');
     if (event.error === 'language-not-supported') return halt('language');
+    if ((event.error as string) === 'phrases-not-supported') {
+      const isFirst = !state.arePhrasesOff;
+      state.arePhrasesOff = true;
+      clearPhrases(state.recognition);
+      state.options?.onPhrasesRefused?.();
+      if (isFirst) state.startAfterEnd = true;
+      else session.isFailed = true;
+      return;
+    }
     if (event.error !== 'no-speech' && event.error !== 'aborted') {
       session.isFailed = true;
     }
@@ -270,6 +355,31 @@ export const createSpeechListener = (
     return recognition;
   };
 
+  const clearPhrases = (recognition: SpeechRecognitionLike | null) => {
+    try {
+      if (recognition !== null && recognition.phrases !== undefined) {
+        recognition.phrases = [];
+      }
+    } catch {
+      // Nothing to clear on a recognizer that refuses even an empty list.
+    }
+  };
+
+  // The recognizer is reused across sessions, so a list set earlier stays until replaced: always set it.
+  const applyPhrases = (recognition: SpeechRecognitionLike) => {
+    if (state.arePhrasesOff) return clearPhrases(recognition);
+    try {
+      const phrases = toRecognitionPhrases(
+        state.options?.phrases ?? [],
+        getPhraseConstructor(),
+      );
+      if (phrases !== null) recognition.phrases = phrases;
+    } catch {
+      state.arePhrasesOff = true;
+      clearPhrases(recognition);
+    }
+  };
+
   function beginSession() {
     state.restartId = 0;
     if (!state.isWanted || state.isSpeaking || state.isHidden) return;
@@ -280,6 +390,7 @@ export const createSpeechListener = (
     const recognition = getRecognition();
     if (recognition === null) return;
     recognition.lang = state.options?.lang ?? '';
+    applyPhrases(recognition);
     state.session = {
       startedAt: Date.now(),
       hadResult: false,
@@ -293,6 +404,9 @@ export const createSpeechListener = (
       recognition.start();
     } catch (error) {
       console.error('Speech recognition could not start', error);
+      recordSpeechEvent(
+        `Speech recognition could not start: ${describeThrown(error)}`,
+      );
       state.isRunning = false;
       state.session = null;
       countFailure();
@@ -307,14 +421,23 @@ export const createSpeechListener = (
     setOptions: (options: ListenerOptions) => {
       state.options = options;
     },
-    start: () => {
+    /** `isFromTap: false` for a start no tap caused (a wake listener): readying the browser's voice is only for a tap. */
+    start: ({ isFromTap = true }: { isFromTap?: boolean } = {}) => {
       if (state.isWanted || getRecognitionConstructor() === null) return;
+      // Starting would only flash on and off: the screen shows the way to allow the microphone instead.
+      if (needsMicrophoneAsk(peekMicrophonePermission())) {
+        recordSpeechEvent(
+          'Not started: the microphone has to be allowed first',
+        );
+        halt('denied');
+        return;
+      }
       setError(null);
       state.isWanted = true;
       state.failures = 0;
       state.isHidden = document.visibilityState === 'hidden';
       unlockAudio();
-      if (state.canSpeak) primeSpeech();
+      if (isFromTap && state.canSpeak) primeSpeech();
       setStatus('starting');
       armIdle();
       beginSession();
@@ -327,15 +450,12 @@ export const createSpeechListener = (
       setStatus('off');
     },
     say: (text: string) => {
-      if (text.trim() === '' || !state.canSpeak) return;
+      if (text.trim() === '' || !state.canSpeak || state.isTornDown) return;
       stopReading();
       const token = state.speechToken;
       state.isSpeaking = true;
       abortSession();
-      state.stopReading = readAloud(text, {
-        lang: state.options?.speechLang ?? '',
-        isNatural: state.options?.isNaturalVoice === true,
-        startTimeoutMs: SPEECH_START_TIMEOUT_MS,
+      const handlers: SpeakHandlers = {
         onNoStart: () => {
           state.noStarts += 1;
           if (state.noStarts >= MAX_NO_STARTS) state.canSpeak = false;
@@ -354,7 +474,36 @@ export const createSpeechListener = (
           setStatus(state.isHidden ? 'starting' : 'listening');
           beginSession();
         },
-      });
+      };
+      const speakLine = state.options?.speak;
+      // A custom voice may take seconds to give a sound, and the recognizer is already closed: the status says so.
+      if (speakLine && state.isWanted) setStatus('speaking');
+      if (speakLine) {
+        state.stopReading = speakLine(text, handlers);
+        return;
+      }
+      const read = () =>
+        readAloud(text, {
+          lang: state.options?.speechLang ?? '',
+          isNatural: state.options?.isNaturalVoice === true,
+          onVoice: (voice) => state.options?.onVoice?.(voice, text),
+          startTimeoutMs: SPEECH_START_TIMEOUT_MS,
+          ...handlers,
+        });
+      const settleMs = getMicrophoneSettleMs();
+      if (settleMs === 0) {
+        state.stopReading = read();
+        return;
+      }
+      if (state.isWanted) setStatus('speaking');
+      const settle = { stop: null as (() => void) | null };
+      const timeoutId = window.setTimeout(() => {
+        if (token === state.speechToken) settle.stop = read();
+      }, settleMs);
+      state.stopReading = () => {
+        window.clearTimeout(timeoutId);
+        settle.stop?.();
+      };
     },
     mute,
     cue: (kind: ListeningCue) => {
@@ -378,7 +527,11 @@ export const createSpeechListener = (
       state.isHidden = false;
       beginSession();
     },
+    mount: () => {
+      state.isTornDown = false;
+    },
     teardown: () => {
+      state.isTornDown = true;
       state.isWanted = false;
       clearRestart();
       clearIdle();
@@ -425,6 +578,8 @@ export function useSpeechCommands({
   idleStopMs,
   onHalt,
   isNaturalVoice,
+  onVoice,
+  speak,
 }: ListenerOptions) {
   const [isSupported] = useState(canUseSpeechCommands);
   const [status, setStatus] = useState<SpeechCommandsStatus>('off');
@@ -440,6 +595,8 @@ export function useSpeechCommands({
       idleStopMs,
       onHalt,
       isNaturalVoice,
+      onVoice,
+      speak,
     });
   });
 
@@ -448,6 +605,7 @@ export function useSpeechCommands({
   }, [isSupported]);
 
   useEffect(() => {
+    listener.mount();
     const handleVisibility = () => {
       if (document.visibilityState === 'hidden') listener.suspend();
     };
@@ -465,7 +623,7 @@ export function useSpeechCommands({
     status,
     isOn: status !== 'off',
     error,
-    start: listener.start,
+    start: () => listener.start(),
     stop: listener.stop,
     say: listener.say,
     quiet: listener.quiet,

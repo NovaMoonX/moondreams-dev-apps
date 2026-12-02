@@ -8,9 +8,11 @@ import { useNow } from '@/hooks/useNow';
 import { useAppSelector } from '@/store';
 import CounterRow from '@apps/a-list/components/calendar/CounterRow';
 import PosterCell from '@apps/a-list/components/calendar/PosterCell';
+import EmailChangesNotice from '@apps/a-list/components/email/EmailChangesNotice';
 import { useAListOverlay } from '@apps/a-list/hooks/useAListOverlay';
 import {
   selectCalendarShares,
+  selectFriendShowingsByDay,
   selectOpeningsByDay,
   selectTheatres,
   selectViewingsByDay,
@@ -36,6 +38,7 @@ const CALENDAR_STYLES = {
 function CalendarScreen() {
   const { openOverlay } = useAListOverlay();
   const viewingsByDay = useAppSelector(selectViewingsByDay);
+  const friendsByDay = useAppSelector(selectFriendShowingsByDay);
   const theatres = useAppSelector(selectTheatres);
   const now = useNow();
   const openingsByDay = useAppSelector((state) =>
@@ -88,6 +91,7 @@ function CalendarScreen() {
           </div>
         }
       />
+      <EmailChangesNotice />
       <CounterRow now={now} />
       {!hasViewings && (
         <div className='border-primary/30 bg-primary/5 flex items-center gap-3 rounded-2xl border p-4'>
@@ -131,6 +135,7 @@ function CalendarScreen() {
               date={date}
               viewings={viewingsByDay[dayKey] ?? []}
               openings={openingsByDay[dayKey] ?? []}
+              friendGroups={friendsByDay.get(dayKey) ?? []}
               isSelected={isSelected}
               isToday={isToday}
               now={now}

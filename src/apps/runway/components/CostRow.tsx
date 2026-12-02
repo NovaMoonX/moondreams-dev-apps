@@ -18,7 +18,13 @@ import { describeCost } from '@apps/runway/utils/horizonText';
 interface CostRowProps {
   cost: HorizonCost;
   /** Where its latest payment stands once one is marked paid, e.g. "Paid Jan 15th · $600.00" ("Paid Jan 15th" once settled, its figure saying the amount); `isSettled` when no payment is left to pay, so the row reads as done: the paid line takes the due line's place and the figure is what it came to. */
-  paid?: { line: string; amountCents: number; isSettled: boolean } | null;
+  paid?: {
+    line: string;
+    amountCents: number;
+    isSettled: boolean;
+    /** Some charges are in and it stays open: the line follows the due date, with no paid mark. */
+    isPartial?: boolean;
+  } | null;
   /** Opens the cost to change it; the row then has a chevron. */
   onOpen?: () => void;
   /** Replaces the due line on a cost that was never paid and no longer asks for money. */
@@ -60,9 +66,15 @@ function CostRow({
         <span className='text-muted-foreground block text-sm break-words'>
           {stoppedNote ??
             (cost.becameBillId !== null ? MAKE_BILL_WORDS.nowABill : line)}
+          {paid?.isPartial && (
+            <>
+              {'\u00A0· '}
+              <MaskedText>{paid.line}</MaskedText>
+            </>
+          )}
         </span>
       )}
-      {paid && (
+      {paid && !paid.isPartial && (
         <span className='text-muted-foreground block text-sm break-words'>
           <CircleCheck
             className='mr-1 inline h-3.5 w-3.5 align-[-2px]'

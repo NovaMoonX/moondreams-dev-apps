@@ -21,14 +21,14 @@ export const FIXTURE_USERS = {
     email: 'alex@example.test',
     displayName: 'Alex Rivera',
     label: 'Alex',
-    apps: ['Worth the Wait', 'Waypoint', 'A-List Tracker', 'Runway'],
+    apps: ['Worth the Wait', 'Waypoint', 'A-List Tracker', 'Runway', 'Helm'],
   },
   partnerTwo: {
     uid: 'seed-worth-the-wait-two',
     email: 'jamie@example.test',
     displayName: 'Jamie Chen',
     label: 'Jamie',
-    apps: ['Worth the Wait', 'Nine Lives', 'Runway'],
+    apps: ['Worth the Wait', 'Nine Lives', 'Runway', 'Helm'],
   },
   nineLivesCaretaker: {
     uid: 'seed-nine-lives-caretaker',
@@ -56,6 +56,18 @@ export const FIXTURE_USERS = {
     email: 'morgan@example.test',
     displayName: 'Morgan Ellis',
     label: 'Morgan',
-    apps: ['Runway'],
+    apps: ['Runway', 'Helm'],
   },
 } satisfies Record<string, FixtureAccount>;
+
+// The account each app's own seed gives the most data; a scale seed is opt-in, so its account isn't one.
+const DEFAULT_FIXTURE_BY_APP: Record<string, keyof typeof FIXTURE_USERS> = {
+  'nine-lives': 'nineLivesCaretaker',
+  'going-once': 'goingOnceSeller',
+};
+
+/** The fixture account a local run of an app opens signed in as. Emulators only. */
+export const getDefaultFixture = (appId: string) =>
+  FIXTURE_USERS[DEFAULT_FIXTURE_BY_APP[appId] ?? 'partnerOne'];
+
+export const DEV_SIGN_IN_PARAM = 'devAs';

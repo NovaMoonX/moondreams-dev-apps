@@ -17,6 +17,7 @@ import {
   getRecipeDraftKey,
   readRecipeDraftTitle,
 } from '@apps/pinch/components/recipes/recipeFormModel';
+import IdeaPhotoReading from '@apps/pinch/components/recipes/IdeaPhotoReading';
 import RecipeReader from '@apps/pinch/components/recipes/RecipeReader';
 import RecipeStart from '@apps/pinch/components/recipes/RecipeStart';
 import {
@@ -30,7 +31,9 @@ import {
   selectRecipesById,
 } from '@apps/pinch/store/selectors';
 import type { RecipeStartMethod } from '@apps/pinch/types';
+import { NO_EXTRAS } from '@apps/pinch/utils/readExtras';
 import { clipIdeaTitle, getReadingForIdea } from '@apps/pinch/utils/ideas';
+import { isOpenChange } from '@apps/pinch/utils/notes';
 
 type Stage = 'start' | 'form' | 'idea' | Exclude<RecipeStartMethod, 'manual'>;
 
@@ -70,6 +73,7 @@ function RecipeSubview({ uid, recipeId }: RecipeSubviewProps) {
     subview?.kind === 'recipe' ? (subview.fromIdeaId ?? null) : null;
   const fromChangeIds =
     subview?.kind === 'recipe' ? (subview.fromChangeIds ?? []) : [];
+  const withPepper = subview?.kind === 'recipe' && subview.withPepper === true;
   const fromCalendar =
     subview?.kind === 'recipe' && subview.fromCalendar === true;
   const isDirtyRef = useRef(false);
@@ -85,7 +89,7 @@ function RecipeSubview({ uid, recipeId }: RecipeSubviewProps) {
     fromChangeIds.flatMap((id) => {
       const note = notesById.get(id);
       return note !== undefined &&
-        note.kind === 'CHANGE' &&
+        isOpenChange(note) &&
         note.recipeId === recipeId
         ? [note]
         : [];
@@ -151,10 +155,15 @@ function RecipeSubview({ uid, recipeId }: RecipeSubviewProps) {
 
   const leave = async () => {
     if (isDirtyRef.current) {
-      const confirmed = await askToDiscard(
-        'Discard this recipe?',
-        "It isn't saved yet. If you leave now, what you typed or read in is lost.",
-      );
+      const confirmed = await (recipeId === null
+        ? askToDiscard(
+            'Discard this recipe?',
+            "It isn't saved yet. If you leave now, what you typed or read in is lost.",
+          )
+        : askToDiscard(
+            'Discard your changes?',
+            'The recipe stays as it was saved. Your edits, and any changes Pepper made, are lost.',
+          ));
       if (!confirmed) return;
     }
     closeSubview();
@@ -163,7 +172,12 @@ function RecipeSubview({ uid, recipeId }: RecipeSubviewProps) {
   const confirmDiscardTyped = async (action: string) => {
     if (!isTypedRef.current) return true;
     const startedOn = stage;
-    const what = startedOn === 'link' ? 'link' : 'text';
+    const getWhat = () => {
+      if (startedOn === 'link') return 'link';
+      if (startedOn === 'file') return 'file';
+      return 'text';
+    };
+    const what = getWhat();
     const confirmed = await askToDiscard(
       `Discard this ${what}?`,
       `Nothing has been read or saved yet. If you ${action}, the ${what} is lost.`,
@@ -215,6 +229,7 @@ function RecipeSubview({ uid, recipeId }: RecipeSubviewProps) {
 
   const getTitle = () => {
     if (stage === 'start') return 'New recipe';
+    if (stage === 'file' && fromIdea?.kind === 'PHOTO') return 'From your idea';
     if (stage === 'idea') return 'Idea';
     if (stage === 'form')
       return (
@@ -280,10 +295,32 @@ function RecipeSubview({ uid, recipeId }: RecipeSubviewProps) {
           initialRead={read}
           initialIdea={fromIdea}
           initialChanges={fromChanges}
+          autoFocusPepper={withPepper}
           isDirtyRef={isDirtyRef}
           backStepRef={backStepRef}
           onLeave={() => void leave()}
           onTitleChange={changeTitle}
+        />
+      );
+    }
+    if (stage === 'file' && fromIdea?.kind === 'PHOTO') {
+      return (
+        <IdeaPhotoReading
+          idea={fromIdea}
+          onBack={goBack}
+          onManual={() => setStage('form')}
+          onRead={(recipe) => {
+            const reading = getReadingForIdea(recipe, fromIdea);
+            isDirtyRef.current = true;
+            setRead({
+              recipe: reading,
+              source: 'AI_FILE',
+              label: fromIdea.title,
+              extras: NO_EXTRAS,
+            });
+            setTitle(reading.title ?? '');
+            setStage('form');
+          }}
         />
       );
     }

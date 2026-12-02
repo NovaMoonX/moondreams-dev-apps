@@ -5,7 +5,6 @@ import {
   arrayUnion,
   deleteDoc,
   doc,
-  runTransaction,
   updateDoc,
   writeBatch,
 } from 'firebase/firestore';
@@ -15,6 +14,8 @@ import { deleteFile, uploadFile } from '@/lib/firebase/storage';
 import type { RootState } from '@/store';
 import { generateUuid } from '@/utils';
 import { getErrorMessage, getStorageErrorMessage } from '@/utils/errorUtils';
+import { formatDateShort } from '@/utils/formatUtils';
+import { runHeldTransaction } from '@apps/pinch/store/actions/heldTransaction';
 import { deleteCooks } from '@apps/pinch/store/actions/cookActions';
 import { freezeBeforeEdit } from '@apps/pinch/store/actions/freezeActions';
 import { deleteNotes } from '@apps/pinch/store/actions/noteActions';
@@ -32,7 +33,14 @@ import {
   getRecipeSnapshot,
   isUnrestoredLine,
 } from '@apps/pinch/utils/recipeChanges';
-import { getTweakReason, planTweakUndo } from '@apps/pinch/utils/notes';
+import {
+  getMissingNoteFields,
+  getTweakReason,
+  isDoneChange,
+  isOpenChange,
+  planGoBack,
+  planTweakUndo,
+} from '@apps/pinch/utils/notes';
 import { getMissingIdeaFields } from '@apps/pinch/utils/ideas';
 import {
   getCoverFields,
@@ -40,6 +48,7 @@ import {
   isCoverUrl,
 } from '@apps/pinch/utils/recipeCover';
 import { isInUse } from '@apps/pinch/utils/references';
+import { toStoredStepSections } from '@apps/pinch/utils/stepSections';
 import { compressImageForUse } from '@/utils/imageCompression';
 import type {
   Collection,
@@ -120,6 +129,8 @@ export interface RecipeDraft {
   cookMinutes: number | null;
   ingredients: RecipeIngredient[];
   steps: string[];
+  /** Index for index with `steps`; written on every save (`[]` when no step has a section), so older recipes gain the key. */
+  stepSections: (string | null)[];
   /** How to keep the leftovers, or null; written on every save, so older recipes gain the key. */
   care: RecipeCare | null;
   /** The how-to video and other links; written on every save, so older recipes gain the key. */
@@ -132,6 +143,8 @@ export interface RecipeDraft {
   sourceId: string | null;
   /** What the form added to and took out of the collections it opened with; null when it couldn't offer them (they hadn't loaded), which leaves the stored list as it is. */
   collectionChange: CollectionChange | null;
+  /** What the reader's split gave, when the person used one in this edit. */
+  splitSteps: Pick<Recipe, 'steps' | 'stepSections'> | null;
   /** Collections typed with the recipe, created in the same batch so a failed save leaves no orphan and an offline one is queued whole. */
   newCollections: { id: string; label: string }[];
   /** Custom ingredients the reader proposed and the person kept: created with the recipe, in one batch. */
@@ -147,7 +160,7 @@ export interface RecipeDraft {
   fromIdeaId: string | null;
   /** Why the person changed the recipe, for the tweak a save of a cooked recipe records; ignored when none is recorded. */
   tweakReason: string;
-  /** The planned changes this edit applies. When the edit changed the recipe, the oldest of them becomes the tweak that records it (same entry, no new one) and the rest are taken off; when it changed nothing they stay planned. */
+  /** The planned changes this edit takes care of. When the edit changed the recipe, each is marked done by the tweak that records it, right after the save; when it changed nothing they stay planned. */
   appliesChangeIds: string[];
 }
 
@@ -164,10 +177,10 @@ interface SaveRecipeResult {
 type TweakPlan =
   | { kind: 'NONE' }
   | { kind: 'NEW'; note: RecipeNote }
-  /** `note` is the planned change that becomes the tweak; `absorbedIds` are the others the same edit applied. */
-  | { kind: 'APPLY'; note: RecipeNote; absorbedIds: string[] };
+  /** `applied` are the planned changes the tweak marks done. */
+  | { kind: 'APPLY'; note: RecipeNote; applied: RecipeNote[] };
 
-/** Compared with the recipe as this device last saw it, so an edit made elsewhere in between can show up in the lines. A planned change the edit applies turns into the tweak itself, so applying it leaves one entry. */
+/** Compared with the recipe as this device last saw it, so an edit made elsewhere in between can show up in the lines. The planned changes the edit takes care of stay as entries, marked done by the tweak, so the history keeps what was asked beside what was done. */
 const getTweakPlan = (
   state: RootState,
   existing: Recipe | null,
@@ -179,7 +192,7 @@ const getTweakPlan = (
     .filter(
       (note) =>
         draft.appliesChangeIds.includes(note.id) &&
-        note.kind === 'CHANGE' &&
+        isOpenChange(note) &&
         note.recipeId === existing.id,
     )
     .sort((a, b) => a.createdAt - b.createdAt || a.id.localeCompare(b.id));
@@ -198,7 +211,7 @@ const getTweakPlan = (
   if (changes.length === 0) return { kind: 'NONE' };
 
   const tweak: RecipeNote = {
-    id: isApplying ? planned[0].id : generateUuid(),
+    id: generateUuid(),
     recipeId: existing.id,
     kind: 'TWEAK',
     text: getTweakReason(draft.tweakReason),
@@ -210,16 +223,15 @@ const getTweakPlan = (
     previous: changes.every(isUnrestoredLine)
       ? null
       : getRecipeSnapshot(existing),
+    resolvedAt: null,
+    resolvedBy: null,
+    by: { kind: 'you', name: null },
     createdAt: now,
     updatedAt: now,
   };
 
   return isApplying
-    ? {
-        kind: 'APPLY',
-        note: tweak,
-        absorbedIds: planned.slice(1).map((note) => note.id),
-      }
+    ? { kind: 'APPLY', note: tweak, applied: planned }
     : { kind: 'NEW', note: tweak };
 };
 
@@ -284,6 +296,7 @@ export const saveRecipe = createAsyncThunk<
         ...cover,
         ingredients: draft.ingredients,
         steps: draft.steps,
+        stepSections: toStoredStepSections(draft.steps, draft.stepSections),
         care: draft.care,
         links: draft.links,
         nutritionOverride: draft.nutritionOverride,
@@ -324,6 +337,8 @@ export const saveRecipe = createAsyncThunk<
           gramsEach: null,
           defaultProductId: null,
           isArchived: false,
+          addedBy: null,
+          nutritionBy: null,
           createdAt: now,
           updatedAt: now,
         };
@@ -356,9 +371,6 @@ export const saveRecipe = createAsyncThunk<
         if (tweakPlan.kind !== 'NONE') {
           batch.set(noteDoc(uid, tweakPlan.note.id), tweakPlan.note);
         }
-        if (tweakPlan.kind === 'APPLY') {
-          tweakPlan.absorbedIds.forEach((id) => batch.delete(noteDoc(uid, id)));
-        }
       } else {
         const recipe: Recipe = {
           id: recipeId,
@@ -377,11 +389,23 @@ export const saveRecipe = createAsyncThunk<
         await deleteFile(path).catch(() => undefined);
       }
       return rejectWithValue(
-        tweakPlan.kind === 'APPLY' &&
-          error instanceof FirebaseError &&
-          error.code === 'permission-denied'
-          ? 'That change was already applied or taken off on another device. Close this and open the recipe again.'
-          : getWriteMessage(error, 'Unable to save this recipe.'),
+        getWriteMessage(error, 'Unable to save this recipe.'),
+      );
+    }
+
+    // Marked done after the save, not in its batch: a change deleted on another device would otherwise fail the whole save.
+    if (tweakPlan.kind === 'APPLY') {
+      await Promise.all(
+        tweakPlan.applied.map((change) =>
+          updateDoc(noteDoc(uid, change.id), {
+            ...getMissingNoteFields(change),
+            resolvedAt: now,
+            resolvedBy: tweakPlan.note.id,
+            updatedAt: now,
+          }).catch((error) =>
+            console.error('Pinch could not mark a change done', error),
+          ),
+        ),
       );
     }
 
@@ -414,7 +438,7 @@ interface UndoRecipeChangeInput {
   noteIds: string[];
 }
 
-/** Puts the recipe's edited fields back to how the tweak found them and takes the tweak off, in one transaction that re-reads both: it refuses when the recipe has been saved since (its `updatedAt` is no longer the tweak's date) or the tweak is gone. Only the snapshot's fields and `updatedAt` are written (the nine compared ones, plus categories, care and links when it has them), so the photo and the collections stay as they are. */
+/** Puts the recipe's edited fields back to how the tweak found them, takes the tweak off and plans again the changes it took care of, in one transaction that re-reads them all: it refuses when the recipe has been saved since (its `updatedAt` is no longer the tweak's date) or the tweak is gone. Only the snapshot's fields and `updatedAt` are written (the nine compared ones, plus categories, care and links when it has them), so the photo and the collections stay as they are. */
 export const undoRecipeChange = createAsyncThunk<
   number,
   UndoRecipeChangeInput,
@@ -425,12 +449,20 @@ export const undoRecipeChange = createAsyncThunk<
     const noteDocs = noteIds.map((id) =>
       doc(db, 'apps', 'pinch', 'kitchens', uid, 'notes', id),
     );
+    const doneDocs = getState()
+      .pinch.notes.items.filter(
+        (note) => isDoneChange(note) && noteIds.includes(note.resolvedBy ?? ''),
+      )
+      .map((note) => noteDoc(uid, note.id));
     try {
       await freezeBeforeEdit(uid, getState());
-      const refusal = await runTransaction(db, async (transaction) => {
+      const refusal = await runHeldTransaction(uid, async (transaction) => {
         const recipeSnapshot = await transaction.get(recipeDoc(uid, recipeId));
         const noteSnapshots = await Promise.all(
           noteDocs.map((ref) => transaction.get(ref)),
+        );
+        const doneSnapshots = await Promise.all(
+          doneDocs.map((ref) => transaction.get(ref)),
         );
         const plan = planTweakUndo(
           recipeSnapshot.exists()
@@ -447,6 +479,21 @@ export const undoRecipeChange = createAsyncThunk<
           updatedAt: Date.now(),
         });
         noteDocs.forEach((ref) => transaction.delete(ref));
+        doneSnapshots
+          .filter(
+            (snapshot) =>
+              snapshot.exists() &&
+              noteIds.includes(
+                (snapshot.data() as RecipeNote).resolvedBy ?? '',
+              ),
+          )
+          .forEach((snapshot) =>
+            transaction.update(snapshot.ref, {
+              resolvedAt: null,
+              resolvedBy: null,
+              updatedAt: Date.now(),
+            }),
+          );
         return null;
       });
       if (refusal !== null) return rejectWithValue(refusal);
@@ -457,6 +504,82 @@ export const undoRecipeChange = createAsyncThunk<
     }
 
     return noteIds.length;
+  },
+);
+
+interface GoBackToChangeInput {
+  uid: string;
+  recipeId: string;
+  noteId: string;
+  /** The recipe's `updatedAt` as the screen showed it. */
+  seenUpdatedAt: number;
+}
+
+/** Puts the recipe back to how a recorded change found it and records that as a new change (so it can be undone like any other), in one transaction that re-reads the recipe and the entry: it refuses when the recipe was saved since the screen showed it or the entry is gone or kept no snapshot. Writes the same fields an undo does. */
+export const goBackToChange = createAsyncThunk<
+  void,
+  GoBackToChangeInput,
+  { state: RootState; rejectValue: string }
+>(
+  'pinch/recipes/goBackToChange',
+  async (
+    { uid, recipeId, noteId, seenUpdatedAt },
+    { getState, rejectWithValue },
+  ) => {
+    const targetRef = doc(
+      db,
+      'apps',
+      'pinch',
+      'kitchens',
+      uid,
+      'notes',
+      noteId,
+    );
+    const newRef = doc(
+      db,
+      'apps',
+      'pinch',
+      'kitchens',
+      uid,
+      'notes',
+      generateUuid(),
+    );
+    try {
+      await freezeBeforeEdit(uid, getState());
+      const refusal = await runHeldTransaction(uid, async (transaction) => {
+        const recipeSnapshot = await transaction.get(recipeDoc(uid, recipeId));
+        const targetSnapshot = await transaction.get(targetRef);
+        const target = targetSnapshot.exists()
+          ? (targetSnapshot.data() as RecipeNote)
+          : null;
+        const now = Date.now();
+        const plan = planGoBack({
+          recipe: recipeSnapshot.exists()
+            ? { ...(recipeSnapshot.data() as Recipe), id: recipeId }
+            : null,
+          target,
+          seenUpdatedAt,
+          newId: newRef.id,
+          dayLabel: formatDateShort(target?.createdAt ?? now),
+          now,
+        });
+        if (plan.kind === 'REFUSE') return plan.message;
+
+        transaction.update(recipeDoc(uid, recipeId), {
+          ...plan.fields,
+          updatedAt: now,
+        });
+        transaction.set(newRef, plan.entry);
+        return null;
+      });
+      if (refusal !== null) return rejectWithValue(refusal);
+    } catch (error) {
+      return rejectWithValue(
+        getWriteMessage(error, 'Unable to go back to before this edit.'),
+      );
+    }
+
+    return undefined;
   },
 );
 

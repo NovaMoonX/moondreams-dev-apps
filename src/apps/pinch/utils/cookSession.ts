@@ -7,6 +7,7 @@ import type {
 } from '@apps/pinch/types';
 import { isValidCookServings } from '@apps/pinch/utils/cooks';
 import { getPlateTitle } from '@apps/pinch/utils/mealFormat';
+import { parseStepClock } from '@apps/pinch/utils/stepClock';
 
 export const COOKING_SESSION_VERSION = 1;
 export const COOKING_SESSION_MAX_AGE_MS = 12 * 3_600_000;
@@ -79,6 +80,8 @@ export const buildCookingSnapshot = (input: {
   timers: ResumeTimer[];
   /** The journal entries written on this screen. */
   captured?: string[];
+  startedAt?: number;
+  stepClock?: Record<string, number>;
 }): CookingSnapshot => ({
   version: COOKING_SESSION_VERSION,
   uid: input.uid,
@@ -107,6 +110,10 @@ export const buildCookingSnapshot = (input: {
     ),
     timers: input.timers.map(toResumeTimer),
     captured: (input.captured ?? []).slice(0, MAX_SAVED_CAPTURED),
+    ...(input.startedAt === undefined ? {} : { startedAt: input.startedAt }),
+    ...(input.stepClock === undefined
+      ? {}
+      : { stepClock: parseStepClock(input.stepClock) }),
   },
 });
 
@@ -285,6 +292,7 @@ export const parseCookingSnapshot = (
     const currentId = resume?.currentId;
     const positions = resume ? parsePositions(resume.positions) : null;
     const timers = resume ? parseTimers(resume.timers) : null;
+    const startedAt: unknown = resume?.startedAt;
     if (
       open === null ||
       !isText(currentId) ||
@@ -304,6 +312,12 @@ export const parseCookingSnapshot = (
         positions,
         timers,
         captured: parseCaptured(resume?.captured),
+        ...(isTime(startedAt) && startedAt <= now + CLOCK_SLACK_MS
+          ? { startedAt }
+          : {}),
+        ...(resume?.stepClock === undefined
+          ? {}
+          : { stepClock: parseStepClock(resume.stepClock) }),
       },
     };
   } catch {
@@ -426,6 +440,12 @@ export const resolveCookingResume = (
       positions,
       timers,
       captured: snapshot.resume.captured ?? [],
+      ...(snapshot.resume.startedAt === undefined
+        ? {}
+        : { startedAt: snapshot.resume.startedAt }),
+      ...(snapshot.resume.stepClock === undefined
+        ? {}
+        : { stepClock: snapshot.resume.stepClock }),
     },
     title,
     dishTitle: isPlate ? (current?.title ?? null) : null,

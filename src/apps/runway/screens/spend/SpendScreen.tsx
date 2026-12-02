@@ -50,6 +50,7 @@ import {
   toMonthKey,
 } from '@apps/runway/engine/closings';
 import { todayAsUtcDate } from '@apps/runway/engine/dates';
+import { isTrackingLevel } from '@apps/runway/engine/level';
 import { isRefundLike } from '@apps/runway/engine/matching';
 import { getSpendRange } from '@apps/runway/utils/spendPeriod';
 import { useNow } from '@/hooks/useNow';
@@ -88,6 +89,8 @@ const fitsKind = (purchase: OpenPurchase, kind: SpendKind | null) => {
   return true;
 };
 
+const NEEDS_HOME_PLACE = 'needs-home';
+const FREE_PLACE = 'free-to-spend';
 const CASH_SOURCE = 'cash';
 const getSourceId = (purchase: OpenPurchase) =>
   purchase.paidByCardId ?? purchase.accountId ?? CASH_SOURCE;
@@ -288,7 +291,7 @@ function SpendScreen() {
               },
             ]
           : []),
-        ...(level === 'link'
+        ...(isTrackingLevel(level)
           ? [
               {
                 id: 'rules',
@@ -369,14 +372,32 @@ function SpendScreen() {
   );
   const sourceIds = spendFrom.filter((id) => sources.has(id));
 
-  const counts = ofKind.reduce<Map<string, number>>((acc, purchase) => {
-    new Set(purchase.lines.map((line) => line.envelopeId)).forEach((id) => {
-      if (id !== null) acc.set(id, (acc.get(id) ?? 0) + 1);
-    });
-    return acc;
-  }, new Map());
+  const placesOf = (purchase: OpenPurchase) =>
+    purchase.needsHome
+      ? [NEEDS_HOME_PLACE]
+      : [
+          ...new Set(
+            purchase.lines.map((line) => line.envelopeId ?? FREE_PLACE),
+          ),
+        ];
+  const counts = ofKind.reduce<Map<string, number>>(
+    (acc, purchase) =>
+      placesOf(purchase).reduce(
+        (inner, id) => inner.set(id, (inner.get(id) ?? 0) + 1),
+        acc,
+      ),
+    new Map(),
+  );
   const filterId =
     spendEnvelope !== null && counts.has(spendEnvelope) ? spendEnvelope : null;
+  const placeName = (id: string) =>
+    id === NEEDS_HOME_PLACE
+      ? SPEND_FILTER_WORDS.needsHome
+      : id === FREE_PLACE
+        ? SPEND_FILTER_WORDS.freeToSpend
+        : nameOf(id);
+  const filterEnvelopeId =
+    filterId === NEEDS_HOME_PLACE || filterId === FREE_PLACE ? null : filterId;
 
   const amountTop = getAmountTop(ofKind);
   const low = spendMin !== null && spendMin < amountTop ? spendMin : 0;
@@ -428,8 +449,7 @@ function SpendScreen() {
   const needle = hasBar ? query.trim().toLowerCase() : '';
   const matches = ofKind.filter(
     (purchase) =>
-      (filterId === null ||
-        purchase.lines.some((line) => line.envelopeId === filterId)) &&
+      (filterId === null || placesOf(purchase).includes(filterId)) &&
       (sourceIds.length === 0 || sourceIds.includes(getSourceId(purchase))) &&
       (!isAmountOn ||
         (Math.abs(purchase.amountCents) >= amount[0] &&
@@ -521,7 +541,7 @@ function SpendScreen() {
         ]),
     ...(filterId === null
       ? []
-      : [{ key: 'envelope', label: nameOf(filterId) }]),
+      : [{ key: 'envelope', label: placeName(filterId) }]),
     ...(isAmountOn
       ? [
           {
@@ -541,7 +561,21 @@ function SpendScreen() {
       detail: String(ofKind.length),
       ariaLabel: `${SPEND_WORDS.all}, ${ofKind.length}`,
     },
+    ...[NEEDS_HOME_PLACE, FREE_PLACE].flatMap((id) => {
+      const count = counts.get(id);
+      return count === undefined
+        ? []
+        : [
+            {
+              value: id,
+              label: placeName(id),
+              detail: String(count),
+              ariaLabel: `${placeName(id)}, ${count}`,
+            },
+          ];
+    }),
     ...[...counts.entries()]
+      .filter(([id]) => id !== NEEDS_HOME_PLACE && id !== FREE_PLACE)
       .map(([id, count]) => ({
         value: id,
         label: nameOf(id),
@@ -706,9 +740,9 @@ function SpendScreen() {
               </FilterSection>
             )}
             {counts.size >= 2 && (
-              <FilterSection title={SPEND_WORDS.envelope}>
+              <FilterSection title={SPEND_FILTER_WORDS.where}>
                 <PillGroup
-                  label={SPEND_WORDS.envelope}
+                  label={SPEND_FILTER_WORDS.where}
                   options={filterOptions}
                   value={filterId ?? ''}
                   onChange={(value) =>
@@ -833,7 +867,7 @@ function SpendScreen() {
         <PurchaseForm
           key={formKey}
           isOpen
-          presetEnvelopeId={filterId}
+          presetEnvelopeId={filterEnvelopeId}
           onClose={() => setFormKey(null)}
         />
       )}

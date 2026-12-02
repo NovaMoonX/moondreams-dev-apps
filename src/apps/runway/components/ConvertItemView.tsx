@@ -32,7 +32,7 @@ import {
   FORM_FLOW_WORDS,
   LOOKAHEAD_MONTHS,
   MAX_PURCHASE_CENTS,
-  SET_HELD_WORDS,
+  ITEM_TILE_WORDS,
 } from '@apps/runway/constants';
 import {
   isReachedAtOnce,
@@ -278,7 +278,7 @@ function ConvertItemView({
       {!isHidden && heldCents < 0 && (
         <ActionRow
           icon={<Scale />}
-          label={SET_HELD_WORDS.open}
+          label={ITEM_TILE_WORDS.setAmount}
           subtitle={CONVERT_WORDS.blockedOver}
           hasChevron
           onClick={onSetHeld}

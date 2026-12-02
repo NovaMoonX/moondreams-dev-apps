@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 
+import { useIsGateOpen } from '@/hooks/useFeatureGates';
 import { useLocalStoragePreference } from '@/hooks/useLocalStoragePreference';
 import { usePinchSettings } from '@apps/pinch/hooks/usePinchSettings';
 import { useNaturalVoice } from '@/hooks/useNaturalVoice';
@@ -7,15 +8,27 @@ import { useOnTabReturn } from '@/hooks/useOnTabReturn';
 import { useSpeechCommands } from '@/hooks/useSpeechCommands';
 import type { ListeningCue } from '@/lib/speech/listeningSound';
 import { readMicrophonePermission } from '@/lib/speech/microphonePermission';
+import { getNaturalVoiceState } from '@/lib/speech/naturalVoice/naturalVoiceEngine';
+import { recordTurn, type TurnLogData } from '@/lib/speech/turnLog';
+import {
+  createCloudSpeaker,
+  getDeviceLineWaitMs,
+} from '@/lib/speech/voice/cloudSpeaker';
+import type { SpeechPriority } from '@/lib/speech/voice/types';
 import { hasDialogOnTop } from '@/utils/dialogUtils';
+import type { MeasureUnit } from '@/utils/measureUtils';
 import { COOK_WINDOW_MS } from '@apps/pinch/constants';
+import type { PepperLook } from '@apps/pinch/types';
+import { createPepperSpeechSource } from '@apps/pinch/utils/pepperSpeech';
 import {
   getCookCommandKey,
   stepCookReading,
   type CookCommand,
   type CookEntryKind,
+  type CookScrollTo,
   type CookReadingQueue,
   type CookReadingSegment,
+  type CookServingsChange,
   type CookSpokenView,
   type CookTimerAnswer,
   type CookTimerScope,
@@ -28,6 +41,8 @@ import {
   getVoiceEffect,
   getWakeWaitEnd,
   planHeard,
+  readAddressedGuesses,
+  readWakeWord,
   recordWakeBusy,
   reduceVoice,
   type VoiceEvent,
@@ -52,6 +67,10 @@ const NO_SEGMENTS: CookReadingSegment[] = [];
 const DICTATION_PROMPT_WAIT_MS = 1600;
 const NOTES_LEAD = 'Your tips and notes for this step.';
 const MAX_QUOTE_CHARS = 22;
+const MAX_PEPPER_ALTERNATIVES = 4;
+const LINE_MS_PER_CHAR = 70;
+const WINDOW_HOLD_MS = 1000;
+const END_POLL_MS = 250;
 
 export type CookVoiceResult =
   | { ok: true; show?: string; speak?: string }
@@ -78,11 +97,27 @@ export interface CookVoiceActions {
   timeLeft: (target: CookTimerTarget) => CookVoiceResult;
   answerTimer: (answer: CookTimerAnswer) => CookVoiceResult;
   amount: (lineIds: string[], query: string) => CookVoiceResult;
+  convert: (
+    lineIds: string[],
+    query: string,
+    unit: MeasureUnit,
+  ) => CookVoiceResult;
+  convertAmount: (
+    amount: number,
+    from: MeasureUnit,
+    to: MeasureUnit,
+  ) => CookVoiceResult;
   switchRecipe: (
     recipeId: string | null,
     candidates: string[],
   ) => CookVoiceResult;
   cycleRecipe: (direction: 1 | -1) => CookVoiceResult;
+  setServings: (
+    change: CookServingsChange,
+    recipeId: string | null,
+  ) => CookVoiceResult;
+  answerDish: (recipeId: string) => CookVoiceResult;
+  tellServings: () => CookVoiceResult;
   readTips: () => CookVoiceResult;
   readNotes: () => CookVoiceResult;
   readChanges: () => CookVoiceResult;
@@ -93,6 +128,50 @@ export interface CookVoiceActions {
   addEntry: (kind: CookEntryKind) => CookVoiceResult;
   dictation: (text: string) => CookVoiceResult;
   undoEntry: () => CookVoiceResult;
+  startCooking: () => CookVoiceResult;
+  gotIngredient: (queries: string[], isOut: boolean) => CookVoiceResult;
+  gotGroup: (group: string, isOut: boolean) => CookVoiceResult;
+  markAdded: (queries: string[], isAdded: boolean) => CookVoiceResult;
+  markAllAdded: () => CookVoiceResult;
+  scroll: (to: CookScrollTo) => CookVoiceResult;
+  tickAll: () => CookVoiceResult;
+  untickAll: () => CookVoiceResult;
+  readLeft: () => CookVoiceResult;
+  readTools: () => CookVoiceResult;
+  setGatherLayout: (layout: 'ALL' | 'PARTS') => CookVoiceResult;
+}
+
+/** What cooking mode hands the voice while Pepper is on: where words that are no command go, and the facts the listener must respect. */
+export interface CookPepperRoute {
+  /** A turn is being worked out or spoken: the window for talking stays open and a step moved by Pepper isn't read over it. */
+  isBusy: () => boolean;
+  /** Whether the step that just changed was moved by Pepper itself, and not by a tap; reading it settles the answer. */
+  takeMove: () => boolean;
+  hasPending: () => boolean;
+  /** Settles a waiting yes or no from one guess; null when none waits or the guess was neither. */
+  answerPending: (heard: string) => { said?: string } | null;
+  /** Drops a waiting yes or no, for a turn that is not its answer. */
+  clearPending: () => void;
+  /** Sends what was heard, best guess first, with the others after it; `lookup` carries what a question command found (null when nothing) and the line to say if no answer comes. */
+  ask: (
+    heard: string,
+    alternatives: string[],
+    lookup?: { found: string | null; fallback: string },
+  ) => void;
+  cancel: () => void;
+  /** The answer Pepper is holding on screen, for a plain "repeat that"; null when none is shown. */
+  getHeldAnswer?: () => string | null;
+  /** Takes the held answer off the screen. */
+  dropHeldAnswer?: () => void;
+}
+
+// A repeat that names the step reads the step, even while an answer is held.
+const NAMES_THE_STEP = /\b(?:step|instructions?|directions?)\b/;
+
+interface QueuedLine {
+  text: string;
+  canAnswer: boolean;
+  resolve: () => void;
 }
 
 export interface CookVoiceMessage {
@@ -145,10 +224,20 @@ export const runCookCommand = (
       return actions.answerTimer(command.answer);
     case 'AMOUNT':
       return actions.amount(command.lineIds, command.query);
+    case 'CONVERT':
+      return actions.convert(command.lineIds, command.query, command.unit);
+    case 'CONVERT_AMOUNT':
+      return actions.convertAmount(command.amount, command.from, command.to);
     case 'SWITCH_RECIPE':
       return actions.switchRecipe(command.recipeId, command.candidates);
     case 'CYCLE_RECIPE':
       return actions.cycleRecipe(command.direction);
+    case 'SET_SERVINGS':
+      return actions.setServings(command.change, command.recipeId ?? null);
+    case 'DISH_ANSWER':
+      return actions.answerDish(command.recipeId);
+    case 'TELL_SERVINGS':
+      return actions.tellServings();
     case 'READ_TIPS':
       return actions.readTips();
     case 'READ_NOTES':
@@ -169,6 +258,28 @@ export const runCookCommand = (
       return actions.dictation(command.text);
     case 'UNDO_ENTRY':
       return actions.undoEntry();
+    case 'START_COOKING':
+      return actions.startCooking();
+    case 'GOT_INGREDIENT':
+      return actions.gotIngredient(command.queries, command.isOut);
+    case 'GOT_GROUP':
+      return actions.gotGroup(command.group, command.isOut);
+    case 'MARK_ADDED':
+      return actions.markAdded(command.queries, command.isAdded);
+    case 'MARK_ALL_ADDED':
+      return actions.markAllAdded();
+    case 'SCROLL':
+      return actions.scroll(command.to);
+    case 'TICK_ALL':
+      return actions.tickAll();
+    case 'UNTICK_ALL':
+      return actions.untickAll();
+    case 'READ_LEFT':
+      return actions.readLeft();
+    case 'READ_TOOLS':
+      return actions.readTools();
+    case 'SET_GATHER_LAYOUT':
+      return actions.setGatherLayout(command.layout);
   }
 };
 
@@ -185,6 +296,46 @@ const getListenLang = () => {
 /** A stop that a tap on the mic explains again before it retries; a quiet stretch or the lock running out only needs the tap. */
 const isExplainedStop = (stop: VoiceStop | null) =>
   stop !== null && stop !== 'wake-idle' && stop !== 'lock-ended';
+
+const ANSWERED_QUESTIONS = new Set<CookCommand['kind']>([
+  'AMOUNT',
+  'CONVERT',
+  'CONVERT_AMOUNT',
+  'TELL_SERVINGS',
+  'TIME_LEFT',
+  'READ_TOOLS',
+]);
+const UNANSWERED_QUESTIONS = new Set<CookCommand['kind']>([
+  'AMOUNT',
+  'CONVERT',
+  'READ_TOOLS',
+]);
+
+/** A question the app reads itself that Pepper says back in its own words: what the app found keeps it exact, and an ingredient the app couldn't find is Pepper's to reason about. */
+const isPepperQuestion = (command: CookCommand, isFound: boolean) =>
+  (isFound ? ANSWERED_QUESTIONS : UNANSWERED_QUESTIONS).has(command.kind);
+
+/** Notes what a heard phrase became in the conversation log. */
+const routed = (text: string, data?: TurnLogData) =>
+  recordTurn('routed', text, data ?? null);
+
+/** Why the natural voice didn't say a line: it was off, or on and not ready or too slow. */
+const getNaturalReason = (isNaturalWanted: boolean) => {
+  const { status, problem } = getNaturalVoiceState();
+  return isNaturalWanted
+    ? status === 'ready'
+      ? 'natural voice was on but too slow or failed on this line'
+      : `natural voice was on but not used (${status}${problem === null ? '' : `: ${problem}`})`
+    : 'natural voice is off';
+};
+
+/** Why a line was read by the browser's voice while Pepper's cloud voice is not in use. */
+const getVoiceReason = (isNaturalWanted: boolean) =>
+  [
+    'the cloud voice is only used while Pepper is on',
+    getNaturalReason(isNaturalWanted),
+    ...(navigator.onLine ? [] : ['offline']),
+  ].join('; ');
 
 const quote = (text: string) =>
   text.length > MAX_QUOTE_CHARS
@@ -213,6 +364,10 @@ interface UseCookVoiceOptions {
   dictationKey?: string | null;
   /** A timer has rung and waits to be dismissed: the listening chime stays quiet so it never masks the alarm. */
   isAlarmRinging: boolean;
+  /** A line to say after the step's own words, or null; looking never uses it up. */
+  peekStepOffer?: () => string | null;
+  /** Called once the step the offer was added to is heard, which is what uses the offer up. */
+  commitStepOffer?: () => void;
 }
 
 /** Hands-free cooking: listens for the cooking commands in the way the person chose (one window per tap, waiting for the wake phrase, or kept open for fifteen minutes), runs them through the actions the screen hands to `connect` after each render, says what it heard and reads steps aloud when asked. Asks once before the first start, remembered with the person's account (their choices here, in `PinchSettings.voice`, follow them to another device; an older choice kept on this device stands until they choose again), and again after a stop it has to explain. When the wake phrase was chosen on this device and the browser already holds the microphone permission, waiting starts by itself as cooking opens (quietly, with no chime), since the person chose it. */
@@ -226,6 +381,8 @@ export function useCookVoice({
   lastRingAt,
   isAlarmRinging,
   dictationKey = null,
+  peekStepOffer,
+  commitStepOffer,
 }: UseCookVoiceOptions) {
   const { settings, save: saveSettings } = usePinchSettings(uid);
   const [localAgreed, setLocalAgreed] = useLocalStoragePreference(
@@ -248,6 +405,7 @@ export function useCookVoice({
   const isReadingAloud = settings.voice.isReadingAloud ?? localReadingAloud;
   const isReadingNotes = settings.voice.isReadingNotes ?? localReadingNotes;
   const isWaitingPreferred = settings.voice.isWaiting ?? localWaiting;
+  const look = settings.voice.look;
   const setHasAgreed = (next: boolean) => {
     setLocalAgreed(next);
     void saveSettings({ voice: { hasAgreed: next } });
@@ -260,11 +418,17 @@ export function useCookVoice({
     setLocalReadingNotes(next);
     void saveSettings({ voice: { isReadingNotes: next } });
   };
+  const setLook = (next: PepperLook) => {
+    void saveSettings({ voice: { look: next } });
+  };
   const setIsWaitingPreferred = (next: boolean) => {
     setLocalWaiting(next);
     void saveSettings({ voice: { isWaiting: next } });
   };
   const natural = useNaturalVoice(`pinch:${uid}:voice:natural`);
+  const isPepperOn = useIsGateOpen('pinch', 'pepper');
+  const [speechSource] = useState(createPepperSpeechSource);
+  const linePriority = useRef<SpeechPriority>('ack');
   const [machine, setMachine] = useState(() =>
     createVoiceState(isWaitingPreferred ? 'WAKE' : 'TAP'),
   );
@@ -275,15 +439,36 @@ export function useCookVoice({
     null,
   );
   const [message, setMessage] = useState<CookVoiceMessage | null>(null);
+  const [liveWords, setLiveWords] = useState<string | null>(null);
   const [expiredStop, setExpiredStop] = useState<VoiceStop | null>(null);
   const [langs] = useState(() => ({
     listen: getListenLang(),
     speak: getPageLang(),
   }));
+  const naturalRef = useRef(natural.isOn);
+  const pepperSpeaker = useRef<ReturnType<typeof createCloudSpeaker> | null>(
+    null,
+  );
   const handlers = useRef<{
     run: (command: CookActionCommand) => CookVoiceResult;
     context: CookVoiceContext;
   } | null>(null);
+  const pepperRoute = useRef<CookPepperRoute | null>(null);
+  // Bumped by each new turn, so a close Pepper asked for earlier no longer applies.
+  const ending = useRef(0);
+  useEffect(
+    () => () => {
+      ending.current += 1;
+    },
+    [],
+  );
+  const lines = useRef<{
+    items: QueuedLine[];
+    active: QueuedLine | null;
+    hasStarted: boolean;
+    timeoutId: number;
+  }>({ items: [], active: null, hasStarted: false, timeoutId: 0 });
+  const playLine = useRef<() => void>(() => undefined);
   const machineRef = useRef(machine);
   const lastHeard = useRef({ key: '', at: 0 });
   const messageCount = useRef(0);
@@ -292,6 +477,8 @@ export function useCookVoice({
   const notesQueue = useRef<CookReadingQueue | null>(null);
   const segmentsRef = useRef<CookReadingSegment[]>(NO_SEGMENTS);
   const onShowViewRef = useRef(onShowView);
+  const stepOfferRef = useRef({ peekStepOffer, commitStepOffer });
+  const offeredKey = useRef<string | null>(null);
   const openViewRef = useRef(openView);
   const isReadingRef = useRef({ isAloud: false, isNotes: false });
   const waitRef = useRef<{ enteredAt: number; spans: WakeBusySpan[] } | null>(
@@ -301,13 +488,45 @@ export function useCookVoice({
     begin: () => void;
     stop: () => void;
     say: (text: string) => void;
+    quiet: () => void;
     cue: (kind: ListeningCue) => void;
   }>({
     begin: () => undefined,
     stop: () => undefined,
     say: () => undefined,
+    quiet: () => undefined,
     cue: () => undefined,
   });
+
+  const connectPepper = useCallback((route: CookPepperRoute | null) => {
+    pepperRoute.current = route;
+  }, []);
+
+  const clearLines = useCallback(() => {
+    const state = lines.current;
+    window.clearTimeout(state.timeoutId);
+    const pending = [...(state.active ? [state.active] : []), ...state.items];
+    lines.current = { ...state, items: [], active: null, hasStarted: false };
+    pending.forEach((line) => line.resolve());
+    pepperRoute.current?.clearPending();
+  }, []);
+
+  const sayInOrder = useCallback(
+    (text: string, options: { canAnswer: boolean }) =>
+      new Promise<void>((resolve) => {
+        if (text.trim() === '') {
+          resolve();
+          return;
+        }
+        lines.current.items.push({
+          text,
+          canAnswer: options.canAnswer,
+          resolve,
+        });
+        if (lines.current.active === null) playLine.current();
+      }),
+    [],
+  );
 
   const connect = useCallback(
     (
@@ -331,13 +550,18 @@ export function useCookVoice({
       if (next === previous) return;
       machineRef.current = next;
       setMachine(next);
+      if (next.phase === 'OFF') {
+        pepperRoute.current?.cancel();
+        clearLines();
+        pepperSpeaker.current?.reset();
+      }
       const effect = getVoiceEffect(previous, next);
       if (effect === 'START') controls.current.begin();
       if (effect === 'STOP') controls.current.stop();
       const cue = options?.isSilent ? null : getVoiceCue(previous, next);
       if (cue !== null) controls.current.cue(cue);
     },
-    [],
+    [clearLines],
   );
 
   const carryOut = (
@@ -345,25 +569,74 @@ export function useCookVoice({
     run: (command: CookActionCommand) => CookVoiceResult,
   ) => {
     const { command, transcript } = heard;
+    ending.current += 1;
     if (command.kind === 'STOP_LISTENING') {
+      routed('set command: STOP_LISTENING');
       send({ type: 'STOP' });
       setMessage(null);
       return true;
     }
-    if (hasDialogOnTop()) return false;
+    if (hasDialogOnTop()) {
+      routed(`nothing: ${command.kind} heard while a dialog is open`);
+      return false;
+    }
 
+    pepperRoute.current?.clearPending();
     const key = getCookCommandKey(command);
     const now = Date.now();
     if (
       key === lastHeard.current.key &&
       now - lastHeard.current.at < REPEAT_GUARD_MS
     ) {
+      routed(
+        `nothing: ${command.kind} again within ${REPEAT_GUARD_MS} ms, taken as an echo`,
+      );
       return true;
     }
     lastHeard.current = { key, at: now };
 
     send({ type: 'COMMAND_HEARD' });
+    const held =
+      command.kind === 'REPEAT' && !NAMES_THE_STEP.test(transcript)
+        ? (pepperRoute.current?.getHeldAnswer?.() ?? null)
+        : null;
+    if (held !== null) {
+      routed('repeated the answer Pepper holds on screen', { said: held });
+      notesQueue.current = null;
+      clearLines();
+      controls.current.quiet();
+      void sayInOrder(held, { canAnswer: false });
+      return true;
+    }
     const result = run(command);
+    const route = pepperRoute.current;
+    if (route !== null && isPepperQuestion(command, result.ok)) {
+      const found = result.ok ? (result.show ?? result.speak ?? null) : null;
+      routed(`asked Pepper to answer ${command.kind} in its own words`, {
+        found,
+      });
+      // What the app couldn't find may be in Pepper's earlier answer ("how much sugar again?"), so its refusal isn't shown as the answer.
+      show(result.ok ? (found ?? transcript) : transcript, 'ANSWER');
+      notesQueue.current = null;
+      route.cancel();
+      clearLines();
+      controls.current.quiet();
+      route.ask(transcript, [], {
+        found,
+        fallback: result.ok
+          ? (result.speak ?? result.show ?? '')
+          : (result.spoken ?? result.reason),
+      });
+      return true;
+    }
+    routed(
+      result.ok
+        ? `set command: ${command.kind}`
+        : `set command: ${command.kind}, refused`,
+      result.ok
+        ? { said: result.speak ?? result.show ?? null }
+        : { reason: result.reason, said: result.spoken ?? result.reason },
+    );
     if (!result.ok) {
       show(result.reason, 'PROBLEM');
       notesQueue.current = null;
@@ -380,14 +653,98 @@ export function useCookVoice({
     return true;
   };
 
-  const handleTranscript = (alternatives: string[]) => {
+  const carryPepperRun = (run: { said?: string }, route: CookPepperRoute) => {
+    routed('answered Pepper’s question (yes or no)', {
+      said: run.said ?? null,
+    });
+    send({ type: 'WAKE_HEARD' }, { isSilent: true });
+    setMessage(null);
+    if (run.said === undefined) return true;
+    show(run.said, 'ANSWER');
+    notesQueue.current = null;
+    void sayInOrder(run.said, { canAnswer: route.hasPending() });
+    return true;
+  };
+
+  const carryAsk = (guesses: string[], route: CookPepperRoute) => {
+    if (hasDialogOnTop()) {
+      routed('nothing: a question for Pepper while a dialog is open', {
+        guesses,
+      });
+      return false;
+    }
+    ending.current += 1;
+    routed(`asked Pepper (natural language): “${guesses[0]}”`, {
+      alternatives: guesses.slice(1),
+    });
+    send({ type: 'WAKE_HEARD' }, { isSilent: true });
+    show(`Heard “${quote(guesses[0])}”`, 'HEARD');
+    notesQueue.current = null;
+    route.cancel();
+    clearLines();
+    controls.current.quiet();
+    route.ask(guesses[0], guesses.slice(1, 1 + MAX_PEPPER_ALTERNATIVES));
+    return true;
+  };
+
+  const handleTranscript = (
+    alternatives: string[],
+    confidences: (number | null)[],
+  ) => {
     setHeard(null);
-    if (handlers.current === null) return false;
+    setLiveWords(null);
+    const route = pepperRoute.current;
+    const { phase: heardPhase } = machineRef.current;
+    recordTurn('heard', `“${alternatives[0]}”`, {
+      listener: 'browser speech recognition',
+      phase: heardPhase,
+      hasWakePhrase: readWakeWord(alternatives) !== null,
+      isAssistantOn: route !== null,
+      alternatives: alternatives.map((guess, at) => {
+        const confidence = confidences[at];
+        return typeof confidence === 'number' && confidence > 0
+          ? `${guess} (${confidence.toFixed(2)})`
+          : guess;
+      }),
+    });
+    if (handlers.current === null) {
+      routed('nothing: the cooking screen is not ready for commands');
+      return false;
+    }
     const { context: shown, run } = handlers.current;
-    const plan = planHeard(machineRef.current.phase, alternatives, shown);
-    if (plan.kind === 'IGNORE') return false;
+    if (route !== null && route.hasPending() && !hasDialogOnTop()) {
+      const [top] = readAddressedGuesses(heardPhase, alternatives);
+      const answered = top === undefined ? null : route.answerPending(top);
+      if (answered !== null) return carryPepperRun(answered, route);
+    }
+    const plan = planHeard(heardPhase, alternatives, shown, route !== null);
+    if (plan.kind === 'IGNORE') {
+      routed(
+        heardPhase === 'OFF'
+          ? 'nothing: the mic is off'
+          : 'nothing: no wake phrase (waiting for it)',
+      );
+      return false;
+    }
+    if (plan.kind === 'DISMISS') {
+      routed('dismissed: stopped talking and listening, nothing said back');
+      ending.current += 1;
+      route?.cancel();
+      route?.clearPending();
+      route?.dropHeldAnswer?.();
+      clearLines();
+      notesQueue.current = null;
+      setMessage(null);
+      controls.current.quiet();
+      send({ type: 'CLOSE_HEARD' });
+      return true;
+    }
     if (plan.kind === 'COMMAND') return carryOut(plan.heard, run);
+    if (plan.kind === 'ASK') {
+      return route === null ? false : carryAsk(plan.guesses, route);
+    }
     if (plan.kind === 'CLEAR') {
+      routed('nothing: no command matched and no wake phrase');
       setMessage(null);
       return false;
     }
@@ -395,15 +752,27 @@ export function useCookVoice({
       if (plan.heard?.command.kind === 'STOP_LISTENING') {
         return carryOut(plan.heard, run);
       }
-      if (hasDialogOnTop()) return false;
+      if (hasDialogOnTop()) {
+        routed('nothing: wake phrase while a dialog is open');
+        return false;
+      }
+      if (plan.heard === null) {
+        routed('nothing: the wake phrase alone, now listening for a command');
+      }
       send({ type: 'WAKE_HEARD' }, { isSilent: plan.heard !== null });
       setMessage(null);
       return plan.heard === null ? true : carryOut(plan.heard, run);
     }
     if (hasDialogOnTop()) {
+      routed('nothing: no command matched, and a dialog is open');
       setMessage(null);
       return false;
     }
+    routed(
+      route === null
+        ? 'nothing: no command matched, and Pepper is off'
+        : 'nothing: no command matched, and no words were left to send to Pepper',
+    );
     show(`Not a command: “${quote(alternatives[0])}”`, 'MISSED');
     return false;
   };
@@ -414,14 +783,73 @@ export function useCookVoice({
     onFinalTranscript: handleTranscript,
     onInterimTranscript: (text) => {
       const key = dictationKeyRef.current;
-      if (key !== null) setHeard({ key, text });
+      if (key !== null) {
+        setHeard({ key, text });
+        return;
+      }
+      const { phase: livePhase } = machineRef.current;
+      const isAddressed =
+        (livePhase !== 'WAITING' && livePhase !== 'OFF') ||
+        readWakeWord([text]) !== null;
+      setLiveWords(isAddressed && text.trim() !== '' ? text.trim() : null);
     },
     isNaturalVoice: natural.isOn,
+    onVoice: (voice, text) =>
+      recordTurn('spoken', `“${text}”`, {
+        voice:
+          voice === 'natural' ? 'natural on-device voice' : 'browser voice',
+        ...(voice === 'natural' ? {} : { why: getVoiceReason(natural.isOn) }),
+      }),
+    speak: isPepperOn
+      ? (text, handlers) =>
+          pepperSpeaker.current?.speak(text, handlers) ?? (() => undefined)
+      : undefined,
     onHalt: (error) => {
       if (error !== 'idle') send({ type: 'ENGINE_STOPPED', reason: error });
     },
   });
-  const { say, quiet, stop, start, cue } = speech;
+  const { quiet, stop, start, cue, say: sayNow } = speech;
+  // The recognizer closes for a line, so words it never finished hearing are dropped with it.
+  const say = useCallback(
+    (text: string) => {
+      setLiveWords(null);
+      sayNow(text);
+    },
+    [sayNow],
+  );
+  useEffect(() => {
+    naturalRef.current = natural.isOn;
+  });
+  useEffect(() => {
+    pepperSpeaker.current = createCloudSpeaker({
+      source: speechSource,
+      lang: langs.speak,
+      isNatural: () => naturalRef.current,
+      getPriority: () => linePriority.current,
+      onSpoken: (text, { voice, cloudFailure }) => {
+        if (lines.current.active !== null) lines.current.hasStarted = true;
+        recordTurn('spoken', `“${text}”`, {
+          voice,
+          ...(cloudFailure === null
+            ? {}
+            : {
+                why: [
+                  `cloud voice failed (${cloudFailure.stage}: ${cloudFailure.detail})`,
+                  ...(voice === 'browser voice'
+                    ? [getNaturalReason(naturalRef.current)]
+                    : []),
+                  ...(navigator.onLine ? [] : ['offline']),
+                ].join('; '),
+              }),
+        });
+      },
+      onCut: (cause) =>
+        recordTurn(
+          'failed',
+          `cloud voice stopped partway (${cause.stage}: ${cause.detail})`,
+        ),
+    });
+  }, [speechSource, langs.speak]);
   const dictationKeyRef = useRef(dictationKey);
   const chime = useRef({
     isArmed: false,
@@ -467,11 +895,53 @@ export function useCookVoice({
       begin,
       stop,
       say,
+      quiet,
       cue: (kind) => {
         if (!isAlarmRinging) cue(kind);
       },
     };
   });
+
+  useEffect(() => {
+    playLine.current = () => {
+      const state = lines.current;
+      window.clearTimeout(state.timeoutId);
+      const finished = state.active;
+      state.active = null;
+      state.hasStarted = false;
+      finished?.resolve();
+      if (finished?.canAnswer) send({ type: 'WAKE_HEARD' }, { isSilent: true });
+      const next = state.items.shift();
+      if (next === undefined) return;
+      state.active = next;
+      linePriority.current = 'reply';
+      controls.current.say(next.text);
+      linePriority.current = 'ack';
+      state.timeoutId = window.setTimeout(
+        () => {
+          const now = lines.current;
+          if (now.active === next && !now.hasStarted) playLine.current();
+        },
+        speech.status === 'off'
+          ? Math.max(1500, next.text.length * LINE_MS_PER_CHAR)
+          : isPepperOn
+            ? (pepperSpeaker.current?.getLineWaitMs() ??
+              getDeviceLineWaitMs(natural.isOn))
+            : getDeviceLineWaitMs(natural.isOn),
+      );
+    };
+  });
+
+  useEffect(() => {
+    const state = lines.current;
+    if (state.active === null) return;
+    // A cloud line says 'speaking' before its first sound, so only the speaker's own start counts for it.
+    if (speech.status === 'speaking') {
+      if (!isPepperOn) state.hasStarted = true;
+      return;
+    }
+    if (state.hasStarted) playLine.current();
+  }, [speech.status, isPepperOn]);
 
   useEffect(() => {
     if (!shouldAutoWait || !speech.isSupported) return;
@@ -494,11 +964,16 @@ export function useCookVoice({
 
   useEffect(() => {
     if (phase !== 'WINDOW' || !isListening) return;
-    const timeoutId = window.setTimeout(
-      () => send({ type: 'WINDOW_ENDED' }),
-      COOK_WINDOW_MS,
-    );
-    return () => window.clearTimeout(timeoutId);
+    const timer = { id: 0 };
+    const settle = () => {
+      if (pepperRoute.current?.isBusy()) {
+        timer.id = window.setTimeout(settle, WINDOW_HOLD_MS);
+        return;
+      }
+      send({ type: 'WINDOW_ENDED' });
+    };
+    timer.id = window.setTimeout(settle, COOK_WINDOW_MS);
+    return () => window.clearTimeout(timer.id);
   }, [phase, epoch, isListening, send]);
 
   useEffect(() => {
@@ -566,6 +1041,7 @@ export function useCookVoice({
   useEffect(() => {
     segmentsRef.current = segments;
     onShowViewRef.current = onShowView;
+    stepOfferRef.current = { peekStepOffer, commitStepOffer };
     openViewRef.current = openView;
     isReadingRef.current = { isAloud: isReadingAloud, isNotes: isReadingNotes };
   });
@@ -576,21 +1052,54 @@ export function useCookVoice({
   useEffect(() => {
     const previous = lastReading.current;
     lastReading.current = { isAloud: isReadingAloud, stepKey };
+    const route = pepperRoute.current;
+    const queued = lines.current;
+    const isBusy =
+      (route?.isBusy() ?? false) ||
+      (route?.hasPending() ?? false) ||
+      queued.active !== null ||
+      queued.items.length > 0;
+    const isPepperMove =
+      isBusy && previous.stepKey !== stepKey && route?.takeMove() === true;
+    // A tap on a step while anything is still being said or asked cuts it off, and the step is read as usual.
+    if (isBusy && previous.stepKey !== stepKey && !isPepperMove) {
+      ending.current += 1;
+      route?.cancel();
+      clearLines();
+    }
     if (isHearing && isReadingAloud && spoken !== null) {
       if (readStepKey.current === stepKey) return;
       readStepKey.current = stepKey;
+      if (isPepperMove) return;
       notesQueue.current =
         isReadingNotes && segments.length > 0 && stepKey !== null
-          ? { key: stepKey, next: 0, opened: null, segments: segmentsRef.current }
+          ? {
+              key: stepKey,
+              next: 0,
+              opened: null,
+              segments: segmentsRef.current,
+            }
           : null;
-      say(spoken);
-      if (speech.status === 'speaking') stepSpokenKey.current = stepKey;
+      const offer = stepOfferRef.current.peekStepOffer?.() ?? null;
+      offeredKey.current = offer === null ? null : stepKey;
+      say(offer === null ? spoken : `${spoken} ${offer}`);
+      if (speech.status === 'speaking') {
+        stepSpokenKey.current = stepKey;
+        if (offer !== null) {
+          offeredKey.current = null;
+          stepOfferRef.current.commitStepOffer?.();
+        }
+      }
       return;
     }
-    if (stepKey !== readStepKey.current) readStepKey.current = null;
+    if (stepKey !== readStepKey.current) {
+      readStepKey.current = null;
+      offeredKey.current = null;
+    }
     // Only a step that moved on or a setting that went off cuts a reading short: a spoken answer starting up flips the status too and must not be cancelled by it.
     if (
       stepKey !== null &&
+      !isPepperMove &&
       (previous.isAloud !== isReadingAloud || previous.stepKey !== stepKey)
     ) {
       quiet();
@@ -604,13 +1113,26 @@ export function useCookVoice({
     spoken,
     say,
     quiet,
+    clearLines,
     speech.status,
   ]);
+
+  useEffect(
+    () => () => {
+      clearLines();
+      pepperSpeaker.current?.reset();
+    },
+    [clearLines],
+  );
 
   // What was written for the step is its own reading, after the step has finished and a short pause, with its own lead-in, so it never runs into the instruction.
   useEffect(() => {
     if (speech.status === 'speaking' && readStepKey.current === stepKey) {
       stepSpokenKey.current = stepKey;
+      if (offeredKey.current === stepKey) {
+        offeredKey.current = null;
+        stepOfferRef.current.commitStepOffer?.();
+      }
     }
   }, [speech.status, stepKey]);
 
@@ -676,7 +1198,35 @@ export function useCookVoice({
     send({ type: 'CHOOSE', choice, at: Date.now() });
   };
 
-  const stopVoice = useCallback(() => send({ type: 'STOP' }), [send]);
+  const stopVoice = useCallback(() => {
+    send({ type: 'STOP' });
+    setMessage(null);
+  }, [send, setMessage]);
+
+  /** Pepper judged the person done: once its reply has been said, the window closes as if it ran out, so the mic waits for the wake phrase again. Anything heard, a tap or a window reopened before then (a question in that reply, "Hey Pepper") keeps it open. */
+  const endAfterReply = useCallback(() => {
+    ending.current += 1;
+    const mine = ending.current;
+    const windowAt = machineRef.current.epoch;
+    const settle = () => {
+      if (ending.current !== mine) return;
+      const queued = lines.current;
+      const isSpeaking =
+        (pepperRoute.current?.isBusy() ?? false) ||
+        queued.active !== null ||
+        queued.items.length > 0;
+      if (isSpeaking) {
+        window.setTimeout(settle, END_POLL_MS);
+        return;
+      }
+      const isAsking = pepperRoute.current?.hasPending() ?? false;
+      const { phase: now, epoch } = machineRef.current;
+      if (isAsking || now !== 'WINDOW' || epoch !== windowAt) return;
+      recordTurn('routed', 'Pepper ended the conversation: back to waiting');
+      send({ type: 'WINDOW_ENDED' });
+    };
+    window.setTimeout(settle, END_POLL_MS);
+  }, [send]);
 
   const setReadingAloud = (isOn: boolean) => {
     readStepKey.current = null;
@@ -700,6 +1250,8 @@ export function useCookVoice({
     /** The stop the line still mentions: for a few seconds after it happens. */
     shownError: stopped === expiredStop ? null : stopped,
     message,
+    /** The words being said right now, while they are still being heard and are meant for the app; null otherwise. */
+    liveWords: speech.status === 'listening' ? liveWords : null,
     heardWords: heard !== null && heard.key === dictationKey ? heard.text : '',
     isExplainerOpen,
     closeExplainer: () => setIsExplainerOpen(false),
@@ -707,6 +1259,16 @@ export function useCookVoice({
     openSheet: () => setIsSheetOpen(true),
     closeSheet: () => setIsSheetOpen(false),
     connect,
+    connectPepper,
+    /** Wakes the cloud voice's server ahead of the first line. */
+    warmSpeech: speechSource.warm,
+    /** Says a line after the ones before it, resolving once it has been said; `canAnswer` opens a window to answer it without the wake phrase. */
+    speakInOrder: sayInOrder,
+    endAfterReply,
+    cancelSpeech: () => {
+      clearLines();
+      quiet();
+    },
     turnOn,
     toggle,
     stop: stopVoice,
@@ -717,6 +1279,9 @@ export function useCookVoice({
     /** Reads a step's tips and notes right after the step. */
     isReadingNotes,
     setIsReadingNotes,
+    /** How Pepper looks in the orb, saved with the account. */
+    look,
+    setLook,
     /** Speaks `text` now, whether or not the mic is on. */
     speak: (text: string) => {
       notesQueue.current = null;

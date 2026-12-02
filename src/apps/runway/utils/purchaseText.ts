@@ -1,7 +1,6 @@
 import { formatDateOrdinalUTC, formatList } from '@/utils/formatUtils';
 import { formatCents } from '@/utils/moneyUtils';
 import type {
-  Cents,
   Level,
   OpenAccount,
   OpenCard,
@@ -10,14 +9,35 @@ import type {
   PurchaseLine,
   PurchasePairKind,
 } from '@apps/runway/types';
-import { SPILL_WORDS } from '@apps/runway/constants';
+import {
+  COVER_WORDS,
+  ITEM_VIEW_WORDS,
+  SPILL_WORDS,
+} from '@apps/runway/constants';
 import { getCardName } from '@apps/runway/utils/cardText';
+import {
+  describeEnvelopes,
+  describePurchaseAssigned,
+  describeSpills,
+  FREE_NAME,
+  formatSentenceMoney,
+  getPurchaseTitle,
+  getSpillGroups,
+  isRefund,
+} from '@apps/runway/engine/doneText';
 import { unspill } from '@apps/runway/engine/spill';
 import { getLevelWords } from '@apps/runway/utils/levelText';
 import { isTrackingLevel } from '@apps/runway/engine/level';
 
-const FREE_NAME = 'Free to Spend';
 const NOT_COUNTED = 'Not counted';
+
+export {
+  describeEnvelopes,
+  describePurchaseAssigned,
+  describeSpills,
+  getPurchaseTitle,
+  isRefund,
+};
 
 /** An envelope's figure with its word: assigned at Plan, and at Track what is left (safe to spend at Link) or how far over. */
 export function describeEnvelopeFigure(level: Level, cents: number) {
@@ -30,35 +50,71 @@ export function describeEnvelopeFigure(level: Level, cents: number) {
   };
 }
 
-/** The names a purchase comes out of as the person chose them (a spill is not a choice): up to three, then "and N more". */
-export function describeEnvelopes(
-  lines: readonly PurchaseLine[],
-  nameOf: (envelopeId: string) => string,
-): string {
-  const names = lines
-    .filter((line) => line.via !== 'spill')
-    .map((line) =>
-      line.envelopeId === null ? FREE_NAME : nameOf(line.envelopeId),
-    );
-  if (names.length <= 3)
-    return names.join(', ').replace(/, ([^,]*)$/, ' and $1');
-  return `${names.slice(0, 2).join(', ')} and ${names.length - 2} more`;
+/** What an envelope, goal or Horizon item held after one row of its history, in the words its own figure uses ("$412.50 left", "−$18.00 over", "$1,240.00 saved"). */
+export function describeHeldAfter(
+  kind: 'envelope' | 'goal' | 'horizon',
+  level: Level,
+  cents: number,
+): { text: string; value: string; word: string; isOver: boolean } {
+  const parts = (value: string, word: string, isOver: boolean) => ({
+    text: `${value} ${word.replaceAll(' ', '\u00a0')}`,
+    value,
+    word,
+    isOver,
+  });
+  if (kind === 'goal') {
+    return parts(formatSigned(cents), ITEM_VIEW_WORDS.goalFigure, false);
+  }
+  if (kind === 'horizon') {
+    return cents < 0
+      ? parts(`−${formatCents(-cents)}`, 'over', true)
+      : parts(formatCents(cents), ITEM_VIEW_WORDS.horizonFigure, false);
+  }
+  const figure = describeEnvelopeFigure(level, cents);
+  return parts(figure.value, figure.word, figure.word === 'over');
 }
 
-export const isRefund = (purchase: OpenPurchase) => purchase.amountCents < 0;
+const formatSigned = (cents: number) =>
+  cents < 0 ? `−${formatCents(-cents)}` : formatCents(cents);
 
-/** What a row calls a purchase, in ranked order: the person's label, else the merchant, else the envelopes it came from; never the note. While amounts are hidden a refund is named like any purchase, so the words never give its sign away. */
-export function getPurchaseTitle(
-  purchase: OpenPurchase,
+/** What a pick does to an envelope, "$20.00 → −$23.93", read as over when it ends below zero. */
+export function describePickEffect(effect: {
+  leftCents: number;
+  afterCents: number;
+}) {
+  return {
+    text: COVER_WORDS.leftToAfter(
+      formatSigned(effect.leftCents),
+      formatSigned(effect.afterCents),
+    ),
+    isOver: effect.afterCents < 0 && effect.afterCents < effect.leftCents,
+  };
+}
+
+/** Where a pick's "When it runs out" chain sends the rest, or null when it doesn't run out. */
+export function describeRunsOut(
+  spillTo: readonly (string | null)[],
   nameOf: (envelopeId: string) => string,
-  isHidden = false,
-): string {
-  const named = purchase.label?.trim() || purchase.merchant?.trim();
-  if (named) return named;
-  const where = describeEnvelopes(purchase.lines, nameOf);
-  if (where === '')
-    return isRefund(purchase) && !isHidden ? 'Refund' : 'Purchase';
-  return isRefund(purchase) && !isHidden ? `Refund to ${where}` : where;
+): string | null {
+  if (spillTo.length === 0) return null;
+  return COVER_WORDS.runsOutTo(
+    formatList([
+      ...new Set(spillTo.map((id) => (id === null ? FREE_NAME : nameOf(id)))),
+    ]),
+  );
+}
+
+/** A pick row's line under its figure: where the rest goes, or that it will ask; nothing while amounts are hidden, so no row stands out. */
+export function describePickDetail(
+  effect: { afterCents: number; spillTo: readonly (string | null)[] },
+  nameOf: (envelopeId: string) => string,
+  isHidden: boolean,
+): string | null {
+  if (isHidden) return null;
+  return (
+    describeRunsOut(effect.spillTo, nameOf) ??
+    (effect.afterCents < 0 ? COVER_WORDS.asksHow : null)
+  );
 }
 
 /** Where a purchase's money went, in a row's words: its envelopes, or `emptyWhere` ("Not counted" unless the caller knows better) when it has none. */
@@ -81,7 +137,12 @@ export function getPurchaseFacts(
 ): string[] {
   const label = purchase.label?.trim() || null;
   const merchant = purchase.merchant?.trim() || null;
-  const where = describePurchaseWhere(purchase, envelopes, isHidden, emptyWhere);
+  const where = describePurchaseWhere(
+    purchase,
+    envelopes,
+    isHidden,
+    emptyWhere,
+  );
   if (label === null && merchant === null)
     return purchase.lines.length === 0 ? [where] : [];
   return [label !== null ? merchant : null, where].filter(
@@ -103,55 +164,6 @@ interface PurchaseFields {
 }
 
 const money = (cents: number) => formatCents(Math.abs(cents));
-
-interface SpillGroup {
-  fromId: string;
-  parts: { sourceId: string | null; source: string; cents: Cents }[];
-}
-
-const getSpillGroups = (
-  lines: readonly PurchaseLine[],
-  nameOf: (envelopeId: string) => string,
-) =>
-  lines
-    .reduce<{ fromId: string | null; group: SpillGroup | null }[]>(
-      (acc, line) => {
-        if (line.via !== 'spill')
-          return [...acc, { fromId: line.envelopeId, group: null }];
-        const last = acc[acc.length - 1];
-        if (!last || last.fromId === null) return acc;
-        const part = {
-          sourceId: line.envelopeId,
-          source:
-            line.envelopeId === null ? FREE_NAME : nameOf(line.envelopeId),
-          cents: line.cents,
-        };
-        const parts = [...(last.group?.parts ?? []), part];
-        return [
-          ...acc.slice(0, -1),
-          { ...last, group: { fromId: last.fromId, parts } },
-        ];
-      },
-      [],
-    )
-    .flatMap((entry) => (entry.group === null ? [] : [entry.group]));
-
-/** One change-log sentence per envelope that ran out, naming where its overage came from. */
-export function describeSpills(
-  lines: readonly PurchaseLine[],
-  nameOf: (envelopeId: string) => string,
-): string[] {
-  return getSpillGroups(lines, nameOf).map((group) =>
-    SPILL_WORDS.ranOut(
-      nameOf(group.fromId),
-      formatList(
-        group.parts.map((part) =>
-          SPILL_WORDS.part(money(part.cents), part.source),
-        ),
-      ),
-    ),
-  );
-}
 
 /** Chain steps passed over for having nothing left: those before the last one that paid, or all of them once Free to Spend took a share. */
 export function getSkippedSteps(
@@ -203,7 +215,7 @@ export function describePurchaseRemoval(
   nameOf: (envelopeId: string) => string,
 ): string {
   const kind = isRefund(purchase) ? 'Refund' : 'Purchase';
-  return `${kind} removed: ${getPurchaseTitle(purchase, nameOf)}, ${money(purchase.amountCents)} on ${formatDateOrdinalUTC(purchase.date)}.`;
+  return `${kind} removed: ${getPurchaseTitle(purchase, nameOf)}, ${formatSentenceMoney(purchase.amountCents)} on ${formatDateOrdinalUTC(purchase.date)}.`;
 }
 
 /** The change-log sentence for a placed pending charge the bank dropped, and what it no longer counts against. */
@@ -218,22 +230,7 @@ export function describeReleasedCharge(
   const tail = where
     ? ` It no longer ${isRefund ? 'adds to' : 'counts against'} ${where}.`
     : '';
-  return `The bank dropped a pending ${kind}: ${what}, ${money(Math.abs(charge.amountCents))} on ${formatDateOrdinalUTC(charge.date)}.${tail}`;
-}
-
-/** The change-log sentence for sending a waiting purchase to its envelopes, or leaving it out of spending. */
-export function describePurchaseAssigned(
-  purchase: OpenPurchase,
-  lines: readonly PurchaseLine[],
-  nameOf: (envelopeId: string) => string,
-): string {
-  const kind = isRefund(purchase) ? 'Money in' : 'Purchase';
-  const where =
-    lines.length === 0
-      ? 'left out of spending'
-      : `sent to ${describeEnvelopes(lines, nameOf)}`;
-  const spills = describeSpills(lines, nameOf).map((spill) => ` ${spill}.`);
-  return `${kind} ${where}: ${getPurchaseTitle(purchase, nameOf)}, ${money(purchase.amountCents)} on ${formatDateOrdinalUTC(purchase.date)}.${spills.join('')}`;
+  return `The bank dropped a pending ${kind}: ${what}, ${formatSentenceMoney(Math.abs(charge.amountCents))} on ${formatDateOrdinalUTC(charge.date)}.${tail}`;
 }
 
 /** The change-log sentence for keeping a purchase from the bank in Free to Spend, with no envelope. */
@@ -241,7 +238,7 @@ export function describePurchaseKeptFree(
   purchase: OpenPurchase,
   nameOf: (envelopeId: string) => string,
 ): string {
-  return `Purchase kept in Free to Spend: ${getPurchaseTitle(purchase, nameOf)}, ${money(purchase.amountCents)} on ${formatDateOrdinalUTC(purchase.date)}.`;
+  return `Purchase kept in Free to Spend: ${getPurchaseTitle(purchase, nameOf)}, ${formatSentenceMoney(purchase.amountCents)} on ${formatDateOrdinalUTC(purchase.date)}.`;
 }
 
 /** The change-log sentence for a bank purchase dated before its bank was linked, which is history and not counted. */
@@ -250,7 +247,7 @@ export function describePurchaseHistory(
   nameOf: (envelopeId: string) => string,
 ): string {
   const kind = isRefund(purchase) ? 'Money in' : 'Purchase';
-  return `${kind} from before the bank was linked, so it is not counted: ${getPurchaseTitle(purchase, nameOf)}, ${money(purchase.amountCents)} on ${formatDateOrdinalUTC(purchase.date)}.`;
+  return `${kind} from before the bank was linked, so it is not counted: ${getPurchaseTitle(purchase, nameOf)}, ${formatSentenceMoney(purchase.amountCents)} on ${formatDateOrdinalUTC(purchase.date)}.`;
 }
 
 /** The change-log sentence for putting a sent purchase back in Needs a home. */
@@ -258,7 +255,7 @@ export function describePurchaseReturned(
   purchase: OpenPurchase,
   nameOf: (envelopeId: string) => string,
 ): string {
-  return `Purchase put back in Needs a home: ${getPurchaseTitle(purchase, nameOf)}, ${money(purchase.amountCents)} on ${formatDateOrdinalUTC(purchase.date)}.`;
+  return `Purchase put back in Needs a home: ${getPurchaseTitle(purchase, nameOf)}, ${formatSentenceMoney(purchase.amountCents)} on ${formatDateOrdinalUTC(purchase.date)}.`;
 }
 
 /** What a deposit linked to an income day is called in a sentence: the day's pay, by its date. */
@@ -271,7 +268,7 @@ export function describeDepositLinked(
   dayOn: number,
   isUnlinked: boolean,
 ): string {
-  const deposited = `deposit of ${money(deposit.amountCents)} on ${formatDateOrdinalUTC(deposit.date)}`;
+  const deposited = `deposit of ${formatSentenceMoney(deposit.amountCents)} on ${formatDateOrdinalUTC(deposit.date)}`;
   return isUnlinked
     ? `Money in put back in Needs a home: ${deposited}, no longer linked to ${describePayDay(dayOn)}.`
     : `Money in linked to pay: ${deposited} is ${describePayDay(dayOn)}.`;
@@ -320,8 +317,8 @@ export function describeAccountPair(
 ): string {
   const what =
     kind === 'cardPayment'
-      ? `card payment of ${money(out.amountCents)} from ${names.from} to ${names.to} on ${formatDateOrdinalUTC(into.date)}`
-      : `move of ${money(out.amountCents)} from ${names.from} to ${names.to} on ${formatDateOrdinalUTC(out.date)}`;
+      ? `card payment of ${formatSentenceMoney(out.amountCents)} from ${names.from} to ${names.to} on ${formatDateOrdinalUTC(into.date)}`
+      : `move of ${formatSentenceMoney(out.amountCents)} from ${names.from} to ${names.to} on ${formatDateOrdinalUTC(out.date)}`;
   return isUnpaired
     ? `Money out and in put back in Needs a home: the ${what}, no longer paired.`
     : `Money out and in paired: the ${what}.`;
@@ -334,11 +331,40 @@ export function describePurchaseMatch(
   nameOf: (envelopeId: string) => string,
   isSplit: boolean,
 ): string {
-  const typedPart = `${getPurchaseTitle(typed, nameOf)}, ${money(typed.amountCents)} on ${formatDateOrdinalUTC(typed.date)}`;
-  const bankPart = `${getPurchaseTitle(bank, nameOf)}, ${money(bank.amountCents)} on ${formatDateOrdinalUTC(bank.date)}`;
+  const typedPart = `${getPurchaseTitle(typed, nameOf)}, ${formatSentenceMoney(typed.amountCents)} on ${formatDateOrdinalUTC(typed.date)}`;
+  const bankPart = `${getPurchaseTitle(bank, nameOf)}, ${formatSentenceMoney(bank.amountCents)} on ${formatDateOrdinalUTC(bank.date)}`;
   return isSplit
     ? `Match undone: ${typedPart} is its own purchase again, and ${bankPart} waits in Needs a home.`
     : `Matched to your bank: ${typedPart} is ${bankPart}.`;
+}
+
+/** The change-log sentence for a store's order email and its bank's alert email joined as one purchase, or for an Undo that keeps them apart. */
+export function describeEmailJoin(
+  kept: OpenPurchase,
+  dropped: OpenPurchase,
+  nameOf: (envelopeId: string) => string,
+  isSplit: boolean,
+): string {
+  const keptPart = `${getPurchaseTitle(kept, nameOf)}, ${formatSentenceMoney(kept.amountCents)} on ${formatDateOrdinalUTC(kept.date)}`;
+  const droppedName = getPurchaseTitle(dropped, nameOf);
+  return isSplit
+    ? `Emails kept apart: ${droppedName} is its own purchase again, apart from ${keptPart}.`
+    : `Two emails about one purchase: ${droppedName} joined ${keptPart}.`;
+}
+
+/** The change-log sentence for an order from a store's email matched to the several charges it posted as, or for an Undo that splits them again. */
+export function describeSplitMatch(
+  merged: { banks: readonly OpenPurchase[]; typed: OpenPurchase },
+  nameOf: (envelopeId: string) => string,
+  isSplit: boolean,
+): string {
+  const typedPart = `${getPurchaseTitle(merged.typed, nameOf)}, ${money(merged.typed.amountCents)} on ${formatDateOrdinalUTC(merged.typed.date)}`;
+  const charges = merged.banks
+    .map((bank) => money(bank.amountCents))
+    .join(', ');
+  return isSplit
+    ? `Match undone: ${typedPart} is its own purchase again, and its ${merged.banks.length} bank charges (${charges}) wait in Needs a home.`
+    : `Matched to your bank: ${typedPart} is ${merged.banks.length} bank charges (${charges}).`;
 }
 
 const describeGroupChange = (
@@ -376,7 +402,7 @@ export function describePurchaseEdit(
       .join();
   const changes = [
     after.amountCents !== before.amountCents
-      ? `amount ${money(before.amountCents)} to ${money(after.amountCents)}`
+      ? `amount ${formatSentenceMoney(before.amountCents)} to ${formatSentenceMoney(after.amountCents)}`
       : null,
     key(after.lines) !== key(before.lines)
       ? `envelopes ${shape(before.lines)} to ${shape(after.lines)}`
@@ -414,4 +440,52 @@ export function describePurchaseEdit(
   ].filter((entry): entry is string => entry !== null);
   const kind = isRefund(before) ? 'Refund' : 'Purchase';
   return `${kind} changed: ${getPurchaseTitle(before, nameOf)}, ${changes.join('; ') || 'saved again'}.`;
+}
+
+export interface PurchaseChangeParts {
+  /** What happened to it, said on its own ("Sent to Pet Care", "Removed"). */
+  action: string;
+  title: string;
+  /** Empty for an edit, which names what changed instead. */
+  amount: string;
+  date: string;
+  /** The rule's sentence when a rule placed it. */
+  rule: string | null;
+  /** Whatever the sentence adds after its date (where an overspend came from). */
+  extra: string;
+}
+
+const PURCHASE_CHANGE =
+  /^(?:Purchase|Money in|Refund) (.+?): (.+?), (\$[\d,]+\.\d{2}) on ([A-Z][a-z]{2}[\s\u00a0]\d{1,2}(?:st|nd|rd|th)(?:,[\s\u00a0]\d{4})?)\.(?: (.*))?$/s;
+const PURCHASE_EDIT =
+  /^(?:Purchase|Refund) changed: (.+?), ((?:amount|envelopes|day|paid by|merchant|label|note|link|items|saved again|added to|taken out of|moved from)\b.*)\.$/s;
+const RULE_TAIL = /(?:^|\s)By your rule “(.+)”\.$/s;
+
+/** Reads a purchase's change-log sentence back into its parts, or null when it isn't one of those sentences (they are sealed, so old wording stays). */
+export function readPurchaseChange(
+  summary: string,
+): PurchaseChangeParts | null {
+  const edit = PURCHASE_EDIT.exec(summary.trim());
+  if (edit !== null) {
+    return {
+      action: `Changed ${edit[2]}`,
+      title: edit[1],
+      amount: '',
+      date: '',
+      rule: null,
+      extra: '',
+    };
+  }
+  const match = PURCHASE_CHANGE.exec(summary.trim());
+  if (match === null) return null;
+  const [, what, title, amount, date, rest = ''] = match;
+  const rule = RULE_TAIL.exec(rest);
+  return {
+    action: `${what.charAt(0).toUpperCase()}${what.slice(1)}`,
+    title,
+    amount,
+    date,
+    rule: rule?.[1] ?? null,
+    extra: (rule ? rest.slice(0, rule.index) : rest).trim(),
+  };
 }

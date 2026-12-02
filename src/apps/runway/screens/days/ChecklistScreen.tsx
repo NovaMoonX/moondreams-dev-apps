@@ -14,7 +14,7 @@ import {
   formatRelativeDayUTC,
 } from '@/utils/formatUtils';
 import { formatCents, formatCentsShort } from '@/utils/moneyUtils';
-import ChecklistGroup from '@apps/runway/components/ChecklistGroup';
+import ChecklistGroup from '@/components/ChecklistGroup';
 import ItemRow from '@apps/runway/components/ItemRow';
 import ItemSheet from '@apps/runway/components/ItemSheet';
 import MoveRow from '@apps/runway/components/MoveRow';
@@ -80,6 +80,7 @@ import {
   getMarkCardId,
 } from '@apps/runway/utils/cardText';
 import { isTrackingLevel } from '@apps/runway/engine/level';
+import { UNDO_WINDOW_MS } from '@/lib/undo';
 
 interface ChecklistBillRowProps {
   line: RecordLine;
@@ -162,6 +163,7 @@ function ChecklistBillRow({
           ? ITEM_SHEET_R2_WORDS.markedPaid(getLineTitle(line))
           : CARD_WORDS.markedPaidWith(getLineTitle(line), cardName),
       type: 'success',
+      duration: UNDO_WINDOW_MS,
       action: {
         label: ITEM_SHEET_R2_WORDS.undo,
         onClick: () =>
@@ -396,12 +398,16 @@ function ChecklistScreen({ day, lines }: ChecklistScreenProps) {
       ({ id }) => id === line.costId,
     );
     const payment = (costPayments[line.itemId] ?? []).find(
-      (entry) => entry.costId === line.costId && entry.dueOn >= day.on,
+      (entry) =>
+        entry.costId === line.costId &&
+        entry.dueOn >= day.on &&
+        !entry.paid?.isPart,
     );
     return horizon &&
       cost &&
       payment &&
       !cost.isOutside &&
+      !cost.hasNoDate &&
       !line.repaysFree &&
       line.cents > 0
       ? [{ line, horizon: horizon.version.payload, cost, payment }]
@@ -517,6 +523,7 @@ function ChecklistScreen({ day, lines }: ChecklistScreenProps) {
             ? CHECKLIST_R3_WORDS.restNeedsConnection
             : CHECKLIST_R3_WORDS.restNotSaved,
           type: 'error',
+          duration: UNDO_WINDOW_MS,
           action: {
             label: ITEM_SHEET_R2_WORDS.undo,
             onClick: () => void undoAll(marked, dayLines),

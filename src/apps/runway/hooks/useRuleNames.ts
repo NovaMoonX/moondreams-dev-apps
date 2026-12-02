@@ -17,7 +17,11 @@ import {
 import { getCardName } from '@apps/runway/utils/cardText';
 import { toDisplayCase } from '@/utils/optionMatchUtils';
 import type { RuleSealed } from '@apps/runway/types';
-import { describeRule, getCategoryLabel } from '@apps/runway/utils/ruleText';
+import {
+  describeRule,
+  describeRuleParts,
+  getCategoryLabel,
+} from '@apps/runway/utils/ruleText';
 
 const ASKS = '~asks';
 const kindLabel = (category: string) => {
@@ -45,16 +49,19 @@ export function useRuleNames() {
   const getEnvelopeName = (target: string) =>
     looks.get(target)?.name ?? RULE_WORDS.noEnvelope;
 
+  const toNames = (rule: RuleSealed, isCardLeftOut: boolean) => ({
+    isCardLeftOut,
+    envelope: rule.target === RULE_VARIES ? '' : getEnvelopeName(rule.target),
+    card: getCardLabel(rule.cardId),
+  });
+
   const isEnded = (rule: RuleSealed) => needsNewHome(rule, liveIds);
-  const describeOne = (rule: RuleSealed, isCardLeftOut = false) =>
-    describeRule(rule, {
-      isCardLeftOut,
-      envelope: rule.target === RULE_VARIES ? '' : getEnvelopeName(rule.target),
-      card: getCardLabel(rule.cardId),
-    });
 
   return {
-    describe: describeOne,
+    describe: (rule: RuleSealed, isCardLeftOut = false) =>
+      describeRule(rule, toNames(rule, isCardLeftOut)),
+    describeParts: (rule: RuleSealed, isCardLeftOut = false) =>
+      describeRuleParts(rule, toNames(rule, isCardLeftOut)),
     isEnded,
     liveIds,
     describeHome: (rule: RuleSealed) => {
@@ -88,7 +95,15 @@ export function useRuleNames() {
           : (store ?? kind);
       };
       const placesOf = (removed: OpenRule) => {
-        const own = nextHomes.filter((home) => home.removed.id === removed.id);
+        const mine = nextHomes.filter((home) => home.removed.id === removed.id);
+        const restOfCard = mine
+          .filter((home) => home.isRestOfCard)
+          .map((home) => ({
+            key: toKey(home),
+            subject: RULE_WORDS.everythingElseOn(onYourCard(home.cardId)),
+            scope: '',
+          }));
+        const own = mine.filter((home) => !home.isRestOfCard);
         if (removed.merchantKey === null && removed.category === null)
           return own.map((home) => ({
             key: toKey(home),
@@ -110,6 +125,7 @@ export function useRuleNames() {
             (rest === undefined || toKey(home) !== toKey(rest)),
         );
         return [
+          ...restOfCard,
           ...named.map((home) => ({
             key: toKey(home),
             subject,

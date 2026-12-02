@@ -1,6 +1,13 @@
 import { useEffect } from 'react';
 
 import { useNow } from '@/hooks/useNow';
+import { useIsGateOpen } from '@/hooks/useFeatureGates';
+import { EMAIL_PURCHASES_GATE_ID } from '@apps/runway/constants';
+import {
+  startEmailEventsListener,
+  startEmailFiltersListener,
+  startEmailIntakeListener,
+} from '@apps/runway/store/listeners/emailListeners';
 
 import { useRunwayUrlState } from '@apps/runway/useRunwayUrlState';
 import {
@@ -8,10 +15,10 @@ import {
   toChangeWindowKey,
 } from '@apps/runway/utils/changeWindow';
 import { startChangesListener } from '@apps/runway/store/listeners/changeListeners';
-import { useAppDispatch, useAppSelector } from '@/store';
+import { store, useAppDispatch, useAppSelector } from '@/store';
 import { todayAsUtcDate } from '@apps/runway/engine/dates';
 import { unlockSealedFormDrafts } from '@lib/app/formDrafts';
-import { FORM_DRAFT_PREFIX } from '@apps/runway/constants';
+import { DONE_FOR_YOU_WORDS, FORM_DRAFT_PREFIX } from '@apps/runway/constants';
 import {
   getRunwayEncryption,
   isKeptKey,
@@ -20,6 +27,7 @@ import { createDraftSealer } from '@apps/runway/security';
 import {
   ensurePlan,
   isPlanCached,
+  setPlanTimeZone,
 } from '@apps/runway/store/actions/planActions';
 import {
   startItemsListener,
@@ -33,14 +41,22 @@ import { startAccountsListener } from '@apps/runway/store/listeners/accountListe
 import {
   startAccountBalancesListener,
   startCardStatementsListener,
+  startStartedPaymentsListener,
   startLinksListener,
 } from '@apps/runway/store/listeners/linkListeners';
 import { startCardsListener } from '@apps/runway/store/listeners/cardListeners';
 import { startExpensesListener } from '@apps/runway/store/listeners/expenseListeners';
+import { startDoneForYouListener } from '@apps/runway/store/listeners/doneForYouListeners';
 import { startMemoriesListener } from '@apps/runway/store/listeners/memoryListeners';
+import {
+  startAlertsListener,
+  startAlertStatesListener,
+} from '@apps/runway/store/listeners/alertListeners';
+import { startBillRemindersListener } from '@apps/runway/store/listeners/billReminderListeners';
 import { startRulesListener } from '@apps/runway/store/listeners/ruleListeners';
 import { startMovesListener } from '@apps/runway/store/listeners/moveListeners';
 import { getSpendRange } from '@apps/runway/utils/spendPeriod';
+import { toSubject } from '@apps/runway/utils/doneForYouSubject';
 import {
   getDayKeyMonth,
   getHistoryRange,
@@ -52,16 +68,22 @@ import {
 } from '@apps/runway/store/listeners/purchaseListeners';
 import { startClosingListener } from '@apps/runway/store/listeners/closingListeners';
 import { startPlanListener } from '@apps/runway/store/listeners/planListener';
+import { startFiguresListener } from '@apps/runway/store/listeners/figuresListener';
+import { readLastWriteAt } from '@apps/runway/utils/figuresSnapshot';
+import { recordDone } from '@apps/runway/hooks/useDoneForYou';
 import { endItem } from '@apps/runway/store/actions/itemActions';
 import {
   selectRecentFrom,
   toClosingKey,
 } from '@apps/runway/store/selectors/historySelectors';
+import { selectEmailIntakeAttempt } from '@apps/runway/store/selectors/emailSelectors';
 import { selectLevel } from '@apps/runway/store/selectors/levelSelectors';
 import {
   selectConfirmedDayIds,
   selectIsDaysLoaded,
+  selectIsLedgerReady,
   selectIsPlanItemsLoaded,
+  selectItemLooks,
   selectLinkHistoryRanges,
   selectReachedEndingsKey,
 } from '@apps/runway/store/selectors/runwaySelectors';
@@ -75,10 +97,20 @@ import {
   setNeedsHome,
   setAccountBalances,
   setCardStatements,
+  setStartedPayments,
   setAccounts,
   setExpenses,
   setRules,
   setMemories,
+  setDoneForYou,
+  setAlerts,
+  setAlertStates,
+  setBillReminders,
+  setEmailIntake,
+  setIsEmailIntakeLoaded,
+  setIsEmailIntakeFailed,
+  setEmailEvents,
+  setEmailFilters,
   setClosing,
   setDays,
   setItems,
@@ -95,10 +127,15 @@ import {
   setPeriodFailed,
   setPeriodPurchases,
   setPlan,
+  endHeadStart,
+  setFiguresSnapshot,
+  startHeadStart,
   setPurchases,
   setRecords,
   setVersions,
 } from '@apps/runway/store/runwaySlice';
+
+const zoneSent = new Set<string>();
 
 /**
  * Opens the plan: fetches the data key, creates the plan on first open, then
@@ -118,6 +155,14 @@ export function useRunwaySync(uid: string | null, attempt: number) {
   );
   const reachedEndings = useAppSelector((state) =>
     selectReachedEndingsKey(state, today),
+  );
+  const isLedgerReady = useAppSelector(selectIsLedgerReady);
+  const isHeadStartOver = useAppSelector(
+    (state) => state.runway.isHeadStartOver,
+  );
+  const isPlanOpen = useAppSelector((state) => state.runway.plan !== null);
+  const savedZone = useAppSelector(
+    (state) => state.runway.plan?.timeZone ?? null,
   );
 
   useEffect(() => {
@@ -149,6 +194,49 @@ export function useRunwaySync(uid: string | null, attempt: number) {
       run.isCurrent = false;
     };
   }, [uid, attempt, dispatch]);
+
+  useEffect(() => {
+    if (!uid) return;
+    dispatch(startHeadStart(readLastWriteAt(uid)));
+  }, [uid, dispatch]);
+
+  useEffect(() => {
+    if (isLedgerReady) dispatch(endHeadStart());
+  }, [isLedgerReady, dispatch]);
+
+  useEffect(() => {
+    if (!uid || keyStatus !== 'ready' || isLedgerReady || isHeadStartOver)
+      return;
+
+    const stop: { current: (() => void) | null } = { current: null };
+    const run = { isCurrent: true };
+
+    getRunwayEncryption(uid)
+      .then((encryption) => {
+        if (!run.isCurrent) return;
+        stop.current = startFiguresListener(uid, encryption, (snapshot) =>
+          dispatch(setFiguresSnapshot(snapshot)),
+        );
+      })
+      .catch(() => undefined);
+
+    return () => {
+      run.isCurrent = false;
+      stop.current?.();
+    };
+  }, [uid, keyStatus, isLedgerReady, isHeadStartOver, dispatch]);
+
+  useEffect(() => {
+    if (!uid || keyStatus !== 'ready' || !isPlanOpen) return;
+    const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+    if (!zone || zone === savedZone || zoneSent.has(uid)) return;
+    zoneSent.add(uid);
+    getRunwayEncryption(uid)
+      .then((encryption) => setPlanTimeZone(uid, encryption, zone))
+      .catch(() => {
+        zoneSent.delete(uid);
+      });
+  }, [uid, keyStatus, isPlanOpen, savedZone]);
 
   useEffect(() => {
     if (!uid || keyStatus !== 'ready') return;
@@ -209,6 +297,12 @@ export function useRunwaySync(uid: string | null, attempt: number) {
           (statements) => dispatch(setCardStatements(statements)),
           fail,
         ),
+        startStartedPaymentsListener(
+          uid,
+          encryption,
+          (payments) => dispatch(setStartedPayments(payments)),
+          fail,
+        ),
         startExpensesListener(
           uid,
           encryption,
@@ -227,6 +321,31 @@ export function useRunwaySync(uid: string | null, attempt: number) {
           (memories) => dispatch(setMemories(memories)),
           fail,
         ),
+        startDoneForYouListener(
+          uid,
+          encryption,
+          (entries) => dispatch(setDoneForYou(entries)),
+          fail,
+        ),
+        startAlertsListener(
+          uid,
+          encryption,
+          (alerts) => dispatch(setAlerts(alerts)),
+          fail,
+        ),
+        startAlertStatesListener(
+          uid,
+          (states) => dispatch(setAlertStates(states)),
+          fail,
+        ),
+        startBillRemindersListener(
+          uid,
+          (reminders) => dispatch(setBillReminders(reminders)),
+          () => {
+            dispatch(setBillReminders([]));
+            fail();
+          },
+        ),
         startNeedsHomeListener(
           uid,
           encryption,
@@ -241,6 +360,66 @@ export function useRunwaySync(uid: string | null, attempt: number) {
       stops.current.forEach((stop) => stop());
     };
   }, [uid, keyStatus, dispatch]);
+
+  const isEmailGateOpen = useIsGateOpen('runway', EMAIL_PURCHASES_GATE_ID);
+  const emailLevel = useAppSelector(selectLevel);
+  const emailAttempt = useAppSelector(selectEmailIntakeAttempt);
+  const isEmailOpen = isEmailGateOpen && emailLevel !== 'plan';
+
+  useEffect(() => {
+    if (!uid || keyStatus !== 'ready' || !isEmailOpen) return;
+
+    const stops: { current: (() => void)[] } = { current: [] };
+    const run = { isCurrent: true };
+
+    getRunwayEncryption(uid)
+      .then((encryption) => {
+        if (!run.isCurrent) return;
+        // Email is optional, so a failure here never closes the plan.
+        const skip = (error: Error) =>
+          console.error('Purchases from email did not open', error);
+        stops.current = [
+          startEmailIntakeListener(
+            uid,
+            encryption,
+            (intake) => {
+              dispatch(setEmailIntake(intake));
+              dispatch(setIsEmailIntakeLoaded(true));
+            },
+            (error) => {
+              skip(error);
+              dispatch(setIsEmailIntakeFailed(true));
+            },
+          ),
+          startEmailEventsListener(
+            uid,
+            encryption,
+            (events) => dispatch(setEmailEvents(events)),
+            skip,
+          ),
+          startEmailFiltersListener(
+            uid,
+            encryption,
+            (filters) => dispatch(setEmailFilters(filters)),
+            skip,
+          ),
+        ];
+      })
+      .catch((error: unknown) => {
+        console.error('Purchases from email did not open', error);
+        if (run.isCurrent) dispatch(setIsEmailIntakeFailed(true));
+      });
+
+    return () => {
+      run.isCurrent = false;
+      stops.current.forEach((stop) => stop());
+      dispatch(setEmailIntake(null));
+      dispatch(setIsEmailIntakeLoaded(false));
+      dispatch(setIsEmailIntakeFailed(false));
+      dispatch(setEmailEvents(null));
+      dispatch(setEmailFilters([]));
+    };
+  }, [uid, keyStatus, isEmailOpen, emailAttempt, dispatch]);
 
   useEffect(() => {
     if (!uid || keyStatus !== 'ready') return;
@@ -586,19 +765,36 @@ export function useRunwaySync(uid: string | null, attempt: number) {
       return;
     const rows = JSON.parse(reachedEndings) as [string, number, string][];
     getRunwayEncryption(uid)
-      .then((encryption) =>
-        Promise.all(
-          rows.map(([itemId, endedOn, name]) =>
-            endItem(uid, encryption, {
+      .then(async (encryption) => {
+        const written = await Promise.all(
+          rows.map(async ([itemId, endedOn, name]) => {
+            const isWritten = await endItem(uid, encryption, {
               itemId,
               endedOn,
               summary: `${name}: ended after its last payday, ${formatDateOrdinalUTC(endedOn)}.`,
               note: null,
               heldChoice: null,
+            });
+            return isWritten ? [{ itemId, name }] : [];
+          }),
+        );
+        const looks = selectItemLooks(store.getState());
+        recordDone(
+          uid,
+          written.flat().map(({ itemId, name }) => ({
+            kind: 'ended' as const,
+            title: DONE_FOR_YOU_WORDS.ended(name),
+            detail: null,
+            why: DONE_FOR_YOU_WORDS.endedWhy,
+            undo: null,
+            subject: toSubject({
+              itemId,
+              toName: name,
+              toEmoji: looks.get(itemId)?.emoji ?? null,
             }),
-          ),
-        ),
-      )
+          })),
+        );
+      })
       .catch((error) => console.error('Marking an ending did not save', error));
   }, [uid, keyStatus, isPlanLoaded, reachedEndings]);
 }

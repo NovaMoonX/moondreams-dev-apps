@@ -2,14 +2,11 @@ import { collection, onSnapshot, type Unsubscribe } from 'firebase/firestore';
 
 import { db } from '@lib/firebase/config';
 
-import { createSealedReader } from '@apps/runway/security';
-import type {
-  CardDoc,
-  CardSealed,
-  OpenCard,
-  RunwayEncryption,
-} from '@apps/runway/types';
-import { cleanBankName } from '@apps/runway/utils/accountText';
+import { createSealedReader } from '@lib/security';
+import { openJson } from '@apps/runway/security';
+import { openCard } from '@apps/runway/engine/openDocs';
+import type { CardDoc, OpenCard, RunwayEncryption } from '@apps/runway/types';
+import { noteLocalWrite } from '@apps/runway/store/listeners/localWriteMark';
 
 const toError = (error: unknown) =>
   error instanceof Error ? error : new Error('The plan did not open.');
@@ -23,32 +20,19 @@ export function startCardsListener(
 ): Unsubscribe {
   const sequence = { latest: 0 };
   const run = { isStopped: false };
-  const read = createSealedReader(encryption);
+  const read = createSealedReader(encryption, openJson);
 
   const stop = onSnapshot(
     collection(db, 'apps', 'runway', 'plans', uid, 'cards'),
     async (snapshot) => {
+      noteLocalWrite(uid, snapshot);
       sequence.latest += 1;
       const current = sequence.latest;
       try {
         const opened = await Promise.all(
-          snapshot.docs.map(async (entry): Promise<OpenCard> => {
-            const data = entry.data() as CardDoc;
-            const payload = await read<CardSealed>(data.sealed);
-            return {
-              id: entry.id,
-              createdAt: data.createdAt,
-              updatedAt: data.updatedAt,
-              archivedAt: data.archivedAt ?? null,
-              linkId: data.linkId ?? null,
-              issuer: payload.issuer,
-              name: payload.name ? cleanBankName(payload.name) : null,
-              dueDay: payload.dueDay ?? null,
-              lastFour: payload.lastFour ?? null,
-              payFromAccountId: payload.payFromAccountId ?? null,
-              annualFee: payload.annualFee ?? null,
-            };
-          }),
+          snapshot.docs.map((entry) =>
+            openCard({ ...(entry.data() as CardDoc), id: entry.id }, read),
+          ),
         );
         if (current !== sequence.latest || run.isStopped) return;
         onChange(opened);

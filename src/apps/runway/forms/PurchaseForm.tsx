@@ -1,15 +1,15 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ImagePlus, Search } from 'lucide-react';
+import { Camera, ImagePlus, Images, Search } from 'lucide-react';
 
 import { Button, Input, Textarea } from '@moondreamsdev/dreamer-ui/components';
 import { join } from '@moondreamsdev/dreamer-ui/utils';
 import { useToast } from '@moondreamsdev/dreamer-ui/hooks';
 
 import AmountHero from '@/components/AmountHero';
-import CameraGridTile from '@/components/forms/CameraGridTile';
 import CameraTile from '@/components/forms/CameraTile';
 import FallbackImage from '@/components/FallbackImage';
 import BackLink from '@/components/BackLink';
+import ChoiceTilesSheet from '@/components/ChoiceTilesSheet';
 import DraftRestoredNotice from '@/components/DraftRestoredNotice';
 import FormSheet from '@/components/FormSheet';
 import LockedButton from '@/components/LockedButton';
@@ -78,9 +78,16 @@ import {
   MOVE_WORDS,
   SPEND_WORDS,
   VARIES_HINT,
+  COVER_WORDS,
 } from '@apps/runway/constants';
+import CoverShortfallSheet, {
+  type CoverChoice,
+} from '@apps/runway/components/CoverShortfallSheet';
+import { splitAtShortfall } from '@apps/runway/engine/spill';
+import { useShortfallMove } from '@apps/runway/hooks/useShortfallMove';
 import { getUsualCardId } from '@apps/runway/engine/cards';
-import { isRefundCandidate, isSameStore } from '@apps/runway/engine/matching';
+import { isRefundCandidate } from '@apps/runway/engine/matching';
+import { isSameStore } from '@apps/runway/engine/storeNames';
 import { todayAsUtcDate } from '@apps/runway/engine/dates';
 import { needsCostAmount } from '@apps/runway/engine/horizon';
 import { countCostMarks } from '@apps/runway/engine/progress';
@@ -111,6 +118,7 @@ import {
   deletePurchase,
   editPurchase,
 } from '@apps/runway/store/actions/purchaseActions';
+import { selectLevel } from '@apps/runway/store/selectors/levelSelectors';
 import { selectBalances } from '@apps/runway/store/selectors/billCoverSelectors';
 import { getSpilledLines } from '@apps/runway/store/selectors/spillSelectors';
 import { unspill } from '@apps/runway/engine/spill';
@@ -151,6 +159,7 @@ import PurchaseEffectNotice, {
 } from '@apps/runway/components/PurchaseEffectNotice';
 import ValuesEyeButton from '@/components/ValuesEyeButton';
 import DateInput from '@/components/DateInput';
+import { UNDO_WINDOW_MS } from '@/lib/undo';
 
 const ORIGIN_PAGE = 20;
 const MOST_USED_SHOWN = 5;
@@ -361,6 +370,7 @@ function PurchaseFormBody({
   const today = todayAsUtcDate();
   const envelopes = useAppSelector((state) => selectEnvelopes(state, today));
   const horizons = useAppSelector((state) => selectHorizonItems(state, today));
+  const level = useAppSelector(selectLevel);
   const costPayments = useAppSelector((state) =>
     selectCostPayments(state, today),
   );
@@ -527,6 +537,8 @@ function PurchaseFormBody({
     restored?.isRefund ?? start.isRefund,
   );
   const [isSplit, setIsSplit] = useState(restored?.isSplit ?? start.isSplit);
+  const [isCoverAsked, setIsCoverAsked] = useState(false);
+  const moveShortfall = useShortfallMove();
   const [envelopeId, setEnvelopeId] = useState<string | null>(
     restored ? restored.envelopeId : start.envelopeId,
   );
@@ -555,6 +567,10 @@ function PurchaseFormBody({
   } | null>(() =>
     preset === null ? null : { itemId: preset.itemId, key: preset.key },
   );
+  const [partPick, setPartPick] = useState<{
+    key: string;
+    isPart: boolean;
+  } | null>(null);
   const [usualNotesSeen] = useState(readUsualNotesSeen);
   const [originQuery, setOriginQuery] = useState('');
   const [openExtra, setOpenExtra] = useState<ExtraKey | null>(null);
@@ -568,6 +584,7 @@ function PurchaseFormBody({
   const isReceiptsFull =
     heldReceiptCount + (pickedReceipts?.length ?? 0) >=
     MAX_RECEIPTS_PER_PURCHASE;
+  const [isAskingReceiptSource, setIsAskingReceiptSource] = useState(false);
   const chooseReceiptsButton = (
     <Button
       type='button'
@@ -582,6 +599,48 @@ function PurchaseFormBody({
       <ImagePlus className='h-4 w-4 shrink-0' aria-hidden='true' />
       {SPEND_WORDS.chooseReceipts}
     </Button>
+  );
+  const addAnotherReceiptButton = (
+    <Button
+      type='button'
+      variant='tertiary'
+      className='border-border h-11 w-full gap-2 border whitespace-nowrap'
+      disabled={isReceiptsFull}
+      onClick={() =>
+        canTakePhoto
+          ? setIsAskingReceiptSource(true)
+          : receiptChooser.current?.open()
+      }
+    >
+      <ImagePlus className='h-4 w-4 shrink-0' aria-hidden='true' />
+      {SPEND_WORDS.addAnotherReceipt}
+    </Button>
+  );
+  const receiptSourceSheet = isAskingReceiptSource && (
+    <ChoiceTilesSheet
+      title={SPEND_WORDS.addReceiptPhoto}
+      choices={[
+        {
+          key: 'take',
+          icon: <Camera />,
+          label: SPEND_WORDS.takePhoto,
+          onPick: () => {
+            setIsAskingReceiptSource(false);
+            receiptChooser.current?.open({ isCamera: true });
+          },
+        },
+        {
+          key: 'choose',
+          icon: <Images />,
+          label: SPEND_WORDS.chooseFromGallery,
+          onPick: () => {
+            setIsAskingReceiptSource(false);
+            receiptChooser.current?.open();
+          },
+        },
+      ]}
+      onClose={() => setIsAskingReceiptSource(false)}
+    />
   );
   const [reading, setReading] = useState<{
     isBusy: boolean;
@@ -862,10 +921,11 @@ function PurchaseFormBody({
           preset?.itemId === horizon.item.id && preset.cost.id === cost.id
             ? preset.key
             : null;
+        const isOnce = cost.schedule.kind === 'once';
         const next = payments.find(
           (payment) =>
             payment.costId === cost.id &&
-            payment.paid === null &&
+            (payment.paid === null || (isOnce && !payment.paid.isPart)) &&
             (wanted === null || toPayKey(cost.id, payment.dueOn) === wanted),
         );
         return cost.isOutside || !next
@@ -876,6 +936,21 @@ function PurchaseFormBody({
                 costId: cost.id,
                 dueOn: next.dueOn,
                 name: cost.name,
+                isOnce,
+                isSettled: next.paid !== null,
+                leftCents: next.totalCents,
+                isUpTo:
+                  cost.amount.lowCents !== cost.amount.highCents &&
+                  next.totalCents +
+                    payments
+                      .filter(
+                        (payment) =>
+                          payment.costId === cost.id &&
+                          payment.dueOn === next.dueOn &&
+                          payment.paid?.isPart,
+                      )
+                      .reduce((sum, payment) => sum + payment.totalCents, 0) ===
+                    cost.amount.highCents,
               },
             ];
       })
@@ -897,6 +972,19 @@ function PurchaseFormBody({
           dueOn: chosenPay.dueOn,
         };
   const isPresetPay = preset !== null && payKey === preset.key;
+  const asksPart =
+    chosenPay !== null &&
+    chosenPay.isOnce &&
+    !chosenPay.isSettled &&
+    amount !== null &&
+    amount > 0 &&
+    amount !== chosenPay.leftCents;
+  const partChoice =
+    chosenPay !== null && partPick?.key === chosenPay.key
+      ? partPick.isPart
+      : null;
+  const isPart =
+    chosenPay?.isSettled === true || (asksPart && partChoice === true);
 
   const linkText = formData.extras.link?.trim() ?? '';
   const linkPreview = useLinkPreview(linkText, {
@@ -932,6 +1020,7 @@ function PurchaseFormBody({
     if (shortKey !== undefined) {
       return `${shortKey === FREE_VALUE ? SPEND_WORDS.freeToSpend : nameOf(shortKey)} already got back more than that from refunds.`;
     }
+    if (asksPart && partChoice === null) return PURCHASE_COST_WORDS.needsPart;
     if (date === null || date > today) return SPEND_WORDS.needsDay;
     if (!isInTrackingPeriods(periods, date)) {
       return `Tracking was not on for ${formatDateOrdinalUTC(date)}.`;
@@ -1066,9 +1155,76 @@ function PurchaseFormBody({
       : { expenseId: generateUuid(), newExpenseName: name };
   };
 
-  const handleSave = async () => {
+  const getShortfall = () => {
+    if (isRefund || isSplit || heldRef !== null || envelopeId === null)
+      return null;
+    const change = preview?.changes.find(
+      (entry) => entry.id === envelopeId && !entry.isHorizon,
+    );
+    if (!change || change.afterCents >= 0) return null;
+    const shortCents = Math.min(
+      change.beforeCents - change.afterCents,
+      -change.afterCents,
+    );
+    return shortCents > 0
+      ? { envelopeId, leftCents: change.beforeCents, shortCents }
+      : null;
+  };
+  const shortfall = getShortfall();
+
+  const cover = async (choice: CoverChoice) => {
+    if (shortfall === null || amount === null) return;
+    const { envelopeId: id, shortCents } = shortfall;
+    if (choice === 'goOver') return handleSave(null, true);
+    if (choice === 'useRest') {
+      return handleSave(splitAtShortfall(id, amount, shortCents), true);
+    }
+    setError(null);
+    setIsSaving(true);
+    const takeBack = await moveShortfall(id, shortCents, nameOf(id)).catch(
+      (moveError: unknown) => {
+        setError(getErrorMessage(moveError, COVER_WORDS.moveFailed));
+        setIsSaving(false);
+        return null;
+      },
+    );
+    if (takeBack === null) return;
+    return handleSave(
+      [{ envelopeId: id, cents: amount, via: 'chosen' }],
+      true,
+      {
+        takeBack,
+        text: COVER_WORDS.movedIn(formatCents(shortCents), nameOf(id)),
+      },
+    );
+  };
+
+  const handleSave = async (
+    coverLines: PurchaseLine[] | null = null,
+    isCovered = false,
+    moved: { takeBack: () => Promise<unknown>; text: string } | null = null,
+  ) => {
     if (!user || blocker !== null || lines === null || amount === null) return;
     if (date === null) return;
+    if (shortfall !== null && !isCovered) {
+      setError(null);
+      setIsCoverAsked(true);
+      return;
+    }
+    setIsCoverAsked(false);
+    const savedLines = coverLines ?? lines;
+    const announceMove = () => {
+      if (!moved) return;
+      addToast({
+        title: mask(moved.text),
+        type: 'success',
+        duration: UNDO_WINDOW_MS,
+        action: {
+          label: MOVE_WORDS.undo,
+          onClick: () => void moved.takeBack(),
+        },
+      });
+    };
     setError(null);
     setIsSaving(true);
     try {
@@ -1125,7 +1281,7 @@ function PurchaseFormBody({
         merchant,
         label,
         note,
-        lines,
+        lines: savedLines,
         refundOfId: isRefund ? originalId : null,
         paidByCardId: cardId,
         receiptText: formData.receiptText?.trim() || null,
@@ -1146,6 +1302,7 @@ function PurchaseFormBody({
                   costRef.costId,
                   costRef.dueOn,
                 ),
+                isPart,
               },
       };
       if (editing) {
@@ -1180,6 +1337,7 @@ function PurchaseFormBody({
           editing.id,
           !isUnchanged ? (isRefund ? 'Refund saved' : 'Purchase saved') : null,
         );
+        announceMove();
         onClose();
         return;
       }
@@ -1190,13 +1348,20 @@ function PurchaseFormBody({
         const { itemName, costName, fromFreeCents } = input.cost;
         addToast({
           title: mask(
-            PURCHASE_COST_WORDS.added(costName, formatCents(amount), itemName),
+            (level === 'link'
+              ? PURCHASE_COST_WORDS.addedWaiting
+              : PURCHASE_COST_WORDS.added)(
+              costName,
+              formatCents(amount),
+              itemName,
+            ),
           ),
           description:
             fromFreeCents > 0
               ? mask(PURCHASE_COST_WORDS.addedFree(formatCents(fromFreeCents)))
               : undefined,
           type: 'success',
+          duration: UNDO_WINDOW_MS,
           action: {
             label: MOVE_WORDS.undo,
             onClick: () =>
@@ -1228,8 +1393,10 @@ function PurchaseFormBody({
             ? 'Refund added'
             : 'Purchase added',
       );
+      announceMove();
       onClose();
     } catch (saveError) {
+      if (moved) void moved.takeBack();
       if (isMounted.current) {
         setError(
           isOfflineFailure(saveError)
@@ -1469,11 +1636,17 @@ function PurchaseFormBody({
       title: isRefund
         ? FORM_FLOW_WORDS.refundForTitle
         : FORM_FLOW_WORDS.purchaseForTitle,
-      summaryLabel: isRefund ? SPEND_WORDS.returnsTo : SPEND_WORDS.envelope,
+      summaryLabel: isRefund
+        ? SPEND_WORDS.returnsTo
+        : isPresetPay
+          ? PURCHASE_COST_WORDS.fromLabel
+          : SPEND_WORDS.envelope,
       summaryValue: getEnvelopeSummary(),
       summaryDetail:
         isPresetPay && preset !== null
-          ? PURCHASE_COST_WORDS.pickHint(preset.cost.name)
+          ? isPart
+            ? PURCHASE_COST_WORDS.partHint(preset.cost.name)
+            : PURCHASE_COST_WORDS.pickHint(preset.cost.name)
           : undefined,
       isAnswered: lines !== null,
       blocker: isRefund
@@ -1638,7 +1811,9 @@ function PurchaseFormBody({
                 ? undefined
                 : chosenPay === null
                   ? PURCHASE_COST_WORDS.noneHint(nameOf(envelopeId))
-                  : PURCHASE_COST_WORDS.pickHint(chosenPay.name),
+                  : isPart
+                    ? PURCHASE_COST_WORDS.partHint(chosenPay.name)
+                    : PURCHASE_COST_WORDS.pickHint(chosenPay.name),
             isAnswered: payKey !== undefined,
             render: ({ moveOn }: QuestionControls) => (
               <PillGroup
@@ -1646,10 +1821,12 @@ function PurchaseFormBody({
                 options={[
                   ...payChoices.map((choice) => ({
                     value: choice.key,
-                    label: PURCHASE_COST_WORDS.pick(
-                      choice.name,
-                      formatDateOrdinalUTC(choice.dueOn),
-                    ),
+                    label: choice.isSettled
+                      ? PURCHASE_COST_WORDS.addToItPick(choice.name)
+                      : PURCHASE_COST_WORDS.pick(
+                          choice.name,
+                          formatDateOrdinalUTC(choice.dueOn),
+                        ),
                   })),
                   { value: NO_COST_VALUE, label: PURCHASE_COST_WORDS.none },
                 ]}
@@ -1661,6 +1838,53 @@ function PurchaseFormBody({
                   moveOn();
                 }}
               />
+            ),
+          },
+        ]
+      : []),
+    ...(asksPart && chosenPay !== null && amount !== null
+      ? [
+          {
+            id: 'part',
+            title: PURCHASE_COST_WORDS.partTitle,
+            summaryLabel: PURCHASE_COST_WORDS.partLabel,
+            summaryValue:
+              partChoice === null
+                ? ''
+                : partChoice
+                  ? PURCHASE_COST_WORDS.partSummaryMore
+                  : PURCHASE_COST_WORDS.partSummaryAll,
+            isAnswered: partChoice !== null,
+            render: ({ moveOn }: QuestionControls) => (
+              <div className='space-y-2'>
+                <p className='text-muted-foreground text-sm'>
+                  {mask(
+                    PURCHASE_COST_WORDS.partText(
+                      formatCents(amount),
+                      chosenPay.name,
+                      formatCents(chosenPay.leftCents),
+                      chosenPay.isUpTo,
+                    ),
+                  )}
+                </p>
+                <PillGroup
+                  label={PURCHASE_COST_WORDS.partLabel}
+                  options={[
+                    { value: 'all', label: PURCHASE_COST_WORDS.partAll },
+                    { value: 'more', label: PURCHASE_COST_WORDS.partMore },
+                  ]}
+                  value={
+                    partChoice === null ? null : partChoice ? 'more' : 'all'
+                  }
+                  onChange={(value) => {
+                    setPartPick({
+                      key: chosenPay.key,
+                      isPart: value === 'more',
+                    });
+                    moveOn();
+                  }}
+                />
+              </div>
             ),
           },
         ]
@@ -2128,22 +2352,10 @@ function PurchaseFormBody({
                                   </Button>
                                 </li>
                               ))}
-                              {canTakePhoto && (
-                                <li>
-                                  <CameraGridTile
-                                    label={SPEND_WORDS.takeAnotherPhoto}
-                                    isDisabled={isReceiptsFull}
-                                    onClick={() =>
-                                      receiptChooser.current?.open({
-                                        isCamera: true,
-                                      })
-                                    }
-                                  />
-                                </li>
-                              )}
                             </ul>
                           )}
-                          {pickedReceipts.length > 0 && chooseReceiptsButton}
+                          {pickedReceipts.length > 0 && addAnotherReceiptButton}
+                          {receiptSourceSheet}
                         </div>
                       ),
                     },
@@ -2242,6 +2454,17 @@ function PurchaseFormBody({
       }
       actions={<ValuesEyeButton />}
     >
+      {isCoverAsked && shortfall !== null && (
+        <CoverShortfallSheet
+          name={nameOf(shortfall.envelopeId)}
+          leftCents={shortfall.leftCents}
+          shortCents={shortfall.shortCents}
+          isBusy={isSaving}
+          error={error}
+          onChoose={(choice) => void cover(choice)}
+          onClose={() => setIsCoverAsked(false)}
+        />
+      )}
       {view === 'split' && amount !== null && (
         <div className='space-y-3'>
           <SplitEditor

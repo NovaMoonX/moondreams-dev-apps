@@ -9,6 +9,7 @@ import { ChevronRight, NotebookPen, Plus } from 'lucide-react';
 import ActionChips from '@/components/ActionChips';
 import BackLink from '@/components/BackLink';
 import FormSheet from '@/components/FormSheet';
+import IconBadge from '@/components/IconBadge';
 import { PillGroup } from '@/components/PillGroup';
 import ShowMoreButton from '@/components/ShowMoreButton';
 import StarRating from '@/components/StarRating';
@@ -16,9 +17,11 @@ import { useAppDispatch, useAppSelector } from '@/store';
 import { getErrorMessage } from '@/utils/errorUtils';
 import { formatDateShort } from '@/utils/formatUtils';
 import { usePinchOverlay } from '@apps/pinch/hooks/usePinchOverlay';
-import NoteEntry from '@apps/pinch/components/notes/NoteEntry';
+import ChangeEntryView from '@apps/pinch/components/notes/ChangeEntryView';
+import ChangeRow from '@apps/pinch/components/notes/ChangeRow';
 import NoteForm from '@apps/pinch/components/notes/NoteForm';
-import CookEditView from '@apps/pinch/components/recipes/CookEditView';
+import type { WrittenNoteKind } from '@apps/pinch/components/notes/NoteKindPills';
+import CookPageView from '@apps/pinch/components/recipes/CookPageView';
 import CookJournal from '@apps/pinch/components/recipes/CookJournal';
 import CookPhotoThumb from '@apps/pinch/components/shared/CookPhotoThumb';
 import {
@@ -45,6 +48,7 @@ import {
 } from '@apps/pinch/utils/containers';
 import {
   formatCookRating,
+  getCookPhotoPaths,
   getCookServings,
   getRatingAverage,
   isCookHistoryFull,
@@ -60,20 +64,22 @@ const NO_IDS: string[] = [];
 const CHANGES_FIRST_SHOWN = 4;
 const UNDO_LINES_SHOWN = 3;
 
-/** What was written for a cook, in a few words: "A note", "A note and 2 changes". */
+/** What was written for a cook, in a few words: "A note", "A tip, a note and 2 changes". */
 const getWrittenLine = (kinds: string[] | undefined) => {
   if (kinds === undefined) return null;
-  const count = (wanted: string[]) =>
-    kinds.filter((kind) => wanted.includes(kind)).length;
-  const notes = count(['NOTE']);
-  const changes = count(['CHANGE', 'TWEAK']);
+  const count = (kind: string) =>
+    kinds.filter((entry) => entry === kind).length;
+  const part = (n: number, one: string, many: string) =>
+    n === 0 ? [] : [n === 1 ? `a ${one}` : `${n} ${many}`];
   const parts = [
-    ...(notes === 0 ? [] : [notes === 1 ? 'a note' : `${notes} notes`]),
-    ...(changes === 0
-      ? []
-      : [changes === 1 ? 'a change' : `${changes} changes`]),
+    ...part(count('TIP'), 'tip', 'tips'),
+    ...part(count('NOTE'), 'note', 'notes'),
+    ...part(count('CHANGE'), 'change', 'changes'),
   ];
-  const line = parts.join(' and ');
+  const line =
+    parts.length < 2
+      ? parts.join('')
+      : `${parts.slice(0, -1).join(', ')} and ${parts[parts.length - 1]}`;
   return line === '' ? null : `${line[0].toUpperCase()}${line.slice(1)}`;
 };
 const BACK_LABEL = 'Back to recipe';
@@ -83,6 +89,7 @@ const PHOTOS_SHOWN = 30;
 
 type HistoryView =
   | { kind: 'list' }
+  | { kind: 'change'; noteId: string; token: number }
   | { kind: 'edit'; cookId: string | null; token: number }
   | { kind: 'note'; cookId: string; noteId: string | null; token: number };
 
@@ -113,20 +120,11 @@ function CookingHistorySheet({
   const dispatch = useAppDispatch();
   const { confirm } = useActionModal();
   const { addToast } = useToast();
-  const notedCookIds = useMemo(
-    () =>
-      new Set(
-        (notes ?? [])
-          .filter((entry) => entry.kind === 'NOTE')
-          .map((entry) => entry.cookId ?? null),
-      ),
-    [notes],
-  );
   const writtenByCook = useMemo(
     () =>
       (notes ?? []).reduce(
         (counts, entry) =>
-          entry.cookId == null || entry.kind === 'TIP'
+          entry.cookId == null || entry.kind === 'TWEAK'
             ? counts
             : counts.set(entry.cookId, [
                 ...(counts.get(entry.cookId) ?? []),
@@ -149,6 +147,7 @@ function CookingHistorySheet({
   const [mode, setMode] = useState<'cooks' | 'photos' | 'changes'>('cooks');
   const [changesLimit, setChangesLimit] = useState(CHANGES_FIRST_SHOWN);
   const [undoError, setUndoError] = useState<string | null>(null);
+  const [lastKind, setLastKind] = useState<WrittenNoteKind>('NOTE');
   const [view, setView] = useState<HistoryView>({ kind: 'list' });
   const [limit, setLimit] = useState(COOK_HISTORY_FIRST_PAGE);
   const lastToken = useRef(0);
@@ -218,7 +217,7 @@ function CookingHistorySheet({
     const day = formatDateShort(undone[0].createdAt);
     const confirmed = await confirm({
       title: 'Put the recipe back?',
-      message: `${recipe?.title ?? 'The recipe'} goes back to how it was before ${day}, which takes back: ${lines.slice(0, UNDO_LINES_SHOWN).join('; ')}${lines.length > UNDO_LINES_SHOWN ? `; and ${lines.length - UNDO_LINES_SHOWN} more` : ''}.${staysText} This record of the change is removed, and a change you had planned is not planned again.`,
+      message: `${recipe?.title ?? 'The recipe'} goes back to how it was before ${day}, which takes back: ${lines.slice(0, UNDO_LINES_SHOWN).join('; ')}${lines.length > UNDO_LINES_SHOWN ? `; and ${lines.length - UNDO_LINES_SHOWN} more` : ''}.${staysText} This record of the edit is removed, and any planned change it took care of is planned again.`,
       confirmText: 'Put it back',
       destructive: true,
     });
@@ -263,7 +262,9 @@ function CookingHistorySheet({
         ]
           .filter((part) => part !== null)
           .join(' · ');
-  const photoCooks = cooks.filter((cook) => cook.photoPath != null);
+  const cookPhotos = cooks.flatMap((cook) =>
+    getCookPhotoPaths(cook).map((path, index) => ({ cook, path, index })),
+  );
   const shownMode =
     (mode === 'photos' && photoCount > 0) ||
     (mode === 'changes' && tweaks.length > 0)
@@ -275,7 +276,7 @@ function CookingHistorySheet({
       ? [{ value: 'photos' as const, label: `Photos · ${photoCount}` }]
       : []),
     ...(tweaks.length > 0
-      ? [{ value: 'changes' as const, label: `Changes · ${tweaks.length}` }]
+      ? [{ value: 'changes' as const, label: `Edits · ${tweaks.length}` }]
       : []),
   ];
   const changesHidden = tweaks.length - changesLimit;
@@ -283,6 +284,17 @@ function CookingHistorySheet({
     changesHidden > 1 ? tweaks.slice(0, changesLimit) : tweaks;
 
   const getBody = () => {
+    if (view.kind === 'change') {
+      const changeView = view;
+      return (
+        <ChangeEntryView
+          uid={uid}
+          recipeId={recipeId}
+          noteId={changeView.noteId}
+          onBack={() => closeView(changeView.token)}
+        />
+      );
+    }
     if (view.kind === 'note') {
       const noteView = view;
       const noteCook = cooks.find((cook) => cook.id === noteView.cookId);
@@ -313,6 +325,8 @@ function CookingHistorySheet({
             recipeId={recipeId}
             noteId={noteView.noteId}
             initialCookId={noteView.cookId}
+            initialKind={noteView.noteId === null ? lastKind : null}
+            onKindChange={setLastKind}
             onCancel={closeNote}
             onDone={closeNote}
           />
@@ -321,7 +335,7 @@ function CookingHistorySheet({
     }
     if (editing !== null && isEditing) {
       return (
-        <CookEditView
+        <CookPageView
           key={editing.token}
           uid={uid}
           recipeId={recipeId}
@@ -331,13 +345,12 @@ function CookingHistorySheet({
           planNote={editedCook ? getPlanNote(editedCook) : null}
           onBack={() => closeView(editing.token)}
           onAddNote={
-            editedCook && isNotesReady && !notedCookIds.has(editedCook.id)
-              ? () => openNote(editedCook.id)
-              : null
+            editedCook && isNotesReady ? () => openNote(editedCook.id) : null
           }
           journal={
-            editedCook && writtenByCook.has(editedCook.id) ? (
+            editedCook ? (
               <CookJournal
+                uid={uid}
                 recipeId={recipeId}
                 cookId={editedCook.id}
                 onEdit={(noteId) => openNote(editedCook.id, noteId)}
@@ -416,22 +429,13 @@ function CookingHistorySheet({
         </div>
         {shownMode === 'changes' ? (
           <div className='min-h-0 flex-1 overflow-y-auto'>
-            {undoError && (
-              <p className='text-destructive pt-2 text-sm'>{undoError}</p>
-            )}
             <ul className='divide-border divide-y'>
               {shownChanges.map((entry) => (
-                <NoteEntry
+                <ChangeRow
                   key={entry.id}
                   note={entry}
-                  cook={null}
-                  writtenBefore={null}
-                  stepAt={null}
-                  isStepLost={false}
-                  onEdit={null}
-                  onApplyChange={null}
-                  onUndo={
-                    undoableIds.includes(entry.id) ? () => void askUndo() : null
+                  onOpen={(noteId) =>
+                    openView((token) => ({ kind: 'change', noteId, token }))
                   }
                 />
               ))}
@@ -453,19 +457,20 @@ function CookingHistorySheet({
           </p>
         ) : shownMode === 'photos' ? (
           <ul className='grid min-h-0 flex-1 grid-cols-2 content-start gap-3 overflow-y-auto pt-2 sm:grid-cols-3'>
-            {photoCooks.slice(0, PHOTOS_SHOWN).map((cook) => {
+            {cookPhotos.slice(0, PHOTOS_SHOWN).map(({ cook, path, index }) => {
               const day = formatDateShort(cook.cookedAt);
               return (
-                <li key={cook.id}>
+                <li key={path}>
                   <Button
                     type='button'
                     variant='tertiary'
-                    aria-label={`The cook from ${day}${cook.rating == null ? '' : `, rated ${formatCookRating(cook.rating)}`}`}
+                    aria-label={`${index === 0 ? 'The' : `Photo ${index + 1} of the`} cook from ${day}${cook.rating == null ? '' : `, rated ${formatCookRating(cook.rating)}`}`}
                     className='h-auto w-full flex-col items-stretch gap-1.5 px-0! py-0 text-left font-normal'
                     onClick={() => openEdit(cook.id)}
                   >
                     <CookPhotoThumb
                       cook={cook}
+                      path={path}
                       className='aspect-square w-full rounded-2xl'
                     />
                     <span className='flex flex-wrap items-center gap-x-2 text-xs'>
@@ -480,8 +485,8 @@ function CookingHistorySheet({
                 </li>
               );
             })}
-            {photoCooks.length > PHOTOS_SHOWN && (
-              <li className='col-span-full text-muted-foreground text-xs'>
+            {cookPhotos.length > PHOTOS_SHOWN && (
+              <li className='text-muted-foreground col-span-full text-xs'>
                 The latest {PHOTOS_SHOWN} are here; the rest are in All cooks.
               </li>
             )}
@@ -493,6 +498,7 @@ function CookingHistorySheet({
               const putAway = putAwayByCook.get(cook.id) ?? null;
               const day = formatDateShort(cook.cookedAt);
               const writtenLine = getWrittenLine(writtenByCook.get(cook.id));
+              const cookPhotoCount = getCookPhotoPaths(cook).length;
               return (
                 <li key={cook.id} className='pb-2'>
                   <Button
@@ -532,21 +538,25 @@ function CookingHistorySheet({
                         </span>
                       )}
                     </span>
-                    <CookPhotoThumb cook={cook} className='size-12' />
+                    <IconBadge
+                      icon={<CookPhotoThumb cook={cook} className='size-12' />}
+                      count={cookPhotoCount > 1 ? cookPhotoCount : 0}
+                      className='shrink-0'
+                    />
                     <ChevronRight
                       className='text-muted-foreground mt-0.5 h-5 w-5 shrink-0'
                       aria-hidden='true'
                     />
                   </Button>
-                  {isNotesReady && !notedCookIds.has(cook.id) && (
+                  {isNotesReady && !writtenByCook.has(cook.id) && (
                     <ActionChips
                       className='pb-1'
                       actions={[
                         {
                           key: 'note',
                           icon: <NotebookPen className='h-4 w-4' />,
-                          label: 'Add a note',
-                          description: `Add a note about the cook from ${day}`,
+                          label: 'Add a tip, note or change',
+                          description: `Write a tip, a note or a change from the cook on ${day}`,
                           onClick: () => openNote(cook.id),
                         },
                       ]}

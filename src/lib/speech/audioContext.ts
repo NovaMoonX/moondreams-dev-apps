@@ -1,3 +1,8 @@
+import {
+  describeThrown,
+  recordSpeechEvent,
+} from '@/lib/speech/speechDiagnostics';
+
 const holder: { context: AudioContext | null; isArmed: boolean } = {
   context: null,
   isArmed: false,
@@ -11,6 +16,7 @@ export const getAudioContext = () => {
     return holder.context;
   } catch (error) {
     console.error('Audio is not available', error);
+    recordSpeechEvent(`Audio could not start: ${describeThrown(error)}`);
     return null;
   }
 };
@@ -19,7 +25,9 @@ export const getAudioContext = () => {
 export const unlockAudio = () => {
   getAudioContext()
     ?.resume()
-    .catch(() => undefined);
+    .catch((error: unknown) => {
+      recordSpeechEvent(`Audio could not resume: ${describeThrown(error)}`);
+    });
 };
 
 const UNLOCK_EVENTS = ['pointerdown', 'keydown', 'touchend'] as const;
@@ -38,4 +46,112 @@ export const unlockAudioOnNextTap = () => {
   UNLOCK_EVENTS.forEach((name) =>
     document.addEventListener(name, unlock, true),
   );
+};
+
+// Phone speakers and Bluetooth headphones sleep after a few seconds of silence and drop up to a few seconds of the
+// sound that wakes them, and no browser says when they are awake again. So a hiss too quiet to hear (about -70 dB, not
+// digital zero, which some headphones ignore) wakes them before a first line and keeps them awake a minute after each.
+const WAKE_SECONDS = 2.5;
+const KEEP_AWAKE_MS = 60_000;
+const HISS_SECONDS = 2;
+const HISS_LEVEL = 0.0003;
+// A hold that is never released (a suspended page whose sound never ends) lapses, so the hiss always stops.
+const HOLD_MAX_MS = 120_000;
+
+// Releasing the microphone moves a phone's audio from its call route to its media route, and a sound that starts
+// during the move loses its first syllable, so a line said straight after listening waits this long.
+export const MICROPHONE_SETTLE_MS = 350;
+
+const output = {
+  holds: new Map<object, number>(),
+  hiss: null as AudioBufferSourceNode | null,
+  wokenAt: 0,
+  microphoneReleasedAt: 0,
+  stopId: 0 as ReturnType<typeof setTimeout> | 0,
+};
+
+const dropLapsedHolds = (now: number) =>
+  output.holds.forEach((until, hold) => {
+    if (until <= now) output.holds.delete(hold);
+  });
+
+const startHiss = (context: AudioContext) => {
+  const length = Math.round(context.sampleRate * HISS_SECONDS);
+  const buffer = context.createBuffer(1, length, context.sampleRate);
+  buffer.copyToChannel(
+    Float32Array.from({ length }, () => (Math.random() * 2 - 1) * HISS_LEVEL),
+    0,
+  );
+  const node = context.createBufferSource();
+  node.buffer = buffer;
+  node.loop = true;
+  node.connect(context.destination);
+  node.start();
+  return node;
+};
+
+const stopHissLater = () => {
+  clearTimeout(output.stopId);
+  output.stopId = setTimeout(() => {
+    dropLapsedHolds(Date.now());
+    if (output.holds.size > 0) {
+      stopHissLater();
+      return;
+    }
+    try {
+      output.hiss?.stop();
+    } catch {
+      // Already stopped.
+    }
+    output.hiss = null;
+  }, KEEP_AWAKE_MS);
+  // In Node (the checks) the timer must not hold the process open.
+  (output.stopId as { unref?: () => void }).unref?.();
+};
+
+/** Notes that speech recognition just let go of the microphone, so the next first sound waits for the audio to settle. */
+export const noteMicrophoneReleased = () => {
+  output.microphoneReleasedAt = Date.now();
+};
+
+/** How long a line starting now should wait for the audio to settle after the microphone was released; 0 once it has. */
+export const getMicrophoneSettleMs = () =>
+  Math.max(0, output.microphoneReleasedAt + MICROPHONE_SETTLE_MS - Date.now());
+
+/** Keeps the speakers awake for one spoken line: its first sound starts no earlier than `readyAt`, and `release` ends the hold. */
+export const wakeAudioOutput = (context: AudioContext) => {
+  const now = Date.now();
+  dropLapsedHolds(now);
+  // A suspended or interrupted context (a call, a route change) lets the speakers sleep under a hiss that isn't playing.
+  if (output.hiss !== null && context.state !== 'running') {
+    try {
+      output.hiss.stop();
+    } catch {
+      // Already stopped.
+    }
+    output.hiss = null;
+  }
+  if (output.hiss === null) {
+    try {
+      output.hiss = startHiss(context);
+      output.wokenAt = context.currentTime;
+      recordSpeechEvent('Speakers were quiet; woke them before speaking');
+    } catch (error) {
+      recordSpeechEvent(
+        `Speakers could not be woken: ${describeThrown(error)}`,
+      );
+    }
+  }
+  stopHissLater();
+  const hold = {};
+  output.holds.set(hold, now + HOLD_MAX_MS);
+  return {
+    readyAt: Math.max(
+      output.wokenAt + WAKE_SECONDS,
+      context.currentTime + getMicrophoneSettleMs() / 1000,
+    ),
+    release: () => {
+      if (output.holds.delete(hold)) stopHissLater();
+    },
+  };
 };

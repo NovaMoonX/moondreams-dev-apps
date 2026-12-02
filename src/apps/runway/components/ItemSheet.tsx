@@ -1,14 +1,19 @@
+import PutOffRow from '@apps/runway/components/PutOffRow';
+import { canPutOff } from '@apps/runway/utils/putOff';
 import { useRef, useState, type ReactNode } from 'react';
 import {
   Archive,
+  Bell,
   CalendarClock,
   CalendarPlus,
   CalendarOff,
   Calculator,
   Check,
+  Ellipsis,
   FolderOpen,
+  ListChecks,
   HandCoins,
-  ArrowRightLeft,
+  ArrowLeftRight,
   Scale,
   History,
   Landmark,
@@ -19,6 +24,7 @@ import {
   PiggyBank,
   PinOff,
   Play,
+  Plus,
   ReceiptText,
   Route,
   Ruler,
@@ -30,11 +36,17 @@ import {
   Wallet,
 } from 'lucide-react';
 
+import ActionTiles, { type ActionTile } from '@/components/ActionTiles';
+import ChoiceTilesSheet from '@/components/ChoiceTilesSheet';
+import FromSpendView from '@apps/runway/components/FromSpendView';
+import { useFromSpendCandidates } from '@apps/runway/hooks/useFromSpendCandidates';
+
 import { Button } from '@moondreamsdev/dreamer-ui/components';
 import { useActionModal, useToast } from '@moondreamsdev/dreamer-ui/hooks';
 
 import ActionGroup from '@/components/ActionGroup';
 import ActionRow from '@/components/ActionRow';
+import BackHeading from '@/components/BackHeading';
 import BackLink from '@/components/BackLink';
 import HomePinsList from '@apps/runway/components/HomePinsList';
 import { useHomePins } from '@apps/runway/hooks/useHomePins';
@@ -81,6 +93,7 @@ import GoalBalanceView, {
 import ConvertItemView from '@apps/runway/components/ConvertItemView';
 import ConvertLockRow from '@apps/runway/components/ConvertLockRow';
 import MoveLeftoverView from '@apps/runway/components/MoveLeftoverView';
+import NextFillRow from '@apps/runway/components/NextFillRow';
 import SetHeldView from '@apps/runway/components/SetHeldView';
 import StartingAmountsSheet from '@apps/runway/forms/StartingAmountsSheet';
 import ItemHistoryView from '@apps/runway/components/ItemHistoryView';
@@ -105,10 +118,10 @@ import {
   PAID_AMOUNT_WORDS,
   FORM_FLOW_WORDS,
   GROUP_WORDS,
-  ENVELOPE_SPEND_WORDS,
   ITEM_SHEET_R2_WORDS,
+  ITEM_TILE_WORDS,
+  FROM_SPEND_WORDS,
   ITEM_SHEET_WORDS,
-  PAY_ITEMS_WORDS,
   ITEM_KIND_NOUNS,
   ITEM_VIEW_WORDS,
   LIFECYCLE_WORDS,
@@ -120,11 +133,10 @@ import {
   MAX_NAME_LENGTH,
   MAX_NOTE_LENGTH,
   MEMORY_WORDS,
-  MOVE_WORDS,
-  SET_HELD_WORDS,
   BILL_SET_ASIDE_WORDS,
   SPEND_WORDS,
   SPILL_WORDS,
+  ALERT_WORDS,
   HOME_PIN_WORDS,
   HORIZON_PLAN_WORDS,
   HORIZON_WORDS,
@@ -136,6 +148,7 @@ import { getHolderById } from '@apps/runway/engine/accounts';
 import { addUtcDays, addUtcMonths, DAY_MS } from '@apps/runway/engine/dates';
 import type { BillPayment } from '@apps/runway/engine/demands';
 import {
+  applyFieldChanges,
   getVersionStretches,
   resolveCurrentOrNext,
 } from '@apps/runway/engine/resolve';
@@ -149,7 +162,6 @@ import GoalForm, { type GoalStepId } from '@apps/runway/forms/GoalForm';
 import IncomeForm, { type IncomeStepId } from '@apps/runway/forms/IncomeForm';
 import PairingsEditor from '@apps/runway/forms/PairingsEditor';
 import PayItemsView from '@apps/runway/components/PayItemsView';
-import { usePayMembers } from '@apps/runway/hooks/usePayMembers';
 import PurchaseForm from '@apps/runway/forms/PurchaseForm';
 import {
   useAutoChecks,
@@ -164,9 +176,14 @@ import {
   archiveItem,
   endItem,
   changeItem,
+  getEnvelopeStretches,
+  IDLE_FUNDING,
   releaseHeld,
+  revertEnvelopeStretches,
   setGoalState,
+  StretchesChanged,
   undoReleaseHeld,
+  writeEnvelopeStretches,
 } from '@apps/runway/store/actions/itemActions';
 import {
   getLaterReleaseDay,
@@ -212,6 +229,7 @@ import type {
   OpenVersion,
   Pairing,
   PayLineSealed,
+  RunwayEncryption,
 } from '@apps/runway/types';
 import {
   describeChange,
@@ -228,6 +246,11 @@ import {
 } from '@apps/runway/utils/groupChoice';
 import { isTrackingLevel } from '@apps/runway/engine/level';
 import { isCardFeeBill, isCardFeeGroup } from '@apps/runway/engine/cardFees';
+import { UNDO_WINDOW_MS } from '@/lib/undo';
+import AlertsPanel from '@apps/runway/components/AlertsPanel';
+import { getEachTimeCents } from '@apps/runway/engine/alerts';
+import { useAlerts } from '@apps/runway/hooks/useAlerts';
+import { getAlertsSummary } from '@apps/runway/utils/alertText';
 
 type View =
   | 'menu'
@@ -254,7 +277,10 @@ type View =
   | 'comingList'
   | 'changeSheet'
   | 'payItems'
-  | 'pins';
+  | 'pins'
+  | 'alerts'
+  | 'more'
+  | 'fromSpend';
 type Phase = 'sheet' | 'change' | 'purchase' | 'purchaseDetail' | 'funds';
 
 export interface ItemSheetProps {
@@ -273,6 +299,8 @@ export interface ItemSheetProps {
   fact?: string | null;
   /** A second muted line under the fact. */
   secondFact?: string | null;
+  /** Takes the place of the "Balance over time" row's title when the goal has a pace to tell. */
+  balanceTitle?: string;
   /** A caveat about the figure (the end of a range, a pairing), behind a help icon by it. */
   help?: ReactNode;
   /** The sheet's first action: the change people make most, opened at that question. */
@@ -281,6 +309,7 @@ export interface ItemSheetProps {
   dayAction?: {
     label: string;
     subtitle?: string;
+    icon?: ReactNode;
     /** Opens somewhere else instead of a view, closing this sheet first. */
     onOpen?: () => void;
     renderView?: (controls: {
@@ -341,6 +370,8 @@ const NO_ACCOUNT = 'none';
 
 const getActionTitle = (view: View, kind: ItemKind) => {
   const noun = ITEM_KIND_NOUNS[kind];
+  if (view === 'pause' && kind === 'envelope')
+    return LIFECYCLE_WORDS.envelopePauseTitle;
   if (view === 'end') return `End the ${noun}`;
   if (view === 'archive') return `Archive the ${noun}`;
   if (view === 'resume') return LIFECYCLE_WORDS.resume;
@@ -364,6 +395,7 @@ const VIEW_NOTES: Record<View, string> = {
   setAside: '',
   heldIn: '',
   spill: '',
+  alerts: '',
   charge: '',
   horizonPlan: '',
   horizonLink: '',
@@ -373,6 +405,8 @@ const VIEW_NOTES: Record<View, string> = {
   changeSheet: '',
   payItems: '',
   pins: '',
+  more: '',
+  fromSpend: '',
 };
 
 /** What a row opens: the item's figure and a few facts, then everything that can be done with it, each stop showing its effect on the coming income days before it is saved. A change, a purchase or the pairings close the sheet and open their own form. */
@@ -386,6 +420,7 @@ function ItemSheet({
   figureSuffix,
   fact,
   secondFact,
+  balanceTitle,
   help,
   quickChange,
   dayAction,
@@ -417,6 +452,7 @@ function ItemSheet({
     (state) => selectBalances(state).assignedByItem[itemId] ?? 0,
   );
   const [purchaseId, setPurchaseId] = useState<string | null>(null);
+  const [placed, setPlaced] = useState<OpenPurchase | null>(null);
   const [spillIds, setSpillIds] = useState<string[]>([]);
   const [isPickingSpill, setIsPickingSpill] = useState(false);
   const [selectedSpillId, setSelectedSpillId] = useState<string | null>(null);
@@ -442,13 +478,7 @@ function ItemSheet({
     startsAtStep === undefined ? 'sheet' : 'change',
   );
   const [pairingsSeed, setPairingsSeed] = useState<Pairing[] | null>(null);
-  const payMembers = usePayMembers(
-    itemId,
-    kind === 'source' ? 'source' : 'payLine',
-    today,
-  );
   const [planAhead, setPlanAhead] = useState<'date' | 'stretch' | null>(null);
-  const [fromPlan, setFromPlan] = useState(false);
   const [focusedChange, setFocusedChange] = useState(presetChange ?? null);
   const [isChangeFromList, setIsChangeFromList] = useState(false);
   const [openStep, setOpenStep] = useState<string | null>(startsAtStep ?? null);
@@ -481,8 +511,16 @@ function ItemSheet({
   const [isSaving, setIsSaving] = useState(false);
   const isSavingRef = useRef(false);
   const mask = useMaskedText();
-  const { isHidden } = useValuesHidden();
+  const { isHidden, isScrambled } = useValuesHidden();
   const homePins = useHomePins(today);
+  const eachTimeCents =
+    version?.kind === 'envelope' ? getEachTimeCents(version.payload) : null;
+  const alertSet = useAlerts(
+    { kind: 'envelope', itemId },
+    eachTimeCents,
+    today,
+  );
+  const isAlertsLoaded = useAppSelector((state) => state.runway.isAlertsLoaded);
   const allCards = useAppSelector(selectAllCards);
   const versions = useAppSelector((state) => state.runway.versions);
   const paid = useBillPaid({
@@ -494,6 +532,9 @@ function ItemSheet({
   });
   const [isAskingPaid, setIsAskingPaid] = useState(false);
   const [isStartOpen, setIsStartOpen] = useState(false);
+  const [isFromMore, setIsFromMore] = useState(false);
+  const [isChoosingAdd, setIsChoosingAdd] = useState(false);
+  const fromSpend = useFromSpendCandidates(today);
   const [isCorrecting, setIsCorrecting] = useState(false);
   const [chargeDueOn, setChargeDueOn] = useState<number | null>(null);
   const { confirm } = useActionModal();
@@ -546,7 +587,22 @@ function ItemSheet({
     header?.archivedAt == null &&
     (goal !== null || (itemKind === 'envelope' && heldCents > 0));
   const isPaused = goal !== null && (goal.state ?? 'active') === 'paused';
-  const isUnfunded = goal !== null && goal.funding.cadence.kind === 'none';
+  const envelope = itemKind === 'envelope' ? (payload as EnvelopeSealed) : null;
+  const isUnfunded = (goal ?? envelope)?.funding.cadence.kind === 'none';
+  const lastFunding = isUnfunded
+    ? allVersions
+        .filter(
+          (candidate): candidate is EnvelopeVersion =>
+            candidate.kind === 'envelope' &&
+            candidate.itemId === itemId &&
+            candidate.effectiveFrom <= today &&
+            candidate.payload.funding.cadence.kind !== 'none',
+        )
+        .sort(
+          (a, b) =>
+            b.effectiveFrom - a.effectiveFrom || b.createdAt - a.createdAt,
+        )[0]?.payload.funding
+    : undefined;
   const upcoming = isScheduled(payload)
     ? occurrences(
         getSchedule(payload),
@@ -607,6 +663,7 @@ function ItemSheet({
       addToast({
         title: HELD_WORDS.released(name),
         type: 'success',
+        duration: UNDO_WINDOW_MS,
         action: {
           label: HELD_WORDS.undo,
           onClick: () =>
@@ -674,24 +731,6 @@ function ItemSheet({
       ? (version.payload.pairings ?? [])
       : [];
 
-  const payItemNames = [
-    ...new Set([
-      ...pairings.map(
-        (pairing) =>
-          payMembers.members.find(
-            (member) => member.itemId === pairing.targetItemId,
-          )?.payload.name ??
-          [
-            ...payMembers.bills,
-            ...payMembers.envelopes,
-            ...payMembers.goals,
-          ].find(({ item }) => item.id === pairing.targetItemId)?.version
-            .payload.name ??
-          '',
-      ),
-      ...payMembers.members.map((member) => member.payload.name),
-    ]),
-  ].filter((entry) => entry !== '');
   const goTo = (nextView: View) => {
     setError(null);
     setReason('');
@@ -699,8 +738,13 @@ function ItemSheet({
     setHeldChoice(null);
     setEventId(presetEventId ?? null);
     setPauseDate(toDateInputValue(today));
-    setFromPlan(false);
     setView(nextView);
+    if (nextView === 'menu' || nextView === 'more') setIsFromMore(false);
+  };
+  const goBack = () => goTo(isFromMore ? 'more' : 'menu');
+  const openFromMore = (nextView: View) => {
+    goTo(nextView);
+    setIsFromMore(true);
   };
 
   const groupOptions = groups
@@ -965,6 +1009,28 @@ function ItemSheet({
   };
 
   const getChange = (): PreviewChange | null => {
+    if (view === 'pause' && envelope !== null) {
+      const stretches = getEnvelopeStretches(
+        versions,
+        itemId,
+        isPauseValid ? pauseOn : today,
+      );
+      if (stretches.length === 0) return null;
+      return {
+        kind: 'versions',
+        versions: applyFieldChanges(stretches, stretches[0].payload, {
+          ...stretches[0].payload,
+          funding: IDLE_FUNDING,
+        }).map((stretch) => ({
+          itemId,
+          kind: 'envelope' as const,
+          effectiveFrom: stretch.effectiveFrom,
+          effectiveUntil: stretch.effectiveUntil,
+          changeId: 'what-if',
+          payload: stretch.payload,
+        })),
+      };
+    }
     if (view === 'pause' || view === 'resume') {
       return {
         kind: 'version',
@@ -991,6 +1057,71 @@ function ItemSheet({
   const change = getChange();
   const changeJson = change === null ? null : JSON.stringify(change);
 
+  const pauseEnvelope = async (
+    uid: string,
+    encryption: RunwayEncryption,
+    name: string,
+    note: string | null,
+  ) => {
+    const from = isPauseValid ? pauseOn : today;
+    const readStretches = () =>
+      getEnvelopeStretches(store.getState().runway.versions, itemId, from);
+    const back = readStretches();
+    if (back.length === 0) return;
+    const wrote = applyFieldChanges(back, back[0].payload, {
+      ...back[0].payload,
+      funding: IDLE_FUNDING,
+    });
+    await writeEnvelopeStretches(uid, encryption, {
+      itemId,
+      stretches: wrote,
+      summary: LIFECYCLE_WORDS.envelopePausedLine(
+        name,
+        formatDateOrdinalUTC(from),
+      ),
+      note,
+      effectiveFrom: from,
+    });
+    addToast({
+      title: LIFECYCLE_WORDS.envelopePaused(name),
+      type: 'success',
+      duration: UNDO_WINDOW_MS,
+      action: {
+        label: ITEM_SHEET_R2_WORDS.undo,
+        onClick: () =>
+          void revertEnvelopeStretches(uid, encryption, {
+            itemId,
+            current: readStretches(),
+            wrote,
+            back,
+            summary: LIFECYCLE_WORDS.envelopePauseUndoLine(
+              name,
+              formatDateOrdinalUTC(from),
+            ),
+            today,
+          })
+            .then(() =>
+              addToast({
+                title: LIFECYCLE_WORDS.envelopePauseUndone,
+                type: 'success',
+              }),
+            )
+            .catch((undoError: unknown) =>
+              addToast({
+                title:
+                  undoError instanceof StretchesChanged
+                    ? LIFECYCLE_WORDS.envelopePauseUndoRefused
+                    : getErrorMessage(
+                        undoError,
+                        LIFECYCLE_WORDS.envelopePauseFailed,
+                      ),
+                type: 'error',
+              }),
+            ),
+      },
+    });
+  };
+
   const run = async () => {
     if (isSavingRef.current || !user) return;
     const why = reason.trim() === '' ? null : reason.trim();
@@ -999,6 +1130,11 @@ function ItemSheet({
     setIsSaving(true);
     try {
       const encryption = await getRunwayEncryption(user.uid);
+      if (view === 'pause' && envelope !== null) {
+        await pauseEnvelope(user.uid, encryption, envelope.name, why);
+        onClose();
+        return;
+      }
       if (view === 'pause' || view === 'resume') {
         const state = view === 'pause' ? 'paused' : 'active';
         const effectiveFrom =
@@ -1107,6 +1243,7 @@ function ItemSheet({
           isOpen
           title={payload.name}
           editing={{ itemId, payload: version.payload }}
+          startFunding={lastFunding}
           presetDayKey={presetDayKey}
           presetEventId={presetEventId}
           planAhead={planAhead ?? undefined}
@@ -1156,6 +1293,7 @@ function ItemSheet({
       <PurchaseScreen
         key={purchaseId}
         purchaseId={purchaseId}
+        fallback={placed?.id === purchaseId ? placed : null}
         onOpen={setPurchaseId}
         onClose={backToSheet}
       />
@@ -1206,7 +1344,9 @@ function ItemSheet({
       ? LIFECYCLE_WORDS.chipsEnd
       : view === 'archive'
         ? LIFECYCLE_WORDS.chipsArchive
-        : LIFECYCLE_WORDS.chipsPause;
+        : envelope !== null
+          ? LIFECYCLE_WORDS.envelopeChipsPause
+          : LIFECYCLE_WORDS.chipsPause;
   const getBlocker = () => {
     if (view === 'end' && !isEndValid) return LIFECYCLE_WORDS.endBlocker;
     if (view === 'pause' && !isPauseValid) return LIFECYCLE_WORDS.pauseBlocker;
@@ -1256,6 +1396,11 @@ function ItemSheet({
   };
   const convertLock = canConvert ? getConvertLock() : null;
   const isFunded = itemKind === 'source' || itemKind === 'payLine';
+  const canSetHeld =
+    canChange &&
+    (itemKind === 'envelope' || itemKind === 'goal') &&
+    isArchivable &&
+    hasStarted;
   const hasBillRow =
     itemKind === 'bill' &&
     version !== null &&
@@ -1349,11 +1494,7 @@ function ItemSheet({
       : [
           'amount',
           'stretch',
-          'stop',
           ...(itemKind === 'payLine' ? (['pause'] as const) : []),
-          ...(goal && !isPaused && !isUnfunded
-            ? (['stopSaving'] as const)
-            : []),
         ];
   const planAheadOn = (choice: PlanAheadChoice) => {
     if (choice === 'amount' || choice === 'stretch') {
@@ -1363,19 +1504,7 @@ function ItemSheet({
       setPhase('change');
       return;
     }
-    if (choice === 'pause') {
-      openPause();
-      return;
-    }
-    if (choice === 'stop') {
-      goTo('end');
-      setEndPick('');
-      setEndDate('');
-    } else {
-      goTo('pause');
-      setPauseDate('');
-    }
-    setFromPlan(true);
+    openPause();
   };
   const openChangeSheet = (change: PlanChange, isFromList: boolean) => {
     goTo('changeSheet');
@@ -1383,27 +1512,7 @@ function ItemSheet({
     setIsChangeFromList(isFromList);
   };
   const openHistory = () => goTo('history');
-  const getSetAsideSub = (totalCents: number) => {
-    if (billCoveredCents > 0)
-      return mask(
-        billSetAsideCents > 0
-          ? BILL_SET_ASIDE_WORDS.openSubPartCovered(
-              formatCents(billSetAsideCents),
-              formatCents(billCoveredCents),
-            )
-          : BILL_SET_ASIDE_WORDS.openSubCovered(formatCents(billCoveredCents)),
-      );
-    if (totalCents > 0 && billSetAsideCents >= totalCents)
-      return mask(BILL_SET_ASIDE_WORDS.openSubFull(formatCents(totalCents)));
-    return billSetAsideCents > 0
-      ? mask(
-          BILL_SET_ASIDE_WORDS.openSub(
-            formatCents(billSetAsideCents),
-            formatCents(totalCents),
-          ),
-        )
-      : BILL_SET_ASIDE_WORDS.openSubNone;
-  };
+
   const getMarkPaidSub = (due: NonNullable<typeof payment>) => {
     if (paid.needsAmount) return PAID_AMOUNT_WORDS.markSub;
     if (paidWithCard !== null) return CARD_WORDS.chargedTo(paidWithCard);
@@ -1430,6 +1539,79 @@ function ItemSheet({
   const ownHero = getOwnHero();
   const quick =
     quickChange ?? (figureLabel === undefined ? ownQuick : undefined);
+  const isPlainEdit =
+    canChange &&
+    (!dayAction || kind !== 'bill') &&
+    (quick === undefined || quick.label === ITEM_SHEET_R2_WORDS.change);
+  const baseTiles: (ActionTile | false)[] = [
+    canSetHeld && {
+      key: 'setHeld',
+      icon: <Scale />,
+      label: ITEM_TILE_WORDS.setAmount,
+      onClick: () => goTo('setHeld'),
+    },
+    canChange &&
+      itemKind === 'bill' &&
+      header?.archivedAt == null &&
+      payment !== null &&
+      payment.paid === null && {
+        key: 'setAside',
+        icon: <PiggyBank />,
+        label: ITEM_TILE_WORDS.setAside,
+        onClick: () => (hasStarted ? goTo('setAside') : setIsStartOpen(true)),
+      },
+    isPlainEdit && {
+      key: 'edit',
+      icon: <Pencil />,
+      label: ITEM_TILE_WORDS.edit,
+      onClick: () => openChange(quick?.step ?? null),
+    },
+    canChange &&
+      (isTrackEnvelope || (itemKind === 'goal' && hasStarted)) &&
+      isArchivable &&
+      heldCents > 0 && {
+        key: 'move',
+        icon: <ArrowLeftRight />,
+        label: ITEM_TILE_WORDS.move,
+        onClick: () => goTo('move'),
+      },
+    isFunded && {
+      key: 'payItems',
+      icon: <Link2 />,
+      label: ITEM_TILE_WORDS.payItems,
+      onClick: () => goTo('payItems'),
+    },
+  ];
+  const fixedTiles = baseTiles.filter((tile): tile is ActionTile => !!tile);
+  const isPlanTile = fixedTiles.length < 3 && planAheadChoices.length > 0;
+  const tiles = isPlanTile
+    ? [
+        ...fixedTiles,
+        {
+          key: 'planChange',
+          icon: <CalendarPlus />,
+          label: ITEM_TILE_WORDS.planChange,
+          onClick: () => goTo('planChoice'),
+        },
+      ]
+    : fixedTiles;
+  const moreNames: string[] = [
+    canPlanOnHorizon && !linkedEvent && ITEM_TILE_WORDS.moreHorizon,
+    isTrackEnvelope && ITEM_TILE_WORDS.moreAlerts,
+    isTrackEnvelope && ITEM_TILE_WORDS.moreCheck,
+    canChange && isGroupable && ITEM_TILE_WORDS.moreFor,
+    canConvert &&
+      (itemKind === 'goal'
+        ? ITEM_TILE_WORDS.moreToEnvelope
+        : ITEM_TILE_WORDS.moreToGoal),
+    canForget && ITEM_TILE_WORDS.moreForget,
+    itemKind === 'envelope' && isArchivable && ITEM_TILE_WORDS.morePin,
+  ].filter((name) => typeof name === 'string');
+  const moreStopName = isStoppable
+    ? ITEM_TILE_WORDS.moreStop
+    : isArchivable
+      ? ITEM_TILE_WORDS.moreArchive
+      : null;
   const menu = (
     <div className='space-y-4 [@media(max-height:599px)]:space-y-2.5'>
       <SheetHead
@@ -1441,6 +1623,42 @@ function ItemSheet({
         help={help}
       />
       {extra}
+      {itemKind === 'envelope' && (
+        <NextFillRow
+          itemId={itemId}
+          name={payload.name}
+          today={today}
+          heldCents={heldCents}
+          hasDoor={presetDayKey === undefined}
+          canCover={canChange && hasStarted && isArchivable}
+          stopAtCents={
+            envelope !== null &&
+            canChange &&
+            hasStarted &&
+            isArchivable &&
+            !isUnfunded &&
+            envelope.maxCents === null &&
+            envelope.funding.cadence.kind === 'calendar' &&
+            envelope.funding.cadence.period === 'yearly' &&
+            envelope.funding.amount.kind === 'exact' &&
+            envelope.funding.amount.cents > 0
+              ? envelope.funding.amount.cents
+              : null
+          }
+        />
+      )}
+      {isTrackEnvelope && (
+        <Button
+          type='button'
+          className='w-full gap-2'
+          onClick={() =>
+            fromSpend.length > 0 ? setIsChoosingAdd(true) : setPhase('purchase')
+          }
+        >
+          <ShoppingBag className='h-4 w-4' aria-hidden='true' />
+          {SPEND_WORDS.envelopeAdd}
+        </Button>
+      )}
       {hasBillRow && payment && !paid.isPaid && (
         <div className='space-y-1.5'>
           <Button
@@ -1471,18 +1689,16 @@ function ItemSheet({
       {pastEnd !== null && (
         <p className='text-muted-foreground text-sm'>{pastEnd}</p>
       )}
-      {planAheadChoices.length > 0 && (
-        <Button
-          type='button'
-          variant='secondary'
-          className='w-full gap-2'
-          onClick={() => goTo('planChoice')}
-        >
-          <CalendarPlus className='h-4 w-4' aria-hidden='true' />
-          {COMING_WORDS.planChange}
-        </Button>
-      )}
+      <ActionTiles tiles={tiles} />
       <ActionGroup>
+        {hasBillRow && payment && !paid.isPaid && canPutOff(payment, today) && (
+          <PutOffRow
+            billId={itemId}
+            name={payload.name}
+            dueOn={payment.dueOn}
+            today={today}
+          />
+        )}
         {itemKind === 'bill' && check?.kind === 'amount' && (
           <ActionRow
             isGrouped
@@ -1533,7 +1749,7 @@ function ItemSheet({
           <ActionRow
             isGrouped
             hasChevron
-            icon={<Pencil />}
+            icon={dayAction.icon ?? <Pencil />}
             label={dayAction.label}
             subtitle={dayAction.subtitle}
             onClick={() => {
@@ -1543,7 +1759,7 @@ function ItemSheet({
             }}
           />
         )}
-        {canChange && !dayAction && quick && (
+        {canChange && !dayAction && quick && !isPlainEdit && (
           <ActionRow
             isGrouped
             hasChevron
@@ -1553,14 +1769,13 @@ function ItemSheet({
             onClick={() => openChange(quick.step)}
           />
         )}
-        {canChange && !quick && !dayAction && (
+        {planAheadChoices.length > 0 && !isPlanTile && (
           <ActionRow
             isGrouped
             hasChevron
-            icon={<Pencil />}
-            label={ITEM_SHEET_WORDS.change}
-            subtitle={presetDayKey ? ITEM_SHEET_WORDS.changeDaySub : undefined}
-            onClick={() => openChange(null)}
+            icon={<CalendarPlus />}
+            label={COMING_WORDS.planChange}
+            onClick={() => goTo('planChoice')}
           />
         )}
         {canChange && linkAction && (
@@ -1583,22 +1798,6 @@ function ItemSheet({
             onClick={() => openChange(payAction.step)}
           />
         )}
-        {canChange &&
-          itemKind === 'bill' &&
-          header?.archivedAt == null &&
-          payment !== null &&
-          payment.paid === null && (
-            <ActionRow
-              isGrouped
-              hasChevron
-              icon={<PiggyBank />}
-              label={BILL_SET_ASIDE_WORDS.open}
-              subtitle={getSetAsideSub(payment.totalCents)}
-              onClick={() =>
-                hasStarted ? goTo('setAside') : setIsStartOpen(true)
-              }
-            />
-          )}
         {canChange && maxAction && (
           <ActionRow
             isGrouped
@@ -1609,61 +1808,34 @@ function ItemSheet({
             onClick={() => openChange(maxAction.step)}
           />
         )}
-        {canChange &&
-          (isTrackEnvelope || (itemKind === 'goal' && hasStarted)) &&
-          isArchivable &&
-          heldCents > 0 && (
-            <ActionRow
-              isGrouped
-              hasChevron
-              icon={<ArrowRightLeft />}
-              label={
-                itemKind === 'goal' ? MOVE_WORDS.openGoal : MOVE_WORDS.open
-              }
-              onClick={() => goTo('move')}
-            />
-          )}
-        {canConvert &&
-          (convertLock === null ? (
-            <ActionRow
-              isGrouped
-              hasChevron
-              icon={<Shuffle />}
-              label={
-                itemKind === 'goal'
-                  ? CONVERT_WORDS.toEnvelope
-                  : CONVERT_WORDS.toGoal
-              }
-              subtitle={
-                itemKind === 'goal'
-                  ? CONVERT_WORDS.toEnvelopeSub
-                  : CONVERT_WORDS.toGoalSub
-              }
-              onClick={() => goTo('convert')}
-            />
-          ) : (
-            <ConvertLockRow
-              label={
-                itemKind === 'goal'
-                  ? CONVERT_WORDS.toEnvelope
-                  : CONVERT_WORDS.toGoal
-              }
-              reason={convertLock.reason}
-              onFix={convertLock.canMoveIn ? () => goTo('setHeld') : undefined}
-            />
-          ))}
-        {canChange &&
-          (itemKind === 'envelope' || itemKind === 'goal') &&
-          isArchivable &&
-          hasStarted && (
-            <ActionRow
-              isGrouped
-              hasChevron
-              icon={<Scale />}
-              label={SET_HELD_WORDS.open}
-              onClick={() => goTo('setHeld')}
-            />
-          )}
+        {isStoppable && isUnfunded && (
+          <ActionRow
+            isGrouped
+            hasChevron
+            icon={<Play />}
+            label={
+              envelope === null
+                ? LIFECYCLE_WORDS.resume
+                : LIFECYCLE_WORDS.envelopeResume
+            }
+            subtitle={
+              envelope === null
+                ? ITEM_SHEET_R2_WORDS.startSavingSub
+                : LIFECYCLE_WORDS.envelopeResumeSub
+            }
+            onClick={() => openChange('often')}
+          />
+        )}
+        {isStoppable && goal && isPaused && !isUnfunded && (
+          <ActionRow
+            isGrouped
+            hasChevron
+            icon={<Play />}
+            label={LIFECYCLE_WORDS.resume}
+            subtitle={ITEM_SHEET_R2_WORDS.resumeSub}
+            onClick={() => goTo('resume')}
+          />
+        )}
         {canChange &&
           (itemKind === 'envelope' || itemKind === 'goal') &&
           isArchivable &&
@@ -1690,6 +1862,34 @@ function ItemSheet({
             onClick={() => void paid.undo()}
           />
         )}
+        {isChoosingAdd && (
+          <ChoiceTilesSheet
+            title={FROM_SPEND_WORDS.chooserTitle(payload.name)}
+            choices={[
+              {
+                key: 'new',
+                icon: <Plus />,
+                label: FROM_SPEND_WORDS.newPurchase,
+                subtitle: FROM_SPEND_WORDS.newPurchaseSub,
+                onPick: () => {
+                  setIsChoosingAdd(false);
+                  setPhase('purchase');
+                },
+              },
+              {
+                key: 'spend',
+                icon: <ListChecks />,
+                label: FROM_SPEND_WORDS.fromSpend,
+                subtitle: FROM_SPEND_WORDS.fromSpendSub,
+                onPick: () => {
+                  setIsChoosingAdd(false);
+                  goTo('fromSpend');
+                },
+              },
+            ]}
+            onClose={() => setIsChoosingAdd(false)}
+          />
+        )}
         {isStartOpen && (
           <StartingAmountsSheet isOpen onClose={() => setIsStartOpen(false)} />
         )}
@@ -1708,25 +1908,12 @@ function ItemSheet({
             onClose={() => setIsCorrecting(false)}
           />
         )}
-        {isFunded && (
-          <ActionRow
-            isGrouped
-            hasChevron
-            icon={<Link2 />}
-            label={PAY_ITEMS_WORDS.door}
-            subtitle={
-              payItemNames.length === 0
-                ? PAY_ITEMS_WORDS.doorNothing
-                : PAY_ITEMS_WORDS.doorSub(payItemNames)
-            }
-            onClick={() => goTo('payItems')}
-          />
-        )}
         {goal && (
           <GoalBalanceDoor
             goalId={itemId}
             goal={goal}
             today={today}
+            title={balanceTitle}
             onOpen={() => goTo('balance')}
           />
         )}
@@ -1740,19 +1927,30 @@ function ItemSheet({
             onClick={() => goTo('horizonLink')}
           />
         )}
-        {canPlanOnHorizon && !linkedEvent && (
-          <ActionRow
-            isGrouped
-            hasChevron
-            icon={<CalendarClock />}
-            label={HORIZON_PLAN_WORDS.door}
-            subtitle={
-              goal
-                ? HORIZON_PLAN_WORDS.goalDoorSub
-                : HORIZON_PLAN_WORDS.envelopeDoorSub
-            }
-            onClick={() => goTo('horizonPlan')}
-          />
+        {isTrackEnvelope && (
+          <>
+            <ActionRow
+              isGrouped
+              hasChevron
+              icon={<ReceiptText />}
+              label={SPEND_WORDS.title}
+              onClick={() => goTo('purchases')}
+            />
+            {canChange && (
+              <ActionRow
+                isGrouped
+                hasChevron
+                icon={<Waves />}
+                label={SPILL_WORDS.row}
+                subtitle={mask(
+                  savedSpill.length === 0
+                    ? SPILL_WORDS.rowEmpty
+                    : savedSpill.map(spillNameOf).join(', then '),
+                )}
+                onClick={openSpill}
+              />
+            )}
+          </>
         )}
         <ActionRow
           isGrouped
@@ -1761,16 +1959,6 @@ function ItemSheet({
           label={ITEM_SHEET_WORDS.history}
           onClick={openHistory}
         />
-        {canChange && isGroupable && (
-          <ActionRow
-            isGrouped
-            hasChevron
-            icon={<FolderOpen />}
-            label={GROUP_WORDS.inGroup}
-            subtitle={currentGroupName}
-            onClick={openGroup}
-          />
-        )}
         {payerRows.length > 0 && (
           <ActionRow
             isGrouped
@@ -1795,6 +1983,83 @@ function ItemSheet({
             onClick={() => void release()}
           />
         )}
+      </ActionGroup>
+      {(moreNames.length > 0 || moreStopName !== null) && (
+        <ActionGroup>
+          <ActionRow
+            isGrouped
+            hasChevron
+            icon={<Ellipsis />}
+            label={ITEM_TILE_WORDS.more}
+            subtitle={ITEM_TILE_WORDS.moreSub(moreNames, moreStopName)}
+            onClick={() => goTo('more')}
+          />
+        </ActionGroup>
+      )}
+    </div>
+  );
+
+  const moreView = (
+    <div className='flex flex-1 flex-col gap-4'>
+      <BackLink onBack={() => goTo('menu')} />
+      <ActionGroup>
+        {canPlanOnHorizon && !linkedEvent && (
+          <ActionRow
+            isGrouped
+            hasChevron
+            icon={<CalendarClock />}
+            label={HORIZON_PLAN_WORDS.door}
+            subtitle={
+              goal
+                ? HORIZON_PLAN_WORDS.goalDoorSub
+                : HORIZON_PLAN_WORDS.envelopeDoorSub
+            }
+            onClick={() => openFromMore('horizonPlan')}
+          />
+        )}
+        {isTrackEnvelope && (
+          <>
+            <ActionRow
+              isGrouped
+              hasChevron
+              icon={<Bell />}
+              label={ALERT_WORDS.row}
+              subtitle={
+                isAlertsLoaded
+                  ? mask(
+                      getAlertsSummary(
+                        alertSet.entries,
+                        alertSet.figureCents,
+                        isHidden || isScrambled,
+                      ),
+                    )
+                  : undefined
+              }
+              onClick={() => openFromMore('alerts')}
+            />
+            <ActionRow
+              isGrouped
+              hasChevron
+              icon={<Calculator />}
+              label={CHECK_WORDS.open}
+              subtitle={ITEM_SHEET_R2_WORDS.checkSub}
+              onClick={() => openFromMore('check')}
+            />
+          </>
+        )}
+        {canChange && isGroupable && (
+          <ActionRow
+            isGrouped
+            hasChevron
+            icon={<FolderOpen />}
+            label={GROUP_WORDS.inGroup}
+            subtitle={currentGroupName}
+            onClick={() => {
+              openGroup();
+              setIsFromMore(true);
+            }}
+          />
+        )}
         {itemKind === 'envelope' && isArchivable && isPinned && (
           <ActionRow
             isGrouped
@@ -1815,90 +2080,71 @@ function ItemSheet({
             }
             onClick={() =>
               homePins.isFull
-                ? goTo('pins')
+                ? openFromMore('pins')
                 : void homePins.setPin(itemId, payload.name, true)
             }
           />
         )}
-      </ActionGroup>
-      {isTrackEnvelope && (
-        <ActionGroup caption={ENVELOPE_SPEND_WORDS.heading}>
-          <ActionRow
-            isGrouped
-            hasChevron
-            icon={<ShoppingBag />}
-            label={SPEND_WORDS.envelopeAdd}
-            onClick={() => setPhase('purchase')}
-          />
-          <ActionRow
-            isGrouped
-            hasChevron
-            icon={<ReceiptText />}
-            label={SPEND_WORDS.title}
-            onClick={() => goTo('purchases')}
-          />
-          {canChange && (
+        {canConvert &&
+          (convertLock === null ? (
             <ActionRow
               isGrouped
               hasChevron
-              icon={<Waves />}
-              label={SPILL_WORDS.row}
-              subtitle={mask(
-                savedSpill.length === 0
-                  ? SPILL_WORDS.rowEmpty
-                  : savedSpill.map(spillNameOf).join(', then '),
-              )}
-              onClick={openSpill}
+              icon={<Shuffle />}
+              label={
+                itemKind === 'goal'
+                  ? CONVERT_WORDS.toEnvelope
+                  : CONVERT_WORDS.toGoal
+              }
+              subtitle={
+                itemKind === 'goal'
+                  ? CONVERT_WORDS.toEnvelopeSub
+                  : CONVERT_WORDS.toGoalSub
+              }
+              onClick={() => openFromMore('convert')}
             />
-          )}
-          <ActionRow
-            isGrouped
-            hasChevron
-            icon={<Calculator />}
-            label={CHECK_WORDS.open}
-            subtitle={ITEM_SHEET_R2_WORDS.checkSub}
-            onClick={() => goTo('check')}
-          />
-        </ActionGroup>
-      )}
+          ) : (
+            <ConvertLockRow
+              label={
+                itemKind === 'goal'
+                  ? CONVERT_WORDS.toEnvelope
+                  : CONVERT_WORDS.toGoal
+              }
+              reason={convertLock.reason}
+              onFix={
+                convertLock.canMoveIn
+                  ? () => openFromMore('setHeld')
+                  : undefined
+              }
+            />
+          ))}
+      </ActionGroup>
       {isArchivable && (
         <ActionGroup
           caption={
-            goal && isStoppable
+            (goal ?? envelope) && isStoppable
               ? isPaused || isUnfunded
                 ? ITEM_SHEET_WORDS.startHeading
                 : ITEM_SHEET_WORDS.stopHeading
               : ITEM_SHEET_R2_WORDS.stopOnly
           }
         >
-          {isStoppable && isUnfunded && (
-            <ActionRow
-              isGrouped
-              hasChevron
-              icon={<Play />}
-              label={LIFECYCLE_WORDS.resume}
-              subtitle={ITEM_SHEET_R2_WORDS.startSavingSub}
-              onClick={() => openChange('often')}
-            />
-          )}
-          {isStoppable && goal && !isPaused && !isUnfunded && (
+          {isStoppable && (goal ?? envelope) && !isPaused && !isUnfunded && (
             <ActionRow
               isGrouped
               hasChevron
               icon={<Pause />}
-              label={LIFECYCLE_WORDS.pause}
-              subtitle={ITEM_SHEET_R2_WORDS.pauseSub}
-              onClick={() => goTo('pause')}
-            />
-          )}
-          {isStoppable && goal && isPaused && !isUnfunded && (
-            <ActionRow
-              isGrouped
-              hasChevron
-              icon={<Play />}
-              label={LIFECYCLE_WORDS.resume}
-              subtitle={ITEM_SHEET_R2_WORDS.resumeSub}
-              onClick={() => goTo('resume')}
+              label={
+                envelope === null
+                  ? LIFECYCLE_WORDS.pause
+                  : LIFECYCLE_WORDS.envelopePause
+              }
+              subtitle={
+                envelope === null
+                  ? ITEM_SHEET_R2_WORDS.pauseSub
+                  : LIFECYCLE_WORDS.envelopePauseSub
+              }
+              onClick={() => openFromMore('pause')}
             />
           )}
           {isStoppable && (
@@ -1909,7 +2155,7 @@ function ItemSheet({
               label={LIFECYCLE_WORDS.end}
               subtitle={ITEM_SHEET_R2_WORDS.endSub}
               onClick={() => {
-                goTo('end');
+                openFromMore('end');
                 setEndPick('');
               }}
             />
@@ -1920,7 +2166,7 @@ function ItemSheet({
             icon={<Archive />}
             label={LIFECYCLE_WORDS.archive}
             subtitle={ITEM_SHEET_R2_WORDS.archiveSub}
-            onClick={() => goTo('archive')}
+            onClick={() => openFromMore('archive')}
           />
           {canForget && (
             <ActionRow
@@ -1936,24 +2182,46 @@ function ItemSheet({
     </div>
   );
 
+  const fromSpendView = (
+    <FromSpendView
+      envelopeId={itemId}
+      envelopeName={payload.name}
+      today={today}
+      onBack={goBack}
+      onDone={() => goTo('menu')}
+      onSuggestRule={(sent) => {
+        goTo('menu');
+        setPlaced(sent);
+        setPurchaseId(sent.id);
+        setPhase('purchaseDetail');
+      }}
+    />
+  );
+
   const browse = (
     <div className='flex flex-1 flex-col gap-4'>
-      <div className='flex items-center gap-1'>
-        <BackLink isChevronOnly onBack={() => goTo('menu')} />
-        <p className='min-w-0 text-2xl font-semibold'>
-          {view === 'balance'
+      <BackHeading
+        onBack={goBack}
+        title={
+          view === 'balance'
             ? GOAL_CHART_WORDS.title
             : view === 'history'
               ? ITEM_VIEW_WORDS.historyTitle
               : view === 'check'
                 ? CHECK_WORDS.title
-                : ITEM_VIEW_WORDS.purchasesTitle}
-        </p>
-      </div>
+                : ITEM_VIEW_WORDS.purchasesTitle
+        }
+      />
       {view === 'balance' && goal ? (
         <GoalBalanceView goalId={itemId} goal={goal} today={today} />
       ) : view === 'history' ? (
-        <ItemHistoryView itemId={itemId} />
+        <ItemHistoryView
+          itemId={itemId}
+          onOpenPurchase={(id) => {
+            setPurchaseId(id);
+            setPhase('purchaseDetail');
+          }}
+        />
       ) : view === 'check' ? (
         <CheckAmountBody presetEnvelopeId={itemId} />
       ) : (
@@ -1979,7 +2247,7 @@ function ItemSheet({
       isRepeating={
         version.kind === 'source' || version.payload.schedule.kind !== 'once'
       }
-      onBack={() => goTo('menu')}
+      onBack={goBack}
       onEditPairings={(initial) => {
         setPairingsSeed(initial);
         setPhase('funds');
@@ -1989,7 +2257,7 @@ function ItemSheet({
 
   const pinsView = (
     <div className='flex flex-1 flex-col gap-4'>
-      <BackLink onBack={() => goTo('menu')} />
+      <BackLink onBack={goBack} />
       <ActionTitle>{HOME_PIN_WORDS.title}</ActionTitle>
       <p className='text-muted-foreground -mt-2 text-sm'>
         {homePins.isFull ? HOME_PIN_WORDS.full : HOME_PIN_WORDS.subtitle}
@@ -2012,7 +2280,7 @@ function ItemSheet({
 
   const chargeView = chargeDueOn !== null && (
     <div className='flex flex-1 flex-col gap-4'>
-      <BackLink onBack={() => goTo('menu')} />
+      <BackLink onBack={goBack} />
       <ChargePickerView
         billId={itemId}
         billName={payload.name}
@@ -2024,7 +2292,7 @@ function ItemSheet({
 
   const groupView = (
     <div className='flex flex-1 flex-col gap-4 [&_.form-footer]:mt-auto'>
-      <BackLink onBack={() => goTo('menu')} />
+      <BackLink onBack={goBack} />
       <ActionTitle>{FORM_FLOW_WORDS.groupTitle}</ActionTitle>
       <PickOrCreate
         label={FORM_FLOW_WORDS.group}
@@ -2055,7 +2323,7 @@ function ItemSheet({
           <Button
             type='button'
             variant='secondary'
-            onClick={() => goTo('menu')}
+            onClick={goBack}
             disabled={isSaving}
           >
             Cancel
@@ -2089,9 +2357,18 @@ function ItemSheet({
     });
   const spillActionClass =
     "relative before:absolute before:inset-x-0 before:-inset-y-1.5 before:content-['']";
+  const alertsView = (
+    <div className='flex flex-1 flex-col gap-4'>
+      <BackHeading onBack={goBack} title={ALERT_WORDS.title} />
+      <AlertsPanel
+        target={{ kind: 'envelope', itemId }}
+        eachTimeCents={eachTimeCents}
+      />
+    </div>
+  );
   const spillView = (
     <div className='flex flex-1 flex-col gap-4 [&_.form-footer]:mt-auto'>
-      <BackLink onBack={() => goTo('menu')} />
+      <BackLink onBack={goBack} />
       <ActionTitle>
         {SPILL_WORDS.title(
           itemKind === 'envelope' ? (payload as EnvelopeSealed).name : '',
@@ -2200,7 +2477,7 @@ function ItemSheet({
           <Button
             type='button'
             variant='secondary'
-            onClick={() => goTo('menu')}
+            onClick={goBack}
             disabled={isSaving}
           >
             Cancel
@@ -2228,7 +2505,7 @@ function ItemSheet({
       leftCents={heldCents}
       hasEnvelopes={isTrackingLevel(level)}
       today={today}
-      onBack={() => goTo('menu')}
+      onBack={goBack}
     />
   );
 
@@ -2245,7 +2522,7 @@ function ItemSheet({
         isPinned={isPinned}
         plannedCount={comingChanges.length}
         today={today}
-        onBack={() => goTo('menu')}
+        onBack={goBack}
         onClose={onClose}
         onSetHeld={() => goTo('setHeld')}
       />
@@ -2267,7 +2544,7 @@ function ItemSheet({
             }
       }
       today={today}
-      onBack={() => goTo('menu')}
+      onBack={goBack}
     />
   );
 
@@ -2287,7 +2564,7 @@ function ItemSheet({
       }
       account={null}
       today={today}
-      onBack={() => goTo('menu')}
+      onBack={goBack}
     />
   );
 
@@ -2312,7 +2589,7 @@ function ItemSheet({
             }
       }
       today={today}
-      onBack={() => goTo('menu')}
+      onBack={goBack}
       onNewEvent={setHorizonSeed}
       onClose={onClose}
     />
@@ -2323,13 +2600,13 @@ function ItemSheet({
       goalName={payload.name}
       event={linkedEvent}
       today={today}
-      onBack={() => goTo('menu')}
+      onBack={goBack}
     />
   );
 
   const heldInView = (
     <div className='flex flex-1 flex-col gap-4 [&_.form-footer]:mt-auto'>
-      <BackLink onBack={() => goTo('menu')} />
+      <BackLink onBack={goBack} />
       <ActionTitle>{ACCOUNT_WORDS.whichAccountTitle}</ActionTitle>
       <AccountPicker
         label={ACCOUNT_WORDS.whichAccountLabel}
@@ -2344,7 +2621,7 @@ function ItemSheet({
           <Button
             type='button'
             variant='secondary'
-            onClick={() => goTo('menu')}
+            onClick={goBack}
             disabled={isSaving}
           >
             Cancel
@@ -2367,24 +2644,20 @@ function ItemSheet({
   const getPrimaryLabel = () => {
     if (view === 'end' && isEndValid)
       return LIFECYCLE_WORDS.endAfterConfirm(formatDateOrdinalUTC(endOn));
-    if (fromPlan && view === 'pause' && isPauseValid)
-      return LIFECYCLE_WORDS.stopSavingFromConfirm(
-        formatDateOrdinalUTC(pauseOn),
-      );
     return getActionTitle(view, itemKind);
   };
-  const leaveAction = () => goTo(fromPlan ? 'planChoice' : 'menu');
+  const viewNote =
+    view === 'pause' && envelope !== null
+      ? LIFECYCLE_WORDS.envelopePauseSub
+      : VIEW_NOTES[view];
+  const leaveAction = goBack;
   const action = (
     <div className='flex flex-1 flex-col gap-4 [&_.form-footer]:mt-auto'>
       <BackLink onBack={leaveAction} />
       <div className='space-y-1'>
-        <ActionTitle>
-          {fromPlan && view === 'pause'
-            ? COMING_WORDS.planStopSaving
-            : getActionTitle(view, itemKind)}
-        </ActionTitle>
-        {VIEW_NOTES[view] !== '' && (
-          <p className='text-muted-foreground text-sm'>{VIEW_NOTES[view]}</p>
+        <ActionTitle>{getActionTitle(view, itemKind)}</ActionTitle>
+        {viewNote !== '' && (
+          <p className='text-muted-foreground text-sm'>{viewNote}</p>
         )}
       </div>
       {view === 'end' && (
@@ -2410,7 +2683,11 @@ function ItemSheet({
       {view === 'pause' && (
         <ActionSection caption={LIFECYCLE_WORDS.pauseFromHeading}>
           <FoldedDateField
-            label={LIFECYCLE_WORDS.pauseFromLabel}
+            label={
+              envelope === null
+                ? LIFECYCLE_WORDS.pauseFromLabel
+                : LIFECYCLE_WORDS.envelopePauseFromLabel
+            }
             todayValue={toDateInputValue(today)}
             min={toDateInputValue(today)}
             max={toDateInputValue(addUtcDays(today, MAX_CHANGE_DAYS_AHEAD))}
@@ -2419,7 +2696,7 @@ function ItemSheet({
           />
         </ActionSection>
       )}
-      {(view === 'pause' || view === 'end') && (
+      {(view === 'end' || (view === 'pause' && envelope === null)) && (
         <PartOfPicker value={eventId} onChange={setEventId} />
       )}
       <EffectPreview
@@ -2509,15 +2786,14 @@ function ItemSheet({
   const planChoiceView = (
     <PlanAheadView
       choices={planAheadChoices}
-      isGoal={goal !== null}
       onPick={planAheadOn}
-      onBack={() => (presetEventId === undefined ? goTo('menu') : onClose())}
+      onBack={() => (presetEventId === undefined ? goBack() : onClose())}
     />
   );
 
   const comingListView = (
     <div className='flex flex-1 flex-col gap-4'>
-      <BackLink onBack={() => goTo('menu')} />
+      <BackLink onBack={goBack} />
       <ActionTitle>{COMING_WORDS.listTitle}</ActionTitle>
       <ComingChangesList
         changes={comingChanges}
@@ -2560,40 +2836,47 @@ function ItemSheet({
               ? chargeView
               : view === 'group'
                 ? groupView
-                : view === 'spill'
-                  ? spillView
-                  : view === 'convert' && convertView
-                    ? convertView
-                    : view === 'move'
-                      ? moveView
-                      : view === 'setHeld'
-                        ? setHeldView
-                        : view === 'setAside'
-                          ? billSetAsideView
-                          : view === 'heldIn'
-                            ? heldInView
-                            : view === 'horizonPlan'
-                              ? horizonPlanView
-                              : view === 'planChoice'
-                                ? planChoiceView
-                                : view === 'comingList'
-                                  ? comingListView
-                                  : view === 'changeSheet' && changeSheetView
-                                    ? changeSheetView
-                                    : view === 'horizonLink' && horizonLinkView
-                                      ? horizonLinkView
-                                      : view === 'payItems' && payItemsView
-                                        ? payItemsView
-                                        : view === 'pins'
-                                          ? pinsView
-                                          : view === 'dayAction' &&
-                                              dayAction?.renderView
-                                            ? dayAction.renderView({
-                                                onBack: () => goTo('menu'),
-                                                onClose,
-                                                openChange,
-                                              })
-                                            : action
+                : view === 'alerts'
+                  ? alertsView
+                  : view === 'spill'
+                    ? spillView
+                    : view === 'convert' && convertView
+                      ? convertView
+                      : view === 'move'
+                        ? moveView
+                        : view === 'setHeld'
+                          ? setHeldView
+                          : view === 'setAside'
+                            ? billSetAsideView
+                            : view === 'heldIn'
+                              ? heldInView
+                              : view === 'horizonPlan'
+                                ? horizonPlanView
+                                : view === 'planChoice'
+                                  ? planChoiceView
+                                  : view === 'comingList'
+                                    ? comingListView
+                                    : view === 'changeSheet' && changeSheetView
+                                      ? changeSheetView
+                                      : view === 'horizonLink' &&
+                                          horizonLinkView
+                                        ? horizonLinkView
+                                        : view === 'payItems' && payItemsView
+                                          ? payItemsView
+                                          : view === 'pins'
+                                            ? pinsView
+                                            : view === 'more'
+                                              ? moreView
+                                              : view === 'fromSpend'
+                                                ? fromSpendView
+                                                : view === 'dayAction' &&
+                                                    dayAction?.renderView
+                                                  ? dayAction.renderView({
+                                                      onBack: goBack,
+                                                      onClose,
+                                                      openChange,
+                                                    })
+                                                  : action
         }
       >
         {menu}

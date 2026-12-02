@@ -1,7 +1,9 @@
+import { MICROPHONE_SETTLE_MS } from '../../src/lib/speech/audioContext.ts';
 import assert from 'node:assert/strict';
 
 import {
   createSpeechListener,
+  type SpeakHandlers,
   type SpeechCommandsError,
   type SpeechCommandsStatus,
 } from '../../src/hooks/useSpeechCommands.ts';
@@ -45,6 +47,8 @@ const env = {
   startError: null as string | null,
   speech: 'normal' as 'normal' | 'silent' | 'never-ends',
   current: null as FakeRecognition | null,
+  refusesPhrases: 'never' as 'never' | 'when-set' | 'always',
+  phrasesAtStart: [] as number[],
 };
 const record = (entry: string) => {
   env.log = [...env.log, `${clock.now}:${entry}`];
@@ -61,6 +65,7 @@ class FakeRecognition {
   onresult: ((event: unknown) => void) | null = null;
   isRunning = false;
   results: unknown[] = [];
+  phrases: unknown[] = [];
 
   constructor() {
     record('new');
@@ -75,7 +80,11 @@ class FakeRecognition {
     this.results = [];
     env.current = this;
     record('start');
-    const error = env.startError;
+    env.phrasesAtStart = [...env.phrasesAtStart, this.phrases.length];
+    const isRefused =
+      env.refusesPhrases === 'always' ||
+      (env.refusesPhrases === 'when-set' && this.phrases.length > 0);
+    const error = isRefused ? 'phrases-not-supported' : env.startError;
     setTimeoutFake(() => {
       if (!this.isRunning) return;
       if (error !== null) {
@@ -163,6 +172,12 @@ Object.assign(globalThis, {
     setTimeout: setTimeoutFake,
     clearTimeout: clearTimeoutFake,
     webkitSpeechRecognition: FakeRecognition,
+    SpeechRecognitionPhrase: class {
+      constructor(
+        public phrase: string,
+        public boost: number,
+      ) {}
+    },
     speechSynthesis: synth,
   },
   document: { visibilityState: 'visible' },
@@ -190,6 +205,8 @@ const setUp = (used: (alternatives: string[]) => boolean = () => true) => {
   env.startError = null;
   env.speech = 'normal';
   env.current = null;
+  env.refusesPhrases = 'never';
+  env.phrasesAtStart = [];
   const seen = {
     status: 'off' as SpeechCommandsStatus,
     error: null as SpeechCommandsError | null,
@@ -317,6 +334,7 @@ const entries = (name: string) =>
   advance(10);
   assert.equal(seen.status, 'speaking', 'listening stops while it reads aloud');
   assert.equal(hear('next'), false, 'nothing is heard while it reads aloud');
+  advance(MICROPHONE_SETTLE_MS);
   advance(290);
   advance(40);
   assert.deepEqual(
@@ -328,11 +346,82 @@ const entries = (name: string) =>
 
 {
   const { listener, seen } = setUp();
+  const said: string[] = [];
+  const line = { stops: 0, handlers: null as SpeakHandlers | null };
+  listener.setOptions({
+    lang: 'en-US',
+    speechLang: 'en-US',
+    idleStopMs: IDLE_MS,
+    onFinalTranscript: () => true,
+    speak: (text, handlers) => {
+      said.push(text);
+      line.handlers = handlers;
+      return () => {
+        line.stops += 1;
+      };
+    },
+  });
+  listener.start();
+  advance(30);
+  listener.say('Garlic, 6.');
+  advance(5000);
+  assert.deepEqual(
+    [said, env.log.filter((entry) => entry.includes('speak:')).length],
+    [['Garlic, 6.'], 1],
+    'a custom speaker says the line in place of the browser voice (only start()’s silent priming reaches it)',
+  );
+  assert.equal(
+    seen.status,
+    'speaking',
+    'the status says so while a custom speaker is still getting its sound, since the recognizer is already closed',
+  );
+  line.handlers?.onStart();
+  assert.equal(seen.status, 'speaking', 'the speaker starting ends listening');
+  assert.equal(hear('next'), false, 'nothing is heard while it speaks');
+  line.handlers?.onEnd();
+  advance(40);
+  assert.deepEqual(
+    [seen.status, entries('start').length],
+    ['listening', 2],
+    'listening starts again when the speaker ends the line',
+  );
+  listener.say('Peppers.');
+  line.handlers?.onStart();
+  listener.quiet();
+  line.handlers?.onEnd();
+  advance(40);
+  assert.deepEqual(
+    [line.stops, seen.status],
+    [1, 'listening'],
+    'quieting a line stops the speaker, and its late end changes nothing',
+  );
+  listener.say('Basil.');
+  listener.stop();
+  assert.deepEqual(
+    [line.stops, seen.status],
+    [2, 'off'],
+    'stopping the mic stops the speaker too',
+  );
+  listener.say('One.');
+  line.handlers?.onNoStart();
+  listener.say('Two.');
+  line.handlers?.onNoStart();
+  listener.say('Three.');
+  assert.equal(
+    said.filter((text) => text === 'Three.').length,
+    0,
+    'a custom speaker that never starts twice in a row is given up on like the browser voice',
+  );
+  listener.teardown();
+}
+
+{
+  const { listener, seen } = setUp();
   listener.start();
   advance(30);
   env.speech = 'never-ends';
   listener.say('Short.');
-  advance(4000 + 'Short.'.length * 90 - 1);
+  advance(MICROPHONE_SETTLE_MS + 4000 + 'Short.'.length * 90 - 1);
   assert.equal(
     seen.status,
     'speaking',
@@ -353,7 +442,7 @@ const entries = (name: string) =>
   advance(30);
   env.speech = 'silent';
   listener.say('Garlic, 6.');
-  advance(1500);
+  advance(MICROPHONE_SETTLE_MS + 1500);
   advance(40);
   assert.deepEqual(
     [
@@ -372,6 +461,7 @@ const entries = (name: string) =>
   );
   env.log = [];
   listener.say('Soy sauce, a quarter cup.');
+  advance(MICROPHONE_SETTLE_MS);
   assert.equal(
     env.log.filter((entry) => entry.includes('speak:')).length,
     1,
@@ -381,6 +471,7 @@ const entries = (name: string) =>
   advance(40);
   env.log = [];
   listener.say('Peppers.');
+  advance(MICROPHONE_SETTLE_MS);
   assert.deepEqual(
     env.log.filter((entry) => entry.includes('speak:')),
     [],
@@ -493,6 +584,87 @@ const entries = (name: string) =>
     seen.heard.length,
     1,
     'a shorter mute never cuts a longer one short',
+  );
+  listener.teardown();
+}
+
+{
+  const { listener } = setUp();
+  listener.setOptions({
+    lang: 'en-US',
+    speechLang: 'en-US',
+    idleStopMs: IDLE_MS,
+    phrases: ['Anya', 'Bram'],
+    onFinalTranscript: () => true,
+  });
+  listener.start();
+  advance(30);
+  env.current?.end();
+  advance(3000);
+  assert.deepEqual(
+    env.phrasesAtStart,
+    [2, 2],
+    'a restarted session keeps the hints the person asked for',
+  );
+  listener.stop();
+  listener.setOptions({
+    lang: 'en-US',
+    speechLang: 'en-US',
+    idleStopMs: IDLE_MS,
+    phrases: null,
+    onFinalTranscript: () => true,
+  });
+  listener.start();
+  advance(30);
+  assert.deepEqual(
+    env.phrasesAtStart,
+    [2, 2, 0],
+    'the cached recognizer drops its hints when the next listen has none',
+  );
+  listener.teardown();
+}
+
+{
+  const { listener, seen } = setUp();
+  env.refusesPhrases = 'when-set';
+  const refusals: number[] = [];
+  listener.setOptions({
+    lang: 'en-US',
+    speechLang: 'en-US',
+    idleStopMs: IDLE_MS,
+    phrases: ['Anya'],
+    onPhrasesRefused: () => refusals.push(clock.now),
+    onFinalTranscript: () => true,
+  });
+  listener.start();
+  advance(60_000);
+  assert.deepEqual(
+    [env.phrasesAtStart, refusals.length, seen.status],
+    [[1, 0], 1, 'listening'],
+    'a browser that refuses hints is retried once without them and then listens',
+  );
+  listener.teardown();
+}
+
+{
+  const { listener, seen } = setUp();
+  env.refusesPhrases = 'always';
+  listener.setOptions({
+    lang: 'en-US',
+    speechLang: 'en-US',
+    idleStopMs: IDLE_MS,
+    phrases: ['Anya'],
+    onHalt: (error) => {
+      seen.halts = [...seen.halts, error];
+    },
+    onFinalTranscript: () => true,
+  });
+  listener.start();
+  advance(120_000);
+  assert.deepEqual(
+    [env.phrasesAtStart.length <= 8, seen.halts, env.phrasesAtStart[1]],
+    [true, ['unavailable'], 0],
+    'a refusal that keeps coming counts as a failed start and stops instead of looping',
   );
   listener.teardown();
 }

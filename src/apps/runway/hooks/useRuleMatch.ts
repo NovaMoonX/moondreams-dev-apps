@@ -1,32 +1,30 @@
 import { useEffect, useRef, useState } from 'react';
 
-import { useToast } from '@moondreamsdev/dreamer-ui/hooks';
-
 import { store, useAppSelector } from '@/store';
-import { RULE_WORDS, SPEND_WORDS } from '@apps/runway/constants';
+import { SPEND_WORDS } from '@apps/runway/constants';
 import { todayAsUtcDate } from '@apps/runway/engine/dates';
-import { resolvePayFromAccountId } from '@apps/runway/engine/accounts';
+import { isTrackingLevel } from '@apps/runway/engine/level';
 import {
-  findBillCandidateIds,
-  getMatchedKeys,
-} from '@apps/runway/engine/autoPay';
-import { findRulePlacements } from '@apps/runway/engine/rules';
+  describeRulePlaced,
+  toRulePlacedSealed,
+} from '@apps/runway/engine/doneText';
+import { planRulePlacements } from '@apps/runway/engine/rules';
 import { useRuleNames } from '@apps/runway/hooks/useRuleNames';
 import { getRunwayEncryption } from '@apps/runway/queries/runwayKeyQueries';
-import {
-  assignPurchase,
-  returnPurchaseToWaiting,
-} from '@apps/runway/store/actions/purchaseActions';
+import { assignPurchase } from '@apps/runway/store/actions/purchaseActions';
 import {
   selectAutoBills,
   selectIsAutoPayReady,
 } from '@apps/runway/store/selectors/autoPaySelectors';
+import { selectTwinHeldIds } from '@apps/runway/store/selectors/emailSelectors';
+import { selectLedgerOnlyBalances as selectBalances } from '@apps/runway/store/selectors/balanceSelectors';
 import { selectLevel } from '@apps/runway/store/selectors/levelSelectors';
 import {
   selectAccounts,
   selectEnvelopes,
   selectIsAccountsLoaded,
   selectIsDaysLoaded,
+  selectIsLinkHistory,
   selectIsMovesLoaded,
   selectIsNeedsHomeLoaded,
   selectIsPlanItemsLoaded,
@@ -34,60 +32,21 @@ import {
   selectIsRulesLoaded,
   selectItemLooks,
   selectRules,
-  selectLinkWaiting,
 } from '@apps/runway/store/selectors/runwaySelectors';
-import { getSpilledLines } from '@apps/runway/store/selectors/spillSelectors';
-import type { OpenPurchase, OpenRule, PurchaseLine } from '@apps/runway/types';
-import { describePurchaseReturned } from '@apps/runway/utils/purchaseText';
-import { describeRulePlaced } from '@apps/runway/utils/ruleText';
 
 const MAX_ATTEMPTS = 3;
-
-interface RuleWork {
-  purchase: OpenPurchase;
-  rule: OpenRule;
-  lines: PurchaseLine[];
-  key: string;
-}
-
-interface RulePlaced {
-  placed: OpenPurchase;
-  original: OpenPurchase;
-}
 
 /** The charges a rule's own sheet is placing, which the pass leaves alone so the two never write one purchase at once. */
 export const placingByHand = new Set<string>();
 
-/** The lines every purchase of the batch gets, worked out together from one reading of the balances, each seeing what the ones before it took, so two charges to one envelope never both count its whole balance. */
-const getBatchLines = (works: readonly Omit<RuleWork, 'lines'>[]) => {
-  const state = store.getState();
-  return works.reduce<PurchaseLine[][]>((done, { purchase, rule }) => {
-    const taken = done.flat().map((line) => ({ ...line, cents: -line.cents }));
-    return [
-      ...done,
-      getSpilledLines(
-        state,
-        [
-          {
-            envelopeId: rule.target,
-            cents: purchase.amountCents,
-            via: 'chosen',
-          },
-        ],
-        taken,
-        purchase.date,
-      ),
-    ];
-  }, []);
-};
-
-/** Sends the charges waiting in Needs a home that one of the person's rules fits, one transaction each, and says so in one toast whose Undo puts them all back and stops the pass from redoing them. */
+/** Sends the charges waiting in Needs a home that one of the person's rules fits, one transaction each that also records it in Done for you, whose Undo puts it back and stops the pass from redoing it. */
 export function usePlaceByRules(uid: string | null) {
-  const { addToast } = useToast();
   const level = useAppSelector(selectLevel);
-  const waiting = useAppSelector(selectLinkWaiting);
+  const needsHome = useAppSelector((state) => state.runway.needsHome);
+  const isLinkHistory = useAppSelector(selectIsLinkHistory);
   const purchases = useAppSelector((state) => state.runway.purchases);
   const rules = useAppSelector(selectRules);
+  const twinHeld = useAppSelector(selectTwinHeldIds);
   const today = todayAsUtcDate();
   const envelopes = useAppSelector((state) => selectEnvelopes(state, today));
   const autoBills = useAppSelector((state) => selectAutoBills(state, today));
@@ -101,6 +60,7 @@ export function usePlaceByRules(uid: string | null) {
       selectIsRulesLoaded(state) &&
       state.runway.purchasesFrom !== null &&
       state.runway.isCardsLoaded &&
+      state.runway.isLinksLoaded &&
       selectIsAccountsLoaded(state) &&
       selectIsMovesLoaded(state) &&
       selectIsPlanItemsLoaded(state) &&
@@ -112,46 +72,45 @@ export function usePlaceByRules(uid: string | null) {
   const isRunning = useRef(false);
   const isWaitingToRun = useRef(false);
   const [runs, setRuns] = useState(0);
-  const latest = useRef({ describe, looks, addToast });
+  const latest = useRef({ describe, looks });
 
   useEffect(() => {
-    latest.current = { describe, looks, addToast };
+    latest.current = { describe, looks };
   });
 
   useEffect(() => {
-    if (uid === null || !isReady || level !== 'link') return;
+    if (uid === null || !isReady || !isTrackingLevel(level)) return;
     if (isRunning.current) {
       isWaitingToRun.current = true;
       return;
     }
-    const heldForBills = findBillCandidateIds({
-      level,
-      today,
-      bills: autoBills,
-      waiting,
-      pullAccountId: resolvePayFromAccountId(null, accounts),
-      matched: getMatchedKeys(purchases),
-    });
-    const found = findRulePlacements(
-      waiting,
-      purchases,
-      rules,
-      new Set(envelopes.map(({ item }) => item.id)),
-    ).flatMap(({ purchase, rule }) => {
-      const key = `${purchase.id}:${purchase.updatedAt}`;
-      return tried.current.has(key) ||
-        placingByHand.has(purchase.id) ||
-        heldForBills.has(purchase.id)
-        ? []
-        : [{ purchase, rule, key }];
-    });
+    const state = store.getState();
+    const found = planRulePlacements(
+      {
+        level,
+        today,
+        needsHome,
+        purchases,
+        rules,
+        autoBills,
+        accounts,
+        spill: {
+          trackingPeriods: state.runway.plan?.trackingPeriods ?? [],
+          envelopes,
+          assignedByItem: () => selectBalances(store.getState()).assignedByItem,
+        },
+        twinHeld,
+        isLinkHistory,
+        isExcluded: ({ id, updatedAt }) =>
+          tried.current.has(`${id}:${updatedAt}`) || placingByHand.has(id),
+      },
+      { postedOnly: false },
+    ).map((placement) => ({
+      ...placement,
+      key: `${placement.purchase.id}:${placement.purchase.updatedAt}`,
+    }));
     if (found.length === 0) return;
     found.forEach(({ key }) => tried.current.add(key));
-    const lines = getBatchLines(found);
-    const works = found.map((work, index) => ({
-      ...work,
-      lines: lines[index],
-    }));
     isRunning.current = true;
 
     const allowRetry = (key: string) => {
@@ -161,101 +120,52 @@ export function usePlaceByRules(uid: string | null) {
     };
 
     const run = async () => {
-      const { looks: names, addToast: toast } = latest.current;
+      const { looks: names } = latest.current;
       const nameOf = (envelopeId: string) =>
         names.get(envelopeId)?.name ?? 'An envelope';
       try {
         const encryption = await getRunwayEncryption(uid);
-        const placed = await works.reduce(
-          async (previous, { purchase, rule, lines: placedLines, key }) => {
-            const list = await previous;
-            try {
-              const updatedAt = await assignPurchase(
-                uid,
-                encryption,
+        await found.reduce(async (previous, { purchase, rule, lines, key }) => {
+          await previous;
+          try {
+            await assignPurchase(
+              uid,
+              encryption,
+              purchase,
+              lines,
+              describeRulePlaced(
                 purchase,
-                placedLines,
-                describeRulePlaced(
-                  purchase,
-                  placedLines,
-                  nameOf,
-                  latest.current.describe(rule),
-                ),
-                false,
-                { ruleId: rule.id, assignedBy: 'auto' },
-              );
-              return [
-                ...list,
-                {
-                  original: purchase,
-                  placed: {
+                lines,
+                nameOf,
+                latest.current.describe(rule),
+              ),
+              false,
+              { ruleId: rule.id, assignedBy: 'auto' },
+              (updatedAt) =>
+                toRulePlacedSealed(
+                  {
                     ...purchase,
-                    lines: placedLines,
+                    lines,
                     needsHome: false,
                     assignedBy: 'auto',
                     ruleId: rule.id,
                     updatedAt,
                   },
-                } satisfies RulePlaced,
-              ];
-            } catch (error) {
-              const message = error instanceof Error ? error.message : '';
-              if (
-                message !== SPEND_WORDS.changedElsewhere &&
-                message !== SPEND_WORDS.notFound
-              ) {
-                allowRetry(key);
-                console.error('A purchase was not placed by a rule', error);
-              }
-              return list;
+                  latest.current.describe(rule),
+                  names,
+                ),
+            );
+          } catch (error) {
+            const message = error instanceof Error ? error.message : '';
+            if (
+              message !== SPEND_WORDS.changedElsewhere &&
+              message !== SPEND_WORDS.notFound
+            ) {
+              allowRetry(key);
+              console.error('A purchase was not placed by a rule', error);
             }
-          },
-          Promise.resolve([] as RulePlaced[]),
-        );
-        if (placed.length === 0) return;
-        const undo = async () => {
-          const results = await Promise.allSettled(
-            placed.map(({ placed: entry }) =>
-              returnPurchaseToWaiting(
-                uid,
-                encryption,
-                entry,
-                describePurchaseReturned(entry, nameOf),
-                { ruleId: null, assignedBy: 'person' },
-              ),
-            ),
-          );
-          const stayed = results.filter(
-            (result) => result.status === 'rejected',
-          );
-          if (stayed.length === 0) {
-            toast({ title: RULE_WORDS.undone, type: 'success' });
-            return;
           }
-          toast({
-            title: RULE_WORDS.undoPartial(
-              placed.length - stayed.length,
-              placed.length,
-              stayed.length,
-            ),
-            type: 'error',
-          });
-        };
-        const [{ placed: first }] = placed;
-        toast({
-          title:
-            placed.length === 1
-              ? RULE_WORDS.placedOne(
-                  nameOf(
-                    first.lines.find((line) => line.via === 'chosen')
-                      ?.envelopeId ?? '',
-                  ),
-                )
-              : RULE_WORDS.placedMany(placed.length),
-          description: RULE_WORDS.placedSub,
-          type: 'success',
-          action: { label: RULE_WORDS.undo, onClick: () => void undo() },
-        });
+        }, Promise.resolve());
       } catch (error) {
         // The vault or the network failed before any purchase was tried, so they may be tried again.
         found.forEach(({ key }) => allowRetry(key));
@@ -273,9 +183,11 @@ export function usePlaceByRules(uid: string | null) {
     uid,
     level,
     isReady,
-    waiting,
+    needsHome,
+    isLinkHistory,
     purchases,
     rules,
+    twinHeld,
     envelopes,
     autoBills,
     accounts,

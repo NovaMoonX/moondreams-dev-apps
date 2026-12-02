@@ -18,13 +18,7 @@ import { isSavingFor, type Pace } from '@apps/runway/engine/pace';
 import type { GoalSealed, Priority } from '@apps/runway/types';
 import { getExtras } from '@apps/runway/engine/parts';
 import { useItemEmoji } from '@apps/runway/hooks/useItemEmoji';
-import { useAppSelector } from '@/store';
-import { todayAsUtcDate } from '@apps/runway/engine/dates';
-import { selectResolvedPlan } from '@apps/runway/store/selectors/runwaySelectors';
-import {
-  describeFundingPayFact,
-  describeFundingShort,
-} from '@apps/runway/utils/fundingText';
+import { describeFundingShort } from '@apps/runway/utils/fundingText';
 
 interface GoalRowProps {
   goalId: string;
@@ -42,6 +36,8 @@ interface GoalRowProps {
   isPart?: boolean;
   /** Words put before the pace on the row's line, such as why it is listed on a day. */
   detailLead?: string | null;
+  /** When a goal not begun starts ("Starts Jan 31st, 2027"): the row's whole line, since a pace means nothing before it. */
+  startsLine?: string | null;
   /** A warning elsewhere asked for this goal: its sheet is open at this step (null for the sheet itself) until `onRequestDone`. */
   request?: { step: string | null; eventId: string | null } | null;
   onRequestDone?: () => void;
@@ -86,6 +82,7 @@ function GoalRow({
   isFaded = false,
   isPart = false,
   detailLead = null,
+  startsLine = null,
   request = null,
   onRequestDone,
   select,
@@ -95,16 +92,14 @@ function GoalRow({
   const emoji = useItemEmoji(goal.emoji, goal.groupId);
   const savedCents = Math.min(heldCents, goal.targetCents);
   const progress = `${formatCentsShort(savedCents)} of ${formatCentsShort(goal.targetCents)}`;
-  const paceLine = `${detailLead === null ? '' : `${detailLead} · `}${describePaceShort(goal, pace, savedCents)}${
-    paceDial === null || paceDial === 'want' || !pace.reachedOn
-      ? ''
-      : ` ${PRIORITY_DIAL_WORDS.paceSuffix[paceDial]}`
-  }`;
+  const paceLine =
+    startsLine ??
+    `${detailLead === null ? '' : `${detailLead} · `}${describePaceShort(goal, pace, savedCents)}${
+      paceDial === null || paceDial === 'want' || !pace.reachedOn
+        ? ''
+        : ` ${PRIORITY_DIAL_WORDS.paceSuffix[paceDial]}`
+    }`;
   const funding = describeFundingShort(goal.funding, getExtras(goal), 'goal');
-  const plan = useAppSelector((state) =>
-    selectResolvedPlan(state, todayAsUtcDate()),
-  );
-  const payFact = describeFundingPayFact(goal.funding, plan);
 
   return (
     <>
@@ -144,8 +139,9 @@ function GoalRow({
           fact={
             !isSavingFor(goal)
               ? `${PRIORITY_LABELS[goal.priority]} · ${HOW_OFTEN_WORDS.notBeingAdded.toLowerCase()}`
-              : `${PRIORITY_LABELS[goal.priority]} · ${funding}${payFact === null ? '' : ` · ${payFact.charAt(0).toLowerCase()}${payFact.slice(1)}`} · ${paceLine.charAt(0).toLowerCase()}${paceLine.slice(1)}`
+              : `${PRIORITY_LABELS[goal.priority]} · ${funding}`
           }
+          balanceTitle={isSavingFor(goal) ? paceLine : undefined}
           extra={<GoalAccountNote goalId={goalId} />}
           quickChange={{
             label: ITEM_SHEET_R2_WORDS.change,

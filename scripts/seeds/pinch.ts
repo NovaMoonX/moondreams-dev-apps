@@ -8,6 +8,7 @@ import {
 } from '../../functions/src/apps/pinch/pinchShareView.ts';
 import { CATALOG_INGREDIENTS } from '../../src/apps/pinch/catalog/catalogIngredients.ts';
 import { getCookPhotoPath } from '../../src/apps/pinch/utils/cooks.ts';
+import type { PinchOutsideChange } from '../../src/apps/pinch/types.ts';
 import { getStepAnchor } from '../../src/apps/pinch/utils/notes.ts';
 import {
   EMPTY_SEED_RESULT,
@@ -63,6 +64,54 @@ const SEED_SHOPPING = [
   shoppingItem('cat-cilantro', 'CUP', 0.25, true, DINNERS_ADDED),
 ];
 
+const outsideChange = (
+  change: Partial<PinchOutsideChange> &
+    Pick<PinchOutsideChange, 'id' | 'kind' | 'title' | 'lines'> & {
+      minutesAgo: number;
+    },
+) => ({
+  by: { kind: 'assistant' as const, name: 'Gemini' },
+  recipeId: null,
+  noteId: null,
+  plannedMealId: null,
+  shoppingItemId: null,
+  addedAmount: null,
+  createdItem: false,
+  previousItem: null,
+  undoneAt: null,
+  undoneBy: null,
+  ...change,
+});
+
+// What Gemini did through Helm: a recipe edit, a planned dinner and a line added to the list.
+const SEED_OUTSIDE_CHANGES = [
+  outsideChange({
+    id: 'seed-pinch-outside-1',
+    kind: 'recipeUpdated',
+    title: 'Chicken adobo',
+    lines: ['Servings: 4 \u2192 6', 'Added the ingredient "Bay leaves"'],
+    recipeId: 'seed-pinch-recipe-adobo',
+    minutesAgo: 25,
+  }),
+  outsideChange({
+    id: 'seed-pinch-outside-2',
+    kind: 'mealPlanned',
+    title: 'Chicken adobo',
+    lines: ['Dinner on Friday'],
+    plannedMealId: 'seed-pinch-planned-4',
+    minutesAgo: 70,
+  }),
+  outsideChange({
+    id: 'seed-pinch-outside-3',
+    kind: 'shoppingAdded',
+    title: 'Garlic',
+    lines: ['2 more, 6 in all'],
+    shoppingItemId: 'cat-garlic__EACH',
+    addedAmount: 2,
+    minutesAgo: 26 * 60,
+  }),
+];
+
 const idea = (
   id: string,
   kind: 'LINK' | 'TEXT',
@@ -83,6 +132,7 @@ const idea = (
   siteName: fields.siteName ?? null,
   imageUrl: fields.imageUrl ?? null,
   photoPath: null,
+  photoPaths: [],
   recipeId: fields.recipeId ?? null,
 });
 
@@ -121,8 +171,19 @@ const SEED_IDEAS = [
   }),
 ];
 
-// The first adobo cook and the rice cook keep the shape from before ratings and photos (no `rating` or `photoPath` key); the other adobo cooks are rated, and two of them have a photo (uploaded to the Storage emulator). Adobo three times over the past weeks at different servings and rice once, all marked from the recipe, plus the dinner
-// Alex marked from his plan three days ago (the deterministic id of `seed-pinch-planned-1`). Nachos and the chili have none.
+const getSeedCookPhotos = (
+  photos: { isOldShape: boolean; paths: string[] } | undefined,
+  hasPhoto: boolean,
+) => {
+  if (!hasPhoto || photos === undefined) {
+    return { photoPath: null, photoPaths: [] };
+  }
+  if (photos.isOldShape) return { photoPath: photos.paths[0] };
+  return { photoPath: null, photoPaths: photos.paths };
+};
+
+// Older-shape cooks (no `rating` or `photoPath` key) sit beside rated ones, one photo cook in the
+// one-photo shape and one with two; plus Alex's dinner from his plan three days ago.
 const SEED_COOKS = [
   {
     id: 'seed-pinch-cook-1',
@@ -141,6 +202,25 @@ const SEED_COOKS = [
     servings: 6,
     rating: 4,
     hasPhoto: true,
+    // Timed by cooking mode: the gather screen, the marinade and the simmer, and the last step skipped.
+    durationSeconds: 4_215,
+    stepTimes: {
+      gatherSeconds: 312,
+      steps: [
+        {
+          text: 'Marinate the chicken in the soy sauce, garlic and pepper for 30 minutes.',
+          seconds: 1_874,
+        },
+        {
+          text: 'Add the vinegar, the rest of the soy sauce and garlic, and the bay leaves,…',
+          seconds: 2_029,
+        },
+        {
+          text: 'Uncover and reduce the sauce until it clings to the chicken.',
+          seconds: 0,
+        },
+      ],
+    },
   },
   {
     id: 'seed-pinch-cook-3',
@@ -169,6 +249,9 @@ const SEED_COOKS = [
     servings: 4,
     rating: 4.5,
     hasPhoto: true,
+    // Typed by hand on the cook's page, so it has no breakdown.
+    durationSeconds: 5_400,
+    stepTimes: null,
   },
 ];
 
@@ -269,6 +352,49 @@ const SEED_STEP_NOTES = [
     reason: null,
     daysAgo: 3,
     hour: 19,
+  },
+];
+
+/** Changes written after a cook without being linked to it (the cook page offers to link them), and one an edit already took care of. */
+const SEED_LOOSE_CHANGES = [
+  {
+    id: 'seed-pinch-change-adobo-simmer',
+    recipeId: 'seed-pinch-recipe-adobo',
+    kind: 'CHANGE',
+    text: 'Simmer ten minutes longer before uncovering.',
+    changes: [],
+    cookId: null,
+    stepIndex: 1,
+    reason: 'The chicken was still a little firm.',
+    daysAgo: 9,
+    hour: 21,
+  },
+  {
+    id: 'seed-pinch-change-adobo-pepper',
+    recipeId: 'seed-pinch-recipe-adobo',
+    kind: 'CHANGE',
+    text: 'Crack the peppercorns instead of leaving them whole.',
+    changes: [],
+    cookId: null,
+    stepIndex: null,
+    reason: null,
+    daysAgo: 9,
+    hour: 21,
+  },
+];
+const SEED_DONE_CHANGES = [
+  {
+    id: 'seed-pinch-change-adobo-vinegar',
+    recipeId: 'seed-pinch-recipe-adobo',
+    kind: 'CHANGE',
+    text: 'Use less vinegar. The sauce was too sharp.',
+    changes: [],
+    cookId: 'seed-pinch-cook-2',
+    stepIndex: null,
+    reason: null,
+    resolvedBy: 'seed-pinch-note-adobo-tweak',
+    daysAgo: 17,
+    hour: 20,
   },
 ];
 
@@ -797,7 +923,7 @@ const line = (
   amount: number,
   unit: string,
   group: string | null = null,
-) => ({ id, ingredientId, amount, unit, note: null, group });
+) => ({ id, ingredientId, amount, unit, amountText: null, note: null, group });
 
 // Lines written before groups have no `group` key; the nachos keep that shape so the legacy path stays exercised.
 const legacyLine = (
@@ -837,7 +963,8 @@ const SEED_RECIPES = [
         ingredientId: 'cat-salt',
         amount: null,
         unit: 'EACH',
-        note: 'to taste',
+        amountText: 'to taste',
+        note: null,
         group: FOR_THE_SAUCE,
       },
     ],
@@ -928,6 +1055,60 @@ const SEED_RECIPES = [
     sourceId: null,
     collectionIds: ['seed-pinch-collection-high-protein'],
     categories: ['SNACK', 'MAIN'],
+  },
+  // Steps in sections, one action each, so the drawer's timeline, cooking mode's section line and the form's headings show; the other recipes have no `stepSections` key, the shape from before sections.
+  {
+    id: 'seed-pinch-recipe-cajun-pasta',
+    title: 'Creamy Cajun chicken pasta',
+    description: null,
+    servings: 4,
+    prepMinutes: 10,
+    cookMinutes: 25,
+    coverPath: null,
+    coverUrl: null,
+    ingredients: [
+      line('cajun-1', 'cat-chicken-breast', 1, 'LB'),
+      line('cajun-2', 'cat-garlic', 3, 'EACH'),
+      line('cajun-3', 'cat-red-pepper-flakes', 0.5, 'TSP'),
+      line('cajun-4', 'cat-lemon-juice', 1, 'TBSP'),
+      line('cajun-5', 'cat-penne', 8, 'OZ'),
+      line('cajun-6', 'cat-olive-oil', 1, 'TBSP'),
+      line('cajun-7', 'cat-heavy-cream', 1, 'CUP'),
+      line('cajun-8', 'cat-parmesan', 0.5, 'CUP'),
+    ],
+    steps: [
+      'Dice the chicken breast into even, bite-sized pieces so it cooks quickly.',
+      'In a bowl, toss the chicken with the garlic, Cajun seasoning, salt, pepper, chilli flakes and lemon juice until evenly coated.',
+      'Bring a pot of salted water to a boil.',
+      'Add the pasta and cook for about 8 minutes, until al dente.',
+      'Scoop out 1/2 cup of the starchy pasta water, then drain the rest.',
+      'Heat a large pan over medium-high heat with the olive oil.',
+      'Add the chicken in a single layer and cook for 6-8 minutes, turning now and then, until browned and cooked through (165°F / 74°C).',
+      'Move the chicken to a plate and set it aside.',
+      'Turn the heat down to low and pour the cream into the same pan.',
+      'Stir in the parmesan until it melts, loosening the sauce with a splash of the pasta water.',
+      'Toss in the pasta and the chicken and serve hot.',
+    ],
+    stepSections: [
+      'Prep the chicken',
+      'Prep the chicken',
+      'Boil the pasta',
+      'Boil the pasta',
+      'Boil the pasta',
+      'Cook the chicken',
+      'Cook the chicken',
+      'Cook the chicken',
+      'Make the sauce',
+      'Make the sauce',
+      'Make the sauce',
+    ],
+    care: { fridgeDays: 3, freezerDays: null, reheat: null, tip: null },
+    links: [],
+    nutritionOverride: null,
+    source: 'MANUAL',
+    sourceId: null,
+    collectionIds: ['seed-pinch-collection-weeknight'],
+    categories: ['MAIN'],
   },
   // Deleted by Alex while a planned day still used it, so it is archived: hidden from lists and pickers, still named on that day.
   {
@@ -1127,6 +1308,7 @@ interface SeedRecipeLike {
     ingredientId: string;
     amount: number | null;
     unit: string;
+    amountText?: string | null;
     note: string | null;
     group?: string | null;
   }[];
@@ -1144,7 +1326,10 @@ const toShareEntries = (recipeId: string, kind: 'TIP' | 'NOTE') =>
     }));
 
 // What the app builds from a recipe: lines named the way a visitor reads them and nothing of the owner's. The share's own allowlist then rebuilds it.
-const toShareRecipe = (recipe: SeedRecipeLike, includes = { tips: false, notes: false }) => ({
+const toShareRecipe = (
+  recipe: SeedRecipeLike,
+  includes = { tips: false, notes: false },
+) => ({
   title: recipe.title,
   description: recipe.description,
   servings: recipe.servings,
@@ -1157,6 +1342,7 @@ const toShareRecipe = (recipe: SeedRecipeLike, includes = { tips: false, notes: 
       : null,
     amount: entry.amount,
     unit: entry.unit,
+    amountText: entry.amountText ?? null,
     note: entry.note,
     group: entry.group ?? null,
   })),
@@ -1187,7 +1373,10 @@ export function buildSeedShares(
   const recipeCopy = toCoveredCopy(
     {
       recipe: toSharedRecipe(
-        toShareRecipe(findSeedRecipe(recipeSourceId), { tips: true, notes: true }),
+        toShareRecipe(findSeedRecipe(recipeSourceId), {
+          tips: true,
+          notes: true,
+        }),
       ),
       meal: null,
     },
@@ -1278,18 +1467,39 @@ export async function seedPinch(context: SeedContext): Promise<SeedResult> {
     [176, 108, 52],
   );
   const seedShares = buildSeedShares(alex.uid, context.now, hasShareCover);
+  // The first photo cook keeps the shape from before several photos (one `photoPath`); the next has two in `photoPaths`.
   const cookPhotoPaths = new Map(
     (
       await Promise.all(
         SEED_COOKS.filter((cook) => cook.hasPhoto).map(async (cook, index) => {
-          const cookedAt = today - cook.daysAgo * DAY_MS + cook.hour * 3_600_000;
-          const path = getCookPhotoPath(alex.uid, cook.id, cookedAt + 3_600_000);
-          const isUploaded = await uploadSeedImage(
-            path,
-            'that cook shows a camera tile',
-            index === 0 ? [196, 132, 60] : [120, 84, 52],
+          const cookedAt =
+            today - cook.daysAgo * DAY_MS + cook.hour * 3_600_000;
+          const colors: [number, number, number][] =
+            index === 0
+              ? [[196, 132, 60]]
+              : [
+                  [120, 84, 52],
+                  [176, 108, 52],
+                ];
+          const paths = await Promise.all(
+            colors.map(async (color, photo) => {
+              const path = getCookPhotoPath(
+                alex.uid,
+                cook.id,
+                cookedAt + (photo + 1) * 3_600_000,
+              );
+              const isUploaded = await uploadSeedImage(
+                path,
+                'that cook shows a camera tile',
+                color,
+              );
+              return isUploaded ? path : null;
+            }),
           );
-          return isUploaded ? ([cook.id, path] as const) : null;
+          const uploaded = paths.filter((path) => path !== null);
+          return uploaded.length > 0
+            ? ([cook.id, { isOldShape: index === 0, paths: uploaded }] as const)
+            : null;
         }),
       )
     ).filter((entry) => entry !== null),
@@ -1367,7 +1577,7 @@ export async function seedPinch(context: SeedContext): Promise<SeedResult> {
         .set({
           ...fields,
           ...('rating' in cook
-            ? { photoPath: hasPhoto ? (cookPhotoPaths.get(cook.id) ?? null) : null }
+            ? getSeedCookPhotos(cookPhotoPaths.get(cook.id), hasPhoto)
             : {}),
           cookedAt,
           createdAt: cookedAt,
@@ -1447,6 +1657,29 @@ export async function seedPinch(context: SeedContext): Promise<SeedResult> {
           updatedAt: at,
         });
     }),
+    ...[...SEED_LOOSE_CHANGES, ...SEED_DONE_CHANGES].map(
+      ({ daysAgo, hour, ...entry }) => {
+        const at = today - daysAgo * DAY_MS + hour * 3_600_000;
+        const steps =
+          SEED_RECIPES.find((recipe) => recipe.id === entry.recipeId)?.steps ??
+          [];
+        const resolvedBy = 'resolvedBy' in entry ? entry.resolvedBy : null;
+        const tweak = SEED_NOTES.find((note) => note.id === resolvedBy);
+        return kitchenRef
+          .collection('notes')
+          .doc(entry.id)
+          .set({
+            ...entry,
+            ...getStepAnchor(steps, entry.stepIndex),
+            resolvedBy,
+            resolvedAt: tweak
+              ? today - tweak.daysAgo * DAY_MS + tweak.hour * 3_600_000
+              : null,
+            createdAt: at,
+            updatedAt: at,
+          });
+      },
+    ),
     ...SEED_SHOPPING.map((entry, index) =>
       kitchenRef
         .collection('shoppingItems')
@@ -1484,6 +1717,12 @@ export async function seedPinch(context: SeedContext): Promise<SeedResult> {
           updatedAt: createdAt + index,
         });
     }),
+    ...SEED_OUTSIDE_CHANGES.map(({ minutesAgo, ...change }) =>
+      kitchenRef
+        .collection('outsideChanges')
+        .doc(change.id)
+        .set({ ...change, createdAt: context.now - minutesAgo * 60_000 }),
+    ),
     ...seedShares.flatMap(({ share, snapshot }) => [
       context.firestore.doc(`apps/pinch/shares/${share.id}`).set(share),
       context.firestore
@@ -1527,11 +1766,27 @@ export async function seedPinch(context: SeedContext): Promise<SeedResult> {
         .doc(ingredient.id)
         .set({ ...ingredient, createdAt, updatedAt: createdAt }),
     ),
+    context.firestore.doc('featureGates/pinch').set(
+      {
+        appId: 'pinch',
+        gates: {
+          pepper: {
+            rollout: 'testing',
+            alwaysOnUids: Object.values(FIXTURE_USERS).map((user) => user.uid),
+            alwaysOffUids: [],
+            reason: 'Seeded: every dev account tries Pepper',
+            updatedAt: context.now,
+          },
+        },
+      },
+      { merge: true },
+    ),
   ]);
 
   return {
     ...EMPTY_SEED_RESULT,
     firestoreDocuments:
+      1 +
       SEED_FAMILIES.length +
       SEED_SOURCES.length +
       SEED_COLLECTIONS.length +
@@ -1541,6 +1796,8 @@ export async function seedPinch(context: SeedContext): Promise<SeedResult> {
       SEED_PACKAGES.length +
       SEED_NOTES.length +
       SEED_STEP_NOTES.length +
+      SEED_LOOSE_CHANGES.length +
+      SEED_DONE_CHANGES.length +
       SEED_IDEAS.length +
       SEED_INGREDIENTS.length +
       SEED_PRODUCTS.length +
@@ -1548,6 +1805,7 @@ export async function seedPinch(context: SeedContext): Promise<SeedResult> {
       CATALOG_STORE_SEEDS.length +
       PLANNED_BLUEPRINTS.length +
       SEED_MEALS.length +
+      SEED_OUTSIDE_CHANGES.length +
       seedShares.length * 2 +
       2,
   };

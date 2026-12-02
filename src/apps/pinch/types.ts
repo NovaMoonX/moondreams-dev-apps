@@ -1,26 +1,12 @@
+import type { MeasureUnit } from '@/utils/measureUtils';
+import type { ShopSection } from '@apps/pinch/constants';
 export type PinchTab =
-  | 'calendar'
-  | 'recipes'
-  | 'kitchen'
-  | 'shopping'
-  | 'settings';
+  'calendar' | 'recipes' | 'kitchen' | 'shopping' | 'settings';
 
 /** The tabs a person can open Pinch on; Settings is the place that chooses, so it is never one. */
 export type PinchStartTab = Exclude<PinchTab, 'settings'>;
 
-export type Unit =
-  | 'G'
-  | 'KG'
-  | 'OZ'
-  | 'LB'
-  | 'ML'
-  | 'L'
-  | 'TSP'
-  | 'TBSP'
-  | 'CUP'
-  | 'FL_OZ'
-  | 'PINCH'
-  | 'EACH';
+export type Unit = MeasureUnit | 'PINCH' | 'EACH';
 
 export type Dimension = 'MASS' | 'VOLUME' | 'COUNT';
 
@@ -72,6 +58,10 @@ export interface IngredientRecord {
   defaultProductId: string | null;
   /** Hidden from lists and pickers but still resolving for the planned days and recipes that use it; only a custom ingredient is ever archived. Documents written before archiving lack the key, which reads as false. */
   isArchived: boolean;
+  /** Who added a custom ingredient when it wasn't the person (an outside assistant's recipe or list item); null for the person. Immutable. A missing key reads as null. */
+  addedBy: RecipeNoteBy | null;
+  /** Who filled in `nutritionPer100g` when an assistant did, shown as its source until the person edits the nutrition, which clears it. A missing key reads as null. */
+  nutritionBy: RecipeNoteBy | null;
   createdAt: number;
   updatedAt: number;
 }
@@ -144,6 +134,10 @@ export interface PinchReminderSettings {
   timeZone: string | null;
 }
 
+/** The looks Pepper can have in the orb: the plain orb, or a face. */
+export type PepperLook =
+  'ORB' | 'CALM' | 'BRIGHT' | 'WARM' | 'BROWS' | 'LINE' | 'GLANCE';
+
 /** What a person chose for hands-free cooking, saved with the account so it follows them to another device. A key is null until they have chosen on any device, and then this device's own earlier choice (kept in localStorage before these were saved) still stands. The natural voice's switch is not here: its download is per device. */
 export interface PinchVoiceSettings {
   /** Said yes to the voice explainer (who hears the audio, that nothing is kept). The browser still asks for the microphone on each device. */
@@ -154,6 +148,21 @@ export interface PinchVoiceSettings {
   isReadingNotes: boolean | null;
   /** Wait for the wake phrase instead of listening for one window per tap. */
   isWaiting: boolean | null;
+  /** How Pepper looks in the orb: a plain orb or one of its faces. A document written before this key lacks it, and an unknown value reads the same: as Calm eyes. */
+  look: PepperLook;
+}
+
+/** How weights are written in the person's recipes: as each recipe wrote them, grams and kilograms, ounces and pounds, or pounds and ounces together as a kitchen scale's lb:oz mode shows them ("2 lb 8 oz"). */
+export type WeightUnits = 'AS_WRITTEN' | 'METRIC' | 'US' | 'LB_OZ';
+/** How volumes are written: as written, millilitres and litres, cups (with spoons for small amounts), or fluid ounces. */
+export type VolumeUnits = 'AS_WRITTEN' | 'METRIC' | 'CUPS' | 'FL_OZ';
+
+/** The units a person cooks in. New readings arrive in them and cooking mode shows amounts in them; a saved recipe changes only when the person adapts it. */
+export interface PinchUnitSettings {
+  weight: WeightUnits;
+  volume: VolumeUnits;
+  /** Leave teaspoons and tablespoons as they are when volumes are metric. */
+  keepSpoons: boolean;
 }
 
 /** The person's own choices, at `apps/pinch/settings/{uid}`: reminders, how long a new box keeps and whether the Calendar draws its stat tiles. Created the first time Pinch opens with the defaults, or by their first change. `KitchenSettings` is the older document that holds the list switches and closed nudges. */
@@ -170,6 +179,8 @@ export interface PinchSettings {
   defaultTab: PinchStartTab;
   /** Hands-free cooking choices. A document written before this key lacks it, which reads as every choice not made yet. */
   voice: PinchVoiceSettings;
+  /** The units recipes are adapted to. A document written before this key lacks it, which reads as everything as written. */
+  units: PinchUnitSettings;
   reminders: PinchReminderSettings;
   updatedAt: number;
   /** The local day (`YYYY-MM-DD`, in `reminders.timeZone`) the morning note last went out; only the scheduled Function writes it. */
@@ -286,6 +297,8 @@ export type PinchSubview =
       fromIdeaId?: string;
       /** The CHANGE entries the form is applying: shown as quotes, and turned into the one TWEAK that records the edit when it is saved. */
       fromChangeIds?: string[];
+      /** Opens with the Change with Pepper box focused. */
+      withPepper?: boolean;
       /** Opened from the calendar's empty state, whose screen shows no new row afterwards, so saving says what was added. */
       fromCalendar?: boolean;
     }
@@ -377,8 +390,12 @@ export interface Collection {
 export interface ShoppingItem {
   /** Immutable. */
   id: string;
-  /** Immutable. */
-  ingredientId: string;
+  /** Immutable; null for a list-only line ("Paper towels"), which is never an ingredient and has no amount, unit choice or sources. */
+  ingredientId: string | null;
+  /** A list-only line's own words, at most `MAX_NAME_LENGTH` characters; null on every ingredient line. Documents written before this lack the key, which reads as null. */
+  freeText: string | null;
+  /** Where a list-only line is found in a shop, as the person picked it; null is Other, and always null on an ingredient line, whose section comes from the ingredient. Documents written before this lack the key, which reads as null. */
+  shopSection: ShopSection | null;
   /** Above zero, at most 1,000,000, two decimals; null for a line that is just the name ("Parsley"), which is always in `EACH`. */
   amount: number | null;
   /** Immutable: a different unit is a different item. */
@@ -386,6 +403,10 @@ export interface ShoppingItem {
   isChecked: boolean;
   /** What put it on the list: planned meal ids, `recipe:<id>` and `meal:<id>`, oldest first, at most 60; empty for something added on the list itself. Documents written before sources lack the key, which reads as empty. */
   sources: string[];
+  /** The person's own words about the line, filled from the recipes' line descriptions and editable; at most `MAX_SHOPPING_NOTE_LENGTH` characters. Documents written before this lack the key (`undefined` at runtime, which shows the notes derived from the recipes); null once the person or an add has written it. */
+  note: string | null;
+  /** How much in words ("to taste") for a line with no amount; at most `MAX_AMOUNT_TEXT_LENGTH` characters. Documents written before this lack the key, which reads as null. */
+  amountText: string | null;
   /** An instant: the line's `updatedAt` as it was put in the pantry. It counts as put away only while `updatedAt` still equals this, so ticking, unticking or editing it again offers it once more. Documents written before this lack the key, which reads as null. */
   pantryAddedAt: number | null;
   createdAt: number;
@@ -402,9 +423,14 @@ export interface Idea {
   siteName: string | null;
   /** https only: the page's own picture, a third party's address. */
   imageUrl: string | null;
+  /** @deprecated Replaced by `photoPaths`; written as null going forward. A document from before reads as a one-item list through `getIdeaPhotoPaths`. */
   photoPath: string | null;
+  /** Storage paths of a photo idea's pictures, the first being its picture (`photo.webp`, then `photo-1.webp`, `photo-2.webp`); `[]` for a link or written idea, and a missing key on a document from before. */
+  photoPaths: string[];
   /** The recipe this became. A missing key, an id no recipe has, or an archived recipe reads as not made yet. */
   recipeId: string | null;
+  /** Who saved it when it wasn't the person; null for the person. Immutable. A missing key reads as null. */
+  by: RecipeNoteBy | null;
   createdAt: number;
   updatedAt: number;
 }
@@ -423,11 +449,25 @@ export interface Cook {
   cookedAt: number;
   /** How it turned out, 0.5 to 5 in half steps, or null. Written by the person after the cook; a cook written before ratings lacks the key, which reads as null. */
   rating: number | null;
-  /** Storage path of the one photo of this cook, `apps/pinch/kitchens/{uid}/cooks/{id}/photo-{time}.webp` (a new name for each upload, so a replaced photo never shows a stale copy), or null. A cook written before photos lacks the key, which reads as null. */
+  /** @deprecated Replaced by `photoPaths`; written as null going forward. A cook from before reads it as a one-item list through `getCookPhotoPaths`. */
   photoPath: string | null;
+  /** Storage paths of this cook's photos, at most three, the first being its cover: `apps/pinch/kitchens/{uid}/cooks/{id}/photo-{time}.webp` (a new name for each upload). `[]` for none; a cook from before lacks the key. */
+  photoPaths: string[];
+  /** How long cooking took, in whole seconds: timed by cooking mode from its start to Finish, or typed by the person. Null when nobody knows; a cook written before it lacks the key, which reads as null. */
+  durationSeconds: number | null;
+  /** Where cooking mode's time went, written once at Finish and never edited; null for a cook marked or added by hand, and a cook written before it lacks the key. */
+  stepTimes: CookStepTimes | null;
   /** Immutable. */
   createdAt: number;
   updatedAt: number;
+}
+
+/** The time cooking mode spent on each part of one recipe, every visit to a step added together. */
+export interface CookStepTimes {
+  /** On "Get your ingredients out" before the first step; 0 when it was skipped (a picked-up cook, a recipe with no ingredients). */
+  gatherSeconds: number;
+  /** One per step of the recipe as it was cooked, in order; `text` is the step's opening words (`getStepAnchor`), so the breakdown still reads after the recipe changes. 0 seconds means the step was never shown; a shown step reads at least 1. */
+  steps: { text: string; seconds: number }[];
 }
 
 /** What an entry in a recipe's journal is. A NOTE is a personal reflection on a cook, a TIP is timeless advice for making the dish, a CHANGE is an edit the person means to make (with why), and a TWEAK is the dated record of an edit that was made. Applying a CHANGE turns that same entry into the TWEAK. */
@@ -510,7 +550,7 @@ export interface Package {
   updatedAt: number;
 }
 
-/** The fields of a recipe that a tweak compares, and that undoing it puts back. Categories, keeping times and links are kept by tweaks written later; a snapshot from before lacks the three keys (not the same as holding none), and undoing it leaves them as they are. */
+/** The fields of a recipe that a tweak compares, and that undoing it puts back. Categories, keeping times and links are kept by tweaks written later; a snapshot from before lacks the three keys (not the same as holding none), and undoing it leaves them as they are. A snapshot from before step sections lacks `stepSections`, and undoing it leaves no step in a section, which is the recipe as it was. */
 export type RecipeSnapshot = Pick<
   Recipe,
   | 'title'
@@ -523,7 +563,57 @@ export type RecipeSnapshot = Pick<
   | 'nutritionOverride'
   | 'sourceId'
 > &
-  Partial<Pick<Recipe, 'categories' | 'care' | 'links'>>;
+  Partial<Pick<Recipe, 'categories' | 'care' | 'links' | 'stepSections'>>;
+
+/** Who made a recorded change: the person on this device, an outside assistant reached through Helm (its own name), or Nomos (named by the app that shows it). */
+export interface RecipeNoteBy {
+  kind: 'you' | 'assistant' | 'nomos';
+  /** The assistant's name for 'assistant' and 'nomos'; null for 'you'. */
+  name: string | null;
+}
+
+/** What an outside assistant or Nomos changed in the kitchen through Helm; written only by the server, read by the owner, and kept 30 days. */
+export interface PinchOutsideChange {
+  id: string;
+  kind:
+    | 'recipeUpdated'
+    | 'recipeAdded'
+    | 'mealPlanned'
+    | 'shoppingAdded'
+    | 'ideaSaved'
+    | 'nutritionFilled';
+  by: { kind: 'assistant' | 'nomos'; name: string | null };
+  /** What it changed: the recipe's, meal's or item's name. */
+  title: string;
+  /** What changed, at most 8, "and N more" last. */
+  lines: string[];
+  recipeId: string | null;
+  /** The recipe update's change record. */
+  noteId: string | null;
+  plannedMealId: string | null;
+  shoppingItemId: string | null;
+  /** How much was merged into an item already on the list; null when the item was created. */
+  addedAmount: number | null;
+  createdItem: boolean;
+  /** The item as it was before a merge (null when created), so Undo can put a ticked line back. */
+  previousItem: {
+    amount: number | null;
+    isChecked: boolean;
+    /** The item's note before the merge; a record written before notes lacks it, and Undo then leaves the note alone. */
+    note?: string | null;
+    /** The note this change wrote; Undo restores the old note only while the item still holds it. Absent when no note was written. */
+    writtenNote?: string | null;
+  } | null;
+  /** The idea an `ideaSaved` change made. A missing key reads as null. */
+  ideaId: string | null;
+  /** Custom ingredients this change created, which its Undo archives while nothing else uses them. A missing key reads as none. */
+  createdIngredientIds: string[] | null;
+  /** The ingredients a `nutritionFilled` change gave nutrition, and whether it had to write the ingredient's record (a catalog one the person never adjusted). A missing key reads as none. */
+  filledNutrition: { ingredientId: string; createdRecord: boolean }[] | null;
+  undoneAt: number | null;
+  undoneBy: 'pinch' | 'helm' | null;
+  createdAt: number;
+}
 
 /** One entry in a recipe's journal: something to remember or do next time, or the record of an edit to the recipe. */
 export interface RecipeNote {
@@ -537,7 +627,7 @@ export interface RecipeNote {
   text: string | null;
   /** A TWEAK's short summaries of what the edit changed, fixed when it was saved; empty for every other kind. Immutable. */
   changes: string[];
-  /** Immutable. The cook this follows up, for a NOTE; a cook that no longer exists reads as none. A TIP never has one. */
+  /** The cook a NOTE, TIP or CHANGE came from (a tip stays advice for the whole recipe, and says which cook it came from); a cook that no longer exists reads as none. A TWEAK applied from a change keeps that change's cook. */
   cookId: string | null;
   /** The step (0-based) a NOTE, TIP or CHANGE is about, so cooking shows it with that step; null is the whole recipe. A document written before steps lacks the key, which reads as null. */
   stepIndex: number | null;
@@ -547,6 +637,12 @@ export interface RecipeNote {
   reason: string | null;
   /** A TWEAK's recipe as it was before the edit, so the edit can be undone while it is the recipe's latest; null for every other kind and for a tweak written before undo existed. Immutable. A missing key reads as null. */
   previous: RecipeSnapshot | null;
+  /** When a CHANGE was marked done; null while it is still planned and for every other kind. A missing key reads as null. */
+  resolvedAt: number | null;
+  /** The TWEAK that took care of a done CHANGE; null when it was marked done without naming an edit, while it is planned, and for every other kind. A missing key reads as null. */
+  resolvedBy: string | null;
+  /** Who made a TWEAK; null for every other kind and for an entry written before this was kept, which reads as the person. Immutable. A missing key reads as null. */
+  by: RecipeNoteBy | null;
   /** An instant, shown in local time. Immutable, except that applying a CHANGE dates the TWEAK it becomes. */
   createdAt: number;
   updatedAt: number;
@@ -564,13 +660,21 @@ export type ShoppingRequest =
 export interface RecipeIngredient {
   /** A row id, so edits and reordering keep stable keys. */
   id: string;
-  ingredientId: string;
-  /** Null for a line with no amount ("salt to taste"), whose note says how much: it never scales and is left out of cost and nutrition without being a gap. Written with `EACH` as its unit. */
+  /** Null for a line that isn't a kitchen ingredient ("reserved pasta water"): it keeps its words in `freeText` and is left out of cost, nutrition, shopping, stock and "Used in". */
+  ingredientId: string | null;
+  /** The words of a line that isn't a kitchen ingredient, shown as its name; null for every ingredient line. Lines written before it lack the key, which reads as null. */
+  freeText: string | null;
+  /** Null for a line with no amount ("salt to taste"), whose `amountText` says how much: it never scales and is left out of cost and nutrition without being a gap. Written with `EACH` as its unit. */
   amount: number | null;
   unit: Unit;
+  /** How much in words ("to taste", "a handful"), only meaningful when `amount` is null; at most `MAX_AMOUNT_TEXT_LENGTH` characters. Lines written before it lack the key, which reads as null. */
+  amountText: string | null;
+  /** Describes the ingredient itself (chopped, room temperature, a brand), drawn under its name. */
   note: string | null;
   /** The heading the line sits under ("For the sauce"), or null for none; one ingredient may have a line in several groups. Lines written before groups lack the key, which reads as null. */
   group: string | null;
+  /** The amount and unit the line had before it was adapted to the person's units, or null when it is as written. Lines written before adapting lack the key, which reads as null. */
+  adaptedFrom: { amount: number; unit: Unit } | null;
 }
 
 export interface RecipeCare {
@@ -615,6 +719,8 @@ export interface Recipe {
   coverUrl: string | null;
   ingredients: RecipeIngredient[];
   steps: string[];
+  /** The section each step sits in ("Cook the chicken"), index for index with `steps`; consecutive steps with one name are one section. A recipe written before sections lacks the key, and a missing or short entry reads as null; read through `getStepSections`. */
+  stepSections: (string | null)[];
   /** Per serving; a null metric falls back to the value added up from the ingredients. */
   nutritionOverride: NutritionValues | null;
   source: RecipeSource;
@@ -657,7 +763,7 @@ export interface RecipeCost {
   lines: Map<string, LineCost>;
 }
 
-export type CookView = 'steps' | 'ingredients' | 'timers';
+export type CookView = 'gather' | 'steps' | 'ingredients' | 'timers';
 
 /** A recipe of a planned plate that cooking holds, with what the plan has for it tonight. */
 export interface PlateCookRecipe {
@@ -694,6 +800,10 @@ export interface CookingResume {
   timers: ResumeTimer[];
   /** The journal entries written on this screen, for the review at the end. A session saved before them lacks the key, which reads as none. */
   captured?: string[];
+  /** When this cook began, for the stopwatch. A session saved before it lacks the key and counts from when it was picked up. */
+  startedAt?: number;
+  /** Milliseconds spent on the gather screen and on each recipe's step so far. A session saved before it lacks the key, which reads as none. */
+  stepClock?: Record<string, number>;
 }
 
 export type ShareKind = 'RECIPE' | 'MEAL';
@@ -705,8 +815,12 @@ export interface SharedIngredient {
   catalogId: string | null;
   amount: number | null;
   unit: Unit;
+  /** How much in words for a line with no amount; a share from before it lacks the key, which reads as null. */
+  amountText: string | null;
   note: string | null;
   group: string | null;
+  /** A line the owner kept outside their kitchen: it arrives as plain words, never as an ingredient. */
+  isFree: boolean;
 }
 
 export interface SharedRecipeLink {
@@ -731,6 +845,8 @@ export interface SharedRecipe {
   cookMinutes: number | null;
   ingredients: SharedIngredient[];
   steps: string[];
+  /** Index for index with `steps`; a snapshot from before sections lacks the key, which reads as no sections. */
+  stepSections: (string | null)[];
   care: RecipeCare | null;
   links: SharedRecipeLink[];
   /** Empty unless the owner includes their tips. */
@@ -742,8 +858,17 @@ export interface SharedRecipe {
 }
 
 export type SharedMealItem =
-  | { kind: 'RECIPE'; servings: number; /** An index into `SharedMeal.recipes`. */ recipeIndex: number }
-  | { kind: 'INGREDIENT'; servings: number; name: string; catalogId: string | null };
+  | {
+      kind: 'RECIPE';
+      servings: number;
+      /** An index into `SharedMeal.recipes`. */ recipeIndex: number;
+    }
+  | {
+      kind: 'INGREDIENT';
+      servings: number;
+      name: string;
+      catalogId: string | null;
+    };
 
 /** A saved meal as a share carries it: its name and items, with each recipe inline once. */
 export interface SharedMeal {

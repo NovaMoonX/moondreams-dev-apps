@@ -6,7 +6,7 @@ import type {
   OpenRecord,
 } from '@apps/runway/types';
 
-import { START_DAY_KEY } from '@apps/runway/constants';
+import { START_DAY_KEY } from './engineConstants';
 
 import { getEffectiveSplit, getEffectiveSplits } from './correct';
 import { toDayStamp } from './dates';
@@ -134,6 +134,8 @@ export function collectCostPaid(
       ...move.payload,
       fromGoalCents: move.payload.fromGoalCents ?? 0,
       goalId: move.payload.goalId ?? null,
+      isPart: move.payload.isPart ?? false,
+      closesParts: move.payload.closesParts ?? false,
     });
     return acc;
   }, {});

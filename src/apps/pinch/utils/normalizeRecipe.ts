@@ -1,8 +1,12 @@
 import { toComparable } from '@/utils/optionMatchUtils';
 import { clipAtWord } from '@/utils/stringUtils';
 import {
+  MAX_AMOUNT_TEXT_LENGTH,
+  MAX_GUIDED_ITEMS,
+  MAX_GUIDED_LENGTH,
   MAX_MINUTES,
   MAX_NAME_LENGTH,
+  PHOTO_QUERY_MAX_WORDS_LENGTH,
   MAX_NOTE_LENGTH,
   MAX_RECIPE_DESCRIPTION_LENGTH,
   MAX_RECIPE_INGREDIENTS,
@@ -12,7 +16,8 @@ import {
   MAX_STEP_LENGTH,
   UNITS,
 } from '@apps/pinch/constants';
-import type { RecipeCare, Unit } from '@apps/pinch/types';
+import type { DishCategory, RecipeCare, Unit } from '@apps/pinch/types';
+import { getCategories } from '@apps/pinch/utils/categories';
 import {
   getGroupKey,
   shortenGroupName,
@@ -20,11 +25,17 @@ import {
 import { splitAsides, splitPrep } from '@apps/pinch/utils/ingredientNames';
 import { toBase } from '@apps/pinch/utils/quantity';
 import { toCare } from '@apps/pinch/utils/recipeCare';
+import {
+  cleanStepSection,
+  toStoredStepSections,
+} from '@apps/pinch/utils/stepSections';
 
 export interface ExtractedIngredient {
   name: string;
   amount: number | null;
   unit: Unit | null;
+  /** The source's own words for how much when it gives no amount ("to taste", "a handful"); null for a measured line. */
+  amountText: string | null;
   note: string | null;
   /** Another name the line gives the same ingredient ("ground beef" in "beef mince (ground beef)"), tried when the name matches nothing. */
   alsoCalled: string | null;
@@ -36,19 +47,55 @@ export interface ExtractedIngredient {
 export interface ExtractedRecipe {
   title: string | null;
   servings: number | null;
+  isServingsEstimate: boolean;
+  categories: DishCategory[];
   prepMinutes: number | null;
   cookMinutes: number | null;
   description: string | null;
+  /** Words to search the web for a photo of the finished dish; null when the source names none. */
+  photoSearch: string | null;
   ingredients: ExtractedIngredient[];
   steps: string[];
+  /** The section each step sits under, index for index with `steps`; the reader groups the steps into sections when the source doesn't. */
+  stepSections: (string | null)[];
   /** Only what the source says, never a guess. */
   care: RecipeCare | null;
   /** Parts of the recipe the reader could not make out. */
   unread: string[];
+  /** Changes the person's guidance made to the reading, in a few words each; empty without guidance. */
+  guided: string[];
 }
 
 const asString = (value: unknown) =>
   typeof value === 'string' && value.trim() !== '' ? value.trim() : null;
+/** A step the reader returns is a `{ text, section }` object, or a plain string from an older shape; a blank one is dropped with its section. */
+export const readSteps = (entries: unknown[]) => {
+  const steps = entries
+    .flatMap((entry) => {
+      const item =
+        typeof entry === 'object' && entry !== null
+          ? (entry as Record<string, unknown>)
+          : { text: entry, section: null };
+      const text = asString(item.text);
+      return text
+        ? [
+            {
+              text: text.slice(0, MAX_STEP_LENGTH),
+              section: cleanStepSection(asString(item.section)),
+            },
+          ]
+        : [];
+    })
+    .slice(0, MAX_RECIPE_STEPS);
+  return {
+    steps: steps.map((step) => step.text),
+    stepSections: toStoredStepSections(
+      steps.map((step) => step.text),
+      steps.map((step) => step.section),
+    ),
+  };
+};
+
 const asNumber = (value: unknown) =>
   typeof value === 'number' &&
   Number.isFinite(value) &&
@@ -149,18 +196,24 @@ const readAsides = (
   };
 };
 
-/** A line with no amount read the way a cook means it: "salt and pepper to taste" is two lines noted "to taste" under the same heading, and "handful of parsley" is parsley noted "a handful". A measured line is left as it was read. */
+/** A line with no amount read the way a cook means it: "salt and pepper to taste" is two lines with the amount words "to taste" under the same heading, and "handful of parsley" is parsley with "a handful". A measured line is left as it was read. */
 const readUnmeasured = (line: ExtractedIngredient): ExtractedIngredient[] => {
-  if (line.amount !== null) return [line];
+  if (line.amount !== null) return [{ ...line, amountText: null }];
   const tail = UNMEASURED_TAIL.exec(line.name);
   const withoutTail = tail ? tail[1] : line.name;
   const head = UNMEASURED_HEAD.exec(withoutTail);
   const name = head ? head[2] : withoutTail;
-  const note = joinNotes([
-    head ? sayHowMuch(head[1]) : null,
-    tail ? tail[2].toLowerCase() : null,
-    line.note,
-  ]);
+  const amountText =
+    clipAtWord(
+      [
+        head ? sayHowMuch(head[1]) : null,
+        tail ? tail[2].toLowerCase() : null,
+        line.amountText,
+      ]
+        .filter((part) => part !== null && part !== '')
+        .join(', '),
+      MAX_AMOUNT_TEXT_LENGTH,
+    ) || null;
   const pair = PAIR.exec(name);
   const isSplit =
     pair &&
@@ -175,7 +228,7 @@ const readUnmeasured = (line: ExtractedIngredient): ExtractedIngredient[] => {
     name: part.trim(),
     alsoCalled: names.length > 1 ? null : line.alsoCalled,
     unit: null,
-    note,
+    amountText,
   }));
 };
 
@@ -230,7 +283,7 @@ const mergeOtherMeasures = (
   ];
 };
 
-/** Turns whatever the model returned into the safe shape the form takes: wrong types become null, lists are capped, units must be real, and a line with no amount keeps its words ("to taste") as its note. */
+/** Turns whatever the model returned into the safe shape the form takes: wrong types become null, lists are capped, units must be real, and a line with no amount keeps its words ("to taste") as its amount text. */
 export function normalizeExtractedRecipe(raw: unknown): ExtractedRecipe {
   const parsed = (typeof raw === 'object' && raw !== null ? raw : {}) as Record<
     string,
@@ -241,11 +294,23 @@ export function normalizeExtractedRecipe(raw: unknown): ExtractedRecipe {
   return {
     title: asString(parsed.title)?.slice(0, MAX_RECIPE_TITLE_LENGTH) ?? null,
     servings: asNumber(parsed.servings),
+    isServingsEstimate:
+      parsed.servingsEstimated === true && asNumber(parsed.servings) !== null,
+    categories: getCategories({
+      categories: list(parsed.categories).filter(
+        (value): value is string => typeof value === 'string',
+      ),
+    }),
     prepMinutes: asMinutes(parsed.prepMinutes),
     cookMinutes: asMinutes(parsed.cookMinutes),
     description:
       asString(parsed.description)?.slice(0, MAX_RECIPE_DESCRIPTION_LENGTH) ??
       null,
+    photoSearch:
+      asString(parsed.photoSearch)
+        ?.replace(/\s+/g, ' ')
+        .slice(0, PHOTO_QUERY_MAX_WORDS_LENGTH)
+        .trim() || null,
     ingredients: list(parsed.ingredients)
       .flatMap((entry) => {
         const item = (
@@ -261,17 +326,17 @@ export function normalizeExtractedRecipe(raw: unknown): ExtractedRecipe {
               ),
               amount: asNumber(item.amount),
               unit: UNITS.find((unit) => unit === item.unit) ?? null,
+              amountText:
+                asString(item.amountText) === null
+                  ? null
+                  : clipAtWord(asString(item.amountText)!, MAX_AMOUNT_TEXT_LENGTH),
               group: asGroup(item.group),
             })
           : [];
       })
       .reduce<ExtractedIngredient[]>(mergeOtherMeasures, [])
       .slice(0, MAX_RECIPE_INGREDIENTS),
-    steps: list(parsed.steps)
-      .flatMap((step) =>
-        asString(step) ? [asString(step)!.slice(0, MAX_STEP_LENGTH)] : [],
-      )
-      .slice(0, MAX_RECIPE_STEPS),
+    ...readSteps(list(parsed.steps)),
     care: toCare({
       fridgeDays: asWholeDays(parsed.fridgeDays),
       freezerDays: asWholeDays(parsed.freezerDays),
@@ -283,5 +348,10 @@ export function normalizeExtractedRecipe(raw: unknown): ExtractedRecipe {
         asString(entry) ? [asString(entry)!.slice(0, 200)] : [],
       )
       .slice(0, 10),
+    guided: list(parsed.guided)
+      .map(asString)
+      .filter((entry): entry is string => entry !== null)
+      .map((entry) => entry.slice(0, MAX_GUIDED_LENGTH))
+      .slice(0, MAX_GUIDED_ITEMS),
   };
 }

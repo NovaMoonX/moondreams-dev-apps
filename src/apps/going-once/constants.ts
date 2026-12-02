@@ -30,6 +30,9 @@ export const SALE_NAME_SUGGESTIONS = [
 export const MAX_SALE_NAME_LENGTH = 80;
 export const MAX_PICKUP_AREA_LENGTH = 80;
 export const MAX_BUYER_NOTE_LENGTH = 300;
+/** The most pickup days one sale keeps. */
+export const MAX_PICKUP_DAYS = 60;
+export const MAX_ANOTHER_DAY_NOTE_LENGTH = 120;
 
 /** The ways to pay a seller can pick in one tap; they may add their own. */
 export const PAYMENT_METHOD_SUGGESTIONS = [
@@ -102,6 +105,11 @@ export const MAX_BUYER_NAME_LENGTH = 80;
 
 /** How many status changes a thing keeps. */
 export const MAX_STATUS_HISTORY = 50;
+
+export const MAX_BUNDLE_NAME_LENGTH = 60;
+/** A bundle starts with at least two things and holds at most this many. */
+export const MIN_BUNDLE_THINGS = 2;
+export const MAX_BUNDLE_THINGS = 30;
 
 /** How long after adding a thing its co-seller can still delete it; `firestore.rules` holds the same ten minutes. */
 export const CO_SELLER_DELETE_WINDOW_MS = 10 * 60_000;
@@ -202,4 +210,5 @@ export const INTEREST_INVALID_FIELDS = {
   name: 'Add your name.',
   contact: "That phone or email doesn't look right.",
   message: 'That message is too long.',
+  days: 'Pick the days that work for you.',
 } as const;

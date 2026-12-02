@@ -1,10 +1,12 @@
 import { NEW_CHOICE } from '@/components/forms/PickOrCreate';
 import { readFormDraft } from '@/lib/app/formDrafts';
 import { generateUuid } from '@/utils';
+import { formatAmountText, parseAmountText } from '@/utils/measureUtils';
 import { clipAtWord } from '@/utils/stringUtils';
 import { getWebLinkHost } from '@/utils/urlUtils';
 import {
   MAX_MINUTES,
+  MAX_AMOUNT_TEXT_LENGTH,
   MAX_NOTE_LENGTH,
   MAX_RECIPE_INGREDIENTS,
   MAX_SERVING_AMOUNT,
@@ -13,6 +15,7 @@ import {
   UNITS,
 } from '@apps/pinch/constants';
 import type { ExtractedRecipe } from '@apps/pinch/lib/extractRecipe';
+import type { ExtractedIngredient } from '@apps/pinch/utils/normalizeRecipe';
 import {
   cleanGroupName,
   getGroupKey,
@@ -24,7 +27,11 @@ import {
   getInitialCollectionsChoice,
   type CollectionsChoice,
 } from '@apps/pinch/utils/collections';
-import { addPrepToNote, splitPrep } from '@apps/pinch/utils/ingredientNames';
+import {
+  addPrepToNote,
+  splitPrep,
+  toTypedIngredientName,
+} from '@apps/pinch/utils/ingredientNames';
 import { findNearMatches } from '@apps/pinch/utils/catalogSearch';
 import {
   normalizeName,
@@ -48,6 +55,10 @@ import {
   type ReadExtras,
 } from '@apps/pinch/utils/readExtras';
 import { getHostSource, getRecipeSource } from '@apps/pinch/utils/sources';
+import {
+  cleanStepSection,
+  getStepSections,
+} from '@apps/pinch/utils/stepSections';
 import type {
   Collection,
   DishCategory,
@@ -60,8 +71,10 @@ import type {
   ResolvedIngredient,
   WebPhoto,
   Source,
+  PinchUnitSettings,
   Unit,
 } from '@apps/pinch/types';
+import { readaptLine } from '@apps/pinch/utils/units';
 
 /** Where a recipe is from, as the form's picker reports it: a source id, `NEW_CHOICE` with the label typed, or `''` for none. */
 export interface SourceChoice {
@@ -73,12 +86,16 @@ const NO_SOURCE_CHOICE: SourceChoice = { choice: '', newText: '' };
 
 export interface IngredientRow {
   id: string;
-  /** Empty while the reader's name hasn't been resolved to an ingredient yet. */
+  /** Empty while the reader's name hasn't been resolved to an ingredient yet, and for a free line. */
   ingredientId: string;
+  /** The words of a line that isn't a kitchen ingredient ("reserved pasta water"); null for every ingredient line. */
+  freeText: string | null;
   amount: string;
   unit: Unit;
-  /** No amount by choice ("to taste", "a handful"): the note says how much, if anything, and the line saves without one. */
+  /** No amount by choice ("to taste", "a handful"): `amountText` says how much, if anything, and the line saves without one. */
   isAmountless: boolean;
+  /** How much in words while the line has no amount; typing an amount clears it. */
+  amountText: string | null;
   note: string | null;
   /** A name from the reader that no ingredient matches: shown until the person adds it as new or picks another. */
   proposedName: string | null;
@@ -86,6 +103,8 @@ export interface IngredientRow {
   newName: string | null;
   /** The heading it sits under, or null; rows are kept in the order the list shows them, so the saved order is the shown one. */
   group: string | null;
+  /** What the line was before it was adapted to the person's units, or null when it is as written. */
+  adaptedFrom: RecipeIngredient['adaptedFrom'];
 }
 
 export interface RecipeFormData {
@@ -95,6 +114,8 @@ export interface RecipeFormData {
   description: string;
   ingredients: IngredientRow[];
   steps: string[];
+  /** Each step's section, index for index with `steps`. */
+  stepSections: (string | null)[];
   care: CareText;
   links: LinksText;
   sourceChoice: SourceChoice;
@@ -118,16 +139,23 @@ export const getInitialData = (
   description: recipe?.description ?? '',
   ingredients: (recipe?.ingredients ?? []).map((line) => ({
     id: line.id,
-    ingredientId: line.ingredientId,
-    amount: line.amount === null ? '' : String(line.amount),
+    ingredientId: line.ingredientId ?? '',
+    freeText: line.ingredientId === null ? (line.freeText ?? '') : null,
+    amount: line.amount === null ? '' : formatAmountText(line.amount),
     unit: line.unit,
     isAmountless: line.amount === null,
+    amountText: line.amount === null ? (line.amountText ?? null) : null,
     note: line.note ?? null,
     proposedName: null,
     newName: null,
     group: cleanGroupName(line.group),
+    adaptedFrom: line.adaptedFrom ?? null,
   })),
   steps: recipe?.steps ?? [],
+  stepSections: getStepSections({
+    steps: recipe?.steps ?? [],
+    stepSections: recipe?.stepSections,
+  }),
   care: recipe ? getCareText(getRecipeCare(recipe)) : { ...EMPTY_CARE_TEXT },
   links: getLinksText(recipe ? getRecipeLinks(recipe) : []),
   sourceChoice: {
@@ -150,6 +178,61 @@ export const getInitialData = (
 const clipNote = (note: string | null) =>
   note === null ? null : clipAtWord(note, MAX_NOTE_LENGTH);
 
+/** The row a name read from a source becomes: linked to the ingredient it matches, staged as new when nothing is near (sharing the id of an already staged row of that name in `rows`), or kept as a "Choose" name when near ones exist, with prep words moved to the note. */
+export const getRowFromRead = (
+  line: ExtractedIngredient,
+  ingredients: ResolvedIngredient[],
+  rows: IngredientRow[],
+): { row: IngredientRow; match: ResolvedIngredient | null } => {
+  const { resolution, leftover } = resolveReadName(
+    line.name,
+    line.alsoCalled,
+    ingredients,
+  );
+  const match = resolution.kind === 'match' ? resolution.option : null;
+  const { prep } = splitPrep(line.name);
+  const newName =
+    resolution.kind === 'custom' &&
+    findNearMatches(ingredients, resolution.label).length === 0
+      ? resolution.label
+      : null;
+  const stagedId =
+    newName === null
+      ? null
+      : (rows.find(
+          (row) =>
+            row.newName !== null &&
+            normalizeName(row.newName) === normalizeName(newName),
+        )?.ingredientId ?? generateUuid());
+  const { amount } = line;
+
+  return {
+    match,
+    row: {
+      id: generateUuid(),
+      ingredientId: match?.id ?? stagedId ?? '',
+      freeText: null,
+      amount: amount === null ? '' : formatAmountText(amount),
+      unit: line.unit ?? match?.serving.unit ?? 'EACH',
+      isAmountless: amount === null,
+      amountText:
+        amount === null && line.amountText
+          ? clipAtWord(line.amountText, MAX_AMOUNT_TEXT_LENGTH)
+          : null,
+      note: clipNote(
+        addPrepToNote(line.note, leftover ? [...prep, leftover] : prep),
+      ),
+      proposedName:
+        resolution.kind === 'custom' && newName === null
+          ? resolution.label
+          : null,
+      newName,
+      group: cleanGroupName(line.group),
+      adaptedFrom: null,
+    },
+  };
+};
+
 /** A blank recipe filled with what a reader found; names that match an ingredient are linked, the rest wait for the person to add or pick, cased like the app's own names with prep words such as "bone-in" moved to the line's note. A second line for an ingredient already listed under the same heading adds to it when the units agree and stays its own line when they don't, so no amount is lost; under another heading it is always its own line. A line the recipe gives no amount ("salt to taste") keeps none. The link a source came from (a video as the how-to, a page as the original recipe) starts the links. */
 export const getDataFromExtracted = (
   extracted: ExtractedRecipe,
@@ -158,66 +241,32 @@ export const getDataFromExtracted = (
 ): RecipeFormData => {
   const blank = getInitialData(null);
   const rows = extracted.ingredients.reduce<IngredientRow[]>((acc, line) => {
-    const { resolution, leftover } = resolveReadName(
-      line.name,
-      line.alsoCalled,
-      ingredients,
-    );
-    const match = resolution.kind === 'match' ? resolution.option : null;
-    const { prep } = splitPrep(line.name);
-    const newName =
-      resolution.kind === 'custom' &&
-      findNearMatches(ingredients, resolution.label).length === 0
-        ? resolution.label
-        : null;
-    const stagedId =
-      newName === null
-        ? null
-        : (acc.find(
-            (row) =>
-              row.newName !== null &&
-              normalizeName(row.newName) === normalizeName(newName),
-          )?.ingredientId ?? generateUuid());
-    const unit = line.unit ?? match?.serving.unit ?? 'EACH';
+    const { row, match } = getRowFromRead(line, ingredients, acc);
     const { amount } = line;
-    const group = cleanGroupName(line.group);
     const existing = match
       ? acc.find(
-          (row) =>
-            row.ingredientId === match.id &&
-            getGroupKey(row.group) === getGroupKey(group) &&
-            row.unit === unit &&
-            row.amount.trim() !== '' &&
+          (other) =>
+            other.ingredientId === match.id &&
+            getGroupKey(other.group) === getGroupKey(row.group) &&
+            other.unit === row.unit &&
+            other.amount.trim() !== '' &&
             amount !== null,
         )
       : undefined;
     if (existing && amount !== null) {
-      return acc.map((row) =>
-        row === existing
-          ? { ...row, amount: String(Number(row.amount) + amount) }
-          : row,
+      return acc.map((other) =>
+        other === existing
+          ? {
+              ...other,
+              amount: formatAmountText(
+                (parseAmountText(other.amount) ?? 0) + amount,
+              ),
+            }
+          : other,
       );
     }
 
-    return [
-      ...acc,
-      {
-        id: generateUuid(),
-        ingredientId: match?.id ?? stagedId ?? '',
-        amount: amount === null ? '' : String(amount),
-        unit,
-        isAmountless: amount === null,
-        note: clipNote(
-          addPrepToNote(line.note, leftover ? [...prep, leftover] : prep),
-        ),
-        proposedName:
-          resolution.kind === 'custom' && newName === null
-            ? resolution.label
-            : null,
-        newName,
-        group,
-      },
-    ];
+    return [...acc, row];
   }, []);
 
   return {
@@ -229,8 +278,12 @@ export const getDataFromExtracted = (
       cook: extracted.cookMinutes === null ? '' : String(extracted.cookMinutes),
     },
     description: extracted.description ?? '',
+    categories: extracted.categories,
     ingredients: orderIngredientLines(rows).slice(0, MAX_RECIPE_INGREDIENTS),
     steps: extracted.steps,
+    stepSections: extracted.steps.map((_, index) =>
+      cleanStepSection(extracted.stepSections[index] ?? null),
+    ),
     care: getCareText(extracted.care),
     links: getLinksText(getExtraLinks(extras)),
   };
@@ -267,27 +320,105 @@ export const getDataFromIdea = (
       : NO_SOURCE_CHOICE,
 });
 
+/** One name makes one new ingredient: rows that stage the same name (ignoring case and spacing) share the first one's id, and each new ingredient is listed once. */
+export const settleNewIngredients = (rows: IngredientRow[]) => {
+  const firstIds = rows.reduce(
+    (acc, row) =>
+      row.newName === null || acc.has(normalizeName(row.newName))
+        ? acc
+        : acc.set(normalizeName(row.newName), row.ingredientId),
+    new Map<string, string>(),
+  );
+  const settled = rows.map((row) =>
+    row.newName === null
+      ? row
+      : {
+          ...row,
+          ingredientId:
+            firstIds.get(normalizeName(row.newName)) ?? row.ingredientId,
+        },
+  );
+  const newIngredients = [
+    ...new Map(
+      settled.flatMap((row) =>
+        row.newName === null
+          ? []
+          : [
+              [
+                row.ingredientId,
+                {
+                  id: row.ingredientId,
+                  name: toTypedIngredientName(row.newName),
+                },
+              ] as const,
+            ],
+      ),
+    ).values(),
+  ];
+
+  return { rows: settled, newIngredients };
+};
+
+/** A reader's name no ingredient is chosen for yet: a free line is resolved by being free. */
+export const isRowUnresolved = (row: IngredientRow) =>
+  row.ingredientId === '' && row.freeText === null;
+
 /** Whether a row's amount can be saved: a number above zero and within the cap, or no amount by choice. */
 export const isRowAmountValid = (row: IngredientRow) => {
   if (row.isAmountless) return true;
-  const amount = Number(row.amount);
-  return (
-    row.amount.trim() !== '' &&
-    Number.isFinite(amount) &&
-    amount > 0 &&
-    amount <= MAX_SERVING_AMOUNT
-  );
+  const amount = parseAmountText(row.amount);
+  return amount !== null && amount > 0 && amount <= MAX_SERVING_AMOUNT;
 };
 
 /** The line a row saves as; one with no amount by choice saves none, in `EACH`. */
 export const toRecipeLine = (row: IngredientRow): RecipeIngredient => ({
   id: row.id,
-  ingredientId: row.ingredientId,
-  amount: row.isAmountless ? null : Number(row.amount),
+  ingredientId: row.freeText === null ? row.ingredientId : null,
+  freeText: row.freeText === null ? null : row.freeText.trim(),
+  amount: row.isAmountless ? null : (parseAmountText(row.amount) ?? 0),
   unit: row.isAmountless ? 'EACH' : row.unit,
+  amountText: row.isAmountless ? row.amountText?.trim() || null : null,
   note: row.note,
   group: cleanGroupName(row.group),
+  adaptedFrom: row.isAmountless ? null : (row.adaptedFrom ?? null),
 });
+
+/** The rows in the person's units, each changed row remembering what it was (a row already adapted keeps its first original); `ids` are the rows that changed. */
+export const adaptRows = (
+  rows: IngredientRow[],
+  units: PinchUnitSettings,
+): { rows: IngredientRow[]; ids: string[] } => {
+  const adapted = rows.map((row) => {
+    const amount = row.isAmountless ? null : parseAmountText(row.amount);
+    const next = readaptLine(
+      { amount, unit: row.unit, adaptedFrom: row.adaptedFrom },
+      units,
+    );
+    return next === null
+      ? row
+      : {
+          ...row,
+          amount: next.amount === null ? '' : formatAmountText(next.amount),
+          unit: next.unit,
+          adaptedFrom: next.adaptedFrom,
+        };
+  });
+  return {
+    rows: adapted,
+    ids: adapted.filter((row, i) => row !== rows[i]).map((row) => row.id),
+  };
+};
+
+/** A row as it was before it was adapted. */
+export const restoreRow = (row: IngredientRow): IngredientRow =>
+  row.adaptedFrom === null
+    ? row
+    : {
+        ...row,
+        amount: formatAmountText(row.adaptedFrom.amount),
+        unit: row.adaptedFrom.unit,
+        adaptedFrom: null,
+      };
 
 const parseTyped = (text: string) => (text.trim() === '' ? null : Number(text));
 
@@ -334,9 +465,18 @@ const isIngredientRow = (value: unknown) =>
   UNITS.some((unit) => unit === value.unit) &&
   typeof value.isAmountless === 'boolean' &&
   isTextOrNull(value.note) &&
+  (value.amountText === undefined || isTextOrNull(value.amountText)) &&
   isTextOrNull(value.proposedName) &&
   isTextOrNull(value.newName) &&
-  isTextOrNull(value.group);
+  (value.freeText === undefined || isTextOrNull(value.freeText)) &&
+  isTextOrNull(value.group) &&
+  (value.adaptedFrom === undefined ||
+    value.adaptedFrom === null ||
+    (isRecord(value.adaptedFrom) &&
+      typeof value.adaptedFrom.amount === 'number' &&
+      UNITS.some(
+        (unit) => unit === (value.adaptedFrom as Record<string, unknown>).unit,
+      )));
 
 const isLinkDraft = (value: unknown) =>
   isRecord(value) &&
@@ -358,6 +498,7 @@ export const parseRecipeFormData = (stored: unknown): RecipeFormData | null => {
     description,
     ingredients,
     steps,
+    stepSections,
     care,
     links,
     sourceChoice,
@@ -400,7 +541,18 @@ export const parseRecipeFormData = (stored: unknown): RecipeFormData | null => {
   if (!isShaped) return null;
   return {
     ...(stored as unknown as RecipeFormData),
+    ingredients: (ingredients as IngredientRow[]).map((row) => ({
+      ...row,
+      adaptedFrom: row.adaptedFrom ?? null,
+      freeText: row.freeText ?? null,
+      amountText: row.amountText ?? null,
+    })),
     categories: getCategories({ categories: categories as DishCategory[] }),
+    stepSections: (steps as string[]).map((_, index) =>
+      Array.isArray(stepSections) && typeof stepSections[index] === 'string'
+        ? cleanStepSection(stepSections[index])
+        : null,
+    ),
   };
 };
 

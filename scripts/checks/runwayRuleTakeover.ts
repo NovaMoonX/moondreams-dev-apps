@@ -72,14 +72,17 @@ assert.equal(
 
 assert.deepEqual(
   homes([discover], rules),
-  [[discover.id, 'discover', null]],
-  'a card rule has nothing broader under it',
+  [[discover.id, 'discover', restaurantsOnDiscover.id]],
+  'a card rule falls to a two-tick rule whose card tick catches the same card',
 );
 
 assert.deepEqual(
   homes([restaurantsOnDiscover], rules),
-  [[restaurantsOnDiscover.id, 'discover', restaurants.id]],
-  'a kind of place on a card falls to the same kind of place on any card',
+  [
+    [restaurantsOnDiscover.id, 'discover', restaurants.id],
+    [restaurantsOnDiscover.id, null, restaurants.id],
+  ],
+  'a kind of place on a card catches that kind on any card, and falls to the same kind of place on any card',
 );
 
 assert.deepEqual(
@@ -104,9 +107,9 @@ assert.deepEqual(
 assert.deepEqual(
   homes([safeway, discover], rules),
   [
-    [safeway.id, 'discover', null],
+    [safeway.id, 'discover', restaurantsOnDiscover.id],
     [safeway.id, null, null],
-    [discover.id, 'discover', null],
+    [discover.id, 'discover', restaurantsOnDiscover.id],
   ],
   'two rules removed together never name each other',
 );
@@ -224,7 +227,11 @@ assert.deepEqual(
       false,
       [['FOOD_AND_DRINK_RESTAURANT', restaurantsOnDiscover.id, false]],
     ],
-    [null, false, [['FOOD_AND_DRINK_RESTAURANT', restaurants.id, false]]],
+    [
+      null,
+      false,
+      [['FOOD_AND_DRINK_RESTAURANT', restaurantsOnDiscover.id, false]],
+    ],
   ],
   'a store the bank files as a restaurant still goes to the restaurant rule, card by card',
 );
@@ -301,3 +308,34 @@ assert.deepEqual(
 );
 
 console.log('runwayRuleTakeover: all checks passed');
+
+const gasOnCiti = rule({ category: 'TRANSPORTATION_GAS', cardId: 'citi' });
+const everydayCiti = rule({
+  cardId: 'citi',
+  target: 'groceries',
+  createdAt: 0,
+});
+const rest = (removing: OpenRule[], all: OpenRule[]) =>
+  findNextHomes(removing, all, live).map(({ cardId, isRestOfCard, by }) => [
+    cardId,
+    isRestOfCard,
+    by?.id ?? null,
+  ]);
+assert.deepEqual(
+  rest([gasOnCiti], [gasOnCiti]),
+  [
+    ['citi', false, null],
+    [null, false, null],
+    ['citi', true, null],
+  ],
+  'a two-tick rule wins its kind on every card and the rest of its card, each said apart',
+);
+assert.deepEqual(
+  rest([gasOnCiti], [everydayCiti, gasOnCiti]),
+  [
+    ['citi', false, everydayCiti.id],
+    [null, false, null],
+  ],
+  'an older card rule keeps the rest of the card, so only the kind is handed on',
+);
+console.log('runwayRuleTakeover: two-tick cases passed');

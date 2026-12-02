@@ -18,6 +18,7 @@ import { usePinchSettings } from '@apps/pinch/hooks/usePinchSettings';
 import { webPhotosQueryOptions } from '@apps/pinch/queries/photoQueries';
 import type { WebPhoto } from '@apps/pinch/types';
 import { getPhotoQuery, getPhotoQueryKey } from '@apps/pinch/utils/recipeCover';
+import { UNDO_WINDOW_MS } from '@/lib/undo';
 
 const POT = '🍲';
 
@@ -32,6 +33,7 @@ const SKELETON_TILES = Array.from(
 interface RecipePhotoSuggestionsProps {
   uid: string;
   title: string;
+  searchWords: string | null;
   sourcePhoto: WebPhoto | null;
   selectedUrl: string | null;
   onPick: (photo: WebPhoto) => void;
@@ -40,13 +42,14 @@ interface RecipePhotoSuggestionsProps {
 function RecipePhotoSuggestions({
   uid,
   title,
+  searchWords,
   sourcePhoto,
   selectedUrl,
   onPick,
 }: RecipePhotoSuggestionsProps) {
   const { settings, save } = usePinchSettings(uid);
   const { addToast, removeToast } = useToast();
-  const query = getPhotoQuery(title);
+  const query = searchWords ?? getPhotoQuery(title);
   const [searched, setSearched] = useState<string | null>(null);
   const [checkingUrl, setCheckingUrl] = useState<string | null>(null);
   const [unreachable, setUnreachable] = useState<string[]>([]);
@@ -110,6 +113,7 @@ function RecipePhotoSuggestions({
       id,
       title: 'Photo suggestions are off',
       type: 'info',
+      duration: UNDO_WINDOW_MS,
       action: {
         label: 'Undo',
         onClick: () => void save({ suggestPhotos: true }),
@@ -153,7 +157,7 @@ function RecipePhotoSuggestions({
         <p className='text-muted-foreground text-sm'>
           {isError
             ? 'We couldn’t look up photos just now. You can still choose your own above.'
-            : 'Nothing turned up for this title. You can still choose your own photo above.'}
+            : `Nothing turned up for this ${searchWords ? 'search' : 'title'}. You can still choose your own photo above.`}
         </p>
       );
     }
@@ -211,8 +215,25 @@ function RecipePhotoSuggestions({
         </Button>
       }
     >
-      <p className='text-muted-foreground text-xs'>
-        Searches the web with this title. Nothing else is sent.
+      <p
+        className='text-muted-foreground flex min-w-0 text-xs'
+        title={
+          searchWords
+            ? `Searches the web for “${searchWords}”. Nothing else is sent.`
+            : undefined
+        }
+      >
+        {searchWords ? (
+          <>
+            <span className='shrink-0 whitespace-pre'>
+              Searches the web for “
+            </span>
+            <span className='truncate'>{searchWords}</span>
+            <span className='shrink-0'>”. Nothing else is sent.</span>
+          </>
+        ) : (
+          'Searches the web with this title. Nothing else is sent.'
+        )}
       </p>
       <div className='space-y-2'>{getBody()}</div>
     </FormSection>

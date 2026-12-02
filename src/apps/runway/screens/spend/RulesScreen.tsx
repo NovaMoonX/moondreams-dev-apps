@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import {
   ListChecks,
+  Plus,
   MessageCircleQuestion,
   Repeat,
   Send,
@@ -14,6 +15,7 @@ import { join } from '@moondreamsdev/dreamer-ui/utils';
 import AppCheckbox from '@/components/AppCheckbox';
 import FormSheet from '@/components/FormSheet';
 import Pill from '@/components/Pill';
+import FloatingAction from '@/components/FloatingAction';
 import SearchInput from '@/components/SearchInput';
 import SectionDivider from '@/components/SectionDivider';
 import SectionHeader from '@/components/SectionHeader';
@@ -28,10 +30,15 @@ import {
 } from '@/components/noticeActionClasses';
 import { useSelection } from '@/hooks/useSelection';
 import { useAppSelector } from '@/store';
+import AddRuleSheet, {
+  type AddRuleView,
+  type RuleSeed,
+} from '@apps/runway/components/AddRuleSheet';
 import ItemRow from '@apps/runway/components/ItemRow';
 import { RULE_WORDS, RUNWAY_SEARCH_THRESHOLD } from '@apps/runway/constants';
 import { todayAsUtcDate } from '@apps/runway/engine/dates';
 import { RULE_VARIES } from '@apps/runway/engine/rules';
+import { isTrackingLevel } from '@apps/runway/engine/level';
 import RuleSheet from '@apps/runway/forms/RuleSheet';
 import { useRuleNames } from '@apps/runway/hooks/useRuleNames';
 import { getRunwayEncryption } from '@apps/runway/queries/runwayKeyQueries';
@@ -50,7 +57,13 @@ import {
   selectRules,
   selectRulesNeedingHome,
 } from '@apps/runway/store/selectors/runwaySelectors';
+import { selectLevel } from '@apps/runway/store/selectors/levelSelectors';
 import { useRunwayUrlState } from '@apps/runway/useRunwayUrlState';
+import {
+  setOpenRuleRequest,
+  useHoldRuleRequest,
+  useOpenRuleRequest,
+} from '@apps/runway/utils/openRuleRequest';
 import type { OpenRule } from '@apps/runway/types';
 import {
   readRulesLanding,
@@ -207,19 +220,53 @@ function RulesScreen({ onClose }: RulesScreenProps) {
   const looks = useAppSelector(selectItemLooks);
   const cards = useAppSelector(selectAllCards);
   const isLoaded = useAppSelector(selectIsRulesLoaded);
-  const { describe, describeHome, describeRemoval, getCardLabel } =
-    useRuleNames();
+  const {
+    describe,
+    describeParts,
+    describeHome,
+    describeRemoval,
+    getCardLabel,
+  } = useRuleNames();
   const { openView } = useRunwayUrlState();
   const [landing] = useState(readRulesLanding);
   const selection = useSelection(landing?.ruleIds ?? null);
   const [query, setQuery] = useState('');
+  const requestedId = useOpenRuleRequest();
   const [openId, setOpenId] = useState<string | null>(null);
   const [isPicking, setIsPicking] = useState(false);
   const [isWriting, setIsWriting] = useState(false);
   const [isUndoing, setIsUndoing] = useState(false);
   const [isUndoTried, setIsUndoTried] = useState(false);
   useEffect(() => setRulesLanding(null), []);
-  const opened = rules.find((rule) => rule.id === openId) ?? null;
+  const opened =
+    rules.find((rule) => rule.id === (openId ?? requestedId)) ?? null;
+  const closeRule = () => {
+    setOpenId(null);
+    setOpenRuleRequest(null);
+  };
+  useHoldRuleRequest();
+  const canAdd = isTrackingLevel(useAppSelector(selectLevel));
+  const [isAdding, setIsAdding] = useState(false);
+  const [seed, setSeed] = useState<RuleSeed | null>(null);
+  const [addView, setAddView] = useState<AddRuleView>('start');
+  const [storeQuery, setStoreQuery] = useState('');
+  const startAdding = () => {
+    setAddView('start');
+    setStoreQuery('');
+    setIsAdding(true);
+  };
+  const openFromAdd = (ruleId: string) => {
+    setIsAdding(false);
+    setOpenId(ruleId);
+  };
+  const pickSeed = (picked: RuleSeed) => {
+    setIsAdding(false);
+    setSeed(picked);
+  };
+  const backToAdd = () => {
+    setSeed(null);
+    setIsAdding(true);
+  };
   const needle = query.trim().toLowerCase();
   const homelessIds = new Set(homeless.map((rule) => rule.id));
   const shown = rules.filter(
@@ -300,11 +347,14 @@ function RulesScreen({ onClose }: RulesScreenProps) {
 
   const renderRow = (rule: OpenRule, isCardLeftOut: boolean) => {
     const sentence = describe(rule, isCardLeftOut);
-    const detail = homelessIds.has(rule.id) ? describeHome(rule) : undefined;
+    const { subject, outcome } = describeParts(rule, isCardLeftOut);
+    const isHomeless = homelessIds.has(rule.id);
+    const detail = isHomeless ? describeHome(rule) : outcome;
     return (
       <ItemRow
         key={rule.id}
-        name={sentence}
+        name={subject}
+        nameLines={3}
         leading={
           <span
             className='border-border bg-accent text-muted-foreground grid size-10 shrink-0 place-items-center rounded-xl border'
@@ -315,7 +365,7 @@ function RulesScreen({ onClose }: RulesScreenProps) {
         }
         detail={detail}
         isPrivate={false}
-        ariaLabel={`${sentence}${detail ? `, ${detail}` : ''}${selection.isActive ? '' : '. Open'}`}
+        ariaLabel={`${sentence}${isHomeless ? `, ${detail}` : ''}${selection.isActive ? '' : '. Open'}`}
         tick={
           selection.isActive
             ? {
@@ -558,10 +608,14 @@ function RulesScreen({ onClose }: RulesScreenProps) {
           <p className='text-muted-foreground text-sm'>{RULE_WORDS.loading}</p>
         ) : rules.length === 0 ? (
           <div className='space-y-3'>
-            <p className='text-muted-foreground text-sm'>{RULE_WORDS.empty}</p>
-            <Button type='button' onClick={() => openView('needsHome')}>
-              {RULE_WORDS.goToNeedsHome}
-            </Button>
+            <p className='text-muted-foreground text-sm'>
+              {canAdd ? RULE_WORDS.emptyAdd : RULE_WORDS.empty}
+            </p>
+            {!canAdd && (
+              <Button type='button' onClick={() => openView('needsHome')}>
+                {RULE_WORDS.goToNeedsHome}
+              </Button>
+            )}
           </div>
         ) : (
           <>
@@ -714,12 +768,40 @@ function RulesScreen({ onClose }: RulesScreenProps) {
           onClose={() => setIsPicking(false)}
         />
       )}
+      {canAdd && isLoaded && !selection.isActive && (
+        <FloatingAction
+          isInSubview
+          label={RULE_WORDS.add}
+          icon={<Plus className='h-5 w-5' aria-hidden='true' />}
+          onClick={startAdding}
+        />
+      )}
+      {canAdd && isAdding && (
+        <AddRuleSheet
+          view={addView}
+          query={storeQuery}
+          onViewChange={setAddView}
+          onQueryChange={setStoreQuery}
+          onPick={pickSeed}
+          onOpenRule={openFromAdd}
+          onClose={() => setIsAdding(false)}
+        />
+      )}
+      {canAdd && seed !== null && (
+        <RuleSheet
+          purchase={null}
+          rule={null}
+          seed={seed}
+          onBack={backToAdd}
+          onClose={() => setSeed(null)}
+        />
+      )}
       {opened !== null && (
         <RuleSheet
           key={opened.id}
           purchase={null}
           rule={opened}
-          onClose={() => setOpenId(null)}
+          onClose={closeRule}
         />
       )}
     </Subview>

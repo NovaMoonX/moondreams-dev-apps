@@ -1,4 +1,5 @@
-import { doc, runTransaction } from 'firebase/firestore';
+import { runHeldTransaction } from '@apps/runway/store/actions/heldTransaction';
+import { doc } from 'firebase/firestore';
 
 import { db } from '@lib/firebase/config';
 
@@ -83,7 +84,7 @@ export async function createRule(
     sealJson(toPayload(input), encryption),
     sealChange(encryption, summary, input.target, now),
   ]);
-  await runTransaction(db, async (transaction) => {
+  await runHeldTransaction(uid, async (transaction) => {
     transaction.set(ruleRef(uid, id), {
       id,
       createdAt: now,
@@ -112,7 +113,7 @@ export async function updateRule(
     sealJson(toPayload(input), encryption),
     sealChange(encryption, summary, input.target, now),
   ]);
-  await runTransaction(db, async (transaction) => {
+  await runHeldTransaction(uid, async (transaction) => {
     const stored = await transaction.get(ruleRef(uid, previous.id));
     if (
       !stored.exists() ||
@@ -142,7 +143,7 @@ export async function deleteRule(
     previous.target,
     Date.now(),
   );
-  await runTransaction(db, async (transaction) => {
+  await runHeldTransaction(uid, async (transaction) => {
     const stored = await transaction.get(ruleRef(uid, previous.id));
     if (!stored.exists()) throw new Error(RULE_WORDS.gone);
     transaction.delete(ruleRef(uid, previous.id));
@@ -212,7 +213,7 @@ export function updateRules(
     const sealedList = await Promise.all(
       chunk.map((rule) => sealJson({ ...toPayload(rule), target }, encryption)),
     );
-    return runTransaction(db, async (transaction) => {
+    return runHeldTransaction(uid, async (transaction) => {
       const stored = await Promise.all(
         chunk.map((rule) => transaction.get(ruleRef(uid, rule.id))),
       );
@@ -257,7 +258,7 @@ export function undoUpdateRules(
     const sealedList = await Promise.all(
       chunk.map(({ before }) => sealJson(toPayload(before), encryption)),
     );
-    return runTransaction(db, async (transaction) => {
+    return runHeldTransaction(uid, async (transaction) => {
       const stored = await Promise.all(
         chunk.map(({ after }) => transaction.get(ruleRef(uid, after.id))),
       );
@@ -302,7 +303,7 @@ export function deleteRules(
   getSummary: (count: number) => string,
 ): Promise<RulesBatch<OpenRule, OpenRule>> {
   return runInChunks<OpenRule, OpenRule>(rules, async (chunk) =>
-    runTransaction(db, async (transaction) => {
+    runHeldTransaction(uid, async (transaction) => {
       const stored = await Promise.all(
         chunk.map((rule) => transaction.get(ruleRef(uid, rule.id))),
       );
@@ -343,7 +344,7 @@ export function undoDeleteRules(
     const sealedList = await Promise.all(
       chunk.map((rule) => sealJson(toPayload(rule), encryption)),
     );
-    return runTransaction(db, async (transaction) => {
+    return runHeldTransaction(uid, async (transaction) => {
       const stored = await Promise.all(
         chunk.map((rule) => transaction.get(ruleRef(uid, rule.id))),
       );

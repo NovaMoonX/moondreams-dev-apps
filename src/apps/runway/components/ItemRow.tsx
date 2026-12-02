@@ -16,10 +16,7 @@ import { useLongPress } from '@/hooks/useLongPress';
 import { useValuesHidden } from '@/hooks/useValuesHidden';
 import { MaskedText } from '@apps/runway/components/MaskedText';
 import ItemBadge from '@apps/runway/components/ItemBadge';
-import {
-  PRIORITIES_WORDS,
-  PRIORITY_DIAL_WORDS,
-} from '@apps/runway/constants';
+import { PRIORITIES_WORDS, PRIORITY_DIAL_WORDS } from '@apps/runway/constants';
 
 /** A row in the priorities list while it is being reordered: tapped to lift, nudged up or down, or fixed in place. */
 export interface ItemRowReorder {
@@ -39,7 +36,12 @@ export interface ItemRowReorder {
 
 interface ItemRowProps {
   name: string;
+  /** What is drawn in place of `name` (its words as nodes); `name` stays for the accessible name and the mark. */
+  nameNode?: ReactNode;
+  /** A small mark after the name, inside its line clamp (an envelope on an emailed purchase), kept on the last word so it never wraps alone. */
+  nameMark?: ReactNode;
   emoji?: string | null;
+  nameLines?: 2 | 3;
   /** Replaces the badge (a date chip on an income day). */
   leading?: ReactNode;
   /** The single most useful fact, on one muted line. */
@@ -61,6 +63,10 @@ interface ItemRowProps {
   isPrivate?: boolean;
   /** A word under the figure that says what it counts ("left", "over"). */
   figureWord?: string | null;
+  /** The word under the figure says the item went over, so it reads in the destructive colour. */
+  isFigureWordOver?: boolean;
+  /** The figure's column is only as wide as its widest word, so a long figure word (a running total) wraps under the amount instead of squeezing the name. */
+  isFigureNarrow?: boolean;
   /** Opens the row's sheet; a row without it has nothing behind it and no chevron. */
   onOpen?: () => void;
   /** A row whose tap does the thing itself (files a purchase) opens nothing, so it draws no chevron. */
@@ -92,6 +98,9 @@ interface ItemRowProps {
 /** A row is a glance: the badge, the name, one muted line, the figure on the right and a chevron. */
 function ItemRow({
   name,
+  nameNode,
+  nameMark,
+  nameLines = 2,
   emoji = null,
   leading,
   detail,
@@ -104,6 +113,8 @@ function ItemRow({
   figure,
   isPrivate = true,
   figureWord,
+  isFigureWordOver = false,
+  isFigureNarrow = false,
   onOpen,
   isAction = false,
   ariaLabel: givenAriaLabel,
@@ -140,7 +151,8 @@ function ItemRow({
     : null;
   const shownDetail =
     reorder?.isFixed && reorder.fixedNote ? reorder.fixedNote : detail;
-  const hasDetail = Boolean(shownDetail) || Boolean(warningLine);
+  const hasDetail =
+    Boolean(shownDetail) || Boolean(warningLine) || detailLead !== null;
   const shownBadge = leading ?? <ItemBadge name={name} emoji={emoji} />;
   const badge = tick ? null : isFaded ? (
     <span className='contents [&>*]:opacity-45'>{shownBadge}</span>
@@ -186,9 +198,13 @@ function ItemRow({
                     detailLead.isOver && 'text-destructive font-medium',
                   )}
                 >
-                  {detailLead.text}
+                  {isPrivate ? (
+                    <MaskedText>{detailLead.text}</MaskedText>
+                  ) : (
+                    detailLead.text
+                  )}
                 </span>
-                {' · '}
+                {shownDetail ? ' · ' : null}
               </>
             )}
             {isPrivate && shownDetail ? (
@@ -203,7 +219,19 @@ function ItemRow({
   );
   const nameLine = (
     <span className='block min-w-0 font-medium break-words'>
-      <span className='line-clamp-2'>{name}</span>
+      <span className={nameLines === 3 ? 'line-clamp-3' : 'line-clamp-2'}>
+        {nameMark ? (
+          <>
+            {name.slice(0, name.lastIndexOf(' ') + 1)}
+            <span className='whitespace-nowrap'>
+              {name.slice(name.lastIndexOf(' ') + 1)}
+              {nameMark}
+            </span>
+          </>
+        ) : (
+          (nameNode ?? name)
+        )}
+      </span>
     </span>
   );
   // A two-line figure would push the detail down, so the detail sits under the name instead.
@@ -220,7 +248,12 @@ function ItemRow({
           nameLine
         )}
         {figure && (
-          <span className='block shrink-0 text-right'>
+          <span
+            className={join(
+              'block shrink-0 text-right',
+              isFigureNarrow && 'w-min',
+            )}
+          >
             <span
               className={join(
                 'block tabular-nums',
@@ -232,7 +265,14 @@ function ItemRow({
               {hide(figureNode, isPrivate)}
             </span>
             {figureWord && (
-              <span className='text-muted-foreground block text-xs'>
+              <span
+                className={join(
+                  'block text-xs',
+                  isFigureWordOver && !(isPrivate && isHidden)
+                    ? 'text-destructive'
+                    : 'text-muted-foreground',
+                )}
+              >
                 {isPrivate && isHidden ? '\u00a0' : figureWord}
               </span>
             )}

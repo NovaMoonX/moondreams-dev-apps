@@ -1,5 +1,7 @@
 import { readFileSync } from 'node:fs';
 
+import { Timestamp } from 'firebase-admin/firestore';
+
 import {
   DEV_KEYRING,
   deriveSeedDataKey,
@@ -8,13 +10,26 @@ import {
   readKeyring,
   wrapDataKey,
 } from '../../functions/src/apps/runway/planKey.ts';
+import {
+  excerptOf,
+  readableBody,
+} from '../../functions/src/apps/runway/email/parseAlert.ts';
+import {
+  MERCHANT_NAMES_PATH,
+  merchantDocId,
+  toMerchantKey,
+} from '../../functions/src/apps/runway/merchantNames.ts';
 import { formatDateOrdinalUTC } from '../../src/utils/formatUtils.ts';
 import {
   AUTO_PAY_WORDS,
   CARD_FEE_WORDS,
   DEFAULT_CURRENCY_CODE,
+  DONE_FOR_YOU_WORDS,
+  NEEDS_HOME_WORDS,
   PAID_HISTORY_WORDS,
   HORIZON_END_WORDS,
+  EMAIL_EVENT_KEEP_DAYS,
+  EMAIL_PURCHASES_GATE_ID,
   LINK_BANKS_GATE_ID,
 } from '../../src/apps/runway/constants.ts';
 import { formatCents } from '../../src/utils/moneyUtils.ts';
@@ -59,6 +74,7 @@ import {
 import { getCostLineId } from '../../src/apps/runway/engine/parts.ts';
 import { openMonthEntries } from '../../src/apps/runway/store/listeners/openLedger.ts';
 import { sealJson } from '../../src/apps/runway/security.ts';
+import { toSubject } from '../../src/apps/runway/utils/doneForYouSubject.ts';
 import {
   CARD_FEE_GROUP_ID,
   buildFeeBill,
@@ -77,11 +93,25 @@ import type {
   CardSealed,
   ExpenseDoc,
   RuleDoc,
+  AlertDoc,
+  AlertSealed,
+  AlertStateDoc,
+  DoneForYouDoc,
+  DoneForYouKind,
+  DoneForYouSealed,
+  OpenPurchase,
   RuleSealed,
   ExpenseSealed,
   ChangeDoc,
+  ShareSummary,
   ChangeSealed,
   ClosingDoc,
+  EmailEventDoc,
+  EmailEventSealed,
+  EmailFilterDoc,
+  EmailFilterSealed,
+  EmailIntakeDoc,
+  EmailIntakeSealed,
   BillPaidSealed,
   CostPaidSealed,
   BillSealed,
@@ -115,19 +145,20 @@ import {
 /** Plain placeholder marks standing in for the logos the bank sends. */
 const SEED_LOGO_RED =
   'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAADAAAAAwCAYAAABXAvmHAAAAuUlEQVR42u2aQQ6AIAwEeYkP8f3+S68eEChQ2K3bpPE6k8WorSmpAtV1nHfLlRIaUiYHVevtMj3QFqll8LPbXcITvnS8aODdEtkBP01iJ/xbgha+WwINvlsCpc0SSPBmCaTjY74XkOFNEsjwRQnqBFjgqxLo/SnBkEDTMVICSkAJKAE9zMI+zGK/C4VIQF9kKNMJRAmNVujgESSoZ6PU02nX/cDKJYfWTCskoLaVI6tWLbt//buBaqAe54d74r6pqBcAAAAASUVORK5CYII=';
+
 const SEED_LOGO_PURPLE =
   'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAADAAAAAwCAYAAABXAvmHAAAAuUlEQVR42u2aQQ6AIAwE+ZkP8d9+R68eEChQ2K3bpPE6k8WorSmpAtV5XHfLlRIaUiYHVevtMj3QFqll8LPbXcITvnS8aODdEtkBP01iJ/xbgha+WwINvlsCpc0SSPBmCaTjY74XkOFNEsjwRQnqBFjgqxLo/SnBkEDTMVICSkAJKAE9zMI+zGK/C4VIQF9kKNMJRAmNVujgESSoZ6PU02nX/cDKJYfWTCskoLaVI6tWLbt//buBaqAeNE1GEElmoxYAAAAASUVORK5CYII=';
 
 const SECRET_FILE = new URL('../../functions/.secret.local', import.meta.url);
 
-/** The emulator's keyring: `RUNWAY_MASTER_KEYS` in functions/.secret.local, else the built-in development one. */
-export function readEmulatorKeyring() {
+/** The emulator's keyring: the named secret (an app's `<APP>_MASTER_KEYS`) in functions/.secret.local, else the built-in development one. */
+export function readEmulatorKeyring(secretName = 'RUNWAY_MASTER_KEYS') {
   try {
     const line = readFileSync(SECRET_FILE, 'utf8')
       .split('\n')
-      .find((entry) => entry.startsWith('RUNWAY_MASTER_KEYS='));
+      .find((entry) => entry.startsWith(`${secretName}=`));
     const raw = line
-      ?.slice('RUNWAY_MASTER_KEYS='.length)
+      ?.slice(`${secretName}=`.length)
       .trim()
       .replace(/^(['"])(.*)\1$/, '$2');
     return raw ? readKeyring(raw) : DEV_KEYRING;
@@ -185,6 +216,45 @@ export const change = (
   sealed,
 });
 
+/** Sample figures for a seeded shared summary; the device replaces them with the plan's own on first open. */
+export function buildSampleShareSummary(now: number): ShareSummary {
+  const today = startOfUtcDay(now);
+  const day = (at: number) => new Date(at).toISOString().slice(0, 10);
+  const nextIncome = today + 3 * DAY_MS;
+  const firstOfNextMonth = Date.UTC(
+    new Date(today).getUTCFullYear(),
+    new Date(today).getUTCMonth() + 1,
+    1,
+  );
+  const rent = {
+    name: 'Rent',
+    amountCents: 125_000,
+    dueOn: day(firstOfNextMonth),
+    repeats: 'Monthly',
+    endsOn: null,
+    endsAfter: null,
+    paidOn: null,
+    paysItself: false,
+  };
+  const isRentSoon = firstOfNextMonth - today <= 30 * DAY_MS;
+  return {
+    computedAt: now - 10 * 60_000,
+    currency: DEFAULT_CURRENCY_CODE,
+    freeToSpendCents: 84_250,
+    nextIncomeOn: day(nextIncome),
+    dueBeforeIncomeCents: firstOfNextMonth < nextIncome ? rent.amountCents : 0,
+    bills: isRentSoon ? [rent] : [],
+    horizon: [
+      {
+        name: 'Moving',
+        targetCents: 90_000,
+        setAsideCents: 80_000,
+        targetOn: day(nextCalendarDay(today, 0, 15)),
+      },
+    ],
+  };
+}
+
 /** Alex has a plan that opens like a real one; every other account has none, so its first open creates one. */
 export async function seedRunway(context: SeedContext): Promise<SeedResult> {
   const keyring = readEmulatorKeyring();
@@ -220,6 +290,10 @@ export async function seedRunway(context: SeedContext): Promise<SeedResult> {
     sorting: null,
     keyId: data.keyId,
     sealed,
+    shareSummary: await sealJson(
+      buildSampleShareSummary(context.now),
+      encryption,
+    ),
   });
   const incomeDocuments = await writeSeedIncome(context, owner.uid, encryption);
   const envelopeDocuments = await writeSeedEnvelopes(
@@ -276,6 +350,13 @@ export async function seedRunway(context: SeedContext): Promise<SeedResult> {
           ],
           alwaysOffUids: [],
           reason: 'Seeded: Alex, Jamie and Taylor test linking',
+          updatedAt: context.now,
+        },
+        [EMAIL_PURCHASES_GATE_ID]: {
+          rollout: 'off',
+          alwaysOnUids: [FIXTURE_USERS.partnerTwo.uid],
+          alwaysOffUids: [],
+          reason: 'Seeded: Jamie tests purchases from email',
           updatedAt: context.now,
         },
       },
@@ -361,6 +442,7 @@ async function writeSeedHorizon(
     becameBillOn: null,
     priority: null,
     note: null,
+    hasNoDate: false,
   });
   const feb1 = nextCalendarDay(today, 1, 1);
   const dec20 = nextCalendarDay(today, 11, 20);
@@ -417,6 +499,13 @@ async function writeSeedHorizon(
             false,
             true,
             today - 2 * DAY_MS,
+          ),
+          cost(
+            'seed-cost-packing',
+            'Packing supplies',
+            15_000,
+            25_000,
+            jan15 - 7 * DAY_MS,
           ),
         ],
       },
@@ -1235,6 +1324,25 @@ async function writeSeedLifecycle(
       payload: envelope('Pottery class', '🏺', 2_500, 10),
       archivedAt: today - 5 * DAY_MS,
     },
+    {
+      id: 'seed-envelope-dog-walker',
+      kind: 'envelope',
+      payload: envelope('Dog walker', '🐕', 6_000, 11),
+      startsOn: today + 60 * DAY_MS,
+    },
+    {
+      id: 'seed-goal-new-laptop',
+      kind: 'goal',
+      payload: {
+        ...pausedGoal,
+        name: 'New laptop',
+        emoji: '💻',
+        orderIndex: 6,
+        targetCents: 150_000,
+        state: 'active',
+      } satisfies GoalSealed,
+      startsOn: today + 60 * DAY_MS,
+    },
   ] as const;
 
   const sealed = await Promise.all(
@@ -1292,7 +1400,11 @@ async function writeSeedLifecycle(
     const createdAt = addedAt + index * 1000;
     const changeId = `seed-change-${entry.id}`;
     const startsOn =
-      entry.id === 'seed-bill-old-phone' ? today - 90 * DAY_MS : today;
+      'startsOn' in entry
+        ? entry.startsOn
+        : entry.id === 'seed-bill-old-phone'
+          ? today - 90 * DAY_MS
+          : today;
     batch.set(context.firestore.doc(`${plan}/items/${entry.id}`), {
       ...header(entry.id, entry.kind, null, createdAt),
       endedAt: 'endedAt' in entry ? entry.endedAt : null,
@@ -1459,7 +1571,7 @@ const SEED_WEALTHFRONT_LINK = 'seed-link-wealthfront';
 const SEED_CHASE_CARD = 'seed-card-chase';
 const SEED_DISCOVER_CARD = 'seed-card-discover';
 
-/** Three cards: a Capital One Venture X that owed $250.00 on the starting day and was paid off in two payments (the $35.00 minimum twelve days ago, the rest ten days ago), an unnamed Chase that the car registration is charged to, marked paid, whose due day passed three days ago unpaid, and a Discover it owing $140.00, due in two days and paid from Checking B, so the last paycheck has money to move. One bank link holds the Venture X and Checking A (a third provider account was skipped), with their balances. Ten documents. */
+/** Three cards: a Capital One Venture X that owed $250.00 on the starting day and was paid off in two payments (the $35.00 minimum twelve days ago, the rest ten days ago), an unnamed Chase that the car registration is charged to, marked paid, whose due day passed three days ago unpaid, and a Discover it owing $140.00, due in two days and paid from Checking B, so the last paycheck has money to move. One bank link holds the Venture X and Checking A (a third provider account was skipped), with their balances: the Venture X's $412.00 statement was paid in full eight days after it was made, and $96.84 has posted since. Ten documents. */
 async function writeSeedCards(
   context: SeedContext,
   uid: string,
@@ -1598,17 +1710,20 @@ async function writeSeedCards(
     createdAt,
     needsCardConsent: null,
     cardDetails: 'shared',
+    logoShared: null,
     sealed: await sealJson(
       {
         institutionName: 'Capital One',
         institutionLogo: SEED_LOGO_RED,
+        institutionDomain: 'capitalone.com',
+        institutionCheckedAt: context.now - 2 * 60_000,
         providerAccounts: [
           {
             providerAccountId: 'seed-provider-venture',
             name: 'Venture X',
             kind: 'credit',
             mask: '8841',
-            balanceCents: 0,
+            balanceCents: 9_684,
             accountId: null,
             cardId: SEED_VENTURE_CARD,
             isSkipped: false,
@@ -1645,7 +1760,7 @@ async function writeSeedCards(
       asOf: context.now - 2 * 60_000,
       sealed: await sealJson(
         {
-          cents: 0,
+          cents: 9_684,
           availableCents: null,
           limitCents: 1_000_000,
           hasInstantBalance: false,
@@ -1666,8 +1781,8 @@ async function writeSeedCards(
           statementCents: 41_200,
           statementOn,
           dueOn: today + 9 * DAY_MS,
-          lastPaymentCents: 30_000,
-          lastPaymentOn: statementOn - 10 * DAY_MS,
+          lastPaymentCents: 41_200,
+          lastPaymentOn: statementOn + 8 * DAY_MS,
         } satisfies CardStatementSealed,
         encryption,
       ),
@@ -1851,10 +1966,13 @@ async function writeSeedAccounts(
     createdAt,
     needsCardConsent: null,
     cardDetails: null,
+    logoShared: null,
     sealed: await sealJson(
       {
         institutionName: 'Wealthfront',
-        institutionLogo: SEED_LOGO_PURPLE,
+        institutionLogo: null,
+        institutionDomain: 'wealthfront.com',
+        institutionCheckedAt: context.now - 3 * 60 * 60_000,
         providerAccounts: [
           {
             providerAccountId: 'seed-provider-wealthfront',
@@ -1908,6 +2026,7 @@ async function writeSeedStart(
     { refId: null, holding: 'money', cents: 340_000 },
     { refId: 'seed-goal-vacation', holding: 'goal', cents: 25_000 },
     { refId: 'seed-goal-cushion', holding: 'goal', cents: 20_000 },
+    { refId: 'seed-goal-tires', holding: 'goal', cents: 60_000 },
     { refId: 'seed-bill-rent', holding: 'bill', cents: 45_000 },
     { refId: 'seed-bill-car', holding: 'bill', cents: 6_000 },
   ];
@@ -1971,6 +2090,19 @@ async function writeSeedStart(
       {
         summary: 'Moved $42.00 from Groceries to Vacation fund.',
         note: null,
+        move: {
+          moveId: transferId,
+          bill: null,
+          cost: null,
+          date: movedOn,
+          fromId: transfer.fromId,
+          toId: transfer.toId,
+          cents: transfer.cents,
+          note: null,
+          isOutside: false,
+          undoText: 'Put $42.00 back in Groceries from Vacation fund',
+          isUndo: false,
+        },
       } satisfies ChangeSealed,
       encryption,
     ),
@@ -2181,6 +2313,7 @@ async function writeSeedIncome(
     holdResolutions: { 'seed-envelope-trip': 'leaveShort' },
     payloads: {},
     billCents: {},
+    horizonCents: null,
   };
   const bonusDayId = toDayKey(ids.bonus, bonusDay);
   const overrideDoc: IncomeDayDoc = {
@@ -2550,9 +2683,10 @@ const EMPTY_SEED_OVERRIDE: DayOverrideSealed = {
   holdResolutions: {},
   payloads: {},
   billCents: {},
+  horizonCents: null,
 };
 
-/** Seven envelopes across Must, Should and Want, all three cadences, a percentage of the day and the rest, sealed the way the app seals them. */
+/** Seven envelopes across Must, Should and Want, all three cadences, a percentage of the day and the rest, plus one nothing goes into yet, sealed the way the app seals them. */
 async function writeSeedEnvelopes(
   context: SeedContext,
   uid: string,
@@ -2580,6 +2714,19 @@ async function writeSeedEnvelopes(
         spillTo: [],
         funding: { amount: exact(15_000), cadence: { kind: 'everyIncomeDay' } },
         extras: [{ tier: 'want', cents: 5_000, orderIndex: 9 }],
+      },
+    },
+    {
+      id: 'seed-envelope-furniture',
+      payload: {
+        name: 'New furniture',
+        emoji: '🛋️',
+        priority: 'want',
+        orderIndex: 5,
+        groupId: 'seed-group-home',
+        maxCents: null,
+        spillTo: [],
+        funding: { amount: exact(0), cadence: { kind: 'none' } },
       },
     },
     {
@@ -2779,9 +2926,10 @@ async function writeSeedBills(
     toDayKey('seed-income-paycheck', firstPayday + index * 14 * DAY_MS);
   const exact = (cents: number) => ({ lowCents: cents, highCents: cents });
   const never = { onDate: null, afterCount: null };
-  const dayOfNextMonth = (day: number) => {
+  const nextDayOfMonth = (day: number) => {
     const now = new Date(today);
-    return Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, day);
+    const months = day > now.getUTCDate() ? 0 : 1;
+    return Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + months, day);
   };
 
   const monthly = (
@@ -2805,7 +2953,7 @@ async function writeSeedBills(
         kind: 'date',
         schedule: {
           kind: 'monthly',
-          anchor: dayOfNextMonth(day),
+          anchor: nextDayOfMonth(day),
           monthDays: [day],
         },
       },
@@ -2816,7 +2964,12 @@ async function writeSeedBills(
     },
   });
 
-  const bills: { id: string; payload: BillSealed }[] = [
+  const parkingStartsOn = Date.UTC(
+    new Date(today).getUTCFullYear(),
+    new Date(today).getUTCMonth() + 2,
+    1,
+  );
+  const bills: { id: string; payload: BillSealed; startsOn?: number }[] = [
     {
       id: 'seed-bill-rent',
       payload: {
@@ -2829,7 +2982,7 @@ async function writeSeedBills(
           kind: 'date',
           schedule: {
             kind: 'monthly',
-            anchor: dayOfNextMonth(1),
+            anchor: nextDayOfMonth(1),
             monthDays: [1],
           },
         },
@@ -2899,7 +3052,7 @@ async function writeSeedBills(
           kind: 'date',
           schedule: {
             kind: 'monthly',
-            anchor: dayOfNextMonth(15),
+            anchor: nextDayOfMonth(15),
             monthDays: [15],
           },
         },
@@ -3018,6 +3171,51 @@ async function writeSeedBills(
         groupId: null,
       },
     })),
+    {
+      id: 'seed-bill-parking',
+      startsOn: parkingStartsOn,
+      payload: {
+        name: 'Parking spot',
+        emoji: '🅿️',
+        priority: 'should',
+        orderIndex: 6,
+        amount: exact(15_000),
+        timing: {
+          kind: 'date',
+          schedule: {
+            kind: 'monthly',
+            anchor: parkingStartsOn,
+            monthDays: [1],
+          },
+        },
+        ending: never,
+        fundedBy: { kind: 'suggested' },
+        stanceOverride: null,
+        groupId: null,
+      },
+    },
+    {
+      id: 'seed-bill-new-rent',
+      payload: {
+        name: 'Rent for the new place',
+        emoji: '🏡',
+        priority: 'must',
+        orderIndex: 7,
+        amount: exact(180_000),
+        timing: {
+          kind: 'date',
+          schedule: {
+            kind: 'monthly',
+            anchor: parkingStartsOn,
+            monthDays: [1],
+          },
+        },
+        ending: never,
+        fundedBy: { kind: 'suggested' },
+        stanceOverride: null,
+        groupId: null,
+      },
+    },
   ];
   const groups: { id: string; payload: GroupSealed }[] = [
     {
@@ -3091,7 +3289,7 @@ async function writeSeedBills(
       change(changeId, createdAt, today, [id], sealedGroupChanges[index]),
     );
   });
-  bills.forEach(({ id }, index) => {
+  bills.forEach(({ id, startsOn = today }, index) => {
     const createdAt = addedAt + index * 1000;
     const changeId = `seed-change-${id}`;
     batch.set(
@@ -3105,14 +3303,14 @@ async function writeSeedBills(
         id,
         'bill',
         createdAt,
-        today,
+        startsOn,
         changeId,
         sealedBills[index],
       ),
     );
     batch.set(
       context.firestore.doc(`${plan}/changes/${changeId}`),
-      change(changeId, createdAt, today, [id], sealedChanges[index]),
+      change(changeId, createdAt, startsOn, [id], sealedChanges[index]),
     );
   });
   const raise = {
@@ -3456,6 +3654,7 @@ async function writeSeedSelfPaying(
         date,
         source: 'link',
         status: 'posted',
+        wasPending: false,
         needsHome: true,
         accountId: null,
         expenseId: null,
@@ -3487,6 +3686,9 @@ async function writeSeedSelfPaying(
           } satisfies PurchaseSealed,
           encryption,
         ),
+        emailEventId: null,
+        emailWaiting: null,
+        emailWaitUntil: null,
       } satisfies PurchaseDoc);
     }),
   );
@@ -3612,6 +3814,20 @@ async function writeSeedGoals(
         orderIndex: 4,
         targetCents: 40_000,
         targetDate: nextCalendarDay(today, 11, 19) + 42 * DAY_MS,
+        state: 'active',
+        groupId: null,
+        funding: { amount: exact(5_000), cadence: { kind: 'everyIncomeDay' } },
+      },
+    },
+    {
+      id: 'seed-goal-tires',
+      payload: {
+        name: 'Winter tires',
+        emoji: '🛞',
+        priority: 'should',
+        orderIndex: 5,
+        targetCents: 60_000,
+        targetDate: null,
         state: 'active',
         groupId: null,
         funding: { amount: exact(5_000), cadence: { kind: 'everyIncomeDay' } },
@@ -3952,12 +4168,15 @@ async function seedUnlinkedPlan(
     status: 'revoked',
     needsCardConsent: null,
     cardDetails: null,
+    logoShared: null,
     lastSyncAt: unlinkedAt,
     createdAt: linkedAt,
     sealed: await sealJson(
       {
         institutionName: 'Capital One',
         institutionLogo: SEED_LOGO_RED,
+        institutionDomain: 'capitalone.com',
+        institutionCheckedAt: context.now - 2 * 60_000,
         providerAccounts: [
           {
             providerAccountId: 'seed-taylor-provider-checking',
@@ -4013,6 +4232,7 @@ async function seedUnlinkedPlan(
         date,
         source: 'link',
         status: 'posted',
+        wasPending: false,
         needsHome: false,
         accountId,
         expenseId: null,
@@ -4045,6 +4265,9 @@ async function seedUnlinkedPlan(
           } satisfies PurchaseSealed,
           encryption,
         ),
+        emailEventId: null,
+        emailWaiting: null,
+        emailWaitUntil: null,
       } satisfies PurchaseDoc);
     }),
   );
@@ -4069,6 +4292,7 @@ const SEED_BIRTHDAY_EXPENSE = 'seed-expense-birthday';
 
 /**
  * Jamie's spending (twelve rows, one group, an overspent dinner, a split and its refund) plus what waits in Needs a home from the bank link: a pending coffee, debits, deposits, a card refund, two account moves and an unclear pair. One purchase a rule already placed.
+ * Two Safeway charges wait for the rule: the posted one is placed by the server's next rework or the phone's own pass, whichever runs first; the pending one waits for the bank only on the server, since the phone places it when the app is open. A third the person already placed by hand stays where they put it.
  * The Sweetgreen lunch fits the restaurants rule and waits only because its merge offer (the typed one lacks the tip) is unanswered.
  */
 async function writeSeedPurchases(
@@ -4263,6 +4487,10 @@ async function writeSeedPurchases(
           } satisfies PurchaseSealed,
           encryption,
         ),
+        emailEventId: null,
+        emailWaiting: null,
+        emailWaitUntil: null,
+        wasPending: null,
       } satisfies PurchaseDoc);
     }),
   );
@@ -4303,6 +4531,26 @@ async function writeSeedPurchases(
       status: 'posted',
       accountId: 'seed-account-checking-a',
       cardId: null,
+    },
+    {
+      id: 'seed-link-purchase-safeway-posted',
+      daysAgo: 1,
+      merchant: 'Safeway',
+      amountCents: 3_875,
+      status: 'posted',
+      accountId: null,
+      cardId: SEED_VENTURE_CARD,
+      category: 'FOOD_AND_DRINK_GROCERIES',
+    },
+    {
+      id: 'seed-link-purchase-safeway-pending',
+      daysAgo: 0,
+      merchant: 'Safeway',
+      amountCents: 1_260,
+      status: 'pending',
+      accountId: null,
+      cardId: SEED_VENTURE_CARD,
+      category: 'FOOD_AND_DRINK_GROCERIES',
     },
     {
       id: 'seed-link-purchase-lunch',
@@ -4518,6 +4766,7 @@ async function writeSeedPurchases(
         date,
         source: 'link',
         status: entry.status,
+        wasPending: entry.status === 'pending',
         needsHome: true,
         accountId: entry.accountId,
         expenseId: null,
@@ -4551,10 +4800,22 @@ async function writeSeedPurchases(
           } satisfies PurchaseSealed,
           encryption,
         ),
+        emailEventId: null,
+        emailWaiting: null,
+        emailWaitUntil: null,
       } satisfies PurchaseDoc);
     }),
   );
   const ruled = await seedRules(context, plan, encryption, today);
+  const done = await seedDoneForYou(context, plan, encryption, today);
+  const alerted = await seedAlerts(context, plan, encryption, today);
+  const emailDocuments = await writeSeedEmail(
+    context,
+    plan,
+    encryption,
+    today,
+    batch,
+  );
   const safewayDate = today - 3 * DAY_MS;
   const removedDate = today - 8 * DAY_MS;
   const changes = [
@@ -4562,6 +4823,16 @@ async function writeSeedPurchases(
       id: 'seed-change-purchase-edited',
       createdAt: safewayDate + 13 * 3_600_000,
       summary: 'Purchase changed: Safeway, amount $54.18 to $64.18.',
+    },
+    {
+      id: 'seed-change-purchase-ruled',
+      createdAt: safewayDate + 9 * 3_600_000,
+      summary: `Purchase sent to Groceries: Trader Joe's, $38.20 on ${formatDateOrdinalUTC(safewayDate)}. By your rule “Trader Joe's goes to Groceries”.`,
+    },
+    {
+      id: 'seed-change-purchase-sent',
+      createdAt: safewayDate + 12 * 3_600_000,
+      summary: `Purchase sent to Groceries: Safeway, $54.18 on ${formatDateOrdinalUTC(safewayDate)}.`,
     },
     {
       id: 'seed-change-purchase-removed',
@@ -4598,7 +4869,862 @@ async function writeSeedPurchases(
     } satisfies ExpenseDoc,
   );
   await batch.commit();
-  return purchases.length + waiting.length + changes.length + 1 + ruled;
+  return (
+    purchases.length +
+    waiting.length +
+    changes.length +
+    1 +
+    ruled +
+    done +
+    alerted +
+    emailDocuments
+  );
+}
+
+/**
+ * Jamie's purchases from email: the forwarding address with a Gmail confirmation Runway couldn't follow (so the Confirm notice shows), four emailed purchases on the Venture X (today's, and two waiting 9 and 10 days for their bank, so Home counts 2, and one from 3 days ago still inside the 5 days), one email of each other outcome (a bank, a store and a not-money sender, each tagged) and a filter. No bank charge of the same amount sits on the Venture X, so none merges.
+ */
+async function writeSeedEmail(
+  context: SeedContext,
+  plan: string,
+  encryption: Parameters<typeof sealJson>[1],
+  today: number,
+  batch: ReturnType<SeedContext['firestore']['batch']>,
+) {
+  const hour = 3_600_000;
+  const expiresAt = (receivedAt: number) =>
+    Timestamp.fromMillis(receivedAt + EMAIL_EVENT_KEEP_DAYS * DAY_MS);
+  batch.set(context.firestore.doc(`${plan}/emailIntake/address`), {
+    id: 'address',
+    token: '3f9a1c7e5b2d48a6906de1f4b7c8a253',
+    createdAt: context.now - 12 * DAY_MS,
+    updatedAt: context.now - DAY_MS,
+    lastReceivedAt: context.now - 2 * hour,
+    confirmAt: context.now - DAY_MS,
+    forwardedAt: null,
+    autoConfirm: 'failed',
+    confirmProvider: 'gmail',
+    sealed: await sealJson(
+      {
+        confirmUrl:
+          'https://mail.google.com/mail/vf-%5BANGjdJ8x2kQ%5D-seeded-confirmation',
+        confirmCode: '123456789',
+      } satisfies EmailIntakeSealed,
+      encryption,
+    ),
+  } satisfies EmailIntakeDoc);
+
+  const purchases: {
+    id: string;
+    eventId: string;
+    daysAgo: number;
+    receivedAt: number;
+    merchant: string;
+    cents: number;
+    subject: string;
+    readBy: 'pattern' | 'ai';
+    isWaitingForHome?: true;
+  }[] = [
+    {
+      id: 'seed-email-purchase-coffee',
+      eventId: 'seed-email-event-coffee',
+      daysAgo: 0,
+      receivedAt: context.now - 2 * hour,
+      merchant: 'Blue Bottle Coffee',
+      cents: 675,
+      subject: 'Transaction alert: $6.75 at Blue Bottle Coffee',
+      readBy: 'pattern',
+    },
+    {
+      id: 'seed-email-purchase-target',
+      eventId: 'seed-email-event-target',
+      daysAgo: 9,
+      receivedAt: today - 9 * DAY_MS + 15 * hour,
+      merchant: 'Target',
+      cents: 4_218,
+      subject: 'A charge of $42.18 on your Venture X',
+      readBy: 'pattern',
+    },
+    {
+      id: 'seed-email-purchase-shell',
+      eventId: 'seed-email-event-shell',
+      daysAgo: 10,
+      receivedAt: today - 10 * DAY_MS + 17 * hour,
+      merchant: 'Shell',
+      cents: 3_840,
+      subject: 'Transaction alert: $38.40 at Shell',
+      readBy: 'ai',
+    },
+    {
+      id: 'seed-email-purchase-trader-joes',
+      eventId: 'seed-email-event-trader-joes',
+      daysAgo: 3,
+      receivedAt: today - 3 * DAY_MS + 16 * hour,
+      merchant: "Trader Joe's",
+      cents: 2_764,
+      subject: 'A charge of $27.64 on your Venture X',
+      readBy: 'pattern',
+      isWaitingForHome: true,
+    },
+    {
+      id: 'seed-email-purchase-amazon-alert',
+      eventId: 'seed-email-event-amazon-alert',
+      daysAgo: 1,
+      receivedAt: today - DAY_MS + 11 * hour,
+      merchant: 'AMAZON MKTPL*AB12C',
+      cents: 5_689,
+      subject: 'A charge of $56.89 on your Venture X',
+      readBy: 'pattern',
+    },
+  ];
+  await Promise.all(
+    purchases.map(async (entry) => {
+      const date = today - entry.daysAgo * DAY_MS;
+      batch.set(context.firestore.doc(`${plan}/purchases/${entry.id}`), {
+        id: entry.id,
+        date,
+        source: 'email',
+        status: null,
+        needsHome: 'isWaitingForHome' in entry,
+        accountId: null,
+        dedupeKey: null,
+        expenseId: null,
+        emailEventId: entry.eventId,
+        emailWaiting: true,
+        emailWaitUntil: null,
+        wasPending: null,
+        createdAt: entry.receivedAt,
+        updatedAt: entry.receivedAt,
+        sealed: await sealJson(
+          {
+            amountCents: entry.cents,
+            merchant: entry.merchant,
+            label: null,
+            note: null,
+            lines: [{ envelopeId: null, cents: entry.cents, via: 'free' }],
+            refundOfId: null,
+            paidByCardId: SEED_VENTURE_CARD,
+            link: null,
+            receiptText: null,
+            costRef: null,
+            notSameAs: null,
+            incomeDayId: null,
+            assignedBy: null,
+            pairedWithId: null,
+            pairKind: null,
+            cardPaymentMoveId: null,
+            tickedDayKey: null,
+            category: null,
+            ruleId: null,
+          } satisfies PurchaseSealed,
+          encryption,
+        ),
+      } satisfies PurchaseDoc);
+    }),
+  );
+
+  // An order a cancellation already came off, and a refund the app ties on its own at load.
+  const storeBase = {
+    status: null,
+    accountId: null,
+    dedupeKey: null,
+    expenseId: null,
+    emailWaiting: false,
+    emailWaitUntil: null,
+    wasPending: null,
+  } as const;
+  const storeSealed = {
+    label: null,
+    note: null,
+    paidByCardId: SEED_VENTURE_CARD,
+    link: null,
+    receiptText: null,
+    costRef: null,
+    notSameAs: null,
+    incomeDayId: null,
+    pairedWithId: null,
+    pairKind: null,
+    cardPaymentMoveId: null,
+    tickedDayKey: null,
+    category: null,
+    ruleId: null,
+  } as const;
+  const orderOn = today - 6 * DAY_MS;
+  batch.set(
+    context.firestore.doc(`${plan}/purchases/seed-store-order-walmart`),
+    {
+      ...storeBase,
+      id: 'seed-store-order-walmart',
+      date: orderOn,
+      source: 'email',
+      needsHome: false,
+      emailEventId: 'seed-email-event-walmart-order',
+
+      createdAt: orderOn + 10 * hour,
+      updatedAt: orderOn + 30 * hour,
+      sealed: await sealJson(
+        {
+          ...storeSealed,
+          amountCents: 7_440,
+          merchant: 'Walmart',
+          lines: [
+            {
+              envelopeId: 'seed-envelope-groceries',
+              cents: 7_440,
+              via: 'chosen',
+            },
+          ],
+          refundOfId: null,
+          assignedBy: 'person',
+          storeEmail: {
+            kind: 'order',
+            orderNumber: '2000131-55180',
+            isWholeOrder: false,
+            merchant: 'Walmart',
+          },
+          orderLog: [
+            {
+              kind: 'cancel',
+              cents: 1_200,
+              on: orderOn + DAY_MS,
+              emailEventId: 'seed-email-event-walmart-cancel',
+              purchaseId: null,
+              undoneAt: null,
+            },
+          ],
+        } satisfies PurchaseSealed,
+        encryption,
+      ),
+    } satisfies PurchaseDoc,
+  );
+  batch.set(
+    context.firestore.doc(`${plan}/purchases/seed-store-refund-walmart`),
+    {
+      ...storeBase,
+      id: 'seed-store-refund-walmart',
+      date: today - DAY_MS,
+      source: 'email',
+      needsHome: true,
+      emailEventId: 'seed-email-event-walmart-refund',
+      emailWaiting: false,
+      emailWaitUntil: null,
+      wasPending: null,
+      createdAt: today - DAY_MS + 9 * hour,
+      updatedAt: today - DAY_MS + 9 * hour,
+      sealed: await sealJson(
+        {
+          ...storeSealed,
+          amountCents: -1_850,
+          merchant: 'Walmart',
+          lines: [],
+          refundOfId: null,
+          assignedBy: null,
+          storeEmail: {
+            kind: 'refund',
+            orderNumber: '2000131-55180',
+            isWholeOrder: false,
+            merchant: 'Walmart',
+          },
+          orderLog: null,
+        } satisfies PurchaseSealed,
+        encryption,
+      ),
+    } satisfies PurchaseDoc,
+  );
+
+  // A store's order that names no card, which the app joins at load with the bank's alert for the same amount two days later.
+  const amazonOn = today - 3 * DAY_MS;
+  batch.set(
+    context.firestore.doc(`${plan}/purchases/seed-store-order-amazon`),
+    {
+      ...storeBase,
+      id: 'seed-store-order-amazon',
+      date: amazonOn,
+      source: 'email',
+      needsHome: true,
+      emailEventId: 'seed-email-event-amazon-order',
+      emailWaiting: true,
+      emailWaitUntil: null,
+      createdAt: amazonOn + 14 * hour,
+      updatedAt: amazonOn + 14 * hour,
+      sealed: await sealJson(
+        {
+          ...storeSealed,
+          paidByCardId: null,
+          amountCents: 5_689,
+          merchant: 'Amazon',
+          lines: [{ envelopeId: null, cents: 5_689, via: 'free' }],
+          refundOfId: null,
+          assignedBy: null,
+          storeEmail: {
+            kind: 'order',
+            orderNumber: '114-2213',
+            isWholeOrder: false,
+            merchant: 'Amazon',
+          },
+          orderLog: null,
+        } satisfies PurchaseSealed,
+        encryption,
+      ),
+    } satisfies PurchaseDoc,
+  );
+
+  const readEmail = (
+    text: string,
+    found: { amountCents: number | null; merchant: string | null } = {
+      amountCents: null,
+      merchant: null,
+    },
+    keeps: 'all' | 'excerpt' | 'none' = 'all',
+  ) => {
+    const readText = readableBody(text);
+    return {
+      snippet: keeps === 'none' ? '' : excerptOf(readText, found),
+      bodyText: keeps === 'all' ? readText : null,
+    };
+  };
+  const cluttered = (alert: string, brand: string, bank: string) =>
+    [
+      'View this email in your browser',
+      `[${brand} logo]`,
+      brand,
+      '',
+      'Account alert',
+      '',
+      alert,
+      '',
+      `Questions? Visit ${bank}/help or call the number on the back of your card.`,
+      `https://www.${bank}/alerts/manage?cid=8c1f2b7e&utm_source=alert&utm_medium=email&utm_campaign=txn-2026`,
+      '',
+      `Manage alerts | Privacy | Security`,
+      `${brand}, Member FDIC. Equal Housing Lender. This message was sent to you because you chose to receive account alerts. Please do not reply to this email.`,
+      '',
+      `Unsubscribe from alerts https://www.${bank}/unsub?t=9f3a77c0d1`,
+    ].join('\n');
+  const purchaseBody = (
+    entry: { cents: number; merchant: string },
+    index: number,
+  ) => {
+    const amount = formatCents(entry.cents);
+    const templates = [
+      `A purchase of ${amount} was made at ${entry.merchant} with your Venture X card ending in 4821.\n\nView your activity at https://www.capitalone.com/activity`,
+      cluttered(
+        `You made a ${amount} transaction with ${entry.merchant}.\nVenture X card ending in 4821`,
+        'Capital One',
+        'capitalone.com',
+      ),
+      `Hi Jamie,\n\nHeads up: your Venture X card ending in 4821 was charged ${amount} at ${entry.merchant}.\n\nThanks,\nCapital One`,
+      cluttered(
+        `Transaction alert\nMerchant: ${entry.merchant}\nAmount: ${amount}\nCard ending in 4821`,
+        'Capital One',
+        'capitalone.com',
+      ),
+    ];
+    return templates[index % templates.length];
+  };
+  const events: (Pick<
+    EmailEventDoc,
+    'id' | 'receivedAt' | 'outcome' | 'senderKind'
+  > & {
+    purchaseId: string | null;
+    sealed: Omit<EmailEventSealed, 'senderLogo' | 'senderCompany'> &
+      Partial<Pick<EmailEventSealed, 'senderLogo' | 'senderCompany'>>;
+  })[] = [
+    ...purchases.map((entry, index) => ({
+      id: entry.eventId,
+      receivedAt: entry.receivedAt,
+      outcome: 'purchase' as const,
+      senderKind: 'bank' as const,
+      purchaseId: entry.id,
+      sealed: {
+        from: 'alerts@capitalone.com',
+        subject: entry.subject,
+        subjectTemplate: entry.subject
+          .toLowerCase()
+          .replace(/\$\d[\d,]*\.\d{2}/, '{amount}'),
+        ...readEmail(purchaseBody(entry, index), {
+          amountCents: entry.cents,
+          merchant: entry.merchant,
+        }),
+        readBy: entry.readBy,
+        senderCompany: 'Capital One',
+      },
+    })),
+    {
+      id: 'seed-email-event-amazon-order',
+      receivedAt: amazonOn + 14 * hour,
+      outcome: 'purchase',
+      senderKind: 'store',
+      purchaseId: 'seed-store-order-amazon',
+      sealed: {
+        from: 'auto-confirm@amazon.com',
+        subject: 'Your Amazon.com order #114-2213',
+        subjectTemplate: 'your amazon.com order #{order}',
+        ...readEmail(
+          'Thanks for your order. Order #114-2213\nOrder total: $56.89\n\nWe’ll send a confirmation when your item ships.',
+          { amountCents: 5_689, merchant: 'Amazon' },
+        ),
+        readBy: 'ai',
+        senderCompany: 'Amazon',
+      },
+    },
+    {
+      id: 'seed-email-event-deposit',
+      receivedAt: context.now - 5 * hour,
+      outcome: 'notPurchase',
+      senderKind: 'bank',
+      purchaseId: null,
+      sealed: {
+        from: 'alerts@capitalone.com',
+        subject: 'A payment was received on your Venture X',
+        subjectTemplate: 'a payment was received on your venture x',
+        ...readEmail(
+          'Thanks, we got your payment of $480.00 on your Venture X card ending in 4821.',
+        ),
+        readBy: 'ai',
+        senderCompany: 'Capital One',
+      },
+    },
+    {
+      id: 'seed-email-event-store-order',
+      receivedAt: context.now - 8 * hour,
+      outcome: 'notPurchase',
+      senderKind: 'store',
+      purchaseId: null,
+      sealed: {
+        from: 'orders@target.com',
+        subject: 'Your Target order has shipped',
+        subjectTemplate: 'your target order has shipped',
+        ...readEmail(
+          'Good news, your order is on its way. Track your package at https://www.target.com/orders',
+        ),
+        readBy: 'ai',
+        senderLogo: SEED_LOGO_PURPLE,
+        senderCompany: 'Target',
+      },
+    },
+    {
+      id: 'seed-email-event-amazon-order',
+      receivedAt: context.now - 10 * hour,
+      outcome: 'notPurchase',
+      senderKind: 'store',
+      purchaseId: null,
+      sealed: {
+        from: 'Amazon.com <auto-confirm@amazon.com>',
+        subject: 'Ordered: 1 item',
+        subjectTemplate: 'ordered: 1 item',
+        ...readEmail(
+          'Thanks for your order, Jamie!\nOrdered 1 item: Wireless Headphones\nArriving Tuesday\nOrder total $142.01\nView or manage order',
+        ),
+        readBy: 'ai',
+        senderCompany: 'Amazon',
+      },
+    },
+    {
+      id: 'seed-email-event-forwarded-receipt',
+      receivedAt: context.now - 12 * hour,
+      outcome: 'purchase',
+      senderKind: 'store',
+      purchaseId: null,
+      sealed: {
+        from: 'Target <orders@target.com>',
+        subject: 'Fwd: Your Target receipt for $23.18',
+        subjectTemplate: 'your target receipt for {amount}',
+        ...readEmail(
+          'Thanks for shopping at Target. Your total was $23.18, paid with your Venture X card ending in 4821.',
+          { amountCents: 2_318, merchant: 'Target' },
+        ),
+        readBy: 'ai',
+        senderLogo: SEED_LOGO_PURPLE,
+        senderCompany: 'Target',
+      },
+    },
+    {
+      id: 'seed-email-event-filtered',
+      receivedAt: context.now - DAY_MS - 3 * hour,
+      outcome: 'filtered',
+      senderKind: 'other',
+      purchaseId: null,
+      sealed: {
+        from: 'marketing@chase.com',
+        subject: 'Your card could earn 5x points this season',
+        subjectTemplate: 'your card could earn 5x points this season',
+        ...readEmail(
+          cluttered(
+            'Activate your quarterly bonus categories and earn more on gas, groceries and dining.',
+            'Chase',
+            'chase.com',
+          ),
+          undefined,
+          'excerpt',
+        ),
+        readBy: null,
+      },
+    },
+    {
+      id: 'seed-email-event-confirm',
+      receivedAt: context.now - DAY_MS,
+      outcome: 'confirm',
+      senderKind: null,
+      purchaseId: null,
+      sealed: {
+        from: 'forwarding-noreply@google.com',
+        subject:
+          'Gmail Forwarding Confirmation - Receive Mail from jamie@example.com',
+        subjectTemplate:
+          'gmail forwarding confirmation - receive mail from jamie@example.com',
+        ...readEmail(
+          'jamie@example.com has requested to automatically forward mail to your email address. Confirmation code: 123456789\n\nTo allow this, open https://mail-settings.google.com/mail/vf-abc123',
+          undefined,
+          'none',
+        ),
+        readBy: null,
+      },
+    },
+    {
+      id: 'seed-email-event-unread',
+      receivedAt: context.now - 3 * DAY_MS,
+      outcome: 'unread',
+      senderKind: 'other',
+      purchaseId: null,
+      sealed: {
+        from: 'statements@discover.com',
+        subject: 'Your Discover statement is ready',
+        subjectTemplate: 'your discover statement is ready',
+        ...readEmail(
+          'Your latest statement is now available. Sign in to view it.',
+          undefined,
+          'excerpt',
+        ),
+        readBy: null,
+      },
+    },
+  ];
+  await Promise.all(
+    events.map(async (entry) => {
+      batch.set(context.firestore.doc(`${plan}/emailEvents/${entry.id}`), {
+        id: entry.id,
+        receivedAt: entry.receivedAt,
+        savedAt: entry.receivedAt + 6_000,
+        addedByPersonAt: null,
+        purchaseRemovedAt: null,
+        outcome: entry.outcome,
+        senderKind: entry.senderKind,
+        purchaseId: entry.purchaseId,
+        expiresAt: expiresAt(entry.receivedAt),
+        sealed: await sealJson(
+          {
+            senderLogo: null,
+            senderCompany: null,
+            ...entry.sealed,
+          } satisfies EmailEventSealed,
+          encryption,
+        ),
+      });
+    }),
+  );
+
+  // The shared shop list, as a bank sync leaves it, so an email's shop meets the same name and logo.
+  const amazonKey = toMerchantKey('Amazon');
+  if (amazonKey !== null) {
+    batch.set(
+      context.firestore.doc(
+        `${MERCHANT_NAMES_PATH}/${merchantDocId(amazonKey)}`,
+      ),
+      {
+        name: 'Amazon',
+        logo: 'https://plaid-merchant-logos.plaid.com/amazon_68.png',
+        category: 'GENERAL_MERCHANDISE_ONLINE_MARKETPLACES',
+        seenAt: context.now,
+      },
+    );
+  }
+
+  const filterId = 'seed-email-filter-chase-marketing';
+  batch.set(context.firestore.doc(`${plan}/emailFilters/${filterId}`), {
+    id: filterId,
+    createdAt: context.now - 4 * DAY_MS,
+    sealed: await sealJson(
+      {
+        fromAddress: 'marketing@chase.com',
+        subjectTemplate: null,
+        subjectContains: [],
+        bodyContains: [],
+      } satisfies EmailFilterSealed,
+      encryption,
+    ),
+  } satisfies EmailFilterDoc);
+  return 1 + purchases.length + 1 + events.length + 1;
+}
+
+/** Jamie's Done for you, one entry per kind a row can show, including one written before subjects were kept. */
+async function seedDoneForYou(
+  context: SeedContext,
+  plan: string,
+  encryption: Parameters<typeof sealJson>[1],
+  today: number,
+): Promise<number> {
+  const kept = await context.firestore.collection(`${plan}/doneForYou`).get();
+  await Promise.all(kept.docs.map((entry) => entry.ref.delete()));
+  const now = context.now;
+  const minutes = (count: number) => now - count * 60_000;
+  const placedAt = today - 4 * DAY_MS + 12 * 3_600_000;
+  const placed: OpenPurchase = {
+    id: 'seed-link-purchase-ruled',
+    date: today - 4 * DAY_MS,
+    source: 'link',
+    status: 'posted',
+    wasPending: false,
+    needsHome: false,
+    accountId: null,
+    expenseId: null,
+    emailEventId: null,
+    emailWaiting: null,
+    emailWaitUntil: null,
+    createdAt: placedAt,
+    updatedAt: placedAt,
+    amountCents: 4_725,
+    merchant: 'Safeway',
+    category: 'FOOD_AND_DRINK_GROCERIES',
+    ruleId: 'seed-rule-safeway',
+    label: null,
+    note: null,
+    lines: [
+      { envelopeId: 'seed-envelope-groceries', cents: 4_725, via: 'chosen' },
+    ],
+    refundOfId: null,
+    paidByCardId: SEED_VENTURE_CARD,
+    link: null,
+    receiptText: null,
+    costRef: null,
+    notSameAs: null,
+    incomeDayId: null,
+    assignedBy: 'auto',
+    pairedWithId: null,
+    pairKind: null,
+    cardPaymentMoveId: null,
+    tickedDayKey: null,
+  };
+  const entries: {
+    id: string;
+    kind: DoneForYouKind;
+    createdAt: number;
+    undoneAt: number | null;
+    sealed: DoneForYouSealed;
+  }[] = [
+    {
+      id: 'seed-done-rule',
+      kind: 'rule',
+      createdAt: minutes(12),
+      undoneAt: null,
+      sealed: {
+        title: DONE_FOR_YOU_WORDS.ruleSent('Safeway', 'Groceries'),
+        detail: null,
+        why: 'Your rule, Safeway goes to Groceries',
+        undo: { kind: 'rule', placed },
+        subject: toSubject({
+          purchaseId: placed.id,
+          merchant: 'Safeway',
+          amountCents: 4_725,
+          ruleId: 'seed-rule-safeway',
+          itemId: 'seed-envelope-groceries',
+          toName: 'Groceries',
+          toEmoji: '🛒',
+        }),
+      },
+    },
+    {
+      id: 'seed-done-rule-undone',
+      kind: 'rule',
+      createdAt: minutes(40),
+      undoneAt: minutes(5),
+      sealed: {
+        title: DONE_FOR_YOU_WORDS.ruleSent('Sprouts', 'Everyday spending'),
+        detail: null,
+        why: 'Your rule, everything on the Discover goes to Everyday spending',
+        undo: null,
+        subject: toSubject({
+          purchaseId: 'seed-link-purchase-sprouts-1',
+          merchant: 'Sprouts',
+          amountCents: 3_180,
+          ruleId: 'seed-rule-discover',
+          toName: 'Everyday spending',
+          toEmoji: '💰',
+        }),
+      },
+    },
+    {
+      id: 'seed-done-merge',
+      kind: 'merge',
+      createdAt: minutes(150),
+      undoneAt: null,
+      sealed: {
+        title: NEEDS_HOME_WORDS.matchedOne('Target'),
+        detail: NEEDS_HOME_WORDS.matchedOneSub,
+        why: null,
+        undo: null,
+        subject: toSubject({
+          purchaseId: 'seed-purchase-target',
+          merchant: 'Target',
+          merchantLogo:
+            'https://plaid-merchant-logos.plaid.com/target_1100.png',
+          amountCents: 4_500,
+          itemId: 'seed-envelope-everyday',
+          toName: 'Everyday spending',
+          toEmoji: '💰',
+        }),
+      },
+    },
+    {
+      id: 'seed-done-automark',
+      kind: 'autoMark',
+      createdAt: now - 20 * 3_600_000,
+      undoneAt: null,
+      sealed: {
+        title: DONE_FOR_YOU_WORDS.autoMarked('Cloud storage'),
+        detail: null,
+        why: 'It is on autopay.',
+        undo: null,
+        subject: toSubject({
+          billId: 'seed-bill-jamie-cloud',
+          toName: 'Cloud storage',
+          toEmoji: '☁️',
+        }),
+      },
+    },
+    {
+      id: 'seed-done-pair',
+      kind: 'pair',
+      createdAt: now - 26 * 3_600_000,
+      undoneAt: null,
+      sealed: {
+        title: 'Moved $250.00 from Checking A to Checking B',
+        detail: DONE_FOR_YOU_WORDS.moved,
+        why: null,
+        undo: null,
+        subject: toSubject({
+          amountCents: 25_000,
+          fromName: 'Checking A',
+          toName: 'Checking B',
+        }),
+      },
+    },
+    {
+      id: 'seed-done-ended',
+      kind: 'ended',
+      createdAt: now - 50 * 3_600_000,
+      undoneAt: null,
+      sealed: {
+        title: DONE_FOR_YOU_WORDS.ended('Concert tickets'),
+        detail: null,
+        why: DONE_FOR_YOU_WORDS.endedWhy,
+        undo: null,
+        subject: toSubject({
+          itemId: 'seed-goal-concert',
+          toName: 'Concert tickets',
+          toEmoji: '🎟️',
+        }),
+      },
+    },
+    {
+      id: 'seed-done-history',
+      kind: 'history',
+      createdAt: now - 4 * DAY_MS,
+      undoneAt: null,
+      sealed: {
+        title: NEEDS_HOME_WORDS.historyMany(3),
+        detail: NEEDS_HOME_WORDS.historySub,
+        why: null,
+        undo: null,
+        subject: null,
+      },
+    },
+  ];
+  const batch = context.firestore.batch();
+  await Promise.all(
+    entries.map(async ({ sealed, ...entry }) => {
+      batch.set(context.firestore.doc(`${plan}/doneForYou/${entry.id}`), {
+        ...entry,
+        sealed: await sealJson(sealed, encryption),
+      } satisfies DoneForYouDoc);
+    }),
+  );
+  await batch.commit();
+  return entries.length;
+}
+
+/**
+ * Jamie's alerts, sealed like the app seals them: Free to Spend below $300, and Groceries (which gets a set amount) at half left and when it runs out. The half-left alert last went off two days ago. Alerts from an earlier run go first.
+ */
+async function seedAlerts(
+  context: SeedContext,
+  plan: string,
+  encryption: Parameters<typeof sealJson>[1],
+  today: number,
+): Promise<number> {
+  const [kept, keptStates] = await Promise.all([
+    context.firestore.collection(`${plan}/alerts`).get(),
+    context.firestore.collection(`${plan}/alertStates`).get(),
+  ]);
+  await Promise.all(
+    [...kept.docs, ...keptStates.docs].map((entry) => entry.ref.delete()),
+  );
+  const createdAt = today - 10 * DAY_MS;
+  const groceries = {
+    kind: 'envelope' as const,
+    itemId: 'seed-envelope-groceries',
+  };
+  const alerts: { id: string; payload: AlertSealed }[] = [
+    {
+      id: 'seed-alert-free',
+      payload: {
+        target: { kind: 'freeToSpend' },
+        line: { kind: 'cents', cents: 30_000 },
+        isNamed: false,
+      },
+    },
+    {
+      id: 'seed-alert-groceries-half',
+      payload: {
+        target: groceries,
+        line: { kind: 'share', bps: 5_000 },
+        isNamed: true,
+      },
+    },
+    {
+      id: 'seed-alert-groceries-out',
+      payload: {
+        target: groceries,
+        line: { kind: 'cents', cents: 0 },
+        isNamed: false,
+      },
+    },
+  ];
+  const batch = context.firestore.batch();
+  await Promise.all(
+    alerts.map(async ({ id, payload }, index) => {
+      batch.set(context.firestore.doc(`${plan}/alerts/${id}`), {
+        id,
+        createdAt: createdAt + index,
+        updatedAt: createdAt + index,
+        sealed: await sealJson(payload, encryption),
+      } satisfies AlertDoc);
+    }),
+  );
+  batch.set(
+    context.firestore.doc(`${plan}/alertStates/seed-alert-groceries-half`),
+    {
+      id: 'seed-alert-groceries-half',
+      alertUpdatedAt: createdAt + 1,
+      lineFrom: null,
+      isBelow: false,
+      lastFiredAt: context.now - 2 * DAY_MS,
+      heldSince: null,
+      updatedAt: context.now - 2 * DAY_MS,
+    } satisfies AlertStateDoc,
+  );
+  await batch.commit();
+  return alerts.length + 1;
 }
 
 /**
@@ -4686,6 +5812,7 @@ async function seedRules(
       date,
       source: 'link',
       status: 'posted',
+      wasPending: false,
       needsHome: false,
       accountId: null,
       expenseId: null,
@@ -4722,6 +5849,9 @@ async function seedRules(
         } satisfies PurchaseSealed,
         encryption,
       ),
+      emailEventId: null,
+      emailWaiting: null,
+      emailWaitUntil: null,
     } satisfies PurchaseDoc,
   );
   await Promise.all(
@@ -4734,6 +5864,7 @@ async function seedRules(
         date: at,
         source: 'link',
         status: 'posted',
+        wasPending: false,
         needsHome: false,
         accountId: null,
         expenseId: null,
@@ -4770,9 +5901,57 @@ async function seedRules(
           } satisfies PurchaseSealed,
           encryption,
         ),
+        emailEventId: null,
+        emailWaiting: null,
+        emailWaitUntil: null,
       } satisfies PurchaseDoc);
     }),
   );
+  const handId = 'seed-link-purchase-safeway-hand';
+  const handDate = today - 2 * DAY_MS;
+  const handAt = handDate + 12 * 3_600_000;
+  batch.set(context.firestore.doc(`${plan}/purchases/${handId}`), {
+    id: handId,
+    date: handDate,
+    source: 'link',
+    status: 'posted',
+    needsHome: false,
+    accountId: null,
+    expenseId: null,
+    dedupeKey: `${handId}-dedupe`,
+    createdAt: handAt,
+    updatedAt: handAt,
+    sealed: await sealJson(
+      {
+        amountCents: 2_260,
+        merchant: 'Safeway',
+        category: 'FOOD_AND_DRINK_GROCERIES',
+        ruleId: null,
+        label: null,
+        note: null,
+        lines: [
+          { envelopeId: 'seed-envelope-everyday', cents: 2_260, via: 'chosen' },
+        ],
+        refundOfId: null,
+        paidByCardId: SEED_VENTURE_CARD,
+        link: null,
+        receiptText: null,
+        costRef: null,
+        notSameAs: null,
+        incomeDayId: null,
+        assignedBy: 'person',
+        pairedWithId: null,
+        pairKind: null,
+        cardPaymentMoveId: null,
+        tickedDayKey: null,
+      } satisfies PurchaseSealed,
+      encryption,
+    ),
+    emailEventId: null,
+    emailWaiting: null,
+    emailWaitUntil: null,
+    wasPending: false,
+  } satisfies PurchaseDoc);
   const twice: {
     id: string;
     source: 'link' | 'manual';
@@ -4785,14 +5964,14 @@ async function seedRules(
       source: 'link',
       daysAgo: 16,
       amountCents: 6_210,
-      merchant: 'Trader Joe’s',
+      merchant: "Trader Joe's",
     },
     {
       id: 'seed-typed-before-link',
       source: 'manual',
       daysAgo: 17,
       amountCents: 5_400,
-      merchant: 'Trader Joe’s',
+      merchant: "Trader Joe's",
     },
   ];
   await Promise.all(
@@ -4844,11 +6023,15 @@ async function seedRules(
           } satisfies PurchaseSealed,
           encryption,
         ),
+        emailEventId: null,
+        emailWaiting: null,
+        emailWaitUntil: null,
+        wasPending: null,
       } satisfies PurchaseDoc);
     }),
   );
   await batch.commit();
-  return rules.length + 4 + twice.length;
+  return rules.length + 5 + twice.length;
 }
 
 /**
