@@ -20,6 +20,8 @@ interface CoverShortfallSheetProps {
   isMany?: boolean;
   /** Already sent there by a rule, so the sheet says it went over rather than that it would. */
   isPlaced?: boolean;
+  /** Leaves out "Let it go over", for an event whose balance below zero already counts as zero, so going over and taking from Free to Spend are the same thing. */
+  isGoOverHidden?: boolean;
   isBusy: boolean;
   error: string | null;
   onChoose: (choice: CoverChoice) => void;
@@ -33,6 +35,7 @@ function CoverShortfallSheet({
   shortCents,
   isMany = false,
   isPlaced = false,
+  isGoOverHidden = false,
   isBusy,
   error,
   onChoose,
@@ -101,19 +104,23 @@ function CoverShortfallSheet({
             subtitle={mask(
               leftCents < 0
                 ? COVER_WORDS.moveInSubOver(name, formatCents(-leftCents))
-                : COVER_WORDS.moveInSub,
+                : isGoOverHidden
+                  ? COVER_WORDS.moveInSubItem(name)
+                  : COVER_WORDS.moveInSub,
             )}
             isDisabled={isBusy}
             onClick={() => onChoose('moveIn')}
           />
         </ActionGroup>
-        <ActionRow
-          icon={<TriangleAlert />}
-          label={mask(getOverLabel())}
-          subtitle={COVER_WORDS.goOverSub}
-          isDisabled={isBusy}
-          onClick={() => onChoose('goOver')}
-        />
+        {!isGoOverHidden && (
+          <ActionRow
+            icon={<TriangleAlert />}
+            label={mask(getOverLabel())}
+            subtitle={COVER_WORDS.goOverSub}
+            isDisabled={isBusy}
+            onClick={() => onChoose('goOver')}
+          />
+        )}
         {error && (
           <p className='text-destructive text-sm' role='alert'>
             {error}
