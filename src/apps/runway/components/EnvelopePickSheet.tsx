@@ -39,7 +39,7 @@ interface EnvelopePickSheetProps {
   onClose: () => void;
 }
 
-/** Every envelope, searchable once the list is long, each one tap from being picked. */
+/** Every envelope (and, when asked, every open Horizon event) in one scrolling list under a pinned search, each one tap from being picked. */
 function EnvelopePickSheet({
   subtitle,
   effectOf,
@@ -76,7 +76,11 @@ function EnvelopePickSheet({
           <SearchInput
             value={query}
             onChange={setQuery}
-            placeholder={NEEDS_HOME_WORDS.bulkSearch}
+            placeholder={
+              horizon && horizons.length > 0
+                ? NEEDS_HOME_WORDS.bulkSearchAll
+                : NEEDS_HOME_WORDS.bulkSearch
+            }
           />
         )}
         {envelopes.length === 0 && !horizon ? (
@@ -87,59 +91,68 @@ function EnvelopePickSheet({
           <p className='text-muted-foreground text-sm'>
             {NEEDS_HOME_WORDS.bulkNoMatch}
           </p>
-        ) : shown.length > 0 ? (
-          <ul className='border-border divide-border bg-card max-h-[max(9rem,calc(92dvh-29rem))] divide-y overflow-y-auto rounded-2xl border'>
-            {shown.map(({ item }) => {
-              const name = looks.get(item.id)?.name ?? item.id;
-              const effect = effectOf ? effectOf(item.id) : null;
-              const lead = effect ? describePickEffect(effect) : null;
-              return (
-                <ItemRow
-                  key={item.id}
-                  name={name}
-                  emoji={looks.get(item.id)?.emoji ?? null}
-                  detailLead={lead}
-                  detail={
-                    effect && !isHidden
-                      ? describeRunsOut(
-                          effect.spillTo,
-                          (id) => looks.get(id)?.name ?? 'An envelope',
-                        )
-                      : null
-                  }
-                  isPrivate={lead !== null}
-                  ariaLabel={lead ? `${name}, ${lead.text}` : name}
-                  hiddenAriaLabel={name}
-                  isAction
-                  onOpen={() => onPick(item.id)}
-                />
-              );
-            })}
-          </ul>
-        ) : null}
-        {horizon && shownHorizons.length > 0 && (
-          <>
-            <SectionDivider label={HORIZON_WORDS.title} />
-            <ul className='border-border divide-border bg-card divide-y rounded-2xl border'>
-              {shownHorizons.map(({ item, version }) => {
-                const name = version.payload.name;
-                const lead = describePickEffect(horizon.effectOf(item.id));
-                return (
-                  <ItemRow
-                    key={item.id}
-                    name={name}
-                    emoji={looks.get(item.id)?.emoji ?? null}
-                    detailLead={lead}
-                    isPrivate
-                    ariaLabel={`${name}, ${lead.text}`}
-                    hiddenAriaLabel={name}
-                    isAction
-                    onOpen={() => horizon.onPick(item.id)}
-                  />
-                );
-              })}
-            </ul>
-          </>
+        ) : (
+          <div className='-mx-1 max-h-[max(14rem,calc(92dvh-15rem))] space-y-3 overflow-y-auto px-1 pb-1'>
+            {shown.length > 0 && (
+              <>
+                {shownHorizons.length > 0 && (
+                  <SectionDivider label={NEEDS_HOME_WORDS.bulkEnvelopes} />
+                )}
+                <ul className='border-border divide-border bg-card divide-y rounded-2xl border'>
+                  {shown.map(({ item }) => {
+                    const name = looks.get(item.id)?.name ?? item.id;
+                    const effect = effectOf ? effectOf(item.id) : null;
+                    const lead = effect ? describePickEffect(effect) : null;
+                    return (
+                      <ItemRow
+                        key={item.id}
+                        name={name}
+                        emoji={looks.get(item.id)?.emoji ?? null}
+                        detailLead={lead}
+                        detail={
+                          effect && !isHidden
+                            ? describeRunsOut(
+                                effect.spillTo,
+                                (id) => looks.get(id)?.name ?? 'An envelope',
+                              )
+                            : null
+                        }
+                        isPrivate={lead !== null}
+                        ariaLabel={lead ? `${name}, ${lead.text}` : name}
+                        hiddenAriaLabel={name}
+                        isAction
+                        onOpen={() => onPick(item.id)}
+                      />
+                    );
+                  })}
+                </ul>
+              </>
+            )}
+            {horizon && shownHorizons.length > 0 && (
+              <>
+                <SectionDivider label={HORIZON_WORDS.title} />
+                <ul className='border-border divide-border bg-card divide-y rounded-2xl border'>
+                  {shownHorizons.map(({ item, version }) => {
+                    const name = version.payload.name;
+                    const lead = describePickEffect(horizon.effectOf(item.id));
+                    return (
+                      <ItemRow
+                        key={item.id}
+                        name={name}
+                        emoji={looks.get(item.id)?.emoji ?? null}
+                        detailLead={lead}
+                        isPrivate
+                        ariaLabel={`${name}, ${lead.text}`}
+                        hiddenAriaLabel={name}
+                        isAction
+                        onOpen={() => horizon.onPick(item.id)}
+                      />
+                    );
+                  })}
+                </ul>
+              </>
+            )}
+          </div>
         )}
       </div>
     </FormSheet>

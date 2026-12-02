@@ -1,3 +1,5 @@
+import PutOffRow from '@apps/runway/components/PutOffRow';
+import { canPutOff } from '@apps/runway/utils/putOff';
 import { useRef, useState, type ReactNode } from 'react';
 import {
   Archive,
@@ -1643,6 +1645,14 @@ function ItemSheet({
       )}
       <ActionTiles tiles={tiles} />
       <ActionGroup>
+        {hasBillRow && payment && !paid.isPaid && canPutOff(payment, today) && (
+          <PutOffRow
+            billId={itemId}
+            name={payload.name}
+            dueOn={payment.dueOn}
+            today={today}
+          />
+        )}
         {itemKind === 'bill' && check?.kind === 'amount' && (
           <ActionRow
             isGrouped

@@ -1323,6 +1323,25 @@ async function writeSeedLifecycle(
       payload: envelope('Pottery class', '🏺', 2_500, 10),
       archivedAt: today - 5 * DAY_MS,
     },
+    {
+      id: 'seed-envelope-dog-walker',
+      kind: 'envelope',
+      payload: envelope('Dog walker', '🐕', 6_000, 11),
+      startsOn: today + 60 * DAY_MS,
+    },
+    {
+      id: 'seed-goal-new-laptop',
+      kind: 'goal',
+      payload: {
+        ...pausedGoal,
+        name: 'New laptop',
+        emoji: '💻',
+        orderIndex: 6,
+        targetCents: 150_000,
+        state: 'active',
+      } satisfies GoalSealed,
+      startsOn: today + 60 * DAY_MS,
+    },
   ] as const;
 
   const sealed = await Promise.all(
@@ -1380,7 +1399,11 @@ async function writeSeedLifecycle(
     const createdAt = addedAt + index * 1000;
     const changeId = `seed-change-${entry.id}`;
     const startsOn =
-      entry.id === 'seed-bill-old-phone' ? today - 90 * DAY_MS : today;
+      'startsOn' in entry
+        ? entry.startsOn
+        : entry.id === 'seed-bill-old-phone'
+          ? today - 90 * DAY_MS
+          : today;
     batch.set(context.firestore.doc(`${plan}/items/${entry.id}`), {
       ...header(entry.id, entry.kind, null, createdAt),
       endedAt: 'endedAt' in entry ? entry.endedAt : null,

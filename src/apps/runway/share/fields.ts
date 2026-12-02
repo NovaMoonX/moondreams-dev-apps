@@ -80,6 +80,7 @@ import type {
   AlertDoc,
   AlertSealed,
   AlertStateDoc,
+  BillReminderDoc,
   DoneForYouDoc,
   FiguresSnapshotDoc,
   DoneForYouSealed,
@@ -889,6 +890,15 @@ const ALERT_STATE_DOC_FIELDS = {
   updatedAt: 'notUseful',
 } satisfies Record<keyof AlertStateDoc, ShareDecision>;
 
+const BILL_REMINDER_DOC_FIELDS = {
+  id: 'notUseful',
+  billId: 'notUseful',
+  dueOn: 'notUseful',
+  remindOn: 'notUseful',
+  createdAt: 'notUseful',
+  updatedAt: 'notUseful',
+} satisfies Record<keyof BillReminderDoc, ShareDecision>;
+
 const DONE_FOR_YOU_SEALED_FIELDS = {
   title: 'notUseful',
   detail: 'notUseful',
@@ -1020,6 +1030,7 @@ export const SHARE_FIELDS = {
   AlertDoc: ALERT_DOC_FIELDS,
   AlertSealed: ALERT_SEALED_FIELDS,
   AlertStateDoc: ALERT_STATE_DOC_FIELDS,
+  BillReminderDoc: BILL_REMINDER_DOC_FIELDS,
   EmailIntakeDoc: EMAIL_INTAKE_DOC_FIELDS,
   EmailIntakeSealed: EMAIL_INTAKE_SEALED_FIELDS,
   EmailSetupDoc: EMAIL_SETUP_DOC_FIELDS,

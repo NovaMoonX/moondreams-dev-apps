@@ -38,7 +38,22 @@ type TwinPurchase = Pick<
   | 'label'
   | 'storeEmail'
   | 'emailWaitUntil'
+  | 'status'
+  | 'costRef'
+  | 'billRef'
+  | 'needsHome'
+  | 'assignedBy'
 >;
+
+const isOnCost = (purchase: Pick<OpenPurchase, 'costRef'>) =>
+  (purchase.costRef ?? null) !== null;
+
+// An email that paid a cost merges only by moving that mark onto its charge, which a pending charge (its id changes when it posts) or one already on a bill, a cost or the person's own answer can't take.
+const canTakeMark = (bank: TwinPurchase) =>
+  bank.status !== 'pending' &&
+  !isOnCost(bank) &&
+  (bank.billRef ?? null) === null &&
+  !isSettledByPerson(bank);
 
 /** An emailed purchase still waiting for its bank. */
 export const isWaitingEmail = (
@@ -114,7 +129,7 @@ function findSplitSets(
     .map((set) => set.map((bank) => bank.id).sort());
 }
 
-/** Pairs each emailed purchase still waiting with the bank charge it clearly is: the same amount on the same card (or the same account for money out of an account, or for a store order that names neither, any charge from the same store), dated from two days before the emailed day to the end of its window (`getEmailWindowEnd`), and the only one either way. A charge the person said is not it, or one paired as a move between accounts, is never a candidate. The result does not depend on the order of the input. */
+/** Pairs each emailed purchase still waiting with the bank charge it clearly is: the same amount on the same card (or the same account for money out of an account, or for a store order that names neither, any charge from the same store), dated from two days before the emailed day to the end of its window (`getEmailWindowEnd`), and the only one either way. A charge the person said is not it, or one paired as a move between accounts, is never a candidate, and an email that paid a Horizon cost pairs only with a charge that can take its paid mark. The result does not depend on the order of the input. */
 export function findEmailTwins(purchases: readonly TwinPurchase[]): EmailTwins {
   const emails = purchases.filter(isWaitingEmail);
   const banks = purchases.filter(
@@ -130,7 +145,8 @@ export function findEmailTwins(purchases: readonly TwinPurchase[]): EmailTwins {
             bank.amountCents === email.amountCents &&
             isSameSide(email, bank) &&
             isWindowDay(email, bank) &&
-            !(email.notSameAs ?? []).includes(bank.id),
+            !(email.notSameAs ?? []).includes(bank.id) &&
+            (!isOnCost(email) || canTakeMark(bank)),
         )
         .map((bank) => bank.id),
     ]),
@@ -174,6 +190,7 @@ function findSplits(
     .filter(
       (email) =>
         email.storeEmail?.kind === 'order' &&
+        !isOnCost(email) &&
         (candidates.get(email.id) ?? []).length === 0,
     )
     .map((email): [TwinPurchase, string[][]] => [
@@ -375,7 +392,9 @@ export function findEmailJoins(
             isWindowDay(order, alert) &&
             !(order.notSameAs ?? []).includes(alert.id) &&
             !(alert.notSameAs ?? []).includes(order.id) &&
-            !(isAnsweredEmail(order) && isAnsweredEmail(alert)),
+            !(isAnsweredEmail(order) && isAnsweredEmail(alert)) &&
+            !isOnCost(order) &&
+            !isOnCost(alert),
         )
         .map((alert) => alert.id),
     ]),

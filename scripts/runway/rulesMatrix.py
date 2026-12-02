@@ -36,6 +36,7 @@ COLLECTIONS = {
     'expenses': {'update', 'delete'},
     'rules': {'update', 'delete'},
     'alerts': {'update', 'delete'},
+    'billReminders': {'update', 'delete'},
     'memories': {'delete'},
     'startedPayments': {'delete'},
     'doneForYou': {'update', 'delete'},

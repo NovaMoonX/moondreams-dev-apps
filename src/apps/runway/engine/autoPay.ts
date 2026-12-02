@@ -207,14 +207,16 @@ export function findAutoMarks(input: {
   return result;
 }
 
-/** A bank charge a bill's payment could be: not already somewhere else. */
-const isCharge = (purchase: OpenPurchase) =>
-  purchase.source === 'link' &&
+const isFree = (purchase: OpenPurchase) =>
   purchase.amountCents > 0 &&
   purchase.pairedWithId === null &&
   purchase.incomeDayId === null &&
   (purchase.billRef ?? null) === null &&
   (purchase.costRef ?? null) === null;
+
+/** A bank charge a bill's payment could be: not already somewhere else. */
+const isCharge = (purchase: OpenPurchase) =>
+  purchase.source === 'link' && isFree(purchase);
 
 const isOnBill = (
   bill: AutoBill,
@@ -399,7 +401,7 @@ export function rankChargeCandidates(input: {
   return result;
 }
 
-/** The charges a person can pick as a cost payment's, closest first: any account, two months before the due day (or today, if that is earlier) to ten days after it (or today, if that is later), no card payment or move between the person's own accounts (by the bank's kind or a same-amount deposit into another of their accounts), nothing a bill, a cost, a pair or a link's history already holds. The nearest amount comes first, then the nearest day. */
+/** The charges a person can pick as a cost payment's, closest first: a bank charge or one read from a bank's alert email (never the bank charge such an email stands for, `heldIds`), any account, two months before the due day (or today, if that is earlier) to ten days after it (or today, if that is later), no card payment or move between the person's own accounts (by the bank's kind or a same-amount deposit into another of their accounts), nothing a bill, a cost, a pair or a link's history already holds. The nearest amount comes first, then the nearest day. */
 export function rankCostChargeCandidates(input: {
   payment: { dueOn: DateOnly; totalCents: Cents };
   today: DateOnly;
@@ -407,6 +409,8 @@ export function rankCostChargeCandidates(input: {
   isLinkHistory: (purchase: OpenPurchase) => boolean;
   /** Charges offered as one side of a move between the person's own accounts. */
   moveIds?: ReadonlySet<string>;
+  /** Bank charges a waiting emailed purchase is or may be; the email is offered in their place. */
+  heldIds?: ReadonlySet<string>;
 }): OpenPurchase[] {
   const { payment } = input;
   const from = addUtcDays(
@@ -424,12 +428,14 @@ export function rankCostChargeCandidates(input: {
   ]
     .filter(
       (purchase) =>
-        isCharge(purchase) &&
+        (purchase.source === 'link' || purchase.source === 'email') &&
+        isFree(purchase) &&
         purchase.status !== 'pending' &&
         purchase.date >= from &&
         purchase.date <= to &&
         !isOwnMoveKind(purchase) &&
         !(input.moveIds?.has(purchase.id) ?? false) &&
+        !(input.heldIds?.has(purchase.id) ?? false) &&
         !input.isLinkHistory(purchase),
     )
     .sort(
