@@ -54,7 +54,7 @@ import type { BillSealed, Stance } from '@apps/runway/types';
 import BillForm from '@apps/runway/forms/BillForm';
 import {
   describePlanTotal,
-  getPlannedStart,
+  getBillStartsOn,
   isUndatedBill,
 } from '@apps/runway/utils/billText';
 import { useDueCostRows } from '@apps/runway/hooks/useDueCostRows';
@@ -123,12 +123,9 @@ function BillsScreen() {
         ]),
       new Map(),
     );
-  const hasStartedBefore = (itemId: string) =>
-    (versionsByBill.get(itemId) ?? []).some(
-      (version) =>
-        version.kind === 'bill' &&
-        version.payload.timing.schedule.anchor !== null &&
-        version.payload.timing.schedule.anchor <= today,
+  const getAnchors = (itemId: string) =>
+    (versionsByBill.get(itemId) ?? []).flatMap((version) =>
+      version.kind === 'bill' ? [version.payload.timing.schedule.anchor] : [],
     );
   const cardNamer = getCardNamer(useAppSelector(selectAllCards));
   const getComingLine = (itemId: string, endedAt: number | null) => {
@@ -169,11 +166,11 @@ function BillsScreen() {
       const { groupId } = version.payload;
       return {
         item,
-        startsOn: Math.max(
+        startsOn: getBillStartsOn(
           version.effectiveFrom,
-          hasStartedBefore(item.id)
-            ? 0
-            : (getPlannedStart(version.payload.timing.schedule, today) ?? 0),
+          version.payload.timing.schedule,
+          getAnchors(item.id),
+          today,
         ),
         comingLine: getComingLine(item.id, item.endedAt ?? null),
         payload: version.payload,
