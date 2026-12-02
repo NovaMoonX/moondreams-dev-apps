@@ -204,13 +204,17 @@ function BillsScreen() {
     bills.length > 0,
   );
   const visible = listed.filter(isShown);
+  const isLater = ({ startsOn }: (typeof listed)[number]) => startsOn > today;
+  const later = visible
+    .filter(isLater)
+    .sort((a, b) => a.startsOn - b.startsOn || b.figureCents - a.figureCents);
   const figuresByGroup = useGroupFigures(today, dial);
   const sections = figuresByGroup
     .map((figures) => ({
       figures,
       cents: figures.billsTotal.total.highCents,
       rows: listed
-        .filter((entry) => entry.groupId === figures.id)
+        .filter((entry) => entry.groupId === figures.id && !isLater(entry))
         .filter(isShown),
     }))
     .sort((a, b) => b.cents - a.cents)
@@ -229,7 +233,9 @@ function BillsScreen() {
   const isShowingTip =
     bills.length >= TIP_MIN_ROWS &&
     figuresByGroup.every(({ bills: inGroup }) => inGroup.length === 0);
-  const ungrouped = visible.filter(({ groupId }) => groupId === null);
+  const ungrouped = visible.filter(
+    (entry) => entry.groupId === null && !isLater(entry),
+  );
   const openBill = listed.find(
     ({ item }) => item.id === (openBillId ?? openItem?.itemId),
   );
@@ -410,6 +416,12 @@ function BillsScreen() {
                   <SectionDivider label={GROUP_WORDS.ungrouped} />
                 )}
                 {getCard(ungrouped)}
+              </div>
+            )}
+            {later.length > 0 && (
+              <div className='space-y-2'>
+                <SectionDivider label={GROUP_WORDS.startingLater} />
+                {getCard(later)}
               </div>
             )}
           </>
