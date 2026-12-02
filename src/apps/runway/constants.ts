@@ -5382,7 +5382,7 @@ export const NEEDS_HOME_WORDS = {
       ? 'For the 1 charge you ticked'
       : `For the ${count} charges you ticked`,
   bulkSearch: 'Search your envelopes',
-  bulkSearchAll: 'Search envelopes and events',
+  bulkSearchAll: 'Envelopes or events',
   bulkEnvelopes: 'Envelopes',
   bulkNoMatch: 'Nothing matches that.',
   bulkNoEnvelopes: 'You have no envelopes yet.',
