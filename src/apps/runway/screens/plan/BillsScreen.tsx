@@ -58,6 +58,7 @@ import {
   getBillStartsOn,
   isUndatedBill,
 } from '@apps/runway/utils/billText';
+import { useDueBillEntries } from '@apps/runway/hooks/useDueBillEntries';
 import { useDueCostRows } from '@apps/runway/hooks/useDueCostRows';
 import { useRunwayUrlState } from '@apps/runway/useRunwayUrlState';
 import GroupSheet from '@apps/runway/forms/GroupSheet';
@@ -106,9 +107,9 @@ function BillsScreen() {
   const bills = useAppSelector((state) => selectBills(state, today));
   const lookahead = useDeferredLookahead(today, isLoaded);
   const dueCosts = useDueCostRows(lookahead, today);
+  const dueBills = useDueBillEntries(lookahead, today);
   const { checks } = useAutoChecks();
-  const hasDue =
-    (lookahead?.due.length ?? 0) + dueCosts.length + checks.length > 0;
+  const hasDue = dueBills.length + dueCosts.length + checks.length > 0;
   const groups = useAppSelector((state) => selectGroups(state, today));
   const payments = useAppSelector((state) => selectBillPayments(state, today));
   const stance = useAppSelector(selectStance);
