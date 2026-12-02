@@ -35,6 +35,13 @@ const parsed = parseStatus(
 - Haircuts are named as envelopes in the prompt (other option: leave them to the model)
 - Totals round down (other option: round to nearest)
 
+**Minor calls**
+<details><summary>1 minor call</summary>
+
+- The button says Save (other option: Done)
+
+</details>
+
 **Possible follow-ups**
 - Let a vet visit add a weigh-in
 - Round the chart's axis
@@ -66,7 +73,7 @@ assert.equal(parsed.screenshots.length, 2, 'every screenshot URL on the line');
 assert.deepEqual(parsed.decisions, [
   'Haircuts are named as envelopes in the prompt (other option: leave them to the model)',
   'Totals round down (other option: round to nearest)',
-], 'the Decisions I made for you bullets, and not the Good to know ones');
+], 'the Decisions I made for you bullets, and not the Minor calls or Good to know ones');
 assert.deepEqual(
   parsed.followUps,
   ['Let a vet visit add a weigh-in', "Round the chart's axis"],

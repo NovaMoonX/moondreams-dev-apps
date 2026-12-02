@@ -175,7 +175,7 @@ function PlanBulkActions({ view, ticked, onSaved }: PlanBulkActionsProps) {
   const mask = useMaskedText();
   const monthly =
     view === 'bills'
-      ? totals.bills.total
+      ? totals.plannedBills.total
       : view === 'envelopes'
         ? totals.envelopes.total
         : goalsMonthly;

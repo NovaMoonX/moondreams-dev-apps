@@ -196,9 +196,10 @@ function BillsScreen() {
       .toLowerCase()
       .includes(needle);
   const { dial } = usePriorityDial();
-  const total = usePlanTotals(today, dial).bills;
+  const totals = usePlanTotals(today, dial);
+  const total = totals.bills;
   const totalFigure = describePlanTotal(
-    { kind: 'monthly', total },
+    { kind: 'monthly', total: totals.plannedBills },
     dial,
     bills.length > 0,
   );
@@ -212,7 +213,7 @@ function BillsScreen() {
   const sections = figuresByGroup
     .map((figures) => ({
       figures,
-      cents: figures.billsTotal.total.highCents,
+      cents: figures.plannedBillsTotal.total.highCents,
       rows: listed
         .filter((entry) => entry.groupId === figures.id && !isLater(entry))
         .filter(isShown),
@@ -458,6 +459,7 @@ function BillsScreen() {
                   <GroupTotalHelp
                     total={total}
                     hasRange={total.total.lowCents !== total.total.highCents}
+                    hasOwnStance={totals.hasOwnStance}
                     stance={stance}
                   />
                 }
