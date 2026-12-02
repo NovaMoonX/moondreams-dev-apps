@@ -326,6 +326,7 @@ export function useChangeFlow({
     const target =
       next === 'reason' && step === 'form' && asksWhen ? 'when' : next;
     reviewedRef.current = target === 'reason' ? (plan?.written ?? null) : null;
+    setStaleFacts(null);
     setStepState(target);
   };
   const pickWhen = (choice: FromWhenValue['choice']) => {
@@ -385,6 +386,7 @@ export function useChangeFlow({
       return;
     isSavingRef.current = true;
     setError(null);
+    setStaleFacts(null);
     setIsSaving(true);
     try {
       const encryption = await getRunwayEncryption(user.uid);

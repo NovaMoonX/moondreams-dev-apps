@@ -1,4 +1,4 @@
-import { createElement, useMemo, useState } from 'react';
+import { createElement, useMemo, useRef, useState } from 'react';
 
 import { useActionModal, useToast } from '@moondreamsdev/dreamer-ui/hooks';
 
@@ -223,6 +223,7 @@ export function useSendChargeToCost() {
     answer: (isPart: boolean | null) => void;
   } | null>(null);
   const [covering, setCovering] = useState<Covering | null>(null);
+  const pendingCoverRef = useRef<((isSent: boolean) => void) | null>(null);
   const moveShortfall = useShortfallMove();
   const askIsPart = (
     text: string,
@@ -395,16 +396,23 @@ export function useSendChargeToCost() {
     const shortCents = purchase.amountCents - leftCents;
     if (shortCents <= 0)
       return write(uid, purchase, target, names, marks, newCost, isPart);
+    pendingCoverRef.current?.(false);
     return new Promise<boolean>((resolve) => {
+      const guard = { isChoosing: false };
       const update = (patch: Partial<Covering>) =>
         setCovering((prev) => prev && { ...prev, ...patch });
       const finish = (isSent: boolean) => {
-        setCovering(null);
+        if (pendingCoverRef.current === finish) {
+          pendingCoverRef.current = null;
+          setCovering(null);
+        }
         resolve(isSent);
       };
+      pendingCoverRef.current = finish;
       const showFailure = (error: string) => update({ isBusy: false, error });
       const choose = async (choice: CoverChoice) => {
-        if (choice === 'goOver') return;
+        if (choice === 'goOver' || guard.isChoosing) return;
+        guard.isChoosing = true;
         update({ isBusy: true, error: null });
         const onFailed = () => showFailure(PURCHASE_COST_WORDS.chargeFailed);
         if (choice === 'useRest') {
@@ -418,18 +426,28 @@ export function useSendChargeToCost() {
             isPart,
             { onFailed },
           );
+          guard.isChoosing = false;
           if (isSent) finish(true);
           return;
         }
+        const nowShortCents =
+          purchase.amountCents -
+          Math.max(
+            0,
+            selectBalances(store.getState()).assignedByItem[target.itemId] ?? 0,
+          );
         const takeBackMove = await moveShortfall(
           target.itemId,
-          shortCents,
+          nowShortCents,
           names.item,
         ).catch((error: unknown) => {
           showFailure(getErrorMessage(error, COVER_WORDS.moveFailed));
           return null;
         });
-        if (takeBackMove === null) return;
+        if (takeBackMove === null) {
+          guard.isChoosing = false;
+          return;
+        }
         const isSent = await write(
           uid,
           purchase,
@@ -440,7 +458,7 @@ export function useSendChargeToCost() {
           isPart,
           {
             fromFreeCents: 0,
-            moved: { takeBack: takeBackMove, cents: shortCents },
+            moved: { takeBack: takeBackMove, cents: nowShortCents },
             onFailed: () =>
               void takeBackMove().then(onFailed, () =>
                 showFailure(
@@ -449,6 +467,7 @@ export function useSendChargeToCost() {
               ),
           },
         );
+        guard.isChoosing = false;
         if (isSent) finish(true);
       };
       setCovering({

@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { useRef, type ReactNode } from 'react';
 
 import { Button } from '@moondreamsdev/dreamer-ui/components';
 
@@ -63,6 +63,7 @@ function HorizonChangeView({
   onDone,
   children,
 }: HorizonChangeViewProps) {
+  const isAskingRef = useRef(false);
   const flow = useChangeFlow({
     itemId,
     kind: 'horizon',
@@ -205,7 +206,13 @@ function HorizonChangeView({
               loading={flow.isSaving}
               disabled={flow.isSaving || shownBlocker !== null}
               onClick={async () => {
-                if (onBeforeSave && !(await onBeforeSave())) return;
+                if (isAskingRef.current) return;
+                isAskingRef.current = true;
+                const isGo = onBeforeSave
+                  ? await onBeforeSave().catch(() => false)
+                  : true;
+                isAskingRef.current = false;
+                if (!isGo) return;
                 if (flow.isMoneyless) void flow.save(null);
                 else flow.setStep('reason');
               }}
