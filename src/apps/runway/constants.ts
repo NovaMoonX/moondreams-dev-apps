@@ -3039,6 +3039,12 @@ export const PURCHASE_COST_WORDS = {
   /** Under a cost's figure once some of it is paid: the figure is what is left. */
   leftWord: 'left',
   addToIt: (soFar: string) => `Add to it\u00A0· ${soFar} so far`,
+  /** What a charge does to a cost it is picked for, after the cost's day or what it has so far. */
+  chargeLeaves: (lead: string, left: string) =>
+    `${lead}\u00A0· ${left} still to pay`,
+  chargePaysOff: (lead: string) => `${lead}\u00A0· pays it off`,
+  chargeOver: (lead: string, over: string) => `${lead}\u00A0· ${over} over`,
+  soFarLead: (soFar: string) => `${soFar} so far`,
   addToItPick: (cost: string) => `${cost}\u00A0· add to it`,
   partSent: (item: string, cost: string) =>
     `Sent to ${item}\u00A0· added to ${cost}`,
@@ -3852,6 +3858,9 @@ export const SPEND_FILTER_WORDS = {
     notCounted: 'Not counted',
   },
   paidWith: 'Card or account',
+  where: 'Where it went',
+  needsHome: 'Needs a home',
+  freeToSpend: 'Free to Spend',
   amount: 'Amount',
   amountLabel: 'Amount range',
   amountChip: (from: string, to: string) => `${from} to ${to}`,
@@ -5401,6 +5410,8 @@ export const NEEDS_HOME_WORDS = {
       ? 'For the 1 charge you ticked'
       : `For the ${count} charges you ticked`,
   bulkSearch: 'Search your envelopes',
+  bulkSearchAll: 'Envelopes or events',
+  bulkEnvelopes: 'Envelopes',
   bulkNoMatch: 'Nothing matches that.',
   bulkNoEnvelopes: 'You have no envelopes yet.',
   bulkKept: (written: number, total: number) =>
