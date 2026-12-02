@@ -2716,20 +2716,7 @@ export const ITEM_SHEET_WORDS = {
     'Everything in your plan is paid from your income. Items here come out of this pay first.',
   fundsBillNote:
     'For a bill, this is what this pay puts in, whichever pays it comes out of.',
-  extraLabel: 'Extra money',
-  extraOff:
-    'Bills and envelopes also take a share of this pay.',
-  extraOn:
-    'Only what you list here comes out of it. Your other pays carry the bills, so they may ask a little more.',
-  allOfThisPay: 'Up to all of this pay',
-  extraSummary: (isExtra: boolean) =>
-    isExtra
-      ? 'Made this pay extra money: only what it pays first comes out of it'
-      : 'Bills and envelopes take a share of this pay again',
-  extraPartial:
-    'The pay is saved as extra money, but what it pays first did not save. Tap Save to try again.',
-  extraNotice:
-    'This pay is extra money: only what you list here comes out of it.',
+  allOfThisPay: 'All of this pay',
   history: 'History',
   historySub: 'Every change to it, with your reasons',
   notPaid: 'Mark not paid',
@@ -3364,6 +3351,14 @@ export const HORIZON_WARN_DAYS = 30;
 
 /** The words of the one-question-at-a-time forms and their hero amounts. */
 export const FORM_FLOW_WORDS = {
+  useTitle: 'How should the plan use it?',
+  useLabel: 'Plan',
+  usePlan: 'Plan with it',
+  usePlanDetail:
+    'Bills and envelopes can count on it, so your other pays ask a little less.',
+  useFree: 'Keep it free',
+  useFreeDetail:
+    'Only what you send it to comes out. The rest is yours to spend.',
   next: 'Next',
   done: 'Done',
   compactOne: 'One income day changes,',
@@ -4496,6 +4491,12 @@ export const PAIRING_STOP_WORDS = {
     names.length === 1
       ? `${names[0]} stops paying it first, so that money stays with the pay.`
       : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]} stop paying it first, so that money stays with each pay.`,
+  payStops: (names: readonly string[]) =>
+    names.length <= 3
+      ? names.length === 1
+        ? `${names[0]} was getting money from it first.`
+        : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]} were getting money from it first.`
+      : `${names.slice(0, 3).join(', ')} and ${names.length - 3} more were getting money from it first.`,
 } as const;
 
 // Round 7, package G8: money that arrives different from the plan.
@@ -5358,9 +5359,7 @@ export const CARD_FEE_WORDS = {
 export const SORTING_WORDS = {
   caption: 'Needs a home',
   label: "I'm not sorting yet",
-  helpOn:
-    "New charges stay in Free to Spend and in Spend, and don't wait here. Money in and moves between accounts still ask",
-  helpOff: 'Charges from the bank wait here for a home',
+  help: "New charges stay in Free to Spend and in Spend, and don't wait here. Money in and moves between accounts still ask",
   saveFailed: 'That did not save. Nothing was changed.',
 } as const;
 

@@ -64,17 +64,9 @@ import {
   getPartName,
 } from '@apps/runway/engine/parts';
 import { effectiveStance } from '@apps/runway/engine/stance';
-import type {
-  HoldChoice,
-  ItemKind,
-  Pairing,
-  PayLineSealed,
-  PayLineVersion,
-} from '@apps/runway/types';
+import type { HoldChoice, ItemKind } from '@apps/runway/types';
 import { todayAsUtcDate } from '@apps/runway/engine/dates';
 import { listChangesBetweenIncomeDays } from '@apps/runway/engine/planChanges';
-import { getVersionStretches } from '@apps/runway/engine/resolve';
-import { changeItem } from '@apps/runway/store/actions/itemActions';
 import {
   PlanChangeNotice,
   PlanChangesView,
@@ -204,41 +196,6 @@ function DraftDay({ dayKey, onClose }: IncomeDayScreenProps) {
       { payLineId: day.payLineId, sourceId: day.sourceId, expectedOn: day.on },
       change,
     );
-  };
-  const payStretches = getVersionStretches<PayLineVersion, PayLineSealed>(
-    planVersions.filter(
-      (version): version is PayLineVersion => version.kind === 'payLine',
-    ),
-    day.payLineId,
-    today,
-  );
-  const isExtraPay = day.isExtra === true;
-  const saveFunds = async (pairings: Pairing[], isExtra: boolean | null) => {
-    if (!user) return;
-    if (isExtra !== null && isExtra !== isExtraPay && payStretches[0]) {
-      const encryption = await getRunwayEncryption(user.uid);
-      const written = payStretches.map((stretch) => ({
-        ...stretch,
-        payload: { ...stretch.payload, isExtra: isExtra ? true : null },
-      }));
-      await changeItem(user.uid, encryption, {
-        itemId: day.payLineId,
-        kind: 'payLine',
-        payload: written[0].payload,
-        summary: ITEM_SHEET_WORDS.extraSummary(isExtra),
-        note: null,
-        effectiveFrom: today,
-        changeEffectiveFrom: today,
-        stretches: written,
-      });
-    }
-    if (JSON.stringify(pairings) === JSON.stringify(effectivePairings)) return;
-    try {
-      await persist((current) => ({ ...current, pairings }));
-    } catch (saveError) {
-      if (isExtra === null || isExtra === isExtraPay) throw saveError;
-      throw new Error(ITEM_SHEET_WORDS.extraPartial, { cause: saveError });
-    }
   };
   const save = async (
     change: (current: typeof EMPTY_OVERRIDE) => typeof EMPTY_OVERRIDE,
@@ -503,7 +460,7 @@ function DraftDay({ dayKey, onClose }: IncomeDayScreenProps) {
           }
           onCorrect={null}
         />
-        {undated.length > 0 && !day.isExtra && (
+        {undated.length > 0 && !day.carriesNoShares && (
           <UndatedBillsRow
             names={undated.map(({ name }) => name)}
             label={BILL_WORDS.offPlanTitle(
@@ -658,13 +615,16 @@ function DraftDay({ dayKey, onClose }: IncomeDayScreenProps) {
           locked={[]}
           initial={effectivePairings}
           day={day}
-          extraPay={payStretches[0] ? { isExtra: isExtraPay } : undefined}
           onClose={() => {
             setIsEditingFunds(false);
             setOpenLineId(fundsFromLineId);
             setFundsFromLineId(null);
           }}
-          onSave={saveFunds}
+          onSave={async (pairings) => {
+            if (JSON.stringify(pairings) === JSON.stringify(effectivePairings))
+              return;
+            await persist((current) => ({ ...current, pairings }));
+          }}
         />
       )}
     </Subview>

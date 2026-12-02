@@ -75,7 +75,7 @@ export function getIncomeDaysPerMonth(
   lines: readonly (Pick<GroupMember, 'schedule' | 'startsOn' | 'ending'> & {
     sourceId: string;
     payLineId?: string;
-    isExtra?: boolean;
+    carriesNoShares?: boolean;
   })[],
   on: number,
   sourceId: string | null = null,
@@ -87,7 +87,7 @@ export function getIncomeDaysPerMonth(
   return lines
     .filter((line) => sourceId === null || line.sourceId === sourceId)
     .filter((line) => pay === null || line.payLineId === pay.payLineId)
-    .filter((line) => pay !== null || line.isExtra !== true)
+    .filter((line) => pay !== null || line.carriesNoShares !== true)
     .reduce((total, { schedule, startsOn, ending }) => {
       const beat = getMonthlyFactor(schedule);
       const factor =

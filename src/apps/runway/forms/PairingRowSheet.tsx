@@ -38,7 +38,7 @@ export interface PairingRow {
   key: number;
   targetItemId: string | null;
   /** `bill` takes a share of the bill it pays first. */
-  mode: AmountMode | 'bill' | 'all';
+  mode: AmountMode | 'bill';
   of: PairingOf;
   /** Money for `exact`, a percent for `percent` and for `bill` with an `other` share. */
   amount: string;
@@ -136,6 +136,13 @@ function PairingRowSheet({
   const shown = choices.filter((choice) =>
     choice.text.toLowerCase().includes(query.trim().toLowerCase()),
   );
+
+  const isAllOfIt =
+    row.mode === 'percent' && row.of === 'dayMoney' && row.amount === '100';
+  const getModeValue = () => {
+    if (isAllOfIt) return 'all';
+    return row.mode === 'range' ? 'exact' : row.mode;
+  };
 
   const getBillLine = () => {
     const bps = getShareBps(row);
@@ -266,8 +273,21 @@ function PairingRowSheet({
                 ? [...MODE_OPTIONS, BILL_MODE_OPTION]
                 : MODE_OPTIONS
             }
-            value={row.mode === 'range' ? 'exact' : row.mode}
-            onChange={(mode) => onChange({ mode, amount: '', share: 'full' })}
+            value={getModeValue()}
+            onChange={(mode) =>
+              mode === 'all'
+                ? onChange({
+                    mode: 'percent',
+                    of: 'dayMoney',
+                    amount: '100',
+                    share: 'full',
+                  })
+                : onChange({
+                    mode: mode as PairingRow['mode'],
+                    amount: '',
+                    share: 'full',
+                  })
+            }
           />
           {row.mode === 'bill' ? (
             <div className='space-y-3'>
@@ -300,7 +320,7 @@ function PairingRowSheet({
             <p className='text-muted-foreground text-sm'>
               Takes what is left of {fromLabel} after the others.
             </p>
-          ) : row.mode === 'all' ? (
+          ) : isAllOfIt ? (
             <p className='text-muted-foreground text-sm'>
               Every dollar of {fromLabel} goes to {picked?.text ?? 'it'}, up to
               what it still needs. Anything left stays yours to spend.
@@ -374,7 +394,6 @@ function PairingRowSheet({
         <SummaryRow label='How much' onClick={() => setView('how')}>
           {row.amount === '' &&
           row.mode !== 'rest' &&
-          row.mode !== 'all' &&
           (row.mode !== 'bill' || row.share === 'other')
             ? 'Not set yet'
             : amountText}

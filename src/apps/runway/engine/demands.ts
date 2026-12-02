@@ -100,7 +100,7 @@ export interface DraftIncomeDay {
   on: number;
   moneyCents?: Cents;
   sourceId?: string | null;
-  isExtra?: boolean;
+  carriesNoShares?: boolean;
 }
 
 export interface DraftEnvelopeInput {
@@ -456,7 +456,7 @@ export function buildDemands(
 export interface IncomeDayRef {
   dayKey: string;
   on: number;
-  isExtra?: boolean;
+  carriesNoShares?: boolean;
 }
 
 /** Shares of one payment across the days that fund it: each takes `ceil(remaining / days left)`, so the last takes what remains. */
@@ -762,8 +762,8 @@ export function planBillPayments(
           payLineIdOfDayKey(day.dayKey) === fundedBy.payLineId) ||
         (fundedBy.kind === 'chosen' && fundedBy.dayKeys.includes(day.dayKey)),
     );
-  const chronological = allDays.some((day) => day.isExtra === true)
-    ? allDays.filter((day) => day.isExtra !== true || namesDay(day))
+  const chronological = allDays.some((day) => day.carriesNoShares === true)
+    ? allDays.filter((day) => day.carriesNoShares !== true || namesDay(day))
     : allDays;
   const figuresOf = (stretch: DraftBillStretch) => {
     const billStance = effectiveStance(stance, stretch.stanceOverride);
@@ -1118,7 +1118,7 @@ export function planCostShares(
               (day) =>
                 day.on > previous &&
                 day.on <= cover.dueOn &&
-                (day.isExtra !== true ||
+                (day.carriesNoShares !== true ||
                   Object.hasOwn(item.fixed?.[cover.costId] ?? {}, day.dayKey)),
             );
       const shared = getCostDayShares(
@@ -1146,7 +1146,7 @@ export function planCostShares(
   const repayDay =
     picked ??
     (rest.kind === 'onePay'
-      ? chronological.find((day) => day.isExtra !== true)
+      ? chronological.find((day) => day.carriesNoShares !== true)
       : undefined);
   const repaid = repayDay
     ? paid

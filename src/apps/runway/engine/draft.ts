@@ -64,14 +64,14 @@ export interface DraftInput {
       stanceOverride?: Stance | null;
       moneyCents?: Cents;
       sourceId?: string | null;
-      isExtra?: boolean;
+      carriesNoShares?: boolean;
     }[];
     /** Earlier income days of the periods a calendar rule spreads over, which take their share first and are not drafted. */
     priorIncomeDays?: readonly {
       dayKey: string;
       on: number;
       sourceId?: string | null;
-      isExtra?: boolean;
+      carriesNoShares?: boolean;
     }[];
   };
   /** The plan's stance: which end of every range a figure is planned at. */
@@ -431,7 +431,7 @@ export function buildDraft(input: DraftInput): Draft {
       dayKey: entry.dayKey,
       on: entry.on,
       sourceId: entry.sourceId,
-      isExtra: entry.isExtra,
+      carriesNoShares: entry.carriesNoShares,
       moneyCents: entry.amount
         ? pick(
             effectiveStance(input.stance, entry.stanceOverride),

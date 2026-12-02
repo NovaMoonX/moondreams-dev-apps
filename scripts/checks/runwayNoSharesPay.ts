@@ -9,20 +9,29 @@ import {
   planCostShares,
   type DraftBillInput,
 } from '../../src/apps/runway/engine/demands.ts';
+import {
+  takesWholePay,
+  withDayPairings,
+  type ComingDay,
+} from '../../src/apps/runway/engine/comingDays.ts';
 import { getIncomeDaysPerMonth } from '../../src/apps/runway/engine/groups.ts';
 import { getStanceCushion } from '../../src/apps/runway/engine/lookahead.ts';
 import { getTimelinePace } from '../../src/apps/runway/engine/pace.ts';
-import type { HorizonCost, Schedule } from '../../src/apps/runway/types.ts';
+import type {
+  HorizonCost,
+  Pairing,
+  Schedule,
+} from '../../src/apps/runway/types.ts';
 
 const utc = (year: number, month: number, day: number) =>
   Date.UTC(year, month - 1, day);
 const stamp = (on: number) =>
   new Date(on).toISOString().slice(0, 10).replaceAll('-', '');
-const day = (line: string, on: number, isExtra = false) => ({
+const day = (line: string, on: number, carriesNoShares = false) => ({
   dayKey: `${line}_${stamp(on)}`,
   on,
   sourceId: 'work',
-  isExtra,
+  carriesNoShares,
 });
 
 const days = [
@@ -97,7 +106,7 @@ const lines = [
     ending: { onDate: null, afterCount: null },
     sourceId: 'work',
     payLineId: 'espp',
-    isExtra: true,
+    carriesNoShares: true,
   },
 ];
 assert.equal(
@@ -158,7 +167,7 @@ assert.ok(
 assert.deepEqual(
   planBillPayments(
     bill(),
-    days.map((entry) => ({ ...entry, isExtra: false })),
+    days.map((entry) => ({ ...entry, carriesNoShares: false })),
     horizon,
   )[0]?.parts.length,
   4,
@@ -206,13 +215,13 @@ assert.ok(
   'a cost the person set the extra pay to put toward still counts it',
 );
 
-const rangedDay = (payLineId: string, isExtra: boolean) => ({
+const rangedDay = (payLineId: string, carriesNoShares: boolean) => ({
   on: utc(2026, 12, 2),
   sourceId: null,
   payLineId,
   amount: { lowCents: 50_000, highCents: 150_000 },
   stanceOverride: null,
-  isExtra,
+  carriesNoShares,
 });
 assert.equal(
   getStanceCushion(
@@ -267,4 +276,104 @@ assert.equal(
   'a goal that names the extra pay counts it',
 );
 
-console.log('runway extra pay: extra-money pays are left to what names them');
+const pairing = (amount: Pairing['amount']): Pairing => ({
+  targetItemId: 'emergency',
+  amount,
+  topUpFromAnySource: false,
+});
+const fixed = { lowCents: 90_000, highCents: 90_000 };
+const ranged = { lowCents: 80_000, highCents: 100_000 };
+assert.equal(
+  takesWholePay([], fixed),
+  false,
+  'no rows leave the pay planned with',
+);
+assert.equal(
+  takesWholePay(
+    [pairing({ kind: 'percent', bps: 10_000, of: 'dayMoney' })],
+    ranged,
+  ),
+  true,
+  'All of it (100% of the pay) takes the whole pay at any amount',
+);
+assert.equal(
+  takesWholePay([pairing({ kind: 'rest' })], fixed),
+  false,
+  'The rest only takes what other rows leave, so it never takes the pay out',
+);
+assert.equal(
+  takesWholePay(
+    [pairing({ kind: 'percent', bps: 5_000, of: 'dayMoney' })],
+    fixed,
+  ),
+  false,
+  'half of the pay leaves it planned with',
+);
+assert.equal(
+  takesWholePay([pairing({ kind: 'exact', cents: 90_000 })], fixed),
+  true,
+  'an exact amount equal to a fixed pay takes all of it',
+);
+assert.equal(
+  takesWholePay([pairing({ kind: 'exact', cents: 90_000 })], ranged),
+  false,
+  'an exact amount below the top of a range leaves the rest planned with',
+);
+assert.equal(
+  takesWholePay(
+    [
+      pairing({ kind: 'exact', cents: 50_000 }),
+      pairing({ kind: 'percent', bps: 5_000, of: 'dayMoney' }),
+    ],
+    ranged,
+  ),
+  true,
+  'exact and percent rows that add to the top of the range take it all',
+);
+
+const coming = (
+  dayKey: string,
+  isKeptFree: boolean,
+  carriesNoShares: boolean,
+): ComingDay => ({
+  dayKey,
+  payLineId: 'espp',
+  sourceId: 'work',
+  on: utc(2026, 12, 2),
+  sourceName: 'Work',
+  payLineName: 'ESPP',
+  amount: fixed,
+  stanceOverride: null,
+  isKeptFree,
+  carriesNoShares,
+});
+const whole = [pairing({ kind: 'percent', bps: 10_000, of: 'dayMoney' })];
+const half = [pairing({ kind: 'percent', bps: 5_000, of: 'dayMoney' })];
+assert.equal(
+  withDayPairings([coming('a', false, false)], new Map([['a', whole]]))[0]
+    .carriesNoShares,
+  true,
+  "a day's own All of it takes that day out of the shares",
+);
+assert.equal(
+  withDayPairings([coming('a', false, true)], new Map([['a', half]]))[0]
+    .carriesNoShares,
+  false,
+  'changing that day to half gives the shares back',
+);
+assert.equal(
+  withDayPairings([coming('a', true, true)], new Map([['a', half]]))[0]
+    .carriesNoShares,
+  true,
+  'a pay kept free stays out of the shares whatever its rows take',
+);
+assert.equal(
+  withDayPairings([coming('a', false, true)], new Map([['a', null]]))[0]
+    .carriesNoShares,
+  true,
+  "a day without its own set keeps its pay's answer",
+);
+
+console.log(
+  'runway no-shares pays: pays taken whole or kept free are left to what names them',
+);

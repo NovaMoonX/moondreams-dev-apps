@@ -211,6 +211,8 @@ export interface CreateIncomeInput {
   stanceOverride: Stance | null;
   /** The account the pay lands in; null when not chosen. */
   accountId: string | null;
+  /** True when a one-time pay is kept free: only what it pays first comes out of it. */
+  isKeptFree: boolean | null;
   schedule: Schedule;
   ending: Ending;
   /** The first day this income is in the plan: its first payday, so a pay that starts later is part of an event from that day. */
@@ -257,7 +259,7 @@ export async function createIncome(
     stanceOverride: input.stanceOverride,
     accountId: input.accountId,
     pairings: [],
-    isExtra: null,
+    isKeptFree: input.isKeptFree === true ? true : null,
   };
   const changePayload: ChangeSealed = { summary: getSummary(input) };
 

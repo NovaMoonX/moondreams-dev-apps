@@ -185,7 +185,7 @@ const PAY_LINE_SEALED_FIELDS = {
   stanceOverride: 'never',
   accountId: 'never',
   pairings: 'never',
-  isExtra: 'never',
+  isKeptFree: 'never',
 } satisfies Record<keyof PayLineSealed, ShareDecision>;
 
 const PAIRING_FIELDS = {

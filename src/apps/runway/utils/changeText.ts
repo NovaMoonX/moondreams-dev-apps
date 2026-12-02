@@ -293,10 +293,10 @@ const getParts = (
         accountNameOf,
       ),
       diff(
-        'Extra money',
-        lineBefore.isExtra === true,
-        lineAfter.isExtra === true,
-        (value) => (value ? 'only for what it pays first' : 'off'),
+        'How the plan uses it',
+        lineBefore.isKeptFree === true,
+        lineAfter.isKeptFree === true,
+        (value) => (value ? 'Kept free' : 'Planned with'),
       ),
       diff(
         'Paid first',

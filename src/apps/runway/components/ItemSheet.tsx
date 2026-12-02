@@ -198,6 +198,7 @@ import {
   selectEnvelopes,
   selectAllCards,
   selectGroups,
+  selectItemNames,
   selectPairedBy,
   selectPayerMemories,
   selectStance,
@@ -448,6 +449,7 @@ function ItemSheet({
       ),
     ].join('\n'),
   );
+  const allItemNames = useAppSelector(selectItemNames);
   const heldCents = useAppSelector(
     (state) => selectBalances(state).assignedByItem[itemId] ?? 0,
   );
@@ -730,6 +732,15 @@ function ItemSheet({
     version.kind === 'source' || version.kind === 'payLine'
       ? (version.payload.pairings ?? [])
       : [];
+
+  const paidFirstNames = [
+    ...new Set(
+      pairings.flatMap(({ targetItemId }) => {
+        const found = allItemNames.find(({ id }) => id === targetItemId);
+        return found ? [found.name] : [];
+      }),
+    ),
+  ];
 
   const goTo = (nextView: View) => {
     setError(null);
@@ -2726,6 +2737,11 @@ function ItemSheet({
             {PAIRING_STOP_WORDS.stops(pairedNames.split('\n'))}
           </InlineNotice>
         )}
+      {(view === 'end' || view === 'archive') && paidFirstNames.length > 0 && (
+        <InlineNotice tone='info'>
+          {PAIRING_STOP_WORDS.payStops(paidFirstNames)}
+        </InlineNotice>
+      )}
       {isReasonOpen && (
         <>
           <SuggestionChips

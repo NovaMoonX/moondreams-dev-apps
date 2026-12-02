@@ -174,7 +174,7 @@ export function selectRuleDays<
     dayKey: string;
     on: number;
     sourceId?: string | null;
-    isExtra?: boolean;
+    carriesNoShares?: boolean;
   },
 >(funding: FundingRule, days: readonly D[]): D[] {
   const result = selectFundedDays(

@@ -19,7 +19,7 @@ interface DayRef {
   dayKey: string;
   on: number;
   sourceId?: string | null;
-  isExtra?: boolean;
+  carriesNoShares?: boolean;
 }
 
 /** Which period an income day falls in, as a whole number that grows by one per period. Weeks start on Monday, two-week blocks count from a fixed Monday, a half-month is the 1st to the 15th or the 16th on. */
@@ -78,7 +78,7 @@ export function scopeToSource<
     dayKey: string;
     on: number;
     sourceId?: string | null;
-    isExtra?: boolean;
+    carriesNoShares?: boolean;
   },
 >(
   funding: Pick<FundingRule, 'sourceId' | 'pay'> &
@@ -87,10 +87,10 @@ export function scopeToSource<
 ): D[] {
   const sourceId = funding.sourceId ?? null;
   const pay = funding.pay ?? null;
-  const takesExtra = pay !== null || funding.cadence?.kind === 'chosen';
+  const takesSpared = pay !== null || funding.cadence?.kind === 'chosen';
   const result = days.filter(
     (day) =>
-      (takesExtra || day.isExtra !== true) &&
+      (takesSpared || day.carriesNoShares !== true) &&
       (sourceId === null || day.sourceId === sourceId) &&
       (pay === null || isOnFundingPay(day, pay)),
   );

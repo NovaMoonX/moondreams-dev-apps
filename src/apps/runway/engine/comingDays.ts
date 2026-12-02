@@ -27,8 +27,56 @@ export interface ComingDay {
   amount: MoneyRange;
   /** The pay line's own stance; null means the plan's applies. */
   stanceOverride: Stance | null;
-  /** Extra money: no bill, envelope or goal counts on it unless it names this pay. */
-  isExtra?: boolean;
+  /** The person kept this one-time pay free of the plan's shares. */
+  isKeptFree?: boolean;
+  /** No bill, envelope or goal share counts on it unless the item names this pay: it is kept free, or its pay-first rows take all of it. */
+  carriesNoShares?: boolean;
+}
+
+/** Whether pay-first rows take all of a pay, even at the top of its range: 100% of it, or set amounts that add up to its top. "The rest" is left out, since it only takes what other rows leave. */
+export function takesWholePay(
+  pairings: readonly Pairing[],
+  amount: MoneyRange,
+): boolean {
+  const exactCents = pairings.reduce(
+    (total, { amount: entry }) =>
+      total + (entry.kind === 'exact' ? entry.cents : 0),
+    0,
+  );
+  const dayBps = pairings.reduce(
+    (total, { amount: entry }) =>
+      total +
+      (entry.kind === 'percent' && entry.of === 'dayMoney' ? entry.bps : 0),
+    0,
+  );
+  const result =
+    pairings.length > 0 &&
+    (dayBps >= 10_000 ||
+      exactCents + percentOf(amount.highCents, dayBps) >= amount.highCents);
+  return result;
+}
+
+const getPaySet = (
+  payLine: readonly Pairing[],
+  source: readonly Pairing[] | undefined,
+) => (payLine.length > 0 ? payLine : (source ?? []));
+
+/** Coming days with each day's own pay-first set applied where it has one, which can take the whole pay or give it back. */
+export function withDayPairings<D extends ComingDay>(
+  days: readonly D[],
+  dayPairings: ReadonlyMap<string, readonly Pairing[] | null>,
+): D[] {
+  if (dayPairings.size === 0) return [...days];
+  const result = days.map((day) => {
+    const own = dayPairings.get(day.dayKey) ?? null;
+    if (own === null) return day;
+    const carriesNoShares =
+      day.isKeptFree === true || takesWholePay(own, day.amount);
+    return carriesNoShares === (day.carriesNoShares === true)
+      ? day
+      : { ...day, carriesNoShares };
+  });
+  return result;
 }
 
 const isPayLine = (version: OpenVersion): version is PayLineVersion =>
@@ -108,7 +156,19 @@ export function buildComingDays(
             payLineName: inForce.payload.name,
             amount: inForce.payload.amount,
             stanceOverride: inForce.payload.stanceOverride ?? null,
-            isExtra: inForce.payload.isExtra ?? false,
+            isKeptFree: inForce.payload.isKeptFree === true,
+            carriesNoShares:
+              inForce.payload.isKeptFree === true ||
+              takesWholePay(
+                getPaySet(
+                  inForce.payload.pairings,
+                  item.parentId === null
+                    ? undefined
+                    : resolveCurrentOrNext(sourceVersions, item.parentId, on)
+                        ?.payload.pairings,
+                ),
+                inForce.payload.amount,
+              ),
           };
         });
       });
@@ -256,7 +316,13 @@ export function describeDay(
     payLineName: payLine.payload.name,
     amount: payLine.payload.amount,
     stanceOverride: payLine.payload.stanceOverride ?? null,
-    isExtra: payLine.payload.isExtra ?? false,
+    isKeptFree: payLine.payload.isKeptFree === true,
+    carriesNoShares:
+      payLine.payload.isKeptFree === true ||
+      takesWholePay(
+        getPaySet(payLine.payload.pairings, sourceVersion?.payload.pairings),
+        payLine.payload.amount,
+      ),
   };
   return result;
 }

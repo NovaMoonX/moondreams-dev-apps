@@ -1,6 +1,6 @@
 import { isSavingFor } from '@apps/runway/engine/pace';
 import { useEffect, useRef, useState } from 'react';
-import { ChevronRight, Coins } from 'lucide-react';
+import { ChevronRight } from 'lucide-react';
 
 import {
   Button,
@@ -11,9 +11,7 @@ import { join } from '@moondreamsdev/dreamer-ui/utils';
 
 import FormSheet from '@/components/FormSheet';
 import ModalFooterActions from '@/components/ModalFooterActions';
-import AppToggle from '@/components/AppToggle';
 import RevealChip from '@/components/RevealChip';
-import SettingsRow from '@/components/SettingsRow';
 import { useValuesHidden } from '@/hooks/useValuesHidden';
 import { useAppSelector } from '@/store';
 import EffectPreview from '@apps/runway/components/EffectPreview';
@@ -78,10 +76,8 @@ interface PairingsEditorProps {
   locked: readonly Pairing[];
   /** The pairings to change; they start as rows. */
   initial: readonly Pairing[];
-  /** Saves a day's own set, with the pay's extra-money switch when `extraPay` is given. */
-  onSave?: (pairings: Pairing[], isExtra: boolean | null) => Promise<void>;
-  /** On an income day: whether its pay is extra money now, so the switch shows there too. */
-  extraPay?: { isExtra: boolean };
+  /** Saves a day's own set. */
+  onSave?: (pairings: Pairing[]) => Promise<void>;
   /** A source or pay line whose set this changes: a version from a date, with the effect shown first. */
   change?: {
     itemId: string;
@@ -103,12 +99,10 @@ const { custom } = FormFactories;
 
 const EMPTY_SOURCE: SourceSealed = { name: '', pairings: [] };
 
-const ALL_BPS = 10_000;
-
 const isAllOfIt = (amount: PairingAmount) =>
   amount.kind === 'percent' &&
   amount.of === 'dayMoney' &&
-  amount.bps === ALL_BPS;
+  amount.bps === 10_000;
 
 const blankRow = (key: number): PairingRow => ({
   key,
@@ -122,8 +116,6 @@ const blankRow = (key: number): PairingRow => ({
 
 const toAmount = (row: PairingRow): PairingAmount | null => {
   if (row.mode === 'rest') return { kind: 'rest' };
-  if (row.mode === 'all')
-    return { kind: 'percent', bps: ALL_BPS, of: 'dayMoney' };
   if (row.mode === 'bill') {
     const bps = getShareBps(row);
     return bps === null ? null : { kind: 'billShare', bps };
@@ -141,12 +133,7 @@ const toRow = (pairing: Pairing, key: number): PairingRow => {
   return {
     key,
     targetItemId: pairing.targetItemId,
-    mode:
-      amount.kind === 'billShare'
-        ? 'bill'
-        : isAllOfIt(amount)
-          ? 'all'
-          : amount.kind,
+    mode: amount.kind === 'billShare' ? 'bill' : amount.kind,
     of: amount.kind === 'percent' ? amount.of : 'dayMoney',
     amount:
       amount.kind === 'exact'
@@ -182,8 +169,6 @@ const getBlocker = (rows: PairingRow[], canBeEmpty: boolean) => {
     return 'Enter an amount for each one.';
   if (rows.filter((row) => row.mode === 'rest').length > 1)
     return 'Only one can take the rest.';
-  if (rows.length > 1 && rows.some((row) => row.mode === 'all'))
-    return 'All of it leaves nothing for the others here.';
   return null;
 };
 
@@ -214,7 +199,6 @@ function PairingsEditor({
   change,
   note,
   day,
-  extraPay,
 }: PairingsEditorProps) {
   const today = todayAsUtcDate();
   const { isHidden } = useValuesHidden();
@@ -233,14 +217,6 @@ function PairingsEditor({
   const [formData, setFormData] = useState<PairingsFormData>(initialData);
   const [nextKey, setNextKey] = useState(initialData.rows.length);
   const changeRows = useRef<((rows: PairingRow[]) => void) | null>(null);
-  const startsExtra =
-    (change?.kind === 'payLine' &&
-      'isExtra' in change.current &&
-      change.current.isExtra === true) ||
-    (!change && extraPay?.isExtra === true);
-  const hasExtraSwitch =
-    change?.kind === 'payLine' || (!change && extraPay !== undefined);
-  const [isExtra, setIsExtra] = useState(startsExtra);
   const [error, setError] = useState<string | null>(null);
   const [isSaving, setIsSaving] = useState(false);
   const [editingKey, setEditingKey] = useState<number | null>(
@@ -348,7 +324,6 @@ function PairingsEditor({
       ? {
           ...change.current,
           pairings: [...locked, ...buildPairings(formData.rows)],
-          ...(change.kind === 'payLine' ? { isExtra: isExtra ? true : null } : {}),
         }
       : null;
   const dayPairings = buildPairings(formData.rows);
@@ -356,15 +331,13 @@ function PairingsEditor({
     day !== undefined &&
     change === undefined &&
     blocker === null &&
-    (JSON.stringify(dayPairings) !== JSON.stringify(initial) ||
-      isExtra !== startsExtra);
+    JSON.stringify(dayPairings) !== JSON.stringify(initial);
   const dayChangeJson =
     isDayChanged && day
       ? JSON.stringify({
           kind: 'dayPairings',
           day,
           pairings: [...locked, ...dayPairings],
-          ...(extraPay && isExtra !== startsExtra ? { isExtra } : {}),
         })
       : null;
   const flow = useChangeFlow({
@@ -381,7 +354,7 @@ function PairingsEditor({
     setError(null);
     setIsSaving(true);
     try {
-      await onSave?.(pairings, extraPay ? isExtra : null);
+      await onSave?.(pairings);
       onClose();
     } catch (saveError) {
       setError(
@@ -451,9 +424,7 @@ function PairingsEditor({
             />
             <div className='space-y-3'>
               <InlineNotice tone='info'>
-                {isExtra
-                  ? ITEM_SHEET_WORDS.extraNotice
-                  : ITEM_SHEET_WORDS.fundsNotice}
+                {ITEM_SHEET_WORDS.fundsNotice}
                 {rows.some(
                   (row) =>
                     targets.find((target) => target.value === row.targetItemId)
@@ -537,26 +508,6 @@ function PairingsEditor({
                     </RevealChip>
                   </div>
                 )}
-              {hasExtraSwitch && (
-                <ul className='border-border rounded-2xl border px-3'>
-                  <SettingsRow
-                    icon={<Coins className='size-5' />}
-                    title={ITEM_SHEET_WORDS.extraLabel}
-                    description={
-                      isExtra
-                        ? ITEM_SHEET_WORDS.extraOn
-                        : ITEM_SHEET_WORDS.extraOff
-                    }
-                    control={
-                      <AppToggle
-                        aria-label={ITEM_SHEET_WORDS.extraLabel}
-                        checked={isExtra}
-                        onCheckedChange={setIsExtra}
-                      />
-                    }
-                  />
-                </ul>
-              )}
               {note && <p className='text-muted-foreground text-xs'>{note}</p>}
               {day && !change && <EffectPreview changeJson={dayChangeJson} />}
             </div>

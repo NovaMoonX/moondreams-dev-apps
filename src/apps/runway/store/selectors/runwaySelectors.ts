@@ -7,6 +7,7 @@ import {
   getPairedByBill,
   describeDay,
   type ComingDay,
+  withDayPairings,
 } from '@apps/runway/engine/comingDays';
 import { todayAsUtcDate } from '@apps/runway/engine/dates';
 import { toItemLooks } from '@apps/runway/engine/itemLooks';
@@ -260,8 +261,21 @@ export const selectSettledKey = (state: RootState) =>
 const toSet = (key: string) => new Set(key === '' ? [] : key.split(','));
 
 /** The income days ahead, computed from schedules each time the plan changes and never stored. A day that is confirmed or marked not arrived is no longer coming. */
+/** Each open day's own pay-first set, by day key, for the days that have one. */
+export const getDayPairingMap = (days: RootState['runway']['days']) =>
+  new Map(
+    days
+      .filter((day) => (day.override?.pairings ?? null) !== null)
+      .map((day) => [day.id, day.override.pairings]),
+  );
+
+const selectDayPairings = createSelector(
+  [(state: RootState) => state.runway.days],
+  getDayPairingMap,
+);
+
 export const selectComingDays = createSelector(
-  [selectItems, selectVersions, selectOn, selectSettledKey],
+  [selectItems, selectVersions, selectOn, selectSettledKey, selectDayPairings],
   resolveComingDays,
 );
 
@@ -893,16 +907,21 @@ export function computeDraftView(
   options: DraftViewOptions = {},
 ): DraftView | null {
   const settled = toSet(settledKey);
+  const dayPairings = getDayPairingMap(openDays);
   const coming =
     options.coming ??
-    buildComingDays(items, versions, today).filter(
-      (entry) => !settled.has(entry.dayKey),
+    withDayPairings(
+      buildComingDays(items, versions, today).filter(
+        (entry) => !settled.has(entry.dayKey),
+      ),
+      dayPairings,
     );
   const day =
     coming.find((entry) => entry.dayKey === dayKey) ??
-    buildOverdueDays(items, versions, today, settled).find(
-      (entry) => entry.dayKey === dayKey,
-    );
+    withDayPairings(
+      buildOverdueDays(items, versions, today, settled),
+      dayPairings,
+    ).find((entry) => entry.dayKey === dayKey);
   if (!day) return null;
   const days = coming.some((entry) => entry.dayKey === dayKey)
     ? coming
@@ -987,7 +1006,7 @@ export function computeDraftView(
             entry.dayKey,
             entry.amount,
             entry.stanceOverride,
-            entry.isExtra ?? false,
+            entry.carriesNoShares ?? false,
           ]),
           resolved.map(({ version }) => version.id),
           resolvedBills.map(({ version }) => version.id),
@@ -1148,7 +1167,7 @@ export function computeDraftView(
         amount: entry.amount,
         stanceOverride: entry.stanceOverride,
         sourceId: entry.sourceId,
-        isExtra: entry.isExtra,
+        carriesNoShares: entry.carriesNoShares,
       })),
       priorIncomeDays: priorDays,
     },

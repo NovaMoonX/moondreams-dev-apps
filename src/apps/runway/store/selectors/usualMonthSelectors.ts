@@ -1,3 +1,4 @@
+import { takesWholePay } from '@apps/runway/engine/comingDays';
 import { createSelector } from '@reduxjs/toolkit';
 
 import type { RootState } from '@/store';
@@ -56,7 +57,7 @@ export const toBillMember = ({ item, version: bill }: ResolvedBill) => ({
 
 /** The plan's pay lines as a total counts them, each ending cut at the day it was ended. */
 export const toPayLines = (plan: ReturnType<typeof selectResolvedPlan>) =>
-  plan.flatMap(({ item: source, payLines: lines }) =>
+  plan.flatMap(({ item: source, version: sourceVersion, payLines: lines }) =>
     lines.map(({ item, version }) => ({
       sourceId: source.id,
       payLineId: item.id,
@@ -64,7 +65,14 @@ export const toPayLines = (plan: ReturnType<typeof selectResolvedPlan>) =>
       amount: version.payload.amount,
       startsOn: version.effectiveFrom,
       ending: capEnding(version.payload.ending, item.endedAt),
-      isExtra: version.payload.isExtra ?? false,
+      carriesNoShares:
+        version.payload.isKeptFree === true ||
+        takesWholePay(
+          version.payload.pairings.length > 0
+            ? version.payload.pairings
+            : sourceVersion.payload.pairings,
+          version.payload.amount,
+        ),
     })),
   );
 
