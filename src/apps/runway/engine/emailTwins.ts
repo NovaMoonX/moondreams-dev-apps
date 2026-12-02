@@ -38,6 +38,7 @@ type TwinPurchase = Pick<
   | 'label'
   | 'storeEmail'
   | 'emailWaitUntil'
+  | 'status'
   | 'costRef'
   | 'billRef'
   | 'needsHome'
@@ -47,8 +48,9 @@ type TwinPurchase = Pick<
 const isOnCost = (purchase: Pick<OpenPurchase, 'costRef'>) =>
   (purchase.costRef ?? null) !== null;
 
-// An email that paid a cost merges only by moving that mark onto its charge, which a charge already on a bill, a cost or the person's own answer can't take.
+// An email that paid a cost merges only by moving that mark onto its charge, which a pending charge (its id changes when it posts) or one already on a bill, a cost or the person's own answer can't take.
 const canTakeMark = (bank: TwinPurchase) =>
+  bank.status !== 'pending' &&
   !isOnCost(bank) &&
   (bank.billRef ?? null) === null &&
   !isSettledByPerson(bank);
