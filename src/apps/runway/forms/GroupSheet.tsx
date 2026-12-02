@@ -93,6 +93,8 @@ import {
 import { toOrdinal } from '@apps/runway/utils/monthDays';
 import { getNextTierRank } from '@apps/runway/engine/priorities';
 import { isSavingFor } from '@apps/runway/engine/pace';
+import { isEnvelopeFull } from '@apps/runway/engine/convertItem';
+import { selectBalances } from '@apps/runway/store/selectors/billCoverSelectors';
 import {
   getSectionPick,
   planGroupPriority,
@@ -197,6 +199,7 @@ function GroupSheet({ groupId, today, dial, onClose }: GroupSheetProps) {
   );
   const isManaged = isCardFeeGroup(groupId);
   const level = useAppSelector(selectLevel);
+  const balances = useAppSelector(selectBalances);
   const [isRenaming, setIsRenaming] = useState(false);
   const [isPickingEmoji, setIsPickingEmoji] = useState(false);
   const [emoji, setEmoji] = useState('');
@@ -1249,7 +1252,19 @@ function GroupSheet({ groupId, today, dial, onClose }: GroupSheetProps) {
                 </p>
                 <ul className='border-border divide-border bg-card divide-y rounded-2xl border'>
                   {envelopes.map(({ item, version }) => {
-                    const row = getFundedRow(version.payload);
+                    const { maxCents } = version.payload;
+                    const row = isEnvelopeFull(
+                      maxCents,
+                      balances.assignedByItem[item.id] ?? 0,
+                    )
+                      ? {
+                          detail: ITEM_SHEET_R2_WORDS.fullStopsAt(
+                            formatCentsShort(maxCents ?? 0),
+                          ),
+                          figure: formatCents(0),
+                          figureWord: BILL_WORDS.aMonth,
+                        }
+                      : getFundedRow(version.payload);
                     return (
                       <ItemRow
                         key={item.id}

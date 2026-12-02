@@ -43,8 +43,11 @@ export function toGoalPayload(
   };
 }
 
-/** The envelope a goal becomes: everything but its target and date carries over. A paused goal becomes one nothing goes in for, with its extras off, since an extra rides on the days its amount does. */
-export function toEnvelopePayload(goal: GoalSealed): EnvelopeSealed {
+/** The envelope a goal becomes: everything but its target and date carries over, and `maxCents` is the stop limit the person chose (the target, or none). A paused goal becomes one nothing goes in for, with its extras off, since an extra rides on the days its amount does. */
+export function toEnvelopePayload(
+  goal: GoalSealed,
+  ask: { maxCents: Cents | null } = { maxCents: null },
+): EnvelopeSealed {
   const isPaused = goal.state === 'paused';
   return {
     name: goal.name,
@@ -52,7 +55,7 @@ export function toEnvelopePayload(goal: GoalSealed): EnvelopeSealed {
     priority: goal.priority,
     orderIndex: goal.orderIndex,
     funding: isPaused ? IDLE_FUNDING : goal.funding,
-    maxCents: null,
+    maxCents: ask.maxCents,
     groupId: goal.groupId,
     spillTo: [],
     startingCents: null,
@@ -233,6 +236,12 @@ export const findBillEvent = (
       event.state === 'open' &&
       event.costs.some((cost) => cost.becameBillId === billId),
   )?.name ?? null;
+
+/** An envelope holding its stop limit or more: nothing goes in, so it reads as full. */
+export const isEnvelopeFull = (
+  maxCents: Cents | null,
+  heldCents: Cents,
+): boolean => maxCents !== null && maxCents > 0 && heldCents >= maxCents;
 
 /** A target the goal already holds: it is reached at once, as a goal that holds all of it reads "Completed". */
 export const isReachedAtOnce = (targetCents: Cents, heldCents: Cents) =>

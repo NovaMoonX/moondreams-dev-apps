@@ -149,6 +149,7 @@ import { getChangeFigure } from '@apps/runway/utils/planChangeText';
 import { getHolderById } from '@apps/runway/engine/accounts';
 import {
   findBillEvent,
+  isEnvelopeFull,
   type ConvertKind,
 } from '@apps/runway/engine/convertItem';
 import { addUtcDays, addUtcMonths, DAY_MS } from '@apps/runway/engine/dates';
@@ -995,6 +996,61 @@ function ItemSheet({
       goTo('menu');
     } catch (saveError) {
       setError(getErrorMessage(saveError, SPILL_WORDS.saveFailed));
+    } finally {
+      isSavingRef.current = false;
+      setIsSaving(false);
+    }
+  };
+
+  const isLimitReached =
+    envelope !== null && isEnvelopeFull(envelope.maxCents, heldCents);
+
+  const removeLimit = async () => {
+    if (isSavingRef.current || !user || envelope === null) return;
+    const limit = formatCents(envelope.maxCents ?? 0);
+    const isConfirmed = await confirm({
+      title: ITEM_SHEET_R2_WORDS.removeLimitTitle(mask(limit)),
+      message: ITEM_SHEET_R2_WORDS.removeLimitMessage,
+      confirmText: ITEM_SHEET_R2_WORDS.removeLimit,
+    });
+    if (!isConfirmed) return;
+    isSavingRef.current = true;
+    setIsSaving(true);
+    try {
+      const encryption = await getRunwayEncryption(user.uid);
+      await changeItem(user.uid, encryption, {
+        itemId,
+        kind: 'envelope',
+        payload: { ...envelope, maxCents: null },
+        summary: ITEM_SHEET_R2_WORDS.removeLimitSummary(envelope.name, limit),
+        note: null,
+        effectiveFrom: today,
+        changeEffectiveFrom: null,
+        newGroup: null,
+        stretches: getVersionStretches<EnvelopeVersion, EnvelopeSealed>(
+          store
+            .getState()
+            .runway.versions.filter(
+              (candidate): candidate is EnvelopeVersion =>
+                candidate.kind === 'envelope',
+            ),
+          itemId,
+          today,
+        ).map((stretch) => ({
+          ...stretch,
+          payload: { ...stretch.payload, maxCents: null },
+        })),
+      });
+      addToast({
+        title: ITEM_SHEET_R2_WORDS.limitRemoved(envelope.name),
+        type: 'success',
+      });
+    } catch (removeError) {
+      addToast({
+        title: ITEM_SHEET_R2_WORDS.removeLimitFailed,
+        description: getErrorMessage(removeError, ''),
+        type: 'error',
+      });
     } finally {
       isSavingRef.current = false;
       setIsSaving(false);
@@ -1858,6 +1914,15 @@ function ItemSheet({
             label={maxAction.label}
             subtitle={maxAction.subtitle}
             onClick={() => openChange(maxAction.step)}
+          />
+        )}
+        {canChange && isLimitReached && isArchivable && (
+          <ActionRow
+            isGrouped
+            icon={<Ruler />}
+            label={ITEM_SHEET_R2_WORDS.removeLimit}
+            subtitle={ITEM_SHEET_R2_WORDS.removeLimitSub}
+            onClick={() => void removeLimit()}
           />
         )}
         {isStoppable && isUnfunded && (

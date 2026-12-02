@@ -3225,6 +3225,9 @@ export const CONVERT_WORDS = {
   restFrom: 'where the rest comes from',
   targetAndDate: 'its target and date',
   targetOnly: 'its target',
+  dateOnly: 'its date',
+  stopAt: (amount: string) => `Stop at ${amount}`,
+  stopAtSub: (amount: string) => `Nothing more goes in once it holds ${amount}`,
   paused: 'It is paused, so nothing goes in for now.',
   plannedAhead: (count: number) =>
     `${count} planned ${count === 1 ? 'change' : 'changes'} ahead won't carry over.`,
@@ -3642,6 +3645,17 @@ export const ITEM_SHEET_R2_WORDS = {
   checkSub: 'Try an amount first. Nothing changes.',
   paidFromFreeText: (amount: string) => `${amount} comes out of Free to Spend`,
   stopsAt: (amount: string) => `Stops filling at ${amount}`,
+  fullStopsAt: (amount: string) => `Full · stops at ${amount}`,
+  fullHelp: (amount: string) =>
+    `Nothing goes in while it holds ${amount} or more.`,
+  removeLimit: 'Remove limit',
+  removeLimitSub: 'Money starts going in again',
+  removeLimitTitle: (amount: string) => `Remove the ${amount} limit?`,
+  removeLimitMessage: 'Money starts going in again from the next income day.',
+  removeLimitSummary: (name: string, amount: string) =>
+    `Removed the ${amount} limit on ${name}`,
+  limitRemoved: (name: string) => `Removed the limit on ${name}`,
+  removeLimitFailed: 'Could not remove the limit. Try again.',
   setDueDate: 'Set the due date',
   eachTime: 'Each time',
   balance: 'Balance',

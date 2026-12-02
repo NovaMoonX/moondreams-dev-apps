@@ -1,9 +1,10 @@
 import { useRef, useState } from 'react';
 
 import { Button } from '@moondreamsdev/dreamer-ui/components';
-import { Eye, Scale } from 'lucide-react';
+import { Eye, Ruler, Scale } from 'lucide-react';
 
 import ActionRow from '@/components/ActionRow';
+import AppToggle from '@/components/AppToggle';
 import AmountHero from '@/components/AmountHero';
 import BackLink from '@/components/BackLink';
 import DateInput from '@/components/DateInput';
@@ -11,6 +12,7 @@ import InlineNotice from '@/components/InlineNotice';
 import ModalFooterActions from '@/components/ModalFooterActions';
 import { PillGroup } from '@/components/PillGroup';
 import RevealChip from '@/components/RevealChip';
+import SettingsRow from '@/components/SettingsRow';
 import { useAuth } from '@/hooks/useAuth';
 import { useValuesHidden } from '@/hooks/useValuesHidden';
 import { useAppSelector } from '@/store';
@@ -51,6 +53,7 @@ import {
 } from '@apps/runway/engine/convertItem';
 import { addUtcMonths } from '@apps/runway/engine/dates';
 import { useConvertItemToast } from '@apps/runway/hooks/useConvertItemToast';
+import { useMaskedText } from '@apps/runway/hooks/useMaskedText';
 import { useRuleNames } from '@apps/runway/hooks/useRuleNames';
 import { getRunwayEncryption } from '@apps/runway/queries/runwayKeyQueries';
 import {
@@ -147,12 +150,14 @@ function ConvertItemView({
   const accounts = useAppSelector(selectAccounts);
   const rules = useAppSelector(selectRules);
   const { describe } = useRuleNames();
+  const mask = useMaskedText();
   const [moveId] = useState(newTransferMoveId);
   const [newItemId] = useState(generateUuid);
   const [costId] = useState(generateUuid);
   const [amount, setAmount] = useState<string | null>(null);
   const [date, setDate] = useState<string | null>(null);
   const [frequency, setFrequency] = useState<BillFrequency>('monthly');
+  const [isLimited, setIsLimited] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
   const isSavingRef = useRef(false);
   const [error, setError] = useState<string | null>(null);
@@ -160,6 +165,13 @@ function ConvertItemView({
   const name = source.payload.name;
   const isFromEnvelope = source.kind === 'envelope';
   const asksAmount = !(source.kind === 'goal' && to === 'envelope');
+  const goalTargetCents =
+    source.kind === 'goal' &&
+    to === 'envelope' &&
+    source.payload.targetCents > 0
+      ? source.payload.targetCents
+      : null;
+  const stopsAtTarget = goalTargetCents !== null && isLimited;
   const hasDate = to === 'goal' || to === 'bill' || to === 'horizon';
   const isDateRequired = to === 'bill' || to === 'horizon';
   const lastDate = addUtcMonths(today, LOOKAHEAD_MONTHS);
@@ -278,6 +290,9 @@ function ConvertItemView({
         ...(source.payload.groupId === null ? [] : [CONVERT_WORDS.group]),
       ];
     }
+    if (stopsAtTarget) {
+      return source.payload.targetDate === null ? [] : [CONVERT_WORDS.dateOnly];
+    }
     return [
       source.payload.targetDate === null
         ? CONVERT_WORDS.targetOnly
@@ -388,7 +403,9 @@ function ConvertItemView({
       ...base,
       from: 'goal',
       to: 'envelope',
-      payload: toEnvelopePayload(source.payload),
+      payload: toEnvelopePayload(source.payload, {
+        maxCents: stopsAtTarget ? goalTargetCents : null,
+      }),
     };
   };
 
@@ -494,6 +511,28 @@ function ConvertItemView({
     </ActionSection>
   );
 
+  const stopAtAsk = goalTargetCents !== null && (
+    <ul className='border-border rounded-2xl border px-3'>
+      <SettingsRow
+        icon={<Ruler className='size-5' />}
+        title={mask(CONVERT_WORDS.stopAt(formatCents(goalTargetCents)))}
+        description={mask(
+          CONVERT_WORDS.stopAtSub(formatCents(goalTargetCents)),
+        )}
+        control={
+          <AppToggle
+            aria-label={mask(
+              CONVERT_WORDS.stopAt(formatCents(goalTargetCents)),
+            )}
+            checked={isLimited}
+            onCheckedChange={setIsLimited}
+            disabled={isSaving}
+          />
+        }
+      />
+    </ul>
+  );
+
   return (
     <div className='flex flex-1 flex-col gap-4 [&_.form-footer]:mt-auto'>
       <BackLink onBack={onBack} />
@@ -529,6 +568,7 @@ function ConvertItemView({
       ) : (
         <>
           {amountAsk}
+          {stopAtAsk}
           {isReached && (
             <InlineNotice tone='info'>
               {CONVERT_WORDS.reachedAtOnce(name)}

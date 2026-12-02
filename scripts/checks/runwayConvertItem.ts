@@ -6,6 +6,7 @@ import {
   getEnvelopeBillCents,
   getEventConvertBlock,
   hasLaterHistory,
+  isEnvelopeFull,
   isReachedAtOnce,
   toBillPayload,
   toBillSchedule,
@@ -72,6 +73,17 @@ assert.equal(back.startingCents, null, 'the money arrives by the move');
 assert.deepEqual(back.funding, envelope.funding, 'funding carries back');
 assert.deepEqual(back.extras, envelope.extras, 'extras carry back');
 assert.ok(!('targetCents' in back), 'the target does not carry over');
+
+const limited = toEnvelopePayload(goal, { maxCents: goal.targetCents });
+assert.equal(
+  limited.maxCents,
+  goal.targetCents,
+  'the target can become the stop limit',
+);
+assert.equal(isEnvelopeFull(500, 600), true, 'over the limit is full');
+assert.equal(isEnvelopeFull(500, 500), true, 'at the limit is full');
+assert.equal(isEnvelopeFull(500, 499), false, 'under the limit is not full');
+assert.equal(isEnvelopeFull(null, 999), false, 'no limit is never full');
 
 const paused: GoalSealed = { ...goal, state: 'paused' };
 const idle = toEnvelopePayload(paused);
