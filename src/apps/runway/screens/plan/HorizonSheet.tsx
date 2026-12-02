@@ -1024,22 +1024,6 @@ function HorizonSheet({
                 onClick={() => void release()}
               />
             )}
-            {convertBlock === 'notOpen' ? null : convertBlock === null ? (
-              <ActionRow
-                isGrouped
-                isRoomy
-                hasChevron
-                icon={<Shuffle />}
-                label={CONVERT_WORDS.toGoal}
-                subtitle={CONVERT_WORDS.toGoalSub}
-                onClick={() => setView('convert')}
-              />
-            ) : (
-              <ConvertLockRow
-                label={CONVERT_WORDS.toGoal}
-                reason={getEventLockReason(convertBlock)}
-              />
-            )}
             <ActionRow
               isGrouped
               isRoomy
@@ -1285,6 +1269,24 @@ function HorizonSheet({
               subtitle={HORIZON_WORDS.changeItemSub}
               onClick={() => setView('change')}
             />
+            {convertBlock === null ? (
+              <ActionRow
+                isGrouped
+                isRoomy
+                hasChevron
+                icon={<Shuffle />}
+                label={CONVERT_WORDS.toGoal}
+                subtitle={CONVERT_WORDS.toGoalSub}
+                onClick={() => setView('convert')}
+              />
+            ) : (
+              convertBlock !== 'notOpen' && (
+                <ConvertLockRow
+                  label={CONVERT_WORDS.toGoal}
+                  reason={getEventLockReason(convertBlock)}
+                />
+              )
+            )}
             <ActionRow
               isGrouped
               isRoomy

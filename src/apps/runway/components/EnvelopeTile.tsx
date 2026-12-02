@@ -279,7 +279,13 @@ function EnvelopeTile({
           }
           fact={[
             isPlan && eachTime ? partsText : PRIORITY_LABELS[envelope.priority],
-            isPlan && eachTime ? null : funding,
+            isPlan && eachTime
+              ? null
+              : isFull
+                ? ITEM_SHEET_R2_WORDS.fullStopsAt(
+                    formatCentsShort(envelope.maxCents ?? 0),
+                  )
+                : funding,
           ]
             .filter(Boolean)
             .join(' · ')}
