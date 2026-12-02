@@ -3014,7 +3014,8 @@ export const PURCHASE_COST_WORDS = {
   leftWord: 'left',
   addToIt: (soFar: string) => `Add to it\u00A0· ${soFar} so far`,
   /** What a charge does to a cost it is picked for, after the cost's day or what it has so far. */
-  chargeLeaves: (lead: string, left: string) => `${lead}\u00A0· ${left} still to pay`,
+  chargeLeaves: (lead: string, left: string) =>
+    `${lead}\u00A0· ${left} still to pay`,
   chargePaysOff: (lead: string) => `${lead}\u00A0· pays it off`,
   chargeOver: (lead: string, over: string) => `${lead}\u00A0· ${over} over`,
   soFarLead: (soFar: string) => `${soFar} so far`,
