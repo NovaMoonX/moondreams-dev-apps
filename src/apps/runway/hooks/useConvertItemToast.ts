@@ -1,7 +1,7 @@
 import { useToast } from '@moondreamsdev/dreamer-ui/hooks';
-import { UNDO_WINDOW_MS } from '@/lib/undo';
 
 import { useAuth } from '@/hooks/useAuth';
+import { UNDO_WINDOW_MS } from '@/lib/undo';
 import { store } from '@/store';
 import { getErrorMessage } from '@/utils/errorUtils';
 import { CONVERT_WORDS } from '@apps/runway/constants';
