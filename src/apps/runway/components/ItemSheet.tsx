@@ -207,6 +207,7 @@ import {
   selectGroups,
   selectPairedBy,
   selectPayerMemories,
+  selectItemLooks,
   selectStance,
 } from '@apps/runway/store/selectors/runwaySelectors';
 import { getBillCardName, getCardNamer } from '@apps/runway/utils/cardText';
@@ -479,6 +480,7 @@ function ItemSheet({
 }: ItemSheetProps) {
   const { user } = useAuth();
   const level = useAppSelector(selectLevel);
+  const looks = useAppSelector(selectItemLooks);
   const pairedNames = useAppSelector((state) =>
     [
       ...new Set(
@@ -2597,6 +2599,7 @@ function ItemSheet({
             options={spillCandidates.map((option) => ({
               value: option.id,
               label: option.name,
+              emoji: looks.get(option.id)?.emoji ?? undefined,
             }))}
             value={null}
             onChange={(id) => {

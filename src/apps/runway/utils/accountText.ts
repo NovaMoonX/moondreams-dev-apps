@@ -2,11 +2,14 @@ import { formatDateOrdinalUTC, toDayOrdinal } from '@/utils/formatUtils';
 import { formatCents } from '@/utils/moneyUtils';
 import { ACCOUNT_KIND_LABELS, ACCOUNT_WORDS } from '@apps/runway/constants';
 import { cleanBankName } from '@apps/runway/engine/openDocs';
+import type { ReactNode } from 'react';
+
 import type {
   AccountSealed,
   Cents,
   DateOnly,
   OpenAccount,
+  OpenCard,
 } from '@apps/runway/types';
 
 export const isLastFour = (text: string) => /^\d{4}$/.test(text);
@@ -109,3 +112,32 @@ export const getAccountMoveName = (
 };
 
 export { cleanBankName };
+
+export interface BankChoice {
+  id: string;
+  name: string;
+  line: string | null;
+  bank: { name: string; linkId: string | null } | null;
+  /** The mark for a row with no bank (no account, cash); a crossed circle when left out. */
+  icon?: ReactNode;
+}
+
+/** An account as a choice: its bank's logo, its name, and the bank with the last four digits under it. */
+export const toAccountChoice = (account: OpenAccount): BankChoice => ({
+  id: account.id,
+  name: account.name,
+  line: describeAccountLine(account),
+  bank: { name: account.institution, linkId: account.linkId },
+});
+
+/** A card as a choice under the name it goes by, with what the caller says under it. */
+export const toCardChoice = (
+  card: OpenCard,
+  name: string,
+  line: string | null,
+): BankChoice => ({
+  id: card.id,
+  name,
+  line,
+  bank: { name: card.issuer, linkId: card.linkId },
+});
