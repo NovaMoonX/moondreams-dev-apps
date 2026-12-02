@@ -9,6 +9,7 @@ import {
 } from '@apps/runway/constants';
 import {
   useGoalsMonthly,
+  useNotBegunIds,
   usePlanTotals,
 } from '@apps/runway/hooks/useGroupFigures';
 import { useGoalsSaved } from '@apps/runway/hooks/useGoalsSaved';
@@ -55,6 +56,7 @@ export function usePlanOverview(today: number, mode: OverviewMode) {
   const totals = usePlanTotals(today, dial);
   const balances = useAppSelector(selectBalances);
   const bills = useAppSelector((state) => selectBills(state, today));
+  const notBegun = useNotBegunIds(today);
   const envelopes = useAppSelector((state) => selectEnvelopes(state, today));
   const horizonItems = useAppSelector((state) =>
     selectAllHorizonItems(state, today),
@@ -93,7 +95,11 @@ export function usePlanOverview(today: number, mode: OverviewMode) {
 
   const getBills = (): FigureSegment[] => {
     const monthly = monthlyFigure(totals.bills.total, monthRest);
-    if (isMonthly || dueBeforePay === null || bills.length === 0)
+    if (
+      isMonthly ||
+      dueBeforePay === null ||
+      bills.every(({ item }) => notBegun.has(item.id))
+    )
       return monthly;
     const payDay = formatDateOrdinalUTC(dueBeforePay.payOn);
     return dueBeforePay.cents === 0

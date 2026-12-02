@@ -24,7 +24,10 @@ import HorizonNudge from '@apps/runway/components/HorizonNudge';
 import GoalRow from '@apps/runway/components/GoalRow';
 import GroupHeading from '@apps/runway/components/GroupHeading';
 import GroupSheet from '@apps/runway/forms/GroupSheet';
-import { useGroupFigures } from '@apps/runway/hooks/useGroupFigures';
+import {
+  useGroupFigures,
+  useNotBegunIds,
+} from '@apps/runway/hooks/useGroupFigures';
 import { todayAsUtcDate } from '@apps/runway/engine/dates';
 import { useGoalPaces } from '@apps/runway/hooks/useGoalPaces';
 import { RangeBasisNote } from '@apps/runway/components/RangeNote';
@@ -111,8 +114,8 @@ function GoalsScreen() {
     goals.map(({ item, version }) => [item.id, version.effectiveFrom]),
   );
   const getStartsOn = (id: string) => startsOnById.get(id) ?? 0;
-  const isLater = ({ item }: (typeof visible)[number]) =>
-    getStartsOn(item.id) > today;
+  const notBegun = useNotBegunIds(today);
+  const isLater = ({ item }: (typeof visible)[number]) => notBegun.has(item.id);
   const later = visible
     .filter(isLater)
     .sort((a, b) => getStartsOn(a.item.id) - getStartsOn(b.item.id));
@@ -121,7 +124,7 @@ function GoalsScreen() {
     .map((figures) => ({
       figures,
       cents: paces
-        .filter(({ payload }) => payload.groupId === figures.id)
+        .filter((row) => row.payload.groupId === figures.id && !isLater(row))
         .reduce((sum, { payload }) => sum + payload.targetCents, 0),
       rows: visible.filter(
         (row) => row.payload.groupId === figures.id && !isLater(row),

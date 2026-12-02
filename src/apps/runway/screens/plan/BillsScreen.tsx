@@ -37,6 +37,7 @@ import GroupTotalHelp from '@apps/runway/components/GroupTotalHelp';
 import GroupHeading from '@apps/runway/components/GroupHeading';
 import {
   useGroupFigures,
+  useNotBegunIds,
   usePlanTotals,
 } from '@apps/runway/hooks/useGroupFigures';
 import { todayAsUtcDate } from '@apps/runway/engine/dates';
@@ -201,7 +202,8 @@ function BillsScreen() {
     bills.length > 0,
   );
   const visible = listed.filter(isShown);
-  const isLater = ({ startsOn }: (typeof listed)[number]) => startsOn > today;
+  const notBegun = useNotBegunIds(today);
+  const isLater = ({ item }: (typeof listed)[number]) => notBegun.has(item.id);
   const later = visible
     .filter(isLater)
     .sort((a, b) => a.startsOn - b.startsOn || b.figureCents - a.figureCents);

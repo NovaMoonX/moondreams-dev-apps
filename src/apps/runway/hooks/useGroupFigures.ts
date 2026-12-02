@@ -3,6 +3,7 @@ import { getGoalStretches } from '@apps/runway/engine/goalTimeline';
 import { getMonthlyPaceCents, isSavingFor } from '@apps/runway/engine/pace';
 import { selectBalances } from '@apps/runway/store/selectors/billCoverSelectors';
 import {
+  selectNotBegunIds,
   selectUsualMonthPlan,
   toBillMember,
   toPayLines,
@@ -25,10 +26,7 @@ import {
 import { fundingAtLevel } from '@apps/runway/engine/parts';
 import { isCountedAt } from '@apps/runway/hooks/usePriorityDial';
 import type { FundingRule, MoneyRange, Priority } from '@apps/runway/types';
-import {
-  getBillStartsOn,
-  getGroupMemberNames,
-} from '@apps/runway/utils/billText';
+import { getGroupMemberNames } from '@apps/runway/utils/billText';
 
 const getEnvelopeIncomeDays = (
   payLines: Parameters<typeof getIncomeDaysPerMonth>[0],
@@ -84,38 +82,8 @@ export function useIncomeDaysPerMonth(today: number) {
 }
 
 /** The bills, envelopes and goals not begun by today, whose rows sit under "Starting later", so no total counts them. */
-const useNotBegunIds = (today: number): ReadonlySet<string> => {
-  const bills = useAppSelector((state) => selectBills(state, today));
-  const envelopes = useAppSelector((state) => selectEnvelopes(state, today));
-  const goals = useAppSelector((state) => selectGoals(state, today));
-  const versions = useAppSelector((state) => state.runway.versions);
-  const anchorsByBill = versions.reduce<Map<string, (number | null)[]>>(
-    (byId, version) =>
-      version.kind === 'bill'
-        ? byId.set(version.itemId, [
-            ...(byId.get(version.itemId) ?? []),
-            version.payload.timing.schedule.anchor,
-          ])
-        : byId,
-    new Map(),
-  );
-  return new Set([
-    ...bills
-      .filter(
-        ({ item, version }) =>
-          getBillStartsOn(
-            version.effectiveFrom,
-            version.payload.timing.schedule,
-            anchorsByBill.get(item.id) ?? [],
-            today,
-          ) > today,
-      )
-      .map(({ item }) => item.id),
-    ...[...envelopes, ...goals]
-      .filter(({ version }) => version.effectiveFrom > today)
-      .map(({ item }) => item.id),
-  ]);
-};
+export const useNotBegunIds = (today: number) =>
+  useAppSelector((state) => selectNotBegunIds(state, today));
 
 const isPicked = (onlyIds: ReadonlySet<string> | null, id: string) =>
   onlyIds === null || onlyIds.has(id);

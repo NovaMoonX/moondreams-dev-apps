@@ -12,6 +12,7 @@ import GroupSheet from '@apps/runway/forms/GroupSheet';
 import {
   useGroupFigures,
   useIncomeDaysPerMonth,
+  useNotBegunIds,
 } from '@apps/runway/hooks/useGroupFigures';
 import { toMonthlyEnvelopeCents } from '@apps/runway/engine/groups';
 import { withExtras } from '@apps/runway/engine/parts';
@@ -98,8 +99,9 @@ function EnvelopesScreen() {
       .sort((a, b) => b.cents - a.cents)
       .map(({ row }) => row);
   const visible = byFigure(envelopes.filter(isShown));
-  const isLater = ({ version }: (typeof envelopes)[number]) =>
-    version.effectiveFrom > today;
+  const notBegun = useNotBegunIds(today);
+  const isLater = ({ item }: (typeof envelopes)[number]) =>
+    notBegun.has(item.id);
   const later = visible
     .filter(isLater)
     .sort((a, b) => a.version.effectiveFrom - b.version.effectiveFrom);
