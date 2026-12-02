@@ -1623,6 +1623,7 @@ export const BILL_WORDS = {
   shortBy: (amount: string, date: string) => `${amount} short by ${date}`,
   payOnLine: (payOn: string, dueOn: string) =>
     `Pay\u00a0${payOn} · due\u00a0${dueOn}`,
+  payOnFact: (when: string) => `pay\u00a0${when}`,
   paid: 'Paid',
   paidAhead: 'Paid ahead',
   waiting: 'Waiting for the rest',
@@ -1646,6 +1647,31 @@ export const BILL_WORDS = {
         : `${names.length} bills have no due date`,
   offPlanDetail: (count: number) =>
     `This pay sets nothing aside for ${count === 1 ? 'it' : 'them'}, so it has less to spare than it looks.`,
+} as const;
+
+/** Putting a bill's payment off the to-pay list after its Pay on day, until a later day or its due date. */
+export const PUT_OFF_WORDS = {
+  row: 'Remind me later',
+  rowSub: 'Hide it until a day you pick',
+  rowPutOff: (when: string) => `Reminding you ${when}`,
+  rowWaiting: 'Reminding you when it’s due',
+  rowPutOffSub: 'Change the day or bring it back now',
+  title: 'Remind me later',
+  intro: (name: string, due: string) =>
+    `${name} is due ${due}. The money stays set aside for it.`,
+  tomorrow: 'Tomorrow',
+  inDays: (days: number) => (days === 7 ? 'In a week' : `In ${days} days`),
+  untilDue: 'Wait until it’s due',
+  untilDueSub: (due: string) => `Back on ${due}`,
+  now: 'Remind me now',
+  nowSub: 'Back on your to-pay list today',
+  chosen: 'Chosen',
+  putOff: (name: string, when: string) =>
+    `${name} is off your to-pay list until ${when}`,
+  back: (name: string) => `${name} is back on your to-pay list`,
+  failed: (name: string) =>
+    `Couldn’t change when you’re reminded about ${name}. Check your connection.`,
+  undo: 'Undo',
 } as const;
 
 export const DUE_WORDS = {

@@ -60,6 +60,7 @@ import {
 import { useRunwayUrlState } from '@apps/runway/useRunwayUrlState';
 import { getBillCardName } from '@apps/runway/utils/cardText';
 import { describeDueDay } from '@apps/runway/utils/billText';
+import { useDueBillEntries } from '@apps/runway/hooks/useDueBillEntries';
 import { isTrackingLevel } from '@apps/runway/engine/level';
 import { UNDO_WINDOW_MS } from '@/lib/undo';
 
@@ -492,8 +493,9 @@ function DueBillsCard({
   const emojiOf = useLiveEmojiResolver();
   const costRows = useDueCostRows(lookahead, today);
   const { checks } = useAutoChecks();
+  const dueBills = useDueBillEntries(lookahead, today);
   const due: DueRow[] = [
-    ...(lookahead?.due ?? []).map((entry) => ({
+    ...dueBills.map((entry) => ({
       kind: 'bill' as const,
       entry,
     })),

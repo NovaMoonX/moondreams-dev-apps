@@ -52,6 +52,7 @@ import {
   startAlertsListener,
   startAlertStatesListener,
 } from '@apps/runway/store/listeners/alertListeners';
+import { startBillRemindersListener } from '@apps/runway/store/listeners/billReminderListeners';
 import { startRulesListener } from '@apps/runway/store/listeners/ruleListeners';
 import { startMovesListener } from '@apps/runway/store/listeners/moveListeners';
 import { getSpendRange } from '@apps/runway/utils/spendPeriod';
@@ -104,6 +105,7 @@ import {
   setDoneForYou,
   setAlerts,
   setAlertStates,
+  setBillReminders,
   setEmailIntake,
   setIsEmailIntakeLoaded,
   setIsEmailIntakeFailed,
@@ -335,6 +337,14 @@ export function useRunwaySync(uid: string | null, attempt: number) {
           uid,
           (states) => dispatch(setAlertStates(states)),
           fail,
+        ),
+        startBillRemindersListener(
+          uid,
+          (reminders) => dispatch(setBillReminders(reminders)),
+          () => {
+            dispatch(setBillReminders([]));
+            fail();
+          },
         ),
         startNeedsHomeListener(
           uid,
