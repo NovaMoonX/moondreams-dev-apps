@@ -365,3 +365,17 @@ export const getPlannedStart = (
   const bound = getOneRepeatAhead(schedule, today);
   return bound !== null && anchor > bound ? anchor : null;
 };
+
+/** The day a bill begins, as its row and every total read it: its version's day, or its first payment when that is more than one repeat away and no version of it (`anchors`) was already due by today. */
+export const getBillStartsOn = (
+  effectiveFrom: DateOnly,
+  schedule: Schedule,
+  anchors: readonly (DateOnly | null)[],
+  today: DateOnly,
+): DateOnly =>
+  Math.max(
+    effectiveFrom,
+    anchors.some((anchor) => anchor !== null && anchor <= today)
+      ? 0
+      : (getPlannedStart(schedule, today) ?? 0),
+  );

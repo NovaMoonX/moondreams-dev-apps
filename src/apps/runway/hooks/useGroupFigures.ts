@@ -3,6 +3,7 @@ import { getGoalStretches } from '@apps/runway/engine/goalTimeline';
 import { getMonthlyPaceCents, isSavingFor } from '@apps/runway/engine/pace';
 import { selectBalances } from '@apps/runway/store/selectors/billCoverSelectors';
 import {
+  selectNotBegunIds,
   selectUsualMonthPlan,
   toBillMember,
   toPayLines,
@@ -80,6 +81,10 @@ export function useIncomeDaysPerMonth(today: number) {
     getEnvelopeIncomeDays(payLines, today, funding);
 }
 
+/** The bills, envelopes and goals not begun by today, whose rows sit under "Starting later", so no total counts them. */
+export const useNotBegunIds = (today: number) =>
+  useAppSelector((state) => selectNotBegunIds(state, today));
+
 const isPicked = (onlyIds: ReadonlySet<string> | null, id: string) =>
   onlyIds === null || onlyIds.has(id);
 
@@ -90,12 +95,15 @@ export function usePlanTotals(
   onlyIds: ReadonlySet<string> | null = null,
 ): Record<'income' | 'bills' | 'envelopes', GroupTotal> {
   const usual = useAppSelector((state) => selectUsualMonthPlan(state, today));
+  const notBegun = useNotBegunIds(today);
   const bills = usual.bills.filter(
     ({ item, version }) =>
-      isPicked(onlyIds, item.id) && isCountedAt(version.payload.priority, dial),
+      isPicked(onlyIds, item.id) &&
+      !notBegun.has(item.id) &&
+      isCountedAt(version.payload.priority, dial),
   );
-  const envelopes = usual.envelopes.filter(({ item }) =>
-    isPicked(onlyIds, item.id),
+  const envelopes = usual.envelopes.filter(
+    ({ item }) => isPicked(onlyIds, item.id) && !notBegun.has(item.id),
   );
   const payLines = toPayLines(usual.plan);
   const usualMonth = usual.month;
@@ -124,9 +132,11 @@ export function useGoalsMonthly(
   const versions = useAppSelector((state) => state.runway.versions);
   const assignedByItem = useAppSelector(selectBalances).assignedByItem;
   const payLines = toPayLines(usual.plan);
+  const notBegun = useNotBegunIds(today);
   const live = usual.goals.filter(
     (goal) =>
       isPicked(onlyIds, goal.item.id) &&
+      !notBegun.has(goal.item.id) &&
       isFundedGoal(goal) &&
       isCountedAt(goal.version.payload.priority, dial),
   );
@@ -194,6 +204,7 @@ export function useGroupFigures(
   const envelopes = useAppSelector((state) => selectEnvelopes(state, today));
   const goals = useAppSelector((state) => selectGoals(state, today));
   const payLines = useResolvedPayLines(today);
+  const notBegun = useNotBegunIds(today);
   return groups.map(({ item, version }) => {
     const memberBills = bills.filter(
       ({ version: bill }) => bill.payload.groupId === item.id,
@@ -214,15 +225,25 @@ export function useGroupFigures(
     );
     const goalMembers = toCountedMembers(fundedGoals, 'want', today, payLines);
     const countedBills = memberBills
-      .filter(({ version: bill }) => isCountedAt(bill.payload.priority, dial))
+      .filter(
+        ({ item: bill, version }) =>
+          !notBegun.has(bill.id) && isCountedAt(version.payload.priority, dial),
+      )
       .map(toBillMember);
+    const isBegun = ({ item: member }: { item: { id: string } }) =>
+      !notBegun.has(member.id);
     const countedEnvelopes = toCountedMembers(
-      memberEnvelopes,
+      memberEnvelopes.filter(isBegun),
       dial,
       today,
       payLines,
     );
-    const countedGoals = toCountedMembers(fundedGoals, dial, today, payLines);
+    const countedGoals = toCountedMembers(
+      fundedGoals.filter(isBegun),
+      dial,
+      today,
+      payLines,
+    );
     return {
       id: item.id,
       name: version.payload.name,

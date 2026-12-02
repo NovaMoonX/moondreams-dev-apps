@@ -36,6 +36,8 @@ interface GoalRowProps {
   isPart?: boolean;
   /** Words put before the pace on the row's line, such as why it is listed on a day. */
   detailLead?: string | null;
+  /** When a goal not begun starts ("Starts Jan 31st, 2027"): the row's whole line, since a pace means nothing before it. */
+  startsLine?: string | null;
   /** A warning elsewhere asked for this goal: its sheet is open at this step (null for the sheet itself) until `onRequestDone`. */
   request?: { step: string | null; eventId: string | null } | null;
   onRequestDone?: () => void;
@@ -80,6 +82,7 @@ function GoalRow({
   isFaded = false,
   isPart = false,
   detailLead = null,
+  startsLine = null,
   request = null,
   onRequestDone,
   select,
@@ -89,11 +92,13 @@ function GoalRow({
   const emoji = useItemEmoji(goal.emoji, goal.groupId);
   const savedCents = Math.min(heldCents, goal.targetCents);
   const progress = `${formatCentsShort(savedCents)} of ${formatCentsShort(goal.targetCents)}`;
-  const paceLine = `${detailLead === null ? '' : `${detailLead} · `}${describePaceShort(goal, pace, savedCents)}${
-    paceDial === null || paceDial === 'want' || !pace.reachedOn
-      ? ''
-      : ` ${PRIORITY_DIAL_WORDS.paceSuffix[paceDial]}`
-  }`;
+  const paceLine =
+    startsLine ??
+    `${detailLead === null ? '' : `${detailLead} · `}${describePaceShort(goal, pace, savedCents)}${
+      paceDial === null || paceDial === 'want' || !pace.reachedOn
+        ? ''
+        : ` ${PRIORITY_DIAL_WORDS.paceSuffix[paceDial]}`
+    }`;
   const funding = describeFundingShort(goal.funding, getExtras(goal), 'goal');
 
   return (

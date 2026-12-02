@@ -37,6 +37,7 @@ import GroupTotalHelp from '@apps/runway/components/GroupTotalHelp';
 import GroupHeading from '@apps/runway/components/GroupHeading';
 import {
   useGroupFigures,
+  useNotBegunIds,
   usePlanTotals,
 } from '@apps/runway/hooks/useGroupFigures';
 import { todayAsUtcDate } from '@apps/runway/engine/dates';
@@ -54,7 +55,7 @@ import type { BillSealed, Stance } from '@apps/runway/types';
 import BillForm from '@apps/runway/forms/BillForm';
 import {
   describePlanTotal,
-  getPlannedStart,
+  getBillStartsOn,
   isUndatedBill,
 } from '@apps/runway/utils/billText';
 import { useDueCostRows } from '@apps/runway/hooks/useDueCostRows';
@@ -123,12 +124,9 @@ function BillsScreen() {
         ]),
       new Map(),
     );
-  const hasStartedBefore = (itemId: string) =>
-    (versionsByBill.get(itemId) ?? []).some(
-      (version) =>
-        version.kind === 'bill' &&
-        version.payload.timing.schedule.anchor !== null &&
-        version.payload.timing.schedule.anchor <= today,
+  const getAnchors = (itemId: string) =>
+    (versionsByBill.get(itemId) ?? []).flatMap((version) =>
+      version.kind === 'bill' ? [version.payload.timing.schedule.anchor] : [],
     );
   const cardNamer = getCardNamer(useAppSelector(selectAllCards));
   const getComingLine = (itemId: string, endedAt: number | null) => {
@@ -169,11 +167,11 @@ function BillsScreen() {
       const { groupId } = version.payload;
       return {
         item,
-        startsOn: Math.max(
+        startsOn: getBillStartsOn(
           version.effectiveFrom,
-          hasStartedBefore(item.id)
-            ? 0
-            : (getPlannedStart(version.payload.timing.schedule, today) ?? 0),
+          version.payload.timing.schedule,
+          getAnchors(item.id),
+          today,
         ),
         comingLine: getComingLine(item.id, item.endedAt ?? null),
         payload: version.payload,
@@ -204,13 +202,18 @@ function BillsScreen() {
     bills.length > 0,
   );
   const visible = listed.filter(isShown);
+  const notBegun = useNotBegunIds(today);
+  const isLater = ({ item }: (typeof listed)[number]) => notBegun.has(item.id);
+  const later = visible
+    .filter(isLater)
+    .sort((a, b) => a.startsOn - b.startsOn || b.figureCents - a.figureCents);
   const figuresByGroup = useGroupFigures(today, dial);
   const sections = figuresByGroup
     .map((figures) => ({
       figures,
       cents: figures.billsTotal.total.highCents,
       rows: listed
-        .filter((entry) => entry.groupId === figures.id)
+        .filter((entry) => entry.groupId === figures.id && !isLater(entry))
         .filter(isShown),
     }))
     .sort((a, b) => b.cents - a.cents)
@@ -221,15 +224,20 @@ function BillsScreen() {
           needle === '' &&
           !isNarrowed &&
           !isCardFeeGroup(figures.id) &&
-          figures.bills.length +
+          (figures.bills.length +
             figures.envelopes.length +
             figures.goals.length ===
-            0),
+            0 ||
+            listed.some(
+              (entry) => entry.groupId === figures.id && isLater(entry),
+            ))),
     );
   const isShowingTip =
     bills.length >= TIP_MIN_ROWS &&
     figuresByGroup.every(({ bills: inGroup }) => inGroup.length === 0);
-  const ungrouped = visible.filter(({ groupId }) => groupId === null);
+  const ungrouped = visible.filter(
+    (entry) => entry.groupId === null && !isLater(entry),
+  );
   const openBill = listed.find(
     ({ item }) => item.id === (openBillId ?? openItem?.itemId),
   );
@@ -410,6 +418,12 @@ function BillsScreen() {
                   <SectionDivider label={GROUP_WORDS.ungrouped} />
                 )}
                 {getCard(ungrouped)}
+              </div>
+            )}
+            {later.length > 0 && (
+              <div className='space-y-2'>
+                <SectionDivider label={GROUP_WORDS.startingLater} />
+                {getCard(later)}
               </div>
             )}
           </>
