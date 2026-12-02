@@ -303,17 +303,10 @@ function ConvertItemView({
   const lines = [
     ...(heldRules.length === 0 || (to !== 'goal' && to !== 'bill')
       ? []
-      : [
-          CONVERT_WORDS.rulesPause(
-            heldRules.map((rule) => describe(rule)),
-            to,
-          ),
-        ]),
+      : [CONVERT_WORDS.rulesPause(heldRules.map((rule) => describe(rule)))]),
     ...(carriedParts.length === 0
       ? []
       : [CONVERT_WORDS.wontCarry(formatList(carriedParts))]),
-    ...(to === 'bill' ? [CONVERT_WORDS.billPlans] : []),
-    ...(to === 'horizon' ? [CONVERT_WORDS.eventSaves] : []),
     ...(source.kind === 'goal' &&
     source.payload.state === 'paused' &&
     to === 'envelope'

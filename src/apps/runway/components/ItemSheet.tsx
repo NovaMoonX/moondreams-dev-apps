@@ -1018,32 +1018,51 @@ function ItemSheet({
     setIsSaving(true);
     try {
       const encryption = await getRunwayEncryption(user.uid);
-      await changeItem(user.uid, encryption, {
+      const stretches = getVersionStretches<EnvelopeVersion, EnvelopeSealed>(
+        store
+          .getState()
+          .runway.versions.filter(
+            (candidate): candidate is EnvelopeVersion =>
+              candidate.kind === 'envelope',
+          ),
         itemId,
-        kind: 'envelope',
-        payload: { ...envelope, maxCents: null },
-        summary: ITEM_SHEET_R2_WORDS.removeLimitSummary(envelope.name, limit),
-        note: null,
-        effectiveFrom: today,
-        changeEffectiveFrom: null,
-        newGroup: null,
-        stretches: getVersionStretches<EnvelopeVersion, EnvelopeSealed>(
-          store
-            .getState()
-            .runway.versions.filter(
-              (candidate): candidate is EnvelopeVersion =>
-                candidate.kind === 'envelope',
-            ),
+        today,
+      );
+      const writeLimit = (isRemoved: boolean) =>
+        changeItem(user.uid, encryption, {
           itemId,
-          today,
-        ).map((stretch) => ({
-          ...stretch,
-          payload: { ...stretch.payload, maxCents: null },
-        })),
-      });
+          kind: 'envelope',
+          payload: isRemoved ? { ...envelope, maxCents: null } : envelope,
+          summary: isRemoved
+            ? ITEM_SHEET_R2_WORDS.removeLimitSummary(envelope.name, limit)
+            : ITEM_SHEET_R2_WORDS.limitBackSummary(envelope.name, limit),
+          note: null,
+          effectiveFrom: today,
+          changeEffectiveFrom: null,
+          newGroup: null,
+          stretches: isRemoved
+            ? stretches.map((stretch) => ({
+                ...stretch,
+                payload: { ...stretch.payload, maxCents: null },
+              }))
+            : stretches,
+        });
+      await writeLimit(true);
       addToast({
         title: ITEM_SHEET_R2_WORDS.limitRemoved(envelope.name),
         type: 'success',
+        duration: UNDO_WINDOW_MS,
+        action: {
+          label: HELD_WORDS.undo,
+          onClick: () =>
+            void writeLimit(false).catch((undoError: unknown) =>
+              addToast({
+                title: ITEM_SHEET_R2_WORDS.limitBackFailed,
+                description: getErrorMessage(undoError, ''),
+                type: 'error',
+              }),
+            ),
+        },
       });
     } catch (removeError) {
       addToast({

@@ -3177,7 +3177,7 @@ export const CONVERT_WORDS = {
   toBill: 'Make it a bill',
   toBillSub: 'Keep the money, pay it on a due date',
   toEvent: 'Make it an event',
-  toEventSub: 'Keep the money, plan it for a day',
+  toEventSub: 'The goal closes and an event takes its money',
   kinds: {
     envelope: 'an envelope',
     goal: 'a goal',
@@ -3215,8 +3215,6 @@ export const CONVERT_WORDS = {
   fundingRule: 'its funding rule',
   extras: 'its extras',
   group: 'its group',
-  billPlans: 'Runway works out what to set aside before each due date.',
-  eventSaves: 'The event saves toward its cost on its own.',
   dueDatesAhead: 'its due dates and payments ahead',
   learned: 'what it learned to match',
   card: 'its card',
@@ -3231,10 +3229,10 @@ export const CONVERT_WORDS = {
   paused: 'It is paused, so nothing goes in for now.',
   plannedAhead: (count: number) =>
     `${count} planned ${count === 1 ? 'change' : 'changes'} ahead won't carry over.`,
-  rulesPause: (rules: readonly string[], to: 'goal' | 'bill') =>
+  rulesPause: (rules: readonly string[]) =>
     rules.length === 1
-      ? `Your rule “${rules[0]}” pauses, since ${to === 'goal' ? 'a goal' : 'a bill'} can't be spent from. Next you'll send it to another envelope.`
-      : `${rules.length} shop rules that send spending here pause, since ${to === 'goal' ? 'a goal' : 'a bill'} can't be spent from. Next you'll send them to another envelope.`,
+      ? `Your rule “${rules[0]}” pauses. You'll pick another envelope next.`
+      : `${rules.length} shop rules that send spending here pause. You'll pick another envelope next.`,
   lockedTitle: 'Not yet',
   lockedGoalLinked: (event: string) => `Linked to ${event}. Unlink it first.`,
   lockedPartOf: (event: string) => `Part of ${event}. Take it out there first.`,
@@ -3646,8 +3644,8 @@ export const ITEM_SHEET_R2_WORDS = {
   paidFromFreeText: (amount: string) => `${amount} comes out of Free to Spend`,
   stopsAt: (amount: string) => `Stops filling at ${amount}`,
   fullStopsAt: (amount: string) => `Full · stops at ${amount}`,
-  fullHelp: (amount: string) =>
-    `Nothing goes in while it holds ${amount} or more.`,
+  fullHelp: (held: string, limit: string) =>
+    `Full: it holds ${held} and stops at ${limit}, so nothing goes in until spending brings it under.`,
   removeLimit: 'Remove limit',
   removeLimitSub: 'Money starts going in again',
   removeLimitTitle: (amount: string) => `Remove the ${amount} limit?`,
@@ -3655,6 +3653,9 @@ export const ITEM_SHEET_R2_WORDS = {
   removeLimitSummary: (name: string, amount: string) =>
     `Removed the ${amount} limit on ${name}`,
   limitRemoved: (name: string) => `Removed the limit on ${name}`,
+  limitBackSummary: (name: string, amount: string) =>
+    `Put back the ${amount} limit on ${name}`,
+  limitBackFailed: 'Could not put the limit back. Set it again in Edit.',
   removeLimitFailed: 'Could not remove the limit. Try again.',
   setDueDate: 'Set the due date',
   eachTime: 'Each time',

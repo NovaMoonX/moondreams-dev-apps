@@ -114,16 +114,16 @@ function EnvelopeTile({
   const funding = describeFundingShort(whole);
   const isFull = isEnvelopeFull(envelope.maxCents, cents);
   const limitText = formatCents(envelope.maxCents ?? 0);
-  const helpNote = [
-    pairedNote,
-    envelope.maxCents === null
-      ? null
-      : isFull
-        ? ITEM_SHEET_R2_WORDS.fullHelp(limitText)
-        : `${ITEM_SHEET_R2_WORDS.stopsAt(limitText)}.`,
-  ]
-    .filter(Boolean)
-    .join(' ');
+  const helpNote = isFull
+    ? ITEM_SHEET_R2_WORDS.fullHelp(formatCents(cents), limitText)
+    : [
+        pairedNote,
+        envelope.maxCents === null
+          ? null
+          : `${ITEM_SHEET_R2_WORDS.stopsAt(limitText)}.`,
+      ]
+        .filter(Boolean)
+        .join(' ');
   const emoji = useItemEmoji(envelope.emoji, envelope.groupId);
   const { amount } = counted;
   const eachTime = amount.kind === 'exact' ? formatCents(amount.cents) : null;
