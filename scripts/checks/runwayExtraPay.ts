@@ -11,6 +11,7 @@ import {
 } from '../../src/apps/runway/engine/demands.ts';
 import { getIncomeDaysPerMonth } from '../../src/apps/runway/engine/groups.ts';
 import { getStanceCushion } from '../../src/apps/runway/engine/lookahead.ts';
+import { getTimelinePace } from '../../src/apps/runway/engine/pace.ts';
 import type { HorizonCost, Schedule } from '../../src/apps/runway/types.ts';
 
 const utc = (year: number, month: number, day: number) =>
@@ -148,6 +149,12 @@ assert.ok(
   ),
   'a bill the extra pay pays first still counts that pay',
 );
+assert.ok(
+  partKeys(bill({ fixed: { espp_20261202: 5_000 } }))?.includes(
+    'espp_20261202',
+  ),
+  'a bill the person set a figure for on the extra pay still counts that pay',
+);
 assert.deepEqual(
   planBillPayments(
     bill(),
@@ -226,6 +233,38 @@ assert.notEqual(
   ),
   null,
   'a ranged regular pay still holds back its cushion',
+);
+
+const paceOf = (pay: { payLineId: string; monthDay: null } | null) =>
+  getTimelinePace(
+    [
+      {
+        from: utc(2026, 11, 1),
+        until: null,
+        isSaving: true,
+        goal: {
+          targetCents: 30_000,
+          targetDate: utc(2027, 1, 1),
+          funding: {
+            amount: { kind: 'exact', cents: 10_000 },
+            cadence: { kind: 'everyIncomeDay' },
+            ...(pay ? { pay } : {}),
+          },
+        },
+      },
+    ],
+    0,
+    days,
+  );
+assert.equal(
+  paceOf(null).dayCount,
+  3,
+  'a goal on every pay counts only the pays it can lean on',
+);
+assert.equal(
+  paceOf({ payLineId: 'espp', monthDay: null }).dayCount,
+  4,
+  'a goal that names the extra pay counts it',
 );
 
 console.log('runway extra pay: extra-money pays are left to what names them');

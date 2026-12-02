@@ -755,6 +755,7 @@ export function planBillPayments(
       ];
   const namesDay = (day: IncomeDayRef) =>
     (bill.paired !== undefined && Object.hasOwn(bill.paired, day.dayKey)) ||
+    (bill.fixed !== undefined && Object.hasOwn(bill.fixed, day.dayKey)) ||
     stretches.some(
       ({ fundedBy }) =>
         (fundedBy.kind === 'pay' &&

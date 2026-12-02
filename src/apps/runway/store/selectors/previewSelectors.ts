@@ -123,7 +123,7 @@ export type PreviewChange =
       kind: 'dayPairings';
       day: Pick<ComingDay, 'dayKey' | 'payLineId' | 'sourceId' | 'on'>;
       pairings: Pairing[];
-      /** The pay's extra-money switch as the sheet sets it, for every version of its pay line. */
+      /** The pay's extra-money switch as the sheet sets it, from today on, as the save writes it. */
       isExtra?: boolean;
     };
 
@@ -214,7 +214,7 @@ const unpin = (openDays: Slice['days'], scope: PreviewUnpin | undefined) =>
       );
 
 const layerPlan = (
-  inputs: Pick<PreviewInputs, 'items' | 'versions' | 'openDays'>,
+  inputs: Pick<PreviewInputs, 'items' | 'versions' | 'openDays' | 'today'>,
   change: PreviewChange,
 ) => {
   const { items, versions, openDays } = inputs;
@@ -279,20 +279,35 @@ const layerPlan = (
     };
   }
   const isExtra = change.kind === 'dayPairings' ? change.isExtra : undefined;
+  const { today } = inputs;
   return {
     items,
     versions:
       isExtra === undefined
         ? versions
-        : versions.map((version) =>
-            version.kind === 'payLine' &&
-            version.itemId === change.day.payLineId
-              ? {
-                ...version,
-                payload: { ...version.payload, isExtra: isExtra ? true : null },
-              }
-              : version,
-          ),
+        : versions.flatMap((version) => {
+            if (
+              version.kind !== 'payLine' ||
+              version.itemId !== change.day.payLineId ||
+              (version.effectiveUntil !== null &&
+                version.effectiveUntil <= today)
+            )
+              return [version];
+            const changed = {
+              ...version,
+              payload: { ...version.payload, isExtra: isExtra ? true : null },
+            };
+            return version.effectiveFrom >= today
+              ? [changed]
+              : [
+                  { ...version, effectiveUntil: today },
+                  {
+                    ...changed,
+                    id: `${version.id}~preview`,
+                    effectiveFrom: today,
+                  },
+                ];
+          }),
     openDays: layerDay(openDays, change),
   };
 };
@@ -594,6 +609,7 @@ export function previewLookahead(
       items: state.runway.items,
       versions: state.runway.versions,
       openDays: state.runway.days,
+      today,
     },
     change,
   );
@@ -687,7 +703,7 @@ export function previewOverrideCarry(
   const result = planOverrideCarry(
     openDays,
     daysOf(versions),
-    daysOf(layerPlan({ items, versions, openDays }, change).versions),
+    daysOf(layerPlan({ items, versions, openDays, today }, change).versions),
   );
   return result;
 }
@@ -914,7 +930,7 @@ export function previewBillShareView(
         return false;
       }
       const ruled = layerPlan(
-        { items, versions, openDays },
+        { items, versions, openDays, today },
         {
           kind: 'versions',
           versions: withFundedBy(

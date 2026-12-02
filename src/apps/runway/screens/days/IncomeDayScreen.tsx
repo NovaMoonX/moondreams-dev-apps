@@ -232,6 +232,7 @@ function DraftDay({ dayKey, onClose }: IncomeDayScreenProps) {
         stretches: written,
       });
     }
+    if (JSON.stringify(pairings) === JSON.stringify(effectivePairings)) return;
     try {
       await persist((current) => ({ ...current, pairings }));
     } catch (saveError) {
