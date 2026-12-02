@@ -273,6 +273,7 @@ function IncomeScreen() {
                   <GroupTotalHelp
                     total={total}
                     hasRange={total.total.lowCents !== total.total.highCents}
+                    isRangeShown
                     stance={stance}
                     side='income'
                   />

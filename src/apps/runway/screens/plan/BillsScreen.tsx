@@ -212,7 +212,7 @@ function BillsScreen() {
   const sections = figuresByGroup
     .map((figures) => ({
       figures,
-      cents: figures.billsTotal.total.highCents,
+      cents: figures.plannedBillsTotal.total.highCents,
       rows: listed
         .filter((entry) => entry.groupId === figures.id && !isLater(entry))
         .filter(isShown),
@@ -458,6 +458,7 @@ function BillsScreen() {
                   <GroupTotalHelp
                     total={total}
                     hasRange={total.total.lowCents !== total.total.highCents}
+                    isRangeShown
                     stance={stance}
                   />
                 }

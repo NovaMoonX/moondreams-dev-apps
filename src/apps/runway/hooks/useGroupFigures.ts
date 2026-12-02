@@ -19,13 +19,20 @@ import {
   selectGoals,
   selectGroups,
   selectResolvedPlan,
+  selectStance,
   type ResolvedBill,
   type ResolvedEnvelope,
   type ResolvedGoal,
 } from '@apps/runway/store/selectors/runwaySelectors';
 import { fundingAtLevel } from '@apps/runway/engine/parts';
+import { effectiveStance, pick } from '@apps/runway/engine/stance';
 import { isCountedAt } from '@apps/runway/hooks/usePriorityDial';
-import type { FundingRule, MoneyRange, Priority } from '@apps/runway/types';
+import type {
+  FundingRule,
+  MoneyRange,
+  Priority,
+  Stance,
+} from '@apps/runway/types';
 import { getGroupMemberNames } from '@apps/runway/utils/billText';
 
 const getEnvelopeIncomeDays = (
@@ -84,6 +91,17 @@ export function useIncomeDaysPerMonth(today: number) {
 /** The bills, envelopes and goals not begun by today, whose rows sit under "Starting later", so no total counts them. */
 export const useNotBegunIds = (today: number) =>
   useAppSelector((state) => selectNotBegunIds(state, today));
+
+/** A bill as a total counts it, its range pinned to the one figure its stance plans. */
+const toPlannedBillMember = (bill: ResolvedBill, planStance: Stance) => {
+  const member = toBillMember(bill);
+  const cents = pick(
+    effectiveStance(planStance, bill.version.payload.stanceOverride),
+    member.amount,
+    'expense',
+  );
+  return { ...member, amount: { lowCents: cents, highCents: cents } };
+};
 
 const isPicked = (onlyIds: ReadonlySet<string> | null, id: string) =>
   onlyIds === null || onlyIds.has(id);
@@ -187,6 +205,9 @@ export interface GroupFigures {
   billsTotal: GroupTotal;
   envelopesTotal: GroupTotal;
   goalsTotal: GroupTotal;
+  /** `total` and `billsTotal` with each bill at the end its stance plans: the single figure a list heading shows, while the sheet keeps the range. */
+  plannedTotal: GroupTotal;
+  plannedBillsTotal: GroupTotal;
   bills: ResolvedBill[];
   envelopes: ResolvedEnvelope[];
   goals: ResolvedGoal[];
@@ -205,6 +226,7 @@ export function useGroupFigures(
   const goals = useAppSelector((state) => selectGoals(state, today));
   const payLines = useResolvedPayLines(today);
   const notBegun = useNotBegunIds(today);
+  const stance = useAppSelector(selectStance);
   return groups.map(({ item, version }) => {
     const memberBills = bills.filter(
       ({ version: bill }) => bill.payload.groupId === item.id,
@@ -224,12 +246,14 @@ export function useGroupFigures(
       payLines,
     );
     const goalMembers = toCountedMembers(fundedGoals, 'want', today, payLines);
-    const countedBills = memberBills
-      .filter(
-        ({ item: bill, version }) =>
-          !notBegun.has(bill.id) && isCountedAt(version.payload.priority, dial),
-      )
-      .map(toBillMember);
+    const countedResolved = memberBills.filter(
+      ({ item: bill, version }) =>
+        !notBegun.has(bill.id) && isCountedAt(version.payload.priority, dial),
+    );
+    const countedBills = countedResolved.map(toBillMember);
+    const plannedBills = countedResolved.map((bill) =>
+      toPlannedBillMember(bill, stance),
+    );
     const isBegun = ({ item: member }: { item: { id: string } }) =>
       !notBegun.has(member.id);
     const countedEnvelopes = toCountedMembers(
@@ -254,6 +278,11 @@ export function useGroupFigures(
       billsTotal: monthlyTotal(countedBills, today),
       envelopesTotal: monthlyTotal([], today, countedEnvelopes),
       goalsTotal: monthlyTotal([], today, countedGoals),
+      plannedTotal: monthlyTotal(plannedBills, today, [
+        ...countedEnvelopes,
+        ...countedGoals,
+      ]),
+      plannedBillsTotal: monthlyTotal(plannedBills, today),
       bills: memberBills,
       envelopes: memberEnvelopes,
       goals: memberGoals,

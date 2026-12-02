@@ -1,13 +1,15 @@
-import { MaskedText } from '@apps/runway/components/MaskedText';
-import { RangeBasisNote } from '@apps/runway/components/RangeNote';
-import { GROUP_WORDS } from '@apps/runway/constants';
+import SensitiveValue from '@/components/SensitiveValue';
+import { GROUP_WORDS, RANGE_END_WORDS } from '@apps/runway/constants';
 import type { GroupTotal } from '@apps/runway/engine/groups';
+import { getRangeEnd } from '@apps/runway/engine/stance';
 import type { Stance } from '@apps/runway/types';
 
 interface GroupTotalHelpProps {
   total: GroupTotal;
-  /** The total is a range and amounts are showing. */
+  /** Something in the total varies and amounts are showing. */
   hasRange: boolean;
+  /** The figure beside the icon is the range itself, not the one figure the stance plans. */
+  isRangeShown?: boolean;
   stance: Stance;
   /** Whose range it is; a group's is expenses. */
   side?: 'income' | 'expense';
@@ -20,38 +22,50 @@ interface GroupTotalHelpProps {
   };
 }
 
-/** What a group's total counts and leaves out, the same words on its heading and in its sheet. */
+/** What a group's total counts and leaves out, in a few short lines: the same on its heading, its sheet and a view's total. */
 function GroupTotalHelp({
   total,
   hasRange,
+  isRangeShown = false,
   stance,
   side = 'expense',
   only,
 }: GroupTotalHelpProps) {
+  const isPay = side === 'income';
+  const end = RANGE_END_WORDS[getRangeEnd(stance, side)];
   return (
-    <>
-      {only && (
+    <div className='space-y-3'>
+      {only &&
+        (only.part !== null && only.whole !== null ? (
+          <dl className='space-y-1'>
+            <div className='flex justify-between gap-4'>
+              <dt>{GROUP_WORDS.shareKind[only.kind]}</dt>
+              <dd className='font-medium tabular-nums'>
+                <SensitiveValue>{only.part}</SensitiveValue>
+              </dd>
+            </div>
+            <div className='flex justify-between gap-4'>
+              <dt className='min-w-0 break-words'>
+                {GROUP_WORDS.shareWhole(only.name)}
+              </dt>
+              <dd className='font-medium tabular-nums'>
+                <SensitiveValue>{only.whole}</SensitiveValue>
+              </dd>
+            </div>
+          </dl>
+        ) : (
+          <p>{GROUP_WORDS.onlyKind(only.kind, only.name)}</p>
+        ))}
+      <p>{GROUP_WORDS.basis}</p>
+      {hasRange && (
         <p>
-          <MaskedText>
-            {GROUP_WORDS[
-              only.kind === 'bills'
-                ? 'onlyBills'
-                : only.kind === 'envelopes'
-                  ? 'onlyEnvelopes'
-                  : 'onlyGoals'
-            ](only.name, only.part, only.whole)}
-          </MaskedText>
+          {isRangeShown
+            ? GROUP_WORDS.rangeShown(isPay, end)
+            : GROUP_WORDS.rangePicked(isPay, end)}
         </p>
       )}
-      <p>{GROUP_WORDS.basis}</p>
       {total.uncounted > 0 && <p>{GROUP_WORDS.uncounted(total.uncounted)}</p>}
-      {hasRange && (
-        <>
-          <p>{GROUP_WORDS.rangeTotal}</p>
-          <RangeBasisNote stance={stance} side={side} />
-        </>
-      )}
-    </>
+    </div>
   );
 }
 

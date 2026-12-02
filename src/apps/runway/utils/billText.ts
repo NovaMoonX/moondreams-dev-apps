@@ -38,14 +38,21 @@ import {
 import { LAST_DAY } from '@apps/runway/utils/monthDays';
 import { formatCents, formatCentsShort } from '@/utils/moneyUtils';
 
-/** What a group's bills, envelopes and goals come to in a month, the same figure on its heading and in its sheet: "$140 to $180". */
-export const describeGroupTotal = (range: MoneyRange) =>
+/** What a group's bills, envelopes and goals come to in a month: "$140 to $180" in its sheet, or one figure in `format` on a list heading. */
+export const describeGroupTotal = (
+  range: MoneyRange,
+  format: (cents: Cents) => string = formatCents,
+) =>
   range.lowCents === range.highCents
-    ? formatCents(range.lowCents)
-    : `${formatCents(range.lowCents)} to ${formatCents(range.highCents)}`;
+    ? format(range.lowCents)
+    : `${format(range.lowCents)} to ${format(range.highCents)}`;
 
 /** What a group's heading and sheet lead with: its monthly total, or the one-time bills when those are all it has, or that it is empty. `amount` is the private part. */
-export function describeGroupLead(total: GroupTotal, memberCount: number) {
+export function describeGroupLead(
+  total: GroupTotal,
+  memberCount: number,
+  format: (cents: Cents) => string = formatCents,
+) {
   if (memberCount === 0)
     return { amount: null, rest: GROUP_WORDS.noBills, isOneTime: false };
   const { oneTime } = total;
@@ -53,7 +60,7 @@ export function describeGroupLead(total: GroupTotal, memberCount: number) {
     return { amount: null, rest: GROUP_WORDS.noSetMonthly, isOneTime: false };
   if (total.total.highCents === 0 && oneTime.count > 0) {
     return {
-      amount: describeGroupTotal(oneTime.range),
+      amount: describeGroupTotal(oneTime.range, format),
       rest:
         oneTime.count === 1 && oneTime.dueOn !== null
           ? GROUP_WORDS.oneTimeDue(formatDateOrdinalUTC(oneTime.dueOn))
@@ -62,27 +69,30 @@ export function describeGroupLead(total: GroupTotal, memberCount: number) {
     };
   }
   return {
-    amount: describeGroupTotal(total.total),
+    amount: describeGroupTotal(total.total, format),
     rest: 'a month',
     isOneTime: false,
   };
 }
 
-/** A list heading's lead: its kind's monthly figure, and the purpose's whole figure (`whole`) when the purpose has the other kind too and both have a regular monthly amount, so it reads "$835 of $925 a month". */
+/** A list heading's lead in short money, from totals already pinned to the planned end: its kind's monthly figure, and the purpose's whole figure (`whole`) when the purpose has the other kind too and both have a regular monthly amount, so it reads "$835 of $925 a month". */
 export function describeGroupHeadingLead(
   kindTotal: GroupTotal,
   total: GroupTotal,
   count: number,
   otherCount: number,
 ) {
-  const lead = describeGroupLead(kindTotal, count);
+  const lead = describeGroupLead(kindTotal, count, formatCentsShort);
   const hasShare =
     otherCount > 0 &&
     !lead.isOneTime &&
     lead.amount !== null &&
     kindTotal.total.highCents > 0 &&
     total.total.highCents > 0;
-  return { ...lead, whole: hasShare ? describeGroupTotal(total.total) : null };
+  return {
+    ...lead,
+    whole: hasShare ? describeGroupTotal(total.total, formatCentsShort) : null,
+  };
 }
 
 /** The bill and envelope names a group's monthly figure stands for; every name only when none is counted (a group of one-time bills). */

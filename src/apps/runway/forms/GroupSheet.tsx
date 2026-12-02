@@ -1174,6 +1174,7 @@ function GroupSheet({ groupId, today, dial, onClose }: GroupSheetProps) {
                 <GroupTotalHelp
                   total={total}
                   hasRange={hasRange}
+                  isRangeShown
                   stance={stance}
                 />
               }
