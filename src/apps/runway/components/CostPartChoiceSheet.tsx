@@ -1,4 +1,4 @@
-import { Check, Plus } from 'lucide-react';
+import { Check, Plus, Undo2 } from 'lucide-react';
 
 import BackLink from '@/components/BackLink';
 import FormSheet from '@/components/FormSheet';
@@ -13,6 +13,8 @@ interface CostPartChoiceSheetProps {
   /** What the cost comes to if this charge settles it; masked here. */
   totalText: string;
   hasEarlier: boolean;
+  /** The charge is more than the cost has left, so "more charges to come" is not offered; the other way out is back to the list. */
+  isOver?: boolean;
   onChoose: (isPart: boolean) => void;
   onClose: () => void;
 }
@@ -31,15 +33,24 @@ function CostPartChoiceSheet({
   text,
   totalText,
   hasEarlier,
+  isOver = false,
   onChoose,
   onClose,
 }: CostPartChoiceSheetProps) {
+  const allName = isOver
+    ? PURCHASE_COST_WORDS.partOverAll(totalText)
+    : PURCHASE_COST_WORDS.partAll;
+  const allSub = PURCHASE_COST_WORDS.partAllSub(totalText, hasEarlier);
   return (
     <FormSheet
       isOpen
       isDrawerWhenShort
       onClose={onClose}
-      title={PURCHASE_COST_WORDS.partTitle}
+      title={
+        isOver
+          ? PURCHASE_COST_WORDS.partOverTitle
+          : PURCHASE_COST_WORDS.partTitle
+      }
       actions={<ValuesEyeButton />}
     >
       <div className='space-y-3 pb-4'>
@@ -50,21 +61,34 @@ function CostPartChoiceSheet({
         <ul className='border-border divide-border bg-card divide-y rounded-2xl border'>
           <ItemRow
             leading={tile(<Check className='h-5 w-5' />)}
-            name={PURCHASE_COST_WORDS.partAll}
-            detail={PURCHASE_COST_WORDS.partAllSub(totalText, hasEarlier)}
+            name={allName}
+            nameNode={isOver ? <MaskedText>{allName}</MaskedText> : undefined}
+            detail={allSub}
             isAction
             onOpen={() => onChoose(false)}
-            ariaLabel={`${PURCHASE_COST_WORDS.partAll}, ${PURCHASE_COST_WORDS.partAllSub(totalText, hasEarlier)}`}
+            ariaLabel={`${allName}, ${allSub}`}
           />
-          <ItemRow
-            leading={tile(<Plus className='h-5 w-5' />)}
-            name={PURCHASE_COST_WORDS.partMore}
-            detail={PURCHASE_COST_WORDS.partMoreSub}
-            isPrivate={false}
-            isAction
-            onOpen={() => onChoose(true)}
-            ariaLabel={`${PURCHASE_COST_WORDS.partMore}, ${PURCHASE_COST_WORDS.partMoreSub}`}
-          />
+          {isOver ? (
+            <ItemRow
+              leading={tile(<Undo2 className='h-5 w-5' />)}
+              name={PURCHASE_COST_WORDS.partOverOther}
+              detail={PURCHASE_COST_WORDS.partOverOtherSub}
+              isPrivate={false}
+              isAction
+              onOpen={onClose}
+              ariaLabel={`${PURCHASE_COST_WORDS.partOverOther}, ${PURCHASE_COST_WORDS.partOverOtherSub}`}
+            />
+          ) : (
+            <ItemRow
+              leading={tile(<Plus className='h-5 w-5' />)}
+              name={PURCHASE_COST_WORDS.partMore}
+              detail={PURCHASE_COST_WORDS.partMoreSub}
+              isPrivate={false}
+              isAction
+              onOpen={() => onChoose(true)}
+              ariaLabel={`${PURCHASE_COST_WORDS.partMore}, ${PURCHASE_COST_WORDS.partMoreSub}`}
+            />
+          )}
         </ul>
       </div>
     </FormSheet>

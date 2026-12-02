@@ -593,6 +593,7 @@ export const HORIZON_WORDS = {
   left: 'Left',
   leftFact: (setAside: string, spent: string) =>
     `${setAside} set aside, ${spent} spent`,
+  overFact: (over: string) => `${over} over\u00A0· came from Free to Spend`,
   shortTitle: (amount: string, date: string, more: string | null) =>
     `${amount} short on ${date}${more ? `, ${more} more after` : ''}`,
   shortBody: (
@@ -698,6 +699,12 @@ export const HORIZON_WORDS = {
   priceRangeBody: 'A low and a high end.',
   pickPriceWay: 'Pick an exact amount or still a range.',
   priceHint: (range: string) => `Planned at ${range} now`,
+  pricePaidSoFar: (paid: string) => `${paid} paid so far`,
+  lessThanPaidTitle: 'That’s less than what’s paid',
+  lessThanPaidText: (paid: string, cost: string) =>
+    `${paid} is already paid toward ${cost}.`,
+  lessThanPaidConfirm: (paid: string) => `Mark it paid at ${paid}`,
+  lessThanPaidCancel: 'Change the price',
   samePrice: "That's the price already.",
   effectBefore: 'Now',
   effectAfter: 'After this change',
@@ -1275,6 +1282,8 @@ export const CHANGE_WORDS = {
     'Saved, but the changes you made for one pay could not be cleared. They are still on those pays.',
   changedElsewhere:
     'This changed somewhere else. What it does now is shown below. Check it, then save again.',
+  changedWhileReviewing:
+    'This changed somewhere else just now, so nothing was saved yet. What your change does now is above; save again to keep it.',
   fromHeading: 'When it starts',
   fromNow: 'From now on',
   fromNowNote: 'Starts now. For a later date, use Plan a change.',
@@ -2930,8 +2939,10 @@ export const COST_PAID_WORDS = {
       : `Paid ${paidOn}`,
   closedParts: (cost: string, amount: string) => `${cost} is done at ${amount}`,
   closeRow: 'That’s everything',
-  closeSub: (cost: string, spent: string, item: string) =>
-    `${cost} came to ${spent}; what’s left stays with ${item}`,
+  closeSub: (cost: string, spent: string, item: string, isLeft = true) =>
+    isLeft
+      ? `${cost} came to ${spent}; what’s left stays with ${item}`
+      : `${cost} came to ${spent}`,
   closedRow: (on: string) => `That’s everything\u00A0· ${on}`,
   closedTakeBackSub: (cost: string) => `${cost} opens again for more charges`,
   partsHead: (spent: string, count: number) =>
@@ -3041,6 +3052,21 @@ export const PURCHASE_COST_WORDS = {
   partTitle: 'Is that all of it?',
   partText: (charge: string, cost: string, left: string, isUpTo: boolean) =>
     `This charge is ${charge}; ${cost} has ${isUpTo ? 'up to ' : ''}${left} left to pay.`,
+  partOverTitle: 'More than it has left',
+  partOverText: (
+    charge: string,
+    over: string,
+    left: string,
+    cost: string,
+    isUpTo: boolean,
+  ) =>
+    `This charge is ${charge}; ${cost} has ${isUpTo ? 'up to ' : ''}${left} left, so it’s ${over} more.`,
+  partOverAll: (total: string) => `It came to ${total}`,
+  partOverOther: 'Pick another cost',
+  partOverOtherSub: 'Back to the list of costs',
+  fromFreeNote: (amount: string) => `${amount} came from Free to Spend`,
+  upToFigure: (figure: string) => `up\u00A0to\u00A0${figure}`,
+  atRangeEnd: (end: string) => `at ${end}`,
   partAll: 'That’s all of it',
   partAllSub: (total: string, hasEarlier: boolean) =>
     `Marks it paid at ${total}${hasEarlier ? ' in all' : ''}`,
@@ -3052,7 +3078,8 @@ export const PURCHASE_COST_WORDS = {
   partSummaryMore: 'More to come',
   /** Under a cost's figure once some of it is paid: the figure is what is left. */
   leftWord: 'left',
-  addToIt: (soFar: string) => `Add to it\u00A0· ${soFar} so far`,
+  addToIt: (soFar: string, comesTo: string) =>
+    `Add to it\u00A0· ${soFar} so far\u00A0· comes to ${comesTo}`,
   /** What a charge does to a cost it is picked for, after the cost's day or what it has so far. */
   chargeLeaves: (lead: string, left: string) =>
     `${lead}\u00A0· ${left} still to pay`,
@@ -5295,6 +5322,8 @@ export const COVER_WORDS = {
   allFreeSub: (name: string) => `${name} stays as it is`,
   moveIn: (short: string, name: string) => `Move ${short} into ${name} first`,
   moveInSub: 'From Free to Spend, then all of it comes out of the envelope',
+  moveInSubItem: (name: string) =>
+    `From Free to Spend, then all of it comes out of ${name}`,
   moveInSubOver: (name: string, over: string) =>
     `Covers this purchase; ${name} stays ${over} over`,
   goOver: (name: string, short: string) => `Let ${name} go ${short} over`,

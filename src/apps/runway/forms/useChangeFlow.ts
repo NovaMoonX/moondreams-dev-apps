@@ -20,7 +20,9 @@ import { DAY_MS, todayAsUtcDate } from '@apps/runway/engine/dates';
 import { useWarningHint } from '@apps/runway/hooks/useWarningHint';
 import {
   getVersionStretches,
+  getChangedKeys,
   isSameValue,
+  type VersionStretch,
   planStretches,
   type StretchPlan,
 } from '@apps/runway/engine/resolve';
@@ -179,6 +181,37 @@ const getChangeJson = (
   return JSON.stringify(change);
 };
 
+const dayOf = (on: number | null) =>
+  on === null ? 'open' : new Date(on).toISOString().slice(0, 10);
+
+/** What differs between the stretches a person reviewed and the ones about to be written: days and field names only, never amounts. */
+const describeStale = (
+  reviewed: readonly VersionStretch<object>[],
+  written: readonly VersionStretch<object>[],
+) => [
+  `Stretches reviewed: ${reviewed.length}, now: ${written.length}`,
+  ...written.flatMap((now, index) => {
+    const before = reviewed[index];
+    if (!before)
+      return [`Stretch ${index + 1} is new (${dayOf(now.effectiveFrom)})`];
+    const days =
+      before.effectiveFrom !== now.effectiveFrom ||
+      before.effectiveUntil !== now.effectiveUntil
+        ? [
+            `days ${dayOf(before.effectiveFrom)}–${dayOf(before.effectiveUntil)} → ${dayOf(now.effectiveFrom)}–${dayOf(now.effectiveUntil)}`,
+          ]
+        : [];
+    const keys = getChangedKeys(before.payload, now.payload).map(String);
+    const parts = [
+      ...days,
+      ...(keys.length > 0 ? [`fields ${keys.join(', ')}`] : []),
+    ];
+    return parts.length === 0
+      ? []
+      : [`Stretch ${index + 1}: ${parts.join('; ')}`];
+  }),
+];
+
 /** The state an edit shares across every kind of item: when it starts, the reason step, and one guarded save. */
 export function useChangeFlow({
   itemId,
@@ -223,6 +256,7 @@ export function useChangeFlow({
   const reviewedRef = useRef<StretchPlan<ItemPayload>['written'] | null>(null);
   const [note, setNote] = useState(initialNote);
   const [error, setError] = useState<string | null>(null);
+  const [staleFacts, setStaleFacts] = useState<string[] | null>(null);
   const [isSaving, setIsSaving] = useState(false);
   const isSavingRef = useRef(false);
 
@@ -292,6 +326,7 @@ export function useChangeFlow({
     const target =
       next === 'reason' && step === 'form' && asksWhen ? 'when' : next;
     reviewedRef.current = target === 'reason' ? (plan?.written ?? null) : null;
+    setStaleFacts(null);
     setStepState(target);
   };
   const pickWhen = (choice: FromWhenValue['choice']) => {
@@ -351,6 +386,7 @@ export function useChangeFlow({
       return;
     isSavingRef.current = true;
     setError(null);
+    setStaleFacts(null);
     setIsSaving(true);
     try {
       const encryption = await getRunwayEncryption(user.uid);
@@ -389,9 +425,11 @@ export function useChangeFlow({
                 JSON.parse(changeJson) as PreviewChange,
               );
         const written = getPlan(state.runway.versions)?.written;
-        if (!isSameValue(written, reviewedRef.current ?? plan?.written)) {
-          setError(CHANGE_WORDS.changedElsewhere);
-          setStep('form');
+        const reviewed = reviewedRef.current ?? plan?.written;
+        if (!isSameValue(written, reviewed)) {
+          setError(CHANGE_WORDS.changedWhileReviewing);
+          setStaleFacts(describeStale(reviewed ?? [], written ?? []));
+          reviewedRef.current = written ?? null;
           return;
         }
         const event = isLinkable
@@ -561,6 +599,7 @@ export function useChangeFlow({
     note,
     setNote,
     error,
+    staleFacts,
     isSaving,
     effectiveFrom,
     span,
