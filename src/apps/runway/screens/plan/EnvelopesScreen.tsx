@@ -102,26 +102,33 @@ function EnvelopesScreen() {
   const notBegun = useNotBegunIds(today);
   const isLater = ({ item }: (typeof envelopes)[number]) =>
     notBegun.has(item.id);
+  const isIdle = (row: (typeof envelopes)[number]) =>
+    !isLater(row) && row.version.payload.funding.cadence.kind === 'none';
+  const isLive = (row: (typeof envelopes)[number]) =>
+    !isLater(row) && !isIdle(row);
   const later = visible
     .filter(isLater)
     .sort((a, b) => a.version.effectiveFrom - b.version.effectiveFrom);
+  const idle = visible.filter(isIdle);
   const sections = figuresByGroup
     .map((figures) => ({
       figures,
       cents: figures.envelopesTotal.total.highCents,
       rows: byFigure(
-        figures.envelopes.filter((row) => !isLater(row)).filter(isShown),
+        figures.envelopes.filter(isLive).filter(isShown),
       ),
     }))
     .filter(
       ({ figures, rows }) =>
         rows.length > 0 ||
-        (!isSelecting && needle === '' && figures.envelopes.some(isLater)),
+        (!isSelecting &&
+          needle === '' &&
+          figures.envelopes.some((row) => !isLive(row))),
     )
     .sort((a, b) => b.cents - a.cents);
   const ungrouped = visible.filter(
     (row) =>
-      !isLater(row) &&
+      isLive(row) &&
       (row.version.payload.groupId === null ||
         !groupIds.has(row.version.payload.groupId)),
   );
@@ -216,6 +223,12 @@ function EnvelopesScreen() {
                   <SectionDivider label={GROUP_WORDS.ungroupedEnvelopes} />
                 )}
                 {getList(ungrouped)}
+              </div>
+            )}
+            {idle.length > 0 && (
+              <div className='space-y-2'>
+                <SectionDivider label={GROUP_WORDS.envelopesIdle} />
+                {getList(idle)}
               </div>
             )}
             {later.length > 0 && (
