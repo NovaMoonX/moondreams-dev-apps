@@ -90,7 +90,9 @@ import {
 import GoalBalanceView, {
   GoalBalanceDoor,
 } from '@apps/runway/components/GoalBalanceView';
-import ConvertItemView from '@apps/runway/components/ConvertItemView';
+import ConvertItemView, {
+  type ConvertSource,
+} from '@apps/runway/components/ConvertItemView';
 import ConvertLockRow from '@apps/runway/components/ConvertLockRow';
 import MoveLeftoverView from '@apps/runway/components/MoveLeftoverView';
 import NextFillRow from '@apps/runway/components/NextFillRow';
@@ -145,6 +147,10 @@ import {
 import { effectiveStance, pick } from '@apps/runway/engine/stance';
 import { getChangeFigure } from '@apps/runway/utils/planChangeText';
 import { getHolderById } from '@apps/runway/engine/accounts';
+import {
+  findBillEvent,
+  type ConvertKind,
+} from '@apps/runway/engine/convertItem';
 import { addUtcDays, addUtcMonths, DAY_MS } from '@apps/runway/engine/dates';
 import type { BillPayment } from '@apps/runway/engine/demands';
 import {
@@ -365,6 +371,39 @@ const isScheduled = (
 const getSchedule = (payload: PayLineSealed | BillSealed) =>
   'schedule' in payload ? payload.schedule : payload.timing.schedule;
 
+/** The kinds an item can become, in the order its More rows list them. */
+const CONVERT_TARGETS: Partial<Record<ItemKind, ConvertKind[]>> = {
+  envelope: ['goal', 'bill'],
+  goal: ['envelope', 'horizon'],
+  bill: ['envelope'],
+};
+
+const CONVERT_ROWS: Record<
+  ConvertKind,
+  { label: string; sub: string; more: string }
+> = {
+  goal: {
+    label: CONVERT_WORDS.toGoal,
+    sub: CONVERT_WORDS.toGoalSub,
+    more: ITEM_TILE_WORDS.moreToGoal,
+  },
+  envelope: {
+    label: CONVERT_WORDS.toEnvelope,
+    sub: CONVERT_WORDS.toEnvelopeSub,
+    more: ITEM_TILE_WORDS.moreToEnvelope,
+  },
+  bill: {
+    label: CONVERT_WORDS.toBill,
+    sub: CONVERT_WORDS.toBillSub,
+    more: ITEM_TILE_WORDS.moreToBill,
+  },
+  horizon: {
+    label: CONVERT_WORDS.toEvent,
+    sub: CONVERT_WORDS.toEventSub,
+    more: ITEM_TILE_WORDS.moreToEvent,
+  },
+};
+
 const LAST_DAY_OTHER = 'other';
 const NO_ACCOUNT = 'none';
 
@@ -477,6 +516,7 @@ function ItemSheet({
   const [phase, setPhase] = useState<Phase>(
     startsAtStep === undefined ? 'sheet' : 'change',
   );
+  const [convertTo, setConvertTo] = useState<ConvertKind>('goal');
   const [pairingsSeed, setPairingsSeed] = useState<Pairing[] | null>(null);
   const [planAhead, setPlanAhead] = useState<'date' | 'stretch' | null>(null);
   const [focusedChange, setFocusedChange] = useState(presetChange ?? null);
@@ -1365,13 +1405,28 @@ function ItemSheet({
         eventVersion.payload.state === 'open' &&
         eventVersion.payload.links.some((link) => link.itemId === itemId),
     ) ?? null;
+  const convertTargets = CONVERT_TARGETS[itemKind] ?? [];
   const canConvert =
     canChange &&
-    (itemKind === 'envelope' || itemKind === 'goal') &&
-    isArchivable &&
+    convertTargets.length > 0 &&
+    (isArchivable || isFeeBill) &&
     endedAt === null &&
     hasStarted;
+  const billEvent =
+    itemKind === 'bill'
+      ? findBillEvent(
+          itemId,
+          events.map(({ version: eventVersion }) => eventVersion.payload),
+        )
+      : null;
   const getConvertLock = () => {
+    if (isFeeBill) return { reason: CONVERT_WORDS.lockedFee, canMoveIn: false };
+    if (billEvent !== null) {
+      return {
+        reason: CONVERT_WORDS.lockedBillOfEvent(billEvent),
+        canMoveIn: false,
+      };
+    }
     if (linkedEvent !== null) {
       return {
         reason: CONVERT_WORDS.lockedGoalLinked(
@@ -1386,7 +1441,7 @@ function ItemSheet({
         canMoveIn: false,
       };
     }
-    if (heldCents < 0 && !isHidden) {
+    if (itemKind !== 'bill' && heldCents < 0 && !isHidden) {
       return {
         reason: CONVERT_WORDS.lockedOver(payload.name, formatCents(-heldCents)),
         canMoveIn: true,
@@ -1599,10 +1654,7 @@ function ItemSheet({
     canPlanOnHorizon && !linkedEvent && ITEM_TILE_WORDS.moreHorizon,
     isTrackEnvelope && ITEM_TILE_WORDS.moreAlerts,
     isTrackEnvelope && ITEM_TILE_WORDS.moreCheck,
-    canConvert &&
-      (itemKind === 'goal'
-        ? ITEM_TILE_WORDS.moreToEnvelope
-        : ITEM_TILE_WORDS.moreToGoal),
+    ...(canConvert ? convertTargets.map((to) => CONVERT_ROWS[to].more) : []),
     canChange && isGroupable && ITEM_TILE_WORDS.moreFor,
     canForget && ITEM_TILE_WORDS.moreForget,
     itemKind === 'envelope' && isArchivable && ITEM_TILE_WORDS.morePin,
@@ -2086,38 +2138,33 @@ function ItemSheet({
           />
         )}
         {canConvert &&
-          (convertLock === null ? (
-            <ActionRow
-              isGrouped
-              hasChevron
-              icon={<Shuffle />}
-              label={
-                itemKind === 'goal'
-                  ? CONVERT_WORDS.toEnvelope
-                  : CONVERT_WORDS.toGoal
-              }
-              subtitle={
-                itemKind === 'goal'
-                  ? CONVERT_WORDS.toEnvelopeSub
-                  : CONVERT_WORDS.toGoalSub
-              }
-              onClick={() => openFromMore('convert')}
-            />
-          ) : (
-            <ConvertLockRow
-              label={
-                itemKind === 'goal'
-                  ? CONVERT_WORDS.toEnvelope
-                  : CONVERT_WORDS.toGoal
-              }
-              reason={convertLock.reason}
-              onFix={
-                convertLock.canMoveIn
-                  ? () => openFromMore('setHeld')
-                  : undefined
-              }
-            />
-          ))}
+          convertTargets.map((to) =>
+            convertLock === null ? (
+              <ActionRow
+                key={to}
+                isGrouped
+                hasChevron
+                icon={<Shuffle />}
+                label={CONVERT_ROWS[to].label}
+                subtitle={CONVERT_ROWS[to].sub}
+                onClick={() => {
+                  setConvertTo(to);
+                  openFromMore('convert');
+                }}
+              />
+            ) : (
+              <ConvertLockRow
+                key={to}
+                label={CONVERT_ROWS[to].label}
+                reason={convertLock.reason}
+                onFix={
+                  convertLock.canMoveIn
+                    ? () => openFromMore('setHeld')
+                    : undefined
+                }
+              />
+            ),
+          )}
       </ActionGroup>
       {isArchivable && (
         <ActionGroup
@@ -2509,15 +2556,20 @@ function ItemSheet({
     />
   );
 
+  const convertSource: ConvertSource | null =
+    itemKind === 'goal'
+      ? { kind: 'goal', payload: payload as GoalSealed }
+      : itemKind === 'envelope'
+        ? { kind: 'envelope', payload: payload as EnvelopeSealed }
+        : itemKind === 'bill'
+          ? { kind: 'bill', payload: payload as BillSealed }
+          : null;
   const convertView =
-    itemKind === 'envelope' || itemKind === 'goal' ? (
+    convertSource !== null && convertTargets.includes(convertTo) ? (
       <ConvertItemView
         itemId={itemId}
-        source={
-          itemKind === 'goal'
-            ? { kind: 'goal', payload: payload as GoalSealed }
-            : { kind: 'envelope', payload: payload as EnvelopeSealed }
-        }
+        source={convertSource}
+        to={convertTo}
         heldCents={heldCents}
         isPinned={isPinned}
         plannedCount={comingChanges.length}

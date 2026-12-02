@@ -5,6 +5,7 @@ import {
   History,
   Pencil,
   RotateCcw,
+  Shuffle,
   Target,
   Unlink,
   Unlock,
@@ -32,6 +33,8 @@ import { getErrorMessage } from '@/utils/errorUtils';
 import { formatDateOrdinalUTC } from '@/utils/formatUtils';
 import { formatDateRangeOrdinalUTC } from '@apps/runway/utils/horizonText';
 import { formatCents } from '@/utils/moneyUtils';
+import ConvertItemView from '@apps/runway/components/ConvertItemView';
+import ConvertLockRow from '@apps/runway/components/ConvertLockRow';
 import CostRow from '@apps/runway/components/CostRow';
 import MarkOutsideCostRow from '@apps/runway/components/MarkOutsideCostRow';
 import CoversLine from '@apps/runway/components/CoversLine';
@@ -58,6 +61,7 @@ import TakeFromPaysView from '@apps/runway/components/TakeFromPaysView';
 import SheetHead from '@apps/runway/components/SheetHead';
 import {
   CHANGE_REASON_CHIPS,
+  CONVERT_WORDS,
   COST_PAID_WORDS,
   FIX_WORDS,
   HORIZON_END_WORDS,
@@ -86,6 +90,10 @@ import {
   removeLink,
   sortLinksByDate,
 } from '@apps/runway/engine/horizonLinks';
+import {
+  getEventConvertBlock,
+  type EventConvertBlock,
+} from '@apps/runway/engine/convertItem';
 import type { HorizonShort } from '@apps/runway/engine/lookahead';
 import { getRangeEnd } from '@apps/runway/engine/stance';
 import { todayAsUtcDate } from '@apps/runway/engine/dates';
@@ -193,6 +201,7 @@ function HorizonSheet({
     | 'callOff'
     | 'bringBack'
     | 'planChange'
+    | 'convert'
   >('main');
   const [unlinkId, setUnlinkId] = useState<string | null>(null);
   const [creating, setCreating] = useState<{
@@ -236,7 +245,23 @@ function HorizonSheet({
     goalCover,
   );
   const { shortfall } = plan;
+  const convertBlock = getEventConvertBlock(horizon, {
+    entryCount: (paid ?? []).length,
+    costPaidCents: balances.costPaidByItem[itemId] ?? 0,
+  });
   const isDone = horizon.state !== 'open';
+  const getEventLockReason = (block: EventConvertBlock) => {
+    if (block === 'notOpen')
+      return CONVERT_WORDS.lockedEventNotOpen(horizon.name);
+    if (block === 'paid') return CONVERT_WORDS.lockedEventPaid(horizon.name);
+    if (block === 'bill') return CONVERT_WORDS.lockedEventBill(horizon.name);
+    if (block === 'links') return CONVERT_WORDS.lockedEventLinks(horizon.name);
+    return CONVERT_WORDS.lockedEventGoal(
+      horizon.name,
+      goals.find(({ item }) => item.id === horizon.goalId)?.version.payload
+        .name ?? 'its goal',
+    );
+  };
   const envelopes = useAppSelector((state) => selectEnvelopes(state, today));
   const goals = useAppSelector((state) => selectGoals(state, today));
   // While hidden every item keeps the same lines, so a missing line never tells an empty balance.
@@ -817,6 +842,23 @@ function HorizonSheet({
           onBack={() => setView('main')}
           onDone={() => setView('main')}
         />
+      ) : view === 'convert' ? (
+        <ConvertItemView
+          itemId={itemId}
+          source={{
+            kind: 'horizon',
+            payload: horizon,
+            totalCents: plannedCents,
+          }}
+          to='goal'
+          heldCents={Math.max(0, balances.assignedByItem[itemId] ?? 0)}
+          isPinned={false}
+          plannedCount={0}
+          today={today}
+          onBack={() => setView('main')}
+          onClose={onClose}
+          onSetHeld={() => setView('main')}
+        />
       ) : view === 'history' ? (
         <div className='flex flex-1 flex-col gap-4'>
           <BackHeading
@@ -980,6 +1022,22 @@ function HorizonSheet({
                 )}
                 isDisabled={isReleasing}
                 onClick={() => void release()}
+              />
+            )}
+            {convertBlock === 'notOpen' ? null : convertBlock === null ? (
+              <ActionRow
+                isGrouped
+                isRoomy
+                hasChevron
+                icon={<Shuffle />}
+                label={CONVERT_WORDS.toGoal}
+                subtitle={CONVERT_WORDS.toGoalSub}
+                onClick={() => setView('convert')}
+              />
+            ) : (
+              <ConvertLockRow
+                label={CONVERT_WORDS.toGoal}
+                reason={getEventLockReason(convertBlock)}
               />
             )}
             <ActionRow

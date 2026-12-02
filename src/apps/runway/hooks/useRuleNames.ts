@@ -67,9 +67,13 @@ export function useRuleNames() {
     describeHome: (rule: RuleSealed) => {
       if (!isEnded(rule)) return undefined;
       const name = looks.get(rule.target)?.name ?? null;
-      return becameKinds.get(rule.target) === 'goal' && name !== null
-        ? RULE_WORDS.goalNow(name)
-        : RULE_WORDS.endedEnvelope(name);
+      const became = becameKinds.get(rule.target);
+      if (name !== null && became === 'goal') return RULE_WORDS.goalNow(name);
+      if (name !== null && became === 'bill') return RULE_WORDS.billNow(name);
+      if (name !== null && became === 'horizon') {
+        return RULE_WORDS.eventNow(name);
+      }
+      return RULE_WORDS.endedEnvelope(name);
     },
     describeRemoval: (
       targets: readonly OpenRule[],

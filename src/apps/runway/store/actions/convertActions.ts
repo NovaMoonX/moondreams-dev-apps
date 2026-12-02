@@ -24,14 +24,17 @@ import {
   assertSourceLive,
   getUndoTransferMoveId,
 } from '@apps/runway/store/actions/transferActions';
+import type { ConvertKind } from '@apps/runway/engine/convertItem';
 import type {
   AccountDoc,
   AccountSealed,
+  BillSealed,
   ChangeSealed,
   Cents,
   DateOnly,
   EnvelopeSealed,
   GoalSealed,
+  HorizonSealed,
   MoveDoc,
   PlanDoc,
   PlanItemDoc,
@@ -43,8 +46,6 @@ import { readHomePins } from '@apps/runway/utils/homePins';
 const planRef = (uid: string) => doc(db, 'apps', 'runway', 'plans', uid);
 const subRef = (uid: string, collectionName: string, id: string) =>
   doc(db, 'apps', 'runway', 'plans', uid, collectionName, id);
-
-type ConvertKind = 'envelope' | 'goal';
 
 interface ConvertBase {
   /** Made once by the caller, with the new item's id, so a retry or a second device resolves to the same conversion. */
@@ -60,16 +61,20 @@ interface ConvertBase {
 
 export type ConvertItemInput = ConvertBase &
   (
-    | { from: 'envelope'; payload: GoalSealed }
-    | { from: 'goal'; payload: EnvelopeSealed }
+    | { from: 'envelope'; to: 'goal'; payload: GoalSealed }
+    | { from: 'envelope'; to: 'bill'; payload: BillSealed }
+    | { from: 'bill'; to: 'envelope'; payload: EnvelopeSealed }
+    | { from: 'goal'; to: 'envelope'; payload: EnvelopeSealed }
+    | { from: 'goal'; to: 'horizon'; payload: HorizonSealed }
+    | { from: 'horizon'; to: 'goal'; payload: GoalSealed }
   );
 
 export interface ConvertWritten {
   moveId: string;
   itemId: string;
   newItemId: string;
-  /** The kind the item was; the new one is the other. */
   from: ConvertKind;
+  to: ConvertKind;
   name: string;
   /** What moved across; zero when it held nothing. */
   cents: Cents;
@@ -100,12 +105,10 @@ const readHeldBy = async (
   return ids.filter((id): id is string => id !== null);
 };
 
-const getOther = (kind: ConvertKind): ConvertKind =>
-  kind === 'envelope' ? 'goal' : 'envelope';
-
 /**
- * Turns an envelope into a goal, or a goal into an envelope, in one transaction. The old item is closed
- * (its write-once `archivedAt`, with `heldReleasedOn` left null) and a new item of the other kind begins
+ * Turns an envelope into a goal or a bill, a bill into an envelope, a goal into an envelope or an event, or
+ * an event into a goal, in one transaction. The old item is closed
+ * (its write-once `archivedAt`, with `heldReleasedOn` left null) and a new item of the new kind begins
  * the same day with everything the old one held moved across by one `transfer`, so the money and the
  * history stay and an item's `kind` is never rewritten. One change entry names both items. The accounts
  * that held the old item hold the new one, and an envelope's Home pin is dropped. A second run with the
@@ -120,15 +123,12 @@ export async function convertItem(
   if (input.heldCents < 0) throw new Error(CONVERT_WORDS.failed);
   const cents = input.heldCents;
   if (cents > MAX_PURCHASE_CENTS) throw new Error(CONVERT_WORDS.failed);
-  const to = getOther(input.from);
+  const { to } = input;
   const date = todayAsUtcDate();
   const now = Date.now();
   const changeId = generateUuid();
   const money = cents > 0 ? formatCents(cents) : null;
-  const summary =
-    to === 'goal'
-      ? CONVERT_WORDS.toGoalSummary(name, money)
-      : CONVERT_WORDS.toEnvelopeSummary(name, money);
+  const summary = CONVERT_WORDS.summary(name, to, money);
   const [payloadSealed, changeSealed, moveSealed] = await Promise.all([
     sealJson(input.payload, encryption),
     sealJson({ summary } satisfies ChangeSealed, encryption),
@@ -161,6 +161,7 @@ export async function convertItem(
     itemId,
     newItemId,
     from: input.from,
+    to,
     name,
     cents,
     date,
@@ -315,7 +316,7 @@ export async function undoConvertItem(
       : Promise.resolve(null),
     sealJson(
       {
-        summary: CONVERT_WORDS.undoSummary(name, input.from),
+        summary: CONVERT_WORDS.undoSummary(name, input.from, input.to),
       } satisfies ChangeSealed,
       encryption,
     ),

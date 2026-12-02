@@ -1,14 +1,20 @@
 import type {
+  BillSealed,
   Cents,
   DateOnly,
   EnvelopeSealed,
   FundingRule,
   GoalSealed,
+  HorizonSealed,
+  MoneyRange,
   OpenChange,
   OpenMove,
   OpenPurchase,
   OpenVersion,
+  Schedule,
 } from '@apps/runway/types';
+
+import { toMonthlyRange } from './groups';
 
 /** What a goal that is paused starts as once it is an envelope, which has no pause: nothing goes in for now. */
 const IDLE_FUNDING: FundingRule = {
@@ -52,6 +58,180 @@ export function toEnvelopePayload(goal: GoalSealed): EnvelopeSealed {
     extras: isPaused ? null : (goal.extras ?? null),
   };
 }
+
+export type ConvertKind = 'envelope' | 'goal' | 'bill' | 'horizon';
+
+export type BillFrequency = 'monthly' | 'yearly' | 'once';
+
+/** The schedule a converted bill starts with: its first due day and how often it comes back; a monthly one lands on that day of each month. */
+export const toBillSchedule = (
+  frequency: BillFrequency,
+  dueOn: DateOnly,
+): Schedule =>
+  frequency === 'yearly'
+    ? { kind: 'everyMonths', anchor: dueOn, monthDays: [], intervalMonths: 12 }
+    : {
+        kind: frequency,
+        anchor: dueOn,
+        monthDays:
+          frequency === 'monthly' ? [new Date(dueOn).getUTCDate()] : [],
+      };
+
+/** The bill an envelope becomes: its name, look, priority, place and group carry over; what it costs and when it is due are asked, and how it is funded, paid and matched start fresh. */
+export function toBillPayload(
+  envelope: EnvelopeSealed,
+  ask: { amount: MoneyRange; schedule: Schedule },
+): BillSealed {
+  return {
+    name: envelope.name,
+    emoji: envelope.emoji,
+    priority: envelope.priority,
+    orderIndex: envelope.orderIndex,
+    amount: ask.amount,
+    timing: { kind: 'date', schedule: ask.schedule },
+    ending: { onDate: null, afterCount: null },
+    fundedBy: { kind: 'suggested' },
+    stanceOverride: null,
+    groupId: envelope.groupId,
+    paidByCardId: null,
+    accountId: null,
+    paysItself: null,
+    startingCents: null,
+    payOnDay: null,
+    cardFeeOf: null,
+  };
+}
+
+/** What an envelope's bill usually costs: its exact monthly funding, else its limit, else nothing to suggest. */
+export function getEnvelopeBillCents(envelope: EnvelopeSealed): Cents | null {
+  const { amount, cadence } = envelope.funding;
+  if (
+    amount.kind === 'exact' &&
+    amount.cents > 0 &&
+    cadence.kind === 'calendar' &&
+    cadence.period === 'monthly'
+  ) {
+    return amount.cents;
+  }
+  return envelope.maxCents !== null && envelope.maxCents > 0
+    ? envelope.maxCents
+    : null;
+}
+
+/** What a bill comes to in a usual month at its high amount; null for a bill paid once or with no fixed beat. */
+export const getBillMonthlyCents = (bill: BillSealed): Cents | null =>
+  toMonthlyRange(bill.amount, bill.timing.schedule)?.highCents ?? null;
+
+/** The envelope a bill becomes: name, look, priority, place and group carry over, and a fixed amount goes in each month; its due dates, matching and card do not. */
+export function toEnvelopePayloadFromBill(
+  bill: BillSealed,
+  ask: { monthlyCents: Cents },
+): EnvelopeSealed {
+  return {
+    name: bill.name,
+    emoji: bill.emoji,
+    priority: bill.priority,
+    orderIndex: bill.orderIndex,
+    funding: {
+      amount: { kind: 'exact', cents: ask.monthlyCents },
+      cadence: { kind: 'calendar', period: 'monthly', startsOn: null },
+    },
+    maxCents: null,
+    groupId: bill.groupId,
+    spillTo: [],
+    startingCents: null,
+    extras: null,
+  };
+}
+
+/** The event a goal becomes: name, look, priority and place carry over, and its one cost is the goal's name, paid once on the day. The rest comes from the pays, as the event saves toward the cost on its own. */
+export function toHorizonPayload(
+  goal: GoalSealed,
+  ask: { happensOn: DateOnly; cents: Cents; costId: string },
+): HorizonSealed {
+  return {
+    name: goal.name,
+    emoji: goal.emoji,
+    happensOn: ask.happensOn,
+    happensUntil: null,
+    priority: goal.priority,
+    orderIndex: goal.orderIndex,
+    rest: { kind: 'pays' },
+    note: null,
+    costs: [
+      {
+        id: ask.costId,
+        name: goal.name,
+        amount: { lowCents: ask.cents, highCents: ask.cents },
+        schedule: { kind: 'once', anchor: ask.happensOn, monthDays: [] },
+        ending: { onDate: null, afterCount: null },
+        isOutside: false,
+        pricedOn: null,
+        endsAfter: null,
+        becameBillId: null,
+        becameBillOn: null,
+        priority: null,
+        note: null,
+        hasNoDate: false,
+      },
+    ],
+    state: 'open',
+    stateOn: null,
+    stateMoney: null,
+    links: [],
+    goalId: null,
+  };
+}
+
+/** The goal an event becomes: name, look, priority and place carry over; the target and date are asked, and nothing goes in until the person starts saving. */
+export function toGoalPayloadFromHorizon(
+  event: HorizonSealed,
+  ask: { targetCents: Cents; targetDate: DateOnly | null },
+): GoalSealed {
+  return {
+    name: event.name,
+    emoji: event.emoji,
+    priority: event.priority,
+    orderIndex: event.orderIndex,
+    targetCents: ask.targetCents,
+    targetDate: ask.targetDate,
+    funding: IDLE_FUNDING,
+    startingCents: null,
+    state: 'active',
+    extras: null,
+    groupId: null,
+  };
+}
+
+export type EventConvertBlock = 'notOpen' | 'paid' | 'bill' | 'links' | 'goal';
+
+/** Why an event cannot become a goal, or null when it can: it must still be open with nothing paid toward it, no cost made a bill, no planned change linked and no goal drawn from. */
+export function getEventConvertBlock(
+  event: Pick<HorizonSealed, 'state' | 'costs' | 'links' | 'goalId'>,
+  paid: { entryCount: number; costPaidCents: Cents },
+): EventConvertBlock | null {
+  if (event.state !== 'open') return 'notOpen';
+  if (paid.entryCount > 0 || paid.costPaidCents > 0) return 'paid';
+  if (event.costs.some((cost) => cost.becameBillId !== null)) return 'bill';
+  if (event.links.length > 0) return 'links';
+  if (event.goalId !== null) return 'goal';
+  return null;
+}
+
+/** The name of an open event one of whose costs became this bill, so the bill stays with it; null for any other bill. */
+export const findBillEvent = (
+  billId: string,
+  events: readonly {
+    name: string;
+    state: HorizonSealed['state'];
+    costs: HorizonSealed['costs'];
+  }[],
+): string | null =>
+  events.find(
+    (event) =>
+      event.state === 'open' &&
+      event.costs.some((cost) => cost.becameBillId === billId),
+  )?.name ?? null;
 
 /** A target the goal already holds: it is reached at once, as a goal that holds all of it reads "Completed". */
 export const isReachedAtOnce = (targetCents: Cents, heldCents: Cents) =>

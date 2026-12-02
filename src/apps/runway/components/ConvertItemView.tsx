@@ -9,6 +9,7 @@ import BackLink from '@/components/BackLink';
 import DateInput from '@/components/DateInput';
 import InlineNotice from '@/components/InlineNotice';
 import ModalFooterActions from '@/components/ModalFooterActions';
+import { PillGroup } from '@/components/PillGroup';
 import RevealChip from '@/components/RevealChip';
 import { useAuth } from '@/hooks/useAuth';
 import { useValuesHidden } from '@/hooks/useValuesHidden';
@@ -35,15 +36,27 @@ import {
   ITEM_TILE_WORDS,
 } from '@apps/runway/constants';
 import {
+  getBillMonthlyCents,
+  getEnvelopeBillCents,
   isReachedAtOnce,
+  toBillPayload,
+  toBillSchedule,
   toEnvelopePayload,
+  toEnvelopePayloadFromBill,
   toGoalPayload,
+  toGoalPayloadFromHorizon,
+  toHorizonPayload,
+  type BillFrequency,
+  type ConvertKind,
 } from '@apps/runway/engine/convertItem';
 import { addUtcMonths } from '@apps/runway/engine/dates';
 import { useConvertItemToast } from '@apps/runway/hooks/useConvertItemToast';
 import { useRuleNames } from '@apps/runway/hooks/useRuleNames';
 import { getRunwayEncryption } from '@apps/runway/queries/runwayKeyQueries';
-import { convertItem } from '@apps/runway/store/actions/convertActions';
+import {
+  convertItem,
+  type ConvertItemInput,
+} from '@apps/runway/store/actions/convertActions';
 import { newTransferMoveId } from '@apps/runway/store/actions/transferActions';
 import { selectLevel } from '@apps/runway/store/selectors/levelSelectors';
 import {
@@ -52,18 +65,55 @@ import {
   selectResolvedPlan,
   selectRules,
 } from '@apps/runway/store/selectors/runwaySelectors';
-import type { Cents, EnvelopeSealed, GoalSealed } from '@apps/runway/types';
+import type {
+  BillSealed,
+  Cents,
+  DateOnly,
+  EnvelopeSealed,
+  GoalSealed,
+  HorizonSealed,
+} from '@apps/runway/types';
 import { isOfflineFailure } from '@apps/runway/utils/offlineText';
 import { setRulesLanding } from '@apps/runway/utils/rulesLanding';
 import { useRunwayUrlState } from '@apps/runway/useRunwayUrlState';
 
 export type ConvertSource =
   | { kind: 'envelope'; payload: EnvelopeSealed }
-  | { kind: 'goal'; payload: GoalSealed };
+  | { kind: 'goal'; payload: GoalSealed }
+  | { kind: 'bill'; payload: BillSealed }
+  /** An event's costs come to `totalCents`, which is what a goal made from it aims at. */
+  | { kind: 'horizon'; payload: HorizonSealed; totalCents: Cents };
+
+const getDefaultCents = (source: ConvertSource, to: ConvertKind) => {
+  if (source.kind === 'envelope') {
+    return to === 'bill'
+      ? getEnvelopeBillCents(source.payload)
+      : source.payload.maxCents;
+  }
+  if (source.kind === 'bill') return getBillMonthlyCents(source.payload);
+  return source.kind === 'goal'
+    ? source.payload.targetCents
+    : source.totalCents;
+};
+
+const getDefaultDay = (source: ConvertSource): DateOnly | null => {
+  if (source.kind === 'goal') return source.payload.targetDate;
+  return source.kind === 'horizon' ? source.payload.happensOn : null;
+};
+
+/** What the sheet's action says for the kind it makes. */
+const ACTION_WORDS: Record<ConvertKind, string> = {
+  goal: CONVERT_WORDS.toGoal,
+  envelope: CONVERT_WORDS.toEnvelope,
+  bill: CONVERT_WORDS.toBill,
+  horizon: CONVERT_WORDS.toEvent,
+};
 
 interface ConvertItemViewProps {
   itemId: string;
   source: ConvertSource;
+  /** The kind it becomes; an envelope or goal can become either of two. */
+  to: ConvertKind;
   /** What the item holds, as the sheet reads it. */
   heldCents: Cents;
   isPinned: boolean;
@@ -76,10 +126,11 @@ interface ConvertItemViewProps {
   onSetHeld: () => void;
 }
 
-/** The view an envelope's or goal's sheet swaps in to make it the other kind: what is asked (a goal's target), what changes, and the shop rules that will need a new envelope. */
+/** The view an item's sheet swaps in to make it another kind: what is asked (a goal's target, a bill's due date), what changes, and the shop rules that will need a new envelope. */
 function ConvertItemView({
   itemId,
   source,
+  to,
   heldCents,
   isPinned,
   plannedCount,
@@ -98,17 +149,23 @@ function ConvertItemView({
   const { describe } = useRuleNames();
   const [moveId] = useState(newTransferMoveId);
   const [newItemId] = useState(generateUuid);
+  const [costId] = useState(generateUuid);
   const [amount, setAmount] = useState<string | null>(null);
-  const [date, setDate] = useState('');
+  const [date, setDate] = useState<string | null>(null);
+  const [frequency, setFrequency] = useState<BillFrequency>('monthly');
   const [isSaving, setIsSaving] = useState(false);
   const isSavingRef = useRef(false);
   const [error, setError] = useState<string | null>(null);
 
   const name = source.payload.name;
-  const isToGoal = source.kind === 'envelope';
+  const isFromEnvelope = source.kind === 'envelope';
+  const asksAmount = !(source.kind === 'goal' && to === 'envelope');
+  const hasDate = to === 'goal' || to === 'bill' || to === 'horizon';
+  const isDateRequired = to === 'bill' || to === 'horizon';
   const lastDate = addUtcMonths(today, LOOKAHEAD_MONTHS);
-  const maxCents = source.kind === 'envelope' ? source.payload.maxCents : null;
-  const amountValue = amount ?? (maxCents ? centsToInputValue(maxCents) : '');
+  const defaultCents = getDefaultCents(source, to);
+  const amountValue =
+    amount ?? (defaultCents ? centsToInputValue(defaultCents) : '');
   const parsedTarget = parseMoneyToCents(amountValue);
   const targetCents =
     parsedTarget !== null &&
@@ -116,8 +173,15 @@ function ConvertItemView({
     parsedTarget <= MAX_PURCHASE_CENTS
       ? parsedTarget
       : null;
-  const targetDate = date === '' ? null : (fromDateInputValue(date) ?? null);
-  const isDateBad = date !== '' && targetDate === null;
+  const defaultDay = getDefaultDay(source);
+  const dateValue =
+    date ??
+    (defaultDay !== null && defaultDay >= today && defaultDay <= lastDate
+      ? toDateInputValue(defaultDay)
+      : '');
+  const targetDate =
+    dateValue === '' ? null : (fromDateInputValue(dateValue) ?? null);
+  const isDateBad = dateValue !== '' && targetDate === null;
   const payLines = useAppSelector((state) => selectResolvedPlan(state, today));
   const envelopes = useAppSelector((state) => selectEnvelopes(state, today));
   const openDays = useAppSelector((state) => state.runway.days);
@@ -128,7 +192,7 @@ function ConvertItemView({
       )
       .map(({ version }) => version.payload.name),
   );
-  const spillNames = isToGoal
+  const spillNames = isFromEnvelope
     ? envelopes
         .filter(({ version }) => version.payload.spillTo.includes(itemId))
         .map(({ version }) => version.payload.name)
@@ -141,18 +205,20 @@ function ConvertItemView({
         true ||
         itemId in override.holdResolutions ||
         itemId in override.payloads ||
-        itemId in override.billCents),
+        itemId in override.billCents ||
+        (override.horizonCents !== null && itemId in override.horizonCents)),
   ).length;
   const heldRules =
-    isToGoal && level === 'link'
+    isFromEnvelope && level === 'link'
       ? rules.filter((rule) => rule.target === itemId)
       : [];
 
   const getBlocker = () => {
     if (isHidden) return CONVERT_WORDS.showToConvert;
     if (heldCents < 0) return CONVERT_WORDS.blockedOver;
-    if (!isToGoal) return null;
-    if (targetCents === null) return FORM_FLOW_WORDS.badAmount;
+    if (asksAmount && targetCents === null) return FORM_FLOW_WORDS.badAmount;
+    if (!hasDate) return null;
+    if (isDateRequired && dateValue === '') return CONVERT_WORDS.needsDate;
     if (isDateBad) return FORM_FLOW_WORDS.pastDay;
     if (targetDate !== null && targetDate > lastDate) {
       return CONVERT_WORDS.farDay(LOOKAHEAD_MONTHS);
@@ -164,33 +230,78 @@ function ConvertItemView({
   };
   const blocker = getBlocker();
   const isReached =
-    isToGoal &&
+    to === 'goal' &&
     !isHidden &&
     targetCents !== null &&
     isReachedAtOnce(targetCents, heldCents);
 
-  const carriedParts =
-    source.kind === 'envelope'
-      ? [
-          ...(source.payload.maxCents === null ? [] : [CONVERT_WORDS.limit]),
-          ...(source.payload.spillTo.length === 0
-            ? []
-            : [CONVERT_WORDS.overflow]),
-          ...(isPinned ? [CONVERT_WORDS.homePin] : []),
-        ]
-      : [
-          source.payload.targetDate === null
-            ? CONVERT_WORDS.targetOnly
-            : CONVERT_WORDS.targetAndDate,
-        ];
+  const getCarriedParts = () => {
+    if (source.kind === 'envelope') {
+      return [
+        ...(to === 'bill' ? [CONVERT_WORDS.fundingRule] : []),
+        ...(source.payload.maxCents === null ? [] : [CONVERT_WORDS.limit]),
+        ...(source.payload.spillTo.length === 0
+          ? []
+          : [CONVERT_WORDS.overflow]),
+        ...(to === 'bill' && (source.payload.extras ?? []).length > 0
+          ? [CONVERT_WORDS.extras]
+          : []),
+        ...(isPinned ? [CONVERT_WORDS.homePin] : []),
+      ];
+    }
+    if (source.kind === 'bill') {
+      return [
+        CONVERT_WORDS.dueDatesAhead,
+        ...(source.payload.paysItself === true ? [CONVERT_WORDS.learned] : []),
+        ...((source.payload.paidByCardId ?? null) === null
+          ? []
+          : [CONVERT_WORDS.card]),
+      ];
+    }
+    if (source.kind === 'horizon') {
+      return [
+        ...(source.payload.costs.length > 1
+          ? [CONVERT_WORDS.separateCosts]
+          : []),
+        ...(source.payload.happensUntil === null
+          ? []
+          : [CONVERT_WORDS.dateRange]),
+        CONVERT_WORDS.restFrom,
+      ];
+    }
+    if (to === 'horizon') {
+      return [
+        CONVERT_WORDS.fundingRule,
+        ...((source.payload.extras ?? []).length > 0
+          ? [CONVERT_WORDS.extras]
+          : []),
+        ...(source.payload.groupId === null ? [] : [CONVERT_WORDS.group]),
+      ];
+    }
+    return [
+      source.payload.targetDate === null
+        ? CONVERT_WORDS.targetOnly
+        : CONVERT_WORDS.targetAndDate,
+    ];
+  };
+  const carriedParts = getCarriedParts();
   const lines = [
-    ...(heldRules.length === 0
+    ...(heldRules.length === 0 || (to !== 'goal' && to !== 'bill')
       ? []
-      : [CONVERT_WORDS.rulesPause(heldRules.map((rule) => describe(rule)))]),
+      : [
+          CONVERT_WORDS.rulesPause(
+            heldRules.map((rule) => describe(rule)),
+            to,
+          ),
+        ]),
     ...(carriedParts.length === 0
       ? []
       : [CONVERT_WORDS.wontCarry(formatList(carriedParts))]),
-    ...(source.kind === 'goal' && source.payload.state === 'paused'
+    ...(to === 'bill' ? [CONVERT_WORDS.billPlans] : []),
+    ...(to === 'horizon' ? [CONVERT_WORDS.eventSaves] : []),
+    ...(source.kind === 'goal' &&
+    source.payload.state === 'paused' &&
+    to === 'envelope'
       ? [CONVERT_WORDS.paused]
       : []),
     ...(plannedCount > 0 ? [CONVERT_WORDS.plannedAhead(plannedCount)] : []),
@@ -209,6 +320,78 @@ function ConvertItemView({
       : CONVERT_WORDS.historyStays,
   ];
 
+  const toInput = (base: {
+    moveId: string;
+    newItemId: string;
+    itemId: string;
+    name: string;
+    heldCents: Cents;
+    accountIds: string[];
+  }): ConvertItemInput => {
+    const cents = targetCents ?? 0;
+    if (source.kind === 'envelope' && to === 'bill') {
+      return {
+        ...base,
+        from: 'envelope',
+        to: 'bill',
+        payload: toBillPayload(source.payload, {
+          amount: { lowCents: cents, highCents: cents },
+          schedule: toBillSchedule(frequency, targetDate ?? today),
+        }),
+      };
+    }
+    if (source.kind === 'envelope') {
+      return {
+        ...base,
+        from: 'envelope',
+        to: 'goal',
+        payload: toGoalPayload(source.payload, {
+          targetCents: cents,
+          targetDate,
+        }),
+      };
+    }
+    if (source.kind === 'bill') {
+      return {
+        ...base,
+        from: 'bill',
+        to: 'envelope',
+        payload: toEnvelopePayloadFromBill(source.payload, {
+          monthlyCents: cents,
+        }),
+      };
+    }
+    if (source.kind === 'horizon') {
+      return {
+        ...base,
+        from: 'horizon',
+        to: 'goal',
+        payload: toGoalPayloadFromHorizon(source.payload, {
+          targetCents: cents,
+          targetDate,
+        }),
+      };
+    }
+    if (to === 'horizon') {
+      return {
+        ...base,
+        from: 'goal',
+        to: 'horizon',
+        payload: toHorizonPayload(source.payload, {
+          happensOn: targetDate ?? today,
+          cents,
+          costId,
+        }),
+      };
+    }
+    return {
+      ...base,
+      from: 'goal',
+      to: 'envelope',
+      payload: toEnvelopePayload(source.payload),
+    };
+  };
+
   const convert = async () => {
     if (isSavingRef.current || !user || blocker !== null) return;
     if (!navigator.onLine) {
@@ -220,31 +403,17 @@ function ConvertItemView({
     setIsSaving(true);
     try {
       const encryption = await getRunwayEncryption(user.uid);
-      const base = {
-        moveId,
-        newItemId,
-        itemId,
-        name,
-        heldCents,
-        accountIds: accounts.map((account) => account.id),
-      };
       const written = await convertItem(
         user.uid,
         encryption,
-        source.kind === 'envelope'
-          ? {
-              ...base,
-              from: 'envelope',
-              payload: toGoalPayload(source.payload, {
-                targetCents: targetCents ?? 0,
-                targetDate,
-              }),
-            }
-          : {
-              ...base,
-              from: 'goal',
-              payload: toEnvelopePayload(source.payload),
-            },
+        toInput({
+          moveId,
+          newItemId,
+          itemId,
+          name,
+          heldCents,
+          accountIds: accounts.map((account) => account.id),
+        }),
       );
       onClose();
       if (heldRules.length === 0) {
@@ -269,7 +438,61 @@ function ConvertItemView({
     }
   };
 
-  const action = isToGoal ? CONVERT_WORDS.toGoal : CONVERT_WORDS.toEnvelope;
+  const action = ACTION_WORDS[to];
+  const getAmountLabel = () => {
+    if (to === 'bill') return CONVERT_WORDS.howMuch;
+    if (to === 'envelope') return CONVERT_WORDS.monthly;
+    if (to === 'horizon') return CONVERT_WORDS.cost;
+    return source.kind === 'horizon'
+      ? CONVERT_WORDS.goalAmount
+      : CONVERT_WORDS.target;
+  };
+  const amountAsk = !isHidden && asksAmount && (
+    <AmountHero
+      label={getAmountLabel()}
+      value={amountValue}
+      onChange={setAmount}
+      disabled={isSaving}
+    />
+  );
+  const dateCaption =
+    to === 'bill'
+      ? CONVERT_WORDS.whenDue
+      : to === 'horizon'
+        ? CONVERT_WORDS.whenIs
+        : CONVERT_WORDS.byWhen;
+  const dateAsk = hasDate && (
+    <ActionSection caption={dateCaption}>
+      <div className='space-y-3'>
+        <DateInput
+          variant='outline'
+          aria-label={dateCaption}
+          min={toDateInputValue(today)}
+          max={toDateInputValue(lastDate)}
+          value={dateValue}
+          onChange={(event) => setDate(event.target.value)}
+          disabled={isSaving}
+        />
+        {!isDateRequired && dateValue !== '' && (
+          <div>
+            <RevealChip onClick={() => setDate('')}>
+              {CONVERT_WORDS.noDate}
+            </RevealChip>
+          </div>
+        )}
+      </div>
+    </ActionSection>
+  );
+  const frequencyAsk = to === 'bill' && (
+    <ActionSection caption={CONVERT_WORDS.howOften}>
+      <PillGroup
+        label={CONVERT_WORDS.howOften}
+        options={CONVERT_WORDS.frequencies}
+        value={frequency}
+        onChange={(value) => !isSaving && setFrequency(value)}
+      />
+    </ActionSection>
+  );
 
   return (
     <div className='flex flex-1 flex-col gap-4 [&_.form-footer]:mt-auto'>
@@ -292,46 +515,26 @@ function ConvertItemView({
           onClick={showAmounts}
         >
           <span>
-            {isToGoal ? CONVERT_WORDS.showToSet : CONVERT_WORDS.showToConvert}
+            {asksAmount ? CONVERT_WORDS.showToSet : CONVERT_WORDS.showToConvert}
           </span>
           <Eye className='text-muted-foreground h-5 w-5' aria-hidden='true' />
         </Button>
       )}
-      {isToGoal && (
+      {to === 'bill' ? (
         <>
-          {!isHidden && (
-            <AmountHero
-              label={CONVERT_WORDS.target}
-              value={amountValue}
-              onChange={setAmount}
-              disabled={isSaving}
-            />
-          )}
+          {dateAsk}
+          {frequencyAsk}
+          {amountAsk}
+        </>
+      ) : (
+        <>
+          {amountAsk}
           {isReached && (
             <InlineNotice tone='info'>
               {CONVERT_WORDS.reachedAtOnce(name)}
             </InlineNotice>
           )}
-          <ActionSection caption={CONVERT_WORDS.byWhen}>
-            <div className='space-y-3'>
-              <DateInput
-                variant='outline'
-                aria-label={CONVERT_WORDS.byWhen}
-                min={toDateInputValue(today)}
-                max={toDateInputValue(lastDate)}
-                value={date}
-                onChange={(event) => setDate(event.target.value)}
-                disabled={isSaving}
-              />
-              {date !== '' && (
-                <div>
-                  <RevealChip onClick={() => setDate('')}>
-                    {CONVERT_WORDS.noDate}
-                  </RevealChip>
-                </div>
-              )}
-            </div>
-          </ActionSection>
+          {dateAsk}
         </>
       )}
       <ActionSection caption={CONVERT_WORDS.changesHeading}>
