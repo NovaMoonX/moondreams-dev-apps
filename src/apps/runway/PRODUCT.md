@@ -188,6 +188,8 @@ Several costs that belong to one event, some once and some repeating, paid from 
 
 Many people pay a bill on a day that suits their pay, not on its due date (the owner pays the car and living bills on the 1st, after being paid on the 30th). A bill that comes round at most once a month can carry a "Pay on" day: Runway then plans and counts the bill on the last such day on or before each due date (a short month uses its last day), so the money is set aside for the day it really leaves. The due date still names the payment, so marking it paid and its history read the same as before. Bills due several times a month keep paying on their due dates. Several bills can be moved to a day together from Plan (Changing several at once).
 
+On its Pay on day the bill joins the to-pay card ("Your day to pay it · due Jan 1st"). When that day doesn't suit, its sheet offers "Remind me later": tomorrow, in 3 days or in a week (only those that fall before the due date), or "Wait until it's due". The bill leaves the to-pay card until that day and comes back on its own, and "Remind me now" brings it back sooner. Putting it off only changes the reminder: the money stays set aside for the Pay on day, and on the due date the bill is back however it was put off. Each choice has an Undo, and the choice follows the person to their other devices.
+
 ### Envelopes, In Detail
 
 - **An envelope sets its own timing.** Each envelope has an amount and a funding rule:
