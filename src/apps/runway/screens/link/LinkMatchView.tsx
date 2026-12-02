@@ -1,7 +1,7 @@
 import { useState } from 'react';
+import { Plus } from 'lucide-react';
 
 import FormSheet from '@/components/FormSheet';
-import { PillGroup } from '@/components/PillGroup';
 import SummaryRow from '@/components/SummaryRow';
 import { useAppSelector } from '@/store';
 import { formatCents } from '@/utils/moneyUtils';
@@ -19,7 +19,13 @@ import {
 import { useMaskedText } from '@apps/runway/hooks/useMaskedText';
 import type { NormalizedAccount } from '@apps/runway/types';
 import { getCardName } from '@apps/runway/utils/cardText';
-import { cleanBankName } from '@apps/runway/utils/accountText';
+import { BankChoiceList } from '@apps/runway/components/AccountPicker';
+import {
+  cleanBankName,
+  toAccountChoice,
+  toCardChoice,
+  type BankChoice,
+} from '@apps/runway/utils/accountText';
 
 const NEW_VALUE = 'new';
 const SKIP_VALUE = 'skip';
@@ -48,7 +54,7 @@ const toBankAndDigits = (
     lastFour ? `••${lastFour}` : null,
   ]
     .filter(Boolean)
-    .join(' ');
+    .join(' ') || null;
 
 interface LinkMatchViewProps {
   rows: readonly NormalizedAccount[];
@@ -99,10 +105,10 @@ function LinkMatchView({
             isLinkable({ ...account, bank: account.institution }) &&
             !takenElsewhere.has(`account:${account.id}`),
         )
-        .map((account) => ({
-          value: `account:${account.id}`,
-          label: account.name,
-          detail: toBankAndDigits(
+        .map((account): BankChoice => ({
+          ...toAccountChoice(account),
+          id: `account:${account.id}`,
+          line: toBankAndDigits(
             account.name,
             account.institution,
             account.lastFour,
@@ -114,27 +120,35 @@ function LinkMatchView({
             isLinkable({ ...card, bank: card.issuer }) &&
             !takenElsewhere.has(`card:${card.id}`),
         )
-        .map((card) => ({
-          value: `card:${card.id}`,
-          label: getCardName(card, cards),
-          detail: toBankAndDigits(
+        .map((card): BankChoice => ({
+          ...toCardChoice(
+            card,
             getCardName(card, cards),
-            card.issuer,
-            card.lastFour,
+            toBankAndDigits(
+              getCardName(card, cards),
+              card.issuer,
+              card.lastFour,
+            ),
           ),
+          id: `card:${card.id}`,
         })),
     ];
     const first = startedFrom
       ? existing.filter(
-          (option) =>
-            option.value === `${startedFrom.target}:${startedFrom.id}`,
+          (option) => option.id === `${startedFrom.target}:${startedFrom.id}`,
         )
       : [];
     return [
       ...first,
       ...existing.filter((option) => !first.includes(option)),
-      { value: NEW_VALUE, label: LINK_WORDS.addAsNew },
-      { value: SKIP_VALUE, label: LINK_WORDS.skip },
+      {
+        id: NEW_VALUE,
+        name: LINK_WORDS.addAsNew,
+        line: null,
+        bank: null,
+        icon: <Plus />,
+      },
+      { id: SKIP_VALUE, name: LINK_WORDS.skip, line: null, bank: null },
     ];
   };
 
@@ -170,9 +184,9 @@ function LinkMatchView({
           title={LINK_WORDS.pickTitle(openRow.name)}
           actions={<></>}
         >
-          <PillGroup
+          <BankChoiceList
             label={LINK_WORDS.pickTitle(openRow.name)}
-            options={getOptions(openRow, openIndex)}
+            choices={getOptions(openRow, openIndex)}
             value={toChoiceValue(choices[openIndex] ?? { kind: 'skip' })}
             onChange={(value) => {
               onChange(openIndex, fromChoiceValue(value));

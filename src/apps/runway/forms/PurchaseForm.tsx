@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Camera, ImagePlus, Images, Search } from 'lucide-react';
+import { Banknote, Camera, ImagePlus, Images, Search } from 'lucide-react';
 
 import { Button, Input, Textarea } from '@moondreamsdev/dreamer-ui/components';
 import { join } from '@moondreamsdev/dreamer-ui/utils';
@@ -15,6 +15,8 @@ import FormSheet from '@/components/FormSheet';
 import LockedButton from '@/components/LockedButton';
 import ModalFooterActions from '@/components/ModalFooterActions';
 import { PillGroup } from '@/components/PillGroup';
+import { BankChoiceList } from '@apps/runway/components/AccountPicker';
+import { toCardChoice } from '@apps/runway/utils/accountText';
 import QuestionFlow from '@/components/QuestionFlow';
 import { useDiscardGuard } from '@/hooks/useDiscardGuard';
 import { useFormDraft, useKeepFormDraft } from '@/hooks/useFormDraft';
@@ -1909,18 +1911,27 @@ function PurchaseFormBody({
             blocker: PURCHASE_COST_WORDS.needsPaidBy,
             isPreAnswered: isUsualCard,
             render: ({ moveOn }: QuestionControls) => (
-              <PillGroup
+              <BankChoiceList
                 label={CARD_WORDS.paidBy}
-                options={[
-                  { value: CASH_VALUE, label: CARD_WORDS.cashOrDebit },
-                  ...cardOptions.map((card) => ({
-                    value: card.id,
-                    label: getCardName(card, allCards),
-                  })),
+                choices={[
+                  {
+                    id: CASH_VALUE,
+                    name: CARD_WORDS.cashOrDebit,
+                    line: null,
+                    bank: null,
+                    icon: <Banknote />,
+                  },
+                  ...cardOptions.map((card) =>
+                    toCardChoice(
+                      card,
+                      getCardName(card, allCards),
+                      card.lastFour ? `••${card.lastFour}` : null,
+                    ),
+                  ),
                 ]}
                 value={
                   paidByChoice === undefined && !isUsualCard
-                    ? null
+                    ? ''
                     : (paidByCardId ?? CASH_VALUE)
                 }
                 onChange={(value) => {

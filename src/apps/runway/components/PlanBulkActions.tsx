@@ -3,6 +3,7 @@ import {
   Archive,
   CalendarDays,
   CreditCard,
+  Equal,
   FolderInput,
   Layers,
   Wallet,
@@ -14,6 +15,12 @@ import ActionRow from '@/components/ActionRow';
 import FormSheet from '@/components/FormSheet';
 import ModalFooterActions from '@/components/ModalFooterActions';
 import { PillGroup } from '@/components/PillGroup';
+import { BankChoiceList } from '@apps/runway/components/AccountPicker';
+import {
+  toAccountChoice,
+  toCardChoice,
+  type BankChoice,
+} from '@apps/runway/utils/accountText';
 import { MASK } from '@/components/SensitiveValue';
 import { useValuesHidden } from '@/hooks/useValuesHidden';
 import Pill from '@/components/Pill';
@@ -418,15 +425,19 @@ function PlanBulkActions({ view, ticked, onSaved }: PlanBulkActionsProps) {
         >
           {feeNote}
           <PaidWithBody
-            cards={shownCards.map((card) => ({
-              value: card.id,
-              label: getCardName(card, allCards),
-              detail: BILL_PAY_WORDS.cardDetail,
-            }))}
-            accounts={shownAccounts.map((account) => ({
-              value: account.id,
-              label: account.name,
-            }))}
+            cards={shownCards.map((card) =>
+              toCardChoice(
+                card,
+                getCardName(card, allCards),
+                card.lastFour
+                  ? ACCOUNT_WORDS.withLastFour(
+                      BILL_PAY_WORDS.cardDetail,
+                      card.lastFour,
+                    )
+                  : BILL_PAY_WORDS.cardDetail,
+              ),
+            )}
+            accounts={shownAccounts.map(toAccountChoice)}
             isTracking={isTracking}
             isSaving={bulk.isWriting}
             onClose={backToMenu}
@@ -728,8 +739,8 @@ function PaidWithBody({
   onClose,
   onSave,
 }: {
-  cards: { value: string; label: string; detail: string }[];
-  accounts: { value: string; label: string }[];
+  cards: BankChoice[];
+  accounts: BankChoice[];
   isTracking: boolean;
   isSaving: boolean;
   onClose: () => void;
@@ -743,25 +754,31 @@ function PaidWithBody({
   return (
     <>
       {hasWays && (
-        <div className='[&_button]:min-h-10!'>
-          <PillGroup
-            label={BILL_PAY_WORDS.label}
-            options={[
-              { value: LEAVE, label: PLAN_SELECT_WORDS.leaveEach },
-              {
-                value: NO_PAY_WAY,
-                label:
-                  accounts.length > 0
-                    ? ACCOUNT_WORDS.payFromNone
-                    : BILL_PAY_WORDS.fromBank,
-              },
-              ...cards,
-              ...accounts,
-            ]}
-            value={payWay}
-            onChange={setPayWay}
-          />
-        </div>
+        <BankChoiceList
+          label={BILL_PAY_WORDS.label}
+          choices={[
+            {
+              id: LEAVE,
+              name: PLAN_SELECT_WORDS.leaveEach,
+              line: null,
+              bank: null,
+              icon: <Equal />,
+            },
+            {
+              id: NO_PAY_WAY,
+              name:
+                accounts.length > 0
+                  ? ACCOUNT_WORDS.payFromNone
+                  : BILL_PAY_WORDS.fromBank,
+              line: null,
+              bank: null,
+            },
+            ...cards,
+            ...accounts,
+          ]}
+          value={payWay}
+          onChange={setPayWay}
+        />
       )}
       {isTracking && (
         <PillGroup

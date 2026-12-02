@@ -22,7 +22,10 @@ import {
 } from '@apps/runway/constants';
 import { todayAsUtcDate } from '@apps/runway/engine/dates';
 import RecordScreen from '@apps/runway/screens/days/RecordScreen';
-import { selectItemNames } from '@apps/runway/store/selectors/runwaySelectors';
+import {
+  selectItemLooks,
+  selectItemNames,
+} from '@apps/runway/store/selectors/runwaySelectors';
 import type { OpenChange, OpenDay } from '@apps/runway/types';
 import { useRunwayUrlState } from '@apps/runway/useRunwayUrlState';
 import {
@@ -61,6 +64,7 @@ function ChangeLogScreen({ onClose }: ChangeLogScreenProps) {
   const [shown, setShown] = useState(CHANGE_LOG_PAGE_SIZE);
   const [recordKey, setRecordKey] = useState<string | null>(null);
   const itemNames = useAppSelector(selectItemNames);
+  const looks = useAppSelector(selectItemLooks);
   const changes = useAppSelector((state) => state.runway.changes);
   const changesFor = useAppSelector((state) => state.runway.changesFor);
   const failedFor = useAppSelector((state) => state.runway.changesFailedFor);
@@ -102,7 +106,11 @@ function ChangeLogScreen({ onClose }: ChangeLogScreenProps) {
   );
   const itemOptions = [
     { value: ALL_ITEMS, label: 'All items' },
-    ...itemNames.map((item) => ({ value: item.id, label: item.name })),
+    ...itemNames.map((item) => ({
+      value: item.id,
+      label: item.name,
+      emoji: looks.get(item.id)?.emoji ?? undefined,
+    })),
   ];
   const cutoff =
     visible.length - shown <= MIN_HIDDEN_ROWS ? visible.length : shown;

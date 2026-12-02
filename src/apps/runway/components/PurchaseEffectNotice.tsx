@@ -60,16 +60,13 @@ function PurchaseEffectNotice({
     <div role='status'>
       <InlineNotice tone={isOver ? 'warning' : 'info'}>
         {shown.length > 0 && (
-          <ul className='space-y-1'>
+          <ul className='space-y-2'>
             {shown.map((change) => (
-              <li
-                key={change.id}
-                className='flex flex-wrap items-baseline justify-between gap-x-3'
-              >
-                <span className='min-w-0 font-medium break-words'>
+              <li key={change.id}>
+                <span className='block font-medium break-words'>
                   {change.name}
                 </span>
-                <span className='tabular-nums'>
+                <span className='block tabular-nums'>
                   <SensitiveValue className='text-muted-foreground'>
                     {formatCents(change.beforeCents)}
                   </SensitiveValue>

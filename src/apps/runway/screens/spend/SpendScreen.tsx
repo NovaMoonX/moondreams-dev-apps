@@ -579,6 +579,7 @@ function SpendScreen() {
       .map(([id, count]) => ({
         value: id,
         label: nameOf(id),
+        emoji: looks.get(id)?.emoji ?? undefined,
         detail: String(count),
         ariaLabel: `${nameOf(id)}, ${count}`,
       }))

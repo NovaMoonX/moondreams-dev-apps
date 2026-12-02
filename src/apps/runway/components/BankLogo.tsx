@@ -5,14 +5,16 @@ import type { OpenLink } from '@apps/runway/types';
 import { getBankLogoSrc } from '@apps/runway/utils/bankLogo';
 
 interface BankLogoProps {
-  link: Pick<OpenLink, 'institutionLogo' | 'institutionDomain'>;
+  link: Pick<OpenLink, 'institutionLogo' | 'institutionDomain'> | null;
+  /** The bank's name, which finds a well-known bank's logo when the link has none or there is no link. */
+  name: string;
   className: string;
   fallback: ReactNode;
 }
 
-/** A linked bank's logo on a white tile, or `fallback` when there is none or it fails to load. */
-function BankLogo({ link, className, fallback }: BankLogoProps) {
-  const src = getBankLogoSrc(link);
+/** A bank's logo on a white tile, or `fallback` when there is none or it fails to load. */
+function BankLogo({ link, name, className, fallback }: BankLogoProps) {
+  const src = getBankLogoSrc(link, name);
   if (src === null) return fallback;
   return (
     <FallbackImage

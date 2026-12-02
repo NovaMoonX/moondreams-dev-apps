@@ -10,10 +10,19 @@ export const issuerMatcher = createOptionMatcher({
 export const sameIssuer = (a: string, b: string) =>
   issuerMatcher.comparable(a) === issuerMatcher.comparable(b);
 
-/** "Capital One Venture X"; "Chase" with no name, and "Chase 2" for a second unnamed card from one issuer, by creation order. */
+const startsWithIssuer = (name: string, issuer: string) => {
+  const words = issuerMatcher.comparable(name);
+  const bank = issuerMatcher.comparable(issuer);
+  return words === bank || words.startsWith(`${bank} `);
+};
+
+/** "Capital One Venture X" (a name that already starts with the bank keeps only its own words); "Chase" with no name, and "Chase 2" for a second unnamed card from one issuer, by creation order. */
 export function getCardName(card: OpenCard, cards: readonly OpenCard[]) {
   const name = card.name?.trim();
-  if (name) return `${card.issuer} ${name}`;
+  if (name)
+    return startsWithIssuer(name, card.issuer)
+      ? name
+      : `${card.issuer} ${name}`;
   const unnamed = cards
     .filter(
       (other) => !other.name?.trim() && sameIssuer(other.issuer, card.issuer),
