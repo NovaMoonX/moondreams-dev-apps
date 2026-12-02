@@ -27,6 +27,7 @@ import type { ClosingState } from '@apps/runway/engine/closings';
 import type { OpenFiguresSnapshot } from '@apps/runway/utils/figuresSnapshot';
 import type {
   AlertStateDoc,
+  BillReminderDoc,
   DateOnly,
   OpenAccount,
   OpenAccountBalance,
@@ -106,6 +107,7 @@ export interface RunwayState {
   alerts: OpenAlert[];
   isAlertsLoaded: boolean;
   alertStates: AlertStateDoc[];
+  billReminders: BillReminderDoc[];
   /** The forwarding address, the latest emails that reached it and the person's filters; read only while the email switch is open. */
   emailIntake: OpenEmailIntake | null;
   isEmailIntakeLoaded: boolean;
@@ -257,6 +259,7 @@ const initialState: RunwayState = {
   alerts: [],
   isAlertsLoaded: false,
   alertStates: [],
+  billReminders: [],
   emailIntake: null,
   isEmailIntakeLoaded: false,
   isEmailIntakeFailed: false,
@@ -398,6 +401,9 @@ export const runwaySlice = createSlice({
     },
     setAlertStates: (state, action: PayloadAction<AlertStateDoc[]>) => {
       state.alertStates = action.payload;
+    },
+    setBillReminders: (state, action: PayloadAction<BillReminderDoc[]>) => {
+      state.billReminders = action.payload;
     },
     setEmailIntake: (state, action: PayloadAction<OpenEmailIntake | null>) => {
       state.emailIntake = action.payload;
@@ -617,6 +623,7 @@ export const {
   setDoneForYou,
   setAlerts,
   setAlertStates,
+  setBillReminders,
   setEmailIntake,
   setEmailEvents,
   setEmailFilters,

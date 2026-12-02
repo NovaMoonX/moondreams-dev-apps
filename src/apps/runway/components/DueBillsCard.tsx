@@ -60,6 +60,7 @@ import {
 import { useRunwayUrlState } from '@apps/runway/useRunwayUrlState';
 import { getBillCardName } from '@apps/runway/utils/cardText';
 import { describeDueDay } from '@apps/runway/utils/billText';
+import { getPutOffUntil } from '@apps/runway/utils/putOff';
 import { isTrackingLevel } from '@apps/runway/engine/level';
 import { UNDO_WINDOW_MS } from '@/lib/undo';
 
@@ -492,11 +493,17 @@ function DueBillsCard({
   const emojiOf = useLiveEmojiResolver();
   const costRows = useDueCostRows(lookahead, today);
   const { checks } = useAutoChecks();
+  const reminders = useAppSelector((state) => state.runway.billReminders);
   const due: DueRow[] = [
-    ...(lookahead?.due ?? []).map((entry) => ({
-      kind: 'bill' as const,
-      entry,
-    })),
+    ...(lookahead?.due ?? [])
+      .filter(
+        (entry) =>
+          getPutOffUntil(reminders, entry.billId, entry.dueOn, today) === null,
+      )
+      .map((entry) => ({
+        kind: 'bill' as const,
+        entry,
+      })),
     ...costRows.map((row) => ({ kind: 'cost' as const, ...row })),
   ].sort((a, b) => (costRows.length === 0 ? 0 : a.entry.dueOn - b.entry.dueOn));
   if (due.length + checks.length === 0) return null;
