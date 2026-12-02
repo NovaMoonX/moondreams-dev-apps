@@ -20,7 +20,7 @@ import {
 } from '@apps/runway/store/selectors/runwaySelectors';
 import { isOfflineFailure } from '@apps/runway/utils/offlineText';
 
-/** Tells the person an envelope became a goal, or a goal an envelope, with an Undo that takes it back while the new one has nothing of its own; `undo` serves a screen that carries the Undo itself. */
+/** Tells the person an envelope, goal, bill or event became another of those, with an Undo that takes it back while the new one has nothing of its own; `undo` serves a screen that carries the Undo itself. */
 export function useConvertItemToast() {
   const { user } = useAuth();
   const { addToast } = useToast();
@@ -51,11 +51,7 @@ export function useConvertItemToast() {
       });
       if (!isUndone) return false;
       addToast({
-        title: mask(
-          written.from === 'envelope'
-            ? CONVERT_WORDS.undoneGoal(written.name)
-            : CONVERT_WORDS.undoneEnvelope(written.name),
-        ),
+        title: mask(CONVERT_WORDS.undone(written.name, written.from)),
         type: 'success',
       });
       return true;
@@ -73,11 +69,7 @@ export function useConvertItemToast() {
 
   const announce = (written: ConvertWritten) =>
     addToast({
-      title: mask(
-        written.from === 'envelope'
-          ? CONVERT_WORDS.nowGoal(written.name)
-          : CONVERT_WORDS.nowEnvelope(written.name),
-      ),
+      title: mask(CONVERT_WORDS.now(written.name, written.to)),
       type: 'success',
       duration: UNDO_WINDOW_MS,
       action: {

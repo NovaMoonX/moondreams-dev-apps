@@ -24,6 +24,7 @@ import {
   type ResolvedEnvelope,
   type ResolvedGoal,
 } from '@apps/runway/store/selectors/runwaySelectors';
+import { isEnvelopeFull } from '@apps/runway/engine/convertItem';
 import { fundingAtLevel } from '@apps/runway/engine/parts';
 import { effectiveStance, pick } from '@apps/runway/engine/stance';
 import { isCountedAt } from '@apps/runway/hooks/usePriorityDial';
@@ -78,6 +79,13 @@ const toCountedMembers = (
       : [];
   });
 
+/** An envelope at its limit takes nothing in, so no monthly total counts it. */
+const useIsTakingIn = () => {
+  const { assignedByItem } = useAppSelector(selectBalances);
+  return ({ item, version }: ResolvedEnvelope) =>
+    !isEnvelopeFull(version.payload.maxCents, assignedByItem[item.id] ?? 0);
+};
+
 const useResolvedPayLines = (today: number) =>
   toPayLines(useAppSelector((state) => selectResolvedPlan(state, today)));
 
@@ -126,6 +134,7 @@ export function usePlanTotals(
   const usual = useAppSelector((state) => selectUsualMonthPlan(state, today));
   const stance = useAppSelector(selectStance);
   const notBegun = useNotBegunIds(today);
+  const isTakingIn = useIsTakingIn();
   const bills = usual.bills.filter(
     ({ item, version }) =>
       isPicked(onlyIds, item.id) &&
@@ -133,7 +142,10 @@ export function usePlanTotals(
       isCountedAt(version.payload.priority, dial),
   );
   const envelopes = usual.envelopes.filter(
-    ({ item }) => isPicked(onlyIds, item.id) && !notBegun.has(item.id),
+    (envelope) =>
+      isPicked(onlyIds, envelope.item.id) &&
+      !notBegun.has(envelope.item.id) &&
+      isTakingIn(envelope),
   );
   const payLines = toPayLines(usual.plan);
   const usualMonth = usual.month;
@@ -246,6 +258,7 @@ export function useGroupFigures(
   const payLines = useResolvedPayLines(today);
   const notBegun = useNotBegunIds(today);
   const stance = useAppSelector(selectStance);
+  const isTakingIn = useIsTakingIn();
   return groups.map(({ item, version }) => {
     const memberBills = bills.filter(
       ({ version: bill }) => bill.payload.groupId === item.id,
@@ -276,7 +289,9 @@ export function useGroupFigures(
     const isBegun = ({ item: member }: { item: { id: string } }) =>
       !notBegun.has(member.id);
     const countedEnvelopes = toCountedMembers(
-      memberEnvelopes.filter(isBegun),
+      memberEnvelopes.filter(
+        (envelope) => isBegun(envelope) && isTakingIn(envelope),
+      ),
       dial,
       today,
       payLines,

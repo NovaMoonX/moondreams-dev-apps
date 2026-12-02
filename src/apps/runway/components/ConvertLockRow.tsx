@@ -12,10 +12,12 @@ interface ConvertLockRowProps {
   reason: string;
   /** A way to fix what the reason names: a tap goes straight to it, since the subtitle already said why. */
   onFix?: () => void;
+  /** Matches roomy siblings in its group. */
+  isRoomy?: boolean;
 }
 
 /** A convert row that cannot open yet: the same anatomy as its open twin, with the reason as its subtitle and a tap that opens its fix, or the reason when nothing here can fix it. */
-function ConvertLockRow({ label, reason, onFix }: ConvertLockRowProps) {
+function ConvertLockRow({ label, reason, onFix, isRoomy = false }: ConvertLockRowProps) {
   const [isOpen, setIsOpen] = useState(false);
   const { dialogId, onDialogClose } = useSheetHistory(isOpen, () =>
     setIsOpen(false),
@@ -25,6 +27,7 @@ function ConvertLockRow({ label, reason, onFix }: ConvertLockRowProps) {
     <>
       <ActionRow
         isGrouped
+        isRoomy={isRoomy}
         icon={<Lock />}
         label={label}
         subtitle={reason}
