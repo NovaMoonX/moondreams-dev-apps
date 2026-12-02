@@ -1282,6 +1282,7 @@ function HorizonSheet({
             ) : (
               convertBlock !== 'notOpen' && (
                 <ConvertLockRow
+                  isRoomy
                   label={CONVERT_WORDS.toGoal}
                   reason={getEventLockReason(convertBlock)}
                 />

@@ -158,7 +158,7 @@ function EnvelopeTile({
       : (monthly?.figure ?? eachTime)
     : value;
   const planDetail = isFull
-    ? ITEM_SHEET_R2_WORDS.fullStopsAt(formatCentsShort(envelope.maxCents ?? 0))
+    ? ITEM_SHEET_R2_WORDS.fullAt(formatCentsShort(envelope.maxCents ?? 0))
     : eachTime
       ? `${monthly?.payment ?? describeCadenceLine(envelope.funding.cadence)}${describeExtras(leftOut, formatCentsShort)}`
       : funding;

@@ -3200,6 +3200,7 @@ export const CONVERT_WORDS = {
   cost: 'What will it cost?',
   goalAmount: 'How much is the goal?',
   needsDate: 'Pick a date.',
+  needsDueDate: 'Pick when it’s due.',
   farDay: (months: number) =>
     `Pick a date within the next ${months} months, which is as far as the income days are planned, or remove it.`,
   reachedAtOnce: (name: string) =>
@@ -3251,9 +3252,9 @@ export const CONVERT_WORDS = {
     `Planned changes are linked to ${name}. Unlink them first.`,
   lockedEventGoal: (name: string, goal: string) =>
     `${name} draws from ${goal}. Unlink it first.`,
-  showToSet: 'Show amounts to answer these',
+  showAmounts: 'Show amounts',
   blockedOver: 'It is over. Set what it holds first.',
-  showToConvert: 'Show amounts to see what moves across first',
+  showToConvert: 'Show amounts to answer.',
   payWontCarry: (names: string) =>
     `${names} won't put money into it first anymore.`,
   daysWontCarry: (count: number) =>
@@ -3644,6 +3645,7 @@ export const ITEM_SHEET_R2_WORDS = {
   paidFromFreeText: (amount: string) => `${amount} comes out of Free to Spend`,
   stopsAt: (amount: string) => `Stops filling at ${amount}`,
   fullStopsAt: (amount: string) => `Full · stops at ${amount}`,
+  fullAt: (amount: string) => `Full\u00a0at\u00a0${amount}`,
   fullHelp: (held: string, limit: string) =>
     `Full: it holds ${held} and stops at ${limit}, so nothing goes in until spending brings it under.`,
   removeLimit: 'Remove limit',

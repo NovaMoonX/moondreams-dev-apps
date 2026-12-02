@@ -225,12 +225,11 @@ function ConvertItemView({
       ? rules.filter((rule) => rule.target === itemId)
       : [];
 
-  const getBlocker = () => {
-    if (isHidden) return CONVERT_WORDS.showToConvert;
-    if (heldCents < 0) return CONVERT_WORDS.blockedOver;
-    if (asksAmount && targetCents === null) return FORM_FLOW_WORDS.badAmount;
+  const getDateBlocker = () => {
     if (!hasDate) return null;
-    if (isDateRequired && dateValue === '') return CONVERT_WORDS.needsDate;
+    if (isDateRequired && dateValue === '') {
+      return to === 'bill' ? CONVERT_WORDS.needsDueDate : CONVERT_WORDS.needsDate;
+    }
     if (isDateBad) return FORM_FLOW_WORDS.pastDay;
     if (targetDate !== null && targetDate > lastDate) {
       return CONVERT_WORDS.farDay(LOOKAHEAD_MONTHS);
@@ -239,6 +238,16 @@ function ConvertItemView({
       return FORM_FLOW_WORDS.pastDay;
     }
     return null;
+  };
+  const getBlocker = () => {
+    if (isHidden) return CONVERT_WORDS.showToConvert;
+    if (heldCents < 0) return CONVERT_WORDS.blockedOver;
+    const amountBlocker =
+      asksAmount && targetCents === null ? FORM_FLOW_WORDS.badAmount : null;
+    const dateBlocker = getDateBlocker();
+    return to === 'bill'
+      ? (dateBlocker ?? amountBlocker)
+      : (amountBlocker ?? dateBlocker);
   };
   const blocker = getBlocker();
   const isReached =
@@ -547,7 +556,7 @@ function ConvertItemView({
           onClick={showAmounts}
         >
           <span>
-            {asksAmount ? CONVERT_WORDS.showToSet : CONVERT_WORDS.showToConvert}
+            {CONVERT_WORDS.showAmounts}
           </span>
           <Eye className='text-muted-foreground h-5 w-5' aria-hidden='true' />
         </Button>
@@ -580,7 +589,7 @@ function ConvertItemView({
         </ul>
       </ActionSection>
       <ModalFooterActions
-        note={error ?? (isHidden || heldCents < 0 ? null : blocker)}
+        note={error ?? (!isHidden && heldCents < 0 ? null : blocker)}
         cancelAction={
           <Button
             type='button'
