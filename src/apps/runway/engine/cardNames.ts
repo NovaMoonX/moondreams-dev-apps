@@ -9,22 +9,27 @@ export const issuerMatcher = createOptionMatcher({
 export const sameIssuer = (a: string, b: string) =>
   issuerMatcher.comparable(a) === issuerMatcher.comparable(b);
 
-const startsWithIssuer = (name: string, issuer: string) => {
-  const words = issuerMatcher.comparable(name);
-  const bank = issuerMatcher.comparable(issuer);
-  return words === bank || words.startsWith(`${bank} `);
+const startsWithIssuer = (name: string, issuer: string) =>
+  issuerMatcher
+    .comparable(name)
+    .startsWith(`${issuerMatcher.comparable(issuer)} `);
+
+const ownName = (card: OpenCard) => {
+  const name = card.name?.trim() ?? '';
+  return name && !sameIssuer(name, card.issuer) ? name : null;
 };
 
-/** "Capital One Venture X" (a name that already starts with the bank keeps only its own words); "Chase" with no name, and "Chase 2" for a second unnamed card from one issuer, by creation order. */
+/** "Capital One Venture X" (a name that already starts with the bank keeps only its own words); "Chase" with no name (or a name that is only the bank), and "Chase 2" for a second such card from one issuer, by creation order. */
 export function getCardName(card: OpenCard, cards: readonly OpenCard[]) {
-  const name = card.name?.trim();
+  const name = ownName(card);
   if (name)
     return startsWithIssuer(name, card.issuer)
       ? name
       : `${card.issuer} ${name}`;
   const unnamed = cards
     .filter(
-      (other) => !other.name?.trim() && sameIssuer(other.issuer, card.issuer),
+      (other) =>
+        ownName(other) === null && sameIssuer(other.issuer, card.issuer),
     )
     .sort((a, b) => a.createdAt - b.createdAt || a.id.localeCompare(b.id));
   const position = unnamed.findIndex((other) => other.id === card.id);
