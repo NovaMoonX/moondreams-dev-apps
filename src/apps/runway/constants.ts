@@ -4051,6 +4051,9 @@ export const GROUP_WORDS = {
   startingLater: 'Starting later',
   ungroupedEnvelopes: 'Other envelopes',
   ungroupedGoals: 'Other goals',
+  goalsIdle: 'Not saving yet',
+  goalsCompleted: 'Completed',
+  envelopesIdle: 'Nothing going in',
   setTip:
     'Tip: say what a bill, envelope or goal is for, like Pets, to see what it costs each month.',
   perMonth: (amount: string) => `${amount} a month`,
