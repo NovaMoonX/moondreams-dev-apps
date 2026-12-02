@@ -1,4 +1,5 @@
 import { useToast } from '@moondreamsdev/dreamer-ui/hooks';
+import { UNDO_WINDOW_MS } from '@/lib/undo';
 
 import { useAuth } from '@/hooks/useAuth';
 import { store } from '@/store';
@@ -78,6 +79,7 @@ export function useConvertItemToast() {
           : CONVERT_WORDS.nowEnvelope(written.name),
       ),
       type: 'success',
+      duration: UNDO_WINDOW_MS,
       action: {
         label: CONVERT_WORDS.undo,
         onClick: () => void undo(written),
