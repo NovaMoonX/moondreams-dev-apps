@@ -46,7 +46,7 @@ assert.deepEqual(
     (entry) => entry.dayKey,
   ),
   ['pay_20261201', 'pay_20261215', 'pay_20270101'],
-  'a rule on every income day never counts an extra-money pay',
+  'a rule on every income day never counts a pay that carries no shares',
 );
 assert.equal(
   scopeToSource(
@@ -349,27 +349,52 @@ const coming = (
 });
 const whole = [pairing({ kind: 'percent', bps: 10_000, of: 'dayMoney' })];
 const half = [pairing({ kind: 'percent', bps: 5_000, of: 'dayMoney' })];
+const regular = {
+  ...coming('pay', false, false),
+  payLineId: 'paycheck',
+  on: utc(2026, 12, 9),
+};
 assert.equal(
-  withDayPairings([coming('a', false, false)], new Map([['a', whole]]))[0]
-    .carriesNoShares,
+  withDayPairings(
+    [coming('a', false, false), regular],
+    new Map([['a', whole]]),
+  )[0].carriesNoShares,
   true,
   "a day's own All of it takes that day out of the shares",
 );
 assert.equal(
-  withDayPairings([coming('a', false, true)], new Map([['a', half]]))[0]
-    .carriesNoShares,
+  withDayPairings(
+    [coming('a', false, true), regular],
+    new Map([['a', half]]),
+  )[0].carriesNoShares,
   false,
   'changing that day to half gives the shares back',
 );
 assert.equal(
-  withDayPairings([coming('a', true, true)], new Map([['a', half]]))[0]
+  withDayPairings([coming('a', true, true), regular], new Map([['a', half]]))[0]
     .carriesNoShares,
   true,
   'a pay kept free stays out of the shares whatever its rows take',
 );
+assert.deepEqual(
+  withDayPairings(
+    [
+      coming('a', false, false),
+      { ...coming('b', false, false), on: utc(2026, 12, 16) },
+    ],
+    new Map([
+      ['a', whole],
+      ['b', whole],
+    ]),
+  ).map((entry) => entry.carriesNoShares),
+  [false, false],
+  'when every pay is taken whole, they all carry shares again so bills show as short',
+);
 assert.equal(
-  withDayPairings([coming('a', false, true)], new Map([['a', null]]))[0]
-    .carriesNoShares,
+  withDayPairings(
+    [coming('a', false, true), regular],
+    new Map([['a', null]]),
+  )[0].carriesNoShares,
   true,
   "a day without its own set keeps its pay's answer",
 );

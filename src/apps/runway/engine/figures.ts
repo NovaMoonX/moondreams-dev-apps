@@ -35,6 +35,7 @@ import {
 import {
   buildComingDays,
   getOneTimePayLineIds,
+  getDayPairingMap,
   getPairedByBill,
   withDayPairings,
   type ComingDay,
@@ -718,6 +719,7 @@ export function computeFigures(input: FiguresInput): Figures {
     input.versions,
     today,
     getSettledKey(input.days),
+    getDayPairingMap(input.days),
   );
   const recordsSinceStart = getRecordsSinceStart(
     input.records,

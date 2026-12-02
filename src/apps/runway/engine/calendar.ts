@@ -71,7 +71,7 @@ export function isOnFundingPay(
   return result;
 }
 
-/** A rule's income days: only its source's when it names one, only its pay's when it names one, and no extra-money pay unless it names that pay or picks its days. */
+/** A rule's income days: only its source's when it names one, only its pay's when it names one, and no pay that carries no shares unless it names that pay or picks its days. */
 export function scopeToSource<
   D extends {
     dayKey: string;

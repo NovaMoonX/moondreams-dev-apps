@@ -213,7 +213,7 @@ export interface PayLineSealed {
   /** The account the pay lands in; a version written before it existed has none, and null means not chosen. */
   accountId: string | null;
   pairings: Pairing[];
-  /** Extra money (a stock purchase plan, a bonus): only what is paid first comes out of it; a version written before it existed has none. */
+  /** A one-time pay kept free of the plan's shares: only what it pays first comes out of it; a version written before it existed has none. */
   isKeptFree: boolean | null;
 }
 

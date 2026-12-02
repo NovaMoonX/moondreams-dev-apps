@@ -7,6 +7,7 @@ import {
   getPairedByBill,
   describeDay,
   type ComingDay,
+  getDayPairingMap,
   withDayPairings,
 } from '@apps/runway/engine/comingDays';
 import { todayAsUtcDate } from '@apps/runway/engine/dates';
@@ -261,14 +262,6 @@ export const selectSettledKey = (state: RootState) =>
 const toSet = (key: string) => new Set(key === '' ? [] : key.split(','));
 
 /** The income days ahead, computed from schedules each time the plan changes and never stored. A day that is confirmed or marked not arrived is no longer coming. */
-/** Each open day's own pay-first set, by day key, for the days that have one. */
-export const getDayPairingMap = (days: RootState['runway']['days']) =>
-  new Map(
-    days
-      .filter((day) => (day.override?.pairings ?? null) !== null)
-      .map((day) => [day.id, day.override.pairings]),
-  );
-
 const selectDayPairings = createSelector(
   [(state: RootState) => state.runway.days],
   getDayPairingMap,
@@ -866,6 +859,7 @@ export function getPriorDays(
   today: number,
   days: readonly { dayKey: string; on: number }[],
   fundings: readonly FundingRule[],
+  dayPairings: ReadonlyMap<string, readonly Pairing[]> = new Map(),
 ): ComingDay[] {
   if (days.length === 0) return [];
   const firstOn = days.reduce(
@@ -881,7 +875,9 @@ export function getPriorDays(
     cache.get(cacheKey) ?? buildComingDays(items, versions, today, from);
   cache.set(cacheKey, generated);
   const listed = new Set(days.map((day) => day.dayKey));
-  const result = generated.filter((day) => !listed.has(day.dayKey));
+  const result = withDayPairings(generated, dayPairings).filter(
+    (day) => !listed.has(day.dayKey),
+  );
   return result;
 }
 
@@ -908,14 +904,13 @@ export function computeDraftView(
 ): DraftView | null {
   const settled = toSet(settledKey);
   const dayPairings = getDayPairingMap(openDays);
-  const coming =
+  const coming = withDayPairings(
     options.coming ??
-    withDayPairings(
       buildComingDays(items, versions, today).filter(
         (entry) => !settled.has(entry.dayKey),
       ),
-      dayPairings,
-    );
+    dayPairings,
+  );
   const day =
     coming.find((entry) => entry.dayKey === dayKey) ??
     withDayPairings(
@@ -991,6 +986,7 @@ export function computeDraftView(
     [...resolved, ...resolvedGoals]
       .map(({ version }) => version.payload.funding)
       .concat(Object.values(dayPayloads).map((payload) => payload.funding)),
+    dayPairings,
   );
   const isCached = options.isCached ?? true;
   const key = !isCached
@@ -1016,6 +1012,10 @@ export function computeDraftView(
           ),
           options.carriesEarlier ?? false,
           earlierDays.map((entry) => [entry.dayKey, entry.pairings]),
+          priorDays.map((entry) => [
+            entry.dayKey,
+            entry.carriesNoShares ?? false,
+          ]),
           resolvedGoals.map(({ version }) => version.id),
           resolvedGoals.map(({ item }) => heldByItem[item.id] ?? 0),
           resolvedHorizon.map(({ item, version }) => [

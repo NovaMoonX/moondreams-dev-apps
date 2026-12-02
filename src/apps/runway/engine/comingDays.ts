@@ -61,13 +61,31 @@ const getPaySet = (
   source: readonly Pairing[] | undefined,
 ) => (payLine.length > 0 ? payLine : (source ?? []));
 
-/** Coming days with each day's own pay-first set applied where it has one, which can take the whole pay or give it back. */
+/** Each income day's own pay-first set, by day key, for the days that have one. */
+export function getDayPairingMap(
+  days: readonly {
+    id: string;
+    override: { pairings: Pairing[] | null } | null;
+  }[],
+): Map<string, readonly Pairing[]> {
+  const result = new Map(
+    days.flatMap((day) =>
+      day.override?.pairings ? [[day.id, day.override.pairings] as const] : [],
+    ),
+  );
+  return result;
+}
+
+/**
+ * Coming days with each day's own pay-first set applied where it has one, which can take the whole pay
+ * or give it back. When no day is left to carry shares, every day carries them again, so bills and
+ * envelopes show as short instead of silently asking no pay at all.
+ */
 export function withDayPairings<D extends ComingDay>(
   days: readonly D[],
-  dayPairings: ReadonlyMap<string, readonly Pairing[] | null>,
+  dayPairings: ReadonlyMap<string, readonly Pairing[] | null> = new Map(),
 ): D[] {
-  if (dayPairings.size === 0) return [...days];
-  const result = days.map((day) => {
+  const applied = days.map((day) => {
     const own = dayPairings.get(day.dayKey) ?? null;
     if (own === null) return day;
     const carriesNoShares =
@@ -76,6 +94,10 @@ export function withDayPairings<D extends ComingDay>(
       ? day
       : { ...day, carriesNoShares };
   });
+  const result =
+    applied.length > 0 && applied.every((day) => day.carriesNoShares === true)
+      ? applied.map((day) => ({ ...day, carriesNoShares: false }))
+      : applied;
   return result;
 }
 
