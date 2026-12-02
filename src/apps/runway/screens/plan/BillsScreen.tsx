@@ -225,10 +225,13 @@ function BillsScreen() {
           needle === '' &&
           !isNarrowed &&
           !isCardFeeGroup(figures.id) &&
-          figures.bills.length +
+          (figures.bills.length +
             figures.envelopes.length +
             figures.goals.length ===
-            0),
+            0 ||
+            listed.some(
+              (entry) => entry.groupId === figures.id && isLater(entry),
+            ))),
     );
   const isShowingTip =
     bills.length >= TIP_MIN_ROWS &&
