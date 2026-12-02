@@ -279,7 +279,12 @@ export function BillSheet({
     return 'No payment left';
   };
   const getPayOnFact = () => {
-    if (!payment || payment.paid || payment.payOn === payment.dueOn)
+    if (
+      isUndated ||
+      !payment ||
+      payment.paid ||
+      payment.payOn === payment.dueOn
+    )
       return null;
     return BILL_WORDS.payOnFact(describeDueDay(null, payment.payOn, today));
   };
