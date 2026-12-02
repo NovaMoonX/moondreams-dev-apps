@@ -100,6 +100,7 @@ export interface DraftIncomeDay {
   on: number;
   moneyCents?: Cents;
   sourceId?: string | null;
+  isExtra?: boolean;
 }
 
 export interface DraftEnvelopeInput {
@@ -455,6 +456,7 @@ export function buildDemands(
 export interface IncomeDayRef {
   dayKey: string;
   on: number;
+  isExtra?: boolean;
 }
 
 /** Shares of one payment across the days that fund it: each takes `ceil(remaining / days left)`, so the last takes what remains. */
@@ -728,7 +730,7 @@ const toShareByHorizon = (
  */
 export function planBillPayments(
   bill: DraftBillInput,
-  chronological: readonly IncomeDayRef[],
+  allDays: readonly IncomeDayRef[],
   horizon: number,
   stance: Stance = 'conservative',
   options: {
@@ -751,6 +753,17 @@ export function planBillPayments(
           payOnDay: bill.payOnDay ?? null,
         },
       ];
+  const namesDay = (day: IncomeDayRef) =>
+    (bill.paired !== undefined && Object.hasOwn(bill.paired, day.dayKey)) ||
+    stretches.some(
+      ({ fundedBy }) =>
+        (fundedBy.kind === 'pay' &&
+          payLineIdOfDayKey(day.dayKey) === fundedBy.payLineId) ||
+        (fundedBy.kind === 'chosen' && fundedBy.dayKeys.includes(day.dayKey)),
+    );
+  const chronological = allDays.some((day) => day.isExtra === true)
+    ? allDays.filter((day) => day.isExtra !== true || namesDay(day))
+    : allDays;
   const figuresOf = (stretch: DraftBillStretch) => {
     const billStance = effectiveStance(stance, stretch.stanceOverride);
     const ranged =
@@ -1101,7 +1114,11 @@ export function planCostShares(
         picked && index === 0
           ? [picked]
           : chronological.filter(
-              (day) => day.on > previous && day.on <= cover.dueOn,
+              (day) =>
+                day.on > previous &&
+                day.on <= cover.dueOn &&
+                (day.isExtra !== true ||
+                  Object.hasOwn(item.fixed?.[cover.costId] ?? {}, day.dayKey)),
             );
       const shared = getCostDayShares(
         eligible,
@@ -1126,7 +1143,10 @@ export function planCostShares(
       };
     });
   const repayDay =
-    picked ?? (rest.kind === 'onePay' ? chronological[0] : undefined);
+    picked ??
+    (rest.kind === 'onePay'
+      ? chronological.find((day) => day.isExtra !== true)
+      : undefined);
   const repaid = repayDay
     ? paid
         .filter(

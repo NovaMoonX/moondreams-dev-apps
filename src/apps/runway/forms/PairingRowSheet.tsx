@@ -38,7 +38,7 @@ export interface PairingRow {
   key: number;
   targetItemId: string | null;
   /** `bill` takes a share of the bill it pays first. */
-  mode: AmountMode | 'bill';
+  mode: AmountMode | 'bill' | 'all';
   of: PairingOf;
   /** Money for `exact`, a percent for `percent` and for `bill` with an `other` share. */
   amount: string;
@@ -57,6 +57,7 @@ export interface PairingChoice {
 type View = 'main' | 'what' | 'how' | 'topUp';
 
 const MODE_OPTIONS = [
+  { value: 'all', label: 'All of it' },
   { value: 'exact', label: 'Exact' },
   { value: 'percent', label: 'Percent' },
   { value: 'rest', label: 'The rest' },
@@ -196,7 +197,7 @@ function PairingRowSheet({
               placeholder='Search your plan'
             />
           )}
-          <div className='max-h-[max(12rem,calc(92dvh-26rem))] space-y-3 overflow-y-auto'>
+          <div className='max-h-[max(14rem,calc(92dvh-19rem))] space-y-3 overflow-y-auto'>
             {(['bill', 'envelope', 'goal'] as const).map((kind) => {
               const group = shown.filter((choice) => choice.kind === kind);
               return group.length === 0 ? null : (
@@ -299,6 +300,10 @@ function PairingRowSheet({
             <p className='text-muted-foreground text-sm'>
               Takes what is left of {fromLabel} after the others.
             </p>
+          ) : row.mode === 'all' ? (
+            <p className='text-muted-foreground text-sm'>
+              Every dollar of {fromLabel} goes to {picked?.text ?? 'it'}.
+            </p>
           ) : (
             <div
               onBlurCapture={() => {
@@ -368,6 +373,7 @@ function PairingRowSheet({
         <SummaryRow label='How much' onClick={() => setView('how')}>
           {row.amount === '' &&
           row.mode !== 'rest' &&
+          row.mode !== 'all' &&
           (row.mode !== 'bill' || row.share === 'other')
             ? 'Not set yet'
             : amountText}

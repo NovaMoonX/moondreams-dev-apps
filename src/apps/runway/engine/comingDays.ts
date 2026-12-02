@@ -27,6 +27,8 @@ export interface ComingDay {
   amount: MoneyRange;
   /** The pay line's own stance; null means the plan's applies. */
   stanceOverride: Stance | null;
+  /** Extra money: no bill, envelope or goal counts on it unless it names this pay. */
+  isExtra?: boolean;
 }
 
 const isPayLine = (version: OpenVersion): version is PayLineVersion =>
@@ -106,6 +108,7 @@ export function buildComingDays(
             payLineName: inForce.payload.name,
             amount: inForce.payload.amount,
             stanceOverride: inForce.payload.stanceOverride ?? null,
+            isExtra: inForce.payload.isExtra ?? false,
           };
         });
       });
@@ -253,6 +256,7 @@ export function describeDay(
     payLineName: payLine.payload.name,
     amount: payLine.payload.amount,
     stanceOverride: payLine.payload.stanceOverride ?? null,
+    isExtra: payLine.payload.isExtra ?? false,
   };
   return result;
 }

@@ -64,6 +64,7 @@ export const toPayLines = (plan: ReturnType<typeof selectResolvedPlan>) =>
       amount: version.payload.amount,
       startsOn: version.effectiveFrom,
       ending: capEnding(version.payload.ending, item.endedAt),
+      isExtra: version.payload.isExtra ?? false,
     })),
   );
 

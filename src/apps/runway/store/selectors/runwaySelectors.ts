@@ -1146,6 +1146,7 @@ export function computeDraftView(
         amount: entry.amount,
         stanceOverride: entry.stanceOverride,
         sourceId: entry.sourceId,
+        isExtra: entry.isExtra,
       })),
       priorIncomeDays: priorDays,
     },

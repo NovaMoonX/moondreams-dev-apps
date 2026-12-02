@@ -903,7 +903,7 @@ function GroupPickSheet({
       onClose={onClose}
     >
       {feeNote}
-      <ul className='border-border divide-border bg-card mb-4 max-h-[max(9rem,calc(92dvh-20rem))] divide-y overflow-y-auto rounded-2xl border'>
+      <ul className='border-border divide-border bg-card mb-4 max-h-[max(14rem,calc(92dvh-15rem))] divide-y overflow-y-auto rounded-2xl border'>
         {groups
           .filter(({ item }) => !isCardFeeGroup(item.id))
           .map(({ item, version }) => (

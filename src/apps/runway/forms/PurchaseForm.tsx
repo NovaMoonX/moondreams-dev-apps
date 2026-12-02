@@ -2644,7 +2644,7 @@ function PurchaseFormBody({
               {FORM_FLOW_WORDS.noEnvelopeMatch}
             </p>
           )}
-          <ul className='border-border divide-border max-h-[max(9rem,calc(92dvh-22rem))] divide-y overflow-y-auto rounded-2xl border [@media(max-height:499px)]:max-h-none'>
+          <ul className='border-border divide-border max-h-[max(14rem,calc(92dvh-19rem))] divide-y overflow-y-auto rounded-2xl border [@media(max-height:499px)]:max-h-none'>
             {foundOptions.map((option) => (
               <li key={option.id}>
                 <Button

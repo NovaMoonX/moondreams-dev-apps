@@ -1,0 +1,171 @@
+import assert from 'node:assert/strict';
+
+import { getCalendarCents, scopeToSource } from '../../src/apps/runway/engine/calendar.ts';
+import {
+  planBillPayments,
+  planCostShares,
+  type DraftBillInput,
+} from '../../src/apps/runway/engine/demands.ts';
+import { getIncomeDaysPerMonth } from '../../src/apps/runway/engine/groups.ts';
+import type { HorizonCost, Schedule } from '../../src/apps/runway/types.ts';
+
+const utc = (year: number, month: number, day: number) =>
+  Date.UTC(year, month - 1, day);
+const stamp = (on: number) => new Date(on).toISOString().slice(0, 10).replaceAll('-', '');
+const day = (line: string, on: number, isExtra = false) => ({
+  dayKey: `${line}_${stamp(on)}`,
+  on,
+  sourceId: 'work',
+  isExtra,
+});
+
+const days = [
+  day('pay', utc(2026, 12, 1)),
+  day('espp', utc(2026, 12, 2), true),
+  day('pay', utc(2026, 12, 15)),
+  day('pay', utc(2027, 1, 1)),
+];
+
+assert.deepEqual(
+  scopeToSource({ sourceId: null, pay: null }, days).map((entry) => entry.dayKey),
+  ['pay_20261201', 'pay_20261215', 'pay_20270101'],
+  'a rule on every income day never counts an extra-money pay',
+);
+assert.equal(
+  scopeToSource({ sourceId: null, pay: { payLineId: 'espp', monthDay: null } }, days).length,
+  1,
+  'a rule that names the extra pay still takes from it',
+);
+assert.equal(
+  scopeToSource(
+    {
+      sourceId: null,
+      pay: null,
+      cadence: { kind: 'chosen', dayKeys: ['espp_20261202'] },
+    },
+    days,
+  ).length,
+  4,
+  'a rule that picks its days may pick the extra pay',
+);
+
+const spread = getCalendarCents(
+  {
+    amount: { kind: 'exact', cents: 30_000 },
+    cadence: { kind: 'calendar', period: 'monthly', startsOn: null },
+    sourceId: null,
+    pay: null,
+  },
+  days,
+);
+assert.equal(
+  spread?.get('espp_20261202') ?? 0,
+  0,
+  'a monthly envelope spread over pays asks nothing of the extra pay',
+);
+
+const lines = [
+  {
+    schedule: { kind: 'twiceMonthly', anchor: utc(2026, 1, 1), monthDays: [1, 15] } as Schedule,
+    startsOn: utc(2026, 1, 1),
+    ending: { onDate: null, afterCount: null },
+    sourceId: 'work',
+    payLineId: 'pay',
+  },
+  {
+    schedule: { kind: 'monthly', anchor: utc(2026, 1, 2), monthDays: [2] } as Schedule,
+    startsOn: utc(2026, 1, 1),
+    ending: { onDate: null, afterCount: null },
+    sourceId: 'work',
+    payLineId: 'espp',
+    isExtra: true,
+  },
+];
+assert.equal(
+  getIncomeDaysPerMonth(lines, utc(2026, 12, 1)),
+  2,
+  'a usual month counts only the pays bills and envelopes lean on',
+);
+assert.equal(
+  getIncomeDaysPerMonth(lines, utc(2026, 12, 1), null, { payLineId: 'espp', monthDay: null }),
+  1,
+  'a rule naming the extra pay counts it',
+);
+
+const bill = (over: Partial<DraftBillInput> = {}): DraftBillInput => ({
+  itemId: 'phone',
+  createdAt: 1,
+  priority: 'must',
+  orderIndex: 1,
+  amount: { lowCents: 9_000, highCents: 9_000 },
+  ending: { onDate: null, afterCount: null },
+  schedule: { kind: 'once', anchor: utc(2027, 1, 5), monthDays: [] },
+  fundedBy: { kind: 'suggested' },
+  ...over,
+});
+const horizon = utc(2027, 6, 1);
+const partKeys = (input: DraftBillInput) =>
+  planBillPayments(input, days, horizon)[0]?.parts.map((part) => part.day.dayKey);
+
+assert.deepEqual(
+  partKeys(bill()),
+  ['pay_20261201', 'pay_20261215', 'pay_20270101'],
+  'a bill spread over pays leaves the extra pay alone',
+);
+assert.deepEqual(
+  partKeys(bill({ fundedBy: { kind: 'pay', payLineId: 'espp', monthDay: null } })),
+  ['espp_20261202'],
+  'a bill paid from the extra pay takes it from there',
+);
+assert.ok(
+  partKeys(bill({ paired: { espp_20261202: 4_000 } }))?.includes('espp_20261202'),
+  'a bill the extra pay pays first still counts that pay',
+);
+assert.deepEqual(
+  planBillPayments(bill(), days.map((entry) => ({ ...entry, isExtra: false })), horizon)[0]?.parts.length,
+  4,
+  'with no extra pay every pay shares the bill',
+);
+
+const visit: HorizonCost = {
+  id: 'visit',
+  name: 'Follow-up visit',
+  amount: { lowCents: 9_000, highCents: 9_000 },
+  schedule: { kind: 'once', anchor: utc(2027, 1, 5), monthDays: [] },
+  ending: { onDate: null, afterCount: null },
+  isOutside: false,
+  pricedOn: null,
+  endsAfter: null,
+  becameBillId: null,
+  becameBillOn: null,
+  priority: null,
+  note: null,
+  hasNoDate: false,
+};
+const horizonItem = (fixed?: Record<string, Record<string, number>>) => ({
+  itemId: 'surgery',
+  createdAt: 1,
+  priority: 'should' as const,
+  orderIndex: 1,
+  rest: { kind: 'pays' as const },
+  costs: [visit],
+  heldCents: 0,
+  ...(fixed ? { fixed } : {}),
+});
+const costKeys = (input: ReturnType<typeof horizonItem>) =>
+  planCostShares(input, days, horizon, 'conservative')[0]?.parts.map(
+    (part) => part.day.dayKey,
+  );
+assert.deepEqual(
+  costKeys(horizonItem()),
+  ['pay_20261201', 'pay_20261215', 'pay_20270101'],
+  'a Horizon cost saved up over pays leaves the extra pay alone',
+);
+assert.ok(
+  costKeys(horizonItem({ visit: { espp_20261202: 2_000 } }))?.includes(
+    'espp_20261202',
+  ),
+  'a cost the person set the extra pay to put toward still counts it',
+);
+
+console.log('runway extra pay: extra-money pays are left to what names them');

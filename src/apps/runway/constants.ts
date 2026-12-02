@@ -2707,6 +2707,17 @@ export const ITEM_SHEET_WORDS = {
     'Everything in your plan is paid from your income. Items here come out of this pay first.',
   fundsBillNote:
     'For a bill, this is what this pay puts in, whichever pays it comes out of.',
+  extraLabel: 'Only for what you list here',
+  extraOff: 'Your bills and envelopes also take a share of this pay.',
+  extraOn: 'Your bills and envelopes don’t count on this pay. What you don’t list goes to Free to Spend.',
+  extraSummary: (isExtra: boolean) =>
+    isExtra
+      ? 'Made this pay extra money: only what it pays first comes out of it'
+      : 'Bills and envelopes take a share of this pay again',
+  extraPartial:
+    'The pay is saved as extra money, but what it pays first did not save. Tap Save to try again.',
+  extraNotice:
+    'This pay is extra money: only what you list here comes out of it.',
   history: 'History',
   historySub: 'Every change to it, with your reasons',
   notPaid: 'Mark not paid',

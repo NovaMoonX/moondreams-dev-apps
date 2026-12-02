@@ -242,6 +242,7 @@ const EMPTY_PAY_LINE: PayLineSealed = {
   stanceOverride: null,
   accountId: null,
   pairings: [],
+  isExtra: null,
 };
 
 const getSourceName = (data: IncomeFormData, names: Record<string, string>) =>

@@ -123,6 +123,8 @@ export type PreviewChange =
       kind: 'dayPairings';
       day: Pick<ComingDay, 'dayKey' | 'payLineId' | 'sourceId' | 'on'>;
       pairings: Pairing[];
+      /** The pay's extra-money switch as the sheet sets it, for every version of its pay line. */
+      isExtra?: boolean;
     };
 
 export const layerDay = (
@@ -276,7 +278,20 @@ const layerPlan = (
       openDays,
     };
   }
-  return { items, versions, openDays: layerDay(openDays, change) };
+  const isExtra = change.kind === 'dayPairings' ? change.isExtra : undefined;
+  return {
+    items,
+    versions:
+      isExtra === undefined
+        ? versions
+        : versions.map((version) =>
+            version.kind === 'payLine' &&
+            version.itemId === change.day.payLineId
+              ? { ...version, payload: { ...version.payload, isExtra } }
+              : version,
+          ),
+    openDays: layerDay(openDays, change),
+  };
 };
 
 /** The held money and bill progress as a made bill leaves them: the item holds what moved less, and the bill counts what it was brought as set aside from the day it moved. */

@@ -299,6 +299,7 @@ export async function buildRunwayScaleDocs(
       amount: { lowCents: low, highCents: high },
       ending: never,
       stanceOverride: null,
+      isExtra: null,
       accountId: null,
       pairings: [],
     } satisfies PayLineSealed,

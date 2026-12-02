@@ -213,6 +213,8 @@ export interface PayLineSealed {
   /** The account the pay lands in; a version written before it existed has none, and null means not chosen. */
   accountId: string | null;
   pairings: Pairing[];
+  /** Extra money (a stock purchase plan, a bonus): only what is paid first comes out of it; a version written before it existed has none. */
+  isExtra: boolean | null;
 }
 
 /** What a funding line asks for: money, basis points of the day's money, or what the pool then holds. */

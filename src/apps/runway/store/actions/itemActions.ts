@@ -211,6 +211,7 @@ export async function createIncome(
     stanceOverride: input.stanceOverride,
     accountId: input.accountId,
     pairings: [],
+    isExtra: null,
   };
   const changePayload: ChangeSealed = { summary: getSummary(input) };
 

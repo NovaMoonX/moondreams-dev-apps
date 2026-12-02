@@ -171,7 +171,12 @@ export function selectFundedDays<D extends { dayKey: string; on: number }>(
 
 /** Of the income days, the ones a funding rule counts: its source's pays only when it names one, then its cadence's. */
 export function selectRuleDays<
-  D extends { dayKey: string; on: number; sourceId?: string | null },
+  D extends {
+    dayKey: string;
+    on: number;
+    sourceId?: string | null;
+    isExtra?: boolean;
+  },
 >(funding: FundingRule, days: readonly D[]): D[] {
   const result = selectFundedDays(
     funding.cadence,
