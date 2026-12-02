@@ -81,6 +81,8 @@ import {
   SPEND_WORDS,
   VARIES_HINT,
   COVER_WORDS,
+  ACCOUNT_WORDS,
+  BILL_PAY_WORDS,
 } from '@apps/runway/constants';
 import CoverShortfallSheet, {
   type CoverChoice,
@@ -1925,7 +1927,12 @@ function PurchaseFormBody({
                     toCardChoice(
                       card,
                       getCardName(card, allCards),
-                      card.lastFour ? `••${card.lastFour}` : null,
+                      card.lastFour
+                        ? ACCOUNT_WORDS.withLastFour(
+                            BILL_PAY_WORDS.cardDetail,
+                            card.lastFour,
+                          )
+                        : BILL_PAY_WORDS.cardDetail,
                     ),
                   ),
                 ]}

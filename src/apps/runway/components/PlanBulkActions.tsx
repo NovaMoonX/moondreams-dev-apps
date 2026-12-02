@@ -5,6 +5,7 @@ import {
   CreditCard,
   Equal,
   FolderInput,
+  Landmark,
   Layers,
   Wallet,
 } from 'lucide-react';
@@ -772,6 +773,7 @@ function PaidWithBody({
                   : BILL_PAY_WORDS.fromBank,
               line: null,
               bank: null,
+              icon: accounts.length > 0 ? undefined : <Landmark />,
             },
             ...cards,
             ...accounts,
