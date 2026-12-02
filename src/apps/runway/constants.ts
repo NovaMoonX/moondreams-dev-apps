@@ -477,7 +477,7 @@ export const HORIZON_WORDS = {
   costNoDate: 'No set date',
   costNoDateLower: 'no set date',
   costNoDateSub:
-    'For a cost paid bit by bit. It saves toward the event and never shows as a bill to pay.',
+    'For a cost paid bit by bit. It saves toward the event and isn't listed as a bill to pay.',
   costRepeatSummary: (repeat: string, from: string) => `${repeat} from ${from}`,
   costFrom: (from: string) => `From ${from}`,
   costEndsOn: (date: string) => ` to ${date}`,
