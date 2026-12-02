@@ -62,6 +62,7 @@ function CostPartChoiceSheet({
           <ItemRow
             leading={tile(<Check className='h-5 w-5' />)}
             name={allName}
+            nameNode={isOver ? <MaskedText>{allName}</MaskedText> : undefined}
             detail={allSub}
             isAction
             onOpen={() => onChoose(false)}
