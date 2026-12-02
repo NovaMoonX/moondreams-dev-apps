@@ -1636,6 +1636,18 @@ export interface OpenAlert extends AlertSealed {
   updatedAt: number;
 }
 
+/** A bill payment the person put off, under `billReminders/{billId}_{dueOn}`: it leaves the to-pay list until `remindOn`. Ids and dates only, so nothing is sealed; when money is set aside never changes. */
+export interface BillReminderDoc {
+  id: string;
+  billId: string;
+  /** The payment it puts off, as its paid mark is keyed. */
+  dueOn: DateOnly;
+  /** The day it comes back to the to-pay list: before `dueOn`, or `dueOn` itself for "wait until it's due". */
+  remindOn: DateOnly;
+  createdAt: number;
+  updatedAt: number;
+}
+
 /** Where an alert stands, under `alertStates/{alertId}`: written only by the server, which evaluates alerts after each rework. */
 export interface AlertStateDoc {
   id: string;

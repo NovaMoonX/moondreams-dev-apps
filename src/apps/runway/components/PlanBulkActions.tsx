@@ -84,6 +84,7 @@ import { fundingAtLevel } from '@apps/runway/engine/parts';
 import { selectBalances } from '@apps/runway/store/selectors/billCoverSelectors';
 import {
   useGoalsMonthly,
+  useNotBegunIds,
   usePlanTotals,
 } from '@apps/runway/hooks/useGroupFigures';
 import { useMaskedText } from '@apps/runway/hooks/useMaskedText';
@@ -179,8 +180,10 @@ function PlanBulkActions({ view, ticked, onSaved }: PlanBulkActionsProps) {
         ? totals.envelopes.total
         : goalsMonthly;
   const assignedByItem = useAppSelector(selectBalances).assignedByItem;
+  const notBegun = useNotBegunIds(today);
   const notCounted = ticked.filter(
     ({ itemId, payload }) =>
+      notBegun.has(itemId) ||
       !isInMonthly(payload, dial, Math.max(0, assignedByItem[itemId] ?? 0)),
   ).length;
   const { isHidden } = useValuesHidden();

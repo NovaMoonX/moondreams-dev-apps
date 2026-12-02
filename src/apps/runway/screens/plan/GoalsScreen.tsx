@@ -24,7 +24,10 @@ import HorizonNudge from '@apps/runway/components/HorizonNudge';
 import GoalRow from '@apps/runway/components/GoalRow';
 import GroupHeading from '@apps/runway/components/GroupHeading';
 import GroupSheet from '@apps/runway/forms/GroupSheet';
-import { useGroupFigures } from '@apps/runway/hooks/useGroupFigures';
+import {
+  useGroupFigures,
+  useNotBegunIds,
+} from '@apps/runway/hooks/useGroupFigures';
 import { todayAsUtcDate } from '@apps/runway/engine/dates';
 import { useGoalPaces } from '@apps/runway/hooks/useGoalPaces';
 import { RangeBasisNote } from '@apps/runway/components/RangeNote';
@@ -107,24 +110,42 @@ function GoalsScreen() {
     )
     .sort((a, b) => b.payload.targetCents - a.payload.targetCents);
 
+  const startsOnById = new Map(
+    goals.map(({ item, version }) => [item.id, version.effectiveFrom]),
+  );
+  const getStartsOn = (id: string) => startsOnById.get(id) ?? 0;
+  const notBegun = useNotBegunIds(today);
+  const isLater = ({ item }: (typeof visible)[number]) => notBegun.has(item.id);
+  const later = visible
+    .filter(isLater)
+    .sort((a, b) => getStartsOn(a.item.id) - getStartsOn(b.item.id));
   const groupIds = new Set(figuresByGroup.map(({ id }) => id));
   const sections = figuresByGroup
     .map((figures) => ({
       figures,
       cents: paces
-        .filter(({ payload }) => payload.groupId === figures.id)
+        .filter((row) => row.payload.groupId === figures.id && !isLater(row))
         .reduce((sum, { payload }) => sum + payload.targetCents, 0),
-      rows: visible.filter(({ payload }) => payload.groupId === figures.id),
+      rows: visible.filter(
+        (row) => row.payload.groupId === figures.id && !isLater(row),
+      ),
     }))
-    .filter(({ rows }) => rows.length > 0)
+    .filter(
+      ({ figures, rows }) =>
+        rows.length > 0 ||
+        (!isSelecting &&
+          needle === '' &&
+          paces.some(
+            (row) => row.payload.groupId === figures.id && isLater(row),
+          )),
+    )
     .sort((a, b) => b.cents - a.cents);
   const ungrouped = visible.filter(
-    ({ payload }) => payload.groupId === null || !groupIds.has(payload.groupId),
+    (row) =>
+      !isLater(row) &&
+      (row.payload.groupId === null || !groupIds.has(row.payload.groupId)),
   );
 
-  const startsOnById = new Map(
-    goals.map(({ item, version }) => [item.id, version.effectiveFrom]),
-  );
   const getStartsLine = (id: string) => {
     const startsOn = startsOnById.get(id) ?? null;
     return startsOn !== null && startsOn > today
@@ -142,7 +163,7 @@ function GoalsScreen() {
           pace={pace}
           paceDial={paceDial}
           heldCents={heldByItem[item.id] ?? 0}
-          detailLead={getStartsLine(item.id)}
+          startsLine={getStartsLine(item.id)}
           request={openItem?.itemId === item.id ? openItem : null}
           onRequestDone={() => {
             const returnTo = openItem?.returnTo ?? null;
@@ -276,6 +297,12 @@ function GoalsScreen() {
                   <SectionDivider label={GROUP_WORDS.ungroupedGoals} />
                 )}
                 {getList(ungrouped)}
+              </div>
+            )}
+            {later.length > 0 && (
+              <div className='space-y-2'>
+                <SectionDivider label={GROUP_WORDS.startingLater} />
+                {getList(later)}
               </div>
             )}
           </>

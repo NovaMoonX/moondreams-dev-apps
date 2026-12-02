@@ -73,6 +73,40 @@ import type { OpenPurchase, StoreEmail } from '../../src/apps/runway/types.ts';
   assert.deepEqual([...one.clear], [['e1', 'b1']], 'one to one is clear');
   assert.equal(one.ambiguous.size, 0);
 
+  const costRef = {
+    itemId: 'h1',
+    paymentId: 'p1',
+  } as unknown as OpenPurchase['costRef'];
+  const paidCost = (bank: Partial<OpenPurchase>) =>
+    findEmailTwins([
+      make('e1', 'email', 4_000, 0, {
+        costRef,
+        needsHome: false,
+        assignedBy: 'person',
+      }),
+      make('b1', 'link', 4_000, 1, bank),
+    ]).clear.size;
+  assert.equal(
+    paidCost({}),
+    1,
+    'an email on a cost twins with a charge that can take its mark',
+  );
+  assert.equal(
+    paidCost({ status: 'pending' }),
+    0,
+    'an email on a cost never twins with a pending charge',
+  );
+  assert.equal(
+    paidCost({ costRef }),
+    0,
+    'an email on a cost never twins with a charge already on a cost',
+  );
+  assert.equal(
+    paidCost({ assignedBy: 'person', needsHome: false }),
+    0,
+    'an email on a cost never twins with a charge the person placed',
+  );
+
   const rich = findEmailTwins([
     make('e1', 'email', 4_000, 0),
     make('e2', 'email', 4_000, 1),

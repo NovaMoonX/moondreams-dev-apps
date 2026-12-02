@@ -1623,6 +1623,7 @@ export const BILL_WORDS = {
   shortBy: (amount: string, date: string) => `${amount} short by ${date}`,
   payOnLine: (payOn: string, dueOn: string) =>
     `Pay\u00a0${payOn} · due\u00a0${dueOn}`,
+  payOnFact: (when: string) => `pay\u00a0${when}`,
   paid: 'Paid',
   paidAhead: 'Paid ahead',
   waiting: 'Waiting for the rest',
@@ -1646,6 +1647,31 @@ export const BILL_WORDS = {
         : `${names.length} bills have no due date`,
   offPlanDetail: (count: number) =>
     `This pay sets nothing aside for ${count === 1 ? 'it' : 'them'}, so it has less to spare than it looks.`,
+} as const;
+
+/** Putting a bill's payment off the to-pay list after its Pay on day, until a later day or its due date. */
+export const PUT_OFF_WORDS = {
+  row: 'Remind me later',
+  rowSub: 'Hide it until a day you pick',
+  rowPutOff: (when: string) => `Reminding you ${when}`,
+  rowWaiting: 'Reminding you when it’s due',
+  rowPutOffSub: 'Change the day or bring it back now',
+  title: 'Remind me later',
+  intro: (name: string, due: string) =>
+    `${name} is due ${due}. The money stays set aside for it.`,
+  tomorrow: 'Tomorrow',
+  inDays: (days: number) => (days === 7 ? 'In a week' : `In ${days} days`),
+  untilDue: 'Wait until it’s due',
+  untilDueSub: (due: string) => `Back on ${due}`,
+  now: 'Remind me now',
+  nowSub: 'Back on your to-pay list today',
+  chosen: 'Chosen',
+  putOff: (name: string, when: string) =>
+    `${name} is off your to-pay list until ${when}`,
+  back: (name: string) => `${name} is back on your to-pay list`,
+  failed: (name: string) =>
+    `Couldn’t change when you’re reminded about ${name}. Check your connection.`,
+  undo: 'Undo',
 } as const;
 
 export const DUE_WORDS = {
@@ -3013,6 +3039,12 @@ export const PURCHASE_COST_WORDS = {
   /** Under a cost's figure once some of it is paid: the figure is what is left. */
   leftWord: 'left',
   addToIt: (soFar: string) => `Add to it\u00A0· ${soFar} so far`,
+  /** What a charge does to a cost it is picked for, after the cost's day or what it has so far. */
+  chargeLeaves: (lead: string, left: string) =>
+    `${lead}\u00A0· ${left} still to pay`,
+  chargePaysOff: (lead: string) => `${lead}\u00A0· pays it off`,
+  chargeOver: (lead: string, over: string) => `${lead}\u00A0· ${over} over`,
+  soFarLead: (soFar: string) => `${soFar} so far`,
   addToItPick: (cost: string) => `${cost}\u00A0· add to it`,
   partSent: (item: string, cost: string) =>
     `Sent to ${item}\u00A0· added to ${cost}`,
@@ -3826,6 +3858,9 @@ export const SPEND_FILTER_WORDS = {
     notCounted: 'Not counted',
   },
   paidWith: 'Card or account',
+  where: 'Where it went',
+  needsHome: 'Needs a home',
+  freeToSpend: 'Free to Spend',
   amount: 'Amount',
   amountLabel: 'Amount range',
   amountChip: (from: string, to: string) => `${from} to ${to}`,
@@ -4039,6 +4074,7 @@ export const GROUP_WORDS = {
   dueSummary: (name: string, change: string, from: string) =>
     `${name}: ${change}, from ${from}.`,
   ungrouped: 'Other bills',
+  startingLater: 'Starting later',
   ungroupedEnvelopes: 'Other envelopes',
   ungroupedGoals: 'Other goals',
   setTip:
@@ -5374,6 +5410,8 @@ export const NEEDS_HOME_WORDS = {
       ? 'For the 1 charge you ticked'
       : `For the ${count} charges you ticked`,
   bulkSearch: 'Search your envelopes',
+  bulkSearchAll: 'Envelopes or events',
+  bulkEnvelopes: 'Envelopes',
   bulkNoMatch: 'Nothing matches that.',
   bulkNoEnvelopes: 'You have no envelopes yet.',
   bulkKept: (written: number, total: number) =>

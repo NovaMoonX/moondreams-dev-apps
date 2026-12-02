@@ -20,6 +20,29 @@ import type {
 } from '@apps/runway/hooks/useChargeToCost';
 import type { OpenPurchase } from '@apps/runway/types';
 
+/** A cost's row line: its day (or what it has so far), then what the charge leaves on it. */
+const getEffect = (
+  payment: {
+    isSettled: boolean;
+    soFarCents: number;
+    totalCents: number;
+    dueOn: number;
+  },
+  chargeCents: number,
+) => {
+  if (payment.isSettled)
+    return PURCHASE_COST_WORDS.addToIt(formatCents(payment.soFarCents));
+  const lead =
+    payment.soFarCents > 0
+      ? PURCHASE_COST_WORDS.soFarLead(formatCents(payment.soFarCents))
+      : formatDateOrdinalUTC(payment.dueOn);
+  const left = payment.totalCents - chargeCents;
+  if (left > 0)
+    return PURCHASE_COST_WORDS.chargeLeaves(lead, formatCents(left));
+  if (left === 0) return PURCHASE_COST_WORDS.chargePaysOff(lead);
+  return PURCHASE_COST_WORDS.chargeOver(lead, formatCents(-left));
+};
+
 interface ChargeCostPickSheetProps {
   purchase: OpenPurchase;
   itemId: string;
@@ -80,11 +103,7 @@ function ChargeCostPickSheet({
             <ItemRow
               key={`${payment.costId}|${payment.dueOn}`}
               name={payment.costName}
-              detail={
-                payment.isSettled || payment.soFarCents > 0
-                  ? PURCHASE_COST_WORDS.addToIt(formatCents(payment.soFarCents))
-                  : formatDateOrdinalUTC(payment.dueOn)
-              }
+              detail={getEffect(payment, purchase.amountCents)}
               figure={
                 payment.isSettled ? undefined : formatCents(payment.totalCents)
               }

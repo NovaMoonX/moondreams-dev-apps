@@ -67,6 +67,7 @@ import { getHomeHorizonShort } from '@apps/runway/utils/lookaheadText';
 import { describePairedBy } from '@apps/runway/utils/fundingText';
 import { describeRangeBasis } from '@apps/runway/utils/rangeText';
 import { useDeferredLookahead } from '@apps/runway/useDeferredLookahead';
+import { useDueBillEntries } from '@apps/runway/hooks/useDueBillEntries';
 import { useDueCostRows } from '@apps/runway/hooks/useDueCostRows';
 import { useRunwayUrlState } from '@apps/runway/useRunwayUrlState';
 import { isTrackingLevel } from '@apps/runway/engine/level';
@@ -84,6 +85,7 @@ function HomeScreen() {
   const balances = useAppSelector(selectBalances);
   const lookahead = useDeferredLookahead(today, isLedgerReady);
   const dueCosts = useDueCostRows(lookahead, today);
+  const dueBills = useDueBillEntries(lookahead, today);
   const { checks } = useAutoChecks();
   const rangeSides = useAppSelector((state) => selectRangeSides(state, today));
   const stance = useAppSelector(selectStance);
@@ -198,7 +200,7 @@ function HomeScreen() {
             isHeldBack={
               lookahead === null ||
               hasWarnings ||
-              lookahead.due.length > 0 ||
+              dueBills.length > 0 ||
               dueCosts.length > 0 ||
               checks.length > 0
             }
