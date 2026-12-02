@@ -389,6 +389,7 @@ const HORIZON_COST_FIELDS = {
   becameBillOn: 'notUseful',
   priority: 'notUseful',
   note: 'never',
+  hasNoDate: 'notUseful',
 } satisfies Record<keyof HorizonCost, ShareDecision>;
 
 const PLAN_ITEM_DOC_FIELDS = {

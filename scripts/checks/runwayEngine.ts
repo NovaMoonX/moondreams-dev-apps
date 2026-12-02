@@ -5792,6 +5792,7 @@ const version = (
             becameBillOn: null,
             priority: null,
             note: null,
+            hasNoDate: false,
           },
           ...extraCosts.map((extra) => ({
             id: extra.id,
@@ -5810,6 +5811,7 @@ const version = (
             becameBillOn: null,
             priority: null,
             note: null,
+            hasNoDate: false,
           })),
         ],
       },
@@ -5952,6 +5954,7 @@ const version = (
       becameBillOn: null,
       priority: null,
       note: null,
+      hasNoDate: false,
     });
     const dec19 = today + 57 * DAY_MS;
     const wedding = {
@@ -13413,6 +13416,7 @@ const version = (
     becameBillOn: null,
     priority: null,
     note: null,
+    hasNoDate: false,
   };
   const truck = {
     ...movers,
@@ -13556,6 +13560,7 @@ const version = (
     becameBillOn: null,
     priority: null,
     note: null,
+    hasNoDate: false,
   });
   const costs = [
     cost('c-movers', 60_000, 80_000, jan15),
@@ -13833,6 +13838,7 @@ const version = (
     becameBillOn: null,
     priority: null,
     note: null,
+    hasNoDate: false,
   });
   const movers = cost('movers', range(60_000, 80_000), jan15);
   const storage = cost('storage', range(10_000, 10_000), feb1, 'monthly');
@@ -13975,6 +13981,7 @@ const version = (
       ending: movers.ending,
       isOutside: true,
       priority: null,
+      hasNoDate: false,
     },
   );
   assert.equal(
@@ -13992,6 +13999,7 @@ const version = (
       ending: movers.ending,
       isOutside: false,
       priority: null,
+      hasNoDate: false,
     }),
     null,
     'a cost taken out meanwhile gives no candidate',
@@ -14114,6 +14122,7 @@ const version = (
     becameBillOn: null,
     priority: null,
     note: null,
+    hasNoDate: false,
   };
   const truck: HorizonCost = {
     ...movers,
@@ -14656,6 +14665,7 @@ const version = (
     becameBillOn: null,
     priority: null,
     note: null,
+    hasNoDate: false,
   };
   const made = {
     ...storage,
@@ -14754,6 +14764,7 @@ const version = (
     becameBillOn: null,
     priority: null,
     note: null,
+    hasNoDate: false,
   });
   const movers = makeCost('movers', 60_000, dueOn);
   const storage = makeCost('storage', 10_000, dueOn + 20 * DAY_MS, 'monthly');
@@ -19455,6 +19466,7 @@ console.log('runway engine: ok');
     becameBillOn: null,
     priority: null,
     note: null,
+    hasNoDate: false,
   });
   const jan15 = utc(2027, 0, 15);
   const jan31 = utc(2027, 0, 31);
@@ -20497,6 +20509,7 @@ const checkHorizonMoves = () => {
     becameBillOn: null,
     priority: null,
     note: null,
+    hasNoDate: false,
     ...over,
   });
   const item = {
@@ -21372,6 +21385,7 @@ checkRulePlacements();
     becameBillOn: null,
     priority: null,
     note: null,
+    hasNoDate: false,
   });
   const suit = once('suit', 30_000, jan15);
   const venue = once('venue', 100_000, mar1);

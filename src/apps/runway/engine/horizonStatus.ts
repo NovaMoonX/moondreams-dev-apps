@@ -45,11 +45,20 @@ export function getHorizonStatus(
     sumGoalPaid(paid),
   );
   const plan = planHorizon(horizon, figures.leftCents, payments, goal);
+  const undatedIds = new Set(
+    horizon.costs.filter(({ hasNoDate }) => hasNoDate).map(({ id }) => id),
+  );
   const next =
     horizon.state === 'open'
-      ? getNextUnpaidPayment(horizon.costs, today, stance, paid)
+      ? getNextUnpaidPayment(
+          horizon.costs.filter(({ hasNoDate }) => !hasNoDate),
+          today,
+          stance,
+          paid,
+        )
       : planned.find(
-          ({ dueOn, paid: mark }) => mark === null && dueOn >= today,
+          ({ costId, dueOn, paid: mark }) =>
+            mark === null && dueOn >= today && !undatedIds.has(costId),
         );
   return {
     figures,

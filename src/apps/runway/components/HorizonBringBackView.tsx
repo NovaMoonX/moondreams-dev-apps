@@ -106,7 +106,7 @@ function HorizonBringBackView({
     return {
       cost,
       dueOn: next?.dueOn ?? Number.MAX_SAFE_INTEGER,
-      isDue: next !== undefined && next.dueOn <= today,
+      isDue: !cost.hasNoDate && next !== undefined && next.dueOn <= today,
     };
   });
   comes.sort((a, b) => a.dueOn - b.dueOn);
@@ -317,7 +317,7 @@ function HorizonBringBackView({
                   <MaskedText>
                     {HORIZON_END_WORDS.stopsRow(
                       cost.name,
-                      describeCostWhen(cost.schedule, cost.ending),
+                      describeCostWhen(cost.schedule, cost.ending, cost.hasNoDate),
                       cost.schedule.kind === 'once'
                         ? describeCost(cost).figure
                         : null,
