@@ -30,6 +30,7 @@ import {
 } from '@apps/runway/hooks/useGroupFigures';
 import { todayAsUtcDate } from '@apps/runway/engine/dates';
 import { useGoalPaces } from '@apps/runway/hooks/useGoalPaces';
+import { isSavingFor } from '@apps/runway/engine/pace';
 import { RangeBasisNote } from '@apps/runway/components/RangeNote';
 import GoalForm from '@apps/runway/forms/GoalForm';
 import {
@@ -69,8 +70,7 @@ function GoalsScreen() {
   const heldByItem = useAppSelector(selectHeldByItem);
   const { dial } = usePriorityDial();
   const paces = useGoalPaces(today);
-  const { savedCents, targetCents, hasTargets, notSavingCount } =
-    useGoalsSaved(today);
+  const { savedCents, targetCents, hasTargets } = useGoalsSaved(today);
   const totalFigure = describePlanTotal(
     { kind: 'saved', savedCents, targetCents },
     dial,
@@ -102,13 +102,19 @@ function GoalsScreen() {
   const needle = hasSearch ? query.trim().toLowerCase() : '';
   const trackedGoals = paces.filter(({ track }) => track !== null);
   const behindGoals = trackedGoals.filter(({ track }) => track === 'behind');
+  const getSavedCents = ({ item, payload }: (typeof paces)[number]) =>
+    Math.min(Math.max(0, heldByItem[item.id] ?? 0), payload.targetCents);
   const visible = paces
     .filter(({ payload }) =>
       `${payload.name} ${payload.targetDate === null ? '' : formatDateOrdinalUTC(payload.targetDate)}`
         .toLowerCase()
         .includes(needle),
     )
-    .sort((a, b) => b.payload.targetCents - a.payload.targetCents);
+    .sort(
+      (a, b) =>
+        getSavedCents(b) - getSavedCents(a) ||
+        b.payload.targetCents - a.payload.targetCents,
+    );
 
   const startsOnById = new Map(
     goals.map(({ item, version }) => [item.id, version.effectiveFrom]),
@@ -116,18 +122,39 @@ function GoalsScreen() {
   const getStartsOn = (id: string) => startsOnById.get(id) ?? 0;
   const notBegun = useNotBegunIds(today);
   const isLater = ({ item }: (typeof visible)[number]) => notBegun.has(item.id);
+  const getShelf = (row: (typeof visible)[number]) => {
+    if (isLater(row)) return 'later';
+    if (row.pace.isComplete) return 'completed';
+    if (!isSavingFor(row.payload)) return 'idle';
+    return 'live';
+  };
+  const isLive = (row: (typeof visible)[number]) => getShelf(row) === 'live';
   const later = visible
     .filter(isLater)
     .sort((a, b) => getStartsOn(a.item.id) - getStartsOn(b.item.id));
+  const idle = visible.filter((row) => getShelf(row) === 'idle');
+  const completed = visible.filter((row) => getShelf(row) === 'completed');
   const groupIds = new Set(figuresByGroup.map(({ id }) => id));
+  const getGroupSaved = (groupId: string) => {
+    const inGroup = paces.filter(
+      (row) => row.payload.groupId === groupId && !isLater(row),
+    );
+    const live = inGroup.filter(isLive);
+    return (live.length > 0 ? live : inGroup).reduce(
+      (sum, row) => ({
+        hasLive: live.length > 0,
+        savedCents: sum.savedCents + getSavedCents(row),
+        targetCents: sum.targetCents + row.payload.targetCents,
+      }),
+      { hasLive: live.length > 0, savedCents: 0, targetCents: 0 },
+    );
+  };
   const sections = figuresByGroup
     .map((figures) => ({
       figures,
-      cents: paces
-        .filter((row) => row.payload.groupId === figures.id && !isLater(row))
-        .reduce((sum, { payload }) => sum + payload.targetCents, 0),
+      saved: getGroupSaved(figures.id),
       rows: visible.filter(
-        (row) => row.payload.groupId === figures.id && !isLater(row),
+        (row) => row.payload.groupId === figures.id && isLive(row),
       ),
     }))
     .filter(
@@ -135,16 +162,24 @@ function GoalsScreen() {
         rows.length > 0 ||
         (!isSelecting &&
           needle === '' &&
-          paces.some(
-            (row) => row.payload.groupId === figures.id && isLater(row),
-          )),
+          paces.some((row) => row.payload.groupId === figures.id)),
     )
-    .sort((a, b) => b.cents - a.cents);
+    .sort(
+      (a, b) =>
+        Number(b.saved.hasLive) - Number(a.saved.hasLive) ||
+        b.saved.savedCents - a.saved.savedCents ||
+        b.saved.targetCents - a.saved.targetCents,
+    );
   const ungrouped = visible.filter(
     (row) =>
-      !isLater(row) &&
+      isLive(row) &&
       (row.payload.groupId === null || !groupIds.has(row.payload.groupId)),
   );
+  const shelves = [
+    { key: 'idle', label: GROUP_WORDS.goalsIdle, rows: idle },
+    { key: 'later', label: GROUP_WORDS.startingLater, rows: later },
+    { key: 'completed', label: GROUP_WORDS.goalsCompleted, rows: completed },
+  ].filter(({ rows }) => rows.length > 0);
 
   const getStartsLine = (id: string) => {
     const startsOn = startsOnById.get(id) ?? null;
@@ -203,11 +238,6 @@ function GoalsScreen() {
     }
     return (
       <div className='space-y-3'>
-        {notSavingCount > 0 && !isSelecting && (
-          <p className='text-muted-foreground text-sm'>
-            {GROUP_WORDS.notSavingFor(notSavingCount)}
-          </p>
-        )}
         {trackedGoals.length > 0 &&
           !isSelecting &&
           (behindGoals.length === 0 ? (
@@ -254,23 +284,12 @@ function GoalsScreen() {
           <p className='text-muted-foreground text-sm'>No goal matches that.</p>
         ) : (
           <>
-            {sections.map(({ figures, rows }) => (
+            {sections.map(({ figures, saved, rows }) => (
               <div key={figures.id} className='space-y-2'>
                 <GroupHeading
                   figures={figures}
                   kind='goals'
-                  saved={rows.reduce(
-                    (sum, { item, payload }) => ({
-                      savedCents:
-                        sum.savedCents +
-                        Math.min(
-                          Math.max(0, heldByItem[item.id] ?? 0),
-                          payload.targetCents,
-                        ),
-                      targetCents: sum.targetCents + payload.targetCents,
-                    }),
-                    { savedCents: 0, targetCents: 0 },
-                  )}
+                  saved={saved}
                   onOpen={() => setOpenGroupId(figures.id)}
                   select={
                     isSelecting
@@ -288,7 +307,7 @@ function GoalsScreen() {
                     selection.begin(rows.map(({ item }) => item.id))
                   }
                 />
-                {getList(rows)}
+                {rows.length > 0 && getList(rows)}
               </div>
             ))}
             {ungrouped.length > 0 && (
@@ -299,12 +318,12 @@ function GoalsScreen() {
                 {getList(ungrouped)}
               </div>
             )}
-            {later.length > 0 && (
-              <div className='space-y-2'>
-                <SectionDivider label={GROUP_WORDS.startingLater} />
-                {getList(later)}
+            {shelves.map(({ key, label, rows }) => (
+              <div key={key} className='space-y-2'>
+                <SectionDivider label={label} />
+                {getList(rows)}
               </div>
-            )}
+            ))}
           </>
         )}
       </div>
