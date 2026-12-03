@@ -4530,6 +4530,7 @@ export const MOVED_DAY_WORDS = {
 
 /** Pay these first's All of it view: the pay's figure in place of a field. */
 export const PAIRING_ALL_WORDS = {
+  rangeTo: 'to',
   caption: (from: string, kind: 'whole' | 'eachPay' | 'afterRows') =>
     kind === 'afterRows'
       ? `Whatever ${from} has left after the rows above`

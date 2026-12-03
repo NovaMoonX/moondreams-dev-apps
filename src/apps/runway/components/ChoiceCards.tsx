@@ -39,7 +39,8 @@ function ChoiceCards<T extends string>({
               index === options.length - 1 &&
                 options.length % 2 === 1 &&
                 'col-span-2 max-[359px]:col-span-1',
-              'text-foreground! border-border relative h-auto w-full flex-col items-center justify-center gap-0 rounded-2xl border px-6! py-2! text-center font-normal whitespace-normal',
+              'text-foreground! border-border relative h-auto w-full flex-col items-center justify-center gap-0 rounded-2xl border py-2! text-center font-normal whitespace-normal',
+              option.icon ? 'px-3!' : 'px-6!',
               isChosen &&
                 'bg-accent! shadow-[inset_0_0_0_1.5px_var(--color-primary)]',
             )}
@@ -51,7 +52,7 @@ function ChoiceCards<T extends string>({
                 className={join(
                   'mt-2 mb-2 grid size-10 place-items-center rounded-full [&>svg]:size-5',
                   isChosen
-                    ? 'bg-primary text-primary-foreground'
+                    ? 'bg-primary/15 text-primary'
                     : 'bg-muted text-muted-foreground',
                 )}
               >

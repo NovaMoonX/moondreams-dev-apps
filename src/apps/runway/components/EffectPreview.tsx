@@ -557,16 +557,26 @@ function EffectPreview({
               ).map((line) => (
                 <p
                   key={`${line.name}:${line.text}`}
-                  className={join(
-                    'flex items-baseline justify-between gap-x-3',
-                    line.isWords && 'flex-wrap',
-                  )}
+                  className={
+                    line.isWords
+                      ? 'space-y-0.5'
+                      : 'flex items-baseline justify-between gap-x-3'
+                  }
                 >
-                  <span className='min-w-0 break-words'>{line.name}</span>
                   <span
                     className={join(
-                      'font-medium tabular-nums',
-                      line.isWords ? 'ml-auto text-right' : 'whitespace-nowrap',
+                      'min-w-0 break-words',
+                      line.isWords && 'block',
+                    )}
+                  >
+                    {line.name}
+                  </span>
+                  <span
+                    className={join(
+                      'tabular-nums',
+                      line.isWords
+                        ? 'text-muted-foreground block'
+                        : 'font-medium whitespace-nowrap',
                     )}
                   >
                     <MaskedText>{line.text}</MaskedText>

@@ -543,6 +543,7 @@ function PairingsEditor({
                         onClick={oncePay.onKeepFree}
                       >
                         {ITEM_SHEET_WORDS.keepFreeInstead}
+                        <ChevronRight className='size-4' aria-hidden='true' />
                       </Button>
                     )}
                   </div>

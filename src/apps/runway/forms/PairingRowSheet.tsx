@@ -318,11 +318,25 @@ function PairingRowSheet({
                         : 'text-3xl',
                     )}
                   >
-                    <MaskedText>
-                      {payAmount.lowCents === payAmount.highCents
-                        ? formatCents(payAmount.lowCents)
-                        : `${formatCents(payAmount.lowCents)} to ${formatCents(payAmount.highCents)}`}
-                    </MaskedText>
+                    {payAmount.lowCents === payAmount.highCents ? (
+                      <MaskedText>{formatCents(payAmount.lowCents)}</MaskedText>
+                    ) : (
+                      <>
+                        <span className='block'>
+                          <MaskedText>
+                            {formatCents(payAmount.lowCents)}
+                          </MaskedText>
+                        </span>
+                        <span className='text-muted-foreground block text-base font-normal'>
+                          {PAIRING_ALL_WORDS.rangeTo}
+                        </span>
+                        <span className='block'>
+                          <MaskedText>
+                            {formatCents(payAmount.highCents)}
+                          </MaskedText>
+                        </span>
+                      </>
+                    )}
                   </p>
                   <p className='text-muted-foreground text-sm'>
                     {PAIRING_ALL_WORDS.caption(fromLabel, 'whole')}
