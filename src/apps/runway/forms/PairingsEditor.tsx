@@ -428,7 +428,7 @@ function PairingsEditor({
           JSON.stringify(buildPairings(rows)) !==
           JSON.stringify(buildPairings(initialData.rows));
         const rowTargetIds = new Set(
-          rows.flatMap((row) =>
+          [...initialData.rows, ...rows].flatMap((row) =>
             row.targetItemId === null ? [] : [row.targetItemId],
           ),
         );
@@ -595,13 +595,9 @@ function PairingsEditor({
           }
           isOneDay={day !== undefined}
           payAmount={
-            formData.rows.findIndex((row) => row.key === editingRow.key) > 0
-              ? null
-              : payAmount
+            formData.rows[0]?.key === editingRow.key ? payAmount : null
           }
-          hasRowsAbove={
-            formData.rows.findIndex((row) => row.key === editingRow.key) > 0
-          }
+          hasRowsAbove={formData.rows[0]?.key !== editingRow.key}
           amountText={getRowAmountText(editingRow)}
           problem={getBlocker([editingRow], true)}
           onChange={(patch) =>

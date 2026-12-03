@@ -148,11 +148,8 @@ function PairingRowSheet({
   const isAllOfIt =
     row.mode === 'percent' && row.of === 'dayMoney' && row.amount === '100';
   // Typing 100 under Percent keeps the field; only a saved 100% opens as All of it.
-  const [modeValue, setModeValue] = useState(() => {
-    if (isAllOfIt) return 'all';
-    return row.mode === 'range' ? 'exact' : row.mode;
-  });
-  const isAllShown = modeValue === 'all' && isAllOfIt;
+  const [isAllPicked, setIsAllPicked] = useState(isAllOfIt);
+  const isAllShown = isAllPicked && isAllOfIt;
 
   const getBillLine = () => {
     const bps = getShareBps(row);
@@ -284,10 +281,10 @@ function PairingRowSheet({
                 : MODE_OPTIONS
             }
             value={
-              isAllShown ? 'all' : modeValue === 'all' ? 'percent' : modeValue
+              isAllShown ? 'all' : row.mode === 'range' ? 'exact' : row.mode
             }
             onChange={(mode) => {
-              setModeValue(mode);
+              setIsAllPicked(mode === 'all');
               return mode === 'all'
                 ? onChange({
                     mode: 'percent',
@@ -304,35 +301,34 @@ function PairingRowSheet({
           />
           {isAllShown ? (
             <div className='space-y-1 py-2 text-center'>
-              <p
-                className={join(
-                  'font-semibold tabular-nums',
-                  payAmount !== null &&
-                    payAmount.lowCents === payAmount.highCents
-                    ? 'text-5xl'
-                    : 'text-3xl',
-                )}
-              >
-                {payAmount === null ? (
-                  PAIRING_ALL_WORDS.hero
-                ) : (
-                  <MaskedText>
-                    {payAmount.lowCents === payAmount.highCents
-                      ? formatCents(payAmount.lowCents)
-                      : `${formatCents(payAmount.lowCents)} to ${formatCents(payAmount.highCents)}`}
-                  </MaskedText>
-                )}
-              </p>
-              <p className='text-muted-foreground text-sm'>
-                {PAIRING_ALL_WORDS.caption(
-                  fromLabel,
-                  hasRowsAbove
-                    ? 'afterRows'
-                    : payAmount === null
-                      ? 'eachPay'
-                      : 'whole',
-                )}
-              </p>
+              {payAmount === null || hasRowsAbove ? (
+                <p className='text-lg font-medium'>
+                  {PAIRING_ALL_WORDS.caption(
+                    fromLabel,
+                    hasRowsAbove ? 'afterRows' : 'eachPay',
+                  )}
+                </p>
+              ) : (
+                <>
+                  <p
+                    className={join(
+                      'font-semibold tabular-nums',
+                      payAmount.lowCents === payAmount.highCents
+                        ? 'text-5xl'
+                        : 'text-3xl',
+                    )}
+                  >
+                    <MaskedText>
+                      {payAmount.lowCents === payAmount.highCents
+                        ? formatCents(payAmount.lowCents)
+                        : `${formatCents(payAmount.lowCents)} to ${formatCents(payAmount.highCents)}`}
+                    </MaskedText>
+                  </p>
+                  <p className='text-muted-foreground text-sm'>
+                    {PAIRING_ALL_WORDS.caption(fromLabel, 'whole')}
+                  </p>
+                </>
+              )}
               <p className='text-muted-foreground pt-3 text-sm'>
                 {PAIRING_ALL_WORDS.upTo(picked?.text ?? null)}
               </p>

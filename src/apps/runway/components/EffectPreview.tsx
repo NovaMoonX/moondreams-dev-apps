@@ -103,7 +103,7 @@ interface EffectEntry {
 const listNames = (names: readonly string[]) =>
   names.length <= 2
     ? names.join(' and ')
-    : `${names.slice(0, 2).join(', ')} and ${names.length - 2} more`;
+    : `${names.slice(0, 2).join(', ')}, plus ${names.length - 2} more`;
 
 const toDayEntry = (
   day: PreviewDay,
@@ -131,6 +131,7 @@ const toDayEntry = (
       entry.afterShortCents <= entry.beforeShortCents,
   ).length;
   const getOthersText = () => {
+    if (others.length === 0) return EFFECT_FOCUS_WORDS.lessShort;
     if (others.every((line) => line.afterCents === 0))
       return EFFECT_FOCUS_WORDS.toOtherPays;
     if (others.every((line) => line.afterCents > line.beforeCents))

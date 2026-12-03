@@ -14,7 +14,7 @@ A pay can pay chosen items before anything else. Each row takes one of these:
 - a percent of the pay;
 - a percent of what is left at that row's turn;
 - "The rest", everything still left;
-- "All of it", which is 100% of the pay: it shows the pay's own figure instead of a box to type in, and is saved as 100%.
+- "All of it", which is 100% of the pay: it shows the pay's own figure instead of a box to type in, and is saved as 100%. Below another row it reads "Whatever the pay has left after the rows above", since those rows take first.
 
 A row never gives an item more than it still needs: a goal stops at its target, a bill at its next payment. What it does not use stays with the pay. On a pay that is planned with, the bills, envelopes and goals below then share it as usual (an envelope set to "the rest" takes all of it); on a pay that carries no shares (below), it shows under "Left from this day".
 
