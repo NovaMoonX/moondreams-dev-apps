@@ -156,9 +156,9 @@ async function sealLaterStart(
   };
 }
 
-/** The three new documents of an envelope or goal: its header, its first version and the change entry that says why. Written together by whoever makes the item. */
+/** The three new documents of an envelope, goal, bill or event made by a conversion, or of an envelope or goal added: its header, its first version and the change entry that says why. Written together by whoever makes the item. */
 export function buildNewItemDocs(input: {
-  kind: 'envelope' | 'goal';
+  kind: 'envelope' | 'goal' | 'bill' | 'horizon';
   id: string;
   now: number;
   startDate: number;

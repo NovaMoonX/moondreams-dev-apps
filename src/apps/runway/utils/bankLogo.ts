@@ -3,13 +3,89 @@ import type { OpenLink } from '@apps/runway/types';
 
 type LogoSource = Pick<OpenLink, 'institutionLogo' | 'institutionDomain'>;
 
-/** The bank's own logo, else one found by its website while the bank sends none; null when neither is there. */
-export const getBankLogoSrc = (link: LogoSource) =>
-  link.institutionLogo ??
-  (link.institutionDomain === null
-    ? null
-    : brandLogoUrl(link.institutionDomain));
+// Only these names ever reach the logo service, so a name typed by hand never leaves the device.
+const KNOWN_BANK_SITES: Record<string, string> = {
+  ally: 'ally.com',
+  americanexpress: 'americanexpress.com',
+  amex: 'americanexpress.com',
+  applecard: 'apple.com',
+  axos: 'axosbank.com',
+  bankofamerica: 'bankofamerica.com',
+  barclays: 'barclaysus.com',
+  betterment: 'betterment.com',
+  bilt: 'biltrewards.com',
+  capitalone: 'capitalone.com',
+  cashapp: 'cash.app',
+  charlesschwab: 'schwab.com',
+  chase: 'chase.com',
+  chime: 'chime.com',
+  citi: 'citi.com',
+  citibank: 'citi.com',
+  citizens: 'citizensbank.com',
+  discover: 'discover.com',
+  fidelity: 'fidelity.com',
+  fifththird: '53.com',
+  goldmansachs: 'marcus.com',
+  huntington: 'huntington.com',
+  jpmorganchase: 'chase.com',
+  marcus: 'marcus.com',
+  mercury: 'mercury.com',
+  navyfederal: 'navyfederal.org',
+  onepay: 'onepay.com',
+  paypal: 'paypal.com',
+  penfed: 'penfed.org',
+  pnc: 'pnc.com',
+  regions: 'regions.com',
+  robinhood: 'robinhood.com',
+  schwab: 'schwab.com',
+  sofi: 'sofi.com',
+  synchrony: 'synchrony.com',
+  td: 'td.com',
+  truist: 'truist.com',
+  usaa: 'usaa.com',
+  usbank: 'usbank.com',
+  vanguard: 'vanguard.com',
+  venmo: 'venmo.com',
+  wealthfront: 'wealthfront.com',
+  wellsfargo: 'wellsfargo.com',
+};
 
-/** Whether this link's logo is the stand-in found by website, which needs the logo service's credit. */
-export const isStandInLogo = (link: LogoSource) =>
-  link.institutionLogo === null && getBankLogoSrc(link) !== null;
+const TRAILING_WORDS = new Set([
+  'a',
+  'n',
+  'na',
+  'bank',
+  'card',
+  'cards',
+  'co',
+  'corp',
+  'fsb',
+  'inc',
+]);
+
+const dropTrailing = (words: readonly string[]): readonly string[] =>
+  words.length > 1 && TRAILING_WORDS.has(words[words.length - 1])
+    ? dropTrailing(words.slice(0, -1))
+    : words;
+
+/** A well-known bank's website from the name the person or the bank gave ("Chase", "Capital One, N.A."); null for any other name. */
+export const findKnownBankSite = (name: string): string | null => {
+  const words = name
+    .toLowerCase()
+    .split(/[^a-z0-9]+/)
+    .filter(Boolean);
+  const whole = words.join('');
+  const trimmed = dropTrailing(words).join('');
+  return KNOWN_BANK_SITES[whole] ?? KNOWN_BANK_SITES[trimmed] ?? null;
+};
+
+/** The bank's own logo, else one found by the bank's website or, for a well-known bank, by its name; null when none of them is there. */
+export const getBankLogoSrc = (link: LogoSource | null, name: string) => {
+  if (link?.institutionLogo) return link.institutionLogo;
+  const site = link?.institutionDomain ?? findKnownBankSite(name);
+  return site === null ? null : brandLogoUrl(site);
+};
+
+/** Whether this bank's logo is a stand-in from the logo service, which needs the service's credit. */
+export const isStandInLogo = (link: LogoSource | null, name: string) =>
+  !link?.institutionLogo && getBankLogoSrc(link, name) !== null;

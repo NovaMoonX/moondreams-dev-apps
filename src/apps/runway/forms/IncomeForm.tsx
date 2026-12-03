@@ -11,6 +11,7 @@ import ValuesEyeButton from '@/components/ValuesEyeButton';
 import ModalFooterActions from '@/components/ModalFooterActions';
 import { PillGroup } from '@/components/PillGroup';
 import ChoiceCards from '@apps/runway/components/ChoiceCards';
+import AccountPicker from '@apps/runway/components/AccountPicker';
 import QuestionFlow from '@/components/QuestionFlow';
 import { useDiscardGuard } from '@/hooks/useDiscardGuard';
 import { useFormDraft, useKeepFormDraft } from '@/hooks/useFormDraft';
@@ -101,10 +102,7 @@ import type {
   Schedule,
   SourceSealed,
 } from '@apps/runway/types';
-import {
-  describeAccountLine,
-  getAccountMoveName,
-} from '@apps/runway/utils/accountText';
+import { getAccountMoveName } from '@apps/runway/utils/accountText';
 import { keepOpenAccountId } from '@apps/runway/engine/accounts';
 import { maskSummaries } from '@apps/runway/utils/maskSummaries';
 import { useMaskedText } from '@apps/runway/hooks/useMaskedText';
@@ -597,16 +595,10 @@ function IncomeFormBody({
             isAnswered: true,
             isPreAnswered: true,
             render: ({ moveOn }: QuestionControls) => (
-              <PillGroup
+              <AccountPicker
                 label={ACCOUNT_WORDS.landsInLabel}
-                options={[
-                  { value: '', label: ACCOUNT_WORDS.landsInNone },
-                  ...openAccounts.map((account) => ({
-                    value: account.id,
-                    label: account.name,
-                    detail: describeAccountLine(account),
-                  })),
-                ]}
+                accounts={openAccounts}
+                none={{ value: '', label: ACCOUNT_WORDS.landsInNone }}
                 value={accountId ?? ''}
                 onChange={(value) => {
                   set({ accountId: value === '' ? null : value });

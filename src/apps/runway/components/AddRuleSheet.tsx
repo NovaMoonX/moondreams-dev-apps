@@ -8,6 +8,7 @@ import FormSheet from '@/components/FormSheet';
 import SearchInput from '@/components/SearchInput';
 import SectionDivider from '@/components/SectionDivider';
 import { useAppSelector } from '@/store';
+import BankBadge from '@apps/runway/components/BankBadge';
 import ItemRow from '@apps/runway/components/ItemRow';
 import { RULE_WORDS } from '@apps/runway/constants';
 import { todayAsUtcDate } from '@apps/runway/engine/dates';
@@ -161,7 +162,7 @@ function AddRuleSheet({
     .sort((a, b) => a.label.localeCompare(b.label));
   const cardRows = cards.flatMap((card) => {
     const label = getCardLabel(card.id);
-    return label === null ? [] : [{ id: card.id, label }];
+    return label === null ? [] : [{ card, label }];
   });
   const seedOf = (fields: Partial<RuleSeed>): RuleSeed => ({
     merchantKey: null,
@@ -250,6 +251,7 @@ function AddRuleSheet({
       label: string;
       seed: RuleSeed;
       existing: OpenRule | null;
+      badge?: ReactNode;
     }[],
     empty: string,
     icon: ReactNode,
@@ -268,12 +270,14 @@ function AddRuleSheet({
               name={row.label}
               detail={detail}
               leading={
-                <span
-                  className='border-border bg-accent text-muted-foreground grid size-10 shrink-0 place-items-center rounded-xl border'
-                  aria-hidden='true'
-                >
-                  {icon}
-                </span>
+                row.badge ?? (
+                  <span
+                    className='border-border bg-accent text-muted-foreground grid size-10 shrink-0 place-items-center rounded-xl border'
+                    aria-hidden='true'
+                  >
+                    {icon}
+                  </span>
+                )
               }
               isPrivate={false}
               ariaLabel={detail ? `${row.label}, ${detail}` : row.label}
@@ -289,11 +293,12 @@ function AddRuleSheet({
   const renderView = () => {
     if (view === 'cards') {
       return renderChoices(
-        cardRows.map((card) => ({
+        cardRows.map(({ card, label }) => ({
           key: card.id,
-          label: card.label,
+          label,
           seed: seedOf({ cardId: card.id }),
           existing: findBroadRule((rule) => rule.cardId === card.id),
+          badge: <BankBadge name={card.issuer} linkId={card.linkId} />,
         })),
         RULE_WORDS.noCards,
         <CreditCard className='h-4 w-4' />,
