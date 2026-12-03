@@ -632,7 +632,12 @@ export function getStanceCushion(
   today: DateOnly,
   days: readonly Pick<
     ComingDay,
-    'on' | 'sourceId' | 'payLineId' | 'amount' | 'stanceOverride' | 'carriesNoShares'
+    | 'on'
+    | 'sourceId'
+    | 'payLineId'
+    | 'amount'
+    | 'stanceOverride'
+    | 'carriesNoShares'
   >[],
   payments: Readonly<Record<string, BillPayment[]>>,
 ): StanceCushion | null {
