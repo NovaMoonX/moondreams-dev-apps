@@ -3358,11 +3358,9 @@ export const FORM_FLOW_WORDS = {
   useTitle: 'How should the plan use it?',
   useLabel: 'How the plan uses it',
   usePlan: 'Plan with it',
-  usePlanDetail:
-    'Plan with it: bills and envelopes can count on it, so your other pays ask a little less.',
+  usePlanDetail: 'Bills and envelopes can count on it',
   useFree: 'Keep it free',
-  useFreeDetail:
-    'Keep it free: only what you send it to comes out. The rest is yours to spend.',
+  useFreeDetail: 'Only what you pay first takes from it',
   next: 'Next',
   done: 'Done',
   compactOne: 'One income day changes,',
@@ -4131,6 +4129,16 @@ export const ITEM_KIND_NOUNS = {
   horizon: 'event',
 } as const;
 
+/** A preview that names only the items a form lists folds the rest of a day into these lines. */
+export const EFFECT_FOCUS_WORDS = {
+  others: (count: number) =>
+    count === 1 ? '1 other item' : `${count} other items`,
+  toOtherPays: 'Move to your other pays',
+  getMore: 'Get more',
+  change: 'Change',
+  short: (count: number) => (count === 1 ? 'Comes up short' : 'Come up short'),
+} as const;
+
 export const EFFECT_FOLD_WORDS = {
   removed: (count: number) => `${count} income days go away`,
   added: (count: number) => `${count} income days are added`,
@@ -4446,6 +4454,21 @@ export const MOVED_DAY_WORDS = {
 } as const;
 
 /** "Pay these first" taking a share of the bill it pays. */
+/** Pay these first's All of it view: the pay's figure in place of a field. */
+export const PAIRING_ALL_WORDS = {
+  hero: 'All of it',
+  caption: (from: string, kind: 'whole' | 'eachPay' | 'afterRows') =>
+    kind === 'afterRows'
+      ? `What ${from} has left after the rows above`
+      : kind === 'eachPay'
+        ? `Each pay from ${from}`
+        : `All of ${from}`,
+  upTo: (item: string | null) =>
+    item === null
+      ? 'Up to what it still needs.'
+      : `Up to what ${item} still needs.`,
+} as const;
+
 export const PAIRING_BILL_WORDS = {
   mode: 'Of the bill',
   full: 'Full',

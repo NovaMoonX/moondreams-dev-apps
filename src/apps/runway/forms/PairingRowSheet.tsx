@@ -22,9 +22,11 @@ import {
 import ItemBadge from '@apps/runway/components/ItemBadge';
 import { MaskedText } from '@apps/runway/components/MaskedText';
 import { percentOf } from '@apps/runway/engine/money';
+import type { MoneyRange } from '@apps/runway/types';
 import { getShareBps } from '@apps/runway/utils/fundingText';
 import { canFocusFieldOnOpen } from '@/utils/focusUtils';
 import {
+  PAIRING_ALL_WORDS,
   PAIRING_BILL_WORDS,
   PICK_KIND_HEADINGS,
   RUNWAY_SEARCH_THRESHOLD,
@@ -108,6 +110,10 @@ interface PairingRowSheetProps {
   } | null;
   /** Edits one income day's own set, so a share reads as from this pay. */
   isOneDay: boolean;
+  /** What the pay brings, All of it's figure; null when the set covers several pays or rows above take from it first. */
+  payAmount: MoneyRange | null;
+  /** Other rows take from the pay before this one. */
+  hasRowsAbove: boolean;
   onChange: (patch: Partial<PairingRow>) => void;
   onRemove: () => void;
   onClose: () => void;
@@ -125,6 +131,8 @@ function PairingRowSheet({
   problem,
   bill,
   isOneDay,
+  payAmount,
+  hasRowsAbove,
   onChange,
   onRemove,
   onClose,
@@ -139,10 +147,12 @@ function PairingRowSheet({
 
   const isAllOfIt =
     row.mode === 'percent' && row.of === 'dayMoney' && row.amount === '100';
-  const getModeValue = () => {
+  // Typing 100 under Percent keeps the field; only a saved 100% opens as All of it.
+  const [modeValue, setModeValue] = useState(() => {
     if (isAllOfIt) return 'all';
     return row.mode === 'range' ? 'exact' : row.mode;
-  };
+  });
+  const isAllShown = modeValue === 'all' && isAllOfIt;
 
   const getBillLine = () => {
     const bps = getShareBps(row);
@@ -273,9 +283,12 @@ function PairingRowSheet({
                 ? [...MODE_OPTIONS, BILL_MODE_OPTION]
                 : MODE_OPTIONS
             }
-            value={getModeValue()}
-            onChange={(mode) =>
-              mode === 'all'
+            value={
+              isAllShown ? 'all' : modeValue === 'all' ? 'percent' : modeValue
+            }
+            onChange={(mode) => {
+              setModeValue(mode);
+              return mode === 'all'
                 ? onChange({
                     mode: 'percent',
                     of: 'dayMoney',
@@ -286,10 +299,45 @@ function PairingRowSheet({
                     mode: mode as PairingRow['mode'],
                     amount: '',
                     share: 'full',
-                  })
-            }
+                  });
+            }}
           />
-          {row.mode === 'bill' ? (
+          {isAllShown ? (
+            <div className='space-y-1 py-2 text-center'>
+              <p
+                className={join(
+                  'font-semibold tabular-nums',
+                  payAmount !== null &&
+                    payAmount.lowCents === payAmount.highCents
+                    ? 'text-5xl'
+                    : 'text-3xl',
+                )}
+              >
+                {payAmount === null ? (
+                  PAIRING_ALL_WORDS.hero
+                ) : (
+                  <MaskedText>
+                    {payAmount.lowCents === payAmount.highCents
+                      ? formatCents(payAmount.lowCents)
+                      : `${formatCents(payAmount.lowCents)} to ${formatCents(payAmount.highCents)}`}
+                  </MaskedText>
+                )}
+              </p>
+              <p className='text-muted-foreground text-sm'>
+                {PAIRING_ALL_WORDS.caption(
+                  fromLabel,
+                  hasRowsAbove
+                    ? 'afterRows'
+                    : payAmount === null
+                      ? 'eachPay'
+                      : 'whole',
+                )}
+              </p>
+              <p className='text-muted-foreground pt-3 text-sm'>
+                {PAIRING_ALL_WORDS.upTo(picked?.text ?? null)}
+              </p>
+            </div>
+          ) : row.mode === 'bill' ? (
             <div className='space-y-3'>
               <PillGroup
                 label={PAIRING_BILL_WORDS.shareLabel}
@@ -345,7 +393,7 @@ function PairingRowSheet({
               />
             </div>
           )}
-          {row.mode === 'percent' && (
+          {row.mode === 'percent' && !isAllShown && (
             <PillGroup
               label='A percentage of'
               isThin
@@ -353,13 +401,6 @@ function PairingRowSheet({
               value={row.of}
               onChange={(of) => onChange({ of })}
             />
-          )}
-          {isAllOfIt && (
-            <p className='text-muted-foreground text-sm'>
-              What {fromLabel} has after the rows above goes to{' '}
-              {picked?.text ?? 'it'}, up to what it still needs. Bills and
-              envelopes stop counting on it unless you tied them to this day.
-            </p>
           )}
         </div>
       );

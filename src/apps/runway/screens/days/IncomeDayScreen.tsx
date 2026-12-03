@@ -614,6 +614,7 @@ function DraftDay({ dayKey, onClose }: IncomeDayScreenProps) {
           fromLabel={title}
           locked={[]}
           initial={effectivePairings}
+          payAmount={day.amount}
           day={day}
           onClose={() => {
             setIsEditingFunds(false);

@@ -1,3 +1,4 @@
+import { ListChecks, Wallet } from 'lucide-react';
 import { useMemo, useState } from 'react';
 
 import { Button, Input } from '@moondreamsdev/dreamer-ui/components';
@@ -9,6 +10,7 @@ import FormSheet from '@/components/FormSheet';
 import ValuesEyeButton from '@/components/ValuesEyeButton';
 import ModalFooterActions from '@/components/ModalFooterActions';
 import { PillGroup } from '@/components/PillGroup';
+import ChoiceCards from '@apps/runway/components/ChoiceCards';
 import QuestionFlow from '@/components/QuestionFlow';
 import { useDiscardGuard } from '@/hooks/useDiscardGuard';
 import { useFormDraft, useKeepFormDraft } from '@/hooks/useFormDraft';
@@ -768,25 +770,27 @@ function IncomeFormBody({
               : FORM_FLOW_WORDS.usePlan,
             isAnswered: true,
             render: ({ moveOn }: QuestionControls) => (
-              <div className='space-y-3'>
-                <PillGroup
-                  label={FORM_FLOW_WORDS.useLabel}
-                  options={[
-                    { value: 'plan', label: FORM_FLOW_WORDS.usePlan },
-                    { value: 'free', label: FORM_FLOW_WORDS.useFree },
-                  ]}
-                  value={formData.keepsFree ? 'free' : 'plan'}
-                  onChange={(value) => {
-                    set({ keepsFree: value === 'free' });
-                    moveOn();
-                  }}
-                />
-                <p className='text-muted-foreground text-sm'>
-                  {formData.keepsFree
-                    ? FORM_FLOW_WORDS.useFreeDetail
-                    : FORM_FLOW_WORDS.usePlanDetail}
-                </p>
-              </div>
+              <ChoiceCards
+                options={[
+                  {
+                    value: 'plan',
+                    title: FORM_FLOW_WORDS.usePlan,
+                    body: FORM_FLOW_WORDS.usePlanDetail,
+                    icon: <ListChecks />,
+                  },
+                  {
+                    value: 'free',
+                    title: FORM_FLOW_WORDS.useFree,
+                    body: FORM_FLOW_WORDS.useFreeDetail,
+                    icon: <Wallet />,
+                  },
+                ]}
+                value={formData.keepsFree ? 'free' : 'plan'}
+                onChange={(value) => {
+                  set({ keepsFree: value === 'free' });
+                  moveOn();
+                }}
+              />
             ),
           },
         ]

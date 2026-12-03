@@ -17,6 +17,7 @@ import { formatCents } from '@/utils/moneyUtils';
 import {
   CHANGE_WORDS,
   COMPACT_MOVE_WORDS,
+  EFFECT_FOCUS_WORDS,
   EFFECT_FOLD_WORDS,
   FIX_WORDS,
   FORM_FLOW_WORDS,
@@ -71,6 +72,8 @@ interface EffectPreviewProps {
   ) => ReactNode;
   /** Items whose rows lead every day's card, so a reorder shows the gain beside the losses. */
   pinnedItemIds?: ReadonlySet<string>;
+  /** The only items listed by name: every other item that moves is one counted line per day, and the ones left short one named line. */
+  focusItemIds?: ReadonlySet<string>;
   /** Offered under a warning that says why a pay is short, so the way out is next to the problem. */
   warningActions?: ReactNode;
   /** Replaces the section's caption. */
@@ -97,37 +100,91 @@ interface EffectEntry {
   detail: string | null;
 }
 
+const listNames = (names: readonly string[]) =>
+  names.length <= 2
+    ? names.join(' and ')
+    : `${names.slice(0, 2).join(', ')} and ${names.length - 2} more`;
+
 const toDayEntry = (
   day: PreviewDay,
   pinned: ReadonlySet<string>,
+  focus: ReadonlySet<string> | null,
 ): EffectEntry => {
-  const lines =
+  const allLines =
     day.kind === 'changed'
       ? [...day.effect.lines].sort(
           (a, b) => Number(pinned.has(b.itemId)) - Number(pinned.has(a.itemId)),
         )
       : [];
+  const allShortened = day.kind === 'changed' ? day.effect.shortened : [];
+  const isFocused = (itemId: string) => focus === null || focus.has(itemId);
+  const lines = allLines.filter((line) => isFocused(line.itemId));
+  const others = allLines.filter((line) => !isFocused(line.itemId));
+  const shortOthers = allShortened.filter(
+    (entry) =>
+      !isFocused(entry.itemId) &&
+      entry.afterShortCents > entry.beforeShortCents,
+  );
+  const easedCount = allShortened.filter(
+    (entry) =>
+      !isFocused(entry.itemId) &&
+      entry.afterShortCents <= entry.beforeShortCents,
+  ).length;
+  const getOthersText = () => {
+    if (others.every((line) => line.afterCents === 0))
+      return EFFECT_FOCUS_WORDS.toOtherPays;
+    if (others.every((line) => line.afterCents > line.beforeCents))
+      return EFFECT_FOCUS_WORDS.getMore;
+    return EFFECT_FOCUS_WORDS.change;
+  };
+  const folded = [
+    ...(others.length + easedCount === 0
+      ? []
+      : [
+          {
+            name: EFFECT_FOCUS_WORDS.others(others.length + easedCount),
+            text: getOthersText(),
+            isWords: true,
+          },
+        ]),
+    ...(shortOthers.length === 0
+      ? []
+      : [
+          {
+            name: listNames(
+              shortOthers.map(
+                (entry) => day.names[entry.key]?.name ?? 'Something removed',
+              ),
+            ),
+            text: EFFECT_FOCUS_WORDS.short(shortOthers.length),
+            isWords: true,
+          },
+        ]),
+  ];
   const shown = [
     ...lines.map((line) => ({
       name: day.names[line.key]?.name ?? 'Something removed',
       text: `${formatCents(line.beforeCents)} → ${formatCents(line.afterCents)}`,
     })),
-    ...(day.kind === 'changed' ? day.effect.shortened : []).map((entry) => ({
-      name: day.names[entry.key]?.name ?? 'Something removed',
-      text:
-        entry.putInCents === 0 && entry.afterShortCents === 0
-          ? CHANGE_WORDS.noLongerAsked(
-              entry.beforeShortCents > 0
-                ? formatCents(entry.beforeShortCents)
-                : null,
-            )
-          : CHANGE_WORDS.putsInOf(
-              formatCents(entry.putInCents),
-              formatCents(entry.putInCents + entry.afterShortCents),
-              entry.putInCents > 0,
-            ),
-      isWords: true,
-    })),
+    ...allShortened
+      .filter((entry) => isFocused(entry.itemId))
+      .map((entry) => ({
+        name: day.names[entry.key]?.name ?? 'Something removed',
+        text:
+          entry.putInCents === 0 && entry.afterShortCents === 0
+            ? CHANGE_WORDS.noLongerAsked(
+                entry.beforeShortCents > 0
+                  ? formatCents(entry.beforeShortCents)
+                  : null,
+              )
+            : CHANGE_WORDS.putsInOf(
+                formatCents(entry.putInCents),
+                formatCents(entry.putInCents + entry.afterShortCents),
+                entry.putInCents > 0,
+              ),
+        isWords: true,
+      })),
+    ...folded,
   ];
   const isFreeMoved =
     day.kind === 'changed' &&
@@ -154,6 +211,7 @@ const toEntries = (
   days: readonly PreviewDay[],
   pinned: ReadonlySet<string>,
   namedOn: readonly number[],
+  focus: ReadonlySet<string> | null,
 ): EffectEntry[] => {
   const kindOf = (day: PreviewDay) =>
     day.kind !== 'changed'
@@ -179,12 +237,12 @@ const toEntries = (
   const own = [
     ...ranked.slice(0, PREVIEW_SHOWN).sort(byDate),
     ...ranked.slice(PREVIEW_SHOWN).sort(byDate),
-  ].map((day) => toDayEntry(day, pinned));
+  ].map((day) => toDayEntry(day, pinned, focus));
   const folded = (['removed', 'added', 'same'] as const).flatMap((kind) => {
     const group = days.filter((day) => kindOf(day) === kind);
     if (group.length === 0) return [];
     if (group.length === 1 && kind !== 'same')
-      return [toDayEntry(group[0], pinned)];
+      return [toDayEntry(group[0], pinned, focus)];
     const first = formatDateOrdinalUTC(group[0].on);
     const last = formatDateOrdinalUTC(group[group.length - 1].on);
     return [
@@ -245,6 +303,7 @@ function EffectPreview({
   isCompact = false,
   describeLead,
   pinnedItemIds,
+  focusItemIds,
   warningActions,
   caption,
   lead = null,
@@ -443,6 +502,7 @@ function EffectPreview({
           ? [block.namedOn]
           : [],
       ),
+      focusItemIds ?? null,
     );
     const isCapped =
       isCompact && isOpen && !isEvery && entries.length > PREVIEW_SHOWN;

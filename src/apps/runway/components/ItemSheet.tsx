@@ -1334,6 +1334,7 @@ function ItemSheet({
         locked={[]}
         initial={pairingsSeed ?? pairings}
         change={{ itemId, kind: version.kind, current: version.payload }}
+        payAmount={version.kind === 'payLine' ? version.payload.amount : null}
         oncePay={
           version.kind === 'payLine' &&
           version.payload.schedule.kind === 'once' &&

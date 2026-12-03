@@ -88,6 +88,8 @@ interface PairingsEditorProps {
   };
   /** A one-time pay that is planned with: its rows that take less than all of it say the rest goes to the plan, and offer to keep it free. */
   oncePay?: { amount: MoneyRange; onKeepFree: () => void };
+  /** What the pay brings, shown as All of it's figure; null when the set covers several pays. */
+  payAmount?: MoneyRange | null;
   /** Shown when a set of pairings can be cleared back to the plan. */
   note?: string;
   /** The income day whose own set this changes: its effect is shown before saving, and an amount for a bill is held to what the bill still needs. */
@@ -202,6 +204,7 @@ function PairingsEditor({
   onSave,
   change,
   oncePay,
+  payAmount = null,
   note,
   day,
 }: PairingsEditorProps) {
@@ -421,6 +424,14 @@ function PairingsEditor({
       label: '',
       renderComponent: (props) => {
         const rows = props.value as PairingRow[];
+        const isRowsChanged =
+          JSON.stringify(buildPairings(rows)) !==
+          JSON.stringify(buildPairings(initialData.rows));
+        const rowTargetIds = new Set(
+          rows.flatMap((row) =>
+            row.targetItemId === null ? [] : [row.targetItemId],
+          ),
+        );
         return (
           <>
             <ValueChangeHandle
@@ -517,29 +528,32 @@ function PairingsEditor({
                 rows.length > 0 &&
                 rows.every((row) => row.mode !== 'rest') &&
                 !takesWholePay(buildPairings(rows), oncePay.amount) && (
-                  <p className='text-muted-foreground text-sm'>
-                    {ITEM_SHEET_WORDS.restGoesToPlan}
-                    {JSON.stringify(buildPairings(rows)) !==
-                    JSON.stringify(buildPairings(initialData.rows)) ? (
-                      ` ${ITEM_SHEET_WORDS.keepFreeAfterSave}`
-                    ) : (
-                      <>
-                        {' '}
-                        <Button
-                          type='button'
-                          variant='tertiary'
-                          size='sm'
-                          className="relative inline-flex h-auto p-0 align-baseline text-sm underline after:absolute after:inset-x-0 after:-inset-y-3 after:content-['']"
-                          onClick={oncePay.onKeepFree}
-                        >
-                          {ITEM_SHEET_WORDS.keepFreeInstead}
-                        </Button>
-                      </>
+                  <div className='space-y-2'>
+                    <p className='text-muted-foreground text-sm'>
+                      {ITEM_SHEET_WORDS.restGoesToPlan}
+                      {isRowsChanged &&
+                        ` ${ITEM_SHEET_WORDS.keepFreeAfterSave}`}
+                    </p>
+                    {!isRowsChanged && (
+                      <Button
+                        type='button'
+                        variant='secondary'
+                        size='sm'
+                        className="relative after:absolute after:inset-x-0 after:-inset-y-1.5 after:content-['']"
+                        onClick={oncePay.onKeepFree}
+                      >
+                        {ITEM_SHEET_WORDS.keepFreeInstead}
+                      </Button>
                     )}
-                  </p>
+                  </div>
                 )}
               {note && <p className='text-muted-foreground text-xs'>{note}</p>}
-              {day && !change && <EffectPreview changeJson={dayChangeJson} />}
+              {day && !change && (
+                <EffectPreview
+                  changeJson={dayChangeJson}
+                  focusItemIds={rowTargetIds}
+                />
+              )}
             </div>
           </>
         );
@@ -580,6 +594,14 @@ function PairingsEditor({
               : null
           }
           isOneDay={day !== undefined}
+          payAmount={
+            formData.rows.findIndex((row) => row.key === editingRow.key) > 0
+              ? null
+              : payAmount
+          }
+          hasRowsAbove={
+            formData.rows.findIndex((row) => row.key === editingRow.key) > 0
+          }
           amountText={getRowAmountText(editingRow)}
           problem={getBlocker([editingRow], true)}
           onChange={(patch) =>
