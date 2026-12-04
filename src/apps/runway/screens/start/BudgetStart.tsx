@@ -1672,6 +1672,7 @@ function BudgetStart({
                       ...forNameList.map((name) => ({
                         value: name,
                         label: name,
+                        emoji: emojiOf(name) ?? undefined,
                       })),
                       { value: '', label: FORM_FLOW_WORDS.clearGroup },
                     ]}

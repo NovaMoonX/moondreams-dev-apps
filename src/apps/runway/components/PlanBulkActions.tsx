@@ -1,9 +1,12 @@
+import { isEnvelopeFull } from '@apps/runway/engine/convertItem';
 import { useRef, useState, type ReactNode } from 'react';
 import {
   Archive,
   CalendarDays,
   CreditCard,
+  Equal,
   FolderInput,
+  Landmark,
   Layers,
   Wallet,
 } from 'lucide-react';
@@ -14,6 +17,12 @@ import ActionRow from '@/components/ActionRow';
 import FormSheet from '@/components/FormSheet';
 import ModalFooterActions from '@/components/ModalFooterActions';
 import { PillGroup } from '@/components/PillGroup';
+import { BankChoiceList } from '@apps/runway/components/AccountPicker';
+import {
+  toAccountChoice,
+  toCardChoice,
+  type BankChoice,
+} from '@apps/runway/utils/accountText';
 import { MASK } from '@/components/SensitiveValue';
 import { useValuesHidden } from '@/hooks/useValuesHidden';
 import Pill from '@/components/Pill';
@@ -111,7 +120,7 @@ const canPayOnDay = (payload: MemberPayload) =>
 const isFeeBill = (payload: MemberPayload) =>
   'timing' in payload && isCardFeeBill(payload);
 
-/** Whether an item adds to a usual month at the dial, as the selection's total counts it: a bill paid once or with no fixed beat, an envelope with no fixed amount at the dial, and a goal not being saved for or already reached add nothing. */
+/** Whether an item adds to a usual month at the dial, as the selection's total counts it: a bill paid once or with no fixed beat, an envelope with no fixed amount at the dial, and a goal not being saved for or already reached, and an envelope at its limit add nothing. */
 const isInMonthly = (
   payload: MemberPayload,
   dial: Priority,
@@ -128,7 +137,10 @@ const isInMonthly = (
       isSavingFor(payload) &&
       heldCents < payload.targetCents
     );
-  return fundingAtLevel(payload, dial)?.amount.kind === 'exact';
+  return (
+    fundingAtLevel(payload, dial)?.amount.kind === 'exact' &&
+    !isEnvelopeFull(payload.maxCents, heldCents)
+  );
 };
 
 export interface TickedItem {
@@ -418,15 +430,19 @@ function PlanBulkActions({ view, ticked, onSaved }: PlanBulkActionsProps) {
         >
           {feeNote}
           <PaidWithBody
-            cards={shownCards.map((card) => ({
-              value: card.id,
-              label: getCardName(card, allCards),
-              detail: BILL_PAY_WORDS.cardDetail,
-            }))}
-            accounts={shownAccounts.map((account) => ({
-              value: account.id,
-              label: account.name,
-            }))}
+            cards={shownCards.map((card) =>
+              toCardChoice(
+                card,
+                getCardName(card, allCards),
+                card.lastFour
+                  ? ACCOUNT_WORDS.withLastFour(
+                      BILL_PAY_WORDS.cardDetail,
+                      card.lastFour,
+                    )
+                  : BILL_PAY_WORDS.cardDetail,
+              ),
+            )}
+            accounts={shownAccounts.map(toAccountChoice)}
             isTracking={isTracking}
             isSaving={bulk.isWriting}
             onClose={backToMenu}
@@ -728,8 +744,8 @@ function PaidWithBody({
   onClose,
   onSave,
 }: {
-  cards: { value: string; label: string; detail: string }[];
-  accounts: { value: string; label: string }[];
+  cards: BankChoice[];
+  accounts: BankChoice[];
   isTracking: boolean;
   isSaving: boolean;
   onClose: () => void;
@@ -743,25 +759,32 @@ function PaidWithBody({
   return (
     <>
       {hasWays && (
-        <div className='[&_button]:min-h-10!'>
-          <PillGroup
-            label={BILL_PAY_WORDS.label}
-            options={[
-              { value: LEAVE, label: PLAN_SELECT_WORDS.leaveEach },
-              {
-                value: NO_PAY_WAY,
-                label:
-                  accounts.length > 0
-                    ? ACCOUNT_WORDS.payFromNone
-                    : BILL_PAY_WORDS.fromBank,
-              },
-              ...cards,
-              ...accounts,
-            ]}
-            value={payWay}
-            onChange={setPayWay}
-          />
-        </div>
+        <BankChoiceList
+          label={BILL_PAY_WORDS.label}
+          choices={[
+            {
+              id: LEAVE,
+              name: PLAN_SELECT_WORDS.leaveEach,
+              line: null,
+              bank: null,
+              icon: <Equal />,
+            },
+            {
+              id: NO_PAY_WAY,
+              name:
+                accounts.length > 0
+                  ? ACCOUNT_WORDS.payFromNone
+                  : BILL_PAY_WORDS.fromBank,
+              line: null,
+              bank: null,
+              icon: accounts.length > 0 ? undefined : <Landmark />,
+            },
+            ...cards,
+            ...accounts,
+          ]}
+          value={payWay}
+          onChange={setPayWay}
+        />
       )}
       {isTracking && (
         <PillGroup

@@ -5,41 +5,32 @@ import { join } from '@moondreamsdev/dreamer-ui/utils';
 
 import BankBadge from '@apps/runway/components/BankBadge';
 import type { OpenAccount } from '@apps/runway/types';
-import { describeAccountLine } from '@apps/runway/utils/accountText';
+import {
+  toAccountChoice,
+  type BankChoice,
+} from '@apps/runway/utils/accountText';
 
-interface AccountPickerProps {
+interface BankChoiceListProps {
   label: string;
-  accounts: readonly OpenAccount[];
-  /** The first row, choosing no account. */
-  none: { value: string; label: string };
+  choices: readonly BankChoice[];
   value: string;
   onChange: (value: string) => void;
 }
 
-/** One row per account to choose from: its bank's logo, its name, and the bank with the last four digits under it. */
-function AccountPicker({
+/** One row per account or card to choose from, each led by its bank's logo, so equal rows replace pills of unequal, cut-off names. */
+export function BankChoiceList({
   label,
-  accounts,
-  none,
+  choices,
   value,
   onChange,
-}: AccountPickerProps) {
-  const rows = [
-    { id: none.value, name: none.label, line: null, account: null },
-    ...accounts.map((account) => ({
-      id: account.id,
-      name: account.name,
-      line: describeAccountLine(account),
-      account,
-    })),
-  ];
+}: BankChoiceListProps) {
   return (
     <div role='group' aria-label={label} className='space-y-2'>
-      {rows.map((row) => {
-        const isChosen = value === row.id;
+      {choices.map((choice) => {
+        const isChosen = value === choice.id;
         return (
           <Button
-            key={row.id}
+            key={choice.id}
             type='button'
             variant='tertiary'
             aria-pressed={isChosen}
@@ -48,28 +39,25 @@ function AccountPicker({
               isChosen &&
                 'bg-accent! shadow-[inset_0_0_0_1.5px_var(--color-primary)]',
             )}
-            onClick={() => onChange(row.id)}
+            onClick={() => onChange(choice.id)}
           >
-            {row.account === null ? (
+            {choice.bank === null ? (
               <span
-                className='bg-muted text-muted-foreground grid size-10 shrink-0 place-items-center rounded-xl'
+                className='bg-muted text-muted-foreground grid size-10 shrink-0 place-items-center rounded-xl [&_svg]:size-4'
                 aria-hidden='true'
               >
-                <CircleOff className='size-4' />
+                {choice.icon ?? <CircleOff />}
               </span>
             ) : (
-              <BankBadge
-                name={row.account.institution}
-                linkId={row.account.linkId}
-              />
+              <BankBadge name={choice.bank.name} linkId={choice.bank.linkId} />
             )}
             <span className='min-w-0 flex-1'>
               <span className='block truncate text-[15px] leading-5 font-medium'>
-                {row.name}
+                {choice.name}
               </span>
-              {row.line !== null && (
+              {choice.line !== null && (
                 <span className='text-muted-foreground block truncate text-[13px] leading-[1.125rem]'>
-                  {row.line}
+                  {choice.line}
                 </span>
               )}
             </span>
@@ -88,6 +76,36 @@ function AccountPicker({
         );
       })}
     </div>
+  );
+}
+
+interface AccountPickerProps {
+  label: string;
+  accounts: readonly OpenAccount[];
+  /** The first row, choosing no account. */
+  none: { value: string; label: string };
+  value: string;
+  onChange: (value: string) => void;
+}
+
+/** One row per account to choose from, after a first row that chooses none. */
+function AccountPicker({
+  label,
+  accounts,
+  none,
+  value,
+  onChange,
+}: AccountPickerProps) {
+  return (
+    <BankChoiceList
+      label={label}
+      choices={[
+        { id: none.value, name: none.label, line: null, bank: null },
+        ...accounts.map(toAccountChoice),
+      ]}
+      value={value}
+      onChange={onChange}
+    />
   );
 }
 

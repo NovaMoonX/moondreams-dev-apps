@@ -3168,15 +3168,39 @@ export const MOVE_WORDS = {
   offline: 'Moving money needs a connection. Nothing was changed.',
 } as const;
 
-/** Turning a goal into an envelope and an envelope into a goal: the money and the history stay, a new item of the other kind takes over. */
+/** Turning an envelope, goal, bill or event into another kind: the money and the history stay, a new item of the other kind takes over. */
 export const CONVERT_WORDS = {
   toEnvelope: 'Make it an envelope',
   toEnvelopeSub: 'Keep the money, spend from it as you go',
   toGoal: 'Make it a goal',
   toGoalSub: 'Keep the money, save toward a target',
+  toBill: 'Make it a bill',
+  toBillSub: 'Keep the money, pay it on a due date',
+  toEvent: 'Make it an event',
+  toEventSub: 'The goal closes and an event takes its money',
+  kinds: {
+    envelope: 'an envelope',
+    goal: 'a goal',
+    bill: 'a bill',
+    horizon: 'an event',
+  },
   target: 'Target',
   byWhen: 'Reach it by (optional)',
   noDate: 'No date',
+  whenDue: 'When is it due?',
+  howOften: 'How often?',
+  frequencies: [
+    { value: 'monthly', label: 'Monthly' },
+    { value: 'yearly', label: 'Every year' },
+    { value: 'once', label: 'Once' },
+  ],
+  howMuch: 'How much is it?',
+  monthly: 'How much goes in each month?',
+  whenIs: 'When is it?',
+  cost: 'What will it cost?',
+  goalAmount: 'How much is the goal?',
+  needsDate: 'Pick a date.',
+  needsDueDate: 'Pick when it’s due.',
   farDay: (months: number) =>
     `Pick a date within the next ${months} months, which is as far as the income days are planned, or remove it.`,
   reachedAtOnce: (name: string) =>
@@ -3189,23 +3213,48 @@ export const CONVERT_WORDS = {
   limit: 'its limit',
   overflow: 'its overflow',
   homePin: 'its Home pin',
+  fundingRule: 'its funding rule',
+  extras: 'its extras',
+  group: 'its group',
+  dueDatesAhead: 'its due dates and payments ahead',
+  learned: 'what it learned to match',
+  card: 'its card',
+  separateCosts: 'its separate costs',
+  dateRange: 'its date range',
+  restFrom: 'where the rest comes from',
   targetAndDate: 'its target and date',
   targetOnly: 'its target',
+  dateOnly: 'its date',
+  stopAt: (amount: string) => `Stop at ${amount}`,
+  stopAtSub: (amount: string) => `Nothing more goes in once it holds ${amount}`,
   paused: 'It is paused, so nothing goes in for now.',
   plannedAhead: (count: number) =>
     `${count} planned ${count === 1 ? 'change' : 'changes'} ahead won't carry over.`,
   rulesPause: (rules: readonly string[]) =>
     rules.length === 1
-      ? `Your rule “${rules[0]}” pauses, since a goal can't be spent from. Next you'll send it to another envelope.`
-      : `${rules.length} shop rules that send spending here pause, since a goal can't be spent from. Next you'll send them to another envelope.`,
+      ? `Your rule “${rules[0]}” pauses. You'll pick another envelope next.`
+      : `${rules.length} shop rules that send spending here pause. You'll pick another envelope next.`,
   lockedTitle: 'Not yet',
   lockedGoalLinked: (event: string) => `Linked to ${event}. Unlink it first.`,
   lockedPartOf: (event: string) => `Part of ${event}. Take it out there first.`,
   lockedOver: (name: string, amount: string) =>
     `${name} is ${amount} over. Set what it holds first.`,
-  showToSet: 'Show amounts to set the target',
+  lockedFee: "A card's annual fee follows its card, so it stays a bill.",
+  lockedBillOfEvent: (event: string) =>
+    `Made from a cost of ${event}, so it stays a bill.`,
+  lockedEventNotOpen: (name: string) =>
+    `${name} is finished or called off, so it stays an event.`,
+  lockedEventPaid: (name: string) =>
+    `Something has been paid toward ${name}, so it stays an event.`,
+  lockedEventBill: (name: string) =>
+    `A cost of ${name} became a bill, so it stays an event.`,
+  lockedEventLinks: (name: string) =>
+    `Planned changes are linked to ${name}. Unlink them first.`,
+  lockedEventGoal: (name: string, goal: string) =>
+    `${name} draws from ${goal}. Unlink it first.`,
+  showAmounts: 'Show amounts',
   blockedOver: 'It is over. Set what it holds first.',
-  showToConvert: 'Show amounts to see what moves across first',
+  showToConvert: 'Show amounts to answer.',
   payWontCarry: (names: string) =>
     `${names} won't put money into it first anymore.`,
   daysWontCarry: (count: number) =>
@@ -3214,16 +3263,24 @@ export const CONVERT_WORDS = {
     names.length === 1
       ? `${names[0]}'s extra won't spill into it anymore.`
       : `The extra from ${formatList(names)} won't spill into it anymore.`,
-  toGoalSummary: (name: string, amount: string | null) =>
-    `Made ${name} a goal${amount === null ? '' : `, ${amount} moved across`}.`,
-  toEnvelopeSummary: (name: string, amount: string | null) =>
-    `Made ${name} an envelope${amount === null ? '' : `, ${amount} moved across`}.`,
-  undoSummary: (name: string, was: 'envelope' | 'goal') =>
-    `Undid making ${name} ${was === 'envelope' ? 'a goal' : 'an envelope'}. It is ${was === 'envelope' ? 'an envelope' : 'a goal'} again.`,
-  nowGoal: (name: string) => `${name} is now a goal`,
-  nowEnvelope: (name: string) => `${name} is now an envelope`,
-  undoneGoal: (name: string) => `${name} is an envelope again`,
-  undoneEnvelope: (name: string) => `${name} is a goal again`,
+  summary: (
+    name: string,
+    to: 'envelope' | 'goal' | 'bill' | 'horizon',
+    amount: string | null,
+  ): string =>
+    `Made ${name} ${CONVERT_WORDS.kinds[to]}${amount === null ? '' : `, ${amount} moved across`}.`,
+  undoSummary: (
+    name: string,
+    from: 'envelope' | 'goal' | 'bill' | 'horizon',
+    to: 'envelope' | 'goal' | 'bill' | 'horizon',
+  ): string =>
+    `Undid making ${name} ${CONVERT_WORDS.kinds[to]}. It is ${CONVERT_WORDS.kinds[from]} again.`,
+  now: (name: string, to: 'envelope' | 'goal' | 'bill' | 'horizon'): string =>
+    `${name} is now ${CONVERT_WORDS.kinds[to]}`,
+  undone: (
+    name: string,
+    from: 'envelope' | 'goal' | 'bill' | 'horizon',
+  ): string => `${name} is ${CONVERT_WORDS.kinds[from]} again`,
   undo: 'Undo',
   undoFailed: 'That was not undone.',
   undoShort: (name: string) =>
@@ -3549,6 +3606,8 @@ export const ITEM_TILE_WORDS = {
   moreFor: 'what it is for',
   moreToGoal: 'making it a goal',
   moreToEnvelope: 'making it an envelope',
+  moreToBill: 'making it a bill',
+  moreToEvent: 'making it an event',
   morePin: 'pin',
   moreForget: 'what it learned',
   moreStop: 'ending it',
@@ -3585,6 +3644,21 @@ export const ITEM_SHEET_R2_WORDS = {
   checkSub: 'Try an amount first. Nothing changes.',
   paidFromFreeText: (amount: string) => `${amount} comes out of Free to Spend`,
   stopsAt: (amount: string) => `Stops filling at ${amount}`,
+  fullStopsAt: (amount: string) => `Full · stops at ${amount}`,
+  fullAt: (amount: string) => `Full\u00a0at\u00a0${amount}`,
+  fullHelp: (held: string, limit: string) =>
+    `Full: it holds ${held} and stops at ${limit}, so nothing goes in until spending brings it under.`,
+  removeLimit: 'Remove limit',
+  removeLimitSub: 'Money starts going in again',
+  removeLimitTitle: (amount: string) => `Remove the ${amount} limit?`,
+  removeLimitMessage: 'Money starts going in again from the next income day.',
+  removeLimitSummary: (name: string, amount: string) =>
+    `Removed the ${amount} limit on ${name}`,
+  limitRemoved: (name: string) => `Removed the limit on ${name}`,
+  limitBackSummary: (name: string, amount: string) =>
+    `Put back the ${amount} limit on ${name}`,
+  limitBackFailed: 'Could not put the limit back. Set it again in Edit.',
+  removeLimitFailed: 'Could not remove the limit. Try again.',
   setDueDate: 'Set the due date',
   eachTime: 'Each time',
   balance: 'Balance',
@@ -5915,6 +5989,8 @@ export const RULE_WORDS = {
   changeRemoved: (sentence: string) => `Rule removed: ${sentence}.`,
   homeHeading: 'Needs a new envelope',
   goalNow: (name: string) => `${name} is a goal now, so this rule is paused`,
+  billNow: (name: string) => `${name} is a bill now, so this rule is paused`,
+  eventNow: (name: string) => `${name} is an event now, so this rule is paused`,
   pausedRestart: 'Pick an envelope and save to start it again.',
   landingTitle: (count: number) =>
     count === 1

@@ -232,6 +232,7 @@ function RuleSheet({
     ...envelopes.map(({ item }) => ({
       value: item.id,
       label: looks.get(item.id)?.name ?? '',
+      emoji: looks.get(item.id)?.emoji ?? undefined,
     })),
   ];
   const nameOf = (envelopeId: string) =>

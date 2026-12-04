@@ -178,6 +178,25 @@ function SettingsScreen({ onClose }: SettingsScreenProps) {
   const links = useAppSelector((state) => state.runway.links);
   const unfinished = links.filter(isUnfinishedLink);
   const finished = links.filter((link) => !isUnfinishedLink(link));
+  const hasLogoByName = useAppSelector((state) => {
+    const hasNoLink = (linkId: string | null) =>
+      linkId === null ||
+      !state.runway.links.some((link) => link.id === linkId);
+    return (
+      state.runway.accounts.some(
+        (account) =>
+          account.archivedAt === null &&
+          hasNoLink(account.linkId) &&
+          isStandInLogo(null, account.institution),
+      ) ||
+      state.runway.cards.some(
+        (card) =>
+          card.archivedAt === null &&
+          hasNoLink(card.linkId) &&
+          isStandInLogo(null, card.issuer),
+      )
+    );
+  });
   const describeBankRow = (link: OpenLink) => {
     const since = formatTimeAgo(link.lastSyncAt ?? link.createdAt, now, true);
     if (link.status === 'revoked') {
@@ -275,6 +294,7 @@ function SettingsScreen({ onClose }: SettingsScreenProps) {
                   icon={
                     <BankLogo
                       link={link}
+                      name={link.institutionName}
                       className='border-border size-10 rounded-full border bg-white object-contain p-1.5'
                       fallback={<Landmark />}
                     />
@@ -292,9 +312,11 @@ function SettingsScreen({ onClose }: SettingsScreenProps) {
                 onOpen={() => setLinking({ resume: null, addTo: null })}
               />
             </div>
-            {hasBrandLogos() && finished.some(isStandInLogo) && (
-              <LogoCredit subject='Some bank logos' className='px-1' />
-            )}
+            {hasBrandLogos() &&
+              (hasLogoByName ||
+                finished.some((link) =>
+                  isStandInLogo(link, link.institutionName),
+                )) && <LogoCredit subject='Some bank logos' className='px-1' />}
           </ActionSection>
         )}
         {canEmail && (
@@ -368,6 +390,9 @@ function SettingsScreen({ onClose }: SettingsScreenProps) {
             onOpen={() => openSettingsView('delete')}
           />
         </ActionSection>
+        {!canLink && hasBrandLogos() && hasLogoByName && (
+          <LogoCredit subject='Some bank logos' className='px-1' />
+        )}
         <GatesClosedNote appId='runway' />
       </div>
       {openBankId && (
