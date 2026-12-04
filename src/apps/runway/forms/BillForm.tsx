@@ -144,7 +144,9 @@ import {
   type AmountDraft,
 } from '@apps/runway/utils/rangeInput';
 import { getCardName } from '@apps/runway/utils/cardText';
-import { describeAccountLine } from '@apps/runway/utils/accountText';
+import { Landmark } from 'lucide-react';
+import { BankChoiceList } from '@apps/runway/components/AccountPicker';
+import { toAccountChoice, toCardChoice } from '@apps/runway/utils/accountText';
 import {
   getPullAccounts,
   keepPullAccountId,
@@ -1578,42 +1580,50 @@ function BillFormBody({
             render: ({ moveOn }: QuestionControls) => (
               <div className='space-y-4'>
                 {(shownCards.length > 0 || shownAccounts.length > 0) && (
-                  <div className='[&_button]:min-h-10!'>
-                    <PillGroup
-                      label={BILL_PAY_WORDS.label}
-                      options={[
-                        { value: NO_PAY_WAY_VALUE, label: noPayWayLabel },
-                        ...shownCards.map((card) => ({
-                          value: card.id,
-                          label: getCardName(card, allCards),
-                          detail: BILL_PAY_WORDS.cardDetail,
-                        })),
-                        ...shownAccounts.map((account) => ({
-                          value: account.id,
-                          label: account.name,
-                          detail: describeAccountLine(account),
-                        })),
-                      ]}
-                      value={payWay}
-                      onChange={(value) => {
-                        const isCard = shownCards.some(
-                          (card) => card.id === value,
-                        );
-                        const isAccount = shownAccounts.some(
-                          (account) => account.id === value,
-                        );
-                        set({
-                          ...(isTracking
-                            ? { paidByCardId: isCard ? value : null }
-                            : {}),
-                          ...(shownAccounts.length > 0
-                            ? { accountId: isAccount ? value : null }
-                            : {}),
-                        });
-                        if (!isTracking) moveOn();
-                      }}
-                    />
-                  </div>
+                  <BankChoiceList
+                    label={BILL_PAY_WORDS.label}
+                    choices={[
+                      {
+                        id: NO_PAY_WAY_VALUE,
+                        name: noPayWayLabel,
+                        line: null,
+                        bank: null,
+                        icon:
+                          shownAccounts.length > 0 ? undefined : <Landmark />,
+                      },
+                      ...shownCards.map((card) =>
+                        toCardChoice(
+                          card,
+                          getCardName(card, allCards),
+                          card.lastFour
+                            ? ACCOUNT_WORDS.withLastFour(
+                                BILL_PAY_WORDS.cardDetail,
+                                card.lastFour,
+                              )
+                            : BILL_PAY_WORDS.cardDetail,
+                        ),
+                      ),
+                      ...shownAccounts.map(toAccountChoice),
+                    ]}
+                    value={payWay}
+                    onChange={(value) => {
+                      const isCard = shownCards.some(
+                        (card) => card.id === value,
+                      );
+                      const isAccount = shownAccounts.some(
+                        (account) => account.id === value,
+                      );
+                      set({
+                        ...(isTracking
+                          ? { paidByCardId: isCard ? value : null }
+                          : {}),
+                        ...(shownAccounts.length > 0
+                          ? { accountId: isAccount ? value : null }
+                          : {}),
+                      });
+                      if (!isTracking) moveOn();
+                    }}
+                  />
                 )}
                 {isTracking && (
                   <div className='flex items-start justify-between gap-3'>

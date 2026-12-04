@@ -8,6 +8,7 @@ import DateInput from '@/components/DateInput';
 import FormSheet from '@/components/FormSheet';
 import ModalFooterActions from '@/components/ModalFooterActions';
 import { PillGroup } from '@/components/PillGroup';
+import AccountPicker from '@apps/runway/components/AccountPicker';
 import DraftRestoredNotice from '@/components/DraftRestoredNotice';
 import QuestionFlow from '@/components/QuestionFlow';
 import RevealChip from '@/components/RevealChip';
@@ -61,10 +62,7 @@ import {
   keepPullAccountId,
 } from '@apps/runway/engine/accounts';
 import LastFourField from '@apps/runway/forms/LastFourField';
-import {
-  describeAccountLine,
-  isLastFour,
-} from '@apps/runway/utils/accountText';
+import { isLastFour } from '@apps/runway/utils/accountText';
 import {
   createCard,
   newCardId,
@@ -628,16 +626,13 @@ function CardFormBody({
             isAnswered: true,
             isPreAnswered: true,
             render: ({ moveOn }: QuestionControls) => (
-              <PillGroup
+              <AccountPicker
                 label={CARD_WORDS.payFromLabel}
-                options={[
-                  { value: NO_ACCOUNT_VALUE, label: CARD_WORDS.payFromNone },
-                  ...pullAccounts.map((account) => ({
-                    value: account.id,
-                    label: account.name,
-                    detail: describeAccountLine(account),
-                  })),
-                ]}
+                accounts={pullAccounts}
+                none={{
+                  value: NO_ACCOUNT_VALUE,
+                  label: CARD_WORDS.payFromNone,
+                }}
                 value={payFromAccountId ?? NO_ACCOUNT_VALUE}
                 onChange={(value) => {
                   set({
