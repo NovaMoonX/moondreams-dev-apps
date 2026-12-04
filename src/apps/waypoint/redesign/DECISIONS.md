@@ -103,7 +103,7 @@
 
 ## Product decisions
 
-- 18 light calls accepted as written, including: recommendation order (overlap, empty day, spot to decide, tight gap, missing meal, empty travel day, free stretch); up to 2 unvoted ideas per group on Overview, own ideas count as handled; welcome card ends on the second "Not now", "Not sure yet" counts; close-out asks Admins, named payer, author, batches from 4; total vs per person is its own never-preselected step (stay/rental = one price); "Paid yet?" step replaces "Add and mark paid"; redesigned expense forms ship to everyone (ungated); flight leg buffer 90 min before, 30 after.
+- 18 light calls accepted as written, including: recommendation order (overlap, empty day, spot to decide, tight gap, missing meal, empty travel day, free stretch); up to 2 unvoted ideas per group on Overview, own ideas count as handled; welcome card ends on the second "Not now", "Not sure yet" counts; close-out asks Admins, the batch's payer, author, batches from 4 (the payer part since replaced: see Dec 4, answers written in); total vs per person is its own never-preselected step (stay/rental = one price); "Paid yet?" step replaces "Add and mark paid"; redesigned expense forms ship to everyone (ungated); flight leg buffer 90 min before, 30 after.
 - N.1 dates: design's "Still deciding / These are set" pills win over product's switch (owner saw and did not object). N.2: product's two-"Not now" rule wins; design draws it.
 - I.9 shows no Read button on vrbo.com (off until terms are read).
 - OPEN for the owner (money, hard to reverse): who may change a several-payer expense (rec: any payer, others told); how dues are shared with two payers (rec: proportional to what each paid beyond their share); shared <-> personal conversion (rec: allow, guarded, author only, Expected with no payments or marks).
@@ -168,3 +168,30 @@
 - Ideas to a plan: signs only ask the Admin (21 days out, or ideas with half the votes >= trip days; both wait for set dates); phase flips on Start planning, 3 events/pencilled spots, or trip start; planning-started (who, when) stored on the trip; one push if an idea was added.
 - Date strip: warning dot inside the pill after the date; nav: 8px corner badge on the tab icon.
 - Wallet: one wallet-neutral field set; Waypoint primary background; no image; never money, codes, to-dos, join code; Apple pass sharing off.
+
+## Dec 4: answers written in after a last check of the plan
+
+- Expected expenses keep no payer (`payerUid` null until paid), with no new field. Settle what closed has three sections: "Who paid these?" (exact amounts, payer asked), "What did these cost?" (estimates, amount and payer side by side) and "Just yours". The batch payer starts unset ("Pick who paid": each member or "Each paid their own"); "Mark N paid" counts only rows with a payer, and the rest stay closed. The close-out push and Needs you row go to Admins and the expense's creator. (Other option: a "Who'll pay?" field on expected expenses.)
+- Every amount box in Settle what closed and Mark paid names its basis from the expense ("each" or "total"), and the write keeps it.
+- A closed expense with an unreturned early payment is never in a batch; its row opens its own Mark paid sheet.
+- Mark as unpaid at or after the close instant writes `reopenedAt: now`.
+- The trip rule checks `planningStartedBy` only when the planning keys change, so a second Admin can edit the trip after planning starts.
+- Start planning saves in a transaction that skips ideas already converted or deleted and names them in its toast.
+- Planning with zero events shows every day as "nothing yet" with the empty-day recommendation; History's undo of the Start planning batch removes its events and leaves the phase, and "Back to collecting ideas" is the way back.
+- The phase is planning while planning was started, the plan has 3 or more events or pencilled spots right now, or the trip has started; a hand-built plan that drops under 3 returns to ideating.
+- Removing a pencilled spot clears the "added" mark on the ideas behind its options; the Start planning batch tags those options.
+- Issue 118 needs Issue 70.
+- Every save path, old forms included, writes the new shapes; outside the gate, Group and Stack make outings and Suggest a change makes another option, so nobody loses a function.
+- Issue 79 adds an ungated "Your travel" in the trip menu and a slim arrivals row on today's Timeline.
+- The Wallet card shows a travel time only from minutes the person typed or a booked leg, else the place alone; no Routes call for it.
+- "Before you head out" has no empty row; any urgent line makes it warning and keeps its warning ink after the step down; "For tomorrow" shows from 8 PM only once nothing is left today.
+- Private to-dos never link to an event, so none shows on the route, in "Before you head out" or in an event's details; "Add a to-do" in an event's details is for Admins and Editors only. (Other option: let a private to-do link to an event.)
+- An event's details read: title with its meta, the viewer's open to-dos, the large photo, the time row.
+- The to-do block leads, and takes the attention tone, only when the viewer has an open to-do due before the event; others' show in it in neutral ink, and a to-do due on a day is listed but never makes it lead.
+- "Not yet" hides the Start planning card until a new sign appears, with no timer; the "Start planning" row is always there.
+- The votes sign counts joined members who can vote (invitations left out); an idea needs votes from half of them, at most 5.
+- The planning-started push counts ideas, not events, and names a pencilled spot's choices ("Dinner on Thu: Pizzeria Bianco or Tacos Chiwas").
+- Outside the gate, that push opens the Timeline on the first day with something placed.
+- The viewer's own closed personal expenses are a last section, "Just yours", amount only, counted in their own number.
+- The Wallet offer row leaves once the person has added the card for that trip, or after Not now; "Add to Wallet" stays in the trip menu.
+- Wallet lock-screen messages are their own budget of 3 a day per card, outside the push budget; no Google limit is claimed.

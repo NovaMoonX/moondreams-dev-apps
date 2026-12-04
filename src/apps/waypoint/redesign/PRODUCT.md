@@ -78,7 +78,7 @@ If its only effect is that a record holds more or looks different, it is cut or 
 | Pack for the weather | Keep | c | Folded into the one Packing row in Needs you, with the same sheet; attire adds a "For what you have on" reason. |
 | Checklist | Simplify | c | Step 2. |
 | Private to-dos | Keep | c | Nothing. |
-| Event to-dos and the booking question | Keep and grow (owner) | c | A to-do linked to an event is due before it, by default; it is pushed ahead of time, leads For you, shows on the event's stop as "2 to do" and in "Before you head out", and comes first in the event's details. |
+| Event to-dos and the booking question | Keep and grow (owner) | c | A to-do linked to an event is due before it, by default; it is pushed ahead of time, leads For you, shows on the event's stop as "2 to do" and in "Before you head out", and comes first in the event's details when the viewer has one open. |
 | Saving offers an expense and a to-do (`AddRelatedFlow`) | Keep | a | Never opens after a quick add. |
 | "No expense yet" tab, "No expense needed" | Keep | c | Design decides how the tab reads as a button. |
 | Arrive by | Keep | c | Nothing. |
@@ -211,7 +211,7 @@ Every owner note was run through the test. All but one pass; two pass only narro
 
 | Addition | Serves | Verdict |
 |---|---|---|
-| "Who paid these?" sets a payer per row, the batch pick as the default | a (a batch with two payers is one screen, not two passes) | Passes |
+| "Who paid these?" sets a payer per row, the batch pick (unset until chosen) as the default | a (a batch with two payers is one screen, not two passes) | Passes |
 | An estimate's row takes its amount and its payer together | a | Passes |
 | An event's to-dos above its time | c (the waiver is the first thing seen) | Passes |
 | "Before you head out" leads the live Overview until the day's first event starts | c (bring it, sign it, before leaving) | Passes |
@@ -244,12 +244,12 @@ Overview's second block follows the trip's phase, so the first screen stays with
 - **During the trip** (Day 1 until the end of the last day; from 6 PM the evening before Day 1 the block below reads "For tomorrow"): the live Overview (Step 2, "The live Overview"): "Before you head out" first until the viewer's first event of the day starts, now and next, the rest of today, then Needs you, Money and the weather, and the trip scrubber at the bottom.
 - **After the trip:** the photo ask, Money, the trip's cover card linking to the album.
 
-**When ideating becomes planning**(one rule, worked out on read from the trip, never by a job). Planning starts at the first of:
-1. **An Admin taps "Start planning"** (the "Time to plan?" card, or the quiet "Start planning" row at the end of the Ideas block, any time before the trip). This is the normal way: the Admin's call.
-2. **The plan holds 3 events or pencilled-in spots** (travel, stays and rentals not counted), the earlier rule, kept so a planner who simply starts adding by hand is never left looking at the ideating screen.
-3. **The trip starts** (Day 1): the live Overview takes over whatever the phase was.
+**When ideating becomes planning** (one rule, worked out on read from the trip, never by a job). The trip is planning while any of these holds:
+1. **An Admin tapped "Start planning"** (the "Time to plan?" card, or the quiet "Start planning" row at the end of the Ideas block, any time before the trip). This is the normal way: the Admin's call, kept on the trip.
+2. **The plan holds 3 events or pencilled-in spots right now** (travel, stays and rentals not counted), the earlier rule, kept so a planner who simply starts adding by hand is never left looking at the ideating screen.
+3. **The trip has started** (Day 1): the live Overview takes over whatever the phase was.
 
-The signs that only **ask** (they never flip the phase: a group must never see "planning" with nobody planning) are the date and the votes, in "From ideas to a plan". The phase only moves forward, with one exception: the Admin's tap can be taken back from its own toast, or from the trip so far's `⋯` "Back to collecting ideas" while the plan still holds fewer than 3 events or spots. The moment is kept on the trip (who started planning and when), so every member's Overview flips together and the trip so far can say "Alex started planning · Feb 21".
+The signs that only **ask** (they never flip the phase: a group must never see "planning" with nobody planning) are the date and the votes, in "From ideas to a plan". A hand-built plan that falls back under 3 (a delete, an undo) returns to ideating unless planning was started. The Admin's tap can be taken back from its own toast, or from the trip so far's `⋯` "Back to collecting ideas" while the plan holds fewer than 3 events or spots. The moment is kept on the trip (who started planning and when), so every member's Overview flips together and the trip so far can say "Alex started planning · Feb 21". Planning started with nothing on the plan shows the trip so far with every day "nothing yet" and its empty-day recommendation ("Thu is empty: start there").
 
 The doors row (Bookings, Checklist, Ideas, Members, Album) sits at the bottom in every phase. The Album door shows once a link is set, and always for people who can set one (it opens the album sheet on its link field).
 
@@ -276,7 +276,9 @@ Two switches in `FEATURE_GATES` (ids `easier-planning`, `wallet-card`, read per 
 
 The third, **Plan with me** (`plan-with-me`), belongs to the held AI planning help and is not created until the hold lifts (see "On hold").
 
-**A gate decides which screens and planning controls a person gets, never what data exists or who can see it.** Anything someone inside a gate creates shows to everyone on the trip in today's read views: an outing as its stops, an arrival as a slim travel row, an Other option under its event, a pencilled-in spot as an event titled "Dinner (to decide)", a stay idea as an idea with its link, a trip tag on My Trips, an event's several links as its website and booking link. Server lookups check the gate on the server. Running for everyone once their step ships: entering your own travel (only the flight lookup is gated), "I'm in", the trip tags' share with Helm (data, not a screen), the push for a to-do due before an event (a push, not a screen), and the close-out of expected expenses (step 1: it changes the totals everyone sees, so it can't follow a screen gate; it is drawn in today's Expenses screen). Step 1 fixes have no gate, and the earlier money work joins them (Step 1, "Paying, and the expense forms"): personal estimates change what everyone's totals say, and two expense forms kept side by side behind a gate would drift, so the redesigned forms ship to everyone.The phase change from "Start planning" is data (a moment on the trip), so a member outside the Easier planning gate sees today's Overview unchanged; the ideas placed show to them as ordinary events.
+**A gate decides which screens and planning controls a person gets, never what data exists or who can see it.** Anything someone inside a gate creates shows to everyone on the trip in today's read views: an outing as its stops, an arrival as a slim travel row, an Other option under its event, a pencilled-in spot as an event titled "Dinner (to decide)", a stay idea as an idea with its link, a trip tag on My Trips, an event's several links as its website and booking link. Server lookups check the gate on the server. Running for everyone once their step ships: entering your own travel (only the flight lookup is gated), "I'm in", the trip tags' share with Helm (data, not a screen), the push for a to-do due before an event (a push, not a screen), and the close-out of expected expenses (step 1: it changes the totals everyone sees, so it can't follow a screen gate; it is drawn in today's Expenses screen). Step 1 fixes have no gate, and the earlier money work joins them (Step 1, "Paying, and the expense forms"): personal estimates change what everyone's totals say, and two expense forms kept side by side behind a gate would drift, so the redesigned forms ship to everyone. The phase change from "Start planning" is data (a moment on the trip), so a member outside the Easier planning gate sees today's Overview unchanged; the ideas placed show to them as ordinary events, and the push opens their Timeline on the first day with something placed.
+
+**Nobody outside the gate loses anything.** Today's forms keep working outside the gate and save into the new shapes, so what they write reads right inside it: editing an event's link edits its first link and keeps the rest; picking a place for a pencilled-in spot decides it; setting a time on a part-of-day event replaces the part of day. Today's Group, Stack and Suggest a change stay for them too: a group or a stack they make is an outing, and a suggestion is an Other option. Entering your own travel is open to everyone ("Your travel" in the trip menu, and a slim arrivals row on today's Timeline), so the Wallet card can carry anyone's way there and home.
 
 ---
 
@@ -321,7 +323,7 @@ No gate. Serves the planner (a, c) and everyone who reads the totals (b).
 - **The morning push** (step 2 ships the line; the push exists): the Admins' 8 AM push the morning after adds one line, "Closed 2 expected expenses from yesterday: enter what they cost", inside the push they already get, so it costs no extra push.
 - **"No expense yet"** does not come back on the linked event: a closed expense still exists and is still linked.
 
-**Early payments.** A closed expense keeps any early payment made toward it, held by the person it was sent to, exactly as while it was expected. Its row says "Jordan paid you $40 early", and the Dues summary's notice for the recipient reads "ATV tour was closed with $40 Jordan paid you early. Enter what it cost, or send it back."
+**Early payments.** A closed expense keeps any early payment made toward it, held by the person it was sent to, exactly as while it was expected; until it is returned, the expense is answered from its own Mark paid sheet, never in a batch. Its row says "Jordan paid you $40 early", and the Dues summary's notice for the recipient reads "ATV tour was closed with $40 Jordan paid you early. Enter what it cost, or send it back."
 
 **Zero / one / many.** Zero closed: no fold, no row. One: "1 closed · Show" in its day and the Needs you row names it ("What did Cubs tickets cost?"). Many: one fold at the end, "Closed · 6"; the scale trip's 150 expenses close in one pass with one push line.
 
@@ -330,7 +332,7 @@ No gate. Serves the planner (a, c) and everyone who reads the totals (b).
 
 **The real input.** A normal trip closes a handful (Phoenix: Cubs tickets on Sun Mar 14). A long or big trip closes many at once: a 10-day trip with 30 expected expenses closes 3 a day and about 12 by the end; the scale trip ("Big Group Reunion", 150 expenses, half of them estimates) closes about 75 by the last day. Answering 75 one sheet at a time is the bug (`docs/conventions/product.md` "Every list that piles up has its bulk end"). Most of them fall into a few shapes that can each be answered in one tap.
 
-**Who is asked.** Not every Editor (on the scale trip that is a hundred people nagged about the same 75 rows). The Money row and the push line go to: the Admins; the expense's **named payer** when an expected expense has one (the person it was set to be paid by); and its author. Everyone else who may change it (`canChangeExpense`) still sees the Closed fold in Expenses and can act there, unasked. Each person's row counts only what they are asked about ("What did 4 expenses cost?").
+**Who is asked.** Not every Editor (on the scale trip that is a hundred people nagged about the same 75 rows). The Money row and the push line go to: the Admins, and the expense's creator. An expected expense has no payer until it is paid, so nobody is asked as "its payer". Everyone else who may change it (`canChangeExpense`) still sees the Closed fold in Expenses and can act there, unasked. Each person's row counts only what they are asked about, plus their own closed personal expenses ("What did 4 expenses cost?").
 
 **Where it opens.** Up to 3 closed: the card and rows as above, each opening its own two offers. **From 4:** the card reads "What did 12 expenses cost?" · "Expected $1,840 · not counted now" with one button, **"Go through them"**, which opens **"Settle what closed"** (a page-sized `Subview`): the title, the line "These days have passed. Answer what you can; anything you leave stays closed and out of the totals.", progress ("8 of 12 answered"), then the batches below, each a section that disappears once answered. The scale trip's 75 open the same screen, each section's list mounted lazily, with a search from 8.
 
@@ -338,21 +340,23 @@ No gate. Serves the planner (a, c) and everyone who reads the totals (b).
 
 | # | Batch | What it holds | Answered in one go by | Copy |
 |---|---|---|---|---|
-| 1 | **Cost what you expected** | Exact amounts (not ranges) whose payer is known (a named payer, or "each paid their own") | **"Mark all 7 paid as expected"**: each becomes Paid at its own amount, by its own payer. Untick any row first to leave it out; a row's payer can be changed in the row, as in batch 2 | "7 cost exactly what you expected? · $1,140" · rows "Cubs tickets · $232 · Theo" |
-| 2 | **Who paid these?** | Exact amounts with no payer named | All rows ticked to start. The people pills at the top set **the batch's payer** (preset to the viewer), which every row takes; **any row can take a different one**: its payer shows at the row's end ("Theo") and a tap opens the same pills for that row only, so a row set this way keeps its own payer when the batch pick changes. One button saves them all, saying how they split: **"Mark 5 paid · 3 by Theo, 1 by Sam, 1 each their own"** | "Who paid these 5?" |
-| 3 | **What did these come to?** | Estimates (ranges) | **Each row holds both answers side by side:** the amount box, the range as its hint ("$120–$180"), and its payer (the named payer when it has one, else the batch's payer, preset to the viewer; a tap changes it for that row). The number keyboard's Next moves down the list. **"Save 4"** saves those with an amount, each by its own payer, and leaves the rest | "4 were estimates. What did each come to, and who paid?" |
+| 1 | **Who paid these?** | Exact amounts (not ranges); an expected expense never has a payer yet | All rows ticked to start, each showing its amount with its basis ("$164 total", "$40 each"). The pills at the top set **the batch's payer**, which **starts unset** ("Pick who paid": each member, "Each paid their own"); a row has no payer until the batch pick or its own chip sets one. Its payer shows at the row's end ("Theo", or "Pick" while unset) and a tap opens the same pills for that row only, so a row set this way keeps its own payer when the batch pick changes. One button saves the rows that have a payer, saying how they split: **"Mark 5 paid · 3 by Theo, 1 by Sam, 1 each their own"**; a row with no payer stays closed | "Who paid these 5?" |
+| 2 | **What did these cost?** | Estimates (ranges) | **Each row holds both answers side by side:** the amount box, labelled "each" or "total" from the expense, the range as its hint ("$120–$180"), and its payer chip (the batch's payer once picked, else "Pick"; a tap changes it for that row). The number keyboard's Next moves down the list. **"Save 4"** saves the rows with both an amount and a payer, each by its own payer, and leaves the rest closed | "4 were estimates. What did each cost, and who paid?" |
+| 3 | **Just yours** | The viewer's own closed personal expenses (nobody else sees them) | The amount box alone, with the range as its hint when it was one; no payer, since a personal expense is the person's own. **"Save 2"** saves those with an amount | "Just yours · 2" |
 | 4 | **Still coming** | Anything the person ticks from any batch | Select rows → **"Put back 2"** (Expected again, counted again) | — |
 | 5 | **Didn't happen** | Anything the person ticks | Select rows → **"Delete 2"**, one confirm naming them ("Delete Kayak rental and Spa day? Nobody owes anything for them.") with Undo in the toast | — |
 
 **One payer per expense** (several payers are on hold): each row is paid by one person, or "Each paid their own". A bill two people split is entered as one payer and settled between them outside the app, as today.
 
-Batches 4 and 5 are actions on a selection (the select mode of `useSelection`, a pinned `SelectionBar` with Put back and Delete), available in every section, not sections of their own. A row whose payer is someone else and which has early payments is never in batch 1: it opens its own sheet (its early payments need a look).
+**The basis is always named.** Every amount, shown or typed, in Settle what closed and in Mark paid says whether it is each person's share ("each", an expense priced per person) or the whole bill ("total"), and saving keeps the expense's own basis: $40 each for a tour priced per person is saved as $40 each, never as a $40 total.
+
+Batches 4 and 5 are actions on a selection (the select mode of `useSelection`, a pinned `SelectionBar` with Put back and Delete), available in every section, not sections of their own. A closed expense with an early payment not yet returned is never in a batch: its row opens its own Mark paid sheet, with the early-payment warning that sheet already shows.
 
 **Ending it.** At the bottom: **"Leave the rest closed"** · "They stay out of the totals. You can still enter them from Expenses." It ends the Money row and the card for this person until something new closes. A closed expense is an honest resting state, so leaving it is never a failure.
 
-**The push at scale.** One line in the Admins' morning push, whatever the number ("Closed 14 expected expenses from yesterday: enter what they cost"); a named payer gets the same line for theirs ("2 of yours closed yesterday: what did they cost?"). Never one push per expense.
+**The push at scale.** One line in the Admins' morning push, whatever the number ("Closed 14 expected expenses from yesterday: enter what they cost"); the creator of an expense that closed, when not an Admin, gets the same line for theirs ("2 you added closed yesterday: what did they cost?"). Never one push per expense.
 
-**Zero / one / many.** Zero: nothing. 1 to 3: the card and the rows. 4 to 30 (a batch 2 with two payers is answered in one pass, the second payer set on its row): "Go through them", usually batches 1 and 3 with a few rows each. 150 (75 closed): the same screen; batch 1 typically holds most exact ones in one tap, batch 3 the estimates, and "Leave the rest closed" ends it.
+**Zero / one / many.** Zero: nothing. 1 to 3: the card and the rows. 4 to 30 (a batch 1 with two payers is answered in one pass, the second payer set on its row): "Go through them", usually batches 1 and 2 with a few rows each. 150 (75 closed): the same screen; batch 1 holds the exact ones, answered with one payer pick and one tap, batch 2 the estimates, and "Leave the rest closed" ends it.
 
 ---
 
@@ -367,6 +371,7 @@ No gate (see "Who sees the redesign"). Serves the planner (a), Sam (b, c) and wh
 Today's one-payer `MarkExpensePaidModal`, restyled, with one addition: an estimate asks its amount first. It is also what "Enter what it really cost" opens.
 - Title "Who paid for Dinner at Pizzeria Bianco?"; meta "$300 · split among 5".
 - An estimate first asks **"What did it come to?"**: one money field, "You expected $250–$350" as its hint.
+- The amount box, here and for a closed exact expense, names its basis from the expense: "each" for one priced per person, "total" otherwise; saving keeps that basis.
 - **"Who paid?"** as pills: "I paid it" (preselected), the other members, "Each paid their own".
 - When the payer is someone else, the line under it stays ("Once it's marked paid by Alex, only Alex can change or delete it").
 - Early payments are said in the sheet before saving, as today ("If Sam isn't who paid, they'll still owe it back").
@@ -558,7 +563,7 @@ The top of Overview, before and during the trip, for every member. It lists only
 5. **Packing, as one row**, never a row per item. "Pack 4 things" with what they are in its meta, cut to one line: "Sunscreen, swim trunks, a headlamp, hiking boots". It counts your open Packing to-dos (assigned to you, Anyone, Everyone, or private, with no event; a packing to-do due before an event is a row 2 item, "Bring a headlamp · Before Camelback hike") and folds in the weather and attire suggestions not yet decided: with both, the meta ends "· 3 ideas for sun"; with suggestions only, the row reads "Pack for sun and 84°" · "3 ideas". Tap opens the checklist on Packing (Mine) with the suggestions at its top (today's sheet). Zero of both: no row.
 6. Votes waiting on you: "Other options for Dinner Sat" while an option is open on an event you're in; "2 stays to vote on" while the planner has shortlisted stays for nights that have no booked stay (any time before the trip, since stays are booked early); and, only in the 14 days before the trip, "3 ideas to vote on". Tap opens the event, the stay comparison or Ideas.
 7. The shared album (see The shared album): "Set up a shared album" for those who can set it, before the trip; "Add today's photos" each live evening; "Add your photos" after.
-8. The Wallet card offer (step 6), from three days before the trip, with Not now.
+8. The Wallet card offer (step 6), from three days before the trip, with Not now; gone for that trip once the card is added or after Not now.
 
 (row 9, "What are you up for?", is on hold with Plan with me.)
 
@@ -602,7 +607,7 @@ One way to remind, per person: "Remind Jordan" in the Waiting on person sheet, i
 
 The owner had to nag the group chat about waivers. A to-do due before an event, not yet done, reaches its people without anyone sending a Remind:
 
-- **Its people:** the people it is assigned to; for Anyone or Everyone, the people on the event; a private to-do, its owner.
+- **Its people:** the people it is assigned to; for Anyone or Everyone, the people on the event. A private to-do never links to an event, so it is never one of these.
 - **In the morning push, from three days before the event:** each 8 AM morning push those days (it already folds to-dos due that day) adds the line, "Before ATV tour on Sat: Sign the ATV waiver". No extra push; several fold into "2 things to do before Sat's events".
 - **One push of its own, the evening before, at 6 PM trip time**, only if still open: "Sign the ATV waiver before ATV tour tomorrow, 7:45 AM" (opens the to-do). Several for one person fold into one ("2 things to do before tomorrow's events"). Through `sendBudgetedPush`, so quiet hours and the three-a-day cap hold; a person already at three that day gets it inside the next morning push instead. An event before 8 AM is the reason this push is in the evening.
 - **Never** after the event has started, and never for a to-do that is done.
@@ -696,18 +701,18 @@ A short block of what not to forget before leaving for the next thing, each line
 
 **Why it matters, and how much weight it gets**(owner: "Before you head out is important; its UI must show that"). It is the one block on the live Overview that changes what someone does in the next hour, and the only one with no second chance: once the person has left the stay, a jacket, a waiver or a change of clothes can't be fixed. Now and next can wait (it's on the route, the Wallet card and the push); this can't. So:
 - **When it shows.** During the trip, whenever it has at least one line; from 6 PM the evening before Day 1, as "For tomorrow". Never drawn empty.
-- **Where it sits.** **Above now and next, as the first block under the title,** from the start of the day until the viewer's first event of the day starts (the morning, at the stay, is when the jacket goes in the bag). Once that event starts it moves below now and next: the person is out, and what's left is mostly for the next leg. In the evening, "For tomorrow" sits under now and next ("Nothing else today"), unless it holds an urgent line, which brings it back to the top.
+- **Where it sits.** **Above now and next, as the first block under the title,** from the start of the day until the viewer's first event of the day starts (the morning, at the stay, is when the jacket goes in the bag). Once that event starts it moves below now and next: the person is out, and what's left is mostly for the next leg. An urgent line keeps its warning tone there; only the block around it goes quiet. In the evening, "For tomorrow" sits under now and next ("Nothing else today"), unless it holds an urgent line, which brings it back to the top.
 - **What makes a line urgent.** A line is **urgent** when missing it costs the person the event or can't be fixed later: (1) an open to-do due before an event (a waiver, tickets to print); (2) "You won't be back at the stay" (line 2), since there is no stop to fix it; (3) a storm. Rain, cold, heat and attire when they will pass the stay are **ordinary**. Urgent lines come first, carry the warning tone with their icon, and give the block's heading the attention tone (rule "what leads to a warning carries the warning"); with only ordinary lines the block is still a distinct, tinted block above now and next in the morning, never plain rows like the rest of today.
 - **Acting from it.** A to-do line has its own box: ticking it there marks it done (Undo in the toast) and the line leaves, animated; its words open the to-do. Every other line opens what it names (table below).
 - **The count when folded.** "2 more" names how many of those are urgent ("2 more · 1 urgent").
 
-**What it covers.** From now until the end of the viewer's last event today. After that event ends (or from 8 PM when nothing is left), the block becomes **"For tomorrow"** and covers tomorrow from its first event to noon, so a 6:30 AM hike is warned about the night before. The evening before Day 1 (from 6 PM), "For tomorrow" covers Day 1.
+**What it covers.** From now until the end of the viewer's last event today. From 8 PM, once nothing is left today, the block becomes **"For tomorrow"** and covers tomorrow from its first event to noon, so a 6:30 AM hike is warned about the night before. The evening before Day 1 (from 6 PM), "For tomorrow" covers Day 1.
 
 **Which facts produce which line** (thresholds are the packing sheet's own, `utils/packingSuggestions.ts`, applied hour by hour instead of to the day):
 
 | # | Shown when | Line on screen | Tap opens |
 |---|---|---|---|
-| 1 | An open to-do of the viewer's (assigned to them, Anyone, Everyone or private) is due before an event they are in within the window | "Sign the ATV waiver · before ATV tour, 7:45 AM"; a Packing one, "Bring a headlamp · for Camelback hike" | The to-do |
+| 1 | An open to-do of the viewer's (assigned to them, Anyone or Everyone; a private to-do never links to an event) is due before an event they are in within the window | "Sign the ATV waiver · before ATV tour, 7:45 AM"; a Packing one, "Bring water · for Camelback hike" | The to-do |
 | 2 | The viewer won't pass the stay before an event that needs something (a line 1 packing to-do, line 3 or 4 weather, or line 5 attire for that event) | "You won't be back at Arcadia house before Dinner at Barrio Café: bring a smart casual change and a jacket" (one line gathering what that event needs, replacing those lines for it) | The event |
 | 3 | The chance of rain is 50% or more in an hour the viewer is at an event not marked indoor, or away from the stay between events; 30 to 49%, a possible shower; a thunderstorm code, storms | "Rain likely around 3 PM: bring an umbrella"; "A shower is possible around 3 PM: an umbrella won't hurt"; "Storms possible around 3 PM" | The day's weather sheet |
 | 4 | At a later event's hour it is 55°F or colder, or 15°F or more colder than now; or 85°F or hotter during an event not marked indoor | "Down to 52° by Dinner at Barrio Café: bring a jacket"; "92° at Desert Botanical Garden at 4 PM: bring water and sunscreen" | The event |
@@ -867,7 +872,7 @@ Travel uses the leg's mode (Step 5, Travel modes). Several lines show together, 
 
 **Replaces** the earlier "To do today" block for to-dos due before an event, which put a hike's to-dos at the top of the day, away from the hike.
 
-- **On the stop.** An event the viewer is in, with open to-dos of theirs due before it (assigned to them, Anyone, Everyone, or private), carries a small indicator beside its time line, in the attention tone so it stands out while scrolling: **"2 to do"**. A tap opens the event's details, where the to-dos come first (below). It leaves once they are done or the event has started.
+- **On the stop.** An event the viewer is in, with open to-dos of theirs due before it (assigned to them, Anyone or Everyone; a private to-do never links to an event, so none is ever counted here), carries a small indicator beside its time line, in the attention tone so it stands out while scrolling: **"2 to do"**. A tap opens the event's details, where the to-dos come first (below). It leaves once they are done or the event has started.
 - **One notice per day, at most, in the attention tone.** A day with such to-dos shows one line under the quick add field: "3 things still to do before today's events" (on another day, "before Sat's events"). An earlier draft drew it quiet and the owner found it too subtle: it carries the same attention tone as the stop's "2 to do" pill, at a lighter weight (a tinted line with its icon, never a banner), because it is what leads the person to them. A tap opens a sheet listing them grouped by event, each with its box and words that open it. The same holds wherever a row leads to something that needs the person: For you's due-before-event to-do (its due in warning ink within 24 hours), the trip so far's line for the recommended day, Members' "Waiting to join" door, and the Arrivals row when a flight is delayed.
 - **To-dos due that day with no event** keep the small "To do on Fri" block (at most three, then "2 more").
 - **States.** Zero: nothing drawn. One: "1 to do" on the stop and "1 thing still to do before today's events". Many: the count on each stop, one notice for the day.
@@ -877,9 +882,9 @@ Travel uses the leg's mode (Step 5, Travel modes). Several lines show together, 
 
 An event's details read in this order, so what someone must still do is the first thing under the title (owner: the to-dos move above the time):
 
-1. **The title**, as the sheet's heading (with the event's mark or photo as its small tile beside it).
-2. **To-dos**, when it has open ones, **first, above the time**: each open to-do with its box and who it is for ("Sign the ATV waiver · Jordan, Sam · by 7:45 AM"), then a quiet "Show done · 2"; "Add a to-do" at the end. It carries the attention tone when one is due within 24 hours, like For you's row. When every to-do is done, the section moves to the bottom and reads "To-dos · all 3 done"; with none, a quiet "Add a to-do" row sits at the bottom too.
-3. The time line with **Change time** (for those who may edit), and the large photo when it has one (design places it, never above the to-dos).
+1. **The title** with its meta (day, time, who), as the sheet's heading, with the event's mark beside it when the large photo isn't shown.
+2. **To-dos**, **first, above the time, only when the viewer has an open one due before the event** (assigned to them, Anyone or Everyone): each open to-do with its box and who it is for ("Sign the ATV waiver · Jordan, Sam · by 7:45 AM"), then a quiet "Show done · 2"; "Add a to-do" at the end. It carries the attention tone when one of the viewer's is due within 24 hours, like For you's row. Other people's open to-dos for the event sit inside the same block in neutral ink, never the attention tone. A to-do linked to the event but due on a day rather than before it ("Buy sunscreen · due Thu") is listed in the block too, but never makes it lead. When the viewer has none open, the block sits at the bottom instead: it lists the others' open ones and the day-due ones in neutral ink, reads "To-dos · all 3 done" when every one is done, and with none at all is a quiet "Add a to-do" row. "Add a to-do" shows only to those who may add a shared to-do (Admins and Editors); Commenters and Viewers never see it, since a Commenter's to-dos are private and a private one never links. A private to-do is never in this block: it never links to an event.
+3. The large photo, when it has one (never above the viewer's open to-dos; with none open, it is the hero at the top), then the time line with **Change time** (for those who may edit).
 4. The place (address, the travel from the stop before), hours with "From Google Maps", what to wear.
 5. Links (Step 5, Links).
 6. Other options.
@@ -969,7 +974,7 @@ Every row's sheet says plainly whether its change can be undone, and why not whe
 - **Inside.** The header (tap to rename), who's coming, the stops in order with or without a time, drive times between stops with a place (step 5), "Add a stop". Stops reorder by hold-and-drag in the sheet.
 - **Making one.** Quick add with a span and no place ("exploring downtown 1-5"); "Make an outing" in the selection bar; "Split into events" undoes it.
 - **Live.** "Exploring downtown · at the Library" on the Now pill; Navigate to the current or next stop with a place; reminders follow the outing's start.
-- **Old data.** A group of non-travel events reads as an outing; travel groups and stacks keep today's look; no new groups or stacks.
+- **Old data.** A group of non-travel events reads as an outing; travel groups and stacks keep today's look; no new groups or stacks (outside the gate, today's Group and Stack buttons make outings).
 
 ### Other options (replace "Suggest a change")
 
@@ -1081,11 +1086,11 @@ An idea that becomes an event or option is marked "On the plan" or "An option fo
 
 **What tells the group it's time.** Two signs, worked out on read. They only **ask the Admins**; they never change the phase on their own (decision: the Admin's call).
 1. **The date:** the trip starts within **21 days** ("Phoenix Weekend is 3 weeks away"). Three weeks is when tables and tickets start to need booking.
-2. **Enough votes:** at least **as many ideas as the trip has days** (food and activities; stays don't count) each have votes from **at least half the people on the trip** ("4 ideas have votes from most of you"). The group has said what it wants.
+2. **Enough votes:** at least **as many ideas as the trip has days** (food and activities; stays don't count) each have votes from **at least half the people who can vote** (joined members who can vote; invitations not yet accepted don't count), and never more than 5 votes are needed, so a big group isn't held back ("4 ideas have votes from most of you"). The group has said what it wants.
 
 Both wait for **the dates to be set**: while "These dates might change" is on, days can't be planned, so neither sign shows (the Admin can still start by hand).
 
-**Where the Admin sees it.** While ideating, for Admins only, a **"Time to plan?"** card leads the Ideas block on Overview (a card of something waiting on the person, so it carries its button): the sign's line (both when both: "3 weeks away · 4 ideas have votes from most of you"), the filled button **"Start planning"**, and a quiet **"Not yet"** ("We'll ask again in a week"), which hides it for 7 days. Without a sign, the Admin's call is always there: a quiet "Start planning" row at the end of the Ideas block, any time before the trip. Members never see either: they can't start it, and their Ideas block stays about voting.
+**Where the Admin sees it.** While ideating, for Admins only, a **"Time to plan?"** card leads the Ideas block on Overview (a card of something waiting on the person, so it carries its button): the sign's line (both when both: "3 weeks away · 4 ideas have votes from most of you"), the filled button **"Start planning"**, and a quiet **"Not yet"** ("We'll ask again when there's a new reason"), which hides it until a sign shows that wasn't showing when the Admin tapped it (on Feb 2 the votes sign; on Feb 18 the date sign brings it back). No timer. Whenever the card isn't showing (no sign yet, or after "Not yet"), the Admin's call is still there: a quiet "Start planning" row at the end of the Ideas block, any time before the trip. Members never see either: they can't start it, and their Ideas block stays about voting.
 
 **What the Admin taps: "Start planning"**, a page-sized screen (`Subview`) titled "Start planning", with one line: "The group's favourite ideas, a day at a time. Add what you like; the rest stay in Ideas." Then each trip day, under a `SectionDivider` ("Thu, Mar 11 · travel day"), with one muted line of what's already on it ("Alex and Sam land 3:40 PM · check-in 4:00 PM") and **at most two offered ideas**, each a row with its photo, title, votes and who suggested it, and:
 - **"Add to Thu"**, staged (the row ticks; nothing is written until the footer). A food idea is offered **as a meal** ("Thu · dinner · 7:00 PM", the trip's default meal time, a chip to change it); an idea that named a part of day keeps it ("Sat afternoon"); any other lands as "Not timed yet" on that day, as "Add to the plan" does today.
@@ -1099,15 +1104,17 @@ Both wait for **the dates to be set**: while "These dates might change" is on, d
 
 At the bottom, **"Still in Ideas · 3"**, each with "Add to a day". The footer says what it will do: **"Start planning"** (nothing ticked; it only starts the phase), or **"Start planning with 3 ideas"**.
 
+**Two Admins at once.** If someone else added one of the ticked ideas to the plan (or deleted it) while the screen was open, it is skipped, never added twice, and the toast names it ("Planning started · 2 ideas added · Tacos Chiwas was already on the plan · Undo").
+
 **What carries over.** Each added idea becomes an event with the idea's title, place, links, photo and note, on its day (as a meal, a part of day or "Not timed yet"); the idea is marked **"On the plan · Thu 7:00 PM"** and leaves the undecided list (today's `convertedToEntityId`), its votes kept on the idea. A "Pencil in" row becomes a spot to decide with the ideas as options. The whole tap is **one history entry** ("Alex started planning and added 3 ideas"), undone as one. Nothing else moves: ideas left over stay in Ideas with their votes, and the drop field keeps working.
 
 **What members see change.**
 - **Overview flips for everyone** to the planning phase (the rule in "The phases on Overview"): the trip so far replaces the Ideas block, its meta reading **"Alex started planning · Feb 21"** for three days; Ideas becomes a door ("3 to vote on").
 - **Their ideas say where they went:** in Ideas, "On the plan · Thu 7:00 PM"; on the trip so far, the day line names it ("Thu, Mar 11 · travel day · Dinner at Pizzeria Bianco").
-- **One push**, only when at least one idea was added, to every member but the Admin who started, through `sendBudgetedPush`: "Alex started planning Phoenix Weekend: Pizzeria Bianco is on Thu" (two: "Pizzeria Bianco on Thu and Camelback hike on Fri"; three or more: "3 of the group's ideas are on the plan"). Opens Overview. Never a push per idea.
+- **One push**, only when at least one idea was added, to every member but the Admin who started, through `sendBudgetedPush`. It counts ideas, not events: "Alex started planning Phoenix Weekend: Pizzeria Bianco is on Thu" (two: "Pizzeria Bianco on Thu and Camelback hike on Fri"; a pencilled-in spot with two as options: "Dinner on Thu: Pizzeria Bianco or Tacos Chiwas"; three ideas or more: "3 of the group's ideas are on the plan"). Opens Overview; for a member outside the Easier planning gate, whose Overview is today's, it opens the Timeline on the first day with something placed. Never a push per idea.
 - Afterwards the ideas keep feeding the plan where it has gaps: an empty day's "Fill Sat" and a spot's "Find a place" both offer "From your ideas".
 
-**Taking it back.** The toast "Planning started · 1 idea added · Undo" undoes both (ideas back to undecided, the phase back to ideating); later, the trip so far's `⋯` "Back to collecting ideas" while the plan holds fewer than 3 events or spots.
+**Taking it back.** The toast "Planning started · 1 idea added · Undo" undoes both (ideas back to undecided, the phase back to ideating); later, the trip so far's `⋯` "Back to collecting ideas" while the plan holds fewer than 3 events or spots. Undoing the "started planning" entry in History removes the ideas it added (they go back to undecided, a pencilled-in spot's options included) but leaves the trip in planning; "Back to collecting ideas" is the way back. Removing any pencilled-in spot, by delete or undo, sends the ideas behind its options back to undecided too.
 
 **Zero / one / many.** No ideas: the screen reads "No ideas to place yet. You can start with an empty plan." and the footer "Start planning". One idea: offered on its day. The scale trip (60 ideas, 14 days): at most two offers a day, the rest in "Still in Ideas · 32" with a search from 8, mounted lazily.
 
@@ -1188,7 +1195,7 @@ Easier planning gate for the lookups; the entry flow runs for everyone. Serves S
 
 ### Entering it
 
-From Needs you, from your own marker, or for an Admin "Add travel for someone" in the arrivals sheet. A short `QuestionFlow`: how → (Flying) same flight as someone? → flight number and date (just "1234" when the carrier is known) → the lookup's answer to confirm, or "Couldn't find that flight. Type the times instead" → and home? "Have your confirmation?" stays. "Change flight" in your marker's details asks only the number and date; a driver's has "Running late" (+30 min, +1 h) on travel day.
+From Needs you, from your own marker, or for an Admin "Add travel for someone" in the arrivals sheet. For everyone, gate or not, **"Your travel"** in the trip menu opens the same flow, and today's Timeline shows a slim arrivals row on a travel day ("Sam lands 3:40 PM"), so anyone can fill the way there and home the Wallet card shows. A short `QuestionFlow`: how → (Flying) same flight as someone? → flight number and date (just "1234" when the carrier is known) → the lookup's answer to confirm, or "Couldn't find that flight. Type the times instead" → and home? "Have your confirmation?" stays. "Change flight" in your marker's details asks only the number and date; a driver's has "Running late" (+30 min, +1 h) on travel day.
 
 ### On the route and Overview
 
@@ -1284,7 +1291,7 @@ Wherever quick picks offer values, the person's own value is one tap away, in th
 | Stay criteria suggestions, trip tags | Their chips | The field (already so) |
 | Split presets | 25 / 50 / 75 / 100% and the even share | The amount field (already so) |
 | Receipt tip | On the receipt, the percents | "Other amount" (already so) |
-| Close-out "Who paid these?" | The batch's payer: the members, Each paid their own | Any row's own payer, set in the row |
+| Close-out "Who paid these?" | "Pick who paid" (nothing picked to start): the members, Each paid their own | Any row's own payer, set in the row |
 | Start planning's offered day | The day the idea is offered on | "Other day" (any trip day) |
 | Album | Google Photos, iCloud | Any link (already so) |
 - **From the stay.** The first stop of a day starts from the stay the group slept at: "12 min from the stay". An arrival starts from its airport.
@@ -1322,7 +1329,7 @@ Wallet gate (on for everyone). Serves Sam (b, c) and Jo (c): the friend who neve
 **Which wallets.** Apple Wallet and Google Wallet, built now. **Samsung Wallet only if** tech finds, at the source, that it takes this card as written (the same fields, the same updates) without changing it; otherwise it is a later add (owner, Dec 4). So the card below is written as **a set of fields every wallet can show**, never leaning on one wallet's features: a header, one main line, two short lines under it, and a list of detail rows (Apple's back, Google's details screen, Samsung's equivalent). Anything a wallet adds on top (Apple's lock-screen relevance by time and place, Google's nearby notice) is a bonus, and nothing on the card depends on it.
 
 - **One card per person per trip**, built from that person's own trip: their events, their travel, the stay they sleep at, the rental.
-- **Adding it.** Needs you offers it from three days before the trip ("Keep what's next on your lock screen"), with Not now; the trip menu has "Add to Wallet" any time. On a computer: "Add it from your phone".
+- **Adding it.** Needs you offers it from three days before the trip ("Keep what's next on your lock screen"), with Not now; the row leaves for that trip once the person has added the card, or after Not now. The trip menu has "Add to Wallet" any time. On a computer: "Add it from your phone".
 
 **What is on it, per field** (example: Jordan's card, from the canvas facts):
 
@@ -1330,7 +1337,7 @@ Wallet gate (on for everyone). Serves Sam (b, c) and Jo (c): the friend who neve
 |---|---|---|---|---|---|
 | **Header** | "Phoenix Weekend" · "Mar 11 to 14" | the same | "Phoenix Weekend" · "Day 3 of 4" | the same | "Phoenix Weekend" |
 | **Main line** | "In 3 days" | Your way there: "WN 1477 · lands 5:05 PM" (driving: "Driving · arrive around 6 PM") | The next thing for you: "1:05 PM · Cubs spring training" (while it's on: "Now · Cubs spring training") | "Nothing else today" | "Thanks for coming" |
-| **Line 2** | Your way there: "You land Thu 5:05 PM · WN 1477" (lives there: "Day 1 · Thu, Mar 11") | "DEN 3:05 PM → PHX" | Where: the place's name and a stored travel estimate, "Sloan Park · about 55 min from the ATV tour" | "Tomorrow 9:00 AM · Brunch at Matt's Big Breakfast" | "Add your photos" |
+| **Line 2** | Your way there: "You land Thu 5:05 PM · WN 1477" (lives there: "Day 1 · Thu, Mar 11") | "DEN 3:05 PM → PHX" | Where: the place's name, with a travel time only when one is stored (minutes someone typed for that leg, or a booked leg's times), "Sloan Park · about 55 min from the ATV tour"; otherwise the name alone, "Sloan Park" | "Tomorrow 9:00 AM · Brunch at Matt's Big Breakfast" | "Add your photos" |
 | **Line 3** | Where you sleep: "Arcadia house · check-in Thu 4:00 PM" | the same | Tonight's stay: "Arcadia house" (on the last day, your way home once it is added, as Alex's "AS 613 · leaves 2:15 PM") | "Arcadia house" | — |
 
 What counts as "the next thing for you": your events (yours and ones you're in, a pencilled-in spot as "Dinner · this evening · place not decided yet"), the stay's check-in and check-out, the rental's pick-up and return, and your own arrival and departure. Others' things you're not in never show.
@@ -1345,7 +1352,7 @@ What counts as "the next thing for you": your events (yours and ones you're in, 
 
 **Never on it** (a wallet card is seen on a lock screen and can be shared): money of any kind (dues, totals, prices); confirmation codes (decided and kept; the printed plan's "Include confirmation codes" switch stays the only place they leave the app), door and lockbox codes or a stay's notes; anyone's email; other people's private to-dos, personal expenses and their own things the person isn't in; to-dos at all (they live in Needs you and the pushes); ideas, votes and history; event marks (the card shows titles). A between-stops flight is not on it yet (a possible follow-up).
 
-**What updates it, and when.** The card is refreshed from the server whenever something on it changes: one of the person's events today or tomorrow (time, place, title, being added or removed, "I'm in" / "I'm out"), their travel or its flight status, the stay or rental, the trip's name or dates, the album link. Changes within a few minutes are sent as one update. It also rolls forward on the clock: when the main line's event ends, the card moves to the next one, and at the end of the day to "Nothing else today" (tech picks how close to the minute; within about 15 minutes is the bar). A **lock-screen message** is sent only for a change to a time or place of today's or tomorrow's events the person is in ("Dinner moved to 7:30 PM"), at most three a day (which also fits Google's own limit), never from 10 PM to 8 AM trip time. A flight delay changes the card silently: there is no delay push (decision), and the card follows that. 
+**What updates it, and when.** The card is refreshed from the server whenever something on it changes: one of the person's events today or tomorrow (time, place, title, being added or removed, "I'm in" / "I'm out"), their travel or its flight status, the stay or rental, the trip's name or dates, the album link. Changes within a few minutes are sent as one update. It also rolls forward on the clock: when the main line's event ends, the card moves to the next one, and at the end of the day to "Nothing else today" (tech picks how close to the minute; within about 15 minutes is the bar). A **lock-screen message** is sent only for a change to a time or place of today's or tomorrow's events the person is in ("Dinner moved to 7:30 PM"), at most three a day, never from 10 PM to 8 AM trip time. These lock-screen messages are a budget of their own, counted per card apart from the app's pushes, so a card message never uses up a push and a push never blocks a card message. A flight delay changes the card silently: there is no delay push (decision), and the card follows that. 
 
 **Ends** a week after the trip (the "Thanks for coming · Add your photos" front until then). Leaving or being removed from the trip voids the card.
 
@@ -1386,8 +1393,8 @@ The last day's Needs you row, the morning after (inside the morning note), and t
 
 ### From ideas to a plan (step 3b; the planner, Jordan)
 
-1. Tue Feb 2. Arcadia house is booked and Alex sets the dates ("These are set"). Four ideas have votes from at least 3 of the 5 (Pizzeria Bianco 4, Camelback hike 4, Tacos Chiwas 3, Cubs spring training 3) and the trip has 4 days, so Alex's Ideas block on Overview now leads with "Time to plan? · 4 ideas have votes from most of you". Six weeks out, he taps "Not yet". Sam, Jordan, Priya and Theo see nothing new: their Ideas block is still about voting.
-2. Thu Feb 18, the trip is 3 weeks away: the card is back, "3 weeks away · 4 ideas have votes from most of you".
+1. Tue Feb 2. Arcadia house is booked and Alex sets the dates ("These are set"). Four ideas have votes from at least 3 of the 5 (Pizzeria Bianco 4, Camelback hike 4, Tacos Chiwas 3, Cubs spring training 3) and the trip has 4 days, so Alex's Ideas block on Overview now leads with "Time to plan? · 4 ideas have votes from most of you". Six weeks out, he taps "Not yet": the card stays away while only the votes sign holds. Sam, Jordan, Priya and Theo see nothing new: their Ideas block is still about voting.
+2. Thu Feb 18, the trip is 3 weeks away, a sign that wasn't showing on Feb 2: the card is back, "3 weeks away · 4 ideas have votes from most of you".
 3. Sun Feb 21, 7:08 PM. Alex taps "Start planning". Each day offers up to two ideas: Thu, Pizzeria Bianco as dinner, 7:00 PM, and Desert Botanical Garden (Fri and Sat are full, so an activity may go on a travel day); Fri, Camelback hike and Tacos Chiwas as lunch; Sat, Cubs spring training (it said Sat afternoon) and Barrio Café as dinner; Sun, Hole in the Rock. Nothing is left for "Still in Ideas". He moves Pizzeria Bianco's time chip to 7:30 PM and ticks "Add to Thu", leaving the rest for the group call. "Start planning with 1 idea" (7:10 PM). Toast: "Planning started · 1 idea added · Undo".
 4. Everyone's Overview turns to the trip so far: "Alex started planning · Feb 21", "Thu, Mar 11 · travel day · Dinner at Pizzeria Bianco". Jordan, whose idea it was, gets one push: "Alex started planning Phoenix Weekend: Pizzeria Bianco is on Thu". In Ideas his idea reads "On the plan · Thu 7:30 PM".
 5. Alex types two more in quick add, Matt's Big Breakfast on Sun and the grocery run on Thu (7:12, 7:14 PM).
@@ -1431,8 +1438,8 @@ Count: Fri's gap filled from Ideas in two taps; the ATV tour and the outing in o
 
 ### After the trip (steps 1, 2, 6; the planner, Sam)
 
-1. Sun Mar 14, 8 AM. Theo's push (he is the Cubs tickets' named payer): "1 of yours closed yesterday: what did it cost?"; Alex's morning push carries "Closed 1 expected expense from yesterday". Theo's Expenses: Paid $1,970, Expected $0; the card "What did Cubs tickets cost?" · "Enter what it really cost": "Who paid?" "I paid it", $232. Mark paid. Jordan's Dues gain "Pay Theo $116".
-2. The scale trip, the same morning after: Dana (an Admin) has "What did 75 expenses cost?". "Go through them": "46 cost exactly what you expected? · $6,890" · "Mark all 46 paid as expected"; "Who paid these 9?": she picks Lee as the batch's payer and sets 3 rows to "Each paid their own" in the rows themselves, "Mark 9 paid · 6 by Lee, 3 each their own"; 20 estimates, she enters 12 amounts, each row already showing its named payer or her, changes two rows' payer to Lee in the same rows, saves, and ticks 2 "Put back"; "Leave the rest closed". About twenty taps and twelve amounts.
+1. Sun Mar 14, 8 AM. Theo's push (he added the Cubs tickets): "1 you added closed yesterday: what did it cost?"; Alex's morning push carries "Closed 1 expected expense from yesterday". Theo's Expenses: Paid $1,970, Expected $0; the card "What did Cubs tickets cost?" · "Enter what it really cost": the amount box reads $116 "each" (it was priced per person; "$232 total" under it), "Who paid?" "I paid it". Mark paid. Jordan's Dues gain "Pay Theo $116".
+2. The scale trip, the same morning after: Dana (an Admin) has "What did 77 expenses cost?" (75 on the trip, 2 of her own). "Go through them": "Who paid these 55?" · "55 with an exact amount · $8,000": nobody is picked yet, so she picks Lee as the batch's payer, sets 6 rows to herself and 3 to "Each paid their own" in the rows themselves, "Mark 55 paid · 46 by Lee, 6 by Dana, 3 each their own"; 20 estimates, she picks Lee for that section, enters 12 amounts (each box says "each" or "total"), changes two rows' payer to herself in the same rows, saves, and ticks 2 "Put back"; "Just yours · 2", she types both; "Leave the rest closed". About thirty taps and fourteen amounts.
 3. Sam's Needs you: "Add your photos · 3 of 5 have added theirs"; the Album door is where it always was.
 
 ### The friend who never opens the app (step 6; Sam)
@@ -1473,7 +1480,7 @@ Each item names what it serves (a, b, c). Gates as in "Who sees the redesign". S
 - [ ] "Each day's total" filters the rows to match (b)
 - [ ] Archived events leave What's new (b)
 - [ ] Expected expenses close out at the end of their day: out of the totals, "Closed · N" fold, "Enter what it really cost" and "Put it back", early payments held (b, c)
-- [ ] Close-out at scale: "Settle what closed" with its batches, "Who paid these?" with the batch's payer and any row's own, estimates taking amount and payer in one row, select to put back or delete, "Leave the rest closed"; asked of Admins, the named payer and the author (a)
+- [ ] Close-out at scale: "Settle what closed" with its batches, "Who paid these?" with the batch's payer (unset until picked) and any row's own, estimates taking amount and payer in one row, "Just yours" for the person's own, each amount labelled "each" or "total", select to put back or delete, "Leave the rest closed"; asked of Admins and the expense's creator (a)
 - [ ] The group expense form as a question flow: what it's for, who, how it's priced (total or each), exact or roughly, how much with worked rows, paid yet (one payer), chips; a draft kept (a, b)
 - [ ] The personal expense flow: the same steps, estimates allowed, fill from a receipt, its row opens details (a, b)
 - [ ] The other forms restyled as audited (no behaviour change except the dates switch, split's running line and Mark paid asking an estimate's amount first) (none on its own)

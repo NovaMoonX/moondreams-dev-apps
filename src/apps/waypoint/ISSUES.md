@@ -1372,7 +1372,7 @@ These issues are appended to `src/apps/waypoint/ISSUES.md`. Numbering continues 
 | 1. Fixes and money | 40 → 41 → 104 → 105; 106 → 107 → 117 | **None** (the close-out, the payer per row, estimates and every money form ship to everyone) | 41 and 105 are merged: the close-out is what everyone's totals read |
 | 2. Start and Overview | 102 (icons, before 67); 42 → 43 → 44 → (45, 46) → 47 → 48 → 49 → 50 → 51 → 52 → 53; forms 116 → 109, 110, 111, 112 (needs 51), 115 (needs 47) | **`easier-planning`** (`testing`, registered by 42 or 102, whichever is first). Restyled forms ship to everyone; a gated control inside one shows only with the gate open | 42 and 47 are merged (the start flow and the trip so far that steps 3 and 3b build on) |
 | 3. The fast itinerary | 54 → 55 → 56 → 57 → 58; 59 → 60 → 61; 62 → 63 → 64; 65; 66; 67; 68; 69; 70; 71; 72 | `easier-planning` | 56, 58 and 59 are merged (quick add, pencil in, the history batches) |
-| 3b. Ideas, stays, from ideas to a plan | 73 → 74 → 75 → 76 → 77; 118 (needs 47, 48, 58, 59, 74); 113 (needs 75); 114 (needs 74); 78 (tags, needs 42) | `easier-planning`; 118's push and its two trip fields are data and ungated | the MVP tier (steps 1 to 3) is on for the owner's next real trip |
+| 3b. Ideas, stays, from ideas to a plan | 73 → 74 → 75 → 76 → 77; 118 (needs 47, 48, 58, 59, 70, 74); 113 (needs 75); 114 (needs 74); 78 (tags, needs 42) | `easier-planning`; 118's push and its two trip fields are data and ungated | the MVP tier (steps 1 to 3) is on for the owner's next real trip |
 | 4. Travel | 79 → 80 → 81 → 82 → 89 | `easier-planning`; entering your own travel is ungated, only the flight lookup is gated | 79 is merged (the Wallet card reads a person's way there and home) |
 | 5. Places and travel between stops | 83 → 84 → 85 → 86 → 87 → 88; 108 (needs 79, 80, 85) | `easier-planning` | — |
 | 6. The Wallet card | 90 → 91 → 92; 119 only once the owner has a Samsung partner account; 93 (album ask, ungated, here by order) | **`wallet-card`** (`everyone`, registered by 90) | — |
@@ -1448,24 +1448,26 @@ An expected expense, exact or a range, shared or personal, closes at midnight tr
 Once closed:
 - It leaves every total.
 - It shows folded as "2 closed · Show" in its day and "Closed · N" at the end.
-- It offers "Enter what it really cost" (today's Mark paid sheet, the range as a hint) and "Put it back".
+- It offers "Enter what it really cost" (today's Mark paid sheet, the range as a hint, the amount box labelled "each" or "total" from the expense and saved in that basis) and "Put it back".
 - A put-back before the trip ends closes again when the trip ends; after the trip, it never closes again.
 - Early payments stay held and are named.
+- A paid expense marked unpaid after its day reads Expected again, not closed.
 
-The Admins' 8 AM push gains "Closed 2 expected expenses from yesterday: enter what they cost". There is no gate.
+The Admins' 8 AM push gains "Closed 2 expected expenses from yesterday: enter what they cost", and an expense's creator who is not an Admin gets "1 you added closed yesterday: what did it cost?" for theirs. An expected expense has no payer, so nobody is asked as its payer. There is no gate.
 
 ### Possible Approach
 1. Add `reopenedAt: number | null` to both expense types. Every create writes `null`.
-2. Write `getExpenseState(expense, { trip, linkedDayIndex }, now)` exactly as TECHNICAL states, using `zonedDateTimeToEpoch` from `utils/tripTime.ts`. The server copy is a `serverCopies.ts` entry, so `check:server-copies` (already in CI) fails when the two differ; `check:waypoint-closeout` runs a table of cases over it (no day, linked stay, put back before and after the end, `ABSOLUTE` trip, no dates).
+2. Write `getExpenseState(expense, { trip, linkedDayIndex }, now)` exactly as TECHNICAL states, using `zonedDateTimeToEpoch` from `utils/tripTime.ts`. The server copy is a `serverCopies.ts` entry, so `check:server-copies` (already in CI) fails when the two differ; `check:waypoint-closeout` runs a table of cases over it (no day, linked stay, put back before and after the end, marked unpaid after the close instant, a per-person range answered in "each", `ABSOLUTE` trip, no dates).
 3. Route every total through it: the hero, day totals and filter, Per person, Group and Mine, and the Dues notice.
 4. Re-render at the next close instant: `useNow` plus a timer to the soonest close instant, setting state in the timer callback only.
 5. Actions:
    - `putExpenseBack` writes `reopenedAt: Date.now()` through `runHeldTransaction` (`store/actions/heldTransaction.ts`), so the row moves at once and a stalled listener can't show it closed again; its toast Undo writes at once and reverts (others see a put-back, so it is not deferred: `deferAction` is for an act whose Undo should keep others from seeing it).
-   - Mark paid writes `reopenedAt: null`.
+   - Mark paid writes `reopenedAt: null`; its amount box carries the expense's basis ("each" when `isPerPerson`, else "total") and the write keeps `isPerPerson`.
+   - Mark as unpaid (shared and personal) writes `reopenedAt: now` when `now` is at or past the close instant, else `null`.
    - An edit of the day or the link writes `reopenedAt: null`.
 6. Server:
    - `balances.ts` and the `tripBalances` adapter skip closed expenses; bump `transformVersion`.
-   - `sendMorningPush` adds the Admins' line from `expenses where status == 'EXPECTED'`, filtered in memory, with no writes.
+   - `sendMorningPush` adds the Admins' line and each non-Admin creator's line (`createdBy`) from `expenses where status == 'EXPECTED'`, filtered in memory, with no writes.
 7. `fields.ts`: `reopenedAt` is `notUseful`.
 
 ### CRUD & Entry-Point Requirements
@@ -1476,7 +1478,9 @@ The Admins' 8 AM push gains "Closed 2 expected expenses from yesterday: enter wh
 ### Success Criteria
 - [ ] Each of the four states (Expected, Closed, Paid, Expected again) renders and counts as PRODUCT's table says, in every total view.
 - [ ] `check:server-copies` fails when the server copy differs; `check:waypoint-closeout` passes its cases. `check:waypoint-held-lists` passes with the put-back added to the held lists.
-- [ ] The morning push line names yesterday's count for Admins only and writes nothing; `sendExpenseWrapUp` unchanged.
+- [ ] The morning push line names yesterday's count for Admins, and for a non-Admin creator their own count, and writes nothing; nobody is asked as a payer; `sendExpenseWrapUp` unchanged.
+- [ ] Mark as unpaid after the close instant writes `reopenedAt: now` and the row reads Expected again (a `check:waypoint-closeout` case and a browser check).
+- [ ] Mark paid's amount box reads "each" on a per-person expense and "total" otherwise, and a per-person amount is saved per person.
 - [ ] `tripBalances` leaves closed expenses out.
 - [ ] Flow: close (automatic) → seen on the row and, after Issue 45, in Needs you's Money row (deferred there) → resolved by Enter what it cost, Put it back or Delete (all here).
 - [ ] `firestore.rules`: no new clause; `reopenedAt` passes the existing expense update branches. Emulator rows: owner, Editor, the author, a Viewer (refused), a non-member and signed out.
@@ -1674,7 +1678,7 @@ Inside the gate, the top of Overview is Needs you, with two sections here:
   ("What I'm up for" is on hold with AI planning help, so For you has no row for it.)
 
   Four rows show, then "See all N".
-- **Money**: "Pay Alex $240" per person, "Owed to you · $120 from 3 people" as one row, and "What did 2 expenses cost?" for closed expected expenses.
+- **Money**: "Pay Alex $240" per person, "Owed to you · $120 from 3 people" as one row, and "What did 2 expenses cost?" for closed expected expenses, shown to the Admins (every closed one) and to an expense's creator (the ones they added), counting the person's own closed personal expenses too; never to anyone as an expense's payer, since an expected expense has none.
 
 This replaces the pre-trip surfaces it absorbs (the checklist card, packing entry, travel prompts and dues card on Overview) inside the gate.
 
@@ -1691,7 +1695,7 @@ This replaces the pre-trip surfaces it absorbs (the checklist card, packing entr
 ### Success Criteria
 - [ ] The zero ("You're all set" before the trip; not drawn live), one and many states render as PRODUCT says.
 - [ ] Packing is never more than one row.
-- [ ] The close-out row opens the Closed fold.
+- [ ] The close-out row opens the Closed fold (from 4, Settle what closed once Issue 105 lands); it shows for an Admin and for the creator of a closed expense, and not for another Editor.
 - [ ] Flow: the close-out from Issue 41 is now seen in Needs you.
 - [ ] `firestore.rules` unchanged (checked). No fields. Seeds unchanged (checked).
 - [ ] `docs/conventions/` unchanged (checked).
@@ -2016,7 +2020,7 @@ Both go through `sendBudgetedPush`. Nothing is sent after the event starts.
 ### Description
 During the trip, Overview is about now:
 - The title with "Day 3 of 4 · 81° and sunny".
-- **Before you head out** leads, above now and next, until the viewer's first event of the day starts (owner: "Before you head out is important; its UI must show that"): lines 1 (to-dos), 3 (rain or storms by hour) and 4 (cold or hot), at most three, then "N more". It is a toned block (radius 20, never raised): `warning-tint` while it holds a to-do due before the day's first event, `secondary` while it holds only things to bring, one 56 `secondary` "All clear" row when there is nothing. Once the first event starts it steps down below now and next as the `muted` quiet block. It becomes "For tomorrow" after the last event or from 20:00. **Urgent lines** (worked out on read, never stored: an open to-do due before an event, a storm, and from Issue 87 "You won't be back at the stay") come first with the warning icon and give the heading the attention tone; rain, cold and heat are ordinary. A to-do line carries its own tick and **ticks in place** (`AppCheckbox` with a 40px hit area: the line strikes, folds after a moment with Undo in the toast, and the count under the heading moves), without opening the to-do.
+- **Before you head out** leads, above now and next, until the viewer's first event of the day starts (owner: "Before you head out is important; its UI must show that"): lines 1 (to-dos), 3 (rain or storms by hour) and 4 (cold or hot), at most three, then "N more". It is a toned block (radius 20, never raised): `warning-tint` while it holds any urgent line, `secondary` while it holds only ordinary lines, and no block at all when there is nothing (never an empty row saying so). Once the first event starts it steps down below now and next as the `muted` quiet block, and an urgent line keeps its warning tone there. It becomes "For tomorrow" from 20:00, only when nothing is left today (the evening before Day 1, from 18:00). **Urgent lines** (worked out on read, never stored: an open to-do due before an event, a storm, and from Issue 87 "You won't be back at the stay") come first with the warning icon and give the heading the attention tone; rain, cold and heat are ordinary. A to-do line carries its own tick and **ticks in place** (`AppCheckbox` with a 40px hit area: the line strikes, folds after a moment with Undo in the toast, and the count under the heading moves), without opening the to-do.
 - Now and next. Leave-by arrives with Issue 87.
 - Rest of today, with every row opening what it names (a check-in opens the stay, a pick-up the rental).
 - For you, Money and the weather.
@@ -2028,17 +2032,18 @@ The first line rides in the 8 AM push.
 2. `buildHeadsUp` is pure, and its thresholds are imported from `packingSuggestions.ts`. The vendored server copy uses lines 1, 3 and 4.
 3. `check:waypoint-live` runs a case table for each line and the window; `check:server-copies` keeps the server copy identical.
 4. `buildHeadsUp` marks each line `isUrgent` (kinds `TODO_BEFORE_EVENT` and `STORM` here; `NOT_BACK_AT_STAY` joins in Issue 87). Ticking a to-do line writes through the checklist's existing toggle (a quick action: only its own tick waits on the write).
-5. Its tone and position come from one pure reader, `getHeadsUpWeight(lines, firstEventStart, now)` → `{ position: 'LEAD' | 'BELOW', tone: 'WARNING' | 'SECONDARY' | 'MUTED' }`, with cases in the same check, so the block can never look like ordinary rows while it holds a due to-do.
+5. Its tone and position come from one pure reader, `getHeadsUpWeight(lines, firstEventStart, now)` → `{ position: 'LEAD' | 'BELOW', tone: 'WARNING' | 'SECONDARY' | 'MUTED' }`, with cases in the same check, so the block can never look like ordinary rows while it holds an urgent line. The tone is `WARNING` when any line has `isUrgent`; after the step down the block is `MUTED` but urgent lines keep their warning ink. Cases: a storm alone (warning), a to-do alone (warning), rain alone (secondary), an urgent line after the first event (below, muted, the line still warning), no lines (no block), 19:59 and 20:00 with nothing left, 20:30 with an event still on.
 
 ### CRUD & Entry-Point Requirements
 - [ ] **Read:** the live Overview on any trip day; each line opens its to-do, event or weather sheet.
 
 ### Success Criteria
 - [ ] The live seed shows a rain line at 60% and a to-do line.
-- [ ] Zero lines before the first event draws the one "All clear" row; zero lines later draws no block.
+- [ ] Zero lines draws no block, before or after the first event (never an empty row saying so).
+- [ ] A storm line alone gives the block the warning tint; after the first event starts the block is muted and the storm line keeps its warning icon and ink.
 - [ ] Ticking the waiver's line on the live seed marks the to-do done without leaving Overview, and the warning tone clears when it was the only urgent line.
 - [ ] On the live seed at 7:00 AM the block sits above Next up in `warning-tint` (the waiver is due before the ATV tour); after 8:00 it sits below the Now row in `muted`; at 320px its header and rows never wrap past two lines; checked in dark too.
-- [ ] "For tomorrow" appears from 20:00 and the evening before Day 1.
+- [ ] "For tomorrow" appears from 20:00 only when nothing is left today (not at 20:30 while an evening event is still on), and from 18:00 the evening before Day 1; `getHeadsUpWeight` has a case for each.
 - [ ] Rest of today's check-in and pick-up rows open the stay and rental.
 - [ ] `check:waypoint-live` passes and fails when either copy drifts.
 - [ ] `firestore.rules` unchanged (checked).
@@ -2159,7 +2164,7 @@ A field at the top of the Timeline reads "dinner Fri 7 Pizzeria Bianco" or "lunc
 
 Before anything lands, a preview line per event shows its chips, plus "Save as an idea instead". Several lines split into several events. Saving gives a toast with Undo.
 
-A part of day is kept as words, never turned into a clock time. An event with a day and no time shows under "Not timed yet".
+A part of day is kept as words, never turned into a clock time. An event with a day and no time shows under "Not timed yet". Every save path writes the same shape, today's event form included (it stays for people outside `easier-planning`): setting a time there clears `partOfDay`.
 
 ### Possible Approach
 1. Write `quickAddReader.ts`, which is pure:
@@ -2179,6 +2184,7 @@ A part of day is kept as words, never turned into a clock time. An event with a 
 ### Success Criteria
 - [ ] PRODUCT's reading examples pass as cases in a check script (`check:waypoint-quickadd`).
 - [ ] No part of day ever becomes a clock time in storage.
+- [ ] Old form on new shape: today's event form (outside the gate) setting a time on a part-of-day event clears `partOfDay` and the stop shows the time (emulator write and a browser check).
 - [ ] Untimed events don't break reminders, the morning push, the Now pill or the adapter.
 - [ ] `firestore.rules` unchanged (schema only; checked).
 - [ ] Seed: a part-of-day event and a not-timed event.
@@ -2252,8 +2258,9 @@ A placeholder:
 
 ### Possible Approach
 1. Add `isPlaceholder` and `placeholderArea`. The save action clears place fields while it is true.
-2. Deciding is one update: place fields set, `isPlaceholder: false`, area cleared.
-3. `formatEventTitle` adds " (to decide)" for old views.
+2. Deciding is one update: place fields set, `isPlaceholder: false`, area cleared. Every save path does it through the same writer, today's event form included (outside the gate a place picked there decides the spot).
+3. Removing a placeholder, by delete or undo, clears `convertedToEntityId` on the ideas linked to its options (`EventOption.ideaId`, once Issue 70 adds options) in the same batch, so they return to undecided.
+4. `formatEventTitle` adds " (to decide)" for old views.
 
 ### CRUD & Entry-Point Requirements
 - [ ] **Create:** from the add menu's "Pencil something in", the meal notice's "Pencil in lunch" and quick add.
@@ -2264,6 +2271,8 @@ A placeholder:
 ### Success Criteria
 - [ ] Decided keeps id, attendees, links, to-dos and expenses, whether by a search result or an idea from "From your ideas".
 - [ ] No reminder is scheduled for a placeholder.
+- [ ] Old form on new shape: a place picked in today's event form (outside the gate) sets `isPlaceholder: false` and clears `placeholderArea` (emulator write and a browser check).
+- [ ] Deleting or undoing a placeholder whose options came from ideas puts those ideas back to undecided.
 - [ ] Drive paths skip it (from Issue 85).
 - [ ] `firestore.rules` unchanged (schema only; checked).
 - [ ] Seed: a dinner placeholder with an area.
@@ -2567,30 +2576,36 @@ Runs of empty days in All are one row. People who can't add see the row with no 
 - `src/apps/waypoint/components/EventCard.tsx`, `TimelineSection.tsx`
 - `src/apps/waypoint/components/EventDetails.tsx` (new: today the details are the `Drawer` body inside `EventCard.tsx`, 538 lines; this moves it out so Issues 83 to 88 have one file to extend)
 - `src/apps/waypoint/components/DayTodoNotice.tsx` (new)
+- `src/apps/waypoint/utils/eventTodoBlock.ts` (new, `getEventTodoBlock`), `scripts/checks/waypointTodos.ts` (new), `package.json` (`check:waypoint-todos`)
 - `src/apps/waypoint/PRODUCT.md`, `UX.md`
 
 **Context:** PRODUCT "To-dos on the route", "An event's details: what comes first"; board 3.7 "An event's details" (to-dos open the details, above the time), board 3.7c "A stop's to-dos (from its pill)", board 3.11 and 3.11b "The night before: the stop pills and the day's one notice" (the warning dot sits inside the date pill), canvas rule W-4 and Board 0 (the nav's warning mark is a badge on the icon's corner).
 
 ### Description
-- **On the stop:** an event the viewer is in, with their open due-before to-dos, carries "2 to do" in the attention tone.
+- **On the stop:** an event the viewer is in, with their open due-before to-dos (assigned to them, Anyone or Everyone; a private to-do never links to an event), carries "2 to do" in the attention tone.
 - **On the day:** at most one notice: "3 things still to do before today's events", opening a sheet grouped by event.
 - **The date pill's mark** (owner: the dot above the pill was odd): a day with an open due-before to-do carries a 6px dot **inside** its date pill, after the date, never above it where the selected day's mark sits; it turns warning tone with the stop pill and the notice when the first is due within 24 hours (W-4). The bottom nav's warning mark is an 8px badge with a 2px ring on the Overview icon's top-right corner, and its accessible name gains ", 1 overdue"; the selected tab's dot stays above the icon and the two never meet.
 - **No event:** "To do on Fri" keeps only to-dos with no event.
-- **Event details order** (owner: the To-dos container goes to the top): **open to-dos first** (`EventToDoBlock`: open first, "Show done · 2"; when all are done it leaves the top and `EventToDosDoneRow` sits at the bottom, beside `AddToDoRow`); then the large photo, shown **once** (never again as a thumbnail); then the title (with no mark when the large photo shows) and the time with Change time; place; links; options; who; notes.
+- **Event details order** (owner: the To-dos container goes to the top): the title with its meta (no mark when the large photo shows); then **the viewer's open to-dos** (`EventToDoBlock`: open first, "Show done · 2"); then the large photo, shown **once** (never again as a thumbnail); then the time row with Change time; place; links; options; who; notes. With no open to-dos the photo stays the hero at the top.
+- **The block leads only for the viewer's own:** it sits on top, and takes the attention tone (within 24 hours), only when the viewer has an open due-before to-do there. Other people's open to-dos show inside it in neutral ink. A to-do linked to the event but due on a day (`DAY`) is listed, never makes it lead. With none of the viewer's open, the block sits at the bottom: others' open ones in neutral ink, `EventToDosDoneRow` ("To-dos · all 3 done") when all are done, or `AddToDoRow` when there are none.
+- **No private to-dos here:** a private to-do never links to an event, so nothing in the details says "Only you".
+- **"Add a to-do"** (the block's chip and the bottom row) shows for Admins and Editors only; Commenters and Viewers never see it (a Commenter's to-dos are private and can't link).
 
 ### Possible Approach
 1. `selectOpenDueBeforeEvent` from Issue 51, grouped by event.
-2. The checkboxes are `ChecklistGroup`/`AppCheckbox` (CLAUDE.md names a `TICK_HIT_CLASS`, but no such export exists in the tree; give each 20px tick a 40px hit area from a pseudo-element, measured with `elementFromPoint`, and the PR fixes the stale CLAUDE.md line).
-3. One pure reader, `getDayMarkTone(day, now)`, feeds the date pill's dot, the stop pill, the notice and the nav badge, so the five can't disagree (W-4).
+2. `getEventTodoBlock(items, eventId, uid, roles, now)` → `{ rows, leads, isUrgent }`: `leads` only for the viewer's open `BEFORE_EVENT` items, `isUrgent` only when one of those is due within 24 hours; others' and `DAY` rows neutral. Its cases go in `check:waypoint-todos`: only others' open, a `DAY` item alone, the viewer's due in 23 hours, a Commenter.
+3. The checkboxes are `ChecklistGroup`/`AppCheckbox` (CLAUDE.md names a `TICK_HIT_CLASS`, but no such export exists in the tree; give each 20px tick a 40px hit area from a pseudo-element, measured with `elementFromPoint`, and the PR fixes the stale CLAUDE.md line).
+4. One pure reader, `getDayMarkTone(day, now)`, feeds the date pill's dot, the stop pill, the notice and the nav badge, so the five can't disagree (W-4).
 
 ### CRUD & Entry-Point Requirements
 - [ ] **Read:** the pill on the stop and the to-dos in event details.
 - [ ] **Update:** tick from either.
-- [ ] **Create:** "Add a to-do" in details (pre-linked, `BEFORE_EVENT`).
+- [ ] **Create:** "Add a to-do" in details (pre-linked, `BEFORE_EVENT`), Admins and Editors only.
 
 ### Success Criteria
+- [ ] Opened by someone with no open to-do of their own, the block sits at the bottom in neutral ink, even inside 24 hours; a `DAY` to-do linked to the event never brings it to the top; a Commenter sees no "Add a to-do"; `check:waypoint-todos` passes.
 - [ ] The pill clears when the to-dos are done or the event starts.
-- [ ] The date pill's dot is inside the pill on both the selected and unselected day, at 320px and in dark; the nav badge never overlaps the selected tab's dot (screenshot of Timeline selected with an overdue to-do); event details open with the to-dos above the photo and the time, and the photo appears once.
+- [ ] The date pill's dot is inside the pill on both the selected and unselected day, at 320px and in dark; the nav badge never overlaps the selected tab's dot (screenshot of Timeline selected with an overdue to-do); event details open with the title and its meta, then the viewer's open to-dos, then the photo, then the time, and the photo appears once.
 - [ ] One notice per day at most.
 - [ ] No rules, fields or seeds (checked). No `docs/conventions/` change (checked).
 - [ ] **Release and validation**: the PR carries the repo's release label (`minor` for a feature, `patch` for a fix; CLAUDE.md "Release hygiene", never a `SITE_VERSION` edit), `npm run typecheck` and `npx eslint .` pass, and the feature was driven in a real browser at phone width in light and dark.
@@ -2703,7 +2718,7 @@ Ways to make one: quick add's "exploring downtown 1-5", "Make an outing" in the 
 
 An old stack opens read-only (board "The form audit": `EventStackModal` folds; no new stacks), its events listed with a line saying they show as separate events now.
 
-Legacy non-travel groups read as outings and are converted on first edit. Group and Stack buttons go. Old views show stops as plain events.
+Legacy non-travel groups read as outings and are converted on first edit. Inside `easier-planning` the Group and Stack buttons go. Outside it nobody loses a function: today's Group and Stack each make an outing of the events picked through the same writer (parent and stops), so no new group or stack is written. Old views show stops as plain events.
 
 ### Possible Approach
 1. Parent `OUTING` event; stops carry `outingId`/`outingOrder` and mirror the parent's attendees in one batch. The stops' order in the outing's sheet is `ReorderList` (one group, a grip with a 40px hit area and `data-no-swipe`; a long press picks a row up on touch), with `MoveChoices` (Move up / Move down) in a stop's editor as the tap route; `onMove` rewrites `outingOrder` for the stops that moved in one `runHeldTransaction`.
@@ -2718,6 +2733,7 @@ Legacy non-travel groups read as outings and are converted on first edit. Group 
 
 ### Success Criteria
 - [ ] A legacy group converts on first edit in one batch.
+- [ ] Old form on new shape: today's Group (outside the gate) creates an `OUTING` parent with `outingId`/`outingOrder` on its stops, which reads as an outing inside the gate, and today's Stack does the same (emulator write and a browser check).
 - [ ] Travel groups and stacks keep their look until Issue 79.
 - [ ] `firestore.rules`: kinds allowed for `OUTING` under `canEditTripPlan` (checked); the own-thing branch excludes `OUTING`.
 - [ ] Seed: an outing with three stops (one untimed); a 10-stop outing on the scale seed.
@@ -2748,7 +2764,7 @@ Legacy non-travel groups read as outings and are converted on first edit. Group 
 ### Description
 In event details, "Other options" lists each option, with "Add another option" for any member and one vote per person. The event itself is "Keep Postino", except on a placeholder.
 
-"Swap in" (Admins, or Editors before the trip) swaps place, title and time, keeping id, attendees, to-dos, expenses and reminder. Pending suggestions show as options. Needs you asks attendees to vote.
+"Swap in" (Admins, or Editors before the trip) swaps place, title and time, keeping id, attendees, to-dos, expenses and reminder. Pending suggestions show as options. Needs you asks attendees to vote. Outside `easier-planning`, today's "Suggest a change" keeps working and writes an Other option (`eventOptions`) through the same action. Removing a placeholder (delete or undo) clears `convertedToEntityId` on the ideas behind its options.
 
 ### Possible Approach
 1. Rules, unchanged: member read and create; the author edits text; any member edits their own `votes` key; `canEditTripPlan` swaps; the author or an Admin deletes.
@@ -2764,6 +2780,8 @@ In event details, "Other options" lists each option, with "Add another option" f
 ### Success Criteria
 - [ ] Swapping a placeholder's option decides it.
 - [ ] A pending suggestion swaps in by first becoming an option.
+- [ ] Old form on new shape: today's Suggest a change (outside the gate) writes an `eventOptions` document that shows as an Other option inside the gate (emulator write and a browser check).
+- [ ] Deleting a placeholder whose options carry `ideaId` clears those ideas' `convertedToEntityId` in the same batch.
 - [ ] `firestore.rules`: `eventOptions` plus the `keepVotes` branch. Rows for owner, author, another member, Viewer, non-member and signed out.
 - [ ] Seed: two options with votes on Dinner at Pike Place; 40 on the scale seed.
 - [ ] Every field is used here. `fields.ts`: `never`.
@@ -2904,7 +2922,7 @@ A personal expense can hold "$40 to $60". Totals and the "+ $X personal" chip sh
 ### Possible Approach
 1. `readPersonalAmount` returns `{ min, max }`, treating a missing pair as `amount`. Every reader goes through it; every write writes all three keys.
 2. `computePersonalTotals` returns a `MoneyRange` per status; the chip and its sheet format through one function.
-3. `markPersonalExpensePaid({ amount })` for a range; an exact one stays one tap.
+3. `markPersonalExpensePaid({ amount })` for a range; an exact one stays one tap. Marking a personal expense unpaid after its close instant writes `reopenedAt: now`, as Issue 41 does for a shared one.
 4. In `ExpenseFormModal`, remove `isPrivate ? 'amount' : price.mode` so an estimate survives Just me; `onSubmitPersonal` passes the pair.
 
 ### CRUD & Entry-Point Requirements
@@ -2939,33 +2957,38 @@ A personal expense can hold "$40 to $60". Totals and the "+ $X personal" chip sh
 - `scripts/seeds/waypointScale.ts` (100 more expected expenses)
 - `src/apps/waypoint/PRODUCT.md`, `TECHNICAL.md`, `UX.md`
 
-**Context:** PRODUCT "Expected expenses close out" ("The batches, in order", "One payer per expense"); TECHNICAL "Close-out at 30 or 150 expected expenses"; board E.3 "Settle what closed: 12 at once", board E.4 "Settle what closed: 75 at once".
+**Context:** PRODUCT "Expected expenses close out" ("The batches, in order", "One payer per expense", "The basis is always named"); TECHNICAL "Close-out at 30 or 150 expected expenses"; board E.3 "Settle what closed: 13 at once", board E.4 "Settle what closed: 77 at once".
 
 ### Description
-From 4 closed expenses, the Expenses card reads "What did 12 expenses cost?" with "Go through them", opening **"Settle what closed"**: progress ("8 of 12 answered") and three sections, least typing first, each disappearing once answered:
-1. **Cost what you expected** (exact amounts with a named payer): "Mark all 7 paid as expected", each at its own amount by its own payer; any row's payer can be changed in the row.
-2. **Who paid these?** (exact amounts, no payer named): the pills at the top set the batch's payer, **preset to the viewer**; any row can take its own (its payer at the row's end, a tap opens the same pills for that row only, and a row set this way keeps its payer when the batch pick changes). The button reads **"Mark 5 paid"**, with the split in a line just above it ("3 by Theo, 1 by Sam, 1 each their own": both would not fit one button at 320 or 390).
-3. **What did these come to?** (estimates): each row holds the amount box (the range as its hint) and its payer side by side (the named payer, else the batch's, preset to the viewer). "Save 4" saves the rows with an amount.
+From 4 closed expenses, the Expenses card reads "What did 13 expenses cost?" with "Go through them", opening **"Settle what closed"**: progress ("8 of 13 answered") and three sections, least typing first, each disappearing once answered. An expected expense has no payer until it is paid, so no section starts with one:
+1. **Who paid these?** (exact amounts): each row shows its amount with its basis ("$164 total", "$45 each"). The pills at the top set the batch's payer and **start unset** ("Pick who paid": each member, "Each paid their own"); any row can take its own (its payer chip at the row's end, "Pick" while unset; a tap opens the same pills for that row only, and a row set this way keeps its payer when the batch pick changes). The button reads **"Mark 5 paid"**, counting only rows that have a payer, with the split in a line just above it ("3 by Theo, 1 by Sam, 1 each their own": both would not fit one button at 320 or 390); a row with no payer stays closed, and with none set the button is locked with "Pick who paid first".
+2. **What did these cost?** (estimates): each row holds the amount box (labelled "each" or "total", the range as its hint) and its payer chip side by side, the section with its own "Pick who paid" pills, unset to start. "Save 4" saves the rows with both an amount and a payer.
+3. **Just yours** (the viewer's own closed personal expenses): an amount box each, no payer. "Save 2". These count in the person's own number on the card and the Money row.
 
-Put back and Delete work on a selection in any section. "Leave the rest closed" ends it. One payer per expense, or "Each paid their own" (several payers on one bill are on hold). Ungated, like the close-out. Someone else's change in the meantime is never overwritten: the toast says what was saved and what was skipped. Up to 3 closed keep Issue 41's card and rows.
+A closed expense with an early payment not yet returned is never in a section: its row opens its own Mark paid sheet with today's early-payment warning. Every amount is saved in the expense's own basis (a per-person one stays per person). Put back and Delete work on a selection in any section. "Leave the rest closed" ends it. One payer per expense, or "Each paid their own" (several payers on one bill are on hold). Ungated, like the close-out. Someone else's change in the meantime is never overwritten: the toast says what was saved and what was skipped. Up to 3 closed keep Issue 41's card and rows.
 
 ### Possible Approach
-1. `sortIntoBatches(closed, viewerUid)` is pure: batch 1 is `amountMin === amountMax` with `payerUid !== null` (and no early payment to someone other than the payer, which goes to its own sheet); batch 2 is exact with `payerUid === null` (on an expected expense, `null` means no payer named yet); batch 3 is every range. Cases go into `check:waypoint-close-out`.
-2. Each section keeps one draft in the screen: `batchPayer` (preset to the viewer) and `rowPayers: Record<expenseId, PayerChoice>` for rows set on their own, where `PayerChoice` is a member uid or `EACH_OWN`; a row's payer is `rowPayers[id] ?? batchPayer` (batch 1 and 3 fall back to the row's named payer first). `describeBatchSave` builds the button's count and the split line from the same draft, so neither disagrees with what is written. `BatchReview` takes the per-row values from the caller and keeps no draft of its own.
-3. `settleClosedExpenses(rows: { id, amount, payerUid }[])`: one write per row (`status: 'PAID'`, `paidAmount`, `amount`/`amountMin`/`amountMax` set to the amount, `payerUid`, `null` for each their own), in `runHeldTransaction` chunks of 100, each re-reading its rows and skipping what is no longer expected-and-closed; returns `{ saved, skipped }`. An estimate's amount and payer are written in the same row write, never as two passes.
-4. Put back writes `reopenedAt: now` (put-back rules, so it reads Expected again) through the same chunked helper. Delete is a selection with one confirm naming the rows ("Delete Kayak rental and Spa day? Nobody owes anything for them.") and goes through `deferAction` (one key for the batch), so nothing leaves anyone's list until its Undo has passed.
-5. Each section past 8 rows folds to its verdict row with "Show the 46" (mounted under `LazyMount`, `SearchInput` from 8, grouped by day under `SectionDivider`s). Press and hold or the section's "Select" chip starts a selection; the `SelectionBar` holds Put back and Delete, measured at 320 and 360px.
-6. Seed: add 100 `scale-expected-*` expenses so the scale trip carries 150 expected, about 75 closed, half ranges, a third with no payer named.
+1. `sortIntoBatches(closed, viewerUid)` is pure: batch 1 is every shared `amountMin === amountMax`; batch 2 is every shared range; batch 3 is the viewer's closed personal expenses; a shared one with an early payment not yet returned is in none (`ownSheet`). No batch reads `payerUid`: on an expected expense it is always `null`. Cases go into `check:waypoint-closeout`.
+2. Sections 1 and 2 each keep one draft in the screen: `batchPayer: PayerChoice | null`, **`null` to start**, and `rowPayers: Record<expenseId, PayerChoice>` for rows set on their own, where `PayerChoice` is a member uid or `EACH_OWN`; a row's payer is `rowPayers[id] ?? batchPayer`, possibly `null`. `describeBatchSave` builds the button's count (ticked rows with a payer only; a `LockedButton` at zero) and the split line from the same draft, so neither disagrees with what is written. `BatchReview` takes the per-row values from the caller and keeps no draft of its own.
+3. Every amount, shown or in a box, carries its basis (`isPerPerson`: "each", else "total"); the amount is written in that basis and `isPerPerson` is never changed.
+4. `settleClosedExpenses(rows: { id, amount, payerUid }[])`, rows with a payer only: one write per row (`status: 'PAID'`, `paidAmount: null`, `amount`/`amountMin`/`amountMax` set to the amount, `payerUid`, `null` for each their own, `reopenedAt: null`), in `runHeldTransaction` chunks of 100, each re-reading its rows and skipping what is no longer expected-and-closed; returns `{ saved, skipped }`. An estimate's amount and payer are written in the same row write, never as two passes. "Just yours" saves through a `writeBatch` under the owner's path.
+5. Put back writes `reopenedAt: now` (put-back rules, so it reads Expected again) through the same chunked helper. Delete is a selection with one confirm naming the rows ("Delete Kayak rental and Spa day? Nobody owes anything for them.") and goes through `deferAction` (one key for the batch), so nothing leaves anyone's list until its Undo has passed.
+6. Each section past 8 rows folds to its verdict row with "Show the 55" (mounted under `LazyMount`, `SearchInput` from 8, grouped by day under `SectionDivider`s). Press and hold or the section's "Select" chip starts a selection; the `SelectionBar` holds Put back and Delete, measured at 320 and 360px.
+7. Seed: add 100 `scale-expected-*` expenses so the scale trip carries 150 expected, about 75 closed, half ranges, every one with `payerUid: null`, a few per-person and one with an unreturned early payment; and 2 closed personal expenses for Dana.
 
 ### CRUD & Entry-Point Requirements
-- [ ] **Read:** the card on Expenses, the screen's three sections, and Needs you's Money row count (Issue 45) on the scale trip.
-- [ ] **Update:** mark paid as expected; set a batch payer and any row's own; enter estimates with their payers; put a selection back. For the people the close-out asks and every `canChangeExpense` person.
+- [ ] **Read:** the card on Expenses, the screen's three sections ("Just yours" only to its owner), and Needs you's Money row count (Issue 45) on the scale trip.
+- [ ] **Update:** set a batch payer and any row's own and mark them paid; enter estimates with their payers; enter "Just yours" amounts; put a selection back. For the people the close-out asks and every `canChangeExpense` person.
 - [ ] **Delete:** a selection, with a confirm naming it and Undo.
 
 ### Success Criteria
-- [ ] On the scale trip the card and the screen open in under a second at 390px; each section's first screen is the same height at 75 as at 12.
-- [ ] Batch 2 with two payers is one pass: set the batch to Sam, change one row to Alex, the button reads "Mark 2 paid" with "1 by Sam, 1 by Alex" above it, the button whole at 320px, and the two expenses save with those payers; changing the batch pick afterwards leaves Alex's row alone.
-- [ ] Batch 3 writes each estimate's amount and payer in the same write (emulator: one document version per row, never paid with `payerUid` unset).
+- [ ] On the scale trip the card and the screen open in under a second at 390px; each section's first screen is the same height at 77 as at 13.
+- [ ] The batch payer starts unset and nothing is marked without a pick: with no payer set the button is locked; setting one row's chip alone gives "Mark 1 paid" and the rest stay closed.
+- [ ] Batch 1 with two payers is one pass: set the batch to Sam, change one row to Alex, the button reads "Mark 2 paid" with "1 by Sam, 1 by Alex" above it, the button whole at 320px, and the two expenses save with those payers; changing the batch pick afterwards leaves Alex's row alone.
+- [ ] Every amount reads "each" or "total"; a per-person estimate answered "$40 each" saves `amount: 40` with `isPerPerson: true` (a `check:waypoint-closeout` case).
+- [ ] A closed expense with an unreturned early payment is in no section and opens its own Mark paid sheet with the warning.
+- [ ] "Just yours" shows only the viewer's own closed personal expenses, with no payer, and they count in the card's number.
+- [ ] Batch 2 writes each estimate's amount and payer in the same write (emulator: one document version per row, never paid with `payerUid` unset).
 - [ ] "Each paid their own" writes `payerUid: null` with `status: 'PAID'`, and Dues show nothing owed for it.
 - [ ] A row paid meanwhile by someone else is skipped and named; a refused chunk stops with its rows named, and committed chunks stay.
 - [ ] Put back on 75 rows returns them to Expected again, and they close again at the trip's end (rules). Delete hides the rows at once and writes only after the 10-second Undo.
@@ -2990,7 +3013,7 @@ Put back and Delete work on a selection in any section. "Leave the rest closed" 
 **Context:** PRODUCT "Paying, and the expense forms" ("Marking it paid", the group form and its gap list); board E.5 "The group expense flow, question by question"; TECHNICAL "The two expense forms: what the audit changes underneath".
 
 ### Description
-The group expense form, redrawn to board E.5 **for everyone** (decision: two expense forms kept side by side behind a gate would drift): what it's for, who it's for, the price with total versus per person made hard to miss, "Paid yet?" ("Not yet", "I paid it", "Someone else paid", which opens the members as pills plus "Each paid their own"), and the extras, with the gaps product's audit lists closed. **One payer per expense**: there is no "Several of us" (on hold). Mark paid is restyled with it (an estimate first asks "What did it come to?"), and the receipt split ends on the same one-payer "Who paid?" in place of its paid toggle. The same writes as today (`createExpense`, `updateExpense`, mark paid, Just me to a personal expense), so nothing outside the forms changes.
+The group expense form, redrawn to board E.5 **for everyone** (decision: two expense forms kept side by side behind a gate would drift): what it's for, who it's for, the price with total versus per person made hard to miss, "Paid yet?" ("Not yet", "I paid it", "Someone else paid", which opens the members as pills plus "Each paid their own"), and the extras, with the gaps product's audit lists closed. **One payer per expense**: there is no "Several of us" (on hold). Mark paid is restyled with it (an estimate first asks "What did it come to?"; its amount box says "each" or "total" from the expense and saves in that basis), and the receipt split ends on the same one-payer "Who paid?" in place of its paid toggle. The same writes as today (`createExpense`, `updateExpense`, mark paid, Just me to a personal expense), so nothing outside the forms changes.
 
 ### Possible Approach
 1. Build `PriceQuestion` and `WorkedNumbers` once (Waypoint's own: they speak of a split's people). `ExpenseFlow` serves both forms (Issue 107 for the personal path).
@@ -3012,6 +3035,7 @@ The group expense form, redrawn to board E.5 **for everyone** (decision: two exp
 - [ ] No data or `firestore.rules` change (checked). No seed change.
 - [ ] Every entry point listed above opens the new form, for a member outside `easier-planning` too.
 - [ ] No "Several of us" anywhere; a receipt split saves with one payer.
+- [ ] `MarkPaidSheet`'s amount box reads "each" on a per-person expense and "total" otherwise, and a per-person estimate is saved per person.
 - [ ] The rules file's expense form bullets are rewritten to the redrawn form. No `docs/conventions/` change unless the board establishes a shared pattern (then the pattern index line).
 - [ ] **Release and validation**: the PR carries the repo's release label (`minor` for a feature, `patch` for a fix; CLAUDE.md "Release hygiene", never a `SITE_VERSION` edit), `npm run typecheck` and `npx eslint .` pass, and the feature was driven in a real browser at phone width in light and dark.
 - [ ] **Docs current**: the PRODUCT.md Build Plan lines the issue delivers are checked off (and the README's Status list), and `UX.md`, `TECHNICAL.md` and the app's rules files still match what shipped.
@@ -3238,13 +3262,13 @@ Pick two to four stays to compare in a table whose rows are the group's criteria
 ### Issue 118: From ideas to a plan: "Time to plan?" and "Start planning"
 
 
-**Prerequisites:** Issue 47, Issue 48, Issue 58, Issue 59, Issue 74
+**Prerequisites:** Issue 47, Issue 48, Issue 58, Issue 59, Issue 70, Issue 74
 **Target PR Size:** ~500 lines
 **Files:**
-- `src/apps/waypoint/types.ts` (`TripSpace.planningStartedAt`, `planningStartedBy`; `TripPrefs.timeToPlanDismissedAt`; `'START_PLANNING'` in `HistoryBatchKind`)
+- `src/apps/waypoint/types.ts` (`TripSpace.planningStartedAt`, `planningStartedBy`; `TripPrefs.timeToPlanDismissedAt`, `timeToPlanDismissedSigns`; `'START_PLANNING'` in `HistoryBatchKind`)
 - `src/apps/waypoint/utils/tripPhase.ts` (new: `getTripPhase`, `getTimeToPlanSigns`), `utils/offerIdeas.ts` (Issue 65's `offerIdeasForDay`, grown into `planIdeaOffers` for every day)
 - `src/apps/waypoint/components/StartPlanningCard.tsx` (new: J.1's card and its quiet row), `StartPlanningSubview.tsx` (new: J.2, staged ticks, one write), `OverviewSection.tsx`, `TripSoFar.tsx` (the "started" meta and `⋯` "Back to collecting ideas"), `IdeaCard.tsx` ("On the plan · Thu 7:00 PM")
-- `src/apps/waypoint/store/actions/tripActions.ts` (`startPlanning`, `stopPlanning`), `ideaActions.ts`
+- `src/apps/waypoint/store/actions/tripActions.ts` (`startPlanning`, `stopPlanning`), `ideaActions.ts`, `eventActions.ts` (removing a placeholder clears its options' ideas), `utils/historyUndo.ts` (undoing a `START_PLANNING` batch)
 - `functions/src/apps/waypoint/notifyTripPlanningStarted.ts` (new trigger), `functions/src/index.ts`
 - `firestore.rules` (the Admin-only trip branch), `scripts/checks/waypointPhase.ts` (new), `package.json` (`check:waypoint-phase`)
 - `scripts/seeds/waypoint.ts`, `src/apps/waypoint/share/fields.ts`, `share/manifest.ts` (checked: no new read line)
@@ -3253,34 +3277,40 @@ Pick two to four stays to compare in a table whose rows are the group's criteria
 **Context:** PRODUCT "From ideas to a plan", "The phases on Overview" ("When ideating becomes planning"), journey "From ideas to a plan"; TECHNICAL "The trip's phase and 'Start planning'"; boards J.1 to J.3.
 
 ### Description
-Planning starts at the first of: an Admin taps "Start planning"; the plan holds 3 events or pencilled-in spots (travel, stays and rentals not counted); the trip starts. Two signs only **ask** the Admins (they never flip the phase), and both need set dates: the trip starts within 21 days, or at least as many ideas as the trip has days each have votes from half the people on it. While ideating, an Admin sees "Time to plan?" leading the Ideas block, with "Start planning" and a quiet "Not yet" ("We'll ask again in a week"); without a sign, a quiet "Start planning" row ends the Ideas block. Members never see either.
+The trip is planning while any of these holds: an Admin started planning (stored); the plan holds 3 events or pencilled-in spots right now (travel, stays and rentals not counted); the trip has started. A hand-built plan that falls back under 3 returns to ideating unless planning was started. Two signs only **ask** the Admins (they never flip the phase), and both need set dates: the trip starts within 21 days, or at least as many ideas as the trip has days each have votes from half the joined members who can vote (invitations not counted), at most 5 votes needed. While ideating, an Admin sees "Time to plan?" leading the Ideas block, with "Start planning" and a quiet "Not yet" ("We'll ask again when there's a new reason"), which hides the card until a sign shows that wasn't showing at the tap (no timer); whenever the card isn't showing, a quiet "Start planning" row ends the Ideas block. Members never see either.
 
-"Start planning" opens a screen of the trip's days, each with what's already on it and at most two offered ideas ("Add to Thu", staged; "Other day"; "Not this time"; on food, "Pencil it in" with the next food idea as a second option), then "Still in Ideas · 3". The footer reads "Start planning" or "Start planning with 3 ideas". The tap is one history entry ("Alex started planning and added 3 ideas"), with "Planning started · 1 idea added · Undo". Everyone's Overview flips to the trip so far, its meta "Alex started planning · Feb 21" for three days. One push, only when at least one idea was added, to every member but the Admin. "Back to collecting ideas" in the trip so far's `⋯` takes it back while the plan holds fewer than 3 events or spots.
+"Start planning" opens a screen of the trip's days, each with what's already on it and at most two offered ideas ("Add to Thu", staged; "Other day"; "Not this time"; on food, "Pencil it in" with the next food idea as a second option), then "Still in Ideas · 3". The footer reads "Start planning" or "Start planning with 3 ideas". The tap is one history entry ("Alex started planning and added 3 ideas"), with "Planning started · 1 idea added · Undo"; an idea someone else added or deleted while the screen was open is skipped and named in the toast. Started with nothing added, the trip so far shows every day "nothing yet" and the empty-day recommendation. Everyone's Overview flips to the trip so far, its meta "Alex started planning · Feb 21" for three days. One push, only when at least one idea was added, to every member but the Admin; it counts ideas, not events ("Dinner on Thu: Pizzeria Bianco or Tacos Chiwas" for a pencilled-in spot), and for a member outside the gate it opens the Timeline on the first day with something placed. "Back to collecting ideas" in the trip so far's `⋯` takes it back while the plan holds fewer than 3 events or spots. Undoing the batch from History removes its events and options and leaves the phase in planning. Removing a pencilled-in spot (delete or undo) sends the ideas behind its options back to undecided.
 
 ### Possible Approach
-1. **Stored:** `TripSpace.planningStartedAt: number | null` and `planningStartedBy: string | null` (both `null` on every trip today, so nothing migrates: a trip with 3 events is already planning by rule 2). The "Not yet" is per Admin, `tripPrefs/{uid}/trips/{tripId}.timeToPlanDismissedAt: number | null` (Issue 48's private document). Nothing else is stored: the phase and the signs are worked out on read.
-2. **`getTripPhase(trip, plannedCount, now)`** returns `'ideating' | 'planning' | 'live' | 'after'` (live from Day 1 in the trip's zone; planning when `planningStartedAt !== null` or `plannedCount >= 3`). `getTimeToPlanSigns(trip, ideas, memberCount, now)` returns `{ isSoon, strongIdeaCount }` or `null` while `areDatesTentative`. Both pure, with cases in `check:waypoint-phase` (the 3-event flip, the tap, the undo, tentative dates, a 1-day trip, "Not yet" expiring after 7 days).
+1. **Stored:** `TripSpace.planningStartedAt: number | null` and `planningStartedBy: string | null` (both `null` on every trip today, so nothing migrates: a trip with 3 events is already planning by rule 2). The "Not yet" is per Admin, `tripPrefs/{uid}/trips/{tripId}.timeToPlanDismissedAt: number | null` and `timeToPlanDismissedSigns: ('soon' | 'votes')[] | null`, the signs showing at the tap (Issue 48's private document). Nothing else is stored: the phase and the signs are worked out on read.
+2. **`getTripPhase(trip, plannedCount, now)`** returns `'ideating' | 'planning' | 'live' | 'after'` (live from Day 1 in the trip's zone; planning when `planningStartedAt !== null`, or `plannedCount >= 3` right now, or the trip has started). `getTimeToPlanSigns(trip, ideas, voterCount, now)` returns `{ isSoon, strongIdeaCount }` or `null` while `areDatesTentative`; `voterCount` is the joined members who can vote, and an idea is strong at `min(5, ceil(voterCount / 2))` votes. `shouldShowTimeToPlan(signs, prefs)` shows the card when a showing sign is missing from `timeToPlanDismissedSigns`. All pure, with cases in `check:waypoint-phase` (the 3-event flip, a hand-built plan falling back to 2 and returning to ideating, the tap, the undo, tentative dates, a 1-day trip, pending invitations not counted, the 5-vote cap on the 120-member scale trip, "Not yet" staying hidden on the same sign and returning on a new one).
 3. **`planIdeaOffers(days, ideas, events, trip)`** is the product's three rules (most votes then newest; a named day wins; food to a day with a watched meal not yet planned, after arrivals and before departures; at most two a day). Issue 65's "Fill Sat" and Issue 58's "Find a place" call its one-day form, so the three offers never disagree.
-4. **`startPlanning`** goes through `deferAction` (CLAUDE.md "An Undo stays long enough to reach"): for 10 seconds nothing is written and only the Admin's own view shows the flip (`useIsDeferred`); then one batch writes the trip's two fields, each staged idea's event (with `historyBatchKind: 'START_PLANNING'` and one `historyBatchId`) and each idea's `convertedToEntityId`. So the toast's Undo never reaches anyone else, and the push never announces something taken back.
-5. **`stopPlanning`** ("Back to collecting ideas") writes both fields `null`; it is offered only while `plannedCount < 3` (the rule can't count events, so the client holds this; with 3 or more the phase stays planning by rule 2 anyway). Events already added stay.
-6. **Rule:** the Admin-only trip branch (Issue 78's, added here if this lands first) widens to `hasOnly(['tags', 'planningStartedAt', 'planningStartedBy', 'lastEditedAt'])`, with `(planningStartedAt is int && planningStartedBy == request.auth.uid) || (planningStartedAt == null && planningStartedBy == null)`. Narrower than an Editor update; new fields.
-7. **The push:** `notifyTripPlanningStarted`, `onDocumentUpdated` on the trip when `planningStartedAt` goes from `null` to a number; it reads the events with that batch's `historyBatchId`, sends nothing when there are none, and claims the trip once on `pushState/{tripId}.planningStartPushedAt` (a transaction) before sending through `sendBudgetedPush` to every member but `planningStartedBy`. Words: one idea "Alex started planning Phoenix Weekend: Pizzeria Bianco is on Thu"; two names both; three or more "3 of the group's ideas are on the plan". Opens Overview. Ungated (a push, not a screen).
-8. **Gate:** the card, the row and the screen are `easier-planning`. The two fields are data: outside the gate, Overview is today's and the placed ideas show as ordinary events.
-9. **Share and Helm:** `fields.ts` marks both fields `notUseful` (who started planning tells a reader nothing it needs); no adapter or manifest change.
+4. **`startPlanning`** goes through `deferAction` (CLAUDE.md "An Undo stays long enough to reach"): for 10 seconds nothing is written and only the Admin's own view shows the flip (`useIsDeferred`); then one transaction re-reads the staged ideas, skips any converted or deleted meanwhile, and writes the trip's two fields, each remaining idea's event or placeholder and a pencilled-in spot's `eventOptions` (all with `historyBatchKind: 'START_PLANNING'` and one `historyBatchId`) and each idea's `convertedToEntityId`; it returns `{ saved, skipped }` and the toast names the skipped. So the toast's Undo never reaches anyone else, and the push never announces something taken back.
+5. **Placeholders and History:** removing a placeholder, by delete or by undo, clears `convertedToEntityId` on the ideas linked to its options (`EventOption.ideaId`) in the same batch. Undoing a `START_PLANNING` batch from History removes its events and options and leaves `planningStartedAt` as it is; with zero events the trip so far draws every day "nothing yet" with the empty-day recommendation.
+6. **`stopPlanning`** ("Back to collecting ideas") writes both fields `null`; it is offered only while `plannedCount < 3` (the rule can't count events, so the client holds this; with 3 or more the phase stays planning by rule 2 anyway). Events already added stay.
+7. **Rule:** the Admin-only trip branch (Issue 78's, added here if this lands first) widens to `hasOnly(['tags', 'planningStartedAt', 'planningStartedBy', 'lastEditedAt'])`, and, only when `planningStartedAt` or `planningStartedBy` is among the changed keys, `(planningStartedAt is int && planningStartedBy == request.auth.uid) || (planningStartedAt == null && planningStartedBy == null)`, so a second Admin's tags edit after the start passes. Narrower than an Editor update; new fields.
+8. **The push:** `notifyTripPlanningStarted`, `onDocumentUpdated` on the trip when `planningStartedAt` goes from `null` to a number; it reads the events and options with that batch's `historyBatchId`, sends nothing when there are none, and claims the trip once on `pushState/{tripId}.planningStartPushedAt` (a transaction) before sending through `sendBudgetedPush` to every member but `planningStartedBy`. It counts ideas, not events. Words: one idea "Alex started planning Phoenix Weekend: Pizzeria Bianco is on Thu"; two names both; a pencilled-in spot "Dinner on Thu: Pizzeria Bianco or Tacos Chiwas"; three ideas or more "3 of the group's ideas are on the plan". Opens Overview, or for a member outside `easier-planning` (read on the server) the Timeline on the first day with something placed. Ungated (a push, not a screen).
+9. **Gate:** the card, the row and the screen are `easier-planning`. The two fields are data: outside the gate, Overview is today's and the placed ideas show as ordinary events.
+10. **Share and Helm:** `fields.ts` marks both fields `notUseful` (who started planning tells a reader nothing it needs); no adapter or manifest change.
 
 ### CRUD & Entry-Point Requirements
 - [ ] **Create:** events and pencilled-in spots from "Start planning", in one batch.
 - [ ] **Read:** "Time to plan?" for an Admin; the trip so far's "Alex started planning · Feb 21" for everyone; each placed idea's "On the plan" line.
-- [ ] **Update:** start planning (with or without ideas); "Not yet"; "Back to collecting ideas".
+- [ ] **Update:** start planning (with or without ideas); "Not yet"; "Back to collecting ideas"; undo the batch from History.
 - [ ] **Delete:** the toast's Undo (nothing was written) and "Back to collecting ideas" (fields cleared; events stay).
 
 ### Success Criteria
-- [ ] The phase flips for every member together on the tap, at the third event added by hand (no push, no card), and on Day 1.
+- [ ] The phase flips for every member together on the tap, at the third event added by hand (no push, no card), and on Day 1; deleting back to 2 hand-built events returns to ideating, while a started trip stays planning.
+- [ ] Started with nothing added, the trip so far shows every day "nothing yet" with the empty-day recommendation.
+- [ ] Two Admins: an idea Sam added to the plan while Alex's screen was open is skipped and named in the toast, never added twice.
+- [ ] Undoing the `START_PLANNING` batch in History removes its events and options and the trip stays planning; deleting a pencilled-in spot puts the ideas behind its options back to undecided.
+- [ ] "Not yet" with the votes sign showing keeps the card hidden while only that sign holds and brings it back when the date sign appears; the "Start planning" row shows whenever the card doesn't.
+- [ ] The votes sign ignores pending invitations and needs at most 5 votes on the scale trip.
 - [ ] Neither sign shows while "These dates might change" is on; the Admin can still start by hand.
 - [ ] Undo within 10 seconds leaves Firestore untouched (emulator: no trip or event write, no push).
-- [ ] One push with ideas, none without; never one per idea; the starting Admin gets none.
+- [ ] One push with ideas, none without; never one per idea; the starting Admin gets none; a pencilled-in spot of two ideas reads "Dinner on Thu: Pizzeria Bianco or Tacos Chiwas" and counts as two; a member outside the gate is taken to the Timeline on the first placed day.
 - [ ] On the scale trip (60 ideas, 14 days) the screen offers at most two a day, "Still in Ideas · 32" has a search and mounts lazily, and it opens in under a second at 390px.
-- [ ] `firestore.rules`: Admin sets and clears the fields (allowed); an Editor (refused); an Admin setting `planningStartedBy` to someone else (refused); signed out (refused). Proven against the base rules too, so only these outcomes differ.
+- [ ] `firestore.rules`: Admin sets and clears the fields (allowed); a second Admin edits tags after the start (allowed); a second Admin goes back to ideas and starts again under their own uid (allowed); an Editor (refused); an Admin setting `planningStartedBy` to someone else (refused); signed out (refused). Proven against the base rules too, so only these outcomes differ.
 - [ ] Seed: the main trip has `planningStartedAt` set by Alex on Feb 21 with Pizzeria Bianco placed; a second seeded trip is still ideating with a "Time to plan?" sign.
 - [ ] Each new field is used here; `fields.ts` updated; `transformVersion` unchanged (checked). `check:waypoint-phase` runs in CI. No `docs/conventions/` change (checked).
 - [ ] **Release and validation**: the PR carries the repo's release label (`minor` for a feature, `patch` for a fix; CLAUDE.md "Release hygiene", never a `SITE_VERSION` edit), `npm run typecheck` and `npx eslint .` pass, and the feature was driven in a real browser at phone width in light and dark.
@@ -3327,7 +3357,7 @@ Up to three tags per trip, set in the start flow and trip settings by Admins, sh
 **Target PR Size:** ~400 lines
 **Files:**
 - `src/apps/waypoint/types.ts` (`TravelInfo`)
-- `src/apps/waypoint/components/TravelInfoFlow.tsx` (new), `ArrivalsRow.tsx` (new), `TimelineSection.tsx`, `TravelPrompts.tsx`
+- `src/apps/waypoint/components/TravelInfoFlow.tsx` (new), `ArrivalsRow.tsx` (new), `TimelineSection.tsx` (and today's Timeline's slim arrivals row, ungated), `TravelPrompts.tsx`, the trip menu ("Your travel", ungated)
 - `src/apps/waypoint/store/actions/travelInfoActions.ts` (new), `store/listeners/travelInfoListeners.ts` (new)
 - `functions/src/apps/waypoint/history/recordWaypointTripChange.ts` (adds `travelInfo`)
 - `firestore.rules`
@@ -3339,18 +3369,19 @@ Up to three tags per trip, set in the start flow and trip settings by Admins, sh
 **Context:** PRODUCT "Travel info"; TECHNICAL "Data shapes: travel info"; decisions "A traveller's way there and way home", "Stacks fold into arrival rows"; board 4.1 "Your travel", board 4.2 "On the route", board 4.5 "N arriving".
 
 ### Description
-Each traveller's way there and way home: Flying, Driving, Train or bus, "I live there", "Not sure yet". A car or flight can hold several people. Arrivals show on the route; three or more on a day are one "N arriving" row that unfolds in place. Travel-leg groups read as a person's travel. Needs you's missing-travel row and the member welcome (Issue 48) now land here.
+Each traveller's way there and way home: Flying, Driving, Train or bus, "I live there", "Not sure yet". A car or flight can hold several people. Arrivals show on the route; three or more on a day are one "N arriving" row that unfolds in place. Travel-leg groups read as a person's travel. Needs you's missing-travel row and the member welcome (Issue 48) now land here. Two ways in run for everyone, outside `easier-planning` too, so anyone can fill the travel the Wallet card (on for everyone) shows: **"Your travel"** in the trip menu opens the flow, and today's Timeline gains a slim arrivals row on a travel day ("Sam lands 3:40 PM", a tap opens that person's travel).
 
 ### Possible Approach
 1. Unchanged TECHNICAL: one doc per journey with `travellerIds`.
 2. Arrivals, "Going home" and Needs you's missing travel read from this. (pace, which would also read it, is on hold.)
 
 ### CRUD & Entry-Point Requirements
-- [ ] **Create:** from Needs you, the welcome and the arrivals row.
+- [ ] **Create:** from Needs you, the welcome, the arrivals row and the trip menu's "Your travel" (for everyone).
 - [ ] **Read:** markers on the route; the arrivals sheet.
 - [ ] **Update/Delete:** own travel; Admins for anyone.
 
 ### Success Criteria
+- [ ] A member outside `easier-planning` adds their way there from "Your travel" in the trip menu, sees the slim arrivals row on today's Timeline, and their Wallet card shows it.
 - [ ] Old travel events still show until converted; nothing is rewritten.
 - [ ] `firestore.rules`: `travelInfo` member read; a traveller writes a journey that includes them; Admins any. Rows for traveller, another member, Admin, Viewer, non-member, signed out.
 - [ ] Seed: four travellers, a shared car and one "Not sure yet".
@@ -3502,7 +3533,7 @@ Picking a place fills the event's hours and website once, saved with the event, 
 **Context:** PRODUCT "Links on an event"; TECHNICAL "Data shapes: events…" (`links`, `hasSafeLinks`); board 3.14 "Links".
 
 ### Description
-Up to ten links (Website, Reservation, Tickets, Menu, Booking, Other), shown quietly in details and added through `LinkAttachField`. Old single links read as the first one.
+Up to ten links (Website, Reservation, Tickets, Menu, Booking, Other), shown quietly in details and added through `LinkAttachField`. Old single links read as the first one. Today's event form, kept outside `easier-planning`, edits `links[0]` through the same writer and keeps the rest.
 
 ### Possible Approach
 1. `readEventLinks` merges the deprecated fields; new writes put `null` there.
@@ -3514,6 +3545,7 @@ Up to ten links (Website, Reservation, Tickets, Menu, Booking, Other), shown qui
 
 ### Success Criteria
 - [ ] An eleventh link is refused by the rules and hidden in the form.
+- [ ] Old form on new shape: editing the link in today's event form (outside the gate) on an event with three links changes `links[0]` only and keeps the other two (emulator write and a browser check).
 - [ ] `firestore.rules` rows: a `javascript:` URL refused at any index.
 - [ ] Seed: an event with three links and an old single-link event.
 - [ ] `fields.ts`: `links` `shared`. TECHNICAL and adapter updated; `transformVersion` bumped.
@@ -3734,23 +3766,25 @@ Step 6, the Wallet card (gate `wallet-card`, on for everyone): Apple (90), updat
 - `scripts/checks/waypointWalletCard.ts` (new), `package.json` (`check:waypoint-wallet-card`)
 - `firestore.rules` (`walletCards`, server-only)
 - `src/lib/gates/gates.registry.ts` (`wallet-card`)
+- `src/apps/waypoint/types.ts` (`TripPrefs.walletOfferClosedAt`, `walletCardAddedAt`)
 - `src/apps/waypoint/components/AddToWallet.tsx` (new), `WalletPassPreview.tsx` (new: board 6.1, the pass drawn as the phone will show it, from the same `WalletCard` the server builds), `NeedsYou.tsx` (the offer row, Issue 45's slot), the trip menu
 - `GRADUATING.md` (Apple Developer Program), `src/apps/waypoint/PRODUCT.md`, `TECHNICAL.md`, `UX.md`
 
 **Context:** PRODUCT "Step 6: The Wallet card, In Detail" (one field set every wallet can show, contents by phase, "Never on it"); TECHNICAL "Wallet"; decisions "Apple Wallet is possible", "Wallet card shows a stored estimate and tappable address"; boards W.1 to W.3.
 
 ### Description
-Needs you offers the card from three days before the trip ("Keep what's next on your lock screen", with Not now); the trip menu has "Add to Wallet" any time; on a computer it says "Add it from your phone". This issue builds the card's fields once, for every wallet, and Apple Wallet's pass from them. One card per person per trip, from that person's own trip: header (trip name, dates or "Day 3 of 4"), main line (what's next for you: "In 3 days", your way there on a travel day, "1:05 PM · Cubs spring training", "Nothing else today", "Thanks for coming"), two short lines, and the details (rest of today and tomorrow's first thing, your way there and home, where you sleep with its address tappable to Maps, the rental, the album, "Open in Waypoint"). Never on it: money, confirmation, door or lockbox codes, a stay's notes, emails, to-dos, ideas, votes, history, other people's private things or things you're not in, the join code. Apple's pass sharing is turned off.
+Needs you offers the card from three days before the trip ("Keep what's next on your lock screen", with Not now); the row leaves for that trip once the person has a card or tapped Not now; the trip menu has "Add to Wallet" any time; on a computer it says "Add it from your phone". This issue builds the card's fields once, for every wallet, and Apple Wallet's pass from them. One card per person per trip, from that person's own trip: header (trip name, dates or "Day 3 of 4"), main line (what's next for you: "In 3 days", your way there on a travel day, "1:05 PM · Cubs spring training", "Nothing else today", "Thanks for coming"), two short lines, and the details (rest of today and tomorrow's first thing, your way there and home, where you sleep with its address tappable to Maps, the rental, the album, "Open in Waypoint"). Never on it: money, confirmation, door or lockbox codes, a stay's notes, emails, to-dos, ideas, votes, history, other people's private things or things you're not in, the join code. Apple's pass sharing is turned off.
 
 ### Possible Approach
 1. **`WalletCard`** (no trip words): `{ header: { title, subtitle }, main: string, lines: [string | null, string | null], details: { label, value, url: string | null }[], link: string, startsAt: number, expiresAt: number, nextChangeAt: number | null, changeMessage: string | null }`. Each wallet's builder maps it; nothing on the card depends on one wallet's extras.
-2. **`buildTripCard(trip, uid, items, now)`** is pure: it picks the phase column (before, travel day until arrival, during, nothing left today, after) and the person's own items (their events and ones they're in, a pencilled-in spot as "Dinner · this evening · place not decided yet", check-in and out, pick-up and return, their own arrival and departure; `BETWEEN` legs skipped), converting trip-relative times through the vendored `zonedTime.ts`. It returns `nextChangeAt`, the next moment the main line would move (an event ending, the day ending). Cases in `check:waypoint-wallet-card` include a test that no field ever holds a confirmation code, a door code, an email, an amount or the join code, on the seed's own values.
+2. **`buildTripCard(trip, uid, items, now)`** is pure: it picks the phase column (before, travel day until arrival, during, nothing left today, after) and the person's own items (their events and ones they're in, a pencilled-in spot as "Dinner · this evening · place not decided yet", check-in and out, pick-up and return, their own arrival and departure; `BETWEEN` legs skipped), converting trip-relative times through the vendored `zonedTime.ts`. Line 2's travel time comes only from a stored `travelFromPrevious.typedMinutes` or a booked leg; with neither it shows the place name alone, and the builder never calls Routes. It returns `nextChangeAt`, the next moment the main line would move (an event ending, the day ending). Cases in `check:waypoint-wallet-card` include a test that no field ever holds a confirmation code, a door code, an email, an amount or the join code, on the seed's own values.
 3. **Apple** (board W.1, W.2; TECHNICAL "Wallet"): `applePass.ts` writes a `generic` pass: `logoText` the trip's name and one header field (the dates or "Day 3 of 4"), one primary field (the main line), **one** secondary field (line 2) and **one** auxiliary field (line 3), each a single field across the card so a 43-character line ("Sloan Park · about 55 min from the ATV tour") has the full width; no thumbnail, no barcode; back fields from the details (addresses and links tappable by Apple's data detectors). The three colours are `backgroundColor` `rgb(62, 95, 134)` (Waypoint `primary`, #3E5F86), `foregroundColor` `rgb(255, 255, 255)` and `labelColor` `rgb(207, 224, 242)` (#CFE0F2). `sharingProhibited: true` (it removes the Share button; Apple notes it doesn't stop every other way of sharing), `expirationDate` a week after the trip, `relevantDate` and the stay's `locations` as bonuses. Signed with the pass type certificate and Apple's WWDR certificate (Functions secrets, set by `npm run waypoint:wallet-setup`).
 4. `WalletPassPreview` shows the card in the Add sheet before the tap, so the person sees what goes on their lock screen; it reads the callable's returned `WalletCard`, never a second builder.
-5. **Getting it onto the phone:** the callable `getWaypointWalletCard({ tripId, wallet })` checks sign-in and membership, creates or refreshes the person's `walletCards/{cardId}` and, for Apple, returns a download URL carrying a `generateToken` token stored hashed with a 5-minute expiry and one use; `passDownload` serves the `.pkpass` for it. The browser opens the URL in the tap, so iPhone Safari shows Add to Wallet.
+5. **Getting it onto the phone:** the callable `getWaypointWalletCard({ tripId, wallet })` checks sign-in and membership, creates or refreshes the person's `walletCards/{cardId}` writes `walletCardAddedAt` on the person's `tripPrefs/{uid}/trips/{tripId}` (the client can't read `walletCards`, and the offer row reads this), and, for Apple, returns a download URL carrying a `generateToken` token stored hashed with a 5-minute expiry and one use; `passDownload` serves the `.pkpass` for it. The browser opens the URL in the tap, so iPhone Safari shows Add to Wallet.
 6. **`walletCards/{cardId}`** (server-only, every client refused): `{ cardId, tripId, uid, apple: { serial, authTokenHash } | null, google: null, samsung: null, cardHash: string | null, nextChangeAt: number | null, dirtySince: number | null, messageDay: string | null, messagesSent: number, voidedAt: number | null, createdAt, updatedAt }` (the later wallets fill their own key in Issues 92 and 119).
 7. **Gate:** `{ id: 'wallet-card', appId: 'waypoint', label: 'Wallet card', description: 'Someone kept out sees no Wallet offer and no Add to Wallet in the trip menu. Everyone else can keep their trip on the phone\'s lock screen in Apple or Google Wallet.', defaultRollout: 'everyone', isServerEnforced: false, warning: null }`.
-8. Apple or Google is offered by the device (iPhone and iPad Apple, Android Google, both where it can't tell).
+8. **The offer row** shows while `tripPrefs.walletCardAddedAt` and `walletOfferClosedAt` are both `null`; Not now writes `walletOfferClosedAt` from the client (the owner-only private document, no rule change).
+9. Apple or Google is offered by the device (iPhone and iPad Apple, Android Google, both where it can't tell).
 
 ### CRUD & Entry-Point Requirements
 - [ ] **Create:** the card from Needs you's offer and the trip menu.
@@ -3761,6 +3795,8 @@ Needs you offers the card from three days before the trip ("Keep what's next on 
 - [ ] The pass opens and adds on an iPhone, Share is not offered on it, and the longest seeded line 2 and line 3 (43 characters) show uncut (a device check the emulator can't do, named in the PR with what it covers; if Apple cuts it, the builder shortens the place part, never the time).
 - [ ] Jordan's seeded card reads as product's table in each phase column (check cases).
 - [ ] No field holds money, a confirmation or door code, an email, a to-do or the join code (check, on seed values).
+- [ ] Line 2 shows a travel time only from stored typed minutes or a booked leg, else the place name alone; no Routes call from the builder (check case).
+- [ ] The offer row leaves for that trip after the card is added (on another device too) or after Not now, and "Add to Wallet" stays in the trip menu.
 - [ ] A download URL works once and expires after 5 minutes; another member's card can't be fetched.
 - [ ] `firestore.rules`: `walletCards` refused to owner, other member and signed out; proven against the base rules.
 - [ ] `GRADUATING.md` gains the Apple Developer Program row. No seed change (checked). No `docs/conventions/` change (checked).
@@ -3783,12 +3819,12 @@ Needs you offers the card from three days before the trip ("Keep what's next on 
 **Context:** PRODUCT "Step 6" ("What updates it, and when", "Ends"); TECHNICAL "Wallet" (updates, roll forward, messages); board W.3.
 
 ### Description
-The card follows the trip by itself: a change to one of the person's events today or tomorrow (time, place, title, added or removed, "I'm in" / "I'm out"), their travel or its flight status, the stay or rental, the trip's name or dates, or the album link updates it, with changes a few minutes apart sent as one. It rolls forward on the clock within 15 minutes: when the main line's event ends it moves to the next, and at the end of the day to "Nothing else today". A lock-screen message is sent only for a change to the time or place of today's or tomorrow's events the person is in ("Dinner moved to 7:30 PM"), at most three a day, never from 10 PM to 8 AM trip time; a flight delay changes the card silently. A week after the trip it ends; leaving or being removed voids it.
+The card follows the trip by itself: a change to one of the person's events today or tomorrow (time, place, title, added or removed, "I'm in" / "I'm out"), their travel or its flight status, the stay or rental, the trip's name or dates, or the album link updates it, with changes a few minutes apart sent as one. It rolls forward on the clock within 15 minutes: when the main line's event ends it moves to the next, and at the end of the day to "Nothing else today". A lock-screen message is sent only for a change to the time or place of today's or tomorrow's events the person is in ("Dinner moved to 7:30 PM"), at most three a day (the card's own budget, apart from the app's three pushes a day), never from 10 PM to 8 AM trip time; a flight delay changes the card silently. A week after the trip it ends; leaving or being removed voids it.
 
 ### Possible Approach
 1. **Dirty, not sent:** `markWalletCardsDirty`, `onDocumentWritten` on `events`, `stays`, `rentals`, `travelInfo` and the trip, finds the trip's cards (a query on `tripId`; none means no work) and sets `dirtySince` on the affected people's, writing nothing when no card exists. A removed member's card gets `voidedAt`.
 2. **One sender:** `refreshWaypointWalletCards` (every 5 minutes) takes cards with `dirtySince` older than 2 minutes or `nextChangeAt <= now`, rebuilds each, and sends only when `cardHash` changed: for Apple an empty APNs push to each registered device (the pass type certificate, HTTP/2), and the device fetches the pass from `applePassService`. Five minutes plus the device's fetch keeps the roll-forward inside the 15-minute bar; the batch window folds rapid edits into one update.
-3. **Messages:** `buildTripCard` sets `changeMessage` only when a time or place of the person's today or tomorrow event changed; the sender drops it once `messagesSent` reaches 3 for `messageDay` (the trip's local day) or inside 10 PM to 8 AM, and the card still updates silently. On Apple it rides a back field whose `changeMessage` is `%@`, so rolling forward never notifies.
+3. **Messages:** `buildTripCard` sets `changeMessage` only when a time or place of the person's today or tomorrow event changed; the sender drops it once `messagesSent` reaches 3 for `messageDay` (the trip's local day) or inside 10 PM to 8 AM, and the card still updates silently. The count is the card's own and never goes through `sendBudgetedPush`. On Apple it rides a back field whose `changeMessage` is `%@`, so rolling forward never notifies.
 4. **Ending:** the pass's `expirationDate` handles the week after; `voidedAt` sends `voided: true`.
 
 ### CRUD & Entry-Point Requirements
@@ -3797,7 +3833,7 @@ The card follows the trip by itself: a change to one of the person's events toda
 
 ### Success Criteria
 - [ ] Emulator: five edits within a minute produce one update; an event ending moves the main line within 15 minutes of fake clock.
-- [ ] Message cases: a time change today messages; a fourth in one day doesn't; 11 PM doesn't; a title change and a flight delay don't.
+- [ ] Message cases: a time change today messages; a fourth in one day doesn't; 11 PM doesn't; a title change and a flight delay don't; three pushes already sent that day don't stop a card message.
 - [ ] Rules: `walletCards` and `appleDevices` refused to every client. A device check on an iPhone named in the PR (update and message).
 - [ ] No seed change (checked). No `docs/conventions/` change (checked).
 - [ ] **Release and validation**: the PR carries the repo's release label (`minor` for a feature, `patch` for a fix; CLAUDE.md "Release hygiene", never a `SITE_VERSION` edit), `npm run typecheck` and `npx eslint .` pass, and the feature was driven in a real browser at phone width in light and dark.
@@ -3823,7 +3859,7 @@ The same card for Android through Google Wallet, from the same fields and kept c
 ### Possible Approach
 1. A Generic class per app and a Generic object per card (board W.3): `cardTitle` the header ("Phoenix Weekend · Day 3 of 4"), `header` the main line, and the class's `cardTemplateOverride` with **two card rows of one item each** (`oneItem`: line 2 "Where", line 3 "Tonight"; Google recommends at most two); `hexBackgroundColor` #3E5F86 (Google picks the text colour); no hero image. The details are text modules in board W.2's order, then a **links module**: the stay's address as a Maps link (Google doesn't make a text module's address tappable), the album, "Open in Waypoint". `validTimeInterval` ends a week after the trip.
 2. "Save to Google Wallet" is a link carrying a JWT signed by the Functions service account through the IAM credentials API (no key file): the account is added to the issuer in the Google Pay & Wallet Console, which the setup script prints click by click.
-3. Updates `PATCH` the object; a `changeMessage` that passes Issue 91's cap is an `addMessage` with `TEXT_AND_NOTIFY` (Google allows three notifying messages a day, the same cap). Voiding sets the object `INACTIVE`.
+3. Updates `PATCH` the object; a `changeMessage` that passes Issue 91's cap is an `addMessage` with `TEXT_AND_NOTIFY`. The cap is our own, counted on the card, outside `sendBudgetedPush`. Voiding sets the object `INACTIVE`.
 
 ### CRUD & Entry-Point Requirements
 - [ ] **Create / Read:** "Add to Google Wallet" on Android.
