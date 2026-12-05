@@ -1395,10 +1395,17 @@ service cloud.firestore {
     // The shared profile every member can read: name and photo only. Contact details live in `userContacts`.
     match /users/{userId} {
       allow read: if request.auth != null;
-      allow create, update: if isUser(userId)
-        && request.resource.data.keys().hasOnly(['uid', 'email', 'displayName', 'photoURL', 'customPhotoURL', 'isAdmin', 'fcmTokens'])
+      function isOwnProfileKeys(keys) {
+        return keys.hasOnly(['uid', 'email', 'displayName', 'photoURL', 'customPhotoURL', 'isAdmin', 'fcmTokens']);
+      }
+      allow create: if isUser(userId)
+        && isOwnProfileKeys(request.resource.data.keys())
+        && request.resource.data.get('email', null) == null
+        && (request.resource.data.get('isAdmin', false) == false || isAdmin());
+      allow update: if isUser(userId)
+        && isOwnProfileKeys(request.resource.data.diff(resource.data).affectedKeys())
         && (request.resource.data.get('email', null) == null
-          || (resource != null && request.resource.data.email == resource.data.get('email', null)))
+          || request.resource.data.email == resource.data.get('email', null))
         && (request.resource.data.get('isAdmin', false) == false || isAdmin());
       allow delete: if isUser(userId);
     }

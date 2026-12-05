@@ -41,7 +41,7 @@ export interface AppMetadata {
 export interface UserProfile {
   uid: string;
   /** @deprecated Kept in `userContacts/{uid}`; written as null. */
-  email?: string | null;
+  email: string | null;
   displayName?: string;
   photoURL?: string;
   customPhotoURL?: string | null;

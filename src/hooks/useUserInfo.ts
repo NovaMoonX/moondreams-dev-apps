@@ -22,7 +22,7 @@ function getStringField(value: unknown): string | undefined {
 }
 
 function getNameField(value: unknown): string | undefined {
-  return typeof value === 'string' && !value.includes('@') ? value : undefined;
+  return typeof value === 'string' && value && !value.includes('@') ? value : undefined;
 }
 
 function normalizeUserInfo(uid: string, value: unknown): UserInfo {

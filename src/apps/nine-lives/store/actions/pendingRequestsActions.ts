@@ -140,6 +140,8 @@ export const approveRequest = createAsyncThunk<
       householdId,
       inviteCode: typeof requestData?.inviteCode === 'string' ? requestData.inviteCode : '',
       requestedAt: typeof requestData?.requestedAt === 'number' ? requestData.requestedAt : now,
+      requesterEmail:
+        typeof requestData?.requesterEmail === 'string' ? requestData.requesterEmail : null,
     };
 
     dispatch(

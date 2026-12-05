@@ -24,7 +24,8 @@ export function adminUsersQueryOptions() {
         .map((docSnap) => {
           const data = docSnap.data() as Partial<UserProfile>;
           const email = emailsByUid.get(docSnap.id) ?? data.email ?? null;
-          return { uid: docSnap.id, ...data, email, photoURL: data.customPhotoURL || data.photoURL } as UserProfile;
+          const displayName = data.displayName || (email ? undefined : `Member ${docSnap.id.slice(0, 6)}`);
+          return { uid: docSnap.id, ...data, email, displayName, photoURL: data.customPhotoURL || data.photoURL } as UserProfile;
         })
         .filter((profile) => profile.email !== ADMIN_EMAIL)
         .sort((a, b) => (a.email ?? '').localeCompare(b.email ?? ''));

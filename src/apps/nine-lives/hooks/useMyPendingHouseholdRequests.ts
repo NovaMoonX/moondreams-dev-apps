@@ -24,7 +24,7 @@ export function useMyPendingHouseholdRequests(uid: string | null) {
     );
 
     const unsubscribe = onSnapshot(myRequestsQuery, (snapshot) => {
-      setRequests(snapshot.docs.map((docSnapshot) => docSnapshot.data() as PendingHouseholdRequest));
+      setRequests(snapshot.docs.map((docSnapshot) => ({ ...docSnapshot.data(), requesterEmail: docSnapshot.data().requesterEmail ?? null }) as PendingHouseholdRequest));
     });
 
     return () => unsubscribe();
