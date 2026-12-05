@@ -216,6 +216,7 @@ assert.deepEqual(
 const pushed = async (
   tokensByUid: Record<string, string[] | undefined>,
   codes: (string | null)[],
+  legacyByUid: Record<string, string[] | undefined> = {},
 ) => {
   const updates: { path: string; data: Record<string, unknown> }[] = [];
   const batches: string[][] = [];
@@ -223,7 +224,10 @@ const pushed = async (
     doc: (path: string) => ({
       get: async () => ({
         data: () => {
-          const tokens = tokensByUid[path.split('/')[1]];
+          const [collection, uid] = path.split('/');
+          const tokens = (
+            collection === 'userDevices' ? tokensByUid : legacyByUid
+          )[uid];
           return tokens === undefined ? undefined : { fcmTokens: tokens };
         },
       }),
@@ -245,7 +249,7 @@ const pushed = async (
   const count = await sendPushToUsers(
     firestore as never,
     messaging as never,
-    Object.keys(tokensByUid),
+    [...new Set([...Object.keys(tokensByUid), ...Object.keys(legacyByUid)])],
     { title: 't', body: 'b', url: 'https://apps.moondreams.dev/pinch' },
   );
   return { count, sent: batches.at(-1) ?? [], updates };
@@ -264,15 +268,16 @@ assert.deepEqual(
 );
 assert.deepEqual(
   run.updates.map((update) => update.path),
-  ['users/alex', 'users/jamie'],
-  'each person with a dead token is cleaned up, and only they',
+  ['userDevices/alex', 'users/alex', 'userDevices/jamie', 'users/jamie'],
+  'each person with a dead token is cleaned up in the new place and the legacy one, and only they',
 );
 sameShape(
   run.updates[0].data.fcmTokens,
   FieldValue.arrayRemove('a2'),
   'the dead token is removed with arrayRemove, never by rewriting the list',
 );
-sameShape(run.updates[1].data.fcmTokens, FieldValue.arrayRemove('j1'));
+sameShape(run.updates[1].data.fcmTokens, FieldValue.arrayRemove('a2'));
+sameShape(run.updates[2].data.fcmTokens, FieldValue.arrayRemove('j1'));
 assert.throws(
   () => sameShape(run.updates[0].data.fcmTokens, FieldValue.arrayRemove('a1')),
   'a removal of another token does not match, so the comparison is not vacuous',
@@ -283,7 +288,21 @@ sameShape(
   FieldValue.arrayRemove('a1', 'a3'),
   'two dead tokens of one person go in one removal',
 );
-assert.equal(two.updates.length, 1);
+assert.equal(two.updates.length, 2, 'one removal per place');
+const rollover = await pushed({ alex: ['a1', 'a2'] }, [null, null, null], {
+  alex: ['a2', 'old1'],
+});
+assert.deepEqual(
+  rollover.sent,
+  ['a1', 'a2', 'old1'],
+  'a token still only on the legacy profile gets the push, and one on both is sent once',
+);
+const legacyOnly = await pushed({}, [null], { alex: ['old1'] });
+assert.deepEqual(
+  legacyOnly.sent,
+  ['old1'],
+  'a legacy-only person is still reached',
+);
 const clean = await pushed({ alex: ['a1'] }, [null]);
 assert.deepEqual(
   clean.updates,

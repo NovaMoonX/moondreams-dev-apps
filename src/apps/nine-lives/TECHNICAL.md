@@ -714,6 +714,7 @@ interface Reminder {
 ```typescript
 interface UserProfile {
   // ...existing fields (uid, displayName, photoURL, isAdmin); email is kept in userContacts/{uid}
+  /** @deprecated Kept in `userDevices/{uid}`. */
   fcmTokens?: string[];
 }
 ```
@@ -1042,7 +1043,7 @@ src/store/
 
 src/lib/notifications/
 ├── requestPushPermission.ts
-├── registerDeviceToken.ts     # writes into users/{uid}.fcmTokens
+├── registerDeviceToken.ts     # writes into userDevices/{uid}.fcmTokens
 └── scheduleReminder.ts        # thin helper any app calls to create a Reminder doc
 
 functions/src/notifications/
