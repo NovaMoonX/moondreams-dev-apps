@@ -7,9 +7,7 @@ if (getApps().length === 0) {
 }
 
 const readTokens = (value: unknown) =>
-  Array.isArray(value)
-    ? value.filter((token): token is string => typeof token === 'string')
-    : [];
+  Array.isArray(value) ? value.filter((token): token is string => typeof token === 'string') : [];
 
 /**
  * A device's push token belongs to whoever registered it last. When someone switches accounts on a
@@ -21,9 +19,7 @@ export const claimDeviceToken = onDocumentWritten(
   async (change) => {
     const uid = change.params.uid;
     const before = new Set(readTokens(change.data?.before.data()?.fcmTokens));
-    const added = readTokens(change.data?.after.data()?.fcmTokens).filter(
-      (token) => !before.has(token),
-    );
+    const added = readTokens(change.data?.after.data()?.fcmTokens).filter((token) => !before.has(token));
     if (added.length === 0) {
       return;
     }

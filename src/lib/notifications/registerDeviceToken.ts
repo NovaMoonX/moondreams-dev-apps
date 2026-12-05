@@ -1,4 +1,10 @@
-import { arrayRemove, arrayUnion, doc, setDoc } from 'firebase/firestore';
+import {
+  arrayRemove,
+  arrayUnion,
+  doc,
+  setDoc,
+  updateDoc,
+} from 'firebase/firestore';
 
 import { db } from '@/lib/firebase/config';
 
@@ -42,15 +48,19 @@ export async function registerDeviceToken(
   );
 }
 
-/** Removes one device's FCM token from `userDevices/{uid}.fcmTokens`, so pushes stop going to it. */
+/** Removes one device's FCM token from `userDevices/{uid}.fcmTokens`, and from the legacy `users/{uid}.fcmTokens` until that list is emptied, so pushes stop going to it. */
 export async function unregisterDeviceToken(
   uid: string,
   token: string,
 ): Promise<void> {
+  const legacy = updateDoc(doc(db, 'users', uid), {
+    fcmTokens: arrayRemove(token),
+  }).catch(() => undefined);
   await setDoc(
     doc(db, 'userDevices', uid),
     { uid, fcmTokens: arrayRemove(token), updatedAt: Date.now() },
     { merge: true },
   );
+  await legacy;
   forgetToken(uid);
 }

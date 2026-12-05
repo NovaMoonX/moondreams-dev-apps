@@ -8,10 +8,10 @@
  * Prints counts only, never a token. `--emulator` targets the local Firestore emulator.
  */
 import { getApps, initializeApp } from 'firebase-admin/app';
-import { getFirestore } from 'firebase-admin/firestore';
+import { FieldValue, getFirestore } from 'firebase-admin/firestore';
 
 const BATCH_SIZE = 400;
-const MAX_TOKENS = 50;
+const MAX_TOKENS = 200;
 
 const args = process.argv.slice(2);
 const flag = (name: string) => {
@@ -43,7 +43,13 @@ const readTokens = (value: unknown) =>
 
 const main = async () => {
   const snapshot = await firestore.collection('users').get();
-  const counts = { scanned: 0, moved: 0, profilesEmptied: 0, unchanged: 0 };
+  const counts = {
+    scanned: 0,
+    moved: 0,
+    profilesEmptied: 0,
+    unchanged: 0,
+    trimmed: 0,
+  };
   let batch = firestore.batch();
   let pending = 0;
 
@@ -62,14 +68,17 @@ const main = async () => {
       continue;
     }
 
-    const deviceRef = firestore.doc(`userDevices/${doc.id}`);
-    const current = readTokens((await deviceRef.get()).data()?.fcmTokens);
-    const tokens = [...new Set([...current, ...legacy])].slice(-MAX_TOKENS);
-    batch.set(deviceRef, {
-      uid: doc.id,
-      fcmTokens: tokens,
-      updatedAt: Date.now(),
-    });
+    const tokens = [...new Set(legacy)];
+    if (tokens.length > MAX_TOKENS) counts.trimmed += 1;
+    batch.set(
+      firestore.doc(`userDevices/${doc.id}`),
+      {
+        uid: doc.id,
+        fcmTokens: FieldValue.arrayUnion(...tokens.slice(-MAX_TOKENS)),
+        updatedAt: Date.now(),
+      },
+      { merge: true },
+    );
     batch.update(doc.ref, { fcmTokens: [] });
     pending += 2;
     counts.moved += 1;
