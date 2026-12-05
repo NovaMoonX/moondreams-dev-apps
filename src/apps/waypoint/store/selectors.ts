@@ -389,12 +389,10 @@ export function isEventActivityUnseen(event: TimelineEvent, trip: TripSpace, uid
   return getEventLastActivityAt(event, trip) > (event.seenBy?.[uid] ?? 0);
 }
 
-// Archiving is its own activity worth surfacing, so an archived event isn't excluded
-// outright — it only drops out once its latest activity (including the archive) is seen.
 export const selectUnseenActivityEvents =
   (trip: TripSpace, uid: string) => (state: RootState): TimelineEvent[] =>
     state.waypoint.events.items
-      .filter((event) => isEventActivityUnseen(event, trip, uid))
+      .filter((event) => !event.isArchived && isEventActivityUnseen(event, trip, uid))
       .sort((a, b) => getEventLastActivityAt(b, trip) - getEventLastActivityAt(a, trip));
 
 /** Same idea as `getEventLastActivityAt`, for stays — a stay has no archive concept, so

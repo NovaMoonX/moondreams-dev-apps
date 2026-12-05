@@ -27,6 +27,7 @@ import { canChangeExpense, isTripMember } from '@apps/waypoint/utils/roleGuards'
 import { getBucketLabel, getDayCount, getDayLabel, groupByIndexBucket } from '@/utils/dateRangeUtils';
 import { getErrorMessage } from '@/utils/errorUtils';
 import {
+  DAY_TOTAL_EMPTY_LINES,
   DAY_TOTAL_KIND_OPTIONS,
   EXPENSE_SORT_OPTIONS,
   LIST_SEARCH_THRESHOLD,
@@ -447,6 +448,15 @@ function ExpensesSection({ trip, currentUserId }: ExpensesSectionProps) {
     const basis = { me: ' yours', 'per-person': ' per person', group: '' }[totalsView];
     return `${formatTotal(dayTotal.min, dayTotal.max, currency)}${basis}`;
   };
+
+  const isInDayTotal = (expense: TripExpense) => {
+    if (dayTotalKind === 'total') return true;
+    if (totalsView !== 'me') return (expense.status === 'PAID') === (dayTotalKind === 'paid');
+    if (dayTotalKind === 'paid') return expense.status === 'PAID' && expense.payerUid === currentUserId;
+    return expense.status === 'EXPECTED' && getMemberShareRange(expense, memberIds, currentUserId) !== null;
+  };
+
+  const getDayRows = (items: TripExpense[]) => items.filter(isInDayTotal);
 
   const handleSubmit = async (values: ExpenseSubmitValues) => {
     setIsSubmitting(true);
@@ -1375,23 +1385,37 @@ function ExpensesSection({ trip, currentUserId }: ExpensesSectionProps) {
       ) : (
         <div className='space-y-3'>
           {dayGroups ? (
-            dayGroups.map(({ bucket, items }, dayPosition) => (
-              <div
-                key={bucket}
-                className='defer-offscreen space-y-3'
-                style={{ '--defer-size': `${items.length * ESTIMATED_ROW_HEIGHT}px` } as CSSProperties}
-              >
-                <SectionDivider
-                  label={getBucketLabel(bucket, trip.startDate)}
-                  trailing={
-                    <span className='text-foreground text-sm font-semibold'>{formatDayTotal(items)}</span>
-                  }
-                />
-                <LazyMount eager={dayPosition < EAGER_DAYS} estimatedHeight={items.length * ESTIMATED_ROW_HEIGHT}>
-                  <ul className='divide-border divide-y'>{renderClusters(items)}</ul>
-                </LazyMount>
-              </div>
-            ))
+            dayGroups.map(({ bucket, items }, dayPosition) => {
+              const rows = getDayRows(items);
+              return (
+                <div
+                  key={bucket}
+                  className='defer-offscreen space-y-3'
+                  style={{ '--defer-size': `${rows.length * ESTIMATED_ROW_HEIGHT}px` } as CSSProperties}
+                >
+                  <div className='space-y-1'>
+                    <SectionDivider
+                      label={getBucketLabel(bucket, trip.startDate)}
+                      trailing={
+                        <span className='text-foreground text-sm font-semibold max-sm:hidden'>
+                          {formatDayTotal(items)}
+                        </span>
+                      }
+                    />
+                    <p className='text-foreground text-right text-sm font-semibold sm:hidden'>
+                      {formatDayTotal(items)}
+                    </p>
+                  </div>
+                  {rows.length === 0 && dayTotalKind !== 'total' ? (
+                    <p className='text-muted-foreground text-sm'>{DAY_TOTAL_EMPTY_LINES[dayTotalKind]}</p>
+                  ) : (
+                    <LazyMount eager={dayPosition < EAGER_DAYS} estimatedHeight={rows.length * ESTIMATED_ROW_HEIGHT}>
+                      <ul className='divide-border divide-y'>{renderClusters(rows)}</ul>
+                    </LazyMount>
+                  )}
+                </div>
+              );
+            })
           ) : (
             <ul className='divide-border divide-y'>{renderClusters(sortedExpenses)}</ul>
           )}
