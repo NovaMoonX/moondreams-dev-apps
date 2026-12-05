@@ -104,7 +104,7 @@ function MembersView({
     (member) =>
       normalizedSearch.length === 0 ||
       member.profile.displayName?.toLowerCase().includes(normalizedSearch) ||
-      member.profile.email.toLowerCase().includes(normalizedSearch),
+      member.profile.email?.toLowerCase().includes(normalizedSearch),
   );
   const selectedMember =
     members.find((member) => member.profile.uid === selectedUid) ?? null;

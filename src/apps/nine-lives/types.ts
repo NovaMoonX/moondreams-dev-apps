@@ -25,6 +25,8 @@ export interface PendingHouseholdRequest {
   householdId: string;
   inviteCode: string;
   requestedAt: number;
+  /** The requester's own sign-in email, shown to the approver; null on older requests. */
+  requesterEmail: string | null;
 }
 
 export type CatLifestyle = 'indoor' | 'outdoor' | 'indoor_outdoor';

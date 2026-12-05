@@ -40,11 +40,20 @@ export interface AppMetadata {
 
 export interface UserProfile {
   uid: string;
-  email: string;
+  /** @deprecated Kept in `userContacts/{uid}`; written as null. */
+  email: string | null;
   displayName?: string;
   photoURL?: string;
   customPhotoURL?: string | null;
   isAdmin?: boolean;
+  fcmTokens?: string[];
+}
+
+/** A member's contact details at `userContacts/{uid}`; only they and the admin read it. */
+export interface UserContact {
+  uid: string;
+  email: string | null;
+  updatedAt: number;
 }
 
 /** A member's private site settings at `userPrefs/{uid}`; only they and the admin read it. */

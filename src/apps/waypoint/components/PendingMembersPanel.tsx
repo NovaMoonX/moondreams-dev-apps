@@ -60,7 +60,7 @@ function PendingMembersPanel({ tripId }: PendingMembersPanelProps) {
   const members = userInfo?.users ?? [];
   const getDisplayName = (uid: string) => {
     const member = members.find((user) => user.uid === uid);
-    return member?.displayName?.trim() || member?.email || 'Trip member';
+    return member?.displayName?.trim() || 'Trip member';
   };
   const activeRequest =
     requests.find(
@@ -143,8 +143,7 @@ function PendingMembersPanel({ tripId }: PendingMembersPanelProps) {
         <ul className={join(!isSmallScreen && 'space-y-3')}>
           {requests.map((request) => {
             const member = members.find((user) => user.uid === request.uid);
-            const displayName =
-              member?.displayName?.trim() || member?.email || 'Trip member';
+            const displayName = member?.displayName?.trim() || 'Trip member';
             const requestId = `${request.uid}_${request.tripId}`;
 
             if (isSmallScreen) {

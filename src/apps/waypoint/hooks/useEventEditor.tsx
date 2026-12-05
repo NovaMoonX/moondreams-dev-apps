@@ -50,7 +50,7 @@ export function useEventEditor(trip: TripSpace, currentUserId: string, events: T
   const memberIds = Object.keys(trip.members);
   const members = useUserInfo(memberIds)?.map ?? {};
   const memberOptions = memberIds.map((uid) => ({
-    label: members[uid]?.displayName?.trim() || members[uid]?.email || 'Trip member',
+    label: members[uid]?.displayName?.trim() || 'Trip member',
     value: uid,
   }));
   const placeBias = getPlaceBiasFromItems([...stays, ...events]);
