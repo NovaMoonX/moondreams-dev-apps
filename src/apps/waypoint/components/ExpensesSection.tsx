@@ -449,10 +449,14 @@ function ExpensesSection({ trip, currentUserId }: ExpensesSectionProps) {
     return `${formatTotal(dayTotal.min, dayTotal.max, currency)}${basis}`;
   };
 
-  const getDayRows = (items: TripExpense[]) =>
-    dayTotalKind === 'total'
-      ? items
-      : items.filter((expense) => (expense.status === 'PAID') === (dayTotalKind === 'paid'));
+  const isInDayTotal = (expense: TripExpense) => {
+    if (dayTotalKind === 'total') return true;
+    if (totalsView !== 'me') return (expense.status === 'PAID') === (dayTotalKind === 'paid');
+    if (dayTotalKind === 'paid') return expense.status === 'PAID' && expense.payerUid === currentUserId;
+    return expense.status === 'EXPECTED' && getMemberShareRange(expense, memberIds, currentUserId) !== null;
+  };
+
+  const getDayRows = (items: TripExpense[]) => items.filter(isInDayTotal);
 
   const handleSubmit = async (values: ExpenseSubmitValues) => {
     setIsSubmitting(true);
