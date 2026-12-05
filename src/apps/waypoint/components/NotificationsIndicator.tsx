@@ -37,7 +37,6 @@ import { getEventBadge } from '@apps/waypoint/utils/eventBadge';
 import type { Announcement, AnnouncementSeverity, Stay, TimelineEvent, TripSpace } from '@apps/waypoint/types';
 import { isTripAdmin } from '@apps/waypoint/utils/roleGuards';
 import {
-  formatEventStartTime,
   formatEventTimeRange,
   formatStayClockRange,
   getEventTime,
@@ -82,12 +81,12 @@ interface NotificationsIndicatorProps {
 }
 
 interface Activity {
-  label: 'Created' | 'Updated' | 'Archived';
+  label: 'Created' | 'Updated';
   uid: string;
   at: number;
 }
 
-/** Whichever of create/edit/archive happened most recently is the activity this update describes. */
+/** Whichever of create/edit happened most recently is the activity this update describes. */
 function getEventActivity(event: TimelineEvent, trip: TripSpace): Activity {
   const candidates: Activity[] = [];
   if (event.createdAt >= trip.startDate) {
@@ -96,9 +95,6 @@ function getEventActivity(event: TimelineEvent, trip: TripSpace): Activity {
   const lastChange = (event.changeHistory ?? []).at(-1);
   if (lastChange) {
     candidates.push({ label: 'Updated', uid: lastChange.latestChangedBy, at: lastChange.latestChangedAt });
-  }
-  if (event.isArchived && event.archivedBy && event.archivedAt) {
-    candidates.push({ label: 'Archived', uid: event.archivedBy, at: event.archivedAt });
   }
 
   return candidates.reduce(
@@ -152,7 +148,6 @@ function getUpdateItemDayLabel(item: UpdateItem, trip: TripSpace): string {
 
 function getActivityVerb(label: Activity['label']) {
   if (label === 'Created') return 'added';
-  if (label === 'Archived') return 'archived';
   return 'updated';
 }
 
@@ -169,17 +164,6 @@ function renderUpdateItemBody(item: UpdateItem, activity: Activity, actorName: s
 
   if (item.kind === 'event') {
     const event = item.data;
-    if (activity.label === 'Archived') {
-      return (
-        <>
-          {headline}
-          <p className='text-muted-foreground text-xs'>
-            Originally planned for {getUpdateItemDayLabel(item, trip)} at {formatEventStartTime(trip, event)}
-          </p>
-        </>
-      );
-    }
-
     const locationLabel = [event.locationName, event.address].filter(Boolean).join(' · ');
     return (
       <>

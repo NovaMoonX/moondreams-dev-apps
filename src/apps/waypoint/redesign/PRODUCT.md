@@ -1475,10 +1475,10 @@ The planner prints "Whole trip" the day before leaving. Page 1 tells her where t
 Each item names what it serves (a, b, c). Gates as in "Who sees the redesign". Six steps (and 3b); the earlier step 7 and the held money items are in "On hold" at the end, with their own build lists.
 
 **Step 1: Fixes (no gate)**
-- [ ] "No lunch planned" as a soft notice with a chip (c)
-- [ ] A day's expense total on its own line on phones (b)
-- [ ] "Each day's total" filters the rows to match (b)
-- [ ] Archived events leave What's new (b)
+- [x] "No lunch planned" as a soft notice with a chip (c)
+- [x] A day's expense total on its own line on phones (b)
+- [x] "Each day's total" filters the rows to match (b)
+- [x] Archived events leave What's new (b)
 - [ ] Expected expenses close out at the end of their day: out of the totals, "Closed · N" fold, "Enter what it really cost" and "Put it back", early payments held (b, c)
 - [ ] Close-out at scale: "Settle what closed" with its batches, "Who paid these?" with the batch's payer (unset until picked) and any row's own, estimates taking amount and payer in one row, "Just yours" for the person's own, each amount labelled "each" or "total", select to put back or delete, "Leave the rest closed"; asked of Admins and the expense's creator (a)
 - [ ] The group expense form as a question flow: what it's for, who, how it's priced (total or each), exact or roughly, how much with worked rows, paid yet (one payer), chips; a draft kept (a, b)

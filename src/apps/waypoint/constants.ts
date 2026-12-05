@@ -411,6 +411,11 @@ export const DAY_TOTAL_KIND_OPTIONS: { value: DayTotalKind; label: string }[] = 
   { value: 'total', label: 'Total' },
 ];
 
+export const DAY_TOTAL_EMPTY_LINES: Record<'paid' | 'expected', string> = {
+  paid: 'Nothing paid yet this day',
+  expected: 'Nothing expected this day',
+};
+
 export const EXPENSE_TOTALS_VIEW_OPTIONS: { value: ExpenseTotalsView; label: string }[] = [
   { value: 'per-person', label: 'Per person' },
   { value: 'group', label: 'Group' },
