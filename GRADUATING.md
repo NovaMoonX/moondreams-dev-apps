@@ -143,6 +143,19 @@ Each phase ends in something that can ship and be rolled back.
 
 What only one app needs when it leaves (an outside listing, a URL other services know, a sign-in provider's settings) lives in that app's `TECHNICAL.md` under "When <App> graduates", written down the day it is learned, so the graduation issue copies this checklist and that list together. An app with nothing of its own yet has no such section.
 
+**Waypoint (redesign).** Waypoint is for personal use, so these services run on free or non-commercial terms that end or change when it is sold, charges or moves off the owner's own use. Prices were checked on Nov 14 and 15, 2026; "not verified" means the vendor's site couldn't be reached. Waypoint also needs public Terms of Use and Privacy Policy pages before it shows Google Places content on its own.
+
+| Service | Terms now | What changes when it stands alone |
+|---|---|---|
+| FlightAware AeroAPI (flights) | Personal tier: personal or academic use only, first $5 a month free | Standard tier at $100 a month minimum, or AeroDataBox at $8 a month for 5,000 units with commercial use |
+| Google Maps Platform: Places | Monthly free amount per SKU (Essentials 10,000, Pro 5,000, Enterprise 1,000) | Per 1,000: Details Essentials $5, Pro $17, Enterprise $20, Photos $7, Text Search Enterprise $35 |
+| Google Maps Platform: Routes (travel between stops) | Essentials 10,000, Pro 5,000, Enterprise 1,000 free a month | Compute Routes Essentials $5, Pro $10, Enterprise $15 per 1,000; walking, cycling and two-wheeler routes are beta and need Google's warning shown |
+| Airbnb listing pages (link preview only) | The terms forbid automated collection; only the preview a person's paste triggers is read | A commercial product drops listing reading or uses a licensed feed |
+| Open-Meteo (forecasts) | Free, keyless, non-commercial, CC BY 4.0 data | Commercial API plan (price not verified) |
+| Google Wallet API | Free; publishing access needs Google's review | No fee found |
+| Apple Developer Program (Wallet passes) | The owner's membership | $99 a year |
+| Samsung Wallet (later) | A Wallet Partners business account, approved by Samsung; no fee stated | Not verified |
+
 ## Checklist to copy into the graduation issue
 
 - [ ] The app's own "When <App> graduates" list copied in, if it has one

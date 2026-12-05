@@ -1,5 +1,7 @@
 # Waypoint — Technical Design Document
 
+> Redesign in progress: a planned redesign is drafted in [redesign/README.md](redesign/README.md). This doc describes the app as built today.
+
 Regenerated against the current `plan-mini-app` skill and everything settled in `waypoint-UX.md` — this replaces the version that carried a pending-reconciliation list instead of applying it.
 
 ## Data Schema
