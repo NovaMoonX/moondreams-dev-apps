@@ -76,7 +76,7 @@ function HouseholdPendingRequests({ householdId }: HouseholdPendingRequestsProps
               className='border-border flex flex-col gap-3 rounded-md border p-3 sm:flex-row sm:items-center sm:justify-between'
             >
               <div className='flex min-w-0 items-center gap-3'>
-                <UserAvatar user={member ?? null} size='md' />
+                <UserAvatar user={member ?? null} size='md' className='shrink-0' />
                 <div className='min-w-0'>
                   <p className='font-medium'>{displayName}</p>
                   {request.requesterEmail && (
