@@ -73,14 +73,14 @@ function HouseholdPendingRequests({ householdId }: HouseholdPendingRequestsProps
           return (
             <li
               key={request.uid}
-              className='border-border flex items-center justify-between gap-3 rounded-md border p-3'
+              className='border-border flex flex-col gap-3 rounded-md border p-3 sm:flex-row sm:items-center sm:justify-between'
             >
-              <div className='flex items-center gap-3'>
+              <div className='flex min-w-0 items-center gap-3'>
                 <UserAvatar user={member ?? null} size='md' />
-                <div>
+                <div className='min-w-0'>
                   <p className='font-medium'>{displayName}</p>
                   {request.requesterEmail && (
-                    <p className='text-muted-foreground text-sm'>
+                    <p className='text-muted-foreground text-sm break-all'>
                       {request.requesterEmail}
                     </p>
                   )}
@@ -90,7 +90,7 @@ function HouseholdPendingRequests({ householdId }: HouseholdPendingRequestsProps
                 </div>
               </div>
 
-              <div className='flex gap-2'>
+              <div className='flex shrink-0 gap-2'>
                 <Button
                   type='button'
                   size='sm'
