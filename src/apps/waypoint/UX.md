@@ -1,5 +1,7 @@
 # Waypoint — UX & Interaction Design
 
+> Redesign in progress: a planned redesign is drafted in [redesign/README.md](redesign/README.md). This doc describes the app as built today.
+
 ## Design Principles
 
 | Principle | Means |

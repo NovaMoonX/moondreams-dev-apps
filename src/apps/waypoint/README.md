@@ -1,5 +1,7 @@
 # Waypoint 🗺️
 
+> Redesign in progress: a planned redesign is drafted in [redesign/README.md](redesign/README.md). This doc describes the app as built today.
+
 Waypoint is an itinerary-first travel planner for groups. Planning a trip in a shared document starts well, then turns into a wall of text, buried links and hidden costs, and on the day it is hard to find today's schedule or start navigation. Waypoint is a shared planner while you prepare, and a focused view of today once the trip starts.
 
 ## How it works

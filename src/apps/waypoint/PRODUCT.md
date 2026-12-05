@@ -1,5 +1,7 @@
 # Waypoint 🗺️
 
+> Redesign in progress: a planned redesign is drafted in [redesign/README.md](redesign/README.md). This doc describes the app as built today.
+
 ## The short
 
 Waypoint is an adaptive, itinerary-first travel planner that turns static trip docs into interactive journeys. It provides a real-time grouped timeline, 1-tap native map navigation (Apple Maps / Google Maps), granular expense splitting with payment tracking, departure checklists, and role-based permissions.

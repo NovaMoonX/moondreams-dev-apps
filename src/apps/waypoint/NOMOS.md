@@ -17,3 +17,5 @@ Other members' private to-dos, contact details, timeline suggestions, expense li
 ## Keeping it current
 
 A new stored record of a person or business in this app is a category and an entry in Helm's `BRING_IN_SOURCES`.
+
+The redesign adds a few reads (tags, outings, travel items): see [redesign/NOMOS.md](redesign/NOMOS.md).
