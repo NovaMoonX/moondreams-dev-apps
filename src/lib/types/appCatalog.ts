@@ -46,6 +46,7 @@ export interface UserProfile {
   photoURL?: string;
   customPhotoURL?: string | null;
   isAdmin?: boolean;
+  /** @deprecated Kept in `userDevices/{uid}`. */
   fcmTokens?: string[];
 }
 
@@ -53,6 +54,13 @@ export interface UserProfile {
 export interface UserContact {
   uid: string;
   email: string | null;
+  updatedAt: number;
+}
+
+/** A member's push device tokens at `userDevices/{uid}`; only they read it. */
+export interface UserDevices {
+  uid: string;
+  fcmTokens: string[];
   updatedAt: number;
 }
 
