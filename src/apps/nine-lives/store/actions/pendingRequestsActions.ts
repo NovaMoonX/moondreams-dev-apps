@@ -1,7 +1,7 @@
 import { createAsyncThunk } from '@reduxjs/toolkit';
 import { deleteDoc, doc, getDoc, setDoc, writeBatch } from 'firebase/firestore';
 
-import { db } from '@/lib/firebase/config';
+import { auth, db } from '@/lib/firebase/config';
 import type { RootState } from '@/store';
 import { getErrorMessage } from '@/utils';
 import type { Household, PendingHouseholdRequest } from '@apps/nine-lives/types';
@@ -67,6 +67,7 @@ export const requestToJoinHousehold = createAsyncThunk<
       householdId,
       inviteCode: trimmedCode,
       requestedAt,
+      requesterEmail: auth.currentUser?.email ?? null,
     };
 
     await setDoc(requestRef, request);
@@ -139,6 +140,8 @@ export const approveRequest = createAsyncThunk<
       householdId,
       inviteCode: typeof requestData?.inviteCode === 'string' ? requestData.inviteCode : '',
       requestedAt: typeof requestData?.requestedAt === 'number' ? requestData.requestedAt : now,
+      requesterEmail:
+        typeof requestData?.requesterEmail === 'string' ? requestData.requesterEmail : null,
     };
 
     dispatch(

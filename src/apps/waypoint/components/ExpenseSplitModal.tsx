@@ -76,7 +76,7 @@ function ExpenseSplitModal({
   const activeSplitAmounts = expense ? getActiveSplitAmounts(expense, memberIds) : null;
   const memberInfo = useUserInfo(memberIds);
   const memberLabel = (uid: string) =>
-    memberInfo?.map[uid]?.displayName || memberInfo?.map[uid]?.email || uid;
+    memberInfo?.map[uid]?.displayName || 'Trip member';
 
   const [targetType, setTargetType] = useState<ExpenseTargetType>(() => getInitialTargetType(expense));
   const [specificMemberIds, setSpecificMemberIds] = useState<string[]>(() => getInitialSpecificMemberIds(expense));

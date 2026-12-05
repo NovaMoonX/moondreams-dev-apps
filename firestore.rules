@@ -525,6 +525,7 @@ service cloud.firestore {
         && exists(/databases/$(database)/documents/apps/nine-lives/households/$(request.resource.data.householdId))
         && !isHouseholdMember(request.resource.data.householdId)
         && request.resource.data.inviteCode is string
+        && (request.resource.data.get('requesterEmail', null) == null || request.resource.data.requesterEmail == request.auth.token.get('email', null))
         && get(/databases/$(database)/documents/apps/nine-lives/households/$(request.resource.data.householdId)).data.inviteCode == request.resource.data.inviteCode;
       allow delete: if request.auth != null && (
         request.auth.uid == requestUid()
@@ -1255,6 +1256,7 @@ service cloud.firestore {
       allow create: if request.auth != null
         && request.auth.uid == uid
         && request.resource.data.uid == uid
+        && (request.resource.data.get('requesterEmail', null) == null || request.resource.data.requesterEmail == request.auth.token.get('email', null))
         && exists(/databases/$(database)/documents/apps/worth-the-wait/spaces/$(request.resource.data.spaceId))
         && !isSpaceMemberForRequest(request.resource.data.spaceId)
         && get(/databases/$(database)/documents/apps/worth-the-wait/spaces/$(request.resource.data.spaceId)).data.members.size() < 2
@@ -1390,9 +1392,32 @@ service cloud.firestore {
       allow read: if isUser(uid);
     }
 
+    // The shared profile every member can read: name and photo only. Contact details live in `userContacts`.
     match /users/{userId} {
       allow read: if request.auth != null;
-      allow write: if isUser(userId);
+      function isOwnProfileKeys(keys) {
+        return keys.hasOnly(['uid', 'email', 'displayName', 'photoURL', 'customPhotoURL', 'isAdmin', 'fcmTokens']);
+      }
+      allow create: if isUser(userId)
+        && isOwnProfileKeys(request.resource.data.keys())
+        && request.resource.data.get('email', null) == null
+        && (request.resource.data.get('isAdmin', false) == false || isAdmin());
+      allow update: if isUser(userId)
+        && isOwnProfileKeys(request.resource.data.diff(resource.data).affectedKeys())
+        && (request.resource.data.get('email', null) == null
+          || request.resource.data.email == resource.data.get('email', null))
+        && (request.resource.data.get('isAdmin', false) == false || isAdmin());
+      allow delete: if isUser(userId);
+    }
+
+    // A member's contact details: only they and the admin read it. Kept out of `users`, which every member can read.
+    match /userContacts/{uid} {
+      allow read: if request.auth != null && (request.auth.uid == uid || isAdmin());
+      allow create, update: if isUser(uid)
+        && request.resource.data.keys().hasOnly(['uid', 'email', 'updatedAt'])
+        && request.resource.data.uid == uid
+        && request.resource.data.email == request.auth.token.get('email', null)
+        && request.resource.data.updatedAt is number;
     }
 
     // The browsers keeping a copy of an app's data key for this person: only they see the list or take one off it.

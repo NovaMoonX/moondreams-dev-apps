@@ -21,7 +21,7 @@ interface IdeaCardProps {
 
 function IdeaCard({ trip, idea, currentUserId }: IdeaCardProps) {
   const adderInfo = useUserInfo(idea.addedByUid);
-  const adderName = adderInfo?.displayName || adderInfo?.email || 'Someone';
+  const adderName = adderInfo?.displayName || 'Someone';
   const timing = getIdeaTimingSummary(trip, idea);
   const tags = getIdeaTags(idea);
 

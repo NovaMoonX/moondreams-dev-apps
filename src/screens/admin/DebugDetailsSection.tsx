@@ -170,7 +170,9 @@ function DebugDetailsSection({ users }: { users: UserProfile[] }) {
               users={users.filter((candidate) => candidate.email)}
               takenValues={profiles.map((profile) => profile.email)}
               pickLabel='Add'
-              onPickUser={(profile) => void handleAdd(profile.email)}
+              onPickUser={(profile) =>
+                profile.email && void handleAdd(profile.email)
+              }
               onAddEmail={(email) => void handleAdd(email)}
               emailHint="No account yet? That's fine: it starts working as soon as they sign in with that email."
             />

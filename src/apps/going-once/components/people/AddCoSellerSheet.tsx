@@ -17,7 +17,6 @@ const ADD_FAILED = "That didn't save. Check your connection and try again.";
 interface Problem {
   email: string;
   myEmail: string | null;
-  memberEmails: string[];
   invites: SaleEmailInvite[];
   isFull: boolean;
 }
@@ -25,14 +24,11 @@ interface Problem {
 function findProblem({
   email,
   myEmail,
-  memberEmails,
   invites,
   isFull,
 }: Problem): string | null {
   if (!isValidEmail(email)) return null;
   if (email === normalizeEmail(myEmail ?? '')) return "That's your own email.";
-  if (memberEmails.some((member) => normalizeEmail(member) === email))
-    return 'They are already on this sale.';
   if (invites.some((invite) => invite.email === email))
     return 'They are already waiting to join.';
   if (isFull) return `A sale has room for ${MAX_CO_SELLERS} co-sellers.`;
@@ -43,8 +39,6 @@ interface AddCoSellerSheetProps {
   sale: Sale;
   uid: string;
   myEmail: string | null;
-  /** The people already on the sale, to refuse an email that belongs to one of them. */
-  memberEmails: string[];
   invites: SaleEmailInvite[];
   onClose: () => void;
 }
@@ -54,7 +48,6 @@ function AddCoSellerSheet({
   sale,
   uid,
   myEmail,
-  memberEmails,
   invites,
   onClose,
 }: AddCoSellerSheetProps) {
@@ -69,7 +62,6 @@ function AddCoSellerSheet({
   const problem = findProblem({
     email: normalized,
     myEmail,
-    memberEmails,
     invites,
     isFull,
   });

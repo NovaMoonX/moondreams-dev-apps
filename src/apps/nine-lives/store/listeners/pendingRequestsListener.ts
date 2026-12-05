@@ -20,7 +20,7 @@ export function startPendingRequestsListener(
 
   return createFirestoreCollectionListener<PendingHouseholdRequest>({
     query: pendingRequestQuery,
-    normalize: (_id, data) => data as PendingHouseholdRequest,
+    normalize: (_id, data) => ({ ...data, requesterEmail: data.requesterEmail ?? null }) as PendingHouseholdRequest,
     onData: onChange,
   });
 }

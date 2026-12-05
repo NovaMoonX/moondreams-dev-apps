@@ -713,7 +713,7 @@ interface Reminder {
 
 ```typescript
 interface UserProfile {
-  // ...existing fields (uid, email, displayName, photoURL, isAdmin)
+  // ...existing fields (uid, displayName, photoURL, isAdmin); email is kept in userContacts/{uid}
   fcmTokens?: string[];
 }
 ```

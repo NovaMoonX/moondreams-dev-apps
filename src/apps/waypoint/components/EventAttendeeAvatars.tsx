@@ -23,7 +23,7 @@ function EventAttendeeAvatars({ trip, events, includeEveryone = false }: EventAt
   const users = useUserInfo(attendeeIds)?.map ?? {};
   const people = attendeeIds.map((uid) => ({
     id: uid,
-    name: users[uid]?.displayName?.trim() || users[uid]?.email || 'Trip member',
+    name: users[uid]?.displayName?.trim() || 'Trip member',
     photoURL: users[uid]?.photoURL ?? null,
   }));
 

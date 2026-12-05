@@ -595,7 +595,6 @@ export default function ChecklistSection({
         memberOptions={memberIds.map((uid) => ({
           label:
             members[uid]?.displayName?.trim() ||
-            members[uid]?.email ||
             'Trip member',
           value: uid,
         }))}
