@@ -13,7 +13,7 @@ import {
 } from 'firebase/firestore';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 
-import { db } from '@lib/firebase/config';
+import { auth, db } from '@lib/firebase/config';
 import { getUniqueInviteCode } from '@lib/firebase/firestore';
 import { createSpaceEncryptionKey, normalizeSpaceEncryption } from '../security';
 import { SPACE_CODE_LENGTH } from '../utils/generateCode';
@@ -146,6 +146,7 @@ function normalizePendingMember(id: string, data: DocumentData): PendingMember {
   return {
     uid: typeof data.uid === 'string' ? data.uid : id,
     requestedAt: typeof data.requestedAt === 'number' ? data.requestedAt : Date.now(),
+    requesterEmail: typeof data.requesterEmail === 'string' ? data.requesterEmail : null,
   };
 }
 
@@ -377,6 +378,7 @@ export function useSpace(userUid: string) {
           spaceId,
           inviteCode: trimmedCode,
           requestedAt,
+          requesterEmail: auth.currentUser?.email ?? null,
         });
 
         setError(null);

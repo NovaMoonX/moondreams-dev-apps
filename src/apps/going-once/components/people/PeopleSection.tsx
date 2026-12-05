@@ -293,9 +293,6 @@ function PeopleSection({ sale, uid, myEmail, onLeft }: PeopleSectionProps) {
           sale={sale}
           uid={uid}
           myEmail={myEmail}
-          memberEmails={(people?.users ?? []).flatMap((person) =>
-            person.email ? [person.email] : [],
-          )}
           invites={invites}
           onClose={() => setIsAdding(false)}
         />

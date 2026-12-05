@@ -58,7 +58,7 @@ function IdeaToEventModal({ trip, idea, currentUserId, onClose }: IdeaToEventMod
   const memberIds = Object.keys(trip.members);
   const members = useUserInfo(memberIds)?.map ?? {};
   const memberOptions = memberIds.map((uid) => ({
-    label: members[uid]?.displayName?.trim() || members[uid]?.email || 'Trip member',
+    label: members[uid]?.displayName?.trim() || 'Trip member',
     value: uid,
   }));
   const [isSubmitting, setIsSubmitting] = useState(false);

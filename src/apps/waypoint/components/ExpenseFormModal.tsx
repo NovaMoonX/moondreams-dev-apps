@@ -334,7 +334,7 @@ function ExpenseFormModal({
     () =>
       memberIds.map((uid) => ({
         value: uid,
-        label: memberInfo?.map[uid]?.displayName || memberInfo?.map[uid]?.email || uid,
+        label: memberInfo?.map[uid]?.displayName || 'Trip member',
       })),
     [memberIds, memberInfo],
   );

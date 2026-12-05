@@ -97,9 +97,7 @@ function SplitStep({
         name:
           id === currentUserId
             ? 'You'
-            : memberInfo?.map[id]?.displayName ||
-              memberInfo?.map[id]?.email ||
-              'Trip member',
+            : memberInfo?.map[id]?.displayName || 'Trip member',
       })),
     [memberIds, memberInfo, currentUserId],
   );

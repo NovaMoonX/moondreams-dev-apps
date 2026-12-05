@@ -50,7 +50,7 @@ function SuggestionRow({
   const isUpvoted = suggestion.upvotedBy.includes(currentUserId);
   const isOwnSuggestion = suggestion.createdBy === currentUserId;
   const suggesterInfo = useUserInfo([suggestion.createdBy])?.map[suggestion.createdBy];
-  const suggesterName = suggesterInfo?.displayName || suggesterInfo?.email || 'Someone';
+  const suggesterName = suggesterInfo?.displayName || 'Someone';
 
   const handleUpvote = async () => {
     await dispatch(

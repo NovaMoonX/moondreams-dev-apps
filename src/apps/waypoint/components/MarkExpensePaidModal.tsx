@@ -66,7 +66,7 @@ function MarkExpensePaidModal({
   const [keepAsRange, setKeepAsRange] = useState(false);
   const [formData, setFormData] = useState(initialData);
   const [error, setError] = useState<string | null>(null);
-  const memberLabel = (uid: string) => memberInfo?.map[uid]?.displayName || memberInfo?.map[uid]?.email || uid;
+  const memberLabel = (uid: string) => memberInfo?.map[uid]?.displayName || 'Trip member';
   const earlyPayers = Object.entries(expense ? getEarlyPayments(expense) : {}).filter(([, payment]) => !payment.isReturned);
   const earlyPaidElsewhere = earlyPayers.filter(([, payment]) => payment.toUid !== (formData.payerUid || null));
   const parsedAmount = Number(formData.paidAmount.trim());
@@ -86,7 +86,7 @@ function MarkExpensePaidModal({
               { value: PAID_BY_EACH_PERSON, label: 'Each person' },
               ...memberIds.map((uid) => ({
                 value: uid,
-                label: memberInfo?.map[uid]?.displayName || memberInfo?.map[uid]?.email || uid,
+                label: memberInfo?.map[uid]?.displayName || 'Trip member',
               })),
             ]}
             value={props.value as string}

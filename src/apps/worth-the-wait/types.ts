@@ -3,6 +3,8 @@ import type { AppEncryption as BaseAppEncryption } from '@lib/security';
 export type PendingMember = {
   uid: string;
   requestedAt: number;
+  /** The requester's own sign-in email, shown to the approver; null on older requests. */
+  requesterEmail: string | null;
 };
 
 export type PendingSpaceRequest = PendingMember & {

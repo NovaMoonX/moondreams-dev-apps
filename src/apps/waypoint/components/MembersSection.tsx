@@ -60,14 +60,11 @@ function MembersSection({ trip, currentUserId }: MembersSectionProps) {
   const allMemberIds = Object.keys(trip.members);
   const userInfo = useUserInfo(allMemberIds);
   const members = userInfo?.map ?? {};
-  const memberEmailSet = new Set((userInfo?.users ?? []).flatMap((user) => (user.email ? [user.email.toLowerCase()] : [])));
-  const waitingEmails = addedInvites.filter((invite) => !memberEmailSet.has(invite.email));
   const isAdmin = trip.members[currentUserId]?.role === 'ADMIN';
   const activeMemberUid =
     activeMemberId && trip.members[activeMemberId] ? activeMemberId : null;
   const getDisplayName = (memberId: string) =>
     members[memberId]?.displayName?.trim() ||
-    members[memberId]?.email ||
     'Trip member';
   const memberIds = [...allMemberIds].sort((first, second) => {
     if (first === trip.createdBy || second === trip.createdBy) {
@@ -80,14 +77,14 @@ function MembersSection({ trip, currentUserId }: MembersSectionProps) {
   const roleOptions = Object.entries(MEMBER_ROLE_LABELS).map(
     ([value, text]) => ({ value, text }),
   );
-  const showSearch = memberIds.length + waitingEmails.length >= LIST_SEARCH_THRESHOLD;
+  const showSearch = memberIds.length + addedInvites.length >= LIST_SEARCH_THRESHOLD;
   const needle = showSearch ? query.trim().toLowerCase() : '';
   const matchesNeedle = (...texts: (string | undefined)[]) =>
     needle === '' || texts.some((text) => text?.toLowerCase().includes(needle));
   const shownMemberIds = memberIds.filter((memberId) =>
-    matchesNeedle(getDisplayName(memberId), members[memberId]?.email),
+    matchesNeedle(getDisplayName(memberId)),
   );
-  const shownWaitingEmails = waitingEmails.filter((invite) => matchesNeedle(invite.email));
+  const shownWaitingEmails = addedInvites.filter((invite) => matchesNeedle(invite.email));
 
   const handleRoleChange = async (
     memberId: string,
@@ -194,7 +191,7 @@ function MembersSection({ trip, currentUserId }: MembersSectionProps) {
 
   const subtitle = [
     `${memberIds.length} ${memberIds.length === 1 ? 'member' : 'members'}`,
-    waitingEmails.length > 0 ? `${waitingEmails.length} yet to join` : null,
+    addedInvites.length > 0 ? `${addedInvites.length} yet to join` : null,
   ]
     .filter(Boolean)
     .join(' · ');
@@ -221,7 +218,7 @@ function MembersSection({ trip, currentUserId }: MembersSectionProps) {
           {shownMemberIds.map((memberId) => {
             const member = members[memberId];
             const displayName =
-              member?.displayName?.trim() || member?.email || 'Trip member';
+              member?.displayName?.trim() || 'Trip member';
 
             if (isSmallScreen) {
               const canManage =
@@ -361,7 +358,6 @@ function MembersSection({ trip, currentUserId }: MembersSectionProps) {
           isOpen={isAddingByEmail}
           trip={trip}
           currentUserId={currentUserId}
-          memberEmails={(userInfo?.users ?? []).flatMap((user) => (user.email ? [user.email] : []))}
           onClose={() => setIsAddingByEmail(false)}
         />
       )}

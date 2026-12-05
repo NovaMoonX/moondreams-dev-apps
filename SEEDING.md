@@ -178,9 +178,13 @@ automatically, but only against the emulators.
 
 ## Fixture scope
 
-`core` writes global data shared by every app: Auth accounts, `users/{uid}`, app
+`core` writes global data shared by every app: Auth accounts, `users/{uid}` (name and photo, no email), `userContacts/{uid}` (the email), app
 catalog entries, each fixture's usage records (`apps/{appId}/usage/{uid}`, one lapsed member so the admin
 sees both active and quiet) and `siteVisits/{uid}`, and `status/{uid}` RTDB presence. App-specific seeders build on core.
+
+To move existing members' emails out of `users/{uid}` into `userContacts/{uid}` (and clear a name that is an email), run `npm run users:move-emails` (`-- --dry-run` prints counts only; `-- --emulator` targets the emulators). It is safe to re-run.
+
+To move existing members' push device tokens out of `users/{uid}` into `userDevices/{uid}`, run `npm run users:move-device-tokens` (same flags, never prints a token). It is safe to re-run.
 
 `worth-the-wait` writes a locked two-member space at
 `apps/worth-the-wait/spaces/seed-shared-space`, the production default boxes, custom

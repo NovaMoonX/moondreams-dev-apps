@@ -36,7 +36,7 @@ This is the list to walk for any app. "Moves" means it has to exist on the other
 
 | Shared thing | Where it lives now | On graduation |
 |---|---|---|
-| **Accounts** | One Firebase Auth project (`moondreams-dev-apps`); one sign-in works in every app; `users/{uid}`, `siteVisits/{uid}`, the `admin` claim | Stays if the app stays in this project (option A below). Moves if it gets its own project (option B), and uids must be kept |
+| **Accounts** | One Firebase Auth project (`moondreams-dev-apps`); one sign-in works in every app; `users/{uid}`, `userContacts/{uid}`, `userDevices/{uid}`, `siteVisits/{uid}`, the `admin` claim | Stays if the app stays in this project (option A below). Moves if it gets its own project (option B), and uids must be kept |
 | **Data** | Firestore under `apps/<id>/…`, Realtime Database `status/{uid}` presence, Storage paths that mirror Firestore | Stays (A) or is copied (B) |
 | **Rules and indexes** | One `firestore.rules`, `storage.rules`, `database.rules.json`, `firestore.indexes.json` | The app's blocks move to the new repo's own files at full strictness; the site's file shrinks further |
 | **Functions** | `functions/src/apps/<id>/`, plus site-wide ones: `fetchLinkMetadata`, `fetchPageContent`, `registerAppUsage`, the push sender and reminder pruner, `getFirebaseUsage`. Callables are opened with `npm run fb:invoker` | The app's own move. A site-wide function it uses is copied, or called across projects only if there is a reason |

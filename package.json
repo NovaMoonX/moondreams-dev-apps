@@ -40,6 +40,8 @@
     "emulators:seed:reset": "firebase emulators:exec --project moondreams-dev-apps --only auth,firestore,database,functions,storage \"npm run seed:reset\"",
     "check:apps": "tsx scripts/checkAppWiring.ts",
     "check:pr-screenshots": "NODE_USE_ENV_PROXY=1 NODE_NO_WARNINGS=1 tsx scripts/checks/prScreenshots.ts",
+    "users:move-emails": "tsx scripts/users/moveEmails.ts",
+    "users:move-device-tokens": "tsx scripts/users/moveDeviceTokens.ts",
     "make:banner": "tsx scripts/makeAppBanner.ts",
     "prebuild": "npm run check:apps",
     "build": "tsc -b && vite build",
