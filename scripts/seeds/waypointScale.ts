@@ -64,7 +64,10 @@ export async function seedWaypointScaleTrip({ context, tripStart, alexUid, taylo
   const writes: { path: string; data: Record<string, unknown> }[] = [];
   const add = (path: string, data: Record<string, unknown>) => writes.push({ path, data });
 
-  guests.forEach((guest) => add(`users/${guest.uid}`, { uid: guest.uid, email: guest.email, displayName: guest.displayName, photoURL: '', isAdmin: false }));
+  guests.forEach((guest) => {
+    add(`users/${guest.uid}`, { uid: guest.uid, email: null, displayName: guest.displayName, photoURL: '', isAdmin: false });
+    add(`userContacts/${guest.uid}`, { uid: guest.uid, email: guest.email, updatedAt: Date.now() });
+  });
 
   add(tripPath, {
     id: TRIP_ID,

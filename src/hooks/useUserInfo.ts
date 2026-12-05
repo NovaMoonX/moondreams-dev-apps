@@ -21,6 +21,10 @@ function getStringField(value: unknown): string | undefined {
   return typeof value === 'string' && value ? value : undefined;
 }
 
+function getNameField(value: unknown): string | undefined {
+  return typeof value === 'string' && !value.includes('@') ? value : undefined;
+}
+
 function normalizeUserInfo(uid: string, value: unknown): UserInfo {
   const data =
     value && typeof value === 'object'
@@ -29,9 +33,8 @@ function normalizeUserInfo(uid: string, value: unknown): UserInfo {
 
   return {
     uid,
-    email: typeof data?.email === 'string' ? data.email : undefined,
-    displayName:
-      typeof data?.displayName === 'string' ? data.displayName : undefined,
+    email: undefined,
+    displayName: getNameField(data?.displayName),
     photoURL:
       getStringField(data?.customPhotoURL) ?? getStringField(data?.photoURL),
     isAdmin: data?.isAdmin === true,

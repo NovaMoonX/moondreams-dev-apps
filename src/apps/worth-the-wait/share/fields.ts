@@ -14,6 +14,7 @@ import type {
 const PENDING_MEMBER_FIELDS = {
   uid: 'notUseful',
   requestedAt: 'notUseful',
+  requesterEmail: 'never',
 } satisfies Record<keyof PendingMember, ShareDecision>;
 
 const USER_PRESENCE_FIELDS = {

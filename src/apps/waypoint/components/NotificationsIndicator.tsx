@@ -232,7 +232,7 @@ function NotificationsIndicator({ trip, currentUserId, isSmallScreen, className 
     ]),
   );
   const actorsById = useUserInfo(actorUids)?.map ?? {};
-  const getActorName = (uid: string) => actorsById[uid]?.displayName || actorsById[uid]?.email || 'Someone';
+  const getActorName = (uid: string) => actorsById[uid]?.displayName || 'Someone';
 
   if (totalCount === 0) {
     return null;

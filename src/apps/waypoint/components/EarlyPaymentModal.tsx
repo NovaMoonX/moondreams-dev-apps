@@ -39,7 +39,7 @@ function EarlyPaymentModal({
   const memberIds = Object.keys(trip.members);
   const recipientIds = memberIds.filter((uid) => uid !== currentUserId);
   const memberInfo = useUserInfo(memberIds);
-  const memberLabel = (uid: string) => memberInfo?.map[uid]?.displayName || memberInfo?.map[uid]?.email || uid;
+  const memberLabel = (uid: string) => memberInfo?.map[uid]?.displayName || 'Trip member';
   const existing = expense ? (getEarlyPayments(expense)[currentUserId] ?? null) : null;
   const limit = expense ? getEarlyPaymentLimit(expense, memberIds, currentUserId) : null;
   const share = limit?.canPayEarly ? limit.share : null;

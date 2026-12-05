@@ -68,7 +68,7 @@ function HouseholdPendingRequests({ householdId }: HouseholdPendingRequestsProps
         {requests.map((request) => {
           const member = members.find((user) => user.uid === request.uid);
           const displayName =
-            member?.displayName?.trim() || member?.email || 'Household request';
+            member?.displayName?.trim() || 'Household request';
 
           return (
             <li
@@ -79,6 +79,11 @@ function HouseholdPendingRequests({ householdId }: HouseholdPendingRequestsProps
                 <UserAvatar user={member ?? null} size='md' />
                 <div>
                   <p className='font-medium'>{displayName}</p>
+                  {request.requesterEmail && (
+                    <p className='text-muted-foreground text-sm'>
+                      {request.requesterEmail}
+                    </p>
+                  )}
                   <p className='text-muted-foreground text-sm'>
                     Requested {formatDateTime(request.requestedAt)}
                   </p>

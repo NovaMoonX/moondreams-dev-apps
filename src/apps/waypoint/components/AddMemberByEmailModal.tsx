@@ -21,7 +21,6 @@ interface AddMemberByEmailModalProps {
   isOpen: boolean;
   trip: TripSpace;
   currentUserId: string;
-  memberEmails: string[];
   onClose: () => void;
 }
 
@@ -32,7 +31,7 @@ const ROLE_OPTIONS = ASSIGNABLE_MEMBER_ROLES.map((role) => ({
 }));
 
 /** Sets someone up ahead of time: no email goes out, and when they sign in with this address and open the trip they are in. */
-function AddMemberByEmailModal({ isOpen, trip, currentUserId, memberEmails, onClose }: AddMemberByEmailModalProps) {
+function AddMemberByEmailModal({ isOpen, trip, currentUserId, onClose }: AddMemberByEmailModalProps) {
   const dispatch = useAppDispatch();
   const { addToast } = useToast();
   const [email, setEmail] = useState('');
@@ -41,9 +40,7 @@ function AddMemberByEmailModal({ isOpen, trip, currentUserId, memberEmails, onCl
   const [error, setError] = useState<string | null>(null);
 
   const normalized = normalizeEmail(email);
-  const isMember = memberEmails.some((memberEmail) => normalizeEmail(memberEmail) === normalized);
-  const problem = isValidEmail(normalized) && isMember ? 'They are already on this trip.' : null;
-  const canSave = isValidEmail(normalized) && !isMember && !isSaving;
+  const canSave = isValidEmail(normalized) && !isSaving;
 
   const handleAdd = async () => {
     setIsSaving(true);
@@ -94,7 +91,7 @@ function AddMemberByEmailModal({ isOpen, trip, currentUserId, memberEmails, onCl
           <PillGroup label='Role' options={ROLE_OPTIONS} value={role} onChange={setRole} />
           <p className='text-muted-foreground text-xs'>{MEMBER_ROLE_DESCRIPTIONS[role]}</p>
         </div>
-        {(problem ?? error) && <p className='text-destructive text-sm'>{problem ?? error}</p>}
+        {error && <p className='text-destructive text-sm'>{error}</p>}
         <ModalFooterActions
           cancelAction={
               <Button type='button' variant='secondary' onClick={onClose}>

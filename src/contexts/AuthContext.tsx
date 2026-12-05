@@ -90,7 +90,7 @@ async function readSiteProfiles(uids: string[]) {
       if (!data) return null;
       return {
         uid,
-        displayName: toStringOrNull(data.displayName),
+        displayName: toStringOrNull(data.displayName)?.includes('@') ? null : toStringOrNull(data.displayName),
         photoURL: toStringOrNull(data.customPhotoURL) ?? toStringOrNull(data.photoURL),
       };
     }),
@@ -227,13 +227,25 @@ export function AuthProvider({ children }: PropsWithChildren) {
           profileRef,
           {
             uid: firebaseUser.uid,
-            email: firebaseUser.email ?? '',
-            displayName: firebaseUser.displayName ?? firebaseUser.email ?? '',
+            email: null,
+            ...(firebaseUser.displayName
+              ? { displayName: firebaseUser.displayName }
+              : {}),
             photoURL: getProviderPhotoURL(firebaseUser) ?? '',
             isAdmin: isAdminUser,
           },
           { merge: true },
         ).catch((error) => console.error('Failed to sync user profile:', error));
+
+        setDoc(
+          doc(db, 'userContacts', firebaseUser.uid),
+          {
+            uid: firebaseUser.uid,
+            email: firebaseUser.email ?? null,
+            updatedAt: Date.now(),
+          },
+          { merge: true },
+        ).catch((error) => console.error('Failed to sync user contact:', error));
 
         const otherUids = readRememberedAccounts()
           .map((account) => account.uid)

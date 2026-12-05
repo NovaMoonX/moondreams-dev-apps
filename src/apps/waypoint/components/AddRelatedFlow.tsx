@@ -115,7 +115,7 @@ function AddRelatedFlow({ trip, currentUserId, subject, initialStep = 'menu', ha
     [subject],
   );
   const memberOptions = memberIds.map((uid) => ({
-    label: memberInfo?.map[uid]?.displayName?.trim() || memberInfo?.map[uid]?.email || 'Trip member',
+    label: memberInfo?.map[uid]?.displayName?.trim() || 'Trip member',
     value: uid,
   }));
 

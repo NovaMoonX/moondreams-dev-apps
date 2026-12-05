@@ -48,6 +48,7 @@ const PENDING_HOUSEHOLD_REQUEST_FIELDS = {
   householdId: 'notUseful',
   inviteCode: 'never',
   requestedAt: 'notUseful',
+  requesterEmail: 'never',
 } satisfies Record<keyof PendingHouseholdRequest, ShareDecision>;
 
 const CAT_KEY_DATE_FIELDS = {

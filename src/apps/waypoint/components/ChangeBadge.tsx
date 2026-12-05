@@ -40,7 +40,7 @@ export function ChangeBadge({ changeHistory }: ChangeBadgeProps) {
   );
   const members = useUserInfo(changedByIds)?.map ?? {};
   const getEditorName = (uid: string) =>
-    members[uid]?.displayName || members[uid]?.email || 'Someone';
+    members[uid]?.displayName || 'Someone';
 
   if (changeHistory.length === 0) {
     return null;
