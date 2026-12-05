@@ -648,7 +648,7 @@ Build the reminder system as shared infrastructure any app can call — delibera
 #### Possible Approach
 
 1. Register the FCM service worker alongside the existing PWA `registerSW` setup.
-2. Build `requestPushPermission` and `registerDeviceToken` (writes into `users/{uid}.fcmTokens`).
+2. Build `requestPushPermission` and `registerDeviceToken` (writes into `userDevices/{uid}.fcmTokens`).
 3. Build `remindersSlice` (via `createOptimisticCollectionSlice`) and `remindersListener` filtered by `targetUids array-contains uid`.
 4. Build `scheduleReminder(input)` as a thin, app-agnostic helper that writes a `Reminder` doc.
 5. Build `sendDueReminders` as an `onSchedule` Cloud Function (e.g. every 5 minutes): query `reminders` where `status == 'pending' && scheduledFor <= now`, send via `admin.messaging().sendEachForMulticast`, mark `status: 'sent'`.

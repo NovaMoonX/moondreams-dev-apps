@@ -1,4 +1,10 @@
-import { arrayRemove, arrayUnion, doc, updateDoc } from 'firebase/firestore';
+import {
+  arrayRemove,
+  arrayUnion,
+  doc,
+  setDoc,
+  updateDoc,
+} from 'firebase/firestore';
 
 import { db } from '@/lib/firebase/config';
 
@@ -29,24 +35,32 @@ function forgetToken(uid: string) {
   }
 }
 
-/** Adds an FCM device token to `users/{uid}.fcmTokens`, deduped by Firestore's `arrayUnion`. The token is remembered first, so a write that lands later is still one sign-out can undo. */
+/** Adds an FCM device token to `userDevices/{uid}.fcmTokens`, deduped by Firestore's `arrayUnion`. The token is remembered first, so a write that lands later is still one sign-out can undo. */
 export async function registerDeviceToken(
   uid: string,
   token: string,
 ): Promise<void> {
   rememberToken(uid, token);
-  await updateDoc(doc(db, 'users', uid), {
-    fcmTokens: arrayUnion(token),
-  });
+  await setDoc(
+    doc(db, 'userDevices', uid),
+    { uid, fcmTokens: arrayUnion(token), updatedAt: Date.now() },
+    { merge: true },
+  );
 }
 
-/** Removes one device's FCM token from `users/{uid}.fcmTokens`, so pushes stop going to it. */
+/** Removes one device's FCM token from `userDevices/{uid}.fcmTokens`, and from the legacy `users/{uid}.fcmTokens` until that list is emptied, so pushes stop going to it. */
 export async function unregisterDeviceToken(
   uid: string,
   token: string,
 ): Promise<void> {
-  await updateDoc(doc(db, 'users', uid), {
+  const legacy = updateDoc(doc(db, 'users', uid), {
     fcmTokens: arrayRemove(token),
-  });
+  }).catch(() => undefined);
+  await setDoc(
+    doc(db, 'userDevices', uid),
+    { uid, fcmTokens: arrayRemove(token), updatedAt: Date.now() },
+    { merge: true },
+  );
+  await legacy;
   forgetToken(uid);
 }

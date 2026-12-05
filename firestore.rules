@@ -1420,6 +1420,17 @@ service cloud.firestore {
         && request.resource.data.updatedAt is number;
     }
 
+    // A member's push device tokens: only they read it. Kept out of `users`, which every member can read; the functions read it with the Admin SDK.
+    match /userDevices/{uid} {
+      allow read: if isUser(uid);
+      allow create, update: if isUser(uid)
+        && request.resource.data.keys().hasOnly(['uid', 'fcmTokens', 'updatedAt'])
+        && request.resource.data.uid == uid
+        && request.resource.data.fcmTokens is list
+        && request.resource.data.fcmTokens.size() <= 200
+        && request.resource.data.updatedAt is number;
+    }
+
     // The browsers keeping a copy of an app's data key for this person: only they see the list or take one off it.
     match /trustedBrowsers/{userId}/browsers/{entryId} {
       function isTrustedBrowserShape(data) {

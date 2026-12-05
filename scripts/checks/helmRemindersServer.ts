@@ -44,7 +44,7 @@ const userPath = (uid: string) => `apps/helm/users/${uid}`;
 
 const clean = async () => {
   await Promise.all(
-    ['reminders', 'apps', 'users'].map((name) =>
+    ['reminders', 'apps', 'users', 'userDevices'].map((name) =>
       firestore.recursiveDelete(firestore.collection(name)),
     ),
   );
@@ -132,7 +132,11 @@ const seedPerson = async (
       put(`${userPath(uid)}/habits/${id}`, habit(data)),
     ),
   );
-  await put(`users/${uid}`, { fcmTokens: ['token-one'] });
+  await put(`userDevices/${uid}`, {
+    uid,
+    fcmTokens: ['token-one'],
+    updatedAt: 0,
+  });
 };
 
 const tick = (
@@ -696,7 +700,11 @@ test('the idle rule writes one last reminder, marks the profile, keeps it throug
     profile({ habitRemindersChangedAt: at(DAY, '03:00') }),
   );
   await put(`${userPath(U1)}/habits/h1`, habit());
-  await put(`users/${U1}`, { fcmTokens: ['token-one'] });
+  await put(`userDevices/${U1}`, {
+    uid: U1,
+    fcmTokens: ['token-one'],
+    updatedAt: 0,
+  });
   await runHelmReminderPlanning(firestore, at(DAY, '03:01'));
   const [last, ...none] = await reminders();
   assert.equal(none.length, 0);
@@ -715,7 +723,6 @@ test('the idle rule writes one last reminder, marks the profile, keeps it throug
   assert.equal(kept[0].status, 'pending');
   const calls = await send(last.scheduledFor);
   assert.equal(calls[0].body, HABIT_REMINDER_WORDS.idle);
-  await firestore.doc('users/' + U1).update({ fcmTokens: ['token-one'] });
 });
 
 test('the idle reminder is dropped when the person came back before it went', async () => {
@@ -732,7 +739,11 @@ test('the idle reminder is dropped when the person came back before it went', as
 });
 
 test('the sender: no hook, a null answer, a throwing hook and a forged reminder each behave', async () => {
-  await put(`users/${U1}`, { fcmTokens: ['token-one'] });
+  await put(`userDevices/${U1}`, {
+    uid: U1,
+    fcmTokens: ['token-one'],
+    updatedAt: 0,
+  });
   const base = {
     targetUids: [U1],
     createdBy: U1,
@@ -767,7 +778,11 @@ test('the sender: no hook, a null answer, a throwing hook and a forged reminder 
   );
 
   await clean();
-  await put(`users/${U1}`, { fcmTokens: ['token-one'] });
+  await put(`userDevices/${U1}`, {
+    uid: U1,
+    fcmTokens: ['token-one'],
+    updatedAt: 0,
+  });
   await put('reminders/boom', {
     ...base,
     id: 'boom',
@@ -784,6 +799,28 @@ test('the sender: no hook, a null answer, a throwing hook and a forged reminder 
   assert.equal(failed.length, 1);
   assert.equal(failed[0].body, 'Stored body');
   assert.equal((await reminders())[0].status, 'sent');
+});
+
+test('a token still on the legacy profile gets the push', async () => {
+  await put(`users/${U1}`, { fcmTokens: ['token-legacy'] });
+  await put('reminders/legacy-token', {
+    id: 'legacy-token',
+    appId: 'pinch',
+    targetUids: [U1],
+    createdBy: U1,
+    title: 'Stored title',
+    body: 'Stored body',
+    scheduledFor: at(DAY, '07:00'),
+    status: 'pending',
+    channels: ['push'],
+    relatedEntityPath: null,
+    link: '/pinch',
+    recurrence: 'none',
+    inAppToast: null,
+    lastSentAt: null,
+    createdAt: 0,
+  });
+  assert.equal((await send(at(DAY, '07:00'))).length, 1);
 });
 
 test('the reminder queue is denied to every client; a target reads only its own reminder', async () => {
