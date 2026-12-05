@@ -6,7 +6,7 @@ Part of the repo conventions (see `CLAUDE.md` "Read before you touch"). These fi
 
 - Namespace app data per app, such as `apps/worth-the-wait/...`, instead of mixing app-specific state into a generic shared path.
 - Keep app-specific state isolated to that app's official collection path and keep other app data separate.
-- Shared user profiles belong in the global `users` collection (name, photo and device tokens only: every member can read it) and should be resolved by `uid` when display data or avatar metadata is needed. A member's email lives in `userContacts/{uid}` (`{ uid, email, updatedAt }`), readable by that member and the admin only; `users.email` is deprecated and written as null.
+- Shared user profiles belong in the global `users` collection (name and photo only: every member can read it) and should be resolved by `uid` when display data or avatar metadata is needed. A member's email lives in `userContacts/{uid}` (`{ uid, email, updatedAt }`), readable by that member and the admin only; `users.email` is deprecated and written as null. A member's push device tokens live in `userDevices/{uid}` (`{ uid, fcmTokens, updatedAt }`), readable by that member only and read by the functions through the Admin SDK; `users.fcmTokens` is deprecated.
 - Rules that read a field a legacy document may lack use `resource.data.get('field', default)`.
 - Treat time fields as real timestamps in milliseconds as numbers, not plain strings or JS date strings in app state.
 - Use `Date.now()` for new timestamp values unless a real server-generated timestamp is required.

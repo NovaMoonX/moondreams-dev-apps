@@ -7,7 +7,9 @@ if (getApps().length === 0) {
 }
 
 const readTokens = (value: unknown) =>
-  Array.isArray(value) ? value.filter((token): token is string => typeof token === 'string') : [];
+  Array.isArray(value)
+    ? value.filter((token): token is string => typeof token === 'string')
+    : [];
 
 /**
  * A device's push token belongs to whoever registered it last. When someone switches accounts on a
@@ -15,11 +17,13 @@ const readTokens = (value: unknown) =>
  * every other account and that device stops receiving the previous account's pushes.
  */
 export const claimDeviceToken = onDocumentWritten(
-  { document: 'users/{uid}', region: 'us-central1' },
+  { document: 'userDevices/{uid}', region: 'us-central1' },
   async (change) => {
     const uid = change.params.uid;
     const before = new Set(readTokens(change.data?.before.data()?.fcmTokens));
-    const added = readTokens(change.data?.after.data()?.fcmTokens).filter((token) => !before.has(token));
+    const added = readTokens(change.data?.after.data()?.fcmTokens).filter(
+      (token) => !before.has(token),
+    );
     if (added.length === 0) {
       return;
     }
@@ -27,13 +31,24 @@ export const claimDeviceToken = onDocumentWritten(
     const firestore = getFirestore();
     const holders = await Promise.all(
       added.map((token) =>
-        firestore.collection('users').where('fcmTokens', 'array-contains', token).get(),
+        Promise.all(
+          ['userDevices', 'users'].map((collection) =>
+            firestore
+              .collection(collection)
+              .where('fcmTokens', 'array-contains', token)
+              .get(),
+          ),
+        ),
       ),
     );
-    const removals = holders.flatMap((snapshot, index) =>
-      snapshot.docs
-        .filter((doc) => doc.id !== uid)
-        .map((doc) => doc.ref.update({ fcmTokens: FieldValue.arrayRemove(added[index]) })),
+    const removals = holders.flatMap((snapshots, index) =>
+      snapshots.flatMap((snapshot) =>
+        snapshot.docs
+          .filter((doc) => doc.id !== uid)
+          .map((doc) =>
+            doc.ref.update({ fcmTokens: FieldValue.arrayRemove(added[index]) }),
+          ),
+      ),
     );
     await Promise.all(removals);
   },

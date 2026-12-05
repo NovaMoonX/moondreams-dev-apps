@@ -67,13 +67,16 @@ async function removeDeadTokens(
   );
 
   await Promise.all(
-    [...byUid].map(([uid, tokens]) =>
-      firestore
-        .doc(`users/${uid}`)
-        .update({ fcmTokens: FieldValue.arrayRemove(...tokens) })
-        .catch((error) =>
-          logger.error('Removing dead device tokens failed', { error }),
-        ),
+    [...byUid].flatMap(([uid, tokens]) =>
+      [`userDevices/${uid}`, `users/${uid}`].map((path) =>
+        firestore
+          .doc(path)
+          .update({ fcmTokens: FieldValue.arrayRemove(...tokens) })
+          .catch((error) => {
+            if (error?.code === 5) return;
+            logger.error('Removing dead device tokens failed', { error });
+          }),
+      ),
     ),
   );
 }
@@ -85,21 +88,28 @@ export interface PushReport {
   isFailure: boolean;
 }
 
-/** Sends one push to every device registered under the given people (`users/{uid}.fcmTokens`) and reports how it went. Dead tokens are removed and don't count as a failure; zero devices is a success with nothing to retry. */
+/** Sends one push to every device registered under the given people (`userDevices/{uid}.fcmTokens`, plus the legacy `users/{uid}.fcmTokens` until it is emptied) and reports how it went. Dead tokens are removed and don't count as a failure; zero devices is a success with nothing to retry. */
 export async function sendPushReport(
   firestore: Firestore,
   messaging: Messaging,
   uids: string[],
   content: PushContent,
 ): Promise<PushReport> {
-  const userSnapshots = await Promise.all(
-    uids.map((uid) => firestore.doc(`users/${uid}`).get()),
+  const snapshots = await Promise.all(
+    uids.map((uid) =>
+      Promise.all([
+        firestore.doc(`userDevices/${uid}`).get(),
+        firestore.doc(`users/${uid}`).get(),
+      ]),
+    ),
   );
-  const devices = userSnapshots.flatMap((userSnapshot, index) =>
-    normalizeUids(userSnapshot.data()?.fcmTokens).map((token) => ({
-      uid: uids[index],
-      token,
-    })),
+  const devices = snapshots.flatMap(([current, legacy], index) =>
+    [
+      ...new Set([
+        ...normalizeUids(current.data()?.fcmTokens),
+        ...normalizeUids(legacy.data()?.fcmTokens),
+      ]),
+    ].map((token) => ({ uid: uids[index], token })),
   );
 
   if (devices.length === 0) {
@@ -128,7 +138,7 @@ export async function sendPushReport(
   return { devices: devices.length, isFailure };
 }
 
-/** Sends one push to every device registered under the given people (`users/{uid}.fcmTokens`) and returns how many devices it addressed. The one sender both scheduled functions use. */
+/** Sends one push to every device registered under the given people (`userDevices/{uid}.fcmTokens`) and returns how many devices it addressed. The one sender both scheduled functions use. */
 export async function sendPushToUsers(
   firestore: Firestore,
   messaging: Messaging,
