@@ -62,13 +62,18 @@ export async function seedCore(context: SeedContext): Promise<SeedResult> {
       userRef,
       {
         uid: fixture.uid,
-        email: fixture.email,
+        email: null,
         displayName: fixture.displayName,
         photoURL: '',
         isAdmin: fixture.uid === FIXTURE_USERS.admin.uid,
       },
       { merge: true },
     );
+    batch.set(context.firestore.collection('userContacts').doc(fixture.uid), {
+      uid: fixture.uid,
+      email: fixture.email,
+      updatedAt: context.now,
+    });
   });
 
   // Two people asking for apps they don't use yet, so the admin's "Asked for access" list has rows.

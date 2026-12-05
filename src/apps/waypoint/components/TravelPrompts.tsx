@@ -137,7 +137,7 @@ function TravelPrompts({ trip, currentUserId }: TravelPromptsProps) {
           trip={trip}
           currentUserId={currentUserId}
           memberOptions={memberIds.map((uid) => ({
-            label: members[uid]?.displayName?.trim() || members[uid]?.email || 'Trip member',
+            label: members[uid]?.displayName?.trim() || 'Trip member',
             value: uid,
           }))}
           prefill={getPrefill(trip, leg, currentUserId)}

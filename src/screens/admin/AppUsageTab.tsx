@@ -66,7 +66,7 @@ function AppUsageTab({
     (row) =>
       normalizedSearch.length === 0 ||
       row.profile.displayName?.toLowerCase().includes(normalizedSearch) ||
-      row.profile.email.toLowerCase().includes(normalizedSearch),
+      row.profile.email?.toLowerCase().includes(normalizedSearch),
   );
   const hiddenCount = matchingRows.length - USAGE_PREVIEW_ROWS;
   const isCollapsed =

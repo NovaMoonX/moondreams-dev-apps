@@ -81,7 +81,7 @@ function IdeaDetailsBody({
   onAddToItinerary,
 }: IdeaDetailsBodyProps) {
   const adderInfo = useUserInfo(idea.addedByUid);
-  const adderName = adderInfo?.displayName || adderInfo?.email || 'Someone';
+  const adderName = adderInfo?.displayName || 'Someone';
   const isOnItinerary = useAppSelector((state) => selectIsIdeaOnItinerary(state, idea));
   const tags = getIdeaTags(idea);
   const { days, blocks } = getIdeaTiming(trip, idea);
@@ -198,7 +198,7 @@ function IdeaDetailsOverlay({ trip, idea, currentUserId, renderTrigger }: IdeaDe
   const { addToast } = useToast();
   const { confirm } = useActionModal();
   const adderInfo = useUserInfo(idea.addedByUid);
-  const adderName = adderInfo?.displayName || adderInfo?.email || 'Someone';
+  const adderName = adderInfo?.displayName || 'Someone';
   const isSmallScreen = useMediaQuery().isBelow('sm');
   const isOnItinerary = useAppSelector((state) => selectIsIdeaOnItinerary(state, idea));
   // Keyed per rendered card, not per idea: the same idea can sit on Overview and in the Ideas list.

@@ -16,8 +16,9 @@ type UserAvatarProps = {
 };
 
 function UserAvatar({ user, size = 'sm', className }: UserAvatarProps) {
-  const displayName = user?.displayName?.trim() || user?.email || '??';
-  const initials = user?.photoURL ? undefined : getInitials(displayName);
+  const knownName = user?.displayName?.trim() || user?.email;
+  const displayName = knownName || 'Member';
+  const initials = user?.photoURL ? undefined : getInitials(knownName || '?');
 
   return (
     <Avatar

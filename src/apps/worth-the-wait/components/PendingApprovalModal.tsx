@@ -30,15 +30,11 @@ function PendingApprovalModal({
   const avatarUser = useUserInfo(partnerUid);
 
   const memberLabel = useMemo(
-    () =>
-      avatarUser?.displayName?.trim() ||
-      avatarUser?.email ||
-      pendingMember?.uid ||
-      'This partner',
-    [pendingMember?.uid, avatarUser],
+    () => avatarUser?.displayName?.trim() || 'This partner',
+    [avatarUser],
   );
 
-  const pendingUserEmail = avatarUser?.email?.trim();
+  const pendingUserEmail = pendingMember?.requesterEmail?.trim();
   return (
     <Modal
       isOpen={isOpen}

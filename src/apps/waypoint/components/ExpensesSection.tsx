@@ -313,7 +313,7 @@ function ExpensesSection({ trip, currentUserId }: ExpensesSectionProps) {
   const memberInfo = useUserInfo(memberIds);
   const canAddExpenses = ['ADMIN', 'EDITOR'].includes(trip.members[currentUserId]?.role ?? '');
   const memberLabel = (uid: string) =>
-    memberInfo?.map[uid]?.displayName || memberInfo?.map[uid]?.email || uid;
+    memberInfo?.map[uid]?.displayName || 'Trip member';
   const existingGroupLabels = useMemo(
     () =>
       Array.from(
