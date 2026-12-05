@@ -49,7 +49,15 @@ Run this against the canvas. Each item is a problem a real review turned up.
 - [ ] Anything with money or time has a start (including a future one), a repeat, and an end condition (never, on a date, after N times, after a total).
 - [ ] Anything a person has several of allows several: accounts at different banks, and institutions that fit no category.
 - [ ] Lists that can grow are groupable, with totals on the group.
-- [ ] Named things can carry an emoji.
+- [ ] Named things can carry a mark the person chooses (an emoji, where the app's things carry one); the app draws none of its own then.
+
+**Shared design guidelines** (full text and tests in `docs/conventions/design-ux.md`; a type scale is the app's own, not shared)
+- [ ] Icons first, emoji sparing; none of the app's own where people choose emoji ("Playful by default").
+- [ ] A quiet action looks quiet: attention comes from a notice or tone, never a louder button or two links for one suggestion ("A button is never louder").
+- [ ] Each phone first screen has one title, at most one filled button, about five things ("Insight budget"); cards hold things, never rows or a card in a card, and inserted content is contained ("Cards are for things").
+- [ ] A person's thing shows its image, else their chosen emoji, else its kind's icon ("A list row shows what it is").
+- [ ] A change someone is watching is animated and marked with who, with a still fallback; what leads to a warning carries its tone ("Anything confirmed elsewhere", "Never drop the person off").
+- [ ] The main view leaves out what the person already did and says what we would do next; a first-run ask is a raised, toned block at the top; every row of quick picks ends in "Other…" on the same step ("Overview is the phase-aware hub", "A journey detail is asked", "A picker starts with the person's own things").
 
 **Form and context**
 - [ ] Every view that orders, compares or sums many items names its form (a list, a chart, a pyramid, a map) and why that form fits its one job, and it is drawn at 5 and at 50 items on a 390px board, with amounts hidden where the app hides them. A chart that cannot name its items, be reordered or be drawn while amounts are hidden is not the view's form (Runway's Priorities view reached a build plan with its form undecided).
@@ -98,7 +106,7 @@ Run this against the canvas. Each item is a problem a real review turned up.
 - Publish with `root` set to the canvas folder. Small changes can use `edits` on the publish call.
 - Read the live copy of any file before editing it, and the live `canvas.json` before adding a board.
 - The canvas is not rendered or screenshotted unless asked. Offer a layout check at the end, because height overflow is the most likely defect.
-- No emoji in the design itself. Emoji appear only where the user chooses them for their own items.
+- Icons first; emoji only where they fit the app's character and sparingly. If people choose their own emoji for their things, the design has no emoji of its own anywhere (only person data).
 - Keep the companion file honest: when a board changes, change its row.
 
 
