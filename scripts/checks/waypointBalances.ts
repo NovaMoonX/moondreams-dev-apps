@@ -113,4 +113,36 @@ ledgerMembers.forEach((uid) => {
   assert.deepEqual(ported, real, `balance of ${uid}`);
 });
 
+// A closed expected expense is an expected one: it owes nothing, its early payment stays held, and putting it back changes no balance.
+const expectedWithEarly = {
+  ...ledgerBase,
+  status: 'EXPECTED',
+  amount: 90,
+  earlyPayments: { b: { toUid: 'a', amount: 20, isReturned: false } },
+};
+const withExpected = [...ledger, expectedWithEarly] as unknown as TripExpense[];
+const asShape = (list: TripExpense[]) =>
+  list.map((one) => ({
+    ...one,
+    repaidUids: Object.entries(one.paidMemberStatus)
+      .filter(([, mark]) => mark.isPaid)
+      .map(([key]) => key),
+  }));
+ledgerMembers.forEach((uid) => {
+  assert.deepEqual(
+    computeBalance(asShape(withExpected), ledgerMembers, uid),
+    sharedBalance(withExpected, ledgerMembers, uid),
+    `balance of ${uid} with an expected expense holding an early payment`,
+  );
+});
+const withoutExpected = computeBalance(asShape(ledger as unknown as TripExpense[]), ledgerMembers, 'b');
+const withHeld = computeBalance(asShape(withExpected), ledgerMembers, 'b');
+assert.equal(withHeld.oweCents - withoutExpected.oweCents + (withoutExpected.owedCents - withHeld.owedCents) !== 0, true, 'the held early payment moves the pair');
+const expectedNoEarly = [...ledger, { ...expectedWithEarly, earlyPayments: {} }] as unknown as TripExpense[];
+assert.deepEqual(
+  computeBalance(asShape(expectedNoEarly), ledgerMembers, 'b'),
+  withoutExpected,
+  'an expected expense with no early payment leaves every balance as it was',
+);
+
 console.log('Waypoint balances match the app.');

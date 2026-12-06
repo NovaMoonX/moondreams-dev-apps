@@ -138,6 +138,13 @@ const COPIES: Copy[] = [
     },
   },
   {
+    src: 'src/apps/waypoint/utils/expenseCloseOut.ts',
+    dest: 'functions/src/apps/waypoint/expenseCloseOut.ts',
+    importRewrites: {
+      '@/utils/timezoneUtils': '../../notifications/zonedTime.js',
+    },
+  },
+  {
     src: 'src/apps/waypoint/share/manifest.ts',
     dest: 'functions/src/apps/waypoint/share/manifest.ts',
     importRewrites: {
