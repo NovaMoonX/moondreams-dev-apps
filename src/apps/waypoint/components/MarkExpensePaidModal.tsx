@@ -29,6 +29,8 @@ interface MarkExpensePaidModalProps {
   isOpen: boolean;
   trip: TripSpace;
   expense: TripExpense | null;
+  /** Opened from a closed expense: the amount box shows, labelled by its basis, to enter what it really cost. */
+  isClosed?: boolean;
   /** Who is preselected as having paid. */
   currentUserId: string;
   /** A failure of the last attempt, shown in the sheet so it never lands behind it. */
@@ -44,6 +46,7 @@ function MarkExpensePaidModal({
   isOpen,
   trip,
   expense,
+  isClosed = false,
   currentUserId,
   error: submitError = null,
   isSubmitting = false,
@@ -54,9 +57,18 @@ function MarkExpensePaidModal({
   const memberInfo = useUserInfo(memberIds);
   const initialData: MarkExpensePaidFormData = {
     payerUid: expense?.payerUid ?? currentUserId,
-    paidAmount: '',
+    paidAmount: isClosed && expense?.amount != null ? String(expense.amount) : '',
   };
   const isRange = expense?.amount === null;
+  const hasAmountBox = isRange || isClosed;
+  const expectedRange =
+    isClosed && isRange && expense
+      ? `You expected ${[expense.amountMin ?? 0, expense.amountMax ?? 0]
+          .map((value) =>
+            new Intl.NumberFormat(undefined, { style: 'currency', currency: expense.currency }).format(value),
+          )
+          .join('\u2013')}`
+      : null;
   const isPerPerson = expense?.isPerPerson ?? false;
   const headcount = expense
     ? getPerPersonMultiplier(expense, getSplitMemberIds(expense, memberIds))
@@ -72,7 +84,7 @@ function MarkExpensePaidModal({
   const parsedAmount = Number(formData.paidAmount.trim());
   const isValidAmount =
     formData.paidAmount.trim() !== '' && Number.isFinite(parsedAmount) && parsedAmount >= 0;
-  const isFormComplete = !isRange || keepAsRange || isValidAmount;
+  const isFormComplete = !hasAmountBox || (isRange && keepAsRange) || isValidAmount;
 
   const fields = useMemo(() => {
     const nextFields: FormField[] = [
@@ -96,20 +108,24 @@ function MarkExpensePaidModal({
       }),
     ];
 
-    if (isRange) {
+    if (hasAmountBox) {
       nextFields.push(
         input({
           name: 'paidAmount',
-          label: isPerPerson ? 'What each person paid' : 'What the group paid',
+          label: isClosed
+            ? `What it really cost (${isPerPerson ? 'each' : 'total'})`
+            : isPerPerson
+              ? 'What each person paid'
+              : 'What the group paid',
           type: 'number',
-          placeholder: keepAsRange ? 'Leave blank to keep the estimated range' : '0.00',
+          placeholder: keepAsRange ? 'Leave blank to keep the estimated range' : (expectedRange ?? '0.00'),
           variant: 'outline',
         }),
       );
     }
 
     return nextFields;
-  }, [isPerPerson, isRange, keepAsRange, memberIds, memberInfo]);
+  }, [expectedRange, hasAmountBox, isClosed, isPerPerson, keepAsRange, memberIds, memberInfo]);
 
   const handleSubmit = async (data: MarkExpensePaidFormData) => {
     if (!isFormComplete) {
@@ -121,12 +137,18 @@ function MarkExpensePaidModal({
     await onSubmit({
       payerUid: data.payerUid === PAID_BY_EACH_PERSON ? null : data.payerUid,
       paidAmount: isRange && keepAsRange && isValidAmount ? parsedAmount : null,
-      knownAmount: isRange && !keepAsRange && isValidAmount ? parsedAmount : null,
+      knownAmount: hasAmountBox && !(isRange && keepAsRange) && isValidAmount ? parsedAmount : null,
     });
   };
 
   return (
     <Modal isOpen={isOpen} onClose={onClose} title='Paid'>
+      {isClosed && (
+        <p className='text-muted-foreground mb-4 text-sm'>
+          {expense?.title} was closed because its day passed without a final amount.
+          {expectedRange && ` ${expectedRange}.`}
+        </p>
+      )}
       {isRange && (
         <p className='text-muted-foreground mb-4 text-sm'>
           {expense?.title} was estimated as a range.{' '}

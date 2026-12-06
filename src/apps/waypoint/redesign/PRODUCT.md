@@ -1479,7 +1479,7 @@ Each item names what it serves (a, b, c). Gates as in "Who sees the redesign". S
 - [x] A day's expense total on its own line on phones (b)
 - [x] "Each day's total" filters the rows to match (b)
 - [x] Archived events leave What's new (b)
-- [ ] Expected expenses close out at the end of their day: out of the totals, "Closed · N" fold, "Enter what it really cost" and "Put it back", early payments held (b, c)
+- [x] Expected expenses close out at the end of their day: out of the totals, "Closed · N" fold, "Enter what it really cost" and "Put it back", early payments held (b, c)
 - [ ] Close-out at scale: "Settle what closed" with its batches, "Who paid these?" with the batch's payer (unset until picked) and any row's own, estimates taking amount and payer in one row, "Just yours" for the person's own, each amount labelled "each" or "total", select to put back or delete, "Leave the rest closed"; asked of Admins and the expense's creator (a)
 - [ ] The group expense form as a question flow: what it's for, who, how it's priced (total or each), exact or roughly, how much with worked rows, paid yet (one payer), chips; a draft kept (a, b)
 - [ ] The personal expense flow: the same steps, estimates allowed, fill from a receipt, its row opens details (a, b)

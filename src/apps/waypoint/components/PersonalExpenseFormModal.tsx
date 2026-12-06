@@ -59,6 +59,9 @@ interface PersonalExpenseFormModalProps {
   onDelete: () => Promise<void> | void;
   /** Flips paid and still-to-pay on its own, apart from saving the details. */
   onToggleStatus: () => Promise<void> | void;
+  /** Its day passed without a final amount; it can be marked paid or put back. */
+  isClosed?: boolean;
+  onPutBack?: () => Promise<void> | void;
   onClose: () => void;
 }
 
@@ -99,6 +102,8 @@ function PersonalExpenseFormModal({
   onSubmit,
   onDelete,
   onToggleStatus,
+  isClosed = false,
+  onPutBack,
   onClose,
 }: PersonalExpenseFormModalProps) {
   const { confirm } = useActionModal();
@@ -252,6 +257,17 @@ function PersonalExpenseFormModal({
     }
   };
 
+  const handlePutBack = async () => {
+    setIsToggling(true);
+    try {
+      await onPutBack?.();
+    } catch (putBackError) {
+      setError(getErrorMessage(putBackError, 'Unable to put this back.'));
+    } finally {
+      setIsToggling(false);
+    }
+  };
+
   const handleDelete = async () => {
     const confirmed = await confirm({
       title: 'Delete expense',
@@ -275,21 +291,37 @@ function PersonalExpenseFormModal({
         <span>Only you can see this. It stays out of everyone’s list, totals and dues.</span>
       </p>
       <div className='bg-muted/50 mb-4 flex items-center justify-between gap-3 rounded-xl px-3'>
-        <p className='text-sm font-medium'>{initialExpense.status === 'PAID' ? '💸 Paid' : '⏳ Still to pay'}</p>
+        <p className='text-sm font-medium'>
+          {initialExpense.status === 'PAID' ? '💸 Paid' : isClosed ? 'Closed · its day passed without a final amount' : '⏳ Still to pay'}
+        </p>
         {isDirty ? (
           <p className='text-muted-foreground text-xs'>Save your changes first</p>
         ) : (
-          <Button
-            type='button'
-            variant='link'
-            size='sm'
-            className='min-h-10 px-0!'
-            loading={isToggling}
-            disabled={isToggling}
-            onClick={() => void handleToggleStatus()}
-          >
-            {initialExpense.status === 'PAID' ? 'Mark as unpaid' : 'Mark paid'}
-          </Button>
+          <span className='flex shrink-0 items-center gap-2'>
+            {isClosed && onPutBack && (
+              <Button
+                type='button'
+                variant='link'
+                size='sm'
+                className='min-h-10 px-0!'
+                disabled={isToggling}
+                onClick={() => void handlePutBack()}
+              >
+                Put it back
+              </Button>
+            )}
+            <Button
+              type='button'
+              variant='link'
+              size='sm'
+              className='min-h-10 px-0!'
+              loading={isToggling}
+              disabled={isToggling}
+              onClick={() => void handleToggleStatus()}
+            >
+              {initialExpense.status === 'PAID' ? 'Mark as unpaid' : 'Mark paid'}
+            </Button>
+          </span>
         )}
       </div>
       {draft.isNoticeShown && (

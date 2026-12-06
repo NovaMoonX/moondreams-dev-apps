@@ -215,6 +215,7 @@ block-beta
 *👤 = the item's assignees (`assignedToUids`) — one icon per person, so "Adapter" with two icons means it's assigned to two people. The side-by-side layout on the items was a leftover from testing nested-block capability, not an actual design choice — a checklist is a vertical list, so it's fixed to stack now.*
 
 **Expenses**
+- **Closed expenses** (Expenses tab): a closed row is muted and reads "Closed · its day passed without a final amount" (an early payment shows under it: "Jordan paid you $40 early"). Rows fold quietly, "2 closed · Show" in their day and "Closed · N" at the end of the list for those with no day, whose help line says "These were expected on days that have passed. Enter what they cost, or put one back if it's still coming." Above Dues a card asks the Admins and the creator "What did Cubs tickets cost?" with a filled "Enter what it really cost" and a quiet "Put it back"; two or more read "What did 2 expenses cost?" with the titles and "Go through them", which opens the folds and scrolls there. Someone who can't change it sees a locked "Put it back". A put-back toasts "Put back as expected" with an Undo.
 ```mermaid
 %%{init: {'theme': 'base', 'themeVariables': {'primaryColor': 'transparent', 'primaryBorderColor': '#888888', 'primaryTextColor': '#333333', 'lineColor': '#888888'}}}%%
 block-beta
