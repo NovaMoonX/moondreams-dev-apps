@@ -1246,9 +1246,9 @@ function ExpensesSection({ trip, currentUserId }: ExpensesSectionProps) {
           variant='tertiary'
           aria-expanded={isOpen}
           onClick={() => toggleFold(key)}
-          className='text-muted-foreground! h-11 w-full justify-between rounded-none px-0! text-left text-sm font-normal'
+          className='text-muted-foreground! h-11 w-full justify-between! rounded-none px-0! text-left text-sm font-normal'
         >
-          <span className='min-w-0 truncate text-left'>{label}</span>
+          <span className='min-w-0 flex-1 truncate text-left'>{label}</span>
           <ChevronRight className={join('h-4 w-4 shrink-0', isOpen && 'rotate-90')} aria-hidden='true' />
         </Button>
         {isOpen && (
