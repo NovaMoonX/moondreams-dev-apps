@@ -164,6 +164,7 @@ export const createExpense = createAsyncThunk<
     note: input.note?.trim() || null,
     groupLabel: input.groupLabel?.trim() || null,
     linkedTo: input.linkedTo,
+    reopenedAt: null,
     createdBy: input.uid,
     createdAt: now,
     lastEditedAt: now,
@@ -625,6 +626,7 @@ export const createPersonalExpense = createAsyncThunk<
       id: expenseRef.id,
       tripId,
       currency: 'USD',
+      reopenedAt: null,
       createdAt: now,
       lastEditedAt: now,
     };

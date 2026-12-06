@@ -316,6 +316,7 @@ export async function seedWaypointScaleTrip({ context, tripStart, alexUid, taylo
       note: null,
       groupLabel: index % 10 === 0 ? `Day ${(index % TRIP_DAYS) + 1} meals` : null,
       linkedTo: index % 4 === 0 ? { kind: 'EVENT', id: `scale-event-${index}` } : null,
+      reopenedAt: null,
       createdBy: alexUid,
       createdAt: joinedAt,
       lastEditedAt: context.now,
@@ -334,6 +335,7 @@ export async function seedWaypointScaleTrip({ context, tripStart, alexUid, taylo
       category: EXPENSE_CATEGORIES[index % EXPENSE_CATEGORIES.length],
       customCategoryLabel: null,
       note: null,
+      reopenedAt: null,
       createdAt: joinedAt,
       lastEditedAt: joinedAt,
     });
