@@ -7,10 +7,11 @@ import {
   TabsList,
   TabsTrigger,
 } from '@moondreamsdev/dreamer-ui/components';
+import ActionChips from '@/components/ActionChips';
 import AppSelect from '@/components/AppSelect';
 import { useActionModal, useToast } from '@moondreamsdev/dreamer-ui/hooks';
 import { useQueryClient } from '@tanstack/react-query';
-import { ClipboardCopy, Plus } from 'lucide-react';
+import { ClipboardCopy, UtensilsCrossed } from 'lucide-react';
 import { shallowEqual } from 'react-redux';
 
 import { airlinesQueryOptions } from '@/lib/airlines/airlinesQueries';
@@ -54,7 +55,7 @@ import { useNow } from '@/hooks/useNow';
 import { useTripWeather } from '@apps/waypoint/hooks/useTripWeather';
 import { getErrorMessage } from '@/utils/errorUtils';
 import { getEventTime } from '@apps/waypoint/utils/tripTime';
-import { EXPENSE_TRACKED_EVENT_TYPES, MAX_DAYS_OUTSIDE_TRIP } from '@apps/waypoint/constants';
+import { EXPENSE_TRACKED_EVENT_TYPES, MAX_DAYS_OUTSIDE_TRIP, MEAL_TYPE_LABELS } from '@apps/waypoint/constants';
 import type { TimelineEvent, TripSpace } from '@apps/waypoint/types';
 import {
   getBucketLabel,
@@ -438,16 +439,18 @@ export function TimelineSection({
     const missing = getDayMissingMeals(day);
     if (missing.length === 0) return null;
     return (
-      <Button
-        type='button'
-        variant='tertiary'
-        size='sm'
-        className="text-muted-foreground relative h-auto gap-1 self-start p-0 text-xs before:absolute before:-inset-x-1 before:-inset-y-3 before:content-['']"
-        onClick={() => openNew(day, getMealPrefill(day, missing[0]))}
-      >
-        <Plus className='h-3.5 w-3.5' aria-hidden='true' />
-        {formatMissingMealsNote(missing)}
-      </Button>
+      <div className='bg-muted/50 flex flex-col items-start gap-2 rounded-lg px-3 py-2'>
+        <p className='text-muted-foreground text-sm'>{formatMissingMealsNote(missing, trip.startDate, day)}</p>
+        <ActionChips
+          label='Meals to add'
+          actions={missing.map((meal) => ({
+            key: meal,
+            icon: <UtensilsCrossed className='h-3.5 w-3.5' aria-hidden='true' />,
+            label: `Add ${MEAL_TYPE_LABELS[meal].toLowerCase()}`,
+            onClick: () => openNew(day, getMealPrefill(day, meal)),
+          }))}
+        />
+      </div>
     );
   };
 
