@@ -31,13 +31,19 @@ export function getMissingMeals(
   return watchedMeals.filter((meal) => !planned.includes(meal));
 }
 
-export function formatMissingMealsNote(missing: readonly MealType[]): string {
+const weekdayFormatter = new Intl.DateTimeFormat(undefined, { weekday: 'short', timeZone: 'UTC' });
+
+export function formatMissingMealsNote(
+  missing: readonly MealType[],
+  tripStart: number,
+  dayIndex: number,
+): string {
   const names = missing.map((meal) => MEAL_TYPE_LABELS[meal].toLowerCase());
   const list =
     names.length > 1
       ? `${names.slice(0, -1).join(', ')} or ${names[names.length - 1]}`
       : names[0];
-  return `No ${list} planned`;
+  return `No ${list} planned for ${weekdayFormatter.format(new Date(tripStart + dayIndex * 86_400_000))}`;
 }
 
 export function getMealPrefill(dayIndex: number, meal: MealType): EventPrefill {
