@@ -11,6 +11,8 @@ import {
   getWrapUpPush,
 } from '../../functions/src/apps/waypoint/tripPushes.ts';
 import {
+  getCloseOutLines,
+  getCloseOutWindowStart,
   getMorningDay,
   getMorningPush,
   getMorningRecipients,
@@ -115,5 +117,42 @@ const ready = getMorningPush({ dueTitles: [], openCount: 3 }, 'Lisbon', { foreca
 assert.equal(ready.title, 'Lisbon starts in 2 days');
 assert.equal(ready.body, '3 to-dos are still open for you. Day one: rain, 68°/54°F. Pack for it. First up: Flight to LIS.');
 assert.match(getMorningPush({ dueTitles: ['A'], openCount: 0 }, 'L', { forecast: null, firstPlanTitle: null }).body, /^1 thing to do today: A\. Your to-do list is all clear\. Check the forecast/);
+
+// Close-out line: expected expenses that closed since yesterday's 8 AM, an Admin's for all, a creator's for theirs.
+const closeTrip = { startDate: START, endDate: START + 2 * DAY, timezone: 'America/Los_Angeles' };
+const nine = eight(20); // 8 AM on day 3, the morning after the last day
+const windowStart = getCloseOutWindowStart('2026-10-20', 'America/Los_Angeles');
+assert.equal(windowStart, eight(19), "yesterday's 08:00 in the trip's zone");
+const expected = { status: 'EXPECTED', reopenedAt: null, linkedTo: null };
+const none = { events: [], stays: [], rentals: [] };
+const lines = (list: Parameters<typeof getCloseOutLines>[0], now = nine, targets: Parameters<typeof getCloseOutLines>[1] = none) =>
+  getCloseOutLines(list, targets, closeTrip, now, getCloseOutWindowStart('2026-10-20', 'America/Los_Angeles'), ['admin'], ['admin', 'maker', 'other']);
+const closedOne = [{ ...expected, dayIndex: 2, createdBy: 'maker' }];
+assert.equal(lines(closedOne).get('admin'), 'Closed 1 expected expense from yesterday: enter what it cost');
+assert.equal(lines(closedOne).get('maker'), '1 you added closed yesterday: what did it cost?');
+assert.equal(lines(closedOne).has('other'), false, 'a member who added none hears nothing');
+const closedMany = [
+  { ...expected, dayIndex: 2, createdBy: 'maker' },
+  { ...expected, dayIndex: null, createdBy: 'maker' },
+  { ...expected, dayIndex: 2, createdBy: 'admin' },
+];
+assert.equal(lines(closedMany).get('admin'), 'Closed 3 expected expenses from yesterday: enter what they cost', 'an Admin hears every one, their own included');
+assert.equal(lines(closedMany).get('maker'), '2 you added closed yesterday: what did they cost?');
+assert.equal(lines([]).size, 0, 'nothing closed, no line');
+assert.equal(lines([{ ...expected, dayIndex: 1, createdBy: 'maker' }]).size, 0, 'closed the day before, already told');
+assert.equal(lines([{ ...expected, dayIndex: 2, createdBy: 'maker' }], eight(19)).size, 0, 'not closed yet');
+const stay = { events: [], rentals: [], stays: [{ id: 's', checkOutDayIndex: 2 }] };
+assert.equal(lines([{ ...expected, dayIndex: null, linkedTo: { kind: 'STAY', id: 's' }, createdBy: 'maker' }], nine, stay).size, 2, 'a linked day is its target’s');
+assert.equal(lines([{ ...expected, dayIndex: null, linkedTo: { kind: 'EVENT', id: 'e' }, createdBy: 'maker' }], nine, { ...none, events: [{ id: 'e', dayIndex: 0 }] }).size, 0, 'a linked event closed earlier');
+assert.equal(lines([{ ...expected, dayIndex: 0, reopenedAt: START + DAY, createdBy: 'maker' }]).size, 2, 'a put-back before the end closes again at the end');
+assert.equal(lines([{ ...expected, dayIndex: 0, reopenedAt: START + 4 * DAY, createdBy: 'maker' }]).size, 0, 'a put-back after the end never closes');
+assert.deepEqual(getMorningPush({ dueTitles: [], openCount: 0 }, 'Lisbon', null, '1 you added closed yesterday: what did it cost?'), {
+  title: 'Expenses closed for Lisbon',
+  body: '1 you added closed yesterday: what did it cost?',
+});
+assert.equal(
+  getMorningPush({ dueTitles: ['Pack'], openCount: 1 }, 'Lisbon', null, 'Closed 2 expected expenses from yesterday: enter what they cost').body,
+  'Pack. Closed 2 expected expenses from yesterday: enter what they cost.',
+);
 
 console.log('waypointPushes: ok');

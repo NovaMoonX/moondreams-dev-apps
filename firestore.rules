@@ -1170,7 +1170,34 @@ service cloud.firestore {
 
     // Private to its owner: no one else on the trip can read or change it.
     match /apps/waypoint/{collection}/{uid}/{document=**} {
-      allow read, write: if (collection == 'personalExpenses' || collection == 'personalChecklist') && isUser(uid);
+      allow read, write: if collection == 'personalChecklist' && isUser(uid);
+    }
+
+    match /apps/waypoint/personalExpenses/{uid}/items/{expenseId} {
+      function isPersonalExpenseKeys(keys) {
+        return keys.hasOnly(['id', 'tripId', 'dayIndex', 'title', 'amount', 'currency', 'status', 'category',
+          'customCategoryLabel', 'note', 'reopenedAt', 'createdAt', 'lastEditedAt']);
+      }
+      function isPersonalExpenseValues(data) {
+        return data.tripId is string
+          && data.title is string && data.title.size() > 0
+          && data.amount is number && data.amount >= 0
+          && data.status in ['PAID', 'EXPECTED']
+          && (data.get('dayIndex', null) == null || data.dayIndex is int)
+          && (data.get('note', null) == null || data.note is string)
+          && (data.get('customCategoryLabel', null) == null || data.customCategoryLabel is string)
+          && (data.get('reopenedAt', null) == null || data.reopenedAt is number)
+          && data.lastEditedAt is number;
+      }
+      allow read, delete: if isUser(uid);
+      allow create: if isUser(uid)
+        && isPersonalExpenseKeys(request.resource.data.keys())
+        && request.resource.data.id == expenseId
+        && isPersonalExpenseValues(request.resource.data);
+      allow update: if isUser(uid)
+        && isPersonalExpenseKeys(request.resource.data.diff(resource.data).affectedKeys())
+        && request.resource.data.get('id', expenseId) == expenseId
+        && isPersonalExpenseValues(request.resource.data);
     }
 
     match /apps/waypoint/pendingRequests/{requestId} {

@@ -1,6 +1,18 @@
 import type { DocumentData } from 'firebase-admin/firestore';
 
 import { getLocalClock } from '../../notifications/localClock.js';
+import { zonedDateTimeToEpoch } from '../../notifications/zonedTime.js';
+import {
+  getCloseInstant,
+  getExpenseCloseDay,
+  getExpenseState,
+  getLinkedDayIndex,
+  getTripEndInstant,
+  type CloseOutExpense,
+  type CloseOutLink,
+  type CloseOutLinkTargets,
+  type CloseOutTrip,
+} from './expenseCloseOut.js';
 import { clip } from './tripPushes.js';
 
 const DAY_MS = 86_400_000;
@@ -50,6 +62,64 @@ export interface MorningRecipient {
   uid: string;
   dueTitles: string[];
   openCount: number;
+}
+
+export interface ExpectedExpenseRead extends CloseOutExpense {
+  createdBy: string | null;
+  linkedTo: CloseOutLink | null;
+}
+
+const plural = (count: number, one: string, many: string) => `${count} ${count === 1 ? one : many}`;
+
+/** Yesterday's 08:00 in the trip's zone, the start of the window in which an expected expense counts as having just closed. */
+export function getCloseOutWindowStart(date: string, timezone: string): number {
+  const yesterday = new Date(Date.parse(`${date}T00:00:00Z`) - DAY_MS).toISOString().slice(0, 10);
+  return zonedDateTimeToEpoch(yesterday, '08:00', timezone);
+}
+
+/** Expected expenses that are closed now and closed after `windowStart`: at their close instant, or at the trip's end for one put back before it. */
+function getJustClosed(
+  expenses: ExpectedExpenseRead[],
+  targets: CloseOutLinkTargets,
+  trip: CloseOutTrip,
+  now: number,
+  windowStart: number,
+): ExpectedExpenseRead[] {
+  const tripEnd = getTripEndInstant(trip);
+  return expenses.filter((expense) => {
+    const linkedDayIndex = getLinkedDayIndex(expense.linkedTo, targets, trip);
+    if (getExpenseState(expense, { trip, linkedDayIndex }, now) !== 'CLOSED') {
+      return false;
+    }
+    const closeDay = getExpenseCloseDay(expense, linkedDayIndex, trip);
+    const ownClose = closeDay === null ? null : getCloseInstant(closeDay, trip);
+    const closedAt = (expense.reopenedAt ?? null) === null ? ownClose : tripEnd;
+    return closedAt !== null && closedAt > windowStart;
+  });
+}
+
+/** Each person's close-out line for this morning: Admins hear every expected expense that closed since yesterday's 08:00, a member who is not an Admin only the ones they added. People with nothing to hear are left out. */
+export function getCloseOutLines(
+  expenses: ExpectedExpenseRead[],
+  targets: CloseOutLinkTargets,
+  trip: CloseOutTrip,
+  now: number,
+  windowStart: number,
+  adminUids: string[],
+  memberUids: string[],
+): Map<string, string> {
+  const closed = getJustClosed(expenses, targets, trip, now, windowStart);
+  return new Map(
+    memberUids.flatMap((uid): [string, string][] => {
+      if (adminUids.includes(uid)) {
+        return closed.length === 0
+          ? []
+          : [[uid, `Closed ${plural(closed.length, 'expected expense', 'expected expenses')} from yesterday: enter what ${closed.length === 1 ? 'it' : 'they'} cost`]];
+      }
+      const mine = closed.filter((expense) => expense.createdBy === uid).length;
+      return mine === 0 ? [] : [[uid, `${mine} you added closed yesterday: what did ${mine === 1 ? 'it' : 'they'} cost?`]];
+    }),
+  );
 }
 
 /** Who gets a morning note and what is theirs: items due today for the people they are assigned to (everyone when nobody is), plus every open item they own on the getting-ready morning, when everyone gets one. */
@@ -107,7 +177,7 @@ export interface GettingReadyDetails {
   firstPlanTitle: string | null;
 }
 
-const plural = (count: number, one: string, many: string) => `${count} ${count === 1 ? one : many}`;
+const asSentence = (line: string) => (/[.?!]$/.test(line) ? line : `${line}.`);
 
 const listTitles = (titles: string[]) => {
   const [first, second] = titles.map((title) => clip(title, 40));
@@ -123,23 +193,28 @@ export function getMorningPush(
   person: Pick<MorningRecipient, 'dueTitles' | 'openCount'>,
   tripTitle: unknown,
   ready: GettingReadyDetails | null,
+  closeOutLine: string | null = null,
 ) {
   const place = typeof tripTitle === 'string' && tripTitle ? clip(tripTitle, 50) : 'your trip';
   const due = person.dueTitles.length;
   if (!ready) {
+    if (due === 0) {
+      return { title: `Expenses closed for ${place}`, body: clip(closeOutLine ?? '') };
+    }
     return {
       title: `${plural(due, 'thing', 'things')} to do today for ${place}`,
-      body: clip(listTitles(person.dueTitles)),
+      body: clip(closeOutLine ? `${listTitles(person.dueTitles)}. ${asSentence(closeOutLine)}` : listTitles(person.dueTitles), closeOutLine ? 180 : undefined),
     };
   }
   const parts = [
     due > 0 ? `${plural(due, 'thing', 'things')} to do today: ${listTitles(person.dueTitles)}.` : null,
     person.openCount > 0 ? `${plural(person.openCount, 'to-do is', 'to-dos are')} still open for you.` : 'Your to-do list is all clear.',
+    closeOutLine ? asSentence(closeOutLine) : null,
     getWeatherNudge(ready.forecast),
     ready.firstPlanTitle ? `First up: ${clip(ready.firstPlanTitle, 50)}.` : null,
   ];
   return {
     title: `${place} starts in ${GETTING_READY_DAYS} days`,
-    body: clip(parts.filter((part) => part !== null).join(' '), 180),
+    body: clip(parts.filter((part) => part !== null).join(' '), closeOutLine ? 240 : 180),
   };
 }

@@ -200,6 +200,7 @@
     "check:connection-sync": "firebase emulators:exec --only firestore --project demo-sync \"tsx --tsconfig tsconfig.app.json scripts/connections/syncMatrix.ts\"",
     "check:connection-boundaries": "tsx scripts/connections/boundaries.ts",
     "check:helm-rules": "firebase emulators:exec --only auth,firestore,storage --project demo-rules-matrix \"python3 scripts/helm/rulesMatrix.py\"",
+    "check:waypoint-expense-rules": "firebase emulators:exec --only auth,firestore --project demo-rules-matrix \"python3 scripts/checks/waypointExpenseRules.py\"",
     "check:pinch-rules": "firebase emulators:exec --only auth,firestore --project demo-rules-matrix \"python3 scripts/pinch/rulesMatrix.py\"",
     "check:mcp-rules": "firebase emulators:exec --only auth,firestore --project demo-rules-matrix \"python3 scripts/mcp/rulesMatrix.py\"",
     "check:runway-rules": "firebase emulators:exec --only auth,firestore --project demo-rules-matrix \"python3 scripts/runway/rulesMatrix.py && python3 scripts/runway/linkRules.py\"",

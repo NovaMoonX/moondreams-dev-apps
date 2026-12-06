@@ -6,16 +6,20 @@ import { onSchedule } from 'firebase-functions/v2/scheduler';
 
 import { sendBudgetedPush } from '../../notifications/sendBudgetedPush.js';
 import { APP_ORIGIN, toAppUrl } from '../../notifications/sendPush.js';
+import type { CloseOutLinkTargets, CloseOutTrip } from './expenseCloseOut.js';
 import {
   GETTING_READY_DAYS,
+  getCloseOutLines,
+  getCloseOutWindowStart,
   getMorningDay,
   getMorningPush,
   getMorningRecipients,
   type DayForecastReading,
+  type ExpectedExpenseRead,
   type GettingReadyDetails,
   type OpenChecklistItem,
 } from './morningPushes.js';
-import { getMemberUids, getTripLink } from './tripPushes.js';
+import { getAdminUids, getMemberUids, getTripLink } from './tripPushes.js';
 
 if (getApps().length === 0) {
   initializeApp();
@@ -24,6 +28,7 @@ if (getApps().length === 0) {
 const DAY_MS = 86_400_000;
 const STATE_PATH = 'apps/waypoint/pushState';
 const ITEM_LIMIT = 300;
+const EXPENSE_LIMIT = 500;
 const FORECAST_URL = 'https://api.open-meteo.com/v1/forecast';
 
 /** Takes the trip's morning inside a transaction, so overlapping runs send one: the stamp is written before the pushes, which makes a failed send a skipped morning rather than a doubled one. */
@@ -93,6 +98,88 @@ async function readGettingReady(firestore: Firestore, tripId: string, trip: Docu
   return { forecast, firstPlanTitle };
 }
 
+const readNumber = (value: unknown) => (typeof value === 'number' && Number.isFinite(value) ? value : null);
+
+const readLink = (value: unknown): ExpectedExpenseRead['linkedTo'] => {
+  const { kind, id } = (value ?? {}) as { kind?: unknown; id?: unknown };
+  return (kind === 'EVENT' || kind === 'STAY' || kind === 'RENTAL') && typeof id === 'string' ? { kind, id } : null;
+};
+
+/** Only the targets of expenses with no day of their own are read, by id and one field or two each: the day a close-out falls on. */
+async function readLinkTargets(firestore: Firestore, tripId: string, expenses: ExpectedExpenseRead[]): Promise<CloseOutLinkTargets> {
+  const ids = (kind: 'EVENT' | 'STAY' | 'RENTAL') =>
+    Array.from(new Set(expenses.flatMap((expense) => (expense.dayIndex === null && expense.linkedTo?.kind === kind ? [expense.linkedTo.id] : []))));
+  const read = async (collection: string, kind: 'EVENT' | 'STAY' | 'RENTAL', fields: string[]) => {
+    const refs = ids(kind).map((id) => firestore.doc(`apps/waypoint/trips/${tripId}/${collection}/${id}`));
+    return refs.length === 0 ? [] : (await firestore.getAll(...refs, { fieldMask: fields })).filter((doc) => doc.exists);
+  };
+  const [events, stays, rentals] = await Promise.all([
+    read('events', 'EVENT', ['dayIndex']),
+    read('stays', 'STAY', ['checkOutDayIndex', 'checkOutAt']),
+    read('rentals', 'RENTAL', ['returnDayIndex']),
+  ]);
+  return {
+    events: events.map((doc) => ({ id: doc.id, dayIndex: readNumber(doc.get('dayIndex')) })),
+    stays: stays.map((doc) => ({ id: doc.id, checkOutDayIndex: readNumber(doc.get('checkOutDayIndex')), checkOutAt: readNumber(doc.get('checkOutAt')) })),
+    rentals: rentals.flatMap((doc) => {
+      const returnDayIndex = readNumber(doc.get('returnDayIndex'));
+      return returnDayIndex === null ? [] : [{ id: doc.id, returnDayIndex }];
+    }),
+  };
+}
+
+/** Each person's close-out line for the morning, read without writing. A failed read leaves the to-do note unchanged. */
+async function readCloseOutLines(
+  firestore: Firestore,
+  tripId: string,
+  trip: DocumentData,
+  date: string,
+  now: number,
+  memberUids: string[],
+): Promise<Map<string, string>> {
+  const closeTrip: CloseOutTrip = {
+    startDate: readNumber(trip.startDate),
+    endDate: readNumber(trip.endDate),
+    timezone: typeof trip.timezone === 'string' ? trip.timezone : null,
+  };
+  if (closeTrip.startDate === null || closeTrip.endDate === null || closeTrip.timezone === null) {
+    return new Map();
+  }
+  try {
+    const claimed = (await firestore.doc(`${STATE_PATH}/${tripId}`).get()).get('lastMorningDay') === date;
+    if (claimed) {
+      return new Map();
+    }
+    const snapshot = await firestore
+      .collection(`apps/waypoint/trips/${tripId}/expenses`)
+      .where('status', '==', 'EXPECTED')
+      .select('status', 'dayIndex', 'reopenedAt', 'createdBy', 'linkedTo')
+      .limit(EXPENSE_LIMIT)
+      .get();
+    const expenses = snapshot.docs.map(
+      (expense): ExpectedExpenseRead => ({
+        status: 'EXPECTED',
+        dayIndex: readNumber(expense.get('dayIndex')),
+        reopenedAt: readNumber(expense.get('reopenedAt')),
+        createdBy: typeof expense.get('createdBy') === 'string' ? expense.get('createdBy') : null,
+        linkedTo: readLink(expense.get('linkedTo')),
+      }),
+    );
+    return getCloseOutLines(
+      expenses,
+      await readLinkTargets(firestore, tripId, expenses),
+      closeTrip,
+      now,
+      getCloseOutWindowStart(date, closeTrip.timezone),
+      getAdminUids(trip),
+      memberUids,
+    );
+  } catch (error) {
+    logger.error('Morning close-out line failed', { tripId, error: error instanceof Error ? error.message : String(error) });
+    return new Map();
+  }
+}
+
 async function sendTripMorning(
   firestore: Firestore,
   messaging: Messaging,
@@ -121,19 +208,30 @@ async function sendTripMorning(
       completeByDayIndex: typeof item.get('completeByDayIndex') === 'number' ? item.get('completeByDayIndex') : null,
     }),
   );
-  const recipients = getMorningRecipients(items, memberUids, day.dayIndex, isGettingReady);
+  const closeOutLines = await readCloseOutLines(firestore, tripId, trip, day.date, now, memberUids);
+  const todoRecipients = getMorningRecipients(items, memberUids, day.dayIndex, isGettingReady);
+  const recipients = [
+    ...todoRecipients,
+    ...memberUids
+      .filter((uid) => closeOutLines.has(uid) && !todoRecipients.some((person) => person.uid === uid))
+      .map((uid) => ({ uid, dueTitles: [], openCount: 0 })),
+  ];
   if (recipients.length === 0 || !(await claimMorning(firestore, tripId, day.date))) {
     return 0;
   }
 
   const ready = isGettingReady ? await readGettingReady(firestore, tripId, trip) : null;
   const url = toAppUrl(getTripLink(tripId, 'checklist')) ?? APP_ORIGIN;
+  const expensesUrl = toAppUrl(getTripLink(tripId, 'expenses')) ?? APP_ORIGIN;
   const results = await Promise.all(
     recipients.map((person) =>
       sendBudgetedPush(firestore, messaging, {
         appId: 'waypoint',
         uids: [person.uid],
-        content: { ...getMorningPush(person, trip.title, ready), url },
+        content: {
+          ...getMorningPush(person, trip.title, ready, closeOutLines.get(person.uid) ?? null),
+          url: !ready && person.dueTitles.length === 0 ? expensesUrl : url,
+        },
         zone: trip.timezone,
         now,
       }),
@@ -152,8 +250,10 @@ async function sendTripMorning(
 /**
  * At 8 AM in the trip's own time zone, sends each member one note: the open to-dos due today that are
  * theirs (or for anyone), and two days before the trip starts, the getting-ready note with their open
- * to-do count, the first day's forecast and the first plan, folded into the same push. Nothing due and
- * no getting-ready morning sends nothing and writes nothing.
+ * to-do count, the first day's forecast and the first plan, folded into the same push. Expected expenses
+ * that closed since yesterday's 8 AM add one line (every one for an Admin, the ones they added for anyone
+ * else), enough on its own to send the note. Nothing due, nothing closed and no getting-ready morning
+ * sends nothing and writes nothing.
  */
 export const sendMorningPush = onSchedule(
   { schedule: 'every 30 minutes', timeoutSeconds: 300 },
