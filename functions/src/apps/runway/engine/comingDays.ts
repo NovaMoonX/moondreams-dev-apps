@@ -28,6 +28,91 @@ export interface ComingDay {
   amount: MoneyRange;
   /** The pay line's own stance; null means the plan's applies. */
   stanceOverride: Stance | null;
+  /** The person kept this one-time pay free of the plan's shares. */
+  isKeptFree?: boolean;
+  /** No bill, envelope or goal share counts on it unless the item names this pay: it is kept free, or its pay-first rows take all of it. */
+  carriesNoShares?: boolean;
+}
+
+/** Whether pay-first rows take all of a pay, even at the top of its range: 100% of it, or set amounts that add up to its top. "The rest" is left out, since it only takes what other rows leave. */
+export function takesWholePay(
+  pairings: readonly Pairing[],
+  amount: MoneyRange,
+): boolean {
+  const exactCents = pairings.reduce(
+    (total, { amount: entry }) =>
+      total + (entry.kind === 'exact' ? entry.cents : 0),
+    0,
+  );
+  const dayBps = pairings.reduce(
+    (total, { amount: entry }) =>
+      total +
+      (entry.kind === 'percent' && entry.of === 'dayMoney' ? entry.bps : 0),
+    0,
+  );
+  const result =
+    pairings.length > 0 &&
+    (dayBps >= 10_000 ||
+      exactCents + percentOf(amount.highCents, dayBps) >= amount.highCents);
+  return result;
+}
+
+const getPaySet = (
+  payLine: readonly Pairing[],
+  source: readonly Pairing[] | undefined,
+) => (payLine.length > 0 ? payLine : (source ?? []));
+
+/** Each income day's own pay-first set, by day key, for the days that have one. */
+export function getDayPairingMap(
+  days: readonly {
+    id: string;
+    override: { pairings: Pairing[] | null } | null;
+  }[],
+): Map<string, readonly Pairing[]> {
+  const result = new Map(
+    days.flatMap((day) =>
+      day.override?.pairings ? [[day.id, day.override.pairings] as const] : [],
+    ),
+  );
+  return result;
+}
+
+/**
+ * Coming days with each day's own pay-first set applied where it has one, which can take the whole pay
+ * or give it back. When no day is left to carry shares, every day carries them again, so bills and
+ * envelopes show as short instead of silently asking no pay at all.
+ */
+export function withDayPairings<D extends ComingDay>(
+  days: readonly D[],
+  dayPairings: ReadonlyMap<string, readonly Pairing[] | null> = new Map(),
+): D[] {
+  const applied = days.map((day) => {
+    const own = dayPairings.get(day.dayKey) ?? null;
+    if (own === null) return day;
+    const carriesNoShares =
+      day.isKeptFree === true || takesWholePay(own, day.amount);
+    return carriesNoShares === (day.carriesNoShares === true)
+      ? day
+      : { ...day, carriesNoShares };
+  });
+  return withAllCarryGuard(applied);
+}
+
+/** Only a one-time pay can be kept free; a repeating one that was written so still carries shares. */
+export const isKeptFreePay = (payload: {
+  isKeptFree?: boolean | null;
+  schedule: { kind: string };
+}) => payload.isKeptFree === true && payload.schedule.kind === 'once';
+
+/** When every one of these would carry no shares, none does, so bills show as short instead of asking no pay at all. */
+export function withAllCarryGuard<T extends { carriesNoShares?: boolean }>(
+  items: readonly T[],
+): T[] {
+  const result =
+    items.length > 0 && items.every((item) => item.carriesNoShares === true)
+      ? items.map((item) => ({ ...item, carriesNoShares: false }))
+      : [...items];
+  return result;
 }
 
 const isPayLine = (version: OpenVersion): version is PayLineVersion =>
@@ -107,6 +192,19 @@ export function buildComingDays(
             payLineName: inForce.payload.name,
             amount: inForce.payload.amount,
             stanceOverride: inForce.payload.stanceOverride ?? null,
+            isKeptFree: isKeptFreePay(inForce.payload),
+            carriesNoShares:
+              isKeptFreePay(inForce.payload) ||
+              takesWholePay(
+                getPaySet(
+                  inForce.payload.pairings,
+                  item.parentId === null
+                    ? undefined
+                    : resolveCurrentOrNext(sourceVersions, item.parentId, on)
+                        ?.payload.pairings,
+                ),
+                inForce.payload.amount,
+              ),
           };
         });
       });
@@ -254,6 +352,13 @@ export function describeDay(
     payLineName: payLine.payload.name,
     amount: payLine.payload.amount,
     stanceOverride: payLine.payload.stanceOverride ?? null,
+    isKeptFree: isKeptFreePay(payLine.payload),
+    carriesNoShares:
+      isKeptFreePay(payLine.payload) ||
+      takesWholePay(
+        getPaySet(payLine.payload.pairings, sourceVersion?.payload.pairings),
+        payLine.payload.amount,
+      ),
   };
   return result;
 }
