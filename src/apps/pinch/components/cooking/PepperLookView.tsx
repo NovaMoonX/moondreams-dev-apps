@@ -32,11 +32,11 @@ interface PepperLookViewProps {
   onBack: () => void;
 }
 
-/** The voice sheet's view of every look Pepper can have, each shown as it waits: a tap saves it and stays here. */
+/** The cooking settings' view of every look Pepper can have, each shown as it waits: a tap saves it and stays here. */
 function PepperLookView({ look, onChoose, onBack }: PepperLookViewProps) {
   return (
     <div className='space-y-3'>
-      <BackLink onBack={onBack} label='Back to voice control' />
+      <BackLink onBack={onBack} label='Back to settings' />
       <div>
         <h3 className='text-sm font-medium'>Pepper’s look</h3>
         <p className='text-muted-foreground text-xs'>
