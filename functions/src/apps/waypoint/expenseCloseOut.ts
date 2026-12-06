@@ -16,8 +16,7 @@ export interface CloseOutTrip {
 export interface CloseOutExpense {
   dayIndex: number | null;
   status: string;
-  /** Older documents lack it. */
-  reopenedAt?: number | null;
+  reopenedAt: number | null;
 }
 
 export interface CloseOutLink {
@@ -110,6 +109,7 @@ export function getCloseInstant(
   try {
     return zonedDateTimeToEpoch(nextDay, '00:00', trip.timezone);
   } catch {
+    // Zones are validated when saved; a bad stored zone reads as UTC rather than breaking totals.
     return trip.startDate + (dayIndex + 1) * DAY_MS;
   }
 }
@@ -138,7 +138,7 @@ export function getExpenseState(
   if (closeInstant === null || tripEnd === null) {
     return 'EXPECTED';
   }
-  const reopenedAt = expense.reopenedAt ?? null;
+  const reopenedAt = expense.reopenedAt;
   if (reopenedAt === null) {
     return now >= closeInstant ? 'CLOSED' : 'EXPECTED';
   }
@@ -170,7 +170,7 @@ export function getNextCloseInstant(
     }
     const closeDay = getExpenseCloseDay(expense, linkedDayIndex, trip);
     const own = closeDay === null ? null : getCloseInstant(closeDay, trip);
-    const reopenedAt = expense.reopenedAt ?? null;
+    const reopenedAt = expense.reopenedAt;
     if (reopenedAt !== null && tripEnd !== null && reopenedAt >= tripEnd) {
       return [];
     }

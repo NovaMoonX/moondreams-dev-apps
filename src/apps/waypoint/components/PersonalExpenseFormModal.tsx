@@ -8,6 +8,7 @@ import { Lock, StickyNote } from 'lucide-react';
 
 import { useFormDraft, useKeepFormDraft } from '@/hooks/useFormDraft';
 import { useUnsavedWork } from '@/hooks/useUnsavedWork';
+import DebugDetails from '@/components/DebugDetails';
 import DeleteIconButton from '@/components/DeleteIconButton';
 import DraftRestoredNotice from '@/components/DraftRestoredNotice';
 import AddFieldChips, { RemovableField } from '@/components/forms/AddFieldChips';
@@ -109,10 +110,15 @@ function PersonalExpenseFormModal({
   const { confirm } = useActionModal();
   const [error, setError] = useState<string | null>(null);
   const [isToggling, setIsToggling] = useState(false);
+  const [putBackError, setPutBackError] = useState<string | null>(null);
+  const expectedLabel = new Intl.NumberFormat(undefined, {
+    style: 'currency',
+    currency: initialExpense.currency,
+  }).format(initialExpense.amount);
   const startData: PersonalExpenseFormData = {
     title: initialExpense.title,
     category: { choice: getExpenseCategoryKey(initialExpense), newLabel: '' },
-    amount: String(initialExpense.amount),
+    amount: isClosed ? '' : String(initialExpense.amount),
     status: initialExpense.status,
     dayIndex: initialExpense.dayIndex === null ? '' : String(initialExpense.dayIndex),
     note: initialExpense.note ?? '',
@@ -132,7 +138,7 @@ function PersonalExpenseFormModal({
   const [formKey, setFormKey] = useState(0);
   const isDirty =
     formData.title !== initialExpense.title ||
-    formData.amount !== String(initialExpense.amount) ||
+    formData.amount !== startData.amount ||
     formData.dayIndex !== (initialExpense.dayIndex === null ? '' : String(initialExpense.dayIndex)) ||
     formData.note !== (initialExpense.note ?? '') ||
     showNoteField !== Boolean(initialExpense.note) ||
@@ -167,7 +173,13 @@ function PersonalExpenseFormModal({
   const fields = useMemo(() => {
     const nextFields: FormField[] = [
       input({ name: 'title', label: 'Expense title', placeholder: 'Dinner reservation', variant: 'outline' }),
-      input({ name: 'amount', label: 'How much is it?', type: 'number', placeholder: '0.00', variant: 'outline' }),
+      input({
+        name: 'amount',
+        label: 'How much is it?',
+        type: 'number',
+        placeholder: isClosed ? `${expectedLabel} expected` : '0.00',
+        variant: 'outline',
+      }),
       custom({
         name: 'category',
         label: 'Category',
@@ -217,7 +229,7 @@ function PersonalExpenseFormModal({
     }
 
     return nextFields;
-  }, [categoryOptions, dayOptions, showNoteField]);
+  }, [categoryOptions, dayOptions, expectedLabel, isClosed, showNoteField]);
 
   const handleSubmit = async (data: PersonalExpenseFormData) => {
     const amount = parseAmount(data.amount);
@@ -235,7 +247,7 @@ function PersonalExpenseFormModal({
       await onSubmit({
         title: data.title,
         amount,
-        status: data.status,
+        status: isClosed ? 'PAID' : data.status,
         dayIndex: data.dayIndex === '' ? null : Number(data.dayIndex),
         category,
         customCategoryLabel,
@@ -259,10 +271,11 @@ function PersonalExpenseFormModal({
 
   const handlePutBack = async () => {
     setIsToggling(true);
+    setPutBackError(null);
     try {
       await onPutBack?.();
-    } catch (putBackError) {
-      setError(getErrorMessage(putBackError, 'Unable to put this back.'));
+    } catch (caught) {
+      setPutBackError(getErrorMessage(caught, 'Unable to put this back.'));
     } finally {
       setIsToggling(false);
     }
@@ -290,26 +303,39 @@ function PersonalExpenseFormModal({
         <Lock className='mt-0.5 h-4 w-4 shrink-0' aria-hidden='true' />
         <span>Only you can see this. It stays out of everyone’s list, totals and dues.</span>
       </p>
-      <div className='bg-muted/50 mb-4 flex items-center justify-between gap-3 rounded-xl px-3'>
-        <p className='text-sm font-medium'>
-          {initialExpense.status === 'PAID' ? '💸 Paid' : isClosed ? 'Closed · its day passed without a final amount' : '⏳ Still to pay'}
-        </p>
-        {isDirty ? (
-          <p className='text-muted-foreground text-xs'>Save your changes first</p>
-        ) : (
-          <span className='flex shrink-0 items-center gap-2'>
-            {isClosed && onPutBack && (
-              <Button
-                type='button'
-                variant='link'
-                size='sm'
-                className='min-h-10 px-0!'
-                disabled={isToggling}
-                onClick={() => void handlePutBack()}
-              >
-                Put it back
-              </Button>
-            )}
+      {isClosed && initialExpense.status === 'EXPECTED' ? (
+        <div className='bg-muted/50 mb-4 space-y-1 rounded-xl px-3 py-2'>
+          <p className='text-sm font-medium text-pretty'>
+            Closed · its day passed without a final amount. You expected {expectedLabel}.
+          </p>
+          {onPutBack && (
+            <Button
+              type='button'
+              variant='tertiary'
+              size='sm'
+              className='min-h-10 px-0!'
+              loading={isToggling}
+              disabled={isToggling}
+              onClick={() => void handlePutBack()}
+            >
+              Put it back
+            </Button>
+          )}
+          {putBackError && (
+            <>
+              <p role='alert' className='text-destructive text-sm'>
+                {putBackError}
+              </p>
+              <DebugDetails message={putBackError} />
+            </>
+          )}
+        </div>
+      ) : (
+        <div className='bg-muted/50 mb-4 flex items-center justify-between gap-3 rounded-xl px-3'>
+          <p className='text-sm font-medium'>{initialExpense.status === 'PAID' ? '💸 Paid' : '⏳ Still to pay'}</p>
+          {isDirty ? (
+            <p className='text-muted-foreground text-xs'>Save your changes first</p>
+          ) : (
             <Button
               type='button'
               variant='link'
@@ -321,9 +347,9 @@ function PersonalExpenseFormModal({
             >
               {initialExpense.status === 'PAID' ? 'Mark as unpaid' : 'Mark paid'}
             </Button>
-          </span>
-        )}
-      </div>
+          )}
+        </div>
+      )}
       {draft.isNoticeShown && (
         <div className='mb-4'>
           <DraftRestoredNotice onStartOver={startOver} onDismiss={draft.hideNotice} />
@@ -370,7 +396,7 @@ function PersonalExpenseFormModal({
               }
               rightActions={
                 <Button type='submit' loading={isSubmitting} disabled={isSubmitting || !isFormComplete}>
-                  {isSubmitting ? 'Saving…' : 'Save'}
+                  {isSubmitting ? 'Saving…' : isClosed ? 'Save what it cost' : 'Save'}
                 </Button>
               }
             />

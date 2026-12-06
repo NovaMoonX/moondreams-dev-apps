@@ -57,13 +57,13 @@ function MarkExpensePaidModal({
   const memberInfo = useUserInfo(memberIds);
   const initialData: MarkExpensePaidFormData = {
     payerUid: expense?.payerUid ?? currentUserId,
-    paidAmount: isClosed && expense?.amount != null ? String(expense.amount) : '',
+    paidAmount: '',
   };
   const isRange = expense?.amount === null;
   const hasAmountBox = isRange || isClosed;
   const expectedRange =
-    isClosed && isRange && expense
-      ? `You expected ${[expense.amountMin ?? 0, expense.amountMax ?? 0]
+    isClosed && expense
+      ? `You expected ${(isRange ? [expense.amountMin ?? 0, expense.amountMax ?? 0] : [expense.amount ?? 0])
           .map((value) =>
             new Intl.NumberFormat(undefined, { style: 'currency', currency: expense.currency }).format(value),
           )
@@ -142,14 +142,13 @@ function MarkExpensePaidModal({
   };
 
   return (
-    <Modal isOpen={isOpen} onClose={onClose} title='Paid'>
+    <Modal isOpen={isOpen} onClose={onClose} title={isClosed && expense ? `Who paid for ${expense.title}?` : 'Paid'}>
       {isClosed && (
         <p className='text-muted-foreground mb-4 text-sm'>
           {expense?.title} was closed because its day passed without a final amount.
-          {expectedRange && ` ${expectedRange}.`}
         </p>
       )}
-      {isRange && (
+      {isRange && !isClosed && (
         <p className='text-muted-foreground mb-4 text-sm'>
           {expense?.title} was estimated as a range.{' '}
           {keepAsRange
@@ -177,7 +176,7 @@ function MarkExpensePaidModal({
         onSubmit={(data) => void handleSubmit(data as MarkExpensePaidFormData)}
         submitButton={
           <div className='col-span-full space-y-3'>
-            {isRange && (
+            {isRange && !isClosed && (
               <Button
                 type='button'
                 variant='link'

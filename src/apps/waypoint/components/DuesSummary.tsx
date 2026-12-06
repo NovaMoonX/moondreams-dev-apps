@@ -416,8 +416,8 @@ function DuesSummary({
   type Notice = (typeof notices)[number];
   const getClosedNoticeText = (notice: Notice) =>
     notice.toUid === currentUserId
-      ? `${notice.title} was closed with ${notice.amount} ${memberLabel(notice.fromUid)} paid you early. Enter what it cost, or send it back.`
-      : `${notice.title} was closed with ${notice.amount} you paid ${memberLabel(notice.toUid)} early. ${memberLabel(notice.toUid)} can enter what it cost, or send it back.`;
+      ? `${memberLabel(notice.fromUid)} paid you ${notice.amount} early toward ${notice.title}, which closed. Enter what it cost, or return the ${notice.amount}.`
+      : `You paid ${memberLabel(notice.toUid)} ${notice.amount} early toward ${notice.title}, which closed. ${memberLabel(notice.toUid)} can enter what it cost or return it.`;
   const renderNoticeList = (items: Notice[], isInSheet: boolean) => (
     <>
       {isInSheet && (

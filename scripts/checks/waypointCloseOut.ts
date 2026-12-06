@@ -289,9 +289,9 @@ const cases: { name: string; actual: unknown; want: unknown }[] = [
     want: 'EXPECTED_AGAIN',
   },
   {
-    name: 'older document without the field reads as null',
+    name: 'older document, normalized to null, closes on its day',
     actual: getExpenseState(
-      { dayIndex: 0, status: 'EXPECTED' },
+      { dayIndex: 0, status: 'EXPECTED', reopenedAt: null },
       { trip: la, linkedDayIndex: null },
       PST_MIDNIGHT_MAR_14,
     ),

@@ -105,7 +105,6 @@ const readLink = (value: unknown): ExpectedExpenseRead['linkedTo'] => {
   return (kind === 'EVENT' || kind === 'STAY' || kind === 'RENTAL') && typeof id === 'string' ? { kind, id } : null;
 };
 
-/** Only the targets of expenses with no day of their own are read, by id and one field or two each: the day a close-out falls on. */
 async function readLinkTargets(firestore: Firestore, tripId: string, expenses: ExpectedExpenseRead[]): Promise<CloseOutLinkTargets> {
   const ids = (kind: 'EVENT' | 'STAY' | 'RENTAL') =>
     Array.from(new Set(expenses.flatMap((expense) => (expense.dayIndex === null && expense.linkedTo?.kind === kind ? [expense.linkedTo.id] : []))));
@@ -248,12 +247,8 @@ async function sendTripMorning(
 }
 
 /**
- * At 8 AM in the trip's own time zone, sends each member one note: the open to-dos due today that are
- * theirs (or for anyone), and two days before the trip starts, the getting-ready note with their open
- * to-do count, the first day's forecast and the first plan, folded into the same push. Expected expenses
- * that closed since yesterday's 8 AM add one line (every one for an Admin, the ones they added for anyone
- * else), enough on its own to send the note. Nothing due, nothing closed and no getting-ready morning
- * sends nothing and writes nothing.
+ * At 8 AM trip time, one push per member: their due to-dos, the getting-ready note two days out, and
+ * a line for expected expenses that closed since yesterday. Nothing to say sends and writes nothing.
  */
 export const sendMorningPush = onSchedule(
   { schedule: 'every 30 minutes', timeoutSeconds: 300 },

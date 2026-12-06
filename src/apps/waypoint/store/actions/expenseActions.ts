@@ -4,6 +4,7 @@ import {
   deleteDoc,
   deleteField,
   doc,
+  runTransaction,
   setDoc,
   updateDoc,
 } from 'firebase/firestore';
@@ -482,9 +483,15 @@ export const markExpenseUnpaid = createAsyncThunk<
 
 /** Writes `reopenedAt` through a held transaction so the row moves at once; returns what it replaced so an Undo can restore it. */
 export const putExpenseBack = createAsyncThunk<
-  { previous: number | null },
-  { expense: TripExpense; /** Omitted to put it back now; a number or `null` restores an earlier value (Undo). */ reopenedAt?: number | null }
->('waypoint/expenses/putBack', async ({ expense, reopenedAt }) => {
+  { previous: number | null; written: number | null },
+  {
+    expense: TripExpense;
+    /** Omitted to put it back now; a number or `null` restores an earlier value (Undo). */
+    reopenedAt?: number | null;
+    /** Undo only: what the put-back wrote; the restore is refused if the expense has changed since. */
+    expectedReopenedAt?: number | null;
+  }
+>('waypoint/expenses/putBack', async ({ expense, reopenedAt, expectedReopenedAt }) => {
   const expenseRef = getExpenseRef(expense.tripId, expense.id);
   return runHeldTransaction(expense.tripId, async (transaction) => {
     const snapshot = await transaction.get(expenseRef);
@@ -495,8 +502,12 @@ export const putExpenseBack = createAsyncThunk<
     if (current.status === 'PAID') {
       throw new Error('Someone already marked this as paid.');
     }
-    transaction.update(expenseRef, { reopenedAt: reopenedAt === undefined ? Date.now() : reopenedAt, lastEditedAt: Date.now() });
-    return { previous: current.reopenedAt ?? null };
+    if (expectedReopenedAt !== undefined && (current.reopenedAt ?? null) !== expectedReopenedAt) {
+      throw new Error('Someone changed this expense since.');
+    }
+    const written = reopenedAt === undefined ? Date.now() : reopenedAt;
+    transaction.update(expenseRef, { reopenedAt: written, lastEditedAt: Date.now() });
+    return { previous: current.reopenedAt ?? null, written };
   }).catch(explainDenied);
 });
 
@@ -682,12 +693,22 @@ export const setPersonalExpenseStatus = createAsyncThunk<
 });
 
 export const putPersonalExpenseBack = createAsyncThunk<
-  void,
-  { uid: string; expenseId: string; reopenedAt?: number | null }
->('waypoint/personalExpenses/putBack', async ({ uid, expenseId, reopenedAt }) => {
-  await updateDoc(doc(personalExpensesRef(uid), expenseId), {
-    reopenedAt: reopenedAt === undefined ? Date.now() : reopenedAt,
-    lastEditedAt: Date.now(),
+  { previous: number | null; written: number | null },
+  { uid: string; expenseId: string; reopenedAt?: number | null; expectedReopenedAt?: number | null }
+>('waypoint/personalExpenses/putBack', async ({ uid, expenseId, reopenedAt, expectedReopenedAt }) => {
+  const expenseRef = doc(personalExpensesRef(uid), expenseId);
+  return runTransaction(db, async (transaction) => {
+    const snapshot = await transaction.get(expenseRef);
+    if (!snapshot.exists()) {
+      throw new Error('This expense no longer exists.');
+    }
+    const current = snapshot.data() as Partial<PersonalExpense>;
+    if (expectedReopenedAt !== undefined && (current.reopenedAt ?? null) !== expectedReopenedAt) {
+      throw new Error('Someone changed this expense since.');
+    }
+    const written = reopenedAt === undefined ? Date.now() : reopenedAt;
+    transaction.update(expenseRef, { reopenedAt: written, lastEditedAt: Date.now() });
+    return { previous: current.reopenedAt ?? null, written };
   });
 });
 
@@ -705,7 +726,7 @@ export const updatePersonalExpense = createAsyncThunk<
 
     await updateDoc(doc(personalExpensesRef(uid), expenseId), {
       ...fields,
-      ...(fields.dayIndex !== previousDayIndex ? { reopenedAt: null } : {}),
+      ...(fields.dayIndex !== previousDayIndex || fields.status === 'PAID' ? { reopenedAt: null } : {}),
       lastEditedAt: Date.now(),
     });
   },
