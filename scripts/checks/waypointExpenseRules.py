@@ -144,6 +144,14 @@ def run_matrix(t):
         admin([rm(f'{base}/x{i}') for i in range(1, 7)])
     check('personal other folder [owner]', commit(own, [put_new(f'apps/waypoint/personalExpenses/{owner_uid}/other/o1', {'a': 1})]))
 
+    todos = f'apps/waypoint/personalChecklist/{owner_uid}/items'
+    for a, tok in actors.items():
+        admin([put(f'{todos}/c1', {'id': 'c1', 'tripId': 't1', 'title': 'Passport'})])
+        check(f'private to-do read [{a}]', get(f'{todos}/c1', tok))
+        check(f'private to-do create [{a}]', commit(tok, [put_new(f'{todos}/c2', {'id': 'c2', 'tripId': 't1', 'title': 'Charger'})]))
+        check(f'private to-do delete [{a}]', commit(tok, [rm(f'{todos}/c1')]))
+        admin([rm(f'{todos}/c2')])
+
     admin([put('apps/waypoint/trips/t1', {'members': {
         t['owner'][1]: {'role': 'ADMIN'}, t['editor'][1]: {'role': 'EDITOR'},
         t['viewer'][1]: {'role': 'VIEWER'}, t['payer'][1]: {'role': 'EDITOR'}}})])
@@ -163,7 +171,8 @@ def run_matrix(t):
 SHARED_ALLOW = {'shared expected put back [admin]', 'shared expected put back [editor]', 'shared expected put back [payer]',
                 'shared paid mark unpaid [payer]', 'shared paid link [admin]', 'shared paid link [editor]', 'shared paid link [payer]'}
 EXPECT_ALLOW = {f'personal {x} [owner]' for x in ('read', 'list', 'create', 'mark paid', 'put back', 'delete')} \
-    | {'legacy personal update [owner]'} | SHARED_ALLOW
+    | {'legacy personal update [owner]'} | SHARED_ALLOW \
+    | {f'private to-do {x} [owner]' for x in ('read', 'create', 'delete')}
 
 
 def main():
