@@ -85,6 +85,8 @@ function MarkExpensePaidModal({
   const isValidAmount =
     formData.paidAmount.trim() !== '' && Number.isFinite(parsedAmount) && parsedAmount >= 0;
   const isFormComplete = !hasAmountBox || (isRange && keepAsRange) || isValidAmount;
+  const isSplitReset =
+    isClosed && !isRange && (expense?.splitAmounts ?? null) !== null && isValidAmount && parsedAmount !== expense?.amount;
 
   const fields = useMemo(() => {
     const nextFields: FormField[] = [
@@ -129,7 +131,7 @@ function MarkExpensePaidModal({
 
   const handleSubmit = async (data: MarkExpensePaidFormData) => {
     if (!isFormComplete) {
-      setError('Enter the amount paid, or choose to keep this as an estimated range.');
+      setError(isClosed ? 'Enter what it really cost.' : 'Enter the amount paid, or choose to keep this as an estimated range.');
       return;
     }
 
@@ -186,6 +188,11 @@ function MarkExpensePaidModal({
               >
                 {keepAsRange ? 'Enter a known amount instead' : 'Keep as an estimated range instead'}
               </Button>
+            )}
+            {isSplitReset && (
+              <p className='text-muted-foreground text-sm'>
+                The custom split goes back to even, since its shares added up to the old amount.
+              </p>
             )}
             {formData.payerUid !== PAID_BY_EACH_PERSON && formData.payerUid !== currentUserId && (
               <p className='text-muted-foreground text-sm'>

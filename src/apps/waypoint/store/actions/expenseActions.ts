@@ -424,6 +424,10 @@ export const markExpensePaid = createAsyncThunk<
           amountMax: knownAmount !== null ? null : current.amountMax,
           paidAmount:
             knownAmount === null && current.amount === null ? paidAmount : null,
+          // Custom shares add up to the old price, so a new price splits evenly again.
+          ...(knownAmount !== null && knownAmount !== current.amount && current.splitAmounts !== null
+            ? { splitAmounts: null }
+            : {}),
           reopenedAt: null,
           lastEditedAt: Date.now(),
         };

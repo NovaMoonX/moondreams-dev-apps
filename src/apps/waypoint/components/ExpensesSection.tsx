@@ -188,6 +188,7 @@ const CLOSED_FOLD_HELP =
   'These were expected on days that have passed. Enter what they cost, or put one back if it’s still coming.';
 const END_FOLD_KEY = 'end';
 const PERSONAL_FOLD_KEY = 'personal';
+const PERSONAL_SHEET_FOLD_KEY = 'personal-sheet';
 const MAX_TIMER_MS = 2_147_483_647;
 const EAGER_DAYS = 3;
 const ESTIMATED_ROW_HEIGHT = 72;
@@ -1288,9 +1289,9 @@ function ExpensesSection({ trip, currentUserId }: ExpensesSectionProps) {
       })
       .sort((a, b) => a.order - b.order);
     const [first] = targets;
-    const keys = targets.map((item) => item.key);
+    const keys = [...targets.map((item) => item.key), ...(askedPersonal.length > 0 ? [PERSONAL_FOLD_KEY] : [])];
     setOpenFolds((current) => new Set([...current, ...keys]));
-    const targetId = first ? `waypoint-closed-${first.key}` : 'waypoint-just-for-me';
+    const targetId = `waypoint-closed-${first?.key ?? PERSONAL_FOLD_KEY}`;
     // Two frames: the opened fold has to be mounted before its header can be scrolled to.
     window.requestAnimationFrame(() =>
       window.requestAnimationFrame(() =>
@@ -1835,10 +1836,21 @@ function ExpensesSection({ trip, currentUserId }: ExpensesSectionProps) {
             <SearchInput value={personalQuery} onChange={setPersonalQuery} placeholder='Search your personal expenses' />
           )}
           {personalMatches?.length === 0 && <p className='text-muted-foreground py-2 text-sm'>Nothing matches that.</p>}
-          {renderPersonalList(personalMatches ?? sortedPersonalExpenses, (expense) => {
+          {renderPersonalList(personalOpenPool, (expense) => {
             setIsPersonalListOpen(false);
             setPersonalFormExpense(expense);
           })}
+          {personalClosedPool.length > 0 &&
+            renderClosedFold(
+              PERSONAL_SHEET_FOLD_KEY,
+              `${personalClosedPool.length} closed · ${openFolds.has(PERSONAL_SHEET_FOLD_KEY) ? 'Hide' : 'Show'}`,
+              personalClosedPool.length,
+              () =>
+                renderPersonalList(personalClosedPool, (expense) => {
+                  setIsPersonalListOpen(false);
+                  setPersonalFormExpense(expense);
+                }),
+            )}
         </div>
       </DetailSheet>
       <MarkExpensePaidModal

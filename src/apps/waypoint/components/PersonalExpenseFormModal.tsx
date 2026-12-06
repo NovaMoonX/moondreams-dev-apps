@@ -308,7 +308,8 @@ function PersonalExpenseFormModal({
           <p className='text-sm font-medium text-pretty'>
             Closed · its day passed without a final amount. You expected {expectedLabel}.
           </p>
-          {onPutBack && (
+          {onPutBack && isDirty && <p className='text-muted-foreground text-xs'>Save your changes first</p>}
+          {onPutBack && !isDirty && (
             <Button
               type='button'
               variant='tertiary'
