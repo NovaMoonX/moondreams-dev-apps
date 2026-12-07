@@ -6,6 +6,7 @@ import { Button } from '@moondreamsdev/dreamer-ui/components';
 import { Loader2 } from 'lucide-react';
 
 import BackLink from '@/components/BackLink';
+import DebugDetails from '@/components/DebugDetails';
 import SearchInput from '@/components/SearchInput';
 import { DEBOUNCE_MS, useDebouncedValue } from '@/hooks/useDebounce';
 import {
@@ -37,7 +38,7 @@ function UsdaFoodPicker({ name, onPick, onOwn, onBack }: UsdaFoodPickerProps) {
   const [text, setText] = useState(name);
   const settled = useDebouncedValue(text.trim(), DEBOUNCE_MS.autocomplete);
   const isSearching = settled.length >= 2;
-  const { data, isFetching, isError } = useQuery({
+  const { data, isFetching, isError, error } = useQuery({
     ...foodSearchQueryOptions(settled),
     enabled: isSearching,
   });
@@ -66,6 +67,13 @@ function UsdaFoodPicker({ name, onPick, onOwn, onBack }: UsdaFoodPickerProps) {
           Couldn't reach the USDA list just now. You can still type the numbers
           in yourself.
         </p>
+      )}
+      {isError && error && (
+        <DebugDetails
+          message={`${error.name}: ${error.message}`}
+          facts={[`Online: ${navigator.onLine ? 'yes' : 'no'}`]}
+          trace={error.stack ? { label: 'Stack', text: error.stack } : null}
+        />
       )}
       {!isFetching && !isError && isSearching && results.length === 0 && (
         <p className='text-muted-foreground text-sm'>
