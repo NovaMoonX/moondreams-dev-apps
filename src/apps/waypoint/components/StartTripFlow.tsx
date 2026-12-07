@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 
 import { Button, Calendar, Input } from '@moondreamsdev/dreamer-ui/components';
 import { useToast } from '@moondreamsdev/dreamer-ui/hooks';
@@ -25,6 +25,7 @@ import { getDayCount } from '@/utils/dateRangeUtils';
 import { isValidEmail, normalizeEmail } from '@/utils/emailUtils';
 import { getErrorMessage } from '@/utils/errorUtils';
 import { toWebLink } from '@/utils/urlUtils';
+import DebugDetails from '@/components/DebugDetails';
 import { addMemberByEmail } from '@apps/waypoint/store/actions/emailInviteActions';
 import { createTrip } from '@apps/waypoint/store/actions/tripActions';
 import type { TripSpace } from '@apps/waypoint/types';
@@ -39,7 +40,6 @@ interface StartTripFlowProps {
   uid: string;
   email: string | null;
   onClose: () => void;
-  /** The trip exists: the page opens it. */
   onStarted: (tripId: string) => void;
 }
 
@@ -115,8 +115,9 @@ function StartTripFlow({
   const [emailText, setEmailText] = useState('');
   const [emailError, setEmailError] = useState<string | null>(null);
   const [albumText, setAlbumText] = useState('');
+  const tentativeRowRef = useRef<HTMLLabelElement>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<{ message: string; raw: string } | null>(null);
 
   const defaultTitle = getDefaultTitle(city);
   const title = titleText ?? defaultTitle;
@@ -138,7 +139,6 @@ function StartTripFlow({
     onClose,
   });
 
-  /** Folds typed addresses into the list; the first refused one is named and nothing is added. */
   const readEmails = (text: string) => {
     const typed = splitEmails(text);
     const bad = typed.find((part) => !isValidEmail(part));
@@ -226,7 +226,10 @@ function StartTripFlow({
       if (list.length > 0) await sendInvites(trip, list);
     } catch (startError) {
       setIsSubmitting(false);
-      setError(getErrorMessage(startError, "We couldn't start this trip."));
+      setError({
+        message: getErrorMessage(startError, "We couldn't start this trip."),
+        raw: startError instanceof Error ? startError.message : String(startError),
+      });
     }
   };
 
@@ -275,12 +278,17 @@ function StartTripFlow({
               customStyles={RANGE_STYLES}
               onRangeSelect={({ start, end }) =>
                 // The calendar reports a range from inside its own state update, so it is applied just after.
-                queueMicrotask(() =>
+                queueMicrotask(() => {
                   setRange({
                     startKey: start ? getCellDayKey(start) : '',
                     endKey: end ? getCellDayKey(end) : '',
-                  }),
-                )
+                  });
+                  if (end) {
+                    requestAnimationFrame(() =>
+                      tentativeRowRef.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }),
+                    );
+                  }
+                })
               }
               renderCell={(date, _isSelected, _isDisabled, isToday) => {
                 const dayKey = getCellDayKey(date);
@@ -315,7 +323,10 @@ function StartTripFlow({
               {getRangeLine(range)}
             </p>
           </div>
-          <label className='border-border flex min-h-14 cursor-pointer items-center gap-3 rounded-2xl border px-3 py-2'>
+          <label
+            ref={tentativeRowRef}
+            className='border-border flex min-h-14 cursor-pointer items-center gap-3 rounded-2xl border px-3 py-2'
+          >
             <span className='min-w-0 flex-1'>
               <span className='block font-medium'>
                 These dates might change
@@ -414,7 +425,7 @@ function StartTripFlow({
                   key={address}
                   className='border-border flex min-h-12 items-center gap-2 rounded-2xl border py-1 pr-1 pl-3'
                 >
-                  <span className='min-w-0 flex-1 truncate'>{address}</span>
+                  <span className='min-w-0 flex-1 break-all'>{address}</span>
                   <Button
                     type='button'
                     variant='tertiary'
@@ -531,7 +542,7 @@ function StartTripFlow({
             aria-valuemin={1}
             aria-valuemax={stepTotal}
             aria-valuenow={stepNumber}
-            className='flex gap-1'
+            className='bg-popover sticky top-0 z-10 -my-2 flex gap-1 py-2'
           >
             {steps.map((step, index) => (
               <span
@@ -545,9 +556,12 @@ function StartTripFlow({
           </div>
           <QuestionFlow flow={questions} />
           {error && (
-            <p className='text-destructive text-sm' role='alert'>
-              {error}
-            </p>
+            <div className='space-y-1'>
+              <p className='text-destructive text-sm' role='alert'>
+                {error.message}
+              </p>
+              <DebugDetails message={error.raw} />
+            </div>
           )}
         </div>
         <ModalFooterActions

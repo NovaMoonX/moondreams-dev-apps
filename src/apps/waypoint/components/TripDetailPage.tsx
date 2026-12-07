@@ -462,7 +462,15 @@ function TripDetailPage({ trip, events, currentUserId, onBack }: TripDetailPageP
   const handleDatesAreSet = async () => {
     try {
       await dispatch(setDatesTentative({ trip, areDatesTentative: false })).unwrap();
-      addToast({ title: 'Dates are set', description: 'The trip no longer says "dates not final".', type: 'success' });
+      addToast({
+        title: 'Dates are set',
+        description: 'The trip no longer says "dates not final".',
+        type: 'success',
+        action: {
+          label: 'Undo',
+          onClick: () => void dispatch(setDatesTentative({ trip, areDatesTentative: true })),
+        },
+      });
     } catch (setError) {
       addToast({ title: "Couldn't save that", description: getErrorMessage(setError, 'Please try again.'), type: 'error' });
     }
@@ -787,7 +795,7 @@ function TripDetailPage({ trip, events, currentUserId, onBack }: TripDetailPageP
               >
                 <p className='text-muted-foreground'>
                   {formatDateUTC(trip.startDate)} - {formatDateUTC(trip.endDate)}
-                  {trip.areDatesTentative === true && ' · dates not final'}
+                  {trip.areDatesTentative === true && <span className='whitespace-nowrap'> · dates not final</span>}
                 </p>
                 {trip.city && (
                   <>
