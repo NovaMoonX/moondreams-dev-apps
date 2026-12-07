@@ -100,7 +100,7 @@ function DoorRow({
       className='h-14 w-full justify-between gap-3 px-0! text-left'
       onClick={onOpen}
     >
-      <span className='flex items-center gap-3 font-medium'>
+      <span className='flex min-w-0 flex-1 items-center gap-3 text-left font-medium'>
         {icon}
         {label}
       </span>
