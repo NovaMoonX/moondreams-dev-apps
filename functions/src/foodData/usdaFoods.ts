@@ -51,7 +51,18 @@ const toFood = (row: Row): UsdaFood => ({
   portions: row[8].map(([label, grams]) => ({ label, grams })),
 });
 
-const STOP_WORDS = new Set(['a', 'an', 'and', 'of', 'the', 'with', 'or', 'in', 'for', 'to']);
+const STOP_WORDS = new Set([
+  'a',
+  'an',
+  'and',
+  'of',
+  'the',
+  'with',
+  'or',
+  'in',
+  'for',
+  'to',
+]);
 
 /** Lower case, accents and punctuation gone, and a plural reduced to its singular, so "Tomatoes" meets "tomato". */
 export const toFoodWords = (text: string) =>
@@ -63,9 +74,12 @@ export const toFoodWords = (text: string) =>
     .split(' ')
     .filter((word) => word.length > 0 && !STOP_WORDS.has(word))
     .map((word) => {
-      if (word.length > 4 && word.endsWith('ies')) return `${word.slice(0, -3)}y`;
-      if (word.length > 4 && /(oes|ches|shes|sses|xes)$/.test(word)) return word.slice(0, -2);
-      if (word.length > 3 && word.endsWith('s') && !word.endsWith('ss')) return word.slice(0, -1);
+      if (word.length > 4 && word.endsWith('ies'))
+        return `${word.slice(0, -3)}y`;
+      if (word.length > 4 && /(oes|ches|shes|sses|xes)$/.test(word))
+        return word.slice(0, -2);
+      if (word.length > 3 && word.endsWith('s') && !word.endsWith('ss'))
+        return word.slice(0, -1);
       return word;
     });
 
@@ -89,13 +103,17 @@ const byId = new Map<number, UsdaFood>();
 
 /** One food by its FoodData Central id, or `null` when it isn't in the table. */
 export const getUsdaFood = (fdcId: number) => {
-  if (byId.size === 0) getIndex().forEach(({ food }) => byId.set(food.fdcId, food));
+  if (byId.size === 0)
+    getIndex().forEach(({ food }) => byId.set(food.fdcId, food));
   return byId.get(fdcId) ?? null;
 };
 
 const wordWeight = (word: string, words: string[]) => {
   if (words.includes(word)) return 1;
-  return word.length >= 4 && words.some((candidate) => candidate.startsWith(word)) ? 0.5 : 0;
+  return word.length >= 4 &&
+    words.some((candidate) => candidate.startsWith(word))
+    ? 0.5
+    : 0;
 };
 
 let wordCounts: Map<string, number> | null = null;
@@ -103,7 +121,9 @@ let wordCounts: Map<string, number> | null = null;
 const getRarity = (word: string) => {
   if (wordCounts === null) {
     wordCounts = getIndex().reduce((counts, { words }) => {
-      new Set(words).forEach((each) => counts.set(each, (counts.get(each) ?? 0) + 1));
+      new Set(words).forEach((each) =>
+        counts.set(each, (counts.get(each) ?? 0) + 1),
+      );
       return counts;
     }, new Map<string, number>());
   }
@@ -113,11 +133,16 @@ const getRarity = (word: string) => {
 const score = (query: string[], rarity: number[], entry: IndexedFood) => {
   const total = rarity.reduce((sum, each) => sum + each, 0) || 1;
   const weigh = (words: string[]) =>
-    query.reduce((sum, word, index) => sum + wordWeight(word, words) * rarity[index], 0) / total;
+    query.reduce(
+      (sum, word, index) => sum + wordWeight(word, words) * rarity[index],
+      0,
+    ) / total;
   const coverage = weigh(entry.words);
   if (coverage === 0) return 0;
   const inHead = weigh(entry.head);
-  const matched = query.filter((word) => wordWeight(word, entry.words) > 0).length;
+  const matched = query.filter(
+    (word) => wordWeight(word, entry.words) > 0,
+  ).length;
   const extra = Math.max(0, entry.words.length - matched);
   return (
     coverage * 10 +

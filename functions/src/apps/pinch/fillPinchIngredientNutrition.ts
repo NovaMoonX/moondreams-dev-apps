@@ -3,7 +3,10 @@ import { getFirestore } from 'firebase-admin/firestore';
 import { logger } from 'firebase-functions';
 import { onDocumentWritten } from 'firebase-functions/v2/firestore';
 
-import { matchFoodName } from '../../foodData/matchFood.js';
+import {
+  createPersonalFoodReserve,
+  matchFoodName,
+} from '../../foodData/matchFood.js';
 
 if (getApps().length === 0) {
   initializeApp();
@@ -37,7 +40,11 @@ export const fillPinchIngredientNutrition = onDocumentWritten(
     if (change.before.exists || !isFillable(after)) return;
     const name = readName(after);
     const firestore = getFirestore();
-    const match = await matchFoodName(firestore, name);
+    const match = await matchFoodName(
+      firestore,
+      name,
+      createPersonalFoodReserve(firestore, event.params.uid),
+    );
     if (match === null) {
       logger.info('pinch.nutrition.noMatch');
       return;

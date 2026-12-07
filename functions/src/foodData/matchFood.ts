@@ -176,12 +176,27 @@ const readCached = async (firestore: Firestore, key: string, now: number) => {
     : undefined;
 };
 
+const PERSONAL_DAILY_CAP = 150;
+
+/** One person's daily share of AI picks, counted by attempts; every caller of `matchFoodName` passes one. */
+export const createPersonalFoodReserve = (
+  firestore: Firestore,
+  uid: string,
+  now: () => number = Date.now,
+) =>
+  createDailyReserve(
+    firestore,
+    `foodMatchPersonalUsage/${uid}/days`,
+    now,
+    PERSONAL_DAILY_CAP,
+  );
+
 /** The table's food for a name, or `null` when none is clearly the same food. A decided answer is kept in a shared cache; a failed or unbudgeted AI pick is not. */
 export const matchFoodName = async (
   firestore: Firestore,
   name: string,
+  reservePersonal: () => Promise<boolean>,
   now: () => number = Date.now,
-  reservePersonal: () => Promise<boolean> = async () => true,
 ): Promise<FoodMatch | null> => {
   const words = toFoodWords(name);
   if (words.length === 0) return null;

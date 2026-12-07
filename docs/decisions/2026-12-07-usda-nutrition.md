@@ -15,7 +15,7 @@ Pinch's catalog had USDA numbers from a one-time fill, but a person's own ingred
 
 - Foundation Foods and SR Legacy (8,210 foods, about 1.3 MB, 265 KB gzipped) are built into `functions/src/foodData/usdaFoods.data.ts` by `npm run fooddata:build`.
 - Our own word search finds 15 candidates; Gemini (`askGeminiJson`) returns only an index, or -1 for none, so every number comes from the table.
-- A decided match is kept in the server-only `foodMatches/{hash}` (no uid, no words), tied to the table's release; a no-match for 7 days. AI picks are capped at 3000 a day for everyone and 150 a day per person.
+- A decided match is kept in the server-only `foodMatches/{hash}` (no uid, no words), tied to the table's release; a no-match for 7 days. AI picks are capped at 3000 a day for everyone and 150 attempts a day per person, counted on every path (the callable and the fill on create).
 - A new custom ingredient is filled once by a Firestore trigger, so every way in (the form, a reading, an import, an outside assistant) gets it. Existing ingredients are offered, never changed silently. `nutritionSource` says where numbers came from and is dropped by any other write.
 
 ## Why

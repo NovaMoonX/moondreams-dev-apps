@@ -19,6 +19,12 @@ const MUST_FIND: [string, RegExp][] = [
   ['ground beef', /^Beef, ground/],
 ];
 
+assert.match(
+  searchUsdaFoods('sweet paprika', 15)[0]?.description ?? '',
+  /paprika/i,
+  'a rare word outranks a common one',
+);
+
 MUST_FIND.forEach(([name, pattern]) => {
   const found = searchUsdaFoods(name, 15);
   assert.ok(

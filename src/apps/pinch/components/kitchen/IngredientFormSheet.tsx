@@ -573,7 +573,6 @@ function IngredientFormSheet({
   const [view, setView] = useState<'form' | 'pick'>('form');
   const [override, setOverride] = useState<FoodMatch | 'NONE' | null>(null);
 
-
   const existingSource: FoodMatch | null =
     record?.nutritionSource == null || ingredient === null
       ? null
