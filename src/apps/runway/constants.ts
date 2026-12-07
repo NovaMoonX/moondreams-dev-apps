@@ -5901,7 +5901,6 @@ export const LINK_WORDS = {
   finish: 'Done',
   rowLabel: 'Link to your bank',
   rowHelp: 'Bring its balance in from your bank',
-  rowLinked: (when: string) => `Linked \u00b7 updated ${when}`,
   fallbackBank: 'Your bank',
   methodCardTitle: 'How do you want to add the card?',
   methodAccountTitle: 'How do you want to add the account?',

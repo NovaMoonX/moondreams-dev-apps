@@ -790,7 +790,8 @@ export interface BankEventDoc {
   at: number;
   kind: BankEventKind;
   isPending: boolean | null;
-  expiresAt: number;
+  /** A Firestore Timestamp (the TTL field); never read as a number. */
+  expiresAt: unknown;
   sealed: Sealed;
 }
 
@@ -819,7 +820,8 @@ export interface SyncRunDoc {
   removed: number;
   dropped: number;
   errorCode: string | null;
-  expiresAt: number;
+  /** A Firestore Timestamp (the TTL field); never read as a number. */
+  expiresAt: unknown;
 }
 
 /** What the bank last said an account or card holds; written by Functions. */

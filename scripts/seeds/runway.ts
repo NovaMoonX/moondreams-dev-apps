@@ -5171,7 +5171,7 @@ async function writeSeedBankDebug(
         at: event.at,
         kind: event.kind,
         isPending: event.isPending,
-        expiresAt: event.at + 120 * DAY_MS,
+        expiresAt: Timestamp.fromMillis(event.at + 120 * DAY_MS),
         sealed: await sealJson(
           {
             raw: event.raw,
@@ -5199,7 +5199,7 @@ async function writeSeedBankDebug(
       removed: 0,
       dropped: 0,
       errorCode: null,
-      expiresAt: now + 30 * DAY_MS,
+      expiresAt: Timestamp.fromMillis(now + 30 * DAY_MS),
     },
     {
       id: 'seed-sync-run-posted',
@@ -5211,7 +5211,7 @@ async function writeSeedBankDebug(
       removed: 0,
       dropped: 0,
       errorCode: null,
-      expiresAt: now + 30 * DAY_MS,
+      expiresAt: Timestamp.fromMillis(now + 30 * DAY_MS),
     },
     {
       id: 'seed-sync-run-failed',
@@ -5223,7 +5223,7 @@ async function writeSeedBankDebug(
       removed: 0,
       dropped: 0,
       errorCode: 'ITEM_LOGIN_REQUIRED',
-      expiresAt: now + 30 * DAY_MS,
+      expiresAt: Timestamp.fromMillis(now + 30 * DAY_MS),
     },
   ];
   runs.forEach((run) =>

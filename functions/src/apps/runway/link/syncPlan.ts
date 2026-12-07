@@ -136,7 +136,7 @@ export interface SyncOutcome {
   released: ReleasedCharge[];
   /** A placed pending charge whose posted charge came under a new id: `to` took its place and `from` is deleted. */
   takeovers: { from: string; to: string }[];
-  /** The document each arriving transaction was written to, which is its pending twin's when it took that over in place. */
+  /** The document each arriving or removed transaction touched, which is its pending twin's when it took that over in place. A posted id that took over in place and is later removed can't be traced (the stored purchase keeps only the pending id), so it is absent. */
   docIds: Map<string, string>;
   created: number;
   updated: number;
@@ -356,6 +356,7 @@ export function applyTransactions(
   const gone = removed.flatMap((providerTransactionId) => {
     const docId = purchaseIdFor(keyOf(providerTransactionId));
     const state = states.get(docId);
+    if (state) docIds.set(providerTransactionId, docId);
     if (!state || state.status !== 'pending') return [];
     if (!state.needsHome && isTied(state)) return [];
     counts.removed += 1;

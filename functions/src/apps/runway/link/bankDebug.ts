@@ -1,3 +1,5 @@
+import { createHmac } from 'node:crypto';
+
 import type { Firestore } from 'firebase-admin/firestore';
 import { logger } from 'firebase-functions';
 
@@ -28,6 +30,21 @@ export interface BankEvent {
     date: number | null;
   };
 }
+
+/** A retried round writes the same event ids, so it overwrites instead of repeating. */
+export const bankEventId = (
+  subkey: Buffer,
+  linkId: string,
+  startCursor: string | null,
+  providerTransactionId: string,
+  kind: BankEventKind,
+) =>
+  createHmac('sha256', subkey)
+    .update(
+      [linkId, startCursor ?? 'start', providerTransactionId, kind].join('|'),
+    )
+    .digest('hex')
+    .slice(0, 32);
 
 const targetIdOf = (target: Target | undefined) =>
   target?.accountId ?? target?.cardId ?? null;
@@ -70,7 +87,9 @@ export function toBankEvents(
   };
   const gone = (providerTransactionId: string): BankEvent => ({
     readable: {
-      purchaseId: purchaseIdFor(keyOf(providerTransactionId)),
+      purchaseId:
+        docIds.get(providerTransactionId) ??
+        purchaseIdFor(keyOf(providerTransactionId)),
       targetId: null,
       linkId,
       at: now,

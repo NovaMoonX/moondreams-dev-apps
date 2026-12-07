@@ -2,7 +2,8 @@ const HIDDEN = '•••';
 const MAX_DEPTH = 20;
 const AMOUNT_KEY = /amount|balance|cents|limit|price|total|cost|fee/i;
 const NAME_KEY =
-  /name|merchant|description|memo|address|street|city|postal|zip|email|phone|note|title|website|url|logo/i;
+  /name|merchant|description|memo|address|street|city|postal|zip|email|phone|note|title|website|url|logo|payee|payer|owner|holder|account_owner/i;
+const LOCATION_KEY = /^(lat|lon|lng|latitude|longitude)$/i;
 const JSON_PAIR =
   /"([^"\\]*)"\s*:\s*("(?:[^"\\]|\\.)*"|-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?)/g;
 
@@ -15,11 +16,14 @@ const isTruncatedJson = (value: object): value is { json: string } =>
 const hideInJsonText = (text: string) =>
   text.replace(JSON_PAIR, (pair, key: string, raw: string) => {
     const isString = raw.startsWith('"');
-    const isHidden = isString ? NAME_KEY.test(key) : AMOUNT_KEY.test(key);
+    const isHidden = isString
+      ? NAME_KEY.test(key)
+      : AMOUNT_KEY.test(key) || LOCATION_KEY.test(key);
     return isHidden ? `"${key}": "${HIDDEN}"` : pair;
   });
 
 const hideScalar = (value: unknown, key: string) => {
+  if (typeof value === 'number' && LOCATION_KEY.test(key)) return HIDDEN;
   if (typeof value === 'number' && AMOUNT_KEY.test(key)) return HIDDEN;
   if (typeof value === 'string' && NAME_KEY.test(key)) return HIDDEN;
   return value;

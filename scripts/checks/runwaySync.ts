@@ -3,6 +3,7 @@ import { createHash, generateKeyPairSync, sign } from 'node:crypto';
 
 import { getDirtyFrom as appDirtyFrom } from '../../src/apps/runway/engine/closings.ts';
 import {
+  bankEventId,
   toBankEvents,
   toSharingStates,
 } from '../../functions/src/apps/runway/link/bankDebug.ts';
@@ -473,6 +474,47 @@ assert.equal(
   'a posted charge that updates its pending twin reports the twin\u2019s document',
 );
 assert.equal(inPlace.writes.has(purchaseIdFor(keyOf('t4-posted'))), false);
+const afterPosted = inPlace.writes.get(pendingId);
+assert.ok(afterPosted, 'the twin\u2019s document was written as posted');
+const storedPosted = new Map([
+  [pendingId, { ...afterPosted, isNew: false, isChanged: false }],
+]);
+const modifiedLater = applyTransactions(
+  keyOf,
+  targets,
+  [],
+  [tx('t4-posted', 'card', 900, { pendingTransactionId: 't4-pending' })],
+  [],
+  storedPosted,
+);
+assert.equal(
+  modifiedLater.docIds.get('t4-posted'),
+  pendingId,
+  'a later change to the posted id still reports the twin\u2019s document',
+);
+const removedLater = applyTransactions(
+  keyOf,
+  targets,
+  [],
+  [],
+  ['t4-posted'],
+  storedPosted,
+);
+assert.equal(
+  removedLater.docIds.has('t4-posted'),
+  false,
+  'a removal of the posted id can\u2019t be traced to the twin and keeps the fallback',
+);
+const eventSubkey = dedupeSubkey(Buffer.alloc(32, 7));
+assert.equal(
+  bankEventId(eventSubkey, 'link-1', null, 't4-posted', 'added'),
+  bankEventId(eventSubkey, 'link-1', null, 't4-posted', 'added'),
+  'a retried round names an event the same',
+);
+assert.notEqual(
+  bankEventId(eventSubkey, 'link-1', null, 't4-posted', 'added'),
+  bankEventId(eventSubkey, 'link-1', 'c2', 't4-posted', 'added'),
+);
 
 const farOff = applyTransactions(
   keyOf,

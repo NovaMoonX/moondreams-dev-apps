@@ -6,6 +6,9 @@ interface Shape {
   [key: string]: unknown;
   nested: { balances: { current: number }; city: string; zip: number };
   raw: { json: string };
+  payment_meta: { payee: string; reference_number: string };
+  account_owner: string;
+  location: { lat: unknown; lon: unknown };
 }
 
 const hidden = hideAmountsAndNames({
@@ -21,6 +24,9 @@ const hidden = hideAmountsAndNames({
   counts: [1, 2],
   nested: { balances: { current: 5, available: 4 }, city: 'Paris', zip: 12345 },
   list: [{ title: 'x', ref: 'r1', total: 9 }],
+  payment_meta: { payee: 'Jo', reference_number: 'r9' },
+  account_owner: 'Sam',
+  location: { lat: 48.85, lon: 2.35, region: 'IDF' },
   raw: {
     truncated: true,
     json: '{"id":"q","amount": 4.5,"name":"Cafe \\"X\\"","fee":2,"city":"Rome","mode":"card"}',
@@ -40,6 +46,11 @@ assert.deepEqual(hidden.counts, [1, 2]);
 assert.equal(hidden.nested.balances.current, 5);
 assert.equal(hidden.nested.city, '•••');
 assert.equal(hidden.nested.zip, 12345);
+assert.equal(hidden.payment_meta.payee, '•••');
+assert.equal(hidden.payment_meta.reference_number, 'r9');
+assert.equal(hidden.account_owner, '•••');
+assert.equal(hidden.location.lat, '•••');
+assert.equal(hidden.location.lon, '•••');
 assert.deepEqual(hidden.list, [{ title: '•••', ref: 'r1', total: '•••' }]);
 assert.equal(
   hidden.raw.json,
