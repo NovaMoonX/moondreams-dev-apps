@@ -75,6 +75,14 @@ export function useQuestionFlow({
       setHasReviewed(true);
   };
 
+  const asked = steps.filter(
+    (step) => !(step.isPreAnswered === true && step.isAnswered),
+  );
+  const previousId =
+    open === null || hasReviewed
+      ? null
+      : (asked[asked.findIndex((step) => step.id === open.id) - 1]?.id ?? null);
+
   const advance = () => {
     if (open === null || !open.isAnswered) return;
     moveOnFrom(open.id);
@@ -97,6 +105,18 @@ export function useQuestionFlow({
     /** Closes a reopened question's sheet without moving on from it. */
     close: () => setOpenId(null),
     advance,
+    /** Steps back to the question before the open one and asks it again, so moving on walks through the ones after it once more; `null` on the first question or once every answer has been seen. */
+    back:
+      previousId === null
+        ? null
+        : () => {
+            setPassed(
+              new Set(
+                [...passed].filter((passedId) => passedId !== previousId),
+              ),
+            );
+            setOpenId(null);
+          },
     /** Moves on from a question its pick has just answered, before that answer has reached the steps. */
     moveOnFrom,
   };

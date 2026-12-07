@@ -1,6 +1,5 @@
 export type PriceBasis = 'total' | 'each';
 
-/** What the person typed for a price; `basis` stays `null` until a shared expense has been asked. */
 export interface PriceDraft {
   mode: 'amount' | 'range';
   basis: PriceBasis | null;
@@ -52,12 +51,15 @@ export interface WorkedLines {
   lines: string[];
   result: string | null;
   note: string | null;
+  /** "$116 each · $232 total": the same figures as the rows, for any one-line summary. */
+  summary: string;
 }
 
 const joinNames = (names: string[]) =>
-  names.length > 0 && names.length <= 3 ? ` · ${names.join(', ')}` : '';
+  names.length > 0 && names.length <= 3
+    ? ` · ${names.map((name) => name.trim().split(/\s+/)[0] ?? name).join(', ')}`
+    : '';
 
-/** The sum behind a shared price, line by line, for the amount question to show at body size. */
 export function getWorkedLines({
   price,
   headcount,
@@ -74,7 +76,12 @@ export function getWorkedLines({
     return null;
   }
   if (customSplit === 'kept') {
-    return { lines: ['Shared with amounts you set'], result: null, note: null };
+    return {
+      lines: ['Shared with amounts you set'],
+      result: null,
+      note: null,
+      summary: 'Shared with amounts you set',
+    };
   }
   const note =
     customSplit === 'reset'
@@ -90,11 +97,39 @@ export function getWorkedLines({
       lines: [`${show(1)} total`, `÷ ${people}`],
       result: `= ${show(1 / headcount)} each`,
       note,
+      summary: `${show(1 / headcount)} each · ${show(1)} total`,
     };
   }
   return {
     lines: [`${show(1)} each`, `× ${people}${joinNames(names)}`],
     result: `= ${show(headcount)} total`,
     note,
+    summary: `${show(1)} each · ${show(headcount)} total`,
   };
+}
+
+/** One line for a price: the worked figures when it is shared and has a basis, the plain figure otherwise. */
+export function getPriceSummary({
+  price,
+  headcount,
+}: {
+  price: PriceDraft;
+  headcount: number;
+}): string {
+  const reading = readPrice(price);
+  if (reading === null) {
+    return '';
+  }
+  const worked = getWorkedLines({
+    price,
+    headcount,
+    names: [],
+    customSplit: null,
+  });
+  if (worked !== null) {
+    return worked.summary;
+  }
+  return reading.kind === 'exact'
+    ? formatMoney(reading.value)
+    : formatMoneyRange(reading.min, reading.max);
 }

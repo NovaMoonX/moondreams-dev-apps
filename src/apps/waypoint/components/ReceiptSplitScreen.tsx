@@ -106,7 +106,7 @@ function SplitStep({
   const split = useReceiptSplit(reading, people);
   const [title, setTitle] = useState(prefill?.title || reading?.merchant || '');
   const payerMembers = usePayerMembers(memberIds, currentUserId);
-  const [payer, setPayer] = useState<PayerChoice | null>(null);
+  const [payer, setPayer] = useState<PayerChoice | null>(currentUserId);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isUsdConfirmed, setIsUsdConfirmed] = useState(false);
   const foreignCurrency =
@@ -115,8 +115,8 @@ function SplitStep({
   const { result, isComplete } = split;
 
   useEffect(() => {
-    isDirtyRef.current = split.isDirty || payer !== null;
-  }, [isDirtyRef, split.isDirty, payer]);
+    isDirtyRef.current = split.isDirty || payer !== currentUserId;
+  }, [isDirtyRef, split.isDirty, payer, currentUserId]);
   const canSave =
     isComplete &&
     payer !== null &&

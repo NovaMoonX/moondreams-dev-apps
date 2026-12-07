@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 
 import {
   Button,
@@ -7,11 +7,13 @@ import {
   Textarea,
 } from '@moondreamsdev/dreamer-ui/components';
 import { useActionModal } from '@moondreamsdev/dreamer-ui/hooks';
+import { join } from '@moondreamsdev/dreamer-ui/utils';
 import {
   BedDouble,
   CalendarDays,
   CarFront,
   Check,
+  ChevronLeft,
   ChevronUp,
   Clock,
   LayoutGrid,
@@ -36,6 +38,7 @@ import ActionChips from '@/components/ActionChips';
 import ActionGroup from '@/components/ActionGroup';
 import ActionRow from '@/components/ActionRow';
 import AppSelect from '@/components/AppSelect';
+import DebugDetails from '@/components/DebugDetails';
 import DeleteIconButton from '@/components/DeleteIconButton';
 import DraftRestoredNotice from '@/components/DraftRestoredNotice';
 import FormSheet from '@/components/FormSheet';
@@ -55,6 +58,7 @@ import {
   PillRow,
   type PillOption,
 } from '@/components/PillGroup';
+import { useBackStep } from '@/hooks/useBackHistory';
 import { useDiscardGuard } from '@/hooks/useDiscardGuard';
 import { useFormDraft, useKeepFormDraft } from '@/hooks/useFormDraft';
 import { useQuestionFlow, type QuestionStep } from '@/hooks/useQuestionFlow';
@@ -99,8 +103,8 @@ import {
   toCustomCategoryKey,
 } from '@apps/waypoint/utils/expenseCategories';
 import {
-  formatMoney,
   formatMoneyRange,
+  getPriceSummary,
   parseAmount,
   readPrice,
   type PriceDraft,
@@ -235,10 +239,8 @@ interface ExpenseFlowProps {
   isOpen: boolean;
   trip: TripSpace;
   initialExpense?: TripExpense;
-  /** Who "I paid it" records as having paid. */
   currentUserId: string;
   prefill?: ExpensePrefill;
-  /** Where a new expense starts: for the whole trip, or private to the person adding it. */
   initialAudience?: 'EVERYONE' | 'ME';
   /** `false` for someone who can't add trip expenses: the form is then only for private ones. */
   canShare?: boolean;
@@ -335,7 +337,7 @@ function getInitialData({
         ? initialExpense.amount === null
           ? 'range'
           : 'amount'
-        : prefill?.prefersEstimate
+        : prefill?.prefersEstimate || prefill?.category === 'FOOD'
           ? 'range'
           : 'amount',
       basis: initialExpense
@@ -377,6 +379,11 @@ function parseFlowDraft(stored: unknown): FlowData | null {
     typeof draft.category?.choice === 'string' &&
     typeof draft.group?.choice === 'string' &&
     typeof draft.price?.amount === 'string' &&
+    typeof draft.price.min === 'string' &&
+    typeof draft.price.max === 'string' &&
+    (draft.price.basis === null ||
+      draft.price.basis === 'each' ||
+      draft.price.basis === 'total') &&
     (draft.price.mode === 'amount' || draft.price.mode === 'range') &&
     Array.isArray(draft.pickedIds) &&
     (draft.audience === 'EVERYONE' ||
@@ -408,7 +415,17 @@ function ExpenseFlow({
   onClose,
 }: ExpenseFlowProps) {
   const { confirm } = useActionModal();
-  const [error, setError] = useState<string | null>(null);
+  const [issue, setIssue] = useState<{
+    message: string;
+    detail: string | null;
+  } | null>(null);
+  const error = issue?.message ?? null;
+  const setError = (message: string | null, detail: string | null = null) =>
+    setIssue(message === null ? null : { message, detail });
+  const errorRef = useRef<HTMLParagraphElement>(null);
+  useEffect(() => {
+    if (issue !== null) errorRef.current?.scrollIntoView({ block: 'center' });
+  }, [issue]);
   const events = useAppSelector(selectSortedTimelineEvents);
   const stays = useAppSelector(selectSortedStays);
   const rentals = useAppSelector(selectSortedRentals);
@@ -466,6 +483,7 @@ function ExpenseFlow({
   });
   const hasChosenAudience = useRef(false);
   const isModeAutoSet = useRef(Boolean(prefill?.prefersEstimate));
+  const hasChosenMode = useRef(false);
 
   const { price, audience, pickedIds, link } = data;
   const isPrivate = audience === 'ME';
@@ -643,6 +661,29 @@ function ExpenseFlow({
     };
   };
 
+  const pickCategory = (choice: string, newLabel: string) => {
+    const canFollowFood =
+      !isEditing &&
+      !hasChosenMode.current &&
+      !isModeAutoSet.current &&
+      price.amount === '' &&
+      price.min === '' &&
+      price.max === '';
+    setData({
+      ...data,
+      category: { choice, newLabel },
+      ...(canFollowFood
+        ? {
+            price: {
+              ...price,
+              mode:
+                choice === 'FOOD' ? ('range' as const) : ('amount' as const),
+            },
+          }
+        : {}),
+    });
+  };
+
   const pickAudience = (next: Audience) => {
     hasChosenAudience.current = true;
     const shouldUnlink = next !== 'ME' && expenseLinkKeys.has(linkKey);
@@ -763,6 +804,7 @@ function ExpenseFlow({
               },
       });
     } catch (submitError) {
+      console.error(submitError);
       setError(
         getErrorMessage(
           submitError,
@@ -770,6 +812,9 @@ function ExpenseFlow({
             ? 'Unable to update this expense.'
             : 'Unable to add this expense.',
         ),
+        submitError instanceof Error
+          ? submitError.message
+          : String(submitError),
       );
     }
   };
@@ -874,7 +919,7 @@ function ExpenseFlow({
       newPillLabel='New category'
       newPlaceholder='Souvenirs'
       showAll
-      onChange={(choice, newLabel) => set({ category: { choice, newLabel } })}
+      onChange={pickCategory}
     />
   );
 
@@ -913,11 +958,6 @@ function ExpenseFlow({
           set({ pickedIds: next });
         }}
       />
-      {pickedIds.length === 0 && (
-        <p className='text-muted-foreground text-sm'>
-          Pick at least one person to share it.
-        </p>
-      )}
     </div>
   );
 
@@ -949,22 +989,17 @@ function ExpenseFlow({
     (!needsCameTo || parseAmount(data.cameTo) !== null);
   const getPaidSummary = () => {
     if (data.paid === 'NOT_YET') return 'Not paid yet';
-    if (data.paid === 'ME') return 'Paid by you';
+    if (data.paid === 'ME' || data.payer === currentUserId)
+      return 'Paid by you';
     if (data.payer === null) return 'Someone else paid';
     return data.payer === EACH_OWN
       ? 'Each paid their own'
       : `Paid by ${memberLabel(data.payer)}`;
   };
-  const getPriceSummary = () => {
-    if (reading === null) return '';
-    const text =
-      reading.kind === 'exact'
-        ? formatMoney(reading.value)
-        : formatMoneyRange(reading.min, reading.max);
-    return sharesPrice && price.basis !== null
-      ? `${text} ${price.basis === 'each' ? 'each' : 'total'}`
-      : text;
-  };
+  const priceSummary = getPriceSummary({
+    price,
+    headcount: sharesPrice ? headcount : 1,
+  });
 
   const steps: QuestionStep[] = [
     ...(canChoosePlan
@@ -994,6 +1029,7 @@ function ExpenseFlow({
                   .join(' · ') || 'No category or day yet'
               : undefined,
             isAnswered: isLinked || data.isForOther,
+            blocker: 'Pick one, or choose Something else.',
             render: ({ moveOn }: { moveOn: () => void }) => (
               <div className='space-y-4'>
                 {planPicker(moveOn)}
@@ -1037,6 +1073,10 @@ function ExpenseFlow({
         .join(' · '),
       isAnswered: data.title.trim() !== '' && summaryCategory !== null,
       isPreAnswered: isLinked || Boolean(prefill),
+      blocker:
+        data.title.trim() === ''
+          ? 'Add a title to continue.'
+          : 'Pick a category to continue.',
       render: () => (
         <div className='space-y-4'>
           {privateLine}
@@ -1068,6 +1108,7 @@ function ExpenseFlow({
                   ? 'Just me'
                   : pickedNames.join(', '),
             isAnswered: audience !== 'PICK' || pickedIds.length > 0,
+            blocker: 'Pick at least one person to continue.',
             render: ({ moveOn }: { moveOn: () => void }) => (
               <div className='space-y-3'>
                 <PillGroup
@@ -1099,6 +1140,7 @@ function ExpenseFlow({
                   ? 'A price for each person'
                   : 'One price for all of us',
             isAnswered: price.basis !== null,
+            blocker: 'Pick how it’s priced to continue.',
             render: ({ moveOn }: { moveOn: () => void }) => (
               <BasisCards
                 value={price.basis}
@@ -1123,16 +1165,11 @@ function ExpenseFlow({
       render: ({ moveOn }) => (
         <div className='space-y-3'>
           {privateLine}
-          {sharesPrice && (
-            <BasisPill
-              basis={price.basis}
-              onChange={() => questions.reopen('priced')}
-            />
-          )}
           <KindPills
             value={price.mode}
             onPick={(mode) => {
               isModeAutoSet.current = false;
+              hasChosenMode.current = true;
               setPrice({ mode });
               moveOn();
             }}
@@ -1144,7 +1181,7 @@ function ExpenseFlow({
       id: 'amount',
       title: 'How much?',
       summaryLabel: 'Amount',
-      summaryValue: getPriceSummary(),
+      summaryValue: priceSummary,
       isAnswered: reading !== null,
       blocker:
         price.mode === 'range' &&
@@ -1152,7 +1189,7 @@ function ExpenseFlow({
         parseAmount(price.max) !== null &&
         reading === null
           ? 'The highest can’t be below the lowest.'
-          : null,
+          : 'Enter an amount to continue.',
       render: () => (
         <div className='space-y-4'>
           {privateLine}
@@ -1169,6 +1206,12 @@ function ExpenseFlow({
             headcount={headcount}
             names={pickedNames}
             customSplit={customSplit}
+            autoFocus
+            onSwitchKind={() => {
+              isModeAutoSet.current = false;
+              hasChosenMode.current = true;
+              setPrice({ mode: price.mode === 'amount' ? 'range' : 'amount' });
+            }}
           />
         </div>
       ),
@@ -1188,12 +1231,6 @@ function ExpenseFlow({
       render: ({ moveOn }) => (
         <div className='space-y-4'>
           {privateLine}
-          {sharesPrice && (
-            <BasisPill
-              basis={price.basis}
-              onChange={() => questions.reopen('priced')}
-            />
-          )}
           <PillGroup
             label='Paid yet'
             options={paidAnswers}
@@ -1210,7 +1247,7 @@ function ExpenseFlow({
           {data.paid === 'OTHER' && (
             <PayerPills
               label='Who paid'
-              members={payerMembers.filter((member) => !member.isYou)}
+              members={payerMembers}
               value={data.payer}
               onPick={(payer) => {
                 set({ payer });
@@ -1250,6 +1287,110 @@ function ExpenseFlow({
     steps,
     foldAnswered: draft.restored !== null,
   });
+  const askedSteps = steps.filter(
+    (step) => !(step.isPreAnswered === true && step.isAnswered),
+  );
+  const lastAskedId = askedSteps[askedSteps.length - 1]?.id ?? null;
+  const goBack =
+    questions.back ??
+    (questions.hasReviewed && questions.reopenedId === null && lastAskedId
+      ? () => questions.reopen(lastAskedId)
+      : null);
+  useBackStep(isOpen && !isEditing && goBack !== null, () => goBack?.());
+  const stepTotal = askedSteps.length + 1;
+  const stepNumber = questions.hasReviewed
+    ? stepTotal
+    : askedSteps.findIndex((step) => step.id === questions.open?.id) + 1;
+  const progress = (
+    <div
+      role='progressbar'
+      aria-label={`Step ${stepNumber} of ${stepTotal}`}
+      aria-valuemin={1}
+      aria-valuemax={stepTotal}
+      aria-valuenow={stepNumber}
+      className='flex gap-1'
+    >
+      {Array.from({ length: stepTotal }, (_, index) => (
+        <span
+          key={index}
+          className={join(
+            'h-0.5 flex-1 rounded-full',
+            index < stepNumber ? 'bg-primary' : 'bg-border',
+          )}
+        />
+      ))}
+    </div>
+  );
+  const linkedIcon = link
+    ? PLAN_GROUP_FILTERS.find(
+        (filter) => filter.value === getPlanGroup(link, events),
+      )?.icon
+    : null;
+  const linkedSummary = isLinked && pickedSubject && !prefill && (
+    <div className='border-border flex items-center gap-3 rounded-2xl border p-2 pr-1'>
+      <span
+        className='bg-muted flex size-10 shrink-0 items-center justify-center rounded-xl [&>svg]:size-5'
+        aria-hidden='true'
+      >
+        {linkedIcon}
+      </span>
+      <span className='min-w-0 flex-1'>
+        <span className='block truncate font-medium'>
+          {pickedSubject.title}
+        </span>
+        {summaryDay && (
+          <span className='text-muted-foreground block truncate text-sm'>
+            {summaryDay}
+          </span>
+        )}
+      </span>
+      <Button
+        type='button'
+        variant='tertiary'
+        size='sm'
+        className='relative shrink-0 before:absolute before:-inset-2 before:content-[""]'
+        aria-label={`Linked to ${pickedSubject.title}, change`}
+        onClick={() => questions.reopen('for')}
+      >
+        Change
+      </Button>
+    </div>
+  );
+  const renderAnswered = (
+    answered: QuestionStep[],
+    reopen: (id: string) => void,
+  ) => (
+    <div className='space-y-4'>
+      {progress}
+      {!questions.hasReviewed && questions.open?.id !== 'for' && linkedSummary}
+      {questions.hasReviewed && (
+        <>
+          <h3 className='text-2xl leading-tight font-semibold'>
+            Anything else?
+          </h3>
+          <div className='space-y-2'>
+            {answered
+              .filter((step) => step.id !== 'priced' && step.id !== 'know')
+              .map((step) => (
+                <SummaryRow
+                  key={step.id}
+                  label={step.summaryLabel}
+                  ariaLabel={`${step.summaryLabel}, ${step.summaryValue || 'not answered yet'}, change`}
+                  detail={step.summaryDetail}
+                  onClick={() => reopen(step.id)}
+                >
+                  {step.summaryValue || (
+                    <span className='text-muted-foreground'>
+                      Not answered yet
+                    </span>
+                  )}
+                </SummaryRow>
+              ))}
+          </div>
+        </>
+      )}
+    </div>
+  );
 
   const chips = [
     ...(hasDayField || linkedDay !== null
@@ -1413,17 +1554,33 @@ function ExpenseFlow({
     </div>
   );
 
+  const getPayerNote = () => {
+    if (
+      data.paid !== 'OTHER' ||
+      data.payer === null ||
+      data.payer === EACH_OWN
+    ) {
+      return null;
+    }
+    const name = data.payer === currentUserId ? 'you' : memberLabel(data.payer);
+    return `Once it’s marked paid by ${name}, only ${name} can change or delete it.`;
+  };
   const getNote = () => {
     if (error !== null) return null;
     if (isEditing || questions.hasReviewed) {
-      if (isFormComplete) return null;
+      if (isFormComplete) return isEditing ? null : getPayerNote();
       return data.title.trim() === ''
         ? 'Add a title to continue.'
         : summaryCategory === null
           ? 'Pick a category to add it.'
           : 'Enter an amount to add it.';
     }
-    return questions.blocker;
+    return (
+      questions.blocker ??
+      (questions.open?.id === 'paid' && questions.open.isAnswered
+        ? getPayerNote()
+        : null)
+    );
   };
   const isPaidAdd = !isEditing && data.paid !== 'NOT_YET';
   const primary =
@@ -1462,66 +1619,84 @@ function ExpenseFlow({
       onClose={() => void requestClose()}
       title={isPrivate ? 'Personal expense' : 'Expense'}
     >
-      <div className='space-y-5'>
-        {draft.isNoticeShown && (
-          <DraftRestoredNotice
-            onDismiss={draft.hideNotice}
-            onStartOver={() => {
-              setData(startData);
-              draft.hideNotice();
-            }}
-          />
+      <div
+        className={join(
+          'flex flex-col gap-5',
+          !isEditing &&
+            'max-sm:min-h-[calc(92dvh-7.3rem)] max-sm:[@media(max-height:599px)]:min-h-[calc(92dvh-6.3rem)]',
         )}
-        {isEditing ? (
-          <>
-            {editLinkBlock}
-            {titleField}
-            {categoryField}
-            <PriceQuestion
-              price={price}
-              onChange={setPrice}
-              sharesPrice={sharesPrice}
-              headcount={headcount}
-              names={pickedNames}
-              customSplit={customSplit}
-              isFood={isFood}
+      >
+        <div className='flex-1 space-y-5'>
+          {draft.isNoticeShown && (
+            <DraftRestoredNotice
+              onDismiss={draft.hideNotice}
+              onStartOver={() => {
+                setData(startData);
+                draft.hideNotice();
+              }}
             />
-            {extras}
-          </>
-        ) : (
-          <>
-            {prefill && pickedSubject && (
+          )}
+          {isEditing ? (
+            <>
+              {editLinkBlock}
+              {titleField}
+              {categoryField}
               <SummaryRow
-                label={isPrivate ? 'Filled in from' : 'Linked to'}
-                detail={
-                  [
-                    summaryCategory
-                      ? getExpenseCategoryKeyLabel(summaryCategory)
-                      : null,
-                    summaryDay,
-                  ]
-                    .filter(Boolean)
-                    .join(' · ') || undefined
-                }
+                label='Who it’s for'
+                detail='To change who shares it, use Edit split on the expense.'
               >
-                {pickedSubject.title}
+                {audience === 'EVERYONE'
+                  ? `Everyone · ${memberIds.length}`
+                  : pickedNames.join(', ')}
               </SummaryRow>
-            )}
-            {isStartingPrivate && questions.hasReviewed && privateLine}
-            <QuestionFlow flow={questions} />
-            {questions.hasReviewed && extras}
-          </>
-        )}
-        {error && (
-          <p
-            key={error}
-            role='alert'
-            ref={(node) => node?.scrollIntoView({ block: 'center' })}
-            className='text-destructive text-sm'
-          >
-            {error}
-          </p>
-        )}
+              <PriceQuestion
+                price={price}
+                onChange={setPrice}
+                sharesPrice={sharesPrice}
+                headcount={headcount}
+                names={pickedNames}
+                customSplit={customSplit}
+                isFood={isFood}
+              />
+              {extras}
+            </>
+          ) : (
+            <>
+              {prefill && pickedSubject && (
+                <SummaryRow
+                  label={isPrivate ? 'Filled in from' : 'Linked to'}
+                  detail={
+                    [
+                      summaryCategory
+                        ? getExpenseCategoryKeyLabel(summaryCategory)
+                        : null,
+                      summaryDay,
+                    ]
+                      .filter(Boolean)
+                      .join(' · ') || undefined
+                  }
+                >
+                  {pickedSubject.title}
+                </SummaryRow>
+              )}
+              {isStartingPrivate && questions.hasReviewed && privateLine}
+              <QuestionFlow flow={questions} renderAnswered={renderAnswered} />
+              {questions.hasReviewed && extras}
+            </>
+          )}
+          {error && (
+            <div key={error} className='space-y-2'>
+              <p
+                ref={errorRef}
+                role='alert'
+                className='text-destructive text-sm'
+              >
+                {error}
+              </p>
+              {issue?.detail && <DebugDetails message={issue.detail} />}
+            </div>
+          )}
+        </div>
         <ModalFooterActions
           note={getNote()}
           leftActions={
@@ -1534,13 +1709,25 @@ function ExpenseFlow({
             )
           }
           cancelAction={
-            <Button
-              type='button'
-              variant='secondary'
-              onClick={() => void requestClose()}
-            >
-              Cancel
-            </Button>
+            goBack !== null && !isEditing ? (
+              <Button
+                type='button'
+                variant='secondary'
+                className='gap-1'
+                onClick={goBack}
+              >
+                <ChevronLeft className='size-4' aria-hidden='true' />
+                Back
+              </Button>
+            ) : (
+              <Button
+                type='button'
+                variant='secondary'
+                onClick={() => void requestClose()}
+              >
+                Cancel
+              </Button>
+            )
           }
           rightActions={primary}
         />

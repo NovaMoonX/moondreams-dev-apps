@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 
 import { Button, Label } from '@moondreamsdev/dreamer-ui/components';
 
@@ -35,14 +35,12 @@ interface MarkPaidSheetProps {
   /** Its day passed without a final amount, so the amount is asked even for an exact one. */
   isClosed?: boolean;
   currentUserId: string;
-  /** A failure of the last attempt, shown in the sheet so it never lands behind it. */
   error?: string | null;
   isSubmitting?: boolean;
   onSubmit: (values: MarkExpensePaidValues) => Promise<void> | void;
   onClose: () => void;
 }
 
-/** One person paid, or each paid their own; an estimate first asks what it came to, in the basis it was priced in. */
 function MarkPaidSheet({
   isOpen,
   trip,
@@ -54,7 +52,7 @@ function MarkPaidSheet({
   onSubmit,
   onClose,
 }: MarkPaidSheetProps) {
-  const memberIds = Object.keys(trip.members);
+  const memberIds = useMemo(() => Object.keys(trip.members), [trip.members]);
   const members = usePayerMembers(memberIds, currentUserId);
   const [payer, setPayer] = useState<PayerChoice>(
     expense?.payerUid ?? currentUserId,
@@ -79,18 +77,6 @@ function MarkPaidSheet({
         ? knownAmount
         : knownAmount / sharers.length;
   const isEvenSplit = (expense?.splitAmounts ?? null) === null;
-  const getOwesLine = () => {
-    if (payer === EACH_OWN) {
-      return 'Nobody owes anyone for this.';
-    }
-    if (sharers.filter((uid) => uid !== payer).length === 0) {
-      return null;
-    }
-    return eachShare !== null && isEvenSplit
-      ? `Everyone else owes ${payerName} ${formatMoney(eachShare)}.`
-      : `Everyone else owes ${payerName} their share.`;
-  };
-  const owesLine = getOwesLine();
   const expectedText =
     expense === null
       ? ''
@@ -107,9 +93,32 @@ function MarkPaidSheet({
   const earlyPayers = Object.entries(
     expense ? getEarlyPayments(expense) : {},
   ).filter(([, payment]) => !payment.isReturned);
-  const earlyPaidElsewhere = earlyPayers.filter(
-    ([, payment]) => payment.toUid !== (payer === EACH_OWN ? null : payer),
-  );
+  const getOwesLine = () => {
+    if (payer === EACH_OWN) {
+      return earlyPayers.length > 0
+        ? 'Everyone covers their own share.'
+        : 'Nobody owes anyone for this.';
+    }
+    if (sharers.filter((uid) => uid !== payer).length === 0) {
+      return null;
+    }
+    return eachShare !== null && isEvenSplit
+      ? `Everyone else owes ${payerName} ${formatMoney(eachShare)}.`
+      : `Everyone else owes ${payerName} their share.`;
+  };
+  const owesLine = getOwesLine();
+  const getEarlyLine = ([uid, payment]: (typeof earlyPayers)[number]) => {
+    const sender = memberName(uid);
+    const recipient = memberName(payment.toUid);
+    const amount = formatMoney(payment.amount);
+    const sent = `${sender} already sent ${recipient} ${amount} for this.`;
+    if (payment.toUid === payer) {
+      return `${sent} It counts toward ${sender}’s share.`;
+    }
+    return payer === EACH_OWN
+      ? `${sent} ${sender} still owes ${recipient} ${amount} back.`
+      : `${sent} Since ${recipient} didn’t pay, ${sender} still owes ${recipient} ${amount} back.`;
+  };
   const isSplitReset =
     isClosed &&
     !isRange &&
@@ -133,6 +142,14 @@ function MarkPaidSheet({
   };
 
   const shownError = error ?? submitError;
+  const getFooterNote = () => {
+    if (!isFormComplete) {
+      return 'Enter what it came to.';
+    }
+    return payer === EACH_OWN
+      ? null
+      : `Once it’s marked paid by ${payerName}, only ${payerName} can change or delete it.`;
+  };
 
   return (
     <FormSheet
@@ -179,15 +196,7 @@ function MarkPaidSheet({
         </div>
         {earlyPayers.length > 0 && (
           <p className='bg-muted/50 rounded-lg p-3 text-sm'>
-            {earlyPayers
-              .map(
-                ([uid, payment]) =>
-                  `${memberName(uid)} already sent ${memberName(payment.toUid)} money for this.`,
-              )
-              .join(' ')}{' '}
-            {earlyPaidElsewhere.length === 0
-              ? 'It will be counted toward their share.'
-              : `If ${memberName(earlyPaidElsewhere[0][1].toUid)} isn't who paid, they'll still owe it back.`}
+            {earlyPayers.map(getEarlyLine).join(' ')}
           </p>
         )}
         {isSplitReset && (
@@ -205,11 +214,7 @@ function MarkPaidSheet({
             </p>
           )
         }
-        note={
-          payer === EACH_OWN
-            ? null
-            : `Once it’s marked paid by ${payerName}, only ${payerName} can change or delete it.`
-        }
+        note={getFooterNote()}
         cancelAction={
           <Button type='button' variant='secondary' onClick={onClose}>
             Cancel

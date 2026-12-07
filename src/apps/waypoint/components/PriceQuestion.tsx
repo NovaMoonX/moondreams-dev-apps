@@ -2,8 +2,8 @@ import { Button, Label } from '@moondreamsdev/dreamer-ui/components';
 import { join } from '@moondreamsdev/dreamer-ui/utils';
 import { Check, Receipt, Ticket, Waves } from 'lucide-react';
 
+import AmountHero from '@/components/AmountHero';
 import ClearOfFooter from '@/components/ClearOfFooter';
-import MoneyInput from '@/components/MoneyInput';
 import Pill from '@/components/Pill';
 import { PillGroup } from '@/components/PillGroup';
 import WorkedNumbers from '@apps/waypoint/components/WorkedNumbers';
@@ -14,7 +14,6 @@ import {
 } from '@apps/waypoint/utils/expensePrice';
 
 interface SharedPrice {
-  /** Two or more people share it, so the price has a basis. */
   sharesPrice: boolean;
   headcount: number;
   /** Those picked, named in the examples and the sum; empty for everyone. */
@@ -35,7 +34,6 @@ interface BasisCardsProps extends Pick<SharedPrice, 'headcount' | 'names'> {
   isStacked?: boolean;
 }
 
-/** "One price for all of us" or "A price for each person", as two cards that each show what they mean; nothing is chosen for the person. */
 export function BasisCards({
   value,
   onPick,
@@ -92,7 +90,6 @@ export function BasisCards({
   );
 }
 
-/** "Yes, exactly" or "Roughly". */
 export function KindPills({
   value,
   onPick,
@@ -121,7 +118,6 @@ export function KindPills({
   );
 }
 
-/** What the person answered about the basis, shown under every later question, and a tap to change it. */
 export function BasisPill({
   basis,
   onChange,
@@ -145,9 +141,10 @@ interface AmountEntryProps extends SharedPrice {
   price: PriceDraft;
   onChange: (patch: Partial<PriceDraft>) => void;
   customSplit: 'kept' | 'reset' | null;
+  autoFocus?: boolean;
+  onSwitchKind?: () => void;
 }
 
-/** The amount (or the two ends of a range) in `MoneyInput`, labelled by its basis, with the worked sum under it. */
 export function AmountEntry({
   price,
   onChange,
@@ -155,14 +152,17 @@ export function AmountEntry({
   headcount,
   names,
   customSplit,
+  autoFocus = false,
+  onSwitchKind,
 }: AmountEntryProps) {
   const label = !sharesPrice
     ? 'Amount'
     : price.basis === 'each'
       ? 'Each person pays'
       : 'Total for everyone';
+  const isRange = price.mode === 'range';
   const isInvalidRange =
-    price.mode === 'range' &&
+    isRange &&
     parseAmount(price.min) !== null &&
     parseAmount(price.max) !== null &&
     (parseAmount(price.max) ?? 0) < (parseAmount(price.min) ?? 0);
@@ -170,49 +170,26 @@ export function AmountEntry({
   return (
     <div className='space-y-4'>
       <ClearOfFooter>
-        {price.mode === 'amount' ? (
-          <div className='space-y-1.5'>
-            <Label>{label}</Label>
-            <MoneyInput
-              variant='outline'
-              ariaLabel={label}
-              placeholder='0.00'
-              value={price.amount}
-              onChange={(amount) => onChange({ amount })}
-            />
-          </div>
-        ) : (
-          <div className='space-y-1.5'>
-            <Label>{label}</Label>
-            <div className='grid grid-cols-2 gap-3'>
-              <div className='space-y-1'>
-                <p className='text-muted-foreground text-sm'>From</p>
-                <MoneyInput
-                  variant='outline'
-                  ariaLabel={`${label}, from`}
-                  placeholder='0.00'
-                  value={price.min}
-                  onChange={(min) => onChange({ min })}
-                />
-              </div>
-              <div className='space-y-1'>
-                <p className='text-muted-foreground text-sm'>To</p>
-                <MoneyInput
-                  variant='outline'
-                  ariaLabel={`${label}, to`}
-                  placeholder='0.00'
-                  value={price.max}
-                  errorMessage={
-                    isInvalidRange
-                      ? 'This can’t be below the lowest.'
-                      : undefined
-                  }
-                  onChange={(max) => onChange({ max })}
-                />
-              </div>
-            </div>
-          </div>
-        )}
+        <AmountHero
+          label={label}
+          value={isRange ? price.min : price.amount}
+          onChange={(value) =>
+            onChange(isRange ? { min: value } : { amount: value })
+          }
+          isRange={isRange}
+          highValue={price.max}
+          onHighChange={(max) => onChange({ max })}
+          rangeLabels={{ low: 'From', high: 'To' }}
+          onRangeToggle={onSwitchKind}
+          rangeToggleLabels={{
+            toRange: 'I only know roughly',
+            toExact: 'I know the exact amount',
+          }}
+          errorMessage={
+            isInvalidRange ? 'This can’t be below the lowest.' : undefined
+          }
+          autoFocus={autoFocus}
+        />
       </ClearOfFooter>
       {sharesPrice && (
         <WorkedNumbers
@@ -230,7 +207,6 @@ interface PriceQuestionProps extends SharedPrice, AmountEntryProps {
   isFood: boolean;
 }
 
-/** Every part of the price on one screen, for editing: how it is priced, whether it is exact, and the amount. */
 function PriceQuestion(props: PriceQuestionProps) {
   const { price, onChange, sharesPrice, isFood, headcount, names } = props;
   return (
