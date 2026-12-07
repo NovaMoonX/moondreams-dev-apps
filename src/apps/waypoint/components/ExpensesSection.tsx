@@ -329,7 +329,8 @@ function ExpensesSection({ trip, currentUserId }: ExpensesSectionProps) {
   const [splittingExpense, setSplittingExpense] = useState<TripExpense | null>(null);
   const [earlyExpense, setEarlyExpense] = useState<TripExpense | null>(null);
   const [personalDetailsId, setPersonalDetailsId] = useState<string | null>(null);
-  const [editingPersonal, setEditingPersonal] = useState<PersonalExpense | null>(null);
+  const [editingPersonalId, setEditingPersonalId] = useState<string | null>(null);
+  const [detailsReturnId, setDetailsReturnId] = useState<string | null>(null);
   const [newExpenseAudience, setNewExpenseAudience] = useState<'EVERYONE' | 'ME'>('EVERYONE');
   const [isPersonalSubmitting, setIsPersonalSubmitting] = useState(false);
   const [showAllPersonal, setShowAllPersonal] = useState(false);
@@ -389,6 +390,7 @@ function ExpensesSection({ trip, currentUserId }: ExpensesSectionProps) {
   const isPersonalClosed = (expense: PersonalExpense) =>
     !isExpenseCounted(getExpenseState(expense, { trip, linkedDayIndex: null }, now));
   const personalDetailsExpense = personalExpenses.find((expense) => expense.id === personalDetailsId) ?? null;
+  const editingPersonal = personalExpenses.find((expense) => expense.id === editingPersonalId) ?? null;
   const personalPool = personalMatches ?? sortedPersonalExpenses;
   const personalOpenPool = personalPool.filter((expense) => !isPersonalClosed(expense));
   const personalClosedPool = personalPool.filter(isPersonalClosed);
@@ -610,9 +612,12 @@ function ExpensesSection({ trip, currentUserId }: ExpensesSectionProps) {
           expenseId: editingPersonal.id,
           previousDayIndex: editingPersonal.dayIndex,
           ...values,
+          status: editingPersonal.status,
         }),
       ).unwrap();
-      setEditingPersonal(null);
+      setEditingPersonalId(null);
+      setPersonalDetailsId(detailsReturnId);
+      setDetailsReturnId(null);
     } finally {
       setIsPersonalSubmitting(false);
     }
@@ -621,9 +626,17 @@ function ExpensesSection({ trip, currentUserId }: ExpensesSectionProps) {
   const handleMarkPersonalPaid = async (expense: PersonalExpense, amount?: number) => {
     await dispatch(markPersonalExpensePaid({ uid: currentUserId, expenseId: expense.id, amount })).unwrap();
     setPersonalDetailsId(null);
+    addToast({ title: 'Marked as paid', description: expense.title, type: 'success' });
   };
 
   const handleMarkPersonalUnpaid = async (expense: PersonalExpense) => {
+    const confirmed = await confirm({
+      title: 'Mark as unpaid',
+      message: `Mark "${expense.title}" as not paid yet? It goes back to expected, and the amount stays as you last entered it.`,
+    });
+    if (!confirmed) {
+      return;
+    }
     await dispatch(
       markPersonalExpenseUnpaid({
         uid: currentUserId,
@@ -632,6 +645,7 @@ function ExpensesSection({ trip, currentUserId }: ExpensesSectionProps) {
       }),
     ).unwrap();
     setPersonalDetailsId(null);
+    addToast({ title: 'Marked as unpaid', description: expense.title, type: 'success' });
   };
 
   const handlePersonalCreate = async (values: PersonalExpenseSubmitValues) => {
@@ -639,6 +653,7 @@ function ExpensesSection({ trip, currentUserId }: ExpensesSectionProps) {
     try {
       await dispatch(createPersonalExpense({ uid: currentUserId, tripId: trip.id, ...values })).unwrap();
       setIsModalOpen(false);
+      addToast({ title: 'Added to just for me', description: values.title, type: 'success' });
     } finally {
       setIsSubmitting(false);
     }
@@ -648,8 +663,10 @@ function ExpensesSection({ trip, currentUserId }: ExpensesSectionProps) {
     setIsPersonalSubmitting(true);
     try {
       await dispatch(deletePersonalExpense({ uid: currentUserId, expenseId: expense.id })).unwrap();
-      setEditingPersonal(null);
+      setEditingPersonalId(null);
+      setDetailsReturnId(null);
       setPersonalDetailsId(null);
+      addToast({ title: 'Expense deleted', description: expense.title, type: 'success' });
     } finally {
       setIsPersonalSubmitting(false);
     }
@@ -1805,12 +1822,14 @@ function ExpensesSection({ trip, currentUserId }: ExpensesSectionProps) {
         }
         onClose={() => {
           setEditingExpense(null);
-          setEditingPersonal(null);
+          setEditingPersonalId(null);
+          setPersonalDetailsId(detailsReturnId);
+          setDetailsReturnId(null);
           setIsModalOpen(false);
         }}
       />
       <ExpenseDetails
-        key={personalDetailsExpense?.id ?? 'none'}
+        key={personalDetailsExpense ? `${personalDetailsExpense.id}-${personalDetailsExpense.status}` : 'none'}
         isOpen={personalDetailsExpense !== null}
         trip={trip}
         expense={personalDetailsExpense}
@@ -1825,7 +1844,8 @@ function ExpensesSection({ trip, currentUserId }: ExpensesSectionProps) {
           personalDetailsExpense ? handlePutPersonalBack(personalDetailsExpense) : Promise.resolve()
         }
         onModify={() => {
-          setEditingPersonal(personalDetailsExpense);
+          setEditingPersonalId(personalDetailsExpense?.id ?? null);
+          setDetailsReturnId(personalDetailsExpense?.id ?? null);
           setPersonalDetailsId(null);
         }}
         onDelete={() =>

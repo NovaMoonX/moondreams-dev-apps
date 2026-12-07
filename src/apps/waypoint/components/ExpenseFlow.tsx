@@ -66,8 +66,10 @@ import { useFormDraft, useKeepFormDraft } from '@/hooks/useFormDraft';
 import { useQuestionFlow, type QuestionStep } from '@/hooks/useQuestionFlow';
 import { useUserInfo } from '@/hooks/useUserInfo';
 import { useAppSelector } from '@/store';
+import { fromDateInputValue } from '@/utils/dateInputUtils';
 import { getDayDateLabel, getDayOptions } from '@/utils/dateRangeUtils';
 import { getErrorMessage } from '@/utils/errorUtils';
+import { formatDateShortUTC } from '@/utils/formatUtils';
 import PriceQuestion, {
   AmountEntry,
   BasisCards,
@@ -108,6 +110,7 @@ import {
   toCustomCategoryKey,
 } from '@apps/waypoint/utils/expenseCategories';
 import {
+  formatMoney,
   formatMoneyRange,
   getPriceSummary,
   parseAmount,
@@ -511,6 +514,8 @@ function ExpenseFlow({
     title: isEditing ? 'Discard this change?' : 'Discard this expense?',
   });
   const [isLinkPickerOpen, setIsLinkPickerOpen] = useState(false);
+  const [receiptNotices, setReceiptNotices] = useState<string[]>([]);
+  const [isReadingReceipt, setIsReadingReceipt] = useState(false);
   const [planGroup, setPlanGroup] = useState<'ALL' | PlanGroup>('ALL');
   const autoFill = useRef({
     title: prefill?.title ?? '',
@@ -650,9 +655,7 @@ function ExpenseFlow({
     const isPriceUntouched =
       price.amount === '' && price.min === '' && price.max === '';
     const canFollowItem =
-      isPriceUntouched &&
-      !isPrivate &&
-      (price.mode === 'amount' || isModeAutoSet.current);
+      isPriceUntouched && (price.mode === 'amount' || isModeAutoSet.current);
     if (canFollowItem) {
       isModeAutoSet.current = picked.prefersEstimate;
     }
@@ -754,6 +757,24 @@ function ExpenseFlow({
 
   const fillFromReceipt = (reading: ReceiptReading) => {
     const day = getReceiptDay(trip, reading.date);
+    const foreignCurrency =
+      reading.currency !== null && reading.currency.toUpperCase() !== 'USD'
+        ? reading.currency.toUpperCase()
+        : null;
+    const readDay =
+      reading.date === null ? undefined : fromDateInputValue(reading.date);
+    setReceiptNotices([
+      ...(foreignCurrency === null
+        ? []
+        : [
+            `This receipt is in ${foreignCurrency}. Enter the amount in dollars.`,
+          ]),
+      ...(readDay !== undefined && day === null
+        ? [
+            `The receipt’s date (${formatDateShortUTC(readDay)}) is outside the trip, so no day was set.`,
+          ]
+        : []),
+    ]);
     setData((current) => ({
       ...current,
       link: null,
@@ -764,12 +785,12 @@ function ExpenseFlow({
           ? { choice: getReceiptCategory(reading.kind), newLabel: '' }
           : current.category,
       price:
-        reading.totalCents === null
+        reading.totalCents === null || foreignCurrency !== null
           ? current.price
           : {
               ...current.price,
               mode: 'amount',
-              amount: String(reading.totalCents / 100),
+              amount: toAmountText(reading.totalCents / 100),
               min: '',
               max: '',
             },
@@ -778,8 +799,9 @@ function ExpenseFlow({
     hasChosenMode.current = true;
   };
 
-  const somethingElse = (moveOn: () => void) => (
+  const somethingElse = (moveOn: () => void, isDisabled: boolean) => (
     <ActionRow
+      isDisabled={isDisabled}
       isRoomy
       isGrouped
       icon={<PenLine />}
@@ -912,6 +934,7 @@ function ExpenseFlow({
     const confirmed = await confirm({
       title: 'Delete expense',
       message: `Delete "${editedExpense?.title}"? This action cannot be undone.`,
+      confirmText: 'Delete',
       destructive: true,
     });
     if (!confirmed) {
@@ -931,11 +954,21 @@ function ExpenseFlow({
   };
 
   const privateLine = isPrivate ? (
-    <p className='text-muted-foreground flex items-center gap-1.5 text-sm'>
-      <Lock className='size-3.5 shrink-0' aria-hidden='true' />
+    <p className='text-muted-foreground flex items-start gap-1.5 text-sm'>
+      <Lock className='mt-0.5 size-3.5 shrink-0' aria-hidden='true' />
       {PRIVATE_NOTE}
     </p>
   ) : null;
+
+  const receiptNoticeLines = receiptNotices.length > 0 && (
+    <div className='space-y-1' role='status'>
+      {receiptNotices.map((line) => (
+        <p key={line} className='text-muted-foreground text-sm'>
+          {line}
+        </p>
+      ))}
+    </div>
+  );
 
   const planPicker = (onPicked: () => void) => (
     <div className='space-y-3'>
@@ -1077,12 +1110,17 @@ function ExpenseFlow({
     (!needsCameTo || parseAmount(data.cameTo) !== null);
   const getPaidSummary = () => {
     if (data.paid === 'NOT_YET') return 'Not paid yet';
+    const cameAmount = parseAmount(data.cameTo);
+    const came =
+      needsCameTo && cameAmount !== null
+        ? ` · came to ${formatMoney(cameAmount)}`
+        : '';
     if (data.paid === 'ME' || data.payer === currentUserId)
-      return 'Paid by you';
+      return `Paid by you${came}`;
     if (data.payer === null) return 'Someone else paid';
     return data.payer === EACH_OWN
-      ? 'Each paid their own'
-      : `Paid by ${memberLabel(data.payer)}`;
+      ? `Each paid their own${came}`
+      : `Paid by ${memberLabel(data.payer)}${came}`;
   };
   const priceSummary = getPriceSummary({
     price,
@@ -1122,19 +1160,22 @@ function ExpenseFlow({
             render: ({ moveOn }: { moveOn: () => void }) => (
               <div className='space-y-4'>
                 {privateLine}
-                {planPills.length > 0 && planPicker(moveOn)}
+                {planPills.length > 0 && (
+                  <div inert={isReadingReceipt}>{planPicker(moveOn)}</div>
+                )}
                 {isPrivate ? (
                   <FillFromReceipt
+                    onBusyChange={setIsReadingReceipt}
                     onRead={(reading) => {
                       fillFromReceipt(reading);
                       moveOn();
                     }}
                   >
-                    {somethingElse(moveOn)}
+                    {somethingElse(moveOn, isReadingReceipt)}
                   </FillFromReceipt>
                 ) : (
                   <ActionGroup isRoomy>
-                    {somethingElse(moveOn)}
+                    {somethingElse(moveOn, false)}
                     {canSplitReceipt && (
                       <ActionRow
                         isRoomy
@@ -1171,6 +1212,7 @@ function ExpenseFlow({
       render: () => (
         <div className='space-y-4'>
           {privateLine}
+          {receiptNoticeLines}
           {titleField}
           {categoryField}
           {canChoosePlan && !isLinked && (
@@ -1290,6 +1332,7 @@ function ExpenseFlow({
       render: () => (
         <div className='space-y-4'>
           {privateLine}
+          {receiptNoticeLines}
           <div className='flex flex-wrap gap-2'>
             {sharesPrice && (
               <BasisPill
@@ -1733,7 +1776,7 @@ function ExpenseFlow({
       isOpen={isOpen}
       onClose={() => void requestClose()}
       title={
-        isPrivate ? 'Personal expense' : isEditing ? 'Edit expense' : 'Expense'
+        isEditing ? 'Edit expense' : isPrivate ? 'Personal expense' : 'Expense'
       }
     >
       <div

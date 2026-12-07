@@ -1,18 +1,15 @@
 import { useState } from 'react';
 
-import {
-  Button,
-  DropdownMenuFactories,
-  Label,
-} from '@moondreamsdev/dreamer-ui/components';
+import { Button, Label } from '@moondreamsdev/dreamer-ui/components';
 import { useActionModal } from '@moondreamsdev/dreamer-ui/hooks';
+import { join } from '@moondreamsdev/dreamer-ui/utils';
 import { Lock } from 'lucide-react';
 
 import DebugDetails from '@/components/DebugDetails';
 import DetailSheet from '@/components/DetailSheet';
-import EllipsisDropdown from '@/components/EllipsisDropdown';
 import MoneyInput from '@/components/MoneyInput';
 import { getDayDateLabel } from '@/utils/dateRangeUtils';
+import { canFocusFieldOnOpen } from '@/utils/focusUtils';
 import { getErrorMessage } from '@/utils/errorUtils';
 import type { PersonalExpense, TripSpace } from '@apps/waypoint/types';
 import {
@@ -39,12 +36,6 @@ interface ExpenseDetailsProps {
   onDelete: () => Promise<void>;
   onClose: () => void;
 }
-
-const { option } = DropdownMenuFactories;
-const MENU_ITEMS = [
-  option({ label: 'Modify', value: 'modify' }),
-  option({ label: 'Delete', value: 'delete' }),
-];
 
 /** What a private expense holds, with the ways to pay it, put it back, change it or delete it. Only its owner ever sees it. */
 function ExpenseDetails({
@@ -113,6 +104,7 @@ function ExpenseDetails({
     const confirmed = await confirm({
       title: 'Delete expense',
       message: `Delete "${expense.title}"? This action cannot be undone.`,
+      confirmText: 'Delete',
       destructive: true,
     });
     if (confirmed) {
@@ -124,6 +116,9 @@ function ExpenseDetails({
     if (isPaid) {
       void run('paid', onMarkUnpaid, 'Unable to mark this expense as unpaid.');
     } else if (needsAmount) {
+      if (isClosed && expense.amount !== null) {
+        setCameTo(expense.amount.toFixed(2));
+      }
       setIsAsking(true);
     } else {
       void run(
@@ -144,7 +139,7 @@ function ExpenseDetails({
           setIssue(null);
         }}
       >
-        Not yet
+        Back
       </Button>
       <Button
         type='button'
@@ -163,7 +158,12 @@ function ExpenseDetails({
       </Button>
     </div>
   ) : (
-    <div className='flex gap-2 px-4 pb-4'>
+    <div
+      className={join(
+        'flex gap-2 px-4 pb-4',
+        isOpenClosed && 'flex-col-reverse',
+      )}
+    >
       {isOpenClosed && (
         <Button
           type='button'
@@ -200,17 +200,6 @@ function ExpenseDetails({
       onClose={onClose}
       title={expense.title}
       footer={footer}
-      actions={
-        <EllipsisDropdown
-          items={MENU_ITEMS}
-          variant='tertiary'
-          className='size-10'
-          ariaLabel={`Open actions for ${expense.title}`}
-          onItemSelect={(value) =>
-            value === 'modify' ? onModify() : void handleDelete()
-          }
-        />
-      }
     >
       <div className='space-y-4'>
         <div>
@@ -233,15 +222,13 @@ function ExpenseDetails({
         {isAsking && (
           <div className='space-y-1.5'>
             <Label>
-              {isClosed && expense.amount !== null
-                ? 'What did it really cost?'
-                : 'What did it come to?'}
+              {isClosed ? 'What did it really cost?' : 'What did it come to?'}
             </Label>
             <MoneyInput
               variant='outline'
               ariaLabel='What it came to'
               placeholder='0.00'
-              autoFocus
+              autoFocus={canFocusFieldOnOpen()}
               value={cameTo}
               onChange={setCameTo}
             />
@@ -250,11 +237,51 @@ function ExpenseDetails({
             </p>
           </div>
         )}
-        <p className='text-muted-foreground flex items-center gap-1.5 text-sm'>
-          <Lock className='size-3.5 shrink-0' aria-hidden='true' />
+        <p className='text-muted-foreground flex items-start gap-1.5 text-sm'>
+          <Lock className='mt-0.5 size-3.5 shrink-0' aria-hidden='true' />
           Only you can see this. It stays out of everyone’s list, totals and
           dues.
         </p>
+        {!isAsking && (
+          <div className='border-border divide-border divide-y rounded-xl border'>
+            {[
+              {
+                key: 'modify',
+                label: 'Change it',
+                description: 'Title, amount, day or note',
+                run: onModify,
+                isDestructive: false,
+              },
+              {
+                key: 'delete',
+                label: 'Delete',
+                description: 'Removes it for good',
+                run: () => void handleDelete(),
+                isDestructive: true,
+              },
+            ].map((action) => (
+              <Button
+                key={action.key}
+                type='button'
+                variant='tertiary'
+                className='h-auto w-full flex-col items-start gap-0 px-3 py-2.5 text-left font-normal'
+                onClick={action.run}
+              >
+                <span
+                  className={join(
+                    'text-sm font-medium',
+                    action.isDestructive && 'text-destructive',
+                  )}
+                >
+                  {action.label}
+                </span>
+                <span className='text-muted-foreground text-xs'>
+                  {action.description}
+                </span>
+              </Button>
+            ))}
+          </div>
+        )}
         {issue && (
           <div className='space-y-2'>
             <p role='alert' className='text-destructive text-sm'>
