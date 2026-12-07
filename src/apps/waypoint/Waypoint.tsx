@@ -16,6 +16,7 @@ import AuthRequiredState from '@/ui/AuthRequiredState';
 import Loading from '@/ui/Loading';
 
 import CreateTripModal from '@apps/waypoint/components/CreateTripModal';
+import StartTripFlow from '@apps/waypoint/components/StartTripFlow';
 import JoinWithCodeModal from '@apps/waypoint/components/JoinWithCodeModal';
 import JoinTripModal from '@apps/waypoint/components/JoinTripModal';
 import MyEmailInvites from '@apps/waypoint/components/MyEmailInvites';
@@ -43,6 +44,7 @@ function Waypoint() {
   useTrackAppUsage('waypoint', user?.uid ?? null);
   useLoadFeatureGates('waypoint', user?.uid ?? null);
   const canCreateTrips = useIsGateOpen('waypoint', CREATE_TRIPS_GATE_ID);
+  const isEasierPlanning = useIsGateOpen('waypoint', 'easier-planning');
   const areGatesRead = useAppSelector(
     (state) => state.featureGates.byApp['waypoint'] !== undefined,
   );
@@ -366,13 +368,24 @@ function Waypoint() {
         <GatesClosedNote appId='waypoint' />
       </div>
 
-      <CreateTripModal
-        key={isCreateModalOpen ? 'open' : 'closed'}
-        isOpen={isCreateModalOpen}
-        isSubmitting={isSubmitting}
-        onSubmit={handleCreateTrip}
-        onClose={() => setIsCreateModalOpen(false)}
-      />
+      {isEasierPlanning ? (
+        <StartTripFlow
+          key={isCreateModalOpen ? 'open' : 'closed'}
+          isOpen={isCreateModalOpen}
+          uid={user.uid}
+          email={user.email ?? null}
+          onClose={() => setIsCreateModalOpen(false)}
+          onStarted={setSelectedTripId}
+        />
+      ) : (
+        <CreateTripModal
+          key={isCreateModalOpen ? 'open' : 'closed'}
+          isOpen={isCreateModalOpen}
+          isSubmitting={isSubmitting}
+          onSubmit={handleCreateTrip}
+          onClose={() => setIsCreateModalOpen(false)}
+        />
+      )}
       <JoinWithCodeModal
         isOpen={isJoinCodeModalOpen}
         onSubmit={handleSubmitJoinCode}

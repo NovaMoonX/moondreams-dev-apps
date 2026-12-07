@@ -12,6 +12,8 @@ export interface CreateTripValues {
   createdBy: string;
   createdAt: number;
   inviteCode?: string | null;
+  areDatesTentative?: boolean;
+  sharedAlbumUrl?: string | null;
 }
 
 export function createTripSpace(values: CreateTripValues): TripSpace {
@@ -31,14 +33,15 @@ export function createTripSpace(values: CreateTripValues): TripSpace {
       },
     },
     inviteCode: values.inviteCode ?? null,
-    sharedAlbumUrl: null,
-    sharedAlbumSetByUid: null,
-    sharedAlbumSetAt: null,
+    sharedAlbumUrl: values.sharedAlbumUrl ?? null,
+    sharedAlbumSetByUid: values.sharedAlbumUrl ? values.createdBy : null,
+    sharedAlbumSetAt: values.sharedAlbumUrl ? values.createdAt : null,
     timeModel: 'RELATIVE',
     timezone: values.timezone,
     city: values.city ?? null,
     noExpenseKeys: [],
     watchedMeals: null,
+    areDatesTentative: values.areDatesTentative ?? false,
     dateShiftStatus: null,
     createdBy: values.createdBy,
     createdAt: values.createdAt,
