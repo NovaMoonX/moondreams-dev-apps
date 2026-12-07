@@ -441,6 +441,11 @@ function MembersScreen({ trip, currentUserId }: MembersScreenProps) {
               <ul>{chunk.map(renderMemberRow)}</ul>
             </LazyMount>
           ))}
+          {memberIds.length === 1 && needle === '' && (
+            <p className='text-muted-foreground py-2 text-center text-sm'>
+              Just you so far
+            </p>
+          )}
         </section>
       )}
 
@@ -475,12 +480,6 @@ function MembersScreen({ trip, currentUserId }: MembersScreenProps) {
             ))}
           </ul>
         </section>
-      )}
-
-      {memberIds.length === 1 && needle === '' && (
-        <p className='text-muted-foreground text-center text-sm'>
-          Just you so far
-        </p>
       )}
 
       {isAdmin && (
