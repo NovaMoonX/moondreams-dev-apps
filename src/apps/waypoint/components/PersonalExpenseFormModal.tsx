@@ -26,7 +26,7 @@ import {
   parseExpenseCategoryKey,
   toCustomCategoryKey,
 } from '@apps/waypoint/utils/expenseCategories';
-import { readPersonalAmount } from '@apps/waypoint/utils/personalAmount';
+import { formatPersonalRange, readPersonalAmount } from '@apps/waypoint/utils/personalAmount';
 
 interface CategoryValue {
   choice: string;
@@ -135,13 +135,9 @@ function PersonalExpenseFormModal({
   const [putBackError, setPutBackError] = useState<string | null>(null);
   const [isAskingPaid, setIsAskingPaid] = useState(false);
   const [paidAmount, setPaidAmount] = useState('');
-  const currencyFormat = new Intl.NumberFormat(undefined, { style: 'currency', currency: initialExpense.currency });
+  const [askError, setAskError] = useState<string | null>(null);
   const expectedRange = readPersonalAmount(initialExpense);
-  // An en dash, as the totals write a range, so it can wrap there.
-  const expectedLabel =
-    expectedRange.min === expectedRange.max
-      ? currencyFormat.format(expectedRange.min)
-      : `${currencyFormat.format(expectedRange.min)}\u2013${currencyFormat.format(expectedRange.max)}`;
+  const expectedLabel = formatPersonalRange(expectedRange, initialExpense.currency);
   const isEstimate = initialExpense.amount === null;
   const startData: PersonalExpenseFormData = {
     title: initialExpense.title,
@@ -347,7 +343,7 @@ function PersonalExpenseFormModal({
         amount,
         amountMin,
         amountMax,
-        status: isClosed ? 'PAID' : data.status,
+        status: isClosed ? 'PAID' : initialExpense.status,
         dayIndex: data.dayIndex === '' ? null : Number(data.dayIndex),
         category,
         customCategoryLabel,
@@ -363,7 +359,12 @@ function PersonalExpenseFormModal({
     try {
       await (initialExpense.status === 'PAID' ? onMarkUnpaid() : onMarkPaid(amount));
     } catch (toggleError) {
-      setError(getErrorMessage(toggleError, 'Unable to update this expense.'));
+      const message = getErrorMessage(toggleError, 'Unable to update this expense.');
+      if (isAskingPaid) {
+        setAskError(message);
+      } else {
+        setError(message);
+      }
     } finally {
       setIsToggling(false);
     }
@@ -463,10 +464,17 @@ function PersonalExpenseFormModal({
             placeholder={`${expectedLabel} expected`}
             variant='outline'
             value={paidAmount}
-            onChange={(event) => setPaidAmount(event.target.value)}
+            onChange={(event) => {
+              setPaidAmount(event.target.value);
+              setAskError(null);
+            }}
           />
           <div className='flex justify-end gap-2'>
-            <Button type='button' variant='tertiary' size='sm' onClick={() => setIsAskingPaid(false)}>
+            <Button type='button' variant='tertiary' size='sm' onClick={() => {
+                setIsAskingPaid(false);
+                setAskError(null);
+              }}
+            >
               Not yet
             </Button>
             <Button
@@ -479,6 +487,14 @@ function PersonalExpenseFormModal({
               Mark paid
             </Button>
           </div>
+          {askError && (
+            <>
+              <p role='alert' className='text-destructive text-sm'>
+                {askError}
+              </p>
+              <DebugDetails message={askError} />
+            </>
+          )}
         </div>
       )}
       {draft.isNoticeShown && (

@@ -705,22 +705,16 @@ export const markPersonalExpensePaid = createAsyncThunk<
   if (amount !== undefined && (!Number.isFinite(amount) || amount < 0)) {
     return rejectWithValue('Enter a valid amount.');
   }
-  const expenseRef = doc(personalExpensesRef(uid), expenseId);
-  // Re-read: another device may have turned it into an estimate, which can't be paid without a real amount.
-  return runTransaction(db, async (transaction) => {
-    const snapshot = await transaction.get(expenseRef);
-    if (!snapshot.exists()) {
-      throw new Error('This expense no longer exists.');
-    }
-    if (amount === undefined && (snapshot.data() as Partial<PersonalExpense>).amount == null) {
-      throw new Error('It became an estimate since. Open it again to enter what it really cost.');
-    }
-    transaction.update(expenseRef, {
-      status: 'PAID',
-      ...(amount === undefined ? {} : { amount: Math.round(amount * 100) / 100, amountMin: null, amountMax: null }),
-      reopenedAt: null,
-      lastEditedAt: Date.now(),
-    });
+  // A plain write, so it shows at once offline; the rules refuse a paid estimate if another device made it one since.
+  await updateDoc(doc(personalExpensesRef(uid), expenseId), {
+    status: 'PAID',
+    ...(amount === undefined ? {} : { amount: Math.round(amount * 100) / 100, amountMin: null, amountMax: null }),
+    reopenedAt: null,
+    lastEditedAt: Date.now(),
+  }).catch((error: unknown) => {
+    throw (error as { code?: string } | null)?.code === 'permission-denied'
+      ? new Error('It became an estimate since. Open it again to enter what it really cost.')
+      : error;
   });
 });
 

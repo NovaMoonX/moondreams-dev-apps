@@ -11,3 +11,10 @@ export function readPersonalAmount(
   }
   return { min: amount, max: amount };
 }
+
+/** Every personal figure (a row, the chip, its sum, the heading, the editor) is written by this one function. */
+export function formatPersonalRange({ min, max }: MoneyRange, currency: string): string {
+  const formatter = new Intl.NumberFormat(undefined, { style: 'currency', currency });
+  // A long range wraps before its en dash, never after it, so a second line reads as the upper end.
+  return min === max ? formatter.format(min) : `${formatter.format(min)}\u200B\u2013\u2060${formatter.format(max)}`;
+}

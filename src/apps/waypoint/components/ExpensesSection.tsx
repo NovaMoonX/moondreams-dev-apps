@@ -119,7 +119,7 @@ import {
   scaleAmount,
   type MoneyRange,
 } from '@apps/waypoint/utils/splitCalculators';
-import { readPersonalAmount } from '@apps/waypoint/utils/personalAmount';
+import { formatPersonalRange, readPersonalAmount } from '@apps/waypoint/utils/personalAmount';
 
 interface ExpensesSectionProps {
   trip: TripSpace;
@@ -210,9 +210,6 @@ function formatTotal(min: number, max: number, currency: string) {
   return min === max ? minimum : `${minimum}\u200B\u2013\u2060${formatter.format(max)}`;
 }
 
-/** Every personal figure (a row, the chip, its sum and the heading) is written by this one function. */
-const formatPersonalRange = ({ min, max }: MoneyRange, currency: string) =>
-  formatTotal(min, max, currency);
 
 interface SplitShare {
   uid: string;

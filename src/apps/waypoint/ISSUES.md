@@ -2934,7 +2934,7 @@ A personal expense can hold "$40 to $60". Totals and the "+ $X personal" chip sh
 ### Success Criteria
 - [ ] A legacy personal expense (no pair keys) reads and totals as before.
 - [ ] The chip and its sheet show the same figure in every view (Per person, Group, Mine).
-- [ ] `firestore.rules`: the personal-expense shape check (Issue 41) takes `amountMin` and `amountMax`, each a number of at least zero or null, and `amount` may be null. Emulator rows: owner writes a range, another member can't read it, signed out refused.
+- [ ] `firestore.rules`: the personal-expense shape check (Issue 41) takes `amountMin` and `amountMax`, each a number of at least zero or null, `amount` may be null, and a paid expense must hold a number `amount`. Emulator rows: owner writes a range, another member can't read it, signed out refused.
 - [ ] Seed: one personal range and one closed personal range on the main seed; 12 of Alex's scale-seed personal expenses become ranges.
 - [ ] Each new field is used here. `fields.ts`: personal expenses stay `never`.
 - [ ] No `docs/conventions/` change (checked).
