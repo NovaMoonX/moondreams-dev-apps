@@ -68,7 +68,7 @@
     "check:pinch-voice": "TSX_TSCONFIG_PATH=./tsconfig.app.json tsx scripts/checks/pinchVoice.ts && TSX_TSCONFIG_PATH=./tsconfig.app.json tsx scripts/checks/pinchWake.ts && TSX_TSCONFIG_PATH=./tsconfig.app.json tsx scripts/checks/speechListener.ts && TSX_TSCONFIG_PATH=./tsconfig.app.json tsx scripts/checks/speechShared.ts && TSX_TSCONFIG_PATH=./tsconfig.app.json tsx scripts/checks/speechChoice.ts && TSX_TSCONFIG_PATH=./tsconfig.app.json tsx scripts/checks/assistantTurn.ts && TSX_TSCONFIG_PATH=./tsconfig.app.json tsx scripts/checks/pepperActions.ts && TSX_TSCONFIG_PATH=./tsconfig.app.json tsx scripts/checks/cloudSpeaker.ts && TSX_TSCONFIG_PATH=./tsconfig.app.json tsx scripts/checks/pepperContext.ts",
     "check:pinch-share": "TSX_TSCONFIG_PATH=./tsconfig.app.json tsx scripts/checks/pinchShare.ts && TSX_TSCONFIG_PATH=./tsconfig.app.json tsx scripts/checks/pinchShareBuild.ts && TSX_TSCONFIG_PATH=./tsconfig.app.json tsx scripts/checks/pinchShareImport.ts",
     "check:waypoint-split-line": "TSX_TSCONFIG_PATH=./tsconfig.app.json tsx scripts/checks/waypointSplitLine.ts",
-    "check:waypoint-no-own-emoji": "tsx scripts/checks/waypointNoOwnEmoji.ts",
+    "check:waypoint-no-own-emoji": "TSX_TSCONFIG_PATH=./tsconfig.app.json tsx scripts/checks/waypointNoOwnEmoji.ts",
     "check:waypoint-balances": "TSX_TSCONFIG_PATH=./tsconfig.app.json tsx scripts/checks/waypointBalances.ts",
     "check:waypoint-closeout": "TSX_TSCONFIG_PATH=./tsconfig.app.json tsx scripts/checks/waypointCloseOut.ts",
     "check:going-once-share": "TSX_TSCONFIG_PATH=./tsconfig.app.json tsx scripts/checks/goingOnceShare.ts",

@@ -215,7 +215,7 @@ const ARRIVAL_EMOJIS = Object.fromEntries(
   ]),
 ) as Partial<Record<TransitType, string>>;
 
-const MARK_SETS = {
+export const MARK_SETS = {
   eventType: { icons: EVENT_TYPE_ICONS, emojis: EVENT_TYPE_EMOJIS },
   transit: { icons: TRANSIT_TYPE_ICONS, emojis: TRANSIT_TYPE_EMOJIS },
   arrival: { icons: TRANSIT_ARRIVAL_ICONS, emojis: ARRIVAL_EMOJIS },
@@ -254,9 +254,10 @@ export function getMarkParts({ kind, value }: MarkRef) {
     icons: Record<string, LucideIcon>;
     emojis: Record<string, string>;
   };
+  // A stored value from an older or newer build may fall outside its enum: it wears the kind's own "other".
   return {
-    Icon: set.icons[value] ?? Pin,
-    emoji: set.emojis[value] ?? MISC_MARK_EMOJIS.PIN,
+    Icon: set.icons[value] ?? set.icons.OTHER ?? Pin,
+    emoji: set.emojis[value] ?? set.emojis.OTHER ?? MISC_MARK_EMOJIS.PIN,
   };
 }
 

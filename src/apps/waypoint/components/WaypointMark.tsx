@@ -21,7 +21,7 @@ function WaypointMark({ mark, className, children }: WaypointMarkProps) {
   if (hasEmoji) {
     return hasWords ? (
       <>
-        {emoji} {children}
+        <span aria-hidden='true'>{emoji}</span> {children}
       </>
     ) : (
       <span aria-hidden='true'>{emoji}</span>

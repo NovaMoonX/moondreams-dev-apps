@@ -541,7 +541,6 @@ export const LIST_SEARCH_THRESHOLD = 8;
 /** The feature switch for starting new trips (`FEATURE_GATES`). */
 export const CREATE_TRIPS_GATE_ID = 'create-trips';
 
-// What the screens draw while `easier-planning` is closed. The icons that replace them live in `marks.ts`.
 export const SEVERITY_EMOJIS: Record<AnnouncementSeverity, string> = { INFO: '💬', HEADS_UP: '👀', URGENT: '🚨' };
 
 export const PACKING_REASON_EMOJIS = {

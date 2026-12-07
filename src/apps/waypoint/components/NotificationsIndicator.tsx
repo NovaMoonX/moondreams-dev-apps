@@ -65,9 +65,11 @@ function Chip({ children, className }: { children: ReactNode; className?: string
 function getUpdateItemChip(item: UpdateItem) {
   if (item.kind === 'event') {
     const badge = getEventBadge(item.data);
-    return <Chip className={badge.className}>
+    return (
+      <Chip className={badge.className}>
         <WaypointMark mark={badge.mark} className='h-3.5 w-3.5' />
-      </Chip>;
+      </Chip>
+    );
   }
   return (
     <Chip className='bg-muted text-muted-foreground'>

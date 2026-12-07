@@ -4,6 +4,7 @@ import {
   COPY_FACT_EMOJIS,
   EVENT_TYPE_LABELS,
   MEAL_TYPE_LABELS,
+  TRANSIT_TYPE_EMOJIS,
 } from '@apps/waypoint/constants';
 import { getMarkParts, toMark, type MarkRef } from '@apps/waypoint/marks';
 import type { ChecklistItem, Rental, Stay, TimelineEvent, TripIdea, TripSpace } from '@apps/waypoint/types';
@@ -94,7 +95,7 @@ function getEventRow({ trip, memberNames, withEmoji }: TimelineMarkdownSource, e
           .map(({ label, value }) => `${label}: ${esc(value)}`)
       : [];
   const title = esc(event.title.trim() || event.locationName || (event.eventType === 'OTHER' && event.customTypeLabel?.trim()) || EVENT_TYPE_LABELS[event.eventType]);
-  const mark = transitType ? toMark('transit', transitType) : toMark('eventType', event.eventType);
+  const mark = transitType && transitType in TRANSIT_TYPE_EMOJIS ? toMark('transit', transitType) : toMark('eventType', event.eventType);
   const detailLines = compact([
     kind,
     esc([event.locationName, event.address].filter(Boolean).join(' · ')),
