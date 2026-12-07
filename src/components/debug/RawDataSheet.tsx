@@ -1,8 +1,8 @@
 import { useMemo, useState } from 'react';
 
-import AppToggle from '@/components/AppToggle';
 import CopyTextButton from '@/components/CopyTextButton';
 import DetailSheet from '@/components/DetailSheet';
+import HideDetailsToggle from '@/components/debug/HideDetailsToggle';
 import { hideAmountsAndNames } from '@/utils/hideDetailsUtils';
 
 interface RawDataSheetProps {
@@ -11,6 +11,9 @@ interface RawDataSheetProps {
   title: string;
   value: unknown;
   subtitle?: string;
+  /** The hosting sheet's own switch, so one choice covers this and its copied report; the sheet keeps its own when not given. */
+  isHiding?: boolean;
+  onHidingChange?: (isHiding: boolean) => void;
 }
 
 const readJson = (value: unknown, isHiding: boolean) => {
@@ -32,8 +35,12 @@ function RawDataSheet({
   title,
   value,
   subtitle,
+  isHiding: hostHiding,
+  onHidingChange,
 }: RawDataSheetProps) {
-  const [isHiding, setIsHiding] = useState(false);
+  const [ownHiding, setOwnHiding] = useState(false);
+  const isHiding = hostHiding ?? ownHiding;
+  const setIsHiding = onHidingChange ?? setOwnHiding;
   const { text, error } = useMemo(
     () => readJson(value, isHiding),
     [value, isHiding],
@@ -46,10 +53,7 @@ function RawDataSheet({
           <p className='text-muted-foreground text-sm'>{subtitle}</p>
         )}
         <div className='flex items-center justify-between gap-3'>
-          <label className='flex min-h-10 items-center gap-2 text-sm'>
-            <AppToggle checked={isHiding} onCheckedChange={setIsHiding} />
-            Hide amounts and names
-          </label>
+          <HideDetailsToggle isHiding={isHiding} onHidingChange={setIsHiding} />
           {text !== null && (
             <CopyTextButton
               isCompact

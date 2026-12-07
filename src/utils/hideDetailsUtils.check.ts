@@ -47,7 +47,7 @@ assert.equal(hidden.nested.balances.current, 5);
 assert.equal(hidden.nested.city, '•••');
 assert.equal(hidden.nested.zip, 12345);
 assert.equal(hidden.payment_meta.payee, '•••');
-assert.equal(hidden.payment_meta.reference_number, 'r9');
+assert.equal(hidden.payment_meta.reference_number, '•••');
 assert.equal(hidden.account_owner, '•••');
 assert.equal(hidden.location.lat, '•••');
 assert.equal(hidden.location.lon, '•••');
@@ -55,6 +55,45 @@ assert.deepEqual(hidden.list, [{ title: '•••', ref: 'r1', total: '••�
 assert.equal(
   hidden.raw.json,
   '{"id":"q","amount": "•••","name": "•••","fee": "•••","city": "•••","mode":"card"}',
+);
+
+const hiddenNew = hideAmountsAndNames({
+  by_order_of: 'Sam',
+  reference: 'r',
+  ppd_id: 'p',
+  processor: 'x',
+  check_number: '12',
+  region: 'IDF',
+  country: 'FR',
+  store_number: '7',
+  mode: 'card',
+}) as Record<string, string>;
+assert.deepEqual(Object.values(hiddenNew), [
+  '•••',
+  '•••',
+  '•••',
+  '•••',
+  '•••',
+  '•••',
+  '•••',
+  '•••',
+  'card',
+]);
+assert.equal(
+  (
+    hideAmountsAndNames({
+      raw: { truncated: true, json: '{"id":"q","merchant_name":"Corner Ca' },
+    }) as { raw: { json: string } }
+  ).raw.json,
+  '{"id":"q","merchant_name": "•••',
+);
+assert.equal(
+  (
+    hideAmountsAndNames({
+      raw: { truncated: true, json: '{"mode":"car' },
+    }) as { raw: { json: string } }
+  ).raw.json,
+  '{"mode":"car',
 );
 
 const loop: Record<string, unknown> = { id: 1 };
@@ -81,6 +120,7 @@ const report = buildReport({
   sections: [
     { heading: 'A', value: { amount: 3, id: 'x' } },
     { heading: 'B', value: 'plain' },
+    { heading: 'C', value: '{"merchant_name":"Cafe","id":"y"}' },
   ],
   isHidingDetails: true,
   page: '/p',
@@ -89,6 +129,6 @@ const report = buildReport({
 });
 assert.equal(
   report,
-  'T\nPage: /p\nVersion: dev\nTime: 1970-01-01T00:00:00.000Z\n\n## A\n{\n  "amount": "•••",\n  "id": "x"\n}\n\n## B\nplain',
+  'T\nPage: /p\nVersion: dev\nTime: 1970-01-01T00:00:00.000Z\n\n## A\n{\n  "amount": "•••",\n  "id": "x"\n}\n\n## B\nplain\n\n## C\n{"merchant_name": "•••","id":"y"}',
 );
 console.log('report check passed');

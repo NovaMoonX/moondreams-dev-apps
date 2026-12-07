@@ -55,6 +55,13 @@ export const canTakeMark = (bank: TwinPurchase) =>
   (bank.billRef ?? null) === null &&
   !isSettledByPerson(bank);
 
+/** A bank charge an emailed purchase may still be: unpaired, not one the person said is not it, and, for an email that paid a cost, able to take its mark. Amount, side and day are judged by the caller. */
+export const isOpenToEmail = (email: TwinPurchase, bank: TwinPurchase) =>
+  bank.source === 'link' &&
+  (bank.pairedWithId ?? null) === null &&
+  !(email.notSameAs ?? []).includes(bank.id) &&
+  (!isOnCost(email) || canTakeMark(bank));
+
 /** An emailed purchase still waiting for its bank. */
 export const isWaitingEmail = (
   purchase: Pick<OpenPurchase, 'source' | 'emailWaiting'>,
@@ -150,20 +157,24 @@ export function explainEmailMatch<T extends TwinPurchase>(
     return bank !== undefined && options.isLinkHistory(bank);
   };
   const side = getSideKey(email);
+  const heldByOthers = new Set(
+    [...twins.candidates]
+      .filter(([emailId]) => emailId !== email.id)
+      .flatMap(([, ids]) => ids),
+  );
   const closeId =
     purchases
       .filter((bank) => {
         const diff = Math.abs(bank.amountCents - email.amountCents);
         return (
-          bank.source === 'link' &&
+          isOpenToEmail(email, bank) &&
+          !heldByOthers.has(bank.id) &&
           diff > 0 &&
           (diff <= CLOSE_MAX_CENTS ||
             diff * 100 <= CLOSE_MAX_PERCENT * Math.abs(email.amountCents)) &&
           isSameSide(email, bank) &&
           bank.date >= from - DAY_MS &&
           bank.date <= to + DAY_MS &&
-          (bank.pairedWithId ?? null) === null &&
-          !(email.notSameAs ?? []).includes(bank.id) &&
           !options.isLinkHistory(bank)
         );
       })
@@ -283,8 +294,7 @@ export function findEmailTwins(purchases: readonly TwinPurchase[]): EmailTwins {
             bank.amountCents === email.amountCents &&
             isSameSide(email, bank) &&
             isWindowDay(email, bank) &&
-            !(email.notSameAs ?? []).includes(bank.id) &&
-            (!isOnCost(email) || canTakeMark(bank)),
+            isOpenToEmail(email, bank),
         )
         .map((bank) => bank.id),
     ]),

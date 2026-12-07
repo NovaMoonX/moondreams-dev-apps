@@ -2,7 +2,7 @@ const HIDDEN = '•••';
 const MAX_DEPTH = 20;
 const AMOUNT_KEY = /amount|balance|cents|limit|price|total|cost|fee/i;
 const NAME_KEY =
-  /name|merchant|description|memo|address|street|city|postal|zip|email|phone|note|title|website|url|logo|payee|payer|owner|holder|account_owner/i;
+  /name|merchant|description|memo|address|street|city|postal|zip|email|phone|note|title|website|url|logo|payee|payer|owner|holder|account_owner|by_order_of|reference|ppd|processor|check_number|region|country|store/i;
 const LOCATION_KEY = /^(lat|lon|lng|latitude|longitude)$/i;
 const JSON_PAIR =
   /"([^"\\]*)"\s*:\s*("(?:[^"\\]|\\.)*"|-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?)/g;
@@ -13,14 +13,21 @@ const isTruncatedJson = (value: object): value is { json: string } =>
   'json' in value &&
   typeof value.json === 'string';
 
-const hideInJsonText = (text: string) =>
-  text.replace(JSON_PAIR, (pair, key: string, raw: string) => {
-    const isString = raw.startsWith('"');
-    const isHidden = isString
-      ? NAME_KEY.test(key)
-      : AMOUNT_KEY.test(key) || LOCATION_KEY.test(key);
-    return isHidden ? `"${key}": "${HIDDEN}"` : pair;
-  });
+const UNTERMINATED_PAIR = /"([^"\\]*)"\s*:\s*"(?:[^"\\]|\\.)*\\?$/;
+
+/** Blanks the amounts and names in text that holds JSON pairs, including a last value cut off before its closing quote. */
+export const hideInJsonText = (text: string) =>
+  text
+    .replace(JSON_PAIR, (pair, key: string, raw: string) => {
+      const isString = raw.startsWith('"');
+      const isHidden = isString
+        ? NAME_KEY.test(key)
+        : AMOUNT_KEY.test(key) || LOCATION_KEY.test(key);
+      return isHidden ? `"${key}": "${HIDDEN}"` : pair;
+    })
+    .replace(UNTERMINATED_PAIR, (pair, key: string) =>
+      NAME_KEY.test(key) ? `"${key}": "${HIDDEN}` : pair,
+    );
 
 const hideScalar = (value: unknown, key: string) => {
   if (typeof value === 'number' && LOCATION_KEY.test(key)) return HIDDEN;

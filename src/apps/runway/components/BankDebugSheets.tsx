@@ -7,6 +7,7 @@ import DetailSheet from '@/components/DetailSheet';
 import DebugDetails from '@/components/DebugDetails';
 import BehindTheScenesRow from '@/components/debug/BehindTheScenesRow';
 import CopyReportButton from '@/components/debug/CopyReportButton';
+import HideDetailsToggle from '@/components/debug/HideDetailsToggle';
 import EventTrail, { type EventTrailItem } from '@/components/debug/EventTrail';
 import RawDataSheet from '@/components/debug/RawDataSheet';
 import WhyList, { type WhyListItem } from '@/components/debug/WhyList';
@@ -20,6 +21,7 @@ import type { CandidateVerdict } from '@apps/runway/engine/emailTwins';
 import { useBankSharing } from '@apps/runway/hooks/useBankSharing';
 import { useBankDebug } from '@apps/runway/hooks/useBankDebug';
 import { useEmailMatch } from '@apps/runway/hooks/useEmailMatch';
+import { useMaskedText } from '@apps/runway/hooks/useMaskedText';
 import { selectAllCards } from '@apps/runway/store/selectors/runwaySelectors';
 import { getCardOwnName } from '@apps/runway/utils/bankSharing';
 import { selectAllPurchases } from '@apps/runway/store/selectors/emailSelectors';
@@ -67,8 +69,9 @@ function BankDebugStatus({ isLoading, error }: BankDebugStatusProps) {
 }
 
 /** A bank charge's debug sheet: the bank's raw answer, what each sync did with it and a report to copy. */
-export function BankChargeDebug({ purchase }: { purchase: OpenPurchase }) {
+function BankChargeDebugBody({ purchase }: { purchase: OpenPurchase }) {
   const [isOpen, setIsOpen] = useState(false);
+  const [isHiding, setIsHiding] = useState(false);
   const [rawOpen, setRawOpen] = useState<'latest' | string | null>(null);
   const cards = useAppSelector(selectAllCards);
   const card = cards.find((entry) => entry.id === purchase.paidByCardId);
@@ -144,8 +147,10 @@ export function BankChargeDebug({ purchase }: { purchase: OpenPurchase }) {
               }))}
             />
           </ActionSection>
+          <HideDetailsToggle isHiding={isHiding} onHidingChange={setIsHiding} />
           <CopyReportButton
             title='Runway bank charge'
+            isHidingDetails={isHiding}
             sections={[
               {
                 heading: 'Purchase',
@@ -166,6 +171,8 @@ export function BankChargeDebug({ purchase }: { purchase: OpenPurchase }) {
         isOpen={rawOpen !== null}
         onClose={() => setRawOpen(null)}
         title={WORDS.rawTitle}
+        isHiding={isHiding}
+        onHidingChange={setIsHiding}
         value={
           rawOpen === 'latest'
             ? (latest?.raw ?? null)
@@ -182,10 +189,13 @@ const toVerdictText = (
   verdict: CandidateVerdict,
   candidate: { amountDiffCents: number; dayGap: number },
   isAccount: boolean,
+  mask: (text: string) => string,
 ) => {
   switch (verdict) {
     case 'amount':
-      return WORDS.amountOff(formatCents(Math.abs(candidate.amountDiffCents)));
+      return mask(
+        WORDS.amountOff(formatCents(Math.abs(candidate.amountDiffCents))),
+      );
     case 'window':
       return WORDS.daysOutside(Math.abs(candidate.dayGap));
     case 'side':
@@ -208,6 +218,8 @@ function EmailMatchDebugBody({ purchase }: { purchase: OpenPurchase }) {
   const [isOpen, setIsOpen] = useState(false);
   const match = useEmailMatch(purchase);
   const purchases = useAppSelector(selectAllPurchases);
+  const mask = useMaskedText();
+  const [isHiding, setIsHiding] = useState(false);
   if (match === null) return null;
 
   const byId = new Map(purchases.map((entry) => [entry.id, entry]));
@@ -217,19 +229,23 @@ function EmailMatchDebugBody({ purchase }: { purchase: OpenPurchase }) {
     const fits = candidate.verdicts.length === 0;
     return {
       id: candidate.purchaseId,
-      label: [
-        bank === undefined
-          ? candidate.purchaseId
-          : getPurchaseTitle(bank, () => ''),
-        bank === undefined ? null : formatCents(bank.amountCents),
-        bank === undefined ? null : formatDateShortUTC(bank.date),
-      ]
-        .filter((part) => part !== null)
-        .join(' · '),
+      label: mask(
+        [
+          bank === undefined
+            ? candidate.purchaseId
+            : getPurchaseTitle(bank, () => ''),
+          bank === undefined ? null : formatCents(bank.amountCents),
+          bank === undefined ? null : formatDateShortUTC(bank.date),
+        ]
+          .filter((part) => part !== null)
+          .join(' · '),
+      ),
       detail: fits
         ? null
         : candidate.verdicts
-            .map((verdict) => toVerdictText(verdict, candidate, isAccount))
+            .map((verdict) =>
+              toVerdictText(verdict, candidate, isAccount, mask),
+            )
             .join(' \u00b7 '),
       verdict: fits ? WORDS.fits : null,
       isChosen: fits && match.reason === 'matched',
@@ -268,8 +284,10 @@ function EmailMatchDebugBody({ purchase }: { purchase: OpenPurchase }) {
               formatDateShortUTC(match.window.to),
             )}
           />
+          <HideDetailsToggle isHiding={isHiding} onHidingChange={setIsHiding} />
           <CopyReportButton
             title='Runway emailed purchase'
+            isHidingDetails={isHiding}
             sections={[
               {
                 heading: 'Purchase',
@@ -313,8 +331,10 @@ const showTime = (at: number | null) =>
       });
 
 /** A linked card's or account's debug sheet: whether the bank shares it, every charge it sent with its raw answer, and each sync run. */
-export function BankDataDebug({ targetId, name, linkId }: BankDataDebugProps) {
+function BankDataDebugBody({ targetId, name, linkId }: BankDataDebugProps) {
   const [isOpen, setIsOpen] = useState(false);
+  const [isHiding, setIsHiding] = useState(false);
+  const mask = useMaskedText();
   const [isAllOpen, setIsAllOpen] = useState(false);
   const [rawId, setRawId] = useState<string | null>(null);
   const link = useLinkOf(linkId);
@@ -402,7 +422,7 @@ export function BankDataDebug({ targetId, name, linkId }: BankDataDebugProps) {
               items={events.map((event) => ({
                 id: event.id,
                 at: event.at,
-                title: describeBankCharge(event),
+                title: mask(describeBankCharge(event)),
                 tone: event.kind === 'removed' ? 'warning' : 'default',
                 onOpen: () => setRawId(event.id),
               }))}
@@ -424,8 +444,10 @@ export function BankDataDebug({ targetId, name, linkId }: BankDataDebugProps) {
           <ActionSection caption={WORDS.runsCaption}>
             <EventTrail emptyText={WORDS.runsEmpty} items={toRunItems(runs)} />
           </ActionSection>
+          <HideDetailsToggle isHiding={isHiding} onHidingChange={setIsHiding} />
           <CopyReportButton
-            title={`Runway bank data: ${name}`}
+            title='Runway bank data'
+            isHidingDetails={isHiding}
             sections={[
               { heading: 'Sharing', value: sharing },
               { heading: 'Link', value: { id: linkId } },
@@ -439,16 +461,32 @@ export function BankDataDebug({ targetId, name, linkId }: BankDataDebugProps) {
         isOpen={isAllOpen}
         onClose={() => setIsAllOpen(false)}
         title={WORDS.allJsonTitle}
+        isHiding={isHiding}
+        onHidingChange={setIsHiding}
         value={records}
       />
       <RawDataSheet
         isOpen={opened !== null}
         onClose={() => setRawId(null)}
         title={WORDS.rawTitle}
+        isHiding={isHiding}
+        onHidingChange={setIsHiding}
         value={opened === null ? null : toEventRecord(opened)}
       />
     </>
   );
+}
+
+/** A bank charge's debug row and sheet, drawn only for debug viewers. */
+export function BankChargeDebug({ purchase }: { purchase: OpenPurchase }) {
+  const canSee = useCanSeeDebugDetails();
+  return canSee ? <BankChargeDebugBody purchase={purchase} /> : null;
+}
+
+/** A card's or account's debug row and sheet, drawn only for debug viewers. */
+export function BankDataDebug(props: BankDataDebugProps) {
+  const canSee = useCanSeeDebugDetails();
+  return canSee ? <BankDataDebugBody {...props} /> : null;
 }
 
 export function EmailMatchDebug({ purchase }: { purchase: OpenPurchase }) {

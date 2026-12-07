@@ -1138,6 +1138,33 @@ import type { OpenPurchase, StoreEmail } from '../../src/apps/runway/types.ts';
     'a stopped card is told first, since sharing it again is the fix',
   );
 
+  assert.equal(
+    explain([
+      closeEmail,
+      make('amt', 'link', 1_480, 1),
+      make('e2', 'email', 1_480, 0),
+    ]).reason,
+    'noCharge',
+    'a charge another email clearly is is not offered',
+  );
+  const onCostEmail = {
+    ...closeEmail,
+    costRef: { itemId: 'h', paymentId: 'p' },
+  } as unknown as OpenPurchase;
+  assert.equal(
+    explain([
+      onCostEmail,
+      make('pend', 'link', 1_480, 1, { status: 'pending' }),
+    ]).reason,
+    'noCharge',
+    'a charge that cannot take the mark is not offered to an email on a cost',
+  );
+  assert.equal(
+    explain([onCostEmail, make('ok', 'link', 1_480, 1)]).reason,
+    'close',
+    'a charge that can take the mark is',
+  );
+
   const costRef = {
     itemId: 'h',
     paymentId: 'p',

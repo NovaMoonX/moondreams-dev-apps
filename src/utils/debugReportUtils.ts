@@ -1,4 +1,4 @@
-import { hideAmountsAndNames } from '@/utils/hideDetailsUtils';
+import { hideAmountsAndNames, hideInJsonText } from '@/utils/hideDetailsUtils';
 
 export interface ReportSection {
   heading: string;
@@ -37,7 +37,11 @@ export function buildReport({
     `Time: ${now.toISOString()}`,
   ].join('\n');
   const body = sections.map(({ heading, value }) => {
-    const shown = isHidingDetails ? hideAmountsAndNames(value) : value;
+    const shown = !isHidingDetails
+      ? value
+      : typeof value === 'string'
+        ? hideInJsonText(value)
+        : hideAmountsAndNames(value);
     return `## ${heading}\n${toText(shown)}`;
   });
   return [head, ...body].join('\n\n');

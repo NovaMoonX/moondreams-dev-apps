@@ -58,7 +58,7 @@ function AccountRow({ account, unassignedCents, onOpen }: AccountRowProps) {
       }
       isPrivate={hasBalance}
       isFigureMuted={!hasBalance}
-      ariaLabel={`${account.name}. Open`}
+      ariaLabel={`${account.name}${isNotShared ? `. ${LINK_WORDS.notSharedShort}` : ''}. Open`}
       onOpen={onOpen}
     />
   );

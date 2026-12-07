@@ -33,6 +33,7 @@ import { useAuth } from '@/hooks/useAuth';
 import { useMergeWithUndo } from '@apps/runway/hooks/useBankMatch';
 import { getPurchaseTitle } from '@apps/runway/utils/purchaseText';
 import { useEmailMatch } from '@apps/runway/hooks/useEmailMatch';
+import { useMaskedText } from '@apps/runway/hooks/useMaskedText';
 import { useReconnectLink } from '@apps/runway/hooks/useReconnectLink';
 import { LINK_WORDS } from '@apps/runway/constants';
 import { selectNotSharedSides } from '@apps/runway/store/selectors/bankSharingSelectors';
@@ -58,6 +59,7 @@ const useIsAddedByPerson = (purchase: OpenPurchase) => {
 /** Why an emailed purchase still waits, in the person's words, when its bank charge has not arrived and none is clearly it; null otherwise. */
 function useMatchReason(purchase: OpenPurchase) {
   const match = useEmailMatch(purchase);
+  const mask = useMaskedText();
   if (match === null) return null;
   const bank = match.bankName || LINK_WORDS.yourBank;
   const side = match.sideName;
@@ -80,10 +82,12 @@ function useMatchReason(purchase: OpenPurchase) {
   if (match.reason === 'close' && match.closeCharge !== null) {
     return {
       kind: 'close' as const,
-      text: EMAIL_WORDS.closeReason(
-        getPurchaseTitle(match.closeCharge, () => ''),
-        formatCents(match.closeCharge.amountCents),
-        formatDateOrdinalUTC(match.closeCharge.date),
+      text: mask(
+        EMAIL_WORDS.closeReason(
+          getPurchaseTitle(match.closeCharge, () => ''),
+          formatCents(match.closeCharge.amountCents),
+          formatDateOrdinalUTC(match.closeCharge.date),
+        ),
       ),
       charge: match.closeCharge,
       linkId: null,
@@ -93,11 +97,13 @@ function useMatchReason(purchase: OpenPurchase) {
   if (match.reason === 'noCharge') {
     return {
       kind: 'noCharge' as const,
-      text: EMAIL_WORDS.noChargeReason(
-        formatCents(purchase.amountCents),
-        side,
-        formatDateShortUTC(match.window.from),
-        formatDateShortUTC(match.window.to),
+      text: mask(
+        EMAIL_WORDS.noChargeReason(
+          formatCents(purchase.amountCents),
+          side,
+          formatDateShortUTC(match.window.from),
+          formatDateShortUTC(match.window.to),
+        ),
       ),
       linkId: null,
       bank,

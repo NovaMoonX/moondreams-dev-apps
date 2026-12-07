@@ -122,7 +122,7 @@ function CardRow({
       detail={parts.join(' ·\u00a0')}
       detailNote={isNotShared ? LINK_WORDS.notSharedShort : null}
       figure={formatCents(Math.max(0, reserveCents - pendingCents))}
-      ariaLabel={`${name}. Open`}
+      ariaLabel={`${name}${isNotShared ? `. ${LINK_WORDS.notSharedShort}` : ''}. Open`}
       onOpen={onOpen}
     />
   );
