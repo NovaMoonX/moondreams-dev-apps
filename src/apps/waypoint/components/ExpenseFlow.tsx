@@ -47,6 +47,7 @@ import MoneyInput from '@/components/MoneyInput';
 import Pill from '@/components/Pill';
 import QuestionFlow from '@/components/QuestionFlow';
 import RevealChip from '@/components/RevealChip';
+import HelpTip from '@/components/HelpTip';
 import SummaryRow from '@/components/SummaryRow';
 import AddFieldChips, {
   RemovableField,
@@ -70,6 +71,7 @@ import PriceQuestion, {
   AmountEntry,
   BasisCards,
   BasisPill,
+  KindPill,
   KindPills,
 } from '@apps/waypoint/components/PriceQuestion';
 import { PayerPills } from '@apps/waypoint/components/PayerChip';
@@ -999,6 +1001,7 @@ function ExpenseFlow({
   const priceSummary = getPriceSummary({
     price,
     headcount: sharesPrice ? headcount : 1,
+    customSplit,
   });
 
   const steps: QuestionStep[] = [
@@ -1193,12 +1196,18 @@ function ExpenseFlow({
       render: () => (
         <div className='space-y-4'>
           {privateLine}
-          {sharesPrice && (
-            <BasisPill
-              basis={price.basis}
-              onChange={() => questions.reopen('priced')}
+          <div className='flex flex-wrap gap-2'>
+            {sharesPrice && (
+              <BasisPill
+                basis={price.basis}
+                onChange={() => questions.reopen('priced')}
+              />
+            )}
+            <KindPill
+              mode={price.mode}
+              onChange={() => questions.reopen('know')}
             />
-          )}
+          </div>
           <AmountEntry
             price={price}
             onChange={setPrice}
@@ -1207,11 +1216,6 @@ function ExpenseFlow({
             names={pickedNames}
             customSplit={customSplit}
             autoFocus
-            onSwitchKind={() => {
-              isModeAutoSet.current = false;
-              hasChosenMode.current = true;
-              setPrice({ mode: price.mode === 'amount' ? 'range' : 'amount' });
-            }}
           />
         </div>
       ),
@@ -1245,15 +1249,18 @@ function ExpenseFlow({
             }}
           />
           {data.paid === 'OTHER' && (
-            <PayerPills
-              label='Who paid'
-              members={payerMembers}
-              value={data.payer}
-              onPick={(payer) => {
-                set({ payer });
-                if (price.mode === 'amount') moveOn();
-              }}
-            />
+            <div className='space-y-1.5'>
+              <Label className='text-muted-foreground text-sm'>Who paid?</Label>
+              <PayerPills
+                label='Who paid'
+                members={payerMembers.filter((member) => !member.isYou)}
+                value={data.payer}
+                onPick={(payer) => {
+                  set({ payer });
+                  if (price.mode === 'amount') moveOn();
+                }}
+              />
+            </div>
           )}
           {needsCameTo && (
             <div className='space-y-1.5'>
@@ -1290,12 +1297,7 @@ function ExpenseFlow({
   const askedSteps = steps.filter(
     (step) => !(step.isPreAnswered === true && step.isAnswered),
   );
-  const lastAskedId = askedSteps[askedSteps.length - 1]?.id ?? null;
-  const goBack =
-    questions.back ??
-    (questions.hasReviewed && questions.reopenedId === null && lastAskedId
-      ? () => questions.reopen(lastAskedId)
-      : null);
+  const goBack = questions.back;
   useBackStep(isOpen && !isEditing && goBack !== null, () => goBack?.());
   const stepTotal = askedSteps.length + 1;
   const stepNumber = questions.hasReviewed
@@ -1370,7 +1372,12 @@ function ExpenseFlow({
           </h3>
           <div className='space-y-2'>
             {answered
-              .filter((step) => step.id !== 'priced' && step.id !== 'know')
+              .filter(
+                (step) =>
+                  step.id !== 'priced' &&
+                  step.id !== 'know' &&
+                  !(step.id === 'for' && !isLinked),
+              )
               .map((step) => (
                 <SummaryRow
                   key={step.id}
@@ -1617,7 +1624,9 @@ function ExpenseFlow({
     <FormSheet
       isOpen={isOpen}
       onClose={() => void requestClose()}
-      title={isPrivate ? 'Personal expense' : 'Expense'}
+      title={
+        isPrivate ? 'Personal expense' : isEditing ? 'Edit expense' : 'Expense'
+      }
     >
       <div
         className={join(
@@ -1642,8 +1651,16 @@ function ExpenseFlow({
               {titleField}
               {categoryField}
               <SummaryRow
-                label='Who it’s for'
-                detail='To change who shares it, use Edit split on the expense.'
+                label={
+                  <span className='inline-flex items-center gap-1'>
+                    Who it’s for
+                    <HelpTip title='Who it’s for'>
+                      <p>
+                        To change who shares it, use Edit split on the expense.
+                      </p>
+                    </HelpTip>
+                  </span>
+                }
               >
                 {audience === 'EVERYONE'
                   ? `Everyone · ${memberIds.length}`

@@ -16,7 +16,7 @@ import {
 interface SharedPrice {
   sharesPrice: boolean;
   headcount: number;
-  /** Those picked, named in the examples and the sum; empty for everyone. */
+  /** The people picked, named in the sum when there are few; empty for everyone. */
   names: string[];
 }
 
@@ -34,6 +34,7 @@ interface BasisCardsProps extends Pick<SharedPrice, 'headcount' | 'names'> {
   isStacked?: boolean;
 }
 
+/** "One price for all of us" or "A price for each person", as two cards that each show what they mean; nothing is chosen for the person. */
 export function BasisCards({
   value,
   onPick,
@@ -129,11 +130,23 @@ export function BasisPill({
     return null;
   }
   return (
-    <div>
-      <Pill isSelected={false} isThin onClick={onChange}>
-        {`${basis === 'each' ? 'Each person pays' : 'One price for all'} · Change`}
-      </Pill>
-    </div>
+    <Pill isSelected={false} isThin onClick={onChange}>
+      {`${basis === 'each' ? 'Each person pays' : 'One price for all'} · Change`}
+    </Pill>
+  );
+}
+
+export function KindPill({
+  mode,
+  onChange,
+}: {
+  mode: PriceDraft['mode'];
+  onChange: () => void;
+}) {
+  return (
+    <Pill isSelected={false} isThin onClick={onChange}>
+      {`${mode === 'amount' ? 'Exact amount' : 'Roughly'} · Change`}
+    </Pill>
   );
 }
 
@@ -142,7 +155,6 @@ interface AmountEntryProps extends SharedPrice {
   onChange: (patch: Partial<PriceDraft>) => void;
   customSplit: 'kept' | 'reset' | null;
   autoFocus?: boolean;
-  onSwitchKind?: () => void;
 }
 
 export function AmountEntry({
@@ -153,7 +165,6 @@ export function AmountEntry({
   names,
   customSplit,
   autoFocus = false,
-  onSwitchKind,
 }: AmountEntryProps) {
   const label = !sharesPrice
     ? 'Amount'
@@ -180,11 +191,6 @@ export function AmountEntry({
           highValue={price.max}
           onHighChange={(max) => onChange({ max })}
           rangeLabels={{ low: 'From', high: 'To' }}
-          onRangeToggle={onSwitchKind}
-          rangeToggleLabels={{
-            toRange: 'I only know roughly',
-            toExact: 'I know the exact amount',
-          }}
           errorMessage={
             isInvalidRange ? 'This can’t be below the lowest.' : undefined
           }
@@ -207,6 +213,7 @@ interface PriceQuestionProps extends SharedPrice, AmountEntryProps {
   isFood: boolean;
 }
 
+/** Every part of the price on one screen, for editing: how it is priced, whether it is exact, and the amount. */
 function PriceQuestion(props: PriceQuestionProps) {
   const { price, onChange, sharesPrice, isFood, headcount, names } = props;
   return (

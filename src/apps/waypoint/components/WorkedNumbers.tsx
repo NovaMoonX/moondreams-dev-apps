@@ -10,6 +10,7 @@ interface WorkedNumbersProps {
   customSplit: 'kept' | 'reset' | null;
 }
 
+/** The sum behind a shared price as rows at body size, so a price typed on the wrong basis shows before it is saved. */
 function WorkedNumbers({
   price,
   headcount,

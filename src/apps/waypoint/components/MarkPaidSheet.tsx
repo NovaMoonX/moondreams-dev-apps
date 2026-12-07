@@ -19,6 +19,7 @@ import {
 } from '@apps/waypoint/utils/expensePrice';
 import {
   getEarlyPayments,
+  getMemberShareRange,
   getSplitMemberIds,
 } from '@apps/waypoint/utils/splitCalculators';
 
@@ -41,6 +42,7 @@ interface MarkPaidSheetProps {
   onClose: () => void;
 }
 
+/** Asks who paid an expense that is still expected, and the final amount when it was a range or its day passed. */
 function MarkPaidSheet({
   isOpen,
   trip,
@@ -108,16 +110,29 @@ function MarkPaidSheet({
   };
   const owesLine = getOwesLine();
   const getEarlyLine = ([uid, payment]: (typeof earlyPayers)[number]) => {
+    if (expense === null) return '';
     const sender = memberName(uid);
     const recipient = memberName(payment.toUid);
     const amount = formatMoney(payment.amount);
     const sent = `${sender} already sent ${recipient} ${amount} for this.`;
-    if (payment.toUid === payer) {
-      return `${sent} It counts toward ${sender}’s share.`;
+    if (payment.toUid !== payer) {
+      return `${sent} ${recipient} still owes ${sender} ${amount} back.`;
     }
-    return payer === EACH_OWN
-      ? `${sent} ${sender} still owes ${recipient} ${amount} back.`
-      : `${sent} Since ${recipient} didn’t pay, ${sender} still owes ${recipient} ${amount} back.`;
+    const share =
+      getMemberShareRange(
+        {
+          ...expense,
+          status: 'PAID',
+          payerUid: payer,
+          amount: knownAmount ?? expense.amount,
+        },
+        memberIds,
+        uid,
+      )?.max ?? 0;
+    const excess = payment.amount - share;
+    return excess > 0.005
+      ? `${sent} It counts toward ${sender}’s share. ${recipient} owes ${sender} ${formatMoney(excess)} back.`
+      : `${sent} It counts toward ${sender}’s share.`;
   };
   const isSplitReset =
     isClosed &&
@@ -157,7 +172,7 @@ function MarkPaidSheet({
       onClose={onClose}
       title={expense ? `Who paid for ${expense.title}?` : 'Who paid?'}
     >
-      <div className='space-y-5 pb-4'>
+      <div className='scroll-cue space-y-5 pb-4 max-sm:max-h-[calc(100dvh-17rem)] max-sm:overflow-y-auto'>
         <p className='text-muted-foreground text-sm'>
           {metaParts.filter(Boolean).join(' · ')}
           {isClosed &&

@@ -1,5 +1,6 @@
 export type PriceBasis = 'total' | 'each';
 
+/** What the person typed for a price; `basis` stays `null` until a shared expense has been asked. */
 export interface PriceDraft {
   mode: 'amount' | 'range';
   basis: PriceBasis | null;
@@ -55,10 +56,20 @@ export interface WorkedLines {
   summary: string;
 }
 
-const joinNames = (names: string[]) =>
-  names.length > 0 && names.length <= 3
-    ? ` · ${names.map((name) => name.trim().split(/\s+/)[0] ?? name).join(', ')}`
-    : '';
+const getFirstName = (name: string) => name.trim().split(/\s+/)[0] ?? name;
+
+const joinNames = (names: string[]) => {
+  const firsts = names.map((name) => getFirstName(name).toLowerCase());
+  const shown = names.map((name, index) =>
+    firsts.filter((first) => first === firsts[index]).length > 1
+      ? name.trim()
+      : getFirstName(name),
+  );
+  return names.length > 0 && names.length <= 3 ? ` · ${shown.join(', ')}` : '';
+};
+
+/** A figure and its word stay on one line when a summary wraps. */
+const NBSP = '\u00a0';
 
 export function getWorkedLines({
   price,
@@ -75,36 +86,36 @@ export function getWorkedLines({
   if (reading === null || headcount <= 1 || price.basis === null) {
     return null;
   }
+  const people = `${headcount} people`;
+  const show = (scale: number) =>
+    reading.kind === 'exact'
+      ? formatMoney(reading.value * scale)
+      : formatMoneyRange(reading.min * scale, reading.max * scale);
   if (customSplit === 'kept') {
     return {
       lines: ['Shared with amounts you set'],
       result: null,
       note: null,
-      summary: 'Shared with amounts you set',
+      summary: `${show(1)}${NBSP}${price.basis}`,
     };
   }
   const note =
     customSplit === 'reset'
       ? 'Your custom split starts over as an even one.'
       : null;
-  const people = `${headcount} people`;
-  const show = (scale: number) =>
-    reading.kind === 'exact'
-      ? formatMoney(reading.value * scale)
-      : formatMoneyRange(reading.min * scale, reading.max * scale);
   if (price.basis === 'total') {
     return {
       lines: [`${show(1)} total`, `÷ ${people}`],
       result: `= ${show(1 / headcount)} each`,
       note,
-      summary: `${show(1 / headcount)} each · ${show(1)} total`,
+      summary: `${show(1 / headcount)}${NBSP}each · ${show(1)}${NBSP}total`,
     };
   }
   return {
     lines: [`${show(1)} each`, `× ${people}${joinNames(names)}`],
     result: `= ${show(headcount)} total`,
     note,
-    summary: `${show(1)} each · ${show(headcount)} total`,
+    summary: `${show(1)}${NBSP}each · ${show(headcount)}${NBSP}total`,
   };
 }
 
@@ -112,9 +123,11 @@ export function getWorkedLines({
 export function getPriceSummary({
   price,
   headcount,
+  customSplit,
 }: {
   price: PriceDraft;
   headcount: number;
+  customSplit: 'kept' | 'reset' | null;
 }): string {
   const reading = readPrice(price);
   if (reading === null) {
@@ -124,7 +137,7 @@ export function getPriceSummary({
     price,
     headcount,
     names: [],
-    customSplit: null,
+    customSplit,
   });
   if (worked !== null) {
     return worked.summary;

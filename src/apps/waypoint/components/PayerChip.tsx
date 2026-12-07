@@ -131,7 +131,7 @@ export function PayerPills({
         ...(pickedElsewhere ? [toOption(pickedElsewhere)] : []),
         {
           value: SOMEONE_ELSE,
-          label: 'Someone else',
+          label: 'More people',
           icon: <Search className='h-4 w-4' aria-hidden='true' />,
         },
       ]
