@@ -76,9 +76,11 @@ import {
 } from '@apps/pinch/utils/mealFormat';
 import { getPlannedMealCost } from '@apps/pinch/utils/mealMath';
 import { withWholeCalories } from '@apps/pinch/utils/stats';
+import { NutritionCaption } from '@apps/pinch/components/shared/NutritionGapIcon';
 import {
   getPlannedMealNutrition,
   hasShownValue,
+  getNutritionGaps,
 } from '@apps/pinch/utils/nutritionMath';
 
 interface MoreRow {
@@ -569,9 +571,11 @@ function PlannedMealView({
           />
           {hasShownValue(nutrition.values, show) && (
             <div className='space-y-1.5'>
-              <p className='text-muted-foreground text-xs font-medium'>
-                For the plate
-              </p>
+              <NutritionCaption
+                label='For the plate'
+                isPartial={getNutritionGaps(nutrition.missing, show).length > 0}
+                className='font-medium'
+              />
               <MacroStats
                 variant='tiles'
                 values={withWholeCalories(nutrition.values)}

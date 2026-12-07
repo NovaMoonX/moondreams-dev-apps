@@ -6,6 +6,7 @@ import { Button } from '@moondreamsdev/dreamer-ui/components';
 import { Loader2 } from 'lucide-react';
 
 import BackLink from '@/components/BackLink';
+import CantFindItButton from '@/components/CantFindItButton';
 import DebugDetails from '@/components/DebugDetails';
 import SearchInput from '@/components/SearchInput';
 import { DEBOUNCE_MS, useDebouncedValue } from '@/hooks/useDebounce';
@@ -53,65 +54,64 @@ function UsdaFoodPicker({ name, onPick, onOwn, onBack }: UsdaFoodPickerProps) {
         placeholder='Search USDA foods'
         autoFocus={false}
       />
-      {isFetching && (
-        <p className='text-muted-foreground flex items-center gap-2 text-sm'>
-          <Loader2
-            className='size-4 motion-safe:animate-spin'
-            aria-hidden='true'
+      <div className='scroll-cue h-72 space-y-3 overflow-y-auto overscroll-contain max-sm:h-60'>
+        {isFetching && (
+          <p className='text-muted-foreground flex items-center gap-2 text-sm'>
+            <Loader2
+              className='size-4 motion-safe:animate-spin'
+              aria-hidden='true'
+            />
+            Searching USDA foods
+          </p>
+        )}
+        {isError && (
+          <p className='text-muted-foreground text-sm'>
+            Couldn't reach the USDA list just now. You can still type the
+            numbers in yourself.
+          </p>
+        )}
+        {isError && error && (
+          <DebugDetails
+            message={`${error.name}: ${error.message}`}
+            facts={[`Online: ${navigator.onLine ? 'yes' : 'no'}`]}
+            trace={error.stack ? { label: 'Stack', text: error.stack } : null}
           />
-          Searching USDA foods
-        </p>
-      )}
-      {isError && (
-        <p className='text-muted-foreground text-sm'>
-          Couldn't reach the USDA list just now. You can still type the numbers
-          in yourself.
-        </p>
-      )}
-      {isError && error && (
-        <DebugDetails
-          message={`${error.name}: ${error.message}`}
-          facts={[`Online: ${navigator.onLine ? 'yes' : 'no'}`]}
-          trace={error.stack ? { label: 'Stack', text: error.stack } : null}
-        />
-      )}
-      {!isFetching && !isError && isSearching && results.length === 0 && (
-        <p className='text-muted-foreground text-sm'>
-          No match. Try a simpler word, or type the numbers in yourself.
-        </p>
-      )}
-      {results.length > 0 && (
-        <ul className='divide-border divide-y'>
-          {results.map((match) => (
-            <li key={match.fdcId}>
-              <Button
-                type='button'
-                variant='tertiary'
-                className='h-auto min-h-12 w-full justify-start px-0! py-2 text-left'
-                onClick={() => onPick(match)}
-              >
-                <span className='min-w-0'>
-                  <span className='block font-medium wrap-break-word whitespace-normal'>
-                    {match.description}
+        )}
+        {!isFetching && !isError && isSearching && results.length === 0 && (
+          <p className='text-muted-foreground text-sm'>
+            No match. Try a simpler word, or type the numbers in yourself.
+          </p>
+        )}
+        {results.length > 0 && (
+          <ul className='divide-border divide-y'>
+            {results.map((match) => (
+              <li key={match.fdcId}>
+                <Button
+                  type='button'
+                  variant='tertiary'
+                  className='h-auto min-h-12 w-full justify-start px-0! py-2 text-left'
+                  onClick={() => onPick(match)}
+                >
+                  <span className='min-w-0 flex-1'>
+                    <span className='block font-medium wrap-break-word whitespace-normal'>
+                      {match.description}
+                    </span>
+                    <span className='text-muted-foreground block text-xs font-normal'>
+                      {describeFood(match)} per 100 g
+                    </span>
                   </span>
-                  <span className='text-muted-foreground block text-xs font-normal'>
-                    {describeFood(match)} per 100 g
-                  </span>
-                </span>
-              </Button>
-            </li>
-          ))}
-        </ul>
-      )}
-      <p className='text-muted-foreground text-xs'>USDA FoodData Central</p>
-      <Button
-        type='button'
-        variant='secondary'
-        className='w-full'
-        onClick={onOwn}
-      >
-        Type it in myself
-      </Button>
+                </Button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+      <CantFindItButton onClick={onOwn}>
+        Not the right food? Type it in myself
+      </CantFindItButton>
+      <p className='text-muted-foreground text-center text-xs'>
+        From USDA FoodData Central
+      </p>
     </div>
   );
 }

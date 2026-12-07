@@ -405,9 +405,8 @@ function KitchenScreen({ uid, openIngredientId }: KitchenScreenProps) {
       {offeredGaps.length > 0 && isAnyMetricOn && (
         <FeatureOffer
           title='Fill in nutrition from USDA'
-          body={`${offeredGaps.length === 1 ? 'One of your ingredients has' : `${offeredGaps.length} of your ingredients have`} no nutrition yet. We can look them up in the USDA's food table for you to check.`}
-          scope='Nothing changes until you save each one.'
-          actionLabel='Look them up'
+          body={`${offeredGaps.length === 1 ? '1 ingredient has' : `${offeredGaps.length} ingredients have`} no nutrition yet. We'll find ${offeredGaps.length === 1 ? 'it' : 'them'} in USDA's food table, and nothing changes until you save.`}
+          actionLabel='Fill in nutrition'
           laterLabel='Not now'
           onAction={() => setOverlay({ kind: 'fillIn', gaps: offeredGaps })}
           onLater={() => setIsOfferFolded(true)}

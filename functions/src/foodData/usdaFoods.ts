@@ -98,15 +98,30 @@ const wordWeight = (word: string, words: string[]) => {
   return word.length >= 4 && words.some((candidate) => candidate.startsWith(word)) ? 0.5 : 0;
 };
 
-const score = (query: string[], entry: IndexedFood) => {
-  const matched = query.reduce((sum, word) => sum + wordWeight(word, entry.words), 0);
-  if (matched === 0) return 0;
-  const inHead = query.reduce((sum, word) => sum + wordWeight(word, entry.head), 0);
-  const coverage = matched / query.length;
+let wordCounts: Map<string, number> | null = null;
+
+const getRarity = (word: string) => {
+  if (wordCounts === null) {
+    wordCounts = getIndex().reduce((counts, { words }) => {
+      new Set(words).forEach((each) => counts.set(each, (counts.get(each) ?? 0) + 1));
+      return counts;
+    }, new Map<string, number>());
+  }
+  return Math.log((getIndex().length + 1) / ((wordCounts.get(word) ?? 0) + 1));
+};
+
+const score = (query: string[], rarity: number[], entry: IndexedFood) => {
+  const total = rarity.reduce((sum, each) => sum + each, 0) || 1;
+  const weigh = (words: string[]) =>
+    query.reduce((sum, word, index) => sum + wordWeight(word, words) * rarity[index], 0) / total;
+  const coverage = weigh(entry.words);
+  if (coverage === 0) return 0;
+  const inHead = weigh(entry.head);
+  const matched = query.filter((word) => wordWeight(word, entry.words) > 0).length;
   const extra = Math.max(0, entry.words.length - matched);
   return (
     coverage * 10 +
-    inHead * 3 +
+    inHead * 4 +
     (entry.food.isFoundation ? 1 : 0) +
     (entry.words.includes('raw') ? 0.5 : 0) -
     (entry.isBrand ? 4 : 0) -
@@ -114,12 +129,13 @@ const score = (query: string[], entry: IndexedFood) => {
   );
 };
 
-/** The closest foods to a name or search, best first: each word of the query counts, a word naming the food (before the first comma) counts more, and brand-name rows and long descriptions rank lower. */
+/** The closest foods to a name or search, best first: each word of the query counts by how rare it is in the table (\"paprika\" over \"sweet\"), a word naming the food (before the first comma) counts more, and brand-name rows and long descriptions rank lower. */
 export const searchUsdaFoods = (text: string, limit = 12): UsdaFood[] => {
   const query = toFoodWords(text);
   if (query.length === 0) return [];
+  const rarity = query.map(getRarity);
   return getIndex()
-    .map((entry) => ({ entry, value: score(query, entry) }))
+    .map((entry) => ({ entry, value: score(query, rarity, entry) }))
     .filter(({ value }) => value > 0)
     .sort((a, b) => b.value - a.value)
     .slice(0, limit)

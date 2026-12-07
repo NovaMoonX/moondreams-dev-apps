@@ -108,7 +108,7 @@ function MealRow({
             {detail}
           </span>
           {nutrition && hasShownValue(nutrition.values, show) && (
-            <span className='mt-0.5 flex items-center gap-1.5'>
+            <span className='mt-0.5 flex items-end gap-1.5'>
               <MacroStats
                 values={nutrition.values}
                 show={show}
