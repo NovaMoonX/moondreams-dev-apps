@@ -157,13 +157,13 @@ const getPicked = (files: readonly File[]) => {
     return {
       name: first.name,
       size,
-      emoji: first.type === 'application/pdf' ? '📄' : '🖼️',
+      mark: first.type === 'application/pdf' ? '📄' : '🖼️',
     };
   }
   return {
     name: `${files.length} files, read as one recipe`,
     size,
-    emoji: '🗂️',
+    mark: '🗂️',
   };
 };
 

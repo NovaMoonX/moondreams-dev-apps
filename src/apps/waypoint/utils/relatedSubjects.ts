@@ -8,12 +8,13 @@ import type {
   TimelineEvent,
   TripSpace,
 } from '@apps/waypoint/types';
-import { BOOKING_TRACKED_EVENT_TYPES, EVENT_TYPE_EMOJIS, TODO_TRACKED_EVENT_TYPES, STAY_TYPE_EMOJIS, TRANSIT_TYPE_EMOJIS } from '@apps/waypoint/constants';
+import { BOOKING_TRACKED_EVENT_TYPES, TODO_TRACKED_EVENT_TYPES } from '@apps/waypoint/constants';
+import { toMark, type MarkRef } from '@apps/waypoint/marks';
 import { getEventTime, getStayTime } from '@apps/waypoint/utils/tripTime';
 
 export interface RelatedSubject {
   link: ExpenseLink;
-  emoji: string;
+  mark: MarkRef;
   title: string;
   dayIndex: number | null;
   time: string | null;
@@ -37,11 +38,11 @@ const EVENT_EXPENSE_CATEGORIES: Record<EventType, ExpenseCategory | null> = {
   OTHER: 'OTHER',
 };
 
-function getEventEmoji(event: TimelineEvent): string {
+function getEventMark(event: TimelineEvent): MarkRef {
   const details = event.eventDetails;
   return event.eventType === 'TRAVEL' && details && 'transitType' in details
-    ? TRANSIT_TYPE_EMOJIS[details.transitType]
-    : EVENT_TYPE_EMOJIS[event.eventType];
+    ? toMark('transit', details.transitType)
+    : toMark('eventType', event.eventType);
 }
 
 export function getEventSubject(trip: TripSpace, event: TimelineEvent): RelatedSubject {
@@ -49,7 +50,7 @@ export function getEventSubject(trip: TripSpace, event: TimelineEvent): RelatedS
   const hasStarted = startMs !== null && Date.now() >= startMs;
   return {
     link: { kind: 'EVENT', id: event.id },
-    emoji: getEventEmoji(event),
+    mark: getEventMark(event),
     title: event.title,
     dayIndex,
     time: startTime,
@@ -65,7 +66,7 @@ export function getEventSubject(trip: TripSpace, event: TimelineEvent): RelatedS
 export function getStaySubject(trip: TripSpace, stay: Stay): RelatedSubject {
   return {
     link: { kind: 'STAY', id: stay.id },
-    emoji: STAY_TYPE_EMOJIS[stay.stayType],
+    mark: toMark('stay', stay.stayType),
     title: stay.name,
     dayIndex: getStayTime(trip, stay).checkIn.dayIndex,
     time: getStayTime(trip, stay).checkIn.time,
@@ -81,7 +82,7 @@ export function getStaySubject(trip: TripSpace, stay: Stay): RelatedSubject {
 export function getRentalSubject(rental: Rental): RelatedSubject {
   return {
     link: { kind: 'RENTAL', id: rental.id },
-    emoji: '🚗',
+    mark: toMark('misc', 'CAR'),
     title: rental.name,
     dayIndex: rental.pickupDayIndex,
     time: rental.pickupTime,

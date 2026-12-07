@@ -1,18 +1,16 @@
 import {
   EVENT_TYPE_BADGE_CLASSES,
-  EVENT_TYPE_EMOJIS,
   EVENT_TYPE_LABELS,
   MEAL_TYPE_BADGE_CLASSES,
-  MEAL_TYPE_EMOJIS,
   MEAL_TYPE_LABELS,
   TRANSIT_TYPE_BADGE_CLASSES,
-  TRANSIT_TYPE_EMOJIS,
   TRANSIT_TYPE_LABELS,
 } from '@apps/waypoint/constants';
+import { toMark, type MarkRef } from '@apps/waypoint/marks';
 import type { TimelineEvent } from '@apps/waypoint/types';
 
 export interface EventBadge {
-  emoji: string;
+  mark: MarkRef;
   label: string;
   className: string;
 }
@@ -26,7 +24,7 @@ export function getEventBadge({ eventType, eventDetails, customTypeLabel }: Badg
     const { transitType } = eventDetails;
     if (TRANSIT_TYPE_LABELS[transitType]) {
       return {
-        emoji: TRANSIT_TYPE_EMOJIS[transitType],
+        mark: toMark('transit', transitType),
         label: TRANSIT_TYPE_LABELS[transitType],
         className: TRANSIT_TYPE_BADGE_CLASSES[transitType],
       };
@@ -36,14 +34,14 @@ export function getEventBadge({ eventType, eventDetails, customTypeLabel }: Badg
     const { mealType } = eventDetails;
     if (MEAL_TYPE_LABELS[mealType]) {
       return {
-        emoji: MEAL_TYPE_EMOJIS[mealType],
+        mark: toMark('meal', mealType),
         label: MEAL_TYPE_LABELS[mealType],
         className: MEAL_TYPE_BADGE_CLASSES[mealType],
       };
     }
   }
   return {
-    emoji: EVENT_TYPE_EMOJIS[eventType],
+    mark: toMark('eventType', eventType),
     label: (eventType === 'OTHER' && customTypeLabel?.trim()) || EVENT_TYPE_LABELS[eventType],
     className: EVENT_TYPE_BADGE_CLASSES[eventType],
   };

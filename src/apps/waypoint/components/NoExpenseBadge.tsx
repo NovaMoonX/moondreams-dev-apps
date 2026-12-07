@@ -4,6 +4,8 @@ import { join } from '@moondreamsdev/dreamer-ui/utils';
 import { useHasExpense, useIsNoExpense } from '@apps/waypoint/hooks/useHasExpense';
 import { useRelatedFlow } from '@apps/waypoint/hooks/useRelatedFlow';
 import type { RelatedSubject } from '@apps/waypoint/utils/relatedSubjects';
+import WaypointMark from '@apps/waypoint/components/WaypointMark';
+import { toMark } from '@apps/waypoint/marks';
 
 interface NoExpenseBadgeProps {
   getSubject: () => RelatedSubject;
@@ -17,6 +19,13 @@ interface NoExpenseBadgeProps {
 function NoExpenseBadge({ getSubject, isStatic = false, variant = 'inline' }: NoExpenseBadgeProps) {
   const tabClassName = 'bg-card border-border -mt-px rounded-t-none rounded-b-lg border border-t-0 px-3 py-1';
   const { link } = getSubject();
+  const noExpenseLabel = (
+    <span>
+      <WaypointMark mark={toMark('misc', 'EXPENSE')} className='h-3.5 w-3.5'>
+        No expense yet
+      </WaypointMark>
+    </span>
+  );
   const hasExpense = useHasExpense(link.kind, link.id);
   const isNoExpense = useIsNoExpense(link.kind, link.id);
   const { startLinkExpense, undoNoExpense, canAddExpenses } = useRelatedFlow();
@@ -46,7 +55,7 @@ function NoExpenseBadge({ getSubject, isStatic = false, variant = 'inline' }: No
   if (!canAddExpenses || isStatic) {
     return (
       <Badge variant='muted' outline data-paid-tab={variant === 'tab' ? '' : undefined} className={join('whitespace-nowrap', variant === 'tab' && tabClassName)}>
-        💸 No expense yet
+        {noExpenseLabel}
       </Badge>
     );
   }
@@ -67,7 +76,7 @@ function NoExpenseBadge({ getSubject, isStatic = false, variant = 'inline' }: No
         startLinkExpense(getSubject());
       }}
     >
-      💸 No expense yet
+      {noExpenseLabel}
     </Button>
   );
 }

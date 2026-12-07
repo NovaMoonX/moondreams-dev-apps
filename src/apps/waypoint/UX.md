@@ -337,6 +337,7 @@ From the add-expense form, an Admin or Editor can choose "Split a receipt": a ro
 | FormSection (`Disclosure`) | Checklist, grouped forms | shared collapsible field-group wrapper, per the skill's central `src/ui/FormSection.tsx` |
 | Empty state | any empty list | icon + line + one CTA — genuinely custom unless DreamerUI's catalog turns out to already cover this |
 | `NavButton` (existing central `src/ui/`) | trip shell's Overview/Timeline/Checklist/etc. nav, My Trips ↔ a trip | real route changes, backed by react-router — not a generic tab component |
+| `WaypointMark` (with `marks.ts`) | every kind, meal, transit, category, role, severity and badge | the app's own marks: a lucide icon in text colour inside the `easier-planning` gate, today's emoji with it closed; a `Pill` takes the same through `getPillMark`. Weather is the shared `WeatherIcon` through `WeatherEmoji`. Copy as Markdown writes words ("Dates:", "Rental:") inside the gate |
 | Segmented filter (DreamerUI `Tabs`) | Ideas' type filter, My Trips' filter row | local filter state only, no route change |
 
 ## User Journeys

@@ -99,6 +99,7 @@ import {
 import { getTripStatus, selectIsTripDataLoaded, selectSortedIdeas, selectSortedRentals, selectSortedStays } from '@apps/waypoint/store/selectors';
 import type { ChecklistCategory, IdeaType, MealType, TimelineEvent, TripCity, TripSpace } from '@apps/waypoint/types';
 import { canAddIdea, hasTripRole, hasTripStarted, isTripAdmin } from '@apps/waypoint/utils/roleGuards';
+import { useWaypointOwnEmoji } from '@apps/waypoint/hooks/useWaypointOwnEmoji';
 import { buildTimelineMarkdown, buildTripMarkdown } from '@apps/waypoint/utils/itineraryMarkdown';
 import { isRelativeTrip } from '@apps/waypoint/utils/tripTime';
 
@@ -124,6 +125,7 @@ function TripDetailPage({ trip, events, currentUserId, onBack }: TripDetailPageP
   const now = useNow();
   const dispatch = useAppDispatch();
   const { addToast } = useToast();
+  const hasOwnEmoji = useWaypointOwnEmoji();
   const { confirm } = useActionModal();
   const store = useStore<RootState>();
   const memberIds = useMemo(() => Object.keys(trip.members), [trip.members]);
@@ -295,6 +297,7 @@ function TripDetailPage({ trip, events, currentUserId, onBack }: TripDetailPageP
       checklist: state.waypoint.checklist.tripId === trip.id ? state.waypoint.checklist.items : [],
       ideas: selectSortedIdeas(state, trip.id),
       memberNames: latestMemberNames,
+      withEmoji: hasOwnEmoji,
     });
     const copied = await copyToClipboard(markdown);
     addToast(
@@ -320,6 +323,7 @@ function TripDetailPage({ trip, events, currentUserId, onBack }: TripDetailPageP
       stays: selectSortedStays(state),
       rentals: selectSortedRentals(state),
       memberNames: latestMemberNames,
+      withEmoji: hasOwnEmoji,
     });
     const copied = await copyToClipboard(markdown);
     addToast(

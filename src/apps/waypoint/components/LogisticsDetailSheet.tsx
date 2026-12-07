@@ -8,9 +8,11 @@ import LocationLink from '@apps/waypoint/components/LocationLink';
 import { openMapNavigation } from '@/utils/mapUrlUtils';
 import NoExpenseBadge from '@apps/waypoint/components/NoExpenseBadge';
 import { getRentalSubject, getStaySubject } from '@apps/waypoint/utils/relatedSubjects';
-import { RENTAL_TYPE_LABELS, STAY_TYPE_EMOJIS, STAY_TYPE_LABELS } from '@apps/waypoint/constants';
+import { RENTAL_TYPE_LABELS, STAY_TYPE_LABELS } from '@apps/waypoint/constants';
 import type { Rental, Stay, TripSpace } from '@apps/waypoint/types';
 import { getRentalTimezoneLabel, getStayTime, getStayTimezoneLabel } from '@apps/waypoint/utils/tripTime';
+import { useWaypointOwnEmoji } from '@apps/waypoint/hooks/useWaypointOwnEmoji';
+import { getMarkParts, toMark } from '@apps/waypoint/marks';
 
 interface LogisticsDetailSheetProps {
   trip: TripSpace;
@@ -56,9 +58,15 @@ function getRentalLines(trip: TripSpace, rental: Rental): Line[] {
 }
 
 function LogisticsDetailSheet({ trip, subject, onClose }: LogisticsDetailSheetProps) {
+  const hasEmoji = useWaypointOwnEmoji();
   const stay = subject && 'stay' in subject ? subject.stay : null;
   const rental = subject && 'rental' in subject ? subject.rental : null;
-  const title = stay ? `${STAY_TYPE_EMOJIS[stay.stayType]} ${stay.name}` : rental ? `🚘 ${rental.name}` : '';
+  const getTitle = () => {
+    const subjectName = stay?.name ?? rental?.name ?? '';
+    const mark = stay ? toMark('stay', stay.stayType) : toMark('misc', 'RENTAL');
+    return hasEmoji && (stay || rental) ? `${getMarkParts(mark).emoji} ${subjectName}` : subjectName;
+  };
+  const title = getTitle();
   const kindLabel = stay ? STAY_TYPE_LABELS[stay.stayType] : rental ? RENTAL_TYPE_LABELS[rental.rentalType] : '';
   const lines = stay ? getStayLines(trip, stay) : rental ? getRentalLines(trip, rental) : [];
   const places = stay

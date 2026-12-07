@@ -67,8 +67,8 @@ export const EVENT_TYPE_EMOJIS: Record<EventType, string> = {
   OTHER: '📌',
 };
 
-// Badge colors per event type — chosen so each stays legible in both themes
-// and doesn't clash with its emoji's own colors (e.g. the sun in ☀️ against violet).
+// Badge colors per event type — chosen so each stays legible in both themes, with the mark
+// (an icon in the badge's text colour, or today's emoji while `easier-planning` is closed) on it.
 export const EVENT_TYPE_BADGE_CLASSES: Record<EventType, string> = {
   TRAVEL: 'bg-blue-200 text-blue-900 dark:bg-blue-900 dark:text-blue-100',
   DINING: 'bg-amber-200 text-amber-900 dark:bg-amber-900 dark:text-amber-100',
@@ -540,3 +540,53 @@ export const LIST_SEARCH_THRESHOLD = 8;
 
 /** The feature switch for starting new trips (`FEATURE_GATES`). */
 export const CREATE_TRIPS_GATE_ID = 'create-trips';
+
+// What the screens draw while `easier-planning` is closed. The icons that replace them live in `marks.ts`.
+export const SEVERITY_EMOJIS: Record<AnnouncementSeverity, string> = { INFO: '💬', HEADS_UP: '👀', URGENT: '🚨' };
+
+export const PACKING_REASON_EMOJIS = {
+  rain: '🌧️',
+  storm: '⛈️',
+  shower: '🌦️',
+  snow: '🌨️',
+  cold: '🧥',
+  chilly: '🧣',
+  sun: '😎',
+  hot: '🥵',
+  swing: '🌡️',
+} as const;
+
+export const MISC_MARK_EMOJIS = {
+  AUDIENCE_EVERYONE: '👥',
+  AUDIENCE_ME: '🙋',
+  AUDIENCE_PICK: '🎯',
+  AUDIENCE_HERE: '📸',
+  INDOOR: '🏛️',
+  OUTDOOR: '🌲',
+  EXPENSE: '💸',
+  TODO: '📝',
+  DONE: '✅',
+  BOOKED: '🔖',
+  RENTAL: '🚘',
+  CAR: '🚗',
+  PLANE: '✈️',
+  ARRIVAL: '🛬',
+  HOME: '🏠',
+  MOVE: '➡️',
+  PIN: '📌',
+  LUGGAGE: '🧳',
+  ALBUM: '📷',
+  PENDING: '⏳',
+  RECEIPT: '🧾',
+  TICKET: '🎟️',
+} as const;
+
+export type MiscMark = keyof typeof MISC_MARK_EMOJIS;
+
+/** The lead-ins "Copy trip as Markdown" wrote before it used words. */
+export const COPY_FACT_EMOJIS = {
+  dates: '📅',
+  city: '📍',
+  zone: '🕒',
+  people: '👥',
+} as const;

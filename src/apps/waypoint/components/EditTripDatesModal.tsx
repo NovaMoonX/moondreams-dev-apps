@@ -31,6 +31,8 @@ import {
 import { MAX_DAYS_OUTSIDE_TRIP } from '@apps/waypoint/constants';
 import type { TripSpace } from '@apps/waypoint/types';
 import { getStayTime } from '@apps/waypoint/utils/tripTime';
+import { useWaypointOwnEmoji } from '@apps/waypoint/hooks/useWaypointOwnEmoji';
+import { getPillMark, toMark } from '@apps/waypoint/marks';
 
 interface TripDatesFormData {
   dates: DateRangeValue;
@@ -76,6 +78,7 @@ function EditTripDatesModal({
   onSubmit,
   onClose,
 }: EditTripDatesModalProps) {
+  const hasEmoji = useWaypointOwnEmoji();
   const initialData = useMemo<TripDatesFormData>(
     () => ({
       dates: {
@@ -187,8 +190,8 @@ function EditTripDatesModal({
                       <PillGroup
                         label='What happens to your plans'
                         options={[
-                          { value: 'move', label: 'They move with the trip', emoji: '➡️' },
-                          { value: 'keep', label: 'They stay on their dates', emoji: '📌' },
+                          { value: 'move', label: 'They move with the trip', ...getPillMark(toMark('misc', 'MOVE'), hasEmoji) },
+                          { value: 'keep', label: 'They stay on their dates', ...getPillMark(toMark('misc', 'PIN'), hasEmoji) },
                         ]}
                         value={props.value ? 'keep' : 'move'}
                         onChange={(value) => props.onValueChange(value === 'keep')}
@@ -233,7 +236,7 @@ function EditTripDatesModal({
         ),
       }),
     ],
-    [showKeepOriginalOption, outOfRangeCount, hasDatedChecklistItems, deltaDays, isSubmitting, oldStartLabel],
+    [showKeepOriginalOption, outOfRangeCount, hasDatedChecklistItems, deltaDays, isSubmitting, oldStartLabel, hasEmoji],
   );
 
   if (!trip) {

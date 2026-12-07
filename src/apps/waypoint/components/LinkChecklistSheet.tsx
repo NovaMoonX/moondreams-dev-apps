@@ -11,13 +11,15 @@ import SectionDivider from '@/components/SectionDivider';
 import { useAppDispatch, useAppSelector } from '@/store';
 import { getDayCount, getDayLabel } from '@/utils/dateRangeUtils';
 import { getErrorMessage } from '@/utils/errorUtils';
-import { CHECKLIST_CATEGORY_EMOJIS, LIST_SEARCH_THRESHOLD } from '@apps/waypoint/constants';
+import { LIST_SEARCH_THRESHOLD } from '@apps/waypoint/constants';
 import { linkChecklistItems, toggleChecklistItem, unlinkChecklistItems } from '@apps/waypoint/store/actions/checklistActions';
 import { selectTimelineEvents } from '@apps/waypoint/store/selectors';
 import type { ChecklistItem, TripSpace } from '@apps/waypoint/types';
 import { getLiveLink, isLinkedTo } from '@apps/waypoint/utils/bookingItems';
 import { canEditExistingItem } from '@apps/waypoint/utils/roleGuards';
 import type { RelatedSubject } from '@apps/waypoint/utils/relatedSubjects';
+import WaypointMark from '@apps/waypoint/components/WaypointMark';
+import { toMark } from '@apps/waypoint/marks';
 
 interface LinkChecklistSheetProps {
   trip: TripSpace;
@@ -214,12 +216,13 @@ function LinkChecklistSheet({ trip, subject, currentUserId, onAddNew, onClose }:
                       <span className='min-w-0 flex-1'>
                         <span className='block truncate text-sm font-medium'>{item.title}</span>
                         <span className='text-muted-foreground block text-xs'>
-                          {CHECKLIST_CATEGORY_EMOJIS[item.category]}{' '}
-                          {item.isCompleted
-                            ? 'Done'
-                            : item.completeByDayIndex === null
-                              ? 'No due day'
-                              : `Due ${getDayLabel(trip.startDate, item.completeByDayIndex, dayCount)}`}
+                          <WaypointMark mark={toMark('checklist', item.category)} className='h-3 w-3'>
+                            {item.isCompleted
+                              ? 'Done'
+                              : item.completeByDayIndex === null
+                                ? 'No due day'
+                                : `Due ${getDayLabel(trip.startDate, item.completeByDayIndex, dayCount)}`}
+                          </WaypointMark>
                         </span>
                       </span>
                     </label>

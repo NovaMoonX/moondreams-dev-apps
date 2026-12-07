@@ -29,6 +29,8 @@ import type { TripSpace } from '@apps/waypoint/types';
 import { isEventForMember } from '@apps/waypoint/utils/attendeeCalculators';
 import { canCreateItem } from '@apps/waypoint/utils/roleGuards';
 import { getEventTime, isRelativeTrip } from '@apps/waypoint/utils/tripTime';
+import WaypointMark from '@apps/waypoint/components/WaypointMark';
+import { toMark } from '@apps/waypoint/marks';
 
 interface TravelPromptsProps {
   trip: TripSpace;
@@ -167,7 +169,7 @@ function TravelPrompts({ trip, currentUserId }: TravelPromptsProps) {
     return (
       <>
         <p className='text-muted-foreground text-sm'>
-          ✈️{' '}
+          <WaypointMark mark={toMark('misc', 'PLANE')} className='mr-1 inline h-4 w-4 align-text-bottom' />{' '}
           <Button
             type='button'
             variant='link'
@@ -188,7 +190,9 @@ function TravelPrompts({ trip, currentUserId }: TravelPromptsProps) {
     <section className='bg-secondary/70 space-y-3 rounded-2xl p-4'>
       <div className='flex items-start justify-between gap-3'>
         <div className='min-w-0'>
-          <h3 className='font-semibold'>✈️ How are you getting there?</h3>
+          <h3 className='font-semibold'>
+            <WaypointMark mark={toMark('misc', 'PLANE')}>How are you getting there?</WaypointMark>
+          </h3>
           <p className='text-muted-foreground text-sm'>
             Add your own way {missing.length === 2 ? 'in and home' : missing[0] === 'arrival' ? 'in' : 'home'}, so the
             group can see who lands when and your Overview shows your trip.
@@ -208,12 +212,20 @@ function TravelPrompts({ trip, currentUserId }: TravelPromptsProps) {
       <div className='flex flex-wrap gap-2'>
         {missing.includes('arrival') && (
           <Button type='button' size='sm' rounded='full' onClick={() => openLeg('arrival')}>
-            🛬 My arrival
+            <span>
+              <WaypointMark mark={toMark('misc', 'ARRIVAL')} className='h-3.5 w-3.5'>
+                My arrival
+              </WaypointMark>
+            </span>
           </Button>
         )}
         {missing.includes('departure') && (
           <Button type='button' size='sm' rounded='full' onClick={() => openLeg('departure')}>
-            🏠 My trip home
+            <span>
+              <WaypointMark mark={toMark('misc', 'HOME')} className='h-3.5 w-3.5'>
+                My trip home
+              </WaypointMark>
+            </span>
           </Button>
         )}
         <Button

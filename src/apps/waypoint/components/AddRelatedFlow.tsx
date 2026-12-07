@@ -30,6 +30,8 @@ import { getExpenseCategoryKeys } from '@apps/waypoint/utils/expenseCategories';
 import { BOOKING_VERBS } from '@apps/waypoint/constants';
 import { getBookingDueDay } from '@apps/waypoint/utils/bookingItems';
 import { canEditExistingItem, hasTripRole } from '@apps/waypoint/utils/roleGuards';
+import WaypointMark from '@apps/waypoint/components/WaypointMark';
+import { toMark, type MarkRef } from '@apps/waypoint/marks';
 
 interface AddRelatedFlowProps {
   trip: TripSpace;
@@ -45,14 +47,14 @@ interface AddRelatedFlowProps {
 export type Step = 'menu' | 'expense' | 'checklist';
 
 interface FollowUpRowProps {
-  emoji: string;
+  mark: MarkRef;
   title: string;
   description: string;
   addedCount: number;
   onClick: () => void;
 }
 
-function FollowUpRow({ emoji, title, description, addedCount, onClick }: FollowUpRowProps) {
+function FollowUpRow({ mark, title, description, addedCount, onClick }: FollowUpRowProps) {
   return (
     <Button
       type='button'
@@ -61,7 +63,7 @@ function FollowUpRow({ emoji, title, description, addedCount, onClick }: FollowU
       onClick={onClick}
     >
       <span className='w-5 shrink-0 text-center' aria-hidden='true'>
-        {emoji}
+        <WaypointMark mark={mark} />
       </span>
       <span className='min-w-0 flex-1'>
         <span className='block text-sm font-medium'>{title}</span>
@@ -233,7 +235,7 @@ function AddRelatedFlow({ trip, currentUserId, subject, initialStep = 'menu', ha
             <div className='space-y-3'>
               <div className='flex items-start gap-3'>
                 <span className='w-5 shrink-0 text-center' aria-hidden='true'>
-                  🎟️
+                  <WaypointMark mark={toMark('misc', 'TICKET')} />
                 </span>
                 <div className='min-w-0'>
                   <p className='text-sm font-medium'>Does anything need booking ahead?</p>
@@ -289,14 +291,14 @@ function AddRelatedFlow({ trip, currentUserId, subject, initialStep = 'menu', ha
           )}
           <div className='bg-muted/50 divide-border divide-y overflow-hidden rounded-xl'>
             <FollowUpRow
-              emoji='💸'
+              mark={toMark('misc', 'EXPENSE')}
               title='Add an expense'
               description='Tickets, a deposit, the tab. Starts with this one filled in.'
               addedCount={added.expense}
               onClick={() => setStep('expense')}
             />
             <FollowUpRow
-              emoji='🧳'
+              mark={toMark('misc', 'LUGGAGE')}
               title={
                 subject.tracksBooking && !alreadyHadBookings
                   ? booking !== null || added.checklist > 0

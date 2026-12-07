@@ -4,6 +4,8 @@ import { join } from '@moondreamsdev/dreamer-ui/utils';
 import { useBookingStatus } from '@apps/waypoint/hooks/useBookingStatus';
 import { useRelatedFlow } from '@apps/waypoint/hooks/useRelatedFlow';
 import type { RelatedSubject } from '@apps/waypoint/utils/relatedSubjects';
+import WaypointMark from '@apps/waypoint/components/WaypointMark';
+import { toMark } from '@apps/waypoint/marks';
 
 interface LinkedTodosBadgeProps {
   getSubject: () => RelatedSubject;
@@ -19,12 +21,13 @@ function getBadgeContent(open: number, total: number) {
   }
   const done = total - open;
   if (open === 0) {
-    return { phone: '✅ All done', desktop: '✅ All done', aria: total === 1 ? 'All done. The 1 to-do is done' : `All done. All ${total} to-dos are done` };
+    return { mark: toMark('misc', 'DONE'), phone: 'All done', desktop: 'All done', aria: total === 1 ? 'All done. The 1 to-do is done' : `All done. All ${total} to-dos are done` };
   }
   const toDo = `${open} to do`;
   return {
-    phone: `📝 ${toDo}`,
-    desktop: done > 0 ? `📝 ${toDo} · ${done} of ${total} done` : `📝 ${toDo}`,
+    mark: toMark('misc', 'TODO'),
+    phone: toDo,
+    desktop: done > 0 ? `${toDo} · ${done} of ${total} done` : toDo,
     aria: done > 0 ? `${toDo}, ${done} of ${total} done. See or add to-dos` : `${toDo}. See or add to-dos`,
   };
 }
@@ -59,10 +62,12 @@ function LinkedTodosBadge({ getSubject, isStatic = false, variant = 'inline' }: 
   }
 
   const label = (
-    <>
-      <span className='sm:hidden'>{content.phone}</span>
-      <span className='max-sm:hidden'>{content.desktop}</span>
-    </>
+    <span>
+      <WaypointMark mark={content.mark} className='h-3.5 w-3.5'>
+        <span className='sm:hidden'>{content.phone}</span>
+        <span className='max-sm:hidden'>{content.desktop}</span>
+      </WaypointMark>
+    </span>
   );
   const tintClassName = open > 0 && 'bg-accent/15! text-foreground!';
 
