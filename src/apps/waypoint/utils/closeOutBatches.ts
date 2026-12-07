@@ -29,7 +29,7 @@ export function hasUnreturnedEarlyPayment(expense: Pick<BatchSharedExpense, 'ear
 }
 
 export function isExactAmount(expense: Pick<BatchSharedExpense, 'amount' | 'amountMin' | 'amountMax'>): boolean {
-  return expense.amount !== null || (expense.amountMin ?? 0) === (expense.amountMax ?? expense.amountMin ?? 0);
+  return expense.amount !== null || (expense.amountMin !== null && expense.amountMin === expense.amountMax);
 }
 
 /** Sorts closed expenses into the close-out's batches. Never reads a payer: an expected expense has none. */
@@ -69,10 +69,7 @@ export interface BatchSave {
   splitLine: string;
 }
 
-/**
- * What one tap of a section's button writes, and the line that says how it splits; the button's
- * count and the line both come from here so neither disagrees with the write.
- */
+/** What one tap of a section's button writes and the line saying how it splits, so the count, the line and the write agree. */
 export function describeBatchSave(
   tickedIds: ReadonlyArray<string>,
   draft: BatchPayerDraft,

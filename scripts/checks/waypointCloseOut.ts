@@ -452,6 +452,7 @@ const sorted = sortIntoBatches(
   [
     shared('exact', { amount: 20, amountMin: null, amountMax: null }),
     shared('range', { amountMin: 10, amountMax: 30 }),
+    shared('no price', { amountMin: null, amountMax: null }),
     shared('unreturned', { amount: 5, earlyPayments: { a: { isReturned: false } } }),
     shared('returned', { amount: 5, earlyPayments: { a: { isReturned: true } } }),
   ],
@@ -463,7 +464,7 @@ const emptyDraft = { batchPayer: null, rowPayers: {} };
 
 const batchCases = [
   { name: 'exact batch holds the exact and the returned early payment', actual: ids(sorted.exact), want: ['exact', 'returned'] },
-  { name: 'a range is an estimate', actual: ids(sorted.estimates), want: ['range'] },
+  { name: 'a range is an estimate', actual: ids(sorted.estimates), want: ['range', 'no price'] },
   { name: 'an unreturned early payment is in no batch', actual: ids(sorted.ownSheet), want: ['unreturned'] },
   { name: 'personal passes through', actual: ids(sorted.yours), want: ['mine'] },
   { name: 'nothing picked writes 0 rows', actual: describeBatchSave(['a', 'b'], emptyDraft, nameOf).rows.length, want: 0 },

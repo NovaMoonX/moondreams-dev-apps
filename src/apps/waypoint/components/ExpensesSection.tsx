@@ -1326,8 +1326,20 @@ function ExpensesSection({ trip, currentUserId }: ExpensesSectionProps) {
 
   const closeSettle = useCallback(() => setIsSettleOpen(false), []);
   const batches = sortIntoBatches(askedShared, askedPersonal);
+  const paidCounts = expenses.reduce<Map<string, number>>(
+    (tally, expense) =>
+      expense.status === 'PAID' && expense.payerUid !== null
+        ? tally.set(expense.payerUid, (tally.get(expense.payerUid) ?? 0) + 1)
+        : tally,
+    new Map(),
+  );
   const payerMembers: PayerMember[] = [...memberIds]
-    .sort((a, b) => Number(b === currentUserId) - Number(a === currentUserId))
+    .sort(
+      (a, b) =>
+        Number(b === currentUserId) - Number(a === currentUserId) ||
+        (paidCounts.get(b) ?? 0) - (paidCounts.get(a) ?? 0) ||
+        memberLabel(a).localeCompare(memberLabel(b)),
+    )
     .map((uid) => ({
       uid,
       name: memberLabel(uid),

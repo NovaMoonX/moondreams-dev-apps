@@ -30,6 +30,7 @@ export interface BatchReviewRow {
 export interface BatchReviewSection {
   key: string;
   title: string;
+  /** A small line under the title; left out once the section folds, since its verdict says the same. */
   meta?: string;
   /** The section's batch value and its picker, under the title. */
   header?: ReactNode;
@@ -49,7 +50,8 @@ export interface BatchReviewPicked {
 }
 
 interface BatchReviewProps {
-  progress: { answered: number; total: number };
+  /** `text` is the caller's own line over the track ("12 of 77 answered"). */
+  progress: { answered: number; total: number; text: string };
   sections: BatchReviewSection[];
   /** The pinned bar's actions for the rows ticked now; the caller owns what they do. */
   getSelectionBar: (picked: BatchReviewPicked) => {
@@ -184,7 +186,7 @@ function ReviewSection({
           <h2 className='text-lg leading-6 font-semibold text-pretty'>
             {section.title}
           </h2>
-          {section.meta && (
+          {section.meta && count <= FOLD_PAST_ROWS && (
             <p className='text-muted-foreground text-sm text-pretty'>
               {section.meta}
             </p>
@@ -300,7 +302,7 @@ function BatchReview({
     <div className='space-y-6'>
       <div className='space-y-1'>
         <p className='text-muted-foreground text-right text-xs font-medium tabular-nums'>
-          {progress.answered} of {progress.total} answered
+          {progress.text}
         </p>
         <div
           className='bg-muted h-1 w-full overflow-hidden rounded-full'
