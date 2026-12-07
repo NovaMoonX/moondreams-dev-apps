@@ -48,6 +48,7 @@ import { useUserInfo } from '@/hooks/useUserInfo';
 import { copyToClipboard } from '@/utils/clipboardUtils';
 import { getCityLabel } from '@/lib/cities/cityApi';
 import { useIsGateOpen } from '@/hooks/useFeatureGates';
+import { UNDO_WINDOW_MS } from '@/lib/undo';
 import { formatDateUTC } from '@/utils/formatUtils';
 import { formatTimezoneLabel } from '@/utils/timezoneUtils';
 import { getErrorMessage } from '@/utils/errorUtils';
@@ -466,6 +467,7 @@ function TripDetailPage({ trip, events, currentUserId, onBack }: TripDetailPageP
         title: 'Dates are set',
         description: 'The trip no longer says "dates not final".',
         type: 'success',
+        duration: UNDO_WINDOW_MS,
         action: {
           label: 'Undo',
           onClick: () => void dispatch(setDatesTentative({ trip, areDatesTentative: true })),
