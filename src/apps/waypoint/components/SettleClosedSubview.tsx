@@ -156,6 +156,9 @@ function SettleClosedSubview({
   const [deleting, setDeleting] = useState<
     Array<{ key: string; ids: string[] }>
   >([]);
+  const [paidCount, setPaidCount] = useState(0);
+  const [savedCount, setSavedCount] = useState(0);
+  const [putBackCount, setPutBackCount] = useState(0);
 
   const hiddenIds = new Set(
     deleting
@@ -167,7 +170,24 @@ function SettleClosedSubview({
   const estimateRows = byDay(estimates.filter(isShown));
   const yourRows = byDay(yours.filter(isShown));
   const remaining = exactRows.length + estimateRows.length + yourRows.length;
-  const answered = Math.max(0, opening.total - remaining);
+  const answered = paidCount + savedCount;
+  const deletedCount = deleting
+    .flatMap((batch) => batch.ids)
+    .filter(
+      (id) =>
+        hiddenIds.has(id) ||
+        ![...exact, ...estimates, ...yours].some((row) => row.id === id),
+    ).length;
+  const outcomes = [
+    paidCount > 0 ? `${paidCount} marked paid` : null,
+    savedCount > 0 ? `${savedCount} saved` : null,
+    putBackCount > 0 ? `${putBackCount} put back` : null,
+    deletedCount > 0 ? `${deletedCount} deleted` : null,
+  ].filter((part) => part !== null);
+  const setAside = [
+    putBackCount > 0 ? `${putBackCount} put back` : null,
+    deletedCount > 0 ? `${deletedCount} deleted` : null,
+  ].filter((part) => part !== null);
   const isAllDone = opening.total > 0 && remaining === 0;
 
   useEffect(() => {
@@ -261,6 +281,7 @@ function SettleClosedSubview({
           }),
         }),
       ).unwrap();
+      setPaidCount((current) => current + result.saved.length);
       announce(result, titles, verb);
     } catch (error) {
       console.error(error);
@@ -288,6 +309,27 @@ function SettleClosedSubview({
     memberName,
     (id) => parseAmount(amounts[id]) !== null,
   );
+  const needsWho = estimateRows.filter(
+    (row) =>
+      parseAmount(amounts[row.id]) !== null &&
+      (estimateDraft.rowPayers[row.id] ?? estimateDraft.batchPayer) === null,
+  ).length;
+  const needsAmount = estimateRows.filter(
+    (row) =>
+      parseAmount(amounts[row.id]) === null &&
+      (estimateDraft.rowPayers[row.id] ?? estimateDraft.batchPayer) !== null,
+  ).length;
+  const estimateNote = [
+    estimateSave.splitLine,
+    needsWho > 0
+      ? `${needsWho} ${needsWho === 1 ? 'needs' : 'need'} who paid`
+      : '',
+    needsAmount > 0
+      ? `${needsAmount} ${needsAmount === 1 ? 'needs' : 'need'} an amount`
+      : '',
+  ]
+    .filter((part) => part !== '')
+    .join(' · ');
   const yourReady = yourRows.flatMap((row) => {
     const amount = parseAmount(amounts[row.id]);
     return amount === null
@@ -305,6 +347,7 @@ function SettleClosedSubview({
           rows: yourReady,
         }),
       ).unwrap();
+      setSavedCount((current) => current + result.saved.length);
       announce(
         result,
         new Map(yourRows.map((row) => [row.id, row.title])),
@@ -355,6 +398,9 @@ function SettleClosedSubview({
             putPersonalExpenseBack({ uid: currentUserId, expenseId }),
           ).unwrap(),
         ),
+      );
+      setPutBackCount(
+        (current) => current + result.saved.length + personalIds.length,
       );
       announce(
         { ...result, saved: [...result.saved, ...personalIds] },
@@ -410,7 +456,10 @@ function SettleClosedSubview({
             ? await deleteClosedExpenses(
                 trip.id,
                 trip,
-                sharedIds.map((id) => ({ id, linkedDayIndex: getLinkedDay(id) })),
+                sharedIds.map((id) => ({
+                  id,
+                  linkedDayIndex: getLinkedDay(id),
+                })),
               )
             : null;
         const personalFailure =
@@ -427,21 +476,29 @@ function SettleClosedSubview({
     return true;
   };
 
-  const getAmountMeta = (expense: TripExpense) =>
-    `${formatCloseOutRange(getAmountRange(expense), expense.currency)} ${getBasisLabel(expense.isPerPerson)} · ${getDayText(expense.dayIndex)}`;
+  const getAmountMeta = (expense: TripExpense, isGrouped: boolean) =>
+    `${formatCloseOutRange(getAmountRange(expense), expense.currency)} ${getBasisLabel(expense.isPerPerson)}${isGrouped ? '' : ` · ${getDayText(expense.dayIndex)}`}`;
 
-  const renderReadOnlyRow = (expense: TripExpense): BatchReviewRow => ({
-    key: expense.id,
-    searchText: expense.title,
-    render: () => (
-      <div className='min-w-0'>
-        <p className='line-clamp-2 font-medium text-pretty'>{expense.title}</p>
-        <p className='text-muted-foreground line-clamp-2 text-sm text-pretty'>
-          {getAmountMeta(expense)}
-        </p>
-      </div>
-    ),
-  });
+  const renderReadOnlyRow =
+    (rows: TripExpense[]) =>
+    (expense: TripExpense): BatchReviewRow => ({
+      key: expense.id,
+      searchText: expense.title,
+      group:
+        rows.length > FOLD_PAST_ROWS
+          ? getGroup(expense.dayIndex, rows)
+          : undefined,
+      render: () => (
+        <div className='min-w-0'>
+          <p className='line-clamp-2 font-medium text-pretty'>
+            {expense.title}
+          </p>
+          <p className='text-muted-foreground line-clamp-2 text-sm text-pretty'>
+            {getAmountMeta(expense, rows.length > FOLD_PAST_ROWS)}
+          </p>
+        </div>
+      ),
+    });
 
   const renderExactRow = (expense: TripExpense): BatchReviewRow => ({
     key: expense.id,
@@ -470,7 +527,7 @@ function SettleClosedSubview({
             {expense.title}
           </p>
           <p className='text-muted-foreground line-clamp-2 text-sm text-pretty'>
-            {getAmountMeta(expense)}
+            {getAmountMeta(expense, exactRows.length > FOLD_PAST_ROWS)}
           </p>
         </div>
         <PayerChip
@@ -535,6 +592,11 @@ function SettleClosedSubview({
               estimateDraft.rowPayers[expense.id] ?? estimateDraft.batchPayer
             }
             isOwnPick={estimateDraft.rowPayers[expense.id] !== undefined}
+            needsPayer={
+              (estimateDraft.rowPayers[expense.id] ??
+                estimateDraft.batchPayer) === null &&
+              parseAmount(amounts[expense.id]) !== null
+            }
             title={expense.title}
             members={members}
             onPick={(choice) =>
@@ -562,9 +624,11 @@ function SettleClosedSubview({
           <p className='line-clamp-2 font-medium text-pretty'>
             {expense.title}
           </p>
-          <p className='text-muted-foreground text-sm'>
-            {getDayText(expense.dayIndex)}
-          </p>
+          {yourRows.length <= FOLD_PAST_ROWS && (
+            <p className='text-muted-foreground text-sm'>
+              {getDayText(expense.dayIndex)}
+            </p>
+          )}
         </div>
         {renderAmountBox(expense.id, readPersonalAmount(expense), 'total')}
       </div>
@@ -576,15 +640,12 @@ function SettleClosedSubview({
     draft: BatchPayerDraft,
     set: (next: BatchPayerDraft) => void,
   ) => (
-    <div className='space-y-2'>
-      <p className='text-muted-foreground text-sm font-medium'>Pick who paid</p>
-      <PayerPills
-        label={label}
-        members={members}
-        value={draft.batchPayer}
-        onPick={(choice) => set({ ...draft, batchPayer: choice })}
-      />
-    </div>
+    <PayerPills
+      label={label}
+      members={members}
+      value={draft.batchPayer}
+      onPick={(choice) => set({ ...draft, batchPayer: choice })}
+    />
   );
 
   const hasSharedAhead = exactRows.length > 0;
@@ -627,7 +688,9 @@ function SettleClosedSubview({
       header: canAnswerShared
         ? payerHeader('Who paid', exactDraft, setExactDraft)
         : undefined,
-      rows: exactRows.map(canAnswerShared ? renderExactRow : renderReadOnlyRow),
+      rows: exactRows.map(
+        canAnswerShared ? renderExactRow : renderReadOnlyRow(exactRows),
+      ),
       isSelectable: canAnswerShared,
       footerNote: canAnswerShared ? exactSave.splitLine : undefined,
       footer: canAnswerShared
@@ -667,9 +730,10 @@ function SettleClosedSubview({
         ? payerHeader('Who paid', estimateDraft, setEstimateDraft)
         : undefined,
       rows: estimateRows.map(
-        canAnswerShared ? renderEstimateRow : renderReadOnlyRow,
+        canAnswerShared ? renderEstimateRow : renderReadOnlyRow(estimateRows),
       ),
       isSelectable: canAnswerShared,
+      footerNote: canAnswerShared ? estimateNote : undefined,
       footer: canAnswerShared
         ? saveButton(
             'estimates',
@@ -733,7 +797,13 @@ function SettleClosedSubview({
           </p>
         </div>
         <BatchReview
-          progress={{ answered, total: opening.total }}
+          progress={{
+            answered: Math.max(0, opening.total - remaining),
+            total: opening.total,
+            text: [`${answered} of ${opening.total} settled`, ...setAside].join(
+              ' · ',
+            ),
+          }}
           sections={sections}
           done={
             <div
@@ -745,7 +815,9 @@ function SettleClosedSubview({
                 aria-hidden='true'
               />
               <p className='text-lg font-semibold'>
-                All {opening.total} answered
+                {outcomes.length > 0
+                  ? `Done: ${outcomes.join(', ')}`
+                  : 'All done'}
               </p>
             </div>
           }
