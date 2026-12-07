@@ -832,7 +832,6 @@ const isShownPrice = (current: ClosedRecord, shown: ShownPrice) =>
 
 type ChunkOutcome = Array<{ id: string; isWritable: boolean }>;
 
-/** Writes `build` to each row still expected, closed and as shown, a chunk per transaction; stops at the first chunk that throws. */
 async function writeClosedChunks<R extends { id: string; linkedDayIndex: number | null }, T extends ClosedRecord>({
   trip,
   rows,
@@ -935,7 +934,6 @@ export const settleClosedPersonalExpenses = createAsyncThunk<
   }),
 );
 
-/** Deletes rows still expected and closed with nothing paid early toward them; resolves to a failure sentence, or `null`. */
 async function deleteClosedChunks({
   trip,
   rows,

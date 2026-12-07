@@ -69,10 +69,7 @@ export interface BatchSave {
   splitLine: string;
 }
 
-/**
- * What one tap of a section's button writes, and the line that says how it splits; the button's
- * count and the line both come from here so neither disagrees with the write.
- */
+/** What one tap of a section's button writes and the line saying how it splits, so the count, the line and the write agree. */
 export function describeBatchSave(
   tickedIds: ReadonlyArray<string>,
   draft: BatchPayerDraft,
