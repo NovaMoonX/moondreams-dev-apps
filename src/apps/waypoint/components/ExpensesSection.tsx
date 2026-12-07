@@ -632,7 +632,7 @@ function ExpensesSection({ trip, currentUserId }: ExpensesSectionProps) {
   const handleMarkPersonalUnpaid = async (expense: PersonalExpense) => {
     const confirmed = await confirm({
       title: 'Mark as unpaid',
-      message: `Mark "${expense.title}" as not paid yet? It goes back to expected, and a range you entered is kept as it was.`,
+      message: `Mark "${expense.title}" as not paid yet? It goes back to expected, and the amount stays as you last entered it.`,
     });
     if (!confirmed) {
       return;
