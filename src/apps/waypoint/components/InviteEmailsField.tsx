@@ -52,7 +52,7 @@ function InviteEmailsField({ invites }: InviteEmailsFieldProps) {
               key={address}
               className='border-border flex min-h-12 items-center gap-2 rounded-2xl border py-1 pr-1 pl-3'
             >
-              <span className='min-w-0 flex-1 truncate'>{address}</span>
+              <span className='min-w-0 flex-1 break-all'>{address}</span>
               <Button
                 type='button'
                 variant='tertiary'

@@ -402,23 +402,19 @@ interface SetDatesTentativeInput {
   areDatesTentative: boolean;
 }
 
-/** Shows the change at once and puts the old value back if the write fails. */
 export const setDatesTentative = createAsyncThunk<
   void,
   SetDatesTentativeInput,
   { rejectValue: string }
 >(
   'waypoint/trips/setDatesTentative',
-  async ({ trip, areDatesTentative }, { dispatch, rejectWithValue }) => {
-    const lastEditedAt = Date.now();
-    dispatch(upsertTrip({ ...trip, areDatesTentative, lastEditedAt }));
+  async ({ trip, areDatesTentative }, { rejectWithValue }) => {
     try {
       await updateDoc(doc(db, ...TRIP_COLLECTION_PATH, trip.id), {
         areDatesTentative,
-        lastEditedAt,
+        lastEditedAt: Date.now(),
       });
     } catch (error) {
-      dispatch(upsertTrip(trip));
       return rejectWithValue(getErrorMessage(error, "We couldn't save that."));
     }
   },
