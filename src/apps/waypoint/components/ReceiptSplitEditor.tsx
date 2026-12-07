@@ -5,6 +5,7 @@ import { join } from '@moondreamsdev/dreamer-ui/utils';
 import { ChevronDown, Copy, Pencil, Plus, X } from 'lucide-react';
 
 import MoneyInput from '@/components/MoneyInput';
+import SegmentedControl from '@/components/SegmentedControl';
 import Pill from '@/components/Pill';
 import { MultiPillGroup, PillGroup } from '@/components/PillGroup';
 import RevealChip from '@/components/RevealChip';
@@ -13,6 +14,7 @@ import UndoSnackbar from '@/components/UndoSnackbar';
 import {
   type ReceiptSplit,
   type TipChoice,
+  type TipUnit,
 } from '@apps/waypoint/hooks/useReceiptSplit';
 import {
   centsToInputValue,
@@ -347,6 +349,27 @@ function ReceiptSplitEditor({ split }: ReceiptSplitEditorProps) {
   const hasPercentTip = !['NONE', 'RECEIPT', 'CUSTOM'].includes(
     state.tipChoice,
   );
+  const tipUnitOptions: { value: TipUnit; label: string; ariaLabel: string }[] =
+    [
+      { value: 'PERCENT', label: '%', ariaLabel: 'Percent of the items' },
+      { value: 'AMOUNT', label: '$', ariaLabel: 'Dollar amount' },
+    ];
+  const changeTipUnit = (customTipUnit: TipUnit) => {
+    if (customTipUnit === state.customTipUnit) return;
+    const hasTip = state.customTip.trim() !== '' && tipCents > 0;
+    const customTip = !hasTip
+      ? ''
+      : customTipUnit === 'AMOUNT'
+        ? centsToInputValue(tipCents)
+        : tipBasisCents > 0
+          ? `${Number(((tipCents * 100) / tipBasisCents).toFixed(2))}`
+          : '';
+    patch({ customTipUnit, customTip });
+  };
+  const customPercent =
+    state.tipChoice === 'CUSTOM' && tipCents > 0 && tipBasisCents > 0
+      ? Number(((tipCents * 100) / tipBasisCents).toFixed(1))
+      : null;
 
   const tipOptions: { value: TipChoice; label: string }[] = [
     { value: 'NONE', label: 'No tip' },
@@ -362,7 +385,7 @@ function ReceiptSplitEditor({ split }: ReceiptSplitEditorProps) {
       value: `${percent}` as const,
       label: `${percent}%`,
     })),
-    { value: 'CUSTOM', label: 'Other amount' },
+    { value: 'CUSTOM', label: 'Other…' },
   ];
   const tipSplitOptions: { value: TipSplit; label: string }[] = [
     { value: 'PROPORTIONAL', label: 'By what they ordered' },
@@ -478,22 +501,58 @@ function ReceiptSplitEditor({ split }: ReceiptSplitEditorProps) {
           <Label>Tip</Label>
           <PillGroup
             label='Tip'
+            isThin
             options={tipOptions}
             value={state.tipChoice}
             onChange={(tipChoice) => patch({ tipChoice })}
           />
           {state.tipChoice === 'CUSTOM' && (
-            <MoneyInput
-              variant='outline'
-              ariaLabel='Tip amount'
-              placeholder='0.00'
-              value={state.customTip}
-              onChange={(customTip) => patch({ customTip })}
-            />
+            <div className='flex items-center gap-3'>
+              {state.customTipUnit === 'AMOUNT' ? (
+                <MoneyInput
+                  variant='outline'
+                  wrapperClassName='flex-1'
+                  ariaLabel='Tip amount'
+                  placeholder='0.00'
+                  autoFocus
+                  value={state.customTip}
+                  onChange={(customTip) => patch({ customTip })}
+                />
+              ) : (
+                <div className='border-border flex flex-1 items-center rounded-full border pr-4'>
+                  <Input
+                    type='text'
+                    inputMode='decimal'
+                    variant='base'
+                    autoComplete='off'
+                    aria-label='Tip percent'
+                    placeholder='0'
+                    autoFocus
+                    className='min-w-0 flex-1 border-0! bg-transparent pl-4! focus:border-0!'
+                    value={state.customTip}
+                    onChange={(event) =>
+                      /^\d{0,3}(\.\d{0,2})?$/.test(event.target.value) &&
+                      patch({ customTip: event.target.value })
+                    }
+                  />
+                  <span className='text-muted-foreground' aria-hidden='true'>
+                    %
+                  </span>
+                </div>
+              )}
+              <SegmentedControl
+                label='Tip is a'
+                isCompact
+                options={tipUnitOptions}
+                value={state.customTipUnit}
+                onChange={changeTipUnit}
+              />
+            </div>
           )}
-          {hasPercentTip && (
+          {(hasPercentTip || customPercent !== null) && (
             <p className='text-muted-foreground text-xs'>
-              {formatCents(tipCents)} is {state.tipChoice}% of{' '}
+              {formatCents(tipCents)} is{' '}
+              {hasPercentTip ? state.tipChoice : customPercent}% of{' '}
               {formatCents(tipBasisCents)} before tax.
             </p>
           )}

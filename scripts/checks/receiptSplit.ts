@@ -100,3 +100,13 @@ Array.from({ length: 500 }).forEach(() => {
 });
 
 console.log('receiptSplit checks passed');
+
+// A tip typed as an amount and as its percent splits the same
+const tipPeople = ['ana', 'ben', 'cy'];
+const tipClaims = { nachos: ['ana', 'ben', 'cy'], burger: ['ana'], salad: ['ben'], steak: ['cy'] };
+[15, 18, 22, 12.5].forEach((percent) => {
+  const fromPercent = splitReceipt({ lines, claims: tipClaims, people: tipPeople, taxCents: 631, feesCents: 0, discountCents: 300, tipCents: getTipFromPercent(lines, 300, percent), tipSplit: 'PROPORTIONAL' });
+  const fromAmount = splitReceipt({ lines, claims: tipClaims, people: tipPeople, taxCents: 631, feesCents: 0, discountCents: 300, tipCents: Math.round(((7500 - 300) * percent) / 100), tipSplit: 'PROPORTIONAL' });
+  assert.deepEqual(fromAmount.totals, fromPercent.totals);
+  assert.equal(sum(Object.values(fromPercent.totals).map((t) => t.totalCents)), fromPercent.totalCents);
+});

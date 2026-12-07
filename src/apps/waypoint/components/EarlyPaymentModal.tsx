@@ -6,7 +6,8 @@ import { useActionModal } from '@moondreamsdev/dreamer-ui/hooks';
 import DeleteIconButton from '@/components/DeleteIconButton';
 import FormSheet from '@/components/FormSheet';
 import ModalFooterActions from '@/components/ModalFooterActions';
-import MoneyInput from '@/components/MoneyInput';
+import AmountHero from '@/components/AmountHero';
+import DebugDetails from '@/components/DebugDetails';
 import { PillGroup } from '@/components/PillGroup';
 import { useUserInfo } from '@/hooks/useUserInfo';
 import { getErrorMessage } from '@/utils/errorUtils';
@@ -48,7 +49,9 @@ function EarlyPaymentModal({
   const [amountText, setAmountText] = useState(
     existing ? existing.amount.toFixed(2) : share && share.min > 0 ? share.min.toFixed(2) : '',
   );
-  const [error, setError] = useState<string | null>(null);
+  const [isOther, setIsOther] = useState(false);
+  const [otherFocusCount, setOtherFocusCount] = useState(0);
+  const [error, setError] = useState<{ plain: string; raw: string } | null>(null);
   const [isSaving, setIsSaving] = useState(false);
 
   if (!expense) {
@@ -74,7 +77,10 @@ function EarlyPaymentModal({
     try {
       await action();
     } catch (actionError) {
-      setError(getErrorMessage(actionError, fallback));
+      setError({
+        plain: getErrorMessage(actionError, fallback),
+        raw: actionError instanceof Error ? actionError.message : String(actionError),
+      });
     } finally {
       setIsSaving(false);
     }
@@ -91,54 +97,98 @@ function EarlyPaymentModal({
     }
   };
 
-  const getShareLine = () => {
-    if (!share) {
-      return null;
-    }
-    return isEstimate
-      ? `${expense.title} is still an estimate, so your share is between ${formatAmount(share.min)} and ${formatAmount(share.max)}.`
-      : `Your share of ${expense.title} is ${formatAmount(share.max)}.`;
+  const defaultShare = share ? (share.min > 0 ? share.min : share.max) : 0;
+  const halfShare = Math.round(defaultShare * 50) / 100;
+  const matches = (value: number) => isAmountValid && Math.abs(amount - value) < 0.005;
+  const getChoice = (): 'share' | 'half' | 'other' | null => {
+    if (isOther) return 'other';
+    if (matches(defaultShare)) return 'share';
+    if (matches(halfShare)) return 'half';
+    return amountText.trim() === '' ? null : 'other';
   };
+  const amountChoices = [
+    ...(defaultShare > 0
+      ? [
+          { value: 'share' as const, label: `Your share · ${formatAmount(defaultShare)}` },
+          { value: 'half' as const, label: `Half · ${formatAmount(halfShare)}` },
+        ]
+      : []),
+    { value: 'other' as const, label: 'Other…' },
+  ];
+  const handleChoice = (choice: 'share' | 'half' | 'other') => {
+    setIsOther(choice === 'other');
+    if (choice === 'other') {
+      setOtherFocusCount((count) => count + 1);
+      return;
+    }
+    setAmountText((choice === 'share' ? defaultShare : halfShare).toFixed(2));
+  };
+  const recipientName = toUid === '' ? null : memberLabel(toUid);
+  const shareText = share
+    ? isEstimate
+      ? `${formatAmount(share.min)}–${formatAmount(share.max)}`
+      : formatAmount(share.max)
+    : '';
 
   return (
-    <FormSheet isOpen={isOpen} onClose={onClose} title='Paid early'>
+    <FormSheet
+      isOpen={isOpen}
+      onClose={onClose}
+      title={`Pay ${recipientName ?? 'someone'} early for ${expense.title}`}
+    >
       <div className='space-y-5'>
         {limit && !limit.canPayEarly ? (
           <p className='text-muted-foreground text-sm'>{limit.reason}</p>
         ) : (
           <>
-            <p className='text-muted-foreground text-sm'>
-              {getShareLine()} Sent your part to someone ahead of time? It comes off what you owe them until they pay.
-            </p>
-            <div className='space-y-2'>
-              <Label>Who did you pay?</Label>
-              <PillGroup
-                label='Who did you pay'
-                options={recipientIds.map((uid) => ({ value: uid, label: memberLabel(uid) }))}
-                value={toUid === '' ? null : toUid}
-                onChange={setToUid}
-              />
-              {toUid === '' && <p className='text-muted-foreground text-xs'>Pick who you paid to continue.</p>}
-            </div>
-            <div className='space-y-2'>
-              <Label>How much did you send?</Label>
-              <MoneyInput
+            <p className='text-muted-foreground text-sm'>Your share · {shareText}</p>
+            {recipientIds.length > 1 && (
+              <div className='space-y-2'>
+                <Label>Who did you pay?</Label>
+                <PillGroup
+                  label='Who did you pay'
+                  options={recipientIds.map((uid) => ({ value: uid, label: memberLabel(uid) }))}
+                  value={toUid === '' ? null : toUid}
+                  onChange={setToUid}
+                />
+                {toUid === '' && <p className='text-muted-foreground text-xs'>Pick who you paid to continue.</p>}
+              </div>
+            )}
+            <div className='space-y-3'>
+              <AmountHero
+                key={otherFocusCount}
+                label='Amount you sent'
                 value={amountText}
                 onChange={setAmountText}
-                placeholder='0.00'
-                ariaLabel='Amount you sent'
+                focusOnOpen={otherFocusCount > 0}
                 errorMessage={amountError}
+                hint={isEstimate ? 'If your final share comes in lower, the difference stays as money they owe you.' : undefined}
               />
-              {isEstimate && (
-                <p className='text-muted-foreground text-xs'>
-                  If your final share comes in lower, the difference stays as money they owe you.
-                </p>
-              )}
+              <PillGroup
+                label='How much'
+                isThin
+                options={amountChoices}
+                value={getChoice()}
+                onChange={handleChoice}
+              />
             </div>
+            <p className='text-muted-foreground text-sm'>
+              {recipientName ? `${recipientName} holds` : 'Whoever you pay holds'} it until {expense.title} is paid. If
+              someone else pays it, {recipientName ?? 'they'} still {recipientName ? 'owes' : 'owe'} it back to you.
+            </p>
           </>
         )}
-        {error && <p className='text-destructive text-sm'>{error}</p>}
         <ModalFooterActions
+          top={
+            error && (
+              <div className='mb-2 space-y-1'>
+                <p className='text-destructive text-sm' role='alert'>
+                  {error.plain}
+                </p>
+                <DebugDetails message={error.raw} />
+              </div>
+            )
+          }
           leftActions={
             existing && <DeleteIconButton label='Remove early payment' disabled={isSaving} onClick={() => void handleRemove()} />
           }
@@ -154,7 +204,7 @@ function EarlyPaymentModal({
               disabled={isSaving || !canSave}
               onClick={() => void run(() => onSubmit({ toUid, amount }), 'Unable to save this early payment.')}
             >
-              Save
+              {isAmountValid && recipientName ? `Mark ${formatAmount(amount)} sent to ${recipientName}` : 'Mark as sent'}
             </Button>
           }
         />

@@ -21,8 +21,9 @@ export interface ReceiptPerson {
 }
 
 export type TipChoice = 'NONE' | 'RECEIPT' | 'CUSTOM' | `${number}`;
+export type TipUnit = 'PERCENT' | 'AMOUNT';
 
-const DEFAULT_TIP_PERCENTS = [15, 18, 20];
+const DEFAULT_TIP_PERCENTS = [15, 18, 20, 22];
 
 /** The percents the bill itself suggests, else the usual three. */
 const getTipPercents = (reading: ReceiptReading | null) => {
@@ -38,6 +39,7 @@ interface ReceiptSplitState {
   discount: string;
   tipChoice: TipChoice;
   customTip: string;
+  customTipUnit: TipUnit;
   tipSplit: TipSplit;
   openLineId: string | null;
   editingLineId: string | null;
@@ -54,7 +56,7 @@ const toSnapshot = (state: ReceiptSplitState) =>
     Object.entries(state.claims)
       .filter(([, uids]) => uids.length > 0)
       .map(([id, uids]) => [id, [...uids].sort()]),
-    [state.tax, state.fees, state.discount, state.tipChoice, state.customTip, state.tipSplit],
+    [state.tax, state.fees, state.discount, state.tipChoice, state.customTip, state.customTipUnit, state.tipSplit],
   ]);
 
 function getInitialState(reading: ReceiptReading | null): ReceiptSplitState {
@@ -71,6 +73,7 @@ function getInitialState(reading: ReceiptReading | null): ReceiptSplitState {
     discount: toMoneyText(reading?.discountCents ?? null),
     tipChoice: reading?.tipCents ? 'RECEIPT' : 'NONE',
     customTip: '',
+    customTipUnit: 'PERCENT',
     tipSplit: 'PROPORTIONAL',
     openLineId: lines[0] && (lines[0].name === '' || lines[0].priceCents === 0) ? lines[0].id : null,
     editingLineId: lines[0] && (lines[0].name === '' || lines[0].priceCents === 0) ? lines[0].id : null,
@@ -93,7 +96,11 @@ export function useReceiptSplit(reading: ReceiptReading | null, people: ReceiptP
   const getTipCents = () => {
     if (state.tipChoice === 'NONE') return 0;
     if (state.tipChoice === 'RECEIPT') return receiptTipCents;
-    if (state.tipChoice === 'CUSTOM') return toCents(state.customTip);
+    if (state.tipChoice === 'CUSTOM') {
+      return state.customTipUnit === 'AMOUNT'
+        ? toCents(state.customTip)
+        : getTipFromPercent(state.lines, discountCents, Number(state.customTip) || 0);
+    }
     return getTipFromPercent(state.lines, discountCents, Number(state.tipChoice));
   };
   const tipCents = getTipCents();
