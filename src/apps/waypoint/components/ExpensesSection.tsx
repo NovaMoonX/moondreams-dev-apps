@@ -36,7 +36,7 @@ import {
   EXPENSE_TOTALS_VIEW_HINTS,
   EXPENSE_TOTALS_VIEW_OPTIONS,
 } from '@apps/waypoint/constants';
-import type { ExpenseSubmitValues } from '@apps/waypoint/components/ExpenseFormModal';
+import type { ExpenseSubmitValues } from '@apps/waypoint/components/ExpenseFlow';
 import SectionDivider from '@/components/SectionDivider';
 import SectionHeader from '@/components/SectionHeader';
 import EarlyPaymentModal from '@apps/waypoint/components/EarlyPaymentModal';
@@ -47,7 +47,7 @@ import SettleClosedSubview from '@apps/waypoint/components/SettleClosedSubview';
 import type { PayerMember } from '@apps/waypoint/components/PayerChip';
 import { sortIntoBatches } from '@apps/waypoint/utils/closeOutBatches';
 import { describeReversal, getRepaidStatus } from '@apps/waypoint/utils/repaidStatus';
-import ExpenseFormModal from '@apps/waypoint/components/ExpenseFormModal';
+import ExpenseFlow from '@apps/waypoint/components/ExpenseFlow';
 import ReceiptSplitScreen, { type ReceiptSplitPrefill } from '@apps/waypoint/components/ReceiptSplitScreen';
 import PersonalExpenseFormModal, {
   type PersonalExpenseSubmitValues,
@@ -55,9 +55,9 @@ import PersonalExpenseFormModal, {
 import ExpenseSplitModal, {
   type ExpenseSplitSubmitValues,
 } from '@apps/waypoint/components/ExpenseSplitModal';
-import MarkExpensePaidModal, {
+import MarkPaidSheet, {
   type MarkExpensePaidValues,
-} from '@apps/waypoint/components/MarkExpensePaidModal';
+} from '@apps/waypoint/components/MarkPaidSheet';
 import {
   createExpense,
   createPersonalExpense,
@@ -1785,7 +1785,7 @@ function ExpensesSection({ trip, currentUserId }: ExpensesSectionProps) {
           onClose={() => setIsSplittingReceipt(false)}
         />
       )}
-      <ExpenseFormModal
+      <ExpenseFlow
         key={`${editingExpense?.id ?? 'new'}-${newExpenseAudience}-${isModalOpen ? 'open' : 'closed'}`}
         isOpen={isModalOpen}
         trip={trip}
@@ -1850,7 +1850,7 @@ function ExpensesSection({ trip, currentUserId }: ExpensesSectionProps) {
             )}
         </div>
       </DetailSheet>
-      <MarkExpensePaidModal
+      <MarkPaidSheet
         key={`paying-${payingExpense?.id ?? 'none'}`}
         isOpen={payingExpense !== null && payingExpense.status !== 'PAID'}
         trip={trip}

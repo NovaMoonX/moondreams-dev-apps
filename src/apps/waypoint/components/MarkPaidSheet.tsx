@@ -1,0 +1,233 @@
+import { useState } from 'react';
+
+import { Button, Label } from '@moondreamsdev/dreamer-ui/components';
+
+import FormSheet from '@/components/FormSheet';
+import ModalFooterActions from '@/components/ModalFooterActions';
+import MoneyInput from '@/components/MoneyInput';
+import { PayerPills } from '@apps/waypoint/components/PayerChip';
+import { usePayerMembers } from '@apps/waypoint/hooks/usePayerMembers';
+import type { TripExpense, TripSpace } from '@apps/waypoint/types';
+import {
+  EACH_OWN,
+  type PayerChoice,
+} from '@apps/waypoint/utils/closeOutBatches';
+import {
+  formatMoney,
+  formatMoneyRange,
+  parseAmount,
+} from '@apps/waypoint/utils/expensePrice';
+import {
+  getEarlyPayments,
+  getSplitMemberIds,
+} from '@apps/waypoint/utils/splitCalculators';
+
+export interface MarkExpensePaidValues {
+  payerUid: string | null;
+  paidAmount: number | null;
+  knownAmount: number | null;
+}
+
+interface MarkPaidSheetProps {
+  isOpen: boolean;
+  trip: TripSpace;
+  expense: TripExpense | null;
+  /** Its day passed without a final amount, so the amount is asked even for an exact one. */
+  isClosed?: boolean;
+  currentUserId: string;
+  /** A failure of the last attempt, shown in the sheet so it never lands behind it. */
+  error?: string | null;
+  isSubmitting?: boolean;
+  onSubmit: (values: MarkExpensePaidValues) => Promise<void> | void;
+  onClose: () => void;
+}
+
+/** One person paid, or each paid their own; an estimate first asks what it came to, in the basis it was priced in. */
+function MarkPaidSheet({
+  isOpen,
+  trip,
+  expense,
+  isClosed = false,
+  currentUserId,
+  error: submitError = null,
+  isSubmitting = false,
+  onSubmit,
+  onClose,
+}: MarkPaidSheetProps) {
+  const memberIds = Object.keys(trip.members);
+  const members = usePayerMembers(memberIds, currentUserId);
+  const [payer, setPayer] = useState<PayerChoice>(
+    expense?.payerUid ?? currentUserId,
+  );
+  const [cameTo, setCameTo] = useState('');
+  const [error, setError] = useState<string | null>(null);
+  const isRange = expense?.amount === null;
+  const hasAmountBox = isRange || isClosed;
+  const basis = expense?.isPerPerson ? 'each' : 'total';
+  const memberName = (uid: string) =>
+    members.find((member) => member.uid === uid)?.name ?? 'Trip member';
+  const payerName = payer === currentUserId ? 'you' : memberName(payer);
+  const typedAmount = parseAmount(cameTo);
+  const isValidAmount = typedAmount !== null;
+  const isFormComplete = !hasAmountBox || isValidAmount;
+  const sharers = expense ? getSplitMemberIds(expense, memberIds) : [];
+  const knownAmount = hasAmountBox ? typedAmount : (expense?.amount ?? null);
+  const eachShare =
+    knownAmount === null || sharers.length === 0
+      ? null
+      : expense?.isPerPerson
+        ? knownAmount
+        : knownAmount / sharers.length;
+  const isEvenSplit = (expense?.splitAmounts ?? null) === null;
+  const getOwesLine = () => {
+    if (payer === EACH_OWN) {
+      return 'Nobody owes anyone for this.';
+    }
+    if (sharers.filter((uid) => uid !== payer).length === 0) {
+      return null;
+    }
+    return eachShare !== null && isEvenSplit
+      ? `Everyone else owes ${payerName} ${formatMoney(eachShare)}.`
+      : `Everyone else owes ${payerName} their share.`;
+  };
+  const owesLine = getOwesLine();
+  const expectedText =
+    expense === null
+      ? ''
+      : `You expected ${isRange ? formatMoneyRange(expense.amountMin ?? 0, expense.amountMax ?? 0) : formatMoney(expense.amount ?? 0)} ${basis}`;
+  const metaParts = expense
+    ? [
+        isRange
+          ? formatMoneyRange(expense.amountMin ?? 0, expense.amountMax ?? 0)
+          : formatMoney(expense.amount ?? 0),
+        expense.isPerPerson ? 'each' : null,
+        sharers.length > 1 ? `split among ${sharers.length}` : null,
+      ]
+    : [];
+  const earlyPayers = Object.entries(
+    expense ? getEarlyPayments(expense) : {},
+  ).filter(([, payment]) => !payment.isReturned);
+  const earlyPaidElsewhere = earlyPayers.filter(
+    ([, payment]) => payment.toUid !== (payer === EACH_OWN ? null : payer),
+  );
+  const isSplitReset =
+    isClosed &&
+    !isRange &&
+    !isEvenSplit &&
+    isValidAmount &&
+    typedAmount !== expense?.amount;
+
+  const handleSubmit = async () => {
+    if (!isFormComplete) {
+      setError(
+        isClosed ? 'Enter what it really cost.' : 'Enter what it came to.',
+      );
+      return;
+    }
+    setError(null);
+    await onSubmit({
+      payerUid: payer === EACH_OWN ? null : payer,
+      paidAmount: null,
+      knownAmount: hasAmountBox ? typedAmount : null,
+    });
+  };
+
+  const shownError = error ?? submitError;
+
+  return (
+    <FormSheet
+      isOpen={isOpen}
+      onClose={onClose}
+      title={expense ? `Who paid for ${expense.title}?` : 'Who paid?'}
+    >
+      <div className='space-y-5 pb-4'>
+        <p className='text-muted-foreground text-sm'>
+          {metaParts.filter(Boolean).join(' · ')}
+          {isClosed &&
+            ` · closed because its day passed without a final amount`}
+        </p>
+        {hasAmountBox && (
+          <div className='space-y-1.5'>
+            <Label>
+              {isClosed && !isRange
+                ? 'What did it really cost?'
+                : 'What did it come to?'}
+            </Label>
+            <div className='flex items-center gap-3'>
+              <MoneyInput
+                variant='outline'
+                ariaLabel={`What it came to, ${basis}`}
+                placeholder='0.00'
+                wrapperClassName='flex-1'
+                value={cameTo}
+                onChange={setCameTo}
+              />
+              <span className='text-muted-foreground'>{basis}</span>
+            </div>
+            <p className='text-muted-foreground text-sm'>{expectedText}</p>
+          </div>
+        )}
+        <div className='space-y-2'>
+          <Label>Who paid?</Label>
+          <PayerPills
+            label='Who paid'
+            members={members}
+            value={payer}
+            onPick={setPayer}
+          />
+          {owesLine && <p className='text-base'>{owesLine}</p>}
+        </div>
+        {earlyPayers.length > 0 && (
+          <p className='bg-muted/50 rounded-lg p-3 text-sm'>
+            {earlyPayers
+              .map(
+                ([uid, payment]) =>
+                  `${memberName(uid)} already sent ${memberName(payment.toUid)} money for this.`,
+              )
+              .join(' ')}{' '}
+            {earlyPaidElsewhere.length === 0
+              ? 'It will be counted toward their share.'
+              : `If ${memberName(earlyPaidElsewhere[0][1].toUid)} isn't who paid, they'll still owe it back.`}
+          </p>
+        )}
+        {isSplitReset && (
+          <p className='text-muted-foreground text-sm'>
+            The custom split goes back to even, since its shares added up to the
+            old amount.
+          </p>
+        )}
+      </div>
+      <ModalFooterActions
+        top={
+          shownError && (
+            <p className='text-destructive mb-2 text-sm' role='alert'>
+              {shownError}
+            </p>
+          )
+        }
+        note={
+          payer === EACH_OWN
+            ? null
+            : `Once it’s marked paid by ${payerName}, only ${payerName} can change or delete it.`
+        }
+        cancelAction={
+          <Button type='button' variant='secondary' onClick={onClose}>
+            Cancel
+          </Button>
+        }
+        rightActions={
+          <Button
+            type='button'
+            loading={isSubmitting}
+            disabled={isSubmitting || !isFormComplete}
+            onClick={() => void handleSubmit()}
+          >
+            {isSubmitting ? 'Marking…' : 'Mark paid'}
+          </Button>
+        }
+      />
+    </FormSheet>
+  );
+}
+
+export default MarkPaidSheet;
