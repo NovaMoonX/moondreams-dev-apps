@@ -61,8 +61,10 @@ const parseLeftIds = (stored: unknown): string[] | null =>
     ? (stored as string[])
     : null;
 
-const formatMoney = (amount: number) =>
-  formatCloseOutRange({ min: amount, max: amount }, 'USD');
+const formatMoney = (amount: number) => {
+  const cents = Math.round(amount * 100) / 100;
+  return formatCloseOutRange({ min: cents, max: cents }, 'USD');
+};
 
 const joinNames = (names: string[]) =>
   names.length <= 1
@@ -97,7 +99,7 @@ function NeedsYouRow({
   onOpen,
 }: NeedsYouRowProps) {
   return (
-    <li className='flex h-16 items-center gap-3'>
+    <li className='flex min-h-16 items-center gap-3'>
       {checkbox && (
         <span className='flex h-10 w-10 shrink-0 items-center justify-center'>
           {checkbox}
@@ -107,7 +109,7 @@ function NeedsYouRow({
         type='button'
         variant='tertiary'
         onClick={onOpen}
-        className='h-full min-w-0 flex-1 justify-start gap-3 px-0! py-0 text-left'
+        className='min-h-16 min-w-0 flex-1 justify-start gap-3 px-0! py-2 text-left'
       >
         {Icon && (
           <span
@@ -120,7 +122,7 @@ function NeedsYouRow({
         <span className='min-w-0 flex-1'>
           <span
             className={join(
-              'block truncate text-sm font-medium',
+              'line-clamp-2 text-sm font-medium',
               isMuted && 'text-muted-foreground',
             )}
           >
@@ -242,7 +244,7 @@ function NeedsYou({
             {' · '}
             <span
               className={join(
-                row.eventTitle === null && due?.isOverdue && 'text-warning',
+                row.eventTitle === null && due?.isOverdue && 'dark:text-warning text-amber-800',
               )}
             >
               {when}
@@ -390,7 +392,11 @@ function NeedsYou({
                 ? `What did ${closeOutTitles[0]} cost?`
                 : `What did ${closeOutCount} expenses cost?`
             }
-            meta={closeOutTitles.join(', ')}
+            meta={
+              closeOutCount <= 2
+                ? closeOutTitles.join(', ')
+                : `${closeOutTitles[0]} and ${closeOutCount - 1} more`
+            }
             onOpen={() => setIsSettleOpen(true)}
           />,
         ]),
