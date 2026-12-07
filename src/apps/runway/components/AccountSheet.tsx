@@ -189,10 +189,7 @@ function AccountSheet({
   const fromAt = bank?.asOf ?? sharing.sharing?.seenAt ?? null;
   const notSharedFact =
     sharing.isNotShared && fromAt !== null
-      ? LINK_WORDS.fromBank(
-          bankName || LINK_WORDS.fallbackBank,
-          formatDateOrdinal(fromAt),
-        )
+      ? LINK_WORDS.lastUpdated(formatDateOrdinal(fromAt))
       : null;
   const pendingCents = getPendingCents(bank ?? undefined) ?? 0;
   const facts = [
@@ -684,6 +681,7 @@ function AccountSheet({
           />
           <LinkToBankRow
             linkId={account.linkId}
+            isNotShared={sharing.isNotShared}
             onOpen={() => setIsLinking(true)}
           />
           <ActionRow

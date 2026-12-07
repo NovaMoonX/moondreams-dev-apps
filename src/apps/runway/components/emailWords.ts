@@ -15,6 +15,9 @@ export const EMAIL_WORDS = {
     `${bank} isn\u2019t sharing ${side} right now, so this charge can\u2019t arrive.`,
   onlyHistoryReason: (bank: string) =>
     `Its charge is dated before you linked ${bank}, so Runway won\u2019t match it on its own.`,
+  closeReason: (charge: string, amount: string, date: string) =>
+    `${charge} ${amount} on ${date} is close, but the amount differs.`,
+  closeAction: 'This is it',
   noChargeReason: (
     amount: string,
     side: string | null,
@@ -22,6 +25,7 @@ export const EMAIL_WORDS = {
     to: string,
   ) =>
     `No ${amount} charge${side === null ? '' : ` on ${side}`} between ${from} and ${to} yet.`,
+  notSharedWait: (side: string) => `${side} isn\u2019t shared`,
   rowCaption: 'Email',
   rowSub: 'Forward bank alerts and store receipts',
   title: 'Email purchases',

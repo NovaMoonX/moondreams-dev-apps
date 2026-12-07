@@ -22,6 +22,7 @@ function WhyList({
   rule = null,
   emptyText = 'Nothing was considered.',
 }: WhyListProps) {
+  const hasChosen = items.some((item) => item.isChosen);
   return (
     <div className='space-y-2'>
       {rule && <p className='text-muted-foreground text-[13px]'>{rule}</p>}
@@ -34,14 +35,16 @@ function WhyList({
               key={item.id}
               className='flex min-h-11 items-start gap-3 px-4 py-2'
             >
-              <span className='mt-0.5 grid size-5 shrink-0 place-items-center'>
-                {item.isChosen && (
-                  <Check
-                    className='dark:text-success size-4 text-emerald-700'
-                    aria-label='Chosen'
-                  />
-                )}
-              </span>
+              {hasChosen && (
+                <span className='mt-0.5 grid size-5 shrink-0 place-items-center'>
+                  {item.isChosen && (
+                    <Check
+                      className='dark:text-success size-4 text-emerald-700'
+                      aria-label='Chosen'
+                    />
+                  )}
+                </span>
+              )}
               <span className='min-w-0 flex-1'>
                 <span className='block text-[15px] leading-5 font-medium wrap-break-word'>
                   {item.label}

@@ -9,6 +9,7 @@ import { EMAIL_WORDS } from '@apps/runway/components/emailWords';
 import { ITEM_VIEW_WORDS, PURCHASE_COST_WORDS } from '@apps/runway/constants';
 import ItemBadge from '@apps/runway/components/ItemBadge';
 import ItemRow from '@apps/runway/components/ItemRow';
+import { useNotSharedWait } from '@apps/runway/hooks/useNotSharedWait';
 import { useWaitingBank } from '@apps/runway/hooks/useEmailPurchases';
 import { selectLevel } from '@apps/runway/store/selectors/levelSelectors';
 import type { OpenPurchase } from '@apps/runway/types';
@@ -57,6 +58,7 @@ function PurchaseRow({
 }: PurchaseRowProps) {
   const { isHidden } = useValuesHidden();
   const bank = useWaitingBank(purchase);
+  const notSharedName = useNotSharedWait(purchase);
   const level = useAppSelector(selectLevel);
   const nameOf = (envelopeId: string) =>
     looks.get(envelopeId)?.name ?? 'An envelope';
@@ -83,11 +85,13 @@ function PurchaseRow({
   const facts = isBrief
     ? []
     : purchase.emailWaiting === true
-      ? [
-          bank.name === null
-            ? EMAIL_WORDS.waitingShort
-            : EMAIL_WORDS.waitingOn(bank.name),
-        ]
+      ? notSharedName !== null
+        ? []
+        : [
+            bank.name === null
+              ? EMAIL_WORDS.waitingShort
+              : EMAIL_WORDS.waitingOn(bank.name),
+          ]
       : isOnlySubject
         ? [
             purchase.label?.trim() ? (purchase.merchant?.trim() ?? null) : null,
@@ -145,11 +149,16 @@ function PurchaseRow({
         )
       }
       detail={detail}
+      detailNote={
+        notSharedName === null || isBrief
+          ? null
+          : EMAIL_WORDS.notSharedWait(notSharedName)
+      }
       figure={amount}
       figureWord={figureWord}
       isFigureWordOver={isFigureWordOver}
       isFigureNarrow={figureWord !== null}
-      ariaLabel={`${title}, ${amount}, ${detail}${figureWord ? `, ${figureWord}` : ''}${onOpen ? '. Open' : ''}`}
+      ariaLabel={`${title}, ${amount}, ${detail}${notSharedName !== null && !isBrief ? `, ${EMAIL_WORDS.notSharedWait(notSharedName)}` : ''}${figureWord ? `, ${figureWord}` : ''}${onOpen ? '. Open' : ''}`}
       onOpen={onOpen}
     />
   );

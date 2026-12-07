@@ -21,6 +21,7 @@ import NeedsHomeDoor from '@apps/runway/components/NeedsHomeDoor';
 import LevelGate from '@apps/runway/components/LevelGate';
 import EnvelopeTile from '@apps/runway/components/EnvelopeTile';
 import HomePinsList from '@apps/runway/components/HomePinsList';
+import { useNotSharedFixes } from '@apps/runway/hooks/useNotSharedFixes';
 import { useHomePins } from '@apps/runway/hooks/useHomePins';
 import { orderHomeTiles } from '@apps/runway/utils/homePins';
 import IncomeDayCard from '@apps/runway/components/IncomeDayCard';
@@ -89,6 +90,7 @@ function HomeScreen() {
   const dueCosts = useDueCostRows(lookahead, today);
   const dueBills = useDueBillEntries(lookahead, today);
   const { checks } = useAutoChecks();
+  const notSharedFixes = useNotSharedFixes();
   const rangeSides = useAppSelector((state) => selectRangeSides(state, today));
   const stance = useAppSelector(selectStance);
   const envelopes = useAppSelector((state) => selectEnvelopes(state, today));
@@ -159,6 +161,7 @@ function HomeScreen() {
   const hasWarnings =
     dueCards.length > 0 ||
     homeMoves !== null ||
+    notSharedFixes.length > 0 ||
     (lookahead !== null &&
       lookahead.problems.length +
         lookahead.undated.length +

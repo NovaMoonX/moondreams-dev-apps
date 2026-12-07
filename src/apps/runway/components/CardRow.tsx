@@ -101,7 +101,7 @@ function CardRow({
       : reserveCents < 0
         ? CARD_WORDS.paidAhead(formatCents(-reserveCents))
         : CARD_WORDS.nothingToPay);
-  const { isNotShared } = useBankSharing(card.id, card.linkId);
+  const { isNotShared, link } = useBankSharing(card.id, card.linkId);
   const parts = [
     detail,
     onItsWayCents > 0
@@ -114,13 +114,19 @@ function CardRow({
     pendingCents > 0
       ? CARD_WORDS.pendingAmount(formatCentsShort(pendingCents))
       : null,
-    isNotShared ? LINK_WORDS.notSharedShort : null,
   ].filter((part) => part !== null);
   return (
     <ItemRow
       name={name}
       leading={<BankBadge name={card.issuer} linkId={card.linkId} />}
       detail={parts.join(' ·\u00a0')}
+      detailNote={
+        isNotShared
+          ? LINK_WORDS.notSharedShort(
+              link?.institutionName || LINK_WORDS.yourBank,
+            )
+          : null
+      }
       figure={formatCents(Math.max(0, reserveCents - pendingCents))}
       ariaLabel={`${name}. Open`}
       onOpen={onOpen}

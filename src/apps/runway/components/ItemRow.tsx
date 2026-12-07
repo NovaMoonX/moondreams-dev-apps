@@ -50,6 +50,8 @@ interface ItemRowProps {
   detailLead?: { text: string; isOver: boolean } | null;
   /** A detail that asks for a decision on this row reads in the normal colour. */
   isDetailStrong?: boolean;
+  /** A short phrase after the detail, always in warning ink (a bank that stopped sharing); never masked. */
+  detailNote?: string | null;
   /** A one-line warning in the detail's place: warning ink, the icon in its own fixed column and the text cut at the line's end. */
   warningLine?: ReactNode;
   /** The detail says the plan falls short: warning ink and icon. */
@@ -109,6 +111,7 @@ function ItemRow({
   isDetailWarning = false,
   isDetailInked = false,
   isDetailFresh = false,
+  detailNote = null,
   warningLine,
   figure,
   isPrivate = true,
@@ -152,7 +155,10 @@ function ItemRow({
   const shownDetail =
     reorder?.isFixed && reorder.fixedNote ? reorder.fixedNote : detail;
   const hasDetail =
-    Boolean(shownDetail) || Boolean(warningLine) || detailLead !== null;
+    Boolean(shownDetail) ||
+    Boolean(warningLine) ||
+    Boolean(detailNote) ||
+    detailLead !== null;
   const shownBadge = leading ?? <ItemBadge name={name} emoji={emoji} />;
   const badge = tick ? null : isFaded ? (
     <span className='contents [&>*]:opacity-45'>{shownBadge}</span>
@@ -211,6 +217,17 @@ function ItemRow({
               <MaskedText>{shownDetail}</MaskedText>
             ) : (
               shownDetail
+            )}
+            {detailNote && (
+              <span
+                className={join(
+                  'font-medium',
+                  !isDetailInked && 'text-(--runway-warning-ink)',
+                )}
+              >
+                {shownDetail ? ' · ' : null}
+                {detailNote}
+              </span>
             )}
           </span>
         </span>

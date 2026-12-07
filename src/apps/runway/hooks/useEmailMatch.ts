@@ -31,11 +31,14 @@ export function useEmailMatch(purchase: OpenPurchase) {
         ? (accounts.find((entry) => entry.id === purchase.accountId) ?? null)
         : null;
     const linkId = card?.linkId ?? account?.linkId ?? null;
+    const explained = explainEmailMatch(purchase, purchases, {
+      isLinkHistory,
+      notSharedSides,
+    });
     return {
-      ...explainEmailMatch(purchase, purchases, {
-        isLinkHistory,
-        notSharedSides,
-      }),
+      ...explained,
+      closeCharge:
+        purchases.find((entry) => entry.id === explained.closeId) ?? null,
       side: getSideKey(purchase),
       sideName:
         card !== null ? getCardOwnName(card, cards) : (account?.name ?? null),

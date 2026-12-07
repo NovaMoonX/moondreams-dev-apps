@@ -1088,6 +1088,56 @@ import type { OpenPurchase, StoreEmail } from '../../src/apps/runway/types.ts';
     ['paired'],
   );
 
+  const closeEmail = make('e', 'email', 1_400, 0);
+  const close = explain([closeEmail, make('amt', 'link', 1_480, 1)]);
+  assert.equal(
+    close.reason,
+    'close',
+    'a near amount on the same card is close',
+  );
+  assert.equal(close.closeId, 'amt');
+  assert.equal(matched.closeId, null, 'a match carries no close charge');
+  assert.equal(
+    explain([closeEmail, make('far', 'link', 1_700, 1)]).reason,
+    'noCharge',
+    'over 10% and over $2 is not close',
+  );
+  assert.equal(
+    explain([make('e', 'email', 10_000, 0), make('pct', 'link', 10_900, 1)])
+      .reason,
+    'close',
+    'within 10% is close however many dollars',
+  );
+  assert.equal(
+    explain([
+      closeEmail,
+      make('other', 'link', 1_480, 1, { paidByCardId: 'x' }),
+    ]).reason,
+    'noCharge',
+    'another card is not close',
+  );
+  const windowEnd = getEmailWindowEnd(closeEmail);
+  const lateBy = (days: number) =>
+    explain([
+      closeEmail,
+      make('late', 'link', 1_480, Math.round((windowEnd - base) / day) + days),
+    ]).reason;
+  assert.equal(lateBy(1), 'close', 'a day past the window is still close');
+  assert.equal(lateBy(3), 'noCharge', 'three days past is not');
+  assert.equal(
+    explain([closeEmail, make('h', 'link', 1_480, 1)], { history: ['h'] })
+      .reason,
+    'noCharge',
+    'a charge from before the link is not offered',
+  );
+  assert.equal(
+    explain([closeEmail, make('amt', 'link', 1_480, 1)], {
+      notShared: ['card:card'],
+    }).reason,
+    'notShared',
+    'a stopped card is told first, since sharing it again is the fix',
+  );
+
   const costRef = {
     itemId: 'h',
     paymentId: 'p',

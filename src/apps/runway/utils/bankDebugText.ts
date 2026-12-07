@@ -43,10 +43,33 @@ export const toEventRecord = (event: OpenBankEvent) => ({
   raw: event.raw,
 });
 
-/** "Sync ok · 2 new, 1 changed", "Needs sign-in" or "Failed · ITEM_LOGIN_REQUIRED". */
+const ERROR_READINGS: Record<string, string> = {
+  ITEM_LOGIN_REQUIRED: 'sign-in needed',
+  PENDING_EXPIRATION: 'sign-in about to expire',
+  PENDING_DISCONNECT: 'access about to end',
+  USER_PERMISSION_REVOKED: 'access taken away at the bank',
+  ACCESS_NOT_GRANTED: 'access not granted',
+  ADDITIONAL_CONSENT_REQUIRED: 'bank wants more agreement',
+  ITEM_LOCKED: 'bank locked the sign-in',
+  NO_ACCOUNTS: 'no accounts shared',
+  INSTITUTION_DOWN: 'bank is down',
+  INSTITUTION_NOT_RESPONDING: 'bank is not answering',
+  INSTITUTION_NOT_AVAILABLE: 'bank is unavailable',
+  RATE_LIMIT_EXCEEDED: 'too many requests',
+  PRODUCT_NOT_READY: 'data not ready yet',
+  TRANSACTIONS_SYNC_MUTATION_DURING_PAGINATION: 'data changed mid-read',
+  INTERNAL_SERVER_ERROR: 'error on the provider\u2019s side',
+};
+
+/** A raw error code in plain words ("sign-in needed"), or null for one not in the list. */
+export const readErrorCode = (code: string | null) =>
+  code === null ? null : (ERROR_READINGS[code] ?? null);
+
+/** "Sync ok · 2 new, 1 changed", "Needs sign-in" or "Failed · ITEM_LOGIN_REQUIRED (sign-in needed)". */
 export function describeSyncRun(run: SyncRunDoc) {
   if (run.state === 'needsAttention') return WORDS.runNeedsSignIn;
-  if (run.state === 'failed') return WORDS.runFailed(run.errorCode);
+  if (run.state === 'failed')
+    return WORDS.runFailed(run.errorCode, readErrorCode(run.errorCode));
   return WORDS.runOk(
     [
       run.created > 0 ? WORDS.runNew(run.created) : null,

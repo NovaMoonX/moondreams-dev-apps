@@ -94,7 +94,7 @@ export const isWindowDay = (
   bank.date <= getEmailWindowEnd(email);
 
 export type EmailMatchReason =
-  'matched' | 'several' | 'onlyHistory' | 'notShared' | 'noCharge';
+  'matched' | 'several' | 'onlyHistory' | 'notShared' | 'close' | 'noCharge';
 
 export type CandidateVerdict =
   | 'amount'
@@ -117,6 +117,8 @@ export interface EmailMatchCandidate {
 }
 
 const MAX_EXPLAINED_CANDIDATES = 10;
+const CLOSE_MAX_PERCENT = 10;
+const CLOSE_MAX_CENTS = 200;
 const NEARBY_DAYS = 14;
 
 const toDayGap = (date: number, from: number, to: number) =>
@@ -133,6 +135,8 @@ export function explainEmailMatch<T extends TwinPurchase>(
   },
 ): {
   reason: EmailMatchReason;
+  /** With reason `close`: the same-side charge, in or a day beside the window, whose amount is within 10% or $2 of the emailed one. */
+  closeId: string | null;
   window: { from: number; to: number };
   candidates: EmailMatchCandidate[];
 } {
@@ -146,6 +150,29 @@ export function explainEmailMatch<T extends TwinPurchase>(
     return bank !== undefined && options.isLinkHistory(bank);
   };
   const side = getSideKey(email);
+  const closeId =
+    purchases
+      .filter((bank) => {
+        const diff = Math.abs(bank.amountCents - email.amountCents);
+        return (
+          bank.source === 'link' &&
+          diff > 0 &&
+          (diff <= CLOSE_MAX_CENTS ||
+            diff * 100 <= CLOSE_MAX_PERCENT * Math.abs(email.amountCents)) &&
+          isSameSide(email, bank) &&
+          bank.date >= from - DAY_MS &&
+          bank.date <= to + DAY_MS &&
+          (bank.pairedWithId ?? null) === null &&
+          !(email.notSameAs ?? []).includes(bank.id) &&
+          !options.isLinkHistory(bank)
+        );
+      })
+      .sort(
+        (a, b) =>
+          Math.abs(a.amountCents - email.amountCents) -
+            Math.abs(b.amountCents - email.amountCents) ||
+          a.id.localeCompare(b.id),
+      )[0]?.id ?? null;
   const getReason = (): EmailMatchReason => {
     if (twins.split.has(email.id)) return 'matched';
     if (twins.clear.has(email.id)) {
@@ -156,9 +183,8 @@ export function explainEmailMatch<T extends TwinPurchase>(
     if (twins.ambiguous.has(email.id)) {
       return heldIds.every(isHistory) ? 'onlyHistory' : 'several';
     }
-    return side !== null && options.notSharedSides.has(side)
-      ? 'notShared'
-      : 'noCharge';
+    if (side !== null && options.notSharedSides.has(side)) return 'notShared';
+    return closeId === null ? 'noCharge' : 'close';
   };
   const getVerdicts = (bank: T): CandidateVerdict[] =>
     [
@@ -196,7 +222,13 @@ export function explainEmailMatch<T extends TwinPurchase>(
         a.purchaseId.localeCompare(b.purchaseId),
     )
     .slice(0, MAX_EXPLAINED_CANDIDATES);
-  return { reason: getReason(), window: { from, to }, candidates };
+  const reason = getReason();
+  return {
+    reason,
+    closeId: reason === 'close' ? closeId : null,
+    window: { from, to },
+    candidates,
+  };
 }
 
 const getCombinations = <T>(items: readonly T[], size: number): T[][] =>

@@ -16,6 +16,9 @@ interface NotSharedNoticeProps {
   onClosed: () => void;
 }
 
+const ACTION_CLASS =
+  "relative max-sm:h-10! max-sm:w-full before:absolute before:-inset-y-1.5 before:inset-x-0 before:content-['']";
+
 /** The bank stopped sharing a linked card or account: says so, and offers to share it again or to close it. */
 function NotSharedNotice({
   kind,
@@ -39,10 +42,11 @@ function NotSharedNotice({
           stoppedAt === null ? null : formatDateOrdinal(stoppedAt),
         )}
       </p>
-      <div className='mt-3 flex flex-wrap gap-2'>
+      <div className='mt-3 flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:gap-2'>
         <Button
           type='button'
           size='sm'
+          className={ACTION_CLASS}
           loading={busyId === linkId}
           disabled={busyId !== null}
           onClick={() => void reconnect(linkId, bankName)}
@@ -53,6 +57,7 @@ function NotSharedNotice({
           type='button'
           size='sm'
           variant='secondary'
+          className={ACTION_CLASS}
           disabled={isBusy}
           onClick={onClosed}
         >

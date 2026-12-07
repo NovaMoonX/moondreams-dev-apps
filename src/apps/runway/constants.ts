@@ -5745,8 +5745,8 @@ export const BANK_DEBUG_WORDS = {
   runRemoved: (count: number) => `${count} removed`,
   runDropped: (count: number) => `${count} left out`,
   runNeedsSignIn: 'Needs sign-in',
-  runFailed: (code: string | null) =>
-    `Failed \u00b7 ${code ?? 'unknown error'}`,
+  runFailed: (code: string | null, reading: string | null) =>
+    `Failed \u00b7 ${code ?? 'unknown error'}${reading === null ? '' : ` (${reading})`}`,
   seenAt: 'Last seen',
   stoppedAt: 'Stopped sharing',
   stillShared: 'Still shared',
@@ -5761,22 +5761,36 @@ export const BANK_DEBUG_WORDS = {
   rule: (kind: 'card' | 'account' | 'store', from: string, to: string) =>
     `Same amount, same ${kind}, ${from}\u2013${to}`,
   fits: 'Fits',
-  amountOff: (amount: string) => `${amount} different`,
+  ruledOut: 'Ruled out',
+  amountOff: (amount: string) => `The amount is ${amount} different`,
   daysOutside: (days: number) =>
-    `${days} ${days === 1 ? 'day' : 'days'} outside the window`,
-  anotherCard: 'Another card',
-  anotherAccount: 'Another account',
+    `Dated ${days} ${days === 1 ? 'day' : 'days'} outside the window`,
+  anotherCard: 'It is on another card',
+  anotherAccount: 'It is on another account',
   notThisOne: 'You said it isn\u2019t this one',
   pairedMove: 'Paired as a move',
   beforeLink: 'Dated before the link',
   stillPending: 'Still pending',
   cantTakeMark: 'Already settled elsewhere',
+  notSharedHeadline: (bank: string, name: string) =>
+    `${bank} isn\u2019t sharing ${name}`,
+  sharedHeadline: (bank: string, name: string) =>
+    `${bank} is sharing ${name}`,
+  sharingSince: (date: string) => `Stopped sharing ${date}`,
+  sharingSeen: (date: string | null) =>
+    date === null ? 'Not seen yet' : `Last seen ${date}`,
+  lastSyncLine: (when: string, summary: string) =>
+    `Last sync ${when} \u00b7 ${summary}`,
+  inLastSync: (name: string, wasIn: boolean) =>
+    wasIn ? `${name} was in it.` : `${name} was not in it.`,
+  noSyncYet: 'No sync recorded yet.',
+  sideUnknown: 'this card or account',
   whyEmpty: 'No bank charge near it on this card or for this amount.',
   reasons: {
     matched: 'Matched',
     several: 'Several could be it',
     onlyHistory: 'Only a charge from before the link',
-    notShared: 'The bank is not sharing this card',
+    close: 'A charge is close, but the amount differs',
     noCharge: 'No charge yet',
   },
 } as const;
@@ -5939,8 +5953,9 @@ export const LINK_WORDS = {
   shareAgain: 'Share it again',
   closedCard: 'I closed this card',
   closedAccount: 'I closed this account',
-  notSharedShort: 'Not shared',
-  fromBank: (bank: string, date: string) => `From ${bank}, ${date}`,
+  notSharedShort: (bank: string) => `${bank} stopped sharing`,
+  notSharedFixSub: 'Share it again so its balance and charges update',
+  lastUpdated: (date: string) => `Last updated ${date}`,
   sheetAccounts: 'Brought in from this bank',
   sheetLeftOut: 'Left out',
   unlink: 'Unlink this bank',

@@ -780,7 +780,7 @@ function PurchaseScreen({
               bankName === null ? null : SPEND_WORDS.bankName(bankName)
             }
           />
-          <EmailPurchaseNotice purchase={purchase} />
+          <EmailPurchaseNotice purchase={purchase} onDone={onClose} />
           {billRef !== null && (
             <ActionGroup isRoomy>
               <ActionRow

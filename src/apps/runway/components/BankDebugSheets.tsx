@@ -17,8 +17,11 @@ import { formatCents } from '@/utils/moneyUtils';
 import { ActionSection } from '@apps/runway/components/ActionSection';
 import { BANK_DEBUG_WORDS as WORDS, LINK_WORDS } from '@apps/runway/constants';
 import type { CandidateVerdict } from '@apps/runway/engine/emailTwins';
+import { useBankSharing } from '@apps/runway/hooks/useBankSharing';
 import { useBankDebug } from '@apps/runway/hooks/useBankDebug';
 import { useEmailMatch } from '@apps/runway/hooks/useEmailMatch';
+import { selectAllCards } from '@apps/runway/store/selectors/runwaySelectors';
+import { getCardOwnName } from '@apps/runway/utils/bankSharing';
 import { selectAllPurchases } from '@apps/runway/store/selectors/emailSelectors';
 import type { OpenPurchase, SyncRunDoc } from '@apps/runway/types';
 import {
@@ -67,16 +70,21 @@ function BankDebugStatus({ isLoading, error }: BankDebugStatusProps) {
 export function BankChargeDebug({ purchase }: { purchase: OpenPurchase }) {
   const [isOpen, setIsOpen] = useState(false);
   const [rawOpen, setRawOpen] = useState<'latest' | string | null>(null);
-  const linkId = useAppSelector((state) => {
-    const card = state.runway.cards.find(
-      (entry) => entry.id === purchase.paidByCardId,
-    );
-    const account = state.runway.accounts.find(
-      (entry) => entry.id === purchase.accountId,
-    );
-    return card?.linkId ?? account?.linkId ?? null;
-  });
-  const link = useLinkOf(linkId);
+  const cards = useAppSelector(selectAllCards);
+  const card = cards.find((entry) => entry.id === purchase.paidByCardId);
+  const account = useAppSelector((state) =>
+    card
+      ? null
+      : (state.runway.accounts.find(
+          (entry) => entry.id === purchase.accountId,
+        ) ?? null),
+  );
+  const linkId = card?.linkId ?? account?.linkId ?? null;
+  const sharing = useBankSharing(card?.id ?? account?.id ?? '', linkId);
+  const link = sharing.link;
+  const sideName = card
+    ? getCardOwnName(card, cards)
+    : (account?.name ?? WORDS.sideUnknown);
   const { events, isLoading, error } = useBankDebug({
     purchaseId: purchase.id,
     isEnabled: isOpen,
@@ -99,9 +107,16 @@ export function BankChargeDebug({ purchase }: { purchase: OpenPurchase }) {
       >
         <div className='space-y-4'>
           {link !== null && (
-            <p className='text-muted-foreground text-sm'>
-              {WORDS.linkLine(bank, formatDateOrdinal(link.createdAt))}
-            </p>
+            <div className='space-y-1'>
+              <p className='text-sm font-medium'>
+                {(sharing.isNotShared
+                  ? WORDS.notSharedHeadline
+                  : WORDS.sharedHeadline)(bank, sideName)}
+              </p>
+              <p className='text-muted-foreground text-sm'>
+                {WORDS.linkLine(bank, formatDateOrdinal(link.createdAt))}
+              </p>
+            </div>
           )}
           <BankDebugStatus isLoading={isLoading} error={error} />
           <ActionGroup isRoomy>
@@ -211,9 +226,12 @@ function EmailMatchDebugBody({ purchase }: { purchase: OpenPurchase }) {
       ]
         .filter((part) => part !== null)
         .join(' · '),
-      verdict: fits
-        ? WORDS.fits
-        : toVerdictText(candidate.verdicts[0], candidate, isAccount),
+      detail: fits
+        ? null
+        : candidate.verdicts
+            .map((verdict) => toVerdictText(verdict, candidate, isAccount))
+            .join(' \u00b7 '),
+      verdict: fits ? WORDS.fits : WORDS.ruledOut,
       isChosen: fits && match.reason === 'matched',
     };
   });
@@ -233,7 +251,14 @@ function EmailMatchDebugBody({ purchase }: { purchase: OpenPurchase }) {
         title={WORDS.sheetTitle}
       >
         <div className='space-y-4'>
-          <p className='text-sm font-medium'>{WORDS.reasons[match.reason]}</p>
+          <p className='text-sm font-medium'>
+            {match.reason === 'notShared'
+              ? WORDS.notSharedHeadline(
+                  match.bankName || LINK_WORDS.yourBank,
+                  match.sideName ?? WORDS.sideUnknown,
+                )
+              : WORDS.reasons[match.reason]}
+          </p>
           <WhyList
             items={items}
             emptyText={WORDS.whyEmpty}
@@ -302,6 +327,12 @@ export function BankDataDebug({ targetId, name, linkId }: BankDataDebugProps) {
     isEnabled: isOpen,
   });
   const opened = events.find((event) => event.id === rawId) ?? null;
+  const bank = link?.institutionName || LINK_WORDS.yourBank;
+  const isStopped = sharing?.stoppedAt != null;
+  const latestRun = runs[0] ?? null;
+  const wasInLatest =
+    latestRun !== null &&
+    (sharing?.stoppedAt == null || latestRun.at < sharing.stoppedAt);
   const facts = [
     [WORDS.seenAt, showTime(sharing?.seenAt ?? null)],
     [
@@ -330,6 +361,30 @@ export function BankDataDebug({ targetId, name, linkId }: BankDataDebugProps) {
         title={WORDS.bankDataTitle}
       >
         <div className='space-y-4'>
+          <div className='space-y-1'>
+            <p className='text-sm font-medium'>
+              {(isStopped ? WORDS.notSharedHeadline : WORDS.sharedHeadline)(
+                bank,
+                name,
+              )}
+            </p>
+            <p className='text-muted-foreground text-sm'>
+              {isStopped && sharing?.stoppedAt != null
+                ? WORDS.sharingSince(formatDateOrdinal(sharing.stoppedAt))
+                : WORDS.sharingSeen(
+                    sharing?.seenAt == null
+                      ? null
+                      : formatDateOrdinal(sharing.seenAt),
+                  )}
+            </p>
+            <p className='text-muted-foreground text-sm'>
+              {latestRun === null
+                ? isLoading
+                  ? WORDS.loading
+                  : WORDS.noSyncYet
+                : `${WORDS.lastSyncLine(showTime(latestRun.at), describeSyncRun(latestRun))}. ${WORDS.inLastSync(name, wasInLatest)}`}
+            </p>
+          </div>
           <ActionSection caption={WORDS.sharingCaption}>
             <dl className='border-border bg-card divide-border divide-y rounded-2xl border text-sm'>
               {facts.map(([label, value]) => (

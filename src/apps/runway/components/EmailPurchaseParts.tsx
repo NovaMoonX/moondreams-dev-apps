@@ -29,6 +29,9 @@ import {
   selectTwinnedEmailIds,
 } from '@apps/runway/store/selectors/emailSelectors';
 import { useAppSelector } from '@/store';
+import { useAuth } from '@/hooks/useAuth';
+import { useMergeWithUndo } from '@apps/runway/hooks/useBankMatch';
+import { getPurchaseTitle } from '@apps/runway/utils/purchaseText';
 import { useEmailMatch } from '@apps/runway/hooks/useEmailMatch';
 import { useReconnectLink } from '@apps/runway/hooks/useReconnectLink';
 import { LINK_WORDS } from '@apps/runway/constants';
@@ -74,6 +77,19 @@ function useMatchReason(purchase: OpenPurchase) {
       bank,
     };
   }
+  if (match.reason === 'close' && match.closeCharge !== null) {
+    return {
+      kind: 'close' as const,
+      text: EMAIL_WORDS.closeReason(
+        getPurchaseTitle(match.closeCharge, () => ''),
+        formatCents(match.closeCharge.amountCents),
+        formatDateOrdinalUTC(match.closeCharge.date),
+      ),
+      charge: match.closeCharge,
+      linkId: null,
+      bank,
+    };
+  }
   if (match.reason === 'noCharge') {
     return {
       kind: 'noCharge' as const,
@@ -90,8 +106,58 @@ function useMatchReason(purchase: OpenPurchase) {
   return null;
 }
 
+/** "This is it" under a near-miss line: merges the emailed purchase into that charge by hand, with the usual Undo. */
+function CloseMatchAction({
+  email,
+  charge,
+  onDone,
+}: {
+  email: OpenPurchase;
+  charge: OpenPurchase;
+  onDone: () => void;
+}) {
+  const { user } = useAuth();
+  const merge = useMergeWithUndo();
+  const [isBusy, setIsBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  if (charge.status === 'pending') return null;
+  const pick = async () => {
+    if (!user || isBusy) return;
+    setIsBusy(true);
+    setError(null);
+    try {
+      await merge(user.uid, [{ bank: charge, typed: email }], true);
+      onDone();
+    } catch (pickError) {
+      setError(getErrorMessage(pickError, EMAIL_WORDS.removeFailed));
+      setIsBusy(false);
+    }
+  };
+  return (
+    <>
+      <Button
+        type='button'
+        size='sm'
+        variant='secondary'
+        className="relative mt-3 before:absolute before:inset-x-0 before:-inset-y-1.5 before:content-['']"
+        loading={isBusy}
+        disabled={isBusy}
+        onClick={() => void pick()}
+      >
+        {EMAIL_WORDS.closeAction}
+      </Button>
+      {error !== null && (
+        <p className='text-destructive mt-1 text-xs'>{error}</p>
+      )}
+    </>
+  );
+}
+
 /** The one quiet line on an emailed purchase's sheet: where it came from and, while it waits, that it merges on its own. */
-export function EmailPurchaseNotice({ purchase }: EmailPurchaseProps) {
+export function EmailPurchaseNotice({
+  purchase,
+  onDone,
+}: EmailPurchaseProps & { onDone: () => void }) {
   const today = todayAsUtcDate();
   const twinned = useAppSelector(selectTwinnedEmailIds);
   const postedOnly = useAppSelector(selectPostedOnlySides);
@@ -131,6 +197,13 @@ export function EmailPurchaseNotice({ purchase }: EmailPurchaseProps) {
             : EMAIL_WORDS.overdueNotice(days)}
         </p>
         {reason !== null && <p className='mt-1 text-xs'>{reason.text}</p>}
+        {reason?.kind === 'close' && (
+          <CloseMatchAction
+            email={purchase}
+            charge={reason.charge}
+            onDone={onDone}
+          />
+        )}
         {isAddedByPerson && (
           <p className='mt-1 text-xs'>{EMAIL_WORDS.drawerAddedByYou}</p>
         )}
@@ -169,6 +242,13 @@ export function EmailPurchaseNotice({ purchase }: EmailPurchaseProps) {
     <InlineNotice tone='info' icon={Mail}>
       <p>{getText()}</p>
       {reason !== null && <p className='mt-1 text-xs'>{reason.text}</p>}
+      {reason?.kind === 'close' && (
+        <CloseMatchAction
+          email={purchase}
+          charge={reason.charge}
+          onDone={onDone}
+        />
+      )}
       {isAddedByPerson && (
         <p className='mt-1 text-xs'>{EMAIL_WORDS.drawerAddedByYou}</p>
       )}

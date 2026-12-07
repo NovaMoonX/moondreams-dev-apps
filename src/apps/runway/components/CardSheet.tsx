@@ -244,10 +244,7 @@ function CardSheet({
   const fromAt = bank?.asOf ?? sharing.sharing?.seenAt ?? null;
   const notSharedFact =
     sharing.isNotShared && fromAt !== null
-      ? LINK_WORDS.fromBank(
-          bankName || LINK_WORDS.fallbackBank,
-          formatDateOrdinal(fromAt),
-        )
+      ? LINK_WORDS.lastUpdated(formatDateOrdinal(fromAt))
       : null;
 
   const archive = async (choice: HeldChoice | null) => {
@@ -449,6 +446,7 @@ function CardSheet({
           <ActionGroup>
             <LinkToBankRow
               linkId={card.linkId}
+              isNotShared={sharing.isNotShared}
               onOpen={() => setIsLinking(true)}
             />
             <ActionRow
