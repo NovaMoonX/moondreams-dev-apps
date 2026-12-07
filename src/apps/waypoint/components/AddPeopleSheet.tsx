@@ -128,8 +128,8 @@ function AddPeopleSheet({
   return (
     <FormSheet isOpen={isOpen} onClose={requestClose} title='Add people'>
       <div className='space-y-5'>
-        <PeoplePicker uid={currentUserId} tripId={trip.id} picks={picks} />
         <InviteEmailsField invites={invites} />
+        <PeoplePicker uid={currentUserId} tripId={trip.id} picks={picks} />
         {failure && (
           <div className='space-y-2'>
             <p className='text-destructive text-sm' role='alert'>

@@ -361,8 +361,8 @@ function StartTripFlow({
       isAnswered: true,
       render: ({ moveOn }) => (
         <div className='space-y-4'>
-          <PeoplePicker uid={uid} tripId={null} picks={picks} />
           <InviteEmailsField invites={invites} />
+          <PeoplePicker uid={uid} tripId={null} picks={picks} />
           <SkipQuestionButton
             label='Just me for now'
             note='Share the invite code or add people any time from Members.'
