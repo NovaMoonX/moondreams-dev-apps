@@ -61,6 +61,7 @@
     "fb:rules:firestore": "firebase deploy --only firestore:rules",
     "fb:rules:storage": "firebase deploy --only storage",
     "fb:rules": "firebase deploy --only database,firestore:rules,storage",
+    "fooddata:build": "bash scripts/foodData/build.sh",
     "catalog:build": "TSX_TSCONFIG_PATH=./tsconfig.app.json tsx scripts/catalog/buildCatalog.ts",
     "check:pinch-ingest": "TSX_TSCONFIG_PATH=./tsconfig.app.json tsx scripts/checks/pinchIngest.ts && TSX_TSCONFIG_PATH=./tsconfig.app.json tsx scripts/checks/pinchLinks.ts && TSX_TSCONFIG_PATH=./tsconfig.app.json tsx scripts/checks/pageContentWire.ts && TSX_TSCONFIG_PATH=./tsconfig.app.json tsx scripts/checks/imageSearch.ts && TSX_TSCONFIG_PATH=./tsconfig.app.json tsx scripts/checks/pinchPhotos.ts && TSX_TSCONFIG_PATH=./tsconfig.app.json tsx scripts/checks/pinchReadExtras.ts",
     "check:pinch-outside": "TSX_TSCONFIG_PATH=./tsconfig.app.json tsx scripts/checks/pinchOutsideChanges.ts",
