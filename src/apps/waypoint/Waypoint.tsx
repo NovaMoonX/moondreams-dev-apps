@@ -400,6 +400,7 @@ function Waypoint() {
           isEnteredCode={isEnteredCode}
           uid={user.uid}
           emailInvites={emailInvites}
+          uidInvites={uidInvites}
           myTrips={trips}
           pendingRequests={pendingRequests}
           isSubmitting={isInviteSubmitting}

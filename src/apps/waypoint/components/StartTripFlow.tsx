@@ -32,6 +32,7 @@ import type { TripSpace } from '@apps/waypoint/types';
 import { useInviteEmails } from '@apps/waypoint/hooks/useInviteEmails';
 import { usePeoplePicks } from '@apps/waypoint/hooks/usePeoplePicks';
 import InviteEmailsField from './InviteEmailsField';
+import { usePickerEntries } from '@apps/waypoint/hooks/usePickerEntries';
 import PeoplePicker from './PeoplePicker';
 
 interface DayRange {
@@ -111,7 +112,8 @@ function StartTripFlow({
   const [titleText, setTitleText] = useState<string | null>(null);
   const invites = useInviteEmails(email);
   const { emails, text: emailText } = invites;
-  const picks = usePeoplePicks();
+  const { entries: pickerEntries, failure: pickerFailure } = usePickerEntries(uid, null);
+  const picks = usePeoplePicks(pickerEntries);
   const invitedCount = new Set([...emails, ...picks.emails]).size + picks.uids.length;
   const [albumText, setAlbumText] = useState('');
   const tentativeRowRef = useRef<HTMLLabelElement>(null);
@@ -357,12 +359,12 @@ function StartTripFlow({
       summaryValue:
         invitedCount === 0
           ? 'Just me for now'
-          : `${invitedCount} picked · invites go when you create the trip`,
+          : `${invitedCount} ${invitedCount === 1 ? 'person' : 'people'} · invites go when you create the trip`,
       isAnswered: true,
       render: ({ moveOn }) => (
         <div className='space-y-4'>
           <InviteEmailsField invites={invites} />
-          <PeoplePicker uid={uid} tripId={null} picks={picks} />
+          <PeoplePicker entries={pickerEntries} failure={pickerFailure} picks={picks} />
           <SkipQuestionButton
             label='Just me for now'
             note='Share the invite code or add people any time from Members.'

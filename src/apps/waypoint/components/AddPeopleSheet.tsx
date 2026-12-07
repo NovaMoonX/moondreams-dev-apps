@@ -12,6 +12,7 @@ import { addMemberByEmail } from '@apps/waypoint/store/actions/emailInviteAction
 import { addMemberByUid } from '@apps/waypoint/store/actions/uidInviteActions';
 import type { TripSpace } from '@apps/waypoint/types';
 import { useInviteEmails } from '@apps/waypoint/hooks/useInviteEmails';
+import { usePickerEntries } from '@apps/waypoint/hooks/usePickerEntries';
 import { usePeoplePicks } from '@apps/waypoint/hooks/usePeoplePicks';
 import InviteEmailsField from './InviteEmailsField';
 import PeoplePicker from './PeoplePicker';
@@ -54,7 +55,8 @@ function AddPeopleSheet({
       .filter((invite) => invite.declinedAt !== null)
       .map((invite) => invite.email.toLowerCase()),
   );
-  const picks = usePeoplePicks();
+  const { entries, failure: pickerFailure } = usePickerEntries(currentUserId, trip.id);
+  const picks = usePeoplePicks(entries);
   const [isSending, setIsSending] = useState(false);
   const [failure, setFailure] = useState<{
     message: string;
@@ -129,7 +131,7 @@ function AddPeopleSheet({
     <FormSheet isOpen={isOpen} onClose={requestClose} title='Add people'>
       <div className='space-y-5'>
         <InviteEmailsField invites={invites} />
-        <PeoplePicker uid={currentUserId} tripId={trip.id} picks={picks} />
+        <PeoplePicker entries={entries} failure={pickerFailure} picks={picks} />
         {failure && (
           <div className='space-y-2'>
             <p className='text-destructive text-sm' role='alert'>

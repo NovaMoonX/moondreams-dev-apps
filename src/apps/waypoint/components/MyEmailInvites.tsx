@@ -80,10 +80,9 @@ function MyEmailInvites({ uid, invites: emailInvites, uidInvites, onViewTrip, is
 
   const handleDecline = async (invite: TripInvite) => {
     const confirmed = await confirm({
-      title: 'Turn down invitation',
-      message: `Turn down ${title ?? 'this trip'}? An Admin can add you again later.`,
-      confirmText: 'Turn down',
-      destructive: true,
+      title: 'Not for me?',
+      message: `${title ?? 'This trip'} leaves your list, and whoever added you will see you said no.`,
+      confirmText: 'Not for me',
     });
     if (!confirmed) {
       return;

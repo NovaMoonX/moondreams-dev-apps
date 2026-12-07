@@ -49,13 +49,17 @@ function MembersSection({ trip, currentUserId }: MembersSectionProps) {
   const [activeMemberId, setActiveMemberId] = useState<string | null>(null);
   const [isAddingByEmail, setIsAddingByEmail] = useState(false);
   const [query, setQuery] = useState('');
-  const addedInvites = useAppSelector(
+  const tripInvites = useAppSelector(
     (state) =>
       state.waypoint.emailInvites.forTrip
         .filter((invite) => invite.tripId === trip.id)
         .sort((first, second) => first.email.localeCompare(second.email)),
     shallowEqual,
   );
+  const addedInvites = tripInvites.filter((invite) => invite.declinedAt === null);
+  const declinedEmails = tripInvites
+    .filter((invite) => invite.declinedAt !== null)
+    .map((invite) => invite.email.toLowerCase());
   const isSmallScreen = useMediaQuery().isBelow('sm');
   const allMemberIds = Object.keys(trip.members);
   const userInfo = useUserInfo(allMemberIds);
@@ -358,6 +362,7 @@ function MembersSection({ trip, currentUserId }: MembersSectionProps) {
           isOpen={isAddingByEmail}
           trip={trip}
           currentUserId={currentUserId}
+          declinedEmails={declinedEmails}
           onClose={() => setIsAddingByEmail(false)}
         />
       )}

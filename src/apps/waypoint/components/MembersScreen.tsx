@@ -187,7 +187,9 @@ function MembersScreen({ trip, currentUserId }: MembersScreenProps) {
       key: `u:${invite.uid}`,
       email: null,
     })),
-  ].sort((first, second) => second.invitedAt - first.invitedAt);
+  ]
+    .filter((invite) => !invite.uid || trip.members[invite.uid] === undefined)
+    .sort((first, second) => second.invitedAt - first.invitedAt);
   const requests = useAppSelector(
     (state) =>
       state.waypoint.pendingRequests.tripRequests
@@ -326,7 +328,10 @@ function MembersScreen({ trip, currentUserId }: MembersScreenProps) {
   const handleRemoveInvite = async (invite: InviteRow) => {
     const confirmed = await confirm({
       title: 'Remove invitation',
-      message: `Take ${getInviteName(invite)} off the trip? They'll need to ask to join instead.`,
+      message:
+        invite.declinedAt !== null
+          ? `Remove ${getInviteName(invite)}'s invitation? Once it's gone, you can add them again.`
+          : `Remove ${getInviteName(invite)}'s invitation? They'll need to ask to join instead.`,
       confirmText: 'Remove',
       destructive: true,
     });
@@ -625,6 +630,13 @@ function MembersScreen({ trip, currentUserId }: MembersScreenProps) {
               <p className='text-muted-foreground text-sm'>
                 {getInviteMeta(activeInvite)}
               </p>
+              {activeInvite.declinedAt !== null && (
+                <p className='text-muted-foreground mt-2 text-sm'>
+                  They said this trip isn&apos;t for them on{' '}
+                  {formatDateShort(activeInvite.declinedAt)}. Remove this to add
+                  them again.
+                </p>
+              )}
             </div>
             {shownInviteFailure && (
               <div className='space-y-2'>

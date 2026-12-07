@@ -858,9 +858,11 @@ service cloud.firestore {
       allow list: if request.auth != null
         && exists(/databases/$(database)/documents/apps/waypoint/pendingRequests/$(request.auth.uid + '_' + resource.data.tripId));
       allow list: if request.auth != null
-        && exists(/databases/$(database)/documents/apps/waypoint/emailInvites/$(resource.data.tripId + '_' + request.auth.token.get('email', '').lower()));
+        && exists(/databases/$(database)/documents/apps/waypoint/emailInvites/$(resource.data.tripId + '_' + request.auth.token.get('email', '').lower()))
+        && get(/databases/$(database)/documents/apps/waypoint/emailInvites/$(resource.data.tripId + '_' + request.auth.token.get('email', '').lower())).data.get('declinedAt', null) == null;
       allow list: if request.auth != null
-        && exists(/databases/$(database)/documents/apps/waypoint/uidInvites/$(resource.data.tripId + '_' + request.auth.uid));
+        && exists(/databases/$(database)/documents/apps/waypoint/uidInvites/$(resource.data.tripId + '_' + request.auth.uid))
+        && get(/databases/$(database)/documents/apps/waypoint/uidInvites/$(resource.data.tripId + '_' + request.auth.uid)).data.get('declinedAt', null) == null;
       allow create: if request.auth != null
         && existsAfter(/databases/$(database)/documents/apps/waypoint/trips/$(request.resource.data.tripId))
         && getAfter(/databases/$(database)/documents/apps/waypoint/trips/$(request.resource.data.tripId)).data.createdBy == request.auth.uid
@@ -962,6 +964,7 @@ service cloud.firestore {
           && isMemberEntryValid(request.resource.data.members[uid], uid)
           && exists(invitePath)
           && get(invitePath).data.tripId == tripId
+          && get(invitePath).data.get('declinedAt', null) == null
           && get(invitePath).data.invitedBy in resource.data.members
           && resource.data.members[get(invitePath).data.invitedBy].role == 'ADMIN'
           && get(invitePath).data.role == request.resource.data.members[uid].role

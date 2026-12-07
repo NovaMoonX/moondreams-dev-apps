@@ -51,11 +51,12 @@ export function startTripEmailInvitesListener(
 export function startSentEmailInvitesListener(
   uid: string,
   onChange: (invites: TripEmailInvite[]) => void,
+  onFail: (error: Error) => void,
 ): Unsubscribe {
   return createFirestoreCollectionListener<TripEmailInvite>({
     query: query(EMAIL_INVITES_COLLECTION, where('invitedBy', '==', uid)),
     normalize,
     onData: onChange,
-    onError: () => onChange([]),
+    onError: onFail,
   });
 }
