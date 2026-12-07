@@ -18,6 +18,10 @@ export function usePeoplePicks() {
     toggleUid: (uid: string) => setUids(toggle(uids)(uid)),
     toggleEmail: (email: string) =>
       setEmails(toggle(emails)(normalizeEmail(email))),
+    keep: (nextUids: string[], nextEmails: string[]) => {
+      setUids(nextUids);
+      setEmails(nextEmails);
+    },
     clear: () => {
       setUids([]);
       setEmails([]);

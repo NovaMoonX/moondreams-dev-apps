@@ -1,8 +1,9 @@
 import { useState } from 'react';
 
 import { Button } from '@moondreamsdev/dreamer-ui/components';
-import { useActionModal, useToast } from '@moondreamsdev/dreamer-ui/hooks';
+import { useActionModal } from '@moondreamsdev/dreamer-ui/hooks';
 
+import DebugDetails from '@/components/DebugDetails';
 import FormSheet from '@/components/FormSheet';
 import ModalFooterActions from '@/components/ModalFooterActions';
 import { PillGroup } from '@/components/PillGroup';
@@ -45,14 +46,27 @@ function MemberSheet({
   onClose,
 }: MemberSheetProps) {
   const dispatch = useAppDispatch();
-  const { addToast } = useToast();
   const { confirm } = useActionModal();
   const [isBusy, setIsBusy] = useState(false);
+  const [failure, setFailure] = useState<{
+    uid: string;
+    message: string;
+    raw: string;
+  } | null>(null);
+  const firstName = name.split(' ')[0] || name;
   const member = memberId ? (trip.members[memberId] ?? null) : null;
   const canRole =
     memberId !== null && canChangeRole(trip, currentUserId, memberId);
   const canRemove =
     memberId !== null && canRemoveMembers(trip, currentUserId, memberId);
+
+  const shownFailure = failure && failure.uid === memberId ? failure : null;
+  const fail = (uid: string, error: unknown) =>
+    setFailure({
+      uid,
+      message: getErrorMessage(error, 'Please try again.'),
+      raw: error instanceof Error ? error.message : String(error),
+    });
 
   const handleRoleChange = async (role: UserRole) => {
     if (!memberId || !member || role === member.role) return;
@@ -77,17 +91,14 @@ function MemberSheet({
       destructive: role === 'ADMIN',
     });
     if (!confirmed) return;
+    setFailure(null);
     setIsBusy(true);
     try {
       await dispatch(
         changeRole({ tripId: trip.id, uid: memberId, role, currentUserId }),
       ).unwrap();
     } catch (error) {
-      addToast({
-        title: 'Unable to change role',
-        description: getErrorMessage(error, 'Please try again.'),
-        type: 'error',
-      });
+      fail(memberId, error);
     } finally {
       setIsBusy(false);
     }
@@ -102,6 +113,7 @@ function MemberSheet({
       destructive: true,
     });
     if (!confirmed) return;
+    setFailure(null);
     setIsBusy(true);
     try {
       await dispatch(
@@ -109,11 +121,7 @@ function MemberSheet({
       ).unwrap();
       onClose();
     } catch (error) {
-      addToast({
-        title: 'Unable to remove member',
-        description: getErrorMessage(error, 'Please try again.'),
-        type: 'error',
-      });
+      fail(memberId, error);
     } finally {
       setIsBusy(false);
     }
@@ -134,8 +142,9 @@ function MemberSheet({
           </div>
           {canRole && (
             <div className='space-y-3'>
+              <p className='font-medium'>What can {firstName} do?</p>
               <PillGroup
-                label='Role'
+                label={`What ${firstName} can do`}
                 options={ROLE_OPTIONS}
                 value={member.role}
                 onChange={(role) => void handleRoleChange(role)}
@@ -143,6 +152,14 @@ function MemberSheet({
               <p className='text-muted-foreground text-sm'>
                 {MEMBER_ROLE_DESCRIPTIONS[member.role]}
               </p>
+            </div>
+          )}
+          {shownFailure && (
+            <div className='space-y-2'>
+              <p className='text-destructive text-sm' role='alert'>
+                {shownFailure.message}
+              </p>
+              <DebugDetails message={shownFailure.raw} />
             </div>
           )}
           <ModalFooterActions

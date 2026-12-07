@@ -1,12 +1,13 @@
 import { useState } from 'react';
+import { shallowEqual } from 'react-redux';
 
 import { Button } from '@moondreamsdev/dreamer-ui/components';
-import { useToast } from '@moondreamsdev/dreamer-ui/hooks';
 
 import FormSheet from '@/components/FormSheet';
 import ModalFooterActions from '@/components/ModalFooterActions';
 import { useDiscardGuard } from '@/hooks/useDiscardGuard';
-import { useAppDispatch } from '@/store';
+import DebugDetails from '@/components/DebugDetails';
+import { useAppDispatch, useAppSelector } from '@/store';
 import { addMemberByEmail } from '@apps/waypoint/store/actions/emailInviteActions';
 import { addMemberByUid } from '@apps/waypoint/store/actions/uidInviteActions';
 import type { TripSpace } from '@apps/waypoint/types';
@@ -26,6 +27,9 @@ interface AddPeopleSheetProps {
 const getInviteLine = (count: number) =>
   `Couldn't send ${count} ${count === 1 ? 'invitation' : 'invitations'}`;
 
+const getReason = (reason: unknown) =>
+  reason instanceof Error ? reason.message : String(reason);
+
 function AddPeopleSheet({
   isOpen,
   trip,
@@ -34,12 +38,35 @@ function AddPeopleSheet({
   onClose,
 }: AddPeopleSheetProps) {
   const dispatch = useAppDispatch();
-  const { addToast } = useToast();
-  const invites = useInviteEmails(email);
-  const [isSending, setIsSending] = useState(false);
+  const tripInvites = useAppSelector(
+    (state) =>
+      state.waypoint.emailInvites.forTrip.filter(
+        (invite) => invite.tripId === trip.id,
+      ),
+    shallowEqual,
+  );
+  const invites = useInviteEmails(
+    email,
+    tripInvites
+      .filter((invite) => invite.declinedAt === null)
+      .map((invite) => invite.email.toLowerCase()),
+    tripInvites
+      .filter((invite) => invite.declinedAt !== null)
+      .map((invite) => invite.email.toLowerCase()),
+  );
   const picks = usePeoplePicks();
+  const [isSending, setIsSending] = useState(false);
+  const [failure, setFailure] = useState<{
+    message: string;
+    raw: string;
+  } | null>(null);
+  const reading = invites.read();
+  const typedCount =
+    reading.error === null ? reading.list.length : invites.emails.length;
   const pendingCount =
-    new Set([...invites.read().list, ...picks.emails]).size + picks.uids.length;
+    typedCount +
+    picks.emails.filter((address) => !reading.list.includes(address)).length +
+    picks.uids.length;
 
   const requestClose = useDiscardGuard({
     isDirty: invites.isDirty || picks.isDirty,
@@ -47,7 +74,13 @@ function AddPeopleSheet({
     onClose,
   });
 
-  const sendInvites = async (list: string[], uids: string[]) => {
+  const handleInvite = async () => {
+    setFailure(null);
+    const { list: typed } = invites.read();
+    if (!invites.add()) return;
+    const list = [...new Set([...typed, ...picks.emails])];
+    const { uids } = picks;
+    setIsSending(true);
     const results = await Promise.allSettled([
       ...list.map((address) =>
         dispatch(
@@ -65,6 +98,7 @@ function AddPeopleSheet({
         ).unwrap(),
       ),
     ]);
+    setIsSending(false);
     const failedList = list.filter(
       (_, index) => results[index].status === 'rejected',
     );
@@ -72,27 +106,23 @@ function AddPeopleSheet({
       (_, index) => results[list.length + index].status === 'rejected',
     );
     const failedCount = failedList.length + failedUids.length;
-    if (failedCount === 0) return;
-    addToast({
-      title: getInviteLine(failedCount),
-      type: 'error',
-      action: {
-        label: 'Try again',
-        onClick: () => void sendInvites(failedList, failedUids),
-      },
-    });
-  };
-
-  const handleInvite = async () => {
-    const { error: problem, list } = invites.read();
-    if (problem !== null) {
-      invites.setError(problem);
+    if (failedCount === 0) {
+      onClose();
       return;
     }
-    setIsSending(true);
-    await sendInvites([...new Set([...list, ...picks.emails])], picks.uids);
-    setIsSending(false);
-    onClose();
+    invites.setEmails(failedList.filter((address) => typed.includes(address)));
+    picks.keep(
+      failedUids,
+      failedList.filter((address) => picks.emails.includes(address)),
+    );
+    setFailure({
+      message: getInviteLine(failedCount),
+      raw: results
+        .flatMap((result) =>
+          result.status === 'rejected' ? [getReason(result.reason)] : [],
+        )
+        .join('; '),
+    });
   };
 
   return (
@@ -100,6 +130,14 @@ function AddPeopleSheet({
       <div className='space-y-5'>
         <PeoplePicker uid={currentUserId} tripId={trip.id} picks={picks} />
         <InviteEmailsField invites={invites} />
+        {failure && (
+          <div className='space-y-2'>
+            <p className='text-destructive text-sm' role='alert'>
+              {failure.message}
+            </p>
+            <DebugDetails message={failure.raw} />
+          </div>
+        )}
         <ModalFooterActions
           cancelAction={
             <Button type='button' variant='secondary' onClick={requestClose}>
@@ -110,7 +148,12 @@ function AddPeopleSheet({
             <Button
               type='button'
               loading={isSending}
-              disabled={isSending || pendingCount === 0}
+              disabled={
+                isSending ||
+                (invites.emails.length === 0 &&
+                  invites.text.trim() === '' &&
+                  !picks.isDirty)
+              }
               onClick={() => void handleInvite()}
             >
               {pendingCount > 0 ? `Invite ${pendingCount}` : 'Invite'}
