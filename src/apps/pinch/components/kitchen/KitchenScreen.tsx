@@ -1,14 +1,16 @@
 import { memo, useMemo, useState } from 'react';
 
 import { Button } from '@moondreamsdev/dreamer-ui/components';
-import { Plus, Store, Tag } from 'lucide-react';
+import { Leaf, Plus, Store, Tag } from 'lucide-react';
 
 import EmptyCard from '@/components/EmptyCard';
+import FeatureOffer from '@/components/FeatureOffer';
 import FilterBar, { FilterSection } from '@/components/FilterBar';
 import HeaderIconButton from '@/components/HeaderIconButton';
 import { MultiPillGroup, PillGroup } from '@/components/PillGroup';
 import SearchInput from '@/components/SearchInput';
 import SectionHeader from '@/components/SectionHeader';
+import { useLocalStorageState } from '@/hooks/useLocalStorageState';
 import { useMediaQuery } from '@/hooks/useMediaQuery';
 import { useAppSelector } from '@/store';
 import FamilyGroup from '@apps/pinch/components/kitchen/FamilyGroup';
@@ -40,6 +42,7 @@ import {
   selectDefaultProducts,
   selectIngredientFamilies,
   selectIngredientFamiliesById,
+  selectIngredientRecordsById,
   selectIngredients,
   selectIngredientsById,
   selectProducts,
@@ -58,6 +61,9 @@ import {
 import { hasAnyMetricOn } from '@apps/pinch/utils/nutritionMath';
 
 const EAGER_GROUPS = 3;
+/** The server's limit on names per USDA lookup. */
+const MAX_FILL_IN = 30;
+const parseFolded = (stored: unknown) => stored === true;
 const VIEW_OPTIONS = KITCHEN_VIEWS.map((value) => ({
   value,
   label: KITCHEN_VIEW_LABELS[value],
@@ -95,6 +101,12 @@ function KitchenScreen({ uid, openIngredientId }: KitchenScreenProps) {
       ? null
       : { kind: 'details', id: openIngredientId },
   );
+  const [isOfferFolded, setIsOfferFolded] = useLocalStorageState(
+    `pinch:usdaOfferFolded:${uid}`,
+    false,
+    parseFolded,
+  );
+  const records = useAppSelector(selectIngredientRecordsById);
   const ingredients = useAppSelector(selectIngredients);
   const ingredientsById = useAppSelector(selectIngredientsById);
   const families = useAppSelector(selectIngredientFamilies);
@@ -118,6 +130,24 @@ function KitchenScreen({ uid, openIngredientId }: KitchenScreenProps) {
     (state) =>
       state.pinch.packages.items.length > 0 ||
       selectPackagesLoadError(state) !== null,
+  );
+  const offeredGaps = useMemo<Gap[]>(
+    () =>
+      ingredients
+        .filter(
+          (ingredient) =>
+            ingredient.isCustom &&
+            Object.values(ingredient.per100g).every(
+              (value) => value === null,
+            ) &&
+            (records.get(ingredient.id)?.nutritionSource ?? null) === null,
+        )
+        .slice(0, MAX_FILL_IN)
+        .map((ingredient) => ({
+          kind: 'NO_NUTRITION' as const,
+          ingredientId: ingredient.id,
+        })),
+    [ingredients, records],
   );
   const hasStoresOrPrices = storeCount > 0 || productCount > 0;
   const trimmed = query.trim();
@@ -371,6 +401,23 @@ function KitchenScreen({ uid, openIngredientId }: KitchenScreenProps) {
             </FilterSection>
           )}
         </FilterBar>
+      )}
+      {offeredGaps.length > 0 && isAnyMetricOn && (
+        <FeatureOffer
+          title='Fill in nutrition from USDA'
+          body={`${offeredGaps.length === 1 ? 'One of your ingredients has' : `${offeredGaps.length} of your ingredients have`} no nutrition yet. We can look them up in the USDA's food table for you to check.`}
+          scope='Nothing changes until you save each one.'
+          actionLabel='Look them up'
+          laterLabel='Not now'
+          onAction={() => setOverlay({ kind: 'fillIn', gaps: offeredGaps })}
+          onLater={() => setIsOfferFolded(true)}
+          folded={{
+            isFolded: isOfferFolded,
+            icon: <Leaf />,
+            label: 'Fill in nutrition from USDA',
+            subtitle: 'For ingredients with no nutrition yet',
+          }}
+        />
       )}
       {hasDoors && (
         <nav

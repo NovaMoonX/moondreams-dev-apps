@@ -1,5 +1,7 @@
 import { useMemo, useState } from 'react';
 
+import { useQuery } from '@tanstack/react-query';
+
 import {
   Button,
   Form,
@@ -20,7 +22,13 @@ import MacroStats from '@/components/MacroStats';
 import ModalFooterActions from '@/components/ModalFooterActions';
 import Pill from '@/components/Pill';
 import { PillRow } from '@/components/PillGroup';
+import { DEBOUNCE_MS, useDebouncedValue } from '@/hooks/useDebounce';
 import { useAppDispatch, useAppSelector } from '@/store';
+import UsdaFoodPicker from '@apps/pinch/components/shared/UsdaFoodPicker';
+import {
+  foodMatchesQueryOptions,
+  type FoodMatch,
+} from '@apps/pinch/queries/foodNutritionQueries';
 import UnitSelect from '@apps/pinch/components/shared/UnitSelect';
 import {
   MAX_NAME_LENGTH,
@@ -146,6 +154,91 @@ const getPer100g = (
   ) as unknown as NutritionValues;
 };
 
+const toSourceValues = (
+  per100g: NutritionValues,
+  basis: NutritionEntry['basis'],
+  servingGrams: number | null,
+): NutritionText | null => {
+  const amount = parseAmount(basis.amount);
+  const grams = isPositive(amount, MAX_SERVING_AMOUNT)
+    ? getEntryGrams(amount, basis.unit, servingGrams)
+    : null;
+  if (grams === null || grams <= 0) {
+    return null;
+  }
+
+  return Object.fromEntries(
+    NUTRITION_FIELDS.map(({ key }) => [
+      key,
+      per100g[key] === null
+        ? ''
+        : String(Math.round(per100g[key] * grams) / 100),
+    ]),
+  ) as unknown as NutritionText;
+};
+
+/** The form as the person sees it while a USDA food stands behind the nutrition: its numbers in the entry's own basis. */
+const withSource = (
+  extras: Extras,
+  source: FoodMatch | null,
+  conversions: Conversions,
+): Extras => {
+  if (source === null) {
+    return extras;
+  }
+
+  const chosen = extras.nutrition.enabled
+    ? extras.nutrition.value.basis
+    : EMPTY_NUTRITION.basis;
+  const servingGrams = getFormServingGrams(extras, conversions);
+  const values =
+    toSourceValues(source.per100g, chosen, servingGrams) ??
+    toSourceValues(source.per100g, EMPTY_NUTRITION.basis, null);
+  const basis =
+    toSourceValues(source.per100g, chosen, servingGrams) === null
+      ? EMPTY_NUTRITION.basis
+      : chosen;
+
+  return {
+    ...extras,
+    nutrition: {
+      enabled: true,
+      value: {
+        basis,
+        values: values ?? EMPTY_NUTRITION.values,
+        isTyped: false,
+      },
+    },
+  };
+};
+
+/** Whether an edit left the numbers as the USDA food gives them (a switch of basis or a serving change included). */
+const keepsSource = (
+  next: Extras,
+  shown: Extras,
+  source: FoodMatch,
+  conversions: Conversions,
+) => {
+  if (!next.nutrition.enabled) {
+    return false;
+  }
+
+  const { values, basis } = next.nutrition.value;
+  const isSame = (expected: NutritionText | null) =>
+    expected !== null &&
+    NUTRITION_FIELDS.every(({ key }) => values[key] === expected[key]);
+  return (
+    isSame(shown.nutrition.value.values) ||
+    isSame(
+      toSourceValues(
+        source.per100g,
+        basis,
+        getFormServingGrams(next, conversions),
+      ),
+    )
+  );
+};
+
 const getBasisLabel = (extras: Extras, servingGrams: number | null) => {
   const { basis } = extras.nutrition.value;
   const amount = basis.amount.trim() || '…';
@@ -204,9 +297,18 @@ interface ExtrasFieldsProps {
   extras: Extras;
   conversions: Conversions;
   onChange: (extras: Extras) => void;
+  /** The USDA food behind the nutrition, with the way to pick another. */
+  source: FoodMatch | null;
+  onChangeSource: () => void;
 }
 
-function ExtrasFields({ extras, conversions, onChange }: ExtrasFieldsProps) {
+function ExtrasFields({
+  extras,
+  conversions,
+  onChange,
+  source,
+  onChangeSource,
+}: ExtrasFieldsProps) {
   const chips = [
     {
       key: 'serving',
@@ -341,6 +443,22 @@ function ExtrasFields({ extras, conversions, onChange }: ExtrasFieldsProps) {
           }
         >
           <div className='space-y-3'>
+            {source && (
+              <div className='flex flex-wrap items-center gap-x-3 gap-y-1'>
+                <p className='text-muted-foreground min-w-0 text-xs wrap-break-word'>
+                  From USDA: {source.description}
+                </p>
+                <Button
+                  type='button'
+                  variant='secondary'
+                  size='sm'
+                  className="relative after:absolute after:-inset-x-1 after:-inset-y-1.5 after:content-['']"
+                  onClick={onChangeSource}
+                >
+                  Change
+                </Button>
+              </div>
+            )}
             <div className='flex flex-wrap items-center gap-x-2 gap-y-2'>
               <span className='text-sm font-medium'>Per</span>
               <div className='w-24 shrink-0'>
@@ -450,6 +568,8 @@ function IngredientFormSheet({
   const [formData, setFormData] = useState<FormData>(initialData);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [view, setView] = useState<'form' | 'pick'>('form');
+  const [override, setOverride] = useState<FoodMatch | 'NONE' | null>(null);
 
   const gramsPerMl = ingredient?.gramsPerMl ?? null;
   const gramsEach = ingredient?.gramsEach ?? null;
@@ -458,7 +578,41 @@ function IngredientFormSheet({
     [gramsPerMl, gramsEach],
   );
 
-  const { extras } = formData;
+  const existingSource: FoodMatch | null =
+    record?.nutritionSource == null || ingredient === null
+      ? null
+      : {
+          ...record.nutritionSource,
+          per100g: ingredient.per100g,
+          gramsEach: null,
+          gramsPerMl: null,
+        };
+  const typedName = formData.name.trim();
+  const settledName = useDebouncedValue(typedName, DEBOUNCE_MS.autocomplete);
+  const isAutoEligible =
+    !isCatalog &&
+    override === null &&
+    existingSource === null &&
+    !initialData.extras.nutrition.enabled &&
+    !(
+      formData.extras.nutrition.enabled &&
+      formData.extras.nutrition.value.isTyped
+    ) &&
+    typedName.length >= 2 &&
+    typedName === settledName;
+  const { data: autoMatches } = useQuery({
+    ...foodMatchesQueryOptions([settledName]),
+    enabled: isAutoEligible,
+  });
+  const getSource = () => {
+    if (override === 'NONE') return null;
+    if (override !== null) return override;
+    return (
+      existingSource ?? (isAutoEligible ? (autoMatches?.[0] ?? null) : null)
+    );
+  };
+  const source = getSource();
+  const extras = withSource(formData.extras, source, conversions);
   const per100g = getPer100g(extras, conversions);
   const isFormComplete =
     (isCatalog ||
@@ -497,57 +651,64 @@ function IngredientFormSheet({
     [families],
   );
 
-  const fields = useMemo(
-    () => [
-      ...(isCatalog
-        ? []
-        : [
-            input({
-              name: 'name',
-              label: 'Name',
-              variant: 'outline',
-              placeholder: 'Doritos nacho cheese',
-            }),
-            custom({
-              name: 'family',
-              label: 'Which family does it join?',
-              renderComponent: (props) => {
-                const value = props.value as FormData['family'];
-                return (
-                  <div className='space-y-2'>
-                    <PickOrCreate
-                      label='Family'
-                      options={familyOptions}
-                      choice={value.choice}
-                      newText={value.newText}
-                      newPillLabel='New family'
-                      newPlaceholder='Family name'
-                      onChange={(choice, newText) =>
-                        props.onValueChange({ choice, newText })
-                      }
-                    />
-                    <p className='text-muted-foreground text-xs'>
-                      Not sure? Skip it and the ingredient stands on its own.
-                    </p>
-                  </div>
-                );
-              },
-            }),
-          ]),
-      custom({
-        name: 'extras',
-        label: '',
-        renderComponent: (props) => (
+  const fields = [
+    ...(isCatalog
+      ? []
+      : [
+          input({
+            name: 'name',
+            label: 'Name',
+            variant: 'outline',
+            placeholder: 'Doritos nacho cheese',
+          }),
+          custom({
+            name: 'family',
+            label: 'Which family does it join?',
+            renderComponent: (props) => {
+              const value = props.value as FormData['family'];
+              return (
+                <div className='space-y-2'>
+                  <PickOrCreate
+                    label='Family'
+                    options={familyOptions}
+                    choice={value.choice}
+                    newText={value.newText}
+                    newPillLabel='New family'
+                    newPlaceholder='Family name'
+                    onChange={(choice, newText) =>
+                      props.onValueChange({ choice, newText })
+                    }
+                  />
+                  <p className='text-muted-foreground text-xs'>
+                    Not sure? Skip it and the ingredient stands on its own.
+                  </p>
+                </div>
+              );
+            },
+          }),
+        ]),
+    custom({
+      name: 'extras',
+      label: '',
+      renderComponent: (props) => {
+        const shown = withSource(props.value as Extras, source, conversions);
+        return (
           <ExtrasFields
-            extras={props.value as Extras}
+            extras={shown}
             conversions={conversions}
-            onChange={props.onValueChange}
+            source={source}
+            onChangeSource={() => setView('pick')}
+            onChange={(next) => {
+              if (source && !keepsSource(next, shown, source, conversions)) {
+                setOverride('NONE');
+              }
+              props.onValueChange(next);
+            }}
           />
-        ),
-      }),
-    ],
-    [isCatalog, familyOptions, conversions],
-  );
+        );
+      },
+    }),
+  ];
 
   const handleDelete = async () => {
     if (!ingredient) {
@@ -601,10 +762,13 @@ function IngredientFormSheet({
   };
 
   const handleSubmit = async (data: FormData) => {
-    const nutrition = data.extras.nutrition.enabled
-      ? getPer100g(data.extras, conversions)
-      : null;
-    if (data.extras.nutrition.enabled && nutrition === null) {
+    const submitted = withSource(data.extras, source, conversions);
+    const nutrition = source
+      ? source.per100g
+      : submitted.nutrition.enabled
+        ? getPer100g(submitted, conversions)
+        : null;
+    if (submitted.nutrition.enabled && nutrition === null) {
       return;
     }
     setError(null);
@@ -642,6 +806,16 @@ function IngredientFormSheet({
             newFamilyName:
               data.family.choice === NEW_CHOICE ? data.family.newText : null,
             nutrition,
+            nutritionSource: source
+              ? {
+                  kind: 'usda',
+                  fdcId: source.fdcId,
+                  description: source.description,
+                }
+              : null,
+            bridges: source
+              ? { gramsEach: source.gramsEach, gramsPerMl: source.gramsPerMl }
+              : null,
             servingAmount: isServingOn
               ? parseAmount(data.extras.serving.value.amount)
               : null,
@@ -657,61 +831,77 @@ function IngredientFormSheet({
   };
 
   return (
-    <FormSheet isOpen onClose={onClose} title='Ingredient'>
-      {isCatalog && (
-        <div className='mb-4 flex items-center gap-3'>
-          <div className='min-w-0'>
-            <p className='truncate font-medium'>{ingredient.name}</p>
-            <p className='text-muted-foreground text-sm'>
-              Built in. Change what you like and it stays yours.
-            </p>
-          </div>
-        </div>
+    <FormSheet isOpen onClose={onClose} title='Ingredient' viewKey={view}>
+      {view === 'pick' && (
+        <UsdaFoodPicker
+          name={typedName}
+          onBack={() => setView('form')}
+          onPick={(match) => {
+            setOverride(match);
+            setView('form');
+          }}
+          onOwn={() => {
+            setOverride('NONE');
+            setView('form');
+          }}
+        />
       )}
-      <Form
-        id='pinch-ingredient'
-        form={fields}
-        initialData={initialData}
-        columns={1}
-        onDataChange={(data) => setFormData(data as FormData)}
-        onSubmit={(data) => {
-          void handleSubmit(data as FormData);
-        }}
-        submitButton={
-          <ModalFooterActions
-            note={getBlocker()}
-            leftActions={
-              (isCatalog ? ingredient.isAdjusted : record !== null) && (
-                <DeleteIconButton
-                  label={isCatalog ? 'Use the built-in values' : 'Delete'}
-                  onClick={() => void handleDelete()}
+      <div className={view === 'pick' ? 'hidden' : undefined}>
+        {isCatalog && (
+          <div className='mb-4 flex items-center gap-3'>
+            <div className='min-w-0'>
+              <p className='truncate font-medium'>{ingredient.name}</p>
+              <p className='text-muted-foreground text-sm'>
+                Built in. Change what you like and it stays yours.
+              </p>
+            </div>
+          </div>
+        )}
+        <Form
+          id='pinch-ingredient'
+          form={fields}
+          initialData={initialData}
+          columns={1}
+          onDataChange={(data) => setFormData(data as FormData)}
+          onSubmit={(data) => {
+            void handleSubmit(data as FormData);
+          }}
+          submitButton={
+            <ModalFooterActions
+              note={getBlocker()}
+              leftActions={
+                (isCatalog ? ingredient.isAdjusted : record !== null) && (
+                  <DeleteIconButton
+                    label={isCatalog ? 'Use the built-in values' : 'Delete'}
+                    onClick={() => void handleDelete()}
+                    disabled={isSubmitting}
+                  />
+                )
+              }
+              cancelAction={
+                <Button
+                  type='button'
+                  variant='secondary'
+                  onClick={onClose}
                   disabled={isSubmitting}
-                />
-              )
-            }
-            cancelAction={
-              <Button
-                type='button'
-                variant='secondary'
-                onClick={onClose}
-                disabled={isSubmitting}
-              >
-                Cancel
-              </Button>
-            }
-            rightActions={
-              <Button
-                type='submit'
-                loading={isSubmitting}
-                disabled={isSubmitting || !isFormComplete}
-              >
-                {ingredient ? 'Save' : 'Add'}
-              </Button>
-            }
-          />
-        }
-      />
-      {error && <p className='text-destructive mt-3 text-sm'>{error}</p>}
+                >
+                  Cancel
+                </Button>
+              }
+              rightActions={
+                <Button
+                  type='submit'
+                  loading={isSubmitting}
+                  disabled={isSubmitting || !isFormComplete}
+                >
+                  {ingredient ? 'Save' : 'Add'}
+                </Button>
+              }
+            />
+          }
+        />
+        {error && <p className='text-destructive mt-3 text-sm'>{error}</p>}
+      </div>
     </FormSheet>
   );
 }

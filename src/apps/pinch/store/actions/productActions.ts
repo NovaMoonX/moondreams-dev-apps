@@ -97,6 +97,7 @@ export const saveProduct = createAsyncThunk<
             ...('gramsPerMl' in record ? {} : { gramsPerMl: null }),
             ...('gramsEach' in record ? {} : { gramsEach: null }),
             ...('isArchived' in record ? {} : { isArchived: false }),
+            ...('nutritionSource' in record ? {} : { nutritionSource: null }),
           });
         } else {
           batch.set(
@@ -175,6 +176,9 @@ export const setDefaultProduct = createAsyncThunk<
             ...('isArchived' in recordSnapshot.data()
               ? {}
               : { isArchived: false }),
+            ...('nutritionSource' in recordSnapshot.data()
+              ? {}
+              : { nutritionSource: null }),
           });
         } else {
           transaction.set(

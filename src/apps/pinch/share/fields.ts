@@ -57,6 +57,7 @@ const INGREDIENT_RECORD_FIELDS = {
   isArchived: 'notUseful',
   addedBy: 'notUseful',
   nutritionBy: 'filter',
+  nutritionSource: 'filter',
   createdAt: 'notUseful',
   updatedAt: 'notUseful',
 } satisfies Record<keyof IngredientRecord, ShareDecision>;
