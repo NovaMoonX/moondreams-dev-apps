@@ -1,11 +1,12 @@
 import { useState, type ReactNode } from 'react';
-import { shallowEqual } from 'react-redux';
+import { shallowEqual, useStore } from 'react-redux';
 
 import { Button } from '@moondreamsdev/dreamer-ui/components';
 import { useActionModal, useToast } from '@moondreamsdev/dreamer-ui/hooks';
 import { ChevronRight, Mail, Share2, UserPlus } from 'lucide-react';
 
 import CopyTextButton from '@/components/CopyTextButton';
+import DebugDetails from '@/components/DebugDetails';
 import FormSheet from '@/components/FormSheet';
 import LazyMount from '@/components/LazyMount';
 import ModalFooterActions from '@/components/ModalFooterActions';
@@ -13,7 +14,7 @@ import SearchInput from '@/components/SearchInput';
 import SectionDivider from '@/components/SectionDivider';
 import { useAuth } from '@/hooks/useAuth';
 import { useUserInfo } from '@/hooks/useUserInfo';
-import { useAppDispatch, useAppSelector } from '@/store';
+import { useAppDispatch, useAppSelector, type RootState } from '@/store';
 import UserAvatar from '@/ui/UserAvatar';
 import { getErrorMessage } from '@/utils';
 import { formatDateShort } from '@/utils/formatUtils';
@@ -46,27 +47,34 @@ const FALLBACK_NAME = 'Trip member';
 
 interface RowProps {
   lead: ReactNode;
-  title: string;
+  title: ReactNode;
   meta: string;
   onOpen?: () => void;
 }
 
+const toBreakable = (address: string) =>
+  address
+    .split(/(?<=[@.])/)
+    .flatMap((piece, index) => [index > 0 && <wbr key={index} />, piece]);
+
+const toFailure = (error: unknown) => ({
+  message: getErrorMessage(error, 'Please try again.'),
+  raw: error instanceof Error ? error.message : String(error),
+});
+
 function PersonRow({ lead, title, meta, onOpen }: RowProps) {
-  const content = (
-    <>
-      <span className='flex min-w-0 flex-1 items-center gap-3 text-left'>
-        <span className='shrink-0'>{lead}</span>
-        <span className='min-w-0'>
-          <span className='block truncate font-medium'>{title}</span>
-          <span className='text-muted-foreground block text-xs font-normal'>
-            {meta}
-          </span>
+  const body = (
+    <span className='flex min-w-0 flex-1 items-center gap-3 text-left'>
+      <span className='shrink-0'>{lead}</span>
+      <span className='min-w-0'>
+        <span className='block font-medium [overflow-wrap:anywhere]'>
+          {title}
+        </span>
+        <span className='text-muted-foreground block text-xs font-normal'>
+          {meta}
         </span>
       </span>
-      {onOpen && (
-        <ChevronRight className='text-muted-foreground size-4 shrink-0' />
-      )}
-    </>
+    </span>
   );
   return onOpen ? (
     <Button
@@ -75,12 +83,11 @@ function PersonRow({ lead, title, meta, onOpen }: RowProps) {
       className={ROW_CLASS}
       onClick={onOpen}
     >
-      {content}
+      {body}
+      <ChevronRight className='text-muted-foreground size-4 shrink-0' />
     </Button>
   ) : (
-    <div className='flex items-center justify-between gap-3 py-3'>
-      {content}
-    </div>
+    <div className='flex items-center justify-between gap-3 py-3'>{body}</div>
   );
 }
 
@@ -117,18 +124,32 @@ const toChunks = <T,>(items: T[]) =>
 
 function MembersScreen({ trip, currentUserId }: MembersScreenProps) {
   const dispatch = useAppDispatch();
+  const store = useStore<RootState>();
   const { addToast } = useToast();
   const { confirm } = useActionModal();
   const { user } = useAuth();
   const [query, setQuery] = useState('');
   const [isAdding, setIsAdding] = useState(false);
   const [isSharing, setIsSharing] = useState(false);
-  const [activeMemberId, setActiveMemberId] = useState<string | null>(null);
-  const [activeRequestUid, setActiveRequestUid] = useState<string | null>(null);
-  const [activeInviteEmail, setActiveInviteEmail] = useState<string | null>(
-    null,
-  );
+  const [activeMember, setActiveMember] = useState<{
+    uid: string;
+    joinedAt: number;
+  } | null>(null);
+  const [activeRequestKey, setActiveRequestKey] = useState<{
+    uid: string;
+    requestedAt: number;
+  } | null>(null);
+  const [activeInviteKey, setActiveInviteKey] = useState<{
+    email: string;
+    invitedAt: number;
+  } | null>(null);
   const [busyRequestUid, setBusyRequestUid] = useState<string | null>(null);
+  const [letInFailure, setLetInFailure] = useState<
+    ({ uid: string } & ReturnType<typeof toFailure>) | null
+  >(null);
+  const [inviteFailure, setInviteFailure] = useState<
+    ({ email: string } & ReturnType<typeof toFailure>) | null
+  >(null);
   const isAdmin = isTripAdmin(trip, currentUserId);
 
   const invites = useAppSelector(
@@ -158,15 +179,18 @@ function MembersScreen({ trip, currentUserId }: MembersScreenProps) {
   const getName = (uid: string) =>
     people[uid]?.displayName?.trim() || FALLBACK_NAME;
 
-  const getSharedTripTitle = (uid: string) =>
-    otherTrips
+  const findSharedTripTitle = (trips: TripSpace[], uid: string) =>
+    trips
       .filter(
         (other) =>
+          other.id !== trip.id &&
           other.members[uid] !== undefined &&
           other.members[currentUserId] !== undefined,
       )
       .sort((first, second) => second.startDate - first.startDate)[0]?.title ??
     null;
+  const getSharedTripTitle = (uid: string) =>
+    findSharedTripTitle(otherTrips, uid);
 
   const orderedMemberIds = [...memberIds].sort((first, second) => {
     const firstIsAdmin = trip.members[first].role === 'ADMIN';
@@ -194,37 +218,63 @@ function MembersScreen({ trip, currentUserId }: MembersScreenProps) {
 
   const waitingCount = isAdmin ? requests.length : 0;
   const meta = [
-    `${memberIds.length} going`,
-    waitingCount > 0 ? `${waitingCount} waiting to join` : null,
+    `${memberIds.length} ${memberIds.length === 1 ? 'person' : 'people'}`,
+    waitingCount > 0 ? `${waitingCount} asking to join` : null,
     invites.length > 0 ? `${invites.length} invited` : null,
   ]
     .filter(Boolean)
     .join(' · ');
 
   const activeRequest =
-    requests.find((request) => request.uid === activeRequestUid) ?? null;
+    requests.find(
+      (request) =>
+        request.uid === activeRequestKey?.uid &&
+        request.requestedAt === activeRequestKey.requestedAt,
+    ) ?? null;
   const activeInvite =
-    invites.find((invite) => invite.email === activeInviteEmail) ?? null;
+    invites.find(
+      (invite) =>
+        invite.email === activeInviteKey?.email &&
+        invite.invitedAt === activeInviteKey.invitedAt,
+    ) ?? null;
   const activeMemberUid =
-    activeMemberId && trip.members[activeMemberId] ? activeMemberId : null;
+    activeMember &&
+    trip.members[activeMember.uid]?.joinedAt === activeMember.joinedAt
+      ? activeMember.uid
+      : null;
+  const shownInviteFailure =
+    inviteFailure && inviteFailure.email === activeInvite?.email
+      ? inviteFailure
+      : null;
   const inviteLink = `${window.location.origin}/waypoint?inviteCode=${trip.inviteCode}`;
 
   const handleLetIn = async (uid: string) => {
+    const role = getDefaultRequestRole(
+      findSharedTripTitle(store.getState().waypoint.trip.items, uid),
+    );
+    setLetInFailure(null);
     setBusyRequestUid(uid);
     try {
       await dispatch(
-        approveJoinRequest({
-          tripId: trip.id,
-          uid,
-          role: getDefaultRequestRole(getSharedTripTitle(uid)),
-        }),
+        approveJoinRequest({ tripId: trip.id, uid, role }),
       ).unwrap();
-    } catch (error) {
       addToast({
-        title: 'Unable to approve request',
-        description: getErrorMessage(error, 'Please try again.'),
-        type: 'error',
+        title: `${getName(uid).split(' ')[0]} joined as ${MEMBER_ROLE_LABELS[role]}`,
+        type: 'success',
+        action: {
+          label: 'Change',
+          onClick: () => {
+            const joinedAt = store
+              .getState()
+              .waypoint.trip.items.find((item) => item.id === trip.id)?.members[
+              uid
+            ]?.joinedAt;
+            if (joinedAt !== undefined) setActiveMember({ uid, joinedAt });
+          },
+        },
       });
+    } catch (error) {
+      setLetInFailure({ uid, ...toFailure(error) });
     } finally {
       setBusyRequestUid(null);
     }
@@ -238,17 +288,14 @@ function MembersScreen({ trip, currentUserId }: MembersScreenProps) {
       destructive: true,
     });
     if (!confirmed) return;
+    setInviteFailure(null);
     try {
       await dispatch(
         removeEmailInvite({ tripId: trip.id, email: invite.email }),
       ).unwrap();
-      setActiveInviteEmail(null);
+      setActiveInviteKey(null);
     } catch (error) {
-      addToast({
-        title: 'Unable to remove the invitation',
-        description: getErrorMessage(error, 'Please try again.'),
-        type: 'error',
-      });
+      setInviteFailure({ email: invite.email, ...toFailure(error) });
     }
   };
 
@@ -262,7 +309,15 @@ function MembersScreen({ trip, currentUserId }: MembersScreenProps) {
           lead={<UserAvatar user={people[uid] ?? null} size='md' />}
           title={getName(uid)}
           meta={`${MEMBER_ROLE_LABELS[trip.members[uid].role]}${uid === currentUserId ? ' · you' : ''}`}
-          onOpen={canManage ? () => setActiveMemberId(uid) : undefined}
+          onOpen={
+            canManage
+              ? () =>
+                  setActiveMember({
+                    uid,
+                    joinedAt: trip.members[uid].joinedAt,
+                  })
+              : undefined
+          }
         />
       </li>
     );
@@ -303,46 +358,70 @@ function MembersScreen({ trip, currentUserId }: MembersScreenProps) {
 
       {shownRequests.length > 0 && (
         <section className='space-y-3'>
-          <SectionDivider label={`Waiting to join · ${shownRequests.length}`} />
+          <SectionDivider label={`Asking to join · ${shownRequests.length}`} />
           <ul className='space-y-3'>
             {shownRequests.map((request) => {
-              const person = people[request.uid] ?? null;
-              const sharedTitle = getSharedTripTitle(request.uid);
+              const role = getDefaultRequestRole(
+                getSharedTripTitle(request.uid),
+              );
+              const failure =
+                letInFailure?.uid === request.uid ? letInFailure : null;
               return (
                 <li
                   key={request.uid}
-                  className='border-border flex items-center gap-2 rounded-2xl border py-1 pr-3 pl-3'
+                  className='border-border rounded-2xl border py-1 pr-3 pl-3'
                 >
-                  <Button
-                    type='button'
-                    variant='tertiary'
-                    className='h-auto min-w-0 flex-1 justify-start gap-3 px-0! py-2! text-left'
-                    onClick={() => setActiveRequestUid(request.uid)}
-                  >
-                    <span className='shrink-0'>
-                      <UserAvatar user={person} size='md' />
-                    </span>
-                    <span className='min-w-0'>
-                      <span className='block truncate font-medium'>
-                        {getName(request.uid)}
+                  <div className='flex items-center gap-2'>
+                    <Button
+                      type='button'
+                      variant='tertiary'
+                      className='h-auto min-w-0 flex-1 justify-start gap-3 px-0! py-2! text-left'
+                      onClick={() =>
+                        setActiveRequestKey({
+                          uid: request.uid,
+                          requestedAt: request.requestedAt,
+                        })
+                      }
+                    >
+                      <span className='shrink-0'>
+                        <UserAvatar
+                          user={people[request.uid] ?? null}
+                          size='md'
+                        />
                       </span>
-                      <span className='text-muted-foreground block truncate text-xs font-normal'>
-                        Asked {formatDateShort(request.requestedAt)}
-                        {sharedTitle !== null &&
-                          ` · was on ${sharedTitle} with you`}
+                      <span className='min-w-0'>
+                        <span className='block truncate font-medium'>
+                          {getName(request.uid)}
+                        </span>
+                        <span className='text-muted-foreground block text-xs font-normal'>
+                          Asked {formatDateShort(request.requestedAt)} · joins
+                          as {MEMBER_ROLE_LABELS[role]}
+                        </span>
                       </span>
-                    </span>
-                  </Button>
-                  <Button
-                    type='button'
-                    size='sm'
-                    className='shrink-0'
-                    disabled={busyRequestUid !== null}
-                    loading={busyRequestUid === request.uid}
-                    onClick={() => void handleLetIn(request.uid)}
-                  >
-                    Let in
-                  </Button>
+                    </Button>
+                    <Button
+                      type='button'
+                      size='sm'
+                      className="relative shrink-0 after:absolute after:inset-x-0 after:-inset-y-1.5 after:content-['']"
+                      disabled={busyRequestUid !== null}
+                      loading={busyRequestUid === request.uid}
+                      onClick={() => void handleLetIn(request.uid)}
+                    >
+                      Let in
+                    </Button>
+                    <ChevronRight
+                      className='text-muted-foreground size-4 shrink-0'
+                      aria-hidden='true'
+                    />
+                  </div>
+                  {failure && (
+                    <div className='space-y-2 pb-2'>
+                      <p className='text-destructive text-sm' role='alert'>
+                        {failure.message}
+                      </p>
+                      <DebugDetails message={failure.raw} />
+                    </div>
+                  )}
                 </li>
               );
             })}
@@ -350,9 +429,24 @@ function MembersScreen({ trip, currentUserId }: MembersScreenProps) {
         </section>
       )}
 
+      {shownMemberIds.length > 0 && (
+        <section className='space-y-1'>
+          <SectionDivider label='On this trip' />
+          {toChunks(shownMemberIds).map((chunk, index) => (
+            <LazyMount
+              key={chunk[0]}
+              eager={index === 0}
+              estimatedHeight={chunk.length * ROW_HEIGHT}
+            >
+              <ul>{chunk.map(renderMemberRow)}</ul>
+            </LazyMount>
+          ))}
+        </section>
+      )}
+
       {shownInvites.length > 0 && (
         <section className='space-y-1'>
-          <SectionDivider label='Invited' />
+          <SectionDivider label='Invited, not joined yet' />
           <ul>
             {shownInvites.map((invite) => (
               <li key={invite.email}>
@@ -365,32 +459,21 @@ function MembersScreen({ trip, currentUserId }: MembersScreenProps) {
                       <Mail className='size-4' />
                     </span>
                   }
-                  title={invite.email}
+                  title={toBreakable(invite.email)}
                   meta={`Invited ${formatDateShort(invite.invitedAt)} · ${MEMBER_ROLE_LABELS[invite.role]}`}
                   onOpen={
                     isAdmin
-                      ? () => setActiveInviteEmail(invite.email)
+                      ? () =>
+                          setActiveInviteKey({
+                            email: invite.email,
+                            invitedAt: invite.invitedAt,
+                          })
                       : undefined
                   }
                 />
               </li>
             ))}
           </ul>
-        </section>
-      )}
-
-      {shownMemberIds.length > 0 && (
-        <section className='space-y-1'>
-          <SectionDivider label='Going' />
-          {toChunks(shownMemberIds).map((chunk, index) => (
-            <LazyMount
-              key={chunk[0]}
-              eager={index === 0}
-              estimatedHeight={chunk.length * ROW_HEIGHT}
-            >
-              <ul>{chunk.map(renderMemberRow)}</ul>
-            </LazyMount>
-          ))}
         </section>
       )}
 
@@ -464,7 +547,7 @@ function MembersScreen({ trip, currentUserId }: MembersScreenProps) {
         sharedTripTitle={
           activeRequest ? getSharedTripTitle(activeRequest.uid) : null
         }
-        onClose={() => setActiveRequestUid(null)}
+        onClose={() => setActiveRequestKey(null)}
       />
 
       <MemberSheet
@@ -473,25 +556,33 @@ function MembersScreen({ trip, currentUserId }: MembersScreenProps) {
         memberId={activeMemberUid}
         user={activeMemberUid ? (people[activeMemberUid] ?? null) : null}
         name={activeMemberUid ? getName(activeMemberUid) : FALLBACK_NAME}
-        onClose={() => setActiveMemberId(null)}
+        onClose={() => setActiveMember(null)}
       />
 
       <FormSheet
         isOpen={activeInvite !== null}
-        onClose={() => setActiveInviteEmail(null)}
+        onClose={() => setActiveInviteKey(null)}
         title='Invitation'
       >
         {activeInvite && (
           <div className='space-y-5'>
             <div>
-              <p className='truncate text-lg font-semibold'>
-                {activeInvite.email}
+              <p className='text-lg font-semibold [overflow-wrap:anywhere]'>
+                {toBreakable(activeInvite.email)}
               </p>
               <p className='text-muted-foreground text-sm'>
                 Invited {formatDateShort(activeInvite.invitedAt)} ·{' '}
                 {MEMBER_ROLE_LABELS[activeInvite.role]}
               </p>
             </div>
+            {shownInviteFailure && (
+              <div className='space-y-2'>
+                <p className='text-destructive text-sm' role='alert'>
+                  {shownInviteFailure.message}
+                </p>
+                <DebugDetails message={shownInviteFailure.raw} />
+              </div>
+            )}
             <ModalFooterActions
               leftActions={
                 <Button
@@ -507,7 +598,7 @@ function MembersScreen({ trip, currentUserId }: MembersScreenProps) {
                 <Button
                   type='button'
                   variant='secondary'
-                  onClick={() => setActiveInviteEmail(null)}
+                  onClick={() => setActiveInviteKey(null)}
                 >
                   Done
                 </Button>

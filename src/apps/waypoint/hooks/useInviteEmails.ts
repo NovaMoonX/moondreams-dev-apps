@@ -9,7 +9,10 @@ const splitEmails = (text: string) =>
     .filter((part) => part !== '');
 
 /** The addresses typed so far for invitations: lower-cased, de-duplicated, the person's own and invalid ones refused. */
-export function useInviteEmails(email: string | null) {
+export function useInviteEmails(
+  email: string | null,
+  takenEmails: string[] = [],
+) {
   const [emails, setEmails] = useState<string[]>([]);
   const [text, setText] = useState('');
   const [error, setError] = useState<string | null>(null);
@@ -26,6 +29,12 @@ export function useInviteEmails(email: string | null) {
     }
     if (typed.some((part) => normalizeEmail(part) === myEmail)) {
       return { error: "That's you: you're already on the trip.", list: emails };
+    }
+    const taken = typed.find((part) =>
+      takenEmails.includes(normalizeEmail(part)),
+    );
+    if (taken !== undefined) {
+      return { error: `${taken} is already invited.`, list: emails };
     }
     return {
       error: null,

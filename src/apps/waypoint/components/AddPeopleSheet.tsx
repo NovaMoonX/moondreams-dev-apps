@@ -1,12 +1,13 @@
 import { useState } from 'react';
+import { shallowEqual } from 'react-redux';
 
 import { Button } from '@moondreamsdev/dreamer-ui/components';
-import { useToast } from '@moondreamsdev/dreamer-ui/hooks';
 
 import FormSheet from '@/components/FormSheet';
 import ModalFooterActions from '@/components/ModalFooterActions';
 import { useDiscardGuard } from '@/hooks/useDiscardGuard';
-import { useAppDispatch } from '@/store';
+import DebugDetails from '@/components/DebugDetails';
+import { useAppDispatch, useAppSelector } from '@/store';
 import { addMemberByEmail } from '@apps/waypoint/store/actions/emailInviteActions';
 import type { TripSpace } from '@apps/waypoint/types';
 import { useInviteEmails } from '@apps/waypoint/hooks/useInviteEmails';
@@ -23,6 +24,9 @@ interface AddPeopleSheetProps {
 const getInviteLine = (count: number) =>
   `Couldn't send ${count} ${count === 1 ? 'invitation' : 'invitations'}`;
 
+const getReason = (reason: unknown) =>
+  reason instanceof Error ? reason.message : String(reason);
+
 function AddPeopleSheet({
   isOpen,
   trip,
@@ -31,10 +35,22 @@ function AddPeopleSheet({
   onClose,
 }: AddPeopleSheetProps) {
   const dispatch = useAppDispatch();
-  const { addToast } = useToast();
-  const invites = useInviteEmails(email);
+  const takenEmails = useAppSelector(
+    (state) =>
+      state.waypoint.emailInvites.forTrip
+        .filter((invite) => invite.tripId === trip.id)
+        .map((invite) => invite.email.toLowerCase()),
+    shallowEqual,
+  );
+  const invites = useInviteEmails(email, takenEmails);
   const [isSending, setIsSending] = useState(false);
-  const pendingCount = invites.read().list.length;
+  const [failure, setFailure] = useState<{
+    message: string;
+    raw: string;
+  } | null>(null);
+  const reading = invites.read();
+  const pendingCount =
+    reading.error === null ? reading.list.length : invites.emails.length;
 
   const requestClose = useDiscardGuard({
     isDirty: invites.isDirty,
@@ -42,7 +58,11 @@ function AddPeopleSheet({
     onClose,
   });
 
-  const sendInvites = async (list: string[]) => {
+  const handleInvite = async () => {
+    setFailure(null);
+    const { list } = invites.read();
+    if (!invites.add()) return;
+    setIsSending(true);
     const results = await Promise.allSettled(
       list.map((address) =>
         dispatch(
@@ -55,33 +75,37 @@ function AddPeopleSheet({
         ).unwrap(),
       ),
     );
+    setIsSending(false);
     const failed = list.filter(
       (_, index) => results[index].status === 'rejected',
     );
-    if (failed.length === 0) return;
-    addToast({
-      title: getInviteLine(failed.length),
-      type: 'error',
-      action: { label: 'Try again', onClick: () => void sendInvites(failed) },
-    });
-  };
-
-  const handleInvite = async () => {
-    const { error: problem, list } = invites.read();
-    if (problem !== null) {
-      invites.setError(problem);
+    if (failed.length === 0) {
+      onClose();
       return;
     }
-    setIsSending(true);
-    await sendInvites(list);
-    setIsSending(false);
-    onClose();
+    invites.setEmails(failed);
+    setFailure({
+      message: getInviteLine(failed.length),
+      raw: results
+        .flatMap((result) =>
+          result.status === 'rejected' ? [getReason(result.reason)] : [],
+        )
+        .join('; '),
+    });
   };
 
   return (
     <FormSheet isOpen={isOpen} onClose={requestClose} title='Add people'>
       <div className='space-y-5'>
         <InviteEmailsField invites={invites} />
+        {failure && (
+          <div className='space-y-2'>
+            <p className='text-destructive text-sm' role='alert'>
+              {failure.message}
+            </p>
+            <DebugDetails message={failure.raw} />
+          </div>
+        )}
         <ModalFooterActions
           cancelAction={
             <Button type='button' variant='secondary' onClick={requestClose}>
@@ -92,7 +116,10 @@ function AddPeopleSheet({
             <Button
               type='button'
               loading={isSending}
-              disabled={isSending || pendingCount === 0}
+              disabled={
+                isSending ||
+                (invites.emails.length === 0 && invites.text.trim() === '')
+              }
               onClick={() => void handleInvite()}
             >
               {pendingCount > 0 ? `Invite ${pendingCount}` : 'Invite'}

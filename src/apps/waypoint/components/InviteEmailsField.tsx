@@ -3,6 +3,11 @@ import { X } from 'lucide-react';
 
 import type { InviteEmails } from '@apps/waypoint/hooks/useInviteEmails';
 
+const toBreakable = (address: string) =>
+  address
+    .split(/(?<=[@.])/)
+    .flatMap((piece, index) => [index > 0 && <wbr key={index} />, piece]);
+
 interface InviteEmailsFieldProps {
   invites: InviteEmails;
 }
@@ -52,7 +57,9 @@ function InviteEmailsField({ invites }: InviteEmailsFieldProps) {
               key={address}
               className='border-border flex min-h-12 items-center gap-2 rounded-2xl border py-1 pr-1 pl-3'
             >
-              <span className='min-w-0 flex-1 break-all'>{address}</span>
+              <span className='min-w-0 flex-1 [overflow-wrap:anywhere]'>
+                {toBreakable(address)}
+              </span>
               <Button
                 type='button'
                 variant='tertiary'

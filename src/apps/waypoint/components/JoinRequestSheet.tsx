@@ -1,8 +1,9 @@
 import { useState } from 'react';
 
 import { Button } from '@moondreamsdev/dreamer-ui/components';
-import { useActionModal, useToast } from '@moondreamsdev/dreamer-ui/hooks';
+import { useActionModal } from '@moondreamsdev/dreamer-ui/hooks';
 
+import DebugDetails from '@/components/DebugDetails';
 import FormSheet from '@/components/FormSheet';
 import ModalFooterActions from '@/components/ModalFooterActions';
 import { PillGroup } from '@/components/PillGroup';
@@ -46,21 +47,34 @@ function JoinRequestSheet({
   onClose,
 }: JoinRequestSheetProps) {
   const dispatch = useAppDispatch();
-  const { addToast } = useToast();
   const { confirm } = useActionModal();
   const [picked, setPicked] = useState<{
     uid: string;
     role: RequestRole;
   } | null>(null);
   const [isBusy, setIsBusy] = useState(false);
+  const [failure, setFailure] = useState<{
+    uid: string;
+    message: string;
+    raw: string;
+  } | null>(null);
   const firstName = name.split(' ')[0] || name;
   const role =
     picked && picked.uid === request?.uid
       ? picked.role
       : getDefaultRequestRole(sharedTripTitle);
 
+  const shownFailure = failure && failure.uid === request?.uid ? failure : null;
+  const fail = (uid: string, error: unknown) =>
+    setFailure({
+      uid,
+      message: getErrorMessage(error, 'Please try again.'),
+      raw: error instanceof Error ? error.message : String(error),
+    });
+
   const handleApprove = async () => {
     if (!request) return;
+    setFailure(null);
     setIsBusy(true);
     try {
       await dispatch(
@@ -68,11 +82,7 @@ function JoinRequestSheet({
       ).unwrap();
       onClose();
     } catch (error) {
-      addToast({
-        title: 'Unable to approve request',
-        description: getErrorMessage(error, 'Please try again.'),
-        type: 'error',
-      });
+      fail(request.uid, error);
     } finally {
       setIsBusy(false);
     }
@@ -87,6 +97,7 @@ function JoinRequestSheet({
       destructive: true,
     });
     if (!confirmed) return;
+    setFailure(null);
     setIsBusy(true);
     try {
       await dispatch(
@@ -94,11 +105,7 @@ function JoinRequestSheet({
       ).unwrap();
       onClose();
     } catch (error) {
-      addToast({
-        title: 'Unable to decline request',
-        description: getErrorMessage(error, 'Please try again.'),
-        type: 'error',
-      });
+      fail(request.uid, error);
     } finally {
       setIsBusy(false);
     }
@@ -134,11 +141,19 @@ function JoinRequestSheet({
               {ROLE_ANSWERS[role]}
             </p>
           </div>
+          {shownFailure && (
+            <div className='space-y-2'>
+              <p className='text-destructive text-sm' role='alert'>
+                {shownFailure.message}
+              </p>
+              <DebugDetails message={shownFailure.raw} />
+            </div>
+          )}
           <ModalFooterActions
             leftActions={
               <Button
                 type='button'
-                variant='tertiary'
+                variant='secondary'
                 disabled={isBusy}
                 onClick={() => void handleDecline()}
               >
