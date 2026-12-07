@@ -112,7 +112,7 @@ function StartTripFlow({
   const [titleText, setTitleText] = useState<string | null>(null);
   const invites = useInviteEmails(email);
   const { emails, text: emailText } = invites;
-  const { entries: pickerEntries, failure: pickerFailure } = usePickerEntries(uid, null);
+  const { entries: pickerEntries, failure: pickerFailure } = usePickerEntries(uid, null, isOpen);
   const picks = usePeoplePicks(pickerEntries);
   const invitedCount = new Set([...emails, ...picks.emails]).size + picks.uids.length;
   const invitedLine =

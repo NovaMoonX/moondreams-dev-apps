@@ -5,6 +5,7 @@ import { db } from '@/lib/firebase/config';
 import { isValidEmail, normalizeEmail } from '@/utils/emailUtils';
 import { getErrorMessage } from '@/utils/errorUtils';
 import { ASSIGNABLE_MEMBER_ROLES } from '@apps/waypoint/constants';
+import { uidInviteRef } from '@apps/waypoint/store/actions/uidInviteActions';
 import { removeMyPendingRequest } from '@apps/waypoint/store/slices/pendingRequestsSlice';
 import type { TripEmailInvite, TripSpace, TripUidInvite } from '@apps/waypoint/types';
 import { isTripAdmin } from '@apps/waypoint/utils/roleGuards';
@@ -89,7 +90,7 @@ export const acceptEmailInvite = createAsyncThunk<
   );
   batch.delete(emailInviteRef(invite.tripId, invite.email));
   if (uidInvite) {
-    batch.delete(doc(db, 'apps', 'waypoint', 'uidInvites', `${uidInvite.tripId}_${uidInvite.uid}`));
+    batch.delete(uidInviteRef(uidInvite.tripId, uidInvite.uid));
   }
 
   try {

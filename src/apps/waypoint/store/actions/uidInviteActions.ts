@@ -11,16 +11,11 @@ import {
 
 import { db } from '@/lib/firebase/config';
 import { getErrorMessage } from '@/utils/errorUtils';
-import { emailInviteRef } from '@apps/waypoint/store/actions/emailInviteActions';
 import { removeMyPendingRequest } from '@apps/waypoint/store/slices/pendingRequestsSlice';
-import type {
-  TripEmailInvite,
-  TripSpace,
-  TripUidInvite,
-} from '@apps/waypoint/types';
+import type { TripSpace, TripUidInvite } from '@apps/waypoint/types';
 import { isTripAdmin } from '@apps/waypoint/utils/roleGuards';
 
-function inviteRef(tripId: string, uid: string) {
+export function uidInviteRef(tripId: string, uid: string) {
   return doc(db, 'apps', 'waypoint', 'uidInvites', `${tripId}_${uid}`);
 }
 
@@ -46,7 +41,7 @@ export const addMemberByUid = createAsyncThunk<
     };
 
     try {
-      await setDoc(inviteRef(trip.id, inviteeUid), invite);
+      await setDoc(uidInviteRef(trip.id, inviteeUid), invite);
       return invite;
     } catch (error) {
       return rejectWithValue(
@@ -65,7 +60,7 @@ export const removeUidInvite = createAsyncThunk<
   'waypoint/uidInvites/remove',
   async ({ tripId, uid }, { rejectWithValue }) => {
     try {
-      await deleteDoc(inviteRef(tripId, uid));
+      await deleteDoc(uidInviteRef(tripId, uid));
     } catch (error) {
       return rejectWithValue(
         getErrorMessage(error, 'Unable to remove this invitation.'),
@@ -83,7 +78,7 @@ export const declineUidInvite = createAsyncThunk<
   'waypoint/uidInvites/decline',
   async ({ tripId, uid }, { rejectWithValue }) => {
     try {
-      await updateDoc(inviteRef(tripId, uid), { declinedAt: Date.now() });
+      await updateDoc(uidInviteRef(tripId, uid), { declinedAt: Date.now() });
     } catch (error) {
       return rejectWithValue(
         getErrorMessage(error, 'Unable to turn this down.'),
@@ -92,18 +87,15 @@ export const declineUidInvite = createAsyncThunk<
   },
 );
 
-/** The invited person joins as an Editor and the invitation is used up in the same commit; an email invitation for the same trip goes with it.
+/** The invited person joins as an Editor and the invitation is used up in the same commit
  * They can't read the trip yet, so the member is written by path rather than read-modify-write. */
 export const acceptUidInvite = createAsyncThunk<
   string,
-  { uid: string; invite: TripUidInvite; emailInvite?: TripEmailInvite | null },
+  { uid: string; invite: TripUidInvite },
   { rejectValue: string }
 >(
   'waypoint/uidInvites/accept',
-  async (
-    { uid, invite, emailInvite = null },
-    { dispatch, rejectWithValue },
-  ) => {
+  async ({ uid, invite }, { dispatch, rejectWithValue }) => {
     const now = Date.now();
     const batch = writeBatch(db);
     batch.update(
@@ -113,10 +105,7 @@ export const acceptUidInvite = createAsyncThunk<
       'lastEditedAt',
       now,
     );
-    batch.delete(inviteRef(invite.tripId, uid));
-    if (emailInvite) {
-      batch.delete(emailInviteRef(emailInvite.tripId, emailInvite.email));
-    }
+    batch.delete(uidInviteRef(invite.tripId, uid));
 
     try {
       await batch.commit();

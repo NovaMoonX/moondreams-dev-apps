@@ -4,6 +4,7 @@ import { collection, deleteDoc, doc, getDoc, setDoc } from 'firebase/firestore';
 import { db } from '@/lib/firebase/config';
 import type { RootState } from '@/store';
 import { getErrorMessage } from '@/utils/errorUtils';
+import { uidInviteRef } from '@apps/waypoint/store/actions/uidInviteActions';
 import { runHeldTransaction } from '@apps/waypoint/store/actions/heldTransaction';
 import { ASSIGNABLE_MEMBER_ROLES } from '@apps/waypoint/constants';
 import type {
@@ -141,6 +142,7 @@ export const approveJoinRequest = createAsyncThunk<
           lastEditedAt: now,
         });
         transaction.delete(requestRef);
+        transaction.delete(uidInviteRef(tripId, uid));
 
         return approvedRequest;
       });
@@ -275,6 +277,7 @@ export const removeMember = createAsyncThunk<
           members,
           lastEditedAt: Date.now(),
         });
+        transaction.delete(uidInviteRef(tripId, uid));
       });
 
       return { tripId, uid };

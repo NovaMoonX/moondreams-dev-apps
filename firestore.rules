@@ -1317,7 +1317,9 @@ service cloud.firestore {
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['declinedAt'])
         && request.resource.data.declinedAt is int;
       allow delete: if request.auth != null
-        && (resource.data.uid == request.auth.uid || isTripAdminOf(resource.data.tripId));
+        && (resource == null
+          || resource.data.uid == request.auth.uid
+          || isTripAdminOf(resource.data.tripId));
     }
 
     // --- App: worth-the-wait ---

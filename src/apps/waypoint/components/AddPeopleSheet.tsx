@@ -55,7 +55,27 @@ function AddPeopleSheet({
       .filter((invite) => invite.declinedAt !== null)
       .map((invite) => invite.email.toLowerCase()),
   );
-  const { entries, failure: pickerFailure } = usePickerEntries(currentUserId, trip.id);
+  const tripUidInvites = useAppSelector(
+    (state) =>
+      state.waypoint.uidInvites.forTrip
+        .filter((invite) => invite.tripId === trip.id)
+        .map((invite) => invite.uid),
+    shallowEqual,
+  );
+  const tripInviteEmails = useAppSelector(
+    (state) =>
+      state.waypoint.emailInvites.forTrip
+        .filter((invite) => invite.tripId === trip.id)
+        .map((invite) => invite.email),
+    shallowEqual,
+  );
+  const { entries, failure: pickerFailure } = usePickerEntries(
+    currentUserId,
+    trip.id,
+    isOpen,
+    tripUidInvites,
+    tripInviteEmails,
+  );
   const picks = usePeoplePicks(entries);
   const [isSending, setIsSending] = useState(false);
   const [failure, setFailure] = useState<{

@@ -31,7 +31,7 @@ export function startMyUidInvitesListener(
     ),
     normalize,
     onData: onChange,
-    onError: () => onChange([]),
+    onError: (error) => console.error('Reading uid invitations failed', error),
   });
 }
 
@@ -48,7 +48,7 @@ export function startTripUidInvitesListener(
     query: query(UID_INVITES_COLLECTION, where('tripId', '==', tripId)),
     normalize,
     onData: onChange,
-    onError: () => onChange([]),
+    onError: (error) => console.error('Reading uid invitations failed', error),
   });
 }
 

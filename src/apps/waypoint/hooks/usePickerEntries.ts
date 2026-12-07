@@ -44,12 +44,16 @@ const toEntries = ({
   trips,
   sentUid,
   sentEmail,
+  tripInvitedUids,
+  tripInvitedEmails,
 }: {
   uid: string;
   tripId: string | null;
   trips: TripSpace[];
   sentUid: TripUidInvite[];
   sentEmail: TripEmailInvite[];
+  tripInvitedUids: string[];
+  tripInvitedEmails: string[];
 }): PickerEntry[] => {
   const target = trips.find((trip) => trip.id === tripId);
   const turnedDownUids = new Set(
@@ -64,15 +68,17 @@ const toEntries = ({
   );
   const alreadyOnTarget = new Set([
     ...Object.keys(target?.members ?? {}),
+    ...tripInvitedUids,
     ...sentUid
       .filter((invite) => invite.tripId === tripId)
       .map((invite) => invite.uid),
   ]);
-  const emailsOnTarget = new Set(
-    sentEmail
+  const emailsOnTarget = new Set([
+    ...tripInvitedEmails.map(normalizeEmail),
+    ...sentEmail
       .filter((invite) => invite.tripId === tripId)
       .map((invite) => normalizeEmail(invite.email)),
-  );
+  ]);
   const isListed = (person: string) =>
     person !== uid &&
     !alreadyOnTarget.has(person) &&
@@ -128,8 +134,14 @@ const toEntries = ({
   return [...uidEntries, ...emailEntries].sort(byTripsTogether);
 };
 
-/** The people the picker offers: null until both of this person's sent-invitation lists have answered, and `failure` holds the raw error when one could not be read. */
-export function usePickerEntries(uid: string, tripId: string | null) {
+/** The people the picker offers: null while closed, until both of this person's sent-invitation lists have answered, and `failure` holds the raw error when one could not be read. `invitedUids` and `invitedEmails` are people already invited to the target trip by anyone. */
+export function usePickerEntries(
+  uid: string,
+  tripId: string | null,
+  isEnabled: boolean,
+  invitedUids: string[] = [],
+  invitedEmails: string[] = [],
+) {
   const trips = useAppSelector(
     (state) => state.waypoint.trip.items,
     shallowEqual,
@@ -139,21 +151,43 @@ export function usePickerEntries(uid: string, tripId: string | null) {
   const [failure, setFailure] = useState<string | null>(null);
 
   useEffect(() => {
+    if (!isEnabled) return undefined;
     const fail = (error: Error) => setFailure(error.message);
     const stopUid = startSentUidInvitesListener(uid, setSentUid, fail);
     const stopEmail = startSentEmailInvitesListener(uid, setSentEmail, fail);
     return () => {
       stopUid();
       stopEmail();
+      setSentUid(null);
+      setSentEmail(null);
+      setFailure(null);
     };
-  }, [uid]);
+  }, [uid, isEnabled]);
 
   const entries = useMemo(
     () =>
-      sentUid && sentEmail && failure === null
-        ? toEntries({ uid, tripId, trips, sentUid, sentEmail })
+      isEnabled && sentUid && sentEmail && failure === null
+        ? toEntries({
+            uid,
+            tripId,
+            trips,
+            sentUid,
+            sentEmail,
+            tripInvitedUids: invitedUids,
+            tripInvitedEmails: invitedEmails,
+          })
         : null,
-    [uid, tripId, trips, sentUid, sentEmail, failure],
+    [
+      isEnabled,
+      uid,
+      tripId,
+      trips,
+      sentUid,
+      sentEmail,
+      failure,
+      invitedUids,
+      invitedEmails,
+    ],
   );
 
   return { entries, failure };

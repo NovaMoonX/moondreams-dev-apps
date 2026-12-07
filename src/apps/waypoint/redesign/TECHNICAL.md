@@ -345,7 +345,7 @@ interface TripUidInvite {
   - Create: `isTripAdminOf(tripId)`, the id equal to `tripId + '_' + uid`, `role == 'EDITOR'`, `invitedBy == request.auth.uid`, `declinedAt == null`, `!(uid in trip.members)`.
   - Read: the invitee (`resource.data.uid == request.auth.uid`, so My Trips can query `where('uid', '==', me)`), trip members, and the inviter.
   - Update: the invitee sets only `declinedAt` ("Not for me").
-  - Delete: an Admin of the trip (Remove), or the invitee inside the join commit.
+  - Delete: any Admin of the trip (Remove, and clearing it when someone joins by request or is removed), or the invitee inside the join commit; deleting a missing document is allowed.
 - **Joining:** a new trip update branch, `isTripUidInviteJoinValid()`. It mirrors `isTripEmailInviteJoinValid` (line 751) with the invite path keyed by `request.auth.uid` and no email check: the invite exists, its `invitedBy` is an Admin, `role` matches, the invite has `declinedAt == null`, and `!existsAfter(invitePath)`.
 - **Email invites gain "Not for me" as a mark.** `TripEmailInvite.declinedAt: number | null`, set by the invitee through a new update branch with `changedKeys().hasOnly(['declinedAt'])`. Today the invitee deletes the invite; keeping it as declined is what lets the picker leave them out.
 - **Widened:** the invitee may update one key of their own invitation, and the inviter may read invitations they sent across trips. **Narrowed:** an invitation starts undeclined, an Admin can no longer clear `declinedAt`, and a declined invitation no longer opens the trip or its invite code. **New:** `uidInvites`. Every rule change gets owner, invitee, another member, a non-member and signed-out rows, against the base rules too.

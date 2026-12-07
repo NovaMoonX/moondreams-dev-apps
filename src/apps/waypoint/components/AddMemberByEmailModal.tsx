@@ -49,7 +49,7 @@ function AddMemberByEmailModal({ isOpen, trip, currentUserId, declinedEmails, on
 
   const handleAdd = async () => {
     if (declinedEmails.includes(normalized)) {
-      setError(`${normalized} said this trip isn't for them.`);
+      setError(`${normalized} said this trip isn't for them. Remove their invitation under Members to add them again.`);
       return;
     }
     setIsSaving(true);
