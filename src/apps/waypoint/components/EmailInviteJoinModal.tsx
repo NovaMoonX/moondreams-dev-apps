@@ -102,21 +102,20 @@ function EmailInviteJoinModal({
         {error && <p className='text-destructive text-sm'>{error}</p>}
         <ModalFooterActions
           cancelAction={
-            <Button type='button' variant='secondary' disabled={isJoining} onClick={onClose}>
-              Close
-            </Button>
+            onDecline ? (
+              <Button type='button' variant='secondary' className='whitespace-nowrap' disabled={isJoining} onClick={onDecline}>
+                Not for me
+              </Button>
+            ) : (
+              <Button type='button' variant='secondary' disabled={isJoining} onClick={onClose}>
+                Close
+              </Button>
+            )
           }
           rightActions={
-            <>
-              {onDecline && (
-                <Button type='button' variant='tertiary' disabled={isJoining} onClick={onDecline}>
-                  Not for me
-                </Button>
-              )}
-              <Button type='button' loading={isJoining} disabled={isJoining} onClick={() => void handleJoin()}>
-                {isJoining ? 'Joining…' : 'Join'}
-              </Button>
-            </>
+            <Button type='button' loading={isJoining} disabled={isJoining} onClick={() => void handleJoin()}>
+              {isJoining ? 'Joining…' : 'Join'}
+            </Button>
           }
         />
       </div>

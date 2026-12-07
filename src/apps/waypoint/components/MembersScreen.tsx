@@ -218,7 +218,7 @@ function MembersScreen({ trip, currentUserId }: MembersScreenProps) {
     'Someone invited';
   const getInviteMeta = (invite: InviteRow) =>
     invite.declinedAt !== null
-      ? 'Said not for me'
+      ? `Said not for me · ${formatDateShort(invite.declinedAt)}`
       : `Invited ${formatDateShort(invite.invitedAt)} · ${MEMBER_ROLE_LABELS[invite.role]}`;
   const waitingInvites = invites.filter((invite) => invite.declinedAt === null);
 

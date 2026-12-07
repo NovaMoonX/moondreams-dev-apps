@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 
 import { Button } from '@moondreamsdev/dreamer-ui/components';
-import { Mail } from 'lucide-react';
+import { ChevronDown, ChevronUp, Mail } from 'lucide-react';
 
 import AppCheckbox from '@/components/AppCheckbox';
 import DebugDetails from '@/components/DebugDetails';
@@ -52,9 +52,10 @@ function PeoplePicker({ entries, failure, picks }: PeoplePickerProps) {
   };
   const getMeta = (entry: PickerEntry) => {
     if (entry.email) return 'Invited by email';
-    return entry.trips.length > 0
-      ? entry.trips.map((trip) => trip.title).join(', ')
-      : 'Invited before';
+    if (entry.trips.length === 0) return 'Invited before';
+    if (entry.trips.length <= 2)
+      return entry.trips.map((trip) => trip.title).join(', ');
+    return `${entry.trips[0].title} and ${entry.trips.length - 1} more`;
   };
   const isPicked = (entry: PickerEntry) =>
     entry.uid
@@ -157,14 +158,19 @@ function PeoplePicker({ entries, failure, picks }: PeoplePickerProps) {
           <ul>{chunk.map(renderRow)}</ul>
         </LazyMount>
       ))}
-      {isCapped && (
+      {needle === '' && matches.length > SHOWN_AT_FIRST && (
         <Button
           type='button'
-          variant='tertiary'
-          className='w-full'
-          onClick={() => setIsShowingAll(true)}
+          variant='secondary'
+          className='mt-2 w-full gap-1'
+          onClick={() => setIsShowingAll(!isShowingAll)}
         >
-          Show all {matches.length}
+          {isCapped ? `Show all ${matches.length}` : 'Show fewer'}
+          {isCapped ? (
+            <ChevronDown className='size-4' aria-hidden />
+          ) : (
+            <ChevronUp className='size-4' aria-hidden />
+          )}
         </Button>
       )}
     </section>

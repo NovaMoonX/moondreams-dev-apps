@@ -115,6 +115,10 @@ function StartTripFlow({
   const { entries: pickerEntries, failure: pickerFailure } = usePickerEntries(uid, null);
   const picks = usePeoplePicks(pickerEntries);
   const invitedCount = new Set([...emails, ...picks.emails]).size + picks.uids.length;
+  const invitedLine =
+    invitedCount === 0
+      ? null
+      : `${invitedCount} ${invitedCount === 1 ? 'person' : 'people'} · invites go when you create the trip`;
   const [albumText, setAlbumText] = useState('');
   const tentativeRowRef = useRef<HTMLLabelElement>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -356,10 +360,7 @@ function StartTripFlow({
       id: 'who',
       title: "Who's coming?",
       summaryLabel: 'Who',
-      summaryValue:
-        invitedCount === 0
-          ? 'Just me for now'
-          : `${invitedCount} ${invitedCount === 1 ? 'person' : 'people'} · invites go when you create the trip`,
+      summaryValue: invitedLine ?? 'Just me for now',
       isAnswered: true,
       render: ({ moveOn }) => (
         <div className='space-y-4'>
@@ -458,6 +459,7 @@ function StartTripFlow({
         <div className='flex-1 space-y-5'>
           <div
             role='progressbar'
+            data-sticky-cover
             aria-label={`Step ${stepNumber} of ${stepTotal}`}
             aria-valuemin={1}
             aria-valuemax={stepTotal}
@@ -485,7 +487,10 @@ function StartTripFlow({
           )}
         </div>
         <ModalFooterActions
-          note={questions.blocker}
+          note={
+            questions.blocker ??
+            (questions.open?.id === 'who' ? invitedLine : null)
+          }
           cancelAction={
             goBack !== null ? (
               <Button
