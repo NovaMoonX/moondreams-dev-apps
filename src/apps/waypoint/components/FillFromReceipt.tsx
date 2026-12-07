@@ -1,10 +1,10 @@
-import { useRef, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 
 import { Input } from '@moondreamsdev/dreamer-ui/components';
-import { ScanLine } from 'lucide-react';
 
 import ActionGroup from '@/components/ActionGroup';
-import ActionRow from '@/components/ActionRow';
+import PhotoActionRow from '@/components/PhotoActionRow';
+import { useCanTakePhoto } from '@/hooks/useCanTakePhoto';
 import DebugDetails from '@/components/DebugDetails';
 import { getAiReadFailureMessage } from '@/lib/firebase/aiFailure';
 import { extractReceiptFromFile } from '@/lib/receipts/extractReceiptFromFile';
@@ -25,10 +25,24 @@ interface FillFromReceiptProps {
   /** The rows that sit beside this one in the step. */
   children: ReactNode;
   onRead: (reading: ReceiptReading) => void;
+  /** Tells the step to hold its other answers still while a photo is being read. */
+  onBusyChange: (isBusy: boolean) => void;
 }
 
 /** The "Fill from a receipt" row: one photo, screenshot or PDF is read by the shared receipt reader and handed back; the file is not kept and nothing is saved here. */
-function FillFromReceipt({ children, onRead }: FillFromReceiptProps) {
+function FillFromReceipt({
+  children,
+  onRead,
+  onBusyChange,
+}: FillFromReceiptProps) {
+  const canTakePhoto = useCanTakePhoto();
+  const readToken = useRef(0);
+  useEffect(
+    () => () => {
+      readToken.current += 1;
+    },
+    [],
+  );
   const [state, setState] = useState<State>({ status: 'idle' });
   const [pickerKey, setPickerKey] = useState(0);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -47,12 +61,18 @@ function FillFromReceipt({ children, onRead }: FillFromReceiptProps) {
       fail('That file is too big to read. Try a photo, or a PDF under 10 MB.');
       return;
     }
+    const token = ++readToken.current;
     setState({ status: 'reading' });
+    onBusyChange(true);
     try {
       const reading = await extractReceiptFromFile(file);
+      if (token !== readToken.current) return;
       setState({ status: 'idle' });
+      onBusyChange(false);
       onRead(reading);
     } catch (error) {
+      if (token !== readToken.current) return;
+      onBusyChange(false);
       console.error('Reading the receipt failed', error);
       fail(
         getAiReadFailureMessage(error, {
@@ -68,14 +88,14 @@ function FillFromReceipt({ children, onRead }: FillFromReceiptProps) {
     <>
       <ActionGroup isRoomy>
         {children}
-        <ActionRow
+        <PhotoActionRow
           isRoomy
           isGrouped
-          icon={<ScanLine />}
           label='Fill from a receipt'
           subtitle='An AI reads the total and the date. The photo isn’t kept.'
+          canTakePhoto={canTakePhoto}
           isDisabled={state.status === 'reading'}
-          onClick={() => openFileChooser(inputRef.current)}
+          onPick={(isCamera) => openFileChooser(inputRef.current, { isCamera })}
         />
       </ActionGroup>
       <Input
