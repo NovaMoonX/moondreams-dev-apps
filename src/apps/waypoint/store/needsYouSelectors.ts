@@ -257,6 +257,7 @@ const selectIsLoadedFor = (state: RootState, _uid: string, tripId: string) =>
     state.waypoint.checklist,
     state.waypoint.expenses,
     state.waypoint.announcements,
+    state.waypoint.events,
   ].every((slice) => slice.loaded && slice.tripId === tripId) &&
   state.waypoint.personalChecklist.tripId === tripId &&
   state.waypoint.personalExpenses.tripId === tripId;

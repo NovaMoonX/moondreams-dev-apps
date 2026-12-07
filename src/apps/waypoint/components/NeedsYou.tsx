@@ -276,6 +276,11 @@ function NeedsYou({
               : 'Add your trip home',
         };
 
+  const fromSheet = (open: () => void) => () => {
+    setIsSeeAllOpen(false);
+    open();
+  };
+
   const forYou: ReactNode[] = [
     ...data.announcements.map((announcement) => (
       <NeedsYouRow
@@ -283,7 +288,7 @@ function NeedsYou({
         icon={Megaphone}
         title={announcement.title}
         meta={announcement.body.split('\n')[0]}
-        onOpen={() => setOpenAnnouncementId(announcement.id)}
+        onOpen={fromSheet(() => setOpenAnnouncementId(announcement.id))}
       />
     )),
     ...(missingLeg === null || travelRow === null
@@ -295,11 +300,11 @@ function NeedsYou({
             title={travelRow.title}
             meta={travelRow.meta}
             isMuted={travel.isDismissed}
-            onOpen={() =>
+            onOpen={fromSheet(() =>
               travel.isDismissed
                 ? travel.openLeg(missingLeg)
-                : setIsTravelAskOpen(true)
-            }
+                : setIsTravelAskOpen(true),
+            )}
           />,
         ]),
     ...data.todos.map((row) => (
@@ -316,7 +321,7 @@ function NeedsYou({
         title={row.item.title}
         meta={getToDoMeta(row)}
         hasChevron={false}
-        onOpen={() => onOpenToDo(row.item.id)}
+        onOpen={fromSheet(() => onOpenToDo(row.item.id))}
       />
     )),
     ...(packingRow === null
@@ -327,16 +332,17 @@ function NeedsYou({
             icon={Luggage}
             title={packingRow.title}
             meta={packingRow.meta}
-            onOpen={() => packing.setIsOpen(true)}
+            onOpen={fromSheet(() => packing.setIsOpen(true))}
           />,
         ]),
   ];
 
-  const askedShared = data.closeOut?.shared ?? [];
-  const askedPersonal = data.closeOut?.personal ?? [];
   const left = new Set(leftIds);
-  const isAllLeft = [...askedShared, ...askedPersonal].every((expense) =>
-    left.has(expense.id),
+  const askedShared = (data.closeOut?.shared ?? []).filter(
+    (expense) => !left.has(expense.id),
+  );
+  const askedPersonal = (data.closeOut?.personal ?? []).filter(
+    (expense) => !left.has(expense.id),
   );
   const closeOutTitles = [...askedShared, ...askedPersonal].map(
     (expense) => expense.title,
@@ -346,9 +352,11 @@ function NeedsYou({
   const shownPay = data.pay.slice(0, PAY_SHOWN);
 
   const getPayMeta = ({ titles }: PayRow) =>
-    titles.length <= 1
-      ? (titles[0] ?? '')
-      : `${titles[0]} and ${titles.length - 1} more`;
+    titles.length === 0
+      ? 'See what’s left on Expenses'
+      : titles.length === 1
+        ? titles[0]
+        : `${titles[0]} and ${titles.length - 1} more`;
 
   const money: ReactNode[] = [
     ...shownPay.map((row) => (
@@ -371,7 +379,7 @@ function NeedsYou({
             onOpen={() => onOpenTab('expenses')}
           />,
         ]),
-    ...(closeOutCount === 0 || isAllLeft
+    ...(closeOutCount === 0
       ? []
       : [
           <NeedsYouRow
@@ -474,7 +482,15 @@ function NeedsYou({
               trip,
               announcementId: announcement.id,
             }),
-          );
+          )
+            .unwrap()
+            .catch((error) =>
+              addToast({
+                title: 'Unable to dismiss this announcement',
+                description: getErrorMessage(error, 'Please try again.'),
+                type: 'error',
+              }),
+            );
         }}
       />
       <PackingSuggestionsSheet

@@ -168,6 +168,7 @@ function TripDetailPage({ trip, events, currentUserId, onBack }: TripDetailPageP
   const [sentToDo, setSentToDo] = useState<{ itemId: string; at: number } | null>(null);
   const tabsAnchorRef = useRef<HTMLDivElement>(null);
   const setSectionTab = (value: string) => {
+    setSentToDo(null);
     if (value === 'checklist') {
       setChecklistCategory('ALL');
     }
@@ -903,9 +904,8 @@ function TripDetailPage({ trip, events, currentUserId, onBack }: TripDetailPageP
               currentUserId={currentUserId}
               onOpenTab={setSectionTab}
               onOpenToDo={(itemId) => {
-                setChecklistCategory('ALL');
-                setSentToDo({ itemId, at: Date.now() });
                 setSectionTab('checklist');
+                setSentToDo({ itemId, at: Date.now() });
               }}
             />
           </div>
