@@ -1185,6 +1185,7 @@ service cloud.firestore {
           && (data.get('amountMin', null) == null || (data.amountMin is number && data.amountMin >= 0))
           && (data.get('amountMax', null) == null || (data.amountMax is number && data.amountMax >= 0))
           && data.status in ['PAID', 'EXPECTED']
+          && (data.status != 'PAID' || data.amount is number)
           && (data.get('dayIndex', null) == null || data.dayIndex is int)
           && (data.get('note', null) == null || data.note is string)
           && (data.get('customCategoryLabel', null) == null || data.customCategoryLabel is string)

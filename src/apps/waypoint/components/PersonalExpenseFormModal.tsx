@@ -95,8 +95,14 @@ const PRICE_KEYS = ['amount', 'min', 'max'] as const;
 
 function parsePersonalExpenseDraft(stored: unknown): PersonalExpenseDraft | null {
   if (typeof stored !== 'object' || stored === null) return null;
-  const { formData, showNoteField } = stored as Partial<PersonalExpenseDraft>;
-  if (typeof showNoteField !== 'boolean' || typeof formData !== 'object' || formData === null) return null;
+  const { formData: storedData, showNoteField } = stored as Partial<PersonalExpenseDraft>;
+  if (typeof showNoteField !== 'boolean' || typeof storedData !== 'object' || storedData === null) return null;
+  // A draft kept before estimates held one amount string and no price.
+  const legacyAmount = (storedData as { amount?: unknown }).amount;
+  const formData: PersonalExpenseFormData =
+    storedData.price === undefined && typeof legacyAmount === 'string'
+      ? { ...storedData, price: { mode: 'amount', amount: legacyAmount, min: '', max: '' } }
+      : storedData;
   const isShaped =
     TEXT_KEYS.every((key) => typeof formData[key] === 'string') &&
     (formData.price?.mode === 'amount' || formData.price?.mode === 'range') &&
@@ -426,11 +432,11 @@ function PersonalExpenseFormModal({
           )}
         </div>
       ) : (
-        <div className='bg-muted/50 mb-4 flex items-center justify-between gap-3 rounded-xl px-3'>
+        <div className='bg-muted/50 mb-4 flex min-h-10 items-center justify-between gap-3 rounded-xl px-3'>
           <p className='text-sm font-medium'>{initialExpense.status === 'PAID' ? '💸 Paid' : '⏳ Still to pay'}</p>
           {isDirty ? (
             <p className='text-muted-foreground text-xs'>Save your changes first</p>
-          ) : (
+          ) : isAskingPaid ? null : (
             <Button
               type='button'
               variant='link'
@@ -447,9 +453,10 @@ function PersonalExpenseFormModal({
           )}
         </div>
       )}
-      {isAskingPaid && (
+      {isAskingPaid && !isDirty && (
         <div className='bg-muted/50 mb-4 space-y-2 rounded-xl px-3 py-3'>
           <Label>What did it really cost?</Label>
+          <p className='text-muted-foreground text-xs'>It takes the place of the {expectedLabel} estimate.</p>
           <Input
             type='number'
             aria-label='What it really cost'
@@ -460,7 +467,7 @@ function PersonalExpenseFormModal({
           />
           <div className='flex justify-end gap-2'>
             <Button type='button' variant='tertiary' size='sm' onClick={() => setIsAskingPaid(false)}>
-              Cancel
+              Not yet
             </Button>
             <Button
               type='button'

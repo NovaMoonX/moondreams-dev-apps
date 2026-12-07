@@ -201,13 +201,13 @@ const parseDayTotalKind = (stored: unknown): DayTotalKind | null =>
 
 const currencyFormatters = new Map<string, Intl.NumberFormat>();
 
-// An en dash, not a hyphen: it lets a long range wrap there instead of overflowing its box.
+// A long range wraps before its en dash, never after it, so a second line reads as the upper end, not another figure.
 function formatTotal(min: number, max: number, currency: string) {
   const formatter =
     currencyFormatters.get(currency) ?? new Intl.NumberFormat(undefined, { style: 'currency', currency });
   currencyFormatters.set(currency, formatter);
   const minimum = formatter.format(min);
-  return min === max ? minimum : `${minimum}\u2013${formatter.format(max)}`;
+  return min === max ? minimum : `${minimum}\u200B\u2013\u2060${formatter.format(max)}`;
 }
 
 /** Every personal figure (a row, the chip, its sum and the heading) is written by this one function. */
@@ -1493,7 +1493,7 @@ function ExpensesSection({ trip, currentUserId }: ExpensesSectionProps) {
             </h3>
             <p className='text-muted-foreground -mt-1 text-sm'>
               Only you can see these
-              {personalExpenses.length > 0 && ` · ${formatPersonalRange(personalTotals.total, currency)}`}
+              {personalTotals.total.max > 0 && ` · ${formatPersonalRange(personalTotals.total, currency)}`}
               {personalClosedPool.length > 0 && personalMatches === null && ` · ${personalClosedPool.length} closed`}
             </p>
           </div>
