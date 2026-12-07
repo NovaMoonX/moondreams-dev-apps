@@ -68,6 +68,7 @@ function Waypoint() {
     (state) => state.waypoint.pendingRequests.myRequestsLoaded,
   );
   const emailInvites = useAppSelector((state) => state.waypoint.emailInvites.mine);
+  const uidInvites = useAppSelector((state) => state.waypoint.uidInvites.mine);
   const now = useNow();
   const inviteCode = searchParams.get('inviteCode')?.trim().toUpperCase() ?? '';
   const selectedTripId = searchParams.get('trip');
@@ -309,6 +310,7 @@ function Waypoint() {
                   key={user.uid}
                   uid={user.uid}
                   invites={emailInvites.filter((invite) => !trips.some((trip) => trip.id === invite.tripId))}
+                  uidInvites={uidInvites.filter((invite) => !trips.some((trip) => trip.id === invite.tripId))}
                   onViewTrip={handleViewInvitedTrip}
                   isQuiet={Boolean(inviteCode)}
                   focusTripId={selectedTripId}

@@ -27,9 +27,12 @@ import { toWebLink } from '@/utils/urlUtils';
 import DebugDetails from '@/components/DebugDetails';
 import { addMemberByEmail } from '@apps/waypoint/store/actions/emailInviteActions';
 import { createTrip } from '@apps/waypoint/store/actions/tripActions';
+import { addMemberByUid } from '@apps/waypoint/store/actions/uidInviteActions';
 import type { TripSpace } from '@apps/waypoint/types';
 import { useInviteEmails } from '@apps/waypoint/hooks/useInviteEmails';
+import { usePeoplePicks } from '@apps/waypoint/hooks/usePeoplePicks';
 import InviteEmailsField from './InviteEmailsField';
+import PeoplePicker from './PeoplePicker';
 
 interface DayRange {
   startKey: string;
@@ -108,6 +111,8 @@ function StartTripFlow({
   const [titleText, setTitleText] = useState<string | null>(null);
   const invites = useInviteEmails(email);
   const { emails, text: emailText } = invites;
+  const picks = usePeoplePicks();
+  const invitedCount = new Set([...emails, ...picks.emails]).size + picks.uids.length;
   const [albumText, setAlbumText] = useState('');
   const tentativeRowRef = useRef<HTMLLabelElement>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -126,30 +131,38 @@ function StartTripFlow({
       isTentative ||
       titleText !== null ||
       invites.isDirty ||
+      picks.isDirty ||
       albumText.trim() !== '',
     isBusy: isSubmitting,
     onClose,
   });
 
-  const sendInvites = async (trip: TripSpace, list: string[]) => {
-    const results = await Promise.allSettled(
-      list.map((address) =>
+  const sendInvites = async (trip: TripSpace, list: string[], uids: string[]) => {
+    const results = await Promise.allSettled([
+      ...list.map((address) =>
         dispatch(
           addMemberByEmail({ trip, uid, email: address, role: 'EDITOR' }),
         ).unwrap(),
       ),
-    );
-    const failed = list.filter(
+      ...uids.map((inviteeUid) =>
+        dispatch(addMemberByUid({ trip, uid, inviteeUid })).unwrap(),
+      ),
+    ]);
+    const failedList = list.filter(
       (_, index) => results[index].status === 'rejected',
     );
-    if (failed.length === 0) return;
+    const failedUids = uids.filter(
+      (_, index) => results[list.length + index].status === 'rejected',
+    );
+    const failedCount = failedList.length + failedUids.length;
+    if (failedCount === 0) return;
     addToast({
-      title: getInviteLine(failed.length),
+      title: getInviteLine(failedCount),
       description: `${trip.title} is started. Members can add them again.`,
       type: 'error',
       action: {
         label: 'Try again',
-        onClick: () => void sendInvites(trip, failed),
+        onClick: () => void sendInvites(trip, failedList, failedUids),
       },
     });
   };
@@ -188,7 +201,8 @@ function StartTripFlow({
       onStarted(trip.id);
       onClose();
       addToast({ title: `${trip.title} is ready`, type: 'success' });
-      if (list.length > 0) await sendInvites(trip, list);
+      const allEmails = [...new Set([...list, ...picks.emails])];
+      if (allEmails.length + picks.uids.length > 0) await sendInvites(trip, allEmails, picks.uids);
     } catch (startError) {
       setIsSubmitting(false);
       setError({
@@ -341,18 +355,20 @@ function StartTripFlow({
       title: "Who's coming?",
       summaryLabel: 'Who',
       summaryValue:
-        emails.length === 0
+        invitedCount === 0
           ? 'Just me for now'
-          : `${emails.length} invited by email`,
+          : `${invitedCount} picked · invites go when you create the trip`,
       isAnswered: true,
       render: ({ moveOn }) => (
         <div className='space-y-4'>
+          <PeoplePicker uid={uid} tripId={null} picks={picks} />
           <InviteEmailsField invites={invites} />
           <SkipQuestionButton
             label='Just me for now'
             note='Share the invite code or add people any time from Members.'
             onSkip={() => {
               invites.clear();
+              picks.clear();
               moveOn();
             }}
           />

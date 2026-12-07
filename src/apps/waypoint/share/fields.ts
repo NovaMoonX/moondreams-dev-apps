@@ -5,6 +5,7 @@ import type {
   TripSpace,
   TripJoinRequest,
   TripEmailInvite,
+  TripUidInvite,
   StayFieldChange,
   StayChangeSnapshot,
   Stay,
@@ -90,7 +91,17 @@ const TRIP_EMAIL_INVITE_FIELDS = {
   role: 'never',
   invitedBy: 'never',
   invitedAt: 'never',
+  declinedAt: 'never',
 } satisfies Record<keyof TripEmailInvite, ShareDecision>;
+
+const TRIP_UID_INVITE_FIELDS = {
+  tripId: 'never',
+  uid: 'never',
+  role: 'never',
+  invitedBy: 'never',
+  invitedAt: 'never',
+  declinedAt: 'never',
+} satisfies Record<keyof TripUidInvite, ShareDecision>;
 
 const STAY_FIELD_CHANGE_FIELDS = {
   field: 'notUseful',
@@ -475,6 +486,7 @@ export const SHARE_FIELDS = {
   TripSpace: TRIP_SPACE_FIELDS,
   TripJoinRequest: TRIP_JOIN_REQUEST_FIELDS,
   TripEmailInvite: TRIP_EMAIL_INVITE_FIELDS,
+  TripUidInvite: TRIP_UID_INVITE_FIELDS,
   StayFieldChange: STAY_FIELD_CHANGE_FIELDS,
   StayChangeSnapshot: STAY_CHANGE_SNAPSHOT_FIELDS,
   Stay: STAY_FIELDS,

@@ -9,17 +9,26 @@ import { useAppDispatch } from '@/store';
 import { getErrorMessage } from '@/utils/errorUtils';
 import EmailInviteJoinModal from '@apps/waypoint/components/EmailInviteJoinModal';
 import { tripTitleQueryOptions } from '@apps/waypoint/queries/tripTitleQueries';
-import { removeEmailInvite } from '@apps/waypoint/store/actions/emailInviteActions';
-import type { TripEmailInvite } from '@apps/waypoint/types';
+import { declineEmailInvite } from '@apps/waypoint/store/actions/emailInviteActions';
+import { declineUidInvite } from '@apps/waypoint/store/actions/uidInviteActions';
+import type { TripEmailInvite, TripUidInvite } from '@apps/waypoint/types';
 
 interface MyEmailInvitesProps {
   uid: string;
   invites: TripEmailInvite[];
+  uidInvites: TripUidInvite[];
   onViewTrip: (tripId: string) => void;
   /** Another prompt owns the screen (a join link), so this one doesn't open by itself while it is up. */
   isQuiet?: boolean;
   /** The trip the page is trying to open: an invitation to it is shown even if it was put away before. */
   focusTripId?: string | null;
+}
+
+/** One trip's invitation, whichever ways it was sent. */
+interface TripInvite {
+  tripId: string;
+  emailInvite: TripEmailInvite | null;
+  uidInvite: TripUidInvite | null;
 }
 
 const dismissedKey = (uid: string) => `waypoint.invitesDismissed.${uid}`;
@@ -41,13 +50,20 @@ const writeDismissed = (uid: string, tripIds: string[]) => {
   }
 };
 
-/** Trips whose Admin already set up the signed-in email. Each opens once as a prompt to join (remembered per person), then stays one tap away behind an icon button. */
-function MyEmailInvites({ uid, invites, onViewTrip, isQuiet = false, focusTripId = null }: MyEmailInvitesProps) {
+/** Trips whose Admin already invited the signed-in person, by email or by name. Each opens once as a prompt to join (remembered per person), then stays one tap away behind an icon button. */
+function MyEmailInvites({ uid, invites: emailInvites, uidInvites, onViewTrip, isQuiet = false, focusTripId = null }: MyEmailInvitesProps) {
   const dispatch = useAppDispatch();
   const { addToast } = useToast();
   const { confirm } = useActionModal();
   const [dismissed, setDismissed] = useState(() => readDismissed(uid));
-  const [pinned, setPinned] = useState<TripEmailInvite | null>(null);
+  const [pinned, setPinned] = useState<TripInvite | null>(null);
+  const invites = Array.from(new Set([...emailInvites, ...uidInvites].map((invite) => invite.tripId))).map(
+    (tripId): TripInvite => ({
+      tripId,
+      emailInvite: emailInvites.find((invite) => invite.tripId === tripId) ?? null,
+      uidInvite: uidInvites.find((invite) => invite.tripId === tripId) ?? null,
+    }),
+  );
   const [skippedFocus, setSkippedFocus] = useState<string | null>(null);
   const focused = invites.find((invite) => invite.tripId === focusTripId && invite.tripId !== skippedFocus);
   const unseen = isQuiet ? undefined : invites.find((invite) => !dismissed.includes(invite.tripId));
@@ -62,7 +78,7 @@ function MyEmailInvites({ uid, invites, onViewTrip, isQuiet = false, focusTripId
     writeDismissed(uid, next);
   };
 
-  const handleDecline = async (invite: TripEmailInvite) => {
+  const handleDecline = async (invite: TripInvite) => {
     const confirmed = await confirm({
       title: 'Turn down invitation',
       message: `Turn down ${title ?? 'this trip'}? An Admin can add you again later.`,
@@ -74,7 +90,14 @@ function MyEmailInvites({ uid, invites, onViewTrip, isQuiet = false, focusTripId
     }
 
     try {
-      await dispatch(removeEmailInvite({ tripId: invite.tripId, email: invite.email })).unwrap();
+      await Promise.all([
+        ...(invite.emailInvite
+          ? [dispatch(declineEmailInvite({ tripId: invite.tripId, email: invite.emailInvite.email })).unwrap()]
+          : []),
+        ...(invite.uidInvite
+          ? [dispatch(declineUidInvite({ tripId: invite.tripId, uid })).unwrap()]
+          : []),
+      ]);
     } catch (error) {
       addToast({
         title: 'Unable to turn this down',
@@ -108,7 +131,8 @@ function MyEmailInvites({ uid, invites, onViewTrip, isQuiet = false, focusTripId
       {shown && (
         <EmailInviteJoinModal
           key={shown.tripId}
-          invite={shown}
+          emailInvite={shown.emailInvite}
+          uidInvite={shown.uidInvite}
           uid={uid}
           onJoined={() => setPinned(shown)}
           onDecline={() => void handleDecline(shown)}

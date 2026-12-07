@@ -162,7 +162,7 @@ function JoinTripModal({
   if (shownInvite) {
     return (
       <EmailInviteJoinModal
-        invite={shownInvite}
+        emailInvite={shownInvite}
         uid={uid}
         onJoined={() => setJoinedInvite(shownInvite)}
         onViewTrip={onViewTrip}

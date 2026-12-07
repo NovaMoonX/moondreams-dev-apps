@@ -1487,7 +1487,7 @@ Each item names what it serves (a, b, c). Gates as in "Who sees the redesign". S
 
 **Step 2: Starting a trip, Needs you, a real checklist, the live Overview (Easier planning)**
 - [x] Waypoint's own emoji become icons (kinds, meals, transit, categories, roles, tones, weather, packing, badges), Copy as Markdown in words; today's emoji with the gate closed (Issue 102) (none on its own)
-- [x] Trip start flow: where, dates being considered ("These dates might change"), name, people from earlier trips and by email as invitations, album, tags (a) (Issue 42 built where, dates, name, email invitations and album; "From your trips" and tags follow)
+- [x] Trip start flow: where, dates being considered ("These dates might change"), name, people from earlier trips and by email as invitations, album, tags (a) (Issue 42 built where, dates, name, email invitations and album; Issue 44 added "From your trips"; tags follow)
 - [ ] A member's first landing: the welcome card with two numbered asks and a count, "Not now" twice to end it, voting counts as taking part (c)
 - [ ] Needs you with For you, Money and Waiting on sections, replacing the seven pre-trip surfaces; due-before-event to-dos first; packing as one row; the close-out row in Money; Overview's phase block; doors row with the Album door; weather below the day (b, c)
 - [ ] The trip so far: a line a day with its anchor up to 5 days, a strip and three attention lines from 6, and one recommendation by the priority table (a, b, c)
@@ -1496,7 +1496,7 @@ Each item names what it serves (a, b, c). Gates as in "Who sees the redesign". S
 - [ ] Due before an event (due at the arrive-by); "To do on Fri" only for to-dos with no event; the event pick in the to-do sheet (c)
 - [ ] The due-before-event push: morning pushes from three days out, one 6 PM push the evening before (c)
 - [ ] Waiting on (Admins), "Owed to you", and Remind from either, one push per person per day (b, c)
-- [x] Members as a full screen: requests to let in ("Waiting to join"), invitations ("Invited"), who is going with their roles, add people by email, share invite link (b, c). Later: how each person is getting there (#1370), "From your trips" picking in Add people (#1329), Remind from Waiting on (#1331)
+- [x] Members as a full screen: requests to let in ("Waiting to join"), invitations ("Invited"), who is going with their roles, add people by email, share invite link (b, c). "From your trips" picking in Add people (#1329). Later: how each person is getting there (#1370), Remind from Waiting on (#1331)
 - [ ] The shared album in every phase: start flow, Admins' setup row, Album door, "Add today's photos" (c)
 - [ ] The live Overview: "Before you head out" leading until the day's first event starts, urgent lines first in the warning tone, to-dos ticked in place, with its to-do, rain and temperature lines and "For tomorrow"; now and next with leave-by; rest of today with every row opening what it names (b, c)
 

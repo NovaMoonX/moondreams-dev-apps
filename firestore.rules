@@ -859,6 +859,8 @@ service cloud.firestore {
         && exists(/databases/$(database)/documents/apps/waypoint/pendingRequests/$(request.auth.uid + '_' + resource.data.tripId));
       allow list: if request.auth != null
         && exists(/databases/$(database)/documents/apps/waypoint/emailInvites/$(resource.data.tripId + '_' + request.auth.token.get('email', '').lower()));
+      allow list: if request.auth != null
+        && exists(/databases/$(database)/documents/apps/waypoint/uidInvites/$(resource.data.tripId + '_' + request.auth.uid));
       allow create: if request.auth != null
         && existsAfter(/databases/$(database)/documents/apps/waypoint/trips/$(request.resource.data.tripId))
         && getAfter(/databases/$(database)/documents/apps/waypoint/trips/$(request.resource.data.tripId)).data.createdBy == request.auth.uid
@@ -966,6 +968,28 @@ service cloud.firestore {
           && !existsAfter(invitePath);
       }
 
+      // Someone an Admin invited by uid joins themselves, as the invited role, and uses up the invitation in the same commit.
+      function isTripUidInviteJoinValid() {
+        let uid = request.auth.uid;
+        let invitePath = /databases/$(database)/documents/apps/waypoint/uidInvites/$(tripId + '_' + uid);
+        let addedUids = request.resource.data.members.keys().removeAll(resource.data.members.keys());
+        return !(uid in resource.data.members)
+          && changedKeys().hasOnly(['members', 'lastEditedAt'])
+          && request.resource.data.members.keys().hasAll(resource.data.members.keys())
+          && addedUids.size() == 1
+          && addedUids[0] == uid
+          && request.resource.data.members.diff(resource.data.members).affectedKeys().hasOnly([uid])
+          && isMemberEntryValid(request.resource.data.members[uid], uid)
+          && exists(invitePath)
+          && get(invitePath).data.tripId == tripId
+          && get(invitePath).data.uid == uid
+          && get(invitePath).data.declinedAt == null
+          && get(invitePath).data.invitedBy in resource.data.members
+          && resource.data.members[get(invitePath).data.invitedBy].role == 'ADMIN'
+          && get(invitePath).data.role == request.resource.data.members[uid].role
+          && !existsAfter(invitePath);
+      }
+
       allow read: if isTripMember();
       allow create: if request.auth != null
         && isGateOpen('waypoint', 'create-trips', 'everyone')
@@ -981,7 +1005,8 @@ service cloud.firestore {
           || isMembershipApprovalValid()
           || isMembershipManagementValid()
       ))
-        || (request.auth != null && !(request.auth.uid in resource.data.members) && isTripEmailInviteJoinValid());
+        || (request.auth != null && !(request.auth.uid in resource.data.members) && isTripEmailInviteJoinValid())
+        || (request.auth != null && !(request.auth.uid in resource.data.members) && isTripUidInviteJoinValid());
       allow delete: if isTripAdmin();
 
       match /checklist/{checklistId} {
@@ -1249,7 +1274,9 @@ service cloud.firestore {
 
       allow read: if resource != null && isInvitee(resource.data.email);
       allow read: if resource != null && isTripMemberOf(resource.data.tripId);
+      allow read: if resource != null && resource.data.invitedBy == request.auth.uid;
       allow create: if isTripAdminOf(request.resource.data.tripId)
+        && request.resource.data.get('declinedAt', null) == null
         && inviteId == request.resource.data.tripId + '_' + request.resource.data.email
         && request.resource.data.email == request.resource.data.email.lower()
         && request.resource.data.role in ['EDITOR', 'COMMENTER', 'VIEWER']
@@ -1259,7 +1286,34 @@ service cloud.firestore {
         && isTripIdKept()
         && request.resource.data.email == resource.data.email
         && request.resource.data.invitedBy == request.auth.uid;
+      allow update: if isInvitee(resource.data.email)
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['declinedAt'])
+        && request.resource.data.declinedAt is int;
       allow delete: if isInvitee(resource.data.email) || isTripAdminOf(resource.data.tripId);
+    }
+
+    // An Admin's standing approval for someone from an earlier trip, by uid. The person it is for reads,
+    // turns down (declinedAt only) and uses it; the trip's members and the sender read it; Admins create and withdraw it.
+    match /apps/waypoint/uidInvites/{inviteId} {
+      allow read: if resource != null
+        && request.auth != null
+        && (resource.data.uid == request.auth.uid
+          || resource.data.invitedBy == request.auth.uid
+          || isTripMemberOf(resource.data.tripId));
+      allow create: if isTripAdminOf(request.resource.data.tripId)
+        && request.resource.data.keys().hasOnly(['tripId', 'uid', 'role', 'invitedBy', 'invitedAt', 'declinedAt'])
+        && inviteId == request.resource.data.tripId + '_' + request.resource.data.uid
+        && request.resource.data.role == 'EDITOR'
+        && request.resource.data.invitedBy == request.auth.uid
+        && request.resource.data.invitedAt is int
+        && request.resource.data.declinedAt == null
+        && !(request.resource.data.uid in get(/databases/$(database)/documents/apps/waypoint/trips/$(request.resource.data.tripId)).data.members);
+      allow update: if request.auth != null
+        && resource.data.uid == request.auth.uid
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['declinedAt'])
+        && request.resource.data.declinedAt is int;
+      allow delete: if request.auth != null
+        && (resource.data.uid == request.auth.uid || isTripAdminOf(resource.data.tripId));
     }
 
     // --- App: worth-the-wait ---

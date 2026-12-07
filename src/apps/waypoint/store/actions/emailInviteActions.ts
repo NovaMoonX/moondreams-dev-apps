@@ -1,15 +1,15 @@
 import { createAsyncThunk } from '@reduxjs/toolkit';
-import { deleteDoc, doc, FieldPath, getDoc, setDoc, writeBatch } from 'firebase/firestore';
+import { deleteDoc, doc, FieldPath, getDoc, setDoc, updateDoc, writeBatch } from 'firebase/firestore';
 
 import { db } from '@/lib/firebase/config';
 import { isValidEmail, normalizeEmail } from '@/utils/emailUtils';
 import { getErrorMessage } from '@/utils/errorUtils';
 import { ASSIGNABLE_MEMBER_ROLES } from '@apps/waypoint/constants';
 import { removeMyPendingRequest } from '@apps/waypoint/store/slices/pendingRequestsSlice';
-import type { TripEmailInvite, TripSpace } from '@apps/waypoint/types';
+import type { TripEmailInvite, TripSpace, TripUidInvite } from '@apps/waypoint/types';
 import { isTripAdmin } from '@apps/waypoint/utils/roleGuards';
 
-function inviteRef(tripId: string, email: string) {
+export function emailInviteRef(tripId: string, email: string) {
   return doc(db, 'apps', 'waypoint', 'emailInvites', `${tripId}_${normalizeEmail(email)}`);
 }
 
@@ -34,36 +34,50 @@ export const addMemberByEmail = createAsyncThunk<
     role,
     invitedBy: uid,
     invitedAt: Date.now(),
+    declinedAt: null,
   };
 
   try {
-    await setDoc(inviteRef(trip.id, email), invite);
+    await setDoc(emailInviteRef(trip.id, email), invite);
     return invite;
   } catch (error) {
     return rejectWithValue(getErrorMessage(error, 'Unable to add this person.'));
   }
 });
 
-/** Takes someone back off the list (an Admin) or declines being on it (the person it was for). */
+/** Takes someone back off the list (an Admin). */
 export const removeEmailInvite = createAsyncThunk<
   void,
   { tripId: string; email: string },
   { rejectValue: string }
 >('waypoint/emailInvites/remove', async ({ tripId, email }, { rejectWithValue }) => {
   try {
-    await deleteDoc(inviteRef(tripId, email));
+    await deleteDoc(emailInviteRef(tripId, email));
   } catch (error) {
     return rejectWithValue(getErrorMessage(error, 'Unable to remove this person.'));
   }
 });
 
-/** The invited person joins with the role they were given, and the invitation is used up in the same commit.
- * They can't read the trip yet, so the member is written by path rather than read-modify-write. */
+/** "Not for me": the invitation stays, marked, so the inviter is never offered this address again. */
+export const declineEmailInvite = createAsyncThunk<
+  void,
+  { tripId: string; email: string },
+  { rejectValue: string }
+>('waypoint/emailInvites/decline', async ({ tripId, email }, { rejectWithValue }) => {
+  try {
+    await updateDoc(emailInviteRef(tripId, email), { declinedAt: Date.now() });
+  } catch (error) {
+    return rejectWithValue(getErrorMessage(error, 'Unable to turn this down.'));
+  }
+});
+
+/** The invited person joins with the role they were given, and the invitation is used up in the same commit;
+ * a uid invitation for the same trip goes with it. They can't read the trip yet, so the member is written by path rather than read-modify-write. */
 export const acceptEmailInvite = createAsyncThunk<
   string,
-  { uid: string; invite: TripEmailInvite },
+  { uid: string; invite: TripEmailInvite; uidInvite?: TripUidInvite | null },
   { rejectValue: string }
->('waypoint/emailInvites/accept', async ({ uid, invite }, { dispatch, rejectWithValue }) => {
+>('waypoint/emailInvites/accept', async ({ uid, invite, uidInvite = null }, { dispatch, rejectWithValue }) => {
   const now = Date.now();
   const batch = writeBatch(db);
   batch.update(
@@ -73,7 +87,10 @@ export const acceptEmailInvite = createAsyncThunk<
     'lastEditedAt',
     now,
   );
-  batch.delete(inviteRef(invite.tripId, invite.email));
+  batch.delete(emailInviteRef(invite.tripId, invite.email));
+  if (uidInvite) {
+    batch.delete(doc(db, 'apps', 'waypoint', 'uidInvites', `${uidInvite.tripId}_${uidInvite.uid}`));
+  }
 
   try {
     await batch.commit();
