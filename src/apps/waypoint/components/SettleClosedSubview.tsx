@@ -9,6 +9,7 @@ import BatchReview, {
   type BatchReviewSection,
 } from '@/components/BatchReview';
 import AppCheckbox from '@/components/AppCheckbox';
+import DebugDetails from '@/components/DebugDetails';
 import LockedButton from '@/components/LockedButton';
 import MoneyInput from '@/components/MoneyInput';
 import Subview from '@/components/Subview';
@@ -156,6 +157,10 @@ function SettleClosedSubview({
   const [deleting, setDeleting] = useState<
     Array<{ key: string; ids: string[] }>
   >([]);
+  const [lastFailure, setLastFailure] = useState<{
+    message: string;
+    facts: string[];
+  } | null>(null);
   const [paidCount, setPaidCount] = useState(0);
   const [savedCount, setSavedCount] = useState(0);
   const [putBackCount, setPutBackCount] = useState(0);
@@ -246,6 +251,13 @@ function SettleClosedSubview({
       });
     }
     if (result.failed.length > 0 || result.error !== null) {
+      setLastFailure({
+        message: result.rawError ?? result.error ?? 'A chunk of writes failed',
+        facts: [
+          `Failed: ${result.failed.join(', ') || 'none'}`,
+          `Saved: ${result.saved.length} · Skipped: ${result.skipped.join(', ') || 'none'}`,
+        ],
+      });
       addToast({
         title: `Couldn't save ${result.failed.length} of these`,
         description: `${titlesOf(result.failed)}. ${result.error ?? ''}`.trim(),
@@ -285,6 +297,10 @@ function SettleClosedSubview({
       announce(result, titles, verb);
     } catch (error) {
       console.error(error);
+      setLastFailure({
+        message: error instanceof Error ? error.message : String(error),
+        facts: [],
+      });
       addToast({
         title: "That didn't save",
         description: 'Nothing was changed. Try again in a moment.',
@@ -355,6 +371,10 @@ function SettleClosedSubview({
       );
     } catch (error) {
       console.error(error);
+      setLastFailure({
+        message: error instanceof Error ? error.message : String(error),
+        facts: [],
+      });
       addToast({
         title: "That didn't save",
         description: 'Nothing was changed. Try again in a moment.',
@@ -391,7 +411,7 @@ function SettleClosedSubview({
                 })),
               }),
             ).unwrap()
-          : { saved: [], skipped: [], failed: [], error: null };
+          : { saved: [], skipped: [], failed: [], error: null, rawError: null };
       await Promise.all(
         personalIds.map((expenseId) =>
           dispatch(
@@ -410,6 +430,10 @@ function SettleClosedSubview({
       );
     } catch (error) {
       console.error(error);
+      setLastFailure({
+        message: error instanceof Error ? error.message : String(error),
+        facts: [],
+      });
       addToast({
         title: "Couldn't put those back",
         description: 'Try again in a moment.',
@@ -796,6 +820,12 @@ function SettleClosedSubview({
             stays closed and out of the totals.
           </p>
         </div>
+        {lastFailure && (
+          <DebugDetails
+            message={lastFailure.message}
+            facts={lastFailure.facts}
+          />
+        )}
         <BatchReview
           progress={{
             answered: Math.max(0, opening.total - remaining),
