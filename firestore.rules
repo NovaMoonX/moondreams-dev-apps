@@ -1285,6 +1285,7 @@ service cloud.firestore {
         && request.resource.data.role in ['EDITOR', 'COMMENTER', 'VIEWER']
         && isTripIdKept()
         && request.resource.data.email == resource.data.email
+        && request.resource.data.get('declinedAt', null) == resource.data.get('declinedAt', null)
         && request.resource.data.invitedBy == request.auth.uid;
       allow update: if isInvitee(resource.data.email)
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['declinedAt'])
