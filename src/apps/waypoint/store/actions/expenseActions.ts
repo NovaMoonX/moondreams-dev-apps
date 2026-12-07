@@ -6,14 +6,15 @@ import {
   doc,
   runTransaction,
   setDoc,
+  type DocumentReference,
+  type Transaction,
   updateDoc,
-  writeBatch,
 } from 'firebase/firestore';
 
 import { db } from '@/lib/firebase/config';
 import { runHeldTransaction } from '@apps/waypoint/store/actions/heldTransaction';
 import { PLAN_COLLECTIONS } from '@apps/waypoint/constants';
-import { getSettleChanges } from '@apps/waypoint/utils/closeOutBatches';
+import { getSettleChanges, hasUnreturnedEarlyPayment } from '@apps/waypoint/utils/closeOutBatches';
 import { getExpenseState, getReopenedAtForUnpaid } from '@apps/waypoint/utils/expenseCloseOut';
 import type { CloseOutTrip } from '@apps/waypoint/utils/expenseCloseOut';
 import {
@@ -798,35 +799,71 @@ const explainCloseOutFailure = (error: unknown): string =>
     ? 'Some of these can no longer be changed by you. Once someone has paid an expense, only they can change it.'
     : 'Something went wrong saving these. Nothing after this point was saved.';
 
-/** Writes `build(row, now)` to each row still expected and closed, a chunk per transaction; stops at the first chunk that throws. */
-async function writeClosedChunks<R extends { id: string; linkedDayIndex: number | null }>(
-  tripId: string,
-  trip: CloseOutTrip,
-  rows: ReadonlyArray<R>,
-  build: (row: R, now: number, current: TripExpense) => Record<string, unknown>,
-): Promise<CloseOutWriteResult> {
-  const result = await chunk(rows, CLOSE_OUT_CHUNK).reduce<Promise<CloseOutWriteResult>>(async (previous, group) => {
+interface ClosedRecord {
+  dayIndex?: number | null;
+  status: TripExpense['status'];
+  reopenedAt?: number | null;
+  amount: number | null;
+  amountMin?: number | null;
+  amountMax?: number | null;
+  earlyPayments?: TripExpense['earlyPayments'] | null;
+}
+
+/** The price a row showed when the screen was read, so a price changed since is left alone. */
+export interface ShownPrice {
+  amount: number | null;
+  amountMin: number | null;
+  amountMax: number | null;
+}
+
+const isStillClosed = (current: ClosedRecord, trip: CloseOutTrip, linkedDayIndex: number | null, now: number) =>
+  current.status === 'EXPECTED' &&
+  getExpenseState(
+    { dayIndex: current.dayIndex ?? null, status: current.status, reopenedAt: current.reopenedAt ?? null },
+    { trip, linkedDayIndex },
+    now,
+  ) === 'CLOSED';
+
+const isShownPrice = (current: ClosedRecord, shown: ShownPrice) =>
+  current.amount === shown.amount &&
+  (current.amountMin ?? null) === shown.amountMin &&
+  (current.amountMax ?? null) === shown.amountMax &&
+  !hasUnreturnedEarlyPayment({ earlyPayments: current.earlyPayments ?? null });
+
+type ChunkOutcome = Array<{ id: string; isWritable: boolean }>;
+
+/** Writes `build` to each row still expected, closed and as shown, a chunk per transaction; stops at the first chunk that throws. */
+async function writeClosedChunks<R extends { id: string; linkedDayIndex: number | null }, T extends ClosedRecord>({
+  trip,
+  rows,
+  refOf,
+  run,
+  build,
+  isUnchanged = () => true,
+}: {
+  trip: CloseOutTrip;
+  rows: ReadonlyArray<R>;
+  refOf: (id: string) => DocumentReference;
+  run: (body: (transaction: Transaction) => Promise<ChunkOutcome>) => Promise<ChunkOutcome>;
+  build: (row: R, now: number, current: T) => Record<string, unknown>;
+  isUnchanged?: (row: R, current: T) => boolean;
+}): Promise<CloseOutWriteResult> {
+  return chunk(rows, CLOSE_OUT_CHUNK).reduce<Promise<CloseOutWriteResult>>(async (previous, group) => {
     const soFar = await previous;
     if (soFar.error !== null) {
       return { ...soFar, failed: [...soFar.failed, ...group.map((row) => row.id)] };
     }
     try {
-      const outcome = await runHeldTransaction(tripId, async (transaction) => {
+      const outcome = await run(async (transaction) => {
         const now = Date.now();
-        const snapshots = await Promise.all(group.map((row) => transaction.get(getExpenseRef(tripId, row.id))));
+        const snapshots = await Promise.all(group.map((row) => transaction.get(refOf(row.id))));
         return snapshots.map((snapshot, index) => {
           const row = group[index];
-          const current = snapshot.exists() ? (snapshot.data() as TripExpense) : null;
+          const current = snapshot.exists() ? (snapshot.data() as T) : null;
           const isWritable =
-            current !== null &&
-            current.status === 'EXPECTED' &&
-            getExpenseState(
-              { dayIndex: current.dayIndex ?? null, status: current.status, reopenedAt: current.reopenedAt ?? null },
-              { trip, linkedDayIndex: row.linkedDayIndex },
-              now,
-            ) === 'CLOSED';
+            current !== null && isStillClosed(current, trip, row.linkedDayIndex, now) && isUnchanged(row, current);
           if (isWritable) {
-            transaction.update(getExpenseRef(tripId, row.id), build(row, now, current));
+            transaction.update(refOf(row.id), build(row, now, current));
           }
           return { id: row.id, isWritable };
         });
@@ -841,7 +878,6 @@ async function writeClosedChunks<R extends { id: string; linkedDayIndex: number 
       return { ...soFar, failed: [...soFar.failed, ...group.map((row) => row.id)], error: explainCloseOutFailure(error) };
     }
   }, Promise.resolve({ saved: [], skipped: [], failed: [], error: null }));
-  return result;
 }
 
 /** Marks closed expected expenses paid, each with its own amount and payer in one write. */
@@ -850,78 +886,120 @@ export const settleClosedExpenses = createAsyncThunk<
   {
     tripId: string;
     trip: CloseOutTrip;
-    rows: Array<{ id: string; amount: number; payerUid: string | null; linkedDayIndex: number | null }>;
+    rows: Array<{ id: string; amount: number; payerUid: string | null; linkedDayIndex: number | null; shown: ShownPrice }>;
   }
->('waypoint/expenses/settleClosed', ({ tripId, trip, rows }) => {
-  return writeClosedChunks(tripId, trip, rows, (row, now, current) =>
-    getSettleChanges(current, row.amount, row.payerUid, now),
-  );
-});
+>('waypoint/expenses/settleClosed', ({ tripId, trip, rows }) =>
+  writeClosedChunks<(typeof rows)[number], TripExpense>({
+    trip,
+    rows,
+    refOf: (id) => getExpenseRef(tripId, id),
+    run: (body) => runHeldTransaction(tripId, body),
+    build: (row, now, current) => getSettleChanges(current, row.amount, row.payerUid, now),
+    isUnchanged: (row, current) => isShownPrice(current, row.shown),
+  }),
+);
 
 /** Puts closed expected expenses back to expected. */
 export const putBackClosedExpenses = createAsyncThunk<
   CloseOutWriteResult,
   { tripId: string; trip: CloseOutTrip; rows: Array<{ id: string; linkedDayIndex: number | null }> }
 >('waypoint/expenses/putBackClosed', ({ tripId, trip, rows }) =>
-  writeClosedChunks(tripId, trip, rows, (_row, now) => ({ reopenedAt: now, lastEditedAt: now })),
+  writeClosedChunks<(typeof rows)[number], TripExpense>({
+    trip,
+    rows,
+    refOf: (id) => getExpenseRef(tripId, id),
+    run: (body) => runHeldTransaction(tripId, body),
+    build: (_row, now) => ({ reopenedAt: now, lastEditedAt: now }),
+  }),
 );
-
-/** Deletes expected expenses with nothing paid early toward them; resolves to a failure sentence, or `null` when all went. */
-export async function deleteClosedExpenses(tripId: string, ids: string[]): Promise<string | null> {
-  const outcomes = await chunk(ids, CLOSE_OUT_CHUNK).reduce<Promise<{ left: number; failed: boolean }>>(
-    async (previous, group) => {
-      const soFar = await previous;
-      if (soFar.failed) {
-        return { left: soFar.left + group.length, failed: true };
-      }
-      try {
-        const deleted = await runHeldTransaction(tripId, async (transaction) => {
-          const snapshots = await Promise.all(group.map((id) => transaction.get(getExpenseRef(tripId, id))));
-          const removable = snapshots.filter(
-            (snapshot) =>
-              snapshot.exists() &&
-              (snapshot.data() as TripExpense).status === 'EXPECTED' &&
-              Object.keys((snapshot.data() as TripExpense).earlyPayments ?? {}).length === 0,
-          );
-          removable.forEach((snapshot) => transaction.delete(snapshot.ref));
-          return removable.length;
-        });
-        return { left: soFar.left + group.length - deleted, failed: false };
-      } catch (error) {
-        console.error(error);
-        return { left: soFar.left + group.length, failed: true };
-      }
-    },
-    Promise.resolve({ left: 0, failed: false }),
-  );
-  if (outcomes.left === 0) {
-    return null;
-  }
-  return outcomes.failed
-    ? `Couldn't delete ${outcomes.left} of these. Try again in a moment.`
-    : `${outcomes.left} of these couldn't be deleted: someone already paid them or has paid toward them.`;
-}
 
 /** Marks the viewer's own closed personal expenses paid with what each cost. */
 export const settleClosedPersonalExpenses = createAsyncThunk<
-  { saved: number },
-  { uid: string; rows: Array<{ id: string; amount: number }> }
->('waypoint/personalExpenses/settleClosed', async ({ uid, rows }) => {
-  const now = Date.now();
-  await chunk(rows, 400).reduce<Promise<void>>(async (previous, group) => {
-    await previous;
-    const batch = writeBatch(db);
-    group.forEach((row) =>
-      batch.update(doc(personalExpensesRef(uid), row.id), {
-        status: 'PAID',
-        amount: Math.round(row.amount * 100) / 100,
-        amountMin: null,
-        amountMax: null,
-        reopenedAt: null,
-        lastEditedAt: now,
-      }),
-    );
-    await batch.commit();
-  }, Promise.resolve());
-  return { saved: rows.length };
-});
+  CloseOutWriteResult,
+  { uid: string; trip: CloseOutTrip; rows: Array<{ id: string; amount: number; shown: ShownPrice }> }
+>('waypoint/personalExpenses/settleClosed', ({ uid, trip, rows }) =>
+  writeClosedChunks<(typeof rows)[number] & { linkedDayIndex: null }, PersonalExpense>({
+    trip,
+    rows: rows.map((row) => ({ ...row, linkedDayIndex: null })),
+    refOf: (id) => doc(personalExpensesRef(uid), id),
+    run: (body) => runTransaction(db, body),
+    build: (row, now) => ({
+      status: 'PAID',
+      amount: Math.round(row.amount * 100) / 100,
+      amountMin: null,
+      amountMax: null,
+      reopenedAt: null,
+      lastEditedAt: now,
+    }),
+    isUnchanged: (row, current) => isShownPrice(current, row.shown),
+  }),
+);
+
+/** Deletes rows still expected and closed with nothing paid early toward them; resolves to a failure sentence, or `null`. */
+async function deleteClosedChunks({
+  trip,
+  rows,
+  refOf,
+  run,
+}: {
+  trip: CloseOutTrip;
+  rows: ReadonlyArray<{ id: string; linkedDayIndex: number | null }>;
+  refOf: (id: string) => DocumentReference;
+  run: (body: (transaction: Transaction) => Promise<{ kept: number }>) => Promise<{ kept: number }>;
+}): Promise<string | null> {
+  const outcome = await chunk(rows, CLOSE_OUT_CHUNK).reduce<Promise<{ kept: number; unsent: number }>>(
+    async (previous, group) => {
+      const soFar = await previous;
+      if (soFar.unsent > 0) {
+        return { ...soFar, unsent: soFar.unsent + group.length };
+      }
+      try {
+        const { kept } = await run(async (transaction) => {
+          const now = Date.now();
+          const snapshots = await Promise.all(group.map((row) => transaction.get(refOf(row.id))));
+          const present = snapshots.flatMap((snapshot, index) =>
+            snapshot.exists() ? [{ snapshot, row: group[index], current: snapshot.data() as ClosedRecord }] : [],
+          );
+          const removable = present.filter(
+            ({ row, current }) =>
+              isStillClosed(current, trip, row.linkedDayIndex, now) &&
+              Object.keys(current.earlyPayments ?? {}).length === 0,
+          );
+          removable.forEach(({ snapshot }) => transaction.delete(snapshot.ref));
+          return { kept: present.length - removable.length };
+        });
+        return { kept: soFar.kept + kept, unsent: 0 };
+      } catch (error) {
+        console.error(error);
+        return { ...soFar, unsent: group.length };
+      }
+    },
+    Promise.resolve({ kept: 0, unsent: 0 }),
+  );
+  if (outcome.unsent > 0) {
+    return `Couldn't delete ${outcome.unsent} of these. Try again in a moment.`;
+  }
+  return outcome.kept > 0
+    ? `${outcome.kept} of these ${outcome.kept === 1 ? 'was' : 'were'} kept: someone paid, put back or paid toward ${outcome.kept === 1 ? 'it' : 'them'} since.`
+    : null;
+}
+
+export const deleteClosedExpenses = (
+  tripId: string,
+  trip: CloseOutTrip,
+  rows: ReadonlyArray<{ id: string; linkedDayIndex: number | null }>,
+) =>
+  deleteClosedChunks({
+    trip,
+    rows,
+    refOf: (id) => getExpenseRef(tripId, id),
+    run: (body) => runHeldTransaction(tripId, body),
+  });
+
+export const deleteClosedPersonalExpenses = (uid: string, trip: CloseOutTrip, ids: ReadonlyArray<string>) =>
+  deleteClosedChunks({
+    trip,
+    rows: ids.map((id) => ({ id, linkedDayIndex: null })),
+    refOf: (id) => doc(personalExpensesRef(uid), id),
+    run: (body) => runTransaction(db, body),
+  });

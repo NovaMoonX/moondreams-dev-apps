@@ -23,7 +23,7 @@ import PayerChip, {
 } from '@apps/waypoint/components/PayerChip';
 import {
   deleteClosedExpenses,
-  deletePersonalExpense,
+  deleteClosedPersonalExpenses,
   putBackClosedExpenses,
   putPersonalExpenseBack,
   settleClosedExpenses,
@@ -70,10 +70,20 @@ interface SettleClosedSubviewProps {
 
 const parseAmount = (text: string | undefined): number | null => {
   const value = Number((text ?? '').trim());
-  return (text ?? '').trim() !== '' && Number.isFinite(value) && value >= 0
+  return (text ?? '').trim() !== '' && Number.isFinite(value) && value > 0
     ? value
     : null;
 };
+
+const shownPriceOf = (expense: {
+  amount: number | null;
+  amountMin?: number | null;
+  amountMax?: number | null;
+}) => ({
+  amount: expense.amount,
+  amountMin: expense.amountMin ?? null,
+  amountMax: expense.amountMax ?? null,
+});
 
 const toPayerUid = (choice: PayerChoice): string | null =>
   choice === EACH_OWN ? null : choice;
@@ -237,10 +247,18 @@ function SettleClosedSubview({
         settleClosedExpenses({
           tripId: trip.id,
           trip,
-          rows: rows.map((row) => ({
-            ...row,
-            linkedDayIndex: getLinkedDay(row.id),
-          })),
+          rows: rows.flatMap((row) => {
+            const source = sources.find((item) => item.id === row.id);
+            return source
+              ? [
+                  {
+                    ...row,
+                    linkedDayIndex: getLinkedDay(row.id),
+                    shown: shownPriceOf(source),
+                  },
+                ]
+              : [];
+          }),
         }),
       ).unwrap();
       announce(result, titles, verb);
@@ -272,16 +290,26 @@ function SettleClosedSubview({
   );
   const yourReady = yourRows.flatMap((row) => {
     const amount = parseAmount(amounts[row.id]);
-    return amount === null ? [] : [{ id: row.id, amount }];
+    return amount === null
+      ? []
+      : [{ id: row.id, amount, shown: shownPriceOf(row) }];
   });
 
   const saveYours = async () => {
     setSavingKey('yours');
     try {
-      const { saved } = await dispatch(
-        settleClosedPersonalExpenses({ uid: currentUserId, rows: yourReady }),
+      const result = await dispatch(
+        settleClosedPersonalExpenses({
+          uid: currentUserId,
+          trip,
+          rows: yourReady,
+        }),
       ).unwrap();
-      addToast({ title: `Saved ${saved}`, type: 'success' });
+      announce(
+        result,
+        new Map(yourRows.map((row) => [row.id, row.title])),
+        (count) => `Saved ${count}`,
+      );
     } catch (error) {
       console.error(error);
       addToast({
@@ -379,24 +407,21 @@ function SettleClosedSubview({
       async () => {
         const sharedFailure =
           sharedIds.length > 0
-            ? await deleteClosedExpenses(trip.id, sharedIds)
+            ? await deleteClosedExpenses(
+                trip.id,
+                trip,
+                sharedIds.map((id) => ({ id, linkedDayIndex: getLinkedDay(id) })),
+              )
             : null;
-        const personalFailures = await Promise.all(
-          personalIds.map((expenseId) =>
-            dispatch(deletePersonalExpense({ uid: currentUserId, expenseId }))
-              .unwrap()
-              .then(() => null)
-              .catch((error: unknown) => {
-                console.error(error);
-                return "Couldn't delete one of your own expenses. Try again in a moment.";
-              }),
-          ),
-        );
-        return (
-          sharedFailure ??
-          personalFailures.find((failure) => failure !== null) ??
-          null
-        );
+        const personalFailure =
+          personalIds.length > 0
+            ? await deleteClosedPersonalExpenses(
+                currentUserId,
+                trip,
+                personalIds,
+              )
+            : null;
+        return sharedFailure ?? personalFailure;
       },
     );
     return true;

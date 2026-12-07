@@ -29,7 +29,7 @@ export function hasUnreturnedEarlyPayment(expense: Pick<BatchSharedExpense, 'ear
 }
 
 export function isExactAmount(expense: Pick<BatchSharedExpense, 'amount' | 'amountMin' | 'amountMax'>): boolean {
-  return expense.amount !== null || (expense.amountMin ?? 0) === (expense.amountMax ?? expense.amountMin ?? 0);
+  return expense.amount !== null || (expense.amountMin !== null && expense.amountMin === expense.amountMax);
 }
 
 /** Sorts closed expenses into the close-out's batches. Never reads a payer: an expected expense has none. */
