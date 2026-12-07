@@ -211,11 +211,21 @@ export function AmountEntry({
 
 interface PriceQuestionProps extends SharedPrice, AmountEntryProps {
   isFood: boolean;
+  /** A paid expense has one amount, so "Roughly" isn't offered. */
+  isExactOnly?: boolean;
 }
 
 /** Every part of the price on one screen, for editing: how it is priced, whether it is exact, and the amount. */
 function PriceQuestion(props: PriceQuestionProps) {
-  const { price, onChange, sharesPrice, isFood, headcount, names } = props;
+  const {
+    price,
+    onChange,
+    sharesPrice,
+    isFood,
+    headcount,
+    names,
+    isExactOnly = false,
+  } = props;
   return (
     <div className='space-y-5'>
       {sharesPrice && (
@@ -231,10 +241,12 @@ function PriceQuestion(props: PriceQuestionProps) {
           />
         </div>
       )}
-      <div className='space-y-2'>
-        <Label>Do you know the amount yet?</Label>
-        <KindPills value={price.mode} onPick={(mode) => onChange({ mode })} />
-      </div>
+      {!isExactOnly && (
+        <div className='space-y-2'>
+          <Label>Do you know the amount yet?</Label>
+          <KindPills value={price.mode} onPick={(mode) => onChange({ mode })} />
+        </div>
+      )}
       <AmountEntry {...props} />
     </div>
   );
