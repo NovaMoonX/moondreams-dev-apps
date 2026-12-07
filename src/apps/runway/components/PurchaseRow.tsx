@@ -150,15 +150,13 @@ function PurchaseRow({
       }
       detail={detail}
       detailNote={
-        notSharedName === null || isBrief
-          ? null
-          : EMAIL_WORDS.notSharedWait(notSharedName)
+        notSharedName === null || isBrief ? null : EMAIL_WORDS.notSharedWait
       }
       figure={amount}
       figureWord={figureWord}
       isFigureWordOver={isFigureWordOver}
       isFigureNarrow={figureWord !== null}
-      ariaLabel={`${title}, ${amount}, ${detail}${notSharedName !== null && !isBrief ? `, ${EMAIL_WORDS.notSharedWait(notSharedName)}` : ''}${figureWord ? `, ${figureWord}` : ''}${onOpen ? '. Open' : ''}`}
+      ariaLabel={`${title}, ${amount}, ${detail}${notSharedName !== null && !isBrief ? `, ${EMAIL_WORDS.notSharedWait}` : ''}${figureWord ? `, ${figureWord}` : ''}${onOpen ? '. Open' : ''}`}
       onOpen={onOpen}
     />
   );

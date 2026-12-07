@@ -231,7 +231,7 @@ function EmailMatchDebugBody({ purchase }: { purchase: OpenPurchase }) {
         : candidate.verdicts
             .map((verdict) => toVerdictText(verdict, candidate, isAccount))
             .join(' \u00b7 '),
-      verdict: fits ? WORDS.fits : WORDS.ruledOut,
+      verdict: fits ? WORDS.fits : null,
       isChosen: fits && match.reason === 'matched',
     };
   });

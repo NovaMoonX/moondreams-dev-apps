@@ -148,7 +148,11 @@ function LookaheadWarnings({
   const [isEmailOpen, setIsEmailOpen] = useState(false);
   const notSharedFixes = useNotSharedFixes();
   const [openAccount, setOpenAccount] = useState<OpenedAccount | null>(null);
+  // A bank that stopped sharing leads: every figure for that card or account is stale until it is shared again.
   const rows: WarningRow[] = [
+    ...notSharedFixes.map(
+      (fix) => ({ kind: 'notShared', fix }) satisfies WarningRow,
+    ),
     ...[
       ...groupProblems(lookahead?.problems ?? []).map((group) => ({
         on: group.on,
@@ -187,9 +191,6 @@ function LookaheadWarnings({
     ...(emailOverdue.length === 0
       ? []
       : [{ kind: 'email', count: emailOverdue.length } satisfies WarningRow]),
-    ...notSharedFixes.map(
-      (fix) => ({ kind: 'notShared', fix }) satisfies WarningRow,
-    ),
   ];
   const first = rows[0] ?? null;
   // A card coming due is not a gap in the plan, so a list of only cards is not "things to fix".

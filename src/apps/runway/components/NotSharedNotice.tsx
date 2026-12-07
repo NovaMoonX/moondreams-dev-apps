@@ -1,6 +1,10 @@
 import { Button } from '@moondreamsdev/dreamer-ui/components';
 
 import InlineNotice from '@/components/InlineNotice';
+import {
+  NOTICE_ACTION_CLASSES,
+  NOTICE_QUIET_CLASSES,
+} from '@/components/noticeActionClasses';
 import { formatDateOrdinal } from '@/utils/formatUtils';
 import { LINK_WORDS } from '@apps/runway/constants';
 import { useReconnectLink } from '@apps/runway/hooks/useReconnectLink';
@@ -18,6 +22,8 @@ interface NotSharedNoticeProps {
 
 const ACTION_CLASS =
   "relative max-sm:h-10! max-sm:w-full before:absolute before:-inset-y-1.5 before:inset-x-0 before:content-['']";
+const PRIMARY_CLASS = `${ACTION_CLASS} ${NOTICE_ACTION_CLASSES.warning}`;
+const QUIET_CLASS = `${ACTION_CLASS} ${NOTICE_QUIET_CLASSES.warning}`;
 
 /** The bank stopped sharing a linked card or account: says so, and offers to share it again or to close it. */
 function NotSharedNotice({
@@ -46,7 +52,7 @@ function NotSharedNotice({
         <Button
           type='button'
           size='sm'
-          className={ACTION_CLASS}
+          className={PRIMARY_CLASS}
           loading={busyId === linkId}
           disabled={busyId !== null}
           onClick={() => void reconnect(linkId, bankName)}
@@ -56,8 +62,8 @@ function NotSharedNotice({
         <Button
           type='button'
           size='sm'
-          variant='secondary'
-          className={ACTION_CLASS}
+          variant='tertiary'
+          className={QUIET_CLASS}
           disabled={isBusy}
           onClick={onClosed}
         >

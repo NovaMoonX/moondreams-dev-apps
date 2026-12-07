@@ -25,7 +25,7 @@ export const EMAIL_WORDS = {
     to: string,
   ) =>
     `No ${amount} charge${side === null ? '' : ` on ${side}`} between ${from} and ${to} yet.`,
-  notSharedWait: (side: string) => `${side} isn\u2019t shared`,
+  notSharedWait: 'Bank stopped sharing',
   rowCaption: 'Email',
   rowSub: 'Forward bank alerts and store receipts',
   title: 'Email purchases',

@@ -5761,7 +5761,6 @@ export const BANK_DEBUG_WORDS = {
   rule: (kind: 'card' | 'account' | 'store', from: string, to: string) =>
     `Same amount, same ${kind}, ${from}\u2013${to}`,
   fits: 'Fits',
-  ruledOut: 'Ruled out',
   amountOff: (amount: string) => `The amount is ${amount} different`,
   daysOutside: (days: number) =>
     `Dated ${days} ${days === 1 ? 'day' : 'days'} outside the window`,
@@ -5953,7 +5952,7 @@ export const LINK_WORDS = {
   shareAgain: 'Share it again',
   closedCard: 'I closed this card',
   closedAccount: 'I closed this account',
-  notSharedShort: (bank: string) => `${bank} stopped sharing`,
+  notSharedShort: 'Bank stopped sharing',
   notSharedFixSub: 'Share it again so its balance and charges update',
   lastUpdated: (date: string) => `Last updated ${date}`,
   sheetAccounts: 'Brought in from this bank',

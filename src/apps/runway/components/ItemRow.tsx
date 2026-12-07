@@ -221,7 +221,7 @@ function ItemRow({
             {detailNote && (
               <span
                 className={join(
-                  'font-medium',
+                  'inline-block max-w-full truncate align-bottom font-medium',
                   !isDetailInked && 'text-(--runway-warning-ink)',
                 )}
               >

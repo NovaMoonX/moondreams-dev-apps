@@ -28,7 +28,7 @@ function AccountRow({ account, unassignedCents, onOpen }: AccountRowProps) {
           (entry) => entry.id === account.id,
         ) ?? null),
   );
-  const { isNotShared, link } = useBankSharing(account.id, account.linkId);
+  const { isNotShared } = useBankSharing(account.id, account.linkId);
   const bankFacts =
     bank === null ? null : describeBankFacts(bank, now, isNotShared);
   const bankLine = [
@@ -47,13 +47,7 @@ function AccountRow({ account, unassignedCents, onOpen }: AccountRowProps) {
       name={account.name}
       leading={<BankBadge name={account.institution} linkId={account.linkId} />}
       detail={detail}
-      detailNote={
-        isNotShared
-          ? LINK_WORDS.notSharedShort(
-              link?.institutionName || LINK_WORDS.yourBank,
-            )
-          : null
-      }
+      detailNote={isNotShared ? LINK_WORDS.notSharedShort : null}
       isDetailWarning={isShort}
       isDetailInked={isShort}
       isDetailFresh={!isShort && (bankFacts?.isFresh ?? false)}

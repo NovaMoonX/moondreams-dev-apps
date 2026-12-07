@@ -473,7 +473,11 @@ function CardSheet({
               onClick={() => setView('history')}
             />
           </ActionGroup>
-          <BankDataDebug targetId={card.id} name={name} linkId={card.linkId} />
+          <BankDataDebug
+            targetId={card.id}
+            name={getCardOwnName(card, cards)}
+            linkId={card.linkId}
+          />
           <CardStatementSection
             card={card}
             link={link}

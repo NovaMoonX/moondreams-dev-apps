@@ -196,7 +196,17 @@ export function EmailPurchaseNotice({
             ? EMAIL_WORDS.overdueOrderNotice(days)
             : EMAIL_WORDS.overdueNotice(days)}
         </p>
-        {reason !== null && <p className='mt-1 text-xs'>{reason.text}</p>}
+        {reason !== null && (
+          <p
+            className={
+              reason.kind === 'close'
+                ? 'mt-2 text-sm font-medium'
+                : 'mt-1 text-xs'
+            }
+          >
+            {reason.text}
+          </p>
+        )}
         {reason?.kind === 'close' && (
           <CloseMatchAction
             email={purchase}
@@ -241,7 +251,17 @@ export function EmailPurchaseNotice({
   return (
     <InlineNotice tone='info' icon={Mail}>
       <p>{getText()}</p>
-      {reason !== null && <p className='mt-1 text-xs'>{reason.text}</p>}
+      {reason !== null && (
+        <p
+          className={
+            reason.kind === 'close'
+              ? 'mt-2 text-sm font-medium'
+              : 'mt-1 text-xs'
+          }
+        >
+          {reason.text}
+        </p>
+      )}
       {reason?.kind === 'close' && (
         <CloseMatchAction
           email={purchase}

@@ -5,7 +5,8 @@ export interface WhyListItem {
   id: string;
   label: string;
   detail?: string | null;
-  verdict: string;
+  /** Left out where the detail already says it (every ruled-out row), so the detail takes the row. */
+  verdict?: string | null;
   isChosen?: boolean;
 }
 
@@ -55,16 +56,18 @@ function WhyList({
                   </span>
                 )}
               </span>
-              <span
-                className={join(
-                  'max-w-[45%] shrink-0 text-right text-[13px] leading-5 wrap-break-word',
-                  item.isChosen
-                    ? 'dark:text-success font-medium text-emerald-700'
-                    : 'text-muted-foreground',
-                )}
-              >
-                {item.verdict}
-              </span>
+              {item.verdict && (
+                <span
+                  className={join(
+                    'max-w-[45%] shrink-0 text-right text-[13px] leading-5 wrap-break-word',
+                    item.isChosen
+                      ? 'dark:text-success font-medium text-emerald-700'
+                      : 'text-muted-foreground',
+                  )}
+                >
+                  {item.verdict}
+                </span>
+              )}
             </li>
           ))}
         </ul>
