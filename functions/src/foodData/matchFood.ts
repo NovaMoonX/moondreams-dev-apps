@@ -154,7 +154,10 @@ const pickCandidate = async (
     PICK_SCHEMA,
   );
   const index = (answer as { index?: unknown } | null)?.index;
-  return typeof index === 'number' && Number.isInteger(index)
+  return typeof index === 'number' &&
+    Number.isInteger(index) &&
+    index >= -1 &&
+    index < candidates.length
     ? { answered: true, index }
     : { answered: false };
 };
@@ -178,6 +181,7 @@ export const matchFoodName = async (
   firestore: Firestore,
   name: string,
   now: () => number = Date.now,
+  reservePersonal: () => Promise<boolean> = async () => true,
 ): Promise<FoodMatch | null> => {
   const words = toFoodWords(name);
   if (words.length === 0) return null;
@@ -186,7 +190,6 @@ export const matchFoodName = async (
   if (cached !== undefined) return cached === null ? null : toFoodMatch(cached);
   const remember = (fdcId: number | null) =>
     firestore.doc(`${CACHE_COLLECTION}/${key}`).set({
-      words: words.join(' '),
       fdcId,
       release: USDA_FOODS_RELEASE,
       decidedAt: now(),
@@ -194,6 +197,10 @@ export const matchFoodName = async (
   const candidates = searchUsdaFoods(name, CANDIDATE_COUNT);
   if (candidates.length === 0) {
     await remember(null);
+    return null;
+  }
+  if (!(await reservePersonal())) {
+    logger.warn('foodData.match.overPersonalCap');
     return null;
   }
   const hasBudget = await createDailyReserve(
@@ -208,7 +215,7 @@ export const matchFoodName = async (
   }
   const pick = await pickCandidate(name, candidates);
   if (!pick.answered) return null;
-  const chosen = candidates[pick.index] ?? null;
+  const chosen = pick.index === -1 ? null : candidates[pick.index];
   await remember(chosen?.fdcId ?? null);
   return chosen === null ? null : toFoodMatch(chosen);
 };

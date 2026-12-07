@@ -1,5 +1,6 @@
 import { getApps, initializeApp } from 'firebase-admin/app';
 import { getFirestore } from 'firebase-admin/firestore';
+import { logger } from 'firebase-functions';
 import {
   HttpsError,
   onCall,
@@ -8,6 +9,7 @@ import {
 
 import { matchFoodName, toFoodMatch, type FoodMatch } from './matchFood.js';
 import { searchUsdaFoods } from './usdaFoods.js';
+import { createDailyReserve } from '../videoSearch/dailyCap.js';
 
 if (getApps().length === 0) {
   initializeApp();
@@ -27,6 +29,8 @@ const OPTIONS: CallableOptions = {
 const MAX_NAMES = 30;
 const MAX_TEXT = 120;
 const MAX_RESULTS = 20;
+const CONCURRENCY = 5;
+const PERSONAL_DAILY_CAP = 150;
 
 const readText = (value: unknown) => {
   const text = typeof value === 'string' ? value.trim() : '';
@@ -65,8 +69,32 @@ export const lookupFoodNutrition = onCall(OPTIONS, async (request) => {
     );
   }
   const firestore = getFirestore();
-  const matches: (FoodMatch | null)[] = await Promise.all(
-    (names as string[]).map((name) => matchFoodName(firestore, name)),
+  const reservePersonal = createDailyReserve(
+    firestore,
+    `foodMatchPersonalUsage/${request.auth.uid}/days`,
+    Date.now,
+    PERSONAL_DAILY_CAP,
+  );
+  const matchOne = (name: string) =>
+    matchFoodName(firestore, name, Date.now, reservePersonal).catch(
+      (error: unknown) => {
+        logger.warn('foodData.lookup.failed', { error: String(error) });
+        return null;
+      },
+    );
+  const chunks = (names as string[]).reduce<string[][]>(
+    (all, name, index) =>
+      index % CONCURRENCY === 0
+        ? [...all, [name]]
+        : [...all.slice(0, -1), [...all[all.length - 1], name]],
+    [],
+  );
+  const matches = await chunks.reduce<Promise<(FoodMatch | null)[]>>(
+    async (done, chunk) => [
+      ...(await done),
+      ...(await Promise.all(chunk.map(matchOne))),
+    ],
+    Promise.resolve([]),
   );
   return { matches };
 });

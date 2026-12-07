@@ -22,7 +22,7 @@ const isFillable = (fields: Fields | undefined) =>
   (fields.nutritionPer100g ?? null) === null &&
   (fields.nutritionSource ?? null) === null;
 
-/** Gives a new or renamed custom ingredient that has no nutrition the numbers of the USDA food its name matches, and says where they came from. Never touches `updatedAt`, which an outside change's Undo compares. */
+/** Gives a newly created custom ingredient that has no nutrition the numbers of the USDA food its name matches, and says where they came from. Never touches `updatedAt`, which an outside change's Undo compares. */
 export const fillPinchIngredientNutrition = onDocumentWritten(
   {
     document: 'apps/pinch/kitchens/{uid}/ingredients/{ingredientId}',
@@ -34,10 +34,8 @@ export const fillPinchIngredientNutrition = onDocumentWritten(
     const change = event.data;
     if (!change) return;
     const after = change.after.data();
-    const before = change.before.data();
-    if (!isFillable(after)) return;
+    if (change.before.exists || !isFillable(after)) return;
     const name = readName(after);
-    if (before !== undefined && readName(before) === name) return;
     const firestore = getFirestore();
     const match = await matchFoodName(firestore, name);
     if (match === null) {

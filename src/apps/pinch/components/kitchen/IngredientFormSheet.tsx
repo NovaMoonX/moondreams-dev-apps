@@ -191,13 +191,15 @@ const withSource = (
     ? extras.nutrition.value.basis
     : EMPTY_NUTRITION.basis;
   const servingGrams = getFormServingGrams(extras, conversions);
+  const inChosen = toSourceValues(source.per100g, chosen, servingGrams);
   const values =
-    toSourceValues(source.per100g, chosen, servingGrams) ??
-    toSourceValues(source.per100g, EMPTY_NUTRITION.basis, null);
+    inChosen ?? toSourceValues(source.per100g, EMPTY_NUTRITION.basis, null);
+  const isBeingTyped = !isPositive(
+    parseAmount(chosen.amount),
+    MAX_SERVING_AMOUNT,
+  );
   const basis =
-    toSourceValues(source.per100g, chosen, servingGrams) === null
-      ? EMPTY_NUTRITION.basis
-      : chosen;
+    inChosen === null && !isBeingTyped ? EMPTY_NUTRITION.basis : chosen;
 
   return {
     ...extras,
@@ -571,12 +573,6 @@ function IngredientFormSheet({
   const [view, setView] = useState<'form' | 'pick'>('form');
   const [override, setOverride] = useState<FoodMatch | 'NONE' | null>(null);
 
-  const gramsPerMl = ingredient?.gramsPerMl ?? null;
-  const gramsEach = ingredient?.gramsEach ?? null;
-  const conversions = useMemo(
-    () => ({ gramsPerMl, gramsEach }),
-    [gramsPerMl, gramsEach],
-  );
 
   const existingSource: FoodMatch | null =
     record?.nutritionSource == null || ingredient === null
@@ -591,6 +587,7 @@ function IngredientFormSheet({
   const settledName = useDebouncedValue(typedName, DEBOUNCE_MS.autocomplete);
   const isAutoEligible =
     !isCatalog &&
+    ingredient === null &&
     override === null &&
     existingSource === null &&
     !initialData.extras.nutrition.enabled &&
@@ -612,6 +609,9 @@ function IngredientFormSheet({
     );
   };
   const source = getSource();
+  const gramsPerMl = ingredient?.gramsPerMl ?? source?.gramsPerMl ?? null;
+  const gramsEach = ingredient?.gramsEach ?? source?.gramsEach ?? null;
+  const conversions = { gramsPerMl, gramsEach };
   const extras = withSource(formData.extras, source, conversions);
   const per100g = getPer100g(extras, conversions);
   const isFormComplete =
