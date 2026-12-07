@@ -625,7 +625,9 @@ interface SavePersonalExpenseInput {
   uid: string;
   tripId: string;
   title: string;
-  amount: number;
+  amount: number | null;
+  amountMin: number | null;
+  amountMax: number | null;
   status: ExpenseStatus;
   dayIndex: number | null;
   category: ExpenseCategory;
@@ -645,13 +647,23 @@ function getPersonalExpenseFields(
   if (!title) {
     return 'A title is required.';
   }
-  if (!Number.isFinite(input.amount) || input.amount < 0) {
+  const isValid = (value: number | null) => value !== null && Number.isFinite(value) && value >= 0;
+  const round = (value: number | null) => (value === null ? null : Math.round(value * 100) / 100);
+  const isEstimate = input.amount === null;
+  if (isEstimate ? !isValid(input.amountMin) || !isValid(input.amountMax) : !isValid(input.amount)) {
     return 'Enter a valid amount.';
   }
+  if (isEstimate && (input.amountMin as number) > (input.amountMax as number)) {
+    return 'The highest amount has to be at least the lowest.';
+  }
+  // A range whose ends match is an exact amount.
+  const isRange = isEstimate && input.amountMin !== input.amountMax;
   return {
     ...input,
     title,
-    amount: Math.round(input.amount * 100) / 100,
+    amount: isRange ? null : round(isEstimate ? input.amountMin : input.amount),
+    amountMin: isRange ? round(input.amountMin) : null,
+    amountMax: isRange ? round(input.amountMax) : null,
     note: input.note?.trim() || null,
   };
 }
@@ -684,14 +696,31 @@ export const createPersonalExpense = createAsyncThunk<
   },
 );
 
-export const setPersonalExpenseStatus = createAsyncThunk<
+/** Marks a personal expense paid; an estimate takes the amount it really cost and drops its range. */
+export const markPersonalExpensePaid = createAsyncThunk<
   void,
-  { uid: string; expenseId: string; status: ExpenseStatus; closeInstant: number | null }
->('waypoint/personalExpenses/setStatus', async ({ uid, expenseId, status, closeInstant }) => {
+  { uid: string; expenseId: string; amount?: number },
+  { rejectValue: string }
+>('waypoint/personalExpenses/markPaid', async ({ uid, expenseId, amount }, { rejectWithValue }) => {
+  if (amount !== undefined && (!Number.isFinite(amount) || amount < 0)) {
+    return rejectWithValue('Enter a valid amount.');
+  }
+  await updateDoc(doc(personalExpensesRef(uid), expenseId), {
+    status: 'PAID',
+    ...(amount === undefined ? {} : { amount: Math.round(amount * 100) / 100, amountMin: null, amountMax: null }),
+    reopenedAt: null,
+    lastEditedAt: Date.now(),
+  });
+});
+
+export const markPersonalExpenseUnpaid = createAsyncThunk<
+  void,
+  { uid: string; expenseId: string; closeInstant: number | null }
+>('waypoint/personalExpenses/markUnpaid', async ({ uid, expenseId, closeInstant }) => {
   const now = Date.now();
   await updateDoc(doc(personalExpensesRef(uid), expenseId), {
-    status,
-    reopenedAt: status === 'PAID' ? null : getReopenedAtForUnpaid(closeInstant, now),
+    status: 'EXPECTED',
+    reopenedAt: getReopenedAtForUnpaid(closeInstant, now),
     lastEditedAt: now,
   });
 });

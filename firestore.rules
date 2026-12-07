@@ -1175,13 +1175,15 @@ service cloud.firestore {
 
     match /apps/waypoint/personalExpenses/{uid}/items/{expenseId} {
       function isPersonalExpenseKeys(keys) {
-        return keys.hasOnly(['id', 'tripId', 'dayIndex', 'title', 'amount', 'currency', 'status', 'category',
-          'customCategoryLabel', 'note', 'reopenedAt', 'createdAt', 'lastEditedAt']);
+        return keys.hasOnly(['id', 'tripId', 'dayIndex', 'title', 'amount', 'amountMin', 'amountMax', 'currency', 'status',
+          'category', 'customCategoryLabel', 'note', 'reopenedAt', 'createdAt', 'lastEditedAt']);
       }
       function isPersonalExpenseValues(data) {
         return data.tripId is string
           && data.title is string && data.title.size() > 0
-          && data.amount is number && data.amount >= 0
+          && (data.amount is number ? data.amount >= 0 : data.amount == null)
+          && (data.get('amountMin', null) == null || (data.amountMin is number && data.amountMin >= 0))
+          && (data.get('amountMax', null) == null || (data.amountMax is number && data.amountMax >= 0))
           && data.status in ['PAID', 'EXPECTED']
           && (data.get('dayIndex', null) == null || data.dayIndex is int)
           && (data.get('note', null) == null || data.note is string)

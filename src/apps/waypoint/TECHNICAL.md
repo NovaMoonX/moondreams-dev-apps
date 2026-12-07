@@ -650,7 +650,9 @@ interface PersonalExpense {
   tripId: string;
   dayIndex: number | null;
   title: string;
-  amount: number; // a known amount only: no ranges, split or payer
+  amount: number | null; // known amount; null while it is an estimate (no split or payer)
+  amountMin: number | null; // an estimate's range: amount null, min < max; older documents lack the pair
+  amountMax: number | null;
   currency: string;
   status: ExpenseStatus; // PAID or EXPECTED
   category: ExpenseCategory;
@@ -661,7 +663,7 @@ interface PersonalExpense {
 }
 ```
 
-Amounts are dollars rounded to cents on write (like `TripExpense.amount`), the rule caps the amount, label and note lengths, and there is no cap on how many one member keeps. They are a separate collection, not a flag on `TripExpense`, because a flag cannot be hidden by `firestore.rules` from a trip-wide list query (and older expenses would lack it). Rules: only the owner reads, updates or deletes; create needs the owner to be a member of the trip and a strict shape (`isPersonalExpenseValid`); `tripId` and `createdAt` can't change. Dues, early payments and every other member's totals never read this collection. `useWaypointSync` runs one listener for the signed-in user and the open trip (`startPersonalExpensesListener`) into `personalExpenses`, and `computePersonalTotals` sums them by status; `ExpensesSection` adds that to each totals card (`+ $X personal`, then the combined figure). The per-status amount is the same in all three views because a personal expense is wholly the owner's.
+Amounts are dollars rounded to cents on write (like `TripExpense.amount`), the rule caps the amount, label and note lengths, and there is no cap on how many one member keeps. They are a separate collection, not a flag on `TripExpense`, because a flag cannot be hidden by `firestore.rules` from a trip-wide list query (and older expenses would lack it). Rules: only the owner reads, updates or deletes; create needs the owner to be a member of the trip and a strict shape (`isPersonalExpenseValid`); `tripId` and `createdAt` can't change. Dues, early payments and every other member's totals never read this collection. `useWaypointSync` runs one listener for the signed-in user and the open trip (`startPersonalExpensesListener`) into `personalExpenses`, and `computePersonalTotals` sums them by status into a `MoneyRange` each; `ExpensesSection` adds that to each totals card (`+ $40–$60 personal`, then the combined range, all through one `formatPersonalRange`). Every reader goes through `readPersonalAmount` (`utils/personalAmount.ts`: a missing pair reads as `amount`) and every write writes all three keys (`getPersonalExpenseFields`; equal ends save as exact). `markPersonalExpensePaid({ amount })` takes what an estimate really cost and nulls the pair; an exact one stays one tap; `markPersonalExpenseUnpaid` writes `getReopenedAtForUnpaid`. The rules allow `amount` null and `amountMin`/`amountMax` null or ≥ 0, read with `.get(…, null)` so legacy documents still update. The per-status amount is the same in all three views because a personal expense is wholly the owner's.
 
 **6. Total Expenses Rollup (derived, not stored)**
 
@@ -928,7 +930,7 @@ Firestore shows a plain `setDoc`, `updateDoc` or batch at once but a `runTransac
 `getExpenseState` (`utils/expenseCloseOut.ts`) is the one test every figure reads; `ExpensesSection` asks it with the close day from `selectExpenseCloseDays`, so the hero, the day totals and their filter, Per person, Group, Mine and Just for me leave a closed expense out. `computePairSettlements` still gets every expense: an expected expense never owes anything, and an early payment toward a closed one stays held (`DuesSummary` takes `closedExpenseIds` and words the notice for the recipient and the sender).
 - **Re-render:** one `setTimeout` to `getNextCloseInstant`, set in its effect and sets `now` only in the callback.
 - **Put it back:** `putExpenseBack` (a `runHeldTransaction` writing `reopenedAt`, default now) returns the value it replaced and the one it wrote; the toast's Undo writes the old value back at once (not deferred) and refuses with "Someone changed this expense since" unless `reopenedAt` still equals what the put-back wrote (`expectedReopenedAt`). A personal expense uses `putPersonalExpenseBack`, the same inside `runTransaction`.
-- **Where `reopenedAt` is written:** Mark paid writes `null`; Mark as unpaid (`markExpenseUnpaid`, `setPersonalExpenseStatus`) writes `getReopenedAtForUnpaid(closeInstant, now)`; `updateExpense` and `updatePersonalExpense` write `null` when the day (or link) changed; `linkExpenseToPlan` writes `null` only on an EXPECTED expense, since the link rule on a paid one allows only the link fields.
+- **Where `reopenedAt` is written:** Mark paid writes `null`; Mark as unpaid (`markExpenseUnpaid`, `markPersonalExpenseUnpaid`) writes `getReopenedAtForUnpaid(closeInstant, now)`; `updateExpense` and `updatePersonalExpense` write `null` when the day (or link) changed; `linkExpenseToPlan` writes `null` only on an EXPECTED expense, since the link rule on a paid one allows only the link fields.
 - **The card** asks about closed shared expenses the viewer may change (`canChangeExpense`) and is an Admin or the creator of, plus the viewer's own closed personal expenses.
 - **Folds** mount lazily (`LazyMount`) once opened. The scale seed holds 38 closed expected expenses (days -3 to 0).
 

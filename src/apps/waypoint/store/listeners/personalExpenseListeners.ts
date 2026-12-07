@@ -24,6 +24,9 @@ export function startPersonalExpensesListener(
           ({
             ...expenseSnapshot.data(),
             id: expenseSnapshot.id,
+            amount: expenseSnapshot.data().amount ?? null,
+            amountMin: expenseSnapshot.data().amountMin ?? null,
+            amountMax: expenseSnapshot.data().amountMax ?? null,
             reopenedAt: expenseSnapshot.data().reopenedAt ?? null,
           }) as PersonalExpense,
       );

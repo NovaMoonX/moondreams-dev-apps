@@ -295,7 +295,7 @@ function ExpenseFormModal({
   const { audience, memberIds: pickedIds } = audienceValue;
   const isPrivate = audience === 'ME';
   const { price } = formData;
-  const mode = isPrivate ? 'amount' : price.mode;
+  const mode = price.mode;
   const rangeMin = parseAmount(price.min);
   const rangeMax = parseAmount(price.max);
   const isFormComplete =
@@ -427,7 +427,7 @@ function ExpenseFormModal({
         label: '',
         renderComponent: (props) => {
           const value = props.value as PriceValue;
-          const valueMode = isPrivate ? 'amount' : value.mode;
+          const valueMode = value.mode;
           const isEach = value.isPerPerson && sharesPrice;
           const getAmountHeader = (label: string) => (
             <div className='flex items-center justify-between gap-3'>
@@ -448,20 +448,18 @@ function ExpenseFormModal({
           return (
             <div className='space-y-3'>
               <Label>How much is it?</Label>
-              {!isPrivate && (
-                <PillGroup
-                  label='Exact or estimated'
-                  options={[
-                    { value: 'amount', label: 'Exact amount', emoji: '🧾' },
-                    { value: 'range', label: 'Estimate', emoji: '🔮' },
-                  ]}
-                  value={value.mode}
-                  onChange={(next) => {
-                    isModeAutoSet.current = false;
-                    props.onValueChange({ ...value, mode: next });
-                  }}
-                />
-              )}
+              <PillGroup
+                label='Exact or estimated'
+                options={[
+                  { value: 'amount', label: 'Exact amount', emoji: '🧾' },
+                  { value: 'range', label: 'Estimate', emoji: '🔮' },
+                ]}
+                value={value.mode}
+                onChange={(next) => {
+                  isModeAutoSet.current = false;
+                  props.onValueChange({ ...value, mode: next });
+                }}
+              />
               {valueMode === 'amount' ? (
                 <div className={sharesPrice ? '-mt-1' : 'mt-1'}>
                   {getAmountHeader(isEach ? 'Amount per person' : sharesPrice ? 'Total amount' : 'Amount')}
@@ -667,7 +665,7 @@ function ExpenseFormModal({
 
   const handleSubmit = async (submitted: ExpenseFormData, markPaid = false) => {
     const data = { ...formData, ...submitted };
-    const submittedMode = isPrivate ? 'amount' : data.price.mode;
+    const submittedMode = data.price.mode;
     const amount = submittedMode === 'amount' ? parseAmount(data.price.amount) : null;
     const amountMin = submittedMode === 'range' ? parseAmount(data.price.min) : null;
     const amountMax = submittedMode === 'range' ? parseAmount(data.price.max) : null;
@@ -689,10 +687,12 @@ function ExpenseFormModal({
 
     setError(null);
     try {
-      if (isPrivate && onSubmitPersonal && amount !== null) {
+      if (isPrivate && onSubmitPersonal) {
         await onSubmitPersonal({
           title: data.title,
           amount,
+          amountMin,
+          amountMax,
           status: markPaid ? 'PAID' : 'EXPECTED',
           dayIndex,
           category,
@@ -921,9 +921,6 @@ function ExpenseFormModal({
                   setAudienceValue((current) => ({ ...current, audience: next }));
                   if (next !== 'ME' && expenseLinkKeys.has(linkKey)) {
                     setLink(null);
-                  }
-                  if (next === 'ME' && price.mode === 'range' && price.amount.trim() === '') {
-                    resetField({ price: { ...price, mode: 'amount', amount: price.max || price.min } });
                   }
                 }}
               />

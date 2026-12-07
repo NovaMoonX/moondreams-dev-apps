@@ -273,7 +273,11 @@ export interface PersonalExpense {
   tripId: string;
   dayIndex: number | null;
   title: string;
-  amount: number;
+  /** A known amount; `null` while it is an estimate held in `amountMin` and `amountMax`. */
+  amount: number | null;
+  /** Older documents lack the pair; read through `readPersonalAmount`. */
+  amountMin: number | null;
+  amountMax: number | null;
   currency: string;
   status: ExpenseStatus;
   category: ExpenseCategory;
