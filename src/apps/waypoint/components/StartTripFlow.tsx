@@ -542,7 +542,7 @@ function StartTripFlow({
             aria-valuemin={1}
             aria-valuemax={stepTotal}
             aria-valuenow={stepNumber}
-            className='bg-popover sticky top-0 z-10 -my-2 flex gap-1 py-2'
+            className='bg-popover sticky -top-6 z-10 -mt-6 -mb-2 flex gap-1 pt-6 pb-2'
           >
             {steps.map((step, index) => (
               <span
