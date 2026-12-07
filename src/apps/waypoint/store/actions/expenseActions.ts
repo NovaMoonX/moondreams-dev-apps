@@ -837,6 +837,7 @@ async function writeClosedChunks<R extends { id: string; linkedDayIndex: number 
         skipped: [...soFar.skipped, ...outcome.filter((item) => !item.isWritable).map((item) => item.id)],
       };
     } catch (error) {
+      console.error(error);
       return { ...soFar, failed: [...soFar.failed, ...group.map((row) => row.id)], error: explainCloseOutFailure(error) };
     }
   }, Promise.resolve({ saved: [], skipped: [], failed: [], error: null }));
@@ -886,7 +887,8 @@ export async function deleteClosedExpenses(tripId: string, ids: string[]): Promi
           return removable.length;
         });
         return { left: soFar.left + group.length - deleted, failed: false };
-      } catch {
+      } catch (error) {
+        console.error(error);
         return { left: soFar.left + group.length, failed: true };
       }
     },
