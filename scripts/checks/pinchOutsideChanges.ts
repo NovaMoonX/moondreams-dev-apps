@@ -1075,6 +1075,7 @@ const customIngredient = (id: string, name: string, extra: Fields = {}) => ({
     isArchived: false,
     addedBy: null,
     nutritionBy: null,
+    nutritionSource: null,
     createdAt: NOW - 9000,
     updatedAt: NOW - 9000,
     ...extra,
@@ -1610,6 +1611,7 @@ const line = (name: string, extra: Fields = {}) => ({
   again.docs.set(`${K}/ingredients/ing-df`, {
     ...again.docs.get(`${K}/ingredients/ing-df`),
     nutritionBy: null,
+    nutritionSource: null,
     updatedAt: NOW + 9,
   });
   const refusal = await undo(again, second.changes[0].id);
