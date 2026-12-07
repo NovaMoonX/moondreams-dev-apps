@@ -787,6 +787,8 @@ export interface CloseOutWriteResult {
   skipped: string[];
   failed: string[];
   error: string | null;
+  /** The browser's own words for `error`, for debug viewers. */
+  rawError: string | null;
 }
 
 const CLOSE_OUT_CHUNK = 100;
@@ -874,9 +876,14 @@ async function writeClosedChunks<R extends { id: string; linkedDayIndex: number 
       };
     } catch (error) {
       console.error(error);
-      return { ...soFar, failed: [...soFar.failed, ...group.map((row) => row.id)], error: explainCloseOutFailure(error) };
+      return {
+        ...soFar,
+        failed: [...soFar.failed, ...group.map((row) => row.id)],
+        error: explainCloseOutFailure(error),
+        rawError: error instanceof Error ? error.message : String(error),
+      };
     }
-  }, Promise.resolve({ saved: [], skipped: [], failed: [], error: null }));
+  }, Promise.resolve({ saved: [], skipped: [], failed: [], error: null, rawError: null }));
 }
 
 /** Marks closed expected expenses paid, each with its own amount and payer in one write. */
