@@ -61,7 +61,9 @@ Leave out the files, selectors, data paths, verification steps, docs to update a
 
 ## Several issues in order
 
-When the owner assigns a list of issues, work them in order, one PR each (stacked when one builds on the last), and for each: plan it from the issue's checklists, build it through the table above, validate, size and run the review, fix, push, and refresh that PR's **status comment** before starting the next. The owner opens any PR and reads where it stands without scrolling the conversation.
+When the owner assigns a list of issues, work them in order, one PR each (stacked when one builds on the last, on branches cut per issue as `build-app-mvp` Phase 2 does), and for each: plan it from the issue's checklists, build it through the table above, validate, size and run the review, fix, push, and refresh that PR's **status comment** before starting the next. The owner opens any PR and reads where it stands without scrolling the conversation.
+
+**A stacked run never waits on a merge.** When the owner asks for the PRs to be stacked, each issue gets its own branch cut from the PR below and its PR is based on that branch; the session never asks the owner to merge a PR so the next issue can start (owner, Waypoint redesign: "Stop asking me to merge PRs… I gave you explicit instructions to just stack all of the PRs, as we'd do for an app MVP"). The stack merges once at its end, the way `build-app-mvp` merges an MVP.
 
 **A run never goes quiet.** Finishing one issue is not the end of the round: start the next in the same turn, and close with the card only when the run is finished or waits on the owner (owner, Helm MVP: a session finished Issue 9, posted its wrap-up and sat idle until asked "Still working?"). A turn may end mid-run only while something will wake the session: a background agent or task still working (its completion wakes you), or a `send_later` check-in for what lives outside (CI, a deploy, the merge line). `npm run -s run:state` records it, and the `run-keepalive.sh` Stop hook holds a turn that would end with nothing in flight and names the next step:
 
