@@ -336,12 +336,15 @@ function ReceiptSplitEditor({ split }: ReceiptSplitEditorProps) {
     tipPercents,
     printedTotalCents,
     patch,
+    setCustomTip,
+    setCustomTipUnit,
     addLine,
     pendingUndo,
     undo,
   } = split;
   const [showFees, setShowFees] = useState(state.fees !== '');
   const [showDiscount, setShowDiscount] = useState(state.discount !== '');
+  const [hasChosenOther, setHasChosenOther] = useState(false);
   const nameOf = (uid: string) =>
     people.find((person) => person.id === uid)?.name ?? 'Someone';
   const unclaimedCount = result.unclaimedLineIds.length;
@@ -354,18 +357,8 @@ function ReceiptSplitEditor({ split }: ReceiptSplitEditorProps) {
       { value: 'PERCENT', label: '%', ariaLabel: 'Percent of the items' },
       { value: 'AMOUNT', label: '$', ariaLabel: 'Dollar amount' },
     ];
-  const changeTipUnit = (customTipUnit: TipUnit) => {
-    if (customTipUnit === state.customTipUnit) return;
-    const hasTip = state.customTip.trim() !== '' && tipCents > 0;
-    const customTip = !hasTip
-      ? ''
-      : customTipUnit === 'AMOUNT'
-        ? centsToInputValue(tipCents)
-        : tipBasisCents > 0
-          ? `${Number(((tipCents * 100) / tipBasisCents).toFixed(2))}`
-          : '';
-    patch({ customTipUnit, customTip });
-  };
+  const changeTipUnit = (customTipUnit: TipUnit) =>
+    customTipUnit !== state.customTipUnit && setCustomTipUnit(customTipUnit);
   const customPercent =
     state.tipChoice === 'CUSTOM' && tipCents > 0 && tipBasisCents > 0
       ? Number(((tipCents * 100) / tipBasisCents).toFixed(1))
@@ -504,7 +497,10 @@ function ReceiptSplitEditor({ split }: ReceiptSplitEditorProps) {
             isThin
             options={tipOptions}
             value={state.tipChoice}
-            onChange={(tipChoice) => patch({ tipChoice })}
+            onChange={(tipChoice) => {
+              setHasChosenOther(tipChoice === 'CUSTOM');
+              patch({ tipChoice });
+            }}
           />
           {state.tipChoice === 'CUSTOM' && (
             <div className='flex items-center gap-3'>
@@ -514,12 +510,12 @@ function ReceiptSplitEditor({ split }: ReceiptSplitEditorProps) {
                   wrapperClassName='flex-1'
                   ariaLabel='Tip amount'
                   placeholder='0.00'
-                  autoFocus
+                  autoFocus={hasChosenOther}
                   value={state.customTip}
-                  onChange={(customTip) => patch({ customTip })}
+                  onChange={setCustomTip}
                 />
               ) : (
-                <div className='border-border flex flex-1 items-center rounded-full border pr-4'>
+                <div className='border-border flex flex-1 items-center rounded-full border bg-transparent pr-4 focus-within:border-current/60'>
                   <Input
                     type='text'
                     inputMode='decimal'
@@ -527,12 +523,12 @@ function ReceiptSplitEditor({ split }: ReceiptSplitEditorProps) {
                     autoComplete='off'
                     aria-label='Tip percent'
                     placeholder='0'
-                    autoFocus
+                    autoFocus={hasChosenOther}
                     className='min-w-0 flex-1 border-0! bg-transparent pl-4! focus:border-0!'
                     value={state.customTip}
                     onChange={(event) =>
                       /^\d{0,3}(\.\d{0,2})?$/.test(event.target.value) &&
-                      patch({ customTip: event.target.value })
+                      setCustomTip(event.target.value)
                     }
                   />
                   <span className='text-muted-foreground' aria-hidden='true'>

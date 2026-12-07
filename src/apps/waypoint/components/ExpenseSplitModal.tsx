@@ -136,6 +136,7 @@ function ExpenseSplitModal({
   const amounts = customSplitAmounts ?? {};
   const line = getSplitLine(amount, amounts, splitMemberIds);
   const hasMembers = splitMemberIds.length > 0;
+  const isEveryoneIn = memberIds.every((uid) => splitMemberIds.includes(uid));
   const isAmountsValid = way === 'EVENLY' || line.status === 'placed';
 
   const handleWayChange = (next: SplitWay) => {
@@ -214,10 +215,10 @@ function ExpenseSplitModal({
       return 'Pick at least one person to share it.';
     }
     if (way === 'SET' && line.status === 'short') {
-      return `${formatAmount(line.remainingCents / 100)} is still to place. Set it, or split the rest evenly.`;
+      return `Place the last ${formatAmount(line.remainingCents / 100)} to save.`;
     }
     if (way === 'SET' && line.status === 'over') {
-      return `The amounts are ${formatAmount(Math.abs(line.remainingCents) / 100)} over the total.`;
+      return `Take off ${formatAmount(Math.abs(line.remainingCents) / 100)} to save.`;
     }
     return null;
   };
@@ -243,11 +244,13 @@ function ExpenseSplitModal({
             hasMembers &&
             ` · ${formatAmount(resolvedAmount ?? 0)} each × ${multiplier}`}
         </p>
-        <SuggestionChips
-          label='Starting points'
-          suggestions={[EVERYONE_PRESET]}
-          onPick={() => setTargetType('EVERYONE_CURRENT')}
-        />
+        {!isEveryoneIn && (
+          <SuggestionChips
+            label='Starting points'
+            suggestions={[EVERYONE_PRESET]}
+            onPick={() => setTargetType('EVERYONE_CURRENT')}
+          />
+        )}
         {resolvedAmount !== null && (
           <PillGroup
             label='How to split'
@@ -270,22 +273,24 @@ function ExpenseSplitModal({
                     }
                     aria-label={memberLabel(uid)}
                   />
-                  <UserAvatar
-                    user={{
-                      uid,
-                      displayName: memberInfo?.map[uid]?.displayName,
-                      photoURL: memberInfo?.map[uid]?.photoURL,
-                    }}
-                    size='sm'
-                  />
-                  <span className='min-w-0 flex-1 truncate text-sm font-medium'>
+                  <span className='shrink-0 max-[360px]:hidden'>
+                    <UserAvatar
+                      user={{
+                        uid,
+                        displayName: memberInfo?.map[uid]?.displayName,
+                        photoURL: memberInfo?.map[uid]?.photoURL,
+                      }}
+                      size='sm'
+                    />
+                  </span>
+                  <span className='line-clamp-2 min-w-0 flex-1 text-sm font-medium break-words'>
                     {memberLabel(uid)}
                   </span>
                 </label>
                 {way === 'SET' && isIn && (
                   <MoneyInput
                     variant='outline'
-                    wrapperClassName='w-32 shrink-0'
+                    wrapperClassName='w-24 shrink-0 sm:w-32'
                     ariaLabel={`${memberLabel(uid)}’s amount`}
                     placeholder='0.00'
                     value={amounts[uid] ?? ''}
@@ -303,28 +308,41 @@ function ExpenseSplitModal({
             <p
               className={join(
                 'flex items-center gap-1.5 text-base tabular-nums',
-                line.status === 'placed' ? 'text-success' : 'text-warning',
+                line.status === 'placed'
+                  ? 'dark:text-success text-emerald-700'
+                  : 'dark:text-warning text-amber-800',
               )}
               role='status'
             >
               {line.status === 'placed' && (
-                <Check className='h-4 w-4' aria-hidden='true' />
+                <Check className='text-success h-4 w-4' aria-hidden='true' />
               )}
               {getRunningText()}
             </p>
-            {line.status === 'short' && (
+            {line.status !== 'placed' && (
               <Button
                 type='button'
-                variant='tertiary'
+                variant='secondary'
                 size='sm'
-                className='text-primary! h-auto min-h-10 px-0 text-left font-medium whitespace-normal'
+                rounded='full'
+                className='h-10 gap-1.5 px-3 font-normal'
                 onClick={() =>
                   setCustomSplitAmounts(
-                    fillRestEvenly(amount, amounts, splitMemberIds),
+                    line.status === 'short'
+                      ? fillRestEvenly(amount, amounts, splitMemberIds)
+                      : Object.fromEntries(
+                          splitMemberIds.map((uid) => [
+                            uid,
+                            (evenSplit[uid] ?? 0).toFixed(2),
+                          ]),
+                        ),
                   )
                 }
               >
-                Split the rest evenly between them
+                <Equal className='h-4 w-4' aria-hidden='true' />
+                {line.status === 'short'
+                  ? 'Split the rest evenly'
+                  : 'Split it evenly again'}
               </Button>
             )}
           </div>

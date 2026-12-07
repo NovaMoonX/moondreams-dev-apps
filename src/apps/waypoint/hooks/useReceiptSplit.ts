@@ -6,13 +6,17 @@ import type { ReceiptReading } from '@/lib/receipts/receiptTypes';
 import { generateUuid } from '@/utils/idUtils';
 import { centsToInputValue, parseMoneyToCents } from '@/utils/moneyUtils';
 import {
-  getTipFromPercent,
+  getTipCents,
+  getTipPercent,
+  getTypedTipCents,
   itemizeLine,
   splitReceipt,
   sumLinesCents,
   type ReceiptLine,
   type ReceiptSplitResult,
+  type TipChoice,
   type TipSplit,
+  type TipUnit,
 } from '@apps/waypoint/utils/receiptSplit';
 
 export interface ReceiptPerson {
@@ -20,8 +24,7 @@ export interface ReceiptPerson {
   name: string;
 }
 
-export type TipChoice = 'NONE' | 'RECEIPT' | 'CUSTOM' | `${number}`;
-export type TipUnit = 'PERCENT' | 'AMOUNT';
+export type { TipChoice, TipUnit };
 
 const DEFAULT_TIP_PERCENTS = [15, 18, 20, 22];
 
@@ -39,6 +42,8 @@ interface ReceiptSplitState {
   discount: string;
   tipChoice: TipChoice;
   customTip: string;
+  /** The tip's cents held over a unit switch, so a rounded percent never changes it; typing clears it. */
+  customTipPinnedCents: number | null;
   customTipUnit: TipUnit;
   tipSplit: TipSplit;
   openLineId: string | null;
@@ -56,7 +61,7 @@ const toSnapshot = (state: ReceiptSplitState) =>
     Object.entries(state.claims)
       .filter(([, uids]) => uids.length > 0)
       .map(([id, uids]) => [id, [...uids].sort()]),
-    [state.tax, state.fees, state.discount, state.tipChoice, state.customTip, state.customTipUnit, state.tipSplit],
+    [state.tax, state.fees, state.discount, state.tipChoice, state.customTip, state.customTipPinnedCents, state.customTipUnit, state.tipSplit],
   ]);
 
 function getInitialState(reading: ReceiptReading | null): ReceiptSplitState {
@@ -73,6 +78,7 @@ function getInitialState(reading: ReceiptReading | null): ReceiptSplitState {
     discount: toMoneyText(reading?.discountCents ?? null),
     tipChoice: reading?.tipCents ? 'RECEIPT' : 'NONE',
     customTip: '',
+    customTipPinnedCents: null,
     customTipUnit: 'PERCENT',
     tipSplit: 'PROPORTIONAL',
     openLineId: lines[0] && (lines[0].name === '' || lines[0].priceCents === 0) ? lines[0].id : null,
@@ -93,17 +99,15 @@ export function useReceiptSplit(reading: ReceiptReading | null, people: ReceiptP
   const feesCents = toCents(state.fees);
   const discountCents = toCents(state.discount);
 
-  const getTipCents = () => {
-    if (state.tipChoice === 'NONE') return 0;
-    if (state.tipChoice === 'RECEIPT') return receiptTipCents;
-    if (state.tipChoice === 'CUSTOM') {
-      return state.customTipUnit === 'AMOUNT'
-        ? toCents(state.customTip)
-        : getTipFromPercent(state.lines, discountCents, Number(state.customTip) || 0);
-    }
-    return getTipFromPercent(state.lines, discountCents, Number(state.tipChoice));
-  };
-  const tipCents = getTipCents();
+  const getCustomTipCents = (current: ReceiptSplitState) =>
+    current.customTipPinnedCents ??
+    getTypedTipCents(
+      current.customTipUnit,
+      current.customTipUnit === 'AMOUNT' ? toCents(current.customTip) : Number(current.customTip) || 0,
+      current.lines,
+      toCents(current.discount),
+    );
+  const tipCents = getTipCents(state.tipChoice, getCustomTipCents(state), receiptTipCents, state.lines, discountCents);
 
   const result: ReceiptSplitResult = useMemo(
     () =>
@@ -119,6 +123,23 @@ export function useReceiptSplit(reading: ReceiptReading | null, people: ReceiptP
       }),
     [state.lines, state.claims, state.tipSplit, peopleIds, taxCents, feesCents, discountCents, tipCents],
   );
+
+  const setCustomTip = (customTip: string) =>
+    setState((current) => ({ ...current, customTip, customTipPinnedCents: null }));
+
+  const setCustomTipUnit = (customTipUnit: TipUnit) =>
+    setState((current) => {
+      const cents = getCustomTipCents(current);
+      const basis = Math.max(0, sumLinesCents(current.lines) - toCents(current.discount));
+      const percent = getTipPercent(cents, basis, 2);
+      const amount = cents > 0 ? centsToInputValue(cents) : '';
+      return {
+        ...current,
+        customTipUnit,
+        customTipPinnedCents: cents > 0 ? cents : null,
+        customTip: customTipUnit === 'AMOUNT' ? amount : percent === null ? '' : `${percent}`,
+      };
+    });
 
   const patch = (changes: Partial<ReceiptSplitState>) => setState((current) => ({ ...current, ...changes }));
 
@@ -215,6 +236,8 @@ export function useReceiptSplit(reading: ReceiptReading | null, people: ReceiptP
     isDirty,
     isComplete,
     patch,
+    setCustomTip,
+    setCustomTipUnit,
     setLineClaims,
     setGroupClaims,
     updateLine,

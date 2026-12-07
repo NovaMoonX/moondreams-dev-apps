@@ -40,7 +40,11 @@ function EarlyPaymentModal({
   const memberIds = Object.keys(trip.members);
   const recipientIds = memberIds.filter((uid) => uid !== currentUserId);
   const memberInfo = useUserInfo(memberIds);
-  const memberLabel = (uid: string) => memberInfo?.map[uid]?.displayName || 'Trip member';
+  const memberLabel = (uid: string) => {
+    const name = memberInfo?.map[uid]?.displayName?.trim() ?? '';
+    return name === '' || name.includes('@') ? 'Trip member' : name;
+  };
+  const firstNameOf = (uid: string) => (uid === '' ? null : (memberLabel(uid).split(/\s+/)[0] ?? memberLabel(uid)));
   const existing = expense ? (getEarlyPayments(expense)[currentUserId] ?? null) : null;
   const limit = expense ? getEarlyPaymentLimit(expense, memberIds, currentUserId) : null;
   const share = limit?.canPayEarly ? limit.share : null;
@@ -97,7 +101,7 @@ function EarlyPaymentModal({
     }
   };
 
-  const defaultShare = share ? (share.min > 0 ? share.min : share.max) : 0;
+  const defaultShare = share && share.min > 0 ? share.min : 0;
   const halfShare = Math.round(defaultShare * 50) / 100;
   const matches = (value: number) => isAmountValid && Math.abs(amount - value) < 0.005;
   const getChoice = (): 'share' | 'half' | 'other' | null => {
@@ -123,7 +127,7 @@ function EarlyPaymentModal({
     }
     setAmountText((choice === 'share' ? defaultShare : halfShare).toFixed(2));
   };
-  const recipientName = toUid === '' ? null : memberLabel(toUid);
+  const recipientName = firstNameOf(toUid);
   const shareText = share
     ? isEstimate
       ? `${formatAmount(share.min)}–${formatAmount(share.max)}`
@@ -151,7 +155,7 @@ function EarlyPaymentModal({
                   value={toUid === '' ? null : toUid}
                   onChange={setToUid}
                 />
-                {toUid === '' && <p className='text-muted-foreground text-xs'>Pick who you paid to continue.</p>}
+                <p className='text-muted-foreground min-h-4 text-xs'>{toUid === '' ? 'Pick who you paid to continue.' : ''}</p>
               </div>
             )}
             <div className='space-y-3'>
@@ -164,17 +168,18 @@ function EarlyPaymentModal({
                 errorMessage={amountError}
                 hint={isEstimate ? 'If your final share comes in lower, the difference stays as money they owe you.' : undefined}
               />
-              <PillGroup
-                label='How much'
-                isThin
-                options={amountChoices}
-                value={getChoice()}
-                onChange={handleChoice}
-              />
+              {defaultShare > 0 && (
+                <PillGroup
+                  label='How much'
+                  isThin
+                  options={amountChoices}
+                  value={getChoice()}
+                  onChange={handleChoice}
+                />
+              )}
             </div>
             <p className='text-muted-foreground text-sm'>
-              {recipientName ? `${recipientName} holds` : 'Whoever you pay holds'} it until {expense.title} is paid. If
-              someone else pays it, {recipientName ?? 'they'} still {recipientName ? 'owes' : 'owe'} it back to you.
+              {recipientName ?? 'Whoever you pay'} holds it until {expense.title} is paid. If someone else pays it, they still owe it back to you.
             </p>
           </>
         )}
@@ -204,7 +209,7 @@ function EarlyPaymentModal({
               disabled={isSaving || !canSave}
               onClick={() => void run(() => onSubmit({ toUid, amount }), 'Unable to save this early payment.')}
             >
-              {isAmountValid && recipientName ? `Mark ${formatAmount(amount)} sent to ${recipientName}` : 'Mark as sent'}
+              {isAmountValid && recipientName ? `Mark ${formatAmount(amount)} sent` : 'Mark as sent'}
             </Button>
           }
         />
