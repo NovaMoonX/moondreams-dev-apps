@@ -263,7 +263,7 @@ function StartTripFlow({
       id: 'when',
       title: 'When are you thinking?',
       summaryLabel: 'When',
-      summaryValue: hasRange ? getRangeLine(range) : '',
+      summaryValue: hasRange ? `${getRangeLine(range)}${isTentative ? ' · might change' : ''}` : '',
       isAnswered: hasRange,
       render: () => (
         <div className='space-y-4'>
