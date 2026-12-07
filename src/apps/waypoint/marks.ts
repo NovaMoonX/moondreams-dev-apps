@@ -3,6 +3,7 @@ import { createElement, type ReactNode } from 'react';
 import {
   Anchor,
   ArrowRight,
+  Backpack,
   Bed,
   Bike,
   Bookmark,
@@ -27,6 +28,7 @@ import {
   ListTodo,
   Luggage,
   Map,
+  MapPin,
   MessageCircle,
   Moon,
   Pencil,
@@ -45,18 +47,18 @@ import {
   Sun,
   Sunrise,
   Sandwich,
-  Target,
   Thermometer,
+  ThermometerSnowflake,
   ThermometerSun,
   Ticket,
   TrainFront,
   TreePine,
   Train,
+  UserCheck,
   UserRound,
   Users,
   Utensils,
   UtensilsCrossed,
-  Wind,
   type LucideIcon,
 } from 'lucide-react';
 
@@ -94,7 +96,7 @@ export type PackingReasonId = keyof typeof PACKING_REASON_EMOJIS;
 export const EVENT_TYPE_ICONS: Record<EventType, LucideIcon> = {
   TRAVEL: Plane,
   DINING: Utensils,
-  ACTIVITY: Ticket,
+  ACTIVITY: Backpack,
   FREE_TIME: Sun,
   OTHER: Pin,
 };
@@ -125,7 +127,7 @@ export const MEAL_TYPE_ICONS: Record<MealType, LucideIcon> = {
 
 export const IDEA_TYPE_ICONS: Record<IdeaType, LucideIcon> = {
   RESTAURANT: Utensils,
-  ACTIVITY: Ticket,
+  ACTIVITY: Backpack,
 };
 
 export const TIME_BLOCK_ICONS: Record<TimeBlock, LucideIcon> = {
@@ -177,7 +179,7 @@ export const PACKING_REASON_ICONS: Record<PackingReasonId, LucideIcon> = {
   shower: CloudSun,
   snow: Snowflake,
   cold: Shirt,
-  chilly: Wind,
+  chilly: ThermometerSnowflake,
   sun: Sun,
   hot: ThermometerSun,
   swing: Thermometer,
@@ -186,8 +188,8 @@ export const PACKING_REASON_ICONS: Record<PackingReasonId, LucideIcon> = {
 export const MISC_ICONS: Record<MiscMark, LucideIcon> = {
   AUDIENCE_EVERYONE: Users,
   AUDIENCE_ME: UserRound,
-  AUDIENCE_PICK: Target,
-  AUDIENCE_HERE: Camera,
+  AUDIENCE_PICK: UserCheck,
+  AUDIENCE_HERE: MapPin,
   INDOOR: Landmark,
   OUTDOOR: TreePine,
   EXPENSE: Receipt,
