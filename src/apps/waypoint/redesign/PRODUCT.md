@@ -1496,7 +1496,7 @@ Each item names what it serves (a, b, c). Gates as in "Who sees the redesign". S
 - [ ] Due before an event (due at the arrive-by); "To do on Fri" only for to-dos with no event; the event pick in the to-do sheet (c)
 - [ ] The due-before-event push: morning pushes from three days out, one 6 PM push the evening before (c)
 - [ ] Waiting on (Admins), "Owed to you", and Remind from either, one push per person per day (b, c)
-- [ ] Members as a full screen: requests to let in, invitations, how each person is getting there, add people (b, c)
+- [x] Members as a full screen: requests to let in ("Waiting to join"), invitations ("Invited"), who is going with their roles, add people by email, share invite link (b, c). Later: how each person is getting there (#1370), "From your trips" picking in Add people (#1329), Remind from Waiting on (#1331)
 - [ ] The shared album in every phase: start flow, Admins' setup row, Album door, "Add today's photos" (c)
 - [ ] The live Overview: "Before you head out" leading until the day's first event starts, urgent lines first in the warning tone, to-dos ticked in place, with its to-do, rain and temperature lines and "For tomorrow"; now and next with leave-by; rest of today with every row opening what it names (b, c)
 
