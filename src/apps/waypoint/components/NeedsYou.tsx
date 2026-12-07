@@ -1,0 +1,639 @@
+import { useState, type ReactNode } from 'react';
+
+import { Button } from '@moondreamsdev/dreamer-ui/components';
+import { useToast } from '@moondreamsdev/dreamer-ui/hooks';
+import { join } from '@moondreamsdev/dreamer-ui/utils';
+import {
+  ChevronRight,
+  ListChecks,
+  Luggage,
+  Megaphone,
+  PlaneTakeoff,
+  Ticket,
+  Wallet,
+  type LucideIcon,
+} from 'lucide-react';
+
+import AppCheckbox from '@/components/AppCheckbox';
+import DetailSheet from '@/components/DetailSheet';
+import SectionHeader from '@/components/SectionHeader';
+import { useLocalStorageState } from '@/hooks/useLocalStorageState';
+import { useNow } from '@/hooks/useNow';
+import { useUserInfo } from '@/hooks/useUserInfo';
+import { UNDO_WINDOW_MS } from '@/lib/undo';
+import { useAppDispatch, useAppSelector } from '@/store';
+import { getLocalDayIndex } from '@/utils/dateRangeUtils';
+import { getErrorMessage } from '@/utils/errorUtils';
+import { ANNOUNCEMENT_SEVERITY_LABELS } from '@apps/waypoint/constants';
+import { formatCloseOutRange } from '@apps/waypoint/components/closeOutFormat';
+import { PackingSuggestionsSheet } from '@apps/waypoint/components/PackingSuggestionsEntry';
+import SettleClosedSubview from '@apps/waypoint/components/SettleClosedSubview';
+import { usePackingSuggestions } from '@apps/waypoint/hooks/usePackingSuggestions';
+import { usePayerMembers } from '@apps/waypoint/hooks/usePayerMembers';
+import { useTravelAsk } from '@apps/waypoint/hooks/useTravelAsk';
+import { dismissAnnouncement } from '@apps/waypoint/store/actions/announcementActions';
+import { toggleChecklistItem } from '@apps/waypoint/store/actions/checklistActions';
+import {
+  selectNeedsYou,
+  selectPackingRow,
+  type PayRow,
+  type ToDoRow,
+} from '@apps/waypoint/store/needsYouSelectors';
+import { selectExpenseCloseDays } from '@apps/waypoint/store/selectors';
+import type { Announcement, TripSpace } from '@apps/waypoint/types';
+import {
+  getDueInfo,
+  getShortName,
+  getWhoLabel,
+} from '@apps/waypoint/utils/checklistDue';
+import { sortIntoBatches } from '@apps/waypoint/utils/closeOutBatches';
+import {
+  canEditExistingItem,
+  hasTripRole,
+} from '@apps/waypoint/utils/roleGuards';
+
+const FOR_YOU_SHOWN = 4;
+const PAY_SHOWN = 3;
+const NO_LEFT_IDS: string[] = [];
+
+const parseLeftIds = (stored: unknown): string[] | null =>
+  Array.isArray(stored) && stored.every((id) => typeof id === 'string')
+    ? (stored as string[])
+    : null;
+
+const formatMoney = (amount: number) =>
+  formatCloseOutRange({ min: amount, max: amount }, 'USD');
+
+const joinNames = (names: string[]) =>
+  names.length <= 1
+    ? (names[0] ?? '')
+    : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
+
+interface NeedsYouProps {
+  trip: TripSpace;
+  currentUserId: string;
+  /** Opens one of the trip's tabs (the checklist, or Expenses where the Dues summary sits). */
+  onOpenTab: (tab: 'checklist' | 'expenses') => void;
+  onOpenToDo: (itemId: string) => void;
+}
+
+interface NeedsYouRowProps {
+  icon?: LucideIcon;
+  checkbox?: ReactNode;
+  title: string;
+  meta: ReactNode;
+  isMuted?: boolean;
+  hasChevron?: boolean;
+  onOpen: () => void;
+}
+
+function NeedsYouRow({
+  icon: Icon,
+  checkbox,
+  title,
+  meta,
+  isMuted = false,
+  hasChevron = true,
+  onOpen,
+}: NeedsYouRowProps) {
+  return (
+    <li className='flex h-16 items-center gap-3'>
+      {checkbox && (
+        <span className='flex h-10 w-10 shrink-0 items-center justify-center'>
+          {checkbox}
+        </span>
+      )}
+      <Button
+        type='button'
+        variant='tertiary'
+        onClick={onOpen}
+        className='h-full min-w-0 flex-1 justify-start gap-3 px-0! py-0 text-left'
+      >
+        {Icon && (
+          <span
+            className='bg-secondary text-secondary-foreground flex h-10 w-10 shrink-0 items-center justify-center rounded-xl'
+            aria-hidden='true'
+          >
+            <Icon className='h-5 w-5' />
+          </span>
+        )}
+        <span className='min-w-0 flex-1'>
+          <span
+            className={join(
+              'block truncate text-sm font-medium',
+              isMuted && 'text-muted-foreground',
+            )}
+          >
+            {title}
+          </span>
+          <span className='text-muted-foreground block truncate text-xs'>
+            {meta}
+          </span>
+        </span>
+        {hasChevron && (
+          <ChevronRight
+            className='text-muted-foreground h-4 w-4 shrink-0'
+            aria-hidden='true'
+          />
+        )}
+      </Button>
+    </li>
+  );
+}
+
+function NeedsYou({
+  trip,
+  currentUserId,
+  onOpenTab,
+  onOpenToDo,
+}: NeedsYouProps) {
+  const now = useNow();
+  const dispatch = useAppDispatch();
+  const { addToast } = useToast();
+  const data = useAppSelector((state) =>
+    selectNeedsYou(state, currentUserId, trip.id, now),
+  );
+  const closeDays = useAppSelector(selectExpenseCloseDays);
+  const memberIds = Object.keys(trip.members);
+  const memberMap = useUserInfo(memberIds)?.map ?? {};
+  const payerMembers = usePayerMembers(memberIds, currentUserId);
+  const travel = useTravelAsk(trip, currentUserId);
+  const packing = usePackingSuggestions(trip, currentUserId);
+  const [leftIds, setLeftIds] = useLocalStorageState<string[]>(
+    `waypoint:${currentUserId}:closeOutLeft:${trip.id}`,
+    NO_LEFT_IDS,
+    parseLeftIds,
+  );
+  const [openAnnouncementId, setOpenAnnouncementId] = useState<string | null>(
+    null,
+  );
+  const [isTravelAskOpen, setIsTravelAskOpen] = useState(false);
+  const [isSeeAllOpen, setIsSeeAllOpen] = useState(false);
+  const [isSettleOpen, setIsSettleOpen] = useState(false);
+
+  const nameOf = (uid: string) =>
+    memberMap[uid]?.displayName?.trim() || 'Trip member';
+  const firstNameOf = (uid: string) => {
+    const name = nameOf(uid);
+    return name.includes('@') ? 'Trip member' : name.split(/\s+/)[0];
+  };
+  const canEditExisting = canEditExistingItem(trip, currentUserId);
+  const mayToggle = ({ item, isPrivate }: ToDoRow) =>
+    isPrivate || canEditExisting || item.assignedToUids.includes(currentUserId);
+
+  const setDone = (row: ToDoRow, isCompleted: boolean) =>
+    dispatch(
+      toggleChecklistItem({
+        tripId: trip.id,
+        itemId: row.item.id,
+        uid: currentUserId,
+        isCompleted,
+        isPrivate: row.isPrivate,
+      }),
+    ).unwrap();
+
+  const handleTick = (row: ToDoRow, isCompleted: boolean) => {
+    void setDone(row, isCompleted)
+      .then(() => {
+        if (!isCompleted) {
+          return;
+        }
+        addToast({
+          title: 'Done',
+          description: row.item.title,
+          type: 'success',
+          duration: UNDO_WINDOW_MS,
+          action: {
+            label: 'Undo',
+            onClick: () =>
+              void setDone(row, false).catch((error) =>
+                addToast({
+                  title: 'Unable to undo that',
+                  description: getErrorMessage(error, 'Please try again.'),
+                  type: 'error',
+                }),
+              ),
+          },
+        });
+      })
+      .catch((error) =>
+        addToast({
+          title: 'Unable to update this to-do',
+          description: getErrorMessage(error, 'Please try again.'),
+          type: 'error',
+        }),
+      );
+  };
+
+  const getToDoMeta = (row: ToDoRow) => {
+    const who = getWhoLabel(row.item, currentUserId, row.isPrivate, (uid) =>
+      getShortName(memberMap[uid]?.displayName),
+    );
+    const due = getDueInfo(trip.startDate, row.item.completeByDayIndex, now);
+    const when =
+      row.eventTitle !== null
+        ? `Before ${row.eventTitle}`
+        : (due?.label ?? null);
+    return (
+      <>
+        {who}
+        {when !== null && (
+          <>
+            {' · '}
+            <span
+              className={join(
+                row.eventTitle === null && due?.isOverdue && 'text-warning',
+              )}
+            >
+              {when}
+            </span>
+          </>
+        )}
+      </>
+    );
+  };
+
+  const openAnnouncement =
+    data.announcements.find(
+      (announcement) => announcement.id === openAnnouncementId,
+    ) ?? null;
+  const packingRow = selectPackingRow(
+    data.packing.map(({ item }) => item),
+    packing.openIdeaCount,
+  );
+  const missingLeg = travel.isNeverAsk ? null : (travel.missing[0] ?? null);
+  const travelRow =
+    missingLeg === null
+      ? null
+      : {
+          title:
+            missingLeg === 'arrival'
+              ? 'How are you getting there?'
+              : 'How are you getting home?',
+          meta:
+            missingLeg === 'arrival'
+              ? 'Add it so the group knows when you land'
+              : 'Add your trip home',
+        };
+
+  const forYou: ReactNode[] = [
+    ...data.announcements.map((announcement) => (
+      <NeedsYouRow
+        key={`announcement-${announcement.id}`}
+        icon={Megaphone}
+        title={announcement.title}
+        meta={announcement.body.split('\n')[0]}
+        onOpen={() => setOpenAnnouncementId(announcement.id)}
+      />
+    )),
+    ...(missingLeg === null || travelRow === null
+      ? []
+      : [
+          <NeedsYouRow
+            key='travel'
+            icon={PlaneTakeoff}
+            title={travelRow.title}
+            meta={travelRow.meta}
+            isMuted={travel.isDismissed}
+            onOpen={() =>
+              travel.isDismissed
+                ? travel.openLeg(missingLeg)
+                : setIsTravelAskOpen(true)
+            }
+          />,
+        ]),
+    ...data.todos.map((row) => (
+      <NeedsYouRow
+        key={`todo-${row.item.id}`}
+        checkbox={
+          <AppCheckbox
+            checked={false}
+            disabled={!mayToggle(row)}
+            aria-label={`Mark ${row.item.title} done`}
+            onCheckedChange={(checked) => handleTick(row, checked)}
+          />
+        }
+        title={row.item.title}
+        meta={getToDoMeta(row)}
+        hasChevron={false}
+        onOpen={() => onOpenToDo(row.item.id)}
+      />
+    )),
+    ...(packingRow === null
+      ? []
+      : [
+          <NeedsYouRow
+            key='packing'
+            icon={Luggage}
+            title={packingRow.title}
+            meta={packingRow.meta}
+            onOpen={() => packing.setIsOpen(true)}
+          />,
+        ]),
+  ];
+
+  const askedShared = data.closeOut?.shared ?? [];
+  const askedPersonal = data.closeOut?.personal ?? [];
+  const left = new Set(leftIds);
+  const isAllLeft = [...askedShared, ...askedPersonal].every((expense) =>
+    left.has(expense.id),
+  );
+  const closeOutTitles = [...askedShared, ...askedPersonal].map(
+    (expense) => expense.title,
+  );
+  const closeOutCount = closeOutTitles.length;
+  const owedNames = (data.owedToYou?.fromUids ?? []).map(firstNameOf);
+  const shownPay = data.pay.slice(0, PAY_SHOWN);
+
+  const getPayMeta = ({ titles }: PayRow) =>
+    titles.length <= 1
+      ? (titles[0] ?? '')
+      : `${titles[0]} and ${titles.length - 1} more`;
+
+  const money: ReactNode[] = [
+    ...shownPay.map((row) => (
+      <NeedsYouRow
+        key={`pay-${row.creditorUid}`}
+        icon={Wallet}
+        title={`Pay ${firstNameOf(row.creditorUid)} ${formatMoney(row.amount)}`}
+        meta={getPayMeta(row)}
+        onOpen={() => onOpenTab('expenses')}
+      />
+    )),
+    ...(data.owedToYou === null
+      ? []
+      : [
+          <NeedsYouRow
+            key='owed'
+            icon={Wallet}
+            title={`Owed to you · ${formatMoney(data.owedToYou.total)}`}
+            meta={`From ${owedNames.length <= 3 ? joinNames(owedNames) : `${owedNames.length} people`}`}
+            onOpen={() => onOpenTab('expenses')}
+          />,
+        ]),
+    ...(closeOutCount === 0 || isAllLeft
+      ? []
+      : [
+          <NeedsYouRow
+            key='close-out'
+            icon={Ticket}
+            title={
+              closeOutCount === 1
+                ? `What did ${closeOutTitles[0]} cost?`
+                : `What did ${closeOutCount} expenses cost?`
+            }
+            meta={closeOutTitles.join(', ')}
+            onOpen={() => setIsSettleOpen(true)}
+          />,
+        ]),
+  ];
+  const morePay = data.pay.length - shownPay.length;
+
+  const seeAll = (count: number, onOpen: () => void) => (
+    <Button
+      type='button'
+      variant='tertiary'
+      size='sm'
+      className='ml-[52px] h-10 px-0! text-sm'
+      onClick={onOpen}
+    >
+      See all {count}
+    </Button>
+  );
+
+  const batches = sortIntoBatches(askedShared, askedPersonal);
+  const closeSettle = () => setIsSettleOpen(false);
+  const daysToStart = -getLocalDayIndex(trip.startDate, now);
+  const isBeforeTrip = daysToStart > 0;
+  const isEmpty = forYou.length === 0 && money.length === 0 && morePay <= 0;
+
+  const overlays = (
+    <>
+      {travel.modals}
+      <DetailSheet
+        isOpen={isTravelAskOpen}
+        onClose={() => setIsTravelAskOpen(false)}
+        title={travelRow?.title ?? 'Your travel'}
+        footer={
+          <div className='flex flex-col gap-2'>
+            <Button
+              type='button'
+              size='lg'
+              onClick={() => {
+                setIsTravelAskOpen(false);
+                if (missingLeg !== null) {
+                  travel.openLeg(missingLeg);
+                }
+              }}
+            >
+              {missingLeg === 'departure'
+                ? 'Add my trip home'
+                : 'Add my arrival'}
+            </Button>
+            <div className='flex gap-2'>
+              <Button
+                type='button'
+                variant='tertiary'
+                className='flex-1'
+                onClick={() => {
+                  travel.setIsDismissed(true);
+                  setIsTravelAskOpen(false);
+                }}
+              >
+                Not sure yet
+              </Button>
+              <Button
+                type='button'
+                variant='tertiary'
+                className='text-muted-foreground! flex-1'
+                onClick={() => {
+                  travel.setIsNeverAsk(true);
+                  setIsTravelAskOpen(false);
+                }}
+              >
+                Don&apos;t ask again
+              </Button>
+            </div>
+          </div>
+        }
+      >
+        <p className='text-muted-foreground text-sm'>
+          Add your own way {missingLeg === 'departure' ? 'home' : 'in'}, so the
+          group can see who lands when and your Overview shows your trip.
+        </p>
+      </DetailSheet>
+      <AnnouncementSheet
+        announcement={openAnnouncement}
+        authorName={openAnnouncement ? nameOf(openAnnouncement.createdBy) : ''}
+        onClose={() => setOpenAnnouncementId(null)}
+        onDismiss={(announcement) => {
+          setOpenAnnouncementId(null);
+          void dispatch(
+            dismissAnnouncement({
+              uid: currentUserId,
+              trip,
+              announcementId: announcement.id,
+            }),
+          );
+        }}
+      />
+      <PackingSuggestionsSheet
+        packing={packing}
+        title={packingRow?.title ?? 'Pack for the weather'}
+        listed={data.packing.map((row) => ({
+          id: row.item.id,
+          title: row.item.title,
+          who: getWhoLabel(row.item, currentUserId, row.isPrivate, (uid) =>
+            getShortName(memberMap[uid]?.displayName),
+          ),
+          isDisabled: !mayToggle(row),
+        }))}
+        onToggleListed={(id, isCompleted) => {
+          const row = data.packing.find((entry) => entry.item.id === id);
+          if (row) {
+            handleTick(row, isCompleted);
+          }
+        }}
+      />
+      <DetailSheet
+        isOpen={isSeeAllOpen}
+        onClose={() => setIsSeeAllOpen(false)}
+        title='For you'
+      >
+        <ul className='divide-border divide-y'>
+          {forYou}
+          <NeedsYouRow
+            icon={ListChecks}
+            title='See the checklist'
+            meta='Every to-do, yours and the group’s'
+            onOpen={() => {
+              setIsSeeAllOpen(false);
+              onOpenTab('checklist');
+            }}
+          />
+        </ul>
+      </DetailSheet>
+      {isSettleOpen && (
+        <SettleClosedSubview
+          trip={trip}
+          currentUserId={currentUserId}
+          currency='USD'
+          memberIds={memberIds}
+          members={payerMembers}
+          exact={batches.exact}
+          estimates={batches.estimates}
+          yours={batches.yours}
+          canAnswerShared={hasTripRole(trip, currentUserId, [
+            'ADMIN',
+            'EDITOR',
+          ])}
+          getLinkedDay={(id) => closeDays.get(id) ?? null}
+          onClose={closeSettle}
+          onLeaveRest={(ids) => {
+            setLeftIds((current) => Array.from(new Set([...current, ...ids])));
+            closeSettle();
+          }}
+        />
+      )}
+    </>
+  );
+
+  if (!data.isLoaded) {
+    return overlays;
+  }
+
+  if (isEmpty) {
+    return (
+      <>
+        {isBeforeTrip && (
+          <section className='space-y-1'>
+            <SectionHeader title='Needs you' />
+            <p className='font-medium'>You&apos;re all set</p>
+            {!trip.areDatesTentative && (
+              <p className='text-muted-foreground text-sm'>
+                {daysToStart === 1
+                  ? 'Trip starts tomorrow'
+                  : `Trip starts in ${daysToStart} days`}
+              </p>
+            )}
+          </section>
+        )}
+        {overlays}
+      </>
+    );
+  }
+
+  return (
+    <>
+      <div className='space-y-6'>
+        {forYou.length > 0 && (
+          <section className='space-y-1'>
+            <SectionHeader title='For you' />
+            <ul className='divide-border divide-y'>
+              {forYou.slice(0, FOR_YOU_SHOWN)}
+            </ul>
+            {forYou.length > FOR_YOU_SHOWN &&
+              seeAll(forYou.length, () => setIsSeeAllOpen(true))}
+          </section>
+        )}
+        {(money.length > 0 || morePay > 0) && (
+          <section className='space-y-1'>
+            <SectionHeader title='Money' />
+            <ul className='divide-border divide-y'>{money}</ul>
+            {morePay > 0 &&
+              seeAll(data.pay.length, () => onOpenTab('expenses'))}
+          </section>
+        )}
+      </div>
+      {overlays}
+    </>
+  );
+}
+
+interface AnnouncementSheetProps {
+  announcement: Announcement | null;
+  authorName: string;
+  onClose: () => void;
+  onDismiss: (announcement: Announcement) => void;
+}
+
+function AnnouncementSheet({
+  announcement,
+  authorName,
+  onClose,
+  onDismiss,
+}: AnnouncementSheetProps) {
+  return (
+    <DetailSheet
+      isOpen={announcement !== null}
+      onClose={onClose}
+      title={announcement?.title ?? 'Announcement'}
+      footer={
+        announcement && (
+          <Button
+            type='button'
+            size='lg'
+            className='w-full'
+            onClick={() => onDismiss(announcement)}
+          >
+            Dismiss
+          </Button>
+        )
+      }
+    >
+      {announcement && (
+        <div className='space-y-2'>
+          <p className='text-muted-foreground text-xs'>
+            {ANNOUNCEMENT_SEVERITY_LABELS[announcement.severity]}
+          </p>
+          <p className='text-sm whitespace-pre-line'>{announcement.body}</p>
+          <p className='text-muted-foreground text-right text-xs'>
+            - {authorName}
+          </p>
+        </div>
+      )}
+    </DetailSheet>
+  );
+}
+
+export default NeedsYou;
