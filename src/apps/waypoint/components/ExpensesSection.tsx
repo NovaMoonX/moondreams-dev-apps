@@ -44,7 +44,7 @@ import DuesSummary from '@apps/waypoint/components/DuesSummary';
 import PaidBackSheet from '@apps/waypoint/components/PaidBackSheet';
 import CloseOutCard from '@apps/waypoint/components/CloseOutCard';
 import SettleClosedSubview from '@apps/waypoint/components/SettleClosedSubview';
-import type { PayerMember } from '@apps/waypoint/components/PayerChip';
+import { usePayerMembers } from '@apps/waypoint/hooks/usePayerMembers';
 import { sortIntoBatches } from '@apps/waypoint/utils/closeOutBatches';
 import { describeReversal, getRepaidStatus } from '@apps/waypoint/utils/repaidStatus';
 import ExpenseFlow from '@apps/waypoint/components/ExpenseFlow';
@@ -1326,26 +1326,7 @@ function ExpensesSection({ trip, currentUserId }: ExpensesSectionProps) {
 
   const closeSettle = useCallback(() => setIsSettleOpen(false), []);
   const batches = sortIntoBatches(askedShared, askedPersonal);
-  const paidCounts = expenses.reduce<Map<string, number>>(
-    (tally, expense) =>
-      expense.status === 'PAID' && expense.payerUid !== null
-        ? tally.set(expense.payerUid, (tally.get(expense.payerUid) ?? 0) + 1)
-        : tally,
-    new Map(),
-  );
-  const payerMembers: PayerMember[] = [...memberIds]
-    .sort(
-      (a, b) =>
-        Number(b === currentUserId) - Number(a === currentUserId) ||
-        (paidCounts.get(b) ?? 0) - (paidCounts.get(a) ?? 0) ||
-        memberLabel(a).localeCompare(memberLabel(b)),
-    )
-    .map((uid) => ({
-      uid,
-      name: memberLabel(uid),
-      isYou: uid === currentUserId,
-      user: { uid, displayName: memberInfo?.map[uid]?.displayName, photoURL: memberInfo?.map[uid]?.photoURL },
-    }));
+  const payerMembers = usePayerMembers(memberIds, currentUserId);
 
   const renderClosedCard = () => (
     <CloseOutCard
