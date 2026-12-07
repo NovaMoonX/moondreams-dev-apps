@@ -2,7 +2,7 @@
 
 ## The question
 
-Pinch's catalog had USDA numbers from a one-time fill, but a person's own ingredients (typed, read from a recipe by an AI, or added by an outside assistant) had none unless typed from a label. The owner wanted a reliable fill, with people confirming only *which food* was matched and never the amounts, and asked whether results should be kept on our server so people share them.
+Pinch's catalog had USDA numbers from a one-time fill, but a person's own ingredients (typed, read from a recipe by an AI, or added by an outside assistant) had none unless typed from a label. The owner wanted a reliable fill, with people confirming only _which food_ was matched and never the amounts, and asked whether results should be kept on our server so people share them.
 
 ## What we considered
 
