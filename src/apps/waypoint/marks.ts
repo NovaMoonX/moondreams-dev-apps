@@ -263,7 +263,7 @@ export function getMarkParts({ kind, value }: MarkRef) {
   };
 }
 
-/** The `emoji` or `icon` a `Pill` option takes, for the person's gate: `hasEmoji` comes from `useWaypointOwnEmoji`. */
+/** The `emoji` or `icon` a `Pill` option takes for a mark. */
 export function getPillMark(
   mark: MarkRef,
   hasEmoji: boolean,

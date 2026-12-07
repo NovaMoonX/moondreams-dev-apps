@@ -67,8 +67,7 @@ export const EVENT_TYPE_EMOJIS: Record<EventType, string> = {
   OTHER: '📌',
 };
 
-// Badge colors per event type — chosen so each stays legible in both themes, with the mark
-// (an icon in the badge's text colour, or today's emoji while `easier-planning` is closed) on it.
+// Badge colors per event type — chosen so each stays legible in both themes with its mark on it.
 export const EVENT_TYPE_BADGE_CLASSES: Record<EventType, string> = {
   TRAVEL: 'bg-blue-200 text-blue-900 dark:bg-blue-900 dark:text-blue-100',
   DINING: 'bg-amber-200 text-amber-900 dark:bg-amber-900 dark:text-amber-100',
