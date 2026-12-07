@@ -174,11 +174,19 @@ def run_matrix(t):
         check(f'shared paid mark unpaid [{a}]', commit(tok, [patch(expense, {'status': 'EXPECTED', 'reopenedAt': NOW, 'lastEditedAt': NOW})]))
         admin([put(expense, shared_expense(t['payer'][1], 'PAID'))])
         check(f'shared paid link [{a}]', commit(tok, [patch(expense, {'linkedTo': {'kind': 'EVENT', 'id': 'ev1'}, 'lastEditedAt': NOW})]))
+        settle = {'status': 'PAID', 'payerUid': None, 'amount': 9000, 'amountMin': None, 'amountMax': None, 'paidAmount': None,
+                  'reopenedAt': None, 'lastEditedAt': NOW}
+        admin([put(expense, dict(shared_expense(None, 'EXPECTED'), amount=None, amountMin=4000, amountMax=9000))])
+        check(f'settle closed expected, each paid their own [{a}]', commit(tok, [patch(expense, settle)]))
+        admin([put(expense, shared_expense(t['payer'][1], 'PAID'))])
+        check(f'settle over one already paid by someone else [{a}]', commit(tok, [patch(expense, settle)]))
     return results
 
 
 SHARED_ALLOW = {'shared expected put back [admin]', 'shared expected put back [editor]', 'shared expected put back [payer]',
-                'shared paid mark unpaid [payer]', 'shared paid link [admin]', 'shared paid link [editor]', 'shared paid link [payer]'}
+                'shared paid mark unpaid [payer]', 'shared paid link [admin]', 'shared paid link [editor]', 'shared paid link [payer]',
+                'settle closed expected, each paid their own [admin]', 'settle closed expected, each paid their own [editor]',
+                'settle closed expected, each paid their own [payer]', 'settle over one already paid by someone else [payer]'}
 EXPECT_ALLOW = {f'personal {x} [owner]' for x in ('read', 'list', 'create', 'create range', 'read range', 'exact to range', 'mark paid', 'put back', 'delete')} \
     | {'legacy personal update [owner]'} | SHARED_ALLOW \
     | {f'private to-do {x} [owner]' for x in ('read', 'create', 'delete')}
