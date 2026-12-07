@@ -728,6 +728,8 @@ export interface LinkDoc {
   cardDetails: CardDetailsAnswer | null;
   /** Whether the provider's own name and logo for this bank were added to the shared bank list; null until then, and missing on a link written before it was kept. */
   logoShared: boolean | null;
+  /** When the person last reconnected this sign-in; null until then, and missing on a link written before it was kept (read missing as null). */
+  reconnectedAt: number | null;
   sealed: Sealed;
 }
 

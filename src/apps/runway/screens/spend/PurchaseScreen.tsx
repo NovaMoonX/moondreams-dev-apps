@@ -73,6 +73,10 @@ import NeedsHomeAssign from '@apps/runway/components/NeedsHomeAssign';
 import PairOffer from '@apps/runway/components/PairOffer';
 import OrderHistory from '@apps/runway/components/OrderHistory';
 import { EMAIL_WORDS } from '@apps/runway/components/emailWords';
+import {
+  BankChargeDebug,
+  EmailMatchDebug,
+} from '@apps/runway/components/BankDebugSheets';
 import SameAsEmailOffer from '@apps/runway/components/SameAsEmailOffer';
 import SameAsOffer from '@apps/runway/components/SameAsOffer';
 import ReceiptsBlock from '@apps/runway/components/ReceiptsBlock';
@@ -1115,6 +1119,10 @@ function PurchaseScreen({
               {error}
             </p>
           )}
+          {purchase.source === 'link' && (
+            <BankChargeDebug purchase={purchase} />
+          )}
+          {isEmail && <EmailMatchDebug purchase={purchase} />}
           <ActionRow
             isRoomy
             isDestructive

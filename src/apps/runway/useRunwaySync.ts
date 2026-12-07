@@ -40,6 +40,7 @@ import {
 import { startAccountsListener } from '@apps/runway/store/listeners/accountListeners';
 import {
   startAccountBalancesListener,
+  startBankSharingListener,
   startCardStatementsListener,
   startStartedPaymentsListener,
   startLinksListener,
@@ -96,6 +97,7 @@ import {
   setLinks,
   setNeedsHome,
   setAccountBalances,
+  setBankSharing,
   setCardStatements,
   setStartedPayments,
   setAccounts,
@@ -289,6 +291,11 @@ export function useRunwaySync(uid: string | null, attempt: number) {
           uid,
           encryption,
           (balances) => dispatch(setAccountBalances(balances)),
+          fail,
+        ),
+        startBankSharingListener(
+          uid,
+          (sharing) => dispatch(setBankSharing(sharing)),
           fail,
         ),
         startCardStatementsListener(

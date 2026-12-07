@@ -5700,6 +5700,87 @@ export const MEMORY_WORDS = {
   failed: 'That was not forgotten.',
 } as const;
 
+/** What a debug viewer reads about the bank's data; everyone else never sees these. */
+export const BANK_DEBUG_WORDS = {
+  rowLabel: 'Behind the scenes',
+  bankDataLabel: 'Bank data',
+  bankDataSub: 'What the bank sent and when',
+  matchSub: 'Which bank charges it was weighed against',
+  sheetTitle: 'Behind the scenes',
+  bankDataTitle: 'Bank data',
+  linkLine: (bank: string, linked: string) =>
+    `From ${bank} sign-in, linked ${linked}`,
+  latestRaw: 'Latest raw data',
+  latestRawSub: 'Exactly what the bank last sent',
+  rawTitle: 'What the bank sent',
+  noRaw: 'No raw data kept for this one.',
+  trailCaption: 'What the bank did with it',
+  trailEmpty:
+    'Nothing recorded yet. Events are kept for 120 days and start from the next sync.',
+  historyCaption: 'Bank history',
+  historyEmpty:
+    'No bank charges recorded yet. They are kept for 120 days and start from the next sync.',
+  viewAllJson: 'View all as JSON',
+  viewAllJsonSub: 'Every charge, with when it came and whether it was pending',
+  allJsonTitle: 'Bank history as JSON',
+  runsCaption: 'Sync runs',
+  runsEmpty: 'No syncs recorded yet. They are kept for 30 days.',
+  sharingCaption: 'Sharing',
+  loading: 'Reading what the bank sent\u2026',
+  failed: 'The bank data could not be read.',
+  addedPending: 'Added as pending',
+  addedPosted: 'Added as posted',
+  changedPosted: 'Changed by the bank (now posted)',
+  changedPending: 'Changed by the bank (still pending)',
+  removed: 'Removed by the bank',
+  pending: 'Pending',
+  posted: 'Posted',
+  unnamed: 'Unnamed charge',
+  runOk: (parts: string[]) =>
+    parts.length === 0
+      ? 'Sync ok \u00b7 nothing new'
+      : `Sync ok \u00b7 ${parts.join(', ')}`,
+  runNew: (count: number) => `${count} new`,
+  runChanged: (count: number) => `${count} changed`,
+  runRemoved: (count: number) => `${count} removed`,
+  runDropped: (count: number) => `${count} left out`,
+  runNeedsSignIn: 'Needs sign-in',
+  runFailed: (code: string | null) =>
+    `Failed \u00b7 ${code ?? 'unknown error'}`,
+  seenAt: 'Last seen',
+  stoppedAt: 'Stopped sharing',
+  stillShared: 'Still shared',
+  never: 'Never',
+  linkId: 'Link id',
+  targetId: 'Record id',
+  linked: 'Linked',
+  signedInAgain: 'Signed in again',
+  status: 'Status',
+  wasPending: 'Was pending',
+  purchaseId: 'Purchase id',
+  rule: (kind: 'card' | 'account' | 'store', from: string, to: string) =>
+    `Same amount, same ${kind}, ${from}\u2013${to}`,
+  fits: 'Fits',
+  amountOff: (amount: string) => `${amount} different`,
+  daysOutside: (days: number) =>
+    `${days} ${days === 1 ? 'day' : 'days'} outside the window`,
+  anotherCard: 'Another card',
+  anotherAccount: 'Another account',
+  notThisOne: 'You said it isn\u2019t this one',
+  pairedMove: 'Paired as a move',
+  beforeLink: 'Dated before the link',
+  stillPending: 'Still pending',
+  cantTakeMark: 'Already settled elsewhere',
+  whyEmpty: 'No bank charge near it on this card or for this amount.',
+  reasons: {
+    matched: 'Matched',
+    several: 'Several could be it',
+    onlyHistory: 'Only a charge from before the link',
+    notShared: 'The bank is not sharing this card',
+    noCharge: 'No charge yet',
+  },
+} as const;
+
 export const LINK_WORDS = {
   reconnectTitle: (bank: string) => `${bank} needs you to reconnect`,
   reconnectNote:
@@ -5848,6 +5929,19 @@ export const LINK_WORDS = {
   unlinkedRowValue: (count: number) =>
     `Unlinked \u00b7 ${count === 1 ? '1 account' : `${count} accounts`} kept`,
   unlinkedFact: 'Unlinked',
+  linkedOn: (date: string, signedInAgain: string | null) =>
+    signedInAgain === null
+      ? `Linked ${date}`
+      : `Linked ${date} \u00b7 signed in again ${signedInAgain}`,
+  notSharedTitle: (bank: string, name: string) =>
+    `${bank} isn\u2019t sharing ${name} anymore`,
+  notSharedBody: (date: string | null) =>
+    `${date === null ? '' : `Since ${date}. `}Its balance and charges stop updating until you share it again.`,
+  shareAgain: 'Share it again',
+  closedCard: 'I closed this card',
+  closedAccount: 'I closed this account',
+  notSharedShort: 'Not shared',
+  fromBank: (bank: string, date: string) => `From ${bank}, ${date}`,
   sheetAccounts: 'Brought in from this bank',
   sheetLeftOut: 'Left out',
   unlink: 'Unlink this bank',

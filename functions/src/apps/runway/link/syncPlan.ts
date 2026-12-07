@@ -136,6 +136,8 @@ export interface SyncOutcome {
   released: ReleasedCharge[];
   /** A placed pending charge whose posted charge came under a new id: `to` took its place and `from` is deleted. */
   takeovers: { from: string; to: string }[];
+  /** The document each arriving transaction was written to, which is its pending twin's when it took that over in place. */
+  docIds: Map<string, string>;
   created: number;
   updated: number;
   removed: number;
@@ -319,6 +321,7 @@ export function applyTransactions(
   const counts = { removed: 0, dropped: 0 };
   const touchedDates: number[] = [];
   const arrivals = new Set<string>();
+  const docIds = new Map<string, string>();
 
   [...added, ...modified].forEach((tx) => {
     const target = targets.get(tx.providerAccountId);
@@ -347,6 +350,7 @@ export function applyTransactions(
     }
     states.set(state.docId, state);
     writes.set(state.docId, state);
+    docIds.set(tx.providerTransactionId, state.docId);
   });
 
   const gone = removed.flatMap((providerTransactionId) => {
@@ -408,6 +412,7 @@ export function applyTransactions(
     writes: kept,
     released,
     takeovers,
+    docIds,
     touchedDates,
     created: present.filter((state) => state.isNew).length,
     updated: present.filter((state) => !state.isNew).length,

@@ -1,5 +1,6 @@
 import { useState } from 'react';
 
+import { Button } from '@moondreamsdev/dreamer-ui/components';
 import { useToast } from '@moondreamsdev/dreamer-ui/hooks';
 import {
   CalendarClock,
@@ -15,7 +16,8 @@ import ActionRow from '@/components/ActionRow';
 import DetailSheet from '@/components/DetailSheet';
 import InlineNotice from '@/components/InlineNotice';
 import { UNDO_WINDOW_MS } from '@/lib/undo';
-import { formatDateOrdinalUTC } from '@/utils/formatUtils';
+import { formatDateOrdinalUTC, formatDateShortUTC } from '@/utils/formatUtils';
+import { formatCents } from '@/utils/moneyUtils';
 import { getErrorMessage } from '@/utils/errorUtils';
 import EmailFilterSheet from '@apps/runway/components/EmailFilterSheet';
 import { EMAIL_WORDS } from '@apps/runway/components/emailWords';
@@ -27,6 +29,10 @@ import {
   selectTwinnedEmailIds,
 } from '@apps/runway/store/selectors/emailSelectors';
 import { useAppSelector } from '@/store';
+import { useEmailMatch } from '@apps/runway/hooks/useEmailMatch';
+import { useReconnectLink } from '@apps/runway/hooks/useReconnectLink';
+import { LINK_WORDS } from '@apps/runway/constants';
+import { selectNotSharedSides } from '@apps/runway/store/selectors/bankSharingSelectors';
 import {
   useEmailActions,
   useEmailEvents,
@@ -46,15 +52,76 @@ const useIsAddedByPerson = (purchase: OpenPurchase) => {
   );
 };
 
+/** Why an emailed purchase still waits, in the person's words, when its bank charge has not arrived and none is clearly it; null otherwise. */
+function useMatchReason(purchase: OpenPurchase) {
+  const match = useEmailMatch(purchase);
+  if (match === null) return null;
+  const bank = match.bankName || LINK_WORDS.yourBank;
+  const side = match.sideName;
+  if (match.reason === 'notShared' && side !== null) {
+    return {
+      kind: 'notShared' as const,
+      text: EMAIL_WORDS.notSharedReason(bank, side),
+      linkId: match.linkId,
+      bank,
+    };
+  }
+  if (match.reason === 'onlyHistory') {
+    return {
+      kind: 'onlyHistory' as const,
+      text: EMAIL_WORDS.onlyHistoryReason(bank),
+      linkId: null,
+      bank,
+    };
+  }
+  if (match.reason === 'noCharge') {
+    return {
+      kind: 'noCharge' as const,
+      text: EMAIL_WORDS.noChargeReason(
+        formatCents(purchase.amountCents),
+        side,
+        formatDateShortUTC(match.window.from),
+        formatDateShortUTC(match.window.to),
+      ),
+      linkId: null,
+      bank,
+    };
+  }
+  return null;
+}
+
 /** The one quiet line on an emailed purchase's sheet: where it came from and, while it waits, that it merges on its own. */
 export function EmailPurchaseNotice({ purchase }: EmailPurchaseProps) {
   const today = todayAsUtcDate();
   const twinned = useAppSelector(selectTwinnedEmailIds);
   const postedOnly = useAppSelector(selectPostedOnlySides);
+  const notShared = useAppSelector(selectNotSharedSides);
   const bank = useWaitingBank(purchase);
   const isAddedByPerson = useIsAddedByPerson(purchase);
+  const reason = useMatchReason(purchase);
+  const { reconnect, busyId } = useReconnectLink();
   if (purchase.source !== 'email') return null;
-  if (isOverdueEmail(purchase, twinned, postedOnly, today)) {
+  if (reason?.kind === 'notShared' || reason?.kind === 'onlyHistory') {
+    const linkId = reason.linkId;
+    return (
+      <InlineNotice tone={reason.kind === 'notShared' ? 'warning' : 'info'}>
+        <p>{reason.text}</p>
+        {linkId !== null && (
+          <Button
+            type='button'
+            size='sm'
+            className='mt-3'
+            loading={busyId === linkId}
+            disabled={busyId !== null}
+            onClick={() => void reconnect(linkId, reason.bank)}
+          >
+            {LINK_WORDS.shareAgain}
+          </Button>
+        )}
+      </InlineNotice>
+    );
+  }
+  if (isOverdueEmail(purchase, twinned, postedOnly, today, notShared)) {
     const days = Math.floor((today - purchase.date) / DAY_MS);
     return (
       <InlineNotice tone='warning'>
@@ -63,6 +130,7 @@ export function EmailPurchaseNotice({ purchase }: EmailPurchaseProps) {
             ? EMAIL_WORDS.overdueOrderNotice(days)
             : EMAIL_WORDS.overdueNotice(days)}
         </p>
+        {reason !== null && <p className='mt-1 text-xs'>{reason.text}</p>}
         {isAddedByPerson && (
           <p className='mt-1 text-xs'>{EMAIL_WORDS.drawerAddedByYou}</p>
         )}
@@ -100,6 +168,7 @@ export function EmailPurchaseNotice({ purchase }: EmailPurchaseProps) {
   return (
     <InlineNotice tone='info' icon={Mail}>
       <p>{getText()}</p>
+      {reason !== null && <p className='mt-1 text-xs'>{reason.text}</p>}
       {isAddedByPerson && (
         <p className='mt-1 text-xs'>{EMAIL_WORDS.drawerAddedByYou}</p>
       )}
@@ -122,11 +191,18 @@ export function EmailPurchaseRows({
   const { addToast } = useToast();
   const twinned = useAppSelector(selectTwinnedEmailIds);
   const postedOnly = useAppSelector(selectPostedOnlySides);
+  const notShared = useAppSelector(selectNotSharedSides);
   const [isFiltering, setIsFiltering] = useState(false);
   const [isPickingWait, setIsPickingWait] = useState(false);
   const [isBusy, setIsBusy] = useState(false);
   const today = todayAsUtcDate();
-  const isOverdue = isOverdueEmail(purchase, twinned, postedOnly, today);
+  const isOverdue = isOverdueEmail(
+    purchase,
+    twinned,
+    postedOnly,
+    today,
+    notShared,
+  );
   const event =
     purchase.emailEventId === null
       ? null

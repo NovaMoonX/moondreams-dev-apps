@@ -10,6 +10,7 @@ import {
 import { openJson } from '@apps/runway/security';
 import type {
   AccountBalanceDoc,
+  BankSharingDoc,
   CardDetailsAnswer,
   CardStatementDoc,
   CardStatementSealed,
@@ -104,6 +105,7 @@ export function startLinksListener(
         needsCardConsent: data.needsCardConsent === true,
         cardDetails: toCardDetails(data),
         createdAt: data.createdAt,
+        reconnectedAt: data.reconnectedAt ?? null,
         institutionName: payload.institutionName ?? '',
         institutionLogo: payload.institutionLogo?.startsWith(
           'data:image/png;base64,',
@@ -124,6 +126,25 @@ export function startLinksListener(
     },
     onChange,
     onError,
+  );
+}
+
+/** Whether the bank still shares each linked account or card, keyed by its id; plain documents Functions write. */
+export function startBankSharingListener(
+  uid: string,
+  onChange: (sharing: BankSharingDoc[]) => void,
+  onError: (error: Error) => void,
+): Unsubscribe {
+  return onSnapshot(
+    collection(db, 'apps', 'runway', 'plans', uid, 'bankSharing'),
+    (snapshot) =>
+      onChange(
+        snapshot.docs.map((entry) => ({
+          ...(entry.data() as BankSharingDoc),
+          id: entry.id,
+        })),
+      ),
+    (error) => onError(toError(error)),
   );
 }
 

@@ -7,6 +7,7 @@ import ItemRow from '@apps/runway/components/ItemRow';
 import { ACCOUNT_WORDS } from '@apps/runway/constants';
 import type { OpenAccount } from '@apps/runway/types';
 import { describeAccountLine } from '@apps/runway/utils/accountText';
+import { useBankSharing } from '@apps/runway/hooks/useBankSharing';
 import { describeBankFacts } from '@apps/runway/utils/bankFreshness';
 
 interface AccountRowProps {
@@ -27,7 +28,9 @@ function AccountRow({ account, unassignedCents, onOpen }: AccountRowProps) {
           (entry) => entry.id === account.id,
         ) ?? null),
   );
-  const bankFacts = bank === null ? null : describeBankFacts(bank, now);
+  const { isNotShared } = useBankSharing(account.id, account.linkId);
+  const bankFacts =
+    bank === null ? null : describeBankFacts(bank, now, isNotShared);
   const bankLine = [
     describeAccountLine(account),
     isShort ? null : bankFacts?.text,

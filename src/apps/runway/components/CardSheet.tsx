@@ -15,6 +15,7 @@ import { useAuth } from '@/hooks/useAuth';
 import { store, useAppSelector } from '@/store';
 import { getErrorMessage } from '@/utils/errorUtils';
 import {
+  formatDateOrdinal,
   formatDateOrdinalUTC,
   formatRelativeDayUTC,
 } from '@/utils/formatUtils';
@@ -39,6 +40,10 @@ import {
   selectCardsWithBankDue,
 } from '@apps/runway/store/selectors/cardStatementSelectors';
 import { useLinkedFact } from '@apps/runway/hooks/useLinkedFact';
+import { getCardOwnName } from '@apps/runway/utils/bankSharing';
+import { useBankSharing } from '@apps/runway/hooks/useBankSharing';
+import { BankDataDebug } from '@apps/runway/components/BankDebugSheets';
+import NotSharedNotice from '@apps/runway/components/NotSharedNotice';
 import { describeBankUpdated } from '@apps/runway/utils/bankFreshness';
 import SheetHead from '@apps/runway/components/SheetHead';
 import LinkBankScreen from '@apps/runway/screens/link/LinkBankScreen';
@@ -231,8 +236,19 @@ function CardSheet({
   const isDueFromBank = getBankDueDay(statement) !== null;
   const bankOwed = useAppSelector(selectBankOwedByCard)[card.id] ?? null;
   const isDueShown = bankOwed === null || reserveCents > 0;
+  const sharing = useBankSharing(card.id, card.linkId);
   const bankUpdated =
-    bank === null ? null : describeBankUpdated(bank.asOf, now);
+    bank === null || sharing.isNotShared
+      ? null
+      : describeBankUpdated(bank.asOf, now);
+  const fromAt = bank?.asOf ?? sharing.sharing?.seenAt ?? null;
+  const notSharedFact =
+    sharing.isNotShared && fromAt !== null
+      ? LINK_WORDS.fromBank(
+          bankName || LINK_WORDS.fallbackBank,
+          formatDateOrdinal(fromAt),
+        )
+      : null;
 
   const archive = async (choice: HeldChoice | null) => {
     if (!user || isArchiving) return;
@@ -383,7 +399,7 @@ function CardSheet({
               pendingCents > 0
                 ? CARD_WORDS.pendingAmount(formatCents(pendingCents))
                 : null,
-              bankUpdated?.text ?? linkedFact,
+              notSharedFact ?? bankUpdated?.text ?? linkedFact,
             ]
               .filter(Boolean)
               .join(' \u00b7 ')}
@@ -394,7 +410,18 @@ function CardSheet({
                 : null
             }
           />
-          {bank?.hasInstantBalance === true && (
+          {card.linkId !== null && sharing.isNotShared && (
+            <NotSharedNotice
+              kind='card'
+              name={getCardOwnName(card, cards)}
+              linkId={card.linkId}
+              bank={bankName ?? ''}
+              stoppedAt={sharing.sharing?.stoppedAt ?? null}
+              isBusy={isArchiving}
+              onClosed={() => void handleArchive()}
+            />
+          )}
+          {bank?.hasInstantBalance === true && !sharing.isNotShared && (
             <HelpTip
               title={CARD_WORDS.autoCheckTitle}
               badgeLabel={CARD_WORDS.autoCheckChip}
@@ -448,6 +475,7 @@ function CardSheet({
               onClick={() => setView('history')}
             />
           </ActionGroup>
+          <BankDataDebug targetId={card.id} name={name} linkId={card.linkId} />
           <CardStatementSection
             card={card}
             link={link}

@@ -1,6 +1,10 @@
 import { formatTimeAgo } from '@/utils/formatUtils';
 import { formatCentsShort } from '@/utils/moneyUtils';
-import { ACCOUNT_WORDS, FRESH_DOT_MS } from '@apps/runway/constants';
+import {
+  ACCOUNT_WORDS,
+  FRESH_DOT_MS,
+  LINK_WORDS,
+} from '@apps/runway/constants';
 import { getPendingCents } from '@apps/runway/engine/accounts';
 import type { OpenAccountBalance } from '@apps/runway/types';
 
@@ -25,14 +29,18 @@ export function describeBankUpdated(
 export function describeBankFacts(
   bank: Pick<OpenAccountBalance, 'asOf' | 'cents' | 'availableCents'>,
   now: number,
+  isNotShared = false,
 ) {
-  const updated = describeBankUpdated(bank.asOf, now, true);
+  const updated = isNotShared
+    ? null
+    : describeBankUpdated(bank.asOf, now, true);
   const pendingCents = getPendingCents(bank) ?? 0;
   const parts = [
     updated?.text ?? null,
     pendingCents > 0
       ? ACCOUNT_WORDS.pendingAmount(formatCentsShort(pendingCents))
       : null,
+    isNotShared ? LINK_WORDS.notSharedShort : null,
   ].filter((part): part is string => part !== null);
   return { text: parts.join(' · '), isFresh: updated?.isFresh ?? false };
 }

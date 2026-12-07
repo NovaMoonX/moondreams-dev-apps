@@ -3,7 +3,13 @@ import { createHash, generateKeyPairSync, sign } from 'node:crypto';
 
 import { getDirtyFrom as appDirtyFrom } from '../../src/apps/runway/engine/closings.ts';
 import {
+  toBankEvents,
+  toSharingStates,
+} from '../../functions/src/apps/runway/link/bankDebug.ts';
+import {
+  capRaw,
   normalizeTransaction,
+  RAW_LIMIT,
   toBankName,
   toTransactionCents,
 } from '../../functions/src/apps/runway/link/normalize.ts';
@@ -172,6 +178,7 @@ const tx = (
   category: null,
   isKnownBusiness: false,
   isPending: false,
+  raw: null,
   ...extra,
 });
 
@@ -447,6 +454,25 @@ assert.deepEqual(heir.payload.lines, [
 ]);
 assert.deepEqual(takenOver.released, [], 'nothing to report');
 assert.deepEqual(takenOver.takeovers, [{ from: pendingId, to: newId }]);
+assert.equal(
+  takenOver.docIds.get('t4-new'),
+  newId,
+  'a takeover is written under the posted charge\u2019s own document',
+);
+const inPlace = applyTransactions(
+  keyOf,
+  targets,
+  [],
+  [tx('t4-posted', 'card', 800, { pendingTransactionId: 't4-pending' })],
+  [],
+  person,
+);
+assert.equal(
+  inPlace.docIds.get('t4-posted'),
+  pendingId,
+  'a posted charge that updates its pending twin reports the twin\u2019s document',
+);
+assert.equal(inPlace.writes.has(purchaseIdFor(keyOf('t4-posted'))), false);
 
 const farOff = applyTransactions(
   keyOf,
@@ -767,6 +793,89 @@ assert.equal(
   isUsable(heldFigures, { lastWriteAt: null }),
   true,
   'no known write passes',
+);
+
+// Bank evidence: a raw object over 16,000 characters is kept as its first 16,000.
+assert.equal(capRaw(null), null);
+assert.deepEqual(capRaw({ a: 1 }), { a: 1 }, 'a small object is kept whole');
+const bigRaw = capRaw({ blob: 'x'.repeat(20_000) });
+assert.equal(bigRaw?.truncated, true);
+assert.equal(String(bigRaw?.json).length, RAW_LIMIT);
+assert.equal(
+  normalizeTransaction({
+    id: 'r',
+    pendingId: null,
+    accountId: 'x',
+    date: '2026-02-03',
+    amount: 4,
+    merchantName: 'Cafe',
+    name: null,
+    isPending: false,
+    original: { transaction_id: 'r' },
+  })?.raw?.transaction_id,
+  'r',
+  'the provider object rides through normalising',
+);
+
+const events = toBankEvents(
+  'link-1',
+  1_000,
+  keyOf,
+  targets,
+  new Map([['t-new', 'doc-written']]),
+  [tx('t-new', 'card', 500, { raw: { a: 1 } })],
+  [tx('t-unbound', 'elsewhere', 700, { isPending: true })],
+  ['t-gone'],
+);
+assert.deepEqual(
+  events.map((event) => [event.readable.kind, event.readable.targetId]),
+  [
+    ['added', 'c1'],
+    ['modified', null],
+    ['removed', null],
+  ],
+  'an unbound account\u2019s transaction is still recorded, with no target',
+);
+assert.equal(events[0].readable.purchaseId, 'doc-written');
+assert.equal(events[1].readable.purchaseId, purchaseIdFor(keyOf('t-unbound')));
+assert.equal(events[1].readable.isPending, true);
+assert.equal(events[2].readable.isPending, null);
+assert.equal(events[2].sealed.amountCents, null);
+assert.equal(events[2].sealed.providerTransactionId, 't-gone');
+assert.equal(events[0].readable.expiresAtMs, 1_000 + 120 * DAY);
+assert.equal(
+  JSON.stringify(events.map((event) => event.readable)).includes('t-new'),
+  false,
+  'no bank id in the readable part',
+);
+
+const listed = new Set(['card']);
+const sharing = (
+  ids: ReadonlySet<string>,
+  previous: ReadonlyMap<
+    string,
+    { seenAt: number | null; stoppedAt: number | null }
+  >,
+  now: number,
+) => toSharingStates(targets, ids, previous, now).get('c1');
+assert.deepEqual(sharing(listed, new Map(), 10), {
+  seenAt: 10,
+  stoppedAt: null,
+});
+assert.deepEqual(
+  sharing(new Set(), new Map([['c1', { seenAt: 10, stoppedAt: null }]]), 20),
+  { seenAt: 10, stoppedAt: 20 },
+  'missing from the list starts the stop and keeps the last sighting',
+);
+assert.deepEqual(
+  sharing(new Set(), new Map([['c1', { seenAt: 10, stoppedAt: 20 }]]), 30),
+  { seenAt: 10, stoppedAt: 20 },
+  'a later miss keeps the first stop',
+);
+assert.deepEqual(
+  sharing(listed, new Map([['c1', { seenAt: 10, stoppedAt: 20 }]]), 40),
+  { seenAt: 40, stoppedAt: null },
+  'sharing again clears the stop',
 );
 
 console.log('runwaySync: all checks passed');

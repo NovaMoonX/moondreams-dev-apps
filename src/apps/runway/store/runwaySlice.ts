@@ -33,6 +33,7 @@ import type {
   OpenAccountBalance,
   OpenCardStatement,
   OpenLink,
+  BankSharingDoc,
   OpenCard,
   OpenExpense,
   OpenAlert,
@@ -89,6 +90,9 @@ export interface RunwayState {
   accountBalances: OpenAccountBalance[];
   /** The bank balances have been read once, so a linked account is not drawn as holding nothing. */
   isAccountBalancesLoaded: boolean;
+  /** Whether the bank still shares each linked account or card, by its id. */
+  bankSharing: Record<string, BankSharingDoc>;
+  isBankSharingLoaded: boolean;
   /** What the bank's latest statement says about each linked card. */
   cardStatements: OpenCardStatement[];
   /** Every expense group. */
@@ -248,6 +252,8 @@ const initialState: RunwayState = {
   isLinksLoaded: false,
   accountBalances: [],
   isAccountBalancesLoaded: false,
+  bankSharing: {},
+  isBankSharingLoaded: false,
   cardStatements: [],
   expenses: [],
   rules: [],
@@ -455,6 +461,12 @@ export const runwaySlice = createSlice({
       state.accounts = withBankBalances(state.savedAccounts, action.payload);
       state.isAccountBalancesLoaded = true;
     },
+    setBankSharing: (state, action: PayloadAction<BankSharingDoc[]>) => {
+      state.bankSharing = Object.fromEntries(
+        action.payload.map((entry) => [entry.id, entry]),
+      );
+      state.isBankSharingLoaded = true;
+    },
     setCardStatements: (state, action: PayloadAction<OpenCardStatement[]>) => {
       state.cardStatements = action.payload;
     },
@@ -618,6 +630,7 @@ export const {
   setAccounts,
   setLinks,
   setAccountBalances,
+  setBankSharing,
   setCardStatements,
   setStartedPayments,
   setExpenses,

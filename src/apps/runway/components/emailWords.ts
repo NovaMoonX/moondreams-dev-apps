@@ -11,6 +11,17 @@ const SENDER_KIND_WORDS = {
 } satisfies Record<EmailSenderKind, string>;
 
 export const EMAIL_WORDS = {
+  notSharedReason: (bank: string, side: string) =>
+    `${bank} isn\u2019t sharing ${side} right now, so this charge can\u2019t arrive.`,
+  onlyHistoryReason: (bank: string) =>
+    `Its charge is dated before you linked ${bank}, so Runway won\u2019t match it on its own.`,
+  noChargeReason: (
+    amount: string,
+    side: string | null,
+    from: string,
+    to: string,
+  ) =>
+    `No ${amount} charge${side === null ? '' : ` on ${side}`} between ${from} and ${to} yet.`,
   rowCaption: 'Email',
   rowSub: 'Forward bank alerts and store receipts',
   title: 'Email purchases',
