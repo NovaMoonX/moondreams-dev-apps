@@ -1,3 +1,4 @@
+import type { RootState } from '@/store';
 import { DEFAULT_REMINDER_MINUTES_BEFORE, TIME_BLOCK_LABELS } from '@apps/waypoint/constants';
 import { formatClockTime } from '@/utils/formatUtils';
 import type { EventFields } from '@apps/waypoint/store/actions/eventActions';
@@ -102,3 +103,9 @@ export function formatPencilledIn(
       : '';
   return `Pencilled in ${event.title} for ${weekday}${when}`;
 }
+
+/** Whether a pencilled-in spot is still undecided in the open trip's events, so an Undo never removes someone's decision. */
+export const isStillPencilledIn = (state: RootState, tripId: string, eventId: string) => {
+  const { events } = state.waypoint;
+  return events.tripId !== tripId || events.items.find((item) => item.id === eventId)?.isPlaceholder !== false;
+};

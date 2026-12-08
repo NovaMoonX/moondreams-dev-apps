@@ -428,7 +428,12 @@ export const updateEvent = createAsyncThunk<
     ideasToClear.forEach((ideaId) =>
       batch.update(ideaRef(ideaId), { convertedToEntityId: null }),
     );
-    await batch.commit();
+    await batch.commit().catch(async (error: unknown) => {
+      if (reminderId && reminderId !== previousEvent.reminderId) {
+        await cancelEventReminder(reminderId).catch(() => undefined);
+      }
+      throw error;
+    });
 
     const updatedEvent: TimelineEvent = {
       ...event,

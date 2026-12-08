@@ -847,7 +847,6 @@ export default function QuickAdd({
                           onClick={() =>
                             setOverride(view.key, {
                               isPencilled: !view.isPencilled,
-                              isChecked: true,
                             })
                           }
                         >

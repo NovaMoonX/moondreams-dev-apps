@@ -131,7 +131,6 @@ function resolveEventTime(trip: TripSpace, event: EventTimeSource): ResolvedEven
   return { dayIndex, endDayIndex, startTime, partOfDay, endTime, timezone, endTimezone, startMs, endMs, impliedEndMs };
 }
 
-/** The "HH:mm" an event sorts by within its day: its start, else its part of day's stand-in; `null` when untimed. Never shown. */
 /** A pencilled-in meal with no time or part of day sits where that meal usually does. */
 export function getPlaceholderMealTime(event: EventTimeSource) {
   const details = event.eventDetails;
@@ -141,6 +140,7 @@ export function getPlaceholderMealTime(event: EventTimeSource) {
   return details.mealType === 'SNACK' ? '15:00' : MEAL_DEFAULT_TIMES[details.mealType];
 }
 
+/** The "HH:mm" an event sorts by within its day: its start, else its part of day's stand-in; `null` when untimed. Never shown. */
 export function getEventSortTime(trip: TripSpace, event: EventTimeSource) {
   const { startTime, partOfDay } = getEventTime(trip, event);
   return startTime ?? (partOfDay === null ? getPlaceholderMealTime(event) : PART_OF_DAY_SORT_TIME[partOfDay]);

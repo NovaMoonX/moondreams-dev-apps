@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { useStore } from 'react-redux';
 
 import { Button, Input } from '@moondreamsdev/dreamer-ui/components';
 import { useToast } from '@moondreamsdev/dreamer-ui/hooks';
@@ -12,14 +13,14 @@ import QuestionFlow from '@/components/QuestionFlow';
 import { useBackStep } from '@/hooks/useBackHistory';
 import { useQuestionFlow, type QuestionStep } from '@/hooks/useQuestionFlow';
 import { UNDO_WINDOW_MS } from '@/lib/undo';
-import { useAppDispatch } from '@/store';
+import { useAppDispatch, type RootState } from '@/store';
 import { getDayDateLabel } from '@/utils/dateRangeUtils';
 import { getErrorMessage } from '@/utils/errorUtils';
 import { formatClockTime } from '@/utils/formatUtils';
 import { TIME_BLOCK_LABELS, TIME_BLOCKS } from '@apps/waypoint/constants';
 import { createEvent, deleteEvent } from '@apps/waypoint/store/actions/eventActions';
 import type { EventType, MealType, TimeBlock, TripSpace } from '@apps/waypoint/types';
-import { buildPlaceholderEvent, formatPencilledIn } from '@apps/waypoint/utils/placeholders';
+import { buildPlaceholderEvent, formatPencilledIn, isStillPencilledIn } from '@apps/waypoint/utils/placeholders';
 
 type KindKey = 'BREAKFAST' | 'LUNCH' | 'DINNER' | 'DRINKS' | 'SOMETHING' | 'GROCERIES';
 
@@ -54,8 +55,10 @@ interface PencilInFlowProps {
   canAddForEveryone: boolean;
 }
 
+const WEEKDAY_FORMAT = new Intl.DateTimeFormat(undefined, { weekday: 'short', timeZone: 'UTC' });
+
 const getWeekday = (trip: TripSpace, dayIndex: number) =>
-  new Intl.DateTimeFormat(undefined, { weekday: 'short', timeZone: 'UTC' }).format(
+  WEEKDAY_FORMAT.format(
     new Date(trip.startDate + dayIndex * 86_400_000),
   );
 
@@ -71,6 +74,7 @@ function PencilInFlow({
   canAddForEveryone,
 }: PencilInFlowProps) {
   const dispatch = useAppDispatch();
+  const store = useStore<RootState>();
   const { addToast } = useToast();
   const [kind, setKind] = useState<KindKey | null>(null);
   const [titleText, setTitleText] = useState('');
@@ -118,7 +122,11 @@ function PencilInFlow({
         duration: UNDO_WINDOW_MS,
         action: {
           label: 'Undo',
-          onClick: () =>
+          onClick: () => {
+            if (!isStillPencilledIn(store.getState(), trip.id, event.id)) {
+              addToast({ title: 'Already decided, so it stays', description: 'Someone picked the place in the meantime.' });
+              return;
+            }
             void dispatch(deleteEvent({ uid: currentUserId, trip, eventId: event.id }))
               .unwrap()
               .catch((error: unknown) =>
@@ -127,7 +135,8 @@ function PencilInFlow({
                   description: getErrorMessage(error, 'Someone may have changed it already.'),
                   type: 'error',
                 }),
-              ),
+              );
+          },
         },
       });
     } catch (error) {

@@ -14,6 +14,7 @@ import PlaceAutocompleteInput from '@/components/forms/PlaceAutocompleteInput';
 import { findTopPlace } from '@/lib/places/placesLookup';
 import type { PlaceSelectionBias, PlaceSelectionResult } from '@/lib/places/types';
 import { UNDO_WINDOW_MS } from '@/lib/undo';
+import { useStore } from 'react-redux';
 import { useAppDispatch, type RootState } from '@/store';
 import { getDayDateLabel } from '@/utils/dateRangeUtils';
 import { getErrorMessage } from '@/utils/errorUtils';
@@ -75,6 +76,7 @@ const getStopBefore = (trip: TripSpace, events: TimelineEvent[], event: Timeline
 /** Decides a pencilled-in spot in place: a searched place or one of the trip's ideas, keeping the stop's id, day and time. */
 function FindPlaceSheet({ event, onClose, trip, events, currentUserId, canChange, onEdit }: FindPlaceSheetProps) {
   const dispatch = useAppDispatch();
+  const store = useStore<RootState>();
   const queryClient = useQueryClient();
   const { addToast } = useToast();
   const [view, setView] = useState<View>('main');
@@ -93,6 +95,16 @@ function FindPlaceSheet({ event, onClose, trip, events, currentUserId, canChange
     return (
       <DetailSheet isOpen={false} onClose={close} title=''>
         {null}
+      </DetailSheet>
+    );
+  }
+
+  if (event.isPlaceholder !== true && busyId === null) {
+    return (
+      <DetailSheet isOpen onClose={close} title={event.title}>
+        <p className='text-muted-foreground text-sm'>
+          {`Someone already picked the place${event.locationName ? `: ${event.locationName}` : ''}.`}
+        </p>
       </DetailSheet>
     );
   }
@@ -116,6 +128,9 @@ function FindPlaceSheet({ event, onClose, trip, events, currentUserId, canChange
     .join(' · ');
 
   const decide = async (choice: Choice) => {
+    const { events: liveEvents } = store.getState().waypoint;
+    const live = liveEvents.tripId === trip.id ? liveEvents.items.find((item) => item.id === event.id) : undefined;
+    if (live?.isPlaceholder !== true) throw new Error('Someone already picked the place.');
     const placed = choice.place;
     const next: TimelineEvent = {
       ...event,

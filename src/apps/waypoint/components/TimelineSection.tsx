@@ -14,7 +14,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { CircleDashed, ClipboardCopy, UtensilsCrossed } from 'lucide-react';
 import ActionRow from '@/components/ActionRow';
 import { UNDO_WINDOW_MS } from '@/lib/undo';
-import { shallowEqual } from 'react-redux';
+import { shallowEqual, useStore } from 'react-redux';
 
 import { airlinesQueryOptions } from '@/lib/airlines/airlinesQueries';
 import { airportsQueryOptions } from '@/lib/airports/airportsQueries';
@@ -40,7 +40,7 @@ import QuickAdd from '@apps/waypoint/components/QuickAdd';
 import FindPlaceSheet from '@apps/waypoint/components/FindPlaceSheet';
 import PencilInFlow from '@apps/waypoint/components/PencilInFlow';
 import PencilledStop from '@apps/waypoint/components/PencilledStop';
-import { buildPlaceholderEvent, formatPencilledIn } from '@apps/waypoint/utils/placeholders';
+import { buildPlaceholderEvent, formatPencilledIn, isStillPencilledIn } from '@apps/waypoint/utils/placeholders';
 import SectionHeader from '@/components/SectionHeader';
 import TimelineViewOptions from '@apps/waypoint/components/TimelineViewOptions';
 import WeatherAttribution from '@apps/waypoint/components/WeatherAttribution';
@@ -60,7 +60,7 @@ import {
   updateEventNotes,
 } from '@apps/waypoint/store/actions/eventActions';
 import { useMediaQuery } from '@/hooks/useMediaQuery';
-import { useAppDispatch, useAppSelector } from '@/store';
+import { useAppDispatch, useAppSelector, type RootState } from '@/store';
 import { useLocalStoragePreference } from '@/hooks/useLocalStoragePreference';
 import { useNow } from '@/hooks/useNow';
 import { useTripWeather } from '@apps/waypoint/hooks/useTripWeather';
@@ -126,6 +126,7 @@ export function TimelineSection({
   onCopyTimeline,
 }: TimelineSectionProps) {
   const dispatch = useAppDispatch();
+  const store = useStore<RootState>();
   const { addToast } = useToast();
   const { confirm } = useActionModal();
   const dayCount = getDayCount(trip.startDate, trip.endDate);
@@ -200,7 +201,7 @@ export function TimelineSection({
   const canPencilIn = isEasierPlanning && canAddOwnEvents && isRelativeTrip(trip);
   const [isPencilOpen, setIsPencilOpen] = useState(false);
   const [findingId, setFindingId] = useState<string | null>(null);
-  const findingEvent = findingId === null ? null : (events.find((event) => event.id === findingId && event.isPlaceholder === true) ?? null);
+  const findingEvent = findingId === null ? null : (events.find((event) => event.id === findingId) ?? null);
 
   const attendanceFilteredEvents = events
     .filter((event) => showArchived || !event.isArchived)
@@ -222,6 +223,7 @@ export function TimelineSection({
   const [stackingEvent, setStackingEvent] = useState<TimelineEvent | undefined>();
   const [isStackHeaderOrigin, setIsStackHeaderOrigin] = useState(false);
   const stackSuccessRef = useRef<(() => void) | undefined>(undefined);
+  const pencillingRef = useRef(new Set<string>());
   const [isStackSubmitting, setIsStackSubmitting] = useState(false);
 
   const saveStack = async (targets: TimelineEvent[], stackName: string | null) => {
@@ -386,6 +388,9 @@ export function TimelineSection({
     );
 
   const pencilInMeal = async (day: number, meal: MealType) => {
+    const key = `${day}-${meal}`;
+    if (pencillingRef.current.has(key)) return;
+    pencillingRef.current.add(key);
     try {
       const event = await dispatch(
         createEvent({
@@ -412,16 +417,23 @@ export function TimelineSection({
         duration: UNDO_WINDOW_MS,
         action: {
           label: 'Undo',
-          onClick: () =>
+          onClick: () => {
+            if (!isStillPencilledIn(store.getState(), trip.id, event.id)) {
+              addToast({ title: 'Already decided, so it stays', description: 'Someone picked the place in the meantime.' });
+              return;
+            }
             void dispatch(deleteEvent({ uid: currentUserId, trip, eventId: event.id }))
               .unwrap()
               .catch((error: unknown) =>
                 addToast({ title: 'Unable to undo that', description: getErrorMessage(error, 'Someone may have changed it already.'), type: 'error' }),
-              ),
+              );
+          },
         },
       });
     } catch (error) {
       addToast({ title: 'Unable to pencil that in', description: getErrorMessage(error, 'Please try again.'), type: 'error' });
+    } finally {
+      pencillingRef.current.delete(key);
     }
   };
 
@@ -861,12 +873,13 @@ export function TimelineSection({
           currentUserId={currentUserId}
           dayCount={dayCount}
           firstDayIndex={getLiveDayIndex(weather.todayIndex, dayCount) ?? 0}
-          defaultDayIndex={selectedDayIndex ?? getLiveDayIndex(weather.todayIndex, dayCount) ?? 0}
+          defaultDayIndex={Math.max(selectedDayIndex ?? 0, getLiveDayIndex(weather.todayIndex, dayCount) ?? 0)}
           canAddForEveryone={canAddEvents}
         />
       )}
       {isEasierPlanning && (
         <FindPlaceSheet
+          key={findingId ?? 'none'}
           event={findingEvent}
           onClose={() => setFindingId(null)}
           trip={trip}

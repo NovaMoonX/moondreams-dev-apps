@@ -1167,7 +1167,9 @@ service cloud.firestore {
           && (resource.data.get('convertedToEntityId', null) == null
             || !exists(/databases/$(database)/documents/apps/waypoint/trips/$(tripId)/events/$(resource.data.convertedToEntityId)))
           && get(/databases/$(database)/documents/apps/waypoint/trips/$(tripId)/events/$(request.resource.data.convertedToEntityId)).data.get('isPlaceholder', null) == true
-          && getAfter(/databases/$(database)/documents/apps/waypoint/trips/$(tripId)/events/$(request.resource.data.convertedToEntityId)).data.get('isPlaceholder', null) == false)
+          && getAfter(/databases/$(database)/documents/apps/waypoint/trips/$(tripId)/events/$(request.resource.data.convertedToEntityId)).data.get('isPlaceholder', null) == false
+          && (canEditTripPlan(tripId)
+            || getAfter(/databases/$(database)/documents/apps/waypoint/trips/$(tripId)/events/$(request.resource.data.convertedToEntityId)).data.createdBy == request.auth.uid))
         || (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['convertedToEntityId'])
           && isTripMemberOf(tripId)
           && resource.data.get('convertedToEntityId', null) is string
