@@ -155,7 +155,7 @@ function FillDaySheet({
               isGrouped
               icon={<CircleDashed className='size-4' aria-hidden='true' />}
               label='Pencil something in'
-              subtitle='A time now, the place later, like dinner or a morning hike'
+              subtitle='A time now, the place later'
               hasChevron
               onClick={() => onPencilIn(dayIndex)}
             />
@@ -165,7 +165,7 @@ function FillDaySheet({
             isDisabled={isKeeping}
             icon={<Armchair className='size-4' aria-hidden='true' />}
             label={isKeeping ? `Keeping ${weekday} free…` : 'Keep it free'}
-            subtitle={`Marks ${weekday} as free time, so nobody fills it`}
+            subtitle={`Marks ${weekday} as free time`}
             onClick={() => void keepFree()}
           />
         </ActionGroup>

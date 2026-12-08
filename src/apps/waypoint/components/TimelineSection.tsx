@@ -641,7 +641,6 @@ export function TimelineSection({
       <EmptyDayRow
         key={`empty-${day}`}
         title={title}
-        hasQuickAdd={canPencilIn}
         onOpen={canAddEvents ? () => setFillDay(day) : undefined}
       />
     );
