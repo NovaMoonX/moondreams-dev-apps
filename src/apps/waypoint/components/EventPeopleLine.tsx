@@ -1,4 +1,5 @@
 import { Button } from '@moondreamsdev/dreamer-ui/components';
+import { Undo2 } from 'lucide-react';
 
 import { useUserInfo } from '@/hooks/useUserInfo';
 import AvatarStack from '@/ui/AvatarStack';
@@ -45,7 +46,7 @@ function EventPeopleLine({ trip, event, currentUserId, isDetailed, justSet = nul
   const names = ordered.map((uid) =>
     uid === currentUserId ? 'you' : users[uid]?.displayName?.trim().split(/\s+/)[0] || 'a trip member',
   );
-  const words = justSet ? (justSet.isIn ? 'You’re in' : 'You’re out') : describePeople(names, isDetailed);
+  const words = describePeople(names, isDetailed);
 
   if (people.length === 0 && !justSet) {
     return null;
@@ -56,23 +57,20 @@ function EventPeopleLine({ trip, event, currentUserId, isDetailed, justSet = nul
       {people.length > 0 && <AvatarStack people={people} size='xs' direction='horizontal' max={MAX_VISIBLE_AVATARS} />}
       {words && <span className='text-muted-foreground min-w-0 truncate text-sm'>{words}</span>}
       {justSet && (
-        <span className='flex shrink-0 items-center gap-2'>
-          <span className='text-muted-foreground text-sm' aria-hidden='true'>
-            ·
-          </span>
-          <Button
-            type='button'
-            variant='link'
-            size='sm'
-            className='relative h-auto p-0 text-sm after:absolute after:-inset-x-2 after:-inset-y-3'
-            onClick={(clickEvent) => {
-              clickEvent.stopPropagation();
-              justSet.onUndo();
-            }}
-          >
-            Undo
-          </Button>
-        </span>
+        <Button
+          type='button'
+          variant='secondary'
+          size='sm'
+          className='relative shrink-0 gap-1 rounded-full !px-2.5 !py-1 text-xs after:absolute after:-inset-y-1.5 after:inset-x-0'
+          aria-label={justSet.isIn ? 'Undo I’m in' : 'Undo I’m out'}
+          onClick={(clickEvent) => {
+            clickEvent.stopPropagation();
+            justSet.onUndo();
+          }}
+        >
+          <Undo2 className='h-3.5 w-3.5' />
+          Undo
+        </Button>
       )}
     </div>
   );

@@ -1551,9 +1551,11 @@ function EventFormModal({
               onChange={(assignedMemberIds) => updateDraft({ assignedMemberIds })}
             />
           )}
-          <p className='text-muted-foreground text-xs'>
-            Your Overview shows only the events you&apos;re part of.
-          </p>
+          {!isJustMine && (
+            <p className='text-muted-foreground text-xs'>
+              Your Overview shows only the events you&apos;re part of.
+            </p>
+          )}
         </div>
         <SectionDivider label='More details' />
         {draft.hasTitle && (

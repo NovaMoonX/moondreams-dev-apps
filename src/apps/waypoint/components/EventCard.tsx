@@ -3,7 +3,7 @@ import { useState, type KeyboardEvent, type ReactNode } from 'react';
 import { Badge, Button, Modal } from '@moondreamsdev/dreamer-ui/components';
 import { useToast } from '@moondreamsdev/dreamer-ui/hooks';
 import { join } from '@moondreamsdev/dreamer-ui/utils';
-import { Archive, ArchiveRestore, DoorOpen, Layers } from 'lucide-react';
+import { Archive, ArchiveRestore, DoorOpen, Layers, UserMinus, UserPlus } from 'lucide-react';
 
 import ChangeBadge from '@apps/waypoint/components/ChangeBadge';
 import EventAttendeeAvatars from '@apps/waypoint/components/EventAttendeeAvatars';
@@ -311,7 +311,7 @@ export function EventCard({
     }
   };
   const joinAction = canJoinOrLeave || justSet !== null
-    ? { label: isIn ? 'I’m out' : 'I’m in', onClick: () => void setAttendance(!isIn) }
+    ? { label: isIn ? 'I’m out' : 'I’m in', isIn, onClick: () => void setAttendance(!isIn) }
     : null;
   const getPeopleLine = (isDetailed: boolean) => (
     <EventPeopleLine
@@ -394,6 +394,7 @@ export function EventCard({
       )}
       {joinAction && (
         <Button type='button' size='sm' variant='secondary' onClick={joinAction.onClick}>
+          {joinAction.isIn ? <UserMinus className='h-4 w-4' /> : <UserPlus className='h-4 w-4' />}
           {joinAction.label}
         </Button>
       )}
@@ -490,7 +491,8 @@ export function EventCard({
                   </Button>
                 )}
                 {joinAction && (
-                  <Button type='button' size='sm' variant='secondary' onClick={joinAction.onClick}>
+                  <Button type='button' size='sm' variant='secondary' className='ml-2' onClick={joinAction.onClick}>
+                    {joinAction.isIn ? <UserMinus className='h-4 w-4' /> : <UserPlus className='h-4 w-4' />}
                     {joinAction.label}
                   </Button>
                 )}
