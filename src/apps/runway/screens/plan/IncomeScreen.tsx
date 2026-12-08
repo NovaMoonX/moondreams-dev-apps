@@ -164,7 +164,11 @@ function PayLineRow({ itemId, payLine, planStance, today }: PayLineRowProps) {
           startsAtStep={request?.step ?? undefined}
           presetEventId={request?.eventId ?? undefined}
           today={today}
-          figureLabel='Each pay'
+          figureLabel={
+            payLine.schedule.kind === 'once'
+              ? ITEM_SHEET_R2_WORDS.oncePay
+              : 'Each pay'
+          }
           figure={amount}
           fact={[timing, describeEnding(payLine)].filter(Boolean).join(' · ')}
           help={describeRange(
