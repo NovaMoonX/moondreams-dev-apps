@@ -47,7 +47,6 @@ interface ChecklistFormData {
 export interface ChecklistPrefill {
   category: ChecklistCategory;
   completeByDayIndex: number | null;
-  /** A saved label to start on, with `category` 'OTHER'. */
   savedLabel?: string;
 }
 
@@ -99,7 +98,6 @@ interface ChecklistItemFormModalProps {
   onClose: () => void;
   addSeveral?: AddSeveral;
   footerExtra?: ReactNode;
-  /** The trip's saved labels, offered as pills beside the categories. */
   savedLabels?: string[];
 }
 

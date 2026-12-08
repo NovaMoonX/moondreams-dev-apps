@@ -19,7 +19,6 @@ interface ChecklistLabelSheetProps {
   tripId: string;
   label: string | null;
   savedLabels: string[];
-  /** Shared to-dos carrying the label; a label is removed only once none do. */
   sharedCount: number;
   onClose: () => void;
   onRenamed: (to: string) => void;
