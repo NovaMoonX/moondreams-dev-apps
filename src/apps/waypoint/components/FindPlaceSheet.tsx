@@ -20,18 +20,29 @@ import { useAppDispatch, type RootState } from '@/store';
 import { getDayDateLabel } from '@/utils/dateRangeUtils';
 import { getErrorMessage } from '@/utils/errorUtils';
 import { formatClockTime } from '@/utils/formatUtils';
-import { TIME_BLOCK_LABELS } from '@apps/waypoint/constants';
-import { updateEvent } from '@apps/waypoint/store/actions/eventActions';
+import { DEFAULT_REMINDER_MINUTES_BEFORE, EVENT_LINK_KINDS_BY_TYPE, TIME_BLOCK_LABELS } from '@apps/waypoint/constants';
+import { createEvent, deleteEvent, updateEvent, type EventFields } from '@apps/waypoint/store/actions/eventActions';
+import { convertIdeaToEvent } from '@apps/waypoint/store/actions/ideaActions';
 import { selectLiveItineraryIds, selectSortedIdeas } from '@apps/waypoint/store/selectors';
 import type { MealType, TimeBlock, TimelineEvent, TripIdea, TripSpace } from '@apps/waypoint/types';
 import { offerIdeasForDay } from '@apps/waypoint/utils/ideaOffers';
 import { getMemberFirstName } from '@apps/waypoint/utils/memberNames';
-import { getEventSortTime } from '@apps/waypoint/utils/tripTime';
+import { buildEventTimeFields, getEventSortTime } from '@apps/waypoint/utils/tripTime';
 
 type View = 'main' | 'search' | 'ideas';
 
+/** A new stop for the rest of today, found near a point, rather than a pencilled-in one being decided. */
+export interface NearbyRequest {
+  dayIndex: number;
+  startTime: string;
+  bias: { lat: number; lng: number } | null;
+  biasLabel: string | null;
+}
+
 interface FindPlaceSheetProps {
   event: TimelineEvent | null;
+  /** Runs the sheet with no event: ideas first, then a place search near the point, and a pick adds a new stop at `startTime`. */
+  nearby?: NearbyRequest | null;
   onClose: () => void;
   trip: TripSpace;
   events: TimelineEvent[];
@@ -76,7 +87,7 @@ const getStopBefore = (trip: TripSpace, events: TimelineEvent[], event: Timeline
 };
 
 /** Decides a pencilled-in spot in place: a searched place or one of the trip's ideas, keeping the stop's id, day and time. */
-function FindPlaceSheet({ event, onClose, trip, events, currentUserId, canChange, onEdit }: FindPlaceSheetProps) {
+function PlaceholderSheet({ event, onClose, trip, events, currentUserId, canChange, onEdit }: FindPlaceSheetProps) {
   const dispatch = useAppDispatch();
   const store = useStore<RootState>();
   const queryClient = useQueryClient();
@@ -305,6 +316,203 @@ function FindPlaceSheet({ event, onClose, trip, events, currentUserId, canChange
         {view === 'search' ? renderSearch() : view === 'ideas' ? renderIdeas() : renderMain()}
       </div>
     </DetailSheet>
+  );
+}
+
+const getNearbyMeal = (startTime: string): MealType => {
+  const hour = Number(startTime.slice(0, 2));
+  return hour < 11 ? 'BREAKFAST' : hour < 16 ? 'LUNCH' : 'DINNER';
+};
+
+const buildNearbyEvent = (
+  trip: TripSpace,
+  { dayIndex, startTime }: NearbyRequest,
+  { name, place, idea }: Choice,
+): EventFields => {
+  const time = buildEventTimeFields(trip, {
+    dayIndex,
+    endDayIndex: dayIndex,
+    startTime,
+    partOfDay: null,
+    endTime: null,
+    timezone: null,
+    endTimezone: null,
+  });
+  if (time === null) throw new Error("That time doesn't fit the trip.");
+  const isFood = idea?.ideaType === 'RESTAURANT';
+  const eventType = isFood ? 'DINING' : 'ACTIVITY';
+  const linkUrl = idea?.linkUrl ?? null;
+  return {
+    ...time,
+    isPlaceholder: false,
+    placeholderArea: null,
+    eventType,
+    customTypeLabel: null,
+    title: name,
+    locationName: place?.name ?? null,
+    address: place?.address ?? null,
+    latitude: place?.latitude ?? null,
+    longitude: place?.longitude ?? null,
+    eventDetails: isFood ? { mealType: getNearbyMeal(startTime), cuisines: [] } : { settings: [] },
+    notes: null,
+    attendeeTargetType: 'EVERYONE_INCLUDING_FUTURE',
+    assignedMemberIds: [],
+    venueOpenTime: null,
+    venueCloseTime: null,
+    arriveByTime: null,
+    arriveByNote: null,
+    changeHistory: [],
+    place: place?.place ?? null,
+    linkUrl,
+    linkPreview: null,
+    linkKind: linkUrl ? (EVENT_LINK_KINDS_BY_TYPE[eventType][0] ?? null) : null,
+    groupLabel: null,
+    stackLabel: null,
+    reminderMinutesBefore: DEFAULT_REMINDER_MINUTES_BEFORE,
+    reminderEnabled: true,
+    reminderId: null,
+    isArchived: false,
+    archivedBy: null,
+    archivedAt: null,
+    seenBy: {},
+    historyBatchId: null,
+    historyBatchKind: null,
+    historyRelatedId: null,
+  };
+};
+
+/** Adds a new stop to the rest of today from the trip's ideas or a place search near a point. */
+function NearbySheet({
+  nearby,
+  onClose,
+  trip,
+  currentUserId,
+}: {
+  nearby: NearbyRequest;
+  onClose: () => void;
+  trip: TripSpace;
+  currentUserId: string;
+}) {
+  const dispatch = useAppDispatch();
+  const queryClient = useQueryClient();
+  const { addToast } = useToast();
+  const [view, setView] = useState<'main' | 'search'>('main');
+  const [query, setQuery] = useState('');
+  const [busyId, setBusyId] = useState<string | null>(null);
+  const ideas = useSelector((state: RootState) => selectSortedIdeas(state, trip.id));
+  const liveIds = useSelector((state: RootState) => selectLiveItineraryIds(state, trip.id));
+  const bias: PlaceSelectionBias | undefined = nearby.bias
+    ? { latitude: nearby.bias.lat, longitude: nearby.bias.lng }
+    : trip.city
+      ? { latitude: trip.city.latitude, longitude: trip.city.longitude }
+      : undefined;
+  const slot = { dayIndex: nearby.dayIndex, partOfDay: null };
+  const offered = [
+    ...offerIdeasForDay(ideas, liveIds, { ...slot, ideaType: 'RESTAURANT' }),
+    ...offerIdeasForDay(ideas, liveIds, { ...slot, ideaType: 'ACTIVITY' }),
+  ];
+  const label = nearby.biasLabel ? `Search near ${nearby.biasLabel}` : 'Search for a place';
+
+  const undo = (eventId: string) =>
+    void dispatch(deleteEvent({ uid: currentUserId, trip, eventId }))
+      .unwrap()
+      .catch((error: unknown) =>
+        addToast({
+          title: 'Unable to undo that',
+          description: getErrorMessage(error, 'Someone may have changed it already.'),
+          type: 'error',
+        }),
+      );
+
+  const run = async (key: string, getChoice: () => Promise<Choice>) => {
+    if (busyId !== null) return;
+    setBusyId(key);
+    try {
+      const choice = await getChoice();
+      const event = buildNearbyEvent(trip, nearby, choice);
+      const saved = choice.idea
+        ? await dispatch(convertIdeaToEvent({ uid: currentUserId, trip, idea: choice.idea, event })).unwrap()
+        : await dispatch(createEvent({ uid: currentUserId, trip, event })).unwrap();
+      onClose();
+      addToast({
+        title: `Added ${saved.title} at ${formatClockTime(nearby.startTime)}`,
+        type: 'success',
+        duration: UNDO_WINDOW_MS,
+        action: { label: 'Undo', onClick: () => undo(saved.id) },
+      });
+    } catch (error) {
+      addToast({ title: "Couldn't add that", description: getErrorMessage(error, 'Please try again.'), type: 'error' });
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const pickIdea = (idea: TripIdea) =>
+    void run(idea.id, async () => {
+      const place = await findTopPlace(queryClient, idea.title, bias).catch(() => null);
+      return { name: idea.title, place, idea };
+    });
+
+  return (
+    <DetailSheet isOpen onClose={onClose} title='Find something nearby' viewKey={view}>
+      <div className='space-y-4'>
+        <p className='text-muted-foreground -mt-2 text-sm'>{`Today · ${formatClockTime(nearby.startTime)}`}</p>
+        {view === 'search' ? (
+          <div className='space-y-4'>
+            <BackLink onBack={() => setView('main')} />
+            <PlaceAutocompleteInput
+              label={label}
+              placeholder='A name or address'
+              value={query}
+              onChange={setQuery}
+              bias={bias}
+              onSelect={(place) => void run('search', async () => ({ name: place.name, place, idea: null }))}
+            />
+          </div>
+        ) : (
+          <>
+            {offered.length > 0 && (
+              <ActionGroup caption='From your ideas'>
+                {offered.map((idea) => (
+                  <ActionRow
+                    key={idea.id}
+                    isGrouped
+                    isDisabled={busyId !== null}
+                    icon={<Lightbulb className='size-4' aria-hidden='true' />}
+                    label={busyId === idea.id ? `Adding ${idea.title}…` : idea.title}
+                    subtitle={
+                      idea.voterUids.length > 0
+                        ? `${idea.voterUids.length} ${idea.voterUids.length === 1 ? 'vote' : 'votes'}`
+                        : undefined
+                    }
+                    onClick={() => pickIdea(idea)}
+                  />
+                ))}
+              </ActionGroup>
+            )}
+            <ActionRow
+              icon={<Search className='size-4' aria-hidden='true' />}
+              label={label}
+              hasChevron
+              onClick={() => setView('search')}
+            />
+          </>
+        )}
+      </div>
+    </DetailSheet>
+  );
+}
+
+function FindPlaceSheet(props: FindPlaceSheetProps) {
+  return props.nearby ? (
+    <NearbySheet
+      nearby={props.nearby}
+      onClose={props.onClose}
+      trip={props.trip}
+      currentUserId={props.currentUserId}
+    />
+  ) : (
+    <PlaceholderSheet {...props} />
   );
 }
 

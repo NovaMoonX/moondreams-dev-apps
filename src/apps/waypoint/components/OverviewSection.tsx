@@ -2,7 +2,8 @@ import { Fragment, useState, type KeyboardEvent } from 'react';
 
 import { Button } from '@moondreamsdev/dreamer-ui/components';
 import { join } from '@moondreamsdev/dreamer-ui/utils';
-import { Car, KeyRound, LogIn } from 'lucide-react';
+import { useToast } from '@moondreamsdev/dreamer-ui/hooks';
+import { Car, KeyRound, LogIn, Route } from 'lucide-react';
 
 import { useAppDispatch, useAppSelector } from '@/store';
 import { useIsGateOpen } from '@/hooks/useFeatureGates';
@@ -14,6 +15,8 @@ import { formatClockTime, formatCountdown } from '@/utils/formatUtils';
 import { getDayCount, getLocalDayIndex } from '@/utils/dateRangeUtils';
 import { isSameLocalCalendarDay } from '@/utils/dateInputUtils';
 import { getDisplayImage } from '@/utils/enrichmentUtils';
+import { UNDO_WINDOW_MS } from '@/lib/undo';
+import { getErrorMessage } from '@/utils/errorUtils';
 import { formatTimezoneAbbreviation, formatTimezoneLabel } from '@/utils/timezoneUtils';
 
 import DayWeather from '@apps/waypoint/components/DayWeather';
@@ -37,7 +40,9 @@ import { useRentalEditor } from '@apps/waypoint/hooks/useRentalEditor';
 import { useStayEditor } from '@apps/waypoint/hooks/useStayEditor';
 import { useTripWeather } from '@apps/waypoint/hooks/useTripWeather';
 import { useHeadsUp } from '@apps/waypoint/hooks/useHeadsUp';
-import { markEventSeen } from '@apps/waypoint/store/actions/eventActions';
+import ReplanToday from '@apps/waypoint/components/ReplanToday';
+import { getRemainingToday } from '@apps/waypoint/utils/remainingToday';
+import { markEventSeen, setEventArchived } from '@apps/waypoint/store/actions/eventActions';
 import {
   getTripStatus,
   selectActiveEvent,
@@ -47,7 +52,7 @@ import {
   selectUpNextEvent,
 } from '@apps/waypoint/store/selectors';
 import type { Rental, Stay, TimelineEvent, TripSpace } from '@apps/waypoint/types';
-import { canEditExistingItem } from '@apps/waypoint/utils/roleGuards';
+import { canEditExistingItem, isTripAdmin } from '@apps/waypoint/utils/roleGuards';
 import {
   getEventTime,
   getRentalTime,
@@ -127,6 +132,8 @@ function OverviewSection({ trip, currentUserId, onViewDay, onOpenToDo }: Overvie
   const [weatherFocusAt, setWeatherFocusAt] = useState<number | null>(null);
   const isSmallScreen = useMediaQuery().isBelow('sm');
   const isEasierPlanning = useIsGateOpen('waypoint', 'easier-planning');
+  const { addToast } = useToast();
+  const [isReplanOpen, setIsReplanOpen] = useState(false);
   const headsUp = useHeadsUp(trip, currentUserId, now, weather, isEasierPlanning);
 
   if (!isLive) {
@@ -165,6 +172,36 @@ function OverviewSection({ trip, currentUserId, onViewDay, onOpenToDo }: Overvie
   const openEventDrawer = (event: TimelineEvent) => {
     setDetail({ type: 'event', event });
     void dispatch(markEventSeen({ uid: currentUserId, trip, eventId: event.id }));
+  };
+
+  const canReplan =
+    isEasierPlanning && isTripAdmin(trip, currentUserId) && getRemainingToday(trip, events, now).length > 0;
+
+  const archiveFromReplan = (event: TimelineEvent) => {
+    const setArchived = (isArchived: boolean) =>
+      dispatch(setEventArchived({ uid: currentUserId, trip, event, isArchived })).unwrap();
+    setArchived(true)
+      .then(() =>
+        addToast({
+          title: `Archived ${event.title}`,
+          type: 'success',
+          duration: UNDO_WINDOW_MS,
+          action: {
+            label: 'Undo',
+            onClick: () =>
+              void setArchived(false).catch((error: unknown) =>
+                addToast({
+                  title: 'Unable to undo that',
+                  description: getErrorMessage(error, 'Someone may have changed it already.'),
+                  type: 'error',
+                }),
+              ),
+          },
+        }),
+      )
+      .catch((error: unknown) =>
+        addToast({ title: "Couldn't archive that", description: getErrorMessage(error, 'Please try again.'), type: 'error' }),
+      );
   };
 
   const openStayDrawer = (stay: Stay) => {
@@ -296,6 +333,21 @@ function OverviewSection({ trip, currentUserId, onViewDay, onOpenToDo }: Overvie
             title={isEasierPlanning ? 'Rest of today' : 'Today'}
             dayIndex={todayIndex}
             now={now}
+            headerAction={
+              canReplan ? (
+                <Button
+                  type='button'
+                  variant='tertiary'
+                  size='sm'
+                  className="relative -my-1 before:absolute before:inset-x-0 before:-inset-y-1.5 before:content-['']"
+                  onClick={() => setIsReplanOpen(true)}
+                >
+                  <Route className='h-3.5 w-3.5' aria-hidden='true' />
+                  <span className='min-[360px]:hidden'>Replan today</span>
+                  <span className='max-[359px]:hidden'>Replan the rest of today</span>
+                </Button>
+              ) : null
+            }
             onOpenEvent={openEventDrawer}
             logistics={isLogisticsInAgenda ? todayLogistics : []}
             onOpenLogistics={openLogistics}
@@ -429,6 +481,19 @@ function OverviewSection({ trip, currentUserId, onViewDay, onOpenToDo }: Overvie
             onSaveNotes={async () => {}}
           />
         </PlaceDetailsDrawer>
+      )}
+      {isReplanOpen && canReplan && (
+        <ReplanToday
+          trip={trip}
+          events={events}
+          currentUserId={currentUserId}
+          now={now}
+          onClose={() => setIsReplanOpen(false)}
+          onChangeTime={eventEditor.openChangeTime}
+          onMoveToDay={openEventDrawer}
+          onArchive={archiveFromReplan}
+          onOpenEvent={openEventDrawer}
+        />
       )}
       {canEdit && (
         <>
