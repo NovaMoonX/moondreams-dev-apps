@@ -10,6 +10,7 @@ import {
   getEventGoalCover,
   selectAllHorizonItems,
   selectBillPayments,
+  selectDayPairings,
   selectBills,
   selectComingDays,
   selectCostPaid,
@@ -39,6 +40,7 @@ export const selectGoalCovers = createSelector(
     selectBalances,
     selectComingDays,
     selectStance,
+    selectDayPairings,
     (state: RootState) => state.runway.items,
     (state: RootState) => state.runway.versions,
     selectOn,
@@ -48,6 +50,7 @@ export const selectGoalCovers = createSelector(
     balances,
     comingDays,
     stance,
+    dayPairings,
     items,
     versions,
     today,
@@ -62,6 +65,7 @@ export const selectGoalCovers = createSelector(
           comingDays,
           balances.assignedByItem,
           stance,
+          dayPairings,
         );
         return cover === null ? [] : [[item.id, cover]];
       }),
