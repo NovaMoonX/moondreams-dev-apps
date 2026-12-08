@@ -1,7 +1,6 @@
 import { useState } from 'react';
 
 import { Button } from '@moondreamsdev/dreamer-ui/components';
-import { useToast } from '@moondreamsdev/dreamer-ui/hooks';
 import { join } from '@moondreamsdev/dreamer-ui/utils';
 import {
   ChevronRight,
@@ -10,6 +9,7 @@ import {
   PlaneLanding,
 } from 'lucide-react';
 
+import DebugDetails from '@/components/DebugDetails';
 import { useLocalStoragePreference } from '@/hooks/useLocalStoragePreference';
 import { useUserInfo } from '@/hooks/useUserInfo';
 import { getErrorMessage } from '@/utils/errorUtils';
@@ -31,6 +31,7 @@ interface WelcomeBlockProps {
   currentUserId: string;
   steps: WelcomeStep[];
   doneCount: number;
+  isAllDone: boolean;
   onClose: () => Promise<unknown>;
   onStart: (key: WelcomeStepKey) => void;
 }
@@ -40,15 +41,16 @@ function WelcomeBlock({
   currentUserId,
   steps,
   doneCount,
+  isAllDone,
   onClose,
   onStart,
 }: WelcomeBlockProps) {
-  const { addToast } = useToast();
   const [wasFolded, setWasFolded] = useLocalStoragePreference(
     `waypoint:welcomeFolded:${tripId}:${currentUserId}`,
     false,
   );
   const [isFolded, setIsFolded] = useState(false);
+  const [closeError, setCloseError] = useState<unknown>(null);
   const displayName = useUserInfo([currentUserId])?.map[currentUserId]
     ?.displayName;
   const firstName = getMemberFirstName(displayName, '');
@@ -56,7 +58,8 @@ function WelcomeBlock({
   const progress = `${doneCount} of ${steps.length}`;
   const tint = join(
     'bg-secondary text-secondary-foreground w-full rounded-[20px]',
-    'shadow-[0_8px_28px_-12px_rgb(15_23_42/0.25)] dark:border dark:shadow-none',
+    'shadow-[0_8px_28px_-12px_rgb(15_23_42/0.25)]',
+    'dark:border-secondary-foreground/20 dark:border dark:shadow-none',
   );
 
   const handleNotNow = () => {
@@ -65,13 +68,10 @@ function WelcomeBlock({
       setIsFolded(true);
       return;
     }
-    onClose().catch((error) => {
+    setCloseError(null);
+    onClose().catch((error: unknown) => {
       console.error('Unable to put the welcome card away', error);
-      addToast({
-        title: 'Unable to put this away',
-        description: getErrorMessage(error, 'Please try again.'),
-        type: 'error',
-      });
+      setCloseError(error);
     });
   };
 
@@ -102,13 +102,16 @@ function WelcomeBlock({
         </span>
       </div>
       <h2 className='mt-2 text-[22px] leading-7 font-semibold'>
-        {TITLE_WORDS[steps.length]}
+        {isAllDone ? 'You’re all set · thanks' : TITLE_WORDS[steps.length]}
       </h2>
       <ul className='mt-3 space-y-3'>
         {steps.map((step) => {
           const Icon = STEP_ICONS[step.key];
           return (
-            <li key={step.key} className='flex items-start gap-3'>
+            <li
+              key={step.key}
+              className='grid grid-cols-[40px_minmax(0,1fr)] items-start gap-x-3'
+            >
               <span
                 className={join(
                   'flex h-10 w-10 shrink-0 items-center justify-center rounded-full',
@@ -122,7 +125,7 @@ function WelcomeBlock({
                   <Icon className='h-5 w-5' />
                 )}
               </span>
-              <div className='min-w-0 flex-1'>
+              <div>
                 <p
                   className={join(
                     'text-base leading-[22px] font-medium',
@@ -139,35 +142,46 @@ function WelcomeBlock({
                 >
                   {step.meta}
                 </p>
-                {!step.isDone && (
-                  <Button
-                    type='button'
-                    size='md'
-                    variant={
-                      step.key === firstOpenKey ? 'primary' : 'secondary'
-                    }
-                    className='mt-3 whitespace-nowrap max-[360px]:-ml-13'
-                    onClick={() => onStart(step.key)}
-                  >
-                    {step.buttonLabel}
-                  </Button>
-                )}
               </div>
+              {!step.isDone && (
+                // Below 360px the longest label is wider than the words' column, so it takes the full row.
+                <Button
+                  type='button'
+                  size='md'
+                  variant={step.key === firstOpenKey ? 'primary' : 'outline'}
+                  className='col-start-2 mt-3 h-10 justify-self-start whitespace-nowrap max-[359px]:col-span-2 max-[359px]:col-start-1'
+                  onClick={() => onStart(step.key)}
+                >
+                  {step.buttonLabel}
+                </Button>
+              )}
             </li>
           );
         })}
       </ul>
-      <div className='mt-2 flex justify-end'>
-        <Button
-          type='button'
-          variant='tertiary'
-          size='sm'
-          className='relative h-8 before:absolute before:-inset-x-2 before:-inset-y-1 before:content-[""]'
-          onClick={handleNotNow}
-        >
-          Not now
-        </Button>
-      </div>
+      {closeError !== null && (
+        <div className='mt-3'>
+          <p className='text-destructive text-sm' role='alert'>
+            Couldn’t put this away. Check your connection and try again.
+          </p>
+          <DebugDetails
+            message={getErrorMessage(closeError, String(closeError))}
+          />
+        </div>
+      )}
+      {!isAllDone && (
+        <div className='mt-2 flex justify-end'>
+          <Button
+            type='button'
+            variant='tertiary'
+            size='sm'
+            className='relative h-8 before:absolute before:-inset-2 before:content-[""]'
+            onClick={handleNotNow}
+          >
+            {wasFolded ? 'Don’t show again' : 'Not now'}
+          </Button>
+        </div>
+      )}
     </section>
   );
 }

@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 import { useNow } from '@/hooks/useNow';
 import { useAppDispatch, useAppSelector } from '@/store';
@@ -30,7 +30,7 @@ type TravelAsk = Pick<
 
 function getIdeaMeta(titles: string[]) {
   return titles.length === 0
-    ? 'None yet, be the first'
+    ? 'Anything you’d love to do there'
     : `${titles.length} so far · ${titles.slice(0, IDEA_TITLES_SHOWN).join(', ')}`;
 }
 
@@ -58,6 +58,7 @@ export function useWelcome(
       : null,
   );
   const hasAutoClosed = useRef(false);
+  const [openedAt] = useState(() => Date.now());
 
   const joinedAt = trip.members[currentUserId]?.joinedAt ?? null;
   const isNewMember =
@@ -66,10 +67,13 @@ export function useWelcome(
     now - joinedAt < WELCOME_DAYS * DAY_MS;
   const isBeforeTrip = getLocalDayIndex(trip.startDate, now) < 0;
   const hasIdeaStep = isBeforeTrip && canAddIdea(trip, currentUserId);
+  // Finishing closes it at once, but the thanks stays for the rest of this visit.
+  const isClosedThisVisit =
+    welcomeClosedAt !== null && welcomeClosedAt >= openedAt;
   const isReady =
     isNewMember &&
     arePrefsLoaded &&
-    welcomeClosedAt === null &&
+    (welcomeClosedAt === null || isClosedThisVisit) &&
     (!hasIdeaStep || areIdeasLoaded);
 
   const travelLeg = isBeforeTrip ? 'arrival' : 'departure';
@@ -114,13 +118,18 @@ export function useWelcome(
       ];
   const steps = [...travelStep, ...ideaStep];
   const doneCount = steps.filter((step) => step.isDone).length;
-  const isAllDone = isReady && steps.length > 0 && doneCount === steps.length;
+  const isAllDone = steps.length > 0 && doneCount === steps.length;
 
   const close = () =>
     dispatch(closeWelcome({ uid: currentUserId, tripId: trip.id })).unwrap();
 
   useEffect(() => {
-    if (!isAllDone || hasAutoClosed.current) {
+    if (
+      !isReady ||
+      !isAllDone ||
+      welcomeClosedAt !== null ||
+      hasAutoClosed.current
+    ) {
       return;
     }
     hasAutoClosed.current = true;
@@ -129,9 +138,9 @@ export function useWelcome(
       .catch((error) =>
         console.error('Unable to close the welcome card', error),
       );
-  }, [dispatch, isAllDone, currentUserId, trip.id]);
+  }, [dispatch, isReady, isAllDone, welcomeClosedAt, currentUserId, trip.id]);
 
-  if (!isReady || steps.length === 0 || doneCount === steps.length) {
+  if (!isReady || steps.length === 0 || (isClosedThisVisit && !isAllDone)) {
     return null;
   }
 
@@ -139,6 +148,7 @@ export function useWelcome(
     steps,
     doneCount,
     close,
+    isAllDone,
     isTravelOpen: steps.some((step) => step.key === 'travel' && !step.isDone),
   };
 }

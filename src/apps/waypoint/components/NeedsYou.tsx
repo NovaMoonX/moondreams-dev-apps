@@ -84,9 +84,18 @@ const joinNames = (names: string[]) =>
     : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
 
 const ALBUM_ROW_WORDS: Record<AlbumAsk, { title: string; meta: string }> = {
-  SET_UP: { title: 'Set up a shared album', meta: 'One link for everyone’s photos' },
-  TODAY: { title: 'Add today’s photos', meta: 'To the shared album, while the day is fresh' },
-  AFTER: { title: 'Add your photos', meta: 'Everyone’s trip photos in one place' },
+  SET_UP: {
+    title: 'Set up a shared album',
+    meta: 'One link for everyone’s photos',
+  },
+  TODAY: {
+    title: 'Add today’s photos',
+    meta: 'To the shared album, while the day is fresh',
+  },
+  AFTER: {
+    title: 'Add your photos',
+    meta: 'Everyone’s trip photos in one place',
+  },
 };
 
 interface NeedsYouProps {
@@ -274,7 +283,9 @@ function NeedsYou({
             {' · '}
             <span
               className={join(
-                row.eventTitle === null && due?.isOverdue && 'dark:text-warning text-amber-800',
+                row.eventTitle === null &&
+                  due?.isOverdue &&
+                  'dark:text-warning text-amber-800',
               )}
             >
               {when}
@@ -550,8 +561,11 @@ function NeedsYou({
       currentUserId={currentUserId}
       steps={welcome.steps}
       doneCount={welcome.doneCount}
+      isAllDone={welcome.isAllDone}
       onClose={welcome.close}
-      onStart={(key) => (key === 'travel' ? setIsTravelAskOpen(true) : onAddIdea())}
+      onStart={(key) =>
+        key === 'travel' ? setIsTravelAskOpen(true) : onAddIdea()
+      }
     />
   );
 
