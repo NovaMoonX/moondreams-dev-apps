@@ -28,8 +28,8 @@ function ChooseMarkSheet({ isOpen, onClose, trip, event, currentUserId }: Choose
   const hasPhoto = getEventPhoto(event) !== null;
   const showsPhoto = event.showPhotoOnRoute !== false;
 
-  const write = (markEmoji: string | null, showPhotoOnRoute: boolean | null) =>
-    dispatch(setEventMark({ uid: currentUserId, trip, event, markEmoji, showPhotoOnRoute })).unwrap();
+  const write = (change: { markEmoji: string | null } | { showPhotoOnRoute: boolean | null }) =>
+    dispatch(setEventMark({ uid: currentUserId, trip, event, change })).unwrap();
 
   const showFailure = (error: unknown) => {
     console.error(error);
@@ -37,17 +37,18 @@ function ChooseMarkSheet({ isOpen, onClose, trip, event, currentUserId }: Choose
   };
 
   const choose = (markEmoji: string | null) => {
-    const previous = { markEmoji: event.markEmoji ?? null, showPhotoOnRoute: event.showPhotoOnRoute ?? null };
+    const previousMark = event.markEmoji ?? null;
     onClose();
-    void write(markEmoji, event.showPhotoOnRoute ?? null)
+    void write({ markEmoji })
       .then(() =>
         addToast({
           title: 'Changed the mark',
+          description: hasPhoto && showsPhoto ? 'The photo still shows on the route' : undefined,
           type: 'success',
           duration: UNDO_WINDOW_MS,
           action: {
             label: 'Undo',
-            onClick: () => void write(previous.markEmoji, previous.showPhotoOnRoute).catch(showFailure),
+            onClick: () => void write({ markEmoji: previousMark }).catch(showFailure),
           },
         }),
       )
@@ -57,7 +58,22 @@ function ChooseMarkSheet({ isOpen, onClose, trip, event, currentUserId }: Choose
   return (
     <Drawer isOpen={isOpen} onClose={onClose} title='Choose a mark' showCloseButton>
       <div className='space-y-4'>
-        <p className='text-muted-foreground text-sm'>Shows on the route when there’s no photo</p>
+        {hasPhoto ? (
+          <label className='flex min-h-16 items-center gap-3 px-3'>
+            <EventMark event={{ ...event, showPhotoOnRoute: null }} />
+            <span className='min-w-0 flex-1'>
+              <span className='block font-medium'>Show the photo on the route</span>
+              <span className='text-muted-foreground block text-sm'>Your mark shows when it’s off</span>
+            </span>
+            <AppToggle
+              checked={showsPhoto}
+              onCheckedChange={(checked) => void write({ showPhotoOnRoute: checked }).catch(showFailure)}
+              aria-label='Show the photo on the route'
+            />
+          </label>
+        ) : (
+          <p className='text-muted-foreground text-sm'>Shows on the route and the Overview</p>
+        )}
         <Button
           type='button'
           variant='tertiary'
@@ -78,16 +94,6 @@ function ChooseMarkSheet({ isOpen, onClose, trip, event, currentUserId }: Choose
           initialCategoryId={getMarkCategory(event)}
           onPick={choose}
         />
-        {hasPhoto && (
-          <label className='flex items-center justify-between gap-3'>
-            <span className='font-medium'>Show the photo on the route</span>
-            <AppToggle
-              checked={showsPhoto}
-              onCheckedChange={(checked) => void write(event.markEmoji ?? null, checked).catch(showFailure)}
-              aria-label='Show the photo on the route'
-            />
-          </label>
-        )}
       </div>
     </Drawer>
   );

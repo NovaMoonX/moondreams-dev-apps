@@ -727,8 +727,7 @@ interface SetEventMarkInput {
   uid: string;
   trip: TripSpace;
   event: TimelineEvent;
-  markEmoji: string | null;
-  showPhotoOnRoute: boolean | null;
+  change: { markEmoji: string | null } | { showPhotoOnRoute: boolean | null };
 }
 
 export const setEventMark = createAsyncThunk<
@@ -737,18 +736,19 @@ export const setEventMark = createAsyncThunk<
   { rejectValue: string }
 >(
   'waypoint/events/setMark',
-  async ({ uid, trip, event, markEmoji, showPhotoOnRoute }, { rejectWithValue }) => {
+  async ({ uid, trip, event, change }, { rejectWithValue }) => {
     if (!canChangeEvent(trip, uid, event)) {
       return rejectWithValue('You do not have permission to edit this event.');
     }
-    if (markEmoji !== null && !EVENT_MARK_EMOJI.some(({ emojis }) => (emojis as readonly string[]).includes(markEmoji))) {
+    const isKnownMark = (mark: string) =>
+      mark === event.markEmoji || EVENT_MARK_EMOJI.some(({ emojis }) => (emojis as readonly string[]).includes(mark));
+    if ('markEmoji' in change && change.markEmoji !== null && !isKnownMark(change.markEmoji)) {
       return rejectWithValue('Choose a mark from the list.');
     }
 
     const changes = {
       ...getMissingEventFields(event),
-      markEmoji,
-      showPhotoOnRoute,
+      ...change,
       lastEditedAt: Date.now(),
     };
     await updateDoc(
