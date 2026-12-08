@@ -17,7 +17,7 @@ export const notifyTripAnnouncement = onDocumentCreated(
   { document: 'apps/waypoint/trips/{tripId}/announcements/{announcementId}', region: 'us-central1' },
   async (event) => {
     const announcement = event.data?.data();
-    if (!announcement) {
+    if (!announcement || announcement.sendPush === false) {
       return;
     }
     if (typeof announcement.expiresAt === 'number' && announcement.expiresAt <= Date.now()) {

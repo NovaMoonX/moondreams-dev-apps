@@ -1641,6 +1641,7 @@ export async function seedWaypoint(context: SeedContext): Promise<SeedResult> {
     title: 'Highway 101 closure near Forks',
     body: 'A rockslide has closed 101 north of Forks. Add ~45 minutes and take the detour through Sappho if you are heading to Kalaloch today.',
     expiresAt: activeTripEnd,
+    sendPush: true,
     dismissedBy: {},
     createdBy: alex.uid,
     createdAt: context.now - 3_600_000,
@@ -1653,6 +1654,8 @@ export async function seedWaypoint(context: SeedContext): Promise<SeedResult> {
     title: 'Welcome to the loop!',
     body: "Itinerary's live — check Overview each morning for the day's plan. Ping the group chat if anything needs to shift.",
     expiresAt: null,
+    // Posted before the push choice existed.
+    sendPush: null,
     // Shows the per-member dismiss in action — Taylor has already seen this one.
     dismissedBy: { [taylor.uid]: context.now - 7_200_000 },
     createdBy: alex.uid,
