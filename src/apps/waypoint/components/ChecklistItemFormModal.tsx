@@ -103,6 +103,15 @@ interface ChecklistItemFormModalProps {
 
 const { custom, input } = FormFactories;
 
+const getLabelHint = (typed: string, savedLabels: string[] | undefined) => {
+  if (savedLabels === undefined) return undefined;
+  const match = findSavedLabel(typed, savedLabels);
+  if (match !== null) return `Goes under ${match}, a label this trip already has.`;
+  return savedLabels.length >= CHECKLIST_LABEL_LIMIT
+    ? `This trip already has ${CHECKLIST_LABEL_LIMIT} labels, so this one stays on this to-do and won't get its own pill.`
+    : undefined;
+};
+
 const DAY_MS = 86_400_000;
 
 function getDayIndexFromDate(trip: TripSpace, date: string) {
@@ -365,10 +374,7 @@ export default function ChecklistItemFormModal({
           label: savedLabels === undefined ? 'Custom category label' : 'Name the label',
           placeholder: 'Health & safety',
           variant: 'outline',
-          description:
-            savedLabels !== undefined && savedLabels.length >= CHECKLIST_LABEL_LIMIT
-              ? `This trip already has ${CHECKLIST_LABEL_LIMIT} labels, so this one stays on this to-do and won't get its own pill.`
-              : undefined,
+          description: getLabelHint(formData.customCategoryLabel, savedLabels),
         }),
       );
     }
@@ -484,7 +490,7 @@ export default function ChecklistItemFormModal({
     }
 
     return nextFields;
-  }, [trip, formData.category, formData.dueDate.enabled, audience, keepPrivate, isAudienceAsked, allowPrivate, canShare, item, memberOptions, showNoteField, hasEmoji, addSeveral, pasted, leftOutCount, added, isAdding, handleUndo, labelPick, savedLabels]);
+  }, [trip, formData.category, formData.dueDate.enabled, audience, keepPrivate, isAudienceAsked, allowPrivate, canShare, item, memberOptions, showNoteField, hasEmoji, addSeveral, pasted, leftOutCount, added, isAdding, handleUndo, labelPick, savedLabels, formData.customCategoryLabel]);
 
   const getAssignedUids = (data: ChecklistFormData) => {
     if (isPrivate) return [];
@@ -496,7 +502,7 @@ export default function ChecklistItemFormModal({
     const title = data.title.trim();
     const typedLabel = data.customCategoryLabel.trim();
     const customCategoryLabel =
-      data.category === 'OTHER' ? (labelPick ?? findSavedLabel(typedLabel, savedLabels ?? []) ?? (savedLabels === undefined ? typedLabel : toDisplayCase(typedLabel, { keepAcronyms: true, keepMixedCase: true }))) : null;
+      data.category === 'OTHER' ? (labelPick ?? findSavedLabel(typedLabel, savedLabels ?? []) ?? (savedLabels === undefined || /\p{Lu}/u.test(typedLabel) ? typedLabel : toDisplayCase(typedLabel))) : null;
 
     if ((!title && pasted === null) || (data.category === 'OTHER' && !customCategoryLabel)) {
       setError('Name the to-do, and the label when it has a new one.');
@@ -529,6 +535,9 @@ export default function ChecklistItemFormModal({
           { titles, ids, isPrivate, where: customCategoryLabel ?? CHECKLIST_CATEGORY_LABELS[data.category] },
         ]);
         setPasted(null);
+        if (customCategoryLabel !== null && !isPrivate && savedLabels !== undefined && (savedLabels.includes(customCategoryLabel) || savedLabels.length < CHECKLIST_LABEL_LIMIT)) {
+          setLabelPick(customCategoryLabel);
+        }
         shouldFocusTitle.current = true;
         resetField({ title: '' });
         return;

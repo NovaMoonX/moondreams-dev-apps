@@ -113,7 +113,7 @@ function ChecklistLabelSheet({
         />
         <p className='text-muted-foreground text-sm'>
           {clash === null
-            ? 'A new name reaches every to-do with this label, private ones included.'
+            ? `A new name reaches every to-do with this label, private ones included.${sharedCount > 0 ? ` It's on ${sharedCount === 1 ? '1 to-do' : `${sharedCount} to-dos`}, so it can't be removed yet.` : ''}`
             : `There's already a label called ${clash}.`}
         </p>
         {error !== null && (
