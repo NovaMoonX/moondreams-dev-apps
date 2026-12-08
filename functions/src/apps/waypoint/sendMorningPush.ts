@@ -28,6 +28,7 @@ import {
   type DueLine,
 } from './dueBeforeEventPushes.js';
 import { readLinkedDueEvents } from './sendEveningDuePush.js';
+import { HEADS_UP_EVENT_FIELDS, getMorningWeatherLines, readHeadsUpEvent, toHeadsUpHours } from './morningHeadsUp.js';
 import { getAdminUids, getMemberUids, getToDoLink, getTripLink } from './tripPushes.js';
 
 if (getApps().length === 0) {
@@ -83,6 +84,61 @@ async function fetchFirstDayForecast(trip: DocumentData): Promise<DayForecastRea
   } catch {
     return null;
   }
+}
+
+/** Today's hourly forecast for the trip's city in the trip's zone, one keyless Open-Meteo call; empty when there is no city or the request fails. */
+async function fetchTodayHours(trip: DocumentData, date: string) {
+  const { latitude, longitude } = (trip.city ?? {}) as { latitude?: unknown; longitude?: unknown };
+  if (typeof latitude !== 'number' || typeof longitude !== 'number') {
+    return [];
+  }
+  try {
+    const params = new URLSearchParams({
+      latitude: String(latitude),
+      longitude: String(longitude),
+      hourly: 'temperature_2m,precipitation_probability,weather_code',
+      temperature_unit: 'fahrenheit',
+      timezone: trip.timezone,
+      start_date: date,
+      end_date: date,
+    });
+    const response = await fetch(`${FORECAST_URL}?${params.toString()}`, { signal: AbortSignal.timeout(5000) });
+    if (!response.ok) {
+      return [];
+    }
+    const hourly = ((await response.json()) as { hourly?: Parameters<typeof toHeadsUpHours>[0] }).hourly;
+    return toHeadsUpHours(hourly, trip.timezone);
+  } catch {
+    return [];
+  }
+}
+
+/** Each member's first weather line for today: today's events and one forecast call, only on a trip day with events. */
+async function readWeatherLines(firestore: Firestore, tripId: string, trip: DocumentData, day: { date: string; dayIndex: number }, memberUids: string[], now: number) {
+  const dayCount = Math.round((trip.endDate - trip.startDate) / DAY_MS) + 1;
+  if (day.dayIndex < 0 || day.dayIndex >= dayCount) {
+    return new Map<string, string>();
+  }
+  const snapshot = await firestore
+    .collection(`apps/waypoint/trips/${tripId}/events`)
+    .where('dayIndex', '==', day.dayIndex)
+    .select(...HEADS_UP_EVENT_FIELDS)
+    .limit(60)
+    .get();
+  const events = snapshot.docs.map((event) => readHeadsUpEvent(event.id, event.data())).filter((event) => !event.isArchived);
+  if (events.length === 0) {
+    return new Map<string, string>();
+  }
+  const hours = await fetchTodayHours(trip, day.date);
+  return getMorningWeatherLines({
+    events,
+    hours,
+    trip: { startDate: trip.startDate, timezone: trip.timezone },
+    memberUids,
+    dayIndex: day.dayIndex,
+    dayCount,
+    now,
+  });
 }
 
 /** The title of the trip's earliest timed plan on its first day, for a relative-time trip; null when there is none. */
@@ -233,11 +289,18 @@ async function sendTripMorning(
           day.dayIndex + DUE_BEFORE_EVENT_MORNING_DAYS,
         );
   const closeOutLines = await readCloseOutLines(firestore, tripId, trip, day.date, now, memberUids);
+  const weatherLines = await readWeatherLines(firestore, tripId, trip, day, memberUids, now).catch((error: unknown) => {
+    logger.error('Morning weather line failed', { tripId, error: error instanceof Error ? error.message : String(error) });
+    return new Map<string, string>();
+  });
   const todoRecipients = getMorningRecipients(items, memberUids, day.dayIndex, isGettingReady);
   const recipients = [
     ...todoRecipients,
     ...memberUids
-      .filter((uid) => (closeOutLines.has(uid) || dueLines.has(uid)) && !todoRecipients.some((person) => person.uid === uid))
+      .filter(
+        (uid) =>
+          (closeOutLines.has(uid) || dueLines.has(uid) || weatherLines.has(uid)) && !todoRecipients.some((person) => person.uid === uid),
+      )
       .map((uid) => ({ uid, dueTitles: [], openCount: 0 })),
   ];
   if (recipients.length === 0 || !(await claimMorning(firestore, tripId, day.date))) {
@@ -255,7 +318,10 @@ async function sendTripMorning(
     if (personDue.length === 1) {
       return toAppUrl(getToDoLink(tripId, personDue[0].itemId)) ?? url;
     }
-    return personDue.length > 0 ? url : expensesUrl;
+    if (personDue.length > 0) {
+      return url;
+    }
+    return closeOutLines.has(person.uid) ? expensesUrl : (toAppUrl(getTripLink(tripId)) ?? APP_ORIGIN);
   };
   const results = await Promise.all(
     recipients.map((person) =>
@@ -268,7 +334,9 @@ async function sendTripMorning(
             trip.title,
             ready,
             closeOutLines.get(person.uid) ?? null,
-            getMorningDueLine(dueLines.get(person.uid) ?? [], { startDate: trip.startDate, timezone: trip.timezone }, day.dayIndex),
+            getMorningDueLine(dueLines.get(person.uid) ?? [], { startDate: trip.startDate, timezone: trip.timezone }, day.dayIndex) ??
+              weatherLines.get(person.uid) ??
+              null,
           ),
           url: getUrl(person),
         },
