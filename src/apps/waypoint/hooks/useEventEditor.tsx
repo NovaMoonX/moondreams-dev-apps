@@ -246,7 +246,7 @@ export function useEventEditor(trip: TripSpace, currentUserId: string, events: T
   const editor: ReactNode = (
     <>
       <ChangeTimeSheet
-        key={changingTimeId ?? 'none'}
+        key={`time-${changingTimeId ?? 'none'}`}
         trip={trip}
         currentUserId={currentUserId}
         event={changingTime}
@@ -258,7 +258,7 @@ export function useEventEditor(trip: TripSpace, currentUserId: string, events: T
         }}
       />
       <MoveToDaySheet
-        key={movingIds?.join(',') ?? 'none'}
+        key={`move-${movingIds?.join(',') ?? 'none'}`}
         trip={trip}
         currentUserId={currentUserId}
         events={movingEvents}

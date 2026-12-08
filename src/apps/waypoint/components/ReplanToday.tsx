@@ -166,11 +166,11 @@ function ReplanToday({
               type='button'
               variant='tertiary'
               size='sm'
-              className='relative mr-2 shrink-0 before:absolute before:-inset-x-1 before:-inset-y-2 before:content-[""]'
+              className='relative mr-2 shrink-0 before:absolute before:-inset-2 before:content-[""] max-[399px]:px-2'
               onClick={() => onChangeTime(event)}
             >
               <Clock className='h-3.5 w-3.5' aria-hidden='true' />
-              Change time
+              <span className='max-[399px]:sr-only'>Change time</span>
             </Button>
           )}
         </div>

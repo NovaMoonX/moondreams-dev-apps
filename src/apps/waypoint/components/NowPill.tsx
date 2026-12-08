@@ -183,7 +183,7 @@ function NowPill({ trip, currentUserId }: NowPillProps) {
   const renderSurface = () => {
     if (isPhone) {
       return (
-        <div className='pointer-events-none fixed inset-x-0 bottom-[calc(env(safe-area-inset-bottom)+6.5rem)] z-30 flex justify-center px-4'>
+        <div className='pointer-events-none fixed inset-x-0 bottom-[calc(env(safe-area-inset-bottom)+6.5rem)] z-30 flex justify-center px-4 [html[data-selection-bar]_&]:hidden'>
           <div className='pointer-events-auto flex w-[min(100%,22rem)] gap-2'>
             {activeEvent && renderPhoneItem(activeEvent, 'now')}
             {upNextEvent && renderPhoneItem(upNextEvent, 'next')}
@@ -199,7 +199,7 @@ function NowPill({ trip, currentUserId }: NowPillProps) {
     );
     const shownIndex = rows.findIndex((row) => row.rowView === view);
     return (
-      <div className='bg-background/95 border-border fixed inset-x-0 bottom-10 z-20 border-t backdrop-blur'>
+      <div className='bg-background/95 border-border fixed inset-x-0 bottom-10 z-20 border-t backdrop-blur [html[data-selection-bar]_&]:hidden'>
         <div className='mx-auto flex max-w-4xl items-center justify-between gap-3 px-4 py-1'>
           <div role='status' className='h-12 min-w-0 flex-1 overflow-hidden'>
             <div
