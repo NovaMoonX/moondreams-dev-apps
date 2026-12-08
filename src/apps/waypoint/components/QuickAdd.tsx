@@ -21,6 +21,7 @@ import {
   MapPin,
   Mic,
   Plane,
+  Plus,
   Users,
 } from 'lucide-react';
 
@@ -867,18 +868,20 @@ export default function QuickAdd({
         <Button
           type='button'
           variant='base'
+          rounded='full'
           className={join(
-            'border-border bg-background h-12 min-w-0 flex-1 justify-start rounded-3xl border px-4 text-left text-sm font-normal',
+            'border-border bg-background h-12 min-w-0 flex-1 justify-start gap-2 border px-4 text-left text-sm font-normal',
             text.trim() === '' && 'text-muted-foreground',
           )}
-          aria-label={text.trim() === '' ? 'Quick add' : `Quick add: ${text}`}
+          aria-label='Quick add'
           onClick={() => setIsOpen(true)}
         >
+          <Plus className='h-4 w-4 shrink-0' aria-hidden='true' />
           <span className='truncate'>
             {text.trim() === '' ? 'Add to the plan' : text}
           </span>
         </Button>
-        {dictation.canListen && (
+        {dictation.canListen && dictation.phase === 'idle' && (
           <Button
             type='button'
             variant='tertiary'
@@ -897,7 +900,10 @@ export default function QuickAdd({
       </div>
       <Drawer
         isOpen={isOpen}
-        onClose={() => setIsOpen(false)}
+        onClose={() => {
+          dictation.cancel();
+          setIsOpen(false);
+        }}
         title='Add to the plan'
         showCloseButton
       >
