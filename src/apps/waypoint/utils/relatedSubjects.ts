@@ -37,6 +37,7 @@ const EVENT_EXPENSE_CATEGORIES: Record<EventType, ExpenseCategory | null> = {
   FREE_TIME: null,
   ERRAND: 'SHOPPING',
   OTHER: 'OTHER',
+  OUTING: null,
 };
 
 function getEventMark(event: TimelineEvent): MarkRef {

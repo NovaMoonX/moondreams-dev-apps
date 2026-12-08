@@ -75,13 +75,128 @@ export interface EventStack {
   events: TimelineEvent[];
 }
 
-export type TimelineItem = EventStack | EventGroup | SingleEvent;
+/** A day out made of stops. `parent: null` is a legacy group read as an outing (key `legacy::<groupKey>`). */
+export interface Outing {
+  key: string;
+  parent: TimelineEvent | null;
+  name: string;
+  dayIndex: number | null;
+  startTime: string | null;
+  endTime: string | null;
+  stops: TimelineEvent[];
+}
 
+export interface OutingItem {
+  kind: 'outing';
+  outing: Outing;
+}
 
-/** Stacks first, then groups among everything left over, all kept in timeline order. A stack of
- * one itinerary is still a stack, so it reads the same as a bigger one rather than as a loose event. */
+export type TimelineItem = EventStack | EventGroup | SingleEvent | OutingItem;
+
+const getOutingId = (event: Pick<TimelineEvent, 'outingId'>) => event.outingId ?? null;
+
+/** The day, earliest start and latest end across a set of stops. */
+export function getOutingSpan(stops: TimelineEvent[]): Pick<Outing, 'dayIndex' | 'startTime' | 'endTime'> {
+  const starts = stops.flatMap((stop) => (stop.startTime ? [stop.startTime] : [])).sort();
+  const ends = stops.flatMap((stop) => (stop.endTime ? [stop.endTime] : [])).sort();
+  return {
+    dayIndex: stops[0]?.dayIndex ?? null,
+    startTime: starts[0] ?? null,
+    endTime: ends[ends.length - 1] ?? null,
+  };
+}
+
+/** Groups of non-travel events read as outings, so a trip saved before outings still shows them. */
+export function selectLegacyOutings(events: TimelineEvent[]): Outing[] {
+  const candidates = events.filter(
+    (event) =>
+      !event.isArchived &&
+      event.eventType !== 'TRAVEL' &&
+      event.eventType !== 'OUTING' &&
+      getOutingId(event) === null,
+  );
+  const byKey = candidates.reduce<Record<string, TimelineEvent[]>>((acc, event) => {
+    const key = getGroupKey(event);
+    return key ? { ...acc, [key]: [...(acc[key] ?? []), event] } : acc;
+  }, {});
+  return Object.entries(byKey)
+    .filter(([, stops]) => stops.length >= 2)
+    .map(([key, stops]) => ({
+      key: `legacy::${key}`,
+      parent: null,
+      name: stops[0].groupLabel?.trim() ?? '',
+      ...getOutingSpan(stops),
+      stops,
+    }));
+}
+
+const sortStops = (stops: TimelineEvent[]) =>
+  [...stops].sort((first, second) => (first.outingOrder ?? 0) - (second.outingOrder ?? 0));
+
+function toOuting(parent: TimelineEvent, stops: TimelineEvent[]): Outing {
+  return {
+    key: parent.id,
+    parent,
+    name: parent.title,
+    dayIndex: parent.dayIndex,
+    startTime: parent.startTime,
+    endTime: parent.endTime,
+    stops: sortStops(stops),
+  };
+}
+
+const isForEveryone = (event: Pick<TimelineEvent, 'attendeeTargetType'>) =>
+  event.attendeeTargetType !== 'SPECIFIC_MEMBERS';
+
+/** Who an outing is for: everyone when every stop is (or it has none), otherwise the people its stops name. */
+export function getOutingAttendees(
+  stops: Pick<TimelineEvent, 'attendeeTargetType' | 'assignedMemberIds'>[],
+  memberIds: string[] = [],
+): Pick<TimelineEvent, 'attendeeTargetType' | 'assignedMemberIds'> {
+  if (stops.every(isForEveryone)) {
+    return { attendeeTargetType: 'EVERYONE_INCLUDING_FUTURE', assignedMemberIds: [] };
+  }
+  const members = stops.flatMap((stop) =>
+    isForEveryone(stop) && (stop.assignedMemberIds ?? []).length === 0 ? memberIds : (stop.assignedMemberIds ?? []),
+  );
+  return { attendeeTargetType: 'SPECIFIC_MEMBERS', assignedMemberIds: Array.from(new Set(members)) };
+}
+
+/** Real outings (a parent with its stops) from the events given; a stop whose parent is not among them is left out. */
+function selectParentOutings(events: TimelineEvent[]): Outing[] {
+  return events
+    .filter((event) => event.eventType === 'OUTING' && !event.isArchived)
+    .map((parent) =>
+      toOuting(
+        parent,
+        events.filter((event) => getOutingId(event) === parent.id && !event.isArchived),
+      ),
+    );
+}
+
+export function selectOutings(events: TimelineEvent[]): Outing[] {
+  return [...selectParentOutings(events), ...selectLegacyOutings(events)];
+}
+
+/** The new order after dragging `itemId` to `toIndex`. */
+export function reorderStopIds(stopIds: string[], itemId: string, toIndex: number): string[] {
+  if (!stopIds.includes(itemId)) {
+    return stopIds;
+  }
+  const rest = stopIds.filter((id) => id !== itemId);
+  const at = Math.max(0, Math.min(toIndex, rest.length));
+  return [...rest.slice(0, at), itemId, ...rest.slice(at)];
+}
+
+/** Outings first, then stacks, then travel groups among everything left over, all kept in timeline order.
+ * A stack of one itinerary is still a stack, so it reads the same as a bigger one rather than as a loose event. */
 export function buildTimelineItems(events: TimelineEvent[]): TimelineItem[] {
-  const byStack = events.reduce<Record<string, TimelineEvent[]>>((acc, event) => {
+  const parentOutings = selectParentOutings(events);
+  const stopIds = new Set(parentOutings.flatMap((outing) => outing.stops.map((stop) => stop.id)));
+  const parentIds = new Set(parentOutings.map((outing) => outing.key));
+  const base = events.filter((event) => !stopIds.has(event.id) && !parentIds.has(event.id));
+
+  const byStack = base.reduce<Record<string, TimelineEvent[]>>((acc, event) => {
     const key = getStackKey(event);
     return key ? { ...acc, [key]: [...(acc[key] ?? []), event] } : acc;
   }, {});
@@ -99,12 +214,27 @@ export function buildTimelineItems(events: TimelineEvent[]): TimelineItem[] {
     ];
   });
   const stackedIds = new Set(stacks.flatMap((stack) => stack.events.map((event) => event.id)));
-  const rest = groupEventsByLabel(events.filter((event) => !stackedIds.has(event.id)));
+  const unstacked = base.filter((event) => !stackedIds.has(event.id));
 
-  const firstIndex = (item: TimelineItem) =>
-    events.findIndex((event) =>
-      item.kind === 'event' ? event.id === item.event.id : event.id === item.events[0].id,
-    );
-  const items = [...stacks, ...rest].sort((first, second) => firstIndex(first) - firstIndex(second));
+  const legacyOutings = selectLegacyOutings(unstacked);
+  const legacyIds = new Set(legacyOutings.flatMap((outing) => outing.stops.map((stop) => stop.id)));
+  const rest = groupEventsByLabel(unstacked.filter((event) => !legacyIds.has(event.id))).flatMap<EventListItem>(
+    (item) =>
+      item.kind === 'group' && item.eventType !== 'TRAVEL'
+        ? item.events.map((event) => ({ kind: 'event', event }))
+        : [item],
+  );
+  const outingItems = [...parentOutings, ...legacyOutings].map<OutingItem>((outing) => ({
+    kind: 'outing',
+    outing,
+  }));
+
+  const firstId = (item: TimelineItem) => {
+    if (item.kind === 'event') return item.event.id;
+    if (item.kind === 'outing') return item.outing.parent?.id ?? item.outing.stops[0].id;
+    return item.events[0].id;
+  };
+  const firstIndex = (item: TimelineItem) => events.findIndex((event) => event.id === firstId(item));
+  const items = [...outingItems, ...stacks, ...rest].sort((first, second) => firstIndex(first) - firstIndex(second));
   return items;
 }

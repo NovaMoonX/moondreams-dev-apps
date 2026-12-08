@@ -130,12 +130,15 @@ export function canChangeEvent(trip: TripSpace, uid: string, event: OwnEventFiel
 export function canJoinEvent(
   trip: TripSpace,
   uid: string,
-  event: Pick<TimelineEvent, 'attendeeTargetType' | 'isArchived' | 'eventType'>,
+  event: Pick<TimelineEvent, 'attendeeTargetType' | 'isArchived' | 'eventType'> &
+    Partial<Pick<TimelineEvent, 'outingId'>>,
 ) {
   return (
     isTripMember(trip, uid) &&
     event.attendeeTargetType === 'SPECIFIC_MEMBERS' &&
     event.eventType !== 'TRAVEL' &&
+    event.eventType !== 'OUTING' &&
+    (event.outingId ?? null) === null &&
     !event.isArchived
   );
 }

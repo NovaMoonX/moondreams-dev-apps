@@ -1019,6 +1019,8 @@ function EventFormModal({
             : null,
         groupLabel,
         stackLabel: event?.stackLabel ?? legFrom?.previous.stackLabel ?? null,
+        outingId: event?.outingId ?? null,
+        outingOrder: event?.outingOrder ?? null,
         reminderMinutesBefore: draft.reminderMinutesBefore,
         reminderEnabled: draft.reminderEnabled,
         reminderId: event?.reminderId ?? null,

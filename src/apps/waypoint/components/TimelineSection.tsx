@@ -530,6 +530,9 @@ export function TimelineSection({
   };
 
   const renderTimelineItem = (item: TimelineItem) => {
+    if (item.kind === 'outing') {
+      return null;
+    }
     if (item.kind === 'stack') {
       return (
         <EventStackCard
@@ -580,7 +583,7 @@ export function TimelineSection({
           ...buildTimelineItems(untimedItems).map(renderTimelineItem),
         ];
     const timelineNodes = buildTimelineItems(items.filter((event) => !untimedItems.includes(event))).map((item) => {
-      const first = item.kind === 'event' ? item.event : item.events[0];
+      const first = item.kind === 'event' ? item.event : item.kind === 'outing' ? item.outing.stops[0] : item.events[0];
       return { minutes: toMinutes(getEventSortTime(trip, first)) ?? 0, node: renderTimelineItem(item) };
     });
     const logisticsRows = (dayIndex === undefined ? [] : (logisticsByDay.get(dayIndex) ?? []))

@@ -75,7 +75,9 @@ export async function syncEventReminders(
         }
 
         const scheduledFor =
-          event.isArchived === true || event.isPlaceholder === true
+          event.isArchived === true ||
+          event.isPlaceholder === true ||
+          (event.outingId ?? null) !== null
             ? null
             : getReminderInstant(trip, event);
         const reminderRef =

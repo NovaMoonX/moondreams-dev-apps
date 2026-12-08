@@ -269,6 +269,8 @@ const buildEvent = (
       : null,
     groupLabel: null,
     stackLabel: null,
+    outingId: null,
+    outingOrder: null,
     reminderMinutesBefore: DEFAULT_REMINDER_MINUTES_BEFORE,
     reminderEnabled: true,
     reminderId: null,

@@ -58,6 +58,7 @@ export const EVENT_TYPE_LABELS: Record<EventType, string> = {
   FREE_TIME: 'Free time',
   ERRAND: 'Errand',
   OTHER: 'Other',
+  OUTING: 'Outing',
 };
 
 export const EVENT_TYPE_EMOJIS: Record<EventType, string> = {
@@ -67,6 +68,7 @@ export const EVENT_TYPE_EMOJIS: Record<EventType, string> = {
   FREE_TIME: '🌤️',
   ERRAND: '🛍️',
   OTHER: '📌',
+  OUTING: '🧭',
 };
 
 // Badge colors per event type — chosen so each stays legible in both themes with its mark on it.
@@ -79,6 +81,7 @@ export const EVENT_TYPE_BADGE_CLASSES: Record<EventType, string> = {
     'bg-violet-200 text-violet-900 dark:bg-violet-900 dark:text-violet-100',
   ERRAND: 'bg-fuchsia-200 text-fuchsia-900 dark:bg-fuchsia-900 dark:text-fuchsia-100',
   OTHER: 'bg-slate-200 text-slate-900 dark:bg-slate-800 dark:text-slate-100',
+  OUTING: 'bg-stone-200 text-stone-900 dark:bg-stone-800 dark:text-stone-100',
 };
 
 export const ANNOUNCEMENT_SEVERITY_LABELS: Record<AnnouncementSeverity, string> = {
@@ -266,6 +269,7 @@ export const EVENT_LINK_KINDS_BY_TYPE: Record<EventType, readonly EventLinkKind[
   FREE_TIME: [],
   ERRAND: ['WEBSITE'],
   OTHER: ['BOOKING', 'WEBSITE'],
+  OUTING: [],
 };
 
 export const MEAL_TYPE_LABELS: Record<MealType, string> = {

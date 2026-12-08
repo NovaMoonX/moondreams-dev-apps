@@ -1109,7 +1109,8 @@ service cloud.firestore {
       }
 
       allow read: if isTripMemberOf(tripId);
-      allow create: if (canAddToTrip(tripId) && isCreatedByMe() && hasSafeLinkUrl() && isMarkValid())
+      allow create: if (canAddToTrip(tripId) && isCreatedByMe() && hasSafeLinkUrl() && isMarkValid()
+          && (request.resource.data.eventType != 'OUTING' || canEditTripPlan(tripId)))
         || (canAddOwnThing()
           && isOwnThing(request.resource.data)
           && request.resource.data.assignedMemberIds == [request.auth.uid]
@@ -1132,6 +1133,8 @@ service cloud.firestore {
           && resource.data.get('isArchived', false) == false
           && resource.data.get('attendeeTargetType', null) == 'SPECIFIC_MEMBERS'
           && resource.data.eventType != 'TRAVEL'
+          && resource.data.eventType != 'OUTING'
+          && resource.data.get('outingId', null) == null
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['assignedMemberIds', 'lastEditedAt', 'lastJoin', 'historyBatchId', 'historyBatchKind', 'historyRelatedId'])
           && request.resource.data.get('historyBatchId', null) == null
           && request.resource.data.get('historyBatchKind', null) == null

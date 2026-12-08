@@ -370,6 +370,8 @@ const buildNearbyEvent = (
     linkKind: linkUrl ? (EVENT_LINK_KINDS_BY_TYPE[eventType][0] ?? null) : null,
     groupLabel: null,
     stackLabel: null,
+    outingId: null,
+    outingOrder: null,
     reminderMinutesBefore: DEFAULT_REMINDER_MINUTES_BEFORE,
     reminderEnabled: true,
     reminderId: null,
