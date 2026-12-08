@@ -44,6 +44,7 @@ import AccountsScreen from '@apps/runway/screens/plan/AccountsScreen';
 import ChangeLogScreen from '@apps/runway/screens/plan/ChangeLogScreen';
 import DeletePlanScreen from '@apps/runway/screens/plan/DeletePlanScreen';
 import NotificationsScreen from '@apps/runway/screens/plan/NotificationsScreen';
+import WalletCardScreen from '@apps/runway/screens/plan/WalletCardScreen';
 import TrackingScreen from '@apps/runway/screens/plan/TrackingScreen';
 import SettingsScreen from '@apps/runway/screens/plan/SettingsScreen';
 import PrioritiesScreen from '@apps/runway/screens/plan/PrioritiesScreen';
@@ -572,6 +573,9 @@ function RunwayContent() {
           )}
           {settingsView === 'notifications' && (
             <NotificationsScreen onClose={closeSettingsView} />
+          )}
+          {settingsView === 'wallet' && (
+            <WalletCardScreen onClose={closeSettingsView} />
           )}
         </div>
       );

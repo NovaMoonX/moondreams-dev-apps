@@ -409,6 +409,10 @@ The success toast carries one Undo that puts every written bill back as it was (
 - **Group sheet:** only the priority rows and one line saying the group follows the cards (at Plan, without card wording).
 - **Card sheet:** archiving a card whose fee bill holds money opens an in-sheet view asking where the money goes before "Archive the card".
 
+## The Wallet card
+
+Settings has a "Google Wallet" section right after Notifications, at every level, with one row (Wallet icon, "Wallet card", "Off" or "On · updates within a minute") that opens the `wallet` settings view. The view is an intro line, what is on the front (Free to Spend and the names of the pinned envelopes, or "No pinned envelopes yet…") and the back (the Recent purchases line only at Track and Link), a line pointing to pinning, an info notice about what Google keeps, and "Works with Google Wallet on Android." The pinned footer holds the one primary, "Add to Google Wallet", which becomes "Open in Google Wallet" once the card is on; both call the same server step and then go to Google's save page. When on, "Turn off the card" is a destructive action row that confirms first. The view draws no amounts, so there is nothing to mask. A failure shows a line and `DebugDetails` in the view, and the button shows a held spinner while the server works; turning off waits until the plan's `walletCardAt` shows the server's write.
+
 ## Pinned envelopes and the card total
 
 - **Home's four envelope tiles** are the pinned envelopes first, in the person's order, then the rest as before: money before empty, each in plan order (priority, then the Priorities rank, then oldest). Up to four can be pinned (`HOME_TILE_COUNT`), so what is pinned is what Home shows (restoring an archived pinned envelope can make five, and Home shows the first four until one is unpinned); a pinned tile wears a small pin beside its name.

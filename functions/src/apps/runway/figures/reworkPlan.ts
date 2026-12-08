@@ -37,6 +37,7 @@ import {
   type SummaryFigures,
 } from '../engine/shareSummary.js';
 import { SEALED_SCHEMA_VERSION } from '../link/linkShared.js';
+import { syncRunwayWalletCard } from '../wallet/syncWalletCard.js';
 import {
   openWithKey,
   sealWithKey,
@@ -409,6 +410,15 @@ export async function reworkPlan(
     getFreeToSpendFigure(figures.balances).kind === 'unknown',
     now,
   );
+  if (plan.walletCardAt !== null) {
+    await syncRunwayWalletCard(firestore, uid, {
+      figures,
+      input,
+      plan,
+      now,
+      zone,
+    });
+  }
   const wakeAt = !isTrackingLevel(figures.level)
     ? null
     : await runAlerts(

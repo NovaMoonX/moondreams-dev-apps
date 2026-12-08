@@ -217,6 +217,8 @@ const plan = {
   keyId: 'k',
   shareSummary: { value: 's' },
   doneForYouSeenAt: 1,
+  spendSeenAt: null,
+  walletCardAt: null,
   notify: { needsHome: true },
   sorting: null,
 };
@@ -231,6 +233,7 @@ const counts = (patch: Record<string, unknown>) =>
   { updatedAt: 6 },
   { dirtyFrom: '2026-01' },
   { keyId: 'k2' },
+  { walletCardAt: 7 },
 ].forEach((patch) =>
   assert.equal(counts(patch), true, `${Object.keys(patch)[0]} counts`),
 );
@@ -241,8 +244,25 @@ const counts = (patch: Record<string, unknown>) =>
   { notify: { needsHome: false } },
   { sorting: { x: 1 } },
   { somethingElse: true },
+  { spendSeenAt: 9 },
 ].forEach((patch) =>
   assert.equal(counts(patch), false, `${Object.keys(patch)[0]} does not count`),
+);
+assert.equal(
+  isCountedPlanChange(
+    { ...plan, walletCardAt: 7 },
+    { ...plan, walletCardAt: null },
+  ),
+  true,
+  'turning the card off counts',
+);
+assert.equal(
+  isCountedPlanChange(
+    { ...plan, walletCardAt: 7, spendSeenAt: 1 },
+    { ...plan, walletCardAt: 7, spendSeenAt: 2 },
+  ),
+  true,
+  'what was seen in Spend counts while the card is on',
 );
 assert.equal(isCountedPlanChange(plan, plan), false);
 assert.equal(

@@ -221,6 +221,7 @@
     "run:state": "bash scripts/runState.sh",
     "pipeline:secrets": "bash scripts/pipelineSecrets.sh",
     "runway:plaid-secrets": "bash scripts/runway/plaidSecrets.sh",
+    "wallet:setup": "bash scripts/wallet/setup.sh",
     "local:services": "tsx scripts/localServices.ts",
     "prelocal:app": "bash scripts/lib/ensureDeps.sh",
     "local:app": "tsx scripts/localApp.ts",

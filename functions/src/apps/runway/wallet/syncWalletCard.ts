@@ -1,0 +1,122 @@
+import { createHash } from 'node:crypto';
+
+import type { Firestore } from 'firebase-admin/firestore';
+import { logger } from 'firebase-functions';
+
+import {
+  patchGenericObject,
+  readWalletConfig,
+  upsertGenericObject,
+  walletId,
+  WalletApiError,
+  type WalletConfig,
+  type WalletResource,
+} from '../../../googleWallet/googleWallet.js';
+import type { Figures, FiguresInput } from '../engine/figures.js';
+import type { OpenPlan } from '../runwayTypes.js';
+import {
+  buildRunwayCard,
+  RUNWAY_CARD_CLASS,
+  toRunwayCardInput,
+} from './walletCard.js';
+
+/** `apps/runway/server/{uid}/wallet/card`: what was last sent to Google for the person's card. Only Functions reach it. */
+export interface WalletCardState {
+  objectId: string;
+  classId: string;
+  hash: string;
+  updatedAt: number;
+}
+
+export const walletCardStatePath = (uid: string) =>
+  `apps/runway/server/${uid}/wallet/card`;
+
+const sha = (value: string) => createHash('sha256').update(value).digest('hex');
+
+/** The person's pass id, derived from a hash so Google never sees the account id. */
+export const runwayCardObjectId = (config: WalletConfig, uid: string) =>
+  walletId(config, `runway_${sha(uid).slice(0, 32)}`);
+
+/** The card's content without its "Updated" line, so a minute passing alone never sends a change. */
+const hashOfCard = (card: WalletResource) =>
+  sha(
+    JSON.stringify({
+      ...card,
+      textModulesData: (card.textModulesData as { id: string }[]).filter(
+        ({ id }) => id !== 'footer',
+      ),
+    }),
+  );
+
+/** Sends the card to Google unless it matches what was sent last, then remembers it. */
+export async function syncWalletCard(
+  firestore: Firestore,
+  config: WalletConfig,
+  uid: string,
+  card: WalletResource,
+  now: number,
+): Promise<boolean> {
+  const ref = firestore.doc(walletCardStatePath(uid));
+  const hash = hashOfCard(card);
+  const stored = await ref.get();
+  if (stored.exists && stored.get('hash') === hash) return false;
+  await upsertGenericObject(config, card);
+  const state: WalletCardState = {
+    objectId: card.id,
+    classId: card.classId as string,
+    hash,
+    updatedAt: now,
+  };
+  await ref.set(state);
+  return true;
+}
+
+/** Turns the object off without deleting it, as Google keeps every object, and forgets what was sent. */
+export async function turnOffWalletCard(
+  firestore: Firestore,
+  config: WalletConfig,
+  uid: string,
+  off: WalletResource,
+) {
+  const { id, ...fields } = off;
+  await patchGenericObject(config, id, fields);
+  await firestore.doc(walletCardStatePath(uid)).delete();
+}
+
+/** Best effort at the end of a rework: a card that cannot be sent is logged by status and never fails the rework. */
+export async function syncRunwayWalletCard(
+  firestore: Firestore,
+  uid: string,
+  args: {
+    figures: Figures;
+    input: FiguresInput;
+    plan: Pick<OpenPlan, 'homePins' | 'spendSeenAt' | 'currencyCode'>;
+    now: number;
+    zone: string;
+  },
+) {
+  try {
+    const walletCardAt = (
+      await firestore.doc(`apps/runway/plans/${uid}`).get()
+    ).get('walletCardAt');
+    if (typeof walletCardAt !== 'number') return;
+    const config = readWalletConfig();
+    const card = buildRunwayCard(
+      toRunwayCardInput({
+        ...args,
+        objectId: runwayCardObjectId(config, uid),
+        classId: walletId(config, RUNWAY_CARD_CLASS),
+      }),
+    );
+    const isSent = await syncWalletCard(firestore, config, uid, card, args.now);
+    logger.info('runway.wallet.synced', {
+      isSent,
+      pinned: args.plan.homePins?.length ?? 0,
+    });
+  } catch (error) {
+    logger.warn('runway.wallet.syncFailed', {
+      status: error instanceof WalletApiError ? error.status : null,
+      reason: error instanceof Error ? error.message.slice(0, 200) : 'unknown',
+    });
+  }
+}

@@ -11,6 +11,7 @@ import {
   Mail,
   Shuffle,
   Trash2,
+  Wallet,
 } from 'lucide-react';
 import { join } from '@moondreamsdev/dreamer-ui/utils';
 
@@ -49,6 +50,7 @@ import {
   STANCES,
   TRACKING_WORDS,
   TRUSTED_BROWSER_WORDS,
+  WALLET_CARD_WORDS,
 } from '@apps/runway/constants';
 import { ActionSection } from '@apps/runway/components/ActionSection';
 import BankLogo from '@apps/runway/components/BankLogo';
@@ -356,6 +358,18 @@ function SettingsScreen({ onClose }: SettingsScreenProps) {
             />
           </ActionSection>
         )}
+        <ActionSection caption={WALLET_CARD_WORDS.sectionCaption}>
+          <SettingsRow
+            icon={<Wallet />}
+            label={WALLET_CARD_WORDS.rowLabel}
+            value={
+              plan?.walletCardAt != null
+                ? WALLET_CARD_WORDS.rowOn
+                : WALLET_CARD_WORDS.rowOff
+            }
+            onOpen={() => openSettingsView('wallet')}
+          />
+        </ActionSection>
         {user && canKeepDeviceSecrets() && (
           <ActionSection caption={TRUSTED_BROWSER_WORDS.caption}>
             <TrustBrowserRow

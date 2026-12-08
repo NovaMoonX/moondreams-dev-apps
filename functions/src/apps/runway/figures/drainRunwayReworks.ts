@@ -5,6 +5,7 @@ import { getFirestore, type Firestore } from 'firebase-admin/firestore';
 import { logger } from 'firebase-functions';
 import { onSchedule } from 'firebase-functions/v2/scheduler';
 
+import { GOOGLE_WALLET_CONFIG } from '../../../googleWallet/googleWallet.js';
 import { loadKeyring, RUNWAY_MASTER_KEYS } from '../getRunwayKey.js';
 import type { Keyring } from '../planKey.js';
 import { ENGINE_VERSION } from '../engine/engineConstants.js';
@@ -135,7 +136,7 @@ export const drainRunwayReworks = onSchedule(
     timeoutSeconds: TIMEOUT_SECONDS,
     memory: '512MiB',
     maxInstances: 1,
-    secrets: [RUNWAY_MASTER_KEYS],
+    secrets: [RUNWAY_MASTER_KEYS, GOOGLE_WALLET_CONFIG],
   },
   async () => {
     const now = Date.now();

@@ -476,6 +476,17 @@ On its Pay on day the bill joins the to-pay card ("Your day to pay it · due Jan
 - **Each event sends once,** even if the bank reports it twice.
 - **Alerts are the one way to hear about an amount, and the push still never says it.** At Track and Link you can set up to 50 alerts on Free to Spend and on each envelope (half left, a quarter left, runs out, or an amount); each goes off once as the figure falls to its line and again only after the figure has climbed back above it; changing an envelope's amount moves its share lines without setting them off. A Free to Spend alert's push says only that one of your alerts went off; an envelope's can add the envelope's name on the lock screen, and amounts never show.
 
+### Wallet Card, In Detail
+
+*Next Steps.*
+
+- **One card in Google Wallet, off until you add it.** Settings, under "Google Wallet", has a "Wallet card" row (at every level) that opens what the card shows and one button, "Add to Google Wallet". It works with Google Wallet on Android.
+- **The front is Free to Spend and your pinned envelopes (up to four).** Pin them from an envelope's sheet or from Home; with none pinned the front is Free to Spend alone.
+- **The back is the rest:** your other envelopes, when money next comes in and all your money. At Track and Link it also lists recent purchases, with how many are new since you last opened Spend.
+- **"New" counts from the last time you opened Spend,** not from the last time you looked at the card, so it stays honest if you check the card often.
+- **Google keeps a copy of what the card shows,** amounts and envelope names, and anyone who opens your Wallet can see them. It never shows your bank, stores or account numbers. The screen says so before you add it. The card updates within a minute of a change.
+- **Turning it off blanks the card.** "Turn off the card" asks first, then Runway stops updating it and Google blanks its figures. Google keeps it under Expired passes until you remove it there.
+
 ### Privacy and Security, In Detail
 
 - **A plan belongs to one person.** Income, bills and goals are visible to that person's account only. There is no shared household.

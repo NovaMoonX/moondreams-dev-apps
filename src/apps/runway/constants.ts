@@ -185,7 +185,12 @@ export const RUNWAY_VIEWS = [
 ] as const;
 
 /** The screens Settings opens, kept in the URL as `settingsView`. */
-export const SETTINGS_VIEWS = ['tracking', 'notifications', 'delete'] as const;
+export const SETTINGS_VIEWS = [
+  'tracking',
+  'notifications',
+  'wallet',
+  'delete',
+] as const;
 
 export const MORE_ENTRY_LABELS: Record<(typeof MORE_ENTRIES)[number], string> =
   {
@@ -2637,6 +2642,46 @@ export const NOTIFY_WORDS = {
   deviceOff: 'Not on this device yet',
   deviceOffSub: 'Turn on for this device',
 } as const;
+
+export const WALLET_CARD_WORDS = {
+  sectionCaption: 'Google Wallet',
+  rowLabel: 'Wallet card',
+  rowOff: 'Off',
+  rowOn: 'On · updates within a minute',
+  intro:
+    'Your Free to Spend and envelopes on a card in Google Wallet, so you can check before you buy.',
+  frontCaption: 'On the front',
+  frontFreeToSpend: 'Free to Spend',
+  noPins:
+    'No pinned envelopes yet. Pin up to four from an envelope’s sheet to put them on the front.',
+  backCaption: 'On the back',
+  backOtherEnvelopes: 'Your other envelopes',
+  backNextMoney: 'When money next comes in',
+  backAllMoney: 'All your money',
+  backRecent:
+    'Recent purchases, with how many are new since you last opened Spend',
+  changeFront:
+    'Your pinned envelopes are the ones on the front. Pin or unpin one from its sheet to change them.',
+  privacy:
+    'Google keeps a copy of what the card shows: amounts and envelope names. It never shows your bank, stores or account numbers. Anyone who opens your Wallet can see these amounts.',
+  androidOnly: 'Works with Google Wallet on Android.',
+  add: 'Add to Google Wallet',
+  open: 'Open in Google Wallet',
+  turnOff: 'Turn off the card',
+  turnOffSub: 'Runway stops updating it',
+  confirmTitle: 'Turn off the Wallet card?',
+  confirmMessage:
+    'Runway stops updating it and Google blanks its figures. Google keeps it under Expired passes until you remove it there.',
+  confirmText: 'Turn off the card',
+  working: 'Working…',
+  addFailed:
+    'The card could not be added. Check your connection and try again.',
+  removeFailed:
+    'The card could not be turned off. Check your connection and try again.',
+} as const;
+
+/** A landing on Spend stamps the plan at most this often. */
+export const SPEND_SEEN_MIN_GAP_MS = 60_000;
 
 export const ALERT_WORDS = {
   row: 'Alerts',
