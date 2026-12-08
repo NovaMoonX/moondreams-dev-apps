@@ -447,7 +447,7 @@ export async function seedWaypointScaleTrip({ context, tripStart, alexUid, taylo
     return `${pad(Math.floor((hours * 60 + mins + minutes) / 60) % 24)}:${pad((hours * 60 + mins + minutes) % 60)}`;
   };
   const historyDocs = writes.flatMap(({ path, data }) => {
-    const [, , , , , collection] = path.split('/');
+    const [, , , , collection] = path.split('/');
     return path.startsWith(`${tripPath}/`) && ['events', 'stays', 'rentals'].includes(collection) ? [{ collection, data }] : [];
   });
   const stepsFor = (collection: string, count: number, itemIndex: number): HistoryStep[] =>
