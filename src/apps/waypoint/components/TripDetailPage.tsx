@@ -34,6 +34,7 @@ import {
   Users,
   Utensils,
   Trash2,
+  Settings2,
 } from 'lucide-react';
 
 import AppToggle from '@/components/AppToggle';
@@ -63,6 +64,7 @@ import EditTripCoverModal from '@apps/waypoint/components/EditTripCoverModal';
 import EditTripDatesModal from '@apps/waypoint/components/EditTripDatesModal';
 import EditTripCityModal from '@apps/waypoint/components/EditTripCityModal';
 import EditTripTitleModal from '@apps/waypoint/components/EditTripTitleModal';
+import TripSettings from '@apps/waypoint/components/TripSettings';
 import ExpensesSection from '@apps/waypoint/components/ExpensesSection';
 import IdeaFormModal, { type IdeaFormFields } from '@apps/waypoint/components/IdeaFormModal';
 import IdeasOverview from '@apps/waypoint/components/IdeasOverview';
@@ -238,6 +240,7 @@ function TripDetailPage({ trip, events, currentUserId, onBack }: TripDetailPageP
   const [isAnnouncementFormOpen, setIsAnnouncementFormOpen] = useState(false);
   const [isSubmittingAnnouncement, setIsSubmittingAnnouncement] = useState(false);
   const [editingField, setEditingField] = useState<EditingField>(null);
+  const [isTripSettingsOpen, setIsTripSettingsOpen] = useState(false);
   const [isSubmittingTripEdit, setIsSubmittingTripEdit] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
   const [isMobileActionsOpen, setIsMobileActionsOpen] = useState(false);
@@ -441,6 +444,9 @@ function TripDetailPage({ trip, events, currentUserId, onBack }: TripDetailPageP
     }
   };
 
+  const saveWatchedMealsNow = (watchedMeals: MealType[]) =>
+    dispatch(setTripWatchedMeals({ uid: currentUserId, trip, watchedMeals })).unwrap();
+
   const handleToggleArchived = async () => {
     setIsMobileActionsOpen(false);
     if (!trip.isArchived) {
@@ -586,6 +592,18 @@ function TripDetailPage({ trip, events, currentUserId, onBack }: TripDetailPageP
         },
       })
     : null;
+  const isSettingsScreen = isEasierPlanning && canEdit;
+  const tripSettingsActionItem = isSettingsScreen
+    ? option({
+        label: 'Trip settings',
+        value: 'trip-settings',
+        icon: <Settings2 className='h-4 w-4' />,
+        onClick: () => {
+          setIsTripSettingsOpen(true);
+          setIsMobileActionsOpen(false);
+        },
+      })
+    : null;
   const announcementActionItem = canEdit
     ? option({
         label: 'Post announcement',
@@ -653,10 +671,17 @@ function TripDetailPage({ trip, events, currentUserId, onBack }: TripDetailPageP
       ))
     : null;
 
-  const actionItems = [datesAreSetActionItem, cityActionItem, mealsActionItem, coverActionItem, announcementActionItem, membersActionItem, copyMarkdownActionItem, shortcutsActionItem, archiveActionItem, deleteDesktopMenuItem].filter(
+  const fieldActionItems = isSettingsScreen
+    ? [tripSettingsActionItem, datesAreSetActionItem]
+    : [datesAreSetActionItem, cityActionItem, mealsActionItem, coverActionItem];
+  const actionItems = [...fieldActionItems, announcementActionItem, membersActionItem, copyMarkdownActionItem, shortcutsActionItem, archiveActionItem, deleteDesktopMenuItem].filter(
     (item): item is NonNullable<typeof item> => item !== null,
   );
-  const groupedEditActionItems = [titleActionItem, datesActionItem, datesAreSetActionItem, cityActionItem, mealsActionItem, coverActionItem].filter(
+  const groupedEditActionItems = (
+    isSettingsScreen
+      ? [tripSettingsActionItem, datesAreSetActionItem]
+      : [titleActionItem, datesActionItem, datesAreSetActionItem, cityActionItem, mealsActionItem, coverActionItem]
+  ).filter(
     (item): item is NonNullable<typeof item> => item !== null,
   );
   const standaloneActionItems = [announcementActionItem, membersActionItem, copyMarkdownActionItem, archiveActionItem].filter(
@@ -1111,6 +1136,15 @@ function TripDetailPage({ trip, events, currentUserId, onBack }: TripDetailPageP
         onSubmit={handlePostIdea}
         onClose={() => setIdeaFormType(null)}
       />
+      {isTripSettingsOpen && (
+        <TripSettings
+          trip={trip}
+          currentUserId={currentUserId}
+          canEditDates={canEditDates}
+          onEdit={setEditingField}
+          onClose={() => setIsTripSettingsOpen(false)}
+        />
+      )}
       <EditTripTitleModal
         key={`title-${editingField === 'title' ? 'open' : 'closed'}`}
         isOpen={editingField === 'title'}
@@ -1126,6 +1160,7 @@ function TripDetailPage({ trip, events, currentUserId, onBack }: TripDetailPageP
         isSubmitting={isSubmittingTripEdit}
         onSubmit={handleSetCity}
         onClose={() => setEditingField(null)}
+        onChangeTimezone={canEditDates ? () => setEditingField('dates') : undefined}
       />
       <EditTripMealsModal
         key={`meals-${editingField === 'meals' ? 'open' : 'closed'}`}
@@ -1134,6 +1169,7 @@ function TripDetailPage({ trip, events, currentUserId, onBack }: TripDetailPageP
         isSubmitting={isSubmittingTripEdit}
         onSubmit={handleSetWatchedMeals}
         onClose={() => setEditingField(null)}
+        onSaveNow={isEasierPlanning ? saveWatchedMealsNow : undefined}
       />
       <DetailSheet isOpen={isShortcutsOpen} onClose={() => setIsShortcutsOpen(false)} title='Keyboard shortcuts'>
         <div className='border-border mb-2 flex items-center justify-between gap-3 border-b pr-1 pb-3'>
