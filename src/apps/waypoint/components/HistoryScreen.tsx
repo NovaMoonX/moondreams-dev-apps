@@ -405,6 +405,10 @@ function HistoryScreen({ trip, currentUserId, onClose }: HistoryScreenProps) {
           versions={versions}
           currentUserId={currentUserId}
           nameOf={nameOf}
+          onOpenVersion={(marker) => {
+            setOpenRowId(null);
+            setOpenMarker(marker);
+          }}
           onClose={() => setOpenRowId(null)}
         />
       )}

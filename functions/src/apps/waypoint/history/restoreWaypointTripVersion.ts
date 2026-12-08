@@ -1,5 +1,6 @@
 import { getApps, initializeApp } from 'firebase-admin/app';
 import {
+  FieldValue,
   getFirestore,
   type DocumentData,
   type DocumentReference,
@@ -22,6 +23,17 @@ if (getApps().length === 0) {
 
 // A transaction commits at most 500 writes.
 const MAX_WRITES = 450;
+const SNAPSHOT_FIELDS = [
+  'startAt',
+  'endAt',
+  'startTime',
+  'endTime',
+  'arriveByTime',
+  'locationName',
+  'dayIndex',
+  'endDayIndex',
+];
+const DAY_MS = 86_400_000;
 const REMINDER_FIELDS = [
   'dayIndex',
   'startTime',
@@ -37,6 +49,8 @@ interface RestoreInput {
   tripId: string;
   at: number;
   dryRun: boolean;
+  name: string | null;
+  latestAt: number | null;
 }
 
 interface RestoreCounts {
@@ -55,6 +69,8 @@ interface RestoreResult {
   versionId: string | null;
   versionAt: number | null;
   batchId: string | null;
+  batchAt: number | null;
+  remindersSynced: boolean;
 }
 
 interface ItemChange {
@@ -71,10 +87,22 @@ function parseInput(data: unknown): RestoreInput {
   const tripId =
     typeof payload.tripId === 'string' ? payload.tripId.trim() : '';
   const at = typeof payload.at === 'number' ? payload.at : NaN;
-  if (!tripId || !Number.isFinite(at) || at > Date.now()) {
+  if (
+    !/^[A-Za-z0-9_-]{1,128}$/.test(tripId) ||
+    !Number.isFinite(at) ||
+    at > Date.now()
+  ) {
     throw new HttpsError('invalid-argument', 'Choose a version to restore.');
   }
-  return { tripId, at, dryRun: payload.dryRun === true };
+  const name =
+    typeof payload.name === 'string' && payload.name.trim()
+      ? payload.name.trim().slice(0, 60)
+      : null;
+  const latestAt =
+    typeof payload.latestAt === 'number' && Number.isFinite(payload.latestAt)
+      ? payload.latestAt
+      : null;
+  return { tripId, at, dryRun: payload.dryRun === true, name, latestAt };
 }
 
 const isSameValue = (a: unknown, b: unknown) =>
@@ -138,6 +166,17 @@ export const restoreWaypointTripVersion = onCall(
                 tripRef.collection('history').where('at', '>', input.at),
               ),
             ]);
+
+          const latestAt = input.latestAt;
+          if (
+            latestAt !== null &&
+            history.docs.some((doc) => (doc.data().at as number) > latestAt)
+          ) {
+            throw new HttpsError(
+              'failed-precondition',
+              'The plan changed after this restore, so it can’t be undone here.',
+            );
+          }
 
           const withId = (doc: { id: string; data(): DocumentData }) => ({
             id: doc.id,
@@ -263,7 +302,7 @@ export const restoreWaypointTripVersion = onCall(
             ).length,
           };
 
-          const writes = changes.length === 0 ? 0 : changes.length * 2 + 1;
+          const writes = changes.length === 0 ? 0 : changes.length * 2 + 2;
           if (writes > MAX_WRITES) {
             throw new HttpsError(
               'failed-precondition',
@@ -279,6 +318,8 @@ export const restoreWaypointTripVersion = onCall(
                 versionId: null,
                 versionAt: null,
                 batchId: null,
+                batchAt: null,
+                remindersSynced: true,
               },
               trip,
               reminderEventRefs: [],
@@ -293,6 +334,8 @@ export const restoreWaypointTripVersion = onCall(
                 versionId: null,
                 versionAt: null,
                 batchId: null,
+                batchAt: null,
+                remindersSynced: true,
               },
               trip,
               reminderEventRefs: [],
@@ -306,13 +349,44 @@ export const restoreWaypointTripVersion = onCall(
             id: versionRef.id,
             tripId: input.tripId,
             kind: 'BEFORE_RESTORE',
-            name: 'Before restoring',
+            name:
+              input.name === null
+                ? 'Before restoring'
+                : `Before restoring “${input.name}”`,
             at: now - 1,
             createdBy: authUid,
             createdAt: now,
           });
+          const isLive =
+            now >= (trip.startDate as number) &&
+            now < (trip.endDate as number) + DAY_MS;
+          const toSnapshot = (
+            kind: ItemKind,
+            doc: DocumentData,
+            update: Record<string, unknown>,
+          ) => {
+            const fields = SNAPSHOT_FIELDS.filter((field) => field in update);
+            if (!isLive || kind !== 'EVENT' || fields.length === 0) return {};
+            return {
+              changeHistory: FieldValue.arrayUnion({
+                changes: fields.map((field) => ({
+                  field,
+                  previousValue: doc[field] ?? null,
+                  changedBy: authUid,
+                  changedAt: now,
+                })),
+                latestChangedBy: authUid,
+                latestChangedAt: now,
+              }),
+            };
+          };
+          transaction.update(tripRef, { lastEditedAt: now });
           changes.forEach(({ kind, ref, doc, update }) => {
-            transaction.update(ref, { ...update, lastEditedAt: now });
+            transaction.update(ref, {
+              ...update,
+              ...toSnapshot(kind, doc, update),
+              lastEditedAt: now,
+            });
             const before: Tracked = pickTracked(kind, doc);
             const after: Tracked = pickTracked(kind, { ...doc, ...update });
             const entryRef = historyRef.doc();
@@ -344,6 +418,8 @@ export const restoreWaypointTripVersion = onCall(
               versionId: versionRef.id,
               versionAt: now - 1,
               batchId,
+              batchAt: now,
+              remindersSynced: true,
             },
             trip,
             reminderEventRefs: changes
@@ -356,7 +432,8 @@ export const restoreWaypointTripVersion = onCall(
           };
         });
 
-      if (reminderEventRefs.length > 0) {
+      const syncReminders = async () => {
+        if (reminderEventRefs.length === 0) return true;
         try {
           const touched = await firestore.getAll(...reminderEventRefs);
           await syncEventReminders(
@@ -367,12 +444,15 @@ export const restoreWaypointTripVersion = onCall(
               (doc) => doc.exists,
             ) as FirebaseFirestore.QueryDocumentSnapshot[],
           );
+          return true;
         } catch (error) {
           console.error('restoreWaypointTripVersion reminders failed', error);
+          return false;
         }
-      }
+      };
+      const remindersSynced = await syncReminders();
 
-      return result;
+      return { ...result, remindersSynced };
     } catch (error) {
       if (error instanceof HttpsError) {
         throw error;

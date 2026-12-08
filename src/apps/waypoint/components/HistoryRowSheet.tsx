@@ -17,6 +17,7 @@ import {
   describeFieldChanges,
   describeRow,
   describeUndoItem,
+  type HistoryMarker,
   type HistoryRow,
 } from '@apps/waypoint/utils/historyRows';
 import { pickTracked } from '@apps/waypoint/utils/planAt';
@@ -37,6 +38,7 @@ interface HistoryRowSheetProps {
   versions: TripVersion[];
   currentUserId: string;
   nameOf: (uid: string) => string;
+  onOpenVersion: (marker: HistoryMarker) => void;
   onClose: () => void;
 }
 
@@ -66,6 +68,7 @@ const asRow = (entry: TripHistoryEntry): HistoryRow => ({
   entries: [entry],
   undone: null,
   putBack: null,
+  restoredName: null,
 });
 
 const plural = (count: number, one: string, many: string) => (count === 1 ? one : many);
@@ -194,25 +197,37 @@ const toPutBackPlan = (plan: UndoPlan, relatedId: string): UndoPlan => ({
 });
 
 /** A restore is undone by restoring the version it saved just before, while nothing has changed since. */
+interface RestoreUndo {
+  line: string | null;
+  at: number | null;
+  saved: TripVersion | null;
+}
+
 const getRestoreUndo = (
   row: HistoryRow,
   entries: TripHistoryEntry[],
   versions: TripVersion[],
   isAdmin: boolean,
-): { line: string | null; at: number | null } => {
-  const saved = versions.find((version) => version.id === row.entries[0]?.relatedId);
-  if (!isAdmin) return { line: 'Ask a trip Admin to undo this restore.', at: null };
+): RestoreUndo => {
+  const saved = versions.find((version) => version.id === row.entries[0]?.relatedId) ?? null;
+  if (!isAdmin) return { line: 'Ask a trip Admin to undo this restore.', at: null, saved: null };
   if (entries.some((entry) => entry.at > row.at)) {
-    return {
-      line: 'The plan changed after this restore, so it can’t be undone here. To go back, open “Before restoring” in History and restore that.',
-      at: null,
-    };
+    return { line: 'The plan changed since, so this can’t be undone here.', at: null, saved };
   }
-  if (saved === undefined) return { line: 'Open “Before restoring” in History and restore it to undo this.', at: null };
-  return { line: null, at: saved.at };
+  if (saved === null) return { line: 'Open “Before restoring” in History and restore it to undo this.', at: null, saved };
+  return { line: null, at: saved.at, saved };
 };
 
-function HistoryRowSheet({ row, trip, entries, versions, currentUserId, nameOf, onClose }: HistoryRowSheetProps) {
+function HistoryRowSheet({
+  row,
+  trip,
+  entries,
+  versions,
+  currentUserId,
+  nameOf,
+  onOpenVersion,
+  onClose,
+}: HistoryRowSheetProps) {
   const dispatch = useAppDispatch();
   const { addToast } = useToast();
   const events = useAppSelector((state) => state.waypoint.events.items);
@@ -297,7 +312,7 @@ function HistoryRowSheet({ row, trip, entries, versions, currentUserId, nameOf, 
   const handleUndoRestore = async (at: number) => {
     setIsWorking(true);
     setFailure(null);
-    const outcome = await restoreTripVersion(trip.id, at, false);
+    const outcome = await restoreTripVersion({ tripId: trip.id, at, dryRun: false, name: null, latestAt: row.at });
     setIsWorking(false);
     if (outcome.kind === 'failed') {
       setFailure(outcome.message);
@@ -321,6 +336,26 @@ function HistoryRowSheet({ row, trip, entries, versions, currentUserId, nameOf, 
             onClick={() => restoreUndo.at !== null && void handleUndoRestore(restoreUndo.at)}
           >
             {isWorking ? 'Working…' : 'Undo this restore'}
+          </Button>
+        )}
+        {restoreUndo.at === null && restoreUndo.saved !== null && (
+          <Button
+            type='button'
+            size='lg'
+            variant='secondary'
+            className='w-full'
+            onClick={() => {
+              if (restoreUndo.saved === null) return;
+              onOpenVersion({
+                kind: 'marker',
+                id: `version-${restoreUndo.saved.id}`,
+                at: restoreUndo.saved.at,
+                name: restoreUndo.saved.name,
+                markerKind: restoreUndo.saved.kind,
+              });
+            }}
+          >
+            Open the plan from before
           </Button>
         )}
         {failure !== null && (

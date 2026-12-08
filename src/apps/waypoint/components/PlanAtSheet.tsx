@@ -26,6 +26,7 @@ import {
 } from '@apps/waypoint/constants';
 import {
   describeRestoreEffect,
+  describeRestoreLinked,
   describeRestoreKept,
   restoreTripVersion,
   type RestoreResult,
@@ -234,7 +235,13 @@ function PlanAtSheet({ trip, marker, canRestore, onClose }: PlanAtSheetProps) {
 
   const handleCheck = async () => {
     setRestore({ step: 'checking' });
-    const outcome = await restoreTripVersion(trip.id, marker.at, true);
+    const outcome = await restoreTripVersion({
+      tripId: trip.id,
+      at: marker.at,
+      dryRun: true,
+      name: null,
+      latestAt: null,
+    });
     setRestore(
       outcome.kind === 'done'
         ? { step: 'confirm', result: outcome.result }
@@ -244,52 +251,67 @@ function PlanAtSheet({ trip, marker, canRestore, onClose }: PlanAtSheetProps) {
 
   const handleRestore = async (checked: RestoreResult) => {
     setRestore({ step: 'restoring', result: checked });
-    const outcome = await restoreTripVersion(trip.id, marker.at, false);
+    const outcome = await restoreTripVersion({
+      tripId: trip.id,
+      at: marker.at,
+      dryRun: false,
+      name: marker.markerKind === 'BEFORE_RESTORE' ? null : marker.name,
+      latestAt: null,
+    });
     if (outcome.kind === 'failed') {
       setRestore({ step: 'failed', message: outcome.message, raw: outcome.raw });
       return;
     }
     onClose();
-    const { versionAt, counts } = outcome.result;
+    const { versionAt, batchAt, remindersSynced } = outcome.result;
+    const description = remindersSynced
+      ? undefined
+      : "Reminders didn't update yet. They catch up the next time this trip changes.";
+    if (versionAt === null || batchAt === null) {
+      addToast({ title: `Restored ${marker.name}`, description, type: 'success' });
+      return;
+    }
+    const handleUndoRestore = async () => {
+      const undone = await restoreTripVersion({
+        tripId: trip.id,
+        at: versionAt,
+        dryRun: false,
+        name: null,
+        latestAt: batchAt,
+      });
+      if (undone.kind === 'failed') {
+        addToast({ title: "Couldn't undo the restore", description: undone.message, type: 'error' });
+      }
+    };
     addToast({
       title: `Restored ${marker.name}`,
-      description: describeRestoreEffect(counts, true) ?? undefined,
+      description,
       type: 'success',
       duration: UNDO_WINDOW_MS,
-      ...(versionAt !== null && {
-        action: {
-          label: 'Undo',
-          onClick: () => {
-            void restoreTripVersion(trip.id, versionAt, false).then((undone) => {
-              if (undone.kind === 'failed') {
-                addToast({ title: "Couldn't undo the restore", description: undone.message, type: 'error' });
-              }
-            });
-          },
-        },
-      }),
+      action: { label: 'Undo', onClick: () => void handleUndoRestore() },
     });
   };
 
   const checked =
     restore.step === 'confirm' || restore.step === 'restoring' ? restore.result : null;
   const effect = checked === null ? null : describeRestoreEffect(checked.counts);
+  const linked = checked === null ? null : describeRestoreLinked(checked.counts);
 
   const footer = canRestore ? (
     <div className='space-y-2'>
       {checked !== null && (
-        <div className='space-y-1 text-sm [overflow-wrap:anywhere]'>
+        <div className='space-y-1.5 text-sm [overflow-wrap:anywhere]'>
           {effect === null ? (
             <InlineNotice tone='info'>The plan already matches this version.</InlineNotice>
           ) : (
-            <p className='font-medium'>{effect}</p>
-          )}
-          {effect !== null && (
-            <p className='text-muted-foreground'>
-              {[...describeRestoreKept(checked.counts), LEFT_ALONE].join(' ')} The plan as it is now is saved as
-              “Before restoring” first.
+            <p>
+              {effect}{' '}
+              <span className='text-muted-foreground'>
+                {[...describeRestoreKept(checked.counts), 'Today’s plan is saved first.'].join(' ')}
+              </span>
             </p>
           )}
+          {linked !== null && <InlineNotice tone='warning'>{linked}</InlineNotice>}
         </div>
       )}
       {restore.step === 'failed' && (
@@ -303,7 +325,6 @@ function PlanAtSheet({ trip, marker, canRestore, onClose }: PlanAtSheetProps) {
           <Button
             type='button'
             size='lg'
-            variant='secondary'
             className='w-full'
             disabled={restore.step === 'checking'}
             onClick={() => void handleCheck()}
@@ -317,7 +338,7 @@ function PlanAtSheet({ trip, marker, canRestore, onClose }: PlanAtSheetProps) {
           <Button
             type='button'
             size='lg'
-            variant='tertiary'
+            variant='outline'
             className='flex-1'
             disabled={restore.step === 'restoring'}
             onClick={() => setRestore({ step: 'idle' })}
