@@ -309,7 +309,7 @@ export interface PersonalExpense {
   lastEditedAt: number;
 }
 
-export type EventType = 'TRAVEL' | 'DINING' | 'ACTIVITY' | 'FREE_TIME' | 'OTHER';
+export type EventType = 'TRAVEL' | 'DINING' | 'ACTIVITY' | 'FREE_TIME' | 'ERRAND' | 'OTHER';
 export type TransitType =
   | 'FLIGHT'
   | 'DRIVE'

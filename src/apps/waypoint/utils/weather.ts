@@ -172,7 +172,7 @@ export function buildWeatherPlan(
     ? events.flatMap((event) => {
         const { dayIndex, startTime, timezone } = getEventTime(trip, event);
         const location = toLocated(event.latitude, event.longitude, timezone);
-        if (event.isArchived || !location || startTime === null || dayIndex === null || !visibleDays.has(dayIndex)) {
+        if (event.isArchived || event.eventType === 'ERRAND' || !location || startTime === null || dayIndex === null || !visibleDays.has(dayIndex)) {
           return [];
         }
         const date = getDayInputValue(trip.startDate, dayIndex);

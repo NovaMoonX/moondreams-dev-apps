@@ -56,14 +56,15 @@ export const selectTripSoFar = createSelector(
     const dayCount = getDayCount(trip.startDate, trip.endDate);
     const days = Array.from({ length: dayCount }, (_, dayIndex) => {
       const things = counted.filter(({ time }) => time.dayIndex === dayIndex);
+      const isErrandsOnly =
+        things.length > 0 &&
+        things.every(({ event }) => event.eventType === 'ERRAND');
       return {
         dayIndex,
         names: things.map(({ event }) => event.title),
         toDecide: 0,
-        isEmpty: things.length === 0,
-        isErrandsOnly:
-          things.length > 0 &&
-          things.every(({ event }) => event.eventType === 'OTHER'),
+        isEmpty: things.length === 0 || isErrandsOnly,
+        isErrandsOnly,
       };
     });
     const withThings = days.filter((day) => !day.isEmpty).length;
