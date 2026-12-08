@@ -7,6 +7,8 @@ import {
   getPairedByBill,
   describeDay,
   type ComingDay,
+  getDayPairingMap,
+  withDayPairings,
 } from '@apps/runway/engine/comingDays';
 import { todayAsUtcDate } from '@apps/runway/engine/dates';
 import { toItemLooks } from '@apps/runway/engine/itemLooks';
@@ -260,8 +262,13 @@ export const selectSettledKey = (state: RootState) =>
 const toSet = (key: string) => new Set(key === '' ? [] : key.split(','));
 
 /** The income days ahead, computed from schedules each time the plan changes and never stored. A day that is confirmed or marked not arrived is no longer coming. */
+export const selectDayPairings = createSelector(
+  [(state: RootState) => state.runway.days],
+  getDayPairingMap,
+);
+
 export const selectComingDays = createSelector(
-  [selectItems, selectVersions, selectOn, selectSettledKey],
+  [selectItems, selectVersions, selectOn, selectSettledKey, selectDayPairings],
   resolveComingDays,
 );
 
@@ -817,6 +824,7 @@ export function getEventGoalCover(
   days: readonly ComingDay[],
   heldByItem: Readonly<Record<string, number>>,
   stance: ReturnType<typeof readStance>,
+  dayPairings: ReadonlyMap<string, readonly Pairing[]>,
 ): GoalCover | null {
   const { goalId } = payload;
   if (goalId === null || payload.state !== 'open') return null;
@@ -842,6 +850,7 @@ export function getEventGoalCover(
       today,
       days,
       stretches.map(({ payload }) => payload.funding),
+      dayPairings,
     ),
   );
 }
@@ -852,6 +861,7 @@ export function getPriorDays(
   today: number,
   days: readonly { dayKey: string; on: number }[],
   fundings: readonly FundingRule[],
+  dayPairings: ReadonlyMap<string, readonly Pairing[]>,
 ): ComingDay[] {
   if (days.length === 0) return [];
   const firstOn = days.reduce(
@@ -867,12 +877,14 @@ export function getPriorDays(
     cache.get(cacheKey) ?? buildComingDays(items, versions, today, from);
   cache.set(cacheKey, generated);
   const listed = new Set(days.map((day) => day.dayKey));
-  const result = generated.filter((day) => !listed.has(day.dayKey));
+  const result = withDayPairings(generated, dayPairings).filter(
+    (day) => !listed.has(day.dayKey),
+  );
   return result;
 }
 
 export interface DraftViewOptions {
-  /** The coming days when the caller already has them, so a walk over many days builds them once. */
+  /** The coming days, already with each day's own pay-first set applied (`selectComingDays`), when the caller has them, so a walk over many days builds them once. */
   coming?: readonly ComingDay[];
   /** False for a draft that is used once and not kept, such as one step of a lookahead. */
   isCached?: boolean;
@@ -893,16 +905,21 @@ export function computeDraftView(
   options: DraftViewOptions = {},
 ): DraftView | null {
   const settled = toSet(settledKey);
+  const dayPairings = getDayPairingMap(openDays);
   const coming =
     options.coming ??
-    buildComingDays(items, versions, today).filter(
-      (entry) => !settled.has(entry.dayKey),
+    withDayPairings(
+      buildComingDays(items, versions, today).filter(
+        (entry) => !settled.has(entry.dayKey),
+      ),
+      dayPairings,
     );
   const day =
     coming.find((entry) => entry.dayKey === dayKey) ??
-    buildOverdueDays(items, versions, today, settled).find(
-      (entry) => entry.dayKey === dayKey,
-    );
+    withDayPairings(
+      buildOverdueDays(items, versions, today, settled),
+      dayPairings,
+    ).find((entry) => entry.dayKey === dayKey);
   if (!day) return null;
   const days = coming.some((entry) => entry.dayKey === dayKey)
     ? coming
@@ -972,6 +989,7 @@ export function computeDraftView(
     [...resolved, ...resolvedGoals]
       .map(({ version }) => version.payload.funding)
       .concat(Object.values(dayPayloads).map((payload) => payload.funding)),
+    dayPairings,
   );
   const isCached = options.isCached ?? true;
   const key = !isCached
@@ -987,6 +1005,7 @@ export function computeDraftView(
             entry.dayKey,
             entry.amount,
             entry.stanceOverride,
+            entry.carriesNoShares ?? false,
           ]),
           resolved.map(({ version }) => version.id),
           resolvedBills.map(({ version }) => version.id),
@@ -996,6 +1015,10 @@ export function computeDraftView(
           ),
           options.carriesEarlier ?? false,
           earlierDays.map((entry) => [entry.dayKey, entry.pairings]),
+          priorDays.map((entry) => [
+            entry.dayKey,
+            entry.carriesNoShares ?? false,
+          ]),
           resolvedGoals.map(({ version }) => version.id),
           resolvedGoals.map(({ item }) => heldByItem[item.id] ?? 0),
           resolvedHorizon.map(({ item, version }) => [
@@ -1096,6 +1119,7 @@ export function computeDraftView(
       days,
       heldByItem,
       stance,
+      dayPairings,
     ),
     paid: billProgress[item.id]?.costPaid ?? [],
     repaid: billProgress[item.id]?.repaid,
@@ -1147,6 +1171,7 @@ export function computeDraftView(
         amount: entry.amount,
         stanceOverride: entry.stanceOverride,
         sourceId: entry.sourceId,
+        carriesNoShares: entry.carriesNoShares,
       })),
       priorIncomeDays: priorDays,
     },

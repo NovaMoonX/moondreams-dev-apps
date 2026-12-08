@@ -2,6 +2,8 @@ import type { RootState } from '@/store';
 import type { Lookahead } from '@apps/runway/engine/lookahead';
 import {
   buildComingDays,
+  getDayPairingMap,
+  withDayPairings,
   getOneTimePayLineIds,
   getPairedByBill,
 } from '@apps/runway/engine/comingDays';
@@ -521,7 +523,10 @@ export function previewItemShorts(
     change.kind === 'addItem'
       ? { ...inputs.heldByItem, [change.item.id]: change.heldCents }
       : brought.heldByItem;
-  const allComing = buildComingDays(layered.items, layered.versions, today);
+  const allComing = withDayPairings(
+    buildComingDays(layered.items, layered.versions, today),
+    getDayPairingMap(layered.openDays),
+  );
   const coming = allComing.filter((day) => !settled.has(day.dayKey));
   const rows = coming.slice(0, MAX_PREVIEW_DAYS).map((day) => {
     const view = computeDraftView(
@@ -749,8 +754,11 @@ export function previewBillShareView(
   const settled = new Set(
     inputs.settledKey === '' ? [] : inputs.settledKey.split(','),
   );
-  const coming = buildComingDays(items, versions, today).filter(
-    (entry) => !settled.has(entry.dayKey),
+  const coming = withDayPairings(
+    buildComingDays(items, versions, today).filter(
+      (entry) => !settled.has(entry.dayKey),
+    ),
+    getDayPairingMap(openDays),
   );
   const item = items.find((entry) => entry.id === billId);
   const version = resolveCurrentOrNext(
