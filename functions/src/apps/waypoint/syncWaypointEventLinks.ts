@@ -1,62 +1,21 @@
 import { getApps, initializeApp } from 'firebase-admin/app';
-import { getFirestore, type DocumentData } from 'firebase-admin/firestore';
+import { getFirestore } from 'firebase-admin/firestore';
 import { onDocumentWritten } from 'firebase-functions/v2/firestore';
+
+import {
+  isItemInSync,
+  isPatchCurrent,
+  planEventLinkSync,
+} from './eventLinkSync.js';
 
 if (getApps().length === 0) {
   initializeApp();
 }
 
 const BATCH_SIZE = 450;
+const NOT_FOUND = 5;
 
-export interface EventLinkPatch {
-  eventRemovedAt?: number | null;
-  completeByDayIndex?: number;
-}
-
-/** What a change to an event does to the to-dos due before it: removed on archive or delete, restored with the day on unarchive, and the new day on a move. `null` for any other edit. */
-export function planEventLinkSync(
-  before: DocumentData | undefined,
-  after: DocumentData | undefined,
-  now: number = Date.now(),
-): EventLinkPatch | null {
-  if (!before) {
-    return null;
-  }
-  if (!after || (before.isArchived !== true && after.isArchived === true)) {
-    return { eventRemovedAt: now };
-  }
-  if (after.isArchived === true || typeof after.dayIndex !== 'number') {
-    return null;
-  }
-  if (before.isArchived === true) {
-    return { eventRemovedAt: null, completeByDayIndex: after.dayIndex };
-  }
-  return before.dayIndex === after.dayIndex
-    ? null
-    : { completeByDayIndex: after.dayIndex };
-}
-
-/** An item already in the state the patch asks for needs no write, so a repeated delivery writes nothing. */
-export function isItemInSync(
-  item: DocumentData,
-  patch: EventLinkPatch,
-): boolean {
-  const removedAt = item.eventRemovedAt ?? null;
-  const isRemovalSynced =
-    patch.eventRemovedAt === undefined ||
-    (patch.eventRemovedAt === null ? removedAt === null : removedAt !== null);
-  return (
-    isRemovalSynced &&
-    (patch.completeByDayIndex === undefined ||
-      item.completeByDayIndex === patch.completeByDayIndex)
-  );
-}
-
-/**
- * Keeps to-dos due before an event in step with it: they follow its day, and read "Event removed"
- * (keeping the last day) once it is archived or deleted. An edit that changes neither reads and
- * writes nothing.
- */
+/** Keeps to-dos due before an event on its day, and marks them "Event removed" once it is archived or deleted. */
 export const syncWaypointEventLinks = onDocumentWritten(
   {
     document: 'apps/waypoint/trips/{tripId}/events/{eventId}',
@@ -75,6 +34,12 @@ export const syncWaypointEventLinks = onDocumentWritten(
 
     const { tripId, eventId } = change.params;
     const firestore = getFirestore();
+    const current = await firestore
+      .doc(`apps/waypoint/trips/${tripId}/events/${eventId}`)
+      .get();
+    if (!isPatchCurrent(patch, current.data())) {
+      return;
+    }
     const linked = await firestore
       .collection(`apps/waypoint/trips/${tripId}/checklist`)
       .where('linkedTo.kind', '==', 'EVENT')
@@ -92,7 +57,11 @@ export const syncWaypointEventLinks = onDocumentWritten(
       docs.forEach((doc) =>
         batch.update(doc.ref, { ...patch, lastEditedAt: now }),
       );
-      await batch.commit();
+      await batch.commit().catch((error: { code?: unknown }) => {
+        if (error.code !== NOT_FOUND) {
+          throw error;
+        }
+      });
     }, Promise.resolve());
   },
 );

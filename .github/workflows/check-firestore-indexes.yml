@@ -92,6 +92,7 @@ jobs:
       - run: npm run check:runway-notify-text
       - run: npm run check:waypoint-pushes
       - run: npm run check:waypoint-balances
+      - run: npm run check:waypoint-event-links
       - run: npm run check:waypoint-split-line
       - run: npm run check:waypoint-no-own-emoji
       - run: npm run check:waypoint-closeout

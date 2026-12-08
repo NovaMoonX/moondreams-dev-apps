@@ -350,13 +350,12 @@ function NeedsYou({
           />
         }
         title={row.item.title}
-        meta={
-          <span
-            className={join(row.isUrgent && 'dark:text-warning text-amber-800')}
-          >
-            {row.eventDue.label}
-          </span>
-        }
+        meta={getToDoMeta({
+          item: row.item,
+          isPrivate: false,
+          eventTitle: row.eventDue.event.title,
+          eventLine: { label: row.eventDue.label, isUrgent: row.isUrgent },
+        })}
         hasChevron={false}
         onOpen={fromSheet(() => onOpenToDo(row.item.id))}
       />

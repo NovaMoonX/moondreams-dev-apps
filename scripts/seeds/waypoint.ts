@@ -1522,7 +1522,7 @@ export async function seedWaypoint(context: SeedContext): Promise<SeedResult> {
     lastEditedAt: context.now,
   });
 
-  // Tomorrow at 07:45, so the waiver below leads For you with its time in warning ink.
+  // Tomorrow at 07:45, so the waiver below leads For you, in warning ink within 24 hours of it.
   await activeEventsCollection.doc('active-trip-atv').set({
     id: 'active-trip-atv',
     tripId: ACTIVE_TRIP_ID,

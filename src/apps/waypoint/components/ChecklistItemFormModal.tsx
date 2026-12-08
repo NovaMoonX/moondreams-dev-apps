@@ -19,6 +19,7 @@ import { MultiPillGroup, PillGroup } from '@/components/PillGroup';
 import { fromDateInputValue } from '@/utils/dateInputUtils';
 import { getDayCount, getDayInputValue } from '@/utils/dateRangeUtils';
 import { getErrorMessage } from '@/utils/errorUtils';
+import { formatDateShortUTC } from '@/utils/formatUtils';
 import { canFocusFieldOnOpen, focusFieldQuietly } from '@/utils/focusUtils';
 import {
   CHECKLIST_CATEGORIES,
@@ -158,7 +159,7 @@ function getInitialFormData(
       ? item.linkedTo.id
       : null;
   const eventId = dueEventId !== null && events?.some((event) => event.id === dueEventId) ? dueEventId : '';
-  const kind = eventId === '' ? 'DAY' : 'EVENT';
+  const kind = eventId !== '' || (events !== undefined && item?.dueRule === 'BEFORE_EVENT') ? 'EVENT' : 'DAY';
   return {
     title: item?.title ?? '',
     category: item?.category ?? prefill?.category ?? 'DOCUMENTS',
@@ -537,7 +538,9 @@ export default function ChecklistItemFormModal({
                 )}
                 {canPickEvent && due.kind === 'EVENT' && (
                   <p className='text-muted-foreground mt-1 text-xs'>
-                    Due at the event&apos;s arrive-by or start time. It moves with the event.
+                    {due.eventId === '' && item?.dueRule === 'BEFORE_EVENT' && dayIndex !== null
+                      ? `Its event was removed. Pick another, or choose A day to keep ${formatDateShortUTC(trip.startDate + dayIndex * DAY_MS)}.`
+                      : 'Due when you need to be there, or when it starts. It moves if the event does.'}
                   </p>
                 )}
                 {(!canPickEvent || due.kind === 'DAY') && dayIndex !== null && (
@@ -724,6 +727,7 @@ export default function ChecklistItemFormModal({
             )}
           <ModalFooterActions
             top={footerExtra}
+            note={isDueBeforeEvent && formData.dueDate.eventId === '' ? 'Pick an event to save' : undefined}
             leftActions={
               item &&
               onDelete && <DeleteIconButton onClick={() => void handleDelete()} disabled={isSubmitting} />
