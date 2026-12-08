@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react';
 
 import { Button } from '@moondreamsdev/dreamer-ui/components';
+import { Image as ImageIcon } from 'lucide-react';
 
 import FormSheet from '@/components/FormSheet';
 import ModalFooterActions from '@/components/ModalFooterActions';
@@ -73,12 +74,17 @@ function EditTripCoverModal({
   return (
     <FormSheet isOpen={isOpen} onClose={onClose} title='Cover photo'>
       <div className='space-y-4'>
-        {coverUpload.previewUrl && (
+        {coverUpload.previewUrl ? (
           <FallbackImage
             src={coverUpload.previewUrl}
             alt='Cover preview'
             className='aspect-video w-full rounded-xl object-cover'
           />
+        ) : (
+          <div className='border-border text-muted-foreground flex aspect-video w-full flex-col items-center justify-center gap-2 rounded-xl border-2 border-dashed text-sm'>
+            <ImageIcon className='size-6' aria-hidden='true' />
+            Shown at the top of the trip
+          </div>
         )}
         <PhotoPicker
           photoUrl={coverUpload.previewUrl}

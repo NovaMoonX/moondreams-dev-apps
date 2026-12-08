@@ -1,10 +1,13 @@
 import { useState } from 'react';
 
 import { Button } from '@moondreamsdev/dreamer-ui/components';
+import { Clock } from 'lucide-react';
 
 import CitySelect from '@/components/forms/CitySelect';
 import FormSheet from '@/components/FormSheet';
 import ModalFooterActions from '@/components/ModalFooterActions';
+import SettingsGroup from '@/components/SettingsGroup';
+import SettingsRow from '@/components/SettingsRow';
 import type { City } from '@/lib/cities/types';
 import { getErrorMessage } from '@/utils/errorUtils';
 import { formatTimezoneLabel } from '@/utils/timezoneUtils';
@@ -59,43 +62,23 @@ function EditTripCityModal({
       <div className='space-y-3'>
         <CitySelect value={city} onChange={setCity} disabled={isSubmitting} />
         <p className='text-muted-foreground text-sm'>
-          {city ? (
-            <>
-              We&apos;ll show the weather for{' '}
-              <strong className='text-foreground'>{city.name}</strong> on days
-              with no plans somewhere else. A day whose plans are in another
-              place shows that place&apos;s weather.
-            </>
-          ) : (
-            <>
-              <strong className='text-foreground'>
-                Pick the city you&apos;ll be in
-              </strong>{' '}
-              to see its weather on days with no located plans. Any day with an
-              event that has a place shows that place&apos;s weather.
-            </>
-          )}
+          Its weather shows on days with no plans somewhere else.
         </p>
         {trip.timezone && (
-          <div className='flex flex-wrap items-center justify-between gap-x-3 gap-y-1'>
-            <p className='text-muted-foreground text-sm'>
-              Times in{' '}
-              <strong className='text-foreground'>
-                {formatTimezoneLabel(trip.timezone)}
-              </strong>
-            </p>
-            {onChangeTimezone && (
-              <Button
-                type='button'
-                variant='tertiary'
-                size='sm'
-                className='px-0!'
-                onClick={onChangeTimezone}
-              >
-                Change time zone
-              </Button>
-            )}
-          </div>
+          <SettingsGroup title='Times'>
+            <SettingsRow
+              icon={<Clock className='size-5' />}
+              title='Time zone'
+              description={
+                onChangeTimezone && hasChanged
+                  ? 'Save the city first to change it'
+                  : formatTimezoneLabel(trip.timezone)
+              }
+              {...(onChangeTimezone && !hasChanged
+                ? { onClick: onChangeTimezone, hasChevron: true as const }
+                : {})}
+            />
+          </SettingsGroup>
         )}
         {error && <p className='text-destructive text-sm'>{error}</p>}
         <ModalFooterActions

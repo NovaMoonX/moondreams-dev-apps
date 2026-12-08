@@ -70,9 +70,8 @@ function TripSettings({
   return (
     <Subview overlay title='Trip settings' onClose={onClose}>
       <div className='space-y-6 pb-6'>
-        <p className='text-muted-foreground text-sm'>
-          Admins and Editors can change these. Everyone on the trip sees the
-          result.
+        <p className='text-muted-foreground px-1 text-sm'>
+          Admins and Editors can change these for everyone.
         </p>
         <SettingsGroup title='The trip'>
           <SettingsRow
