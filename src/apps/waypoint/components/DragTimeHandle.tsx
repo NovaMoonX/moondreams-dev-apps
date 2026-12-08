@@ -120,7 +120,7 @@ function DragTimeHandle({ event, onShift }: DragTimeHandleProps) {
         createPortal(
           <div
             role='status'
-            className='bg-foreground text-background pointer-events-none fixed z-50 -translate-x-full -translate-y-1/2 rounded-md px-2 py-1 text-xs font-medium whitespace-nowrap shadow-md'
+            className='bg-foreground text-background pointer-events-none fixed z-30 -translate-x-full -translate-y-1/2 rounded-md px-2 py-1 text-xs font-medium whitespace-nowrap shadow-md'
             style={{ left: drag.x - 16, top: drag.y }}
           >
             {label}
