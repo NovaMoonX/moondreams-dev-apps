@@ -11,6 +11,7 @@ import { effectiveStance, pick } from '@apps/runway/engine/stance';
 import {
   getPriorDays,
   selectComingDays,
+  selectDayPairings,
   selectHeldByItem,
   selectStance,
 } from '@apps/runway/store/selectors/runwaySelectors';
@@ -33,6 +34,7 @@ export function useGoalSeries({ goalId, goal, today }: GoalSeriesTarget) {
   const days = useAppSelector((state) => state.runway.days);
   const moves = useAppSelector((state) => state.runway.moves);
   const comingDays = useAppSelector((state) => selectComingDays(state, today));
+  const dayPairings = useAppSelector(selectDayPairings);
   const stance = useAppSelector(selectStance);
   const items = useAppSelector((state) => state.runway.items);
   const versions = useAppSelector((state) => state.runway.versions);
@@ -79,6 +81,7 @@ export function useGoalSeries({ goalId, goal, today }: GoalSeriesTarget) {
       today,
       comingDays,
       paceStretches.map(({ goal: stretchGoal }) => stretchGoal.funding),
+      dayPairings,
     ),
   ).contributions.map((part) => ({ on: part.day.on, cents: part.cents }));
   const end = paceStretches.at(-1)?.goal ?? goal;
