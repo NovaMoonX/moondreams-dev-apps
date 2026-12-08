@@ -475,7 +475,7 @@ function AccountSheet({
               {ACCOUNT_WORDS.chooseHoldsNoMatch}
             </p>
           ) : (
-            <div className='max-h-[max(9rem,calc(92dvh-24rem))] space-y-3 overflow-y-auto [@media(max-height:499px)]:max-h-none'>
+            <div className='max-h-[max(14rem,calc(92dvh-20rem))] space-y-3 overflow-y-auto [@media(max-height:499px)]:max-h-none'>
               {holdItems.map((group) => (
                 <div key={group.heading} className='space-y-2'>
                   <SectionDivider label={group.heading} />

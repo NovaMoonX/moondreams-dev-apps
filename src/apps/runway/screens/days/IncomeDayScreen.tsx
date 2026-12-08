@@ -460,7 +460,7 @@ function DraftDay({ dayKey, onClose }: IncomeDayScreenProps) {
           }
           onCorrect={null}
         />
-        {undated.length > 0 && (
+        {undated.length > 0 && !day.carriesNoShares && (
           <UndatedBillsRow
             names={undated.map(({ name }) => name)}
             label={BILL_WORDS.offPlanTitle(
@@ -614,15 +614,18 @@ function DraftDay({ dayKey, onClose }: IncomeDayScreenProps) {
           fromLabel={title}
           locked={[]}
           initial={effectivePairings}
+          payAmount={day.amount}
           day={day}
           onClose={() => {
             setIsEditingFunds(false);
             setOpenLineId(fundsFromLineId);
             setFundsFromLineId(null);
           }}
-          onSave={(pairings) =>
-            persist((current) => ({ ...current, pairings }))
-          }
+          onSave={async (pairings) => {
+            if (JSON.stringify(pairings) === JSON.stringify(effectivePairings))
+              return;
+            await persist((current) => ({ ...current, pairings }));
+          }}
         />
       )}
     </Subview>

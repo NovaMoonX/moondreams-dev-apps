@@ -214,6 +214,8 @@ export interface PayLineSealed {
   /** The account the pay lands in; a version written before it existed has none, and null means not chosen. */
   accountId: string | null;
   pairings: Pairing[];
+  /** A one-time pay kept free of the plan's shares: only what it pays first comes out of it; a version written before it existed has none. */
+  isKeptFree: boolean | null;
 }
 
 /** What a funding line asks for: money, basis points of the day's money, or what the pool then holds. */
@@ -768,6 +770,61 @@ export interface OpenLink extends LinkSealed {
   createdAt: number;
   needsCardConsent: boolean;
   cardDetails: CardDetailsAnswer | null;
+  reconnectedAt: number | null;
+}
+
+/** Whether the bank still shares a linked account or card, keyed by its Runway id; written by Functions. `stoppedAt` is when the bank first stopped returning it. */
+export interface BankSharingDoc {
+  id: string;
+  linkId: string;
+  seenAt: number | null;
+  stoppedAt: number | null;
+  updatedAt: number;
+}
+
+export type BankEventKind = 'added' | 'modified' | 'removed';
+
+/** One transaction in one sync, as the bank sent it; written by Functions and kept 120 days. */
+export interface BankEventDoc {
+  id: string;
+  purchaseId: string;
+  targetId: string | null;
+  linkId: string;
+  at: number;
+  kind: BankEventKind;
+  isPending: boolean | null;
+  /** A Firestore Timestamp (the TTL field); never read as a number. */
+  expiresAt: unknown;
+  sealed: Sealed;
+}
+
+export interface BankEventSealed {
+  raw: Record<string, unknown> | null;
+  providerTransactionId: string;
+  pendingTransactionId: string | null;
+  providerAccountId: string | null;
+  amountCents: Cents | null;
+  date: number | null;
+}
+
+export interface OpenBankEvent
+  extends Omit<BankEventDoc, 'sealed'>, BankEventSealed {}
+
+export type SyncRunState = 'ok' | 'needsAttention' | 'failed';
+
+/** What one bank sync did; written by Functions and kept 30 days. */
+export interface SyncRunDoc {
+  id: string;
+  linkId: string;
+  at: number;
+  state: SyncRunState;
+  created: number;
+  updated: number;
+  removed: number;
+  dropped: number;
+  errorCode: string | null;
+  /** A Firestore Timestamp (the TTL field); never read as a number. */
+  expiresAt: unknown;
 }
 
 /** What the bank last said an account or card holds; written by Functions. */

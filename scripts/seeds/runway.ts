@@ -2178,6 +2178,7 @@ async function writeSeedIncome(
     amount: { lowCents: 214_000, highCents: 214_000 },
     ending: { onDate: null, afterCount: 6 },
     stanceOverride: null,
+    isKeptFree: null,
     accountId: payAccountId,
     pairings: [
       {
@@ -2193,6 +2194,7 @@ async function writeSeedIncome(
     amount: { lowCents: 90_000, highCents: 90_000 },
     ending: { onDate: null, afterCount: null },
     stanceOverride: null,
+    isKeptFree: null,
     accountId: null,
     pairings: [
       {
@@ -2213,6 +2215,7 @@ async function writeSeedIncome(
     amount: { lowCents: 12_000, highCents: 18_000 },
     ending: { onDate: null, afterCount: null },
     stanceOverride: null,
+    isKeptFree: null,
     accountId: null,
     pairings: [
       {
