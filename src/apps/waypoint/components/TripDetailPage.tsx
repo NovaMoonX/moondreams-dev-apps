@@ -178,7 +178,7 @@ function TripDetailPage({ trip, events, currentUserId, onBack }: TripDetailPageP
     const itemId = searchParams.get('todo');
     return itemId && tabParam === 'checklist' ? { itemId, at: 0 } : null;
   });
-  // A pushed to-do opens once: the id is read into state above and dropped from the address.
+  // Dropped so a reload or Back never reopens the sheet a push already opened.
   useEffect(() => {
     if (searchParams.has('todo')) {
       const next = new URLSearchParams(searchParams);

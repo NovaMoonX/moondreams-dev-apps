@@ -218,7 +218,7 @@ export function readDueItem(id: string, data: DocumentData): DueItemRead {
   };
 }
 
-/** The event fields the due pushes read, from a document read with `DUE_EVENT_FIELDS`. */
+/** An event as the due pushes read it; a field missing from a field-masked read is null. */
 export function readDueEvent(id: string, data: DocumentData): DueEventRead {
   return {
     id,
