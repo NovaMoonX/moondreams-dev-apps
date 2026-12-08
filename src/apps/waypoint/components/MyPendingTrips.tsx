@@ -1,16 +1,15 @@
 import { useState } from 'react';
 
 import { Button } from '@moondreamsdev/dreamer-ui/components';
-import { useActionModal, useToast } from '@moondreamsdev/dreamer-ui/hooks';
+import { useToast } from '@moondreamsdev/dreamer-ui/hooks';
 import { useQueries } from '@tanstack/react-query';
+import { Hourglass } from 'lucide-react';
 
 import { useAppDispatch } from '@/store';
-import { formatDateTime, getErrorMessage } from '@/utils';
+import { formatDateShort, getErrorMessage } from '@/utils';
 import type { TripJoinRequest } from '@apps/waypoint/types';
 import { cancelJoinRequest } from '@apps/waypoint/store/actions/membershipActions';
 import { tripTitleQueryOptions } from '@apps/waypoint/queries/tripTitleQueries';
-import WaypointMark from '@apps/waypoint/components/WaypointMark';
-import { toMark } from '@apps/waypoint/marks';
 
 interface MyPendingTripsProps {
   requests: TripJoinRequest[];
@@ -20,7 +19,6 @@ interface MyPendingTripsProps {
 function MyPendingTrips({ requests, loading }: MyPendingTripsProps) {
   const dispatch = useAppDispatch();
   const { addToast } = useToast();
-  const { confirm } = useActionModal();
   const [busyRequestId, setBusyRequestId] = useState<string | null>(null);
   const titleQueries = useQueries({
     queries: requests.map((request) => tripTitleQueryOptions(request.tripId)),
@@ -30,17 +28,6 @@ function MyPendingTrips({ requests, loading }: MyPendingTripsProps) {
   );
 
   const handleCancel = async (request: TripJoinRequest) => {
-    const confirmed = await confirm({
-      title: 'Withdraw request',
-      message:
-        'Are you sure you want to withdraw this join request? This action cannot be undone.',
-      destructive: true,
-    });
-
-    if (!confirmed) {
-      return;
-    }
-
     const requestId = `${request.uid}_${request.tripId}`;
     setBusyRequestId(requestId);
 
@@ -50,7 +37,7 @@ function MyPendingTrips({ requests, loading }: MyPendingTripsProps) {
       ).unwrap();
     } catch (error) {
       addToast({
-        title: 'Unable to withdraw request',
+        title: "Couldn't cancel the request",
         description: getErrorMessage(error, 'Please try again.'),
         type: 'error',
       });
@@ -92,17 +79,17 @@ function MyPendingTrips({ requests, loading }: MyPendingTripsProps) {
               >
                 <span
                   aria-hidden
-                  className='bg-primary/10 flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-base'
+                  className='bg-primary/10 text-primary flex h-9 w-9 shrink-0 items-center justify-center rounded-full'
                 >
-                  <WaypointMark mark={toMark('misc', 'PENDING')} />
+                  <Hourglass className='h-4 w-4' />
                 </span>
                 <div className='min-w-0 flex-1'>
                   <p className='truncate font-medium'>
                     {tripTitles[request.tripId] ?? 'A trip'}
                   </p>
                   <p className='text-muted-foreground text-xs'>
-                    Asked {formatDateTime(request.requestedAt)} · an Admin will
-                    pick your role
+                    Asked {formatDateShort(request.requestedAt)} · an Admin will
+                    let you in
                   </p>
                 </div>
                 <Button
@@ -110,9 +97,10 @@ function MyPendingTrips({ requests, loading }: MyPendingTripsProps) {
                   variant='tertiary'
                   size='sm'
                   disabled={busyRequestId !== null}
+                  aria-label={`Cancel request to join ${tripTitles[request.tripId] ?? 'this trip'}`}
                   onClick={() => handleCancel(request)}
                 >
-                  Withdraw
+                  {busyRequestId === requestId ? 'Cancelling…' : 'Cancel'}
                 </Button>
               </li>
             );

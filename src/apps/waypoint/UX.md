@@ -371,8 +371,10 @@ flowchart LR
     A[Open invite link] --> B{Signed in?}
     B -->|No| C[Sign in] --> D[Request to Join]
     B -->|Yes| D
-    D --> E[Tap Request] --> F["Trip shows Pending in My Trips"]
+    D --> E[Tap Ask to join] --> F["Waiting on a reply in My Trips"]
 ```
+**Joining shows the trip.** The link's sheet and an invitation's sheet share one card: a soft band with a map mark, the trip's name, and for an invitation "Sam invited you". The link reads "Found your trip", "An Admin will be asked to let you in." and "Ask to join" (Cancel beside it); once asked, "**Asked** · An Admin will let you in" with "Cancel request" (secondary, no confirm, since asking again is one tap) and Done. Already a member: "You're already on this trip." with Open trip. A dead link: "Link not found" and to ask for a new one. An invitation reads "You can join without asking." and the role they join as with what it can do; Join and Not for me stay. "Waiting on a reply" rows on My Trips show an hourglass, "Asked … · an Admin will let you in" and a quiet Cancel. The card shows the name only: the link's preview reads nothing else of the trip.
+
 *Will eventually need real redirect/deep-link infrastructure (land on the right screen post-sign-in, handle the app not yet being installed, etc.) — a cross-app concern for every app with an invite link, not specific to Waypoint. Noting it here rather than solving it now.*
 
 **Admin approves**

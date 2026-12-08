@@ -1,10 +1,19 @@
 import { useState } from 'react';
 
-import { Modal } from '@moondreamsdev/dreamer-ui/components';
-import type { ModalProps } from '@moondreamsdev/dreamer-ui/components';
+import { Button } from '@moondreamsdev/dreamer-ui/components';
 
+import FormSheet from '@/components/FormSheet';
+import ModalFooterActions from '@/components/ModalFooterActions';
+import { useAppDispatch } from '@/store';
 import { getErrorMessage } from '@/utils/errorUtils';
-import type { TripEmailInvite, TripJoinRequest, TripSpace, TripUidInvite } from '@apps/waypoint/types';
+import { cancelJoinRequest } from '@apps/waypoint/store/actions/membershipActions';
+import TripJoinCard from '@apps/waypoint/components/TripJoinCard';
+import type {
+  TripEmailInvite,
+  TripJoinRequest,
+  TripSpace,
+  TripUidInvite,
+} from '@apps/waypoint/types';
 import EmailInviteJoinModal from '@apps/waypoint/components/EmailInviteJoinModal';
 import { useTripInvite } from '@apps/waypoint/hooks/useTripInvite';
 
@@ -58,112 +67,172 @@ function JoinTripModal({
     ? pendingRequests.find((request) => request.tripId === invite.tripId)
     : undefined;
 
+  const dispatch = useAppDispatch();
+  const [isCancelling, setIsCancelling] = useState(false);
+
   const handleRequestToJoin = async () => {
     setError(null);
     try {
       await onRequestToJoin();
     } catch (requestError) {
-      setError(getErrorMessage(requestError, 'Unable to request access.'));
+      setError(getErrorMessage(requestError, 'Unable to ask to join.'));
     }
   };
 
-  const tripName = (
-    <span className='text-foreground font-semibold'>
-      {invite.title ?? 'this trip'}
-    </span>
+  const handleCancelRequest = async (request: TripJoinRequest) => {
+    setError(null);
+    setIsCancelling(true);
+    try {
+      await dispatch(
+        cancelJoinRequest({ uid: request.uid, tripId: request.tripId }),
+      ).unwrap();
+    } catch (cancelError) {
+      setError(getErrorMessage(cancelError, 'Unable to cancel the request.'));
+    } finally {
+      setIsCancelling(false);
+    }
+  };
+
+  const closeButton = (label: string) => (
+    <Button
+      type='button'
+      variant='secondary'
+      disabled={isSubmitting || isCancelling}
+      onClick={onClose}
+    >
+      {label}
+    </Button>
   );
-  const closeAction = {
-    label: 'Close',
-    variant: 'secondary',
-    onClick: onClose,
-  } as const;
 
   const getView = (): {
     title: string;
     body: React.ReactNode;
-    actions: NonNullable<ModalProps['actions']>;
+    footer: React.ReactNode;
   } => {
     if (invite.loading) {
       return {
-        title: "You've been invited",
-        body: <p className='text-muted-foreground text-sm'>Checking invite…</p>,
-        actions: [closeAction],
+        title: 'Join a trip',
+        body: (
+          <p className='text-muted-foreground text-sm'>Checking the link…</p>
+        ),
+        footer: (
+          <ModalFooterActions
+            rightActions={
+              <Button type='button' variant='secondary' onClick={onClose}>
+                Close
+              </Button>
+            }
+          />
+        ),
       };
     }
 
     if (!invite.exists) {
       return {
-        title: 'Invite not found',
+        title: 'Link not found',
         body: (
           <p className='text-muted-foreground text-sm'>
-            This invite link is no longer valid. Ask the trip owner for a new
-            one.
+            This link no longer works. Ask someone on the trip for a new one.
           </p>
         ),
-        actions: [closeAction],
+        footer: (
+          <ModalFooterActions
+            rightActions={
+              <Button type='button' variant='secondary' onClick={onClose}>
+                Close
+              </Button>
+            }
+          />
+        ),
       };
     }
 
+    const card = <TripJoinCard title={invite.title} />;
+
     if (membership) {
       return {
-        title: "You're already in",
+        title: 'Join a trip',
         body: (
-          <p className='text-muted-foreground text-sm'>
-            You&apos;re already a member of {tripName}.
-          </p>
+          <>
+            {card}
+            <p className='text-sm'>You&apos;re already on this trip.</p>
+          </>
         ),
-        actions: [
-          closeAction,
-          {
-            label: 'View trip',
-            onClick: () => onViewTrip(membership.id),
-          },
-        ],
+        footer: (
+          <ModalFooterActions
+            cancelAction={closeButton('Close')}
+            rightActions={
+              <Button type='button' onClick={() => onViewTrip(membership.id)}>
+                Open trip
+              </Button>
+            }
+          />
+        ),
       };
     }
 
     if (pendingRequest) {
       return {
-        title: 'Request sent',
+        title: 'Join a trip',
         body: (
-          <p className='text-muted-foreground text-sm'>
-            Your request to join {tripName} has been sent. An Admin will choose
-            your role before you can view it.
-          </p>
+          <>
+            {card}
+            <p className='text-sm'>
+              <span className='font-semibold'>Asked</span>
+              <span className='text-muted-foreground'>
+                {' '}
+                · An Admin will let you in
+              </span>
+            </p>
+          </>
         ),
-        actions: [closeAction],
+        footer: (
+          <ModalFooterActions
+            cancelAction={
+              <Button
+                type='button'
+                variant='secondary'
+                className='whitespace-nowrap'
+                loading={isCancelling}
+                disabled={isCancelling}
+                onClick={() => void handleCancelRequest(pendingRequest)}
+              >
+                Cancel request
+              </Button>
+            }
+            rightActions={
+              <Button type='button' disabled={isCancelling} onClick={onClose}>
+                Done
+              </Button>
+            }
+          />
+        ),
       };
     }
 
     return {
-      title: isEnteredCode ? 'Found your trip' : "You've been invited",
+      title: isEnteredCode ? 'Found your trip' : 'Join a trip',
       body: (
         <>
-          <p className='text-muted-foreground text-sm'>
-            {isEnteredCode ? (
-              <>
-                That code belongs to {tripName}. Send a request and an Admin
-                will pick your role before you can see it.
-              </>
-            ) : (
-              <>
-                Request access to {tripName}. An Admin will choose your role
-                before you can view it.
-              </>
-            )}
-          </p>
-          {error && <p className='text-destructive mt-3 text-sm'>{error}</p>}
+          {card}
+          <p className='text-sm'>An Admin will be asked to let you in.</p>
         </>
       ),
-      actions: [
-        { ...closeAction, label: 'Cancel', disabled: isSubmitting },
-        {
-          label: isSubmitting ? 'Requesting…' : 'Request to join',
-          onClick: handleRequestToJoin,
-          loading: isSubmitting,
-          disabled: isSubmitting,
-        },
-      ],
+      footer: (
+        <ModalFooterActions
+          cancelAction={closeButton('Cancel')}
+          rightActions={
+            <Button
+              type='button'
+              loading={isSubmitting}
+              disabled={isSubmitting}
+              onClick={() => void handleRequestToJoin()}
+            >
+              {isSubmitting ? 'Asking…' : 'Ask to join'}
+            </Button>
+          }
+        />
+      ),
     };
   };
 
@@ -185,12 +254,16 @@ function JoinTripModal({
     );
   }
 
-  const { title, body, actions } = getView();
+  const { title, body, footer } = getView();
 
   return (
-    <Modal isOpen onClose={onClose} title={title} actions={actions}>
-      {body}
-    </Modal>
+    <FormSheet isOpen onClose={onClose} title={title}>
+      <div className='space-y-4'>
+        {body}
+        {error && <p className='text-destructive text-sm'>{error}</p>}
+        {footer}
+      </div>
+    </FormSheet>
   );
 }
 

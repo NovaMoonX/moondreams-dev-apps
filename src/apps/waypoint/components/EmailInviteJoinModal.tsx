@@ -1,14 +1,19 @@
 import { useState } from 'react';
 
-import { Button, Modal } from '@moondreamsdev/dreamer-ui/components';
+import { Button } from '@moondreamsdev/dreamer-ui/components';
 import { useQuery } from '@tanstack/react-query';
 
 import { useUserInfo } from '@/hooks/useUserInfo';
 
+import FormSheet from '@/components/FormSheet';
 import ModalFooterActions from '@/components/ModalFooterActions';
 import { useAppDispatch } from '@/store';
 import { getErrorMessage } from '@/utils/errorUtils';
-import { MEMBER_ROLE_DESCRIPTIONS, MEMBER_ROLE_LABELS } from '@apps/waypoint/constants';
+import {
+  MEMBER_ROLE_DESCRIPTIONS,
+  MEMBER_ROLE_LABELS,
+} from '@apps/waypoint/constants';
+import TripJoinCard from '@apps/waypoint/components/TripJoinCard';
 import { tripTitleQueryOptions } from '@apps/waypoint/queries/tripTitleQueries';
 import { acceptEmailInvite } from '@apps/waypoint/store/actions/emailInviteActions';
 import { acceptUidInvite } from '@apps/waypoint/store/actions/uidInviteActions';
@@ -45,7 +50,9 @@ function EmailInviteJoinModal({
   const [isJoining, setIsJoining] = useState(false);
   const [hasJoined, setHasJoined] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const tripName = <span className='font-semibold'>{title ?? 'this trip'}</span>;
+  const card = (
+    <TripJoinCard title={title ?? null} meta={`${inviterName} invited you`} />
+  );
 
   const handleJoin = async () => {
     setIsJoining(true);
@@ -53,7 +60,9 @@ function EmailInviteJoinModal({
     onJoined?.();
     try {
       if (emailInvite) {
-        await dispatch(acceptEmailInvite({ uid, invite: emailInvite, uidInvite })).unwrap();
+        await dispatch(
+          acceptEmailInvite({ uid, invite: emailInvite, uidInvite }),
+        ).unwrap();
       } else if (uidInvite) {
         await dispatch(acceptUidInvite({ uid, invite: uidInvite })).unwrap();
       }
@@ -67,11 +76,10 @@ function EmailInviteJoinModal({
 
   if (hasJoined) {
     return (
-      <Modal isOpen onClose={onClose} title='Joined'>
-        <div className='space-y-6 pt-1'>
-          <p className='text-muted-foreground text-sm'>
-            You&apos;re now on {tripName} as {MEMBER_ROLE_LABELS[invite.role]}.
-          </p>
+      <FormSheet isOpen onClose={onClose} title='Joined'>
+        <div className='space-y-4'>
+          {card}
+          <p className='text-sm'>You&apos;re on the trip.</p>
           <ModalFooterActions
             cancelAction={
               <Button type='button' variant='secondary' onClick={onClose}>
@@ -85,41 +93,60 @@ function EmailInviteJoinModal({
             }
           />
         </div>
-      </Modal>
+      </FormSheet>
     );
   }
 
   return (
-    <Modal isOpen onClose={onClose} title='Trip invitation'>
-      <div className='space-y-4 pt-1'>
+    <FormSheet isOpen onClose={onClose} title='Trip invitation'>
+      <div className='space-y-4'>
+        {card}
         <p className='text-sm'>
-          {inviterName} added you to {tripName}, so you can join without asking.
+          You can join without asking.
+          <span className='text-muted-foreground'>
+            {' '}
+            You&apos;ll join as {invite.role === 'EDITOR' ? 'an' : 'a'}{' '}
+            {MEMBER_ROLE_LABELS[invite.role]}:{' '}
+            {MEMBER_ROLE_DESCRIPTIONS[invite.role].toLowerCase()}
+          </span>
         </p>
-        <div className='bg-muted/60 rounded-xl p-3 text-sm'>
-          <p className='font-medium'>Joining as {MEMBER_ROLE_LABELS[invite.role]}</p>
-          <p className='text-muted-foreground mt-0.5'>{MEMBER_ROLE_DESCRIPTIONS[invite.role]}</p>
-        </div>
         {error && <p className='text-destructive text-sm'>{error}</p>}
         <ModalFooterActions
           cancelAction={
             onDecline ? (
-              <Button type='button' variant='secondary' className='whitespace-nowrap' disabled={isJoining} onClick={onDecline}>
+              <Button
+                type='button'
+                variant='secondary'
+                className='whitespace-nowrap'
+                disabled={isJoining}
+                onClick={onDecline}
+              >
                 Not for me
               </Button>
             ) : (
-              <Button type='button' variant='secondary' disabled={isJoining} onClick={onClose}>
+              <Button
+                type='button'
+                variant='secondary'
+                disabled={isJoining}
+                onClick={onClose}
+              >
                 Close
               </Button>
             )
           }
           rightActions={
-            <Button type='button' loading={isJoining} disabled={isJoining} onClick={() => void handleJoin()}>
+            <Button
+              type='button'
+              loading={isJoining}
+              disabled={isJoining}
+              onClick={() => void handleJoin()}
+            >
               {isJoining ? 'Joining…' : 'Join'}
             </Button>
           }
         />
       </div>
-    </Modal>
+    </FormSheet>
   );
 }
 
