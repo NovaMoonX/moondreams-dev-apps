@@ -220,6 +220,13 @@ export function useRunwayUrlState() {
   const openGroups = () => setRequestedGroups(true, { history: 'replace' });
   const closeGroups = () => setRequestedGroups(null, { history: 'replace' });
 
+  const [requestedRoutes, setRequestedRoutes] = useQueryState(
+    'routes',
+    parseAsBoolean,
+  );
+  const openRoutes = () => setRequestedRoutes(true, { history: 'replace' });
+  const closeRoutes = () => setRequestedRoutes(null, { history: 'replace' });
+
   const [requestedPeriod, setRequestedPeriod] = useQueryState(
     'period',
     parseAsString,
@@ -484,6 +491,9 @@ export function useRunwayUrlState() {
     isGroupsOpen: requestedGroups === true,
     openGroups,
     closeGroups,
+    isRoutesOpen: requestedRoutes === true,
+    openRoutes,
+    closeRoutes,
     spendPeriod,
     showSpendPeriod,
     daysMonth,
@@ -520,6 +530,7 @@ export function useRunwayUrlState() {
     isUndatedBillsOnly: false,
     isAllDueOpen: false,
     isGroupsOpen: false,
+    isRoutesOpen: false,
     logItem: null,
   };
 }

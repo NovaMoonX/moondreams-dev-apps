@@ -110,6 +110,7 @@ import {
   type DepositDay,
 } from '@apps/runway/engine/matching';
 import { needsNewHome } from '@apps/runway/engine/rules';
+import { getOpenRoutes } from '@apps/runway/engine/routes';
 import { readHomePins } from '@apps/runway/utils/homePins';
 import type {
   BillFundedBy,
@@ -2136,6 +2137,16 @@ export const selectAllAccounts = createSelector(
 /** The accounts still in use, oldest first. */
 export const selectAccounts = createSelector([selectAllAccounts], (accounts) =>
   accounts.filter((account) => account.archivedAt === null),
+);
+
+const selectSavedMoneyRoutes = (state: RootState) =>
+  state.runway.plan?.moneyRoutes ?? null;
+
+/** The person's routes between open accounts, in the order they were added. */
+export const selectOpenRoutes = createSelector(
+  [selectSavedMoneyRoutes, selectAccounts],
+  (saved, accounts) =>
+    getOpenRoutes(saved, new Set(accounts.map((account) => account.id))),
 );
 
 export const selectIsAccountsLoaded = (state: RootState) =>

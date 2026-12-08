@@ -5092,6 +5092,51 @@ export const ACCOUNT_WORDS = {
   institutionsUsed: 'Banks you already use',
 } as const;
 
+export const ROUTE_WORDS = {
+  title: 'How you move money',
+  lead: 'How do you move money between your accounts?',
+  subtitle:
+    'Runway uses this to write your payday transfer list. It never moves money itself.',
+  doorRow: 'How you move money',
+  doorRowSub: 'Routes between your accounts',
+  doorNotSet: 'Not set yet',
+  doorComesIn: (from: string) => `Money comes in from ${from}`,
+  doorGoesOn: (to: string) => `Money goes on to ${to}`,
+  mapLabel: 'Map of how money moves between your accounts',
+  tapFirst: 'Tap the account money leaves.',
+  tapNext: (from: string) => `Now tap where the money goes from ${from}`,
+  rowsCaption: 'Your routes',
+  rowsEmpty: 'No routes yet. Tap an account, then where its money goes.',
+  routeName: (from: string, to: string) => `${from} → ${to}`,
+  chain: (names: readonly string[], leftOut: number) =>
+    `${names.join(' → ')}${leftOut > 0 ? ` · ${leftOut} more` : ''}`,
+  addRoute: 'Add a route',
+  addTitle: 'Add a route',
+  from: 'From',
+  to: 'To',
+  pick: 'Pick an account',
+  add: 'Add route',
+  cancel: 'Cancel',
+  needBoth: 'Pick both accounts.',
+  removeRow: 'Remove this route',
+  removeSub: 'Money no longer moves this way in your payday list',
+  removeTitle: 'Remove route',
+  removed: (from: string, to: string) => `Removed ${from} → ${to}`,
+  added: (from: string, to: string) => `Added ${from} → ${to}`,
+  undo: 'Undo',
+  undone: 'Put back',
+  undoneAdd: 'Route removed',
+  failed: 'The route was not saved',
+  needTwoTitle: 'You need two accounts to draw a route.',
+  needTwoSub: 'Add another account, then say how money moves between them.',
+  addAccount: 'Add an account',
+  loadFailed: 'The map did not load. Your routes are listed below.',
+  refusals: {
+    same: 'A route needs two different accounts.',
+    duplicate: 'That route is already there.',
+  },
+} as const;
+
 export const CARD_WORDS = {
   sectionTitle: 'Cards',
   add: 'Add a card',

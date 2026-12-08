@@ -1,6 +1,8 @@
 import { useState } from 'react';
-import { Landmark, Plus } from 'lucide-react';
+import { ArrowLeftRight, Landmark, Plus } from 'lucide-react';
 
+import ActionGroup from '@/components/ActionGroup';
+import ActionRow from '@/components/ActionRow';
 import EmptyCard from '@/components/EmptyCard';
 import FloatingAction from '@/components/FloatingAction';
 import SearchInput from '@/components/SearchInput';
@@ -12,7 +14,13 @@ import AccountRow from '@apps/runway/components/AccountRow';
 import AccountSheets, {
   type OpenedAccount,
 } from '@apps/runway/components/AccountSheets';
-import { ACCOUNT_WORDS, RUNWAY_SEARCH_THRESHOLD } from '@apps/runway/constants';
+import {
+  ACCOUNT_WORDS,
+  ROUTE_WORDS,
+  RUNWAY_SEARCH_THRESHOLD,
+} from '@apps/runway/constants';
+import { getMainChain } from '@apps/runway/engine/routes';
+import { useRunwayUrlState } from '@apps/runway/useRunwayUrlState';
 import { todayAsUtcDate } from '@apps/runway/engine/dates';
 import AddMethodSheet from '@apps/runway/components/AddMethodSheet';
 import { useCanLinkBank } from '@apps/runway/hooks/useCanLinkBank';
@@ -22,6 +30,7 @@ import {
   selectAccountHoldings,
   selectAccounts,
   selectIsAccountsLoaded,
+  selectOpenRoutes,
 } from '@apps/runway/store/selectors/runwaySelectors';
 
 interface AccountsScreenProps {
@@ -36,6 +45,8 @@ function AccountsScreen({ onClose }: AccountsScreenProps) {
     selectAccountHoldings(state, today),
   );
   const isLoaded = useAppSelector(selectIsAccountsLoaded);
+  const routes = useAppSelector(selectOpenRoutes);
+  const { openRoutes } = useRunwayUrlState();
   const [query, setQuery] = useState('');
   const [formKey, setFormKey] = useState<number | null>(null);
   const [open, setOpen] = useState<OpenedAccount | null>(null);
@@ -67,8 +78,26 @@ function AccountsScreen({ onClose }: AccountsScreenProps) {
         </EmptyCard>
       );
     }
+    const chain = getMainChain(routes);
+    const names = chain.ids.map(
+      (id) => accounts.find((account) => account.id === id)?.name ?? '',
+    );
     return (
       <>
+        <ActionGroup>
+          <ActionRow
+            isGrouped
+            hasChevron
+            icon={<ArrowLeftRight />}
+            label={ROUTE_WORDS.doorRow}
+            subtitle={
+              routes.length === 0
+                ? ROUTE_WORDS.doorNotSet
+                : ROUTE_WORDS.chain(names, chain.leftOut)
+            }
+            onClick={openRoutes}
+          />
+        </ActionGroup>
         {accounts.length >= RUNWAY_SEARCH_THRESHOLD && (
           <SearchInput
             value={query}

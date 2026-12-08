@@ -10,7 +10,9 @@ import {
   HOLDS_ASK_LATER_DAYS,
   HOME_PIN_WORDS,
   HOME_TILE_COUNT,
+  ROUTE_WORDS,
 } from '@apps/runway/constants';
+import { getRouteRefusal } from '@apps/runway/engine/routes';
 import {
   moveInList,
   readHomePins,
@@ -65,6 +67,7 @@ export async function ensurePlan(uid: string, encryption: RunwayEncryption) {
       horizonNudgeDismissed: null,
       homePins: null,
       timeZone: null,
+      moneyRoutes: null,
     } satisfies PlanSealedFields,
     encryption,
   );
@@ -143,6 +146,7 @@ export async function setNotify(
         horizonNudgeDismissed: current.horizonNudgeDismissed ?? null,
         homePins: current.homePins ?? null,
         timeZone: current.timeZone ?? null,
+        moneyRoutes: current.moneyRoutes ?? null,
       } satisfies PlanSealedFields,
       encryption,
     );
@@ -162,6 +166,7 @@ export type SealedPatch = Partial<
     | 'horizonNudgeDismissed'
     | 'homePins'
     | 'timeZone'
+    | 'moneyRoutes'
   >
 >;
 
@@ -191,6 +196,7 @@ export async function sealPlanFields(
       horizonNudgeDismissed: current.horizonNudgeDismissed ?? null,
       homePins: current.homePins ?? null,
       timeZone: current.timeZone ?? null,
+      moneyRoutes: current.moneyRoutes ?? null,
       ...patch,
     } satisfies PlanSealedFields,
     encryption,
@@ -286,6 +292,7 @@ export async function dismissHorizonNudge(
         },
         homePins: current.homePins ?? null,
         timeZone: current.timeZone ?? null,
+        moneyRoutes: current.moneyRoutes ?? null,
       } satisfies PlanSealedFields,
       encryption,
     );
@@ -327,6 +334,48 @@ export async function moveHomePin(
     const moved = moveInList(readHomePins(saved, liveIds), itemId, step);
     return { homePins: withHiddenPins(moved, saved, liveIds) };
   });
+}
+
+/** Adds a route between two of the person's own accounts; reads the plan fresh so another device's routes are kept, and refuses a route to itself or a repeat. */
+export async function addMoneyRoute(
+  uid: string,
+  encryption: RunwayEncryption,
+  fromAccountId: string,
+  toAccountId: string,
+) {
+  // Unstamped: routes feed no figure, only a payday's transfer list.
+  await patchSealedFields(
+    uid,
+    encryption,
+    (current) => {
+      const saved = current.moneyRoutes ?? [];
+      const refusal = getRouteRefusal(saved, fromAccountId, toAccountId);
+      if (refusal !== null) throw new Error(ROUTE_WORDS.refusals[refusal]);
+      return { moneyRoutes: [...saved, { fromAccountId, toAccountId }] };
+    },
+    false,
+  );
+}
+
+/** Removes one route; a route already gone is left as it is. */
+export async function removeMoneyRoute(
+  uid: string,
+  encryption: RunwayEncryption,
+  fromAccountId: string,
+  toAccountId: string,
+) {
+  await patchSealedFields(
+    uid,
+    encryption,
+    (current) => ({
+      moneyRoutes: (current.moneyRoutes ?? []).filter(
+        (route) =>
+          route.fromAccountId !== fromAccountId ||
+          route.toAccountId !== toAccountId,
+      ),
+    }),
+    false,
+  );
 }
 
 const planPath = (uid: string) => doc(db, 'apps', 'runway', 'plans', uid);
