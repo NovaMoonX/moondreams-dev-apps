@@ -27,8 +27,8 @@ const todo = (id: string, fields: Partial<ChecklistItem>): ChecklistItem => ({
   ...fields,
 } as ChecklistItem);
 
-const block = (items: ChecklistItem[], dueAt = now + 48 * HOUR, uid = 'me') =>
-  getEventTodoBlock({ items, eventId: 'hike', uid, dueAt, startsAt: dueAt, now });
+const block = (items: ChecklistItem[], dueAt = now + 48 * HOUR, uid = 'me', canTickAll = true) =>
+  getEventTodoBlock({ items, eventId: 'hike', uid, dueAt, startsAt: dueAt, canTickAll, isInEvent: true, now });
 
 // Only someone else's open to-do: the block stays at the bottom, even inside 24 hours.
 {
@@ -72,15 +72,55 @@ const block = (items: ChecklistItem[], dueAt = now + 48 * HOUR, uid = 'me') =>
 
 // Once the event has started, nothing leads; a to-do for another event is not listed.
 {
-  const started = getEventTodoBlock({ items: [todo('a', {})], eventId: 'hike', uid: 'me', dueAt: now - HOUR, startsAt: now - HOUR, now });
+  const started = getEventTodoBlock({ items: [todo('a', {})], eventId: 'hike', uid: 'me', dueAt: now - HOUR, startsAt: now - HOUR, canTickAll: true, isInEvent: true, now });
   assert.equal(started.leads, false);
   assert.equal(block([todo('other', { linkedTo: { kind: 'EVENT', id: 'dinner' } })]).open.length, 0);
 }
 
-// A Commenter (no shared to-do of theirs can link to an event) sees only others' rows, which never lead.
+// Someone else's to-do, seen by another member, never leads.
 {
-  const result = block([todo('waiver', { assignedToUids: ['editor'] })], now + 2 * HOUR, 'commenter');
+  const result = block([todo('waiver', { assignedToUids: ['editor'] })], now + 2 * HOUR, 'commenter', false);
   assert.equal(result.leads, false);
+}
+
+// An Anyone to-do seen by someone who may not tick it (a Commenter, or an Editor once the trip is on) is listed but never leads.
+{
+  const result = block([todo('waiver', {})], now + 2 * HOUR, 'commenter', false);
+  assert.equal(result.leads, false);
+  assert.equal(result.isUrgent, false);
+  assert.equal(result.open[0].canTick, false);
+}
+
+// One picked for them still leads, whatever their role.
+{
+  const result = block([todo('waiver', { assignedToUids: ['commenter'] })], now + 2 * HOUR, 'commenter', false);
+  assert.equal(result.leads, true);
+  assert.equal(result.isUrgent, true);
+}
+
+// An untimed event whose day has passed never leads.
+{
+  const result = getEventTodoBlock({ items: [todo('a', {})], eventId: 'hike', uid: 'me', dueAt: now - HOUR, startsAt: null, canTickAll: true, isInEvent: true, now });
+  assert.equal(result.leads, false);
+}
+
+// An event the viewer isn't in, or an archived one, never leads.
+{
+  const result = getEventTodoBlock({ items: [todo('a', {})], eventId: 'hike', uid: 'me', dueAt: now + 2 * HOUR, startsAt: now + 3 * HOUR, canTickAll: true, isInEvent: false, now });
+  assert.equal(result.leads, false);
+  assert.equal(result.open.length, 1);
+}
+
+// Overdue while the event hasn't started: leads and is urgent.
+{
+  const result = getEventTodoBlock({ items: [todo('a', {})], eventId: 'hike', uid: 'me', dueAt: now - HOUR, startsAt: now + HOUR, canTickAll: true, isInEvent: true, now });
+  assert.equal(result.leads, true);
+  assert.equal(result.isUrgent, true);
+}
+
+// A to-do whose event was removed is listed but never leads.
+{
+  assert.equal(block([todo('a', { eventRemovedAt: now - HOUR })], now + 2 * HOUR).leads, false);
 }
 
 // Day marks: one reading for the dot, the pills and the notice.

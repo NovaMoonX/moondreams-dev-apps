@@ -60,6 +60,9 @@ function DayTodoNotice({ trip, dayIndex, rows, currentUserId, now }: DayTodoNoti
   const handleTick = (row: DueBeforeEventRow) => {
     const isLast = dayRows.filter((entry) => entry.eventDue.event.id === row.eventDue.event.id).length === 1;
     tick(row.item, row.eventDue.event.title, isLast);
+    if (dayRows.length === 1) {
+      setIsOpen(false);
+    }
   };
 
   return (
@@ -87,7 +90,7 @@ function DayTodoNotice({ trip, dayIndex, rows, currentUserId, now }: DayTodoNoti
           </span>
           <span className='min-w-0 flex-1'>
             <span className={join('block text-sm', isWarning ? `font-medium ${WARNING_INK}` : 'text-muted-foreground')}>
-              {dayRows.length} {dayRows.length === 1 ? 'thing' : 'things'} still to do before {dayWord} events
+              {dayRows.length} to do before {dayWord} events
             </span>
             {detail && (
               <span className={join('block truncate text-xs', isWarning ? WARNING_INK : 'text-muted-foreground')}>{detail}</span>

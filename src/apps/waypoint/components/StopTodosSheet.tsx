@@ -23,7 +23,7 @@ export function DueTodoRow({ row, trip, currentUserId, getName, onTick }: DueTod
   const { item } = row;
   const canTick = canEditExistingItem(trip, currentUserId) || item.assignedToUids.includes(currentUserId);
   return (
-    <li className='flex min-h-16 items-center gap-3'>
+    <li className='flex min-h-16 items-center gap-3 sm:pl-2'>
       <AppCheckbox
         checked={false}
         disabled={!canTick}

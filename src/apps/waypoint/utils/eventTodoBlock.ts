@@ -8,6 +8,8 @@ export interface EventTodoRow {
   isMine: boolean;
   /** Due before the event, rather than on a day. */
   isDueBefore: boolean;
+  /** The viewer may tick it: a trip planner, or someone it is picked for (the rules refuse anyone else). */
+  canTick: boolean;
 }
 
 export interface EventTodoBlock {
@@ -27,23 +29,29 @@ interface EventTodoInput {
   dueAt: number | null;
   /** When the event starts; `null` when it has no time. */
   startsAt: number | null;
+  /** The viewer may tick any shared to-do (`canEditExistingItem`). */
+  canTickAll: boolean;
+  /** The viewer is in the event and it isn't archived; otherwise the block never leads. */
+  isInEvent: boolean;
   now: number;
 }
 
-const isMineOpenBefore = (row: EventTodoRow) => row.isMine && row.isDueBefore && !row.item.isCompleted;
+const isMineOpenBefore = (row: EventTodoRow) => row.isMine && row.canTick && row.isDueBefore && !row.item.isCompleted;
 
 /** The to-dos linked to one event, split open and done (the viewer's own first), and whether the block leads its details. */
-export function getEventTodoBlock({ items, eventId, uid, dueAt, startsAt, now }: EventTodoInput): EventTodoBlock {
+export function getEventTodoBlock({ items, eventId, uid, dueAt, startsAt, canTickAll, isInEvent, now }: EventTodoInput): EventTodoBlock {
   const rows = items
     .filter((item) => item.linkedTo?.kind === 'EVENT' && item.linkedTo.id === eventId)
     .map((item) => ({
       item,
       isMine: item.assignedToUids.length === 0 || item.assignedToUids.includes(uid),
       isDueBefore: item.dueRule === 'BEFORE_EVENT' && (item.eventRemovedAt ?? null) === null,
+      canTick: canTickAll || item.assignedToUids.includes(uid),
     }))
     .sort((a, b) => Number(b.isMine) - Number(a.isMine) || a.item.createdAt - b.item.createdAt);
-  const hasStarted = startsAt !== null && startsAt <= now;
-  const leads = !hasStarted && rows.some(isMineOpenBefore);
+  const startOrDue = startsAt ?? dueAt;
+  const hasStarted = startOrDue !== null && startOrDue <= now;
+  const leads = isInEvent && !hasStarted && rows.some(isMineOpenBefore);
   return {
     open: rows.filter((row) => !row.item.isCompleted),
     done: rows.filter((row) => row.item.isCompleted),

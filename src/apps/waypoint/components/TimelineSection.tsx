@@ -1059,7 +1059,7 @@ export function TimelineSection({
                         todoTones[Number(tab.value)] === 'warning' ? 'bg-amber-800 dark:bg-warning' : 'bg-muted-foreground',
                       )}
                     />
-                    <span className='sr-only'>(to-do due soon)</span>
+                    <span className='sr-only'>{todoTones[Number(tab.value)] === 'warning' ? '(to-do due soon)' : '(to-do due)'}</span>
                   </>
                 )}
               </TabsTrigger>

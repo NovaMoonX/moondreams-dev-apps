@@ -34,7 +34,6 @@ import { getEventBadge } from '@apps/waypoint/utils/eventBadge';
 import type { EventTodoBlock, EventTodoRow } from '@apps/waypoint/utils/eventTodoBlock';
 import { formatEventTitle } from '@apps/waypoint/utils/eventTitle';
 import { getEventNavigationLocation } from '@apps/waypoint/utils/navigationLocation';
-import { canEditExistingItem } from '@apps/waypoint/utils/roleGuards';
 import { getEventSubject } from '@apps/waypoint/utils/relatedSubjects';
 import { getFlightTrackingUrl, getTransitSummary } from '@apps/waypoint/utils/transitDetails';
 import {
@@ -274,11 +273,10 @@ export function EventToDoBlock({ trip, event, currentUserId, block, onAddTodo, i
   const getName = useMemberNames(trip);
   const { tick, untick } = useTickTodo(trip.id, currentUserId);
   const due = describeEventDue(trip, event);
-  const canEditAll = canEditExistingItem(trip, currentUserId);
-  const mineOpen = block.open.filter((row) => row.isMine);
+  const mineOpen = block.open.filter((row) => row.isMine && row.canTick);
 
-  const renderRow = ({ item, isMine, isDueBefore }: EventTodoRow) => {
-    const isWarning = block.isUrgent && isMine && isDueBefore && !item.isCompleted;
+  const renderRow = ({ item, isMine, isDueBefore, canTick }: EventTodoRow) => {
+    const isWarning = block.isUrgent && isMine && canTick && isDueBefore && !item.isCompleted;
     const dueWords = isDueBefore
       ? !block.isUrgent && due && `by ${due.when}`
       : item.completeByDayIndex !== null &&
@@ -288,13 +286,13 @@ export function EventToDoBlock({ trip, event, currentUserId, block, onAddTodo, i
       <li key={item.id} className='flex min-h-14 items-center gap-3'>
         <AppCheckbox
           checked={item.isCompleted}
-          disabled={!canEditAll && !item.assignedToUids.includes(currentUserId)}
+          disabled={!canTick}
           tone={isWarning ? 'warning' : 'primary'}
           aria-label={item.isCompleted ? `Mark ${item.title} not done` : `Mark ${item.title} done`}
           onCheckedChange={(checked) => (checked ? tick(item, event.title, isLast) : void untick(item))}
         />
         <span className='min-w-0 flex-1'>
-          <span className={join('line-clamp-2 text-sm font-medium text-pretty', (!isMine || item.isCompleted) && 'text-muted-foreground')}>
+          <span className={join('line-clamp-2 text-sm font-medium text-pretty', (!isMine || !canTick || item.isCompleted) && 'text-muted-foreground')}>
             {item.title}
           </span>
           <span className='text-muted-foreground block truncate text-xs'>
@@ -319,7 +317,7 @@ export function EventToDoBlock({ trip, event, currentUserId, block, onAddTodo, i
         <div className='flex min-h-10 items-center gap-2'>
           <ListChecks className='h-4 w-4 shrink-0' aria-hidden='true' />
           <h3 className='min-w-0 flex-1 line-clamp-2 text-sm font-semibold'>
-            Before {event.title} · {block.open.length} to do
+            To do first · {block.open.length}
           </h3>
           {block.isUrgent && due && (
             <span className={join('shrink-0 rounded-full bg-(--waypoint-warning-tint) px-2 py-0.5 text-xs font-medium ring-1 ring-(--waypoint-warning-edge) ring-inset', WARNING_INK)}>

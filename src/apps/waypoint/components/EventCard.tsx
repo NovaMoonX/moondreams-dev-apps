@@ -25,7 +25,8 @@ import { getErrorMessage } from '@/utils/errorUtils';
 import { setEventAttendance } from '@apps/waypoint/store/actions/eventActions';
 import { selectOpenDueBeforeEvent, type DueBeforeEventRow } from '@apps/waypoint/store/dueBeforeEventSelectors';
 import { useRelatedFlow } from '@apps/waypoint/hooks/useRelatedFlow';
-import { canJoinEvent } from '@apps/waypoint/utils/roleGuards';
+import { canEditExistingItem, canJoinEvent } from '@apps/waypoint/utils/roleGuards';
+import { isEventForMember } from '@apps/waypoint/utils/attendeeCalculators';
 import { useMediaQuery } from '@/hooks/useMediaQuery';
 import { useLongPress } from '@/hooks/useLongPress';
 import type { HourForecast } from '@/lib/weather/types';
@@ -170,6 +171,8 @@ export function EventCard({
     uid: currentUserId,
     dueAt: describeEventDue(trip, event)?.dueAt ?? null,
     startsAt: getEventTime(trip, event).startMs,
+    canTickAll: canEditExistingItem(trip, currentUserId),
+    isInEvent: !event.isArchived && isEventForMember(event, Object.keys(trip.members), currentUserId),
     now,
   });
   const hasTodoRows = todoBlock.open.length + todoBlock.done.length > 0;
@@ -199,7 +202,7 @@ export function EventCard({
         size='stripped'
         aria-label={`${stopRows.length} to do before ${event.title}`}
         className={join(
-          "relative inline-flex h-6 shrink-0 items-center gap-1 rounded-full px-2 text-xs font-medium whitespace-nowrap before:absolute before:-inset-x-1 before:-inset-y-2 before:content-['']",
+          "relative inline-flex h-6 w-max min-w-max shrink-0 items-center gap-1 rounded-full px-2 text-xs font-medium whitespace-nowrap before:absolute before:-inset-x-1 before:-inset-y-2 before:content-['']",
           isStopUrgent
             ? join('bg-(--waypoint-warning-tint) ring-1 ring-(--waypoint-warning-edge) ring-inset', WARNING_INK)
             : 'bg-secondary text-secondary-foreground',
@@ -471,7 +474,7 @@ export function EventCard({
               )}
             </div>
           )}
-          {!isSmallScreen && isEasierPlanning && hasTodoRows && !event.isArchived && (
+          {!isSmallScreen && isEasierPlanning && hasTodoRows && stopRows.length === 0 && !event.isArchived && (
             <div className='px-4 pb-3'>{getTodoBlock(true)}</div>
           )}
         </div>
