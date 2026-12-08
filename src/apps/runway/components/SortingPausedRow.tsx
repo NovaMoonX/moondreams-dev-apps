@@ -34,7 +34,7 @@ function SortingPausedRow() {
         title={SORTING_WORDS.label}
         description={
           <>
-            {isPaused ? SORTING_WORDS.helpOn : SORTING_WORDS.helpOff}
+            {SORTING_WORDS.help}
             {message && (
               <span className='text-destructive mt-1 block' role='alert'>
                 {message}
