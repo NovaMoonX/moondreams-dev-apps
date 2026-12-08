@@ -115,12 +115,16 @@ export const selectWaitingOn = createSelector(
           ),
         ),
     );
-    const dueTodos = (checklist as ChecklistItem[]).filter(
-      (item) =>
-        !item.isCompleted &&
-        item.completeByDayIndex !== null &&
-        item.completeByDayIndex - today <= WAITING_WINDOW_DAYS,
-    );
+    const dueTodos = (checklist as ChecklistItem[])
+      .filter(
+        (item) =>
+          !item.isCompleted &&
+          item.completeByDayIndex !== null &&
+          item.completeByDayIndex - today <= WAITING_WINDOW_DAYS,
+      )
+      .sort(
+        (a, b) => (a.completeByDayIndex ?? 0) - (b.completeByDayIndex ?? 0),
+      );
     return {
       requestUids: requests
         .filter((request) => request.tripId === tripId)

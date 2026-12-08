@@ -38,7 +38,7 @@ function RemindButton({
       variant={isDone ? 'tertiary' : isPrimary ? 'primary' : 'outline'}
       className={join(
         'w-full gap-2',
-        isDone && 'text-muted-foreground hover:text-muted-foreground',
+        isDone && 'text-muted-foreground! hover:text-muted-foreground!',
       )}
       aria-disabled={isDone || isSending}
       aria-busy={isSending}
