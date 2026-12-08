@@ -11,7 +11,7 @@ import ActionChips from '@/components/ActionChips';
 import AppSelect from '@/components/AppSelect';
 import { useActionModal, useToast } from '@moondreamsdev/dreamer-ui/hooks';
 import { useQueryClient } from '@tanstack/react-query';
-import { CircleDashed, ClipboardCopy, UtensilsCrossed } from 'lucide-react';
+import { Archive, CalendarDays, ChevronsDown, ChevronsUp, CircleDashed, ClipboardCopy, ListChecks, Route, Trash2, UtensilsCrossed } from 'lucide-react';
 import ActionRow from '@/components/ActionRow';
 import { UNDO_WINDOW_MS } from '@/lib/undo';
 import { shallowEqual, useStore } from 'react-redux';
@@ -27,7 +27,13 @@ import EventGroupModal from '@apps/waypoint/components/EventGroupModal';
 import EventStackCard from '@apps/waypoint/components/EventStackCard';
 import EventStackModal from '@apps/waypoint/components/EventStackModal';
 import { useEventEditor } from '@apps/waypoint/hooks/useEventEditor';
-import { getStartMinutes } from '@apps/waypoint/utils/shift';
+import { canShiftWithinDay, getStartMinutes, toClock } from '@apps/waypoint/utils/shift';
+import { useShiftWithUndo } from '@apps/waypoint/hooks/useShiftWithUndo';
+import ReplanToday from '@apps/waypoint/components/ReplanToday';
+import { getRemainingToday } from '@apps/waypoint/utils/remainingToday';
+import SelectionBar from '@/components/SelectionBar';
+import { useSelection } from '@/hooks/useSelection';
+import { formatClockTime } from '@/utils/formatUtils';
 import { getExpenseLinkKey } from '@apps/waypoint/utils/relatedSubjects';
 import EventSuggestionHost, { type EventSuggestionHandle } from '@apps/waypoint/components/EventSuggestionHost';
 import EventSuggestionsList from '@apps/waypoint/components/EventSuggestionsList';
@@ -61,6 +67,7 @@ import {
   updateEventNotes,
 } from '@apps/waypoint/store/actions/eventActions';
 import { useMediaQuery } from '@/hooks/useMediaQuery';
+import { getTripStatus } from '@apps/waypoint/store/selectors';
 import { useAppDispatch, useAppSelector, type RootState } from '@/store';
 import { useLocalStoragePreference } from '@/hooks/useLocalStoragePreference';
 import { useNow } from '@/hooks/useNow';
@@ -75,6 +82,7 @@ import {
   getDayDateLabel,
   getDayLabel,
   getIndexBucket,
+  getLocalDayIndex,
   groupByIndexBucket,
   type IndexBucket,
 } from '@/utils/dateRangeUtils';
@@ -85,6 +93,7 @@ import {
   canCreateItem,
   canEditExistingItem,
   hasTripStarted,
+  isTripAdmin,
   isTripMember,
 } from '@apps/waypoint/utils/roleGuards';
 import { buildTimelineItems, getGroupMembers, getStackMembers, type TimelineItem } from '@apps/waypoint/utils/eventGroups';
@@ -177,7 +186,7 @@ export function TimelineSection({
   const canEdit = canEditExistingItem(trip, currentUserId);
   const canAddEvents = canCreateItem(trip, currentUserId);
   const canAddOwnEvents = canAddEvents || canAddOwnEvent(trip, currentUserId);
-  const { openEditor, openNew, openChangeTime, openMoveToDay, editor } = useEventEditor(trip, currentUserId, events);
+  const { openEditor, openNew, openChangeTime, openMoveToDay, archiveEvents, deleteEvents, editor } = useEventEditor(trip, currentUserId, events);
   const queryClient = useQueryClient();
 
   // The flight form's airline and airport pickers read these, so have them cached before it opens.
@@ -200,6 +209,38 @@ export function TimelineSection({
   const weather = useTripWeather(trip, events, now);
   const isEasierPlanning = useIsGateOpen('waypoint', 'easier-planning');
   const canPencilIn = isEasierPlanning && canAddOwnEvents && isRelativeTrip(trip);
+  const selection = useSelection();
+  const shiftWithUndo = useShiftWithUndo();
+  const [isReplanOpen, setIsReplanOpen] = useState(false);
+  const isSelectable = (event: TimelineEvent) =>
+    isEasierPlanning && event.isPlaceholder !== true && !event.isArchived && canChangeEvent(trip, currentUserId, event);
+  const canSelect = events.some(isSelectable);
+  const isSelecting = selection.isActive && canSelect;
+  const selectedEvents = events.filter((event) => selection.ids.has(event.id) && isSelectable(event));
+  const hasTimedSelection = selectedEvents.some((event) => getStartMinutes(event) !== null);
+  const todayDayIndex = getLocalDayIndex(trip.startDate, now);
+  const canReplan =
+    isEasierPlanning &&
+    getTripStatus(trip, now) === 'ACTIVE' &&
+    isTripAdmin(trip, currentUserId) &&
+    getRemainingToday(trip, events, now).length > 0;
+  const shiftEvent = (event: TimelineEvent, minutes: number) => {
+    const start = getStartMinutes(event);
+    if (start === null) return;
+    if (!canShiftWithinDay(event, minutes)) {
+      addToast({ title: 'Can’t move past midnight', description: 'Use Move to day to put it on another day.', type: 'error' });
+      return;
+    }
+    const clock = formatClockTime(toClock(start + minutes));
+    shiftWithUndo({ trip, uid: currentUserId, events: [event], minutes, getTitle: () => `Moved ${event.title} to ${clock}` }).catch(
+      (error: unknown) =>
+        addToast({ title: 'Unable to move that', description: getErrorMessage(error, 'Please try again.'), type: 'error' }),
+    );
+  };
+  const finishSelection = (run: () => void | Promise<void>) => {
+    selection.exit();
+    void run();
+  };
   const [isPencilOpen, setIsPencilOpen] = useState(false);
   const [findingId, setFindingId] = useState<string | null>(null);
   const findingEvent = findingId === null ? null : (events.find((event) => event.id === findingId) ?? null);
@@ -360,6 +401,21 @@ export function TimelineSection({
             ? (selectedEvent) => suggestionRef.current?.open(selectedEvent)
             : undefined
         }
+        selection={
+          isSelectable(event)
+            ? {
+                isActive: isSelecting,
+                isSelected: selection.ids.has(event.id),
+                onToggle: () => selection.toggle([event.id]),
+                onHold: () => {
+                  if (selection.isActive) return;
+                  selection.start();
+                  selection.toggle([event.id]);
+                },
+              }
+            : undefined
+        }
+        onShift={isSelectable(event) && getStartMinutes(event) !== null ? shiftEvent : undefined}
         onChangeTime={
           isEasierPlanning && !event.isArchived && getStartMinutes(event) !== null && canChangeEvent(trip, currentUserId, event)
             ? openChangeTime
@@ -566,6 +622,20 @@ export function TimelineSection({
     );
   };
 
+  const replanDoor = (
+    <Button
+      type='button'
+      variant='tertiary'
+      size='sm'
+      className="relative shrink-0 whitespace-nowrap before:absolute before:inset-x-0 before:-inset-y-1.5 before:content-['']"
+      onClick={() => setIsReplanOpen(true)}
+    >
+      <Route className='h-3.5 w-3.5' aria-hidden='true' />
+      <span className='min-[360px]:hidden'>Replan today</span>
+      <span className='max-[359px]:hidden'>Replan the rest of today</span>
+    </Button>
+  );
+
   const renderDayWeather = (dayIndex: number, isMinimized: boolean) => {
     const forecast = weather.getDay(dayIndex);
     const also = weather.getAlso(dayIndex);
@@ -665,7 +735,16 @@ export function TimelineSection({
               <DayHeader
                 isSticky={isPhone}
                 label={getBucketLabel(bucket, trip.startDate, dayCount)}
-                trailing={typeof bucket === 'number' && compactAllDaysWeather ? renderDayWeather(bucket, true) : undefined}
+                trailing={
+                  bucket === todayDayIndex && canReplan ? (
+                    <div className='flex min-w-0 items-center gap-2'>
+                      {replanDoor}
+                      {compactAllDaysWeather && <span className='max-sm:hidden'>{renderDayWeather(bucket, true)}</span>}
+                    </div>
+                  ) : typeof bucket === 'number' && compactAllDaysWeather ? (
+                    renderDayWeather(bucket, true)
+                  ) : undefined
+                }
                 canOpen={typeof bucket === 'number' && canAddEvents}
                 onOpen={() => typeof bucket === 'number' && dayDetailRef.current?.open(bucket)}
               />
@@ -771,16 +850,30 @@ export function TimelineSection({
         <SectionHeader
           title='Timeline'
           action={
-            canAddOwnEvents && (
-              <div className='flex items-center gap-2'>
-                <Button type='button' onClick={() => openNew(selectedDayIndex ?? undefined)}>
-                  Add
-                </Button>
+            (canAddOwnEvents || canSelect) && (
+              <div className='flex items-center gap-3'>
+                {canSelect && (
+                  <Button
+                    type='button'
+                    variant='tertiary'
+                    size='sm'
+                    className="relative whitespace-nowrap before:absolute before:-inset-x-1 before:-inset-y-1.5 before:content-['']"
+                    onClick={isSelecting ? selection.exit : selection.start}
+                  >
+                    {!isSelecting && <ListChecks className='h-3.5 w-3.5' aria-hidden='true' />}
+                    {isSelecting ? 'Done' : 'Select'}
+                  </Button>
+                )}
+                {canAddOwnEvents && (
+                  <Button type='button' onClick={() => openNew(selectedDayIndex ?? undefined)}>
+                    Add
+                  </Button>
+                )}
               </div>
             )
           }
         />
-        {canPencilIn && (
+        {canPencilIn && !isSelecting && (
           <QuickAdd
             trip={trip}
             events={events}
@@ -790,7 +883,7 @@ export function TimelineSection({
             canAddForEveryone={canAddEvents}
           />
         )}
-        {canPencilIn && (
+        {canPencilIn && !isSelecting && (
           <ActionRow
             icon={<CircleDashed className='size-4' aria-hidden='true' />}
             label='Pencil something in'
@@ -864,6 +957,7 @@ export function TimelineSection({
             <TabsContent key={index} value={String(index)} className='pt-4 space-y-2'>
               {renderDayWeather(index, compactSingleDayWeather)}
               {renderStayBanners(index)}
+              {index === todayDayIndex && canReplan && <div className='flex justify-end'>{replanDoor}</div>}
               {renderEvents(index)}
             </TabsContent>
           ))}
@@ -941,6 +1035,72 @@ export function TimelineSection({
           onRename={(name) => void saveGroup(getGroupMembers(events, groupingEvent), name)}
           onUngroup={() => void saveGroup(getGroupMembers(events, groupingEvent), null)}
           onClose={() => setGroupingEvent(undefined)}
+        />
+      )}
+      {isReplanOpen && canReplan && (
+        <ReplanToday
+          trip={trip}
+          events={events}
+          currentUserId={currentUserId}
+          now={now}
+          onClose={() => setIsReplanOpen(false)}
+          onChangeTime={openChangeTime}
+          onMoveToDay={(event) => openMoveToDay([event])}
+          onArchive={(event) => void archiveEvents([event])}
+          onOpenEvent={(event) => openEditor(event)}
+        />
+      )}
+      {isSelecting && (
+        <SelectionBar
+          note={`${selectedEvents.length} selected`}
+          isStackedOnPhone
+          actions={[
+            {
+              key: 'earlier',
+              label: 'Earlier',
+              icon: <ChevronsUp className='h-4 w-4' />,
+              isDisabled: !hasTimedSelection,
+              onClick: () => finishSelection(() => openChangeTime(selectedEvents[0], selectedEvents)),
+            },
+            {
+              key: 'later',
+              label: 'Later',
+              icon: <ChevronsDown className='h-4 w-4' />,
+              isDisabled: !hasTimedSelection,
+              onClick: () => finishSelection(() => openChangeTime(selectedEvents[0], selectedEvents)),
+            },
+            ...(hasTripStarted(trip) && canArchiveEvent(trip, currentUserId)
+              ? [
+                  {
+                    key: 'archive',
+                    label: 'Archive',
+                    icon: <Archive className='h-4 w-4' />,
+                    isDisabled: selectedEvents.length === 0,
+                    onClick: () => finishSelection(() => archiveEvents(selectedEvents)),
+                  },
+                ]
+              : []),
+            ...(hasTripStarted(trip)
+              ? []
+              : [
+                  {
+                    key: 'delete',
+                    label: 'Delete',
+                    icon: <Trash2 className='h-4 w-4' />,
+                    isIconOnPhone: true,
+                    isDestructive: true,
+                    isDisabled: selectedEvents.length === 0,
+                    onClick: () => finishSelection(() => deleteEvents(selectedEvents)),
+                  },
+                ]),
+          ]}
+          primary={{
+            key: 'move',
+            label: 'Move to day',
+            icon: <CalendarDays className='h-4 w-4' />,
+            isDisabled: selectedEvents.length === 0,
+            onClick: () => finishSelection(() => openMoveToDay(selectedEvents)),
+          }}
         />
       )}
       {editor}
