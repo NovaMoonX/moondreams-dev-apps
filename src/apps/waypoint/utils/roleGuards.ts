@@ -127,6 +127,15 @@ export function canChangeEvent(trip: TripSpace, uid: string, event: OwnEventFiel
 }
 
 /** "I'm in" applies to an event for named people that is still on the plan; any member may tap it. */
-export function canJoinEvent(trip: TripSpace, uid: string, event: Pick<TimelineEvent, 'attendeeTargetType' | 'isArchived'>) {
-  return isTripMember(trip, uid) && event.attendeeTargetType === 'SPECIFIC_MEMBERS' && !event.isArchived;
+export function canJoinEvent(
+  trip: TripSpace,
+  uid: string,
+  event: Pick<TimelineEvent, 'attendeeTargetType' | 'isArchived' | 'eventType'>,
+) {
+  return (
+    isTripMember(trip, uid) &&
+    event.attendeeTargetType === 'SPECIFIC_MEMBERS' &&
+    event.eventType !== 'TRAVEL' &&
+    !event.isArchived
+  );
 }

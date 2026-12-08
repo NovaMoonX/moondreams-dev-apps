@@ -379,8 +379,13 @@ export const updateEvent = createAsyncThunk<
     // `seenBy`, the archive fields, and `changeHistory` change independently of this form,
     // so the cached copies are never written back — history is appended server-side instead.
     // An author outside the plan's stewards leaves who is in to the people themselves.
+    // People join and leave on their own, so a save that didn't touch who's on it leaves the list alone.
+    const isSamePeople =
+      event.attendeeTargetType === previousEvent.attendeeTargetType &&
+      event.assignedMemberIds.length === (previousEvent.assignedMemberIds ?? []).length &&
+      event.assignedMemberIds.every((id) => (previousEvent.assignedMemberIds ?? []).includes(id));
     const fixedFields = canEditExistingItem(trip, uid)
-      ? CONCURRENTLY_WRITTEN_EVENT_FIELDS
+      ? [...CONCURRENTLY_WRITTEN_EVENT_FIELDS, ...(isSamePeople ? ['assignedMemberIds'] : [])]
       : [
           ...CONCURRENTLY_WRITTEN_EVENT_FIELDS,
           'attendeeTargetType',

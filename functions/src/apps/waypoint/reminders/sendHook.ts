@@ -7,15 +7,17 @@ const EVENT_PATH = /^apps\/waypoint\/trips\/([A-Za-z0-9_-]{1,128})\/events\/([A-
 const memberIdsOf = (trip: DocumentData | undefined): string[] =>
   trip?.members && typeof trip.members === 'object' ? Object.keys(trip.members) : [];
 
-/** Who an event's reminder goes to now: the people who are in, or the whole trip when nobody is named. */
+/** Who an event's reminder goes to now: the whole trip for an everyone event, otherwise the named people still on the trip. */
 export function eventReminderTargets(trip: DocumentData | undefined, event: DocumentData): string[] {
   const members = memberIdsOf(trip);
+  const target: unknown = event.attendeeTargetType;
+  if (target !== 'SPECIFIC_MEMBERS' && target !== 'EVERYONE_CURRENT') {
+    return members;
+  }
   const assigned: unknown = event.assignedMemberIds;
-  const named = Array.isArray(assigned)
+  return Array.isArray(assigned)
     ? assigned.filter((uid): uid is string => typeof uid === 'string' && members.includes(uid))
     : [];
-
-  return named.length > 0 ? named : members;
 }
 
 /**
@@ -38,11 +40,12 @@ export const waypointReminderSendHook: ReminderSendHook = {
       tripRef.collection('events').doc(eventId).get(),
     ]);
 
-    if (!event.exists) {
-      return stored;
+    const data = event.data();
+    if (!data || data.isArchived === true || data.reminderEnabled === false) {
+      return null;
     }
 
-    const targetUids = eventReminderTargets(trip.data(), event.data() ?? {});
+    const targetUids = eventReminderTargets(trip.data(), data);
 
     return targetUids.length > 0 ? { ...stored, targetUids } : null;
   },

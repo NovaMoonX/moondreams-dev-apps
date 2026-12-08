@@ -404,16 +404,16 @@ export const selectEventsByDay =
       (event) => event.dayIndex === dayIndex && isEventForMember(event, Object.keys(trip.members), uid),
     );
 
-/** Timestamp of an event's most recent post-trip-start activity (creation or a tracked
- * field edit), or 0 if it has none — `changeHistory` entries are only ever appended while
- * the trip is active, and `createdAt >= trip.startDate` can only be true if the trip had
- * already started at creation time, so both checks are naturally already "post-start." */
 /** Someone else's latest "I'm in", which is news only to the event's author. */
 export function getJoinNewsFor(event: TimelineEvent, uid: string) {
   const lastJoin = event.lastJoin ?? null;
   return event.createdBy === uid && lastJoin !== null && lastJoin.uid !== uid ? lastJoin : null;
 }
 
+/** Timestamp of an event's most recent post-trip-start activity (creation or a tracked
+ * field edit), or 0 if it has none — `changeHistory` entries are only ever appended while
+ * the trip is active, and `createdAt >= trip.startDate` can only be true if the trip had
+ * already started at creation time, so both checks are naturally already "post-start." */
 export function getEventLastActivityAt(event: TimelineEvent, trip: TripSpace, viewerUid: string | null = null) {
   const createdWhileLive = event.createdAt >= trip.startDate ? event.createdAt : 0;
   // Events and stays saved before activity tracking existed have no history or seenBy yet.
