@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerE
 
 import { Button } from '@moondreamsdev/dreamer-ui/components';
 import { join } from '@moondreamsdev/dreamer-ui/utils';
-import { Flag, House } from 'lucide-react';
+import { ChevronRight, Flag, House, Thermometer } from 'lucide-react';
 
 import { formatClockTime } from '@/utils/formatUtils';
 
@@ -32,6 +32,7 @@ interface TripScrubberProps {
   /** The day's forecast high, already loaded; `null` when there is none. */
   getHigh: (dayIndex: number) => number | null;
   onOpenEvent: (event: TimelineEvent) => void;
+  onViewDay: (dayIndex: number) => void;
 }
 
 const PREVIEW_MS = 4000;
@@ -40,11 +41,11 @@ const weekdayFormat = new Intl.DateTimeFormat(undefined, { weekday: 'short', tim
 const dayOfMonthFormat = new Intl.DateTimeFormat(undefined, { day: 'numeric', timeZone: 'UTC' });
 
 /** The live Overview's "Day 3 of 4" strip: drag or step through the viewer's events to preview any point of the trip. */
-function TripScrubber({ trip, currentUserId, events, stays, now, getHigh, onOpenEvent }: TripScrubberProps) {
+function TripScrubber({ trip, currentUserId, events, stays, now, getHigh, onOpenEvent, onViewDay }: TripScrubberProps) {
   const trackRef = useRef<HTMLDivElement>(null);
   const timerRef = useRef<number | null>(null);
   const [width, setWidth] = useState<number | null>(null);
-  const [shownIndex, setShownIndex] = useState<number | null>(null);
+  const [shownKey, setShownKey] = useState<string | null>(null);
   const [isOpen, setIsOpen] = useState(false);
   const [isDragging, setIsDragging] = useState(false);
 
@@ -69,13 +70,15 @@ function TripScrubber({ trip, currentUserId, events, stays, now, getHigh, onOpen
   const trackWidth = width ?? 0;
   const { dayCount, notches } = layout;
   const xOf = (dayIndex: number, offset: number) => getTrackX(trackWidth, dayCount, dayIndex, offset);
-  const tripNow = toTripDayTime(trip, now);
+  const tripNow = useMemo(() => toTripDayTime(trip, now), [trip, now]);
   const nowPosition = getNowOffset(layout, tripNow.dayIndex, tripNow.time);
   const nowX = xOf(nowPosition.dayIndex, nowPosition.offset);
   const notchXs = notches.map((notch) => xOf(notch.dayIndex, notch.offset));
-  const nowIndex = Math.max(0, notchXs.filter((x) => x <= nowX).length - 1);
-  const shownNotch = shownIndex !== null ? (notches[shownIndex] ?? null) : null;
-  const isShowing = isOpen && shownNotch !== null;
+  const nowIndex = notchXs.filter((x) => x <= nowX).length - 1;
+  const foundIndex = shownKey === null ? -1 : notches.findIndex((notch) => notch.key === shownKey);
+  const shownIndex = foundIndex === -1 ? null : foundIndex;
+  const shownNotch = shownIndex === null ? null : notches[shownIndex];
+  const isShowing = isOpen && shownIndex !== null;
   const knobX = isShowing && shownIndex !== null ? notchXs[shownIndex] : nowX;
   const currentDay = Math.min(dayCount, Math.max(1, tripNow.dayIndex + 1));
   const lastDay = trip.startDate + (dayCount - 1) * DAY_MS;
@@ -95,11 +98,11 @@ function TripScrubber({ trip, currentUserId, events, stays, now, getHigh, onOpen
   };
   const show = (index: number) => {
     const previous = isShowing && shownIndex !== null ? notches[shownIndex] : null;
-    if (!previous || index !== shownIndex) {
+    if ((!previous || index !== shownIndex) && navigator.userActivation?.hasBeenActive !== false) {
       navigator.vibrate?.(previous && previous.dayIndex !== notches[index].dayIndex ? 20 : 8);
     }
     clearTimer();
-    setShownIndex(index);
+    setShownKey(notches[index].key);
     setIsOpen(true);
   };
   const indexAt = (clientX: number) => {
@@ -108,13 +111,13 @@ function TripScrubber({ trip, currentUserId, events, stays, now, getHigh, onOpen
   };
 
   const handlePointerDown = (pointerEvent: PointerEvent<HTMLDivElement>) => {
-    if (notches.length === 0) return;
+    if (notches.length === 0 || !pointerEvent.isPrimary || pointerEvent.button !== 0) return;
     pointerEvent.currentTarget.setPointerCapture(pointerEvent.pointerId);
     setIsDragging(true);
     show(indexAt(pointerEvent.clientX));
   };
   const handlePointerMove = (pointerEvent: PointerEvent<HTMLDivElement>) => {
-    if (!isDragging) return;
+    if (!isDragging || !pointerEvent.isPrimary) return;
     const index = indexAt(pointerEvent.clientX);
     if (index !== shownIndex) show(index);
   };
@@ -125,6 +128,7 @@ function TripScrubber({ trip, currentUserId, events, stays, now, getHigh, onOpen
   };
 
   const handleKeyDown = (keyEvent: KeyboardEvent<HTMLDivElement>) => {
+    if (keyEvent.altKey || keyEvent.ctrlKey || keyEvent.metaKey) return;
     const from = isShowing && shownIndex !== null ? shownIndex : nowIndex;
     const last = notches.length - 1;
     const steps: Record<string, () => number> = {
@@ -142,10 +146,11 @@ function TripScrubber({ trip, currentUserId, events, stays, now, getHigh, onOpen
       close();
       return;
     }
-    if (keyEvent.key === 'Enter' && isShowing && shownNotch?.event) {
+    const enterEvent = shownNotch ? (shownNotch.event ?? layout.eventsByDay[shownNotch.dayIndex][0] ?? null) : null;
+    if (keyEvent.key === 'Enter' && isShowing && enterEvent) {
       keyEvent.preventDefault();
       close();
-      onOpenEvent(shownNotch.event);
+      onOpenEvent(enterEvent);
       return;
     }
     const step = steps[keyEvent.key];
@@ -164,14 +169,22 @@ function TripScrubber({ trip, currentUserId, events, stays, now, getHigh, onOpen
     if (shownNotch === null) return null;
     const dayEvents = layout.eventsByDay[shownNotch.dayIndex];
     const high = getHigh(shownNotch.dayIndex);
-    const stayLine = [getScrubberStayLine(trip, stays, shownNotch.dayIndex, formatClockTime), high === null ? null : `${Math.round(high)}°`]
-      .filter(Boolean)
-      .join(' · ');
+    const stayLine = getScrubberStayLine(trip, stays, shownNotch.dayIndex, formatClockTime);
     const dayLine = getScrubberDayLine(trip, shownNotch.dayIndex);
-    const stayRow = stayLine && (
-      <span className='text-muted-foreground flex items-center gap-1.5 text-xs'>
-        <House aria-hidden className='h-3.5 w-3.5 shrink-0' />
-        <span className='truncate'>{stayLine}</span>
+    const stayRow = (stayLine !== null || high !== null) && (
+      <span className='text-muted-foreground flex items-center gap-3 text-xs'>
+        {stayLine !== null && (
+          <span className='flex min-w-0 items-center gap-1.5'>
+            <House aria-hidden className='h-3.5 w-3.5 shrink-0' />
+            <span className='truncate'>{stayLine}</span>
+          </span>
+        )}
+        {high !== null && (
+          <span className='flex shrink-0 items-center gap-1'>
+            <Thermometer aria-hidden className='h-3.5 w-3.5' />
+            High {Math.round(high)}°
+          </span>
+        )}
       </span>
     );
     const { event } = shownNotch;
@@ -220,13 +233,29 @@ function TripScrubber({ trip, currentUserId, events, stays, now, getHigh, onOpen
                   type='button'
                   variant='tertiary'
                   onClick={() => openEvent(dayEvent)}
-                  className='h-auto min-h-10 w-full justify-start gap-2.5 rounded-lg px-1 py-1 text-left'
+                  className='-mx-1 h-auto min-h-10 w-[calc(100%+0.5rem)] justify-start gap-2.5 rounded-lg !px-1 py-1 text-left'
                 >
                   <EventMark event={dayEvent} size={28} />
                   <span className='min-w-0 flex-1 truncate text-sm font-medium'>{formatScrubberEvent(trip, dayEvent)}</span>
                 </Button>
               </li>
             ))}
+            {dayEvents.length > 3 && (
+              <li>
+                <Button
+                  type='button'
+                  variant='tertiary'
+                  onClick={() => {
+                    close();
+                    onViewDay(shownNotch.dayIndex);
+                  }}
+                  className='-mx-1 h-auto min-h-10 w-[calc(100%+0.5rem)] justify-start gap-1 rounded-lg !px-1 py-1 text-left text-sm font-medium'
+                >
+                  {dayEvents.length - 3} more on {weekdayFormat.format(trip.startDate + shownNotch.dayIndex * DAY_MS)}
+                  <ChevronRight aria-hidden className='h-4 w-4' />
+                </Button>
+              </li>
+            )}
           </ul>
         )}
         {stayRow}
@@ -243,7 +272,7 @@ function TripScrubber({ trip, currentUserId, events, stays, now, getHigh, onOpen
         aria-hidden={!isShowing}
         inert={!isShowing}
         className={join(
-          'bg-popover border-border absolute inset-x-4 bottom-full mx-auto mb-2 max-w-[350px] overflow-hidden rounded-3xl border shadow-lg transition-opacity duration-200',
+          'bg-popover border-border absolute inset-x-5 bottom-full mx-auto mb-2 max-w-[350px] overflow-hidden rounded-3xl border shadow-lg transition-opacity duration-200',
           isShowing ? 'opacity-100' : 'pointer-events-none opacity-0',
         )}
       >
@@ -255,7 +284,7 @@ function TripScrubber({ trip, currentUserId, events, stays, now, getHigh, onOpen
         aria-label='Trip days'
         aria-valuemin={0}
         aria-valuemax={Math.max(0, notches.length - 1)}
-        aria-valuenow={isShowing && shownIndex !== null ? shownIndex : nowIndex}
+        aria-valuenow={isShowing && shownIndex !== null ? shownIndex : Math.max(0, nowIndex)}
         aria-valuetext={isShowing && shownNotch ? getNotchValueText(trip, layout, shownNotch) : restText}
         data-no-swipe
         onPointerDown={handlePointerDown}
@@ -263,7 +292,9 @@ function TripScrubber({ trip, currentUserId, events, stays, now, getHigh, onOpen
         onPointerUp={handlePointerUp}
         onPointerCancel={handlePointerUp}
         onKeyDown={handleKeyDown}
-        onBlur={() => isShowing && !isDragging && closeLater()}
+        onBlur={() => {
+          if (isShowing && !isDragging) closeLater();
+        }}
         className='focus-visible:ring-ring h-14 cursor-pointer touch-none px-5 pt-2 select-none focus-visible:ring-2 focus-visible:outline-none focus-visible:ring-inset'
       >
         <div className='flex h-5 items-center justify-between gap-3 text-xs'>
@@ -287,7 +318,7 @@ function TripScrubber({ trip, currentUserId, events, stays, now, getHigh, onOpen
                 <span
                   key={dayIndex}
                   aria-hidden
-                  className='bg-muted absolute top-1/2 h-1 -translate-y-1/2 overflow-hidden rounded-full'
+                  className='bg-muted-foreground/25 absolute top-1/2 h-1 -translate-y-1/2 overflow-hidden rounded-full'
                   style={{ left, width: dayWidth }}
                 >
                   <span

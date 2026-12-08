@@ -32,7 +32,7 @@ const toMinutes = (time: string | null) => {
   return hours * 60 + minutes;
 };
 
-/** The viewer's events as scrubber notches, or one notch per day once they would sit closer than 12px. `events` arrive sorted. */
+/** The viewer's events as scrubber notches, or one notch per day once the busiest day's would sit closer than 12px. `events` arrive sorted. */
 export function buildScrubberNotches(trip: TripSpace, events: TimelineEvent[], uid: string, width: number | null): ScrubberLayout {
   const dayCount = Math.max(1, getDayCount(trip.startDate, trip.endDate));
   const memberIds = Object.keys(trip.members);
@@ -43,8 +43,9 @@ export function buildScrubberNotches(trip: TripSpace, events: TimelineEvent[], u
     ),
   );
   const dayNotch = (dayIndex: number): ScrubberNotch => ({ key: `day-${dayIndex}`, dayIndex, offset: 0.5, minutes: null, event: null });
-  const eventNotchCount = eventsByDay.reduce((sum, dayEvents) => sum + Math.max(1, dayEvents.length), 0);
-  const isDaysOnly = width !== null && eventNotchCount > Math.floor(width / MIN_NOTCH_SPACING);
+  const dayWidth = width === null ? null : (width - getDayGap(width, dayCount) * (dayCount - 1)) / dayCount;
+  const busiestDay = Math.max(1, ...eventsByDay.map((dayEvents) => dayEvents.length));
+  const isDaysOnly = dayWidth !== null && dayWidth / busiestDay < MIN_NOTCH_SPACING;
   const notches = eventsByDay.flatMap((dayEvents, dayIndex): ScrubberNotch[] =>
     isDaysOnly || dayEvents.length === 0
       ? [dayNotch(dayIndex)]
@@ -125,8 +126,11 @@ export function getScrubberStayLine(trip: TripSpace, stays: Stay[], dayIndex: nu
 /** What a screen reader hears for a notch: the preview's first two lines. */
 export function getNotchValueText(trip: TripSpace, layout: ScrubberLayout, notch: ScrubberNotch) {
   const day = getDayDateLabel(trip.startDate, notch.dayIndex);
-  const event = notch.event ?? layout.eventsByDay[notch.dayIndex][0] ?? null;
-  if (event === null) return `${day}, nothing for you yet`;
-  const time = formatEventStartTime(trip, event);
-  return [day, ...(notch.event === null ? [`Day ${notch.dayIndex + 1}`] : []), time, event.title].filter(Boolean).join(', ');
+  const { event } = notch;
+  if (event === null) {
+    const count = layout.eventsByDay[notch.dayIndex].length;
+    if (count === 0) return `${day}, nothing for you yet`;
+    return `${day}, Day ${notch.dayIndex + 1}, ${count} ${count === 1 ? 'plan' : 'plans'}, first ${layout.eventsByDay[notch.dayIndex][0].title}`;
+  }
+  return [day, formatEventStartTime(trip, event), event.title].filter(Boolean).join(', ');
 }

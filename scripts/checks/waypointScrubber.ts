@@ -104,11 +104,20 @@ const event = (id: string, dayIndex: number, startTime: string | null, fields: P
   assert.ok(layout.notches.every((notch) => notch.event === null));
   assert.ok(getTrackX(350, 50, 49, 1) <= 350.0001);
   assert.equal(getNotchValueText(fifty, layout, layout.notches[3]).includes('Day 4'), true);
-  // 29 events on 4 days at 350px (29 notches, 12px apart = 29): still events; 30 tips into days.
+  assert.ok(getNotchValueText(fifty, layout, layout.notches[3]).includes('2 plans, first a3'));
+  // 4 days at 350px are 80px each: six events on a day sit 13px apart, seven would be 11px.
   const four = trip(4);
   const many = (count: number) => Array.from({ length: count }, (_, index) => event(`e${index}`, index % 4, '10:00'));
-  assert.equal(buildScrubberNotches(four, many(29), 'me', 350).isDaysOnly, false);
-  assert.equal(buildScrubberNotches(four, many(30), 'me', 350).isDaysOnly, true);
+  assert.equal(buildScrubberNotches(four, many(24), 'me', 350).isDaysOnly, false);
+  assert.equal(buildScrubberNotches(four, many(25), 'me', 350).isDaysOnly, true);
+  // One crowded day among quiet ones tips the strip too, though the trip-wide count is low.
+  const crowded = [...Array.from({ length: 7 }, (_, index) => event(`c${index}`, 0, '10:00')), event('q1', 1, '10:00'), event('q2', 2, '10:00')];
+  assert.equal(buildScrubberNotches(four, crowded, 'me', 350).isDaysOnly, true);
+  const sixOnOne = crowded.slice(1);
+  const sixLayout = buildScrubberNotches(four, sixOnOne, 'me', 350);
+  assert.equal(sixLayout.isDaysOnly, false);
+  const sixXs = sixLayout.notches.map((notch) => getTrackX(350, 4, notch.dayIndex, notch.offset));
+  assert.ok(sixXs.slice(1).every((x, index) => x - sixXs[index] >= 12));
   // Unmeasured: events, never a flash of days.
   assert.equal(buildScrubberNotches(fifty, events, 'me', null).isDaysOnly, false);
 }

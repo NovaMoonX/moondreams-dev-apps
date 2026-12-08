@@ -251,6 +251,7 @@ function OverviewSection({ trip, currentUserId, onViewDay, onOpenToDo, scrubberS
             now={now}
             getHigh={(dayIndex) => weather.getDay(dayIndex)?.tempMax ?? null}
             onOpenEvent={openEventDrawer}
+            onViewDay={onViewDay}
           />,
           scrubberSlot,
         )}
