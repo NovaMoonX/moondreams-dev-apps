@@ -69,6 +69,15 @@ export function getDueInfo(
 /** An item with nobody picked belongs to the whole group: one person ticking it finishes it. */
 const isAnyoneItem = (item: ChecklistItem) => item.assignedToUids.length === 0;
 
+/** The viewer's own to-dos: their private ones, ones picked for them, and Anyone's. */
+export const isMineItem = (item: ChecklistItem, uid: string, isPrivate: boolean) =>
+  isPrivate || isAnyoneItem(item) || item.assignedToUids.includes(uid);
+
+/** Soonest first: overdue, today, then later days, undated last; ties keep the order they were added. */
+export const compareByDue = (a: ChecklistItem, b: ChecklistItem) =>
+  (a.completeByDayIndex ?? Infinity) - (b.completeByDayIndex ?? Infinity) ||
+  a.createdAt - b.createdAt;
+
 /** "You", "Alex R.", "You + 2", "Alex R. + 1" or "Anyone". */
 export function getWhoLabel(
   item: ChecklistItem,
@@ -100,11 +109,7 @@ export function getChecklistSummary(
   isPrivate: (item: ChecklistItem) => boolean,
 ): string {
   const mine = items.filter(
-    (item) =>
-      !item.isCompleted &&
-      (isPrivate(item) ||
-        isAnyoneItem(item) ||
-        item.assignedToUids.includes(uid)),
+    (item) => !item.isCompleted && isMineItem(item, uid, isPrivate(item)),
   );
   if (mine.length === 0) {
     return "You're all set";

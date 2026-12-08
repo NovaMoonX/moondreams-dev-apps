@@ -1,0 +1,517 @@
+import { useMemo, useState } from 'react';
+
+import { Button } from '@moondreamsdev/dreamer-ui/components';
+import { useToast } from '@moondreamsdev/dreamer-ui/hooks';
+import { join } from '@moondreamsdev/dreamer-ui/utils';
+import { ChevronRight, Lock, Plus } from 'lucide-react';
+
+import AppCheckbox from '@/components/AppCheckbox';
+import LazyMount from '@/components/LazyMount';
+import { PillGroup, type PillOption } from '@/components/PillGroup';
+import SearchInput from '@/components/SearchInput';
+import { useNow } from '@/hooks/useNow';
+import { useUserInfo } from '@/hooks/useUserInfo';
+import { UNDO_WINDOW_MS } from '@/lib/undo';
+import { useAppDispatch, useAppSelector } from '@/store';
+import { getErrorMessage } from '@/utils/errorUtils';
+import ChecklistItemFormModal, {
+  type ChecklistSubmitValues,
+} from '@apps/waypoint/components/ChecklistItemFormModal';
+import RemindButton from '@apps/waypoint/components/RemindButton';
+import {
+  CHECKLIST_CATEGORIES,
+  CHECKLIST_CATEGORY_LABELS,
+  LIST_SEARCH_THRESHOLD,
+} from '@apps/waypoint/constants';
+import { useWaypointOwnEmoji } from '@apps/waypoint/hooks/useWaypointOwnEmoji';
+import { getPillMark, toMark } from '@apps/waypoint/marks';
+import {
+  createChecklistItems,
+  deleteChecklistItem,
+  deleteChecklistItems,
+  toggleChecklistItem,
+  updateChecklistItem,
+} from '@apps/waypoint/store/actions/checklistActions';
+import {
+  selectPersonalChecklistItems,
+  selectTimelineEvents,
+} from '@apps/waypoint/store/selectors';
+import { WAITING_WINDOW_DAYS } from '@apps/waypoint/store/waitingOnSelectors';
+import type {
+  ChecklistItem,
+  ChecklistPick,
+  TripSpace,
+} from '@apps/waypoint/types';
+import {
+  compareByDue,
+  getDueInfo,
+  getShortName,
+  getWhoLabel,
+  isMineItem,
+} from '@apps/waypoint/utils/checklistDue';
+import { getMemberFirstName } from '@apps/waypoint/utils/memberNames';
+import {
+  canEditExistingItem,
+  hasTripRole,
+} from '@apps/waypoint/utils/roleGuards';
+import { toTripDayTime } from '@apps/waypoint/utils/tripTime';
+
+interface ChecklistScreenProps {
+  trip: TripSpace;
+  currentUserId: string;
+  pick: ChecklistPick;
+  onPickChange: (pick: ChecklistPick) => void;
+  /** A to-do to open on arrival, when another screen sent the person to it. */
+  initialItemId?: string | null;
+}
+
+const ROWS_PER_CHUNK = 20;
+const ROW_HEIGHT = 64;
+/** How long a ticked row stays where it was, so a mis-tap can be unticked before it folds away. */
+const TICK_HOLD_MS = 1500;
+
+const toChunks = (items: ChecklistItem[]) =>
+  Array.from({ length: Math.ceil(items.length / ROWS_PER_CHUNK) }, (_, index) =>
+    items.slice(index * ROWS_PER_CHUNK, (index + 1) * ROWS_PER_CHUNK),
+  );
+
+const getCategoryLabel = (item: ChecklistItem) =>
+  item.category === 'OTHER' && item.customCategoryLabel
+    ? item.customCategoryLabel
+    : CHECKLIST_CATEGORY_LABELS[item.category];
+
+export default function ChecklistScreen({
+  trip,
+  currentUserId,
+  pick,
+  onPickChange,
+  initialItemId = null,
+}: ChecklistScreenProps) {
+  const hasEmoji = useWaypointOwnEmoji();
+  const dispatch = useAppDispatch();
+  const { addToast } = useToast();
+  const now = useNow();
+  const [query, setQuery] = useState('');
+  const [isAdding, setIsAdding] = useState(false);
+  const [editingId, setEditingId] = useState<string | null>(initialItemId);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [isDoneOpen, setIsDoneOpen] = useState(false);
+  const [heldIds, setHeldIds] = useState<ReadonlySet<string>>(new Set());
+
+  const sharedItems = useAppSelector((state) =>
+    state.waypoint.checklist.tripId === trip.id
+      ? state.waypoint.checklist.items
+      : null,
+  );
+  const allPersonalItems = useAppSelector(selectPersonalChecklistItems);
+  const events = useAppSelector(selectTimelineEvents);
+  const privateIds = useMemo(
+    () =>
+      new Set(
+        allPersonalItems
+          .filter((item) => item.tripId === trip.id)
+          .map((item) => item.id),
+      ),
+    [allPersonalItems, trip.id],
+  );
+  const items = useMemo(
+    () =>
+      [
+        ...(sharedItems ?? []),
+        ...allPersonalItems.filter((item) => item.tripId === trip.id),
+      ].sort(compareByDue),
+    [sharedItems, allPersonalItems, trip.id],
+  );
+  const eventTitles = useMemo(
+    () => new Map(events.map((event) => [event.id, event.title])),
+    [events],
+  );
+  const memberIds = Object.keys(trip.members);
+  const members = useUserInfo(memberIds)?.map ?? {};
+  const getName = (uid: string) => getShortName(members[uid]?.displayName);
+
+  const isPrivate = (item: ChecklistItem) => privateIds.has(item.id);
+  const canShare = hasTripRole(trip, currentUserId, ['ADMIN', 'EDITOR']);
+  const canEditExisting = canEditExistingItem(trip, currentUserId);
+  const mayModify = (item: ChecklistItem) =>
+    isPrivate(item) || canEditExisting;
+  const mayToggle = (item: ChecklistItem) =>
+    mayModify(item) || item.assignedToUids.includes(currentUserId);
+  const isMine = (item: ChecklistItem) =>
+    isMineItem(item, currentUserId, isPrivate(item));
+
+  const showSearch = items.length >= LIST_SEARCH_THRESHOLD;
+  const needle = showSearch ? query.trim().toLowerCase() : '';
+  const searched = items.filter(
+    (item) =>
+      needle === '' ||
+      [item.title, item.note ?? '', getCategoryLabel(item)].some((text) =>
+        text.toLowerCase().includes(needle),
+      ),
+  );
+  const countOpen = (list: ChecklistItem[]) =>
+    list.filter((item) => !item.isCompleted).length;
+  const presentCategories = CHECKLIST_CATEGORIES.filter((category) =>
+    items.some((item) => item.category === category),
+  );
+  const hasMine = items.some(isMine);
+  const effectivePick: ChecklistPick =
+    (pick === 'MINE' && !hasMine) ||
+    (pick !== 'MINE' && pick !== 'ALL' && !presentCategories.includes(pick))
+      ? 'ALL'
+      : pick;
+  const matchesPick = (item: ChecklistItem) =>
+    effectivePick === 'ALL' ||
+    (effectivePick === 'MINE' ? isMine(item) : item.category === effectivePick);
+  const pickOptions: PillOption<ChecklistPick>[] = [
+    ...(hasMine
+      ? [
+          {
+            value: 'MINE' as const,
+            label: 'Mine',
+            detail: String(countOpen(searched.filter(isMine))),
+          },
+        ]
+      : []),
+    { value: 'ALL', label: 'All', detail: String(countOpen(searched)) },
+    ...presentCategories.map((category) => ({
+      value: category,
+      label: CHECKLIST_CATEGORY_LABELS[category],
+      ...getPillMark(toMark('checklist', category), hasEmoji),
+      detail: String(
+        countOpen(searched.filter((item) => item.category === category)),
+      ),
+    })),
+  ];
+  const shown = searched.filter(matchesPick);
+  const openItems = shown.filter(
+    (item) => !item.isCompleted || heldIds.has(item.id),
+  );
+  const doneItems = shown
+    .filter((item) => item.isCompleted && !heldIds.has(item.id))
+    .sort((a, b) => (b.markedCompletedAt ?? 0) - (a.markedCompletedAt ?? 0));
+  const doneCount = items.filter((item) => item.isCompleted).length;
+
+  const setDone = (item: ChecklistItem, isCompleted: boolean) =>
+    dispatch(
+      toggleChecklistItem({
+        tripId: trip.id,
+        itemId: item.id,
+        uid: currentUserId,
+        isCompleted,
+        isPrivate: isPrivate(item),
+      }),
+    ).unwrap();
+
+  const release = (itemId: string) =>
+    setHeldIds((current) => new Set([...current].filter((id) => id !== itemId)));
+
+  const handleTick = (item: ChecklistItem, isCompleted: boolean) => {
+    if (isCompleted) {
+      setHeldIds((current) => new Set(current).add(item.id));
+      window.setTimeout(() => release(item.id), TICK_HOLD_MS);
+    } else {
+      release(item.id);
+    }
+    void setDone(item, isCompleted)
+      .then(() => {
+        if (!isCompleted) {
+          return;
+        }
+        addToast({
+          title: `Ticked ${item.title}`,
+          type: 'success',
+          duration: UNDO_WINDOW_MS,
+          action: {
+            label: 'Undo',
+            onClick: () =>
+              void setDone(item, false).catch((error) =>
+                addToast({
+                  title: 'Unable to undo that',
+                  description: getErrorMessage(error, 'Please try again.'),
+                  type: 'error',
+                }),
+              ),
+          },
+        });
+      })
+      .catch((error) => {
+        release(item.id);
+        addToast({
+          title: 'Unable to update this to-do',
+          description: getErrorMessage(error, 'Please try again.'),
+          type: 'error',
+        });
+      });
+  };
+
+  const editingItem = items.find((item) => item.id === editingId) ?? null;
+  const sheetItem =
+    editingItem !== null && mayModify(editingItem) ? editingItem : null;
+
+  const handleSave = async (values: ChecklistSubmitValues) => {
+    if (sheetItem === null) {
+      return;
+    }
+    setIsSubmitting(true);
+    try {
+      await dispatch(
+        updateChecklistItem({
+          trip,
+          uid: currentUserId,
+          itemId: sheetItem.id,
+          ...values,
+          isPrivate: isPrivate(sheetItem),
+        }),
+      ).unwrap();
+      setEditingId(null);
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  const handleDelete = async () => {
+    if (sheetItem === null) {
+      return;
+    }
+    setIsSubmitting(true);
+    try {
+      await dispatch(
+        deleteChecklistItem({
+          trip,
+          uid: currentUserId,
+          itemId: sheetItem.id,
+          isPrivate: isPrivate(sheetItem),
+        }),
+      ).unwrap();
+      setEditingId(null);
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  const remindUid =
+    sheetItem !== null &&
+    !isPrivate(sheetItem) &&
+    sheetItem.createdBy === currentUserId &&
+    !sheetItem.isCompleted &&
+    sheetItem.assignedToUids.length === 1 &&
+    sheetItem.assignedToUids[0] !== currentUserId &&
+    trip.members[sheetItem.assignedToUids[0]] !== undefined &&
+    sheetItem.completeByDayIndex !== null &&
+    sheetItem.completeByDayIndex - toTripDayTime(trip, now).dayIndex <=
+      WAITING_WINDOW_DAYS
+      ? sheetItem.assignedToUids[0]
+      : null;
+
+  const getMeta = (item: ChecklistItem) => {
+    const due = getDueInfo(trip.startDate, item.completeByDayIndex, now);
+    const linkedTitle =
+      item.linkedTo?.kind === 'EVENT'
+        ? (eventTitles.get(item.linkedTo.id) ?? null)
+        : null;
+    const when =
+      due?.label ?? (linkedTitle === null ? null : `For ${linkedTitle}`);
+    const isUrgent =
+      !item.isCompleted &&
+      due !== null &&
+      (due.isOverdue || due.when === 'today' || due.when === 'tomorrow');
+    return (
+      <>
+        {isPrivate(item) ? (
+          <span className='inline-flex items-center gap-1'>
+            <Lock className='size-3.5' aria-hidden='true' />
+            Only you
+          </span>
+        ) : (
+          getWhoLabel(item, currentUserId, false, getName)
+        )}
+        {when !== null && (
+          <>
+            {' · '}
+            <span className={join(isUrgent && 'dark:text-warning text-amber-800')}>
+              {when}
+            </span>
+          </>
+        )}
+      </>
+    );
+  };
+
+  const renderRow = (item: ChecklistItem) => {
+    const isStruck = item.isCompleted;
+    const words = (
+      <span className='min-w-0 flex-1 text-left'>
+        <span
+          className={join(
+            'block truncate',
+            isStruck ? 'text-muted-foreground line-through' : 'font-medium',
+          )}
+        >
+          {item.title}
+        </span>
+        <span className='text-muted-foreground block truncate text-sm font-normal'>
+          {getMeta(item)}
+        </span>
+      </span>
+    );
+    return (
+      <li key={item.id} className='-ml-2.5 flex min-h-16 items-center gap-1'>
+        <span className='flex size-10 shrink-0 items-center justify-center'>
+          <AppCheckbox
+            checked={item.isCompleted}
+            disabled={!mayToggle(item)}
+            aria-label={`${item.isCompleted ? 'Untick' : 'Tick'} ${item.title}`}
+            onCheckedChange={(checked) => handleTick(item, checked)}
+          />
+        </span>
+        {mayModify(item) ? (
+          <Button
+            type='button'
+            variant='tertiary'
+            className='h-auto min-h-16 min-w-0 flex-1 justify-between gap-3 px-0! py-2! text-left'
+            onClick={() => setEditingId(item.id)}
+          >
+            {words}
+            <ChevronRight className='text-muted-foreground size-4 shrink-0' aria-hidden='true' />
+          </Button>
+        ) : (
+          <div className='flex min-w-0 flex-1 py-2'>{words}</div>
+        )}
+      </li>
+    );
+  };
+
+  const renderList = (list: ChecklistItem[]) =>
+    toChunks(list).map((chunk, index) => (
+      <LazyMount
+        key={chunk[0].id}
+        eager={index === 0}
+        estimatedHeight={chunk.length * ROW_HEIGHT}
+      >
+        <ul className='divide-border divide-y'>{chunk.map(renderRow)}</ul>
+      </LazyMount>
+    ));
+
+  const memberOptions = memberIds.map((uid) => ({
+    label: members[uid]?.displayName?.trim() || 'Trip member',
+    value: uid,
+  }));
+
+  return (
+    <div className='space-y-4 pt-2'>
+      <p className='text-muted-foreground text-sm'>
+        {items.length === 0
+          ? 'Nothing to do yet'
+          : `${items.length - doneCount} open · ${doneCount} done`}
+      </p>
+      <Button
+        type='button'
+        variant='outline'
+        className='text-muted-foreground h-14 w-full justify-start gap-3 rounded-xl px-4 text-left font-normal'
+        onClick={() => setIsAdding(true)}
+      >
+        <Plus className='size-5 shrink-0' aria-hidden='true' />
+        Add a to-do
+      </Button>
+      {showSearch && (
+        <SearchInput
+          value={query}
+          onChange={setQuery}
+          placeholder='Search the checklist'
+        />
+      )}
+      {items.length > 1 && (
+        <PillGroup
+          label='Show'
+          isThin
+          wrapsNarrow
+          options={pickOptions}
+          value={effectivePick}
+          onChange={onPickChange}
+        />
+      )}
+      {items.length > 0 && openItems.length === 0 && (
+        <p className='text-muted-foreground py-2 text-sm'>
+          {needle === '' ? 'Nothing left to do here' : 'No to-dos match'}
+        </p>
+      )}
+      {renderList(openItems)}
+      {doneItems.length > 0 && (
+        <div className='space-y-1'>
+          <Button
+            type='button'
+            variant='tertiary'
+            aria-expanded={isDoneOpen}
+            onClick={() => setIsDoneOpen((current) => !current)}
+            className='text-muted-foreground! h-11 w-full justify-between! rounded-none px-0! text-left text-sm font-normal'
+          >
+            <span>Done · {doneItems.length}</span>
+            <ChevronRight
+              className={join('size-4 shrink-0', isDoneOpen && 'rotate-90')}
+              aria-hidden='true'
+            />
+          </Button>
+          {isDoneOpen && renderList(doneItems)}
+        </div>
+      )}
+
+      <ChecklistItemFormModal
+        key={isAdding ? 'adding' : (sheetItem?.id ?? 'closed')}
+        isOpen={isAdding || sheetItem !== null}
+        trip={trip}
+        currentUserId={currentUserId}
+        item={isAdding ? null : sheetItem}
+        isItemPrivate={!isAdding && sheetItem !== null && isPrivate(sheetItem)}
+        canShare={canShare}
+        memberOptions={memberOptions}
+        isSubmitting={isSubmitting}
+        onSubmit={handleSave}
+        onDelete={isAdding ? undefined : handleDelete}
+        onClose={() => {
+          setIsAdding(false);
+          setEditingId(null);
+        }}
+        addSeveral={
+          isAdding
+            ? {
+                existingTitles: items.map((item) => item.title),
+                canUndoShared: canEditExisting,
+                onAdd: async (values) => {
+                  const created = await dispatch(
+                    createChecklistItems({
+                      tripId: trip.id,
+                      uid: currentUserId,
+                      items: values,
+                    }),
+                  ).unwrap();
+                  return created.map((item) => item.id);
+                },
+                onUndo: (ids, isItemPrivate) =>
+                  dispatch(
+                    deleteChecklistItems({
+                      tripId: trip.id,
+                      uid: currentUserId,
+                      itemIds: ids,
+                      isPrivate: isItemPrivate,
+                    }),
+                  ).unwrap(),
+              }
+            : undefined
+        }
+        footerExtra={
+          remindUid !== null && sheetItem !== null ? (
+            <RemindButton
+              trip={trip}
+              currentUserId={currentUserId}
+              targetUid={remindUid}
+              firstName={getMemberFirstName(members[remindUid]?.displayName)}
+              from='TODO'
+              itemId={sheetItem.id}
+            />
+          ) : undefined
+        }
+      />
+    </div>
+  );
+}

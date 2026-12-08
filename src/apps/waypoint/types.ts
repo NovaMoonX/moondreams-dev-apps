@@ -19,6 +19,9 @@ export type ExpenseCategory =
   | 'ACTIVITIES'
   | 'SHOPPING'
   | 'OTHER';
+/** What the checklist shows: the viewer's own to-dos, all of them, or one category. */
+export type ChecklistPick = ChecklistCategory | 'ALL' | 'MINE';
+
 export type ChecklistCategory =
   | 'DOCUMENTS'
   | 'PACKING'
