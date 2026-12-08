@@ -32,6 +32,7 @@ import {
   type EventReminderSource,
   scheduleEventReminder,
 } from '@apps/waypoint/utils/reminders';
+import { settlePlaceholder } from '@apps/waypoint/utils/placeholders';
 import { getEventTime, isRelativeTrip } from '@apps/waypoint/utils/tripTime';
 import {
   canAddOwnEvent,
@@ -64,6 +65,10 @@ interface UpdateEventInput {
   eventId: string;
   event: TimelineEvent;
   previousEvent: TimelineEvent;
+  /** An idea that becomes this event in the same commit (deciding a pencilled-in spot with it). */
+  ideaToMark?: string | null;
+  /** Ideas sent back to undecided in the same commit (the spot became pencilled in again). */
+  ideasToClear?: string[];
 }
 
 interface DeleteEventInput {
@@ -245,7 +250,8 @@ export const createEvent = createAsyncThunk<
   { rejectValue: string }
 >(
   'waypoint/events/create',
-  async ({ uid, trip, event }, { rejectWithValue }) => {
+  async ({ uid, trip, event: draft }, { rejectWithValue }) => {
+    const event = settlePlaceholder(draft);
     const isJustMine =
       canAddOwnEvent(trip, uid) &&
       isOwnEvent({ ...event, createdBy: uid }, uid) &&
@@ -258,6 +264,9 @@ export const createEvent = createAsyncThunk<
     }
     if (!event.title.trim()) {
       return rejectWithValue('Event title is required.');
+    }
+    if (event.isPlaceholder && event.dayIndex === null) {
+      return rejectWithValue('Pick a day to pencil it in.');
     }
     const timeError = validateEventTime(trip, event);
     if (timeError) {
@@ -284,7 +293,7 @@ export const createEvent = createAsyncThunk<
         arriveByTime: event.arriveByTime,
         timezone: event.timezone,
         reminderMinutesBefore: event.reminderMinutesBefore,
-        reminderEnabled: event.reminderEnabled,
+        reminderEnabled: event.reminderEnabled && !event.isPlaceholder,
         assignedMemberIds: event.assignedMemberIds,
       },
     });
@@ -324,7 +333,11 @@ export const updateEvent = createAsyncThunk<
   { rejectValue: string }
 >(
   'waypoint/events/update',
-  async ({ uid, trip, eventId, event, previousEvent }, { rejectWithValue }) => {
+  async (
+    { uid, trip, eventId, event: draft, previousEvent, ideaToMark = null, ideasToClear = [] },
+    { rejectWithValue },
+  ) => {
+    const event = settlePlaceholder(draft);
     if (!canChangeEvent(trip, uid, previousEvent)) {
       return rejectWithValue(
         'You do not have permission to edit timeline events.',
@@ -363,7 +376,7 @@ export const updateEvent = createAsyncThunk<
       arriveByTime: event.arriveByTime,
       timezone: event.timezone,
       reminderMinutesBefore: event.reminderMinutesBefore,
-      reminderEnabled: event.reminderEnabled,
+      reminderEnabled: event.reminderEnabled && !event.isPlaceholder,
       assignedMemberIds: event.assignedMemberIds,
     });
     const trimmedFields = {
@@ -400,12 +413,22 @@ export const updateEvent = createAsyncThunk<
       Object.entries(event).filter(([key]) => !fixedFields.includes(key)),
     );
 
-    await updateDoc(eventRef, {
+    const ideaRef = (ideaId: string) =>
+      doc(db, 'apps', 'waypoint', 'trips', trip.id, 'ideas', ideaId);
+    const batch = writeBatch(db);
+    batch.update(eventRef, {
       ...getMissingEventFields(previousEvent),
       ...editableFields,
       ...trimmedFields,
       ...(newSnapshot ? { changeHistory: arrayUnion(newSnapshot) } : {}),
     });
+    if (ideaToMark) {
+      batch.update(ideaRef(ideaToMark), { convertedToEntityId: eventId });
+    }
+    ideasToClear.forEach((ideaId) =>
+      batch.update(ideaRef(ideaId), { convertedToEntityId: null }),
+    );
+    await batch.commit();
 
     const updatedEvent: TimelineEvent = {
       ...event,
@@ -453,6 +476,8 @@ function getMissingEventFields(event: TimelineEvent): Partial<TimelineEvent> {
     archivedAt: null,
     seenBy: {},
     lastJoin: null,
+    isPlaceholder: null,
+    placeholderArea: null,
   };
   const missing = Object.fromEntries(
     Object.entries(defaults).filter(([key]) => !(key in event)),

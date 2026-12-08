@@ -11,6 +11,7 @@ import {
   GETTING_READY_DAYS,
   getCloseOutLines,
   getCloseOutWindowStart,
+  getDecideLine,
   getMorningDay,
   getMorningPush,
   getMorningRecipients,
@@ -125,7 +126,7 @@ async function readWeatherLines(firestore: Firestore, tripId: string, trip: Docu
     .select(...HEADS_UP_EVENT_FIELDS)
     .limit(60)
     .get();
-  const events = snapshot.docs.map((event) => readHeadsUpEvent(event.id, event.data())).filter((event) => !event.isArchived);
+  const events = snapshot.docs.map((event) => readHeadsUpEvent(event.id, event.data())).filter((event) => !event.isArchived && !event.isPlaceholder);
   if (events.length === 0) {
     return new Map<string, string>();
   }
@@ -149,10 +150,29 @@ async function findFirstPlanTitle(firestore: Firestore, tripId: string): Promise
     .limit(30)
     .get();
   const timed = events.docs
-    .filter((event) => event.get('isArchived') !== true && typeof event.get('startTime') === 'string' && event.get('attendeeTargetType') !== 'SPECIFIC_MEMBERS')
+    .filter((event) => event.get('isArchived') !== true && event.get('isPlaceholder') !== true && typeof event.get('startTime') === 'string' && event.get('attendeeTargetType') !== 'SPECIFIC_MEMBERS')
     .sort((first, second) => String(first.get('startTime')).localeCompare(String(second.get('startTime'))));
   const title = timed[0]?.get('title');
   return typeof title === 'string' && title.trim() ? title : null;
+}
+
+/** The Admins' "still to decide" line for today: the titles of today's pencilled-in events, or null when there are none or today is not a trip day. */
+async function readDecideLine(firestore: Firestore, tripId: string, trip: DocumentData, dayIndex: number): Promise<string | null> {
+  const dayCount = Math.round((trip.endDate - trip.startDate) / DAY_MS) + 1;
+  if (dayIndex < 0 || dayIndex >= dayCount) {
+    return null;
+  }
+  const snapshot = await firestore
+    .collection(`apps/waypoint/trips/${tripId}/events`)
+    .where('dayIndex', '==', dayIndex)
+    .select('title', 'isArchived', 'isPlaceholder')
+    .limit(60)
+    .get();
+  return getDecideLine(
+    snapshot.docs
+      .filter((event) => event.get('isPlaceholder') === true && event.get('isArchived') !== true)
+      .map((event) => String(event.get('title') ?? '')),
+  );
 }
 
 async function readGettingReady(firestore: Firestore, tripId: string, trip: DocumentData): Promise<GettingReadyDetails> {
@@ -293,13 +313,21 @@ async function sendTripMorning(
     logger.error('Morning weather line failed', { tripId, error: error instanceof Error ? error.message : String(error) });
     return new Map<string, string>();
   });
+  const adminUids = getAdminUids(trip);
+  const decideLine =
+    adminUids.length === 0
+      ? null
+      : await readDecideLine(firestore, tripId, trip, day.dayIndex).catch((error: unknown) => {
+          logger.error('Morning still-to-decide line failed', { tripId, error: error instanceof Error ? error.message : String(error) });
+          return null;
+        });
   const todoRecipients = getMorningRecipients(items, memberUids, day.dayIndex, isGettingReady);
   const recipients = [
     ...todoRecipients,
     ...memberUids
       .filter(
         (uid) =>
-          (closeOutLines.has(uid) || dueLines.has(uid) || weatherLines.has(uid)) && !todoRecipients.some((person) => person.uid === uid),
+          (closeOutLines.has(uid) || dueLines.has(uid) || weatherLines.has(uid) || (decideLine !== null && adminUids.includes(uid))) && !todoRecipients.some((person) => person.uid === uid),
       )
       .map((uid) => ({ uid, dueTitles: [], openCount: 0 })),
   ];
@@ -337,6 +365,7 @@ async function sendTripMorning(
             getMorningDueLine(dueLines.get(person.uid) ?? [], { startDate: trip.startDate, timezone: trip.timezone }, day.dayIndex) ??
               weatherLines.get(person.uid) ??
               null,
+            decideLine !== null && adminUids.includes(person.uid) ? decideLine : null,
           ),
           url: getUrl(person),
         },

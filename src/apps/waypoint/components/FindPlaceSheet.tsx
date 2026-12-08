@@ -1,0 +1,289 @@
+import { useState } from 'react';
+
+import { Button } from '@moondreamsdev/dreamer-ui/components';
+import { useToast } from '@moondreamsdev/dreamer-ui/hooks';
+import { useQueryClient } from '@tanstack/react-query';
+import { CalendarClock, Lightbulb, Search } from 'lucide-react';
+import { useSelector } from 'react-redux';
+
+import ActionGroup from '@/components/ActionGroup';
+import ActionRow from '@/components/ActionRow';
+import BackLink from '@/components/BackLink';
+import DetailSheet from '@/components/DetailSheet';
+import PlaceAutocompleteInput from '@/components/forms/PlaceAutocompleteInput';
+import { findTopPlace } from '@/lib/places/placesLookup';
+import type { PlaceSelectionBias, PlaceSelectionResult } from '@/lib/places/types';
+import { UNDO_WINDOW_MS } from '@/lib/undo';
+import { useAppDispatch, type RootState } from '@/store';
+import { getDayDateLabel } from '@/utils/dateRangeUtils';
+import { getErrorMessage } from '@/utils/errorUtils';
+import { formatClockTime } from '@/utils/formatUtils';
+import { TIME_BLOCK_LABELS } from '@apps/waypoint/constants';
+import { updateEvent } from '@apps/waypoint/store/actions/eventActions';
+import { selectLiveItineraryIds, selectSortedIdeas } from '@apps/waypoint/store/selectors';
+import type { MealType, TimeBlock, TimelineEvent, TripIdea, TripSpace } from '@apps/waypoint/types';
+import { offerIdeasForDay } from '@apps/waypoint/utils/ideaOffers';
+import { getEventSortTime } from '@apps/waypoint/utils/tripTime';
+
+type View = 'main' | 'search' | 'ideas';
+
+interface FindPlaceSheetProps {
+  event: TimelineEvent | null;
+  onClose: () => void;
+  trip: TripSpace;
+  events: TimelineEvent[];
+  currentUserId: string;
+  canChange: boolean;
+  onEdit: (event: TimelineEvent) => void;
+}
+
+interface Choice {
+  name: string;
+  place: PlaceSelectionResult | null;
+  idea: TripIdea | null;
+}
+
+const getWhen = (event: TimelineEvent) => {
+  if (event.startTime) return formatClockTime(event.startTime);
+  if (event.partOfDay) return TIME_BLOCK_LABELS[event.partOfDay].toLowerCase();
+  return null;
+};
+
+const MEAL_PARTS: Partial<Record<MealType, TimeBlock>> = { BREAKFAST: 'MORNING', LUNCH: 'AFTERNOON', DINNER: 'EVENING' };
+
+/** A meal held with no time keeps its place in the day once decided, as the part of day the meal falls in. */
+const getMealPart = (event: TimelineEvent) =>
+  event.eventDetails && 'mealType' in event.eventDetails ? (MEAL_PARTS[event.eventDetails.mealType] ?? null) : null;
+
+/** The stop before this one on its day that has a place: where "near" means when no area was said. */
+const getStopBefore = (trip: TripSpace, events: TimelineEvent[], event: TimelineEvent) => {
+  const time = getEventSortTime(trip, event) ?? '23:59';
+  const before = events
+    .filter(
+      (other) =>
+        other.id !== event.id &&
+        !other.isArchived &&
+        other.dayIndex === event.dayIndex &&
+        other.latitude !== null &&
+        other.longitude !== null &&
+        (getEventSortTime(trip, other) ?? '') <= time,
+    )
+    .sort((a, b) => (getEventSortTime(trip, a) ?? '').localeCompare(getEventSortTime(trip, b) ?? ''));
+  return before[before.length - 1] ?? null;
+};
+
+/** Decides a pencilled-in spot in place: a searched place or one of the trip's ideas, keeping the stop's id, day and time. */
+function FindPlaceSheet({ event, onClose, trip, events, currentUserId, canChange, onEdit }: FindPlaceSheetProps) {
+  const dispatch = useAppDispatch();
+  const queryClient = useQueryClient();
+  const { addToast } = useToast();
+  const [view, setView] = useState<View>('main');
+  const [query, setQuery] = useState('');
+  const [busyId, setBusyId] = useState<string | null>(null);
+  const ideas = useSelector((state: RootState) => selectSortedIdeas(state, trip.id));
+  const liveIds = useSelector((state: RootState) => selectLiveItineraryIds(state, trip.id));
+
+  const close = () => {
+    setView('main');
+    setQuery('');
+    onClose();
+  };
+
+  if (event === null) {
+    return (
+      <DetailSheet isOpen={false} onClose={close} title=''>
+        {null}
+      </DetailSheet>
+    );
+  }
+
+  const stopBefore = getStopBefore(trip, events, event);
+  const bias: PlaceSelectionBias | undefined = stopBefore
+    ? { latitude: stopBefore.latitude as number, longitude: stopBefore.longitude as number }
+    : trip.city
+      ? { latitude: trip.city.latitude, longitude: trip.city.longitude }
+      : undefined;
+  const nearLabel = event.placeholderArea?.label ?? stopBefore?.locationName ?? stopBefore?.title ?? null;
+  const offered = offerIdeasForDay(ideas, liveIds, {
+    dayIndex: event.dayIndex,
+    partOfDay: event.partOfDay,
+    ideaType: event.eventType === 'DINING' ? 'RESTAURANT' : 'ACTIVITY',
+  });
+  const canOfferIdeas = event.eventType === 'DINING' || event.eventType === 'ACTIVITY';
+  const when = getWhen(event);
+  const meta = [event.dayIndex === null ? null : getDayDateLabel(trip.startDate, event.dayIndex), when, 'To decide']
+    .filter(Boolean)
+    .join(' · ');
+
+  const decide = async (choice: Choice) => {
+    const placed = choice.place;
+    const next: TimelineEvent = {
+      ...event,
+      title: choice.name,
+      locationName: placed?.name ?? choice.name,
+      address: placed?.address ?? null,
+      latitude: placed?.latitude ?? null,
+      longitude: placed?.longitude ?? null,
+      place: placed?.place ?? null,
+      linkUrl: event.linkUrl ?? choice.idea?.linkUrl ?? null,
+      partOfDay: event.startTime === null ? (event.partOfDay ?? getMealPart(event)) : event.partOfDay,
+      isPlaceholder: false,
+      placeholderArea: null,
+    };
+    const saved = await dispatch(
+      updateEvent({
+        uid: currentUserId,
+        trip,
+        eventId: event.id,
+        event: next,
+        previousEvent: event,
+        ideaToMark: choice.idea?.id ?? null,
+      }),
+    ).unwrap();
+    close();
+    addToast({
+      title: `Decided ${event.title}: ${choice.name}`,
+      type: 'success',
+      duration: UNDO_WINDOW_MS,
+      action: {
+        label: 'Undo',
+        onClick: () =>
+          void dispatch(
+            updateEvent({
+              uid: currentUserId,
+              trip,
+              eventId: event.id,
+              event,
+              previousEvent: saved,
+              ideasToClear: choice.idea ? [choice.idea.id] : [],
+            }),
+          )
+            .unwrap()
+            .catch((error: unknown) =>
+              addToast({
+                title: 'Unable to undo that',
+                description: getErrorMessage(error, 'Someone may have changed it already.'),
+                type: 'error',
+              }),
+            ),
+      },
+    });
+  };
+
+  const run = async (key: string, getChoice: () => Promise<Choice>) => {
+    if (busyId !== null) return;
+    setBusyId(key);
+    try {
+      await decide(await getChoice());
+    } catch (error) {
+      addToast({ title: "Couldn't decide that", description: getErrorMessage(error, 'Please try again.'), type: 'error' });
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const pickIdea = (idea: TripIdea) =>
+    void run(idea.id, async () => {
+      const place = await findTopPlace(queryClient, idea.title, bias).catch(() => null);
+      return { name: idea.title, place, idea };
+    });
+
+  const ideaLine =
+    offered.length === 0
+      ? null
+      : offered.length === 1
+        ? offered[0].title
+        : `${offered[0].title} and ${offered.length - 1} more`;
+
+  const renderMain = () =>
+    canChange ? (
+      <div className='space-y-4'>
+        <ActionGroup caption='Pick the place'>
+          <ActionRow
+            isGrouped
+            icon={<Search className='size-4' aria-hidden='true' />}
+            label={nearLabel ? `Search near ${nearLabel}` : 'Search for a place'}
+            onClick={() => setView('search')}
+          />
+          {canOfferIdeas && ideaLine && (
+            <ActionRow
+              isGrouped
+              icon={<Lightbulb className='size-4' aria-hidden='true' />}
+              label='From your ideas'
+              subtitle={ideaLine}
+              onClick={() => setView('ideas')}
+            />
+          )}
+        </ActionGroup>
+        <ActionRow
+          icon={<CalendarClock className='size-4' aria-hidden='true' />}
+          label='Change the day, time or details'
+          onClick={() => {
+            close();
+            onEdit(event);
+          }}
+        />
+      </div>
+    ) : (
+      <p className='text-muted-foreground text-sm'>The time is held. Someone planning the trip will pick the place.</p>
+    );
+
+  const renderSearch = () => (
+    <div className='space-y-4'>
+      <BackLink onBack={() => setView('main')} />
+      <PlaceAutocompleteInput
+        label={nearLabel ? `Search near ${nearLabel}` : 'Search for a place'}
+        placeholder='A name or address'
+        value={query}
+        onChange={setQuery}
+        bias={bias}
+        onSelect={(place) => void run('search', async () => ({ name: place.name, place, idea: null }))}
+      />
+      {query.trim() !== '' && (
+        <Button
+          type='button'
+          variant='secondary'
+          loading={busyId === 'search'}
+          disabled={busyId !== null}
+          onClick={() => void run('search', async () => ({ name: query.trim(), place: null, idea: null }))}
+        >
+          Use “{query.trim()}”
+        </Button>
+      )}
+    </div>
+  );
+
+  const renderIdeas = () => (
+    <div className='space-y-4'>
+      <BackLink onBack={() => setView('main')} />
+      <ActionGroup caption={`Ideas that fit ${event.title.toLowerCase()}`}>
+        {offered.map((idea) => (
+          <ActionRow
+            key={idea.id}
+            isGrouped
+            isDisabled={busyId !== null}
+            icon={<Lightbulb className='size-4' aria-hidden='true' />}
+            label={busyId === idea.id ? `Deciding ${idea.title}…` : idea.title}
+            subtitle={
+              idea.voterUids.length > 0
+                ? `${idea.voterUids.length} ${idea.voterUids.length === 1 ? 'vote' : 'votes'}`
+                : undefined
+            }
+            onClick={() => pickIdea(idea)}
+          />
+        ))}
+      </ActionGroup>
+    </div>
+  );
+
+  return (
+    <DetailSheet isOpen onClose={close} title={event.title} viewKey={view}>
+      <div className='space-y-4'>
+        <p className='text-muted-foreground -mt-2 text-sm'>{meta}</p>
+        {view === 'search' ? renderSearch() : view === 'ideas' ? renderIdeas() : renderMain()}
+      </div>
+    </DetailSheet>
+  );
+}
+
+export default FindPlaceSheet;

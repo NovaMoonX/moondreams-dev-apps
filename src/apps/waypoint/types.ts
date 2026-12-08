@@ -513,9 +513,19 @@ export interface TimelineEvent {
   seenBy: Record<string, number>;
   /** The latest "I'm in": who joined and when, so the author hears of it. Cleared when that member leaves. */
   lastJoin: EventJoin | null;
+  /** A time held for something not chosen yet: a day and a time, part of day or meal, and no place. `null` reads as false; absent on events saved before it existed. */
+  isPlaceholder: boolean | null;
+  /** Where a placeholder's place should be looked for ("downtown"); cleared once it is decided. Absent on events saved before it existed. */
+  placeholderArea: PlaceholderArea | null;
   createdBy: string;
   createdAt: number;
   lastEditedAt: number;
+}
+
+export interface PlaceholderArea {
+  label: string;
+  latitude: number | null;
+  longitude: number | null;
 }
 
 export interface EventJoin {

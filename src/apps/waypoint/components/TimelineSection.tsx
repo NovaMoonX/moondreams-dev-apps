@@ -11,7 +11,9 @@ import ActionChips from '@/components/ActionChips';
 import AppSelect from '@/components/AppSelect';
 import { useActionModal, useToast } from '@moondreamsdev/dreamer-ui/hooks';
 import { useQueryClient } from '@tanstack/react-query';
-import { ClipboardCopy, UtensilsCrossed } from 'lucide-react';
+import { CircleDashed, ClipboardCopy, UtensilsCrossed } from 'lucide-react';
+import ActionRow from '@/components/ActionRow';
+import { UNDO_WINDOW_MS } from '@/lib/undo';
 import { shallowEqual } from 'react-redux';
 
 import { airlinesQueryOptions } from '@/lib/airlines/airlinesQueries';
@@ -35,6 +37,10 @@ import { formatMissingMealsNote, getMealPrefill, getMissingMeals, getWatchedMeal
 import SectionDivider from '@/components/SectionDivider';
 import { useIsGateOpen } from '@/hooks/useFeatureGates';
 import QuickAdd from '@apps/waypoint/components/QuickAdd';
+import FindPlaceSheet from '@apps/waypoint/components/FindPlaceSheet';
+import PencilInFlow from '@apps/waypoint/components/PencilInFlow';
+import PencilledStop from '@apps/waypoint/components/PencilledStop';
+import { buildPlaceholderEvent, formatPencilledIn } from '@apps/waypoint/utils/placeholders';
 import SectionHeader from '@/components/SectionHeader';
 import TimelineViewOptions from '@apps/waypoint/components/TimelineViewOptions';
 import WeatherAttribution from '@apps/waypoint/components/WeatherAttribution';
@@ -46,6 +52,8 @@ import { getWeatherDayIndexes } from '@apps/waypoint/utils/weather';
 import WeatherDayStrip from '@apps/waypoint/components/WeatherDayStrip';
 import WeatherDetailSheet from '@apps/waypoint/components/WeatherDetailSheet';
 import {
+  createEvent,
+  deleteEvent,
   setEventArchived,
   setEventsGroup,
   setEventsStack,
@@ -59,7 +67,7 @@ import { useTripWeather } from '@apps/waypoint/hooks/useTripWeather';
 import { getErrorMessage } from '@/utils/errorUtils';
 import { getEventSortTime, isEventUntimed, isRelativeTrip } from '@apps/waypoint/utils/tripTime';
 import { EXPENSE_TRACKED_EVENT_TYPES, MAX_DAYS_OUTSIDE_TRIP, MEAL_TYPE_LABELS } from '@apps/waypoint/constants';
-import type { TimelineEvent, TripSpace } from '@apps/waypoint/types';
+import type { MealType, TimelineEvent, TripSpace } from '@apps/waypoint/types';
 import {
   getBucketLabel,
   getDayCount,
@@ -189,6 +197,10 @@ export function TimelineSection({
   const now = useNow(60_000);
   const weather = useTripWeather(trip, events, now);
   const isEasierPlanning = useIsGateOpen('waypoint', 'easier-planning');
+  const canPencilIn = isEasierPlanning && canAddOwnEvents && isRelativeTrip(trip);
+  const [isPencilOpen, setIsPencilOpen] = useState(false);
+  const [findingId, setFindingId] = useState<string | null>(null);
+  const findingEvent = findingId === null ? null : (events.find((event) => event.id === findingId && event.isPlaceholder === true) ?? null);
 
   const attendanceFilteredEvents = events
     .filter((event) => showArchived || !event.isArchived)
@@ -324,7 +336,10 @@ export function TimelineSection({
     ...(hasOutsideEvents ? [{ value: OUTSIDE_TAB, label: 'Outside trip dates' }] : []),
   ];
 
-  const renderEventCard = (event: TimelineEvent) => (
+  const renderEventCard = (event: TimelineEvent) =>
+    isEasierPlanning && event.isPlaceholder === true && !event.isArchived ? (
+      <PencilledStop key={event.id} event={event} onOpen={(stop) => setFindingId(stop.id)} />
+    ) : (
     <div key={event.id} className='space-y-2'>
       <EventCard
         trip={trip}
@@ -368,7 +383,47 @@ export function TimelineSection({
         onSuggest={(selectedEvent, suggestion) => suggestionRef.current?.open(selectedEvent, suggestion)}
       />
     </div>
-  );
+    );
+
+  const pencilInMeal = async (day: number, meal: MealType) => {
+    try {
+      const event = await dispatch(
+        createEvent({
+          uid: currentUserId,
+          trip,
+          event: buildPlaceholderEvent(
+            {
+              title: MEAL_TYPE_LABELS[meal],
+              eventType: 'DINING',
+              mealType: meal,
+              dayIndex: day,
+              startTime: null,
+              partOfDay: null,
+              area: null,
+              isJustMe: !canAddEvents,
+            },
+            currentUserId,
+          ),
+        }),
+      ).unwrap();
+      addToast({
+        title: formatPencilledIn(trip, event),
+        type: 'success',
+        duration: UNDO_WINDOW_MS,
+        action: {
+          label: 'Undo',
+          onClick: () =>
+            void dispatch(deleteEvent({ uid: currentUserId, trip, eventId: event.id }))
+              .unwrap()
+              .catch((error: unknown) =>
+                addToast({ title: 'Unable to undo that', description: getErrorMessage(error, 'Someone may have changed it already.'), type: 'error' }),
+              ),
+        },
+      });
+    } catch (error) {
+      addToast({ title: 'Unable to pencil that in', description: getErrorMessage(error, 'Please try again.'), type: 'error' });
+    }
+  };
 
   const renderTimelineItem = (item: TimelineItem) => {
     if (item.kind === 'stack') {
@@ -465,12 +520,24 @@ export function TimelineSection({
         <p className='text-muted-foreground text-sm'>{formatMissingMealsNote(missing, trip.startDate, day)}</p>
         <ActionChips
           label='Meals to add'
-          actions={missing.map((meal) => ({
-            key: meal,
-            icon: <UtensilsCrossed className='h-3.5 w-3.5' aria-hidden='true' />,
-            label: `Add ${MEAL_TYPE_LABELS[meal].toLowerCase()}`,
-            onClick: () => openNew(day, getMealPrefill(day, meal)),
-          }))}
+          actions={missing.flatMap((meal) => [
+            {
+              key: meal,
+              icon: <UtensilsCrossed className='h-3.5 w-3.5' aria-hidden='true' />,
+              label: `Add ${MEAL_TYPE_LABELS[meal].toLowerCase()}`,
+              onClick: () => openNew(day, getMealPrefill(day, meal)),
+            },
+            ...(canPencilIn
+              ? [
+                  {
+                    key: `${meal}-pencil`,
+                    icon: <CircleDashed className='h-3.5 w-3.5' aria-hidden='true' />,
+                    label: `Pencil in ${MEAL_TYPE_LABELS[meal].toLowerCase()}`,
+                    onClick: () => void pencilInMeal(day, meal),
+                  },
+                ]
+              : []),
+          ])}
         />
       </div>
     );
@@ -690,7 +757,7 @@ export function TimelineSection({
             )
           }
         />
-        {isEasierPlanning && canAddOwnEvents && isRelativeTrip(trip) && (
+        {canPencilIn && (
           <QuickAdd
             trip={trip}
             events={events}
@@ -698,6 +765,14 @@ export function TimelineSection({
             defaultDayIndex={selectedDayIndex ?? getLiveDayIndex(weather.todayIndex, dayCount) ?? 0}
             todayIndex={getLiveDayIndex(weather.todayIndex, dayCount)}
             canAddForEveryone={canAddEvents}
+          />
+        )}
+        {canPencilIn && (
+          <ActionRow
+            icon={<CircleDashed className='size-4' aria-hidden='true' />}
+            label='Pencil something in'
+            subtitle='A time now, the place later'
+            onClick={() => setIsPencilOpen(true)}
           />
         )}
         {canEdit && !trip.city && getWeatherDayIndexes(trip, weather.todayIndex, events).some((day) => day >= 0 && day < dayCount && !weather.getDay(day)) && (
@@ -778,6 +853,29 @@ export function TimelineSection({
         {weather.hasWeather && <WeatherAttribution />}
       </section>
       <LogisticsDetailHost trip={trip} handleRef={logisticsDetailRef} />
+      {canPencilIn && isPencilOpen && (
+        <PencilInFlow
+          isOpen
+          onClose={() => setIsPencilOpen(false)}
+          trip={trip}
+          currentUserId={currentUserId}
+          dayCount={dayCount}
+          firstDayIndex={getLiveDayIndex(weather.todayIndex, dayCount) ?? 0}
+          defaultDayIndex={selectedDayIndex ?? getLiveDayIndex(weather.todayIndex, dayCount) ?? 0}
+          canAddForEveryone={canAddEvents}
+        />
+      )}
+      {isEasierPlanning && (
+        <FindPlaceSheet
+          event={findingEvent}
+          onClose={() => setFindingId(null)}
+          trip={trip}
+          events={events}
+          currentUserId={currentUserId}
+          canChange={findingEvent !== null && canChangeEvent(trip, currentUserId, findingEvent)}
+          onEdit={(event) => openEditor(event)}
+        />
+      )}
       <DayDetailHost trip={trip} events={events} logisticsByDay={logisticsByDay} handleRef={dayDetailRef} onAdd={openNew} />
       <EventSuggestionHost trip={trip} currentUserId={currentUserId} handleRef={suggestionRef} />
       <WeatherDetailSheet

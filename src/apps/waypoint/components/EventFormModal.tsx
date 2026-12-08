@@ -997,6 +997,8 @@ function EventFormModal({
         archivedBy: event?.archivedBy ?? null,
         archivedAt: event?.archivedAt ?? null,
         seenBy: event?.seenBy ?? {},
+        isPlaceholder: event?.isPlaceholder ?? null,
+        placeholderArea: event?.placeholderArea ?? null,
       }, { addLeg, arrivalPlace, bookings: getBookingPicks() });
       setError(null);
     } catch (submitError) {
@@ -1082,6 +1084,13 @@ function EventFormModal({
     return startMs === null ? null : formatTime(startMs - draft.reminderMinutesBefore * 60_000);
   };
   const reminderText = getReminderText();
+  // A held time with no place sends no reminder until the place is picked.
+  const isStillPencilled =
+    event?.isPlaceholder === true &&
+    draft.place === null &&
+    !draft.locationName.trim() &&
+    !draft.address.trim() &&
+    draft.latitude === null;
 
   const isLinkable = LINK_ATTACHABLE_EVENT_TYPES.includes(draft.eventType);
   const isPlaceEvent = ['DINING', 'ACTIVITY', 'ERRAND', 'OTHER'].includes(draft.eventType);
@@ -1133,7 +1142,7 @@ function EventFormModal({
       key: 'reminder',
       label: 'Reminder',
       icon: <Bell className='h-4 w-4' />,
-      isShown: draft.dayIndex === null || (draft.hasReminderOverride && draft.reminderEnabled),
+      isShown: draft.dayIndex === null || isStillPencilled || (draft.hasReminderOverride && draft.reminderEnabled),
     },
   ].filter((chip) => !chip.isShown);
 
@@ -1668,7 +1677,7 @@ function EventFormModal({
             />
           </RemovableField>
         )}
-        {draft.dayIndex !== null && draft.hasReminderOverride && draft.reminderEnabled && (
+        {draft.dayIndex !== null && !isStillPencilled && draft.hasReminderOverride && draft.reminderEnabled && (
           <RemovableField
             label='Reminder'
             removeLabel="Don't remind me"

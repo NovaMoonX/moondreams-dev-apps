@@ -309,6 +309,59 @@ const cases: Case[] = [
     text: 'sat https://example.com/tour',
     expect: [{ title: 'Link', placeQuery: null }],
   },
+  {
+    text: 'dinner fri',
+    expect: [{ title: 'Dinner', isPlaceholder: true, placeholderArea: null, placeQuery: null }],
+  },
+  {
+    text: 'hike sat morning',
+    expect: [{ title: 'Hike', isPlaceholder: true, partOfDay: 'MORNING' }],
+  },
+  {
+    text: 'something fun sat afternoon',
+    expect: [{ title: 'Something fun', isPlaceholder: true, partOfDay: 'AFTERNOON', dayIndex: 1 }],
+  },
+  {
+    text: 'dinner somewhere downtown fri 7',
+    expect: [
+      {
+        title: 'Dinner',
+        isPlaceholder: true,
+        placeholderArea: 'downtown',
+        placeQuery: null,
+        startTime: '19:00',
+        mealType: 'DINNER',
+      },
+    ],
+  },
+  {
+    text: 'drinks near the stay fri night',
+    expect: [{ title: 'Drinks', isPlaceholder: true, placeholderArea: 'the stay', partOfDay: 'EVENING' }],
+  },
+  {
+    text: 'dinner tbd fri 7',
+    expect: [{ title: 'Dinner', isPlaceholder: true, startTime: '19:00' }],
+  },
+  {
+    text: '? sat evening',
+    expect: [{ title: 'Something to do', isPlaceholder: true, partOfDay: 'EVENING', dayIndex: 1 }],
+  },
+  {
+    text: 'dinner at Canlis fri 7',
+    expect: [{ title: 'Canlis', isPlaceholder: false, placeQuery: 'Canlis' }],
+  },
+  {
+    text: 'pool time sat',
+    expect: [{ isPlaceholder: false }],
+  },
+  {
+    text: 'pack up sun morning',
+    expect: [{ title: 'Pack up', isPlaceholder: false }],
+  },
+  {
+    text: 'coffee with the group sat 9am',
+    expect: [{ title: 'Coffee with the group', isPlaceholder: false }],
+  },
 ];
 
 const failures = cases.flatMap(({ text, context = trip, expect }) => {

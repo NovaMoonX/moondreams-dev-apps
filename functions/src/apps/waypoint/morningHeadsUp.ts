@@ -72,7 +72,7 @@ export function getMorningWeatherLines(input: {
 }): Map<string, string> {
   const { events, hours, trip, memberUids, dayIndex, dayCount, now } = input;
   const timed = events.flatMap((event) => {
-    if (event.isArchived || event.dayIndex !== dayIndex) {
+    if (event.isArchived || event.isPlaceholder || event.dayIndex !== dayIndex) {
       return [];
     }
     const located = { ...event, dayIndex: event.dayIndex };

@@ -12,6 +12,7 @@ import {
   PlaneTakeoff,
   UserPlus,
   CalendarX,
+  CircleDashed,
   Users,
   Ticket,
   Wallet,
@@ -502,6 +503,8 @@ function NeedsYou({
   );
   const emptyDays = hasTripSoFar ? [] : (waiting?.emptyDays ?? []);
   const waitingPeople = waiting?.people ?? [];
+  const toDecide = waiting?.toDecide ?? [];
+  const toDecideNames = toDecide.map((event) => `${event.title} ${weekdayOf(event.dayIndex ?? 0)}`);
   const waitingNames = waitingPeople.map(({ uid }) => firstNameOf(uid));
   const getWaitingSummary = ({ legs, todos }: (typeof waitingPeople)[number]) =>
     [
@@ -539,6 +542,21 @@ function NeedsYou({
                 : `${emptyDays.length} days have nothing planned`
             }
             meta='Open the timeline'
+            onOpen={() => onOpenTab('overview')}
+          />,
+        ]),
+    ...(toDecide.length === 0
+      ? []
+      : [
+          <NeedsYouRow
+            key='to-decide'
+            icon={CircleDashed}
+            title={`${toDecide.length} still to decide`}
+            meta={
+              toDecideNames.length <= 2
+                ? joinNames(toDecideNames)
+                : `${toDecideNames.slice(0, 2).join(', ')} and ${toDecideNames.length - 2} more`
+            }
             onOpen={() => onOpenTab('overview')}
           />,
         ]),

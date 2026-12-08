@@ -10,7 +10,7 @@ import {
   formatTimezoneLabel,
   zonedDateTimeToEpoch,
 } from '@/utils/timezoneUtils';
-import { MAX_DAYS_OUTSIDE_TRIP, PART_OF_DAY_SORT_TIME, TIME_BLOCK_LABELS } from '@apps/waypoint/constants';
+import { MAX_DAYS_OUTSIDE_TRIP, MEAL_DEFAULT_TIMES, PART_OF_DAY_SORT_TIME, TIME_BLOCK_LABELS } from '@apps/waypoint/constants';
 import type {
   EventSuggestion,
   Rental,
@@ -93,7 +93,7 @@ export type EventTimeSource = Pick<
   TimelineEvent,
   'dayIndex' | 'endDayIndex' | 'startAt' | 'endAt' | 'startTime' | 'endTime' | 'timezone'
 > &
-  Partial<Pick<TimelineEvent, 'endTimezone' | 'partOfDay'>>;
+  Partial<Pick<TimelineEvent, 'endTimezone' | 'partOfDay' | 'isPlaceholder' | 'eventDetails'>>;
 
 function resolveEventTime(trip: TripSpace, event: EventTimeSource): ResolvedEventTime {
   if (!isRelativeTrip(trip)) {
@@ -132,15 +132,30 @@ function resolveEventTime(trip: TripSpace, event: EventTimeSource): ResolvedEven
 }
 
 /** The "HH:mm" an event sorts by within its day: its start, else its part of day's stand-in; `null` when untimed. Never shown. */
+/** A pencilled-in meal with no time or part of day sits where that meal usually does. */
+export function getPlaceholderMealTime(event: EventTimeSource) {
+  const details = event.eventDetails;
+  if (event.isPlaceholder !== true || !details || !('mealType' in details)) {
+    return null;
+  }
+  return details.mealType === 'SNACK' ? '15:00' : MEAL_DEFAULT_TIMES[details.mealType];
+}
+
 export function getEventSortTime(trip: TripSpace, event: EventTimeSource) {
   const { startTime, partOfDay } = getEventTime(trip, event);
-  return startTime ?? (partOfDay === null ? null : PART_OF_DAY_SORT_TIME[partOfDay]);
+  return startTime ?? (partOfDay === null ? getPlaceholderMealTime(event) : PART_OF_DAY_SORT_TIME[partOfDay]);
 }
 
 /** A day with no time and no part of day: "Not timed yet". */
 export function isEventUntimed(trip: TripSpace, event: EventTimeSource) {
   const { dayIndex, startTime, partOfDay } = getEventTime(trip, event);
-  return isRelativeTrip(trip) && dayIndex !== null && startTime === null && partOfDay === null;
+  return (
+    isRelativeTrip(trip) &&
+    dayIndex !== null &&
+    startTime === null &&
+    partOfDay === null &&
+    getPlaceholderMealTime(event) === null
+  );
 }
 
 /** An instant as a trip day number and clock time in the trip's own zone (the viewer's when it has none). */

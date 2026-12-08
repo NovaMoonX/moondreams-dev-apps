@@ -11,7 +11,7 @@ const NONE: never[] = [];
 export interface TripSoFarDay {
   dayIndex: number;
   names: string[];
-  /** Always 0 until events can be held as something still to decide. */
+  /** Times held with no place picked yet. */
   toDecide: number;
   isEmpty: boolean;
 }
@@ -57,7 +57,7 @@ export const selectTripSoFar = createSelector(
       return {
         dayIndex,
         names: things.map(({ event }) => event.title),
-        toDecide: 0,
+        toDecide: things.filter(({ event }) => event.isPlaceholder === true).length,
         isEmpty: things.every(({ event }) => event.eventType === 'ERRAND'),
       };
     });

@@ -16,6 +16,7 @@ export interface DueEventRead {
   id: string;
   title: string;
   isArchived: boolean;
+  isPlaceholder: boolean;
   dayIndex: number | null;
   startTime: string | null;
   arriveByTime: string | null;
@@ -79,13 +80,13 @@ export function getTripDayAtHour(trip: DocumentData, now: number, hour: number):
   return { date: clock.date, dayIndex: Math.round((Date.parse(`${clock.date}T00:00:00Z`) - trip.startDate) / DAY_MS) };
 }
 
-/** The event a to-do is due before while that still holds; null when it reads as a plain day to-do (a day rule, a removed, archived or missing event, or one with no day). */
+/** The event a to-do is due before while that still holds; null when it reads as a plain day to-do (a day rule, a removed, archived, pencilled-in or missing event, or one with no day). */
 export function getLiveDueEvent(item: DueItemRead, eventsById: ReadonlyMap<string, DueEventRead>): DueEventRead | null {
   if (item.dueRule !== 'BEFORE_EVENT' || item.eventRemovedAt !== null || item.eventId === null) {
     return null;
   }
   const event = eventsById.get(item.eventId);
-  return event && !event.isArchived && event.dayIndex !== null ? event : null;
+  return event && !event.isArchived && !event.isPlaceholder && event.dayIndex !== null ? event : null;
 }
 
 const toTripDate = (trip: DueTrip, dayIndex: number) => new Date(trip.startDate + dayIndex * DAY_MS).toISOString().slice(0, 10);
@@ -237,6 +238,7 @@ export function readDueEvent(id: string, data: DocumentData): DueEventRead {
     id,
     title: readString(data.title) ?? 'your event',
     isArchived: data.isArchived === true,
+    isPlaceholder: data.isPlaceholder === true,
     dayIndex: typeof data.dayIndex === 'number' ? data.dayIndex : null,
     startTime: readString(data.startTime),
     arriveByTime: readString(data.arriveByTime),
@@ -250,6 +252,7 @@ export function readDueEvent(id: string, data: DocumentData): DueEventRead {
 export const DUE_EVENT_FIELDS = [
   'title',
   'isArchived',
+  'isPlaceholder',
   'dayIndex',
   'startTime',
   'arriveByTime',

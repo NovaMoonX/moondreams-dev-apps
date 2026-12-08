@@ -465,11 +465,13 @@ async function readEvents(trip: Trip, uid: string) {
         'attendeeTargetType',
         'assignedMemberIds',
         'isArchived',
+        'isPlaceholder',
         'lastEditedAt',
       ),
   );
   const items = docs.flatMap((doc): Item[] => {
     const title = readText(doc.get('title'));
+    const isPlaceholder = doc.get('isPlaceholder') === true;
     const isForPerson =
       doc.get('attendeeTargetType') === 'EVERYONE_INCLUDING_FUTURE' ||
       readIds(doc.get('assignedMemberIds')).includes(uid);
@@ -486,9 +488,9 @@ async function readEvents(trip: Trip, uid: string) {
     return [
       {
         sourceRef: `trips/${trip.id}/events/${doc.id}`,
-        title,
+        title: isPlaceholder ? `${title} (to decide)` : title,
         subtitle: readEventSubtitle(doc),
-        detail: readEventDetail(doc),
+        detail: isPlaceholder ? null : readEventDetail(doc),
         start: trip.isRelative
           ? toMoment(trip, dayIndex, readText(doc.get('startTime')), zone)
           : toInstant(doc.get('startAt')),
@@ -500,7 +502,7 @@ async function readEvents(trip: Trip, uid: string) {
               readText(doc.get('endTimezone')) ?? zone,
             )
           : toInstant(doc.get('endAt')),
-        placeLabel: readText(doc.get('locationName')),
+        placeLabel: isPlaceholder ? null : readText(doc.get('locationName')),
         updatedAt: readNumber(doc.get('lastEditedAt')),
       },
     ];
