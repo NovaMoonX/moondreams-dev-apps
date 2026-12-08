@@ -90,6 +90,8 @@ export function getLiveDueEvent(item: DueItemRead, eventsById: ReadonlyMap<strin
 
 const toTripDate = (trip: DueTrip, dayIndex: number) => new Date(trip.startDate + dayIndex * DAY_MS).toISOString().slice(0, 10);
 
+const CLOCK_PATTERN = /^([01]\d|2[0-3]):[0-5]\d$/;
+
 const toInstant = (date: string, time: string, zone: string, fallbackZone: string) => {
   try {
     return zonedDateTimeToEpoch(date, time, isKnownZone(zone) ? zone : fallbackZone);
@@ -102,7 +104,7 @@ const toInstant = (date: string, time: string, zone: string, fallbackZone: strin
 export function getEventStartsAt(event: DueEventRead & { dayIndex: number }, trip: DueTrip): number {
   const date = toTripDate(trip, event.dayIndex);
   const zone = event.timezone ?? trip.timezone;
-  if (event.startTime) {
+  if (event.startTime && CLOCK_PATTERN.test(event.startTime)) {
     return toInstant(date, event.startTime, zone, trip.timezone);
   }
   return event.startAt ?? toInstant(date, '00:00', zone, trip.timezone);
@@ -139,7 +141,7 @@ export function getDueLinesByPerson(
       itemTitle: item.title,
       eventTitle: event.title,
       eventDayIndex: event.dayIndex,
-      clock: event.arriveByTime ?? event.startTime,
+      clock: [event.arriveByTime, event.startTime].find((time) => time !== null && CLOCK_PATTERN.test(time)) ?? null,
       startsAt,
     };
     return getDueRecipients(item, event, memberUids).map((uid) => ({ uid, line }));

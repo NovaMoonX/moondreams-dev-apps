@@ -230,6 +230,12 @@ const dueTrip = { startDate: START, timezone: 'America/Los_Angeles' };
 assert.equal(getEventStartsAt({ ...atv, dayIndex: 2 }, dueTrip), Date.UTC(2026, 9, 19, 15, 0), 'its start time in the trip zone');
 assert.equal(getEventStartsAt({ ...lunch, dayIndex: 2 }, dueTrip), Date.UTC(2026, 9, 19, 7, 0), 'no time starts with its day');
 assert.equal(getEventStartsAt({ ...atv, dayIndex: 2, timezone: 'America/Denver' }, dueTrip), Date.UTC(2026, 9, 19, 14, 0), 'its own zone wins');
+assert.equal(getEventStartsAt({ ...atv, dayIndex: 2, startTime: '7:45' }, dueTrip), Date.UTC(2026, 9, 19, 7, 0), 'a malformed time starts with its day');
+assert.doesNotMatch(
+  getMorningPush({ dueTitles: [], openCount: 0 }, 'L', { forecast: null, firstPlanTitle: null }, null, 'Before ATV tour on Mon: Sign the waiver').body,
+  /all clear/,
+  'a due line never sits beside "all clear"',
+);
 assert.deepEqual(getDueRecipients(dueItem('w', 'atv'), atv, ['a', 'b', 'c']), ['b', 'c'], 'anyone means the event people who are members');
 assert.deepEqual(getDueRecipients(dueItem('w', 'atv', ['a', 'left']), atv, ['a', 'b', 'c']), ['a'], 'assignees, members only');
 assert.deepEqual(getDueRecipients(dueItem('w', 'lunch'), lunch, ['a', 'b']), ['a', 'b'], 'an event for everyone');

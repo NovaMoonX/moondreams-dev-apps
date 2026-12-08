@@ -190,6 +190,13 @@ const listTitles = (titles: string[]) => {
       : `${first}, ${second}, +${titles.length - 2} more`;
 };
 
+const getOpenLine = (openCount: number, hasDueLine: boolean) => {
+  if (openCount > 0) {
+    return `${plural(openCount, 'to-do is', 'to-dos are')} still open for you.`;
+  }
+  return hasDueLine ? null : 'Your to-do list is all clear.';
+};
+
 /** One note per person: what is due today, the to-dos due before an event in the next three days, and on the getting-ready morning (`ready` set) the open to-dos, the forecast and the first plan folded into the same note. */
 export function getMorningPush(
   person: Pick<MorningRecipient, 'dueTitles' | 'openCount'>,
@@ -219,7 +226,7 @@ export function getMorningPush(
   const parts = [
     due > 0 ? `${plural(due, 'thing', 'things')} to do today: ${listTitles(person.dueTitles)}.` : null,
     dueLine ? asSentence(dueLine) : null,
-    person.openCount > 0 ? `${plural(person.openCount, 'to-do is', 'to-dos are')} still open for you.` : 'Your to-do list is all clear.',
+    getOpenLine(person.openCount, dueLine !== null),
     closeOutLine ? asSentence(closeOutLine) : null,
     getWeatherNudge(ready.forecast),
     ready.firstPlanTitle ? `First up: ${clip(ready.firstPlanTitle, 50)}.` : null,
