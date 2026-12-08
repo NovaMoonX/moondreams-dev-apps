@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Button } from '@moondreamsdev/dreamer-ui/components';
 import { useToast } from '@moondreamsdev/dreamer-ui/hooks';
 import { join } from '@moondreamsdev/dreamer-ui/utils';
-import { ChevronRight, Lock, Plus } from 'lucide-react';
+import { ChevronRight, Lock, Pencil, Plus } from 'lucide-react';
 
 import AppCheckbox from '@/components/AppCheckbox';
 import LazyMount from '@/components/LazyMount';
@@ -18,6 +18,7 @@ import { generateUuid } from '@/utils';
 import ChecklistItemFormModal, {
   type ChecklistSubmitValues,
 } from '@apps/waypoint/components/ChecklistItemFormModal';
+import ChecklistLabelSheet from '@apps/waypoint/components/ChecklistLabelSheet';
 import RemindButton from '@apps/waypoint/components/RemindButton';
 import {
   CHECKLIST_CATEGORIES,
@@ -28,6 +29,7 @@ import { useWaypointOwnEmoji } from '@apps/waypoint/hooks/useWaypointOwnEmoji';
 import { getPillMark, toMark } from '@apps/waypoint/marks';
 import {
   createChecklistItems,
+  saveChecklistLabel,
   deleteChecklistItem,
   deleteChecklistItems,
   toggleChecklistItem,
@@ -50,6 +52,11 @@ import {
   getWhoLabel,
   isMineItem,
 } from '@apps/waypoint/utils/checklistDue';
+import {
+  getItemSavedLabel,
+  getLabelToSave,
+  LABEL_PICK_PREFIX,
+} from '@apps/waypoint/utils/checklistLabels';
 import { getMemberFirstName } from '@apps/waypoint/utils/memberNames';
 import {
   canEditExistingItem,
@@ -94,6 +101,7 @@ export default function ChecklistScreen({
   const [query, setQuery] = useState('');
   const [isAdding, setIsAdding] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(initialItemId);
+  const [labelSheetFor, setLabelSheetFor] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isDoneOpen, setIsDoneOpen] = useState(false);
   const [heldIds, setHeldIds] = useState<ReadonlySet<string>>(new Set());
@@ -157,27 +165,42 @@ export default function ChecklistScreen({
   );
   const countOpen = (list: ChecklistItem[]) =>
     list.filter((item) => !item.isCompleted).length;
+  const savedLabels = trip.checklistLabels;
+  const labelOf = (item: ChecklistItem) => getItemSavedLabel(item, savedLabels);
   const presentCategories = CHECKLIST_CATEGORIES.filter((category) =>
-    items.some((item) => item.category === category),
+    items.some(
+      (item) =>
+        item.category === category &&
+        (category !== 'OTHER' || labelOf(item) === null),
+    ),
   );
   const hasMine = items.some(isMine) && !items.every(isMine);
-  const effectivePick: ChecklistPick =
-    (pick === 'MINE' && !hasMine) ||
-    (pick !== 'MINE' && pick !== 'ALL' && !presentCategories.includes(pick))
-      ? 'ALL'
-      : pick;
+  const pickedLabel = pick.startsWith(LABEL_PICK_PREFIX)
+    ? (savedLabels.find((label) => `${LABEL_PICK_PREFIX}${label}` === pick) ?? null)
+    : null;
+  const isPickShown = () => {
+    if (pick === 'ALL') return true;
+    if (pick === 'MINE') return hasMine;
+    if (pick.startsWith(LABEL_PICK_PREFIX)) return pickedLabel !== null;
+    return presentCategories.some((category) => category === pick);
+  };
+  const effectivePick: ChecklistPick = isPickShown() ? pick : 'ALL';
   const pickedCategory =
     CHECKLIST_CATEGORIES.find((category) => category === effectivePick) ?? null;
-  const addPrefill = useMemo(
-    () =>
-      pickedCategory === null
-        ? undefined
-        : { category: pickedCategory, completeByDayIndex: null },
-    [pickedCategory],
-  );
-  const matchesPick = (item: ChecklistItem) =>
-    effectivePick === 'ALL' ||
-    (effectivePick === 'MINE' ? isMine(item) : item.category === effectivePick);
+  const addPrefill = useMemo(() => {
+    if (pickedLabel !== null) {
+      return { category: 'OTHER' as const, completeByDayIndex: null, savedLabel: pickedLabel };
+    }
+    return pickedCategory === null
+      ? undefined
+      : { category: pickedCategory, completeByDayIndex: null };
+  }, [pickedCategory, pickedLabel]);
+  const matchesPick = (item: ChecklistItem) => {
+    if (effectivePick === 'ALL') return true;
+    if (effectivePick === 'MINE') return isMine(item);
+    if (pickedLabel !== null) return labelOf(item) === pickedLabel;
+    return item.category === effectivePick && (effectivePick !== 'OTHER' || labelOf(item) === null);
+  };
   const pickOptions: PillOption<ChecklistPick>[] = [
     ...(hasMine
       ? [
@@ -189,14 +212,38 @@ export default function ChecklistScreen({
         ]
       : []),
     { value: 'ALL', label: 'All', detail: String(countOpen(searched)) },
-    ...presentCategories.map((category) => ({
-      value: category,
-      label: CHECKLIST_CATEGORY_LABELS[category],
-      ...getPillMark(toMark('checklist', category), hasEmoji),
-      detail: String(
-        countOpen(searched.filter((item) => item.category === category)),
-      ),
+    ...presentCategories
+      .filter((category) => category !== 'OTHER')
+      .map((category) => ({
+        value: category,
+        label: CHECKLIST_CATEGORY_LABELS[category],
+        ...getPillMark(toMark('checklist', category), hasEmoji),
+        detail: String(
+          countOpen(searched.filter((item) => item.category === category)),
+        ),
+      })),
+    ...savedLabels.map((label) => ({
+      value: `${LABEL_PICK_PREFIX}${label}` as const,
+      label,
+      ...getPillMark(toMark('checklist', 'OTHER'), hasEmoji),
+      detail: String(countOpen(searched.filter((item) => labelOf(item) === label))),
     })),
+    ...(presentCategories.includes('OTHER')
+      ? [
+          {
+            value: 'OTHER' as const,
+            label: CHECKLIST_CATEGORY_LABELS.OTHER,
+            ...getPillMark(toMark('checklist', 'OTHER'), hasEmoji),
+            detail: String(
+              countOpen(
+                searched.filter(
+                  (item) => item.category === 'OTHER' && labelOf(item) === null,
+                ),
+              ),
+            ),
+          },
+        ]
+      : []),
   ];
   const shown = searched.filter(matchesPick);
   const openItems = shown.filter(
@@ -298,6 +345,13 @@ export default function ChecklistScreen({
           isPrivate: isPrivate(sheetItem),
         }),
       ).unwrap();
+      const labelToSave = getLabelToSave(
+        { ...values, isPrivate: isPrivate(sheetItem) },
+        savedLabels,
+      );
+      if (labelToSave !== null) {
+        await dispatch(saveChecklistLabel({ tripId: trip.id, label: labelToSave })).unwrap();
+      }
       setEditingId(null);
     } finally {
       setIsSubmitting(false);
@@ -471,6 +525,18 @@ export default function ChecklistScreen({
           onChange={onPickChange}
         />
       )}
+      {pickedLabel !== null && canEditExisting && (
+        <Button
+          type='button'
+          variant='tertiary'
+          size='sm'
+          className='text-muted-foreground relative -ml-2 h-8 gap-1.5 px-2 before:absolute before:inset-x-0 before:-inset-y-1'
+          onClick={() => setLabelSheetFor(pickedLabel)}
+        >
+          <Pencil className='size-4' aria-hidden='true' />
+          Rename or remove {pickedLabel}
+        </Button>
+      )}
       {items.length > 0 && openItems.length === 0 && (
         <p className='text-muted-foreground py-2 text-sm'>
           {needle === '' ? 'Nothing left to do here' : 'No to-dos match'}
@@ -496,6 +562,24 @@ export default function ChecklistScreen({
         </div>
       )}
 
+      <ChecklistLabelSheet
+        key={`label-${labelSheetFor ?? 'closed'}`}
+        tripId={trip.id}
+        label={labelSheetFor}
+        savedLabels={savedLabels}
+        sharedCount={
+          items.filter((item) => !isPrivate(item) && labelOf(item) === labelSheetFor).length
+        }
+        onClose={() => setLabelSheetFor(null)}
+        onRenamed={(to) => {
+          setLabelSheetFor(null);
+          onPickChange(`${LABEL_PICK_PREFIX}${to}`);
+        }}
+        onRemoved={() => {
+          setLabelSheetFor(null);
+          onPickChange('ALL');
+        }}
+      />
       <ChecklistItemFormModal
         key={isAdding ? 'adding' : (sheetItem?.id ?? 'closed')}
         isOpen={isAdding || sheetItem !== null}
@@ -504,6 +588,7 @@ export default function ChecklistScreen({
         item={isAdding ? null : sheetItem}
         isItemPrivate={!isAdding && sheetItem !== null && isPrivate(sheetItem)}
         prefill={isAdding ? addPrefill : undefined}
+        savedLabels={savedLabels}
         canShare={canShare}
         memberOptions={memberOptions}
         isSubmitting={isSubmitting}
@@ -524,6 +609,8 @@ export default function ChecklistScreen({
                       tripId: trip.id,
                       uid: currentUserId,
                       items: values,
+                      labelToSave:
+                        values[0] === undefined ? null : getLabelToSave(values[0], savedLabels),
                     }),
                   ).unwrap();
                   return created.map((item) => item.id);

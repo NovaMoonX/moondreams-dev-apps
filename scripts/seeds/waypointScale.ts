@@ -11,6 +11,7 @@ const GUEST_COUNT = 117;
 const FIRST_NAMES = ['Ava', 'Ben', 'Chloe', 'Dmitri', 'Elena', 'Farid', 'Grace', 'Hiro', 'Isla', 'Jonas', 'Kira', 'Liam', 'Maya', 'Noah', 'Olivia', 'Priya', 'Quinn', 'Rosa', 'Sam', 'Tara', 'Uma', 'Victor', 'Wen', 'Xavier', 'Yara', 'Zane'];
 const LAST_NAMES = ['Martinez', 'Okafor', 'Nguyen', 'Ivanov', 'Rossi', 'Haddad', 'Kim', 'Tanaka', 'Murphy', 'Weber', 'Patel', 'Oconnor', 'Singh', 'Cohen', 'Brandt', 'Raman', 'Foster', 'Alvarez', 'Whitaker', 'Lindqvist'];
 const CHECKLIST_CATEGORIES = ['DOCUMENTS', 'PACKING', 'BOOKINGS', 'LOGISTICS', 'OTHER'] as const;
+const CHECKLIST_LABELS = ['Gifts', 'Rain gear'];
 const EXPENSE_CATEGORIES = ['FOOD', 'TRANSPORT', 'LODGING', 'ACTIVITIES', 'SHOPPING'] as const;
 const CUISINES = ['Ramen', 'Tacos', 'Seafood', 'Pizza', 'Thai', 'Brunch', 'BBQ', 'Dim sum'];
 const PLACES = ['Pike Place Market', 'Discovery Park', 'Gas Works Park', 'Chihuly Garden', 'Kerry Park', 'Ballard Locks', 'Green Lake', 'Alki Beach', 'Space Needle', 'Museum of Pop Culture'];
@@ -86,6 +87,7 @@ export async function seedWaypointScaleTrip({ context, tripStart, alexUid, taylo
     sharedAlbumSetAt: null,
     city: null,
     noExpenseKeys: [],
+    checklistLabels: CHECKLIST_LABELS,
     watchedMeals: null,
     areDatesTentative: false,
     dateShiftStatus: null,
@@ -227,7 +229,7 @@ export async function seedWaypointScaleTrip({ context, tripStart, alexUid, taylo
       id,
       title: `${['Confirm', 'Pack', 'Book', 'Print', 'Email'][index % 5]} ${['passports', 'rain jackets', 'group dinner', 'tickets', 'shuttle times', 'snacks', 'chargers'][index % 7]} (${index + 1})`,
       category: CHECKLIST_CATEGORIES[index % CHECKLIST_CATEGORIES.length],
-      customCategoryLabel: null,
+      customCategoryLabel: index % 10 === 4 ? CHECKLIST_LABELS[Math.floor(index / 10) % 2] : null,
       note: index % 6 === 0 ? 'Double-check with the group before the trip starts.' : null,
       completeByDayIndex: index % TRIP_DAYS,
       assignedToUids: [pickMember(index), pickMember(index + 3)],

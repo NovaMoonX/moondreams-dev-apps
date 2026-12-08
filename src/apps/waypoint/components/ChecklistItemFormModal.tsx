@@ -8,7 +8,7 @@ import {
   Label,
   Textarea,
 } from '@moondreamsdev/dreamer-ui/components';
-import { CalendarDays, Keyboard, StickyNote, Undo2 } from 'lucide-react';
+import { CalendarDays, Keyboard, Plus, StickyNote, Undo2 } from 'lucide-react';
 import type { FormField } from '@moondreamsdev/dreamer-ui/components';
 import { useActionModal } from '@moondreamsdev/dreamer-ui/hooks';
 
@@ -30,6 +30,8 @@ import type { ChecklistCategory, ChecklistItem, TripSpace } from '@apps/waypoint
 import DateInput from '@/components/DateInput';
 import { useWaypointOwnEmoji } from '@apps/waypoint/hooks/useWaypointOwnEmoji';
 import { getPillMark, toMark } from '@apps/waypoint/marks';
+import { toDisplayCase } from '@/utils/optionMatchUtils';
+import { findSavedLabel, LABEL_PICK_PREFIX as LABEL_PREFIX } from '@apps/waypoint/utils/checklistLabels';
 import { PASTE_LINE_LIMIT, readPastedList, type PastedList } from '@apps/waypoint/utils/pasteList';
 
 interface ChecklistFormData {
@@ -45,6 +47,8 @@ interface ChecklistFormData {
 export interface ChecklistPrefill {
   category: ChecklistCategory;
   completeByDayIndex: number | null;
+  /** A saved label to start on, with `category` 'OTHER'. */
+  savedLabel?: string;
 }
 
 export interface ChecklistSubmitValues {
@@ -95,6 +99,8 @@ interface ChecklistItemFormModalProps {
   onClose: () => void;
   addSeveral?: AddSeveral;
   footerExtra?: ReactNode;
+  /** The trip's saved labels, offered as pills beside the categories. */
+  savedLabels?: string[];
 }
 
 const { custom, input } = FormFactories;
@@ -155,6 +161,7 @@ export default function ChecklistItemFormModal({
   onClose,
   addSeveral,
   footerExtra,
+  savedLabels,
 }: ChecklistItemFormModalProps) {
   const hasEmoji = useWaypointOwnEmoji();
   const { confirm } = useActionModal();
@@ -169,6 +176,9 @@ export default function ChecklistItemFormModal({
     return assigned.length > 0 ? 'pick' : 'everyone';
   });
   const [keepPrivate, setKeepPrivate] = useState(false);
+  const [labelPick, setLabelPick] = useState<string | null>(() =>
+    findSavedLabel(item ? (item.category === 'OTHER' ? item.customCategoryLabel : null) : (prefill?.savedLabel ?? null), savedLabels ?? []),
+  );
   const [pastedList, setPasted] = useState<PastedList | null>(null);
   const pasted = pastedList?.lines ?? null;
   const leftOutCount = pastedList?.leftOutCount ?? 0;
@@ -201,7 +211,7 @@ export default function ChecklistItemFormModal({
 
   const isFormComplete =
     (pasted === null ? formData.title.trim() !== '' : newPasted.length > 0) &&
-    (formData.category !== 'OTHER' || formData.customCategoryLabel.trim() !== '') &&
+    (formData.category !== 'OTHER' || labelPick !== null || formData.customCategoryLabel.trim() !== '') &&
     (!formData.dueDate.enabled || getDayIndexFromDate(trip, formData.dueDate.date) !== null);
 
   const handleUndo = useCallback(async () => {
@@ -312,25 +322,49 @@ export default function ChecklistItemFormModal({
         name: 'category',
         label: 'Category',
         renderComponent: (props) => (
-          <PillGroup
+          <PillGroup<string>
             label='Category'
-            options={CHECKLIST_CATEGORIES.map((category) => ({
-              value: category,
-              label: CHECKLIST_CATEGORY_LABELS[category],
-              ...getPillMark(toMark('checklist', category), hasEmoji),
-            }))}
-            value={props.value as ChecklistCategory}
-            onChange={(value) => props.onValueChange(value)}
+            options={
+              savedLabels === undefined
+                ? CHECKLIST_CATEGORIES.map((category) => ({
+                    value: category,
+                    label: CHECKLIST_CATEGORY_LABELS[category],
+                    ...getPillMark(toMark('checklist', category), hasEmoji),
+                  }))
+                : [
+                    ...CHECKLIST_CATEGORIES.filter((category) => category !== 'OTHER').map((category) => ({
+                      value: category,
+                      label: CHECKLIST_CATEGORY_LABELS[category],
+                      ...getPillMark(toMark('checklist', category), hasEmoji),
+                    })),
+                    ...savedLabels.map((label) => ({
+                      value: `${LABEL_PREFIX}${label}`,
+                      label,
+                      ...getPillMark(toMark('checklist', 'OTHER'), hasEmoji),
+                    })),
+                    {
+                      value: 'OTHER',
+                      label: 'New label',
+                      icon: <Plus className='h-4 w-4 shrink-0' aria-hidden='true' />,
+                    },
+                  ]
+            }
+            value={labelPick === null ? (props.value as string) : `${LABEL_PREFIX}${labelPick}`}
+            onChange={(value) => {
+              const picked = value.startsWith(LABEL_PREFIX) ? value.slice(LABEL_PREFIX.length) : null;
+              setLabelPick(picked);
+              props.onValueChange(picked === null ? value : 'OTHER');
+            }}
           />
         ),
       }),
     ];
 
-    if (formData.category === 'OTHER') {
+    if (formData.category === 'OTHER' && labelPick === null) {
       nextFields.push(
         input({
           name: 'customCategoryLabel',
-          label: 'Custom category label',
+          label: savedLabels === undefined ? 'Custom category label' : 'Name the label',
           placeholder: 'Health & safety',
           variant: 'outline',
           }),
@@ -448,7 +482,7 @@ export default function ChecklistItemFormModal({
     }
 
     return nextFields;
-  }, [trip, formData.category, formData.dueDate.enabled, audience, keepPrivate, isAudienceAsked, allowPrivate, canShare, item, memberOptions, showNoteField, hasEmoji, addSeveral, pasted, leftOutCount, added, isAdding, handleUndo]);
+  }, [trip, formData.category, formData.dueDate.enabled, audience, keepPrivate, isAudienceAsked, allowPrivate, canShare, item, memberOptions, showNoteField, hasEmoji, addSeveral, pasted, leftOutCount, added, isAdding, handleUndo, labelPick, savedLabels]);
 
   const getAssignedUids = (data: ChecklistFormData) => {
     if (isPrivate) return [];
@@ -458,11 +492,12 @@ export default function ChecklistItemFormModal({
 
   const handleSubmit = async (data: ChecklistFormData) => {
     const title = data.title.trim();
+    const typedLabel = data.customCategoryLabel.trim();
     const customCategoryLabel =
-      data.category === 'OTHER' ? data.customCategoryLabel.trim() : null;
+      data.category === 'OTHER' ? (labelPick ?? findSavedLabel(typedLabel, savedLabels ?? []) ?? (savedLabels === undefined ? typedLabel : toDisplayCase(typedLabel, { keepAcronyms: true, keepMixedCase: true }))) : null;
 
     if ((!title && pasted === null) || (data.category === 'OTHER' && !customCategoryLabel)) {
-      setError('Enter a task and a custom category label when using Other.');
+      setError('Name the to-do, and the label when it has a new one.');
       return;
     }
 
