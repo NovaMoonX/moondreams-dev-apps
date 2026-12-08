@@ -2653,6 +2653,7 @@ export const WALLET_CARD_WORDS = {
   frontCaption: 'On the front',
   frontFreeToSpend: 'Free to Spend',
   frontNeeds: 'Bills to pay and cards due soon',
+  frontNeedsPlan: 'Bills to pay',
   noPins:
     'No pinned envelopes yet. Pin up to four from an envelope’s sheet to put them on the front.',
   backCaption: 'On the back',
@@ -2660,6 +2661,7 @@ export const WALLET_CARD_WORDS = {
   backNextMoney: 'When money next comes in',
   backAllMoney: 'All your money',
   backNeedLinks: 'A link to open each bill or card that needs you',
+  backNeedLinksPlan: 'A link to open each bill that needs you',
   backRecent:
     'Recent purchases, with how many are new since you last opened Spend',
   changeFront:

@@ -123,7 +123,7 @@ export interface PlanDoc {
   doneForYouSeenAt: number | null;
   /** Epoch ms the person last landed on Spend; a purchase that arrived after it counts as new on the Wallet card. Null before they have, and missing on a plan made before it existed. */
   spendSeenAt: number | null;
-  /** Epoch ms the Wallet card was added, written only by Functions; null while it is off, and missing on a plan made before it existed. */
+  /** Epoch ms the Wallet card was added, written by the Wallet callables (the rules do not stop the owner writing it); null while it is off, and missing on a plan made before it existed. */
   walletCardAt: number | null;
 }
 

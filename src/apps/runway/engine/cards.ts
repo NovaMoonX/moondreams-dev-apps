@@ -646,6 +646,8 @@ export const getBankDueByCard = (input: {
   today: DateOnly;
   days: number;
   waitedOn: DateOnly;
+  /** The zone the card's creation day is read in; left out, the device's. */
+  zone?: string | null;
 }): Record<string, DueCard | null> =>
   Object.fromEntries(
     input.cards.flatMap((card) => {
@@ -659,7 +661,10 @@ export const getBankDueByCard = (input: {
         owedCents: entry.heldCents,
         today: input.today,
         days: input.days,
-        since: Math.max(input.startDate, todayAsUtcDate(card.createdAt)),
+        since: Math.max(
+          input.startDate,
+          dayInZone(card.createdAt, input.zone ?? null),
+        ),
         waitedOn: input.waitedOn,
       });
       return due === undefined ? [] : [[card.id, due]];

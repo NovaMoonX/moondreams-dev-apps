@@ -8,6 +8,7 @@ const API = 'https://walletobjects.googleapis.com/walletobjects/v1';
 const SCOPE = 'https://www.googleapis.com/auth/wallet_object.issuer';
 const SAVE_URL = 'https://pay.google.com/gp/v/save/';
 const SAVE_ORIGINS = ['https://apps.moondreams.dev'];
+const TIMEOUT_MS = 8_000;
 
 /** JSON `{ issuerId, clientEmail, privateKey }` of the Google Wallet issuer and the service account allowed to write its passes. */
 export const GOOGLE_WALLET_CONFIG = defineSecret('GOOGLE_WALLET_CONFIG');
@@ -113,6 +114,7 @@ async function call<T>(
       url: `${API}/${path}`,
       method,
       data,
+      timeout: TIMEOUT_MS,
     });
     return response.data;
   } catch (error) {
@@ -137,7 +139,10 @@ export async function ensureGenericClass(
     throw error;
   });
   if (stored === null) {
-    await call(config, 'POST', 'genericClass', cls);
+    // Two first adds at once: the other one inserted it.
+    await call(config, 'POST', 'genericClass', cls).catch((error: unknown) => {
+      if (!isStatus(error, 409)) throw error;
+    });
     return;
   }
   if (

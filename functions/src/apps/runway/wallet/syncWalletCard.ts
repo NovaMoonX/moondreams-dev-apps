@@ -17,6 +17,7 @@ import type { NeedsYouItem } from '../engine/needsYou.js';
 import type { OpenPlan } from '../runwayTypes.js';
 import {
   buildRunwayCard,
+  buildRunwayCardOff,
   RUNWAY_CARD_CLASS,
   toRunwayCardInput,
 } from './walletCard.js';
@@ -103,14 +104,26 @@ export async function syncRunwayWalletCard(
     ).get('walletCardAt');
     if (typeof walletCardAt !== 'number') return;
     const config = readWalletConfig();
+    const objectId = runwayCardObjectId(config, uid);
+    const classId = walletId(config, RUNWAY_CARD_CLASS);
     const card = buildRunwayCard(
-      toRunwayCardInput({
-        ...args,
-        objectId: runwayCardObjectId(config, uid),
-        classId: walletId(config, RUNWAY_CARD_CLASS),
-      }),
+      toRunwayCardInput({ ...args, objectId, classId }),
     );
     const isSent = await syncWalletCard(firestore, config, uid, card, args.now);
+    const isStillOn =
+      typeof (await firestore.doc(`apps/runway/plans/${uid}`).get()).get(
+        'walletCardAt',
+      ) === 'number';
+    if (isSent && !isStillOn) {
+      // Turned off (or the plan deleted) while this card was on its way: take it back off.
+      await turnOffWalletCard(
+        firestore,
+        config,
+        uid,
+        buildRunwayCardOff(objectId, classId),
+      );
+      return;
+    }
     logger.info('runway.wallet.synced', {
       isSent,
       pinned: args.plan.homePins?.length ?? 0,

@@ -6,7 +6,7 @@ import type {
   OpenCardStatement,
 } from '../runwayTypes.js';
 
-import { getCardName } from './cardNames.js';
+import { getCardName, issuerMatcher } from './cardNames.js';
 import {
   getBankDueByCard,
   getBankDueDay,
@@ -50,6 +50,22 @@ const isPutOff = (
       entry.remindOn > today &&
       dueOn > today,
   );
+
+/** The card's own words without its bank ("Sapphire", or "Card 2" for a second unnamed card), since the bank never leaves Runway. */
+export function getWalletCardName(
+  card: OpenCard,
+  cards: readonly OpenCard[],
+) {
+  const words = getCardName(card, cards).split(' ');
+  const issuerWords = card.issuer.trim().split(/\s+/).length;
+  const leading = words.slice(0, issuerWords).join(' ');
+  const rest = issuerMatcher.comparable(leading) ===
+    issuerMatcher.comparable(card.issuer)
+    ? words.slice(issuerWords).join(' ')
+    : words.join(' ');
+  if (rest === '') return 'Card';
+  return /^\d+$/.test(rest) ? `Card ${rest}` : rest;
+}
 
 /**
  * What Home asks of the person today, as one list: the bills its "To pay now" card lists (due today or
@@ -128,6 +144,7 @@ export function getNeedsYou(args: {
     today,
     days: CARD_DUE_WARN_DAYS,
     waitedOn: today,
+    zone: input.zone,
   });
   const cards = getDueCards(
     listed,
@@ -141,7 +158,7 @@ export function getNeedsYou(args: {
   ).map((due): NeedsYouItem => ({
     kind: 'card',
     id: due.card.id,
-    name: getCardName(due.card, input.cards),
+    name: getWalletCardName(due.card, input.cards),
     dueOn: due.dueOn,
     isOverdue: due.isPastDue,
   }));

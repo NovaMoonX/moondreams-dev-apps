@@ -242,7 +242,6 @@ function RunwayContent() {
     clearOpenCard,
     openBillId,
     clearOpenBill,
-    openItemAt,
     showPlanSection,
   } = useRunwayUrlState();
   const today = todayAsUtcDate(useNow(60_000));
@@ -297,9 +296,12 @@ function RunwayContent() {
     const open = async () => {
       await clearOpenCard();
       if (!isTrackLevel) return;
-      if (isLiveOpenCard) await openItemAt(cardId);
-      await showPlanSection('cards');
-      await showTab('plan');
+      if (isLiveOpenCard) {
+        await showOnPlan('cards', { itemId: cardId });
+      } else {
+        await showPlanSection('cards');
+        await showTab('plan');
+      }
     };
     void open();
   }, [openCardId, isCardsLoaded, isLiveOpenCard]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -315,7 +317,7 @@ function RunwayContent() {
     const open = async () => {
       await clearOpenBill();
       if (isLiveOpenBill) {
-        await showOnPlan('bills', { itemId: billId, step: 'due' });
+        await showOnPlan('bills', { itemId: billId });
       } else {
         await showPlanSection('bills');
         await showTab('plan');

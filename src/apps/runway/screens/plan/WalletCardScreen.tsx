@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 
 import { LoaderCircle, Wallet } from 'lucide-react';
 import { Button } from '@moondreamsdev/dreamer-ui/components';
@@ -44,6 +44,15 @@ function WalletCardScreen({ onClose }: WalletCardScreenProps) {
   );
   const waitUntilShown = useWaitUntilShown(walletCardAt);
   const [isBusy, setIsBusy] = useState(false);
+  const isTracking = isTrackingLevel(level);
+  // Back from Google's save page can restore this page from the cache with the button still working.
+  useEffect(() => {
+    const onShow = (event: PageTransitionEvent) => {
+      if (event.persisted) setIsBusy(false);
+    };
+    window.addEventListener('pageshow', onShow);
+    return () => window.removeEventListener('pageshow', onShow);
+  }, []);
   const [failure, setFailure] = useState<{
     message: string;
     raw: Error | null;
@@ -106,7 +115,11 @@ function WalletCardScreen({ onClose }: WalletCardScreenProps) {
         <ActionSection caption={WALLET_CARD_WORDS.frontCaption}>
           <ul className='border-border divide-border divide-y rounded-2xl border text-sm'>
             <li className='px-3 py-3'>{WALLET_CARD_WORDS.frontFreeToSpend}</li>
-            <li className='px-3 py-3'>{WALLET_CARD_WORDS.frontNeeds}</li>
+            <li className='px-3 py-3'>
+              {isTracking
+                ? WALLET_CARD_WORDS.frontNeeds
+                : WALLET_CARD_WORDS.frontNeedsPlan}
+            </li>
             {pinned.map(({ id, name }) => (
               <li key={id} className='px-3 py-3 break-words'>
                 {name}
@@ -121,13 +134,17 @@ function WalletCardScreen({ onClose }: WalletCardScreenProps) {
         </ActionSection>
         <ActionSection caption={WALLET_CARD_WORDS.backCaption}>
           <ul className='border-border divide-border divide-y rounded-2xl border text-sm'>
-            <li className='px-3 py-3'>{WALLET_CARD_WORDS.backNeedLinks}</li>
+            <li className='px-3 py-3'>
+              {isTracking
+                ? WALLET_CARD_WORDS.backNeedLinks
+                : WALLET_CARD_WORDS.backNeedLinksPlan}
+            </li>
             <li className='px-3 py-3'>
               {WALLET_CARD_WORDS.backOtherEnvelopes}
             </li>
             <li className='px-3 py-3'>{WALLET_CARD_WORDS.backNextMoney}</li>
             <li className='px-3 py-3'>{WALLET_CARD_WORDS.backAllMoney}</li>
-            {isTrackingLevel(level) && (
+            {isTracking && (
               <li className='px-3 py-3'>{WALLET_CARD_WORDS.backRecent}</li>
             )}
           </ul>

@@ -3,7 +3,9 @@ import assert from 'node:assert/strict';
 import {
   getBankDueState,
   getDueCards,
+  getStatementLeft,
 } from '../../src/apps/runway/engine/cards.ts';
+import { getWalletCardName } from '../../src/apps/runway/engine/needsYou.ts';
 import type {
   OpenCard,
   OpenCardStatement,
@@ -146,5 +148,31 @@ assert.equal(
   'a card left out of the bank answers falls back to its typed due day',
 );
 assert.equal(typedDue({ venture: null }).length, 0, 'a null answer is final');
+
+assert.equal(
+  getStatementLeft({
+    card,
+    statement: statement(),
+    purchases: [],
+    waitingCents: [3_500],
+    owedCents: 90_000,
+  }),
+  78_500,
+  'a started payment of the minimum lowers what is left but does not quiet an unpaid statement',
+);
+
+const named = (id: string, name: string | null, createdAt: number) =>
+  ({ ...card, id, name, createdAt }) as OpenCard;
+const wallet = [
+  named('a', 'Venture X', 1),
+  named('b', 'Capital One Savor', 2),
+  named('c', null, 3),
+  named('d', null, 4),
+];
+assert.deepEqual(
+  wallet.map((entry) => getWalletCardName(entry, wallet)),
+  ['Venture X', 'Savor', 'Card', 'Card 2'],
+  'the Wallet card names a card without its bank',
+);
 
 console.log('runway card due: ok');

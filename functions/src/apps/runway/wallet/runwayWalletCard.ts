@@ -106,20 +106,23 @@ export const addRunwayWalletCard = onCall(OPTIONS, async (request) => {
 
 /** Turns the card off in Google Wallet (it moves to expired passes) and stops keeping it current. */
 export const removeRunwayWalletCard = onCall(OPTIONS, async (request) => {
-  const { uid, ref } = await requirePlan(request.auth?.uid);
+  const { uid, ref, snapshot } = await requirePlan(request.auth?.uid);
   const config = readConfig();
+  const before = snapshot.get('walletCardAt') ?? null;
   try {
     const classId = walletId(config, RUNWAY_CARD_CLASS);
     const objectId = runwayCardObjectId(config, uid);
+    // Off first, so a rework running now stops sending; put back if Google never heard.
     await ref.update({ walletCardAt: null });
     await turnOffWalletCard(
       getFirestore(),
       config,
       uid,
       buildRunwayCardOff(objectId, classId),
-    ).catch((error: unknown) => {
+    ).catch(async (error: unknown) => {
       // A card never added has no object: nothing to turn off.
       if (error instanceof WalletApiError && error.status === 404) return;
+      await ref.update({ walletCardAt: before });
       throw error;
     });
     return { removed: true };
