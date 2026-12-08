@@ -15,14 +15,14 @@ import type { NeedsYouItem } from '../engine/needsYou.js';
 import { isTrackingLevel } from '../engine/level.js';
 import { effectiveStance, pick } from '../engine/stance.js';
 import { toPurposeEmojis } from '../figures/sortPurchases.js';
-import {
-  billPath,
-  cardPath,
-  envelopePath,
-  FREE_TO_SPEND_PATH,
-} from '../notificationText.js';
+import { envelopePath, FREE_TO_SPEND_PATH } from '../notificationText.js';
 import type { OpenPlan } from '../runwayTypes.js';
 import type { WalletResource } from '../../../googleWallet/googleWallet.js';
+
+const billPath = (billId: string) =>
+  `/runway?openBill=${encodeURIComponent(billId)}`;
+const cardPath = (cardId: string) =>
+  `/runway?openCard=${encodeURIComponent(cardId)}`;
 
 /** The class every Runway card uses; a changed template ships as a new version so cards already saved keep working. */
 export const RUNWAY_CARD_CLASS = 'runway_card_v1';

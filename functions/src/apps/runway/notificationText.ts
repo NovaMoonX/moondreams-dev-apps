@@ -10,10 +10,6 @@ export const ALERTS_PATH = '/runway';
 export const FREE_TO_SPEND_PATH = '/runway?view=freeToSpend';
 export const envelopePath = (itemId: string) =>
   `/runway?openEnvelope=${encodeURIComponent(itemId)}`;
-export const billPath = (billId: string) =>
-  `/runway?openBill=${encodeURIComponent(billId)}`;
-export const cardPath = (cardId: string) =>
-  `/runway?openCard=${encodeURIComponent(cardId)}`;
 
 /** The one body that carries a word the person typed, and only for an alert they chose to have named; its length is capped for a lock screen. */
 export const namedAlertBody = (envelope: string) =>
