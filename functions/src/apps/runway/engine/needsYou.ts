@@ -68,10 +68,8 @@ export function getWalletCardName(
 }
 
 /**
- * What Home asks of the person today, as one list: the bills its "To pay now" card lists (due today or
- * overdue and unpaid, a bill that pays itself left out, a put-off one left out) and, from Track up, the cards
- * its warning lists (`getDueCards` over the bank's answer at Link). Bills come first, then cards, each soonest
- * first.
+ * What Home asks today, as one list: the bills its "To pay now" card lists (autopay and put-off ones left out),
+ * then from Track up the cards its warning lists (`getDueCards` over the bank's answer at Link), each soonest first.
  */
 export function getNeedsYou(args: {
   input: FiguresInput;

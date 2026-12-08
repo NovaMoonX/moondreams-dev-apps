@@ -10,7 +10,7 @@ import type {
   OpenStartedPayment,
 } from '../runwayTypes.js';
 
-import { DAY_MS, daysInUtcMonth, dayInZone, todayAsUtcDate } from './dates.js';
+import { DAY_MS, daysInUtcMonth, dayInZone } from './dates.js';
 
 /** The day a card is due in one month: its due day, or the month's last day when the month is shorter. */
 const dueInMonth = (dueDay: number, year: number, month: number): DateOnly =>
@@ -564,10 +564,8 @@ export function getStatementLeft(input: {
 }
 
 /**
- * At Link, a card read from its bank warns while what its statement asks is unpaid (`getStatementLeft`: the
- * larger of the minimum and the statement balance still owed) and its due day is within `days` or past. A due
- * day before `since` never warns. Returns `undefined` when the bank gives nothing to go by (no due day, no
- * minimum, no statement balance), so the typed due day answers instead.
+ * At Link, warns while `getStatementLeft` is unpaid and the due day is within `days` or past (never before `since`).
+ * `undefined` when the bank gives no due day, minimum or statement balance, so the typed due day answers instead.
  */
 export function getBankDueState(input: {
   card: OpenCard;
