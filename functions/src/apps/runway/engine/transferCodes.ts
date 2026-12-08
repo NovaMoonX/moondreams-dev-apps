@@ -31,11 +31,11 @@ export function getTransferCode(
 }
 
 const CODE_PATTERN = new RegExp(
-  `(?<![A-Z0-9])RW-?([${ALPHABET}]{${CODE_LENGTH}})(?![A-Z0-9])`,
+  `(?<![A-Z0-9])RW[-\\s]?([${ALPHABET}]{${CODE_LENGTH}})(?![A-Z0-9])`,
   'gi',
 );
 
-/** The transfer codes found in free text, upper-cased with their dash, each once, whatever the case or whether the bank kept the dash. */
+/** The transfer codes found in free text, upper-cased with their dash, each once, whatever the case or whether the bank kept the dash or wrote a space. */
 export const findCodesIn = (text: string): string[] =>
   Array.from(
     new Set(

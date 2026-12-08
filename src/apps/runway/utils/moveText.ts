@@ -119,7 +119,7 @@ export const describeHopHomeNote = (view: HopView) =>
     view.code,
   );
 
-/** What the hop is for, in two parts: the names of what ends here, and what goes on to other accounts ("Discover, Citi, phone bill" and "$600.00 goes on to Wealthfront"). */
+/** What the hop is for, in two parts: the names of what ends here, with their sum when some goes on so the parts add up to the hop ("$172.99 for Discover it"), and what goes on to other accounts ("$600.00 goes on to Wealthfront"). */
 export const describeHopFor = (view: HopView) => {
   const here = view.parts.filter((part) => part.finalName === view.toName);
   const onward = view.parts
@@ -135,8 +135,16 @@ export const describeHopFor = (view: HopView) => {
           : [...list, { name: part.finalName, cents: part.cents }],
       [],
     );
+  const hereNames = ACCOUNT_MOVE_WORDS.names(here.map((part) => part.name));
+  const hereText =
+    onward.length > 0 && hereNames !== ''
+      ? ACCOUNT_MOVE_WORDS.forHere(
+          formatCents(here.reduce((sum, part) => sum + part.cents, 0)),
+          hereNames,
+        )
+      : hereNames;
   return [
-    ACCOUNT_MOVE_WORDS.names(here.map((part) => part.name)),
+    hereText,
     ...onward.map((entry) =>
       ACCOUNT_MOVE_WORDS.goesOn(formatCents(entry.cents), entry.name),
     ),

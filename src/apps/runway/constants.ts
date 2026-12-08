@@ -1591,6 +1591,7 @@ export const ACCOUNT_MOVE_WORDS = {
       ? `Move ${amount} to ${to}`
       : `Move ${amount} from ${from} to ${to}`,
   goesOn: (amount: string, to: string) => `${amount} goes on to ${to}`,
+  forHere: (amount: string, names: string) => `${amount} for ${names}`,
   homeNote: (date: string | null, code: string) =>
     date === null ? code : `By ${date} · ${code}`,
   sheetTitle: (to: string) => `Move to ${to}`,
@@ -5450,10 +5451,13 @@ export const HOLDS_PROMPT_WORDS = {
     count === 1
       ? "1 thing isn't kept in a chosen account yet"
       : `${count} things aren't kept in a chosen account yet`,
-  subtitle: 'Choose where each is kept so every dollar has a home.',
+  subtitle: (main: string | null) =>
+    main === null
+      ? 'Choose where each is kept so every dollar has a home.'
+      : `Until you choose, they count in ${main}.`,
   next: 'Choose where they are kept',
   accountLabel: (name: string) => `Account for ${name}`,
-  notSure: 'Not sure yet',
+  notSure: 'Not chosen yet',
   screenTitle: 'Where things are kept',
   save: 'Save',
   saved: (count: number) =>

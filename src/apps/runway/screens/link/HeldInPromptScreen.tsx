@@ -51,7 +51,7 @@ interface HeldInPromptScreenProps {
 function HeldInPromptScreen({ onClose }: HeldInPromptScreenProps) {
   const { user } = useAuth();
   const toastHoldsSaved = useHoldsUndo();
-  const { unheld, accounts } = useHoldsPrompt();
+  const { unheld, accounts, mainName } = useHoldsPrompt();
   const [picks, setPicks] = useState<Readonly<Record<string, string>>>({});
   const [isSaving, setIsSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -156,7 +156,7 @@ function HeldInPromptScreen({ onClose }: HeldInPromptScreenProps) {
     >
       <div className='flex flex-1 flex-col gap-4 [&_.form-footer]:mt-auto'>
         <p className='text-muted-foreground text-sm'>
-          {HOLDS_PROMPT_WORDS.subtitle}
+          {HOLDS_PROMPT_WORDS.subtitle(mainName)}
         </p>
         <ul className='border-border divide-border bg-card divide-y rounded-2xl border'>
           {unheld.map((item) => (

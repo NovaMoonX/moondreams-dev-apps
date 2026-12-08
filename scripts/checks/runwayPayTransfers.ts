@@ -213,6 +213,7 @@ assert.equal(chained.transfers[0].code, getTransferCode('pay_1', 'a', 'b'));
 
 assert.deepEqual(findCodesIn(`Xfer ${code} rent`), [code]);
 assert.deepEqual(findCodesIn(code.toLowerCase().replace('-', '')), [code]);
+assert.deepEqual(findCodesIn(code.toLowerCase().replace('-', ' ')), [code], 'a space for the dash');
 assert.deepEqual(findCodesIn(`${code} ${code}`), [code], 'each once');
 assert.deepEqual(findCodesIn('RW-0O1I'), [], 'look-alikes are never in a code');
 assert.deepEqual(findCodesIn('NEWARK K7P2'), []);

@@ -2,12 +2,14 @@ import { useNow } from '@/hooks/useNow';
 import { useAppSelector } from '@/store';
 import { todayAsUtcDate } from '@apps/runway/engine/dates';
 import { getHolderById } from '@apps/runway/engine/accounts';
+import { getAccountMoveName } from '@apps/runway/utils/accountText';
 import {
   selectAccounts,
   selectBills,
   selectEnvelopes,
   selectGoals,
   selectIsAccountsLoaded,
+  selectMainAccountId,
 } from '@apps/runway/store/selectors/runwaySelectors';
 
 export interface UnheldItem {
@@ -16,7 +18,7 @@ export interface UnheldItem {
   emoji: string | null;
 }
 
-/** The open goals, envelopes and bills no open account holds, the accounts to pick from (linked first), and whether the "where are they kept" question is worth asking now: when an account is linked or there are two or more to choose between. */
+/** The open goals, envelopes and bills no open account holds, the accounts to pick from (linked first), and whether the "where are they kept" question is worth asking now: only with two or more accounts, since one account holds everything anyway. */
 export function useHoldsPrompt() {
   const now = useNow(60_000);
   const today = todayAsUtcDate(now);
@@ -25,6 +27,7 @@ export function useHoldsPrompt() {
   const goals = useAppSelector((state) => selectGoals(state, today));
   const envelopes = useAppSelector((state) => selectEnvelopes(state, today));
   const bills = useAppSelector((state) => selectBills(state, today));
+  const mainAccountId = useAppSelector(selectMainAccountId);
   const choice = useAppSelector((state) => state.runway.plan?.holdsPrompt);
 
   const holderById = getHolderById(accounts);
@@ -42,8 +45,7 @@ export function useHoldsPrompt() {
   const isWorthAsking =
     isLoaded &&
     unheld.length > 0 &&
-    (accounts.some((account) => account.linkId !== null) ||
-      accounts.length >= 2);
+    accounts.length >= 2;
   const seenIds = choice?.seenIds ?? null;
   const hasNewItem =
     seenIds !== null && unheld.some((item) => !seenIds.includes(item.id));
@@ -51,8 +53,10 @@ export function useHoldsPrompt() {
     choice?.isOff === true ||
     (choice?.askAfter != null && now < choice.askAfter && !hasNewItem);
 
+  const main = accounts.find((account) => account.id === mainAccountId);
   return {
     unheld,
+    mainName: main ? getAccountMoveName(main, accounts) : null,
     accounts: pickable,
     isWorthAsking,
     isOnHome: isWorthAsking && !isHidden,
