@@ -372,6 +372,7 @@ export function useChargeCandidates(billId: string, dueOn: DateOnly) {
     return bill && payment
       ? {
           payment,
+          source: { cardId: bill.cardId, accountId: bill.accountId },
           candidates: rankChargeCandidates({
             bill,
             payment,
@@ -380,7 +381,7 @@ export function useChargeCandidates(billId: string, dueOn: DateOnly) {
             isLinkHistory,
           }),
         }
-      : { payment: null, candidates: [] };
+      : { payment: null, source: null, candidates: [] };
   }, [bills, billId, dueOn, purchases, needsHome, accounts, isLinkHistory]);
 }
 

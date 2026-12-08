@@ -2818,7 +2818,16 @@ export const AUTO_PAY_WORDS = {
   forgetTitle: (name: string) => `Forget the charges matched to ${name}?`,
   forgetConfirm: 'Forget',
   pickTitle: (due: string) => `Which charge was it on ${due}?`,
-  pickEmpty: (due: string) => `No charge near ${due} yet`,
+  pickEmptyHere: (due: string, source: string) =>
+    `No charge on ${source} near ${due} yet`,
+  pickNoSource: 'Pick where it\u2019s charged to see its charges',
+  sourceCaption: 'Charges from',
+  sourceNone: 'Not chosen yet',
+  sourceChange: 'Change where it\u2019s charged',
+  sourceLocked: 'Set on its card',
+  sourceSub: 'Runway looks there for this payment and every one after it',
+  sourceSaved: (name: string, source: string) =>
+    `${name} is charged to ${source} from now on`,
   pickSearch: 'Search charges',
   pickRow: (date: string, source: string | null) =>
     source === null ? date : `${date} · ${source}`,

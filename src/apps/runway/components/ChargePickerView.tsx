@@ -1,8 +1,9 @@
 import { useRef, useState, type ReactNode } from 'react';
-import { SearchX } from 'lucide-react';
+import { ChevronRight, Landmark, SearchX } from 'lucide-react';
 
 import { Button } from '@moondreamsdev/dreamer-ui/components';
 
+import BackLink from '@/components/BackLink';
 import EmptyCard from '@/components/EmptyCard';
 import FormSheet from '@/components/FormSheet';
 import SearchInput from '@/components/SearchInput';
@@ -12,10 +13,19 @@ import { formatDateOrdinalUTC } from '@/utils/formatUtils';
 import { formatCents } from '@/utils/moneyUtils';
 import { ActionTitle } from '@apps/runway/components/ActionSection';
 import ItemRow from '@apps/runway/components/ItemRow';
+import { BankChoiceList } from '@apps/runway/components/AccountPicker';
+import BankBadge from '@apps/runway/components/BankBadge';
 import {
+  ACCOUNT_WORDS,
   AUTO_PAY_WORDS,
+  BILL_PAY_WORDS,
   RUNWAY_SEARCH_THRESHOLD,
 } from '@apps/runway/constants';
+import { getPullAccounts } from '@apps/runway/engine/accounts';
+import { isCardFeeBill } from '@apps/runway/engine/cardFees';
+import { todayAsUtcDate } from '@apps/runway/engine/dates';
+import { resolveCurrentOrNext } from '@apps/runway/engine/resolve';
+import { usePlanBulk } from '@apps/runway/hooks/usePlanBulk';
 import {
   useChargeCandidates,
   usePickCharge,
@@ -25,7 +35,17 @@ import {
   selectAccounts,
   selectAllCards,
 } from '@apps/runway/store/selectors/runwaySelectors';
-import type { DateOnly, OpenPurchase } from '@apps/runway/types';
+import type {
+  BillSealed,
+  BillVersion,
+  DateOnly,
+  OpenPurchase,
+} from '@apps/runway/types';
+import {
+  toAccountChoice,
+  toCardChoice,
+  type BankChoice,
+} from '@apps/runway/utils/accountText';
 import { EMAIL_WORDS } from './emailWords';
 import { getCardName } from '@apps/runway/utils/cardText';
 
@@ -41,6 +61,8 @@ interface ChargeListProps {
   /** Resolves true once the charge is picked. */
   onPick: (purchase: OpenPurchase) => Promise<boolean>;
   onDone: () => void;
+  /** Sits under the title, above the search: what the list is drawn from. */
+  scope?: ReactNode;
   /** Sits between the search and the list. */
   lead?: ReactNode;
   /** Sits under the list. */
@@ -57,6 +79,7 @@ export function ChargeList({
   getWhere,
   onPick,
   onDone,
+  scope,
   lead,
   foot,
 }: ChargeListProps) {
@@ -99,6 +122,7 @@ export function ChargeList({
   return (
     <div className='flex flex-col gap-4'>
       {title !== undefined && <ActionTitle>{title}</ActionTitle>}
+      {scope}
       {candidates.length >= RUNWAY_SEARCH_THRESHOLD && (
         <SearchInput
           value={query}
@@ -145,19 +169,77 @@ interface ChargePickerViewProps {
   dueOn: DateOnly;
   /** Called once a charge is matched or the question is put off. */
   onDone: () => void;
+  /** Draws a Back chip over the list, for a picker swapped into another view. */
+  onBack?: () => void;
 }
 
-/** The charges near a payment's due day, to pick the one that was it. */
+const CARD_LINE = (lastFour: string | null) =>
+  lastFour
+    ? ACCOUNT_WORDS.withLastFour(BILL_PAY_WORDS.cardDetail, lastFour)
+    : BILL_PAY_WORDS.cardDetail;
+
+/** Where a bill is charged, as the rows that can be picked: its cards (live, or the one it names) and every account bills pull from. */
+function useChargeSources(billId: string, cardId: string | null) {
+  const allCards = useAppSelector(selectAllCards);
+  const accounts = useAppSelector(selectAccounts);
+  const bill = useAppSelector((state) =>
+    resolveCurrentOrNext(
+      state.runway.versions.filter(
+        (version): version is BillVersion => version.kind === 'bill',
+      ),
+      billId,
+      todayAsUtcDate(),
+    ),
+  )?.payload;
+  const cards = allCards.filter(
+    (card) => card.archivedAt === null || card.id === cardId,
+  );
+  const pulls = getPullAccounts(accounts);
+  const choices: BankChoice[] = [
+    ...cards.map((card) =>
+      toCardChoice(
+        card,
+        getCardName(card, allCards),
+        CARD_LINE(card.lastFour ?? null),
+      ),
+    ),
+    ...pulls.map(toAccountChoice),
+  ];
+  const toPayload = (payload: BillSealed, id: string): BillSealed => {
+    const isCard = cards.some((card) => card.id === id);
+    const isOnlyPull = pulls.length === 1 && pulls[0].id === id;
+    return {
+      ...payload,
+      paidByCardId: isCard ? id : null,
+      accountId: isCard || isOnlyPull ? null : id,
+    };
+  };
+  return {
+    choices,
+    toPayload,
+    isLocked: bill === undefined || isCardFeeBill(bill),
+  };
+}
+
+/** The charges near a payment's due day, to pick the one that was it, from the card or account the bill is charged to, which can be changed from here. */
 function ChargePickerView({
   billId,
   billName,
   dueOn,
   onDone,
+  onBack,
 }: ChargePickerViewProps) {
-  const { candidates, payment } = useChargeCandidates(billId, dueOn);
+  const { candidates, payment, source } = useChargeCandidates(billId, dueOn);
   const pickCharge = usePickCharge();
   const snooze = useSnoozeCharge();
+  const bulk = usePlanBulk('bills');
+  const [isChoosing, setIsChoosing] = useState(false);
+  const sourceId = source?.cardId ?? source?.accountId ?? null;
+  const sources = useChargeSources(billId, source?.cardId ?? null);
+  const shownSource =
+    sources.choices.find((choice) => choice.id === sourceId) ?? null;
   const due = formatDateOrdinalUTC(dueOn);
+  const canChange = !sources.isLocked && sources.choices.length > 1;
 
   const getMatchWord = (purchase: OpenPurchase) => {
     if (!payment) return null;
@@ -172,28 +254,136 @@ function ChargePickerView({
       : null;
   };
 
-  return (
-    <ChargeList
-      title={AUTO_PAY_WORDS.pickTitle(due)}
-      candidates={candidates}
-      emptyText={AUTO_PAY_WORDS.pickEmpty(due)}
-      searchPlaceholder={AUTO_PAY_WORDS.pickSearch}
-      getMatchWord={getMatchWord}
-      onPick={(purchase) => pickCharge(purchase, billId, billName, dueOn)}
-      onDone={onDone}
-      lead={
+  const chooseSource = async (id: string) => {
+    if (id === sourceId) {
+      setIsChoosing(false);
+      return;
+    }
+    const name = sources.choices.find((choice) => choice.id === id)?.name;
+    const plans = bulk.plan([{ itemId: billId, name: billName }], (payload) =>
+      'timing' in payload ? sources.toPayload(payload, id) : payload,
+    );
+    if (plans.length === 0) {
+      setIsChoosing(false);
+      return;
+    }
+    const failed = await bulk.run(plans, {
+      title: AUTO_PAY_WORDS.sourceSaved(billName, name ?? ''),
+    });
+    if (failed !== null && failed.length === 0) setIsChoosing(false);
+  };
+
+  if (isChoosing) {
+    return (
+      <div className='flex flex-col gap-4'>
+        <BackLink onBack={() => setIsChoosing(false)} />
+        <div className='space-y-1'>
+          <ActionTitle>{BILL_PAY_WORDS.title}</ActionTitle>
+          <p className='text-muted-foreground text-sm'>
+            {AUTO_PAY_WORDS.sourceSub}
+          </p>
+        </div>
+        <BankChoiceList
+          label={BILL_PAY_WORDS.label}
+          choices={sources.choices}
+          value={sourceId ?? ''}
+          onChange={(id) => {
+            if (!bulk.isWriting) void chooseSource(id);
+          }}
+        />
+      </div>
+    );
+  }
+
+  const getEmptyText = () => {
+    if (shownSource === null) return AUTO_PAY_WORDS.pickNoSource;
+    return AUTO_PAY_WORDS.pickEmptyHere(due, shownSource.name);
+  };
+
+  const sourceFace = (
+    <>
+      {shownSource?.bank ? (
+        <BankBadge
+          name={shownSource.bank.name}
+          linkId={shownSource.bank.linkId}
+        />
+      ) : (
+        <span
+          className='bg-muted text-muted-foreground grid size-10 shrink-0 place-items-center rounded-xl [&_svg]:size-4'
+          aria-hidden='true'
+        >
+          <Landmark />
+        </span>
+      )}
+      <span className='min-w-0 flex-1'>
+        <span className='block truncate text-[15px] leading-5 font-medium'>
+          {shownSource?.name ?? AUTO_PAY_WORDS.sourceNone}
+        </span>
+        {(sources.isLocked
+          ? AUTO_PAY_WORDS.sourceLocked
+          : (shownSource?.line ?? null)) !== null && (
+          <span className='text-muted-foreground block truncate text-[13px] leading-[1.125rem]'>
+            {sources.isLocked ? AUTO_PAY_WORDS.sourceLocked : shownSource?.line}
+          </span>
+        )}
+      </span>
+      {canChange && (
+        <ChevronRight
+          className='text-muted-foreground size-4 shrink-0'
+          aria-hidden='true'
+        />
+      )}
+    </>
+  );
+  const sourceClass =
+    'text-foreground! border-border flex h-auto min-h-14 w-full items-center justify-start gap-3 rounded-2xl border px-3! py-2! text-left font-normal whitespace-normal';
+  const sourceRow = (
+    <div className='space-y-1.5'>
+      <p className='text-muted-foreground text-xs'>
+        {AUTO_PAY_WORDS.sourceCaption}
+      </p>
+      {canChange ? (
         <Button
           type='button'
-          variant='secondary'
-          onClick={() => {
-            snooze(billId, dueOn);
-            onDone();
-          }}
+          variant='tertiary'
+          aria-label={`${AUTO_PAY_WORDS.sourceCaption} ${shownSource?.name ?? AUTO_PAY_WORDS.sourceNone}. ${AUTO_PAY_WORDS.sourceChange}`}
+          className={sourceClass}
+          onClick={() => setIsChoosing(true)}
         >
-          {AUTO_PAY_WORDS.notHereYet}
+          {sourceFace}
         </Button>
-      }
-    />
+      ) : (
+        <div className={sourceClass}>{sourceFace}</div>
+      )}
+    </div>
+  );
+
+  return (
+    <div className='flex flex-col gap-4'>
+      {onBack && <BackLink onBack={onBack} />}
+      <ChargeList
+        title={AUTO_PAY_WORDS.pickTitle(due)}
+        candidates={candidates}
+        emptyText={getEmptyText()}
+        searchPlaceholder={AUTO_PAY_WORDS.pickSearch}
+        getMatchWord={getMatchWord}
+        onPick={(purchase) => pickCharge(purchase, billId, billName, dueOn)}
+        onDone={onDone}
+        scope={source !== null && sourceRow}
+        lead={
+          <Button
+            type='button'
+            variant='secondary'
+            onClick={() => {
+              snooze(billId, dueOn);
+              onDone();
+            }}
+          >
+            {AUTO_PAY_WORDS.notHereYet}
+          </Button>
+        }
+      />
+    </div>
   );
 }
 
