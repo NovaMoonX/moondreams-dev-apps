@@ -33,6 +33,8 @@ import SearchInput from '@/components/SearchInput';
 import DayHeader from '@apps/waypoint/components/DayHeader';
 import { formatMissingMealsNote, getMealPrefill, getMissingMeals, getWatchedMeals } from '@apps/waypoint/utils/missingMeals';
 import SectionDivider from '@/components/SectionDivider';
+import { useIsGateOpen } from '@/hooks/useFeatureGates';
+import QuickAdd from '@apps/waypoint/components/QuickAdd';
 import SectionHeader from '@/components/SectionHeader';
 import TimelineViewOptions from '@apps/waypoint/components/TimelineViewOptions';
 import WeatherAttribution from '@apps/waypoint/components/WeatherAttribution';
@@ -55,7 +57,7 @@ import { useLocalStoragePreference } from '@/hooks/useLocalStoragePreference';
 import { useNow } from '@/hooks/useNow';
 import { useTripWeather } from '@apps/waypoint/hooks/useTripWeather';
 import { getErrorMessage } from '@/utils/errorUtils';
-import { getEventSortTime, isEventUntimed } from '@apps/waypoint/utils/tripTime';
+import { getEventSortTime, isEventUntimed, isRelativeTrip } from '@apps/waypoint/utils/tripTime';
 import { EXPENSE_TRACKED_EVENT_TYPES, MAX_DAYS_OUTSIDE_TRIP, MEAL_TYPE_LABELS } from '@apps/waypoint/constants';
 import type { TimelineEvent, TripSpace } from '@apps/waypoint/types';
 import {
@@ -92,6 +94,8 @@ const OUTSIDE_TAB = 'outside';
 const EAGER_DAYS = 2;
 const ESTIMATED_CARD_HEIGHT = 210;
 const ESTIMATED_LOGISTICS_HEIGHT = 44;
+const getLiveDayIndex = (todayIndex: number, dayCount: number) =>
+  todayIndex >= 0 && todayIndex < dayCount ? todayIndex : null;
 const getItemHeight = (items: TimelineEvent[]) =>
   items.reduce((total, item) => total + (item.eventType === 'TRAVEL' ? ESTIMATED_LOGISTICS_HEIGHT : ESTIMATED_CARD_HEIGHT), 0);
 
@@ -184,6 +188,7 @@ export function TimelineSection({
   const [compactSingleDayWeather, setCompactSingleDayWeather] = useLocalStoragePreference('waypoint:compactSingleDayWeather', false);
   const now = useNow(60_000);
   const weather = useTripWeather(trip, events, now);
+  const isEasierPlanning = useIsGateOpen('waypoint', 'easier-planning');
 
   const attendanceFilteredEvents = events
     .filter((event) => showArchived || !event.isArchived)
@@ -432,7 +437,11 @@ export function TimelineSection({
       },
       { nodes: [], rest: logisticsRows },
     );
-    return [...untimedNodes, ...merged.nodes, ...merged.rest.map((row) => row.node)];
+    const timedNodes = [...merged.nodes, ...merged.rest.map((row) => row.node)];
+    const timedDivider = untimedNodes.length > 0 && timedNodes.length > 0
+      ? [<SectionDivider key='through-the-day' label='Through the day' className='pt-1' />]
+      : [];
+    return [...untimedNodes, ...timedDivider, ...timedNodes];
   };
 
   const renderDivider = (label: string, trailing?: ReactNode, day?: number) => (
@@ -681,6 +690,16 @@ export function TimelineSection({
             )
           }
         />
+        {isEasierPlanning && canAddOwnEvents && isRelativeTrip(trip) && (
+          <QuickAdd
+            trip={trip}
+            events={events}
+            currentUserId={currentUserId}
+            defaultDayIndex={selectedDayIndex ?? getLiveDayIndex(weather.todayIndex, dayCount) ?? 0}
+            todayIndex={getLiveDayIndex(weather.todayIndex, dayCount)}
+            canAddForEveryone={canAddEvents}
+          />
+        )}
         {canEdit && !trip.city && getWeatherDayIndexes(trip, weather.todayIndex, events).some((day) => day >= 0 && day < dayCount && !weather.getDay(day)) && (
           <p className='text-muted-foreground text-sm'>
             Some days have no weather. Set a city from the trip menu (⋯, then Set city) to see it every day.

@@ -286,7 +286,9 @@ export type EventTimeFields = Pick<
 export interface EventTimeDraft {
   dayIndex: number | null;
   endDayIndex: number | null;
-  startTime: string;
+  /** `null` only on a relative trip: an untimed event, or one kept to `partOfDay`. */
+  startTime: string | null;
+  partOfDay: TimeBlock | null;
   endTime: string | null;
   timezone: string | null;
   /** `null` keeps the end in the start's zone. */
@@ -315,21 +317,21 @@ export const getRentalTime = memoizeByItem(resolveRentalTime);
 /** `null` when a legacy draft has no day to build a timestamp from. */
 export function buildEventTimeFields(trip: TripSpace, draft: EventTimeDraft): EventTimeFields | null {
   if (isRelativeTrip(trip)) {
-    const hasEnd = draft.endTime !== null && draft.dayIndex !== null;
+    const hasEnd = draft.startTime !== null && draft.endTime !== null && draft.dayIndex !== null;
     return {
       dayIndex: draft.dayIndex,
       endDayIndex: draft.dayIndex === null ? null : hasEnd ? (draft.endDayIndex ?? draft.dayIndex) : draft.dayIndex,
       startAt: null,
       endAt: null,
       startTime: draft.startTime,
-      partOfDay: null,
+      partOfDay: draft.startTime === null ? draft.partOfDay : null,
       endTime: hasEnd ? draft.endTime : null,
       timezone: draft.timezone,
       endTimezone: hasEnd && draft.endTimezone !== draft.timezone ? draft.endTimezone : null,
     };
   }
 
-  if (draft.dayIndex === null) {
+  if (draft.dayIndex === null || draft.startTime === null) {
     return null;
   }
 
