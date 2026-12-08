@@ -308,7 +308,7 @@ function CatalogPicker({ uid, onOwn, onClose }: CatalogPickerProps) {
           Nothing matches “{query.trim()}” on the list.
         </p>
       ) : (
-        <ul className='divide-border max-h-64 divide-y overflow-y-auto'>
+        <ul className='divide-border max-h-[max(14rem,calc(92dvh-17rem))] divide-y overflow-y-auto'>
           {matches.map((catalogStore) => {
             const isAdded = stores.some(
               (store) => store.id === catalogStore.id,

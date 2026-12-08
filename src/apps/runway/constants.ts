@@ -2716,6 +2716,11 @@ export const ITEM_SHEET_WORDS = {
     'Everything in your plan is paid from your income. Items here come out of this pay first.',
   fundsBillNote:
     'For a bill, this is what this pay puts in, whichever pays it comes out of.',
+  allOfThisPay: 'All of this pay',
+  restGoesToPlan: 'What these rows leave goes to your bills and envelopes.',
+  keepFreeInstead: 'Change how the plan uses it',
+  keepFreeAfterSave:
+    'To keep the rest free, save these, then change How the plan uses it on the pay.',
   history: 'History',
   historySub: 'Every change to it, with your reasons',
   notPaid: 'Mark not paid',
@@ -3421,6 +3426,12 @@ export const HORIZON_WARN_DAYS = 30;
 
 /** The words of the one-question-at-a-time forms and their hero amounts. */
 export const FORM_FLOW_WORDS = {
+  useTitle: 'How should the plan use it?',
+  useLabel: 'How the plan uses it',
+  usePlan: 'Plan with it',
+  usePlanDetail: 'Bills and envelopes can count on it',
+  useFree: 'Keep it free',
+  useFreeDetail: 'The rest stays yours to spend',
   next: 'Next',
   done: 'Done',
   compactOne: 'One income day changes,',
@@ -3675,6 +3686,7 @@ export const ITEM_SHEET_R2_WORDS = {
   removeLimitFailed: 'Could not remove the limit. Try again.',
   setDueDate: 'Set the due date',
   eachTime: 'Each time',
+  oncePay: 'One-time pay',
   balance: 'Balance',
   changeName: 'Change name',
   heldDetail: (amount: string) => `${amount} held · choose`,
@@ -4205,6 +4217,17 @@ export const ITEM_KIND_NOUNS = {
   horizon: 'event',
 } as const;
 
+/** A preview that names only the items a form lists folds the rest of a day into these lines. */
+export const EFFECT_FOCUS_WORDS = {
+  others: (count: number) =>
+    count === 1 ? '1 other item' : `${count} other items`,
+  toOtherPays: 'Move to your other pays',
+  getMore: 'Get more',
+  change: 'Some get more, some less',
+  lessShort: 'Come up less short',
+  short: (count: number) => (count === 1 ? 'Comes up short' : 'Come up short'),
+} as const;
+
 export const EFFECT_FOLD_WORDS = {
   removed: (count: number) => `${count} income days go away`,
   added: (count: number) => `${count} income days are added`,
@@ -4519,6 +4542,21 @@ export const MOVED_DAY_WORDS = {
       : `What you changed for ${count} income days has no new date near it, so it stops applying.`,
 } as const;
 
+/** Pay these first's All of it view: the pay's figure in place of a field. */
+export const PAIRING_ALL_WORDS = {
+  rangeTo: 'to',
+  caption: (from: string, kind: 'whole' | 'eachPay' | 'afterRows') =>
+    kind === 'afterRows'
+      ? `Whatever ${from} has left after the rows above`
+      : kind === 'eachPay'
+        ? `Each pay from ${from}`
+        : `All of ${from}`,
+  upTo: (item: string | null) =>
+    item === null
+      ? 'Up to what it still needs.'
+      : `Up to what ${item} still needs.`,
+} as const;
+
 /** "Pay these first" taking a share of the bill it pays. */
 export const PAIRING_BILL_WORDS = {
   mode: 'Of the bill',
@@ -4563,6 +4601,12 @@ export const PAIRING_STOP_WORDS = {
     names.length === 1
       ? `${names[0]} stops paying it first, so that money stays with the pay.`
       : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]} stop paying it first, so that money stays with each pay.`,
+  payStops: (names: readonly string[]) =>
+    names.length <= 3
+      ? names.length === 1
+        ? `${names[0]} stops getting money from it first.`
+        : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]} stop getting money from it first.`
+      : `${names.slice(0, 3).join(', ')} and ${names.length - 3} more stop getting money from it first.`,
 } as const;
 
 // Round 7, package G8: money that arrives different from the plan.
@@ -5425,9 +5469,7 @@ export const CARD_FEE_WORDS = {
 export const SORTING_WORDS = {
   caption: 'Needs a home',
   label: "I'm not sorting yet",
-  helpOn:
-    "New charges stay in Free to Spend and in Spend, and don't wait here. Money in and moves between accounts still ask",
-  helpOff: 'Charges from the bank wait here for a home',
+  help: 'New charges from the bank skip Needs a home. Money in and moves between accounts still ask.',
   saveFailed: 'That did not save. Nothing was changed.',
 } as const;
 

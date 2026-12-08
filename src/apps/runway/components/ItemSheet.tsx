@@ -205,6 +205,7 @@ import {
   selectEnvelopes,
   selectAllCards,
   selectGroups,
+  selectItemNames,
   selectPairedBy,
   selectPayerMemories,
   selectItemLooks,
@@ -490,6 +491,7 @@ function ItemSheet({
       ),
     ].join('\n'),
   );
+  const allItemNames = useAppSelector(selectItemNames);
   const heldCents = useAppSelector(
     (state) => selectBalances(state).assignedByItem[itemId] ?? 0,
   );
@@ -773,6 +775,15 @@ function ItemSheet({
     version.kind === 'source' || version.kind === 'payLine'
       ? (version.payload.pairings ?? [])
       : [];
+
+  const paidFirstNames = [
+    ...new Set(
+      pairings.flatMap(({ targetItemId }) => {
+        const found = allItemNames.find(({ id }) => id === targetItemId);
+        return found ? [found.name] : [];
+      }),
+    ),
+  ];
 
   const goTo = (nextView: View) => {
     setError(null);
@@ -1455,6 +1466,23 @@ function ItemSheet({
         locked={[]}
         initial={pairingsSeed ?? pairings}
         change={{ itemId, kind: version.kind, current: version.payload }}
+        payAmount={version.kind === 'payLine' ? version.payload.amount : null}
+        oncePay={
+          version.kind === 'payLine' &&
+          version.payload.schedule.kind === 'once' &&
+          version.payload.isKeptFree !== true
+            ? {
+                amount: version.payload.amount,
+                onKeepFree: () => {
+                  setPairingsSeed(null);
+                  setIsPausing(false);
+                  setPlanAhead(null);
+                  setOpenStep('use');
+                  setPhase('change');
+                },
+              }
+            : undefined
+        }
         onClose={() => {
           if (pairingsSeed === null) return onClose();
           setPairingsSeed(null);
@@ -1566,6 +1594,10 @@ function ItemSheet({
       : [];
   const canForget =
     itemKind === 'bill' && isTrackingLevel(level) && learnedCount > 0;
+  const onceUse =
+    version.kind === 'payLine' && version.payload.schedule.kind === 'once'
+      ? { isKeptFree: version.payload.isKeptFree === true }
+      : null;
 
   const getOwnHero = (): {
     label: string;
@@ -1575,7 +1607,10 @@ function ItemSheet({
     if (itemKind === 'payLine') {
       const pay = payload as PayLineSealed;
       return {
-        label: 'Each pay',
+        label:
+          pay.schedule.kind === 'once'
+            ? ITEM_SHEET_R2_WORDS.oncePay
+            : 'Each pay',
         figure: formatCents(
           pick(
             effectiveStance(planStance, pay.stanceOverride),
@@ -2104,6 +2139,20 @@ function ItemSheet({
               />
             )}
           </>
+        )}
+        {canChange && onceUse !== null && (
+          <ActionRow
+            isGrouped
+            hasChevron
+            icon={<PiggyBank />}
+            label={FORM_FLOW_WORDS.useLabel}
+            subtitle={
+              onceUse.isKeptFree
+                ? FORM_FLOW_WORDS.useFree
+                : FORM_FLOW_WORDS.usePlan
+            }
+            onClick={() => openChange('use')}
+          />
         )}
         <ActionRow
           isGrouped
@@ -2880,6 +2929,11 @@ function ItemSheet({
             {PAIRING_STOP_WORDS.stops(pairedNames.split('\n'))}
           </InlineNotice>
         )}
+      {(view === 'end' || view === 'archive') && paidFirstNames.length > 0 && (
+        <InlineNotice tone='info'>
+          {PAIRING_STOP_WORDS.payStops(paidFirstNames)}
+        </InlineNotice>
+      )}
       {isReasonOpen && (
         <>
           <SuggestionChips
