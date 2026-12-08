@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 
 import { Button } from '@moondreamsdev/dreamer-ui/components';
 import { useToast } from '@moondreamsdev/dreamer-ui/hooks';
@@ -61,7 +61,6 @@ interface ChecklistScreenProps {
   currentUserId: string;
   pick: ChecklistPick;
   onPickChange: (pick: ChecklistPick) => void;
-  /** A to-do to open on arrival, when another screen sent the person to it. */
   initialItemId?: string | null;
 }
 
@@ -97,6 +96,11 @@ export default function ChecklistScreen({
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isDoneOpen, setIsDoneOpen] = useState(false);
   const [heldIds, setHeldIds] = useState<ReadonlySet<string>>(new Set());
+  const holdTimers = useRef(new Map<string, number>());
+  useEffect(() => {
+    const timers = holdTimers.current;
+    return () => timers.forEach((timer) => window.clearTimeout(timer));
+  }, []);
 
   const sharedItems = useAppSelector((state) =>
     state.waypoint.checklist.tripId === trip.id
@@ -203,15 +207,20 @@ export default function ChecklistScreen({
       }),
     ).unwrap();
 
-  const release = (itemId: string) =>
+  const release = (itemId: string) => {
+    window.clearTimeout(holdTimers.current.get(itemId));
+    holdTimers.current.delete(itemId);
     setHeldIds((current) => new Set([...current].filter((id) => id !== itemId)));
+  };
 
   const handleTick = (item: ChecklistItem, isCompleted: boolean) => {
+    release(item.id);
     if (isCompleted) {
       setHeldIds((current) => new Set(current).add(item.id));
-      window.setTimeout(() => release(item.id), TICK_HOLD_MS);
-    } else {
-      release(item.id);
+      holdTimers.current.set(
+        item.id,
+        window.setTimeout(() => release(item.id), TICK_HOLD_MS),
+      );
     }
     void setDone(item, isCompleted)
       .then(() => {

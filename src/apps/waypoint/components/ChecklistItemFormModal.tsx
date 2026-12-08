@@ -17,6 +17,7 @@ import AddFieldChips, { RemovableField } from '@/components/forms/AddFieldChips'
 import { MultiPillGroup, PillGroup } from '@/components/PillGroup';
 import { fromDateInputValue } from '@/utils/dateInputUtils';
 import { getDayCount, getDayInputValue } from '@/utils/dateRangeUtils';
+import { getErrorMessage } from '@/utils/errorUtils';
 import {
   CHECKLIST_CATEGORIES,
   CHECKLIST_CATEGORY_LABELS,
@@ -28,7 +29,7 @@ import type { ChecklistCategory, ChecklistItem, TripSpace } from '@apps/waypoint
 import DateInput from '@/components/DateInput';
 import { useWaypointOwnEmoji } from '@apps/waypoint/hooks/useWaypointOwnEmoji';
 import { getPillMark, toMark } from '@apps/waypoint/marks';
-import { readPastedList, type PastedLine } from '@apps/waypoint/utils/pasteList';
+import { PASTE_LINE_LIMIT, readPastedList, type PastedList } from '@apps/waypoint/utils/pasteList';
 
 interface ChecklistFormData {
   title: string;
@@ -60,7 +61,6 @@ export interface AddSeveral {
   existingTitles: string[];
   /** Whether this person may take back a shared to-do they just added; a private one always can be. */
   canUndoShared: boolean;
-  /** Resolves to the new to-dos' ids. */
   onAdd: (values: ChecklistSubmitValues[]) => Promise<string[]>;
   onUndo: (ids: string[], isPrivate: boolean) => Promise<void>;
 }
@@ -90,7 +90,6 @@ interface ChecklistItemFormModalProps {
   onDelete?: () => Promise<void> | void;
   onClose: () => void;
   addSeveral?: AddSeveral;
-  /** Shown above the footer, such as a Remind for the person on it. */
   footerExtra?: ReactNode;
 }
 
@@ -166,7 +165,9 @@ export default function ChecklistItemFormModal({
     return assigned.length > 0 ? 'pick' : 'everyone';
   });
   const [keepPrivate, setKeepPrivate] = useState(false);
-  const [pasted, setPasted] = useState<PastedLine[] | null>(null);
+  const [pastedList, setPasted] = useState<PastedList | null>(null);
+  const pasted = pastedList?.lines ?? null;
+  const leftOutCount = pastedList?.leftOutCount ?? 0;
   const [added, setAdded] = useState<{ titles: string[]; ids: string[]; isPrivate: boolean }[]>([]);
   const [isAdding, setIsAdding] = useState(false);
   const newPasted = pasted?.filter((line) => !line.isDuplicate) ?? [];
@@ -205,7 +206,7 @@ export default function ChecklistItemFormModal({
       setAdded((current) => current.slice(0, -1));
       setError(null);
     } catch (undoError) {
-      setError(undoError instanceof Error ? undoError.message : 'Unable to take that back.');
+      setError(getErrorMessage(undoError, 'Unable to take that back.'));
     } finally {
       setIsAdding(false);
     }
@@ -230,10 +231,10 @@ export default function ChecklistItemFormModal({
                     value={props.value as string}
                     onChange={(event) => props.onValueChange(event.target.value)}
                     onPaste={(event) => {
-                      const lines = readPastedList(event.clipboardData.getData('text'), addSeveral.existingTitles);
-                      if (lines !== null) {
+                      const list = readPastedList(event.clipboardData.getData('text'), addSeveral.existingTitles);
+                      if (list !== null) {
                         event.preventDefault();
-                        setPasted(lines);
+                        setPasted(list);
                       }
                     }}
                   />
@@ -268,6 +269,11 @@ export default function ChecklistItemFormModal({
                       </li>
                     ))}
                   </ul>
+                  {leftOutCount > 0 && (
+                    <p className='text-muted-foreground text-sm'>
+                      The first {PASTE_LINE_LIMIT} lines are here; paste the other {leftOutCount} after adding these.
+                    </p>
+                  )}
                   <Button
                     type='button'
                     variant='link'
@@ -426,7 +432,7 @@ export default function ChecklistItemFormModal({
     }
 
     return nextFields;
-  }, [trip, formData.category, formData.dueDate.enabled, audience, keepPrivate, isAudienceAsked, allowPrivate, canShare, item, memberOptions, showNoteField, hasEmoji, addSeveral, pasted, added, isAdding, handleUndo]);
+  }, [trip, formData.category, formData.dueDate.enabled, audience, keepPrivate, isAudienceAsked, allowPrivate, canShare, item, memberOptions, showNoteField, hasEmoji, addSeveral, pasted, leftOutCount, added, isAdding, handleUndo]);
 
   const getAssignedUids = (data: ChecklistFormData) => {
     if (isPrivate) return [];
