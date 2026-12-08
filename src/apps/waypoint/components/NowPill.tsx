@@ -13,7 +13,7 @@ import {
 } from '@/utils/formatUtils';
 import { getDisplayImage } from '@/utils/enrichmentUtils';
 import FallbackImage from '@/components/FallbackImage';
-import { EventDetailLines } from '@apps/waypoint/components/EventCard';
+import { EventDetailLines } from '@apps/waypoint/components/EventDetails';
 import MapNavigationButton from '@apps/waypoint/components/MapNavigationButton';
 import { getEventNavigationLocation } from '@apps/waypoint/utils/navigationLocation';
 import PlaceDetailsDrawer from '@apps/waypoint/components/PlaceDetailsDrawer';

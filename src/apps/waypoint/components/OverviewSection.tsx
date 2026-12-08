@@ -18,7 +18,7 @@ import { formatTimezoneAbbreviation, formatTimezoneLabel } from '@/utils/timezon
 
 import DayWeather from '@apps/waypoint/components/DayWeather';
 import WeatherDetailSheet from '@apps/waypoint/components/WeatherDetailSheet';
-import { EventDetailLines } from '@apps/waypoint/components/EventCard';
+import { EventDetailLines } from '@apps/waypoint/components/EventDetails';
 import { RentalDetailLines } from '@apps/waypoint/components/RentalCard';
 import { StayDetailLines } from '@apps/waypoint/components/StayCard';
 import LocationLink from '@apps/waypoint/components/LocationLink';

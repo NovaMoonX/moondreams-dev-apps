@@ -12,6 +12,8 @@ interface TripBottomNavProps {
   /** '' is the Overview screen; anything else is a section tab value. */
   value: string;
   showProgress: boolean;
+  /** The viewer's open to-dos past their due time before an event; 0 draws no badge. */
+  overdueCount: number;
   onChange: (value: string) => void;
 }
 
@@ -22,7 +24,7 @@ const NAV_ITEMS: { value: string; label: string; icon: ReactNode; matches: strin
   { value: 'expenses', label: 'Expenses', icon: <Wallet className='h-5 w-5' />, matches: ['expenses'] },
 ];
 
-function TripBottomNav({ trip, now, value, showProgress, onChange }: TripBottomNavProps) {
+function TripBottomNav({ trip, now, value, showProgress, overdueCount, onChange }: TripBottomNavProps) {
   return (
     <nav
       aria-label='Trip sections'
@@ -32,13 +34,14 @@ function TripBottomNav({ trip, now, value, showProgress, onChange }: TripBottomN
       <ul className='mx-auto grid max-w-4xl grid-cols-3'>
         {NAV_ITEMS.map((item) => {
           const isSelected = item.matches.includes(value);
+          const hasBadge = item.value === '' && overdueCount > 0;
 
           return (
             <li key={item.label}>
               <Button
                 type='button'
                 variant='tertiary'
-                aria-label={item.label}
+                aria-label={hasBadge ? `${item.label}, ${overdueCount} overdue` : item.label}
                 aria-current={isSelected ? 'page' : undefined}
                 onClick={() => onChange(item.value)}
                 className={join(
@@ -46,7 +49,17 @@ function TripBottomNav({ trip, now, value, showProgress, onChange }: TripBottomN
                   isSelected ? 'text-primary!' : 'text-muted-foreground!',
                 )}
               >
-                {item.icon}
+                {hasBadge ? (
+                  <span className='relative'>
+                    {item.icon}
+                    <span
+                      aria-hidden='true'
+                      className='bg-amber-800 dark:bg-warning ring-background absolute -top-0.5 -right-0.5 size-2 rounded-full ring-2'
+                    />
+                  </span>
+                ) : (
+                  item.icon
+                )}
                 {item.label}
               </Button>
             </li>
