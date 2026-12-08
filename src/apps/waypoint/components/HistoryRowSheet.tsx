@@ -5,6 +5,7 @@ import { useToast } from '@moondreamsdev/dreamer-ui/hooks';
 
 import DebugDetails from '@/components/DebugDetails';
 import DetailSheet from '@/components/DetailSheet';
+import InlineNotice from '@/components/InlineNotice';
 import { UNDO_WINDOW_MS } from '@/lib/undo';
 import { useAppDispatch, useAppSelector } from '@/store';
 import { formatDateTime, formatTime } from '@/utils/formatUtils';
@@ -44,8 +45,14 @@ interface UndoView {
   /** Why it can or can't be undone, or what else it takes back. */
   line: string | null;
   label: string | null;
+  /** The label for the narrowest phones, where the full one would wrap. */
+  shortLabel?: string;
   plan: UndoPlan | null;
   batchKind: 'UNDO' | 'REDO';
+  /** The line says why it can't be undone, so it is drawn as a notice. */
+  isRefusal: boolean;
+  /** The effects say something the rows above don't: a single item, a reach past the row, a removal. */
+  showsEffects: boolean;
 }
 
 const asRow = (entry: TripHistoryEntry): HistoryRow => ({
@@ -61,6 +68,8 @@ const asRow = (entry: TripHistoryEntry): HistoryRow => ({
 
 const plural = (count: number, one: string, many: string) => (count === 1 ? one : many);
 
+const hasRemoval = (plan: UndoPlan) => plan.items.some((item) => item.write === 'REMOVE');
+
 const getUndoView = (
   row: HistoryRow,
   entries: TripHistoryEntry[],
@@ -68,10 +77,17 @@ const getUndoView = (
   trip: TripSpace,
   nameOf: (uid: string) => string,
 ): UndoView => {
-  const none = (line: string | null): UndoView => ({ line, label: null, plan: null, batchKind: 'UNDO' });
+  const none = (line: string | null, isRefusal = true): UndoView => ({
+    line,
+    label: null,
+    plan: null,
+    batchKind: 'UNDO',
+    isRefusal,
+    showsEffects: false,
+  });
   if (row.batchKind === 'UNDO') {
     if (row.putBack !== null) {
-      return none(`Put back by ${nameOf(row.putBack.by)} at ${formatTime(row.putBack.at)}.`);
+      return none(`Put back by ${nameOf(row.putBack.by)} at ${formatTime(row.putBack.at)}.`, false);
     }
     const status = canPutBack(row, entries, current);
     if (status.kind === 'gone') return none(`${status.title} was deleted since, so this can't be put back.`);
@@ -79,8 +95,8 @@ const getUndoView = (
       return none(`Changed since by ${nameOf(status.by)} at ${formatTime(status.at)}, so this can't be put back.`);
     }
     return status.plan.items.length === 0
-      ? none('Everything here already reads as it did before the undo.')
-      : { line: null, label: 'Put it back', plan: status.plan, batchKind: 'REDO' };
+      ? none('Everything here already reads as it did before the undo.', false)
+      : { line: null, label: 'Put it back', plan: status.plan, batchKind: 'REDO', isRefusal: false, showsEffects: true };
   }
   const status = canUndo(row, entries, current);
   if (status.kind === 'notHere') {
@@ -98,7 +114,7 @@ const getUndoView = (
     );
   }
   if (status.kind === 'blockedByDelete') return none(`${status.title} was deleted since, so this can't be undone.`);
-  if (status.kind === 'already') return none('Everything here already reads as it did before this change.');
+  if (status.kind === 'already') return none('Everything here already reads as it did before this change.', false);
   if (status.kind === 'partial') {
     const [first, ...rest] = status.changedTitles;
     const changedCount = status.changedTitles.length;
@@ -107,8 +123,11 @@ const getUndoView = (
     return {
       line: `${changed} changed since, so ${plural(changedCount, 'it stays', 'they stay')} as ${plural(changedCount, 'it is', 'they are')}.`,
       label: `Undo the ${count} that ${plural(count, "hasn't", "haven't")} changed`,
+      shortLabel: `Undo the ${count} unchanged`,
       plan: status.plan,
       batchKind: 'UNDO',
+      isRefusal: false,
+      showsEffects: hasRemoval(status.plan),
     };
   }
   if (status.kind === 'stacked') {
@@ -127,10 +146,19 @@ const getUndoView = (
       label: later.length === 1 ? 'Undo both' : `Undo all ${later.length + 1}`,
       plan: status.plan,
       batchKind: 'UNDO',
+      isRefusal: false,
+      showsEffects: true,
     };
   }
   const count = status.plan.items.length;
-  return { line: null, label: count === 1 ? 'Undo this change' : `Undo these ${count}`, plan: status.plan, batchKind: 'UNDO' };
+  return {
+    line: null,
+    label: count === 1 ? 'Undo this change' : `Undo these ${count}`,
+    plan: status.plan,
+    batchKind: 'UNDO',
+    isRefusal: false,
+    showsEffects: count === 1 || hasRemoval(status.plan),
+  };
 };
 
 const describeEffect = (item: UndoItemPlan, trip: TripSpace) => {
@@ -248,6 +276,7 @@ function HistoryRowSheet({ row, trip, entries, currentUserId, nameOf, onClose }:
       ? `${view.line === null ? '' : `${view.line} `}Ask a trip Admin to ${isPutBack ? 'put it back' : 'undo it'}.`
       : view.line;
   const hasAction = plan !== null && canWrite && view.label !== null;
+  const isNotice = view.isRefusal || (plan !== null && !canWrite);
 
   return (
     <DetailSheet
@@ -257,9 +286,12 @@ function HistoryRowSheet({ row, trip, entries, currentUserId, nameOf, onClose }:
       footer={
         footerLine !== null || hasAction ? (
           <div className='space-y-2'>
-            {footerLine !== null && (
-              <p className='text-muted-foreground text-sm [overflow-wrap:anywhere]'>{footerLine}</p>
-            )}
+            {footerLine !== null &&
+              (isNotice ? (
+                <InlineNotice tone='info'>{footerLine}</InlineNotice>
+              ) : (
+                <p className='text-muted-foreground text-sm [overflow-wrap:anywhere]'>{footerLine}</p>
+              ))}
             {hasAction && (
               <Button
                 type='button'
@@ -269,10 +301,19 @@ function HistoryRowSheet({ row, trip, entries, currentUserId, nameOf, onClose }:
                 disabled={isWorking}
                 onClick={() => void handleUndo(plan)}
               >
-                {isWorking ? 'Working…' : view.label}
+                {isWorking ? (
+                  'Working…'
+                ) : view.shortLabel ? (
+                  <span>
+                    <span className='max-[359px]:hidden'>{view.label}</span>
+                    <span className='min-[360px]:hidden'>{view.shortLabel}</span>
+                  </span>
+                ) : (
+                  view.label
+                )}
               </Button>
             )}
-            {hasAction && effectsLine !== '' && (
+            {hasAction && view.showsEffects && effectsLine !== '' && (
               <p className='text-muted-foreground text-sm [overflow-wrap:anywhere]'>{effectsLine}.</p>
             )}
             {failure !== null && (
