@@ -17,7 +17,15 @@ import {
   isExpenseCounted,
 } from '@apps/waypoint/utils/expenseCloseOut';
 import { canChangeExpense, isTripAdmin } from '@apps/waypoint/utils/roleGuards';
-import { compareByDue } from '@apps/waypoint/utils/checklistDue';
+import {
+  compareByDue,
+  createDueComparator,
+  getEventDueLine,
+} from '@apps/waypoint/utils/checklistDue';
+import {
+  selectOpenDueBeforeEvent,
+  type DueBeforeEventRow,
+} from '@apps/waypoint/store/dueBeforeEventSelectors';
 import {
   computePairSettlements,
   isPairSettled,
@@ -31,8 +39,10 @@ const NONE: never[] = [];
 export interface ToDoRow {
   item: ChecklistItem;
   isPrivate: boolean;
-  /** The event it is due before, when linked to one. */
+  /** The event it is linked to, when it is. */
   eventTitle: string | null;
+  /** "Before ATV tour · Sat 7:45 AM" for a to-do due before an event, or "Event removed · Due Sat"; `null` for a day to-do. */
+  eventLine: { label: string; isUrgent: boolean } | null;
 }
 
 export interface PayRow {
@@ -55,8 +65,8 @@ export interface CloseOutAsk {
 export interface NeedsYou {
   isLoaded: boolean;
   announcements: Announcement[];
-  /** To-dos due before an event, soonest event first. Empty until that row exists. */
-  dueBeforeEvent: ToDoRow[];
+  /** To-dos due before an event in the next week, soonest event first. */
+  dueBeforeEvent: DueBeforeEventRow[];
   todos: ToDoRow[];
   packing: ToDoRow[];
   pay: PayRow[];
@@ -191,8 +201,6 @@ const selectCloseOutFor = createSelector(
   },
 );
 
-const compareDue = (a: ToDoRow, b: ToDoRow) => compareByDue(a.item, b.item);
-
 /** The viewer's open to-dos: private ones, ones picked for them, and Anyone's. */
 const selectOpenToDosFor = createSelector(
   [
@@ -205,17 +213,24 @@ const selectOpenToDosFor = createSelector(
         ? state.waypoint.personalChecklist.items
         : NONE,
     selectTimelineEvents,
+    (state: RootState, _uid: string, tripId: string) =>
+      selectTripById(tripId)(state),
     (_state: RootState, uid: string) => uid,
+    (_state: RootState, _uid: string, _tripId: string, now: number) => now,
   ],
-  (shared, personal, events, uid): ToDoRow[] => {
-    const titles = new Map(events.map((event) => [event.id, event.title]));
+  (shared, personal, events, trip, uid, now): ToDoRow[] => {
+    const eventsById = new Map(events.map((event) => [event.id, event]));
+    const compare =
+      trip === null ? compareByDue : createDueComparator(trip, eventsById, now);
     const toRow = (item: ChecklistItem, isPrivate: boolean): ToDoRow => ({
       item,
       isPrivate,
       eventTitle:
         item.linkedTo?.kind === 'EVENT'
-          ? (titles.get(item.linkedTo.id) ?? null)
+          ? (eventsById.get(item.linkedTo.id)?.title ?? null)
           : null,
+      eventLine:
+        trip === null ? null : getEventDueLine(item, eventsById, trip, now),
     });
     return [
       ...(shared as ChecklistItem[])
@@ -228,7 +243,7 @@ const selectOpenToDosFor = createSelector(
       ...(personal as ChecklistItem[]).map((item) => toRow(item, true)),
     ]
       .filter(({ item }) => !item.isCompleted)
-      .sort(compareDue);
+      .sort((a, b) => compare(a.item, b.item));
   },
 );
 
@@ -266,10 +281,20 @@ export const selectNeedsYou = createSelector(
     selectIsLoadedFor,
     selectAnnouncementsFor,
     selectOpenToDosFor,
+    selectOpenDueBeforeEvent,
     selectMoneyFor,
     selectCloseOutFor,
   ],
-  (isLoaded, announcements, openToDos, money, closeOut): NeedsYou => {
+  (
+    isLoaded,
+    announcements,
+    openToDos,
+    dueBeforeEvent,
+    money,
+    closeOut,
+  ): NeedsYou => {
+    const leading = new Set(dueBeforeEvent.map(({ item }) => item.id));
+    const rest = openToDos.filter(({ item }) => !leading.has(item.id));
     const isPacking = ({ item }: ToDoRow) =>
       item.category === 'PACKING' && item.linkedTo === null;
     return {
@@ -277,9 +302,9 @@ export const selectNeedsYou = createSelector(
       announcements: [...announcements].sort(
         (a, b) => b.createdAt - a.createdAt,
       ),
-      dueBeforeEvent: [],
-      todos: openToDos.filter((row) => !isPacking(row)),
-      packing: openToDos.filter(isPacking),
+      dueBeforeEvent,
+      todos: rest.filter((row) => !isPacking(row)),
+      packing: rest.filter(isPacking),
       pay: money.pay,
       owedToYou: money.owedToYou,
       closeOut,

@@ -52,6 +52,7 @@ import {
 import {
   getChecklistSummary,
   getDueInfo,
+  getEventDueLine,
   getShortName,
   getWhoLabel,
 } from '@apps/waypoint/utils/checklistDue';
@@ -116,6 +117,10 @@ export default function ChecklistSection({
   const events = useAppSelector(selectTimelineEvents);
   const eventTitles = useMemo(
     () => new Map(events.map((event) => [event.id, event.title])),
+    [events],
+  );
+  const eventsById = useMemo(
+    () => new Map(events.map((event) => [event.id, event])),
     [events],
   );
   const getLinkedTitle = (item: ChecklistItem) =>
@@ -401,6 +406,7 @@ export default function ChecklistSection({
                     item.completeByDayIndex,
                     now,
                   );
+                  const eventLine = getEventDueLine(item, eventsById, trip, now);
                   const doneBy = item.markedCompletedByUid;
                   const status = item.isCompleted
                     ? doneBy === null
@@ -413,7 +419,7 @@ export default function ChecklistSection({
                           isPrivateItem(item),
                           getName,
                         ),
-                        due?.label,
+                        eventLine?.label ?? due?.label,
                       ]
                         .filter(Boolean)
                         .join(' · ');

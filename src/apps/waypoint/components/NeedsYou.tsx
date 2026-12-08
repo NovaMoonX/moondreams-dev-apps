@@ -107,6 +107,8 @@ interface NeedsYouProps {
   onAddIdea: () => void;
 }
 
+type TickableRow = Pick<ToDoRow, 'item' | 'isPrivate'>;
+
 interface NeedsYouRowProps {
   icon?: LucideIcon;
   checkbox?: ReactNode;
@@ -219,10 +221,10 @@ function NeedsYou({
   const firstNameOf = (uid: string, fallback?: string) =>
     getMemberFirstName(memberMap[uid]?.displayName, fallback);
   const canEditExisting = canEditExistingItem(trip, currentUserId);
-  const mayToggle = ({ item, isPrivate }: ToDoRow) =>
+  const mayToggle = ({ item, isPrivate }: TickableRow) =>
     isPrivate || canEditExisting || item.assignedToUids.includes(currentUserId);
 
-  const setDone = (row: ToDoRow, isCompleted: boolean) =>
+  const setDone = (row: TickableRow, isCompleted: boolean) =>
     dispatch(
       toggleChecklistItem({
         tripId: trip.id,
@@ -233,7 +235,7 @@ function NeedsYou({
       }),
     ).unwrap();
 
-  const handleTick = (row: ToDoRow, isCompleted: boolean) => {
+  const handleTick = (row: TickableRow, isCompleted: boolean) => {
     void setDone(row, isCompleted)
       .then(() => {
         if (!isCompleted) {
@@ -272,9 +274,10 @@ function NeedsYou({
     );
     const due = getDueInfo(trip.startDate, row.item.completeByDayIndex, now);
     const when =
-      row.eventTitle !== null
+      row.eventLine?.label ??
+      (row.eventTitle !== null
         ? `Before ${row.eventTitle}`
-        : (due?.label ?? null);
+        : (due?.label ?? null));
     return (
       <>
         {who}
@@ -283,8 +286,9 @@ function NeedsYou({
             {' · '}
             <span
               className={join(
-                row.eventTitle === null &&
-                  due?.isOverdue &&
+                (row.eventLine
+                  ? row.eventLine.isUrgent
+                  : row.eventTitle === null && due?.isOverdue) &&
                   'dark:text-warning text-amber-800',
               )}
             >
@@ -332,6 +336,29 @@ function NeedsYou({
         title={announcement.title}
         meta={announcement.body.split('\n')[0]}
         onOpen={fromSheet(() => setOpenAnnouncementId(announcement.id))}
+      />
+    )),
+    ...data.dueBeforeEvent.map((row) => (
+      <NeedsYouRow
+        key={`due-before-event-${row.item.id}`}
+        checkbox={
+          <AppCheckbox
+            checked={false}
+            disabled={!mayToggle(row)}
+            aria-label={`Mark ${row.item.title} done`}
+            onCheckedChange={(checked) => handleTick(row, checked)}
+          />
+        }
+        title={row.item.title}
+        meta={
+          <span
+            className={join(row.isUrgent && 'dark:text-warning text-amber-800')}
+          >
+            {row.eventDue.label}
+          </span>
+        }
+        hasChevron={false}
+        onOpen={fromSheet(() => onOpenToDo(row.item.id))}
       />
     )),
     ...(missingLeg === null || travelRow === null || welcome?.isTravelOpen

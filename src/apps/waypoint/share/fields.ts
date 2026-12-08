@@ -476,6 +476,8 @@ const CHECKLIST_ITEM_FIELDS = {
   markedCompletedByUid: 'notUseful',
   markedCompletedAt: 'notUseful',
   linkedTo: 'notUseful',
+  dueRule: 'shared',
+  eventRemovedAt: 'notUseful',
   createdBy: 'notUseful',
   createdAt: 'notUseful',
   lastEditedAt: 'shared',
