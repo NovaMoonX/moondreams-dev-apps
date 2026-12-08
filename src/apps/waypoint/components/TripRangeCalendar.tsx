@@ -11,7 +11,8 @@ import {
 
 // The calendar's own selection is cleared: the cells draw the range the caller holds, so a preset range shows and survives a remount.
 const RANGE_STYLES = {
-  containerClassName: 'h-auto!',
+  containerClassName: 'h-auto! w-full! border-0! bg-transparent!',
+  headerClassName: 'border-border px-1',
   cellClassName: 'p-0 hover:bg-transparent focus:bg-transparent',
   selectedCellClassName: 'bg-transparent! text-foreground!',
   rangeCellClassName: 'bg-transparent!',
@@ -47,7 +48,7 @@ function TripRangeCalendar({
       <Calendar
         mode='range'
         size='auto'
-        className='mx-auto w-full max-w-sm'
+        className='w-full'
         initialDate={toCellDate(range.startKey || getCellDayKey(new Date()))}
         customStyles={RANGE_STYLES}
         onRangeSelect={({ start, end }) =>
@@ -70,10 +71,12 @@ function TripRangeCalendar({
           return (
             <span
               className={join(
-                'flex h-9 w-full items-center justify-center rounded-md',
-                isInRange && !isEnd && 'bg-primary/15',
+                'relative flex h-9 w-full items-center justify-center rounded-md',
+                isInRange && !isEnd && 'bg-primary/15 dark:bg-primary/30',
                 isEnd && 'bg-primary text-primary-foreground font-semibold',
                 isToday && !isEnd && 'font-semibold',
+                isToday &&
+                  'after:absolute after:bottom-1 after:size-1 after:rounded-full after:bg-current',
               )}
             >
               {date.getDate()}

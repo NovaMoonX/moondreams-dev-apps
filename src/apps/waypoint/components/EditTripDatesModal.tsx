@@ -8,6 +8,7 @@ import { CalendarClock, MoveRight, Pin } from 'lucide-react';
 import AppToggle from '@/components/AppToggle';
 import FormSheet from '@/components/FormSheet';
 import TimezoneSelect from '@/components/forms/TimezoneSelect';
+import InlineNotice from '@/components/InlineNotice';
 import HelpTip from '@/components/HelpTip';
 import ModalFooterActions from '@/components/ModalFooterActions';
 import { useAppSelector } from '@/store';
@@ -100,24 +101,23 @@ function TentativeRow({
   };
 
   return (
-    <div className='border-border flex min-h-16 items-center gap-3 rounded-2xl border px-4 py-3'>
+    <label className='border-border flex min-h-16 cursor-pointer items-center gap-3 rounded-2xl border px-4 py-3'>
       <CalendarClock
         className='text-muted-foreground size-5 shrink-0'
         aria-hidden='true'
       />
       <div className='min-w-0 flex-1'>
         <p className='font-medium'>These dates might change</p>
-        <p className='text-muted-foreground text-sm'>
-          Shows as &ldquo;{sample} · dates not final&rdquo;
+        <p className='text-muted-foreground truncate text-sm'>
+          {sample} · dates not final
         </p>
       </div>
       <AppToggle
         checked={isTentative}
         disabled={savingValue !== null}
-        aria-label='These dates might change'
         onCheckedChange={(next) => void flip(next)}
       />
-    </div>
+    </label>
   );
 }
 
@@ -300,6 +300,15 @@ function EditTripDatesModal({
     <FormSheet isOpen={isOpen} onClose={onClose} title='Trip dates'>
       <div className='space-y-5'>
         <TripRangeCalendar range={range} onChange={setRange} />
+        <div className='flex flex-wrap items-center gap-2'>
+          <span className='text-muted-foreground text-sm'>Time zone</span>
+          <TimezoneSelect
+            pill
+            value={timezone}
+            onChange={setTimezone}
+            disabled={isSubmitting}
+          />
+        </div>
         {onSetTentative && (
           <TentativeRow
             trip={trip}
@@ -331,20 +340,12 @@ function EditTripDatesModal({
             </div>
           )}
         {outOfRangeCount > 0 && (
-          <p className='text-warning text-sm'>
-            {outOfRangeCount === 1
-              ? '1 item falls'
-              : `${outOfRangeCount} items fall`}{' '}
-            more than {MAX_DAYS_OUTSIDE_TRIP} days outside the new dates and
-            will show under Outside trip dates.
-          </p>
+          <InlineNotice tone='warning'>
+            {outOfRangeCount === 1 ? '1 plan' : `${outOfRangeCount} plans`} will
+            sit over {MAX_DAYS_OUTSIDE_TRIP} days outside the trip, under
+            Outside trip dates.
+          </InlineNotice>
         )}
-        <TimezoneSelect
-          pill
-          value={timezone}
-          onChange={setTimezone}
-          disabled={isSubmitting}
-        />
         {error && <p className='text-destructive text-sm'>{error}</p>}
         <ModalFooterActions
           cancelAction={
