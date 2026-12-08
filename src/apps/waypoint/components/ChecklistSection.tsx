@@ -9,6 +9,7 @@ import { useToast } from '@moondreamsdev/dreamer-ui/hooks';
 import { join } from '@moondreamsdev/dreamer-ui/utils';
 
 import Drawer from '@/components/Drawer';
+import { useIsGateOpen } from '@/hooks/useFeatureGates';
 import { useMediaQuery } from '@/hooks/useMediaQuery';
 import { useNow } from '@/hooks/useNow';
 import { useUserInfo } from '@/hooks/useUserInfo';
@@ -16,6 +17,7 @@ import { useAppDispatch, useAppSelector } from '@/store';
 import {
   getBucketLabel,
   getDayCount,
+  getLocalDayIndex,
   groupByIndexBucket,
 } from '@/utils/dateRangeUtils';
 import { getErrorMessage } from '@/utils/errorUtils';
@@ -57,7 +59,9 @@ import {
   canEditExistingItem,
   hasTripRole,
 } from '@apps/waypoint/utils/roleGuards';
+import RemindButton from '@apps/waypoint/components/RemindButton';
 import WaypointMark from '@apps/waypoint/components/WaypointMark';
+import { WAITING_WINDOW_DAYS } from '@apps/waypoint/store/waitingOnSelectors';
 import { useWaypointOwnEmoji } from '@apps/waypoint/hooks/useWaypointOwnEmoji';
 import { getPillMark, toMark } from '@apps/waypoint/marks';
 
@@ -302,6 +306,27 @@ export default function ChecklistSection({
   );
 
   const detailItem = items.find((item) => item.id === detailItemId) ?? null;
+  const isEasierPlanning = useIsGateOpen('waypoint', 'easier-planning');
+  const remindUid =
+    isEasierPlanning &&
+    detailItem !== null &&
+    !isPrivateItem(detailItem) &&
+    detailItem.createdBy === currentUserId &&
+    !detailItem.isCompleted &&
+    detailItem.assignedToUids.length === 1 &&
+    detailItem.assignedToUids[0] !== currentUserId &&
+    trip.members[detailItem.assignedToUids[0]] !== undefined &&
+    detailItem.completeByDayIndex !== null &&
+    detailItem.completeByDayIndex - getLocalDayIndex(trip.startDate, now) <=
+      WAITING_WINDOW_DAYS
+      ? detailItem.assignedToUids[0]
+      : null;
+  const remindFullName =
+    (remindUid !== null && members[remindUid]?.displayName?.trim()) || '';
+  const remindName =
+    remindFullName === '' || remindFullName.includes('@')
+      ? 'Trip member'
+      : remindFullName.split(/\s+/)[0];
 
   return (
     <section className='space-y-4 pt-4'>
@@ -542,6 +567,16 @@ export default function ChecklistSection({
         showCloseButton
         footer={
           <div className='flex flex-col gap-2'>
+            {remindUid !== null && detailItem && (
+              <RemindButton
+                trip={trip}
+                currentUserId={currentUserId}
+                targetUid={remindUid}
+                firstName={remindName}
+                from='TODO'
+                itemId={detailItem.id}
+              />
+            )}
             <Button
               type='button'
               size='lg'

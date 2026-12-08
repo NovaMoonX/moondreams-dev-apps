@@ -11,6 +11,13 @@ import {
   getWrapUpPush,
 } from '../../functions/src/apps/waypoint/tripPushes.ts';
 import {
+  formatRemindAmount,
+  getMissingLegs,
+  getRemindPush,
+  toShortName,
+  getWaitingTodos,
+} from '../../functions/src/apps/waypoint/remindPush.ts';
+import {
   getCloseOutLines,
   getCloseOutWindowStart,
   getMorningDay,
@@ -153,6 +160,40 @@ assert.deepEqual(getMorningPush({ dueTitles: [], openCount: 0 }, 'Lisbon', null,
 assert.equal(
   getMorningPush({ dueTitles: ['Pack'], openCount: 1 }, 'Lisbon', null, 'Closed 2 expected expenses from yesterday: enter what they cost').body,
   'Pack. Closed 2 expected expenses from yesterday: enter what they cost.',
+);
+
+// Remind: the first thing waiting, then how many more; from Dues, what is owed in the trip's currency.
+const remind = { senderName: 'Alex R.', tripTitle: 'Phoenix', owedCents: 0, currency: null };
+assert.equal(
+  getRemindPush({ ...remind, from: 'PEOPLE', things: [{ kind: 'HOME', title: '' }, { kind: 'TODO', title: 'Send ID' }] }).body,
+  'Alex R. is waiting on your trip home and 1 more thing for Phoenix',
+);
+assert.equal(
+  getRemindPush({ ...remind, from: 'TODO', things: [{ kind: 'TODO', title: 'Send ID' }, { kind: 'THERE', title: '' }, { kind: 'HOME', title: '' }] }).body,
+  'Alex R. is waiting on Send ID and 2 more things for Phoenix',
+);
+assert.equal(toShortName('Alex Rivera'), 'Alex R.');
+assert.equal(toShortName('Priya'), 'Priya');
+assert.equal(toShortName('  Mary  Jo van dyke '), 'Mary D.');
+assert.equal(getRemindPush({ ...remind, from: 'DUES', things: [], owedCents: 4200 }).body, 'Alex R. is waiting on $42 for Phoenix');
+assert.equal(formatRemindAmount(4250, 'USD'), '$42.50');
+assert.equal(formatRemindAmount(4200, 'not-a-currency'), '$42', 'an unknown currency reads as dollars');
+
+// What is waiting: legs only before or during the trip and only for people who may add travel; to-dos picked for them, due within a week.
+const relative = { ...trip, timeModel: 'RELATIVE', members: { a: { role: 'ADMIN' }, e: { role: 'EDITOR' }, v: { role: 'COMMENTER' } } };
+const early = Date.UTC(2026, 9, 10, 12);
+assert.deepEqual(getMissingLegs(relative, [], 'e', early), ['THERE', 'HOME']);
+assert.deepEqual(getMissingLegs(relative, [], 'v', early), [], 'a commenter adds no travel');
+assert.deepEqual(getMissingLegs({ ...relative, timeModel: 'ABSOLUTE' }, [], 'e', early), []);
+const flight = (dayIndex: number, ids: string[]) => ({ eventType: 'TRAVEL', dayIndex, endDayIndex: dayIndex, attendeeTargetType: 'SPECIFIC_MEMBERS', assignedMemberIds: ids });
+assert.deepEqual(getMissingLegs(relative, [flight(0, ['e'])], 'e', early), ['HOME']);
+assert.deepEqual(getMissingLegs(relative, [flight(0, ['e']), flight(2, ['e'])], 'e', early), []);
+assert.deepEqual(getMissingLegs(relative, [flight(0, ['a'])], 'e', early), ['THERE', 'HOME'], 'another person’s flight is not theirs');
+assert.deepEqual(getMissingLegs(relative, [], 'e', START + 5 * DAY), [], 'a finished trip asks nothing');
+const todo = (id: string, due: number | null, who: string[], isCompleted = false) => ({ id, data: { title: id, completeByDayIndex: due, assignedToUids: who, isCompleted } });
+assert.deepEqual(
+  getWaitingTodos([todo('late', -9, ['e']), todo('soon', -5, ['e']), todo('far', 0, ['e']), todo('done', -5, ['e'], true), todo('anyone', -5, []), todo('theirs', -5, ['a']), todo('open', null, ['e'])], 'e', -10).map((one) => one.id),
+  ['late', 'soon'],
 );
 
 console.log('waypointPushes: ok');

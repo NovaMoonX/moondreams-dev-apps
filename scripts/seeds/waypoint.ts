@@ -1001,6 +1001,31 @@ export async function seedWaypoint(context: SeedContext): Promise<SeedResult> {
     lastEditedAt: context.now,
   });
 
+  // Two to-dos for Taylor, who has no travel on the timeline, due within a week of today (the trip is ten days out): alex's Waiting on shows "Taylor has things left".
+  await Promise.all(
+    [
+      { id: 'seed-waypoint-taylor-license', title: 'Send me a photo of your ID for the rental', dueDay: -7 },
+      { id: 'seed-waypoint-taylor-playlist', title: 'Add songs to the road trip playlist', dueDay: -5 },
+    ].map(({ id, title, dueDay }) =>
+      checklistCollection.doc(id).set({
+        id,
+        tripId: TRIP_ID,
+        title,
+        category: 'BOOKINGS',
+        customCategoryLabel: null,
+        note: null,
+        completeByDayIndex: dueDay,
+        assignedToUids: [taylor.uid],
+        isCompleted: false,
+        markedCompletedByUid: null,
+        markedCompletedAt: null,
+        createdBy: alex.uid,
+        createdAt: joinedAt,
+        lastEditedAt: context.now,
+      }),
+    ),
+  );
+
   // A to-do linked to an activity, so the hike's card shows "1 to do"; the other items above stay legacy-shaped (no `linkedTo`).
   await checklistCollection.doc('book-hike-parking').set({
     id: 'book-hike-parking',
