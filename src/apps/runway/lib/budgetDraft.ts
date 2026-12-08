@@ -124,6 +124,7 @@ export function toIncomeValue(
     amount: toRange(item.amountCents, null),
     stanceOverride: null,
     accountId: null,
+    isKeptFree: null,
     schedule,
     ending: { onDate: null, afterCount: null },
     startDate: anchor ?? today,
