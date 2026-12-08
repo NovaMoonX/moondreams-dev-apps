@@ -98,7 +98,7 @@ function MoneyRoutesScreen({ onClose }: MoneyRoutesScreenProps) {
     }
     return (
       <>
-        <p className='min-h-5 text-sm' role='status' aria-live='polite'>
+        <p className='min-h-10 text-sm' role='status' aria-live='polite'>
           {picked === null
             ? ROUTE_WORDS.tapFirst
             : ROUTE_WORDS.tapNext(nameOf(picked))}
@@ -165,12 +165,14 @@ function MoneyRoutesScreen({ onClose }: MoneyRoutesScreenProps) {
   return (
     <Subview title={ROUTE_WORDS.title} onClose={onClose}>
       <div className='space-y-4'>
-        <div className='space-y-1'>
-          <p className='text-lg font-medium'>{ROUTE_WORDS.lead}</p>
-          <p className='text-muted-foreground text-sm'>
-            {ROUTE_WORDS.subtitle}
-          </p>
-        </div>
+        {isLoaded && accounts.length >= 2 && (
+          <div className='space-y-1'>
+            <p className='text-lg font-medium'>{ROUTE_WORDS.lead}</p>
+            <p className='text-muted-foreground text-sm'>
+              {ROUTE_WORDS.subtitle}
+            </p>
+          </div>
+        )}
         {getBody()}
         {removingRoute !== null && (
           <FormSheet
@@ -204,6 +206,7 @@ function MoneyRoutesScreen({ onClose }: MoneyRoutesScreenProps) {
               name: nameOf(account.id),
             }))}
             routes={routes}
+            initialFrom={picked ?? ''}
             onClose={() => setIsAdding(false)}
             onAdd={(from, to) => {
               setIsAdding(false);
@@ -236,6 +239,7 @@ function MoneyRoutesScreen({ onClose }: MoneyRoutesScreenProps) {
 interface AddRouteSheetProps {
   accounts: readonly { id: string; name: string }[];
   routes: readonly MoneyRoute[];
+  initialFrom: string;
   onClose: () => void;
   onAdd: (fromAccountId: string, toAccountId: string) => void;
 }
@@ -244,10 +248,11 @@ interface AddRouteSheetProps {
 function AddRouteSheet({
   accounts,
   routes,
+  initialFrom,
   onClose,
   onAdd,
 }: AddRouteSheetProps) {
-  const [from, setFrom] = useState('');
+  const [from, setFrom] = useState(initialFrom);
   const [to, setTo] = useState('');
   const options = accounts.map((account) => ({
     value: account.id,

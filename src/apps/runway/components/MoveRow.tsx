@@ -18,6 +18,7 @@ import AccountSheets, {
 import ItemRow from '@apps/runway/components/ItemRow';
 import { MaskedText } from '@apps/runway/components/MaskedText';
 import { ACCOUNT_MOVE_WORDS } from '@apps/runway/constants';
+import { useMaskedText } from '@apps/runway/hooks/useMaskedText';
 import { hasBankBalance } from '@apps/runway/engine/accounts';
 import type { AccountMove } from '@apps/runway/engine/moves';
 import type { OpenAccount } from '@apps/runway/types';
@@ -50,7 +51,8 @@ function MoveRow({
 }: MoveRowProps) {
   const [isOpen, setIsOpen] = useState(false);
   const [account, setAccount] = useState<OpenedAccount | null>(null);
-  const title = describeHopTitle(view);
+  const mask = useMaskedText();
+  const title = mask(describeHopTitle(view));
   const forText = describeHopFor(view);
   const to = view.toName;
   const target = accounts.find((entry) => entry.id === toAccountId);
@@ -68,6 +70,7 @@ function MoveRow({
           name={title}
           detail={forText}
           ariaLabel={`${title}. ${forText}. ${view.code}`}
+          hiddenAriaLabel={`${title}. ${mask(forText)}. ${view.code}`}
           tick={{ checked: isDone, onChange: onDone }}
           onOpen={() => setIsOpen(true)}
         />

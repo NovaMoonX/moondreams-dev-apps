@@ -13,6 +13,7 @@ import {
 import { Button } from '@moondreamsdev/dreamer-ui/components';
 import AppCheckbox from '@/components/AppCheckbox';
 import { useActionModal, useToast } from '@moondreamsdev/dreamer-ui/hooks';
+import { join } from '@moondreamsdev/dreamer-ui/utils';
 
 import ActionGroup from '@/components/ActionGroup';
 import ActionRow from '@/components/ActionRow';
@@ -674,7 +675,14 @@ function AccountSheet({
             {breakdown.freeToSpendCents !== null && (
               <li className='flex justify-between gap-3'>
                 <span>{ACCOUNT_WORDS.freeToSpendLine}</span>
-                <span className='shrink-0 tabular-nums'>
+                <span
+                  className={join(
+                    'shrink-0 tabular-nums',
+                    !isHidden &&
+                      breakdown.freeToSpendCents < 0 &&
+                      'text-destructive',
+                  )}
+                >
                   <SensitiveValue>
                     {formatSigned(breakdown.freeToSpendCents)}
                   </SensitiveValue>

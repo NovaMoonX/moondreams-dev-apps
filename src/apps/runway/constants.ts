@@ -4998,7 +4998,7 @@ export const ACCOUNT_WORDS = {
   shortOfWhatItHolds: (amount: string) => `${amount} short of what it holds`,
   rowShort: (bankLine: string, amount: string) =>
     `${bankLine} ·\u00a0${amount}\u00a0short`,
-  rowPulledFrom: (bankLine: string) => `${bankLine} ·\u00a0Pulled\u00a0from`,
+  rowPulledFrom: (bankLine: string) => `${bankLine} ·\u00a0Pays\u00a0bills`,
   showMore: (count: number) => `Show ${count} more`,
   showFewer: 'Show fewer',
   chooseHolds: 'Choose what it holds',
