@@ -4,6 +4,7 @@ import { ChevronRight, Landmark, SearchX } from 'lucide-react';
 import { Button } from '@moondreamsdev/dreamer-ui/components';
 
 import BackLink from '@/components/BackLink';
+import InlineNotice from '@/components/InlineNotice';
 import EmptyCard from '@/components/EmptyCard';
 import FormSheet from '@/components/FormSheet';
 import SearchInput from '@/components/SearchInput';
@@ -173,6 +174,9 @@ interface ChargePickerViewProps {
   onBack?: () => void;
 }
 
+const scrollToTop = (node: HTMLDivElement | null) =>
+  node?.scrollIntoView({ block: 'start' });
+
 const CARD_LINE = (lastFour: string | null) =>
   lastFour
     ? ACCOUNT_WORDS.withLastFour(BILL_PAY_WORDS.cardDetail, lastFour)
@@ -216,6 +220,7 @@ function useChargeSources(billId: string, cardId: string | null) {
   };
   return {
     choices,
+    isCard: (id: string) => cards.some((card) => card.id === id),
     toPayload,
     isLocked: bill === undefined || isCardFeeBill(bill),
   };
@@ -229,17 +234,39 @@ function ChargePickerView({
   onDone,
   onBack,
 }: ChargePickerViewProps) {
-  const { candidates, payment, source } = useChargeCandidates(billId, dueOn);
+  const { candidates, payment, source, rankFor } = useChargeCandidates(
+    billId,
+    dueOn,
+  );
   const pickCharge = usePickCharge();
   const snooze = useSnoozeCharge();
   const bulk = usePlanBulk('bills');
   const [isChoosing, setIsChoosing] = useState(false);
+  const [sourceError, setSourceError] = useState<string | null>(null);
   const sourceId = source?.cardId ?? source?.accountId ?? null;
   const sources = useChargeSources(billId, source?.cardId ?? null);
   const shownSource =
     sources.choices.find((choice) => choice.id === sourceId) ?? null;
   const due = formatDateOrdinalUTC(dueOn);
   const canChange = !sources.isLocked && sources.choices.length > 1;
+  const elsewhere =
+    !canChange || candidates.length > 0
+      ? null
+      : (sources.choices
+          .filter((choice) => choice.id !== sourceId)
+          .map((choice) => ({
+            choice,
+            count: (sources.isCard(choice.id)
+              ? rankFor(choice.id, null)
+              : rankFor(null, choice.id)
+            ).length,
+          }))
+          .filter((entry) => entry.count > 0)
+          .sort((a, b) => b.count - a.count)[0] ?? null);
+  const openChooser = (isOpen: boolean) => {
+    setSourceError(null);
+    setIsChoosing(isOpen);
+  };
 
   const getMatchWord = (purchase: OpenPurchase) => {
     if (!payment) return null;
@@ -256,7 +283,7 @@ function ChargePickerView({
 
   const chooseSource = async (id: string) => {
     if (id === sourceId) {
-      setIsChoosing(false);
+      openChooser(false);
       return;
     }
     const name = sources.choices.find((choice) => choice.id === id)?.name;
@@ -264,19 +291,25 @@ function ChargePickerView({
       'timing' in payload ? sources.toPayload(payload, id) : payload,
     );
     if (plans.length === 0) {
-      setIsChoosing(false);
+      setSourceError(AUTO_PAY_WORDS.sourceUnchanged);
+      setIsChoosing(true);
       return;
     }
     const failed = await bulk.run(plans, {
       title: AUTO_PAY_WORDS.sourceSaved(billName, name ?? ''),
     });
-    if (failed !== null && failed.length === 0) setIsChoosing(false);
+    if (failed === null) return;
+    if (failed.length === 0) openChooser(false);
+    else {
+      setSourceError(AUTO_PAY_WORDS.sourceFailed);
+      setIsChoosing(true);
+    }
   };
 
   if (isChoosing) {
     return (
-      <div className='flex flex-col gap-4'>
-        <BackLink onBack={() => setIsChoosing(false)} />
+      <div className='flex scroll-mt-4 flex-col gap-4' ref={scrollToTop}>
+        <BackLink onBack={() => openChooser(false)} />
         <div className='space-y-1'>
           <ActionTitle>{BILL_PAY_WORDS.title}</ActionTitle>
           <p className='text-muted-foreground text-sm'>
@@ -291,49 +324,42 @@ function ChargePickerView({
             if (!bulk.isWriting) void chooseSource(id);
           }}
         />
+        {sourceError !== null && (
+          <InlineNotice tone='warning'>{sourceError}</InlineNotice>
+        )}
       </div>
     );
   }
 
   const getEmptyText = () => {
     if (shownSource === null) return AUTO_PAY_WORDS.pickNoSource;
-    return AUTO_PAY_WORDS.pickEmptyHere(due, shownSource.name);
+    return AUTO_PAY_WORDS.pickEmpty(due);
   };
 
-  const sourceFace = (
-    <>
-      {shownSource?.bank ? (
-        <BankBadge
-          name={shownSource.bank.name}
-          linkId={shownSource.bank.linkId}
-        />
-      ) : (
-        <span
-          className='bg-muted text-muted-foreground grid size-10 shrink-0 place-items-center rounded-xl [&_svg]:size-4'
-          aria-hidden='true'
-        >
-          <Landmark />
-        </span>
-      )}
-      <span className='min-w-0 flex-1'>
-        <span className='block truncate text-[15px] leading-5 font-medium'>
-          {shownSource?.name ?? AUTO_PAY_WORDS.sourceNone}
-        </span>
-        {(sources.isLocked
-          ? AUTO_PAY_WORDS.sourceLocked
-          : (shownSource?.line ?? null)) !== null && (
-          <span className='text-muted-foreground block truncate text-[13px] leading-[1.125rem]'>
-            {sources.isLocked ? AUTO_PAY_WORDS.sourceLocked : shownSource?.line}
-          </span>
-        )}
+  const sourceLine = sources.isLocked
+    ? AUTO_PAY_WORDS.sourceLocked
+    : (shownSource?.line ?? null);
+  const sourceMark = shownSource?.bank ? (
+    <BankBadge name={shownSource.bank.name} linkId={shownSource.bank.linkId} />
+  ) : (
+    <span
+      className='bg-muted text-muted-foreground grid size-10 shrink-0 place-items-center rounded-xl [&_svg]:size-4'
+      aria-hidden='true'
+    >
+      <Landmark />
+    </span>
+  );
+  const sourceText = (
+    <span className='min-w-0 flex-1'>
+      <span className='block truncate text-[15px] leading-5 font-medium'>
+        {shownSource?.name ?? AUTO_PAY_WORDS.sourceNone}
       </span>
-      {canChange && (
-        <ChevronRight
-          className='text-muted-foreground size-4 shrink-0'
-          aria-hidden='true'
-        />
+      {sourceLine !== null && (
+        <span className='text-muted-foreground block truncate text-[13px] leading-[1.125rem]'>
+          {sourceLine}
+        </span>
       )}
-    </>
+    </span>
   );
   const sourceClass =
     'text-foreground! border-border flex h-auto min-h-14 w-full items-center justify-start gap-3 rounded-2xl border px-3! py-2! text-left font-normal whitespace-normal';
@@ -348,12 +374,20 @@ function ChargePickerView({
           variant='tertiary'
           aria-label={`${AUTO_PAY_WORDS.sourceCaption} ${shownSource?.name ?? AUTO_PAY_WORDS.sourceNone}. ${AUTO_PAY_WORDS.sourceChange}`}
           className={sourceClass}
-          onClick={() => setIsChoosing(true)}
+          onClick={() => openChooser(true)}
         >
-          {sourceFace}
+          {sourceMark}
+          {sourceText}
+          <ChevronRight
+            className='text-muted-foreground size-4 shrink-0'
+            aria-hidden='true'
+          />
         </Button>
       ) : (
-        <div className={sourceClass}>{sourceFace}</div>
+        <div className={sourceClass}>
+          {sourceMark}
+          {sourceText}
+        </div>
       )}
     </div>
   );
@@ -370,6 +404,27 @@ function ChargePickerView({
         onPick={(purchase) => pickCharge(purchase, billId, billName, dueOn)}
         onDone={onDone}
         scope={source !== null && sourceRow}
+        foot={
+          elsewhere !== null && (
+            <div className='border-border space-y-3 rounded-2xl border p-3'>
+              <p className='text-sm'>
+                {AUTO_PAY_WORDS.pickElsewhere(
+                  elsewhere.count,
+                  elsewhere.choice.name,
+                )}
+              </p>
+              <Button
+                type='button'
+                variant='secondary'
+                className='w-full'
+                disabled={bulk.isWriting}
+                onClick={() => void chooseSource(elsewhere.choice.id)}
+              >
+                {AUTO_PAY_WORDS.pickSwitch(elsewhere.choice.name)}
+              </Button>
+            </div>
+          )
+        }
         lead={
           <Button
             type='button'

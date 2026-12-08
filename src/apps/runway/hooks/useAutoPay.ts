@@ -369,19 +369,28 @@ export function useChargeCandidates(billId: string, dueOn: DateOnly) {
   return useMemo(() => {
     const bill = bills.find((entry) => entry.id === billId);
     const payment = bill?.payments.find((entry) => entry.dueOn === dueOn);
-    return bill && payment
-      ? {
-          payment,
-          source: { cardId: bill.cardId, accountId: bill.accountId },
-          candidates: rankChargeCandidates({
-            bill,
-            payment,
-            purchases: [...needsHome, ...purchases],
-            pullAccountId: resolvePayFromAccountId(null, accounts),
-            isLinkHistory,
-          }),
-        }
-      : { payment: null, source: null, candidates: [] };
+    if (!bill || !payment)
+      return {
+        payment: null,
+        source: null,
+        candidates: [],
+        rankFor: () => [],
+      };
+    const rankFor = (cardId: string | null, accountId: string | null) =>
+      rankChargeCandidates({
+        bill: { ...bill, cardId, accountId },
+        payment,
+        purchases: [...needsHome, ...purchases],
+        pullAccountId: resolvePayFromAccountId(null, accounts),
+        isLinkHistory,
+      });
+    return {
+      payment,
+      source: { cardId: bill.cardId, accountId: bill.accountId },
+      candidates: rankFor(bill.cardId, bill.accountId),
+      /** The same charges as they would be if the bill were charged to another card or account. */
+      rankFor,
+    };
   }, [bills, billId, dueOn, purchases, needsHome, accounts, isLinkHistory]);
 }
 
