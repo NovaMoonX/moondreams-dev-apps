@@ -404,6 +404,8 @@ export function openPlan(
     notify: plan.notify ?? null,
     sorting: plan.sorting ?? null,
     doneForYouSeenAt: plan.doneForYouSeenAt ?? null,
+    spendSeenAt: plan.spendSeenAt ?? null,
+    walletCardAt: plan.walletCardAt ?? null,
     keyId: plan.keyId ?? null,
     currencyCode: fields.currencyCode,
     notifyHour: fields.notifyHour ?? null,
