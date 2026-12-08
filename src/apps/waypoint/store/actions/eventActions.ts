@@ -495,14 +495,32 @@ export const shiftEvents = createAsyncThunk<
 
     const batchId = generateUuid();
     const isLive = isTripActive(trip);
-    const reminderIds = await Promise.all(
-      events.map((event, index) =>
-        resolveEventReminderId(trip, uid, event, {
-          ...next[index],
-          reminderEnabled: next[index].reminderEnabled && !next[index].isPlaceholder,
-        }),
+    // A shift always moves the start, so every reminder is replaced: the new ones are
+    // scheduled first and the old ones cancelled only once the batch lands.
+    const scheduled = await Promise.allSettled(
+      next.map((event) =>
+        event.reminderEnabled && !event.isPlaceholder
+          ? scheduleEventReminder({ trip, uid, event })
+          : Promise.resolve(null),
       ),
     );
+    const reminderIds = scheduled.map((outcome) =>
+      outcome.status === 'fulfilled' ? outcome.value : null,
+    );
+    const cancelNew = () =>
+      Promise.allSettled(
+        reminderIds.flatMap((reminderId) =>
+          reminderId ? [cancelEventReminder(reminderId)] : [],
+        ),
+      );
+    const failedSchedule = scheduled.find(
+      (outcome): outcome is PromiseRejectedResult =>
+        outcome.status === 'rejected',
+    );
+    if (failedSchedule) {
+      await cancelNew();
+      throw failedSchedule.reason;
+    }
     const batch = writeBatch(db);
     const written = events.map((event, index) => {
       const snapshot = isLive ? buildChangeSnapshot(trip, event, next[index], uid) : null;
@@ -520,13 +538,12 @@ export const shiftEvents = createAsyncThunk<
       return { ...next[index], reminderId: reminderIds[index], historyBatchId: batchId, historyBatchKind: 'SHIFT' as const };
     });
     await batch.commit().catch(async (error: unknown) => {
-      await Promise.allSettled(
-        reminderIds.flatMap((reminderId, index) =>
-          reminderId && reminderId !== events[index].reminderId ? [cancelEventReminder(reminderId)] : [],
-        ),
-      );
+      await cancelNew();
       throw error;
     });
+    await Promise.allSettled(
+      events.flatMap((event) => (event.reminderId ? [cancelEventReminder(event.reminderId)] : [])),
+    );
     return { batchId, previous: events, next: written };
   },
 );

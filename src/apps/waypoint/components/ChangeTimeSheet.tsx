@@ -126,9 +126,11 @@ function ChangeTimeSheet({
     getEventAttendeeIds(candidate, memberIds);
   const { startTime, endTime, dayIndex } = getEventTime(trip, event);
   const start = getStartMinutes(event);
+  const keepTogether = (time: string) =>
+    formatClockTime(time).replace(' ', '\u00a0');
   const meta = `${formatEventTitle(event)} · ${
-    startTime === null ? '' : formatClockTime(startTime)
-  }${endTime === null ? '' : ` to ${formatClockTime(endTime)}`}`;
+    startTime === null ? '' : keepTogether(startTime)
+  }${endTime === null ? '' : ` to ${keepTogether(endTime)}`}`;
   const weekday =
     dayIndex === null
       ? 'that day'
@@ -164,7 +166,7 @@ function ChangeTimeSheet({
     minutes === null || minutes === 0 ? null : formatShift(minutes);
 
   const footerLabel = () => {
-    if (amount === null || minutes === null) return 'Change time';
+    if (amount === null || minutes === null) return 'Choose a new time';
     if (moving.length > 0) return `Move ${moving.length + 1} events ${amount}`;
     return choice?.kind === 'time' || choice?.kind === 'now'
       ? `Move to ${formatClockTime(toClock((start ?? 0) + minutes))}`
@@ -226,7 +228,7 @@ function ChangeTimeSheet({
   return (
     <FormSheet isOpen onClose={onClose} title='Change time'>
       <div className='space-y-5'>
-        <p className='text-muted-foreground text-sm'>{meta}</p>
+        <p className='text-muted-foreground text-sm text-pretty'>{meta}</p>
         <PillGroup
           label='Quick shifts'
           wrapsNarrow
@@ -239,16 +241,9 @@ function ChangeTimeSheet({
                   },
                 ]
               : []),
-            ...QUICK_SHIFTS.map((shift) => {
-              const isLocked = !canShiftWithinDay(event, shift.minutes);
-              return {
-                value: shift.value,
-                label: isLocked ? PAST_MIDNIGHT : shift.label,
-                ariaLabel: isLocked
-                  ? `${shift.label}: ${PAST_MIDNIGHT}`
-                  : undefined,
-              };
-            }),
+            ...QUICK_SHIFTS.filter((shift) =>
+              canShiftWithinDay(event, shift.minutes),
+            ).map((shift) => ({ value: shift.value, label: shift.label })),
           ]}
           value={
             choice?.kind === 'quick'
@@ -272,6 +267,14 @@ function ChangeTimeSheet({
         />
         {choice?.kind === 'now' && amount !== null && (
           <p className='text-muted-foreground -mt-3 text-xs'>{amount}</p>
+        )}
+        {QUICK_SHIFTS.some(
+          (shift) => !canShiftWithinDay(event, shift.minutes),
+        ) && (
+          <p className='text-muted-foreground -mt-3 text-xs'>
+            Shifts that cross midnight aren’t offered: move it to another day
+            instead.
+          </p>
         )}
         <div className='space-y-2'>
           <p className='text-muted-foreground text-xs font-medium'>
@@ -319,7 +322,11 @@ function ChangeTimeSheet({
                   <span>
                     {moving.length === 0
                       ? 'Nothing else moves'
-                      : moving.map((item) => formatEventTitle(item)).join(', ')}
+                      : isListOpen
+                        ? `${moving.length} ${moving.length === 1 ? 'event' : 'events'} after it`
+                        : moving
+                            .map((item) => formatEventTitle(item))
+                            .join(', ')}
                     {amount === null ? '' : ` · ${amount}`}
                   </span>
                   {isListOpen ? (
