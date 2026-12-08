@@ -19,6 +19,7 @@ import {
   selectFreeToSpend,
 } from '@apps/runway/store/selectors/billCoverSelectors';
 import { selectRecentFrom } from '@apps/runway/store/selectors/historySelectors';
+import { getDayPairingMap } from '@apps/runway/engine/comingDays';
 import {
   computeDraftView,
   getEventGoalCover,
@@ -134,6 +135,7 @@ export function computeLookahead(
         inputs.comingDays,
         heldByItem,
         stance,
+        getDayPairingMap(openDays),
       ),
       paid: billProgress[item.id]?.costPaid ?? [],
     })),

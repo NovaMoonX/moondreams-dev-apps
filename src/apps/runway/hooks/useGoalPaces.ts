@@ -12,6 +12,7 @@ import {
 import {
   getPriorDays,
   selectComingDays,
+  selectDayPairings,
   selectGoals,
   selectHeldByItem,
   selectStance,
@@ -21,6 +22,7 @@ import {
 export function useGoalPaces(today: number) {
   const goals = useAppSelector((state) => selectGoals(state, today));
   const comingDays = useAppSelector((state) => selectComingDays(state, today));
+  const dayPairings = useAppSelector(selectDayPairings);
   const stance = useAppSelector(selectStance);
   const heldByItem = useAppSelector(selectHeldByItem);
   const items = useAppSelector((state) => state.runway.items);
@@ -41,6 +43,7 @@ export function useGoalPaces(today: number) {
       paceStretchesByGoal.flatMap((stretches) =>
         stretches.map(({ goal }) => goal.funding),
       ),
+      dayPairings,
     );
     const incomeDays = comingDays.map((day) => ({
       ...day,
@@ -68,5 +71,15 @@ export function useGoalPaces(today: number) {
         track: getTimelineTrack(pace),
       };
     });
-  }, [goals, comingDays, stance, heldByItem, items, versions, today, dial]);
+  }, [
+    goals,
+    comingDays,
+    dayPairings,
+    stance,
+    heldByItem,
+    items,
+    versions,
+    today,
+    dial,
+  ]);
 }
