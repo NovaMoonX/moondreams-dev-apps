@@ -2823,7 +2823,8 @@ export const AUTO_PAY_WORDS = {
     `${count === 1 ? '1 charge' : `${count} charges`} near then on ${source}`,
   pickSwitch: (source: string) => `Switch to ${source}`,
   sourceFailed: 'That did not save. It\u2019s still charged where it was.',
-  sourceUnchanged: 'Nothing to change from today on.',
+  sourceUnchanged:
+    'This bill isn\u2019t planned from today on, so there\u2019s nothing to change.',
   pickNoSource: 'Pick where it\u2019s charged to see its charges',
   sourceCaption: 'Charges from',
   sourceNone: 'Not chosen yet',

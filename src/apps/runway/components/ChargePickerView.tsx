@@ -1,4 +1,4 @@
-import { useRef, useState, type ReactNode } from 'react';
+import { useMemo, useRef, useState, type ReactNode } from 'react';
 import { ChevronRight, Landmark, SearchX } from 'lucide-react';
 
 import { Button } from '@moondreamsdev/dreamer-ui/components';
@@ -195,22 +195,28 @@ function useChargeSources(billId: string, cardId: string | null) {
       todayAsUtcDate(),
     ),
   )?.payload;
-  const cards = allCards.filter(
-    (card) => card.archivedAt === null || card.id === cardId,
-  );
-  const pulls = getPullAccounts(accounts);
-  const choices: BankChoice[] = [
-    ...cards.map((card) =>
-      toCardChoice(
-        card,
-        getCardName(card, allCards),
-        CARD_LINE(card.lastFour ?? null),
-      ),
-    ),
-    ...pulls.map(toAccountChoice),
-  ];
+  const { cardIds, pulls, choices } = useMemo(() => {
+    const cards = allCards.filter(
+      (card) => card.archivedAt === null || card.id === cardId,
+    );
+    const pullAccounts = getPullAccounts(accounts);
+    return {
+      cardIds: new Set(cards.map((card) => card.id)),
+      pulls: pullAccounts,
+      choices: [
+        ...cards.map((card) =>
+          toCardChoice(
+            card,
+            getCardName(card, allCards),
+            CARD_LINE(card.lastFour ?? null),
+          ),
+        ),
+        ...pullAccounts.map(toAccountChoice),
+      ] as BankChoice[],
+    };
+  }, [allCards, accounts, cardId]);
   const toPayload = (payload: BillSealed, id: string): BillSealed => {
-    const isCard = cards.some((card) => card.id === id);
+    const isCard = cardIds.has(id);
     const isOnlyPull = pulls.length === 1 && pulls[0].id === id;
     return {
       ...payload,
@@ -220,7 +226,7 @@ function useChargeSources(billId: string, cardId: string | null) {
   };
   return {
     choices,
-    isCard: (id: string) => cards.some((card) => card.id === id),
+    cardIds,
     toPayload,
     isLocked: bill === undefined || isCardFeeBill(bill),
   };
@@ -249,20 +255,25 @@ function ChargePickerView({
     sources.choices.find((choice) => choice.id === sourceId) ?? null;
   const due = formatDateOrdinalUTC(dueOn);
   const canChange = !sources.isLocked && sources.choices.length > 1;
-  const elsewhere =
-    !canChange || candidates.length > 0
-      ? null
-      : (sources.choices
-          .filter((choice) => choice.id !== sourceId)
-          .map((choice) => ({
-            choice,
-            count: (sources.isCard(choice.id)
-              ? rankFor(choice.id, null)
-              : rankFor(null, choice.id)
-            ).length,
-          }))
-          .filter((entry) => entry.count > 0)
-          .sort((a, b) => b.count - a.count)[0] ?? null);
+  const isEmpty = candidates.length === 0;
+  const { choices, cardIds } = sources;
+  const elsewhere = useMemo(
+    () =>
+      !canChange || !isEmpty
+        ? null
+        : (choices
+            .filter((choice) => choice.id !== sourceId)
+            .map((choice) => ({
+              choice,
+              count: (cardIds.has(choice.id)
+                ? rankFor(choice.id, null)
+                : rankFor(null, choice.id)
+              ).length,
+            }))
+            .filter((entry) => entry.count > 0)
+            .sort((a, b) => b.count - a.count)[0] ?? null),
+    [canChange, isEmpty, choices, cardIds, sourceId, rankFor],
+  );
   const openChooser = (isOpen: boolean) => {
     setSourceError(null);
     setIsChoosing(isOpen);
@@ -298,7 +309,11 @@ function ChargePickerView({
     const failed = await bulk.run(plans, {
       title: AUTO_PAY_WORDS.sourceSaved(billName, name ?? ''),
     });
-    if (failed === null) return;
+    if (failed === null) {
+      setSourceError(AUTO_PAY_WORDS.sourceFailed);
+      setIsChoosing(true);
+      return;
+    }
     if (failed.length === 0) openChooser(false);
     else {
       setSourceError(AUTO_PAY_WORDS.sourceFailed);
