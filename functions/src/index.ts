@@ -98,6 +98,7 @@ export { notifyTripAnnouncement } from './apps/waypoint/notifyTripAnnouncement.j
 export { notifyTripIdea } from './apps/waypoint/notifyTripIdea.js';
 export { sendExpenseWrapUp } from './apps/waypoint/sendExpenseWrapUp.js';
 export { sendMorningPush } from './apps/waypoint/sendMorningPush.js';
+export { sendEveningDuePush } from './apps/waypoint/sendEveningDuePush.js';
 export { registerAppUsage } from './appUsage/registerAppUsage.js';
 export { getFirebaseUsage } from './firebaseUsage/getFirebaseUsage.js';
 export { fetchLinkMetadata } from './linkMetadata/fetchLinkMetadata.js';

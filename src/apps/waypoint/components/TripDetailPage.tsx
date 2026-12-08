@@ -174,7 +174,18 @@ function TripDetailPage({ trip, events, currentUserId, onBack }: TripDetailPageP
   const navTab = isTabPending && pendingTab !== null ? pendingTab : sectionTab;
 
   const [checklistCategory, setChecklistCategory] = useState<ChecklistPick>('MINE');
-  const [sentToDo, setSentToDo] = useState<{ itemId: string; at: number } | null>(null);
+  const [sentToDo, setSentToDo] = useState<{ itemId: string; at: number } | null>(() => {
+    const itemId = searchParams.get('todo');
+    return itemId && tabParam === 'checklist' ? { itemId, at: 0 } : null;
+  });
+  // A pushed to-do opens once: the id is read into state above and dropped from the address.
+  useEffect(() => {
+    if (searchParams.has('todo')) {
+      const next = new URLSearchParams(searchParams);
+      next.delete('todo');
+      setSearchParams(next, { replace: true });
+    }
+  }, [searchParams, setSearchParams]);
   const tabsAnchorRef = useRef<HTMLDivElement>(null);
   const setSectionTab = (value: string) => {
     setSentToDo(null);
