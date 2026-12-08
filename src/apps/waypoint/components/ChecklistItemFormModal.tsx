@@ -65,10 +65,13 @@ export interface AddSeveral {
   onUndo: (ids: string[], isPrivate: boolean) => Promise<void>;
 }
 
-const formatAdded = (titles: string[]) =>
-  titles.length <= 3
-    ? titles.join(', ')
-    : `${titles.slice(0, 2).join(', ')} and ${titles.length - 2} more`;
+const formatAdded = (titles: string[], where: string) => {
+  const what =
+    titles.length <= 3
+      ? titles.join(', ')
+      : `${titles.slice(0, 2).join(', ')} and ${titles.length - 2} more`;
+  return `Added ${what} to ${where}`;
+};
 
 interface ChecklistItemFormModalProps {
   isOpen: boolean;
@@ -168,7 +171,7 @@ export default function ChecklistItemFormModal({
   const [pastedList, setPasted] = useState<PastedList | null>(null);
   const pasted = pastedList?.lines ?? null;
   const leftOutCount = pastedList?.leftOutCount ?? 0;
-  const [added, setAdded] = useState<{ titles: string[]; ids: string[]; isPrivate: boolean }[]>([]);
+  const [added, setAdded] = useState<{ titles: string[]; ids: string[]; isPrivate: boolean; where: string }[]>([]);
   const [isAdding, setIsAdding] = useState(false);
   const newPasted = pasted?.filter((line) => !line.isDuplicate) ?? [];
   const titleRef = useRef<HTMLInputElement>(null);
@@ -213,12 +216,12 @@ export default function ChecklistItemFormModal({
   }, [addSeveral, added]);
 
   const fields = useMemo(() => {
-    const addedTitles = added.flatMap((batch) => batch.titles);
+    const lastAdded = added.at(-1);
     const nextFields: FormField[] = [
       addSeveral
         ? custom({
             name: 'title',
-            label: pasted === null ? 'Task' : '',
+            label: pasted === null ? 'To-do' : '',
             renderComponent: (props) =>
               pasted === null ? (
                 <div className='space-y-2'>
@@ -226,7 +229,7 @@ export default function ChecklistItemFormModal({
                     variant='outline'
                     ref={titleRef}
                     autoFocus
-                    aria-label='Task'
+                    aria-label='To-do'
                     placeholder='What needs doing?'
                     value={props.value as string}
                     onChange={(event) => props.onValueChange(event.target.value)}
@@ -238,10 +241,10 @@ export default function ChecklistItemFormModal({
                       }
                     }}
                   />
-                  {addedTitles.length > 0 && (
+                  {lastAdded !== undefined && (
                     <p className='text-muted-foreground flex flex-wrap items-center gap-x-2 text-sm'>
-                      <span className='min-w-0'>Added: {formatAdded(addedTitles)}</span>
-                      {(added.at(-1)?.isPrivate || addSeveral.canUndoShared) && (
+                      <span className='min-w-0'>{formatAdded(lastAdded.titles, lastAdded.where)}</span>
+                      {(lastAdded.isPrivate || addSeveral.canUndoShared) && (
                         <Button
                           type='button'
                           variant='link'
@@ -288,7 +291,7 @@ export default function ChecklistItemFormModal({
           })
         : input({
             name: 'title',
-            label: 'Task',
+            label: 'To-do',
             placeholder: 'Confirm passport expiration dates',
             variant: 'outline',
           }),
@@ -362,7 +365,7 @@ export default function ChecklistItemFormModal({
             )}
             {!isAudienceAsked && (
               <p className='text-muted-foreground text-sm'>
-                <span className='text-foreground font-medium'>Only you see this task,</span> in your own checklist. It
+                <span className='text-foreground font-medium'>Only you see this to-do,</span> in your own checklist. It
                 doesn&apos;t show on Overview.{canShare && item ? ' To share it, add it again for everyone.' : ''}
               </p>
             )}
@@ -423,7 +426,7 @@ export default function ChecklistItemFormModal({
                 value={props.value as string}
                 onChange={(event) => props.onValueChange(event.target.value)}
                 variant='outline'
-                placeholder='Anything worth remembering about this task'
+                placeholder='Anything worth remembering about this to-do'
               />
             </RemovableField>
           ),
@@ -471,7 +474,10 @@ export default function ChecklistItemFormModal({
         const titles = pasted === null ? [title] : newPasted.map((line) => line.title);
         setIsAdding(true);
         const ids = await addSeveral.onAdd(titles.map((each) => ({ ...values, title: each })));
-        setAdded((current) => [...current, { titles, ids, isPrivate }]);
+        setAdded((current) => [
+          ...current,
+          { titles, ids, isPrivate, where: customCategoryLabel ?? CHECKLIST_CATEGORY_LABELS[data.category] },
+        ]);
         setPasted(null);
         resetField({ title: '' });
         return;
@@ -514,7 +520,7 @@ export default function ChecklistItemFormModal({
   };
 
   return (
-    <FormSheet isOpen={isOpen} onClose={onClose} title={addSeveral ? 'Add to-dos' : 'Checklist item'}>
+    <FormSheet isOpen={isOpen} onClose={onClose} title={addSeveral ? 'Add to-dos' : 'To-do'}>
       {forTitle && (
         <p className='text-muted-foreground mb-3 text-sm'>
           For <span className='text-foreground font-medium'>{forTitle}</span>
@@ -535,7 +541,7 @@ export default function ChecklistItemFormModal({
             {(!formData.dueDate.enabled || !showNoteField) && (
               <div className='col-span-full mb-4'>
                 <AddFieldChips
-                  heading='Add to this task'
+                  heading='Add to this to-do'
                   chips={[
                     ...(formData.dueDate.enabled
                       ? []

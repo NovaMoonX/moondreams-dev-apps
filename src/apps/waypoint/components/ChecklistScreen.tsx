@@ -14,6 +14,7 @@ import { useUserInfo } from '@/hooks/useUserInfo';
 import { UNDO_WINDOW_MS } from '@/lib/undo';
 import { useAppDispatch, useAppSelector } from '@/store';
 import { getErrorMessage } from '@/utils/errorUtils';
+import { generateUuid } from '@/utils';
 import ChecklistItemFormModal, {
   type ChecklistSubmitValues,
 } from '@apps/waypoint/components/ChecklistItemFormModal';
@@ -88,7 +89,7 @@ export default function ChecklistScreen({
 }: ChecklistScreenProps) {
   const hasEmoji = useWaypointOwnEmoji();
   const dispatch = useAppDispatch();
-  const { addToast } = useToast();
+  const { addToast, removeToast } = useToast();
   const now = useNow();
   const [query, setQuery] = useState('');
   const [isAdding, setIsAdding] = useState(false);
@@ -97,6 +98,7 @@ export default function ChecklistScreen({
   const [isDoneOpen, setIsDoneOpen] = useState(false);
   const [heldIds, setHeldIds] = useState<ReadonlySet<string>>(new Set());
   const holdTimers = useRef(new Map<string, number>());
+  const tickToasts = useRef(new Map<string, string>());
   useEffect(() => {
     const timers = holdTimers.current;
     return () => timers.forEach((timer) => window.clearTimeout(timer));
@@ -158,12 +160,21 @@ export default function ChecklistScreen({
   const presentCategories = CHECKLIST_CATEGORIES.filter((category) =>
     items.some((item) => item.category === category),
   );
-  const hasMine = items.some(isMine);
+  const hasMine = items.some(isMine) && !items.every(isMine);
   const effectivePick: ChecklistPick =
     (pick === 'MINE' && !hasMine) ||
     (pick !== 'MINE' && pick !== 'ALL' && !presentCategories.includes(pick))
       ? 'ALL'
       : pick;
+  const pickedCategory =
+    CHECKLIST_CATEGORIES.find((category) => category === effectivePick) ?? null;
+  const addPrefill = useMemo(
+    () =>
+      pickedCategory === null
+        ? undefined
+        : { category: pickedCategory, completeByDayIndex: null },
+    [pickedCategory],
+  );
   const matchesPick = (item: ChecklistItem) =>
     effectivePick === 'ALL' ||
     (effectivePick === 'MINE' ? isMine(item) : item.category === effectivePick);
@@ -213,8 +224,17 @@ export default function ChecklistScreen({
     setHeldIds((current) => new Set([...current].filter((id) => id !== itemId)));
   };
 
+  const clearTickToasts = (itemId: string | null) =>
+    [...tickToasts.current]
+      .filter(([id]) => itemId === null || id === itemId)
+      .forEach(([id, toastId]) => {
+        removeToast(toastId);
+        tickToasts.current.delete(id);
+      });
+
   const handleTick = (item: ChecklistItem, isCompleted: boolean) => {
     release(item.id);
+    clearTickToasts(item.id);
     if (isCompleted) {
       setHeldIds((current) => new Set(current).add(item.id));
       holdTimers.current.set(
@@ -227,20 +247,25 @@ export default function ChecklistScreen({
         if (!isCompleted) {
           return;
         }
+        const toastId = generateUuid();
+        tickToasts.current.set(item.id, toastId);
         addToast({
+          id: toastId,
           title: `Ticked ${item.title}`,
           type: 'success',
           duration: UNDO_WINDOW_MS,
           action: {
             label: 'Undo',
-            onClick: () =>
+            onClick: () => {
+              tickToasts.current.delete(item.id);
               void setDone(item, false).catch((error) =>
                 addToast({
                   title: 'Unable to undo that',
                   description: getErrorMessage(error, 'Please try again.'),
                   type: 'error',
                 }),
-              ),
+              );
+            },
           },
         });
       })
@@ -379,7 +404,10 @@ export default function ChecklistScreen({
             type='button'
             variant='tertiary'
             className='h-auto min-h-16 min-w-0 flex-1 justify-between gap-3 px-0! py-2! text-left'
-            onClick={() => setEditingId(item.id)}
+            onClick={() => {
+              clearTickToasts(null);
+              setEditingId(item.id);
+            }}
           >
             {words}
             <ChevronRight className='text-muted-foreground size-4 shrink-0' aria-hidden='true' />
@@ -418,7 +446,10 @@ export default function ChecklistScreen({
         type='button'
         variant='outline'
         className='text-muted-foreground h-14 w-full justify-start gap-3 rounded-xl px-4 text-left font-normal'
-        onClick={() => setIsAdding(true)}
+        onClick={() => {
+          clearTickToasts(null);
+          setIsAdding(true);
+        }}
       >
         <Plus className='size-5 shrink-0' aria-hidden='true' />
         Add a to-do
@@ -472,6 +503,7 @@ export default function ChecklistScreen({
         currentUserId={currentUserId}
         item={isAdding ? null : sheetItem}
         isItemPrivate={!isAdding && sheetItem !== null && isPrivate(sheetItem)}
+        prefill={isAdding ? addPrefill : undefined}
         canShare={canShare}
         memberOptions={memberOptions}
         isSubmitting={isSubmitting}
