@@ -7,7 +7,14 @@ import {
   Label,
 } from '@moondreamsdev/dreamer-ui/components';
 import { useActionModal, useToast } from '@moondreamsdev/dreamer-ui/hooks';
-import { ExternalLink, MoreHorizontal, Pencil, Trash2, X } from 'lucide-react';
+import {
+  ExternalLink,
+  MoreHorizontal,
+  Pencil,
+  Trash2,
+  Undo2,
+  X,
+} from 'lucide-react';
 
 import DetailSheet from '@/components/DetailSheet';
 import EllipsisDropdown from '@/components/EllipsisDropdown';
@@ -109,7 +116,7 @@ function AlbumSheet({
         type='button'
         size='lg'
         loading={isSaving}
-        disabled={draft.trim() === ''}
+        disabled={draft.trim() === '' || draft.trim() === albumUrl}
         onClick={() => void save(draft)}
       >
         Save link
@@ -119,8 +126,10 @@ function AlbumSheet({
           type='button'
           variant='tertiary'
           disabled={isSaving}
+          className='gap-1.5'
           onClick={() => setIsChanging(false)}
         >
+          <Undo2 className='h-4 w-4' />
           Keep the current link
         </Button>
       )}
@@ -179,13 +188,10 @@ function AlbumSheet({
       {isEditing ? (
         <div className='space-y-4'>
           <p className='text-muted-foreground text-sm'>
-            Everyone on the trip sees it here. Turn on sharing so others can add
-            photos, not just view them.
+            Google Photos or iCloud. Turn on sharing so everyone can add photos.
           </p>
           <div className='space-y-1.5'>
-            <Label htmlFor={`album-link-${trip.id}`}>
-              Paste a Google Photos or iCloud link
-            </Label>
+            <Label htmlFor={`album-link-${trip.id}`}>Paste an album link</Label>
             <div className='relative'>
               <Input
                 id={`album-link-${trip.id}`}
@@ -202,7 +208,7 @@ function AlbumSheet({
                   type='button'
                   variant='tertiary'
                   aria-label='Clear link'
-                  className='absolute top-1/2 right-1 size-9 -translate-y-1/2 rounded-full p-0!'
+                  className='absolute top-1/2 right-0.5 size-10 -translate-y-1/2 rounded-full p-0!'
                   onClick={() => setDraft('')}
                 >
                   <X className='h-4 w-4' />
@@ -211,17 +217,19 @@ function AlbumSheet({
             </div>
           </div>
           {preview && <LinkPreviewCard preview={preview} />}
-          <Button
-            href={NEW_ALBUM_URL}
-            target='_blank'
-            rel='noreferrer'
-            variant='secondary'
-            size='sm'
-            className='gap-1.5 rounded-full'
-          >
-            <ExternalLink className='h-3.5 w-3.5' />
-            Make one in Google Photos
-          </Button>
+          {albumUrl === null && (
+            <Button
+              href={NEW_ALBUM_URL}
+              target='_blank'
+              rel='noreferrer'
+              variant='secondary'
+              size='sm'
+              className='gap-1.5 rounded-full'
+            >
+              <ExternalLink className='h-3.5 w-3.5' />
+              Make one in Google Photos
+            </Button>
+          )}
         </div>
       ) : (
         <div className='space-y-3'>
