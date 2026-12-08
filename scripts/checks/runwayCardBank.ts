@@ -440,6 +440,7 @@ const started = (
       20,
       0,
       getBankDueByCard({
+        purchases: [],
         owed: {
           chase: {
             postedCents: 41_200,
@@ -484,6 +485,7 @@ const started = (
   );
   assert.equal(
     getBankDueByCard({
+      purchases: [],
       owed: {
         chase: {
           postedCents: 41_200,
