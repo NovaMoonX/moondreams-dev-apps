@@ -37,17 +37,19 @@ export class WalletApiError extends Error {
   }
 }
 
+function parseConfigJson(raw: string): Record<string, unknown> | null {
+  try {
+    return JSON.parse(raw) as Record<string, unknown>;
+  } catch {
+    throw new Error('GOOGLE_WALLET_CONFIG is not valid JSON.');
+  }
+}
+
 /** Reads and checks the secret's JSON; throws a plain error naming what is missing, without echoing the value. */
 export function readWalletConfig(
   raw = GOOGLE_WALLET_CONFIG.value(),
 ): WalletConfig {
-  const parsed = (() => {
-    try {
-      return JSON.parse(raw) as Record<string, unknown>;
-    } catch {
-      throw new Error('GOOGLE_WALLET_CONFIG is not valid JSON.');
-    }
-  })();
+  const parsed = parseConfigJson(raw);
   const read = (key: keyof WalletConfig) => {
     const value = parsed?.[key];
     if (typeof value !== 'string' || value.trim() === '') {
