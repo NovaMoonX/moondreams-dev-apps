@@ -319,7 +319,7 @@ function ChangeTimeSheet({
                   aria-expanded={isListOpen}
                   onClick={() => setIsListOpen(!isListOpen)}
                 >
-                  <span>
+                  <span className='min-w-0 flex-1 text-left'>
                     {moving.length === 0
                       ? 'Nothing else moves'
                       : isListOpen
