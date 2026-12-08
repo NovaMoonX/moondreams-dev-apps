@@ -301,6 +301,18 @@ export function getEventForecast(
   return result;
 }
 
+/** Every hour of an event's day at the event's own place, with that place's zone. */
+export function getEventHours(plan: WeatherPlan, forecasts: WeatherForecasts, eventId: string) {
+  const target = plan.events[eventId];
+  const forecast = target ? forecasts[target.key] : undefined;
+  const date = target?.time.slice(0, 10) ?? '';
+  const result = {
+    timezone: forecast?.timezone ?? null,
+    hours: forecast ? forecast.hours.filter((hour) => hour.time.startsWith(date)) : [],
+  };
+  return result;
+}
+
 export function getZonedHourKey(now: number, timezone: string | null) {
   try {
     const parts = new Intl.DateTimeFormat('en-CA', {

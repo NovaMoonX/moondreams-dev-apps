@@ -28,11 +28,14 @@ import PlaceDetailsDrawer from '@apps/waypoint/components/PlaceDetailsDrawer';
 import SharedAlbumSection from '@apps/waypoint/components/SharedAlbumSection';
 import NotesViewButton from '@apps/waypoint/components/NotesViewButton';
 import TodayAgenda from '@apps/waypoint/components/TodayAgenda';
+import { getLogisticsEntries, type LogisticsEntry } from '@apps/waypoint/utils/timelineLogistics';
+import LiveOverview from '@apps/waypoint/components/LiveOverview';
 import WeatherAttribution from '@apps/waypoint/components/WeatherAttribution';
 import { useEventEditor } from '@apps/waypoint/hooks/useEventEditor';
 import { useRentalEditor } from '@apps/waypoint/hooks/useRentalEditor';
 import { useStayEditor } from '@apps/waypoint/hooks/useStayEditor';
 import { useTripWeather } from '@apps/waypoint/hooks/useTripWeather';
+import { useHeadsUp } from '@apps/waypoint/hooks/useHeadsUp';
 import { markEventSeen } from '@apps/waypoint/store/actions/eventActions';
 import {
   getTripStatus,
@@ -69,6 +72,7 @@ interface OverviewSectionProps {
   trip: TripSpace;
   currentUserId: string;
   onViewDay: (dayIndex: number) => void;
+  onOpenToDo: (itemId: string) => void;
 }
 
 function getRentalLocation(rental: Rental, leg: RentalLeg) {
@@ -103,7 +107,7 @@ function getOpenDetailsProps(label: string, onOpenDetails: () => void) {
   };
 }
 
-function OverviewSection({ trip, currentUserId, onViewDay }: OverviewSectionProps) {
+function OverviewSection({ trip, currentUserId, onViewDay, onOpenToDo }: OverviewSectionProps) {
   const now = useNow();
   const dispatch = useAppDispatch();
   const isLive = getTripStatus(trip, now) === 'ACTIVE';
@@ -118,7 +122,8 @@ function OverviewSection({ trip, currentUserId, onViewDay }: OverviewSectionProp
   const eventEditor = useEventEditor(trip, currentUserId, events);
   const stayEditor = useStayEditor(trip, currentUserId);
   const rentalEditor = useRentalEditor(trip, currentUserId);
-  const [isWeatherOpen, setIsWeatherOpen] = useState(false);
+  const [weatherDay, setWeatherDay] = useState<number | null>(null);
+  const headsUp = useHeadsUp(trip, currentUserId, now, weather);
   const isSmallScreen = useMediaQuery().isBelow('sm');
   const isEasierPlanning = useIsGateOpen('waypoint', 'easier-planning');
 
@@ -168,6 +173,21 @@ function OverviewSection({ trip, currentUserId, onViewDay }: OverviewSectionProp
     setDetail({ type: 'rental', rental, leg });
   };
 
+  // On a phone the cards only open their sheet, so under the redesign they become Rest of today's rows, in time order.
+  const isLogisticsInAgenda = isEasierPlanning && isSmallScreen;
+  const todayLogistics = getLogisticsEntries(trip, stays, rentals).filter((entry) => entry.dayIndex === todayIndex);
+  const openLogistics = (entry: LogisticsEntry) => {
+    const stay = entry.subject.kind === 'STAY' ? stays.find((candidate) => candidate.id === entry.subject.id) : undefined;
+    const rental =
+      entry.subject.kind === 'RENTAL' ? rentals.find((candidate) => candidate.id === entry.subject.id) : undefined;
+    if (stay) {
+      openStayDrawer(stay);
+    }
+    if (rental) {
+      openRentalDrawer(rental, entry.key.endsWith('-return') ? 'return' : 'pickup');
+    }
+  };
+
   const weatherCard = todayWeather && (
     <section className='border-border space-y-2 border-t pt-5'>
       <div className={join('flex items-baseline justify-between gap-3', isEasierPlanning && isSmallScreen && 'px-1')}>
@@ -190,7 +210,7 @@ function OverviewSection({ trip, currentUserId, onViewDay }: OverviewSectionProp
         }
         hours={weather.getRemainingHoursToday(todayIndex)}
         isMinimized={false}
-        onOpen={() => setIsWeatherOpen(true)}
+        onOpen={() => setWeatherDay(todayIndex)}
       />
       <WeatherAttribution />
     </section>
@@ -199,13 +219,32 @@ function OverviewSection({ trip, currentUserId, onViewDay }: OverviewSectionProp
   return (
     <div className='space-y-5 sm:space-y-3'>
       <WeatherDetailSheet
-        isOpen={isWeatherOpen}
-        onClose={() => setIsWeatherOpen(false)}
-        title="Today's weather"
-        details={weather.getDayDetails(todayIndex)}
+        isOpen={weatherDay !== null}
+        onClose={() => setWeatherDay(null)}
+        title={weatherDay === todayIndex + 1 ? "Tomorrow's weather" : "Today's weather"}
+        details={weather.getDayDetails(weatherDay ?? todayIndex)}
       />
+      {isEasierPlanning && (
+        <LiveOverview
+          trip={trip}
+          currentUserId={currentUserId}
+          todayIndex={todayIndex}
+          headsUp={headsUp}
+          activeEvent={activeEvent}
+          upNextEvent={upNextEvent}
+          onOpenEvent={openEventDrawer}
+          onOpenEventById={(eventId) => {
+            const event = events.find((candidate) => candidate.id === eventId);
+            if (event) {
+              openEventDrawer(event);
+            }
+          }}
+          onOpenToDo={onOpenToDo}
+          onOpenWeather={() => setWeatherDay(headsUp.window?.dayIndex ?? todayIndex)}
+        />
+      )}
       <div className='space-y-3'>
-        {checkInStays.map((stay) => (
+        {!isLogisticsInAgenda && checkInStays.map((stay) => (
           <CheckInStayCard
             key={stay.id}
             trip={trip}
@@ -216,7 +255,7 @@ function OverviewSection({ trip, currentUserId, onViewDay }: OverviewSectionProp
             onEdit={canEdit ? () => stayEditor.openEditor(stay) : null}
           />
         ))}
-        {rentalsToday.map(({ rental, leg }) => (
+        {!isLogisticsInAgenda && rentalsToday.map(({ rental, leg }) => (
           <RentalTodayCard
             key={`${rental.id}-${leg}`}
             trip={trip}
@@ -239,10 +278,12 @@ function OverviewSection({ trip, currentUserId, onViewDay }: OverviewSectionProp
           <TodayAgenda
             trip={trip}
             currentUserId={currentUserId}
-            title='Today'
+            title={isEasierPlanning ? 'Rest of today' : 'Today'}
             dayIndex={todayIndex}
             now={now}
             onOpenEvent={openEventDrawer}
+            logistics={isLogisticsInAgenda ? todayLogistics : []}
+            onOpenLogistics={openLogistics}
           />
           {isEasierPlanning && weatherCard}
           {hasTomorrow && (
