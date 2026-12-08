@@ -407,7 +407,7 @@ export function EventCard({
                   event={event}
                   onClick={canChooseMark && !isSmallScreen && !isSelecting ? () => setIsMarkOpen(true) : undefined}
                 />
-                {isSelecting && <SelectCheck isSelected={isPicked} className='absolute -top-1.5 -left-1.5' />}
+                {isSelecting && <SelectCheck isSelected={isPicked} className='absolute -top-2.5 -left-2.5' />}
               </span>
             )}
             <div className='min-w-0 flex-1 space-y-1'>

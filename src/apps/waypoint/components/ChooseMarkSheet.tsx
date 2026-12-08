@@ -3,8 +3,8 @@ import { useToast } from '@moondreamsdev/dreamer-ui/hooks';
 import { Check } from 'lucide-react';
 
 import AppToggle from '@/components/AppToggle';
-import Drawer from '@/components/Drawer';
 import EmojiPicker from '@/components/EmojiPicker';
+import FormSheet from '@/components/FormSheet';
 import { UNDO_WINDOW_MS } from '@/lib/undo';
 import { useAppDispatch } from '@/store';
 import { getErrorMessage } from '@/utils/errorUtils';
@@ -56,7 +56,7 @@ function ChooseMarkSheet({ isOpen, onClose, trip, event, currentUserId }: Choose
   };
 
   return (
-    <Drawer isOpen={isOpen} onClose={onClose} title='Choose a mark' showCloseButton>
+    <FormSheet isOpen={isOpen} onClose={onClose} title='Choose a mark' isDrawerWhenShort>
       <div className='space-y-4'>
         {hasPhoto ? (
           <label className='flex min-h-16 items-center gap-3 px-3'>
@@ -95,7 +95,7 @@ function ChooseMarkSheet({ isOpen, onClose, trip, event, currentUserId }: Choose
           onPick={choose}
         />
       </div>
-    </Drawer>
+    </FormSheet>
   );
 }
 

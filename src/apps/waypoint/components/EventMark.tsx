@@ -77,7 +77,7 @@ function EventMark({ event, size = 40, onClick, className }: EventMarkProps) {
         clickEvent.stopPropagation();
         onClick();
       }}
-      className='shrink-0'
+      className='hover:ring-border shrink-0 rounded-xl hover:ring-2'
     >
       {tile}
     </Button>

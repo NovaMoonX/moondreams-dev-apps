@@ -39,8 +39,12 @@ function EmojiPicker({
     const section = scroller?.querySelector<HTMLElement>(
       `[data-category="${id}"]`,
     );
-    if (scroller && section)
+    if (!scroller || !section) return;
+    if (scroller.scrollHeight > scroller.clientHeight) {
       scroller.scrollTo({ top: section.offsetTop, behavior });
+    } else if (behavior !== 'instant') {
+      section.scrollIntoView({ block: 'start', behavior });
+    }
   };
 
   useLayoutEffect(() => {
@@ -58,11 +62,13 @@ function EmojiPicker({
           aria-pressed={emoji === value}
           onClick={() => onPick(emoji)}
           className={join(
-            'h-11! w-11! min-w-0! rounded-xl! p-0! text-2xl leading-none',
+            'h-11! w-11! min-w-0! rounded-xl! p-0!',
             emoji === value && 'ring-primary ring-2 ring-inset',
           )}
         >
-          {emoji}
+          <span aria-hidden='true' className='text-[22px] leading-none'>
+            {emoji}
+          </span>
         </Button>
       ))}
     </div>
@@ -87,7 +93,7 @@ function EmojiPicker({
       </PillRow>
       <div
         ref={scrollerRef}
-        className='relative flex max-h-[min(22rem,45dvh)] flex-col gap-4 overflow-y-auto'
+        className='relative flex flex-col gap-4 overflow-y-auto [@media(min-height:600px)]:max-h-[min(22rem,45dvh)]'
       >
         {suggested.length > 0 && renderGrid(suggested)}
         {categories.map(({ id, label, emojis }) => (
