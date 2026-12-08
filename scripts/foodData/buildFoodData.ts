@@ -54,8 +54,7 @@ const readFoods = (file: string): UsdaFood[] => {
 };
 
 const pick = (amounts: Map<number, number>, ids: number[]) =>
-  ids.map((id) => amounts.get(id)).find((value) => value !== undefined) ??
-  null;
+  ids.map((id) => amounts.get(id)).find((value) => value !== undefined) ?? null;
 
 const getCalories = (amounts: Map<number, number>) => {
   const kcal = pick(amounts, KCAL);
@@ -119,4 +118,6 @@ export const USDA_FOODS_JSON = ${JSON.stringify(json)};
 `;
 fs.mkdirSync(path.dirname(OUT_FILE), { recursive: true });
 fs.writeFileSync(OUT_FILE, out);
-console.log(`Wrote ${rows.length} foods to ${path.relative(process.cwd(), OUT_FILE)}`);
+console.log(
+  `Wrote ${rows.length} foods to ${path.relative(process.cwd(), OUT_FILE)}`,
+);
