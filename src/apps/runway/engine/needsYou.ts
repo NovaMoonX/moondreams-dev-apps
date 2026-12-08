@@ -50,20 +50,29 @@ const isPutOff = (
       dueOn > today,
   );
 
-/** The card's own words without its bank ("Sapphire", or "Card 2" for a second unnamed card), since the bank never leaves Runway. */
+const withoutIssuer = (card: OpenCard, cards: readonly OpenCard[]) => {
+  const words = getCardName(card, cards).split(' ');
+  const issuerWords = card.issuer.trim().split(/\s+/).length;
+  const leading = words.slice(0, issuerWords).join(' ');
+  const rest =
+    issuerMatcher.comparable(leading) === issuerMatcher.comparable(card.issuer)
+      ? words.slice(issuerWords).join(' ')
+      : words.join(' ');
+  return /^\d*$/.test(rest) ? null : rest;
+};
+
+/** The card's own words without its bank ("Sapphire"); cards with none are "Card", or "Card 1", "Card 2" across every bank, since the bank never leaves Runway. */
 export function getWalletCardName(
   card: OpenCard,
   cards: readonly OpenCard[],
 ) {
-  const words = getCardName(card, cards).split(' ');
-  const issuerWords = card.issuer.trim().split(/\s+/).length;
-  const leading = words.slice(0, issuerWords).join(' ');
-  const rest = issuerMatcher.comparable(leading) ===
-    issuerMatcher.comparable(card.issuer)
-    ? words.slice(issuerWords).join(' ')
-    : words.join(' ');
-  if (rest === '') return 'Card';
-  return /^\d+$/.test(rest) ? `Card ${rest}` : rest;
+  const own = withoutIssuer(card, cards);
+  if (own !== null) return own;
+  const unnamed = [...cards]
+    .filter((entry) => withoutIssuer(entry, cards) === null)
+    .sort((a, b) => a.createdAt - b.createdAt);
+  if (unnamed.length <= 1) return 'Card';
+  return `Card ${unnamed.findIndex((entry) => entry.id === card.id) + 1}`;
 }
 
 /**

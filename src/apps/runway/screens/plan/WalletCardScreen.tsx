@@ -126,11 +126,11 @@ function WalletCardScreen({ onClose }: WalletCardScreenProps) {
               </li>
             ))}
           </ul>
-          {pinned.length === 0 && (
-            <p className='text-muted-foreground text-sm'>
-              {WALLET_CARD_WORDS.noPins}
-            </p>
-          )}
+          <p className='text-muted-foreground text-sm'>
+            {pinned.length === 0
+              ? WALLET_CARD_WORDS.noPins
+              : WALLET_CARD_WORDS.changeFront}
+          </p>
         </ActionSection>
         <ActionSection caption={WALLET_CARD_WORDS.backCaption}>
           <ul className='border-border divide-border divide-y rounded-2xl border text-sm'>
@@ -149,13 +149,7 @@ function WalletCardScreen({ onClose }: WalletCardScreenProps) {
             )}
           </ul>
         </ActionSection>
-        <p className='text-muted-foreground text-sm'>
-          {WALLET_CARD_WORDS.changeFront}
-        </p>
         <InlineNotice tone='info'>{WALLET_CARD_WORDS.privacy}</InlineNotice>
-        <p className='text-muted-foreground text-xs'>
-          {WALLET_CARD_WORDS.androidOnly}
-        </p>
         {failure && (
           <div className='space-y-2'>
             <p className='text-destructive text-sm text-pretty' role='alert'>

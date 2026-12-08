@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 
 import {
+  getBankDueByCard,
   getBankDueState,
   getDueCards,
   getStatementLeft,
@@ -131,6 +132,66 @@ assert.equal(
   'neither minimum nor balance shared leaves it to the typed due day',
 );
 
+assert.equal(
+  getBankDueState({
+    ...base,
+    purchases: [credit(82_000, d(2026, 11, 12))],
+  })?.inDays,
+  1,
+  'a credit on the statement day is already inside that statement',
+);
+
+const byCard = (patch: {
+  status?: string;
+  purchases?: OpenPurchase[];
+  started?: Parameters<typeof getBankDueByCard>[0]['started'];
+}) =>
+  getBankDueByCard({
+    owed: { venture: { heldCents: 95_000 } } as unknown as Parameters<
+      typeof getBankDueByCard
+    >[0]['owed'],
+    cards: [card],
+    runway: {
+      cardStatements: [],
+      links: [{ id: 'link', status: patch.status ?? 'active' }],
+    },
+    started: patch.started ?? [],
+    purchases: patch.purchases ?? [],
+    startDate: 0,
+    today: d(2026, 12, 8),
+    days: 7,
+    waitedOn: d(2026, 12, 8),
+  });
+assert.equal(
+  Object.hasOwn(byCard({}), 'venture'),
+  false,
+  'a working link with no statement leaves the card to its typed due day',
+);
+assert.equal(
+  byCard({ purchases: [credit(20_000, d(2026, 12, 1))] }).venture,
+  null,
+  'a credit on the card since its last due day quiets the typed due day',
+);
+assert.equal(
+  byCard({
+    started: [
+      {
+        id: 's',
+        cardId: 'venture',
+        amountCents: 20_000,
+        startedOn: d(2026, 12, 2),
+      } as unknown as Parameters<typeof getBankDueByCard>[0]['started'][number],
+    ],
+  }).venture,
+  null,
+  'a started payment quiets the typed due day',
+);
+assert.equal(
+  byCard({ status: 'broken' }).venture,
+  null,
+  'a broken link stays quiet',
+);
+
 const reserve = { venture: 95_000 };
 const typedDue = (bankDue: Record<string, null>) =>
   getDueCards(
@@ -169,9 +230,15 @@ const wallet = [
   named('c', null, 3),
   named('d', null, 4),
 ];
+const twoBanks = [named('c', null, 3), { ...named('e', null, 5), issuer: 'Citi' }];
+assert.deepEqual(
+  twoBanks.map((entry) => getWalletCardName(entry, twoBanks)),
+  ['Card 1', 'Card 2'],
+  'unnamed cards at two banks still read apart',
+);
 assert.deepEqual(
   wallet.map((entry) => getWalletCardName(entry, wallet)),
-  ['Venture X', 'Savor', 'Card', 'Card 2'],
+  ['Venture X', 'Savor', 'Card 1', 'Card 2'],
   'the Wallet card names a card without its bank',
 );
 

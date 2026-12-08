@@ -73,7 +73,7 @@ export async function syncWalletCard(
   return true;
 }
 
-/** Turns the object off without deleting it, as Google keeps every object, and forgets what was sent. */
+/** Turns the object off without deleting it, as Google keeps every object; what was sent is forgotten first, so a call that fails halfway is resent in full by the next rework. */
 export async function turnOffWalletCard(
   firestore: Firestore,
   config: WalletConfig,
@@ -81,8 +81,8 @@ export async function turnOffWalletCard(
   off: WalletResource,
 ) {
   const { id, ...fields } = off;
-  await patchGenericObject(config, id, fields);
   await firestore.doc(walletCardStatePath(uid)).delete();
+  await patchGenericObject(config, id, fields);
 }
 
 /** Best effort at the end of a rework: a card that cannot be sent is logged by status and never fails the rework. */

@@ -2649,7 +2649,7 @@ export const WALLET_CARD_WORDS = {
   rowOff: 'Off',
   rowOn: 'On · updates within a minute',
   intro:
-    'Your Free to Spend and envelopes on a card in Google Wallet, so you can check before you buy.',
+    'Your Free to Spend and envelopes on a card in Google Wallet on Android, so you can check before you buy.',
   frontCaption: 'On the front',
   frontFreeToSpend: 'Free to Spend',
   frontNeeds: 'Bills to pay and cards due soon',
@@ -2662,13 +2662,10 @@ export const WALLET_CARD_WORDS = {
   backAllMoney: 'All your money',
   backNeedLinks: 'A link to open each bill or card that needs you',
   backNeedLinksPlan: 'A link to open each bill that needs you',
-  backRecent:
-    'Recent purchases, with how many are new since you last opened Spend',
-  changeFront:
-    'Your pinned envelopes are the ones on the front. Pin or unpin one from its sheet to change them.',
+  backRecent: 'Recent purchases and how many are new',
+  changeFront: 'Pin or unpin an envelope from its sheet to change these.',
   privacy:
-    'Google keeps a copy of what the card shows: amounts and envelope names. It never shows your bank, stores or account numbers. Anyone who opens your Wallet can see these amounts.',
-  androidOnly: 'Works with Google Wallet on Android.',
+    'Google keeps a copy of these amounts and envelope names, never your bank, stores or account numbers. Anyone who opens your Wallet can see them.',
   add: 'Add to Google Wallet',
   open: 'Open in Google Wallet',
   turnOff: 'Turn off the card',
@@ -2716,6 +2713,9 @@ export const ALERT_WORDS = {
   withAmount: (title: string, amount: string) => `${title} · ${amount}`,
   wentOff: (ago: string) => `Last went off ${ago}`,
   envelopeGone: 'That envelope is no longer in your plan',
+  billGone: 'That bill is no longer in your plan',
+  cardGone: 'That card is no longer in your plan',
+  cardsFromTrack: 'Cards show once you\u2019re tracking your spending',
   paused: 'Paused while this envelope has no set amount',
   notYet: "Hasn't gone off yet",
   question: 'When should it go off?',
@@ -5289,15 +5289,17 @@ export const CARD_WORDS = {
   minimumNone: 'Nothing to pay on this statement',
   minimumNotShared: (bank: string) =>
     `${bank} doesn\u2019t share this card\u2019s minimum`,
-  minimumNotSharedLink: (bank: string) =>
-    `${bank} doesn\u2019t share this card\u2019s minimum, so Runway can\u2019t warn you before it\u2019s due`,
+  minimumNotSharedLink: (bank: string, hasStatement: boolean) =>
+    hasStatement
+      ? `${bank} doesn\u2019t share this card\u2019s minimum, so Runway warns until the statement balance is paid`
+      : `${bank} doesn\u2019t share this card\u2019s minimum, so Runway warns by the due day you set`,
   minimumAskShort: 'Minimum not shared',
   offerBadge: 'New',
   offerTitle: 'See your minimum payment',
   offerBody: (bank: string) =>
     `${bank} shares it once you agree. Not every card has one.`,
   offerBodyLink: (bank: string) =>
-    `Runway warns you before a due date only when a minimum is unpaid, so it needs ${bank} to share it. Not every card has one.`,
+    `With it, Runway can tell once the least you owe is paid. ${bank} shares it once you agree. Not every card has one.`,
   offerCovers: (names: string) => `Covers ${names} too`,
   offerSeparate: (bank: string) =>
     `This card is on its own ${bank} sign-in, so it asks separately`,

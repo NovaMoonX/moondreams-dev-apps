@@ -529,7 +529,7 @@ export function getStatementLeft(input: {
               purchase.source === 'link' &&
               (purchase.paidByCardId ?? null) === input.card.id &&
               purchase.amountCents < 0 &&
-              purchase.date >= statementOn,
+              purchase.date > statementOn,
           )
           .reduce((sum, purchase) => sum - purchase.amountCents, 0);
   const lastPaidCents =
@@ -630,7 +630,7 @@ export const getLinkedStatement = (
   return runway.cardStatements.find((entry) => entry.id === card.id) ?? null;
 };
 
-/** At Link, each card read from its bank and what warns about it from `today` up to `days` ahead (`getBankDueState`); a card the bank can't answer for is left out, so its typed due day answers, and a card here never warns from Runway's own record of payments. A payment the person started counts only while it is still waited for on `waitedOn`. */
+/** At Link, each card read from its bank and what warns about it from `today` up to `days` ahead (`getBankDueState`); a working link the bank can't answer for is left out, so its typed due day answers unless the card shows a payment since its last due day, and a broken link stays quiet. A payment the person started counts only while it is still waited for on `waitedOn`. */
 export const getBankDueByCard = (input: {
   owed: Readonly<Record<string, BankOwed>>;
   cards: readonly OpenCard[];
@@ -665,6 +665,43 @@ export const getBankDueByCard = (input: {
         ),
         waitedOn: input.waitedOn,
       });
-      return due === undefined ? [] : [[card.id, due]];
+      if (due !== undefined) return [[card.id, due]];
+      const isWorking = input.runway.links.some(
+        (link) => link.id === card.linkId && link.status === 'active',
+      );
+      if (!isWorking) return [[card.id, null]];
+      return hasPaidSinceLastDue(card, input) ? [[card.id, null]] : [];
     }),
   );
+
+/** Whether the bank shows a credit on the card, or the person started a payment still waited for, since the due day before the open ones; the typed due day then stays quiet, since a payment from an account Runway can't see leaves no move. */
+function hasPaidSinceLastDue(
+  card: OpenCard,
+  input: {
+    started: readonly OpenStartedPayment[];
+    purchases?: readonly OpenPurchase[];
+    today: DateOnly;
+    waitedOn: DateOnly;
+  },
+) {
+  const next = getNextDueOn(card.dueDay, input.today);
+  if (next === null) return false;
+  const prev = getPrevDueOn(card.dueDay, input.today - DAY_MS);
+  const opensAfter = getPrevDueOn(card.dueDay, (prev ?? next) - DAY_MS) ?? 0;
+  const hasCredit = (input.purchases ?? []).some(
+    (purchase) =>
+      purchase.source === 'link' &&
+      (purchase.paidByCardId ?? null) === card.id &&
+      purchase.amountCents < 0 &&
+      purchase.date > opensAfter,
+  );
+  return (
+    hasCredit ||
+    input.started.some(
+      (payment) =>
+        payment.cardId === card.id &&
+        isStillWaitedFor(payment, input.waitedOn) &&
+        payment.startedOn > opensAfter,
+    )
+  );
+}

@@ -279,12 +279,14 @@ function RunwayContent() {
   const isLiveOpenBill = useAppSelector((state) =>
     selectBills(state, today).some(({ item }) => item.id === openBillId),
   );
-  const isCardsLoaded = useAppSelector((state) => state.runway.isCardsLoaded);
+  const isCardsLoaded = useAppSelector(
+    (state) => state.runway.isCardsLoaded && state.runway.isLoaded,
+  );
   const isTrackLevel = useAppSelector((state) =>
     isTrackingLevel(selectLevel(state)),
   );
   const handledCard = useRef<string | null>(null);
-  // A link from outside (the Wallet card) names a card; a stale id still lands on the cards list.
+  // A link from outside (the Wallet card) names a card; a stale id lands on the cards list and says so. Waits for the plan, whose level decides.
   useEffect(() => {
     if (openCardId === null) {
       handledCard.current = null;
@@ -295,12 +297,16 @@ function RunwayContent() {
     const cardId = openCardId;
     const open = async () => {
       await clearOpenCard();
-      if (!isTrackLevel) return;
+      if (!isTrackLevel) {
+        addToast({ title: ALERT_WORDS.cardsFromTrack, type: 'info' });
+        return;
+      }
       if (isLiveOpenCard) {
         await showOnPlan('cards', { itemId: cardId });
       } else {
         await showPlanSection('cards');
         await showTab('plan');
+        addToast({ title: ALERT_WORDS.cardGone, type: 'info' });
       }
     };
     void open();
@@ -321,6 +327,7 @@ function RunwayContent() {
       } else {
         await showPlanSection('bills');
         await showTab('plan');
+        addToast({ title: ALERT_WORDS.billGone, type: 'info' });
       }
     };
     void open();
