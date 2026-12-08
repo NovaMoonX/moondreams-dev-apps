@@ -46,3 +46,6 @@ src/__harness.tsx
 
 # Voice benchmark output (npm run voice:benchmark)
 voice-benchmark/
+
+# Screenshots from local walk scripts; published to the pr-screenshots branch only
+/shots/
