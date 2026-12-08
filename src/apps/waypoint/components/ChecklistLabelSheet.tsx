@@ -77,7 +77,7 @@ function ChecklistLabelSheet({
   const handleRemove = async () => {
     const isConfirmed = await confirm({
       title: `Remove ${label}?`,
-      message: 'It stops showing as a pill. No to-dos carry it.',
+      message: 'It stops showing as a pill. No shared to-dos carry it.',
       confirmText: 'Remove',
       destructive: true,
     });

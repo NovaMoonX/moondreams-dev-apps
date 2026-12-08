@@ -31,7 +31,7 @@ import DateInput from '@/components/DateInput';
 import { useWaypointOwnEmoji } from '@apps/waypoint/hooks/useWaypointOwnEmoji';
 import { getPillMark, toMark } from '@apps/waypoint/marks';
 import { toDisplayCase } from '@/utils/optionMatchUtils';
-import { findSavedLabel, LABEL_PICK_PREFIX as LABEL_PREFIX } from '@apps/waypoint/utils/checklistLabels';
+import { CHECKLIST_LABEL_LIMIT, findSavedLabel, LABEL_PICK_PREFIX as LABEL_PREFIX } from '@apps/waypoint/utils/checklistLabels';
 import { PASTE_LINE_LIMIT, readPastedList, type PastedList } from '@apps/waypoint/utils/pasteList';
 
 interface ChecklistFormData {
@@ -367,7 +367,11 @@ export default function ChecklistItemFormModal({
           label: savedLabels === undefined ? 'Custom category label' : 'Name the label',
           placeholder: 'Health & safety',
           variant: 'outline',
-          }),
+          description:
+            savedLabels !== undefined && savedLabels.length >= CHECKLIST_LABEL_LIMIT
+              ? `This trip already has ${CHECKLIST_LABEL_LIMIT} labels, so this one stays on this to-do and won't get its own pill.`
+              : undefined,
+        }),
       );
     }
 

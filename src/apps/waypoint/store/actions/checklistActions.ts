@@ -142,14 +142,23 @@ export const createChecklistItems = createAsyncThunk<
       return rejectWithValue(failure);
     }
     const ready = reads.filter((read) => typeof read !== 'string');
-    const batch = writeBatch(db);
-    ready.forEach(({ ref, item }) => batch.set(ref, item));
-    if (labelToSave !== null) {
-      batch.update(getTripRef(tripId), {
-        checklistLabels: arrayUnion(labelToSave),
-      });
-    }
-    await batch.commit();
+    const commit = (label: string | null) => {
+      const batch = writeBatch(db);
+      ready.forEach(({ ref, item }) => batch.set(ref, item));
+      if (label !== null) {
+        batch.update(getTripRef(tripId), {
+          checklistLabels: arrayUnion(label),
+        });
+      }
+      return batch.commit();
+    };
+    // Someone else can fill the trip's last label slot first; the to-dos still land.
+    await commit(labelToSave).catch((error: unknown) =>
+      labelToSave !== null &&
+      (error as { code?: unknown } | null)?.code === 'permission-denied'
+        ? commit(null)
+        : Promise.reject(error),
+    );
     return ready.map(({ item }) => item);
   },
 );

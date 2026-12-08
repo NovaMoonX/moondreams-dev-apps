@@ -2,6 +2,7 @@ import { getApps, initializeApp } from 'firebase-admin/app';
 import { getFirestore, type DocumentData } from 'firebase-admin/firestore';
 import { HttpsError, onCall } from 'firebase-functions/v2/https';
 
+import { createOptionMatcher } from '../../vendor/optionMatchUtils.js';
 import { getMemberUids } from './tripPushes.js';
 
 if (getApps().length === 0) {
@@ -62,6 +63,17 @@ export function mayChangeLabels(
   return isActive ? role === 'ADMIN' : role === 'ADMIN' || role === 'EDITOR';
 }
 
+const labelMatcher = createOptionMatcher<string>({ foldPlurals: true });
+
+/** The saved label a to-do's typed label shows under, matched exactly as the checklist screen matches it ("gift" shows under "Gifts"). */
+export function findSavedLabel(
+  label: unknown,
+  labels: readonly string[],
+): string | null {
+  const text = typeof label === 'string' ? label.trim() : '';
+  return text === '' ? null : labelMatcher.match(text, [...labels]);
+}
+
 export interface LabelPlan {
   labels: string[];
   itemCount: number;
@@ -91,9 +103,11 @@ export function planLabelChange(input: {
     }
     return { labels: labels.filter((label) => label !== from), itemCount: 0 };
   }
-  const isTaken = labels.some(
-    (label) => label !== from && label.toLowerCase() === to.toLowerCase(),
-  );
+  const isTaken =
+    findSavedLabel(
+      to,
+      labels.filter((label) => label !== from),
+    ) !== null;
   if (isTaken) {
     throw new HttpsError(
       'already-exists',
@@ -158,12 +172,14 @@ export const changeWaypointChecklistLabel = onCall(
           )
         : [];
 
-      const shared = await transaction.get(
-        tripRef
-          .collection('checklist')
-          .where('category', '==', 'OTHER')
-          .where('customCategoryLabel', '==', from),
-      );
+      const carriesLabel = (doc: DocumentData) =>
+        doc.category === 'OTHER' &&
+        findSavedLabel(doc.customCategoryLabel, labels) === from;
+      const shared = (
+        await transaction.get(
+          tripRef.collection('checklist').where('category', '==', 'OTHER'),
+        )
+      ).docs.filter((doc) => carriesLabel(doc.data()));
       const privateItems = (
         await Promise.all(
           getMemberUids(trip).map((memberUid) =>
@@ -173,22 +189,24 @@ export const changeWaypointChecklistLabel = onCall(
                   `apps/waypoint/personalChecklist/${memberUid}/items`,
                 )
                 .where('tripId', '==', tripId)
-                .where('customCategoryLabel', '==', from),
+                .where('category', '==', 'OTHER'),
             ),
           ),
         )
-      ).flatMap((snapshot) => snapshot.docs);
+      )
+        .flatMap((snapshot) => snapshot.docs)
+        .filter((doc) => carriesLabel(doc.data()));
 
       const plan = planLabelChange({
         labels,
         from,
         to,
-        sharedCount: shared.size,
+        sharedCount: shared.length,
         privateCount: privateItems.length,
       });
       transaction.update(tripRef, { checklistLabels: plan.labels });
       if (to !== null) {
-        [...shared.docs, ...privateItems].forEach((doc) =>
+        [...shared, ...privateItems].forEach((doc) =>
           transaction.update(doc.ref, {
             customCategoryLabel: to,
             lastEditedAt: now,
