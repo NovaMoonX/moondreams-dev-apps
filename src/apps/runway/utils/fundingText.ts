@@ -61,7 +61,10 @@ export function describeAmount(amount: PairingAmount, of?: string) {
     return PAIRING_BILL_WORDS.describe(amount.bps);
   const target =
     amount.of === 'remaining' ? 'what is left' : (of ?? 'each pay');
-  const result = `${formatBps(amount.bps)}% of ${target}`;
+  const result =
+    amount.bps === 10_000 && amount.of === 'dayMoney'
+      ? `All of ${target}`
+      : `${formatBps(amount.bps)}% of ${target}`;
   return result;
 }
 

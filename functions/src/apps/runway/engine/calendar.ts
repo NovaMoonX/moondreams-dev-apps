@@ -19,6 +19,7 @@ interface DayRef {
   dayKey: string;
   on: number;
   sourceId?: string | null;
+  carriesNoShares?: boolean;
 }
 
 /** Which period an income day falls in, as a whole number that grows by one per period. Weeks start on Monday, two-week blocks count from a fixed Monday, a half-month is the 1st to the 15th or the 16th on. */
@@ -71,14 +72,25 @@ export function isOnFundingPay(
   return result;
 }
 
-/** A rule's income days: only its source's when it names one, and only its pay's when it names one. */
+/** A rule's income days: only its source's when it names one, only its pay's when it names one, and no pay that carries no shares unless it names that pay or picks its days. */
 export function scopeToSource<
-  D extends { dayKey: string; on: number; sourceId?: string | null },
->(funding: Pick<FundingRule, 'sourceId' | 'pay'>, days: readonly D[]): D[] {
+  D extends {
+    dayKey: string;
+    on: number;
+    sourceId?: string | null;
+    carriesNoShares?: boolean;
+  },
+>(
+  funding: Pick<FundingRule, 'sourceId' | 'pay'> &
+    Partial<Pick<FundingRule, 'cadence'>>,
+  days: readonly D[],
+): D[] {
   const sourceId = funding.sourceId ?? null;
   const pay = funding.pay ?? null;
+  const takesSpared = pay !== null || funding.cadence?.kind === 'chosen';
   const result = days.filter(
     (day) =>
+      (takesSpared || day.carriesNoShares !== true) &&
       (sourceId === null || day.sourceId === sourceId) &&
       (pay === null || isOnFundingPay(day, pay)),
   );
