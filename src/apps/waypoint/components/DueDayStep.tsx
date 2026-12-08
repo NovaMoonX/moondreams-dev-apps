@@ -38,6 +38,8 @@ const CALENDAR_STYLES = {
   cellClassName: 'p-0 hover:bg-transparent focus:bg-transparent',
   selectedCellClassName: 'bg-transparent! text-foreground!',
   todayCellClassName: 'border-0',
+  prevButtonClassName: 'relative after:absolute after:-inset-1',
+  nextButtonClassName: 'relative after:absolute after:-inset-1',
 };
 
 const toCellDate = (dayKey: string) => {
@@ -149,7 +151,7 @@ function DueDayStep({
                   isPicked &&
                     'bg-primary text-primary-foreground font-semibold',
                   isToday &&
-                    'after:absolute after:bottom-1 after:size-1 after:rounded-full after:bg-current',
+                    'after:absolute after:bottom-0.5 after:size-1.5 after:rounded-full after:bg-current',
                 )}
               >
                 {date.getDate()}
@@ -158,7 +160,9 @@ function DueDayStep({
           }}
         />
       )}
-      {note && <p className='text-muted-foreground text-xs'>{note}</p>}
+      {note && !isPickingDate && (
+        <p className='text-muted-foreground text-xs'>{note}</p>
+      )}
       <SkipQuestionButton
         label='No due day'
         note='It stays on the checklist without a day.'
