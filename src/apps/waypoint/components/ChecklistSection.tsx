@@ -500,7 +500,7 @@ export default function ChecklistSection({
                           </p>
                           <p
                             className={join(
-                              'mt-0.5 truncate text-sm',
+                              'mt-0.5 line-clamp-2 text-sm break-words',
                               !item.isCompleted && due?.isOverdue
                                 ? 'text-foreground font-medium'
                                 : 'text-muted-foreground',

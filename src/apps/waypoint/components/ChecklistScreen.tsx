@@ -454,7 +454,7 @@ export default function ChecklistScreen({
         >
           {item.title}
         </span>
-        <span className='text-muted-foreground block truncate text-sm font-normal'>
+        <span className='text-muted-foreground line-clamp-2 text-sm break-words font-normal'>
           {getMeta(item)}
         </span>
       </span>

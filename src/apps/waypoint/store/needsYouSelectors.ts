@@ -10,6 +10,7 @@ import type {
   Announcement,
   ChecklistItem,
   PersonalExpense,
+  TimelineEvent,
   TripExpense,
 } from '@apps/waypoint/types';
 import {
@@ -201,6 +202,15 @@ const selectCloseOutFor = createSelector(
   },
 );
 
+const getLiveEventTitle = (
+  item: ChecklistItem,
+  eventsById: ReadonlyMap<string, TimelineEvent>,
+) => {
+  const event =
+    item.linkedTo?.kind === 'EVENT' ? eventsById.get(item.linkedTo.id) : undefined;
+  return event && !event.isArchived ? event.title : null;
+};
+
 /** The viewer's open to-dos: private ones, ones picked for them, and Anyone's. */
 const selectOpenToDosFor = createSelector(
   [
@@ -225,10 +235,7 @@ const selectOpenToDosFor = createSelector(
     const toRow = (item: ChecklistItem, isPrivate: boolean): ToDoRow => ({
       item,
       isPrivate,
-      eventTitle:
-        item.linkedTo?.kind === 'EVENT'
-          ? (eventsById.get(item.linkedTo.id)?.title ?? null)
-          : null,
+      eventTitle: getLiveEventTitle(item, eventsById),
       eventLine:
         trip === null ? null : getEventDueLine(item, eventsById, trip, now),
     });
