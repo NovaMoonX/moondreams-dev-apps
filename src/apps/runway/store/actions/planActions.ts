@@ -61,6 +61,8 @@ export async function ensurePlan(uid: string, encryption: RunwayEncryption) {
       notifyHour: null,
       notifyTimeZone: null,
       holdsPrompt: null,
+      mainAccountId: null,
+      accountsPrompt: null,
       bankBackedSeenAt: null,
       horizonNudgeDismissed: null,
       homePins: null,
@@ -139,6 +141,8 @@ export async function setNotify(
             ? (current.notifyTimeZone ?? null)
             : patch.timeZone,
         holdsPrompt: current.holdsPrompt ?? null,
+        mainAccountId: current.mainAccountId ?? null,
+        accountsPrompt: current.accountsPrompt ?? null,
         bankBackedSeenAt: current.bankBackedSeenAt ?? null,
         horizonNudgeDismissed: current.horizonNudgeDismissed ?? null,
         homePins: current.homePins ?? null,
@@ -158,6 +162,8 @@ export type SealedPatch = Partial<
   Pick<
     PlanSealedFields,
     | 'holdsPrompt'
+    | 'mainAccountId'
+    | 'accountsPrompt'
     | 'bankBackedSeenAt'
     | 'horizonNudgeDismissed'
     | 'homePins'
@@ -187,6 +193,8 @@ export async function sealPlanFields(
       notifyHour: current.notifyHour ?? null,
       notifyTimeZone: current.notifyTimeZone ?? null,
       holdsPrompt: current.holdsPrompt ?? null,
+      mainAccountId: current.mainAccountId ?? null,
+      accountsPrompt: current.accountsPrompt ?? null,
       bankBackedSeenAt: current.bankBackedSeenAt ?? null,
       horizonNudgeDismissed: current.horizonNudgeDismissed ?? null,
       homePins: current.homePins ?? null,
@@ -222,20 +230,38 @@ async function patchSealedFields(
   });
 }
 
-/** Saves the answer to the "where are they kept" prompt. */
+const toPromptChoice = (
+  answer: 'later' | 'never',
+  seenIds: string[],
+): HoldsPromptChoice => ({
+  askAfter:
+    answer === 'later'
+      ? Date.now() + HOLDS_ASK_LATER_DAYS * 24 * 60 * 60 * 1000
+      : null,
+  isOff: answer === 'never',
+  seenIds: answer === 'later' ? seenIds : null,
+});
+
+/** Saves the answer to the "where are they kept" prompt; `seenIds` are the items it asked about, so one added later asks again at once. */
 export async function setHoldsPrompt(
+  uid: string,
+  encryption: RunwayEncryption,
+  answer: 'later' | 'never',
+  seenIds: string[] = [],
+) {
+  await patchSealedFields(uid, encryption, {
+    holdsPrompt: toPromptChoice(answer, seenIds),
+  });
+}
+
+/** Saves the answer to Home's "Add your accounts" offer. */
+export async function setAccountsPrompt(
   uid: string,
   encryption: RunwayEncryption,
   answer: 'later' | 'never',
 ) {
   await patchSealedFields(uid, encryption, {
-    holdsPrompt: {
-      askAfter:
-        answer === 'later'
-          ? Date.now() + HOLDS_ASK_LATER_DAYS * 24 * 60 * 60 * 1000
-          : null,
-      isOff: answer === 'never',
-    } satisfies HoldsPromptChoice,
+    accountsPrompt: toPromptChoice(answer, []),
   });
 }
 
@@ -279,6 +305,8 @@ export async function dismissHorizonNudge(
         notifyHour: current.notifyHour ?? null,
         notifyTimeZone: current.notifyTimeZone ?? null,
         holdsPrompt: current.holdsPrompt ?? null,
+        mainAccountId: current.mainAccountId ?? null,
+        accountsPrompt: current.accountsPrompt ?? null,
         bankBackedSeenAt: current.bankBackedSeenAt ?? null,
         horizonNudgeDismissed: {
           ...(current.horizonNudgeDismissed ?? {}),

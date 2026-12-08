@@ -47,7 +47,7 @@ interface HeldInPromptScreenProps {
   onClose: () => void;
 }
 
-/** One list of the goals and envelopes no account holds, each with the account it sits in; a row left unset stays unset. Saves through the same holds write as an item's own sheet. */
+/** One list of the goals, envelopes and bills no account holds, each with the account it sits in; a row left unset stays unset. Saves through the same holds write as an item's own sheet. */
 function HeldInPromptScreen({ onClose }: HeldInPromptScreenProps) {
   const { user } = useAuth();
   const toastHoldsSaved = useHoldsUndo();
@@ -124,6 +124,7 @@ function HeldInPromptScreen({ onClose }: HeldInPromptScreenProps) {
         user.uid,
         await getRunwayEncryption(user.uid),
         isForGood ? 'never' : 'later',
+        unheld.map((item) => item.id),
       );
       onClose();
     } catch (skipError) {

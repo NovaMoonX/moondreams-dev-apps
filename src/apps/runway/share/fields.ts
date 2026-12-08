@@ -103,6 +103,8 @@ const PLAN_SEALED_FIELDS_FIELDS = {
   notifyHour: 'notUseful',
   notifyTimeZone: 'notUseful',
   holdsPrompt: 'notUseful',
+  mainAccountId: 'notUseful',
+  accountsPrompt: 'notUseful',
   bankBackedSeenAt: 'notUseful',
   horizonNudgeDismissed: 'notUseful',
   homePins: 'notUseful',
@@ -112,6 +114,7 @@ const PLAN_SEALED_FIELDS_FIELDS = {
 const HOLDS_PROMPT_CHOICE_FIELDS = {
   askAfter: 'notUseful',
   isOff: 'notUseful',
+  seenIds: 'notUseful',
 } satisfies Record<keyof HoldsPromptChoice, ShareDecision>;
 
 const PLAN_NOTIFY_FIELDS = {

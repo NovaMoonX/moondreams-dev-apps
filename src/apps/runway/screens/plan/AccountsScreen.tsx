@@ -1,6 +1,8 @@
 import { useState } from 'react';
 import { Landmark, Plus } from 'lucide-react';
 
+import ActionRow from '@/components/ActionRow';
+
 import EmptyCard from '@/components/EmptyCard';
 import FloatingAction from '@/components/FloatingAction';
 import SearchInput from '@/components/SearchInput';
@@ -14,6 +16,7 @@ import AccountSheets, {
 } from '@apps/runway/components/AccountSheets';
 import { ACCOUNT_WORDS, RUNWAY_SEARCH_THRESHOLD } from '@apps/runway/constants';
 import { todayAsUtcDate } from '@apps/runway/engine/dates';
+import MainAccountSheet from '@apps/runway/components/MainAccountSheet';
 import AddMethodSheet from '@apps/runway/components/AddMethodSheet';
 import { useCanLinkBank } from '@apps/runway/hooks/useCanLinkBank';
 import LinkBankScreen from '@apps/runway/screens/link/LinkBankScreen';
@@ -22,13 +25,14 @@ import {
   selectAccountHoldings,
   selectAccounts,
   selectIsAccountsLoaded,
+  selectMainAccountId,
 } from '@apps/runway/store/selectors/runwaySelectors';
 
 interface AccountsScreenProps {
   onClose: () => void;
 }
 
-/** Every open account, what it holds and which goals and envelopes sit in it; opened from More at every level. */
+/** The main account, then every open account, what it holds and which goals, envelopes and bills sit in it; opened from More at every level. */
 function AccountsScreen({ onClose }: AccountsScreenProps) {
   const accounts = useAppSelector(selectAccounts);
   const today = todayAsUtcDate(useNow(60_000));
@@ -36,6 +40,8 @@ function AccountsScreen({ onClose }: AccountsScreenProps) {
     selectAccountHoldings(state, today),
   );
   const isLoaded = useAppSelector(selectIsAccountsLoaded);
+  const mainAccountId = useAppSelector(selectMainAccountId);
+  const [isPickingMain, setIsPickingMain] = useState(false);
   const [query, setQuery] = useState('');
   const [formKey, setFormKey] = useState<number | null>(null);
   const [open, setOpen] = useState<OpenedAccount | null>(null);
@@ -69,6 +75,16 @@ function AccountsScreen({ onClose }: AccountsScreenProps) {
     }
     return (
       <>
+        <ActionRow
+          hasChevron
+          icon={<Landmark />}
+          label={ACCOUNT_WORDS.mainRow(
+            accounts.find((account) => account.id === mainAccountId)?.name ??
+              null,
+          )}
+          subtitle={ACCOUNT_WORDS.mainRowSub}
+          onClick={() => setIsPickingMain(true)}
+        />
         {accounts.length >= RUNWAY_SEARCH_THRESHOLD && (
           <SearchInput
             value={query}
@@ -87,6 +103,7 @@ function AccountsScreen({ onClose }: AccountsScreenProps) {
                 key={account.id}
                 account={account}
                 unassignedCents={holdings[account.id]?.unassignedCents ?? null}
+                isMain={account.id === mainAccountId}
                 onOpen={() => setOpen({ accountId: account.id, view: 'menu' })}
               />
             ))}
@@ -132,6 +149,9 @@ function AccountsScreen({ onClose }: AccountsScreenProps) {
         )}
         {formKey !== null && (
           <AccountForm key={formKey} isOpen onClose={() => setFormKey(null)} />
+        )}
+        {isPickingMain && (
+          <MainAccountSheet onClose={() => setIsPickingMain(false)} />
         )}
         <AccountSheets accounts={accounts} open={open} onChange={setOpen} />
       </div>

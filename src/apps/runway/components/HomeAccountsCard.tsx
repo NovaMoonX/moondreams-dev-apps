@@ -1,0 +1,105 @@
+import { useState } from 'react';
+import { Landmark } from 'lucide-react';
+
+import FeatureOffer from '@/components/FeatureOffer';
+import SectionHeader from '@/components/SectionHeader';
+import ShowMoreButton from '@/components/ShowMoreButton';
+import { useAuth } from '@/hooks/useAuth';
+import { useNow } from '@/hooks/useNow';
+import { useAppSelector } from '@/store';
+import AccountRow from '@apps/runway/components/AccountRow';
+import AccountSheets, {
+  type OpenedAccount,
+} from '@apps/runway/components/AccountSheets';
+import { HOME_ACCOUNTS_WORDS } from '@apps/runway/constants';
+import { todayAsUtcDate } from '@apps/runway/engine/dates';
+import { getRunwayEncryption } from '@apps/runway/queries/runwayKeyQueries';
+import { setAccountsPrompt } from '@apps/runway/store/actions/planActions';
+import {
+  selectAccountHoldings,
+  selectAccounts,
+  selectIsAccountsLoaded,
+  selectMainAccountId,
+} from '@apps/runway/store/selectors/runwaySelectors';
+import { useRunwayUrlState } from '@apps/runway/useRunwayUrlState';
+
+/** Home's accounts: one row per open account with its balance and how fresh it is, or, with none, an offer to add them that folds to one line once put off. */
+function HomeAccountsCard() {
+  const { user } = useAuth();
+  const { openMoreEntry } = useRunwayUrlState();
+  const today = todayAsUtcDate(useNow(60_000));
+  const isLoaded = useAppSelector(selectIsAccountsLoaded);
+  const accounts = useAppSelector(selectAccounts);
+  const holdings = useAppSelector((state) =>
+    selectAccountHoldings(state, today),
+  );
+  const mainAccountId = useAppSelector(selectMainAccountId);
+  const choice = useAppSelector((state) => state.runway.plan?.accountsPrompt);
+  const [open, setOpen] = useState<OpenedAccount | null>(null);
+  const [isBusy, setIsBusy] = useState(false);
+
+  if (!isLoaded) return null;
+
+  if (accounts.length === 0) {
+    const putOff = async () => {
+      if (!user || isBusy) return;
+      setIsBusy(true);
+      try {
+        await setAccountsPrompt(
+          user.uid,
+          await getRunwayEncryption(user.uid),
+          'later',
+        );
+      } finally {
+        setIsBusy(false);
+      }
+    };
+    return (
+      <FeatureOffer
+        title={HOME_ACCOUNTS_WORDS.offerTitle}
+        body={HOME_ACCOUNTS_WORDS.offerBody}
+        actionLabel={HOME_ACCOUNTS_WORDS.offerAction}
+        laterLabel={HOME_ACCOUNTS_WORDS.offerLater}
+        isBusy={isBusy}
+        onAction={() => openMoreEntry('accounts')}
+        onLater={() => void putOff()}
+        folded={{
+          isFolded: choice != null,
+          icon: <Landmark />,
+          label: HOME_ACCOUNTS_WORDS.offerRow,
+          subtitle: HOME_ACCOUNTS_WORDS.offerRowSub,
+        }}
+      />
+    );
+  }
+
+  return (
+    <div className='space-y-2'>
+      <SectionHeader
+        title={HOME_ACCOUNTS_WORDS.title}
+        action={
+          <ShowMoreButton
+            isHeaderAction
+            onClick={() => openMoreEntry('accounts')}
+          >
+            {HOME_ACCOUNTS_WORDS.seeAll}
+          </ShowMoreButton>
+        }
+      />
+      <ul className='border-border divide-border bg-card divide-y rounded-2xl border'>
+        {accounts.map((account) => (
+          <AccountRow
+            key={account.id}
+            account={account}
+            unassignedCents={holdings[account.id]?.unassignedCents ?? null}
+            isMain={account.id === mainAccountId}
+            onOpen={() => setOpen({ accountId: account.id, view: 'menu' })}
+          />
+        ))}
+      </ul>
+      <AccountSheets accounts={accounts} open={open} onChange={setOpen} />
+    </div>
+  );
+}
+
+export default HomeAccountsCard;

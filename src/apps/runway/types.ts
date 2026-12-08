@@ -47,6 +47,10 @@ export interface PlanSealedFields {
   notifyTimeZone: string | null;
   /** The person's answer to "Where are your goals and envelopes kept?": when to ask again, or never. Null until they answer; a plan sealed before it existed lacks the key. */
   holdsPrompt: HoldsPromptChoice | null;
+  /** The account the pay comes in to, a fixed choice never inferred per payday. Null until chosen; a plan sealed before it existed lacks the key. */
+  mainAccountId: string | null;
+  /** The person's answer to Home's "Add your accounts" offer: when to ask again, or never. Null until they answer; a plan sealed before it existed lacks the key. */
+  accountsPrompt: HoldsPromptChoice | null;
   /** Epoch ms the person read why Free to Spend now comes from their account balances; null until then. A plan sealed before it existed lacks the key. */
   bankBackedSeenAt: number | null;
   /** Goal id to the target date the Horizon nudge was dismissed at; a changed date asks again. Null until a nudge is dismissed; a plan sealed before it existed lacks the key. */
@@ -77,6 +81,8 @@ export interface HoldsPromptChoice {
   askAfter: number | null;
   /** True after "Don't ask again". */
   isOff: boolean;
+  /** The ids that were unplaced when the person put the question off; one not in it asks again at once. Null when none were noted; a choice saved before it existed lacks the key. */
+  seenIds: string[] | null;
 }
 
 /** Which pushes the person turned on; readable on purpose, since the sending Function needs it and it holds no amount. */
@@ -689,7 +695,7 @@ export interface AccountSealed {
   balanceCents: Cents | null;
   /** The day that balance was given (date-only). */
   balanceOn: DateOnly | null;
-  /** The goals and envelopes whose money sits in it; an id is held by one account at most. */
+  /** The goals, envelopes and bills whose set-aside money sits in it; an id is held by one account at most. */
   holds: string[];
   /** The yearly rate the account earns, in basis points; null for none, and always null off a checking, savings or cash management account. A version written before it reads as null. */
   apyBps: number | null;

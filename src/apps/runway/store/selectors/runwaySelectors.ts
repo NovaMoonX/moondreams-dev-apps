@@ -38,6 +38,7 @@ import {
 import {
   getAccountHoldings,
   getHolderById,
+  getMainAccountId,
 } from '@apps/runway/engine/accounts';
 import { selectLedgerOnlyBalances as selectBalances } from '@apps/runway/store/selectors/balanceSelectors';
 import { deriveHeldByItem } from '@apps/runway/engine/closings';
@@ -2113,16 +2114,28 @@ export const selectAccounts = createSelector([selectAllAccounts], (accounts) =>
   accounts.filter((account) => account.archivedAt === null),
 );
 
+/** The account the pay comes in to, as `getMainAccountId` reads it from the plan's saved choice and the pay lines. */
+export const selectMainAccountId = (state: RootState): string | null =>
+  getMainAccountId(
+    state.runway.plan?.mainAccountId ?? null,
+    selectAccounts(state),
+    selectResolvedPlan(state, todayAsUtcDate()).flatMap((source) =>
+      source.payLines.map((line) => ({
+        accountId: line.version.payload.accountId ?? null,
+      })),
+    ),
+  );
+
 export const selectIsAccountsLoaded = (state: RootState) =>
   state.runway.isAccountsLoaded;
 
-/** Each open account with what its open goals and envelopes hold on `on`, keyed by account id. An archived or ended item holds nothing. */
+/** Each open account with what its open goals, envelopes and bills hold on `on`, keyed by account id. An archived or ended item holds nothing. */
 export const selectAccountHoldings = createSelector(
-  [selectAccounts, selectBalances, selectGoals, selectEnvelopes],
-  (accounts, balances, goals, envelopes) => {
+  [selectAccounts, selectBalances, selectGoals, selectEnvelopes, selectBills],
+  (accounts, balances, goals, envelopes, bills) => {
     const holderById = getHolderById(accounts);
     const openIds = new Set(
-      [...goals, ...envelopes].map(({ item }) => item.id),
+      [...goals, ...envelopes, ...bills].map(({ item }) => item.id),
     );
     return Object.fromEntries(
       accounts.map((account) => [

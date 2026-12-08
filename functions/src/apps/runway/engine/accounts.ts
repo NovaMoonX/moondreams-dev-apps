@@ -113,3 +113,80 @@ export function getAccountHoldings(
       account.balanceCents === null ? null : account.balanceCents - heldCents,
   };
 }
+
+const isOpenAccountId = (
+  id: string | null | undefined,
+  accounts: readonly Pick<OpenAccount, 'id'>[],
+): id is string => id != null && accounts.some((account) => account.id === id);
+
+/** The account the pay comes in to: the one the plan saved while it is open, else the one every pay line naming an account agrees on, else the only open account, else none. `accounts` are the open ones. */
+export function getMainAccountId(
+  savedId: string | null | undefined,
+  accounts: readonly Pick<OpenAccount, 'id'>[],
+  payLines: readonly { accountId: string | null }[],
+): string | null {
+  if (isOpenAccountId(savedId, accounts)) return savedId;
+  const named = Array.from(
+    new Set(
+      payLines.flatMap((line) =>
+        isOpenAccountId(line.accountId, accounts) ? [line.accountId] : [],
+      ),
+    ),
+  );
+  if (named.length === 1) return named[0];
+  return named.length === 0 && accounts.length === 1 ? accounts[0].id : null;
+}
+
+/** Whether the person chose the account an item is kept in. */
+export const isKeptInChosen = (
+  itemId: string,
+  accounts: readonly Pick<OpenAccount, 'id' | 'holds' | 'updatedAt'>[],
+) => getHolderById(accounts)[itemId] !== undefined;
+
+/** The account an item's money is kept in: the one that holds it, else the main account, else none. */
+export const getKeptInAccountId = (
+  itemId: string,
+  accounts: readonly Pick<OpenAccount, 'id' | 'holds' | 'updatedAt'>[],
+  mainAccountId: string | null,
+): string | null => getHolderById(accounts)[itemId] ?? mainAccountId;
+
+export interface AccountBreakdown {
+  /** Items set aside here by choice. */
+  held: { id: string; cents: Cents }[];
+  /** Items counted here only because the main account is where everything unchosen goes. */
+  counted: { id: string; cents: Cents }[];
+  /** Free to Spend, listed on the main account only. */
+  freeToSpendCents: Cents | null;
+  /** The balance less everything listed; null when the balance is not known. Negative when more is planned here than the balance shows. */
+  notExplainedCents: Cents | null;
+}
+
+/** Where every dollar of an account is: what it holds by choice and, for the main account, the open items nobody gave another account and Free to Spend; the rest of the balance is not explained. */
+export function getAccountBreakdown(input: {
+  account: Pick<OpenAccount, 'id' | 'balanceCents'>;
+  held: { id: string; cents: Cents }[];
+  isMain: boolean;
+  openItems: { id: string; cents: Cents }[];
+  holderById: Record<string, string>;
+  freeToSpendCents: Cents | null;
+}): AccountBreakdown {
+  const counted = input.isMain
+    ? input.openItems.filter(
+        (item) => input.holderById[item.id] === undefined && item.cents !== 0,
+      )
+    : [];
+  const freeToSpendCents = input.isMain ? input.freeToSpendCents : null;
+  const listedCents = [...input.held, ...counted].reduce(
+    (sum, item) => sum + item.cents,
+    freeToSpendCents ?? 0,
+  );
+  return {
+    held: input.held,
+    counted,
+    freeToSpendCents,
+    notExplainedCents:
+      input.account.balanceCents === null
+        ? null
+        : input.account.balanceCents - listedCents,
+  };
+}
