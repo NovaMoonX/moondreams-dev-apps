@@ -188,6 +188,10 @@ function AnnouncementFormModal({
             }}
           />
         )}
+        <p className='text-muted-foreground text-sm'>
+          It stays at the top of everyone&apos;s Overview until they dismiss it
+          {expiry ? ' or it comes down' : ''}.
+        </p>
         <label className='border-border flex min-h-16 cursor-pointer items-center gap-3 rounded-2xl border px-4 py-3'>
           <BellRing
             className='text-muted-foreground size-5 shrink-0'
@@ -201,9 +205,6 @@ function AnnouncementFormModal({
           </span>
           <AppToggle checked={sendPush} onCheckedChange={setSendPush} />
         </label>
-        <p className='text-muted-foreground text-sm'>
-          It stays at the top of everyone&apos;s Overview until they dismiss it.
-        </p>
         {error && <p className='text-destructive text-sm'>{error}</p>}
         <ModalFooterActions
           cancelAction={
