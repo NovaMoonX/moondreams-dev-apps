@@ -42,12 +42,18 @@ export function FitWarnings({ lines, isCompact = false }: { lines: FitLine[]; is
       {lines.map((line, index) => (
         <li key={`${line.kind}-${index}`} className={join('flex items-start gap-1.5', isCompact ? 'text-xs' : 'text-sm', WARNING_INK)}>
           <Clock className={join('shrink-0', isCompact ? 'mt-px h-3.5 w-3.5' : 'mt-0.5 h-4 w-4')} aria-hidden='true' />
-          <span className='min-w-0 text-pretty'>{line.text}</span>
+          <span className='min-w-0 text-pretty'>{splitAtSpan(line.text)}</span>
         </li>
       ))}
     </ul>
   );
 }
+
+const splitAtSpan = (text: string) => {
+  const at = text.lastIndexOf(' (');
+  if (at < 0) return text;
+  return [text.slice(0, at), ' ', <span key='span' className='whitespace-nowrap'>{text.slice(at + 1)}</span>];
+};
 
 const toRow = (stop: FitStop): FitRow => ({
   key: stop.id,
@@ -113,7 +119,7 @@ function buildSlices({
       key: 'day',
       heading: null,
       rows: buildRows(stops, isMoved && was ? [ghostRow(was), newRow] : [newRow]),
-      note: isMoved && was ? `Was ${was.startLabel}, now ${stop.startLabel}` : emptyNote,
+      note: isMoved ? null : emptyNote,
     },
   ];
 }
