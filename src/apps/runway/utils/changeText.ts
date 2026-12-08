@@ -293,6 +293,12 @@ const getParts = (
         accountNameOf,
       ),
       diff(
+        'How the plan uses it',
+        lineBefore.isKeptFree === true,
+        lineAfter.isKeptFree === true,
+        (value) => (value ? 'Kept free' : 'Planned with'),
+      ),
+      diff(
         'Paid first',
         lineBefore.pairings ?? [],
         lineAfter.pairings ?? [],
