@@ -1843,6 +1843,7 @@ export async function seedWaypoint(context: SeedContext): Promise<SeedResult> {
       place: { name: 'Seattle Waterfront', latitude: 47.6062, longitude: -122.3407 },
       transitType: 'WALK',
       details: { startLocation: null, endLocation: 'Seattle Waterfront' },
+      attendees: [alex.uid, jamie.uid],
     },
     {
       collection: eventsCollection,
@@ -1853,6 +1854,7 @@ export async function seedWaypoint(context: SeedContext): Promise<SeedResult> {
       place: { name: 'Seattle-Tacoma International Airport', latitude: 47.4502, longitude: -122.3088 },
       transitType: 'OTHER',
       details: { customFields: { Provider: 'Hotel shuttle', 'Pickup spot': 'Front desk' } },
+      attendees: [alex.uid, jamie.uid],
     },
     {
       collection: eventsCollection,

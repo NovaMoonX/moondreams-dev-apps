@@ -1596,7 +1596,12 @@ function ExpensesSection({ trip, currentUserId }: ExpensesSectionProps) {
                         trip={trip}
                         currentUserId={currentUserId}
                         targetUid={debtorUid}
-                        firstName={memberLabel(debtorUid).includes('@') ? 'Trip member' : memberLabel(debtorUid).split(/\s+/)[0]}
+                        firstName={
+                          memberInfo?.map[debtorUid]?.displayName?.trim() &&
+                          !memberLabel(debtorUid).includes('@')
+                            ? memberLabel(debtorUid).trim().split(/\s+/)[0]
+                            : 'Trip member'
+                        }
                         from='DUES'
                       />
                     )

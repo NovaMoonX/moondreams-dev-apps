@@ -5,6 +5,7 @@ import { ChevronRight } from 'lucide-react';
 
 import BackLink from '@/components/BackLink';
 import DetailSheet from '@/components/DetailSheet';
+import SearchInput from '@/components/SearchInput';
 import { useUserInfo } from '@/hooks/useUserInfo';
 import UserAvatar from '@/ui/UserAvatar';
 import RemindButton from '@apps/waypoint/components/RemindButton';
@@ -13,6 +14,8 @@ import type { TripSpace } from '@apps/waypoint/types';
 import { getDueInfo } from '@apps/waypoint/utils/checklistDue';
 
 const LEG_LABELS = { THERE: 'Way there', HOME: 'Way home' } as const;
+
+const SEARCH_FROM = 8;
 
 const plural = (count: number, word: string) =>
   `${count} ${word}${count === 1 ? '' : 's'}`;
@@ -35,15 +38,27 @@ function WaitingOnSheet({
   now,
 }: WaitingOnSheetProps) {
   const [openUid, setOpenUid] = useState<string | null>(null);
+  const [search, setSearch] = useState('');
   const info = useUserInfo(people.map((person) => person.uid))?.map ?? {};
-  const nameOf = (uid: string) =>
-    info[uid]?.displayName?.trim() || 'Trip member';
+  const nameOf = (uid: string) => {
+    const name = info[uid]?.displayName?.trim() ?? '';
+    return name === '' || name.includes('@') ? 'Trip member' : name;
+  };
   const firstNameOf = (uid: string) =>
-    nameOf(uid).includes('@') ? 'Trip member' : nameOf(uid).split(/\s+/)[0];
+    nameOf(uid) === 'Trip member' ? 'Trip member' : nameOf(uid).split(/\s+/)[0];
   const person = people.find((entry) => entry.uid === openUid) ?? null;
+
+  const typed = search.trim().toLowerCase();
+  const shown =
+    typed === ''
+      ? people
+      : people.filter((entry) =>
+          nameOf(entry.uid).toLowerCase().includes(typed),
+        );
 
   const close = () => {
     setOpenUid(null);
+    setSearch('');
     onClose();
   };
 
@@ -81,7 +96,7 @@ function WaitingOnSheet({
             {person.legs.map((leg) => (
               <li key={leg} className='flex min-h-14 flex-col justify-center'>
                 <span className='text-sm font-medium'>{LEG_LABELS[leg]}</span>
-                <span className='text-muted-foreground text-xs'>not added</span>
+                <span className='text-muted-foreground text-xs'>Not added yet</span>
               </li>
             ))}
             {person.todos.map((todo) => (
@@ -105,8 +120,20 @@ function WaitingOnSheet({
           <p className='text-muted-foreground text-sm'>
             Things left that are due within a week
           </p>
+          {people.length >= SEARCH_FROM && (
+            <SearchInput
+              value={search}
+              onChange={setSearch}
+              placeholder='Search people'
+            />
+          )}
+          {shown.length === 0 && (
+            <p className='text-muted-foreground py-4 text-center text-sm'>
+              No one by that name
+            </p>
+          )}
           <ul className='divide-border divide-y'>
-            {people.map((entry) => (
+            {shown.map((entry) => (
               <li key={entry.uid}>
                 <Button
                   type='button'
@@ -117,7 +144,7 @@ function WaitingOnSheet({
                   <UserAvatar user={info[entry.uid] ?? null} size='md' />
                   <span className='min-w-0 flex-1'>
                     <span className='block truncate text-sm font-medium'>
-                      {firstNameOf(entry.uid)}
+                      {nameOf(entry.uid)}
                     </span>
                     <span className='text-muted-foreground block truncate text-xs'>
                       {getSummary(entry)}
