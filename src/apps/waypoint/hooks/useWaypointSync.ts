@@ -14,6 +14,7 @@ import { startTripListener } from '../store/listeners/tripListeners';
 import { startTripExpensesListener } from '../store/listeners/expenseListeners';
 import { startPersonalExpensesListener } from '../store/listeners/personalExpenseListeners';
 import { startPersonalChecklistListener } from '../store/listeners/personalChecklistListeners';
+import { startTripPrefsListener } from '../store/listeners/tripPrefsListeners';
 import { startTripEventsListener } from '../store/listeners/eventListeners';
 import { startEventSuggestionsListener } from '../store/listeners/eventSuggestionListeners';
 import { startAnnouncementsListener } from '../store/listeners/announcementListeners';
@@ -35,6 +36,7 @@ import { setTrips } from '../store/slices/tripSlice';
 import { clearExpenses, setExpenses } from '../store/slices/expensesSlice';
 import { clearPersonalExpenses, setPersonalExpenses } from '../store/slices/personalExpensesSlice';
 import { clearPersonalChecklist, setPersonalChecklist } from '../store/slices/personalChecklistSlice';
+import { clearTripPrefs, setTripPrefs } from '../store/slices/tripPrefsSlice';
 import { clearEvents, setEvents } from '../store/slices/eventsSlice';
 import {
   clearEventSuggestions,
@@ -151,6 +153,17 @@ export function useWaypointSync(
 
     return startPersonalChecklistListener(uid, tripId, (items) => {
       dispatch(setPersonalChecklist({ tripId, items }));
+    });
+  }, [dispatch, uid, tripId]);
+
+  useEffect(() => {
+    if (!tripId || !uid) {
+      dispatch(clearTripPrefs());
+      return;
+    }
+
+    return startTripPrefsListener(uid, tripId, (prefs) => {
+      dispatch(setTripPrefs({ tripId, prefs }));
     });
   }, [dispatch, uid, tripId]);
 
