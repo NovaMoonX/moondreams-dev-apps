@@ -1,0 +1,157 @@
+import type {
+  DocumentData,
+  DocumentReference,
+  Firestore,
+  QueryDocumentSnapshot,
+} from 'firebase-admin/firestore';
+
+import { zonedDateTimeToEpoch } from '../../../notifications/zonedTime.js';
+
+const DAY_MS = 86_400_000;
+// An event may be dated this many days before the first day or after the last (the app's MAX_DAYS_OUTSIDE_TRIP).
+const DAYS_OUTSIDE_TRIP = 3;
+const TIME_PATTERN = /^([01]\d|2[0-3]):[0-5]\d$/;
+
+function formatLead(minutes: number) {
+  const hours = Math.floor(minutes / 60);
+  const rest = minutes % 60;
+  return [
+    hours ? `${hours} ${hours === 1 ? 'hour' : 'hours'}` : '',
+    rest ? `${rest} minutes` : '',
+  ]
+    .filter(Boolean)
+    .join(' ');
+}
+
+function getReminderInstant(
+  trip: DocumentData,
+  event: DocumentData,
+): number | null {
+  const dayCount = Math.max(
+    1,
+    Math.floor((trip.endDate - trip.startDate) / DAY_MS) + 1,
+  );
+  const { dayIndex, startTime } = event;
+  const zone = event.timezone ?? trip.timezone;
+  const isScheduled =
+    typeof dayIndex === 'number' &&
+    dayIndex >= -DAYS_OUTSIDE_TRIP &&
+    dayIndex < dayCount + DAYS_OUTSIDE_TRIP &&
+    typeof startTime === 'string' &&
+    TIME_PATTERN.test(startTime) &&
+    typeof zone === 'string';
+  if (!isScheduled) {
+    return null;
+  }
+
+  try {
+    const date = new Date(trip.startDate + dayIndex * DAY_MS)
+      .toISOString()
+      .slice(0, 10);
+    return (
+      zonedDateTimeToEpoch(date, startTime, zone) -
+      event.reminderMinutesBefore * 60_000
+    );
+  } catch {
+    return null;
+  }
+}
+
+/** Brings each event's reminder in line with its stored day, time, zone and archived state. */
+export async function syncEventReminders(
+  firestore: Firestore,
+  tripRef: DocumentReference,
+  trip: DocumentData,
+  eventDocs: QueryDocumentSnapshot[],
+) {
+  const now = Date.now();
+
+  const writes = (
+    await Promise.all(
+      eventDocs.map(async (eventDoc) => {
+        const event = eventDoc.data();
+        if (event.reminderEnabled !== true) {
+          return [];
+        }
+
+        const scheduledFor =
+          event.isArchived === true || event.isPlaceholder === true
+            ? null
+            : getReminderInstant(trip, event);
+        const reminderRef =
+          typeof event.reminderId === 'string'
+            ? firestore.doc(`reminders/${event.reminderId}`)
+            : null;
+        const reminder = reminderRef
+          ? (await reminderRef.get()).data()
+          : undefined;
+        const isPending = reminder?.status === 'pending';
+
+        const cancelPending = () =>
+          reminderRef && isPending
+            ? [
+                (batch: FirebaseFirestore.WriteBatch) =>
+                  batch.update(reminderRef, { status: 'cancelled' }),
+              ]
+            : [];
+
+        // A reminder moved to a time that already passed would be delivered all at once.
+        if (scheduledFor === null || scheduledFor <= now) {
+          return cancelPending();
+        }
+        if (isPending && reminderRef) {
+          return [
+            (batch: FirebaseFirestore.WriteBatch) =>
+              batch.update(reminderRef, {
+                scheduledFor,
+                link: `/waypoint?trip=${encodeURIComponent(tripRef.id)}`,
+              }),
+          ];
+        }
+
+        // Triggers can be delivered more than once; a fixed id per event means a repeat rewrites
+        // the same document instead of creating a second one that would also be sent.
+        const newReminderRef = firestore.doc(
+          `reminders/waypoint-${tripRef.id}-${eventDoc.id}`,
+        );
+        const assigned: string[] = Array.isArray(event.assignedMemberIds)
+          ? event.assignedMemberIds
+          : [];
+        const targetUids =
+          assigned.length > 0 ? assigned : Object.keys(trip.members ?? {});
+        return [
+          (batch: FirebaseFirestore.WriteBatch) =>
+            batch.set(newReminderRef, {
+              id: newReminderRef.id,
+              appId: 'waypoint',
+              targetUids,
+              title: event.title,
+              body: `Starting in ${formatLead(event.reminderMinutesBefore)}.`,
+              scheduledFor,
+              status: 'pending',
+              channels: ['push'],
+              relatedEntityPath: `apps/waypoint/trips/${tripRef.id}/events/${eventDoc.id}`,
+              link: `/waypoint?trip=${encodeURIComponent(tripRef.id)}`,
+              recurrence: 'none',
+              createdBy: event.createdBy,
+              createdAt: now,
+            }),
+          (batch: FirebaseFirestore.WriteBatch) =>
+            batch.update(eventDoc.ref, { reminderId: newReminderRef.id }),
+        ];
+      }),
+    )
+  ).flat();
+
+  const BATCH_LIMIT = 450;
+  const chunks = Array.from(
+    { length: Math.ceil(writes.length / BATCH_LIMIT) },
+    (_, index) => writes.slice(index * BATCH_LIMIT, (index + 1) * BATCH_LIMIT),
+  );
+  await chunks.reduce(async (previous, chunk) => {
+    await previous;
+    const batch = firestore.batch();
+    chunk.forEach((write) => write(batch));
+    await batch.commit();
+  }, Promise.resolve());
+}

@@ -402,6 +402,7 @@ function HistoryScreen({ trip, currentUserId, onClose }: HistoryScreenProps) {
           row={openRow}
           trip={trip}
           entries={entries}
+          versions={versions}
           currentUserId={currentUserId}
           nameOf={nameOf}
           onClose={() => setOpenRowId(null)}
@@ -412,6 +413,7 @@ function HistoryScreen({ trip, currentUserId, onClose }: HistoryScreenProps) {
           key={openMarker.id}
           trip={trip}
           marker={openMarker}
+          canRestore={isAdmin}
           onClose={() => setOpenMarker(null)}
         />
       )}

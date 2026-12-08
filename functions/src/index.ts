@@ -92,6 +92,7 @@ export { notifySaleInquiry } from './apps/going-once/notifySaleInquiry.js';
 export { rescheduleTripReminders } from './apps/waypoint/rescheduleTripReminders.js';
 export { syncWaypointEventLinks } from './apps/waypoint/syncWaypointEventLinks.js';
 export { shiftTripDates } from './apps/waypoint/shiftTripDates.js';
+export { restoreWaypointTripVersion } from './apps/waypoint/history/restoreWaypointTripVersion.js';
 export { recordWaypointEventChange } from './apps/waypoint/history/recordWaypointTripChange.js';
 export { recordWaypointStayChange } from './apps/waypoint/history/recordWaypointTripChange.js';
 export { recordWaypointRentalChange } from './apps/waypoint/history/recordWaypointTripChange.js';
