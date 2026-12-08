@@ -18,6 +18,8 @@ import { getEventSubject } from '@apps/waypoint/utils/relatedSubjects';
 import MapNavigationButton from '@apps/waypoint/components/MapNavigationButton';
 import { getEventNavigationLocation } from '@apps/waypoint/utils/navigationLocation';
 import PlaceDetailsDrawer from '@apps/waypoint/components/PlaceDetailsDrawer';
+import ChooseMarkSheet from '@apps/waypoint/components/ChooseMarkSheet';
+import EventMark from '@apps/waypoint/components/EventMark';
 import NotesField from '@apps/waypoint/components/NotesField';
 import FallbackImage from '@/components/FallbackImage';
 import { useAppDispatch, useAppSelector } from '@/store';
@@ -38,6 +40,7 @@ import { formatEventStartTime, getEventTime } from '@apps/waypoint/utils/tripTim
 import { EXPENSE_TRACKED_EVENT_TYPES } from '@apps/waypoint/constants';
 import { formatTimezoneAbbreviation } from '@/utils/timezoneUtils';
 import { toMark } from '@apps/waypoint/marks';
+import { getEventMarkView } from '@apps/waypoint/utils/eventMark';
 
 const NO_ITEMS: ChecklistItem[] = [];
 const NO_ROWS: DueBeforeEventRow[] = [];
@@ -157,6 +160,7 @@ export function EventCard({
     setJustSet(null);
   };
   const [isStopOpen, setIsStopOpen] = useState(false);
+  const [isMarkOpen, setIsMarkOpen] = useState(false);
   const { startLinkChecklist, canManageChecklist } = useRelatedFlow();
   const checklistItems = useAppSelector((state) =>
     state.waypoint.checklist.tripId === trip.id ? state.waypoint.checklist.items : NO_ITEMS,
@@ -217,7 +221,18 @@ export function EventCard({
       </Button>
     ) : null;
   const isSmallScreen = useMediaQuery().isBelow('sm');
-  const imageUrl = showCover ? getDisplayImage(event) : null;
+  // Inside the gate the photo lives in the mark's tile, so the cover is not drawn as well.
+  const imageUrl = showCover && !isEasierPlanning ? getDisplayImage(event) : null;
+  const hasHeroPhoto = getDisplayImage(event) !== null;
+  const canChooseMark = isEasierPlanning && canChangeThis && event.isPlaceholder !== true;
+  const chosenEmojiMark = { ...event, linkPreview: null, place: null };
+  const titleMark =
+    !isEasierPlanning || event.isPlaceholder === true || (hasHeroPhoto && getEventMarkView(chosenEmojiMark).kind !== 'emoji') ? null : (
+      <EventMark
+        event={hasHeroPhoto ? chosenEmojiMark : event}
+        onClick={canChooseMark ? () => { closeDrawer(); setIsMarkOpen(true); } : undefined}
+      />
+    );
   const isTravel = event.eventType === 'TRAVEL';
   const transitMark = toMark('transit', event.eventDetails && 'transitType' in event.eventDetails ? event.eventDetails.transitType : 'OTHER');
   const isSelecting = selection?.isActive === true;
@@ -376,7 +391,7 @@ export function EventCard({
           event.isArchived && 'opacity-60',
         )}
       >
-        {isSelecting && <SelectCheck isSelected={isPicked} className='absolute top-3 left-3 z-10' />}
+        {isSelecting && !isEasierPlanning && <SelectCheck isSelected={isPicked} className='absolute top-3 left-3 z-10' />}
         {imageUrl && (
           <FallbackImage
             src={imageUrl}
@@ -385,7 +400,16 @@ export function EventCard({
           />
         )}
         <div className={join(imageUrl && 'md:flex md:min-w-0 md:flex-1 md:flex-col')}>
-          <div className={join('flex items-start justify-between gap-3 p-4', isSelecting && !imageUrl && 'pl-12')}>
+          <div className={join('flex items-start justify-between gap-3 p-4', isSelecting && !imageUrl && !isEasierPlanning && 'pl-12')}>
+            {isEasierPlanning && (
+              <span className='relative shrink-0'>
+                <EventMark
+                  event={event}
+                  onClick={canChooseMark && !isSmallScreen && !isSelecting ? () => setIsMarkOpen(true) : undefined}
+                />
+                {isSelecting && <SelectCheck isSelected={isPicked} className='absolute -top-1.5 -left-1.5' />}
+              </span>
+            )}
             <div className='min-w-0 flex-1 space-y-1'>
               <EventDetailLines
                 trip={trip}
@@ -513,6 +537,8 @@ export function EventCard({
           onClose={closeDrawer}
           title={event.title}
           imageUrl={getDisplayImage(event)}
+          titleMark={titleMark}
+          onChooseMark={canChooseMark && hasHeroPhoto && titleMark === null ? () => { closeDrawer(); setIsMarkOpen(true); } : null}
           location={getEventNavigationLocation(event)}
           linkUrl={event.linkUrl}
           onEdit={canChangeThis ? () => { closeDrawer(); onEdit(event); } : null}
@@ -547,6 +573,9 @@ export function EventCard({
           />
           {isEasierPlanning && !todoBlock.leads && !event.isArchived && getTodoBlock(false)}
         </PlaceDetailsDrawer>
+      )}
+      {canChooseMark && (
+        <ChooseMarkSheet isOpen={isMarkOpen} onClose={() => setIsMarkOpen(false)} trip={trip} event={event} currentUserId={currentUserId} />
       )}
       {(stopRows.length > 0 || isStopOpen) && (
         <StopTodosSheet

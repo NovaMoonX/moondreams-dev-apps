@@ -1,0 +1,96 @@
+import { Button } from '@moondreamsdev/dreamer-ui/components';
+import { useToast } from '@moondreamsdev/dreamer-ui/hooks';
+import { Check } from 'lucide-react';
+
+import AppToggle from '@/components/AppToggle';
+import Drawer from '@/components/Drawer';
+import EmojiPicker from '@/components/EmojiPicker';
+import { UNDO_WINDOW_MS } from '@/lib/undo';
+import { useAppDispatch } from '@/store';
+import { getErrorMessage } from '@/utils/errorUtils';
+import EventMark from '@apps/waypoint/components/EventMark';
+import { EVENT_MARK_EMOJI } from '@apps/waypoint/constants';
+import { setEventMark } from '@apps/waypoint/store/actions/eventActions';
+import type { TimelineEvent, TripSpace } from '@apps/waypoint/types';
+import { getEventPhoto, getMarkCategory, getMarkSuggestions } from '@apps/waypoint/utils/eventMark';
+
+interface ChooseMarkSheetProps {
+  isOpen: boolean;
+  onClose: () => void;
+  trip: TripSpace;
+  event: TimelineEvent;
+  currentUserId: string;
+}
+
+function ChooseMarkSheet({ isOpen, onClose, trip, event, currentUserId }: ChooseMarkSheetProps) {
+  const dispatch = useAppDispatch();
+  const { addToast } = useToast();
+  const hasPhoto = getEventPhoto(event) !== null;
+  const showsPhoto = event.showPhotoOnRoute !== false;
+
+  const write = (markEmoji: string | null, showPhotoOnRoute: boolean | null) =>
+    dispatch(setEventMark({ uid: currentUserId, trip, event, markEmoji, showPhotoOnRoute })).unwrap();
+
+  const showFailure = (error: unknown) => {
+    console.error(error);
+    addToast({ title: 'Couldn’t change the mark', description: getErrorMessage(error, 'Please try again.'), type: 'error' });
+  };
+
+  const choose = (markEmoji: string | null) => {
+    const previous = { markEmoji: event.markEmoji ?? null, showPhotoOnRoute: event.showPhotoOnRoute ?? null };
+    onClose();
+    void write(markEmoji, event.showPhotoOnRoute ?? null)
+      .then(() =>
+        addToast({
+          title: 'Changed the mark',
+          type: 'success',
+          duration: UNDO_WINDOW_MS,
+          action: {
+            label: 'Undo',
+            onClick: () => void write(previous.markEmoji, previous.showPhotoOnRoute).catch(showFailure),
+          },
+        }),
+      )
+      .catch(showFailure);
+  };
+
+  return (
+    <Drawer isOpen={isOpen} onClose={onClose} title='Choose a mark' showCloseButton>
+      <div className='space-y-4'>
+        <p className='text-muted-foreground text-sm'>Shows on the route when there’s no photo</p>
+        <Button
+          type='button'
+          variant='tertiary'
+          className='h-16 w-full justify-start gap-3 px-3 text-left font-normal'
+          onClick={() => choose(null)}
+        >
+          <EventMark event={{ ...event, markEmoji: null, linkPreview: null, place: null, isPlaceholder: null }} />
+          <span className='min-w-0 flex-1'>
+            <span className='block font-medium'>Use the default</span>
+            <span className='text-muted-foreground block text-sm'>Picked from the title</span>
+          </span>
+          {(event.markEmoji ?? null) === null && <Check aria-hidden='true' className='text-primary size-5' />}
+        </Button>
+        <EmojiPicker
+          categories={EVENT_MARK_EMOJI}
+          suggested={getMarkSuggestions(event)}
+          value={event.markEmoji ?? null}
+          initialCategoryId={getMarkCategory(event)}
+          onPick={choose}
+        />
+        {hasPhoto && (
+          <label className='flex items-center justify-between gap-3'>
+            <span className='font-medium'>Show the photo on the route</span>
+            <AppToggle
+              checked={showsPhoto}
+              onCheckedChange={(checked) => void write(event.markEmoji ?? null, checked).catch(showFailure)}
+              aria-label='Show the photo on the route'
+            />
+          </label>
+        )}
+      </div>
+    </Drawer>
+  );
+}
+
+export default ChooseMarkSheet;

@@ -1100,16 +1100,25 @@ service cloud.firestore {
           : stamp == previous || (stamp == null && previous != null && previous.uid == request.auth.uid);
       }
 
+      // Older events lack both keys.
+      function isMarkValid() {
+        let emoji = request.resource.data.get('markEmoji', null);
+        let showPhoto = request.resource.data.get('showPhotoOnRoute', null);
+        return (emoji == null || (emoji is string && emoji.size() <= 16))
+          && (showPhoto == null || showPhoto is bool);
+      }
+
       allow read: if isTripMemberOf(tripId);
-      allow create: if (canAddToTrip(tripId) && isCreatedByMe() && hasSafeLinkUrl())
+      allow create: if (canAddToTrip(tripId) && isCreatedByMe() && hasSafeLinkUrl() && isMarkValid())
         || (canAddOwnThing()
           && isOwnThing(request.resource.data)
           && request.resource.data.assignedMemberIds == [request.auth.uid]
           && request.resource.data.tripId == tripId
           && request.resource.data.get('isArchived', false) == false
           && request.resource.data.get('lastJoin', null) == null
-          && hasSafeLinkUrl());
-      allow update: if (canEditTripPlan(tripId) && isTripIdKept() && isCreatedByKept() && hasSafeLinkUrl() && (isArchiveKept() || isTripAdminOf(tripId)))
+          && hasSafeLinkUrl()
+          && isMarkValid());
+      allow update: if (canEditTripPlan(tripId) && isTripIdKept() && isCreatedByKept() && hasSafeLinkUrl() && isMarkValid() && (isArchiveKept() || isTripAdminOf(tripId)))
         // Its author changes their own thing, but not its kind or who has joined.
         || (canAddOwnThing()
           && isOwnThing(resource.data)
@@ -1118,7 +1127,7 @@ service cloud.firestore {
           && request.resource.data.eventType == resource.data.eventType
           && request.resource.data.assignedMemberIds == resource.data.assignedMemberIds
           && request.resource.data.get('lastJoin', null) == resource.data.get('lastJoin', null)
-          && isTripIdKept() && isCreatedByKept() && isArchiveKept() && hasSafeLinkUrl())
+          && isTripIdKept() && isCreatedByKept() && isArchiveKept() && hasSafeLinkUrl() && isMarkValid())
         || (isTripMemberOf(tripId)
           && resource.data.get('isArchived', false) == false
           && resource.data.get('attendeeTargetType', null) == 'SPECIFIC_MEMBERS'
