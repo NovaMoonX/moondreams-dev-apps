@@ -286,6 +286,13 @@ function RunwayContent() {
     isTrackingLevel(selectLevel(state)),
   );
   const handledCard = useRef<string | null>(null);
+  // Landing on the list rewrites the address once more, so the effect can see the same stale id twice; say so once.
+  const toldGone = useRef<string | null>(null);
+  const tellGone = (id: string, title: string) => {
+    if (toldGone.current === id) return;
+    toldGone.current = id;
+    addToast({ title, type: 'info' });
+  };
   // A link from outside (the Wallet card) names a card; a stale id lands on the cards list and says so. Waits for the plan, whose level decides.
   useEffect(() => {
     if (openCardId === null) {
@@ -298,7 +305,7 @@ function RunwayContent() {
     const open = async () => {
       await clearOpenCard();
       if (!isTrackLevel) {
-        addToast({ title: ALERT_WORDS.cardsFromTrack, type: 'info' });
+        tellGone(cardId, ALERT_WORDS.cardsFromTrack);
         return;
       }
       if (isLiveOpenCard) {
@@ -306,7 +313,7 @@ function RunwayContent() {
       } else {
         await showPlanSection('cards');
         await showTab('plan');
-        addToast({ title: ALERT_WORDS.cardGone, type: 'info' });
+        tellGone(cardId, ALERT_WORDS.cardGone);
       }
     };
     void open();
@@ -327,7 +334,7 @@ function RunwayContent() {
       } else {
         await showPlanSection('bills');
         await showTab('plan');
-        addToast({ title: ALERT_WORDS.billGone, type: 'info' });
+        tellGone(billId, ALERT_WORDS.billGone);
       }
     };
     void open();
