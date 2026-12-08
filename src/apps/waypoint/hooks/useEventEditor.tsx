@@ -5,7 +5,6 @@ import { useToast } from '@moondreamsdev/dreamer-ui/hooks';
 import { getPlaceBiasFromItems } from '@/lib/places/placesApi';
 import { useUserInfo } from '@/hooks/useUserInfo';
 import { store, useAppDispatch, useAppSelector } from '@/store';
-import { getErrorMessage } from '@/utils/errorUtils';
 import EventFormModal, {
   type DeleteLinked,
   type EventFormValues,
@@ -18,9 +17,11 @@ import { useSyncBookings } from '@apps/waypoint/hooks/useSyncBookings';
 import { deleteChecklistItem } from '@apps/waypoint/store/actions/checklistActions';
 import { createEvent, deleteEvent, updateEvent } from '@apps/waypoint/store/actions/eventActions';
 import { deleteExpense } from '@apps/waypoint/store/actions/expenseActions';
+import { deferTripRemoval } from '@apps/waypoint/store/actions/undoActions';
 import { selectStays } from '@apps/waypoint/store/selectors';
 import type { TimelineEvent, TripSpace } from '@apps/waypoint/types';
 import { getEventSubject, isWorthFollowUp } from '@apps/waypoint/utils/relatedSubjects';
+import { canChangeEvent } from '@apps/waypoint/utils/roleGuards';
 
 function describeRemoved({ checklistItemIds, expenseIds }: DeleteLinked) {
   const parts = [
@@ -95,53 +96,40 @@ export function useEventEditor(trip: TripSpace, currentUserId: string, events: T
     }
   };
 
-  /** Deletes what the person ticked in the confirm, after the event itself; returns what could not be deleted. */
-  const deleteLinked = async ({ checklistItemIds, expenseIds }: DeleteLinked) => {
-    const { expenses } = store.getState().waypoint;
-    const results = await Promise.allSettled([
-      ...checklistItemIds.map((itemId) =>
-        dispatch(deleteChecklistItem({ trip, uid: currentUserId, itemId, isPrivate: false })).unwrap(),
-      ),
-      ...expenseIds.flatMap((expenseId) => {
-        const expense = expenses.items.find((candidate) => candidate.id === expenseId && candidate.tripId === trip.id);
-        return expense ? [dispatch(deleteExpense(expense)).unwrap()] : [];
-      }),
-    ]);
-    return results.filter((result) => result.status === 'rejected').length;
-  };
-
   const handleDelete = async (event: TimelineEvent, linked: DeleteLinked) => {
-    setIsSubmitting(true);
-    try {
-      await dispatch(deleteEvent({ uid: currentUserId, trip, eventId: event.id })).unwrap();
-      setIsOpen(false);
-      setEditingEvent(undefined);
-      resolveEditSuccess();
-      const removedCount = linked.checklistItemIds.length + linked.expenseIds.length;
-      if (removedCount > 0) {
-        const failedCount = await deleteLinked(linked);
-        addToast(
-          failedCount > 0
-            ? {
-                title: `Deleted ${event.title}`,
-                description: `${failedCount === 1 ? '1 linked item' : `${failedCount} linked items`} could not be deleted. You can remove ${failedCount === 1 ? 'it' : 'them'} from the checklist or Expenses.`,
-                type: 'error',
-              }
-            : {
-                title: `Deleted ${event.title}${describeRemoved(linked)}`,
-                type: 'success',
-              },
-        );
-      }
-    } catch (error) {
-      addToast({
-        title: 'Unable to delete event',
-        description: getErrorMessage(error, 'Please try again.'),
-        type: 'error',
-      });
-    } finally {
-      setIsSubmitting(false);
+    if (!canChangeEvent(trip, currentUserId, event)) {
+      addToast({ title: 'Unable to delete event', description: 'You can only delete events you can change.', type: 'error' });
+      return;
     }
+    const { expenses } = store.getState().waypoint;
+    const linkedExpenses = linked.expenseIds.flatMap((expenseId) =>
+      expenses.items.filter((candidate) => candidate.id === expenseId && candidate.tripId === trip.id),
+    );
+    setIsOpen(false);
+    setEditingEvent(undefined);
+    resolveEditSuccess();
+    deferTripRemoval({
+      tripId: trip.id,
+      message: `Deleted ${event.title}${describeRemoved(linked)}`,
+      removals: [
+        { kind: 'events', id: event.id },
+        ...linked.checklistItemIds.map((id) => ({ kind: 'checklist' as const, id })),
+        ...linkedExpenses.map(({ id }) => ({ kind: 'expenses' as const, id })),
+      ],
+      commit: async () => {
+        await dispatch(deleteEvent({ uid: currentUserId, trip, eventId: event.id, event })).unwrap();
+        const results = await Promise.allSettled([
+          ...linked.checklistItemIds.map((itemId) =>
+            dispatch(deleteChecklistItem({ trip, uid: currentUserId, itemId, isPrivate: false })).unwrap(),
+          ),
+          ...linkedExpenses.map((expense) => dispatch(deleteExpense(expense)).unwrap()),
+        ]);
+        const failedCount = results.filter((result) => result.status === 'rejected').length;
+        return failedCount > 0
+          ? `Deleted ${event.title}, but ${failedCount === 1 ? '1 linked item' : `${failedCount} linked items`} could not be deleted. You can remove ${failedCount === 1 ? 'it' : 'them'} from the checklist or Expenses.`
+          : null;
+      },
+    });
   };
 
   const openEditor = (event: TimelineEvent, onSuccess?: () => void) => {

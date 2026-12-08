@@ -4,7 +4,6 @@ import { useActionModal, useToast } from '@moondreamsdev/dreamer-ui/hooks';
 
 import { getPlaceBiasFromItems } from '@/lib/places/placesApi';
 import { useAppDispatch, useAppSelector } from '@/store';
-import { getErrorMessage } from '@/utils/errorUtils';
 import RentalFormModal from '@apps/waypoint/components/RentalFormModal';
 import { useRelatedFlow } from '@apps/waypoint/hooks/useRelatedFlow';
 import {
@@ -14,8 +13,10 @@ import {
   type RentalFormFields,
 } from '@apps/waypoint/store/actions/rentalActions';
 import { selectSortedStays, selectTimelineEvents } from '@apps/waypoint/store/selectors';
+import { deferTripRemoval } from '@apps/waypoint/store/actions/undoActions';
 import type { Rental, TripSpace } from '@apps/waypoint/types';
 import { getRentalSubject } from '@apps/waypoint/utils/relatedSubjects';
+import { canEditExistingItem } from '@apps/waypoint/utils/roleGuards';
 
 /** The rental form with its save and delete, for any screen that opens it (Rentals, Overview). */
 export function useRentalEditor(trip: TripSpace, currentUserId: string) {
@@ -58,22 +59,26 @@ export function useRentalEditor(trip: TripSpace, currentUserId: string) {
   const handleDelete = async (rental: Rental) => {
     const confirmed = await confirm({
       title: 'Delete rental',
-      message: `Delete "${rental.name}"? This action cannot be undone.`,
+      message: `Delete "${rental.name}"?`,
       destructive: true,
     });
     if (!confirmed) {
       return;
     }
-    try {
-      await dispatch(deleteRental({ uid: currentUserId, trip, rentalId: rental.id })).unwrap();
-      closeModal();
-    } catch (deleteError) {
-      addToast({
-        title: 'Unable to delete rental',
-        description: getErrorMessage(deleteError, 'Please try again.'),
-        type: 'error',
-      });
+    if (!canEditExistingItem(trip, currentUserId)) {
+      addToast({ title: 'Unable to delete rental', description: 'You do not have permission to delete rentals.', type: 'error' });
+      return;
     }
+    closeModal();
+    deferTripRemoval({
+      tripId: trip.id,
+      message: `Deleted ${rental.name}`,
+      removals: [{ kind: 'rentals', id: rental.id }],
+      commit: async () => {
+        await dispatch(deleteRental({ uid: currentUserId, trip, rentalId: rental.id })).unwrap();
+        return null;
+      },
+    });
   };
 
   const openEditor = (rental: Rental, onSuccess?: () => void) => {

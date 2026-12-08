@@ -94,6 +94,7 @@ jobs:
       - run: npm run check:waypoint-live
       - run: npm run check:waypoint-quickadd
       - run: npm run check:waypoint-planat
+      - run: npm run check:waypoint-undo
       - run: npm run check:waypoint-balances
       - run: npm run check:waypoint-event-links
       - run: npm run check:waypoint-split-line

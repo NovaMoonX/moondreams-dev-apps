@@ -244,7 +244,7 @@ export const updateStay = createAsyncThunk<
 
 // The rule validates the whole merged document, so a stay saved before these
 // fields existed needs them written alongside any partial update.
-function getMissingStayFields(stay: Stay): Partial<Stay> {
+export function getMissingStayFields(stay: Stay): Partial<Stay> {
   const defaults: Partial<Stay> = {
     stayType: 'OTHER',
     checkInTimezone: null,
