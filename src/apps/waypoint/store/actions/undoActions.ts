@@ -59,15 +59,22 @@ interface DeferRemovalInput {
   tripId: string;
   message: string;
   removals: { kind: 'events' | 'stays' | 'rentals' | 'checklist' | 'expenses'; id: string }[];
+  /** Items the same write changes, shown as they will read until it lands. */
+  changes?: { kind: 'events' | 'stays' | 'rentals'; id: string; value: unknown }[];
   /** Resolves to a sentence for the person when the write fails, or null. */
   commit: () => Promise<string | null>;
 }
 
 /** Hides the items at once and writes their removal only once the Undo has passed, so nobody else sees them go and come back. */
-export function deferTripRemoval({ tripId, message, removals, commit }: DeferRemovalInput) {
+export function deferTripRemoval({ tripId, message, removals, changes = [], commit }: DeferRemovalInput) {
   const token = generateUuid();
-  const writes = removals.reduce<Partial<Record<string, ReturnType<typeof toHeldWrite<unknown>>[]>>>(
-    (found, { kind, id }) => ({ ...found, [kind]: [...(found[kind] ?? []), toHeldWrite<unknown>(id, null, [], token)] }),
+  const writes = [...removals.map((removal) => ({ ...removal, value: null })), ...changes].reduce<
+    Partial<Record<string, ReturnType<typeof toHeldWrite<unknown>>[]>>
+  >(
+    (found, { kind, id, value }) => ({
+      ...found,
+      [kind]: [...(found[kind] ?? []), toHeldWrite<unknown>(id, value, [], token)],
+    }),
     {},
   );
   store.dispatch(waypointHeldActions.hold({ token, scope: tripId, writes }));
@@ -111,15 +118,18 @@ interface ApplyUndoInput {
  * An item it removes before the trip is deleted only once the toast's Undo has passed.
  */
 export async function applyUndo({ trip, uid, plan, batchKind, dispatch }: ApplyUndoInput): Promise<UndoOutcome> {
-  const deletes = plan.items.filter(
-    (item) => item.write === 'REMOVE' && getRemovalWay(trip, item.itemKind, item.itemId).way === 'DELETE',
-  );
+  const isDeleted = (item: UndoItemPlan) =>
+    item.write === 'REMOVE' && getRemovalWay(trip, item.itemKind, item.itemId).way === 'DELETE';
+  const deletesAsked = plan.items.filter(isDeleted);
   const batchId = generateUuid();
   const reminders: { event: TimelineEvent; written: Record<string, unknown> }[] = [];
   const removedEvents = new Map<string, TimelineEvent>();
 
   const write = async (): Promise<string | null> => {
+    const deletes = plan.items.filter(isDeleted);
     const failure = await runHeldTransaction(trip.id, async (transaction) => {
+      reminders.length = 0;
+      removedEvents.clear();
       const snapshots = await Promise.all(
         plan.items.map((item) => transaction.get(itemRef(trip.id, item.itemKind, item.itemId))),
       );
@@ -168,7 +178,8 @@ export async function applyUndo({ trip, uid, plan, batchKind, dispatch }: ApplyU
           historyRelatedId: plan.relatedId,
           lastEditedAt: Date.now(),
         });
-        if (item.itemKind === 'EVENT' && START_FIELDS.some((field) => field in fields || field === 'isArchived')) {
+        const isReminderTouched = [...START_FIELDS, 'isArchived', 'isPlaceholder'].some((field) => field in fields);
+        if (item.itemKind === 'EVENT' && isReminderTouched) {
           reminders.push({ event: data as TimelineEvent, written: fields });
         }
       });
@@ -201,11 +212,18 @@ export async function applyUndo({ trip, uid, plan, batchKind, dispatch }: ApplyU
       : null;
   };
 
-  if (deletes.length > 0) {
+  if (deletesAsked.length > 0) {
     deferTripRemoval({
       tripId: trip.id,
-      message: deletes.length === 1 ? `Removed ${deletes[0].title}` : `Removed ${deletes.length} items`,
-      removals: deletes.map((item) => ({ kind: COLLECTION[item.itemKind], id: item.itemId })),
+      message: deletesAsked.length === 1 ? `Removed ${deletesAsked[0].title}` : `Removed ${deletesAsked.length} items`,
+      removals: deletesAsked.map((item) => ({ kind: COLLECTION[item.itemKind], id: item.itemId })),
+      changes: plan.items.filter((item) => !deletesAsked.includes(item)).flatMap((item) => {
+        const shown = store.getState().waypoint[COLLECTION[item.itemKind]].items.find(
+          (candidate) => candidate.id === item.itemId,
+        );
+        const fields = item.write === 'REMOVE' ? { isArchived: true } : item.write;
+        return shown ? [{ kind: COLLECTION[item.itemKind], id: item.itemId, value: { ...shown, ...fields } }] : [];
+      }),
       commit: write,
     });
     return { kind: 'deferred' };

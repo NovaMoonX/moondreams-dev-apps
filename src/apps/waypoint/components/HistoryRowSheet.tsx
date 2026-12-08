@@ -93,8 +93,8 @@ const getUndoView = (
   if (status.kind === 'deleted') {
     return none(
       status.count === 1
-        ? `${status.title} was deleted, so it can't be brought back from here.`
-        : `${status.count} items were deleted, so they can't be brought back from here.`,
+        ? `${status.title} was deleted, so it can't be brought back from here. Add it again from the timeline.`
+        : `${status.count} items were deleted, so they can't be brought back from here. Add them again from the timeline.`,
     );
   }
   if (status.kind === 'blockedByDelete') return none(`${status.title} was deleted since, so this can't be undone.`);
@@ -225,7 +225,7 @@ function HistoryRowSheet({ row, trip, entries, currentUserId, nameOf, onClose }:
     }
     const putBack = toPutBackPlan(chosen, outcome.batchId);
     addToast({
-      title: 'Undone',
+      title: chosen.items.length === 1 ? `Undone: ${chosen.items[0].title}` : `Undone: ${chosen.items.length} items`,
       type: 'success',
       duration: UNDO_WINDOW_MS,
       ...(putBack.items.length > 0 && {
@@ -245,7 +245,7 @@ function HistoryRowSheet({ row, trip, entries, currentUserId, nameOf, onClose }:
 
   const footerLine =
     plan !== null && !canWrite
-      ? `${view.line === null ? '' : `${view.line} `}Only people who can change ${plural(plan.items.length, 'this', 'these')} can ${isPutBack ? 'put it back' : 'undo it'}.`
+      ? `${view.line === null ? '' : `${view.line} `}Ask a trip Admin to ${isPutBack ? 'put it back' : 'undo it'}.`
       : view.line;
   const hasAction = plan !== null && canWrite && view.label !== null;
 
@@ -273,7 +273,7 @@ function HistoryRowSheet({ row, trip, entries, currentUserId, nameOf, onClose }:
               </Button>
             )}
             {hasAction && effectsLine !== '' && (
-              <p className='text-muted-foreground text-xs [overflow-wrap:anywhere]'>{effectsLine}.</p>
+              <p className='text-muted-foreground text-sm [overflow-wrap:anywhere]'>{effectsLine}.</p>
             )}
             {failure !== null && (
               <div className='space-y-1'>
