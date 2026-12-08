@@ -22,9 +22,11 @@ import {
 import ItemBadge from '@apps/runway/components/ItemBadge';
 import { MaskedText } from '@apps/runway/components/MaskedText';
 import { percentOf } from '@apps/runway/engine/money';
+import type { MoneyRange } from '@apps/runway/types';
 import { getShareBps } from '@apps/runway/utils/fundingText';
 import { canFocusFieldOnOpen } from '@/utils/focusUtils';
 import {
+  PAIRING_ALL_WORDS,
   PAIRING_BILL_WORDS,
   PICK_KIND_HEADINGS,
   RUNWAY_SEARCH_THRESHOLD,
@@ -57,6 +59,7 @@ export interface PairingChoice {
 type View = 'main' | 'what' | 'how' | 'topUp';
 
 const MODE_OPTIONS = [
+  { value: 'all', label: 'All of it' },
   { value: 'exact', label: 'Exact' },
   { value: 'percent', label: 'Percent' },
   { value: 'rest', label: 'The rest' },
@@ -107,6 +110,10 @@ interface PairingRowSheetProps {
   } | null;
   /** Edits one income day's own set, so a share reads as from this pay. */
   isOneDay: boolean;
+  /** What the pay brings, All of it's figure; null when the set covers several pays or rows above take from it first. */
+  payAmount: MoneyRange | null;
+  /** Other rows take from the pay before this one. */
+  hasRowsAbove: boolean;
   onChange: (patch: Partial<PairingRow>) => void;
   onRemove: () => void;
   onClose: () => void;
@@ -124,6 +131,8 @@ function PairingRowSheet({
   problem,
   bill,
   isOneDay,
+  payAmount,
+  hasRowsAbove,
   onChange,
   onRemove,
   onClose,
@@ -135,6 +144,12 @@ function PairingRowSheet({
   const shown = choices.filter((choice) =>
     choice.text.toLowerCase().includes(query.trim().toLowerCase()),
   );
+
+  const isAllOfIt =
+    row.mode === 'percent' && row.of === 'dayMoney' && row.amount === '100';
+  // Typing 100 under Percent keeps the field; only a saved 100% opens as All of it.
+  const [isAllPicked, setIsAllPicked] = useState(isAllOfIt);
+  const isAllShown = isAllPicked && isAllOfIt;
 
   const getBillLine = () => {
     const bps = getShareBps(row);
@@ -196,7 +211,7 @@ function PairingRowSheet({
               placeholder='Search your plan'
             />
           )}
-          <div className='max-h-[max(12rem,calc(92dvh-26rem))] space-y-3 overflow-y-auto'>
+          <div className='max-h-[max(14rem,calc(92dvh-19rem))] space-y-3 overflow-y-auto'>
             {(['bill', 'envelope', 'goal'] as const).map((kind) => {
               const group = shown.filter((choice) => choice.kind === kind);
               return group.length === 0 ? null : (
@@ -265,10 +280,74 @@ function PairingRowSheet({
                 ? [...MODE_OPTIONS, BILL_MODE_OPTION]
                 : MODE_OPTIONS
             }
-            value={row.mode === 'range' ? 'exact' : row.mode}
-            onChange={(mode) => onChange({ mode, amount: '', share: 'full' })}
+            value={
+              isAllShown ? 'all' : row.mode === 'range' ? 'exact' : row.mode
+            }
+            onChange={(mode) => {
+              setIsAllPicked(mode === 'all');
+              return mode === 'all'
+                ? onChange({
+                    mode: 'percent',
+                    of: 'dayMoney',
+                    amount: '100',
+                    share: 'full',
+                  })
+                : onChange({
+                    mode: mode as PairingRow['mode'],
+                    amount: '',
+                    share: 'full',
+                  });
+            }}
           />
-          {row.mode === 'bill' ? (
+          {isAllShown ? (
+            <div className='space-y-1 py-2 text-center'>
+              {payAmount === null || hasRowsAbove ? (
+                <p className='text-lg font-medium'>
+                  {PAIRING_ALL_WORDS.caption(
+                    fromLabel,
+                    hasRowsAbove ? 'afterRows' : 'eachPay',
+                  )}
+                </p>
+              ) : (
+                <>
+                  <p
+                    className={join(
+                      'font-semibold tabular-nums',
+                      payAmount.lowCents === payAmount.highCents
+                        ? 'text-5xl'
+                        : 'text-3xl',
+                    )}
+                  >
+                    {payAmount.lowCents === payAmount.highCents ? (
+                      <MaskedText>{formatCents(payAmount.lowCents)}</MaskedText>
+                    ) : (
+                      <>
+                        <span className='block'>
+                          <MaskedText>
+                            {formatCents(payAmount.lowCents)}
+                          </MaskedText>
+                        </span>
+                        <span className='text-muted-foreground block text-base font-normal'>
+                          {PAIRING_ALL_WORDS.rangeTo}
+                        </span>
+                        <span className='block'>
+                          <MaskedText>
+                            {formatCents(payAmount.highCents)}
+                          </MaskedText>
+                        </span>
+                      </>
+                    )}
+                  </p>
+                  <p className='text-muted-foreground text-sm'>
+                    {PAIRING_ALL_WORDS.caption(fromLabel, 'whole')}
+                  </p>
+                </>
+              )}
+              <p className='text-muted-foreground pt-3 text-sm'>
+                {PAIRING_ALL_WORDS.upTo(picked?.text ?? null)}
+              </p>
+            </div>
+          ) : row.mode === 'bill' ? (
             <div className='space-y-3'>
               <PillGroup
                 label={PAIRING_BILL_WORDS.shareLabel}
@@ -324,7 +403,7 @@ function PairingRowSheet({
               />
             </div>
           )}
-          {row.mode === 'percent' && (
+          {row.mode === 'percent' && !isAllShown && (
             <PillGroup
               label='A percentage of'
               isThin
