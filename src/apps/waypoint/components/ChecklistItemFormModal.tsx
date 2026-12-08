@@ -8,7 +8,7 @@ import {
   Label,
   Textarea,
 } from '@moondreamsdev/dreamer-ui/components';
-import { CalendarDays, StickyNote } from 'lucide-react';
+import { CalendarDays, Keyboard, StickyNote, Undo2 } from 'lucide-react';
 import type { FormField } from '@moondreamsdev/dreamer-ui/components';
 import { useActionModal } from '@moondreamsdev/dreamer-ui/hooks';
 
@@ -18,6 +18,7 @@ import { MultiPillGroup, PillGroup } from '@/components/PillGroup';
 import { fromDateInputValue } from '@/utils/dateInputUtils';
 import { getDayCount, getDayInputValue } from '@/utils/dateRangeUtils';
 import { getErrorMessage } from '@/utils/errorUtils';
+import { canFocusFieldOnOpen, focusFieldQuietly } from '@/utils/focusUtils';
 import {
   CHECKLIST_CATEGORIES,
   CHECKLIST_CATEGORY_LABELS,
@@ -180,10 +181,15 @@ export default function ChecklistItemFormModal({
     if (!isOpen || !isAddingSeveral) {
       return undefined;
     }
+    if (!canFocusFieldOnOpen()) {
+      return undefined;
+    }
     // The sheet takes focus as it opens, so the title asks for it once the sheet has settled.
-    const timer = window.setTimeout(() => titleRef.current?.focus(), 300);
+    const timer = window.setTimeout(() => focusFieldQuietly(titleRef.current), 300);
     return () => window.clearTimeout(timer);
   }, [isOpen, isAddingSeveral]);
+  // The field remounts after an add, an undo or leaving a pasted list, so focus returns once it is back.
+  const shouldFocusTitle = useRef(false);
   const isAudienceAsked = canShare && !isItemPrivate;
   const isPrivate = isItemPrivate || !canShare || (!item && audience === 'me' && keepPrivate);
   // The form reads its data once, so a change made from outside it remounts it.
@@ -208,6 +214,7 @@ export default function ChecklistItemFormModal({
       await addSeveral.onUndo(last.ids, last.isPrivate);
       setAdded((current) => current.slice(0, -1));
       setError(null);
+      shouldFocusTitle.current = true;
     } catch (undoError) {
       setError(getErrorMessage(undoError, 'Unable to take that back.'));
     } finally {
@@ -228,7 +235,6 @@ export default function ChecklistItemFormModal({
                   <Input
                     variant='outline'
                     ref={titleRef}
-                    autoFocus
                     aria-label='To-do'
                     placeholder='What needs doing?'
                     value={props.value as string}
@@ -241,23 +247,26 @@ export default function ChecklistItemFormModal({
                       }
                     }}
                   />
-                  {lastAdded !== undefined && (
-                    <p className='text-muted-foreground flex flex-wrap items-center gap-x-2 text-sm'>
-                      <span className='min-w-0'>{formatAdded(lastAdded.titles, lastAdded.where)}</span>
-                      {(lastAdded.isPrivate || addSeveral.canUndoShared) && (
-                        <Button
-                          type='button'
-                          variant='link'
-                          size='sm'
-                          className='relative h-auto p-0 before:absolute before:-inset-2.5'
-                          disabled={isAdding}
-                          onClick={() => void handleUndo()}
-                        >
-                          Undo
-                        </Button>
-                      )}
-                    </p>
-                  )}
+                  <p className='text-muted-foreground flex h-8 items-center gap-2 text-sm'>
+                    <span className='min-w-0 flex-1 truncate'>
+                      {lastAdded === undefined
+                        ? 'Paste a list to add several at once'
+                        : formatAdded(lastAdded.titles, lastAdded.where)}
+                    </span>
+                    {lastAdded !== undefined && (lastAdded.isPrivate || addSeveral.canUndoShared) && (
+                      <Button
+                        type='button'
+                        variant='tertiary'
+                        size='sm'
+                        className='relative h-8 shrink-0 gap-1.5 px-2 before:absolute before:inset-x-0 before:-inset-y-1'
+                        disabled={isAdding}
+                        onClick={() => void handleUndo()}
+                      >
+                        <Undo2 className='size-4' aria-hidden='true' />
+                        Undo
+                      </Button>
+                    )}
+                  </p>
                 </div>
               ) : (
                 <div className='space-y-2'>
@@ -279,11 +288,15 @@ export default function ChecklistItemFormModal({
                   )}
                   <Button
                     type='button'
-                    variant='link'
+                    variant='tertiary'
                     size='sm'
-                    className='relative h-auto p-0 before:absolute before:-inset-2.5'
-                    onClick={() => setPasted(null)}
+                    className='relative -ml-2 h-8 gap-1.5 px-2 before:absolute before:inset-x-0 before:-inset-y-1'
+                    onClick={() => {
+                      shouldFocusTitle.current = true;
+                      setPasted(null);
+                    }}
                   >
+                    <Keyboard className='size-4' aria-hidden='true' />
                     Type one instead
                   </Button>
                 </div>
@@ -479,6 +492,7 @@ export default function ChecklistItemFormModal({
           { titles, ids, isPrivate, where: customCategoryLabel ?? CHECKLIST_CATEGORY_LABELS[data.category] },
         ]);
         setPasted(null);
+        shouldFocusTitle.current = true;
         resetField({ title: '' });
         return;
       }
@@ -493,6 +507,13 @@ export default function ChecklistItemFormModal({
       setIsAdding(false);
     }
   };
+
+  useEffect(() => {
+    if (shouldFocusTitle.current) {
+      shouldFocusTitle.current = false;
+      focusFieldQuietly(titleRef.current);
+    }
+  }, [formKey, added.length, pasted]);
 
   const isBusy = isSubmitting || isAdding;
   const getSubmitLabel = () => {

@@ -350,19 +350,19 @@ export default function ChecklistScreen({
       !item.isCompleted &&
       due !== null &&
       (due.isOverdue || due.when === 'today' || due.when === 'tomorrow');
+    const isWhoShown = isPrivate(item) || effectivePick !== 'MINE' || when === null;
     return (
       <>
-        {isPrivate(item) ? (
+        {isPrivate(item) && (
           <span className='inline-flex items-center gap-1'>
             <Lock className='size-3.5' aria-hidden='true' />
             Only you
           </span>
-        ) : (
-          getWhoLabel(item, currentUserId, false, getName)
         )}
+        {!isPrivate(item) && isWhoShown && getWhoLabel(item, currentUserId, false, getName)}
         {when !== null && (
           <>
-            {' · '}
+            {isWhoShown && ' · '}
             <span className={join(isUrgent && 'dark:text-warning text-amber-800')}>
               {when}
             </span>
@@ -378,7 +378,7 @@ export default function ChecklistScreen({
       <span className='min-w-0 flex-1 text-left'>
         <span
           className={join(
-            'block truncate',
+            'line-clamp-2 break-words',
             isStruck ? 'text-muted-foreground line-through' : 'font-medium',
           )}
         >
@@ -390,8 +390,8 @@ export default function ChecklistScreen({
       </span>
     );
     return (
-      <li key={item.id} className='-ml-2.5 flex min-h-16 items-center gap-1'>
-        <span className='flex size-10 shrink-0 items-center justify-center'>
+      <li key={item.id} className='flex min-h-16 items-center gap-1'>
+        <span className='-ml-2.5 flex size-10 shrink-0 items-center justify-center'>
           <AppCheckbox
             checked={item.isCompleted}
             disabled={!mayToggle(item)}
@@ -439,7 +439,7 @@ export default function ChecklistScreen({
     <div className='space-y-4 pt-2'>
       <p className='text-muted-foreground text-sm'>
         {items.length === 0
-          ? 'Nothing to do yet'
+          ? 'Nothing to do yet. Add what to book, bring or confirm.'
           : `${items.length - doneCount} open · ${doneCount} done`}
       </p>
       <Button
