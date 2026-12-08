@@ -1,3 +1,4 @@
+import { ListChecks, Wallet } from 'lucide-react';
 import { useMemo, useState } from 'react';
 
 import { Button, Input } from '@moondreamsdev/dreamer-ui/components';
@@ -9,6 +10,7 @@ import FormSheet from '@/components/FormSheet';
 import ValuesEyeButton from '@/components/ValuesEyeButton';
 import ModalFooterActions from '@/components/ModalFooterActions';
 import { PillGroup } from '@/components/PillGroup';
+import ChoiceCards from '@apps/runway/components/ChoiceCards';
 import AccountPicker from '@apps/runway/components/AccountPicker';
 import QuestionFlow from '@/components/QuestionFlow';
 import { useDiscardGuard } from '@/hooks/useDiscardGuard';
@@ -51,6 +53,7 @@ import { LAST_DAY, toOrdinal } from '@apps/runway/utils/monthDays';
 import { toGroupAnswer } from '@apps/runway/utils/groupChoice';
 import {
   isAmountDraft,
+  isFlag,
   isNullableOneOf,
   isOneOf,
   isPickOrCreate,
@@ -121,11 +124,12 @@ interface IncomeFormData {
   endDate: string;
   endCount: string;
   accountId: string | null;
+  keepsFree: boolean;
 }
 
 const parseIncomeDraftFields = (stored: unknown) =>
   readDraftFields<IncomeFormData>(
-    withDraftDefaults(stored, { accountId: null }),
+    withDraftDefaults(stored, { accountId: null, keepsFree: false }),
     {
       source: isPickOrCreate,
       payName: isText,
@@ -138,6 +142,7 @@ const parseIncomeDraftFields = (stored: unknown) =>
       endDate: isText,
       endCount: isText,
       accountId: isNullableText,
+      keepsFree: isFlag,
     },
   );
 
@@ -177,6 +182,7 @@ export type IncomeStepId =
   | 'amount'
   | 'often'
   | 'schedule'
+  | 'use'
   | 'ends'
   | 'payName'
   | 'account'
@@ -240,6 +246,7 @@ const EMPTY_PAY_LINE: PayLineSealed = {
   stanceOverride: null,
   accountId: null,
   pairings: [],
+  isKeptFree: null,
 };
 
 const getSourceName = (data: IncomeFormData, names: Record<string, string>) =>
@@ -320,6 +327,7 @@ const getEditingData = (editing: EditingIncome): IncomeFormData => {
     endDate: '',
     endCount: '',
     accountId: null,
+    keepsFree: false,
   };
   if (editing.kind === 'source') return blank;
   const { payload } = editing;
@@ -330,6 +338,7 @@ const getEditingData = (editing: EditingIncome): IncomeFormData => {
     ...blank,
     amount: toAmountDraft(payload.amount, payload.stanceOverride),
     accountId: payload.accountId ?? null,
+    keepsFree: payload.isKeptFree === true,
     frequency: frequency ?? null,
     startDate:
       payload.schedule.anchor === null
@@ -389,6 +398,7 @@ const getDraftData = (input: CreateIncomeInput): IncomeFormData => {
     endDate: ending.onDate === null ? '' : toDateInputValue(ending.onDate),
     endCount: ending.afterCount === null ? '' : String(ending.afterCount),
     accountId: input.accountId,
+    keepsFree: input.isKeptFree === true,
   };
 };
 
@@ -442,6 +452,7 @@ function IncomeFormBody({
             endDate: '',
             endCount: '',
             accountId: null,
+            keepsFree: false,
           },
   );
   const draftKey = draft
@@ -740,6 +751,42 @@ function IncomeFormBody({
         </div>
       ),
     },
+    ...(isOnce
+      ? [
+          {
+            id: 'use',
+            title: FORM_FLOW_WORDS.useTitle,
+            summaryLabel: FORM_FLOW_WORDS.useLabel,
+            summaryValue: formData.keepsFree
+              ? FORM_FLOW_WORDS.useFree
+              : FORM_FLOW_WORDS.usePlan,
+            isAnswered: true,
+            render: ({ moveOn }: QuestionControls) => (
+              <ChoiceCards
+                options={[
+                  {
+                    value: 'plan',
+                    title: FORM_FLOW_WORDS.usePlan,
+                    body: FORM_FLOW_WORDS.usePlanDetail,
+                    icon: <ListChecks />,
+                  },
+                  {
+                    value: 'free',
+                    title: FORM_FLOW_WORDS.useFree,
+                    body: FORM_FLOW_WORDS.useFreeDetail,
+                    icon: <Wallet />,
+                  },
+                ]}
+                value={formData.keepsFree ? 'free' : 'plan'}
+                onChange={(value) => {
+                  set({ keepsFree: value === 'free' });
+                  moveOn();
+                }}
+              />
+            ),
+          },
+        ]
+      : []),
     ...(formData.frequency === null || isOnce
       ? []
       : [
@@ -842,6 +889,7 @@ function IncomeFormBody({
         openAccounts,
         isAccountsLoaded,
       ),
+      isKeptFree: data.keepsFree && data.frequency === 'once' ? true : null,
     };
     return result;
   };
@@ -950,6 +998,7 @@ function IncomeFormBody({
         openAccounts,
         isAccountsLoaded,
       ),
+      isKeptFree: data.keepsFree && data.frequency === 'once' ? true : null,
       schedule,
       ending,
       startDate,
