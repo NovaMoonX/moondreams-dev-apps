@@ -85,6 +85,7 @@ import {
   selectBillPayments,
   selectBills,
   selectComingDays,
+  selectDayPairings,
   selectEnvelopes,
   selectGoals,
   selectHeldByItem,
@@ -220,6 +221,7 @@ function PrioritiesScreen({ onClose }: PrioritiesScreenProps) {
   const horizons = useAppSelector((state) => selectHorizonItems(state, today));
   const payments = useAppSelector((state) => selectBillPayments(state, today));
   const comingDays = useAppSelector((state) => selectComingDays(state, today));
+  const dayPairings = useAppSelector(selectDayPairings);
   const balances = useAppSelector(selectBalances);
   const pairedBy = useAppSelector((state) => selectPairedBy(state, today));
   const heldByItem = useAppSelector(selectHeldByItem);
@@ -256,6 +258,7 @@ function PrioritiesScreen({ onClose }: PrioritiesScreenProps) {
       paceStretchesByGoal.flatMap((stretches) =>
         stretches.map(({ goal }) => goal.funding),
       ),
+      dayPairings,
     );
     return Object.fromEntries(
       goals.map(({ item, version }, index) => [
@@ -276,7 +279,17 @@ function PrioritiesScreen({ onClose }: PrioritiesScreenProps) {
         ),
       ]),
     );
-  }, [goals, heldByItem, comingDays, stance, planItems, versions, today, dial]);
+  }, [
+    goals,
+    heldByItem,
+    comingDays,
+    dayPairings,
+    stance,
+    planItems,
+    versions,
+    today,
+    dial,
+  ]);
 
   const shortDay = lookahead?.firstShortDay ?? null;
   const shortNextOn =
