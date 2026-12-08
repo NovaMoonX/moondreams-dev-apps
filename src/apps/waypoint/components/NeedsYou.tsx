@@ -46,6 +46,7 @@ import {
   type ToDoRow,
 } from '@apps/waypoint/store/needsYouSelectors';
 import { selectExpenseCloseDays } from '@apps/waypoint/store/selectors';
+import { selectTripSoFar } from '@apps/waypoint/store/tripSoFarSelectors';
 import { selectWaitingOn } from '@apps/waypoint/store/waitingOnSelectors';
 import type { Announcement, TripSpace } from '@apps/waypoint/types';
 import {
@@ -174,6 +175,10 @@ function NeedsYou({
     selectWaitingOn(state, currentUserId, trip.id, now),
   );
   const closeDays = useAppSelector(selectExpenseCloseDays);
+  // The trip so far counts the open days once it has something to show.
+  const hasTripSoFar = useAppSelector(
+    (state) => selectTripSoFar(state, trip.id) !== null,
+  );
   const memberIds = Object.keys(trip.members);
   const memberMap =
     useUserInfo([...memberIds, ...(waiting?.requestUids ?? [])])?.map ?? {};
@@ -447,7 +452,7 @@ function NeedsYou({
   const requestNames = (waiting?.requestUids ?? []).map((uid) =>
     firstNameOf(uid, 'Someone'),
   );
-  const emptyDays = waiting?.emptyDays ?? [];
+  const emptyDays = hasTripSoFar ? [] : (waiting?.emptyDays ?? []);
   const waitingPeople = waiting?.people ?? [];
   const waitingNames = waitingPeople.map(({ uid }) => firstNameOf(uid));
   const getWaitingSummary = ({ legs, todos }: (typeof waitingPeople)[number]) =>

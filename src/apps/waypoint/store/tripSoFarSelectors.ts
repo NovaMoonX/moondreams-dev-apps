@@ -10,7 +10,6 @@ const NONE: never[] = [];
 
 export interface TripSoFarDay {
   dayIndex: number;
-  /** Every counted thing that day, by start time. */
   names: string[];
   /** Always 0 until events can be held as something still to decide. */
   toDecide: number;

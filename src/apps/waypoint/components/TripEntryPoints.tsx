@@ -18,7 +18,6 @@ interface TripEntryPointsProps {
   onOpen: (tab: TripEntryTab) => void;
   /** On a live trip where the group sleeps and drives is a glance away, so Stays and Rentals join the row. */
   includeLogistics?: boolean;
-  /** The shared album as the row's last door, opening its sheet in place. */
   hasAlbumDoor?: boolean;
 }
 
@@ -57,7 +56,7 @@ function TripEntryPoints({
     <div
       className={join(
         'flex gap-2',
-        hasAlbumDoor ? '-mx-4 overflow-x-auto px-4 [&>button]:shrink-0' : 'flex-wrap',
+        hasAlbumDoor ? '-mx-4 snap-x scroll-pl-4 overflow-x-auto px-4 [&>button]:shrink-0 [&>button]:snap-start' : 'flex-wrap',
       )}
     >
       {pills.map((pill) => (

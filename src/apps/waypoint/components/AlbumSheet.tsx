@@ -27,7 +27,6 @@ interface AlbumSheetProps {
   onClose: () => void;
 }
 
-/** The trip's shared album: set its link, or open it and (for Admins and Editors) change or remove it. */
 function AlbumSheet({ trip, currentUserId, isOpen, onClose }: AlbumSheetProps) {
   const dispatch = useAppDispatch();
   const { addToast } = useToast();
@@ -57,6 +56,7 @@ function AlbumSheet({ trip, currentUserId, isOpen, onClose }: AlbumSheetProps) {
       addToast({ title: url.trim() ? 'Album link saved' : 'Album link removed', type: 'success' });
       close();
     } catch (error) {
+      console.error('Saving the album link failed', error);
       addToast({
         title: 'Unable to save the album link',
         description: getErrorMessage(error, 'Please try again.'),

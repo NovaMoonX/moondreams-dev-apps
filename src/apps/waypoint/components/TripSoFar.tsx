@@ -2,7 +2,6 @@ import { Button } from '@moondreamsdev/dreamer-ui/components';
 import { join } from '@moondreamsdev/dreamer-ui/utils';
 import { ChevronRight } from 'lucide-react';
 
-import DateChip from '@/components/DateChip';
 import SectionHeader from '@/components/SectionHeader';
 import { useAppSelector } from '@/store';
 import { getDayDateLabel } from '@/utils/dateRangeUtils';
@@ -16,6 +15,11 @@ const LIST_DAYS_MAX = 5;
 const STRIP_ROW_DAYS_MAX = 14;
 const STRIP_WEEK_DAYS = 7;
 const NEEDS_ROWS_MAX = 3;
+
+const weekdayFormatter = new Intl.DateTimeFormat(undefined, {
+  weekday: 'short',
+  timeZone: 'UTC',
+});
 
 const initialFormatter = new Intl.DateTimeFormat(undefined, {
   weekday: 'narrow',
@@ -53,17 +57,6 @@ function getSummary(
   return `${dayCount} days · ${parts.join(', ')}`;
 }
 
-/** A trip's day as a local-noon instant that shows the same calendar date in any zone. */
-function toChipTimestamp(startDate: number, dayIndex: number) {
-  const date = new Date(startDate + dayIndex * 86_400_000);
-  return new Date(
-    date.getUTCFullYear(),
-    date.getUTCMonth(),
-    date.getUTCDate(),
-    12,
-  ).getTime();
-}
-
 function DayRow({
   trip,
   day,
@@ -74,6 +67,7 @@ function DayRow({
   onOpenDay: (dayIndex: number) => void;
 }) {
   const isOpenDay = day.isEmpty;
+  const stamp = trip.startDate + day.dayIndex * 86_400_000;
   return (
     <li className='flex min-h-16 items-center'>
       <Button
@@ -84,11 +78,18 @@ function DayRow({
       >
         <span
           className={join(
-            'flex w-10 shrink-0 justify-center',
-            isOpenDay && '[&>span]:border-dashed',
+            'flex h-10 w-10 shrink-0 flex-col items-center justify-center rounded-xl',
+            isOpenDay
+              ? 'border-border text-muted-foreground border border-dashed'
+              : 'bg-muted text-foreground',
           )}
         >
-          <DateChip timestamp={toChipTimestamp(trip.startDate, day.dayIndex)} />
+          <span className='text-[11px] leading-3.5 font-semibold uppercase'>
+            {weekdayFormatter.format(stamp)}
+          </span>
+          <span className='text-base leading-5 font-semibold tabular-nums'>
+            {new Date(stamp).getUTCDate()}
+          </span>
         </span>
         <span className='min-w-0 flex-1'>
           <span className='block truncate text-sm font-medium'>
@@ -105,6 +106,16 @@ function DayRow({
       </Button>
     </li>
   );
+}
+
+function getTileTone(day: TripSoFarDay) {
+  if (day.isEmpty) {
+    return 'border-border text-muted-foreground bg-transparent';
+  }
+  if (day.toDecide > 0) {
+    return 'bg-muted text-foreground border-border border-dashed';
+  }
+  return 'bg-muted text-foreground border-transparent';
 }
 
 function DayTile({
@@ -130,10 +141,7 @@ function DayTile({
       aria-label={`${getDayDateLabel(trip.startDate, day.dayIndex)}${status ? `, ${status}` : ''}`}
       className={join(
         "relative flex h-10 min-w-0 flex-col items-center justify-center gap-0 rounded-[9px] border p-0! before:absolute before:-inset-x-0.5 before:inset-y-0 before:content-['']",
-        day.isEmpty
-          ? 'border-border text-muted-foreground bg-transparent'
-          : 'bg-muted text-foreground border-transparent',
-        !day.isEmpty && day.toDecide > 0 && 'border-border border-dashed',
+        getTileTone(day),
       )}
     >
       <span className='text-[11px] leading-3.5 font-semibold uppercase'>
@@ -217,9 +225,10 @@ function TripSoFar({ trip, onOpenDay, onSeeAll }: TripSoFarProps) {
             variant='tertiary'
             size='sm'
             onClick={onSeeAll}
-            className='self-start px-0!'
+            className='self-start gap-1 px-0!'
           >
             {`See all ${data.dayCount} days`}
+            <ChevronRight className='h-4 w-4' aria-hidden='true' />
           </Button>
         </div>
       )}

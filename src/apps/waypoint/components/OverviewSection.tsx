@@ -170,7 +170,7 @@ function OverviewSection({ trip, currentUserId, onViewDay }: OverviewSectionProp
 
   const weatherCard = todayWeather && (
     <section className='border-border space-y-2 border-t pt-5'>
-      <div className='flex items-baseline justify-between gap-3'>
+      <div className={join('flex items-baseline justify-between gap-3', isEasierPlanning && isSmallScreen && 'px-1')}>
         <h3 className='text-muted-foreground text-xs font-semibold tracking-wide uppercase'>
           Today&apos;s weather
         </h3>
