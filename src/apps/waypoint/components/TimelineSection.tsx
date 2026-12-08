@@ -223,6 +223,7 @@ export function TimelineSection({
     isEasierPlanning &&
     getTripStatus(trip, now) === 'ACTIVE' &&
     isTripAdmin(trip, currentUserId) &&
+    !(selection.isActive && canSelect) &&
     getRemainingToday(trip, events, now).length > 0;
   const shiftEvent = (event: TimelineEvent, minutes: number) => {
     const start = getStartMinutes(event);

@@ -176,7 +176,7 @@ const gone = (id: string, itemId: string, at: number, by = 'sam') =>
   entry(id, itemId, at, 'DELETED', { dayIndex: 1, startTime: '10:00' }, null, { by });
 
 check('deletes by one person within 5 seconds fold into one row', () => {
-  const rows = toRows([gone('d1', 'a', 1000), gone('d2', 'b', 3000), gone('d3', 'c', 7500)]);
+  const rows = toRows([gone('d1', 'a', 1000), gone('d2', 'b', 3000), gone('d3', 'c', 5500)]);
   assert.equal(rows.length, 1);
   assert.equal(rows[0].entries.length, 3);
   assert.equal(describeChange(rows[0], historyTrip), 'deleted Dinner and 2 more');
@@ -185,6 +185,16 @@ check('deletes by one person within 5 seconds fold into one row', () => {
 check('deletes more than 5 seconds apart, or by two people, stay separate', () => {
   assert.equal(toRows([gone('d1', 'a', 1000), gone('d2', 'b', 9000)]).length, 2);
   assert.equal(toRows([gone('d1', 'a', 1000), gone('d2', 'b', 2000, 'alex')]).length, 2);
+  assert.equal(toRows([gone('d1', 'a', 1000), gone('d2', 'b', 4000), gone('d3', 'c', 7000)]).length, 2);
+});
+
+check('a hand-picked selection moved by minutes reads as one move, not as the ones after it', () => {
+  const batch = { batchId: 'b2', batchKind: 'SELECTION' as const };
+  const shifted = toRows([
+    entry('s1', 'a', 100, 'CHANGED', { dayIndex: 1, startTime: '19:00' }, { dayIndex: 1, startTime: '19:15' }, batch),
+    entry('s2', 'b', 100, 'CHANGED', { dayIndex: 1, startTime: '10:00' }, { dayIndex: 1, startTime: '10:15' }, batch),
+  ]);
+  assert.match(describeChange(shifted[0], historyTrip), /^moved Museum and 1 more 15 min later$/);
 });
 
 check('a selection that changed the day reads as one move, and an archive as one archive', () => {

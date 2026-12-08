@@ -15,7 +15,7 @@ import {
 import { db } from '@/lib/firebase/config';
 import type { RootState } from '@/store';
 import { generateUuid } from '@/utils';
-import { getDayCount } from '@/utils/dateRangeUtils';
+import { getDayCount, getLocalDayIndex } from '@/utils/dateRangeUtils';
 import type {
   EventChangeSnapshot,
   EventDetails,
@@ -469,6 +469,8 @@ interface ShiftEventsInput {
   /** The event the person is changing first, then the later events that move with it. */
   events: TimelineEvent[];
   minutes: number;
+  /** Events the person picked by hand, rather than one event and the ones after it. */
+  isSelection?: boolean;
 }
 
 export interface ShiftEventsResult {
@@ -562,7 +564,7 @@ export const shiftEvents = createAsyncThunk<
   { rejectValue: string }
 >(
   'waypoint/events/shift',
-  async ({ uid, trip, events, minutes }, { rejectWithValue }) => {
+  async ({ uid, trip, events, minutes, isSelection = false }, { rejectWithValue }) => {
     const blocked = events.find((event) => !canChangeEvent(trip, uid, event));
     if (blocked) {
       return rejectWithValue(`You can't change ${blocked.title}.`);
@@ -583,7 +585,7 @@ export const shiftEvents = createAsyncThunk<
       events,
       next,
       getFields: (event) => shiftEventFields(event, minutes),
-      stamp: { kind: 'SHIFT', isStamped: true },
+      stamp: { kind: isSelection ? 'SELECTION' : 'SHIFT', isStamped: true },
     });
   },
 );
@@ -615,6 +617,17 @@ export const moveEventsToDay = createAsyncThunk<
       return rejectWithValue('That is already on that day.');
     }
     const next = moving.map((event) => ({ ...event, ...moveEventFieldsToDay(trip, event, dayIndex) }));
+    const dayCount = getDayCount(trip.startDate, trip.endDate);
+    const endDayOf = (event: TimelineEvent) =>
+      isRelativeTrip(trip)
+        ? (event.endDayIndex ?? event.dayIndex ?? 0)
+        : event.endAt === null
+          ? 0
+          : getLocalDayIndex(trip.startDate, event.endAt);
+    const overrun = next.find((event) => endDayOf(event) >= dayCount);
+    if (overrun) {
+      return rejectWithValue(`${overrun.title} would end after the trip's last day.`);
+    }
     const timeError = next.map((event) => validateEventTime(trip, event)).find((message) => message !== null);
     if (timeError) {
       return rejectWithValue(timeError);
@@ -836,6 +849,10 @@ export const setEventsArchived = createAsyncThunk<
   async ({ uid, trip, events, isArchived }, { rejectWithValue }) => {
     if (!canArchiveEvent(trip, uid)) {
       return rejectWithValue('You do not have permission to archive events.');
+    }
+    const blocked = events.find((event) => !canChangeEvent(trip, uid, event));
+    if (blocked) {
+      return rejectWithValue(`You can't change ${blocked.title}.`);
     }
     const changing = events.filter((event) => event.isArchived !== isArchived);
     const batchId = generateUuid();

@@ -23,6 +23,7 @@ interface ShiftWithUndoInput {
   uid: string;
   events: TimelineEvent[];
   minutes: number;
+  isSelection?: boolean;
   /** The toast's words, from what was written. */
   getTitle: (result: ShiftEventsResult) => string;
 }
@@ -37,10 +38,11 @@ export function useShiftWithUndo() {
     uid,
     events,
     minutes,
+    isSelection = false,
     getTitle,
   }: ShiftWithUndoInput) => {
     const result = await dispatch(
-      shiftEvents({ uid, trip, events, minutes }),
+      shiftEvents({ uid, trip, events, minutes, isSelection }),
     ).unwrap();
     addToast({
       title: getTitle(result),

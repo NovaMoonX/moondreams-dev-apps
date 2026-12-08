@@ -173,6 +173,7 @@ function ChangeTimeSheet({
         uid: currentUserId,
         events: [event, ...moving],
         minutes,
+        isSelection,
         getTitle: ({ next }) => {
           const movedStart = getEventTime(trip, next[0]).startTime;
           return isSelection

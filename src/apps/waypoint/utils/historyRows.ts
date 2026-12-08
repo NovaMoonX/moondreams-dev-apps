@@ -63,7 +63,7 @@ const toDayStart = (at: number) => {
 /** A delete leaves no document to carry a batch stamp, so deletes by one person within this long of the last one read as one act. */
 const DELETE_FOLD_MS = 5_000;
 
-/** The key a DELETED entry folds under: the first delete of a run by one person, each within 5 seconds of the one before. */
+/** The key a DELETED entry folds under: the first delete of a run by one person, all within 5 seconds of that first one. */
 const toDeleteRuns = (entries: TripHistoryEntry[]) => {
   const deletes = entries
     .filter((entry) => entry.change === 'DELETED' && entry.batchId === null)
@@ -76,7 +76,8 @@ const toDeleteRuns = (entries: TripHistoryEntry[]) => {
         last !== undefined && entry.at - last.at <= DELETE_FOLD_MS
           ? last.key
           : `single:${entry.id}`;
-      lastByPerson.set(entry.by, { at: entry.at, key });
+      const isNewRun = key === `single:${entry.id}`;
+      lastByPerson.set(entry.by, isNewRun || last === undefined ? { at: entry.at, key } : last);
       return [entry.id, key] as const;
     }),
   );
@@ -481,8 +482,9 @@ function describeBatch(row: HistoryRow, trip: TripSpace): string {
   if (row.batchKind === 'SELECTION') {
     const dayOf = (entry: TripHistoryEntry) =>
       asNumber(entry.after?.[DAY_FIELD[entry.itemKind]] ?? null);
-    const isMoved = row.entries.every((entry) =>
-      entry.changedFields.includes(DAY_FIELD[entry.itemKind]),
+    const isMoved = row.entries.every(
+      (entry) =>
+        asNumber(entry.before?.[DAY_FIELD[entry.itemKind]] ?? null) !== dayOf(entry),
     );
     if (isMoved) {
       const toDay = row.entries.every((entry) => dayOf(entry) === dayOf(first))
@@ -493,6 +495,8 @@ function describeBatch(row: HistoryRow, trip: TripSpace): string {
     if (row.entries.every((entry) => entry.change === 'ARCHIVED')) {
       return `archived ${first.itemTitle} and ${count - 1} more`;
     }
+    const amount = toShiftAmount(row.entries);
+    if (amount !== null) return `moved ${first.itemTitle} and ${count - 1} more ${amount}`;
   }
   if (row.batchKind === 'SHIFT') {
     const amount = toShiftAmount(row.entries);

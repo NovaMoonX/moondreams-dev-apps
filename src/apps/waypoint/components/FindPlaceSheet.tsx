@@ -480,11 +480,14 @@ function NearbySheet({
                     isDisabled={busyId !== null}
                     icon={<Lightbulb className='size-4' aria-hidden='true' />}
                     label={busyId === idea.id ? `Adding ${idea.title}…` : idea.title}
-                    subtitle={
+                    subtitle={[
+                      `Add at ${formatClockTime(nearby.startTime)}`,
                       idea.voterUids.length > 0
                         ? `${idea.voterUids.length} ${idea.voterUids.length === 1 ? 'vote' : 'votes'}`
-                        : undefined
-                    }
+                        : null,
+                    ]
+                      .filter(Boolean)
+                      .join(' · ')}
                     onClick={() => pickIdea(idea)}
                   />
                 ))}

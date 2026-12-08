@@ -54,6 +54,7 @@ function DragTimeHandle({ event, onShift }: DragTimeHandleProps) {
     const handleKeyDown = (keyEvent: globalThis.KeyboardEvent) => {
       if (keyEvent.key !== 'Escape') return;
       keyEvent.preventDefault();
+      keyEvent.stopPropagation();
       dragRef.current = null;
       setDrag(null);
     };
@@ -93,7 +94,8 @@ function DragTimeHandle({ event, onShift }: DragTimeHandleProps) {
   const handleKeyDown = (keyEvent: KeyboardEvent<HTMLButtonElement>) => {
     if (keyEvent.key !== 'ArrowUp' && keyEvent.key !== 'ArrowDown') return;
     keyEvent.preventDefault();
-    onShift(keyEvent.key === 'ArrowUp' ? -SNAP_MINUTES : SNAP_MINUTES);
+    const step = keyEvent.key === 'ArrowUp' ? -SNAP_MINUTES : SNAP_MINUTES;
+    if (!keyEvent.repeat && canShiftWithinDay(event, step)) onShift(step);
   };
 
   return (
@@ -105,7 +107,7 @@ function DragTimeHandle({ event, onShift }: DragTimeHandleProps) {
         data-no-swipe=''
         aria-label='Drag to change time'
         title='Drag to change time'
-        className="relative cursor-grab touch-none px-1 before:absolute before:-inset-2 before:content-[''] active:cursor-grabbing"
+        className="text-muted-foreground relative ml-2 size-10 cursor-grab touch-none justify-center p-0 active:cursor-grabbing"
         onPointerDown={handlePointerDown}
         onPointerMove={handlePointerMove}
         onPointerUp={handlePointerUp}

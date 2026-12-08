@@ -119,8 +119,13 @@ function ReplanToday({
     'you';
 
   const renderRow = (event: TimelineEvent) => {
-    const { startTime } = getEventTime(trip, event);
+    const { startTime, endTime } = getEventTime(trip, event);
     const isOpen = openId === event.id;
+    const timeText = () => {
+      if (startTime === null) return 'No time yet';
+      if (!isStarted(event)) return formatClockTime(startTime);
+      return endTime === null ? 'Now' : `Now · until ${formatClockTime(endTime)}`;
+    };
     return (
       <li key={event.id}>
         <div className='flex items-center'>
@@ -145,10 +150,7 @@ function ReplanToday({
                 {formatEventTitle(event)}
               </span>
               <span className='text-muted-foreground block truncate text-xs'>
-                {[
-                  startTime ? formatClockTime(startTime) : 'No time yet',
-                  event.locationName,
-                ]
+                {[timeText(), event.locationName]
                   .filter(Boolean)
                   .join(' · ')}
               </span>
@@ -166,7 +168,7 @@ function ReplanToday({
               type='button'
               variant='tertiary'
               size='sm'
-              className='relative mr-2 shrink-0 before:absolute before:-inset-2 before:content-[""] max-[399px]:px-2'
+              className='relative mr-1 shrink-0 before:absolute before:-inset-2 before:content-[""] max-[399px]:size-10 max-[399px]:justify-center max-[399px]:p-0 max-[399px]:before:hidden'
               onClick={() => onChangeTime(event)}
             >
               <Clock className='h-3.5 w-3.5' aria-hidden='true' />
@@ -198,7 +200,7 @@ function ReplanToday({
   };
 
   return (
-    <Subview overlay title='Replan the rest of today' onClose={onClose}>
+    <Subview overlay title='Replan today' onClose={onClose}>
       <div className='space-y-6 pb-6'>
         <p className='text-muted-foreground text-sm'>
           {`From now · ${remaining.length} left today`}
