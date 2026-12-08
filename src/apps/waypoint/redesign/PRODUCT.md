@@ -1507,11 +1507,11 @@ Each item names what it serves (a, b, c). Gates as in "Who sees the redesign". S
 - [ ] Pencilled in: "Pencil in" with its meaning, quick add's reading, the hollow stop, "Find a place" by search and from ideas, or let the group pick (a, b)
 - [ ] Change time: quick shifts, "Pick a new time", "Starting now", also shift what's after it (untickable), one history entry (a)
 - [x] When a time doesn't fit: overlap, too little time there, already past; editing shows from and to (b, c) ([#1348](https://github.com/NovaMoonX/moondreams-dev-apps/issues/1348)). Later: the travel and opening-hours lines (#1376, #1374)
-- [ ] Move to another day; hold-to-select with Earlier and Later through Change time; drag on desktop (a)
+- [x] Move to another day; hold-to-select with Earlier and Later through Change time; drag on desktop (a) ([#1349](https://github.com/NovaMoonX/moondreams-dev-apps/issues/1349)). Later: Make an outing in the selection bar ([#1354](https://github.com/NovaMoonX/moondreams-dev-apps/issues/1354))
 - [ ] The empty day: one quiet row, the "Fill Sat" sheet (from your ideas, pencil in, keep it free), runs of empty days as one row (b, c)
 - [ ] To-dos on the route: "2 to do" on the stop, one notice a day; to-dos first in an event's details, above the time, done behind "Show done" (c)
 - [ ] An event's mark: default icons from the words, a chosen emoji from the curated set (none on its own; kept at its smallest)
-- [ ] Replan today, from today's day header and Overview's rest of today (a)
+- [x] Replan today, from today's day header and Overview's rest of today (a) ([#1349](https://github.com/NovaMoonX/moondreams-dev-apps/issues/1349)). Later: ideas within 20 minutes first, once travel times exist
 - [ ] Trip History with milestone and version markers, restore of the itinerary only (a, b)
 - [ ] Undo and put it back: the table of what can and can't be undone and why, stacked changes, redo (a, b)
 - [ ] The trip scrubber on the live Overview: notches by event or by day, the four-fact preview (b)
