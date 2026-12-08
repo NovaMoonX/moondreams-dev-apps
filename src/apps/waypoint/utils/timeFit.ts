@@ -73,15 +73,16 @@ export function checkTimeFit({
       : stop.endMs !== null && other.startMs < stop.endMs,
   );
   const next = stop.endMs === null ? shared.find((other) => other.startMs > stop.startMs) : undefined;
-  const isShort = next !== undefined && next.startMs < countedEnd && !overlaps.includes(next);
-  const lines: FitLine[] = [
-    ...overlaps.map((other) => ({ kind: 'OVERLAP' as const, text: `Overlaps ${other.title} (${describeSpan(other)})` })),
-    ...(isShort && next
+  const extraLines: FitLine[] = [
+    ...(next !== undefined && next.startMs < countedEnd
       ? [{ kind: 'SHORT' as const, text: `Only ${formatGap(next.startMs - stop.startMs)} at ${stop.title} before ${next.title}` }]
       : []),
     ...(now !== null && stop.startMs < now ? [{ kind: 'PAST' as const, text: 'That’s earlier than now' }] : []),
   ];
-  return lines.slice(0, MAX_LINES);
+  const overlapLines = overlaps
+    .slice(0, MAX_LINES - extraLines.length)
+    .map((other) => ({ kind: 'OVERLAP' as const, text: `Overlaps ${other.title} (${describeSpan(other)})` }));
+  return [...overlapLines, ...extraLines];
 }
 
 /** A clock time with its zone's abbreviation when the zone isn't the trip's own. */
@@ -118,9 +119,13 @@ export function getDayFitStops(trip: TripSpace, events: TimelineEvent[], atMs: n
   const memberIds = Object.keys(trip.members);
   const dayZone = isRelativeTrip(trip) ? zone : null;
   return events
-    .filter((event) => !ownIds.includes(event.id))
+    .filter((event) => {
+      if (ownIds.includes(event.id) || event.isArchived || event.eventType === 'FREE_TIME') return false;
+      const { startMs } = getEventTime(trip, event);
+      return startMs !== null && isSameDayIn(startMs, atMs, dayZone);
+    })
     .map((event) => toFitStop(trip, event, memberIds))
-    .filter((stop): stop is FitStop => stop !== null && isSameDayIn(stop.startMs, atMs, dayZone))
+    .filter((stop): stop is FitStop => stop !== null)
     .sort((first, second) => first.startMs - second.startMs);
 }
 

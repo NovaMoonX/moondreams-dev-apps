@@ -187,6 +187,11 @@ assert.deepEqual(textsOf(brunch, [tour, gardenStop], at(2, 10, 30)), [
   'That’s earlier than now',
 ], 'several lines, overlap first, past last');
 assert.deepEqual(textsOf(brunch, [], at(2, 9)), [], 'later than now is fine');
+assert.deepEqual(
+  textsOf(fit('busy', 'Lunch', [12, 0], [13, 0]), [tour, fit('a', 'Call', [12, 10], null), fit('b', 'Nap', [12, 20], null)], at(2, 12, 30)),
+  ['Overlaps ATV tour (8:00 to 12:30)', 'Overlaps Call (12:10)', 'That’s earlier than now'],
+  'the past line survives many overlaps',
+);
 assert.deepEqual(textsOf(fit('same', 'Snack', [8, 0], null), [tour]), ['Overlaps ATV tour (8:00 to 12:30)'], 'the same start overlaps');
 
 console.log('waypointLive: ok');

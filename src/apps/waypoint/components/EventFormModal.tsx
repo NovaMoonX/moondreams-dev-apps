@@ -1445,7 +1445,12 @@ function EventFormModal({
               dayIndex={draft.dayIndex}
               was={
                 wasStop && initialDraft.dayIndex !== null
-                  ? { startMs: wasStop.startMs, startLabel: wasStop.startLabel, dayIndex: initialDraft.dayIndex }
+                  ? {
+                      startMs: wasStop.startMs,
+                      startLabel: wasStop.startLabel,
+                      dayIndex: initialDraft.dayIndex,
+                      zone: initialDraft.timezone ?? trip.timezone,
+                    }
                   : null
               }
               now={now}

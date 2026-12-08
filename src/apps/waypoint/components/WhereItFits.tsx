@@ -1,5 +1,6 @@
 import { join } from '@moondreamsdev/dreamer-ui/utils';
 import { ArrowDown, Clock } from 'lucide-react';
+import { useMemo } from 'react';
 
 import type { TimelineEvent, TripSpace } from '@apps/waypoint/types';
 import { checkTimeFit, getDayFitStops, getPastCheckNow, type FitLine, type FitStop } from '@apps/waypoint/utils/timeFit';
@@ -30,6 +31,7 @@ export interface WhereItWas {
   startMs: number;
   startLabel: string;
   dayIndex: number;
+  zone: string | null;
 }
 
 /** The amber lines under a time: what it runs into, too little time there, already past. Never blocks. */
@@ -37,8 +39,8 @@ export function FitWarnings({ lines, isCompact = false }: { lines: FitLine[]; is
   if (lines.length === 0) return null;
   return (
     <ul className='space-y-1' aria-live='polite'>
-      {lines.map((line) => (
-        <li key={line.text} className={join('flex items-start gap-1.5', isCompact ? 'text-xs' : 'text-sm', WARNING_INK)}>
+      {lines.map((line, index) => (
+        <li key={`${line.kind}-${index}`} className={join('flex items-start gap-1.5', isCompact ? 'text-xs' : 'text-sm', WARNING_INK)}>
           <Clock className={join('shrink-0', isCompact ? 'mt-px h-3.5 w-3.5' : 'mt-0.5 h-4 w-4')} aria-hidden='true' />
           <span className='min-w-0 text-pretty'>{line.text}</span>
         </li>
@@ -164,9 +166,16 @@ export function WhereItFits({
   was: WhereItWas | null;
   now: number;
 }) {
-  const ownIds = ownId === null ? [] : [ownId];
-  const stops = getDayFitStops(trip, events, stop.startMs, zone, ownIds);
-  const wasStops = was === null ? [] : getDayFitStops(trip, events, was.startMs, zone, ownIds);
+  const wasStartMs = was?.startMs ?? null;
+  const wasZone = was?.zone ?? null;
+  const stops = useMemo(
+    () => getDayFitStops(trip, events, stop.startMs, zone, ownId === null ? [] : [ownId]),
+    [trip, events, stop.startMs, zone, ownId],
+  );
+  const wasStops = useMemo(
+    () => (wasStartMs === null ? [] : getDayFitStops(trip, events, wasStartMs, wasZone, ownId === null ? [] : [ownId])),
+    [trip, events, wasStartMs, wasZone, ownId],
+  );
   const isChanged = was === null || was.startMs !== stop.startMs;
   const lines = checkTimeFit({
     stop,
