@@ -372,6 +372,9 @@ function describeBatch(row: HistoryRow, trip: TripSpace): string {
   }
   if (row.batchKind === 'RESTORE')
     return 'restored an earlier version of the plan';
+  if (row.batchKind === 'SHIFT_DATES') {
+    return `moved the trip's dates and kept ${count} ${count === 1 ? 'item' : 'items'} on their days`;
+  }
   if (count === 1) return describeEntry(row.entries[0], trip);
   const [first] = [...row.entries].sort((a, b) =>
     toSortKey(a).localeCompare(toSortKey(b)),

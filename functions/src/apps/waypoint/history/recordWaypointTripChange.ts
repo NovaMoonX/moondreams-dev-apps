@@ -15,6 +15,8 @@ if (getApps().length === 0) {
 
 type ItemKind = 'EVENT' | 'STAY' | 'RENTAL';
 
+const SERVER_AUTH_TYPES = new Set(['service_account', 'system', 'admin']);
+
 const text = (value: unknown) =>
   typeof value === 'string' && value ? value : null;
 
@@ -32,10 +34,13 @@ const recordChange = async (
     };
   },
 ) => {
-  // Writes from the server (seeds, scheduled jobs, other functions) are not a person's change.
-  if (event.authType !== 'app_user' || !event.authId || !event.data) {
+  // Writes from the server (seeds, scheduled jobs, other functions) are not a person's change;
+  // the member check below is the real gate, since the SDK's list of auth types for Firestore
+  // does not name a signed-in user.
+  if (SERVER_AUTH_TYPES.has(event.authType) || !event.authId || !event.data) {
     return;
   }
+  const authorId = event.authId;
 
   const before = event.data.before.exists
     ? event.data.before.data()
@@ -59,14 +64,19 @@ const recordChange = async (
   const tripRef = firestore.doc(`apps/waypoint/trips/${tripId}`);
   const entryRef = tripRef.collection('history').doc(event.id);
   const titled = after ?? before;
-  const batchKind = text(after?.historyBatchKind);
+  // A stamp left from an earlier batch write would fold later edits into that batch.
+  const isFreshStamp =
+    text(after?.historyBatchId) !== null &&
+    text(after?.historyBatchId) !== text(before?.historyBatchId);
+  const stamp = (value: unknown) => (isFreshStamp ? text(value) : null);
 
   await firestore.runTransaction(async (transaction) => {
     const [trip, existing] = await Promise.all([
       transaction.get(tripRef),
       transaction.get(entryRef),
     ]);
-    if (!trip.exists || existing.exists) {
+    const members = trip.data()?.members as Record<string, unknown> | undefined;
+    if (!trip.exists || existing.exists || !members?.[authorId]) {
       return;
     }
     transaction.create(entryRef, {
@@ -80,11 +90,11 @@ const recordChange = async (
       changedFields,
       before: before ? pickTracked(itemKind, before) : null,
       after: after ? pickTracked(itemKind, after) : null,
-      by: event.authId,
+      by: authorId,
       at: Date.parse(event.time),
-      batchId: text(after?.historyBatchId),
-      batchKind,
-      relatedId: text(after?.historyRelatedId),
+      batchId: stamp(after?.historyBatchId),
+      batchKind: stamp(after?.historyBatchKind),
+      relatedId: stamp(after?.historyRelatedId),
     });
   });
 };

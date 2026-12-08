@@ -32,7 +32,8 @@ const entry = (
   change: PlanEntry['change'],
   before: PlanEntry['before'],
   after: PlanEntry['after'],
-): PlanEntry => ({ itemKind: 'EVENT', itemId, at, change, before, after });
+  id = `${itemId}-${at}-${change}`,
+): PlanEntry => ({ id, itemKind: 'EVENT', itemId, at, change, before, after });
 
 const now = (itemId: string, startTime: string, title = 'Dinner') =>
   item(itemId, { title, startTime, isArchived: false });
@@ -192,6 +193,19 @@ const cases: Case[] = [
     at: 100,
     expect: [now('a', '10:00', 'A')],
   },
+  ...[false, true].map((isReversed) => {
+    const pair = [
+      entry('a', 200, 'CHANGED', { startTime: '09:00' }, { startTime: '10:00' }, 'e1'),
+      entry('a', 200, 'CHANGED', { startTime: '10:00' }, { startTime: '11:00' }, 'e2'),
+    ];
+    return {
+      name: `two entries at the same moment give one answer (${isReversed ? 'reversed' : 'in order'})`,
+      current: [now('a', '11:00')],
+      entries: isReversed ? [...pair].reverse() : pair,
+      at: 100,
+      expect: [now('a', '09:00')],
+    };
+  }),
   {
     name: 'an item with no entries stays as it is',
     current: [now('a', '10:00'), now('b', '15:00')],

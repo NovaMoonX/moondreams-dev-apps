@@ -43,6 +43,7 @@ export function startTripHistoryListener(
 export function startTripVersionsListener(
   tripId: string,
   onChange: (versions: TripVersion[]) => void,
+  onError: (error: Error) => void,
 ): Unsubscribe {
   const versionsQuery = query(
     collection(db, 'apps', 'waypoint', 'trips', tripId, 'versions'),
@@ -58,8 +59,28 @@ export function startTripVersionsListener(
         })),
       );
     },
-    () => onChange([]),
+    onError,
   );
+}
+
+/** One window of older entries, read once: `from` up to but not including `until`. */
+export async function getTripHistoryBetween(
+  tripId: string,
+  from: number,
+  until: number,
+): Promise<TripHistoryEntry[]> {
+  const snapshot = await getDocs(
+    query(
+      historyCollection(tripId),
+      where('at', '>=', from),
+      where('at', '<', until),
+      orderBy('at', 'desc'),
+    ),
+  );
+  return snapshot.docs.map((entrySnapshot) => ({
+    ...(entrySnapshot.data() as Omit<TripHistoryEntry, 'id'>),
+    id: entrySnapshot.id,
+  }));
 }
 
 /** Every entry written after `at`, for working out how the plan looked then. */

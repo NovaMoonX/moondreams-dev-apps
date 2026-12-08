@@ -1,3 +1,7 @@
+import { useState } from 'react';
+
+import { Button } from '@moondreamsdev/dreamer-ui/components';
+
 import DetailSheet from '@/components/DetailSheet';
 import { formatDateTime } from '@/utils/formatUtils';
 import type { TripSpace } from '@apps/waypoint/types';
@@ -14,8 +18,13 @@ interface HistoryRowSheetProps {
   onClose: () => void;
 }
 
+const SHOWN_AT_FIRST = 8;
+
 function HistoryRowSheet({ row, trip, nameOf, onClose }: HistoryRowSheetProps) {
   const isBatch = row.entries.length > 1;
+  const [isShowingAll, setIsShowingAll] = useState(false);
+  const shown = isShowingAll ? row.entries : row.entries.slice(0, SHOWN_AT_FIRST);
+  const hiddenCount = row.entries.length - shown.length;
 
   return (
     <DetailSheet
@@ -30,7 +39,7 @@ function HistoryRowSheet({ row, trip, nameOf, onClose }: HistoryRowSheetProps) {
         <div className='space-y-2'>
           <h3 className='text-sm font-semibold'>What changed</h3>
           <ul className='space-y-2'>
-            {row.entries.map((entry) => (
+            {shown.map((entry) => (
               <li key={entry.id} className='text-sm [overflow-wrap:anywhere]'>
                 {isBatch && (
                   <span className='font-medium'>{entry.itemTitle}: </span>
@@ -39,6 +48,17 @@ function HistoryRowSheet({ row, trip, nameOf, onClose }: HistoryRowSheetProps) {
               </li>
             ))}
           </ul>
+          {hiddenCount > 0 && (
+            <Button
+              type='button'
+              variant='tertiary'
+              size='sm'
+              className='px-0!'
+              onClick={() => setIsShowingAll(true)}
+            >
+              Show {hiddenCount} more
+            </Button>
+          )}
         </div>
       </div>
     </DetailSheet>

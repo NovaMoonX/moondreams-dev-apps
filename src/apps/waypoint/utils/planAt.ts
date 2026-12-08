@@ -10,6 +10,7 @@ export interface PlanItem {
 }
 
 export interface PlanEntry {
+  id: string;
   itemKind: ItemKind;
   itemId: string;
   change: ChangeKind;
@@ -158,7 +159,7 @@ export const planAt = (
 ): PlanItem[] => {
   const byKey = entries
     .filter((entry) => entry.at > at)
-    .sort((a, b) => b.at - a.at)
+    .sort((a, b) => b.at - a.at || b.id.localeCompare(a.id))
     .reduce<Record<string, PlanItem>>(
       (items, entry) => {
         const key = keyOf(entry);
