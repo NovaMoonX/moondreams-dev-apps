@@ -31,6 +31,7 @@ import type {
   OpenAccount,
   OpenAccountBalance,
   OpenCard,
+  MoveNotesSealed,
   OpenDay,
   OpenMove,
   OpenPlan,
@@ -318,6 +319,9 @@ export async function openDay(
   const opened = entry.sealed
     ? await read<Partial<DayOverrideSealed>>(entry.sealed)
     : null;
+  const notes = entry.moveNotes
+    ? await read<MoveNotesSealed>(entry.moveNotes)
+    : null;
   const result: OpenDay = {
     id: entry.id,
     payLineId: entry.payLineId,
@@ -327,6 +331,7 @@ export async function openDay(
     confirmedAt: entry.confirmedAt ?? null,
     status: entry.status,
     doneLineIds: entry.doneLineIds ?? [],
+    moveNotes: notes?.notes ?? {},
     override: {
       pairings: opened?.pairings ?? null,
       holdResolutions: opened?.holdResolutions ?? {},

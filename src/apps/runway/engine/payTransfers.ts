@@ -1,0 +1,346 @@
+import type {
+  Cents,
+  DateOnly,
+  MoneyRoute,
+  OpenAccount,
+} from '@apps/runway/types';
+
+import { getKeptInAccountId } from './accounts';
+import type { AccountMove } from './moves';
+import { findRoute } from './routes';
+import { getTransferCode } from './transferCodes';
+
+export interface TransferLineInput {
+  itemId: string;
+  name: string;
+  cents: Cents;
+}
+
+export interface PayTransfersInput {
+  dayKey: string;
+  accounts: readonly Pick<
+    OpenAccount,
+    'id' | 'holds' | 'updatedAt' | 'isPullAccount'
+  >[];
+  routes: readonly MoneyRoute[];
+  /** The account the day's pay landed in, else the main account; null when neither is known. */
+  landingAccountId: string | null;
+  mainAccountId: string | null;
+  moves: readonly AccountMove[];
+  /** The bills a pull account pays inside the move window, whether or not a move was left for them. */
+  windowBillIds: ReadonlySet<string>;
+  /** The day's funded lines, the ones that put money aside. */
+  lines: readonly TransferLineInput[];
+  freeToSpendCents: Cents;
+  accountNameById: Readonly<Record<string, string>>;
+}
+
+export interface TransferPart {
+  /** The bill, card or line the money is for. */
+  itemId: string;
+  name: string;
+  cents: Cents;
+  /** The day a bill or card it is for pulls; null for money set aside. */
+  dueOn: DateOnly | null;
+  /** Where this money ends up, which a hop on the way only passes on. */
+  finalAccountId: string;
+}
+
+export interface PayTransfer {
+  /** What ticks it in the day's `doneLineIds`. */
+  lineId: string;
+  code: string;
+  fromAccountId: string | null;
+  toAccountId: string;
+  cents: Cents;
+  parts: TransferPart[];
+  /** The earliest day a bill or card it is for pulls; null when it only sets money aside. */
+  byOn: DateOnly | null;
+  /** No route joins the two accounts, so the hop is drawn as a direct one. */
+  isUnrouted: boolean;
+}
+
+export interface PayStayItem {
+  /** Null for Free to Spend. */
+  itemId: string | null;
+  name: string;
+  cents: Cents;
+}
+
+export interface PayStays {
+  accountId: string;
+  items: PayStayItem[];
+  totalCents: Cents;
+}
+
+export interface PayTransfersPlan {
+  transfers: PayTransfer[];
+  /** Null when the pay's account is not known. */
+  stays: PayStays | null;
+}
+
+export const NO_TRANSFERS: PayTransfersPlan = { transfers: [], stays: null };
+
+/** The id a hop is ticked by: the old `move:<to>` when it leaves the landing account, so earlier ticks keep their meaning. */
+export const getHopLineId = (
+  landingAccountId: string | null,
+  fromAccountId: string | null,
+  toAccountId: string,
+) =>
+  fromAccountId === null || fromAccountId === landingAccountId
+    ? `move:${toAccountId}`
+    : `move:${fromAccountId}>${toAccountId}`;
+
+interface Destination {
+  accountId: string;
+  byOn: DateOnly | null;
+  parts: Omit<TransferPart, 'finalAccountId'>[];
+}
+
+interface Hop {
+  fromAccountId: string;
+  toAccountId: string;
+  depth: number;
+  isUnrouted: boolean;
+  byOn: DateOnly | null;
+  parts: TransferPart[];
+}
+
+/** What moveCents covers of a move's items: a typed balance already holds the earliest ones. */
+const getMoveParts = (move: AccountMove): Destination['parts'] => {
+  const covered = Math.max(0, move.pullsCents - move.moveCents);
+  return move.items.reduce<{ skip: Cents; parts: Destination['parts'] }>(
+    ({ skip, parts }, item) => {
+      const cents = item.cents - Math.min(skip, item.cents);
+      return {
+        skip: Math.max(0, skip - item.cents),
+        parts:
+          cents > 0
+            ? [
+                ...parts,
+                { itemId: item.id, name: item.name, cents, dueOn: item.dueOn },
+              ]
+            : parts,
+      };
+    },
+    { skip: covered, parts: [] },
+  ).parts;
+};
+
+const addDestination = (
+  list: Destination[],
+  next: Destination,
+): Destination[] =>
+  list.some((entry) => entry.accountId === next.accountId)
+    ? list.map((entry) =>
+        entry.accountId === next.accountId
+          ? {
+              ...entry,
+              byOn:
+                entry.byOn === null || next.byOn === null
+                  ? (entry.byOn ?? next.byOn)
+                  : Math.min(entry.byOn, next.byOn),
+              parts: [...entry.parts, ...next.parts],
+            }
+          : entry,
+      )
+    : [...list, next];
+
+const mergeParts = (parts: readonly TransferPart[]): TransferPart[] =>
+  parts.reduce<TransferPart[]>((merged, part) => {
+    const same = merged.find(
+      (entry) =>
+        entry.itemId === part.itemId &&
+        entry.name === part.name &&
+        entry.finalAccountId === part.finalAccountId,
+    );
+    return same
+      ? merged.map((entry) =>
+          entry === same
+            ? { ...entry, cents: entry.cents + part.cents }
+            : entry,
+        )
+      : [...merged, part];
+  }, []);
+
+/**
+ * The transfers a confirmed pay asks for, one per hop between the person's accounts: the money each pull account
+ * needs for what it pays before the next pay, and the money of each funded line kept in another account than the one
+ * the pay landed in, sent along the person's routes. A hop several destinations pass through is one line with every part
+ * it carries. What stays in the landing account is listed beside it.
+ */
+export function getPayTransfers(input: PayTransfersInput): PayTransfersPlan {
+  const { dayKey, landingAccountId } = input;
+  if (landingAccountId === null) {
+    return {
+      transfers: input.moves.map((move): PayTransfer => ({
+        lineId: getHopLineId(null, null, move.accountId),
+        code: getTransferCode(dayKey, null, move.accountId),
+        fromAccountId: null,
+        toAccountId: move.accountId,
+        cents: move.moveCents,
+        parts: getMoveParts(move).map((part) => ({
+          ...part,
+          finalAccountId: move.accountId,
+        })),
+        byOn: move.byOn,
+        isUnrouted: false,
+      })),
+      stays: null,
+    };
+  }
+  const moveDestinations = input.moves
+    .filter((move) => move.accountId !== landingAccountId)
+    .map((move): Destination => ({
+      accountId: move.accountId,
+      byOn: move.byOn,
+      parts: getMoveParts(move),
+    }));
+  const placed = input.lines
+    .filter((line) => line.cents > 0)
+    .map((line) => ({
+      line,
+      accountId: getKeptInAccountId(
+        line.itemId,
+        input.accounts,
+        input.mainAccountId,
+      ),
+    }));
+  const holdingDestinations = placed
+    .filter(
+      ({ line, accountId }) =>
+        accountId !== null &&
+        accountId !== landingAccountId &&
+        !(
+          input.windowBillIds.has(line.itemId) &&
+          input.accounts.some(
+            (account) => account.id === accountId && account.isPullAccount,
+          )
+        ),
+    )
+    .map(({ line, accountId }) => ({
+      accountId: accountId as string,
+      byOn: null,
+      parts: [
+        {
+          itemId: line.itemId,
+          name: line.name,
+          cents: line.cents,
+          dueOn: null,
+        },
+      ],
+    }));
+  const destinations = [...moveDestinations, ...holdingDestinations].reduce(
+    addDestination,
+    [],
+  );
+  const hops = destinations
+    .flatMap((destination): Hop[] => {
+      const route = findRoute(
+        input.routes,
+        landingAccountId,
+        destination.accountId,
+      );
+      const path = route ?? [landingAccountId, destination.accountId];
+      return path.slice(1).map((toAccountId, index) => ({
+        fromAccountId: path[index],
+        toAccountId,
+        depth: index,
+        isUnrouted: route === null,
+        byOn: destination.byOn,
+        parts: destination.parts.map((part) => ({
+          ...part,
+          finalAccountId: destination.accountId,
+        })),
+      }));
+    })
+    .reduce<Hop[]>((merged, hop) => {
+      const same = merged.find(
+        (entry) =>
+          entry.fromAccountId === hop.fromAccountId &&
+          entry.toAccountId === hop.toAccountId,
+      );
+      if (!same) return [...merged, hop];
+      return merged.map((entry) =>
+        entry === same
+          ? {
+              ...entry,
+              depth: Math.min(entry.depth, hop.depth),
+              isUnrouted: entry.isUnrouted && hop.isUnrouted,
+              byOn:
+                entry.byOn === null || hop.byOn === null
+                  ? (entry.byOn ?? hop.byOn)
+                  : Math.min(entry.byOn, hop.byOn),
+              parts: [...entry.parts, ...hop.parts],
+            }
+          : entry,
+      );
+    }, []);
+  const nameOf = (id: string) => input.accountNameById[id] ?? id;
+  const transfers = [...hops]
+    .sort(
+      (a, b) =>
+        a.depth - b.depth ||
+        nameOf(a.toAccountId).localeCompare(nameOf(b.toAccountId)) ||
+        a.toAccountId.localeCompare(b.toAccountId),
+    )
+    .map((hop): PayTransfer => {
+      const parts = mergeParts(hop.parts);
+      return {
+        lineId: getHopLineId(
+          landingAccountId,
+          hop.fromAccountId,
+          hop.toAccountId,
+        ),
+        code: getTransferCode(dayKey, hop.fromAccountId, hop.toAccountId),
+        fromAccountId: hop.fromAccountId,
+        toAccountId: hop.toAccountId,
+        cents: parts.reduce((sum, part) => sum + part.cents, 0),
+        parts,
+        byOn: hop.byOn,
+        isUnrouted: hop.isUnrouted,
+      };
+    });
+  const stayItems: PayStayItem[] = [
+    ...placed
+      .filter(({ accountId }) => accountId === landingAccountId)
+      .map(({ line }) => ({
+        itemId: line.itemId,
+        name: line.name,
+        cents: line.cents,
+      })),
+    ...(input.freeToSpendCents > 0
+      ? [
+          {
+            itemId: null,
+            name: '',
+            cents: input.freeToSpendCents,
+          },
+        ]
+      : []),
+  ];
+  return {
+    transfers,
+    stays: {
+      accountId: landingAccountId,
+      items: stayItems,
+      totalCents: stayItems.reduce((sum, item) => sum + item.cents, 0),
+    },
+  };
+}
+
+/** What a purchase records of the tick its transfer made: the day, and the line when it is not the old `move:<account>` one. */
+export const toTickRef = (dayKey: string, lineId: string) =>
+  `${dayKey}|${lineId}`;
+
+/** The day and line a recorded tick names; one recorded before lines were named is the day's `move:<receiving account>`. */
+export const readTickRef = (
+  tickRef: string,
+  receivingAccountId: string | null,
+): { dayKey: string; lineId: string } | null => {
+  const [dayKey, lineId] = tickRef.split('|');
+  if (lineId !== undefined) return { dayKey, lineId };
+  return receivingAccountId === null
+    ? null
+    : { dayKey, lineId: `move:${receivingAccountId}` };
+};

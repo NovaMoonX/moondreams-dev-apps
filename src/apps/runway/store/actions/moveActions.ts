@@ -20,7 +20,9 @@ import {
   PAID_HISTORY_WORDS,
 } from '@apps/runway/constants';
 import { getPaidMoveId, getUndoMoveId } from '@apps/runway/engine/progress';
+import { getRunwayEncryption } from '@apps/runway/queries/runwayKeyQueries';
 import { sealJson } from '@apps/runway/security';
+import { selectOpenDay } from '@apps/runway/store/selectors/runwaySelectors';
 import {
   getLedgerMark,
   markLedgerWrite,
@@ -35,6 +37,8 @@ import type {
   Cents,
   DateOnly,
   MoveDoc,
+  MoveNoteDraft,
+  MoveNotesSealed,
   PlanDoc,
   RunwayEncryption,
   WrittenPaidMark,
@@ -479,13 +483,49 @@ export async function undoBillsPaid(
   return count;
 }
 
-/** Ticks or unticks lines on a confirmed day's checklist. Field-scoped, so another device's tick is never overwritten. */
+/** The sealed notes of a day once `isDone` lines gain `added` and unticked lines lose theirs; null when nothing about them changes. */
+async function sealMoveNotes(
+  uid: string,
+  dayId: string,
+  lineIds: readonly string[],
+  isDone: boolean,
+  added: Record<string, MoveNoteDraft> | undefined,
+) {
+  const known = selectOpenDay(store.getState(), dayId)?.moveNotes ?? {};
+  const unticked = new Set(lineIds);
+  const tickedAt = Date.now();
+  const next = isDone
+    ? {
+        ...known,
+        ...Object.fromEntries(
+          Object.entries(added ?? {}).map(([id, note]) => [
+            id,
+            { ...note, tickedAt },
+          ]),
+        ),
+      }
+    : Object.fromEntries(
+        Object.entries(known).filter(([id]) => !unticked.has(id)),
+      );
+  const isChanged = isDone
+    ? added !== undefined && Object.keys(added).length > 0
+    : Object.keys(next).length !== Object.keys(known).length;
+  if (!isChanged) return null;
+  const encryption = await getRunwayEncryption(uid);
+  return {
+    notes: next,
+    sealed: await sealJson<MoveNotesSealed>({ notes: next }, encryption),
+  };
+}
+
+/** Ticks or unticks lines on a confirmed day's checklist, sealing a note of what each ticked move was alongside. Field-scoped, so another device's tick is never overwritten. */
 export async function setLinesDone(
   uid: string,
   dayId: string,
   lineIds: readonly string[],
   isDone: boolean,
   current: readonly string[],
+  notes?: Record<string, MoveNoteDraft>,
 ): Promise<void> {
   if (isDone && new Set([...current, ...lineIds]).size > MAX_DONE_LINE_IDS) {
     throw new Error('This checklist is full. Untick an item first.');
@@ -494,12 +534,22 @@ export async function setLinesDone(
   const next = isDone
     ? Array.from(new Set([...current, ...lineIds]))
     : current.filter((id) => !ticked.has(id));
+  const sealedNotes = await sealMoveNotes(uid, dayId, lineIds, isDone, notes);
+  const knownNotes = selectOpenDay(store.getState(), dayId)?.moveNotes;
   store.dispatch(
-    patchHeld({ kind: 'days', id: dayId, fields: { doneLineIds: next } }),
+    patchHeld({
+      kind: 'days',
+      id: dayId,
+      fields: {
+        doneLineIds: next,
+        ...(sealedNotes ? { moveNotes: sealedNotes.notes } : {}),
+      },
+    }),
   );
   try {
     await updateDoc(doc(db, 'apps', 'runway', 'plans', uid, 'days', dayId), {
       doneLineIds: isDone ? arrayUnion(...lineIds) : arrayRemove(...lineIds),
+      ...(sealedNotes ? { moveNotes: sealedNotes.sealed } : {}),
     });
   } catch (error) {
     const shown = store
@@ -520,7 +570,10 @@ export async function setLinesDone(
         patchHeld({
           kind: 'days',
           id: dayId,
-          fields: { doneLineIds: reverted },
+          fields: {
+            doneLineIds: reverted,
+            ...(sealedNotes && knownNotes ? { moveNotes: knownNotes } : {}),
+          },
         }),
       );
     }

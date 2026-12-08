@@ -222,6 +222,7 @@ const INCOME_DAY_DOC_FIELDS = {
   createdAt: 'never',
   confirmedAt: 'never',
   doneLineIds: 'never',
+  moveNotes: 'never',
   sealed: 'never',
 } satisfies Record<keyof IncomeDayDoc, ShareDecision>;
 

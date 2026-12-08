@@ -4,6 +4,7 @@ import SearchInput from '@/components/SearchInput';
 import { useNow } from '@/hooks/useNow';
 import { useAppSelector } from '@/store';
 import { formatDateOrdinalUTC } from '@/utils/formatUtils';
+import PaydayCodeLookup from '@apps/runway/components/PaydayCodeLookup';
 import IncomeDayCard from '@apps/runway/components/IncomeDayCard';
 import { DAYS_WORDS, RUNWAY_SEARCH_THRESHOLD } from '@apps/runway/constants';
 import { getMonthStart } from '@apps/runway/engine/closings';
@@ -80,6 +81,9 @@ function EarlierDaysView({ month }: EarlierDaysViewProps) {
             onChange={setQuery}
             placeholder={`Search ${shortMonth.format(start)}`}
           />
+        )}
+        {days.length >= RUNWAY_SEARCH_THRESHOLD && (
+          <PaydayCodeLookup query={query} />
         )}
         {matches.length === 0 ? (
           <p className='text-muted-foreground text-sm'>{DAYS_WORDS.noMatch}</p>

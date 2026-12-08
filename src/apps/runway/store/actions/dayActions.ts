@@ -127,6 +127,7 @@ export async function saveDayOverride(
       createdAt: Date.now(),
       confirmedAt: null,
       doneLineIds: [],
+      moveNotes: null,
       sealed,
     };
     transaction.set(ref, created);
@@ -480,6 +481,7 @@ export async function confirmDay(
       createdAt: now,
       confirmedAt: now,
       doneLineIds: [],
+      moveNotes: null,
       sealed: sealedEmpty,
     } satisfies IncomeDayDoc);
   }).catch((error: unknown) => {
@@ -523,6 +525,7 @@ async function moveDay(
       createdAt: Date.now(),
       confirmedAt: null,
       doneLineIds: [],
+      moveNotes: null,
       sealed: sealedEmpty,
     } satisfies IncomeDayDoc);
   }).catch((error: unknown) => {
@@ -714,6 +717,7 @@ export async function carryDayOverrides(
           createdAt: Date.now(),
           confirmedAt: null,
           doneLineIds: [],
+          moveNotes: null,
           sealed,
         } satisfies IncomeDayDoc);
         return true;

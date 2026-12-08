@@ -49,6 +49,7 @@ import {
   listMonths,
   toMonthKey,
 } from '@apps/runway/engine/closings';
+import PaydayCodeLookup from '@apps/runway/components/PaydayCodeLookup';
 import { todayAsUtcDate } from '@apps/runway/engine/dates';
 import { isTrackingLevel } from '@apps/runway/engine/level';
 import { isRefundLike } from '@apps/runway/engine/matching';
@@ -754,6 +755,7 @@ function SpendScreen() {
             )}
           </FilterBar>
         )}
+        {hasBar && <PaydayCodeLookup query={query} />}
         {doors.length > 0 && (
           <div className='space-y-2'>
             {Array.from({ length: Math.ceil(doors.length / 2) }, (_, row) =>

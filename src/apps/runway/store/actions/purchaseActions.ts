@@ -35,7 +35,7 @@ import { openJson, sealJson } from '@apps/runway/security';
 import { getMovedMark } from '@apps/runway/utils/costMarkMove';
 import { markLedgerWrite } from '@apps/runway/store/actions/closingActions';
 import { setLinesDone } from '@apps/runway/store/actions/moveActions';
-import { getMoveLineId } from '@apps/runway/store/selectors/moveSelectors';
+import { readTickRef, toTickRef } from '@apps/runway/engine/payTransfers';
 import {
   findOpenCostMark,
   getCostPaidChange,
@@ -1301,34 +1301,32 @@ async function readPairExit(
     } satisfies MoveDoc);
 }
 
-/** Unticks the income day's "Move to" item the pairing ticked, only while the purchase still records it; a tick that does not clear never fails the change that left the pair. */
+/** Unticks the income day's transfer the pairing ticked, only while the purchase still records it; a tick that does not clear never fails the change that left the pair. */
 export async function untickPairMove(
   uid: string,
   purchase: Pick<OpenPurchase, 'tickedDayKey' | 'accountId'>,
 ) {
-  if (purchase.tickedDayKey === null || purchase.accountId === null) return;
+  if (purchase.tickedDayKey === null) return;
+  const tick = readTickRef(purchase.tickedDayKey, purchase.accountId);
+  if (tick === null) return;
   try {
-    await setLinesDone(
-      uid,
-      purchase.tickedDayKey,
-      [getMoveLineId(purchase.accountId)],
-      false,
-      [],
-    );
+    await setLinesDone(uid, tick.dayKey, [tick.lineId], false, []);
   } catch (error) {
     console.error('A move to an account was not unticked', error);
   }
 }
 
-/** Records on the money-in side of a transfer which income day's "Move to" tick the pairing made, so every way out of the pair can untick it. Resolves with the purchase as it now stands; refuses when it changed first. */
+/** Records on the money-in side of a transfer which income day's transfer line the pairing ticked (`tickedDayKey` holds `toTickRef`, or a bare day from before lines were named), so every way out of the pair can untick it. Resolves with the purchase as it now stands; refuses when it changed first. */
 export async function recordPairTick(
   uid: string,
   encryption: RunwayEncryption,
   into: OpenPurchase,
   dayKey: string,
+  lineId: string,
 ): Promise<OpenPurchase> {
+  const tickedDayKey = toTickRef(dayKey, lineId);
   const sealed = await sealJson(
-    { ...toSealedPayload(into), tickedDayKey: dayKey } satisfies PurchaseSealed,
+    { ...toSealedPayload(into), tickedDayKey } satisfies PurchaseSealed,
     encryption,
   );
   const now = Math.max(Date.now(), into.updatedAt + 1);
@@ -1336,7 +1334,7 @@ export async function recordPairTick(
     await readUnchanged(transaction, uid, into);
     transaction.update(purchaseRef(uid, into.id), { updatedAt: now, sealed });
   });
-  return { ...into, tickedDayKey: dayKey, updatedAt: now };
+  return { ...into, tickedDayKey, updatedAt: now };
 }
 
 /** Both purchases must still be the ones the person saw, or another device got there first. */

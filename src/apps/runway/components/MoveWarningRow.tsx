@@ -8,7 +8,7 @@ import { useRunwayUrlState } from '@apps/runway/useRunwayUrlState';
 interface MoveWarningRowProps {
   /** "Move $1,240 to Capital One B". */
   sentence: string;
-  /** "By Nov 12th · for Discover, Citi and Phone". */
+  /** "By Nov 12th · RW-K7P2". */
   note: string;
   /** The confirmed day whose checklist holds the move. */
   dayKey: string;

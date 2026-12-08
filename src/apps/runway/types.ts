@@ -274,8 +274,29 @@ export interface IncomeDayDoc {
   createdAt: number;
   confirmedAt: number | null;
   doneLineIds: string[];
+  /** `MoveNotesSealed`: what each ticked move was when it was ticked; null until one is. A day written before it existed lacks the key. */
+  moveNotes: Sealed | null;
   sealed: Sealed | null;
 }
+
+export interface MoveNotesSealed {
+  /** By the line id a move is ticked by. */
+  notes: Record<string, MoveNote>;
+}
+
+/** What a transfer on a pay's checklist was when it was ticked, so its code still explains itself after the plan changes. */
+export interface MoveNote {
+  code: string;
+  fromAccountId: string | null;
+  toAccountId: string;
+  fromName: string | null;
+  toName: string;
+  cents: Cents;
+  parts: { name: string; cents: Cents; finalName: string }[];
+  tickedAt: number;
+}
+
+export type MoveNoteDraft = Omit<MoveNote, 'tickedAt'>;
 
 export type DayRecordKind = (typeof DAY_RECORD_KINDS)[number];
 
@@ -394,6 +415,7 @@ export interface OpenDay {
   confirmedAt: number | null;
   status: DayStatus;
   doneLineIds: string[];
+  moveNotes: Record<string, MoveNote>;
   override: DayOverrideSealed;
 }
 

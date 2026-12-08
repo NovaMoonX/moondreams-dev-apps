@@ -1551,7 +1551,7 @@ export const CHECKLIST_WORDS = {
 
 /** Money to move into the accounts that bills and cards pull from, after an income day. */
 export const ACCOUNT_MOVE_WORDS = {
-  group: 'Move to accounts',
+  group: 'Move money',
   summary: (amount: string, to: string, from: string | null, by: string) =>
     from === null
       ? `Move ${amount} to ${to} by ${by}`
@@ -1563,7 +1563,6 @@ export const ACCOUNT_MOVE_WORDS = {
         ? (names[0] ?? '')
         : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`
       : `${names.slice(0, 3).join(', ')} and ${names.length - 3} more`,
-  sheetTitle: (to: string) => `Move to ${to}`,
   short: (amount: string, to: string) => `Move ${amount} to ${to}`,
   pullsHeading: (to: string) => `What pulls from ${to}`,
   lead: (amount: string, from: string | null, by: string) =>
@@ -1586,6 +1585,39 @@ export const ACCOUNT_MOVE_WORDS = {
     `${account}'s balance from your bank is from ${date}, before this pay, so the move counts all of it. It updates the next time the bank syncs.`,
   updateBalance: (account: string) => `Update ${account}'s balance`,
   updateBalanceSub: 'What it holds today',
+  hint: "Put each code in the transfer's memo, so you can always tell what the money was for.",
+  title: (amount: string, to: string, from: string | null) =>
+    from === null
+      ? `Move ${amount} to ${to}`
+      : `Move ${amount} from ${from} to ${to}`,
+  goesOn: (amount: string, to: string) => `${amount} goes on to ${to}`,
+  homeNote: (date: string | null, code: string) =>
+    date === null ? code : `By ${date} · ${code}`,
+  sheetTitle: (to: string) => `Move to ${to}`,
+  partsHeading: 'What it is for',
+  endsIn: (account: string) => `Ends in ${account}`,
+  codeLabel: 'Code',
+  codeHelp: "Type this in the transfer's memo.",
+  tickLabel: 'Done',
+  doneAt: (date: string) => `Done ${date}`,
+  routesDoor: 'Tell Runway how you move money',
+  routesDoorSub:
+    'Then each transfer goes one step at a time, through the accounts in between.',
+  staysHeading: (account: string) => `Stays in ${account}`,
+  staysSetAside: 'Set aside',
+  staysFree: 'Free to Spend',
+  lookupRow: (
+    code: string,
+    day: string,
+    amount: string,
+    from: string | null,
+    to: string,
+  ) =>
+    from === null
+      ? `${code} · Payday ${day} · ${amount} to ${to}`
+      : `${code} · Payday ${day} · ${amount} from ${from} to ${to}`,
+  lookupNone: (code: string) =>
+    `No payday in the last six months used ${code}. Older paydays are in Days.`,
   warnTitle: 'Money to move',
   warnOne: '1 move to do',
   warnMany: (count: number) => `${count} moves to do`,
