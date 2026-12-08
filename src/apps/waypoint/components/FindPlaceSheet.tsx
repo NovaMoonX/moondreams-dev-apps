@@ -13,6 +13,7 @@ import DetailSheet from '@/components/DetailSheet';
 import PlaceAutocompleteInput from '@/components/forms/PlaceAutocompleteInput';
 import { findTopPlace } from '@/lib/places/placesLookup';
 import type { PlaceSelectionBias, PlaceSelectionResult } from '@/lib/places/types';
+import { useUserInfo } from '@/hooks/useUserInfo';
 import { UNDO_WINDOW_MS } from '@/lib/undo';
 import { useStore } from 'react-redux';
 import { useAppDispatch, type RootState } from '@/store';
@@ -24,6 +25,7 @@ import { updateEvent } from '@apps/waypoint/store/actions/eventActions';
 import { selectLiveItineraryIds, selectSortedIdeas } from '@apps/waypoint/store/selectors';
 import type { MealType, TimeBlock, TimelineEvent, TripIdea, TripSpace } from '@apps/waypoint/types';
 import { offerIdeasForDay } from '@apps/waypoint/utils/ideaOffers';
+import { getMemberFirstName } from '@apps/waypoint/utils/memberNames';
 import { getEventSortTime } from '@apps/waypoint/utils/tripTime';
 
 type View = 'main' | 'search' | 'ideas';
@@ -84,6 +86,7 @@ function FindPlaceSheet({ event, onClose, trip, events, currentUserId, canChange
   const [busyId, setBusyId] = useState<string | null>(null);
   const ideas = useSelector((state: RootState) => selectSortedIdeas(state, trip.id));
   const liveIds = useSelector((state: RootState) => selectLiveItineraryIds(state, trip.id));
+  const authorInfo = useUserInfo(event === null ? [] : [event.createdBy])?.map ?? {};
 
   const close = () => {
     setView('main');
@@ -135,7 +138,7 @@ function FindPlaceSheet({ event, onClose, trip, events, currentUserId, canChange
     const next: TimelineEvent = {
       ...event,
       title: choice.name,
-      locationName: placed?.name ?? choice.name,
+      locationName: placed?.name ?? null,
       address: placed?.address ?? null,
       latitude: placed?.latitude ?? null,
       longitude: placed?.longitude ?? null,
@@ -240,7 +243,11 @@ function FindPlaceSheet({ event, onClose, trip, events, currentUserId, canChange
         />
       </div>
     ) : (
-      <p className='text-muted-foreground text-sm'>The time is held. Someone planning the trip will pick the place.</p>
+      <p className='text-muted-foreground text-sm'>
+        {event.createdBy === currentUserId
+          ? 'You held the time. Someone planning the trip will pick the place.'
+          : `${getMemberFirstName(authorInfo[event.createdBy]?.displayName)} held the time. Someone planning the trip will pick the place.`}
+      </p>
     );
 
   const renderSearch = () => (

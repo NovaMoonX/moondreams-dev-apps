@@ -29,7 +29,7 @@ import { UNDO_WINDOW_MS } from '@/lib/undo';
 import { useAppDispatch, useAppSelector } from '@/store';
 import { getLocalDayIndex } from '@/utils/dateRangeUtils';
 import { getErrorMessage } from '@/utils/errorUtils';
-import { ANNOUNCEMENT_SEVERITY_LABELS } from '@apps/waypoint/constants';
+import { ANNOUNCEMENT_SEVERITY_LABELS, TIME_BLOCK_LABELS } from '@apps/waypoint/constants';
 import { formatCloseOutRange } from '@apps/waypoint/components/closeOutFormat';
 import AlbumSheet from '@apps/waypoint/components/AlbumSheet';
 import { PackingSuggestionsSheet } from '@apps/waypoint/components/PackingSuggestionsEntry';
@@ -108,6 +108,7 @@ interface NeedsYouProps {
   onOpenTab: (tab: 'checklist' | 'expenses' | 'members' | 'overview') => void;
   onOpenToDo: (itemId: string) => void;
   onAddIdea: () => void;
+  onOpenDay: (dayIndex: number) => void;
 }
 
 type TickableRow = Pick<ToDoRow, 'item' | 'isPrivate'>;
@@ -182,6 +183,7 @@ function NeedsYou({
   onOpenTab,
   onOpenToDo,
   onAddIdea,
+  onOpenDay,
 }: NeedsYouProps) {
   const now = useNow();
   const dispatch = useAppDispatch();
@@ -504,7 +506,11 @@ function NeedsYou({
   const emptyDays = hasTripSoFar ? [] : (waiting?.emptyDays ?? []);
   const waitingPeople = waiting?.people ?? [];
   const toDecide = waiting?.toDecide ?? [];
-  const toDecideNames = toDecide.map((event) => `${event.title} ${weekdayOf(event.dayIndex ?? 0)}`);
+  const toDecideNames = toDecide.map((event) =>
+    [event.title, weekdayOf(event.dayIndex ?? 0), event.partOfDay === null ? null : TIME_BLOCK_LABELS[event.partOfDay].toLowerCase()]
+      .filter(Boolean)
+      .join(' '),
+  );
   const waitingNames = waitingPeople.map(({ uid }) => firstNameOf(uid));
   const getWaitingSummary = ({ legs, todos }: (typeof waitingPeople)[number]) =>
     [
@@ -557,7 +563,7 @@ function NeedsYou({
                 ? joinNames(toDecideNames)
                 : `${toDecideNames.slice(0, 2).join(', ')} and ${toDecideNames.length - 2} more`
             }
-            onOpen={() => onOpenTab('overview')}
+            onOpen={() => onOpenDay(toDecide[0].dayIndex ?? 0)}
           />,
         ]),
     ...(waitingPeople.length === 0

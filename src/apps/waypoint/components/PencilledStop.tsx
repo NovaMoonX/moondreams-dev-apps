@@ -29,11 +29,12 @@ function PencilledStop({ event, onOpen }: PencilledStopProps) {
       type='button'
       variant='tertiary'
       aria-label={`${event.title}, ${detail}, find a place`}
+      data-to-decide=''
       onClick={() => onOpen(event)}
-      className='border-muted-foreground/40 text-foreground! h-auto min-h-14 w-full justify-start gap-3 rounded-lg border border-dashed bg-transparent px-3 py-2.5 text-left font-normal'
+      className='border-muted-foreground/60 text-foreground! h-auto min-h-12 w-full justify-start gap-3 rounded-lg border border-dashed bg-transparent px-3 py-2 text-left font-normal'
     >
-      <span className='border-muted-foreground/40 text-muted-foreground flex size-9 shrink-0 items-center justify-center rounded-full border border-dashed'>
-        <Icon className='size-4' aria-hidden='true' />
+      <span className='border-muted-foreground/60 text-muted-foreground flex size-7 shrink-0 items-center justify-center rounded-full border border-dashed'>
+        <Icon className='size-3.5' aria-hidden='true' />
       </span>
       <span className='min-w-0 flex-1'>
         <span className='line-clamp-1 font-medium'>{event.title}</span>

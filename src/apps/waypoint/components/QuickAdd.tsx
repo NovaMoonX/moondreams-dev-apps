@@ -834,34 +834,37 @@ export default function QuickAdd({
                           {line.people === 'JUST_ME' ? 'Just me' : 'Everyone'}
                         </Button>
                       )}
-                      {!view.isIdea && (
-                        <Button
-                          type='button'
-                          variant='tertiary'
-                          size='sm'
-                          aria-pressed={view.isPencilled}
-                          className={join(
-                            CHIP_HIT,
-                            'h-7 gap-1 rounded-full px-2.5 text-xs',
-                          )}
-                          onClick={() =>
-                            setOverride(view.key, {
-                              isPencilled: !view.isPencilled,
-                            })
-                          }
-                        >
-                          <CircleDashed
+                      {!view.isIdea &&
+                        (view.isPencilled ||
+                          !view.raw.placeQuery ||
+                          overrides[view.key]?.isPlaceDropped) && (
+                          <Button
+                            type='button'
+                            variant='tertiary'
+                            size='sm'
+                            aria-pressed={view.isPencilled}
                             className={join(
-                              'h-3 w-3',
-                              view.isPencilled && 'text-primary',
+                              CHIP_HIT,
+                              'h-7 gap-1 rounded-full px-2.5 text-xs',
                             )}
-                            aria-hidden='true'
-                          />
-                          {view.isPencilled
-                            ? 'Pencilled in'
-                            : 'Pencil it in instead'}
-                        </Button>
-                      )}
+                            onClick={() =>
+                              setOverride(view.key, {
+                                isPencilled: !view.isPencilled,
+                              })
+                            }
+                          >
+                            <CircleDashed
+                              className={join(
+                                'h-3 w-3',
+                                view.isPencilled && 'text-primary',
+                              )}
+                              aria-hidden='true'
+                            />
+                            {view.isPencilled
+                              ? 'Pencilled in'
+                              : 'Pencil it in instead'}
+                          </Button>
+                        )}
                       <Button
                         type='button'
                         variant='tertiary'

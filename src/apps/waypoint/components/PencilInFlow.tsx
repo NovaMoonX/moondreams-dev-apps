@@ -3,7 +3,7 @@ import { useStore } from 'react-redux';
 
 import { Button, Input } from '@moondreamsdev/dreamer-ui/components';
 import { useToast } from '@moondreamsdev/dreamer-ui/hooks';
-import { ChevronLeft } from 'lucide-react';
+import { ChevronLeft, Clock } from 'lucide-react';
 
 import AppSelect from '@/components/AppSelect';
 import FormSheet from '@/components/FormSheet';
@@ -17,7 +17,7 @@ import { useAppDispatch, type RootState } from '@/store';
 import { getDayDateLabel } from '@/utils/dateRangeUtils';
 import { getErrorMessage } from '@/utils/errorUtils';
 import { formatClockTime } from '@/utils/formatUtils';
-import { TIME_BLOCK_LABELS, TIME_BLOCKS } from '@apps/waypoint/constants';
+import { PENCIL_IN_EMOJIS, TIME_BLOCK_LABELS, TIME_BLOCKS } from '@apps/waypoint/constants';
 import { createEvent, deleteEvent } from '@apps/waypoint/store/actions/eventActions';
 import type { EventType, MealType, TimeBlock, TripSpace } from '@apps/waypoint/types';
 import { buildPlaceholderEvent, formatPencilledIn, isStillPencilledIn } from '@apps/waypoint/utils/placeholders';
@@ -32,12 +32,12 @@ interface Kind {
 }
 
 const KINDS: Record<KindKey, Kind> = {
-  BREAKFAST: { label: 'Breakfast', emoji: '🥐', eventType: 'DINING', mealType: 'BREAKFAST' },
-  LUNCH: { label: 'Lunch', emoji: '🥪', eventType: 'DINING', mealType: 'LUNCH' },
-  DINNER: { label: 'Dinner', emoji: '🍝', eventType: 'DINING', mealType: 'DINNER' },
-  DRINKS: { label: 'Drinks', emoji: '🍹', eventType: 'DINING', mealType: 'SNACK' },
-  SOMETHING: { label: 'Something to do', emoji: '✨', eventType: 'ACTIVITY', mealType: null },
-  GROCERIES: { label: 'Groceries', emoji: '🛒', eventType: 'ERRAND', mealType: null },
+  BREAKFAST: { label: 'Breakfast', emoji: PENCIL_IN_EMOJIS.BREAKFAST, eventType: 'DINING', mealType: 'BREAKFAST' },
+  LUNCH: { label: 'Lunch', emoji: PENCIL_IN_EMOJIS.LUNCH, eventType: 'DINING', mealType: 'LUNCH' },
+  DINNER: { label: 'Dinner', emoji: PENCIL_IN_EMOJIS.DINNER, eventType: 'DINING', mealType: 'DINNER' },
+  DRINKS: { label: 'Drinks', emoji: PENCIL_IN_EMOJIS.DRINKS, eventType: 'DINING', mealType: 'SNACK' },
+  SOMETHING: { label: 'Something to do', emoji: PENCIL_IN_EMOJIS.SOMETHING, eventType: 'ACTIVITY', mealType: null },
+  GROCERIES: { label: 'Groceries', emoji: PENCIL_IN_EMOJIS.GROCERIES, eventType: 'ERRAND', mealType: null },
 };
 const KIND_KEYS = Object.keys(KINDS) as KindKey[];
 const MEAL_KEYS: KindKey[] = ['BREAKFAST', 'LUNCH', 'DINNER'];
@@ -81,6 +81,7 @@ function PencilInFlow({
   const [dayIndex, setDayIndex] = useState(defaultDayIndex);
   const [isOtherDay, setIsOtherDay] = useState(false);
   const [isTimeOpen, setIsTimeOpen] = useState(false);
+  const [part, setPart] = useState<TimeBlock | null>(null);
   const [time, setTime] = useState('');
   const [isSaving, setIsSaving] = useState(false);
 
@@ -152,7 +153,7 @@ function PencilInFlow({
       summaryLabel: 'What',
       summaryValue: title,
       isAnswered: title !== '',
-      blocker: 'Pick one, or say what it is.',
+      blocker: 'Pick one, or type what it is.',
       render: ({ moveOn }) => (
         <div className='space-y-4'>
           <p className='text-muted-foreground -mt-2 text-sm'>A time now, the place later.</p>
@@ -169,8 +170,8 @@ function PencilInFlow({
           />
           <Input
             variant='outline'
-            aria-label='Or say what it is'
-            placeholder='Or say what it is'
+            aria-label='Or type what it is'
+            placeholder='Or type what it is'
             value={titleText}
             onChange={(event) => setTitleText(event.target.value)}
           />
@@ -182,64 +183,83 @@ function PencilInFlow({
       title: 'When?',
       summaryLabel: 'When',
       summaryValue: getDayDateLabel(trip.startDate, dayIndex),
-      isAnswered: false,
+      isAnswered: isTimeOpen ? time !== '' : isMeal || part !== null,
+      blocker: isTimeOpen ? 'Pick the time.' : 'Pick a part of day, or a time.',
       render: () => (
         <div className='space-y-4'>
-          <PillGroup
-            label='Day'
-            wrapsNarrow
-            options={[
-              ...pillDays.map((day) => ({
-                value: String(day),
-                label: getWeekday(trip, day),
-                ariaLabel: getDayDateLabel(trip.startDate, day),
-              })),
-              ...(hasOtherDay ? [{ value: OTHER_DAY, label: 'Another day…' }] : []),
-            ]}
-            value={dayValue}
-            onChange={(value) => {
-              if (value === OTHER_DAY) {
-                setIsOtherDay(true);
-                return;
-              }
-              setIsOtherDay(false);
-              setDayIndex(Number(value));
-              if (isMeal && !isTimeOpen) void add(Number(value), null, null);
-            }}
-          />
-          {(isOtherDay || dayValue === OTHER_DAY) && (
-            <AppSelect
-              aria-label='Day'
-              options={days.map((day) => ({ value: String(day), text: getDayDateLabel(trip.startDate, day) }))}
-              value={String(dayIndex)}
-              onChange={(value) => setDayIndex(Number(value))}
-            />
-          )}
-          {!isMeal && !isTimeOpen && (
+          <div className='space-y-2 [&_[aria-pressed]]:min-w-11'>
+            <p className='text-muted-foreground text-xs font-medium'>Day</p>
             <PillGroup
-              label='Part of day'
-              options={TIME_BLOCKS.map((block) => ({ value: block, label: TIME_BLOCK_LABELS[block] }))}
-              value={null}
-              onChange={(block) => void add(dayIndex, block, null)}
+              label='Day'
+              wrapsNarrow
+              options={[
+                ...pillDays.map((day) => ({
+                  value: String(day),
+                  label: getWeekday(trip, day),
+                  ariaLabel: getDayDateLabel(trip.startDate, day),
+                })),
+                ...(hasOtherDay ? [{ value: OTHER_DAY, label: 'Another day…' }] : []),
+              ]}
+              value={dayValue}
+              onChange={(value) => {
+                if (value === OTHER_DAY) {
+                  setIsOtherDay(true);
+                  return;
+                }
+                setIsOtherDay(false);
+                setDayIndex(Number(value));
+              }}
             />
+            {(isOtherDay || dayValue === OTHER_DAY) && (
+              <AppSelect
+                aria-label='Day'
+                options={days.map((day) => ({ value: String(day), text: getDayDateLabel(trip.startDate, day) }))}
+                value={String(dayIndex)}
+                onChange={(value) => setDayIndex(Number(value))}
+              />
+            )}
+          </div>
+          {!isTimeOpen && (
+            <div className='space-y-2'>
+              <p className='text-muted-foreground text-xs font-medium'>{isMeal ? 'Part of day (optional)' : 'Part of day'}</p>
+              <PillGroup
+                label='Part of day'
+                options={TIME_BLOCKS.map((block) => ({ value: block, label: TIME_BLOCK_LABELS[block] }))}
+                value={part}
+                onChange={(block) => setPart(block === part ? null : block)}
+              />
+            </div>
           )}
           {isTimeOpen ? (
-            <Input
-              type='time'
-              variant='outline'
-              aria-label='Time'
-              value={time}
-              onChange={(event) => setTime(event.target.value)}
-            />
+            <div className='space-y-2'>
+              <p className='text-muted-foreground text-xs font-medium'>Time</p>
+              <Input
+                type='time'
+                variant='outline'
+                aria-label='Time'
+                value={time}
+                onChange={(event) => setTime(event.target.value)}
+              />
+              <Button
+                type='button'
+                variant='tertiary'
+                className='min-h-10'
+                onClick={() => {
+                  setIsTimeOpen(false);
+                  setTime('');
+                }}
+              >
+                Part of day instead
+              </Button>
+            </div>
           ) : (
-            <Button type='button' variant='tertiary' size='sm' onClick={() => setIsTimeOpen(true)}>
+            <Button type='button' variant='secondary' className='min-h-10 gap-1.5' onClick={() => setIsTimeOpen(true)}>
+              <Clock className='size-4' aria-hidden='true' />
               Pick a time
             </Button>
           )}
-          {isMeal && !isTimeOpen && (
-            <p className='text-muted-foreground text-xs'>
-              Tap the day to hold {title.toLowerCase()} at its usual time.
-            </p>
+          {isMeal && !isTimeOpen && part === null && (
+            <p className='text-muted-foreground text-xs'>Left as it is, {title.toLowerCase()} is held at its usual time.</p>
           )}
         </div>
       ),
@@ -251,20 +271,20 @@ function PencilInFlow({
   useBackStep(isOpen && goBack !== null && !isSaving, () => goBack?.());
 
   const isWhen = questions.open?.id === 'when';
-  const isDayOnly = isOtherDay || dayValue === OTHER_DAY;
-  const canAddNow = isWhen && (isTimeOpen ? time !== '' : isMeal && isDayOnly);
+  const canAddNow = isWhen && questions.open?.isAnswered === true;
+  const holdLabel = `Hold ${getWeekday(trip, dayIndex)}${
+    isTimeOpen && time !== '' ? ` at ${formatClockTime(time)}` : part !== null ? ` ${TIME_BLOCK_LABELS[part].toLowerCase()}` : ''
+  }`;
 
   const primary = isWhen ? (
-    canAddNow && (
-      <Button
-        type='button'
-        loading={isSaving}
-        disabled={isSaving}
-        onClick={() => void add(dayIndex, null, isTimeOpen ? time : null)}
-      >
-        {isTimeOpen && time !== '' ? `Hold ${formatClockTime(time)}` : 'Pencil it in'}
-      </Button>
-    )
+    <Button
+      type='button'
+      loading={isSaving}
+      disabled={isSaving || !canAddNow}
+      onClick={() => void add(dayIndex, isTimeOpen ? null : part, isTimeOpen ? time : null)}
+    >
+      {holdLabel}
+    </Button>
   ) : (
     <Button type='button' disabled={!questions.open?.isAnswered} onClick={questions.advance}>
       Next
@@ -276,7 +296,7 @@ function PencilInFlow({
       <div className='flex flex-col gap-5'>
         <QuestionFlow flow={questions} />
         <ModalFooterActions
-          note={questions.blocker}
+          note={questions.blocker ?? (canAddForEveryone ? null : 'What you pencil in is yours: only you are listed as going.')}
           cancelAction={
             goBack !== null ? (
               <Button type='button' variant='secondary' className='gap-1' disabled={isSaving} onClick={goBack}>
