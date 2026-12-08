@@ -633,7 +633,12 @@ export function getStanceCushion(
   today: DateOnly,
   days: readonly Pick<
     ComingDay,
-    'on' | 'sourceId' | 'payLineId' | 'amount' | 'stanceOverride'
+    | 'on'
+    | 'sourceId'
+    | 'payLineId'
+    | 'amount'
+    | 'stanceOverride'
+    | 'carriesNoShares'
   >[],
   payments: Readonly<Record<string, BillPayment[]>>,
 ): StanceCushion | null {
@@ -641,7 +646,7 @@ export function getStanceCushion(
   const middleOf = (range: MoneyRange) =>
     Math.floor((range.lowCents + range.highCents) / 2);
   const incomes = days
-    .filter((day) => day.on <= end)
+    .filter((day) => day.on <= end && day.carriesNoShares !== true)
     .map((day) => {
       const stance = effectiveStance(planStance, day.stanceOverride);
       return {
