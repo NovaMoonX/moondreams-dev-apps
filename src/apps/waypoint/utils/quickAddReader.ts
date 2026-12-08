@@ -34,6 +34,7 @@ const WEEKDAY_KEYS = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
 const DAY_NUMBER_RE = /\bday\s+(\d{1,2})\b/i;
 const MONTH_DATE_RE =
   /\b(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?\s+(\d{1,2})(?:st|nd|rd|th)?\b/i;
+const ORDINAL_DATE_RE = /\b(?:the\s+)?(\d{1,2})(?:st|nd|rd|th)\b/i;
 const SLASH_DATE_RE = /(?<![\w/])(\d{1,2})\/(\d{1,2})(?![\w/])/;
 const WEEKDAY_RE =
   /\b(next\s+)?(sun(?:day)?|mon(?:day)?|tue(?:s|sday)?|wed(?:nesday)?|thu(?:r|rs|rsday)?|fri(?:day)?|sat(?:urday)?)\b/i;
@@ -57,7 +58,13 @@ const RANGE_RE =
   /(?<![\w:$#])(\d{1,2})(?::(\d{2}))?\s*(am|pm)?\s*(?:-|–|to)\s*(\d{1,2})(?::(\d{2}))?\s*(am|pm)?(?![\w:])/i;
 const SINGLE_TIME_RE =
   /(?<![\w:$#])(?:(around|about|at)\s+|~\s*)?(\d{1,2})(?::(\d{2}))?\s*(am|pm)?(ish)?(?![\w:])/gi;
-const NOON_RE = /\bnoon\b/i;
+const NOON_RE = /\bnoon(?:ish)?\b/i;
+const EVENING_CUE_RE =
+  /\b(dinner|supper|drinks?|cocktails?|bar|night|tonight|evening|show|concert|late)\b/i;
+const MAPS_PLACE_RE = /\/maps\/(?:place|search)\/([^/@?]+)/i;
+const MAPS_QUERY_RE = /[?&](?:q|query)=([^&]+)/i;
+const MAPS_HOST_RE =
+  /^https?:\/\/(?:www\.)?(?:maps\.app\.goo\.gl|goo\.gl\/maps|maps\.google\.|google\.[a-z.]+\/maps)/i;
 
 const LINK_RE = /https?:\/\/\S+/i;
 const JUST_ME_RE = /\b(just me|only me|by myself)\b/i;
@@ -103,6 +110,9 @@ const capitalize = (text: string) =>
 
 const pad = (value: number) => String(value).padStart(2, '0');
 
+// "Coffee with the group" keeps its meal word: without it the title is only who is coming.
+const COMPANY_RE = /^\s*(?:with|for|and|&)\b/i;
+
 const tidy = (text: string): string => {
   const trimmed = text.replace(/\s+/g, ' ').replace(EDGE_RE, '');
   const next = trimmed
@@ -132,6 +142,12 @@ const dateToDay = (month: number, day: number, context: QuickAddContext) => {
   );
 };
 
+const ordinalToDay = (date: number, context: QuickAddContext) =>
+  Array.from({ length: context.dayCount }, (_, index) => index).find(
+    (index) =>
+      new Date(context.startDate + index * DAY_MS).getUTCDate() === date,
+  ) ?? null;
+
 const weekdayToDay = (key: string, isNext: boolean, context: QuickAddContext) =>
   Array.from({ length: context.dayCount }, (_, index) => index).filter(
     (index) =>
@@ -156,7 +172,8 @@ const readDay = (
 ): { dayIndex: number | null; rest: string } => {
   const dayNumber = takeFirst(text, DAY_NUMBER_RE);
   const monthDate = takeFirst(dayNumber.rest, MONTH_DATE_RE);
-  const slashDate = takeFirst(monthDate.rest, SLASH_DATE_RE);
+  const ordinalDate = takeFirst(monthDate.rest, ORDINAL_DATE_RE);
+  const slashDate = takeFirst(ordinalDate.rest, SLASH_DATE_RE);
   const weekday = takeFirst(slashDate.rest, WEEKDAY_RE);
   const relative = takeFirst(weekday.rest, RELATIVE_DAY_RE);
   const relativeIndex = readRelativeDay(
@@ -174,6 +191,9 @@ const readDay = (
           Number(monthDate.match[2]),
           context,
         )
+      : null,
+    ordinalDate.match
+      ? ordinalToDay(Number(ordinalDate.match[1]), context)
       : null,
     slashDate.match
       ? dateToDay(
@@ -194,16 +214,23 @@ const readDay = (
   };
 };
 
-const toHour24 = (hour: number, meridiem: string | undefined) => {
+// A bare 8 to 11 beside an evening word (dinner, drinks, night) is the evening, not the morning.
+const toHour24 = (
+  hour: number,
+  meridiem: string | undefined,
+  isEvening: boolean,
+) => {
   if (meridiem)
     return meridiem.toLowerCase() === 'pm' ? (hour % 12) + 12 : hour % 12;
-  return hour >= 1 && hour <= 7 ? hour + 12 : hour;
+  if (hour >= 1 && hour <= 7) return hour + 12;
+  return isEvening && hour >= 8 && hour <= 11 ? hour + 12 : hour;
 };
 
 const toClock = (hour: number, minute: number) => `${pad(hour)}:${pad(minute)}`;
 
 const readTime = (
   text: string,
+  isEvening: boolean,
 ): { startTime: string | null; endTime: string | null; rest: string } => {
   const range = takeFirst(text, RANGE_RE);
   if (range.match) {
@@ -214,8 +241,8 @@ const readTime = (
       Number(m1 ?? 0) < 60 &&
       Number(m2 ?? 0) < 60;
     if (isValid) {
-      const start = toHour24(Number(h1), mer1);
-      const end = toHour24(Number(h2), mer2);
+      const start = toHour24(Number(h1), mer1, isEvening);
+      const end = toHour24(Number(h2), mer2, isEvening);
       const fixedEnd =
         end > start || (end === start && Number(m2 ?? 0) > Number(m1 ?? 0))
           ? end
@@ -243,7 +270,7 @@ const readTime = (
   if (!single) return { startTime: null, endTime: null, rest: text };
   return {
     startTime: toClock(
-      toHour24(Number(single[2]), single[4]),
+      toHour24(Number(single[2]), single[4], isEvening),
       Number(single[3] ?? 0),
     ),
     endTime: null,
@@ -267,6 +294,23 @@ const toMealType = (word: string): MealType | null => {
   return null;
 };
 
+const readMapsPlaceName = (url: string) => {
+  if (!MAPS_HOST_RE.test(url)) return null;
+  const raw =
+    url.match(MAPS_PLACE_RE)?.[1] ?? url.match(MAPS_QUERY_RE)?.[1] ?? null;
+  if (raw === null) return null;
+  const name = decodeURIComponentSafe(raw.replace(/\+/g, ' ')).trim();
+  return name && !/^-?\d+(\.\d+)?,\s*-?\d+(\.\d+)?$/.test(name) ? name : null;
+};
+
+const decodeURIComponentSafe = (value: string) => {
+  try {
+    return decodeURIComponent(value);
+  } catch {
+    return value;
+  }
+};
+
 const readLine = (
   source: string,
   context: QuickAddContext,
@@ -278,7 +322,7 @@ const readLine = (
   const isEveryone = EVERYONE_RE.test(link.rest);
   const noPeople = strip(strip(link.rest, JUST_ME_RE), EVERYONE_RE);
   const day = readDay(noPeople, context);
-  const time = readTime(day.rest);
+  const time = readTime(day.rest, EVENING_CUE_RE.test(day.rest));
   const partWord = time.rest.match(PART_OF_DAY_RE);
   const partOfDay =
     time.startTime === null && partWord ? toPartOfDay(partWord[1]) : null;
@@ -294,17 +338,28 @@ const readLine = (
   const withoutKind =
     eventType === 'DINING' &&
     kindWord &&
-    tidied.toLowerCase().startsWith(kindWord.toLowerCase())
+    tidied.toLowerCase().startsWith(kindWord.toLowerCase()) &&
+    !COMPANY_RE.test(tidied.slice(kindWord.length))
       ? tidy(tidied.slice(kindWord.length))
       : tidied;
   const leftover = withoutKind;
   const isKindAlone =
     kindWord !== null && tidied.toLowerCase() === kindWord.toLowerCase();
-  const title = capitalize(leftover || kindWord || source.trim());
+  const mapsName = linkUrl ? readMapsPlaceName(linkUrl) : null;
+  const linkTitle =
+    linkUrl && MAPS_HOST_RE.test(linkUrl)
+      ? 'Place from Google Maps'
+      : linkUrl
+        ? 'Link'
+        : null;
+  const title = capitalize(
+    leftover || mapsName || kindWord || linkTitle || source.trim(),
+  );
+  const placeQuery = !leftover || isKindAlone || isFlight ? mapsName : leftover;
   return {
     source,
     title,
-    placeQuery: !leftover || isKindAlone || isFlight ? null : leftover,
+    placeQuery,
     linkUrl,
     eventType,
     mealType: eventType === 'DINING' && kindWord ? toMealType(kindWord) : null,

@@ -413,14 +413,14 @@ export function TimelineSection({
     typeof bucket === 'number' ? (logisticsByDay.get(bucket)?.length ?? 0) * ESTIMATED_LOGISTICS_HEIGHT : 0;
 
   const renderEventItems = (items: TimelineEvent[], dayIndex?: number) => {
-    const untimedItems = items.filter((event) => isEventUntimed(trip, event));
+    const untimedItems = dayIndex === undefined ? [] : items.filter((event) => isEventUntimed(trip, event));
     const untimedNodes = untimedItems.length === 0
       ? []
       : [
           <SectionDivider key='not-timed-yet' label='Not timed yet' className='pt-1' />,
           ...buildTimelineItems(untimedItems).map(renderTimelineItem),
         ];
-    const timelineNodes = buildTimelineItems(items.filter((event) => !isEventUntimed(trip, event))).map((item) => {
+    const timelineNodes = buildTimelineItems(items.filter((event) => !untimedItems.includes(event))).map((item) => {
       const first = item.kind === 'event' ? item.event : item.events[0];
       return { minutes: toMinutes(getEventSortTime(trip, first)) ?? 0, node: renderTimelineItem(item) };
     });
@@ -439,7 +439,7 @@ export function TimelineSection({
     );
     const timedNodes = [...merged.nodes, ...merged.rest.map((row) => row.node)];
     const timedDivider = untimedNodes.length > 0 && timedNodes.length > 0
-      ? [<SectionDivider key='through-the-day' label='Through the day' className='pt-1' />]
+      ? [<SectionDivider key='through-the-day' label='By time of day' className='pt-1' />]
       : [];
     return [...untimedNodes, ...timedDivider, ...timedNodes];
   };

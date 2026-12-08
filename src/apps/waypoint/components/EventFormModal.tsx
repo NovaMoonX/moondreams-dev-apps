@@ -480,9 +480,9 @@ function getInitialDraft(
 }
 
 // A relative trip's untimed or part-of-day event opens with no time, so saving another edit never invents one.
-function getDraftStartTime(trip: TripSpace, event: TimelineEvent | undefined, startTime: string | null) {
-  if (startTime) return startTime;
-  return event && isRelativeTrip(trip) ? '' : '09:00';
+function getDraftStartTime(trip: TripSpace, event: TimelineEvent | undefined, time: ReturnType<typeof getEventTime> | null) {
+  if (time?.startTime) return time.startTime;
+  return event && isRelativeTrip(trip) && time?.dayIndex !== null ? '' : '09:00';
 }
 
 function getBaseDraft(trip: TripSpace, event: TimelineEvent | undefined, initialDayIndex?: number): EventDraft {
@@ -496,7 +496,7 @@ function getBaseDraft(trip: TripSpace, event: TimelineEvent | undefined, initial
     dayIndex: event ? (time?.dayIndex ?? null) : newDayIndex,
     endDayIndex: event ? (time?.endDayIndex ?? null) : newDayIndex,
     hasEndTime: Boolean(time?.endTime),
-    time: getDraftStartTime(trip, event, time?.startTime ?? null),
+    time: getDraftStartTime(trip, event, time),
     endTime: time?.endTime ?? '',
     timezone: event?.timezone ?? null,
     endTimezone: event?.endTimezone ?? null,

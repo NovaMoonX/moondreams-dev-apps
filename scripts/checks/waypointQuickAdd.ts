@@ -258,6 +258,57 @@ const cases: Case[] = [
   { text: 'dinner\nlunch sun', expect: [{ dayIndex: 0 }, { dayIndex: 2 }] },
   { text: '  ; then ;', expect: [] },
   { text: '', expect: [] },
+  {
+    text: 'dinner fri 8',
+    expect: [{ mealType: 'DINNER', startTime: '20:00' }],
+  },
+  { text: 'drinks sat 9', expect: [{ startTime: '21:00' }] },
+  {
+    text: 'show at 8 sat night',
+    expect: [{ dayIndex: 1, startTime: '20:00', partOfDay: null }],
+  },
+  {
+    text: 'dinner 8-10 sun',
+    expect: [{ startTime: '20:00', endTime: '22:00' }],
+  },
+  { text: 'ATV tour sat 8', expect: [{ startTime: '08:00' }] },
+  {
+    text: 'lunch sat noonish',
+    expect: [{ startTime: '12:00', title: 'Lunch', placeQuery: null }],
+  },
+  {
+    text: 'dinner at 6 on the 7th',
+    expect: [
+      { dayIndex: 2, isDaySaid: true, startTime: '18:00', title: 'Dinner' },
+    ],
+  },
+  {
+    text: 'sun https://www.google.com/maps/place/Pizzeria+Bianco/@33.4,-112.0,17z',
+    expect: [
+      {
+        dayIndex: 2,
+        title: 'Pizzeria Bianco',
+        placeQuery: 'Pizzeria Bianco',
+        eventType: 'ACTIVITY',
+      },
+    ],
+  },
+  {
+    text: 'https://maps.app.goo.gl/abc123',
+    expect: [{ title: 'Place from Google Maps', placeQuery: null }],
+  },
+  {
+    text: 'coffee with the group sat 9am',
+    expect: [{ title: 'Coffee with the group', startTime: '09:00' }],
+  },
+  {
+    text: 'dinner at Canlis fri 7',
+    expect: [{ title: 'Canlis', startTime: '19:00' }],
+  },
+  {
+    text: 'sat https://example.com/tour',
+    expect: [{ title: 'Link', placeQuery: null }],
+  },
 ];
 
 const failures = cases.flatMap(({ text, context = trip, expect }) => {

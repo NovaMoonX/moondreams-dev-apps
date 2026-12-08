@@ -16,10 +16,18 @@ import {
 import { useToast } from '@moondreamsdev/dreamer-ui/hooks';
 import { join } from '@moondreamsdev/dreamer-ui/utils';
 import { useQueries, useQueryClient } from '@tanstack/react-query';
-import { ChevronDown, Lightbulb, MapPin, Users } from 'lucide-react';
+import {
+  ArrowUp,
+  ChevronDown,
+  Lightbulb,
+  MapPin,
+  Plane,
+  Users,
+} from 'lucide-react';
 
 import AppCheckbox from '@/components/AppCheckbox';
 import { useGrowingTextarea } from '@/hooks/useGrowingTextarea';
+import { reportFallback } from '@/lib/fallbacks/fallbacks';
 import { findTopPlace } from '@/lib/places/placesLookup';
 import { isPlacesSearchAvailable } from '@/lib/places/placesApi';
 import type {
@@ -39,6 +47,7 @@ import {
   TIME_BLOCK_LABELS,
   TIME_BLOCKS,
 } from '@apps/waypoint/constants';
+import { useTravelAsk } from '@apps/waypoint/hooks/useTravelAsk';
 import { EVENT_TYPE_ICONS } from '@apps/waypoint/marks';
 import {
   createEvent,
@@ -86,6 +95,7 @@ interface LineOverride {
 
 interface LineView {
   key: string;
+  isDayCarried: boolean;
   raw: QuickAddLine;
   line: QuickAddLine;
   place: PlaceSelectionResult | null;
@@ -268,10 +278,7 @@ function Chip({
           type='button'
           variant='outline'
           size='sm'
-          className={join(
-            'h-7 gap-1 rounded-full px-2.5 text-xs font-medium',
-            className,
-          )}
+          className={join(CHIP_CLASS, className)}
         >
           {icon}
           <span className='max-w-[12rem] truncate'>{label}</span>
@@ -283,7 +290,39 @@ function Chip({
 }
 
 /** Typed lines read into events on the device ("dinner Fri 7 Pizzeria Bianco"), previewed before anything is saved. */
+const HOME_WORDS_RE = /\b(home|back|return|returning|leaving|leave)\b/i;
+
+function FlightDoor({
+  trip,
+  currentUserId,
+  isHome,
+}: {
+  trip: TripSpace;
+  currentUserId: string;
+  isHome: boolean;
+}) {
+  const { openLeg, modals } = useTravelAsk(trip, currentUserId);
+  return (
+    <>
+      <Button
+        type='button'
+        variant='outline'
+        size='sm'
+        className={CHIP_CLASS}
+        onClick={() => openLeg(isHome ? 'departure' : 'arrival')}
+      >
+        <Plane className='h-3 w-3' aria-hidden='true' />
+        {isHome ? 'Add my trip home' : 'Add my arrival'}
+      </Button>
+      {modals}
+    </>
+  );
+}
+
 const FIELD_MAX_LINES = 6;
+const CHIP_HIT =
+  "relative before:absolute before:-inset-y-1.5 before:inset-x-0 before:content-['']";
+const CHIP_CLASS = `${CHIP_HIT} h-7 gap-1 rounded-full px-2.5 text-xs font-medium`;
 
 export default function QuickAdd({
   trip,
@@ -340,7 +379,22 @@ export default function QuickAdd({
         bias?.latitude ?? null,
         bias?.longitude ?? null,
       ],
-      queryFn: () => findTopPlace(queryClient, query, bias).catch(() => null),
+      queryFn: () =>
+        findTopPlace(queryClient, query, bias).catch((error: unknown) => {
+          reportFallback({
+            key: 'waypoint-quick-add-place',
+            feature: 'Quick add',
+            wanted: 'the place your words name',
+            used: 'your words as the title',
+            reason: 'the place search failed',
+            cause: {
+              stage: 'findTopPlace',
+              detail: getErrorMessage(error, 'Unknown error'),
+            },
+            facts: [`Words: ${query}`],
+          });
+          return null;
+        }),
       enabled: isPlacesSearchAvailable(),
       staleTime: Infinity,
     })),
@@ -369,7 +423,7 @@ export default function QuickAdd({
     );
     const isIdea = override?.isIdea ?? false;
     const note = line.isFlight
-      ? 'Flights go in Travel info, from the trip menu'
+      ? 'A flight is your travel, kept apart from the plan.'
       : isDuplicate && !isIdea
         ? `Already on ${getWeekday(trip, line.dayIndex)}`
         : null;
@@ -379,6 +433,7 @@ export default function QuickAdd({
       line,
       place,
       title,
+      isDayCarried: index > 0 && !line.isDaySaid,
       isIdea,
       isLocked: line.isFlight,
       isChecked: !line.isFlight && (override?.isChecked ?? !isDuplicate),
@@ -530,18 +585,31 @@ export default function QuickAdd({
         {picked.length > 0 && (
           <Button
             type='button'
-            className='h-10 shrink-0'
+            variant='secondary'
+            className='h-10 shrink-0 gap-1 rounded-full px-3'
             disabled={isSaving}
+            aria-label={
+              picked.length > 1
+                ? `Add ${picked.length} to the plan`
+                : 'Add to the plan'
+            }
             onClick={() => void handleAdd()}
           >
-            {picked.length > 1 ? `Add ${picked.length}` : 'Add'}
+            <ArrowUp className='h-4 w-4' aria-hidden='true' />
+            {picked.length > 1 && (
+              <span className='text-sm font-medium'>{picked.length}</span>
+            )}
           </Button>
         )}
       </div>
       <p className='text-muted-foreground text-xs'>
         Read on your device, no AI: {example}
-        {!canAddForEveryone && '. What you add lists only you as going.'}
       </p>
+      {!canAddForEveryone && views.length > 0 && (
+        <p className='text-muted-foreground text-xs'>
+          What you add is yours: only you are listed as going.
+        </p>
+      )}
       {views.length > 0 && (
         <ul className='space-y-2' aria-label='What will be added'>
           {views.map((view) => {
@@ -552,15 +620,21 @@ export default function QuickAdd({
                 key={view.key}
                 className='bg-muted/40 flex items-start gap-3 rounded-lg px-3 py-2'
               >
-                <AppCheckbox
-                  className='mt-1'
-                  checked={view.isChecked}
-                  disabled={view.isLocked}
-                  aria-label={`Add ${view.title}`}
-                  onCheckedChange={(checked) =>
-                    setOverride(view.key, { isChecked: checked })
-                  }
-                />
+                {view.isLocked ? (
+                  <Plane
+                    className='text-muted-foreground mt-0.5 h-5 w-5 shrink-0 p-0.5'
+                    aria-hidden='true'
+                  />
+                ) : (
+                  <AppCheckbox
+                    className="relative mt-0.5 before:absolute before:-inset-2.5 before:content-['']"
+                    checked={view.isChecked}
+                    aria-label={`Add ${view.title}`}
+                    onCheckedChange={(checked) =>
+                      setOverride(view.key, { isChecked: checked })
+                    }
+                  />
+                )}
                 <div className='min-w-0 flex-1 space-y-1.5'>
                   <p className='text-sm font-medium break-words'>
                     {view.title}
@@ -572,7 +646,7 @@ export default function QuickAdd({
                     )}
                   </p>
                   {!line.isFlight && (
-                    <div className='flex flex-wrap gap-1.5'>
+                    <div className='flex flex-wrap gap-x-1.5 gap-y-3'>
                       <Chip
                         label={EVENT_TYPE_LABELS[line.eventType]}
                         icon={
@@ -592,7 +666,11 @@ export default function QuickAdd({
                         )}
                       />
                       <Chip
-                        label={getDayDateLabel(trip.startDate, line.dayIndex)}
+                        label={
+                          view.isDayCarried
+                            ? `${getDayDateLabel(trip.startDate, line.dayIndex)}, as above`
+                            : getDayDateLabel(trip.startDate, line.dayIndex)
+                        }
                         items={Array.from({ length: dayCount }, (_, day) =>
                           option({
                             label: getDayDateLabel(trip.startDate, day),
@@ -668,35 +746,40 @@ export default function QuickAdd({
                         />
                       )}
                       {!view.isIdea && canAddForEveryone && (
-                        <Chip
-                          label={
-                            line.people === 'JUST_ME' ? 'Just me' : 'Everyone'
+                        <Button
+                          type='button'
+                          variant='outline'
+                          size='sm'
+                          aria-pressed={line.people === 'JUST_ME'}
+                          className={CHIP_CLASS}
+                          onClick={() =>
+                            setOverride(view.key, {
+                              people:
+                                line.people === 'JUST_ME'
+                                  ? 'EVERYONE'
+                                  : 'JUST_ME',
+                            })
                           }
-                          icon={
-                            <Users className='h-3 w-3' aria-hidden='true' />
-                          }
-                          items={[
-                            option({
-                              label: 'Everyone',
-                              value: 'EVERYONE',
-                              onClick: () =>
-                                setOverride(view.key, { people: 'EVERYONE' }),
-                            }),
-                            option({
-                              label: 'Just me',
-                              value: 'JUST_ME',
-                              onClick: () =>
-                                setOverride(view.key, { people: 'JUST_ME' }),
-                            }),
-                          ]}
-                        />
+                        >
+                          <Users
+                            className={join(
+                              'h-3 w-3',
+                              line.people === 'JUST_ME' && 'fill-current',
+                            )}
+                            aria-hidden='true'
+                          />
+                          {line.people === 'JUST_ME' ? 'Just me' : 'Everyone'}
+                        </Button>
                       )}
                       <Button
                         type='button'
                         variant='tertiary'
                         size='sm'
                         aria-pressed={view.isIdea}
-                        className='h-7 gap-1 rounded-full px-2.5 text-xs'
+                        className={join(
+                          CHIP_HIT,
+                          'h-7 gap-1 rounded-full px-2.5 text-xs',
+                        )}
                         onClick={() =>
                           setOverride(view.key, {
                             isIdea: !view.isIdea,
@@ -719,6 +802,13 @@ export default function QuickAdd({
                   )}
                   {view.note && (
                     <p className='text-muted-foreground text-xs'>{view.note}</p>
+                  )}
+                  {line.isFlight && (
+                    <FlightDoor
+                      trip={trip}
+                      currentUserId={currentUserId}
+                      isHome={HOME_WORDS_RE.test(line.source)}
+                    />
                   )}
                 </div>
               </li>

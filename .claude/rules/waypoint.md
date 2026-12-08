@@ -24,6 +24,7 @@ Applies on top of `CLAUDE.md` and `docs/conventions/` to everything under `src/a
 - **A tappable row lines up with the header above it** on a phone: title at the header's left edge, chevron at the right edge (`px-0!`, since a plain `px-0` loses to the theme). Measure `row title x == header x` before calling a list done.
 - **Forms ask little up front.** A short form is a `Modal`; anything that can scroll on a phone is a `FormSheet`; the event form alone is a `FormScreen`; read-only detail of unknown length is a `DetailSheet`. A details drawer closes before its editor opens. Details the journey depends on are visible `Pill` questions, optional extras are `AddFieldChips`. Footers are `ModalFooterActions`: Cancel left, `DeleteIconButton` beside it, the primary alone on the right.
 - **"Plan" means the whole itinerary, never one item.** Copy about one event, stay or rental says "event", "stay", "rental" or "this item"; check toasts, hints, errors and aria labels too.
+- **Quick add's preview rows are an editor, not a list of records.** Each row carries its chips (kind, day, when, place, who) and opens nothing; this is the one place in Waypoint where a row holds chips. Each chip keeps a 40px hit area, and a line Waypoint won't add (a flight) says why and offers its door.
 - **No "Back home" in the page:** the header menu gives Home; only the landing/fallback page says it.
 
 ## Time and dates
@@ -34,6 +35,8 @@ Applies on top of `CLAUDE.md` and `docs/conventions/` to everything under `src/a
 - **"Now" ends when the next plan starts.** A plan with no end time is over once a later plan the viewer is part of has started (`getLiveEventStatus`); one with an end time stays live until then.
 - **Arriving is its own time** (`arriveByTime`, `arriveByNote`), never a travel leg's arrival. It must be strictly before the start, same day, in the start's zone; the form, the save action and the rules all say so. The start stays the event's time everywhere, and moving the start moves a chosen arrival with it.
 - **A day's weather follows its own plans:** plans within 35 km are one place; a day split between places shows the main place (most plans, the later one on a tie). The trip's city fills only days with no located plan. A weather tap opens its sheet, whose button only closes it.
+- **A part of day is a word, never a time.** An event may have a day and no `startTime`: with `partOfDay` it sorts at that part's place in the day and shows the word; with nothing it sits under "Not timed yet". Only `getEventSortTime` uses a clock for a part of day, and only to sort. Any form that edits an event keeps `partOfDay` while the time stays blank and clears it once a time is set.
+- **Typed or spoken times lean on the words around them.** A bare 1 to 7 is the afternoon or evening, and a bare 8 to 11 is the evening beside an evening word (dinner, drinks, night). Every rule the quick add reader learns is a case in `check:waypoint-quickadd`.
 - **A map link names a place only when it is one** (a place picked from search, or a hotel); anything else is found by address (`utils/navigationLocation.ts`).
 
 ## Who sees what
