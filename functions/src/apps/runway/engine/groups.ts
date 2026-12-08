@@ -71,11 +71,12 @@ const CALENDAR_FACTORS: Record<string, [number, number]> = {
   yearly: [1, 12],
 };
 
-/** How many income days a usual month holds: each live pay line at its monthly beat, a one-off or irregular line at none; only one source's lines when `sourceId` is given, and only one pay when `pay` is (one a month when it names a day of the month). */
+/** How many income days a usual month holds: each live pay line at its monthly beat, a one-off or irregular line at none; only one source's lines when `sourceId` is given, and only one pay when `pay` is (one a month when it names a day of the month); a line that carries no shares counts only when `pay` names it. */
 export function getIncomeDaysPerMonth(
   lines: readonly (Pick<GroupMember, 'schedule' | 'startsOn' | 'ending'> & {
     sourceId: string;
     payLineId?: string;
+    carriesNoShares?: boolean;
   })[],
   on: number,
   sourceId: string | null = null,
@@ -87,6 +88,7 @@ export function getIncomeDaysPerMonth(
   return lines
     .filter((line) => sourceId === null || line.sourceId === sourceId)
     .filter((line) => pay === null || line.payLineId === pay.payLineId)
+    .filter((line) => pay !== null || line.carriesNoShares !== true)
     .reduce((total, { schedule, startsOn, ending }) => {
       const beat = getMonthlyFactor(schedule);
       const factor =
