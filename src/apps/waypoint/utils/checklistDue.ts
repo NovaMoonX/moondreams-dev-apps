@@ -1,5 +1,6 @@
 import { getLocalDayIndex } from '@/utils/dateRangeUtils';
 import { formatClockTime } from '@/utils/formatUtils';
+import { TIME_BLOCK_LABELS } from '@apps/waypoint/constants';
 import type { ChecklistItem, TimelineEvent, TripSpace } from '@apps/waypoint/types';
 import { getLiveLink } from '@apps/waypoint/utils/bookingItems';
 import {
@@ -129,7 +130,7 @@ export function describeEventDue(
   return {
     dayIndex,
     dueAt,
-    when: clock ? `${day} ${formatClockTime(clock)}` : day,
+    when: clock ? `${day} ${formatClockTime(clock)}` : time.partOfDay ? `${day} ${TIME_BLOCK_LABELS[time.partOfDay].toLowerCase()}` : day,
   };
 }
 

@@ -4,7 +4,7 @@ import { getDayCount, getDayInputValue } from '@/utils/dateRangeUtils';
 import { MAX_DAYS_OUTSIDE_TRIP } from '@apps/waypoint/constants';
 import type { TimelineEvent, TripSpace } from '@apps/waypoint/types';
 import { toMinutes } from '@apps/waypoint/utils/timelineLogistics';
-import { getEventTime, isRelativeTrip } from '@apps/waypoint/utils/tripTime';
+import { getEventSortTime, getEventTime, isRelativeTrip } from '@apps/waypoint/utils/tripTime';
 
 const FORECAST_WINDOW_DAYS = 14;
 // The provider serves 92 days of past data; stay clear of the edge.
@@ -111,7 +111,7 @@ function getDayPlaces(trip: TripSpace, dayIndex: number, events: TimelineEvent[]
         getEventTime(trip, event).dayIndex === dayIndex,
     )
     .map((event) => ({
-      minutes: toMinutes(getEventTime(trip, event).startTime) ?? -1,
+      minutes: toMinutes(getEventSortTime(trip, event)) ?? -1,
       location: toLocated(
         event.latitude,
         event.longitude,

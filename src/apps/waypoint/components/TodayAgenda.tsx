@@ -11,7 +11,7 @@ import { formatClockTime } from '@/utils/formatUtils';
 import { getLiveEventStatus, selectEventsByDay } from '@apps/waypoint/store/selectors';
 import type { TimelineEvent, TripSpace } from '@apps/waypoint/types';
 import { buildTimelineItems, type EventGroup } from '@apps/waypoint/utils/eventGroups';
-import { formatEventArriveBy, getEventArriveByMs, getEventTime, toTripMoment } from '@apps/waypoint/utils/tripTime';
+import { formatEventArriveBy, formatEventStartTime, getEventArriveByMs, getEventSortTime, toTripMoment } from '@apps/waypoint/utils/tripTime';
 import { toMinutes, type LogisticsEntry } from '@apps/waypoint/utils/timelineLogistics';
 import { getEventBadge, getGroupBadge } from '@apps/waypoint/utils/eventBadge';
 import WaypointMark from '@apps/waypoint/components/WaypointMark';
@@ -46,10 +46,10 @@ function TodayAgenda({
   const liveDayEvents = dayEvents.filter((event) => !event.isArchived);
   const eventItems = buildTimelineItems(
     liveDayEvents
-      .sort((a, b) => (getEventTime(trip, a).startMs ?? 0) - (getEventTime(trip, b).startMs ?? 0)),
+      .sort((a, b) => (toMinutes(getEventSortTime(trip, a)) ?? -1) - (toMinutes(getEventSortTime(trip, b)) ?? -1)),
   ).map((item) => {
     const first = item.kind === 'event' ? item.event : item.events[0];
-    return { item, minutes: (first && toMinutes(getEventTime(trip, first).startTime)) ?? -1 };
+    return { item, minutes: (first && toMinutes(getEventSortTime(trip, first))) ?? -1 };
   });
   const logisticsItems = logistics.map((entry) => ({
     item: { kind: 'logistics' as const, key: entry.key, entry },
@@ -122,7 +122,7 @@ function TodayAgenda({
                 )}
                 <span className='block whitespace-nowrap'>
                   {arriveBy && 'Starts '}
-                  {formatClockTime(getEventTime(trip, event).startTime ?? '00:00')}
+                  {formatEventStartTime(trip, event) || 'Not timed yet'}
                 </span>
               </>
             )}

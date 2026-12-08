@@ -349,6 +349,13 @@ export const TIME_BLOCK_START_TIMES: Record<TimeBlock, string> = {
   EVENING: '19:00',
 };
 
+/** Where a part-of-day event sorts among the day's timed items; never shown as a time. */
+export const PART_OF_DAY_SORT_TIME: Record<TimeBlock, string> = {
+  MORNING: '09:00',
+  AFTERNOON: '13:00',
+  EVENING: '18:00',
+};
+
 // Reminders go out 5 minutes to 3 hours (airport time) before an event, in 5-minute steps.
 export const REMINDER_STEP_MINUTES = 5;
 export const MAX_REMINDER_MINUTES_BEFORE = 180;

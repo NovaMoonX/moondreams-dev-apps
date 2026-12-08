@@ -10,11 +10,12 @@ import {
   formatTimezoneLabel,
   zonedDateTimeToEpoch,
 } from '@/utils/timezoneUtils';
-import { MAX_DAYS_OUTSIDE_TRIP } from '@apps/waypoint/constants';
+import { MAX_DAYS_OUTSIDE_TRIP, PART_OF_DAY_SORT_TIME, TIME_BLOCK_LABELS } from '@apps/waypoint/constants';
 import type {
   EventSuggestion,
   Rental,
   Stay,
+  TimeBlock,
   TimelineEvent,
   TripSpace,
   TripTimeModel,
@@ -74,6 +75,8 @@ export interface ResolvedEventTime {
   dayIndex: number | null;
   endDayIndex: number | null;
   startTime: string | null;
+  /** The word standing in for a time; `null` once there is a `startTime`. */
+  partOfDay: TimeBlock | null;
   endTime: string | null;
   /** The zone the start is in. */
   timezone: string | null;
@@ -90,7 +93,7 @@ export type EventTimeSource = Pick<
   TimelineEvent,
   'dayIndex' | 'endDayIndex' | 'startAt' | 'endAt' | 'startTime' | 'endTime' | 'timezone'
 > &
-  Partial<Pick<TimelineEvent, 'endTimezone'>>;
+  Partial<Pick<TimelineEvent, 'endTimezone' | 'partOfDay'>>;
 
 function resolveEventTime(trip: TripSpace, event: EventTimeSource): ResolvedEventTime {
   if (!isRelativeTrip(trip)) {
@@ -100,6 +103,7 @@ function resolveEventTime(trip: TripSpace, event: EventTimeSource): ResolvedEven
       dayIndex: event.dayIndex ?? null,
       endDayIndex: event.endDayIndex ?? event.dayIndex ?? null,
       startTime: toLocalTimeInputValue(startAt) || null,
+      partOfDay: null,
       endTime: toLocalTimeInputValue(endAt) || null,
       timezone: null,
       endTimezone: null,
@@ -113,6 +117,7 @@ function resolveEventTime(trip: TripSpace, event: EventTimeSource): ResolvedEven
   const endDayIndex = event.endDayIndex ?? dayIndex;
   const startTime = event.startTime ?? null;
   const endTime = event.endTime ?? null;
+  const partOfDay = startTime === null ? (event.partOfDay ?? null) : null;
   const timezone = getEffectiveTimezone(trip, event.timezone);
   const endTimezone = getEffectiveTimezone(trip, event.endTimezone ?? event.timezone);
   const isTimed = isInTripRange(trip, dayIndex) && startTime !== null;
@@ -123,7 +128,19 @@ function resolveEventTime(trip: TripSpace, event: EventTimeSource): ResolvedEven
       : null;
   const impliedEndMs = isTimed ? (endMs ?? toTripMoment(trip, dayIndex + 1, '00:00', timezone)) : null;
 
-  return { dayIndex, endDayIndex, startTime, endTime, timezone, endTimezone, startMs, endMs, impliedEndMs };
+  return { dayIndex, endDayIndex, startTime, partOfDay, endTime, timezone, endTimezone, startMs, endMs, impliedEndMs };
+}
+
+/** The "HH:mm" an event sorts by within its day: its start, else its part of day's stand-in; `null` when untimed. Never shown. */
+export function getEventSortTime(trip: TripSpace, event: EventTimeSource) {
+  const { startTime, partOfDay } = getEventTime(trip, event);
+  return startTime ?? (partOfDay === null ? null : PART_OF_DAY_SORT_TIME[partOfDay]);
+}
+
+/** A day with no time and no part of day: "Not timed yet". */
+export function isEventUntimed(trip: TripSpace, event: EventTimeSource) {
+  const { dayIndex, startTime, partOfDay } = getEventTime(trip, event);
+  return isRelativeTrip(trip) && dayIndex !== null && startTime === null && partOfDay === null;
 }
 
 /** An instant as a trip day number and clock time in the trip's own zone (the viewer's when it has none). */
@@ -263,7 +280,7 @@ function resolveRentalTime(trip: TripSpace, rental: RentalTimeSource): ResolvedR
 
 export type EventTimeFields = Pick<
   TimelineEvent,
-  'dayIndex' | 'endDayIndex' | 'startAt' | 'endAt' | 'startTime' | 'endTime' | 'timezone' | 'endTimezone'
+  'dayIndex' | 'endDayIndex' | 'startAt' | 'endAt' | 'startTime' | 'partOfDay' | 'endTime' | 'timezone' | 'endTimezone'
 >;
 
 export interface EventTimeDraft {
@@ -305,6 +322,7 @@ export function buildEventTimeFields(trip: TripSpace, draft: EventTimeDraft): Ev
       startAt: null,
       endAt: null,
       startTime: draft.startTime,
+      partOfDay: null,
       endTime: hasEnd ? draft.endTime : null,
       timezone: draft.timezone,
       endTimezone: hasEnd && draft.endTimezone !== draft.timezone ? draft.endTimezone : null,
@@ -333,6 +351,7 @@ export function buildEventTimeFields(trip: TripSpace, draft: EventTimeDraft): Ev
     startAt,
     endAt,
     startTime: null,
+    partOfDay: null,
     endTime: null,
     timezone: null,
     endTimezone: null,
@@ -391,12 +410,10 @@ export function formatEventTimeRange(
   event: EventTimeSource,
   zoneStyle: ZoneStyle = 'short',
 ) {
-  const { dayIndex, endDayIndex, startTime, endTime, timezone, endTimezone, startMs, endMs } = getEventTime(
-    trip,
-    event,
-  );
+  const { dayIndex, endDayIndex, startTime, partOfDay, endTime, timezone, endTimezone, startMs, endMs } =
+    getEventTime(trip, event);
   if (!startTime) {
-    return '';
+    return partOfDay === null ? '' : TIME_BLOCK_LABELS[partOfDay];
   }
 
   const isRelative = isRelativeTrip(trip);
@@ -503,8 +520,11 @@ export function getEventArriveByMs(trip: TripSpace, event: ArriveBySource) {
 }
 
 export function formatEventStartTime(trip: TripSpace, event: EventTimeSource) {
-  const { startTime } = getEventTime(trip, event);
-  return startTime ? formatClockTime(startTime) : '';
+  const { startTime, partOfDay } = getEventTime(trip, event);
+  if (startTime) {
+    return formatClockTime(startTime);
+  }
+  return partOfDay === null ? '' : TIME_BLOCK_LABELS[partOfDay];
 }
 
 export function formatStayClockRange(trip: TripSpace, stay: StayTimeSource) {

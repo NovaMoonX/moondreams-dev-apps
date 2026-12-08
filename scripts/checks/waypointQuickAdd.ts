@@ -1,0 +1,299 @@
+import assert from 'node:assert/strict';
+
+import {
+  type QuickAddContext,
+  type QuickAddLine,
+  readQuickAdd,
+} from '../../src/apps/waypoint/utils/quickAddReader.ts';
+
+// Fri Mar 5 2027 is day 0: Fri, Sat, Sun, Mon.
+const trip: QuickAddContext = {
+  startDate: Date.UTC(2027, 2, 5),
+  dayCount: 4,
+  todayIndex: null,
+  defaultDayIndex: 0,
+};
+const longTrip: QuickAddContext = { ...trip, dayCount: 10 };
+const live: QuickAddContext = { ...trip, todayIndex: 1 };
+
+interface Case {
+  text: string;
+  context?: QuickAddContext;
+  expect: Partial<QuickAddLine>[];
+}
+
+const cases: Case[] = [
+  {
+    text: 'dinner Fri 7 Pizzeria Bianco',
+    expect: [
+      {
+        eventType: 'DINING',
+        mealType: 'DINNER',
+        dayIndex: 0,
+        isDaySaid: true,
+        startTime: '19:00',
+        endTime: null,
+        placeQuery: 'Pizzeria Bianco',
+        title: 'Pizzeria Bianco',
+        people: 'EVERYONE',
+      },
+    ],
+  },
+  {
+    text: 'lunch sat',
+    expect: [
+      {
+        eventType: 'DINING',
+        mealType: 'LUNCH',
+        dayIndex: 1,
+        startTime: null,
+        partOfDay: null,
+        title: 'Lunch',
+        placeQuery: null,
+      },
+    ],
+  },
+  {
+    text: 'drinks fri night',
+    expect: [
+      {
+        eventType: 'DINING',
+        mealType: null,
+        dayIndex: 0,
+        partOfDay: 'EVENING',
+        startTime: null,
+      },
+    ],
+  },
+  {
+    text: 'hike sat morning',
+    expect: [
+      {
+        eventType: 'ACTIVITY',
+        dayIndex: 1,
+        partOfDay: 'MORNING',
+        startTime: null,
+      },
+    ],
+  },
+  {
+    text: 'ATV tour Sat 8 to 12:30 Sonoran Trail Rides',
+    expect: [
+      {
+        eventType: 'ACTIVITY',
+        dayIndex: 1,
+        startTime: '08:00',
+        endTime: '12:30',
+        placeQuery: 'ATV tour Sonoran Trail Rides',
+      },
+    ],
+  },
+  {
+    text: 'exploring downtown Sat 1 to 5',
+    expect: [
+      {
+        dayIndex: 1,
+        startTime: '13:00',
+        endTime: '17:00',
+        title: 'Exploring downtown',
+        placeQuery: 'exploring downtown',
+      },
+    ],
+  },
+  {
+    text: 'groceries thu',
+    expect: [
+      {
+        eventType: 'ERRAND',
+        people: 'JUST_ME',
+        isDaySaid: false,
+        dayIndex: 0,
+        title: 'Groceries',
+        placeQuery: null,
+      },
+    ],
+  },
+  {
+    text: 'groceries sun with everyone',
+    expect: [
+      { eventType: 'ERRAND', people: 'EVERYONE', dayIndex: 2, isDaySaid: true },
+    ],
+  },
+  {
+    text: 'pool time sun afternoon just me',
+    expect: [
+      {
+        eventType: 'FREE_TIME',
+        people: 'JUST_ME',
+        partOfDay: 'AFTERNOON',
+        dayIndex: 2,
+        startTime: null,
+      },
+    ],
+  },
+  {
+    text: 'dinner fri 7; drinks after then lunch sun',
+    expect: [
+      { dayIndex: 0, startTime: '19:00', mealType: 'DINNER' },
+      { dayIndex: 0, isDaySaid: false, title: 'Drinks', placeQuery: null },
+      { dayIndex: 2, isDaySaid: true, mealType: 'LUNCH' },
+    ],
+  },
+  {
+    text: 'coffee 7:30am day 2',
+    expect: [{ dayIndex: 1, startTime: '07:30', title: 'Coffee' }],
+  },
+  {
+    text: 'brunch next fri',
+    expect: [{ dayIndex: 0, isDaySaid: false, mealType: 'BREAKFAST' }],
+  },
+  {
+    text: 'brunch next fri',
+    context: longTrip,
+    expect: [{ dayIndex: 7, isDaySaid: true }],
+  },
+  {
+    text: 'dinner around 7ish fri',
+    expect: [{ dayIndex: 0, startTime: '19:00', placeQuery: null }],
+  },
+  { text: 'dinner ~7 sat', expect: [{ dayIndex: 1, startTime: '19:00' }] },
+  {
+    text: 'tonight dinner',
+    context: live,
+    expect: [
+      {
+        dayIndex: 1,
+        isDaySaid: true,
+        partOfDay: 'EVENING',
+        startTime: null,
+        mealType: 'DINNER',
+      },
+    ],
+  },
+  {
+    text: 'tonight dinner',
+    expect: [{ dayIndex: 0, isDaySaid: false, partOfDay: 'EVENING' }],
+  },
+  {
+    text: 'lunch tomorrow',
+    context: live,
+    expect: [{ dayIndex: 2, isDaySaid: true }],
+  },
+  {
+    text: 'lunch today',
+    context: live,
+    expect: [{ dayIndex: 1, isDaySaid: true }],
+  },
+  {
+    text: 'lunch today',
+    expect: [{ dayIndex: 0, isDaySaid: false, title: 'Lunch' }],
+  },
+  {
+    text: 'flight home mon',
+    expect: [
+      { isFlight: true, dayIndex: 3, placeQuery: null, title: 'Flight home' },
+    ],
+  },
+  {
+    text: 'dinner fri https://maps.app.goo.gl/abc123',
+    expect: [
+      {
+        dayIndex: 0,
+        linkUrl: 'https://maps.app.goo.gl/abc123',
+        title: 'Dinner',
+        placeQuery: null,
+        startTime: null,
+      },
+    ],
+  },
+  {
+    text: 'snack mar 6',
+    expect: [
+      { mealType: 'SNACK', dayIndex: 1, isDaySaid: true, startTime: null },
+    ],
+  },
+  { text: 'lunch 3/7 noon', expect: [{ dayIndex: 2, startTime: '12:00' }] },
+  { text: 'brunch day 9', expect: [{ dayIndex: 0, isDaySaid: false }] },
+  {
+    text: 'show 9pm sat',
+    expect: [{ eventType: 'ACTIVITY', startTime: '21:00', dayIndex: 1 }],
+  },
+  {
+    text: 'nap 12 sun',
+    expect: [{ eventType: 'FREE_TIME', startTime: '12:00', dayIndex: 2 }],
+  },
+  {
+    text: 'class sat 10 to 2pm',
+    expect: [{ startTime: '10:00', endTime: '14:00' }],
+  },
+  {
+    text: 'dinner sat 7-9',
+    expect: [{ startTime: '19:00', endTime: '21:00' }],
+  },
+  {
+    text: 'breakfast fri 8:30am',
+    expect: [{ mealType: 'BREAKFAST', startTime: '08:30', dayIndex: 0 }],
+  },
+  {
+    text: 'dinner at Barrio Café on Sat at 8pm',
+    expect: [
+      {
+        dayIndex: 1,
+        startTime: '20:00',
+        placeQuery: 'Barrio Café',
+        title: 'Barrio Café',
+      },
+    ],
+  },
+  {
+    text: 'Pizza Hut sat 6',
+    expect: [
+      { placeQuery: 'Pizza Hut', title: 'Pizza Hut', startTime: '18:00' },
+    ],
+  },
+  {
+    text: 'something tbd fri ?',
+    expect: [{ dayIndex: 0, isDaySaid: true, startTime: null }],
+  },
+  { text: 'dinner\nlunch sun', expect: [{ dayIndex: 0 }, { dayIndex: 2 }] },
+  { text: '  ; then ;', expect: [] },
+  { text: '', expect: [] },
+];
+
+const failures = cases.flatMap(({ text, context = trip, expect }) => {
+  try {
+    const lines = readQuickAdd(text, context);
+    assert.equal(lines.length, expect.length, `line count for "${text}"`);
+    lines.forEach((line, index) => {
+      const wanted = expect[index];
+      const actual = Object.fromEntries(
+        Object.keys(wanted).map((key) => [
+          key,
+          line[key as keyof QuickAddLine],
+        ]),
+      );
+      assert.deepEqual(actual, wanted, `"${text}" part ${index + 1}`);
+      assert.ok(
+        line.partOfDay === null || line.startTime === null,
+        `"${text}": a part of day never becomes a clock time`,
+      );
+      assert.ok(
+        line.dayIndex >= 0 && line.dayIndex < context.dayCount,
+        `"${text}": day is a trip day`,
+      );
+      assert.ok(
+        line.eventType !== 'OTHER' && line.eventType !== 'TRAVEL',
+        `"${text}": kind`,
+      );
+    });
+    return [];
+  } catch (error) {
+    return [error instanceof Error ? error.message : String(error)];
+  }
+});
+
+failures.forEach((message) => console.error(`FAIL ${message}\n`));
+console.log(
+  `${cases.length - failures.length}/${cases.length} quick add cases passed`,
+);
+if (failures.length > 0) process.exit(1);

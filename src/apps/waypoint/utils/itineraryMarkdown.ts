@@ -14,6 +14,7 @@ import { getLogisticsEntries, toMinutes } from '@apps/waypoint/utils/timelineLog
 import { getTransitSummary } from '@apps/waypoint/utils/transitDetails';
 import {
   formatEventTimeRange,
+  getEventSortTime,
   formatRentalTimeRange,
   formatStayTimeRange,
   getEventTime,
@@ -80,7 +81,7 @@ function getTripFacts({ trip, withEmoji }: Pick<TimelineMarkdownSource, 'trip' |
 function getEventRow({ trip, memberNames, withEmoji }: TimelineMarkdownSource, event: TimelineEvent): DayRow {
   const details = event.eventDetails;
   const transitType = details && 'transitType' in details ? details.transitType : null;
-  const { startMs, endMs, startTime } = getEventTime(trip, event);
+  const { startMs, endMs } = getEventTime(trip, event);
   const impliedDurationMs = startMs !== null && endMs !== null && endMs > startMs ? endMs - startMs : null;
   const memberIds = Object.keys(trip.members);
   const attendeeIds = getEventAttendeeIds(event, memberIds).filter((uid) => memberIds.includes(uid));
@@ -114,7 +115,7 @@ function getEventRow({ trip, memberNames, withEmoji }: TimelineMarkdownSource, e
     ...detailLines.map((line) => bullet(line, 1)),
     ...(event.notes?.trim() ? quote(event.notes.trim(), 1) : []),
   ];
-  return { minutes: toMinutes(startTime) ?? 0, lines };
+  return { minutes: toMinutes(getEventSortTime(trip, event)) ?? -1, lines };
 }
 
 function getLogisticsRows({ trip, stays, rentals, withEmoji }: TimelineMarkdownSource) {

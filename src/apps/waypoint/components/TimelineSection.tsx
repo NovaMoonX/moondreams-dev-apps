@@ -32,6 +32,7 @@ import LazyMount from '@/components/LazyMount';
 import SearchInput from '@/components/SearchInput';
 import DayHeader from '@apps/waypoint/components/DayHeader';
 import { formatMissingMealsNote, getMealPrefill, getMissingMeals, getWatchedMeals } from '@apps/waypoint/utils/missingMeals';
+import SectionDivider from '@/components/SectionDivider';
 import SectionHeader from '@/components/SectionHeader';
 import TimelineViewOptions from '@apps/waypoint/components/TimelineViewOptions';
 import WeatherAttribution from '@apps/waypoint/components/WeatherAttribution';
@@ -54,7 +55,7 @@ import { useLocalStoragePreference } from '@/hooks/useLocalStoragePreference';
 import { useNow } from '@/hooks/useNow';
 import { useTripWeather } from '@apps/waypoint/hooks/useTripWeather';
 import { getErrorMessage } from '@/utils/errorUtils';
-import { getEventTime } from '@apps/waypoint/utils/tripTime';
+import { getEventSortTime, isEventUntimed } from '@apps/waypoint/utils/tripTime';
 import { EXPENSE_TRACKED_EVENT_TYPES, MAX_DAYS_OUTSIDE_TRIP, MEAL_TYPE_LABELS } from '@apps/waypoint/constants';
 import type { TimelineEvent, TripSpace } from '@apps/waypoint/types';
 import {
@@ -407,9 +408,16 @@ export function TimelineSection({
     typeof bucket === 'number' ? (logisticsByDay.get(bucket)?.length ?? 0) * ESTIMATED_LOGISTICS_HEIGHT : 0;
 
   const renderEventItems = (items: TimelineEvent[], dayIndex?: number) => {
-    const timelineNodes = buildTimelineItems(items).map((item) => {
+    const untimedItems = items.filter((event) => isEventUntimed(trip, event));
+    const untimedNodes = untimedItems.length === 0
+      ? []
+      : [
+          <SectionDivider key='not-timed-yet' label='Not timed yet' className='pt-1' />,
+          ...buildTimelineItems(untimedItems).map(renderTimelineItem),
+        ];
+    const timelineNodes = buildTimelineItems(items.filter((event) => !isEventUntimed(trip, event))).map((item) => {
       const first = item.kind === 'event' ? item.event : item.events[0];
-      return { minutes: toMinutes(getEventTime(trip, first).startTime) ?? 0, node: renderTimelineItem(item) };
+      return { minutes: toMinutes(getEventSortTime(trip, first)) ?? 0, node: renderTimelineItem(item) };
     });
     const logisticsRows = (dayIndex === undefined ? [] : (logisticsByDay.get(dayIndex) ?? []))
       .map((entry) => ({ minutes: toMinutes(entry.time) ?? -1, node: <LogisticsRow key={entry.key} entry={entry} onOpen={(opened) => logisticsDetailRef.current?.open(opened)} /> }))
@@ -424,7 +432,7 @@ export function TimelineSection({
       },
       { nodes: [], rest: logisticsRows },
     );
-    return [...merged.nodes, ...merged.rest.map((row) => row.node)];
+    return [...untimedNodes, ...merged.nodes, ...merged.rest.map((row) => row.node)];
   };
 
   const renderDivider = (label: string, trailing?: ReactNode, day?: number) => (

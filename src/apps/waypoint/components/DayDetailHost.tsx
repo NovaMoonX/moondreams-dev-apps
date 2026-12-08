@@ -7,7 +7,7 @@ import { getBucketLabel, getDayCount } from '@/utils/dateRangeUtils';
 import { formatClockTime } from '@/utils/formatUtils';
 import type { TimelineEvent, TripSpace } from '@apps/waypoint/types';
 import type { LogisticsEntry } from '@apps/waypoint/utils/timelineLogistics';
-import { getEventTime } from '@apps/waypoint/utils/tripTime';
+import { formatEventStartTime, getEventSortTime, getEventTime } from '@apps/waypoint/utils/tripTime';
 
 export interface DayDetailHandle {
   open: (dayIndex: number) => void;
@@ -32,12 +32,18 @@ function DayDetailHost({ trip, events, logisticsByDay, handleRef, onAdd }: DayDe
       : [
           ...events
             .filter((event) => !event.isArchived)
-            .map((event) => ({ key: event.id, time: getEventTime(trip, event), title: event.title }))
+            .map((event) => ({ key: event.id, event, time: getEventTime(trip, event), title: event.title }))
             .filter(({ time }) => time.dayIndex === dayIndex)
-            .map(({ key, time, title }) => ({ key, time: time.startTime ?? '', title })),
+            .map(({ key, event, title }) => ({
+              key,
+              time: getEventSortTime(trip, event) ?? '',
+              label: formatEventStartTime(trip, event) || 'Not timed yet',
+              title,
+            })),
           ...(logisticsByDay.get(dayIndex) ?? []).map((entry) => ({
             key: entry.key,
             time: entry.time ?? '',
+            label: entry.time ? formatClockTime(entry.time) : 'Any time',
             title: `${entry.verb} ${entry.name}`,
           })),
         ].sort((first, second) => first.time.localeCompare(second.time));
@@ -68,7 +74,7 @@ function DayDetailHost({ trip, events, logisticsByDay, handleRef, onAdd }: DayDe
           {rows.map((row) => (
             <li key={row.key} className='flex gap-3 py-2 text-sm'>
               <span className='text-muted-foreground w-20 shrink-0 whitespace-nowrap'>
-                {row.time ? formatClockTime(row.time) : 'Any time'}
+                {row.label}
               </span>
               <span className='min-w-0'>{row.title}</span>
             </li>
