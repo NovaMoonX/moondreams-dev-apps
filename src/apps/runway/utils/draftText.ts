@@ -1,4 +1,5 @@
 import {
+  ITEM_SHEET_WORDS,
   DRAFT_CADENCE_WORDS,
   DRAFT_WORDS,
   PAY_SHARE_WORDS,
@@ -63,13 +64,16 @@ export function describeLineReason(
     ? ''
     : `, ${DRAFT_WORDS.fundedFrom} ${joinNames(names)}`;
   if (line.ask.kind === 'percent') {
+    const isWholePay = line.ask.bps === 10_000 && line.ask.of === 'dayMoney';
     const share =
-      isFromDaySource || line.sourceId === daySourceId
-        ? describeAmount(
-            { kind: 'percent', bps: line.ask.bps, of: line.ask.of },
-            'pay',
-          )
-        : ask;
+      isWholePay && (isFromDaySource || line.sourceId === daySourceId)
+        ? ITEM_SHEET_WORDS.allOfThisPay
+        : isFromDaySource || line.sourceId === daySourceId
+          ? describeAmount(
+              { kind: 'percent', bps: line.ask.bps, of: line.ask.of },
+              'pay',
+            )
+          : ask;
     return `${share} · ${cadence.toLowerCase()}`;
   }
   const result = `${ask ? `${ask}, ${cadence.toLowerCase()}` : cadence}${funded}`;
