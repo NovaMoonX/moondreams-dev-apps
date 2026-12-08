@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 
 import { Button } from '@moondreamsdev/dreamer-ui/components';
-import { Archive, Layers, ListChecks, MessageSquarePlus, Receipt } from 'lucide-react';
+import { Archive, Layers, ListChecks, MessageSquarePlus, Pencil, Receipt } from 'lucide-react';
 
 import Drawer from '@/components/Drawer';
 import FallbackImage from '@/components/FallbackImage';
@@ -69,7 +69,7 @@ export function PlaceDetailsDrawer({
           </Button>
         )}
         {primaryLabel === 'Navigate' && (
-          <Button type='button' size='lg' className='flex-1' onClick={() => openMapNavigation(location)}>
+          <Button type='button' size='lg' className='min-w-0 flex-1' onClick={() => openMapNavigation(location)}>
             Navigate
           </Button>
         )}
@@ -84,13 +84,21 @@ export function PlaceDetailsDrawer({
           </Button>
         )}
         {primaryLabel !== null && join && (
-          <Button type='button' size='lg' variant='secondary' onClick={join.onClick}>
+          <Button type='button' size='lg' variant='secondary' className='shrink-0 !px-4 whitespace-nowrap' onClick={join.onClick}>
             {join.label}
           </Button>
         )}
         {primaryLabel !== 'Modify' && onEdit && (
-          <Button type='button' size='lg' variant='secondary' onClick={() => onEdit()}>
-            Modify
+          <Button
+            type='button'
+            size='lg'
+            variant='secondary'
+            className={join === null ? 'shrink-0 whitespace-nowrap' : 'shrink-0 self-stretch !px-3.5'}
+            aria-label={join === null ? undefined : 'Modify'}
+            title={join === null ? undefined : 'Modify'}
+            onClick={() => onEdit()}
+          >
+            {join === null ? 'Modify' : <Pencil className='h-5 w-5' />}
           </Button>
         )}
       </div>

@@ -391,6 +391,7 @@ Unchanged, unchanged except where noted:
 - `selectLegacyOutings`.
 - The "I'm in" update branch (widened).
 - The own-thing create branch (widened). Its allowed kinds gain `ERRAND`, and an `ERRAND` defaults to `SPECIFIC_MEMBERS` with `[uid]`.
+- Built (Issue 54): an event carries `lastJoin: { uid, at } | null`, the latest "I'm in", so the author's What's new can say who joined without a history; reminders re-read who is on the event when they fire.
 - `eventOptions` with `keepVotes`.
 - `eventSuggestions` deprecated, with `suggestionToOption`.
 

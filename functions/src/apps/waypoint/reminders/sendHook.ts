@@ -1,4 +1,4 @@
-import type { DocumentData, Firestore } from 'firebase-admin/firestore';
+import type { DocumentData } from 'firebase-admin/firestore';
 
 import type { ReminderSendHook } from '../../../notifications/sendScheduledReminders.js';
 

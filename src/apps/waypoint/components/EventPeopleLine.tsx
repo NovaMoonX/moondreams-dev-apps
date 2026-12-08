@@ -56,7 +56,7 @@ function EventPeopleLine({ trip, event, currentUserId, isDetailed, justSet = nul
       {people.length > 0 && <AvatarStack people={people} size='xs' direction='horizontal' max={MAX_VISIBLE_AVATARS} />}
       {words && <span className='text-muted-foreground min-w-0 truncate text-sm'>{words}</span>}
       {justSet && (
-        <>
+        <span className='flex shrink-0 items-center gap-2'>
           <span className='text-muted-foreground text-sm' aria-hidden='true'>
             ·
           </span>
@@ -72,7 +72,7 @@ function EventPeopleLine({ trip, event, currentUserId, isDetailed, justSet = nul
           >
             Undo
           </Button>
-        </>
+        </span>
       )}
     </div>
   );

@@ -580,6 +580,16 @@ const ATTENDEE_CHOICES: { type: EventAttendeeTargetType | 'ME'; label: string; m
   { type: 'EVERYONE_CURRENT', label: 'Everyone here now', mark: toMark('misc', 'AUDIENCE_HERE') },
 ];
 
+function toOwnDraft(initial: EventDraft, ownerUid: string | null): EventDraft {
+  if (!ownerUid) return initial;
+  return {
+    ...initial,
+    eventType: OWN_EVENT_TYPES.includes(initial.eventType) ? initial.eventType : 'ACTIVITY',
+    attendeeTargetType: 'SPECIFIC_MEMBERS',
+    assignedMemberIds: [ownerUid],
+  };
+}
+
 function EventFormModal({
   isOpen,
   trip,
@@ -603,18 +613,10 @@ function EventFormModal({
   const [error, setError] = useState<string | null>(null);
   // Someone outside the plan's stewards adds or changes only an event that is just theirs.
   const isJustMine = event ? !canEditExistingItem(trip, currentUserId) : !canCreateItem(trip, currentUserId);
-  const typeChoices = isJustMine ? (event ? [event.eventType] : OWN_EVENT_TYPES) : EVENT_TYPES;
-  const [draft, setDraft] = useState<EventDraft>(() => {
-    const initial = getInitialDraft(trip, event, legFrom, prefill, initialDayIndex);
-    return isJustMine && !event
-      ? {
-          ...initial,
-          eventType: OWN_EVENT_TYPES.includes(initial.eventType) ? initial.eventType : 'ACTIVITY',
-          attendeeTargetType: 'SPECIFIC_MEMBERS',
-          assignedMemberIds: [currentUserId],
-        }
-      : initial;
-  });
+  const typeChoices = isJustMine ? OWN_EVENT_TYPES : EVENT_TYPES;
+  const [draft, setDraft] = useState<EventDraft>(() =>
+    toOwnDraft(getInitialDraft(trip, event, legFrom, prefill, initialDayIndex), isJustMine && !event ? currentUserId : null),
+  );
   const hasEmoji = useWaypointOwnEmoji();
   const checklistItems = useAppSelector((state) => state.waypoint.checklist.items);
   const bookingEventIds = useMemo(() => new Set(events.map((other) => other.id)), [events]);
@@ -1093,8 +1095,9 @@ function EventFormModal({
       icon: <Clock className='h-4 w-4' />,
       isShown: !isPlaceEvent || draft.hasVenueHours,
     },
-    { key: 'group', label: 'Group', icon: <Route className='h-4 w-4' />, isShown: draft.isGrouped },
-    { key: 'bookings', label: 'To-dos', icon: <ListChecks className='h-4 w-4' />, isShown: !canLinkBookings || bookingItemIds !== null },
+    // Groups and linked to-dos shape the shared plan, which stays with its stewards.
+    { key: 'group', label: 'Group', icon: <Route className='h-4 w-4' />, isShown: isJustMine || draft.isGrouped },
+    { key: 'bookings', label: 'To-dos', icon: <ListChecks className='h-4 w-4' />, isShown: isJustMine || !canLinkBookings || bookingItemIds !== null },
     {
       key: 'reminder',
       label: 'Reminder',
@@ -1256,7 +1259,7 @@ function EventFormModal({
           </p>
         )}
         <div className='space-y-3'>
-          {typeChoices.length > 1 && (
+          {!(isJustMine && event) && (
             <PillRow label='Event type'>
               {typeChoices.map((type) => (
                 <Pill
