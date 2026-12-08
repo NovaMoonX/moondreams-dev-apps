@@ -409,6 +409,13 @@ The success toast carries one Undo that puts every written bill back as it was (
 - **Group sheet:** only the priority rows and one line saying the group follows the cards (at Plan, without card wording).
 - **Card sheet:** archiving a card whose fee bill holds money opens an in-sheet view asking where the money goes before "Archive the card".
 
+## Accounts: where every dollar sits
+
+- **Home's Accounts card** sits after the due and attention cards and before the envelope tiles: a header with "See all" (opens Accounts) and one row per open account (bank logo, name, balance, how fresh it is; the main account says so). A row opens the account's sheet. With no accounts it is one "Add your accounts so paydays can say where your money goes" offer with Add accounts and Not now, folding to a quiet row.
+- **Accounts** starts with a "Main account" row (where the pay comes in; opens a picker of open accounts with "Let Runway work it out"); an account's sheet offers "Make this your main account" when it is not.
+- **An account's sheet, What's in here:** what it holds with amounts (goals, envelopes, bills), and for the main account the open items nobody gave another account ("Counted here") and Free to Spend, then what the balance leaves unexplained ("Not explained by your plan"), or "$40.00 more is planned here than the balance shows". Its balance always says when it was given or the bank's age.
+- **Item sheets (bill, goal, envelope)** carry a "Kept in · Capital One A" row ("$400.00 set aside", "Your main account", or, with two or more accounts and no choice, "Counted in Capital One A for now · Choose") that offers See the account or Choose another account.
+
 ## Pinned envelopes and the card total
 
 - **Home's four envelope tiles** are the pinned envelopes first, in the person's order, then the rest as before: money before empty, each in plan order (priority, then the Priorities rank, then oldest). Up to four can be pinned (`HOME_TILE_COUNT`), so what is pinned is what Home shows (restoring an archived pinned envelope can make five, and Home shows the first four until one is unpinned); a pinned tile wears a small pin beside its name.

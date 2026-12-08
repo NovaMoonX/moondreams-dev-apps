@@ -2004,6 +2004,19 @@ export const TRACK_INVITE_WORDS = {
   notNow: 'Not now',
 } as const;
 
+export const HOME_ACCOUNTS_WORDS = {
+  title: 'Accounts',
+  seeAll: 'See all',
+  offerTitle: 'Add your accounts so paydays can say where your money goes',
+  offerBody:
+    'Tell Runway where your money sits and every dollar can say which account it is in.',
+  offerAction: 'Add accounts',
+  offerLater: 'Not now',
+  offerRow: 'Add your accounts',
+  offerRowSub: 'So paydays can say where your money goes',
+  failed: 'That did not save. Nothing was changed.',
+} as const;
+
 export const HOME_WORDS = {
   freeToSpend: 'Free to Spend',
   notSet: 'Not set yet',
@@ -4904,7 +4917,7 @@ export const ACCOUNT_WORDS = {
   sectionTitle: 'Accounts',
   add: 'Add an account',
   emptyTitle:
-    'Add the accounts your money sits in, and say which goals and envelopes each one holds.',
+    'Add the accounts your money sits in, and say which goals, envelopes and bills each one holds.',
   pullsFrom: 'Cards and bills pull from it',
   noBalance: 'No balance yet',
   unknown: 'Not known yet',
@@ -4918,9 +4931,43 @@ export const ACCOUNT_WORDS = {
   autoCheck: (bank: string) =>
     `While Runway is open, it asks ${bank} for this balance every 5 minutes, and again when you open it or pull down. Accounts without this chip update whenever their bank shares a new balance, usually a few times a day.`,
   pendingAmount: (amount: string) => `${amount}\u00a0pending`,
-  holdsTitle: 'What it holds',
+  holdsTitle: "What's in here",
   holdsEmpty: 'Nothing is held here yet.',
-  notYetGivenAJob: 'Not yet given a job',
+  countedHere: 'Counted here',
+  countedHereHelp:
+    'Nothing chose another account for these, so they are counted in your main account.',
+  freeToSpendLine: 'Free to Spend',
+  notExplained: 'Not explained by your plan',
+  morePlannedThanBalance: (amount: string) =>
+    `${amount} more is planned here than the balance shows`,
+  mainRow: (name: string | null) =>
+    name === null ? 'Main account' : `Main account · ${name}`,
+  mainRowSub:
+    'Where your pay comes in. Anything not given its own account is counted here.',
+  mainChip: 'Main account',
+  mainTitle: 'Which account does your pay come in to?',
+  mainLabel: 'Main account',
+  mainNone: 'Let Runway work it out',
+  mainSave: 'Save',
+  mainSaved: (name: string) => `${name} is now your main account`,
+  mainCleared: 'Runway will work out your main account',
+  mainFailed: 'The main account was not saved',
+  mainEmpty: 'Add an account to choose a main one.',
+  makeMain: 'Make this your main account',
+  makeMainSub: 'Where your pay comes in',
+  changeMainSet: (name: string) => `Your main account is now ${name}`,
+  changeMainCleared: 'Cleared the main account choice',
+  keptIn: (name: string) => `Kept in · ${name}`,
+  keptInNone: 'Kept in · No account yet',
+  keptInSetAside: (amount: string) => `${amount} set aside`,
+  keptInMain: 'Your main account',
+  keptInForNow: (name: string) => `Counted in ${name} for now · Choose`,
+  keptInNoneSub: 'Choose the account its money sits in',
+  keptInChoiceTitle: (item: string) => `Where is ${item} kept?`,
+  keptInSee: (name: string) => `See ${name}`,
+  keptInSeeSub: "Everything that's in it",
+  keptInChoose: 'Choose another account',
+  keptInChooseSub: 'Where this money sits',
   shortOfWhatItHolds: (amount: string) => `${amount} short of what it holds`,
   rowShort: (bankLine: string, amount: string) =>
     `${bankLine} ·\u00a0${amount}\u00a0short`,
@@ -4928,13 +4975,13 @@ export const ACCOUNT_WORDS = {
   showMore: (count: number) => `Show ${count} more`,
   showFewer: 'Show fewer',
   chooseHolds: 'Choose what it holds',
-  chooseHoldsSub: 'Goals and envelopes kept here',
+  chooseHoldsSub: 'Goals, envelopes and bills kept here',
   chooseHoldsHeldElsewhere: (account: string) => `Now in ${account}`,
-  chooseHoldsTitle: 'Which goals and envelopes does it hold?',
+  chooseHoldsTitle: 'What is kept in it?',
   chooseHoldsTotal: 'Picked',
   chooseHoldsOfBalance: 'of its',
-  chooseHoldsSearch: 'Search goals and envelopes',
-  chooseHoldsNoMatch: 'No goal or envelope by that name.',
+  chooseHoldsSearch: 'Search goals, envelopes and bills',
+  chooseHoldsNoMatch: 'Nothing by that name.',
   updateBalance: 'Update the balance',
   updateBalanceSub: 'What the account holds today',
   balanceTitle: 'What does it hold today?',
@@ -5064,8 +5111,9 @@ export const ACCOUNT_WORDS = {
   failed: 'This did not save. Nothing was changed.',
   goalsHeading: 'Goals',
   envelopesHeading: 'Envelopes',
+  billsHeading: 'Bills',
   holdsNothingToPick:
-    'Add a goal or an envelope first, then say where it sits.',
+    'Add a bill, goal or envelope first, then say where it sits.',
   holdsSave: 'Save',
   holdsSaved: (name: string) => `Changed what ${name} holds`,
   holdsFailed: 'What it holds was not saved',
@@ -5075,10 +5123,7 @@ export const ACCOUNT_WORDS = {
   holdsNotUndone: 'The change was not taken back',
   holdsChangedSince: (names: string[]) =>
     `What ${names.join(' and ')} ${names.length === 1 ? 'holds' : 'hold'} changed since, so nothing was undone.`,
-  heldIn: (name: string) => `Held in ${name}`,
-  notHeld: 'Not held in an account yet',
-  heldSub: 'Change which account holds it',
-  whichAccountTitle: 'Which account holds it?',
+  whichAccountTitle: 'Which account is it kept in?',
   whichAccountLabel: 'Account',
   notInAccount: 'Not in an account',
   balanceSave: 'Save',
@@ -5374,12 +5419,15 @@ export const EMAIL_PURCHASES_GATE_ID = 'email-purchases';
 export const HOLDS_ASK_LATER_DAYS = 3;
 
 export const HOLDS_PROMPT_WORDS = {
-  title: 'Where are your goals and envelopes kept?',
-  subtitle: 'So Runway can check them against your bank.',
+  title: (count: number) =>
+    count === 1
+      ? "1 thing isn't kept in a chosen account yet"
+      : `${count} things aren't kept in a chosen account yet`,
+  subtitle: 'Choose where each is kept so every dollar has a home.',
   next: 'Choose where they are kept',
   accountLabel: (name: string) => `Account for ${name}`,
   notSure: 'Not sure yet',
-  screenTitle: 'Where they are kept',
+  screenTitle: 'Where things are kept',
   save: 'Save',
   saved: (count: number) =>
     count === 1 ? 'Saved where 1 is kept' : `Saved where ${count} are kept`,
@@ -5387,7 +5435,7 @@ export const HOLDS_PROMPT_WORDS = {
   askLater: 'Ask me later',
   askLaterNote: `Home asks again in ${HOLDS_ASK_LATER_DAYS} days.`,
   dontAsk: "Don't ask again",
-  dontAskNote: 'You can still set it from each goal or envelope.',
+  dontAskNote: 'You can still set it from each bill, goal or envelope.',
   skipFailed: 'That did not save. Nothing was changed.',
   discardTitle: 'Discard your picks?',
   discardMessage: 'Nothing is saved until you tap Save.',

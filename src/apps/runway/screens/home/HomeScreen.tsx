@@ -14,6 +14,7 @@ import { HoldsThroughLine } from '@apps/runway/components/CoverageHeadline';
 import { useAutoChecks } from '@apps/runway/hooks/useAutoPay';
 import DueBillsCard from '@apps/runway/components/DueBillsCard';
 import ReconnectLinkRows from '@apps/runway/components/ReconnectLinkRows';
+import HomeAccountsCard from '@apps/runway/components/HomeAccountsCard';
 import HoldsPromptRow from '@apps/runway/components/HoldsPromptRow';
 import BankBackedRow from '@apps/runway/components/BankBackedRow';
 import EmailOverdueRow from '@apps/runway/components/EmailOverdueRow';
@@ -218,6 +219,7 @@ function HomeScreen() {
           <LevelGate level='track'>
             <HomeCards today={today} />
           </LevelGate>
+          <HomeAccountsCard />
         </>
       )}
       {isSettled && envelopes.length > 0 && (

@@ -22,6 +22,7 @@ import {
 import { getMainChain } from '@apps/runway/engine/routes';
 import { useRunwayUrlState } from '@apps/runway/useRunwayUrlState';
 import { todayAsUtcDate } from '@apps/runway/engine/dates';
+import MainAccountSheet from '@apps/runway/components/MainAccountSheet';
 import AddMethodSheet from '@apps/runway/components/AddMethodSheet';
 import { useCanLinkBank } from '@apps/runway/hooks/useCanLinkBank';
 import LinkBankScreen from '@apps/runway/screens/link/LinkBankScreen';
@@ -31,13 +32,14 @@ import {
   selectAccounts,
   selectIsAccountsLoaded,
   selectOpenRoutes,
+  selectMainAccountId,
 } from '@apps/runway/store/selectors/runwaySelectors';
 
 interface AccountsScreenProps {
   onClose: () => void;
 }
 
-/** Every open account, what it holds and which goals and envelopes sit in it; opened from More at every level. */
+/** The main account, then every open account, what it holds and which goals, envelopes and bills sit in it; opened from More at every level. */
 function AccountsScreen({ onClose }: AccountsScreenProps) {
   const accounts = useAppSelector(selectAccounts);
   const today = todayAsUtcDate(useNow(60_000));
@@ -47,6 +49,8 @@ function AccountsScreen({ onClose }: AccountsScreenProps) {
   const isLoaded = useAppSelector(selectIsAccountsLoaded);
   const routes = useAppSelector(selectOpenRoutes);
   const { openRoutes } = useRunwayUrlState();
+  const mainAccountId = useAppSelector(selectMainAccountId);
+  const [isPickingMain, setIsPickingMain] = useState(false);
   const [query, setQuery] = useState('');
   const [formKey, setFormKey] = useState<number | null>(null);
   const [open, setOpen] = useState<OpenedAccount | null>(null);
@@ -88,6 +92,17 @@ function AccountsScreen({ onClose }: AccountsScreenProps) {
           <ActionRow
             isGrouped
             hasChevron
+            icon={<Landmark />}
+            label={ACCOUNT_WORDS.mainRow(
+              accounts.find((account) => account.id === mainAccountId)?.name ??
+                null,
+            )}
+            subtitle={ACCOUNT_WORDS.mainRowSub}
+            onClick={() => setIsPickingMain(true)}
+          />
+          <ActionRow
+            isGrouped
+            hasChevron
             icon={<ArrowLeftRight />}
             label={ROUTE_WORDS.doorRow}
             subtitle={
@@ -116,6 +131,7 @@ function AccountsScreen({ onClose }: AccountsScreenProps) {
                 key={account.id}
                 account={account}
                 unassignedCents={holdings[account.id]?.unassignedCents ?? null}
+                isMain={account.id === mainAccountId}
                 onOpen={() => setOpen({ accountId: account.id, view: 'menu' })}
               />
             ))}
@@ -161,6 +177,9 @@ function AccountsScreen({ onClose }: AccountsScreenProps) {
         )}
         {formKey !== null && (
           <AccountForm key={formKey} isOpen onClose={() => setFormKey(null)} />
+        )}
+        {isPickingMain && (
+          <MainAccountSheet onClose={() => setIsPickingMain(false)} />
         )}
         <AccountSheets accounts={accounts} open={open} onChange={setOpen} />
       </div>

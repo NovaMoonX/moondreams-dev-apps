@@ -7,9 +7,9 @@ import { HOLDS_PROMPT_WORDS } from '@apps/runway/constants';
 import { useHoldsPrompt } from '@apps/runway/hooks/useHoldsPrompt';
 import HeldInPromptScreen from '@apps/runway/screens/link/HeldInPromptScreen';
 
-/** Home's quiet question after a bank is linked: where the goals and envelopes are kept. Gone once every one has an account, or after "Ask me later" for a few days and "Don't ask again" for good. */
+/** Home's quiet question once a bank is linked or there are two accounts to choose between: which account each goal, envelope and bill is kept in. Gone once every one has an account, after "Ask me later" for a few days (or until something new is unplaced) and after "Don't ask again" for good. */
 function HoldsPromptRow() {
-  const { isOnHome } = useHoldsPrompt();
+  const { isOnHome, unheld } = useHoldsPrompt();
   const [isOpen, setIsOpen] = useState(false);
 
   if (!isOnHome && !isOpen) return null;
@@ -28,7 +28,7 @@ function HoldsPromptRow() {
           />
           <span className='min-w-0 flex-1'>
             <span className='text-foreground block text-sm font-medium'>
-              {HOLDS_PROMPT_WORDS.title}
+              {HOLDS_PROMPT_WORDS.title(unheld.length)}
             </span>
             <span className='text-muted-foreground block text-[13px]'>
               {HOLDS_PROMPT_WORDS.subtitle}
