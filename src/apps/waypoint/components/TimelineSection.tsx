@@ -27,6 +27,7 @@ import EventGroupModal from '@apps/waypoint/components/EventGroupModal';
 import EventStackCard from '@apps/waypoint/components/EventStackCard';
 import EventStackModal from '@apps/waypoint/components/EventStackModal';
 import { useEventEditor } from '@apps/waypoint/hooks/useEventEditor';
+import { getStartMinutes } from '@apps/waypoint/utils/shift';
 import { getExpenseLinkKey } from '@apps/waypoint/utils/relatedSubjects';
 import EventSuggestionHost, { type EventSuggestionHandle } from '@apps/waypoint/components/EventSuggestionHost';
 import EventSuggestionsList from '@apps/waypoint/components/EventSuggestionsList';
@@ -176,7 +177,7 @@ export function TimelineSection({
   const canEdit = canEditExistingItem(trip, currentUserId);
   const canAddEvents = canCreateItem(trip, currentUserId);
   const canAddOwnEvents = canAddEvents || canAddOwnEvent(trip, currentUserId);
-  const { openEditor, openNew, editor } = useEventEditor(trip, currentUserId, events);
+  const { openEditor, openNew, openChangeTime, editor } = useEventEditor(trip, currentUserId, events);
   const queryClient = useQueryClient();
 
   // The flight form's airline and airport pickers read these, so have them cached before it opens.
@@ -357,6 +358,11 @@ export function TimelineSection({
         onSuggest={
           isTripMember(trip, currentUserId) && !event.isArchived && (canEdit || !canChangeEvent(trip, currentUserId, event))
             ? (selectedEvent) => suggestionRef.current?.open(selectedEvent)
+            : undefined
+        }
+        onChangeTime={
+          isEasierPlanning && !event.isArchived && getStartMinutes(event) !== null && canChangeEvent(trip, currentUserId, event)
+            ? openChangeTime
             : undefined
         }
         isStacked={Boolean(event.stackLabel)}

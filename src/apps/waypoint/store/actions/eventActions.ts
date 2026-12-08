@@ -14,6 +14,7 @@ import {
 
 import { db } from '@/lib/firebase/config';
 import type { RootState } from '@/store';
+import { generateUuid } from '@/utils';
 import type {
   EventChangeSnapshot,
   EventDetails,
@@ -33,6 +34,7 @@ import {
   scheduleEventReminder,
 } from '@apps/waypoint/utils/reminders';
 import { settlePlaceholder } from '@apps/waypoint/utils/placeholders';
+import { canShiftWithinDay, shiftEventFields } from '@apps/waypoint/utils/shift';
 import { getEventTime, isRelativeTrip } from '@apps/waypoint/utils/tripTime';
 import {
   canAddOwnEvent,
@@ -452,6 +454,80 @@ export const updateEvent = createAsyncThunk<
       ],
     };
     return updatedEvent;
+  },
+);
+
+interface ShiftEventsInput {
+  uid: string;
+  trip: TripSpace;
+  /** The event the person is changing first, then the later events that move with it. */
+  events: TimelineEvent[];
+  minutes: number;
+}
+
+export interface ShiftEventsResult {
+  batchId: string;
+  previous: TimelineEvent[];
+  next: TimelineEvent[];
+}
+
+/** Moves each event by the same minutes in one batch, so History shows one row and Undo moves them all back. */
+export const shiftEvents = createAsyncThunk<
+  ShiftEventsResult,
+  ShiftEventsInput,
+  { rejectValue: string }
+>(
+  'waypoint/events/shift',
+  async ({ uid, trip, events, minutes }, { rejectWithValue }) => {
+    const blocked = events.find((event) => !canChangeEvent(trip, uid, event));
+    if (blocked) {
+      return rejectWithValue(`You can't change ${blocked.title}.`);
+    }
+    const stuck = events.find((event) => !canShiftWithinDay(event, minutes));
+    if (stuck) {
+      return rejectWithValue(`${stuck.title} would run past midnight. Move it to another day instead.`);
+    }
+    const next = events.map((event) => ({ ...event, ...shiftEventFields(event, minutes) }));
+    const timeError = next.map((event) => validateEventTime(trip, event)).find((message) => message !== null);
+    if (timeError) {
+      return rejectWithValue(timeError);
+    }
+
+    const batchId = generateUuid();
+    const isLive = isTripActive(trip);
+    const reminderIds = await Promise.all(
+      events.map((event, index) =>
+        resolveEventReminderId(trip, uid, event, {
+          ...next[index],
+          reminderEnabled: next[index].reminderEnabled && !next[index].isPlaceholder,
+        }),
+      ),
+    );
+    const batch = writeBatch(db);
+    const written = events.map((event, index) => {
+      const snapshot = isLive ? buildChangeSnapshot(trip, event, next[index], uid) : null;
+      const changes = {
+        ...getMissingEventFields(event),
+        ...shiftEventFields(event, minutes),
+        reminderId: reminderIds[index],
+        ...(snapshot ? { changeHistory: arrayUnion(snapshot) } : {}),
+        historyBatchId: batchId,
+        historyBatchKind: 'SHIFT' as const,
+        historyRelatedId: null,
+        lastEditedAt: Date.now(),
+      };
+      batch.update(doc(db, 'apps', 'waypoint', 'trips', trip.id, 'events', event.id), changes);
+      return { ...next[index], reminderId: reminderIds[index], historyBatchId: batchId, historyBatchKind: 'SHIFT' as const };
+    });
+    await batch.commit().catch(async (error: unknown) => {
+      await Promise.allSettled(
+        reminderIds.flatMap((reminderId, index) =>
+          reminderId && reminderId !== events[index].reminderId ? [cancelEventReminder(reminderId)] : [],
+        ),
+      );
+      throw error;
+    });
+    return { batchId, previous: events, next: written };
   },
 );
 
