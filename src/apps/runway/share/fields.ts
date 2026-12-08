@@ -1,6 +1,7 @@
 import type { ShareDecision } from '@/lib/connections/fieldDecisions';
 import type {
   PlanSealedFields,
+  MoneyRoute,
   HoldsPromptChoice,
   PlanNotify,
   TrackingPeriod,
@@ -107,7 +108,13 @@ const PLAN_SEALED_FIELDS_FIELDS = {
   horizonNudgeDismissed: 'notUseful',
   homePins: 'notUseful',
   timeZone: 'notUseful',
+  moneyRoutes: 'notUseful',
 } satisfies Record<keyof PlanSealedFields, ShareDecision>;
+
+const MONEY_ROUTE_FIELDS = {
+  fromAccountId: 'notUseful',
+  toAccountId: 'notUseful',
+} satisfies Record<keyof MoneyRoute, ShareDecision>;
 
 const HOLDS_PROMPT_CHOICE_FIELDS = {
   askAfter: 'notUseful',
@@ -948,6 +955,7 @@ const CLOSING_DOC_FIELDS = {
 /** What runway lets Helm read, per stored field; an added, removed or renamed field fails the typecheck until it is decided here. */
 export const SHARE_FIELDS = {
   PlanSealedFields: PLAN_SEALED_FIELDS_FIELDS,
+  MoneyRoute: MONEY_ROUTE_FIELDS,
   HoldsPromptChoice: HOLDS_PROMPT_CHOICE_FIELDS,
   PlanNotify: PLAN_NOTIFY_FIELDS,
   TrackingPeriod: TRACKING_PERIOD_FIELDS,

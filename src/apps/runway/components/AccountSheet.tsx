@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import {
   Archive,
+  ArrowLeftRight,
   ListChecks,
   Pencil,
   Route,
@@ -50,6 +51,7 @@ import {
   LINK_WORDS,
   MAX_PURCHASE_CENTS,
   MEMORY_WORDS,
+  ROUTE_WORDS,
   RUNWAY_SEARCH_THRESHOLD,
 } from '@apps/runway/constants';
 import { getPendingCents, hasBankBalance } from '@apps/runway/engine/accounts';
@@ -73,11 +75,13 @@ import {
   selectGoals,
   selectItemLooks,
   selectItemNames,
+  selectOpenRoutes,
   selectRouteMemories,
 } from '@apps/runway/store/selectors/runwaySelectors';
 import type { OpenAccount } from '@apps/runway/types';
 import { formatApy } from '@apps/runway/utils/accountText';
 import { getCardNamer } from '@apps/runway/utils/cardText';
+import { useRunwayUrlState } from '@apps/runway/useRunwayUrlState';
 
 const MAX_HOLD_LINES = 4;
 
@@ -130,11 +134,26 @@ function AccountSheet({
   const [isLinking, setIsLinking] = useState(false);
   const [isShowingMoves, setIsShowingMoves] = useState(false);
   const routes = useAppSelector(selectRouteMemories);
+  const moneyRoutes = useAppSelector(selectOpenRoutes);
+  const { openRoutes } = useRunwayUrlState();
   const cardNameOf = getCardNamer(useAppSelector(selectAllCards));
   const [error, setError] = useState<string | null>(null);
 
   const nameOf = (id: string) =>
     itemNames.find((item) => item.id === id)?.name ?? '';
+  const accountNameOf = (id: string) =>
+    openAccounts.find((entry) => entry.id === id)?.name ?? '';
+  const comesInFrom = moneyRoutes.find(
+    (route) => route.toAccountId === account.id,
+  );
+  const goesOnTo = moneyRoutes.find(
+    (route) => route.fromAccountId === account.id,
+  );
+  const routeDoor = comesInFrom
+    ? ROUTE_WORDS.doorComesIn(accountNameOf(comesInFrom.fromAccountId))
+    : goesOnTo
+      ? ROUTE_WORDS.doorGoesOn(accountNameOf(goesOnTo.toAccountId))
+      : ROUTE_WORDS.doorRow;
   const balanceCents = parseMoneyToCents(balanceText);
   const isBalanceValid =
     balanceCents !== null &&
@@ -664,6 +683,15 @@ function AccountSheet({
             subtitle={ACCOUNT_WORDS.changeSub}
             onClick={onChange}
           />
+          {openAccounts.length >= 2 && (
+            <ActionRow
+              isGrouped
+              hasChevron
+              icon={<ArrowLeftRight />}
+              label={routeDoor}
+              onClick={openRoutes}
+            />
+          )}
           {moveRows.length > 0 && (
             <ActionRow
               isGrouped

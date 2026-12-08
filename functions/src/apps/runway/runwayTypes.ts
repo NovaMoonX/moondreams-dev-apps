@@ -56,6 +56,14 @@ export interface PlanSealedFields {
   homePins: string[] | null;
   /** IANA zone of the person's device, which the server reads a day's start in; the phone writes it when it differs. Null until then; a plan sealed before it existed lacks the key. */
   timeZone: string | null;
+  /** How the person moves money between their own accounts, one entry per route; used only to write a payday's transfer list, never to move money. Null until one is added; a plan sealed before it existed lacks the key. */
+  moneyRoutes: MoneyRoute[] | null;
+}
+
+/** Money moves from one of the person's accounts to another. */
+export interface MoneyRoute {
+  fromAccountId: string;
+  toAccountId: string;
 }
 
 /** `figures/current`: the figures the server last worked out for the plan, so the app can draw Home before its own sums finish. Written only by Functions. */

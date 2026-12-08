@@ -390,6 +390,7 @@ export function openPlan(
     bankBackedSeenAt: null,
     horizonNudgeDismissed: null,
     homePins: null,
+    moneyRoutes: null,
   };
   const result: OpenPlan = {
     uid: plan.uid,
@@ -414,6 +415,7 @@ export function openPlan(
     bankBackedSeenAt: fields.bankBackedSeenAt ?? null,
     horizonNudgeDismissed: fields.horizonNudgeDismissed ?? null,
     homePins: fields.homePins ?? null,
+    moneyRoutes: fields.moneyRoutes ?? null,
   };
   return result;
 }
