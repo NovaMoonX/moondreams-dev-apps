@@ -5,6 +5,7 @@ import { join } from '@moondreamsdev/dreamer-ui/utils';
 import { Car, KeyRound, LogIn } from 'lucide-react';
 
 import { useAppDispatch, useAppSelector } from '@/store';
+import { useIsGateOpen } from '@/hooks/useFeatureGates';
 import { useMediaQuery } from '@/hooks/useMediaQuery';
 import { useNow } from '@/hooks/useNow';
 import FallbackImage from '@/components/FallbackImage';
@@ -119,6 +120,7 @@ function OverviewSection({ trip, currentUserId, onViewDay }: OverviewSectionProp
   const rentalEditor = useRentalEditor(trip, currentUserId);
   const [isWeatherOpen, setIsWeatherOpen] = useState(false);
   const isSmallScreen = useMediaQuery().isBelow('sm');
+  const isEasierPlanning = useIsGateOpen('waypoint', 'easier-planning');
 
   if (!isLive) {
     return null;
@@ -166,6 +168,34 @@ function OverviewSection({ trip, currentUserId, onViewDay }: OverviewSectionProp
     setDetail({ type: 'rental', rental, leg });
   };
 
+  const weatherCard = todayWeather && (
+    <section className='border-border space-y-2 border-t pt-5'>
+      <div className='flex items-baseline justify-between gap-3'>
+        <h3 className='text-muted-foreground text-xs font-semibold tracking-wide uppercase'>
+          Today&apos;s weather
+        </h3>
+        {showWeatherZone && (
+          <span className='text-muted-foreground text-[11px]' title={formatTimezoneLabel(weatherZone)}>
+            Times in {formatTimezoneAbbreviation(weatherZone, now)}
+          </span>
+        )}
+      </div>
+      <DayWeather
+        forecast={todayWeather}
+        also={weather.getAlso(todayIndex)}
+        placeName={
+          weather.getAlso(todayIndex).length > 0 || weather.getPlaceName(todayIndex) !== (trip.city?.name ?? null)
+            ? weather.getPlaceName(todayIndex)
+            : null
+        }
+        hours={weather.getRemainingHoursToday(todayIndex)}
+        isMinimized={false}
+        onOpen={() => setIsWeatherOpen(true)}
+      />
+      <WeatherAttribution />
+    </section>
+  );
+
   return (
     <div className='space-y-5 sm:space-y-3'>
       <WeatherDetailSheet
@@ -198,34 +228,8 @@ function OverviewSection({ trip, currentUserId, onViewDay }: OverviewSectionProp
             onEdit={canEdit ? () => rentalEditor.openEditor(rental) : null}
           />
         ))}
-        {todayWeather && (
-          <section className='border-border mt-5 space-y-2 border-t pt-5'>
-            <div className='flex items-baseline justify-between gap-3'>
-              <h3 className='text-muted-foreground text-xs font-semibold tracking-wide uppercase'>
-                Today&apos;s weather
-              </h3>
-              {showWeatherZone && (
-                <span className='text-muted-foreground text-[11px]' title={formatTimezoneLabel(weatherZone)}>
-                  Times in {formatTimezoneAbbreviation(weatherZone, now)}
-                </span>
-              )}
-            </div>
-            <DayWeather
-              forecast={todayWeather}
-              also={weather.getAlso(todayIndex)}
-              placeName={
-                weather.getAlso(todayIndex).length > 0 || weather.getPlaceName(todayIndex) !== (trip.city?.name ?? null)
-                  ? weather.getPlaceName(todayIndex)
-                  : null
-              }
-              hours={weather.getRemainingHoursToday(todayIndex)}
-              isMinimized={false}
-              onOpen={() => setIsWeatherOpen(true)}
-            />
-            <WeatherAttribution />
-          </section>
-        )}
-        {isDoneForToday && (
+        {!isEasierPlanning && weatherCard}
+        {isDoneForToday && !isEasierPlanning && (
           <SharedAlbumSection trip={trip} currentUserId={currentUserId} variant='banner' />
         )}
       </div>
@@ -240,6 +244,7 @@ function OverviewSection({ trip, currentUserId, onViewDay }: OverviewSectionProp
             now={now}
             onOpenEvent={openEventDrawer}
           />
+          {isEasierPlanning && weatherCard}
           {hasTomorrow && (
             <TodayAgenda
               trip={trip}
@@ -254,6 +259,7 @@ function OverviewSection({ trip, currentUserId, onViewDay }: OverviewSectionProp
           )}
         </>
       )}
+      {isEasierPlanning && !isSmallScreen && weatherCard}
       <div className='hidden flex-wrap gap-x-4 gap-y-1 pt-3 sm:flex'>
         <Button
           type='button'
