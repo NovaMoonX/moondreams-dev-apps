@@ -4,6 +4,7 @@ import { ArrowLeftRight } from 'lucide-react';
 
 import AppCheckbox from '@/components/AppCheckbox';
 import { useToast } from '@moondreamsdev/dreamer-ui/hooks';
+import { getErrorMessage } from '@/utils/errorUtils';
 
 import SectionDivider from '@/components/SectionDivider';
 import TickMark from '@/components/TickMark';
@@ -628,8 +629,13 @@ function ChecklistScreen({ day, lines }: ChecklistScreenProps) {
             )
           : undefined,
       );
-    } catch {
-      addToast({ title: CHECKLIST_WORDS.tickFailed, type: 'error' });
+    } catch (tickError) {
+      console.error('Checklist tick failed', tickError);
+      addToast({
+        title: CHECKLIST_WORDS.tickFailed,
+        description: getErrorMessage(tickError, ''),
+        type: 'error',
+      });
     }
   };
 

@@ -29,12 +29,14 @@ export function useMoneyRoutes() {
     return account ? getAccountMoveName(account, accounts) : '';
   };
 
-  const toastFailure = (error: unknown) =>
+  const toastFailure = (error: unknown) => {
+    console.error('Money route write failed', error);
     addToast({
       title: ROUTE_WORDS.failed,
       description: getErrorMessage(error, ''),
       type: 'error',
     });
+  };
 
   const write = async (
     route: MoneyRoute,

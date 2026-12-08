@@ -48,7 +48,7 @@ const base: PayTransfersInput = {
   landingAccountId: 'a',
   mainAccountId: 'a',
   moves: [],
-  windowBillIds: new Set(),
+  windowBillPayFrom: new Map(),
   lines: [],
   freeToSpendCents: 0,
   accountNameById: { a: 'A', b: 'B', w: 'Wealthfront' },
@@ -99,7 +99,7 @@ const covered = getPayTransfers({
   ...base,
   accounts: [account('a'), account('b', ['phone'], true)],
   moves: [move('b', [{ id: 'phone', name: 'Phone', cents: 6000 }])],
-  windowBillIds: new Set(['phone']),
+  windowBillPayFrom: new Map([['phone', null]]),
   lines: [{ itemId: 'phone', name: 'Phone', cents: 6000 }],
 });
 assert.equal(
@@ -108,6 +108,35 @@ assert.equal(
   'a bill pulled in window is counted once',
 );
 assert.equal(covered.transfers[0].cents, 6000);
+
+const keptElsewhere = getPayTransfers({
+  ...base,
+  accounts: [account('a'), account('b', [], true), account('c', ['phone'])],
+  routes: [route('a', 'b'), route('a', 'c')],
+  moves: [move('b', [{ id: 'phone', name: 'Phone', cents: 6000 }])],
+  windowBillPayFrom: new Map([['phone', 'b']]),
+  lines: [{ itemId: 'phone', name: 'Phone', cents: 6000 }],
+});
+assert.deepEqual(
+  keptElsewhere.transfers.map((transfer) => transfer.toAccountId),
+  ['b'],
+  'a bill pulled from one account and kept in another is asked for once',
+);
+
+const freeToMain = getPayTransfers({
+  ...base,
+  mainAccountId: 'b',
+  freeToSpendCents: 2500,
+});
+assert.deepEqual(
+  freeToMain.transfers.map((transfer) => [
+    transfer.toAccountId,
+    transfer.cents,
+  ]),
+  [['b', 2500]],
+  'Free to Spend goes on to a main account the pay did not land in',
+);
+assert.equal(freeToMain.stays?.totalCents, 0);
 
 const balanced = getPayTransfers({
   ...base,

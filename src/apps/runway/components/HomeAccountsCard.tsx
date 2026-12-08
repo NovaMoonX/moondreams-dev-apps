@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Landmark } from 'lucide-react';
+import { useToast } from '@moondreamsdev/dreamer-ui/hooks';
 
 import FeatureOffer from '@/components/FeatureOffer';
 import SectionHeader from '@/components/SectionHeader';
@@ -7,6 +8,7 @@ import ShowMoreButton from '@/components/ShowMoreButton';
 import { useAuth } from '@/hooks/useAuth';
 import { useNow } from '@/hooks/useNow';
 import { useAppSelector } from '@/store';
+import { getErrorMessage } from '@/utils/errorUtils';
 import AccountRow from '@apps/runway/components/AccountRow';
 import AccountSheets, {
   type OpenedAccount,
@@ -26,6 +28,7 @@ import { useRunwayUrlState } from '@apps/runway/useRunwayUrlState';
 /** Home's accounts: one row per open account with its balance and how fresh it is, or, with none, an offer to add them that folds to one line once put off. */
 function HomeAccountsCard() {
   const { user } = useAuth();
+  const { addToast } = useToast();
   const { openMoreEntry } = useRunwayUrlState();
   const today = todayAsUtcDate(useNow(60_000));
   const isLoaded = useAppSelector(selectIsAccountsLoaded);
@@ -50,6 +53,13 @@ function HomeAccountsCard() {
           await getRunwayEncryption(user.uid),
           'later',
         );
+      } catch (putOffError) {
+        console.error('Putting off the accounts offer failed', putOffError);
+        addToast({
+          title: HOME_ACCOUNTS_WORDS.offerLaterFailed,
+          description: getErrorMessage(putOffError, ''),
+          type: 'error',
+        });
       } finally {
         setIsBusy(false);
       }

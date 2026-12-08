@@ -2040,6 +2040,7 @@ export const HOME_ACCOUNTS_WORDS = {
   title: 'Accounts',
   seeAll: 'See all',
   offerTitle: 'Add your accounts so paydays can say where your money goes',
+  offerLaterFailed: 'Couldn’t put this off',
   offerBody:
     'Tell Runway where your money sits and every dollar can say which account it is in.',
   offerAction: 'Add accounts',

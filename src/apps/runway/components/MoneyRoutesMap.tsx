@@ -41,12 +41,29 @@ const TOKENS: Record<keyof MapColours, string> = {
   card: '--color-card',
 };
 
+const FALLBACK_RGB = 'rgb(100, 116, 139)';
+
+// The graph library parses only hex, rgb and hsl, and the theme's tokens are oklch, so each is painted and read back.
+const toRgb = (context: CanvasRenderingContext2D | null, colour: string) => {
+  if (!context || colour === '') return FALLBACK_RGB;
+  context.clearRect(0, 0, 1, 1);
+  context.fillStyle = FALLBACK_RGB;
+  context.fillStyle = colour;
+  context.fillRect(0, 0, 1, 1);
+  const [red, green, blue] = context.getImageData(0, 0, 1, 1).data;
+  return `rgb(${red}, ${green}, ${blue})`;
+};
+
 const readColours = (): MapColours => {
   const style = getComputedStyle(document.documentElement);
+  const canvas = document.createElement('canvas');
+  canvas.width = 1;
+  canvas.height = 1;
+  const context = canvas.getContext('2d', { willReadFrequently: true });
   return Object.fromEntries(
     Object.entries(TOKENS).map(([key, token]) => [
       key,
-      style.getPropertyValue(token).trim() || 'currentColor',
+      toRgb(context, style.getPropertyValue(token).trim()),
     ]),
   ) as unknown as MapColours;
 };

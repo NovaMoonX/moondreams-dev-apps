@@ -27,8 +27,8 @@ export interface PayTransfersInput {
   landingAccountId: string | null;
   mainAccountId: string | null;
   moves: readonly AccountMove[];
-  /** The bills a pull account pays inside the move window, whether or not a move was left for them. */
-  windowBillIds: ReadonlySet<string>;
+  /** Each bill due inside the move window, by id, with the account it is paid from (null when none is set). */
+  windowBillPayFrom: ReadonlyMap<string, string | null>;
   /** The day's funded lines, the ones that put money aside. */
   lines: readonly TransferLineInput[];
   freeToSpendCents: Cents;
@@ -78,6 +78,9 @@ export interface PayTransfersPlan {
   /** Null when the pay's account is not known. */
   stays: PayStays | null;
 }
+
+/** The part id of Free to Spend when it is sent on to a main account the pay did not land in. */
+export const FREE_TO_SPEND_PART_ID = 'free-to-spend';
 
 export const NO_TRANSFERS: PayTransfersPlan = { transfers: [], stays: null };
 
@@ -206,16 +209,22 @@ export function getPayTransfers(input: PayTransfersInput): PayTransfersPlan {
         input.mainAccountId,
       ),
     }));
+  const pulls = input.accounts.filter((account) => account.isPullAccount);
+  const getPayFromId = (accountId: string | null) =>
+    pulls.some((account) => account.id === accountId)
+      ? accountId
+      : pulls.length === 1
+        ? pulls[0].id
+        : null;
   const holdingDestinations = placed
     .filter(
       ({ line, accountId }) =>
         accountId !== null &&
         accountId !== landingAccountId &&
         !(
-          input.windowBillIds.has(line.itemId) &&
-          input.accounts.some(
-            (account) => account.id === accountId && account.isPullAccount,
-          )
+          input.windowBillPayFrom.has(line.itemId) &&
+          getPayFromId(input.windowBillPayFrom.get(line.itemId) ?? null) !==
+            null
         ),
     )
     .map(({ line, accountId }) => ({
@@ -230,10 +239,32 @@ export function getPayTransfers(input: PayTransfersInput): PayTransfersPlan {
         },
       ],
     }));
-  const destinations = [...moveDestinations, ...holdingDestinations].reduce(
-    addDestination,
-    [],
-  );
+  const freeGoesToMain =
+    input.freeToSpendCents > 0 &&
+    input.mainAccountId !== null &&
+    input.mainAccountId !== landingAccountId &&
+    input.accounts.some((account) => account.id === input.mainAccountId);
+  const freeDestinations: Destination[] = freeGoesToMain
+    ? [
+        {
+          accountId: input.mainAccountId as string,
+          byOn: null,
+          parts: [
+            {
+              itemId: FREE_TO_SPEND_PART_ID,
+              name: 'Free to Spend',
+              cents: input.freeToSpendCents,
+              dueOn: null,
+            },
+          ],
+        },
+      ]
+    : [];
+  const destinations = [
+    ...moveDestinations,
+    ...holdingDestinations,
+    ...freeDestinations,
+  ].reduce(addDestination, []);
   const hops = destinations
     .flatMap((destination): Hop[] => {
       const route = findRoute(
@@ -309,7 +340,7 @@ export function getPayTransfers(input: PayTransfersInput): PayTransfersPlan {
         name: line.name,
         cents: line.cents,
       })),
-    ...(input.freeToSpendCents > 0
+    ...(input.freeToSpendCents > 0 && !freeGoesToMain
       ? [
           {
             itemId: null,

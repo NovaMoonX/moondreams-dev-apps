@@ -4,6 +4,7 @@ import { Button } from '@moondreamsdev/dreamer-ui/components';
 import { useToast } from '@moondreamsdev/dreamer-ui/hooks';
 
 import FormSheet from '@/components/FormSheet';
+import DebugDetails from '@/components/DebugDetails';
 import InlineNotice from '@/components/InlineNotice';
 import ModalFooterActions from '@/components/ModalFooterActions';
 import { useAuth } from '@/hooks/useAuth';
@@ -33,11 +34,13 @@ function MainAccountSheet({ onClose }: MainAccountSheetProps) {
   const [choice, setChoice] = useState(current);
   const [isSaving, setIsSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [rawError, setRawError] = useState<string | null>(null);
 
   const save = async () => {
     if (!user || isSaving) return;
     const chosen = accounts.find((account) => account.id === choice) ?? null;
     setError(null);
+    setRawError(null);
     setIsSaving(true);
     try {
       await setMainAccount(
@@ -57,6 +60,7 @@ function MainAccountSheet({ onClose }: MainAccountSheetProps) {
       });
       onClose();
     } catch (saveError) {
+      setRawError(getErrorMessage(saveError, String(saveError)));
       setError(
         `${ACCOUNT_WORDS.mainFailed}. ${getErrorMessage(saveError, ACCOUNT_WORDS.failed)}`,
       );
@@ -83,6 +87,12 @@ function MainAccountSheet({ onClose }: MainAccountSheetProps) {
           onChange={setChoice}
         />
         {error && <InlineNotice tone='warning'>{error}</InlineNotice>}
+        {rawError && (
+          <DebugDetails
+            message={rawError}
+            facts={['Write: the plan’s main account']}
+          />
+        )}
         <ModalFooterActions
           cancelAction={
             <Button

@@ -87,7 +87,7 @@ interface MoveContext {
   bills: MoveBillInput[];
   cards: MoveCardInput[];
   /** The bills a pull account pays inside the day's window, moved for or not. */
-  windowBillIds: ReadonlySet<string>;
+  windowBillPayFrom: ReadonlyMap<string, string | null>;
 }
 
 /** What one confirmed day's moves are worked out from; null when the day is not confirmed. */
@@ -189,7 +189,7 @@ const selectMoveContext = createSelector(
       today,
       bills,
       cards,
-      windowBillIds: new Set(
+      windowBillPayFrom: new Map(
         bills
           .filter(
             (bill) =>
@@ -198,7 +198,7 @@ const selectMoveContext = createSelector(
               bill.dueOn >= from &&
               bill.dueOn < end,
           )
-          .map((bill) => bill.id),
+          .map((bill) => [bill.id, bill.accountId ?? null] as const),
       ),
     };
   },
@@ -254,7 +254,7 @@ export const selectPayTransfers = createSelector(
       landingAccountId,
       mainAccountId,
       moves,
-      windowBillIds: context.windowBillIds,
+      windowBillPayFrom: context.windowBillPayFrom,
       lines: (split?.lines ?? [])
         .filter((line) => !line.repaysFree)
         .map((line) => ({
