@@ -84,7 +84,7 @@ function MyPendingTrips({ requests, loading }: MyPendingTripsProps) {
                   <Hourglass className='h-4 w-4' />
                 </span>
                 <div className='min-w-0 flex-1'>
-                  <p className='truncate font-medium'>
+                  <p className='line-clamp-2 font-medium break-words'>
                     {tripTitles[request.tripId] ?? 'A trip'}
                   </p>
                   <p className='text-muted-foreground text-xs'>
@@ -94,8 +94,9 @@ function MyPendingTrips({ requests, loading }: MyPendingTripsProps) {
                 </div>
                 <Button
                   type='button'
-                  variant='tertiary'
+                  variant='secondary'
                   size='sm'
+                  className="relative shrink-0 before:absolute before:inset-x-0 before:-inset-y-1.5 before:content-['']"
                   disabled={busyRequestId !== null}
                   aria-label={`Cancel request to join ${tripTitles[request.tripId] ?? 'this trip'}`}
                   onClick={() => handleCancel(request)}

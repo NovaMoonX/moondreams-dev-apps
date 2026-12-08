@@ -101,15 +101,14 @@ function EmailInviteJoinModal({
     <FormSheet isOpen onClose={onClose} title='Trip invitation'>
       <div className='space-y-4'>
         {card}
-        <p className='text-sm'>
-          You can join without asking.
-          <span className='text-muted-foreground'>
-            {' '}
+        <div className='space-y-1'>
+          <p className='text-sm'>You can join without asking.</p>
+          <p className='text-muted-foreground text-sm'>
             You&apos;ll join as {invite.role === 'EDITOR' ? 'an' : 'a'}{' '}
             {MEMBER_ROLE_LABELS[invite.role]}:{' '}
             {MEMBER_ROLE_DESCRIPTIONS[invite.role].toLowerCase()}
-          </span>
-        </p>
+          </p>
+        </div>
         {error && <p className='text-destructive text-sm'>{error}</p>}
         <ModalFooterActions
           cancelAction={

@@ -9,17 +9,17 @@ interface TripJoinCardProps {
   meta?: ReactNode;
 }
 
-/** The trip someone is about to join, drawn as one card: a cover band and its name. */
+/** The trip someone is about to join, drawn as one card: a mark and its name. */
 function TripJoinCard({ title, meta }: TripJoinCardProps) {
   return (
-    <div className='border-border bg-card overflow-hidden rounded-2xl border'>
-      <div
-        className='bg-primary/10 text-primary flex h-28 items-center justify-center'
+    <div className='border-border bg-card flex items-center gap-3 rounded-2xl border p-4'>
+      <span
+        className='bg-primary/10 text-primary flex size-12 shrink-0 items-center justify-center rounded-xl'
         aria-hidden='true'
       >
-        <MapIcon className='size-8' />
-      </div>
-      <div className='space-y-0.5 px-4 py-3'>
+        <MapIcon className='size-6' />
+      </span>
+      <div className='min-w-0 flex-1 space-y-0.5'>
         <p className='text-lg font-semibold text-pretty break-words'>
           {title ?? 'A trip'}
         </p>
