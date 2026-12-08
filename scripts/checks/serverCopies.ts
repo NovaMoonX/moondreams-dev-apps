@@ -150,6 +150,11 @@ const COPIES: Copy[] = [
     importRewrites: {},
   },
   {
+    src: 'src/apps/waypoint/utils/planAt.ts',
+    dest: 'functions/src/apps/waypoint/history/planAt.ts',
+    importRewrites: {},
+  },
+  {
     src: 'src/apps/waypoint/utils/headsUp.ts',
     dest: 'functions/src/apps/waypoint/headsUp.ts',
     importRewrites: {

@@ -85,6 +85,9 @@ export function buildPlaceholderEvent(
     archivedBy: null,
     archivedAt: null,
     seenBy: {},
+    historyBatchId: null,
+    historyBatchKind: null,
+    historyRelatedId: null,
   };
 }
 

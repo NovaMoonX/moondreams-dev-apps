@@ -196,6 +196,9 @@ export function stayToFields(trip: TripSpace, extracted: ExtractedBooking): Auto
     linkPreview: null,
     changeHistory: [],
     seenBy: {},
+    historyBatchId: null,
+    historyBatchKind: null,
+    historyRelatedId: null,
   };
   const unread = [
     ...(name ? [] : ['name']),
@@ -244,6 +247,9 @@ export function rentalToFields(trip: TripSpace, extracted: ExtractedBooking): Au
     confirmationCode: clean(item.confirmationCode),
     linkUrl: null,
     linkPreview: null,
+    historyBatchId: null,
+    historyBatchKind: null,
+    historyRelatedId: null,
   };
   const unread = [
     ...(company ? [] : ['company']),
