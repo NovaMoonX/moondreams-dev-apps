@@ -737,7 +737,7 @@ Easier planning gate. Serves the planner (a), Sam (b, c), Jo (b, c) and the fami
 ### Event kinds
 
 
-Today's `EventType` is `TRAVEL`, `DINING`, `ACTIVITY`, `FREE_TIME`, `OTHER` (`types.ts`); `OTHER` is in both `EXPENSE_TRACKED_EVENT_TYPES` and `TODO_TRACKED_EVENT_TYPES` (`constants.ts`). The owner had nowhere to put "grocery shopping". The kinds the picker offers become:
+Before #1340, `EventType` was `TRAVEL`, `DINING`, `ACTIVITY`, `FREE_TIME`, `OTHER` (`types.ts`); `OTHER` is in both `EXPENSE_TRACKED_EVENT_TYPES` and `TODO_TRACKED_EVENT_TYPES` (`constants.ts`). The owner had nowhere to put "grocery shopping". The kinds the picker offers become:
 
 | Kind (picker label) | For | What it changes for the person |
 |---|---|---|

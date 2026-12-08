@@ -77,7 +77,7 @@ export const EVENT_TYPE_BADGE_CLASSES: Record<EventType, string> = {
     'bg-emerald-200 text-emerald-900 dark:bg-emerald-900 dark:text-emerald-100',
   FREE_TIME:
     'bg-violet-200 text-violet-900 dark:bg-violet-900 dark:text-violet-100',
-  ERRAND: 'bg-rose-200 text-rose-900 dark:bg-rose-900 dark:text-rose-100',
+  ERRAND: 'bg-fuchsia-200 text-fuchsia-900 dark:bg-fuchsia-900 dark:text-fuchsia-100',
   OTHER: 'bg-slate-200 text-slate-900 dark:bg-slate-800 dark:text-slate-100',
 };
 

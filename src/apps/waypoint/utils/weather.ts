@@ -105,7 +105,10 @@ function getDayPlaces(trip: TripSpace, dayIndex: number, events: TimelineEvent[]
   const located = events
     .filter(
       (event) =>
-        !event.isArchived && event.eventType !== 'TRAVEL' && getEventTime(trip, event).dayIndex === dayIndex,
+        !event.isArchived &&
+        event.eventType !== 'TRAVEL' &&
+        event.eventType !== 'ERRAND' &&
+        getEventTime(trip, event).dayIndex === dayIndex,
     )
     .map((event) => ({
       minutes: toMinutes(getEventTime(trip, event).startTime) ?? -1,
