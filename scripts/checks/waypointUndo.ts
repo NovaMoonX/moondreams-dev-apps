@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 
-import type { TripHistoryEntry } from '../../src/apps/waypoint/types.ts';
-import { toRows } from '../../src/apps/waypoint/utils/historyRows.ts';
+import type { TripHistoryEntry, TripSpace } from '../../src/apps/waypoint/types.ts';
+import { describeChange, toRows } from '../../src/apps/waypoint/utils/historyRows.ts';
 import {
   type CurrentItems,
   canPutBack,
@@ -169,6 +169,36 @@ check('an undo can be put back while it still reads as it left things, and folds
   const rows = toRows([redo, ...entries]);
   assert.equal(rows.some((row) => row.id === 'redo1'), false);
   assert.deepEqual(rows.find((row) => row.id === 'undo1')?.putBack, { by: 'alex', at: 400 });
+});
+
+const historyTrip = { timeModel: 'RELATIVE', startDate: Date.UTC(2026, 9, 17), endDate: Date.UTC(2026, 9, 21), timezone: 'America/Phoenix' } as unknown as TripSpace;
+const gone = (id: string, itemId: string, at: number, by = 'sam') =>
+  entry(id, itemId, at, 'DELETED', { dayIndex: 1, startTime: '10:00' }, null, { by });
+
+check('deletes by one person within 5 seconds fold into one row', () => {
+  const rows = toRows([gone('d1', 'a', 1000), gone('d2', 'b', 3000), gone('d3', 'c', 7500)]);
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0].entries.length, 3);
+  assert.equal(describeChange(rows[0], historyTrip), 'deleted Dinner and 2 more');
+});
+
+check('deletes more than 5 seconds apart, or by two people, stay separate', () => {
+  assert.equal(toRows([gone('d1', 'a', 1000), gone('d2', 'b', 9000)]).length, 2);
+  assert.equal(toRows([gone('d1', 'a', 1000), gone('d2', 'b', 2000, 'alex')]).length, 2);
+});
+
+check('a selection that changed the day reads as one move, and an archive as one archive', () => {
+  const batch = { batchId: 'b1', batchKind: 'SELECTION' as const };
+  const moved = toRows([
+    entry('m1', 'a', 100, 'CHANGED', { dayIndex: 1, startTime: '19:00' }, { dayIndex: 3, startTime: '19:00' }, batch),
+    entry('m2', 'b', 100, 'CHANGED', { dayIndex: 1, startTime: '10:00' }, { dayIndex: 3, startTime: '10:00' }, batch),
+  ]);
+  assert.equal(describeChange(moved[0], historyTrip), 'moved Museum and 1 more to Tue, Oct 20');
+  const archived = toRows([
+    entry('r1', 'a', 100, 'ARCHIVED', { isArchived: false }, { isArchived: true }, batch),
+    entry('r2', 'b', 100, 'ARCHIVED', { isArchived: false }, { isArchived: true }, batch),
+  ]);
+  assert.equal(describeChange(archived[0], historyTrip), 'archived Dinner and 1 more');
 });
 
 console.log(`Waypoint undo: ${results.length} cases passed.`);

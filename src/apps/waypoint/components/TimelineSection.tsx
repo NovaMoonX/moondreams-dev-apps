@@ -177,7 +177,7 @@ export function TimelineSection({
   const canEdit = canEditExistingItem(trip, currentUserId);
   const canAddEvents = canCreateItem(trip, currentUserId);
   const canAddOwnEvents = canAddEvents || canAddOwnEvent(trip, currentUserId);
-  const { openEditor, openNew, openChangeTime, editor } = useEventEditor(trip, currentUserId, events);
+  const { openEditor, openNew, openChangeTime, openMoveToDay, editor } = useEventEditor(trip, currentUserId, events);
   const queryClient = useQueryClient();
 
   // The flight form's airline and airport pickers read these, so have them cached before it opens.
@@ -363,6 +363,11 @@ export function TimelineSection({
         onChangeTime={
           isEasierPlanning && !event.isArchived && getStartMinutes(event) !== null && canChangeEvent(trip, currentUserId, event)
             ? openChangeTime
+            : undefined
+        }
+        onMoveToDay={
+          isEasierPlanning && !event.isArchived && canChangeEvent(trip, currentUserId, event)
+            ? (selectedEvent) => openMoveToDay([selectedEvent])
             : undefined
         }
         isStacked={Boolean(event.stackLabel)}

@@ -82,6 +82,8 @@ interface EventCardProps {
   onSuggest?: (event: TimelineEvent) => void;
   /** Offered in the opened details only; `undefined` when this person can't change the time or the screen has no such sheet. */
   onChangeTime?: (event: TimelineEvent) => void;
+  /** Offered beside Change time under the same conditions. */
+  onMoveToDay?: (event: TimelineEvent) => void;
   weather?: HourForecast | null;
   weatherPlace?: string | null;
 }
@@ -293,6 +295,7 @@ export function EventCard({
   onToggleArchived,
   onSuggest,
   onChangeTime,
+  onMoveToDay,
   weather = null,
   weatherPlace = null,
 }: EventCardProps) {
@@ -413,6 +416,19 @@ export function EventCard({
           }}
         >
           Change time
+        </Button>
+      )}
+      {onMoveToDay && (
+        <Button
+          type='button'
+          size='sm'
+          variant='secondary'
+          onClick={() => {
+            closeDrawer();
+            onMoveToDay(event);
+          }}
+        >
+          Move to another day
         </Button>
       )}
       {canChangeThis && (
@@ -588,6 +604,7 @@ export function EventCard({
           onStack={canModify ? () => { closeDrawer(); onStack(event); } : null}
           onSuggest={onSuggest ? () => { closeDrawer(); onSuggest(event); } : null}
           onChangeTime={onChangeTime ? () => { closeDrawer(); onChangeTime(event); } : null}
+          onMoveToDay={onMoveToDay ? () => { closeDrawer(); onMoveToDay(event); } : null}
           expenseTarget={
             EXPENSE_TRACKED_EVENT_TYPES.includes(event.eventType) && !event.isArchived
               ? { link: { kind: 'EVENT', id: event.id }, getSubject: () => getEventSubject(trip, event) }

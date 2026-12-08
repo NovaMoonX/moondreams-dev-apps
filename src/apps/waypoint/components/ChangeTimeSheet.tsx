@@ -1,7 +1,6 @@
 import { useState } from 'react';
 
 import { Button, Input } from '@moondreamsdev/dreamer-ui/components';
-import { useToast } from '@moondreamsdev/dreamer-ui/hooks';
 import { ChevronDown, ChevronUp } from 'lucide-react';
 
 import AppCheckbox from '@/components/AppCheckbox';
@@ -11,21 +10,13 @@ import FormSheet from '@/components/FormSheet';
 import ModalFooterActions from '@/components/ModalFooterActions';
 import { PillGroup } from '@/components/PillGroup';
 import { useNow } from '@/hooks/useNow';
-import { UNDO_WINDOW_MS } from '@/lib/undo';
-import { useAppDispatch } from '@/store';
 import { getErrorMessage } from '@/utils/errorUtils';
 import { formatClockTime } from '@/utils/formatUtils';
-import { shiftEvents } from '@apps/waypoint/store/actions/eventActions';
-import { applyUndo } from '@apps/waypoint/store/actions/undoActions';
-import type {
-  TimelineEvent,
-  TrackedValue,
-  TripSpace,
-} from '@apps/waypoint/types';
+import { useShiftWithUndo } from '@apps/waypoint/hooks/useShiftWithUndo';
+import type { TimelineEvent, TripSpace } from '@apps/waypoint/types';
 import { FitWarnings } from '@apps/waypoint/components/WhereItFits';
 import { getEventAttendeeIds } from '@apps/waypoint/utils/attendeeCalculators';
 import { formatEventTitle } from '@apps/waypoint/utils/eventTitle';
-import { pickTracked } from '@apps/waypoint/utils/planAt';
 import { canChangeEvent } from '@apps/waypoint/utils/roleGuards';
 import {
   canShiftWithinDay,
@@ -39,7 +30,6 @@ import {
 } from '@apps/waypoint/utils/shift';
 import { checkTimeFit, getDayFitStops, getPastCheckNow, toFitStop, type FitStop } from '@apps/waypoint/utils/timeFit';
 import { getEventTime } from '@apps/waypoint/utils/tripTime';
-import type { UndoPlan } from '@apps/waypoint/utils/undo';
 
 const DAY_MS = 86_400_000;
 const PAST_MIDNIGHT = 'Runs past midnight: move it to another day instead';
@@ -48,13 +38,6 @@ const QUICK_SHIFTS = [
   { value: 'later-15', label: '15 min later', minutes: 15 },
   { value: 'later-30', label: '30 min later', minutes: 30 },
   { value: 'later-60', label: '1 hour later', minutes: 60 },
-] as const;
-const SHIFTED_FIELDS = [
-  'startTime',
-  'endTime',
-  'arriveByTime',
-  'startAt',
-  'endAt',
 ] as const;
 
 type Choice =
@@ -67,38 +50,14 @@ const WEEKDAY_FORMAT = new Intl.DateTimeFormat('en-US', {
   timeZone: 'UTC',
 });
 
-const toUndoPlan = (
-  batchId: string,
-  previous: TimelineEvent[],
-  next: TimelineEvent[],
-): UndoPlan => ({
-  relatedId: batchId,
-  items: previous.map((event, index) => {
-    const changed = SHIFTED_FIELDS.filter(
-      (field) => (event[field] ?? null) !== (next[index][field] ?? null),
-    );
-    const after = pickTracked('EVENT', { ...next[index] });
-    const before = pickTracked('EVENT', { ...event });
-    const pick = (fields: Record<string, TrackedValue>) =>
-      Object.fromEntries(
-        changed.map((field) => [field, fields[field] ?? null]),
-      );
-    return {
-      itemKind: 'EVENT' as const,
-      itemId: event.id,
-      title: event.title,
-      expected: pick(after),
-      write: pick(before),
-    };
-  }),
-});
-
 interface ChangeTimeSheetProps {
   trip: TripSpace;
   currentUserId: string;
   /** The event being changed, or `null` while the sheet is closed. */
   event: TimelineEvent | null;
   events: TimelineEvent[];
+  /** Several chosen events that move together, `event` being the earliest; `null` for one event and what follows it. */
+  selection?: TimelineEvent[] | null;
   onClose: () => void;
 }
 
@@ -108,10 +67,10 @@ function ChangeTimeSheet({
   currentUserId,
   event,
   events,
+  selection = null,
   onClose,
 }: ChangeTimeSheetProps) {
-  const dispatch = useAppDispatch();
-  const { addToast } = useToast();
+  const shiftWithUndo = useShiftWithUndo();
   const now = useNow(60_000);
   const [choice, setChoice] = useState<Choice | null>(null);
   const [isAlso, setIsAlso] = useState(false);
@@ -124,6 +83,7 @@ function ChangeTimeSheet({
     return null;
   }
 
+  const isSelection = selection !== null && selection.length > 1;
   const memberIds = Object.keys(trip.members);
   const uidsOf = (candidate: TimelineEvent) =>
     getEventAttendeeIds(candidate, memberIds);
@@ -131,9 +91,13 @@ function ChangeTimeSheet({
   const start = getStartMinutes(event);
   const keepTogether = (time: string) =>
     formatClockTime(time).replace(' ', '\u00a0');
-  const meta = `${formatEventTitle(event)} · ${
-    startTime === null ? '' : keepTogether(startTime)
-  }${endTime === null ? '' : ` to ${keepTogether(endTime)}`}`;
+  const meta = isSelection
+    ? `${formatEventTitle(event)} and ${selection.length - 1} more · from ${
+        startTime === null ? '' : keepTogether(startTime)
+      }`
+    : `${formatEventTitle(event)} · ${
+        startTime === null ? '' : keepTogether(startTime)
+      }${endTime === null ? '' : ` to ${keepTogether(endTime)}`}`;
   const weekday =
     dayIndex === null
       ? 'that day'
@@ -155,14 +119,18 @@ function ChangeTimeSheet({
   const minutes = getMinutes(choice);
   const fits = minutes === null || canShiftWithinDay(event, minutes);
 
-  const followers = selectShiftFollowers(events, event.id, uidsOf).filter(
-    (candidate) => canChangeEvent(trip, currentUserId, candidate),
-  );
+  const followers = (
+    isSelection
+      ? selection.filter((candidate) => candidate.id !== event.id)
+      : selectShiftFollowers(events, event.id, uidsOf)
+  ).filter((candidate) => canChangeEvent(trip, currentUserId, candidate));
   const movable = followers.filter(
     (candidate) => minutes === null || canShiftWithinDay(candidate, minutes),
   );
   const stays = followers.filter((candidate) => !movable.includes(candidate));
-  const moving = isAlso
+  const moving = isSelection
+    ? movable
+    : isAlso
     ? movable.filter((candidate) => !leftOut.includes(candidate.id))
     : [];
   const amount =
@@ -200,44 +168,21 @@ function ChangeTimeSheet({
     setIsSaving(true);
     setFailure(null);
     try {
-      const result = await dispatch(
-        shiftEvents({
-          uid: currentUserId,
-          trip,
-          events: [event, ...moving],
-          minutes,
-        }),
-      ).unwrap();
-      const [moved] = result.next;
-      const movedStart = getEventTime(trip, moved).startTime;
-      onClose();
-      addToast({
-        title: `${event.title} now ${movedStart === null ? 'moved' : formatClockTime(movedStart)}${
-          moving.length > 0 ? `, and ${moving.length} after it` : ''
-        }`,
-        type: 'success',
-        duration: UNDO_WINDOW_MS,
-        action: {
-          label: 'Undo',
-          onClick: () => {
-            void applyUndo({
-              trip,
-              uid: currentUserId,
-              plan: toUndoPlan(result.batchId, result.previous, result.next),
-              batchKind: 'UNDO',
-              dispatch,
-            }).then((outcome) => {
-              if (outcome.kind === 'failed') {
-                addToast({
-                  title: "Couldn't undo that",
-                  description: outcome.message,
-                  type: 'error',
-                });
-              }
-            });
-          },
+      await shiftWithUndo({
+        trip,
+        uid: currentUserId,
+        events: [event, ...moving],
+        minutes,
+        getTitle: ({ next }) => {
+          const movedStart = getEventTime(trip, next[0]).startTime;
+          return isSelection
+            ? `Moved ${next.length} things ${amount ?? ''}`.trim()
+            : `${event.title} now ${movedStart === null ? 'moved' : formatClockTime(movedStart)}${
+                moving.length > 0 ? `, and ${moving.length} after it` : ''
+              }`;
         },
       });
+      onClose();
     } catch (error) {
       setFailure(
         getErrorMessage(error, "That didn't save. Try again in a moment."),
@@ -248,7 +193,7 @@ function ChangeTimeSheet({
   };
 
   return (
-    <FormSheet isOpen onClose={onClose} title='Change time'>
+    <FormSheet isOpen onClose={onClose} title={isSelection ? `Change time for ${selection.length}` : 'Change time'}>
       <div className='space-y-5'>
         <p className='text-muted-foreground text-sm text-pretty'>{meta}</p>
         <PillGroup
@@ -322,7 +267,7 @@ function ChangeTimeSheet({
             <p className='text-muted-foreground text-xs'>{PAST_MIDNIGHT}</p>
           )}
         </div>
-        {followers.length > 0 && (
+        {!isSelection && followers.length > 0 && (
           <div className='space-y-2'>
             <label className='flex items-center justify-between gap-3 text-sm font-medium'>
               Also shift what’s after it on {weekday}
@@ -394,6 +339,21 @@ function ChangeTimeSheet({
                   </p>
                 )}
               </>
+            )}
+          </div>
+        )}
+        {isSelection && (
+          <div className='space-y-1'>
+            <p className='text-muted-foreground text-xs'>
+              {moving.length === 0
+                ? 'Nothing else moves'
+                : `Also moving: ${moving.map((item) => formatEventTitle(item)).join(', ')}`}
+              {amount === null ? '' : ` · ${amount}`}
+            </p>
+            {stays.length > 0 && (
+              <p className='text-muted-foreground text-xs'>
+                {stays.map((item) => formatEventTitle(item)).join(', ')} stays where it is: it would run past midnight.
+              </p>
             )}
           </div>
         )}

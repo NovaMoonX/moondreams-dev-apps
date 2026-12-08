@@ -60,10 +60,34 @@ const toDayStart = (at: number) => {
   ).getTime();
 };
 
+/** A delete leaves no document to carry a batch stamp, so deletes by one person within this long of the last one read as one act. */
+const DELETE_FOLD_MS = 5_000;
+
+/** The key a DELETED entry folds under: the first delete of a run by one person, each within 5 seconds of the one before. */
+const toDeleteRuns = (entries: TripHistoryEntry[]) => {
+  const deletes = entries
+    .filter((entry) => entry.change === 'DELETED' && entry.batchId === null)
+    .sort((a, b) => a.at - b.at || a.id.localeCompare(b.id));
+  const lastByPerson = new Map<string, { at: number; key: string }>();
+  return new Map(
+    deletes.map((entry) => {
+      const last = lastByPerson.get(entry.by);
+      const key =
+        last !== undefined && entry.at - last.at <= DELETE_FOLD_MS
+          ? last.key
+          : `single:${entry.id}`;
+      lastByPerson.set(entry.by, { at: entry.at, key });
+      return [entry.id, key] as const;
+    }),
+  );
+};
+
 const groupRows = (entries: TripHistoryEntry[]): HistoryRow[] => {
+  const deleteRuns = toDeleteRuns(entries);
   const groups = entries.reduce<Record<string, TripHistoryEntry[]>>(
     (found, entry) => {
-      const key = entry.batchId ?? `single:${entry.id}`;
+      const key =
+        entry.batchId ?? deleteRuns.get(entry.id) ?? `single:${entry.id}`;
       return { ...found, [key]: [...(found[key] ?? []), entry] };
     },
     {},
@@ -451,6 +475,25 @@ function describeBatch(row: HistoryRow, trip: TripSpace): string {
   const [first] = [...row.entries].sort((a, b) =>
     toSortKey(a).localeCompare(toSortKey(b)),
   );
+  if (row.entries.every((entry) => entry.change === 'DELETED')) {
+    return `deleted ${row.entries[count - 1].itemTitle} and ${count - 1} more`;
+  }
+  if (row.batchKind === 'SELECTION') {
+    const dayOf = (entry: TripHistoryEntry) =>
+      asNumber(entry.after?.[DAY_FIELD[entry.itemKind]] ?? null);
+    const isMoved = row.entries.every((entry) =>
+      entry.changedFields.includes(DAY_FIELD[entry.itemKind]),
+    );
+    if (isMoved) {
+      const toDay = row.entries.every((entry) => dayOf(entry) === dayOf(first))
+        ? toDayText(trip, dayOf(first))
+        : null;
+      return `moved ${first.itemTitle} and ${count - 1} more${toDay === null ? '' : ` to ${toDay}`}`;
+    }
+    if (row.entries.every((entry) => entry.change === 'ARCHIVED')) {
+      return `archived ${first.itemTitle} and ${count - 1} more`;
+    }
+  }
   if (row.batchKind === 'SHIFT') {
     const amount = toShiftAmount(row.entries);
     return `moved ${first.itemTitle} and ${count - 1} after it${amount === null ? '' : ` ${amount}`}`;
