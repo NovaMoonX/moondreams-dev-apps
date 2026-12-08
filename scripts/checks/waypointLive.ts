@@ -9,6 +9,7 @@ import {
   type HeadsUpHour,
   type HeadsUpToDo,
 } from '../../src/apps/waypoint/utils/headsUp.ts';
+import { checkTimeFit, getCountedEndMs, type FitStop } from '../../src/apps/waypoint/utils/timeFit.ts';
 
 const zone = 'America/Los_Angeles';
 // Mon Oct 19 2026 is day 2; Los Angeles is UTC-7 then.
@@ -154,5 +155,38 @@ assert.equal(getHeadsUpWeight([], today, atv.startsAt, at(2, 7)), null, 'no line
 assert.equal(getHeadsUpWeight([], today, atv.startsAt, at(2, 9)), null, 'no lines after the first event either');
 assert.deepEqual(getHeadsUpWeight(rain, tomorrow, null, at(2, 21)), { position: 'BELOW', tone: 'SECONDARY' }, 'for tomorrow sits below');
 assert.deepEqual(getHeadsUpWeight(morning, tomorrow, null, at(2, 21)), { position: 'LEAD', tone: 'WARNING' }, 'an urgent tomorrow leads');
+
+// When a time doesn't fit.
+const fit = (id: string, title: string, start: [number, number], end: [number, number] | null, uids = ['alex'], eventType: FitStop['eventType'] = 'ACTIVITY'): FitStop => ({
+  id,
+  title,
+  eventType,
+  startMs: at(2, ...start),
+  endMs: end === null ? null : at(2, ...end),
+  uids,
+  startLabel: `${start[0] % 12 || 12}:${String(start[1]).padStart(2, '0')}`,
+  endLabel: end === null ? null : `${end[0] % 12 || 12}:${String(end[1]).padStart(2, '0')}`,
+});
+const tour = fit('atv', 'ATV tour', [8, 0], [12, 30]);
+const brunch = fit('snooze', 'Snooze', [10, 0], null, ['alex'], 'DINING');
+const gardenStop = fit('garden', 'Desert Botanical Garden', [10, 35], [12, 0]);
+const textsOf = (stop: FitStop, others: FitStop[], now: number | null = null) => checkTimeFit({ stop, others, now }).map((line) => line.text);
+assert.equal(getCountedEndMs(brunch), at(2, 11), 'no end counts an hour');
+assert.equal(getCountedEndMs(fit('run', 'Grocery run', [17, 15], null, ['alex'], 'ERRAND')), at(2, 17, 45), 'an errand counts half an hour');
+assert.deepEqual(textsOf(brunch, [tour]), ['Overlaps ATV tour (8:00 to 12:30)'], 'inside a longer event');
+assert.deepEqual(textsOf(brunch, [gardenStop]), ['Only 35 min at Snooze before Desert Botanical Garden'], 'too little time there');
+assert.deepEqual(textsOf(brunch, [fit('garden', 'Desert Botanical Garden', [11, 0], null)]), [], 'an hour exactly is enough');
+assert.deepEqual(textsOf(brunch, [fit('other', 'Spa', [10, 20], null, ['sam'])]), [], 'someone else’s plan is never compared');
+assert.deepEqual(textsOf(fit('free', 'Lunch', [12, 0], [13, 0]), [tour]), ['Overlaps ATV tour (8:00 to 12:30)'], 'an end inside the other');
+assert.deepEqual(textsOf(fit('late', 'Lunch', [12, 30], [13, 30]), [tour]), [], 'starting as the other ends');
+assert.deepEqual(textsOf(fit('early', 'Coffee', [7, 30], [8, 15]), [tour]), ['Overlaps ATV tour (8:00 to 12:30)'], 'running into the next one');
+assert.deepEqual(textsOf(fit('early', 'Coffee', [7, 30], null), [tour]), ['Only 30 min at Coffee before ATV tour'], 'no end before the next one says the time there');
+assert.deepEqual(textsOf(brunch, [tour, gardenStop], at(2, 10, 30)), [
+  'Overlaps ATV tour (8:00 to 12:30)',
+  'Only 35 min at Snooze before Desert Botanical Garden',
+  'That’s earlier than now',
+], 'several lines, overlap first, past last');
+assert.deepEqual(textsOf(brunch, [], at(2, 9)), [], 'later than now is fine');
+assert.deepEqual(textsOf(fit('same', 'Snack', [8, 0], null), [tour]), ['Overlaps ATV tour (8:00 to 12:30)'], 'the same start overlaps');
 
 console.log('waypointLive: ok');

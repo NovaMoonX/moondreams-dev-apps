@@ -32,6 +32,7 @@ import type {
 } from '@/lib/places/types';
 import { useIsGateOpen } from '@/hooks/useFeatureGates';
 import { useMediaQuery } from '@/hooks/useMediaQuery';
+import { useNow } from '@/hooks/useNow';
 import { store, useAppSelector } from '@/store';
 import { getDayCount, getDayOptions } from '@/utils/dateRangeUtils';
 import { formatTimezoneAbbreviation } from '@/utils/timezoneUtils';
@@ -95,6 +96,8 @@ import {
 } from '@apps/waypoint/utils/tripTime';
 import { join } from '@moondreamsdev/dreamer-ui/utils';
 import WaypointMark from '@apps/waypoint/components/WaypointMark';
+import { WhereItFits } from '@apps/waypoint/components/WhereItFits';
+import { withZone, type FitStop } from '@apps/waypoint/utils/timeFit';
 import { useWaypointOwnEmoji } from '@apps/waypoint/hooks/useWaypointOwnEmoji';
 import { getPillMark, toMark, type MarkRef } from '@apps/waypoint/marks';
 
@@ -353,6 +356,28 @@ function describeNeighbor(trip: TripSpace, dayIndex: number, other: NonNullable<
       ? ` ${formatTimezoneAbbreviation(other.timezone, other.startMs ?? undefined)}`
       : '';
   return `${otherDay}${formatClockTime(other.startTime)}${zone} ${other.title}`;
+}
+
+/** The draft at its chosen time as the fit checks see it; `null` without a day and a clock time, or for free time. */
+function getDraftStop(trip: TripSpace, id: string, draft: EventDraft): FitStop | null {
+  if (draft.dayIndex === null || !draft.time || draft.eventType === 'FREE_TIME') return null;
+  const startMs = toTripMoment(trip, draft.dayIndex, draft.time, draft.timezone);
+  if (startMs === null) return null;
+  const endMs =
+    draft.hasEndTime && draft.endTime
+      ? toTripMoment(trip, draft.endDayIndex ?? draft.dayIndex, draft.endTime, draft.endTimezone ?? draft.timezone)
+      : null;
+  return {
+    id,
+    title: draft.hasTitle && draft.title.trim() ? draft.title.trim() : getDerivedTitle(draft),
+    eventType: draft.eventType,
+    startMs,
+    endMs,
+    uids: draft.attendeeTargetType === 'EVERYONE_INCLUDING_FUTURE' ? Object.keys(trip.members) : draft.assignedMemberIds,
+    startLabel: withZone(trip, formatClockTime(draft.time), draft.timezone, startMs),
+    endLabel:
+      endMs === null ? null : withZone(trip, formatClockTime(draft.endTime), draft.endTimezone ?? draft.timezone, endMs),
+  };
 }
 
 function getDerivedTitle(draft: EventDraft): string {
@@ -687,6 +712,10 @@ function EventFormModal({
     () => getDayNeighbors(trip, events, event?.id, draft.dayIndex, draft.time, draft.timezone),
     [trip, events, event?.id, draft.dayIndex, draft.time, draft.timezone],
   );
+  const now = useNow(60_000);
+  const [initialDraft] = useState(draft);
+  const fitStop = isEasierPlanning ? getDraftStop(trip, event?.id ?? 'new', draft) : null;
+  const wasStop = isEasierPlanning && event ? getDraftStop(trip, event.id, initialDraft) : null;
   const startDayAt = trip.startDate + (draft.dayIndex ?? 0) * 86_400_000;
   const endDayAt = trip.startDate + (draft.endDayIndex ?? draft.dayIndex ?? 0) * 86_400_000;
 
@@ -1406,7 +1435,22 @@ function EventFormModal({
               }
             />
           </div>
-          {dayNeighbors && (
+          {fitStop && draft.dayIndex !== null ? (
+            <WhereItFits
+              trip={trip}
+              events={events}
+              ownId={event?.id ?? null}
+              stop={fitStop}
+              zone={startZone}
+              dayIndex={draft.dayIndex}
+              was={
+                wasStop && initialDraft.dayIndex !== null
+                  ? { startMs: wasStop.startMs, startLabel: wasStop.startLabel, dayIndex: initialDraft.dayIndex }
+                  : null
+              }
+              now={now}
+            />
+          ) : dayNeighbors && (
             <div className='text-muted-foreground space-y-0.5 text-xs'>
               {dayNeighbors.isEmpty ? (
                 <p>Nothing else is planned this day.</p>

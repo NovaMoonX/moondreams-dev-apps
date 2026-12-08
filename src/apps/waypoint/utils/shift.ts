@@ -157,6 +157,10 @@ const zoneParts = (ms: number, zone: string | null) => {
   };
 };
 
+/** Whether two instants fall on the same calendar day in a zone (the device's when `null`). */
+export const isSameDayIn = (first: number, second: number, zone: string | null) =>
+  zoneParts(first, zone).day === zoneParts(second, zone).day;
+
 export interface StartingNow {
   startTime: string;
   minutes: number;
