@@ -163,17 +163,25 @@ const byCard = (patch: {
     waitedOn: d(2026, 12, 8),
   });
 assert.equal(
-  Object.hasOwn(byCard({}), 'venture'),
-  false,
-  'a working link with no statement leaves the card to its typed due day',
+  byCard({})?.venture?.inDays,
+  1,
+  'a working link with no statement warns by its typed due day',
 );
 assert.equal(
-  byCard({ purchases: [credit(20_000, d(2026, 12, 1))] }).venture,
+  byCard({ purchases: [credit(20_000, d(2026, 11, 5))] }).venture?.inDays,
+  1,
+  'a credit that paid last due day leaves this one warning',
+);
+assert.equal(
+  byCard({
+    purchases: [credit(20_000, d(2026, 11, 5)), credit(20_000, d(2026, 12, 1))],
+  }).venture,
   null,
   'a credit on the card since its last due day quiets the typed due day',
 );
 assert.equal(
   byCard({
+    purchases: [credit(20_000, d(2026, 11, 5))],
     started: [
       {
         id: 's',
@@ -230,7 +238,10 @@ const wallet = [
   named('c', null, 3),
   named('d', null, 4),
 ];
-const twoBanks = [named('c', null, 3), { ...named('e', null, 5), issuer: 'Citi' }];
+const twoBanks = [
+  named('c', null, 3),
+  { ...named('e', null, 5), issuer: 'Citi' },
+];
 assert.deepEqual(
   twoBanks.map((entry) => getWalletCardName(entry, twoBanks)),
   ['Card 1', 'Card 2'],
