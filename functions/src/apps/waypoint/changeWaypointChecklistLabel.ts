@@ -65,7 +65,7 @@ export function mayChangeLabels(
 
 const labelMatcher = createOptionMatcher<string>({ foldPlurals: true });
 
-/** The saved label a to-do's typed label shows under, matched exactly as the checklist screen matches it ("gift" shows under "Gifts"). */
+/** The saved label a typed label belongs to, case and plurals folded ("gift" is "Gifts"). */
 export function findSavedLabel(
   label: unknown,
   labels: readonly string[],

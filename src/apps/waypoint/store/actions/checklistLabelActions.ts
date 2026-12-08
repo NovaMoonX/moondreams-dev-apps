@@ -6,7 +6,6 @@ import { functions } from '@/lib/firebase/config';
 export interface ChangeChecklistLabelInput {
   tripId: string;
   from: string;
-  /** `null` removes the label. */
   to: string | null;
 }
 
