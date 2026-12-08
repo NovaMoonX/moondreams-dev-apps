@@ -44,7 +44,10 @@ import { formatMissingMealsNote, getMealPrefill, getMissingMeals, getWatchedMeal
 import SectionDivider from '@/components/SectionDivider';
 import { useIsGateOpen } from '@/hooks/useFeatureGates';
 import QuickAdd from '@apps/waypoint/components/QuickAdd';
+import EmptyDayRow from '@apps/waypoint/components/EmptyDayRow';
+import FillDaySheet from '@apps/waypoint/components/FillDaySheet';
 import FindPlaceSheet from '@apps/waypoint/components/FindPlaceSheet';
+import IdeaToEventModal from '@apps/waypoint/components/IdeaToEventModal';
 import PencilInFlow from '@apps/waypoint/components/PencilInFlow';
 import PencilledStop from '@apps/waypoint/components/PencilledStop';
 import { buildPlaceholderEvent, formatPencilledIn, isStillPencilledIn } from '@apps/waypoint/utils/placeholders';
@@ -75,7 +78,7 @@ import { useTripWeather } from '@apps/waypoint/hooks/useTripWeather';
 import { getErrorMessage } from '@/utils/errorUtils';
 import { getEventSortTime, isEventUntimed, isRelativeTrip } from '@apps/waypoint/utils/tripTime';
 import { EXPENSE_TRACKED_EVENT_TYPES, MAX_DAYS_OUTSIDE_TRIP, MEAL_TYPE_LABELS } from '@apps/waypoint/constants';
-import type { MealType, TimelineEvent, TripSpace } from '@apps/waypoint/types';
+import type { EventType, MealType, TimelineEvent, TripIdea, TripSpace } from '@apps/waypoint/types';
 import {
   getBucketLabel,
   getDayCount,
@@ -110,6 +113,8 @@ import type { Stay } from '@apps/waypoint/types';
 
 const OUTSIDE_TAB = 'outside';
 const EAGER_DAYS = 2;
+const NOT_PLANNING_TYPES: EventType[] = ['TRAVEL', 'ERRAND'];
+const EMPTY_DAY_WEEKDAY = new Intl.DateTimeFormat(undefined, { weekday: 'short', timeZone: 'UTC' });
 const ESTIMATED_CARD_HEIGHT = 210;
 const ESTIMATED_LOGISTICS_HEIGHT = 44;
 const getLiveDayIndex = (todayIndex: number, dayCount: number) =>
@@ -125,6 +130,7 @@ interface TimelineSectionProps {
   onActiveDayTabChange: (value: string) => void;
   /** Copies the timeline as Markdown; phones have it in the page header instead. */
   onCopyTimeline: () => void;
+  onOpenIdeas: () => void;
 }
 
 export function TimelineSection({
@@ -134,6 +140,7 @@ export function TimelineSection({
   activeDayTab,
   onActiveDayTabChange,
   onCopyTimeline,
+  onOpenIdeas,
 }: TimelineSectionProps) {
   const dispatch = useAppDispatch();
   const store = useStore<RootState>();
@@ -243,6 +250,9 @@ export function TimelineSection({
     void run();
   };
   const [isPencilOpen, setIsPencilOpen] = useState(false);
+  const [pencilDay, setPencilDay] = useState<number | null>(null);
+  const [fillDay, setFillDay] = useState<number | null>(null);
+  const [addingIdea, setAddingIdea] = useState<{ idea: TripIdea; dayIndex: number } | null>(null);
   const [findingId, setFindingId] = useState<string | null>(null);
   const findingEvent = findingId === null ? null : (events.find((event) => event.id === findingId) ?? null);
 
@@ -592,7 +602,31 @@ export function TimelineSection({
   const getDayMissingMeals = (day: number) =>
     !canAddEvents || day < weather.todayIndex || day >= dayCount ? [] : getMissingMeals(events, day, getWatchedMeals(trip));
 
+  const isEmptyDay = (day: number) =>
+    isEasierPlanning &&
+    needle === '' &&
+    day >= Math.max(0, weather.todayIndex) &&
+    day < dayCount &&
+    !events.some((event) => event.dayIndex === day && !event.isArchived && !NOT_PLANNING_TYPES.includes(event.eventType));
+
+  const renderEmptyDay = (day: number, lastDay = day) => {
+    const weekday = (index: number) => EMPTY_DAY_WEEKDAY.format(new Date(trip.startDate + index * 86_400_000));
+    const title =
+      lastDay === day
+        ? `Nothing on ${weekday(day)} yet`
+        : `${weekday(day)} ${lastDay === day + 1 ? 'and' : 'to'} ${weekday(lastDay)}: nothing yet`;
+    return (
+      <EmptyDayRow
+        key={`empty-${day}`}
+        title={title}
+        hasQuickAdd={canPencilIn}
+        onOpen={canAddEvents ? () => setFillDay(day) : undefined}
+      />
+    );
+  };
+
   const renderMissingMeals = (day: number) => {
+    if (isEmptyDay(day)) return null;
     const missing = getDayMissingMeals(day);
     if (missing.length === 0) return null;
     return (
@@ -665,7 +699,10 @@ export function TimelineSection({
     });
 
     const hasLogistics = scope === 'all' ? logisticsByDay.size > 0 : typeof scope === 'number' && logisticsByDay.has(scope);
-    if (visibleEvents.length === 0 && !hasLogistics && (scope !== 'all' || !weather.hasWeather || needle !== '')) {
+    if (typeof scope === 'number' && visibleEvents.length === 0 && !hasLogistics && isEmptyDay(scope)) {
+      return <div className='py-2'>{renderEmptyDay(scope)}</div>;
+    }
+    if (visibleEvents.length === 0 && !hasLogistics && (scope !== 'all' || !weather.hasWeather || needle !== '') && !(scope === 'all' && dayIndexes.some(isEmptyDay))) {
       return (
         <div className='space-y-2 py-6'>
           <p className='text-muted-foreground text-sm'>
@@ -704,6 +741,7 @@ export function TimelineSection({
         <div className='space-y-3'>
           {renderMissingMeals(scope)}
           {renderEventItems(visibleEvents, scope)}
+          {isEmptyDay(scope) && renderEmptyDay(scope)}
         </div>
       );
     }
@@ -715,18 +753,32 @@ export function TimelineSection({
       MAX_DAYS_OUTSIDE_TRIP,
     );
     const weatherOnlyDays = dayIndexes
-      .filter((day) => ((needle === '' && (weather.getDay(day) || getDayMissingMeals(day).length > 0)) || logisticsByDay.has(day)) && !eventDays.some(({ bucket }) => bucket === day))
+      .filter((day) => ((needle === '' && (weather.getDay(day) || getDayMissingMeals(day).length > 0 || isEmptyDay(day))) || logisticsByDay.has(day)) && !eventDays.some(({ bucket }) => bucket === day))
       .map((day) => ({ bucket: day as IndexBucket, items: [] as TimelineEvent[] }));
     const getBucketOrder = (bucket: IndexBucket) =>
       typeof bucket === 'number' ? bucket : bucket === 'outside' ? dayCount + MAX_DAYS_OUTSIDE_TRIP : dayCount + MAX_DAYS_OUTSIDE_TRIP + 1;
-    const days = [...eventDays, ...weatherOnlyDays].sort(
-      (first, second) => getBucketOrder(first.bucket) - getBucketOrder(second.bucket),
-    );
+    const isFoldable = (bucket: IndexBucket, items: TimelineEvent[]) =>
+      typeof bucket === 'number' && items.length === 0 && isEmptyDay(bucket) && !logisticsByDay.has(bucket) && !weather.getDay(bucket);
+    const days = [...eventDays, ...weatherOnlyDays]
+      .sort((first, second) => getBucketOrder(first.bucket) - getBucketOrder(second.bucket))
+      .reduce<{ bucket: IndexBucket; items: TimelineEvent[]; lastDay: number | null }[]>((runs, day) => {
+        const previous = runs[runs.length - 1];
+        const canJoin =
+          previous !== undefined &&
+          previous.lastDay !== null &&
+          typeof day.bucket === 'number' &&
+          day.bucket === previous.lastDay + 1 &&
+          isFoldable(day.bucket, day.items);
+        if (canJoin) {
+          return [...runs.slice(0, -1), { ...previous, lastDay: day.bucket as number }];
+        }
+        return [...runs, { ...day, lastDay: isFoldable(day.bucket, day.items) ? (day.bucket as number) : null }];
+      }, []);
 
     return (
       <div>
         {days.map(
-          ({ bucket, items }, dayPosition) => (
+          ({ bucket, items, lastDay }, dayPosition) => (
             <div
               key={bucket}
               data-day-section=''
@@ -735,7 +787,11 @@ export function TimelineSection({
             >
               <DayHeader
                 isSticky={isPhone}
-                label={getBucketLabel(bucket, trip.startDate, dayCount)}
+                label={
+                  lastDay !== null && lastDay !== bucket
+                    ? `${getDayDateLabel(trip.startDate, bucket as number)} to ${getDayDateLabel(trip.startDate, lastDay)}`
+                    : getBucketLabel(bucket, trip.startDate, dayCount)
+                }
                 trailing={
                   bucket === todayDayIndex && canReplan ? (
                     <div className='flex min-w-0 items-center gap-2'>
@@ -755,6 +811,7 @@ export function TimelineSection({
                 <LazyMount eager={dayPosition < EAGER_DAYS} estimatedHeight={getItemHeight(items) + getLogisticsHeight(bucket)}>
                   {renderEventItems(items, typeof bucket === 'number' ? bucket : undefined)}
                 </LazyMount>
+                {typeof bucket === 'number' && isEmptyDay(bucket) && renderEmptyDay(bucket, lastDay ?? bucket)}
               </div>
             </div>
           ),
@@ -889,7 +946,10 @@ export function TimelineSection({
             icon={<CircleDashed className='size-4' aria-hidden='true' />}
             label='Pencil something in'
             subtitle='A time now, the place later'
-            onClick={() => setIsPencilOpen(true)}
+            onClick={() => {
+              setPencilDay(null);
+              setIsPencilOpen(true);
+            }}
           />
         )}
         {canEdit && !trip.city && getWeatherDayIndexes(trip, weather.todayIndex, events).some((day) => day >= 0 && day < dayCount && !weather.getDay(day)) && (
@@ -979,8 +1039,40 @@ export function TimelineSection({
           currentUserId={currentUserId}
           dayCount={dayCount}
           firstDayIndex={getLiveDayIndex(weather.todayIndex, dayCount) ?? 0}
-          defaultDayIndex={Math.max(selectedDayIndex ?? 0, getLiveDayIndex(weather.todayIndex, dayCount) ?? 0)}
+          defaultDayIndex={pencilDay ?? Math.max(selectedDayIndex ?? 0, getLiveDayIndex(weather.todayIndex, dayCount) ?? 0)}
           canAddForEveryone={canAddEvents}
+        />
+      )}
+      {isEasierPlanning && canAddEvents && (
+        <FillDaySheet
+          key={`fill-${fillDay ?? 'none'}`}
+          trip={trip}
+          dayIndex={fillDay}
+          currentUserId={currentUserId}
+          canPencilIn={canPencilIn}
+          onClose={() => setFillDay(null)}
+          onPencilIn={(day) => {
+            setFillDay(null);
+            setPencilDay(day);
+            setIsPencilOpen(true);
+          }}
+          onAddIdea={(idea, day) => {
+            setFillDay(null);
+            setAddingIdea({ idea, dayIndex: day });
+          }}
+          onSeeIdeas={() => {
+            setFillDay(null);
+            onOpenIdeas();
+          }}
+        />
+      )}
+      {addingIdea !== null && (
+        <IdeaToEventModal
+          trip={trip}
+          idea={addingIdea.idea}
+          dayIndex={addingIdea.dayIndex}
+          currentUserId={currentUserId}
+          onClose={() => setAddingIdea(null)}
         />
       )}
       {isEasierPlanning && (
