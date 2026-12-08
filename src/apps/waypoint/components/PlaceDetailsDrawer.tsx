@@ -19,6 +19,8 @@ interface PlaceDetailsDrawerProps {
   location: Pick<TimelineEvent, 'locationName' | 'address' | 'latitude' | 'longitude'>;
   linkUrl: string | null;
   onEdit: (() => void) | null;
+  /** "I'm in" or "I'm out", beside the main action. */
+  join?: { label: string; onClick: () => void } | null;
   archiveLabel?: string | null;
   onArchive?: (() => void) | null;
   stackLabel?: string | null;
@@ -37,6 +39,7 @@ export function PlaceDetailsDrawer({
   location,
   linkUrl,
   onEdit,
+  join = null,
   archiveLabel,
   onArchive,
   stackLabel,
@@ -55,11 +58,16 @@ export function PlaceDetailsDrawer({
   const primaryLabel = canNavigate ? 'Navigate' : linkUrl ? 'Visit site' : onEdit ? 'Modify' : null;
 
   const getFooter = () => {
-    if (primaryLabel === null) {
+    if (primaryLabel === null && join === null) {
       return undefined;
     }
     return (
       <div className='flex items-center gap-2'>
+        {primaryLabel === null && join && (
+          <Button type='button' size='lg' variant='secondary' className='flex-1' onClick={join.onClick}>
+            {join.label}
+          </Button>
+        )}
         {primaryLabel === 'Navigate' && (
           <Button type='button' size='lg' className='flex-1' onClick={() => openMapNavigation(location)}>
             Navigate
@@ -73,6 +81,11 @@ export function PlaceDetailsDrawer({
         {primaryLabel === 'Modify' && onEdit && (
           <Button type='button' size='lg' className='flex-1' onClick={() => onEdit()}>
             Modify
+          </Button>
+        )}
+        {primaryLabel !== null && join && (
+          <Button type='button' size='lg' variant='secondary' onClick={join.onClick}>
+            {join.label}
           </Button>
         )}
         {primaryLabel !== 'Modify' && onEdit && (

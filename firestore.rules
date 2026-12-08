@@ -1066,7 +1066,8 @@ service cloud.firestore {
         let stamp = request.resource.data.get('lastJoin', null);
         let previous = resource.data.get('lastJoin', null);
         return request.auth.uid in request.resource.data.assignedMemberIds
-          ? stamp is map && stamp.keys().hasOnly(['uid', 'at']) && stamp.uid == request.auth.uid && stamp.at is int
+          ? stamp is map && stamp.keys().hasOnly(['uid', 'at']) && stamp.uid == request.auth.uid
+            && stamp.at is int && stamp.at <= request.time.toMillis() + 300000
           : stamp == previous || (stamp == null && previous != null && previous.uid == request.auth.uid);
       }
 
