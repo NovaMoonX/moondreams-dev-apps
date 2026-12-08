@@ -76,13 +76,13 @@ export function layoutRoutes(
 
 const PADDING = 150;
 
-/** The map's height in pixels: a taller chain grows it on a phone, and a wider step grows it across. */
+/** The map's height in pixels: a taller chain grows it on a phone, a wider step grows it across, and a single row across stays short. */
 export const getRouteMapHeight = (
   layout: Pick<RouteLayout, 'layerCount' | 'widest'>,
   isHorizontal: boolean,
 ) =>
   Math.max(
-    240,
+    isHorizontal ? 170 : 240,
     PADDING +
       (isHorizontal
         ? (layout.widest - 1) * ACROSS_GAP

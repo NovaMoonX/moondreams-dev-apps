@@ -1606,16 +1606,9 @@ export const ACCOUNT_MOVE_WORDS = {
   staysHeading: (account: string) => `Stays in ${account}`,
   staysSetAside: 'Set aside',
   staysFree: 'Free to Spend',
-  lookupRow: (
-    code: string,
-    day: string,
-    amount: string,
-    from: string | null,
-    to: string,
-  ) =>
-    from === null
-      ? `${code} · Payday ${day} · ${amount} to ${to}`
-      : `${code} · Payday ${day} · ${amount} from ${from} to ${to}`,
+  lookupTitle: (code: string, day: string) => `${code} · Payday ${day}`,
+  lookupDetail: (amount: string, from: string | null, to: string) =>
+    from === null ? `${amount} to ${to}` : `${amount} from ${from} to ${to}`,
   lookupNone: (code: string) =>
     `No payday in the last six months used ${code}. Older paydays are in Days.`,
   warnTitle: 'Money to move',
@@ -4977,7 +4970,7 @@ export const ACCOUNT_WORDS = {
     name === null ? 'Main account' : `Main account · ${name}`,
   mainRowSub:
     'Where your pay comes in. Anything not given its own account is counted here.',
-  mainChip: 'Main account',
+  mainChip: 'Main',
   mainTitle: 'Which account does your pay come in to?',
   mainLabel: 'Main account',
   mainNone: 'Let Runway work it out',
@@ -5178,6 +5171,7 @@ export const ROUTE_WORDS = {
   doorRow: 'How you move money',
   doorRowSub: 'Routes between your accounts',
   doorNotSet: 'Not set yet',
+  doorSheetSub: 'Change how money moves between accounts',
   doorComesIn: (from: string) => `Money comes in from ${from}`,
   doorGoesOn: (to: string) => `Money goes on to ${to}`,
   mapLabel: 'Map of how money moves between your accounts',

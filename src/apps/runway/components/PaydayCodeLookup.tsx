@@ -1,7 +1,8 @@
+import { ArrowLeftRight } from 'lucide-react';
+
 import { useAppSelector } from '@/store';
 import { formatDateOrdinalUTC } from '@/utils/formatUtils';
 import { formatCents } from '@/utils/moneyUtils';
-import { MaskedText } from '@apps/runway/components/MaskedText';
 import ItemRow from '@apps/runway/components/ItemRow';
 import { ACCOUNT_MOVE_WORDS } from '@apps/runway/constants';
 import { todayAsUtcDate } from '@apps/runway/engine/dates';
@@ -44,18 +45,27 @@ function PaydayCodeLookup({ query }: PaydayCodeLookupProps) {
   return (
     <ul className='border-border divide-border bg-card divide-y rounded-2xl border'>
       {hits.map((hit) => {
-        const text = ACCOUNT_MOVE_WORDS.lookupRow(
+        const title = ACCOUNT_MOVE_WORDS.lookupTitle(
           hit.code,
           `${weekdayFormatter.format(hit.dayOn)}, ${formatDateOrdinalUTC(hit.dayOn)}`,
-          formatCents(hit.cents),
-          hit.fromName,
-          hit.toName,
         );
         return (
           <ItemRow
             key={`${hit.dayKey}:${hit.code}`}
-            name={text}
-            nameNode={<MaskedText>{text}</MaskedText>}
+            name={title}
+            leading={
+              <span
+                className='border-border bg-accent text-foreground grid size-10 shrink-0 place-items-center rounded-xl border'
+                aria-hidden='true'
+              >
+                <ArrowLeftRight className='h-5 w-5' />
+              </span>
+            }
+            detail={ACCOUNT_MOVE_WORDS.lookupDetail(
+              formatCents(hit.cents),
+              hit.fromName,
+              hit.toName,
+            )}
             ariaLabel={hit.code}
             onOpen={() => openDay(hit.dayKey)}
           />

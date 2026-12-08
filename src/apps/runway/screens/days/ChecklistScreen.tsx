@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 
-import { ArrowLeftRight } from 'lucide-react';
+import { ArrowLeftRight, Wallet } from 'lucide-react';
 
 import AppCheckbox from '@/components/AppCheckbox';
 import { useToast } from '@moondreamsdev/dreamer-ui/hooks';
@@ -776,6 +776,19 @@ function ChecklistScreen({ day, lines }: ChecklistScreenProps) {
                       item.itemId === null
                         ? ACCOUNT_MOVE_WORDS.staysFree
                         : item.name
+                    }
+                    emoji={
+                      item.itemId === null ? null : emojiOf(null, item.itemId)
+                    }
+                    leading={
+                      item.itemId === null ? (
+                        <span
+                          className='border-border bg-accent text-foreground grid size-10 shrink-0 place-items-center rounded-xl border'
+                          aria-hidden='true'
+                        >
+                          <Wallet className='h-5 w-5' />
+                        </span>
+                      ) : undefined
                     }
                     detail={
                       item.itemId === null

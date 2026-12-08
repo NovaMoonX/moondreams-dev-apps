@@ -94,6 +94,9 @@ import { useRunwayUrlState } from '@apps/runway/useRunwayUrlState';
 
 const MAX_HOLD_LINES = 4;
 
+const formatSigned = (cents: number) =>
+  cents < 0 ? `−${formatCents(-cents)}` : formatCents(cents);
+
 interface AccountSheetProps {
   account: OpenAccount;
   /** Opens on the balance question instead of the menu. */
@@ -652,7 +655,7 @@ function AccountSheet({
                   )}
                 </span>
                 <span className='shrink-0 tabular-nums'>
-                  <SensitiveValue>{formatCents(line.cents)}</SensitiveValue>
+                  <SensitiveValue>{formatSigned(line.cents)}</SensitiveValue>
                 </span>
               </li>
             ))}
@@ -673,7 +676,7 @@ function AccountSheet({
                 <span>{ACCOUNT_WORDS.freeToSpendLine}</span>
                 <span className='shrink-0 tabular-nums'>
                   <SensitiveValue>
-                    {formatCents(breakdown.freeToSpendCents)}
+                    {formatSigned(breakdown.freeToSpendCents)}
                   </SensitiveValue>
                 </span>
               </li>
@@ -760,6 +763,7 @@ function AccountSheet({
               hasChevron
               icon={<ArrowLeftRight />}
               label={routeDoor}
+              subtitle={ROUTE_WORDS.doorSheetSub}
               onClick={openRoutes}
             />
           )}

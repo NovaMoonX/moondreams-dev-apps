@@ -53,6 +53,7 @@ import PaydayCodeLookup from '@apps/runway/components/PaydayCodeLookup';
 import { todayAsUtcDate } from '@apps/runway/engine/dates';
 import { isTrackingLevel } from '@apps/runway/engine/level';
 import { isRefundLike } from '@apps/runway/engine/matching';
+import { findCodesIn } from '@apps/runway/engine/transferCodes';
 import { getSpendRange } from '@apps/runway/utils/spendPeriod';
 import { useNow } from '@/hooks/useNow';
 import {
@@ -805,7 +806,10 @@ function SpendScreen() {
             </ul>
           </div>
         )}
-        {matches.length === 0 && showOnItsWay ? null : matches.length === 0 ? (
+        {matches.length === 0 &&
+        (showOnItsWay ||
+          (hasBar && findCodesIn(query).length > 0)) ? null : matches.length ===
+          0 ? (
           <p className='text-muted-foreground text-sm'>
             {ofKind.length === 0 && kindId === null
               ? SPEND_PERIOD_WORDS.emptyPeriod
