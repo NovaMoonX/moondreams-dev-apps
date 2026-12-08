@@ -9,9 +9,14 @@ import SearchInput from '@/components/SearchInput';
 import { useUserInfo } from '@/hooks/useUserInfo';
 import UserAvatar from '@/ui/UserAvatar';
 import RemindButton from '@apps/waypoint/components/RemindButton';
+import { useRemind } from '@apps/waypoint/hooks/useRemind';
 import type { WaitingPerson } from '@apps/waypoint/store/waitingOnSelectors';
 import type { TripSpace } from '@apps/waypoint/types';
 import { getDueInfo } from '@apps/waypoint/utils/checklistDue';
+import {
+  getMemberFirstName,
+  getMemberName,
+} from '@apps/waypoint/utils/memberNames';
 
 const LEG_LABELS = { THERE: 'Way there', HOME: 'Way home' } as const;
 
@@ -40,13 +45,14 @@ function WaitingOnSheet({
   const [openUid, setOpenUid] = useState<string | null>(null);
   const [search, setSearch] = useState('');
   const info = useUserInfo(people.map((person) => person.uid))?.map ?? {};
-  const nameOf = (uid: string) => {
-    const name = info[uid]?.displayName?.trim() ?? '';
-    return name === '' || name.includes('@') ? 'Trip member' : name;
-  };
+  const nameOf = (uid: string) => getMemberName(info[uid]?.displayName);
   const firstNameOf = (uid: string) =>
-    nameOf(uid) === 'Trip member' ? 'Trip member' : nameOf(uid).split(/\s+/)[0];
-  const person = people.find((entry) => entry.uid === openUid) ?? null;
+    getMemberFirstName(info[uid]?.displayName);
+  const { isReminded } = useRemind(trip, currentUserId, isOpen);
+  const isSolo = people.length === 1;
+  const person = isSolo
+    ? people[0]
+    : (people.find((entry) => entry.uid === openUid) ?? null);
 
   const typed = search.trim().toLowerCase();
   const shown =
@@ -62,11 +68,14 @@ function WaitingOnSheet({
     onClose();
   };
 
-  const getSummary = ({ legs, todos }: WaitingPerson) =>
+  const getSummary = ({ uid, legs, todos }: WaitingPerson) =>
     [
-      ...legs.map((leg) => LEG_LABELS[leg]),
-      ...(todos.length === 0 ? [] : [plural(todos.length, 'to-do')]),
-    ].join(', ');
+      [
+        ...legs.map((leg) => LEG_LABELS[leg]),
+        ...(todos.length === 0 ? [] : [plural(todos.length, 'to-do')]),
+      ].join(', '),
+      ...(isReminded(uid) ? ['Reminded today'] : []),
+    ].join(' · ');
 
   return (
     <DetailSheet
@@ -76,27 +85,33 @@ function WaitingOnSheet({
       viewKey={person ? `person-${person.uid}` : 'list'}
       footer={
         person && (
-          <RemindButton
-            trip={trip}
-            currentUserId={currentUserId}
-            targetUid={person.uid}
-            firstName={firstNameOf(person.uid)}
-            from='PEOPLE'
-            isPrimary
-          />
+          <div className='flex flex-col gap-2'>
+            <RemindButton
+              trip={trip}
+              currentUserId={currentUserId}
+              targetUid={person.uid}
+              firstName={firstNameOf(person.uid)}
+              from='PEOPLE'
+              isPrimary
+            />
+          </div>
         )
       }
     >
       {person ? (
         <div className='space-y-3'>
-          <div>
-            <BackLink label='Waiting on' onBack={() => setOpenUid(null)} />
-          </div>
+          {!isSolo && (
+            <div>
+              <BackLink label='Waiting on' onBack={() => setOpenUid(null)} />
+            </div>
+          )}
           <ul className='divide-border divide-y'>
             {person.legs.map((leg) => (
               <li key={leg} className='flex min-h-14 flex-col justify-center'>
                 <span className='text-sm font-medium'>{LEG_LABELS[leg]}</span>
-                <span className='text-muted-foreground text-xs'>Not added yet</span>
+                <span className='text-muted-foreground text-xs'>
+                  Not added yet
+                </span>
               </li>
             ))}
             {person.todos.map((todo) => (
@@ -118,7 +133,8 @@ function WaitingOnSheet({
       ) : (
         <div className='space-y-3'>
           <p className='text-muted-foreground text-sm'>
-            Things left that are due within a week
+            Things left that are due within a week. Money owed to you is under
+            Money.
           </p>
           {people.length >= SEARCH_FROM && (
             <SearchInput
@@ -158,9 +174,6 @@ function WaitingOnSheet({
               </li>
             ))}
           </ul>
-          <p className='text-muted-foreground text-xs'>
-            Money owed to you is under Money.
-          </p>
         </div>
       )}
     </DetailSheet>

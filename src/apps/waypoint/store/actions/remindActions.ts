@@ -13,7 +13,7 @@ export interface RemindInput {
 }
 
 /** `ALREADY` is a reminder sent earlier today by this person. */
-export type RemindOutcome = 'SENT' | 'HELD' | 'ALREADY';
+export type RemindOutcome = 'SENT' | 'ALREADY';
 
 // The function's own sentences are written for people; anything else reaches the client as "internal".
 const READABLE_CODES = [
@@ -26,7 +26,7 @@ const READABLE_CODES = [
 
 export async function remindMember(input: RemindInput): Promise<RemindOutcome> {
   try {
-    const remind = httpsCallable<RemindInput, { status: 'SENT' | 'HELD' }>(
+    const remind = httpsCallable<RemindInput, { status: 'SENT' }>(
       functions,
       'remindWaypointMember',
     );

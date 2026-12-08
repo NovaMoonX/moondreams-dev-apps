@@ -106,10 +106,7 @@ const readTripMoney = async (
   );
 };
 
-/**
- * Sends one push to a trip member naming what is waiting on them, from an Admin anywhere, from the person they owe in Dues, or from
- * the creator of a to-do that is due. What is waiting is read here, never taken from the app. One per sender, person and day.
- */
+/** One push to a trip member naming what is waiting on them; once per sender, person and trip day. */
 export const remindWaypointMember = onCall(
   {
     region: 'us-central1',
@@ -272,16 +269,19 @@ export const remindWaypointMember = onCall(
         zone,
         now,
       });
-      if (result.devices === 0 && result.quiet === 0 && result.capped === 0) {
+      if (result.devices === 0) {
         await logRef.delete();
+        const who = targetName === 'them' ? 'They' : targetName;
         throw new HttpsError(
           'failed-precondition',
-          `${targetName === 'them' ? 'They don' : `${targetName} doesn`}'t get Waypoint notifications yet, so nothing was sent.`,
+          result.quiet > 0
+            ? `It's quiet hours on this trip, so nothing was sent to ${targetName}. Try again after 8 AM trip time.`
+            : result.capped > 0
+              ? `${who} ${who === 'They' ? 'have' : 'has'} had enough Waypoint notifications today, so nothing was sent. Try again tomorrow.`
+              : `${who} ${who === 'They' ? "don't" : "doesn't"} get Waypoint notifications yet, so nothing was sent.`,
         );
       }
-      return {
-        status: result.devices > 0 ? ('SENT' as const) : ('HELD' as const),
-      };
+      return { status: 'SENT' as const };
     } catch (error) {
       if (error instanceof HttpsError) {
         throw error;

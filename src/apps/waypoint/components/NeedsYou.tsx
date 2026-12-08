@@ -56,6 +56,7 @@ import {
   canEditExistingItem,
   hasTripRole,
 } from '@apps/waypoint/utils/roleGuards';
+import { getMemberFirstName } from '@apps/waypoint/utils/memberNames';
 
 const FOR_YOU_SHOWN = 4;
 const PAY_SHOWN = 3;
@@ -185,10 +186,8 @@ function NeedsYou({
 
   const nameOf = (uid: string) =>
     memberMap[uid]?.displayName?.trim() || 'Trip member';
-  const firstNameOf = (uid: string, fallback = 'Trip member') => {
-    const name = memberMap[uid]?.displayName?.trim() ?? '';
-    return name === '' || name.includes('@') ? fallback : name.split(/\s+/)[0];
-  };
+  const firstNameOf = (uid: string, fallback?: string) =>
+    getMemberFirstName(memberMap[uid]?.displayName, fallback);
   const canEditExisting = canEditExistingItem(trip, currentUserId);
   const mayToggle = ({ item, isPrivate }: ToDoRow) =>
     isPrivate || canEditExisting || item.assignedToUids.includes(currentUserId);
@@ -254,9 +253,7 @@ function NeedsYou({
             {' · '}
             <span
               className={join(
-                row.eventTitle === null &&
-                  due?.isOverdue &&
-                  'dark:text-warning text-amber-800',
+                row.eventTitle === null && due?.isOverdue && 'dark:text-warning text-amber-800',
               )}
             >
               {when}
@@ -417,11 +414,14 @@ function NeedsYou({
   ];
   const morePay = data.pay.length - shownPay.length;
 
+  const isLongTrip = trip.endDate - trip.startDate >= 7 * 86_400_000;
   const weekdayOf = (dayIndex: number) =>
-    new Intl.DateTimeFormat(undefined, {
-      weekday: 'short',
-      timeZone: 'UTC',
-    }).format(trip.startDate + dayIndex * 86_400_000);
+    new Intl.DateTimeFormat(
+      undefined,
+      isLongTrip
+        ? { month: 'short', day: 'numeric', timeZone: 'UTC' }
+        : { weekday: 'short', timeZone: 'UTC' },
+    ).format(trip.startDate + dayIndex * 86_400_000);
   const requestNames = (waiting?.requestUids ?? []).map((uid) =>
     firstNameOf(uid, 'Someone'),
   );

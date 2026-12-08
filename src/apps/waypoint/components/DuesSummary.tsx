@@ -37,7 +37,7 @@ interface DuesSummaryProps {
   /** Takes an early payment off its expense: its author always can, and so can an editor. */
   canRemoveEarly: (fromUid: string) => boolean;
   onRemoveEarly: (expenseId: string, fromUid: string) => void;
-  /** A quiet "Remind" for a person who owes the viewer, drawn in that pair's sheet; left out where reminders are off. */
+  /** Drawn in a pair's sheet when that person owes the viewer; left out where reminders are off. */
   renderRemind?: (debtorUid: string) => ReactNode;
 }
 
@@ -562,7 +562,12 @@ function DuesSummary({
         isOpen={selectedSettlement !== undefined}
         onClose={() => setSelectedPairKey(null)}
         title='Dues'
-        footer={remindUid !== null && renderRemind?.(remindUid)}
+        footer={
+          remindUid !== null &&
+          renderRemind && (
+            <div className='flex flex-col gap-2'>{renderRemind(remindUid)}</div>
+          )
+        }
       >
         {selectedSettlement && renderBreakdown(selectedSettlement)}
       </DetailSheet>

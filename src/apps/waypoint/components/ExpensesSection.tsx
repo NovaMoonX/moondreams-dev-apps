@@ -128,6 +128,7 @@ import {
 } from '@apps/waypoint/utils/splitCalculators';
 import { formatPersonalRange, readPersonalAmount } from '@apps/waypoint/utils/personalAmount';
 import WaypointMark from '@apps/waypoint/components/WaypointMark';
+import { getMemberFirstName } from '@apps/waypoint/utils/memberNames';
 
 interface ExpensesSectionProps {
   trip: TripSpace;
@@ -1596,12 +1597,9 @@ function ExpensesSection({ trip, currentUserId }: ExpensesSectionProps) {
                         trip={trip}
                         currentUserId={currentUserId}
                         targetUid={debtorUid}
-                        firstName={
-                          memberInfo?.map[debtorUid]?.displayName?.trim() &&
-                          !memberLabel(debtorUid).includes('@')
-                            ? memberLabel(debtorUid).trim().split(/\s+/)[0]
-                            : 'Trip member'
-                        }
+                        firstName={getMemberFirstName(
+                          memberInfo?.map[debtorUid]?.displayName,
+                        )}
                         from='DUES'
                       />
                     )

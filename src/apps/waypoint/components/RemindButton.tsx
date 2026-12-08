@@ -1,4 +1,7 @@
 import { Button } from '@moondreamsdev/dreamer-ui/components';
+import { Bell, Check } from 'lucide-react';
+
+import { join } from '@moondreamsdev/dreamer-ui/utils';
 
 import { useRemind } from '@apps/waypoint/hooks/useRemind';
 import type { RemindFrom } from '@apps/waypoint/store/actions/remindActions';
@@ -14,7 +17,6 @@ interface RemindButtonProps {
   isPrimary?: boolean;
 }
 
-/** "Remind Jordan", which reads "Reminded today" once the viewer has sent one to that person today, from any place. */
 function RemindButton({
   trip,
   currentUserId,
@@ -26,21 +28,32 @@ function RemindButton({
 }: RemindButtonProps) {
   const { isReminded, busyUid, remind } = useRemind(trip, currentUserId, true);
   const isDone = isReminded(targetUid);
+  const isSending = busyUid === targetUid;
+  const Icon = isDone ? Check : Bell;
 
   return (
     <Button
       type='button'
       size='lg'
-      variant={isPrimary && !isDone ? 'primary' : 'tertiary'}
-      className='w-full'
-      aria-disabled={isDone || busyUid === targetUid}
+      variant={isDone ? 'tertiary' : isPrimary ? 'primary' : 'outline'}
+      className={join(
+        'w-full gap-2',
+        isDone && 'text-muted-foreground hover:text-muted-foreground',
+      )}
+      aria-disabled={isDone || isSending}
+      aria-busy={isSending}
       onClick={() => {
         if (!isDone && busyUid === null) {
           void remind(targetUid, firstName, from, itemId);
         }
       }}
     >
-      {isDone ? 'Reminded today' : `Remind ${firstName}`}
+      <Icon className='h-4 w-4' aria-hidden='true' />
+      {isDone
+        ? `Reminded ${firstName} today`
+        : isSending
+          ? 'Sending…'
+          : `Remind ${firstName}`}
     </Button>
   );
 }

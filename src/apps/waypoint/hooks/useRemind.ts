@@ -11,13 +11,13 @@ import {
   type RemindFrom,
 } from '@apps/waypoint/store/actions/remindActions';
 
-/** The trip's own calendar day ("YYYY-MM-DD"), the one the server counts a reminder against. */
 const getTripDay = (now: number, timeZone: string | null) => {
   const read = (zone: string) =>
     new Intl.DateTimeFormat('en-CA', { timeZone: zone }).format(now);
   try {
     return read(timeZone ?? 'UTC');
   } catch {
+    // The server counts in UTC for a zone it can't read, so the day still matches.
     return read('UTC');
   }
 };
@@ -27,7 +27,7 @@ interface Reminded {
   uids: string[];
 }
 
-/** Who the viewer has already reminded today, from the log while `isEnabled` (a sheet is open) and from this session's own sends, so a button never flips back. */
+/** Who the viewer has reminded today on this trip, and a `remind` that sends one. */
 export function useRemind(
   trip: { id: string; timezone: string | null },
   currentUserId: string,
@@ -87,13 +87,7 @@ export function useRemind(
       addToast(
         outcome === 'ALREADY'
           ? { title: `You already reminded ${firstName} today`, type: 'info' }
-          : outcome === 'HELD'
-            ? {
-                title: `Reminded ${firstName}`,
-                description: 'It may not buzz right away.',
-                type: 'success',
-              }
-            : { title: `Reminded ${firstName}`, type: 'success' },
+          : { title: `Reminded ${firstName}`, type: 'success' },
       );
     } catch (error) {
       addToast({

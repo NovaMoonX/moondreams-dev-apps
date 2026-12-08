@@ -1,7 +1,7 @@
 import { createSelector } from '@reduxjs/toolkit';
 
 import type { RootState } from '@/store';
-import { getDayCount, getLocalDayIndex } from '@/utils/dateRangeUtils';
+import { getDayCount } from '@/utils/dateRangeUtils';
 import { selectTripById } from '@apps/waypoint/store/selectors';
 import type {
   ChecklistItem,
@@ -10,11 +10,11 @@ import type {
 } from '@apps/waypoint/types';
 import { getEventAttendeeIds } from '@apps/waypoint/utils/attendeeCalculators';
 import { canCreateItem, isTripAdmin } from '@apps/waypoint/utils/roleGuards';
-import { isRelativeTrip } from '@apps/waypoint/utils/tripTime';
+import { isRelativeTrip, toTripDayTime } from '@apps/waypoint/utils/tripTime';
 
 const NONE: never[] = [];
 
-/** A to-do counts as waiting once it is overdue or due within this many days (the server uses the same). */
+/** A to-do counts as waiting once it is overdue or due within this many days on both the app and the server. */
 export const WAITING_WINDOW_DAYS = 7;
 
 export type MissingLeg = 'THERE' | 'HOME';
@@ -32,14 +32,14 @@ export interface WaitingOn {
   people: WaitingPerson[];
 }
 
-/** One member's missing way there and way home, as `useTravelAsk` asks the member themselves. */
+/** One member's missing way there and way home, read exactly as the member is asked for them. */
 function getMissingLegs(
   trip: TripSpace,
   events: TimelineEvent[],
   uid: string,
   now: number,
 ): MissingLeg[] {
-  const today = getLocalDayIndex(trip.startDate, now);
+  const today = toTripDayTime(trip, now).dayIndex;
   const dayCount = getDayCount(trip.startDate, trip.endDate);
   if (
     !isRelativeTrip(trip) ||
@@ -98,7 +98,7 @@ export const selectWaitingOn = createSelector(
     if (!trip || !isTripAdmin(trip, uid)) {
       return null;
     }
-    const today = getLocalDayIndex(trip.startDate, now);
+    const today = toTripDayTime(trip, now).dayIndex;
     const dayCount = getDayCount(trip.startDate, trip.endDate);
     const busyDays = new Set(
       (events as TimelineEvent[])
@@ -127,7 +127,7 @@ export const selectWaitingOn = createSelector(
         .sort((a, b) => a.requestedAt - b.requestedAt)
         .map((request) => request.uid),
       emptyDays:
-        today < 0
+        today < 0 && isRelativeTrip(trip)
           ? Array.from({ length: dayCount }, (_, index) => index).filter(
               (index) => !busyDays.has(index),
             )
@@ -141,7 +141,16 @@ export const selectWaitingOn = createSelector(
             item.assignedToUids.includes(memberUid),
           ),
         }))
-        .filter((person) => person.legs.length + person.todos.length > 0),
+        .filter((person) => person.legs.length + person.todos.length > 0)
+        .map((person) => ({
+          person,
+          firstDue: Math.min(
+            ...person.todos.map((item) => item.completeByDayIndex ?? dayCount),
+            ...person.legs.map((leg) => (leg === 'THERE' ? 0 : dayCount - 1)),
+          ),
+        }))
+        .sort((a, b) => a.firstDue - b.firstDue)
+        .map(({ person }) => person),
     };
   },
 );

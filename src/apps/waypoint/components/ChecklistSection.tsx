@@ -17,7 +17,6 @@ import { useAppDispatch, useAppSelector } from '@/store';
 import {
   getBucketLabel,
   getDayCount,
-  getLocalDayIndex,
   groupByIndexBucket,
 } from '@/utils/dateRangeUtils';
 import { getErrorMessage } from '@/utils/errorUtils';
@@ -62,8 +61,10 @@ import {
 import RemindButton from '@apps/waypoint/components/RemindButton';
 import WaypointMark from '@apps/waypoint/components/WaypointMark';
 import { WAITING_WINDOW_DAYS } from '@apps/waypoint/store/waitingOnSelectors';
+import { toTripDayTime } from '@apps/waypoint/utils/tripTime';
 import { useWaypointOwnEmoji } from '@apps/waypoint/hooks/useWaypointOwnEmoji';
 import { getPillMark, toMark } from '@apps/waypoint/marks';
+import { getMemberFirstName } from '@apps/waypoint/utils/memberNames';
 
 interface ChecklistSectionProps {
   trip: TripSpace;
@@ -317,16 +318,13 @@ export default function ChecklistSection({
     detailItem.assignedToUids[0] !== currentUserId &&
     trip.members[detailItem.assignedToUids[0]] !== undefined &&
     detailItem.completeByDayIndex !== null &&
-    detailItem.completeByDayIndex - getLocalDayIndex(trip.startDate, now) <=
+    detailItem.completeByDayIndex - toTripDayTime(trip, now).dayIndex <=
       WAITING_WINDOW_DAYS
       ? detailItem.assignedToUids[0]
       : null;
-  const remindFullName =
-    (remindUid !== null && members[remindUid]?.displayName?.trim()) || '';
-  const remindName =
-    remindFullName === '' || remindFullName.includes('@')
-      ? 'Trip member'
-      : remindFullName.split(/\s+/)[0];
+  const remindName = getMemberFirstName(
+    remindUid === null ? null : members[remindUid]?.displayName,
+  );
 
   return (
     <section className='space-y-4 pt-4'>

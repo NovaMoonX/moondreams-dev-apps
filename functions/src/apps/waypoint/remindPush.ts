@@ -38,7 +38,7 @@ export function getTripToday(trip: DocumentData, now: number): number {
   );
 }
 
-/** The target's missing way there and way home, as the app asks each person for them (`useTravelAsk`). */
+/** The target's missing way there and way home, read exactly as the app asks each person for them. */
 export function getMissingLegs(
   trip: DocumentData,
   events: DocumentData[],
@@ -172,7 +172,9 @@ export function getRemindPush({
   }
   const [first, ...rest] = things;
   const named =
-    first.kind === 'TODO' ? clip(first.title, 60) : THING_NAMES[first.kind];
+    first.kind === 'TODO'
+      ? `“${clip(first.title, 60)}”`
+      : THING_NAMES[first.kind];
   const more =
     rest.length === 0
       ? ''

@@ -170,7 +170,7 @@ assert.equal(
 );
 assert.equal(
   getRemindPush({ ...remind, from: 'TODO', things: [{ kind: 'TODO', title: 'Send ID' }, { kind: 'THERE', title: '' }, { kind: 'HOME', title: '' }] }).body,
-  'Alex R. is waiting on Send ID and 2 more things for Phoenix',
+  'Alex R. is waiting on “Send ID” and 2 more things for Phoenix',
 );
 assert.equal(toShortName('Alex Rivera'), 'Alex R.');
 assert.equal(toShortName('Priya'), 'Priya');
