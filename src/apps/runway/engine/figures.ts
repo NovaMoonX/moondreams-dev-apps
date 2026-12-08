@@ -13,6 +13,7 @@ import type {
   OpenRecord,
   OpenStartedPayment,
   OpenVersion,
+  Pairing,
   PlanItemDoc,
   BillVersion,
   Stance,
@@ -34,7 +35,9 @@ import {
 import {
   buildComingDays,
   getOneTimePayLineIds,
+  getDayPairingMap,
   getPairedByBill,
+  withDayPairings,
   type ComingDay,
 } from './comingDays';
 import { addUtcMonths } from './dates';
@@ -161,10 +164,14 @@ export const resolveComingDays = (
   versions: readonly OpenVersion[],
   today: number,
   settledKey: string,
+  dayPairings: ReadonlyMap<string, readonly Pairing[] | null> = new Map(),
 ) => {
   const settled = toSet(settledKey);
-  const result = buildComingDays(items, versions, today).filter(
-    (day) => !settled.has(day.dayKey),
+  const result = withDayPairings(
+    buildComingDays(items, versions, today).filter(
+      (day) => !settled.has(day.dayKey),
+    ),
+    dayPairings,
   );
   return result;
 };
@@ -712,6 +719,7 @@ export function computeFigures(input: FiguresInput): Figures {
     input.versions,
     today,
     getSettledKey(input.days),
+    getDayPairingMap(input.days),
   );
   const recordsSinceStart = getRecordsSinceStart(
     input.records,
