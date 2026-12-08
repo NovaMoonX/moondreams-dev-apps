@@ -64,6 +64,7 @@ import type {
   StartedPaymentDoc,
 } from '../runwayTypes.js';
 import { runAlerts, type SendAlertPush } from './alerts.js';
+import { readNeedsYou } from './reworkNeeds.js';
 import { readClosing, rebuildClosingsOnServer } from './rebuildClosings.js';
 import { HOUR_MS, MINUTE_MS, pickZone } from './reworkState.js';
 import {
@@ -417,6 +418,11 @@ export async function reworkPlan(
       plan,
       now,
       zone,
+      needs: await readNeedsYou(firestore, planPath(uid), read, {
+        input,
+        figures,
+        recentFrom: from,
+      }),
     });
   }
   const wakeAt = !isTrackingLevel(figures.level)

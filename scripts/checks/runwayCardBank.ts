@@ -354,23 +354,25 @@ const started = (
     getBankDueState({
       ...base,
       statement: statement({
-        lastPaymentCents: 3_500,
+        lastPaymentCents: 41_200,
         lastPaymentOn: d(2026, 11, 2),
       }),
     }),
     null,
-    'the bank shows the minimum paid, so owing the rest is not a warning',
+    'the bank shows the whole statement paid, so nothing is asked',
   );
   assert.equal(
-    getBankDueState({ ...base, statement: statement({ minimumCents: null }) }),
-    null,
-    'a minimum the bank does not share never warns',
+    getBankDueState({
+      ...base,
+      statement: statement({
+        minimumCents: null,
+        statementCents: null,
+      }),
+    }),
+    undefined,
+    'a bank that shares no minimum and no balance leaves the typed day to answer',
   );
-  assert.equal(
-    getBankDueState({ ...base, statement: statement({ minimumCents: 0 }) }),
-    null,
-  );
-  assert.equal(getBankDueState({ ...base, statement: null }), null);
+  assert.equal(getBankDueState({ ...base, statement: null }), undefined);
   assert.equal(
     getBankDueState({ ...base, owedCents: 0 }),
     null,
@@ -379,16 +381,16 @@ const started = (
   assert.equal(
     getBankDueState({
       ...base,
-      started: [started('s', 'chase', 3_500, d(2026, 11, 9))],
+      started: [started('s', 'chase', 41_200, d(2026, 11, 9))],
     }),
     null,
-    'a payment the person started since the statement that covers the minimum quiets it',
+    'a payment the person started since the statement that covers it quiets it',
   );
   assert.notEqual(
     getBankDueState({
       ...base,
       today: d(2026, 11, 25),
-      started: [started('s', 'chase', 3_500, d(2026, 11, 9))],
+      started: [started('s', 'chase', 41_200, d(2026, 11, 9))],
     }),
     null,
     'once a started payment is no longer waited for, the unpaid minimum warns again',
@@ -399,12 +401,12 @@ const started = (
       started: [started('s', 'chase', 3_000, d(2026, 11, 9))],
     }),
     null,
-    'a started payment below the minimum does not',
+    'a started payment below what is left does not',
   );
   assert.notEqual(
     getBankDueState({
       ...base,
-      started: [started('s', 'chase', 3_500, d(2026, 10, 20))],
+      started: [started('s', 'chase', 41_200, d(2026, 10, 20))],
     }),
     null,
     'one started before the statement was for the one before',
@@ -423,7 +425,7 @@ const started = (
   );
   assert.equal(
     getDueCards([card], reserve, [], base.today, 7, 0, {
-      chase: getBankDueState(base),
+      chase: getBankDueState(base) ?? null,
     }).length,
     1,
   );

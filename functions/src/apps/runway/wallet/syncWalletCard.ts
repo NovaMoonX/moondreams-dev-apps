@@ -13,6 +13,7 @@ import {
   type WalletResource,
 } from '../../../googleWallet/googleWallet.js';
 import type { Figures, FiguresInput } from '../engine/figures.js';
+import type { NeedsYouItem } from '../engine/needsYou.js';
 import type { OpenPlan } from '../runwayTypes.js';
 import {
   buildRunwayCard,
@@ -93,6 +94,7 @@ export async function syncRunwayWalletCard(
     plan: Pick<OpenPlan, 'homePins' | 'spendSeenAt' | 'currencyCode'>;
     now: number;
     zone: string;
+    needs: NeedsYouItem[];
   },
 ) {
   try {
@@ -112,6 +114,7 @@ export async function syncRunwayWalletCard(
     logger.info('runway.wallet.synced', {
       isSent,
       pinned: args.plan.homePins?.length ?? 0,
+      needs: args.needs.length,
     });
   } catch (error) {
     logger.warn('runway.wallet.syncFailed', {

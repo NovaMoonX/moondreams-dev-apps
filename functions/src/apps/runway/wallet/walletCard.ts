@@ -1,5 +1,6 @@
 import { formatMoney } from '../../../utils/formatMoney.js';
 import { toAppUrl } from '../../../notifications/sendPush.js';
+import { formatDateOrdinalUTC } from '../../../vendor/formatUtils.js';
 import {
   getFreeToSpendFigure,
   type FreeToSpendFigure,
@@ -10,10 +11,16 @@ import {
   type FiguresInput,
 } from '../engine/figures.js';
 import { toItemLooks } from '../engine/itemLooks.js';
+import type { NeedsYouItem } from '../engine/needsYou.js';
 import { isTrackingLevel } from '../engine/level.js';
 import { effectiveStance, pick } from '../engine/stance.js';
 import { toPurposeEmojis } from '../figures/sortPurchases.js';
-import { envelopePath, FREE_TO_SPEND_PATH } from '../notificationText.js';
+import {
+  billPath,
+  cardPath,
+  envelopePath,
+  FREE_TO_SPEND_PATH,
+} from '../notificationText.js';
 import type { OpenPlan } from '../runwayTypes.js';
 import type { WalletResource } from '../../../googleWallet/googleWallet.js';
 
@@ -26,6 +33,8 @@ const LANGUAGE = 'en-US';
 const MAX_PINNED = 4;
 const MAX_OTHER_LINES = 8;
 const MAX_NAME = 24;
+const MAX_NEEDS_NAMED = 3;
+const MAX_NEEDS_LINKS = 5;
 const OPEN_PATH = '/runway';
 const SPEND_PATH = '/runway?tab=spend';
 
@@ -34,6 +43,14 @@ export interface CardEnvelope {
   name: string;
   emoji: string | null;
   cents: number;
+}
+
+/** One thing Home asks of the person: a bill to pay or a card coming due, with when said in words and no amount. */
+export interface CardNeed {
+  kind: 'bill' | 'card';
+  id: string;
+  name: string;
+  when: string;
 }
 
 export interface RunwayCardInput {
@@ -49,6 +66,7 @@ export interface RunwayCardInput {
   pinned: CardEnvelope[];
   others: CardEnvelope[];
   newPurchases: number;
+  needs: CardNeed[];
   nextIncome: {
     on: number;
     lowCents: number;
@@ -138,8 +156,38 @@ const dayText = (on: number) =>
     timeZone: 'UTC',
   }).format(on);
 
+/** "due today", "due tomorrow", "was due Dec 1st" or "due Fri, Dec 12th". */
+export const describeNeedWhen = (
+  dueOn: number,
+  today: number,
+  isOverdue: boolean,
+) => {
+  const date = formatDateOrdinalUTC(dueOn).replace(/\u00a0/g, ' ');
+  const days = Math.round((dueOn - today) / 86_400_000);
+  if (isOverdue || days < 0) return `was due ${date}`;
+  if (days === 0) return 'due today';
+  if (days === 1) return 'due tomorrow';
+  const weekday = new Intl.DateTimeFormat('en-US', {
+    weekday: 'short',
+    timeZone: 'UTC',
+  }).format(dueOn);
+  return `due ${weekday}, ${date}`;
+};
+
 const countText = (count: number) =>
   count === 1 ? '1 new purchase' : `${count} new purchases`;
+
+const needText = ({ name, when }: CardNeed) => `${trimName(name)} ${when}`;
+
+/** The one front line: what needs the person (three names, then "and N more"), then the new purchases, since the template has one slot for both. */
+const needsLine = (needs: readonly CardNeed[], newPurchases: number) =>
+  [
+    ...needs.slice(0, MAX_NEEDS_NAMED).map(needText),
+    ...(needs.length > MAX_NEEDS_NAMED
+      ? [`and ${needs.length - MAX_NEEDS_NAMED} more`]
+      : []),
+    ...(newPurchases > 0 ? [countText(newPurchases)] : []),
+  ].join(' · ');
 
 const incomeText = (
   income: NonNullable<RunwayCardInput['nextIncome']>,
@@ -172,6 +220,8 @@ export function buildRunwayCard(input: RunwayCardInput): WalletResource {
   const { currency, isTracking, pinned, newPurchases } = input;
   const isUnknown = input.freeToSpend.kind === 'unknown';
   const showNew = isTracking && newPurchases > 0;
+  const { needs } = input;
+  const frontLine = needsLine(needs, showNew ? newPurchases : 0);
   const others = otherLines(input.others, isTracking, currency);
   const modules = [
     ...pinned
@@ -183,9 +233,15 @@ export function buildRunwayCard(input: RunwayCardInput): WalletResource {
           envelopeFigure(entry.cents, isTracking, currency),
         ),
       ),
-    ...(showNew
-      ? [textModule('newPurchases', 'Spend', countText(newPurchases))]
-      : []),
+    ...(frontLine === ''
+      ? []
+      : [
+          textModule(
+            'newPurchases',
+            needs.length > 0 ? 'Needs you' : 'Spend',
+            frontLine,
+          ),
+        ]),
     ...(input.nextIncome === null
       ? []
       : [
@@ -233,6 +289,15 @@ export function buildRunwayCard(input: RunwayCardInput): WalletResource {
     textModulesData: modules,
     linksModuleData: {
       uris: [
+        ...needs
+          .slice(0, MAX_NEEDS_LINKS)
+          .flatMap((need) =>
+            uri(
+              `need_${need.kind}_${need.id}`,
+              need.kind === 'bill' ? billPath(need.id) : cardPath(need.id),
+              `Pay ${trimName(need.name)}`,
+            ),
+          ),
         ...(isTracking
           ? uri(
               'recent',
@@ -301,6 +366,7 @@ export function toRunwayCardInput(args: {
   plan: Pick<OpenPlan, 'homePins' | 'spendSeenAt' | 'currencyCode'>;
   now: number;
   zone: string;
+  needs: readonly NeedsYouItem[];
 }): RunwayCardInput {
   const { figures, input, plan, now, zone } = args;
   const listed = resolveEnvelopes(input.items, input.versions, input.today);
@@ -356,6 +422,12 @@ export function toRunwayCardInput(args: {
     pinned,
     others,
     newPurchases,
+    needs: args.needs.map(({ kind, id, name, dueOn, isOverdue }): CardNeed => ({
+      kind,
+      id,
+      name,
+      when: describeNeedWhen(dueOn, input.today, isOverdue),
+    })),
     nextIncome: next
       ? {
           on: next.on,

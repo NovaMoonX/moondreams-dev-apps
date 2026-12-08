@@ -2652,12 +2652,14 @@ export const WALLET_CARD_WORDS = {
     'Your Free to Spend and envelopes on a card in Google Wallet, so you can check before you buy.',
   frontCaption: 'On the front',
   frontFreeToSpend: 'Free to Spend',
+  frontNeeds: 'Bills to pay and cards due soon',
   noPins:
     'No pinned envelopes yet. Pin up to four from an envelope’s sheet to put them on the front.',
   backCaption: 'On the back',
   backOtherEnvelopes: 'Your other envelopes',
   backNextMoney: 'When money next comes in',
   backAllMoney: 'All your money',
+  backNeedLinks: 'A link to open each bill or card that needs you',
   backRecent:
     'Recent purchases, with how many are new since you last opened Spend',
   changeFront:
@@ -3450,8 +3452,7 @@ export const HOME_PIN_WORDS = {
   unpinnedToast: (name: string) => `${name} is no longer pinned`,
   failed: "Your pins weren't saved. Check your connection and try again.",
 } as const;
-/** How many days ahead Home warns that a card with money waiting is due. */
-export const CARD_DUE_WARN_DAYS = 7;
+export { CARD_DUE_WARN_DAYS } from '@apps/runway/engine/engineConstants';
 /** How many days ahead Home's warning row counts a Horizon shortfall. */
 export const HORIZON_WARN_DAYS = 30;
 

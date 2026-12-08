@@ -15,6 +15,11 @@ import {
   pickZone,
   type ReworkState,
 } from '../../functions/src/apps/runway/figures/reworkState.ts';
+import {
+  buildRunwayCard,
+  describeNeedWhen,
+  type RunwayCardInput,
+} from '../../functions/src/apps/runway/wallet/walletCard.ts';
 import { applyPlaced } from '../../functions/src/apps/runway/figures/sortPurchases.ts';
 import type { FiguresInput } from '../../functions/src/apps/runway/engine/figures.ts';
 import type { OpenPurchase } from '../../functions/src/apps/runway/runwayTypes.ts';
@@ -306,3 +311,101 @@ assert.deepEqual(
 );
 
 console.log('runway rework: every case passed');
+
+// The Wallet card's front says what needs the person, in one line, and its links open each item.
+{
+  const day = (month: number, date: number) => Date.UTC(2026, month - 1, date);
+  const today = day(12, 8);
+  assert.equal(describeNeedWhen(today, today, false), 'due today');
+  assert.equal(describeNeedWhen(day(12, 9), today, false), 'due tomorrow');
+  assert.equal(describeNeedWhen(day(12, 1), today, true), 'was due Dec 1st');
+  assert.equal(
+    describeNeedWhen(day(12, 12), today, false),
+    'due Sat, Dec 12th',
+  );
+  const base: RunwayCardInput = {
+    objectId: 'o',
+    classId: 'c',
+    currency: 'USD',
+    zone: 'UTC',
+    now: today,
+    isTracking: true,
+    freeToSpend: { kind: 'amount', cents: 100_00 },
+    moneyOnHandCents: 100_00,
+    isBacked: false,
+    pinned: [],
+    others: [],
+    newPurchases: 3,
+    needs: [],
+    nextIncome: null,
+  };
+  const need = (
+    kind: 'bill' | 'card',
+    id: string,
+    name: string,
+    when: string,
+  ) => ({
+    kind,
+    id,
+    name,
+    when,
+  });
+  const front = (input: RunwayCardInput) =>
+    (
+      buildRunwayCard(input).textModulesData as {
+        id: string;
+        header: string;
+        body: string;
+      }[]
+    ).find(({ id }) => id === 'newPurchases');
+  assert.equal(
+    front(base)?.header,
+    'Spend',
+    'no needs keeps the purchases line',
+  );
+  const needs = [
+    need('bill', 'rent', 'Rent', 'due today'),
+    need('card', 'venture', 'Venture X', 'due tomorrow'),
+  ];
+  assert.deepEqual(front({ ...base, needs }), {
+    id: 'newPurchases',
+    header: 'Needs you',
+    body: 'Rent due today · Venture X due tomorrow · 3 new purchases',
+  });
+  assert.equal(
+    front({
+      ...base,
+      newPurchases: 0,
+      needs: [
+        ...needs,
+        need('bill', 'a', 'Gym', 'due today'),
+        need('bill', 'b', 'Phone', 'due today'),
+      ],
+    })?.body,
+    'Rent due today · Venture X due tomorrow · Gym due today · and 1 more',
+    'three names, then the rest counted',
+  );
+  assert.equal(
+    front({ ...base, newPurchases: 0 }),
+    undefined,
+    'nothing to say hides the line',
+  );
+  const links = (
+    buildRunwayCard({ ...base, needs }).linksModuleData as {
+      uris: { id: string; description: string; uri: string }[];
+    }
+  ).uris;
+  assert.deepEqual(
+    links.slice(0, 2).map(({ id, description }) => [id, description]),
+    [
+      ['need_bill_rent', 'Pay Rent'],
+      ['need_card_venture', 'Pay Venture X'],
+    ],
+    'a link per item, first in the links',
+  );
+  assert.ok(
+    links[0].uri.includes('openBill=rent') &&
+      links[1].uri.includes('openCard=venture'),
+    'each opens its own record',
+  );
+}

@@ -106,6 +106,7 @@ function WalletCardScreen({ onClose }: WalletCardScreenProps) {
         <ActionSection caption={WALLET_CARD_WORDS.frontCaption}>
           <ul className='border-border divide-border divide-y rounded-2xl border text-sm'>
             <li className='px-3 py-3'>{WALLET_CARD_WORDS.frontFreeToSpend}</li>
+            <li className='px-3 py-3'>{WALLET_CARD_WORDS.frontNeeds}</li>
             {pinned.map(({ id, name }) => (
               <li key={id} className='px-3 py-3 break-words'>
                 {name}
@@ -120,6 +121,7 @@ function WalletCardScreen({ onClose }: WalletCardScreenProps) {
         </ActionSection>
         <ActionSection caption={WALLET_CARD_WORDS.backCaption}>
           <ul className='border-border divide-border divide-y rounded-2xl border text-sm'>
+            <li className='px-3 py-3'>{WALLET_CARD_WORDS.backNeedLinks}</li>
             <li className='px-3 py-3'>
               {WALLET_CARD_WORDS.backOtherEnvelopes}
             </li>

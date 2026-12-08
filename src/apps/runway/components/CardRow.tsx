@@ -76,7 +76,7 @@ function CardRow({
   const isMinimumShown = reserveCents > 0 && minimumCents !== null;
   const isMinimumAsked = useAppSelector(
     (state) =>
-      Object.hasOwn(bankDue, card.id) &&
+      selectBankOwedByCard(state)[card.id] !== undefined &&
       state.runway.links.some(
         (link) =>
           link.id === card.linkId &&

@@ -46,3 +46,4 @@ The owner wants to check Free to Spend and their pinned envelopes before a purch
 ## Changes
 
 - 2026-12-08: first version.
+- 2026-12-08: the front gained one "needs you" line (the bills Home lists to pay and the cards it warns about) and the back one link per item, opening Runway on that bill or card. It shares the one text module with new purchases, so the class stays `runway_card_v1`.

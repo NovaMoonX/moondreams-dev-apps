@@ -394,3 +394,6 @@ export const DONE_FOR_YOU_ENGINE_WORDS = {
   ruleSent: (purchase: string, envelope: string) =>
     `${purchase} went to ${envelope}`,
 } as const;
+
+/** How many days ahead Home warns that a card with money waiting is due. */
+export const CARD_DUE_WARN_DAYS = 7;

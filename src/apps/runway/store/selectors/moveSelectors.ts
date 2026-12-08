@@ -40,11 +40,13 @@ const selectBankDueInputs = createSelector(
     (state: RootState) => state.runway.cardStatements,
     (state: RootState) => state.runway.links,
     (state: RootState) => state.runway.startedPayments,
+    (state: RootState) => state.runway.purchases,
   ],
-  (owed, cardStatements, links, started) => ({
+  (owed, cardStatements, links, started, purchases) => ({
     owed,
     runway: { cardStatements, links },
     started,
+    purchases,
   }),
 );
 const selectDayKey = (_state: RootState, _today: number, dayKey: string) =>

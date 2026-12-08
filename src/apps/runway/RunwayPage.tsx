@@ -74,6 +74,8 @@ import {
   selectSpendPurchases,
   selectIsPlanItemsLoaded,
   selectSetupState,
+  selectAllCards,
+  selectBills,
   selectEnvelopes,
 } from '@apps/runway/store/selectors/runwaySelectors';
 import { setKeyStatus } from '@apps/runway/store/runwaySlice';
@@ -236,6 +238,12 @@ function RunwayContent() {
     showOnPlan,
     openEnvelope,
     clearOpenEnvelope,
+    openCardId,
+    clearOpenCard,
+    openBillId,
+    clearOpenBill,
+    openItemAt,
+    showPlanSection,
   } = useRunwayUrlState();
   const today = todayAsUtcDate(useNow(60_000));
   const isPlanItemsLoaded = useAppSelector(selectIsPlanItemsLoaded);
@@ -266,6 +274,55 @@ function RunwayContent() {
     };
     void open();
   }, [openEnvelope, isPlanItemsLoaded, isLiveOpenEnvelope]); // eslint-disable-line react-hooks/exhaustive-deps
+  const isLiveOpenCard = useAppSelector((state) =>
+    selectAllCards(state).some((card) => card.id === openCardId),
+  );
+  const isLiveOpenBill = useAppSelector((state) =>
+    selectBills(state, today).some(({ item }) => item.id === openBillId),
+  );
+  const isCardsLoaded = useAppSelector((state) => state.runway.isCardsLoaded);
+  const isTrackLevel = useAppSelector((state) =>
+    isTrackingLevel(selectLevel(state)),
+  );
+  const handledCard = useRef<string | null>(null);
+  // A link from outside (the Wallet card) names a card; a stale id still lands on the cards list.
+  useEffect(() => {
+    if (openCardId === null) {
+      handledCard.current = null;
+      return;
+    }
+    if (!isCardsLoaded || handledCard.current === openCardId) return;
+    handledCard.current = openCardId;
+    const cardId = openCardId;
+    const open = async () => {
+      await clearOpenCard();
+      if (!isTrackLevel) return;
+      if (isLiveOpenCard) await openItemAt(cardId);
+      await showPlanSection('cards');
+      await showTab('plan');
+    };
+    void open();
+  }, [openCardId, isCardsLoaded, isLiveOpenCard]); // eslint-disable-line react-hooks/exhaustive-deps
+  const handledBill = useRef<string | null>(null);
+  useEffect(() => {
+    if (openBillId === null) {
+      handledBill.current = null;
+      return;
+    }
+    if (!isPlanItemsLoaded || handledBill.current === openBillId) return;
+    handledBill.current = openBillId;
+    const billId = openBillId;
+    const open = async () => {
+      await clearOpenBill();
+      if (isLiveOpenBill) {
+        await showOnPlan('bills', { itemId: billId, step: 'due' });
+      } else {
+        await showPlanSection('bills');
+        await showTab('plan');
+      }
+    };
+    void open();
+  }, [openBillId, isPlanItemsLoaded, isLiveOpenBill]); // eslint-disable-line react-hooks/exhaustive-deps
   const hasOpenDay = useAppSelector((state) => {
     if (openDayKey === null) return false;
     const { open, confirmed } = selectListedDays(state, today);

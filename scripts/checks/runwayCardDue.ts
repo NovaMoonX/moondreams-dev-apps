@@ -1,0 +1,150 @@
+import assert from 'node:assert/strict';
+
+import {
+  getBankDueState,
+  getDueCards,
+} from '../../src/apps/runway/engine/cards.ts';
+import type {
+  OpenCard,
+  OpenCardStatement,
+  OpenPurchase,
+} from '../../src/apps/runway/types.ts';
+
+const d = (year: number, month: number, day: number) =>
+  Date.UTC(year, month - 1, day);
+const card = {
+  id: 'venture',
+  issuer: 'Capital One',
+  name: null,
+  dueDay: 9,
+  createdAt: 1,
+  updatedAt: 1,
+  archivedAt: null,
+  linkId: 'link',
+} as unknown as OpenCard;
+const statement = (
+  patch: Partial<OpenCardStatement> = {},
+): OpenCardStatement => ({
+  id: 'venture',
+  asOf: 1,
+  minimumCents: 3_500,
+  statementCents: 82_000,
+  statementOn: d(2026, 11, 12),
+  dueOn: d(2026, 12, 9),
+  lastPaymentCents: null,
+  lastPaymentOn: null,
+  ...patch,
+});
+const base = {
+  card,
+  statement: statement(),
+  started: [],
+  purchases: [] as OpenPurchase[],
+  owedCents: 95_000,
+  today: d(2026, 12, 8),
+  days: 7,
+  since: 0,
+};
+const credit = (cents: number, on: number) =>
+  ({
+    id: `c${on}`,
+    source: 'link',
+    paidByCardId: 'venture',
+    amountCents: -cents,
+    date: on,
+  }) as unknown as OpenPurchase;
+
+assert.equal(getBankDueState(base)?.inDays, 1, 'an unpaid statement warns');
+assert.equal(
+  getBankDueState({
+    ...base,
+    statement: statement({
+      lastPaymentCents: 3_500,
+      lastPaymentOn: d(2026, 11, 20),
+    }),
+  })?.inDays,
+  1,
+  'a card paid in full still warns while only its minimum is paid',
+);
+assert.equal(
+  getBankDueState({
+    ...base,
+    purchases: [credit(82_000, d(2026, 12, 2))],
+  }),
+  null,
+  'a statement paid in full by credits on the card is quiet',
+);
+assert.equal(
+  getBankDueState({
+    ...base,
+    statement: statement({
+      lastPaymentCents: 82_000,
+      lastPaymentOn: d(2026, 12, 2),
+    }),
+  }),
+  null,
+  'the bank showing the statement paid is quiet',
+);
+assert.equal(
+  getBankDueState({
+    ...base,
+    purchases: [credit(40_000, d(2026, 12, 2))],
+  })?.inDays,
+  1,
+  'a part payment leaves it warned',
+);
+assert.equal(
+  getBankDueState({
+    ...base,
+    purchases: [credit(82_000, d(2026, 11, 1))],
+  })?.inDays,
+  1,
+  'a credit from before the statement is not a payment for it',
+);
+assert.equal(
+  getBankDueState({ ...base, statement: statement({ minimumCents: 0 }) })
+    ?.inDays,
+  1,
+  'a $0 minimum with a balance still warns',
+);
+assert.equal(
+  getBankDueState({
+    ...base,
+    statement: statement({ minimumCents: 0, statementCents: 0 }),
+  }),
+  null,
+  'nothing asked, nothing due',
+);
+assert.equal(
+  getBankDueState({ ...base, statement: null }),
+  undefined,
+  'no statement leaves the answer to the typed due day',
+);
+assert.equal(
+  getBankDueState({
+    ...base,
+    statement: statement({ minimumCents: null, statementCents: null }),
+  }),
+  undefined,
+  'neither minimum nor balance shared leaves it to the typed due day',
+);
+
+const reserve = { venture: 95_000 };
+const typedDue = (bankDue: Record<string, null>) =>
+  getDueCards(
+    [{ ...card, dueDay: 9 }],
+    reserve,
+    [],
+    d(2026, 12, 8),
+    7,
+    0,
+    bankDue,
+  );
+assert.equal(
+  typedDue({}).length,
+  1,
+  'a card left out of the bank answers falls back to its typed due day',
+);
+assert.equal(typedDue({ venture: null }).length, 0, 'a null answer is final');
+
+console.log('runway card due: ok');
