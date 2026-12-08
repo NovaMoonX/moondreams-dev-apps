@@ -29,6 +29,7 @@ import type {
   DiningEventDetails,
   ActivityEventDetails,
   EventFieldChange,
+  EventJoin,
   EventChangeSnapshot,
   TimelineEvent,
   EventSuggestion,
@@ -485,6 +486,11 @@ const CHECKLIST_ITEM_FIELDS = {
   lastEditedAt: 'shared',
 } satisfies Record<keyof ChecklistItem, ShareDecision>;
 
+const EVENT_JOIN_FIELDS = {
+  uid: 'notUseful',
+  at: 'notUseful',
+} satisfies Record<keyof EventJoin, ShareDecision>;
+
 const TRIP_MEMBER_PREFS_FIELDS = {
   tripId: 'never',
   welcomeClosedAt: 'never',
@@ -524,6 +530,7 @@ export const SHARE_FIELDS = {
   EventFieldChange: EVENT_FIELD_CHANGE_FIELDS,
   EventChangeSnapshot: EVENT_CHANGE_SNAPSHOT_FIELDS,
   TimelineEvent: TIMELINE_EVENT_FIELDS,
+  EventJoin: EVENT_JOIN_FIELDS,
   EventSuggestion: EVENT_SUGGESTION_FIELDS,
   Announcement: ANNOUNCEMENT_FIELDS,
   SingleOccasionIdeaDetails: SINGLE_OCCASION_IDEA_DETAILS_FIELDS,
