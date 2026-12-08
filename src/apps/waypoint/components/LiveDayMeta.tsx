@@ -25,7 +25,6 @@ interface LiveDayMetaProps {
   now: number;
 }
 
-/** "Day 3 of 4 · 81° and sunny": where the trip is and the day's high, under a live trip's title. */
 function LiveDayMeta({ trip, now }: LiveDayMetaProps) {
   const events = useAppSelector(selectSortedTimelineEvents);
   const weather = useTripWeather(trip, events, now);

@@ -12,7 +12,7 @@ export const HEADS_UP_TOMORROW_HOUR = 20;
 export const HEADS_UP_EVE_OF_TRIP_HOUR = 18;
 export const HEADS_UP_SHOWN = 3;
 
-/** One of the viewer's events, as an instant. */
+/** One of the viewer's events, as instants; `zone` is where its clock is read, `null` for the trip's. */
 export interface HeadsUpEvent {
   id: string;
   title: string;
@@ -20,6 +20,7 @@ export interface HeadsUpEvent {
   startsAt: number;
   endsAt: number | null;
   isIndoor: boolean;
+  zone: string | null;
 }
 
 /** One of the viewer's open to-dos due before an event; `dueAt` is the arrive-by time, else the start. */
@@ -32,6 +33,7 @@ export interface HeadsUpToDo {
 
 export interface HeadsUpHour {
   startsAt: number;
+  zone: string | null;
   temp: number | null;
   precipChance: number | null;
   weatherCode: number | null;
@@ -49,6 +51,7 @@ export interface HeadsUpLine {
   text: string;
   todoId: string | null;
   eventId: string | null;
+  hourAt: number | null;
 }
 
 export interface HeadsUpWindow {
@@ -65,7 +68,7 @@ export interface HeadsUpWeight {
 
 const getEnd = (event: HeadsUpEvent) => event.endsAt ?? event.startsAt + HOUR_MS;
 
-/** What the block covers: from now to the end of the viewer's last event today, or from 20:00 with nothing left today (18:00 the evening before Day 1), tomorrow from its first event to noon (all of Day 1). */
+/** Today from now to the viewer's last end; with nothing left, from 20:00 tomorrow's first event to noon (from 18:00, all of Day 1). */
 export function getHeadsUpWindow(input: {
   now: number;
   hour: number;
@@ -106,7 +109,6 @@ const formatClock = (at: number, zone: string) => {
   }
 };
 
-/** "3 PM" on the hour, "3:30 PM" otherwise. */
 const formatHour = (at: number, zone: string) => formatClock(at, zone).replace(':00 ', ' ');
 
 const toLine = (line: Omit<HeadsUpLine, 'text'>): HeadsUpLine => ({
@@ -114,7 +116,7 @@ const toLine = (line: Omit<HeadsUpLine, 'text'>): HeadsUpLine => ({
   text: line.detail ? `${line.title}: ${line.detail.charAt(0).toLowerCase()}${line.detail.slice(1)}` : line.title,
 });
 
-/** The block's lines in the product's order: to-dos due before an event (soonest event first), storms, then rain and temperature. Plain code from the trip's facts. */
+/** The block's lines in order: to-dos due before an event (soonest event first), storms, rain, cold, heat. */
 export function buildHeadsUp(input: {
   now: number;
   zone: string;
@@ -145,16 +147,20 @@ export function buildHeadsUp(input: {
         kind: 'TODO_BEFORE_EVENT',
         isUrgent: true,
         title: todo.title,
-        detail: `Before ${event.title} · by ${formatClock(todo.dueAt ?? event.startsAt, zone)}`,
+        detail: `Before ${event.title} · by ${formatClock(todo.dueAt ?? event.startsAt, event.zone ?? zone)}`,
         todoId: todo.id,
         eventId: event.id,
+        hourAt: null,
       }),
     );
 
   const firstStart = inWindow[0]?.startsAt ?? null;
   const lastEnd = inWindow.length > 0 ? Math.max(...inWindow.map(getEnd)) : null;
+  const coveringAt = (hour: HeadsUpHour) =>
+    inWindow.filter((event) => event.startsAt < hour.startsAt + HOUR_MS && getEnd(event) > hour.startsAt);
+  const outdoorAt = (hour: HeadsUpHour) => coveringAt(hour).find((event) => !event.isIndoor)?.id ?? null;
   const isOutAt = (hour: HeadsUpHour) => {
-    const covering = inWindow.filter((event) => event.startsAt < hour.startsAt + HOUR_MS && getEnd(event) > hour.startsAt);
+    const covering = coveringAt(hour);
     if (covering.length > 0) {
       return covering.some((event) => !event.isIndoor);
     }
@@ -176,10 +182,11 @@ export function buildHeadsUp(input: {
         key: 'rain',
         kind: 'RAIN',
         isUrgent: false,
-        title: `Rain likely around ${formatHour(rain.startsAt, zone)}`,
+        title: `Rain likely around ${formatHour(rain.startsAt, rain.zone ?? zone)}`,
         detail: 'Bring an umbrella',
         todoId: null,
-        eventId: null,
+        eventId: outdoorAt(rain),
+        hourAt: rain.startsAt,
       });
     }
     return shower
@@ -187,10 +194,11 @@ export function buildHeadsUp(input: {
           key: 'shower',
           kind: 'SHOWER',
           isUrgent: false,
-          title: `A shower is possible around ${formatHour(shower.startsAt, zone)}`,
+          title: `A shower is possible around ${formatHour(shower.startsAt, shower.zone ?? zone)}`,
           detail: "An umbrella won't hurt",
           todoId: null,
-          eventId: null,
+          eventId: outdoorAt(shower),
+          hourAt: shower.startsAt,
         })
       : null;
   };
@@ -199,17 +207,18 @@ export function buildHeadsUp(input: {
         key: 'storm',
         kind: 'STORM',
         isUrgent: true,
-        title: `Storms possible around ${formatHour(storm.startsAt, zone)}`,
+        title: `Storms possible around ${formatHour(storm.startsAt, storm.zone ?? zone)}`,
         detail: null,
         todoId: null,
-        eventId: null,
+        eventId: outdoorAt(storm),
+        hourAt: storm.startsAt,
       })
     : null;
 
-  const hourAt = (at: number) => hours.find((hour) => hour.startsAt <= at && at < hour.startsAt + HOUR_MS) ?? null;
-  const nowTemp = hourAt(now)?.temp ?? null;
+  const hourCovering = (at: number) => hours.find((hour) => hour.startsAt <= at && at < hour.startsAt + HOUR_MS) ?? null;
+  const nowTemp = hourCovering(now)?.temp ?? null;
   const cold = ahead
-    .map((event) => ({ event, temp: hourAt(event.startsAt)?.temp ?? null }))
+    .map((event) => ({ event, temp: hourCovering(event.startsAt)?.temp ?? null }))
     .find(
       ({ temp }) => temp !== null && (temp <= JACKET_TEMP || (nowTemp !== null && nowTemp - temp >= JACKET_DROP)),
     );
@@ -230,6 +239,7 @@ export function buildHeadsUp(input: {
         detail: 'Bring a jacket',
         todoId: null,
         eventId: cold.event.id,
+        hourAt: null,
       })
     : null;
   const hotLine = hot
@@ -237,17 +247,18 @@ export function buildHeadsUp(input: {
         key: `hot:${hot.event.id}`,
         kind: 'HOT',
         isUrgent: false,
-        title: `${Math.round(hot.peak.temp ?? 0)}° at ${hot.event.title} at ${formatHour(Math.max(hot.peak.startsAt, hot.event.startsAt), zone)}`,
+        title: `${Math.round(hot.peak.temp ?? 0)}° at ${hot.event.title} at ${formatHour(Math.max(hot.peak.startsAt, hot.event.startsAt), hot.event.zone ?? zone)}`,
         detail: 'Bring water and sunscreen',
         todoId: null,
         eventId: hot.event.id,
+        hourAt: null,
       })
     : null;
 
   return [...todoLines, stormLine, getRainLine(), coldLine, hotLine].filter((line): line is HeadsUpLine => line !== null);
 }
 
-/** Where the block sits and its tint: it leads until the day's first event starts, then steps down muted; any urgent line makes it warning while it leads. "For tomorrow" leads only with an urgent line. No lines, no block. */
+/** Leads until today's first event starts, then muted below; urgent lines make it warning, and "For tomorrow" leads only with one. */
 export function getHeadsUpWeight(
   lines: HeadsUpLine[],
   window: Pick<HeadsUpWindow, 'isTomorrow'> | null,

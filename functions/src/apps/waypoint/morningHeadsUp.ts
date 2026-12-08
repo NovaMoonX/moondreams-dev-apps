@@ -48,6 +48,7 @@ export function toHeadsUpHours(
       return [
         {
           startsAt: zonedDateTimeToEpoch(time.slice(0, 10), time.slice(11, 16), zone),
+          zone,
           temp: hourly?.temperature_2m?.[index] ?? null,
           precipChance: hourly?.precipitation_probability?.[index] ?? null,
           weatherCode: hourly?.weather_code?.[index] ?? null,
@@ -83,6 +84,7 @@ export function getMorningWeatherLines(input: {
       startsAt,
       endsAt: getEventEndsAt(located, trip, startsAt),
       isIndoor: event.isIndoor,
+      zone: event.timezone,
     };
     return [{ event, heads }];
   });

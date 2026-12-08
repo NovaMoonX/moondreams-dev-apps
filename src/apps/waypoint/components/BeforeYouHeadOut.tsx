@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState, type Dispatch, type SetStateAction } from 'react';
 
 import { Button } from '@moondreamsdev/dreamer-ui/components';
 import { useToast } from '@moondreamsdev/dreamer-ui/hooks';
@@ -33,20 +33,35 @@ interface BeforeYouHeadOutProps {
   trip: TripSpace;
   currentUserId: string;
   headsUp: Pick<HeadsUp, 'lines' | 'weight' | 'window' | 'dueRows'>;
+  held: HeadsUpLine[];
+  onHeldChange: Dispatch<SetStateAction<HeadsUpLine[]>>;
   onOpenToDo: (itemId: string) => void;
   onOpenEvent: (eventId: string) => void;
-  onOpenWeather: () => void;
+  onOpenWeather: (line: HeadsUpLine) => void;
 }
 
-/** What not to forget before leaving for the next thing: the viewer's to-dos due before an event, rain and temperature, toned by how much can't wait. */
-function BeforeYouHeadOut({ trip, currentUserId, headsUp, onOpenToDo, onOpenEvent, onOpenWeather }: BeforeYouHeadOutProps) {
+function BeforeYouHeadOut({
+  trip,
+  currentUserId,
+  headsUp,
+  held,
+  onHeldChange: setHeld,
+  onOpenToDo,
+  onOpenEvent,
+  onOpenWeather,
+}: BeforeYouHeadOutProps) {
   const dispatch = useAppDispatch();
   const { addToast } = useToast();
-  const [held, setHeld] = useState<HeadsUpLine[]>([]);
   const [isMoreOpen, setIsMoreOpen] = useState(false);
-  const { lines, weight, window } = headsUp;
+  const timers = useRef(new Map<string, number>());
+  const { lines, weight, window: span } = headsUp;
 
-  if (weight === null || window === null) {
+  useEffect(() => {
+    const pending = timers.current;
+    return () => pending.forEach((timer) => clearTimeout(timer));
+  }, []);
+
+  if (weight === null || span === null) {
     return null;
   }
 
@@ -65,7 +80,11 @@ function BeforeYouHeadOut({ trip, currentUserId, headsUp, onOpenToDo, onOpenEven
   const setDone = (itemId: string, isCompleted: boolean) =>
     dispatch(toggleChecklistItem({ tripId: trip.id, itemId, uid: currentUserId, isCompleted, isPrivate: false })).unwrap();
 
-  const release = (key: string) => setHeld((current) => current.filter((line) => line.key !== key));
+  const release = (key: string) => {
+    clearTimeout(timers.current.get(key));
+    timers.current.delete(key);
+    setHeld((current) => current.filter((line) => line.key !== key));
+  };
 
   const handleTick = (line: HeadsUpLine) => {
     const itemId = line.todoId;
@@ -73,27 +92,24 @@ function BeforeYouHeadOut({ trip, currentUserId, headsUp, onOpenToDo, onOpenEven
       return;
     }
     setHeld((current) => [...current, line]);
-    void setDone(itemId, true)
-      .then(() => {
-        setTimeout(() => release(line.key), STRUCK_MS);
-        addToast({
-          title: 'Done',
-          description: line.title,
-          type: 'success',
-          duration: UNDO_WINDOW_MS,
-          action: {
-            label: 'Undo',
-            onClick: () =>
-              void setDone(itemId, false).catch((error) =>
-                addToast({ title: 'Unable to undo that', description: getErrorMessage(error, 'Please try again.'), type: 'error' }),
-              ),
-          },
-        });
-      })
-      .catch((error) => {
-        release(line.key);
-        addToast({ title: 'Unable to update this to-do', description: getErrorMessage(error, 'Please try again.'), type: 'error' });
-      });
+    timers.current.set(line.key, window.setTimeout(() => release(line.key), STRUCK_MS));
+    addToast({
+      title: 'Done',
+      description: line.title,
+      type: 'success',
+      duration: UNDO_WINDOW_MS,
+      action: {
+        label: 'Undo',
+        onClick: () =>
+          void setDone(itemId, false).catch((error) =>
+            addToast({ title: 'Unable to undo that', description: getErrorMessage(error, 'Please try again.'), type: 'error' }),
+          ),
+      },
+    });
+    void setDone(itemId, true).catch((error) => {
+      release(line.key);
+      addToast({ title: 'Unable to update this to-do', description: getErrorMessage(error, 'Please try again.'), type: 'error' });
+    });
   };
 
   const openLine = (line: HeadsUpLine) => {
@@ -107,33 +123,42 @@ function BeforeYouHeadOut({ trip, currentUserId, headsUp, onOpenToDo, onOpenEven
       }
       return;
     }
-    onOpenWeather();
+    onOpenWeather(line);
   };
+
+  const isToned = !isMuted;
+  const detailInk = isToned ? 'text-foreground/70' : 'text-muted-foreground';
 
   const renderLine = (line: HeadsUpLine, fromSheet = false) => {
     const isStruck = heldKeys.has(line.key);
+    const isSlim = isMuted && !fromSheet;
+    const lead = join('flex shrink-0 justify-center', isSlim ? 'w-5' : 'w-10');
     const open = () => {
       setIsMoreOpen(false);
       openLine(line);
     };
     if (line.kind === 'TODO_BEFORE_EVENT') {
       return (
-        <li key={line.key} className='flex min-h-14 items-center gap-1'>
-          <AppCheckbox
-            checked={isStruck}
-            disabled={isStruck || !mayTick(line)}
-            tone='warning'
-            aria-label={`Mark ${line.title} done`}
-            onCheckedChange={(checked) => checked && handleTick(line)}
-          />
+        <li key={line.key} className='flex min-h-14 items-center gap-3'>
+          <span className={lead}>
+            <AppCheckbox
+              checked={isStruck}
+              disabled={isStruck || !mayTick(line)}
+              tone='warning'
+              aria-label={`Mark ${line.title} done`}
+              onCheckedChange={(checked) => checked && handleTick(line)}
+            />
+          </span>
           <Button
             type='button'
             variant='tertiary'
             onClick={open}
-            className='h-auto min-w-0 flex-1 justify-start rounded-lg px-2 py-2 text-left'
+            className='h-auto min-w-0 flex-1 justify-start rounded-lg px-0! py-2 text-left'
           >
             <span className='min-w-0'>
-              <span className={join('line-clamp-2 text-sm font-medium', isStruck && 'text-muted-foreground line-through')}>
+              <span
+                className={join('line-clamp-2 text-sm font-medium text-pretty', isStruck && 'text-muted-foreground line-through')}
+              >
                 {line.title}
               </span>
               {line.detail && (
@@ -147,39 +172,50 @@ function BeforeYouHeadOut({ trip, currentUserId, headsUp, onOpenToDo, onOpenEven
       );
     }
     const Icon = KIND_ICONS[line.kind];
+    const ink = line.isUrgent ? WARNING_INK : 'text-muted-foreground';
     return (
       <li key={line.key}>
         <Button
           type='button'
           variant='tertiary'
           onClick={open}
-          className='h-auto min-h-14 w-full justify-start gap-1 rounded-lg px-0 py-2 text-left'
+          className='h-auto min-h-14 w-full justify-start gap-3 rounded-lg px-0! py-2 text-left'
         >
-          <span aria-hidden className='flex w-10 shrink-0 justify-center'>
-            <span
-              className={join(
-                'flex h-7 w-7 items-center justify-center rounded-lg',
-                fromSheet ? 'bg-muted' : 'bg-background',
-                line.isUrgent ? WARNING_INK : 'text-muted-foreground',
-              )}
-            >
-              <Icon className='h-4 w-4' />
-            </span>
+          <span aria-hidden className={lead}>
+            {isSlim ? (
+              <Icon className={join('h-4 w-4', ink)} />
+            ) : (
+              <span
+                className={join(
+                  'flex h-7 w-7 items-center justify-center rounded-lg',
+                  fromSheet ? 'bg-muted' : 'bg-background',
+                  ink,
+                )}
+              >
+                <Icon className='h-4 w-4' />
+              </span>
+            )}
           </span>
-          <span className='min-w-0 px-2'>
-            <span className={join('line-clamp-2 text-sm font-medium', line.isUrgent && WARNING_INK)}>{line.title}</span>
-            {line.detail && <span className='text-muted-foreground block truncate text-xs'>{line.detail}</span>}
+          <span className='min-w-0'>
+            <span className={join('line-clamp-2 text-sm font-medium text-pretty', line.isUrgent && WARNING_INK)}>
+              {line.title}
+            </span>
+            {line.detail && (
+              <span className={join('block truncate text-xs', fromSheet ? 'text-muted-foreground' : detailInk)}>
+                {line.detail}
+              </span>
+            )}
           </span>
         </Button>
       </li>
     );
   };
 
-  const title = window.isTomorrow ? 'For tomorrow' : 'Before you head out';
-  const meta = toDoCount > 0 ? `${toDoCount} to do first` : 'Nothing left to do';
+  const title = span.isTomorrow ? 'For tomorrow' : 'Before you head out';
   const help = (
     <HelpTip title={title}>
-      From the hourly forecast and the to-dos due before your events. Worked out on your phone, no AI.
+      Your own plans, the to-dos due before them and the hourly forecast while you&apos;re out. Other to-dos stay in For
+      you. Worked out on your phone, no AI.
     </HelpTip>
   );
 
@@ -206,15 +242,14 @@ function BeforeYouHeadOut({ trip, currentUserId, headsUp, onOpenToDo, onOpenEven
           </span>
         )}
         <div className='min-w-0 flex-1'>
-          <h3 className={join('font-semibold', isMuted ? 'text-base' : 'text-lg leading-6')}>{title}</h3>
-          <p
-            className={join(
-              'text-sm font-medium',
-              toDoCount > 0 && !isMuted ? WARNING_INK : isMuted ? 'text-muted-foreground' : 'text-secondary-foreground',
-            )}
-          >
-            {meta}
-          </p>
+          <h3 className={join('font-semibold', isMuted ? 'text-base' : 'text-base leading-6 min-[360px]:text-lg')}>
+            {title}
+          </h3>
+          {toDoCount > 0 && (
+            <p className={join('text-sm font-medium', isMuted ? 'text-muted-foreground' : WARNING_INK)}>
+              {toDoCount} to do first
+            </p>
+          )}
         </div>
         {help}
       </div>
@@ -225,7 +260,7 @@ function BeforeYouHeadOut({ trip, currentUserId, headsUp, onOpenToDo, onOpenEven
           variant='tertiary'
           size='sm'
           onClick={() => setIsMoreOpen(true)}
-          className='mt-1 h-10 px-2 text-sm font-medium'
+          className={join('mt-1 h-10 px-0! text-sm font-medium', isMuted ? 'ml-8' : 'ml-13')}
         >
           {moreLabel}
         </Button>

@@ -1,3 +1,5 @@
+import { useState } from 'react';
+
 import { Button } from '@moondreamsdev/dreamer-ui/components';
 import { join } from '@moondreamsdev/dreamer-ui/utils';
 import { ChevronRight } from 'lucide-react';
@@ -11,6 +13,7 @@ import WaypointMark from '@apps/waypoint/components/WaypointMark';
 import type { HeadsUp } from '@apps/waypoint/hooks/useHeadsUp';
 import type { TimelineEvent, TripSpace } from '@apps/waypoint/types';
 import { getEventBadge } from '@apps/waypoint/utils/eventBadge';
+import { getHeadsUpWeight, type HeadsUpLine } from '@apps/waypoint/utils/headsUp';
 import { getEventTime } from '@apps/waypoint/utils/tripTime';
 
 interface LiveOverviewProps {
@@ -23,10 +26,9 @@ interface LiveOverviewProps {
   onOpenEvent: (event: TimelineEvent) => void;
   onOpenEventById: (eventId: string) => void;
   onOpenToDo: (itemId: string) => void;
-  onOpenWeather: () => void;
+  onOpenWeather: (line: HeadsUpLine) => void;
 }
 
-/** The top of a live day: "Before you head out" first until the viewer's first event starts, then now and next with the block under it. */
 function LiveOverview({
   trip,
   currentUserId,
@@ -39,12 +41,16 @@ function LiveOverview({
   onOpenToDo,
   onOpenWeather,
 }: LiveOverviewProps) {
-  const position = headsUp.weight?.position ?? null;
+  const [held, setHeld] = useState<HeadsUpLine[]>([]);
+  const weight = headsUp.weight ?? getHeadsUpWeight(held, headsUp.window, headsUp.firstEventStart, headsUp.now);
+  const position = weight?.position ?? null;
   const block = (
     <BeforeYouHeadOut
       trip={trip}
       currentUserId={currentUserId}
-      headsUp={headsUp}
+      headsUp={{ ...headsUp, weight }}
+      held={held}
+      onHeldChange={setHeld}
       onOpenToDo={onOpenToDo}
       onOpenEvent={onOpenEventById}
       onOpenWeather={onOpenWeather}

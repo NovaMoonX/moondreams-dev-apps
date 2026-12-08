@@ -33,6 +33,7 @@ const toHeadsUpEvent = (trip: TripSpace, event: TimelineEvent): HeadsUpEvent | n
         startsAt: time.startMs,
         endsAt: time.endMs !== null && time.endMs > time.startMs ? time.endMs : null,
         isIndoor: settings.includes('INDOOR') && !settings.includes('OUTDOOR'),
+        zone: event.timezone,
       };
 };
 
@@ -45,6 +46,10 @@ const toInstant = (date: string, clock: string, timezone: string) => {
 };
 
 const HOUR_MS = 60 * 60 * 1000;
+const MINUTE_MS = 60 * 1000;
+
+/** `now` to the minute, so selectors that take a time agree across screens that tick at different moments. */
+export const toMinute = (now: number) => now - (now % MINUTE_MS);
 
 const toHours = (timezone: string | null, hours: HourForecast[]): HeadsUpHour[] =>
   timezone
@@ -52,7 +57,7 @@ const toHours = (timezone: string | null, hours: HourForecast[]): HeadsUpHour[] 
         const [date, clock] = hour.time.split('T');
         const startsAt = date && clock ? toInstant(date, clock, timezone) : Number.NaN;
         return Number.isFinite(startsAt)
-          ? [{ startsAt, temp: hour.temp, precipChance: hour.precipChance, weatherCode: hour.weatherCode }]
+          ? [{ startsAt, zone: timezone, temp: hour.temp, precipChance: hour.precipChance, weatherCode: hour.weatherCode }]
           : [];
       })
     : [];
@@ -60,7 +65,8 @@ const toHours = (timezone: string | null, hours: HourForecast[]): HeadsUpHour[] 
 /** The window, the viewer's events and their open to-dos due before one, without the forecast: enough for the to-do lines. */
 export function useHeadsUpBase(trip: TripSpace, uid: string, now: number) {
   const allEvents = useAppSelector(selectSortedTimelineEvents);
-  const dueRows = useAppSelector((state) => selectOpenDueBeforeEvent(state, uid, trip.id, now));
+  const minute = toMinute(now);
+  const dueRows = useAppSelector((state) => selectOpenDueBeforeEvent(state, uid, trip.id, minute));
   const { dayIndex: todayIndex, time } = toTripDayTime(trip, now);
   const dayCount = getDayCount(trip.startDate, trip.endDate);
   const events = useMemo(
@@ -71,12 +77,16 @@ export function useHeadsUpBase(trip: TripSpace, uid: string, now: number) {
         .filter((event) => event.dayIndex === todayIndex || event.dayIndex === todayIndex + 1),
     [allEvents, trip, uid, todayIndex],
   );
-  const todos: HeadsUpToDo[] = dueRows.map((row) => ({
-    id: row.item.id,
-    title: row.item.title,
-    eventId: row.eventDue.event.id,
-    dueAt: row.eventDue.dueAt,
-  }));
+  const todos = useMemo(
+    (): HeadsUpToDo[] =>
+      dueRows.map((row) => ({
+        id: row.item.id,
+        title: row.item.title,
+        eventId: row.eventDue.event.id,
+        dueAt: row.eventDue.dueAt,
+      })),
+    [dueRows],
+  );
   const window = getHeadsUpWindow({
     now,
     hour: Number(time.slice(0, 2)),
@@ -89,10 +99,11 @@ export function useHeadsUpBase(trip: TripSpace, uid: string, now: number) {
   return { todayIndex, window, events, todos, zone, dueRows };
 }
 
-/** "Before you head out": the viewer's lines for the window, with where the block sits and its tint. */
-export function useHeadsUp(trip: TripSpace, uid: string, now: number, weather: TripWeather) {
+/** "Before you head out": the viewer's lines for the window, with where the block sits and its tint; nothing while `isEnabled` is off. */
+export function useHeadsUp(trip: TripSpace, uid: string, now: number, weather: TripWeather, isEnabled: boolean) {
   const base = useHeadsUpBase(trip, uid, now);
-  const { window, events, todos, zone, todayIndex } = base;
+  const { events, todos, zone, todayIndex } = base;
+  const window = isEnabled ? base.window : null;
   const dayForecast = window === null ? null : weather.getDayDetails(window.dayIndex);
   const dayHours = window === null ? [] : toHours(weather.getTimezone(window.dayIndex), dayForecast?.hours ?? []);
   // An event's own place beats the day's main town, and a day of only travel has no day forecast at all.
@@ -111,7 +122,7 @@ export function useHeadsUp(trip: TripSpace, uid: string, now: number, weather: T
   const todayStarts = events.filter((event) => event.dayIndex === todayIndex).map((event) => event.startsAt);
   const firstEventStart = todayStarts.length > 0 ? Math.min(...todayStarts) : null;
   const weight = getHeadsUpWeight(lines, window, firstEventStart, now);
-  return { ...base, lines, weight };
+  return { ...base, window, lines, weight, firstEventStart, now };
 }
 
 export type HeadsUp = ReturnType<typeof useHeadsUp>;

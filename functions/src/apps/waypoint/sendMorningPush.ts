@@ -86,8 +86,7 @@ async function fetchFirstDayForecast(trip: DocumentData): Promise<DayForecastRea
   }
 }
 
-/** Today's hourly forecast for the trip's city in the trip's zone, one keyless Open-Meteo call; empty when there is no city or the request fails. */
-async function fetchTodayHours(trip: DocumentData, date: string) {
+async function fetchTodayHours(tripId: string, trip: DocumentData, date: string) {
   const { latitude, longitude } = (trip.city ?? {}) as { latitude?: unknown; longitude?: unknown };
   if (typeof latitude !== 'number' || typeof longitude !== 'number') {
     return [];
@@ -104,16 +103,17 @@ async function fetchTodayHours(trip: DocumentData, date: string) {
     });
     const response = await fetch(`${FORECAST_URL}?${params.toString()}`, { signal: AbortSignal.timeout(5000) });
     if (!response.ok) {
+      logger.warn('Morning forecast failed', { tripId, status: response.status });
       return [];
     }
     const hourly = ((await response.json()) as { hourly?: Parameters<typeof toHeadsUpHours>[0] }).hourly;
     return toHeadsUpHours(hourly, trip.timezone);
-  } catch {
+  } catch (error) {
+    logger.warn('Morning forecast failed', { tripId, error: error instanceof Error ? error.message : String(error) });
     return [];
   }
 }
 
-/** Each member's first weather line for today: today's events and one forecast call, only on a trip day with events. */
 async function readWeatherLines(firestore: Firestore, tripId: string, trip: DocumentData, day: { date: string; dayIndex: number }, memberUids: string[], now: number) {
   const dayCount = Math.round((trip.endDate - trip.startDate) / DAY_MS) + 1;
   if (day.dayIndex < 0 || day.dayIndex >= dayCount) {
@@ -129,7 +129,7 @@ async function readWeatherLines(firestore: Firestore, tripId: string, trip: Docu
   if (events.length === 0) {
     return new Map<string, string>();
   }
-  const hours = await fetchTodayHours(trip, day.date);
+  const hours = await fetchTodayHours(tripId, trip, day.date);
   return getMorningWeatherLines({
     events,
     hours,

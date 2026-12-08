@@ -35,7 +35,7 @@ import { PackingSuggestionsSheet } from '@apps/waypoint/components/PackingSugges
 import SettleClosedSubview from '@apps/waypoint/components/SettleClosedSubview';
 import WaitingOnSheet from '@apps/waypoint/components/WaitingOnSheet';
 import WelcomeBlock from '@apps/waypoint/components/WelcomeBlock';
-import { useHeadsUpBase } from '@apps/waypoint/hooks/useHeadsUp';
+import { toMinute, useHeadsUpBase } from '@apps/waypoint/hooks/useHeadsUp';
 import { usePackingSuggestions } from '@apps/waypoint/hooks/usePackingSuggestions';
 import { usePayerMembers } from '@apps/waypoint/hooks/usePayerMembers';
 import { useTravelAsk } from '@apps/waypoint/hooks/useTravelAsk';
@@ -186,7 +186,7 @@ function NeedsYou({
   const dispatch = useAppDispatch();
   const { addToast } = useToast();
   const data = useAppSelector((state) =>
-    selectNeedsYou(state, currentUserId, trip.id, now),
+    selectNeedsYou(state, currentUserId, trip.id, toMinute(now)),
   );
   const waiting = useAppSelector((state) =>
     selectWaitingOn(state, currentUserId, trip.id, now),

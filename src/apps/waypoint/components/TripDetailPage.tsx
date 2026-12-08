@@ -950,15 +950,13 @@ function TripDetailPage({ trip, events, currentUserId, onBack }: TripDetailPageP
           </div>
         )}
         {(hasAppNav ? sectionTab === '' : true) && isEasierPlanning && !isActive && toTripDayTime(trip, now).dayIndex === -1 && (
-          <div className='mt-5'>
-            <EveHeadsUp
-              trip={trip}
-              currentUserId={currentUserId}
-              now={now}
-              onOpenToDo={openToDo}
-              onOpenDay={handleViewDay}
-            />
-          </div>
+          <EveHeadsUp
+            trip={trip}
+            currentUserId={currentUserId}
+            now={now}
+            onOpenToDo={openToDo}
+            onOpenDay={handleViewDay}
+          />
         )}
         {(hasAppNav ? sectionTab === '' : true) && isEasierPlanning && (
           <div className='mt-5'>

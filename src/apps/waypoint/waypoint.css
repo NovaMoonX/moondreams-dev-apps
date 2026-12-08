@@ -104,7 +104,7 @@ html.waypoint-theme button.text-primary:not(:disabled):not([class*='bg-']):not([
   color: var(--color-foreground);
 }
 
-/* The tint of a block that holds something that can't wait (Before you head out with an urgent line). */
+/* Light has no edge: the tint carries it. Dark adds an edge, since a tint alone sinks into the page. */
 html.waypoint-theme {
   --waypoint-warning-tint: #fdf1e1;
   --waypoint-warning-edge: transparent;

@@ -330,3 +330,15 @@ export function getZonedHourKey(now: number, timezone: string | null) {
     return null;
   }
 }
+
+/** The two-digit hour ("13") of an instant in a forecast's zone, to point an hour-by-hour strip at it. */
+export function toLocalHour(at: number | null, timezone: string | null) {
+  if (at === null || timezone === null) {
+    return null;
+  }
+  try {
+    return new Intl.DateTimeFormat('en-GB', { hour: '2-digit', hourCycle: 'h23', timeZone: timezone }).format(at);
+  } catch {
+    return null;
+  }
+}

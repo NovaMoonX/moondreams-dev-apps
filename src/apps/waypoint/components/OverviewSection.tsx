@@ -29,6 +29,7 @@ import SharedAlbumSection from '@apps/waypoint/components/SharedAlbumSection';
 import NotesViewButton from '@apps/waypoint/components/NotesViewButton';
 import TodayAgenda from '@apps/waypoint/components/TodayAgenda';
 import { getLogisticsEntries, type LogisticsEntry } from '@apps/waypoint/utils/timelineLogistics';
+import { toLocalHour } from '@apps/waypoint/utils/weather';
 import LiveOverview from '@apps/waypoint/components/LiveOverview';
 import WeatherAttribution from '@apps/waypoint/components/WeatherAttribution';
 import { useEventEditor } from '@apps/waypoint/hooks/useEventEditor';
@@ -123,9 +124,10 @@ function OverviewSection({ trip, currentUserId, onViewDay, onOpenToDo }: Overvie
   const stayEditor = useStayEditor(trip, currentUserId);
   const rentalEditor = useRentalEditor(trip, currentUserId);
   const [weatherDay, setWeatherDay] = useState<number | null>(null);
-  const headsUp = useHeadsUp(trip, currentUserId, now, weather);
+  const [weatherFocusAt, setWeatherFocusAt] = useState<number | null>(null);
   const isSmallScreen = useMediaQuery().isBelow('sm');
   const isEasierPlanning = useIsGateOpen('waypoint', 'easier-planning');
+  const headsUp = useHeadsUp(trip, currentUserId, now, weather, isEasierPlanning);
 
   if (!isLive) {
     return null;
@@ -173,7 +175,7 @@ function OverviewSection({ trip, currentUserId, onViewDay, onOpenToDo }: Overvie
     setDetail({ type: 'rental', rental, leg });
   };
 
-  // On a phone the cards only open their sheet, so under the redesign they become Rest of today's rows, in time order.
+  // On a phone the cards only open their sheet, so with the gate open they become Rest of today's rows, in time order.
   const isLogisticsInAgenda = isEasierPlanning && isSmallScreen;
   const todayLogistics = getLogisticsEntries(trip, stays, rentals).filter((entry) => entry.dayIndex === todayIndex);
   const openLogistics = (entry: LogisticsEntry) => {
@@ -220,9 +222,13 @@ function OverviewSection({ trip, currentUserId, onViewDay, onOpenToDo }: Overvie
     <div className='space-y-5 sm:space-y-3'>
       <WeatherDetailSheet
         isOpen={weatherDay !== null}
-        onClose={() => setWeatherDay(null)}
+        onClose={() => {
+          setWeatherDay(null);
+          setWeatherFocusAt(null);
+        }}
         title={weatherDay === todayIndex + 1 ? "Tomorrow's weather" : "Today's weather"}
         details={weather.getDayDetails(weatherDay ?? todayIndex)}
+        focusHour={toLocalHour(weatherFocusAt, weather.getTimezone(weatherDay ?? todayIndex))}
       />
       {isEasierPlanning && (
         <LiveOverview
@@ -240,7 +246,16 @@ function OverviewSection({ trip, currentUserId, onViewDay, onOpenToDo }: Overvie
             }
           }}
           onOpenToDo={onOpenToDo}
-          onOpenWeather={() => setWeatherDay(headsUp.window?.dayIndex ?? todayIndex)}
+          onOpenWeather={(line) => {
+            const dayIndex = headsUp.window?.dayIndex ?? todayIndex;
+            const event = events.find((candidate) => candidate.id === line.eventId);
+            if (!weather.getDayDetails(dayIndex) && event) {
+              openEventDrawer(event);
+              return;
+            }
+            setWeatherDay(dayIndex);
+            setWeatherFocusAt(line.hourAt);
+          }}
         />
       )}
       <div className='space-y-3'>
