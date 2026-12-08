@@ -599,15 +599,37 @@ export function TimelineSection({
     />
   );
 
+  const isOnDay = (event: TimelineEvent, day: number) =>
+    event.dayIndex !== null && event.dayIndex <= day && day <= (event.endDayIndex ?? event.dayIndex);
+
+  const isKeptFree = (day: number) =>
+    isEasierPlanning &&
+    events.some(
+      (event) =>
+        isOnDay(event, day) &&
+        !event.isArchived &&
+        event.eventType === 'FREE_TIME' &&
+        (event.endDayIndex !== event.dayIndex ||
+          (event.startTime !== null && event.endTime !== null
+            ? event.startTime <= '12:00' && event.endTime >= '18:00'
+            : event.startAt !== null && event.endAt !== null && event.endAt - event.startAt >= 6 * 3_600_000)),
+    );
+
   const getDayMissingMeals = (day: number) =>
-    !canAddEvents || day < weather.todayIndex || day >= dayCount ? [] : getMissingMeals(events, day, getWatchedMeals(trip));
+    !canAddEvents || day < weather.todayIndex || day >= dayCount || isKeptFree(day)
+      ? []
+      : getMissingMeals(events, day, getWatchedMeals(trip));
 
   const isEmptyDay = (day: number) =>
     isEasierPlanning &&
     needle === '' &&
+    !attendingOnly &&
+    !noExpenseOnly &&
     day >= Math.max(0, weather.todayIndex) &&
     day < dayCount &&
-    !events.some((event) => event.dayIndex === day && !event.isArchived && !NOT_PLANNING_TYPES.includes(event.eventType));
+    !events.some(
+      (event) => isOnDay(event, day) && (showArchived || !event.isArchived) && !NOT_PLANNING_TYPES.includes(event.eventType),
+    );
 
   const renderEmptyDay = (day: number, lastDay = day) => {
     const weekday = (index: number) => EMPTY_DAY_WEEKDAY.format(new Date(trip.startDate + index * 86_400_000));

@@ -2,7 +2,7 @@ import { useState } from 'react';
 
 import { useToast } from '@moondreamsdev/dreamer-ui/hooks';
 import { Armchair, CircleDashed, Lightbulb } from 'lucide-react';
-import { useSelector } from 'react-redux';
+import { useSelector, useStore } from 'react-redux';
 
 import ActionGroup from '@/components/ActionGroup';
 import ActionRow from '@/components/ActionRow';
@@ -12,7 +12,7 @@ import { useAppDispatch, type RootState } from '@/store';
 import { getErrorMessage } from '@/utils/errorUtils';
 import { TIME_BLOCK_LABELS } from '@apps/waypoint/constants';
 import { createEvent, deleteEvent } from '@apps/waypoint/store/actions/eventActions';
-import { selectLiveItineraryIds, selectSortedIdeas } from '@apps/waypoint/store/selectors';
+import { isIdeaOnItinerary, selectLiveItineraryIds, selectSortedIdeas } from '@apps/waypoint/store/selectors';
 import type { TripIdea, TripSpace } from '@apps/waypoint/types';
 import { offerIdeasForDay } from '@apps/waypoint/utils/ideaOffers';
 import { buildPlaceholderEvent } from '@apps/waypoint/utils/placeholders';
@@ -45,6 +45,7 @@ function FillDaySheet({
   onSeeIdeas,
 }: FillDaySheetProps) {
   const dispatch = useAppDispatch();
+  const store = useStore<RootState>();
   const { addToast } = useToast();
   const ideas = useSelector((state: RootState) => selectSortedIdeas(state, trip.id));
   const liveIds = useSelector((state: RootState) => selectLiveItineraryIds(state, trip.id));
@@ -60,6 +61,7 @@ function FillDaySheet({
 
   const weekday = WEEKDAY.format(new Date(trip.startDate + dayIndex * 86_400_000));
   const offered = offerIdeasForDay(ideas, liveIds, { dayIndex, partOfDay: null, ideaType: null });
+  const hasOpenIdeas = ideas.some((idea) => !isIdeaOnItinerary(idea, liveIds));
 
   const getTiming = (idea: TripIdea) => {
     const block = idea.ideaDetails?.suggestedTimeBlocks[0];
@@ -99,15 +101,29 @@ function FillDaySheet({
         duration: UNDO_WINDOW_MS,
         action: {
           label: 'Undo',
-          onClick: () =>
+          onClick: () => {
+            const { events: liveEvents } = store.getState().waypoint;
+            const live = liveEvents.tripId === trip.id ? liveEvents.items.find((item) => item.id === saved.id) : undefined;
+            const isUnchanged =
+              live !== undefined &&
+              (['title', 'eventType', 'dayIndex', 'startTime', 'endTime', 'startAt', 'endAt', 'notes', 'locationName'] as const).every(
+                (key) => live[key] === saved[key],
+              );
+            if (!isUnchanged) {
+              addToast({ title: 'Changed since, so it stays', description: 'Someone edited the free day in the meantime.' });
+              return;
+            }
             void dispatch(deleteEvent({ uid: currentUserId, trip, eventId: saved.id }))
               .unwrap()
-              .catch((error: unknown) =>
-                addToast({ title: 'Unable to undo that', description: getErrorMessage(error, 'Someone may have changed it already.'), type: 'error' }),
-              ),
+              .catch((error: unknown) => {
+                console.error('Undoing a kept-free day failed', error);
+                addToast({ title: 'Unable to undo that', description: getErrorMessage(error, 'Someone may have changed it already.'), type: 'error' });
+              });
+          },
         },
       });
     } catch (error) {
+      console.error('Keeping a day free failed', error);
       addToast({ title: `Couldn't keep ${weekday} free`, description: getErrorMessage(error, 'Please try again.'), type: 'error' });
     } finally {
       setIsKeeping(false);
@@ -117,8 +133,8 @@ function FillDaySheet({
   return (
     <DetailSheet isOpen onClose={onClose} title={`Fill ${weekday}`}>
       <div className='space-y-4'>
-        {offered.length > 0 && (
-          <ActionGroup caption='From your ideas'>
+        {hasOpenIdeas && (
+          <ActionGroup caption={offered.length > 0 ? 'From your ideas' : undefined}>
             {offered.map((idea) => (
               <ActionRow
                 key={idea.id}
@@ -139,7 +155,7 @@ function FillDaySheet({
               isGrouped
               icon={<CircleDashed className='size-4' aria-hidden='true' />}
               label='Pencil something in'
-              subtitle={`A time now, the place later: dinner ${weekday} evening`}
+              subtitle='A time now, the place later, like dinner or a morning hike'
               hasChevron
               onClick={() => onPencilIn(dayIndex)}
             />
