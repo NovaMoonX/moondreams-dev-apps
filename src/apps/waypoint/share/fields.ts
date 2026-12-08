@@ -393,6 +393,7 @@ const TIMELINE_EVENT_FIELDS = {
   archivedBy: 'notUseful',
   archivedAt: 'notUseful',
   seenBy: 'notUseful',
+  lastJoin: 'notUseful',
   createdBy: 'notUseful',
   createdAt: 'notUseful',
   lastEditedAt: 'shared',

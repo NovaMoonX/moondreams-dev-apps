@@ -34,9 +34,13 @@ import {
 } from '@apps/waypoint/utils/reminders';
 import { getEventTime, isRelativeTrip } from '@apps/waypoint/utils/tripTime';
 import {
+  canAddOwnEvent,
   canArchiveEvent,
+  canChangeEvent,
   canCreateItem,
   canEditExistingItem,
+  canJoinEvent,
+  isOwnEvent,
   isTripActive,
 } from '@apps/waypoint/utils/roleGuards';
 
@@ -51,7 +55,7 @@ interface CreateEventInput {
 
 export type EventFields = Omit<
   TimelineEvent,
-  'id' | 'tripId' | 'createdBy' | 'createdAt' | 'lastEditedAt'
+  'id' | 'tripId' | 'createdBy' | 'createdAt' | 'lastEditedAt' | 'lastJoin'
 >;
 
 interface UpdateEventInput {
@@ -74,6 +78,7 @@ const CONCURRENTLY_WRITTEN_EVENT_FIELDS = [
   'archivedBy',
   'archivedAt',
   'changeHistory',
+  'lastJoin',
 ];
 
 const ABSOLUTE_TRACKED_FIELDS = [
@@ -237,7 +242,12 @@ export const createEvent = createAsyncThunk<
 >(
   'waypoint/events/create',
   async ({ uid, trip, event }, { rejectWithValue }) => {
-    if (!canCreateItem(trip, uid)) {
+    const isJustMine =
+      canAddOwnEvent(trip, uid) &&
+      isOwnEvent({ ...event, createdBy: uid }, uid) &&
+      event.assignedMemberIds.length === 1 &&
+      event.assignedMemberIds[0] === uid;
+    if (!canCreateItem(trip, uid) && !isJustMine) {
       return rejectWithValue(
         'You do not have permission to add timeline events.',
       );
@@ -293,6 +303,7 @@ export const createEvent = createAsyncThunk<
       archivedBy: null,
       archivedAt: null,
       seenBy: { [uid]: now },
+      lastJoin: null,
       createdBy: uid,
       createdAt: now,
       lastEditedAt: now,
@@ -310,7 +321,7 @@ export const updateEvent = createAsyncThunk<
 >(
   'waypoint/events/update',
   async ({ uid, trip, eventId, event, previousEvent }, { rejectWithValue }) => {
-    if (!canEditExistingItem(trip, uid)) {
+    if (!canChangeEvent(trip, uid, previousEvent)) {
       return rejectWithValue(
         'You do not have permission to edit timeline events.',
       );
@@ -367,10 +378,17 @@ export const updateEvent = createAsyncThunk<
     };
     // `seenBy`, the archive fields, and `changeHistory` change independently of this form,
     // so the cached copies are never written back — history is appended server-side instead.
+    // An author outside the plan's stewards leaves who is in to the people themselves.
+    const fixedFields = canEditExistingItem(trip, uid)
+      ? CONCURRENTLY_WRITTEN_EVENT_FIELDS
+      : [
+          ...CONCURRENTLY_WRITTEN_EVENT_FIELDS,
+          'attendeeTargetType',
+          'assignedMemberIds',
+          'eventType',
+        ];
     const editableFields = Object.fromEntries(
-      Object.entries(event).filter(
-        ([key]) => !CONCURRENTLY_WRITTEN_EVENT_FIELDS.includes(key),
-      ),
+      Object.entries(event).filter(([key]) => !fixedFields.includes(key)),
     );
 
     await updateDoc(eventRef, {
@@ -424,6 +442,7 @@ function getMissingEventFields(event: TimelineEvent): Partial<TimelineEvent> {
     archivedBy: null,
     archivedAt: null,
     seenBy: {},
+    lastJoin: null,
   };
   const missing = Object.fromEntries(
     Object.entries(defaults).filter(([key]) => !(key in event)),
@@ -445,7 +464,7 @@ export const updateEventNotes = createAsyncThunk<
 >(
   'waypoint/events/updateNotes',
   async ({ uid, trip, event, notes }, { rejectWithValue }) => {
-    if (!canEditExistingItem(trip, uid)) {
+    if (!canChangeEvent(trip, uid, event)) {
       return rejectWithValue('You do not have permission to edit this event.');
     }
 
@@ -611,15 +630,14 @@ export const deleteEvent = createAsyncThunk<
 >(
   'waypoint/events/delete',
   async ({ uid, trip, eventId }, { getState, rejectWithValue }) => {
-    if (!canEditExistingItem(trip, uid)) {
+    const current = (getState() as RootState).waypoint.events.items.find(
+      (event) => event.id === eventId,
+    );
+    if (!current || !canChangeEvent(trip, uid, current)) {
       return rejectWithValue(
         'You do not have permission to delete timeline events.',
       );
     }
-
-    const current = (getState() as RootState).waypoint.events.items.find(
-      (event) => event.id === eventId,
-    );
 
     const eventRef = doc(
       db,
@@ -651,5 +669,66 @@ export const deleteEvent = createAsyncThunk<
       .catch(() => undefined);
     await cancelEventReminder(current?.reminderId ?? null);
     return eventId;
+  },
+);
+
+interface SetEventAttendanceInput {
+  uid: string;
+  trip: TripSpace;
+  eventId: string;
+  isIn: boolean;
+}
+
+/** "I'm in" or "I'm out": adds or removes only the tapping member, and stamps a join for the author to see. */
+export const setEventAttendance = createAsyncThunk<
+  void,
+  SetEventAttendanceInput,
+  { rejectValue: string }
+>(
+  'waypoint/events/setAttendance',
+  async ({ uid, trip, eventId, isIn }, { rejectWithValue }) => {
+    const eventRef = doc(
+      db,
+      'apps',
+      'waypoint',
+      'trips',
+      trip.id,
+      'events',
+      eventId,
+    );
+    const outcome = await runHeldTransaction(trip.id, async (transaction) => {
+      const snapshot = await transaction.get(eventRef);
+      if (!snapshot.exists()) {
+        return 'This event was removed.';
+      }
+      const current = snapshot.data() as TimelineEvent;
+      if (!canJoinEvent(trip, uid, current)) {
+        return 'This event is for everyone already.';
+      }
+      const ids = current.assignedMemberIds ?? [];
+      if (ids.includes(uid) === isIn) {
+        return null;
+      }
+      const nextIds = isIn ? [...ids, uid] : ids.filter((id) => id !== uid);
+      if (nextIds.length === 0) {
+        return 'Someone has to stay on it. Remove the event instead.';
+      }
+      const now = Date.now();
+      const previousJoin = current.lastJoin ?? null;
+      const lastJoin = isIn
+        ? { uid, at: now }
+        : previousJoin?.uid === uid
+          ? null
+          : previousJoin;
+      transaction.update(eventRef, {
+        assignedMemberIds: nextIds,
+        lastEditedAt: now,
+        lastJoin,
+      });
+      return null;
+    });
+    if (outcome) {
+      return rejectWithValue(outcome);
+    }
   },
 );

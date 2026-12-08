@@ -46,7 +46,7 @@ import TransitDetailsFields from '@apps/waypoint/components/TransitDetailsFields
 import UploadAutofill from '@apps/waypoint/components/UploadAutofill';
 import { flightToPrefill } from '@apps/waypoint/utils/bookingImport';
 import { getLiveLink, isLinkedTo } from '@apps/waypoint/utils/bookingItems';
-import { canChangeExpense, canEditExistingItem, hasTripRole } from '@apps/waypoint/utils/roleGuards';
+import { canChangeExpense, canCreateItem, canEditExistingItem, hasTripRole, OWN_EVENT_TYPES } from '@apps/waypoint/utils/roleGuards';
 import { TODO_TRACKED_EVENT_TYPES } from '@apps/waypoint/constants';
 import {
   ACTIVITY_SETTING_LABELS,
@@ -99,7 +99,7 @@ import { getPillMark, toMark, type MarkRef } from '@apps/waypoint/marks';
 
 export type EventFormValues = Omit<
   TimelineEvent,
-  'id' | 'tripId' | 'createdBy' | 'createdAt' | 'lastEditedAt'
+  'id' | 'tripId' | 'createdBy' | 'createdAt' | 'lastEditedAt' | 'lastJoin'
 >;
 
 export interface NextLegSeed {
@@ -601,7 +601,20 @@ function EventFormModal({
   const queryClient = useQueryClient();
   const isPhone = useMediaQuery().isBelow('sm');
   const [error, setError] = useState<string | null>(null);
-  const [draft, setDraft] = useState<EventDraft>(() => getInitialDraft(trip, event, legFrom, prefill, initialDayIndex));
+  // Someone outside the plan's stewards adds or changes only an event that is just theirs.
+  const isJustMine = event ? !canEditExistingItem(trip, currentUserId) : !canCreateItem(trip, currentUserId);
+  const typeChoices = isJustMine ? (event ? [event.eventType] : OWN_EVENT_TYPES) : EVENT_TYPES;
+  const [draft, setDraft] = useState<EventDraft>(() => {
+    const initial = getInitialDraft(trip, event, legFrom, prefill, initialDayIndex);
+    return isJustMine && !event
+      ? {
+          ...initial,
+          eventType: OWN_EVENT_TYPES.includes(initial.eventType) ? initial.eventType : 'ACTIVITY',
+          attendeeTargetType: 'SPECIFIC_MEMBERS',
+          assignedMemberIds: [currentUserId],
+        }
+      : initial;
+  });
   const hasEmoji = useWaypointOwnEmoji();
   const checklistItems = useAppSelector((state) => state.waypoint.checklist.items);
   const bookingEventIds = useMemo(() => new Set(events.map((other) => other.id)), [events]);
@@ -1243,18 +1256,20 @@ function EventFormModal({
           </p>
         )}
         <div className='space-y-3'>
-          <PillRow label='Event type'>
-            {EVENT_TYPES.map((type) => (
-              <Pill
-                key={type}
-                {...getPillMark(toMark('eventType', type), hasEmoji)}
-                isSelected={draft.eventType === type}
-                onClick={() => selectEventType(type)}
-              >
-                {EVENT_TYPE_LABELS[type]}
-              </Pill>
-            ))}
-          </PillRow>
+          {typeChoices.length > 1 && (
+            <PillRow label='Event type'>
+              {typeChoices.map((type) => (
+                <Pill
+                  key={type}
+                  {...getPillMark(toMark('eventType', type), hasEmoji)}
+                  isSelected={draft.eventType === type}
+                  onClick={() => selectEventType(type)}
+                >
+                  {EVENT_TYPE_LABELS[type]}
+                </Pill>
+              ))}
+            </PillRow>
+          )}
           {isTravel && (
             <PillRow label='Transit type'>
               {TRANSIT_TYPES.map((type) => (
@@ -1505,19 +1520,27 @@ function EventFormModal({
 
         <div className='space-y-2'>
           <SectionDivider label={attendeesLabel} />
-          <PillRow label={attendeesLabel}>
-            {ATTENDEE_CHOICES.map((choice) => (
-              <Pill
-                key={choice.type}
-                {...getPillMark(choice.mark, hasEmoji)}
-                isSelected={attendeeChoice === choice.type}
-                onClick={() => chooseAttendees(choice.type)}
-              >
-                {choice.label}
-              </Pill>
-            ))}
-          </PillRow>
-          {draft.attendeeTargetType === 'SPECIFIC_MEMBERS' && attendeeChoice !== 'ME' && (
+          {isJustMine ? (
+            <p className='text-muted-foreground text-sm'>
+              {event
+                ? 'People join or leave it themselves with “I’m in.”'
+                : 'Just you. Anyone on the trip can join with “I’m in.”'}
+            </p>
+          ) : (
+            <PillRow label={attendeesLabel}>
+              {ATTENDEE_CHOICES.map((choice) => (
+                <Pill
+                  key={choice.type}
+                  {...getPillMark(choice.mark, hasEmoji)}
+                  isSelected={attendeeChoice === choice.type}
+                  onClick={() => chooseAttendees(choice.type)}
+                >
+                  {choice.label}
+                </Pill>
+              ))}
+            </PillRow>
+          )}
+          {!isJustMine && draft.attendeeTargetType === 'SPECIFIC_MEMBERS' && attendeeChoice !== 'ME' && (
             <MultiPillGroup
               label='People'
               options={memberOptions.map((member) => ({ value: member.value, label: member.label }))}

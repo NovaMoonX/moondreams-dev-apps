@@ -509,9 +509,16 @@ export interface TimelineEvent {
   /** uid -> ms timestamp of when that member last viewed this event, used to flag
    * unseen post-start creations/edits in the Overview section. */
   seenBy: Record<string, number>;
+  /** The latest "I'm in": who joined and when, so the author hears of it. Cleared when that member leaves. */
+  lastJoin: EventJoin | null;
   createdBy: string;
   createdAt: number;
   lastEditedAt: number;
+}
+
+export interface EventJoin {
+  uid: string;
+  at: number;
 }
 
 /** A proposed replacement for an existing timeline event — any member can propose or upvote

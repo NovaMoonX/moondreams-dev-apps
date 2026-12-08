@@ -247,6 +247,7 @@ export const convertIdeaToEvent = createAsyncThunk<
       archivedBy: null,
       archivedAt: null,
       seenBy: { [uid]: now },
+      lastJoin: null,
       createdBy: uid,
       createdAt: now,
       lastEditedAt: now,
