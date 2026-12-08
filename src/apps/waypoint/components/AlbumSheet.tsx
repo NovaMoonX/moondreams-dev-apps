@@ -1,10 +1,16 @@
 import { useState } from 'react';
 
-import { Button, Input, Label } from '@moondreamsdev/dreamer-ui/components';
+import {
+  Button,
+  DropdownMenuFactories,
+  Input,
+  Label,
+} from '@moondreamsdev/dreamer-ui/components';
 import { useActionModal, useToast } from '@moondreamsdev/dreamer-ui/hooks';
-import { ExternalLink } from 'lucide-react';
+import { ExternalLink, MoreHorizontal, Pencil, Trash2, X } from 'lucide-react';
 
 import DetailSheet from '@/components/DetailSheet';
+import EllipsisDropdown from '@/components/EllipsisDropdown';
 import LinkPreviewCard from '@/components/LinkPreviewCard';
 import { useLinkPreview } from '@/hooks/useLinkPreview';
 import { pageContentQueryOptions } from '@/lib/pageContent/pageContentQueries';
@@ -18,29 +24,42 @@ const NEW_ALBUM_URL = 'https://photos.google.com/albums';
 const ALBUM_LOOKUP_TIMEOUT_MS = 6000;
 
 const albumPageQuery = (url: string) =>
-  pageContentQueryOptions({ url, include: ['meta'] }, { timeoutMs: ALBUM_LOOKUP_TIMEOUT_MS });
+  pageContentQueryOptions(
+    { url, include: ['meta'] },
+    { timeoutMs: ALBUM_LOOKUP_TIMEOUT_MS },
+  );
 
 interface AlbumSheetProps {
   trip: TripSpace;
   currentUserId: string;
   isOpen: boolean;
+  /** Opens on the link field with the current link in it; the host remounts the sheet on each open. */
+  startChanging?: boolean;
   onClose: () => void;
 }
 
-function AlbumSheet({ trip, currentUserId, isOpen, onClose }: AlbumSheetProps) {
+const { option } = DropdownMenuFactories;
+
+function AlbumSheet({
+  trip,
+  currentUserId,
+  isOpen,
+  startChanging = false,
+  onClose,
+}: AlbumSheetProps) {
   const dispatch = useAppDispatch();
   const { addToast } = useToast();
   const { confirm } = useActionModal();
-  const [isChanging, setIsChanging] = useState(false);
-  const [draft, setDraft] = useState('');
-  const [isSaving, setIsSaving] = useState(false);
   const albumUrl = trip.sharedAlbumUrl;
   const role = trip.members[currentUserId]?.role;
   const canChange = role === 'ADMIN' || role === 'EDITOR';
+  const [isChanging, setIsChanging] = useState(startChanging && canChange);
+  const [draft, setDraft] = useState(isChanging ? (albumUrl ?? '') : '');
+  const [isSaving, setIsSaving] = useState(false);
   const isEditing = albumUrl === null || isChanging;
-  const preview = useLinkPreview(albumUrl ?? '', {
+  const preview = useLinkPreview(isEditing ? draft : (albumUrl ?? ''), {
     getQueryOptions: albumPageQuery,
-    isEnabled: isOpen && !isEditing,
+    isEnabled: isOpen,
   });
 
   const close = () => {
@@ -52,8 +71,13 @@ function AlbumSheet({ trip, currentUserId, isOpen, onClose }: AlbumSheetProps) {
   const save = async (url: string) => {
     setIsSaving(true);
     try {
-      await dispatch(setSharedAlbumLink({ uid: currentUserId, trip, url })).unwrap();
-      addToast({ title: url.trim() ? 'Album link saved' : 'Album link removed', type: 'success' });
+      await dispatch(
+        setSharedAlbumLink({ uid: currentUserId, trip, url }),
+      ).unwrap();
+      addToast({
+        title: url.trim() ? 'Album link saved' : 'Album link removed',
+        type: 'success',
+      });
       close();
     } catch (error) {
       console.error('Saving the album link failed', error);
@@ -91,7 +115,12 @@ function AlbumSheet({ trip, currentUserId, isOpen, onClose }: AlbumSheetProps) {
         Save link
       </Button>
       {isChanging && (
-        <Button type='button' variant='tertiary' disabled={isSaving} onClick={() => setIsChanging(false)}>
+        <Button
+          type='button'
+          variant='tertiary'
+          disabled={isSaving}
+          onClick={() => setIsChanging(false)}
+        >
           Keep the current link
         </Button>
       )}
@@ -104,32 +133,38 @@ function AlbumSheet({ trip, currentUserId, isOpen, onClose }: AlbumSheetProps) {
         <ExternalLink className='h-4 w-4' />
         Open album
       </Button>
-      {canChange && (
-        <div className='flex gap-2'>
-          <Button
-            type='button'
-            variant='tertiary'
-            className='flex-1'
-            disabled={isSaving}
-            onClick={() => {
-              setDraft(albumUrl);
-              setIsChanging(true);
-            }}
-          >
-            Change link
-          </Button>
-          <Button
-            type='button'
-            variant='tertiary'
-            className='text-destructive! flex-1'
-            disabled={isSaving}
-            onClick={() => void handleRemove()}
-          >
-            Remove
-          </Button>
-        </div>
-      )}
     </div>
+  );
+
+  const menu = !isEditing && canChange && (
+    <EllipsisDropdown
+      ariaLabel='More for the album'
+      variant='tertiary'
+      className='size-10!'
+      icon={<MoreHorizontal className='h-5 w-5' />}
+      disabled={isSaving}
+      items={[
+        option({
+          label: 'Change link',
+          value: 'change',
+          icon: <Pencil className='h-4 w-4' />,
+        }),
+        option({
+          label: 'Remove the link',
+          value: 'remove',
+          icon: <Trash2 className='h-4 w-4' />,
+        }),
+      ]}
+      onItemSelect={(value) => {
+        if (value === 'change') {
+          setDraft(albumUrl ?? '');
+          setIsChanging(true);
+        }
+        if (value === 'remove') {
+          void handleRemove();
+        }
+      }}
+    />
   );
 
   return (
@@ -138,35 +173,61 @@ function AlbumSheet({ trip, currentUserId, isOpen, onClose }: AlbumSheetProps) {
       onClose={close}
       title='Shared album'
       viewKey={isEditing ? 'edit' : 'view'}
+      actions={menu || undefined}
       footer={isEditing ? editFooter : viewFooter}
     >
       {isEditing ? (
         <div className='space-y-4'>
           <p className='text-muted-foreground text-sm'>
-            Make an album in Google Photos or iCloud, then paste its link here. Everyone on the trip sees it.
+            Everyone on the trip sees it here. Turn on sharing so others can add
+            photos, not just view them.
           </p>
           <div className='space-y-1.5'>
-            <Label htmlFor={`album-link-${trip.id}`}>Paste the album&apos;s link</Label>
-            <Input
-              id={`album-link-${trip.id}`}
-              type='url'
-              variant='outline'
-              value={draft}
-              placeholder='https://photos.app.goo.gl/…'
-              onChange={(event) => setDraft(event.target.value)}
-            />
+            <Label htmlFor={`album-link-${trip.id}`}>
+              Paste a Google Photos or iCloud link
+            </Label>
+            <div className='relative'>
+              <Input
+                id={`album-link-${trip.id}`}
+                type='url'
+                inputMode='url'
+                variant='outline'
+                className='pr-11!'
+                value={draft}
+                placeholder='https://photos.app.goo.gl/…'
+                onChange={(event) => setDraft(event.target.value)}
+              />
+              {draft !== '' && (
+                <Button
+                  type='button'
+                  variant='tertiary'
+                  aria-label='Clear link'
+                  className='absolute top-1/2 right-1 size-9 -translate-y-1/2 rounded-full p-0!'
+                  onClick={() => setDraft('')}
+                >
+                  <X className='h-4 w-4' />
+                </Button>
+              )}
+            </div>
           </div>
-          <p className='text-muted-foreground text-xs'>
-            Turn on sharing so others can add photos, not just view them.
-          </p>
-          <Button href={NEW_ALBUM_URL} target='_blank' rel='noreferrer' variant='secondary' size='sm'>
+          {preview && <LinkPreviewCard preview={preview} />}
+          <Button
+            href={NEW_ALBUM_URL}
+            target='_blank'
+            rel='noreferrer'
+            variant='secondary'
+            size='sm'
+            className='gap-1.5 rounded-full'
+          >
             <ExternalLink className='h-3.5 w-3.5' />
             Make one in Google Photos
           </Button>
         </div>
       ) : (
         <div className='space-y-3'>
-          <p className='text-muted-foreground text-sm'>Everyone&apos;s trip photos in one place. Add yours from the album.</p>
+          <p className='text-muted-foreground text-sm'>
+            Everyone&apos;s trip photos in one place. Add yours from the album.
+          </p>
           {preview && <LinkPreviewCard preview={preview} />}
         </div>
       )}
