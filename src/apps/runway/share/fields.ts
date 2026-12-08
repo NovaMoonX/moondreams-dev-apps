@@ -15,6 +15,8 @@ import type {
   PayLineSealed,
   Pairing,
   DayOverrideSealed,
+  MoveNotesSealed,
+  MoveNote,
   IncomeDayDoc,
   DayRecordDoc,
   RecordLine,
@@ -211,6 +213,21 @@ const DAY_OVERRIDE_SEALED_FIELDS = {
   billCents: 'never',
   horizonCents: 'never',
 } satisfies Record<keyof DayOverrideSealed, ShareDecision>;
+
+const MOVE_NOTES_SEALED_FIELDS = {
+  notes: 'never',
+} satisfies Record<keyof MoveNotesSealed, ShareDecision>;
+
+const MOVE_NOTE_FIELDS = {
+  code: 'never',
+  fromAccountId: 'never',
+  toAccountId: 'never',
+  fromName: 'never',
+  toName: 'never',
+  cents: 'never',
+  parts: 'never',
+  tickedAt: 'never',
+} satisfies Record<keyof MoveNote, ShareDecision>;
 
 const INCOME_DAY_DOC_FIELDS = {
   id: 'never',
@@ -974,6 +991,8 @@ export const SHARE_FIELDS = {
   PayLineSealed: PAY_LINE_SEALED_FIELDS,
   Pairing: PAIRING_FIELDS,
   DayOverrideSealed: DAY_OVERRIDE_SEALED_FIELDS,
+  MoveNotesSealed: MOVE_NOTES_SEALED_FIELDS,
+  MoveNote: MOVE_NOTE_FIELDS,
   IncomeDayDoc: INCOME_DAY_DOC_FIELDS,
   DayRecordDoc: DAY_RECORD_DOC_FIELDS,
   RecordLine: RECORD_LINE_FIELDS,
