@@ -123,6 +123,20 @@ assert.deepEqual(
   'a bill pulled from one account and kept in another is asked for once',
 );
 
+const paidFromLanding = getPayTransfers({
+  ...base,
+  accounts: [account('a', [], true), account('c', ['rent'])],
+  routes: [route('a', 'c')],
+  windowBillPayFrom: new Map([['rent', 'a']]),
+  lines: [{ itemId: 'rent', name: 'Rent', cents: 9000 }],
+});
+assert.equal(paidFromLanding.transfers.length, 0);
+assert.equal(
+  paidFromLanding.stays?.totalCents,
+  9000,
+  'a bill the landing account pays stays there and says so',
+);
+
 const freeToMain = getPayTransfers({
   ...base,
   mainAccountId: 'b',

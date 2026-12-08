@@ -334,7 +334,13 @@ export function getPayTransfers(input: PayTransfersInput): PayTransfersPlan {
     });
   const stayItems: PayStayItem[] = [
     ...placed
-      .filter(({ accountId }) => accountId === landingAccountId)
+      .filter(
+        ({ line, accountId }) =>
+          accountId === landingAccountId ||
+          (input.windowBillPayFrom.has(line.itemId) &&
+            getPayFromId(input.windowBillPayFrom.get(line.itemId) ?? null) ===
+              landingAccountId),
+      )
       .map(({ line }) => ({
         itemId: line.itemId,
         name: line.name,

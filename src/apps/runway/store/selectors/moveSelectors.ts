@@ -86,7 +86,7 @@ interface MoveContext {
   today: DateOnly;
   bills: MoveBillInput[];
   cards: MoveCardInput[];
-  /** The bills a pull account pays inside the day's window, moved for or not. */
+  /** Each bill due inside the day's window, with the account it says it is paid from. */
   windowBillPayFrom: ReadonlyMap<string, string | null>;
 }
 
