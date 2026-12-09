@@ -444,7 +444,7 @@ export const pencilIdeaIn = createAsyncThunk<
         endTime: null,
         startAt: null,
         endAt: null,
-        note: null,
+        note: latest.notes?.trim() || null,
         votes: Object.fromEntries(latest.voterUids.map((voter) => [voter, now])),
         ideaId: idea.id,
         createdBy: latest.addedByUid,

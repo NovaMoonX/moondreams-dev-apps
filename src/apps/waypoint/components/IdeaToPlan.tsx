@@ -3,6 +3,7 @@ import { useAppSelector } from '@/store';
 import IdeaToEventModal from '@apps/waypoint/components/IdeaToEventModal';
 import QuickAdd from '@apps/waypoint/components/QuickAdd';
 import { selectSortedTimelineEvents } from '@apps/waypoint/store/selectors';
+import { canCreateItem } from '@apps/waypoint/utils/roleGuards';
 import type { TripIdea, TripSpace } from '@apps/waypoint/types';
 
 interface IdeaToPlanProps {
@@ -30,7 +31,7 @@ function IdeaToPlan({ trip, idea, currentUserId, dayIndex, onClose }: IdeaToPlan
       currentUserId={currentUserId}
       defaultDayIndex={dayIndex ?? 0}
       todayIndex={null}
-      canAddForEveryone
+      canAddForEveryone={canCreateItem(trip, currentUserId)}
       preset={{ idea, dayIndex: dayIndex ?? null, onClose }}
     />
   );

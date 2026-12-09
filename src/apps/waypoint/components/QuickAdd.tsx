@@ -575,7 +575,7 @@ export default function QuickAdd({
     ]),
   );
 
-  const canMakeOutings = canAddForEveryone && canUseOutings(trip);
+  const canMakeOutings = preset === undefined && canAddForEveryone && canUseOutings(trip);
   const views: LineView[] = lines.map((raw, index) => {
     const key = `${index}:${raw.source}`;
     const override = overrides[key];
@@ -635,18 +635,23 @@ export default function QuickAdd({
     view: LineView,
   ): Promise<Saved> => {
     if (preset) {
-      const fields = withIdeaDetails(buildEvent(view, currentUserId), preset.idea);
+      const fields = buildEvent(view, currentUserId);
       const event = view.isPencilled
         ? await dispatch(
             pencilIdeaIn({
               uid: currentUserId,
               trip,
               idea: preset.idea,
-              event: { ...fields, title: getHeldTitle(view.line) },
+              event: { ...fields, title: getHeldTitle(view.line), linkUrl: null, linkKind: null, notes: null },
             }),
           ).unwrap()
         : await dispatch(
-            convertIdeaToEvent({ uid: currentUserId, trip, idea: preset.idea, event: fields }),
+            convertIdeaToEvent({
+              uid: currentUserId,
+              trip,
+              idea: preset.idea,
+              event: withIdeaDetails(fields, preset.idea),
+            }),
           ).unwrap();
       return { event };
     }
@@ -729,7 +734,10 @@ export default function QuickAdd({
     const [{ event, idea, outing }] = saved;
     if (outing) return `Made ${outing.name} an outing`;
     if (idea) return `Added ${idea.title} to Ideas`;
-    if (event?.isPlaceholder) return formatPencilledIn(trip, event);
+    if (event?.isPlaceholder) {
+      const pencilled = formatPencilledIn(trip, event);
+      return preset ? `${pencilled}, with ${preset.idea.title} as the first option` : pencilled;
+    }
     return event
       ? `Added ${event.title} to ${getWeekday(trip, event.dayIndex ?? 0)}`
       : 'Added';
@@ -1131,13 +1139,16 @@ export default function QuickAdd({
 
   if (preset) {
     const isPencilling = views.some((view) => view.isPencilled);
+    const closeSheet = () => {
+      if (!isSaving) preset.onClose();
+    };
     return (
-      <FormSheet isOpen onClose={preset.onClose} title='Add to the plan'>
+      <FormSheet isOpen onClose={closeSheet} title='Add to the plan'>
         {body}
         <ModalFooterActions
           note={isDayAsked && askCount > 0 ? 'Pick a day first.' : undefined}
           cancelAction={
-            <Button type='button' variant='tertiary' onClick={preset.onClose}>
+            <Button type='button' variant='tertiary' disabled={isSaving} onClick={closeSheet}>
               Cancel
             </Button>
           }
