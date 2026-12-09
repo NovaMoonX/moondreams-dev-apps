@@ -101,6 +101,7 @@ export { getWaypointRouteMatrix } from './apps/waypoint/getWaypointRouteMatrix.j
 export { changeWaypointChecklistLabel } from './apps/waypoint/changeWaypointChecklistLabel.js';
 export { notifyTripAnnouncement } from './apps/waypoint/notifyTripAnnouncement.js';
 export { notifyTripIdea } from './apps/waypoint/notifyTripIdea.js';
+export { notifyTripPlanningStarted } from './apps/waypoint/notifyTripPlanningStarted.js';
 export { sendExpenseWrapUp } from './apps/waypoint/sendExpenseWrapUp.js';
 export { sendMorningPush } from './apps/waypoint/sendMorningPush.js';
 export { sendEveningDuePush } from './apps/waypoint/sendEveningDuePush.js';

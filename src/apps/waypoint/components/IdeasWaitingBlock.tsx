@@ -10,6 +10,10 @@ import { useAppSelector } from '@/store';
 import IdeaDetailsOverlay from '@apps/waypoint/components/IdeaDetailsOverlay';
 import IdeaDropField from '@apps/waypoint/components/IdeaDropField';
 import IdeaVoteButton from '@apps/waypoint/components/IdeaVoteButton';
+import {
+  StartPlanningCard,
+  StartPlanningRow,
+} from '@apps/waypoint/components/StartPlanningCard';
 import WaypointMark from '@apps/waypoint/components/WaypointMark';
 import { IDEA_GROUP_LABELS, IDEA_TYPES } from '@apps/waypoint/constants';
 import { toMark } from '@apps/waypoint/marks';
@@ -30,6 +34,9 @@ interface IdeasWaitingBlockProps {
   trip: TripSpace;
   currentUserId: string;
   canAdd: boolean;
+  /** An Admin may start planning from here: the card or the quiet row. */
+  canStartPlanning: boolean;
+  onStartPlanning: () => void;
   /** Opens Ideas, on one group when the door was a group's. */
   onOpen: (ideaType: IdeaType | null) => void;
 }
@@ -119,6 +126,8 @@ function IdeasWaitingBlock({
   trip,
   currentUserId,
   canAdd,
+  canStartPlanning,
+  onStartPlanning,
   onOpen,
 }: IdeasWaitingBlockProps) {
   const forMe = useAppSelector((state) =>
@@ -311,6 +320,13 @@ function IdeasWaitingBlock({
           )
         }
       />
+      {canStartPlanning && (
+        <StartPlanningCard
+          trip={trip}
+          currentUserId={currentUserId}
+          onStart={onStartPlanning}
+        />
+      )}
       {canAdd && (
         <IdeaDropField
           trip={trip}
@@ -320,6 +336,9 @@ function IdeasWaitingBlock({
         />
       )}
       {renderBody()}
+      {canStartPlanning && (
+        <StartPlanningRow trip={trip} onStart={onStartPlanning} />
+      )}
     </section>
   );
 }

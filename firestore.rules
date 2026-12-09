@@ -978,6 +978,14 @@ service cloud.firestore {
         return changedKeys().hasOnly(['isArchived', 'lastEditedAt']);
       }
 
+      // Starting planning stamps the caller; going back to ideas clears both.
+      function isPlanningStartUpdate() {
+        let startedAt = request.resource.data.get('planningStartedAt', null);
+        let startedBy = request.resource.data.get('planningStartedBy', null);
+        return changedKeys().hasOnly(['planningStartedAt', 'planningStartedBy', 'lastEditedAt'])
+          && ((startedAt is int && startedBy == request.auth.uid) || (startedAt == null && startedBy == null));
+      }
+
       function isMembershipApprovalValid() {
         let addedUids = request.resource.data.members.keys().removeAll(resource.data.members.keys());
         return isTripAdmin()
@@ -1065,6 +1073,7 @@ service cloud.firestore {
           || (isTripEditorOrAdmin() && isContentUpdate())
           || isAlbumUpdate()
           || (isTripAdmin() && isArchiveUpdate())
+          || (isTripAdmin() && isPlanningStartUpdate())
           || isMembershipApprovalValid()
           || isMembershipManagementValid()
       ))
@@ -1241,13 +1250,29 @@ service cloud.firestore {
           && request.resource.data.votes == (event.get('keepVotes', null) == null ? {} : event.keepVotes);
       }
 
+      function ideaAfter(ideaId) {
+        return getAfter(/databases/$(database)/documents/apps/waypoint/trips/$(tripId)/ideas/$(ideaId)).data;
+      }
+
+      // An idea pencilled in as an option keeps its author and its voters, with the idea marked in the same commit.
+      function isOptionFromIdea() {
+        return request.resource.data.tripId == tripId
+          && request.resource.data.get('ideaId', null) is string
+          && getAfter(/databases/$(database)/documents/apps/waypoint/trips/$(tripId)/events/$(request.resource.data.eventId)).data.get('isPlaceholder', null) == true
+          && ideaAfter(request.resource.data.ideaId).get('convertedToEntityId', null) == optionId
+          && request.resource.data.createdBy == ideaAfter(request.resource.data.ideaId).addedByUid
+          && request.resource.data.votes is map
+          && request.resource.data.votes.keys().hasOnly(ideaAfter(request.resource.data.ideaId).voterUids);
+      }
+
       allow read: if isTripMemberOf(tripId);
       allow create: if (isTripMemberOf(tripId)
           && isCreatedByMe()
           && isOptionOnRealEvent()
           && request.resource.data.votes == {}
           && request.resource.data.get('ideaId', null) == null)
-        || (canEditTripPlan(tripId) && isOptionOnRealEvent() && isEventAsItWas(false));
+        || (canEditTripPlan(tripId) && isOptionOnRealEvent() && isEventAsItWas(false))
+        || (canEditTripPlan(tripId) && isOptionFromIdea());
       allow update: if (isTripMemberOf(tripId)
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['votes'])
           && changesOnlyOwnKey('votes'))
@@ -1384,6 +1409,15 @@ service cloud.firestore {
           && !exists(/databases/$(database)/documents/apps/waypoint/trips/$(tripId)/events/$(request.resource.data.convertedToEntityId))
           && existsAfter(/databases/$(database)/documents/apps/waypoint/trips/$(tripId)/events/$(request.resource.data.convertedToEntityId))
           && getAfter(/databases/$(database)/documents/apps/waypoint/trips/$(tripId)/events/$(request.resource.data.convertedToEntityId)).data.createdBy == request.auth.uid)
+        // Pencilling an idea in as an option marks the idea with that option, written in the same commit.
+        || (canEditTripPlan(tripId)
+          && (resource.data.get('convertedToEntityId', null) == null
+            || (!exists(/databases/$(database)/documents/apps/waypoint/trips/$(tripId)/events/$(resource.data.convertedToEntityId))
+              && !exists(/databases/$(database)/documents/apps/waypoint/trips/$(tripId)/eventOptions/$(resource.data.convertedToEntityId))))
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['convertedToEntityId'])
+          && request.resource.data.convertedToEntityId is string
+          && !exists(/databases/$(database)/documents/apps/waypoint/trips/$(tripId)/eventOptions/$(request.resource.data.convertedToEntityId))
+          && getAfter(/databases/$(database)/documents/apps/waypoint/trips/$(tripId)/eventOptions/$(request.resource.data.convertedToEntityId)).data.get('ideaId', null) == ideaId)
         // Deciding a pencilled-in spot with an idea marks the idea in the same commit, and pencilling it in again clears the mark.
         || (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['convertedToEntityId'])
           && isTripMemberOf(tripId)

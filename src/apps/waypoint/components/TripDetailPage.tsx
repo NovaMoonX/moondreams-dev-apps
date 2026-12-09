@@ -56,6 +56,7 @@ import { copyToClipboard } from '@/utils/clipboardUtils';
 import { getCityLabel } from '@/lib/cities/cityApi';
 import { useIsGateOpen } from '@/hooks/useFeatureGates';
 import { UNDO_WINDOW_MS } from '@/lib/undo';
+import { deferAction, useIsDeferred } from '@/lib/undo/deferredUndo';
 import { formatDateUTC } from '@/utils/formatUtils';
 import { formatTimezoneLabel } from '@/utils/timezoneUtils';
 import { getErrorMessage } from '@/utils/errorUtils';
@@ -120,7 +121,21 @@ import {
 } from '@apps/waypoint/store/actions/tripActions';
 import { getTripStatus, selectIsTripDataLoaded, selectSortedIdeas, selectSortedRentals, selectSortedStays } from '@apps/waypoint/store/selectors';
 import type { ChecklistPick, IdeaType, MealType, TimelineEvent, TripCity, TripSpace } from '@apps/waypoint/types';
-import { isTripIdeating } from '@apps/waypoint/utils/tripPhase';
+import {
+  canStopPlanning,
+  countPlanned,
+  getTripPhase,
+} from '@apps/waypoint/utils/tripPhase';
+import StartPlanningSubview from '@apps/waypoint/components/StartPlanningSubview';
+import {
+  startPlanning,
+  stopPlanning,
+  type StagedPlacement,
+} from '@apps/waypoint/store/actions/tripActions';
+import {
+  isIdeaOnItinerary,
+  selectLiveItineraryIds,
+} from '@apps/waypoint/store/selectors';
 import { canAddIdea, hasTripRole, hasTripStarted, isTripAdmin } from '@apps/waypoint/utils/roleGuards';
 import { useWaypointOwnEmoji } from '@apps/waypoint/hooks/useWaypointOwnEmoji';
 import { buildTimelineMarkdown, buildTripMarkdown } from '@apps/waypoint/utils/itineraryMarkdown';
@@ -172,6 +187,11 @@ function TripDetailPage({ trip, events, currentUserId, onBack }: TripDetailPageP
   const showHeaderExtras = !hasAppNav || sectionTab === '';
   const isNestedScreen = hasAppNav && sectionTab !== '';
   const isEasierPlanning = useIsGateOpen('waypoint', 'easier-planning');
+  const startPlanningKey = `waypoint-start-planning:${trip.id}`;
+  const stopPlanningKey = `waypoint-stop-planning:${trip.id}`;
+  const isStartDeferred = useIsDeferred(startPlanningKey);
+  const isStopDeferred = useIsDeferred(stopPlanningKey);
+  const [isStartPlanningOpen, setIsStartPlanningOpen] = useState(false);
   const overdueCount = useAppSelector((state) =>
     isEasierPlanning
       ? countOverdue(
@@ -775,7 +795,85 @@ function TripDetailPage({ trip, events, currentUserId, onBack }: TripDetailPageP
     setSectionTab('ideas');
     setIdeasOpenType(ideaType);
   };
-  const isIdeating = isEasierPlanning && isTripIdeating(trip, events, now);
+  const planningTrip = isStopDeferred
+    ? { ...trip, planningStartedAt: null, planningStartedBy: null }
+    : isStartDeferred
+      ? {
+          ...trip,
+          planningStartedAt: trip.planningStartedAt ?? now,
+          planningStartedBy: trip.planningStartedBy ?? currentUserId,
+        }
+      : trip;
+  const isIdeating =
+    isEasierPlanning &&
+    getTripPhase(planningTrip, countPlanned(events), now) === 'ideating';
+  const canGoBackToIdeas =
+    isEasierPlanning &&
+    isAdmin &&
+    planningTrip.planningStartedAt !== null &&
+    canStopPlanning(events);
+
+  const toastSkipped = (titles: string[]) =>
+    titles.length > 0 &&
+    addToast({
+      title:
+        titles.length === 1
+          ? `${titles[0]} was already on the plan`
+          : `${titles.length} ideas were already on the plan`,
+      type: 'info',
+    });
+
+  const handleStartPlanning = (staged: StagedPlacement[]) => {
+    const state = store.getState();
+    const liveIds = selectLiveItineraryIds(state, trip.id);
+    const latest = state.waypoint.ideas.tripId === trip.id ? state.waypoint.ideas.items : [];
+    const isPlaced = (idea: { id: string }) => {
+      const current = latest.find((candidate) => candidate.id === idea.id);
+      return current === undefined || isIdeaOnItinerary(current, liveIds);
+    };
+    const dropped: string[] = [];
+    const kept = staged.flatMap((item): StagedPlacement[] => {
+      if (item.kind === 'ADD') {
+        if (!isPlaced(item.idea)) return [item];
+        dropped.push(item.idea.title);
+        return [];
+      }
+      const open = item.ideas.filter((idea) => !isPlaced(idea));
+      dropped.push(...item.ideas.filter(isPlaced).map((idea) => idea.title));
+      if (open.length === 2) return [item];
+      return open.length === 0
+        ? []
+        : [{ kind: 'ADD', idea: open[0], dayIndex: item.dayIndex, mealType: item.mealType, startTime: item.startTime, partOfDay: null }];
+    });
+    const added = kept.reduce((total, item) => total + (item.kind === 'ADD' ? 1 : 2), 0);
+    setIsStartPlanningOpen(false);
+    toastSkipped(dropped);
+    deferAction(
+      startPlanningKey,
+      `Planning started${added > 0 ? ` · ${added} ${added === 1 ? 'idea' : 'ideas'} added` : ''}`,
+      async () => {
+        try {
+          const result = await dispatch(
+            startPlanning({ uid: currentUserId, trip, staged: kept }),
+          ).unwrap();
+          toastSkipped(result.skipped);
+          return null;
+        } catch (error) {
+          return typeof error === 'string' ? error : "That didn't save. Try again in a moment.";
+        }
+      },
+    );
+  };
+
+  const handleStopPlanning = () =>
+    deferAction(stopPlanningKey, 'Back to collecting ideas', async () => {
+      try {
+        await dispatch(stopPlanning({ uid: currentUserId, trip })).unwrap();
+        return null;
+      } catch (error) {
+        return typeof error === 'string' ? error : "That didn't save. Try again in a moment.";
+      }
+    });
 
   const ideasOverview = !isEasierPlanning && (hasAppNav ? sectionTab === '' : isIdeaBoardProminent) && (
     <div className='mt-5'>
@@ -1077,14 +1175,17 @@ function TripDetailPage({ trip, events, currentUserId, onBack }: TripDetailPageP
           <div className='mt-6'>
             {isIdeating ? (
               <IdeasWaitingBlock
-                trip={trip}
+                trip={planningTrip}
                 currentUserId={currentUserId}
                 canAdd={canAddIdeas}
+                canStartPlanning={isAdmin}
+                onStartPlanning={() => setIsStartPlanningOpen(true)}
                 onOpen={openIdeasOn}
               />
             ) : (
               <TripSoFar
-                trip={trip}
+                trip={planningTrip}
+                onStopPlanning={canGoBackToIdeas ? handleStopPlanning : undefined}
                 onOpenDay={handleViewDay}
                 onSeeAll={() => {
                   setSectionTab('overview');
@@ -1244,6 +1345,14 @@ function TripDetailPage({ trip, events, currentUserId, onBack }: TripDetailPageP
           isSubmitting={isSubmittingIdea}
           onSubmit={handlePostIdea}
           onClose={() => setIdeaFormType(null)}
+        />
+      )}
+      {isStartPlanningOpen && (
+        <StartPlanningSubview
+          trip={trip}
+          events={events}
+          onClose={() => setIsStartPlanningOpen(false)}
+          onStart={handleStartPlanning}
         />
       )}
       {isHistoryOpen && (

@@ -456,6 +456,9 @@ function describeBatch(row: HistoryRow, trip: TripSpace): string {
   if (row.batchKind === 'IDEAS_TO_PLAN') {
     return `added ${count} ${count === 1 ? 'idea' : 'ideas'} to the plan`;
   }
+  if (row.batchKind === 'START_PLANNING') {
+    return `started planning and added ${count} ${count === 1 ? 'idea' : 'ideas'}`;
+  }
   if (row.batchKind === 'RESTORE')
     return row.restoredName === null
       ? 'restored an earlier version of the plan'

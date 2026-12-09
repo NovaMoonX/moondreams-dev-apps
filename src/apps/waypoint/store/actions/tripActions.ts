@@ -9,7 +9,24 @@ import { deleteFile, uploadFile } from '@/lib/firebase/storage';
 import { ADMIN_NAME } from '@lib/app/app.constants';
 import { getErrorMessage } from '@/utils/errorUtils';
 import { isValidHttpUrl } from '@/utils/urlUtils';
-import type { MealType, TripCity, TripSpace } from '@apps/waypoint/types';
+import type { RootState } from '@/store';
+import { generateUuid } from '@/utils';
+import { MEAL_TYPE_LABELS } from '@apps/waypoint/constants';
+import { runHeldTransaction } from '@apps/waypoint/store/actions/heldTransaction';
+import { buildIdeaEvent } from '@apps/waypoint/store/actions/ideaActions';
+import { validateEventTime } from '@apps/waypoint/store/actions/eventActions';
+import { isIdeaOnItinerary, selectLiveItineraryIds } from '@apps/waypoint/store/selectors';
+import type {
+  EventOption,
+  MealType,
+  TimeBlock,
+  TimelineEvent,
+  TripCity,
+  TripIdea,
+  TripSpace,
+} from '@apps/waypoint/types';
+import { buildPlaceholderEvent } from '@apps/waypoint/utils/placeholders';
+import { isTripAdmin } from '@apps/waypoint/utils/roleGuards';
 import { isRelativeTrip } from '@apps/waypoint/utils/tripTime';
 import {
   createTripSpace,
@@ -412,6 +429,219 @@ export const setDatesTentative = createAsyncThunk<
     try {
       await updateDoc(doc(db, ...TRIP_COLLECTION_PATH, trip.id), {
         areDatesTentative,
+        lastEditedAt: Date.now(),
+      });
+    } catch (error) {
+      return rejectWithValue(getErrorMessage(error, "We couldn't save that."));
+    }
+  },
+);
+
+/** One thing the screen staged: an idea on a day, or two food ideas pencilled in as options for one meal. */
+export type StagedPlacement =
+  | {
+      kind: 'ADD';
+      idea: TripIdea;
+      dayIndex: number;
+      mealType: Exclude<MealType, 'SNACK'> | null;
+      startTime: string | null;
+      partOfDay: TimeBlock | null;
+    }
+  | {
+      kind: 'PENCIL';
+      ideas: [TripIdea, TripIdea];
+      dayIndex: number;
+      mealType: Exclude<MealType, 'SNACK'>;
+      startTime: string;
+    };
+
+interface StartPlanningInput {
+  uid: string;
+  trip: TripSpace;
+  staged: StagedPlacement[];
+}
+
+export interface StartPlanningResult {
+  saved: number;
+  /** Titles of ideas that were deleted or already on the plan when the write ran. */
+  skipped: string[];
+}
+
+const tripRefOf = (tripId: string) => doc(db, ...TRIP_COLLECTION_PATH, tripId);
+
+/** Starts planning and lands every staged idea as one batch, skipping any that someone deleted or placed since the screen opened. */
+export const startPlanning = createAsyncThunk<
+  StartPlanningResult,
+  StartPlanningInput,
+  { rejectValue: string }
+>('waypoint/trips/startPlanning', async ({ uid, trip, staged }, { getState, rejectWithValue }) => {
+  if (!isTripAdmin(trip, uid)) {
+    return rejectWithValue('Only an Admin can start planning.');
+  }
+  const liveIds = selectLiveItineraryIds(getState() as RootState, trip.id);
+  const now = Date.now();
+  const batchId = generateUuid();
+  const ideaRefOf = (ideaId: string) => doc(db, ...TRIP_COLLECTION_PATH, trip.id, 'ideas', ideaId);
+  const eventsPath = collection(db, ...TRIP_COLLECTION_PATH, trip.id, 'events');
+  const optionsPath = collection(db, ...TRIP_COLLECTION_PATH, trip.id, 'eventOptions');
+  try {
+    return await runHeldTransaction(trip.id, async (transaction) => {
+      const ideas = staged.flatMap((item) => (item.kind === 'ADD' ? [item.idea] : item.ideas));
+      const fresh = new Map(
+        await Promise.all(
+          ideas.map(async (idea) => {
+            const snapshot = await transaction.get(ideaRefOf(idea.id));
+            const current = snapshot.exists() ? ({ ...snapshot.data(), id: idea.id } as TripIdea) : null;
+            const isLanding = current !== null && !isIdeaOnItinerary(current, liveIds);
+            return [idea.id, isLanding ? current : null] as const;
+          }),
+        ),
+      );
+      const landing = (idea: TripIdea) => fresh.get(idea.id) ?? null;
+      const skipped = ideas.filter((idea) => landing(idea) === null).map((idea) => idea.title);
+
+      const batchFields = {
+        historyBatchId: batchId,
+        historyBatchKind: 'START_PLANNING' as const,
+        createdBy: uid,
+        createdAt: now,
+        lastEditedAt: now,
+        seenBy: { [uid]: now },
+      };
+      const addIdea = (
+        idea: TripIdea,
+        place: Pick<Extract<StagedPlacement, { kind: 'ADD' }>, 'dayIndex' | 'mealType' | 'startTime' | 'partOfDay'>,
+      ) => {
+        const base = buildIdeaEvent(idea, place.dayIndex);
+        const fields = {
+          ...base,
+          startTime: place.startTime,
+          partOfDay: place.startTime === null ? place.partOfDay : null,
+          eventDetails:
+            place.mealType === null
+              ? base.eventDetails
+              : {
+                  mealType: place.mealType,
+                  cuisines:
+                    base.eventDetails && 'cuisines' in base.eventDetails ? base.eventDetails.cuisines : [],
+                },
+        };
+        const timeError = validateEventTime(trip, fields);
+        if (timeError !== null) throw new Error(timeError);
+        const ref = doc(eventsPath);
+        const event: TimelineEvent = {
+          ...fields,
+          ...batchFields,
+          id: ref.id,
+          tripId: trip.id,
+          lastJoin: null,
+          keepVotes: {},
+        };
+        transaction.set(ref, event);
+        transaction.update(ideaRefOf(idea.id), { convertedToEntityId: ref.id });
+        return 1;
+      };
+      const pencil = (item: Extract<StagedPlacement, { kind: 'PENCIL' }>) => {
+        const [first, second] = item.ideas.map(landing);
+        if (first === null || second === null) {
+          const only = first ?? second;
+          return only === null
+            ? 0
+            : addIdea(only, {
+                dayIndex: item.dayIndex,
+                mealType: item.mealType,
+                startTime: item.startTime,
+                partOfDay: null,
+              });
+        }
+        const fields = buildPlaceholderEvent(
+          {
+            title: MEAL_TYPE_LABELS[item.mealType],
+            eventType: 'DINING',
+            mealType: item.mealType,
+            dayIndex: item.dayIndex,
+            startTime: item.startTime,
+            partOfDay: null,
+            area: null,
+            isJustMe: false,
+          },
+          uid,
+        );
+        const timeError = validateEventTime(trip, fields);
+        if (timeError !== null) throw new Error(timeError);
+        const ref = doc(eventsPath);
+        transaction.set(ref, {
+          ...fields,
+          ...batchFields,
+          id: ref.id,
+          tripId: trip.id,
+          lastJoin: null,
+          keepVotes: {},
+        } satisfies TimelineEvent);
+        const firstVoters = new Set(first.voterUids);
+        [first, second].forEach((idea, index) => {
+          const optionRef = doc(optionsPath);
+          const voters = index === 0 ? first.voterUids : idea.voterUids.filter((voter) => !firstVoters.has(voter));
+          const option: EventOption = {
+            id: optionRef.id,
+            tripId: trip.id,
+            eventId: ref.id,
+            title: idea.title.trim(),
+            locationName: null,
+            address: null,
+            latitude: null,
+            longitude: null,
+            place: null,
+            dayIndex: null,
+            startTime: null,
+            endTime: null,
+            startAt: null,
+            endAt: null,
+            note: null,
+            votes: Object.fromEntries(voters.map((voter) => [voter, now])),
+            ideaId: idea.id,
+            createdBy: idea.addedByUid,
+            createdAt: now,
+            lastEditedAt: now,
+          };
+          transaction.set(optionRef, option);
+          transaction.update(ideaRefOf(idea.id), { convertedToEntityId: optionRef.id });
+        });
+        return 2;
+      };
+      const saved = staged.reduce((count, item) => {
+        if (item.kind === 'PENCIL') return count + pencil(item);
+        const idea = landing(item.idea);
+        return idea === null ? count : count + addIdea(idea, item);
+      }, 0);
+      transaction.update(tripRefOf(trip.id), {
+        planningStartedAt: now,
+        planningStartedBy: uid,
+        lastEditedAt: now,
+      });
+      return { saved, skipped };
+    });
+  } catch (error) {
+    return rejectWithValue(getErrorMessage(error, "We couldn't start planning. Nothing was changed."));
+  }
+});
+
+interface StopPlanningInput {
+  trip: TripSpace;
+  uid: string;
+}
+
+/** "Back to collecting ideas": the trip leaves planning while the plan holds fewer than three things; what was added stays. */
+export const stopPlanning = createAsyncThunk<void, StopPlanningInput, { rejectValue: string }>(
+  'waypoint/trips/stopPlanning',
+  async ({ trip, uid }, { rejectWithValue }) => {
+    if (!isTripAdmin(trip, uid)) {
+      return rejectWithValue('Only an Admin can take planning back.');
+    }
+    try {
+      await updateDoc(tripRefOf(trip.id), {
+        planningStartedAt: null,
+        planningStartedBy: null,
         lastEditedAt: Date.now(),
       });
     } catch (error) {
