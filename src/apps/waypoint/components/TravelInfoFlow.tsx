@@ -884,9 +884,9 @@ function TravelInfoFlowBody({
           </p>
           <Button
             type='button'
-            variant='tertiary'
+            variant='secondary'
             size='sm'
-            className='-ml-2'
+            className='mt-2'
             onClick={() => update(dir, { found: null })}
           >
             Not this flight
