@@ -13,6 +13,7 @@ import {
 import { db } from '@/lib/firebase/config';
 import type { RootState } from '@/store';
 import { generateUuid } from '@/utils';
+import { getErrorMessage } from '@/utils/errorUtils';
 import { isValidHttpUrl } from '@/utils/urlUtils';
 import { DEFAULT_REMINDER_MINUTES_BEFORE, EVENT_LINK_KINDS_BY_TYPE } from '@apps/waypoint/constants';
 import { runHeldTransaction } from '@apps/waypoint/store/actions/heldTransaction';
@@ -21,6 +22,7 @@ import {
   type EventFields,
 } from '@apps/waypoint/store/actions/eventActions';
 import type {
+  EventOption,
   IdeaDetails,
   IdeaType,
   MealType,
@@ -371,6 +373,93 @@ export const convertIdeaToEvent = createAsyncThunk<
     return createdEvent;
   },
 );
+
+interface PencilIdeaInInput {
+  uid: string;
+  trip: TripSpace;
+  idea: TripIdea;
+  event: EventFields;
+}
+
+/** Holds a spot on the plan with the idea as its first option, keeping the idea's author and voters. */
+export const pencilIdeaIn = createAsyncThunk<
+  TimelineEvent,
+  PencilIdeaInInput,
+  { rejectValue: string }
+>('waypoint/ideas/pencilIn', async ({ uid, trip, idea, event }, { getState, rejectWithValue }) => {
+  if (!canEditExistingItem(trip, uid)) {
+    return rejectWithValue('Only someone who can change the plan can pencil an idea in.');
+  }
+  const timeError = validateEventTime(trip, event);
+  if (timeError) {
+    return rejectWithValue(timeError);
+  }
+  const tripPath = ['apps', 'waypoint', 'trips', trip.id] as const;
+  const ideaRef = doc(db, ...tripPath, 'ideas', idea.id);
+  const eventRef = doc(collection(db, ...tripPath, 'events'));
+  const optionRef = doc(collection(db, ...tripPath, 'eventOptions'));
+  const liveIds = selectLiveItineraryIds(getState() as RootState, trip.id);
+  const now = Date.now();
+  const placeholder: TimelineEvent = {
+    ...event,
+    isPlaceholder: true,
+    locationName: null,
+    address: null,
+    latitude: null,
+    longitude: null,
+    place: null,
+    reminderEnabled: false,
+    reminderId: null,
+    id: eventRef.id,
+    tripId: trip.id,
+    seenBy: { [uid]: now },
+    lastJoin: null,
+    keepVotes: {},
+    createdBy: uid,
+    createdAt: now,
+    lastEditedAt: now,
+  };
+  try {
+    await runHeldTransaction(trip.id, async (transaction) => {
+      const snapshot = await transaction.get(ideaRef);
+      if (!snapshot.exists()) {
+        throw new Error('This idea was removed, so it can no longer be pencilled in.');
+      }
+      const latest = { ...snapshot.data(), id: idea.id } as TripIdea;
+      if (isIdeaOnItinerary(latest, liveIds)) {
+        throw new Error('Someone already put this idea on the plan.');
+      }
+      const option: EventOption = {
+        id: optionRef.id,
+        tripId: trip.id,
+        eventId: eventRef.id,
+        title: latest.title.trim(),
+        locationName: null,
+        address: null,
+        latitude: null,
+        longitude: null,
+        place: null,
+        dayIndex: null,
+        startTime: null,
+        endTime: null,
+        startAt: null,
+        endAt: null,
+        note: null,
+        votes: Object.fromEntries(latest.voterUids.map((voter) => [voter, now])),
+        ideaId: idea.id,
+        createdBy: latest.addedByUid,
+        createdAt: now,
+        lastEditedAt: now,
+      };
+      transaction.set(eventRef, placeholder);
+      transaction.set(optionRef, option);
+      transaction.update(ideaRef, { convertedToEntityId: optionRef.id });
+    });
+  } catch (pencilError) {
+    return rejectWithValue(getErrorMessage(pencilError, 'Unable to pencil this idea in.'));
+  }
+  return placeholder;
+});
 
 const MEAL_FOR_PART: Record<TimeBlock, MealType> = {
   MORNING: 'BREAKFAST',

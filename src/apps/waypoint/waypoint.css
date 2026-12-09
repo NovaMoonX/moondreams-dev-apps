@@ -226,3 +226,22 @@ html.waypoint-theme.dark {
     animation: none;
   }
 }
+
+/* The one answer a filled-in line still needs draws the eye once. */
+@keyframes waypoint-ask-ring {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 transparent;
+  }
+  30% {
+    box-shadow: 0 0 0 4px color-mix(in oklab, var(--color-primary) 35%, transparent);
+  }
+}
+.waypoint-ask-ring {
+  animation: waypoint-ask-ring 1.6s ease-in-out;
+}
+@media (prefers-reduced-motion: reduce) {
+  .waypoint-ask-ring {
+    animation: none;
+  }
+}
