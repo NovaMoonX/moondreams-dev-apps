@@ -65,7 +65,9 @@ interface StayFormModalProps {
   stay?: Stay;
   /** Fills a new stay's fields; ignored when `stay` is given. */
   prefill?: StayPrefill;
-  extra?: ReactNode;
+  title?: string;
+  /** Leads the form, before the fields. */
+  lead?: ReactNode;
   submitLabel?: string;
   placeBias?: PlaceSelectionBias;
   isSubmitting?: boolean;
@@ -204,7 +206,8 @@ export function StayFormModal({
   trip,
   stay,
   prefill,
-  extra,
+  title = 'Stay',
+  lead,
   submitLabel = 'Add',
   placeBias,
   isSubmitting = false,
@@ -438,9 +441,10 @@ export function StayFormModal({
   ].filter((chip) => !revealed.includes(chip.key));
 
   return (
-    <FormSheet isOpen={isOpen} onClose={onClose} title='Stay' wide='panel'>
+    <FormSheet isOpen={isOpen} onClose={onClose} title={title} wide='panel'>
       <div className='space-y-5'>
-        {!stay && isRelative && (
+        {lead}
+        {!stay && !prefill && isRelative && (
           <UploadAutofill
             kind='stay'
             trip={trip}
@@ -681,7 +685,6 @@ export function StayFormModal({
           </RemovableField>
         )}
         <AddFieldChips heading='Add to this stay' chips={chips} onAdd={reveal} />
-        {extra}
         {error && <p className='text-destructive text-sm'>{error}</p>}
         <ModalFooterActions
           leftActions={

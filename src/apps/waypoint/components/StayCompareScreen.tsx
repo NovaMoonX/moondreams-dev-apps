@@ -99,6 +99,7 @@ function StayCompareScreen({
   const criteria = trip.stayCriteria;
   const times = useStayTimes(trip.id, ideas, criteria, true);
   const canBook = canCreateItem(trip, currentUserId);
+  const isShared = Object.keys(trip.members).length > 1;
 
   const rows = useMemo(() => {
     const byId = new Map(ideas.map((idea) => [idea.id, idea]));
@@ -147,7 +148,7 @@ function StayCompareScreen({
         <p className='text-muted-foreground text-xs'>
           {criteria.length === 0
             ? 'Add what matters to the group, and the stays line up against it here.'
-            : "Each row is something on What matters to us. Yes, No and Not known come from each stay's facts and the group's answers."}
+            : 'Lined up against What matters to us, from each stay’s facts and the group’s answers.'}
         </p>
         <label className='flex min-h-10 cursor-pointer items-center justify-between gap-3'>
           <span className='text-sm font-medium'>Only where they differ</span>
@@ -174,19 +175,27 @@ function StayCompareScreen({
                   <p className='line-clamp-2 text-sm font-semibold'>
                     {idea.title}
                   </p>
-                  <p className='text-sm font-medium'>
-                    {idea.stay === null
-                      ? 'No price yet'
-                      : getStayPriceMeta(trip, idea.stay)}
-                  </p>
-                  {price !== null && idea.stay !== null && (
-                    <p className='text-muted-foreground text-xs'>
-                      {formatStayMoney(
-                        price.totalMinor,
-                        getStayCurrency(trip, idea.stay),
-                      )}{' '}
-                      total
-                    </p>
+                  {price === null || idea.stay === null ? (
+                    <p className='text-sm font-medium'>No price yet</p>
+                  ) : (
+                    <>
+                      <p className='text-sm font-medium'>
+                        {formatStayMoney(
+                          isShared ? price.perUnitEachMinor : price.perUnitMinor,
+                          getStayCurrency(trip, idea.stay),
+                        )}
+                      </p>
+                      <p className='text-muted-foreground text-xs'>
+                        {isShared ? 'a night each' : 'a night'}
+                      </p>
+                      <p className='text-muted-foreground text-xs'>
+                        {formatStayMoney(
+                          price.totalMinor,
+                          getStayCurrency(trip, idea.stay),
+                        )}{' '}
+                        total
+                      </p>
+                    </>
                   )}
                 </div>
               );

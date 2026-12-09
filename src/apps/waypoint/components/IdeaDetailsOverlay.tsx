@@ -3,8 +3,9 @@ import { useId, useMemo, useState, useSyncExternalStore, type KeyboardEvent, typ
 import { Badge, Button, Popover } from '@moondreamsdev/dreamer-ui/components';
 import { useActionModal, useToast } from '@moondreamsdev/dreamer-ui/hooks';
 import { join } from '@moondreamsdev/dreamer-ui/utils';
-import { CalendarDays } from 'lucide-react';
+import { CalendarDays, ExternalLink, Pencil, Star } from 'lucide-react';
 
+import ActionTiles from '@/components/ActionTiles';
 import DebugDetails from '@/components/DebugDetails';
 import Drawer from '@/components/Drawer';
 import { useIsGateOpen } from '@/hooks/useFeatureGates';
@@ -204,6 +205,7 @@ function IdeaDetailsBody({
       {stayStatus !== null && getBookedLine(stayStatus) !== null && (
         <p className='text-sm font-medium'>{getBookedLine(stayStatus)}</p>
       )}
+      {stayStatus?.kind === 'OPEN' && isShortlisted && <p className='text-sm font-medium'>Shortlisted</p>}
       {stay !== null && (
         <div className='space-y-1.5'>
           <p className='text-sm'>
@@ -527,22 +529,47 @@ function IdeaDetailsOverlay({ trip, idea, currentUserId, renderTrigger }: IdeaDe
                     {addLabel}
                   </Button>
                 )}
-                {toggleShortlist && (
-                  <Button type='button' size='lg' variant='secondary' onClick={() => void toggleShortlist()}>
-                    {isShortlisted ? 'Take off the shortlist' : 'Shortlist'}
-                  </Button>
+                {stayStatus !== null ? (
+                  <ActionTiles
+                    tiles={[
+                      ...(toggleShortlist
+                        ? [
+                            {
+                              key: 'shortlist',
+                              icon: <Star className={join(isShortlisted && 'fill-current text-primary')} />,
+                              label: isShortlisted ? 'Shortlisted' : 'Shortlist',
+                              onClick: () => void toggleShortlist(),
+                            },
+                          ]
+                        : []),
+                      ...(idea.linkUrl
+                        ? [
+                            {
+                              key: 'visit',
+                              icon: <ExternalLink />,
+                              label: 'Open listing',
+                              onClick: () => window.open(idea.linkUrl ?? '', '_blank', 'noopener,noreferrer'),
+                            },
+                          ]
+                        : []),
+                      ...(startEditing ? [{ key: 'modify', icon: <Pencil />, label: 'Modify', onClick: startEditing }] : []),
+                    ]}
+                  />
+                ) : (
+                  <>
+                    {idea.linkUrl && (
+                      <Button href={idea.linkUrl} target='_blank' rel='noreferrer' size='lg' variant='secondary'>
+                        {visitLabel}
+                      </Button>
+                    )}
+                    {startEditing && (
+                      <Button type='button' size='lg' variant='secondary' onClick={startEditing}>
+                        Modify
+                      </Button>
+                    )}
+                  </>
                 )}
                 <ShortlistFailure failure={shortlistFailure} />
-                {idea.linkUrl && (
-                  <Button href={idea.linkUrl} target='_blank' rel='noreferrer' size='lg' variant='secondary'>
-                    {visitLabel}
-                  </Button>
-                )}
-                {startEditing && (
-                  <Button type='button' size='lg' variant='secondary' onClick={startEditing}>
-                    Modify
-                  </Button>
-                )}
                 {startAdminDelete && (
                   <Button
                     type='button'

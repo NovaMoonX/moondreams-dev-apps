@@ -64,10 +64,15 @@ function BookStayIdeaForm({
       isOpen
       trip={trip}
       prefill={getPrefill(trip, idea)}
+      title={`Book ${idea.title}`}
       submitLabel='Add the stay'
       isSubmitting={isSubmitting}
-      extra={
-        price === null ? null : (
+      lead={
+        <div className='space-y-3'>
+          <p className='text-muted-foreground text-sm'>
+            It goes into Stays, and the other ideas for the same nights fold away. Check the address, dates and times.
+          </p>
+          {price !== null && (
           <label className='border-border flex min-h-16 cursor-pointer items-center gap-3 rounded-2xl border px-4 py-3'>
             <span className='min-w-0 flex-1'>
               <span className='block font-medium'>
@@ -83,7 +88,8 @@ function BookStayIdeaForm({
               onCheckedChange={setIsPriceAdded}
             />
           </label>
-        )
+          )}
+        </div>
       }
       onSubmit={async (fields) => {
         setIsSubmitting(true);
