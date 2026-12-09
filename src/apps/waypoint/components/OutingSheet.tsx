@@ -160,7 +160,7 @@ function OutingSheet({ trip, currentUserId, outing, canEdit, onClose, onOpenStop
       </span>
       <span className='min-w-0 flex-1'>
         <span className='block truncate font-medium'>{formatEventTitle(stop)}</span>
-        {stop.locationName && <span className='text-muted-foreground block truncate text-sm'>{stop.locationName}</span>}
+        {stop.locationName && stop.locationName.trim().toLowerCase() !== stop.title.trim().toLowerCase() && <span className='text-muted-foreground block truncate text-sm'>{stop.locationName}</span>}
       </span>
     </span>
   );

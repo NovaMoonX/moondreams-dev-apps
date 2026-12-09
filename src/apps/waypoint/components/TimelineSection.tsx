@@ -628,7 +628,11 @@ export function TimelineSection({
     typeof bucket === 'number' ? (logisticsByDay.get(bucket)?.length ?? 0) * ESTIMATED_LOGISTICS_HEIGHT : 0;
 
   const renderEventItems = (items: TimelineEvent[], dayIndex?: number) => {
-    const untimedItems = dayIndex === undefined ? [] : items.filter((event) => isEventUntimed(trip, event));
+    const isUntimedRow = (event: TimelineEvent) => {
+      const parent = event.outingId ? items.find((candidate) => candidate.id === event.outingId) : event;
+      return parent !== undefined && isEventUntimed(trip, parent);
+    };
+    const untimedItems = dayIndex === undefined ? [] : items.filter(isUntimedRow);
     const untimedNodes = untimedItems.length === 0
       ? []
       : [
