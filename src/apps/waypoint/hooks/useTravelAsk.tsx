@@ -7,9 +7,9 @@ import {
   selectSortedTimelineEvents,
   selectTravelInfos,
 } from '@apps/waypoint/store/selectors';
+import { canWriteTravel } from '@apps/waypoint/store/actions/travelInfoActions';
 import type { TripSpace } from '@apps/waypoint/types';
 import { isEventForMember } from '@apps/waypoint/utils/attendeeCalculators';
-import { canCreateItem } from '@apps/waypoint/utils/roleGuards';
 import { getJourneyFor } from '@apps/waypoint/utils/travelInfo';
 import { getEventTime, isRelativeTrip } from '@apps/waypoint/utils/tripTime';
 
@@ -36,7 +36,7 @@ export function useTravelAsk(trip: TripSpace, currentUserId: string) {
   );
 
   const isVisible =
-    canCreateItem(trip, currentUserId) &&
+    canWriteTravel(trip, currentUserId, [currentUserId]) &&
     isRelativeTrip(trip) &&
     !trip.isArchived &&
     getTripStatus(trip, now) !== 'PAST';

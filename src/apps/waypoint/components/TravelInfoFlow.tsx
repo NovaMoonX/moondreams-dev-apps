@@ -504,8 +504,15 @@ function TravelInfoFlow({
     ];
   });
 
-  const questions = useQuestionFlow({ steps, foldAnswered: hasExisting });
-  const goBack = questions.back;
+  const questions = useQuestionFlow({
+    steps,
+    startFolded: hasExisting,
+    initialOpenId:
+      direction !== undefined && existingOf(direction)?.way === 'NOT_SURE'
+        ? `${direction}-way`
+        : null,
+  });
+  const goBack = hasExisting && questions.isReview ? null : questions.back;
   useBackStep(isOpen && goBack !== null && !isSaving, () => goBack?.());
 
   const lastId = steps[steps.length - 1]?.id ?? null;
