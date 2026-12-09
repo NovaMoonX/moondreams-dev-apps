@@ -102,6 +102,8 @@ import TripProgressBar from '@apps/waypoint/components/TripProgressBar';
 import LiveDayMeta from '@apps/waypoint/components/LiveDayMeta';
 import EveHeadsUp from '@apps/waypoint/components/EveHeadsUp';
 import {
+  IDEA_GROUP_LABELS,
+  IDEA_TYPE_PLURAL_LABELS,
   OTHER_SHORTCUTS,
   TRIP_SECTION_TABS,
   TRIP_SUBVIEW_LABELS,
@@ -355,13 +357,13 @@ function TripDetailPage({ trip, events, currentUserId, onBack }: TripDetailPageP
     setIsSubmittingIdea(true);
     try {
       await dispatch(createIdea({ uid: currentUserId, trip, ...fields })).unwrap();
-      setIdeaFormType(null);
-    } catch (ideaError) {
+      const groupLabels = isEasierPlanning ? IDEA_GROUP_LABELS : IDEA_TYPE_PLURAL_LABELS;
       addToast({
-        title: 'Unable to post this idea',
-        description: getErrorMessage(ideaError, 'Please try again.'),
-        type: 'error',
+        title:
+          fields.ideaType === ideaFormType ? `Added ${fields.title}` : `Added to ${groupLabels[fields.ideaType]}`,
+        type: 'success',
       });
+      setIdeaFormType(null);
     } finally {
       setIsSubmittingIdea(false);
     }

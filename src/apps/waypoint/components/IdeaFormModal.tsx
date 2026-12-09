@@ -295,9 +295,11 @@ function IdeaFormModal({
 }: IdeaFormModalProps) {
   const hasEmoji = useWaypointOwnEmoji();
   const isEasierPlanning = useIsGateOpen('waypoint', 'easier-planning');
+  const kinds = getKindChoices(idea, isEasierPlanning);
   const { confirm } = useActionModal();
   const isOnItinerary = useAppSelector((state) => idea !== null && selectIsIdeaOnItinerary(state, idea));
-  const initialKind = idea?.ideaType ?? defaultType;
+  const wantedKind = idea?.ideaType ?? defaultType;
+  const [initialKind] = useState<IdeaType>(() => (kinds.includes(wantedKind) ? wantedKind : kinds[0]));
   const [kind, setKind] = useState<IdeaType>(initialKind);
   const [initialShared] = useState<SharedFields>(() => ({
     link: idea?.linkUrl ?? '',
@@ -323,7 +325,6 @@ function IdeaFormModal({
     (isStay ? stay.isDirty : JSON.stringify(extras) !== JSON.stringify(initialExtras));
   const requestClose = useDiscardGuard({ isDirty, isBusy: isSubmitting, onClose });
 
-  const kinds = getKindChoices(idea, isEasierPlanning);
   const patchShared = (next: Partial<SharedFields>) =>
     setShared((current) => ({ ...current, ...next }));
 

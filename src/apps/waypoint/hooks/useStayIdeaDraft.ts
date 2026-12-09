@@ -6,6 +6,7 @@ import type { StayIdeaDetails, TripIdea, TripSpace } from '@apps/waypoint/types'
 import {
   applyTypedFacts,
   emptyStay,
+  FACT_PATTERN,
   getStayFactValue,
   getStayPriceRows,
   getTripNightCount,
@@ -13,7 +14,6 @@ import {
   type StayFactKey,
 } from '@apps/waypoint/utils/stayCandidate';
 
-export const FACT_PATTERN = /^\d{1,2}$/;
 
 type NightsChoice = 'ALL' | 'SOME';
 

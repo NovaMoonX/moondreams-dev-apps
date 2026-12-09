@@ -133,6 +133,9 @@ export function getStayPrice(
   });
 }
 
+/** A listing fact as typed: one or two digits. */
+export const FACT_PATTERN = /^\d{1,2}$/;
+
 /** The price question's worked rows: a night, the stay's nights, and a night each when several share it. */
 export function getStayPriceRows(trip: TripSpace, stay: StayIdeaDetails) {
   const price = getStayPrice(trip, stay);

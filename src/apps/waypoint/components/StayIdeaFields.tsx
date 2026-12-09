@@ -5,9 +5,10 @@ import MoneyInput from '@/components/MoneyInput';
 import { PillGroup } from '@/components/PillGroup';
 import SegmentedControl from '@/components/SegmentedControl';
 import PlaceAutocompleteInput from '@/components/forms/PlaceAutocompleteInput';
-import { FACT_PATTERN, type StayIdeaDraft } from '@apps/waypoint/hooks/useStayIdeaDraft';
+import type { StayIdeaDraft } from '@apps/waypoint/hooks/useStayIdeaDraft';
 import type { TripSpace } from '@apps/waypoint/types';
 import {
+  FACT_PATTERN,
   getAllNightsLabel,
   getNightOptionLabel,
   getTripNightCount,
