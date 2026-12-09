@@ -37,8 +37,12 @@ interface HistoryItem {
   steps: HistoryStep[];
 }
 
-const titleOf = (itemKind: HistoryItemKind, fields: Fields) =>
-  String((itemKind === 'EVENT' ? fields.title : fields.name) ?? '');
+const titleOf = (itemKind: HistoryItemKind, fields: Fields) => {
+  if (itemKind === 'TRAVEL') {
+    return fields.direction === 'HOME' ? 'Way home' : 'Way there';
+  }
+  return String((itemKind === 'EVENT' ? fields.title : fields.name) ?? '');
+};
 
 /** The entries the history trigger would have written for these items, built with the same tracked-field helpers. */
 export function buildHistoryEntries(

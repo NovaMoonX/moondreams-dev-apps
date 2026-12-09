@@ -1173,7 +1173,7 @@ export async function seedWaypoint(context: SeedContext): Promise<SeedResult> {
     return toClock(hours * 60 + minutes - 30);
   };
   const shiftBatch = { id: 'seed-waypoint-shift-1', kind: 'SHIFT' as const };
-  const historyStory: ['EVENT' | 'STAY' | 'RENTAL', string, typeof eventsCollection, HistoryStep[]][] = [
+  const historyStory: ['EVENT' | 'STAY' | 'RENTAL' | 'TRAVEL', string, typeof eventsCollection, HistoryStep[]][] = [
       ['EVENT', 'seed-waypoint-flight', eventsCollection, [{ change: 'ADDED', at: historyAt(3.5), by: alex.uid }]],
       [
         'EVENT',
@@ -1304,6 +1304,15 @@ export async function seedWaypoint(context: SeedContext): Promise<SeedResult> {
         [
           { change: 'ADDED', at: historyAt(2.6), by: alex.uid },
           { change: 'CHANGED', at: historyAt(1.8), by: alex.uid, back: { vehicle: 'Compact car' } },
+        ],
+      ],
+      [
+        'TRAVEL',
+        'seed-waypoint-travel-there-jamie',
+        tripRef.collection('travelInfo'),
+        [
+          { change: 'ADDED', at: historyAt(2.2), by: jamie.uid },
+          { change: 'CHANGED', at: historyAt(1.1), by: jamie.uid, back: { way: 'NOT_SURE', legs: '[]' } },
         ],
       ],
   ];

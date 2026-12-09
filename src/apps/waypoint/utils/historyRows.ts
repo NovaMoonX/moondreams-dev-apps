@@ -77,7 +77,10 @@ const toDeleteRuns = (entries: TripHistoryEntry[]) => {
           ? last.key
           : `single:${entry.id}`;
       const isNewRun = key === `single:${entry.id}`;
-      lastByPerson.set(entry.by, isNewRun || last === undefined ? { at: entry.at, key } : last);
+      lastByPerson.set(
+        entry.by,
+        isNewRun || last === undefined ? { at: entry.at, key } : last,
+      );
       return [entry.id, key] as const;
     }),
   );
@@ -211,7 +214,9 @@ export function buildHistoryDays({
       ? {
           ...row,
           restoredName: readRestoredName(
-            versions.find((version) => version.id === row.entries[0]?.relatedId),
+            versions.find(
+              (version) => version.id === row.entries[0]?.relatedId,
+            ),
           ),
         }
       : row,
@@ -464,7 +469,8 @@ function describeBatch(row: HistoryRow, trip: TripSpace): string {
       ? 'restored an earlier version of the plan'
       : `restored “${row.restoredName}”`;
   if (row.batchKind === 'UNDO') {
-    const undone = row.undone === null ? null : describeChange(row.undone, trip);
+    const undone =
+      row.undone === null ? null : describeChange(row.undone, trip);
     if (undone !== null) return `undid: ${undone}`;
     return count === 1
       ? `undid a change to ${row.entries[0].itemTitle}`
@@ -490,7 +496,8 @@ function describeBatch(row: HistoryRow, trip: TripSpace): string {
       asNumber(entry.after?.[DAY_FIELD[entry.itemKind]] ?? null);
     const isMoved = row.entries.every(
       (entry) =>
-        asNumber(entry.before?.[DAY_FIELD[entry.itemKind]] ?? null) !== dayOf(entry),
+        asNumber(entry.before?.[DAY_FIELD[entry.itemKind]] ?? null) !==
+        dayOf(entry),
     );
     if (isMoved) {
       const toDay = row.entries.every((entry) => dayOf(entry) === dayOf(first))
@@ -502,7 +509,8 @@ function describeBatch(row: HistoryRow, trip: TripSpace): string {
       return `archived ${first.itemTitle} and ${count - 1} more`;
     }
     const amount = toShiftAmount(row.entries);
-    if (amount !== null) return `moved ${first.itemTitle} and ${count - 1} more ${amount}`;
+    if (amount !== null)
+      return `moved ${first.itemTitle} and ${count - 1} more ${amount}`;
   }
   if (row.batchKind === 'SHIFT') {
     const amount = toShiftAmount(row.entries);
@@ -552,11 +560,42 @@ function describeAspect(
   return 'Details changed';
 }
 
+const WAY_WORDS: Record<string, string> = {
+  FLYING: 'Flying',
+  DRIVING: 'Driving',
+  TRAIN_OR_BUS: 'Train or bus',
+  BOAT: 'Boat',
+  LIVES_THERE: 'Lives there',
+  NOT_SURE: 'Not sure yet',
+};
+
+const toWayWords = (fields: Fields | null) =>
+  WAY_WORDS[asText(fields?.way ?? null) ?? ''] ?? null;
+
+function describeTravelChanges(entry: TripHistoryEntry): string[] {
+  const way = toWayWords(entry.after);
+  if (entry.change === 'ADDED')
+    return [way === null ? 'Added' : `Added: ${way}`];
+  if (entry.change === 'DELETED') return ['Taken out'];
+  const was = toWayWords(entry.before);
+  const lines = [
+    entry.changedFields.includes('way') && was !== null && way !== null
+      ? `How changed from ${was} to ${way}`
+      : null,
+    entry.changedFields.includes('legs') ? 'Times or places changed' : null,
+    entry.changedFields.includes('travellerIds')
+      ? 'Who is travelling changed'
+      : null,
+  ].filter((line): line is string => line !== null);
+  return lines.length > 0 ? lines : ['Details changed'];
+}
+
 /** What a write changed, in plain words, for a row's sheet. */
 export function describeFieldChanges(
   entry: TripHistoryEntry,
   trip: TripSpace,
 ): string[] {
+  if (entry.itemKind === 'TRAVEL') return describeTravelChanges(entry);
   if (entry.change === 'ADDED') {
     const when = toWhenText(entry.itemKind, entry.after ?? {}, trip);
     return [
@@ -586,7 +625,8 @@ export function describeUndoItem(
   const { title, expected, write } = item;
   if (write.isArchived === false) return `${title} comes back into the plan`;
   if (write.isArchived === true) return `${title} is archived`;
-  if (write.isPlaceholder === true) return `${title} becomes a spot to decide again`;
+  if (write.isPlaceholder === true)
+    return `${title} becomes a spot to decide again`;
   const after = { ...expected, ...write };
   const aspects = toAspects({
     changedFields: Object.keys(write),
@@ -597,14 +637,18 @@ export function describeUndoItem(
   const [aspect] = aspects;
   if (aspect === 'when') {
     const when = toWhenText(item.itemKind, after, trip);
-    return when === '' ? `${title} goes back to no set time` : `${title} goes back to ${when}`;
+    return when === ''
+      ? `${title} goes back to no set time`
+      : `${title} goes back to ${when}`;
   }
   if (aspect === 'title') {
     return `${title} is named ${asText(after.title ?? after.name) ?? 'as before'} again`;
   }
   if (aspect === 'place') {
     const place = toPlace(after);
-    return place === null ? `${title} goes back to no place` : `${title}'s place goes back to ${place}`;
+    return place === null
+      ? `${title} goes back to no place`
+      : `${title}'s place goes back to ${place}`;
   }
   return `${title} goes back to how it was`;
 }
