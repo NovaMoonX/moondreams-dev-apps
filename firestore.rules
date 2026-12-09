@@ -1117,6 +1117,11 @@ service cloud.firestore {
         allow write: if false;
       }
 
+      match /flights/{flightId} {
+        allow read: if isTripMemberOf(tripId);
+        allow write: if false;
+      }
+
       match /versions/{versionId} {
         function isNamedVersionValid() {
           let data = request.resource.data;

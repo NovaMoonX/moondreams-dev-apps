@@ -228,6 +228,14 @@
   ],
   "fieldOverrides": [
     {
+      "collectionGroup": "flights",
+      "fieldPath": "nextRefreshAt",
+      "indexes": [
+        { "order": "ASCENDING", "queryScope": "COLLECTION" },
+        { "order": "ASCENDING", "queryScope": "COLLECTION_GROUP" }
+      ]
+    },
+    {
       "collectionGroup": "emailRate",
       "fieldPath": "expiresAt",
       "ttl": true,
