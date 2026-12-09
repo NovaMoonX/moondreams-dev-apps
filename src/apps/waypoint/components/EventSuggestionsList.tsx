@@ -10,82 +10,83 @@ import { useAppDispatch, useAppSelector } from '@/store';
 import { useUserInfo } from '@/hooks/useUserInfo';
 import { getErrorMessage } from '@/utils/errorUtils';
 import {
-  approveEventSuggestion,
-  declineEventSuggestion,
-  toggleSuggestionUpvote,
-} from '@apps/waypoint/store/actions/eventSuggestionActions';
-import { selectEventSuggestionsForEvent } from '@apps/waypoint/store/selectors';
-import type { EventSuggestion, TimelineEvent, TripSpace } from '@apps/waypoint/types';
-import { isTripAdmin, isTripMember } from '@apps/waypoint/utils/roleGuards';
-import { formatSuggestedTime } from '@apps/waypoint/utils/tripTime';
+  deleteEventOption,
+  swapInOption,
+  voteOnOption,
+} from '@apps/waypoint/store/actions/eventOptionActions';
+import { selectEventOptionViews } from '@apps/waypoint/store/selectors';
+import type { TimelineEvent, TripSpace } from '@apps/waypoint/types';
+import { getOptionTimeLabel } from '@apps/waypoint/utils/optionTime';
+import { canDeleteOption, canSwapOption, isTripMember } from '@apps/waypoint/utils/roleGuards';
+import type { OptionView } from '@apps/waypoint/utils/suggestionToOption';
 
 interface EventSuggestionsListProps {
   trip: TripSpace;
   event: TimelineEvent;
   currentUserId: string;
-  /** Pending suggestions always show; the "+ Suggest a change" action only where the details are already open. */
+  /** Pending options always show; the "+ Suggest a change" action only where the details are already open. */
   showSuggestAction: boolean;
-  onSuggest: (event: TimelineEvent, suggestion?: EventSuggestion) => void;
+  onSuggest: (event: TimelineEvent, option?: OptionView) => void;
 }
 
-function SuggestionRow({
+function OptionRow({
   trip,
   event,
-  suggestion,
+  view,
+  views,
   currentUserId,
-  isAdmin,
   onEdit,
 }: {
   trip: TripSpace;
   event: TimelineEvent;
-  suggestion: EventSuggestion;
+  view: OptionView;
+  views: OptionView[];
   currentUserId: string;
-  isAdmin: boolean;
-  onEdit: (suggestion: EventSuggestion) => void;
+  onEdit: (view: OptionView) => void;
 }) {
   const dispatch = useAppDispatch();
   const { addToast } = useToast();
   const { confirm } = useActionModal();
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const isUpvoted = suggestion.upvotedBy.includes(currentUserId);
-  const isOwnSuggestion = suggestion.createdBy === currentUserId;
-  const suggesterInfo = useUserInfo([suggestion.createdBy])?.map[suggestion.createdBy];
-  const suggesterName = suggesterInfo?.displayName || 'Someone';
+  const voteCount = Object.keys(view.votes).length;
+  const isUpvoted = currentUserId in view.votes;
+  const isOwn = view.createdBy === currentUserId;
+  const timeLabel = getOptionTimeLabel(trip, event, view);
+  const authorName = useUserInfo([view.createdBy])?.map[view.createdBy]?.displayName || 'Someone';
 
-  const handleUpvote = async () => {
-    await dispatch(
-      toggleSuggestionUpvote({ uid: currentUserId, trip, suggestionId: suggestion.id, isUpvoted }),
-    ).unwrap();
+  const fail = (title: string, failure: unknown) =>
+    addToast({ title, description: getErrorMessage(failure, 'Please try again.'), type: 'error' });
+
+  const handleVote = async () => {
+    try {
+      await dispatch(voteOnOption({ uid: currentUserId, trip, event, target: view, views })).unwrap();
+    } catch (voteError) {
+      fail('Unable to save your vote', voteError);
+    }
   };
 
-  const handleApprove = async () => {
+  const handleSwapIn = async () => {
     const confirmed = await confirm({
-      title: 'Replace event',
-      message: `Replace "${event.title}" with "${suggestion.suggestedTitle}"? The current event will be archived.`,
+      title: 'Swap in this option',
+      message: `Swap "${view.title}" in for "${event.title}"? The current event becomes an option.`,
     });
     if (!confirmed) {
       return;
     }
     setIsSubmitting(true);
     try {
-      await dispatch(
-        approveEventSuggestion({ uid: currentUserId, trip, sourceEvent: event, suggestion }),
-      ).unwrap();
-    } catch (approveError) {
-      addToast({
-        title: 'Unable to approve this suggestion',
-        description: getErrorMessage(approveError, 'Please try again.'),
-        type: 'error',
-      });
+      await dispatch(swapInOption({ uid: currentUserId, trip, event, option: view })).unwrap();
+    } catch (swapError) {
+      fail('Unable to swap this in', swapError);
     } finally {
       setIsSubmitting(false);
     }
   };
 
-  const handleDecline = async () => {
+  const handleRemove = async () => {
     const confirmed = await confirm({
-      title: 'Decline suggestion',
-      message: `Decline the suggestion to replace this event with "${suggestion.suggestedTitle}"?`,
+      title: 'Remove option',
+      message: `Remove "${view.title}" from the other options?`,
       destructive: true,
     });
     if (!confirmed) {
@@ -93,15 +94,9 @@ function SuggestionRow({
     }
     setIsSubmitting(true);
     try {
-      await dispatch(
-        declineEventSuggestion({ uid: currentUserId, trip, suggestionId: suggestion.id }),
-      ).unwrap();
-    } catch (declineError) {
-      addToast({
-        title: 'Unable to decline this suggestion',
-        description: getErrorMessage(declineError, 'Please try again.'),
-        type: 'error',
-      });
+      await dispatch(deleteEventOption({ uid: currentUserId, trip, option: view })).unwrap();
+    } catch (removeError) {
+      fail('Unable to remove this option', removeError);
     } finally {
       setIsSubmitting(false);
     }
@@ -110,15 +105,12 @@ function SuggestionRow({
   return (
     <div className='border-border bg-background flex flex-wrap items-center justify-between gap-2 rounded-md border p-2'>
       <div className='min-w-0'>
-        <p className='text-sm font-medium'>{suggestion.suggestedTitle}</p>
+        <p className='text-sm font-medium'>{view.title}</p>
         <p className='text-muted-foreground text-xs'>
-          {formatSuggestedTime(trip, suggestion)}
-          {suggestion.suggestedLocationName ? ` · ${suggestion.suggestedLocationName}` : ''}
-          {' · '}Suggested by {suggesterName}
+          {timeLabel ? `${timeLabel} · ` : ''}
+          {view.locationName ? `${view.locationName} · ` : ''}Added by {authorName}
         </p>
-        {suggestion.note && (
-          <p className='text-muted-foreground/70 mt-1 text-xs italic'>{suggestion.note}</p>
-        )}
+        {view.note && <p className='text-muted-foreground/70 mt-1 text-xs italic'>{view.note}</p>}
       </div>
       <div className='flex shrink-0 items-center gap-1.5'>
         <Button
@@ -126,25 +118,24 @@ function SuggestionRow({
           size='sm'
           variant='tertiary'
           aria-label={isUpvoted ? 'Remove upvote' : 'Upvote'}
-          onClick={() => void handleUpvote()}
+          onClick={() => void handleVote()}
         >
-          <ThumbsUp className={join('h-3.5 w-3.5', isUpvoted && 'fill-current text-primary')} />{' '}
-          {suggestion.upvotedBy.length}
+          <ThumbsUp className={join('h-3.5 w-3.5', isUpvoted && 'fill-current text-primary')} /> {voteCount}
         </Button>
-        {isOwnSuggestion && (
-          <Button type='button' size='sm' variant='tertiary' onClick={() => onEdit(suggestion)}>
+        {isOwn && (
+          <Button type='button' size='sm' variant='tertiary' onClick={() => onEdit(view)}>
             Edit
           </Button>
         )}
-        {isAdmin && (
-          <>
-            <Button type='button' size='sm' variant='secondary' loading={isSubmitting} onClick={() => void handleDecline()}>
-              Decline
-            </Button>
-            <Button type='button' size='sm' loading={isSubmitting} onClick={() => void handleApprove()}>
-              Approve
-            </Button>
-          </>
+        {canDeleteOption(trip, currentUserId, view) && (
+          <Button type='button' size='sm' variant='secondary' loading={isSubmitting} onClick={() => void handleRemove()}>
+            Remove
+          </Button>
+        )}
+        {canSwapOption(trip, currentUserId) && (
+          <Button type='button' size='sm' loading={isSubmitting} onClick={() => void handleSwapIn()}>
+            Swap in
+          </Button>
         )}
       </div>
     </div>
@@ -158,10 +149,9 @@ function EventSuggestionsList({
   showSuggestAction,
   onSuggest,
 }: EventSuggestionsListProps) {
-  const suggestions = useAppSelector(selectEventSuggestionsForEvent(event.id), shallowEqual);
-  const isAdmin = isTripAdmin(trip, currentUserId);
+  const views = useAppSelector(selectEventOptionViews(event.id), shallowEqual);
 
-  if (!isTripMember(trip, currentUserId) || event.isArchived || (suggestions.length === 0 && !showSuggestAction)) {
+  if (!isTripMember(trip, currentUserId) || event.isArchived || (views.length === 0 && !showSuggestAction)) {
     return null;
   }
 
@@ -173,15 +163,15 @@ function EventSuggestionsList({
         '[div:has([data-paid-tab])+&]:before:-top-8 [div:has([data-paid-tab])+&]:before:h-8',
       )}
     >
-      {suggestions.map((suggestion) => (
-        <SuggestionRow
-          key={suggestion.id}
+      {views.map((view) => (
+        <OptionRow
+          key={view.id}
           trip={trip}
           event={event}
-          suggestion={suggestion}
+          view={view}
+          views={views}
           currentUserId={currentUserId}
-          isAdmin={isAdmin}
-          onEdit={(selectedSuggestion) => onSuggest(event, selectedSuggestion)}
+          onEdit={(selected) => onSuggest(event, selected)}
         />
       ))}
       {showSuggestAction && (

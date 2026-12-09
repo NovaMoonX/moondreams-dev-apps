@@ -34,6 +34,7 @@ import type {
   EventChangeSnapshot,
   TimelineEvent,
   EventSuggestion,
+  EventOption,
   Announcement,
   SingleOccasionIdeaDetails,
   RestaurantIdeaDetails,
@@ -441,6 +442,29 @@ const EVENT_SUGGESTION_FIELDS = {
   createdAt: 'never',
 } satisfies Record<keyof EventSuggestion, ShareDecision>;
 
+const EVENT_OPTION_FIELDS = {
+  id: 'never',
+  tripId: 'never',
+  eventId: 'never',
+  title: 'never',
+  locationName: 'never',
+  address: 'never',
+  latitude: 'never',
+  longitude: 'never',
+  place: 'never',
+  dayIndex: 'never',
+  startTime: 'never',
+  endTime: 'never',
+  startAt: 'never',
+  endAt: 'never',
+  note: 'never',
+  votes: 'never',
+  ideaId: 'never',
+  createdBy: 'never',
+  createdAt: 'never',
+  lastEditedAt: 'never',
+} satisfies Record<keyof EventOption, ShareDecision>;
+
 const ANNOUNCEMENT_FIELDS = {
   id: 'notUseful',
   tripId: 'notUseful',
@@ -586,6 +610,7 @@ export const SHARE_FIELDS = {
   EventJoin: EVENT_JOIN_FIELDS,
   PlaceholderArea: PLACEHOLDER_AREA_FIELDS,
   EventSuggestion: EVENT_SUGGESTION_FIELDS,
+  EventOption: EVENT_OPTION_FIELDS,
   Announcement: ANNOUNCEMENT_FIELDS,
   SingleOccasionIdeaDetails: SINGLE_OCCASION_IDEA_DETAILS_FIELDS,
   RestaurantIdeaDetails: RESTAURANT_IDEA_DETAILS_FIELDS,
