@@ -75,7 +75,7 @@ export interface EventStack {
   events: TimelineEvent[];
 }
 
-/** A day out made of stops. `parent: null` is a legacy group read as an outing (key `legacy::<groupKey>`). */
+/** A day out made of stops. `parent: null` is a legacy group read as an outing (key `legacy::<groupKey>::<dayIndex>`: an outing is one day). */
 export interface Outing {
   key: string;
   parent: TimelineEvent | null;
@@ -103,7 +103,7 @@ export interface OutingReadOptions {
 /** Outings only exist on trips planned by day. */
 export const canUseOutings = (trip: Pick<TripSpace, 'timeModel'>) => trip.timeModel === 'RELATIVE';
 
-/** The parent's id when the event is a stop of an outing that is still there and not archived, else `null` (a loose event). */
+/** The parent's id when the event is a stop of an outing that is still there and not archived, else `null` (a loose event). Pass the whole trip's events, never a filtered subset. */
 export const getLiveOutingId = (event: TimelineEvent, events: TimelineEvent[]) => {
   const outingId = getOutingId(event);
   return outingId !== null &&
@@ -123,7 +123,7 @@ export function getOutingSpan(stops: TimelineEvent[]): Pick<Outing, 'dayIndex' |
   };
 }
 
-/** Groups of non-travel events read as outings, so a trip saved before outings still shows them. */
+/** Groups of non-travel events read as outings, one per day, so a trip saved before outings still shows them. */
 export function selectLegacyOutings(events: TimelineEvent[]): Outing[] {
   const candidates = events.filter(
     (event) =>
@@ -133,7 +133,8 @@ export function selectLegacyOutings(events: TimelineEvent[]): Outing[] {
       getLiveOutingId(event, events) === null,
   );
   const byKey = candidates.reduce<Record<string, TimelineEvent[]>>((acc, event) => {
-    const key = getGroupKey(event);
+    const groupKey = getGroupKey(event);
+    const key = groupKey ? `${groupKey}::${event.dayIndex ?? 'none'}` : null;
     return key ? { ...acc, [key]: [...(acc[key] ?? []), event] } : acc;
   }, {});
   return Object.entries(byKey)
@@ -206,18 +207,27 @@ export function reorderStopIds(stopIds: string[], itemId: string, toIndex: numbe
 }
 
 /** Outings first, then stacks, then travel groups among everything left over, all kept in timeline order.
- * A stack of one itinerary is still a stack, so it reads the same as a bigger one rather than as a loose event. */
+ * `events` may be a filtered or one-day subset; `allEvents` (the whole trip) decides which stops belong to which outing, so a
+ * filter never splits an outing apart: it shows when its parent or any stop is in the subset, with all its live stops.
+ * `splitsStacks` shows old non-travel stacks as separate events. A stack of one itinerary is still a stack, so it reads the same as a bigger one rather than as a loose event. */
 export function buildTimelineItems(
   events: TimelineEvent[],
-  { readsLegacyOutings = true }: OutingReadOptions = {},
+  {
+    readsLegacyOutings = true,
+    allEvents = events,
+    splitsStacks = false,
+  }: OutingReadOptions & { allEvents?: TimelineEvent[]; splitsStacks?: boolean } = {},
 ): TimelineItem[] {
-  const parentOutings = selectParentOutings(events);
+  const shownIds = new Set(events.map((event) => event.id));
+  const parentOutings = selectParentOutings(allEvents).filter(
+    (outing) => shownIds.has(outing.key) || outing.stops.some((stop) => shownIds.has(stop.id)),
+  );
   const stopIds = new Set(parentOutings.flatMap((outing) => outing.stops.map((stop) => stop.id)));
   const parentIds = new Set(parentOutings.map((outing) => outing.key));
   const base = events.filter((event) => !stopIds.has(event.id) && !parentIds.has(event.id));
 
   const byStack = base.reduce<Record<string, TimelineEvent[]>>((acc, event) => {
-    const key = getStackKey(event);
+    const key = splitsStacks && event.eventType !== 'TRAVEL' ? null : getStackKey(event);
     return key ? { ...acc, [key]: [...(acc[key] ?? []), event] } : acc;
   }, {});
   const stacks = Object.entries(byStack).flatMap<EventStack>(([key, stackEvents]) => {
@@ -254,7 +264,13 @@ export function buildTimelineItems(
     if (item.kind === 'outing') return item.outing.parent?.id ?? item.outing.stops[0]?.id ?? item.outing.key;
     return item.events[0].id;
   };
-  const firstIndex = (item: TimelineItem) => events.findIndex((event) => event.id === firstId(item));
+  const indexOf = (id: string | undefined) => events.findIndex((event) => event.id === id);
+  const firstIndex = (item: TimelineItem) => {
+    if (item.kind !== 'outing') return indexOf(firstId(item));
+    const parentIndex = indexOf(item.outing.parent?.id);
+    if (parentIndex >= 0) return parentIndex;
+    return Math.min(...item.outing.stops.map((stop) => indexOf(stop.id)).filter((index) => index >= 0));
+  };
   const items = [...outingItems, ...stacks, ...rest].sort((first, second) => firstIndex(first) - firstIndex(second));
   return items;
 }

@@ -5,10 +5,11 @@ import { join } from '@moondreamsdev/dreamer-ui/utils';
 import { Check, ChevronDown } from 'lucide-react';
 import { shallowEqual } from 'react-redux';
 
+import { useIsGateOpen } from '@/hooks/useFeatureGates';
 import { useAppSelector } from '@/store';
 import { formatClockTime } from '@/utils/formatUtils';
 
-import { getLiveEventStatus, selectEventsByDay } from '@apps/waypoint/store/selectors';
+import { getLiveEventStatus, selectEventsByDay, selectSortedTimelineEvents } from '@apps/waypoint/store/selectors';
 import type { TimelineEvent, TripSpace } from '@apps/waypoint/types';
 import { buildTimelineItems, canUseOutings, type EventGroup } from '@apps/waypoint/utils/eventGroups';
 import { formatEventArriveBy, formatEventStartTime, getEventArriveByMs, getEventSortTime, toTripMoment } from '@apps/waypoint/utils/tripTime';
@@ -48,11 +49,13 @@ function TodayAgenda({
   onOpenLogistics,
 }: TodayAgendaProps) {
   const dayEvents = useAppSelector(selectEventsByDay(dayIndex, trip, currentUserId), shallowEqual);
+  const isEasierPlanning = useIsGateOpen('waypoint', 'easier-planning');
+  const tripEvents = useAppSelector(selectSortedTimelineEvents);
   const liveDayEvents = dayEvents.filter((event) => !event.isArchived);
   const eventItems = buildTimelineItems(
     liveDayEvents
       .sort((a, b) => (toMinutes(getEventSortTime(trip, a)) ?? -1) - (toMinutes(getEventSortTime(trip, b)) ?? -1)),
-    { readsLegacyOutings: canUseOutings(trip) },
+    { readsLegacyOutings: canUseOutings(trip), allEvents: tripEvents, splitsStacks: isEasierPlanning && canUseOutings(trip) },
   ).map((item) => {
     const first = item.kind === 'event' ? item.event : item.kind === 'outing' ? (item.outing.parent ?? item.outing.stops[0]) : item.events[0];
     const outingMinutes = item.kind === 'outing' ? toMinutes(item.outing.startTime) : null;

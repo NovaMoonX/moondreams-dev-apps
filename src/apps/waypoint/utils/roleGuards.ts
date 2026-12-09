@@ -109,16 +109,22 @@ export function canChangeExpense(
 /** The kinds of event a member may add just for themselves. */
 export const OWN_EVENT_TYPES: EventType[] = ['ACTIVITY', 'DINING', 'FREE_TIME', 'ERRAND', 'OTHER'];
 
-type OwnEventFields = Pick<TimelineEvent, 'createdBy' | 'attendeeTargetType' | 'eventType'>;
+type OwnEventFields = Pick<TimelineEvent, 'createdBy' | 'attendeeTargetType' | 'eventType'> &
+  Partial<Pick<TimelineEvent, 'outingId'>>;
 
 /** Any member but a Viewer may add an event that is only theirs, before or during the trip. */
 export function canAddOwnEvent(trip: TripSpace, uid: string) {
   return hasTripRole(trip, uid, ['ADMIN', 'EDITOR', 'COMMENTER']);
 }
 
-/** An event this member added for themselves: one of the everyday kinds, for named people. */
+/** An event this member added for themselves: one of the everyday kinds, for named people, and not a stop of an outing. */
 export function isOwnEvent(event: OwnEventFields, uid: string) {
-  return event.createdBy === uid && event.attendeeTargetType === 'SPECIFIC_MEMBERS' && OWN_EVENT_TYPES.includes(event.eventType);
+  return (
+    event.createdBy === uid &&
+    event.attendeeTargetType === 'SPECIFIC_MEMBERS' &&
+    OWN_EVENT_TYPES.includes(event.eventType) &&
+    (event.outingId ?? null) === null
+  );
 }
 
 /** Who may change or delete this event: the plan's stewards, or its author when it is their own thing. */

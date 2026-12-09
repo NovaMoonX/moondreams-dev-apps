@@ -720,7 +720,7 @@ function EventFormModal({
   const outingParent = event?.outingId
     ? (events.find((other) => other.id === event.outingId && other.eventType === 'OUTING' && !other.isArchived) ?? null)
     : null;
-  const leavingOuting = outingParent && outingParent.dayIndex !== draft.dayIndex ? outingParent : null;
+  const leavingOuting = outingParent && event && draft.dayIndex !== event.dayIndex ? outingParent : null;
   const startDayAt = trip.startDate + (draft.dayIndex ?? 0) * 86_400_000;
   const endDayAt = trip.startDate + (draft.endDayIndex ?? draft.dayIndex ?? 0) * 86_400_000;
 

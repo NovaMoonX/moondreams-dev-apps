@@ -109,7 +109,7 @@ import {
   isTripAdmin,
   isTripMember,
 } from '@apps/waypoint/utils/roleGuards';
-import { buildTimelineItems, canUseOutings, getGroupMembers, getOutingSpan, getStackMembers, selectOutings, type TimelineItem } from '@apps/waypoint/utils/eventGroups';
+import { buildTimelineItems, canUseOutings, getGroupMembers, getLiveOutingId, getOutingSpan, getStackMembers, selectOutings, type TimelineItem } from '@apps/waypoint/utils/eventGroups';
 import { getEventAttendeeIds } from '@apps/waypoint/utils/attendeeCalculators';
 import { getDisplayImage } from '@/utils/enrichmentUtils';
 import {
@@ -248,6 +248,7 @@ export function TimelineSection({
     canPencilIn &&
     readsOutings &&
     canEdit &&
+    canAddEvents &&
     selectedEvents.length >= 2 &&
     new Set(selectedEvents.map((event) => event.dayIndex)).size === 1 &&
     selectedEvents.every(
@@ -508,7 +509,7 @@ export function TimelineSection({
         isStacked={Boolean(event.stackLabel)}
         isGrouped={Boolean(event.groupLabel)}
         onStack={
-          readsOutings && event.eventType !== 'TRAVEL'
+          !canAddEvents || (readsOutings && event.eventType !== 'TRAVEL')
             ? undefined
             : (selectedEvent, onSuccess) => {
                 setIsStackHeaderOrigin(false);
@@ -607,7 +608,7 @@ export function TimelineSection({
           stack={item}
           currentUserId={currentUserId}
           showAttendees={showAttendees}
-          canEdit={canEdit}
+          canEdit={canEdit && canAddEvents}
           onManage={(selectedEvent) => {
             setIsStackHeaderOrigin(true);
             setStackingEvent(selectedEvent);
@@ -624,7 +625,7 @@ export function TimelineSection({
           trip={trip}
           group={item}
           showAttendees={showAttendees}
-          canEdit={canEdit}
+          canEdit={canEdit && canAddEvents}
           onManage={(selectedEvent) => setGroupingEvent(selectedEvent)}
           onStack={(selectedEvent) => {
             setIsStackHeaderOrigin(false);
@@ -642,12 +643,15 @@ export function TimelineSection({
 
   const renderEventItems = (items: TimelineEvent[], dayIndex?: number) => {
     const isUntimedRow = (event: TimelineEvent) => {
-      const parent = event.outingId ? items.find((candidate) => candidate.id === event.outingId) : event;
+      const parentId = event.eventType === 'OUTING' ? event.id : getLiveOutingId(event, events);
+      const parent = parentId === null ? event : events.find((candidate) => candidate.id === parentId);
       if (parent === undefined) return false;
       if (parent.eventType === 'OUTING') {
         return (
           isEventUntimed(trip, parent) &&
-          !items.some((candidate) => candidate.outingId === parent.id && !isEventUntimed(trip, candidate))
+          !events.some(
+            (candidate) => !candidate.isArchived && candidate.outingId === parent.id && !isEventUntimed(trip, candidate),
+          )
         );
       }
       return isEventUntimed(trip, parent);
@@ -657,9 +661,9 @@ export function TimelineSection({
       ? []
       : [
           <SectionDivider key='not-timed-yet' label='Not timed yet' className='pt-1' />,
-          ...buildTimelineItems(untimedItems, { readsLegacyOutings: canUseOutings(trip) }).map(renderTimelineItem),
+          ...buildTimelineItems(untimedItems, { readsLegacyOutings: canUseOutings(trip), allEvents: events, splitsStacks: readsOutings }).map(renderTimelineItem),
         ];
-    const timelineNodes = buildTimelineItems(items.filter((event) => !untimedItems.includes(event)), { readsLegacyOutings: canUseOutings(trip) }).map((item) => {
+    const timelineNodes = buildTimelineItems(items.filter((event) => !untimedItems.includes(event)), { readsLegacyOutings: canUseOutings(trip), allEvents: events, splitsStacks: readsOutings }).map((item) => {
       const first = item.kind === 'event' ? item.event : item.kind === 'outing' ? (item.outing.parent ?? item.outing.stops[0]) : item.events[0];
       const outingMinutes = item.kind === 'outing' ? toMinutes(item.outing.startTime) : null;
       return { minutes: outingMinutes ?? toMinutes(getEventSortTime(trip, first)) ?? 0, node: renderTimelineItem(item) };
@@ -1075,7 +1079,7 @@ export function TimelineSection({
             }}
           />
         )}
-        {canPencilIn && readsOutings && canEdit && !isSelecting && (
+        {canPencilIn && readsOutings && canEdit && canAddEvents && !isSelecting && (
           <ActionRow
             icon={<Route className='size-4' aria-hidden='true' />}
             label='Make an outing'
@@ -1277,7 +1281,7 @@ export function TimelineSection({
           onClose={() => setGroupingEvent(undefined)}
         />
       )}
-      {isOutingStartOpen && canPencilIn && readsOutings && canEdit && (
+      {isOutingStartOpen && canPencilIn && readsOutings && canEdit && canAddEvents && (
         <OutingStartFlow
           trip={trip}
           dayCount={dayCount}

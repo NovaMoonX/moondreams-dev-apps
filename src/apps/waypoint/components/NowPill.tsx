@@ -16,6 +16,7 @@ import FallbackImage from '@/components/FallbackImage';
 import { EventDetailLines } from '@apps/waypoint/components/EventDetails';
 import MapNavigationButton from '@apps/waypoint/components/MapNavigationButton';
 import { getEventNavigationLocation } from '@apps/waypoint/utils/navigationLocation';
+import { getLiveOutingId } from '@apps/waypoint/utils/eventGroups';
 import PlaceDetailsDrawer from '@apps/waypoint/components/PlaceDetailsDrawer';
 import { markEventSeen } from '@apps/waypoint/store/actions/eventActions';
 import {
@@ -86,7 +87,8 @@ function NowPill({ trip, currentUserId }: NowPillProps) {
   }
 
   const getTitle = (target: TimelineEvent) => {
-    const outing = target.outingId ? allEvents.find((candidate) => candidate.id === target.outingId) : undefined;
+    const liveOutingId = getLiveOutingId(target, allEvents);
+    const outing = liveOutingId ? allEvents.find((candidate) => candidate.id === liveOutingId) : undefined;
     return outing ? `${outing.title} · at ${target.title}` : formatEventTitle(target);
   };
   const canSwap = Boolean(activeEvent && upNextEvent);

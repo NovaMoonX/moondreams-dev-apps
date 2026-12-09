@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
 import type { TimelineEvent } from '../../src/apps/waypoint/types.ts';
+import { isOwnEvent } from '../../src/apps/waypoint/utils/roleGuards.ts';
 import {
   buildTimelineItems,
   getLiveOutingId,
@@ -44,13 +45,30 @@ const legacy = selectLegacyOutings(grouped);
 assert.equal(legacy.length, 1);
 assert.equal(legacy[0].parent, null);
 assert.equal(legacy[0].name, 'Seattle day');
-assert.equal(legacy[0].key, 'legacy::ACTIVITY::seattle day');
+assert.equal(legacy[0].key, 'legacy::ACTIVITY::seattle day::1');
 assert.deepEqual(ids(legacy[0].stops), ['a', 'b']);
 assert.deepEqual(
   [legacy[0].dayIndex, legacy[0].startTime, legacy[0].endTime],
   [1, '09:00', '13:30'],
 );
 assert.equal(selectLegacyOutings([event('a', { groupLabel: 'X', isArchived: true }), event('b', { groupLabel: 'X' })]).length, 0);
+
+// An old group on two days is two outings, one per day, so a stop is never stamped onto another day's outing.
+const twoDays = selectLegacyOutings([
+  event('d1a', { groupLabel: 'Tour', dayIndex: 1 }),
+  event('d1b', { groupLabel: 'Tour', dayIndex: 1 }),
+  event('d2a', { groupLabel: 'Tour', dayIndex: 2 }),
+  event('d2b', { groupLabel: 'Tour', dayIndex: 2 }),
+  event('d3', { groupLabel: 'Tour', dayIndex: 3 }),
+]);
+assert.deepEqual(twoDays.map((outing) => outing.key), ['legacy::ACTIVITY::tour::1', 'legacy::ACTIVITY::tour::2']);
+assert.deepEqual(twoDays.map((outing) => ids(outing.stops)), [['d1a', 'd1b'], ['d2a', 'd2b']]);
+assert.deepEqual(twoDays.map((outing) => outing.dayIndex), [1, 2]);
+
+// A stop is never an event of someone's own, whatever its kind and people.
+const mine = { createdBy: 'u', attendeeTargetType: 'SPECIFIC_MEMBERS', eventType: 'ACTIVITY' } as const;
+assert.equal(isOwnEvent(mine, 'u'), true);
+assert.equal(isOwnEvent({ ...mine, outingId: 'p' }, 'u'), false);
 
 // An outing replaces its stops at its parent's position.
 const parent = event('p', { eventType: 'OUTING', title: 'Day out', startTime: '12:00', endTime: '16:00' });
@@ -143,6 +161,21 @@ assert.deepEqual(
   ['event', 'event'],
 );
 assert.equal(selectOutings([archivedParent, orphan]).length, 0);
+
+// A filter that drops the parent never makes its stops loose: the row shows with every live stop.
+const filtered = buildTimelineItems([stops[0]], { allEvents: timeline });
+assert.deepEqual(filtered.map((item) => item.kind), ['outing']);
+assert.ok(filtered[0].kind === 'outing' && filtered[0].outing.stops.length === 2);
+assert.deepEqual(buildTimelineItems([parent], { allEvents: timeline }).map((item) => item.kind), ['outing']);
+assert.deepEqual(buildTimelineItems([event('after')], { allEvents: timeline }).map((item) => item.kind), ['event']);
+
+// An outing sits where its parent sits, even when a stop with no time sorts to the top of the list.
+const placed = buildTimelineItems([stops[1], event('early'), parent, stops[0]], { allEvents: timeline });
+assert.deepEqual(placed.map((item) => item.kind), ['event', 'outing']);
+
+// Inside the gate an old non-travel stack reads as separate events.
+const oldStack = [event('k1', { eventType: 'DINING', stackLabel: 'Meals' }), event('k2', { eventType: 'DINING', stackLabel: 'Meals' })];
+assert.deepEqual(buildTimelineItems(oldStack, { splitsStacks: true }).map((item) => item.kind), ['event', 'event']);
 assert.equal(selectLegacyOutings([archivedParent, { ...orphan, groupLabel: 'X' }, event('o2', { groupLabel: 'X' })]).length, 1);
 
 // Off, a non-travel group stays the group it was before outings.
@@ -182,5 +215,15 @@ assert.match(add, /throw new Error\(outcome\)/);
 const split = body("'waypoint/events/splitOuting'");
 assert.match(split, /restoreLabels\?\.\[stop\.id\]/);
 assert.doesNotMatch(split.slice(0, split.indexOf('splitLegacyOuting')), /attendeeTargetType/);
+
+// Fit checks and Replan treat an outing as one unit; the helpers import aliased modules, so their source is read.
+const read = (path: string) => readFileSync(new URL(`../../src/apps/waypoint/${path}`, import.meta.url), 'utf8');
+const fitStops = read('utils/timeFit.ts');
+assert.match(
+  fitStops.slice(fitStops.indexOf('export function getDayFitStops')),
+  /event\.eventType === 'OUTING'\) return false/,
+  'a stop never overlaps its own outing',
+);
+assert.match(read('utils/remainingToday.ts'), /getLiveOutingId\(event, events\) !== null\) return false/, 'Replan lists the outing, not its stops');
 
 console.log('waypoint outings ok');

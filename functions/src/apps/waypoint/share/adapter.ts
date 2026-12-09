@@ -497,6 +497,22 @@ async function readEvents(trip: Trip, uid: string) {
       const outingId = readText(doc.get('outingId')) ?? '';
       return { ...acc, [outingId]: [...(acc[outingId] ?? []), toStopTitle(doc)] };
     }, {});
+  const stopSpansByOuting = docs
+    .filter((doc) => isStopOfLiveParent(doc) && isShownTo(doc))
+    .reduce<Record<string, { starts: string[]; ends: string[]; dayIndex: number | null }>>((acc, doc) => {
+      const outingId = readText(doc.get('outingId')) ?? '';
+      const found = acc[outingId] ?? { starts: [], ends: [], dayIndex: readNumber(doc.get('dayIndex')) };
+      const start = readText(doc.get('startTime'));
+      const end = readText(doc.get('endTime'));
+      return {
+        ...acc,
+        [outingId]: {
+          ...found,
+          starts: start === null ? found.starts : [...found.starts, start],
+          ends: end === null ? found.ends : [...found.ends, end],
+        },
+      };
+    }, {});
   const items = docs.flatMap((doc): Item[] => {
     const title = readText(doc.get('title'));
     const isPlaceholder = doc.get('isPlaceholder') === true;
@@ -512,8 +528,12 @@ async function readEvents(trip: Trip, uid: string) {
     )
       return [];
     const zone = readText(doc.get('timezone'));
-    const dayIndex = readNumber(doc.get('dayIndex'));
-    const endDayIndex = readNumber(doc.get('endDayIndex'));
+    // An outing with no clock time of its own spans its stops.
+    const stopSpan = readText(doc.get('startTime')) === null ? stopSpansByOuting[doc.id] : undefined;
+    const startTime = readText(doc.get('startTime')) ?? [...(stopSpan?.starts ?? [])].sort()[0] ?? null;
+    const endTime = stopSpan ? ([...stopSpan.ends].sort().pop() ?? null) : readText(doc.get('endTime'));
+    const dayIndex = readNumber(doc.get('dayIndex')) ?? stopSpan?.dayIndex ?? null;
+    const endDayIndex = stopSpan ? dayIndex : readNumber(doc.get('endDayIndex'));
     return [
       {
         sourceRef: `trips/${trip.id}/events/${doc.id}`,
@@ -521,13 +541,13 @@ async function readEvents(trip: Trip, uid: string) {
         subtitle: readEventSubtitle(doc),
         detail: isPlaceholder ? null : readEventDetail(doc, stopTitlesByOuting[doc.id] ?? []),
         start: trip.isRelative
-          ? toMoment(trip, dayIndex, readText(doc.get('startTime')), zone)
+          ? toMoment(trip, dayIndex, startTime, zone)
           : toInstant(doc.get('startAt')),
         end: trip.isRelative
           ? toMoment(
               trip,
               endDayIndex,
-              readText(doc.get('endTime')),
+              endTime,
               readText(doc.get('endTimezone')) ?? zone,
             )
           : toInstant(doc.get('endAt')),

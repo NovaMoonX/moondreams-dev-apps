@@ -15,6 +15,7 @@ function formatLead(minutes: number) {
     .join(' ');
 }
 
+/** `outingId` is the live parent's id (`getLiveOutingId`): only a stop of a live outing sends no reminder of its own. */
 export type EventReminderSource = EventTimeSource &
   Partial<Pick<TimelineEvent, 'arriveByTime' | 'outingId'>> &
   Pick<

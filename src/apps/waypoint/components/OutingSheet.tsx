@@ -17,6 +17,7 @@ import { UNDO_WINDOW_MS } from '@/lib/undo';
 import { useAppDispatch, type RootState } from '@/store';
 import { formatClockTime } from '@/utils/formatUtils';
 import { getErrorMessage } from '@/utils/errorUtils';
+import { canCreateItem } from '@apps/waypoint/utils/roleGuards';
 import { getMapNavigationUrl, openMapNavigation } from '@/utils/mapUrlUtils';
 import { waitUntil } from '@/utils/waitUntil';
 import { formatOutingSpan, formatStopCount } from '@apps/waypoint/utils/outingFormat';
@@ -57,7 +58,9 @@ interface OutingSheetProps {
   onConverted: (outingId: string) => void;
 }
 
-function OutingSheet({ trip, currentUserId, outing, canEdit, onClose, onOpenStop, onConverted }: OutingSheetProps) {
+function OutingSheet({ trip, currentUserId, outing, canEdit: canEditTrip, onClose, onOpenStop, onConverted }: OutingSheetProps) {
+  // Editing a legacy outing first converts it into a parent, which only someone who may create items can do.
+  const canEdit = canEditTrip && (outing.parent !== null || canCreateItem(trip, currentUserId));
   const dispatch = useAppDispatch();
   const store = useStore<RootState>();
   const { addToast } = useToast();
