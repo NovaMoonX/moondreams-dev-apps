@@ -5,6 +5,7 @@ import { useActionModal, useToast } from '@moondreamsdev/dreamer-ui/hooks';
 import { join } from '@moondreamsdev/dreamer-ui/utils';
 import { CalendarDays } from 'lucide-react';
 
+import DebugDetails from '@/components/DebugDetails';
 import Drawer from '@/components/Drawer';
 import { useIsGateOpen } from '@/hooks/useFeatureGates';
 import { useMediaQuery } from '@/hooks/useMediaQuery';
@@ -35,7 +36,7 @@ import {
   getListingSite,
   getStaySheetPrice,
 } from '@apps/waypoint/utils/stayCandidate';
-import { getStayPicks } from '@apps/waypoint/utils/stayPick';
+import { getStayPicks, toLiveStayNights } from '@apps/waypoint/utils/stayPick';
 import WaypointMark from '@apps/waypoint/components/WaypointMark';
 import { toMark } from '@apps/waypoint/marks';
 
@@ -85,13 +86,16 @@ function useStayIdeaStatus(trip: TripSpace, idea: TripIdea): StayIdeaStatus | nu
     if (!isStay || idea.stay === null) return null;
     const stayIdeas = sortedIdeas.filter((other) => other.ideaType === 'STAY');
     const liveStays = staysState.tripId === trip.id ? staysState.items : [];
-    const { pickedIds, notChosenIds } = getStayPicks(trip, stayIdeas, new Set(liveStays.map((stay) => stay.id)));
+    const liveStayNights = toLiveStayNights(liveStays);
+    const { pickedIds, notChosenIds } = getStayPicks(trip, stayIdeas, liveStayNights);
     if (pickedIds.has(idea.id)) return { kind: 'BOOKED' };
     if (!notChosenIds.has(idea.id)) return { kind: 'OPEN' };
     const mine = getStayNights(trip, idea.stay);
     const booked = stayIdeas.find((other) => {
       if (!pickedIds.has(other.id) || other.stay === null) return false;
-      const theirs = getStayNights(trip, other.stay);
+      const theirs =
+        (other.convertedToEntityId === null ? null : liveStayNights.get(other.convertedToEntityId)) ??
+        getStayNights(trip, other.stay);
       return theirs.first <= mine.last && mine.first <= theirs.last;
     });
     return {
@@ -133,7 +137,16 @@ type IdeaDetailsBodyProps = Pick<IdeaDetailsOverlayProps, 'trip' | 'idea' | 'cur
   onBook: (() => void) | null;
   onToggleShortlist: (() => void) | null;
   isShortlisted: boolean;
+  shortlistFailure: string | null;
 };
+
+const ShortlistFailure = ({ failure }: { failure: string | null }) =>
+  failure === null ? null : (
+    <div className='space-y-1'>
+      <p className='text-destructive text-sm'>{failure}</p>
+      <DebugDetails message={failure} />
+    </div>
+  );
 
 const getVisitLabel = (idea: TripIdea) => {
   const site = idea.ideaType === 'STAY' ? getListingSite(idea.linkUrl) : null;
@@ -154,6 +167,7 @@ function IdeaDetailsBody({
   onBook,
   onToggleShortlist,
   isShortlisted,
+  shortlistFailure,
 }: IdeaDetailsBodyProps) {
   const adderInfo = useUserInfo(idea.addedByUid);
   const adderName = adderInfo?.displayName || 'Someone';
@@ -292,6 +306,7 @@ function IdeaDetailsBody({
               {isShortlisted ? 'Take off the shortlist' : 'Shortlist'}
             </Button>
           )}
+          <ShortlistFailure failure={shortlistFailure} />
           {onEdit && (
             <Button type='button' size='sm' variant='secondary' onClick={onEdit}>
               Modify
@@ -340,6 +355,7 @@ function IdeaDetailsOverlay({ trip, idea, currentUserId, renderTrigger }: IdeaDe
   const [isBooking, setIsBooking] = useState(false);
   const stayStatus = useStayIdeaStatus(trip, idea);
   const isShortlisted = idea.stay?.candidate.isShortlisted === true;
+  const [shortlistFailure, setShortlistFailure] = useState<string | null>(null);
   const canEdit = canEditIdea(trip, currentUserId, idea);
   const canDelete = canDeleteIdea(trip, currentUserId, idea);
   const visitLabel = getVisitLabel(idea);
@@ -373,15 +389,14 @@ function IdeaDetailsOverlay({ trip, idea, currentUserId, renderTrigger }: IdeaDe
     stayStatus?.kind === 'OPEN' && canEditExistingItem(trip, currentUserId)
       ? async () => {
           try {
+            setShortlistFailure(null);
             await dispatch(
               setStayShortlist({ uid: currentUserId, trip, idea, isShortlisted: !isShortlisted }),
             ).unwrap();
           } catch (shortlistError) {
-            addToast({
-              title: 'Unable to change the shortlist',
-              description: getErrorMessage(shortlistError, 'Please try again.'),
-              type: 'error',
-            });
+            setShortlistFailure(
+              `Couldn't change the shortlist. ${getErrorMessage(shortlistError, 'Check your connection.')}`,
+            );
           }
         }
       : null;
@@ -517,6 +532,7 @@ function IdeaDetailsOverlay({ trip, idea, currentUserId, renderTrigger }: IdeaDe
                     {isShortlisted ? 'Take off the shortlist' : 'Shortlist'}
                   </Button>
                 )}
+                <ShortlistFailure failure={shortlistFailure} />
                 {idea.linkUrl && (
                   <Button href={idea.linkUrl} target='_blank' rel='noreferrer' size='lg' variant='secondary'>
                     {visitLabel}
@@ -557,6 +573,7 @@ function IdeaDetailsOverlay({ trip, idea, currentUserId, renderTrigger }: IdeaDe
               onBook={null}
               onToggleShortlist={null}
               isShortlisted={isShortlisted}
+              shortlistFailure={shortlistFailure}
             />
           )}
         </Drawer>
@@ -595,6 +612,7 @@ function IdeaDetailsOverlay({ trip, idea, currentUserId, renderTrigger }: IdeaDe
               onBook={startBooking}
               onToggleShortlist={toggleShortlist === null ? null : () => void toggleShortlist()}
               isShortlisted={isShortlisted}
+              shortlistFailure={shortlistFailure}
             />
           )}
         </Popover>

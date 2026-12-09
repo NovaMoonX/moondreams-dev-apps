@@ -36,7 +36,7 @@ import {
 } from '@apps/waypoint/store/selectors';
 import type { IdeaType, TripIdea, TripSpace } from '@apps/waypoint/types';
 import { canCreateItem, isTripMember } from '@apps/waypoint/utils/roleGuards';
-import { getStayPicks } from '@apps/waypoint/utils/stayPick';
+import { getStayPicks, toLiveStayNights } from '@apps/waypoint/utils/stayPick';
 import { useStayTimes } from '@apps/waypoint/queries/stayTimeQueries';
 import {
   getStayNightsLabel,
@@ -104,21 +104,17 @@ function IdeasByGroup({
     () => sortStayIdeas(trip, filterIdeasByType(ideas, 'STAY')),
     [trip, ideas],
   );
-  const liveStayIds = useMemo(
+  const liveStays = useMemo(
     () =>
-      new Set(
-        staysState.tripId === trip.id
-          ? staysState.items.map((stay) => stay.id)
-          : [],
-      ),
+      toLiveStayNights(staysState.tripId === trip.id ? staysState.items : []),
     [staysState, trip.id],
   );
   const { pickedIds, notChosenIds } = useMemo(
     () =>
       isEasierPlanning
-        ? getStayPicks(trip, stayIdeas, liveStayIds)
+        ? getStayPicks(trip, stayIdeas, liveStays)
         : { pickedIds: new Set<string>(), notChosenIds: new Set<string>() },
-    [isEasierPlanning, trip, stayIdeas, liveStayIds],
+    [isEasierPlanning, trip, stayIdeas, liveStays],
   );
   const openStayIdeas = useMemo(
     () =>
@@ -164,8 +160,8 @@ function IdeasByGroup({
       .sort(
         (a, b) =>
           GROUP_ORDER.indexOf(a.group) - GROUP_ORDER.indexOf(b.group) ||
-          Number(b.idea.stay?.candidate.isShortlisted) -
-            Number(a.idea.stay?.candidate.isShortlisted),
+          (b.idea.stay?.candidate.isShortlisted === true ? 1 : 0) -
+            (a.idea.stay?.candidate.isShortlisted === true ? 1 : 0),
       );
   }, [openStayIdeas, criteria, times.minutes, trip]);
   const groupIdeas = isStays

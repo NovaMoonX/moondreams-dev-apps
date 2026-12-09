@@ -14,7 +14,7 @@ import { isEventForMember } from '@apps/waypoint/utils/attendeeCalculators';
 import { getExpenseCloseDay, getLinkedDayIndex } from '@apps/waypoint/utils/expenseCloseOut';
 import { getExpenseLinkKey } from '@apps/waypoint/utils/relatedSubjects';
 import { getMyVote, getOptionViews, type OptionView } from '@apps/waypoint/utils/suggestionToOption';
-import { getStayPicks } from '@apps/waypoint/utils/stayPick';
+import { getStayPicks, toLiveStayNights } from '@apps/waypoint/utils/stayPick';
 import { getEventSortTime, getEventTime, getStayTime, isRelativeTrip } from '@apps/waypoint/utils/tripTime';
 import type {
   Announcement,
@@ -491,7 +491,7 @@ export const selectIdeasForMe = createSelector(
         : getStayPicks(
             trip,
             ideasState.items.filter((idea) => idea.ideaType === 'STAY'),
-            new Set(staysState.items.map((stay) => stay.id)),
+            toLiveStayNights(staysState.items),
           ).notChosenIds;
     const forGroup = (ideaType: IdeaType): IdeasForMeGroup => {
       const inGroup = ideasState.items.filter((idea) => idea.ideaType === ideaType);

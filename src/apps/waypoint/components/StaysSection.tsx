@@ -12,7 +12,7 @@ import { selectSortedIdeas, selectSortedStays } from '@apps/waypoint/store/selec
 import { useAppDispatch, useAppSelector } from '@/store';
 import type { TripSpace } from '@apps/waypoint/types';
 import { canCreateItem, canEditExistingItem } from '@apps/waypoint/utils/roleGuards';
-import { getStayPicks } from '@apps/waypoint/utils/stayPick';
+import { getStayPicks, toLiveStayNights } from '@apps/waypoint/utils/stayPick';
 
 interface StaysSectionProps {
   trip: TripSpace;
@@ -32,7 +32,7 @@ export function StaysSection({ trip, currentUserId, onOpenStayIdeas }: StaysSect
     const { pickedIds, notChosenIds } = getStayPicks(
       trip,
       ideas,
-      new Set(staysState.tripId === trip.id ? staysState.items.map((stay) => stay.id) : []),
+      toLiveStayNights(staysState.tripId === trip.id ? staysState.items : []),
     );
     return ideas.filter((idea) => !pickedIds.has(idea.id) && !notChosenIds.has(idea.id)).length;
   }, [trip, stayIdeas, staysState]);

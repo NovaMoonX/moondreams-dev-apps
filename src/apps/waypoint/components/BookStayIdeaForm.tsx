@@ -45,7 +45,6 @@ interface BookStayIdeaFormProps {
   onClose: () => void;
 }
 
-/** The stay form filled from a stay idea; saving books the idea. */
 function BookStayIdeaForm({
   trip,
   idea,

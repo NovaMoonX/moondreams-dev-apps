@@ -65,7 +65,6 @@ interface StayFormModalProps {
   stay?: Stay;
   /** Fills a new stay's fields; ignored when `stay` is given. */
   prefill?: StayPrefill;
-  /** Drawn after the fields, above the error and the footer. */
   extra?: ReactNode;
   submitLabel?: string;
   placeBias?: PlaceSelectionBias;

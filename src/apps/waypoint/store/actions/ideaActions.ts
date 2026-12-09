@@ -157,6 +157,18 @@ export const updateIdea = createAsyncThunk<
       return rejectWithValue('Enter a valid link, like https://example.com.');
     }
 
+    if (
+      fields.ideaType !== 'STAY' &&
+      idea.stay !== null &&
+      (idea.stay.candidate.pickedAt != null || idea.stay.candidate.isShortlisted)
+    ) {
+      return rejectWithValue(
+        idea.stay.candidate.pickedAt != null
+          ? 'This stay is booked, so it stays a stay. Remove the booked stay first.'
+          : 'This stay is on the shortlist. Take it off the shortlist first.',
+      );
+    }
+
     const ideaRef = doc(db, 'apps', 'waypoint', 'trips', trip.id, 'ideas', idea.id);
     const toWrite = (stay: TripIdea['stay']) => ({
       ideaType: fields.ideaType,

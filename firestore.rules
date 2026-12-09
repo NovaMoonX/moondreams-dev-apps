@@ -1346,7 +1346,6 @@ service cloud.firestore {
           && pickedAtOf(request.resource.data) == pickedAtOf(resource.data)
           && shortlistOf(request.resource.data) == shortlistOf(resource.data)
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['ideaType', 'title', 'notes', 'linkUrl', 'ideaDetails', 'stay', 'lastEditedAt']))
-        // Shortlisting a stay idea moves only its shortlist flag.
         || (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['stay'])
           && resource.data.get('stay', null) != null
           && request.resource.data.stay.diff(resource.data.stay).affectedKeys().hasOnly(['candidate'])

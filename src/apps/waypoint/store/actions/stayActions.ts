@@ -31,6 +31,7 @@ import {
   canEditExistingItem,
   isTripActive,
 } from '@apps/waypoint/utils/roleGuards';
+import { getStayPrice } from '@apps/waypoint/utils/stayCandidate';
 import { getStayTime, isRelativeTrip } from '@apps/waypoint/utils/tripTime';
 
 export type StayFields = Omit<
@@ -200,6 +201,14 @@ export const bookStayIdea = createAsyncThunk<
           ).exists()
         ) {
           throw new Error('Someone already booked this one.');
+        }
+        if (
+          priceExpense !== null &&
+          (latest.stay === null ||
+            getStayPrice(trip, latest.stay)?.totalMinor !==
+              priceExpense.amountMinor)
+        ) {
+          throw new Error('The price just changed. Check it and save again.');
         }
 
         transaction.set(stayRef, bookedStay);
