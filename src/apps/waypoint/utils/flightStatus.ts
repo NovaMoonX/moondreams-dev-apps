@@ -135,7 +135,14 @@ export function formatFlightStatus(
       ? (status.arriveDelayMinutes ?? status.departDelayMinutes)
       : status.departDelayMinutes;
   if (delay !== null && delay >= LATE_AFTER_MINUTES) {
-    return { text: `${formatDelay(delay)} late`, isWarning: true };
+    const now = end === 'ARRIVE' ? status.arriveAt : status.departAt;
+    return {
+      text:
+        now === null
+          ? `${formatDelay(delay)} late`
+          : `${formatDelay(delay)} late, now ${formatClock(now, zone)}`,
+      isWarning: true,
+    };
   }
   return {
     text: status.status === 'DEPARTED' ? 'In the air' : 'On time',

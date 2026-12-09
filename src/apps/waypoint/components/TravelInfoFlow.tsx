@@ -312,7 +312,7 @@ function toLegs(dir: Dir, side: Side, lastDay: number): TravelLeg[] {
       to: !isHome && isFlight ? end : null,
       departDayIndex: isHome
         ? side.dayIndex
-        : isFlight
+        : isFlight && parseFlight(side.flightNumber) !== null
           ? side.flightDayIndex
           : null,
       departTime: isHome ? time : null,
@@ -361,7 +361,10 @@ function patchLegs(
   const patched: TravelLeg = {
     ...leg,
     kind: fresh.kind,
-    ...(isFlight && !isHome && side.flightDayIndex !== shownFlightDay
+    ...(isFlight &&
+    !isHome &&
+    parseFlight(side.flightNumber) !== null &&
+    side.flightDayIndex !== shownFlightDay
       ? { departDayIndex: side.flightDayIndex }
       : {}),
     [endKey]:
@@ -788,19 +791,21 @@ function TravelInfoFlowBody({
               We’ll look up its airports and times.
             </p>
           </div>
-          <DayTimeFields
-            trip={trip}
-            dayCount={dayCount}
-            dayLabel='Flying on'
-            firstDay={dir === 'THERE' ? -1 : 0}
-            dayIndex={side.flightDayIndex}
-            onDay={(flightDayIndex) =>
-              update(dir, {
-                flightDayIndex,
-                ...(dir === 'HOME' ? { dayIndex: flightDayIndex } : {}),
-              })
-            }
-          />
+          {flight !== null && (
+            <DayTimeFields
+              trip={trip}
+              dayCount={dayCount}
+              dayLabel='Flying on'
+              firstDay={dir === 'THERE' ? -1 : 0}
+              dayIndex={side.flightDayIndex}
+              onDay={(flightDayIndex) =>
+                update(dir, {
+                  flightDayIndex,
+                  ...(dir === 'HOME' ? { dayIndex: flightDayIndex } : {}),
+                })
+              }
+            />
+          )}
         </div>
       ),
     };
@@ -816,7 +821,10 @@ function TravelInfoFlowBody({
           wanted: 'The airport list, to fill a found flight’s city and zone',
           used: 'Only what the flight lookup itself returned',
           reason: 'The airport list could not be loaded',
-          cause: { stage: 'airportsQuery', detail: getErrorMessage(error, String(error)) },
+          cause: {
+            stage: 'airportsQuery',
+            detail: getErrorMessage(error, String(error)),
+          },
           facts: [],
         });
         return [];
@@ -857,7 +865,10 @@ function TravelInfoFlowBody({
         cause: { stage: 'readFlightLookup', detail: failure },
         facts: [`${flight.airlineIata} ${flight.flightNumber}`, date],
       });
-      return { outcome: { flights: [], skipped: 'FAILED', failure }, found: null };
+      return {
+        outcome: { flights: [], skipped: 'FAILED', failure },
+        found: null,
+      };
     }
   };
 
@@ -929,8 +940,13 @@ function TravelInfoFlowBody({
     const found = getFoundLeg(side);
     if (found !== null) {
       const { flight, leg } = found;
-      const when = (dayIndex: number | null, time: string | null) =>
+      const when = (
+        airport: FlightAirport | null,
+        dayIndex: number | null,
+        time: string | null,
+      ) =>
         [
+          airport?.iata ?? null,
           dayIndex !== null && dayIndex !== leg.arriveDayIndex
             ? getWeekday(trip, dayIndex)
             : null,
@@ -948,8 +964,8 @@ function TravelInfoFlowBody({
             {getAirportPlace(flight.destination) ?? 'somewhere'}
           </p>
           <p className='text-sm'>
-            Leaves {when(leg.departDayIndex, leg.departTime)} · Lands{' '}
-            {when(null, leg.arriveTime)}
+            Leaves {when(flight.origin, leg.departDayIndex, leg.departTime)} ·
+            Lands {when(flight.destination, null, leg.arriveTime)}
           </p>
           <p className='text-muted-foreground text-xs'>
             We filled in the times below. Change anything that’s off.
@@ -978,10 +994,21 @@ function TravelInfoFlowBody({
               ? 'We couldn’t look up flights just now. Type the times below.'
               : lookup.isFound
                 ? 'You set this flight aside. Check the times below.'
-                : `We couldn’t find ${side.flightNumber.trim().toUpperCase()} on ${getWeekday(trip, side.flightDayIndex)}. Type the times below.`;
+                : `We couldn’t find ${side.flightNumber.trim().toUpperCase()} on ${getWeekday(trip, side.flightDayIndex)}. Check the number and day, or type the times below.`;
+    const isMiss = skipped === null && !lookup.isFound;
     return (
       <div className='space-y-1'>
         <InlineNotice tone='info'>{message}</InlineNotice>
+        {isMiss && (
+          <Button
+            type='button'
+            variant='tertiary'
+            size='sm'
+            onClick={() => questions.reopen(`${dir}-flight`)}
+          >
+            Change flight or day
+          </Button>
+        )}
         {failure !== null && <DebugDetails message={failure} />}
       </div>
     );

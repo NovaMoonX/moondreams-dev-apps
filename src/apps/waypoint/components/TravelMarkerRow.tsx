@@ -46,9 +46,9 @@ function SingleRow({ trip, group, nameOf, onOpen }: TravelMarkerRowProps) {
         {detail && (
           <span className='text-muted-foreground line-clamp-1 text-xs'>
             {detail}
-            <FlightStatusText trip={trip} marker={first} lead=' · ' />
           </span>
         )}
+        <FlightStatusText trip={trip} marker={first} className='block' />
       </span>
       <ChevronRight
         className='text-muted-foreground h-4 w-4 shrink-0'
