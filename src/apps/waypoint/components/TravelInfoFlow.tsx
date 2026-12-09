@@ -905,7 +905,7 @@ function TravelInfoFlowBody({
             : skipped === 'FAILED' || skipped === 'NO_KEY'
               ? 'We couldn’t look up flights just now. Type the times below.'
               : lookup.isFound
-                ? 'You set this flight aside. Type the times below.'
+                ? 'You set this flight aside. Check the times below.'
                 : `We couldn’t find ${side.flightNumber.trim().toUpperCase()} on ${getWeekday(trip, side.flightDayIndex)}. Type the times below.`;
     return (
       <div className='space-y-1'>
