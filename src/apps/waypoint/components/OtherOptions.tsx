@@ -146,7 +146,19 @@ function OptionSheet({
         (candidate) => candidate.id === event.id,
       ) ?? event;
     if (!option) return;
-    dispatch(swapInOption({ uid: currentUserId, trip, event: latest, option }))
+    dispatch(
+      swapInOption({
+        uid: currentUserId,
+        trip,
+        event: latest,
+        option,
+        restored: {
+          createdBy: view.createdBy,
+          note: view.note,
+          ideaId: view.ideaId,
+        },
+      }),
+    )
       .unwrap()
       .catch((undoError) =>
         addToast({
@@ -194,7 +206,12 @@ function OptionSheet({
       key: 'vote',
       icon: <ThumbsUp className={join(isMine && 'fill-current')} />,
       label: isMine ? 'Take back my vote' : 'Vote for this',
-      onClick: () => void run(() => onVote(view)),
+      onClick: () => {
+        setError(null);
+        void onVote(view).catch((voteError) =>
+          setError(getErrorMessage(voteError, 'Couldn’t save your vote.')),
+        );
+      },
     },
     ...(view.createdBy === currentUserId
       ? [
@@ -295,6 +312,8 @@ interface OtherOptionsProps {
   currentUserId: string;
   /** Off where a sheet's own title already says it. */
   hasHeading?: boolean;
+  /** With no options yet, only a quiet add line: for a list of cards, where a heading on every card is too much. */
+  isQuietWhenEmpty?: boolean;
 }
 
 /** An event's Other options: the event itself to keep, each option to vote on, and a way to add one. */
@@ -303,6 +322,7 @@ function OtherOptions({
   event,
   currentUserId,
   hasHeading = true,
+  isQuietWhenEmpty = false,
 }: OtherOptionsProps) {
   const dispatch = useAppDispatch();
   const { addToast } = useToast();
@@ -367,10 +387,23 @@ function OtherOptions({
     </li>
   );
 
+  const isQuiet = isQuietWhenEmpty && views.length === 0;
+
   return (
     <section aria-label='Other options' className='space-y-1'>
-      {hasHeading && <SectionHeader title='Other options' />}
-      {views.length === 0 ? (
+      {hasHeading && !isQuiet && <SectionHeader title='Other options' />}
+      {isQuiet ? (
+        <Button
+          type='button'
+          variant='tertiary'
+          size='stripped'
+          className="text-muted-foreground relative flex h-8 items-center gap-1.5 text-sm before:absolute before:inset-x-0 before:-inset-y-1 before:content-['']"
+          onClick={() => setForm({ option: null })}
+        >
+          <Plus className='h-4 w-4' aria-hidden='true' />
+          Add another option
+        </Button>
+      ) : views.length === 0 ? (
         <ActionRow
           isRoomy
           icon={<Plus />}
@@ -402,6 +435,7 @@ function OtherOptions({
                   title={view.title}
                   subtitle={[
                     getOptionTimeLabel(trip, event, view),
+                    view.locationName !== event.locationName && view.locationName,
                     view.note,
                     `added by ${getName(view.createdBy)}`,
                   ]

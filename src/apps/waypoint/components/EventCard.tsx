@@ -511,8 +511,8 @@ export function EventCard({
             <div className='px-4 pb-3'>{getTodoBlock(true)}</div>
           )}
           {!isSmallScreen && hasOtherOptions && (
-            <div className='px-4 pb-3'>
-              <OtherOptions trip={trip} event={event} currentUserId={currentUserId} />
+            <div className={join('px-4 pb-3', optionCount === 0 && '-mt-2')}>
+              <OtherOptions trip={trip} event={event} currentUserId={currentUserId} isQuietWhenEmpty />
             </div>
           )}
         </div>
