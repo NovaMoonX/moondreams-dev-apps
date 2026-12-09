@@ -16,6 +16,7 @@ import FormSheet from '@/components/FormSheet';
 import ModalFooterActions from '@/components/ModalFooterActions';
 import { useDiscardGuard } from '@/hooks/useDiscardGuard';
 import type { PlaceRef, PlaceSelectionResult } from '@/lib/places/types';
+import DebugDetails from '@/components/DebugDetails';
 import { useAppDispatch } from '@/store';
 import {
   fromLocalDateAndTimeInputValues,
@@ -45,6 +46,7 @@ interface OptionFormSheetProps {
 }
 
 interface Place {
+  locationName: string | null;
   address: string;
   latitude: number | null;
   longitude: number | null;
@@ -52,6 +54,7 @@ interface Place {
 }
 
 const NO_PLACE: Place = {
+  locationName: null,
   address: '',
   latitude: null,
   longitude: null,
@@ -83,6 +86,7 @@ function OptionFormSheet({
   const [place, setPlace] = useState<Place>(
     option
       ? {
+          locationName: option.locationName,
           address: option.address ?? '',
           latitude: option.latitude,
           longitude: option.longitude,
@@ -96,14 +100,15 @@ function OptionFormSheet({
   const [hasNote, setHasNote] = useState(Boolean(option?.note));
   const [note, setNote] = useState(option?.note ?? '');
   const [isSaving, setIsSaving] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<{ plain: string; raw: string | null } | null>(null);
 
   const isDirty =
     name !== (option?.title ?? '') ||
     isTimeOn !== (initialTimes.start !== '') ||
     start !== initialTimes.start ||
     end !== initialTimes.end ||
-    note !== (option?.note ?? '');
+    note !== (option?.note ?? '') ||
+    place.address !== (option?.address ?? '');
   const requestClose = useDiscardGuard({ isDirty, isBusy: isSaving, onClose });
 
   const getTimeFields = ():
@@ -151,13 +156,13 @@ function OptionFormSheet({
     submitEvent.preventDefault();
     const times = getTimeFields();
     if (typeof times === 'string') {
-      setError(times);
+      setError({ plain: times, raw: null });
       return;
     }
     const trimmed = name.trim();
     const fields: OptionFields = {
       title: trimmed,
-      locationName: place.place === null ? null : trimmed,
+      locationName: place.place === null ? place.locationName : trimmed,
       address: place.address || null,
       latitude: place.latitude,
       longitude: place.longitude,
@@ -182,18 +187,16 @@ function OptionFormSheet({
           ).unwrap());
       onClose();
     } catch (saveError) {
-      setError(
-        getErrorMessage(
-          saveError,
-          'Couldn’t save this option. Please try again.',
-        ),
-      );
+      setError({
+        plain: getErrorMessage(saveError, 'Couldn’t save this option. Please try again.'),
+        raw: saveError instanceof Error ? saveError.message : String(saveError),
+      });
       setIsSaving(false);
     }
   };
 
   return (
-    <FormSheet isOpen onClose={requestClose} title='Other option'>
+    <FormSheet isOpen onClose={requestClose} title={option ? 'Change this option' : 'Add an option'}>
       <form
         className='space-y-4'
         onSubmit={(submitEvent) => void handleSubmit(submitEvent)}
@@ -215,6 +218,7 @@ function OptionFormSheet({
             onSelect={(result: PlaceSelectionResult) => {
               setName(result.name);
               setPlace({
+                locationName: result.name,
                 address: result.address,
                 latitude: result.latitude,
                 longitude: result.longitude,
@@ -271,7 +275,7 @@ function OptionFormSheet({
               : [
                   {
                     key: 'time',
-                    label: 'Different time?',
+                    label: 'Add a time',
                     icon: <Clock className='h-4 w-4' />,
                   },
                 ]),
@@ -290,9 +294,12 @@ function OptionFormSheet({
           }
         />
         {error && (
-          <p className='text-destructive text-sm' role='alert'>
-            {error}
-          </p>
+          <div className='space-y-1'>
+            <p className='text-destructive text-sm' role='alert'>
+              {error.plain}
+            </p>
+            {error.raw !== null && <DebugDetails message={error.raw} />}
+          </div>
         )}
         <ModalFooterActions
           cancelAction={

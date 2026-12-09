@@ -146,8 +146,10 @@ service cloud.firestore {
     }
 
     // A member marks their own key and nobody else's.
+    // A field written as null reads as empty.
     function changesOnlyOwnKey(field) {
-      return request.resource.data[field].diff(resource.data.get(field, {})).affectedKeys().hasOnly([request.auth.uid]);
+      let before = resource.data.get(field, null);
+      return request.resource.data[field].diff(before == null ? {} : before).affectedKeys().hasOnly([request.auth.uid]);
     }
 
     // --- Apps: the app document itself (catalog entry) ---
@@ -1184,7 +1186,7 @@ service cloud.firestore {
         let event = get(/databases/$(database)/documents/apps/waypoint/trips/$(tripId)/events/$(request.resource.data.eventId)).data;
         return (request.resource.data.createdBy == event.createdBy
             || (canRestoreAuthor && request.resource.data.createdBy in getTrip(tripId).members))
-          && request.resource.data.votes == event.get('keepVotes', {});
+          && request.resource.data.votes == (event.get('keepVotes', null) == null ? {} : event.keepVotes);
       }
 
       allow read: if isTripMemberOf(tripId);

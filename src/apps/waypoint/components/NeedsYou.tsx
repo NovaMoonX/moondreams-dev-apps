@@ -440,7 +440,7 @@ function NeedsYou({
         key={`options-${event.id}`}
         icon={ThumbsUp}
         title={`Other options for ${event.title}`}
-        meta={`${count} ${count === 1 ? 'option' : 'options'} open · vote`}
+        meta={`${count + (event.isPlaceholder === true ? 0 : 1)} choices to vote on`}
         onOpen={fromSheet(() => setOptionsEventId(event.id))}
       />
     )),

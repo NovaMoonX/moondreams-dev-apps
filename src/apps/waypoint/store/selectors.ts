@@ -357,6 +357,7 @@ const selectOpenTripSuggestions = (state: RootState) =>
     ? state.waypoint.eventSuggestions.items
     : NO_SUGGESTIONS;
 
+const MAX_KEPT_OPTION_SELECTORS = 400;
 const optionViewSelectors = new Map<string, (state: RootState) => OptionView[]>();
 
 /** An event's Other options, stored and pending together; the same array while nothing it reads changed. */
@@ -369,6 +370,10 @@ export const selectEventOptionViews = (eventId: string) => {
     [selectOpenTripOptions, selectOpenTripSuggestions],
     (options, suggestions) => getOptionViews(eventId, options, suggestions),
   );
+  // Ids from trips opened earlier pile up over a long session; starting over only costs one recompute each.
+  if (optionViewSelectors.size >= MAX_KEPT_OPTION_SELECTORS) {
+    optionViewSelectors.clear();
+  }
   optionViewSelectors.set(eventId, selector);
   return selector;
 };
@@ -399,7 +404,10 @@ export const selectOptionVotesWaiting = createSelector(
     return events.items
       .filter(
         (event) =>
-          !event.isArchived && isEventForMember(event, memberIds, uid) && getEventStatus(trip, event, now) === 'UPCOMING',
+          !event.isArchived &&
+          event.eventType !== 'TRAVEL' &&
+          isEventForMember(event, memberIds, uid) &&
+          getEventStatus(trip, event, now) === 'UPCOMING',
       )
       .map((event) => ({ event, views: getOptionViews(event.id, options, suggestions) }))
       .filter(({ event, views }) => views.length > 0 && getMyVote(uid, event, views) === null)

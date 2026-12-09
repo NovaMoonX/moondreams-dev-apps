@@ -416,7 +416,10 @@ export const swapInOption = createAsyncThunk<
         if (!plan.swappedOut || isSuggestion) {
           transaction.delete(sourceRef);
         }
-        if (ideaSnapshot?.exists()) {
+        if (
+          ideaSnapshot?.exists() &&
+          typeof ideaSnapshot.data().convertedToEntityId === 'string'
+        ) {
           transaction.update(ideaSnapshot.ref, {
             convertedToEntityId: event.id,
           });

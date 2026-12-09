@@ -566,8 +566,8 @@ export interface EventJoin {
   at: number;
 }
 
-/** @deprecated Superseded by `EventOption`: nothing new is written here, and a pending one is shown
- * and handled as an Other option (`suggestionToOption`). */
+/** @deprecated Superseded by Other options: nothing new is written here, and a pending one is shown
+ * and handled as an Other option. */
 export interface EventSuggestion {
   id: string;
   tripId: string;

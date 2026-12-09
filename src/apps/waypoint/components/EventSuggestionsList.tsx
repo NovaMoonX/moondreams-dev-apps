@@ -9,11 +9,8 @@ import { shallowEqual } from 'react-redux';
 import { useAppDispatch, useAppSelector } from '@/store';
 import { useUserInfo } from '@/hooks/useUserInfo';
 import { getErrorMessage } from '@/utils/errorUtils';
-import {
-  deleteEventOption,
-  swapInOption,
-  voteOnOption,
-} from '@apps/waypoint/store/actions/eventOptionActions';
+import { useSwapInWithUndo } from '@apps/waypoint/hooks/useSwapInWithUndo';
+import { deleteEventOption, voteOnOption } from '@apps/waypoint/store/actions/eventOptionActions';
 import { selectEventOptionViews } from '@apps/waypoint/store/selectors';
 import type { TimelineEvent, TripSpace } from '@apps/waypoint/types';
 import { getOptionTimeLabel } from '@apps/waypoint/utils/optionTime';
@@ -54,8 +51,12 @@ function OptionRow({
   const timeLabel = getOptionTimeLabel(trip, event, view);
   const authorName = useUserInfo([view.createdBy])?.map[view.createdBy]?.displayName || 'Someone';
 
-  const fail = (title: string, failure: unknown) =>
+  const swapIn = useSwapInWithUndo(trip, event, currentUserId);
+
+  const fail = (title: string, failure: unknown) => {
+    console.error(failure);
     addToast({ title, description: getErrorMessage(failure, 'Please try again.'), type: 'error' });
+  };
 
   const handleVote = async () => {
     try {
@@ -75,7 +76,7 @@ function OptionRow({
     }
     setIsSubmitting(true);
     try {
-      await dispatch(swapInOption({ uid: currentUserId, trip, event, option: view })).unwrap();
+      await swapIn(view);
     } catch (swapError) {
       fail('Unable to swap this in', swapError);
     } finally {

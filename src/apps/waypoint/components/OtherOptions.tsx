@@ -3,35 +3,35 @@ import { useState, type ReactNode } from 'react';
 import { Button } from '@moondreamsdev/dreamer-ui/components';
 import { useActionModal, useToast } from '@moondreamsdev/dreamer-ui/hooks';
 import { join } from '@moondreamsdev/dreamer-ui/utils';
-import { ChevronRight, Pencil, Plus, ThumbsUp } from 'lucide-react';
-import { useStore } from 'react-redux';
+import { ChevronRight, Pencil, Plus, ThumbsUp, Trash2 } from 'lucide-react';
 
 import ActionRow from '@/components/ActionRow';
 import ActionTiles, { type ActionTile } from '@/components/ActionTiles';
-import DeleteIconButton from '@/components/DeleteIconButton';
+import DebugDetails from '@/components/DebugDetails';
 import DetailSheet from '@/components/DetailSheet';
+import LockedButton from '@/components/LockedButton';
 import SectionHeader from '@/components/SectionHeader';
 import { useNow } from '@/hooks/useNow';
 import { useUserInfo } from '@/hooks/useUserInfo';
-import { UNDO_WINDOW_MS } from '@/lib/undo';
-import { useAppDispatch, useAppSelector, type RootState } from '@/store';
+import { useAppDispatch, useAppSelector } from '@/store';
 import { getErrorMessage } from '@/utils/errorUtils';
 import { formatTimeAgo } from '@/utils/formatUtils';
 import LocationLink from '@apps/waypoint/components/LocationLink';
 import OptionFormSheet from '@apps/waypoint/components/OptionFormSheet';
 import {
   deleteEventOption,
-  swapInOption,
   voteOnOption,
 } from '@apps/waypoint/store/actions/eventOptionActions';
 import { selectEventOptionViews } from '@apps/waypoint/store/selectors';
 import type { TimelineEvent, TripSpace } from '@apps/waypoint/types';
+import { useSwapInWithUndo } from '@apps/waypoint/hooks/useSwapInWithUndo';
 import { getMemberFirstName } from '@apps/waypoint/utils/memberNames';
 import { getEventNavigationLocation } from '@apps/waypoint/utils/navigationLocation';
 import { getOptionTimeLabel } from '@apps/waypoint/utils/optionTime';
 import {
   canDeleteOption,
   canSwapOption,
+  isTripActive,
   isTripMember,
 } from '@apps/waypoint/utils/roleGuards';
 import {
@@ -80,7 +80,7 @@ function VoteButton({ label, count, isMine, onVote }: VoteButtonProps) {
         className={join('h-4 w-4', isMine && 'text-primary fill-current')}
         aria-hidden='true'
       />
-      <span className='min-w-3 text-left tabular-nums'>{count}</span>
+      <span className='min-w-3 text-left tabular-nums'>{count > 0 ? count : ''}</span>
     </Button>
   );
 }
@@ -109,12 +109,15 @@ function OptionSheet({
   onChange,
 }: OptionSheetProps) {
   const dispatch = useAppDispatch();
-  const store = useStore<RootState>();
-  const { addToast } = useToast();
   const { confirm } = useActionModal();
   const now = useNow();
   const [isBusy, setIsBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<{ plain: string; raw: string } | null>(null);
+  const showError = (failure: unknown, plain: string) =>
+    setError({
+      plain: getErrorMessage(failure, plain),
+      raw: failure instanceof Error ? failure.message : String(failure),
+    });
   const isMine = myVote === view.id;
   const canSwap = canSwapOption(trip, currentUserId);
   const canDelete = canDeleteOption(trip, currentUserId, view);
@@ -128,62 +131,16 @@ function OptionSheet({
     try {
       await action();
     } catch (actionError) {
-      setError(
-        getErrorMessage(actionError, 'Something went wrong. Please try again.'),
-      );
+      showError(actionError, 'Something went wrong. Please try again.');
     } finally {
       setIsBusy(false);
     }
   };
 
-  const undoSwap = (swappedOutId: string) => {
-    const state = store.getState();
-    const option = selectEventOptionViews(event.id)(state).find(
-      (candidate) => candidate.id === swappedOutId,
-    );
-    const latest =
-      state.waypoint.events.items.find(
-        (candidate) => candidate.id === event.id,
-      ) ?? event;
-    if (!option) return;
-    dispatch(
-      swapInOption({
-        uid: currentUserId,
-        trip,
-        event: latest,
-        option,
-        restored: {
-          createdBy: view.createdBy,
-          note: view.note,
-          ideaId: view.ideaId,
-        },
-      }),
-    )
-      .unwrap()
-      .catch((undoError) =>
-        addToast({
-          title: 'Couldn’t undo that',
-          description: getErrorMessage(undoError, 'Please try again.'),
-          type: 'error',
-        }),
-      );
-  };
-
+  const swapIn = useSwapInWithUndo(trip, event, currentUserId);
   const handleSwap = () =>
     run(async () => {
-      const { swappedOutId } = await dispatch(
-        swapInOption({ uid: currentUserId, trip, event, option: view }),
-      ).unwrap();
-      onClose();
-      addToast({
-        title: `Swapped in ${view.title}`,
-        type: 'success',
-        duration: UNDO_WINDOW_MS,
-        action:
-          swappedOutId === null
-            ? undefined
-            : { label: 'Undo', onClick: () => undoSwap(swappedOutId) },
-      });
+      await swapIn(view, onClose);
     });
 
   const handleDelete = async () => {
@@ -205,11 +162,11 @@ function OptionSheet({
     {
       key: 'vote',
       icon: <ThumbsUp className={join(isMine && 'fill-current')} />,
-      label: isMine ? 'Take back my vote' : 'Vote for this',
+      label: isMine ? 'Take back my vote' : myVote === null ? 'Vote for this' : 'Move my vote here',
       onClick: () => {
         setError(null);
         void onVote(view).catch((voteError) =>
-          setError(getErrorMessage(voteError, 'Couldn’t save your vote.')),
+          showError(voteError, 'Couldn’t save your vote.'),
         );
       },
     },
@@ -224,10 +181,11 @@ function OptionSheet({
         ]
       : []),
   ];
+  const timeLabel = getOptionTimeLabel(trip, event, view);
   const swapLine =
     event.isPlaceholder === true
       ? 'Decides this spot'
-      : `${view.title} becomes the plan; ${event.title} moves to the options`;
+      : `${event.title} moves to the options`;
 
   return (
     <DetailSheet
@@ -235,71 +193,65 @@ function OptionSheet({
       onClose={onClose}
       title={view.title}
       footer={
-        canSwap || canDelete ? (
-          <div className='space-y-2'>
-            {canSwap && (
-              <p className='text-muted-foreground text-center text-xs'>
-                {swapLine}
-              </p>
-            )}
-            <div className='flex items-center gap-2'>
-              {canDelete && (
-                <DeleteIconButton
-                  label={`Delete ${view.title}`}
-                  disabled={isBusy}
-                  onClick={() => void handleDelete()}
-                />
-              )}
-              {canSwap && (
-                <Button
-                  type='button'
-                  size='lg'
-                  className='flex-1'
-                  loading={isBusy}
-                  onClick={() => void handleSwap()}
-                >
-                  Swap in
-                </Button>
-              )}
-            </div>
+        !canSwap ? (
+          <div>
+            <LockedButton label='Swap in' title='Swap in is for the planners' className='w-full'>
+              {isTripActive(trip)
+                ? 'Once the trip starts, only Admins change the plan. Vote to show which one you’d pick.'
+                : 'Admins and Editors swap an option in. Vote to show which one you’d pick.'}
+            </LockedButton>
           </div>
-        ) : undefined
+        ) : (
+          <div className='space-y-2'>
+            <p className='text-muted-foreground line-clamp-1 text-center text-xs'>{swapLine}</p>
+            <Button type='button' size='lg' className='w-full' loading={isBusy} onClick={() => void handleSwap()}>
+              Swap in
+            </Button>
+          </div>
+        )
       }
     >
       <div className='space-y-4'>
         <div className='space-y-1.5 text-sm'>
-          {locationLabel && (
+          {locationLabel && locationLabel !== view.title && (
             <LocationLink
               {...getEventNavigationLocation(view)}
               label={locationLabel}
             />
           )}
-          <p>
-            {getOptionTimeLabel(trip, event, view) ?? 'Keeps the event’s time'}
-          </p>
+          {timeLabel !== null && <p>{timeLabel}</p>}
           {view.note && (
             <p className='text-muted-foreground italic'>{view.note}</p>
           )}
         </div>
         <div className='space-y-0.5 text-sm'>
-          <p className='font-medium'>
-            {voters.length === 0 ? 'No votes yet' : plural(voters.length)}
+          <p>
+            <span className='font-medium'>{voters.length === 0 ? 'No votes yet' : plural(voters.length)}</span>
+            {voters.length > 0 && <span className='text-muted-foreground'> · {voters.map(getName).join(', ')}</span>}
           </p>
-          {voters.length > 0 && (
-            <p className='text-muted-foreground'>
-              {voters.map(getName).join(', ')}
-            </p>
-          )}
           <p className='text-muted-foreground text-xs'>
             Added by {getName(view.createdBy)} ·{' '}
             {formatTimeAgo(view.createdAt, now)}
           </p>
         </div>
         <ActionTiles tiles={tiles} />
+        {canDelete && (
+          <ActionRow
+            isDestructive
+            icon={<Trash2 />}
+            label='Delete this option'
+            subtitle='It comes off the list for everyone'
+            isDisabled={isBusy}
+            onClick={() => void handleDelete()}
+          />
+        )}
         {error && (
-          <p className='text-destructive text-sm' role='alert'>
-            {error}
-          </p>
+          <div className='space-y-1'>
+            <p className='text-destructive text-sm' role='alert'>
+              {error.plain}
+            </p>
+            <DebugDetails message={error.raw} />
+          </div>
         )}
       </div>
     </DetailSheet>
@@ -326,7 +278,14 @@ function OtherOptions({
 }: OtherOptionsProps) {
   const dispatch = useAppDispatch();
   const { addToast } = useToast();
-  const views = useAppSelector(selectEventOptionViews(event.id));
+  const rankedViews = useAppSelector(selectEventOptionViews(event.id));
+  // Rows keep the order they opened in, so a vote never moves the row under the finger; new ones join at the end.
+  const [openingOrder] = useState(() => rankedViews.map((view) => view.id));
+  const getPlace = (id: string) => {
+    const index = openingOrder.indexOf(id);
+    return index === -1 ? openingOrder.length : index;
+  };
+  const views = [...rankedViews].sort((a, b) => getPlace(a.id) - getPlace(b.id));
   const memberMap = useUserInfo(Object.keys(trip.members))?.map ?? {};
   const [openId, setOpenId] = useState<string | null>(null);
   const [form, setForm] = useState<{ option: OptionView | null } | null>(null);
@@ -388,21 +347,25 @@ function OtherOptions({
   );
 
   const isQuiet = isQuietWhenEmpty && views.length === 0;
+  const addButton = (
+    <Button
+      type='button'
+      variant='secondary'
+      size='sm'
+      rounded='full'
+      className="relative gap-1.5 before:absolute before:inset-x-0 before:-inset-y-1.5 before:content-['']"
+      onClick={() => setForm({ option: null })}
+    >
+      <Plus className='h-4 w-4' aria-hidden='true' />
+      Add another option
+    </Button>
+  );
 
   return (
     <section aria-label='Other options' className='space-y-1'>
       {hasHeading && !isQuiet && <SectionHeader title='Other options' />}
       {isQuiet ? (
-        <Button
-          type='button'
-          variant='tertiary'
-          size='stripped'
-          className="text-muted-foreground relative flex h-8 items-center gap-1.5 text-sm before:absolute before:inset-x-0 before:-inset-y-1 before:content-['']"
-          onClick={() => setForm({ option: null })}
-        >
-          <Plus className='h-4 w-4' aria-hidden='true' />
-          Add another option
-        </Button>
+        addButton
       ) : views.length === 0 ? (
         <ActionRow
           isRoomy
@@ -452,17 +415,7 @@ function OtherOptions({
               ),
             )}
           </ul>
-          {canAdd && (
-            <Button
-              type='button'
-              variant='tertiary'
-              className='text-muted-foreground h-10 w-full justify-start gap-2 px-0!'
-              onClick={() => setForm({ option: null })}
-            >
-              <Plus className='h-4 w-4' aria-hidden='true' />
-              Add another option
-            </Button>
-          )}
+          {canAdd && <div className='pt-2'>{addButton}</div>}
         </>
       )}
       {openView && (

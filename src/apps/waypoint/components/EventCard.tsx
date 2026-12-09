@@ -1,4 +1,4 @@
-import { useState, type KeyboardEvent, type MouseEvent } from 'react';
+import { useState, type KeyboardEvent, type MouseEvent, type SyntheticEvent } from 'react';
 
 import { Button, Modal } from '@moondreamsdev/dreamer-ui/components';
 import { useToast } from '@moondreamsdev/dreamer-ui/hooks';
@@ -88,6 +88,10 @@ interface EventCardProps {
   /** To-dos ride on the stop and lead the details only with the easier-planning gate on. */
   isEasierPlanning?: boolean;
   now?: number;
+}
+
+function stopRowEvent(rowEvent: SyntheticEvent) {
+  rowEvent.stopPropagation();
 }
 
 function getTravelRowTime(trip: TripSpace, event: TimelineEvent) {
@@ -265,6 +269,15 @@ export function EventCard({
     }
   };
   const rowPress = selection === undefined ? undefined : { ...press, onClick: handleRowClick };
+  // Sheets opened from inside the card are portalled, but their events still bubble to the card's press handlers.
+  const keepPressInside = {
+    onPointerDown: stopRowEvent,
+    onPointerUp: stopRowEvent,
+    onPointerMove: stopRowEvent,
+    onPointerCancel: stopRowEvent,
+    onClick: stopRowEvent,
+    onContextMenu: stopRowEvent,
+  };
   const drawerTriggerProps =
     isSmallScreen || isSelecting
       ? {
@@ -511,7 +524,7 @@ export function EventCard({
             <div className='px-4 pb-3'>{getTodoBlock(true)}</div>
           )}
           {!isSmallScreen && hasOtherOptions && (
-            <div className={join('px-4 pb-3', optionCount === 0 && '-mt-2')}>
+            <div className={join('px-4 pb-3', optionCount === 0 && '-mt-2')} {...keepPressInside}>
               <OtherOptions trip={trip} event={event} currentUserId={currentUserId} isQuietWhenEmpty />
             </div>
           )}
