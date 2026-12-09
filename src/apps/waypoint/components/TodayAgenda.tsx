@@ -17,9 +17,9 @@ import { toMinutes, type LogisticsEntry } from '@apps/waypoint/utils/timelineLog
 import { getEventBadge, getGroupBadge } from '@apps/waypoint/utils/eventBadge';
 import { formatStopCount } from '@apps/waypoint/utils/outingFormat';
 import TravelMarkerIcon from '@apps/waypoint/components/TravelMarkerIcon';
-import { getGroupLine, groupDayMarkers, isFoldedGroup, type TravelDirectionKey, type TravelRowGroup } from '@apps/waypoint/utils/travelRows';
+import { getGroupLine, groupDayMarkers, isFoldedGroup, type TravelRowGroup } from '@apps/waypoint/utils/travelRows';
 import { useMemberNames } from '@apps/waypoint/hooks/useMemberNames';
-import { formatMarkerLine, type TravelMarker } from '@apps/waypoint/utils/travelInfo';
+import { formatMarkerTime, type TravelMarker } from '@apps/waypoint/utils/travelInfo';
 import WaypointMark from '@apps/waypoint/components/WaypointMark';
 import { formatEventTitle } from '@apps/waypoint/utils/eventTitle';
 
@@ -39,7 +39,7 @@ interface TodayAgendaProps {
   onOpenLogistics?: (entry: LogisticsEntry) => void;
   /** The day's arrivals and departures, shown whatever else the agenda holds. */
   travel?: TravelMarker[];
-  onOpenTravel?: (direction: TravelDirectionKey) => void;
+  onOpenTravel?: (group: TravelRowGroup) => void;
 }
 
 /** A slim row for one way in or out, or for several folded together. */
@@ -52,7 +52,7 @@ export function TravelAgendaRow({
   trip: TripSpace;
   group: TravelRowGroup;
   now: number;
-  onOpen: (direction: TravelDirectionKey) => void;
+  onOpen: (group: TravelRowGroup) => void;
 }) {
   const memberName = useMemberNames(trip);
   const nameOf = (uid: string) => memberName(uid) ?? 'Someone';
@@ -60,13 +60,14 @@ export function TravelAgendaRow({
   const isFold = isFoldedGroup(group);
   const at = first.time ? toTripMoment(trip, first.dayIndex, first.time) : null;
   const isDone = at !== null && at < now;
-  const line = isFold ? getGroupLine(group, nameOf) : formatMarkerLine(first, nameOf);
+  const line = getGroupLine(group, nameOf);
+  const time = isFold ? null : formatMarkerTime(first);
   return (
     <li>
       <Button
         type='button'
         variant='tertiary'
-        onClick={() => onOpen(group.direction)}
+        onClick={() => onOpen(group)}
         className='h-auto w-full justify-start gap-3 rounded-none px-3 py-2.5 text-left'
       >
         <span
@@ -76,6 +77,7 @@ export function TravelAgendaRow({
           <TravelMarkerIcon marker={isFold ? null : first} className='h-3.5 w-3.5' />
         </span>
         <span className={join('min-w-0 flex-1 truncate text-sm font-medium', isDone && 'text-muted-foreground')}>{line}</span>
+        {time && <span className='text-muted-foreground shrink-0 text-xs whitespace-nowrap'>{time}</span>}
       </Button>
     </li>
   );
@@ -251,12 +253,12 @@ function TodayAgenda({
           item.kind === 'logistics' ? (
             renderLogisticsRow(item.entry)
           ) : item.kind === 'travel' ? (
-            <TravelAgendaRow key={item.key} trip={trip} group={item.group} now={now} onOpen={(direction) => onOpenTravel?.(direction)} />
+            <TravelAgendaRow key={item.key} trip={trip} group={item.group} now={now} onOpen={(group) => onOpenTravel?.(group)} />
           ) : item.kind === 'stack' ? (
             <AgendaGroup
               key={item.key}
               group={{ kind: 'group', key: item.key, label: item.label, eventType: item.eventType, events: item.events }}
-              summary={`${item.members.length} trips`}
+              summary={`${item.members.length} ${item.members.length === 1 ? 'trip' : 'trips'}`}
               renderRow={renderRow}
             />
           ) : item.kind === 'outing' ? (

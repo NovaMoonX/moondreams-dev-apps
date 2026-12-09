@@ -118,15 +118,6 @@ export function formatMarkerTime(marker: TravelMarker) {
   return marker.way === 'DRIVING' ? `around ${clock}` : clock;
 }
 
-/** "Sam lands 3:40 PM", the slim row and the marker's spoken label. */
-export function formatMarkerLine(
-  marker: TravelMarker,
-  nameOf: (uid: string) => string,
-) {
-  const time = formatMarkerTime(marker);
-  return [getMarkerLabel(marker, nameOf), time].filter(Boolean).join(' ');
-}
-
 /** The person's journey in one direction, if they are on one. */
 export const getJourneyFor = (
   infos: readonly TravelInfo[],
@@ -149,16 +140,17 @@ function formatTimeSpan(times: readonly string[]) {
 }
 
 /** "4 arriving · 11:20 AM to 5:05 PM", or "3 leaving · …". */
+/** How many people the markers carry, so a fold and the sheet it opens count alike. */
+export const countTravellers = (markers: readonly TravelMarker[]) =>
+  markers.reduce((count, marker) => count + marker.travellerIds.length, 0);
+
 export function formatFoldLine(markers: readonly TravelMarker[]) {
-  const people = markers.reduce(
-    (count, marker) => count + marker.travellerIds.length,
-    0,
-  );
   const verb = markers[0]?.direction === 'HOME' ? 'leaving' : 'arriving';
   const times = markers
     .map((marker) => marker.time)
     .filter((time): time is string => time !== null);
-  return [`${people} ${verb}`, formatTimeSpan(times)]
+  return [`${countTravellers(markers)} ${verb}`, formatTimeSpan(times)]
     .filter(Boolean)
-    .join(' · ');
+    .join(' · ')
+    .replace(/ (AM|PM)/g, '\u00a0$1');
 }

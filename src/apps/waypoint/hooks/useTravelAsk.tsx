@@ -1,3 +1,5 @@
+import { useSyncExternalStore } from 'react';
+
 import { useNow } from '@/hooks/useNow';
 import { useLocalStoragePreference } from '@/hooks/useLocalStoragePreference';
 import { useAppSelector } from '@/store';
@@ -5,8 +7,8 @@ import { getDayCount, getLocalDayIndex } from '@/utils/dateRangeUtils';
 import {
   getTripStatus,
   selectSortedTimelineEvents,
-  selectTravelInfos,
 } from '@apps/waypoint/store/selectors';
+import { useShownTravelInfos } from '@apps/waypoint/hooks/useShownTravelInfos';
 import { canWriteTravel } from '@apps/waypoint/store/actions/travelInfoActions';
 import type { TripSpace } from '@apps/waypoint/types';
 import { isEventForMember } from '@apps/waypoint/utils/attendeeCalculators';
@@ -15,11 +17,51 @@ import { getEventTime, isRelativeTrip } from '@apps/waypoint/utils/tripTime';
 
 export type Leg = 'arrival' | 'departure';
 
+const neverAskListeners = new Set<() => void>();
+const neverAskKey = (tripId: string, uid: string) =>
+  `waypoint:travelPromptNever:${tripId}:${uid}`;
+const readNeverAsk = (key: string) => {
+  try {
+    return localStorage.getItem(key) === 'true';
+  } catch {
+    return false;
+  }
+};
+const neverAskMemory = new Set<string>();
+
+/** Stops the own-travel ask on this device, for every screen showing it. */
+export function setNeverAskTravel(tripId: string, uid: string, next: boolean) {
+  const key = neverAskKey(tripId, uid);
+  if (next) neverAskMemory.add(key);
+  else neverAskMemory.delete(key);
+  try {
+    localStorage.setItem(key, String(next));
+  } catch {
+    // The in-memory set still holds the choice for this visit.
+  }
+  neverAskListeners.forEach((listener) => listener());
+}
+
+function useNeverAskTravel(tripId: string, uid: string) {
+  const key = neverAskKey(tripId, uid);
+  const isNeverAsk = useSyncExternalStore(
+    (listener) => {
+      neverAskListeners.add(listener);
+      return () => neverAskListeners.delete(listener);
+    },
+    () => neverAskMemory.has(key) || readNeverAsk(key),
+  );
+  return [
+    isNeverAsk,
+    (next: boolean) => setNeverAskTravel(tripId, uid, next),
+  ] as const;
+}
+
 /** The own-travel ask's state, for the card, the Needs you row and the welcome step. */
 export function useTravelAsk(trip: TripSpace, currentUserId: string) {
   const now = useNow();
   const events = useAppSelector(selectSortedTimelineEvents);
-  const travelInfos = useAppSelector(selectTravelInfos);
+  const travelInfos = useShownTravelInfos();
   const isLoaded = useAppSelector(
     (state) =>
       state.waypoint.travelInfo.loaded &&
@@ -30,10 +72,7 @@ export function useTravelAsk(trip: TripSpace, currentUserId: string) {
     `waypoint:travelPrompt:${trip.id}:${currentUserId}`,
     false,
   );
-  const [isNeverAsk, setIsNeverAsk] = useLocalStoragePreference(
-    `waypoint:travelPromptNever:${trip.id}:${currentUserId}`,
-    false,
-  );
+  const [isNeverAsk, setIsNeverAsk] = useNeverAskTravel(trip.id, currentUserId);
 
   const isVisible =
     canWriteTravel(trip, currentUserId, [currentUserId]) &&

@@ -294,10 +294,12 @@ function TripDetailPage({ trip, events, currentUserId, onBack }: TripDetailPageP
   const [travelFlow, setTravelFlow] = useState<{
     direction?: 'THERE' | 'HOME';
     travelInfoId?: string;
+    isAsked?: boolean;
   } | null>(null);
   const openTravelFlow = (options?: {
     direction?: 'THERE' | 'HOME';
     travelInfoId?: string;
+    isAsked?: boolean;
   }) => {
     setIsMobileActionsOpen(false);
     setTravelFlow(options ?? {});
@@ -1393,6 +1395,7 @@ function TripDetailPage({ trip, events, currentUserId, onBack }: TripDetailPageP
           currentUserId={currentUserId}
           direction={travelFlow.direction}
           travelInfoId={travelFlow.travelInfoId ?? null}
+          isAsked={travelFlow.isAsked ?? false}
           onClose={() => setTravelFlow(null)}
         />
       )}

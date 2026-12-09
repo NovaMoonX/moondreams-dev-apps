@@ -1,5 +1,7 @@
+import { useState } from 'react';
+
 import { Button } from '@moondreamsdev/dreamer-ui/components';
-import { ChevronRight } from 'lucide-react';
+import { ChevronDown, ChevronRight } from 'lucide-react';
 
 import TravelMarkerIcon from '@apps/waypoint/components/TravelMarkerIcon';
 import { formatMarkerTime } from '@apps/waypoint/utils/travelInfo';
@@ -12,41 +14,87 @@ import {
 interface TravelMarkerRowProps {
   group: TravelRowGroup;
   nameOf: (uid: string) => string;
+  /** A single way in or out; a fold unfolds in place instead. */
   onOpen: (group: TravelRowGroup) => void;
 }
 
-function TravelMarkerRow({ group, nameOf, onOpen }: TravelMarkerRowProps) {
-  const isFold = isFoldedGroup(group);
+const ROW_CLASS =
+  'bg-muted/60 border-border/60 text-foreground! h-auto min-h-11 w-full justify-start gap-3 rounded-lg border px-3 py-2 text-left text-sm font-normal';
+
+function SingleRow({ group, nameOf, onOpen }: TravelMarkerRowProps) {
   const [first] = group.markers;
   const label = getGroupLine(group, nameOf);
-  const detail = isFold
-    ? null
-    : [formatMarkerTime(first), first.place].filter(Boolean).join(' · ');
+  const detail = [formatMarkerTime(first), first.place]
+    .filter(Boolean)
+    .join(' · ');
   return (
     <Button
       type='button'
       variant='tertiary'
-      aria-label={`Open arrivals and departures: ${label}`}
+      aria-label={`Open travel: ${[label, detail].filter(Boolean).join(', ')}`}
       onClick={() => onOpen(group)}
-      className='bg-muted/60 border-border/60 text-foreground! h-auto min-h-11 w-full justify-start gap-3 rounded-lg border px-3 py-2 text-left text-sm font-normal'
+      className={ROW_CLASS}
     >
       <span className='w-5 shrink-0 text-center' aria-hidden='true'>
-        <TravelMarkerIcon
-          marker={isFold ? null : first}
-          className='mx-auto h-4 w-4'
-        />
+        <TravelMarkerIcon marker={first} className='mx-auto h-4 w-4' />
       </span>
-      <span className='line-clamp-2 min-w-0 flex-1 font-medium'>{label}</span>
-      {detail && (
-        <span className='text-muted-foreground shrink-0 text-xs whitespace-nowrap'>
-          {detail}
-        </span>
-      )}
+      <span className='min-w-0 flex-1'>
+        <span className='line-clamp-2 font-medium'>{label}</span>
+        {detail && (
+          <span className='text-muted-foreground line-clamp-1 text-xs'>
+            {detail}
+          </span>
+        )}
+      </span>
       <ChevronRight
         className='text-muted-foreground h-4 w-4 shrink-0'
         aria-hidden='true'
       />
     </Button>
+  );
+}
+
+/** A way in or out on the route, or three or more folded into one row that unfolds in place. */
+function TravelMarkerRow({ group, nameOf, onOpen }: TravelMarkerRowProps) {
+  const [isOpen, setIsOpen] = useState(false);
+  if (!isFoldedGroup(group)) {
+    return <SingleRow group={group} nameOf={nameOf} onOpen={onOpen} />;
+  }
+  const Chevron = isOpen ? ChevronDown : ChevronRight;
+  return (
+    <div className='space-y-1.5'>
+      <Button
+        type='button'
+        variant='tertiary'
+        aria-expanded={isOpen}
+        onClick={() => setIsOpen((current) => !current)}
+        className={ROW_CLASS}
+      >
+        <span className='w-5 shrink-0 text-center' aria-hidden='true'>
+          <TravelMarkerIcon marker={null} className='mx-auto h-4 w-4' />
+        </span>
+        <span className='min-w-0 flex-1 font-medium text-balance'>
+          {getGroupLine(group, nameOf)}
+        </span>
+        <Chevron
+          className='text-muted-foreground h-4 w-4 shrink-0'
+          aria-hidden='true'
+        />
+      </Button>
+      {isOpen && (
+        <ul className='space-y-1.5 pl-4'>
+          {group.markers.map((marker) => (
+            <li key={marker.key}>
+              <SingleRow
+                group={{ ...group, key: marker.key, markers: [marker] }}
+                nameOf={nameOf}
+                onOpen={onOpen}
+              />
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
   );
 }
 

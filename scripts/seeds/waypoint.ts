@@ -1312,7 +1312,7 @@ export async function seedWaypoint(context: SeedContext): Promise<SeedResult> {
         tripRef.collection('travelInfo'),
         [
           { change: 'ADDED', at: historyAt(2.2), by: jamie.uid },
-          { change: 'CHANGED', at: historyAt(1.1), by: jamie.uid, back: { way: 'NOT_SURE', legs: '[]' } },
+          { change: 'CHANGED', at: historyAt(1.1), by: jamie.uid, back: { way: 'NOT_SURE', legs: [] } },
         ],
       ],
   ];

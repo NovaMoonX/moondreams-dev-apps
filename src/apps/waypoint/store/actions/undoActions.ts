@@ -122,9 +122,17 @@ const canChangeItem = (
 };
 
 /** Legs are tracked as JSON text; the journey stores them as a list. */
+const parseLegs = (text: string): unknown => {
+  try {
+    return JSON.parse(text);
+  } catch {
+    return [];
+  }
+};
+
 const toStoredFields = (kind: HistoryItemKind, fields: Record<string, unknown>) =>
   kind === 'TRAVEL' && typeof fields.legs === 'string'
-    ? { ...fields, legs: JSON.parse(fields.legs) as unknown }
+    ? { ...fields, legs: parseLegs(fields.legs) }
     : fields;
 
 const readTripEvents = (tripId: string) => {
@@ -273,9 +281,7 @@ export async function applyUndo({ trip, uid, plan, batchKind, dispatch }: ApplyU
       tripId: trip.id,
       message: deletesAsked.length === 1 ? `Removed ${deletesAsked[0].title}` : `Removed ${deletesAsked.length} items`,
       removals: deletesAsked.map((item) => ({ kind: heldKind(item.itemKind), id: item.itemId })),
-      changes: plan.items
-        .filter((item) => !deletesAsked.includes(item) && item.itemKind !== 'TRAVEL')
-        .flatMap((item) => {
+      changes: plan.items.filter((item) => !deletesAsked.includes(item) && item.itemKind !== 'TRAVEL').flatMap((item) => {
         const shown = store.getState().waypoint[heldKind(item.itemKind)].items.find(
           (candidate) => candidate.id === item.itemId,
         );

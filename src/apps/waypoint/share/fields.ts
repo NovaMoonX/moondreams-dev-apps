@@ -592,7 +592,6 @@ const TRIP_VERSION_FIELDS = {
   createdAt: 'never',
 } satisfies Record<keyof TripVersion, ShareDecision>;
 
-/** What waypoint lets Helm read, per stored field; an added, removed or renamed field fails the typecheck until it is decided here. */
 const TRAVEL_END_FIELDS = {
   label: 'notUseful',
   code: 'notUseful',
@@ -636,6 +635,7 @@ const TRAVEL_INFO_FIELDS = {
   lastEditedAt: 'notUseful',
 } satisfies Record<keyof TravelInfo, ShareDecision>;
 
+/** What waypoint lets Helm read, per stored field; an added, removed or renamed field fails the typecheck until it is decided here. */
 export const SHARE_FIELDS = {
   TripMember: TRIP_MEMBER_FIELDS,
   TripCity: TRIP_CITY_FIELDS,

@@ -66,7 +66,8 @@ import LogisticsDetailHost, { type LogisticsDetailHandle } from '@apps/waypoint/
 import LogisticsRow from '@apps/waypoint/components/LogisticsRow';
 import ArrivalsSheet from '@apps/waypoint/components/ArrivalsSheet';
 import TravelMarkerRow from '@apps/waypoint/components/TravelMarkerRow';
-import { groupDayMarkers } from '@apps/waypoint/utils/travelRows';
+import { groupDayMarkers, type TravelRowGroup } from '@apps/waypoint/utils/travelRows';
+import { canWriteTravel } from '@apps/waypoint/store/actions/travelInfoActions';
 import { useMemberNames } from '@apps/waypoint/hooks/useMemberNames';
 import { getMarkerLabel, getTravelMarkers, type TravelMarker } from '@apps/waypoint/utils/travelInfo';
 import { getLogisticsEntries, toMinutes, type LogisticsEntry } from '@apps/waypoint/utils/timelineLogistics';
@@ -84,7 +85,8 @@ import {
   updateEventNotes,
 } from '@apps/waypoint/store/actions/eventActions';
 import { useMediaQuery } from '@/hooks/useMediaQuery';
-import { getTripStatus, selectTravelInfos } from '@apps/waypoint/store/selectors';
+import { getTripStatus } from '@apps/waypoint/store/selectors';
+import { useShownTravelInfos } from '@apps/waypoint/hooks/useShownTravelInfos';
 import { useAppDispatch, useAppSelector, type RootState } from '@/store';
 import { useLocalStoragePreference } from '@/hooks/useLocalStoragePreference';
 import { useNow } from '@/hooks/useNow';
@@ -188,10 +190,18 @@ export function TimelineSection({
   const isPhone = useMediaQuery().isBelow('sm');
   const stays = useAppSelector(selectStays);
   const rentals = useAppSelector(selectRentals);
-  const travelInfos = useAppSelector(selectTravelInfos);
+  const travelInfos = useShownTravelInfos();
   const memberName = useMemberNames(trip);
   const nameOf = (uid: string) => memberName(uid) ?? 'Someone';
   const [arrivals, setArrivals] = useState<{ dayIndex: number; direction: TravelMarker['direction'] } | null>(null);
+  const openMarker = (group: TravelRowGroup) => {
+    const [first] = group.markers;
+    if (onOpenTravel && canWriteTravel(trip, currentUserId, first.travellerIds)) {
+      onOpenTravel(first.travelInfoId);
+      return;
+    }
+    setArrivals({ dayIndex: first.dayIndex, direction: group.direction });
+  };
   const logisticsByDay = useMemo(
     () =>
       noExpenseOnly || hideCompact
@@ -712,7 +722,7 @@ export function TimelineSection({
       .map((entry) => ({ minutes: toMinutes(entry.time) ?? -1, node: <LogisticsRow key={entry.key} entry={entry} onOpen={(opened) => logisticsDetailRef.current?.open(opened)} /> }));
     const travelRows = groupDayMarkers(dayIndex === undefined ? [] : (travelByDay.get(dayIndex) ?? [])).map((group) => ({
       minutes: group.minutes,
-      node: <TravelMarkerRow key={group.key} group={group} nameOf={nameOf} onOpen={() => setArrivals({ dayIndex: group.markers[0].dayIndex, direction: group.direction })} />,
+      node: <TravelMarkerRow key={group.key} group={group} nameOf={nameOf} onOpen={openMarker} />,
     }));
     const logisticsRows = [...stayRows, ...travelRows].sort((first, second) => first.minutes - second.minutes);
     const merged = timelineNodes.reduce<{ nodes: ReactNode[]; rest: typeof logisticsRows }>(

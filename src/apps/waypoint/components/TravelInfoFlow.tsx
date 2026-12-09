@@ -11,20 +11,27 @@ import FormSheet from '@/components/FormSheet';
 import ModalFooterActions from '@/components/ModalFooterActions';
 import { PillGroup } from '@/components/PillGroup';
 import QuestionFlow from '@/components/QuestionFlow';
+import SkipQuestionButton from '@/components/SkipQuestionButton';
 import { useBackStep } from '@/hooks/useBackHistory';
 import { useDiscardGuard } from '@/hooks/useDiscardGuard';
 import { useQuestionFlow, type QuestionStep } from '@/hooks/useQuestionFlow';
+import { deferAction } from '@/lib/undo/deferredUndo';
 import { useAppDispatch, useAppSelector } from '@/store';
 import { generateUuid } from '@/utils';
 import { getDayCount, getDayDateLabel } from '@/utils/dateRangeUtils';
 import { getErrorMessage } from '@/utils/errorUtils';
 import { formatClockTime } from '@/utils/formatUtils';
+import { useMemberNames } from '@apps/waypoint/hooks/useMemberNames';
+import { setNeverAskTravel } from '@apps/waypoint/hooks/useTravelAsk';
+import {
+  travelDeleteKey,
+  useShownTravelInfos,
+} from '@apps/waypoint/hooks/useShownTravelInfos';
 import {
   deleteTravelInfo,
   saveTravelInfo,
   type TravelDraft,
 } from '@apps/waypoint/store/actions/travelInfoActions';
-import { selectTravelInfos } from '@apps/waypoint/store/selectors';
 import type {
   TravelDirection,
   TravelEnd,
@@ -37,6 +44,7 @@ import type {
 } from '@apps/waypoint/types';
 import {
   TRAVEL_WAY_LABELS,
+  formatTravellerNames,
   getJourneyFor,
   getTripLeg,
   isTimedWay,
@@ -54,6 +62,8 @@ interface TravelInfoFlowProps {
   /** Edits just this journey's direction, keeping its travellers. */
   travelInfoId?: string | null;
   direction?: Dir;
+  /** Opened from the ask, so it offers a way to stop asking. */
+  isAsked?: boolean;
 }
 
 interface Side {
@@ -75,8 +85,10 @@ const WEEKDAY_FORMAT = new Intl.DateTimeFormat(undefined, {
   timeZone: 'UTC',
 });
 
-const getWeekday = (trip: TripSpace, dayIndex: number) =>
-  WEEKDAY_FORMAT.format(new Date(trip.startDate + dayIndex * 86_400_000));
+const getWeekday = (trip: TripSpace, dayIndex: number) => {
+  const date = new Date(trip.startDate + dayIndex * 86_400_000);
+  return `${WEEKDAY_FORMAT.format(date)} ${date.getUTCDate()}`;
+};
 
 const parseFlight = (text: string): TravelFlight | null => {
   const match = FLIGHT_RE.exec(text.trim().toUpperCase());
@@ -104,6 +116,9 @@ const toEnd = (text: string): TravelEnd | null => {
 
 const fromEnd = (end: TravelEnd | null) => end?.code ?? end?.label ?? '';
 
+const toFlightText = (flight: TravelFlight | null) =>
+  flight === null ? '' : `${flight.airlineIata} ${flight.flightNumber}`;
+
 function toSide(dir: Dir, info: TravelInfo | null, lastDay: number): Side {
   const fresh: Side = {
     way: null,
@@ -122,10 +137,7 @@ function toSide(dir: Dir, info: TravelInfo | null, lastDay: number): Side {
   return {
     way: info.way as Way,
     ground: leg.kind === 'BUS' ? 'BUS' : 'TRAIN',
-    flightNumber:
-      leg.flight === null
-        ? ''
-        : `${leg.flight.airlineIata} ${leg.flight.flightNumber}`,
+    flightNumber: toFlightText(leg.flight),
     place: fromEnd(end),
     dayIndex: Math.min(Math.max(day ?? fresh.dayIndex, 0), lastDay),
     time: (isHome ? leg.departTime : leg.arriveTime) ?? '',
@@ -164,6 +176,46 @@ function toLegs(dir: Dir, side: Side): TravelLeg[] {
       confirmationCode: null,
     },
   ];
+}
+
+/** Changes only what the flow asks about, keeping the journey's other legs and details. */
+function patchLegs(
+  dir: Dir,
+  side: Side,
+  existing: TravelInfo | null,
+  lastDay: number,
+): TravelLeg[] {
+  const leg = existing === null ? null : getTripLeg(existing);
+  if (existing === null || leg === null || existing.way !== side.way) {
+    return toLegs(dir, side);
+  }
+  const fresh = toLegs(dir, side)[0];
+  if (fresh === undefined) return [];
+  const isHome = dir === 'HOME';
+  const isFlight = side.way === 'FLYING';
+  const endKey = isHome || !isFlight ? 'from' : 'to';
+  const dayKey = isHome ? 'departDayIndex' : 'arriveDayIndex';
+  const timeKey = isHome ? 'departTime' : 'arriveTime';
+  const oldDay = leg[dayKey];
+  const shownOldDay = Math.min(
+    Math.max(oldDay ?? (isHome ? lastDay : 0), 0),
+    lastDay,
+  );
+  const patched: TravelLeg = {
+    ...leg,
+    kind: fresh.kind,
+    [endKey]:
+      side.place.trim() === fromEnd(leg[endKey]) ? leg[endKey] : fresh[endKey],
+    [dayKey]: side.dayIndex === shownOldDay ? oldDay : side.dayIndex,
+    [timeKey]: fresh[timeKey],
+    flight: !isFlight
+      ? leg.flight
+      : side.flightNumber.trim().toUpperCase() === toFlightText(leg.flight)
+        ? leg.flight
+        : fresh.flight,
+  };
+  const index = isHome ? 0 : existing.legs.length - 1;
+  return existing.legs.map((each, at) => (at === index ? patched : each));
 }
 
 interface DayTimeFieldsProps {
@@ -260,26 +312,31 @@ const getPlaceCopy = (dir: Dir, way: Way) => {
       };
 };
 
-const getDetailsTitle = (dir: Dir, way: Way) => {
-  if (dir === 'HOME') return 'When do you head home?';
+type Who = { name: string; isOne: boolean } | null;
+
+const getDetailsTitle = (dir: Dir, way: Way, who: Who) => {
+  const subject = who === null ? 'you' : who.name;
+  const does = who?.isOne ? 'does' : 'do';
+  if (dir === 'HOME') return `When ${does} ${subject} head home?`;
   return way === 'FLYING'
-    ? 'When do you land?'
-    : 'About when do you get there?';
+    ? `When ${does} ${subject} land?`
+    : `About when ${does} ${subject} get there?`;
 };
 
-/** Asks how the person gets to the trip and home again, one question at a time; the last tap saves. */
-function TravelInfoFlow({
+function TravelInfoFlowBody({
   trip,
   currentUserId,
   isOpen,
   onClose,
   travelInfoId = null,
   direction,
+  isAsked = false,
 }: TravelInfoFlowProps) {
   const dispatch = useAppDispatch();
   const { addToast } = useToast();
   const { confirm } = useActionModal();
-  const infos = useAppSelector(selectTravelInfos);
+  const infos = useShownTravelInfos();
+  const memberName = useMemberNames(trip);
   const dayCount = getDayCount(trip.startDate, trip.endDate);
   const lastDay = Math.max(dayCount - 1, 0);
 
@@ -295,6 +352,16 @@ function TravelInfoFlow({
         : ['THERE', 'HOME'];
   const existingOf = (dir: Dir) =>
     target ?? getJourneyFor(infos, currentUserId, dir);
+  const who: Who =
+    target === null || target.travellerIds.includes(currentUserId)
+      ? null
+      : {
+          name: formatTravellerNames(
+            target.travellerIds,
+            (uid) => memberName(uid) ?? 'Someone',
+          ),
+          isOne: target.travellerIds.length === 1,
+        };
 
   const [sides, setSides] = useState<Record<Dir, Side>>(() => ({
     THERE: toSide('THERE', existingOf('THERE'), lastDay),
@@ -336,7 +403,7 @@ function TravelInfoFlow({
             direction: dir,
             way: side.way as Way,
             travellerIds: existing?.travellerIds ?? [currentUserId],
-            legs: toLegs(dir, side),
+            legs: patchLegs(dir, side, existing, lastDay),
           };
           await dispatch(
             saveTravelInfo({
@@ -367,56 +434,55 @@ function TravelInfoFlow({
       destructive: true,
     });
     if (!confirmed) return;
-    setError(null);
-    setIsSaving(true);
-    try {
-      await dispatch(
-        deleteTravelInfo({ uid: currentUserId, trip, travelInfo: target }),
-      ).unwrap();
-      addToast({ title: 'Travel removed', type: 'success' });
-      onClose();
-    } catch (removeError) {
-      setError({
-        message: getErrorMessage(
-          removeError,
-          "We couldn't remove this travel.",
-        ),
-        raw:
-          removeError instanceof Error
-            ? removeError.message
-            : String(removeError),
-      });
-    } finally {
-      setIsSaving(false);
-    }
+    deferAction(travelDeleteKey(target.id), 'Travel removed', async () => {
+      try {
+        await dispatch(
+          deleteTravelInfo({ uid: currentUserId, trip, travelInfo: target }),
+        ).unwrap();
+        return null;
+      } catch (removeError) {
+        return getErrorMessage(removeError, "We couldn't remove this travel.");
+      }
+    });
+    onClose();
   };
 
   const wayStep = (dir: Dir): QuestionStep => {
     const side = sides[dir];
     return {
       id: `${dir}-way`,
-      title:
-        dir === 'THERE'
-          ? 'How are you getting there?'
-          : 'How are you getting home?',
+      title: `How ${who?.isOne ? 'is' : 'are'} ${who === null ? 'you' : who.name} getting ${dir === 'THERE' ? 'there' : 'home'}?`,
       summaryLabel: dir === 'THERE' ? 'Getting there' : 'Getting home',
       summaryValue: side.way === null ? '' : TRAVEL_WAY_LABELS[side.way],
       isAnswered: side.way !== null,
       blocker: 'Pick one.',
       render: ({ moveOn }) => (
-        <PillGroup
-          label='Ways to travel'
-          wrapsNarrow
-          options={WAYS.map((way) => ({
-            value: way,
-            label: TRAVEL_WAY_LABELS[way],
-          }))}
-          value={side.way}
-          onChange={(way) => {
-            update(dir, { way });
-            moveOn();
-          }}
-        />
+        <div className='space-y-4'>
+          <PillGroup
+            label='Ways to travel'
+            wrapsNarrow
+            options={WAYS.map((way) => ({
+              value: way,
+              label: TRAVEL_WAY_LABELS[way],
+            }))}
+            value={side.way}
+            onChange={(way) => {
+              update(dir, { way });
+              moveOn();
+            }}
+          />
+          {isAsked && (
+            <SkipQuestionButton
+              label='Don’t ask me again'
+              note='You can still add it from the trip menu, under Your travel.'
+              onSkip={() => {
+                setNeverAskTravel(trip.id, currentUserId, true);
+                addToast({ title: 'We won’t ask again', type: 'success' });
+                onClose();
+              }}
+            />
+          )}
+        </div>
       ),
     };
   };
@@ -430,10 +496,16 @@ function TravelInfoFlow({
       parseFlight(side.flightNumber) === null;
     return {
       id: `${dir}-details`,
-      title: getDetailsTitle(dir, way),
+      title: getDetailsTitle(dir, way, who),
       summaryLabel: dir === 'THERE' ? 'Arriving' : 'Leaving',
       summaryValue: [
-        getDayDateLabel(trip.startDate, side.dayIndex),
+        `${getDayDateLabel(trip.startDate, side.dayIndex)}${
+          side.dayIndex === 0
+            ? ' (first day)'
+            : side.dayIndex === lastDay
+              ? ' (last day)'
+              : ''
+        }`,
         side.time === '' ? null : formatClockTime(side.time),
       ]
         .filter(Boolean)
@@ -541,7 +613,11 @@ function TravelInfoFlow({
   );
 
   return (
-    <FormSheet isOpen={isOpen} onClose={requestClose} title='Your travel'>
+    <FormSheet
+      isOpen={isOpen}
+      onClose={requestClose}
+      title={who === null ? 'Your travel' : `Travel for ${who.name}`}
+    >
       <div className='flex flex-col gap-5'>
         <QuestionFlow flow={questions} />
         <ModalFooterActions
@@ -593,6 +669,16 @@ function TravelInfoFlow({
       </div>
     </FormSheet>
   );
+}
+
+/** Asks how the person gets to the trip and home again, one question at a time; the last tap saves. */
+function TravelInfoFlow(props: TravelInfoFlowProps) {
+  const isLoaded = useAppSelector(
+    (state) =>
+      state.waypoint.travelInfo.loaded &&
+      state.waypoint.travelInfo.tripId === props.trip.id,
+  );
+  return isLoaded ? <TravelInfoFlowBody {...props} /> : null;
 }
 
 export default TravelInfoFlow;

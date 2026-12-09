@@ -111,7 +111,10 @@ interface NeedsYouProps {
   onOpenToDo: (itemId: string) => void;
   onAddIdea: () => void;
   onOpenDay: (dayIndex: number) => void;
-  onOpenTravel: (options?: { direction?: 'THERE' | 'HOME' }) => void;
+  onOpenTravel: (options?: {
+    direction?: 'THERE' | 'HOME';
+    isAsked?: boolean;
+  }) => void;
 }
 
 type TickableRow = Pick<ToDoRow, 'item' | 'isPrivate'>;
@@ -398,7 +401,7 @@ function NeedsYou({
             meta={travelRow.meta}
             isMuted={missingLeg === null || travel.isDismissed}
             onOpen={fromSheet(() =>
-              onOpenTravel({ direction: travelRow.direction }),
+              onOpenTravel({ direction: travelRow.direction, isAsked: true }),
             )}
           />,
         ]),

@@ -19,13 +19,13 @@ import { getEventSortTime, getEventTime, getStayTime, isRelativeTrip } from '@ap
 import type {
   Announcement,
   EventOption,
-  TravelInfo,
   EventStatus,
   EventSuggestion,
   IdeaType,
   Rental,
   Stay,
   TimelineEvent,
+  TravelInfo,
   PersonalExpense,
   TripExpense,
   TripIdea,
@@ -350,10 +350,9 @@ export const selectEventSuggestionsForEvent =
 
 const NO_OPTIONS: EventOption[] = [];
 const NO_TRAVEL: TravelInfo[] = [];
-
-/** The open trip's travel info: ways there and home. */
 export const selectTravelInfos = (state: RootState) =>
   state.waypoint.travelInfo.tripId === state.waypoint.events.tripId ? state.waypoint.travelInfo.items : NO_TRAVEL;
+
 const NO_SUGGESTIONS: EventSuggestion[] = [];
 
 const selectOpenTripOptions = (state: RootState) =>

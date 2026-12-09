@@ -5,16 +5,16 @@ import { ChevronRight, House } from 'lucide-react';
 
 import DetailSheet from '@/components/DetailSheet';
 import SegmentedControl from '@/components/SegmentedControl';
-import { useAppSelector } from '@/store';
 import { getDayDateLabel } from '@/utils/dateRangeUtils';
 import { formatClockTime } from '@/utils/formatUtils';
 
 import TravelMarkerIcon from '@apps/waypoint/components/TravelMarkerIcon';
 import { useMemberNames } from '@apps/waypoint/hooks/useMemberNames';
+import { useShownTravelInfos } from '@apps/waypoint/hooks/useShownTravelInfos';
 import { canWriteTravel } from '@apps/waypoint/store/actions/travelInfoActions';
-import { selectTravelInfos } from '@apps/waypoint/store/selectors';
 import type { TravelInfo, TripSpace } from '@apps/waypoint/types';
 import {
+  countTravellers,
   formatTravellerNames,
   getTravelMarkers,
   getTripLeg,
@@ -74,7 +74,7 @@ function ArrivalsSheet({
   currentUserId,
 }: ArrivalsSheetProps) {
   const [chosen, setChosen] = useState(initialDirection);
-  const infos = useAppSelector(selectTravelInfos);
+  const infos = useShownTravelInfos();
   const memberName = useMemberNames(trip);
   const nameOf = (uid: string) => memberName(uid) ?? 'Someone';
   const dayMarkers = getTravelMarkers(infos).filter(
@@ -98,7 +98,13 @@ function ArrivalsSheet({
         )
         .flatMap((info) => info.travellerIds)
     : [];
-  const count = markers.length + livesHere.length;
+  const people = countTravellers(markers);
+  const countLine = [
+    `${people} ${isArriving ? 'arriving' : 'leaving'}`,
+    livesHere.length > 0 ? `${livesHere.length} already there` : null,
+  ]
+    .filter(Boolean)
+    .join(' · ');
   const date = getDayDateLabel(trip.startDate, dayIndex);
 
   return (
@@ -108,7 +114,7 @@ function ArrivalsSheet({
       title={`${isArriving ? 'Arriving' : 'Leaving'} ${date}`}
     >
       <div className='space-y-3'>
-        <p className='text-muted-foreground text-sm'>{`${count} ${count === 1 ? 'way' : 'ways'} ${isArriving ? 'in' : 'out'}`}</p>
+        <p className='text-muted-foreground text-sm'>{countLine}</p>
         {hasBoth && (
           <SegmentedControl
             label='Arriving or leaving'
@@ -137,10 +143,10 @@ function ArrivalsSheet({
             );
             const words = (
               <span className='min-w-0 flex-1'>
-                <span className='block truncate text-sm font-medium'>
+                <span className='line-clamp-2 text-sm font-medium'>
                   {formatTravellerNames(marker.travellerIds, nameOf)}
                 </span>
-                <span className='text-muted-foreground block truncate text-xs'>
+                <span className='text-muted-foreground line-clamp-2 text-xs'>
                   {getMeta(marker, info)}
                 </span>
               </span>
@@ -157,15 +163,18 @@ function ArrivalsSheet({
                   <Button
                     type='button'
                     variant='tertiary'
-                    onClick={() => onOpenTravel?.(marker.travelInfoId)}
-                    className='h-16 w-full justify-start gap-3 rounded-none px-3 text-left'
+                    onClick={() => {
+                      onClose();
+                      onOpenTravel?.(marker.travelInfoId);
+                    }}
+                    className='h-auto min-h-16 w-full justify-start gap-3 rounded-none px-3 py-2 text-left'
                   >
                     {icon}
                     {words}
                     {chevron}
                   </Button>
                 ) : (
-                  <div className='flex h-16 w-full items-center gap-3 px-3'>
+                  <div className='flex min-h-16 w-full items-center gap-3 px-3 py-2'>
                     {icon}
                     {words}
                   </div>

@@ -27,6 +27,7 @@ export function startTravelInfoListener(
         })),
       );
     },
-    () => onChange([]),
+    // An empty list would ask people who already added their travel, so a failed read stays unloaded.
+    () => undefined,
   );
 }

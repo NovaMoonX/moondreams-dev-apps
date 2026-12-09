@@ -31,7 +31,8 @@ import SharedAlbumSection from '@apps/waypoint/components/SharedAlbumSection';
 import NotesViewButton from '@apps/waypoint/components/NotesViewButton';
 import TodayAgenda, { TravelAgendaRow } from '@apps/waypoint/components/TodayAgenda';
 import ArrivalsSheet from '@apps/waypoint/components/ArrivalsSheet';
-import { groupDayMarkers, type TravelDirectionKey } from '@apps/waypoint/utils/travelRows';
+import { groupDayMarkers, type TravelDirectionKey, type TravelRowGroup } from '@apps/waypoint/utils/travelRows';
+import { canWriteTravel } from '@apps/waypoint/store/actions/travelInfoActions';
 import { getTravelMarkers } from '@apps/waypoint/utils/travelInfo';
 import { getLogisticsEntries, type LogisticsEntry } from '@apps/waypoint/utils/timelineLogistics';
 import { toLocalHour } from '@apps/waypoint/utils/weather';
@@ -42,6 +43,7 @@ import { useRentalEditor } from '@apps/waypoint/hooks/useRentalEditor';
 import { useStayEditor } from '@apps/waypoint/hooks/useStayEditor';
 import { useTripWeather } from '@apps/waypoint/hooks/useTripWeather';
 import { useHeadsUp } from '@apps/waypoint/hooks/useHeadsUp';
+import { useShownTravelInfos } from '@apps/waypoint/hooks/useShownTravelInfos';
 import ReplanToday from '@apps/waypoint/components/ReplanToday';
 import { getRemainingToday } from '@apps/waypoint/utils/remainingToday';
 import { markEventSeen } from '@apps/waypoint/store/actions/eventActions';
@@ -51,7 +53,6 @@ import {
   selectRentals,
   selectSortedTimelineEvents,
   selectStays,
-  selectTravelInfos,
   selectUpNextEvent,
 } from '@apps/waypoint/store/selectors';
 import type { Rental, Stay, TimelineEvent, TripSpace } from '@apps/waypoint/types';
@@ -130,8 +131,17 @@ function OverviewSection({ trip, currentUserId, onViewDay, onOpenToDo, scrubberS
   const events = useAppSelector(selectSortedTimelineEvents);
   const weather = useTripWeather(trip, events, now);
   const rentals = useAppSelector(selectRentals);
-  const travelInfos = useAppSelector(selectTravelInfos);
+  const travelInfos = useShownTravelInfos();
   const [arrivalsDirection, setArrivalsDirection] = useState<TravelDirectionKey | null>(null);
+  const openTravelGroup = (group: TravelRowGroup) => {
+    const [first] = group.markers;
+    const isOne = group.markers.length === 1;
+    if (isOne && onOpenTravel && canWriteTravel(trip, currentUserId, first.travellerIds)) {
+      onOpenTravel(first.travelInfoId);
+      return;
+    }
+    setArrivalsDirection(group.direction);
+  };
   const [detail, setDetail] = useState<OverviewDetail | null>(null);
   const canEdit = canEditExistingItem(trip, currentUserId);
   const eventEditor = useEventEditor(trip, currentUserId, events);
@@ -319,7 +329,7 @@ function OverviewSection({ trip, currentUserId, onViewDay, onOpenToDo, scrubberS
         {!isSmallScreen && todayTravel.length > 0 && (
           <ul className='divide-border border-border divide-y rounded-xl border'>
             {groupDayMarkers(todayTravel).map((group) => (
-              <TravelAgendaRow key={group.key} trip={trip} group={group} now={now} onOpen={setArrivalsDirection} />
+              <TravelAgendaRow key={group.key} trip={trip} group={group} now={now} onOpen={openTravelGroup} />
             ))}
           </ul>
         )}
@@ -356,7 +366,7 @@ function OverviewSection({ trip, currentUserId, onViewDay, onOpenToDo, scrubberS
             logistics={isLogisticsInAgenda ? todayLogistics : []}
             onOpenLogistics={openLogistics}
             travel={todayTravel}
-            onOpenTravel={setArrivalsDirection}
+            onOpenTravel={openTravelGroup}
           />
           {isEasierPlanning && weatherCard}
           {hasTomorrow && (
