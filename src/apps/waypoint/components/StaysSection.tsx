@@ -1,5 +1,5 @@
 import { Button } from '@moondreamsdev/dreamer-ui/components';
-import { ChevronRight } from 'lucide-react';
+import { ChevronRight, Lightbulb } from 'lucide-react';
 
 import StayCard from '@apps/waypoint/components/StayCard';
 import { useStayEditor } from '@apps/waypoint/hooks/useStayEditor';
@@ -36,17 +36,6 @@ export function StaysSection({ trip, currentUserId, onOpenStayIdeas }: StaysSect
         subtitle={`${stays.length} ${stays.length === 1 ? 'stay' : 'stays'}`}
         action={canAddStays && <Button onClick={openNew}>Add</Button>}
       />
-      {isEasierPlanning && stayIdeaCount > 0 && onOpenStayIdeas && (
-        <Button
-          type='button'
-          variant='tertiary'
-          className='text-muted-foreground! h-auto min-h-10 w-full justify-between! gap-3 px-0! text-left text-sm font-normal'
-          onClick={onOpenStayIdeas}
-        >
-          <span>Stay ideas to compare · {stayIdeaCount}</span>
-          <ChevronRight className='h-4 w-4 shrink-0' aria-hidden='true' />
-        </Button>
-      )}
       {stays.length === 0 ? (
         <p className='text-muted-foreground text-sm'>No stays planned yet.</p>
       ) : (
@@ -68,6 +57,18 @@ export function StaysSection({ trip, currentUserId, onOpenStayIdeas }: StaysSect
         </div>
       )}
       {editor}
+      {isEasierPlanning && stayIdeaCount > 0 && onOpenStayIdeas && (
+        <Button
+          type='button'
+          variant='tertiary'
+          className='h-auto min-h-12 w-full justify-start! gap-3 px-0! text-left text-sm font-normal'
+          onClick={onOpenStayIdeas}
+        >
+          <Lightbulb className='text-primary h-4 w-4 shrink-0' aria-hidden='true' />
+          <span className='flex-1'>Stay ideas to compare · {stayIdeaCount}</span>
+          <ChevronRight className='text-muted-foreground h-4 w-4 shrink-0' aria-hidden='true' />
+        </Button>
+      )}
     </section>
   );
 }

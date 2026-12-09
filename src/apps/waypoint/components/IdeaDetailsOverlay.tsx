@@ -29,7 +29,8 @@ import {
   getFactsTypedBy,
   getStayFactsLine,
   getStayNightsLabel,
-  getStayPriceLine,
+  getListingSite,
+  getStaySheetPrice,
 } from '@apps/waypoint/utils/stayCandidate';
 import WaypointMark from '@apps/waypoint/components/WaypointMark';
 import { toMark } from '@apps/waypoint/marks';
@@ -81,6 +82,11 @@ type IdeaDetailsBodyProps = Pick<IdeaDetailsOverlayProps, 'trip' | 'idea' | 'cur
   addLabel: string;
 };
 
+const getVisitLabel = (idea: TripIdea) => {
+  const site = idea.ideaType === 'STAY' ? getListingSite(idea.linkUrl) : null;
+  return site === null ? 'Visit site' : `Visit on ${site}`;
+};
+
 function IdeaDetailsBody({
   trip,
   idea,
@@ -98,6 +104,8 @@ function IdeaDetailsBody({
   const { stay } = idea;
   const factsTyper = useUserInfo(stay === null ? null : getFactsTypedBy(stay.candidate));
   const factsLine = stay === null ? null : getStayFactsLine(stay.candidate);
+  const stayPrice = stay === null ? null : getStaySheetPrice(trip, stay);
+  const visitLabel = getVisitLabel(idea);
   const { days, blocks } = getIdeaTiming(trip, idea);
   const timingText = [days.map((day) => getDayLabel(trip.startDate, day)).join(', '), blocks.join(' / ')]
     .filter(Boolean)
@@ -123,7 +131,15 @@ function IdeaDetailsBody({
     <>
       {stay !== null && (
         <div className='space-y-1.5'>
-          <p className='text-sm font-medium'>{getStayPriceLine(trip, stay) ?? 'No price yet'}</p>
+          <p className='text-sm'>
+            {stayPrice === null ? (
+              'No price yet'
+            ) : (
+              <>
+                {stayPrice.total} · <span className='font-semibold'>{stayPrice.each}</span>
+              </>
+            )}
+          </p>
           <p className='flex items-center gap-2 text-sm'>
             <CalendarDays className='text-primary h-4 w-4 shrink-0' />
             {getStayNightsLabel(trip, stay)}
@@ -215,7 +231,7 @@ function IdeaDetailsBody({
           )}
           {idea.linkUrl && (
             <Button href={idea.linkUrl} target='_blank' rel='noreferrer' size='sm' variant='secondary'>
-              Visit site
+              {visitLabel}
             </Button>
           )}
         </div>
@@ -244,6 +260,7 @@ function IdeaDetailsOverlay({ trip, idea, currentUserId, renderTrigger }: IdeaDe
   const [isSubmitting, setIsSubmitting] = useState(false);
   const canEdit = canEditIdea(trip, currentUserId, idea);
   const canDelete = canDeleteIdea(trip, currentUserId, idea);
+  const visitLabel = getVisitLabel(idea);
   const openProps: IdeaOpenProps = {
     role: 'button',
     tabIndex: 0,
@@ -377,7 +394,7 @@ function IdeaDetailsOverlay({ trip, idea, currentUserId, renderTrigger }: IdeaDe
                 )}
                 {idea.linkUrl && (
                   <Button href={idea.linkUrl} target='_blank' rel='noreferrer' size='lg' variant='secondary'>
-                    Visit site
+                    {visitLabel}
                   </Button>
                 )}
                 {startEditing && (

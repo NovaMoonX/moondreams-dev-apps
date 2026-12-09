@@ -264,7 +264,7 @@ function StayIdeaForm({
           <Input
             variant='outline'
             aria-label='Listing link'
-            placeholder='Paste a link from Airbnb, Vrbo or a hotel'
+            placeholder='Paste a listing link'
             value={values.link}
             errorMessage={
               isLinkValid
@@ -308,7 +308,7 @@ function StayIdeaForm({
           )}
           {values.nights === 'SOME' && nightCount > 1 && (
             <div className='space-y-3'>
-              <p className='text-muted-foreground -mb-1 text-xs'>First night</p>
+              <p className='text-muted-foreground text-sm'>First night</p>
               <PillGroup
                 label='First night'
                 options={nightOptions}
@@ -320,7 +320,7 @@ function StayIdeaForm({
                   })
                 }
               />
-              <p className='text-muted-foreground -mb-1 text-xs'>Last night</p>
+              <p className='text-muted-foreground pt-1 text-sm'>Last night</p>
               <PillGroup
                 label='Last night'
                 options={nightOptions.filter(

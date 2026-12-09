@@ -150,23 +150,33 @@ export function getStayPriceLine(trip: TripSpace, stay: StayIdeaDetails) {
     : `${money(price.totalMinor)} for ${nights} is ${money(price.perUnitMinor)} a night${each}`;
 }
 
-/** "$300 a night · $60 each", or "No price yet". */
+/** The figure stays are compared on: "$60 a night each", "$180 a night" when one person goes, or "No price yet". */
 export function getStayPriceMeta(trip: TripSpace, stay: StayIdeaDetails) {
   const price = getStayPrice(trip, stay);
   if (price === null) return 'No price yet';
   const currency = getStayCurrency(trip, stay);
-  const people = Object.keys(trip.members).length;
-  return [
-    `${formatStayMoney(price.perUnitMinor, currency)} a night`,
-    people > 1
-      ? `${formatStayMoney(price.perUnitEachMinor, currency)} each`
-      : null,
-  ]
-    .filter(Boolean)
-    .join(' · ');
+  return Object.keys(trip.members).length > 1
+    ? `${formatStayMoney(price.perUnitEachMinor, currency)} a night each`
+    : `${formatStayMoney(price.perUnitMinor, currency)} a night`;
 }
 
-/** "$300 a night · $60 each · Fri to Sun". */
+/** The sheet's price: "$360 for 2 nights" and the compared figure "$60 a night each for 3". */
+export function getStaySheetPrice(trip: TripSpace, stay: StayIdeaDetails) {
+  const price = getStayPrice(trip, stay);
+  if (price === null) return null;
+  const currency = getStayCurrency(trip, stay);
+  const money = (minor: number) => formatStayMoney(minor, currency);
+  const people = Object.keys(trip.members).length;
+  return {
+    total: `${money(price.totalMinor)} for ${getNightPhrase(getStayNights(trip, stay).count)}`,
+    each:
+      people > 1
+        ? `${money(price.perUnitEachMinor)} a night each for ${people}`
+        : `${money(price.perUnitMinor)} a night`,
+  };
+}
+
+/** "$60 a night each · Fri to Sun". */
 export const getStayRowLine = (trip: TripSpace, stay: StayIdeaDetails) =>
   [getStayPriceMeta(trip, stay), getStayNightsLabel(trip, stay)].join(' · ');
 

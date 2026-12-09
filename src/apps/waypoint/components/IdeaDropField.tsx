@@ -554,7 +554,11 @@ function IdeaDropField({
                         </p>
                         <div className='text-muted-foreground flex flex-wrap items-center gap-x-2 gap-y-1 text-xs break-words'>
                           {isStay ? (
-                            <span>{GROUP_LABELS.STAY}</span>
+                            <span>
+                              {meta
+                                ? `${GROUP_LABELS.STAY} ·`
+                                : GROUP_LABELS.STAY}
+                            </span>
                           ) : (
                             <Button
                               type='button'
