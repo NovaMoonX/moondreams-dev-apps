@@ -2,6 +2,7 @@ import { useState } from 'react';
 
 import { Button, Input, Label } from '@moondreamsdev/dreamer-ui/components';
 
+import DebugDetails from '@/components/DebugDetails';
 import FormSheet from '@/components/FormSheet';
 import ModalFooterActions from '@/components/ModalFooterActions';
 import { getErrorMessage } from '@/utils/errorUtils';
@@ -12,13 +13,11 @@ interface OutingNameSheetProps {
   initialName?: string;
   question?: string;
   placeholder?: string;
-  /** Also asks when it starts, for a stop. */
   hasTime?: boolean;
   onSubmit: (name: string, startTime: string | null) => Promise<void>;
   onClose: () => void;
 }
 
-/** One question, what the outing is called: renaming it, or making one from events already picked. */
 function OutingNameSheet({
   title,
   submitLabel,
@@ -32,7 +31,7 @@ function OutingNameSheet({
   const [name, setName] = useState(initialName);
   const [time, setTime] = useState('');
   const [isSaving, setIsSaving] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<{ plain: string; raw: string } | null>(null);
   const trimmed = name.trim();
   const canSave = trimmed !== '' && trimmed !== initialName.trim();
 
@@ -42,7 +41,7 @@ function OutingNameSheet({
     try {
       await onSubmit(trimmed, time === '' ? null : time);
     } catch (saveError) {
-      setError(getErrorMessage(saveError, "That didn't save. Try again in a moment."));
+      setError({ plain: getErrorMessage(saveError, "That didn't save. Try again in a moment."), raw: saveError instanceof Error ? saveError.message : String(saveError) });
     } finally {
       setIsSaving(false);
     }
@@ -83,9 +82,12 @@ function OutingNameSheet({
             </div>
           )}
           {error !== null && (
-            <p className='text-destructive text-sm' role='alert'>
-              {error}
-            </p>
+            <div className='space-y-1'>
+              <p className='text-destructive text-sm' role='alert'>
+                {error.plain}
+              </p>
+              <DebugDetails message={error.raw} />
+            </div>
           )}
         </div>
         <ModalFooterActions

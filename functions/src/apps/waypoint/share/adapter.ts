@@ -479,12 +479,23 @@ async function readEvents(trip: Trip, uid: string) {
       readIds(doc.get('assignedMemberIds')).includes(uid)) &&
     doc.get('isArchived') !== true &&
     doc.get('eventType') !== 'FREE_TIME';
+  const liveParentIds = new Set(
+    docs
+      .filter((doc) => doc.get('eventType') === 'OUTING' && doc.get('isArchived') !== true)
+      .map((doc) => doc.id),
+  );
+  const isStopOfLiveParent = (doc: FirebaseFirestore.QueryDocumentSnapshot) => {
+    const outingId = readText(doc.get('outingId'));
+    return outingId !== null && liveParentIds.has(outingId);
+  };
+  const toStopTitle = (doc: FirebaseFirestore.QueryDocumentSnapshot) =>
+    `${readText(doc.get('title')) ?? ''}${doc.get('isPlaceholder') === true ? ' (to decide)' : ''}`;
   const stopTitlesByOuting = docs
-    .filter((doc) => readText(doc.get('outingId')) !== null && isShownTo(doc))
+    .filter((doc) => isStopOfLiveParent(doc) && isShownTo(doc))
     .sort((first, second) => (readNumber(first.get('outingOrder')) ?? 0) - (readNumber(second.get('outingOrder')) ?? 0))
     .reduce<Record<string, string[]>>((acc, doc) => {
       const outingId = readText(doc.get('outingId')) ?? '';
-      return { ...acc, [outingId]: [...(acc[outingId] ?? []), readText(doc.get('title')) ?? ''] };
+      return { ...acc, [outingId]: [...(acc[outingId] ?? []), toStopTitle(doc)] };
     }, {});
   const items = docs.flatMap((doc): Item[] => {
     const title = readText(doc.get('title'));
@@ -497,7 +508,7 @@ async function readEvents(trip: Trip, uid: string) {
       !isForPerson ||
       doc.get('isArchived') === true ||
       doc.get('eventType') === 'FREE_TIME' ||
-      readText(doc.get('outingId')) !== null
+      isStopOfLiveParent(doc)
     )
       return [];
     const zone = readText(doc.get('timezone'));

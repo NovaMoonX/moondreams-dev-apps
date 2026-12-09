@@ -80,6 +80,7 @@ import type {
   TripIdea,
   TripSpace,
 } from '@apps/waypoint/types';
+import { canUseOutings } from '@apps/waypoint/utils/eventGroups';
 import { formatPencilledIn } from '@apps/waypoint/utils/placeholders';
 import { checkTimeFit, getDayFitStops, getPastCheckNow, toFitStop } from '@apps/waypoint/utils/timeFit';
 import { getEventTime } from '@apps/waypoint/utils/tripTime';
@@ -133,7 +134,6 @@ interface QuickAddProps {
   defaultDayIndex: number;
   todayIndex: number | null;
   canAddForEveryone: boolean;
-  /** Opens the sheet of an outing that was just made from a line. */
   onOpenOuting?: (outingId: string) => void;
 }
 
@@ -501,6 +501,7 @@ export default function QuickAdd({
     ]),
   );
 
+  const canMakeOutings = canAddForEveryone && canUseOutings(trip);
   const views: LineView[] = lines.map((raw, index) => {
     const key = `${index}:${raw.source}`;
     const override = overrides[key];
@@ -509,6 +510,7 @@ export default function QuickAdd({
     const isPencilled =
       !line.isFlight && !isIdea && (override?.isPencilled ?? raw.isPlaceholder);
     const isOuting =
+      canMakeOutings &&
       !isIdea &&
       !isPencilled &&
       !line.isFlight &&
@@ -779,7 +781,7 @@ export default function QuickAdd({
                   </p>
                   {!line.isFlight && (
                     <div className='flex flex-wrap gap-x-1.5 gap-y-3'>
-                      {view.raw.isOuting && !view.isIdea && !view.isPencilled && (
+                      {canMakeOutings && view.raw.isOuting && !view.isIdea && !view.isPencilled && (
                         <Button
                           type='button'
                           variant='outline'
@@ -788,7 +790,10 @@ export default function QuickAdd({
                           className={CHIP_CLASS}
                           onClick={() => setOverride(view.key, { isOuting: !view.isOuting })}
                         >
-                          <Route className='h-3 w-3' aria-hidden='true' />
+                          <Route
+                            className={join('h-3 w-3', view.isOuting && 'text-primary fill-current')}
+                            aria-hidden='true'
+                          />
                           {view.isOuting ? 'An outing' : 'Make it an outing'}
                         </Button>
                       )}
@@ -950,6 +955,7 @@ export default function QuickAdd({
                               : 'Pencil it in instead'}
                           </Button>
                         )}
+                      {!view.isOuting && (
                       <Button
                         type='button'
                         variant='tertiary'
@@ -977,6 +983,7 @@ export default function QuickAdd({
                           ? 'Saving as an idea'
                           : 'Save as an idea instead'}
                       </Button>
+                      )}
                     </div>
                   )}
                   {view.note && (

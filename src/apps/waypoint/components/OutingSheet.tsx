@@ -10,28 +10,32 @@ import ActionRow from '@/components/ActionRow';
 import BackHeading from '@/components/BackHeading';
 import BackLink from '@/components/BackLink';
 import DetailSheet from '@/components/DetailSheet';
-import ModalFooterActions from '@/components/ModalFooterActions';
 import MoveChoices from '@/components/MoveChoices';
 import ReorderList from '@/components/ReorderList';
+import { useUserInfo } from '@/hooks/useUserInfo';
+import { UNDO_WINDOW_MS } from '@/lib/undo';
 import { useAppDispatch, type RootState } from '@/store';
 import { formatClockTime } from '@/utils/formatUtils';
 import { getErrorMessage } from '@/utils/errorUtils';
 import { getMapNavigationUrl, openMapNavigation } from '@/utils/mapUrlUtils';
 import { waitUntil } from '@/utils/waitUntil';
-import EventPeopleLine from '@apps/waypoint/components/EventPeopleLine';
 import { formatOutingSpan, formatStopCount } from '@apps/waypoint/utils/outingFormat';
 import OutingNameSheet from '@apps/waypoint/components/OutingNameSheet';
 import OutingSpanSheet from '@apps/waypoint/components/OutingSpanSheet';
 import {
   addOutingStop,
   convertLegacyOuting,
+  deleteLegacyOuting,
   deleteOuting,
+  makeOuting,
   renameOuting,
   reorderOutingStops,
   setOutingSpan,
+  splitLegacyOuting,
   splitOuting,
 } from '@apps/waypoint/store/actions/eventActions';
 import type { TimelineEvent, TripSpace } from '@apps/waypoint/types';
+import { getEventAttendeeIds } from '@apps/waypoint/utils/attendeeCalculators';
 import { getOutingAttendees, reorderStopIds, type Outing } from '@apps/waypoint/utils/eventGroups';
 import { formatEventTitle } from '@apps/waypoint/utils/eventTitle';
 import { getEventNavigationLocation } from '@apps/waypoint/utils/navigationLocation';
@@ -39,21 +43,20 @@ import { getEventNavigationLocation } from '@apps/waypoint/utils/navigationLocat
 type View = 'main' | 'order' | 'more';
 type Asking = 'rename' | 'stop' | 'span' | null;
 
+const MAX_NAMED = 3;
+const normalise = (text: string) => text.trim().replace(/\s+/g, ' ').toLowerCase();
 const WEEKDAY_FORMAT = new Intl.DateTimeFormat(undefined, { weekday: 'short', timeZone: 'UTC' });
 
 interface OutingSheetProps {
   trip: TripSpace;
   currentUserId: string;
   outing: Outing;
-  /** Whether the person may change the plan; everyone else reads it. */
   canEdit: boolean;
   onClose: () => void;
   onOpenStop: (stop: TimelineEvent) => void;
-  /** A legacy outing became a real one, so the sheet follows it under its new key. */
   onConverted: (outingId: string) => void;
 }
 
-/** An outing's stops in order, with its name and span; the people who can change the plan rename it, reorder and add stops. */
 function OutingSheet({ trip, currentUserId, outing, canEdit, onClose, onOpenStop, onConverted }: OutingSheetProps) {
   const dispatch = useAppDispatch();
   const store = useStore<RootState>();
@@ -62,6 +65,7 @@ function OutingSheet({ trip, currentUserId, outing, canEdit, onClose, onOpenStop
   const [view, setView] = useState<View>('main');
   const [asking, setAsking] = useState<Asking>(null);
   const [isBusy, setIsBusy] = useState(false);
+  const [conversions] = useState(() => new Map<string, Promise<string>>());
 
   const { stops } = outing;
   const stopLocation = (stop: TimelineEvent) => getEventNavigationLocation(stop);
@@ -69,19 +73,45 @@ function OutingSheet({ trip, currentUserId, outing, canEdit, onClose, onOpenStop
   const isAddInFooter = canEdit && navStop === null;
   const span = formatOutingSpan(outing.startTime, outing.endTime);
   const weekday = outing.dayIndex === null ? null : WEEKDAY_FORMAT.format(new Date(trip.startDate + outing.dayIndex * 86_400_000));
-  const people = {
-    ...(outing.parent ?? stops[0]),
-    ...getOutingAttendees(stops, Object.keys(trip.members)),
-  } as TimelineEvent;
+  const memberIds = Object.keys(trip.members);
+  const attendees = getOutingAttendees(stops, memberIds);
+  const attendeeIds = getEventAttendeeIds(attendees, memberIds);
+  const users = useUserInfo(attendeeIds)?.map ?? {};
+  const names = [...attendeeIds.filter((uid) => uid !== currentUserId), ...attendeeIds.filter((uid) => uid === currentUserId)].map(
+    (uid) => (uid === currentUserId ? 'you' : users[uid]?.displayName?.trim().split(/\s+/)[0] || 'a trip member'),
+  );
+  const peopleWords =
+    attendees.attendeeTargetType !== 'SPECIFIC_MEMBERS'
+      ? 'Everyone'
+      : names.length <= MAX_NAMED
+        ? names.join(', ')
+        : `${names.slice(0, MAX_NAMED - 1).join(', ')} and ${names.length - (MAX_NAMED - 1)} more`;
+  const metaLine = [weekday, span, peopleWords].filter(Boolean).join(' · ');
 
-  const ensureParent = async () => {
-    if (outing.parent) {
-      return outing.parent.id;
-    }
+  const convert = async () => {
     const parentId = await dispatch(convertLegacyOuting({ tripId: trip.id, outing })).unwrap();
-    await waitUntil(() => store.getState().waypoint.events.items.some((event) => event.id === parentId));
+    const isShown = await waitUntil(() => store.getState().waypoint.events.items.some((event) => event.id === parentId));
+    if (!isShown) {
+      throw new Error('Still saving. Try again in a moment.');
+    }
     onConverted(parentId);
     return parentId;
+  };
+
+  const ensureParent = () => {
+    if (outing.parent) {
+      return Promise.resolve(outing.parent.id);
+    }
+    const inFlight = conversions.get(outing.key);
+    if (inFlight) {
+      return inFlight;
+    }
+    const promise = convert().catch((error: unknown) => {
+      conversions.delete(outing.key);
+      throw error;
+    });
+    conversions.set(outing.key, promise);
+    return promise;
   };
 
   const fail = (title: string, error: unknown) =>
@@ -93,17 +123,46 @@ function OutingSheet({ trip, currentUserId, outing, canEdit, onClose, onOpenStop
       stopId,
       toIndex,
     );
+    if (isBusy) {
+      return;
+    }
+    setIsBusy(true);
     void ensureParent()
       .then((outingId) => dispatch(reorderOutingStops({ tripId: trip.id, outingId, stopIds })).unwrap())
-      .catch((error: unknown) => fail('Unable to move that stop', error));
+      .catch((error: unknown) => fail('Unable to move that stop', error))
+      .finally(() => setIsBusy(false));
   };
 
   const split = async () => {
     setIsBusy(true);
     try {
-      const outingId = await ensureParent();
-      await dispatch(splitOuting({ tripId: trip.id, outingId })).unwrap();
-      addToast({ title: `Split ${outing.name} into ${stops.length} events`, type: 'success' });
+      if (outing.parent) {
+        await dispatch(splitOuting({ tripId: trip.id, outingId: outing.parent.id })).unwrap();
+      } else {
+        await dispatch(splitLegacyOuting({ tripId: trip.id, outing })).unwrap();
+      }
+      addToast({
+        title: `Split ${outing.name} into ${stops.length} events`,
+        type: 'success',
+        duration: UNDO_WINDOW_MS,
+        action: {
+          label: 'Undo',
+          onClick: () => {
+            void dispatch(
+              makeOuting({
+                tripId: trip.id,
+                name: outing.name,
+                dayIndex: outing.dayIndex,
+                startTime: outing.startTime,
+                endTime: outing.endTime,
+                stopIds: stops.map((stop) => stop.id),
+              }),
+            )
+              .unwrap()
+              .catch((error: unknown) => fail('Unable to undo that', error));
+          },
+        },
+      });
       onClose();
     } catch (error) {
       fail('Unable to split that', error);
@@ -114,7 +173,10 @@ function OutingSheet({ trip, currentUserId, outing, canEdit, onClose, onOpenStop
   const remove = async () => {
     const isConfirmed = await confirm({
       title: `Delete ${outing.name}?`,
-      message: `This deletes the outing and its ${formatStopCount(stops.length).toLowerCase()}.`,
+      message:
+        stops.length === 0
+          ? 'This deletes the outing.'
+          : `This deletes the outing and its ${formatStopCount(stops.length).toLowerCase()}.`,
       confirmText: 'Delete',
       destructive: true,
     });
@@ -123,8 +185,11 @@ function OutingSheet({ trip, currentUserId, outing, canEdit, onClose, onOpenStop
     }
     setIsBusy(true);
     try {
-      const outingId = await ensureParent();
-      await dispatch(deleteOuting({ tripId: trip.id, outingId })).unwrap();
+      if (outing.parent) {
+        await dispatch(deleteOuting({ tripId: trip.id, outingId: outing.parent.id })).unwrap();
+      } else {
+        await dispatch(deleteLegacyOuting({ tripId: trip.id, outing })).unwrap();
+      }
       addToast({ title: `Deleted ${outing.name}`, type: 'success' });
       onClose();
     } catch (error) {
@@ -136,50 +201,46 @@ function OutingSheet({ trip, currentUserId, outing, canEdit, onClose, onOpenStop
   const openAddStop = () => setAsking('stop');
 
   const footer = navStop ? (
-    <ModalFooterActions
-      rightActions={
-        <Button type='button' className='min-w-0' onClick={() => openMapNavigation(stopLocation(navStop))}>
-          <span className='truncate'>Navigate to {navStop.locationName ?? navStop.title}</span>
-        </Button>
-      }
-    />
+    <div className='px-6 pt-3 pb-3'>
+      <Button type='button' className='h-11 w-full min-w-0' onClick={() => openMapNavigation(stopLocation(navStop))}>
+        <span className='truncate'>Navigate to {navStop.locationName ?? navStop.title}</span>
+      </Button>
+    </div>
   ) : isAddInFooter ? (
-    <ModalFooterActions
-      rightActions={
-        <Button type='button' onClick={openAddStop}>
-          Add a stop
-        </Button>
-      }
-    />
+    <div className='px-6 pt-3 pb-3'>
+      <Button type='button' className='h-11 w-full' onClick={openAddStop}>
+        Add a stop
+      </Button>
+    </div>
   ) : undefined;
 
-  const renderStop = (stop: TimelineEvent) => (
-    <span className='flex min-w-0 items-baseline gap-3'>
-      <span className='text-muted-foreground w-[4.5rem] shrink-0 text-xs'>
-        {stop.startTime ? formatClockTime(stop.startTime) : ''}
+  const renderStop = (stop: TimelineEvent) => {
+    const name = formatEventTitle(stop);
+    const place = stop.locationName?.trim() ?? '';
+    const isPlaceNew = place !== '' && ![name, stop.title].some((text) => normalise(text) === normalise(place));
+    const detail = [stop.startTime ? formatClockTime(stop.startTime) : null, isPlaceNew ? place : null].filter(Boolean).join(' · ');
+    return (
+      <span className='block min-w-0'>
+        <span className='line-clamp-2 font-medium wrap-break-word'>{name}</span>
+        {detail !== '' && <span className='text-muted-foreground line-clamp-1 text-sm'>{detail}</span>}
       </span>
-      <span className='min-w-0 flex-1'>
-        <span className='block truncate font-medium'>{formatEventTitle(stop)}</span>
-        {stop.locationName && stop.locationName.trim().toLowerCase() !== stop.title.trim().toLowerCase() && <span className='text-muted-foreground block truncate text-sm'>{stop.locationName}</span>}
-      </span>
-    </span>
-  );
+    );
+  };
 
   const renderMain = () => (
     <div className='space-y-5'>
-      <div className='space-y-2'>
-        <p className='text-muted-foreground text-sm'>{[weekday, span].filter(Boolean).join(' · ')}</p>
-        <EventPeopleLine trip={trip} event={people} currentUserId={currentUserId} isDetailed />
-      </div>
+      <p className='text-muted-foreground text-sm'>{metaLine}</p>
       {stops.length > 0 ? (
+        <div inert={isBusy} className='pr-1'>
         <ReorderList
           groups={[{ id: 'stops', label: null, items: stops, isOrdered: canEdit && stops.length > 1 }]}
           handleLabel='Reorder stop'
           getItemLabel={(stop) => stop.title}
           renderRow={renderStop}
           onMove={({ itemId, toIndex }) => move(itemId, toIndex)}
-          onOpen={canEdit ? onOpenStop : undefined}
+          onOpen={onOpenStop}
         />
+        </div>
       ) : (
         <p className='text-muted-foreground text-sm'>
           {canEdit ? 'Nothing here yet. Add the first stop.' : 'No stops yet.'}
@@ -208,14 +269,26 @@ function OutingSheet({ trip, currentUserId, outing, canEdit, onClose, onOpenStop
               onClick={() => setView('order')}
             />
           )}
-          <ActionRow
-            isGrouped
-            hasChevron
-            icon={<Ellipsis />}
-            label='More'
-            subtitle='Split into events, delete'
-            onClick={() => setView('more')}
-          />
+          {stops.length === 0 ? (
+            <ActionRow
+              isGrouped
+              isDestructive
+              icon={<Trash2 />}
+              label='Delete outing'
+              subtitle='It has no stops yet'
+              isDisabled={isBusy}
+              onClick={() => void remove()}
+            />
+          ) : (
+            <ActionRow
+              isGrouped
+              hasChevron
+              icon={<Ellipsis />}
+              label='More'
+              subtitle='Split into events, delete'
+              onClick={() => setView('more')}
+            />
+          )}
         </ActionGroup>
       )}
     </div>
@@ -228,12 +301,14 @@ function OutingSheet({ trip, currentUserId, outing, canEdit, onClose, onOpenStop
         {stops.map((stop, index) => (
           <li key={stop.id} className='space-y-2 px-3 py-3'>
             {renderStop(stop)}
-            <MoveChoices
-              isCompact
-              itemNoun={stop.title}
-              onMoveUp={index > 0 ? () => move(stop.id, index - 1) : undefined}
-              onMoveDown={index < stops.length - 1 ? () => move(stop.id, index + 1) : undefined}
-            />
+            <fieldset disabled={isBusy} className='m-0 min-w-0 border-0 p-0'>
+              <MoveChoices
+                isCompact
+                itemNoun={stop.title}
+                onMoveUp={index > 0 ? () => move(stop.id, index - 1) : undefined}
+                onMoveDown={index < stops.length - 1 ? () => move(stop.id, index + 1) : undefined}
+              />
+            </fieldset>
           </li>
         ))}
       </ul>
@@ -244,14 +319,16 @@ function OutingSheet({ trip, currentUserId, outing, canEdit, onClose, onOpenStop
     <div className='space-y-4'>
       <BackLink onBack={() => setView('main')} />
       <ActionGroup>
-        <ActionRow
-          isGrouped
-          icon={<Scissors />}
-          label='Split into events'
-          subtitle='Each stop stays on the timeline by itself'
-          isDisabled={isBusy}
-          onClick={() => void split()}
-        />
+        {stops.length > 0 && (
+          <ActionRow
+            isGrouped
+            icon={<Scissors />}
+            label='Split into events'
+            subtitle='Each stop stays on the timeline by itself'
+            isDisabled={isBusy}
+            onClick={() => void split()}
+          />
+        )}
         <ActionRow
           isGrouped
           isDestructive

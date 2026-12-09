@@ -235,7 +235,10 @@ export function useEventEditor(trip: TripSpace, currentUserId: string, events: T
     deferTripRemoval({
       tripId: trip.id,
       message: selected.length === 1 ? `Deleted ${selected[0].title}` : `Deleted ${selected.length} things`,
-      removals: selected.map((event) => ({ kind: 'events' as const, id: event.id })),
+      removals: [
+        ...selected,
+        ...events.filter((event) => event.outingId && selected.some((parent) => parent.eventType === 'OUTING' && parent.id === event.outingId)),
+      ].map((event) => ({ kind: 'events' as const, id: event.id })),
       commit: async () => {
         await dispatch(deleteEventsAction({ uid: currentUserId, trip, events: selected })).unwrap();
         return null;

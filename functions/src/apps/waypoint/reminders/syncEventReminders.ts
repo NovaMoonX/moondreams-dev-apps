@@ -65,6 +65,11 @@ export async function syncEventReminders(
   eventDocs: QueryDocumentSnapshot[],
 ) {
   const now = Date.now();
+  const liveParentIds = new Set(
+    eventDocs
+      .filter((eventDoc) => eventDoc.get('eventType') === 'OUTING' && eventDoc.get('isArchived') !== true)
+      .map((eventDoc) => eventDoc.id),
+  );
 
   const writes = (
     await Promise.all(
@@ -77,7 +82,7 @@ export async function syncEventReminders(
         const scheduledFor =
           event.isArchived === true ||
           event.isPlaceholder === true ||
-          (event.outingId ?? null) !== null
+          (typeof event.outingId === 'string' && liveParentIds.has(event.outingId))
             ? null
             : getReminderInstant(trip, event);
         const reminderRef =

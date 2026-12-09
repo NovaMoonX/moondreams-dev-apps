@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { Button, Input, Label } from '@moondreamsdev/dreamer-ui/components';
 
 import AppSelect from '@/components/AppSelect';
+import DebugDetails from '@/components/DebugDetails';
 import FormSheet from '@/components/FormSheet';
 import ModalFooterActions from '@/components/ModalFooterActions';
 import { PillGroup } from '@/components/PillGroup';
@@ -24,7 +25,6 @@ interface OutingStartFlowProps {
   onMade: (outingId: string) => void;
 }
 
-/** Two questions in a drawer, what it's called and when, then the outing opens empty to add its stops. */
 function OutingStartFlow({ trip, dayCount, defaultDayIndex, onClose, onMade }: OutingStartFlowProps) {
   const dispatch = useAppDispatch();
   const [name, setName] = useState('');
@@ -33,7 +33,7 @@ function OutingStartFlow({ trip, dayCount, defaultDayIndex, onClose, onMade }: O
   const [startTime, setStartTime] = useState('');
   const [endTime, setEndTime] = useState('');
   const [isSaving, setIsSaving] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<{ plain: string; raw: string } | null>(null);
 
   const days = Array.from({ length: dayCount }, (_, index) => index);
   const hasOtherDay = days.length > MAX_DAY_PILLS + 1;
@@ -61,7 +61,7 @@ function OutingStartFlow({ trip, dayCount, defaultDayIndex, onClose, onMade }: O
       ).unwrap();
       onMade(outingId);
     } catch (saveError) {
-      setError(getErrorMessage(saveError, "That didn't save. Try again in a moment."));
+      setError({ plain: getErrorMessage(saveError, "That didn't save. Try again in a moment."), raw: saveError instanceof Error ? saveError.message : String(saveError) });
       setIsSaving(false);
     }
   };
@@ -145,10 +145,14 @@ function OutingStartFlow({ trip, dayCount, defaultDayIndex, onClose, onMade }: O
               />
             </div>
           </div>
+          <p className='text-muted-foreground text-xs'>Leave the times out if you don’t know them yet.</p>
           {error !== null && (
-            <p className='text-destructive text-sm' role='alert'>
-              {error}
-            </p>
+            <div className='space-y-1'>
+              <p className='text-destructive text-sm' role='alert'>
+                {error.plain}
+              </p>
+              <DebugDetails message={error.raw} />
+            </div>
           )}
         </div>
         <ModalFooterActions

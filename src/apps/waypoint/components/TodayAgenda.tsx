@@ -10,10 +10,11 @@ import { formatClockTime } from '@/utils/formatUtils';
 
 import { getLiveEventStatus, selectEventsByDay } from '@apps/waypoint/store/selectors';
 import type { TimelineEvent, TripSpace } from '@apps/waypoint/types';
-import { buildTimelineItems, type EventGroup } from '@apps/waypoint/utils/eventGroups';
+import { buildTimelineItems, canUseOutings, type EventGroup } from '@apps/waypoint/utils/eventGroups';
 import { formatEventArriveBy, formatEventStartTime, getEventArriveByMs, getEventSortTime, toTripMoment } from '@apps/waypoint/utils/tripTime';
 import { toMinutes, type LogisticsEntry } from '@apps/waypoint/utils/timelineLogistics';
 import { getEventBadge, getGroupBadge } from '@apps/waypoint/utils/eventBadge';
+import { formatStopCount } from '@apps/waypoint/utils/outingFormat';
 import WaypointMark from '@apps/waypoint/components/WaypointMark';
 import { formatEventTitle } from '@apps/waypoint/utils/eventTitle';
 
@@ -51,9 +52,11 @@ function TodayAgenda({
   const eventItems = buildTimelineItems(
     liveDayEvents
       .sort((a, b) => (toMinutes(getEventSortTime(trip, a)) ?? -1) - (toMinutes(getEventSortTime(trip, b)) ?? -1)),
+    { readsLegacyOutings: canUseOutings(trip) },
   ).map((item) => {
     const first = item.kind === 'event' ? item.event : item.kind === 'outing' ? (item.outing.parent ?? item.outing.stops[0]) : item.events[0];
-    return { item, minutes: (first && toMinutes(getEventSortTime(trip, first))) ?? -1 };
+    const outingMinutes = item.kind === 'outing' ? toMinutes(item.outing.startTime) : null;
+    return { item, minutes: outingMinutes ?? (first && toMinutes(getEventSortTime(trip, first))) ?? -1 };
   });
   const logisticsItems = logistics.map((entry) => ({
     item: { kind: 'logistics' as const, key: entry.key, entry },
@@ -203,7 +206,7 @@ function TodayAgenda({
             <AgendaGroup
               key={item.outing.key}
               group={{ kind: 'group', key: item.outing.key, label: item.outing.name, eventType: 'OUTING', events: item.outing.stops }}
-              summary={`${item.outing.stops.length} stops`}
+              summary={formatStopCount(item.outing.stops.length)}
               renderRow={renderRow}
             />
           ) : item.kind === 'group' ? (

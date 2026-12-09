@@ -1,8 +1,10 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 
 import type { TimelineEvent } from '../../src/apps/waypoint/types.ts';
 import {
   buildTimelineItems,
+  getLiveOutingId,
   getOutingAttendees,
   getOutingSpan,
   reorderStopIds,
@@ -129,5 +131,56 @@ assert.deepEqual(
   getOutingAttendees([event('all'), event('p1', { attendeeTargetType: 'SPECIFIC_MEMBERS', assignedMemberIds: ['a'] })], ['a', 'b']),
   { attendeeTargetType: 'SPECIFIC_MEMBERS', assignedMemberIds: ['a', 'b'] },
 );
+
+// A stop whose parent is archived or gone is a loose event to every reader.
+const archivedParent = event('p', { eventType: 'OUTING', isArchived: true });
+const orphan = event('s1', { outingId: 'p', outingOrder: 0 });
+assert.equal(getLiveOutingId(orphan, [archivedParent, orphan]), null);
+assert.equal(getLiveOutingId(orphan, [orphan]), null);
+assert.equal(getLiveOutingId(stops[0], timeline), 'p');
+assert.deepEqual(
+  buildTimelineItems([archivedParent, orphan]).map((item) => item.kind),
+  ['event', 'event'],
+);
+assert.equal(selectOutings([archivedParent, orphan]).length, 0);
+assert.equal(selectLegacyOutings([archivedParent, { ...orphan, groupLabel: 'X' }, event('o2', { groupLabel: 'X' })]).length, 1);
+
+// Off, a non-travel group stays the group it was before outings.
+const offItems = buildTimelineItems([event('x'), ...grouped.slice(0, 2), event('y')], { readsLegacyOutings: false });
+assert.deepEqual(
+  offItems.map((item) => item.kind),
+  ['event', 'group', 'event'],
+);
+assert.equal(selectOutings(grouped, { readsLegacyOutings: false }).length, 0);
+
+// Stops keep their own people; the parent is the union of them.
+const own = [
+  event('m1', { attendeeTargetType: 'SPECIFIC_MEMBERS', assignedMemberIds: ['a'] }),
+  event('m2', { attendeeTargetType: 'SPECIFIC_MEMBERS', assignedMemberIds: ['b'] }),
+];
+assert.deepEqual(getOutingAttendees(own), { attendeeTargetType: 'SPECIFIC_MEMBERS', assignedMemberIds: ['a', 'b'] });
+assert.deepEqual(own.map((stop) => stop.assignedMemberIds), [['a'], ['b']]);
+
+// The thunks need Firebase, so what they write is checked in the source.
+const actions = readFileSync(new URL('../../src/apps/waypoint/store/actions/eventActions.ts', import.meta.url), 'utf8');
+const body = (name: string) => {
+  const start = actions.indexOf(name);
+  assert.ok(start >= 0, name);
+  return actions.slice(start, start + 6000);
+};
+assert.equal(actions.match(/name === null \|\| !canUseOutings\(trip\) \? \[\]/g)?.length, 2, 'Group and Stack write labels on a trip by clock');
+assert.match(body('function readOutingContext'), /!canUseOutings\(trip\)[\s\S]*OUTINGS_UNAVAILABLE/);
+assert.match(actions, /const OUTINGS_UNAVAILABLE = 'Outings work on trips planned by day\.'/);
+const make = actions.slice(actions.indexOf('async function commitOuting'), actions.indexOf('export const makeOuting'));
+assert.match(make, /runHeldTransaction/);
+assert.doesNotMatch(make, /attendeeTargetType|\.\.\.attendees/, 'a stop is never given the parent people');
+const add = make.slice(make.indexOf('async function commitAddToOuting'));
+assert.match(add, /already in an outing/);
+assert.match(add, /Travel and outings cannot be stops of an outing/);
+assert.match(add, /getOutingAttendees\(\[\.\.\.stops, \.\.\.current\]/);
+assert.match(add, /throw new Error\(outcome\)/);
+const split = body("'waypoint/events/splitOuting'");
+assert.match(split, /restoreLabels\?\.\[stop\.id\]/);
+assert.doesNotMatch(split.slice(0, split.indexOf('splitLegacyOuting')), /attendeeTargetType/);
 
 console.log('waypoint outings ok');

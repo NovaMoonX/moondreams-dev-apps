@@ -16,7 +16,6 @@ interface OutingCardProps {
   onOpen: (outing: Outing) => void;
 }
 
-/** One timeline row for an outing: its name, when it runs, how many stops and who is on it. */
 function OutingCard({ trip, outing, showAttendees, onOpen }: OutingCardProps) {
   return (
     <Button

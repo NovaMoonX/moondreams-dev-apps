@@ -51,6 +51,9 @@ export function getEventBadge({ eventType, eventDetails, customTypeLabel }: Badg
 export function getGroupBadge(events: BadgeSource[]): EventBadge {
   const badges = events.map(getEventBadge);
   const [first] = badges;
+  if (first === undefined) {
+    return getEventBadge({ eventType: 'OUTING', eventDetails: null });
+  }
   return badges.every((badge) => badge.label === first.label)
     ? first
     : getEventBadge({ eventType: events[0].eventType, eventDetails: null });

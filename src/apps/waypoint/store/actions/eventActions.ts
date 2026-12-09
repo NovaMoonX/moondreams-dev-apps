@@ -44,6 +44,8 @@ import {
 } from '@apps/waypoint/utils/shift';
 import { getEventTime, isRelativeTrip } from '@apps/waypoint/utils/tripTime';
 import {
+  canUseOutings,
+  getLiveOutingId,
   getOutingAttendees,
   getOutingSpan,
   normalizeLabel,
@@ -359,9 +361,13 @@ export const updateEvent = createAsyncThunk<
   'waypoint/events/update',
   async (
     { uid, trip, eventId, event: draft, previousEvent, ideaToMark = null, ideasToClear = [] },
-    { rejectWithValue },
+    { getState, rejectWithValue },
   ) => {
-    const event = settlePlaceholder(draft);
+    const settled = settlePlaceholder(draft);
+    const tripEvents = readTripEvents(getState() as RootState, trip.id);
+    const isLeavingOuting =
+      getLiveOutingId(previousEvent, tripEvents) !== null && settled.dayIndex !== previousEvent.dayIndex;
+    const event = isLeavingOuting ? { ...settled, outingId: null, outingOrder: null } : settled;
     if (!canChangeEvent(trip, uid, previousEvent)) {
       return rejectWithValue(
         'You do not have permission to edit timeline events.',
@@ -450,6 +456,15 @@ export const updateEvent = createAsyncThunk<
       ...trimmedFields,
       ...(newSnapshot ? { changeHistory: arrayUnion(newSnapshot) } : {}),
     });
+    if (canEditExistingItem(trip, uid)) {
+      writeParentAttendees(
+        batch,
+        trip.id,
+        getParentAttendeeUpdates(trip, tripEvents, {
+          [eventId]: isLeavingOuting ? null : { ...previousEvent, ...event, ...trimmedFields },
+        }),
+      );
+    }
     if (ideaToMark) {
       batch.update(ideaRef(ideaToMark), { convertedToEntityId: eventId });
     }
@@ -772,6 +787,65 @@ export const setEventMark = createAsyncThunk<
   },
 );
 
+const OUTINGS_UNAVAILABLE = 'Outings work on trips planned by day.';
+const EVENTS_CHANGED = 'Something changed in those events. Try again.';
+
+const eventRefOf = (tripId: string, eventId: string) =>
+  doc(db, 'apps', 'waypoint', 'trips', tripId, 'events', eventId);
+
+const readTripEvents = (state: RootState, tripId: string) =>
+  state.waypoint.events.tripId === tripId ? state.waypoint.events.items : [];
+
+function getParentAttendeeUpdates(
+  trip: TripSpace,
+  all: TimelineEvent[],
+  changes: Record<string, TimelineEvent | null>,
+) {
+  const after = all.flatMap((event) => {
+    const change = changes[event.id];
+    return change === undefined ? [event] : change === null ? [] : [change];
+  });
+  const parentIds = new Set(all.flatMap((event) => (event.id in changes ? (getLiveOutingId(event, all) ?? []) : [])));
+  return all
+    .filter((event) => parentIds.has(event.id) && !(event.id in changes))
+    .flatMap((parent) => {
+      const fields = getOutingAttendees(
+        after.filter((stop) => !stop.isArchived && getLiveOutingId(stop, after) === parent.id),
+        Object.keys(trip.members),
+      );
+      const current = parent.assignedMemberIds ?? [];
+      const isSame =
+        parent.attendeeTargetType === fields.attendeeTargetType &&
+        current.length === fields.assignedMemberIds.length &&
+        fields.assignedMemberIds.every((id) => current.includes(id));
+      return isSame ? [] : [{ parent, fields }];
+    });
+}
+
+function writeParentAttendees(
+  batch: ReturnType<typeof writeBatch>,
+  tripId: string,
+  updates: ReturnType<typeof getParentAttendeeUpdates>,
+) {
+  const now = Date.now();
+  updates.forEach(({ parent, fields }) =>
+    batch.update(eventRefOf(tripId, parent.id), {
+      ...getMissingEventFields(parent),
+      ...fields,
+      lastEditedAt: now,
+    }),
+  );
+}
+
+const withOutingStops = (events: TimelineEvent[], all: TimelineEvent[]) => {
+  const parentIds = new Set(events.filter((event) => event.eventType === 'OUTING').map((event) => event.id));
+  const ids = new Set(events.map((event) => event.id));
+  return [
+    ...events,
+    ...all.filter((event) => !ids.has(event.id) && event.outingId && parentIds.has(event.outingId)),
+  ];
+};
+
 type OutingContext =
   | { error: string }
   | { error: null; uid: string; trip: TripSpace; events: TimelineEvent[] };
@@ -782,15 +856,15 @@ function readOutingContext(state: RootState, tripId: string): OutingContext {
   if (!uid || !trip) {
     return { error: 'Open the trip to change its outings.' };
   }
+  if (!canUseOutings(trip)) {
+    return { error: OUTINGS_UNAVAILABLE };
+  }
   if (!canEditExistingItem(trip, uid)) {
     return { error: 'You do not have permission to edit timeline events.' };
   }
   const { events } = state.waypoint;
   return { error: null, uid, trip, events: events.tripId === tripId ? events.items : [] };
 }
-
-const eventRefOf = (tripId: string, eventId: string) =>
-  doc(db, 'apps', 'waypoint', 'trips', tripId, 'events', eventId);
 
 const toReminderSource = (event: EventFields & { id: string }): EventReminderSource => ({
   id: event.id,
@@ -895,18 +969,18 @@ async function commitOuting(state: RootState, input: MakeOutingInput): Promise<O
   if (stops.some((stop) => stop.eventType === 'TRAVEL' || stop.eventType === 'OUTING')) {
     return { error: 'Travel and outings cannot be stops of an outing.' };
   }
-  if (stops.some((stop) => (stop.outingId ?? null) !== null)) {
+  if (stops.some((stop) => getLiveOutingId(stop, events) !== null)) {
     return { error: 'One of those events is already in an outing.' };
   }
 
-  const attendees = getOutingAttendees(stops, Object.keys(trip.members));
+  const memberIds = Object.keys(trip.members);
   const fields = buildEventFields({
     eventType: 'OUTING',
     title: name,
     dayIndex: input.dayIndex,
     startTime: input.startTime,
     endTime: input.endTime,
-    ...attendees,
+    ...getOutingAttendees(stops, memberIds),
     reminderEnabled: true,
     outingId: null,
     outingOrder: null,
@@ -923,64 +997,119 @@ async function commitOuting(state: RootState, input: MakeOutingInput): Promise<O
     uid,
     event: toReminderSource({ ...fields, id: parentRef.id }),
   });
-  const parent: TimelineEvent = {
-    ...fields,
-    id: parentRef.id,
-    tripId: trip.id,
-    reminderId,
-    seenBy: { [uid]: now },
-    lastJoin: null,
-    createdBy: uid,
-    createdAt: now,
-    lastEditedAt: now,
-  };
-  const batch = writeBatch(db);
-  batch.set(parentRef, parent);
-  stops.forEach((stop, index) =>
-    batch.update(eventRefOf(trip.id, stop.id), {
-      ...getMissingEventFields(stop),
-      outingId: parentRef.id,
-      outingOrder: index,
-      ...attendees,
-      groupLabel: null,
-      stackLabel: null,
-      reminderId: null,
+  const outcome = await runHeldTransaction(trip.id, async (transaction) => {
+    const snapshots = await Promise.all(stops.map((stop) => transaction.get(eventRefOf(trip.id, stop.id))));
+    const isStale = snapshots.some(
+      (snapshot, index) =>
+        !snapshot.exists() ||
+        snapshot.data()?.isArchived === true ||
+        (snapshot.data()?.outingId ?? null) !== (stops[index].outingId ?? null),
+    );
+    if (isStale) {
+      return EVENTS_CHANGED;
+    }
+    const current = snapshots.map((snapshot) => ({ ...snapshot.data(), id: snapshot.id }) as TimelineEvent);
+    const parent: TimelineEvent = {
+      ...fields,
+      ...getOutingAttendees(current, memberIds),
+      id: parentRef.id,
+      tripId: trip.id,
+      reminderId,
+      seenBy: { [uid]: now },
+      lastJoin: null,
+      createdBy: uid,
+      createdAt: now,
       lastEditedAt: now,
-    }),
-  );
-  await batch.commit().catch(async (error: unknown) => {
+    };
+    transaction.set(parentRef, parent);
+    snapshots.forEach((snapshot, index) =>
+      transaction.update(snapshot.ref, {
+        ...getMissingEventFields(current[index]),
+        outingId: parentRef.id,
+        outingOrder: index,
+        groupLabel: null,
+        stackLabel: null,
+        reminderId: null,
+        lastEditedAt: now,
+      }),
+    );
+    return null;
+  }).catch(async (error: unknown) => {
     await cancelEventReminder(reminderId).catch(() => undefined);
     throw error;
   });
+  if (outcome !== null) {
+    await cancelEventReminder(reminderId).catch(() => undefined);
+    return { error: outcome };
+  }
   await Promise.allSettled(stops.map((stop) => cancelEventReminder(stop.reminderId ?? null)));
   return { error: null, parentId: parentRef.id };
 }
 
-/** Puts events into an outing that already exists, after its last stop. */
 async function commitAddToOuting(state: RootState, tripId: string, outing: Outing, added: TimelineEvent[]) {
-  const context = readOutingContext(state, tripId);
-  if (context.error !== null || !outing.parent) {
+  const context = readOutingParent(state, tripId, outing.key);
+  if (context.error !== null) {
+    throw new Error(context.error);
+  }
+  const { trip, events, parent } = context;
+  const stops = context.stops.filter((stop) => !stop.isArchived);
+  const picked = added.flatMap((event) => events.find((other) => other.id === event.id) ?? []);
+  if (picked.length !== added.length) {
+    throw new Error('One of those events was removed.');
+  }
+  const joining = picked.filter((event) => event.outingId !== parent.id);
+  if (joining.some((event) => event.eventType === 'TRAVEL' || event.eventType === 'OUTING')) {
+    throw new Error('Travel and outings cannot be stops of an outing.');
+  }
+  if (joining.some((event) => getLiveOutingId(event, events) !== null)) {
+    throw new Error('One of those events is already in an outing.');
+  }
+  if (joining.length === 0) {
     return;
   }
-  const { parent } = outing;
-  const first = Math.max(-1, ...outing.stops.map((stop) => stop.outingOrder ?? 0)) + 1;
+  const first = Math.max(-1, ...stops.map((stop) => stop.outingOrder ?? 0)) + 1;
   const now = Date.now();
-  const batch = writeBatch(db);
-  added.forEach((event, index) =>
-    batch.update(eventRefOf(tripId, event.id), {
-      ...getMissingEventFields(event),
-      outingId: parent.id,
-      outingOrder: first + index,
-      attendeeTargetType: parent.attendeeTargetType,
-      assignedMemberIds: parent.assignedMemberIds,
-      groupLabel: null,
-      stackLabel: null,
-      reminderId: null,
+  const outcome = await runHeldTransaction(tripId, async (transaction) => {
+    const [parentSnapshot, ...snapshots] = await Promise.all(
+      [eventRefOf(tripId, parent.id), ...joining.map((event) => eventRefOf(tripId, event.id))].map((ref) =>
+        transaction.get(ref),
+      ),
+    );
+    if (!parentSnapshot.exists() || parentSnapshot.data()?.isArchived === true) {
+      return 'This outing was removed.';
+    }
+    const isStale = snapshots.some(
+      (snapshot, index) =>
+        !snapshot.exists() ||
+        snapshot.data()?.isArchived === true ||
+        (snapshot.data()?.outingId ?? null) !== (joining[index].outingId ?? null),
+    );
+    if (isStale) {
+      return EVENTS_CHANGED;
+    }
+    const current = snapshots.map((snapshot) => ({ ...snapshot.data(), id: snapshot.id }) as TimelineEvent);
+    transaction.update(parentSnapshot.ref, {
+      ...getMissingEventFields(parent),
+      ...getOutingAttendees([...stops, ...current], Object.keys(trip.members)),
       lastEditedAt: now,
-    }),
-  );
-  await batch.commit();
-  await Promise.allSettled(added.map((event) => cancelEventReminder(event.reminderId ?? null)));
+    });
+    snapshots.forEach((snapshot, index) =>
+      transaction.update(snapshot.ref, {
+        ...getMissingEventFields(current[index]),
+        outingId: parent.id,
+        outingOrder: first + index,
+        groupLabel: null,
+        stackLabel: null,
+        reminderId: null,
+        lastEditedAt: now,
+      }),
+    );
+    return null;
+  });
+  if (outcome !== null) {
+    throw new Error(outcome);
+  }
+  await Promise.allSettled(joining.map((event) => cancelEventReminder(event.reminderId ?? null)));
 }
 
 export const makeOuting = createAsyncThunk<string, MakeOutingInput, { rejectValue: string }>(
@@ -1025,7 +1154,9 @@ function readOutingParent(
   if (context.error !== null) {
     return { error: context.error };
   }
-  const parent = context.events.find((event) => event.id === outingId && event.eventType === 'OUTING');
+  const parent = context.events.find(
+    (event) => event.id === outingId && event.eventType === 'OUTING' && !event.isArchived,
+  );
   if (!parent) {
     return { error: 'This outing was removed.' };
   }
@@ -1080,6 +1211,10 @@ export const reorderOutingStops = createAsyncThunk<
   const context = readOutingParent(getState() as RootState, tripId, outingId);
   if (context.error !== null) {
     return rejectWithValue(context.error);
+  }
+  const liveStopIds = context.stops.filter((stop) => !stop.isArchived).map((stop) => stop.id);
+  if (stopIds.length !== liveStopIds.length || liveStopIds.some((id) => !stopIds.includes(id))) {
+    return rejectWithValue('The stops changed. Try again.');
   }
   const outcome = await runHeldTransaction(tripId, async (transaction) => {
     const snapshots = await Promise.all(stopIds.map((id) => transaction.get(eventRefOf(tripId, id))));
@@ -1163,24 +1298,35 @@ export const setOutingSpan = createAsyncThunk<
   });
 });
 
-/** Dissolves the outing: its stops stay on the plan with the outing's people and no outing. */
+/** Dissolves the outing: its stops stay on the plan, each with its own people and no outing. */
 export const splitOuting = createAsyncThunk<
   void,
-  { tripId: string; outingId: string },
+  {
+    tripId: string;
+    outingId: string;
+    restoreLabels?: Record<string, { groupLabel: string | null; stackLabel: string | null }>;
+  },
   { rejectValue: string }
->('waypoint/events/splitOuting', async ({ tripId, outingId }, { getState, rejectWithValue }) => {
+>('waypoint/events/splitOuting', async ({ tripId, outingId, restoreLabels }, { getState, rejectWithValue }) => {
   const context = readOutingParent(getState() as RootState, tripId, outingId);
   if (context.error !== null) {
     return rejectWithValue(context.error);
   }
   const { parent, stops } = context;
-  const reminderIds = await Promise.all(
+  const scheduled = await Promise.allSettled(
     stops.map((stop) =>
-      stop.reminderEnabled && !stop.isPlaceholder
-        ? scheduleEventReminder({ trip: context.trip, uid: context.uid, event: { ...stop, outingId: null } }).catch(() => null)
+      stop.reminderEnabled && !stop.isPlaceholder && !stop.isArchived
+        ? scheduleEventReminder({ trip: context.trip, uid: context.uid, event: { ...stop, outingId: null } })
         : Promise.resolve(null),
     ),
   );
+  const reminderIds = scheduled.map((outcome) => (outcome.status === 'fulfilled' ? outcome.value : null));
+  const cancelNew = () =>
+    Promise.allSettled(reminderIds.flatMap((reminderId) => (reminderId ? [cancelEventReminder(reminderId)] : [])));
+  if (scheduled.some((outcome) => outcome.status === 'rejected')) {
+    await cancelNew();
+    return rejectWithValue("Couldn't set up the reminders for those stops. Try again.");
+  }
   const now = Date.now();
   const batch = writeBatch(db);
   batch.delete(eventRefOf(tripId, outingId));
@@ -1190,13 +1336,64 @@ export const splitOuting = createAsyncThunk<
       outingId: null,
       outingOrder: null,
       reminderId: reminderIds[index],
-      attendeeTargetType: parent.attendeeTargetType,
-      assignedMemberIds: parent.assignedMemberIds,
+      ...(restoreLabels?.[stop.id] ?? {}),
+      lastEditedAt: now,
+    }),
+  );
+  const failure = await batch.commit().then(
+    () => null,
+    async (error: unknown) => {
+      await cancelNew();
+      return error;
+    },
+  );
+  if (failure) {
+    throw failure;
+  }
+  await cancelEventReminder(parent.reminderId ?? null);
+});
+
+/** Ungroups a legacy group read as an outing: its events stay, with no group or stack label. */
+export const splitLegacyOuting = createAsyncThunk<
+  void,
+  { tripId: string; outing: Outing },
+  { rejectValue: string }
+>('waypoint/events/splitLegacyOuting', async ({ tripId, outing }, { getState, rejectWithValue }) => {
+  const context = readOutingContext(getState() as RootState, tripId);
+  if (context.error !== null) {
+    return rejectWithValue(context.error);
+  }
+  const current = outing.stops.flatMap((stop) => context.events.find((event) => event.id === stop.id) ?? []);
+  if (current.length !== outing.stops.length) {
+    return rejectWithValue('One of those events was removed.');
+  }
+  const now = Date.now();
+  const batch = writeBatch(db);
+  current.forEach((stop) =>
+    batch.update(eventRefOf(tripId, stop.id), {
+      ...getMissingEventFields(stop),
+      groupLabel: null,
+      stackLabel: null,
       lastEditedAt: now,
     }),
   );
   await batch.commit();
-  await cancelEventReminder(parent.reminderId ?? null);
+});
+
+/** Deletes every event of a legacy group read as an outing. */
+export const deleteLegacyOuting = createAsyncThunk<
+  string[],
+  { tripId: string; outing: Outing },
+  { rejectValue: string }
+>('waypoint/events/deleteLegacyOuting', async ({ tripId, outing }, { dispatch, getState, rejectWithValue }) => {
+  const context = readOutingContext(getState() as RootState, tripId);
+  if (context.error !== null) {
+    return rejectWithValue(context.error);
+  }
+  const deleted = await dispatch(deleteEvents({ uid: context.uid, trip: context.trip, events: outing.stops }));
+  return deleteEvents.rejected.match(deleted)
+    ? rejectWithValue(deleted.payload ?? 'Unable to delete those events.')
+    : deleted.payload;
 });
 
 export const deleteOuting = createAsyncThunk<
@@ -1216,25 +1413,19 @@ export const deleteOuting = createAsyncThunk<
     : deleted.payload;
 });
 
-/** Makes an outing named `name` from non-travel events, or adds them to the one already named that on that day. */
 async function groupIntoOuting(state: RootState, tripId: string, name: string, events: TimelineEvent[]) {
   const ordered = [...events].sort((first, second) =>
     (first.startTime ?? '99:99').localeCompare(second.startTime ?? '99:99'),
   );
   const { events: all } = state.waypoint;
-  const existing = selectOutings(all.tripId === tripId ? all.items : []).find(
+  const existing = selectOutings(all.tripId === tripId ? all.items : [], { readsLegacyOutings: false }).find(
     (outing) =>
       outing.parent !== null &&
       normalizeLabel(outing.name) === normalizeLabel(name) &&
       outing.dayIndex === (ordered[0].dayIndex ?? null),
   );
   if (existing) {
-    return commitAddToOuting(
-      state,
-      tripId,
-      existing,
-      ordered.filter((event) => (event.outingId ?? null) !== existing.key),
-    );
+    return commitAddToOuting(state, tripId, existing, ordered);
   }
   const result = await commitOuting(state, {
     tripId,
@@ -1255,7 +1446,7 @@ interface SetEventsStackInput {
   stackName: string | null;
 }
 
-// Each event's stack label is its own field, so these are independent writes; non-travel events become an outing.
+// Each event's stack label is its own field, so these are independent writes; on a trip planned by day, non-travel events become an outing.
 export const setEventsStack = createAsyncThunk<
   void,
   SetEventsStackInput,
@@ -1270,7 +1461,8 @@ export const setEventsStack = createAsyncThunk<
     }
 
     const name = stackName?.trim() || null;
-    const toOuting = name === null ? [] : chosen.filter((event) => event.eventType !== 'TRAVEL');
+    const toOuting =
+      name === null || !canUseOutings(trip) ? [] : chosen.filter((event) => event.eventType !== 'TRAVEL');
     const events = chosen.filter((event) => !toOuting.includes(event));
     if (name !== null && toOuting.length > 0) {
       const failure = await groupIntoOuting(getState() as RootState, trip.id, name, toOuting).then(
@@ -1318,7 +1510,8 @@ export const setEventsGroup = createAsyncThunk<
     }
 
     const name = groupName?.trim() || null;
-    const toOuting = name === null ? [] : chosen.filter((event) => event.eventType !== 'TRAVEL');
+    const toOuting =
+      name === null || !canUseOutings(trip) ? [] : chosen.filter((event) => event.eventType !== 'TRAVEL');
     const events = chosen.filter((event) => !toOuting.includes(event));
     if (name !== null && toOuting.length > 0) {
       const failure = await groupIntoOuting(getState() as RootState, trip.id, name, toOuting).then(
@@ -1357,17 +1550,21 @@ export const setEventArchived = createAsyncThunk<
   { rejectValue: string }
 >(
   'waypoint/events/setArchived',
-  async ({ uid, trip, event, isArchived }, { rejectWithValue }) => {
+  async ({ uid, trip, event, isArchived }, { getState, rejectWithValue }) => {
     if (!canArchiveEvent(trip, uid)) {
       return rejectWithValue(
         'You do not have permission to archive this event.',
       );
     }
 
-    await updateDoc(
-      doc(db, 'apps', 'waypoint', 'trips', trip.id, 'events', event.id),
-      {
-        ...getMissingEventFields(event),
+    const tripEvents = readTripEvents(getState() as RootState, trip.id);
+    const changing = withOutingStops([event], tripEvents).filter(
+      (other) => other.id === event.id || other.isArchived !== isArchived,
+    );
+    const batch = writeBatch(db);
+    changing.forEach((other) =>
+      batch.update(doc(db, 'apps', 'waypoint', 'trips', trip.id, 'events', other.id), {
+        ...getMissingEventFields(other),
         isArchived,
         archivedBy: isArchived ? uid : null,
         archivedAt: isArchived ? Date.now() : null,
@@ -1375,8 +1572,20 @@ export const setEventArchived = createAsyncThunk<
         historyBatchKind: null,
         historyRelatedId: null,
         lastEditedAt: Date.now(),
-      },
+      }),
     );
+    if (canEditExistingItem(trip, uid)) {
+      writeParentAttendees(
+        batch,
+        trip.id,
+        getParentAttendeeUpdates(
+          trip,
+          tripEvents,
+          Object.fromEntries(changing.map((other) => [other.id, { ...other, isArchived }])),
+        ),
+      );
+    }
+    await batch.commit();
     return { eventId: event.id, isArchived };
   },
 );
@@ -1395,10 +1604,12 @@ export const setEventsArchived = createAsyncThunk<
   { rejectValue: string }
 >(
   'waypoint/events/setManyArchived',
-  async ({ uid, trip, events, isArchived }, { rejectWithValue }) => {
+  async ({ uid, trip, events: picked, isArchived }, { getState, rejectWithValue }) => {
     if (!canArchiveEvent(trip, uid)) {
       return rejectWithValue('You do not have permission to archive events.');
     }
+    const tripEvents = readTripEvents(getState() as RootState, trip.id);
+    const events = withOutingStops(picked, tripEvents);
     const blocked = events.find((event) => !canChangeEvent(trip, uid, event));
     if (blocked) {
       return rejectWithValue(`You can't change ${blocked.title}.`);
@@ -1423,6 +1634,17 @@ export const setEventsArchived = createAsyncThunk<
         lastEditedAt: Date.now(),
       }),
     );
+    if (canEditExistingItem(trip, uid)) {
+      writeParentAttendees(
+        batch,
+        trip.id,
+        getParentAttendeeUpdates(
+          trip,
+          tripEvents,
+          Object.fromEntries(changing.map((event) => [event.id, { ...event, isArchived }])),
+        ),
+      );
+    }
     await batch.commit();
     return {
       batchId,
@@ -1529,7 +1751,9 @@ export const deleteEvents = createAsyncThunk<
   { rejectValue: string }
 >(
   'waypoint/events/deleteMany',
-  async ({ uid, trip, events }, { rejectWithValue }) => {
+  async ({ uid, trip, events: picked }, { getState, rejectWithValue }) => {
+    const tripEvents = readTripEvents(getState() as RootState, trip.id);
+    const events = withOutingStops(picked, tripEvents);
     if (events.some((event) => !canChangeEvent(trip, uid, event))) {
       return rejectWithValue('You do not have permission to delete timeline events.');
     }
@@ -1537,6 +1761,13 @@ export const deleteEvents = createAsyncThunk<
     events.forEach((event) =>
       batch.delete(doc(db, 'apps', 'waypoint', 'trips', trip.id, 'events', event.id)),
     );
+    if (canEditExistingItem(trip, uid)) {
+      writeParentAttendees(
+        batch,
+        trip.id,
+        getParentAttendeeUpdates(trip, tripEvents, Object.fromEntries(events.map((event) => [event.id, null]))),
+      );
+    }
     await batch.commit();
     const ideasRef = collection(db, 'apps', 'waypoint', 'trips', trip.id, 'ideas');
     // The events are gone either way; an idea that can't be cleared still reads as off the itinerary.
