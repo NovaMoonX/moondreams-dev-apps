@@ -27,6 +27,8 @@ export function startFlightStatusListener(
       );
     },
     (error) => {
+      console.error('Flight status listener failed', error);
+      onChange([]);
       reportFallback({
         key: FALLBACK_KEY,
         feature: 'Flight status',

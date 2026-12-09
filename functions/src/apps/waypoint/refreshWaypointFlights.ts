@@ -211,22 +211,25 @@ const refreshOne = async (
       logger.warn('waypoint.flightRefresh.releaseFailed');
     });
 
-  const settle = async () => {
+  const settle = async (): Promise<Outcome> => {
     if (result.error !== null) {
       const { kind, status } = describeFailure(result.error);
-      if (status === 401 || status === 403) forgetKey?.();
       logger.warn('waypoint.flightRefresh.failed', {
         name: (result.error as Error)?.name ?? 'Error',
         status,
       });
       if (isRefused) await release();
+      if (status === 401 || status === 403 || status === 429) {
+        if (status !== 429) forgetKey?.();
+        return 'STOP';
+      }
       await fail(kind, status);
-      return;
+      return 'DONE';
     }
     const found = pickClosestFlight(result.flights, legDepartAt, legArriveAt);
     if (found === null) {
       await finish({}, previousStatus);
-      return;
+      return 'DONE';
     }
     const departAt =
       found.actualDepartAt ??
@@ -246,11 +249,12 @@ const refreshOne = async (
       },
       found.status,
     );
+    return 'DONE';
   };
-  await settle().catch((error: unknown) => {
+  return settle().catch((error: unknown): Outcome => {
     if (!isGone(error)) throw error;
+    return 'DONE';
   });
-  return 'DONE';
 };
 
 const deferBroken = (snapshot: QueryDocumentSnapshot, now: number) => {
@@ -267,7 +271,7 @@ const deferBroken = (snapshot: QueryDocumentSnapshot, now: number) => {
     });
 };
 
-/** One sweep over the flights due for a look, oldest first; a failed look moves only that flight's next look on, and a missing key or a spent budget leaves every flight waiting. */
+/** One sweep over the flights due for a look, oldest first; a failed look moves only that flight's next look on, and a missing or refused key, a rate limit or a spent budget leaves every flight waiting. */
 export async function runFlightRefresh(deps: RefreshDeps) {
   const { firestore, readKey, now } = deps;
   const apiKey = await readKey();
@@ -295,7 +299,7 @@ export async function runFlightRefresh(deps: RefreshDeps) {
       },
     );
     if (outcome === 'STOP') {
-      logger.warn('waypoint.flightRefresh.budgetStop', {
+      logger.warn('waypoint.flightRefresh.stopped', {
         dueLeft: ours.length - index,
       });
       return checked;

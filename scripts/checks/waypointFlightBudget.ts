@@ -25,8 +25,14 @@ const { fixtureFlightProvider } =
   await import('../../functions/src/flights/fixtureFlights.ts');
 const { lookupFlight } =
   await import('../../functions/src/apps/waypoint/lookupWaypointFlight.ts');
-const { getFlightLegs } =
+const { getFlightLegs, getTripFlightLegs } =
   await import('../../functions/src/apps/waypoint/flightLegs.ts');
+const { ensureTripFlightDocs } =
+  await import('../../functions/src/apps/waypoint/trackWaypointFlights.ts');
+const { runFlightRefresh } =
+  await import('../../functions/src/apps/waypoint/refreshWaypointFlights.ts');
+const { FlightFailure } =
+  await import('../../functions/src/flights/flightProvider.ts');
 const { getQuotaDay } =
   await import('../../functions/src/imageSearch/usage.ts');
 
@@ -258,6 +264,89 @@ test('a stored airline or number that a lookup would refuse is not tracked', asy
     ).length,
     0,
   );
+});
+
+test('a refused key or a rate limit stops the sweep and leaves every flight waiting', async () => {
+  const soon = new Date(now + 60 * MIN);
+  const tripId = 'budget-check-trip';
+  const tripPath = `apps/waypoint/trips/${tripId}`;
+  const tripData = {
+    startDate: Date.UTC(
+      soon.getUTCFullYear(),
+      soon.getUTCMonth(),
+      soon.getUTCDate(),
+    ),
+    timezone: 'UTC',
+  };
+  const travels = ['612', '1294'].map((flightNumber) => ({
+    legs: [
+      {
+        kind: 'FLIGHT',
+        departDayIndex: 0,
+        departTime: soon.toISOString().slice(11, 16),
+        flight: {
+          flightKey: `AS${flightNumber}`,
+          airlineIata: 'AS',
+          flightNumber,
+        },
+      },
+    ],
+  }));
+  await firestore.doc(tripPath).set(tripData);
+  await Promise.all(
+    travels.map((travel, index) =>
+      firestore.doc(`${tripPath}/travelInfo/t${index}`).set(travel),
+    ),
+  );
+  const legs = getTripFlightLegs(tripData, travels);
+  assert.equal(legs.length, 2);
+  const flightRef = (id: string) => firestore.doc(`${tripPath}/flights/${id}`);
+  try {
+    for (const status of [401, 403, 429]) {
+      await reset();
+      await ensureTripFlightDocs(firestore, tripId, legs, now);
+      await Promise.all(
+        legs.map((leg) =>
+          flightRef(leg.id).update({ nextRefreshAt: now - 1, failures: 0 }),
+        ),
+      );
+      let calls = 0;
+      let forgot = 0;
+      const provider = {
+        ...fixtureFlightProvider,
+        findFlights: async () => {
+          calls += 1;
+          throw new FlightFailure(status, 'REFUSED');
+        },
+      };
+      const result = await runFlightRefresh({
+        firestore,
+        readKey: async () => 'key',
+        forgetKey: () => {
+          forgot += 1;
+        },
+        provider,
+        now,
+      });
+      assert.equal(calls, 1, `${status}: one call, then the sweep stops`);
+      assert.equal(forgot, status === 429 ? 0 : 1);
+      assert.equal(result.checked, 0);
+      assert.equal(await readMonth(), 0);
+      const docs = await Promise.all(
+        legs.map((leg) => flightRef(leg.id).get()),
+      );
+      docs.forEach((doc) => {
+        assert.equal(
+          doc.get('failures'),
+          0,
+          `${status}: not the flight's failure`,
+        );
+        assert.equal(doc.get('nextRefreshAt'), now - 1);
+      });
+    }
+  } finally {
+    await firestore.recursiveDelete(firestore.doc(tripPath));
+  }
 });
 
 let failed = 0;

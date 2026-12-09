@@ -1,4 +1,5 @@
 import { useIsGateOpen } from '@/hooks/useFeatureGates';
+import { useNow } from '@/hooks/useNow';
 import { useAppSelector } from '@/store';
 import { useShownTravelInfos } from '@apps/waypoint/hooks/useShownTravelInfos';
 import { selectFlightStatuses } from '@apps/waypoint/store/selectors';
@@ -10,9 +11,13 @@ import {
 import { getTripLeg, type TravelMarker } from '@apps/waypoint/utils/travelInfo';
 import { getEffectiveTimezone } from '@apps/waypoint/utils/tripTime';
 
-/** The latest status of the flight a way in or out rides, when it has one, with when it was checked. */
+const FINAL_WORDS = new Set(['LANDED', 'CANCELLED', 'DIVERTED']);
+const FRESH_MS = 90 * 60_000;
+
+/** The latest status of the flight a way in or out rides, with when it was checked; a status that can still change is dropped once its check is over 90 minutes old. */
 export function useFlightStatusLine(trip: TripSpace, marker: TravelMarker | null) {
   const isEasierPlanning = useIsGateOpen('waypoint', 'easier-planning');
+  const now = useNow(60_000);
   const statuses = useAppSelector(selectFlightStatuses);
   const infos = useShownTravelInfos();
   if (!isEasierPlanning || marker === null || marker.way !== 'FLYING') return null;
@@ -24,7 +29,9 @@ export function useFlightStatusLine(trip: TripSpace, marker: TravelMarker | null
   const zone = getEffectiveTimezone(trip, isHome ? leg.departZone : leg.arriveZone);
   const line =
     zone === null ? null : formatFlightStatus(status, isHome ? 'DEPART' : 'ARRIVE', zone);
-  return line === null || status?.checkedAt == null
-    ? null
-    : { ...line, checkedAt: status.checkedAt };
+  if (line === null || status?.checkedAt == null) return null;
+  const isFinal = status.status !== null && FINAL_WORDS.has(status.status);
+  return isFinal || now - status.checkedAt <= FRESH_MS
+    ? { ...line, checkedAt: status.checkedAt }
+    : null;
 }

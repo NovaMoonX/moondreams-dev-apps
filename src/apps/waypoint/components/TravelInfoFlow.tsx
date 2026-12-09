@@ -26,7 +26,7 @@ import {
   airportsQueryOptions,
   type AirportOption,
 } from '@/lib/airports/airportsQueries';
-import { reportFallback } from '@/lib/fallbacks/fallbacks';
+import { clearFallback, reportFallback } from '@/lib/fallbacks/fallbacks';
 import { deferAction } from '@/lib/undo/deferredUndo';
 import { useAppDispatch, useAppSelector } from '@/store';
 import { generateUuid } from '@/utils';
@@ -842,6 +842,10 @@ function TravelInfoFlowBody({
   const fetchAirports = () =>
     queryClient
       .fetchQuery(airportsQueryOptions())
+      .then((airports) => {
+        clearFallback('waypoint.flightLookupAirports');
+        return airports;
+      })
       .catch((error: unknown): AirportOption[] => {
         reportFallback({
           key: 'waypoint.flightLookupAirports',
@@ -878,6 +882,7 @@ function TravelInfoFlowBody({
         date,
         (airport) => airport?.zone ?? null,
       );
+      clearFallback('waypoint.flightLookupRead');
       return {
         outcome,
         found: picked === null ? null : toFoundLeg(trip, key, picked),

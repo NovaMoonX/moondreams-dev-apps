@@ -25,7 +25,7 @@ function CheckedAgo({ checkedAt }: { checkedAt: number }) {
   );
 }
 
-/** "On time", "35 min late, now 6:45 PM", "Landed 3:38 PM" for a flight with a recent check; nothing otherwise. */
+/** "On time", "35 min late, now 6:45 PM", "Landed 3:38 PM" for a flight checked in the last 90 minutes, or one that finished; nothing otherwise. */
 function FlightStatusText({
   trip,
   marker,
