@@ -27,6 +27,7 @@ import {
 } from '@apps/waypoint/store/selectors';
 import type { IdeaType, TripIdea, TripSpace } from '@apps/waypoint/types';
 import { canCreateItem } from '@apps/waypoint/utils/roleGuards';
+import { sortStayIdeas } from '@apps/waypoint/utils/stayCandidate';
 import { getEventTime } from '@apps/waypoint/utils/tripTime';
 
 const SEARCH_FROM = 8;
@@ -75,16 +76,21 @@ function IdeasByGroup({
   const selection = useSelection();
 
   const ideaType = pickedType ?? lastType ?? 'RESTAURANT';
-  const groupIdeas = filterIdeasByType(ideas, ideaType);
+  const isStays = ideaType === 'STAY';
+  const groupIdeas = isStays
+    ? sortStayIdeas(trip, filterIdeasByType(ideas, ideaType))
+    : filterIdeasByType(ideas, ideaType);
   const needle = query.trim().toLowerCase();
   const matching = groupIdeas.filter(
     (idea) => needle === '' || idea.title.toLowerCase().includes(needle),
   );
-  const undecided = matching.filter(
-    (idea) => !isIdeaOnItinerary(idea, liveIds),
-  );
-  const onPlan = matching.filter((idea) => isIdeaOnItinerary(idea, liveIds));
-  const canPlan = canCreateItem(trip, currentUserId);
+  const undecided = isStays
+    ? matching
+    : matching.filter((idea) => !isIdeaOnItinerary(idea, liveIds));
+  const onPlan = isStays
+    ? []
+    : matching.filter((idea) => isIdeaOnItinerary(idea, liveIds));
+  const canPlan = canCreateItem(trip, currentUserId) && !isStays;
   const canSelect =
     canPlan && groupIdeas.some((idea) => !isIdeaOnItinerary(idea, liveIds));
   const isSelecting = selection.isActive && canSelect;
@@ -134,9 +140,11 @@ function IdeasByGroup({
 
   const renderEmpty = () => (
     <p className='text-muted-foreground text-sm'>
-      {canAdd
-        ? `No ${ideaType === 'RESTAURANT' ? 'food' : 'activity'} ideas yet. Paste a link or type a name; everyone on the trip can add and vote.`
-        : `No ${ideaType === 'RESTAURANT' ? 'food' : 'activity'} ideas yet.`}
+      {isStays
+        ? 'Drop a listing link from Airbnb, Vrbo or a hotel to compare stays here.'
+        : canAdd
+          ? `No ${ideaType === 'RESTAURANT' ? 'food' : 'activity'} ideas yet. Paste a link or type a name; everyone on the trip can add and vote.`
+          : `No ${ideaType === 'RESTAURANT' ? 'food' : 'activity'} ideas yet.`}
     </p>
   );
 

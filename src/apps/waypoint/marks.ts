@@ -131,6 +131,7 @@ export const MEAL_TYPE_ICONS: Record<MealType, LucideIcon> = {
 export const IDEA_TYPE_ICONS: Record<IdeaType, LucideIcon> = {
   RESTAURANT: Utensils,
   ACTIVITY: Backpack,
+  STAY: Bed,
 };
 
 export const TIME_BLOCK_ICONS: Record<TimeBlock, LucideIcon> = {

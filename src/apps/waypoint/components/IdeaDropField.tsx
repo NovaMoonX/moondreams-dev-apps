@@ -31,6 +31,7 @@ import {
   deleteIdea,
 } from '@apps/waypoint/store/actions/ideaActions';
 import { selectSortedIdeas } from '@apps/waypoint/store/selectors';
+import { emptyStay, getListingSite } from '@apps/waypoint/utils/stayCandidate';
 import { TIME_BLOCK_LABELS } from '@apps/waypoint/constants';
 import type { IdeaType, TripIdea, TripSpace } from '@apps/waypoint/types';
 import {
@@ -51,10 +52,12 @@ const PREVIEW_LIMIT = 10;
 const GROUP_LABELS: Record<IdeaType, string> = {
   RESTAURANT: 'Food & drink',
   ACTIVITY: 'Activity',
+  STAY: 'Stay idea',
 };
 const GROUP_TOAST_LABELS: Record<IdeaType, string> = {
   RESTAURANT: 'Food & drink',
   ACTIVITY: 'Activities',
+  STAY: 'Stays',
 };
 const VOICE_IDENTITY: VoiceIdentity = {
   id: 'waypoint-idea-drop',
@@ -89,12 +92,14 @@ const getHost = (link: string) =>
 const getPlaceholder = (ideaType: IdeaType | null) => {
   if (ideaType === 'RESTAURANT') return 'Drop a place to eat: a name or a link';
   if (ideaType === 'ACTIVITY') return 'Drop something to do';
+  if (ideaType === 'STAY') return 'Drop a listing link';
   return 'Drop an idea: a name, a link, or a few lines';
 };
 
 const getTriggerText = (ideaType: IdeaType | null) => {
   if (ideaType === 'RESTAURANT') return 'Drop a place to eat';
   if (ideaType === 'ACTIVITY') return 'Drop something to do';
+  if (ideaType === 'STAY') return 'Drop a listing link';
   return 'Drop an idea or a link';
 };
 
@@ -195,12 +200,7 @@ function IdeaDropField({
     }),
     [trip.startDate, trip.endDate, ideas, isSeparate],
   );
-  const allDrafts = useMemo(() => readIdeaDrop(text, context), [text, context]);
-  const drafts = useMemo(
-    () => allDrafts.filter((draft) => !draft.isStay),
-    [allDrafts],
-  );
-  const stayCount = allDrafts.length - drafts.length;
+  const drafts = useMemo(() => readIdeaDrop(text, context), [text, context]);
   const settledLinks = useMemo(
     () =>
       Array.from(
@@ -243,14 +243,15 @@ function IdeaDropField({
     return {
       draft,
       title,
-      ideaType:
-        override?.ideaType ??
-        (draft.ideaType === 'RESTAURANT' ||
-        (draft.title === '' &&
-          previewTitle !== null &&
-          readsAsFood(previewTitle))
-          ? 'RESTAURANT'
-          : 'ACTIVITY'),
+      ideaType: draft.isStay
+        ? 'STAY'
+        : (override?.ideaType ??
+          (draft.ideaType === 'RESTAURANT' ||
+          (draft.title === '' &&
+            previewTitle !== null &&
+            readsAsFood(previewTitle))
+            ? 'RESTAURANT'
+            : 'ACTIVITY')),
       isDuplicate,
       isChecked: override?.isChecked ?? !isDuplicate,
     };
@@ -328,6 +329,7 @@ function IdeaDropField({
           suggestedDays: view.draft.suggestedDays,
           suggestedTimeBlocks: view.draft.suggestedTimeBlocks,
         };
+        const isStay = view.ideaType === 'STAY';
         return dispatch(
           createIdea({
             uid: currentUserId,
@@ -336,10 +338,12 @@ function IdeaDropField({
             title: view.title,
             linkUrl: view.draft.link,
             notes: view.draft.notes,
-            ideaDetails:
-              view.ideaType === 'RESTAURANT'
+            ideaDetails: isStay
+              ? null
+              : view.ideaType === 'RESTAURANT'
                 ? { ...shared, cuisines: [] }
                 : { ...shared, settings: [] },
+            stay: isStay ? emptyStay(view.draft.link) : null,
           }),
         ).unwrap();
       }),
@@ -513,9 +517,14 @@ function IdeaDropField({
               {views.map((view, index) => {
                 const { draft } = view;
                 const host = draft.link ? getHost(draft.link) : null;
+                const isStay = view.ideaType === 'STAY';
                 const meta = [
-                  getWhen(draft, dayCount),
-                  view.title === '' ? null : host,
+                  isStay ? null : getWhen(draft, dayCount),
+                  isStay
+                    ? getListingSite(draft.link)
+                    : view.title === ''
+                      ? null
+                      : host,
                   view.isDuplicate ? 'Already in Ideas' : null,
                 ]
                   .filter(Boolean)
@@ -544,24 +553,28 @@ function IdeaDropField({
                           {view.title || host || ''}
                         </p>
                         <div className='text-muted-foreground flex flex-wrap items-center gap-x-2 gap-y-1 text-xs break-words'>
-                          <Button
-                            type='button'
-                            variant='base'
-                            size='sm'
-                            className={PILL_CLASS}
-                            aria-label={`Change group, now ${GROUP_LABELS[view.ideaType]}`}
-                            onClick={(event) => {
-                              event.stopPropagation();
-                              setOverride(draft.key, {
-                                ideaType:
-                                  view.ideaType === 'RESTAURANT'
-                                    ? 'ACTIVITY'
-                                    : 'RESTAURANT',
-                              });
-                            }}
-                          >
-                            {GROUP_LABELS[view.ideaType]}
-                          </Button>
+                          {isStay ? (
+                            <span>{GROUP_LABELS.STAY}</span>
+                          ) : (
+                            <Button
+                              type='button'
+                              variant='base'
+                              size='sm'
+                              className={PILL_CLASS}
+                              aria-label={`Change group, now ${GROUP_LABELS[view.ideaType]}`}
+                              onClick={(event) => {
+                                event.stopPropagation();
+                                setOverride(draft.key, {
+                                  ideaType:
+                                    view.ideaType === 'RESTAURANT'
+                                      ? 'ACTIVITY'
+                                      : 'RESTAURANT',
+                                });
+                              }}
+                            >
+                              {GROUP_LABELS[view.ideaType]}
+                            </Button>
+                          )}
                           {meta !== '' && <span>{meta}</span>}
                         </div>
                         {draft.notes !== null && (
@@ -599,14 +612,6 @@ function IdeaDropField({
                 );
               })}
             </ul>
-          )}
-          {stayCount > 0 && (
-            <p className='text-muted-foreground text-xs'>
-              {stayCount === 1
-                ? '1 stay link left out'
-                : `${stayCount} stay links left out`}
-              : stays to compare come soon
-            </p>
           )}
           {footer}
         </div>

@@ -25,7 +25,7 @@ import ModalFooterActions from '@/components/ModalFooterActions';
 import {
   ACTIVITY_SETTING_LABELS,
   IDEA_TYPE_LABELS,
-  IDEA_TYPES,
+  PLACE_IDEA_TYPES,
   TIME_BLOCK_LABELS,
   TIME_BLOCKS,
 } from '@apps/waypoint/constants';
@@ -33,6 +33,7 @@ import type {
   ActivitySetting,
   IdeaDetails,
   IdeaType,
+  StayIdeaDetails,
   TimeBlock,
   TripIdea,
   TripSpace,
@@ -64,6 +65,7 @@ export interface IdeaFormFields {
   linkUrl: string | null;
   notes: string | null;
   ideaDetails: IdeaDetails | null;
+  stay: StayIdeaDetails | null;
 }
 
 interface IdeaFormModalProps {
@@ -81,7 +83,7 @@ interface IdeaFormModalProps {
 const { custom, input } = FormFactories;
 
 const getTypeOptions = (hasEmoji: boolean) =>
-  IDEA_TYPES.map((value) => ({
+  PLACE_IDEA_TYPES.map((value) => ({
     value,
     label: IDEA_TYPE_LABELS[value],
     ...getPillMark(toMark('idea', value), hasEmoji),
@@ -372,6 +374,7 @@ function IdeaFormModal({
         linkUrl: extras.link.enabled ? extras.link.draft.trim() || null : null,
         notes: extras.note.enabled ? extras.note.value.trim() || null : null,
         ideaDetails: getIdeaDetails(data),
+        stay: null,
       });
     } catch (submitError) {
       setError(getErrorMessage(submitError, idea ? 'Unable to save this idea.' : 'Unable to post this idea.'));

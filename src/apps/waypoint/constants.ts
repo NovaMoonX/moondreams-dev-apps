@@ -321,31 +321,39 @@ export const ACTIVITY_SETTING_LABELS: Record<ActivitySetting, string> = {
   OUTDOOR: 'Outdoor',
 };
 
-export const IDEA_TYPES: readonly IdeaType[] = ['RESTAURANT', 'ACTIVITY'];
+export const IDEA_TYPES: readonly IdeaType[] = ['RESTAURANT', 'ACTIVITY', 'STAY'];
+
+/** The kinds the closed-gate Ideas screens know; stay ideas show only under the easier-planning gate. */
+export const PLACE_IDEA_TYPES: readonly IdeaType[] = ['RESTAURANT', 'ACTIVITY'];
 
 export const IDEA_TYPE_LABELS: Record<IdeaType, string> = {
   RESTAURANT: 'Restaurant',
   ACTIVITY: 'Activity',
+  STAY: 'Stay',
 };
 
 export const IDEA_TYPE_PLURAL_LABELS: Record<IdeaType, string> = {
   RESTAURANT: 'Restaurants',
   ACTIVITY: 'Activities',
+  STAY: 'Stays',
 };
 
 export const IDEA_GROUP_LABELS: Record<IdeaType, string> = {
   RESTAURANT: 'Food & drink',
   ACTIVITY: 'Activities',
+  STAY: 'Stays',
 };
 
 export const IDEA_TYPE_EMOJIS: Record<IdeaType, string> = {
   RESTAURANT: '🍽️',
   ACTIVITY: '🎒',
+  STAY: '🛏️',
 };
 
 export const IDEA_TYPE_CHIP_CLASSES: Record<IdeaType, string> = {
   RESTAURANT: EVENT_TYPE_BADGE_CLASSES.DINING,
   ACTIVITY: EVENT_TYPE_BADGE_CLASSES.ACTIVITY,
+  STAY: 'bg-teal-200 text-teal-900 dark:bg-teal-900 dark:text-teal-100',
 };
 
 export const TIME_BLOCKS: readonly TimeBlock[] = ['MORNING', 'AFTERNOON', 'EVENING'];
