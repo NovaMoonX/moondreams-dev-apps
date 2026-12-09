@@ -70,6 +70,17 @@ service cloud.firestore {
       return value is string && value.lower().matches('(?s)https?:.*');
     }
 
+    // A place picked with search: a label and where it is, so a drive time can be worked out to it.
+    function isComparePlace(place) {
+      return place is map
+        && place.keys().hasOnly(['label', 'placeId', 'latitude', 'longitude'])
+        && place.get('label', null) is string
+        && place.label.size() <= 200
+        && (place.get('placeId', null) == null || place.placeId is string)
+        && place.get('latitude', null) is number
+        && place.get('longitude', null) is number;
+    }
+
     function hasSafeLinkUrl() {
       return request.resource.data.get('linkUrl', null) == null || isWebAddress(request.resource.data.linkUrl);
     }
@@ -923,6 +934,46 @@ service cloud.firestore {
           && (resource.data.get('sharedAlbumUrl', null) == null || isTripEditorOrAdmin());
       }
 
+      // Any member who is not a viewer adds, changes or removes what the group compares stays on.
+      function isStayCriterion(c) {
+        return c is map
+          && c.keys().hasOnly(['id', 'text', 'tier', 'kind', 'factKey', 'limit', 'place', 'order', 'createdBy', 'createdAt', 'lastEditedAt'])
+          && c.keys().hasAll(['id', 'text', 'tier', 'kind', 'factKey', 'limit', 'place', 'order', 'createdBy', 'createdAt', 'lastEditedAt'])
+          && c.id is string && c.id.size() <= 64
+          && c.text is string && c.text.size() >= 1 && c.text.size() <= 80
+          && c.tier in ['MUST', 'NICE']
+          && c.kind in ['YES_NO', 'AT_MOST', 'AT_LEAST', 'TIME_TO']
+          && (c.factKey == null || c.factKey in ['priceEach', 'sleeps', 'bedrooms', 'beds', 'bathrooms'])
+          && (c.limit == null || (c.limit is int && c.limit >= 0))
+          && (c.place == null || isComparePlace(c.place))
+          && c.order is int
+          && c.createdBy is string
+          && c.createdAt is int
+          && c.lastEditedAt is int;
+      }
+
+      // Items already on the trip were checked when they were written, so only new or changed ones are checked here.
+      function isStayCriteriaUpdate() {
+        let list = request.resource.data.get('stayCriteria', null);
+        let before = resource.data.get('stayCriteria', []);
+        return changedKeys().hasOnly(['stayCriteria', 'lastEditedAt'])
+          && resource.data.members[request.auth.uid].role != 'VIEWER'
+          && list is list
+          && list.size() <= 12
+          && (list.size() <= 0 || list[0] in before || isStayCriterion(list[0]))
+          && (list.size() <= 1 || list[1] in before || isStayCriterion(list[1]))
+          && (list.size() <= 2 || list[2] in before || isStayCriterion(list[2]))
+          && (list.size() <= 3 || list[3] in before || isStayCriterion(list[3]))
+          && (list.size() <= 4 || list[4] in before || isStayCriterion(list[4]))
+          && (list.size() <= 5 || list[5] in before || isStayCriterion(list[5]))
+          && (list.size() <= 6 || list[6] in before || isStayCriterion(list[6]))
+          && (list.size() <= 7 || list[7] in before || isStayCriterion(list[7]))
+          && (list.size() <= 8 || list[8] in before || isStayCriterion(list[8]))
+          && (list.size() <= 9 || list[9] in before || isStayCriterion(list[9]))
+          && (list.size() <= 10 || list[10] in before || isStayCriterion(list[10]))
+          && (list.size() <= 11 || list[11] in before || isStayCriterion(list[11]));
+      }
+
       function isArchiveUpdate() {
         return changedKeys().hasOnly(['isArchived', 'lastEditedAt']);
       }
@@ -1010,7 +1061,8 @@ service cloud.firestore {
         && request.resource.data.members[request.auth.uid].role == 'ADMIN'
         && isTentativeFlagValid();
       allow update: if (isTripMember() && (
-        (isTripEditorOrAdmin() && isContentUpdate())
+        isStayCriteriaUpdate()
+          || (isTripEditorOrAdmin() && isContentUpdate())
           || isAlbumUpdate()
           || (isTripAdmin() && isArchiveUpdate())
           || isMembershipApprovalValid()
@@ -1238,6 +1290,7 @@ service cloud.firestore {
           && (candidate.get('currency', null) == null || (candidate.currency is string && candidate.currency.matches('[A-Z]{3}')))
           && candidate.get('facts', {}) is map
           && candidate.get('marks', {}) is map
+          && (candidate.get('location', null) == null || isComparePlace(candidate.location))
           && candidate.get('isShortlisted', false) is bool
           && candidate.get('pickedAt', null) == null;
       }
@@ -1268,6 +1321,14 @@ service cloud.firestore {
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['voterUids'])
           && request.resource.data.voterUids.removeAll(resource.data.voterUids).removeAll([request.auth.uid]).size() == 0
           && resource.data.voterUids.removeAll(request.resource.data.voterUids).removeAll([request.auth.uid]).size() == 0)
+        // Anyone on the trip marks a stay idea against what matters; nothing else on the idea moves.
+        || (isTripMemberOf(tripId)
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['stay'])
+          && resource.data.get('stay', null) != null
+          && request.resource.data.stay.diff(resource.data.stay).affectedKeys().hasOnly(['candidate'])
+          && request.resource.data.stay.candidate.diff(resource.data.stay.candidate).affectedKeys().hasOnly(['marks'])
+          && request.resource.data.stay.candidate.marks is map
+          && request.resource.data.stay.candidate.marks.size() <= 12)
         || (isIdeaPoster()
           && hasSafeLinkUrl()
           && hasValidIdeaKind()

@@ -97,6 +97,7 @@ export { recordWaypointEventChange } from './apps/waypoint/history/recordWaypoin
 export { recordWaypointStayChange } from './apps/waypoint/history/recordWaypointTripChange.js';
 export { recordWaypointRentalChange } from './apps/waypoint/history/recordWaypointTripChange.js';
 export { remindWaypointMember } from './apps/waypoint/remindWaypointMember.js';
+export { getWaypointRouteMatrix } from './apps/waypoint/getWaypointRouteMatrix.js';
 export { changeWaypointChecklistLabel } from './apps/waypoint/changeWaypointChecklistLabel.js';
 export { notifyTripAnnouncement } from './apps/waypoint/notifyTripAnnouncement.js';
 export { notifyTripIdea } from './apps/waypoint/notifyTripIdea.js';

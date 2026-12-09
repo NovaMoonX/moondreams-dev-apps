@@ -26,7 +26,6 @@ export type ChecklistCategory = 'DOCUMENTS' | 'PACKING' | 'BOOKINGS' | 'LOGISTIC
 export type CommentTargetType = 'TRIP' | 'EVENT' | 'STAY' | 'EXPENSE';
 export type IdeaType = 'RESTAURANT' | 'ACTIVITY' | 'STAY';
 export type TimeBlock = 'MORNING' | 'AFTERNOON' | 'EVENING';
-export type StayCriterionTier = 'MUST_HAVE' | 'NICE_TO_HAVE';
 ```
 
 Currency codes stay a plain client-side list — not seeded or admin-curated.
@@ -574,22 +573,33 @@ Before the conversion form opens, `IdeaToEventModal` looks the idea's title up w
 
 **Stay idea rules.** `ideas/{ideaId}` creates and poster updates run `hasValidIdeaKind`: `ideaType` is one of the three, and `stay` is `null` or (on a `STAY` idea) a map with only `candidate`, `firstNightIndex` and `lastNightIndex`; a night index is `null` or a whole number from 0 below the trip's nights (at least one, from `endDate - startDate` in days) with the first at or before the last, and an index left as it was keeps passing after the trip's dates move; the candidate holds only the candidate keys, a `null` or web-address link, a `null` or non-negative whole `priceMinor`, a `null` or `TOTAL`/`PER_UNIT` period, a `null` or three-capital-letter currency code, `facts` and `marks` maps, a boolean `isShortlisted` and `pickedAt: null`. The poster's allowed keys gain `stay`. Who may create, edit, vote and delete is unchanged.
 
-#### 8. Stay Criterion Document (shared trip-level stay preferences)
+#### 8. What matters to us (stay criteria, a list on the trip)
 
-Path: `apps/waypoint/trips/{tripId}/stayCriteria/{criterionId}`
+Field: `stayCriteria: StayCriterion[]` on `apps/waypoint/trips/{tripId}` (`StayCriterion` is `CompareCriterion` from `src/lib/compare/types.ts`; the listener reads a missing key as `[]`, `createTrip` writes `[]`, and the share category marks it `never`).
 
 ```typescript
-interface StayCriterion {
+interface CompareCriterion {
   id: string;
-  tripId: string;
-  label: string; // "Near a train station", "Has air conditioning"
-  tier: StayCriterionTier;
+  text: string; // "Pool", "Up to $110 a night each", "At most 20 min to Downtown"
+  tier: 'MUST' | 'NICE';
+  kind: 'YES_NO' | 'AT_MOST' | 'AT_LEAST' | 'TIME_TO';
+  factKey: string | null; // Waypoint's: 'priceEach' | 'sleeps' | 'bedrooms' | 'beds' | 'bathrooms', on AT_MOST and AT_LEAST
+  limit: number | null; // minor units for priceEach, a count for the others, minutes for TIME_TO
+  place: ComparePlace | null; // { label, placeId, latitude, longitude } on TIME_TO
+  order: number;
   createdBy: string;
   createdAt: number;
+  lastEditedAt: number;
 }
 ```
 
-A shared, group-agreed checklist of what matters in a place to stay, set once at the trip level rather than each `StayIdea` inventing its own list.
+At most 12 (`MAX_STAY_CRITERIA`). `store/actions/stayCriteriaActions.ts` adds, changes, removes and puts back a criterion in a `runHeldTransaction` that rewrites the list sorted by `order` with `lastEditedAt`; Author, Editor and Admin change or remove one in the client (`canChangeStayCriterion`), anyone but a viewer adds. A words-only (`YES_NO`) criterion is answered per stay by `stay.candidate.marks[criterionId]` (`CompareMark`: `MET` or `NOT_MET` with its `TYPED` source; no mark is Not known), written by `setStayMark` from any member, viewers included. A limit is read from the stay (`readStayFact`: the price a night each from `pricePerUnit`, the typed facts), and a time is the drive time below.
+
+**Ranking.** `src/lib/compare/rank.ts` (`markCandidate`, `describeStanding`, `rankCandidates`; no trip words, under `check:compare-words`, and checked by `npm run check:compare-rank`) gives each candidate a standing (musts met, not known and missed; nices met) and a group: `MEETS` (every must met), `UNKNOWN` (none missed, one not known) and `MISSES`. Candidates sort by group, then musts met, nices met, votes, the price a unit (none last) and id. `IdeasByGroup` ranks the Stays tab with it and draws the "Misses a must · n" divider; with no criteria the Issue 75 order (votes, price, newest) stands. `utils/stayCriteria.ts` holds Waypoint's words: the card's standing and facts lines, the row's summary, the suggestions and the criterion's text.
+
+**Drive times.** `getWaypointRouteMatrix` (callable, `functions/src/apps/waypoint/getWaypointRouteMatrix.ts`) takes a trip, up to 25 stay ideas and up to 12 criteria; it checks sign-in, the `easier-planning` switch and membership, then reads the stays' `stay.candidate.location` and the trip's `TIME_TO` criteria and asks Google's Routes API `computeRouteMatrix` (`functions/src/googleMaps/routeMatrix.ts`, driving without traffic) for the minutes, returning `{ minutes: { [ideaId]: { [criterionId]: number | null } }, skipped }`. Nothing is stored: `queries/stayTimeQueries.ts` keeps the answer in the query cache for the session, keyed by every stay's and criterion's coordinates, so a moved place asks again. Before Google it counts the elements in `serverUsage/googleMaps` (`functions/src/usage/reserveUsage.ts`, one transaction over the month and the person's Pacific day) and stops at 9,500 a month and 300 a person a day (`WAYPOINT_ROUTE_MATRIX_MONTHLY_CAP`, `WAYPOINT_ROUTE_MATRIX_DAILY_PERSON_CAP`). The key is the optional `GOOGLE_MAPS_SERVER_KEY` secret, read at run time (`npm run maps:google-secret` sets it); without it, past a cap or on a failure, `skipped` says why (`NO_KEY`, `MONTH_CAP`, `PERSON_CAP`, `FAILED`), the times read Not known and the row names a cap. The emulator answers from straight-line distance instead.
+
+**Rules.** The trip update gains `isStayCriteriaUpdate()`, first in its chain: only `stayCriteria` and `lastEditedAt` change, the writer is not a viewer, the list holds at most 12, and each item either was already on the trip or passes `isStayCriterion` (only the criterion keys, all present; text 1 to 80 characters; the four kinds and two tiers; a known `factKey` or `null`; a whole `limit` from 0 or `null`; a `place` that passes `isComparePlace` or `null`), which keeps a write under the 1,000-expression limit. On `ideas/{ideaId}`, any member may change `stay.candidate.marks` alone, a map of at most 12; and `isValidStayCandidate` checks `location` with `isComparePlace`.
 
 #### Shared Album — a link, not stored photos
 
@@ -787,7 +797,7 @@ Defaults to driving as the common case, but genuine downtime between events (no 
 - **`ideas/` marked from a pencilled-in spot** (two narrow branches): a member who may change an event and either made it or may edit the plan may, in the same commit, set an idea's `convertedToEntityId` to that event when the commit turns the event from pencilled in to decided and the idea is not already on the plan (its mark empty or naming an event that no longer exists), and may clear the mark when the same commit turns that event back into a pencilled-in spot. Each touches only `convertedToEntityId`, and the event write in the same commit is checked by the event rules as before; every other idea write is unchanged. Proven against the base rules as Admin, Editor, Commenter, Viewer, another user and signed out.
 - **`comments/{commentId}`**: posting is covered by the general membership rule; approving/declining a proposal is a dedicated narrow rule restricted to `ADMIN`/`EDITOR` (or `ADMIN`-only post-trip-start for event-targeted proposals, per State Machine #2).
 - **`ideas/{ideaId}`**: reading open to any trip member, and creating open to any member (every role) **in any trip phase**, as themselves (`addedByUid`) with no votes but their own and no `convertedToEntityId`. Voting is narrow and never closes: a member can only add/remove *their own* uid from `voterUids`. `linkUrl` must be `null` or an `http(s)://` URL (it is rendered as an href), validated client-side by the shared `isValidHttpUrl` in `src/utils/urlUtils.ts`. Editing and deleting are open in any trip phase, but editing is the idea's poster only (an Admin can additionally delete anyone's idea): an edit may change only `ideaType`, `title`, `notes`, `linkUrl`, `ideaDetails`, `stay` and `lastEditedAt` (never votes, `addedByUid` or `convertedToEntityId`), and a delete of an already-converted idea leaves its event untouched. Setting `convertedToEntityId` is denied until the issue that adds it. Idea `suggestedDays` follow the "keep plans on their original dates" shift like other items, except that suggested days landing outside the new range are cleared — the idea itself is always kept, and with none left it just has no day preference. Without that option the days stay put, and the card hides any beyond the trip's length.
-- **`stayCriteria/{criterionId}`**: reading open to any member; write follows the same `EDITOR`/`ADMIN` rule as the departure checklist.
+- **`stayCriteria`** (a list on the trip): read with the trip; any member but a viewer writes it, and only it (section 8).
 - **Criterion #7 (visibility field as query filter)**: not applicable — Waypoint has no private/public-style field anywhere in this schema.
 - **Criterion #8**: confirmed satisfied by construction — see the Data Schema section's pending-requests writeup.
 
@@ -802,7 +812,7 @@ Defaults to driving as the common case, but genuine downtime between events (no 
 - **Multi-doc atomic mutations get their own actions**: `proposalActions.ts` (approve/decline), `membershipActions.ts` (approve/decline pending request, change role, remove member — all Admin-only, atomic per State Machine #13), `ideaActions.ts` (post an idea, toggle a vote, edit (poster only) and delete (poster or Admin); conversion to an event or stay joins it later).
 - **Snapshot listener tiering**: all Firestore listeners are started from `useWaypointSync.ts`, called once at the app root (`Waypoint.tsx`), mirroring Nine Lives' `useNineLivesSync.ts` — never from inside a leaf/tab component, so switching tabs or reopening the same trip never tears down and resubscribes a listener.
   - *User-level* (while signed in, not tied to any open trip): every trip the user belongs to, and "my pending trips" — `where('uid', '==', myUid)` against `apps/waypoint/pendingRequests`, rendered via `MyPendingTrips.tsx` with a follow-up fetch per result to resolve `tripId` to a trip title, and a Withdraw action that deletes the requester's own doc (`cancelJoinRequest` — see Client hooks pattern: the requester-facing cancel action is mandatory, not a later follow-up).
-  - *Eager* (on opening a trip): the trip doc, events, stays, checklist, ideas, stay criteria, a lightweight expenses listener (dues/totals are whole-trip visibility, not a per-item drill-down), the signed-in member's own personal expenses for the trip (`startPersonalExpensesListener`), a pending-proposal *count* for `ADMIN`/`EDITOR`, and — for an `ADMIN` — a `where('tripId', '==', tripId)` query against `apps/waypoint/pendingRequests`, gated the same way the Members tab UI is (Admin only).
+  - *Eager* (on opening a trip): the trip doc (its stay criteria included), events, stays, checklist, ideas, a lightweight expenses listener (dues/totals are whole-trip visibility, not a per-item drill-down), the signed-in member's own personal expenses for the trip (`startPersonalExpensesListener`), a pending-proposal *count* for `ADMIN`/`EDITOR`, and — for an `ADMIN` — a `where('tripId', '==', tripId)` query against `apps/waypoint/pendingRequests`, gated the same way the Members tab UI is (Admin only).
   - *Loading gate*: the trip page doesn't render until every trip-scoped slice (events, stays, rentals, ideas, checklist, expenses, suggestions, options, announcements) has delivered its first snapshot for that trip (`selectIsTripDataLoaded`) — otherwise each section flashes its empty state, and Overview briefly reads "done for today" and shows the album banner, before its data pops in.
   - *Lazy* (only while open): full comment/proposal threads per event.
   - This hook has more than one item to key off, so it's worth explicitly following the skill's Known Footguns: key an effect on a stable derived string (not the array reference itself), and resolve `loading` to `false` immediately when there are zero pending requests rather than waiting on a listener that will never fire.
@@ -835,7 +845,7 @@ Every `*Section.tsx` below owns its create/edit forms via DreamerUI's `Form`/`Fo
 
 - **Read Access**: full trip content (events, stays, checklist, expenses, comments) readable only by `members`. A join request is readable only by the person who sent it or an `ADMIN` of that trip.
 - **Admin Write Boundaries**: everything an `EDITOR` can do, plus updating/deleting an existing event once the trip has started, approving/declining pending requests (assigning the role at approval), changing an existing member's role, and removing a member.
-- **Editor Write Boundaries**: mark events, stays and rentals "no expense needed" (`noExpenseKeys` on the trip), and link or unlink shared checklist items to a plan (`linkedTo`, even on a live trip); create, update, and delete stays, checklist items, stay criteria, and expenses; create new events and stays before the trip starts (Admin-only once it has — `canCreateItem`). Once the trip has started, updating/deleting an *existing* event is Admin-only.
+- **Editor Write Boundaries**: mark events, stays and rentals "no expense needed" (`noExpenseKeys` on the trip), and link or unlink shared checklist items to a plan (`linkedTo`, even on a live trip); create, update, and delete stays, checklist items, and expenses (stay criteria are open to any member but a viewer, section 8); create new events and stays before the trip starts (Admin-only once it has — `canCreateItem`). Once the trip has started, updating/deleting an *existing* event is Admin-only.
 - **Commenter Write Boundaries**: view all trip data, toggle checklist items assigned to them, create/edit/delete/toggle their own private checklist items (`personalChecklist/{uid}`), update their own expense-paid status and early payment, post comments, submit edit proposals.
 - **Viewer Write Boundaries**: read trip data and toggle their own expense-paid status only.
 - **Social vs. planning actions**: live travel-status updates, and adding a Trip Idea and voting on one (any time), are open to every trip member regardless of role.
@@ -870,7 +880,9 @@ src/apps/waypoint/
 │   │   ├── IdeaDetailsOverlay.tsx (full idea, with Modify for the poster opening IdeaFormModal in edit mode and its guarded delete, and a guarded Delete for an Admin viewing someone else's idea: a drawer with a big centered vote on phones, a hover popover beside the idea's text, one at a time, with the compact vote on wider screens)
 │   │   ├── IdeaVoteButton.tsx
 │   │   ├── IdeaFormModal.tsx      (DreamerUI Form, create or edit: type + name up front; optional fields appear from a grid of add-chips, `AddFieldChips`)
-│   │   └── StayCriteriaPanel.tsx  (DreamerUI Form — Editor/Admin-managed must-have/nice-to-have list)
+│   │   ├── StayCriteriaRow.tsx    (Stays tab: "What matters · 6", opens StayCriteriaSheet)
+│   │   ├── StayCriteriaSheet.tsx  (the list, adding in words or as a limit, changing and removing with Undo)
+│   │   └── StayStandingSection.tsx (a stay's sheet: each criterion with Yes, No or Not known; marks a words-only one)
 │   ├── StaysSection.tsx
 │   │   ├── StayCard.tsx
 │   │   └── StayFormModal.tsx      (DreamerUI Form)
@@ -890,14 +902,13 @@ src/apps/waypoint/
 │   │   ├── expensesSlice.ts
 │   │   ├── commentsSlice.ts
 │   │   ├── ideasSlice.ts
-│   │   ├── stayCriteriaSlice.ts
 │   │   └── pendingRequestsSlice.ts
 │   ├── actions/
 │   │   ├── proposalActions.ts      (approve/decline — atomic multi-doc write)
 │   │   ├── membershipActions.ts    (approve/decline pending, change role, remove member — Admin-only, atomic)
 │   │   └── ideaActions.ts          (createIdea, updateIdea, deleteIdea, toggleIdeaVote; conversion → event/stay joins later)
 │   ├── listeners/
-│   │   ├── tripListeners.ts        (eager tier — trip, events, stays, checklist, stayCriteria,
+│   │   ├── tripListeners.ts        (eager tier — trip (with its stayCriteria), events, stays, checklist,
 │   │   │                             expenses, proposal counts)
 │   │   └── pendingRequestsListeners.ts (startMyPendingRequestsListener + startTripPendingRequestsListener —
 │   │                                     plain functions, called only from useWaypointSync.ts)

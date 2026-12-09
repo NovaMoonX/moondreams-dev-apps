@@ -1,9 +1,10 @@
 import { Badge } from '@moondreamsdev/dreamer-ui/components';
 import { join } from '@moondreamsdev/dreamer-ui/utils';
 import { CalendarDays } from 'lucide-react';
-import type { MouseEvent } from 'react';
+import { Fragment, type MouseEvent } from 'react';
 
 import { useLongPress } from '@/hooks/useLongPress';
+import type { CompareStanding } from '@/lib/compare/rank';
 import { useUserInfo } from '@/hooks/useUserInfo';
 import SelectCheck from '@apps/waypoint/components/SelectCheck';
 import IdeaDetailsOverlay, {
@@ -15,18 +16,25 @@ import {
   IDEA_TYPE_CHIP_CLASSES,
   IDEA_TYPE_LABELS,
 } from '@apps/waypoint/constants';
-import type { TripIdea, TripSpace } from '@apps/waypoint/types';
+import type { StayCriterion, TripIdea, TripSpace } from '@apps/waypoint/types';
 import {
   getIdeaTags,
   getIdeaTimingSummary,
 } from '@apps/waypoint/utils/ideaLabels';
 import WaypointMark from '@apps/waypoint/components/WaypointMark';
 import { toMark } from '@apps/waypoint/marks';
+import { getMemberFirstName } from '@apps/waypoint/utils/memberNames';
 import {
+  getFactsTypedBy,
   getListingSite,
   getStayNightsLabel,
+  getStayPrice,
   getStayPriceMeta,
 } from '@apps/waypoint/utils/stayCandidate';
+import {
+  getFactsLine,
+  getStandingLine,
+} from '@apps/waypoint/utils/stayCriteria';
 
 interface IdeaCardProps {
   trip: TripSpace;
@@ -34,6 +42,8 @@ interface IdeaCardProps {
   currentUserId: string;
   /** Where the idea landed once it is on the plan ("On the plan · Fri 7:30 PM"). */
   planLine?: string | null;
+  /** A stay idea's standing against what matters to the group, from the ranking that placed it. */
+  stayRank?: { standing: CompareStanding; criteria: StayCriterion[] };
   /** Present on an idea that can be picked with others; a press and hold starts the picking. */
   selection?: {
     isActive: boolean;
@@ -48,6 +58,7 @@ function IdeaCard({
   idea,
   currentUserId,
   planLine = null,
+  stayRank,
   selection,
 }: IdeaCardProps) {
   const press = useLongPress(() => selection?.onHold());
@@ -62,6 +73,30 @@ function IdeaCard({
       : [getStayNightsLabel(trip, stay), getListingSite(idea.linkUrl)]
           .filter(Boolean)
           .join(' · ');
+
+  const factsTyper = useUserInfo(
+    stay === null ? null : getFactsTypedBy(stay.candidate),
+  );
+  const priceMeta = stay === null ? null : getStayPriceMeta(trip, stay);
+  const standingLine =
+    stay === null || stayRank === undefined
+      ? priceMeta
+      : getStandingLine(
+          stayRank.standing,
+          stayRank.criteria,
+          getStayPrice(trip, stay) === null ? null : priceMeta,
+        );
+  const factsLine =
+    stay === null || stayRank === undefined
+      ? null
+      : getFactsLine(
+          trip,
+          stay,
+          stayRank.criteria,
+          factsTyper === null
+            ? null
+            : getMemberFirstName(factsTyper.displayName, 'Someone'),
+        );
 
   const isSelecting = selection?.isActive === true;
   const isPicked = selection?.isSelected === true;
@@ -134,8 +169,22 @@ function IdeaCard({
               {stay !== null && (
                 <>
                   <p className='mt-0.5 text-sm font-medium'>
-                    {getStayPriceMeta(trip, stay)}
+                    {(standingLine ?? '').split(' · ').map((part, index) => (
+                      <Fragment key={`${index}-${part}`}>
+                        {index > 0 && '\u00A0· '}
+                        <span
+                          className={
+                            part.length <= 24 ? 'whitespace-nowrap' : undefined
+                          }
+                        >
+                          {part}
+                        </span>
+                      </Fragment>
+                    ))}
                   </p>
+                  {factsLine !== null && (
+                    <p className='text-muted-foreground text-xs'>{factsLine}</p>
+                  )}
                   <p className='text-muted-foreground text-xs'>
                     {stayNightsLine}
                   </p>

@@ -14,6 +14,7 @@ import { getDayLabel } from '@/utils/dateRangeUtils';
 import { getErrorMessage } from '@/utils/errorUtils';
 import IdeaToEventModal from '@apps/waypoint/components/IdeaToEventModal';
 import IdeaFormModal, { type IdeaFormFields } from '@apps/waypoint/components/IdeaFormModal';
+import StayStandingSection from '@apps/waypoint/components/StayStandingSection';
 import StayIdeaForm from '@apps/waypoint/components/StayIdeaForm';
 import IdeaVoteButton from '@apps/waypoint/components/IdeaVoteButton';
 import {
@@ -155,6 +156,9 @@ function IdeaDetailsBody({
             </p>
           )}
         </div>
+      )}
+      {stay !== null && (
+        <StayStandingSection trip={trip} idea={idea} currentUserId={currentUserId} />
       )}
       {timingText && (
         <p className='flex items-center gap-2 text-sm font-medium'>
