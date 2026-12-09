@@ -407,6 +407,7 @@ const TIMELINE_EVENT_FIELDS = {
   archivedAt: 'notUseful',
   seenBy: 'notUseful',
   lastJoin: 'notUseful',
+  keepVotes: 'never',
   isPlaceholder: 'shared',
   historyBatchId: 'notUseful',
   historyBatchKind: 'notUseful',

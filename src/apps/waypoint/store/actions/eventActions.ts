@@ -74,7 +74,7 @@ interface CreateEventInput {
 
 export type EventFields = Omit<
   TimelineEvent,
-  'id' | 'tripId' | 'createdBy' | 'createdAt' | 'lastEditedAt' | 'lastJoin'
+  'id' | 'tripId' | 'createdBy' | 'createdAt' | 'lastEditedAt' | 'lastJoin' | 'keepVotes'
 >;
 
 interface UpdateEventInput {
@@ -104,6 +104,7 @@ const CONCURRENTLY_WRITTEN_EVENT_FIELDS = [
   'archivedAt',
   'changeHistory',
   'lastJoin',
+  'keepVotes',
 ];
 
 const ABSOLUTE_TRACKED_FIELDS = [
@@ -340,6 +341,7 @@ export const createEvent = createAsyncThunk<
       archivedAt: null,
       seenBy: { [uid]: now },
       lastJoin: null,
+      keepVotes: {},
       historyBatchId: null,
       historyBatchKind: null,
       historyRelatedId: null,
@@ -755,6 +757,7 @@ export function getMissingEventFields(event: TimelineEvent): Partial<TimelineEve
     archivedAt: null,
     seenBy: {},
     lastJoin: null,
+    keepVotes: null,
     isPlaceholder: null,
     placeholderArea: null,
     markEmoji: null,
@@ -1092,6 +1095,7 @@ async function commitOuting(state: RootState, input: MakeOutingInput): Promise<O
       reminderId,
       seenBy: { [uid]: now },
       lastJoin: null,
+      keepVotes: {},
       createdBy: uid,
       createdAt: now,
       lastEditedAt: now,
