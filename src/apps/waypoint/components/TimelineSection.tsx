@@ -1350,7 +1350,7 @@ export function TimelineSection({
                   {
                     key: 'outing',
                     label: 'Make an outing',
-                    shortLabel: 'Outing',
+                    shortLabel: 'Make outing',
                     icon: <Route className='h-4 w-4' />,
                     onClick: () => {
                       const picks = selectedEvents;
