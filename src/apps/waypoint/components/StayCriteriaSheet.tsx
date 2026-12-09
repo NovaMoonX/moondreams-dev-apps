@@ -659,11 +659,13 @@ function StayCriteriaSheet({
       }
     >
       <div className='space-y-4'>
-        <p className='text-muted-foreground text-sm'>
-          {canAdd
-            ? 'Stays that meet every must come first, then ones with a must not known yet, then ones that miss one.'
-            : 'You can answer Yes or No for a stay on its sheet.'}
-        </p>
+        {shown.kind === 'LIST' && (
+          <p className='text-muted-foreground text-sm'>
+            {canAdd
+              ? 'Stays that meet every must come first, then ones with a must not known yet, then ones that miss one.'
+              : 'You can answer Yes or No for a stay on its sheet.'}
+          </p>
+        )}
         {shown.kind === 'LIST' && renderList()}
         {shown.kind === 'LIMIT' && renderLimit()}
         {shown.kind === 'CRITERION' &&
