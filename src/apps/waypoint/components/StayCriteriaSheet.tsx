@@ -2,7 +2,7 @@ import { useState, type FormEvent, type ReactNode } from 'react';
 
 import { Button, Input } from '@moondreamsdev/dreamer-ui/components';
 import { useToast } from '@moondreamsdev/dreamer-ui/hooks';
-import { ChevronRight } from 'lucide-react';
+import { ChevronRight, SlidersHorizontal } from 'lucide-react';
 
 import BackLink from '@/components/BackLink';
 import DebugDetails from '@/components/DebugDetails';
@@ -228,6 +228,29 @@ function LimitFields({ draft, trip, onChange }: LimitFieldsProps) {
   );
 }
 
+const TIER_HINT =
+  'Must: stays that miss it drop to the bottom. Nice: helps break a tie.';
+
+interface TierFieldProps {
+  value: CompareTier | null;
+  onChange: (tier: CompareTier) => void;
+}
+
+function TierField({ value, onChange }: TierFieldProps) {
+  return (
+    <div className='space-y-2'>
+      <p className='text-sm font-medium'>How much does it matter?</p>
+      <PillGroup
+        label='How much does it matter'
+        options={TIER_OPTIONS}
+        value={value}
+        onChange={onChange}
+      />
+      <p className='text-muted-foreground text-xs'>{TIER_HINT}</p>
+    </div>
+  );
+}
+
 function AuthorName({ uid }: { uid: string }) {
   const info = useUserInfo(uid);
   return <>{getMemberFirstName(info?.displayName, 'Someone')}</>;
@@ -249,14 +272,14 @@ function CriterionRow({ criterion, isOpenable, onOpen }: CriterionRowProps) {
     </span>
   );
   if (!isOpenable) {
-    return <li className='flex h-14 items-center gap-3 px-1'>{text}</li>;
+    return <li className='flex h-14 items-center gap-3'>{text}</li>;
   }
   return (
     <li>
       <Button
         type='button'
         variant='tertiary'
-        className='h-14 w-full justify-start gap-3 !px-1 text-left font-normal'
+        className='h-14 w-full justify-start gap-3 !px-0 text-left font-normal'
         onClick={onOpen}
       >
         {text}
@@ -314,15 +337,6 @@ function StayCriteriaSheet({
     view.kind === 'CRITERION' && shownCriterion === null
       ? { kind: 'LIST' }
       : view;
-
-  const handleClose = () => {
-    setFailure(null);
-    setView({ kind: 'LIST' });
-    setDraft(emptyDraft(null));
-    setText('');
-    setTier(null);
-    onClose();
-  };
 
   const goList = () => {
     setFailure(null);
@@ -525,25 +539,43 @@ function StayCriteriaSheet({
               />
             )
           ) : (
-            <PillGroup
-              label='How much it matters'
-              options={TIER_OPTIONS}
-              value={null}
-              onChange={(chosen) => void addWord(chosen)}
-            />
+            <div className='space-y-2'>
+              <Button
+                type='button'
+                variant='secondary'
+                className='w-full'
+                disabled={isBusy}
+                onClick={() => void addWord('MUST')}
+              >
+                Add as a must
+              </Button>
+              <Button
+                type='button'
+                variant='tertiary'
+                className='w-full'
+                disabled={isBusy}
+                onClick={() => void addWord('NICE')}
+              >
+                Add as a nice-to-have
+              </Button>
+            </div>
           )}
           {text.trim() === '' && (
             <Button
               type='button'
               variant='tertiary'
-              className='h-10 w-full justify-between px-1 font-normal'
+              className='h-12 w-full justify-start gap-3 !px-0 text-left font-normal'
               onClick={() => openLimit(null)}
             >
-              <span className='text-muted-foreground text-sm'>
+              <SlidersHorizontal
+                className='text-muted-foreground h-4 w-4 shrink-0'
+                aria-hidden='true'
+              />
+              <span className='min-w-0 flex-1 text-sm'>
                 Add a limit: price, beds, time to a place
               </span>
               <ChevronRight
-                className='text-muted-foreground h-4 w-4'
+                className='text-muted-foreground h-4 w-4 shrink-0'
                 aria-hidden='true'
               />
             </Button>
@@ -567,23 +599,21 @@ function StayCriteriaSheet({
   const renderLimit = () => (
     <div className='space-y-4'>
       <BackLink onBack={goList} label='What matters' />
-      <PillGroup
-        label='What to limit'
-        options={LIMIT_OPTIONS}
-        value={draft.what}
-        onChange={(what) => setDraft({ ...draft, what })}
-      />
+      <div className='space-y-2'>
+        <p className='text-sm font-medium'>What to limit</p>
+        <PillGroup
+          label='What to limit'
+          options={LIMIT_OPTIONS}
+          value={draft.what}
+          onChange={(what) => setDraft({ ...draft, what })}
+        />
+      </div>
       <LimitFields
         draft={draft}
         trip={trip}
         onChange={(next) => setDraft({ ...draft, ...next })}
       />
-      <PillGroup
-        label='How much it matters'
-        options={TIER_OPTIONS}
-        value={tier}
-        onChange={setTier}
-      />
+      <TierField value={tier} onChange={setTier} />
       {errorLine}
       <ModalFooterActions
         note={limitReason}
@@ -620,7 +650,7 @@ function StayCriteriaSheet({
   return (
     <FormSheet
       isOpen={isOpen}
-      onClose={handleClose}
+      onClose={onClose}
       title='What matters to us'
       viewKey={
         shown.kind === 'CRITERION'
@@ -630,8 +660,9 @@ function StayCriteriaSheet({
     >
       <div className='space-y-4'>
         <p className='text-muted-foreground text-sm'>
-          Everyone can add. Stays are ranked by these, using each stay&rsquo;s
-          facts.
+          {canAdd
+            ? 'Stays that meet every must come first, then ones with a must not known yet, then ones that miss one.'
+            : 'You can answer Yes or No for a stay on its sheet.'}
         </p>
         {shown.kind === 'LIST' && renderList()}
         {shown.kind === 'LIMIT' && renderLimit()}
@@ -689,9 +720,7 @@ function CriterionView({
   return (
     <div className='space-y-4'>
       <BackLink onBack={onBack} label='What matters' />
-      <PillGroup
-        label='How much it matters'
-        options={TIER_OPTIONS}
+      <TierField
         value={criterion.tier}
         onChange={(tier) => {
           if (tier !== criterion.tier) void onChange({ tier });

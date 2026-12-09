@@ -130,40 +130,48 @@ export const isLimitKind = (kind: CompareTestKind) => kind !== 'YES_NO';
 const nameOf = (criteria: CompareCriterion[], id: string) =>
   criteria.find((criterion) => criterion.id === id)?.text ?? '';
 
-const getMustsPart = (
+const nameList = (names: string[]) => {
+  const more = names.length - 2;
+  return `${names.slice(0, 2).join(', ')}${more > 0 ? ` +${more}` : ''}`;
+};
+
+const getMustsParts = (
   standing: CompareStanding,
   criteria: CompareCriterion[],
 ) => {
-  const { mustTotal, mustMet, mustMissedIds } = standing;
-  if (mustTotal === 0) return null;
+  const { mustTotal, mustMet, mustMissedIds, mustUnknownIds } = standing;
+  if (mustTotal === 0) return [];
   if (mustMissedIds.length > 0) {
-    const named = mustMissedIds
-      .slice(0, 2)
-      .map((id) => nameOf(criteria, id))
-      .join(', ');
-    const more = mustMissedIds.length - 2;
-    return `Misses: ${named}${more > 0 ? ` +${more}` : ''}`;
+    return [
+      `Misses ${nameList(mustMissedIds.map((id) => nameOf(criteria, id)))}`,
+    ];
   }
   if (mustMet === mustTotal) {
-    return mustTotal === 1 ? 'Meets the must' : `Meets all ${mustTotal} musts`;
+    return [
+      mustTotal === 1 ? 'Meets the must' : `Meets all ${mustTotal} musts`,
+    ];
   }
-  return `Meets ${mustMet} of ${mustTotal} ${mustTotal === 1 ? 'must' : 'musts'}`;
+  return [
+    mustMet === 0
+      ? null
+      : `Meets ${mustMet} of ${mustTotal} ${mustTotal === 1 ? 'must' : 'musts'}`,
+    mustUnknownIds.length === 0
+      ? null
+      : `${nameList(mustUnknownIds.map((id) => nameOf(criteria, id)))} not known`,
+  ].filter((part): part is string => part !== null);
 };
 
-/** The parts of "Meets 2 of 3 musts · 2 of 4 nice · $58 a night each", for the caller to join. */
+/** The parts of "Meets 2 of 3 musts · Pool not known · 2 of 4 nice", for the caller to join. */
 export function getStandingLine(
   standing: CompareStanding,
   criteria: CompareCriterion[],
-  priceEachLabel: string | null,
 ) {
-  if (criteria.length === 0) return [priceEachLabel ?? 'No price yet'];
   return [
-    getMustsPart(standing, criteria),
-    standing.niceTotal === 0
-      ? null
-      : `${standing.niceMet} of ${standing.niceTotal} nice`,
-    priceEachLabel,
-  ].filter((part): part is string => part !== null);
+    ...getMustsParts(standing, criteria),
+    ...(standing.niceTotal === 0
+      ? []
+      : [`${standing.niceMet} of ${standing.niceTotal} nice`]),
+  ];
 }
 
 /** The note under a stay's standing: what is missing for a fair rank, or whose facts these are. */
@@ -173,17 +181,37 @@ export function getFactsLine(
   criteria: CompareCriterion[],
   typedByName: string | null,
 ) {
-  const missing = criteria.filter((criterion) =>
-    criterion.kind === 'TIME_TO'
-      ? stay.candidate.location === null
-      : criterion.kind !== 'YES_NO' &&
-        (criterion.factKey === null ||
-          readStayFact(trip, stay, criterion.factKey) === null),
-  ).length;
-  if (missing > 0) {
-    return missing === 1
-      ? '1 fact missing: add it to rank it fairly'
-      : `${missing} facts missing: add them to rank it fairly`;
+  const missingFacts = criteria.flatMap((criterion) => {
+    if (criterion.kind === 'YES_NO') return [];
+    if (criterion.kind === 'TIME_TO') {
+      return stay.candidate.location === null ? ['Area'] : [];
+    }
+    return criterion.factKey === null ||
+      readStayFact(trip, stay, criterion.factKey) === null
+      ? [
+          isCriterionFactKey(criterion.factKey)
+            ? CRITERION_FACT_LABELS[criterion.factKey]
+            : criterion.text,
+        ]
+      : [];
+  });
+  const unmarked = criteria.flatMap((criterion) =>
+    criterion.kind === 'YES_NO' &&
+    !['MET', 'NOT_MET'].includes(
+      stay.candidate.marks[criterion.id]?.state ?? '',
+    )
+      ? [criterion.text]
+      : [],
+  );
+  const names = [...missingFacts, ...unmarked];
+  if (names.length > 0) {
+    const verb =
+      unmarked.length === 0
+        ? 'missing'
+        : missingFacts.length === 0
+          ? 'not marked'
+          : 'not known';
+    return `${nameList(names)} ${verb}: add ${names.length === 1 ? 'it' : 'them'} to rank it fairly`;
   }
   const sources = Object.values(stay.candidate.facts).map(
     (fact) => fact.source,

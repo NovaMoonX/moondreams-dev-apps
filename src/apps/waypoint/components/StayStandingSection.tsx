@@ -6,6 +6,7 @@ import { Check, ChevronRight, CircleHelp, X } from 'lucide-react';
 
 import DebugDetails from '@/components/DebugDetails';
 import FormSheet from '@/components/FormSheet';
+import SectionDivider from '@/components/SectionDivider';
 import { PillGroup } from '@/components/PillGroup';
 import { useIsGateOpen } from '@/hooks/useFeatureGates';
 import { useUserInfo } from '@/hooks/useUserInfo';
@@ -29,7 +30,6 @@ import { getMemberFirstName } from '@apps/waypoint/utils/memberNames';
 import { getStayCurrency } from '@apps/waypoint/utils/stayCandidate';
 import {
   getCriterionValueText,
-  getStandingLine,
   readStayFact,
 } from '@apps/waypoint/utils/stayCriteria';
 
@@ -95,18 +95,24 @@ function MarkSheet({
   return (
     <FormSheet isOpen onClose={onClose} title={criterion.text}>
       <div className='space-y-4'>
+        <p className='text-muted-foreground text-sm'>
+          {criterion.tier === 'MUST' ? 'A must' : 'Nice to have'}
+        </p>
         {mark !== null && (
           <p className='text-muted-foreground text-sm'>
             Marked by {getMemberFirstName(marker?.displayName, 'Someone')} ·{' '}
             {formatDateShort(mark.source.at)}
           </p>
         )}
-        <PillGroup
-          label='Does this stay meet it'
-          options={MARK_OPTIONS}
-          value={current}
-          onChange={(choice) => void choose(choice)}
-        />
+        <div className='space-y-2'>
+          <p className='text-sm font-medium'>Does this stay have it?</p>
+          <PillGroup
+            label='Does this stay have it'
+            options={MARK_OPTIONS}
+            value={current}
+            onChange={(choice) => void choose(choice)}
+          />
+        </div>
         {failure && (
           <div className='space-y-2'>
             <p className='text-destructive text-sm' role='alert'>
@@ -145,12 +151,14 @@ interface StayStandingSectionProps {
   trip: TripSpace;
   idea: TripIdea;
   currentUserId: string;
+  onModify: (() => void) | null;
 }
 
 function StayStandingSection({
   trip,
   idea,
   currentUserId,
+  onModify,
 }: StayStandingSectionProps) {
   const [openId, setOpenId] = useState<string | null>(null);
   const isEasierPlanning = useIsGateOpen('waypoint', 'easier-planning');
@@ -193,27 +201,48 @@ function StayStandingSection({
         ? null
         : readStayFact(trip, stay, criterion.factKey);
 
+  const chevronSlot = <span className='h-4 w-4 shrink-0' aria-hidden='true' />;
+  const chevron = (
+    <ChevronRight
+      className='text-muted-foreground h-4 w-4 shrink-0'
+      aria-hidden='true'
+    />
+  );
+  const rowClass =
+    'h-14 w-full justify-between gap-3 !px-0 text-left font-normal';
+
   const renderRow = (criterion: CompareCriterion) => {
     const state = standing.marks[criterion.id] ?? null;
     if (criterion.kind !== 'YES_NO') {
       const value = getValue(criterion);
+      const words =
+        value === null
+          ? 'Not known'
+          : getCriterionValueText(criterion, value, currency);
+      if (value === null && onModify !== null) {
+        return (
+          <li key={criterion.id}>
+            <Button
+              type='button'
+              variant='tertiary'
+              className={rowClass}
+              onClick={onModify}
+            >
+              <span className='min-w-0 flex-1'>{criterion.text}</span>
+              <MarkView state={null} words={words} />
+              {chevron}
+            </Button>
+          </li>
+        );
+      }
       return (
         <li
           key={criterion.id}
           className='flex min-h-14 items-center justify-between gap-3'
         >
           <span className='min-w-0 flex-1'>{criterion.text}</span>
-          {value === null ? (
-            <span className='text-muted-foreground flex shrink-0 items-center gap-1.5 text-right text-sm'>
-              <CircleHelp className='h-4 w-4' aria-hidden='true' />
-              Not known · add it in Modify
-            </span>
-          ) : (
-            <MarkView
-              state={state}
-              words={getCriterionValueText(criterion, value, currency)}
-            />
-          )}
+          <MarkView state={value === null ? null : state} words={words} />
+          {chevronSlot}
         </li>
       );
     }
@@ -222,7 +251,7 @@ function StayStandingSection({
         <Button
           type='button'
           variant='tertiary'
-          className='h-14 w-full justify-between gap-3 !px-0 text-left font-normal'
+          className={rowClass}
           onClick={() => setOpenId(criterion.id)}
         >
           <span className='min-w-0 flex-1'>{criterion.text}</span>
@@ -232,24 +261,45 @@ function StayStandingSection({
               state === 'MET' ? 'Yes' : state === 'NOT_MET' ? 'No' : 'Not known'
             }
           />
-          <ChevronRight
-            className='text-muted-foreground h-4 w-4 shrink-0'
-            aria-hidden='true'
-          />
+          {chevron}
         </Button>
       </li>
     );
   };
+
+  const renderGroup = (label: string, group: CompareCriterion[]) =>
+    group.length > 0 && (
+      <div className='space-y-1'>
+        <SectionDivider label={label} />
+        <ul>{group.map(renderRow)}</ul>
+      </div>
+    );
+
+  const hasMissingFact =
+    onModify === null &&
+    criteria.some(
+      (criterion) =>
+        criterion.kind !== 'YES_NO' && getValue(criterion) === null,
+    );
 
   return (
     <section className='space-y-2'>
       <h3 className='text-lg leading-6 font-semibold'>
         Against what matters to us
       </h3>
-      <p className='text-muted-foreground text-sm'>
-        {getStandingLine(standing, criteria, null).join(' · ')}
-      </p>
-      <ul>{criteria.map(renderRow)}</ul>
+      {renderGroup(
+        'Must',
+        criteria.filter((criterion) => criterion.tier === 'MUST'),
+      )}
+      {renderGroup(
+        'Nice',
+        criteria.filter((criterion) => criterion.tier === 'NICE'),
+      )}
+      {hasMissingFact && (
+        <p className='text-muted-foreground text-sm'>
+          Add the missing facts in Modify.
+        </p>
+      )}
       {openCriterion !== undefined && (
         <MarkSheet
           trip={trip}

@@ -78,6 +78,7 @@ interface IdeaDetailsOverlayProps {
 type IdeaDetailsBodyProps = Pick<IdeaDetailsOverlayProps, 'trip' | 'idea' | 'currentUserId'> & {
   isDrawer: boolean;
   onEdit: (() => void) | null;
+  onModifyFacts: (() => void) | null;
   onDelete: (() => void) | null;
   onAddToItinerary: (() => void) | null;
   addLabel: string;
@@ -94,6 +95,7 @@ function IdeaDetailsBody({
   currentUserId,
   isDrawer,
   onEdit,
+  onModifyFacts,
   onDelete,
   onAddToItinerary,
   addLabel,
@@ -158,7 +160,12 @@ function IdeaDetailsBody({
         </div>
       )}
       {stay !== null && (
-        <StayStandingSection trip={trip} idea={idea} currentUserId={currentUserId} />
+        <StayStandingSection
+          trip={trip}
+          idea={idea}
+          currentUserId={currentUserId}
+          onModify={onModifyFacts}
+        />
       )}
       {timingText && (
         <p className='flex items-center gap-2 text-sm font-medium'>
@@ -428,6 +435,7 @@ function IdeaDetailsOverlay({ trip, idea, currentUserId, renderTrigger }: IdeaDe
               currentUserId={currentUserId}
               isDrawer
               onEdit={null}
+              onModifyFacts={startEditing}
               onDelete={null}
               onAddToItinerary={null}
               addLabel={addLabel}
@@ -460,6 +468,7 @@ function IdeaDetailsOverlay({ trip, idea, currentUserId, renderTrigger }: IdeaDe
               currentUserId={currentUserId}
               isDrawer={false}
               onEdit={startEditing}
+              onModifyFacts={startEditing}
               onDelete={startAdminDelete}
               onAddToItinerary={startConverting}
               addLabel={addLabel}

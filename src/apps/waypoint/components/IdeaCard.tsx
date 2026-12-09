@@ -28,7 +28,6 @@ import {
   getFactsTypedBy,
   getListingSite,
   getStayNightsLabel,
-  getStayPrice,
   getStayPriceMeta,
 } from '@apps/waypoint/utils/stayCandidate';
 import {
@@ -80,14 +79,8 @@ function IdeaCard({
   const priceMeta = stay === null ? null : getStayPriceMeta(trip, stay);
   const standingParts =
     stay === null || stayRank === undefined
-      ? priceMeta === null
-        ? []
-        : [priceMeta]
-      : getStandingLine(
-          stayRank.standing,
-          stayRank.criteria,
-          getStayPrice(trip, stay) === null ? null : priceMeta,
-        );
+      ? []
+      : getStandingLine(stayRank.standing, stayRank.criteria);
   const factsLine =
     stay === null || stayRank === undefined
       ? null
@@ -170,20 +163,25 @@ function IdeaCard({
               <p className='font-medium'>{idea.title}</p>
               {stay !== null && (
                 <>
-                  <p className='mt-0.5 text-sm font-medium'>
-                    {standingParts.map((part, index) => (
-                      <Fragment key={`${index}-${part}`}>
-                        {index > 0 && '\u00A0· '}
-                        <span
-                          className={
-                            part.length <= 24 ? 'whitespace-nowrap' : undefined
-                          }
-                        >
-                          {part}
-                        </span>
-                      </Fragment>
-                    ))}
-                  </p>
+                  {standingParts.length > 0 && (
+                    <p className='mt-0.5 text-sm font-medium'>
+                      {standingParts.map((part, index) => (
+                        <Fragment key={`${index}-${part}`}>
+                          {index > 0 && '\u00A0· '}
+                          <span
+                            className={
+                              part.length <= 24
+                                ? 'whitespace-nowrap'
+                                : undefined
+                            }
+                          >
+                            {part}
+                          </span>
+                        </Fragment>
+                      ))}
+                    </p>
+                  )}
+                  <p className='text-muted-foreground text-sm'>{priceMeta}</p>
                   {factsLine !== null && (
                     <p className='text-muted-foreground text-xs'>{factsLine}</p>
                   )}

@@ -1,7 +1,7 @@
 import { useState } from 'react';
 
 import { Button } from '@moondreamsdev/dreamer-ui/components';
-import { ChevronRight, Scale } from 'lucide-react';
+import { ChevronRight } from 'lucide-react';
 
 import DebugDetails from '@/components/DebugDetails';
 import { useNow } from '@/hooks/useNow';
@@ -29,6 +29,7 @@ function StayCriteriaRow({
   skipDetail,
 }: StayCriteriaRowProps) {
   const [isOpen, setIsOpen] = useState(false);
+  const [openCount, setOpenCount] = useState(0);
   const now = useNow(HOUR_MS);
   const criteria = trip.stayCriteria;
   const hasTimeCriteria = criteria.some(
@@ -40,20 +41,20 @@ function StayCriteriaRow({
       <Button
         type='button'
         variant='tertiary'
-        className='border-border bg-card h-16 w-full justify-start gap-3 rounded-xl border px-3 text-left font-normal'
-        onClick={() => setIsOpen(true)}
+        className='border-border bg-card h-12 w-full justify-start gap-3 rounded-xl border px-3 text-left font-normal'
+        onClick={() => {
+          setOpenCount((count) => count + 1);
+          setIsOpen(true);
+        }}
       >
-        <span className='bg-accent text-accent-foreground flex size-10 shrink-0 items-center justify-center rounded-lg'>
-          <Scale className='h-5 w-5' aria-hidden='true' />
-        </span>
         <span className='min-w-0 flex-1'>
-          <span className='flex min-w-0 font-medium'>
+          <span className='flex min-w-0 text-sm font-medium'>
             <span className='truncate'>What matters</span>
             {criteria.length > 0 && (
               <span className='shrink-0'>{`\u00A0· ${criteria.length}`}</span>
             )}
           </span>
-          <span className='text-muted-foreground block truncate text-sm'>
+          <span className='text-muted-foreground block truncate text-xs'>
             {getCriteriaRowMeta(criteria)}
           </span>
         </span>
@@ -62,11 +63,11 @@ function StayCriteriaRow({
           aria-hidden='true'
         />
       </Button>
-      <p className='text-muted-foreground text-xs'>
-        {criteria.length === 0
-          ? 'Add what matters to the group, and the stays line up against it.'
-          : "Ranked by what matters to us, using each stay's facts."}
-      </p>
+      {criteria.length === 0 && (
+        <p className='text-muted-foreground text-xs'>
+          Add what matters to the group, and the stays line up against it.
+        </p>
+      )}
       {hasTimeCriteria && skipped !== null && (
         <p className='text-muted-foreground text-xs'>
           {getTimePauseLine(skipped, now)}
@@ -76,6 +77,7 @@ function StayCriteriaRow({
         <DebugDetails message={skipDetail} />
       )}
       <StayCriteriaSheet
+        key={openCount}
         isOpen={isOpen}
         onClose={() => setIsOpen(false)}
         trip={trip}
