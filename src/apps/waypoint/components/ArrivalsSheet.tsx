@@ -127,29 +127,29 @@ function ArrivalsSheet({
               currentUserId,
               marker.travellerIds,
             );
-            const body = (
-              <>
-                <span
-                  className='bg-muted flex h-10 w-10 shrink-0 items-center justify-center rounded-lg'
-                  aria-hidden='true'
-                >
-                  <TravelMarkerIcon marker={marker} className='h-5 w-5' />
+            const icon = (
+              <span
+                className='bg-muted flex h-10 w-10 shrink-0 items-center justify-center rounded-lg'
+                aria-hidden='true'
+              >
+                <TravelMarkerIcon marker={marker} className='h-5 w-5' />
+              </span>
+            );
+            const words = (
+              <span className='min-w-0 flex-1'>
+                <span className='block truncate text-sm font-medium'>
+                  {formatTravellerNames(marker.travellerIds, nameOf)}
                 </span>
-                <span className='min-w-0 flex-1'>
-                  <span className='block truncate text-sm font-medium'>
-                    {formatTravellerNames(marker.travellerIds, nameOf)}
-                  </span>
-                  <span className='text-muted-foreground block truncate text-xs'>
-                    {getMeta(marker, info)}
-                  </span>
+                <span className='text-muted-foreground block truncate text-xs'>
+                  {getMeta(marker, info)}
                 </span>
-                {canOpen && (
-                  <ChevronRight
-                    className='text-muted-foreground h-4 w-4 shrink-0'
-                    aria-hidden='true'
-                  />
-                )}
-              </>
+              </span>
+            );
+            const chevron = canOpen && (
+              <ChevronRight
+                className='text-muted-foreground h-4 w-4 shrink-0'
+                aria-hidden='true'
+              />
             );
             return (
               <li key={marker.key}>
@@ -160,11 +160,14 @@ function ArrivalsSheet({
                     onClick={() => onOpenTravel?.(marker.travelInfoId)}
                     className='h-16 w-full justify-start gap-3 rounded-none px-3 text-left'
                   >
-                    {body}
+                    {icon}
+                    {words}
+                    {chevron}
                   </Button>
                 ) : (
                   <div className='flex h-16 w-full items-center gap-3 px-3'>
-                    {body}
+                    {icon}
+                    {words}
                   </div>
                 )}
               </li>

@@ -53,7 +53,6 @@ interface TravelInfoFlowProps {
   onClose: () => void;
   /** Edits just this journey's direction, keeping its travellers. */
   travelInfoId?: string | null;
-  /** Covers only this direction. */
   direction?: Dir;
 }
 

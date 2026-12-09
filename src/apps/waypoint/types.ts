@@ -753,9 +753,7 @@ export type TravelWay = 'FLYING' | 'DRIVING' | 'TRAIN_OR_BUS' | 'BOAT' | 'LIVES_
 export type TravelLegKind = 'FLIGHT' | 'DRIVE' | 'TRAIN' | 'BUS' | 'BOAT';
 
 export interface TravelEnd {
-  /** "PHX", "Sky Harbor", "Los Angeles". */
   label: string;
-  /** IATA for airports. */
   code: string | null;
   placeId: string | null;
   latitude: number | null;

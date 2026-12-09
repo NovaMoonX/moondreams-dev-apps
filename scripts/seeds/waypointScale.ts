@@ -610,7 +610,6 @@ export async function seedWaypointScaleTrip({ context, tripStart, alexUid, taylo
       lastEditedAt: joinedAt,
     });
   };
-  // Guests 0-4 land on day 0 (a day that folds to "N arriving"), 5-8 share one car; the rest spread over the trip.
   guests.slice(0, 5).forEach((guest, index) => scaleJourney(index, 'THERE', 'FLYING', [guest.uid], 'FLIGHT', { day: 0, time: `${pad(9 + index * 2)}:${pad(index * 10)}` }));
   scaleJourney(5, 'THERE', 'DRIVING', guests.slice(5, 9).map((guest) => guest.uid), 'DRIVE', { day: 0, time: '16:30' });
   guests.slice(9, 20).forEach((guest, index) => scaleJourney(6 + index, 'THERE', index % 3 === 0 ? 'DRIVING' : 'FLYING', [guest.uid], index % 3 === 0 ? 'DRIVE' : 'FLIGHT', { day: 1 + (index % 3), time: `${pad(8 + index)}:15` }));

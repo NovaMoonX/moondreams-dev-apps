@@ -25,11 +25,8 @@ export interface TravelMarker {
   way: TravelWay;
   travellerIds: string[];
   dayIndex: number;
-  /** `HH:mm`, or `null` when only the day is known. */
   time: string | null;
-  /** Where it lands or leaves from, shortest form first ("PHX"). */
   place: string | null;
-  /** "AS 612" for a flight. */
   flightLabel: string | null;
 }
 
