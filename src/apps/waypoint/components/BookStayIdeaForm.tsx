@@ -112,6 +112,7 @@ function BookStayIdeaForm({
     return (
       <StayFlow
         isOpen
+        submitLabel='Book it'
         trip={trip}
         prefill={getPrefill(trip, idea)}
         title={`Book ${idea.title}`}

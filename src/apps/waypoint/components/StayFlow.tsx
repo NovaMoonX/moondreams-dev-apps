@@ -19,6 +19,7 @@ import {
 } from 'lucide-react';
 
 import AppSelect from '@/components/AppSelect';
+import DebugDetails from '@/components/DebugDetails';
 import DeleteIconButton from '@/components/DeleteIconButton';
 import FormSheet from '@/components/FormSheet';
 import ModalFooterActions from '@/components/ModalFooterActions';
@@ -63,6 +64,7 @@ import type { DayRange } from '@apps/waypoint/utils/dayRange';
 import {
   buildStayTimeFields,
   getStayTime,
+  toTripDayTime,
 } from '@apps/waypoint/utils/tripTime';
 
 type StayValues = Omit<
@@ -184,6 +186,8 @@ const formatNights = (
   const format =
     getDayCount(trip.startDate, trip.endDate) <= 7 ? WEEKDAY : WEEKDAY_DATE;
   const count = checkOutDay - checkInDay;
+  if (count === 0)
+    return `${format.format(trip.startDate + checkInDay * DAY_MS)} · Same day`;
   const result = `${format.format(trip.startDate + checkInDay * DAY_MS)} to ${format.format(
     trip.startDate + checkOutDay * DAY_MS,
   )} · ${count} ${count === 1 ? 'night' : 'nights'}`;
@@ -240,7 +244,9 @@ function toDraft(
     };
   }
 
-  const checkInDay = prefill?.checkInDay ?? 0;
+  const todayIndex = toTripDayTime(trip, Date.now()).dayIndex;
+  const checkInDay =
+    prefill?.checkInDay ?? Math.min(Math.max(todayIndex, 0), lastDay - 1);
   const checkOutDay = prefill?.checkOutDay ?? lastDay;
   return {
     name: prefill?.name ?? '',
@@ -284,9 +290,9 @@ interface TimeFigureProps {
 }
 
 function TimeFigure({ label, time, presets, onChange }: TimeFigureProps) {
-  const [isOther, setIsOther] = useState(
-    () => !presets.some((preset) => preset.value === time),
-  );
+  const [isOtherPicked, setIsOtherPicked] = useState(false);
+  const isOther =
+    isOtherPicked || !presets.some((preset) => preset.value === time);
 
   return (
     <div className='space-y-2'>
@@ -300,7 +306,7 @@ function TimeFigure({ label, time, presets, onChange }: TimeFigureProps) {
         options={[...presets, { value: OTHER, label: 'Other…' }]}
         value={isOther ? OTHER : time}
         onChange={(value) => {
-          setIsOther(value === OTHER);
+          setIsOtherPicked(value === OTHER);
           if (value !== OTHER) onChange(value);
         }}
       />
@@ -351,7 +357,6 @@ function DayTimeField({ trip, label, point, onChange }: DayTimeFieldProps) {
   );
 }
 
-/** Adds or changes a stay one question at a time: what kind, where, which nights, the times, and whether it is booked. */
 function StayFlow({
   isOpen,
   trip,
@@ -368,8 +373,11 @@ function StayFlow({
   onClose,
 }: StayFlowProps) {
   const [draft, setDraft] = useState(() => toDraft(trip, stay, prefill));
+  const [savedRange] = useState(draft.range);
   const [isTouched, setIsTouched] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<{ message: string; raw: string } | null>(
+    null,
+  );
   const [extras, setExtras] = useState<ExtraKey[]>(() => {
     const start = toDraft(trip, stay, prefill);
     return [
@@ -419,18 +427,21 @@ function StayFlow({
     }));
   };
 
+  const isSavedRange =
+    stay !== undefined &&
+    draft.range.startKey === savedRange.startKey &&
+    draft.range.endKey === savedRange.endKey;
   const isNightsInReach =
     nights !== null &&
-    nights.checkInDay >= -MAX_DAYS_OUTSIDE_TRIP &&
-    nights.checkOutDay <= dayCount - 1 + MAX_DAYS_OUTSIDE_TRIP;
+    (isSavedRange ||
+      (nights.checkInDay >= -MAX_DAYS_OUTSIDE_TRIP &&
+        nights.checkOutDay <= dayCount - 1 + MAX_DAYS_OUTSIDE_TRIP));
   const nightsBlocker =
     nights === null
       ? 'Tap the day you arrive, then the day you leave.'
-      : nights.checkOutDay <= nights.checkInDay
-        ? 'Tap the day you leave, a day or more after you arrive.'
-        : !isNightsInReach
-          ? `Pick nights within ${MAX_DAYS_OUTSIDE_TRIP} days of the trip.`
-          : null;
+      : !isNightsInReach
+        ? `Pick nights within ${MAX_DAYS_OUTSIDE_TRIP} days of the trip.`
+        : null;
   const kind = KINDS.find((option) => option.value === draft.stayType) ?? null;
 
   const isBookedKnown = stay === undefined && prefill?.isBooked === true;
@@ -465,12 +476,13 @@ function StayFlow({
       blocker: 'Add its name and address.',
       isPreAnswered:
         stay === undefined &&
-        Boolean(prefill?.name.trim() && prefill.address.trim()),
+        Boolean(prefill?.name.trim()) &&
+        /[\d,]/.test(prefill?.address ?? ''),
       render: () => (
         <div className='space-y-4'>
           <PlaceAutocompleteInput
             label='Name'
-            placeholder='Shibuya Sky Hotel'
+            placeholder='Hotel or place name'
             value={draft.name}
             onChange={(name) => update({ name, ...UNLINKED_PLACE })}
             bias={placeBias}
@@ -518,8 +530,6 @@ function StayFlow({
             if (range.startKey === '')
               return 'Tap the day you arrive, then the day you leave';
             if (picked === null) return 'Now tap the day you leave';
-            if (picked.checkOutDay <= picked.checkInDay)
-              return 'Now tap the day you leave, a day or more later';
             return formatNights(trip, picked.checkInDay, picked.checkOutDay);
           }}
         />
@@ -699,7 +709,7 @@ function StayFlow({
     },
     {
       key: 'planned',
-      label: 'Planned arrival',
+      label: 'Arrival plan',
       value: `${formatPoint(trip, planned.arrival)} to ${formatPoint(trip, planned.departure)}`,
       isEmpty: !isPlannedApart(draft, nights),
       render: () => (
@@ -770,7 +780,7 @@ function StayFlow({
       : []),
     {
       key: 'planned',
-      label: 'Planned arrival',
+      label: 'Arrival plan',
       icon: <Clock className='h-4 w-4' />,
     },
     { key: 'link', label: 'Link', icon: <Link2 className='h-4 w-4' /> },
@@ -817,7 +827,13 @@ function StayFlow({
       });
       setError(null);
     } catch (submitError) {
-      setError(getErrorMessage(submitError, 'Unable to save this stay.'));
+      setError({
+        message: getErrorMessage(submitError, 'Unable to save this stay.'),
+        raw:
+          submitError instanceof Error
+            ? submitError.message
+            : String(submitError),
+      });
     }
   };
 
@@ -875,9 +891,12 @@ function StayFlow({
         <ModalFooterActions
           top={
             error !== null && (
-              <p className='text-destructive mb-2 text-sm' role='alert'>
-                {error}
-              </p>
+              <div className='mb-2 space-y-1'>
+                <p className='text-destructive text-sm' role='alert'>
+                  {error.message}
+                </p>
+                <DebugDetails message={error.raw} />
+              </div>
             )
           }
           note={note}

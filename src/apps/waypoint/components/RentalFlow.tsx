@@ -4,6 +4,7 @@ import { Button, Input, Label } from '@moondreamsdev/dreamer-ui/components';
 import { Car, ChevronLeft, Globe, Link2, MapPin } from 'lucide-react';
 
 import AppSelect from '@/components/AppSelect';
+import DebugDetails from '@/components/DebugDetails';
 import DeleteIconButton from '@/components/DeleteIconButton';
 import FormSheet from '@/components/FormSheet';
 import ModalFooterActions from '@/components/ModalFooterActions';
@@ -39,6 +40,7 @@ import { MAX_DAYS_OUTSIDE_TRIP } from '@apps/waypoint/constants';
 import type { RentalFormFields } from '@apps/waypoint/store/actions/rentalActions';
 import type { Rental, TripSpace } from '@apps/waypoint/types';
 import { rentalToFields } from '@apps/waypoint/utils/bookingImport';
+import { toTripDayTime } from '@apps/waypoint/utils/tripTime';
 
 type ExtraKey = 'vehicle' | 'timezone' | 'link';
 
@@ -117,7 +119,12 @@ function toDraft(trip: TripSpace, rental?: Rental): RentalDraft {
       place: rental?.returnPlace ?? null,
     },
     pickupAt: {
-      day: rental?.pickupDayIndex ?? 0,
+      day:
+        rental?.pickupDayIndex ??
+        Math.min(
+          Math.max(toTripDayTime(trip, Date.now()).dayIndex, 0),
+          lastDay,
+        ),
       time: rental?.pickupTime ?? '10:00',
     },
     returnAt: {
@@ -146,15 +153,13 @@ interface DayTimePickProps {
   onChange: (point: DayTime) => void;
 }
 
-/** A day as weekday pills across the trip, "Another day…" for the rest, and the time under them. */
 function DayTimePick({ trip, label, point, onChange }: DayTimePickProps) {
   const dayCount = getDayCount(trip.startDate, trip.endDate);
   const tripDays = Array.from({ length: dayCount }, (_, index) => index);
   const pillDays =
     dayCount > MAX_DAY_PILLS + 1 ? tripDays.slice(0, MAX_DAY_PILLS) : tripDays;
-  const [isOtherDay, setIsOtherDay] = useState(
-    () => !pillDays.includes(point.day),
-  );
+  const [isOtherPicked, setIsOtherPicked] = useState(false);
+  const isOtherDay = isOtherPicked || !pillDays.includes(point.day);
 
   return (
     <div className='space-y-2'>
@@ -179,7 +184,7 @@ function DayTimePick({ trip, label, point, onChange }: DayTimePickProps) {
           ]}
           value={isOtherDay ? OTHER_DAY : String(point.day)}
           onChange={(value) => {
-            setIsOtherDay(value === OTHER_DAY);
+            setIsOtherPicked(value === OTHER_DAY);
             if (value !== OTHER_DAY) onChange({ ...point, day: Number(value) });
           }}
         />
@@ -208,7 +213,6 @@ function DayTimePick({ trip, label, point, onChange }: DayTimePickProps) {
   );
 }
 
-/** Adds or changes a car rental one question at a time: who it's with, when, and whether it is booked. */
 function RentalFlow({
   isOpen,
   trip,
@@ -222,7 +226,9 @@ function RentalFlow({
 }: RentalFlowProps) {
   const [draft, setDraft] = useState(() => toDraft(trip, rental));
   const [isTouched, setIsTouched] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<{ message: string; raw: string } | null>(
+    null,
+  );
   const [extras, setExtras] = useState<ExtraKey[]>(() => [
     ...(rental?.vehicle ? (['vehicle'] as const) : []),
     ...(rental?.timezone ? (['timezone'] as const) : []),
@@ -340,11 +346,12 @@ function RentalFlow({
       id: 'when',
       title: 'When?',
       summaryLabel: 'When',
-      summaryValue: `${formatPoint(trip, draft.pickupAt)} to ${formatPoint(trip, draft.returnAt)}`,
-      summaryDetail:
+      summaryValue: `Pick up ${formatPoint(trip, draft.pickupAt)}`,
+      summaryDetail: `Return ${formatPoint(trip, draft.returnAt)}${
         draft.isReturnElsewhere && draft.returnLocation.address
-          ? `Back at ${draft.returnLocation.address}`
-          : undefined,
+          ? ` at ${draft.returnLocation.address}`
+          : ''
+      }`,
       isAnswered: whenBlocker === null,
       blocker: whenBlocker,
       render: () => (
@@ -606,7 +613,13 @@ function RentalFlow({
       });
       setError(null);
     } catch (submitError) {
-      setError(getErrorMessage(submitError, 'Unable to save this rental.'));
+      setError({
+        message: getErrorMessage(submitError, 'Unable to save this rental.'),
+        raw:
+          submitError instanceof Error
+            ? submitError.message
+            : String(submitError),
+      });
     }
   };
 
@@ -659,9 +672,12 @@ function RentalFlow({
         <ModalFooterActions
           top={
             error !== null && (
-              <p className='text-destructive mb-2 text-sm' role='alert'>
-                {error}
-              </p>
+              <div className='mb-2 space-y-1'>
+                <p className='text-destructive text-sm' role='alert'>
+                  {error.message}
+                </p>
+                <DebugDetails message={error.raw} />
+              </div>
             )
           }
           note={questions.blocker}

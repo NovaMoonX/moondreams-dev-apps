@@ -1172,6 +1172,8 @@ An event's other choices are `apps/waypoint/trips/{tripId}/eventOptions/{id}` (`
 - **Extras.** Time zone, planned arrival and departure, link and note (Car, Time zone and Link on a rental) are `AddFieldChips` / `OptionalDetailRows` shown once the last question is answered. A value is saved only while its extra is on: planned times default to check-in and check-out, the link and time zone to empty. The time zone chip is offered only when a stay's check-in zone or an event's zone already differs from the trip's (`hasOtherZones`).
 - **Edit.** An existing stay or rental opens with `startFolded`, every answer a row; a tapped row reopens its question in its own sheet.
 - **From an idea.** `BookStayIdeaForm` passes `StayPrefill` with `hasNights` (kind, place and nights pre-answered) and `isBooked` (the last question becomes "Confirmation code?", optional), and the "Add the price to Expenses" row as the flow's `review`; the booking still goes through `bookStayIdea`.
+- **Defaults and checks.** A new stay's check-in and a new rental's pick-up start on today (`toTripDayTime`) once the trip has begun, clamped to the trip. A stay may be one night or a same-day room (check-out on the check-in day); nights must sit within `MAX_DAYS_OUTSIDE_TRIP` of the trip, except a stay's own stored nights, which an edit keeps as they were. An idea's address counts as answered only when it has a digit or a comma.
+- **Failures.** A failed save shows its message above the footer with `DebugDetails` for the raw error and keeps the flow open.
 - **Shared.** `TripRangeCalendar` takes an optional `getLine` for the line under the calendar.
 
 ## Scale and speed
