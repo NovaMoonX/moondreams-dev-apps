@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState, type ReactNode } from 'react';
+import { useMemo, useRef, useState } from 'react';
 
 import { Button, Input } from '@moondreamsdev/dreamer-ui/components';
 import { useToast } from '@moondreamsdev/dreamer-ui/hooks';
@@ -7,13 +7,16 @@ import { useQueries } from '@tanstack/react-query';
 import { Lightbulb, X } from 'lucide-react';
 
 import AppCheckbox from '@/components/AppCheckbox';
+import DebugDetails from '@/components/DebugDetails';
 import DictationField from '@/components/DictationField';
-import Drawer from '@/components/Drawer';
+import FormSheet from '@/components/FormSheet';
 import LinkPreviewCard from '@/components/LinkPreviewCard';
 import MicrophoneAccess from '@/components/MicrophoneAccess';
+import ModalFooterActions from '@/components/ModalFooterActions';
 import { appendDictated, useDictation } from '@/hooks/useDictation';
 import { DEBOUNCE_MS, useDebouncedValue } from '@/hooks/useDebounce';
 import { useGrowingTextarea } from '@/hooks/useGrowingTextarea';
+import { useIsShortScreen } from '@/hooks/useIsShortScreen';
 import { useLinkPreview } from '@/hooks/useLinkPreview';
 import { buildNameHints } from '@/lib/speech/nameHints';
 import type { VoiceIdentity } from '@/lib/speech/voice/types';
@@ -28,6 +31,7 @@ import {
   deleteIdea,
 } from '@apps/waypoint/store/actions/ideaActions';
 import { selectSortedIdeas } from '@apps/waypoint/store/selectors';
+import { TIME_BLOCK_LABELS } from '@apps/waypoint/constants';
 import type { IdeaType, TripIdea, TripSpace } from '@apps/waypoint/types';
 import {
   IDEA_DROP_LIMIT,
@@ -39,6 +43,8 @@ import {
 } from '@apps/waypoint/utils/quickAddReader';
 
 const FIELD_MAX_LINES = 8;
+const SHORT_FIELD_MAX_LINES = 4;
+const SHORT_SCREEN_MAX_HEIGHT = 640;
 const MAX_TEXT_LENGTH = 2000;
 const PAGE_TIMEOUT_MS = 6000;
 const PREVIEW_LIMIT = 10;
@@ -66,7 +72,8 @@ const DICTATION_COPY = {
 };
 const FIELD_CLASS =
   'border-border bg-background h-12 w-full min-w-0 justify-start gap-2 border px-4 text-left text-sm font-normal';
-const STAY_NOTE = 'Stays to compare come soon';
+const PILL_CLASS =
+  "text-muted-foreground bg-background border-border relative inline-flex h-5 min-h-0 items-center rounded-full border px-2 py-0 text-xs font-normal before:absolute before:-inset-y-2.5 before:-inset-x-1 before:content-['']";
 
 const ideaPageQuery = (url: string) =>
   pageContentQueryOptions(
@@ -85,6 +92,26 @@ const getPlaceholder = (ideaType: IdeaType | null) => {
   return 'Drop an idea: a name, a link, or a few lines';
 };
 
+const getTriggerText = (ideaType: IdeaType | null) => {
+  if (ideaType === 'RESTAURANT') return 'Drop a place to eat';
+  if (ideaType === 'ACTIVITY') return 'Drop something to do';
+  return 'Drop an idea or a link';
+};
+
+const getWhen = (draft: IdeaDraft, dayCount: number) => {
+  const days = draft.suggestedDays.filter((day) => day >= 0 && day < dayCount);
+  return [
+    days.length === 0 ? null : `Day ${days.map((day) => day + 1).join(', ')}`,
+    draft.suggestedTimeBlocks.length === 0
+      ? null
+      : draft.suggestedTimeBlocks
+          .map((block) => TIME_BLOCK_LABELS[block])
+          .join(' / '),
+  ]
+    .filter(Boolean)
+    .join(' · ');
+};
+
 interface IdeaDropFieldProps {
   trip: TripSpace;
   currentUserId: string;
@@ -96,6 +123,7 @@ interface IdeaDropFieldProps {
 interface Override {
   isChecked?: boolean;
   title?: string;
+  ideaType?: IdeaType;
 }
 
 interface IdeaView {
@@ -104,7 +132,6 @@ interface IdeaView {
   ideaType: IdeaType;
   isDuplicate: boolean;
   isChecked: boolean;
-  isLocked: boolean;
 }
 
 function LinkRow({ link, isEnabled }: { link: string; isEnabled: boolean }) {
@@ -132,7 +159,13 @@ function IdeaDropField({
   const [isSaving, setIsSaving] = useState(false);
   const isSavingRef = useRef(false);
   const [error, setError] = useState<string | null>(null);
-  useGrowingTextarea(fieldRef, text, FIELD_MAX_LINES);
+  const [rawError, setRawError] = useState<string | null>(null);
+  const isShort = useIsShortScreen(SHORT_SCREEN_MAX_HEIGHT);
+  useGrowingTextarea(
+    fieldRef,
+    text,
+    isShort ? SHORT_FIELD_MAX_LINES : FIELD_MAX_LINES,
+  );
   const settledText = useDebouncedValue(text, DEBOUNCE_MS.linkDetection);
   const lang = useMemo(() => navigator.language || 'en-US', []);
   const dictation = useDictation({
@@ -162,7 +195,12 @@ function IdeaDropField({
     }),
     [trip.startDate, trip.endDate, ideas, isSeparate],
   );
-  const drafts = useMemo(() => readIdeaDrop(text, context), [text, context]);
+  const allDrafts = useMemo(() => readIdeaDrop(text, context), [text, context]);
+  const drafts = useMemo(
+    () => allDrafts.filter((draft) => !draft.isStay),
+    [allDrafts],
+  );
+  const stayCount = allDrafts.length - drafts.length;
   const settledLinks = useMemo(
     () =>
       Array.from(
@@ -202,20 +240,19 @@ function IdeaDropField({
       title,
       ideas.map((idea) => idea.title),
     );
-    const isLocked = draft.isStay;
     return {
       draft,
       title,
       ideaType:
-        draft.ideaType === 'RESTAURANT' ||
+        override?.ideaType ??
+        (draft.ideaType === 'RESTAURANT' ||
         (draft.title === '' &&
           previewTitle !== null &&
           readsAsFood(previewTitle))
           ? 'RESTAURANT'
-          : 'ACTIVITY',
+          : 'ACTIVITY'),
       isDuplicate,
-      isLocked,
-      isChecked: !isLocked && (override?.isChecked ?? !isDuplicate),
+      isChecked: override?.isChecked ?? !isDuplicate,
     };
   });
   const picked = views.filter((view) => view.isChecked);
@@ -239,6 +276,7 @@ function IdeaDropField({
     setOverrides({});
     setIsSeparate(false);
     setError(null);
+    setRawError(null);
   };
 
   const close = () => {
@@ -283,6 +321,7 @@ function IdeaDropField({
     isSavingRef.current = true;
     setIsSaving(true);
     setError(null);
+    setRawError(null);
     const results = await Promise.allSettled(
       picked.map((view) => {
         const shared = {
@@ -323,6 +362,11 @@ function IdeaDropField({
     }
     if (failure) {
       const reason = getErrorMessage(failure.reason, 'Please try again.');
+      setRawError(
+        failure.reason instanceof Error
+          ? `${failure.reason.name}: ${failure.reason.message}`
+          : String(failure.reason),
+      );
       setError(
         created.length === 0
           ? `Couldn't add that. ${reason}`
@@ -349,23 +393,21 @@ function IdeaDropField({
   if (!canAdd) return null;
 
   const hasNote = views.length === 1 && views[0].draft.hasNote;
+  const dayCount = getDayCount(trip.startDate, trip.endDate);
   const footer = (
-    <Button
-      type='button'
-      className='w-full'
-      disabled={!canAddPicked}
-      loading={isSaving}
-      onClick={() => void handleAdd()}
-    >
-      {picked.length === 1 ? 'Add 1 idea' : `Add ${picked.length} ideas`}
-    </Button>
+    <ModalFooterActions
+      rightActions={
+        <Button
+          type='button'
+          disabled={!canAddPicked}
+          loading={isSaving}
+          onClick={() => void handleAdd()}
+        >
+          {picked.length === 1 ? 'Add 1 idea' : `Add ${picked.length} ideas`}
+        </Button>
+      }
+    />
   );
-
-  const renderMeta = (view: IdeaView): ReactNode => {
-    if (view.isLocked) return STAY_NOTE;
-    if (view.isDuplicate) return 'Already in Ideas';
-    return null;
-  };
 
   return (
     <>
@@ -382,22 +424,24 @@ function IdeaDropField({
       >
         <Lightbulb className='h-4 w-4 shrink-0' aria-hidden='true' />
         <span className='truncate'>
-          {text.trim() === '' ? getPlaceholder(ideaType) : text}
+          {text.trim() === '' ? getTriggerText(ideaType) : text}
         </span>
       </Button>
-      <Drawer
-        isOpen={isOpen}
-        onClose={close}
-        title='Drop ideas'
-        showCloseButton
-        footer={footer}
-      >
-        <div className='space-y-3 pb-2 [&_textarea]:min-h-[5.5rem]'>
+      <FormSheet isOpen={isOpen} onClose={close} title='Drop ideas'>
+        <div
+          className={join(
+            'space-y-3',
+            isShort
+              ? '[&_textarea]:min-h-[3.75rem]'
+              : '[&_textarea]:min-h-[5.5rem]',
+          )}
+        >
           <DictationField
             dictation={dictation}
             value={text}
             onChange={(value) => {
               setError(null);
+              setRawError(null);
               setText(value);
             }}
             onSend={() => void handleAdd()}
@@ -419,7 +463,7 @@ function IdeaDropField({
             <MicrophoneAccess onAllowed={dictation.clearNeedsMicrophone} />
           )}
           <div className='flex items-start justify-between gap-2'>
-            <p className='text-muted-foreground text-xs'>
+            <p className='text-muted-foreground text-xs text-balance'>
               Read on your device, no AI: names, links, or a few lines
             </p>
             {text !== '' && (
@@ -437,9 +481,12 @@ function IdeaDropField({
             )}
           </div>
           {error !== null && (
-            <p role='alert' className='text-destructive text-sm'>
-              {error}
-            </p>
+            <div className='space-y-1'>
+              <p role='alert' className='text-destructive text-sm'>
+                {error}
+              </p>
+              {rawError !== null && <DebugDetails message={rawError} />}
+            </div>
           )}
           {hasNote && (
             <div className='flex flex-wrap items-center gap-2'>
@@ -465,16 +512,19 @@ function IdeaDropField({
             <ul className='space-y-2' aria-label='What will be added'>
               {views.map((view, index) => {
                 const { draft } = view;
-                const meta = renderMeta(view);
+                const host = draft.link ? getHost(draft.link) : null;
+                const meta = [
+                  getWhen(draft, dayCount),
+                  view.title === '' ? null : host,
+                  view.isDuplicate ? 'Already in Ideas' : null,
+                ]
+                  .filter(Boolean)
+                  .join(' · ');
                 return (
                   <li
                     key={index}
-                    className={join(
-                      'bg-muted/40 space-y-2 rounded-lg px-3 py-2',
-                      !view.isLocked && 'cursor-pointer',
-                    )}
+                    className='bg-muted/40 cursor-pointer space-y-2 rounded-lg px-3 py-2'
                     onClick={() =>
-                      !view.isLocked &&
                       setOverride(draft.key, { isChecked: !view.isChecked })
                     }
                   >
@@ -483,7 +533,6 @@ function IdeaDropField({
                         <AppCheckbox
                           className="relative mt-0.5 before:absolute before:-inset-2.5 before:content-['']"
                           checked={view.isChecked}
-                          disabled={view.isLocked}
                           aria-label={`Add ${view.title || 'this idea'}`}
                           onCheckedChange={(checked) =>
                             setOverride(draft.key, { isChecked: checked })
@@ -492,20 +541,29 @@ function IdeaDropField({
                       </span>
                       <div className='min-w-0 flex-1 space-y-0.5'>
                         <p className='text-sm font-medium break-words'>
-                          {view.title ||
-                            (draft.link ? getHost(draft.link) : '')}
+                          {view.title || host || ''}
                         </p>
-                        <p className='text-muted-foreground text-xs break-words'>
-                          {[
-                            view.isLocked
-                              ? 'A stay'
-                              : GROUP_LABELS[view.ideaType],
-                            draft.link ? getHost(draft.link) : null,
-                            meta,
-                          ]
-                            .filter(Boolean)
-                            .join(' · ')}
-                        </p>
+                        <div className='text-muted-foreground flex flex-wrap items-center gap-x-2 gap-y-1 text-xs break-words'>
+                          <Button
+                            type='button'
+                            variant='base'
+                            size='sm'
+                            className={PILL_CLASS}
+                            aria-label={`Change group, now ${GROUP_LABELS[view.ideaType]}`}
+                            onClick={(event) => {
+                              event.stopPropagation();
+                              setOverride(draft.key, {
+                                ideaType:
+                                  view.ideaType === 'RESTAURANT'
+                                    ? 'ACTIVITY'
+                                    : 'RESTAURANT',
+                              });
+                            }}
+                          >
+                            {GROUP_LABELS[view.ideaType]}
+                          </Button>
+                          {meta !== '' && <span>{meta}</span>}
+                        </div>
                         {draft.notes !== null && (
                           <p className='text-muted-foreground line-clamp-2 text-xs break-words'>
                             {draft.notes}
@@ -522,7 +580,7 @@ function IdeaDropField({
                         }
                       />
                     )}
-                    {!view.isLocked && view.title === '' && (
+                    {view.title === '' && (
                       <div onClick={(event) => event.stopPropagation()}>
                         <Input
                           aria-label="What's it called?"
@@ -542,8 +600,17 @@ function IdeaDropField({
               })}
             </ul>
           )}
+          {stayCount > 0 && (
+            <p className='text-muted-foreground text-xs'>
+              {stayCount === 1
+                ? '1 stay link left out'
+                : `${stayCount} stay links left out`}
+              : stays to compare come soon
+            </p>
+          )}
+          {footer}
         </div>
-      </Drawer>
+      </FormSheet>
     </>
   );
 }

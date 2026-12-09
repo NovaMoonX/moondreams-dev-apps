@@ -481,7 +481,8 @@ const LISTING_HOST_RE =
   /^https?:\/\/(?:[\w-]+\.)*(?:airbnb|vrbo|booking|hotels|expedia)\.[a-z.]+(?:[/?#]|$)/i;
 const FOOD_RE =
   /\b(dinner|lunch|brunch|breakfast|tacos?|taqueria|pizza|pizzeria|caf[eé]|coffee|pub|restaurant|bakery|sushi|bbq|barbecue|ramen|burgers?|wine|beer|brewery|cocktails?|bistro|diner|deli|grill|steakhouse|noodles?|donuts?|bagels?|ice cream)\b/i;
-const MEAL_EDGE_RE = /^(?:breakfast|brunch|lunch|dinner)\s+|\s+(?:breakfast|brunch|lunch|dinner)$/i;
+const MEAL_EDGE_RE =
+  /^(?:breakfast|brunch|lunch|dinner)\s+|\s+(?:breakfast|brunch|lunch|dinner)$/i;
 
 const cleanLink = (link: string) => link.replace(/[.,;)!?]+$/, '');
 
@@ -489,7 +490,9 @@ const readIdeaWords = (source: string, context: QuickAddContext) => {
   const withoutLink = strip(source, LINK_RE);
   const day = readDay(withoutLink, context);
   const part = day.rest.match(PART_OF_DAY_RE);
-  const words = tidy(strip(day.rest, PART_OF_DAY_RE).replace(/[!?.]+(?=\s|$)/g, ' '));
+  const words = tidy(
+    strip(day.rest, PART_OF_DAY_RE).replace(/[!?.]+(?=\s|$)/g, ' '),
+  );
   const trimmed = tidy(words.replace(MEAL_EDGE_RE, ' '));
   return {
     title: trimmed || words,
