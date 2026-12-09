@@ -4,6 +4,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 
 import { Button, Input } from '@moondreamsdev/dreamer-ui/components';
 import { useActionModal, useToast } from '@moondreamsdev/dreamer-ui/hooks';
+import { join } from '@moondreamsdev/dreamer-ui/utils';
 import { ChevronLeft } from 'lucide-react';
 
 import AppSelect from '@/components/AppSelect';
@@ -12,6 +13,7 @@ import DeleteIconButton from '@/components/DeleteIconButton';
 import FormSheet from '@/components/FormSheet';
 import InlineNotice from '@/components/InlineNotice';
 import ModalFooterActions from '@/components/ModalFooterActions';
+import { NOTICE_QUIET_CLASSES } from '@/components/noticeActionClasses';
 import { PillGroup } from '@/components/PillGroup';
 import QuestionFlow from '@/components/QuestionFlow';
 import SkipQuestionButton from '@/components/SkipQuestionButton';
@@ -31,6 +33,7 @@ import { generateUuid } from '@/utils';
 import { getDayCount, getDayDateLabel } from '@/utils/dateRangeUtils';
 import { getErrorMessage } from '@/utils/errorUtils';
 import { formatClockTime } from '@/utils/formatUtils';
+import FlightStatusText from '@apps/waypoint/components/FlightStatusText';
 import { useMemberNames } from '@apps/waypoint/hooks/useMemberNames';
 import { setNeverAskTravel } from '@apps/waypoint/hooks/useTravelAsk';
 import {
@@ -758,6 +761,30 @@ function TravelInfoFlowBody({
   const isFlightInvalid = (side: Side) =>
     side.flightNumber.trim() !== '' && parseFlight(side.flightNumber) === null;
 
+  const savedStatusDetail = (dir: Dir) => {
+    const existing = existingOf(dir);
+    const key = toLookupKey(sides[dir]);
+    if (existing === null || key === null || key !== savedKeys[dir])
+      return undefined;
+    return (
+      <FlightStatusText
+        trip={trip}
+        hasCheckedAt
+        marker={{
+          key: existing.id,
+          travelInfoId: existing.id,
+          direction: dir,
+          way: existing.way,
+          travellerIds: existing.travellerIds,
+          dayIndex: 0,
+          time: null,
+          place: null,
+          flightLabel: null,
+        }}
+      />
+    );
+  };
+
   const flightStep = (dir: Dir): QuestionStep => {
     const side = sides[dir];
     const flight = parseFlight(side.flightNumber);
@@ -769,6 +796,7 @@ function TravelInfoFlowBody({
         flight === null
           ? 'No flight number'
           : `${toFlightText(flight)} · ${getWeekday(trip, side.flightDayIndex)}`,
+      summaryDetail: savedStatusDetail(dir),
       isAnswered: !isFlightInvalid(side),
       blocker: 'Use the airline letters and number, like WN 1477.',
       render: () => (
@@ -994,21 +1022,24 @@ function TravelInfoFlowBody({
               ? 'We couldn’t look up flights just now. Type the times below.'
               : lookup.isFound
                 ? 'You set this flight aside. Check the times below.'
-                : `We couldn’t find ${side.flightNumber.trim().toUpperCase()} on ${getWeekday(trip, side.flightDayIndex)}. Check the number and day, or type the times below.`;
+                : `We couldn’t find ${side.flightNumber.trim().toUpperCase()} on ${getWeekday(trip, side.flightDayIndex).replace(' ', '\u00a0')}. Check the number and day, or type the times below.`;
     const isMiss = skipped === null && !lookup.isFound;
     return (
       <div className='space-y-1'>
-        <InlineNotice tone='info'>{message}</InlineNotice>
-        {isMiss && (
-          <Button
-            type='button'
-            variant='tertiary'
-            size='sm'
-            onClick={() => questions.reopen(`${dir}-flight`)}
-          >
-            Change flight or day
-          </Button>
-        )}
+        <InlineNotice tone='info'>
+          <p>{message}</p>
+          {isMiss && (
+            <Button
+              type='button'
+              variant='tertiary'
+              size='sm'
+              className={join('mt-2', NOTICE_QUIET_CLASSES.info)}
+              onClick={() => questions.reopen(`${dir}-flight`)}
+            >
+              Change flight or day
+            </Button>
+          )}
+        </InlineNotice>
         {failure !== null && <DebugDetails message={failure} />}
       </div>
     );
