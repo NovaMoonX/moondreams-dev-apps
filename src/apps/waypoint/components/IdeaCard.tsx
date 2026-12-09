@@ -78,9 +78,11 @@ function IdeaCard({
     stay === null ? null : getFactsTypedBy(stay.candidate),
   );
   const priceMeta = stay === null ? null : getStayPriceMeta(trip, stay);
-  const standingLine =
+  const standingParts =
     stay === null || stayRank === undefined
-      ? priceMeta
+      ? priceMeta === null
+        ? []
+        : [priceMeta]
       : getStandingLine(
           stayRank.standing,
           stayRank.criteria,
@@ -169,7 +171,7 @@ function IdeaCard({
               {stay !== null && (
                 <>
                   <p className='mt-0.5 text-sm font-medium'>
-                    {(standingLine ?? '').split(' · ').map((part, index) => (
+                    {standingParts.map((part, index) => (
                       <Fragment key={`${index}-${part}`}>
                         {index > 0 && '\u00A0· '}
                         <span

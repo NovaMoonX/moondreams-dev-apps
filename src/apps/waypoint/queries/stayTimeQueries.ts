@@ -1,6 +1,7 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { httpsCallable } from 'firebase/functions';
 
+import { clearFallback, reportFallback } from '@/lib/fallbacks/fallbacks';
 import { functions } from '@/lib/firebase/config';
 import type { CompareCriterion, ComparePlace } from '@/lib/compare/types';
 import { waypointQueryKeys } from '@apps/waypoint/queries/tripTitleQueries';
@@ -8,6 +9,8 @@ import type { TripIdea } from '@apps/waypoint/types';
 import type { DriveTimeSkip } from '@apps/waypoint/utils/stayCriteria';
 
 const MAX_PAIRS_PER_CALL = 25;
+const SKIPPED_STALE_MS = 5 * 60_000;
+const FALLBACK_KEY = 'waypoint-stay-drive-times';
 
 interface RouteMatrixInput {
   tripId: string;
@@ -20,7 +23,17 @@ interface RouteMatrixResult {
   skipped: DriveTimeSkip | null;
 }
 
-const FAILED: RouteMatrixResult = { minutes: {}, skipped: 'FAILED' };
+interface ChunkOutcome {
+  result: RouteMatrixResult;
+  failure: string | null;
+}
+
+const NO_MINUTES: RouteMatrixResult['minutes'] = {};
+
+const FAILED: RouteMatrixResult = { minutes: NO_MINUTES, skipped: 'FAILED' };
+
+const toDetail = (error: unknown) =>
+  error instanceof Error ? error.message : String(error);
 
 const placeKey = (place: ComparePlace) =>
   `${place.latitude},${place.longitude}`;
@@ -51,16 +64,40 @@ async function askRouteMatrix(
     1,
     Math.floor(MAX_PAIRS_PER_CALL / criterionIds.length),
   );
-  const results = await Promise.all(
-    chunk(ideaIds, perCall).map(async (ids) => {
-      try {
-        return (await call({ tripId, ideaIds: ids, criterionIds })).data;
-      } catch {
-        return FAILED;
-      }
-    }),
-  );
-  return mergeResults(results);
+  const outcomes = await chunk(ideaIds, perCall).reduce<
+    Promise<ChunkOutcome[]>
+  >(async (previous, ids) => {
+    const done = await previous;
+    try {
+      const { data } = await call({ tripId, ideaIds: ids, criterionIds });
+      return [...done, { result: data, failure: null }];
+    } catch (error) {
+      return [...done, { result: FAILED, failure: toDetail(error) }];
+    }
+  }, Promise.resolve([]));
+  const merged = mergeResults(outcomes.map((outcome) => outcome.result));
+  const failure = outcomes.find((outcome) => outcome.failure !== null)?.failure;
+  if (failure !== undefined && failure !== null) {
+    reportFallback({
+      key: FALLBACK_KEY,
+      feature: 'Drive times',
+      wanted: 'Drive minutes from each stay to the places that matter',
+      used: 'Not known',
+      reason: 'The drive-time lookup failed',
+      cause: { stage: 'getWaypointRouteMatrix', detail: failure },
+      facts: [
+        `${ideaIds.length} stays`,
+        `${criterionIds.length} places`,
+        `${outcomes.filter((outcome) => outcome.failure !== null).length} of ${outcomes.length} calls failed`,
+      ],
+    });
+  } else if (merged.skipped === null) {
+    clearFallback(FALLBACK_KEY);
+  }
+  if (merged.skipped === 'FAILED' && Object.keys(merged.minutes).length === 0) {
+    throw new Error(failure ?? 'The drive-time lookup failed.');
+  }
+  return merged;
 }
 
 /** Minutes from each stay idea that has a place to each "time to a place" criterion, asked of the server and never stored. */
@@ -93,12 +130,22 @@ export function useStayTimes(
     ] as const,
     queryFn: () => askRouteMatrix(tripId, ideaIds, criterionIds),
     enabled: canAsk,
-    staleTime: Infinity,
-    retry: false,
+    staleTime: (current) =>
+      current.state.data?.skipped ? SKIPPED_STALE_MS : Infinity,
+    retry: 1,
     placeholderData: keepPreviousData,
   });
+  if (!canAsk) return { minutes: NO_MINUTES, skipped: null, error: null };
+  if (query.isError) {
+    return {
+      minutes: FAILED.minutes,
+      skipped: FAILED.skipped,
+      error: toDetail(query.error),
+    };
+  }
   return {
-    minutes: canAsk ? (query.data?.minutes ?? {}) : {},
-    skipped: canAsk ? (query.data?.skipped ?? null) : null,
+    minutes: query.data?.minutes ?? NO_MINUTES,
+    skipped: query.data?.skipped ?? null,
+    error: null,
   };
 }

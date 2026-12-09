@@ -150,22 +150,20 @@ const getMustsPart = (
   return `Meets ${mustMet} of ${mustTotal} ${mustTotal === 1 ? 'must' : 'musts'}`;
 };
 
-/** "Meets 2 of 3 musts · 2 of 4 nice · $58 a night each". */
+/** The parts of "Meets 2 of 3 musts · 2 of 4 nice · $58 a night each", for the caller to join. */
 export function getStandingLine(
   standing: CompareStanding,
   criteria: CompareCriterion[],
   priceEachLabel: string | null,
 ) {
-  if (criteria.length === 0) return priceEachLabel ?? 'No price yet';
+  if (criteria.length === 0) return [priceEachLabel ?? 'No price yet'];
   return [
     getMustsPart(standing, criteria),
     standing.niceTotal === 0
       ? null
       : `${standing.niceMet} of ${standing.niceTotal} nice`,
     priceEachLabel,
-  ]
-    .filter((part): part is string => part !== null)
-    .join(' · ');
+  ].filter((part): part is string => part !== null);
 }
 
 /** The note under a stay's standing: what is missing for a fair rank, or whose facts these are. */

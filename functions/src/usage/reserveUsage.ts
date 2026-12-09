@@ -22,6 +22,21 @@ const readCount = (data: Record<string, unknown> | undefined, sku: string) => {
   return typeof value === 'number' && Number.isFinite(value) ? value : 0;
 };
 
+const getRefs = (
+  firestore: Firestore,
+  service: string,
+  uid: string,
+  now: number,
+) => {
+  const day = getQuotaDay(now, QUOTA_ZONE);
+  return {
+    monthRef: firestore.doc(`serverUsage/${service}/months/${day.slice(0, 7)}`),
+    personRef: firestore.doc(
+      `serverUsage/${service}/days/${day}/people/${uid}`,
+    ),
+  };
+};
+
 /** Counts paid calls to an outside service against a monthly cap shared by everyone and a daily cap per person, both in Pacific time; writes nothing when either would be passed. Server-only paths. */
 export async function reserveUsage(
   firestore: Firestore,
@@ -35,13 +50,7 @@ export async function reserveUsage(
     now,
   }: ReserveUsageInput,
 ): Promise<ReserveUsageResult> {
-  const day = getQuotaDay(now, QUOTA_ZONE);
-  const monthRef = firestore.doc(
-    `serverUsage/${service}/months/${day.slice(0, 7)}`,
-  );
-  const personRef = firestore.doc(
-    `serverUsage/${service}/days/${day}/people/${uid}`,
-  );
+  const { monthRef, personRef } = getRefs(firestore, service, uid, now);
   return firestore.runTransaction(
     async (transaction): Promise<ReserveUsageResult> => {
       const [month, person] = await Promise.all([
@@ -65,4 +74,34 @@ export async function reserveUsage(
       return { allowed: true };
     },
   );
+}
+
+/** Gives back units reserved for a call that never reached the service, never below zero. Server-only paths. */
+export async function releaseUsage(
+  firestore: Firestore,
+  {
+    service,
+    sku,
+    units,
+    uid,
+    now,
+  }: Pick<ReserveUsageInput, 'service' | 'sku' | 'units' | 'uid' | 'now'>,
+) {
+  const { monthRef, personRef } = getRefs(firestore, service, uid, now);
+  await firestore.runTransaction(async (transaction) => {
+    const [month, person] = await Promise.all([
+      transaction.get(monthRef),
+      transaction.get(personRef),
+    ]);
+    transaction.set(
+      monthRef,
+      { [sku]: Math.max(0, readCount(month.data(), sku) - units) },
+      { merge: true },
+    );
+    transaction.set(
+      personRef,
+      { [sku]: Math.max(0, readCount(person.data(), sku) - units) },
+      { merge: true },
+    );
+  });
 }

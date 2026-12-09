@@ -85,6 +85,15 @@ assert.equal(
   null,
   'no mark is not known',
 );
+assert.equal(
+  markCandidate(
+    item('a', { yn: typed('MAYBE' as unknown as CompareMark['state']) }),
+    yesNo,
+    ctx,
+  ),
+  null,
+  'an unexpected mark state is not known',
+);
 
 facts.a = { price: 100, beds: 3 };
 facts.b = { price: 101, beds: 2 };

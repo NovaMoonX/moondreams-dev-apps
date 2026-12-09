@@ -9,6 +9,7 @@ import {
 import { useActionModal } from '@moondreamsdev/dreamer-ui/hooks';
 import { X } from 'lucide-react';
 
+import { useIsGateOpen } from '@/hooks/useFeatureGates';
 import DeleteIconButton from '@/components/DeleteIconButton';
 import FormSheet from '@/components/FormSheet';
 import LinkPreviewCard from '@/components/LinkPreviewCard';
@@ -131,6 +132,7 @@ function StayIdeaForm({
   onDelete,
   onClose,
 }: StayIdeaFormProps) {
+  const isEasierPlanning = useIsGateOpen('waypoint', 'easier-planning');
   const { confirm } = useActionModal();
   const [initial] = useState(() => getInitialValues(trip, idea));
   const [values, setValues] = useState(initial);
@@ -357,34 +359,39 @@ function StayIdeaForm({
             <p className='text-muted-foreground text-sm'>{workedLine}</p>
           )}
         </div>
-        <PlaceAutocompleteInput
-          label='Area'
-          placeholder='Neighbourhood or address'
-          value={values.area}
-          bias={
-            trip.city === null
-              ? undefined
-              : { latitude: trip.city.latitude, longitude: trip.city.longitude }
-          }
-          onChange={(area) =>
-            patch({
-              area,
-              location:
-                area === values.location?.label ? values.location : null,
-            })
-          }
-          onSelect={(result) =>
-            patch({
-              area: result.name,
-              location: {
-                label: result.name,
-                placeId: result.place.placeId,
-                latitude: result.latitude,
-                longitude: result.longitude,
-              },
-            })
-          }
-        />
+        {isEasierPlanning && (
+          <PlaceAutocompleteInput
+            label='Area'
+            placeholder='Neighbourhood or address'
+            value={values.area}
+            bias={
+              trip.city === null
+                ? undefined
+                : {
+                    latitude: trip.city.latitude,
+                    longitude: trip.city.longitude,
+                  }
+            }
+            onChange={(area) =>
+              patch({
+                area,
+                location:
+                  area === values.location?.label ? values.location : null,
+              })
+            }
+            onSelect={(result) =>
+              patch({
+                area: result.name,
+                location: {
+                  label: result.name,
+                  placeId: result.place.placeId,
+                  latitude: result.latitude,
+                  longitude: result.longitude,
+                },
+              })
+            }
+          />
+        )}
         <div className='space-y-2'>
           <Label>What the listing says (all optional)</Label>
           <div className='grid grid-cols-2 gap-3'>

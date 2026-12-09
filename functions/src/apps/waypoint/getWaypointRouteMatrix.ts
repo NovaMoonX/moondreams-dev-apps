@@ -1,5 +1,6 @@
 import { getApps, initializeApp } from 'firebase-admin/app';
 import { getFirestore } from 'firebase-admin/firestore';
+import { logger } from 'firebase-functions';
 import { HttpsError, onCall } from 'firebase-functions/v2/https';
 
 import { isRunningInEmulator } from '../../emulator.js';
@@ -12,7 +13,7 @@ import {
 import { createOptionalSecretReader } from '../../imageSearch/optionalSecret.js';
 import type { FetchLike } from '../../imageSearch/types.js';
 import { readCap } from '../../imageSearch/usage.js';
-import { reserveUsage } from '../../usage/reserveUsage.js';
+import { releaseUsage, reserveUsage } from '../../usage/reserveUsage.js';
 import { getMemberUids } from './tripPushes.js';
 
 if (getApps().length === 0) {
@@ -38,6 +39,8 @@ export interface WaypointRouteMatrixResult {
   minutes: Record<string, Record<string, number | null>>;
   skipped: WaypointRouteMatrixSkipped | null;
 }
+
+let hasLoggedNoKey = false;
 
 const fetchLike: FetchLike = (url, init) => fetch(url, init);
 const readSecret = createOptionalSecretReader({ fetch: fetchLike });
@@ -227,20 +230,35 @@ export const getWaypointRouteMatrix = onCall(
     }
 
     const apiKey = await readSecret(KEY_NAME, AbortSignal.timeout(4_000));
-    if (apiKey === null) return skip('NO_KEY');
+    if (apiKey === null) {
+      if (!hasLoggedNoKey) {
+        hasLoggedNoKey = true;
+        logger.warn('waypoint.routeMatrix.noKey');
+      }
+      return skip('NO_KEY');
+    }
 
-    const reservation = await reserveUsage(firestore, {
+    const usage = {
       service: 'googleMaps',
       sku: 'routeMatrixEssentials',
       units: elements,
-      monthlyCap: readCap(process.env.WAYPOINT_ROUTE_MATRIX_MONTHLY_CAP, 9500),
       uid,
+      now: Date.now(),
+    };
+    const reservation = await reserveUsage(firestore, {
+      ...usage,
+      monthlyCap: readCap(process.env.WAYPOINT_ROUTE_MATRIX_MONTHLY_CAP, 9500),
       dailyPersonCap: readCap(
         process.env.WAYPOINT_ROUTE_MATRIX_DAILY_PERSON_CAP,
         300,
       ),
-      now: Date.now(),
+    }).catch((error: unknown) => {
+      logger.warn('waypoint.routeMatrix.reserveFailed', {
+        name: (error as Error)?.name ?? 'Error',
+      });
+      return null;
     });
+    if (reservation === null) return skip('FAILED');
     if (!reservation.allowed) {
       return skip(reservation.reason === 'MONTH' ? 'MONTH_CAP' : 'PERSON_CAP');
     }
@@ -261,6 +279,13 @@ export const getWaypointRouteMatrix = onCall(
       ) {
         readSecret.forget(KEY_NAME);
       }
+      logger.warn('waypoint.routeMatrix.failed', {
+        name: (error as Error)?.name ?? 'Error',
+        status: error instanceof RouteMatrixFailure ? error.status : null,
+      });
+      await releaseUsage(firestore, usage).catch(() => {
+        logger.warn('waypoint.routeMatrix.releaseFailed');
+      });
       return skip('FAILED');
     }
   },

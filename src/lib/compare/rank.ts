@@ -47,7 +47,8 @@ export function markCandidate(
   ctx: RankContext,
 ): CompareMarkState {
   if (criterion.kind === 'YES_NO') {
-    return item.candidate.marks[criterion.id]?.state ?? null;
+    const state = item.candidate.marks[criterion.id]?.state;
+    return state === 'MET' || state === 'NOT_MET' ? state : null;
   }
   if (criterion.limit === null) return null;
   if (criterion.kind === 'TIME_TO') {

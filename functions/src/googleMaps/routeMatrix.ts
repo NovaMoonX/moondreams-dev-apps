@@ -35,7 +35,7 @@ const toMinutes = (element: unknown): number | null => {
       ? Number.parseFloat(duration)
       : null;
   return condition === 'ROUTE_EXISTS' && seconds !== null
-    ? Math.round(seconds / 60)
+    ? Math.max(1, Math.round(seconds / 60))
     : null;
 };
 

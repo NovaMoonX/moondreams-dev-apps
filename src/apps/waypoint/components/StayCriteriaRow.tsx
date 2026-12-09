@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { Button } from '@moondreamsdev/dreamer-ui/components';
 import { ChevronRight, Scale } from 'lucide-react';
 
+import DebugDetails from '@/components/DebugDetails';
 import { useNow } from '@/hooks/useNow';
 import StayCriteriaSheet from '@apps/waypoint/components/StayCriteriaSheet';
 import type { TripSpace } from '@apps/waypoint/types';
@@ -18,13 +19,14 @@ interface StayCriteriaRowProps {
   trip: TripSpace;
   currentUserId: string;
   skipped: DriveTimeSkip | null;
+  skipDetail: string | null;
 }
 
-/** The door to what matters to the group, with the one line saying how the stays below are ranked. */
 function StayCriteriaRow({
   trip,
   currentUserId,
   skipped,
+  skipDetail,
 }: StayCriteriaRowProps) {
   const [isOpen, setIsOpen] = useState(false);
   const now = useNow(HOUR_MS);
@@ -70,8 +72,10 @@ function StayCriteriaRow({
           {getTimePauseLine(skipped, now)}
         </p>
       )}
+      {hasTimeCriteria && skipDetail !== null && (
+        <DebugDetails message={skipDetail} />
+      )}
       <StayCriteriaSheet
-        key={isOpen ? 'open' : 'closed'}
         isOpen={isOpen}
         onClose={() => setIsOpen(false)}
         trip={trip}

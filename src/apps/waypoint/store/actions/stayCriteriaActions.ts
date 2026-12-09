@@ -174,7 +174,18 @@ export const restoreStayCriterion = createAsyncThunk<
           "That's 12, the most a trip keeps. Remove one to add another.",
         );
       }
-      writeCriteria(transaction, trip.id, [...current, criterion]);
+      const isOrderTaken = current.some(
+        (existing) => existing.order === criterion.order,
+      );
+      writeCriteria(transaction, trip.id, [
+        ...current,
+        isOrderTaken
+          ? {
+              ...criterion,
+              order: Math.max(...current.map((existing) => existing.order)) + 1,
+            }
+          : criterion,
+      ]);
     });
   },
 );
@@ -217,28 +228,38 @@ export const setStayMark = createAsyncThunk<
         string,
         CompareMark
       >;
-      const kept = Object.fromEntries(
-        Object.entries(previous).filter(
-          ([id]) =>
-            id !== criterionId &&
-            criteria.some((criterion) => criterion.id === id),
-        ),
+      const others = Object.entries(previous).filter(
+        ([id]) => id !== criterionId,
       );
-      const marks: Record<string, CompareMark> =
+      const next: [string, CompareMark][] =
         state === null
-          ? kept
-          : {
-              ...kept,
-              [criterionId]: {
-                state,
-                source: {
-                  kind: 'TYPED',
-                  byUid: uid,
-                  at: Date.now(),
-                  isConfirmed: true,
+          ? others
+          : [
+              ...others,
+              [
+                criterionId,
+                {
+                  state,
+                  source: {
+                    kind: 'TYPED',
+                    byUid: uid,
+                    at: Date.now(),
+                    isConfirmed: true,
+                  },
                 },
-              },
-            };
+              ],
+            ];
+      const isListed = (id: string) =>
+        criteria.some((criterion) => criterion.id === id);
+      const excess = Math.max(0, next.length - MAX_STAY_CRITERIA);
+      const dropped = new Set(
+        next
+          .filter(([id]) => !isListed(id))
+          .sort(([, a], [, b]) => a.source.at - b.source.at)
+          .slice(0, excess)
+          .map(([id]) => id),
+      );
+      const marks = Object.fromEntries(next.filter(([id]) => !dropped.has(id)));
       transaction.update(ideaRef, { 'stay.candidate.marks': marks });
     });
   },

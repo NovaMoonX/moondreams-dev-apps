@@ -1,10 +1,13 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 
 import { Button } from '@moondreamsdev/dreamer-ui/components';
+import { join } from '@moondreamsdev/dreamer-ui/utils';
 import { Check, ChevronRight, CircleHelp, X } from 'lucide-react';
 
+import DebugDetails from '@/components/DebugDetails';
 import FormSheet from '@/components/FormSheet';
 import { PillGroup } from '@/components/PillGroup';
+import { useIsGateOpen } from '@/hooks/useFeatureGates';
 import { useUserInfo } from '@/hooks/useUserInfo';
 import {
   describeStanding,
@@ -14,6 +17,7 @@ import {
 import type { CompareCriterion } from '@/lib/compare/types';
 import { useAppDispatch, useAppSelector } from '@/store';
 import { getErrorMessage } from '@/utils/errorUtils';
+import { formatDateShort } from '@/utils/formatUtils';
 import { useStayTimes } from '@apps/waypoint/queries/stayTimeQueries';
 import { setStayMark } from '@apps/waypoint/store/actions/stayCriteriaActions';
 import {
@@ -42,9 +46,6 @@ const MARK_OPTIONS = [
 const byTierThenOrder = (a: CompareCriterion, b: CompareCriterion) =>
   (a.tier === b.tier ? 0 : a.tier === 'MUST' ? -1 : 1) || a.order - b.order;
 
-const dayOf = (at: number) =>
-  new Date(at).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
-
 interface MarkSheetProps {
   trip: TripSpace;
   idea: TripIdea;
@@ -61,13 +62,16 @@ function MarkSheet({
   onClose,
 }: MarkSheetProps) {
   const dispatch = useAppDispatch();
-  const [error, setError] = useState<string | null>(null);
+  const [failure, setFailure] = useState<{
+    message: string;
+    detail: string;
+  } | null>(null);
   const mark = idea.stay?.candidate.marks[criterion.id] ?? null;
   const marker = useUserInfo(mark?.source.byUid ?? null);
   const current: MarkChoice = mark === null ? 'UNKNOWN' : mark.state;
 
   const choose = async (choice: MarkChoice) => {
-    setError(null);
+    setFailure(null);
     try {
       await dispatch(
         setStayMark({
@@ -80,7 +84,11 @@ function MarkSheet({
       ).unwrap();
       onClose();
     } catch (markError) {
-      setError(getErrorMessage(markError, "That didn't save. Try again."));
+      setFailure({
+        message: getErrorMessage(markError, "That didn't save. Try again."),
+        detail:
+          markError instanceof Error ? markError.message : String(markError),
+      });
     }
   };
 
@@ -90,7 +98,7 @@ function MarkSheet({
         {mark !== null && (
           <p className='text-muted-foreground text-sm'>
             Marked by {getMemberFirstName(marker?.displayName, 'Someone')} ·{' '}
-            {dayOf(mark.source.at)}
+            {formatDateShort(mark.source.at)}
           </p>
         )}
         <PillGroup
@@ -99,10 +107,13 @@ function MarkSheet({
           value={current}
           onChange={(choice) => void choose(choice)}
         />
-        {error && (
-          <p className='text-destructive text-sm' role='alert'>
-            {error}
-          </p>
+        {failure && (
+          <div className='space-y-2'>
+            <p className='text-destructive text-sm' role='alert'>
+              {failure.message}
+            </p>
+            <DebugDetails message={failure.detail} />
+          </div>
         )}
       </div>
     </FormSheet>
@@ -123,7 +134,7 @@ function MarkView({ state, words }: MarkViewProps) {
         ? 'text-muted-foreground'
         : '';
   return (
-    <span className={`flex shrink-0 items-center gap-1.5 text-sm ${tone}`}>
+    <span className={join('flex shrink-0 items-center gap-1.5 text-sm', tone)}>
       <Icon className='h-4 w-4' aria-hidden='true' />
       {words}
     </span>
@@ -136,20 +147,32 @@ interface StayStandingSectionProps {
   currentUserId: string;
 }
 
-/** A stay's standing against what matters to the group, one row per criterion, with the yes-or-no ones markable by anyone on the trip. */
 function StayStandingSection({
   trip,
   idea,
   currentUserId,
 }: StayStandingSectionProps) {
   const [openId, setOpenId] = useState<string | null>(null);
-  const criteria = [...trip.stayCriteria].sort(byTierThenOrder);
-  const { stay } = idea;
-  const stayIdeas = useAppSelector((state) =>
-    filterIdeasByType(selectSortedIdeas(state, trip.id), 'STAY'),
+  const isEasierPlanning = useIsGateOpen('waypoint', 'easier-planning');
+  const criteria = useMemo(
+    () => [...trip.stayCriteria].sort(byTierThenOrder),
+    [trip.stayCriteria],
   );
-  const times = useStayTimes(trip.id, stayIdeas, criteria, stay !== null);
-  if (stay === null || criteria.length === 0) return null;
+  const { stay } = idea;
+  const sortedIdeas = useAppSelector((state) =>
+    selectSortedIdeas(state, trip.id),
+  );
+  const stayIdeas = useMemo(
+    () => filterIdeasByType(sortedIdeas, 'STAY'),
+    [sortedIdeas],
+  );
+  const times = useStayTimes(
+    trip.id,
+    stayIdeas,
+    criteria,
+    isEasierPlanning && stay !== null,
+  );
+  if (!isEasierPlanning || stay === null || criteria.length === 0) return null;
 
   const currency = getStayCurrency(trip, stay);
   const item: RankItem = {
@@ -224,7 +247,7 @@ function StayStandingSection({
         Against what matters to us
       </h3>
       <p className='text-muted-foreground text-sm'>
-        {getStandingLine(standing, criteria, null)}
+        {getStandingLine(standing, criteria, null).join(' · ')}
       </p>
       <ul>{criteria.map(renderRow)}</ul>
       {openCriterion !== undefined && (

@@ -5,6 +5,7 @@ import { useToast } from '@moondreamsdev/dreamer-ui/hooks';
 import { ChevronRight } from 'lucide-react';
 
 import BackLink from '@/components/BackLink';
+import DebugDetails from '@/components/DebugDetails';
 import DeleteIconButton from '@/components/DeleteIconButton';
 import FormSheet from '@/components/FormSheet';
 import PlaceAutocompleteInput from '@/components/forms/PlaceAutocompleteInput';
@@ -58,6 +59,14 @@ interface LimitDraft {
   placeText: string;
 }
 
+interface Failure {
+  message: string;
+  detail: string;
+}
+
+const toDetail = (error: unknown) =>
+  error instanceof Error ? error.message : String(error);
+
 type View =
   { kind: 'LIST' } | { kind: 'LIMIT' } | { kind: 'CRITERION'; id: string };
 
@@ -100,7 +109,6 @@ const draftFromCriterion = (criterion: CompareCriterion): LimitDraft => {
   };
 };
 
-/** The criterion a limit draft stands for, or the reason it is not ready. */
 function readLimit(
   draft: LimitDraft,
   currency: string,
@@ -294,7 +302,7 @@ function StayCriteriaSheet({
   const [view, setView] = useState<View>({ kind: 'LIST' });
   const [text, setText] = useState('');
   const [isBusy, setIsBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [failure, setFailure] = useState<Failure | null>(null);
   const [draft, setDraft] = useState(() => emptyDraft(null));
   const [tier, setTier] = useState<CompareTier | null>(null);
 
@@ -307,19 +315,31 @@ function StayCriteriaSheet({
       ? { kind: 'LIST' }
       : view;
 
+  const handleClose = () => {
+    setFailure(null);
+    setView({ kind: 'LIST' });
+    setDraft(emptyDraft(null));
+    setText('');
+    setTier(null);
+    onClose();
+  };
+
   const goList = () => {
-    setError(null);
+    setFailure(null);
     setView({ kind: 'LIST' });
   };
 
   const run = async (write: () => Promise<void>) => {
-    setError(null);
+    setFailure(null);
     setIsBusy(true);
     try {
       await write();
       return true;
     } catch (writeError) {
-      setError(getErrorMessage(writeError, "That didn't save. Try again."));
+      setFailure({
+        message: getErrorMessage(writeError, "That didn't save. Try again."),
+        detail: toDetail(writeError),
+      });
       return false;
     } finally {
       setIsBusy(false);
@@ -348,7 +368,7 @@ function StayCriteriaSheet({
   };
 
   const openLimit = (what: LimitWhat | null) => {
-    setError(null);
+    setFailure(null);
     setDraft(emptyDraft(what));
     setTier(null);
     setView({ kind: 'LIMIT' });
@@ -389,7 +409,7 @@ function StayCriteriaSheet({
     });
 
   const remove = async (criterion: CompareCriterion) => {
-    setError(null);
+    setFailure(null);
     try {
       const removed = await dispatch(
         removeStayCriterion({
@@ -415,17 +435,24 @@ function StayCriteriaSheet({
               }),
             )
               .unwrap()
-              .catch((undoError) =>
+              .catch((undoError) => {
+                console.error(
+                  'Could not restore a removed criterion',
+                  undoError,
+                );
                 addToast({
                   title: "Couldn't put it back",
                   description: getErrorMessage(undoError, 'Please try again.'),
                   type: 'error',
-                }),
-              ),
+                });
+              }),
         },
       });
     } catch (removeError) {
-      setError(getErrorMessage(removeError, "That didn't remove. Try again."));
+      setFailure({
+        message: getErrorMessage(removeError, "That didn't remove. Try again."),
+        detail: toDetail(removeError),
+      });
     }
   };
 
@@ -435,10 +462,13 @@ function StayCriteriaSheet({
 
   const musts = criteria.filter((criterion) => criterion.tier === 'MUST');
   const nices = criteria.filter((criterion) => criterion.tier === 'NICE');
-  const errorLine = error && (
-    <p className='text-destructive text-sm' role='alert'>
-      {error}
-    </p>
+  const errorLine = failure && (
+    <div className='space-y-2'>
+      <p className='text-destructive text-sm' role='alert'>
+        {failure.message}
+      </p>
+      <DebugDetails message={failure.detail} />
+    </div>
   );
 
   const renderGroup = (title: string, group: CompareCriterion[]) =>
@@ -458,7 +488,7 @@ function StayCriteriaSheet({
                 criterion={criterion}
                 isOpenable={isOpenable}
                 onOpen={() => {
-                  setError(null);
+                  setFailure(null);
                   setDraft(draftFromCriterion(criterion));
                   setView({ kind: 'CRITERION', id: criterion.id });
                 }}
@@ -590,7 +620,7 @@ function StayCriteriaSheet({
   return (
     <FormSheet
       isOpen={isOpen}
-      onClose={onClose}
+      onClose={handleClose}
       title='What matters to us'
       viewKey={
         shown.kind === 'CRITERION'

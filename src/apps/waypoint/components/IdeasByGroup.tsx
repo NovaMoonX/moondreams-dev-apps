@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 
 import {
   Button,
@@ -83,38 +83,41 @@ function IdeasByGroup({
   const ideaType = pickedType ?? lastType ?? 'RESTAURANT';
   const isStays = ideaType === 'STAY';
   const criteria = trip.stayCriteria;
-  const stayIdeas = filterIdeasByType(ideas, 'STAY');
+  const stayIdeas = useMemo(() => filterIdeasByType(ideas, 'STAY'), [ideas]);
   const times = useStayTimes(trip.id, stayIdeas, criteria, isStays);
-  const ranked = rankCandidates(
-    stayIdeas.flatMap((idea): RankItem[] =>
-      idea.stay === null
-        ? []
-        : [
-            {
-              id: idea.id,
-              candidate: idea.stay.candidate,
-              votes: idea.voterUids.length,
-            },
-          ],
-    ),
-    criteria,
-    {
-      readFact: (item, key) => {
-        const stay = stayIdeas.find((idea) => idea.id === item.id)?.stay;
-        return stay == null ? null : readStayFact(trip, stay, key);
+  const ranked = useMemo(() => {
+    const stayById = new Map(stayIdeas.map((idea) => [idea.id, idea]));
+    return rankCandidates(
+      stayIdeas.flatMap((idea): RankItem[] =>
+        idea.stay === null
+          ? []
+          : [
+              {
+                id: idea.id,
+                candidate: idea.stay.candidate,
+                votes: idea.voterUids.length,
+              },
+            ],
+      ),
+      criteria,
+      {
+        readFact: (item, key) => {
+          const stay = stayById.get(item.id)?.stay;
+          return stay == null ? null : readStayFact(trip, stay, key);
+        },
+        timeTo: times.minutes,
       },
-      timeTo: times.minutes,
-    },
-    (item) => {
-      const stay = stayIdeas.find((idea) => idea.id === item.id)?.stay;
-      return stay == null
-        ? null
-        : (getStayPrice(trip, stay)?.perUnitEachMinor ?? null);
-    },
-  ).flatMap((entry) => {
-    const idea = stayIdeas.find((candidate) => candidate.id === entry.item.id);
-    return idea === undefined ? [] : [{ idea, ...entry }];
-  });
+      (item) => {
+        const stay = stayById.get(item.id)?.stay;
+        return stay == null
+          ? null
+          : (getStayPrice(trip, stay)?.perUnitEachMinor ?? null);
+      },
+    ).flatMap((entry) => {
+      const idea = stayById.get(entry.item.id);
+      return idea === undefined ? [] : [{ idea, ...entry }];
+    });
+  }, [stayIdeas, criteria, times.minutes, trip]);
   const groupIdeas = isStays
     ? ranked.map((entry) => entry.idea)
     : filterIdeasByType(ideas, ideaType);
@@ -261,6 +264,7 @@ function IdeasByGroup({
           trip={trip}
           currentUserId={currentUserId}
           skipped={times.skipped}
+          skipDetail={times.error}
         />
       )}
       {groupIdeas.length >= SEARCH_FROM && (
