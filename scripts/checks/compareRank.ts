@@ -258,20 +258,20 @@ const byPrice = (row: RankItem) => prices[row.id] ?? null;
 assert.deepEqual(
   idsOf(
     rankCandidates(
-      [item('c'), item('a'), item('d'), item('b')],
+      [item('c'), item('a'), item('b'), item('d')],
       [],
       ctx,
       byPrice,
     ),
   ),
   ['b', 'd', 'a', 'c'],
-  'equal votes rank by the lowest price, no price last, then id',
+  'equal votes rank by the lowest price, no price last, then the input order',
 );
 
 assert.deepEqual(
   idsOf(rankCandidates([item('z'), item('y')], musts, ctx, noPrice)),
-  ['y', 'z'],
-  'a full tie falls back to id',
+  ['z', 'y'],
+  'a full tie keeps the input order',
 );
 
 console.log('compareRank: all cases pass');

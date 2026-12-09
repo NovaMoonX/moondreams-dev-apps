@@ -31,7 +31,10 @@ import {
 import type { IdeaType, TripIdea, TripSpace } from '@apps/waypoint/types';
 import { canCreateItem } from '@apps/waypoint/utils/roleGuards';
 import { useStayTimes } from '@apps/waypoint/queries/stayTimeQueries';
-import { getStayPrice } from '@apps/waypoint/utils/stayCandidate';
+import {
+  getStayPrice,
+  sortStayIdeas,
+} from '@apps/waypoint/utils/stayCandidate';
 import { readStayFact } from '@apps/waypoint/utils/stayCriteria';
 import { getEventTime } from '@apps/waypoint/utils/tripTime';
 
@@ -83,7 +86,10 @@ function IdeasByGroup({
   const ideaType = pickedType ?? lastType ?? 'RESTAURANT';
   const isStays = ideaType === 'STAY';
   const criteria = trip.stayCriteria;
-  const stayIdeas = useMemo(() => filterIdeasByType(ideas, 'STAY'), [ideas]);
+  const stayIdeas = useMemo(
+    () => sortStayIdeas(trip, filterIdeasByType(ideas, 'STAY')),
+    [trip, ideas],
+  );
   const times = useStayTimes(trip.id, stayIdeas, criteria, isStays);
   const ranked = useMemo(() => {
     const stayById = new Map(stayIdeas.map((idea) => [idea.id, idea]));

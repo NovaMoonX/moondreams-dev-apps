@@ -76,7 +76,7 @@ export async function reserveUsage(
   );
 }
 
-/** Gives back units reserved for a call that never reached the service, never below zero. Server-only paths. */
+/** Gives back units reserved for a call the service refused outright (an error status) or that failed before any answer came back; never for a timeout or an answer that arrived unusable, which may have been counted. Never below zero. Server-only paths. */
 export async function releaseUsage(
   firestore: Firestore,
   {

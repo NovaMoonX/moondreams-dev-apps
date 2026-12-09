@@ -103,7 +103,7 @@ const getGroup = (standing: CompareStanding): CompareGroup =>
 const comparePrice = (a: number | null, b: number | null) =>
   a === b ? 0 : a === null ? 1 : b === null ? -1 : a - b;
 
-/** Candidates that meet every must first, then those with a must not known, then those that miss one; each group by musts met, nice met, votes, then price. */
+/** Candidates that meet every must first, then those with a must not known, then those that miss one; each group by musts met, nice met, votes, then price; a full tie keeps the input order. */
 export function rankCandidates(
   items: RankItem[],
   criteria: CompareCriterion[],
@@ -121,7 +121,6 @@ export function rankCandidates(
         b.standing.mustMet - a.standing.mustMet ||
         b.standing.niceMet - a.standing.niceMet ||
         b.item.votes - a.item.votes ||
-        comparePrice(readPrice(a.item), readPrice(b.item)) ||
-        (a.item.id < b.item.id ? -1 : a.item.id > b.item.id ? 1 : 0),
+        comparePrice(readPrice(a.item), readPrice(b.item)),
     );
 }

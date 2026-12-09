@@ -201,6 +201,13 @@ function StayStandingSection({
         ? null
         : readStayFact(trip, stay, criterion.factKey);
 
+  const isFactMissing = (criterion: CompareCriterion) =>
+    criterion.kind === 'YES_NO'
+      ? false
+      : criterion.kind === 'TIME_TO'
+        ? stay.candidate.location === null
+        : getValue(criterion) === null;
+
   const chevronSlot = <span className='h-4 w-4 shrink-0' aria-hidden='true' />;
   const chevron = (
     <ChevronRight
@@ -219,7 +226,7 @@ function StayStandingSection({
         value === null
           ? 'Not known'
           : getCriterionValueText(criterion, value, currency);
-      if (value === null && onModify !== null) {
+      if (isFactMissing(criterion) && onModify !== null) {
         return (
           <li key={criterion.id}>
             <Button
@@ -275,13 +282,6 @@ function StayStandingSection({
       </div>
     );
 
-  const hasMissingFact =
-    onModify === null &&
-    criteria.some(
-      (criterion) =>
-        criterion.kind !== 'YES_NO' && getValue(criterion) === null,
-    );
-
   return (
     <section className='space-y-2'>
       <h3 className='text-lg leading-6 font-semibold'>
@@ -294,11 +294,6 @@ function StayStandingSection({
       {renderGroup(
         'Nice',
         criteria.filter((criterion) => criterion.tier === 'NICE'),
-      )}
-      {hasMissingFact && (
-        <p className='text-muted-foreground text-sm'>
-          Add the missing facts in Modify.
-        </p>
       )}
       {openCriterion !== undefined && (
         <MarkSheet

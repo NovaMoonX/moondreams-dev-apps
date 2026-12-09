@@ -18,19 +18,24 @@ interface RouteMatrixInput {
   criterionIds: string[];
 }
 
-interface RouteMatrixResult {
+interface RouteMatrixResponse {
   minutes: Record<string, Record<string, number | null>>;
   skipped: DriveTimeSkip | null;
 }
 
-interface ChunkOutcome {
-  result: RouteMatrixResult;
+interface RouteMatrixResult extends RouteMatrixResponse {
   failure: string | null;
 }
 
-const NO_MINUTES: RouteMatrixResult['minutes'] = {};
+interface ChunkOutcome {
+  result: RouteMatrixResponse;
+  failure: string | null;
+}
 
-const FAILED: RouteMatrixResult = { minutes: NO_MINUTES, skipped: 'FAILED' };
+const NO_MINUTES: RouteMatrixResponse['minutes'] = {};
+
+const FAILED: RouteMatrixResponse = { minutes: NO_MINUTES, skipped: 'FAILED' };
+const SERVER_FAILED = 'The server answered FAILED';
 
 const toDetail = (error: unknown) =>
   error instanceof Error ? error.message : String(error);
@@ -43,8 +48,8 @@ const chunk = <T>(list: T[], size: number): T[][] =>
     list.slice(index * size, (index + 1) * size),
   );
 
-const mergeResults = (results: RouteMatrixResult[]): RouteMatrixResult => ({
-  minutes: results.reduce<RouteMatrixResult['minutes']>(
+const mergeResults = (results: RouteMatrixResponse[]): RouteMatrixResponse => ({
+  minutes: results.reduce<RouteMatrixResponse['minutes']>(
     (all, result) => ({ ...all, ...result.minutes }),
     {},
   ),
@@ -64,40 +69,43 @@ async function askRouteMatrix(
     1,
     Math.floor(MAX_PAIRS_PER_CALL / criterionIds.length),
   );
+  const askChunk = async (ids: string[]): Promise<ChunkOutcome> => {
+    try {
+      const { data } = await call({ tripId, ideaIds: ids, criterionIds });
+      return { result: data, failure: null };
+    } catch (error) {
+      return { result: FAILED, failure: toDetail(error) };
+    }
+  };
   const outcomes = await chunk(ideaIds, perCall).reduce<
     Promise<ChunkOutcome[]>
   >(async (previous, ids) => {
     const done = await previous;
-    try {
-      const { data } = await call({ tripId, ideaIds: ids, criterionIds });
-      return [...done, { result: data, failure: null }];
-    } catch (error) {
-      return [...done, { result: FAILED, failure: toDetail(error) }];
-    }
+    const first = await askChunk(ids);
+    return [...done, first.failure === null ? first : await askChunk(ids)];
   }, Promise.resolve([]));
   const merged = mergeResults(outcomes.map((outcome) => outcome.result));
-  const failure = outcomes.find((outcome) => outcome.failure !== null)?.failure;
-  if (failure !== undefined && failure !== null) {
-    reportFallback({
-      key: FALLBACK_KEY,
-      feature: 'Drive times',
-      wanted: 'Drive minutes from each stay to the places that matter',
-      used: 'Not known',
-      reason: 'The drive-time lookup failed',
-      cause: { stage: 'getWaypointRouteMatrix', detail: failure },
-      facts: [
-        `${ideaIds.length} stays`,
-        `${criterionIds.length} places`,
-        `${outcomes.filter((outcome) => outcome.failure !== null).length} of ${outcomes.length} calls failed`,
-      ],
-    });
-  } else if (merged.skipped === null) {
-    clearFallback(FALLBACK_KEY);
+  const failure =
+    outcomes.find((outcome) => outcome.failure !== null)?.failure ??
+    (merged.skipped === 'FAILED' ? SERVER_FAILED : null);
+  if (failure === null) {
+    if (merged.skipped === null) clearFallback(FALLBACK_KEY);
+    return { ...merged, failure: null };
   }
-  if (merged.skipped === 'FAILED' && Object.keys(merged.minutes).length === 0) {
-    throw new Error(failure ?? 'The drive-time lookup failed.');
-  }
-  return merged;
+  reportFallback({
+    key: FALLBACK_KEY,
+    feature: 'Drive times',
+    wanted: 'Drive minutes from each stay to the places that matter',
+    used: 'Not known',
+    reason: 'The drive-time lookup failed',
+    cause: { stage: 'getWaypointRouteMatrix', detail: failure },
+    facts: [
+      `${ideaIds.length} stays`,
+      `${criterionIds.length} places`,
+      `${outcomes.filter((outcome) => outcome.failure !== null).length} of ${outcomes.length} calls failed`,
+    ],
+  });
+  return { ...merged, failure };
 }
 
 /** Minutes from each stay idea that has a place to each "time to a place" criterion, asked of the server and never stored. */
@@ -132,20 +140,17 @@ export function useStayTimes(
     enabled: canAsk,
     staleTime: (current) =>
       current.state.data?.skipped ? SKIPPED_STALE_MS : Infinity,
-    retry: 1,
+    retry: 0,
     placeholderData: keepPreviousData,
   });
-  if (!canAsk) return { minutes: NO_MINUTES, skipped: null, error: null };
-  if (query.isError) {
-    return {
-      minutes: FAILED.minutes,
-      skipped: FAILED.skipped,
-      error: toDetail(query.error),
-    };
+  if (!canAsk) {
+    return { minutes: NO_MINUTES, skipped: null, error: null };
   }
   return {
     minutes: query.data?.minutes ?? NO_MINUTES,
-    skipped: query.data?.skipped ?? null,
-    error: null,
+    skipped: query.isError ? FAILED.skipped : (query.data?.skipped ?? null),
+    error: query.isError
+      ? toDetail(query.error)
+      : (query.data?.failure ?? null),
   };
 }

@@ -11,7 +11,7 @@ import {
   type MatrixPoint,
 } from '../../googleMaps/routeMatrix.js';
 import { createOptionalSecretReader } from '../../imageSearch/optionalSecret.js';
-import type { FetchLike } from '../../imageSearch/types.js';
+import { ProviderFailure, type FetchLike } from '../../imageSearch/types.js';
 import { readCap } from '../../imageSearch/usage.js';
 import { releaseUsage, reserveUsage } from '../../usage/reserveUsage.js';
 import { getMemberUids } from './tripPushes.js';
@@ -135,6 +135,10 @@ const toResult = (
   ),
   skipped: null,
 });
+
+const wasRefused = (error: unknown) =>
+  (error instanceof RouteMatrixFailure && error.status !== 200) ||
+  (error instanceof ProviderFailure && error.reason === 'network_TypeError');
 
 const skip = (
   skipped: WaypointRouteMatrixSkipped,
@@ -283,9 +287,11 @@ export const getWaypointRouteMatrix = onCall(
         name: (error as Error)?.name ?? 'Error',
         status: error instanceof RouteMatrixFailure ? error.status : null,
       });
-      await releaseUsage(firestore, usage).catch(() => {
-        logger.warn('waypoint.routeMatrix.releaseFailed');
-      });
+      if (wasRefused(error)) {
+        await releaseUsage(firestore, usage).catch(() => {
+          logger.warn('waypoint.routeMatrix.releaseFailed');
+        });
+      }
       return skip('FAILED');
     }
   },

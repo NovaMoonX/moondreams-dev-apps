@@ -181,7 +181,15 @@ function IdeaCard({
                       ))}
                     </p>
                   )}
-                  <p className='text-muted-foreground text-sm'>{priceMeta}</p>
+                  <p
+                    className={
+                      standingParts.length > 0
+                        ? 'text-muted-foreground text-sm'
+                        : 'mt-0.5 text-sm font-medium'
+                    }
+                  >
+                    {priceMeta}
+                  </p>
                   {factsLine !== null && (
                     <p className='text-muted-foreground text-xs'>{factsLine}</p>
                   )}
