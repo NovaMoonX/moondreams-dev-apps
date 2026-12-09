@@ -54,6 +54,20 @@ function TimelineDateStrip({ tabs, selectedTab, onSelectTab, switches, trailing 
     container.scrollTo({ left: picked.offsetLeft - (container.clientWidth - picked.offsetWidth) / 2 });
   }, [selectedTab]);
 
+  useEffect(() => {
+    const container = scrollRef.current;
+    if (!container) return;
+    // A plain mouse wheel only scrolls up and down, which would leave the later days out of reach.
+    const onWheel = (event: WheelEvent) => {
+      const canScroll = container.scrollWidth > container.clientWidth;
+      if (!canScroll || event.ctrlKey || Math.abs(event.deltaX) >= Math.abs(event.deltaY)) return;
+      event.preventDefault();
+      container.scrollLeft += event.deltaY;
+    };
+    container.addEventListener('wheel', onWheel, { passive: false });
+    return () => container.removeEventListener('wheel', onWheel);
+  }, []);
+
   const renderPill = (tab: DateStripTab) => (
     <Pill
       key={tab.value}
@@ -101,7 +115,12 @@ function TimelineDateStrip({ tabs, selectedTab, onSelectTab, switches, trailing 
           {isAnyOn && <span aria-hidden='true' className='bg-primary absolute top-1 right-1 size-1.5 rounded-full' />}
         </Button>
       </div>
-      <Drawer isOpen={isOpen} onClose={() => setIsOpen(false)} title='Show on the Timeline'>
+      <Drawer
+        isOpen={isOpen}
+        onClose={() => setIsOpen(false)}
+        title='Show on the Timeline'
+        className='md:mx-auto md:max-w-xl md:rounded-t-2xl'
+      >
         <div className='space-y-3'>
           <div className='divide-border divide-y'>
             {switches.map((option) => (

@@ -1148,7 +1148,7 @@ export function TimelineSection({
               onSelectTab={onActiveDayTabChange}
               switches={[
                 { key: 'mine', label: "Only what I'm in", subtitle: "Hides what you're not part of", checked: attendingOnly, onChange: setAttendingOnly },
-                { key: 'travel', label: 'Hide travel, stays and rentals', subtitle: 'Just the things to do', checked: hideCompact, onChange: setHideCompact },
+                { key: 'travel', label: 'Hide travel, stays and rentals', subtitle: 'Keeps meals, activities and outings', checked: hideCompact, onChange: setHideCompact },
                 { key: 'archived', label: 'Show archived', subtitle: null, checked: showArchived, onChange: setShowArchived },
               ]}
               trailing={!isPhone && copyMarkdownButton}
