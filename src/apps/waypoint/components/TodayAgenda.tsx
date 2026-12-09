@@ -16,6 +16,7 @@ import { formatEventArriveBy, formatEventStartTime, getEventArriveByMs, getEvent
 import { toMinutes, type LogisticsEntry } from '@apps/waypoint/utils/timelineLogistics';
 import { getEventBadge, getGroupBadge } from '@apps/waypoint/utils/eventBadge';
 import { formatStopCount } from '@apps/waypoint/utils/outingFormat';
+import FlightStatusText from '@apps/waypoint/components/FlightStatusText';
 import TravelMarkerIcon from '@apps/waypoint/components/TravelMarkerIcon';
 import { getGroupLine, groupDayMarkers, isFoldedGroup, type TravelRowGroup } from '@apps/waypoint/utils/travelRows';
 import { useMemberNames } from '@apps/waypoint/hooks/useMemberNames';
@@ -77,6 +78,7 @@ export function TravelAgendaRow({
           <TravelMarkerIcon marker={isFold ? null : first} className='h-3.5 w-3.5' />
         </span>
         <span className={join('min-w-0 flex-1 truncate text-sm font-medium', isDone && 'text-muted-foreground')}>{line}</span>
+        {!isFold && <FlightStatusText trip={trip} marker={first} className='shrink-0 whitespace-nowrap' />}
         {time && <span className='text-muted-foreground shrink-0 text-xs whitespace-nowrap'>{time}</span>}
       </Button>
     </li>

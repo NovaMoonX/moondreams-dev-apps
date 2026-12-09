@@ -6,6 +6,7 @@ import {
   type SeedContext,
   type SeedResult,
 } from './types.ts';
+import { zonedDateTimeToEpoch } from '../../src/utils/timezoneUtils.ts';
 import { buildHistoryEntries, type HistoryStep } from './waypointHistory.ts';
 import { seedWaypointScaleTrip } from './waypointScale.ts';
 
@@ -1992,6 +1993,29 @@ export async function seedWaypoint(context: SeedContext): Promise<SeedResult> {
     }),
   ], alex.uid);
   await travelJourney(activeTripRef, 'active-trip-travel-there-local', ACTIVE_TRIP_ID, 'THERE', 'LIVES_THERE', [alex.uid], [], alex.uid);
+  // Written as the refresh would after a check, so a running late line shows without a flight data key; the date and leg time match what the server derives.
+  const homeFlightDate = new Date(activeTripStart + DAY_MS).toISOString().slice(0, 10);
+  const homeFlightDepartAt = zonedDateTimeToEpoch(homeFlightDate, '18:10', TRIP_TIMEZONE);
+  await activeTripRef.collection('flights').doc(`AS1294_${homeFlightDate}`).set({
+    id: `AS1294_${homeFlightDate}`,
+    tripId: ACTIVE_TRIP_ID,
+    flightKey: 'AS1294',
+    airlineIata: 'AS',
+    flightNumber: '1294',
+    date: homeFlightDate,
+    legDepartAt: homeFlightDepartAt,
+    legArriveAt: null,
+    status: 'DELAYED',
+    departAt: homeFlightDepartAt + 35 * 60_000,
+    arriveAt: null,
+    departDelayMinutes: 35,
+    arriveDelayMinutes: 30,
+    checks: 2,
+    checkedAt: context.now - 6 * 60_000,
+    nextRefreshAt: Math.max(context.now + 30 * 60_000, homeFlightDepartAt - 3 * 3_600_000),
+    createdAt: context.now - DAY_MS,
+    updatedAt: context.now - 6 * 60_000,
+  });
 
   await activeStaysCollection.doc('active-trip-lodge').set({
     id: 'active-trip-lodge',

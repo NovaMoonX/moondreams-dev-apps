@@ -797,6 +797,62 @@ export interface TravelInfo {
   lastEditedAt: number;
 }
 
+export type FlightStatusWord = 'SCHEDULED' | 'DELAYED' | 'DEPARTED' | 'LANDED' | 'CANCELLED' | 'DIVERTED';
+
+/** A flight's latest status for one day, kept by the server at `apps/waypoint/trips/{tripId}/flights/{flightKey}_{date}`; instants are epoch ms. */
+export interface TripFlightStatus {
+  id: string;
+  tripId: string;
+  flightKey: string;
+  airlineIata: string;
+  flightNumber: string;
+  date: string;
+  legDepartAt: number | null;
+  legArriveAt: number | null;
+  status: FlightStatusWord | null;
+  departAt: number | null;
+  arriveAt: number | null;
+  departDelayMinutes: number | null;
+  arriveDelayMinutes: number | null;
+  checks: number;
+  checkedAt: number | null;
+  nextRefreshAt: number | null;
+  createdAt: number;
+  updatedAt: number;
+}
+
+export interface FlightAirport {
+  iata: string | null;
+  name: string | null;
+  city: string | null;
+  zone: string | null;
+}
+
+/** One flight the lookup found; instants are epoch ms. */
+export interface FoundFlight {
+  airlineIata: string;
+  flightNumber: string;
+  operatingIdent: string | null;
+  origin: FlightAirport | null;
+  destination: FlightAirport | null;
+  scheduledDepartAt: number | null;
+  estimatedDepartAt: number | null;
+  actualDepartAt: number | null;
+  scheduledArriveAt: number | null;
+  estimatedArriveAt: number | null;
+  actualArriveAt: number | null;
+  status: FlightStatusWord | null;
+  departDelayMinutes: number | null;
+  arriveDelayMinutes: number | null;
+}
+
+export type FlightLookupSkip = 'NO_KEY' | 'MONTH_CAP' | 'PERSON_CAP' | 'TOO_FAR' | 'FAILED';
+
+export interface FlightLookupResult {
+  flights: FoundFlight[];
+  skipped: FlightLookupSkip | null;
+}
+
 export type HistoryItemKind = 'EVENT' | 'STAY' | 'RENTAL' | 'TRAVEL';
 
 export type HistoryChangeKind = 'ADDED' | 'CHANGED' | 'ARCHIVED' | 'UNARCHIVED' | 'DELETED';

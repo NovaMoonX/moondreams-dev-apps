@@ -722,7 +722,7 @@ export function TimelineSection({
       .map((entry) => ({ minutes: toMinutes(entry.time) ?? -1, node: <LogisticsRow key={entry.key} entry={entry} onOpen={(opened) => logisticsDetailRef.current?.open(opened)} /> }));
     const travelRows = groupDayMarkers(dayIndex === undefined ? [] : (travelByDay.get(dayIndex) ?? [])).map((group) => ({
       minutes: group.minutes,
-      node: <TravelMarkerRow key={group.key} group={group} nameOf={nameOf} onOpen={openMarker} />,
+      node: <TravelMarkerRow key={group.key} trip={trip} group={group} nameOf={nameOf} onOpen={openMarker} />,
     }));
     const logisticsRows = [...stayRows, ...travelRows].sort((first, second) => first.minutes - second.minutes);
     const merged = timelineNodes.reduce<{ nodes: ReactNode[]; rest: typeof logisticsRows }>(

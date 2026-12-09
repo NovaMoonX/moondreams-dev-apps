@@ -29,6 +29,7 @@ import {
 } from './slices/eventSuggestionsSlice';
 import { eventOptionsReducer, type EventOptionsState } from './slices/eventOptionsSlice';
 import { travelInfoReducer, type TravelInfoState } from './slices/travelInfoSlice';
+import { flightStatusReducer, type FlightStatusState } from './slices/flightStatusSlice';
 import {
   announcementsReducer,
   type AnnouncementsState,
@@ -51,6 +52,7 @@ export interface WaypointState {
   eventSuggestions: EventSuggestionsState;
   eventOptions: EventOptionsState;
   travelInfo: TravelInfoState;
+  flightStatus: FlightStatusState;
   announcements: AnnouncementsState;
   ideas: IdeasState;
   checklist: ChecklistState;
@@ -71,6 +73,7 @@ export const waypointReducer = combineReducers({
   eventSuggestions: eventSuggestionsReducer,
   eventOptions: eventOptionsReducer,
   travelInfo: travelInfoReducer,
+  flightStatus: flightStatusReducer,
   announcements: announcementsReducer,
   ideas: ideasReducer,
   checklist: checklistReducer,
@@ -96,6 +99,7 @@ export { type EventsState } from './slices/eventsSlice';
 export { type EventSuggestionsState } from './slices/eventSuggestionsSlice';
 export { type EventOptionsState } from './slices/eventOptionsSlice';
 export { type TravelInfoState } from './slices/travelInfoSlice';
+export { type FlightStatusState } from './slices/flightStatusSlice';
 export { type AnnouncementsState } from './slices/announcementsSlice';
 export { type IdeasState } from './slices/ideasSlice';
 export { type ChecklistState } from './slices/checklistSlice';
