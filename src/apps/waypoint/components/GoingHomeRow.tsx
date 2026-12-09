@@ -56,8 +56,11 @@ function GoingHomeRow({
     missingIds.length === 0
       ? null
       : missingIds.length > 2
-        ? `${missingIds.length} not added`
-        : `${formatTravellerNames(missingIds, nameOf)} not added`;
+        ? `${missingIds.length} not added`.replace(/ /g, '\u00a0')
+        : `${formatTravellerNames(missingIds, nameOf)} not added`.replace(
+            / /g,
+            '\u00a0',
+          );
   return (
     <Button
       type='button'
@@ -76,7 +79,7 @@ function GoingHomeRow({
           Going home · {weekday}
         </span>
         <span className='text-muted-foreground line-clamp-2 text-xs'>
-          {[leaving, notAdded].filter(Boolean).join(' · ')}
+          {[leaving, notAdded].filter(Boolean).join('\u00a0· ')}
         </span>
       </span>
       <ChevronRight
