@@ -74,22 +74,17 @@ function TripTagsField({
           )}
         </div>
       )}
-      {!isFull && offered.length > 0 && (
-        <SuggestionChips
-          label='Your other trips'
-          suggestions={offered}
-          onPick={add}
-          isDisabled={isDisabled}
-        />
-      )}
       {tags.length > 0 && (
-        <ul className='space-y-2'>
+        <ul className='border-border divide-border divide-y rounded-2xl border'>
           {tags.map((tag) => (
             <li
               key={tag}
-              className='border-border flex min-h-14 items-center gap-3 rounded-2xl border py-1 pr-1 pl-3'
+              className='flex min-h-12 items-center gap-3 py-1 pr-1 pl-3'
             >
-              <Tag className='text-muted-foreground size-4 shrink-0' aria-hidden='true' />
+              <Tag
+                className='text-muted-foreground size-4 shrink-0'
+                aria-hidden='true'
+              />
               <span className='min-w-0 flex-1 break-words'>{tag}</span>
               <Button
                 type='button'
@@ -98,13 +93,23 @@ function TripTagsField({
                 aria-label={`Remove ${tag}`}
                 disabled={isDisabled}
                 className='size-10 shrink-0'
-                onClick={() => onTagsChange(tags.filter((kept) => kept !== tag))}
+                onClick={() =>
+                  onTagsChange(tags.filter((kept) => kept !== tag))
+                }
               >
                 <X className='size-4' aria-hidden='true' />
               </Button>
             </li>
           ))}
         </ul>
+      )}
+      {!isFull && offered.length > 0 && (
+        <SuggestionChips
+          label='Your other trips'
+          suggestions={offered}
+          onPick={add}
+          isDisabled={isDisabled}
+        />
       )}
     </div>
   );
