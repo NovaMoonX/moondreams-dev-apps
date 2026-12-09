@@ -174,7 +174,7 @@ function ArrivalsSheet({
                     {chevron}
                   </Button>
                 ) : (
-                  <div className='flex min-h-16 w-full items-center gap-3 px-3 py-2'>
+                  <div className='flex min-h-16 w-full items-center gap-3 px-4 py-2'>
                     {icon}
                     {words}
                   </div>
@@ -185,7 +185,7 @@ function ArrivalsSheet({
           {livesHere.map((uid) => (
             <li
               key={`lives-${uid}`}
-              className='flex h-16 items-center gap-3 px-3'
+              className='flex h-16 items-center gap-3 px-4'
             >
               <span
                 className='bg-muted flex h-10 w-10 shrink-0 items-center justify-center rounded-lg'

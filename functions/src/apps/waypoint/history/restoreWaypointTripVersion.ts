@@ -183,10 +183,14 @@ export const restoreWaypointTripVersion = onCall(
               ),
             ]);
 
+          // Travel is not part of a restore, so its changes neither block one nor count toward it.
+          const planHistory = history.docs.filter(
+            (doc) => doc.data().itemKind !== 'TRAVEL',
+          );
           const latestAt = input.latestAt;
           if (
             latestAt !== null &&
-            history.docs.some((doc) => (doc.data().at as number) > latestAt)
+            planHistory.some((doc) => (doc.data().at as number) > latestAt)
           ) {
             throw new HttpsError(
               'failed-precondition',
@@ -205,7 +209,7 @@ export const restoreWaypointTripVersion = onCall(
           });
           const target = planAt(
             current,
-            history.docs.map((doc) => doc.data() as PlanEntry),
+            planHistory.map((doc) => doc.data() as PlanEntry),
             input.at,
           );
           const targetByKey = new Map(

@@ -139,11 +139,11 @@ function formatTimeSpan(times: readonly string[]) {
   return `${formatClockTime(first)} to ${formatClockTime(last)}`;
 }
 
-/** "4 arriving · 11:20 AM to 5:05 PM", or "3 leaving · …". */
 /** How many people the markers carry, so a fold and the sheet it opens count alike. */
 export const countTravellers = (markers: readonly TravelMarker[]) =>
   markers.reduce((count, marker) => count + marker.travellerIds.length, 0);
 
+/** "4 arriving · 11:20 AM to 5:05 PM", or "3 leaving · …". */
 export function formatFoldLine(markers: readonly TravelMarker[]) {
   const verb = markers[0]?.direction === 'HOME' ? 'leaving' : 'arriving';
   const times = markers

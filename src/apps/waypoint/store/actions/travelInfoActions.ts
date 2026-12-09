@@ -1,5 +1,11 @@
 import { createAsyncThunk } from '@reduxjs/toolkit';
-import { collection, deleteDoc, doc, setDoc } from 'firebase/firestore';
+import {
+  collection,
+  deleteDoc,
+  doc,
+  setDoc,
+  writeBatch,
+} from 'firebase/firestore';
 
 import { db } from '@/lib/firebase/config';
 import { getErrorMessage } from '@/utils/errorUtils';
@@ -69,6 +75,29 @@ function checkDraft(trip: TripSpace, draft: TravelDraft) {
   return null;
 }
 
+const newTravelRefOf = (tripId: string) =>
+  doc(collection(db, 'apps', 'waypoint', 'trips', tripId, 'travelInfo'));
+
+const toStored = (
+  tripId: string,
+  id: string,
+  uid: string,
+  draft: TravelDraft,
+  existing: TravelInfo | null,
+  now: number,
+): TravelInfo => ({
+  id,
+  tripId,
+  direction: draft.direction,
+  way: draft.way,
+  travellerIds: Array.from(new Set(draft.travellerIds)),
+  legs: draft.legs.map(cleanLeg),
+  betweenStops: null,
+  createdBy: existing?.createdBy ?? uid,
+  createdAt: existing?.createdAt ?? now,
+  lastEditedAt: now,
+});
+
 interface SaveTravelInput {
   uid: string;
   trip: TripSpace;
@@ -98,23 +127,16 @@ export const saveTravelInfo = createAsyncThunk<
 
     const ref =
       existing === null
-        ? doc(
-            collection(db, 'apps', 'waypoint', 'trips', trip.id, 'travelInfo'),
-          )
+        ? newTravelRefOf(trip.id)
         : travelRefOf(trip.id, existing.id);
-    const now = Date.now();
-    const travelInfo: TravelInfo = {
-      id: ref.id,
-      tripId: trip.id,
-      direction: draft.direction,
-      way: draft.way,
-      travellerIds: Array.from(new Set(draft.travellerIds)),
-      legs: draft.legs.map(cleanLeg),
-      betweenStops: null,
-      createdBy: existing?.createdBy ?? uid,
-      createdAt: existing?.createdAt ?? now,
-      lastEditedAt: now,
-    };
+    const travelInfo = toStored(
+      trip.id,
+      ref.id,
+      uid,
+      draft,
+      existing,
+      Date.now(),
+    );
     try {
       await setDoc(ref, travelInfo);
     } catch (writeError) {
@@ -146,5 +168,59 @@ export const deleteTravelInfo = createAsyncThunk<
       );
     }
     return undefined;
+  },
+);
+
+interface LeaveTravelInput {
+  uid: string;
+  trip: TripSpace;
+  travelInfo: TravelInfo;
+  /** The person's own journey, started in the same write, or null to only step off. */
+  replacement: TravelDraft | null;
+}
+
+/** Takes the person off a journey they share, leaving the others on it. */
+export const leaveTravelInfo = createAsyncThunk<
+  TravelInfo | null,
+  LeaveTravelInput,
+  { rejectValue: string }
+>(
+  'waypoint/travelInfo/leave',
+  async ({ uid, trip, travelInfo, replacement }, { rejectWithValue }) => {
+    const remaining = travelInfo.travellerIds.filter((id) => id !== uid);
+    if (
+      !isTripMember(trip, uid) ||
+      !travelInfo.travellerIds.includes(uid) ||
+      remaining.length === 0
+    ) {
+      return rejectWithValue('You can only step off travel you share.');
+    }
+    const draft =
+      replacement === null
+        ? null
+        : { ...replacement, id: null, travellerIds: [uid] };
+    const error = draft === null ? null : checkDraft(trip, draft);
+    if (error) return rejectWithValue(error);
+
+    const now = Date.now();
+    const batch = writeBatch(db);
+    batch.update(travelRefOf(trip.id, travelInfo.id), {
+      travellerIds: remaining,
+      lastEditedAt: now,
+    });
+    const ref = draft === null ? null : newTravelRefOf(trip.id);
+    const created =
+      draft === null || ref === null
+        ? null
+        : toStored(trip.id, ref.id, uid, draft, null, now);
+    if (ref !== null && created !== null) batch.set(ref, created);
+    try {
+      await batch.commit();
+    } catch (writeError) {
+      return rejectWithValue(
+        getErrorMessage(writeError, 'Unable to update this travel.'),
+      );
+    }
+    return created;
   },
 );

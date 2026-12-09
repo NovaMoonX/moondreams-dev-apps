@@ -81,13 +81,24 @@ export const TRACKED_FIELDS: Record<ItemKind, readonly string[]> = {
   TRAVEL: ['direction', 'way', 'travellerIds', 'legs'],
 };
 
+// Keys are sorted so the same record read back from the server in another key order never reads as a change.
+const sortKeys = (raw: unknown): unknown => {
+  if (Array.isArray(raw)) return raw.map(sortKeys);
+  if (typeof raw !== 'object' || raw === null) return raw;
+  return Object.fromEntries(
+    Object.keys(raw)
+      .sort()
+      .map((key) => [key, sortKeys((raw as Doc)[key])]),
+  );
+};
+
 const toValue = (raw: unknown): Value => {
   if (typeof raw === 'string' || typeof raw === 'boolean') return raw;
   if (typeof raw === 'number') return Number.isFinite(raw) ? raw : null;
   if (Array.isArray(raw)) {
     return raw.every((item) => typeof item === 'string')
       ? (raw as string[])
-      : JSON.stringify(raw);
+      : JSON.stringify(sortKeys(raw));
   }
   if (
     typeof raw === 'object' &&

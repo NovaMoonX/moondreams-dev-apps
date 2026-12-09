@@ -25,10 +25,12 @@ import { useMemberNames } from '@apps/waypoint/hooks/useMemberNames';
 import { setNeverAskTravel } from '@apps/waypoint/hooks/useTravelAsk';
 import {
   travelDeleteKey,
+  travelLeaveKey,
   useShownTravelInfos,
 } from '@apps/waypoint/hooks/useShownTravelInfos';
 import {
   deleteTravelInfo,
+  leaveTravelInfo,
   saveTravelInfo,
   type TravelDraft,
 } from '@apps/waypoint/store/actions/travelInfoActions';
@@ -73,6 +75,7 @@ interface Side {
   place: string;
   dayIndex: number;
   time: string;
+  isJustMe: boolean;
 }
 
 const WAYS = Object.keys(TRAVEL_WAY_LABELS) as Way[];
@@ -127,6 +130,7 @@ function toSide(dir: Dir, info: TravelInfo | null, lastDay: number): Side {
     place: '',
     dayIndex: dir === 'THERE' ? 0 : lastDay,
     time: '',
+    isJustMe: false,
   };
   if (info === null) return fresh;
   const leg = getTripLeg(info);
@@ -141,6 +145,7 @@ function toSide(dir: Dir, info: TravelInfo | null, lastDay: number): Side {
     place: fromEnd(end),
     dayIndex: Math.min(Math.max(day ?? fresh.dayIndex, 0), lastDay),
     time: (isHome ? leg.departTime : leg.arriveTime) ?? '',
+    isJustMe: false,
   };
 }
 
@@ -363,6 +368,13 @@ function TravelInfoFlowBody({
           isOne: target.travellerIds.length === 1,
         };
 
+  const othersOn = (info: TravelInfo | null) =>
+    info === null || !info.travellerIds.includes(currentUserId)
+      ? []
+      : info.travellerIds.filter((uid) => uid !== currentUserId);
+  const othersLine = (info: TravelInfo | null) =>
+    formatTravellerNames(othersOn(info), (uid) => memberName(uid) ?? 'Someone');
+
   const [sides, setSides] = useState<Record<Dir, Side>>(() => ({
     THERE: toSide('THERE', existingOf('THERE'), lastDay),
     HOME: toSide('HOME', existingOf('HOME'), lastDay),
@@ -398,21 +410,34 @@ function TravelInfoFlowBody({
           await previous;
           const side = sides[dir];
           const existing = existingOf(dir);
+          const isLeaving =
+            existing !== null && side.isJustMe && othersOn(existing).length > 0;
           const draft: TravelDraft = {
-            id: existing?.id ?? null,
+            id: isLeaving ? null : (existing?.id ?? null),
             direction: dir,
             way: side.way as Way,
-            travellerIds: existing?.travellerIds ?? [currentUserId],
+            travellerIds: isLeaving
+              ? [currentUserId]
+              : (existing?.travellerIds ?? [currentUserId]),
             legs: patchLegs(dir, side, existing, lastDay),
           };
-          await dispatch(
-            saveTravelInfo({
-              uid: currentUserId,
-              trip,
-              draft,
-              existing,
-            }),
-          ).unwrap();
+          await (isLeaving
+            ? dispatch(
+                leaveTravelInfo({
+                  uid: currentUserId,
+                  trip,
+                  travelInfo: existing,
+                  replacement: draft,
+                }),
+              ).unwrap()
+            : dispatch(
+                saveTravelInfo({
+                  uid: currentUserId,
+                  trip,
+                  draft,
+                  existing,
+                }),
+              ).unwrap());
         }, Promise.resolve());
       addToast({ title: 'Travel saved', type: 'success' });
       onClose();
@@ -426,8 +451,43 @@ function TravelInfoFlowBody({
     }
   };
 
+  const leave = async (info: TravelInfo) => {
+    const others = othersLine(info);
+    const confirmed = await confirm({
+      title: 'Take yourself off this travel?',
+      message: `${others} ${othersOn(info).length === 1 ? 'stays' : 'stay'} on it.`,
+      confirmText: 'Take me off',
+      destructive: true,
+    });
+    if (!confirmed) return;
+    deferAction(
+      travelLeaveKey(info.id, currentUserId),
+      'Took you off this travel',
+      async () => {
+        try {
+          await dispatch(
+            leaveTravelInfo({
+              uid: currentUserId,
+              trip,
+              travelInfo: info,
+              replacement: null,
+            }),
+          ).unwrap();
+          return null;
+        } catch (leaveError) {
+          return getErrorMessage(leaveError, "We couldn't update this travel.");
+        }
+      },
+    );
+    onClose();
+  };
+
   const remove = async () => {
     if (target === null) return;
+    if (othersOn(target).length > 0) {
+      await leave(target);
+      return;
+    }
     const confirmed = await confirm({
       title: 'Remove this travel',
       message: 'It will stop showing on the trip.',
@@ -445,6 +505,33 @@ function TravelInfoFlowBody({
       }
     });
     onClose();
+  };
+
+  const withStep = (dir: Dir): QuestionStep => {
+    const side = sides[dir];
+    const others = othersLine(existingOf(dir));
+    return {
+      id: `${dir}-with`,
+      title: `Who are you travelling ${dir === 'THERE' ? 'there' : 'home'} with?`,
+      summaryLabel: dir === 'THERE' ? 'Going with' : 'Heading home with',
+      summaryValue: side.isJustMe ? 'Just me' : others,
+      isAnswered: true,
+      render: ({ moveOn }) => (
+        <PillGroup
+          label='Who you travel with'
+          wrapsNarrow
+          options={[
+            { value: 'ALL', label: `Me and ${others}` },
+            { value: 'ME', label: 'Just me' },
+          ]}
+          value={side.isJustMe ? 'ME' : 'ALL'}
+          onChange={(value) => {
+            update(dir, { isJustMe: value === 'ME' });
+            moveOn();
+          }}
+        />
+      ),
+    };
   };
 
   const wayStep = (dir: Dir): QuestionStep => {
@@ -571,6 +658,7 @@ function TravelInfoFlowBody({
   const steps: QuestionStep[] = dirs.flatMap((dir) => {
     const way = sides[dir].way;
     return [
+      ...(othersOn(existingOf(dir)).length > 0 ? [withStep(dir)] : []),
       wayStep(dir),
       ...(way !== null && isTimedWay(way) ? [detailsStep(dir, way)] : []),
     ];
