@@ -147,9 +147,11 @@ function IdeasByGroup({
       <SectionHeader
         title='Ideas'
         subtitle={
-          canAdd
-            ? "Drop a spot you're excited about — the group votes on favorites."
-            : 'Only members of this trip can add ideas.'
+          ideas.length > 0
+            ? undefined
+            : canAdd
+              ? "Drop a spot you're excited about — the group votes on favorites."
+              : 'Only members of this trip can add ideas.'
         }
         action={
           (canAdd || canSelect) && (
@@ -165,11 +167,7 @@ function IdeasByGroup({
                   {!isSelecting && (
                     <ListChecks className='h-3.5 w-3.5' aria-hidden='true' />
                   )}
-                  {isSelecting ? (
-                    'Done'
-                  ) : (
-                    <span className='max-[359px]:sr-only'>Select</span>
-                  )}
+                  {isSelecting ? 'Done' : 'Select'}
                 </Button>
               )}
               {canAdd && (

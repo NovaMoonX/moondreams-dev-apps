@@ -138,6 +138,14 @@ function IdeasWaitingBlock({
     [],
   );
 
+  const later = (run: () => void, ms: number) => {
+    const timer = window.setTimeout(() => {
+      timers.current = timers.current.filter((id) => id !== timer);
+      run();
+    }, ms);
+    timers.current.push(timer);
+  };
+
   const holdVoted = (idea: TripIdea, index: number) => {
     setHasVoted(true);
     setHeld((current) => ({
@@ -159,11 +167,9 @@ function IdeasWaitingBlock({
           ? { ...current, [idea.id]: { index, phase: 'folding' } }
           : current,
       );
-      timers.current.push(window.setTimeout(release, FOLD_MS));
+      later(release, FOLD_MS);
     };
-    timers.current.push(
-      window.setTimeout(isReduced ? release : fold, VOTE_HOLD_MS),
-    );
+    later(isReduced ? release : fold, VOTE_HOLD_MS);
   };
 
   const groups = IDEA_TYPES.map((ideaType) => {
@@ -262,7 +268,7 @@ function IdeasWaitingBlock({
     if (total === 0) {
       return (
         <p className='text-muted-foreground text-sm'>
-          Start with a few ideas, or wait for the group&apos;s
+          Start with a few ideas, or wait to see what the group adds.
         </p>
       );
     }
@@ -290,7 +296,7 @@ function IdeasWaitingBlock({
   return (
     <section className='space-y-3'>
       <SectionHeader
-        title='Ideas waiting on you'
+        title={total === 0 ? 'Ideas' : 'Ideas waiting on you'}
         action={
           total > 0 && (
             <Button

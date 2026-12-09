@@ -53,8 +53,8 @@ function IdeasToPlanSheet({
     value: String(index),
     label: `${WEEKDAY_FORMAT.format(new Date(trip.startDate + index * DAY_MS))} ${new Date(trip.startDate + index * DAY_MS).getUTCDate()}`,
   }));
-  const getDay = (idea: TripIdea) =>
-    chosenDays[idea.id] ?? getIdeaTiming(trip, idea).days[0] ?? 0;
+  const getDay = (idea: TripIdea): number | null =>
+    chosenDays[idea.id] ?? getIdeaTiming(trip, idea).days[0] ?? null;
   const getWhen = (idea: TripIdea) => {
     const block = idea.ideaDetails?.suggestedTimeBlocks[0];
     return block === undefined ? 'Not timed yet' : TIME_BLOCK_LABELS[block];
@@ -86,6 +86,13 @@ function IdeasToPlanSheet({
   };
 
   const handleAdd = async () => {
+    const dayless = ideas.filter((idea) => getDay(idea) === null);
+    if (dayless.length > 0) {
+      setFailure(
+        `Pick a day for ${dayless.map((idea) => idea.title).join(', ')}.`,
+      );
+      return;
+    }
     setIsSaving(true);
     setFailure(null);
     try {
@@ -93,7 +100,7 @@ function IdeasToPlanSheet({
         addIdeasToPlan({
           uid: currentUserId,
           trip,
-          picks: ideas.map((idea) => ({ idea, dayIndex: getDay(idea) })),
+          picks: ideas.map((idea) => ({ idea, dayIndex: getDay(idea) ?? 0 })),
         }),
       ).unwrap();
       const skippedNote =
@@ -141,11 +148,14 @@ function IdeasToPlanSheet({
                   {IDEA_GROUP_LABELS[idea.ideaType]} · {getWhen(idea)}
                 </p>
               </div>
+              <p className='text-muted-foreground text-xs font-medium'>
+                Which day?
+              </p>
               <PillGroup
                 label='Day'
                 wrapsNarrow
                 options={dayOptions}
-                value={String(getDay(idea))}
+                value={String(getDay(idea) ?? '')}
                 onChange={(value) =>
                   setChosenDays((current) => ({
                     ...current,
