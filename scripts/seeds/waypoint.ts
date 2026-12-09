@@ -2544,7 +2544,7 @@ export async function seedWaypoint(context: SeedContext): Promise<SeedResult> {
     .doc(EMPTY_INVITE_CODE)
     .set({ tripId: EMPTY_TRIP_ID, title: emptyTripTitle });
 
-  // A trip still in its ideas phase: no events, and ideas from the group that Alex has mostly not voted on yet. It starts on a Thursday, as the Start planning screen is drawn.
+  // A trip still in its ideas phase: no events, and ideas from the group that Alex has mostly not voted on yet. It starts on a Thursday.
   const ideasTripTitle = 'Phoenix weekend';
   const ideasAnchor = new Date(context.now + 40 * DAY_MS);
   const ideasTripStart =

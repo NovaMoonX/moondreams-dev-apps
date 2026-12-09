@@ -465,7 +465,23 @@ export interface StartPlanningResult {
   saved: number;
   /** Titles of ideas that were deleted or already on the plan when the write ran. */
   skipped: string[];
+  /** Titles of ideas a commit couldn't save; they stay in Ideas. */
+  unsent: string[];
 }
+
+/** Writes per commit: each idea update and option create runs a long rule chain, and a request evaluates at most 1,000 expressions. */
+const START_COMMIT_WRITES = 10;
+const writesOf = (item: StagedPlacement) => (item.kind === 'ADD' ? 2 : 5);
+const titlesOf = (item: StagedPlacement) =>
+  item.kind === 'ADD' ? [item.idea.title] : item.ideas.map((idea) => idea.title);
+const toCommits = (staged: readonly StagedPlacement[]) =>
+  staged.reduce<StagedPlacement[][]>((commits, item) => {
+    const last = commits[commits.length - 1];
+    const used = last.reduce((total, placed) => total + writesOf(placed), 0);
+    return last.length > 0 && used + writesOf(item) > START_COMMIT_WRITES
+      ? [...commits, [item]]
+      : [...commits.slice(0, -1), [...last, item]];
+  }, [[]]);
 
 const tripRefOf = (tripId: string) => doc(db, ...TRIP_COLLECTION_PATH, tripId);
 
@@ -484,9 +500,9 @@ export const startPlanning = createAsyncThunk<
   const ideaRefOf = (ideaId: string) => doc(db, ...TRIP_COLLECTION_PATH, trip.id, 'ideas', ideaId);
   const eventsPath = collection(db, ...TRIP_COLLECTION_PATH, trip.id, 'events');
   const optionsPath = collection(db, ...TRIP_COLLECTION_PATH, trip.id, 'eventOptions');
-  try {
-    return await runHeldTransaction(trip.id, async (transaction) => {
-      const ideas = staged.flatMap((item) => (item.kind === 'ADD' ? [item.idea] : item.ideas));
+  const commit = (items: StagedPlacement[], isLast: boolean) =>
+    runHeldTransaction(trip.id, async (transaction) => {
+      const ideas = items.flatMap((item) => (item.kind === 'ADD' ? [item.idea] : item.ideas));
       const fresh = new Map(
         await Promise.all(
           ideas.map(async (idea) => {
@@ -609,22 +625,64 @@ export const startPlanning = createAsyncThunk<
         });
         return 2;
       };
-      const saved = staged.reduce((count, item) => {
+      const saved = items.reduce((count, item) => {
         if (item.kind === 'PENCIL') return count + pencil(item);
         const idea = landing(item.idea);
         return idea === null ? count : count + addIdea(idea, item);
       }, 0);
-      transaction.update(tripRefOf(trip.id), {
-        planningStartedAt: now,
-        planningStartedBy: uid,
-        lastEditedAt: now,
-      });
+      if (isLast) {
+        transaction.update(tripRefOf(trip.id), {
+          planningStartedAt: now,
+          planningStartedBy: uid,
+          lastEditedAt: now,
+        });
+      }
       return { saved, skipped };
     });
+  const unique = staged.reduce<{ items: StagedPlacement[]; ids: ReadonlySet<string> }>(
+    ({ items, ids }, item) => {
+      const itemIds = item.kind === 'ADD' ? [item.idea.id] : item.ideas.map((idea) => idea.id);
+      return itemIds.some((id) => ids.has(id))
+        ? { items, ids }
+        : { items: [...items, item], ids: new Set([...ids, ...itemIds]) };
+    },
+    { items: [], ids: new Set() },
+  ).items;
+  const commits = toCommits(unique);
+  const placed = await commits.reduce<Promise<StartPlanningResult & { isStarted: boolean }>>(
+    async (previous, items, index) => {
+      const sofar = await previous;
+      if (sofar.unsent.length > 0) return { ...sofar, unsent: [...sofar.unsent, ...items.flatMap(titlesOf)] };
+      try {
+        const done = await commit(items, index === commits.length - 1);
+        return {
+          saved: sofar.saved + done.saved,
+          skipped: [...sofar.skipped, ...done.skipped],
+          unsent: [],
+          isStarted: index === commits.length - 1,
+        };
+      } catch (error) {
+        console.error('Start planning: a commit failed', { tripId: trip.id, commit: index, error });
+        return { ...sofar, unsent: items.flatMap(titlesOf) };
+      }
+    },
+    Promise.resolve({ saved: 0, skipped: [], unsent: [], isStarted: false }),
+  );
+  if (placed.isStarted) return { saved: placed.saved, skipped: placed.skipped, unsent: placed.unsent };
+  try {
+    await commit([], true);
+    return { saved: placed.saved, skipped: placed.skipped, unsent: placed.unsent };
   } catch (error) {
-    return rejectWithValue(getErrorMessage(error, "We couldn't start planning. Nothing was changed."));
+    console.error('Start planning failed', { tripId: trip.id, error });
+    return rejectWithValue(
+      placed.saved > 0
+        ? `${ideaCountWords(placed.saved)} made it onto the plan, but planning didn't start. Try Start planning again.`
+        : getErrorMessage(error, "We couldn't start planning. Nothing was changed."),
+    );
   }
 });
+
+const ideaCountWords = (count: number) => (count === 1 ? '1 idea' : `${count} ideas`);
 
 interface StopPlanningInput {
   trip: TripSpace;
@@ -645,6 +703,7 @@ export const stopPlanning = createAsyncThunk<void, StopPlanningInput, { rejectVa
         lastEditedAt: Date.now(),
       });
     } catch (error) {
+      console.error('Back to collecting ideas failed', { tripId: trip.id, error });
       return rejectWithValue(getErrorMessage(error, "We couldn't save that."));
     }
   },

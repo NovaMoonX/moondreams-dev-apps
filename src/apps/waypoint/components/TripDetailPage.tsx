@@ -44,6 +44,7 @@ import DetailSheet from '@/components/DetailSheet';
 import { useLocalStoragePreference } from '@/hooks/useLocalStoragePreference';
 import { usePageHistory } from '@/hooks/useBackHistory';
 import { useKeyboardShortcuts } from '@/hooks/useKeyboardShortcuts';
+import { useWaitUntilShown } from '@/hooks/useWaitUntilShown';
 import { useAppDispatch, useAppSelector, type RootState } from '@/store';
 import { selectOpenDueBeforeEvent } from '@apps/waypoint/store/dueBeforeEventSelectors';
 import { countOverdue } from '@apps/waypoint/utils/eventTodoBlock';
@@ -191,6 +192,7 @@ function TripDetailPage({ trip, events, currentUserId, onBack }: TripDetailPageP
   const stopPlanningKey = `waypoint-stop-planning:${trip.id}`;
   const isStartDeferred = useIsDeferred(startPlanningKey);
   const isStopDeferred = useIsDeferred(stopPlanningKey);
+  const waitForTrip = useWaitUntilShown(trip);
   const [isStartPlanningOpen, setIsStartPlanningOpen] = useState(false);
   const overdueCount = useAppSelector((state) =>
     isEasierPlanning
@@ -857,7 +859,18 @@ function TripDetailPage({ trip, events, currentUserId, onBack }: TripDetailPageP
           const result = await dispatch(
             startPlanning({ uid: currentUserId, trip, staged: kept }),
           ).unwrap();
+          await waitForTrip((current) => current.planningStartedAt !== null);
           toastSkipped(result.skipped);
+          if (result.unsent.length > 0) {
+            addToast({
+              title:
+                result.unsent.length === 1
+                  ? `${result.unsent[0]} didn't make it onto the plan`
+                  : `${result.unsent.length} ideas didn't make it onto the plan`,
+              description: 'They’re still in Ideas, ready to add.',
+              type: 'warning',
+            });
+          }
           return null;
         } catch (error) {
           return typeof error === 'string' ? error : "That didn't save. Try again in a moment.";
@@ -870,6 +883,7 @@ function TripDetailPage({ trip, events, currentUserId, onBack }: TripDetailPageP
     deferAction(stopPlanningKey, 'Back to collecting ideas', async () => {
       try {
         await dispatch(stopPlanning({ uid: currentUserId, trip })).unwrap();
+        await waitForTrip((current) => current.planningStartedAt === null);
         return null;
       } catch (error) {
         return typeof error === 'string' ? error : "That didn't save. Try again in a moment.";

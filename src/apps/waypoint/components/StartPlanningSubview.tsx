@@ -215,7 +215,7 @@ function OfferRow({
       <div className='flex items-center gap-3'>
         <IdeaPhoto idea={idea} isStaged={isOn} />
         <div className='min-w-0 flex-1'>
-          <p className='truncate font-medium'>{idea.title}</p>
+          <p className='line-clamp-2 font-medium break-words'>{idea.title}</p>
           <p className='text-muted-foreground truncate text-sm'>{meta}</p>
         </div>
         <EllipsisDropdown
@@ -247,7 +247,7 @@ function OfferRow({
           }
         />
       </div>
-      <div className='mt-2 flex flex-col items-start gap-2'>
+      <div className='mt-2 flex flex-wrap items-center gap-2'>
         {slot.mealType !== null && slot.startTime !== null && (
           <Chip
             icon={
@@ -257,34 +257,32 @@ function OfferRow({
             onClick={onOpenTime}
           />
         )}
-        <div className='flex flex-wrap items-center gap-2'>
-          {pencilLabel === null ? (
-            <Chip
-              icon={
-                isStaged ? (
-                  <Check className='h-4 w-4' aria-hidden='true' />
-                ) : (
-                  <Plus className='h-4 w-4' aria-hidden='true' />
-                )
-              }
-              label={isStaged ? `Adding to ${dayWord}` : `Add to ${dayWord}`}
-              isOn={isStaged}
-              onClick={onToggle}
-            />
-          ) : (
-            <Chip
-              icon={<CircleDashed className='h-4 w-4' aria-hidden='true' />}
-              label={pencilLabel}
-              isOn
-              onClick={onPencil}
-            />
-          )}
+        {pencilLabel === null ? (
           <Chip
-            icon={<CalendarRange className='h-4 w-4' aria-hidden='true' />}
-            label='Other day'
-            onClick={onOpenDays}
+            icon={
+              isStaged ? (
+                <Check className='h-4 w-4' aria-hidden='true' />
+              ) : (
+                <Plus className='h-4 w-4' aria-hidden='true' />
+              )
+            }
+            label={isStaged ? `Adding to ${dayWord}` : `Add to ${dayWord}`}
+            isOn={isStaged}
+            onClick={onToggle}
           />
-        </div>
+        ) : (
+          <Chip
+            icon={<CircleDashed className='h-4 w-4' aria-hidden='true' />}
+            label={pencilLabel}
+            isOn
+            onClick={onPencil}
+          />
+        )}
+        <Chip
+          icon={<CalendarRange className='h-4 w-4' aria-hidden='true' />}
+          label='Other day'
+          onClick={onOpenDays}
+        />
       </div>
     </li>
   );
@@ -302,19 +300,23 @@ function RestRow({
     'Someone',
   );
   return (
-    <li className='flex min-h-14 items-center gap-3 py-2'>
-      <IdeaPhoto idea={idea} isStaged={false} />
-      <div className='min-w-0 flex-1'>
-        <p className='truncate font-medium'>{idea.title}</p>
-        <p className='text-muted-foreground truncate text-sm'>
-          {adder} · {getVotesLine(idea)}
-        </p>
+    <li className='py-3'>
+      <div className='flex items-center gap-3'>
+        <IdeaPhoto idea={idea} isStaged={false} />
+        <div className='min-w-0 flex-1'>
+          <p className='line-clamp-2 font-medium break-words'>{idea.title}</p>
+          <p className='text-muted-foreground truncate text-sm'>
+            {adder} · {getVotesLine(idea)}
+          </p>
+        </div>
       </div>
-      <Chip
-        icon={<CalendarRange className='h-4 w-4' aria-hidden='true' />}
-        label='Add to a day'
-        onClick={onOpenDays}
-      />
+      <div className='mt-2'>
+        <Chip
+          icon={<CalendarRange className='h-4 w-4' aria-hidden='true' />}
+          label='Add to a day'
+          onClick={onOpenDays}
+        />
+      </div>
     </li>
   );
 }
@@ -590,8 +592,9 @@ function StartPlanningSubview({
     <Subview overlay title='Start planning' onClose={requestClose}>
       <div className='space-y-6 pb-6'>
         <p className='text-muted-foreground text-pretty'>
-          The group&apos;s favorite ideas, a day at a time. Add what you like;
-          the rest stay in Ideas.
+          The group&apos;s favorite ideas on days with room: a day someone
+          named, food at an open meal. Nothing is added until you tap Start
+          planning.
         </p>
         {hasAnyIdeas ? (
           <>

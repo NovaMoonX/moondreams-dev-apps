@@ -94,7 +94,8 @@ function CardBody({
             type: 'info',
           }),
         )
-        .catch(() => {
+        .catch((error: unknown) => {
+          console.error('Not yet on Time to plan? failed', error);
           setIsFolding(false);
           addToast({
             title: "That didn't save",
