@@ -196,7 +196,6 @@ const getEventDetails = (line: QuickAddLine): EventDetails => {
   return {};
 };
 
-/** One idea as a read line: its title, link and kind, the place looked up by its name, and the usual meal time for food. */
 const buildIdeaLine = (trip: TripSpace, idea: TripIdea, dayIndex: number | null): QuickAddLine => {
   const day = dayIndex ?? getIdeaTiming(trip, idea).days[0] ?? null;
   const block = idea.ideaDetails?.suggestedTimeBlocks[0] ?? null;
@@ -222,13 +221,11 @@ const buildIdeaLine = (trip: TripSpace, idea: TripIdea, dayIndex: number | null)
   };
 };
 
-/** What a spot held for an idea is called until it is decided: the meal, or the kind of thing. */
 const getHeldTitle = (line: QuickAddLine) => {
   if (line.eventType === 'DINING') return MEAL_TYPE_LABELS[line.mealType ?? getMealForTime(line.startTime, line.partOfDay)];
   return line.eventType === 'ACTIVITY' ? 'Something to do' : EVENT_TYPE_LABELS[line.eventType];
 };
 
-/** The idea's own notes and food or setting details, over what the line's kind starts with. */
 const withIdeaDetails = (fields: ReturnType<typeof buildEvent>, idea: TripIdea): ReturnType<typeof buildEvent> => {
   const details = idea.ideaDetails;
   const notes = idea.notes?.trim() || null;
@@ -846,11 +843,14 @@ export default function QuickAdd({
             return (
               <li
                 key={view.key}
-                className='bg-muted/40 flex items-start gap-3 rounded-lg px-3 py-2'
+                className={join(
+                  'bg-muted/40 flex items-start gap-3 rounded-lg',
+                  preset ? 'px-4 py-3' : 'px-3 py-2',
+                )}
               >
                 {preset ? (
                   <KindIcon
-                    className='text-muted-foreground mt-0.5 h-5 w-5 shrink-0 p-0.5'
+                    className='text-muted-foreground h-5 w-5 shrink-0 p-0.5'
                     aria-hidden='true'
                   />
                 ) : view.isLocked ? (
@@ -1146,7 +1146,7 @@ export default function QuickAdd({
       <FormSheet isOpen onClose={closeSheet} title='Add to the plan'>
         {body}
         <ModalFooterActions
-          note={isDayAsked && askCount > 0 ? 'Pick a day first.' : undefined}
+          note={isDayAsked ? 'Pick a day to add it.' : undefined}
           cancelAction={
             <Button type='button' variant='tertiary' disabled={isSaving} onClick={closeSheet}>
               Cancel

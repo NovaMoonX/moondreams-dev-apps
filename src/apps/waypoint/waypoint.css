@@ -227,7 +227,6 @@ html.waypoint-theme.dark {
   }
 }
 
-/* The one answer a filled-in line still needs draws the eye once. */
 @keyframes waypoint-ask-ring {
   0%,
   100% {
