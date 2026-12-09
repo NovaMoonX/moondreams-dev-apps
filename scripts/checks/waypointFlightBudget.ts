@@ -1,4 +1,4 @@
-// The flight budget, the fail-closed lookup and the refresh clock against the Firestore emulator: `npm run check:waypoint-flight-budget`.
+// The flight budget, the fail-closed lookup and the refresh clock against the Firestore emulator.
 import assert from 'node:assert/strict';
 
 const fn = '../../functions/node_modules';
@@ -25,6 +25,8 @@ const { fixtureFlightProvider } =
   await import('../../functions/src/flights/fixtureFlights.ts');
 const { lookupFlight } =
   await import('../../functions/src/apps/waypoint/lookupWaypointFlight.ts');
+const { getFlightLegs } =
+  await import('../../functions/src/apps/waypoint/flightLegs.ts');
 const { getQuotaDay } =
   await import('../../functions/src/imageSearch/usage.ts');
 
@@ -51,37 +53,44 @@ const tests: [string, () => Promise<void>][] = [];
 const test = (name: string, run: () => Promise<void>) =>
   tests.push([name, run]);
 
-test('the month cap lets two more 5-mill calls through from 4490, then refuses', async () => {
+test('lookups stop at 3500 mills a month, the refresh run continues to 4500', async () => {
   await reset();
-  await setMonth(4490);
+  await setMonth(3490);
   assert.deepEqual(await reserve(5, 'u1'), { allowed: true });
-  assert.equal(await readMonth(), 4495);
   assert.deepEqual(await reserve(5, 'u2'), { allowed: true });
-  assert.equal(await readMonth(), 4500);
+  assert.equal(await readMonth(), 3500);
   assert.deepEqual(await reserve(5, 'u3'), { allowed: false, reason: 'MONTH' });
+  assert.equal(await readMonth(), 3500);
+  await setMonth(4490);
+  assert.deepEqual(await reserve(5, REFRESH_UID), { allowed: true });
+  assert.deepEqual(await reserve(5, REFRESH_UID), { allowed: true });
+  assert.deepEqual(await reserve(5, REFRESH_UID), {
+    allowed: false,
+    reason: 'MONTH',
+  });
   assert.equal(await readMonth(), 4500);
 });
 
-test('a 20-mill call is refused at 4485 and leaves the counters alone', async () => {
+test('a 20-mill lookup is refused at 3485 and leaves the counters alone', async () => {
   await reset();
-  await setMonth(4485);
+  await setMonth(3485);
   assert.deepEqual(await reserve(20, 'u1'), {
     allowed: false,
     reason: 'MONTH',
   });
-  assert.equal(await readMonth(), 4485);
+  assert.equal(await readMonth(), 3485);
   assert.equal(await readPerson('u1'), undefined);
 });
 
-test('a person is refused at 600 mills a day, the refresh run is not', async () => {
+test('a person is refused at 200 mills a day, the refresh run is not', async () => {
   await reset();
-  await personRef('p').set({ spendMills: 595 });
+  await personRef('p').set({ spendMills: 195 });
   assert.deepEqual(await reserve(5, 'p'), { allowed: true });
   assert.deepEqual(await reserve(5, 'p'), {
     allowed: false,
     reason: 'PERSON_DAY',
   });
-  assert.equal(await readPerson('p'), 600);
+  assert.equal(await readPerson('p'), 200);
   await personRef(REFRESH_UID).set({ spendMills: 1000 });
   assert.deepEqual(await reserve(5, REFRESH_UID), { allowed: true });
   assert.equal(await readPerson(REFRESH_UID), 1005);
@@ -116,6 +125,7 @@ test('a lookup with no key fails closed: no call, nothing reserved', async () =>
     provider,
     now,
     uid: 'u1',
+    tripZone: null,
     input,
   });
   assert.deepEqual(result, { flights: [], skipped: 'NO_KEY' });
@@ -132,6 +142,7 @@ test('a lookup with a key reserves 5 mills and answers', async () => {
     provider: fixtureFlightProvider,
     now,
     uid: 'u1',
+    tripZone: null,
     input,
   });
   assert.equal(result.skipped, null);
@@ -146,6 +157,7 @@ test('a window too far out is TOO_FAR before anything is read or reserved', asyn
     provider: fixtureFlightProvider,
     now,
     uid: 'u1',
+    tripZone: null,
     input: { ...input, date: '2099-01-01' },
   });
   assert.equal(result.skipped, 'TOO_FAR');
@@ -169,21 +181,29 @@ const next = (
     ...extra,
   });
 
-test('the refresh clock: a day before, three hours before, then every 30 minutes', async () => {
+test('the refresh clock: a day before, 30 minutes from three hours before, hourly in the air', async () => {
   assert.equal(next(departAt - 48 * HOUR), departAt - 24 * HOUR);
   assert.equal(next(departAt - 10 * HOUR), departAt - 10 * HOUR);
   assert.equal(next(departAt - 10 * HOUR, { checks: 1 }), departAt - 3 * HOUR);
   assert.equal(next(departAt - 3 * HOUR), departAt - 3 * HOUR + 30 * MIN);
   assert.equal(
-    next(departAt + HOUR, { checks: 5 }),
-    departAt + HOUR + 30 * MIN,
+    next(departAt - HOUR, { checks: 5 }),
+    departAt - HOUR + 30 * MIN,
   );
+  assert.equal(next(departAt + HOUR, { checks: 5 }), departAt + 2 * HOUR);
+  assert.equal(next(arriveAt + 2 * HOUR, { checks: 5 }), arriveAt + 3 * HOUR);
   assert.equal(next(arriveAt + 3 * HOUR - 10 * MIN, { checks: 5 }), null);
+  assert.equal(
+    next(departAt + 20 * HOUR, { arriveAt: null, checks: 5 }),
+    departAt + 21 * HOUR,
+  );
+  assert.equal(next(departAt + 21 * HOUR, { arriveAt: null, checks: 5 }), null);
 });
 
-test('the refresh clock stops at 16 checks, a finished flight or no times', async () => {
+test('the refresh clock stops at 40 checks, a finished flight or no times', async () => {
+  assert.equal(MAX_FLIGHT_CHECKS, 40);
   assert.equal(next(departAt, { checks: MAX_FLIGHT_CHECKS }), null);
-  assert.equal(next(departAt, { checks: 15 }), departAt + 30 * MIN);
+  assert.equal(next(departAt, { checks: 39 }), departAt + HOUR);
   ['LANDED', 'CANCELLED', 'DIVERTED'].forEach((status) => {
     assert.equal(next(departAt, { status: status as 'LANDED' }), null);
   });
@@ -191,6 +211,52 @@ test('the refresh clock stops at 16 checks, a finished flight or no times', asyn
   assert.equal(
     next(departAt - HOUR, { departAt: null }),
     departAt - HOUR + 30 * MIN,
+  );
+});
+
+test('a failed call does not use a check: the same count keeps the clock running', async () => {
+  assert.equal(next(departAt + HOUR, { checks: 39 }), departAt + 2 * HOUR);
+  assert.equal(next(departAt + HOUR, { checks: 40 }), null);
+});
+
+const trip = { startDate: Date.UTC(2030, 0, 1), timezone: 'America/New_York' };
+const travelWith = (extra: Record<string, unknown>, airline = 'AS') => ({
+  legs: [
+    {
+      kind: 'FLIGHT',
+      departDayIndex: 0,
+      departTime: '09:00',
+      flight: { flightKey: 'AS612', airlineIata: airline, flightNumber: '612' },
+      ...extra,
+    },
+  ],
+});
+
+test('a day index outside -1..400 or not whole drops the leg', async () => {
+  assert.equal(getFlightLegs(trip, travelWith({})).length, 1);
+  assert.equal(
+    getFlightLegs(trip, travelWith({ departDayIndex: -1 })).length,
+    1,
+  );
+  assert.equal(
+    getFlightLegs(trip, travelWith({ departDayIndex: 400 })).length,
+    1,
+  );
+  [-2, 401, 1.5, 1e15, Infinity].forEach((departDayIndex) => {
+    assert.equal(getFlightLegs(trip, travelWith({ departDayIndex })).length, 0);
+  });
+});
+
+test('a stored airline or number that a lookup would refuse is not tracked', async () => {
+  assert.equal(getFlightLegs(trip, travelWith({}, 'ASX')).length, 0);
+  assert.equal(
+    getFlightLegs(
+      trip,
+      travelWith({
+        flight: { flightKey: 'AS1', airlineIata: 'AS', flightNumber: '12345' },
+      }),
+    ).length,
+    0,
   );
 });
 

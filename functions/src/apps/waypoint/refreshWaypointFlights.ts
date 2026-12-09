@@ -21,6 +21,7 @@ import {
   wasFlightCallRefused,
   type FlightProvider,
   type FlightStatusWord,
+  type FoundFlight,
 } from '../../flights/flightProvider.js';
 import {
   getNextFlightCheckAt,
@@ -28,7 +29,11 @@ import {
 } from '../../flights/refreshSchedule.js';
 import { createOptionalSecretReader } from '../../imageSearch/optionalSecret.js';
 import type { FetchLike } from '../../imageSearch/types.js';
-import { getFlightLegs } from './flightLegs.js';
+import { getTripFlightLegs } from './flightLegs.js';
+import {
+  ensureTripFlightDocs,
+  removeFlightDocIfUnused,
+} from './trackWaypointFlights.js';
 
 if (getApps().length === 0) {
   initializeApp();
@@ -39,6 +44,8 @@ const BATCH_SIZE = 8;
 const MINUTE_MS = 60_000;
 const HOUR_MS = 3_600_000;
 const DAY_MS = 86_400_000;
+const RETRY_MS = 10 * MINUTE_MS;
+const MAX_FAILURES = 6;
 
 const fetchLike: FetchLike = (url, init) => fetch(url, init);
 const readSecret = createOptionalSecretReader({ fetch: fetchLike });
@@ -67,14 +74,22 @@ const isOurPath = (path: string) => {
 interface RefreshDeps {
   firestore: Firestore;
   readKey: () => Promise<string | null>;
+  forgetKey?: () => void;
   provider: FlightProvider;
   now: number;
 }
 
 type Outcome = 'DONE' | 'STOP';
 
+const isGone = (error: unknown) => (error as { code?: unknown })?.code === 5;
+
+const describeFailure = (error: unknown) =>
+  error instanceof FlightFailure
+    ? { kind: error.kind as string, status: error.status || null }
+    : { kind: 'ERROR', status: null };
+
 const refreshOne = async (
-  { firestore, provider, now }: RefreshDeps,
+  { firestore, provider, forgetKey, now }: RefreshDeps,
   apiKey: string,
   snapshot: QueryDocumentSnapshot,
 ): Promise<Outcome> => {
@@ -88,38 +103,62 @@ const refreshOne = async (
         .collection(`apps/waypoint/trips/${tripId}/travelInfo`)
         .get()
     : null;
-  const isUsed =
-    trip !== undefined &&
-    travel !== null &&
-    travel.docs.some((doc) =>
-      getFlightLegs(trip, doc.data()).some((leg) => leg.id === snapshot.id),
-    );
-  if (!isUsed) {
-    await snapshot.ref.delete();
+  const legs =
+    trip && travel
+      ? getTripFlightLegs(
+          trip,
+          travel.docs.map((doc) => doc.data()),
+        )
+      : [];
+  if (!legs.some((leg) => leg.id === snapshot.id)) {
+    if (legs.length > 0)
+      await ensureTripFlightDocs(firestore, tripId, legs, now);
+    await removeFlightDocIfUnused(firestore, tripId, snapshot.id);
     return 'DONE';
   }
 
   const legDepartAt = num(data.legDepartAt);
   const legArriveAt = num(data.legArriveAt);
   const checks = num(data.checks) ?? 0;
+  const failures = num(data.failures) ?? 0;
   const previousStatus = (data.status ?? null) as FlightStatusWord | null;
   const anchor = legDepartAt ?? legArriveAt;
+  const getNext = (
+    fields: DocumentData,
+    nextChecks: number,
+    nextStatus: FlightStatusWord | null,
+  ) =>
+    getNextFlightCheckAt({
+      departAt: (fields.departAt ?? data.departAt ?? legDepartAt) as
+        number | null,
+      arriveAt: (fields.arriveAt ?? data.arriveAt ?? legArriveAt) as
+        number | null,
+      checks: nextChecks,
+      status: nextStatus,
+      now,
+    });
   const finish = (fields: DocumentData, nextStatus: FlightStatusWord | null) =>
     snapshot.ref.update({
       ...fields,
       checkedAt: now,
       checks: checks + 1,
-      nextRefreshAt: getNextFlightCheckAt({
-        departAt: (fields.departAt ?? data.departAt ?? legDepartAt) as
-          number | null,
-        arriveAt: (fields.arriveAt ?? data.arriveAt ?? legArriveAt) as
-          number | null,
-        checks: checks + 1,
-        status: nextStatus,
-        now,
-      }),
+      failures: 0,
+      lastFailure: null,
+      nextRefreshAt: getNext(fields, checks + 1, nextStatus),
       updatedAt: now,
     });
+  const fail = (kind: string, status: number | null) => {
+    const retryAt = getNext({}, checks, previousStatus);
+    return snapshot.ref.update({
+      failures: failures + 1,
+      lastFailure: { kind, status, at: now },
+      nextRefreshAt:
+        failures + 1 >= MAX_FAILURES || retryAt === null
+          ? null
+          : Math.max(retryAt, now + RETRY_MS),
+      updatedAt: now,
+    });
+  };
 
   const windowStart =
     anchor === null
@@ -142,7 +181,6 @@ const refreshOne = async (
     await finish({}, previousStatus);
     return 'DONE';
   }
-
   const spend = { costMills: plan.costMills, uid: REFRESH_UID, now };
   const reservation = await reserveFlightSpend(firestore, spend);
   if (!reservation.allowed) {
@@ -150,8 +188,8 @@ const refreshOne = async (
     return 'STOP';
   }
 
-  try {
-    const flights = await provider.findFlights(
+  const result = await provider
+    .findFlights(
       {
         airlineIata: String(data.airlineIata ?? ''),
         flightNumber: String(data.flightNumber ?? ''),
@@ -162,11 +200,33 @@ const refreshOne = async (
       plan.endpoint,
       apiKey,
       AbortSignal.timeout(8_000),
+    )
+    .then(
+      (flights) => ({ flights, error: null }),
+      (error: unknown) => ({ flights: [] as FoundFlight[], error }),
     );
-    const found = pickClosestFlight(flights, legDepartAt, legArriveAt);
+  const isRefused = result.error !== null && wasFlightCallRefused(result.error);
+  const release = () =>
+    releaseFlightSpend(firestore, spend).catch(() => {
+      logger.warn('waypoint.flightRefresh.releaseFailed');
+    });
+
+  const settle = async () => {
+    if (result.error !== null) {
+      const { kind, status } = describeFailure(result.error);
+      if (status === 401 || status === 403) forgetKey?.();
+      logger.warn('waypoint.flightRefresh.failed', {
+        name: (result.error as Error)?.name ?? 'Error',
+        status,
+      });
+      if (isRefused) await release();
+      await fail(kind, status);
+      return;
+    }
+    const found = pickClosestFlight(result.flights, legDepartAt, legArriveAt);
     if (found === null) {
       await finish({}, previousStatus);
-      return 'DONE';
+      return;
     }
     const departAt =
       found.actualDepartAt ??
@@ -186,22 +246,28 @@ const refreshOne = async (
       },
       found.status,
     );
-  } catch (error) {
-    logger.warn('waypoint.flightRefresh.failed', {
-      name: (error as Error)?.name ?? 'Error',
-      status: error instanceof FlightFailure ? error.status : null,
-    });
-    if (wasFlightCallRefused(error)) {
-      await releaseFlightSpend(firestore, spend).catch(() => {
-        logger.warn('waypoint.flightRefresh.releaseFailed');
-      });
-    }
-    await finish({}, previousStatus);
-  }
+  };
+  await settle().catch((error: unknown) => {
+    if (!isGone(error)) throw error;
+  });
   return 'DONE';
 };
 
-/** One sweep over the flights due for a look, oldest first; each failure still counts as a check so nothing loops. */
+const deferBroken = (snapshot: QueryDocumentSnapshot, now: number) => {
+  const failures = (num(snapshot.get('failures')) ?? 0) + 1;
+  return snapshot.ref
+    .update({
+      failures,
+      lastFailure: { kind: 'ERROR', status: null, at: now },
+      nextRefreshAt: failures >= MAX_FAILURES ? null : now + HOUR_MS,
+      updatedAt: now,
+    })
+    .catch((error: unknown) => {
+      if (!isGone(error)) logger.warn('waypoint.flightRefresh.deferFailed');
+    });
+};
+
+/** One sweep over the flights due for a look, oldest first; a failed look moves only that flight's next look on, and a missing key or a spent budget leaves every flight waiting. */
 export async function runFlightRefresh(deps: RefreshDeps) {
   const { firestore, readKey, now } = deps;
   const apiKey = await readKey();
@@ -220,14 +286,21 @@ export async function runFlightRefresh(deps: RefreshDeps) {
   const run = async (index: number, checked: number): Promise<number> => {
     if (index >= ours.length) return checked;
     const outcome = await refreshOne(deps, apiKey, ours[index]).catch(
-      (error: unknown): Outcome => {
+      async (error: unknown): Promise<Outcome> => {
         logger.warn('waypoint.flightRefresh.itemFailed', {
           name: (error as Error)?.name ?? 'Error',
         });
+        await deferBroken(ours[index], now);
         return 'DONE';
       },
     );
-    return outcome === 'STOP' ? checked : run(index + 1, checked + 1);
+    if (outcome === 'STOP') {
+      logger.warn('waypoint.flightRefresh.budgetStop', {
+        dueLeft: ours.length - index,
+      });
+      return checked;
+    }
+    return run(index + 1, checked + 1);
   };
   return { checked: await run(0, 0) };
 }
@@ -242,6 +315,7 @@ export const refreshWaypointFlights = onSchedule(
       readKey: isEmulator
         ? async () => 'emulator'
         : () => readSecret(KEY_NAME, AbortSignal.timeout(4_000)),
+      forgetKey: () => readSecret.forget(KEY_NAME),
       provider: isEmulator ? fixtureFlightProvider : aeroApiProvider,
       now: Date.now(),
     });

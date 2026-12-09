@@ -1,6 +1,6 @@
 import type { FlightStatusWord, FoundFlight } from './flightProvider.js';
 
-export const MAX_FLIGHT_CHECKS = 16;
+export const MAX_FLIGHT_CHECKS = 40;
 
 const MINUTE_MS = 60_000;
 const HOUR_MS = 3_600_000;
@@ -18,7 +18,16 @@ interface NextCheckInput {
   now: number;
 }
 
-/** When a flight should next be looked up: once a day ahead, three hours before, then every 30 minutes until three hours after it lands; null when nothing more is worth asking. */
+const getNextTime = (anchor: number, checks: number, now: number) => {
+  if (now < anchor - 3 * HOUR_MS) {
+    return checks === 0
+      ? Math.max(now, anchor - 24 * HOUR_MS)
+      : anchor - 3 * HOUR_MS;
+  }
+  return now + (now < anchor ? 30 * MINUTE_MS : HOUR_MS);
+};
+
+/** When a flight should next be looked up: a day ahead, every 30 minutes from three hours before departure, hourly once it is in the air, until three hours after it lands; null when nothing more is worth asking. */
 export function getNextFlightCheckAt({
   departAt,
   arriveAt,
@@ -34,13 +43,9 @@ export function getNextFlightCheckAt({
     return null;
   }
   const anchor = departAt ?? (arriveAt as number) - 3 * HOUR_MS;
-  if (now < anchor - 3 * HOUR_MS) {
-    return checks === 0
-      ? Math.max(now, anchor - 24 * HOUR_MS)
-      : anchor - 3 * HOUR_MS;
-  }
-  const end = (arriveAt ?? anchor + 6 * HOUR_MS) + 3 * HOUR_MS;
-  return now + 30 * MINUTE_MS > end ? null : now + 30 * MINUTE_MS;
+  const end = (arriveAt ?? anchor + 18 * HOUR_MS) + 3 * HOUR_MS;
+  const next = getNextTime(anchor, checks, now);
+  return next > end ? null : next;
 }
 
 const distance = (found: number | null, wanted: number | null) =>

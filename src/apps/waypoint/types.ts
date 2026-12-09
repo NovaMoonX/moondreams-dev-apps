@@ -815,10 +815,18 @@ export interface TripFlightStatus {
   departDelayMinutes: number | null;
   arriveDelayMinutes: number | null;
   checks: number;
+  failures: number;
+  lastFailure: FlightStatusFailure | null;
   checkedAt: number | null;
   nextRefreshAt: number | null;
   createdAt: number;
   updatedAt: number;
+}
+
+export interface FlightStatusFailure {
+  kind: string;
+  status: number | null;
+  at: number;
 }
 
 export interface FlightAirport {

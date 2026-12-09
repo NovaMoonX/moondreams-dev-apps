@@ -1,8 +1,12 @@
 import type { DocumentData } from 'firebase-admin/firestore';
+import { logger } from 'firebase-functions';
 
+import { readFlightIdent } from '../../flights/flightProvider.js';
 import { zonedDateTimeToEpoch } from '../../notifications/zonedTime.js';
 
 const DAY_MS = 86_400_000;
+const MAX_TRIP_FLIGHTS = 20;
+const loggedCap = new Set<string>();
 
 export interface FlightLeg {
   id: string;
@@ -18,7 +22,12 @@ const asText = (value: unknown) =>
   typeof value === 'string' && value !== '' ? value : null;
 
 const asIndex = (value: unknown) =>
-  typeof value === 'number' && Number.isInteger(value) ? value : null;
+  typeof value === 'number' &&
+  Number.isInteger(value) &&
+  value >= -1 &&
+  value <= 400
+    ? value
+    : null;
 
 /** The flight legs of one journey that can be tracked, keyed `{flightKey}_{day}` where the day is the leg's departure day, else its arrival day. */
 export function getFlightLegs(
@@ -42,8 +51,7 @@ export function getFlightLegs(
     const leg = (value ?? {}) as DocumentData;
     const flight = (leg.flight ?? null) as DocumentData | null;
     const flightKey = asText(flight?.flightKey);
-    const airlineIata = asText(flight?.airlineIata);
-    const flightNumber = asText(flight?.flightNumber);
+    const ident = readFlightIdent(flight?.airlineIata, flight?.flightNumber);
     const departIndex = asIndex(leg.departDayIndex);
     const arriveIndex = asIndex(leg.arriveDayIndex);
     const hasDepart = departIndex !== null && asText(leg.departTime) !== null;
@@ -53,8 +61,7 @@ export function getFlightLegs(
       leg.kind !== 'FLIGHT' ||
       flightKey === null ||
       !/^[A-Za-z0-9]+$/.test(flightKey) ||
-      airlineIata === null ||
-      flightNumber === null ||
+      ident === null ||
       dayIndex === null ||
       (!hasDepart && !hasArrive)
     ) {
@@ -65,8 +72,8 @@ export function getFlightLegs(
       {
         id: `${flightKey}_${date}`,
         flightKey,
-        airlineIata,
-        flightNumber,
+        airlineIata: ident.airlineIata,
+        flightNumber: ident.flightNumber,
         date,
         legDepartAt: hasDepart
           ? toEpoch(toDay(departIndex), leg.departTime, leg.departZone)
@@ -77,4 +84,23 @@ export function getFlightLegs(
       },
     ];
   });
+}
+
+/** Every trackable leg across a trip's journeys, one per document and at most 20, earliest days first. */
+export function getTripFlightLegs(
+  trip: DocumentData,
+  travels: DocumentData[],
+): FlightLeg[] {
+  const unique = travels
+    .flatMap((travel) => getFlightLegs(trip, travel))
+    .filter(
+      (leg, index, all) =>
+        all.findIndex((other) => other.id === leg.id) === index,
+    )
+    .sort((a, b) => a.date.localeCompare(b.date) || a.id.localeCompare(b.id));
+  if (unique.length > MAX_TRIP_FLIGHTS && !loggedCap.has('cap')) {
+    loggedCap.add('cap');
+    logger.warn('waypoint.flights.tripCapReached', { count: unique.length });
+  }
+  return unique.slice(0, MAX_TRIP_FLIGHTS);
 }

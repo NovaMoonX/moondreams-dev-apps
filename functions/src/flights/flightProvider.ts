@@ -1,7 +1,7 @@
 export interface FlightQuery {
   airlineIata: string;
   flightNumber: string;
-  /** The local departure day, `YYYY-MM-DD`. */
+  /** The local departure day (the arrival day for a leg that only has that), `YYYY-MM-DD`. */
   date: string;
   windowStart: number;
   windowEnd: number;
@@ -70,3 +70,21 @@ export class FlightFailure extends Error {
 export const wasFlightCallRefused = (error: unknown) =>
   error instanceof FlightFailure &&
   (error.kind === 'REFUSED' || error.kind === 'NETWORK');
+
+/** Most flights one lookup hands back. */
+export const MAX_FLIGHTS = 6;
+
+/** Cleans an airline code and flight number the way every lookup reads them; null when either is unusable. */
+export function readFlightIdent(
+  airline: unknown,
+  number: unknown,
+): { airlineIata: string; flightNumber: string } | null {
+  const airlineIata =
+    typeof airline === 'string' ? airline.trim().toUpperCase() : '';
+  const digits = typeof number === 'string' ? number.trim() : '';
+  return /^[A-Z0-9]{2}$/.test(airlineIata) &&
+    /[A-Z]/.test(airlineIata) &&
+    /^\d{1,4}$/.test(digits)
+    ? { airlineIata, flightNumber: String(Number(digits)) }
+    : null;
+}

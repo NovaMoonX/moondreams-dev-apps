@@ -24,6 +24,7 @@ import {
   airportsQueryOptions,
   type AirportOption,
 } from '@/lib/airports/airportsQueries';
+import { reportFallback } from '@/lib/fallbacks/fallbacks';
 import { deferAction } from '@/lib/undo/deferredUndo';
 import { useAppDispatch, useAppSelector } from '@/store';
 import { generateUuid } from '@/utils';
@@ -104,7 +105,6 @@ interface Side {
   found: FoundLeg | null;
 }
 
-/** A looked-up flight's legs, kept only while the number and day it was found for stay the same. */
 interface FoundLeg {
   key: string;
   flight: FoundFlight;
@@ -262,12 +262,15 @@ function toSide(dir: Dir, info: TravelInfo | null, lastDay: number): Side {
   };
 }
 
+const toShownDay = (day: number | null, fallback: number, lastDay: number) =>
+  Math.min(Math.max(day ?? fallback, 0), lastDay);
+
 const LEG_KINDS: Record<
   Exclude<Way, 'LIVES_THERE' | 'NOT_SURE'>,
   TravelLegKind
 > = { FLYING: 'FLIGHT', DRIVING: 'DRIVE', TRAIN_OR_BUS: 'TRAIN' };
 
-function toLegs(dir: Dir, side: Side): TravelLeg[] {
+function toLegs(dir: Dir, side: Side, lastDay: number): TravelLeg[] {
   if (side.way === null || !isTimedWay(side.way)) return [];
   const isHome = dir === 'HOME';
   const isFlight = side.way === 'FLYING';
@@ -280,14 +283,20 @@ function toLegs(dir: Dir, side: Side): TravelLeg[] {
   const found = getFoundLeg(side);
   if (found !== null) {
     const endKey = isHome ? 'from' : 'to';
+    const dayKey = isHome ? 'departDayIndex' : 'arriveDayIndex';
     const foundEnd = found.leg[endKey];
+    const foundDay = found.leg[dayKey];
     return [
       {
         id: generateUuid(),
         kind,
         ...found.leg,
         [endKey]: side.place.trim() === fromEnd(foundEnd) ? foundEnd : end,
-        [isHome ? 'departDayIndex' : 'arriveDayIndex']: side.dayIndex,
+        [dayKey]:
+          foundDay !== null &&
+          side.dayIndex === toShownDay(foundDay, 0, lastDay)
+            ? foundDay
+            : side.dayIndex,
         [isHome ? 'departTime' : 'arriveTime']: time,
         flight: parseFlight(side.flightNumber),
         operator: null,
@@ -301,7 +310,11 @@ function toLegs(dir: Dir, side: Side): TravelLeg[] {
       kind,
       from: isHome || !isFlight ? end : null,
       to: !isHome && isFlight ? end : null,
-      departDayIndex: isHome ? side.dayIndex : null,
+      departDayIndex: isHome
+        ? side.dayIndex
+        : isFlight
+          ? side.flightDayIndex
+          : null,
       departTime: isHome ? time : null,
       departZone: null,
       arriveDayIndex: isHome ? null : side.dayIndex,
@@ -323,9 +336,9 @@ function patchLegs(
 ): TravelLeg[] {
   const leg = existing === null ? null : getTripLeg(existing);
   if (existing === null || leg === null || existing.way !== side.way) {
-    return toLegs(dir, side);
+    return toLegs(dir, side, lastDay);
   }
-  const fresh = toLegs(dir, side)[0];
+  const fresh = toLegs(dir, side, lastDay)[0];
   if (fresh === undefined) return [];
   const index = dir === 'HOME' ? 0 : existing.legs.length - 1;
   if (getFoundLeg(side) !== null) {
@@ -343,13 +356,14 @@ function patchLegs(
   const dayKey = isHome ? 'departDayIndex' : 'arriveDayIndex';
   const timeKey = isHome ? 'departTime' : 'arriveTime';
   const oldDay = leg[dayKey];
-  const shownOldDay = Math.min(
-    Math.max(oldDay ?? (isHome ? lastDay : 0), 0),
-    lastDay,
-  );
+  const shownOldDay = toShownDay(oldDay, isHome ? lastDay : 0, lastDay);
+  const shownFlightDay = leg.departDayIndex ?? oldDay ?? 0;
   const patched: TravelLeg = {
     ...leg,
     kind: fresh.kind,
+    ...(isFlight && !isHome && side.flightDayIndex !== shownFlightDay
+      ? { departDayIndex: side.flightDayIndex }
+      : {}),
     [endKey]:
       side.place.trim() === fromEnd(leg[endKey]) ? leg[endKey] : fresh[endKey],
     [dayKey]: side.dayIndex === shownOldDay ? oldDay : side.dayIndex,
@@ -533,6 +547,10 @@ function TravelInfoFlowBody({
   const [sides, setSides] = useState<Record<Dir, Side>>(() => ({
     THERE: toSide('THERE', existingOf('THERE'), lastDay),
     HOME: toSide('HOME', existingOf('HOME'), lastDay),
+  }));
+  const [savedKeys] = useState<Record<Dir, string | null>>(() => ({
+    THERE: toLookupKey(sides.THERE),
+    HOME: toLookupKey(sides.HOME),
   }));
   const [isTouched, setIsTouched] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
@@ -788,49 +806,103 @@ function TravelInfoFlowBody({
     };
   };
 
-  /** Looks the flight up once per number and day and fills what it found; false when there was nothing new to look up. */
+  const fetchAirports = () =>
+    queryClient
+      .fetchQuery(airportsQueryOptions())
+      .catch((error: unknown): AirportOption[] => {
+        reportFallback({
+          key: 'waypoint.flightLookupAirports',
+          feature: 'Flight lookup',
+          wanted: 'The airport list, to fill a found flight’s city and zone',
+          used: 'Only what the flight lookup itself returned',
+          reason: 'The airport list could not be loaded',
+          cause: { stage: 'airportsQuery', detail: getErrorMessage(error, String(error)) },
+          facts: [],
+        });
+        return [];
+      });
+
+  const readLookup = async (
+    key: string,
+    flight: TravelFlight,
+    date: string,
+  ): Promise<{ outcome: FlightLookupOutcome; found: FoundLeg | null }> => {
+    const [outcome, airports] = await Promise.all([
+      lookUpFlight(trip.id, flight, date),
+      fetchAirports(),
+    ]);
+    try {
+      const fill = withAirportList(airports);
+      const picked = pickFoundFlight(
+        outcome.flights.map((each) => ({
+          ...each,
+          origin: fill(each.origin),
+          destination: fill(each.destination),
+        })),
+        date,
+        (airport) => airport?.zone ?? null,
+      );
+      return {
+        outcome,
+        found: picked === null ? null : toFoundLeg(trip, key, picked),
+      };
+    } catch (error) {
+      const failure = getErrorMessage(error, String(error));
+      reportFallback({
+        key: 'waypoint.flightLookupRead',
+        feature: 'Flight lookup',
+        wanted: 'The found flight’s airports and times',
+        used: 'The times the person types',
+        reason: 'The lookup’s answer could not be read',
+        cause: { stage: 'readFlightLookup', detail: failure },
+        facts: [`${flight.airlineIata} ${flight.flightNumber}`, date],
+      });
+      return { outcome: { flights: [], skipped: 'FAILED', failure }, found: null };
+    }
+  };
+
   const findFlight = async (dir: Dir) => {
     const side = sides[dir];
     const flight = parseFlight(side.flightNumber);
     const key = toLookupKey(side);
-    if (flight === null || key === null || lookups[dir]?.key === key)
+    const kept = lookups[dir];
+    if (
+      isLooking ||
+      flight === null ||
+      key === null ||
+      key === savedKeys[dir] ||
+      (kept?.key === key && kept.outcome.skipped === null)
+    ) {
       return false;
-    setIsLooking(true);
-    const date = toTripDate(trip.startDate, side.flightDayIndex);
-    const [outcome, airports] = await Promise.all([
-      lookUpFlight(trip.id, flight, date),
-      queryClient
-        .fetchQuery(airportsQueryOptions())
-        .catch((): AirportOption[] => []),
-    ]);
-    const fill = withAirportList(airports);
-    const picked = pickFoundFlight(
-      outcome.flights.map((each) => ({
-        ...each,
-        origin: fill(each.origin),
-        destination: fill(each.destination),
-      })),
-      date,
-      (airport) => airport?.zone ?? null,
-    );
-    const found = picked === null ? null : toFoundLeg(trip, key, picked);
-    setLookups((current) => ({
-      ...current,
-      [dir]: { key, outcome, isFound: found !== null },
-    }));
-    if (found !== null) {
-      const isHome = dir === 'HOME';
-      const end = isHome ? found.leg.from : found.leg.to;
-      const day = isHome ? found.leg.departDayIndex : found.leg.arriveDayIndex;
-      update(dir, {
-        found,
-        place: fromEnd(end),
-        dayIndex: Math.min(Math.max(day ?? side.dayIndex, 0), lastDay),
-        time: (isHome ? found.leg.departTime : found.leg.arriveTime) ?? '',
-      });
     }
-    setIsLooking(false);
-    return true;
+    setIsLooking(true);
+    try {
+      const { outcome, found } = await readLookup(
+        key,
+        flight,
+        toTripDate(trip.startDate, side.flightDayIndex),
+      );
+      setLookups((current) => ({
+        ...current,
+        [dir]: { key, outcome, isFound: found !== null },
+      }));
+      if (found !== null) {
+        const isHome = dir === 'HOME';
+        const end = isHome ? found.leg.from : found.leg.to;
+        const day = isHome
+          ? found.leg.departDayIndex
+          : found.leg.arriveDayIndex;
+        update(dir, {
+          found,
+          place: fromEnd(end),
+          dayIndex: toShownDay(day, side.dayIndex, lastDay),
+          time: (isHome ? found.leg.departTime : found.leg.arriveTime) ?? '',
+        });
+      }
+      return true;
+    } finally {
+      setIsLooking(false);
+    }
   };
 
   const findFlightThenAdvance = async (dir: Dir) => {

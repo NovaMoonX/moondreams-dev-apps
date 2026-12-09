@@ -16,6 +16,15 @@ interface FlightStatusTextProps {
   className?: string;
 }
 
+function CheckedAgo({ checkedAt }: { checkedAt: number }) {
+  const now = useNow();
+  return (
+    <span className='text-muted-foreground'>
+      {` · checked ${formatTimeAgo(checkedAt, now, true)}`}
+    </span>
+  );
+}
+
 /** "On time", "35 min late", "Landed 3:38 PM" for a flight with a recent check; nothing otherwise. */
 function FlightStatusText({
   trip,
@@ -25,7 +34,6 @@ function FlightStatusText({
   className,
 }: FlightStatusTextProps) {
   const line = useFlightStatusLine(trip, marker);
-  const now = useNow();
   if (line === null) return null;
   return (
     <span className={join('text-xs', className)}>
@@ -33,16 +41,14 @@ function FlightStatusText({
       <span
         className={join(
           'font-medium',
-          line.isWarning ? 'dark:text-warning text-amber-800' : 'text-foreground',
+          line.isWarning
+            ? 'dark:text-warning text-amber-800'
+            : 'text-foreground',
         )}
       >
         {line.text}
       </span>
-      {hasCheckedAt && (
-        <span className='text-muted-foreground'>
-          {` · checked ${formatTimeAgo(line.checkedAt, now, true)}`}
-        </span>
-      )}
+      {hasCheckedAt && <CheckedAgo checkedAt={line.checkedAt} />}
     </span>
   );
 }

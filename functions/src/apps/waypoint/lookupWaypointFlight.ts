@@ -12,6 +12,8 @@ import {
 } from '../../flights/flightBudget.js';
 import {
   FlightFailure,
+  MAX_FLIGHTS,
+  readFlightIdent,
   wasFlightCallRefused,
   type FlightProvider,
   type FoundFlight,
@@ -72,19 +74,12 @@ export function parseFlightInput(data: unknown): WaypointFlightLookupInput & {
   const text = (value: unknown) =>
     typeof value === 'string' ? value.trim() : '';
   const tripId = text(payload.tripId);
-  const airlineIata = text(payload.airlineIata).toUpperCase();
-  const digits = text(payload.flightNumber);
+  const ident = readFlightIdent(payload.airlineIata, payload.flightNumber);
   const date = text(payload.date);
-  if (
-    !tripId ||
-    !/^[A-Z0-9]{2}$/.test(airlineIata) ||
-    !/[A-Z]/.test(airlineIata) ||
-    !/^\d{1,4}$/.test(digits) ||
-    !isRealDate(date)
-  ) {
+  if (!tripId || ident === null || !isRealDate(date)) {
     throw invalid();
   }
-  return { tripId, airlineIata, flightNumber: String(Number(digits)), date };
+  return { tripId, ...ident, date };
 }
 
 const getLocalDate = (epoch: number, zone: string) => {
@@ -100,8 +95,12 @@ const getLocalDate = (epoch: number, zone: string) => {
   }
 };
 
-const departsOn = (flight: FoundFlight, date: string) => {
-  const zone = flight.origin?.zone ?? null;
+const departsOn = (
+  flight: FoundFlight,
+  date: string,
+  fallbackZone: string | null,
+) => {
+  const zone = flight.origin?.zone ?? fallbackZone;
   return (
     zone === null ||
     flight.scheduledDepartAt === null ||
@@ -116,6 +115,7 @@ interface LookupDeps {
   provider: FlightProvider;
   now: number;
   uid: string;
+  tripZone: string | null;
   input: WaypointFlightLookupInput;
 }
 
@@ -134,6 +134,7 @@ export async function lookupFlight({
   provider,
   now,
   uid,
+  tripZone,
   input,
 }: LookupDeps): Promise<WaypointFlightLookupResult> {
   const dayStart = Date.parse(`${input.date}T00:00:00Z`);
@@ -177,7 +178,9 @@ export async function lookupFlight({
       AbortSignal.timeout(8_000),
     );
     return {
-      flights: found.filter((flight) => departsOn(flight, input.date)),
+      flights: found
+        .filter((flight) => departsOn(flight, input.date, tripZone))
+        .slice(0, MAX_FLIGHTS),
       skipped: null,
     };
   } catch (error) {
@@ -246,6 +249,10 @@ export const lookupWaypointFlight = onCall(
       provider: isEmulator ? fixtureFlightProvider : aeroApiProvider,
       now: Date.now(),
       uid,
+      tripZone:
+        typeof trip.timezone === 'string' && trip.timezone !== ''
+          ? trip.timezone
+          : null,
       input,
     });
   },

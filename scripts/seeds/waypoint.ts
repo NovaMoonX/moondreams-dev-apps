@@ -2011,6 +2011,8 @@ export async function seedWaypoint(context: SeedContext): Promise<SeedResult> {
     departDelayMinutes: 35,
     arriveDelayMinutes: 30,
     checks: 2,
+    failures: 0,
+    lastFailure: null,
     checkedAt: context.now - 6 * 60_000,
     nextRefreshAt: Math.max(context.now + 30 * 60_000, homeFlightDepartAt - 3 * 3_600_000),
     createdAt: context.now - DAY_MS,

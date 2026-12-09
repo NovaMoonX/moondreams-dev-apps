@@ -13,7 +13,7 @@ import {
 const BASE_URL = 'https://aeroapi.flightaware.com/aeroapi';
 const TIMEOUT_MS = 6_000;
 const MAX_BODY_BYTES = 512 * 1024;
-const MAX_FLIGHTS = 6;
+const MAX_ROWS = 30;
 const MINUTE_MS = 60_000;
 const HOUR_MS = 3_600_000;
 const DAY_MS = 86_400_000;
@@ -197,10 +197,10 @@ export const aeroApiProvider: FlightProvider = {
     const body = parseBody(response.text, response.status);
     return endpoint === 'LIVE'
       ? toRows(body, 'flights')
-          .slice(0, MAX_FLIGHTS)
+          .slice(0, MAX_ROWS)
           .map((row) => fromLive(query, row))
       : toRows(body, 'scheduled')
-          .slice(0, MAX_FLIGHTS)
+          .slice(0, MAX_ROWS)
           .map((row) => fromSchedule(query, row));
   },
 };

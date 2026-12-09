@@ -16,8 +16,13 @@ interface FlightSpend {
   now: number;
 }
 
+const MONTHLY_CAP_MILLS = 4500;
+const DAILY_PERSON_CAP_MILLS = 200;
+/** What lookups leave unspent each month so scheduled refreshes keep running. */
+const REFRESH_RESERVE_MILLS = 1000;
+
 const getMonthlyCap = () =>
-  readCap(process.env.AEROAPI_MONTHLY_CAP_MILLS, 4500);
+  readCap(process.env.AEROAPI_MONTHLY_CAP_MILLS, MONTHLY_CAP_MILLS);
 
 const toUsage = ({ costMills, uid, now }: FlightSpend) => ({
   service: 'aeroApi',
@@ -27,19 +32,24 @@ const toUsage = ({ costMills, uid, now }: FlightSpend) => ({
   now,
 });
 
-/** Counts a flight call's cost, in mills (tenths of a cent), against the month's cap and the person's day. */
+/** Counts a flight call's cost, in mills (tenths of a cent), against the month's cap and the person's day; a lookup is refused once the month passes the cap less the refresh reserve. */
 export const reserveFlightSpend = (
   firestore: Firestore,
   spend: FlightSpend,
 ): Promise<ReserveUsageResult> => {
   const monthlyCap = getMonthlyCap();
+  const isRefresh = spend.uid === REFRESH_UID;
   return reserveUsage(firestore, {
     ...toUsage(spend),
-    monthlyCap,
-    dailyPersonCap:
-      spend.uid === REFRESH_UID
-        ? monthlyCap
-        : readCap(process.env.AEROAPI_DAILY_PERSON_CAP_MILLS, 600),
+    monthlyCap: isRefresh
+      ? monthlyCap
+      : Math.max(0, monthlyCap - REFRESH_RESERVE_MILLS),
+    dailyPersonCap: isRefresh
+      ? monthlyCap
+      : readCap(
+          process.env.AEROAPI_DAILY_PERSON_CAP_MILLS,
+          DAILY_PERSON_CAP_MILLS,
+        ),
   });
 };
 

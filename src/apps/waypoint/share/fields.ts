@@ -50,6 +50,7 @@ import type {
   TravelLeg,
   TravelInfo,
   TripFlightStatus,
+  FlightStatusFailure,
 } from '@apps/waypoint/types';
 
 const TRIP_MEMBER_FIELDS = {
@@ -651,11 +652,19 @@ const TRIP_FLIGHT_STATUS_FIELDS = {
   departDelayMinutes: 'notUseful',
   arriveDelayMinutes: 'notUseful',
   checks: 'notUseful',
+  failures: 'notUseful',
+  lastFailure: 'notUseful',
   checkedAt: 'notUseful',
   nextRefreshAt: 'notUseful',
   createdAt: 'notUseful',
   updatedAt: 'notUseful',
 } satisfies Record<keyof TripFlightStatus, ShareDecision>;
+
+const FLIGHT_STATUS_FAILURE_FIELDS = {
+  kind: 'notUseful',
+  status: 'notUseful',
+  at: 'notUseful',
+} satisfies Record<keyof FlightStatusFailure, ShareDecision>;
 
 /** What waypoint lets Helm read, per stored field; an added, removed or renamed field fails the typecheck until it is decided here. */
 export const SHARE_FIELDS = {
@@ -709,6 +718,7 @@ export const SHARE_FIELDS = {
   TravelLeg: TRAVEL_LEG_FIELDS,
   TravelInfo: TRAVEL_INFO_FIELDS,
   TripFlightStatus: TRIP_FLIGHT_STATUS_FIELDS,
+  FlightStatusFailure: FLIGHT_STATUS_FAILURE_FIELDS,
 };
 
 /** Exported types that are not stored, so have no fields to decide. */
