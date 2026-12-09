@@ -1,5 +1,6 @@
 import { createAsyncThunk } from '@reduxjs/toolkit';
 import {
+  arrayUnion,
   collection,
   deleteDoc,
   doc,
@@ -269,7 +270,7 @@ export const joinTravelInfo = createAsyncThunk<
     const now = Date.now();
     const batch = writeBatch(db);
     batch.update(travelRefOf(trip.id, travelInfo.id), {
-      travellerIds: [...travelInfo.travellerIds, travellerId],
+      travellerIds: arrayUnion(travellerId),
       lastEditedAt: now,
     });
     if (own !== null) {

@@ -746,8 +746,11 @@ function TravelInfoFlowBody({
     return {
       id: `${dir}-with`,
       title: `Change it for ${others} too?`,
-      summaryLabel: 'Changes',
-      summaryValue: side.isJustMe ? 'Just mine' : 'For everyone on it',
+      summaryLabel:
+        dir === 'THERE'
+          ? 'Changes to the way there'
+          : 'Changes to the way home',
+      summaryValue: side.isJustMe ? 'Just mine' : `For you and ${others}`,
       isAnswered: true,
       render: ({ moveOn }) => (
         <PillGroup
@@ -812,33 +815,40 @@ function TravelInfoFlowBody({
     const joined = joinedOf(dir);
     const noun =
       way === 'FLYING' ? 'flight' : way === 'DRIVING' ? 'car' : 'train or bus';
-    const pillOf = (info: TravelInfo) => {
+    const detailOf = (info: TravelInfo) => {
       const [marker] = getTravelMarkers([info]);
-      const day =
-        marker === undefined
-          ? null
-          : JOIN_DAY_FORMAT.format(
-              new Date(trip.startDate + marker.dayIndex * 86_400_000),
-            );
-      const detail =
-        marker === undefined
-          ? null
-          : (marker.flightLabel ?? formatMarkerTime(marker) ?? marker.place);
-      return [
-        formatTravellerNames(info.travellerIds, nameOf),
-        [day, detail].filter(Boolean).join(' '),
+      if (marker === undefined) return null;
+      const when = [
+        JOIN_DAY_FORMAT.format(
+          new Date(trip.startDate + marker.dayIndex * 86_400_000),
+        ),
+        formatMarkerTime(marker),
+      ]
+        .filter(Boolean)
+        .join(' ');
+      return [marker.flightLabel, when].filter(Boolean).join(' · ') || null;
+    };
+    const pillOf = (info: TravelInfo) =>
+      [formatTravellerNames(info.travellerIds, nameOf), detailOf(info)]
+        .filter(Boolean)
+        .join(' · ');
+    const joinedValue = (info: TravelInfo) =>
+      [
+        `With ${formatTravellerNames(info.travellerIds, nameOf)}`,
+        detailOf(info),
       ]
         .filter(Boolean)
         .join(' · ');
-    };
     return {
       id: `${dir}-join`,
       title: `Same ${noun} as someone?`,
       summaryLabel: `Same ${noun}`,
       summaryValue:
-        joined === null
-          ? 'No'
-          : `With ${formatTravellerNames(joined.travellerIds, nameOf)}`,
+        joined !== null
+          ? joinedValue(joined)
+          : side.joinId === null
+            ? 'No'
+            : 'Not answered yet',
       isAnswered: side.joinId === null || joined !== null,
       blocker: 'Pick one.',
       render: ({ moveOn }) => (

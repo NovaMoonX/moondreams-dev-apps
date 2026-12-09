@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { Button } from '@moondreamsdev/dreamer-ui/components';
 import { ChevronRight, House, Plus } from 'lucide-react';
 
+import ActionRow from '@/components/ActionRow';
 import BackHeading from '@/components/BackHeading';
 import DetailSheet from '@/components/DetailSheet';
 import SegmentedControl from '@/components/SegmentedControl';
@@ -263,20 +264,31 @@ function ArrivalsSheet({
             ))}
           </ul>
           {missing.length > 0 && (
-            <Button
-              type='button'
-              variant='tertiary'
-              onClick={() => setIsPicking(true)}
-              className='h-12 w-full justify-start gap-3 px-3 text-left'
-            >
-              <Plus className='h-4 w-4 shrink-0' aria-hidden='true' />
-              <span className='min-w-0 flex-1 text-sm'>
-                Add travel for someone
-              </span>
-              <span className='text-muted-foreground shrink-0 text-xs'>
-                {missing.length} not added
-              </span>
-            </Button>
+            <div className='mt-3'>
+              <ActionRow
+                icon={<Plus />}
+                label={
+                  missing.length === 1
+                    ? `Add travel for ${nameOf(missing[0] ?? '')}`
+                    : 'Add travel for someone'
+                }
+                subtitle={
+                  missing.length === 1
+                    ? 'Not added yet'
+                    : `${missing.length} people haven’t added it yet`
+                }
+                hasChevron
+                onClick={() => {
+                  const [only, ...rest] = missing;
+                  if (only === undefined || rest.length > 0) {
+                    setIsPicking(true);
+                    return;
+                  }
+                  onClose();
+                  onAddTravelFor?.(only, direction);
+                }}
+              />
+            </div>
           )}
         </div>
       )}
