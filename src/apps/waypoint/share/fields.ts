@@ -45,6 +45,10 @@ import type {
   TripMemberPrefs,
   TripHistoryEntry,
   TripVersion,
+  TravelEnd,
+  TravelFlight,
+  TravelLeg,
+  TravelInfo,
 } from '@apps/waypoint/types';
 
 const TRIP_MEMBER_FIELDS = {
@@ -589,6 +593,49 @@ const TRIP_VERSION_FIELDS = {
 } satisfies Record<keyof TripVersion, ShareDecision>;
 
 /** What waypoint lets Helm read, per stored field; an added, removed or renamed field fails the typecheck until it is decided here. */
+const TRAVEL_END_FIELDS = {
+  label: 'notUseful',
+  code: 'notUseful',
+  placeId: 'notUseful',
+  latitude: 'notUseful',
+  longitude: 'notUseful',
+} satisfies Record<keyof TravelEnd, ShareDecision>;
+
+const TRAVEL_FLIGHT_FIELDS = {
+  airlineIata: 'notUseful',
+  flightNumber: 'notUseful',
+  flightKey: 'notUseful',
+} satisfies Record<keyof TravelFlight, ShareDecision>;
+
+const TRAVEL_LEG_FIELDS = {
+  id: 'notUseful',
+  kind: 'notUseful',
+  from: 'notUseful',
+  to: 'notUseful',
+  departDayIndex: 'notUseful',
+  departTime: 'notUseful',
+  departZone: 'notUseful',
+  arriveDayIndex: 'notUseful',
+  arriveTime: 'notUseful',
+  arriveZone: 'notUseful',
+  flight: 'notUseful',
+  operator: 'notUseful',
+  confirmationCode: 'never',
+} satisfies Record<keyof TravelLeg, ShareDecision>;
+
+const TRAVEL_INFO_FIELDS = {
+  id: 'notUseful',
+  tripId: 'notUseful',
+  direction: 'notUseful',
+  way: 'notUseful',
+  travellerIds: 'notUseful',
+  legs: 'notUseful',
+  betweenStops: 'notUseful',
+  createdBy: 'notUseful',
+  createdAt: 'notUseful',
+  lastEditedAt: 'notUseful',
+} satisfies Record<keyof TravelInfo, ShareDecision>;
+
 export const SHARE_FIELDS = {
   TripMember: TRIP_MEMBER_FIELDS,
   TripCity: TRIP_CITY_FIELDS,
@@ -635,6 +682,10 @@ export const SHARE_FIELDS = {
   TripMemberPrefs: TRIP_MEMBER_PREFS_FIELDS,
   TripHistoryEntry: TRIP_HISTORY_ENTRY_FIELDS,
   TripVersion: TRIP_VERSION_FIELDS,
+  TravelEnd: TRAVEL_END_FIELDS,
+  TravelFlight: TRAVEL_FLIGHT_FIELDS,
+  TravelLeg: TRAVEL_LEG_FIELDS,
+  TravelInfo: TRAVEL_INFO_FIELDS,
 };
 
 /** Exported types that are not stored, so have no fields to decide. */

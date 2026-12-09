@@ -302,6 +302,9 @@ function TripDetailPage({ trip, events, currentUserId, onBack }: TripDetailPageP
     setIsMobileActionsOpen(false);
     setTravelFlow(options ?? {});
   };
+  const openTravelById = (travelInfoId: string | null) =>
+    openTravelFlow(travelInfoId === null ? undefined : { travelInfoId });
+
   const [isPrintOpen, setIsPrintOpen] = useState(false);
   const [isSubmittingTripEdit, setIsSubmittingTripEdit] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
@@ -1181,6 +1184,7 @@ function TripDetailPage({ trip, events, currentUserId, onBack }: TripDetailPageP
               onViewDay={handleViewDay}
               onOpenToDo={openToDo}
               scrubberSlot={hasScrubber ? scrubberSlot : null}
+              onOpenTravel={openTravelById}
             />
           </div>
         )}
@@ -1295,6 +1299,7 @@ function TripDetailPage({ trip, events, currentUserId, onBack }: TripDetailPageP
           <TabsContent value='overview'>
             <TimelineSection
               trip={trip}
+              onOpenTravel={openTravelById}
               events={events}
               currentUserId={currentUserId}
               activeDayTab={dayTab}

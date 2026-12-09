@@ -1493,6 +1493,37 @@ service cloud.firestore {
       allow delete: if canEditTripPlan(tripId);
     }
 
+    // A journey is written by the people on it, or by an Admin.
+    match /apps/waypoint/trips/{tripId}/travelInfo/{travelId} {
+      function isTravelShapeValid() {
+        let data = request.resource.data;
+        return data.keys().hasOnly(['id', 'tripId', 'direction', 'way', 'travellerIds', 'legs', 'betweenStops', 'createdBy', 'createdAt', 'lastEditedAt', 'historyBatchId', 'historyBatchKind', 'historyRelatedId'])
+          && data.keys().hasAll(['id', 'tripId', 'direction', 'way', 'travellerIds', 'legs', 'betweenStops', 'createdBy', 'createdAt', 'lastEditedAt'])
+          && data.id == travelId
+          && data.tripId == tripId
+          && data.direction in ['THERE', 'HOME']
+          && data.way in ['FLYING', 'DRIVING', 'TRAIN_OR_BUS', 'LIVES_THERE', 'NOT_SURE']
+          && data.betweenStops == null
+          && data.legs is list && data.legs.size() <= 6
+          && data.travellerIds is list && data.travellerIds.size() >= 1 && data.travellerIds.size() <= 200
+          && data.createdAt is number && data.lastEditedAt is number;
+      }
+
+      allow read: if isTripMemberOf(tripId);
+      allow create: if isTripMemberOf(tripId)
+        && (request.auth.uid in request.resource.data.travellerIds || isTripAdminOf(tripId))
+        && isCreatedByMe()
+        && isTravelShapeValid();
+      allow update: if isTripMemberOf(tripId)
+        && ((request.auth.uid in resource.data.travellerIds && request.auth.uid in request.resource.data.travellerIds) || isTripAdminOf(tripId))
+        && isTripIdKept()
+        && isCreatedByKept()
+        && request.resource.data.createdAt == resource.data.createdAt
+        && isTravelShapeValid();
+      allow delete: if isTripMemberOf(tripId)
+        && (request.auth.uid in resource.data.travellerIds || isTripAdminOf(tripId));
+    }
+
     match /apps/waypoint/trips/{tripId}/expenses/{expenseId} {
       function earlyPaymentsOf(data) {
         return data.get('earlyPayments', {});

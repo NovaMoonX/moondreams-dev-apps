@@ -1,3 +1,5 @@
+import type { DocumentReference } from 'firebase-admin/firestore';
+
 import {
   EMPTY_SEED_RESULT,
   FIXTURE_USERS,
@@ -57,6 +59,33 @@ function getWallClock(epoch: number, timeZone: string) {
   return {
     dateUtc: Date.UTC(read('year'), read('month') - 1, read('day')),
     minutes: read('hour') * 60 + read('minute'),
+  };
+}
+
+/** A journey's leg with every field present; times are trip-relative. */
+function travelLeg(
+  id: string,
+  kind: 'FLIGHT' | 'DRIVE',
+  from: { label: string; code: string | null },
+  to: { label: string; code: string | null },
+  when: { departDay?: number; depart?: string; arriveDay?: number; arrive?: string },
+  flight: { airlineIata: string; flightNumber: string; flightKey: string } | null = null,
+) {
+  const end = (place: { label: string; code: string | null }) => ({ ...place, placeId: null, latitude: null, longitude: null });
+  return {
+    id,
+    kind,
+    from: end(from),
+    to: end(to),
+    departDayIndex: when.departDay ?? null,
+    departTime: when.depart ?? null,
+    departZone: null,
+    arriveDayIndex: when.arriveDay ?? null,
+    arriveTime: when.arrive ?? null,
+    arriveZone: null,
+    flight,
+    operator: null,
+    confirmationCode: null,
   };
 }
 
@@ -989,6 +1018,45 @@ export async function seedWaypoint(context: SeedContext): Promise<SeedResult> {
     lastEditedAt: context.now,
   });
 
+  const seattle = { label: 'Seattle', code: null };
+  const travelJourney = (
+    ref: DocumentReference,
+    id: string,
+    tripId: string,
+    direction: 'THERE' | 'HOME',
+    way: string,
+    travellerIds: string[],
+    legs: ReturnType<typeof travelLeg>[],
+    createdBy: string,
+  ) =>
+    ref.collection('travelInfo').doc(id).set({
+      id,
+      tripId,
+      direction,
+      way,
+      travellerIds,
+      legs,
+      betweenStops: null,
+      createdBy,
+      createdAt: joinedAt,
+      lastEditedAt: context.now,
+    });
+  const portland = { label: 'Portland', code: null };
+  await travelJourney(tripRef, 'seed-waypoint-travel-there-car', TRIP_ID, 'THERE', 'DRIVING', [alex.uid, taylor.uid], [
+    travelLeg('seed-waypoint-leg-there-car', 'DRIVE', portland, seattle, { arriveDay: 0, arrive: '14:30' }),
+  ], alex.uid);
+  await travelJourney(tripRef, 'seed-waypoint-travel-there-jamie', TRIP_ID, 'THERE', 'FLYING', [jamie.uid], [
+    travelLeg('seed-waypoint-leg-there-jamie', 'FLIGHT', { label: 'Denver', code: 'DEN' }, { label: 'Seattle-Tacoma', code: 'SEA' }, { arriveDay: 0, arrive: '15:40' }, {
+      airlineIata: 'AS',
+      flightNumber: '612',
+      flightKey: 'AS612',
+    }),
+  ], jamie.uid);
+  await travelJourney(tripRef, 'seed-waypoint-travel-home-car', TRIP_ID, 'HOME', 'DRIVING', [alex.uid, taylor.uid], [
+    travelLeg('seed-waypoint-leg-home-car', 'DRIVE', seattle, portland, { departDay: 3, depart: '11:00' }),
+  ], alex.uid);
+  await travelJourney(tripRef, 'seed-waypoint-travel-home-jamie', TRIP_ID, 'HOME', 'NOT_SURE', [jamie.uid], [], jamie.uid);
+
   await staysCollection.doc('seed-waypoint-seattle').set({
     id: 'seed-waypoint-seattle',
     tripId: TRIP_ID,
@@ -1906,6 +1974,15 @@ export async function seedWaypoint(context: SeedContext): Promise<SeedResult> {
     createdAt: joinedAt,
     lastEditedAt: context.now,
   });
+
+  await travelJourney(activeTripRef, 'active-trip-travel-home-flight', ACTIVE_TRIP_ID, 'HOME', 'FLYING', [taylor.uid], [
+    travelLeg('active-trip-leg-home-flight', 'FLIGHT', { label: 'Seattle-Tacoma', code: 'SEA' }, { label: 'Denver', code: 'DEN' }, { departDay: 1, depart: '18:10' }, {
+      airlineIata: 'AS',
+      flightNumber: '1294',
+      flightKey: 'AS1294',
+    }),
+  ], alex.uid);
+  await travelJourney(activeTripRef, 'active-trip-travel-there-local', ACTIVE_TRIP_ID, 'THERE', 'LIVES_THERE', [alex.uid], [], alex.uid);
 
   await activeStaysCollection.doc('active-trip-lodge').set({
     id: 'active-trip-lodge',

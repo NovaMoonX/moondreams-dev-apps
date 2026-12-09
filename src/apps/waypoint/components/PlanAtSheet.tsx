@@ -94,6 +94,7 @@ const toDayLines = (
   trip: TripSpace,
 ): { dayIndex: number | null; line: PlanLine }[] => {
   const { fields, itemId, itemKind } = item;
+  if (itemKind === 'TRAVEL') return [];
   if (itemKind === 'STAY') {
     const name = asText(fields.name) ?? 'Stay';
     const inTime = asText(fields.checkInTime);

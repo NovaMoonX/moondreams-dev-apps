@@ -29,7 +29,10 @@ import { getEventNavigationLocation, getStayNavigationLocation } from '@apps/way
 import PlaceDetailsDrawer from '@apps/waypoint/components/PlaceDetailsDrawer';
 import SharedAlbumSection from '@apps/waypoint/components/SharedAlbumSection';
 import NotesViewButton from '@apps/waypoint/components/NotesViewButton';
-import TodayAgenda from '@apps/waypoint/components/TodayAgenda';
+import TodayAgenda, { TravelAgendaRow } from '@apps/waypoint/components/TodayAgenda';
+import ArrivalsSheet from '@apps/waypoint/components/ArrivalsSheet';
+import { groupDayMarkers, type TravelDirectionKey } from '@apps/waypoint/utils/travelRows';
+import { getTravelMarkers } from '@apps/waypoint/utils/travelInfo';
 import { getLogisticsEntries, type LogisticsEntry } from '@apps/waypoint/utils/timelineLogistics';
 import { toLocalHour } from '@apps/waypoint/utils/weather';
 import LiveOverview from '@apps/waypoint/components/LiveOverview';
@@ -48,6 +51,7 @@ import {
   selectRentals,
   selectSortedTimelineEvents,
   selectStays,
+  selectTravelInfos,
   selectUpNextEvent,
 } from '@apps/waypoint/store/selectors';
 import type { Rental, Stay, TimelineEvent, TripSpace } from '@apps/waypoint/types';
@@ -80,6 +84,8 @@ interface OverviewSectionProps {
   onOpenToDo: (itemId: string) => void;
   /** Where the trip strip docks, on the nav; `null` when the page shows the plain progress bar. */
   scrubberSlot: HTMLElement | null;
+  /** Opens one journey in the travel flow; `null` opens it to add one. */
+  onOpenTravel?: (travelInfoId: string | null) => void;
 }
 
 function getRentalLocation(rental: Rental, leg: RentalLeg) {
@@ -114,7 +120,7 @@ function getOpenDetailsProps(label: string, onOpenDetails: () => void) {
   };
 }
 
-function OverviewSection({ trip, currentUserId, onViewDay, onOpenToDo, scrubberSlot }: OverviewSectionProps) {
+function OverviewSection({ trip, currentUserId, onViewDay, onOpenToDo, scrubberSlot, onOpenTravel }: OverviewSectionProps) {
   const now = useNow();
   const dispatch = useAppDispatch();
   const isLive = getTripStatus(trip, now) === 'ACTIVE';
@@ -124,6 +130,8 @@ function OverviewSection({ trip, currentUserId, onViewDay, onOpenToDo, scrubberS
   const events = useAppSelector(selectSortedTimelineEvents);
   const weather = useTripWeather(trip, events, now);
   const rentals = useAppSelector(selectRentals);
+  const travelInfos = useAppSelector(selectTravelInfos);
+  const [arrivalsDirection, setArrivalsDirection] = useState<TravelDirectionKey | null>(null);
   const [detail, setDetail] = useState<OverviewDetail | null>(null);
   const canEdit = canEditExistingItem(trip, currentUserId);
   const eventEditor = useEventEditor(trip, currentUserId, events);
@@ -187,6 +195,7 @@ function OverviewSection({ trip, currentUserId, onViewDay, onOpenToDo, scrubberS
 
   // On a phone the cards only open their sheet, so with the gate open they become Rest of today's rows, in time order.
   const isLogisticsInAgenda = isEasierPlanning && isSmallScreen;
+  const todayTravel = getTravelMarkers(travelInfos).filter((marker) => marker.dayIndex === todayIndex);
   const todayLogistics = getLogisticsEntries(trip, stays, rentals).filter((entry) => entry.dayIndex === todayIndex);
   const openLogistics = (entry: LogisticsEntry) => {
     const stay = entry.subject.kind === 'STAY' ? stays.find((candidate) => candidate.id === entry.subject.id) : undefined;
@@ -307,6 +316,13 @@ function OverviewSection({ trip, currentUserId, onViewDay, onOpenToDo, scrubberS
             onEdit={canEdit ? () => rentalEditor.openEditor(rental) : null}
           />
         ))}
+        {!isSmallScreen && todayTravel.length > 0 && (
+          <ul className='divide-border border-border divide-y rounded-xl border'>
+            {groupDayMarkers(todayTravel).map((group) => (
+              <TravelAgendaRow key={group.key} trip={trip} group={group} now={now} onOpen={setArrivalsDirection} />
+            ))}
+          </ul>
+        )}
         {!isEasierPlanning && weatherCard}
         {isDoneForToday && !isEasierPlanning && (
           <SharedAlbumSection trip={trip} currentUserId={currentUserId} variant='banner' />
@@ -339,6 +355,8 @@ function OverviewSection({ trip, currentUserId, onViewDay, onOpenToDo, scrubberS
             onOpenEvent={openEventDrawer}
             logistics={isLogisticsInAgenda ? todayLogistics : []}
             onOpenLogistics={openLogistics}
+            travel={todayTravel}
+            onOpenTravel={setArrivalsDirection}
           />
           {isEasierPlanning && weatherCard}
           {hasTomorrow && (
@@ -378,6 +396,18 @@ function OverviewSection({ trip, currentUserId, onViewDay, onOpenToDo, scrubberS
           </Button>
         )}
       </div>
+      {arrivalsDirection !== null && (
+        <ArrivalsSheet
+          key={arrivalsDirection}
+          trip={trip}
+          dayIndex={todayIndex}
+          initialDirection={arrivalsDirection}
+          isOpen
+          onClose={() => setArrivalsDirection(null)}
+          onOpenTravel={onOpenTravel}
+          currentUserId={currentUserId}
+        />
+      )}
       {detail?.type === 'event' && (
         <PlaceDetailsDrawer
           key={detail.event.id}

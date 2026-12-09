@@ -1,5 +1,5 @@
 // Generated from src/apps/waypoint/utils/planAt.ts by scripts/checks/serverCopies.ts. Do not edit; run npm run connections:vendor.
-type ItemKind = 'EVENT' | 'STAY' | 'RENTAL';
+type ItemKind = 'EVENT' | 'STAY' | 'RENTAL' | 'TRAVEL';
 type ChangeKind = 'ADDED' | 'CHANGED' | 'ARCHIVED' | 'UNARCHIVED' | 'DELETED';
 type Value = string | number | boolean | string[] | null;
 type Fields = Record<string, Value>;
@@ -78,6 +78,7 @@ export const TRACKED_FIELDS: Record<ItemKind, readonly string[]> = {
     'returnTime',
     'timezone',
   ],
+  TRAVEL: ['direction', 'way', 'travellerIds', 'legs'],
 };
 
 const toValue = (raw: unknown): Value => {
@@ -86,7 +87,7 @@ const toValue = (raw: unknown): Value => {
   if (Array.isArray(raw)) {
     return raw.every((item) => typeof item === 'string')
       ? (raw as string[])
-      : null;
+      : JSON.stringify(raw);
   }
   if (
     typeof raw === 'object' &&
