@@ -52,7 +52,7 @@ function TodayAgenda({
     liveDayEvents
       .sort((a, b) => (toMinutes(getEventSortTime(trip, a)) ?? -1) - (toMinutes(getEventSortTime(trip, b)) ?? -1)),
   ).map((item) => {
-    const first = item.kind === 'event' ? item.event : item.kind === 'outing' ? item.outing.stops[0] : item.events[0];
+    const first = item.kind === 'event' ? item.event : item.kind === 'outing' ? (item.outing.parent ?? item.outing.stops[0]) : item.events[0];
     return { item, minutes: (first && toMinutes(getEventSortTime(trip, first))) ?? -1 };
   });
   const logisticsItems = logistics.map((entry) => ({

@@ -23,6 +23,7 @@ import {
   Mic,
   Plane,
   Plus,
+  Route,
   Users,
 } from 'lucide-react';
 
@@ -62,6 +63,8 @@ import { EVENT_TYPE_ICONS } from '@apps/waypoint/marks';
 import {
   createEvent,
   deleteEvent,
+  makeOuting,
+  splitOuting,
   type EventFields,
 } from '@apps/waypoint/store/actions/eventActions';
 import {
@@ -104,6 +107,7 @@ interface LineOverride {
   isPlaceDropped?: boolean;
   isPencilled?: boolean;
   isIdea?: boolean;
+  isOuting?: boolean;
   isChecked?: boolean;
 }
 
@@ -116,6 +120,7 @@ interface LineView {
   title: string;
   isIdea: boolean;
   isPencilled: boolean;
+  isOuting: boolean;
   isChecked: boolean;
   note: string | null;
   isLocked: boolean;
@@ -128,6 +133,14 @@ interface QuickAddProps {
   defaultDayIndex: number;
   todayIndex: number | null;
   canAddForEveryone: boolean;
+  /** Opens the sheet of an outing that was just made from a line. */
+  onOpenOuting?: (outingId: string) => void;
+}
+
+interface Saved {
+  event?: TimelineEvent;
+  idea?: TripIdea;
+  outing?: { id: string; name: string };
 }
 
 const normalizeTitle = (title: string) =>
@@ -387,6 +400,7 @@ export default function QuickAdd({
   defaultDayIndex,
   todayIndex,
   canAddForEveryone,
+  onOpenOuting,
 }: QuickAddProps) {
   const dispatch = useAppDispatch();
   const queryClient = useQueryClient();
@@ -494,6 +508,14 @@ export default function QuickAdd({
     const isIdea = override?.isIdea ?? false;
     const isPencilled =
       !line.isFlight && !isIdea && (override?.isPencilled ?? raw.isPlaceholder);
+    const isOuting =
+      !isIdea &&
+      !isPencilled &&
+      !line.isFlight &&
+      line.eventType === 'ACTIVITY' &&
+      line.startTime !== null &&
+      line.endTime !== null &&
+      (override?.isOuting ?? raw.isOuting);
     const place =
       isPencilled || override?.isPlaceDropped || !raw.placeQuery
         ? null
@@ -519,6 +541,7 @@ export default function QuickAdd({
       isDayCarried: index > 0 && !line.isDaySaid,
       isIdea,
       isPencilled,
+      isOuting,
       isLocked: line.isFlight,
       isChecked: !line.isFlight && (override?.isChecked ?? !isDuplicate),
       note,
@@ -534,7 +557,20 @@ export default function QuickAdd({
 
   const saveOne = async (
     view: LineView,
-  ): Promise<{ event?: TimelineEvent; idea?: TripIdea }> => {
+  ): Promise<Saved> => {
+    if (view.isOuting) {
+      const outingId = await dispatch(
+        makeOuting({
+          tripId: trip.id,
+          name: view.title,
+          dayIndex: view.line.dayIndex,
+          startTime: view.line.startTime,
+          endTime: view.line.endTime,
+          stopIds: [],
+        }),
+      ).unwrap();
+      return { outing: { id: outingId, name: view.title } };
+    }
     if (view.isIdea) {
       const isFood = view.line.eventType === 'DINING';
       const shared = {
@@ -566,10 +602,12 @@ export default function QuickAdd({
     return { event };
   };
 
-  const undo = async (saved: { event?: TimelineEvent; idea?: TripIdea }[]) => {
+  const undo = async (saved: Saved[]) => {
     const results = await Promise.allSettled(
-      saved.map(({ event, idea }) =>
-        event
+      saved.map(({ event, idea, outing }) =>
+        outing
+          ? dispatch(splitOuting({ tripId: trip.id, outingId: outing.id })).unwrap()
+          : event
           ? dispatch(
               deleteEvent({ uid: currentUserId, trip, eventId: event.id }),
             ).unwrap()
@@ -594,11 +632,10 @@ export default function QuickAdd({
     }
   };
 
-  const getAddedTitle = (
-    saved: { event?: TimelineEvent; idea?: TripIdea }[],
-  ) => {
+  const getAddedTitle = (saved: Saved[]) => {
     if (saved.length > 1) return `Added ${saved.length} things`;
-    const [{ event, idea }] = saved;
+    const [{ event, idea, outing }] = saved;
+    if (outing) return `Made ${outing.name} an outing`;
     if (idea) return `Added ${idea.title} to Ideas`;
     if (event?.isPlaceholder) return formatPencilledIn(trip, event);
     return event
@@ -631,6 +668,8 @@ export default function QuickAdd({
     setText('');
     setSettledText('');
     setOverrides({});
+    const [only] = saved;
+    if (saved.length === 1 && only.outing) onOpenOuting?.(only.outing.id);
     if (isPhone) setIsOpen(false);
     else fieldRef.current?.focus();
     addToast({
@@ -722,6 +761,12 @@ export default function QuickAdd({
                         · as an idea
                       </span>
                     )}
+                    {view.isOuting && (
+                      <span className='text-muted-foreground font-normal'>
+                        {' '}
+                        · an outing, add its stops next
+                      </span>
+                    )}
                     {view.isPencilled && (
                       <span className='text-muted-foreground font-normal'>
                         {' '}
@@ -734,6 +779,20 @@ export default function QuickAdd({
                   </p>
                   {!line.isFlight && (
                     <div className='flex flex-wrap gap-x-1.5 gap-y-3'>
+                      {view.raw.isOuting && !view.isIdea && !view.isPencilled && (
+                        <Button
+                          type='button'
+                          variant='outline'
+                          size='sm'
+                          aria-pressed={view.isOuting}
+                          className={CHIP_CLASS}
+                          onClick={() => setOverride(view.key, { isOuting: !view.isOuting })}
+                        >
+                          <Route className='h-3 w-3' aria-hidden='true' />
+                          {view.isOuting ? 'An outing' : 'Make it an outing'}
+                        </Button>
+                      )}
+                      {!view.isOuting && (
                       <Chip
                         label={EVENT_TYPE_LABELS[line.eventType]}
                         icon={
@@ -752,6 +811,7 @@ export default function QuickAdd({
                           }),
                         )}
                       />
+                      )}
                       <Chip
                         label={
                           view.isDayCarried
@@ -859,6 +919,7 @@ export default function QuickAdd({
                         </Button>
                       )}
                       {!view.isIdea &&
+                        !view.isOuting &&
                         (view.isPencilled ||
                           !view.raw.placeQuery ||
                           overrides[view.key]?.isPlaceDropped) && (

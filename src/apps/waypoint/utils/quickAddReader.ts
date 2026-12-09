@@ -25,6 +25,8 @@ export interface QuickAddLine {
   isPlaceholder: boolean;
   /** The words after "somewhere" or "near": where a pencilled-in spot's place should be looked for. */
   placeholderArea: string | null;
+  /** A stretch of time with words about wandering, not a place: "exploring downtown 1-5". It becomes an outing with no stops yet. */
+  isOuting: boolean;
 }
 
 interface Taken {
@@ -79,6 +81,7 @@ const TONIGHT_RE = /\btonight\b/i;
 const UNDECIDED_RE = /\btbd\b|(?:^|\s)\?(?=\s|$)/i;
 const SOMETHING_RE = /\bsomething\b/i;
 const AREA_RE = /\b(?:somewhere|near)\b\s*(.*)$/i;
+const OUTING_WORDS_RE = /\b(explor\w*|wander\w*|stroll\w*|sightsee\w*|mosey\w*|meander\w*|around town|day out)\b/i;
 const NO_PLACE_KINDS: EventType[] = ['FREE_TIME'];
 
 const KINDS: { eventType: EventType; re: RegExp }[] = [
@@ -376,6 +379,14 @@ const readLine = (
     linkUrl === null &&
     !NO_PLACE_KINDS.includes(eventType) &&
     (isUndecided || SOMETHING_RE.test(words) || isKindAlone || (kindWord !== null && !leftover));
+  const isOuting =
+    !isPlaceholder &&
+    !isFlight &&
+    linkUrl === null &&
+    eventType === 'ACTIVITY' &&
+    time.startTime !== null &&
+    time.endTime !== null &&
+    OUTING_WORDS_RE.test(leftover);
   const title = capitalize(
     leftover ||
       mapsName ||
@@ -384,7 +395,7 @@ const readLine = (
       (isPlaceholder ? 'Something to do' : source.trim()),
   );
   const placeQuery =
-    isPlaceholder || !leftover || isKindAlone || isFlight ? (isPlaceholder ? null : mapsName) : leftover;
+    isPlaceholder || isOuting || !leftover || isKindAlone || isFlight ? (isPlaceholder ? null : mapsName) : leftover;
   return {
     source,
     title,
@@ -407,6 +418,7 @@ const readLine = (
     isFlight,
     isPlaceholder,
     placeholderArea: isPlaceholder ? placeholderArea : null,
+    isOuting,
   };
 };
 

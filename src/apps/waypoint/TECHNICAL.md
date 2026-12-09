@@ -153,8 +153,10 @@ interface TimelineEvent {
   place: PlaceRef | null; // set by a Google Places pick — see "Enrichment: place search and link previews" below
   linkUrl: string | null; // booking/menu/listing link — any type but FREE_TIME
   linkKind: 'WEBSITE' | 'RESERVATION' | 'MENU' | 'BOOKING' | null; // what the link is; null on events saved before it existed
-  groupLabel: string | null; // free-text group name — events of the same eventType sharing a label render as one collapsible group; derived at render time, no group document
-  stackLabel: string | null; // free-text stack name — several itineraries (groups of legs, or single events) of one eventType shown as one stack; stacking a leg stacks its whole group
+  groupLabel: string | null; // @deprecated for non-travel events (read as an outing until its first edit); travel legs still group by it until the travel redesign
+  stackLabel: string | null; // @deprecated — no new stacks; an old one opens read-only inside easier-planning
+  outingId: string | null; // the OUTING event this is a stop of; null for everything else. Absent on older events — read it with `?? null`
+  outingOrder: number | null; // the stop's place in its outing (0, 1, 2…); null outside an outing
   linkPreview: LinkPreview | null; // scraped from linkUrl by the fetchLinkMetadata cloud function
   markEmoji: string | null; // one emoji from EVENT_MARK_EMOJI, chosen in "Choose a mark"; null uses the default mark; absent on events saved before it existed
   showPhotoOnRoute: boolean | null; // null reads as true; false shows the emoji or default mark on the route instead of the photo
@@ -1039,6 +1041,16 @@ From 4 asked, the card's "Go through them" opens `SettleClosedSubview`, built on
 - Undo: `toEventsUndoPlan` (`utils/undo.ts`) builds the plan from `previous` and `next` for any of these writes, and `useShiftWithUndo` is the shift-and-toast both Change time and the desktop drag use. Deletes go through `deferTripRemoval` with one key for the batch.
 - History: `describeBatch` names a SELECTION batch ("Moved Lunch and 2 more to Wed, Dec 9", "Archived …"). A deleted document can't carry a stamp, so `historyRows` folds one person's event deletes that each come within 5 seconds of the last into one row; nothing changes on the server.
 - `getRemainingToday` (`utils/remainingToday.ts`) is today's events not archived or free time whose counted end is after now; it decides whether the Replan door shows. `FindPlaceSheet`'s `nearby` mode (no event) lists today's offered ideas, then a search biased to the current or next stop's place, else the stay, and creates an event at the next free half hour (`convertIdeaToEvent` for an idea).
+
+## Outings (Issue 69)
+
+An outing is an `OUTING` event (a name, a day and a span) whose stops are ordinary events carrying `outingId` and `outingOrder`. `selectOutings` gathers each parent with its stops in order; `buildTimelineItems` places one outing row where its span starts, and the stops never show on their own route. Every write is one batch through the thunks in `eventActions.ts`: `makeOuting` (from the add menu, quick add with a span and no place, or the selection bar) writes the parent and stamps the stops, copying the parent's people onto them; `addOutingStop`, `reorderOutingStops` (one held transaction over the stops that moved), `renameOuting`, `setOutingSpan`, `splitOuting` (deletes the parent and returns the stops to plain events with the outing's people) and `deleteOuting` (the parent and its stops).
+
+**Old groups.** Non-travel events sharing a `groupLabel` (and old stacks of non-travel events) read as an outing through `selectLegacyOutings`, with no parent; the first edit of one runs `convertLegacyOuting`, which writes the parent and the stops' keys and clears their labels in one batch. Today's Group and Stack outside the gate route non-travel events into the same writer, so neither writes a new label. Travel groups and stacks are untouched until the travel redesign.
+
+**Reminders** follow the outing: a stop sends none of its own (`scheduleEventReminder` and `syncEventReminders` skip any event with an `outingId`), and keeps its reminder setting so splitting the outing schedules each stop's reminder again.
+
+**Rules.** Outings and stops are changed by whoever may change the plan (Admins, and Editors before the trip); the own-thing branch takes no `outingId`, and "I'm in" is not offered on an outing or a stop (the parent's people are the stops' people). The shared plan carries one item per outing with "Stops: A, B, C" in its detail, and skips the stops (`transformVersion` 3). `check:waypoint-outings` covers the selectors, the spans and the reorder.
 
 ## Scale and speed
 `scripts/seeds/waypointScale.ts` seeds "Big Group Reunion (scale test)" (code `BIGGROUP`: 120 members, a live 14-day timeline, 60 stays, 30 rentals, 250 checklist items, 60 ideas, 250 expenses with custom splits and early payments, 150 of them expected). Open any new list on it at phone width and switch tabs with the dev build throttled to 4× CPU (Playwright + CDP `Emulation.setCPUThrottlingRate`, `Profiler.start` to find the hot spot).
