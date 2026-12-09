@@ -510,6 +510,27 @@ const ideaCases: {
     expect: [{ isDuplicate: true }, { isDuplicate: false }],
   },
   {
+    text: 'https://example.com/a;b=1; Bar Harbor whale watch',
+    isSeparate: true,
+    expect: [
+      {
+        link: 'https://example.com/a;b=1',
+        key: 'link:https://example.com/a;b=1',
+      },
+      { title: 'Bar Harbor whale watch', ideaType: 'ACTIVITY' },
+    ],
+  },
+  {
+    text: 'museum\nmuseum',
+    expect: [{ key: 'line:museum' }, { key: 'line:museum#1' }],
+  },
+  {
+    text: Array.from({ length: 40 }, (_, index) => `Spot ${index}`).join('\n'),
+    expect: Array.from({ length: 30 }, (_, index) => ({
+      title: `Spot ${index}`,
+    })),
+  },
+  {
     text: 'https://www.airbnb.com/rooms/12345',
     expect: [{ isStay: true }],
   },

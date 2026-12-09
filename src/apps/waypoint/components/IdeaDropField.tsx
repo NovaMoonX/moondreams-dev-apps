@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useMemo, useRef, useState, type ReactNode } from 'react';
 
 import { Button, Input } from '@moondreamsdev/dreamer-ui/components';
 import { useToast } from '@moondreamsdev/dreamer-ui/hooks';
@@ -30,15 +30,18 @@ import {
 import { selectSortedIdeas } from '@apps/waypoint/store/selectors';
 import type { IdeaType, TripIdea, TripSpace } from '@apps/waypoint/types';
 import {
+  IDEA_DROP_LIMIT,
+  isTitleTaken,
   readIdeaDrop,
   readsAsFood,
+  splitIdeaLines,
   type IdeaDraft,
 } from '@apps/waypoint/utils/quickAddReader';
 
 const FIELD_MAX_LINES = 8;
-const FIELD_MIN_LINES = 3;
 const MAX_TEXT_LENGTH = 2000;
 const PAGE_TIMEOUT_MS = 6000;
+const PREVIEW_LIMIT = 10;
 const GROUP_LABELS: Record<IdeaType, string> = {
   RESTAURANT: 'Food & drink',
   ACTIVITY: 'Activity',
@@ -70,8 +73,6 @@ const ideaPageQuery = (url: string) =>
     { url, include: ['meta'] },
     { timeoutMs: PAGE_TIMEOUT_MS },
   );
-
-const normalize = (title: string) => title.trim().toLowerCase();
 
 const getHost = (link: string) =>
   toWebLink(link) === null
@@ -106,8 +107,11 @@ interface IdeaView {
   isLocked: boolean;
 }
 
-function LinkRow({ link }: { link: string }) {
-  const preview = useLinkPreview(link, { getQueryOptions: ideaPageQuery });
+function LinkRow({ link, isEnabled }: { link: string; isEnabled: boolean }) {
+  const preview = useLinkPreview(link, {
+    getQueryOptions: ideaPageQuery,
+    isEnabled,
+  });
   return preview ? <LinkPreviewCard preview={preview} /> : null;
 }
 
@@ -126,6 +130,7 @@ function IdeaDropField({
   const [isSeparate, setIsSeparate] = useState(false);
   const [overrides, setOverrides] = useState<Record<string, Override>>({});
   const [isSaving, setIsSaving] = useState(false);
+  const isSavingRef = useRef(false);
   const [error, setError] = useState<string | null>(null);
   useGrowingTextarea(fieldRef, text, FIELD_MAX_LINES);
   const settledText = useDebouncedValue(text, DEBOUNCE_MS.linkDetection);
@@ -145,11 +150,6 @@ function IdeaDropField({
       return next.isCut;
     },
   });
-
-  useEffect(() => {
-    const field = fieldRef.current;
-    if (field) field.style.minHeight = `${FIELD_MIN_LINES * 1.5 + 1}rem`;
-  }, [isOpen, text]);
 
   const context = useMemo(
     () => ({
@@ -173,7 +173,7 @@ function IdeaDropField({
               : [],
           ),
         ),
-      ),
+      ).slice(0, PREVIEW_LIMIT),
     [settledText, context],
   );
   const pages = useQueries({
@@ -198,9 +198,10 @@ function IdeaDropField({
       override?.title ??
       (draft.title || previewTitle || '')
     ).trim();
-    const isDuplicate =
-      title !== '' &&
-      ideas.some((idea) => normalize(idea.title) === normalize(title));
+    const isDuplicate = isTitleTaken(
+      title,
+      ideas.map((idea) => idea.title),
+    );
     const isLocked = draft.isStay;
     return {
       draft,
@@ -218,6 +219,12 @@ function IdeaDropField({
     };
   });
   const picked = views.filter((view) => view.isChecked);
+  const isCut = splitIdeaLines(text).length > IDEA_DROP_LIMIT;
+  const linkOrdinals = new Map(
+    drafts
+      .filter((draft) => draft.link !== null)
+      .map((draft, index) => [draft.key, index]),
+  );
   const canAddPicked =
     picked.length > 0 && picked.every((view) => view.title !== '');
 
@@ -272,7 +279,8 @@ function IdeaDropField({
   };
 
   const handleAdd = async () => {
-    if (!canAddPicked || isSaving) return;
+    if (!canAddPicked || isSavingRef.current) return;
+    isSavingRef.current = true;
     setIsSaving(true);
     setError(null);
     const results = await Promise.allSettled(
@@ -297,6 +305,7 @@ function IdeaDropField({
         ).unwrap();
       }),
     );
+    isSavingRef.current = false;
     setIsSaving(false);
     const created = results.flatMap((result) =>
       result.status === 'fulfilled' ? [result.value] : [],
@@ -383,7 +392,7 @@ function IdeaDropField({
         showCloseButton
         footer={footer}
       >
-        <div className='space-y-3 pb-2'>
+        <div className='space-y-3 pb-2 [&_textarea]:min-h-[5.5rem]'>
           <DictationField
             dictation={dictation}
             value={text}
@@ -446,14 +455,20 @@ function IdeaDropField({
               </Button>
             </div>
           )}
+          {isCut && (
+            <p className='text-muted-foreground text-xs' role='status'>
+              Only the first {IDEA_DROP_LIMIT} lines are read. Add these, then
+              drop the rest.
+            </p>
+          )}
           {views.length > 0 && (
             <ul className='space-y-2' aria-label='What will be added'>
-              {views.map((view) => {
+              {views.map((view, index) => {
                 const { draft } = view;
                 const meta = renderMeta(view);
                 return (
                   <li
-                    key={draft.key}
+                    key={index}
                     className={join(
                       'bg-muted/40 space-y-2 rounded-lg px-3 py-2',
                       !view.isLocked && 'cursor-pointer',
@@ -498,7 +513,15 @@ function IdeaDropField({
                         )}
                       </div>
                     </div>
-                    {draft.link !== null && <LinkRow link={draft.link} />}
+                    {draft.link !== null && (
+                      <LinkRow
+                        link={draft.link}
+                        isEnabled={
+                          (linkOrdinals.get(draft.key) ?? PREVIEW_LIMIT) <
+                          PREVIEW_LIMIT
+                        }
+                      />
+                    )}
                     {!view.isLocked && view.title === '' && (
                       <div onClick={(event) => event.stopPropagation()}>
                         <Input

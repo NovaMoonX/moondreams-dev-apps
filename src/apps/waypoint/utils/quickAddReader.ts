@@ -480,7 +480,7 @@ const ALL_LINKS_RE = /https?:\/\/\S+/gi;
 const LISTING_HOST_RE =
   /^https?:\/\/(?:[\w-]+\.)*(?:airbnb|vrbo|booking|hotels|expedia)\.[a-z.]+(?:[/?#]|$)/i;
 const FOOD_RE =
-  /\b(dinner|lunch|brunch|breakfast|tacos?|taqueria|pizza|pizzeria|caf[eé]|coffee|bar|pub|restaurant|bakery|sushi|bbq|barbecue|ramen|burgers?|wine|beer|brewery|cocktails?|bistro|diner|deli|grill|steakhouse|noodles?|donuts?|bagels?|ice cream)\b/i;
+  /\b(dinner|lunch|brunch|breakfast|tacos?|taqueria|pizza|pizzeria|caf[eé]|coffee|pub|restaurant|bakery|sushi|bbq|barbecue|ramen|burgers?|wine|beer|brewery|cocktails?|bistro|diner|deli|grill|steakhouse|noodles?|donuts?|bagels?|ice cream)\b/i;
 const MEAL_EDGE_RE = /^(?:breakfast|brunch|lunch|dinner)\s+|\s+(?:breakfast|brunch|lunch|dinner)$/i;
 
 const cleanLink = (link: string) => link.replace(/[.,;)!?]+$/, '');
@@ -500,7 +500,6 @@ const readIdeaWords = (source: string, context: QuickAddContext) => {
 };
 
 const toIdeaDraft = (
-  key: string,
   source: string,
   notes: string | null,
   context: IdeaDropContext,
@@ -513,9 +512,8 @@ const toIdeaDraft = (
   const rawTitle = words.title || mapsName || '';
   const title = rawTitle ? capitalize(rawTitle) : '';
   const isFood = FOOD_RE.test(`${words.foodText} ${mapsName ?? ''}`);
-  const normalized = title.trim().toLowerCase();
   return {
-    key,
+    key: '',
     title,
     link: url,
     notes,
@@ -523,34 +521,55 @@ const toIdeaDraft = (
     suggestedDays: words.dayIndex === null ? [] : [words.dayIndex],
     suggestedTimeBlocks: words.part === null ? [] : [words.part],
     isStay,
-    isDuplicate:
-      normalized !== '' &&
-      context.existingTitles.some(
-        (existing) => existing.trim().toLowerCase() === normalized,
-      ),
+    isDuplicate: isTitleTaken(title, context.existingTitles),
     needsTitle: title === '',
     hasNote: notes !== null,
   };
 };
+
+export const IDEA_DROP_LIMIT = 30;
+
+/** Whether a title matches one already there, ignoring case and outer spaces. */
+export const isTitleTaken = (title: string, titles: string[]) => {
+  const normalized = title.trim().toLowerCase();
+  return (
+    normalized !== '' &&
+    titles.some((existing) => existing.trim().toLowerCase() === normalized)
+  );
+};
+
+const toBaseKey = (draft: IdeaDraft) =>
+  draft.link ? `link:${draft.link}` : `line:${draft.title.toLowerCase()}`;
+
+const withKeys = (drafts: IdeaDraft[]) =>
+  drafts.map((draft, index) => {
+    const base = toBaseKey(draft);
+    const seen = drafts
+      .slice(0, index)
+      .filter((other) => toBaseKey(other) === base).length;
+    return { ...draft, key: seen === 0 ? base : `${base}#${seen}` };
+  });
+
+/** The lines of dropped text, split on new lines and on a semicolon that isn't inside a link. */
+export const splitIdeaLines = (text: string) =>
+  text
+    .split(/\n|;(?=\s|$)/)
+    .map((part) => part.trim())
+    .filter(Boolean);
 
 /** Reads dropped text into idea drafts: one link with lines about it is one idea with a note, otherwise each line is an idea. Plain code, no AI or network. */
 export const readIdeaDrop = (
   text: string,
   context: IdeaDropContext,
 ): IdeaDraft[] => {
-  const lines = text
-    .split(/\n|;/)
-    .map((part) => part.trim())
-    .filter(Boolean);
-  const linkCount = Array.from(text.matchAll(ALL_LINKS_RE)).length;
+  const lines = splitIdeaLines(text).slice(0, IDEA_DROP_LIMIT);
+  const linkCount = Array.from(lines.join('\n').matchAll(ALL_LINKS_RE)).length;
   const linkIndex = lines.findIndex((line) => LINK_RE.test(line));
   if (linkCount === 1 && lines.length > 1 && !context.isSeparate) {
     const rest = lines.filter((_, index) => index !== linkIndex).join('\n');
-    return [toIdeaDraft('0', lines[linkIndex], rest, context)];
+    return withKeys([toIdeaDraft(lines[linkIndex], rest, context)]);
   }
-  return lines.map((line, index) =>
-    toIdeaDraft(`${index}:${line}`, line, null, context),
-  );
+  return withKeys(lines.map((line) => toIdeaDraft(line, null, context)));
 };
 
 export const readsAsFood = (text: string) => FOOD_RE.test(text);
