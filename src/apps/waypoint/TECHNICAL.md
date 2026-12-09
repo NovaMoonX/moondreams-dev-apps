@@ -1155,6 +1155,15 @@ An event's other choices are `apps/waypoint/trips/{tripId}/eventOptions/{id}` (`
 - **Rules.** `flights` is read for members and written by the server only.
 - **Not yet.** A codeshare number may find no live status.
 
+## Travelling together and adding for someone (Issue 81)
+
+- **Join.** `getJoinableJourneys(infos, uid, direction, way)` lists the journeys one way and direction the person isn't on (timed ways only); `TravelInfoFlow` asks them as a `joinStep` after the way and, when one is picked, skips the flight and details steps. `joinTravelInfo` writes one batch: the traveller appended to the picked journey's `travellerIds`, and their own journey that direction deleted when they were alone on it, else them taken off it. It is allowed for the person themselves or an Admin, does nothing when they are already on it, and refuses past `TRAVEL_TRAVELLER_LIMIT`.
+- **Change just mine.** The shared-journey question from Issue 79 is reworded as the change ("Change it for X too?", "Change for everyone on it" / "Change just mine") and still saves through `leaveTravelInfo`.
+- **For someone.** `TravelInfoFlow` takes `forUid`; `TripDetailPage` holds it in `travelFlow` and opens it through `openTravelFor(uid, direction)`, handed to the member sheet (`MembersScreen` → `MemberSheet` `onAddTravel`, shown only to an Admin viewing someone else with a direction missing) and to `ArrivalsSheet` (`onAddTravelFor`: its "Add travel for someone" row and "Who is it for?" picker). `getMissingTravellers(infos, memberIds, direction)` is the members with no journey that way, leaving out people who live there for the way home.
+- **Going home.** `GoingHomeRow` shows on a live trip's Overview with `easier-planning` open when tomorrow has a `HOME` marker; it opens `ArrivalsSheet` on that day's departures.
+- **Rules.** An update may also be a member adding only themselves to the end of a journey's `travellerIds`, with nothing but `travellerIds` and `lastEditedAt` changed and the list kept to 200, so the join and the removal from their own journey commit together for any member.
+- **Question flow.** `useQuestionFlow`'s `moveOnFrom` no longer decides that every question is answered from the steps it was given: a pick that adds questions (a way that asks for a day) reaches the steps on the next render, and the review is derived from there, so a pick on the last question asks its new questions instead of folding them with their defaults. This reaches every app's question flows.
+
 ## Scale and speed
 `scripts/seeds/waypointScale.ts` seeds "Big Group Reunion (scale test)" (code `BIGGROUP`: 120 members, a live 14-day timeline, 60 stays, 30 rentals, 250 checklist items, 60 ideas, 250 expenses with custom splits and early payments, 150 of them expected). Open any new list on it at phone width and switch tabs with the dev build throttled to 4× CPU (Playwright + CDP `Emulation.setCPUThrottlingRate`, `Profiler.start` to find the hot spot).
 

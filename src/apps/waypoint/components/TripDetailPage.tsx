@@ -295,6 +295,7 @@ function TripDetailPage({ trip, events, currentUserId, onBack }: TripDetailPageP
     direction?: 'THERE' | 'HOME';
     travelInfoId?: string;
     isAsked?: boolean;
+    forUid?: string;
   } | null>(null);
   const openTravelFlow = (options?: {
     direction?: 'THERE' | 'HOME';
@@ -306,6 +307,8 @@ function TripDetailPage({ trip, events, currentUserId, onBack }: TripDetailPageP
   };
   const openTravelById = (travelInfoId: string | null) =>
     openTravelFlow(travelInfoId === null ? undefined : { travelInfoId });
+  const openTravelFor = (forUid: string, direction: 'THERE' | 'HOME') =>
+    setTravelFlow({ forUid, direction });
 
   const [isPrintOpen, setIsPrintOpen] = useState(false);
   const [isSubmittingTripEdit, setIsSubmittingTripEdit] = useState(false);
@@ -930,7 +933,7 @@ function TripDetailPage({ trip, events, currentUserId, onBack }: TripDetailPageP
 
   const renderMembers = () =>
     isEasierPlanning ? (
-      <MembersScreen trip={trip} currentUserId={currentUserId} />
+      <MembersScreen trip={trip} currentUserId={currentUserId} onAddTravelFor={openTravelFor} />
     ) : (
       <MembersSection trip={trip} currentUserId={currentUserId} />
     );
@@ -1187,6 +1190,7 @@ function TripDetailPage({ trip, events, currentUserId, onBack }: TripDetailPageP
               onOpenToDo={openToDo}
               scrubberSlot={hasScrubber ? scrubberSlot : null}
               onOpenTravel={openTravelById}
+              onAddTravelFor={openTravelFor}
             />
           </div>
         )}
@@ -1302,6 +1306,7 @@ function TripDetailPage({ trip, events, currentUserId, onBack }: TripDetailPageP
             <TimelineSection
               trip={trip}
               onOpenTravel={openTravelById}
+              onAddTravelFor={openTravelFor}
               events={events}
               currentUserId={currentUserId}
               activeDayTab={dayTab}
@@ -1396,6 +1401,7 @@ function TripDetailPage({ trip, events, currentUserId, onBack }: TripDetailPageP
           direction={travelFlow.direction}
           travelInfoId={travelFlow.travelInfoId ?? null}
           isAsked={travelFlow.isAsked ?? false}
+          forUid={travelFlow.forUid ?? null}
           onClose={() => setTravelFlow(null)}
         />
       )}

@@ -2,6 +2,9 @@ import { useState } from 'react';
 
 import { Button } from '@moondreamsdev/dreamer-ui/components';
 import { useActionModal } from '@moondreamsdev/dreamer-ui/hooks';
+import { Plane } from 'lucide-react';
+
+import ActionRow from '@/components/ActionRow';
 
 import DebugDetails from '@/components/DebugDetails';
 import FormSheet from '@/components/FormSheet';
@@ -14,6 +17,7 @@ import {
   MEMBER_ROLE_DESCRIPTIONS,
   MEMBER_ROLE_LABELS,
 } from '@apps/waypoint/constants';
+import { useShownTravelInfos } from '@apps/waypoint/hooks/useShownTravelInfos';
 import {
   changeRole,
   removeMember,
@@ -22,7 +26,9 @@ import type { TripSpace, UserRole } from '@apps/waypoint/types';
 import {
   canChangeRole,
   canRemoveMembers,
+  isTripAdmin,
 } from '@apps/waypoint/utils/roleGuards';
+import { getMissingTravellers } from '@apps/waypoint/utils/travelInfo';
 
 interface MemberSheetProps {
   trip: TripSpace;
@@ -31,6 +37,8 @@ interface MemberSheetProps {
   user: UserAvatarData | null;
   name: string;
   onClose: () => void;
+  /** An Admin adding travel for this member when they haven't. */
+  onAddTravel?: (uid: string, direction: 'THERE' | 'HOME') => void;
 }
 
 const ROLE_OPTIONS = (Object.keys(MEMBER_ROLE_LABELS) as UserRole[]).map(
@@ -44,6 +52,7 @@ function MemberSheet({
   user,
   name,
   onClose,
+  onAddTravel,
 }: MemberSheetProps) {
   const dispatch = useAppDispatch();
   const { confirm } = useActionModal();
@@ -59,6 +68,16 @@ function MemberSheet({
     memberId !== null && canChangeRole(trip, currentUserId, memberId);
   const canRemove =
     memberId !== null && canRemoveMembers(trip, currentUserId, memberId);
+
+  const infos = useShownTravelInfos();
+  const missingDirection = (['THERE', 'HOME'] as const).find(
+    (direction) =>
+      memberId !== null &&
+      memberId !== currentUserId &&
+      onAddTravel !== undefined &&
+      isTripAdmin(trip, currentUserId) &&
+      getMissingTravellers(infos, [memberId], direction).length > 0,
+  );
 
   const shownFailure = failure && failure.uid === memberId ? failure : null;
   const fail = (uid: string, error: unknown) =>
@@ -153,6 +172,22 @@ function MemberSheet({
                 {MEMBER_ROLE_DESCRIPTIONS[member.role]}
               </p>
             </div>
+          )}
+          {missingDirection !== undefined && memberId !== null && (
+            <ActionRow
+              icon={<Plane />}
+              label={
+                missingDirection === 'THERE'
+                  ? `Add how ${firstName} gets there`
+                  : `Add how ${firstName} gets home`
+              }
+              subtitle={`${firstName} hasn’t added it yet`}
+              hasChevron
+              onClick={() => {
+                onClose();
+                onAddTravel?.(memberId, missingDirection);
+              }}
+            />
           )}
           {shownFailure && (
             <div className='space-y-2'>

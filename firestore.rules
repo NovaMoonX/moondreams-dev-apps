@@ -1511,6 +1511,13 @@ service cloud.firestore {
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['travellerIds', 'lastEditedAt']);
       }
 
+      function isSteppingOn() {
+        return !(request.auth.uid in resource.data.travellerIds)
+          && request.resource.data.travellerIds == resource.data.travellerIds.concat([request.auth.uid])
+          && request.resource.data.travellerIds.size() <= 200
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['travellerIds', 'lastEditedAt']);
+      }
+
       allow read: if isTripMemberOf(tripId);
       allow create: if isTripMemberOf(tripId)
         && (request.auth.uid in request.resource.data.travellerIds || isTripAdminOf(tripId))
@@ -1519,6 +1526,7 @@ service cloud.firestore {
       allow update: if isTripMemberOf(tripId)
         && ((request.auth.uid in resource.data.travellerIds && request.auth.uid in request.resource.data.travellerIds)
           || isSteppingOff()
+          || isSteppingOn()
           || isTripAdminOf(tripId))
         && isTripIdKept()
         && isCreatedByKept()
