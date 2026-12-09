@@ -2,8 +2,10 @@ import { useRef, useState, type ReactNode } from 'react';
 
 import { useActionModal, useToast } from '@moondreamsdev/dreamer-ui/hooks';
 
+import { useIsGateOpen } from '@/hooks/useFeatureGates';
 import { getPlaceBiasFromItems } from '@/lib/places/placesApi';
 import { useAppDispatch, useAppSelector } from '@/store';
+import RentalFlow from '@apps/waypoint/components/RentalFlow';
 import RentalFormModal from '@apps/waypoint/components/RentalFormModal';
 import { useRelatedFlow } from '@apps/waypoint/hooks/useRelatedFlow';
 import {
@@ -17,6 +19,7 @@ import { deferTripRemoval } from '@apps/waypoint/store/actions/undoActions';
 import type { Rental, TripSpace } from '@apps/waypoint/types';
 import { getRentalSubject } from '@apps/waypoint/utils/relatedSubjects';
 import { canEditExistingItem } from '@apps/waypoint/utils/roleGuards';
+import { isRelativeTrip } from '@apps/waypoint/utils/tripTime';
 
 /** The rental form with its save and delete, for any screen that opens it (Rentals, Overview). */
 export function useRentalEditor(trip: TripSpace, currentUserId: string) {
@@ -33,6 +36,10 @@ export function useRentalEditor(trip: TripSpace, currentUserId: string) {
   const { addToast } = useToast();
   const { startFollowUp } = useRelatedFlow();
   const placeBias = getPlaceBiasFromItems([...stays, ...events]);
+  const isFlow = useIsGateOpen('waypoint', 'easier-planning') && isRelativeTrip(trip);
+  const hasOtherZones = [...stays.map((each) => each.checkInTimezone), ...events.map((each) => each.timezone)].some(
+    (zone) => Boolean(zone) && zone !== trip.timezone,
+  );
 
   const closeModal = () => {
     setIsOpen(false);
@@ -89,23 +96,26 @@ export function useRentalEditor(trip: TripSpace, currentUserId: string) {
 
   const openNew = () => setIsOpen(true);
 
-  const editor: ReactNode = (
-    <RentalFormModal
-      key={`${editingRental?.id ?? 'new'}-${isOpen ? 'open' : 'closed'}`}
-      isOpen={isOpen}
-      trip={trip}
-      rental={editingRental}
-      placeBias={placeBias}
-      isSubmitting={isSubmitting}
-      onSubmit={handleSubmit}
-      onDelete={editingRental ? () => handleDelete(editingRental) : undefined}
-      onClose={() => {
-        setIsOpen(false);
-        setEditingRental(undefined);
-        // Canceling leaves the mobile drawer open, if it's the one that opened this form.
-        editSuccessRef.current = undefined;
-      }}
-    />
+  const key = `${editingRental?.id ?? 'new'}-${isOpen ? 'open' : 'closed'}`;
+  const props = {
+    isOpen,
+    trip,
+    rental: editingRental,
+    placeBias,
+    isSubmitting,
+    onSubmit: handleSubmit,
+    onDelete: editingRental ? () => handleDelete(editingRental) : undefined,
+    onClose: () => {
+      setIsOpen(false);
+      setEditingRental(undefined);
+      // Canceling leaves the mobile drawer open, if it's the one that opened this form.
+      editSuccessRef.current = undefined;
+    },
+  };
+  const editor: ReactNode = isFlow ? (
+    <RentalFlow key={key} {...props} hasOtherZones={hasOtherZones} />
+  ) : (
+    <RentalFormModal key={key} {...props} />
   );
 
   return { openEditor, openNew, editor };

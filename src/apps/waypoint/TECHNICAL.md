@@ -1165,6 +1165,15 @@ An event's other choices are `apps/waypoint/trips/{tripId}/eventOptions/{id}` (`
 - **History.** A join records two entries, the joined journey's travellers changed and the person's own journey removed (or them taken off it), not linked as one batch.
 - **Question flow.** `useQuestionFlow`'s `moveOnFrom` no longer decides that every question is answered from the steps it was given: a pick that adds questions (a way that asks for a day) reaches the steps on the next render, and the review is derived from there, so a pick on the last question asks its new questions instead of folding them with their defaults. This reaches every app's question flows.
 
+## Stays and rentals as question flows (Issue 82)
+
+- **Flows.** `StayFlow` and `RentalFlow` are `QuestionFlow`s in a `FormSheet` that save the same `StayValues` / rental values as `StayFormModal` and `RentalFormModal`, through the same `useStayEditor` / `useRentalEditor` submit, so nothing about the stored stay or rental changes. Nights are a `TripRangeCalendar` range turned into day indexes; times are floating `"HH:mm"` strings written through `buildStayTimeFields` like the old form.
+- **Gate.** The editors render the flow when `useIsGateOpen('waypoint', 'easier-planning')` and `isRelativeTrip(trip)`; otherwise the old form. A gate changes screens only.
+- **Extras.** Time zone, planned arrival and departure, link and note (Car, Time zone and Link on a rental) are `AddFieldChips` / `OptionalDetailRows` shown once the last question is answered. A value is saved only while its extra is on: planned times default to check-in and check-out, the link and time zone to empty. The time zone chip is offered only when a stay's check-in zone or an event's zone already differs from the trip's (`hasOtherZones`).
+- **Edit.** An existing stay or rental opens with `startFolded`, every answer a row; a tapped row reopens its question in its own sheet.
+- **From an idea.** `BookStayIdeaForm` passes `StayPrefill` with `hasNights` (kind, place and nights pre-answered) and `isBooked` (the last question becomes "Confirmation code?", optional), and the "Add the price to Expenses" row as the flow's `review`; the booking still goes through `bookStayIdea`.
+- **Shared.** `TripRangeCalendar` takes an optional `getLine` for the line under the calendar.
+
 ## Scale and speed
 `scripts/seeds/waypointScale.ts` seeds "Big Group Reunion (scale test)" (code `BIGGROUP`: 120 members, a live 14-day timeline, 60 stays, 30 rentals, 250 checklist items, 60 ideas, 250 expenses with custom splits and early payments, 150 of them expected). Open any new list on it at phone width and switch tabs with the dev build throttled to 4× CPU (Playwright + CDP `Emulation.setCPUThrottlingRate`, `Profiler.start` to find the hot spot).
 

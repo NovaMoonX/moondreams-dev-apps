@@ -57,6 +57,10 @@ export interface StayPrefill {
   notes: string | null;
   checkInDay: number;
   checkOutDay: number;
+  /** The idea named its nights, so they need not be asked again. */
+  hasNights?: boolean;
+  /** The person said they booked it, so only the confirmation is asked. */
+  isBooked?: boolean;
 }
 
 interface StayFormModalProps {
