@@ -88,7 +88,6 @@ import SharedAlbumSection from '@apps/waypoint/components/SharedAlbumSection';
 import StickyAppBar from '@/components/StickyAppBar';
 import RelatedFlowProvider from '@apps/waypoint/components/RelatedFlowProvider';
 import Subview from '@/components/Subview';
-import StayIdeaForm from '@apps/waypoint/components/StayIdeaForm';
 import StaysSection from '@apps/waypoint/components/StaysSection';
 import TimelineSection from '@apps/waypoint/components/TimelineSection';
 import NeedsYou from '@apps/waypoint/components/NeedsYou';
@@ -1195,6 +1194,7 @@ function TripDetailPage({ trip, events, currentUserId, onBack }: TripDetailPageP
                 canAdd={canAddIdeas}
                 canStartPlanning={isAdmin}
                 onStartPlanning={() => setIsStartPlanningOpen(true)}
+                onAddByHand={() => setIdeaFormType('RESTAURANT')}
                 onOpen={openIdeasOn}
               />
             ) : (
@@ -1340,29 +1340,17 @@ function TripDetailPage({ trip, events, currentUserId, onBack }: TripDetailPageP
         onSubmit={handlePostAnnouncement}
         onClose={() => setIsAnnouncementFormOpen(false)}
       />
-      {ideaFormType === 'STAY' ? (
-        <StayIdeaForm
-          key='idea-stay'
-          isOpen
-          trip={trip}
-          currentUserId={currentUserId}
-          canPost={canAddIdeas}
-          isSubmitting={isSubmittingIdea}
-          onSubmit={handlePostIdea}
-          onClose={() => setIdeaFormType(null)}
-        />
-      ) : (
-        <IdeaFormModal
-          key={`idea-${ideaFormType ?? 'closed'}`}
-          isOpen={ideaFormType !== null}
-          trip={trip}
-          defaultType={ideaFormType ?? 'RESTAURANT'}
-          canPost={canAddIdeas}
-          isSubmitting={isSubmittingIdea}
-          onSubmit={handlePostIdea}
-          onClose={() => setIdeaFormType(null)}
-        />
-      )}
+      <IdeaFormModal
+        key={`idea-${ideaFormType ?? 'closed'}`}
+        isOpen={ideaFormType !== null}
+        trip={trip}
+        currentUserId={currentUserId}
+        defaultType={ideaFormType ?? 'RESTAURANT'}
+        canPost={canAddIdeas}
+        isSubmitting={isSubmittingIdea}
+        onSubmit={handlePostIdea}
+        onClose={() => setIdeaFormType(null)}
+      />
       {isStartPlanningOpen && (
         <StartPlanningSubview
           trip={trip}

@@ -133,21 +133,21 @@ export function getStayPrice(
   });
 }
 
-/** "$1,200 for 4 nights is $300 a night, $60 a night each for 5 people". */
-export function getStayPriceLine(trip: TripSpace, stay: StayIdeaDetails) {
+/** The price question's worked rows: a night, the stay's nights, and a night each when several share it. */
+export function getStayPriceRows(trip: TripSpace, stay: StayIdeaDetails) {
   const price = getStayPrice(trip, stay);
-  if (price === null) return null;
+  if (price === null) return [];
   const currency = getStayCurrency(trip, stay);
   const money = (minor: number) => formatStayMoney(minor, currency);
-  const nights = getNightPhrase(getStayNights(trip, stay).count);
+  const nights = getStayNights(trip, stay).count;
   const people = Object.keys(trip.members).length;
-  const each =
-    people > 1
-      ? `, ${money(price.perUnitEachMinor)} a night each for ${people} people`
-      : '';
-  return stay.candidate.pricePeriod === 'PER_UNIT'
-    ? `${money(price.perUnitMinor)} a night for ${nights} is ${money(price.totalMinor)}${each}`
-    : `${money(price.totalMinor)} for ${nights} is ${money(price.perUnitMinor)} a night${each}`;
+  return [
+    { label: 'A night', value: money(price.perUnitMinor) },
+    { label: `Total for ${getNightPhrase(nights)}`, value: money(price.totalMinor) },
+    ...(people > 1
+      ? [{ label: `A night each, for ${people} people`, value: money(price.perUnitEachMinor) }]
+      : []),
+  ];
 }
 
 /** The figure stays are compared on: "$60 a night each", "$180 a night" when one person goes, or "No price yet". */

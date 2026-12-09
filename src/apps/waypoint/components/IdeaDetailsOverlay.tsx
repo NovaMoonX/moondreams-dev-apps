@@ -18,7 +18,6 @@ import BookStayIdeaForm from '@apps/waypoint/components/BookStayIdeaForm';
 import IdeaToEventModal from '@apps/waypoint/components/IdeaToEventModal';
 import IdeaFormModal, { type IdeaFormFields } from '@apps/waypoint/components/IdeaFormModal';
 import StayStandingSection from '@apps/waypoint/components/StayStandingSection';
-import StayIdeaForm from '@apps/waypoint/components/StayIdeaForm';
 import IdeaVoteButton from '@apps/waypoint/components/IdeaVoteButton';
 import {
   IDEA_TYPE_CHIP_CLASSES,
@@ -459,24 +458,12 @@ function IdeaDetailsOverlay({ trip, idea, currentUserId, renderTrigger }: IdeaDe
   };
   const startAdminDelete = canDelete && !canEdit ? () => void deleteAsAdmin() : null;
 
-  const editModal = isEditing && (idea.ideaType === 'STAY' ? (
-    <StayIdeaForm
-      key={idea.id}
-      isOpen
-      trip={trip}
-      currentUserId={currentUserId}
-      canPost
-      idea={idea}
-      isSubmitting={isSubmitting}
-      onSubmit={handleSave}
-      onDelete={handleDelete}
-      onClose={() => setIsEditing(false)}
-    />
-  ) : (
+  const editModal = isEditing && (
     <IdeaFormModal
       key={idea.id}
       isOpen
       trip={trip}
+      currentUserId={currentUserId}
       defaultType={idea.ideaType}
       idea={idea}
       canPost
@@ -485,7 +472,7 @@ function IdeaDetailsOverlay({ trip, idea, currentUserId, renderTrigger }: IdeaDe
       onDelete={handleDelete}
       onClose={() => setIsEditing(false)}
     />
-  ));
+  );
 
   const bookModal = isBooking && (
     <BookStayIdeaForm

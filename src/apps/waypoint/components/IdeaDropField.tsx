@@ -4,7 +4,7 @@ import { Button, Input } from '@moondreamsdev/dreamer-ui/components';
 import { useToast } from '@moondreamsdev/dreamer-ui/hooks';
 import { join } from '@moondreamsdev/dreamer-ui/utils';
 import { useQueries } from '@tanstack/react-query';
-import { Lightbulb, X } from 'lucide-react';
+import { Lightbulb, Plus, X } from 'lucide-react';
 
 import AppCheckbox from '@/components/AppCheckbox';
 import DebugDetails from '@/components/DebugDetails';
@@ -123,6 +123,7 @@ interface IdeaDropFieldProps {
   canAdd: boolean;
   /** The group the Ideas section has open, or null for All. */
   ideaType: IdeaType | null;
+  onAddByHand: () => void;
 }
 
 interface Override {
@@ -152,6 +153,7 @@ function IdeaDropField({
   currentUserId,
   canAdd,
   ideaType,
+  onAddByHand,
 }: IdeaDropFieldProps) {
   const dispatch = useAppDispatch();
   const { addToast } = useToast();
@@ -415,22 +417,34 @@ function IdeaDropField({
 
   return (
     <>
-      <Button
-        type='button'
-        variant='base'
-        rounded='full'
-        className={join(
-          FIELD_CLASS,
-          text.trim() === '' && 'text-muted-foreground',
-        )}
-        aria-label='Drop an idea'
-        onClick={() => setIsOpen(true)}
-      >
-        <Lightbulb className='h-4 w-4 shrink-0' aria-hidden='true' />
-        <span className='truncate'>
-          {text.trim() === '' ? getTriggerText(ideaType) : text}
-        </span>
-      </Button>
+      <div className='flex items-center gap-2'>
+        <Button
+          type='button'
+          variant='base'
+          rounded='full'
+          className={join(
+            FIELD_CLASS,
+            text.trim() === '' && 'text-muted-foreground',
+          )}
+          aria-label='Drop an idea'
+          onClick={() => setIsOpen(true)}
+        >
+          <Lightbulb className='h-4 w-4 shrink-0' aria-hidden='true' />
+          <span className='truncate'>
+            {text.trim() === '' ? getTriggerText(ideaType) : text}
+          </span>
+        </Button>
+        <Button
+          type='button'
+          variant='base'
+          rounded='full'
+          className='border-border bg-background h-12 w-12 shrink-0 border p-0'
+          aria-label='Add by hand'
+          onClick={onAddByHand}
+        >
+          <Plus className='h-5 w-5' aria-hidden='true' />
+        </Button>
+      </div>
       <FormSheet isOpen={isOpen} onClose={close} title='Drop ideas'>
         <div
           className={join(
