@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import UploadAutofill from '@apps/waypoint/components/UploadAutofill';
 import { stayToFields, type StayFields } from '@apps/waypoint/utils/bookingImport';
 
@@ -47,10 +47,27 @@ type StayValues = Omit<
   'id' | 'tripId' | 'createdBy' | 'createdAt' | 'lastEditedAt'
 >;
 
+export interface StayPrefill {
+  name: string;
+  stayType: StayType | null;
+  address: string;
+  latitude: number | null;
+  longitude: number | null;
+  linkUrl: string | null;
+  notes: string | null;
+  checkInDay: number;
+  checkOutDay: number;
+}
+
 interface StayFormModalProps {
   isOpen: boolean;
   trip: TripSpace;
   stay?: Stay;
+  /** Fills a new stay's fields; ignored when `stay` is given. */
+  prefill?: StayPrefill;
+  /** Drawn after the fields, above the error and the footer. */
+  extra?: ReactNode;
+  submitLabel?: string;
   placeBias?: PlaceSelectionBias;
   isSubmitting?: boolean;
   onSubmit: (stay: StayValues) => Promise<void> | void;
@@ -84,11 +101,34 @@ interface StayDraft {
   plannedDepartureTime: string;
 }
 
-function getInitialDraft(trip: TripSpace, stay?: Stay): StayDraft {
+const DAY_MS = 86_400_000;
+
+function applyPrefill(trip: TripSpace, draft: StayDraft, prefill: StayPrefill): StayDraft {
+  const dateOf = (day: number) => toLocalDateInputValue(trip.startDate + day * DAY_MS);
+  return {
+    ...draft,
+    name: prefill.name,
+    stayType: prefill.stayType ?? draft.stayType,
+    address: prefill.address,
+    latitude: prefill.latitude,
+    longitude: prefill.longitude,
+    linkUrl: prefill.linkUrl ?? '',
+    checkInDay: prefill.checkInDay,
+    checkOutDay: prefill.checkOutDay,
+    plannedArrivalDay: prefill.checkInDay,
+    plannedDepartureDay: prefill.checkOutDay,
+    checkInDate: dateOf(prefill.checkInDay),
+    checkOutDate: dateOf(prefill.checkOutDay),
+    plannedArrivalDate: dateOf(prefill.checkInDay),
+    plannedDepartureDate: dateOf(prefill.checkOutDay),
+  };
+}
+
+function getInitialDraft(trip: TripSpace, stay?: Stay, prefill?: StayPrefill): StayDraft {
   const relative = stay && isRelativeTrip(trip) ? getStayTime(trip, stay) : null;
   const lastDay = getDayCount(trip.startDate, trip.endDate) - 1;
   const isRelative = isRelativeTrip(trip);
-  return {
+  const draft: StayDraft = {
     name: stay?.name ?? '',
     stayType: stay?.stayType ?? 'HOTEL',
     address: stay?.address ?? '',
@@ -128,6 +168,7 @@ function getInitialDraft(trip: TripSpace, stay?: Stay): StayDraft {
         ? new Date(stay.plannedDepartureAt).toTimeString().slice(0, 5)
         : '11:00',
   };
+  return stay === undefined && prefill !== undefined ? applyPrefill(trip, draft, prefill) : draft;
 }
 
 interface DayTimeFieldProps {
@@ -163,6 +204,9 @@ export function StayFormModal({
   isOpen,
   trip,
   stay,
+  prefill,
+  extra,
+  submitLabel = 'Add',
   placeBias,
   isSubmitting = false,
   onSubmit,
@@ -170,7 +214,7 @@ export function StayFormModal({
   onClose,
 }: StayFormModalProps) {
   const hasEmoji = useWaypointOwnEmoji();
-  const [draft, setDraft] = useState(() => getInitialDraft(trip, stay));
+  const [draft, setDraft] = useState(() => getInitialDraft(trip, stay, prefill));
   const [error, setError] = useState<string | null>(null);
   const isRelative = isRelativeTrip(trip);
   const dayCount = getDayCount(trip.startDate, trip.endDate);
@@ -187,7 +231,7 @@ export function StayFormModal({
   const [revealed, setRevealed] = useState<string[]>(() =>
     [
       ...(initiallyHasPlanned ? ['planned'] : []),
-      ...(stay?.linkUrl || stay?.confirmationCode ? ['booking'] : []),
+      ...(stay?.linkUrl || stay?.confirmationCode || (!stay && prefill?.linkUrl) ? ['booking'] : []),
       ...(stay?.checkInTimezone ? ['timezone'] : []),
     ],
   );
@@ -373,7 +417,7 @@ export function StayFormModal({
         ...timeFields,
         checkInTimezone: revealed.includes('timezone') ? draft.checkInTimezone : '',
         confirmationCode: revealed.includes('booking') ? draft.confirmationCode : '',
-        notes: stay?.notes ?? null,
+        notes: stay ? stay.notes : (prefill?.notes ?? null),
         place: draft.place,
         linkUrl: revealed.includes('booking') ? draft.linkUrl : '',
         linkPreview: revealed.includes('booking') ? draft.linkPreview : null,
@@ -638,6 +682,7 @@ export function StayFormModal({
           </RemovableField>
         )}
         <AddFieldChips heading='Add to this stay' chips={chips} onAdd={reveal} />
+        {extra}
         {error && <p className='text-destructive text-sm'>{error}</p>}
         <ModalFooterActions
           leftActions={
@@ -658,7 +703,7 @@ export function StayFormModal({
                 disabled={isSubmitting || !isFormComplete}
                 onClick={() => void handleSubmit()}
               >
-                {isSubmitting ? 'Saving…' : stay ? 'Save' : 'Add'}
+                {isSubmitting ? 'Saving…' : stay ? 'Save' : submitLabel}
               </Button>
           }
         />

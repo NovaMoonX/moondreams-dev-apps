@@ -1281,6 +1281,15 @@ service cloud.firestore {
             && (value == 0 || value < math.floor((getTrip(tripId).endDate - getTrip(tripId).startDate) / 86400000)));
       }
 
+      function pickedAtOf(data) {
+        let stay = data.get('stay', null);
+        return stay == null ? null : stay.get('candidate', {}).get('pickedAt', null);
+      }
+      function shortlistOf(data) {
+        let stay = data.get('stay', null);
+        return stay == null ? false : stay.get('candidate', {}).get('isShortlisted', false);
+      }
+
       function isValidStayCandidate(candidate) {
         return candidate is map
           && candidate.keys().hasOnly(['linkUrl', 'priceMinor', 'pricePeriod', 'currency', 'facts', 'location', 'marks', 'isShortlisted', 'pickedAt'])
@@ -1292,7 +1301,7 @@ service cloud.firestore {
           && candidate.get('marks', {}) is map
           && (candidate.get('location', null) == null || isComparePlace(candidate.location))
           && candidate.get('isShortlisted', false) is bool
-          && candidate.get('pickedAt', null) == null;
+          && (candidate.get('pickedAt', null) == null || candidate.pickedAt is int);
       }
 
       function hasValidIdeaKind() {
@@ -1315,6 +1324,8 @@ service cloud.firestore {
         && request.resource.data.addedByUid == request.auth.uid
         && hasSafeLinkUrl()
         && hasValidIdeaKind()
+        && pickedAtOf(request.resource.data) == null
+        && shortlistOf(request.resource.data) == false
         && request.resource.data.convertedToEntityId == null
         && request.resource.data.voterUids.removeAll([request.auth.uid]).size() == 0;
       allow update: if (isTripMemberOf(tripId)
@@ -1332,7 +1343,39 @@ service cloud.firestore {
         || (isIdeaPoster()
           && hasSafeLinkUrl()
           && hasValidIdeaKind()
+          && pickedAtOf(request.resource.data) == pickedAtOf(resource.data)
+          && shortlistOf(request.resource.data) == shortlistOf(resource.data)
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['ideaType', 'title', 'notes', 'linkUrl', 'ideaDetails', 'stay', 'lastEditedAt']))
+        // Shortlisting a stay idea moves only its shortlist flag.
+        || (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['stay'])
+          && resource.data.get('stay', null) != null
+          && request.resource.data.stay.diff(resource.data.stay).affectedKeys().hasOnly(['candidate'])
+          && request.resource.data.stay.candidate.diff(resource.data.stay.candidate).affectedKeys().hasOnly(['isShortlisted'])
+          && request.resource.data.stay.candidate.isShortlisted is bool
+          && canEditTripPlan(tripId))
+        // Booking a stay idea marks it with its new stay, written in the same commit by the creator of that stay.
+        || (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['convertedToEntityId', 'stay'])
+          && request.resource.data.convertedToEntityId is string
+          && resource.data.get('stay', null) != null
+          && request.resource.data.stay.diff(resource.data.stay).affectedKeys().hasOnly(['candidate'])
+          && request.resource.data.stay.candidate.diff(resource.data.stay.candidate).affectedKeys().hasOnly(['pickedAt'])
+          && request.resource.data.stay.candidate.pickedAt is int
+          && canAddToTrip(tripId)
+          && (resource.data.get('convertedToEntityId', null) == null
+            || !exists(/databases/$(database)/documents/apps/waypoint/trips/$(tripId)/stays/$(resource.data.convertedToEntityId)))
+          && !exists(/databases/$(database)/documents/apps/waypoint/trips/$(tripId)/stays/$(request.resource.data.convertedToEntityId))
+          && existsAfter(/databases/$(database)/documents/apps/waypoint/trips/$(tripId)/stays/$(request.resource.data.convertedToEntityId))
+          && getAfter(/databases/$(database)/documents/apps/waypoint/trips/$(tripId)/stays/$(request.resource.data.convertedToEntityId)).data.createdBy == request.auth.uid)
+        // Removing a booked stay clears the mark on its idea in the same commit, so the idea is open again.
+        || (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['convertedToEntityId', 'stay'])
+          && request.resource.data.convertedToEntityId == null
+          && resource.data.get('convertedToEntityId', null) is string
+          && resource.data.get('stay', null) != null
+          && request.resource.data.stay.diff(resource.data.stay).affectedKeys().hasOnly(['candidate'])
+          && request.resource.data.stay.candidate.diff(resource.data.stay.candidate).affectedKeys().hasOnly(['pickedAt'])
+          && request.resource.data.stay.candidate.get('pickedAt', null) == null
+          && isTripMemberOf(tripId)
+          && !existsAfter(/databases/$(database)/documents/apps/waypoint/trips/$(tripId)/stays/$(resource.data.convertedToEntityId)))
         // Turning an idea into an event (again, if its old one is gone) is the creator of that event's call, with the event written in the same commit.
         || (canAddToTrip(tripId)
           && (resource.data.get('convertedToEntityId', null) == null

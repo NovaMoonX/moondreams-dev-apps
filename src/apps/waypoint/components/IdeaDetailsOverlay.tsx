@@ -1,4 +1,4 @@
-import { useId, useState, useSyncExternalStore, type KeyboardEvent, type ReactElement, type ReactNode } from 'react';
+import { useId, useMemo, useState, useSyncExternalStore, type KeyboardEvent, type ReactElement, type ReactNode } from 'react';
 
 import { Badge, Button, Popover } from '@moondreamsdev/dreamer-ui/components';
 import { useActionModal, useToast } from '@moondreamsdev/dreamer-ui/hooks';
@@ -12,6 +12,7 @@ import { useUserInfo } from '@/hooks/useUserInfo';
 import { useAppDispatch, useAppSelector } from '@/store';
 import { getDayLabel } from '@/utils/dateRangeUtils';
 import { getErrorMessage } from '@/utils/errorUtils';
+import BookStayIdeaForm from '@apps/waypoint/components/BookStayIdeaForm';
 import IdeaToEventModal from '@apps/waypoint/components/IdeaToEventModal';
 import IdeaFormModal, { type IdeaFormFields } from '@apps/waypoint/components/IdeaFormModal';
 import StayStandingSection from '@apps/waypoint/components/StayStandingSection';
@@ -21,18 +22,20 @@ import {
   IDEA_TYPE_CHIP_CLASSES,
   IDEA_TYPE_LABELS,
 } from '@apps/waypoint/constants';
-import { deleteIdea, updateIdea } from '@apps/waypoint/store/actions/ideaActions';
-import { selectIsIdeaOnItinerary } from '@apps/waypoint/store/selectors';
+import { deleteIdea, setStayShortlist, updateIdea } from '@apps/waypoint/store/actions/ideaActions';
+import { selectIsIdeaOnItinerary, selectSortedIdeas } from '@apps/waypoint/store/selectors';
 import type { TripIdea, TripSpace } from '@apps/waypoint/types';
 import { getIdeaTags, getIdeaTiming } from '@apps/waypoint/utils/ideaLabels';
-import { canCreateItem, canDeleteIdea, canEditIdea } from '@apps/waypoint/utils/roleGuards';
+import { canCreateItem, canDeleteIdea, canEditExistingItem, canEditIdea } from '@apps/waypoint/utils/roleGuards';
 import {
   getFactsTypedBy,
   getStayFactsLine,
+  getStayNights,
   getStayNightsLabel,
   getListingSite,
   getStaySheetPrice,
 } from '@apps/waypoint/utils/stayCandidate';
+import { getStayPicks } from '@apps/waypoint/utils/stayPick';
 import WaypointMark from '@apps/waypoint/components/WaypointMark';
 import { toMark } from '@apps/waypoint/marks';
 
@@ -56,6 +59,50 @@ const setOpenIdea = (overlayId: string, isOpen: boolean) => {
   }
   openIdeaListeners.forEach((listener) => listener());
 };
+
+type StayIdeaStatus =
+  | { kind: 'OPEN' }
+  | { kind: 'BOOKED' }
+  | { kind: 'NOT_CHOSEN'; bookedName: string | null };
+
+const NO_IDEAS: TripIdea[] = [];
+
+const getBookedLine = (status: StayIdeaStatus) =>
+  status.kind === 'BOOKED'
+    ? 'Booked · in Stays'
+    : status.kind === 'NOT_CHOSEN'
+      ? status.bookedName === null
+        ? 'You booked another stay for these nights.'
+        : `You booked ${status.bookedName} for these nights.`
+      : null;
+
+function useStayIdeaStatus(trip: TripSpace, idea: TripIdea): StayIdeaStatus | null {
+  const isEasierPlanning = useIsGateOpen('waypoint', 'easier-planning');
+  const isStay = isEasierPlanning && idea.stay !== null;
+  const sortedIdeas = useAppSelector((state) => (isStay ? selectSortedIdeas(state, trip.id) : NO_IDEAS));
+  const staysState = useAppSelector((state) => state.waypoint.stays);
+  return useMemo(() => {
+    if (!isStay || idea.stay === null) return null;
+    const stayIdeas = sortedIdeas.filter((other) => other.ideaType === 'STAY');
+    const liveStays = staysState.tripId === trip.id ? staysState.items : [];
+    const { pickedIds, notChosenIds } = getStayPicks(trip, stayIdeas, new Set(liveStays.map((stay) => stay.id)));
+    if (pickedIds.has(idea.id)) return { kind: 'BOOKED' };
+    if (!notChosenIds.has(idea.id)) return { kind: 'OPEN' };
+    const mine = getStayNights(trip, idea.stay);
+    const booked = stayIdeas.find((other) => {
+      if (!pickedIds.has(other.id) || other.stay === null) return false;
+      const theirs = getStayNights(trip, other.stay);
+      return theirs.first <= mine.last && mine.first <= theirs.last;
+    });
+    return {
+      kind: 'NOT_CHOSEN',
+      bookedName:
+        booked === undefined
+          ? null
+          : (liveStays.find((stay) => stay.id === booked.convertedToEntityId)?.name ?? booked.title),
+    };
+  }, [isStay, idea, sortedIdeas, staysState, trip]);
+}
 
 export interface IdeaOpenProps {
   role: 'button';
@@ -82,6 +129,10 @@ type IdeaDetailsBodyProps = Pick<IdeaDetailsOverlayProps, 'trip' | 'idea' | 'cur
   onDelete: (() => void) | null;
   onAddToItinerary: (() => void) | null;
   addLabel: string;
+  stayStatus: StayIdeaStatus | null;
+  onBook: (() => void) | null;
+  onToggleShortlist: (() => void) | null;
+  isShortlisted: boolean;
 };
 
 const getVisitLabel = (idea: TripIdea) => {
@@ -99,6 +150,10 @@ function IdeaDetailsBody({
   onDelete,
   onAddToItinerary,
   addLabel,
+  stayStatus,
+  onBook,
+  onToggleShortlist,
+  isShortlisted,
 }: IdeaDetailsBodyProps) {
   const adderInfo = useUserInfo(idea.addedByUid);
   const adderName = adderInfo?.displayName || 'Someone';
@@ -125,13 +180,16 @@ function IdeaDetailsBody({
       <WaypointMark mark={toMark('idea', idea.ideaType)} className='h-3.5 w-3.5' />
     </span>
   );
-  const itineraryBadge = isOnItinerary && (
+  const itineraryBadge = isOnItinerary && stayStatus?.kind !== 'BOOKED' && (
     <Badge variant='success' use='status'>
       On the itinerary
     </Badge>
   );
   const details = (
     <>
+      {stayStatus !== null && getBookedLine(stayStatus) !== null && (
+        <p className='text-sm font-medium'>{getBookedLine(stayStatus)}</p>
+      )}
       {stay !== null && (
         <div className='space-y-1.5'>
           <p className='text-sm'>
@@ -224,6 +282,16 @@ function IdeaDetailsBody({
               {addLabel}
             </Button>
           )}
+          {onBook && (
+            <Button type='button' size='sm' onClick={onBook}>
+              We booked this one
+            </Button>
+          )}
+          {onToggleShortlist && (
+            <Button type='button' size='sm' variant='secondary' onClick={onToggleShortlist}>
+              {isShortlisted ? 'Take off the shortlist' : 'Shortlist'}
+            </Button>
+          )}
           {onEdit && (
             <Button type='button' size='sm' variant='secondary' onClick={onEdit}>
               Modify
@@ -269,6 +337,9 @@ function IdeaDetailsOverlay({ trip, idea, currentUserId, renderTrigger }: IdeaDe
   const [isEditing, setIsEditing] = useState(false);
   const [isConverting, setIsConverting] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [isBooking, setIsBooking] = useState(false);
+  const stayStatus = useStayIdeaStatus(trip, idea);
+  const isShortlisted = idea.stay?.candidate.isShortlisted === true;
   const canEdit = canEditIdea(trip, currentUserId, idea);
   const canDelete = canDeleteIdea(trip, currentUserId, idea);
   const visitLabel = getVisitLabel(idea);
@@ -289,6 +360,29 @@ function IdeaDetailsOverlay({ trip, idea, currentUserId, renderTrigger }: IdeaDe
       ? () => {
           setIsOpen(false);
           setIsConverting(true);
+        }
+      : null;
+  const startBooking =
+    stayStatus?.kind === 'OPEN' && canCreateItem(trip, currentUserId)
+      ? () => {
+          setIsOpen(false);
+          setIsBooking(true);
+        }
+      : null;
+  const toggleShortlist =
+    stayStatus?.kind === 'OPEN' && canEditExistingItem(trip, currentUserId)
+      ? async () => {
+          try {
+            await dispatch(
+              setStayShortlist({ uid: currentUserId, trip, idea, isShortlisted: !isShortlisted }),
+            ).unwrap();
+          } catch (shortlistError) {
+            addToast({
+              title: 'Unable to change the shortlist',
+              description: getErrorMessage(shortlistError, 'Please try again.'),
+              type: 'error',
+            });
+          }
         }
       : null;
   const startEditing = canEdit
@@ -376,6 +470,16 @@ function IdeaDetailsOverlay({ trip, idea, currentUserId, renderTrigger }: IdeaDe
     />
   ));
 
+  const bookModal = isBooking && (
+    <BookStayIdeaForm
+      key={idea.id}
+      trip={trip}
+      idea={idea}
+      currentUserId={currentUserId}
+      onClose={() => setIsBooking(false)}
+    />
+  );
+
   const convertModal = isConverting && (
     <IdeaToEventModal
       key={idea.id}
@@ -396,11 +500,21 @@ function IdeaDetailsOverlay({ trip, idea, currentUserId, renderTrigger }: IdeaDe
           title={idea.title}
           showCloseButton
           footer={
-            idea.linkUrl || startConverting || startEditing || startAdminDelete ? (
+            idea.linkUrl || startConverting || startBooking || toggleShortlist || startEditing || startAdminDelete ? (
               <div className='flex flex-col gap-2'>
+                {startBooking && (
+                  <Button type='button' size='lg' onClick={startBooking}>
+                    We booked this one
+                  </Button>
+                )}
                 {startConverting && (
                   <Button type='button' size='lg' onClick={startConverting}>
                     {addLabel}
+                  </Button>
+                )}
+                {toggleShortlist && (
+                  <Button type='button' size='lg' variant='secondary' onClick={() => void toggleShortlist()}>
+                    {isShortlisted ? 'Take off the shortlist' : 'Shortlist'}
                   </Button>
                 )}
                 {idea.linkUrl && (
@@ -439,11 +553,16 @@ function IdeaDetailsOverlay({ trip, idea, currentUserId, renderTrigger }: IdeaDe
               onDelete={null}
               onAddToItinerary={null}
               addLabel={addLabel}
+              stayStatus={stayStatus}
+              onBook={null}
+              onToggleShortlist={null}
+              isShortlisted={isShortlisted}
             />
           )}
         </Drawer>
         {editModal}
         {convertModal}
+        {bookModal}
       </>
     );
   }
@@ -472,12 +591,17 @@ function IdeaDetailsOverlay({ trip, idea, currentUserId, renderTrigger }: IdeaDe
               onDelete={startAdminDelete}
               onAddToItinerary={startConverting}
               addLabel={addLabel}
+              stayStatus={stayStatus}
+              onBook={startBooking}
+              onToggleShortlist={toggleShortlist === null ? null : () => void toggleShortlist()}
+              isShortlisted={isShortlisted}
             />
           )}
         </Popover>
       ))}
       {editModal}
       {convertModal}
+      {bookModal}
     </>
   );
 }

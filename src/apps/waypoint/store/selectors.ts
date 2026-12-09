@@ -14,6 +14,7 @@ import { isEventForMember } from '@apps/waypoint/utils/attendeeCalculators';
 import { getExpenseCloseDay, getLinkedDayIndex } from '@apps/waypoint/utils/expenseCloseOut';
 import { getExpenseLinkKey } from '@apps/waypoint/utils/relatedSubjects';
 import { getMyVote, getOptionViews, type OptionView } from '@apps/waypoint/utils/suggestionToOption';
+import { getStayPicks } from '@apps/waypoint/utils/stayPick';
 import { getEventSortTime, getEventTime, getStayTime, isRelativeTrip } from '@apps/waypoint/utils/tripTime';
 import type {
   Announcement,
@@ -476,11 +477,22 @@ export const selectIdeasForMe = createSelector(
   [
     selectIdeasState,
     selectLiveItineraryIds,
+    selectStaysState,
+    selectTrips,
     (_state: RootState, tripId: string) => tripId,
     (_state: RootState, _tripId: string, uid: string) => uid,
   ],
-  (ideasState, liveIds, tripId, uid): IdeasForMe => {
+  (ideasState, liveIds, staysState, trips, tripId, uid): IdeasForMe => {
     if (ideasState.tripId !== tripId) return NO_IDEAS_FOR_ME;
+    const trip = trips.find((item) => item.id === tripId) ?? null;
+    const notChosenIds =
+      trip === null || staysState.tripId !== tripId
+        ? new Set<string>()
+        : getStayPicks(
+            trip,
+            ideasState.items.filter((idea) => idea.ideaType === 'STAY'),
+            new Set(staysState.items.map((stay) => stay.id)),
+          ).notChosenIds;
     const forGroup = (ideaType: IdeaType): IdeasForMeGroup => {
       const inGroup = ideasState.items.filter((idea) => idea.ideaType === ideaType);
       return {
@@ -491,6 +503,7 @@ export const selectIdeasForMe = createSelector(
               !idea.voterUids.includes(uid) &&
               idea.addedByUid !== uid &&
               idea.stay?.candidate.pickedAt == null &&
+              !notChosenIds.has(idea.id) &&
               !isIdeaOnItinerary(idea, liveIds),
           )
           .sort((a, b) => b.voterUids.length - a.voterUids.length || b.createdAt - a.createdAt),

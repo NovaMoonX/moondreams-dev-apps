@@ -83,6 +83,7 @@ jobs:
       - run: npm run check:option-match
       - run: npm run check:compare-words
       - run: npm run check:compare-rank
+      - run: npm run check:waypoint-stay-pick
       - run: npm run check:held-writes
       - run: npm run check:runway-purchase-holds
       - run: npm run check:project-writes

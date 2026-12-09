@@ -38,6 +38,7 @@ import {
 import {
   canCreateItem,
   canDeleteIdea,
+  canEditExistingItem,
   canEditIdea,
   isTripMember,
 } from '@apps/waypoint/utils/roleGuards';
@@ -174,16 +175,48 @@ export const updateIdea = createAsyncThunk<
       return;
     }
     const formStay = fields.stay;
-    // Others mark this stay while the poster edits it, so the latest marks are kept.
+    // Others mark, shortlist or book this stay while the poster edits it, so theirs are kept.
     await runHeldTransaction(trip.id, async (transaction) => {
       const latest = await transaction.get(ideaRef);
       if (!latest.exists()) throw new Error('This idea is no longer there.');
-      const marks = latest.data().stay?.candidate?.marks ?? {};
+      const latestCandidate = (latest.data() as TripIdea).stay?.candidate ?? null;
       transaction.update(
         ideaRef,
-        toWrite({ ...formStay, candidate: { ...formStay.candidate, marks } }),
+        toWrite({
+          ...formStay,
+          candidate: {
+            ...formStay.candidate,
+            marks: latestCandidate?.marks ?? {},
+            isShortlisted: latestCandidate?.isShortlisted ?? false,
+            pickedAt: latestCandidate?.pickedAt ?? null,
+          },
+        }),
       );
     });
+  },
+);
+
+interface SetStayShortlistInput {
+  uid: string;
+  trip: TripSpace;
+  idea: TripIdea;
+  isShortlisted: boolean;
+}
+
+export const setStayShortlist = createAsyncThunk<
+  void,
+  SetStayShortlistInput,
+  { rejectValue: string }
+>(
+  'waypoint/ideas/setStayShortlist',
+  async ({ uid, trip, idea, isShortlisted }, { rejectWithValue }) => {
+    if (!canEditExistingItem(trip, uid)) {
+      return rejectWithValue('You do not have permission to shortlist stays.');
+    }
+    await updateDoc(
+      doc(db, 'apps', 'waypoint', 'trips', trip.id, 'ideas', idea.id),
+      { 'stay.candidate.isShortlisted': isShortlisted },
+    );
   },
 );
 

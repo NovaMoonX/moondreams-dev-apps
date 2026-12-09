@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useState, type ReactNode } from 'react';
 
 import {
   Button,
@@ -13,11 +13,17 @@ import SectionDivider from '@/components/SectionDivider';
 import SectionHeader from '@/components/SectionHeader';
 import SelectionBar from '@/components/SelectionBar';
 import { useLocalStorageState } from '@/hooks/useLocalStorageState';
+import { useIsGateOpen } from '@/hooks/useFeatureGates';
 import { useSelection } from '@/hooks/useSelection';
-import { rankCandidates, type RankItem } from '@/lib/compare/rank';
+import {
+  rankCandidates,
+  type CompareGroup,
+  type RankItem,
+} from '@/lib/compare/rank';
 import { useAppSelector } from '@/store';
 import { formatClockTime } from '@/utils/formatUtils';
 import IdeaCard from '@apps/waypoint/components/IdeaCard';
+import StayCompareScreen from '@apps/waypoint/components/StayCompareScreen';
 import IdeaDropField from '@apps/waypoint/components/IdeaDropField';
 import StayCriteriaRow from '@apps/waypoint/components/StayCriteriaRow';
 import IdeasToPlanSheet from '@apps/waypoint/components/IdeasToPlanSheet';
@@ -29,9 +35,11 @@ import {
   selectSortedIdeas,
 } from '@apps/waypoint/store/selectors';
 import type { IdeaType, TripIdea, TripSpace } from '@apps/waypoint/types';
-import { canCreateItem } from '@apps/waypoint/utils/roleGuards';
+import { canCreateItem, isTripMember } from '@apps/waypoint/utils/roleGuards';
+import { getStayPicks } from '@apps/waypoint/utils/stayPick';
 import { useStayTimes } from '@apps/waypoint/queries/stayTimeQueries';
 import {
+  getStayNightsLabel,
   getStayPrice,
   sortStayIdeas,
 } from '@apps/waypoint/utils/stayCandidate';
@@ -39,6 +47,8 @@ import { readStayFact } from '@apps/waypoint/utils/stayCriteria';
 import { getEventTime } from '@apps/waypoint/utils/tripTime';
 
 const SEARCH_FROM = 8;
+const MAX_COMPARED = 4;
+const GROUP_ORDER: CompareGroup[] = ['MEETS', 'UNKNOWN', 'MISSES'];
 const DAY_MS = 86_400_000;
 
 const WEEKDAY_FORMAT = new Intl.DateTimeFormat('en-US', {
@@ -70,6 +80,8 @@ function IdeasByGroup({
     selectLiveItineraryIds(state, trip.id),
   );
   const eventsState = useAppSelector((state) => state.waypoint.events);
+  const staysState = useAppSelector((state) => state.waypoint.stays);
+  const isEasierPlanning = useIsGateOpen('waypoint', 'easier-planning');
   const [lastType, setLastType] = useLocalStorageState<IdeaType | null>(
     `waypoint:ideas-tab:${trip.id}`,
     null,
@@ -81,6 +93,8 @@ function IdeasByGroup({
   const [query, setQuery] = useState('');
   const [openFold, setOpenFold] = useState<IdeaType | null>(null);
   const [isAdding, setIsAdding] = useState(false);
+  const [isComparing, setIsComparing] = useState(false);
+  const [isAtLimit, setIsAtLimit] = useState(false);
   const selection = useSelection();
 
   const ideaType = pickedType ?? lastType ?? 'RESTAURANT';
@@ -90,11 +104,34 @@ function IdeasByGroup({
     () => sortStayIdeas(trip, filterIdeasByType(ideas, 'STAY')),
     [trip, ideas],
   );
+  const liveStayIds = useMemo(
+    () =>
+      new Set(
+        staysState.tripId === trip.id
+          ? staysState.items.map((stay) => stay.id)
+          : [],
+      ),
+    [staysState, trip.id],
+  );
+  const { pickedIds, notChosenIds } = useMemo(
+    () =>
+      isEasierPlanning
+        ? getStayPicks(trip, stayIdeas, liveStayIds)
+        : { pickedIds: new Set<string>(), notChosenIds: new Set<string>() },
+    [isEasierPlanning, trip, stayIdeas, liveStayIds],
+  );
+  const openStayIdeas = useMemo(
+    () =>
+      stayIdeas.filter(
+        (idea) => !pickedIds.has(idea.id) && !notChosenIds.has(idea.id),
+      ),
+    [stayIdeas, pickedIds, notChosenIds],
+  );
   const times = useStayTimes(trip.id, stayIdeas, criteria, isStays);
   const ranked = useMemo(() => {
-    const stayById = new Map(stayIdeas.map((idea) => [idea.id, idea]));
+    const stayById = new Map(openStayIdeas.map((idea) => [idea.id, idea]));
     return rankCandidates(
-      stayIdeas.flatMap((idea): RankItem[] =>
+      openStayIdeas.flatMap((idea): RankItem[] =>
         idea.stay === null
           ? []
           : [
@@ -119,20 +156,35 @@ function IdeasByGroup({
           ? null
           : (getStayPrice(trip, stay)?.perUnitEachMinor ?? null);
       },
-    ).flatMap((entry) => {
-      const idea = stayById.get(entry.item.id);
-      return idea === undefined ? [] : [{ idea, ...entry }];
-    });
-  }, [stayIdeas, criteria, times.minutes, trip]);
+    )
+      .flatMap((entry) => {
+        const idea = stayById.get(entry.item.id);
+        return idea === undefined ? [] : [{ idea, ...entry }];
+      })
+      .sort(
+        (a, b) =>
+          GROUP_ORDER.indexOf(a.group) - GROUP_ORDER.indexOf(b.group) ||
+          Number(b.idea.stay?.candidate.isShortlisted) -
+            Number(a.idea.stay?.candidate.isShortlisted),
+      );
+  }, [openStayIdeas, criteria, times.minutes, trip]);
   const groupIdeas = isStays
-    ? ranked.map((entry) => entry.idea)
+    ? [
+        ...stayIdeas.filter((idea) => pickedIds.has(idea.id)),
+        ...ranked.map((entry) => entry.idea),
+        ...stayIdeas.filter((idea) => notChosenIds.has(idea.id)),
+      ]
     : filterIdeasByType(ideas, ideaType);
   const needle = query.trim().toLowerCase();
   const matching = groupIdeas.filter(
     (idea) => needle === '' || idea.title.toLowerCase().includes(needle),
   );
+  const bookedStays = matching.filter((idea) => pickedIds.has(idea.id));
+  const notChosenStays = matching.filter((idea) => notChosenIds.has(idea.id));
   const undecided = isStays
-    ? matching
+    ? matching.filter(
+        (idea) => !pickedIds.has(idea.id) && !notChosenIds.has(idea.id),
+      )
     : matching.filter((idea) => !isIdeaOnItinerary(idea, liveIds));
   const onPlan = isStays
     ? []
@@ -144,10 +196,15 @@ function IdeasByGroup({
       )
     : [];
   const canPlan = canCreateItem(trip, currentUserId) && !isStays;
-  const canSelect =
-    canPlan && groupIdeas.some((idea) => !isIdeaOnItinerary(idea, liveIds));
+  const canCompare =
+    isStays && isEasierPlanning && isTripMember(trip, currentUserId);
+  const canSelect = isStays
+    ? canCompare && openStayIdeas.length >= 2
+    : canPlan && groupIdeas.some((idea) => !isIdeaOnItinerary(idea, liveIds));
   const isSelecting = selection.isActive && canSelect;
-  const picked = undecided.filter((idea) => selection.ids.has(idea.id));
+  const picked = (
+    isStays ? ranked.map((entry) => entry.idea) : undecided
+  ).filter((idea) => selection.ids.has(idea.id));
 
   const getPlanLine = (idea: TripIdea) => {
     const event =
@@ -168,21 +225,35 @@ function IdeasByGroup({
     return when === '' ? 'On the plan' : `On the plan · ${when}`;
   };
 
+  const getBookedLine = (idea: TripIdea) =>
+    idea.stay === null
+      ? 'Booked'
+      : `Booked · ${getStayNightsLabel(trip, idea.stay)}`;
+
+  const toggleStay = (idea: TripIdea) => {
+    const isAtMost =
+      !selection.ids.has(idea.id) && picked.length >= MAX_COMPARED;
+    setIsAtLimit(isAtMost);
+    if (!isAtMost) selection.toggle([idea.id]);
+  };
+
   const changeTab = (value: string) => {
     const next = parseIdeaType(value);
     if (next === null) return;
     selection.exit();
+    setIsAtLimit(false);
     setQuery('');
     setPickedType(next);
     setLastType(next);
   };
 
   const getSelection = (idea: TripIdea) =>
-    canPlan
+    canPlan || canCompare
       ? {
           isActive: isSelecting,
           isSelected: selection.ids.has(idea.id),
-          onToggle: () => selection.toggle([idea.id]),
+          onToggle: () =>
+            isStays ? toggleStay(idea) : selection.toggle([idea.id]),
           onHold: () => {
             if (selection.isActive) return;
             selection.start();
@@ -190,6 +261,13 @@ function IdeasByGroup({
           },
         }
       : undefined;
+
+  const stayNote =
+    picked.length < 2
+      ? 'Pick 2 to 4'
+      : isAtLimit
+        ? 'Up to 4 at a time'
+        : `${picked.length} selected`;
 
   const renderEmpty = () => (
     <p className='text-muted-foreground text-sm'>
@@ -202,6 +280,32 @@ function IdeasByGroup({
   );
 
   const isFoldOpen = openFold === ideaType;
+
+  const renderFold = (
+    label: string,
+    foldIdeas: TripIdea[],
+    renderIdea: (idea: TripIdea) => ReactNode,
+  ) => (
+    <div className='space-y-3'>
+      <Button
+        type='button'
+        variant='tertiary'
+        size='sm'
+        className='text-muted-foreground! h-10 w-full justify-between! px-1! font-medium'
+        aria-expanded={isFoldOpen}
+        onClick={() => setOpenFold(isFoldOpen ? null : ideaType)}
+      >
+        <span>
+          {label} · {foldIdeas.length}
+        </span>
+        <ChevronDown
+          className={isFoldOpen ? 'h-4 w-4 rotate-180' : 'h-4 w-4'}
+          aria-hidden='true'
+        />
+      </Button>
+      {isFoldOpen && foldIdeas.map(renderIdea)}
+    </div>
+  );
 
   return (
     <section className='space-y-4 pt-4'>
@@ -223,7 +327,14 @@ function IdeasByGroup({
                   variant='tertiary'
                   size='sm'
                   className="relative whitespace-nowrap before:absolute before:-inset-x-1 before:-inset-y-1.5 before:content-['']"
-                  onClick={isSelecting ? selection.exit : selection.start}
+                  onClick={
+                    isSelecting
+                      ? () => {
+                          selection.exit();
+                          setIsAtLimit(false);
+                        }
+                      : selection.start
+                  }
                 >
                   {!isSelecting && (
                     <ListChecks className='h-3.5 w-3.5' aria-hidden='true' />
@@ -284,6 +395,19 @@ function IdeasByGroup({
       {groupIdeas.length > 0 && matching.length === 0 && (
         <p className='text-muted-foreground text-sm'>Nothing matches that.</p>
       )}
+      {bookedStays.length > 0 && (
+        <div className='space-y-3'>
+          {bookedStays.map((idea) => (
+            <IdeaCard
+              key={idea.id}
+              trip={trip}
+              idea={idea}
+              currentUserId={currentUserId}
+              planLine={getBookedLine(idea)}
+            />
+          ))}
+        </div>
+      )}
       {undecided.length > 0 && (
         <div className='space-y-3'>
           {undecided.map((idea) => {
@@ -314,35 +438,38 @@ function IdeasByGroup({
           })}
         </div>
       )}
-      {onPlan.length > 0 && (
-        <div className='space-y-3'>
-          <Button
-            type='button'
-            variant='tertiary'
-            size='sm'
-            className='text-muted-foreground! h-10 w-full justify-between! px-1! font-medium'
-            aria-expanded={isFoldOpen}
-            onClick={() => setOpenFold(isFoldOpen ? null : ideaType)}
-          >
-            <span>On the plan · {onPlan.length}</span>
-            <ChevronDown
-              className={isFoldOpen ? 'h-4 w-4 rotate-180' : 'h-4 w-4'}
-              aria-hidden='true'
-            />
-          </Button>
-          {isFoldOpen &&
-            onPlan.map((idea) => (
-              <IdeaCard
-                key={idea.id}
-                trip={trip}
-                idea={idea}
-                currentUserId={currentUserId}
-                planLine={getPlanLine(idea)}
-              />
-            ))}
-        </div>
+      {onPlan.length > 0 &&
+        renderFold('On the plan', onPlan, (idea) => (
+          <IdeaCard
+            key={idea.id}
+            trip={trip}
+            idea={idea}
+            currentUserId={currentUserId}
+            planLine={getPlanLine(idea)}
+          />
+        ))}
+      {notChosenStays.length > 0 &&
+        renderFold("Didn't book", notChosenStays, (idea) => (
+          <IdeaCard
+            key={idea.id}
+            trip={trip}
+            idea={idea}
+            currentUserId={currentUserId}
+          />
+        ))}
+      {isSelecting && isStays && (
+        <SelectionBar
+          note={stayNote}
+          actions={[]}
+          primary={{
+            key: 'compare',
+            label: picked.length === 0 ? 'Compare' : `Compare ${picked.length}`,
+            isDisabled: picked.length < 2,
+            onClick: () => setIsComparing(true),
+          }}
+        />
       )}
-      {isSelecting && (
+      {isSelecting && !isStays && (
         <SelectionBar
           note={`${picked.length} selected`}
           actions={[]}
@@ -355,6 +482,14 @@ function IdeasByGroup({
             isDisabled: picked.length === 0,
             onClick: () => setIsAdding(true),
           }}
+        />
+      )}
+      {isComparing && isStays && picked.length >= 2 && (
+        <StayCompareScreen
+          trip={trip}
+          currentUserId={currentUserId}
+          ideas={picked}
+          onClose={() => setIsComparing(false)}
         />
       )}
       <IdeasToPlanSheet
