@@ -107,7 +107,7 @@ function readDays(trip: TripSpace, events: readonly TimelineEvent[]): DayPlan[] 
 }
 
 /**
- * Places the group's favourite ideas on the trip's days, at most two a day: an idea that named a day goes there,
+ * Places the group's favorite ideas on the trip's days, at most two a day: an idea that named a day goes there,
  * food to the soonest day with a watched meal still open (after arrivals, before departures, clear of a part of day
  * another offer holds) as that meal,
  * an activity to the soonest day that isn't a travel day while one has room. What finds no day is the rest.

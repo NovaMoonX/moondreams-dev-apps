@@ -189,7 +189,7 @@ export function StartPlanningRow({
       <span className='min-w-0 flex-1'>
         <span className='block text-sm font-medium'>Start planning</span>
         <span className='text-muted-foreground block truncate text-xs'>
-          Put the group&apos;s favourite ideas on days
+          Put the group&apos;s favorite ideas on days
         </span>
       </span>
       <ChevronRight

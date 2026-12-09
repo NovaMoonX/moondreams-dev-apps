@@ -811,6 +811,7 @@ function TripDetailPage({ trip, events, currentUserId, onBack }: TripDetailPageP
     isEasierPlanning &&
     isAdmin &&
     planningTrip.planningStartedAt !== null &&
+    !isStartDeferred &&
     canStopPlanning(events);
 
   const toastSkipped = (titles: string[]) =>
@@ -1162,7 +1163,7 @@ function TripDetailPage({ trip, events, currentUserId, onBack }: TripDetailPageP
           <div className='mt-5'>
             <NeedsYou
               key={`${currentUserId}:${trip.id}`}
-              trip={trip}
+              trip={planningTrip}
               currentUserId={currentUserId}
               onOpenTab={setSectionTab}
               onAddIdea={() => setIdeaFormType('ACTIVITY')}
@@ -1185,6 +1186,7 @@ function TripDetailPage({ trip, events, currentUserId, onBack }: TripDetailPageP
             ) : (
               <TripSoFar
                 trip={planningTrip}
+                isStarting={isStartDeferred}
                 onStopPlanning={canGoBackToIdeas ? handleStopPlanning : undefined}
                 onOpenDay={handleViewDay}
                 onSeeAll={() => {

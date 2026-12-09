@@ -174,7 +174,13 @@ export const notifyTripPlanningStarted = onDocumentUpdated(
           ? await firestore
               .doc(`users/${after.planningStartedBy}`)
               .get()
-              .catch(() => null)
+              .catch((error: unknown) => {
+                logger.warn('Trip planning start: starter profile unread', {
+                  tripId,
+                  error: String(error),
+                });
+                return null;
+              })
           : null;
       const content = getPlanningStartedPush(
         spots,
@@ -185,7 +191,13 @@ export const notifyTripPlanningStarted = onDocumentUpdated(
       const isGateOpen = await Promise.all(
         targetUids.map((uid) =>
           isGateOpenForUid(uid, 'waypoint', 'easier-planning', 'testing').catch(
-            () => false,
+            (error: unknown) => {
+              logger.warn(
+                'Trip planning start: gate unread, sent the Overview link',
+                { tripId, uid, error: String(error) },
+              );
+              return false;
+            },
           ),
         ),
       );

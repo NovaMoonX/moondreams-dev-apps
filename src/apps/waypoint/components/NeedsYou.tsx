@@ -210,7 +210,6 @@ function NeedsYou({
       ? null
       : (state.waypoint.events.items.find((event) => event.id === optionsEventId) ?? null),
   );
-  // The trip so far counts the open days once it has something to show, or once planning was started.
   const hasTripSoFar = useAppSelector(
     (state) =>
       trip.planningStartedAt !== null || selectTripSoFar(state, trip.id) !== null,

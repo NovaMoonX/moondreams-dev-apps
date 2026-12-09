@@ -65,7 +65,6 @@ const idea = (id: string, votes: number, patch: Partial<TripIdea> = {}): TripIde
     ...patch,
   }) as TripIdea;
 
-// The phase.
 assert.equal(getTripPhase(trip, 0, before), 'ideating');
 assert.equal(getTripPhase(trip, 2, before), 'ideating', 'two hand-built events stay ideating');
 assert.equal(getTripPhase(trip, 3, before), 'planning', 'the third event flips it');
@@ -76,20 +75,17 @@ assert.ok(startsAt > start, 'Phoenix midnight is after UTC midnight');
 assert.equal(getTripPhase(trip, 0, startsAt + 4 * DAY_MS), 'after');
 assert.equal(getTripPhase({ ...trip, timezone: null }, 0, start), 'live', 'a trip with no zone starts at UTC midnight');
 
-// What counts toward the plan.
 assert.equal(countPlanned([event(), event({ eventType: 'TRAVEL' }), event({ isArchived: true })]), 1);
 assert.equal(countPlanned([event({ outingId: 'o' }), event({ outingId: 'o' }), event({ isPlaceholder: true })]), 2, 'an outing counts once, a spot counts');
 assert.equal(canStopPlanning([event(), event()]), true);
 assert.equal(canStopPlanning([event(), event(), event()]), false);
 
-// Voters and the votes needed.
 assert.equal(countVoters(trip), 4, 'viewers do not vote; invitations are not members');
 assert.equal(getStrongVoteCount(4), 2);
 assert.equal(getStrongVoteCount(5), 3);
 assert.equal(getStrongVoteCount(120), 5, 'never more than five');
 assert.equal(getStrongVoteCount(1), 1);
 
-// The signs.
 const strong = ['p', 'q', 'r', 's'].map((id) => idea(id, 2));
 assert.equal(getTimeToPlanSigns({ ...trip, areDatesTentative: true }, strong, null, 4, before), null, 'no sign while the dates might change');
 const farSigns = getTimeToPlanSigns(trip, strong, null, 4, before);
@@ -114,13 +110,11 @@ assert.deepEqual(getShowingSigns(getTimeToPlanSigns(trip, [], null, 4, startsAt 
 const oneDay = { ...trip, endDate: trip.startDate };
 assert.deepEqual(getShowingSigns(getTimeToPlanSigns(oneDay, [idea('p', 2)], null, 4, before)), ['votes'], 'a 1-day trip needs one idea');
 
-// "Not yet".
 assert.equal(shouldShowTimeToPlan(['votes'], null), true);
 assert.equal(shouldShowTimeToPlan(['votes'], { timeToPlanDismissedSigns: ['votes'] }), false, 'hidden on the same sign');
 assert.equal(shouldShowTimeToPlan(['soon', 'votes'], { timeToPlanDismissedSigns: ['votes'] }), true, 'back on a new sign');
 assert.equal(shouldShowTimeToPlan([], null), false);
 
-// The offers.
 const food = (id: string, votes: number, patch: Partial<TripIdea> = {}) => idea(id, votes, { ideaType: 'RESTAURANT', ...patch });
 const arrive = event({ eventType: 'TRAVEL', dayIndex: 0, endDayIndex: 0, startTime: '15:40' });
 const leave = event({ eventType: 'TRAVEL', dayIndex: 3, endDayIndex: 3, startTime: '11:00' });

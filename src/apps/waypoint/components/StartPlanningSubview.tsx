@@ -257,7 +257,7 @@ function OfferRow({
             onClick={onOpenTime}
           />
         )}
-        <div className='flex items-center gap-2'>
+        <div className='flex flex-wrap items-center gap-2'>
           {pencilLabel === null ? (
             <Chip
               icon={
@@ -590,7 +590,7 @@ function StartPlanningSubview({
     <Subview overlay title='Start planning' onClose={requestClose}>
       <div className='space-y-6 pb-6'>
         <p className='text-muted-foreground text-pretty'>
-          The group&apos;s favourite ideas, a day at a time. Add what you like;
+          The group&apos;s favorite ideas, a day at a time. Add what you like;
           the rest stay in Ideas.
         </p>
         {hasAnyIdeas ? (

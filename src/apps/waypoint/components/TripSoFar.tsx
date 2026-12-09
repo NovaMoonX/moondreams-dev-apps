@@ -1,4 +1,7 @@
-import { Button, DropdownMenuFactories } from '@moondreamsdev/dreamer-ui/components';
+import {
+  Button,
+  DropdownMenuFactories,
+} from '@moondreamsdev/dreamer-ui/components';
 import { join } from '@moondreamsdev/dreamer-ui/utils';
 import { ChevronRight, MoreHorizontal, Signpost } from 'lucide-react';
 
@@ -44,6 +47,8 @@ interface TripSoFarProps {
   onSeeAll: () => void;
   /** Offered to an Admin while the plan holds fewer than three things; leaves planning for collecting ideas. */
   onStopPlanning?: () => void;
+  /** True while the start's Undo runs: its ideas aren't on the days yet, so no day is called empty. */
+  isStarting?: boolean;
 }
 
 function getMeta(day: TripSoFarDay) {
@@ -173,6 +178,7 @@ function TripSoFar({
   onOpenDay,
   onSeeAll,
   onStopPlanning,
+  isStarting = false,
 }: TripSoFarProps) {
   const data = useAppSelector((state) => selectPlanningSoFar(state, trip.id));
   const now = useNow();
@@ -187,7 +193,9 @@ function TripSoFar({
     startedAt !== null && now < startedAt + STARTED_META_MS
       ? `${getMemberFirstName(starter?.displayName, 'Someone')} started planning · ${startedDateFormatter.format(startedAt)}`
       : null;
-  const firstEmpty = data.days.find((day) => day.isEmpty) ?? null;
+  const firstEmpty = isStarting
+    ? null
+    : (data.days.find((day) => day.isEmpty) ?? null);
 
   const needing = data.days
     .filter((day) => day.isEmpty || day.toDecide > 0)
@@ -300,7 +308,7 @@ function TripSoFar({
             variant='tertiary'
             size='sm'
             onClick={onSeeAll}
-            className='self-start gap-1 px-0!'
+            className='gap-1 self-start px-0!'
           >
             {`See all ${data.dayCount} days`}
             <ChevronRight className='h-4 w-4' aria-hidden='true' />
