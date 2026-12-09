@@ -16,7 +16,7 @@ import { useDiscardGuard } from '@/hooks/useDiscardGuard';
 import { useQuestionFlow, type QuestionStep } from '@/hooks/useQuestionFlow';
 import { getCityLabel } from '@/lib/cities/cityApi';
 import type { City } from '@/lib/cities/types';
-import { useAppDispatch } from '@/store';
+import { useAppDispatch, useAppSelector } from '@/store';
 import { fromDateInputValue } from '@/utils/dateInputUtils';
 import { getErrorMessage } from '@/utils/errorUtils';
 import { toWebLink } from '@/utils/urlUtils';
@@ -33,7 +33,8 @@ import PeoplePicker from './PeoplePicker';
 import TripTagsField from './TripTagsField';
 import TripRangeCalendar from '@apps/waypoint/components/TripRangeCalendar';
 import { getRangeLine, type DayRange } from '@apps/waypoint/utils/dayRange';
-import { addTripTag, formatTripTags } from '@apps/waypoint/utils/tripTags';
+import { selectTrips } from '@apps/waypoint/store/selectors';
+import { addTripTag, formatTripTags, getOtherTripTags } from '@apps/waypoint/utils/tripTags';
 
 interface StartTripFlowProps {
   isOpen: boolean;
@@ -76,6 +77,7 @@ function StartTripFlow({
   const [albumText, setAlbumText] = useState('');
   const [tags, setTags] = useState<string[]>([]);
   const [tagText, setTagText] = useState('');
+  const usedElsewhere = getOtherTripTags(useAppSelector(selectTrips), null, []);
   const tentativeRowRef = useRef<HTMLLabelElement>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<{ message: string; raw: string } | null>(null);
@@ -160,7 +162,7 @@ function StartTripFlow({
           },
           areDatesTentative: isTentative,
           sharedAlbumUrl: albumLink,
-          tags: addTripTag(tags, tagText, []),
+          tags: addTripTag(tags, tagText, usedElsewhere),
         }),
       ).unwrap();
       onStarted(trip.id);
@@ -327,7 +329,7 @@ function StartTripFlow({
       id: 'tags',
       title: 'What kind of trip?',
       summaryLabel: 'Tags',
-      summaryValue: formatTripTags(addTripTag(tags, tagText, [])) ?? 'None yet',
+      summaryValue: formatTripTags(addTripTag(tags, tagText, usedElsewhere)) ?? 'None yet',
       isAnswered: true,
       render: ({ moveOn }) => (
         <div className='space-y-4'>

@@ -3067,6 +3067,7 @@ await Promise.all([
       startDate: TODAY + DAY,
       endDate: TODAY + 3 * DAY,
       members: { [OWNER]: member(OWNER) },
+      tags: ['  Work ', 'A tag far longer than any card shows', 7, '', 'Family', 'Fourth'],
     }),
   ),
   absolute
@@ -3195,6 +3196,10 @@ assert.equal(nycTrip?.isAllDay, true);
 assert.equal(nycTrip?.timeZone, 'America/New_York');
 assert.equal(nycTrip?.placeLabel, 'New York');
 assert.equal(nycTrip?.subtitle, 'For the guys · Birthday');
+assert.equal(
+  tripRecords.find((record) => record.sourceRef === 'trips/absolute')?.subtitle,
+  'Work · A tag far longer than a… · Family',
+);
 assert.equal(
   tripRecords.find((record) => record.sourceRef === 'trips/spring')?.subtitle,
   null,

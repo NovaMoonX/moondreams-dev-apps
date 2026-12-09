@@ -1,4 +1,4 @@
-import { createOptionMatcher } from '@/utils/optionMatchUtils';
+import { createOptionMatcher, toDisplayCase } from '@/utils/optionMatchUtils';
 
 import type { TripSpace } from '@apps/waypoint/types';
 
@@ -8,7 +8,7 @@ export const TRIP_TAG_MAX_LENGTH = 24;
 
 const tagMatcher = createOptionMatcher<string>({ foldPlurals: true, typos: false });
 
-/** The tags with a typed one added, in the spelling already used on another trip ("birthday" keeps "Birthday"); unchanged when it is empty, already there or the trip is full. */
+/** The tags with a typed one added, in the spelling already used on another trip ("birthday" keeps "Birthday") or else in sentence case; unchanged when it is empty, already there or the trip is full. */
 export function addTripTag(
   tags: readonly string[],
   text: string,
@@ -16,7 +16,9 @@ export function addTripTag(
 ): string[] {
   const typed = text.trim().slice(0, TRIP_TAG_MAX_LENGTH).trim();
   if (typed === '' || tags.length >= TRIP_TAG_LIMIT) return [...tags];
-  const known = tagMatcher.match(typed, [...tags, ...usedElsewhere]) ?? typed;
+  const known =
+    tagMatcher.match(typed, [...tags, ...usedElsewhere]) ??
+    toDisplayCase(typed, { keepAcronyms: true, keepMixedCase: true });
   return tags.some((tag) => tag.toLowerCase() === known.toLowerCase())
     ? [...tags]
     : [...tags, known];

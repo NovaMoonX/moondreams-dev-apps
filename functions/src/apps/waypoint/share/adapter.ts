@@ -35,6 +35,7 @@ const DOC_LIMIT = 500;
 const DAYS_OUTSIDE_TRIP = 3;
 const DETAIL_CHARS = 120;
 const NAME_CHARS = 60;
+// The trip's rules and the app's tag field hold the same two caps.
 const TAG_CHARS = 24;
 const TAG_LIMIT = 3;
 const TAGS_SCOPE = 2;

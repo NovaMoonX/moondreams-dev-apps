@@ -6,12 +6,13 @@ import { useToast } from '@moondreamsdev/dreamer-ui/hooks';
 import FormSheet from '@/components/FormSheet';
 import ModalFooterActions from '@/components/ModalFooterActions';
 import { useDiscardGuard } from '@/hooks/useDiscardGuard';
-import { useAppDispatch } from '@/store';
+import { useAppDispatch, useAppSelector } from '@/store';
 import { getErrorMessage } from '@/utils/errorUtils';
 import TripTagsField from '@apps/waypoint/components/TripTagsField';
 import { setTripTags } from '@apps/waypoint/store/actions/tripActions';
+import { selectTrips } from '@apps/waypoint/store/selectors';
 import type { TripSpace } from '@apps/waypoint/types';
-import { addTripTag } from '@apps/waypoint/utils/tripTags';
+import { addTripTag, getOtherTripTags } from '@apps/waypoint/utils/tripTags';
 
 interface TripTagsSheetProps {
   trip: TripSpace;
@@ -31,7 +32,8 @@ function TripTagsSheet({ trip, currentUserId, isOpen, onClose }: TripTagsSheetPr
   const [text, setText] = useState('');
   const [isSaving, setIsSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const next = addTripTag(tags, text, []);
+  const usedElsewhere = getOtherTripTags(useAppSelector(selectTrips), trip.id, []);
+  const next = addTripTag(tags, text, usedElsewhere);
   const isDirty = !isSameList(next, trip.tags);
 
   const requestClose = useDiscardGuard({ isDirty, isBusy: isSaving, onClose });
