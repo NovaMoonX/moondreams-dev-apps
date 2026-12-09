@@ -2614,6 +2614,7 @@ await Promise.all([
       startDate: utc(2026, 9, 30),
       endDate: utc(2026, 10, 3),
       members: { [OWNER]: member(OWNER), [HOUSEMATE]: member(HOUSEMATE) },
+      tags: ['For the guys', 'Birthday'],
     }),
   ),
   nyc
@@ -3193,6 +3194,29 @@ assert.equal(nycTrip?.endAt, utc(2026, 10, 3));
 assert.equal(nycTrip?.isAllDay, true);
 assert.equal(nycTrip?.timeZone, 'America/New_York');
 assert.equal(nycTrip?.placeLabel, 'New York');
+assert.equal(nycTrip?.subtitle, 'For the guys · Birthday');
+assert.equal(
+  tripRecords.find((record) => record.sourceRef === 'trips/spring')?.subtitle,
+  null,
+);
+const beforeTagsCtx = waypointCtx(OWNER);
+const beforeTags = await waypointAdapter.syncPage(
+  {
+    ...beforeTagsCtx,
+    grant: {
+      ...beforeTagsCtx.grant,
+      categories: {
+        ...beforeTagsCtx.grant.categories,
+        trips: { ...beforeTagsCtx.grant.categories.trips, seenScopeVersion: 1 },
+      },
+    },
+  },
+  { category: 'trips', cursor: null, resumeState: null, windowStart: WINDOW_START },
+);
+assert.equal(
+  beforeTags.records.find((record) => record.sourceRef === 'trips/nyc')?.subtitle,
+  null,
+);
 assert.equal(
   tripRecords.find((record) => record.sourceRef === 'trips/spring')?.placeLabel,
   null,

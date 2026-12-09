@@ -978,12 +978,28 @@ service cloud.firestore {
         return changedKeys().hasOnly(['isArchived', 'lastEditedAt']);
       }
 
-      // Starting planning stamps the caller; going back to ideas clears both.
-      function isPlanningStartUpdate() {
+      function isTripTag(tag) {
+        return tag is string && tag.size() >= 1 && tag.size() <= 24;
+      }
+
+      function isTripTagsValid() {
+        let tags = request.resource.data.get('tags', []);
+        return tags is list
+          && tags.size() <= 3
+          && (tags.size() <= 0 || isTripTag(tags[0]))
+          && (tags.size() <= 1 || isTripTag(tags[1]))
+          && (tags.size() <= 2 || isTripTag(tags[2]));
+      }
+
+      // Starting planning stamps the caller and going back to ideas clears both; a tags-only edit leaves the stored starter alone.
+      function isAdminTripUpdate() {
         let startedAt = request.resource.data.get('planningStartedAt', null);
         let startedBy = request.resource.data.get('planningStartedBy', null);
-        return changedKeys().hasOnly(['planningStartedAt', 'planningStartedBy', 'lastEditedAt'])
-          && ((startedAt is int && startedBy == request.auth.uid) || (startedAt == null && startedBy == null));
+        return changedKeys().hasOnly(['tags', 'planningStartedAt', 'planningStartedBy', 'lastEditedAt'])
+          && isTripTagsValid()
+          && (!changedKeys().hasAny(['planningStartedAt', 'planningStartedBy'])
+            || (startedAt is int && startedBy == request.auth.uid)
+            || (startedAt == null && startedBy == null));
       }
 
       function isMembershipApprovalValid() {
@@ -1067,13 +1083,14 @@ service cloud.firestore {
         && request.resource.data.members.keys().hasOnly([request.auth.uid])
         && isMemberEntryValid(request.resource.data.members[request.auth.uid], request.auth.uid)
         && request.resource.data.members[request.auth.uid].role == 'ADMIN'
-        && isTentativeFlagValid();
+        && isTentativeFlagValid()
+        && isTripTagsValid();
       allow update: if (isTripMember() && (
         isStayCriteriaUpdate()
           || (isTripEditorOrAdmin() && isContentUpdate())
           || isAlbumUpdate()
           || (isTripAdmin() && isArchiveUpdate())
-          || (isTripAdmin() && isPlanningStartUpdate())
+          || (isTripAdmin() && isAdminTripUpdate())
           || isMembershipApprovalValid()
           || isMembershipManagementValid()
       ))

@@ -35,6 +35,9 @@ const DOC_LIMIT = 500;
 const DAYS_OUTSIDE_TRIP = 3;
 const DETAIL_CHARS = 120;
 const NAME_CHARS = 60;
+const TAG_CHARS = 24;
+const TAG_LIMIT = 3;
+const TAGS_SCOPE = 2;
 const LISTED_NAMES = 3;
 const TIME_PATTERN = /^([01]\d|2[0-3]):[0-5]\d$/;
 
@@ -97,6 +100,7 @@ interface Trip {
   city: string | null;
   currency: string | null;
   updatedAt: number | null;
+  tags: string[];
 }
 
 interface Moment {
@@ -115,6 +119,7 @@ const TRIP_FIELDS = [
   'defaultCurrency',
   'isArchived',
   'lastEditedAt',
+  'tags',
 ];
 
 const TRAVELER_TRIP_LIMIT = 3;
@@ -232,6 +237,10 @@ async function readTrips(
         city: readText(doc.get('city.name')),
         currency: readText(doc.get('defaultCurrency')),
         updatedAt: readNumber(doc.get('lastEditedAt')),
+        tags: readIds(doc.get('tags'))
+          .map((tag) => clip(tag.trim(), TAG_CHARS))
+          .filter((tag) => tag !== '')
+          .slice(0, TAG_LIMIT),
       },
     ];
   });
@@ -665,10 +674,12 @@ async function readRentals(trip: Trip) {
   return { items, isFull };
 }
 
+/** Tags arrived in the category's second scope, so a grant whose person hasn't seen that read yet gets none. */
 const syncTrips = async (
   firestore: Firestore,
   uid: string,
   windowStart: number,
+  hasSeenTags: boolean,
 ): Promise<CategoryRead> => {
   const { trips, isFull } = await readTrips(firestore, uid, windowStart);
   return {
@@ -677,6 +688,7 @@ const syncTrips = async (
         sourceRef: `trips/${trip.id}`,
         kind: 'trip',
         title: trip.title,
+        subtitle: hasSeenTags && trip.tags.length > 0 ? trip.tags.join(' · ') : null,
         startAt: trip.startDate,
         endAt: trip.endDate,
         isAllDay: true,
@@ -1364,11 +1376,17 @@ const defaultDeps: WaypointAdapterDeps = {
 export function createWaypointAdapter(
   deps: WaypointAdapterDeps = defaultDeps,
 ): SourceAdapter {
-  const readCategory = (uid: string, req: SyncPageRequest) => {
+  const readCategory = (ctx: SourceCtx, req: SyncPageRequest) => {
     const firestore = deps.firestore();
+    const { uid } = ctx;
     switch (req.category) {
       case 'trips':
-        return syncTrips(firestore, uid, req.windowStart);
+        return syncTrips(
+          firestore,
+          uid,
+          req.windowStart,
+          (ctx.grant.categories.trips?.seenScopeVersion ?? 1) >= TAGS_SCOPE,
+        );
       case 'itinerary':
         return syncItinerary(firestore, uid, req.windowStart);
       case 'myTasks':
@@ -1394,7 +1412,7 @@ export function createWaypointAdapter(
     status: async (ctx: SourceCtx) =>
       (await deps.canOpen(ctx.uid)) ? 'ok' : 'noAccess',
     syncPage: async (ctx, req): Promise<SyncPageResult> => ({
-      ...(await readCategory(ctx.uid, req)),
+      ...(await readCategory(ctx, req)),
       deletedRefs: [],
       cursor: null,
       isDone: true,

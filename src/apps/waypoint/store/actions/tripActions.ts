@@ -28,6 +28,7 @@ import type {
 import { buildPlaceholderEvent } from '@apps/waypoint/utils/placeholders';
 import { isTripAdmin } from '@apps/waypoint/utils/roleGuards';
 import { isRelativeTrip } from '@apps/waypoint/utils/tripTime';
+import { addTripTag } from '@apps/waypoint/utils/tripTags';
 import {
   createTripSpace,
   TRIP_COLLECTION_PATH,
@@ -54,6 +55,7 @@ interface CreateTripInput {
   city: TripCity | null;
   areDatesTentative?: boolean;
   sharedAlbumUrl?: string | null;
+  tags?: string[];
 }
 
 export interface EditTripValues {
@@ -96,7 +98,7 @@ export const createTrip = createAsyncThunk<
 >(
   'waypoint/trips/create',
   async (
-    { uid, title, startDate, endDate, timezone, city, areDatesTentative, sharedAlbumUrl },
+    { uid, title, startDate, endDate, timezone, city, areDatesTentative, sharedAlbumUrl, tags },
     { dispatch, rejectWithValue },
   ) => {
     const trimmedTitle = title.trim();
@@ -128,6 +130,7 @@ export const createTrip = createAsyncThunk<
       city,
       areDatesTentative,
       sharedAlbumUrl: albumUrl,
+      tags: cleanTripTags(tags ?? []),
       createdBy: uid,
       createdAt: Date.now(),
       inviteCode,
@@ -436,6 +439,30 @@ export const setDatesTentative = createAsyncThunk<
     }
   },
 );
+
+const cleanTripTags = (tags: readonly string[]) =>
+  tags.reduce<string[]>((kept, tag) => addTripTag(kept, tag, []), []);
+
+/** Admins only: the trip's tags, cleaned the way the field cleans them. */
+export const setTripTags = createAsyncThunk<
+  TripSpace,
+  { uid: string; trip: TripSpace; tags: string[] },
+  { rejectValue: string }
+>('waypoint/trips/setTags', async ({ uid, trip, tags }, { dispatch, rejectWithValue }) => {
+  if (trip.members[uid]?.role !== 'ADMIN') {
+    return rejectWithValue('Only an Admin can change the tags.');
+  }
+  const kept = cleanTripTags(tags);
+  const lastEditedAt = Date.now();
+  try {
+    await updateDoc(doc(db, ...TRIP_COLLECTION_PATH, trip.id), { tags: kept, lastEditedAt });
+  } catch (error) {
+    return rejectWithValue(getErrorMessage(error, "We couldn't save the tags."));
+  }
+  const updatedTrip: TripSpace = { ...trip, tags: kept, lastEditedAt };
+  dispatch(upsertTrip(updatedTrip));
+  return updatedTrip;
+});
 
 /** One thing the screen staged: an idea on a day, or two food ideas pencilled in as options for one meal. */
 export type StagedPlacement =

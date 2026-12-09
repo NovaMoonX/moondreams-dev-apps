@@ -6,6 +6,7 @@ import {
   Images,
   MapPin,
   Pencil,
+  Tag,
   Utensils,
 } from 'lucide-react';
 
@@ -15,9 +16,11 @@ import SettingsRow from '@/components/SettingsRow';
 import Subview from '@/components/Subview';
 import { formatDateShortUTC } from '@/utils/formatUtils';
 import AlbumSheet from '@apps/waypoint/components/AlbumSheet';
+import TripTagsSheet from '@apps/waypoint/components/TripTagsSheet';
 import { MEAL_TYPE_LABELS, WATCHABLE_MEALS } from '@apps/waypoint/constants';
 import type { TripSpace } from '@apps/waypoint/types';
 import { getWatchedMeals } from '@apps/waypoint/utils/missingMeals';
+import { isTripAdmin } from '@apps/waypoint/utils/roleGuards';
 
 export type TripSettingsField = 'title' | 'dates' | 'city' | 'meals' | 'cover';
 
@@ -57,6 +60,8 @@ function TripSettings({
   onClose,
 }: TripSettingsProps) {
   const [isAlbumOpen, setIsAlbumOpen] = useState(false);
+  const [isTagsOpen, setIsTagsOpen] = useState(false);
+  const isAdmin = isTripAdmin(trip, currentUserId);
   const coverIcon = trip.coverImageUrl ? (
     <FallbackImage
       src={trip.coverImageUrl}
@@ -97,6 +102,15 @@ function TripSettings({
             onClick={() => onEdit('city')}
             hasChevron
           />
+          {isAdmin && (
+            <SettingsRow
+              icon={<Tag className='size-5' />}
+              title='Tags'
+              description={trip.tags.length > 0 ? trip.tags.join(', ') : 'None yet'}
+              onClick={() => setIsTagsOpen(true)}
+              hasChevron
+            />
+          )}
           <SettingsRow
             icon={coverIcon}
             title='Cover photo'
@@ -130,6 +144,15 @@ function TripSettings({
         isOpen={isAlbumOpen}
         onClose={() => setIsAlbumOpen(false)}
       />
+      {isAdmin && (
+        <TripTagsSheet
+          key={isTagsOpen ? 'open' : 'closed'}
+          trip={trip}
+          currentUserId={currentUserId}
+          isOpen={isTagsOpen}
+          onClose={() => setIsTagsOpen(false)}
+        />
+      )}
     </Subview>
   );
 }
