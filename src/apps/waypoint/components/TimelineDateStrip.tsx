@@ -59,7 +59,7 @@ function TimelineDateStrip({ tabs, selectedTab, onSelectTab, switches, trailing 
       key={tab.value}
       isThin
       isSelected={tab.value === selectedTab}
-      ariaLabel={`${tab.fullLabel}${tab.todoTone === 'warning' ? ', to-do due soon' : tab.todoTone === 'open' ? ', to-do due' : ''}`}
+      ariaLabel={`${tab.label === tab.fullLabel ? tab.label : `${tab.label}, ${tab.fullLabel}`}${tab.todoTone === 'warning' ? ', to-do due soon' : tab.todoTone === 'open' ? ', to-do due' : ''}`}
       onClick={() => onSelectTab(tab.value)}
     >
       {tab.label}

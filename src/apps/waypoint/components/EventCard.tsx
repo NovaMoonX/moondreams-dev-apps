@@ -440,7 +440,7 @@ export function EventCard({
                 weatherPlace={weatherPlace}
                 canEdit={canChangeThis}
                 onSaveNotes={onSaveNotes}
-                trailing={isSmallScreen ? null : stopPill}
+                trailing={opensDetails ? null : stopPill}
                 hasTodoBadge={!isEasierPlanning}
               />
               {hasOtherOptions && optionCount > 0 && (
@@ -495,7 +495,7 @@ export function EventCard({
                   </>
                 )}
                 {onShift && isDesktop && !isSelecting && (
-                  <span {...keepPressInside}>
+                  <span {...(isEasierPlanning ? keepPressInside : {})}>
                     <DragTimeHandle event={event} onShift={(minutes) => onShift(event, minutes)} />
                   </span>
                 )}
