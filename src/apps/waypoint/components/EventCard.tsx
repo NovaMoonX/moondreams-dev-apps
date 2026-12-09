@@ -404,6 +404,8 @@ export function EventCard({
           'border-border bg-card relative overflow-hidden rounded-lg border',
           imageUrl && 'md:flex',
           (opensDetails || isSelecting) && 'cursor-pointer',
+          isEasierPlanning &&
+            'focus-visible:outline-primary focus-visible:outline-2 focus-visible:-outline-offset-2 [@media(hover:hover)]:hover:bg-muted/40',
           isPicked && isSelecting && 'border-primary',
           event.isArchived && 'opacity-60',
         )}
