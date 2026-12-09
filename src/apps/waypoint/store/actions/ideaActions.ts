@@ -7,10 +7,14 @@ import {
   doc,
   setDoc,
   updateDoc,
+  writeBatch,
 } from 'firebase/firestore';
 
 import { db } from '@/lib/firebase/config';
+import type { RootState } from '@/store';
+import { generateUuid } from '@/utils';
 import { isValidHttpUrl } from '@/utils/urlUtils';
+import { DEFAULT_REMINDER_MINUTES_BEFORE, EVENT_LINK_KINDS_BY_TYPE } from '@apps/waypoint/constants';
 import { runHeldTransaction } from '@apps/waypoint/store/actions/heldTransaction';
 import {
   validateEventTime,
@@ -19,10 +23,13 @@ import {
 import type {
   IdeaDetails,
   IdeaType,
+  MealType,
+  TimeBlock,
   TimelineEvent,
   TripIdea,
   TripSpace,
 } from '@apps/waypoint/types';
+import { isIdeaOnItinerary, selectLiveItineraryIds } from '@apps/waypoint/store/selectors';
 import {
   cancelEventReminder,
   scheduleEventReminder,
@@ -299,3 +306,143 @@ export const convertIdeaToEvent = createAsyncThunk<
     return createdEvent;
   },
 );
+
+const MEAL_FOR_PART: Record<TimeBlock, MealType> = {
+  MORNING: 'BREAKFAST',
+  AFTERNOON: 'LUNCH',
+  EVENING: 'DINNER',
+};
+
+const buildIdeaEvent = (idea: TripIdea, dayIndex: number): EventFields => {
+  const partOfDay = idea.ideaDetails?.suggestedTimeBlocks[0] ?? null;
+  const details = idea.ideaDetails;
+  const eventType = idea.ideaType === 'RESTAURANT' ? 'DINING' : 'ACTIVITY';
+  const linkUrl = idea.linkUrl?.trim() || null;
+  return {
+    isPlaceholder: false,
+    placeholderArea: null,
+    markEmoji: null,
+    showPhotoOnRoute: null,
+    eventType,
+    customTypeLabel: null,
+    dayIndex,
+    endDayIndex: dayIndex,
+    title: idea.title.trim(),
+    startAt: null,
+    endAt: null,
+    startTime: null,
+    endTime: null,
+    partOfDay,
+    timezone: null,
+    endTimezone: null,
+    locationName: null,
+    address: null,
+    latitude: null,
+    longitude: null,
+    eventDetails:
+      eventType === 'DINING'
+        ? {
+            mealType: partOfDay === null ? 'SNACK' : MEAL_FOR_PART[partOfDay],
+            cuisines: details && 'cuisines' in details ? details.cuisines : [],
+          }
+        : { settings: details && 'settings' in details ? details.settings : [] },
+    notes: idea.notes?.trim() || null,
+    attendeeTargetType: 'EVERYONE_INCLUDING_FUTURE',
+    assignedMemberIds: [],
+    venueOpenTime: null,
+    venueCloseTime: null,
+    arriveByTime: null,
+    arriveByNote: null,
+    changeHistory: [],
+    place: null,
+    linkUrl,
+    linkPreview: null,
+    linkKind: linkUrl ? (EVENT_LINK_KINDS_BY_TYPE[eventType][0] ?? null) : null,
+    groupLabel: null,
+    stackLabel: null,
+    outingId: null,
+    outingOrder: null,
+    reminderMinutesBefore: DEFAULT_REMINDER_MINUTES_BEFORE,
+    reminderEnabled: true,
+    reminderId: null,
+    isArchived: false,
+    archivedBy: null,
+    archivedAt: null,
+    seenBy: {},
+    historyBatchId: null,
+    historyBatchKind: null,
+    historyRelatedId: null,
+  };
+};
+
+interface AddIdeasToPlanInput {
+  uid: string;
+  trip: TripSpace;
+  picks: { idea: TripIdea; dayIndex: number }[];
+}
+
+export interface AddIdeasToPlanResult {
+  batchId: string;
+  events: TimelineEvent[];
+  /** Titles of picks that were already on the plan or gone by the time of the tap. */
+  skipped: string[];
+}
+
+/** Turns several undecided ideas into untimed events in one batch, one History row and one Undo. */
+export const addIdeasToPlan = createAsyncThunk<
+  AddIdeasToPlanResult,
+  AddIdeasToPlanInput,
+  { rejectValue: string }
+>('waypoint/ideas/addToPlan', async ({ uid, trip, picks }, { getState, rejectWithValue }) => {
+  if (!canCreateItem(trip, uid)) {
+    return rejectWithValue('You do not have permission to add timeline events.');
+  }
+  const state = getState() as RootState;
+  const liveIds = selectLiveItineraryIds(state, trip.id);
+  const current = state.waypoint.ideas.tripId === trip.id ? state.waypoint.ideas.items : [];
+  const latestPicks = picks.map(({ idea, dayIndex }) => ({
+    title: idea.title,
+    dayIndex,
+    latest: current.find((candidate) => candidate.id === idea.id) ?? null,
+  }));
+  const isAdded = (latest: TripIdea | null): latest is TripIdea =>
+    latest !== null && !isIdeaOnItinerary(latest, liveIds);
+  const toAdd = latestPicks.flatMap(({ latest, dayIndex }) => (isAdded(latest) ? [{ latest, dayIndex }] : []));
+  const skipped = latestPicks.filter(({ latest }) => !isAdded(latest)).map(({ title }) => title);
+  const batchId = generateUuid();
+  const now = Date.now();
+  const built = toAdd.map(({ latest, dayIndex }) => {
+    const fields = buildIdeaEvent(latest, dayIndex);
+    const timeError = validateEventTime(trip, fields);
+    return { latest, fields, timeError };
+  });
+  const failed = built.find(({ timeError }) => timeError !== null);
+  if (failed) {
+    return rejectWithValue(failed.timeError ?? 'Choose a valid event date and time.');
+  }
+
+  const batch = writeBatch(db);
+  const events = built.map(({ latest, fields }): TimelineEvent => {
+    const eventRef = doc(collection(db, 'apps', 'waypoint', 'trips', trip.id, 'events'));
+    const createdEvent: TimelineEvent = {
+      ...fields,
+      id: eventRef.id,
+      tripId: trip.id,
+      lastJoin: null,
+      keepVotes: {},
+      seenBy: { [uid]: now },
+      historyBatchId: batchId,
+      historyBatchKind: 'IDEAS_TO_PLAN',
+      createdBy: uid,
+      createdAt: now,
+      lastEditedAt: now,
+    };
+    batch.set(eventRef, createdEvent);
+    batch.update(doc(db, 'apps', 'waypoint', 'trips', trip.id, 'ideas', latest.id), {
+      convertedToEntityId: eventRef.id,
+    });
+    return createdEvent;
+  });
+  if (events.length > 0) await batch.commit();
+  return { batchId, events, skipped };
+});

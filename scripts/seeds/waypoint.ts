@@ -17,6 +17,8 @@ const EVENING_TRIP_ID = 'seed-waypoint-trip-evening';
 const EVENING_INVITE_CODE = 'WINDDOWN';
 const EMPTY_TRIP_ID = 'seed-waypoint-trip-empty';
 const EMPTY_INVITE_CODE = 'FRESHSTART';
+const IDEAS_TRIP_ID = 'seed-waypoint-trip-ideas';
+const IDEAS_INVITE_CODE = 'DESERTIDEAS';
 const DAY_MS = 86_400_000;
 const HOUR_MS = 3_600_000;
 const TRIP_TIMEZONE = 'America/Los_Angeles';
@@ -2474,6 +2476,137 @@ export async function seedWaypoint(context: SeedContext): Promise<SeedResult> {
     .collection('inviteCodes')
     .doc(EMPTY_INVITE_CODE)
     .set({ tripId: EMPTY_TRIP_ID, title: emptyTripTitle });
+
+  // A trip still in its ideas phase: no events, and ideas from the group that Alex has mostly not voted on yet.
+  const ideasTripTitle = 'Phoenix weekend';
+  const ideasAnchor = new Date(context.now + 40 * DAY_MS);
+  const ideasTripStart = Date.UTC(
+    ideasAnchor.getUTCFullYear(),
+    ideasAnchor.getUTCMonth(),
+    ideasAnchor.getUTCDate(),
+  );
+
+  await context.firestore
+    .collection('apps')
+    .doc('waypoint')
+    .collection('trips')
+    .doc(IDEAS_TRIP_ID)
+    .set({
+      id: IDEAS_TRIP_ID,
+      title: ideasTripTitle,
+      coverImageUrl: null,
+      startDate: ideasTripStart,
+      endDate: ideasTripStart + 2 * DAY_MS,
+      timeModel: 'RELATIVE',
+      timezone: 'America/Phoenix',
+      defaultCurrency: null,
+      isArchived: false,
+      members: {
+        [alex.uid]: { uid: alex.uid, role: 'ADMIN', joinedAt },
+        [jamie.uid]: { uid: jamie.uid, role: 'EDITOR', joinedAt },
+        [taylor.uid]: { uid: taylor.uid, role: 'VIEWER', joinedAt },
+      },
+      inviteCode: IDEAS_INVITE_CODE,
+      sharedAlbumUrl: null,
+      sharedAlbumSetByUid: null,
+      sharedAlbumSetAt: null,
+      city: null,
+      noExpenseKeys: [],
+      checklistLabels: [],
+      watchedMeals: null,
+      areDatesTentative: false,
+      dateShiftStatus: null,
+      createdBy: alex.uid,
+      createdAt: joinedAt,
+      lastEditedAt: context.now,
+    });
+
+  await context.firestore
+    .collection('apps')
+    .doc('waypoint')
+    .collection('inviteCodes')
+    .doc(IDEAS_INVITE_CODE)
+    .set({ tripId: IDEAS_TRIP_ID, title: ideasTripTitle });
+
+  await Promise.all([
+    seedIdea(IDEAS_TRIP_ID, 'ideas-tacos', {
+      ideaType: 'RESTAURANT',
+      title: 'Tacos Chiwas',
+      linkUrl: null,
+      notes: null,
+      ideaDetails: { cuisines: ['Mexican'], suggestedDays: [], suggestedTimeBlocks: ['EVENING'] },
+      addedByUid: jamie.uid,
+      voterUids: [jamie.uid, taylor.uid],
+      convertedToEntityId: null,
+      createdAt: context.now - 3 * DAY_MS,
+    }),
+    seedIdea(IDEAS_TRIP_ID, 'ideas-pizzeria', {
+      ideaType: 'RESTAURANT',
+      title: 'Pizzeria Bianco',
+      linkUrl: null,
+      notes: null,
+      ideaDetails: { cuisines: ['Pizza'], suggestedDays: [], suggestedTimeBlocks: [] },
+      addedByUid: taylor.uid,
+      voterUids: [taylor.uid, alex.uid],
+      convertedToEntityId: null,
+      createdAt: context.now - 2 * DAY_MS,
+    }),
+    seedIdea(IDEAS_TRIP_ID, 'ideas-barrio', {
+      ideaType: 'RESTAURANT',
+      title: 'Barrio Café',
+      linkUrl: null,
+      notes: null,
+      ideaDetails: { cuisines: ['Mexican'], suggestedDays: [], suggestedTimeBlocks: ['AFTERNOON'] },
+      addedByUid: alex.uid,
+      voterUids: [alex.uid],
+      convertedToEntityId: null,
+      createdAt: context.now - DAY_MS,
+    }),
+    seedIdea(IDEAS_TRIP_ID, 'ideas-cubs', {
+      ideaType: 'ACTIVITY',
+      title: 'Cubs spring training',
+      linkUrl: null,
+      notes: null,
+      ideaDetails: { settings: ['OUTDOOR'], suggestedDays: [1], suggestedTimeBlocks: ['AFTERNOON'] },
+      addedByUid: jamie.uid,
+      voterUids: [jamie.uid],
+      convertedToEntityId: null,
+      createdAt: context.now - 6 * HOUR_MS,
+    }),
+    seedIdea(IDEAS_TRIP_ID, 'ideas-hole-in-the-rock', {
+      ideaType: 'ACTIVITY',
+      title: 'Hole in the Rock',
+      linkUrl: null,
+      notes: null,
+      ideaDetails: { settings: ['OUTDOOR'], suggestedDays: [], suggestedTimeBlocks: [] },
+      addedByUid: taylor.uid,
+      voterUids: [taylor.uid],
+      convertedToEntityId: null,
+      createdAt: context.now - 2 * DAY_MS,
+    }),
+    seedIdea(IDEAS_TRIP_ID, 'ideas-botanical', {
+      ideaType: 'ACTIVITY',
+      title: 'Desert Botanical Garden',
+      linkUrl: null,
+      notes: null,
+      ideaDetails: { settings: ['OUTDOOR'], suggestedDays: [], suggestedTimeBlocks: [] },
+      addedByUid: taylor.uid,
+      voterUids: [taylor.uid, alex.uid],
+      convertedToEntityId: null,
+      createdAt: context.now - 3 * DAY_MS,
+    }),
+    seedIdea(IDEAS_TRIP_ID, 'ideas-camelback', {
+      ideaType: 'ACTIVITY',
+      title: 'Camelback hike',
+      linkUrl: null,
+      notes: null,
+      ideaDetails: { settings: ['OUTDOOR'], suggestedDays: [], suggestedTimeBlocks: ['MORNING'] },
+      addedByUid: alex.uid,
+      voterUids: [alex.uid],
+      convertedToEntityId: null,
+      createdAt: context.now - 4 * DAY_MS,
+    }),
+  ]);
 
   // Every event today has already ended and the next one is tomorrow, so the Overview
   // shows its "done for today" state whatever time the seed runs.

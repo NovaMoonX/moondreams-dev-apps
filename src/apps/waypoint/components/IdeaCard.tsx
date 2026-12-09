@@ -1,8 +1,11 @@
 import { Badge } from '@moondreamsdev/dreamer-ui/components';
 import { join } from '@moondreamsdev/dreamer-ui/utils';
 import { CalendarDays } from 'lucide-react';
+import type { MouseEvent } from 'react';
 
+import { useLongPress } from '@/hooks/useLongPress';
 import { useUserInfo } from '@/hooks/useUserInfo';
+import SelectCheck from '@apps/waypoint/components/SelectCheck';
 import IdeaDetailsOverlay, { type IdeaAnchor, type IdeaOpenProps } from '@apps/waypoint/components/IdeaDetailsOverlay';
 import IdeaVoteButton from '@apps/waypoint/components/IdeaVoteButton';
 import {
@@ -18,21 +21,59 @@ interface IdeaCardProps {
   trip: TripSpace;
   idea: TripIdea;
   currentUserId: string;
+  /** Where the idea landed once it is on the plan ("On the plan · Fri 7:30 PM"). */
+  planLine?: string | null;
+  /** Present on an idea that can be picked with others; a press and hold starts the picking. */
+  selection?: { isActive: boolean; isSelected: boolean; onToggle: () => void; onHold: () => void };
 }
 
-function IdeaCard({ trip, idea, currentUserId }: IdeaCardProps) {
+function IdeaCard({ trip, idea, currentUserId, planLine = null, selection }: IdeaCardProps) {
+  const press = useLongPress(() => selection?.onHold());
   const adderInfo = useUserInfo(idea.addedByUid);
   const adderName = adderInfo?.displayName || 'Someone';
   const timing = getIdeaTimingSummary(trip, idea);
   const tags = getIdeaTags(idea);
 
+  const isSelecting = selection?.isActive === true;
+  const isPicked = selection?.isSelected === true;
+
+  const getTriggerProps = (openProps: IdeaOpenProps): IdeaOpenProps =>
+    selection === undefined
+      ? openProps
+      : {
+          ...openProps,
+          'aria-label': isSelecting ? `${isPicked ? 'Deselect' : 'Select'} ${idea.title}` : openProps['aria-label'],
+          onKeyDown: (keyEvent) => {
+            if (!isSelecting) return openProps.onKeyDown(keyEvent);
+            if (keyEvent.target !== keyEvent.currentTarget || (keyEvent.key !== 'Enter' && keyEvent.key !== ' ')) return;
+            keyEvent.preventDefault();
+            selection.onToggle();
+          },
+        };
+
+  const handleClick = (openProps: IdeaOpenProps, clickEvent: MouseEvent<HTMLElement>) => {
+    if (selection === undefined) return openProps.onClick();
+    press.onClick(clickEvent);
+    if (clickEvent.defaultPrevented) return;
+    if (!isSelecting) return openProps.onClick();
+    const control = clickEvent.target instanceof Element ? clickEvent.target.closest('button, a, input, textarea') : null;
+    if (control === null || control === clickEvent.currentTarget) selection.onToggle();
+  };
+
   const renderCard = (openProps: IdeaOpenProps, anchor: IdeaAnchor) => (
     <div
-      {...openProps}
-      className='border-border bg-card cursor-pointer space-y-2 rounded-xl border p-3'
+      {...getTriggerProps(openProps)}
+      {...(selection === undefined ? {} : press)}
+      onClick={(clickEvent) => handleClick(openProps, clickEvent)}
+      aria-pressed={isSelecting ? isPicked : undefined}
+      className={join(
+        'border-border bg-card cursor-pointer space-y-2 rounded-xl border p-3',
+        isSelecting && isPicked && 'border-primary',
+      )}
     >
       <div className='flex items-start justify-between gap-3'>
         <div className='flex min-w-0 items-start gap-2.5'>
+          {isSelecting && <SelectCheck isSelected={isPicked} />}
           <span
             className={join(
               'flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-sm',
@@ -52,6 +93,7 @@ function IdeaCard({ trip, idea, currentUserId }: IdeaCardProps) {
               </p>
             )}
             <p className='text-muted-foreground text-xs'>Suggested by {adderName}</p>
+            {planLine && <p className='text-muted-foreground mt-0.5 text-xs font-medium'>{planLine}</p>}
           </div>,
           )}
         </div>
