@@ -15,7 +15,10 @@ import { PlaceDetailsDrawer } from '@apps/waypoint/components/PlaceDetailsDrawer
 import PrintPlanPages from '@apps/waypoint/components/PrintPlanPages';
 import { RentalDetailLines } from '@apps/waypoint/components/RentalCard';
 import { StayDetailLines } from '@apps/waypoint/components/StayCard';
-import { selectRentals, selectStays } from '@apps/waypoint/store/selectors';
+import {
+  selectSortedRentals,
+  selectSortedStays,
+} from '@apps/waypoint/store/selectors';
 import type {
   Rental,
   Stay,
@@ -60,8 +63,8 @@ function PrintPlanScreen({
   currentUserId,
   onClose,
 }: PrintPlanScreenProps) {
-  const allStays = useAppSelector(selectStays);
-  const allRentals = useAppSelector(selectRentals);
+  const allStays = useAppSelector(selectSortedStays);
+  const allRentals = useAppSelector(selectSortedRentals);
   const stayTripId = useAppSelector((state) => state.waypoint.stays.tripId);
   const rentalTripId = useAppSelector((state) => state.waypoint.rentals.tripId);
   const stays = useMemo(
@@ -144,11 +147,10 @@ function PrintPlanScreen({
             />
             <label className='border-border flex min-h-16 cursor-pointer items-center gap-3 rounded-2xl border px-4 py-3'>
               <span className='min-w-0 flex-1'>
-                <span className='block font-medium'>
-                  Include confirmation codes
-                </span>
+                <span className='block font-medium'>Include booking codes</span>
                 <span className='text-muted-foreground block text-sm'>
-                  Only for your own copy
+                  Confirmation numbers for flights, stays and cars. Leave off
+                  for a copy you’ll share.
                 </span>
               </span>
               <AppToggle
@@ -156,6 +158,9 @@ function PrintPlanScreen({
                 onCheckedChange={setIncludeCodes}
               />
             </label>
+            <p className='text-muted-foreground text-sm'>
+              Tap anything below to see its details.
+            </p>
           </div>
           <PrintPlanPages plan={plan} onOpen={setOpenRef} />
         </div>

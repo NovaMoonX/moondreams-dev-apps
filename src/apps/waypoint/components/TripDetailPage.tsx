@@ -70,9 +70,7 @@ import EditTripCityModal from '@apps/waypoint/components/EditTripCityModal';
 import EditTripTitleModal from '@apps/waypoint/components/EditTripTitleModal';
 import TripSettings from '@apps/waypoint/components/TripSettings';
 import ExpensesSection from '@apps/waypoint/components/ExpensesSection';
-import IdeaFormModal, {
-  type IdeaFormFields,
-} from '@apps/waypoint/components/IdeaFormModal';
+import IdeaFormModal, { type IdeaFormFields } from '@apps/waypoint/components/IdeaFormModal';
 import IdeasOverview from '@apps/waypoint/components/IdeasOverview';
 import IdeasSection from '@apps/waypoint/components/IdeasSection';
 import HistoryScreen from '@apps/waypoint/components/HistoryScreen';
@@ -118,32 +116,11 @@ import {
   setDatesTentative,
   type EditTripValues,
 } from '@apps/waypoint/store/actions/tripActions';
-import {
-  getTripStatus,
-  selectIsTripDataLoaded,
-  selectSortedIdeas,
-  selectSortedRentals,
-  selectSortedStays,
-} from '@apps/waypoint/store/selectors';
-import type {
-  ChecklistPick,
-  IdeaType,
-  MealType,
-  TimelineEvent,
-  TripCity,
-  TripSpace,
-} from '@apps/waypoint/types';
-import {
-  canAddIdea,
-  hasTripRole,
-  hasTripStarted,
-  isTripAdmin,
-} from '@apps/waypoint/utils/roleGuards';
+import { getTripStatus, selectIsTripDataLoaded, selectSortedIdeas, selectSortedRentals, selectSortedStays } from '@apps/waypoint/store/selectors';
+import type { ChecklistPick, IdeaType, MealType, TimelineEvent, TripCity, TripSpace } from '@apps/waypoint/types';
+import { canAddIdea, hasTripRole, hasTripStarted, isTripAdmin } from '@apps/waypoint/utils/roleGuards';
 import { useWaypointOwnEmoji } from '@apps/waypoint/hooks/useWaypointOwnEmoji';
-import {
-  buildTimelineMarkdown,
-  buildTripMarkdown,
-} from '@apps/waypoint/utils/itineraryMarkdown';
+import { buildTimelineMarkdown, buildTripMarkdown } from '@apps/waypoint/utils/itineraryMarkdown';
 import { isRelativeTrip, toTripDayTime } from '@apps/waypoint/utils/tripTime';
 
 const { option, custom } = DropdownMenuFactories;
@@ -164,12 +141,7 @@ const DAY_SCROLL_OFFSET_PX = 96;
 
 const DAY_MS = 86_400_000;
 
-function TripDetailPage({
-  trip,
-  events,
-  currentUserId,
-  onBack,
-}: TripDetailPageProps) {
+function TripDetailPage({ trip, events, currentUserId, onBack }: TripDetailPageProps) {
   const now = useNow();
   const dispatch = useAppDispatch();
   const { addToast } = useToast();
@@ -190,8 +162,7 @@ function TripDetailPage({
   const [selectedTab, setSelectedTab] = useState<string | null>(() =>
     isValidSectionTab(tabParam) ? tabParam : null,
   );
-  const sectionTab =
-    selectedTab ?? (isActive || isSmallScreen ? '' : 'overview');
+  const sectionTab = selectedTab ?? (isActive || isSmallScreen ? '' : 'overview');
 
   const hasAppNav = isSmallScreen;
 
@@ -201,12 +172,10 @@ function TripDetailPage({
   const overdueCount = useAppSelector((state) =>
     isEasierPlanning
       ? countOverdue(
-          selectOpenDueBeforeEvent(state, currentUserId, trip.id, now).map(
-            (row) => ({
-              dayIndex: row.eventDue.event.dayIndex,
-              dueAt: row.eventDue.dueAt,
-            }),
-          ),
+          selectOpenDueBeforeEvent(state, currentUserId, trip.id, now).map((row) => ({
+            dayIndex: row.eventDue.event.dayIndex,
+            dueAt: row.eventDue.dueAt,
+          })),
           now,
         )
       : 0,
@@ -227,12 +196,8 @@ function TripDetailPage({
   const [pendingTab, setPendingTab] = useState<string | null>(null);
   const navTab = isTabPending && pendingTab !== null ? pendingTab : sectionTab;
 
-  const [checklistCategory, setChecklistCategory] =
-    useState<ChecklistPick>('MINE');
-  const [sentToDo, setSentToDo] = useState<{
-    itemId: string;
-    at: number;
-  } | null>(() => {
+  const [checklistCategory, setChecklistCategory] = useState<ChecklistPick>('MINE');
+  const [sentToDo, setSentToDo] = useState<{ itemId: string; at: number } | null>(() => {
     const itemId = searchParams.get('todo');
     return itemId && tabParam === 'checklist' ? { itemId, at: 0 } : null;
   });
@@ -257,10 +222,7 @@ function TripDetailPage({
     } else if (value !== '') {
       // Without the phone's separate screens, a tab opened from an overview card is far below it.
       window.requestAnimationFrame(() =>
-        tabsAnchorRef.current?.scrollIntoView({
-          behavior: 'smooth',
-          block: 'start',
-        }),
+        tabsAnchorRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }),
       );
     }
     const nextSearchParams = new URLSearchParams(searchParams);
@@ -273,34 +235,21 @@ function TripDetailPage({
   };
   const [dayTab, setDayTab] = useState('all');
   const [isShortcutsOpen, setIsShortcutsOpen] = useState(false);
-  const [isUsingShortcuts, setIsUsingShortcuts] = useLocalStoragePreference(
-    'waypoint:keyboardShortcuts',
-    true,
-  );
+  const [isUsingShortcuts, setIsUsingShortcuts] = useLocalStoragePreference('waypoint:keyboardShortcuts', true);
 
   const jumpToDay = (direction: 1 | -1) => {
     if (sectionTab !== 'overview') return;
-    const tops = Array.from(
-      document.querySelectorAll(DAY_SECTION_SELECTOR),
-    ).map(
+    const tops = Array.from(document.querySelectorAll(DAY_SECTION_SELECTOR)).map(
       (section) => section.getBoundingClientRect().top - DAY_SCROLL_OFFSET_PX,
     );
-    const target =
-      direction === 1
-        ? tops.find((top) => top > 1)
-        : tops.filter((top) => top < -1).pop();
+    const target = direction === 1 ? tops.find((top) => top > 1) : tops.filter((top) => top < -1).pop();
     if (target === undefined) return;
     window.scrollTo({ top: window.scrollY + target, behavior: 'smooth' });
   };
 
   useKeyboardShortcuts(
     {
-      ...Object.fromEntries(
-        TRIP_TAB_SHORTCUTS.map(({ key, tab }) => [
-          key,
-          () => setSectionTab(tab),
-        ]),
-      ),
+      ...Object.fromEntries(TRIP_TAB_SHORTCUTS.map(({ key, tab }) => [key, () => setSectionTab(tab)])),
       j: () => jumpToDay(1),
       k: () => jumpToDay(-1),
       '?': () => setIsShortcutsOpen(true),
@@ -308,8 +257,7 @@ function TripDetailPage({
     !isSmallScreen && isUsingShortcuts,
   );
   const [isAnnouncementFormOpen, setIsAnnouncementFormOpen] = useState(false);
-  const [isSubmittingAnnouncement, setIsSubmittingAnnouncement] =
-    useState(false);
+  const [isSubmittingAnnouncement, setIsSubmittingAnnouncement] = useState(false);
   const [editingField, setEditingField] = useState<EditingField>(null);
   const [isTripSettingsOpen, setIsTripSettingsOpen] = useState(false);
   const [isHistoryOpen, setIsHistoryOpen] = useState(false);
@@ -364,9 +312,7 @@ function TripDetailPage({
   ) => {
     setIsSubmittingAnnouncement(true);
     try {
-      await dispatch(
-        createAnnouncement({ uid: currentUserId, trip, ...fields }),
-      ).unwrap();
+      await dispatch(createAnnouncement({ uid: currentUserId, trip, ...fields })).unwrap();
       setIsAnnouncementFormOpen(false);
     } catch (announcementError) {
       addToast({
@@ -382,9 +328,7 @@ function TripDetailPage({
   const handlePostIdea = async (fields: IdeaFormFields) => {
     setIsSubmittingIdea(true);
     try {
-      await dispatch(
-        createIdea({ uid: currentUserId, trip, ...fields }),
-      ).unwrap();
+      await dispatch(createIdea({ uid: currentUserId, trip, ...fields })).unwrap();
       setIdeaFormType(null);
     } catch (ideaError) {
       addToast({
@@ -419,25 +363,15 @@ function TripDetailPage({
     setIsMobileActionsOpen(false);
     const state = store.getState();
     if (!selectIsTripDataLoaded(state, trip.id)) {
-      addToast({
-        title: 'Still loading this trip',
-        description: 'Give it a moment, then copy again.',
-      });
+      addToast({ title: 'Still loading this trip', description: 'Give it a moment, then copy again.' });
       return;
     }
     const markdown = buildTripMarkdown({
       trip,
       events,
-      stays:
-        state.waypoint.stays.tripId === trip.id ? selectSortedStays(state) : [],
-      rentals:
-        state.waypoint.rentals.tripId === trip.id
-          ? selectSortedRentals(state)
-          : [],
-      checklist:
-        state.waypoint.checklist.tripId === trip.id
-          ? state.waypoint.checklist.items
-          : [],
+      stays: state.waypoint.stays.tripId === trip.id ? selectSortedStays(state) : [],
+      rentals: state.waypoint.rentals.tripId === trip.id ? selectSortedRentals(state) : [],
+      checklist: state.waypoint.checklist.tripId === trip.id ? state.waypoint.checklist.items : [],
       ideas: selectSortedIdeas(state, trip.id),
       memberNames: latestMemberNames,
       withEmoji: hasOwnEmoji,
@@ -447,25 +381,17 @@ function TripDetailPage({
       copied
         ? {
             title: 'Trip copied',
-            description:
-              'Paste it anywhere as Markdown. It includes confirmation codes and notes.',
+            description: 'Paste it anywhere as Markdown. It includes confirmation codes and notes.',
             type: 'success',
           }
-        : {
-            title: 'Unable to copy the trip',
-            description: 'Your browser blocked copying on this page.',
-            type: 'error',
-          },
+        : { title: 'Unable to copy the trip', description: 'Your browser blocked copying on this page.', type: 'error' },
     );
   };
 
   const handleCopyTimelineMarkdown = async () => {
     const state = store.getState();
     if (!selectIsTripDataLoaded(state, trip.id)) {
-      addToast({
-        title: 'Still loading this trip',
-        description: 'Give it a moment, then copy again.',
-      });
+      addToast({ title: 'Still loading this trip', description: 'Give it a moment, then copy again.' });
       return;
     }
     const markdown = buildTimelineMarkdown({
@@ -481,15 +407,10 @@ function TripDetailPage({
       copied
         ? {
             title: 'Timeline copied',
-            description:
-              'Paste it anywhere as Markdown. It includes confirmation codes and notes.',
+            description: 'Paste it anywhere as Markdown. It includes confirmation codes and notes.',
             type: 'success',
           }
-        : {
-            title: 'Unable to copy the timeline',
-            description: 'Your browser blocked copying on this page.',
-            type: 'error',
-          },
+        : { title: 'Unable to copy the timeline', description: 'Your browser blocked copying on this page.', type: 'error' },
     );
   };
 
@@ -552,9 +473,7 @@ function TripDetailPage({
   const handleSetWatchedMeals = async (watchedMeals: MealType[]) => {
     setIsSubmittingTripEdit(true);
     try {
-      await dispatch(
-        setTripWatchedMeals({ uid: currentUserId, trip, watchedMeals }),
-      ).unwrap();
+      await dispatch(setTripWatchedMeals({ uid: currentUserId, trip, watchedMeals })).unwrap();
       setEditingField(null);
     } finally {
       setIsSubmittingTripEdit(false);
@@ -562,9 +481,7 @@ function TripDetailPage({
   };
 
   const saveWatchedMealsNow = (watchedMeals: MealType[]) =>
-    dispatch(
-      setTripWatchedMeals({ uid: currentUserId, trip, watchedMeals }),
-    ).unwrap();
+    dispatch(setTripWatchedMeals({ uid: currentUserId, trip, watchedMeals })).unwrap();
 
   const handleToggleArchived = async () => {
     setIsMobileActionsOpen(false);
@@ -581,11 +498,7 @@ function TripDetailPage({
 
     try {
       await dispatch(
-        setTripArchived({
-          uid: currentUserId,
-          trip,
-          isArchived: !trip.isArchived,
-        }),
+        setTripArchived({ uid: currentUserId, trip, isArchived: !trip.isArchived }),
       ).unwrap();
     } catch (archiveError) {
       addToast({
@@ -628,9 +541,7 @@ function TripDetailPage({
 
   const handleDatesAreSet = async () => {
     try {
-      await dispatch(
-        setDatesTentative({ trip, areDatesTentative: false }),
-      ).unwrap();
+      await dispatch(setDatesTentative({ trip, areDatesTentative: false })).unwrap();
       addToast({
         title: 'Dates are set',
         description: 'The trip no longer says "dates not final".',
@@ -638,16 +549,11 @@ function TripDetailPage({
         duration: UNDO_WINDOW_MS,
         action: {
           label: 'Undo',
-          onClick: () =>
-            void dispatch(setDatesTentative({ trip, areDatesTentative: true })),
+          onClick: () => void dispatch(setDatesTentative({ trip, areDatesTentative: true })),
         },
       });
     } catch (setError) {
-      addToast({
-        title: "Couldn't save that",
-        description: getErrorMessage(setError, 'Please try again.'),
-        type: 'error',
-      });
+      addToast({ title: "Couldn't save that", description: getErrorMessage(setError, 'Please try again.'), type: 'error' });
     }
   };
 
@@ -830,42 +736,22 @@ function TripDetailPage({
   const fieldActionItems = isSettingsScreen
     ? [tripSettingsActionItem, canEditDates ? null : datesAreSetActionItem]
     : [datesAreSetActionItem, cityActionItem, mealsActionItem, coverActionItem];
-  const actionItems = [
-    ...fieldActionItems,
-    announcementActionItem,
-    membersActionItem,
-    historyActionItem,
-    printActionItem,
-    copyMarkdownActionItem,
-    shortcutsActionItem,
-    archiveActionItem,
-    deleteDesktopMenuItem,
-  ].filter((item): item is NonNullable<typeof item> => item !== null);
+  const actionItems = [...fieldActionItems, announcementActionItem, membersActionItem, historyActionItem, printActionItem, copyMarkdownActionItem, shortcutsActionItem, archiveActionItem, deleteDesktopMenuItem].filter(
+    (item): item is NonNullable<typeof item> => item !== null,
+  );
   const groupedEditActionItems = (
     isSettingsScreen
       ? [tripSettingsActionItem, canEditDates ? null : datesAreSetActionItem]
-      : [
-          titleActionItem,
-          datesActionItem,
-          datesAreSetActionItem,
-          cityActionItem,
-          mealsActionItem,
-          coverActionItem,
-        ]
-  ).filter((item): item is NonNullable<typeof item> => item !== null);
-  const standaloneActionItems = [
-    announcementActionItem,
-    membersActionItem,
-    historyActionItem,
-    printActionItem,
-    copyMarkdownActionItem,
-    archiveActionItem,
-  ].filter((item): item is NonNullable<typeof item> => item !== null);
+      : [titleActionItem, datesActionItem, datesAreSetActionItem, cityActionItem, mealsActionItem, coverActionItem]
+  ).filter(
+    (item): item is NonNullable<typeof item> => item !== null,
+  );
+  const standaloneActionItems = [announcementActionItem, membersActionItem, historyActionItem, printActionItem, copyMarkdownActionItem, archiveActionItem].filter(
+    (item): item is NonNullable<typeof item> => item !== null,
+  );
 
   const hasTripActions =
-    actionItems.length > 0 ||
-    groupedEditActionItems.length > 0 ||
-    standaloneActionItems.length > 0;
+    actionItems.length > 0 || groupedEditActionItems.length > 0 || standaloneActionItems.length > 0;
 
   const moreButtonTrigger = (
     <Button
@@ -880,9 +766,7 @@ function TripDetailPage({
     </Button>
   );
 
-  const ideasOverview = (hasAppNav
-    ? sectionTab === ''
-    : isIdeaBoardProminent) && (
+  const ideasOverview = (hasAppNav ? sectionTab === '' : isIdeaBoardProminent) && (
     <div className='mt-5'>
       <IdeasOverview
         trip={trip}
@@ -924,12 +808,14 @@ function TripDetailPage({
     );
 
   const renderSubviewSection = () => {
-    if (sectionTab === 'members') return renderMembers();
+    if (sectionTab === 'members')
+      return renderMembers();
     if (sectionTab === 'stays')
       return <StaysSection trip={trip} currentUserId={currentUserId} />;
     if (sectionTab === 'rentals')
       return <RentalsSection trip={trip} currentUserId={currentUserId} />;
-    if (sectionTab === 'checklist') return renderChecklist();
+    if (sectionTab === 'checklist')
+      return renderChecklist();
     return (
       <IdeasSection
         trip={trip}
@@ -945,12 +831,7 @@ function TripDetailPage({
     <Button
       type='button'
       variant='link'
-      className={join(
-        'px-0',
-        isSmallScreen
-          ? '-ml-2 h-10 w-10 justify-center p-0'
-          : isActive && 'h-auto p-0',
-      )}
+      className={join('px-0', isSmallScreen ? '-ml-2 h-10 w-10 justify-center p-0' : isActive && 'h-auto p-0')}
       aria-label={isNestedScreen ? 'Back to Overview' : 'Back to My Trips'}
       onClick={isNestedScreen ? () => setSectionTab('') : onBack}
     >
@@ -960,20 +841,8 @@ function TripDetailPage({
   );
   const phoneActions = (
     <div className='flex shrink-0 items-center gap-1.5 pl-2'>
-      {isActive && (
-        <NotificationsIndicator
-          trip={trip}
-          currentUserId={currentUserId}
-          isSmallScreen
-        />
-      )}
-      {isActive && !isEasierPlanning && (
-        <SharedAlbumSection
-          trip={trip}
-          currentUserId={currentUserId}
-          variant='icon'
-        />
-      )}
+      {isActive && <NotificationsIndicator trip={trip} currentUserId={currentUserId} isSmallScreen />}
+      {isActive && !isEasierPlanning && <SharedAlbumSection trip={trip} currentUserId={currentUserId} variant='icon' />}
       {sectionTab === 'overview' && (
         <Button
           type='button'
@@ -1014,397 +883,313 @@ function TripDetailPage({
         </Subview>
       )}
       {subviewTitle === undefined && (
-        <div className='page'>
-          <div
-            className={join(
-              'mx-auto max-w-4xl',
-              isActive
-                ? 'space-y-2.5 pb-3 sm:space-y-6 sm:py-8'
-                : 'space-y-6 pb-8 sm:py-8',
-              hasAppNav
-                ? isActive
-                  ? 'pb-44'
-                  : 'pb-24'
-                : isActive && 'pb-40 sm:pb-28',
-            )}
-          >
-            {isSmallScreen ? (
-              <StickyAppBar
-                title={trip.title}
-                titleRef={titleRef}
-                leading={backButton}
-                trailing={phoneActions}
-                className='mb-3'
-              />
-            ) : (
-              <div className='flex items-center justify-between'>
-                {backButton}
-              </div>
-            )}
-            {isDeleting && (
-              <p role='status' className='text-muted-foreground text-sm'>
-                Deleting this trip…
-              </p>
-            )}
-            <div>
-              {trip.coverImageUrl && showHeaderExtras && (
-                <FallbackImage
-                  src={trip.coverImageUrl}
-                  alt={`${trip.title} cover`}
-                  className={join(
-                    'mb-4 w-full rounded-lg object-cover',
-                    // Kept slim on an active trip — the live status below is the point,
-                    // and every bit of vertical space matters on a mobile screen.
-                    isActive ? 'h-20 sm:h-48' : 'h-48',
-                  )}
-                />
+    <div className='page'>
+      <div
+        className={join(
+          'mx-auto max-w-4xl',
+          isActive ? 'space-y-2.5 pb-3 sm:space-y-6 sm:py-8' : 'space-y-6 pb-8 sm:py-8',
+          hasAppNav ? (isActive ? 'pb-44' : 'pb-24') : isActive && 'pb-40 sm:pb-28',
+        )}
+      >
+        {isSmallScreen ? (
+          <StickyAppBar title={trip.title} titleRef={titleRef} leading={backButton} trailing={phoneActions} className='mb-3' />
+        ) : (
+          <div className='flex items-center justify-between'>{backButton}</div>
+        )}
+        {isDeleting && (
+          <p role='status' className='text-muted-foreground text-sm'>
+            Deleting this trip…
+          </p>
+        )}
+        <div>
+          {trip.coverImageUrl && showHeaderExtras && (
+            <FallbackImage
+              src={trip.coverImageUrl}
+              alt={`${trip.title} cover`}
+              className={join(
+                'mb-4 w-full rounded-lg object-cover',
+                // Kept slim on an active trip — the live status below is the point,
+                // and every bit of vertical space matters on a mobile screen.
+                isActive ? 'h-20 sm:h-48' : 'h-48',
               )}
-              <div
-                className={join(
-                  'flex flex-wrap items-start justify-between',
-                  isActive ? 'gap-2' : 'gap-3',
-                )}
-              >
-                <div className='w-full min-w-0 sm:w-auto'>
-                  <div
-                    className={join(
-                      'group flex flex-wrap items-center gap-2',
-                      canEdit && !isSmallScreen && 'cursor-pointer',
-                    )}
-                    onClick={
-                      canEdit && !isSmallScreen
-                        ? () => setEditingField('title')
-                        : undefined
-                    }
-                  >
-                    <h1
-                      ref={titleRef}
-                      className={join(
-                        'font-semibold',
-                        isActive ? 'text-2xl' : 'text-3xl',
-                        !showHeaderExtras && 'text-xl',
-                      )}
-                    >
-                      {trip.title}
-                    </h1>
-                    {canEdit && !isSmallScreen && (
-                      <Pencil className='text-muted-foreground h-4 w-4 opacity-0 transition-opacity group-hover:opacity-100' />
-                    )}
-                    {isActive && (
-                      <Badge variant='success' use='status'>
-                        Active
-                      </Badge>
-                    )}
-                    {trip.isArchived && <Badge variant='muted'>Archived</Badge>}
-                  </div>
-                  <div
-                    className={join(
-                      'group mt-1 flex w-fit flex-col items-start gap-x-2 gap-y-0.5 sm:flex-row sm:flex-wrap sm:items-center',
-                      !showHeaderExtras && 'hidden',
-                      canEditDates && !isSmallScreen && 'cursor-pointer',
-                    )}
-                    onClick={
-                      canEditDates && !isSmallScreen
-                        ? () => setEditingField('dates')
-                        : undefined
-                    }
-                    title={
-                      canEdit && !canEditDates
-                        ? 'Dates are fixed for this trip'
-                        : undefined
-                    }
-                  >
-                    {isActive && isEasierPlanning ? (
-                      <LiveDayMeta trip={trip} now={now} />
-                    ) : (
-                      <p className='text-muted-foreground'>
-                        {formatDateUTC(trip.startDate)} -{' '}
-                        {formatDateUTC(trip.endDate)}
-                        {trip.areDatesTentative === true && (
-                          <span className='whitespace-nowrap'>
-                            {' '}
-                            · dates not final
-                          </span>
-                        )}
-                      </p>
-                    )}
-                    {trip.city && (
-                      <>
-                        <span
-                          aria-hidden
-                          className='text-muted-foreground max-sm:hidden'
-                        >
-                          ·
-                        </span>
-                        <p className='text-muted-foreground flex items-center gap-1 text-sm'>
-                          <MapPin className='h-3.5 w-3.5 shrink-0' />
-                          {getCityLabel(trip.city)}
-                        </p>
-                      </>
-                    )}
-                    {trip.timezone && (
-                      <>
-                        <span
-                          aria-hidden
-                          className='text-muted-foreground max-sm:hidden'
-                        >
-                          ·
-                        </span>
-                        <p className='text-muted-foreground flex items-center gap-1 text-sm'>
-                          <Globe className='h-3.5 w-3.5 shrink-0' />
-                          {formatTimezoneLabel(trip.timezone)}
-                        </p>
-                      </>
-                    )}
-                    {canEditDates && !isSmallScreen && (
-                      <Pencil className='text-muted-foreground h-3.5 w-3.5 opacity-0 transition-opacity group-hover:opacity-100' />
-                    )}
-                  </div>
-                </div>
-                {!isSmallScreen && (
-                  <div className='flex shrink-0 items-center gap-1.5 sm:gap-2'>
-                    {isActive && (
-                      <NotificationsIndicator
-                        trip={trip}
-                        currentUserId={currentUserId}
-                        isSmallScreen={false}
-                      />
-                    )}
-                    <Button
-                      type='button'
-                      variant='tertiary'
-                      size='sm'
-                      aria-label='Copy trip link'
-                      title='Copy trip link'
-                      className='bg-transparent! px-2'
-                      onClick={() => void handleCopyTripLink()}
-                    >
-                      <Link className='h-4 w-4' />
-                    </Button>
-                    {hasTripActions && (
-                      <DropdownMenu
-                        items={actionItems}
-                        trigger={moreButtonTrigger}
-                        placement='bottom'
-                        alignment='end'
-                      />
-                    )}
-                  </div>
-                )}
-              </div>
-              {showHeaderExtras && !isEasierPlanning && (
-                <div className={join('mt-3', isActive && 'hidden sm:block')}>
-                  <SharedAlbumSection
-                    trip={trip}
-                    currentUserId={currentUserId}
-                  />
-                </div>
-              )}
-            </div>
-            {hasAppNav && sectionTab === '' && (
-              <div className='mt-4'>
-                <TripEntryPoints
-                  trip={trip}
-                  currentUserId={currentUserId}
-                  onOpen={setSectionTab}
-                  includeLogistics={isActive}
-                  hasAlbumDoor={isEasierPlanning}
-                />
-              </div>
-            )}
-            {showOverviewHud && (
-              <div className='mt-5 sm:mt-4'>
-                <OverviewSection
-                  trip={trip}
-                  currentUserId={currentUserId}
-                  onViewDay={handleViewDay}
-                  onOpenToDo={openToDo}
-                  scrubberSlot={hasScrubber ? scrubberSlot : null}
-                />
-              </div>
-            )}
-            {(hasAppNav ? sectionTab === '' : true) &&
-              isEasierPlanning &&
-              !isActive &&
-              toTripDayTime(trip, now).dayIndex === -1 && (
-                <EveHeadsUp
-                  trip={trip}
-                  currentUserId={currentUserId}
-                  now={now}
-                  onOpenToDo={openToDo}
-                  onOpenDay={handleViewDay}
-                />
-              )}
-            {(hasAppNav ? sectionTab === '' : true) && isEasierPlanning && (
-              <div className='mt-5'>
-                <NeedsYou
-                  key={`${currentUserId}:${trip.id}`}
-                  trip={trip}
-                  currentUserId={currentUserId}
-                  onOpenTab={setSectionTab}
-                  onAddIdea={() => setIdeaFormType('ACTIVITY')}
-                  onOpenToDo={openToDo}
-                  onOpenDay={handleOpenToDecide}
-                />
-              </div>
-            )}
-            {(hasAppNav ? sectionTab === '' : true) &&
-              isEasierPlanning &&
-              !showProgress && (
-                <div className='mt-6'>
-                  <TripSoFar
-                    trip={trip}
-                    onOpenDay={handleViewDay}
-                    onSeeAll={() => {
-                      setSectionTab('overview');
-                      setDayTab('all');
-                    }}
-                  />
-                </div>
-              )}
-            {(hasAppNav ? sectionTab === '' : true) && !isEasierPlanning && (
-              <div className='mt-5'>
-                <TravelPrompts trip={trip} currentUserId={currentUserId} />
-              </div>
-            )}
-            {isIdeaBoardProminent && ideasOverview}
-            {(hasAppNav ? sectionTab === '' : true) && !isEasierPlanning && (
-              <PackingSuggestionsEntry
-                key={`${currentUserId}:${trip.id}`}
-                trip={trip}
-                currentUserId={currentUserId}
-              />
-            )}
-            {(hasAppNav ? sectionTab === '' : true) && !isEasierPlanning && (
-              <ChecklistOverview
-                trip={trip}
-                currentUserId={currentUserId}
-                onOpen={(category) => {
-                  setSectionTab('checklist');
-                  setChecklistCategory(category);
-                }}
-              />
-            )}
-            {hasAppNav && sectionTab === '' && !isActive && (
-              <div className='mt-5 space-y-3'>
-                <StaysEntry onOpen={() => setSectionTab('stays')} />
-                <RentalsEntry onOpen={() => setSectionTab('rentals')} />
-              </div>
-            )}
-            {!isIdeaBoardProminent && ideasOverview}
-            {!hasAppNav && <hr className='border-border mt-4' />}
-            <div
-              ref={tabsAnchorRef}
-              aria-hidden='true'
-              className='scroll-mt-20'
             />
-            <Tabs
-              value={sectionTab}
-              onValueChange={setSectionTab}
-              tabsWidth='full'
-              variant='pills'
-            >
-              {!hasAppNav && (
-                <TabsList>
-                  <TabsTrigger value='overview'>
-                    <span title='Timeline (T)'>Timeline</span>
-                  </TabsTrigger>
-                  <TabsTrigger value='members'>
-                    <span title='Members (M)'>Members</span>
-                  </TabsTrigger>
-                  <TabsTrigger value='expenses'>
-                    <span title='Expenses (E)'>Expenses</span>
-                  </TabsTrigger>
-                  <TabsTrigger value='stays'>
-                    <span title='Stays (S)'>Stays</span>
-                  </TabsTrigger>
-                  <TabsTrigger value='rentals'>
-                    <span title='Rentals (R)'>Rentals</span>
-                  </TabsTrigger>
-                  <TabsTrigger value='checklist'>
-                    <span title='Checklist (C)'>Checklist</span>
-                  </TabsTrigger>
-                  <TabsTrigger value='ideas'>
-                    <span title='Ideas (I)'>Ideas</span>
-                  </TabsTrigger>
-                </TabsList>
-              )}
-              {sectionTab !== '' && !hasAppNav && (
-                <div className='mt-4 flex justify-center'>
-                  <Button
-                    type='button'
-                    variant='link'
-                    size='sm'
-                    className='h-auto p-0 text-xs'
-                    title='Overview (O)'
-                    onClick={() => setSectionTab('')}
-                  >
-                    Collapse view
-                  </Button>
-                </div>
-              )}
-              <TabsContent value='overview'>
-                <TimelineSection
-                  trip={trip}
-                  events={events}
-                  currentUserId={currentUserId}
-                  activeDayTab={dayTab}
-                  onActiveDayTabChange={setDayTab}
-                  onCopyTimeline={() => void handleCopyTimelineMarkdown()}
-                  onOpenIdeas={() => setSectionTab('ideas')}
-                />
-              </TabsContent>
-              <TabsContent value='members'>{renderMembers()}</TabsContent>
-              <TabsContent value='expenses'>
-                <ExpensesSection trip={trip} currentUserId={currentUserId} />
-              </TabsContent>
-              <TabsContent value='stays'>
-                <StaysSection trip={trip} currentUserId={currentUserId} />
-              </TabsContent>
-              <TabsContent value='rentals'>
-                <RentalsSection trip={trip} currentUserId={currentUserId} />
-              </TabsContent>
-              <TabsContent value='checklist'>{renderChecklist()}</TabsContent>
-              <TabsContent value='ideas'>
-                <IdeasSection
-                  trip={trip}
-                  currentUserId={currentUserId}
-                  canAdd={canAddIdeas}
-                  onAdd={setIdeaFormType}
-                />
-              </TabsContent>
-            </Tabs>
-          </div>
-          {isActive && !(isEasierPlanning && showOverviewHud) && (
-            <NowPill trip={trip} currentUserId={currentUserId} />
           )}
-          {hasAppNav ? (
-            <TripBottomNav
-              trip={trip}
-              now={now}
-              value={navTab}
-              showProgress={showProgress}
-              strip={hasScrubber ? <div ref={setScrubberSlot} /> : undefined}
-              overdueCount={overdueCount}
-              onChange={setSectionTab}
-            />
-          ) : (
-            showProgress && (
+          <div className={join('flex flex-wrap items-start justify-between', isActive ? 'gap-2' : 'gap-3')}>
+            <div className='w-full min-w-0 sm:w-auto'>
               <div
                 className={join(
-                  'border-border bg-background/95 fixed inset-x-0 bottom-0 z-10 border-t backdrop-blur',
-                  !hasScrubber && 'flex h-10 items-center',
+                  'group flex flex-wrap items-center gap-2',
+                  canEdit && !isSmallScreen && 'cursor-pointer',
                 )}
+                onClick={canEdit && !isSmallScreen ? () => setEditingField('title') : undefined}
               >
-                {hasScrubber ? (
-                  <div ref={setScrubberSlot} />
+                <h1
+                  ref={titleRef}
+                  className={join(
+                    'font-semibold',
+                    isActive ? 'text-2xl' : 'text-3xl',
+                    !showHeaderExtras && 'text-xl',
+                  )}
+                >
+                  {trip.title}
+                </h1>
+                {canEdit && !isSmallScreen && (
+                  <Pencil className='text-muted-foreground h-4 w-4 opacity-0 transition-opacity group-hover:opacity-100' />
+                )}
+                {isActive && (
+                  <Badge variant='success' use='status'>
+                    Active
+                  </Badge>
+                )}
+                {trip.isArchived && <Badge variant='muted'>Archived</Badge>}
+              </div>
+              <div
+                className={join(
+                  'group mt-1 flex w-fit flex-col items-start gap-x-2 gap-y-0.5 sm:flex-row sm:flex-wrap sm:items-center',
+                  !showHeaderExtras && 'hidden',
+                  canEditDates && !isSmallScreen && 'cursor-pointer',
+                )}
+                onClick={canEditDates && !isSmallScreen ? () => setEditingField('dates') : undefined}
+                title={canEdit && !canEditDates ? 'Dates are fixed for this trip' : undefined}
+              >
+                {isActive && isEasierPlanning ? (
+                  <LiveDayMeta trip={trip} now={now} />
                 ) : (
-                  <TripProgressBar trip={trip} now={now} />
+                  <p className='text-muted-foreground'>
+                    {formatDateUTC(trip.startDate)} - {formatDateUTC(trip.endDate)}
+                    {trip.areDatesTentative === true && <span className='whitespace-nowrap'> · dates not final</span>}
+                  </p>
+                )}
+                {trip.city && (
+                  <>
+                    <span aria-hidden className='text-muted-foreground max-sm:hidden'>
+                      ·
+                    </span>
+                    <p className='text-muted-foreground flex items-center gap-1 text-sm'>
+                      <MapPin className='h-3.5 w-3.5 shrink-0' />
+                      {getCityLabel(trip.city)}
+                    </p>
+                  </>
+                )}
+                {trip.timezone && (
+                  <>
+                    <span aria-hidden className='text-muted-foreground max-sm:hidden'>
+                      ·
+                    </span>
+                    <p className='text-muted-foreground flex items-center gap-1 text-sm'>
+                      <Globe className='h-3.5 w-3.5 shrink-0' />
+                      {formatTimezoneLabel(trip.timezone)}
+                    </p>
+                  </>
+                )}
+                {canEditDates && !isSmallScreen && (
+                  <Pencil className='text-muted-foreground h-3.5 w-3.5 opacity-0 transition-opacity group-hover:opacity-100' />
                 )}
               </div>
-            )
+            </div>
+            {!isSmallScreen && (
+              <div className='flex shrink-0 items-center gap-1.5 sm:gap-2'>
+                {isActive && (
+                  <NotificationsIndicator trip={trip} currentUserId={currentUserId} isSmallScreen={false} />
+                )}
+                <Button
+                  type='button'
+                  variant='tertiary'
+                  size='sm'
+                  aria-label='Copy trip link'
+                  title='Copy trip link'
+                  className='bg-transparent! px-2'
+                  onClick={() => void handleCopyTripLink()}
+                >
+                  <Link className='h-4 w-4' />
+                </Button>
+                {hasTripActions && (
+                  <DropdownMenu items={actionItems} trigger={moreButtonTrigger} placement='bottom' alignment='end' />
+                )}
+              </div>
+            )}
+          </div>
+          {showHeaderExtras && !isEasierPlanning && (
+            <div className={join('mt-3', isActive && 'hidden sm:block')}>
+              <SharedAlbumSection trip={trip} currentUserId={currentUserId} />
+            </div>
           )}
         </div>
+        {hasAppNav && sectionTab === '' && (
+          <div className='mt-4'>
+            <TripEntryPoints
+              trip={trip}
+              currentUserId={currentUserId}
+              onOpen={setSectionTab}
+              includeLogistics={isActive}
+              hasAlbumDoor={isEasierPlanning}
+            />
+          </div>
+        )}
+        {showOverviewHud && (
+          <div className='mt-5 sm:mt-4'>
+            <OverviewSection
+              trip={trip}
+              currentUserId={currentUserId}
+              onViewDay={handleViewDay}
+              onOpenToDo={openToDo}
+              scrubberSlot={hasScrubber ? scrubberSlot : null}
+            />
+          </div>
+        )}
+        {(hasAppNav ? sectionTab === '' : true) && isEasierPlanning && !isActive && toTripDayTime(trip, now).dayIndex === -1 && (
+          <EveHeadsUp
+            trip={trip}
+            currentUserId={currentUserId}
+            now={now}
+            onOpenToDo={openToDo}
+            onOpenDay={handleViewDay}
+          />
+        )}
+        {(hasAppNav ? sectionTab === '' : true) && isEasierPlanning && (
+          <div className='mt-5'>
+            <NeedsYou
+              key={`${currentUserId}:${trip.id}`}
+              trip={trip}
+              currentUserId={currentUserId}
+              onOpenTab={setSectionTab}
+              onAddIdea={() => setIdeaFormType('ACTIVITY')}
+              onOpenToDo={openToDo}
+              onOpenDay={handleOpenToDecide}
+            />
+          </div>
+        )}
+        {(hasAppNav ? sectionTab === '' : true) && isEasierPlanning && !showProgress && (
+          <div className='mt-6'>
+            <TripSoFar
+              trip={trip}
+              onOpenDay={handleViewDay}
+              onSeeAll={() => {
+                setSectionTab('overview');
+                setDayTab('all');
+              }}
+            />
+          </div>
+        )}
+        {(hasAppNav ? sectionTab === '' : true) && !isEasierPlanning && (
+          <div className='mt-5'>
+            <TravelPrompts trip={trip} currentUserId={currentUserId} />
+          </div>
+        )}
+        {isIdeaBoardProminent && ideasOverview}
+        {(hasAppNav ? sectionTab === '' : true) && !isEasierPlanning && (
+          <PackingSuggestionsEntry key={`${currentUserId}:${trip.id}`} trip={trip} currentUserId={currentUserId} />
+        )}
+        {(hasAppNav ? sectionTab === '' : true) && !isEasierPlanning && (
+          <ChecklistOverview
+            trip={trip}
+            currentUserId={currentUserId}
+            onOpen={(category) => {
+              setSectionTab('checklist');
+              setChecklistCategory(category);
+            }}
+          />
+        )}
+        {hasAppNav && sectionTab === '' && !isActive && (
+          <div className='mt-5 space-y-3'>
+            <StaysEntry onOpen={() => setSectionTab('stays')} />
+            <RentalsEntry onOpen={() => setSectionTab('rentals')} />
+          </div>
+        )}
+        {!isIdeaBoardProminent && ideasOverview}
+        {!hasAppNav && <hr className='border-border mt-4' />}
+        <div ref={tabsAnchorRef} aria-hidden='true' className='scroll-mt-20' />
+        <Tabs
+          value={sectionTab}
+          onValueChange={setSectionTab}
+          tabsWidth='full'
+          variant='pills'
+        >
+          {!hasAppNav && (
+            <TabsList>
+              <TabsTrigger value='overview'><span title='Timeline (T)'>Timeline</span></TabsTrigger>
+              <TabsTrigger value='members'><span title='Members (M)'>Members</span></TabsTrigger>
+              <TabsTrigger value='expenses'><span title='Expenses (E)'>Expenses</span></TabsTrigger>
+              <TabsTrigger value='stays'><span title='Stays (S)'>Stays</span></TabsTrigger>
+              <TabsTrigger value='rentals'><span title='Rentals (R)'>Rentals</span></TabsTrigger>
+              <TabsTrigger value='checklist'><span title='Checklist (C)'>Checklist</span></TabsTrigger>
+              <TabsTrigger value='ideas'><span title='Ideas (I)'>Ideas</span></TabsTrigger>
+            </TabsList>
+          )}
+          {sectionTab !== '' && !hasAppNav && (
+            <div className='mt-4 flex justify-center'>
+              <Button
+                type='button'
+                variant='link'
+                size='sm'
+                className='h-auto p-0 text-xs'
+                title='Overview (O)'
+                onClick={() => setSectionTab('')}
+              >
+                Collapse view
+              </Button>
+            </div>
+          )}
+          <TabsContent value='overview'>
+            <TimelineSection
+              trip={trip}
+              events={events}
+              currentUserId={currentUserId}
+              activeDayTab={dayTab}
+              onActiveDayTabChange={setDayTab}
+              onCopyTimeline={() => void handleCopyTimelineMarkdown()}
+              onOpenIdeas={() => setSectionTab('ideas')}
+            />
+          </TabsContent>
+          <TabsContent value='members'>
+            {renderMembers()}
+          </TabsContent>
+          <TabsContent value='expenses'>
+            <ExpensesSection trip={trip} currentUserId={currentUserId} />
+          </TabsContent>
+          <TabsContent value='stays'>
+            <StaysSection trip={trip} currentUserId={currentUserId} />
+          </TabsContent>
+          <TabsContent value='rentals'>
+            <RentalsSection trip={trip} currentUserId={currentUserId} />
+          </TabsContent>
+          <TabsContent value='checklist'>
+            {renderChecklist()}
+          </TabsContent>
+          <TabsContent value='ideas'>
+            <IdeasSection
+              trip={trip}
+              currentUserId={currentUserId}
+              canAdd={canAddIdeas}
+              onAdd={setIdeaFormType}
+            />
+          </TabsContent>
+        </Tabs>
+      </div>
+      {isActive && !(isEasierPlanning && showOverviewHud) && <NowPill trip={trip} currentUserId={currentUserId} />}
+      {hasAppNav ? (
+        <TripBottomNav
+          trip={trip}
+          now={now}
+          value={navTab}
+          showProgress={showProgress}
+          strip={hasScrubber ? <div ref={setScrubberSlot} /> : undefined}
+          overdueCount={overdueCount}
+          onChange={setSectionTab}
+        />
+      ) : (
+        showProgress && (
+          <div
+            className={join(
+              'border-border bg-background/95 fixed inset-x-0 bottom-0 z-10 border-t backdrop-blur',
+              !hasScrubber && 'flex h-10 items-center',
+            )}
+          >
+            {hasScrubber ? <div ref={setScrubberSlot} /> : <TripProgressBar trip={trip} now={now} />}
+          </div>
+        )
+      )}
+    </div>
       )}
       <AnnouncementFormModal
         key={isAnnouncementFormOpen ? 'open' : 'closed'}
@@ -1462,9 +1247,7 @@ function TripDetailPage({
         isSubmitting={isSubmittingTripEdit}
         onSubmit={handleSetCity}
         onClose={() => setEditingField(null)}
-        onChangeTimezone={
-          canEditDates ? () => setEditingField('dates') : undefined
-        }
+        onChangeTimezone={canEditDates ? () => setEditingField('dates') : undefined}
       />
       <EditTripMealsModal
         key={`meals-${editingField === 'meals' ? 'open' : 'closed'}`}
@@ -1475,31 +1258,17 @@ function TripDetailPage({
         onClose={() => setEditingField(null)}
         onSaveNow={isEasierPlanning ? saveWatchedMealsNow : undefined}
       />
-      <DetailSheet
-        isOpen={isShortcutsOpen}
-        onClose={() => setIsShortcutsOpen(false)}
-        title='Keyboard shortcuts'
-      >
+      <DetailSheet isOpen={isShortcutsOpen} onClose={() => setIsShortcutsOpen(false)} title='Keyboard shortcuts'>
         <div className='border-border mb-2 flex items-center justify-between gap-3 border-b pr-1 pb-3'>
           <span className='text-sm'>
             <span className='block font-medium'>Use keyboard shortcuts</span>
-            <span className='text-muted-foreground block text-xs'>
-              Single letters jump around this trip. Turn them off if they get in
-              the way.
-            </span>
+            <span className='text-muted-foreground block text-xs'>Single letters jump around this trip. Turn them off if they get in the way.</span>
           </span>
-          <AppToggle
-            checked={isUsingShortcuts}
-            onCheckedChange={setIsUsingShortcuts}
-            aria-label='Use keyboard shortcuts'
-          />
+          <AppToggle checked={isUsingShortcuts} onCheckedChange={setIsUsingShortcuts} aria-label='Use keyboard shortcuts' />
         </div>
         <ul className='divide-border divide-y'>
           {[
-            ...TRIP_TAB_SHORTCUTS.map(({ key, label }) => ({
-              key,
-              label: `Go to ${label}`,
-            })),
+            ...TRIP_TAB_SHORTCUTS.map(({ key, label }) => ({ key, label: `Go to ${label}` })),
             ...OTHER_SHORTCUTS,
           ].map(({ key, label }) => (
             <li key={key} className='flex items-center gap-3 py-2 text-sm'>
@@ -1518,9 +1287,7 @@ function TripDetailPage({
         isSubmitting={isSubmittingTripEdit}
         onSubmit={handleEditTrip}
         onClose={() => setEditingField(null)}
-        onSetTentative={
-          isAdmin && isEasierPlanning ? saveDatesTentative : undefined
-        }
+        onSetTentative={isAdmin && isEasierPlanning ? saveDatesTentative : undefined}
       />
       <EditTripCoverModal
         key={`cover-${editingField === 'cover' ? 'open' : 'closed'}`}
@@ -1538,20 +1305,12 @@ function TripDetailPage({
         <div className='space-y-4'>
           {[
             { items: groupedEditActionItems, destructive: false },
-            ...standaloneActionItems.map((item) => ({
-              items: [item],
-              destructive: false,
-            })),
-            ...(deleteActionItem
-              ? [{ items: [deleteActionItem], destructive: true }]
-              : []),
+            ...standaloneActionItems.map((item) => ({ items: [item], destructive: false })),
+            ...(deleteActionItem ? [{ items: [deleteActionItem], destructive: true }] : []),
           ].map(
             ({ items: groupItems, destructive }) =>
               groupItems.length > 0 && (
-                <div
-                  key={groupItems[0].value}
-                  className='bg-muted/50 overflow-hidden rounded-lg'
-                >
+                <div key={groupItems[0].value} className='bg-muted/50 overflow-hidden rounded-lg'>
                   {groupItems.map((item) => (
                     <Button
                       key={item.value}
@@ -1559,8 +1318,7 @@ function TripDetailPage({
                       variant='tertiary'
                       className={join(
                         'w-full justify-start gap-3 rounded-none px-3 py-2.5',
-                        destructive &&
-                          'text-destructive! hover:text-destructive!',
+                        destructive && 'text-destructive! hover:text-destructive!',
                       )}
                       onClick={item.onClick}
                     >
@@ -1587,9 +1345,7 @@ function TabBackStep({ onBack }: { onBack: () => void }) {
 function MemberNamesProbe({ memberIds }: { memberIds: string[] }) {
   const profiles = useUserInfo(memberIds)?.map;
   useEffect(() => {
-    latestMemberNames = Object.fromEntries(
-      memberIds.map((uid) => [uid, profiles?.[uid]?.displayName ?? '']),
-    );
+    latestMemberNames = Object.fromEntries(memberIds.map((uid) => [uid, profiles?.[uid]?.displayName ?? '']));
     return () => {
       latestMemberNames = {};
     };

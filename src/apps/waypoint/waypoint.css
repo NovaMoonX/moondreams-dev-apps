@@ -31,11 +31,7 @@ html.waypoint-theme {
 
 /* A subview is a crisp card on a cool blue-grey backdrop. */
 html.waypoint-theme {
-  --subview-backdrop: color-mix(
-    in oklab,
-    var(--color-primary) 12%,
-    var(--color-background)
-  );
+  --subview-backdrop: color-mix(in oklab, var(--color-primary) 12%, var(--color-background));
   --subview-radius: var(--radius-xl);
   --color-popover: var(--color-white);
   --color-popover-foreground: var(--color-foreground);
@@ -73,10 +69,7 @@ html.waypoint-theme
     [class*='pl-'],
     [class*='ps-']
   ),
-html.waypoint-theme
-  button[class*='justify-between'][class*='w-full'][class*='border']:not(
-    [class*='pl-']
-  ) {
+html.waypoint-theme button[class*='justify-between'][class*='w-full'][class*='border']:not([class*='pl-']) {
   padding-inline: 1rem;
 }
 
@@ -89,10 +82,7 @@ html.waypoint-theme
 }
 
 /* A compact select (a role beside a member, `py-1`) sits tight to its text; the full 1rem inset is for full-size fields. */
-html.waypoint-theme
-  button[class*='justify-between'][class*='w-full'][class*='border'][class*='py-1']:not(
-    [class*='pl-']
-  ) {
+html.waypoint-theme button[class*='justify-between'][class*='w-full'][class*='border'][class*='py-1']:not([class*='pl-']) {
   padding-inline: 0.75rem;
 }
 
@@ -103,21 +93,14 @@ html.waypoint-theme [data-pill] {
 }
 
 html.waypoint-theme [data-pill][aria-pressed='true'] {
-  background-color: color-mix(
-    in oklab,
-    var(--color-primary) 22%,
-    var(--color-secondary)
-  );
+  background-color: color-mix(in oklab, var(--color-primary) 22%, var(--color-secondary));
   color: var(--color-foreground);
   box-shadow: inset 0 0 0 1.5px var(--color-primary);
 }
 
 /* A tertiary button is a row or a quiet action, not a link: its text stays the normal text color so
    a screen of tappable rows isn't a screen of blue. Anything that sets its own color with `!` wins, and a link-variant button (underline on hover) stays blue. */
-html.waypoint-theme
-  button.text-primary:not(:disabled):not([class*='bg-']):not(
-    [class*='border-primary']
-  ):not([class*='underline-offset']) {
+html.waypoint-theme button.text-primary:not(:disabled):not([class*='bg-']):not([class*='border-primary']):not([class*='underline-offset']) {
   color: var(--color-foreground);
 }
 
@@ -129,11 +112,7 @@ html.waypoint-theme {
 
 html.waypoint-theme.dark {
   --waypoint-warning-tint: #2e2213;
-  --waypoint-warning-edge: color-mix(
-    in oklab,
-    var(--color-warning) 30%,
-    transparent
-  );
+  --waypoint-warning-edge: color-mix(in oklab, var(--color-warning) 30%, transparent);
 }
 
 /* The printed plan: with the preview open, everything but its overlay leaves the paper, and the overlay stops being a fixed, scrolling card. */
@@ -208,8 +187,13 @@ html.waypoint-theme.dark {
     font-size: 18pt;
   }
 
+  .print-plan .text-sm {
+    font-size: 10pt;
+  }
+
+  .print-plan .text-xs,
   .print-notes {
-    font-size: 9pt;
+    font-size: 9.5pt;
   }
 
   .print-day,

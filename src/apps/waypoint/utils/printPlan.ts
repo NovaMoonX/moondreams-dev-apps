@@ -51,7 +51,6 @@ export interface PrintPlanSource {
   currentUserId: string;
   includeCodes: boolean;
   now: number;
-  /** The site's origin, for the written-out link. */
   origin: string;
 }
 
@@ -92,6 +91,7 @@ export interface PrintPlan {
   title: string;
   subtitle: string;
   going: string | null;
+  scopeNote: string | null;
   sleeps: PrintLine[];
   arrivals: PrintLine[];
   departures: PrintLine[];
@@ -174,6 +174,18 @@ const getPencilledWhen = (event: TimelineEvent) => {
   ];
 };
 
+// A booking link can carry its code in the query, so without codes only the page itself prints.
+const printedLink = (link: string | null, includeCodes: boolean) => {
+  const trimmed = link?.trim();
+  if (!trimmed || includeCodes) return trimmed || null;
+  try {
+    const url = new URL(trimmed);
+    return `${url.host}${url.pathname === '/' ? '' : url.pathname}`;
+  } catch {
+    return null;
+  }
+};
+
 const findLine = (lines: { label: string; value: string }[], label: string) =>
   lines.find((line) => line.label === label)?.value ?? null;
 
@@ -193,7 +205,9 @@ export function buildPrintPlan(source: PrintPlanSource): PrintPlan {
   const isMine = (event: TimelineEvent) =>
     getEventAttendeeIds(event, memberIds).includes(currentUserId);
 
-  const liveEvents = source.events.filter((event) => !event.isArchived);
+  const liveEvents = source.events.filter(
+    (event) => event.tripId === trip.id && !event.isArchived,
+  );
   const events = scope === 'MINE' ? liveEvents.filter(isMine) : liveEvents;
   // Outing membership is read against the whole trip, so a stop whose outing is hidden here never looks like a loose event.
   const outingOf = (event: TimelineEvent) => getLiveOutingId(event, liveEvents);
@@ -448,30 +462,46 @@ export function buildPrintPlan(source: PrintPlanSource): PrintPlan {
         (toMinutes(getEventSortTime(trip, first)) ?? -1) -
         (toMinutes(getEventSortTime(trip, second)) ?? -1),
     );
-  // One line per person: their last leg in (or first leg out), merged when people share it. A leg the whole group takes counts only for someone with no leg of their own.
-  const pickLegs = (legs: TimelineEvent[], isArrival: boolean) => {
-    const attendeesOf = (event: TimelineEvent) =>
-      getEventAttendeeIds(event, memberIds).filter((uid) =>
-        memberIds.includes(uid),
-      );
-    const ordered = isArrival ? [...legs].reverse() : legs;
-    const chosenIds = new Set(
-      (scope === 'MINE' ? [currentUserId] : memberIds).flatMap((uid) => {
-        const own = ordered.filter((event) => attendeesOf(event).includes(uid));
-        const leg =
-          own.find((event) => attendeesOf(event).length < memberIds.length) ??
-          own[0];
-        return leg ? [leg.id] : [];
-      }),
+  const attendeesOf = (event: TimelineEvent) =>
+    getEventAttendeeIds(event, memberIds).filter((uid) =>
+      memberIds.includes(uid),
     );
-    const landing = (event: TimelineEvent) => {
-      const resolved = getEventTime(trip, event);
-      return (
-        (resolved.endDayIndex ?? resolved.dayIndex ?? 0) * 1440 +
-        (toMinutes(resolved.endTime ?? resolved.startTime) ?? 0)
+  const landing = (event: TimelineEvent) => {
+    const resolved = getEventTime(trip, event);
+    return (
+      (resolved.endDayIndex ?? resolved.dayIndex ?? 0) * 1440 +
+      (toMinutes(resolved.endTime ?? resolved.startTime) ?? 0)
+    );
+  };
+  // Per person: the last leg of the first day they travel (connections land them there) and the first leg of the last day, when that is a later day. A leg the whole group takes counts only for someone with no leg of their own.
+  const legsByPerson = (scope === 'MINE' ? [currentUserId] : memberIds).map(
+    (uid) => {
+      const own = travelEvents.filter((event) =>
+        attendeesOf(event).includes(uid),
       );
-    };
-    return legs
+      const personal = own.filter(
+        (event) => attendeesOf(event).length < memberIds.length,
+      );
+      const pool = personal.length > 0 ? personal : own;
+      const days = pool.map((event) => event.dayIndex ?? 0);
+      const firstDay = Math.min(...days);
+      const lastDay = Math.max(...days);
+      const arrival = pool
+        .filter((event) => event.dayIndex === firstDay)
+        .at(-1);
+      const departure =
+        lastDay > firstDay
+          ? pool.find((event) => event.dayIndex === lastDay)
+          : undefined;
+      return { arrival, departure };
+    },
+  );
+  const pickLegs = (
+    legs: (TimelineEvent | undefined)[],
+    isArrival: boolean,
+  ) => {
+    const chosenIds = new Set(legs.flatMap((leg) => (leg ? [leg.id] : [])));
+    return travelEvents
       .filter((event) => chosenIds.has(event.id))
       .sort((first, second) =>
         isArrival ? landing(first) - landing(second) : 0,
@@ -479,16 +509,13 @@ export function buildPrintPlan(source: PrintPlanSource): PrintPlan {
       .map((event) => travelLine(event, isArrival));
   };
   const arrivals = pickLegs(
-    travelEvents.filter((event) => (event.dayIndex ?? 0) <= 0),
+    legsByPerson.map((legs) => legs.arrival),
     true,
   );
-  const departures =
-    dayCount > 1
-      ? pickLegs(
-          travelEvents.filter((event) => (event.dayIndex ?? 0) >= dayCount - 1),
-          false,
-        )
-      : [];
+  const departures = pickLegs(
+    legsByPerson.map((legs) => legs.departure),
+    false,
+  );
 
   const rentalLines = rentals.map((rental): PrintLine => {
     const pickup = dayAndTime(
@@ -505,7 +532,8 @@ export function buildPrintPlan(source: PrintPlanSource): PrintPlan {
       key: rental.id,
       ref: { type: 'rental', id: rental.id, leg: 'pickup' },
       text: compact([
-        `Car: ${rental.name} · ${pickup} to ${dropOff}`,
+        `Car: ${rental.name}`,
+        compact([pickup, dropOff]).join(' to '),
         rental.pickupAddress.trim() &&
           `Pick-up: ${rental.pickupAddress.trim()}`,
       ]).join(' · '),
@@ -524,7 +552,7 @@ export function buildPrintPlan(source: PrintPlanSource): PrintPlan {
           `Check-in ${dayAndTime(trip, checkIn.dayIndex, checkIn.time)}`,
         checkOut.dayIndex !== null &&
           `Check-out ${dayAndTime(trip, checkOut.dayIndex, checkOut.time)}`,
-        stay.linkUrl,
+        printedLink(stay.linkUrl, includeCodes),
         includeCodes &&
           stay.confirmationCode &&
           `Confirmation: ${stay.confirmationCode}`,
@@ -532,9 +560,10 @@ export function buildPrintPlan(source: PrintPlanSource): PrintPlan {
     };
   });
   const rentalBookings = rentals.map((rental): PrintBooking => {
-    const dropOffAddress = (
-      rental.returnAddress ?? rental.pickupAddress
-    ).trim();
+    const legLine = (label: string, parts: string[]) => {
+      const text = compact(parts).join(' · ');
+      return text ? `${label} ${text}` : null;
+    };
     return {
       key: `rental-${rental.id}`,
       ref: { type: 'rental', id: rental.id, leg: 'pickup' },
@@ -543,10 +572,15 @@ export function buildPrintPlan(source: PrintPlanSource): PrintPlan {
         rental.vehicle && `(${rental.vehicle})`,
       ]).join(' '),
       lines: compact([
-        rental.pickupAddress.trim() &&
-          `Pick-up ${dayAndTime(trip, rental.pickupDayIndex, rental.pickupTime || null)} · ${rental.pickupAddress.trim()}`,
-        `Return ${dayAndTime(trip, rental.returnDayIndex, rental.returnTime || null)}${dropOffAddress ? ` · ${dropOffAddress}` : ''}`,
-        rental.linkUrl,
+        legLine('Pick-up', [
+          dayAndTime(trip, rental.pickupDayIndex, rental.pickupTime || null),
+          rental.pickupAddress.trim(),
+        ]),
+        legLine('Return', [
+          dayAndTime(trip, rental.returnDayIndex, rental.returnTime || null),
+          (rental.returnAddress ?? rental.pickupAddress).trim(),
+        ]),
+        printedLink(rental.linkUrl, includeCodes),
         includeCodes &&
           rental.confirmationCode &&
           `Confirmation: ${rental.confirmationCode}`,
@@ -583,7 +617,11 @@ export function buildPrintPlan(source: PrintPlanSource): PrintPlan {
     ]).join(' · '),
     going:
       memberIds.length > 0
-        ? `Going: ${memberIds.map(nameOf).join(', ')}`
+        ? `Going: ${joinNames(memberIds.map(nameOf))}`
+        : null,
+    scopeNote:
+      scope === 'MINE'
+        ? `${nameOf(currentUserId)}’s plan: their own events and travel, with the trip’s stays and cars`
         : null,
     sleeps,
     arrivals,

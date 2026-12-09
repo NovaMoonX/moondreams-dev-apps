@@ -12,7 +12,6 @@ import type {
 
 interface PrintPlanPagesProps {
   plan: PrintPlan;
-  /** Makes each row open that thing's details on screen; on paper a row is plain text. */
   onOpen?: (ref: PrintRef) => void;
 }
 
@@ -85,6 +84,21 @@ function LineGroup({
   );
 }
 
+// A time breaks only between its start, its end and its zone, never inside a clock time.
+function TimeText({ time }: { time: string }) {
+  return time.split(' - ').map((range, rangeIndex) => (
+    <span key={range} className='block'>
+      {rangeIndex > 0 && '– '}
+      {range.split(' · ').map((part, partIndex) => (
+        <span key={part} className='whitespace-nowrap'>
+          {partIndex > 0 && ' · '}
+          {part}
+        </span>
+      ))}
+    </span>
+  ));
+}
+
 function DayRow({
   row,
   onOpen,
@@ -97,11 +111,13 @@ function DayRow({
       refTarget={row.ref}
       onOpen={onOpen}
       className={join(
-        'print-row -mx-1 grid grid-cols-[5.5rem_1fr] gap-3 px-1 py-1.5',
+        'print-row -mx-1 grid grid-cols-[7rem_1fr] gap-3 px-1 py-1.5',
         row.isStop && 'pl-6',
       )}
     >
-      <div className='print-time text-sm text-neutral-600'>{row.time}</div>
+      <div className='print-time text-sm text-neutral-600'>
+        <TimeText time={row.time} />
+      </div>
       <div className='min-w-0'>
         <p className='font-semibold'>{row.title}</p>
         {row.place && <p>{row.place}</p>}
@@ -158,6 +174,7 @@ function PrintPlanPages({ plan, onOpen }: PrintPlanPagesProps) {
           <h1 className='print-title text-2xl font-semibold'>{plan.title}</h1>
           <p>{plan.subtitle}</p>
           {plan.going && <p>{plan.going}</p>}
+          {plan.scopeNote && <p className='font-medium'>{plan.scopeNote}</p>}
         </div>
         {hasLogistics && (
           <div className='space-y-4'>
