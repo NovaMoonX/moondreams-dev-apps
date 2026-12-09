@@ -16,7 +16,10 @@ import {
 } from '@apps/waypoint/store/actions/eventActions';
 import { runHeldTransaction } from '@apps/waypoint/store/actions/heldTransaction';
 import { deleteRental } from '@apps/waypoint/store/actions/rentalActions';
-import { deleteStay, getMissingStayFields } from '@apps/waypoint/store/actions/stayActions';
+import {
+  deleteStay,
+  getMissingStayFields,
+} from '@apps/waypoint/store/actions/stayActions';
 import { waypointHeldActions } from '@apps/waypoint/store/heldLists';
 import type {
   HistoryItemKind,
@@ -49,35 +52,66 @@ export type RemovalWay =
   | { way: 'ARCHIVE'; reason: 'started' | 'linked'; linkedCount: number };
 
 /** How an undo takes away an item its change added: deleted before the trip, archived once it has started or while a to-do or expense links to it. */
-export function getRemovalWay(trip: TripSpace, kind: HistoryItemKind, id: string): RemovalWay {
+export function getRemovalWay(
+  trip: TripSpace,
+  kind: HistoryItemKind,
+  id: string,
+): RemovalWay {
   if (kind !== 'EVENT') return { way: 'DELETE' };
   const { expenses, checklist } = store.getState().waypoint;
-  const isLinked = (item: { linkedTo: { kind: string; id: string } | null; tripId: string }) =>
-    item.tripId === trip.id && item.linkedTo?.kind === 'EVENT' && item.linkedTo.id === id;
-  const linkedCount = expenses.items.filter(isLinked).length + checklist.items.filter(isLinked).length;
-  if (hasTripStarted(trip)) return { way: 'ARCHIVE', reason: 'started', linkedCount };
-  return linkedCount > 0 ? { way: 'ARCHIVE', reason: 'linked', linkedCount } : { way: 'DELETE' };
+  const isLinked = (item: {
+    linkedTo: { kind: string; id: string } | null;
+    tripId: string;
+  }) =>
+    item.tripId === trip.id &&
+    item.linkedTo?.kind === 'EVENT' &&
+    item.linkedTo.id === id;
+  const linkedCount =
+    expenses.items.filter(isLinked).length +
+    checklist.items.filter(isLinked).length;
+  if (hasTripStarted(trip))
+    return { way: 'ARCHIVE', reason: 'started', linkedCount };
+  return linkedCount > 0
+    ? { way: 'ARCHIVE', reason: 'linked', linkedCount }
+    : { way: 'DELETE' };
 }
 
 interface DeferRemovalInput {
   tripId: string;
   message: string;
-  removals: { kind: 'events' | 'stays' | 'rentals' | 'checklist' | 'expenses'; id: string }[];
+  removals: {
+    kind: 'events' | 'stays' | 'rentals' | 'checklist' | 'expenses';
+    id: string;
+  }[];
   /** Items the same write changes, shown as they will read until it lands. */
-  changes?: { kind: 'events' | 'stays' | 'rentals'; id: string; value: unknown }[];
+  changes?: {
+    kind: 'events' | 'stays' | 'rentals';
+    id: string;
+    value: unknown;
+  }[];
   /** Resolves to a sentence for the person when the write fails, or null. */
   commit: () => Promise<string | null>;
 }
 
 /** Hides the items at once and writes their removal only once the Undo has passed, so nobody else sees them go and come back. */
-export function deferTripRemoval({ tripId, message, removals, changes = [], commit }: DeferRemovalInput) {
+export function deferTripRemoval({
+  tripId,
+  message,
+  removals,
+  changes = [],
+  commit,
+}: DeferRemovalInput) {
   const token = generateUuid();
-  const writes = [...removals.map((removal) => ({ ...removal, value: null })), ...changes].reduce<
-    Partial<Record<string, ReturnType<typeof toHeldWrite<unknown>>[]>>
-  >(
+  const writes = [
+    ...removals.map((removal) => ({ ...removal, value: null })),
+    ...changes,
+  ].reduce<Partial<Record<string, ReturnType<typeof toHeldWrite<unknown>>[]>>>(
     (found, { kind, id, value }) => ({
       ...found,
-      [kind]: [...(found[kind] ?? []), toHeldWrite<unknown>(id, value, [], token)],
+      [kind]: [
+        ...(found[kind] ?? []),
+        toHeldWrite<unknown>(id, value, [], token),
+      ],
     }),
     {},
   );
@@ -86,8 +120,14 @@ export function deferTripRemoval({ tripId, message, removals, changes = [], comm
     `waypoint-remove:${tripId}:${token}`,
     message,
     async () => {
-      const failure = await commit().catch((error: unknown) => getErrorMessage(error, "That didn't save. Try again in a moment."));
-      store.dispatch(failure === null ? waypointHeldActions.settle(token) : waypointHeldActions.drop(token));
+      const failure = await commit().catch((error: unknown) =>
+        getErrorMessage(error, "That didn't save. Try again in a moment."),
+      );
+      store.dispatch(
+        failure === null
+          ? waypointHeldActions.settle(token)
+          : waypointHeldActions.drop(token),
+      );
       return failure;
     },
     () => store.dispatch(waypointHeldActions.drop(token)),
@@ -99,15 +139,28 @@ const isSame = (a: TrackedValue | undefined, b: TrackedValue | undefined) =>
     ? a.length === b.length && a.every((value, index) => value === b[index])
     : (a ?? null) === (b ?? null);
 
-const canChangeItem = (trip: TripSpace, uid: string, kind: HistoryItemKind, data: Record<string, unknown>) =>
-  kind === 'EVENT' ? canChangeEvent(trip, uid, data as unknown as TimelineEvent) : canEditExistingItem(trip, uid);
+const canChangeItem = (
+  trip: TripSpace,
+  uid: string,
+  kind: HistoryItemKind,
+  data: Record<string, unknown>,
+) =>
+  kind === 'EVENT'
+    ? canChangeEvent(trip, uid, data as unknown as TimelineEvent)
+    : canEditExistingItem(trip, uid);
 
 const readTripEvents = (tripId: string) => {
   const { events } = store.getState().waypoint;
   return events.tripId === tripId ? events.items : [];
 };
 
-const START_FIELDS = ['startAt', 'dayIndex', 'startTime', 'timezone', 'arriveByTime'];
+const START_FIELDS = [
+  'startAt',
+  'dayIndex',
+  'startTime',
+  'timezone',
+  'arriveByTime',
+];
 
 export type UndoOutcome =
   | { kind: 'done'; batchId: string }
@@ -126,12 +179,22 @@ interface ApplyUndoInput {
  * Writes an undo or a put-back as one batch under the normal rules, after checking each item still reads as the plan expects.
  * An item it removes before the trip is deleted only once the toast's Undo has passed.
  */
-export async function applyUndo({ trip, uid, plan, batchKind, dispatch }: ApplyUndoInput): Promise<UndoOutcome> {
+export async function applyUndo({
+  trip,
+  uid,
+  plan,
+  batchKind,
+  dispatch,
+}: ApplyUndoInput): Promise<UndoOutcome> {
   const isDeleted = (item: UndoItemPlan) =>
-    item.write === 'REMOVE' && getRemovalWay(trip, item.itemKind, item.itemId).way === 'DELETE';
+    item.write === 'REMOVE' &&
+    getRemovalWay(trip, item.itemKind, item.itemId).way === 'DELETE';
   const deletesAsked = plan.items.filter(isDeleted);
   const batchId = generateUuid();
-  const reminders: { event: TimelineEvent; written: Record<string, unknown> }[] = [];
+  const reminders: {
+    event: TimelineEvent;
+    written: Record<string, unknown>;
+  }[] = [];
   const removedEvents = new Map<string, TimelineEvent>();
 
   const write = async (): Promise<string | null> => {
@@ -140,17 +203,25 @@ export async function applyUndo({ trip, uid, plan, batchKind, dispatch }: ApplyU
       reminders.length = 0;
       removedEvents.clear();
       const snapshots = await Promise.all(
-        plan.items.map((item) => transaction.get(itemRef(trip.id, item.itemKind, item.itemId))),
+        plan.items.map((item) =>
+          transaction.get(itemRef(trip.id, item.itemKind, item.itemId)),
+        ),
       );
       const problem = plan.items
         .map((item, index): string | null => {
           const snapshot = snapshots[index];
-          if (!snapshot.exists()) return `${item.title} was deleted, so this can't be undone.`;
+          if (!snapshot.exists())
+            return `${item.title} was deleted, so this can't be undone.`;
           const data = snapshot.data();
-          if (!canChangeItem(trip, uid, item.itemKind, data)) return `You can't change ${item.title}.`;
+          if (!canChangeItem(trip, uid, item.itemKind, data))
+            return `You can't change ${item.title}.`;
           const now = pickTracked(item.itemKind, data);
-          const isUnchanged = Object.entries(item.expected).every(([field, value]) => isSame(now[field], value));
-          return isUnchanged ? null : `Someone changed ${item.title} just now. Look again and try once more.`;
+          const isUnchanged = Object.entries(item.expected).every(
+            ([field, value]) => isSame(now[field], value),
+          );
+          return isUnchanged
+            ? null
+            : `Someone changed ${item.title} just now. Look again and try once more.`;
         })
         .find((message) => message !== null);
       if (problem) return problem;
@@ -159,14 +230,22 @@ export async function applyUndo({ trip, uid, plan, batchKind, dispatch }: ApplyU
         const data = snapshots[index].data() ?? {};
         if (deletes.includes(item)) {
           if (item.itemKind === 'EVENT') {
-            removedEvents.set(item.itemId, { ...data, id: item.itemId } as TimelineEvent);
+            removedEvents.set(item.itemId, {
+              ...data,
+              id: item.itemId,
+            } as TimelineEvent);
             changedEvents[item.itemId] = null;
           }
           return;
         }
-        const fields = item.write === 'REMOVE' ? { isArchived: true } : item.write;
+        const fields =
+          item.write === 'REMOVE' ? { isArchived: true } : item.write;
         if (item.itemKind === 'EVENT') {
-          changedEvents[item.itemId] = { ...data, id: item.itemId, ...fields } as TimelineEvent;
+          changedEvents[item.itemId] = {
+            ...data,
+            id: item.itemId,
+            ...fields,
+          } as TimelineEvent;
         }
         const archive =
           'isArchived' in fields
@@ -182,7 +261,12 @@ export async function applyUndo({ trip, uid, plan, batchKind, dispatch }: ApplyU
               : {};
         const snapshot =
           item.itemKind === 'EVENT' && isTripActive(trip)
-            ? buildChangeSnapshot(trip, data as TimelineEvent, { ...data, ...fields } as TimelineEvent, uid)
+            ? buildChangeSnapshot(
+                trip,
+                data as TimelineEvent,
+                { ...data, ...fields } as TimelineEvent,
+                uid,
+              )
             : null;
         transaction.update(itemRef(trip.id, item.itemKind, item.itemId), {
           ...missing,
@@ -194,7 +278,11 @@ export async function applyUndo({ trip, uid, plan, batchKind, dispatch }: ApplyU
           historyRelatedId: plan.relatedId,
           lastEditedAt: Date.now(),
         });
-        const isReminderTouched = [...START_FIELDS, 'isArchived', 'isPlaceholder'].some((field) => field in fields);
+        const isReminderTouched = [
+          ...START_FIELDS,
+          'isArchived',
+          'isPlaceholder',
+        ].some((field) => field in fields);
         if (item.itemKind === 'EVENT' && isReminderTouched) {
           reminders.push({ event: data as TimelineEvent, written: fields });
         }
@@ -203,7 +291,11 @@ export async function applyUndo({ trip, uid, plan, batchKind, dispatch }: ApplyU
         writeParentAttendees(
           { update: (ref, data) => transaction.update(ref, data) },
           trip.id,
-          getParentAttendeeUpdates(trip, readTripEvents(trip.id), changedEvents),
+          getParentAttendeeUpdates(
+            trip,
+            readTripEvents(trip.id),
+            changedEvents,
+          ),
         );
       }
       return null;
@@ -216,7 +308,8 @@ export async function applyUndo({ trip, uid, plan, batchKind, dispatch }: ApplyU
         const reminderId = await resolveEventReminderId(trip, uid, event, {
           ...withStopTime(next, tripEvents),
           outingId: getLiveOutingId(next, tripEvents),
-          reminderEnabled: next.reminderEnabled && !next.isPlaceholder && !next.isArchived,
+          reminderEnabled:
+            next.reminderEnabled && !next.isPlaceholder && !next.isArchived,
         });
         if (reminderId !== event.reminderId) {
           await updateDoc(itemRef(trip.id, 'EVENT', event.id), { reminderId });
@@ -226,10 +319,19 @@ export async function applyUndo({ trip, uid, plan, batchKind, dispatch }: ApplyU
     const removed = await Promise.allSettled(
       deletes.map((item) =>
         item.itemKind === 'EVENT'
-          ? dispatch(deleteEvent({ uid, trip, eventId: item.itemId, event: removedEvents.get(item.itemId) })).unwrap()
+          ? dispatch(
+              deleteEvent({
+                uid,
+                trip,
+                eventId: item.itemId,
+                event: removedEvents.get(item.itemId),
+              }),
+            ).unwrap()
           : item.itemKind === 'STAY'
             ? dispatch(deleteStay({ uid, trip, stayId: item.itemId })).unwrap()
-            : dispatch(deleteRental({ uid, trip, rentalId: item.itemId })).unwrap(),
+            : dispatch(
+                deleteRental({ uid, trip, rentalId: item.itemId }),
+              ).unwrap(),
       ),
     );
     return removed.some((result) => result.status === 'rejected')
@@ -240,19 +342,42 @@ export async function applyUndo({ trip, uid, plan, batchKind, dispatch }: ApplyU
   if (deletesAsked.length > 0) {
     deferTripRemoval({
       tripId: trip.id,
-      message: deletesAsked.length === 1 ? `Removed ${deletesAsked[0].title}` : `Removed ${deletesAsked.length} items`,
-      removals: deletesAsked.map((item) => ({ kind: COLLECTION[item.itemKind], id: item.itemId })),
-      changes: plan.items.filter((item) => !deletesAsked.includes(item)).flatMap((item) => {
-        const shown = store.getState().waypoint[COLLECTION[item.itemKind]].items.find(
-          (candidate) => candidate.id === item.itemId,
-        );
-        const fields = item.write === 'REMOVE' ? { isArchived: true } : item.write;
-        return shown ? [{ kind: COLLECTION[item.itemKind], id: item.itemId, value: { ...shown, ...fields } }] : [];
-      }),
+      message:
+        deletesAsked.length === 1
+          ? `Removed ${deletesAsked[0].title}`
+          : `Removed ${deletesAsked.length} items`,
+      removals: deletesAsked.map((item) => ({
+        kind: COLLECTION[item.itemKind],
+        id: item.itemId,
+      })),
+      changes: plan.items
+        .filter((item) => !deletesAsked.includes(item))
+        .flatMap((item) => {
+          const shown = store
+            .getState()
+            .waypoint[COLLECTION[item.itemKind]].items.find(
+              (candidate) => candidate.id === item.itemId,
+            );
+          const fields =
+            item.write === 'REMOVE' ? { isArchived: true } : item.write;
+          return shown
+            ? [
+                {
+                  kind: COLLECTION[item.itemKind],
+                  id: item.itemId,
+                  value: { ...shown, ...fields },
+                },
+              ]
+            : [];
+        }),
       commit: write,
     });
     return { kind: 'deferred' };
   }
-  const failure = await write().catch((error: unknown) => getErrorMessage(error, "That didn't save. Try again in a moment."));
-  return failure === null ? { kind: 'done', batchId } : { kind: 'failed', message: failure };
+  const failure = await write().catch((error: unknown) =>
+    getErrorMessage(error, "That didn't save. Try again in a moment."),
+  );
+  return failure === null
+    ? { kind: 'done', batchId }
+    : { kind: 'failed', message: failure };
 }

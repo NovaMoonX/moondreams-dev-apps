@@ -6,13 +6,16 @@ import {
   pendingRequestsReducer,
   type PendingRequestsState,
 } from './slices/pendingRequestsSlice';
-import { emailInvitesReducer, type EmailInvitesState } from './slices/emailInvitesSlice';
-import { uidInvitesReducer, type UidInvitesState } from './slices/uidInvitesSlice';
-import { tripReducer, type TripState } from './slices/tripSlice';
 import {
-  expensesReducer,
-  type ExpensesState,
-} from './slices/expensesSlice';
+  emailInvitesReducer,
+  type EmailInvitesState,
+} from './slices/emailInvitesSlice';
+import {
+  uidInvitesReducer,
+  type UidInvitesState,
+} from './slices/uidInvitesSlice';
+import { tripReducer, type TripState } from './slices/tripSlice';
+import { expensesReducer, type ExpensesState } from './slices/expensesSlice';
 import {
   personalExpensesReducer,
   type PersonalExpensesState,
@@ -27,16 +30,20 @@ import {
   eventSuggestionsReducer,
   type EventSuggestionsState,
 } from './slices/eventSuggestionsSlice';
-import { eventOptionsReducer, type EventOptionsState } from './slices/eventOptionsSlice';
+import {
+  eventOptionsReducer,
+  type EventOptionsState,
+} from './slices/eventOptionsSlice';
+import {
+  travelInfoReducer,
+  type TravelInfoState,
+} from './slices/travelInfoSlice';
 import {
   announcementsReducer,
   type AnnouncementsState,
 } from './slices/announcementsSlice';
 import { ideasReducer, type IdeasState } from './slices/ideasSlice';
-import {
-  checklistReducer,
-  type ChecklistState,
-} from './slices/checklistSlice';
+import { checklistReducer, type ChecklistState } from './slices/checklistSlice';
 import { staysReducer, type StaysState } from './slices/staysSlice';
 import { rentalsReducer, type RentalsState } from './slices/rentalsSlice';
 
@@ -49,6 +56,7 @@ export interface WaypointState {
   events: EventsState;
   eventSuggestions: EventSuggestionsState;
   eventOptions: EventOptionsState;
+  travelInfo: TravelInfoState;
   announcements: AnnouncementsState;
   ideas: IdeasState;
   checklist: ChecklistState;
@@ -68,6 +76,7 @@ export const waypointReducer = combineReducers({
   events: eventsReducer,
   eventSuggestions: eventSuggestionsReducer,
   eventOptions: eventOptionsReducer,
+  travelInfo: travelInfoReducer,
   announcements: announcementsReducer,
   ideas: ideasReducer,
   checklist: checklistReducer,
@@ -92,6 +101,7 @@ export { type TripPrefsState } from './slices/tripPrefsSlice';
 export { type EventsState } from './slices/eventsSlice';
 export { type EventSuggestionsState } from './slices/eventSuggestionsSlice';
 export { type EventOptionsState } from './slices/eventOptionsSlice';
+export { type TravelInfoState } from './slices/travelInfoSlice';
 export { type AnnouncementsState } from './slices/announcementsSlice';
 export { type IdeasState } from './slices/ideasSlice';
 export { type ChecklistState } from './slices/checklistSlice';

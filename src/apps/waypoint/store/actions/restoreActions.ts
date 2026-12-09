@@ -33,13 +33,16 @@ const READABLE_CODES = [
 
 const getRestoreErrorMessage = (error: unknown) => {
   const code = error instanceof FirebaseError ? error.code : null;
-  if (code === 'functions/unavailable' || code === 'functions/deadline-exceeded') {
+  if (
+    code === 'functions/unavailable' ||
+    code === 'functions/deadline-exceeded'
+  ) {
     return "We couldn't reach the server to restore this version. Check your connection and try again.";
   }
   if (code !== null && READABLE_CODES.includes(code)) {
     return getErrorMessage(error, "We couldn't restore this version.");
   }
-  return "Something went wrong while restoring this version. Give it another try in a moment.";
+  return 'Something went wrong while restoring this version. Give it another try in a moment.';
 };
 
 export type RestoreOutcome =
@@ -57,9 +60,14 @@ interface RestoreRequest {
 }
 
 /** Restores the itinerary to how it stood at `at`; with `dryRun` it only says what would change. */
-export const restoreTripVersion = async (request: RestoreRequest): Promise<RestoreOutcome> => {
+export const restoreTripVersion = async (
+  request: RestoreRequest,
+): Promise<RestoreOutcome> => {
   try {
-    const call = httpsCallable<RestoreRequest, RestoreResult>(functions, 'restoreWaypointTripVersion');
+    const call = httpsCallable<RestoreRequest, RestoreResult>(
+      functions,
+      'restoreWaypointTripVersion',
+    );
     const { data } = await call(request);
     return { kind: 'done', result: data };
   } catch (error) {
@@ -79,7 +87,9 @@ export const describeRestoreEffect = (counts: RestoreCounts): string | null => {
   const { moveBack, comeBack, archive } = counts;
   const parts = [
     moveBack > 0 ? `moves ${count(moveBack, 'item', 'items')} back` : null,
-    comeBack > 0 ? `brings back ${count(comeBack, 'archived event', 'archived events')}` : null,
+    comeBack > 0
+      ? `brings back ${count(comeBack, 'archived event', 'archived events')}`
+      : null,
     archive > 0 ? `archives ${count(archive, 'event', 'events')}` : null,
   ].filter((part): part is string => part !== null);
   if (parts.length === 0) return null;
@@ -88,7 +98,9 @@ export const describeRestoreEffect = (counts: RestoreCounts): string | null => {
 };
 
 /** A warning when an event the restore archives has a to-do or expense linked to it. */
-export const describeRestoreLinked = ({ archiveLinked }: RestoreCounts): string | null =>
+export const describeRestoreLinked = ({
+  archiveLinked,
+}: RestoreCounts): string | null =>
   archiveLinked === 0
     ? null
     : `${archiveLinked === 1 ? 'One event it archives has' : `${archiveLinked} events it archives have`} a to-do or expense linked. The link stays, on the archived event.`;

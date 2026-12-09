@@ -1,4 +1,9 @@
-import { collection, onSnapshot, query, type Unsubscribe } from 'firebase/firestore';
+import {
+  collection,
+  onSnapshot,
+  query,
+  type Unsubscribe,
+} from 'firebase/firestore';
 
 import { db } from '@/lib/firebase/config';
 import type { Rental } from '@apps/waypoint/types';
@@ -12,7 +17,9 @@ export function startTripRentalsListener(
     return () => undefined;
   }
 
-  const rentalsQuery = query(collection(db, 'apps', 'waypoint', 'trips', tripId, 'rentals'));
+  const rentalsQuery = query(
+    collection(db, 'apps', 'waypoint', 'trips', tripId, 'rentals'),
+  );
 
   return onSnapshot(
     rentalsQuery,

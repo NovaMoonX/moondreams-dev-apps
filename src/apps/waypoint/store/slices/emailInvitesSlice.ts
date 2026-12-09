@@ -37,5 +37,6 @@ export const emailInvitesSlice = createSlice({
   },
 });
 
-export const { setMyEmailInvites, setTripEmailInvites } = emailInvitesSlice.actions;
+export const { setMyEmailInvites, setTripEmailInvites } =
+  emailInvitesSlice.actions;
 export const emailInvitesReducer = emailInvitesSlice.reducer;

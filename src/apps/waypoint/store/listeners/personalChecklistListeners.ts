@@ -1,4 +1,10 @@
-import { collection, onSnapshot, query, where, type Unsubscribe } from 'firebase/firestore';
+import {
+  collection,
+  onSnapshot,
+  query,
+  where,
+  type Unsubscribe,
+} from 'firebase/firestore';
 
 import { db } from '@/lib/firebase/config';
 import type { ChecklistItem } from '@apps/waypoint/types';
@@ -14,7 +20,10 @@ export function startPersonalChecklistListener(
   }
 
   return onSnapshot(
-    query(collection(db, 'apps', 'waypoint', 'personalChecklist', uid, 'items'), where('tripId', '==', tripId)),
+    query(
+      collection(db, 'apps', 'waypoint', 'personalChecklist', uid, 'items'),
+      where('tripId', '==', tripId),
+    ),
     (snapshot) => {
       const items = snapshot.docs.map((itemSnapshot) => {
         const data = itemSnapshot.data() as ChecklistItem;

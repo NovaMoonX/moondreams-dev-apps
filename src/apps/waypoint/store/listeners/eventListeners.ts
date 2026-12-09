@@ -1,4 +1,9 @@
-import { collection, onSnapshot, query, type Unsubscribe } from 'firebase/firestore';
+import {
+  collection,
+  onSnapshot,
+  query,
+  type Unsubscribe,
+} from 'firebase/firestore';
 
 import { db } from '@/lib/firebase/config';
 import type { TimelineEvent } from '@apps/waypoint/types';
@@ -12,7 +17,9 @@ export function startTripEventsListener(
     return () => undefined;
   }
 
-  const eventsQuery = query(collection(db, 'apps', 'waypoint', 'trips', tripId, 'events'));
+  const eventsQuery = query(
+    collection(db, 'apps', 'waypoint', 'trips', tripId, 'events'),
+  );
 
   return onSnapshot(
     eventsQuery,

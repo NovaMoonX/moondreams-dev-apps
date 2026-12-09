@@ -17,6 +17,7 @@ import { startPersonalChecklistListener } from '../store/listeners/personalCheck
 import { startTripPrefsListener } from '../store/listeners/tripPrefsListeners';
 import { startTripEventsListener } from '../store/listeners/eventListeners';
 import { startEventOptionsListener } from '../store/listeners/eventOptionListeners';
+import { startTravelInfoListener } from '../store/listeners/travelInfoListeners';
 import { startEventSuggestionsListener } from '../store/listeners/eventSuggestionListeners';
 import { startAnnouncementsListener } from '../store/listeners/announcementListeners';
 import { startIdeasListener } from '../store/listeners/ideaListeners';
@@ -27,23 +28,42 @@ import {
   setMyPendingRequests,
   setTripPendingRequests,
 } from '../store/slices/pendingRequestsSlice';
-import { setMyEmailInvites, setTripEmailInvites } from '../store/slices/emailInvitesSlice';
-import { setMyUidInvites, setTripUidInvites } from '../store/slices/uidInvitesSlice';
+import {
+  setMyEmailInvites,
+  setTripEmailInvites,
+} from '../store/slices/emailInvitesSlice';
+import {
+  setMyUidInvites,
+  setTripUidInvites,
+} from '../store/slices/uidInvitesSlice';
 import {
   startMyUidInvitesListener,
   startTripUidInvitesListener,
 } from '../store/listeners/uidInviteListeners';
 import { setTrips } from '../store/slices/tripSlice';
 import { clearExpenses, setExpenses } from '../store/slices/expensesSlice';
-import { clearPersonalExpenses, setPersonalExpenses } from '../store/slices/personalExpensesSlice';
-import { clearPersonalChecklist, setPersonalChecklist } from '../store/slices/personalChecklistSlice';
+import {
+  clearPersonalExpenses,
+  setPersonalExpenses,
+} from '../store/slices/personalExpensesSlice';
+import {
+  clearPersonalChecklist,
+  setPersonalChecklist,
+} from '../store/slices/personalChecklistSlice';
 import { clearTripPrefs, setTripPrefs } from '../store/slices/tripPrefsSlice';
 import { clearEvents, setEvents } from '../store/slices/eventsSlice';
 import {
   clearEventSuggestions,
   setEventSuggestions,
 } from '../store/slices/eventSuggestionsSlice';
-import { clearEventOptions, setEventOptions } from '../store/slices/eventOptionsSlice';
+import {
+  clearEventOptions,
+  setEventOptions,
+} from '../store/slices/eventOptionsSlice';
+import {
+  clearTravelInfo,
+  setTravelInfo,
+} from '../store/slices/travelInfoSlice';
 import {
   clearAnnouncements,
   setAnnouncements,
@@ -221,6 +241,17 @@ export function useWaypointSync(
 
     return startEventOptionsListener(tripId, (options) => {
       dispatch(setEventOptions({ tripId, options }));
+    });
+  }, [dispatch, tripId]);
+
+  useEffect(() => {
+    if (!tripId) {
+      dispatch(clearTravelInfo());
+      return;
+    }
+
+    return startTravelInfoListener(tripId, (items) => {
+      dispatch(setTravelInfo({ tripId, items }));
     });
   }, [dispatch, tripId]);
 

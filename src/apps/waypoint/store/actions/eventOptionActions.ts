@@ -23,7 +23,10 @@ import type {
   TripIdea,
   TripSpace,
 } from '@apps/waypoint/types';
-import { planOptionSwap, type SwappedOutRestore } from '@apps/waypoint/utils/optionSwap';
+import {
+  planOptionSwap,
+  type SwappedOutRestore,
+} from '@apps/waypoint/utils/optionSwap';
 import {
   cancelEventReminder,
   scheduleEventReminder,
@@ -322,7 +325,10 @@ export const swapInOption = createAsyncThunk<
   { rejectValue: string }
 >(
   'waypoint/eventOptions/swapIn',
-  async ({ uid, trip, event, option, restored = null }, { rejectWithValue }) => {
+  async (
+    { uid, trip, event, option, restored = null },
+    { rejectWithValue },
+  ) => {
     if (!canSwapOption(trip, uid)) {
       return rejectWithValue(
         isTripActive(trip)

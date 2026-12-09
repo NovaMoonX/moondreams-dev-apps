@@ -34,7 +34,8 @@ export const personalExpensesSlice = createSlice({
   },
 });
 
-export const { setPersonalExpenses, clearPersonalExpenses } = personalExpensesSlice.actions;
+export const { setPersonalExpenses, clearPersonalExpenses } =
+  personalExpensesSlice.actions;
 export const personalExpensesReducer = personalExpensesSlice.reducer;
 
 export default personalExpensesReducer;

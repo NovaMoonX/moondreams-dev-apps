@@ -15,7 +15,10 @@ import type { RootState } from '@/store';
 import { generateUuid } from '@/utils';
 import { getErrorMessage } from '@/utils/errorUtils';
 import { isValidHttpUrl } from '@/utils/urlUtils';
-import { DEFAULT_REMINDER_MINUTES_BEFORE, EVENT_LINK_KINDS_BY_TYPE } from '@apps/waypoint/constants';
+import {
+  DEFAULT_REMINDER_MINUTES_BEFORE,
+  EVENT_LINK_KINDS_BY_TYPE,
+} from '@apps/waypoint/constants';
 import { runHeldTransaction } from '@apps/waypoint/store/actions/heldTransaction';
 import {
   validateEventTime,
@@ -32,7 +35,10 @@ import type {
   TripIdea,
   TripSpace,
 } from '@apps/waypoint/types';
-import { isIdeaOnItinerary, selectLiveItineraryIds } from '@apps/waypoint/store/selectors';
+import {
+  isIdeaOnItinerary,
+  selectLiveItineraryIds,
+} from '@apps/waypoint/store/selectors';
 import {
   cancelEventReminder,
   scheduleEventReminder,
@@ -162,7 +168,8 @@ export const updateIdea = createAsyncThunk<
     if (
       fields.ideaType !== 'STAY' &&
       idea.stay !== null &&
-      (idea.stay.candidate.pickedAt != null || idea.stay.candidate.isShortlisted)
+      (idea.stay.candidate.pickedAt != null ||
+        idea.stay.candidate.isShortlisted)
     ) {
       return rejectWithValue(
         idea.stay.candidate.pickedAt != null
@@ -171,7 +178,15 @@ export const updateIdea = createAsyncThunk<
       );
     }
 
-    const ideaRef = doc(db, 'apps', 'waypoint', 'trips', trip.id, 'ideas', idea.id);
+    const ideaRef = doc(
+      db,
+      'apps',
+      'waypoint',
+      'trips',
+      trip.id,
+      'ideas',
+      idea.id,
+    );
     const toWrite = (stay: TripIdea['stay']) => ({
       ideaType: fields.ideaType,
       title: fields.title.trim(),
@@ -193,7 +208,8 @@ export const updateIdea = createAsyncThunk<
     await runHeldTransaction(trip.id, async (transaction) => {
       const latest = await transaction.get(ideaRef);
       if (!latest.exists()) throw new Error('This idea is no longer there.');
-      const latestCandidate = (latest.data() as TripIdea).stay?.candidate ?? null;
+      const latestCandidate =
+        (latest.data() as TripIdea).stay?.candidate ?? null;
       transaction.update(
         ideaRef,
         toWrite({
@@ -386,80 +402,91 @@ export const pencilIdeaIn = createAsyncThunk<
   TimelineEvent,
   PencilIdeaInInput,
   { rejectValue: string }
->('waypoint/ideas/pencilIn', async ({ uid, trip, idea, event }, { getState, rejectWithValue }) => {
-  if (!canEditExistingItem(trip, uid)) {
-    return rejectWithValue('Only someone who can change the plan can pencil an idea in.');
-  }
-  const timeError = validateEventTime(trip, event);
-  if (timeError) {
-    return rejectWithValue(timeError);
-  }
-  const tripPath = ['apps', 'waypoint', 'trips', trip.id] as const;
-  const ideaRef = doc(db, ...tripPath, 'ideas', idea.id);
-  const eventRef = doc(collection(db, ...tripPath, 'events'));
-  const optionRef = doc(collection(db, ...tripPath, 'eventOptions'));
-  const liveIds = selectLiveItineraryIds(getState() as RootState, trip.id);
-  const now = Date.now();
-  const placeholder: TimelineEvent = {
-    ...event,
-    isPlaceholder: true,
-    locationName: null,
-    address: null,
-    latitude: null,
-    longitude: null,
-    place: null,
-    reminderEnabled: false,
-    reminderId: null,
-    id: eventRef.id,
-    tripId: trip.id,
-    seenBy: { [uid]: now },
-    lastJoin: null,
-    keepVotes: {},
-    createdBy: uid,
-    createdAt: now,
-    lastEditedAt: now,
-  };
-  try {
-    await runHeldTransaction(trip.id, async (transaction) => {
-      const snapshot = await transaction.get(ideaRef);
-      if (!snapshot.exists()) {
-        throw new Error('This idea was removed, so it can no longer be pencilled in.');
-      }
-      const latest = { ...snapshot.data(), id: idea.id } as TripIdea;
-      if (isIdeaOnItinerary(latest, liveIds)) {
-        throw new Error('Someone already put this idea on the plan.');
-      }
-      const option: EventOption = {
-        id: optionRef.id,
-        tripId: trip.id,
-        eventId: eventRef.id,
-        title: latest.title.trim(),
-        locationName: null,
-        address: null,
-        latitude: null,
-        longitude: null,
-        place: null,
-        dayIndex: null,
-        startTime: null,
-        endTime: null,
-        startAt: null,
-        endAt: null,
-        note: latest.notes?.trim() || null,
-        votes: Object.fromEntries(latest.voterUids.map((voter) => [voter, now])),
-        ideaId: idea.id,
-        createdBy: latest.addedByUid,
-        createdAt: now,
-        lastEditedAt: now,
-      };
-      transaction.set(eventRef, placeholder);
-      transaction.set(optionRef, option);
-      transaction.update(ideaRef, { convertedToEntityId: optionRef.id });
-    });
-  } catch (pencilError) {
-    return rejectWithValue(getErrorMessage(pencilError, 'Unable to pencil this idea in.'));
-  }
-  return placeholder;
-});
+>(
+  'waypoint/ideas/pencilIn',
+  async ({ uid, trip, idea, event }, { getState, rejectWithValue }) => {
+    if (!canEditExistingItem(trip, uid)) {
+      return rejectWithValue(
+        'Only someone who can change the plan can pencil an idea in.',
+      );
+    }
+    const timeError = validateEventTime(trip, event);
+    if (timeError) {
+      return rejectWithValue(timeError);
+    }
+    const tripPath = ['apps', 'waypoint', 'trips', trip.id] as const;
+    const ideaRef = doc(db, ...tripPath, 'ideas', idea.id);
+    const eventRef = doc(collection(db, ...tripPath, 'events'));
+    const optionRef = doc(collection(db, ...tripPath, 'eventOptions'));
+    const liveIds = selectLiveItineraryIds(getState() as RootState, trip.id);
+    const now = Date.now();
+    const placeholder: TimelineEvent = {
+      ...event,
+      isPlaceholder: true,
+      locationName: null,
+      address: null,
+      latitude: null,
+      longitude: null,
+      place: null,
+      reminderEnabled: false,
+      reminderId: null,
+      id: eventRef.id,
+      tripId: trip.id,
+      seenBy: { [uid]: now },
+      lastJoin: null,
+      keepVotes: {},
+      createdBy: uid,
+      createdAt: now,
+      lastEditedAt: now,
+    };
+    try {
+      await runHeldTransaction(trip.id, async (transaction) => {
+        const snapshot = await transaction.get(ideaRef);
+        if (!snapshot.exists()) {
+          throw new Error(
+            'This idea was removed, so it can no longer be pencilled in.',
+          );
+        }
+        const latest = { ...snapshot.data(), id: idea.id } as TripIdea;
+        if (isIdeaOnItinerary(latest, liveIds)) {
+          throw new Error('Someone already put this idea on the plan.');
+        }
+        const option: EventOption = {
+          id: optionRef.id,
+          tripId: trip.id,
+          eventId: eventRef.id,
+          title: latest.title.trim(),
+          locationName: null,
+          address: null,
+          latitude: null,
+          longitude: null,
+          place: null,
+          dayIndex: null,
+          startTime: null,
+          endTime: null,
+          startAt: null,
+          endAt: null,
+          note: latest.notes?.trim() || null,
+          votes: Object.fromEntries(
+            latest.voterUids.map((voter) => [voter, now]),
+          ),
+          ideaId: idea.id,
+          createdBy: latest.addedByUid,
+          createdAt: now,
+          lastEditedAt: now,
+        };
+        transaction.set(eventRef, placeholder);
+        transaction.set(optionRef, option);
+        transaction.update(ideaRef, { convertedToEntityId: optionRef.id });
+      });
+    } catch (pencilError) {
+      return rejectWithValue(
+        getErrorMessage(pencilError, 'Unable to pencil this idea in.'),
+      );
+    }
+    return placeholder;
+  },
+);
 
 const MEAL_FOR_PART: Record<TimeBlock, MealType> = {
   MORNING: 'BREAKFAST',
@@ -467,7 +494,10 @@ const MEAL_FOR_PART: Record<TimeBlock, MealType> = {
   EVENING: 'DINNER',
 };
 
-export const buildIdeaEvent = (idea: TripIdea, dayIndex: number): EventFields => {
+export const buildIdeaEvent = (
+  idea: TripIdea,
+  dayIndex: number,
+): EventFields => {
   const partOfDay = idea.ideaDetails?.suggestedTimeBlocks[0] ?? null;
   const details = idea.ideaDetails;
   const eventType = idea.ideaType === 'RESTAURANT' ? 'DINING' : 'ACTIVITY';
@@ -499,7 +529,9 @@ export const buildIdeaEvent = (idea: TripIdea, dayIndex: number): EventFields =>
             mealType: partOfDay === null ? 'SNACK' : MEAL_FOR_PART[partOfDay],
             cuisines: details && 'cuisines' in details ? details.cuisines : [],
           }
-        : { settings: details && 'settings' in details ? details.settings : [] },
+        : {
+            settings: details && 'settings' in details ? details.settings : [],
+          },
     notes: idea.notes?.trim() || null,
     attendeeTargetType: 'EVERYONE_INCLUDING_FUTURE',
     assignedMemberIds: [],
@@ -547,56 +579,73 @@ export const addIdeasToPlan = createAsyncThunk<
   AddIdeasToPlanResult,
   AddIdeasToPlanInput,
   { rejectValue: string }
->('waypoint/ideas/addToPlan', async ({ uid, trip, picks }, { getState, rejectWithValue }) => {
-  if (!canCreateItem(trip, uid)) {
-    return rejectWithValue('You do not have permission to add timeline events.');
-  }
-  const state = getState() as RootState;
-  const liveIds = selectLiveItineraryIds(state, trip.id);
-  const current = state.waypoint.ideas.tripId === trip.id ? state.waypoint.ideas.items : [];
-  const latestPicks = picks.map(({ idea, dayIndex }) => ({
-    title: idea.title,
-    dayIndex,
-    latest: current.find((candidate) => candidate.id === idea.id) ?? null,
-  }));
-  const isAdded = (latest: TripIdea | null): latest is TripIdea =>
-    latest !== null && !isIdeaOnItinerary(latest, liveIds);
-  const toAdd = latestPicks.flatMap(({ latest, dayIndex }) => (isAdded(latest) ? [{ latest, dayIndex }] : []));
-  const skipped = latestPicks.filter(({ latest }) => !isAdded(latest)).map(({ title }) => title);
-  const batchId = generateUuid();
-  const now = Date.now();
-  const built = toAdd.map(({ latest, dayIndex }) => {
-    const fields = buildIdeaEvent(latest, dayIndex);
-    const timeError = validateEventTime(trip, fields);
-    return { latest, fields, timeError };
-  });
-  const failed = built.find(({ timeError }) => timeError !== null);
-  if (failed) {
-    return rejectWithValue(failed.timeError ?? 'Choose a valid event date and time.');
-  }
-
-  const batch = writeBatch(db);
-  const events = built.map(({ latest, fields }): TimelineEvent => {
-    const eventRef = doc(collection(db, 'apps', 'waypoint', 'trips', trip.id, 'events'));
-    const createdEvent: TimelineEvent = {
-      ...fields,
-      id: eventRef.id,
-      tripId: trip.id,
-      lastJoin: null,
-      keepVotes: {},
-      seenBy: { [uid]: now },
-      historyBatchId: batchId,
-      historyBatchKind: 'IDEAS_TO_PLAN',
-      createdBy: uid,
-      createdAt: now,
-      lastEditedAt: now,
-    };
-    batch.set(eventRef, createdEvent);
-    batch.update(doc(db, 'apps', 'waypoint', 'trips', trip.id, 'ideas', latest.id), {
-      convertedToEntityId: eventRef.id,
+>(
+  'waypoint/ideas/addToPlan',
+  async ({ uid, trip, picks }, { getState, rejectWithValue }) => {
+    if (!canCreateItem(trip, uid)) {
+      return rejectWithValue(
+        'You do not have permission to add timeline events.',
+      );
+    }
+    const state = getState() as RootState;
+    const liveIds = selectLiveItineraryIds(state, trip.id);
+    const current =
+      state.waypoint.ideas.tripId === trip.id ? state.waypoint.ideas.items : [];
+    const latestPicks = picks.map(({ idea, dayIndex }) => ({
+      title: idea.title,
+      dayIndex,
+      latest: current.find((candidate) => candidate.id === idea.id) ?? null,
+    }));
+    const isAdded = (latest: TripIdea | null): latest is TripIdea =>
+      latest !== null && !isIdeaOnItinerary(latest, liveIds);
+    const toAdd = latestPicks.flatMap(({ latest, dayIndex }) =>
+      isAdded(latest) ? [{ latest, dayIndex }] : [],
+    );
+    const skipped = latestPicks
+      .filter(({ latest }) => !isAdded(latest))
+      .map(({ title }) => title);
+    const batchId = generateUuid();
+    const now = Date.now();
+    const built = toAdd.map(({ latest, dayIndex }) => {
+      const fields = buildIdeaEvent(latest, dayIndex);
+      const timeError = validateEventTime(trip, fields);
+      return { latest, fields, timeError };
     });
-    return createdEvent;
-  });
-  if (events.length > 0) await batch.commit();
-  return { batchId, events, skipped };
-});
+    const failed = built.find(({ timeError }) => timeError !== null);
+    if (failed) {
+      return rejectWithValue(
+        failed.timeError ?? 'Choose a valid event date and time.',
+      );
+    }
+
+    const batch = writeBatch(db);
+    const events = built.map(({ latest, fields }): TimelineEvent => {
+      const eventRef = doc(
+        collection(db, 'apps', 'waypoint', 'trips', trip.id, 'events'),
+      );
+      const createdEvent: TimelineEvent = {
+        ...fields,
+        id: eventRef.id,
+        tripId: trip.id,
+        lastJoin: null,
+        keepVotes: {},
+        seenBy: { [uid]: now },
+        historyBatchId: batchId,
+        historyBatchKind: 'IDEAS_TO_PLAN',
+        createdBy: uid,
+        createdAt: now,
+        lastEditedAt: now,
+      };
+      batch.set(eventRef, createdEvent);
+      batch.update(
+        doc(db, 'apps', 'waypoint', 'trips', trip.id, 'ideas', latest.id),
+        {
+          convertedToEntityId: eventRef.id,
+        },
+      );
+      return createdEvent;
+    });
+    if (events.length > 0) await batch.commit();
+    return { batchId, events, skipped };
+  },
+);

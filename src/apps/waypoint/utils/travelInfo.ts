@@ -36,7 +36,9 @@ export interface TravelMarker {
 /** The leg that meets the trip: the way there's last arrival, the way home's first departure. */
 export function getTripLeg(info: TravelInfo): TravelLeg | null {
   if (info.legs.length === 0) return null;
-  return info.direction === 'HOME' ? info.legs[0] : info.legs[info.legs.length - 1];
+  return info.direction === 'HOME'
+    ? info.legs[0]
+    : info.legs[info.legs.length - 1];
 }
 
 const toFlightLabel = (leg: TravelLeg) =>
@@ -77,11 +79,13 @@ export function getTravelMarkers(infos: readonly TravelInfo[]): TravelMarker[] {
     .map(toMarker)
     .filter((marker): marker is TravelMarker => marker !== null)
     .sort(
-      (a, b) => a.dayIndex - b.dayIndex || toMinutes(a.time) - toMinutes(b.time),
+      (a, b) =>
+        a.dayIndex - b.dayIndex || toMinutes(a.time) - toMinutes(b.time),
     );
 }
 
-export const getMarkerMinutes = (marker: TravelMarker) => toMinutes(marker.time);
+export const getMarkerMinutes = (marker: TravelMarker) =>
+  toMinutes(marker.time);
 
 /** Days on which someone arrives or leaves. */
 export const getTravelDayIndexes = (infos: readonly TravelInfo[]) =>
@@ -149,10 +153,15 @@ function formatTimeSpan(times: readonly string[]) {
 
 /** "4 arriving · 11:20 AM to 5:05 PM", or "3 leaving · …". */
 export function formatFoldLine(markers: readonly TravelMarker[]) {
-  const people = markers.reduce((count, marker) => count + marker.travellerIds.length, 0);
+  const people = markers.reduce(
+    (count, marker) => count + marker.travellerIds.length,
+    0,
+  );
   const verb = markers[0]?.direction === 'HOME' ? 'leaving' : 'arriving';
   const times = markers
     .map((marker) => marker.time)
     .filter((time): time is string => time !== null);
-  return [`${people} ${verb}`, formatTimeSpan(times)].filter(Boolean).join(' · ');
+  return [`${people} ${verb}`, formatTimeSpan(times)]
+    .filter(Boolean)
+    .join(' · ');
 }
