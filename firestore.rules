@@ -1221,9 +1221,10 @@ service cloud.firestore {
         return isTripMemberOf(tripId) && resource.data.addedByUid == request.auth.uid;
       }
 
-      // A night index counts from 0 and stays inside the trip's nights (at least one).
-      function isNightIndex(value) {
+      // A night index counts from 0 and stays inside the trip's nights (at least one); one left as it was keeps passing after the dates move.
+      function isNightIndex(value, key) {
         return value == null
+          || (resource != null && resource.data.get('stay', null) is map && resource.data.stay.get(key, null) == value)
           || (value is int && value >= 0
             && (value == 0 || value < math.floor((getTrip(tripId).endDate - getTrip(tripId).startDate) / 86400000)));
       }
@@ -1234,7 +1235,7 @@ service cloud.firestore {
           && (candidate.get('linkUrl', null) == null || isWebAddress(candidate.linkUrl))
           && (candidate.get('priceMinor', null) == null || (candidate.priceMinor is int && candidate.priceMinor >= 0))
           && (candidate.get('pricePeriod', null) == null || candidate.pricePeriod in ['TOTAL', 'PER_UNIT'])
-          && (candidate.get('currency', null) == null || (candidate.currency is string && candidate.currency.size() <= 3))
+          && (candidate.get('currency', null) == null || (candidate.currency is string && candidate.currency.matches('[A-Z]{3}')))
           && candidate.get('facts', {}) is map
           && candidate.get('marks', {}) is map
           && candidate.get('isShortlisted', false) is bool
@@ -1249,8 +1250,8 @@ service cloud.firestore {
               && stay is map
               && stay.keys().hasOnly(['candidate', 'firstNightIndex', 'lastNightIndex'])
               && isValidStayCandidate(stay.get('candidate', null))
-              && isNightIndex(stay.get('firstNightIndex', null))
-              && isNightIndex(stay.get('lastNightIndex', null))
+              && isNightIndex(stay.get('firstNightIndex', null), 'firstNightIndex')
+              && isNightIndex(stay.get('lastNightIndex', null), 'lastNightIndex')
               && (stay.get('firstNightIndex', null) == null
                 || stay.get('lastNightIndex', null) == null
                 || stay.firstNightIndex <= stay.lastNightIndex)));

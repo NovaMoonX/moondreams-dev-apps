@@ -97,12 +97,27 @@ export function getStayNightsLabel(trip: TripSpace, stay: StayIdeaDetails) {
 export const getStayCurrency = (trip: TripSpace, stay: StayIdeaDetails) =>
   stay.candidate.currency ?? trip.defaultCurrency ?? 'USD';
 
+const currencyFormatters = new Map<string, Intl.NumberFormat | null>();
+
+const getCurrencyFormatter = (currency: string) => {
+  if (!currencyFormatters.has(currency)) {
+    currencyFormatters.set(currency, makeCurrencyFormatter(currency));
+  }
+  return currencyFormatters.get(currency) ?? null;
+};
+
+function makeCurrencyFormatter(currency: string) {
+  try {
+    return new Intl.NumberFormat('en-US', { style: 'currency', currency });
+  } catch {
+    return null;
+  }
+}
+
 export function formatStayMoney(minor: number, currency: string) {
-  if (currency === 'USD') return formatCentsShort(minor);
-  const text = new Intl.NumberFormat('en-US', {
-    style: 'currency',
-    currency,
-  }).format(minor / 100);
+  const formatter = currency === 'USD' ? null : getCurrencyFormatter(currency);
+  if (formatter === null) return formatCentsShort(minor);
+  const text = formatter.format(minor / 100);
   return minor % 100 === 0 ? text.replace(/\.00$/, '') : text;
 }
 
