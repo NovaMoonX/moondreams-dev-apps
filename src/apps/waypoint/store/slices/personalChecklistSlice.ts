@@ -17,10 +17,7 @@ export const personalChecklistSlice = createSlice({
   name: 'waypoint/personalChecklist',
   initialState,
   reducers: {
-    setPersonalChecklist(
-      state,
-      action: PayloadAction<{ tripId: string; items: ChecklistItem[] }>,
-    ) {
+    setPersonalChecklist(state, action: PayloadAction<{ tripId: string; items: ChecklistItem[] }>) {
       state.tripId = action.payload.tripId;
       state.items = action.payload.items;
     },
@@ -34,8 +31,7 @@ export const personalChecklistSlice = createSlice({
   },
 });
 
-export const { setPersonalChecklist, clearPersonalChecklist } =
-  personalChecklistSlice.actions;
+export const { setPersonalChecklist, clearPersonalChecklist } = personalChecklistSlice.actions;
 export const personalChecklistReducer = personalChecklistSlice.reducer;
 
 export default personalChecklistReducer;

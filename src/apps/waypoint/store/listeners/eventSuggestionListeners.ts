@@ -18,9 +18,7 @@ export function startEventSuggestionsListener(
   }
 
   return onSnapshot(
-    query(
-      collection(db, 'apps', 'waypoint', 'trips', tripId, 'eventSuggestions'),
-    ),
+    query(collection(db, 'apps', 'waypoint', 'trips', tripId, 'eventSuggestions')),
     (snapshot) => {
       const suggestions = snapshot.docs.map((docSnapshot) => ({
         id: docSnapshot.id,

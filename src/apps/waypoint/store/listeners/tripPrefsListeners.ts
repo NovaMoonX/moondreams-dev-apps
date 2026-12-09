@@ -3,10 +3,7 @@ import { doc, onSnapshot, type Unsubscribe } from 'firebase/firestore';
 import { db } from '@/lib/firebase/config';
 import type { TripMemberPrefs } from '@apps/waypoint/types';
 
-const toPrefs = (
-  tripId: string,
-  data: Partial<TripMemberPrefs>,
-): TripMemberPrefs => ({
+const toPrefs = (tripId: string, data: Partial<TripMemberPrefs>): TripMemberPrefs => ({
   tripId,
   welcomeClosedAt: data.welcomeClosedAt ?? null,
   timeToPlanDismissedAt: data.timeToPlanDismissedAt ?? null,

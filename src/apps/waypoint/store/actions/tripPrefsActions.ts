@@ -13,10 +13,7 @@ export const closeWelcome = createAsyncThunk<void, CloseWelcomeInput>(
   'waypoint/tripPrefs/closeWelcome',
   async ({ uid, tripId }) => {
     const now = Date.now();
-    const prefs: Pick<
-      TripMemberPrefs,
-      'tripId' | 'welcomeClosedAt' | 'updatedAt'
-    > = {
+    const prefs: Pick<TripMemberPrefs, 'tripId' | 'welcomeClosedAt' | 'updatedAt'> = {
       tripId,
       welcomeClosedAt: now,
       updatedAt: now,
@@ -42,10 +39,7 @@ export const dismissTimeToPlan = createAsyncThunk<void, DismissTimeToPlanInput>(
     const now = Date.now();
     const prefs: Pick<
       TripMemberPrefs,
-      | 'tripId'
-      | 'timeToPlanDismissedAt'
-      | 'timeToPlanDismissedSigns'
-      | 'updatedAt'
+      'tripId' | 'timeToPlanDismissedAt' | 'timeToPlanDismissedSigns' | 'updatedAt'
     > = {
       tripId,
       timeToPlanDismissedAt: now,

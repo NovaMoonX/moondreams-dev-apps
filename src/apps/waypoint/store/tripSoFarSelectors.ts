@@ -43,9 +43,7 @@ const readTripSoFar = (
       sortTime: getEventSortTime(trip, event),
     }))
     .filter(({ time }) => time.dayIndex !== null)
-    .sort((a, b) =>
-      (a.sortTime ?? '99:99').localeCompare(b.sortTime ?? '99:99'),
-    );
+    .sort((a, b) => (a.sortTime ?? '99:99').localeCompare(b.sortTime ?? '99:99'));
   if (counted.length === 0 && !isShownEmpty) {
     return null;
   }
@@ -55,8 +53,7 @@ const readTripSoFar = (
     return {
       dayIndex,
       names: things.map(({ event }) => event.title),
-      toDecide: things.filter(({ event }) => event.isPlaceholder === true)
-        .length,
+      toDecide: things.filter(({ event }) => event.isPlaceholder === true).length,
       isEmpty: things.every(({ event }) => event.eventType === 'ERRAND'),
     };
   });
@@ -70,17 +67,14 @@ const readTripSoFar = (
   };
 };
 
-const selectSoFarTrip = (state: RootState, tripId: string) =>
-  selectTripById(tripId)(state);
+const selectSoFarTrip = (state: RootState, tripId: string) => selectTripById(tripId)(state);
 
 /** One line a day of what is on the trip, from the events a person added: travel is left out, and a multi-day event counts on its first day. `null` when there are none. */
-export const selectTripSoFar = createSelector(
-  [selectSoFarTrip, selectTripEvents],
-  (trip, events) => readTripSoFar(trip, events as TimelineEvent[], false),
+export const selectTripSoFar = createSelector([selectSoFarTrip, selectTripEvents], (trip, events) =>
+  readTripSoFar(trip, events as TimelineEvent[], false),
 );
 
 /** The same, but a trip with no events yet still draws every day as nothing yet: planning was started on an empty plan. */
-export const selectPlanningSoFar = createSelector(
-  [selectSoFarTrip, selectTripEvents],
-  (trip, events) => readTripSoFar(trip, events as TimelineEvent[], true),
+export const selectPlanningSoFar = createSelector([selectSoFarTrip, selectTripEvents], (trip, events) =>
+  readTripSoFar(trip, events as TimelineEvent[], true),
 );

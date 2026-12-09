@@ -1,10 +1,4 @@
-import {
-  collection,
-  onSnapshot,
-  query,
-  where,
-  type Unsubscribe,
-} from 'firebase/firestore';
+import { collection, onSnapshot, query, where, type Unsubscribe } from 'firebase/firestore';
 
 import { db } from '@/lib/firebase/config';
 import type { PersonalExpense } from '@apps/waypoint/types';

@@ -6,16 +6,13 @@ import {
   pendingRequestsReducer,
   type PendingRequestsState,
 } from './slices/pendingRequestsSlice';
-import {
-  emailInvitesReducer,
-  type EmailInvitesState,
-} from './slices/emailInvitesSlice';
-import {
-  uidInvitesReducer,
-  type UidInvitesState,
-} from './slices/uidInvitesSlice';
+import { emailInvitesReducer, type EmailInvitesState } from './slices/emailInvitesSlice';
+import { uidInvitesReducer, type UidInvitesState } from './slices/uidInvitesSlice';
 import { tripReducer, type TripState } from './slices/tripSlice';
-import { expensesReducer, type ExpensesState } from './slices/expensesSlice';
+import {
+  expensesReducer,
+  type ExpensesState,
+} from './slices/expensesSlice';
 import {
   personalExpensesReducer,
   type PersonalExpensesState,
@@ -30,20 +27,17 @@ import {
   eventSuggestionsReducer,
   type EventSuggestionsState,
 } from './slices/eventSuggestionsSlice';
-import {
-  eventOptionsReducer,
-  type EventOptionsState,
-} from './slices/eventOptionsSlice';
-import {
-  travelInfoReducer,
-  type TravelInfoState,
-} from './slices/travelInfoSlice';
+import { eventOptionsReducer, type EventOptionsState } from './slices/eventOptionsSlice';
+import { travelInfoReducer, type TravelInfoState } from './slices/travelInfoSlice';
 import {
   announcementsReducer,
   type AnnouncementsState,
 } from './slices/announcementsSlice';
 import { ideasReducer, type IdeasState } from './slices/ideasSlice';
-import { checklistReducer, type ChecklistState } from './slices/checklistSlice';
+import {
+  checklistReducer,
+  type ChecklistState,
+} from './slices/checklistSlice';
 import { staysReducer, type StaysState } from './slices/staysSlice';
 import { rentalsReducer, type RentalsState } from './slices/rentalsSlice';
 

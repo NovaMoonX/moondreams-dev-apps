@@ -1,19 +1,10 @@
 import { createAsyncThunk } from '@reduxjs/toolkit';
-import {
-  collection,
-  deleteDoc,
-  doc,
-  setDoc,
-  updateDoc,
-} from 'firebase/firestore';
+import { collection, deleteDoc, doc, setDoc, updateDoc } from 'firebase/firestore';
 
 import { db } from '@/lib/firebase/config';
 import type { Rental, TripSpace } from '@apps/waypoint/types';
 import { compareDayTime } from '@/utils/dayTimeUtils';
-import {
-  canCreateItem,
-  canEditExistingItem,
-} from '@apps/waypoint/utils/roleGuards';
+import { canCreateItem, canEditExistingItem } from '@apps/waypoint/utils/roleGuards';
 
 /** Notes are edited on their own (`updateRentalNotes`), so the form never carries them. */
 export type RentalFormFields = Omit<
@@ -92,99 +83,77 @@ export const createRental = createAsyncThunk<
   Rental,
   CreateRentalInput,
   { rejectValue: string }
->(
-  'waypoint/rentals/create',
-  async ({ uid, trip, rental }, { rejectWithValue }) => {
-    if (!canCreateItem(trip, uid)) {
-      return rejectWithValue('You do not have permission to add rentals.');
-    }
-    const validationError = validateRental(rental);
-    if (validationError) {
-      return rejectWithValue(validationError);
-    }
+>('waypoint/rentals/create', async ({ uid, trip, rental }, { rejectWithValue }) => {
+  if (!canCreateItem(trip, uid)) {
+    return rejectWithValue('You do not have permission to add rentals.');
+  }
+  const validationError = validateRental(rental);
+  if (validationError) {
+    return rejectWithValue(validationError);
+  }
 
-    const rentalRef = doc(
-      collection(db, 'apps', 'waypoint', 'trips', trip.id, 'rentals'),
-    );
-    const now = Date.now();
-    const createdRental: Rental = {
-      ...normalizeRental(rental),
-      notes: null,
-      id: rentalRef.id,
-      tripId: trip.id,
-      createdBy: uid,
-      createdAt: now,
-      lastEditedAt: now,
-    };
+  const rentalRef = doc(collection(db, 'apps', 'waypoint', 'trips', trip.id, 'rentals'));
+  const now = Date.now();
+  const createdRental: Rental = {
+    ...normalizeRental(rental),
+    notes: null,
+    id: rentalRef.id,
+    tripId: trip.id,
+    createdBy: uid,
+    createdAt: now,
+    lastEditedAt: now,
+  };
 
-    await setDoc(rentalRef, createdRental);
-    return createdRental;
-  },
-);
+  await setDoc(rentalRef, createdRental);
+  return createdRental;
+});
 
 export const updateRental = createAsyncThunk<
   RentalFormFields,
   UpdateRentalInput,
   { rejectValue: string }
->(
-  'waypoint/rentals/update',
-  async ({ uid, trip, rentalId, rental }, { rejectWithValue }) => {
-    if (!canEditExistingItem(trip, uid)) {
-      return rejectWithValue('You do not have permission to edit rentals.');
-    }
-    const validationError = validateRental(rental);
-    if (validationError) {
-      return rejectWithValue(validationError);
-    }
+>('waypoint/rentals/update', async ({ uid, trip, rentalId, rental }, { rejectWithValue }) => {
+  if (!canEditExistingItem(trip, uid)) {
+    return rejectWithValue('You do not have permission to edit rentals.');
+  }
+  const validationError = validateRental(rental);
+  if (validationError) {
+    return rejectWithValue(validationError);
+  }
 
-    const normalized = normalizeRental(rental);
-    await updateDoc(
-      doc(db, 'apps', 'waypoint', 'trips', trip.id, 'rentals', rentalId),
-      {
-        ...normalized,
-        id: rentalId,
-        tripId: trip.id,
-        lastEditedAt: Date.now(),
-      },
-    );
-    return normalized;
-  },
-);
+  const normalized = normalizeRental(rental);
+  await updateDoc(doc(db, 'apps', 'waypoint', 'trips', trip.id, 'rentals', rentalId), {
+    ...normalized,
+    id: rentalId,
+    tripId: trip.id,
+    lastEditedAt: Date.now(),
+  });
+  return normalized;
+});
 
 export const updateRentalNotes = createAsyncThunk<
   void,
   UpdateRentalNotesInput,
   { rejectValue: string }
->(
-  'waypoint/rentals/updateNotes',
-  async ({ uid, trip, rental, notes }, { rejectWithValue }) => {
-    if (!canEditExistingItem(trip, uid)) {
-      return rejectWithValue('You do not have permission to edit this rental.');
-    }
+>('waypoint/rentals/updateNotes', async ({ uid, trip, rental, notes }, { rejectWithValue }) => {
+  if (!canEditExistingItem(trip, uid)) {
+    return rejectWithValue('You do not have permission to edit this rental.');
+  }
 
-    await updateDoc(
-      doc(db, 'apps', 'waypoint', 'trips', trip.id, 'rentals', rental.id),
-      {
-        notes: notes.trim() || null,
-        lastEditedAt: Date.now(),
-      },
-    );
-  },
-);
+  await updateDoc(doc(db, 'apps', 'waypoint', 'trips', trip.id, 'rentals', rental.id), {
+    notes: notes.trim() || null,
+    lastEditedAt: Date.now(),
+  });
+});
 
 export const deleteRental = createAsyncThunk<
   string,
   DeleteRentalInput,
   { rejectValue: string }
->(
-  'waypoint/rentals/delete',
-  async ({ uid, trip, rentalId }, { rejectWithValue }) => {
-    if (!canEditExistingItem(trip, uid)) {
-      return rejectWithValue('You do not have permission to delete rentals.');
-    }
-    await deleteDoc(
-      doc(db, 'apps', 'waypoint', 'trips', trip.id, 'rentals', rentalId),
-    );
-    return rentalId;
-  },
-);
+>('waypoint/rentals/delete', async ({ uid, trip, rentalId }, { rejectWithValue }) => {
+  if (!canEditExistingItem(trip, uid)) {
+    return rejectWithValue('You do not have permission to delete rentals.');
+  }
+  await deleteDoc(doc(db, 'apps', 'waypoint', 'trips', trip.id, 'rentals', rentalId));
+  return rentalId;
+});

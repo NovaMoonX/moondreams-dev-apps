@@ -207,9 +207,7 @@ const getLiveEventTitle = (
   eventsById: ReadonlyMap<string, TimelineEvent>,
 ) => {
   const event =
-    item.linkedTo?.kind === 'EVENT'
-      ? eventsById.get(item.linkedTo.id)
-      : undefined;
+    item.linkedTo?.kind === 'EVENT' ? eventsById.get(item.linkedTo.id) : undefined;
   return event && !event.isArchived ? event.title : null;
 };
 
