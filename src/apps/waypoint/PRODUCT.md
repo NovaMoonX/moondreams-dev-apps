@@ -102,7 +102,7 @@ Planning trips in Google Docs starts out well but quickly turns into a chaotic w
 - [ ] Calendar Export: Add the itinerary to your phone's calendar app.
 - [ ] Google Maps Link Parser & Metadata: Paste a Google Maps link to auto-extract the place name, photo, and address.
 - [ ] General Booking Link Metadata: Parse hotel and activity booking links for rich preview cards.
-- [ ] Printable Trip Summary: Generate a clean, printable version of the itinerary.
+- [x] Printable Trip Summary (Easier planning): "Print the plan" in the trip menu shows the pages as they will print, the whole trip or just mine, with confirmation codes only when switched on: the trip at a glance (where everyone sleeps, arrivals and departures, the rental), a page per day and the bookings. Money, to-dos, emails and ideas never print.
 - [ ] Covered-By Toggle & Multi-Currency: Toggle "Expense covered by [Blank]" per item and live currency conversion rates.
 - [x] Weather Forecast Integration: Each Timeline day shows its forecast (from two weeks out, and through a live trip), with an hour-by-hour view for today on Overview and a small forecast beside events that have a saved location.
 - [x] Pack for the Weather: A card above Before the road (with "Not for me" and a per-item ✕ to skip) suggests what to wear and bring for the days still ahead (an umbrella and rain jacket for rain, a warm coat for a cold night, sunglasses, a hat and sunscreen for a sunny day) and adds them to your own packing list in one tap, or all at once. Only you see the items you add.

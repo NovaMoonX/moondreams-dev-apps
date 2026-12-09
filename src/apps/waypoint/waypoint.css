@@ -31,7 +31,11 @@ html.waypoint-theme {
 
 /* A subview is a crisp card on a cool blue-grey backdrop. */
 html.waypoint-theme {
-  --subview-backdrop: color-mix(in oklab, var(--color-primary) 12%, var(--color-background));
+  --subview-backdrop: color-mix(
+    in oklab,
+    var(--color-primary) 12%,
+    var(--color-background)
+  );
   --subview-radius: var(--radius-xl);
   --color-popover: var(--color-white);
   --color-popover-foreground: var(--color-foreground);
@@ -69,7 +73,10 @@ html.waypoint-theme
     [class*='pl-'],
     [class*='ps-']
   ),
-html.waypoint-theme button[class*='justify-between'][class*='w-full'][class*='border']:not([class*='pl-']) {
+html.waypoint-theme
+  button[class*='justify-between'][class*='w-full'][class*='border']:not(
+    [class*='pl-']
+  ) {
   padding-inline: 1rem;
 }
 
@@ -82,7 +89,10 @@ html.waypoint-theme button[class*='justify-between'][class*='w-full'][class*='bo
 }
 
 /* A compact select (a role beside a member, `py-1`) sits tight to its text; the full 1rem inset is for full-size fields. */
-html.waypoint-theme button[class*='justify-between'][class*='w-full'][class*='border'][class*='py-1']:not([class*='pl-']) {
+html.waypoint-theme
+  button[class*='justify-between'][class*='w-full'][class*='border'][class*='py-1']:not(
+    [class*='pl-']
+  ) {
   padding-inline: 0.75rem;
 }
 
@@ -93,14 +103,21 @@ html.waypoint-theme [data-pill] {
 }
 
 html.waypoint-theme [data-pill][aria-pressed='true'] {
-  background-color: color-mix(in oklab, var(--color-primary) 22%, var(--color-secondary));
+  background-color: color-mix(
+    in oklab,
+    var(--color-primary) 22%,
+    var(--color-secondary)
+  );
   color: var(--color-foreground);
   box-shadow: inset 0 0 0 1.5px var(--color-primary);
 }
 
 /* A tertiary button is a row or a quiet action, not a link: its text stays the normal text color so
    a screen of tappable rows isn't a screen of blue. Anything that sets its own color with `!` wins, and a link-variant button (underline on hover) stays blue. */
-html.waypoint-theme button.text-primary:not(:disabled):not([class*='bg-']):not([class*='border-primary']):not([class*='underline-offset']) {
+html.waypoint-theme
+  button.text-primary:not(:disabled):not([class*='bg-']):not(
+    [class*='border-primary']
+  ):not([class*='underline-offset']) {
   color: var(--color-foreground);
 }
 
@@ -112,5 +129,100 @@ html.waypoint-theme {
 
 html.waypoint-theme.dark {
   --waypoint-warning-tint: #2e2213;
-  --waypoint-warning-edge: color-mix(in oklab, var(--color-warning) 30%, transparent);
+  --waypoint-warning-edge: color-mix(
+    in oklab,
+    var(--color-warning) 30%,
+    transparent
+  );
+}
+
+/* The printed plan: with the preview open, everything but its overlay leaves the paper, and the overlay stops being a fixed, scrolling card. */
+@media print {
+  @page {
+    size: letter portrait;
+    margin: 0.5in;
+  }
+
+  html:has(.print-plan),
+  body:has(.print-plan) {
+    height: auto !important;
+    overflow: visible !important;
+    background: #fff !important;
+  }
+
+  body:has(.print-plan) > *:not(:has(.print-plan)) {
+    display: none !important;
+  }
+
+  body:has(.print-plan) .subview-backdrop {
+    position: static !important;
+    display: block !important;
+    height: auto !important;
+    overflow: visible !important;
+    padding: 0 !important;
+    background: none !important;
+  }
+
+  .print-plan-view {
+    max-width: none !important;
+    overflow: visible !important;
+    border-radius: 0 !important;
+    box-shadow: none !important;
+    background: #fff !important;
+  }
+
+  .print-plan-view::after,
+  .print-plan-view > div > .sticky,
+  .print-plan-view .form-footer,
+  .print-hide {
+    display: none !important;
+  }
+
+  .print-plan-view > div {
+    padding: 0 !important;
+  }
+
+  .print-plan {
+    color: #000;
+    font-size: 11pt;
+  }
+
+  .print-paper {
+    padding: 0 !important;
+    border: 0 !important;
+    border-radius: 0 !important;
+    box-shadow: none !important;
+    margin: 0 !important;
+  }
+
+  .print-plan * {
+    color: #000 !important;
+    background: none !important;
+  }
+
+  .print-title {
+    font-size: 24pt;
+  }
+
+  .print-day-heading {
+    font-size: 18pt;
+  }
+
+  .print-notes {
+    font-size: 9pt;
+  }
+
+  .print-day,
+  .print-bookings {
+    break-before: page;
+  }
+
+  .print-day {
+    break-inside: avoid;
+  }
+
+  .print-row,
+  .print-booking {
+    break-inside: avoid;
+  }
 }
