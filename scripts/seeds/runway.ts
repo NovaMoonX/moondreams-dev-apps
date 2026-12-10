@@ -21,7 +21,6 @@ import {
 } from '../../functions/src/apps/runway/merchantNames.ts';
 import { formatDateOrdinalUTC } from '../../src/utils/formatUtils.ts';
 import {
-  AUTO_PAY_WORDS,
   CARD_FEE_WORDS,
   DEFAULT_CURRENCY_CODE,
   DONE_FOR_YOU_WORDS,
@@ -32,6 +31,10 @@ import {
   EMAIL_PURCHASES_GATE_ID,
   LINK_BANKS_GATE_ID,
 } from '../../src/apps/runway/constants.ts';
+import {
+  AUTO_PAY_ENGINE_WORDS,
+  DONE_FOR_YOU_ENGINE_WORDS,
+} from '../../src/apps/runway/engine/engineConstants.ts';
 import { formatCents } from '../../src/utils/moneyUtils.ts';
 import {
   DAY_MS,
@@ -3595,7 +3598,7 @@ async function writeSeedSelfPaying(
           itemIds: [id],
           sealed: await sealJson(
             {
-              summary: AUTO_PAY_WORDS.autoSummary(
+              summary: AUTO_PAY_ENGINE_WORDS.autoSummary(
                 payload.name,
                 due,
                 formatCents(mark.amountCents),
@@ -5754,9 +5757,9 @@ async function seedDoneForYou(
       createdAt: now - 50 * 3_600_000,
       undoneAt: null,
       sealed: {
-        title: DONE_FOR_YOU_WORDS.ended('Concert tickets'),
+        title: DONE_FOR_YOU_ENGINE_WORDS.ended('Concert tickets'),
         detail: null,
-        why: DONE_FOR_YOU_WORDS.endedWhy,
+        why: DONE_FOR_YOU_ENGINE_WORDS.endedWhy,
         undo: null,
         subject: toSubject({
           itemId: 'seed-goal-concert',
