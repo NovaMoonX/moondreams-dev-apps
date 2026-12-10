@@ -66,7 +66,10 @@ export function WalletPassFront({
       {rows.length > 0 && (
         <dl className='grid grid-cols-2 gap-x-4 gap-y-4'>
           {rows.map(({ label, value }, index) => (
-            <div key={`${label}-${index}`} className='min-w-0'>
+            <div
+              key={`${label}-${index}`}
+              className={join('min-w-0', index % 2 === 1 && 'text-right')}
+            >
               <dt className='line-clamp-2 text-[13px] text-white/80'>
                 {label}
               </dt>

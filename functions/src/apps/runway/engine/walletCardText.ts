@@ -121,10 +121,50 @@ const dayText = (on: number, now: number) =>
 const countText = (count: number) =>
   count === 1 ? '1 new purchase' : `${count} new purchases`;
 
-const withMore = (lines: string[], total: number) =>
+/** Google draws a back section as plain text, so a count of what is left out sits in its heading, never as a line that reads like one more item. */
+const headingOf = (title: string, total: number, noun = '') =>
   total > MAX_OTHER_LINES
-    ? [...lines, `and ${total - MAX_OTHER_LINES} more`]
-    : lines;
+    ? `${title} · ${MAX_OTHER_LINES} of ${total}${noun}`
+    : title;
+
+/** Google shows at most 10 text modules on a pass: four front rows, the line under them, the footer and four back sections. */
+export const MAX_WALLET_TEXT_MODULES = 10;
+
+/** The back sections in the order the class's details template lists them: with no template Google lists every text module, which repeats the front. */
+export const WALLET_BACK_SECTION_IDS = [
+  'nextIncome',
+  'otherEnvelopes',
+  'cards',
+  'allMoney',
+] as const;
+
+const slotIds = (prefix: string, count: number) =>
+  Array.from({ length: count }, (_, index) => `${prefix}${index + 1}`);
+
+/** Every link id a card can carry, in the order the back lists them; ids are slots, so one template serves every card. */
+export const WALLET_LINK_IDS = [
+  ...slotIds('need', MAX_NEEDS_LINKS),
+  'recent',
+  'free',
+  ...slotIds('pin', MAX_PINNED),
+  'open',
+];
+
+/** The four front envelopes: the person's pins in their order, then the first envelopes of the plan's own order that aren't pinned; the rest are the back's. */
+export const pickWalletFront = (
+  envelopes: readonly WalletCardEnvelope[],
+  pinIds: readonly string[],
+) => {
+  const byId = new Map(envelopes.map((entry) => [entry.id, entry]));
+  const pinned = [...new Set(pinIds)]
+    .flatMap((id) => byId.get(id) ?? [])
+    .slice(0, MAX_PINNED);
+  const taken = new Set(pinned.map(({ id }) => id));
+  const rest = envelopes.filter(({ id }) => !taken.has(id));
+  const filler = rest.slice(0, MAX_PINNED - pinned.length);
+  const front = [...pinned, ...filler];
+  return { pinned: front, others: rest.slice(filler.length) };
+};
 
 /** The words of the Google Wallet card, from plain values: what the server sends to Google and what the settings screen draws. Amounts stay in cents until written here. */
 export function describeWalletCard(input: WalletCardInput): WalletCardText {
@@ -156,34 +196,25 @@ export function describeWalletCard(input: WalletCardInput): WalletCardText {
     ...(showNew ? [countText(newPurchases)] : []),
   ].join(' · ');
 
-  const others = withMore(
-    input.others
-      .slice(0, MAX_OTHER_LINES)
-      .map((entry) => `${labelOf(entry)} · ${envelopeFigure(entry.cents)}`),
-    input.others.length,
-  );
-  const cards = withMore(
-    input.cards
-      .slice(0, MAX_OTHER_LINES)
-      .map((card) =>
-        [
-          trimName(card.name),
-          short(card.owedCents),
-          ...(card.dueOn === null
-            ? []
-            : [
-                `${card.isPastDue ? 'was due' : 'due'} ${formatDateOrdinalUTCAt(card.dueOn, input.now).replace(/\u00a0/g, ' ')}`,
-              ]),
-        ].join(' · '),
-      ),
-    input.cards.length,
-  );
-  const accounts = withMore(
-    input.accounts
-      .slice(0, MAX_OTHER_LINES)
-      .map((account) => `${trimName(account.name)} · ${short(account.cents)}`),
-    input.accounts.length,
-  );
+  const others = input.others
+    .slice(0, MAX_OTHER_LINES)
+    .map((entry) => `${trimName(entry.name)} · ${envelopeFigure(entry.cents)}`);
+  const cards = input.cards
+    .slice(0, MAX_OTHER_LINES)
+    .map((card) =>
+      [
+        trimName(card.name),
+        short(card.owedCents),
+        ...(card.dueOn === null
+          ? []
+          : [
+              `${card.isPastDue ? 'was due' : 'due'} ${formatDateOrdinalUTCAt(card.dueOn, input.now).replace(/\u00a0/g, ' ')}`,
+            ]),
+      ].join(' · '),
+    );
+  const accounts = input.accounts
+    .slice(0, MAX_OTHER_LINES)
+    .map((account) => `${trimName(account.name)} · ${short(account.cents)}`);
   const { nextIncome } = input;
   const incomeBody = (income: NonNullable<typeof nextIncome>) =>
     `${dayText(income.on, input.now)} · ${
@@ -213,7 +244,7 @@ export function describeWalletCard(input: WalletCardInput): WalletCardText {
             label: needs.length > 0 ? 'Needs you' : 'Spend',
             value: frontLine,
           },
-    footer: `Updated ${timeText(input.now, input.zone)} · Pin envelopes in Runway to change what's shown here.`,
+    footer: `Updated ${timeText(input.now, input.zone)}`,
     sections: [
       ...(nextIncome === null
         ? []
@@ -229,38 +260,41 @@ export function describeWalletCard(input: WalletCardInput): WalletCardText {
         : [
             {
               id: 'otherEnvelopes',
-              header: 'Other envelopes',
+              header: headingOf('Other envelopes', input.others.length),
               body: others.join('\n'),
             },
           ]),
       ...(cards.length === 0
         ? []
-        : [{ id: 'cards', header: 'Cards', body: cards.join('\n') }]),
-      ...(accounts.length === 0
-        ? []
-        : [{ id: 'accounts', header: 'Accounts', body: accounts.join('\n') }]),
-      ...(freeToSpend.kind === 'unknown'
+        : [
+            {
+              id: 'cards',
+              header: headingOf('Cards', input.cards.length),
+              body: cards.join('\n'),
+            },
+          ]),
+      ...(freeToSpend.kind === 'unknown' && accounts.length === 0
         ? []
         : [
             {
               id: 'allMoney',
-              header: 'All money',
-              body: money(input.moneyOnHandCents),
+              header:
+                freeToSpend.kind === 'unknown'
+                  ? headingOf('Accounts', input.accounts.length, ' accounts')
+                  : headingOf('All money', input.accounts.length, ' accounts'),
+              body: [
+                ...(freeToSpend.kind === 'unknown'
+                  ? []
+                  : [money(input.moneyOnHandCents)]),
+                ...accounts,
+                ...(input.isBacked ? ['Backed by your bank'] : []),
+              ].join('\n'),
             },
           ]),
-      ...(input.isBacked
-        ? [
-            {
-              id: 'bank',
-              header: 'Backed by your bank',
-              body: 'These figures follow your bank balances.',
-            },
-          ]
-        : []),
     ],
     links: [
-      ...needs.slice(0, MAX_NEEDS_LINKS).map((need) => ({
-        id: `need_${need.kind}_${need.id}`,
+      ...needs.slice(0, MAX_NEEDS_LINKS).map((need, index) => ({
+        id: `need${index + 1}`,
         label: `Pay ${trimName(need.name)}`,
         path:
           need.kind === 'bill'
@@ -279,8 +313,8 @@ export function describeWalletCard(input: WalletCardInput): WalletCardText {
           ]
         : []),
       { id: 'free', label: 'Free to Spend', path: FREE_TO_SPEND_PATH },
-      ...pinned.map((entry) => ({
-        id: `pin_${entry.id}`,
+      ...pinned.map((entry, index) => ({
+        id: `pin${index + 1}`,
         label: trimName(entry.name),
         path: `/runway?openEnvelope=${encodeURIComponent(entry.id)}`,
       })),

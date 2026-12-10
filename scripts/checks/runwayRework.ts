@@ -439,8 +439,8 @@ console.log('runway rework: every case passed');
   assert.deepEqual(
     links.slice(0, 2).map(({ id, description }) => [id, description]),
     [
-      ['need_bill_rent', 'Pay Rent'],
-      ['need_card_venture', 'Pay Venture X'],
+      ['need1', 'Pay Rent'],
+      ['need2', 'Pay Venture X'],
     ],
     'a link per item, first in the links',
   );
@@ -503,17 +503,21 @@ console.log('runway rework: every case passed');
     header: 'Cards',
     body: 'Venture X · $820.50 · due Dec 14th\nSavor · $40',
   });
-  assert.deepEqual(module(input, 'accounts'), {
-    id: 'accounts',
-    header: 'Accounts',
-    body: 'Joint · $2,140\nSavings · $500.25',
+  assert.deepEqual(module(input, 'allMoney'), {
+    id: 'allMoney',
+    header: 'All money',
+    body: '$100.00\nJoint · $2,140\nSavings · $500.25',
   });
   assert.equal(
     module({ ...input, cards: [] }, 'cards'),
     undefined,
     'Plan level has no cards module',
   );
-  assert.equal(module({ ...input, accounts: [] }, 'accounts'), undefined);
+  assert.equal(
+    module({ ...input, accounts: [] }, 'allMoney')?.body,
+    '$100.00',
+    'the total stands without accounts',
+  );
   const lines = getWalletAccountLines([
     {
       id: 'x',

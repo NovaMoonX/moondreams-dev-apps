@@ -7,7 +7,17 @@ import {
 } from '../../src/apps/runway/engine/cards.ts';
 import { getBankDueByCard } from '../../src/apps/runway/engine/moveTick.ts';
 import { getWalletCardName } from '../../src/apps/runway/engine/needsYou.ts';
-import { describeWalletCard } from '../../src/apps/runway/engine/walletCardText.ts';
+import {
+  describeWalletCard,
+  MAX_WALLET_TEXT_MODULES,
+  pickWalletFront,
+  WALLET_BACK_SECTION_IDS,
+  WALLET_LINK_IDS,
+} from '../../src/apps/runway/engine/walletCardText.ts';
+import {
+  buildRunwayCard,
+  buildRunwayCardClass,
+} from '../../functions/src/apps/runway/wallet/walletCard.ts';
 import {
   getWalletAccountLines,
   getWalletCardLines,
@@ -439,10 +449,19 @@ assert.deepEqual(
     emoji: null,
     cents: 100,
   }));
-  const others = card({ others: many }).sections.find(
-    ({ id }) => id === 'otherEnvelopes',
-  )?.body;
-  assert.match(others ?? '', /and 3 more$/);
+  const others = card({
+    others: [{ ...many[0], emoji: '🛒' }, ...many.slice(1)],
+  }).sections.find(({ id }) => id === 'otherEnvelopes');
+  assert.equal(
+    others?.header,
+    'Other envelopes · 8 of 11',
+    'what is left out is counted in the heading',
+  );
+  assert.equal(others?.body.split('\n').length, 8, 'no "and N more" line');
+  assert.ok(
+    others?.body.startsWith('Envelope 0 · $1'),
+    'no emoji on the back, so every line starts on one edge',
+  );
   const cardsBody = (isPastDue: boolean) =>
     card({
       cards: [
@@ -461,6 +480,130 @@ assert.deepEqual(
     'a missed day reads as missed',
   );
   assert.match(cardsBody(false) ?? '', /· due Jan 7th, 2027$/);
+}
+
+{
+  const envelopes = Array.from({ length: 10 }, (_, index) => ({
+    id: `e${index}`,
+    name: `Envelope ${index}`,
+    emoji: null,
+    cents: 100,
+  }));
+  const ids = (list: readonly { id: string }[]) => list.map(({ id }) => id);
+  const none = pickWalletFront(envelopes, []);
+  assert.deepEqual(ids(none.pinned), ['e0', 'e1', 'e2', 'e3'], '0 pins fill 4');
+  const two = pickWalletFront(envelopes, ['e5', 'e0']);
+  assert.deepEqual(
+    ids(two.pinned),
+    ['e5', 'e0', 'e1', 'e2'],
+    '2 pins, then plan order',
+  );
+  const five = pickWalletFront(envelopes, [
+    'e9',
+    'e8',
+    'e7',
+    'e6',
+    'e5',
+    'gone',
+  ]);
+  assert.deepEqual(
+    ids(five.pinned),
+    ['e9', 'e8', 'e7', 'e6'],
+    'at most 4 pins',
+  );
+  const dupes = pickWalletFront(envelopes, ['e2', 'e2']);
+  assert.deepEqual(
+    ids(dupes.pinned),
+    ['e2', 'e0', 'e1', 'e3'],
+    'no duplicates',
+  );
+  [none, two, five, dupes].forEach(({ pinned, others }) => {
+    assert.equal(new Set([...ids(pinned), ...ids(others)]).size, 10);
+    assert.equal(pinned.length, 4);
+  });
+  assert.equal(pickWalletFront(envelopes.slice(0, 2), []).pinned.length, 2);
+
+  const full = {
+    ...pickWalletFront(envelopes, ['e3']),
+    currency: 'USD',
+    zone: 'UTC',
+    now: Date.UTC(2026, 11, 10, 22, 9),
+    isTracking: true,
+    freeToSpend: { kind: 'amount', cents: 12345 },
+    moneyOnHandCents: 500000,
+    isBacked: true,
+    newPurchases: 3,
+    needs: Array.from({ length: 7 }, (_, index) => ({
+      kind: 'bill' as const,
+      id: `b${index}`,
+      name: `Bill ${index}`,
+      when: 'due today',
+    })),
+    cards: [
+      {
+        id: 'c',
+        name: 'Sapphire',
+        owedCents: 4000,
+        dueOn: null,
+        isPastDue: false,
+      },
+    ],
+    accounts: [{ id: 'a', name: 'Checking', cents: 100000 }],
+    nextIncome: {
+      on: Date.UTC(2026, 11, 12),
+      lowCents: 100,
+      highCents: 200,
+      pickedCents: 100,
+    },
+  } as const;
+  const text = describeWalletCard(full);
+  assert.match(
+    text.footer,
+    /^Updated 10:09 PM$/,
+    'the footer is only the time',
+  );
+  assert.deepEqual(
+    ids(text.sections),
+    [...WALLET_BACK_SECTION_IDS],
+    'the fullest back lists every section, in the details order',
+  );
+  assert.ok(text.sections.at(-1)?.body.endsWith('Backed by your bank'));
+  const object = buildRunwayCard({ ...full, objectId: 'o', classId: 'c' });
+  const modules = object.textModulesData as { id: string }[];
+  assert.ok(
+    modules.length <= MAX_WALLET_TEXT_MODULES,
+    `the fullest card has ${modules.length} text modules`,
+  );
+  assert.equal(modules.length, 10);
+  assert.equal(new Set(ids(modules)).size, modules.length);
+
+  const template = (
+    buildRunwayCardClass('k').classTemplateInfo as {
+      detailsTemplateOverride: {
+        detailsItemInfos: {
+          item: { firstValue: { fields: { fieldPath: string }[] } };
+        }[];
+      };
+    }
+  ).detailsTemplateOverride.detailsItemInfos.map(
+    ({ item }) => item.firstValue.fields[0].fieldPath,
+  );
+  assert.deepEqual(template, [
+    ...WALLET_BACK_SECTION_IDS.map((id) => `object.textModulesData['${id}']`),
+    ...WALLET_LINK_IDS.map((id) => `object.linksModuleData.uris['${id}']`),
+  ]);
+  const backIds = new Set(WALLET_BACK_SECTION_IDS as readonly string[]);
+  assert.ok(
+    modules.every(
+      ({ id }) =>
+        backIds.has(id) === template.some((path) => path.includes(`'${id}'`)),
+    ),
+    'the front modules are not on the back',
+  );
+  assert.ok(
+    text.links.every(({ id }) => WALLET_LINK_IDS.includes(id)),
+    'every link the card carries is one the back lists',
+  );
 }
 
 console.log('runway card due: ok');

@@ -36,7 +36,7 @@ import { effectiveStance, pick } from '@apps/runway/engine/stance';
 import {
   countNewPurchases,
   describeWalletCard,
-  MAX_PINNED,
+  pickWalletFront,
   WALLET_SUBHEADER,
   type WalletCardNeed,
 } from '@apps/runway/engine/walletCardText';
@@ -141,14 +141,7 @@ function WalletCardScreen({ onClose }: WalletCardScreenProps) {
     emoji: getEmoji(version.payload.emoji, version.payload.groupId) ?? null,
     cents: balances.assignedByItem[item.id] ?? 0,
   });
-  const shownPins = Array.from(new Set(pins)).slice(0, MAX_PINNED);
-  const pinned = shownPins.flatMap((id) => {
-    const entry = envelopes.find(({ item }) => item.id === id);
-    return entry ? [toEntry(entry)] : [];
-  });
-  const others = envelopes
-    .filter(({ item }) => !shownPins.includes(item.id))
-    .map(toEntry);
+  const { pinned, others } = pickWalletFront(envelopes.map(toEntry), pins);
 
   const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
   const dueCards =

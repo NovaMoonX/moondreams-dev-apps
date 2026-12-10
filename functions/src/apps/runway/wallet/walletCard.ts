@@ -11,6 +11,9 @@ import { isTrackingLevel } from '../engine/level.js';
 import {
   countNewPurchases,
   describeWalletCard,
+  pickWalletFront,
+  WALLET_BACK_SECTION_IDS,
+  WALLET_LINK_IDS,
   type WalletCardEnvelope,
   type WalletCardInput,
   type WalletCardNeed,
@@ -27,13 +30,12 @@ import type { WalletResource } from '../../../googleWallet/googleWallet.js';
 
 export { describeNeedWhen };
 
-/** The class every Runway card uses; a changed template ships as a new version so cards already saved keep working. */
+/** The class every Runway card uses; a changed template is patched onto it when a card is next written, so cards already saved pick it up. */
 export const RUNWAY_CARD_CLASS = 'runway_card_v1';
 
 const CARD_COLOR = '#25406f';
 const TITLE = 'Runway';
 const LANGUAGE = 'en-US';
-const MAX_PINNED = 4;
 const OPEN_PATH = '/runway';
 
 export type CardEnvelope = WalletCardEnvelope;
@@ -61,6 +63,12 @@ const uri = (id: string, path: string, description: string) => {
 const fieldRef = (id: string) => ({
   fieldPath: `object.textModulesData['${id}']`,
 });
+const linkRef = (id: string) => ({
+  fieldPath: `object.linksModuleData.uris['${id}']`,
+});
+const detailItem = (fieldPath: { fieldPath: string }) => ({
+  item: { firstValue: { fields: [fieldPath] } },
+});
 const row = (start: string, end: string) => ({
   twoItems: {
     startItem: { firstValue: { fields: [fieldRef(start)] } },
@@ -68,12 +76,18 @@ const row = (start: string, end: string) => ({
   },
 });
 
-/** The shared class: two rows of two envelopes (an empty slot hides, a half row reflows), the new purchases above the card's footer line. */
+/** The shared class: two rows of two envelopes (an empty slot hides, a half row reflows), the new purchases above the card's footer line, and a back that lists only the back sections then the links, since Google lists every text module otherwise and would repeat the front. */
 export const buildRunwayCardClass = (classId: string): WalletResource => ({
   id: classId,
   classTemplateInfo: {
     cardTemplateOverride: {
       cardRowTemplateInfos: [row('env1', 'env2'), row('env3', 'env4')],
+    },
+    detailsTemplateOverride: {
+      detailsItemInfos: [
+        ...WALLET_BACK_SECTION_IDS.map((id) => detailItem(fieldRef(id))),
+        ...WALLET_LINK_IDS.map((id) => detailItem(linkRef(id))),
+      ],
     },
     cardBarcodeSectionDetails: {
       firstTopDetail: { fieldSelector: { fields: [fieldRef('newPurchases')] } },
@@ -145,7 +159,7 @@ export const buildRunwayCardOff = (
   linksModuleData: { uris: uri('open', OPEN_PATH, 'Open Runway') },
 });
 
-/** The card's input from the figures a rework just worked out; pinned envelopes keep the person's order, the rest follow the plan's. */
+/** The card's input from the figures a rework just worked out; the front is the person's pins, filled to four from the plan's own order. */
 export function toRunwayCardInput(args: {
   objectId: string;
   classId: string;
@@ -172,11 +186,10 @@ export function toRunwayCardInput(args: {
       },
     ]),
   );
-  const pinIds = [...new Set(plan.homePins ?? [])]
-    .filter((id) => byId.has(id))
-    .slice(0, MAX_PINNED);
-  const pinned = pinIds.map((id) => byId.get(id)!);
-  const others = [...byId.values()].filter(({ id }) => !pinIds.includes(id));
+  const { pinned, others } = pickWalletFront(
+    [...byId.values()],
+    plan.homePins ?? [],
+  );
   const isTracking = isTrackingLevel(figures.level);
   const newPurchases = countNewPurchases(
     [...input.purchases, ...input.needsHome],
