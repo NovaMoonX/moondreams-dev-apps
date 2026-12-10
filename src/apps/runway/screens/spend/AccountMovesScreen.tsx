@@ -24,9 +24,8 @@ import {
   selectWaitingBankMoves,
   type AccountPairEntry,
 } from '@apps/runway/store/selectors/runwaySelectors';
-import { getCardNamer } from '@apps/runway/utils/cardText';
 import type { OpenPurchase } from '@apps/runway/types';
-import { getPairSideName } from '@apps/runway/utils/purchaseText';
+import { getCardNamer, getPairSideName } from '@apps/runway/engine/pairing';
 
 interface AccountMovesScreenProps {
   onClose: () => void;
@@ -158,10 +157,7 @@ function WaitingMoveSheet({
           figure={formatSigned(purchase.amountCents)}
           fact={`${formatDateOrdinalUTC(purchase.date)} · ${sideName(purchase)}`}
         />
-        <PairOffer
-          purchase={purchase}
-          onDone={onClose}
-        >
+        <PairOffer purchase={purchase} onDone={onClose}>
           <ActionGroup isRoomy>
             {isOut && (
               <LeaveOutRow

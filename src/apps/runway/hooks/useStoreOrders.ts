@@ -1,16 +1,19 @@
 import { useEffect, useRef, useState } from 'react';
 
 import { useAppSelector } from '@/store';
-import { formatCents } from '@/utils/moneyUtils';
-import { SPEND_WORDS, STORE_ORDER_WORDS } from '@apps/runway/constants';
+import { SPEND_WORDS } from '@apps/runway/constants';
 import { todayAsUtcDate } from '@apps/runway/engine/dates';
 import { isTrackingLevel } from '@apps/runway/engine/level';
 import {
+  describeStoreCancel,
+  describeStorePlace,
+  describeStoreRefund,
   findStoreOrder,
-  isOpenStoreAction,
+  findStoreWork,
+  getStoreName,
   planStoreAction,
-  toOrderKey,
-  type StoreAction,
+  toStoreCancelSealed,
+  toStoreRefundSealed,
 } from '@apps/runway/engine/storeOrders';
 import {
   recordDone,
@@ -32,85 +35,9 @@ import {
   selectIsPlanItemsLoaded,
   selectItemLooks,
 } from '@apps/runway/store/selectors/runwaySelectors';
-import type { OpenEmailEvent } from '@apps/runway/store/listeners/emailListeners';
-import type { OpenPurchase, PurchaseLine } from '@apps/runway/types';
-import { toPurchaseSubject } from '@apps/runway/utils/doneForYouSubject';
+import type { OpenPurchase } from '@apps/runway/types';
 
 const MAX_ATTEMPTS = 3;
-
-interface Work {
-  key: string;
-  action: StoreAction;
-  /** The refund's or cancellation's own purchase; null for a cancellation the email gave no amount for. */
-  purchase: OpenPurchase | null;
-}
-
-/** Refunds and cancellations still to tie: open purchases, and whole-order cancellations with no amount that no order has logged. */
-export function findStoreWork(
-  all: readonly OpenPurchase[],
-  events: readonly OpenEmailEvent[],
-): Work[] {
-  const logged = new Set(
-    all.flatMap((purchase) =>
-      (purchase.orderLog ?? []).flatMap((entry) =>
-        entry.emailEventId === null ? [] : [entry.emailEventId],
-      ),
-    ),
-  );
-  const fromPurchases = all.filter(isOpenStoreAction).map((purchase): Work => ({
-    key: `${purchase.id}:${purchase.updatedAt}`,
-    purchase,
-    action: {
-      id: purchase.id,
-      storeEmail: purchase.storeEmail as StoreAction['storeEmail'],
-      merchant: purchase.merchant ?? purchase.label,
-      date: purchase.date,
-      amountCents: purchase.amountCents,
-    },
-  }));
-  const fromEvents = events
-    .filter(
-      (event) =>
-        event.outcome === 'cancel' &&
-        event.purchaseId === null &&
-        event.storeEmail?.isWholeOrder === true &&
-        toOrderKey(event.storeEmail.orderNumber) !== null &&
-        !logged.has(event.id),
-    )
-    .map((event): Work => ({
-      key: `event:${event.id}`,
-      purchase: null,
-      action: {
-        id: event.id,
-        storeEmail: event.storeEmail as StoreAction['storeEmail'],
-        merchant: event.storeEmail?.merchant ?? null,
-        date: todayAsUtcDate(),
-        amountCents: null,
-      },
-    }));
-  return [...fromPurchases, ...fromEvents];
-}
-
-const describePlace = (
-  lines: readonly PurchaseLine[],
-  nameOf: (id: string) => string,
-) => {
-  const ids = [
-    ...new Set(
-      lines.flatMap((line) =>
-        line.envelopeId === null ? [] : [line.envelopeId],
-      ),
-    ),
-  ];
-  if (ids.length === 0) return STORE_ORDER_WORDS.freeToSpend;
-  if (ids.length === 1) return nameOf(ids[0]);
-  return STORE_ORDER_WORDS.severalEnvelopes;
-};
-
-const whyOf = (action: StoreAction, store: string) =>
-  action.storeEmail.orderNumber !== null
-    ? STORE_ORDER_WORDS.refundWhyNumber(action.storeEmail.orderNumber)
-    : STORE_ORDER_WORDS.refundWhyStore(store);
 
 /** At Track and Link, ties each refund or cancellation from a store's email to its order on its own, each with a Done for you entry and Undo. */
 export function useApplyStoreOrders(uid: string | null) {
@@ -153,14 +80,16 @@ export function useApplyStoreOrders(uid: string | null) {
     const liveNow = new Set(
       latest.current.envelopes.map(({ item }) => item.id),
     );
-    const works = findStoreWork(all, events).filter(({ key, action }) => {
-      if (tried.current.has(key)) return false;
-      const order = findStoreOrder(action, all);
-      return (
-        order !== null &&
-        planStoreAction(action, order, all, (id) => liveNow.has(id)) !== null
-      );
-    });
+    const works = findStoreWork(all, events, today).filter(
+      ({ key, action }) => {
+        if (tried.current.has(key)) return false;
+        const order = findStoreOrder(action, all);
+        return (
+          order !== null &&
+          planStoreAction(action, order, all, (id) => liveNow.has(id)) !== null
+        );
+      },
+    );
     if (works.length === 0) return;
     works.forEach(({ key }) => tried.current.add(key));
     isRunning.current = true;
@@ -189,8 +118,7 @@ export function useApplyStoreOrders(uid: string | null) {
               liveIds.has(id),
             );
             if (plan === null) return state;
-            const store =
-              order.merchant ?? work.action.merchant ?? STORE_ORDER_WORDS.store;
+            const store = getStoreName(order, work.action);
             try {
               if (plan.kind === 'takeOff') {
                 const written = await takeOffOrder(
@@ -212,7 +140,7 @@ export function useApplyStoreOrders(uid: string | null) {
                       undoneAt: null,
                     },
                   },
-                  STORE_ORDER_WORDS.cancelSummary(store),
+                  describeStoreCancel(store),
                 );
                 return {
                   all: replace(written.order, written.cancel),
@@ -220,31 +148,21 @@ export function useApplyStoreOrders(uid: string | null) {
                     ...entries,
                     {
                       kind: 'storeCancel',
-                      title:
-                        plan.amountCents === 0
-                          ? STORE_ORDER_WORDS.cancelWhole(store)
-                          : STORE_ORDER_WORDS.cancelTakenOff(
-                              store,
-                              formatCents(plan.cents),
-                            ),
-                      detail: null,
-                      why: STORE_ORDER_WORDS.cancelWhy,
-                      undo: {
-                        kind: 'storeCancel',
-                        written: written.order,
-                        before: order,
-                        cancel: written.cancel,
-                        emailEventId:
-                          written.order.orderLog?.at(-1)?.emailEventId ?? null,
-                      },
-                      subject: toPurchaseSubject(written.order),
+                      ...toStoreCancelSealed(
+                        store,
+                        plan,
+                        order,
+                        written.order,
+                        written.cancel,
+                        work.action.storeEmail.fromBank === true,
+                      ),
                     } satisfies DoneForYouInput,
                   ],
                 };
               }
               const lines = plan.kind === 'refund' ? plan.lines : null;
               const place =
-                lines === null ? null : describePlace(lines, nameOf);
+                lines === null ? null : describeStorePlace(lines, nameOf);
               const email = work.purchase as OpenPurchase;
               const bank =
                 plan.bankId === null
@@ -256,14 +174,9 @@ export function useApplyStoreOrders(uid: string | null) {
                 bank ?? email,
                 order.id,
                 lines,
-                STORE_ORDER_WORDS.refundSummary(
-                  store,
-                  place ?? STORE_ORDER_WORDS.freeToSpend,
-                ),
+                describeStoreRefund(store, place),
                 bank === null ? null : email,
               );
-              const isCancel = work.action.storeEmail.kind === 'cancel';
-              const amount = formatCents(Math.abs(applied.amountCents));
               return {
                 all: replace(
                   applied,
@@ -275,25 +188,7 @@ export function useApplyStoreOrders(uid: string | null) {
                   ...entries,
                   {
                     kind: 'storeRefund',
-                    title:
-                      place === null
-                        ? STORE_ORDER_WORDS.refundTied(store, amount)
-                        : isCancel
-                          ? STORE_ORDER_WORDS.cancelAfterCharge(
-                              store,
-                              amount,
-                              place,
-                            )
-                          : STORE_ORDER_WORDS.refundApplied(
-                              store,
-                              amount,
-                              place,
-                            ),
-                    detail:
-                      place === null ? STORE_ORDER_WORDS.refundTiedWhy : null,
-                    why: whyOf(work.action, store),
-                    undo: { kind: 'storeRefund', applied },
-                    subject: toPurchaseSubject(applied),
+                    ...toStoreRefundSealed(store, work.action, applied, place),
                   } satisfies DoneForYouInput,
                 ],
               };
@@ -324,5 +219,5 @@ export function useApplyStoreOrders(uid: string | null) {
       }
     };
     void run();
-  }, [uid, level, needsHome, purchases, events, isReady, runs]);
+  }, [uid, level, needsHome, purchases, events, isReady, runs, today]);
 }
