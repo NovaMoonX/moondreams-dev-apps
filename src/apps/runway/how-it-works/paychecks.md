@@ -1,6 +1,6 @@
 # How Runway decides what comes out of each paycheck
 
-The plain version. The exact order of operations is "Draft algorithm" in [TECHNICAL.md](./TECHNICAL.md); change both together.
+The plain version. The exact order of operations is "Draft algorithm" in [TECHNICAL.md](../TECHNICAL.md); change both together.
 
 ## What a pay brings
 
@@ -67,9 +67,6 @@ Whatever a pay has left after every row is "Left from this day", and it joins Fr
 
 **5. A short pay.** A $900 pay pays $400 first to a car loan, leaving $500. Rent (Must) needs $700, so it gets $500 and is $200 short. If a Must has a pairing that can't be covered, it is held, and no Should or Want can use that money until you choose Top up or Leave it short.
 
-## Where it lives in the code
+## Where to read more
 
-- `engine/draft.ts`, `engine/demands.ts`: the day's money, Pay these first, the walk down the order
-- `engine/calendar.ts`, `engine/schedule.ts`: period amounts shared over pays
-- `engine/lookahead.ts`: the year ahead and the usual month
-- [TECHNICAL.md](./TECHNICAL.md) "Draft algorithm" and "Lookahead"
+The exact order of operations is "Draft algorithm" and "Lookahead" in [TECHNICAL.md](../TECHNICAL.md).
