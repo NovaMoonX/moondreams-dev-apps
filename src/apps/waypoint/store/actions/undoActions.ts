@@ -130,10 +130,16 @@ const parseLegs = (text: string): unknown => {
   }
 };
 
-const toStoredFields = (kind: HistoryItemKind, fields: Record<string, unknown>) =>
-  kind === 'TRAVEL' && typeof fields.legs === 'string'
-    ? { ...fields, legs: parseLegs(fields.legs) }
-    : fields;
+const parseList = (value: unknown): unknown[] => {
+  const parsed = typeof value === 'string' ? parseLegs(value) : value;
+  return Array.isArray(parsed) ? parsed : [];
+};
+
+const toStoredFields = (kind: HistoryItemKind, fields: Record<string, unknown>) => {
+  if (kind === 'TRAVEL' && typeof fields.legs === 'string') return { ...fields, legs: parseLegs(fields.legs) };
+  if (kind === 'EVENT' && 'links' in fields) return { ...fields, links: parseList(fields.links) };
+  return fields;
+};
 
 const readTripEvents = (tripId: string) => {
   const { events } = store.getState().waypoint;
@@ -285,7 +291,7 @@ export async function applyUndo({ trip, uid, plan, batchKind, dispatch }: ApplyU
         const shown = store.getState().waypoint[heldKind(item.itemKind)].items.find(
           (candidate) => candidate.id === item.itemId,
         );
-        const fields = item.write === 'REMOVE' ? { isArchived: true } : item.write;
+        const fields = toStoredFields(item.itemKind, item.write === 'REMOVE' ? { isArchived: true } : item.write);
         return shown ? [{ kind: heldKind(item.itemKind), id: item.itemId, value: { ...shown, ...fields } }] : [];
       }),
       commit: write,

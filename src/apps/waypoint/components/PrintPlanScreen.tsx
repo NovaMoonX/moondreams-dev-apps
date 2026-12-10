@@ -10,6 +10,12 @@ import Subview from '@/components/Subview';
 import { useUserInfo } from '@/hooks/useUserInfo';
 import { useAppSelector } from '@/store';
 import { getDisplayImage } from '@/utils/enrichmentUtils';
+import { EVENT_LINK_KIND_LABELS } from '@apps/waypoint/constants';
+import {
+  getPrimaryEventLink,
+  readEventLinks,
+} from '@apps/waypoint/utils/eventLinks';
+import { getEventPhoto } from '@apps/waypoint/utils/eventMark';
 import { EventDetailLines } from '@apps/waypoint/components/EventDetails';
 import { PlaceDetailsDrawer } from '@apps/waypoint/components/PlaceDetailsDrawer';
 import PrintPlanPages from '@apps/waypoint/components/PrintPlanPages';
@@ -118,6 +124,9 @@ function PrintPlanScreen({
     openRef?.type === 'event'
       ? events.find((event) => event.id === openRef.id)
       : undefined;
+  const primaryEventLink = openEvent
+    ? getPrimaryEventLink(readEventLinks(openEvent))
+    : null;
   const openStay =
     openRef?.type === 'stay'
       ? stays.find((stay: Stay) => stay.id === openRef.id)
@@ -179,9 +188,14 @@ function PrintPlanScreen({
           isOpen
           onClose={closeDetails}
           title={openEvent.title}
-          imageUrl={getDisplayImage(openEvent)}
+          imageUrl={getEventPhoto(openEvent)}
           location={getEventNavigationLocation(openEvent)}
-          linkUrl={openEvent.linkUrl}
+          linkUrl={primaryEventLink?.url ?? null}
+          linkLabel={
+            primaryEventLink
+              ? EVENT_LINK_KIND_LABELS[primaryEventLink.kind]
+              : null
+          }
           onEdit={null}
         >
           <EventDetailLines

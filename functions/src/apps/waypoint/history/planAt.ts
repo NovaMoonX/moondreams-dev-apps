@@ -46,6 +46,7 @@ export const TRACKED_FIELDS: Record<ItemKind, readonly string[]> = {
     'attendeeTargetType',
     'assignedMemberIds',
     'linkUrl',
+    'links',
     'markEmoji',
     'showPhotoOnRoute',
     'isArchived',

@@ -411,6 +411,33 @@ const joinDetail = (parts: (string | null)[]) => {
   return kept.length === 0 ? null : clip(kept.join(' · '), DETAIL_CHARS);
 };
 
+const LINK_KIND_LABELS: Record<string, string> = {
+  WEBSITE: 'Website',
+  RESERVATION: 'Reservation',
+  TICKETS: 'Tickets',
+  MENU: 'Menu',
+  BOOKING: 'Booking',
+  OTHER: 'Link',
+};
+
+/** An event's links by name and site only ("Links: Reservation (opentable.com)"); the address itself never leaves. */
+const readEventLinksDetail = (doc: FirebaseFirestore.QueryDocumentSnapshot) => {
+  const saved: unknown = doc.get('links');
+  const links = (Array.isArray(saved) ? saved : []).flatMap((link): { label: string; host: string | null }[] => {
+    const host = readLinkHost(link?.url);
+    if (host === null) return [];
+    const label =
+      readSharedText(link?.label, NAME_CHARS) ?? LINK_KIND_LABELS[readText(link?.kind) ?? ''] ?? 'Link';
+    return [{ label, host }];
+  });
+  const legacyHost = links.length === 0 ? readLinkHost(doc.get('linkUrl')) : null;
+  const all =
+    legacyHost === null
+      ? links
+      : [{ label: LINK_KIND_LABELS[readText(doc.get('linkKind')) ?? ''] ?? 'Website', host: legacyHost }];
+  return all.length === 0 ? null : `Links: ${all.map(({ label, host }) => `${label} (${host})`).join(', ')}`;
+};
+
 const readEventDetail = (doc: FirebaseFirestore.QueryDocumentSnapshot, stopTitles: string[]) => {
   const address = readText(doc.get('address'));
   return joinDetail([
@@ -419,6 +446,7 @@ const readEventDetail = (doc: FirebaseFirestore.QueryDocumentSnapshot, stopTitle
     readArriveBy(doc),
     readOpenHours(doc),
     address,
+    readEventLinksDetail(doc),
   ]);
 };
 
@@ -458,6 +486,9 @@ async function readEvents(trip: Trip, uid: string) {
         'customTypeLabel',
         'eventDetails.transitType',
         ...TRANSIT_DETAIL_FIELDS,
+        'links',
+        'linkUrl',
+        'linkKind',
         'address',
         'arriveByTime',
         'arriveByNote',

@@ -38,7 +38,7 @@ function EventMark({ event, size = 40, onClick, className }: EventMarkProps) {
   };
   const withoutPhoto = (): EventMarkView => {
     const emoji = event.markEmoji ?? null;
-    const chosen = getEventMarkView({ ...event, linkPreview: null, place: null });
+    const chosen = getEventMarkView({ ...event, links: [], linkPreview: null, place: null });
     return emoji !== null && chosen.kind === 'emoji'
       ? chosen
       : { kind: 'icon', Icon: getDefaultEventMark(event) };

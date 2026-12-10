@@ -9,6 +9,7 @@ import {
 import { getMarkParts, toMark, type MarkRef } from '@apps/waypoint/marks';
 import type { ChecklistItem, Rental, Stay, TimelineEvent, TripIdea, TripSpace } from '@apps/waypoint/types';
 import { isIdeaOnItinerary } from '@apps/waypoint/store/selectors';
+import { readEventLinks } from '@apps/waypoint/utils/eventLinks';
 import { getEventAttendeeIds } from '@apps/waypoint/utils/attendeeCalculators';
 import { getLiveOutingId, getOutingSpan } from '@apps/waypoint/utils/eventGroups';
 import { getLogisticsEntries, toMinutes } from '@apps/waypoint/utils/timelineLogistics';
@@ -110,7 +111,7 @@ function getEventRow({ trip, memberNames, withEmoji }: TimelineMarkdownSource, e
       `Arrive by ${formatClockTime(event.arriveByTime)}${event.arriveByNote?.trim() ? ` (${esc(event.arriveByNote.trim())})` : ''}`,
     attendeeIds.length < memberIds.length &&
       `For: ${attendeeIds.length > 0 ? nameList(memberNames, attendeeIds) : 'nobody yet'}`,
-    event.linkUrl,
+    ...readEventLinks(event).map((link) => `${esc(link.label)}: ${link.url}`),
   ]);
   const lines = [
     bullet(`${withTime(formatEventTimeRange(trip, event))}${lead(withEmoji, mark)}${title}`),
