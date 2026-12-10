@@ -32,11 +32,9 @@ export function startTripPrefsListener(
 export function startPersonPrefsListener(
   uid: string | null,
   onChange: (prefs: WaypointPersonPrefs | null) => void,
+  onError: (error: Error) => void,
 ): Unsubscribe {
-  if (!uid) {
-    onChange(null);
-    return () => undefined;
-  }
+  if (!uid) return () => undefined;
 
   return onSnapshot(
     doc(db, 'apps', 'waypoint', 'tripPrefs', uid),
@@ -48,6 +46,6 @@ export function startPersonPrefsListener(
           : null,
       );
     },
-    () => onChange(null),
+    onError,
   );
 }

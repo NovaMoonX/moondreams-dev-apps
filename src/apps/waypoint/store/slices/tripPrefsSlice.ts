@@ -68,6 +68,10 @@ export const tripPrefsSlice = createSlice({
       state.personPrefs = action.payload;
       state.isPersonPrefsLoaded = true;
     },
+    clearPersonPrefs(state) {
+      state.personPrefs = null;
+      state.isPersonPrefsLoaded = false;
+    },
     openMapsSheet(state, action: PayloadAction<MapsTarget | null>) {
       state.mapsSheet = { target: action.payload };
     },
@@ -84,6 +88,7 @@ export const {
   setTripPrefs,
   clearTripPrefs,
   setPersonPrefs,
+  clearPersonPrefs,
   openMapsSheet,
   closeMapsSheet,
 } = tripPrefsSlice.actions;
