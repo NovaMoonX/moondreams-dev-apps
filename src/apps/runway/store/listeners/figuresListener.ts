@@ -49,3 +49,20 @@ export function startFiguresListener(
     stop();
   };
 }
+
+/** When the server's rework run last stored figures, read for the whole visit from the plain field; `null` while no figures are stored. */
+export function startServerRunListener(
+  uid: string,
+  onChange: (computedAt: number | null) => void,
+): Unsubscribe {
+  return onSnapshot(
+    doc(db, 'apps', 'runway', 'plans', uid, 'figures', 'current'),
+    (snapshot) => {
+      const computedAt = snapshot.exists()
+        ? (snapshot.data() as Partial<FiguresSnapshotDoc>).computedAt
+        : null;
+      onChange(typeof computedAt === 'number' ? computedAt : null);
+    },
+    () => onChange(null),
+  );
+}
