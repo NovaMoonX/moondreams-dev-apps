@@ -10,13 +10,13 @@ import {
   getDueCards,
 } from '../../src/apps/runway/engine/cards.ts';
 import { getMoneyHistory } from '../../src/apps/runway/engine/moneyHistory.ts';
-import { getBankDueByCard } from '../../src/apps/runway/store/selectors/cardStatementSelectors.ts';
 import type {
   OpenCard,
   OpenCardStatement,
   OpenMove,
   OpenStartedPayment,
 } from '../../src/apps/runway/types.ts';
+import { getBankDueByCard } from '../../src/apps/runway/engine/moveTick.ts';
 
 const DAY = 86_400_000;
 const d = (year: number, month: number, day: number) =>

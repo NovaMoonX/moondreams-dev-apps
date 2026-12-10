@@ -43,7 +43,6 @@ import {
 import { todayAsUtcDate } from '@apps/runway/engine/dates';
 import { listComingChanges } from '@apps/runway/engine/horizonLinks';
 import { selectAllCards } from '@apps/runway/store/selectors/runwaySelectors';
-import { getCardNamer } from '@apps/runway/utils/cardText';
 import {
   describeComingHeadline,
   toPlanChange,
@@ -71,6 +70,7 @@ import {
   selectIsRecordsReady,
   selectStance,
 } from '@apps/runway/store/selectors/runwaySelectors';
+import { getCardNamer } from '@apps/runway/engine/pairing';
 
 const ROWS_PER_CHUNK = 12;
 const TIP_MIN_ROWS = 3;
