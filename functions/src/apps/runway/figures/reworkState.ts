@@ -15,6 +15,8 @@ export interface ReworkState {
   uid: string;
   dueAt: number;
   seq: number;
+  /** The `seq` the last finished run started from; a larger `seq` is a change no run has read yet. Null until a run finishes (and absent on a state stored before the field). */
+  lastRunSeq: number | null;
   lastRunAt: number;
   leaseUntil: number;
   failures: number;
@@ -41,6 +43,7 @@ export const newReworkState = (uid: string): ReworkState => ({
   uid,
   dueAt: Number.MAX_SAFE_INTEGER,
   seq: 0,
+  lastRunSeq: null,
   lastRunAt: 0,
   leaseUntil: 0,
   failures: 0,
@@ -141,19 +144,30 @@ export const pickZone = (
   notifyTimeZone: string | null | undefined,
 ): string => [timeZone, notifyTimeZone].find(isZone) ?? 'UTC';
 
-/** The state after a run that started at `now`: due again at midnight or in six hours when nothing was written meanwhile, a gap later when something was; a held alert's `wakeAt` brings it sooner. */
+const quietGapMs = (
+  state: Pick<ReworkState, 'runsToday' | 'nextMidnightAt'>,
+  now: number,
+  hasPassFailure: boolean,
+) => {
+  if (!hasPassFailure) return Math.min(state.nextMidnightAt - now, 6 * HOUR_MS);
+  return state.runsToday >= FULL_REWORKS_PER_DAY ? HOUR_MS : GUARDED_GAP_MS;
+};
+
+/** The state after a run that started at `now`: due again at midnight or in six hours when nothing was written meanwhile (soon after a pass failed), a gap later when something was; a held alert's `wakeAt` brings it sooner. */
 export function afterRun(
   state: ReworkState,
   seqAtStart: number,
   now: number,
   zone: string,
   wakeAt: number | null,
+  { hasPassFailure }: { hasPassFailure: boolean } = { hasPassFailure: false },
 ): ReworkState {
   const day = dayInZone(now, zone);
   const nextMidnightAt = nextMidnightAfter(now, zone);
   const runsToday = (state.runsDay === day ? state.runsToday : 0) + 1;
   const next = {
     ...state,
+    lastRunSeq: seqAtStart,
     lastRunAt: now,
     leaseUntil: 0,
     failures: 0,
@@ -162,9 +176,10 @@ export function afterRun(
     runsToday,
   };
   const dueAt =
-    state.seq === seqAtStart
-      ? Math.min(nextMidnightAt, now + 6 * HOUR_MS)
-      : now + gapAfterRun(next, now);
+    now +
+    (state.seq === seqAtStart
+      ? quietGapMs(next, now, hasPassFailure)
+      : gapAfterRun(next, now));
   return { ...next, dueAt: Math.min(dueAt, wakeAt ?? dueAt) };
 }
 

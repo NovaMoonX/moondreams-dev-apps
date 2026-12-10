@@ -22,7 +22,7 @@ if (getApps().length === 0) {
   initializeApp();
 }
 
-const ADDABLE = new Set(['notPurchase', 'unread']);
+const ADDABLE = new Set(['notPurchase', 'unread', 'notice']);
 
 /** Whether an email can become a purchase now: one read as no purchase, or one whose purchase the person removed (a merge into the bank's charge leaves no mark, so it stays closed). */
 const isAddable = (

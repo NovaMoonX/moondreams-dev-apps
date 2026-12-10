@@ -392,4 +392,112 @@ export const SPILL_ENGINE_WORDS = {
 export const DONE_FOR_YOU_ENGINE_WORDS = {
   ruleSent: (purchase: string, envelope: string) =>
     `${purchase} went to ${envelope}`,
+  matchedOne: (name: string) => `${name} matched the one you added`,
+  matchedOneSub: 'Counted once, at the bank’s amount.',
+  ended: (name: string) => `Ended ${name} after its last day`,
+  endedWhy: 'Its last day has passed.',
+  autoMarked: (name: string) => `Marked ${name} paid`,
+  emailPaid: (name: string) => `Marked ${name} paid`,
+  emailPaidWhy: 'Your bank’s email says it sent this payment.',
+  chargeMatched: 'It no longer counts as spending.',
+} as const;
+
+export const PAID_HISTORY_ENGINE_WORDS = {
+  summary: (name: string, due: string, amount: string) =>
+    `Marked ${name} paid: ${amount} due\u00a0${due}.`,
+  undoText: (name: string, due: string) =>
+    `Took back the ${due} payment of ${name}`,
+} as const;
+
+export const AUTO_PAY_ENGINE_WORDS = {
+  formToggle: "It's on autopay",
+  autoSummary: (name: string, due: string, amount: string) =>
+    `${name} was paid by autopay: ${amount} due\u00a0${due}.`,
+  emailSummary: (name: string, due: string, amount: string) =>
+    `${name} was marked paid from your bank’s email: ${amount} due\u00a0${due}.`,
+  matchedSummary: (name: string, due: string, amount: string) =>
+    `Matched a charge of ${amount} to ${name}'s ${due} payment.`,
+  matchedOne: (name: string) => `Matched the ${name} charge to its bill`,
+  changedElsewhere:
+    'This charge or payment changed on another device. Nothing was changed.',
+} as const;
+
+export const HISTORY_ENGINE_WORDS = {
+  one: 'A purchase from before you linked is history now',
+  many: (count: number) =>
+    `${count} purchases from before you linked are history now`,
+  sub: 'They are not counted in Free to Spend or your envelopes.',
+} as const;
+export const RELEASED_WORDS = {
+  one: (title: string | null, isRefund: boolean) =>
+    `The bank dropped a pending ${isRefund ? 'refund' : 'charge'}${title ? ` from ${title}` : ''}`,
+  oneSub: (where: string, isRefund: boolean) =>
+    isRefund
+      ? `It no longer adds to ${where}.`
+      : `It no longer counts, so its money is back in ${where}.`,
+  many: (count: number, hasRefund: boolean) =>
+    `The bank dropped ${count} pending ${hasRefund ? 'items' : 'charges'}`,
+  manySub: 'They no longer count. History says where each one was.',
+};
+
+export const STORE_ORDER_ENGINE_WORDS = {
+  refundApplied: (store: string, amount: string, place: string) =>
+    `${store} refund of ${amount} went back to ${place}`,
+  refundTied: (store: string, amount: string) =>
+    `${store} refund of ${amount} tied to its order`,
+  refundTiedWhy:
+    'Part of the order came from an envelope that is gone, so pick where the money goes.',
+  refundWhyNumber: (orderNumber: string) =>
+    `The store’s email named order ${orderNumber}.`,
+  refundWhyStore: (store: string) =>
+    `No order number came with it, and this is the only ${store} purchase from the last 60 days that fits.`,
+  cancelTakenOff: (store: string, amount: string) =>
+    `${amount} of a ${store} order was cancelled`,
+  cancelWhole: (store: string) => `${store} order cancelled`,
+  cancelWhy: 'The store cancelled it before the card was charged.',
+  cancelAfterCharge: (store: string, amount: string, place: string) =>
+    `${store} cancellation of ${amount} went back to ${place}`,
+  bankReversedWhole: (store: string) =>
+    `Your bank reversed the ${store} charge`,
+  bankReversedPart: (store: string, amount: string) =>
+    `Your bank reversed ${amount} of a ${store} charge`,
+  bankReversedBack: (store: string, amount: string, place: string) =>
+    `Your bank reversed ${amount} from ${store}, back to ${place}`,
+  bankRefundApplied: (store: string, amount: string, place: string) =>
+    `Your bank refunded ${amount} from ${store} to ${place}`,
+  bankTied: (store: string, amount: string) =>
+    `Your bank’s ${amount} from ${store} tied to its purchase`,
+  bankWhy: (store: string) =>
+    `Your bank’s email named no order, and this is the only ${store} purchase from the last 60 days that fits.`,
+  bankCancelWhy: 'Your bank reversed it before it was charged.',
+  refundSummary: (store: string, place: string) =>
+    `A refund from ${store} went back to ${place}.`,
+  cancelSummary: (store: string) =>
+    `${store} cancelled part of an order, so it was taken off the order.`,
+  freeToSpend: 'Free to Spend',
+  severalEnvelopes: 'where the order counted',
+  store: 'The store',
+} as const;
+
+/** Days an unconfirmed income day stays on the list after its date. */
+export const OVERDUE_DAYS = 14;
+
+/** The most checklist ticks a day keeps. */
+export const MAX_DONE_LINE_IDS = 200;
+
+export const CASH_OR_DEBIT_NAME = 'Cash or debit';
+
+export const DEPOSIT_ENGINE_WORDS = {
+  linkedOne: (amount: string, day: string) =>
+    `Linked your ${amount} deposit to ${day}`,
+  depositLinked: 'It will not count as spending.',
+} as const;
+
+export const PAIR_ENGINE_WORDS = {
+  transferred: (amount: string, from: string, to: string) =>
+    `Moved ${amount} from ${from} to ${to}`,
+  paidCard: (amount: string, card: string, from: string) =>
+    `Recorded a ${amount} payment to ${card} from ${from}`,
+  moved: 'It will not count as spending or income.',
+  cardPaid: 'The card shows it as paid.',
 } as const;

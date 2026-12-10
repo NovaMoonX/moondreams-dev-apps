@@ -4,7 +4,6 @@ import type { Firestore } from 'firebase-admin/firestore';
 import { logger } from 'firebase-functions';
 
 import { getCardName } from '../engine/cardNames.js';
-import { getDirtyFrom } from '../engine/closings.js';
 import { MAX_PURCHASE_LINES } from '../engine/engineConstants.js';
 import { toItemLooks, type ItemLook } from '../engine/itemLooks.js';
 import {
@@ -52,6 +51,7 @@ import type {
   PlanItemDoc,
   PurchaseDoc,
 } from '../runwayTypes.js';
+import { markLedgerWrite } from './passes/passKit.js';
 import type { PlanKey } from './reworkPlan.js';
 
 /** A run places at most this many, so one plan never holds the lease long; the next run takes the rest. */
@@ -74,23 +74,14 @@ export interface SortContext {
   /** The opened lists the figures were worked out from. */
   input: FiguresInput;
   figures: Figures;
-  /** The plan's mark of the earliest closed month a write touched. */
-  dirtyFrom: string | null;
   /** Called only when a waiting purchase could be placed by a rule. */
   readLists: () => Promise<SortLists>;
   /** The first day the lists read, which the bills' look-back starts from. */
   from: DateOnly;
 }
 
-/** A charge dated in a month already closed is left for the phone, which rebuilds that closing. */
-const isInClosedMonth = (
-  dirtyFrom: string | null,
-  purchase: Pick<OpenPurchase, 'date'>,
-  today: DateOnly,
-) => getDirtyFrom(dirtyFrom, [purchase.date], today).isTouched;
-
 /** The newest emoji each purpose chose, archived ones too, as the phone's item looks read them. */
-const toPurposeEmojis = (versions: FiguresInput['versions']) =>
+export const toPurposeEmojis = (versions: FiguresInput['versions']) =>
   new Map(
     [
       ...toItemLooks(
@@ -109,7 +100,7 @@ const toCardLabel = (cardId: string | null, cards: FiguresInput['cards']) => {
 
 /** What the phone's pass reads, from the same opened lists the figures came from. */
 export function toPlacementInput(
-  { input, figures, dirtyFrom, from }: SortContext,
+  { input, figures, from }: SortContext,
   { rules, links, matchKeys }: SortLists,
   today: DateOnly,
 ): RulePlacementInput {
@@ -149,7 +140,6 @@ export function toPlacementInput(
       input.cards,
       input.zone,
     ),
-    isExcluded: (purchase) => isInClosedMonth(dirtyFrom, purchase, today),
   };
 }
 
@@ -226,13 +216,7 @@ async function placeOne(
       ]);
     if (!purchaseSnapshot.exists || !planSnapshot.exists) return null;
     const doc = purchaseSnapshot.data() as PurchaseDoc;
-    if (
-      doc.updatedAt !== purchase.updatedAt ||
-      !doc.needsHome ||
-      doc.status === 'pending'
-    ) {
-      return null;
-    }
+    if (doc.updatedAt !== purchase.updatedAt || !doc.needsHome) return null;
     const stored = await openPurchase({ ...doc, id: purchase.id }, read);
     const plan = planSnapshot.data() as Partial<PlanDoc>;
     if (
@@ -249,6 +233,7 @@ async function placeOne(
       return null;
     }
 
+    markLedgerWrite(transaction, shared, planSnapshot, [stored.date]);
     const updatedAt = Math.max(now, stored.updatedAt + 1);
     const sentence = shared.describe(rule);
     const after: OpenPurchase = {
@@ -305,8 +290,8 @@ async function placeOne(
 }
 
 /**
- * Places the waiting posted charges the person's rules fit, one transaction each, each recorded in Done for you with the entry the phone would write.
- * Bills that pay themselves, deposits, account pairs and merges stay on the phone, a charge the bank has not posted yet waits, and one dated in a closed month is left for the phone.
+ * Places the waiting charges, pending ones too, the person's rules fit, one transaction each, each recorded in Done for you with the entry the phone would write.
+ * Bills that pay themselves, deposits, account pairs and merges run as passes before it. A charge in a closed month is placed too, and marks that month's closing to be rebuilt.
  */
 export async function sortPurchases(
   context: SortContext,
@@ -315,14 +300,11 @@ export async function sortPurchases(
   const { input, figures } = context;
   const isWorthReading =
     isTrackingLevel(figures.level) &&
-    input.needsHome.some(
-      (purchase) =>
-        purchase.status !== 'pending' && purchase.assignedBy === null,
-    );
+    input.needsHome.some((purchase) => purchase.assignedBy === null);
   if (!isWorthReading) return [];
   const found = planRulePlacements(
     toPlacementInput(context, await context.readLists(), shared.today),
-    { postedOnly: true },
+    { postedOnly: false },
   ).slice(0, MAX_PLACEMENTS);
   if (found.length === 0) return [];
 

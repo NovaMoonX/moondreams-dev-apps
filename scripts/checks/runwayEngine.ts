@@ -201,7 +201,6 @@ import { hasPaysToChoose } from '../../src/apps/runway/utils/payFrom.ts';
 import {
   describePurchaseAssigned,
   describePurchaseEdit,
-  describePurchaseHistory,
   describePurchaseKeptFree,
   describePurchaseRemoval,
   describePurchaseReturned,
@@ -209,6 +208,7 @@ import {
 } from '../../src/apps/runway/utils/purchaseText.ts';
 import { describeRulePlaced } from '../../src/apps/runway/utils/ruleText.ts';
 import {
+  describePurchaseHistory,
   describeRule,
   describeRuleParts,
 } from '../../src/apps/runway/engine/doneText.ts';
@@ -250,7 +250,6 @@ import {
 import {
   computeDraftView,
   isGoalCovering,
-  selectReachedEndingsKey,
 } from '../../src/apps/runway/store/selectors/runwaySelectors.ts';
 import { getCreatedProblems } from '../../src/apps/runway/utils/lookaheadText.ts';
 import {
@@ -269,6 +268,7 @@ import {
   findReachedEnding,
   getHeldReleaseDay,
   getLaterReleaseDay,
+  listReachedEndings,
   readHeldReleasedOn,
 } from '../../src/apps/runway/engine/endings.ts';
 import {
@@ -5672,13 +5672,10 @@ const version = (
       },
     }) as unknown as OpenVersion;
   const sweepKey = (versions: OpenVersion[]) =>
-    selectReachedEndingsKey(
-      { runway: { items: sweepItems, versions, days: [] } } as never,
-      today,
-    );
+    listReachedEndings(sweepItems, versions, [], today).length;
   assert.notEqual(
     sweepKey([sweepVersion('s1', today - 30 * DAY_MS, 2)]),
-    '',
+    0,
     'a reached ending is swept',
   );
   assert.equal(
@@ -5686,7 +5683,7 @@ const version = (
       sweepVersion('s1', today - 30 * DAY_MS, 2),
       sweepVersion('s2', today + 30 * DAY_MS, null),
     ]),
-    '',
+    0,
     'a scheduled later version means it has not ended',
   );
 
