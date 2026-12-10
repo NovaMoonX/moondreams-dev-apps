@@ -71,6 +71,10 @@ import { describeRangeBasis } from '@apps/runway/utils/rangeText';
 import { useDeferredLookahead } from '@apps/runway/useDeferredLookahead';
 import { useDueBillEntries } from '@apps/runway/hooks/useDueBillEntries';
 import { useDueCostRows } from '@apps/runway/hooks/useDueCostRows';
+import {
+  useNoticeWarnings,
+  useSubscriptionTasks,
+} from '@apps/runway/hooks/useBankNotices';
 import { useRunwayUrlState } from '@apps/runway/useRunwayUrlState';
 import { isTrackingLevel } from '@apps/runway/engine/level';
 import { getListedCards } from '@apps/runway/engine/moveTick';
@@ -91,6 +95,8 @@ function HomeScreen() {
   const dueBills = useDueBillEntries(lookahead, today);
   const { checks } = useAutoChecks();
   const notSharedFixes = useNotSharedFixes();
+  const noticeWarnings = useNoticeWarnings();
+  const subscriptionTasks = useSubscriptionTasks();
   const rangeSides = useAppSelector((state) => selectRangeSides(state, today));
   const stance = useAppSelector(selectStance);
   const envelopes = useAppSelector((state) => selectEnvelopes(state, today));
@@ -162,6 +168,7 @@ function HomeScreen() {
     dueCards.length > 0 ||
     homeMoves !== null ||
     notSharedFixes.length > 0 ||
+    noticeWarnings.length > 0 ||
     (lookahead !== null &&
       lookahead.problems.length +
         lookahead.undated.length +
@@ -173,7 +180,8 @@ function HomeScreen() {
     hasWarnings ||
     dueBills.length > 0 ||
     dueCosts.length > 0 ||
-    checks.length > 0;
+    checks.length > 0 ||
+    subscriptionTasks.length > 0;
   const hasRulesRow = isLink && rulesNeedingHome.length > 0 && !isQuietSlotHeld;
 
   return (
