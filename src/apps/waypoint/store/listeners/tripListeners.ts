@@ -17,6 +17,7 @@ export function readTrip(id: string, data: Omit<TripSpace, 'id'>): TripSpace {
     sharedAlbumUrl: data.sharedAlbumUrl ?? null,
     sharedAlbumSetByUid: data.sharedAlbumSetByUid ?? null,
     sharedAlbumSetAt: data.sharedAlbumSetAt ?? null,
+    photosAddedBy: data.photosAddedBy ?? {},
     isArchived: data.isArchived ?? false,
     city: data.city ?? null,
     noExpenseKeys: data.noExpenseKeys ?? [],

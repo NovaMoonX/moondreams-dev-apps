@@ -1558,7 +1558,7 @@ Each item names what it serves (a, b, c). Gates as in "Who sees the redesign". S
 - [x] Apple Wallet card: add, front, back, updates on change and on the clock, lock-screen messages (b, c)
 - [ ] Google Wallet card: front and details, the same fields (b, c)
 - [ ] Samsung Wallet card, only if it takes the same card unchanged (tech confirms at the source); otherwise later (b, c)
-- [ ] Photo ask after the trip with "I've added mine" and the planner's count (c)
+- [x] Photo ask after the trip with "I've added mine" and the planner's count (c)
 
 **Later, not in this plan:** pinned trips on Home, offline viewing, My Trips search and filter (tags become a filter then), calendar export, multi-currency, sharing into Waypoint from a phone's share sheet, several links on stays and rentals, an automatic start from location (considered and dropped by the owner), a between-stops flight on the Wallet card.
 **Later, site-wide (not Waypoint's):** when an app is created, consider a phone home-screen widget for it (owner, Dec 4).
