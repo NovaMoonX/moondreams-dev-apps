@@ -1,3 +1,5 @@
+import { createHash } from 'node:crypto';
+
 import { getApps, initializeApp } from 'firebase-admin/app';
 import { getFirestore, type Firestore } from 'firebase-admin/firestore';
 import { getMessaging } from 'firebase-admin/messaging';
@@ -7,12 +9,15 @@ import { onSchedule } from 'firebase-functions/v2/scheduler';
 import { isGateOpenForUid } from '../../gates/assertGateOpen.js';
 import { sendPushReport, toAppUrl } from '../../notifications/sendPush.js';
 import { loadKeyring, RUNWAY_MASTER_KEYS } from './getRunwayKey.js';
+import { reworkPath, type ReworkState } from './figures/reworkState.js';
 import { LINK_SECRETS } from './link/linkShared.js';
 import { refreshLinkTransactions } from './link/syncRunwayLink.js';
 import {
   claimPath,
-  countWaiting,
-  getDigestDay,
+  getDigestWindowDay,
+  isLastDigestTick,
+  isReworkSettled,
+  listWaiting,
   readDigestSettings,
   readSorting,
   getRefreshDay,
@@ -41,6 +46,9 @@ const BATCH_SIZE = 20;
 
 const isSealed = (value: unknown): value is SealedPayload =>
   typeof value === 'object' && value !== null && 'value' in value;
+
+const hashUid = (uid: string) =>
+  createHash('sha256').update(uid).digest('hex').slice(0, 12);
 
 const readName = (value: unknown) =>
   typeof value === 'string' && value.trim() !== '' ? value.trim() : null;
@@ -107,6 +115,7 @@ type Outcome =
   | 'empty'
   | 'claimed'
   | 'closed'
+  | 'deferred'
   | 'dropped'
   | 'failed'
   | 'refreshed'
@@ -143,26 +152,14 @@ async function refreshBeforeDigest(
   return askedCount === 0 ? 'refreshFailed' : 'refreshed';
 }
 
-async function digestForPlan(
+/** What the digest counts for a plan: the purchases still waiting after the emailed twins are dropped and the sorting switch is applied, with their ids. */
+export async function countPlanWaiting(
   firestore: Firestore,
-  keyring: Keyring,
+  planKey: Awaited<ReturnType<typeof unwrapPlanKey>>,
   uid: string,
-  sealed: unknown,
-  sorting: SortingState | null,
   now: number,
-): Promise<Outcome> {
-  const planKey = await unwrapPlanKey(firestore, keyring, uid);
-  const settings = readDigestSettings(
-    isSealed(sealed) ? openWithKey(planKey.key, sealed) : {},
-  );
-  const refreshDay = getRefreshDay(now, settings);
-  if (refreshDay) {
-    return refreshBeforeDigest(firestore, keyring, uid, refreshDay, now);
-  }
-  const date = getDigestDay(now, settings);
-  if (!date) return 'notHour';
-  const claim = firestore.doc(claimPath(uid, date));
-  if ((await claim.get()).exists) return 'claimed';
+  sorting: SortingState | null,
+) {
   const waitingPurchases = firestore
     .collection(`apps/runway/plans/${uid}/purchases`)
     .where('needsHome', '==', true);
@@ -195,7 +192,46 @@ async function digestForPlan(
       ...readPurchase(planKey.key, data.sealed),
     };
   });
-  const waiting = countWaiting(withoutEmailTwins(rows), sorting);
+  const waiting = listWaiting(withoutEmailTwins(rows), sorting);
+  return { count: waiting.length, ids: waiting.map(({ id }) => id) };
+}
+
+async function digestForPlan(
+  firestore: Firestore,
+  keyring: Keyring,
+  uid: string,
+  sealed: unknown,
+  sorting: SortingState | null,
+  now: number,
+): Promise<Outcome> {
+  const planKey = await unwrapPlanKey(firestore, keyring, uid);
+  const settings = readDigestSettings(
+    isSealed(sealed) ? openWithKey(planKey.key, sealed) : {},
+  );
+  const refreshDay = getRefreshDay(now, settings);
+  if (refreshDay) {
+    return refreshBeforeDigest(firestore, keyring, uid, refreshDay, now);
+  }
+  const date = getDigestWindowDay(now, settings);
+  if (!date) return 'notHour';
+  const claim = firestore.doc(claimPath(uid, date));
+  if ((await claim.get()).exists) return 'claimed';
+  const rework = await firestore.doc(reworkPath(uid)).get();
+  const isSettled = isReworkSettled(
+    rework.exists ? (rework.data() as ReworkState) : null,
+    now,
+  );
+  if (!isSettled && !isLastDigestTick(now, settings)) {
+    logger.info('runway.digest.deferred', { uid: hashUid(uid) });
+    return 'deferred';
+  }
+  const { count: waiting } = await countPlanWaiting(
+    firestore,
+    planKey,
+    uid,
+    now,
+    sorting,
+  );
   if (waiting === 0) return 'empty';
   if (!(await isGateOpenForUid(uid, 'runway', 'link-banks', 'off'))) {
     return 'closed';
