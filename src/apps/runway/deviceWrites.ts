@@ -1,0 +1,43 @@
+export const DEVICE_WRITES: {
+  file: string;
+  hook: string;
+  write: string;
+  reason: string;
+}[] = [
+  {
+    file: 'components/BillShareView.tsx',
+    hook: 'BillShareView',
+    write: 'undoPending',
+    reason: 'tap: an Undo the person tapped that finishes after its window',
+  },
+  {
+    file: 'components/ItemPayShareView.tsx',
+    hook: 'ItemPayShareView',
+    write: 'undoPending',
+    reason: 'tap: an Undo the person tapped that finishes after its window',
+  },
+  {
+    file: 'hooks/useClosings.ts',
+    hook: 'useClosings',
+    write: 'rebuildClosings',
+    reason: 'server twin: rebuildClosingsOnServer in reworkPlan',
+  },
+  {
+    file: 'hooks/useSyncOnReturn.ts',
+    hook: 'useSyncOnReturn',
+    write: 'syncLinks',
+    reason: 'server twin: syncRunwayAccounts (the device only asks sooner)',
+  },
+  {
+    file: 'useRunwaySync.ts',
+    hook: 'useRunwaySync',
+    write: 'ensurePlan',
+    reason: 'first open',
+  },
+  {
+    file: 'useRunwaySync.ts',
+    hook: 'useRunwaySync',
+    write: 'setPlanTimeZone',
+    reason: "device fact: the time zone of the person's device",
+  },
+];
