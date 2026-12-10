@@ -8,6 +8,8 @@ import type {
   OpenCardStatement,
 } from '../runwayTypes.js';
 
+import { formatDateOrdinalUTC } from '../../../vendor/formatUtils.js';
+
 import { issuerMatcher } from './cardNames.js';
 import { getBankDueDay, getNextDueOn } from './cards.js';
 import { getLinkedStatement } from './moveTick.js';
@@ -100,3 +102,21 @@ export function getWalletAccountLines(
       cents: account.balanceCents ?? 0,
     }));
 }
+
+/** When a need falls, in the card's words: "due today", "due tomorrow", "due Fri, Dec 12th", "was due Dec 1st". */
+export const describeNeedWhen = (
+  dueOn: DateOnly,
+  today: DateOnly,
+  isOverdue: boolean,
+) => {
+  const date = formatDateOrdinalUTC(dueOn).replace(/\u00a0/g, ' ');
+  const days = Math.round((dueOn - today) / 86_400_000);
+  if (isOverdue || days < 0) return `was due ${date}`;
+  if (days === 0) return 'due today';
+  if (days === 1) return 'due tomorrow';
+  const weekday = new Intl.DateTimeFormat('en-US', {
+    weekday: 'short',
+    timeZone: 'UTC',
+  }).format(dueOn);
+  return `due ${weekday}, ${date}`;
+};

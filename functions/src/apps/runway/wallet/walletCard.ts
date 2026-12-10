@@ -14,6 +14,7 @@ import { toItemLooks } from '../engine/itemLooks.js';
 import type { NeedsYouItem } from '../engine/needsYou.js';
 import { isTrackingLevel } from '../engine/level.js';
 import {
+  describeNeedWhen,
   getWalletAccountLines,
   getWalletCardLines,
 } from '../engine/walletLines.js';
@@ -22,6 +23,8 @@ import { toPurposeEmojis } from '../figures/sortPurchases.js';
 import { envelopePath, FREE_TO_SPEND_PATH } from '../notificationText.js';
 import type { OpenCardStatement, OpenPlan } from '../runwayTypes.js';
 import type { WalletResource } from '../../../googleWallet/googleWallet.js';
+
+export { describeNeedWhen };
 
 const billPath = (billId: string) =>
   `/runway?openBill=${encodeURIComponent(billId)}`;
@@ -168,22 +171,6 @@ const dayText = (on: number) =>
   }).format(on);
 
 /** "due today", "due tomorrow", "was due Dec 1st" or "due Fri, Dec 12th". */
-export const describeNeedWhen = (
-  dueOn: number,
-  today: number,
-  isOverdue: boolean,
-) => {
-  const date = formatDateOrdinalUTC(dueOn).replace(/\u00a0/g, ' ');
-  const days = Math.round((dueOn - today) / 86_400_000);
-  if (isOverdue || days < 0) return `was due ${date}`;
-  if (days === 0) return 'due today';
-  if (days === 1) return 'due tomorrow';
-  const weekday = new Intl.DateTimeFormat('en-US', {
-    weekday: 'short',
-    timeZone: 'UTC',
-  }).format(dueOn);
-  return `due ${weekday}, ${date}`;
-};
 
 const countText = (count: number) =>
   count === 1 ? '1 new purchase' : `${count} new purchases`;
