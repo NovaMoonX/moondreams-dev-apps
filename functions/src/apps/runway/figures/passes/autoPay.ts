@@ -51,6 +51,7 @@ import {
   createDone,
   isPastDeadline,
   logPassFailure,
+  logPassSkip,
   markLedgerWrite,
   openFor,
   planDoc,
@@ -268,7 +269,7 @@ async function matchOne(
   const marks = countMarks(ctx.input.moves, billId, dueOn);
   const startIndex = findStartIndex(replace, marks);
   if (startIndex === null) {
-    logPassFailure('chargeMatch', ctx, { code: 'markUnlocatable' });
+    logPassSkip('chargeMatch', ctx, 'markUnlocatable');
     return null;
   }
   const funded = findPayment(ctx, billId, dueOn);

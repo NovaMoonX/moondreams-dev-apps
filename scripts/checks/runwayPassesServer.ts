@@ -1614,6 +1614,144 @@ async function checkChargeMatch() {
   assert.equal((await doneOf('charge')).length, doneBefore + 1);
 }
 
+const withWriteBeforeFirstTransaction = (
+  write: () => Promise<unknown>,
+): Firestore => {
+  const state = { isWritten: false };
+  return new Proxy(firestore, {
+    get(target, key) {
+      const member: unknown = Reflect.get(target, key);
+      if (typeof member !== 'function') return member;
+      if (key !== 'runTransaction') return member.bind(target);
+      return async (...args: Parameters<Firestore['runTransaction']>) => {
+        if (!state.isWritten) {
+          state.isWritten = true;
+          await write();
+        }
+        return target.runTransaction(...args);
+      };
+    },
+  });
+};
+
+const setBillMark = (
+  billId: string,
+  dueOn: number,
+  moveId: string,
+  reverses: string | null,
+) =>
+  firestore.doc(`${plan}/moves/${moveId}`).set({
+    id: moveId,
+    kind: 'billPaid',
+    date: dueOn,
+    refId: billId,
+    reversesMoveId: reverses,
+    createdAt: now,
+    sealed: seal({
+      amountCents: 1_599,
+      paidOn: dueOn,
+      fromFreeCents: 1_599,
+      cardId: null,
+      auto: null,
+    }),
+  });
+
+/** Each pass that mirrors a phone hook refuses where the hook does: Link-only passes at Track, the automatic mark at Link and past a mark taken back since the read. */
+async function checkLevelGuards() {
+  const dueOn = today - DAY_MS;
+  const link = await raw(`${plan}/links/link-sweep`);
+  const linkAt = link.createdAt as number;
+  await firestore
+    .doc(`${plan}/links/link-sweep`)
+    .update({ historySweptAt: null });
+  const history = {
+    ...linkPurchase('guard-history', 777, today - 5 * DAY_MS, {
+      accountId: 'acct-sweep-a',
+    }),
+    createdAt: linkAt + 2_000,
+    updatedAt: linkAt + 2_000,
+  };
+  await firestore.doc(`${plan}/purchases/${history.id}`).set(history);
+  await firestore.doc(`${plan}/releasedCharges/dropped-track`).set({
+    id: 'dropped-track',
+    date: today - DAY_MS,
+    createdAt: now,
+    sealed: seal({ title: 'Guard Cafe', amountCents: 900, lines: [] }),
+  });
+  await autoPayBill('bill-guard-track', 'Guard Tunes', dueOn, null);
+  const charge = bankDoc('bank-guard', 1_599, 'Guard Tunes');
+  await firestore.doc(`${plan}/purchases/${charge.id}`).set(charge);
+  const raceId = 'bill-guard-race';
+  await autoPayBill(raceId, 'Guard Radio', dueOn, null);
+  const raceMark = getPaidMoveId(raceId, dueOn, 0);
+  const counts = async () => ({
+    history: (await doneOf('history')).length,
+    released: (await doneOf('released')).length,
+    charge: (await doneOf('charge')).length,
+  });
+  const before = await counts();
+  await firestore.doc(plan).update({
+    trackingPeriods: [{ from: startDate, to: null, linkedFrom: null }],
+  });
+  await run(
+    withWriteBeforeFirstTransaction(async () => {
+      await setBillMark(raceId, dueOn, raceMark, null);
+      await setBillMark(raceId, dueOn, getUndoMoveId(raceMark), raceMark);
+    }),
+  );
+  assert.deepEqual(await counts(), before, 'no Link-only pass ran at Track');
+  assert.equal((await raw(`${plan}/purchases/${history.id}`)).needsHome, true);
+  assert.equal((await raw(`${plan}/links/link-sweep`)).historySweptAt, null);
+  assert.ok(
+    (await firestore.doc(`${plan}/releasedCharges/dropped-track`).get()).exists,
+    'a dropped charge waits for Link',
+  );
+  const waitingCharge = (await raw(
+    `${plan}/purchases/${charge.id}`,
+  )) as unknown as PurchaseDoc;
+  assert.equal(waitingCharge.needsHome, true);
+  assert.equal(
+    open<PurchaseSealed>(waitingCharge.sealed).billRef ?? null,
+    null,
+  );
+  assert.equal(
+    (
+      await firestore
+        .doc(`${plan}/moves/${getPaidMoveId(raceId, dueOn, 1)}`)
+        .get()
+    ).exists,
+    false,
+    'a mark taken back since the read is never stepped past',
+  );
+  assert.equal(
+    (await doneOf('autoMark')).some((entry) => entry.id.includes(raceId)),
+    false,
+  );
+
+  await firestore.doc(`${plan}/purchases/${charge.id}`).delete();
+  await firestore.doc(plan).update({
+    trackingPeriods: [{ from: startDate, to: null, linkedFrom: startDate }],
+  });
+  const linkBill = 'bill-guard-link';
+  await autoPayBill(linkBill, 'Guard Phone', dueOn, null);
+  await run();
+  assert.equal((await raw(`${plan}/purchases/${history.id}`)).needsHome, false);
+  assert.equal(
+    (await firestore.doc(`${plan}/releasedCharges/dropped-track`).get()).exists,
+    false,
+    'at Link the dropped charge is cleared',
+  );
+  assert.equal(
+    (
+      await firestore
+        .doc(`${plan}/moves/${getPaidMoveId(linkBill, dueOn, 0)}`)
+        .get()
+    ).exists,
+    false,
+    'at Link a bill with no charge is never marked on its own',
+  );
+}
+
 const CASES: { name: string; run: () => Promise<void> }[] = [
   { name: 'bank and typed merge', run: checkBankMerge },
   { name: 'link history merge', run: checkLinkHistoryMerge },
@@ -1628,6 +1766,10 @@ const CASES: { name: string; run: () => Promise<void> }[] = [
   { name: 'write in a closed month', run: checkClosedMonthWrite },
   { name: 'bills that pay themselves: marks', run: checkAutoMark },
   { name: 'bills that pay themselves: charge matches', run: checkChargeMatch },
+  {
+    name: 'each pass refuses where its phone hook does',
+    run: checkLevelGuards,
+  },
 ];
 
 async function main() {

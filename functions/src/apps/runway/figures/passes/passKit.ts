@@ -413,6 +413,19 @@ export function moveReceiptImages(
   });
 }
 
+/** A record a pass can never write is logged as a skip, which sets no retry wake: a retry can't fix it. */
+export function logPassSkip(
+  pass: string,
+  ctx: Pick<PassContext, 'uid'>,
+  code: string,
+) {
+  logger.warn('runway.pass.skipped', {
+    pass,
+    user: createHash('sha256').update(ctx.uid).digest('hex').slice(0, 12),
+    code,
+  });
+}
+
 /** A failure is logged by its pass and code alone, never a name or an amount. */
 export function logPassFailure(
   pass: string,
