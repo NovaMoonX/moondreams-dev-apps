@@ -806,6 +806,10 @@ export interface TripMemberPrefs {
   /** When this Admin tapped "Not yet" on "Time to plan?", and the signs showing then. */
   timeToPlanDismissedAt: number | null;
   timeToPlanDismissedSigns: TimeToPlanSign[] | null;
+  /** When they tapped Not now on the Wallet offer; null while it is open. */
+  walletOfferClosedAt: number | null;
+  /** When the server added their Wallet card; null until then. */
+  walletCardAddedAt: number | null;
   updatedAt: number;
 }
 

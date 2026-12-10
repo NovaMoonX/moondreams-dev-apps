@@ -38,6 +38,7 @@ import {
   Utensils,
   Trash2,
   Settings2,
+  Wallet,
 } from 'lucide-react';
 
 import AppToggle from '@/components/AppToggle';
@@ -78,6 +79,7 @@ import IdeasOverview from '@apps/waypoint/components/IdeasOverview';
 import IdeasSection from '@apps/waypoint/components/IdeasSection';
 import IdeasWaitingBlock from '@apps/waypoint/components/IdeasWaitingBlock';
 import HistoryScreen from '@apps/waypoint/components/HistoryScreen';
+import AddToWallet from '@apps/waypoint/components/AddToWallet';
 import PrintPlanScreen from '@apps/waypoint/components/PrintPlanScreen';
 import MembersScreen from '@apps/waypoint/components/MembersScreen';
 import MembersSection from '@apps/waypoint/components/MembersSection';
@@ -193,6 +195,7 @@ function TripDetailPage({ trip, events, currentUserId, onBack }: TripDetailPageP
   const showHeaderExtras = !hasAppNav || sectionTab === '';
   const isNestedScreen = hasAppNav && sectionTab !== '';
   const isEasierPlanning = useIsGateOpen('waypoint', 'easier-planning');
+  const isWalletCardOpen = useIsGateOpen('waypoint', 'wallet-card');
   const startPlanningKey = `waypoint-start-planning:${trip.id}`;
   const stopPlanningKey = `waypoint-stop-planning:${trip.id}`;
   const isStartDeferred = useIsDeferred(startPlanningKey);
@@ -316,6 +319,7 @@ function TripDetailPage({ trip, events, currentUserId, onBack }: TripDetailPageP
     setTravelFlow({ forUid, direction });
 
   const [isPrintOpen, setIsPrintOpen] = useState(false);
+  const [isWalletSheetOpen, setIsWalletSheetOpen] = useState(false);
   const [isSubmittingTripEdit, setIsSubmittingTripEdit] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
   const [isMobileActionsOpen, setIsMobileActionsOpen] = useState(false);
@@ -750,6 +754,17 @@ function TripDetailPage({ trip, events, currentUserId, onBack }: TripDetailPageP
         },
       })
     : null;
+  const walletActionItem = isWalletCardOpen && trip.members[currentUserId] !== undefined
+    ? option({
+        label: 'Add to Wallet',
+        value: 'wallet',
+        icon: <Wallet className='h-4 w-4' />,
+        onClick: () => {
+          setIsWalletSheetOpen(true);
+          setIsMobileActionsOpen(false);
+        },
+      })
+    : null;
   const copyMarkdownActionItem = option({
     label: 'Copy trip as Markdown',
     value: 'copy-markdown',
@@ -796,7 +811,7 @@ function TripDetailPage({ trip, events, currentUserId, onBack }: TripDetailPageP
   const fieldActionItems = isSettingsScreen
     ? [tripSettingsActionItem, canEditDates ? null : datesAreSetActionItem]
     : [datesAreSetActionItem, cityActionItem, mealsActionItem, coverActionItem];
-  const actionItems = [...fieldActionItems, announcementActionItem, travelActionItem, membersActionItem, historyActionItem, printActionItem, copyMarkdownActionItem, shortcutsActionItem, archiveActionItem, deleteDesktopMenuItem].filter(
+  const actionItems = [...fieldActionItems, announcementActionItem, travelActionItem, membersActionItem, historyActionItem, printActionItem, walletActionItem, copyMarkdownActionItem, shortcutsActionItem, archiveActionItem, deleteDesktopMenuItem].filter(
     (item): item is NonNullable<typeof item> => item !== null,
   );
   const groupedEditActionItems = (
@@ -806,7 +821,7 @@ function TripDetailPage({ trip, events, currentUserId, onBack }: TripDetailPageP
   ).filter(
     (item): item is NonNullable<typeof item> => item !== null,
   );
-  const standaloneActionItems = [announcementActionItem, travelActionItem, membersActionItem, historyActionItem, printActionItem, copyMarkdownActionItem, archiveActionItem].filter(
+  const standaloneActionItems = [announcementActionItem, travelActionItem, membersActionItem, historyActionItem, printActionItem, walletActionItem, copyMarkdownActionItem, archiveActionItem].filter(
     (item): item is NonNullable<typeof item> => item !== null,
   );
 
@@ -1423,6 +1438,12 @@ function TripDetailPage({ trip, events, currentUserId, onBack }: TripDetailPageP
           trip={trip}
           currentUserId={currentUserId}
           onClose={() => setIsHistoryOpen(false)}
+        />
+      )}
+      {isWalletSheetOpen && (
+        <AddToWallet
+          tripId={trip.id}
+          onClose={() => setIsWalletSheetOpen(false)}
         />
       )}
       {isPrintOpen && (

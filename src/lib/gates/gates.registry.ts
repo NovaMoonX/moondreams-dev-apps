@@ -70,6 +70,16 @@ export const FEATURE_GATES: FeatureGateEntry[] = [
     warning: null,
   },
   {
+    id: 'wallet-card',
+    appId: 'waypoint',
+    label: 'Wallet card',
+    description:
+      "Someone kept out sees no Wallet offer and no Add to Wallet in the trip menu. Everyone else can keep their trip on the phone's lock screen in Apple Wallet.",
+    defaultRollout: 'testing',
+    isServerEnforced: false,
+    warning: null,
+  },
+  {
     id: 'create-sales',
     appId: 'going-once',
     label: 'Start sales',
