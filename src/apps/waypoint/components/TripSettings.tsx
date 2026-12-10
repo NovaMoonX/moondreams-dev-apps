@@ -90,7 +90,7 @@ function TripSettings({
     dispatch(
       setTripRouteSettings({
         tripId: trip.id,
-        routeSettings: { ...routeSettings, ...change },
+        change,
       }),
     )
       .unwrap()

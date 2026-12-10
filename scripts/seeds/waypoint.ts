@@ -897,12 +897,13 @@ export async function seedWaypoint(context: SeedContext): Promise<SeedResult> {
     votes: {},
   });
 
-  // Stops before dinner: a typed drive between them and a short walk after.
+  // Stops before dinner, after the drive in from the airport: a typed drive between them and a short walk after.
   const seattleLegEvents = [
-    { id: 'seed-waypoint-kerry-park', start: '14:30', title: 'Views from Kerry Park', locationName: 'Kerry Park', latitude: 47.6295, longitude: -122.3599, leg: null },
+    { id: 'seed-waypoint-kerry-park', start: '16:30', end: '17:15', title: 'Views from Kerry Park', locationName: 'Kerry Park', latitude: 47.6295, longitude: -122.3599, leg: null },
     {
       id: 'seed-waypoint-waterfront',
-      start: '16:30',
+      start: '17:40',
+      end: '18:10',
       title: 'Seattle Waterfront stroll',
       locationName: 'Seattle Waterfront',
       latitude: 47.6062,
@@ -917,7 +918,7 @@ export async function seedWaypoint(context: SeedContext): Promise<SeedResult> {
       eventType: 'ACTIVITY',
       outingId: null,
       outingOrder: null,
-      ...relativeEventTime({ day: 0, start: stop.start, end: null }),
+      ...relativeEventTime({ day: 0, start: stop.start, end: stop.end }),
       title: stop.title,
       locationName: stop.locationName,
       address: 'Seattle, WA',

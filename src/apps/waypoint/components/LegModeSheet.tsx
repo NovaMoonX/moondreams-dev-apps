@@ -8,6 +8,7 @@ import ActionRow from '@/components/ActionRow';
 import AppToggle from '@/components/AppToggle';
 import DetailSheet from '@/components/DetailSheet';
 import HelpTip from '@/components/HelpTip';
+import InlineNotice from '@/components/InlineNotice';
 import { PillGroup, type PillOption } from '@/components/PillGroup';
 import { useAppDispatch } from '@/store';
 import { getErrorMessage } from '@/utils/errorUtils';
@@ -27,6 +28,7 @@ import {
   getLegLookups,
   getLegMinutes,
   getViaStayOption,
+  isTightLeg,
   LEG_MODES,
   type DayLeg,
 } from '@apps/waypoint/utils/legs';
@@ -201,7 +203,11 @@ function LegModeSheet({
   const isEstimate = googleAnswer.source === 'ESTIMATE';
 
   const modeOptions: PillOption<LegMode>[] = LEG_MODES.map((mode) => {
-    const { minutes } = getLegMinutes(leg, answers, mode);
+    const { minutes } = getLegMinutes(
+      { ...leg, typedMinutes: null },
+      answers,
+      mode,
+    );
     return {
       value: mode,
       label:
@@ -245,13 +251,18 @@ function LegModeSheet({
   };
 
   const notes = [
-    !leg.isChosen && 'Chosen for the distance',
+    !leg.isChosen &&
+      (leg.mode === 'WALK' ? 'Close enough to walk' : 'The trip’s usual way'),
     leg.typedMinutes !== null && 'Set by hand',
     leg.typedMinutes === null &&
       googleAnswer.source === 'ROUTES' &&
       BETA_MODES.includes(leg.mode) &&
       'beta',
     leg.typedMinutes === null && isEstimate && 'Estimated from the distance',
+    leg.typedMinutes === null &&
+      current.minutes === null &&
+      leg.km > (REACH_KM[leg.mode] ?? Infinity) &&
+      'Too far to time this way',
     leg.mode === 'TRANSIT' &&
       googleAnswer.minutes === null &&
       'No transit times here',
@@ -287,6 +298,24 @@ function LegModeSheet({
         })
       : openMapDirections(leg.from.point, leg.to.point, directionsMode);
 
+  const isTight = isTightLeg(current.minutes, leg.gapMinutes);
+  const gap = Math.max(0, leg.gapMinutes ?? 0);
+
+  const useUsualWay = () => {
+    setIsCustomOpen(false);
+    setDraft('');
+    void dispatch(
+      setEventLeg({
+        tripId: trip.id,
+        eventId: leg.toEvent.id,
+        travelFromPrevious: null,
+        viaStayMinutes: null,
+      }),
+    )
+      .unwrap()
+      .catch(showFailure);
+  };
+
   const handleChangeTime = () => {
     onClose();
     onChangeTime();
@@ -310,8 +339,32 @@ function LegModeSheet({
     >
       <div className='space-y-4'>
         <p className='text-muted-foreground text-sm'>
-          From {leg.from.name} · {formatLegDistance(leg.km)}
+          {formatLegDistance(leg.km)}
         </p>
+        {isTight && current.minutes !== null && (
+          <InlineNotice tone='warning' title='Tight on time'>
+            <p>
+              {gap === 0
+                ? `No gap before ${leg.to.name}, and getting there takes `
+                : `Only ${formatLegMinutes(gap)} before ${leg.to.name}, and getting there takes `}
+              <span className='whitespace-nowrap'>
+                {formatLegMinutes(current.minutes)}
+              </span>
+              .
+            </p>
+            {canChange && (
+              <Button
+                type='button'
+                variant='secondary'
+                size='sm'
+                className='mt-2'
+                onClick={handleChangeTime}
+              >
+                Change when it starts
+              </Button>
+            )}
+          </InlineNotice>
+        )}
         {canChange && (
           <div className='space-y-2'>
             <p className='text-sm font-medium'>How are you getting there?</p>
@@ -322,6 +375,16 @@ function LegModeSheet({
               onChange={chooseMode}
               wrapsNarrow
             />
+            {leg.isChosen && (
+              <Button
+                type='button'
+                variant='tertiary'
+                size='sm'
+                onClick={useUsualWay}
+              >
+                Use the usual way
+              </Button>
+            )}
           </div>
         )}
         <div className='bg-muted/60 border-border/60 space-y-1 rounded-lg border px-3 py-3'>
@@ -348,9 +411,9 @@ function LegModeSheet({
         </div>
         {canChange && (
           <div className='space-y-2'>
-            <p className='text-sm font-medium'>Your own time</p>
+            <p className='text-sm font-medium'>Your own travel time</p>
             <PillGroup<string>
-              label='Your own time'
+              label='Your own travel time'
               options={ownOptions}
               value={ownValue}
               onChange={chooseOwn}
@@ -368,6 +431,11 @@ function LegModeSheet({
                 onBlur={saveDraft}
                 onKeyDown={(event) => event.key === 'Enter' && saveDraft()}
               />
+            )}
+            {isCustomOpen && (
+              <p className='text-muted-foreground text-xs'>
+                Anything from 1 min to 24 h
+              </p>
             )}
             {leg.typedMinutes !== null && (
               <Button
@@ -388,11 +456,15 @@ function LegModeSheet({
         {canChange && viaOption !== null && (
           <label className='flex min-h-16 items-center gap-3'>
             <span className='min-w-0 flex-1'>
-              <span className='block font-medium'>Stop at the stay first</span>
+              <span className='block text-sm font-medium'>
+                Stop at the stay first
+              </span>
               <span className='text-muted-foreground block text-sm'>
-                {viaAdds === null
-                  ? `Swing by ${viaOption.name} on the way`
-                  : `Adds ${formatLegMinutes(viaAdds)}`}
+                {leg.typedMinutes !== null
+                  ? 'Your own travel time already covers any stop'
+                  : viaAdds === null
+                    ? `Swing by ${viaOption.name} on the way`
+                    : `Adds ${formatLegMinutes(viaAdds)}`}
               </span>
             </span>
             <AppToggle
@@ -408,7 +480,7 @@ function LegModeSheet({
             />
           </label>
         )}
-        {canChange && (
+        {canChange && !(isTight && current.minutes !== null) && (
           <div className='border-border border-t pt-2'>
             <ActionRow
               isRoomy

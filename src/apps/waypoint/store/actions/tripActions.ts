@@ -466,19 +466,29 @@ export const setTripTags = createAsyncThunk<
 });
 
 /** How the group usually gets around and what its drives avoid. Not a change to the plan, so no edit stamp. */
+const DEFAULT_ROUTE_SETTINGS: RouteSettings = { usualMode: 'DRIVE', avoidTolls: false, avoidHighways: false };
+
+/** Merges one change into the trip's route settings as they are at tap time, shown at once and rolled back if the write fails. */
 export const setTripRouteSettings = createAsyncThunk<
   void,
-  { tripId: string; routeSettings: RouteSettings | null },
+  { tripId: string; change: Partial<RouteSettings> },
   { rejectValue: string }
->('waypoint/trips/setRouteSettings', async ({ tripId, routeSettings }, { dispatch, getState, rejectWithValue }) => {
+>('waypoint/trips/setRouteSettings', async ({ tripId, change }, { dispatch, getState, rejectWithValue }) => {
+  const readTrip = () => (getState() as RootState).waypoint.trip.items.find((item) => item.id === tripId);
+  const before = readTrip();
+  if (!before) return rejectWithValue("We couldn't save how you get around.");
+  const routeSettings = { ...DEFAULT_ROUTE_SETTINGS, ...before.routeSettings, ...change };
+  dispatch(upsertTrip({ ...before, routeSettings }));
   try {
     await updateDoc(doc(db, ...TRIP_COLLECTION_PATH, tripId), { routeSettings });
   } catch (error) {
     console.error('Saving how the group gets around failed', { tripId, error });
+    const now = readTrip();
+    if (now && now.routeSettings === routeSettings) {
+      dispatch(upsertTrip({ ...now, routeSettings: before.routeSettings ?? null }));
+    }
     return rejectWithValue(getErrorMessage(error, "We couldn't save how you get around."));
   }
-  const trip = (getState() as RootState).waypoint.trip.items.find((item) => item.id === tripId);
-  if (trip) dispatch(upsertTrip({ ...trip, routeSettings }));
 });
 
 /** One thing the screen staged: an idea on a day, or two food ideas pencilled in as options for one meal. */

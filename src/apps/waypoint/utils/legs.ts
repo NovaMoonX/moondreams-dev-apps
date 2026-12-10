@@ -211,7 +211,20 @@ function getDayStops(
     .sort((first, second) => first.startMs - second.startMs);
 }
 
-/** The legs between a day's stops, plus one from the night's stay to the first stop. */
+const getDayTravelStarts = (
+  trip: TripSpace,
+  events: TimelineEvent[],
+  dayIndex: number,
+) =>
+  events.flatMap((event) => {
+    if (event.isArchived || event.eventType !== 'TRAVEL') return [];
+    const time = getEventTime(trip, event);
+    return time.dayIndex === dayIndex && time.startMs !== null
+      ? [time.startMs]
+      : [];
+  });
+
+/** The legs between a day's stops, plus one from the night's stay to the first stop; a gap the group's own travel already covers has none. */
 export function getDayLegs({
   trip,
   events,
@@ -227,10 +240,14 @@ export function getDayLegs({
   const nightStay = getNightStay(stays, dayIndex, trip);
   const stayEnd = nightStay === null ? null : toStayEnd(nightStay);
   const stops = getDayStops(trip, events, dayIndex);
+  const travelStarts = getDayTravelStarts(trip, events, dayIndex);
   return stops.flatMap((stop, index): DayLeg[] => {
     const to = toEventEnd(stop.event);
     if (to === null) return [];
     const previous = index === 0 ? null : stops[index - 1];
+    const sinceMs = previous?.startMs ?? -Infinity;
+    if (travelStarts.some((ms) => ms >= sinceMs && ms < stop.startMs))
+      return [];
     const from = previous === null ? stayEnd : toEventEnd(previous.event);
     if (from === null) return [];
     if (previous !== null) {
