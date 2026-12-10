@@ -335,10 +335,9 @@ interface SaveBetweenInput {
   uid: string;
   trip: TripSpace;
   draft: TravelDraft;
-  /** The stored booking when editing. */
   existing: TravelInfo | null;
-  /** The later stop, set when a new booking is made from its leg: its leg then points at the booking in the same batch. */
-  linksLegOf: string | null;
+  /** Ignored: a new booking points the later stop's leg (the draft's `toEventId`) at itself in the same batch. */
+  linksLegOf?: string | null;
 }
 
 /** Adds or edits a flight or boat between two stops; a new one is written with the later stop's leg in one batch. */
@@ -348,7 +347,7 @@ export const saveBetweenBooking = createAsyncThunk<
   { rejectValue: string }
 >(
   'waypoint/travelInfo/saveBetween',
-  async ({ uid, trip, draft, existing, linksLegOf }, { rejectWithValue }) => {
+  async ({ uid, trip, draft, existing }, { rejectWithValue }) => {
     const isAllowed =
       draft.direction === 'BETWEEN' &&
       canWriteTravel(trip, uid, draft.travellerIds, 'BETWEEN') &&
@@ -376,8 +375,8 @@ export const saveBetweenBooking = createAsyncThunk<
     );
     const batch = writeBatch(db);
     batch.set(ref, travelInfo);
-    if (linksLegOf !== null && travelInfo.betweenStops !== null) {
-      batch.update(eventRefOf(trip.id, linksLegOf), {
+    if (existing === null && travelInfo.betweenStops !== null) {
+      batch.update(eventRefOf(trip.id, travelInfo.betweenStops.toEventId), {
         travelFromPrevious: toBookedLeg(
           travelInfo,
           travelInfo.betweenStops.fromEventId,
@@ -437,6 +436,49 @@ export const reattachBetweenBooking = createAsyncThunk<
     } catch (writeError) {
       return rejectWithValue(
         getErrorMessage(writeError, 'Unable to fix this booking.'),
+      );
+    }
+    return undefined;
+  },
+);
+
+interface UndoReattachInput {
+  uid: string;
+  trip: TripSpace;
+  travelInfo: TravelInfo;
+  toEventId: string;
+  previousLeg: StoredLeg | null;
+  previousViaStayMinutes: number | null;
+}
+
+/** Takes a booking back to where it was before a fix: its stops and the later stop's leg change together. */
+export const undoReattachBetweenBooking = createAsyncThunk<
+  void,
+  UndoReattachInput,
+  { rejectValue: string }
+>(
+  'waypoint/travelInfo/undoReattachBetween',
+  async (
+    { uid, trip, travelInfo, toEventId, previousLeg, previousViaStayMinutes },
+    { rejectWithValue },
+  ) => {
+    if (!canWriteTravel(trip, uid, travelInfo.travellerIds, 'BETWEEN')) {
+      return rejectWithValue('You can undo this if you can edit the plan.');
+    }
+    const batch = writeBatch(db);
+    batch.update(travelRefOf(trip.id, travelInfo.id), {
+      betweenStops: travelInfo.betweenStops,
+      lastEditedAt: Date.now(),
+    });
+    batch.update(eventRefOf(trip.id, toEventId), {
+      travelFromPrevious: previousLeg,
+      viaStayMinutes: previousViaStayMinutes,
+    });
+    try {
+      await batch.commit();
+    } catch (writeError) {
+      return rejectWithValue(
+        getErrorMessage(writeError, 'Unable to undo that.'),
       );
     }
     return undefined;

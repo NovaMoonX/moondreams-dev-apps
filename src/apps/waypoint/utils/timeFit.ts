@@ -78,40 +78,67 @@ const formatHoursMinutes = (ms: number) => {
     .join(' ');
 };
 
-const formatOnly = (ms: number) => (ms < MINUTE_MS ? 'no time' : `only ${formatHoursMinutes(ms)}`);
+const BOOKED_NOUNS = { FLIGHT: { noun: 'flight', wants: 'airports' }, BOAT: { noun: 'boat', wants: 'ferries' } } as const;
 
-/** The two warning lines a booked flight or boat adds: the stop before ends too close to leaving, the stop after starts too soon after getting in. */
-function checkBooking(booking: FitBooking | null, stops: FitStop[]): FitLine[] {
-  if (booking === null) return [];
-  const before = stops.find((candidate) => candidate.id === booking.fromId);
-  const after = stops.find((candidate) => candidate.id === booking.toId);
-  const leadMs = BOOKED_LEG_LEAD_MINUTES[booking.mode] * MINUTE_MS;
-  const beforeLines: FitLine[] =
-    before !== undefined &&
-    booking.departMs !== null &&
-    booking.departLabel !== null &&
-    getCountedEndMs(before) > booking.departMs - leadMs
-      ? [
-          {
-            kind: 'TRAVEL',
-            text: `Leaves ${booking.departLabel}: ${formatOnly(booking.departMs - getCountedEndMs(before))} after ${before.title} ends`,
-          },
-        ]
-      : [];
-  const afterLines: FitLine[] =
-    after !== undefined &&
-    booking.arriveMs !== null &&
-    booking.arriveLabel !== null &&
-    after.startMs < booking.arriveMs + BOOKED_LEG_AFTER_MINUTES * MINUTE_MS
-      ? [
-          {
-            kind: 'TRAVEL',
-            text: `Gets in ${booking.arriveLabel}: ${formatOnly(after.startMs - booking.arriveMs)} before ${after.title} starts`,
-          },
-        ]
-      : [];
-  return [...beforeLines, ...afterLines];
+export interface BookingFitProblem {
+  end: 'LEAVES' | 'LANDS';
+  isClash: boolean;
+  text: string;
+  short: string;
 }
+
+/** What a booked flight or boat's times leave wrong around the two stops it sits between: the stop before ends too close to leaving, the stop after starts too soon after getting in. */
+export function readBookingFit(booking: FitBooking | null, before: FitStop | undefined, after: FitStop | undefined): BookingFitProblem[] {
+  if (booking === null) return [];
+  const { noun, wants } = BOOKED_NOUNS[booking.mode];
+  const leadMinutes = BOOKED_LEG_LEAD_MINUTES[booking.mode];
+  const leaves: BookingFitProblem[] = [];
+  if (before !== undefined && booking.departMs !== null && booking.departLabel !== null) {
+    const endMs = getCountedEndMs(before);
+    const gapMs = booking.departMs - endMs;
+    const head = `Your ${noun} leaves at ${booking.departLabel}`;
+    if (gapMs < 0) {
+      leaves.push({
+        end: 'LEAVES',
+        isClash: true,
+        text: `${head}, before ${before.title} ${before.endLabel === null ? 'is likely over' : `ends at ${before.endLabel}`}`,
+        short: `Leaves before ${before.title} ends`,
+      });
+    } else if (gapMs < leadMinutes * MINUTE_MS) {
+      const only = gapMs < MINUTE_MS ? 'right when' : `only ${formatHoursMinutes(gapMs)} after`;
+      leaves.push({
+        end: 'LEAVES',
+        isClash: false,
+        text: `${head}, ${only} ${before.title} ends (${wants} want about ${leadMinutes})`,
+        short: `Leaves ${only} ${before.title} ends`,
+      });
+    }
+  }
+  const lands: BookingFitProblem[] = [];
+  if (after !== undefined && booking.arriveMs !== null && booking.arriveLabel !== null) {
+    const gapMs = after.startMs - booking.arriveMs;
+    const head = `Your ${noun} lands at ${booking.arriveLabel}`;
+    if (gapMs < 0) {
+      lands.push({
+        end: 'LANDS',
+        isClash: true,
+        text: `${head}, after ${after.title} starts at ${after.startLabel}`,
+        short: `Lands after ${after.title} starts`,
+      });
+    } else if (gapMs < BOOKED_LEG_AFTER_MINUTES * MINUTE_MS) {
+      const only = gapMs < MINUTE_MS ? 'right when' : `only ${formatHoursMinutes(gapMs)} before`;
+      lands.push({ end: 'LANDS', isClash: false, text: `${head}, ${only} ${after.title} starts`, short: `Lands ${only} ${after.title} starts` });
+    }
+  }
+  return [...leaves, ...lands];
+}
+
+const checkBooking = (booking: FitBooking | null, stops: FitStop[]): FitLine[] =>
+  readBookingFit(
+    booking,
+    stops.find((candidate) => candidate.id === booking?.fromId),
+    stops.find((candidate) => candidate.id === booking?.toId),
+  ).map(({ text }) => ({ kind: 'TRAVEL', text }));
 
 /**
  * The amber lines for one stop at its chosen time, overlap first: other stops sharing one of its people that it
@@ -123,12 +150,14 @@ export function checkTimeFit({
   now,
   travel = null,
   booking = null,
+  bookings = [],
 }: {
   stop: FitStop;
   others: FitStop[];
   now: number | null;
   travel?: FitTravel | null;
   booking?: FitBooking | null;
+  bookings?: FitBooking[];
 }): FitLine[] {
   const countedEnd = getCountedEndMs(stop);
   const shared = others
@@ -156,7 +185,8 @@ export function checkTimeFit({
   const overlapLines = overlaps
     .slice(0, MAX_LINES - extraLines.length)
     .map((other) => ({ kind: 'OVERLAP' as const, text: `Overlaps ${other.title} (${describeSpan(other)})` }));
-  return [...overlapLines, ...extraLines, ...checkBooking(booking, [stop, ...others])];
+  const bookingLines = [...(booking === null ? [] : [booking]), ...bookings].flatMap((each) => checkBooking(each, [stop, ...others]));
+  return [...bookingLines, ...overlapLines, ...extraLines];
 }
 
 /** A clock time with its zone's abbreviation when the zone isn't the trip's own. */

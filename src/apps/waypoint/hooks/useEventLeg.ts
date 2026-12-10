@@ -21,7 +21,7 @@ export function useEventLeg(
   trip: TripSpace,
   eventId: string | null,
   dayIndex: number | null,
-): { leg: DayLeg | null; minutes: number | null } {
+): { leg: DayLeg | null; outLeg: DayLeg | null; minutes: number | null } {
   const events = useAppSelector(selectTimelineEvents);
   const stays = useAppSelector(selectStays);
   const travelInfos = useAppSelector(selectTravelInfos);
@@ -34,6 +34,11 @@ export function useEventLeg(
   );
   const leg =
     dayLegs.find((candidate) => candidate.toEvent.id === eventId) ?? null;
+  const outLeg =
+    dayLegs.find(
+      (candidate) =>
+        candidate.fromEvent?.id === eventId && candidate.booking !== null,
+    ) ?? null;
   // The whole day is asked so every row of one day shares one lookup.
   const lookups = useMemo(
     () => dayLegs.flatMap((dayLeg) => getLegLookups(dayLeg)),
@@ -46,6 +51,7 @@ export function useEventLeg(
   });
   return {
     leg,
+    outLeg,
     minutes:
       leg === null || leg.booking !== null
         ? null

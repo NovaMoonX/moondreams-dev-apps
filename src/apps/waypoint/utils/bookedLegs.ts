@@ -1,13 +1,19 @@
 import { formatClockTime } from '@/utils/formatUtils';
-import { formatTimezoneAbbreviation } from '@/utils/timezoneUtils';
 import type {
   LegMode,
   StoredLeg,
+  TimelineEvent,
   TravelInfo,
   TravelLeg,
   TripSpace,
 } from '@apps/waypoint/types';
-import type { FitBooking } from '@apps/waypoint/utils/timeFit';
+import {
+  readBookingFit,
+  toFitStop,
+  withZone,
+  type BookingFitProblem,
+  type FitBooking,
+} from '@apps/waypoint/utils/timeFit';
 import { toTripMoment } from '@apps/waypoint/utils/tripTime';
 
 const MINUTE_MS = 60_000;
@@ -96,10 +102,8 @@ const clockOf = (
   at: number | null,
 ) => {
   if (time === null) return null;
-  const clock = formatClockTime(time).replace(' ', ' ');
-  return zone !== null && zone !== trip.timezone && at !== null
-    ? `${clock} ${formatTimezoneAbbreviation(zone, at)}`
-    : clock;
+  const clock = formatClockTime(time).replace(/[\u202f ]/, '\u00a0');
+  return at === null ? clock : withZone(trip, clock, zone, at);
 };
 
 /** "7:05 → 8:20 PM" (the first meridiem dropped when both share one), or null when no time is set. */
@@ -177,4 +181,68 @@ export function toFitBooking(
       booked.arriveMs,
     ),
   };
+}
+
+/** The first way a booked flight or boat's times miss the two stops it sits between (`text` for a sentence, `short` for a row), or `null` when they fit. */
+export function readBookedLegFit(
+  trip: TripSpace,
+  booked: BookedLeg,
+  fromEvent: TimelineEvent | null,
+  toEvent: TimelineEvent,
+): BookingFitProblem | null {
+  const memberIds = Object.keys(trip.members);
+  const before =
+    fromEvent === null ? null : toFitStop(trip, fromEvent, memberIds);
+  const after = toFitStop(trip, toEvent, memberIds);
+  const booking = toFitBooking(trip, booked, fromEvent?.id ?? '', toEvent.id);
+  const problems = readBookingFit(
+    booking,
+    before ?? undefined,
+    after ?? undefined,
+  );
+  return problems.find((problem) => problem.isClash) ?? problems[0] ?? null;
+}
+
+/** The flights and boats booked to or from a stop, as the fit checks read them. */
+export const getEventFitBookings = (
+  trip: TripSpace,
+  infos: readonly TravelInfo[],
+  eventId: string,
+): FitBooking[] =>
+  infos.flatMap((info) =>
+    info.tripId === trip.id &&
+    info.direction === 'BETWEEN' &&
+    info.betweenStops !== null &&
+    (info.betweenStops.fromEventId === eventId ||
+      info.betweenStops.toEventId === eventId)
+      ? [
+          toFitBooking(
+            trip,
+            readBookedLeg(trip, info),
+            info.betweenStops.fromEventId,
+            info.betweenStops.toEventId,
+          ),
+        ]
+      : [],
+  );
+
+/** The amber line for a stop that starts while a booked flight or boat is under way ("This is during your boat (10:05 → 10:40 AM)"), else `null`. */
+export function readDuringBooking(
+  trip: TripSpace,
+  infos: readonly TravelInfo[],
+  startMs: number,
+): string | null {
+  const during = infos
+    .filter((info) => info.tripId === trip.id && info.direction === 'BETWEEN')
+    .map((info) => readBookedLeg(trip, info))
+    .find(
+      (booked) =>
+        booked.departMs !== null &&
+        booked.arriveMs !== null &&
+        booked.departMs <= startMs &&
+        startMs < booked.arriveMs,
+    );
+  if (during === undefined) return null;
+  const times = formatBookedTimes(trip, during);
+  return `This is during your ${during.mode === 'BOAT' ? 'boat' : 'flight'}${times === null ? '' : ` (${times})`}`;
 }

@@ -67,7 +67,6 @@ export interface DayLeg {
   mode: LegMode;
   isChosen: boolean;
   typedMinutes: number | null;
-  /** The flight or boat booked between these two stops, while it still applies. */
   booking: BookedLeg | null;
   viaStay: LegEnd | null;
   viaStayMinutes: number | null;
@@ -275,7 +274,14 @@ export function getDayLegs({
     const fromEventId =
       previous === null ? `stay:${from.id}` : previous.event.id;
     const km = getHaversineKm(from.point, to.point);
-    const stored = readStoredLeg(stop.event, fromEventId);
+    const readLeg = readStoredLeg(stop.event, fromEventId);
+    const isDangling =
+      readLeg !== null &&
+      (readLeg.mode === 'FLIGHT' || readLeg.mode === 'BOAT') &&
+      readLeg.travelInfoId !== null &&
+      readLeg.typedMinutes == null &&
+      !travelInfos.some((info) => info.id === readLeg.travelInfoId);
+    const stored = isDangling ? null : readLeg;
     const mode = stored?.mode ?? defaultLegMode(km, trip.routeSettings ?? null);
     const viaStay =
       stayEnd !== null &&
@@ -331,29 +337,44 @@ export function getDayLegs({
   });
 }
 
-/** The two stops a booking fits between on its departure day: the one before ends by departure, the very next starts at or after arrival; `null` when no such pair sits side by side. */
+/** The two stops a booking fits between: side by side on its departure day (or its arrival day), the first over by departure, the second starting at or after arrival; `null` when no pair's times fit. */
 export function findBookingStops(
   trip: TripSpace,
   events: TimelineEvent[],
   info: TravelInfo,
 ): { fromEventId: string; toEventId: string } | null {
   const booked = readBookedLeg(trip, info);
-  const dayIndex = info.legs[0]?.departDayIndex ?? null;
-  if (booked.departMs === null || booked.arriveMs === null || dayIndex === null)
-    return null;
-  const stops = getDayStops(trip, events, dayIndex);
-  const toIndex = stops.findIndex(
-    (stop) => stop.startMs >= (booked.arriveMs ?? 0),
+  const { departMs, arriveMs } = booked;
+  if (departMs === null || arriveMs === null) return null;
+  const days = [
+    info.legs[0]?.departDayIndex,
+    info.legs[info.legs.length - 1]?.arriveDayIndex,
+  ].filter(
+    (day, index, all): day is number =>
+      day != null && all.indexOf(day) === index,
   );
-  const before = toIndex > 0 ? stops[toIndex - 1] : null;
-  return before !== null &&
-    getCountedEndMs({
-      startMs: before.startMs,
-      endMs: before.endMs,
-      eventType: before.event.eventType,
-    }) <= booked.departMs
-    ? { fromEventId: before.event.id, toEventId: stops[toIndex].event.id }
-    : null;
+  return (
+    days
+      .flatMap((day) =>
+        getDayLegs({ trip, events, stays: [], dayIndex: day }).flatMap(
+          (leg) => {
+            const from = leg.fromEvent;
+            const fromTime = from === null ? null : getEventTime(trip, from);
+            return from !== null &&
+              fromTime?.startMs != null &&
+              getCountedEndMs({
+                startMs: fromTime.startMs,
+                endMs: fromTime.endMs,
+                eventType: from.eventType,
+              }) <= departMs &&
+              (getEventTime(trip, leg.toEvent).startMs ?? -Infinity) >= arriveMs
+              ? [{ fromEventId: from.id, toEventId: leg.toEvent.id }]
+              : [];
+          },
+        ),
+      )
+      .at(0) ?? null
+  );
 }
 
 /** The night's stay when a drive here could stop there first: it is neither where the leg starts nor where it ends. */
@@ -508,7 +529,6 @@ const LEG_WITHOUT_MINUTES: Partial<Record<LegMode, string>> = {
   TRANSIT: 'Transit',
 };
 
-/** `canBook` is false for a leg that starts at a stay, where no flight or boat can be added. */
 export const formatLegLabel = (
   mode: LegMode,
   minutes: number | null,

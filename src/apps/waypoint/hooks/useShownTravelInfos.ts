@@ -4,7 +4,9 @@ import { useHiddenDeferredKeys } from '@/lib/undo/deferredUndo';
 import { useAppSelector } from '@/store';
 import { selectTravelInfos } from '@apps/waypoint/store/selectors';
 
-export const travelDeleteKey = (id: string) => `travel-delete:${id}`;
+const DELETE_PREFIX = 'travel-delete:';
+export const travelDeleteKey = (...ids: string[]) =>
+  `${DELETE_PREFIX}${ids.join('+')}`;
 export const travelLeaveKey = (id: string, uid: string) =>
   `travel-leave:${id}:${uid}`;
 
@@ -12,18 +14,21 @@ export const travelLeaveKey = (id: string, uid: string) =>
 export function useShownTravelInfos() {
   const infos = useAppSelector(selectTravelInfos);
   const hiddenKeys = useHiddenDeferredKeys();
-  return useMemo(
-    () =>
-      infos
-        .filter((info) => !hiddenKeys.has(travelDeleteKey(info.id)))
-        .map((info) => {
-          const travellerIds = info.travellerIds.filter(
-            (uid) => !hiddenKeys.has(travelLeaveKey(info.id, uid)),
-          );
-          return travellerIds.length === info.travellerIds.length
-            ? info
-            : { ...info, travellerIds };
-        }),
-    [infos, hiddenKeys],
-  );
+  return useMemo(() => {
+    const deletedIds = new Set(
+      [...hiddenKeys]
+        .filter((key) => key.startsWith(DELETE_PREFIX))
+        .flatMap((key) => key.slice(DELETE_PREFIX.length).split('+')),
+    );
+    return infos
+      .filter((info) => !deletedIds.has(info.id))
+      .map((info) => {
+        const travellerIds = info.travellerIds.filter(
+          (uid) => !hiddenKeys.has(travelLeaveKey(info.id, uid)),
+        );
+        return travellerIds.length === info.travellerIds.length
+          ? info
+          : { ...info, travellerIds };
+      });
+  }, [infos, hiddenKeys]);
 }

@@ -32,7 +32,7 @@ import {
   isTightLeg,
   type RouteAnswer,
 } from '../../src/apps/waypoint/utils/legs.ts';
-import { formatBookedLine, readBookedLeg, toFitBooking, type BookedLeg } from '../../src/apps/waypoint/utils/bookedLegs.ts';
+import { formatBookedLine, readBookedLeg, readBookedLegFit, toFitBooking, type BookedLeg } from '../../src/apps/waypoint/utils/bookedLegs.ts';
 import {
   createEventLink,
   getEventLinkImage,
@@ -490,9 +490,16 @@ assert.equal(findBookingStops(legTrip, [stopA, { ...stopC, startTime: '19:30' }]
 const fitOf = (stop: FitStop, others: FitStop[], info: TravelInfo) =>
   checkTimeFit({ stop, others, now: null, booking: toFitBooking(legTrip, readBookedLeg(legTrip, info), 'snooze', 'garden') }).map((line) => line.text);
 const flightFit = booking('FLIGHT', '12:30', '13:40', 2);
-assert.deepEqual(fitOf(fit('garden', 'Garden', [14, 0], null), [fit('snooze', 'Snooze', [10, 0], [11, 40])], flightFit), ['Leaves 12:30\u00a0PM: only 50 min after Snooze ends', 'Gets in 1:40\u00a0PM: only 20 min before Garden starts'], 'a flight needs 90 minutes before and the stop after needs 30');
+assert.deepEqual(fitOf(fit('garden', 'Garden', [14, 0], null), [fit('snooze', 'Snooze', [10, 0], [11, 40])], flightFit), ['Your flight leaves at 12:30\u00a0PM, only 50 min after Snooze ends (airports want about 90)', 'Your flight lands at 1:40\u00a0PM, only 20 min before Garden starts'], 'a flight needs 90 minutes before and the stop after needs 30');
 assert.deepEqual(fitOf(fit('garden', 'Garden', [15, 0], null), [fit('snooze', 'Snooze', [9, 0], [10, 55])], flightFit), [], 'enough time on both sides');
-assert.deepEqual(fitOf(fit('garden', 'Garden', [15, 0], null), [fit('snooze', 'Snooze', [9, 0], [12, 15])], booking('BOAT', '12:30', '13:40', 2)), ['Leaves 12:30\u00a0PM: only 15 min after Snooze ends'], 'a boat needs 30 minutes before');
+assert.deepEqual(fitOf(fit('garden', 'Garden', [15, 0], null), [fit('snooze', 'Snooze', [9, 0], [12, 15])], booking('BOAT', '12:30', '13:40', 2)), ['Your boat leaves at 12:30\u00a0PM, only 15 min after Snooze ends (ferries want about 30)'], 'a boat needs 30 minutes before');
+assert.deepEqual(fitOf(fit('garden', 'Garden', [15, 0], null), [fit('snooze', 'Snooze', [10, 0], [12, 45])], flightFit), ['Your flight leaves at 12:30\u00a0PM, before Snooze ends at 12:45'], 'a stop that runs past departure says so');
+assert.deepEqual(fitOf(fit('garden', 'Garden', [13, 0], null), [fit('snooze', 'Snooze', [9, 0], [10, 55])], flightFit), ['Your flight lands at 1:40\u00a0PM, after Garden starts at 1:00'], 'a stop that starts before landing says so');
+const fitProblem = readBookedLegFit(legTrip, readBookedLeg(legTrip, flightFit), { ...stopA, id: 'snooze' } as TimelineEvent, { ...stopC, id: 'garden', startTime: '13:00' } as TimelineEvent);
+assert.equal(fitProblem?.short?.startsWith('Lands after'), true, 'the leg row gets a short line when the flight lands after the next stop starts');
+const danglingStop = { ...stopC, startTime: '21:00', travelFromPrevious: { mode: 'FLIGHT' as const, fromEventId: 'a', typedMinutes: null, travelInfoId: 'gone' } };
+assert.equal(getDayLegs({ trip: legTrip, events: [stopA, danglingStop], stays: [], dayIndex: 1, travelInfos: [] })[0].isChosen, false, 'a pointer at a deleted booking reads as not chosen');
+assert.equal(getDayLegs({ trip: legTrip, events: [stopA, { ...danglingStop, travelFromPrevious: { ...danglingStop.travelFromPrevious, typedMinutes: 40 } }], stays: [], dayIndex: 1, travelInfos: [] })[0].mode, 'FLIGHT', 'typed minutes keep a flight leg whose booking is gone');
 
 assert.deepEqual(
   (['WALK', 'DRIVE', 'BIKE', 'SCOOTER', 'TRANSIT', 'BOAT', 'FLIGHT'] as const).map((mode) => formatLegLabel(mode, mode === 'FLIGHT' ? 65 : mode === 'BOAT' ? 40 : 12)),

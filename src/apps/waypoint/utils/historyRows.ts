@@ -451,11 +451,12 @@ export function describeChange(row: HistoryRow, trip: TripSpace): string {
 }
 
 const toWayName = (entry: TripHistoryEntry) => {
-  const direction = (entry.after ?? entry.before)?.direction;
+  const fields = entry.after ?? entry.before;
+  const direction = fields?.direction;
   return direction === 'HOME'
     ? 'the way home'
     : direction === 'BETWEEN'
-      ? 'the trip between stops'
+      ? `a ${fields?.way === 'BOAT' ? 'boat' : 'flight'} between stops`
       : 'the way there';
 };
 
