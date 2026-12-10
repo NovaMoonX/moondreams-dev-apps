@@ -1,10 +1,4 @@
-import {
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-  useSyncExternalStore,
-} from 'react';
+import { useMemo, useSyncExternalStore } from 'react';
 
 import { useToast } from '@moondreamsdev/dreamer-ui/hooks';
 
@@ -12,24 +6,21 @@ import { useAuth } from '@/hooks/useAuth';
 import { useNow } from '@/hooks/useNow';
 import { store, useAppSelector } from '@/store';
 import { getErrorMessage } from '@/utils/errorUtils';
-import { AUTO_PAY_WORDS, DONE_FOR_YOU_WORDS } from '@apps/runway/constants';
+import { AUTO_PAY_WORDS } from '@apps/runway/constants';
 import { resolvePayFromAccountId } from '@apps/runway/engine/accounts';
 import {
-  findAutoMarks,
-  findHeldPaymentKeys,
-  findChargeMatches,
-  getMatchedKeys,
   getPaymentKey,
   rankChargeCandidates,
-  type AutoMark,
-  type ChargeMatch,
 } from '@apps/runway/engine/autoPay';
+import {
+  getHeldFor,
+  getMarkCardId,
+  toWrittenMark,
+} from '@apps/runway/engine/autoPayWrite';
 import { todayAsUtcDate } from '@apps/runway/engine/dates';
 import { isTrackingLevel } from '@apps/runway/engine/level';
-import { countMarks, type PaidPayment } from '@apps/runway/engine/progress';
+import { countMarks } from '@apps/runway/engine/progress';
 import { inTurn } from '@apps/runway/hooks/paidQueue';
-import { getHeldFor } from '@apps/runway/hooks/useBillPaid';
-import { recordDone } from '@apps/runway/hooks/useDoneForYou';
 import { getRunwayEncryption } from '@apps/runway/queries/runwayKeyQueries';
 import {
   correctPaidAmount,
@@ -38,31 +29,21 @@ import {
   undoChargeMatch,
   unmatchBillCharge,
 } from '@apps/runway/store/actions/autoPayActions';
-import { markBillPaid } from '@apps/runway/store/actions/moveActions';
 import {
   selectAutoBills,
   selectAutoChecks,
-  selectIsAutoPayReady,
 } from '@apps/runway/store/selectors/autoPaySelectors';
 import { selectLevel } from '@apps/runway/store/selectors/levelSelectors';
 import {
   selectAccounts,
   selectBillPayments,
   selectIsLinkHistory,
-  selectItemLooks,
-  selectLinkWaiting,
 } from '@apps/runway/store/selectors/runwaySelectors';
 import type {
   ChargeMatchResult,
   DateOnly,
   OpenPurchase,
-  WrittenPaidMark,
 } from '@apps/runway/types';
-import { getMarkCardId } from '@apps/runway/utils/cardText';
-import {
-  toPurchaseSubject,
-  toSubject,
-} from '@apps/runway/utils/doneForYouSubject';
 import {
   getChargeSnoozeVersion,
   snoozeCharge,
@@ -70,41 +51,10 @@ import {
 } from '@apps/runway/utils/chargeSnooze';
 import { UNDO_WINDOW_MS } from '@/lib/undo';
 
-const toWritten = (billId: string, paid: PaidPayment): WrittenPaidMark => ({
-  moveId: paid.moveId,
-  billId,
-  dueOn: paid.dueOn,
-  amountCents: paid.amountCents,
-  paidOn: paid.paidOn,
-  fromFreeCents: paid.fromFreeCents,
-  cardId: paid.cardId,
-  auto: paid.auto ?? null,
-});
-
 const findBillPayment = (billId: string, dueOn: DateOnly) =>
   selectBillPayments(store.getState(), todayAsUtcDate())[billId]?.find(
     (payment) => payment.dueOn === dueOn,
   ) ?? null;
-
-async function writeAutoMark(uid: string, mark: AutoMark) {
-  const encryption = await getRunwayEncryption(uid);
-  const state = store.getState();
-  const payment = findBillPayment(mark.billId, mark.dueOn);
-  const written = await inTurn(() =>
-    markBillPaid(uid, encryption, {
-      billId: mark.billId,
-      billName: mark.billName,
-      dueOn: mark.dueOn,
-      amountCents: mark.amountCents,
-      fundedCents: payment ? getHeldFor(payment, mark.amountCents) : 0,
-      paidOn: mark.paidOn,
-      cardId: getMarkCardId(state, mark.billId, mark.dueOn),
-      marks: countMarks(state.runway.moves, mark.billId, mark.dueOn),
-      auto: { isEstimate: mark.isEstimate, purchaseId: null },
-    }),
-  );
-  return written;
-}
 
 interface ChargeToMatch {
   purchase: OpenPurchase;
@@ -114,7 +64,7 @@ interface ChargeToMatch {
   isPicked: boolean;
 }
 
-/** Charges a match is writing, so the device pass and a pick never both take one. */
+/** Charges a match is writing, so a second tap on one never writes it twice. */
 const claimedCharges = new Set<string>();
 
 /** Writes the match unless another is writing the same charge; resolves null then. */
@@ -139,13 +89,18 @@ async function writeClaimedMatch(uid: string, charge: ChargeToMatch) {
       bill: { id: charge.billId, name: charge.billName },
       payment: {
         dueOn: charge.dueOn,
-        paid: payment?.paid ? toWritten(charge.billId, payment.paid) : null,
+        paid: payment?.paid ? toWrittenMark(charge.billId, payment.paid) : null,
         marks: countMarks(state.runway.moves, charge.billId, charge.dueOn),
         fundedCents: payment
           ? getHeldFor(payment, charge.purchase.amountCents)
           : 0,
       },
-      cardId: getMarkCardId(state, charge.billId, charge.dueOn),
+      cardId: getMarkCardId(
+        selectLevel(state),
+        state.runway.versions,
+        charge.billId,
+        charge.dueOn,
+      ),
       learn: true,
       isPicked: charge.isPicked,
     }),
@@ -192,157 +147,6 @@ function useMatchedToast() {
   };
 }
 
-const toMatchKey = (match: ChargeMatch) =>
-  `match:${match.purchase.id}:${match.purchase.updatedAt}:${getPaymentKey(match.billId, match.payment.dueOn)}`;
-
-/** Writes the marks of bills that pay themselves and, at Link, matches clear charges. A failed mark is not retried this session. */
-export function useAutoPay(uid: string | null) {
-  const today = todayAsUtcDate(useNow(60_000));
-  const level = useAppSelector(selectLevel);
-  const bills = useAppSelector((state) => selectAutoBills(state, today));
-  const waiting = useAppSelector(selectLinkWaiting);
-  const purchases = useAppSelector((state) => state.runway.purchases);
-  const accounts = useAppSelector(selectAccounts);
-  const isReady = useAppSelector(selectIsAutoPayReady);
-  const tried = useRef(new Set<string>());
-  const isRunning = useRef(false);
-  const isWaitingToRun = useRef(false);
-  const [runs, setRuns] = useState(0);
-
-  useEffect(() => {
-    if (uid === null || !isReady || !isTrackingLevel(level)) return;
-    if (isRunning.current) {
-      isWaitingToRun.current = true;
-      return;
-    }
-    const pullAccountId = resolvePayFromAccountId(null, accounts);
-    const matched = getMatchedKeys(purchases);
-    const marks = findAutoMarks({
-      level,
-      today,
-      bills,
-      held: findHeldPaymentKeys({
-        today,
-        bills,
-        waiting,
-        pullAccountId,
-        matched,
-      }),
-    })
-      .map((mark) => ({
-        mark,
-        key: `mark:${getPaymentKey(mark.billId, mark.dueOn)}`,
-      }))
-      .filter(({ key }) => !tried.current.has(key));
-    const matches =
-      marks.length > 0
-        ? []
-        : findChargeMatches({
-            level,
-            today,
-            bills,
-            waiting,
-            pullAccountId,
-            matched,
-          })
-            .map((match) => ({ match, key: toMatchKey(match) }))
-            .filter(({ key }) => !tried.current.has(key));
-    if (marks.length + matches.length === 0) return;
-    const keys = [...marks, ...matches].map(({ key }) => key);
-    keys.forEach((key) => tried.current.add(key));
-    isRunning.current = true;
-    const run = async () => {
-      try {
-        const marked = await marks.reduce(
-          async (previous, { mark }) => {
-            const list = await previous;
-            try {
-              const written = await writeAutoMark(uid, mark);
-              return written === null ? list : [...list, mark];
-            } catch (error) {
-              console.error('A bill that pays itself was not marked', error);
-              return list;
-            }
-          },
-          Promise.resolve([] as AutoMark[]),
-        );
-        const looks = selectItemLooks(store.getState());
-        recordDone(
-          uid,
-          marked.map((mark) => ({
-            kind: 'autoMark' as const,
-            title: DONE_FOR_YOU_WORDS.autoMarked(mark.billName),
-            detail: null,
-            why: AUTO_PAY_WORDS.formToggle,
-            undo: null,
-            subject: toSubject({
-              billId: mark.billId,
-              toName: mark.billName,
-              toEmoji: looks.get(mark.billId)?.emoji ?? null,
-            }),
-          })),
-        );
-        const results = await matches.reduce(
-          async (done, { match, key }) => {
-            const list = await done;
-            const current = store
-              .getState()
-              .runway.purchases.find((entry) => entry.id === match.purchase.id);
-            if (current && current.updatedAt !== match.purchase.updatedAt) {
-              tried.current.delete(key);
-              return list;
-            }
-            try {
-              const result = await writeMatch(uid, {
-                purchase: match.purchase,
-                billId: match.billId,
-                billName: match.billName,
-                dueOn: match.payment.dueOn,
-                isPicked: false,
-              });
-              if (result === null) {
-                tried.current.delete(key);
-                return list;
-              }
-              return [...list, result];
-            } catch (error) {
-              tried.current.delete(key);
-              console.error('A charge was not matched to its bill', error);
-              return list;
-            }
-          },
-          Promise.resolve([] as ChargeMatchResult[]),
-        );
-        recordDone(
-          uid,
-          results.map((result) => ({
-            kind: 'charge' as const,
-            title: AUTO_PAY_WORDS.matchedOne(result.billName),
-            detail: DONE_FOR_YOU_WORDS.chargeMatched,
-            why: null,
-            undo: { kind: 'charge' as const, result },
-            subject: toPurchaseSubject(result.purchase, {
-              billId: result.billId,
-              toName: result.billName,
-              toEmoji: looks.get(result.billId)?.emoji ?? null,
-            }),
-          })),
-        );
-      } catch (error) {
-        keys.forEach((key) => tried.current.delete(key));
-        console.error('Bills that pay themselves were not written', error);
-      } finally {
-        isRunning.current = false;
-        if (isWaitingToRun.current) {
-          isWaitingToRun.current = false;
-          setRuns((count) => count + 1);
-        }
-      }
-    };
-    void run();
-  }, [uid, isReady, level, today, bills, waiting, purchases, accounts, runs]);
-}
-
 const NO_CHECKS: ReturnType<typeof selectAutoChecks> = [];
 
 /** The questions bills that pay themselves leave; `isEnabled` false skips it on a screen with no bill. */
@@ -384,7 +188,7 @@ export function useChargeCandidates(billId: string, dueOn: DateOnly) {
   }, [bills, billId, dueOn, purchases, needsHome, accounts, isLinkHistory]);
 }
 
-/** Matches the charge a person picked to a payment, learning its name, with an Undo toast; resolves true once the charge is matched, by this pick or the device's own pass. */
+/** Matches the charge a person picked to a payment, learning its name, with an Undo toast; resolves true once the charge is matched, by this pick or one already being written. */
 export function usePickCharge() {
   const { user } = useAuth();
   const { addToast } = useToast();
@@ -406,7 +210,7 @@ export function usePickCharge() {
         isPicked: true,
       });
       if (result === null) {
-        addToast({ title: AUTO_PAY_WORDS.matchedJustNow, type: 'info' });
+        addToast({ title: AUTO_PAY_WORDS.alreadyMatching, type: 'info' });
         return true;
       }
       showMatched(user.uid, [result], AUTO_PAY_WORDS.pickedOne(billName));
@@ -450,7 +254,7 @@ export async function unmatchPurchaseFromBill(
     unmatchBillCharge(uid, encryption, {
       purchase,
       billName,
-      mark: paid === null ? null : toWritten(ref.billId, paid),
+      mark: paid === null ? null : toWrittenMark(ref.billId, paid),
       restore:
         isMarkedByApp && slot
           ? {
@@ -507,7 +311,7 @@ export function useCorrectPaidAmount() {
         correctPaidAmount(user.uid, encryption, {
           billId: input.billId,
           billName: input.billName,
-          mark: toWritten(input.billId, paid),
+          mark: toWrittenMark(input.billId, paid),
           amountCents: input.amountCents,
           purchaseId: null,
         }),

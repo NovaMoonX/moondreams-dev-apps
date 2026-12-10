@@ -12,6 +12,7 @@ import {
   CHECKLIST_WORDS,
   PAID_HISTORY_WORDS,
 } from '@apps/runway/constants';
+import { getHeldFor, getMarkCardId } from '@apps/runway/engine/autoPayWrite';
 import { todayAsUtcDate } from '@apps/runway/engine/dates';
 import type { BillPayment } from '@apps/runway/engine/demands';
 import { getCoveredCents } from '@apps/runway/engine/billCover';
@@ -20,13 +21,13 @@ import type { Cents, WrittenPaidMark } from '@apps/runway/types';
 import { countMarks } from '@apps/runway/engine/progress';
 import { inTurn } from '@apps/runway/hooks/paidQueue';
 import { unmatchPurchaseFromBill } from '@apps/runway/hooks/useAutoPay';
-import { getMarkCardId } from '@apps/runway/utils/cardText';
 import { getRunwayEncryption } from '@apps/runway/queries/runwayKeyQueries';
 import { readPurchaseNow } from '@apps/runway/store/actions/purchaseActions';
 import {
   markBillPaid,
   undoBillPaid,
 } from '@apps/runway/store/actions/moveActions';
+import { selectLevel } from '@apps/runway/store/selectors/levelSelectors';
 import {
   selectIsMovesLoaded,
   selectIsRecordsReady,
@@ -35,12 +36,6 @@ import {
 /** A payment whose bill varies is marked with what it came to, so it never records the planned figure. */
 export const needsPaidAmount = (payment: BillPayment | null) =>
   payment !== null && payment.ranged !== null;
-
-/** What a payment of `amountCents` would use from what the bill holds; the rest comes out of Free to Spend. */
-export const getHeldFor = (payment: BillPayment, amountCents: Cents) =>
-  amountCents === payment.totalCents
-    ? payment.heldNowCents
-    : Math.min(amountCents, payment.heldMostCents);
 
 /** Records a bill's payment paid today, at `amountCents` when given; resolves with what it wrote, or null when the payment was already paid. */
 export async function markPaymentPaid(
@@ -52,11 +47,17 @@ export async function markPaymentPaid(
   amountCents: Cents = payment.totalCents,
 ) {
   const encryption = await getRunwayEncryption(uid);
+  const state = store.getState();
   const written = await inTurn(() =>
     markBillPaid(uid, encryption, {
       billId,
       billName,
-      cardId: getMarkCardId(store.getState(), billId, payment.dueOn),
+      cardId: getMarkCardId(
+        selectLevel(state),
+        state.runway.versions,
+        billId,
+        payment.dueOn,
+      ),
       dueOn: payment.dueOn,
       amountCents,
       fundedCents: getHeldFor(payment, amountCents),
