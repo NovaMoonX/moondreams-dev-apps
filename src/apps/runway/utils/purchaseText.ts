@@ -5,9 +5,7 @@ import type {
   OpenAccount,
   OpenCard,
   OpenPurchase,
-  OpenReleasedCharge,
   PurchaseLine,
-  PurchasePairKind,
 } from '@apps/runway/types';
 import {
   COVER_WORDS,
@@ -218,21 +216,6 @@ export function describePurchaseRemoval(
   return `${kind} removed: ${getPurchaseTitle(purchase, nameOf)}, ${formatSentenceMoney(purchase.amountCents)} on ${formatDateOrdinalUTC(purchase.date)}.`;
 }
 
-/** The change-log sentence for a placed pending charge the bank dropped, and what it no longer counts against. */
-export function describeReleasedCharge(
-  charge: OpenReleasedCharge,
-  nameOf: (envelopeId: string) => string,
-): string {
-  const isRefund = charge.amountCents < 0;
-  const kind = isRefund ? 'refund' : 'charge';
-  const what = charge.title ?? `A pending ${kind}`;
-  const where = describeEnvelopes(charge.lines, nameOf);
-  const tail = where
-    ? ` It no longer ${isRefund ? 'adds to' : 'counts against'} ${where}.`
-    : '';
-  return `The bank dropped a pending ${kind}: ${what}, ${formatSentenceMoney(Math.abs(charge.amountCents))} on ${formatDateOrdinalUTC(charge.date)}.${tail}`;
-}
-
 /** The change-log sentence for keeping a purchase from the bank in Free to Spend, with no envelope. */
 export function describePurchaseKeptFree(
   purchase: OpenPurchase,
@@ -241,37 +224,12 @@ export function describePurchaseKeptFree(
   return `Purchase kept in Free to Spend: ${getPurchaseTitle(purchase, nameOf)}, ${formatSentenceMoney(purchase.amountCents)} on ${formatDateOrdinalUTC(purchase.date)}.`;
 }
 
-/** The change-log sentence for a bank purchase dated before its bank was linked, which is history and not counted. */
-export function describePurchaseHistory(
-  purchase: OpenPurchase,
-  nameOf: (envelopeId: string) => string,
-): string {
-  const kind = isRefund(purchase) ? 'Money in' : 'Purchase';
-  return `${kind} from before the bank was linked, so it is not counted: ${getPurchaseTitle(purchase, nameOf)}, ${formatSentenceMoney(purchase.amountCents)} on ${formatDateOrdinalUTC(purchase.date)}.`;
-}
-
 /** The change-log sentence for putting a sent purchase back in Needs a home. */
 export function describePurchaseReturned(
   purchase: OpenPurchase,
   nameOf: (envelopeId: string) => string,
 ): string {
   return `Purchase put back in Needs a home: ${getPurchaseTitle(purchase, nameOf)}, ${formatSentenceMoney(purchase.amountCents)} on ${formatDateOrdinalUTC(purchase.date)}.`;
-}
-
-/** What a deposit linked to an income day is called in a sentence: the day's pay, by its date. */
-export const describePayDay = (on: number) =>
-  `${formatDateOrdinalUTC(on)}’s pay`;
-
-/** The change-log sentence for a deposit linked to an income day, or sent back to Needs a home. */
-export function describeDepositLinked(
-  deposit: OpenPurchase,
-  dayOn: number,
-  isUnlinked: boolean,
-): string {
-  const deposited = `deposit of ${formatSentenceMoney(deposit.amountCents)} on ${formatDateOrdinalUTC(deposit.date)}`;
-  return isUnlinked
-    ? `Money in put back in Needs a home: ${deposited}, no longer linked to ${describePayDay(dayOn)}.`
-    : `Money in linked to pay: ${deposited} is ${describePayDay(dayOn)}.`;
 }
 
 /** The card or account a purchase was paid with, short enough for a row ("Venture X", "360 Checking"); null for cash or one typed with no card. */
@@ -294,77 +252,6 @@ export function getPaidWithName(
     : undefined;
   if (!account) return null;
   return account.name.trim() || account.institution.trim() || null;
-}
-
-/** The account or card one side of a pair sits on, in the person's words. */
-export const getPairSideName = (
-  purchase: OpenPurchase,
-  accounts: readonly OpenAccount[],
-  cardNameOf: (cardId: string | null) => string,
-) =>
-  purchase.paidByCardId
-    ? cardNameOf(purchase.paidByCardId)
-    : (accounts.find((account) => account.id === purchase.accountId)?.name ??
-      'An account');
-
-/** The change-log sentence for money out and money in paired as a move between the person's own accounts, or sent back to Needs a home. */
-export function describeAccountPair(
-  out: OpenPurchase,
-  into: OpenPurchase,
-  kind: PurchasePairKind,
-  names: { from: string; to: string },
-  isUnpaired: boolean,
-): string {
-  const what =
-    kind === 'cardPayment'
-      ? `card payment of ${formatSentenceMoney(out.amountCents)} from ${names.from} to ${names.to} on ${formatDateOrdinalUTC(into.date)}`
-      : `move of ${formatSentenceMoney(out.amountCents)} from ${names.from} to ${names.to} on ${formatDateOrdinalUTC(out.date)}`;
-  return isUnpaired
-    ? `Money out and in put back in Needs a home: the ${what}, no longer paired.`
-    : `Money out and in paired: the ${what}.`;
-}
-
-/** The change-log sentence for a bank purchase matched to the one typed by hand, or for an Undo that splits them again. */
-export function describePurchaseMatch(
-  bank: OpenPurchase,
-  typed: OpenPurchase,
-  nameOf: (envelopeId: string) => string,
-  isSplit: boolean,
-): string {
-  const typedPart = `${getPurchaseTitle(typed, nameOf)}, ${formatSentenceMoney(typed.amountCents)} on ${formatDateOrdinalUTC(typed.date)}`;
-  const bankPart = `${getPurchaseTitle(bank, nameOf)}, ${formatSentenceMoney(bank.amountCents)} on ${formatDateOrdinalUTC(bank.date)}`;
-  return isSplit
-    ? `Match undone: ${typedPart} is its own purchase again, and ${bankPart} waits in Needs a home.`
-    : `Matched to your bank: ${typedPart} is ${bankPart}.`;
-}
-
-/** The change-log sentence for a store's order email and its bank's alert email joined as one purchase, or for an Undo that keeps them apart. */
-export function describeEmailJoin(
-  kept: OpenPurchase,
-  dropped: OpenPurchase,
-  nameOf: (envelopeId: string) => string,
-  isSplit: boolean,
-): string {
-  const keptPart = `${getPurchaseTitle(kept, nameOf)}, ${formatSentenceMoney(kept.amountCents)} on ${formatDateOrdinalUTC(kept.date)}`;
-  const droppedName = getPurchaseTitle(dropped, nameOf);
-  return isSplit
-    ? `Emails kept apart: ${droppedName} is its own purchase again, apart from ${keptPart}.`
-    : `Two emails about one purchase: ${droppedName} joined ${keptPart}.`;
-}
-
-/** The change-log sentence for an order from a store's email matched to the several charges it posted as, or for an Undo that splits them again. */
-export function describeSplitMatch(
-  merged: { banks: readonly OpenPurchase[]; typed: OpenPurchase },
-  nameOf: (envelopeId: string) => string,
-  isSplit: boolean,
-): string {
-  const typedPart = `${getPurchaseTitle(merged.typed, nameOf)}, ${money(merged.typed.amountCents)} on ${formatDateOrdinalUTC(merged.typed.date)}`;
-  const charges = merged.banks
-    .map((bank) => money(bank.amountCents))
-    .join(', ');
-  return isSplit
-    ? `Match undone: ${typedPart} is its own purchase again, and its ${merged.banks.length} bank charges (${charges}) wait in Needs a home.`
-    : `Matched to your bank: ${typedPart} is ${merged.banks.length} bank charges (${charges}).`;
 }
 
 const describeGroupChange = (
