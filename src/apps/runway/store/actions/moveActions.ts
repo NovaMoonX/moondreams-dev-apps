@@ -59,6 +59,8 @@ export interface MarkBillPaidInput {
   marks: number;
   /** Set when the app writes the mark itself for a bill that pays itself; left out for a mark the person makes. */
   auto?: AutoPaidMark | null;
+  /** The History line, when the mark was made for a reason other than autopay. */
+  summary?: string | null;
 }
 
 export const changeRef = (uid: string, changeId: string) =>
@@ -160,13 +162,14 @@ export async function markBillPaid(
       mark,
       input.billName,
       false,
-      input.auto
-        ? describeAutoMark(
-            input.billName,
-            input.dueOn,
-            formatCents(input.amountCents),
-          )
-        : null,
+      input.summary ??
+        (input.auto
+          ? describeAutoMark(
+              input.billName,
+              input.dueOn,
+              formatCents(input.amountCents),
+            )
+          : null),
     );
     markLedgerWrite(transaction, uid, plan.data(), [input.dueOn]);
     transaction.set(moveRef(uid, id), {

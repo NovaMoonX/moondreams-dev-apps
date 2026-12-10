@@ -321,14 +321,19 @@ export function toStoreCancelSealed(
   before: OpenPurchase,
   written: OpenPurchase,
   cancel: OpenPurchase | null,
+  isBank: boolean,
 ): DoneForYouSealed {
+  const amount = formatSentenceMoney(plan.cents);
+  const wholeTitle = isBank
+    ? WORDS.bankReversedWhole(store)
+    : WORDS.cancelWhole(store);
+  const partTitle = isBank
+    ? WORDS.bankReversedPart(store, amount)
+    : WORDS.cancelTakenOff(store, amount);
   return {
-    title:
-      plan.amountCents === 0
-        ? WORDS.cancelWhole(store)
-        : WORDS.cancelTakenOff(store, formatSentenceMoney(plan.cents)),
+    title: plan.amountCents === 0 ? wholeTitle : partTitle,
     detail: null,
-    why: WORDS.cancelWhy,
+    why: isBank ? WORDS.bankCancelWhy : WORDS.cancelWhy,
     undo: {
       kind: 'storeCancel',
       written,
@@ -340,6 +345,35 @@ export function toStoreCancelSealed(
   };
 }
 
+const getRefundTitle = (
+  store: string,
+  amount: string,
+  place: string | null,
+  isCancel: boolean,
+  isBank: boolean,
+) => {
+  if (place === null) {
+    return isBank
+      ? WORDS.bankTied(store, amount)
+      : WORDS.refundTied(store, amount);
+  }
+  if (isBank) {
+    return isCancel
+      ? WORDS.bankReversedBack(store, amount, place)
+      : WORDS.bankRefundApplied(store, amount, place);
+  }
+  return isCancel
+    ? WORDS.cancelAfterCharge(store, amount, place)
+    : WORDS.refundApplied(store, amount, place);
+};
+
+const getRefundWhy = (store: string, action: StoreAction, isBank: boolean) => {
+  if (isBank) return WORDS.bankWhy(store);
+  return action.storeEmail.orderNumber !== null
+    ? WORDS.refundWhyNumber(action.storeEmail.orderNumber)
+    : WORDS.refundWhyStore(store);
+};
+
 /** What a refund tied to its order records in Done for you; `place` is null when the person picks where the money goes. */
 export function toStoreRefundSealed(
   store: string,
@@ -349,19 +383,11 @@ export function toStoreRefundSealed(
 ): DoneForYouSealed {
   const amount = formatSentenceMoney(applied.amountCents);
   const isCancel = action.storeEmail.kind === 'cancel';
-  const title =
-    place === null
-      ? WORDS.refundTied(store, amount)
-      : isCancel
-        ? WORDS.cancelAfterCharge(store, amount, place)
-        : WORDS.refundApplied(store, amount, place);
+  const isBank = action.storeEmail.fromBank === true;
   return {
-    title,
+    title: getRefundTitle(store, amount, place, isCancel, isBank),
     detail: place === null ? WORDS.refundTiedWhy : null,
-    why:
-      action.storeEmail.orderNumber !== null
-        ? WORDS.refundWhyNumber(action.storeEmail.orderNumber)
-        : WORDS.refundWhyStore(store),
+    why: getRefundWhy(store, action, isBank),
     undo: { kind: 'storeRefund', applied },
     subject: toPurchaseSubject(applied),
   };
