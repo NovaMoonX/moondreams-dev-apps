@@ -556,7 +556,6 @@ const placementDiffs = (
           {
             input: serverInput,
             figures,
-            dirtyFrom: null,
             from: recentFrom ?? 0,
             readLists: () => Promise.reject(new Error('Not read here')),
           },
