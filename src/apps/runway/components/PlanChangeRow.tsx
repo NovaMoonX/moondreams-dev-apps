@@ -12,11 +12,11 @@ import {
   selectAllCards,
   selectAllHorizonItems,
 } from '@apps/runway/store/selectors/runwaySelectors';
-import { getCardNamer } from '@apps/runway/utils/cardText';
 import {
   describeChangeLine,
   getChangeRef,
 } from '@apps/runway/utils/comingChangeText';
+import { getCardNamer } from '@apps/runway/engine/pairing';
 
 interface PlanChangeRowProps {
   change: PlanChange;
