@@ -754,7 +754,7 @@ export async function seedWaypoint(context: SeedContext): Promise<SeedResult> {
     longitude: -122.3425,
     eventDetails: { mealType: 'DINNER', cuisines: ['Seafood', 'Market fare'] },
     notes: 'Reservation is under Alex. Ask for a window table if one opens up.',
-    travelFromPrevious: { mode: 'WALK', fromEventId: 'seed-waypoint-waterfront', typedMinutes: null },
+    travelFromPrevious: { mode: 'WALK', fromEventId: 'seed-waypoint-waterfront', typedMinutes: null, travelInfoId: null },
     viaStayMinutes: null,
     attire: 'Smart casual',
     attendeeTargetType: 'EVERYONE_CURRENT',
@@ -898,7 +898,7 @@ export async function seedWaypoint(context: SeedContext): Promise<SeedResult> {
     votes: {},
   });
 
-  // Stops before dinner, after the drive in from the airport: a typed drive between them and a short walk after.
+  // Stops before dinner, after the drive in from the airport (a typed drive between them and a short walk after), and a ferry morning on day 3.
   const seattleLegEvents = [
     { id: 'seed-waypoint-kerry-park', start: '16:30', end: '17:15', title: 'Views from Kerry Park', locationName: 'Kerry Park', latitude: 47.6295, longitude: -122.3599, leg: null },
     {
@@ -909,7 +909,20 @@ export async function seedWaypoint(context: SeedContext): Promise<SeedResult> {
       locationName: 'Seattle Waterfront',
       latitude: 47.6062,
       longitude: -122.3407,
-      leg: { mode: 'DRIVE', fromEventId: 'seed-waypoint-kerry-park', typedMinutes: 25 },
+      leg: { mode: 'DRIVE', fromEventId: 'seed-waypoint-kerry-park', typedMinutes: 25, travelInfoId: null },
+    },
+    // The morning of day 3 crosses to Bainbridge Island on a booked ferry, which is the leg between these two.
+    { id: 'seed-waypoint-colman-dock', day: 2, start: '08:30', end: '09:20', title: 'Coffee by Colman Dock', locationName: 'Colman Dock', latitude: 47.6026, longitude: -122.3393, leg: null },
+    {
+      id: 'seed-waypoint-bainbridge',
+      day: 2,
+      start: '11:15',
+      end: '13:15',
+      title: 'Bainbridge waterfront trail',
+      locationName: 'Bainbridge Island waterfront',
+      latitude: 47.6229,
+      longitude: -122.5126,
+      leg: { mode: 'BOAT', fromEventId: 'seed-waypoint-colman-dock', typedMinutes: null, travelInfoId: 'seed-waypoint-travel-ferry' },
     },
   ];
   for (const stop of seattleLegEvents) {
@@ -919,7 +932,7 @@ export async function seedWaypoint(context: SeedContext): Promise<SeedResult> {
       eventType: 'ACTIVITY',
       outingId: null,
       outingOrder: null,
-      ...relativeEventTime({ day: 0, start: stop.start, end: stop.end }),
+      ...relativeEventTime({ day: ('day' in stop ? stop.day : undefined) ?? 0, start: stop.start, end: stop.end }),
       title: stop.title,
       locationName: stop.locationName,
       address: 'Seattle, WA',
@@ -1160,6 +1173,29 @@ export async function seedWaypoint(context: SeedContext): Promise<SeedResult> {
   await travelJourney(tripRef, 'seed-waypoint-travel-home-car', TRIP_ID, 'HOME', 'DRIVING', [alex.uid, taylor.uid], [
     travelLeg('seed-waypoint-leg-home-car', 'DRIVE', seattle, portland, { departDay: 3, depart: '11:00' }),
   ], alex.uid);
+  await tripRef.collection('travelInfo').doc('seed-waypoint-travel-ferry').set({
+    id: 'seed-waypoint-travel-ferry',
+    tripId: TRIP_ID,
+    direction: 'BETWEEN',
+    way: 'BOAT',
+    travellerIds: [alex.uid, taylor.uid, jamie.uid],
+    legs: [
+      {
+        ...travelLeg('seed-waypoint-leg-ferry', 'DRIVE', { label: 'Colman Dock', code: null }, { label: 'Bainbridge Island', code: null }, {
+          departDay: 2,
+          depart: '10:05',
+          arriveDay: 2,
+          arrive: '10:40',
+        }),
+        kind: 'BOAT',
+        operator: 'Washington State Ferries',
+      },
+    ],
+    betweenStops: { fromEventId: 'seed-waypoint-colman-dock', toEventId: 'seed-waypoint-bainbridge' },
+    createdBy: alex.uid,
+    createdAt: joinedAt,
+    lastEditedAt: context.now,
+  });
   await travelJourney(tripRef, 'seed-waypoint-travel-home-jamie', TRIP_ID, 'HOME', 'NOT_SURE', [jamie.uid], [], jamie.uid);
 
   await staysCollection.doc('seed-waypoint-seattle').set({
@@ -1979,7 +2015,7 @@ export async function seedWaypoint(context: SeedContext): Promise<SeedResult> {
     archivedBy: null,
     archivedAt: null,
     seenBy: {},
-    travelFromPrevious: { mode: 'DRIVE', fromEventId: 'active-trip-hoh-hike', typedMinutes: null },
+    travelFromPrevious: { mode: 'DRIVE', fromEventId: 'active-trip-hoh-hike', typedMinutes: null, travelInfoId: null },
     viaStayMinutes: null,
     attire: 'Warm layers for the patio',
     keepVotes: {},

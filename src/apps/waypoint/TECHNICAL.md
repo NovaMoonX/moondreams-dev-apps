@@ -370,11 +370,13 @@ Write permissions match Stays (`canCreateItem` / `canEditExistingItem`, mirrored
 
 #### Travel info (a journey)
 
+**A booking between stops (Easier planning).** A `BETWEEN` journey (`way` `FLYING` or `BOAT`, one leg, `betweenStops: { fromEventId, toEventId }`) is attached by the later stop's `travelFromPrevious.travelInfoId` (a `StoredLeg` key, `null` when none). It holds only while that id names a `BETWEEN` journey whose `betweenStops` equals the pair the leg is computed for (`utils/bookedLegs.ts`, `findLegBooking`); otherwise it is derived as orphaned, with no clean-up write, and `TimelineSection` shows it as its own row with Fix (`findBookingStops`, `reattachBetweenBooking`). `getLegMinutes` reads typed minutes first, then the booking (`source: 'BOOKING'`), then Routes or the walk estimate; `checkTimeFit` adds two warnings (`BOOKED_LEG_LEAD_MINUTES`, `BOOKED_LEG_AFTER_MINUTES`). Saving and deleting are one `writeBatch` each (`saveBetweenBooking`, `deleteBetweenBooking`). Arrival and departure markers, "Going home" and missing-travel counts skip `BETWEEN` (`toMarker` returns null, `getJourneyFor` matches a direction). Rules: `travelInfo` documents are shape-checked on write (`direction`, `way`, `betweenStops` only on `BETWEEN` with two ids, at most 6 legs, 1 to 200 travellers) and anyone who can edit the plan may create, update or delete a `BETWEEN` journey; the other branches are unchanged. The itinerary share adds a booking the person is on as a travel item (carrier and ends, no confirmation code; `transformVersion` 6).
+
 Path: `apps/waypoint/trips/{tripId}/travelInfo/{travelInfoId}`: one document per journey, so a shared car or flight is one document with several `travellerIds`. Times are trip-relative (a day index and a floating `"HH:mm"`, zone `null` meaning the trip's), like events and stays.
 
 ```typescript
-export type TravelDirection = 'THERE' | 'HOME' | 'BETWEEN'; // BETWEEN comes later; refused for now
-export type TravelWay = 'FLYING' | 'DRIVING' | 'TRAIN_OR_BUS' | 'BOAT' | 'LIVES_THERE' | 'NOT_SURE'; // BOAT comes later
+export type TravelDirection = 'THERE' | 'HOME' | 'BETWEEN'; // BETWEEN: a flight or boat between two stops (`betweenStops`)
+export type TravelWay = 'FLYING' | 'DRIVING' | 'TRAIN_OR_BUS' | 'BOAT' | 'LIVES_THERE' | 'NOT_SURE'; // BOAT: a ferry or boat between two stops
 export type TravelLegKind = 'FLIGHT' | 'DRIVE' | 'TRAIN' | 'BUS' | 'BOAT';
 export interface TravelEnd { label: string; code: string | null; placeId: string | null; latitude: number | null; longitude: number | null; }
 export interface TravelFlight { airlineIata: string; flightNumber: string; flightKey: string; }

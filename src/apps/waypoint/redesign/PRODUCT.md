@@ -1542,7 +1542,7 @@ Each item names what it serves (a, b, c). Gates as in "Who sees the redesign". S
 - [x] The event's photo on its stop, the mark as fallback (b) (Issue 67, and the filled website's preview in Issue 83)
 - [x] Links on an event, labelled from their address, the most useful one as the footer button; old website and second link read as the first two (a, c) (Issue 84)
 - [ ] Travel between stops with a mode per leg (walk, drive, bike, scooter, transit, boat, flight), defaults from distance and the trip's Getting around, from the stay, stop at the stay, tight gaps (b, c)
-- [ ] Flight legs between stops as real flights (lookup, who's on it, airports joined by drive legs); boat and ferry legs with departure and arrival (a, b, c)
+- [x] Flight legs between stops as real flights (lookup, who's on it, airports joined by drive legs); boat and ferry legs with departure and arrival (a, b, c) (Issue 108; the drive legs to and from the airports are not built yet)
 - [ ] Quick picks take the person's own value everywhere listed (Running late, reminders, leg "Other") (a)
 - [ ] Time-fit warnings for travel from and to the neighbours and for opening hours (b, c)
 - [ ] "Before you head out" gains "won't be back at the stay" and what to wear, and reads each event's own place (b, c)
