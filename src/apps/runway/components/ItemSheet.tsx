@@ -2560,13 +2560,13 @@ function ItemSheet({
   );
 
   const chargeView = chargeDueOn !== null && (
-    <div className='flex flex-1 flex-col gap-4'>
-      <BackLink onBack={goBack} />
+    <div className='flex flex-1 flex-col'>
       <ChargePickerView
         billId={itemId}
         billName={payload.name}
         dueOn={chargeDueOn}
         onDone={() => goTo('menu')}
+        onBack={goBack}
       />
     </div>
   );
