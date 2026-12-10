@@ -28,13 +28,13 @@ import type {
   OpenVersion,
 } from '@apps/runway/types';
 import { selectResolvedPlan } from '@apps/runway/store/selectors/runwaySelectors';
-import { getCardNamer } from '@apps/runway/utils/cardText';
 import { describePayChoice } from '@apps/runway/utils/payFrom';
 import {
   describeChange,
   isMoneylessChange,
 } from '@apps/runway/utils/changeText';
 import { UNDO_WINDOW_MS } from '@/lib/undo';
+import { getCardNamer } from '@apps/runway/engine/pairing';
 
 type MemberPayload = BillSealed | EnvelopeSealed | GoalSealed;
 type MemberKind = 'bill' | 'envelope' | 'goal';
