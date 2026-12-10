@@ -170,8 +170,9 @@ async function writeShareSummary(
 /**
  * Places the waiting charges the person's rules fit, works out the plan's figures from what the phone reads for
  * the same day, writes them sealed and keeps the share summary current. When the closings are stale or behind it
- * rebuilds them first, as the phone would, then reads the plan again. A charge dated in a closed month is still
- * left for the phone to place, so the figures are always written after a sort.
+ * rebuilds them first, as the phone would, then reads the plan again. A pass or the sort that writes into a closed
+ * month marks it stale as the phone does, and a pass's write runs once more with the rebuild allowed again, so that
+ * closing is rebuilt in the same run.
  */
 export async function reworkPlan(
   firestore: Firestore,
@@ -353,7 +354,7 @@ export async function reworkPlan(
     ).flat(),
     closing,
   });
-  const lists = makeLists(firestore, uid, read, input, itemDocs);
+  const lists = makeLists(firestore, uid, read, input, itemDocs, from);
   const firstFigures = computeFigures(input);
   const passContext: PassContext = {
     firestore,
@@ -380,6 +381,7 @@ export async function reworkPlan(
     return reworkPlan(firestore, keyring, uid, now, sendAlertPush, {
       ...options,
       passesRun: true,
+      canRebuild: true,
       hadPassFailure: passContext.failed.size > 0,
     });
   }
@@ -387,7 +389,6 @@ export async function reworkPlan(
     {
       input,
       figures: firstFigures,
-      dirtyFrom,
       readLists: lists.sort,
       from,
     },

@@ -8,9 +8,11 @@ import type {
 import { logger } from 'firebase-functions';
 
 import { getDirtyFrom } from '../../engine/closings.js';
+import { dayInZone } from '../../engine/dates.js';
 import type { FiguresInput, Figures } from '../../engine/figures.js';
 import type { ItemLook } from '../../engine/itemLooks.js';
 import { makeIsLinkHistory } from '../../engine/linkHistory.js';
+import { getLinkHistoryRanges } from '../../engine/mergeMatch.js';
 import {
   openMatchKeys,
   openPurchase,
@@ -61,6 +63,8 @@ export interface PassEmailEvent extends EmailEventSealed {
 export interface PassLists {
   sort: () => Promise<SortLists>;
   isLinkHistory: () => Promise<ReturnType<typeof makeIsLinkHistory>>;
+  /** Purchases dated around the days banks were linked, before the recent window: the history the phone reads at the Link level. */
+  linkHistory: () => Promise<readonly OpenPurchase[]>;
   memories: () => Promise<readonly OpenMemory[]>;
   emailEvents: () => Promise<readonly PassEmailEvent[]>;
   /** Purchases dated from `from` up to, not including, `to`: read on the call, so a caller asks once. */
@@ -114,6 +118,7 @@ export function makeLists(
   read: ReadSealed,
   input: FiguresInput,
   itemDocs: readonly Partial<PlanItemDoc>[],
+  from: DateOnly,
 ): PassLists {
   const under = (name: string) =>
     firestore.collection(`${planPath(uid)}/${name}`);
@@ -155,6 +160,34 @@ export function makeLists(
     }),
     isLinkHistory: once(async () =>
       makeIsLinkHistory(await links(), input.accounts, input.cards, input.zone),
+    ),
+    linkHistory: once(async () =>
+      (
+        await Promise.all(
+          getLinkHistoryRanges(
+            (await links()).map((link) =>
+              dayInZone(link.createdAt, input.zone),
+            ),
+            from,
+          ).map(async ([start, end]) =>
+            Promise.all(
+              (
+                await under('purchases')
+                  .where('date', '>=', start)
+                  .where('date', '<', end)
+                  .get()
+              ).docs.map((entry) =>
+                orSkip(() =>
+                  openPurchase(
+                    { ...(entry.data() as PurchaseDoc), id: entry.id },
+                    read,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        )
+      ).flat(2),
     ),
     memories: once(async () =>
       (
@@ -253,12 +286,6 @@ export function makeLists(
     skipped: () => skips.count,
   };
 }
-
-/** @deprecated Replaced by `markLedgerWrite`; removed once every pass marks instead of refusing. */
-export const isInClosedMonth = (
-  ctx: Pick<PassContext, 'dirtyFrom' | 'today'>,
-  dates: readonly DateOnly[],
-) => getDirtyFrom(ctx.dirtyFrom, dates, ctx.today).isTouched;
 
 /**
  * Marks the closing of every closed month among `dates` (the record's days before and after the write) stale, as the

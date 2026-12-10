@@ -28,9 +28,9 @@ import type {
 } from '../../runwayTypes.js';
 import {
   createDone,
-  isInClosedMonth,
   isPastDeadline,
   logPassFailure,
+  markLedgerWrite,
   planDoc,
   sealFor,
   writeChange,
@@ -107,15 +107,15 @@ async function takeOff(
     ]);
     if (
       !planSnap.exists ||
-      isInClosedMonth(
-        { dirtyFrom: planSnap.get('dirtyFrom') ?? null, today: ctx.today },
-        [order.date, cancel?.date ?? order.date],
-      ) ||
       !isUnchanged(orderSnap, order) ||
       (cancel !== null && (!cancelSnap || !isUnchanged(cancelSnap, cancel)))
     ) {
       return null;
     }
+    markLedgerWrite(transaction, ctx, planSnap, [
+      order.date,
+      cancel?.date ?? null,
+    ]);
     transaction.update(orderRef, {
       emailWaiting: next.emailWaiting,
       needsHome: next.needsHome,
@@ -200,15 +200,15 @@ async function refund(
     ]);
     if (
       !planSnap.exists ||
-      isInClosedMonth(
-        { dirtyFrom: planSnap.get('dirtyFrom') ?? null, today: ctx.today },
-        [order.date, target.date, emailCopy?.date ?? target.date],
-      ) ||
       !isUnchanged(targetSnap, target) ||
       (emailCopy !== null && (!copySnap || !isUnchanged(copySnap, emailCopy)))
     ) {
       return null;
     }
+    markLedgerWrite(transaction, ctx, planSnap, [
+      target.date,
+      emailCopy?.date ?? null,
+    ]);
     transaction.update(targetRef, {
       needsHome: applied.needsHome,
       updatedAt,
@@ -252,14 +252,11 @@ async function applyWork(
     liveIds.has(id),
   );
   if (plan === null) return null;
-  const dates = [order.date, work.purchase?.date ?? order.date];
   if ([order.id, work.purchase?.id].some((id) => id && ctx.touched.has(id))) {
     return null;
   }
   if (plan.kind === 'takeOff') {
-    return isInClosedMonth(ctx, dates)
-      ? null
-      : takeOff(ctx, order, work.purchase, work.action, plan);
+    return takeOff(ctx, order, work.purchase, work.action, plan);
   }
   const email = work.purchase;
   if (email === null) return null;
@@ -268,9 +265,7 @@ async function applyWork(
       ? null
       : (all.find((entry) => entry.id === plan.bankId) ?? null);
   if (bank !== null && ctx.touched.has(bank.id)) return null;
-  return isInClosedMonth(ctx, [...dates, bank?.date ?? order.date])
-    ? null
-    : refund(ctx, order, email, bank, work.action, plan);
+  return refund(ctx, order, email, bank, work.action, plan);
 }
 
 /** Pass 6 (Track and Link): each store cancellation taken off the order it cancels, and each store refund tied to its order, in the order found. A refused one is skipped and not retried in this run. */

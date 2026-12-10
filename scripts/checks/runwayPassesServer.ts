@@ -1297,6 +1297,138 @@ async function checkEndedItem() {
   assert.equal(await count('changes'), changes, 'ended once');
 }
 
+/** A history merge dated in a closed month, before the recent window, is written and marks that month so the same run rebuilds its closing, even when that run had already rebuilt once. */
+async function checkClosedMonthWrite() {
+  const otherUid = 'passes-check-closed';
+  const otherPlan = `apps/runway/plans/${otherUid}`;
+  const at = Date.UTC(2026, 5, 14, 12);
+  const planStart = Date.UTC(2026, 2, 1);
+  const linkAt = Date.UTC(2026, 4, 5, 12);
+  const month = '2026-04';
+  const date = Date.UTC(2026, 3, 28);
+  await firestore
+    .doc(wrappedKeyPath(otherUid))
+    .set(wrapDataKey(DEV_KEYRING, otherUid, data, at));
+  await firestore.doc(otherPlan).set({
+    uid: otherUid,
+    createdAt: planStart,
+    updatedAt: planStart,
+    stance: 'conservative',
+    startDate: planStart,
+    trackingPeriods: [{ from: planStart, to: null, linkedFrom: planStart }],
+    dirtyFrom: null,
+    notify: { needsHome: false },
+    sorting: null,
+    keyId: data.keyId,
+    sealed: seal({ currencyCode: 'USD' }),
+  });
+  await firestore.doc(`${otherPlan}/items/${envelope}`).set({
+    id: envelope,
+    kind: 'envelope',
+    parentId: null,
+    createdAt: planStart,
+    endedAt: null,
+    archivedAt: null,
+    heldReleasedOn: null,
+  });
+  await firestore.doc(`${otherPlan}/versions/version-${envelope}`).set({
+    id: `version-${envelope}`,
+    itemId: envelope,
+    kind: 'envelope',
+    createdAt: planStart,
+    effectiveFrom: planStart,
+    effectiveUntil: null,
+    changeId: `change-${envelope}`,
+    sealed: seal(envelopePayload('Groceries')),
+  });
+  await firestore.doc(`${otherPlan}/moves/start_${envelope}`).set({
+    id: `start_${envelope}`,
+    kind: 'start',
+    date: planStart,
+    refId: envelope,
+    reversesMoveId: null,
+    createdAt: planStart,
+    sealed: seal({ amountCents: 40_000, holding: 'envelope' }),
+  });
+  await firestore.doc(`${otherPlan}/links/link-1`).set({
+    id: 'link-1',
+    status: 'active',
+    lastSyncAt: linkAt,
+    createdAt: linkAt,
+    sealed: seal({}),
+  });
+  await firestore.doc(`${otherPlan}/accounts/acct-1`).set({
+    id: 'acct-1',
+    createdAt: planStart,
+    updatedAt: planStart,
+    archivedAt: null,
+    linkId: 'link-1',
+    sealed: seal(accountSealed('Checking')),
+  });
+  const rework = async (offset: number) => {
+    const outcome = await reworkPlan(
+      firestore,
+      DEV_KEYRING,
+      otherUid,
+      at + offset,
+    );
+    assert.equal(outcome.kind, 'done');
+  };
+  await rework(0);
+  const closing = firestore.doc(`${otherPlan}/closings/${month}`);
+  assert.ok((await closing.get()).exists, 'the month is closed first');
+  const closedAt = (await raw(`${otherPlan}/closings/${month}`)).createdAt;
+  const stamp = (await raw(otherPlan)).updatedAt as number;
+
+  const history = {
+    ...purchaseDoc('bank-old', 'posted', true, 'Target', {
+      date,
+      amountCents: 7_700,
+      lines: [{ envelopeId: envelope, cents: 7_700, via: 'chosen' }],
+    }),
+    accountId: 'acct-1',
+    createdAt: linkAt + 1_000,
+    updatedAt: linkAt + 1_000,
+  };
+  await firestore.doc(`${otherPlan}/purchases/bank-old`).set(history);
+  await firestore
+    .doc(`${otherPlan}/purchases/typed-old`)
+    .set(typedDoc('typed-old', 7_700, 'Target', date - DAY_MS));
+  await firestore
+    .doc(otherPlan)
+    .update({ dirtyFrom: month, updatedAt: stamp + 1 });
+  await new Promise((resolve) => setTimeout(resolve, 10));
+  await rework(60_000);
+
+  const merged = (await raw(
+    `${otherPlan}/purchases/bank-old`,
+  )) as unknown as PurchaseDoc;
+  assert.ok(
+    merged.updatedAt > history.updatedAt,
+    'the closed month was written',
+  );
+  assert.equal(open<PurchaseSealed>(merged.sealed).note, 'Typed by hand');
+  assert.equal(
+    (await firestore.doc(`${otherPlan}/purchases/typed-old`).get()).exists,
+    false,
+  );
+  const after = await raw(otherPlan);
+  assert.ok((after.updatedAt as number) > stamp + 1, 'the plan was stamped');
+  assert.equal(
+    after.dirtyFrom,
+    null,
+    'the marked month was rebuilt in the run',
+  );
+  assert.ok(
+    ((await raw(`${otherPlan}/closings/${month}`)).createdAt as number) >
+      (closedAt as number),
+    'the closing was rebuilt after the write',
+  );
+  const figures = await raw(`${otherPlan}/figures/current`);
+  assert.ok(figures, 'figures exist after the run');
+  assert.equal(figures.planStamp, after.updatedAt);
+}
+
 const CASES: { name: string; run: () => Promise<void> }[] = [
   { name: 'bank and typed merge', run: checkBankMerge },
   { name: 'link history merge', run: checkLinkHistoryMerge },
@@ -1308,6 +1440,7 @@ const CASES: { name: string; run: () => Promise<void> }[] = [
   { name: 'link history sweep', run: checkLinkHistorySweep },
   { name: 'released charge', run: checkReleasedCharge },
   { name: 'ended item', run: checkEndedItem },
+  { name: 'write in a closed month', run: checkClosedMonthWrite },
 ];
 
 async function main() {
