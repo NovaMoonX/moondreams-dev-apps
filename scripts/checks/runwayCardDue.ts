@@ -287,6 +287,7 @@ assert.deepEqual(
     },
     runway: { cardStatements: [], links: [] },
     today,
+    dueOnByCard: {},
   });
   assert.deepEqual(
     lines.map(({ id }) => id),
@@ -294,6 +295,16 @@ assert.deepEqual(
     'soonest due first, no due day last, zero owed and archived left out',
   );
   assert.equal(lines[0].dueOn, d(2026, 12, 10));
+  assert.equal(lines[0].isPastDue, false);
+  const late = getWalletCardLines({
+    cards,
+    reserveByCard: { late: 10_00 },
+    runway: { cardStatements: [], links: [] },
+    today,
+    dueOnByCard: { late: d(2026, 11, 20) },
+  });
+  assert.equal(late[0].dueOn, d(2026, 11, 20), 'the day the front names');
+  assert.equal(late[0].isPastDue, true);
   const acct = (id: string, patch: Partial<OpenAccount>) =>
     ({
       id,

@@ -20,6 +20,7 @@ export interface WalletCardLine {
   name: string;
   owedCents: Cents;
   dueOn: DateOnly | null;
+  isPastDue: boolean;
 }
 
 export interface WalletAccountLine {
@@ -45,19 +46,27 @@ export function getWalletCardLines(args: {
     links: readonly { id: string; status: string }[];
   };
   today: DateOnly;
+  /** The due day each card Needs you names, so a past-due card reads the day it was due, as the front does. */
+  dueOnByCard: Readonly<Record<string, DateOnly>>;
 }): WalletCardLine[] {
   const live = args.cards.filter((card) => card.archivedAt === null);
   return live
     .filter((card) => (args.reserveByCard[card.id] ?? 0) > 0)
-    .map((card) => ({
-      id: card.id,
-      name: getWalletCardName(card, live),
-      owedCents: args.reserveByCard[card.id] ?? 0,
-      dueOn: getNextDueOn(
-        getBankDueDay(getLinkedStatement(args.runway, card)) ?? card.dueDay,
-        args.today,
-      ),
-    }))
+    .map((card) => {
+      const dueOn =
+        args.dueOnByCard[card.id] ??
+        getNextDueOn(
+          getBankDueDay(getLinkedStatement(args.runway, card)) ?? card.dueDay,
+          args.today,
+        );
+      return {
+        id: card.id,
+        name: getWalletCardName(card, live),
+        owedCents: args.reserveByCard[card.id] ?? 0,
+        dueOn,
+        isPastDue: dueOn !== null && dueOn < args.today,
+      };
+    })
     .sort(
       (a, b) =>
         (a.dueOn ?? Infinity) - (b.dueOn ?? Infinity) ||

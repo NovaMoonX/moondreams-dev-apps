@@ -464,8 +464,20 @@ console.log('runway rework: every case passed');
     newPurchases: 0,
     needs: [],
     cards: [
-      { id: 'v', name: 'Venture X', owedCents: 820_50, dueOn: day(12, 14) },
-      { id: 's', name: 'Savor', owedCents: 40_00, dueOn: null },
+      {
+        id: 'v',
+        name: 'Venture X',
+        owedCents: 820_50,
+        dueOn: day(12, 14),
+        isPastDue: false,
+      },
+      {
+        id: 's',
+        name: 'Savor',
+        owedCents: 40_00,
+        dueOn: null,
+        isPastDue: false,
+      },
     ],
     accounts: [
       { id: 'a', name: 'Joint', cents: 2_140_00 },

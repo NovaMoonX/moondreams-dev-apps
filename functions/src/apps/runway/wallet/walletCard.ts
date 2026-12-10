@@ -210,6 +210,11 @@ export function toRunwayCardInput(args: {
           reserveByCard: figures.balances.reserveByCard,
           runway: { cardStatements: args.statements, links: args.links },
           today: input.today,
+          dueOnByCard: Object.fromEntries(
+            args.needs
+              .filter((need) => need.kind === 'card')
+              .map((need) => [need.id, need.dueOn]),
+          ),
         })
       : [],
     accounts: getWalletAccountLines(input.accounts),

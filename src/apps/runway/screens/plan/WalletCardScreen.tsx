@@ -201,6 +201,9 @@ function WalletCardScreen({ onClose }: WalletCardScreenProps) {
           reserveByCard: balances.reserveByCard,
           runway: { cardStatements, links },
           today,
+          dueOnByCard: Object.fromEntries(
+            dueCards.map((due) => [due.card.id, due.dueOn]),
+          ),
         })
       : [],
     accounts: getWalletAccountLines(accounts),

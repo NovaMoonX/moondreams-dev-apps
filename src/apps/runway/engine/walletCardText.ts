@@ -171,7 +171,7 @@ export function describeWalletCard(input: WalletCardInput): WalletCardText {
           ...(card.dueOn === null
             ? []
             : [
-                `due ${formatDateOrdinalUTCAt(card.dueOn, input.now).replace(/\u00a0/g, ' ')}`,
+                `${card.isPastDue ? 'was due' : 'due'} ${formatDateOrdinalUTCAt(card.dueOn, input.now).replace(/\u00a0/g, ' ')}`,
               ]),
         ].join(' · '),
       ),
