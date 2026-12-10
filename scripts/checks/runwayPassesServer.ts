@@ -24,6 +24,7 @@ import {
   getDepositEntryId,
   getPairEntryId,
 } from '../../src/apps/runway/engine/pairing.ts';
+import { countPlanWaiting } from '../../functions/src/apps/runway/sendRunwayNeedsHomeDigest.ts';
 import { reworkPlan } from '../../functions/src/apps/runway/figures/reworkPlan.ts';
 import { SEALED_SCHEMA_VERSION } from '../../functions/src/apps/runway/link/linkShared.ts';
 import {
@@ -31,6 +32,7 @@ import {
   deriveSeedDataKey,
   openWithKey,
   sealWithKey,
+  unwrapPlanKey,
   wrapDataKey,
   wrappedKeyPath,
 } from '../../functions/src/apps/runway/planKey.ts';
@@ -1752,6 +1754,72 @@ async function checkLevelGuards() {
   );
 }
 
+/** The morning digest counts what the run left: a pair, a deposit and a refund the server settled are gone from the count. */
+async function checkDigestCount() {
+  await addPayLine('pay-digest', 'Paycheck', today - 2 * DAY_MS, 91_000);
+  const order = storeDoc(
+    'order-digest',
+    'Zappos',
+    12_000,
+    today - 3 * DAY_MS,
+    'order',
+    'ZP-70001',
+  );
+  const docs = [
+    linkPurchase('digest-out', 23_300, today - DAY_MS, {
+      accountId: 'acct-checking',
+    }),
+    linkPurchase('digest-in', -23_300, today - DAY_MS, {
+      accountId: 'acct-savings',
+    }),
+    linkPurchase('digest-deposit', -91_000, today - DAY_MS, {
+      accountId: 'acct-checking',
+    }),
+    linkPurchase('digest-deposit-twin', 91_000, today - DAY_MS, {
+      paidByCardId: 'card-9',
+    }),
+    order,
+    storeDoc(
+      'cancel-digest',
+      'Zappos',
+      -7_777,
+      today - DAY_MS,
+      'cancel',
+      'ZP-70001',
+    ),
+    linkPurchase('digest-cancel-twin', 7_777, today - DAY_MS, {
+      paidByCardId: 'card-9',
+    }),
+  ];
+  await Promise.all(
+    docs.map((doc) => firestore.doc(`${plan}/purchases/${doc.id}`).set(doc)),
+  );
+  const planKey = await unwrapPlanKey(firestore, DEV_KEYRING, uid);
+  const counted = () => countPlanWaiting(firestore, planKey, uid, clock, null);
+  const settled = [
+    'digest-out',
+    'digest-in',
+    'digest-deposit',
+    'cancel-digest',
+  ];
+  const before = await counted();
+  settled.forEach((id) =>
+    assert.ok(before.ids.includes(id), `${id} is counted before the run`),
+  );
+  assert.equal(before.count, before.ids.length);
+
+  await run();
+  const after = await counted();
+  settled.forEach((id) =>
+    assert.ok(!after.ids.includes(id), `${id} is not counted after the run`),
+  );
+  assert.equal(
+    after.count,
+    before.count - settled.length,
+    'the count drops by what the run settled',
+  );
+}
+
 const CASES: { name: string; run: () => Promise<void> }[] = [
   { name: 'bank and typed merge', run: checkBankMerge },
   { name: 'link history merge', run: checkLinkHistoryMerge },
@@ -1769,6 +1837,10 @@ const CASES: { name: string; run: () => Promise<void> }[] = [
   {
     name: 'each pass refuses where its phone hook does',
     run: checkLevelGuards,
+  },
+  {
+    name: 'the digest counts what is left after the run',
+    run: checkDigestCount,
   },
 ];
 
