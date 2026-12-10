@@ -3,10 +3,13 @@ import { useState } from 'react';
 import { useToast } from '@moondreamsdev/dreamer-ui/hooks';
 
 import {
+  CalendarCheck,
+  Check,
   CircleSlash,
   FileText,
   Filter,
   Info,
+  Landmark,
   LoaderCircle,
   MailCheck,
   PlusCircle,
@@ -24,13 +27,15 @@ import FormSheet from '@/components/FormSheet';
 import InlineNotice from '@/components/InlineNotice';
 import Subview from '@/components/Subview';
 import ValuesEyeButton from '@/components/ValuesEyeButton';
+import { afterBackLayersClose } from '@/hooks/useBackHistory';
 import { useSteadyBusy } from '@/hooks/useSteadyBusy';
 import { useCanSeeDebugDetails } from '@/lib/debugProfiles/useCanSeeDebugDetails';
 import { useAppSelector } from '@/store';
-import { formatDateOrdinal } from '@/utils/formatUtils';
+import { formatDateOrdinal, formatDateOrdinalUTC } from '@/utils/formatUtils';
 import EmailFilterSheet from '@apps/runway/components/EmailFilterSheet';
 import {
   EMAIL_WORDS,
+  NOTICE_WORDS,
   describeEmailOutcome,
   stripForwardPrefix,
 } from '@apps/runway/components/emailWords';
@@ -41,7 +46,14 @@ import {
   type EmailEventRead,
 } from '@apps/runway/hooks/useEmailPurchases';
 import { useRunwayUrlState } from '@apps/runway/useRunwayUrlState';
-import type { EmailOutcome } from '@apps/runway/types';
+import {
+  useBillNotices,
+  useNoticeMatch,
+} from '@apps/runway/hooks/useBankNotices';
+import { canAddNoticeAsBill } from '@apps/runway/engine/bankNotices';
+import type { NoticeMatch } from '@apps/runway/engine/bankNotices';
+import type { BankNotice, EmailOutcome } from '@apps/runway/types';
+import { setBillPreset } from '@apps/runway/utils/billPreset';
 
 const ADDABLE_OUTCOMES: EmailOutcome[] = ['notPurchase', 'unread'];
 
@@ -81,7 +93,23 @@ const OUTCOME_ICONS: Record<EmailOutcome, LucideIcon> = {
   notTracking: CircleSlash,
   refund: Undo2,
   cancel: PackageX,
+  notice: Landmark,
 };
+
+/** Which payment a bank notice is about: the bill's and the day, else who it was to. */
+function describeNoticeLine(
+  notice: BankNotice | null,
+  match: NoticeMatch | null,
+) {
+  if (!notice) return null;
+  if (match?.dueOn != null) {
+    return NOTICE_WORDS.aboutPayment(
+      match.billName,
+      formatDateOrdinalUTC(match.dueOn),
+    );
+  }
+  return notice.payee === null ? null : NOTICE_WORDS.toPayee(notice.payee);
+}
 
 function EmailHeader({ event }: { event: EmailEventRead }) {
   const canSeeDebug = useCanSeeDebugDetails();
@@ -126,8 +154,14 @@ function EmailEventSheet({ event, onClose }: EmailEventSheetProps) {
   const [isWholeShown, setIsWholeShown] = useState(false);
   const [isAdding, setIsAdding] = useState(false);
   const [addFailure, setAddFailure] = useState<AddFailure | null>(null);
+  const [isAnswering, setIsAnswering] = useState(false);
   const actions = useEmailActions();
-  const { closeMoreEntry, showTab, openPurchase } = useRunwayUrlState();
+  const { closeMoreEntry, showTab, openPurchase, showAddOnTab, showOnPlan } =
+    useRunwayUrlState();
+  const match = useNoticeMatch(event.id);
+  const billNotice = useBillNotices(match?.billId ?? '').find(
+    (entry) => entry.eventId === event.id,
+  );
   const purchaseIds = useAppSelector(selectPurchaseIds);
   const { addToast } = useToast();
   const isAddShown = useSteadyBusy(isAdding) || isAdding;
@@ -169,6 +203,52 @@ function EmailEventSheet({ event, onClose }: EmailEventSheetProps) {
     (ADDABLE_OUTCOMES.includes(event.outcome) && event.purchaseId === null) ||
     isPurchaseRemoved;
 
+  const { bankNotice } = event;
+  const isProblemNotice =
+    bankNotice?.kind === 'paymentFailed' ||
+    bankNotice?.kind === 'paymentCancelled';
+  const canGotIt =
+    isProblemNotice && match === null && event.noticeAnswer === null;
+  const canMakeBill =
+    bankNotice != null && match === null && canAddNoticeAsBill(bankNotice);
+  const noticeLine = describeNoticeLine(bankNotice ?? null, match);
+  const whyNothing = bankNotice
+    ? NOTICE_WORDS.whyNothing(bankNotice.kind)
+    : null;
+
+  const answerNotice = () => {
+    if (isAnswering) return;
+    setIsAnswering(true);
+    actions
+      .answerNotice(event.id)
+      .then(onClose)
+      .catch((error: unknown) => {
+        console.error('A bank notice was not answered', error);
+        addToast({ title: NOTICE_WORDS.gotItFailed, type: 'error' });
+      })
+      .finally(() => setIsAnswering(false));
+  };
+
+  const addAsBill = async () => {
+    if (!bankNotice) return;
+    setBillPreset({
+      name: bankNotice.payee ?? '',
+      amountCents: bankNotice.amountCents,
+      dueOn: isProblemNotice ? null : bankNotice.date,
+    });
+    onClose();
+    closeMoreEntry();
+    await showAddOnTab('bill', 'plan', 'bills');
+  };
+
+  const openBill = () => {
+    if (match === null) return;
+    const { billId } = match;
+    onClose();
+    closeMoreEntry();
+    afterBackLayersClose(() => void showOnPlan('bills', { itemId: billId }));
+  };
+
   const addAsPurchase = () => {
     if (isAdding) return;
     setIsAdding(true);
@@ -201,9 +281,20 @@ function EmailEventSheet({ event, onClose }: EmailEventSheetProps) {
             <span className='min-w-0 break-words'>
               {isPurchaseRemoved
                 ? EMAIL_WORDS.purchaseRemoved
-                : describeEmailOutcome(event.outcome)}
+                : describeEmailOutcome(event.outcome, bankNotice ?? null)}
             </span>
           </p>
+          {noticeLine !== null && (
+            <p className='text-muted-foreground pl-6 text-sm'>{noticeLine}</p>
+          )}
+          {whyNothing !== null && (
+            <p className='text-muted-foreground pl-6 text-sm'>{whyNothing}</p>
+          )}
+          {isProblemNotice && billNotice?.isPaid === false && (
+            <p className='text-muted-foreground pl-6 text-sm'>
+              {NOTICE_WORDS.failedUnpaid}
+            </p>
+          )}
           {(event.outcome === 'unread' ||
             event.outcome === 'notPurchase' ||
             isPurchaseRemoved) && (
@@ -238,6 +329,38 @@ function EmailEventSheet({ event, onClose }: EmailEventSheetProps) {
         )}
         {(hasPurchase || hasWholeEmail || event.outcome !== 'filtered') && (
           <ActionGroup isRoomy>
+            {canGotIt && (
+              <ActionRow
+                isGrouped
+                isRoomy
+                icon={<Check />}
+                label={NOTICE_WORDS.gotIt}
+                subtitle={NOTICE_WORDS.gotItSub}
+                isDisabled={isAnswering}
+                onClick={answerNotice}
+              />
+            )}
+            {match !== null && (
+              <ActionRow
+                isGrouped
+                isRoomy
+                hasChevron
+                icon={<CalendarCheck />}
+                label={NOTICE_WORDS.openBill(match.billName)}
+                onClick={openBill}
+              />
+            )}
+            {canMakeBill && (
+              <ActionRow
+                isGrouped
+                isRoomy
+                hasChevron
+                icon={<PlusCircle />}
+                label={NOTICE_WORDS.addAsBill}
+                subtitle={NOTICE_WORDS.addAsBillSub}
+                onClick={() => void addAsBill()}
+              />
+            )}
             {canAdd && (
               <ActionRow
                 isGrouped
