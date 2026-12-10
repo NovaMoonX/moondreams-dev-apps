@@ -470,6 +470,7 @@ const LINK_DOC_FIELDS = {
   cardDetails: 'never',
   logoShared: 'never',
   reconnectedAt: 'never',
+  historySweptAt: 'never',
   sealed: 'never',
 } satisfies Record<keyof LinkDoc, ShareDecision>;
 

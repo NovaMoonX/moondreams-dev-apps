@@ -5,7 +5,6 @@ import type {
   OpenAccount,
   OpenCard,
   OpenPurchase,
-  OpenReleasedCharge,
   PurchaseLine,
 } from '@apps/runway/types';
 import {
@@ -217,36 +216,12 @@ export function describePurchaseRemoval(
   return `${kind} removed: ${getPurchaseTitle(purchase, nameOf)}, ${formatSentenceMoney(purchase.amountCents)} on ${formatDateOrdinalUTC(purchase.date)}.`;
 }
 
-/** The change-log sentence for a placed pending charge the bank dropped, and what it no longer counts against. */
-export function describeReleasedCharge(
-  charge: OpenReleasedCharge,
-  nameOf: (envelopeId: string) => string,
-): string {
-  const isRefund = charge.amountCents < 0;
-  const kind = isRefund ? 'refund' : 'charge';
-  const what = charge.title ?? `A pending ${kind}`;
-  const where = describeEnvelopes(charge.lines, nameOf);
-  const tail = where
-    ? ` It no longer ${isRefund ? 'adds to' : 'counts against'} ${where}.`
-    : '';
-  return `The bank dropped a pending ${kind}: ${what}, ${formatSentenceMoney(Math.abs(charge.amountCents))} on ${formatDateOrdinalUTC(charge.date)}.${tail}`;
-}
-
 /** The change-log sentence for keeping a purchase from the bank in Free to Spend, with no envelope. */
 export function describePurchaseKeptFree(
   purchase: OpenPurchase,
   nameOf: (envelopeId: string) => string,
 ): string {
   return `Purchase kept in Free to Spend: ${getPurchaseTitle(purchase, nameOf)}, ${formatSentenceMoney(purchase.amountCents)} on ${formatDateOrdinalUTC(purchase.date)}.`;
-}
-
-/** The change-log sentence for a bank purchase dated before its bank was linked, which is history and not counted. */
-export function describePurchaseHistory(
-  purchase: OpenPurchase,
-  nameOf: (envelopeId: string) => string,
-): string {
-  const kind = isRefund(purchase) ? 'Money in' : 'Purchase';
-  return `${kind} from before the bank was linked, so it is not counted: ${getPurchaseTitle(purchase, nameOf)}, ${formatSentenceMoney(purchase.amountCents)} on ${formatDateOrdinalUTC(purchase.date)}.`;
 }
 
 /** The change-log sentence for putting a sent purchase back in Needs a home. */

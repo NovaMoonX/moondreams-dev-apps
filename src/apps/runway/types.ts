@@ -731,6 +731,8 @@ export interface LinkDoc {
   logoShared: boolean | null;
   /** When the person last reconnected this sign-in; null until then, and missing on a link written before it was kept (read missing as null). */
   reconnectedAt: number | null;
+  /** When a sweep of the purchases from before this link was made read them all and turned each to history; null until then. */
+  historySweptAt: number | null;
   sealed: Sealed;
 }
 

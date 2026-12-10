@@ -23,9 +23,9 @@ import type {
 } from '../../runwayTypes.js';
 import {
   createDone,
-  isInClosedMonth,
   isPastDeadline,
   logPassFailure,
+  markLedgerWrite,
   planDoc,
   sealFor,
   writeChange,
@@ -71,17 +71,6 @@ async function linkOne(
       return null;
     }
     if (
-      isInClosedMonth(
-        {
-          dirtyFrom: (plan.get('dirtyFrom') as string | null) ?? null,
-          today: ctx.today,
-        },
-        [deposit.date],
-      )
-    ) {
-      return null;
-    }
-    if (
       (day.data() as Partial<IncomeDayDoc> | undefined)?.status === 'notArrived'
     ) {
       return null;
@@ -91,6 +80,7 @@ async function linkOne(
     if (leavePair === null) return null;
     const leaveTick = await readTickExit(transaction, ctx, deposit);
 
+    markLedgerWrite(transaction, ctx, plan, [deposit.date]);
     leavePair();
     leaveTick?.write();
     transaction.update(depositRef, {
@@ -158,8 +148,7 @@ export async function runDepositDays(
     return !deposit ||
       !day ||
       deposit.date < since ||
-      ctx.touched.has(deposit.id) ||
-      isInClosedMonth(ctx, [deposit.date])
+      ctx.touched.has(deposit.id)
       ? []
       : [{ deposit, dayKey, dayOn: day.expectedOn }];
   });
