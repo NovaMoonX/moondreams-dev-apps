@@ -1,11 +1,9 @@
-import { todayAsUtcDate } from '@apps/runway/engine/dates';
 import { createSelector } from '@reduxjs/toolkit';
 
 import type { RootState } from '@/store';
 import { getUndoneDueDays } from '@apps/runway/engine/autoPay';
 import {
   findBillNotices,
-  findNoticeMarks,
   findNoticeWarnings,
   findSubscriptionTasks,
   matchNotice,
@@ -13,13 +11,11 @@ import {
   toNoticeBills,
   type BillNotice,
   type NoticeEvent,
-  type NoticeMark,
   type NoticeMatch,
   type NoticeWarning,
   type SubscriptionTask,
 } from '@apps/runway/engine/bankNotices';
 import { isTrackingLevel } from '@apps/runway/engine/level';
-import { selectIsAutoPayReady } from '@apps/runway/store/selectors/autoPaySelectors';
 import { selectEmailEvents } from '@apps/runway/store/selectors/emailSelectors';
 import { selectRecentFrom } from '@apps/runway/store/selectors/historySelectors';
 import { selectLevel } from '@apps/runway/store/selectors/levelSelectors';
@@ -34,7 +30,7 @@ const selectStartDate = (state: RootState) =>
   state.runway.plan?.startDate ?? null;
 
 /** Bank emails that say something about money, at Track and Link only: Plan never reads email. */
-export const selectNoticeEvents = createSelector(
+const selectNoticeEvents = createSelector(
   [selectEmailEvents, selectLevel],
   (events, level): NoticeEvent[] =>
     isTrackingLevel(level)
@@ -55,7 +51,7 @@ export const selectNoticeEvents = createSelector(
 );
 
 /** The live bills as the notices read them. Takes the current time as its second argument. */
-export const selectNoticeBills = createSelector(
+const selectNoticeBills = createSelector(
   [
     selectBills,
     selectBillPayments,
@@ -78,7 +74,6 @@ export const selectNoticeBills = createSelector(
 
 const NO_WARNINGS: NoticeWarning[] = [];
 const NO_TASKS: SubscriptionTask[] = [];
-const NO_MARKS: NoticeMark[] = [];
 const NO_NOTICES: Record<string, BillNotice[]> = {};
 
 /** Failed or cancelled payments to flag in Things to fix. Takes the current time as its second argument. */
@@ -139,19 +134,4 @@ export const selectNoticeMatches = createSelector(
             return match ? [[event.id, match] as const] : [];
           }),
         ),
-);
-
-/** Payments a "payment sent" email settles at Track, once everything it reads is loaded. Takes the current time as its second argument. */
-export const selectNoticeMarks = createSelector(
-  [
-    selectNoticeEvents,
-    selectNoticeBills,
-    selectIsAutoPayReady,
-    selectLevel,
-    (_state: RootState, now: number) => now,
-  ],
-  (events, bills, isReady, level, now) =>
-    isReady && level === 'track' && events.length > 0
-      ? findNoticeMarks({ events, bills, today: todayAsUtcDate(now), now })
-      : NO_MARKS,
 );
