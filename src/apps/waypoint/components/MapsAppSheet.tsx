@@ -1,10 +1,11 @@
 import type { ReactNode } from 'react';
 
 import { useToast } from '@moondreamsdev/dreamer-ui/hooks';
-import { Check, Map as MapIcon, MapPin, Navigation } from 'lucide-react';
+import { Check, MapPin } from 'lucide-react';
 
 import ActionGroup from '@/components/ActionGroup';
 import ActionRow from '@/components/ActionRow';
+import { GoogleMapsMark, WazeMark } from '@/components/BrandMarks';
 import DetailSheet from '@/components/DetailSheet';
 import { useAuth } from '@/hooks/useAuth';
 import { useAppDispatch, useAppSelector } from '@/store';
@@ -18,17 +19,27 @@ import { MAPS_APP_LABELS } from '@apps/waypoint/constants';
 import { setMapsApp } from '@apps/waypoint/store/actions/tripPrefsActions';
 import { closeMapsSheet } from '@apps/waypoint/store/slices/tripPrefsSlice';
 
+const markDisc = (mark: ReactNode) => (
+  <span className='grid size-10 place-items-center rounded-full bg-white'>
+    {mark}
+  </span>
+);
+
 const OPTIONS: { app: MapsApp; icon: ReactNode; subtitle: string }[] = [
   {
     app: 'GOOGLE',
-    icon: <MapIcon />,
+    icon: markDisc(<GoogleMapsMark />),
     subtitle: 'Drive, walk, bike or transit',
   },
   { app: 'APPLE', icon: <MapPin />, subtitle: 'On your iPhone, iPad or Mac' },
-  { app: 'WAZE', icon: <Navigation />, subtitle: 'Turn by turn for driving' },
+  {
+    app: 'WAZE',
+    icon: markDisc(<WazeMark />),
+    subtitle: 'Turn by turn for driving',
+  },
 ];
 
-const SAVE_WAIT_MS = 1500;
+const SAVE_WAIT_MS = 500;
 
 const wait = (ms: number) =>
   new Promise<void>((resolve) => {
@@ -101,7 +112,7 @@ function MapsAppSheet() {
           ))}
         </ActionGroup>
         <p className='text-muted-foreground text-center text-sm'>
-          We’ll remember this. You can change it on My Trips.
+          We’ll remember this. Change it anytime on My Trips.
         </p>
       </div>
     </DetailSheet>

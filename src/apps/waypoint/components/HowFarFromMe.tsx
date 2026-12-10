@@ -32,7 +32,8 @@ type Result =
   | { kind: 'NOTE'; text: string; error: string | null };
 
 const NOTES = {
-  DENIED: 'Location is off',
+  DENIED:
+    'Location is off for this site. Allow it in your browser, then tap again.',
   NO_FIX: 'Couldn’t find where you are just now',
   PAUSED: 'Live times are paused for now',
   FAILED: 'Couldn’t get a time right now',
@@ -136,7 +137,7 @@ function HowFarFromMe({
             type='button'
             variant='link'
             size='sm'
-            className='text-primary relative h-auto min-h-0 p-0! text-sm font-medium before:absolute before:inset-x-0 before:-inset-y-2.5'
+            className='text-primary relative h-auto min-h-0 p-0! text-sm font-medium no-underline! before:absolute before:inset-x-0 before:-inset-y-2.5 hover:no-underline! focus:no-underline!'
             aria-busy={isWorking}
             onClick={() => {
               if (!isWorking) void ask();
