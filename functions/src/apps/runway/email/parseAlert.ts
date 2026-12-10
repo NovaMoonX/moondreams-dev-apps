@@ -1,3 +1,5 @@
+import type { BankNoticeKind } from '../runwayTypes.js';
+
 const DAY_MS = 86_400_000;
 export const MAX_CENTS = 100_000_000;
 const MONTHS = [
@@ -65,7 +67,7 @@ const HARD_NOT_PURCHASE_SIGNAL =
 const STRONG_PURCHASE_SUBJECT =
   /\$\s?\d[\d,.]*\s+(?:transaction|charge|purchase)\b|\b(?:you made|you spent|purchase (?:approved|of)|was charged)\b/i;
 const NOT_PURCHASE_SIGNAL =
-  /\b(payment (?:received|posted|scheduled|due|reminder|confirmation|was received|has been received|is due)|statement (?:is )?(?:ready|available)|password|verification code|security code|one-time|refund|credit (?:posted|to your)|deposit|low balance|balance (?:alert|summary)|declined|minimum payment|due date|thank you for your payment|zelle|transfer|unsubscribe from)\b/i;
+  /\b(payment (?:received|posted|scheduled|due|reminder|confirmation|was received|has been received|is due)|statement (?:is )?(?:ready|available)|password|verification code|security code|one-time|refund|credit (?:posted|to your)|deposit|low balance|balance (?:alert|summary)|declined|minimum payment|due date|thank you for your payment|(?:zelle|venmo|cash app)\b[^|]{0,40}\b(?:received|sent you|paid you)|sent you|transfer|unsubscribe from)\b/i;
 const MERCHANT_STOP = /^(?:this|your|the|least|any|a|an|\d{1,2}:\d{2})\b/i;
 
 const INSTITUTIONS: [RegExp, string][] = [
@@ -379,6 +381,39 @@ const readInstitution = (
   return named(from) ?? named(subject) ?? fromHost ?? named(text.slice(0, 600));
 };
 
+const flattenBody = (text: string) =>
+  text
+    .replace(/\s*\n\s*/g, ' | ')
+    .replace(/[ \t]+/g, ' ')
+    .replace(/\$ \| (?=\d)/g, '$');
+
+const SENT_TO_PERSON = [
+  new RegExp(
+    `\\byou(?:['’]ve)? sent\\s+${AMOUNT}\\s+to\\s+${MERCHANT}${MERCHANT_END}`,
+    'i',
+  ),
+  new RegExp(`\\byou paid\\s+${MERCHANT}\\s+${AMOUNT}`, 'i'),
+];
+
+/** Money the person sent to another person (Zelle, Venmo, Cash App) is a purchase named by the person it went to. */
+function readSentToPerson(
+  text: string,
+): { amountCents: number; merchant: string } | null {
+  const [toPerson, paid] = SENT_TO_PERSON;
+  const sent = toPerson.exec(text);
+  const paidTo = paid.exec(text);
+  const found = sent
+    ? { amount: sent[1], name: sent[2] }
+    : paidTo
+      ? { amount: paidTo[2], name: paidTo[1] }
+      : null;
+  const cents = found === null ? null : toCents(found.amount);
+  const merchant = found === null ? null : cleanMerchant(found.name);
+  return cents !== null && merchant !== null && merchant.length >= 2
+    ? { amountCents: cents, merchant }
+    : null;
+}
+
 /** Reads a bank's purchase alert by pattern. `null` when it cannot be sure (the caller asks the AI); `isPurchase: false` only when it has no number at all or its subject or opening plainly says it is something else. */
 export function parseAlertEmail({
   from,
@@ -391,13 +426,23 @@ export function parseAlertEmail({
   text: string;
   receivedAt: number;
 }): ParsedAlert | null {
-  const body = text
-    .replace(/\s*\n\s*/g, ' | ')
-    .replace(/[ \t]+/g, ' ')
-    .replace(/\$ \| (?=\d)/g, '$');
+  const body = flattenBody(text);
   const all = `${subject} | ${body}`;
   if (!/\d/.test(all)) return NOT_A_PURCHASE;
   if (!/\$\s?\d/.test(all)) return null;
+  const sent = /\b(?:declined|failed|could(?:n['’]t| not))\b/i.test(all)
+    ? null
+    : readSentToPerson(all);
+  if (sent !== null) {
+    return {
+      isPurchase: true,
+      amountCents: sent.amountCents,
+      merchant: sent.merchant,
+      lastFour: readLastFour(all),
+      date: readDate(all, receivedAt),
+      institution: readInstitution(from, subject, body),
+    };
+  }
   if (NOT_PURCHASE_SIGNAL.test(subject) && !PURCHASE_SIGNAL.test(subject)) {
     return NOT_A_PURCHASE;
   }
@@ -423,6 +468,146 @@ export function parseAlertEmail({
     merchant,
     lastFour: readLastFour(all),
     date: readDate(all, receivedAt),
+    institution: readInstitution(from, subject, body),
+  };
+}
+
+/** What a bank's email that is not a purchase is about: a notice kind, or a bank's refund or reversal of a charge. */
+export type PatternNotice = BankNoticeKind | 'refund' | 'reversal';
+
+const NOTICE_PATTERNS: [PatternNotice, RegExp][] = [
+  ['declined', /\bdeclined\b/i],
+  [
+    'paymentFailed',
+    /\bpayments?\b[^|]{0,40}\b(?:failed|returned|unsuccessful|rejected|didn['’]?t go through|did not go through|could not be (?:processed|sent|completed)|couldn['’]?t be (?:processed|sent|completed)|was not processed|not processed)\b|\b(?:failed|returned|unsuccessful) (?:ach )?payment\b|\binsufficient funds\b|\bunable to process (?:your )?payment\b/i,
+  ],
+  [
+    'paymentCancelled',
+    /\bpayments?\b[^|]{0,40}\bcancell?ed\b|\bcancell?ed payment\b/i,
+  ],
+  [
+    'paymentScheduled',
+    /\b(?:payment|autopay)\b[^|]{0,40}\b(?:scheduled|set up|will be (?:made|sent|processed|debited|withdrawn))\b|\b(?:scheduled|upcoming) payment\b/i,
+  ],
+  [
+    'deposit',
+    /\bdeposit(?:ed)?\b|\b(?:zelle|venmo|cash app)\b[^|]{0,40}\b(?:received|sent you|paid you)\b|\b(?:sent|paid) you \$|\byou(?:['’]ve| have)? received (?:money|a payment|\$)/i,
+  ],
+  [
+    'paymentSent',
+    /\b(?:received|posted) your (?:[a-z]+ )?payment\b|\bpayment (?:received|posted|was received|was posted|has been received|has been posted|was made|was sent|has been (?:made|sent|processed)|successful|confirmation)\b|\bthank you for your payment\b|\byour payment (?:went through|is complete|was successful)\b/i,
+  ],
+  [
+    'reversal',
+    /\brevers(?:ed|al)\b|\bvoided\b|\bhold (?:was |has been )?released\b|\b(?:pending )?(?:charge|transaction|authorization)[^|]{0,30}\b(?:removed|released)\b/i,
+  ],
+  [
+    'refund',
+    /\brefund(?:ed)?\b|\bcredit(?:ed)? (?:posted|to your)\b|\bstatement credit\b/i,
+  ],
+  [
+    'statement',
+    /\bstatement\b[^|]{0,30}\b(?:ready|available|is here)\b|\bnew statement\b|\be-?statement\b/i,
+  ],
+  [
+    'balance',
+    /\blow balance\b|\bbalance (?:alert|summary|is low|below|fell|dropped)\b|\baccount balance\b/i,
+  ],
+  [
+    'paymentDue',
+    /\bpayment (?:is )?due\b|\bpayment reminder\b|\bminimum payment\b|\bdue date\b|\bbill is due\b|\bdue (?:on|in|soon|tomorrow|today)\b/i,
+  ],
+  [
+    'transfer',
+    /\btransfer(?:red)?\b[^|]{0,40}\b(?:between|complete|completed|scheduled|processed)\b|\b(?:account|funds|money) transfer\b|\btransfer (?:confirmation|complete|completed)\b/i,
+  ],
+  [
+    'security',
+    /\b(?:verification|security|one-time|login|sign-in|access) (?:code|passcode|pin)\b|\bpasscode\b|\bpassword\b|\bsign[- ]?in (?:attempt|alert)\b|\bnew sign[- ]?in\b|\bunusual (?:sign[- ]?in|activity)\b|\bverify your (?:identity|email|device)\b/i,
+  ],
+];
+
+/** Labels a bank email that is not a purchase by pattern: the subject decides first, then the opening of the body. Null when nothing matches. */
+export function readNoticeKind(
+  subject: string,
+  text: string,
+): PatternNotice | null {
+  const bodyHead = text.replace(/\s+/g, ' ').slice(0, 300);
+  const named = (haystack: string) =>
+    haystack === ''
+      ? null
+      : (NOTICE_PATTERNS.find(([, pattern]) => pattern.test(haystack))?.[0] ??
+        null);
+  return named(subject) ?? named(bodyHead);
+}
+
+const CARD_ISSUER =
+  /american express|amex|capital ?one|discover|citi|apple card/i;
+const CARD_PAYMENT_WORDS =
+  /\b(?:credit card|card (?:payment|balance|account)|your [\w ]{0,20} card)\b/i;
+
+/** Whether a payment notice is toward a credit card's balance: its sender is a card issuer or it says so. */
+export const isCardPaymentMail = (
+  from: string,
+  subject: string,
+  text: string,
+) =>
+  CARD_ISSUER.test(from) ||
+  CARD_PAYMENT_WORDS.test(`${subject} ${text.slice(0, 300)}`);
+
+/** The day a notice names (a payment's scheduled, due or posted day), future days allowed; null when none is written. */
+function readNoticeDate(text: string, receivedAt: number): number | null {
+  const arrivedOn = arrivalDay(receivedAt);
+  const year = new Date(arrivedOn).getUTCFullYear();
+  const withYear = (month: number, day: number, written: number | null) => {
+    const base = written ?? year;
+    const candidate = dayOf(base < 100 ? 2000 + base : base, month, day);
+    return written === null && candidate < arrivedOn - 60 * DAY_MS
+      ? dayOf(base + 1, month, day)
+      : candidate;
+  };
+  const named = [...text.matchAll(NAMED_DATE)].map((match) => ({
+    at: match.index ?? 0,
+    date: withYear(
+      MONTHS.indexOf(match[1].slice(0, 3).toLowerCase()),
+      Number(match[2]),
+      match[3] ? Number(match[3]) : null,
+    ),
+  }));
+  const numeric = [...text.matchAll(NUMERIC_DATE)]
+    .filter((match) => Number(match[1]) <= 12 && Number(match[2]) <= 31)
+    .map((match) => ({
+      at: match.index ?? 0,
+      date: withYear(
+        Number(match[1]) - 1,
+        Number(match[2]),
+        match[3] ? Number(match[3]) : null,
+      ),
+    }));
+  const first = [...named, ...numeric].sort((a, b) => a.at - b.at)[0];
+  return first?.date ?? null;
+}
+
+/** What the patterns can read from a bank notice without the AI: the amount, the day it names, the last four and the bank. Never a payee. */
+export function readNoticeFacts({
+  from,
+  subject,
+  text,
+  receivedAt,
+}: {
+  from: string;
+  subject: string;
+  text: string;
+  receivedAt: number;
+}): ParsedAlert {
+  const body = flattenBody(text);
+  const all = `${subject} | ${body}`;
+  return {
+    isPurchase: false,
+    amountCents: /\$\s?\d/.test(all) ? readAmount(all) : null,
+    merchant: null,
+    lastFour: readLastFour(all),
+    date: readNoticeDate(all, receivedAt),
     institution: readInstitution(from, subject, body),
   };
 }

@@ -1265,6 +1265,37 @@ export interface StoreEmail {
   isWholeOrder: boolean;
   /** The store as the email named it. */
   merchant: string | null;
+  /** A refund or reversal the bank (not the store) wrote about; missing is false. */
+  fromBank?: boolean;
+}
+
+/** What a bank email that is not a purchase is about (`security` is codes, password and sign-in alerts). */
+export type BankNoticeKind =
+  | 'declined'
+  | 'paymentScheduled'
+  | 'paymentSent'
+  | 'paymentFailed'
+  | 'paymentCancelled'
+  | 'paymentDue'
+  | 'subscriptionCancelled'
+  | 'deposit'
+  | 'transfer'
+  | 'balance'
+  | 'statement'
+  | 'security';
+
+/** An email about money that is not a purchase, as Functions read it. */
+export interface BankNotice {
+  kind: BankNoticeKind;
+  /** Who the payment is to (the biller; for a card payment the card or issuer; the service for a subscription; who sent a deposit); null when not stated. */
+  payee: string | null;
+  /** Positive integer cents; null when not stated. */
+  amountCents: Cents | null;
+  /** UTC midnight of the payment's day (scheduled for, made on, due on, failed on); null when not stated. */
+  date: DateOnly | null;
+  lastFour: string | null;
+  /** The payment is toward a credit card's balance. */
+  isCardPayment: boolean;
 }
 
 /** A cancellation taken off an order that had not been charged yet. */
@@ -1390,7 +1421,8 @@ export type EmailOutcome =
   | 'unread'
   | 'notTracking'
   | 'refund'
-  | 'cancel';
+  | 'cancel'
+  | 'notice';
 
 /** What kind of sender an email came from, as Functions judged it: a bank's alert, a store's receipt, or something that is not money. */
 export type EmailSenderKind = 'bank' | 'store' | 'other';
@@ -1410,6 +1442,10 @@ export interface EmailEventDoc {
   addedByPersonAt: number | null;
   /** When the person removed the purchase it became, epoch ms, so it can be added again; null otherwise (a merge into the bank's charge never sets it) and on an older event. */
   purchaseRemovedAt: number | null;
+  /** How the person answered a notice ("It went through after all", "Keep the bill", "Not this bill"); written by the app, null until then (and on an older event). */
+  noticeAnswer: 'dismissed' | null;
+  /** When the person answered, epoch ms; null until then (and on an older event). */
+  noticeAnsweredAt: number | null;
   /** A Firestore Timestamp in the document (the TTL field); read as epoch ms. */
   expiresAt: number;
   sealed: Sealed;
@@ -1429,6 +1465,8 @@ export interface EmailEventSealed {
   readBy: 'pattern' | 'ai' | null;
   /** What a store's email does to an order; null for any other email (missing on an older event, read as null). */
   storeEmail?: StoreEmail | null;
+  /** What a notice email is about; null for any other email (missing on an older event, read as null). */
+  bankNotice?: BankNotice | null;
   /** The company's logo (an https address or an image data URL) when the email is confidently from one; null when unknown (missing on an older event, read as null). */
   senderLogo: string | null;
   /** That company's name, a store the shared shop list knows or a bank the alert names; null when unknown (missing on an older event, read as null). */
