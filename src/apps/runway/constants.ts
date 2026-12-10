@@ -6271,6 +6271,12 @@ export const DONE_FOR_YOU_WORDS = {
   kindDeposit: 'Linked to a pay',
   kindPair: 'Moved between accounts',
   kindAutoMark: 'Marked paid',
+  kindEmailPaid: 'Paid, from your bank’s email',
+  emailPaid: (name: string) => `Marked ${name} paid`,
+  emailPaidWhy: 'Your bank’s email says it sent this payment.',
+  undoEmailPaid: 'Undo and mark it not paid',
+  undoneEmailPaid: 'Marked not paid',
+  emailPaidGone: 'It is no longer marked paid, so there is nothing to undo.',
   kindEnded: 'Ended',
   kindHistory: 'History',
   kindReleased: 'Dropped charge',
@@ -6294,6 +6300,19 @@ export const STORE_ORDER_WORDS = {
   cancelWhy: 'The store cancelled it before the card was charged.',
   cancelAfterCharge: (store: string, amount: string, place: string) =>
     `${store} cancellation of ${amount} went back to ${place}`,
+  bankReversedWhole: (store: string) =>
+    `Your bank reversed the ${store} charge`,
+  bankReversedPart: (store: string, amount: string) =>
+    `Your bank reversed ${amount} of a ${store} charge`,
+  bankReversedBack: (store: string, amount: string, place: string) =>
+    `Your bank reversed ${amount} from ${store}, back to ${place}`,
+  bankRefundApplied: (store: string, amount: string, place: string) =>
+    `Your bank refunded ${amount} from ${store} to ${place}`,
+  bankTied: (store: string, amount: string) =>
+    `Your bank’s ${amount} from ${store} tied to its purchase`,
+  bankWhy: (store: string) =>
+    `Your bank’s email named no order, and this is the only ${store} purchase from the last 60 days that fits.`,
+  bankCancelWhy: 'Your bank reversed it before it was charged.',
   undoRefund: 'Undo and send it to Needs a home',
   undoCancel: 'Undo and count the order again',
   refundSummary: (store: string, place: string) =>

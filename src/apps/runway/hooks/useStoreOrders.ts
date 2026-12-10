@@ -107,10 +107,55 @@ const describePlace = (
   return STORE_ORDER_WORDS.severalEnvelopes;
 };
 
-const whyOf = (action: StoreAction, store: string) =>
-  action.storeEmail.orderNumber !== null
+const whyOf = (action: StoreAction, store: string) => {
+  if (action.storeEmail.fromBank === true) {
+    return STORE_ORDER_WORDS.bankWhy(store);
+  }
+  return action.storeEmail.orderNumber !== null
     ? STORE_ORDER_WORDS.refundWhyNumber(action.storeEmail.orderNumber)
     : STORE_ORDER_WORDS.refundWhyStore(store);
+};
+
+/** What the entry for an uncharged order's cancellation says, worded as the bank's when the bank wrote it. */
+const getTakeOffTitle = (
+  isBank: boolean,
+  store: string,
+  plan: { amountCents: number; cents: number },
+) => {
+  const amount = formatCents(plan.cents);
+  if (plan.amountCents === 0) {
+    return isBank
+      ? STORE_ORDER_WORDS.bankReversedWhole(store)
+      : STORE_ORDER_WORDS.cancelWhole(store);
+  }
+  return isBank
+    ? STORE_ORDER_WORDS.bankReversedPart(store, amount)
+    : STORE_ORDER_WORDS.cancelTakenOff(store, amount);
+};
+
+/** What the entry for a refund or a cancellation after the charge says; `place` is null when the person still picks where it goes. */
+const getRefundTitle = (
+  action: StoreAction,
+  store: string,
+  amount: string,
+  place: string | null,
+) => {
+  const isBank = action.storeEmail.fromBank === true;
+  const isCancel = action.storeEmail.kind === 'cancel';
+  if (place === null) {
+    return isBank
+      ? STORE_ORDER_WORDS.bankTied(store, amount)
+      : STORE_ORDER_WORDS.refundTied(store, amount);
+  }
+  if (isBank) {
+    return isCancel
+      ? STORE_ORDER_WORDS.bankReversedBack(store, amount, place)
+      : STORE_ORDER_WORDS.bankRefundApplied(store, amount, place);
+  }
+  return isCancel
+    ? STORE_ORDER_WORDS.cancelAfterCharge(store, amount, place)
+    : STORE_ORDER_WORDS.refundApplied(store, amount, place);
+};
 
 /** At Track and Link, ties each refund or cancellation from a store's email to its order on its own, each with a Done for you entry and Undo. */
 export function useApplyStoreOrders(uid: string | null) {
@@ -220,15 +265,16 @@ export function useApplyStoreOrders(uid: string | null) {
                     ...entries,
                     {
                       kind: 'storeCancel',
-                      title:
-                        plan.amountCents === 0
-                          ? STORE_ORDER_WORDS.cancelWhole(store)
-                          : STORE_ORDER_WORDS.cancelTakenOff(
-                              store,
-                              formatCents(plan.cents),
-                            ),
+                      title: getTakeOffTitle(
+                        work.action.storeEmail.fromBank === true,
+                        store,
+                        plan,
+                      ),
                       detail: null,
-                      why: STORE_ORDER_WORDS.cancelWhy,
+                      why:
+                        work.action.storeEmail.fromBank === true
+                          ? STORE_ORDER_WORDS.bankCancelWhy
+                          : STORE_ORDER_WORDS.cancelWhy,
                       undo: {
                         kind: 'storeCancel',
                         written: written.order,
@@ -262,7 +308,6 @@ export function useApplyStoreOrders(uid: string | null) {
                 ),
                 bank === null ? null : email,
               );
-              const isCancel = work.action.storeEmail.kind === 'cancel';
               const amount = formatCents(Math.abs(applied.amountCents));
               return {
                 all: replace(
@@ -275,20 +320,7 @@ export function useApplyStoreOrders(uid: string | null) {
                   ...entries,
                   {
                     kind: 'storeRefund',
-                    title:
-                      place === null
-                        ? STORE_ORDER_WORDS.refundTied(store, amount)
-                        : isCancel
-                          ? STORE_ORDER_WORDS.cancelAfterCharge(
-                              store,
-                              amount,
-                              place,
-                            )
-                          : STORE_ORDER_WORDS.refundApplied(
-                              store,
-                              amount,
-                              place,
-                            ),
+                    title: getRefundTitle(work.action, store, amount, place),
                     detail:
                       place === null ? STORE_ORDER_WORDS.refundTiedWhy : null,
                     why: whyOf(work.action, store),
