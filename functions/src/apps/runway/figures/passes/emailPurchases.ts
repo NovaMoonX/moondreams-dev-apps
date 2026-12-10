@@ -220,7 +220,7 @@ async function mergeEmailTwin(
     }
     const merged = await mergeOne(ctx, bank, email, (entry) =>
       toEmailTwinSealed(entry, ctx.looks),
-    ).catch(() => null);
+    );
     if (merged !== null || isOnCost) return merged;
   }
   return isOnCost ? null : mergeEmailOnly(ctx, bank, email);
@@ -411,8 +411,9 @@ export async function runEmailTwins(
   if (![...byId.values()].some((purchase) => purchase.source === 'email')) {
     return 0;
   }
-  const { isLinkHistory } = await ctx.lists();
   const twins = findEmailTwins([...byId.values()]);
+  if (twins.split.size === 0 && twins.clear.size === 0) return 0;
+  const { isLinkHistory } = await ctx.lists();
   const splits = [...twins.split].flatMap(([emailId, bankIds]) => {
     const email = byId.get(emailId);
     const banks = bankIds.flatMap((id) => byId.get(id) ?? []);

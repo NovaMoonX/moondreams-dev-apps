@@ -1,5 +1,6 @@
 import type { DocumentSnapshot } from 'firebase-admin/firestore';
 
+import { DAY_MS } from '../../engine/dates.js';
 import { isTrackingLevel } from '../../engine/level.js';
 import { getChangeItemIds } from '../../engine/mergeMatch.js';
 import { resolveEnvelopes } from '../../engine/figures.js';
@@ -11,7 +12,9 @@ import {
   findStoreOrder,
   findStoreWork,
   getStoreName,
+  isOpenStoreAction,
   planStoreAction,
+  STORE_REFUND_LOOKBACK_DAYS,
   toStoreCancelSealed,
   toStoreRefundSealed,
   type StoreAction,
@@ -231,10 +234,7 @@ async function refund(
       toStoreRefundSealed(store, action, applied, place),
     );
     return {
-      changed: [
-        applied,
-        kept === null ? null : { ...email, lines: [], needsHome: false },
-      ],
+      changed: [applied, kept],
     };
   });
 }
@@ -279,11 +279,17 @@ export async function runStoreOrders(
   limit: number,
 ): Promise<number> {
   if (!isTrackingLevel(ctx.figures.level)) return 0;
-  const hasStoreMail = [...ctx.input.needsHome, ...ctx.input.purchases].some(
-    (purchase) => (purchase.storeEmail ?? null) !== null,
+  const known = [...ctx.input.needsHome, ...ctx.input.purchases];
+  const hasOpenAction = known.some(isOpenStoreAction);
+  const since = ctx.today - STORE_REFUND_LOOKBACK_DAYS * DAY_MS;
+  const hasRecentOrder = known.some(
+    (purchase) =>
+      purchase.storeEmail?.kind === 'order' && purchase.date >= since,
   );
-  if (!hasStoreMail) return 0;
-  const { emailEvents } = await ctx.lists();
+  if (!hasOpenAction && !hasRecentOrder) return 0;
+  const { emailEvents } = hasRecentOrder
+    ? await ctx.lists()
+    : { emailEvents: [] };
   const liveIds = new Set(
     resolveEnvelopes(ctx.input.items, ctx.input.versions, ctx.today).map(
       ({ item }) => item.id,
