@@ -134,6 +134,22 @@ const isSameValue = (a: Value, b: Value): boolean => {
     : a === b;
 };
 
+// A writer moving the old single link into the list, unchanged, isn't a change either.
+const isLegacyLinkMoved = (before: Doc | null | undefined, after: Doc | null | undefined) => {
+  const oldUrl = before?.linkUrl;
+  const oldLinks = before?.links;
+  const newLinks = after?.links;
+  return (
+    typeof oldUrl === 'string' &&
+    oldUrl !== '' &&
+    (oldLinks === undefined || oldLinks === null || (Array.isArray(oldLinks) && oldLinks.length === 0)) &&
+    (after?.linkUrl ?? null) === null &&
+    Array.isArray(newLinks) &&
+    newLinks.length === 1 &&
+    (newLinks[0] as { url?: unknown } | null)?.url === oldUrl
+  );
+};
+
 export const getChangedFields = (
   kind: ItemKind,
   before: Doc | null | undefined,
@@ -141,9 +157,12 @@ export const getChangedFields = (
 ): string[] => {
   const was = pickTracked(kind, before);
   const now = pickTracked(kind, after);
-  return TRACKED_FIELDS[kind].filter(
+  const changed = TRACKED_FIELDS[kind].filter(
     (field) => !isSameValue(was[field], now[field]),
   );
+  return isLegacyLinkMoved(before, after)
+    ? changed.filter((field) => field !== 'linkUrl' && field !== 'links')
+    : changed;
 };
 
 export const getChangeKind = (
