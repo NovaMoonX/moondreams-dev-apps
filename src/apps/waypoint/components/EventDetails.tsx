@@ -2,7 +2,7 @@ import { useState, type ReactNode } from 'react';
 
 import { Badge, Button } from '@moondreamsdev/dreamer-ui/components';
 import { join } from '@moondreamsdev/dreamer-ui/utils';
-import { Archive, ChevronRight, CircleCheck, DoorOpen, ListChecks, Plus, Shirt } from 'lucide-react';
+import { Archive, ChevronRight, CircleCheck, DoorOpen, ListChecks, Plus, Route, Shirt } from 'lucide-react';
 
 import ActionRow from '@/components/ActionRow';
 import AppCheckbox from '@/components/AppCheckbox';
@@ -31,12 +31,14 @@ import {
   MEAL_TYPE_LABELS,
   TRANSIT_TYPE_LABELS,
 } from '@apps/waypoint/constants';
+import { useEventLeg } from '@apps/waypoint/hooks/useEventLeg';
 import { useMemberNames } from '@apps/waypoint/hooks/useMemberNames';
 import { useTickTodo } from '@apps/waypoint/hooks/useTickTodo';
 import type { TimelineEvent, TripSpace } from '@apps/waypoint/types';
 import { describeEventDue, getWhoLabel } from '@apps/waypoint/utils/checklistDue';
 import { getEventBadge } from '@apps/waypoint/utils/eventBadge';
 import { getPrimaryEventLink, readEventLinks } from '@apps/waypoint/utils/eventLinks';
+import { formatLegLabel, formatLegMinutes, isTightLeg } from '@apps/waypoint/utils/legs';
 import type { EventTodoBlock, EventTodoRow } from '@apps/waypoint/utils/eventTodoBlock';
 import { formatEventTitle } from '@apps/waypoint/utils/eventTitle';
 import { getEventNavigationLocation } from '@apps/waypoint/utils/navigationLocation';
@@ -45,6 +47,7 @@ import { checkVenueHours, getTripWeekday, getWeekdayLabel } from '@apps/waypoint
 import { getFlightTrackingUrl, getTransitSummary } from '@apps/waypoint/utils/transitDetails';
 import {
   formatEventArriveBy,
+  formatEventLeaveBy,
   formatEventStartTime,
   formatEventTimeRange,
   getEventTime,
@@ -124,6 +127,9 @@ export function EventDetailLines({
   const locationLabel = [event.locationName, event.address].filter(Boolean).join(' · ');
   const { startMs, endMs, dayIndex, startTime, endTime } = getEventTime(trip, event);
   const isEasierPlanning = useIsGateOpen('waypoint', 'easier-planning');
+  const { leg, minutes: legMinutes } = useEventLeg(trip, isEasierPlanning ? event.id : null, dayIndex);
+  const leaveByLabel = legMinutes === null ? null : formatEventLeaveBy(trip, event, legMinutes);
+  const isLegTight = leg !== null && isTightLeg(legMinutes, leg.gapMinutes);
   const links = readEventLinks(event);
   const firstLink = links[0] ?? null;
   const hasFooterLink = getMapNavigationUrl(getEventNavigationLocation(event)) === null && getPrimaryEventLink(links, { isAnyKind: !isEasierPlanning }) !== null;
@@ -230,6 +236,19 @@ export function EventDetailLines({
           </p>
           {event.arriveByNote && <p className='text-muted-foreground pl-7 italic'>{event.arriveByNote}</p>}
         </div>
+      )}
+      {leg !== null && legMinutes !== null && leaveByLabel && (
+        <p className={join('flex items-center gap-2 text-sm font-medium', isLegTight && WARNING_INK)}>
+          <Route className={join('h-4 w-5 shrink-0', !isLegTight && 'text-muted-foreground')} aria-hidden='true' />
+          <span>
+            Leave by {leaveByLabel}
+            <span className={join('font-normal', !isLegTight && 'text-muted-foreground')}>
+              {' · '}
+              {formatLegLabel(leg.mode, legMinutes)}
+              {isLegTight && leg.gapMinutes !== null && leg.gapMinutes > 0 ? ` · ${formatLegMinutes(leg.gapMinutes)} between` : ''}
+            </span>
+          </span>
+        </p>
       )}
       {locationLabel && <LocationLink {...getEventNavigationLocation(event)} label={locationLabel} showCopy={!showTitle} />}
       {(event.venueOpenTime || event.venueCloseTime) && (

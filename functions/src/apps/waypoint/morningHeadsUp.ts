@@ -95,7 +95,7 @@ export function getMorningWeatherLines(input: {
       .filter(({ event }) => (event.attendeeTargetType === 'EVERYONE_INCLUDING_FUTURE' ? memberUids : event.assignedMemberIds).includes(uid))
       .map(({ heads }) => heads);
     const window = getHeadsUpWindow({ now, hour: 8, todayIndex: dayIndex, dayCount, events: mine, tomorrowNoonAt: now });
-    const first = buildHeadsUp({ now, zone: trip.timezone, window, events: mine, todos: [], hours })[0];
+    const first = buildHeadsUp({ now, zone: trip.timezone, window, events: mine, todos: [], hours, route: null })[0];
     return first ? new Map([...lines, [uid, first.text]]) : lines;
   }, new Map<string, string>());
 }

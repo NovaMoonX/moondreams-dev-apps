@@ -2,7 +2,9 @@ import { join } from '@moondreamsdev/dreamer-ui/utils';
 import { ArrowDown, Clock } from 'lucide-react';
 import { useMemo } from 'react';
 
+import { useEventLeg } from '@apps/waypoint/hooks/useEventLeg';
 import type { TimelineEvent, TripSpace } from '@apps/waypoint/types';
+import { formatLegPhrase } from '@apps/waypoint/utils/legs';
 import { checkTimeFit, getDayFitStops, getPastCheckNow, type FitLine, type FitStop } from '@apps/waypoint/utils/timeFit';
 
 const DAY_MS = 86_400_000;
@@ -186,6 +188,11 @@ export function WhereItFits({
     () => (wasStartMs === null ? [] : getDayFitStops(trip, events, wasStartMs, wasZone, ownId === null ? [] : [ownId])),
     [trip, events, wasStartMs, wasZone, ownId],
   );
+  const { leg, minutes } = useEventLeg(trip, ownId, dayIndex);
+  const travel =
+    leg !== null && leg.fromEvent !== null && minutes !== null
+      ? { fromId: leg.fromEvent.id, minutes, phrase: formatLegPhrase(leg.mode, minutes) }
+      : null;
   const isChanged = was === null || was.startMs !== stop.startMs;
   const lines = [
     ...extraLines,
@@ -193,6 +200,7 @@ export function WhereItFits({
       stop,
       others: stops,
       now: isChanged ? getPastCheckNow(trip, stop.startMs, zone, now) : null,
+      travel,
     }),
   ].slice(0, MAX_FIT_LINES);
   const weekdayOf = (day: number) => WEEKDAY_FORMAT.format(new Date(trip.startDate + day * DAY_MS));

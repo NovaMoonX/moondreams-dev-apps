@@ -8,7 +8,7 @@ import { zonedDateTimeToEpoch } from '@/utils/timezoneUtils';
 
 import { ATTIRE_EVENT_TYPES } from '@apps/waypoint/constants';
 import { selectOpenDueBeforeEvent } from '@apps/waypoint/store/dueBeforeEventSelectors';
-import { selectSortedTimelineEvents } from '@apps/waypoint/store/selectors';
+import { selectSortedTimelineEvents, selectStays, selectTimelineEvents } from '@apps/waypoint/store/selectors';
 import type { TimelineEvent, TripSpace } from '@apps/waypoint/types';
 import { isEventForMember } from '@apps/waypoint/utils/attendeeCalculators';
 import {
@@ -19,7 +19,10 @@ import {
   type HeadsUpHour,
   type HeadsUpToDo,
 } from '@apps/waypoint/utils/headsUp';
+import { buildHeadsUpRoute } from '@apps/waypoint/utils/headsUpRoute';
+import { getDayLegs, getLegLookups } from '@apps/waypoint/utils/legs';
 import { getEventTime, toTripDayTime, toTripMoment } from '@apps/waypoint/utils/tripTime';
+import { useLegRoutes } from '@apps/waypoint/queries/legRouteQueries';
 import type { TripWeather } from '@apps/waypoint/hooks/useTripWeather';
 
 const toHeadsUpEvent = (trip: TripSpace, event: TimelineEvent): HeadsUpEvent | null => {
@@ -86,6 +89,7 @@ export function useHeadsUpBase(trip: TripSpace, uid: string, now: number) {
         title: row.item.title,
         eventId: row.eventDue.event.id,
         dueAt: row.eventDue.dueAt,
+        isPacking: row.item.category === 'PACKING',
       })),
     [dueRows],
   );
@@ -120,7 +124,28 @@ export function useHeadsUp(trip: TripSpace, uid: string, now: number, weather: T
     ...eventHours,
     ...dayHours.filter((hour) => !eventHours.some((other) => other.startsAt === hour.startsAt)),
   ].sort((first, second) => first.startsAt - second.startsAt);
-  const lines = buildHeadsUp({ now, zone, window, events, todos, hours });
+  const timeline = useAppSelector(selectTimelineEvents);
+  const stays = useAppSelector(selectStays);
+  const routeDay = window?.dayIndex ?? null;
+  const legs = useMemo(
+    () => (routeDay === null ? [] : getDayLegs({ trip, events: timeline, stays, dayIndex: routeDay })),
+    [trip, timeline, stays, routeDay],
+  );
+  const lookups = useMemo(() => legs.flatMap((leg) => getLegLookups(leg)), [legs]);
+  const { answers } = useLegRoutes({ tripId: trip.id, lookups, isEnabled: lookups.length > 0 });
+  const route =
+    routeDay === null
+      ? null
+      : buildHeadsUpRoute({
+          trip,
+          stays,
+          events: timeline,
+          legs,
+          answers,
+          dayIndex: routeDay,
+          eventIds: events.filter((event) => event.dayIndex === routeDay).map((event) => event.id),
+        });
+  const lines = buildHeadsUp({ now, zone, window, events, todos, hours, route });
   const todayStarts = events.filter((event) => event.dayIndex === todayIndex).map((event) => event.startsAt);
   const firstEventStart = todayStarts.length > 0 ? Math.min(...todayStarts) : null;
   const weight = getHeadsUpWeight(lines, window, firstEventStart, now);
