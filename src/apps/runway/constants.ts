@@ -7,6 +7,11 @@ import {
   CATEGORY_LABELS,
   CATEGORY_PRIMARIES,
   DONE_FOR_YOU_ENGINE_WORDS,
+  CASH_OR_DEBIT_NAME,
+  DEPOSIT_ENGINE_WORDS,
+  MAX_DONE_LINE_IDS,
+  OVERDUE_DAYS,
+  PAIR_ENGINE_WORDS,
   RULE_ENGINE_WORDS,
   SPILL_ENGINE_WORDS,
   DEFAULT_CURRENCY_CODE,
@@ -1172,10 +1177,7 @@ export const SPEND_PILL_LIMIT = 12;
 /** Rows of goals or bills the starting amounts list shows before "Show all". */
 export const START_ROWS_PREVIEW = 6;
 
-/** The most checklist ticks a day keeps; the device keeps the cap, since the beta rules check no shape. */
-export const MAX_DONE_LINE_IDS = 200;
-/** Days an unconfirmed income day stays on the list after its date. */
-export const OVERDUE_DAYS = 14;
+export { MAX_DONE_LINE_IDS, OVERDUE_DAYS };
 export const MAX_NOTE_LENGTH = 300;
 /** The most characters of items kept from a read receipt. */
 export const MAX_RECEIPT_TEXT_LENGTH = 2000;
@@ -5179,7 +5181,7 @@ export const CARD_WORDS = {
   needsDay: 'Pick today or an earlier day.',
   paidBy: 'Paid by',
   paidByTitle: 'What did you pay with?',
-  cashOrDebit: 'Cash or debit',
+  cashOrDebit: CASH_OR_DEBIT_NAME,
   addsOwed: (name: string, amount: string) =>
     `Adds ${amount} to what you owe on ${name}.`,
   addsOwedMore: (name: string, amount: string) =>
@@ -5640,8 +5642,7 @@ export const DEPOSIT_WORDS = {
   whichTitle: 'Which pay is this?',
   dayRow: (differs: string | null) =>
     differs === null ? 'Same as expected' : differs,
-  linkedOne: (amount: string, day: string) =>
-    `Linked your ${amount} deposit to ${day}`,
+  linkedOne: DEPOSIT_ENGINE_WORDS.linkedOne,
   linkedMany: (count: number) => `Linked ${count} deposits to your pay`,
   linkedSub: 'It will not count as spending. Undo if it is not that pay.',
   linkedManySub: 'None of them count as spending. Undo if one is wrong.',
@@ -5677,10 +5678,8 @@ export const PAIR_WORDS = {
   arrivedOn: (day: string) => `Arrived ${day}`,
   cardPaymentTo: (card: string) => `Card payment to ${card}`,
   cardPaymentFrom: (account: string) => `Payment from ${account}`,
-  transferred: (amount: string, from: string, to: string) =>
-    `Moved ${amount} from ${from} to ${to}`,
-  paidCard: (amount: string, card: string, from: string) =>
-    `Recorded a ${amount} payment to ${card} from ${from}`,
+  transferred: PAIR_ENGINE_WORDS.transferred,
+  paidCard: PAIR_ENGINE_WORDS.paidCard,
   pairedMany: (count: number) => `Paired ${count} moves between your accounts`,
   transferredSub:
     'It will not count as spending or income. Undo if it is not a move between your accounts.',
@@ -6236,10 +6235,10 @@ export const DONE_FOR_YOU_WORDS = {
   endedWhy: 'Its last day has passed.',
   endedNote: 'Its history stays as it was.',
   nothingToUndo: 'Nothing to undo: it never counted.',
-  depositLinked: 'It will not count as spending.',
+  depositLinked: DEPOSIT_ENGINE_WORDS.depositLinked,
   chargeMatched: 'It no longer counts as spending.',
-  moved: 'It will not count as spending or income.',
-  cardPaid: 'The card shows it as paid.',
+  moved: PAIR_ENGINE_WORDS.moved,
+  cardPaid: PAIR_ENGINE_WORDS.cardPaid,
   cannotUndoRow: "Can't be undone now",
   undoMerge: 'Undo and keep them apart',
   joinUndone: 'Kept the two emails apart',

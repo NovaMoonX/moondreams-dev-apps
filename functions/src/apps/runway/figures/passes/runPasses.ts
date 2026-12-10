@@ -1,5 +1,7 @@
 import { logger } from 'firebase-functions';
 
+import { runAccountPairs } from './accountPairs.js';
+import { runDepositDays } from './depositDays.js';
 import { runBankMerges, runLinkHistoryMerges } from './mergePurchases.js';
 import { logPassFailure, type PassContext } from './passKit.js';
 
@@ -12,6 +14,8 @@ type Pass = (ctx: PassContext, limit: number) => Promise<number>;
 const PASSES: readonly { name: string; run: Pass }[] = [
   { name: 'bankMerge', run: runBankMerges },
   { name: 'linkHistoryMerge', run: runLinkHistoryMerges },
+  { name: 'deposit', run: runDepositDays },
+  { name: 'accountPair', run: runAccountPairs },
 ];
 
 /** Runs the automatic passes the phone runs on open, each recorded in Done for you with the entry the phone would write. A pass that fails is logged and the rest still run; resolves with how many records were written. */

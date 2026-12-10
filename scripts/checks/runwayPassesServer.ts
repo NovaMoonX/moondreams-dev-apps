@@ -5,6 +5,11 @@ import { getApps, initializeApp } from 'firebase-admin/app';
 import { getFirestore, type Firestore } from 'firebase-admin/firestore';
 
 import { getMergeEntryId } from '../../src/apps/runway/engine/mergeText.ts';
+import {
+  getCardPaymentMoveId,
+  getDepositEntryId,
+  getPairEntryId,
+} from '../../src/apps/runway/engine/pairing.ts';
 import { reworkPlan } from '../../functions/src/apps/runway/figures/reworkPlan.ts';
 import { SEALED_SCHEMA_VERSION } from '../../functions/src/apps/runway/link/linkShared.ts';
 import {
@@ -16,7 +21,10 @@ import {
   wrappedKeyPath,
 } from '../../functions/src/apps/runway/planKey.ts';
 import type {
+  AccountSealed,
+  CardPaymentSealed,
   DoneForYouSealed,
+  PayLineSealed,
   PurchaseDoc,
   PurchaseSealed,
   ReceiptImageDoc,
@@ -343,8 +351,269 @@ async function checkBankMerge() {
   assert.equal(await count('changes'), 1);
 }
 
+const changesLike = async (pattern: RegExp) =>
+  (await firestore.collection(`${plan}/changes`).get()).docs.filter((entry) =>
+    pattern.test(open<{ summary: string }>(entry.get('sealed')).summary),
+  ).length;
+
+const doneOf = async (kind: string) =>
+  (await firestore.collection(`${plan}/doneForYou`).get()).docs.filter(
+    (entry) => entry.get('kind') === kind,
+  );
+
+const linkPurchase = (
+  id: string,
+  amountCents: number,
+  date: number,
+  extra: {
+    accountId?: string | null;
+    paidByCardId?: string | null;
+  },
+): PurchaseDoc => {
+  const base = purchaseDoc(id, 'posted', false, 'Bank', { date });
+  return {
+    ...base,
+    accountId: extra.accountId ?? null,
+    sealed: seal({
+      ...open<PurchaseSealed>(base.sealed),
+      amountCents,
+      paidByCardId: extra.paidByCardId ?? null,
+      lines:
+        amountCents > 0
+          ? [{ envelopeId: null, cents: amountCents, via: 'free' }]
+          : [],
+    }),
+  };
+};
+
+const addPayLine = async (
+  id: string,
+  name: string,
+  on: number,
+  cents: number,
+) => {
+  await firestore.doc(`${plan}/items/${id}`).set({
+    id,
+    kind: 'payLine',
+    parentId: null,
+    createdAt: startDate,
+    endedAt: null,
+    archivedAt: null,
+    heldReleasedOn: null,
+    becameItemId: null,
+  });
+  await firestore.doc(`${plan}/versions/version-${id}`).set({
+    id: `version-${id}`,
+    itemId: id,
+    kind: 'payLine',
+    createdAt: startDate,
+    effectiveFrom: startDate,
+    effectiveUntil: null,
+    changeId: `change-${id}`,
+    sealed: seal({
+      name,
+      schedule: { kind: 'once', anchor: on, monthDays: [] },
+      amount: { lowCents: cents, highCents: cents },
+      ending: { onDate: null, afterCount: null },
+      stanceOverride: null,
+      isKeptFree: null,
+      accountId: null,
+      pairings: [],
+    } satisfies PayLineSealed),
+  });
+};
+
+/** Pass 4: a posted deposit linked to the income day it clearly is. */
+async function checkDeposit() {
+  await addPayLine('pay-bonus', 'Bonus', today - 2 * DAY_MS, 90_000);
+  const deposit = linkPurchase('deposit-bonus', -90_000, today - DAY_MS, {
+    accountId: 'acct-checking',
+  });
+  await firestore.doc(`${plan}/purchases/deposit-bonus`).set(deposit);
+  await run();
+  const linked = (await raw(
+    `${plan}/purchases/deposit-bonus`,
+  )) as unknown as PurchaseDoc;
+  assert.equal(linked.needsHome, false);
+  assert.ok(linked.updatedAt >= deposit.updatedAt + 1);
+  const sealed = open<PurchaseSealed>(linked.sealed);
+  const dayKey = sealed.incomeDayId;
+  assert.ok(dayKey, 'the deposit names its income day');
+  assert.equal(sealed.assignedBy, 'auto');
+  assert.deepEqual(sealed.lines, []);
+  assert.equal(await changesLike(/^Money in linked to pay/), 1);
+  const entries = await doneOf('deposit');
+  assert.equal(entries.length, 1, 'one link is one Done for you entry');
+  assert.equal(
+    entries[0].id,
+    getDepositEntryId(
+      { id: 'deposit-bonus', updatedAt: deposit.updatedAt },
+      dayKey,
+    ),
+  );
+  const entry = open<DoneForYouSealed>(entries[0].get('sealed'));
+  assert.match(entry.title, /^Linked your \$900\.00 deposit to .+’s pay$/);
+  assert.equal(entry.undo?.kind, 'deposit');
+  const undo = entry.undo as Extract<
+    NonNullable<DoneForYouSealed['undo']>,
+    { kind: 'deposit' }
+  >;
+  assert.equal(undo.linked.updatedAt, linked.updatedAt);
+  assert.equal(undo.linked.incomeDayId, dayKey);
+  assert.equal(entry.subject?.purchaseId, 'deposit-bonus');
+
+  await run();
+  assert.equal(
+    (await doneOf('deposit')).length,
+    1,
+    'a second run writes nothing',
+  );
+  assert.equal(await changesLike(/^Money in linked to pay/), 1);
+
+  await addPayLine('pay-extra', 'Extra', today - 12 * DAY_MS, 50_000);
+  const stale = `${plan}/purchases/deposit-extra`;
+  await firestore.doc(stale).set(
+    linkPurchase('deposit-extra', -50_000, today - 12 * DAY_MS, {
+      accountId: 'acct-checking',
+    }),
+  );
+  await run(withChangeBeforeFirstTransaction(stale));
+  assert.equal(
+    ((await raw(stale)) as unknown as PurchaseDoc).needsHome,
+    true,
+    'a deposit changed after it was read is not linked',
+  );
+  assert.equal((await doneOf('deposit')).length, 1);
+  await run();
+  assert.equal(((await raw(stale)) as unknown as PurchaseDoc).needsHome, false);
+  assert.equal((await doneOf('deposit')).length, 2);
+}
+
+const accountSealed = (name: string): AccountSealed => ({
+  name,
+  institution: 'Northwind',
+  kind: 'checking',
+  countedTowardTotal: true,
+  isPullAccount: false,
+  lastFour: null,
+  balanceCents: null,
+  balanceOn: null,
+  holds: [],
+  apyBps: null,
+  interestDay: null,
+});
+
+/** Pass 5: money out paired with the money in it is the other side of, a transfer and a card payment. */
+async function checkAccountPairs() {
+  await Promise.all(
+    [
+      ['acct-checking', 'Checking'],
+      ['acct-savings', 'Savings'],
+    ].map(([id, name]) =>
+      firestore.doc(`${plan}/accounts/${id}`).set({
+        id,
+        createdAt: startDate,
+        updatedAt: startDate,
+        archivedAt: null,
+        linkId: null,
+        sealed: seal(accountSealed(name)),
+      }),
+    ),
+  );
+  const outDoc = linkPurchase('move-out', 20_000, today - DAY_MS, {
+    accountId: 'acct-checking',
+  });
+  const inDoc = linkPurchase('move-in', -20_000, today - DAY_MS, {
+    accountId: 'acct-savings',
+  });
+  const cardOut = linkPurchase('pay-out', 31_000, today - DAY_MS, {
+    accountId: 'acct-checking',
+  });
+  const cardIn = linkPurchase('pay-in', -31_000, today - DAY_MS, {
+    paidByCardId: 'card-1',
+  });
+  await Promise.all(
+    [outDoc, inDoc, cardOut, cardIn].map((doc) =>
+      firestore.doc(`${plan}/purchases/${doc.id}`).set(doc),
+    ),
+  );
+  await run();
+  const moved = async (id: string) =>
+    (await raw(`${plan}/purchases/${id}`)) as unknown as PurchaseDoc;
+  const [out, into, payOut, payIn] = await Promise.all(
+    ['move-out', 'move-in', 'pay-out', 'pay-in'].map(moved),
+  );
+  [out, into, payOut, payIn].forEach((doc) =>
+    assert.equal(doc.needsHome, false, 'both sides left Needs a home'),
+  );
+  const outSealed = open<PurchaseSealed>(out.sealed);
+  const inSealed = open<PurchaseSealed>(into.sealed);
+  assert.equal(outSealed.pairedWithId, 'move-in');
+  assert.equal(inSealed.pairedWithId, 'move-out');
+  assert.equal(inSealed.pairKind, 'transfer');
+  assert.equal(inSealed.cardPaymentMoveId, null);
+  assert.equal(inSealed.assignedBy, 'auto');
+  assert.deepEqual(outSealed.lines, []);
+  const paySealed = open<PurchaseSealed>(payIn.sealed);
+  const moveId = getCardPaymentMoveId('card-1', today - DAY_MS, 1);
+  assert.equal(paySealed.pairKind, 'cardPayment');
+  assert.equal(paySealed.cardPaymentMoveId, moveId);
+  const move = await raw(`${plan}/moves/${moveId}`);
+  assert.equal(move.kind, 'cardPayment');
+  assert.equal(move.refId, 'card-1');
+  const payment = open<CardPaymentSealed>(move.sealed);
+  assert.equal(payment.amountCents, 31_000);
+  assert.equal(payment.covers, 'full');
+  assert.equal(await changesLike(/^Money out and in paired/), 2);
+  const entries = await doneOf('pair');
+  assert.equal(entries.length, 2, 'one pair is one Done for you entry');
+  const transfer = entries.find(
+    (entry) =>
+      entry.id ===
+      getPairEntryId(
+        { id: 'move-out', updatedAt: outDoc.updatedAt },
+        { id: 'move-in', updatedAt: inDoc.updatedAt },
+      ),
+  );
+  assert.ok(transfer, 'the entry id is made from both purchases');
+  const sealed = open<DoneForYouSealed>(transfer.get('sealed'));
+  assert.equal(sealed.title, 'Moved $200.00 from Checking to Savings');
+  assert.equal(sealed.undo?.kind, 'pair');
+  const undo = sealed.undo as Extract<
+    NonNullable<DoneForYouSealed['undo']>,
+    { kind: 'pair' }
+  >;
+  assert.equal(undo.paired.into.updatedAt, into.updatedAt);
+  assert.equal(undo.paired.out.pairedWithId, 'move-in');
+
+  await run();
+  assert.equal((await doneOf('pair')).length, 2, 'a second run writes nothing');
+  assert.equal(await changesLike(/^Money out and in paired/), 2);
+
+  const stale = `${plan}/purchases/stale-out`;
+  await firestore.doc(stale).set(
+    linkPurchase('stale-out', 12_000, today - DAY_MS, {
+      accountId: 'acct-checking',
+    }),
+  );
+  await firestore.doc(`${plan}/purchases/stale-in`).set(
+    linkPurchase('stale-in', -12_000, today - DAY_MS, {
+      accountId: 'acct-savings',
+    }),
+  );
+  await run(withChangeBeforeFirstTransaction(stale));
+  assert.equal(
+    ((await raw(stale)) as unknown as PurchaseDoc).needsHome,
+    true,
+    'a pair changed after it was read is not paired',
+  );
+  assert.equal((await doneOf('pair')).length, 2);
+}
+
 const CASES: { name: string; run: () => Promise<void> }[] = [
   { name: 'bank and typed merge', run: checkBankMerge },
+  { name: 'deposit to income day', run: checkDeposit },
+  { name: 'account pairs', run: checkAccountPairs },
 ];
 
 async function main() {

@@ -7,7 +7,6 @@ import type {
   OpenPurchase,
   OpenReleasedCharge,
   PurchaseLine,
-  PurchasePairKind,
 } from '@apps/runway/types';
 import {
   COVER_WORDS,
@@ -258,22 +257,6 @@ export function describePurchaseReturned(
   return `Purchase put back in Needs a home: ${getPurchaseTitle(purchase, nameOf)}, ${formatSentenceMoney(purchase.amountCents)} on ${formatDateOrdinalUTC(purchase.date)}.`;
 }
 
-/** What a deposit linked to an income day is called in a sentence: the day's pay, by its date. */
-export const describePayDay = (on: number) =>
-  `${formatDateOrdinalUTC(on)}’s pay`;
-
-/** The change-log sentence for a deposit linked to an income day, or sent back to Needs a home. */
-export function describeDepositLinked(
-  deposit: OpenPurchase,
-  dayOn: number,
-  isUnlinked: boolean,
-): string {
-  const deposited = `deposit of ${formatSentenceMoney(deposit.amountCents)} on ${formatDateOrdinalUTC(deposit.date)}`;
-  return isUnlinked
-    ? `Money in put back in Needs a home: ${deposited}, no longer linked to ${describePayDay(dayOn)}.`
-    : `Money in linked to pay: ${deposited} is ${describePayDay(dayOn)}.`;
-}
-
 /** The card or account a purchase was paid with, short enough for a row ("Venture X", "360 Checking"); null for cash or one typed with no card. */
 export function getPaidWithName(
   purchase: OpenPurchase,
@@ -296,33 +279,12 @@ export function getPaidWithName(
   return account.name.trim() || account.institution.trim() || null;
 }
 
-/** The account or card one side of a pair sits on, in the person's words. */
-export const getPairSideName = (
-  purchase: OpenPurchase,
-  accounts: readonly OpenAccount[],
-  cardNameOf: (cardId: string | null) => string,
-) =>
-  purchase.paidByCardId
-    ? cardNameOf(purchase.paidByCardId)
-    : (accounts.find((account) => account.id === purchase.accountId)?.name ??
-      'An account');
-
-/** The change-log sentence for money out and money in paired as a move between the person's own accounts, or sent back to Needs a home. */
-export function describeAccountPair(
-  out: OpenPurchase,
-  into: OpenPurchase,
-  kind: PurchasePairKind,
-  names: { from: string; to: string },
-  isUnpaired: boolean,
-): string {
-  const what =
-    kind === 'cardPayment'
-      ? `card payment of ${formatSentenceMoney(out.amountCents)} from ${names.from} to ${names.to} on ${formatDateOrdinalUTC(into.date)}`
-      : `move of ${formatSentenceMoney(out.amountCents)} from ${names.from} to ${names.to} on ${formatDateOrdinalUTC(out.date)}`;
-  return isUnpaired
-    ? `Money out and in put back in Needs a home: the ${what}, no longer paired.`
-    : `Money out and in paired: the ${what}.`;
-}
+export {
+  describeAccountPair,
+  describeDepositLinked,
+  describePayDay,
+  getPairSideName,
+} from '@apps/runway/engine/pairing';
 
 export { describePurchaseMatch } from '@apps/runway/engine/mergeText';
 

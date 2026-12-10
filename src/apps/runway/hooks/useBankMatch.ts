@@ -7,7 +7,6 @@ import { getErrorMessage } from '@/utils/errorUtils';
 import { formatCents } from '@/utils/moneyUtils';
 import {
   DEPOSIT_WORDS,
-  DONE_FOR_YOU_WORDS,
   NEEDS_HOME_WORDS,
   PAIR_WORDS,
   SPEND_WORDS,
@@ -27,6 +26,11 @@ import {
   findPurchaseMatches,
 } from '@apps/runway/engine/matching';
 import { toBankMergeSealed } from '@apps/runway/engine/mergeText';
+import {
+  getCardPaymentCovers,
+  toDepositSealed,
+  toPairSealed,
+} from '@apps/runway/engine/pairing';
 import { recordDone } from '@apps/runway/hooks/useDoneForYou';
 import { useMaskedText } from '@apps/runway/hooks/useMaskedText';
 import { getRunwayEncryption } from '@apps/runway/queries/runwayKeyQueries';
@@ -74,7 +78,6 @@ import {
   selectLinkWaiting,
 } from '@apps/runway/store/selectors/runwaySelectors';
 import type {
-  CardPaymentCovers,
   MergedPurchase,
   MergedSplit,
   OpenPurchase,
@@ -710,21 +713,7 @@ export function useLinkDepositsWithUndo() {
         uid,
         done.map((entry) => ({
           kind: 'deposit' as const,
-          title: DEPOSIT_WORDS.linkedOne(
-            formatCents(-entry.deposit.amountCents),
-            describePayDay(entry.dayOn),
-          ),
-          detail: DONE_FOR_YOU_WORDS.depositLinked,
-          why: null,
-          undo: {
-            kind: 'deposit' as const,
-            deposit: entry.deposit,
-            linked: entry.linked,
-            dayOn: entry.dayOn,
-          },
-          subject: toPurchaseSubject(entry.deposit, {
-            toName: describePayDay(entry.dayOn),
-          }),
+          ...toDepositSealed(entry.deposit, entry.linked, entry.dayOn),
         })),
       );
       return done.length;
@@ -837,18 +826,6 @@ interface DonePair extends AccountPairInput {
   names: { from: string; to: string };
 }
 
-/** A payment covers the card in full when it is at least what the card owes now. */
-const getCovers = (pair: AccountPairInput): CardPaymentCovers =>
-  pair.out.amountCents >=
-  Math.max(
-    0,
-    selectBalances(store.getState()).reserveByCard[
-      pair.into.paidByCardId ?? ''
-    ] ?? 0,
-  )
-    ? 'full'
-    : 'part';
-
 /** Ticks the income day's "Move to" item that a transfer into a pull account is, unless it was ticked already, and records the tick on the money in so every way out of the pair unticks it; resolves with the money in as it now stands. A tick that does not save never fails the pairing. */
 async function tickMove(
   uid: string,
@@ -959,7 +936,11 @@ export function usePairAccountsWithUndo() {
             pair.kind,
             assignedBy,
             describeAccountPair(pair.out, pair.into, pair.kind, names, false),
-            getCovers(pair),
+            getCardPaymentCovers(
+              pair.out.amountCents,
+              pair.into.paidByCardId ?? null,
+              selectBalances(store.getState()).reserveByCard,
+            ),
           );
           const into =
             pair.kind === 'transfer'
@@ -985,23 +966,9 @@ export function usePairAccountsWithUndo() {
         uid,
         done.map((entry) => ({
           kind: 'pair' as const,
-          title: getTitle(entry),
-          detail:
-            entry.kind === 'cardPayment'
-              ? DONE_FOR_YOU_WORDS.cardPaid
-              : DONE_FOR_YOU_WORDS.moved,
-          why: null,
-          undo: {
-            kind: 'pair' as const,
-            out: entry.out,
-            into: entry.into,
-            pairKind: entry.kind,
-            names: entry.names,
-            paired: { out: entry.paired.out, into: entry.paired.into },
-          },
-          subject: toPurchaseSubject(entry.out, {
-            fromName: entry.names.from,
-            toName: entry.names.to,
+          ...toPairSealed(entry.out, entry.into, entry.kind, entry.names, {
+            out: entry.paired.out,
+            into: entry.paired.into,
           }),
         })),
       );

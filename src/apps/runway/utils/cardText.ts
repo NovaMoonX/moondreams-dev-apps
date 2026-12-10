@@ -107,12 +107,7 @@ export function getBillCardName(
   return card ? getCardName(card, cards) : null;
 }
 
-/** Names a card by id for a sentence: the card's name, or "Cash or debit" for none. */
-export const getCardNamer =
-  (cards: readonly OpenCard[]) => (cardId: string | null) => {
-    const found = cards.find((card) => card.id === cardId);
-    return found ? getCardName(found, cards) : CARD_WORDS.cashOrDebit;
-  };
+export { getCardNamer } from '@apps/runway/engine/pairing';
 
 /** The card a bill payment marked now is charged to: only while tracking, since cards are part of it. */
 export function getMarkCardId(
@@ -177,14 +172,7 @@ export function describeCardDue(
   return dueOn === null ? null : CARD_WORDS.dueOn(dayOf(dueOn));
 }
 
-/** The cards a list shows: those in use, and an archived one while it still waits to be paid so it can be paid off. */
-export const getListedCards = (
-  cards: readonly OpenCard[],
-  reserveByCard: Readonly<Record<string, Cents>>,
-) =>
-  cards.filter(
-    (card) => card.archivedAt === null || (reserveByCard[card.id] ?? 0) > 0,
-  );
+export { getListedCards } from '@apps/runway/engine/moveTick';
 
 /** What the listed cards owe together, as Home and Plan's Cards header say it; a card paid ahead counts as nothing, as its row shows. While amounts are hidden it always names a figure, so "nothing owed" never gives the total away. */
 export const describeCardsOwed = (
