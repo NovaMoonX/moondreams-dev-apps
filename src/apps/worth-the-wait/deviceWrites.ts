@@ -1,4 +1,3 @@
-// Every automatic write this app's pages and hooks start (an effect, a listener, a timer): see docs/conventions/cloud-functions.md.
 export const DEVICE_WRITES: {
   file: string;
   hook: string;

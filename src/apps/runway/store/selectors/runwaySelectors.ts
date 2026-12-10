@@ -1536,7 +1536,7 @@ export const selectIsLinkHistory = createSelector(
   makeIsLinkHistory,
 );
 
-/** The bank charges the server is about to merge with their email, so Needs a home leaves them out. A charge counts only until the server has run after the latest change to it or its email (`figures/current` `computedAt`), so one it left unmerged is listed; a split's charges also never count when one is link history, which nothing merges. */
+/** A charge stops being held once a server run has seen its latest change, so one the run left unmerged is listed again. */
 const selectTwinMergingIds = createSelector(
   [
     selectEmailTwins,
