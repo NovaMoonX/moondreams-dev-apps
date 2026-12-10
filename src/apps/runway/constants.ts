@@ -2855,7 +2855,7 @@ export const AUTO_PAY_WORDS = {
   forgot: (name: string) => `${name} forgot the charges it learned`,
   forgetFailed: (name: string) => `${name} was not changed`,
   matchFailed: 'The charge was not matched',
-  matchedJustNow: 'That charge was matched on its own a moment ago',
+  alreadyMatching: 'That charge is already being matched',
   amountTask: (name: string) => `Enter what ${name} actually charged`,
   notHereYet: 'Not here yet',
   changedElsewhere: AUTO_PAY_ENGINE_WORDS.changedElsewhere,

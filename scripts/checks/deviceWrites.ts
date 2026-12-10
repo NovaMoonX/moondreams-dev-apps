@@ -35,7 +35,7 @@ const KNOWN_GAP_CAP: Record<string, number> = {
   'going-once': 2,
   helm: 9,
   pinch: 1,
-  runway: 16, // TEMPORARY: set to 0 when the block in runway/deviceWrites.ts is deleted
+  runway: 0,
   'worth-the-wait': 1,
 };
 
