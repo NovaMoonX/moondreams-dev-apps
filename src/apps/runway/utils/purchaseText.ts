@@ -324,36 +324,11 @@ export function describeAccountPair(
     : `Money out and in paired: the ${what}.`;
 }
 
-export { describePurchaseMatch } from '@apps/runway/engine/mergeText';
-
-/** The change-log sentence for a store's order email and its bank's alert email joined as one purchase, or for an Undo that keeps them apart. */
-export function describeEmailJoin(
-  kept: OpenPurchase,
-  dropped: OpenPurchase,
-  nameOf: (envelopeId: string) => string,
-  isSplit: boolean,
-): string {
-  const keptPart = `${getPurchaseTitle(kept, nameOf)}, ${formatSentenceMoney(kept.amountCents)} on ${formatDateOrdinalUTC(kept.date)}`;
-  const droppedName = getPurchaseTitle(dropped, nameOf);
-  return isSplit
-    ? `Emails kept apart: ${droppedName} is its own purchase again, apart from ${keptPart}.`
-    : `Two emails about one purchase: ${droppedName} joined ${keptPart}.`;
-}
-
-/** The change-log sentence for an order from a store's email matched to the several charges it posted as, or for an Undo that splits them again. */
-export function describeSplitMatch(
-  merged: { banks: readonly OpenPurchase[]; typed: OpenPurchase },
-  nameOf: (envelopeId: string) => string,
-  isSplit: boolean,
-): string {
-  const typedPart = `${getPurchaseTitle(merged.typed, nameOf)}, ${money(merged.typed.amountCents)} on ${formatDateOrdinalUTC(merged.typed.date)}`;
-  const charges = merged.banks
-    .map((bank) => money(bank.amountCents))
-    .join(', ');
-  return isSplit
-    ? `Match undone: ${typedPart} is its own purchase again, and its ${merged.banks.length} bank charges (${charges}) wait in Needs a home.`
-    : `Matched to your bank: ${typedPart} is ${merged.banks.length} bank charges (${charges}).`;
-}
+export {
+  describeEmailJoin,
+  describePurchaseMatch,
+  describeSplitMatch,
+} from '@apps/runway/engine/mergeText';
 
 const describeGroupChange = (
   before: string | null,

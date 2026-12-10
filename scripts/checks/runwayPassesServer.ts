@@ -4,7 +4,11 @@ import assert from 'node:assert/strict';
 import { getApps, initializeApp } from 'firebase-admin/app';
 import { getFirestore, type Firestore } from 'firebase-admin/firestore';
 
-import { getMergeEntryId } from '../../src/apps/runway/engine/mergeText.ts';
+import {
+  getEmailJoinEntryId,
+  getMergeEntryId,
+  getSplitEntryId,
+} from '../../src/apps/runway/engine/mergeText.ts';
 import { reworkPlan } from '../../functions/src/apps/runway/figures/reworkPlan.ts';
 import { SEALED_SCHEMA_VERSION } from '../../functions/src/apps/runway/link/linkShared.ts';
 import {
@@ -343,8 +347,205 @@ async function checkBankMerge() {
   assert.equal(await count('changes'), 1);
 }
 
+const storeOrder = (kind: 'order' | 'refund' | 'cancel', merchant: string) => ({
+  kind,
+  orderNumber: '111',
+  isWholeOrder: false,
+  merchant,
+});
+
+const emailDoc = (
+  id: string,
+  amountCents: number,
+  merchant: string,
+  date: number,
+  {
+    isAnswered = false,
+    accountId = null,
+    storeEmail = null,
+    emailEventId = null,
+  }: {
+    isAnswered?: boolean;
+    accountId?: string | null;
+    storeEmail?: ReturnType<typeof storeOrder> | null;
+    emailEventId?: string | null;
+  } = {},
+): PurchaseDoc => ({
+  ...purchaseDoc(id, 'posted', isAnswered, merchant, { date }),
+  source: 'email',
+  status: null,
+  accountId,
+  emailEventId,
+  emailWaiting: true,
+  dedupeKey: null as unknown as string,
+  createdAt: date,
+  updatedAt: date,
+  sealed: seal({
+    ...open<PurchaseSealed>(
+      purchaseDoc(id, 'posted', isAnswered, merchant).sealed,
+    ),
+    amountCents,
+    merchant,
+    category: null,
+    note: 'From email',
+    storeEmail,
+    lines: [
+      isAnswered
+        ? { envelopeId: envelope, cents: amountCents, via: 'chosen' }
+        : { envelopeId: null, cents: amountCents, via: 'free' },
+    ],
+    assignedBy: isAnswered ? 'person' : null,
+  } satisfies PurchaseSealed),
+});
+
+type MergeUndo = Extract<
+  NonNullable<DoneForYouSealed['undo']>,
+  { kind: 'merge' }
+>;
+
+const entryOf = async (id: string) => {
+  const found = await firestore.doc(`${plan}/doneForYou/${id}`).get();
+  assert.equal(found.exists, true, `Done for you entry ${id} exists`);
+  assert.equal(found.get('kind'), 'merge');
+  return open<DoneForYouSealed>(found.get('sealed'));
+};
+
+/** Pass 3: email joins, a single email twin and an order that posted as several charges. */
+async function checkEmailPasses() {
+  await run();
+  const done = await count('doneForYou');
+  const changes = await count('changes');
+  const emailDay = today - 3 * DAY_MS;
+
+  const order = emailDoc('mail-order', 5_100, 'Shopmart', emailDay, {
+    storeEmail: storeOrder('order', 'Shopmart'),
+    emailEventId: 'event-order',
+  });
+  const alert = emailDoc('mail-alert', 5_100, 'Shopmart', emailDay, {
+    accountId: 'acct-mail',
+  });
+  await firestore.doc(`${plan}/purchases/${order.id}`).set(order);
+  await firestore.doc(`${plan}/purchases/${alert.id}`).set(alert);
+  await firestore.doc(`${plan}/emailEvents/event-order`).set({
+    id: 'event-order',
+    receivedAt: emailDay,
+    outcome: 'purchase',
+    purchaseId: order.id,
+    sealed: seal({ from: 'x', subject: 's' }),
+  });
+  await run();
+  const joinId = getEmailJoinEntryId(order, alert);
+  const joinEntry = await entryOf(joinId);
+  assert.equal(joinEntry.title, 'Joined two emails about one purchase');
+  assert.equal((joinEntry.undo as MergeUndo).isEmailJoin, true);
+  assert.equal(
+    (await firestore.doc(`${plan}/purchases/${alert.id}`).get()).exists,
+    false,
+    'the alert was joined into the order',
+  );
+  const joined = (await raw(
+    `${plan}/purchases/${order.id}`,
+  )) as unknown as PurchaseDoc;
+  assert.equal(joined.accountId, 'acct-mail');
+  assert.equal(
+    (await raw(`${plan}/emailEvents/event-order`)).purchaseId,
+    order.id,
+  );
+  assert.equal(
+    (joinEntry.undo as MergeUndo).merged.updatedAt,
+    joined.updatedAt,
+  );
+  await run();
+  assert.equal(await count('doneForYou'), done + 1, 'a join runs once');
+
+  const bank = bankDoc('bank-mail', 2_300, 'Cornerstore');
+  const email = emailDoc('mail-twin', 2_300, 'Cornerstore', emailDay, {
+    isAnswered: true,
+    accountId: 'acct-twin',
+  });
+  const bankOnAccount = {
+    ...bank,
+    accountId: 'acct-twin',
+    sealed: seal({
+      ...open<PurchaseSealed>(bank.sealed),
+      paidByCardId: null,
+    }),
+  };
+  await firestore.doc(`${plan}/purchases/${bank.id}`).set(bankOnAccount);
+  await firestore.doc(`${plan}/purchases/${email.id}`).set(email);
+  const staleBank = withChangeBeforeFirstTransaction(
+    `${plan}/purchases/${bank.id}`,
+  );
+  await run(staleBank);
+  assert.equal(
+    (await firestore.doc(`${plan}/purchases/${email.id}`).get()).exists,
+    true,
+    'a pair changed after it was read is not merged',
+  );
+  assert.equal(await count('doneForYou'), done + 1);
+  await run();
+  const twin = (await raw(
+    `${plan}/purchases/${bank.id}`,
+  )) as unknown as PurchaseDoc;
+  assert.equal(twin.needsHome, false, 'the answer carried to the charge');
+  assert.equal(
+    (await firestore.doc(`${plan}/purchases/${email.id}`).get()).exists,
+    false,
+  );
+  const twinEntry = await entryOf(
+    getMergeEntryId(
+      { id: bank.id, updatedAt: bankOnAccount.updatedAt + 5 },
+      email,
+    ),
+  );
+  assert.equal(
+    twinEntry.title,
+    'Matched a purchase from your email with your bank',
+  );
+  assert.equal((twinEntry.undo as MergeUndo).isEmailJoin, false);
+  assert.equal(twinEntry.subject?.purchaseId, bank.id);
+  await run();
+  assert.equal(await count('doneForYou'), done + 2, 'a twin runs once');
+
+  const splitOrder = emailDoc('mail-split', 6_000, 'Bigbox', emailDay, {
+    isAnswered: true,
+    storeEmail: storeOrder('order', 'Bigbox'),
+  });
+  const first = bankDoc('bank-split-a', 2_500, 'Bigbox');
+  const second = bankDoc('bank-split-b', 3_500, 'Bigbox');
+  await Promise.all(
+    [splitOrder, first, second].map((doc) =>
+      firestore.doc(`${plan}/purchases/${doc.id}`).set(doc),
+    ),
+  );
+  await run();
+  const splitEntry = await entryOf(
+    getSplitEntryId([first, second], splitOrder),
+  );
+  assert.equal(
+    splitEntry.title,
+    'Matched an order from your email with its 2 charges from your bank',
+  );
+  assert.equal(splitEntry.undo?.kind, 'mergeSplit');
+  const firstSealed = open<PurchaseSealed>(
+    ((await raw(`${plan}/purchases/${first.id}`)) as unknown as PurchaseDoc)
+      .sealed,
+  );
+  assert.deepEqual(firstSealed.lines, [
+    { envelopeId: envelope, cents: 2_500, via: 'chosen' },
+  ]);
+  assert.equal(
+    (await firestore.doc(`${plan}/purchases/${splitOrder.id}`).get()).exists,
+    false,
+  );
+  await run();
+  assert.equal(await count('doneForYou'), done + 3, 'a split runs once');
+  assert.equal(await count('changes'), changes + 3);
+}
+
 const CASES: { name: string; run: () => Promise<void> }[] = [
   { name: 'bank and typed merge', run: checkBankMerge },
+  { name: 'email joins, twins and splits', run: checkEmailPasses },
 ];
 
 async function main() {
