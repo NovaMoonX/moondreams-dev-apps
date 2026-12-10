@@ -7,6 +7,7 @@ import {
   CATEGORY_LABELS,
   CATEGORY_PRIMARIES,
   DONE_FOR_YOU_ENGINE_WORDS,
+  HISTORY_ENGINE_WORDS,
   CASH_OR_DEBIT_NAME,
   DEPOSIT_ENGINE_WORDS,
   PAIR_ENGINE_WORDS,
@@ -15,6 +16,8 @@ import {
   STORE_ORDER_ENGINE_WORDS,
   DEFAULT_CURRENCY_CODE,
   AUTO_PAY_DAYS,
+  AUTO_PAY_ENGINE_WORDS,
+  PAID_HISTORY_ENGINE_WORDS,
   BILL_DRAFT_CADENCES,
   BILL_FREQUENCIES,
   BILL_FREQUENCY_LABELS,
@@ -2821,10 +2824,8 @@ export const PAY_ITEMS_WORDS = {
 } as const;
 
 export const PAID_HISTORY_WORDS = {
-  summary: (name: string, due: string, amount: string) =>
-    `Marked ${name} paid: ${amount} due\u00a0${due}.`,
-  undoText: (name: string, due: string) =>
-    `Took back the ${due} payment of ${name}`,
+  summary: PAID_HISTORY_ENGINE_WORDS.summary,
+  undoText: PAID_HISTORY_ENGINE_WORDS.undoText,
   confirm: (name: string, due: string, freeCents: string | null) =>
     `${name}'s ${due} payment goes back to unpaid${freeCents === null ? '' : `, and ${freeCents} returns to Free to Spend`}.`,
   alreadyTakenBack: (name: string) => `${name} was already taken back`,
@@ -2837,7 +2838,7 @@ export const PAID_HISTORY_WORDS = {
 /** Bills that pay themselves: the marks the app writes, the charges it matches to them, and the questions it asks when it cannot. */
 export const AUTO_PAY_WORDS = {
   changeLabel: 'Autopay',
-  formToggle: "It's on autopay",
+  formToggle: AUTO_PAY_ENGINE_WORDS.formToggle,
   formSummary: 'autopay',
   formLine: 'Counted as paid on its due day',
   paysItselfFromCard: (card: string) =>
@@ -2877,15 +2878,13 @@ export const AUTO_PAY_WORDS = {
   cardBillNoDue: 'No due date yet',
   cardBillsMore: (count: number) => `Show ${count} more`,
   cardBillsFewer: 'Show fewer',
-  autoSummary: (name: string, due: string, amount: string) =>
-    `${name} was paid by autopay: ${amount} due\u00a0${due}.`,
+  autoSummary: AUTO_PAY_ENGINE_WORDS.autoSummary,
   correctedSummary: (name: string, due: string, amount: string) =>
     `Changed ${name}'s ${due} payment to ${amount}.`,
-  matchedSummary: (name: string, due: string, amount: string) =>
-    `Matched a charge of ${amount} to ${name}'s ${due} payment.`,
+  matchedSummary: AUTO_PAY_ENGINE_WORDS.matchedSummary,
   matchUndoneSummary: (name: string, due: string) =>
     `Undid the match of ${name}'s ${due} payment.`,
-  matchedOne: (name: string) => `Matched the ${name} charge to its bill`,
+  matchedOne: AUTO_PAY_ENGINE_WORDS.matchedOne,
   matchedMany: (count: number) => `Matched ${count} charges to their bills`,
   matchedSub: 'It no longer counts as spending. Undo puts it back.',
   undo: 'Undo',
@@ -2900,8 +2899,7 @@ export const AUTO_PAY_WORDS = {
   matchedJustNow: 'That charge was matched on its own a moment ago',
   amountTask: (name: string) => `Enter what ${name} actually charged`,
   notHereYet: 'Not here yet',
-  changedElsewhere:
-    'This charge or payment changed on another device. Nothing was changed.',
+  changedElsewhere: AUTO_PAY_ENGINE_WORDS.changedElsewhere,
   alreadyMatched: 'This payment already has a charge.',
   needsConnection: 'This needs a connection.',
   paidBill: (name: string, due: string) => `Paid ${name}'s ${due} bill`,
@@ -5411,19 +5409,6 @@ export const BANK_BACKED_WORDS = {
     'At Link this matches what your accounts hold, so it can differ from what you entered.',
 } as const;
 
-/** Purchases that came in from a linked bank and wait for the person to say where the money came from. */
-export const RELEASED_WORDS = {
-  one: (title: string | null, isRefund: boolean) =>
-    `The bank dropped a pending ${isRefund ? 'refund' : 'charge'}${title ? ` from ${title}` : ''}`,
-  oneSub: (where: string, isRefund: boolean) =>
-    isRefund
-      ? `It no longer adds to ${where}.`
-      : `It no longer counts, so its money is back in ${where}.`,
-  many: (count: number, hasRefund: boolean) =>
-    `The bank dropped ${count} pending ${hasRefund ? 'items' : 'charges'}`,
-  manySub: 'They no longer count. History says where each one was.',
-};
-
 /** Words for a card payment the person started at their bank, at Link. */
 export const STARTED_PAYMENT_WORDS = {
   action: 'I started a payment',
@@ -5593,10 +5578,9 @@ export const NEEDS_HOME_WORDS = {
   keepRefundFree: 'Leave it in Free to Spend',
   keepRefundFreeSub: 'It’s already counted there. No envelope gets it back',
   keptRefundFree: 'Left in Free to Spend',
-  historyOne: 'A purchase from before you linked is history now',
-  historyMany: (count: number) =>
-    `${count} purchases from before you linked are history now`,
-  historySub: 'They are not counted in Free to Spend or your envelopes.',
+  historyOne: HISTORY_ENGINE_WORDS.one,
+  historyMany: HISTORY_ENGINE_WORDS.many,
+  historySub: HISTORY_ENGINE_WORDS.sub,
   whichTitle: 'Which envelope?',
   sendHere: 'Send it here',
   otherEnvelope: 'Another envelope',
@@ -6270,14 +6254,14 @@ export const DONE_FOR_YOU_WORDS = {
   cannotUndo: 'It changed after this, so it can no longer be undone here.',
   undoFailed: 'That was not undone. Nothing was changed.',
   ruleSent: DONE_FOR_YOU_ENGINE_WORDS.ruleSent,
-  autoMarked: (name: string) => `Marked ${name} paid`,
+  autoMarked: DONE_FOR_YOU_ENGINE_WORDS.autoMarked,
   autoMarkedNote: 'To take it back, open the bill and tap Mark not paid.',
-  ended: (name: string) => `Ended ${name} after its last day`,
-  endedWhy: 'Its last day has passed.',
+  ended: DONE_FOR_YOU_ENGINE_WORDS.ended,
+  endedWhy: DONE_FOR_YOU_ENGINE_WORDS.endedWhy,
   endedNote: 'Its history stays as it was.',
   nothingToUndo: 'Nothing to undo: it never counted.',
   depositLinked: DEPOSIT_ENGINE_WORDS.depositLinked,
-  chargeMatched: 'It no longer counts as spending.',
+  chargeMatched: DONE_FOR_YOU_ENGINE_WORDS.chargeMatched,
   moved: PAIR_ENGINE_WORDS.moved,
   cardPaid: PAIR_ENGINE_WORDS.cardPaid,
   cannotUndoRow: "Can't be undone now",

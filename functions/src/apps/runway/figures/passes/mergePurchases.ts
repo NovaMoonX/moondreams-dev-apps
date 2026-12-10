@@ -28,9 +28,9 @@ import type {
 } from '../../runwayTypes.js';
 import {
   createDone,
-  isInClosedMonth,
   isPastDeadline,
   logPassFailure,
+  markLedgerWrite,
   moveReceiptImages,
   openFor,
   planDoc,
@@ -130,15 +130,6 @@ export async function mergeOne(
   }
   const lines = repriceTyped(typed, bank.amountCents);
   const mark = await findLiveMark(ctx, typed);
-  if (
-    isInClosedMonth(ctx, [
-      bank.date,
-      typed.date,
-      mark?.payload.dueOn ?? bank.date,
-    ])
-  ) {
-    return null;
-  }
   const typedMerchant = typed.merchant?.trim() || null;
   const sealed = sealFor(ctx, {
     ...toSealedPayload(typed),
@@ -201,16 +192,6 @@ export async function mergeOne(
         ),
       ]);
     if (!bankSnap.exists || !typedSnap.exists || !planSnap.exists) return null;
-    const freshDirtyFrom = (planSnap.get('dirtyFrom') as string | null) ?? null;
-    if (
-      isInClosedMonth({ dirtyFrom: freshDirtyFrom, today: ctx.today }, [
-        bank.date,
-        typed.date,
-        mark?.payload.dueOn ?? bank.date,
-      ])
-    ) {
-      return null;
-    }
     if (
       (bankSnap.data() as PurchaseDoc).updatedAt !== bank.updatedAt ||
       (typedSnap.data() as PurchaseDoc).updatedAt !== typed.updatedAt ||
@@ -232,6 +213,11 @@ export async function mergeOne(
         : await findOpenMarkId(transaction, ctx, mark, mark.index + 1);
     if (mark !== null && (undone?.exists || nextMarkId === null)) return null;
 
+    markLedgerWrite(transaction, ctx, planSnap, [
+      bank.date,
+      typed.date,
+      mark?.payload.dueOn ?? bank.date,
+    ]);
     const updatedAt = Math.max(Date.now(), bank.updatedAt + 1);
     const merged: MergedPurchase = { bank, typed, images, updatedAt };
     if (mark !== null && markSeals !== null && nextMarkId !== null) {
@@ -289,29 +275,25 @@ async function mergeAll(
   pairs: readonly { bank: OpenPurchase; typed: OpenPurchase }[],
   limit: number,
 ): Promise<number> {
-  return pairs
-    .filter(({ bank, typed }) => !isInClosedMonth(ctx, [bank.date, typed.date]))
-    .reduce<Promise<number>>(async (previous, { bank, typed }) => {
-      const count = await previous;
-      if (
-        count >= limit ||
-        isPastDeadline(ctx) ||
-        ctx.touched.has(bank.id) ||
-        ctx.touched.has(typed.id)
-      ) {
-        return count;
-      }
-      const merged = await mergeOne(ctx, bank, typed).catch(
-        (error: unknown) => {
-          logPassFailure(pass, ctx, error);
-          return null;
-        },
-      );
-      if (merged === null) return count;
-      ctx.touched.add(bank.id);
-      ctx.touched.add(typed.id);
-      return count + 1;
-    }, Promise.resolve(0));
+  return pairs.reduce<Promise<number>>(async (previous, { bank, typed }) => {
+    const count = await previous;
+    if (
+      count >= limit ||
+      isPastDeadline(ctx) ||
+      ctx.touched.has(bank.id) ||
+      ctx.touched.has(typed.id)
+    ) {
+      return count;
+    }
+    const merged = await mergeOne(ctx, bank, typed).catch((error: unknown) => {
+      logPassFailure(pass, ctx, error);
+      return null;
+    });
+    if (merged === null) return count;
+    ctx.touched.add(bank.id);
+    ctx.touched.add(typed.id);
+    return count + 1;
+  }, Promise.resolve(0));
 }
 
 /** Pass 1: each recent bank charge waiting in Needs a home with the one purchase typed by hand it clearly is. Typed purchases from email are never candidates here (the email pass takes those). */
@@ -332,14 +314,17 @@ export async function runBankMerges(
   );
 }
 
-/** Pass 2 (Link level): each history purchase the person placed by hand with the one typed purchase it clearly is, inside the open window. A pair in a closed month is never written by a pass, so the phone's reach back to each link's first days is left out until the closing mark moves to the server. */
+/** Pass 2 (Link level): each history purchase the person placed by hand with the one typed purchase it clearly is, at any age: the open window plus the days read around each link, as the phone reads them. */
 export async function runLinkHistoryMerges(
   ctx: PassContext,
   limit: number,
 ): Promise<number> {
   if (ctx.figures.level !== 'link') return 0;
   const isLinkHistory = await ctx.lists.isLinkHistory();
-  const history = toHistoryPurchases(ctx.input.purchases, null);
+  const history = toHistoryPurchases(
+    ctx.input.purchases,
+    await ctx.lists.linkHistory(),
+  );
   const byId = new Map(history.map((purchase) => [purchase.id, purchase]));
   const pairs = [
     ...findHistoryDuplicates(history, isLinkHistory).clear,

@@ -32,9 +32,9 @@ import type {
 import { mergeOne } from './mergePurchases.js';
 import {
   createDone,
-  isInClosedMonth,
   isPastDeadline,
   logPassFailure,
+  markLedgerWrite,
   moveReceiptImages,
   planDoc,
   readReceiptImages,
@@ -46,23 +46,10 @@ import {
 const isChanged = (snap: DocumentSnapshot, purchase: OpenPurchase) =>
   !snap.exists || (snap.data() as PurchaseDoc).updatedAt !== purchase.updatedAt;
 
-const isClosedIn = (
-  ctx: PassContext,
-  planSnap: DocumentSnapshot,
-  dates: readonly number[],
-) =>
-  isInClosedMonth(
-    {
-      dirtyFrom: (planSnap.get('dirtyFrom') as string | null) ?? null,
-      today: ctx.today,
-    },
-    dates,
-  );
-
 const nameOfIn = (ctx: PassContext) => (envelopeId: string) =>
   ctx.looks.get(envelopeId)?.name ?? 'An envelope';
 
-/** Makes a store's order email and the bank's alert email for one purchase a single purchase that keeps both emails, as the phone's join does. Resolves with null, writing nothing, when either changed after it was read or its month is closed. */
+/** Makes a store's order email and the bank's alert email for one purchase a single purchase that keeps both emails, as the phone's join does. Resolves with null, writing nothing, when either changed after it was read */
 async function joinOne(
   ctx: PassContext,
   order: OpenPurchase,
@@ -72,7 +59,6 @@ async function joinOne(
     isAnsweredEmail(alert) && !isAnsweredEmail(order)
       ? [alert, order]
       : [order, alert];
-  if (isInClosedMonth(ctx, [kept.date, dropped.date])) return null;
   const sealed = sealFor(ctx, {
     ...toSealedPayload(kept),
     merchant: order.merchant ?? alert.merchant,
@@ -107,11 +93,11 @@ async function joinOne(
     if (
       !planSnap.exists ||
       isChanged(keptSnap, kept) ||
-      isChanged(droppedSnap, dropped) ||
-      isClosedIn(ctx, planSnap, [kept.date, dropped.date])
+      isChanged(droppedSnap, dropped)
     ) {
       return null;
     }
+    markLedgerWrite(transaction, ctx, planSnap, [kept.date, dropped.date]);
     const updatedAt = Math.max(Date.now(), kept.updatedAt + 1);
     const merged: MergedPurchase = {
       bank: kept,
@@ -154,7 +140,6 @@ async function mergeEmailOnly(
   bank: OpenPurchase,
   email: OpenPurchase,
 ): Promise<MergedPurchase | null> {
-  if (isInClosedMonth(ctx, [bank.date, email.date])) return null;
   const sealed = sealFor(ctx, {
     ...toSealedPayload(bank),
     label: bank.label ?? email.label,
@@ -177,11 +162,11 @@ async function mergeEmailOnly(
     if (
       !planSnap.exists ||
       isChanged(bankSnap, bank) ||
-      isChanged(emailSnap, email) ||
-      isClosedIn(ctx, planSnap, [bank.date, email.date])
+      isChanged(emailSnap, email)
     ) {
       return null;
     }
+    markLedgerWrite(transaction, ctx, planSnap, [bank.date, email.date]);
     const updatedAt = Math.max(Date.now(), bank.updatedAt + 1);
     const merged: MergedPurchase = { bank, typed: email, images, updatedAt };
     transaction.update(bankRef, {
@@ -233,9 +218,6 @@ async function splitOne(
   email: OpenPurchase,
   shares: readonly PurchaseLine[][] | null,
 ): Promise<MergedSplit | null | 'uncarried'> {
-  if (isInClosedMonth(ctx, [...banks.map((bank) => bank.date), email.date])) {
-    return null;
-  }
   const sealed = banks.map((bank, index) =>
     sealFor(ctx, {
       ...toSealedPayload(bank),
@@ -281,8 +263,7 @@ async function splitOne(
     if (
       !planSnap.exists ||
       isChanged(emailSnap, email) ||
-      bankSnaps.some((snap, index) => isChanged(snap, banks[index])) ||
-      isClosedIn(ctx, planSnap, [...banks.map((bank) => bank.date), email.date])
+      bankSnaps.some((snap, index) => isChanged(snap, banks[index]))
     ) {
       return null;
     }
@@ -293,6 +274,10 @@ async function splitOne(
     ) {
       return 'uncarried';
     }
+    markLedgerWrite(transaction, ctx, planSnap, [
+      ...banks.map((bank) => bank.date),
+      email.date,
+    ]);
     const updatedAt = Math.max(
       Date.now(),
       ...banks.map((bank) => bank.updatedAt + 1),

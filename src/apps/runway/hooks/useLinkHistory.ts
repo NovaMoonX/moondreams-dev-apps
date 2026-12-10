@@ -8,7 +8,7 @@ import {
 
 import { db } from '@lib/firebase/config';
 import { useAppSelector } from '@/store';
-import { NEEDS_HOME_WORDS, SPEND_WORDS } from '@apps/runway/constants';
+import { SPEND_WORDS } from '@apps/runway/constants';
 import { addUtcDays, todayAsUtcDate } from '@apps/runway/engine/dates';
 import {
   getPairSideIds,
@@ -28,7 +28,10 @@ import {
   selectRouteMemories,
 } from '@apps/runway/store/selectors/runwaySelectors';
 import type { OpenPurchase, PurchaseDoc } from '@apps/runway/types';
-import { describePurchaseHistory } from '@apps/runway/utils/purchaseText';
+import {
+  describeHistoryDone,
+  describePurchaseHistory,
+} from '@apps/runway/engine/doneText';
 import { AUTO_MATCH_DAYS } from '@apps/runway/engine/mergeMatch';
 
 const SWEPT_KEY = 'runway.linkHistorySwept.v1';
@@ -183,17 +186,7 @@ export function useLinkHistory(uid: string | null) {
       }
       if (outcomes.turned === 0) return;
       recordDone(uid, [
-        {
-          kind: 'history',
-          title:
-            outcomes.turned === 1
-              ? NEEDS_HOME_WORDS.historyOne
-              : NEEDS_HOME_WORDS.historyMany(outcomes.turned),
-          detail: NEEDS_HOME_WORDS.historySub,
-          why: null,
-          undo: null,
-          subject: null,
-        },
+        { kind: 'history', ...describeHistoryDone(outcomes.turned) },
       ]);
     };
 
