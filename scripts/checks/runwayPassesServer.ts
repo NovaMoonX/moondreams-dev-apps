@@ -1199,6 +1199,8 @@ async function checkLinkHistorySweep() {
     1,
     'a second run does nothing',
   );
+}
+
 /** A dropped pending charge: its photos, note and money say where they went, once. */
 async function checkReleasedCharge() {
   const id = 'dropped-1';
