@@ -130,13 +130,13 @@ import HorizonChangeForm from '@apps/runway/forms/HorizonChangeForm';
 import CostSheet from '@apps/runway/screens/plan/CostSheet';
 import type { HorizonCost, HorizonSealed, Stance } from '@apps/runway/types';
 import { useRunwayUrlState } from '@apps/runway/useRunwayUrlState';
-import { getCardNamer } from '@apps/runway/utils/cardText';
 import {
   describeChange,
   type ItemPayload,
 } from '@apps/runway/utils/changeText';
 import { getHorizonStatus } from '@apps/runway/utils/horizonText';
 import { UNDO_WINDOW_MS } from '@/lib/undo';
+import { getCardNamer } from '@apps/runway/engine/pairing';
 
 interface HorizonSheetProps {
   itemId: string;
