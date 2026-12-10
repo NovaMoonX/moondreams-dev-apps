@@ -130,7 +130,7 @@ function LegModeSheet({
       ...getLegLookups({ ...direct, typedMinutes: null }, 'DRIVE'),
     ];
   }, [leg, withStop, direct]);
-  const { answers } = useLegRoutes({
+  const { answers, isLoading } = useLegRoutes({
     tripId: trip.id,
     lookups,
     isEnabled: true,
@@ -201,6 +201,10 @@ function LegModeSheet({
     formatLegLabel(leg.mode, current.minutes) ?? formatLegDistance(leg.km);
   const googleAnswer = getLegMinutes({ ...leg, typedMinutes: null }, answers);
   const isEstimate = googleAnswer.source === 'ESTIMATE';
+  const ownLookups = getLegLookups({ ...leg, typedMinutes: null });
+  const isAnswered =
+    ownLookups.length > 0 &&
+    ownLookups.every((lookup) => answers[lookup.key] !== undefined);
 
   const modeOptions: PillOption<LegMode>[] = LEG_MODES.map((mode) => {
     const { minutes } = getLegMinutes(
@@ -260,12 +264,19 @@ function LegModeSheet({
       'beta',
     leg.typedMinutes === null && isEstimate && 'Estimated from the distance',
     leg.typedMinutes === null &&
+      isAnswered &&
       current.minutes === null &&
       leg.km > (REACH_KM[leg.mode] ?? Infinity) &&
       'Too far to time this way',
     leg.mode === 'TRANSIT' &&
+      isAnswered &&
       googleAnswer.minutes === null &&
       'No transit times here',
+    leg.typedMinutes === null &&
+      ownLookups.length > 0 &&
+      !isAnswered &&
+      !isLoading &&
+      'No time from Google right now',
     (leg.mode === 'BOAT' || leg.mode === 'FLIGHT') &&
       leg.typedMinutes === null &&
       'Add your own time below',

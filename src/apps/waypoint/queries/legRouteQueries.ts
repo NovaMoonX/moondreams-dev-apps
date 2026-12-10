@@ -114,19 +114,29 @@ async function askRoutes(
       unanswered: 0,
     }),
   );
-  if (outcome.failure === null && outcome.unanswered === 0) {
-    if (outcome.skipped === null) clearFallback(FALLBACK_KEY);
-  } else {
+  if (
+    outcome.failure === null &&
+    outcome.unanswered === 0 &&
+    outcome.skipped === null
+  ) {
+    clearFallback(FALLBACK_KEY);
+  } else if (missing.length > 0) {
     reportFallback({
       key: FALLBACK_KEY,
       feature: 'Travel times',
       wanted: 'Minutes between stops from Google Maps',
-      used: 'Not known',
-      reason: 'The travel-time lookup failed',
+      used: 'The distance only',
+      reason:
+        outcome.failure !== null || outcome.unanswered > 0
+          ? 'The travel-time lookup failed'
+          : `The server skipped it (${outcome.skipped})`,
       cause: {
         stage: 'getWaypointRoutes',
         detail:
-          outcome.failure ?? `Google failed for ${outcome.unanswered} of them`,
+          outcome.failure ??
+          (outcome.unanswered > 0
+            ? `Google failed for ${outcome.unanswered} of them`
+            : String(outcome.skipped)),
       },
       facts: [`${missing.length} trips between stops asked`],
     });
@@ -155,14 +165,15 @@ export function useLegRoutes({
   const queryClient = useQueryClient();
   const unique = [
     ...new Map(lookups.map((lookup) => [lookup.key, lookup])).values(),
-  ].sort((first, second) => first.key.localeCompare(second.key));
+  ];
+  const sortedKeys = unique.map((lookup) => lookup.key).sort();
   const canAsk = isEnabled && unique.length > 0;
   const query = useQuery({
     queryKey: [
       ...waypointQueryKeys.all,
       'legRoutes',
       tripId,
-      unique.map((lookup) => lookup.key),
+      sortedKeys,
     ] as const,
     queryFn: () => askRoutes(queryClient, tripId, unique),
     enabled: canAsk,
@@ -170,6 +181,10 @@ export function useLegRoutes({
       current.state.data?.skipped || current.state.data?.unanswered
         ? SKIPPED_STALE_MS
         : Infinity,
+    refetchInterval: (current) =>
+      current.state.data?.skipped || current.state.data?.unanswered
+        ? SKIPPED_STALE_MS
+        : false,
     gcTime: Infinity,
     retry: 0,
     placeholderData: keepPreviousData,

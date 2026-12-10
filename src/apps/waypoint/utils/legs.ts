@@ -266,6 +266,7 @@ export function getDayLegs({
     const mode = stored?.mode ?? defaultLegMode(km, trip.routeSettings ?? null);
     const viaStay =
       stayEnd !== null &&
+      stored !== null &&
       stop.event.viaStayMinutes != null &&
       mode === 'DRIVE' &&
       !isSamePlace(from.point, stayEnd.point) &&

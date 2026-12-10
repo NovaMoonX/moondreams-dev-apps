@@ -217,7 +217,13 @@ export function TimelineSection({
         : new Map<number, DayLeg[]>(),
     [isEasierPlanning, trip, events, stays, dayCount],
   );
-  const legLookups = useMemo(() => [...legsByDay.values()].flat().flatMap((leg) => getLegLookups(leg)), [legsByDay]);
+  const legLookups = useMemo(() => {
+    const options = { readsLegacyOutings: canUseOutings(trip), allEvents: events, splitsStacks: canUseOutings(trip) };
+    const shownIds = new Set(
+      buildTimelineItems(events.filter((event) => !event.isArchived), options).flatMap((item) => (item.kind === 'event' ? [item.event.id] : [])),
+    );
+    return [...legsByDay.values()].flat().filter((leg) => shownIds.has(leg.toEvent.id)).flatMap((leg) => getLegLookups(leg));
+  }, [legsByDay, events, trip]);
   const { answers: legAnswers } = useLegRoutes({ tripId: trip.id, lookups: legLookups, isEnabled: isEasierPlanning });
   const legByEventId = useMemo(
     () => new Map([...legsByDay.values()].flat().map((leg) => [leg.toEvent.id, leg] as const)),

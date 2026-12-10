@@ -465,10 +465,9 @@ export const setTripTags = createAsyncThunk<
   return updatedTrip;
 });
 
-/** How the group usually gets around and what its drives avoid. Not a change to the plan, so no edit stamp. */
 const DEFAULT_ROUTE_SETTINGS: RouteSettings = { usualMode: 'DRIVE', avoidTolls: false, avoidHighways: false };
 
-/** Merges one change into the trip's route settings as they are at tap time, shown at once and rolled back if the write fails. */
+/** Merges one change into how the group gets around, read at tap time, shown at once and rolled back if the write fails. Not a change to the plan, so no edit stamp. */
 export const setTripRouteSettings = createAsyncThunk<
   void,
   { tripId: string; change: Partial<RouteSettings> },

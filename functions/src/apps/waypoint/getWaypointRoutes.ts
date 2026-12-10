@@ -60,6 +60,12 @@ interface Call {
   legs: WaypointRoutesLeg[];
 }
 
+interface Outcome {
+  call: Call;
+  results: Awaited<ReturnType<typeof computeRouteLegs>> | null;
+  isFailed: boolean;
+}
+
 let hasLoggedNoKey = false;
 
 const fetchLike: FetchLike = (url, init) => fetch(url, init);
@@ -250,64 +256,88 @@ export const getWaypointRoutes = onCall(
     const usage = {
       service: 'googleMaps',
       sku: 'routesEssentials',
-      units: calls.length,
       uid,
       now: Date.now(),
     };
-    const reservation = await reserveUsage(firestore, {
-      ...usage,
-      monthlyCap: readCap(process.env.WAYPOINT_ROUTES_MONTHLY_CAP, 9500),
-      dailyPersonCap: readCap(
-        process.env.WAYPOINT_ROUTES_DAILY_PERSON_CAP,
-        400,
-      ),
-    }).catch((error: unknown) => {
-      logger.warn('waypoint.routes.reserveFailed', {
-        name: (error as Error)?.name ?? 'Error',
+    const reserve = (units: number) =>
+      reserveUsage(firestore, {
+        ...usage,
+        units,
+        monthlyCap: readCap(process.env.WAYPOINT_ROUTES_MONTHLY_CAP, 9500),
+        dailyPersonCap: readCap(
+          process.env.WAYPOINT_ROUTES_DAILY_PERSON_CAP,
+          400,
+        ),
+      }).catch((error: unknown) => {
+        logger.warn('waypoint.routes.reserveFailed', {
+          name: (error as Error)?.name ?? 'Error',
+        });
+        return null;
       });
-      return null;
-    });
+    const reservation = await reserve(calls.length);
     if (reservation === null) return skip('FAILED');
     if (!reservation.allowed) {
       return skip(reservation.reason === 'MONTH' ? 'MONTH_CAP' : 'PERSON_CAP');
     }
 
-    const outcomes = await Promise.all(
-      calls.map(async (call) => {
-        try {
-          const results = await computeRouteLegs({
-            apiKey,
-            mode: call.mode,
-            points: [call.legs[0].from, ...call.legs.map((leg) => leg.to)],
-            departAt: call.legs[0].departAt,
-            avoidTolls,
-            avoidHighways,
-            fetch: fetchLike,
-            signal: AbortSignal.timeout(12_000),
-          });
-          return { call, results, isFailed: false };
-        } catch (error) {
-          if (
-            error instanceof RoutesFailure &&
-            (error.status === 401 || error.status === 403)
-          ) {
-            readSecret.forget(KEY_NAME);
-          }
-          logger.warn('waypoint.routes.failed', {
-            name: (error as Error)?.name ?? 'Error',
-            status: error instanceof RoutesFailure ? error.status : null,
-          });
-          return { call, results: null, isFailed: true };
+    const runCall = async (call: Call) => {
+      try {
+        const results = await computeRouteLegs({
+          apiKey,
+          mode: call.mode,
+          points: [call.legs[0].from, ...call.legs.map((leg) => leg.to)],
+          departAt: call.legs[0].departAt,
+          avoidTolls,
+          avoidHighways,
+          fetch: fetchLike,
+          signal: AbortSignal.timeout(12_000),
+        });
+        return { call, results, isFailed: false };
+      } catch (error) {
+        if (
+          error instanceof RoutesFailure &&
+          (error.status === 401 || error.status === 403)
+        ) {
+          readSecret.forget(KEY_NAME);
         }
-      }),
-    );
-
-    const failed = outcomes.filter((outcome) => outcome.isFailed).length;
-    if (failed > 0) {
-      await releaseUsage(firestore, { ...usage, units: failed }).catch(() => {
-        logger.warn('waypoint.routes.releaseFailed');
-      });
-    }
+        logger.warn('waypoint.routes.failed', {
+          name: (error as Error)?.name ?? 'Error',
+          status: error instanceof RoutesFailure ? error.status : null,
+        });
+        return { call, results: null, isFailed: true };
+      }
+    };
+    const runAll = async (list: Call[]) => {
+      const outcomes = await Promise.all(list.map(runCall));
+      const failed = outcomes.filter((outcome) => outcome.isFailed).length;
+      if (failed > 0) {
+        await releaseUsage(firestore, { ...usage, units: failed }).catch(() => {
+          logger.warn('waypoint.routes.releaseFailed');
+        });
+      }
+      return outcomes;
+    };
+    // Google answers a chain with no route at all when any one of its legs has none, so those legs are asked one by one.
+    const isNoRouteChain = ({ call, results }: Outcome) =>
+      results !== null &&
+      call.legs.length > 1 &&
+      call.legs.every((_, index) => (results[index]?.minutes ?? null) === null);
+    const askSingly = async (chains: Outcome[]): Promise<Outcome[]> => {
+      const singles = chains.flatMap(({ call }) =>
+        call.legs.map((leg) => ({ mode: call.mode, legs: [leg] })),
+      );
+      if (singles.length === 0) return [];
+      const extra = await reserve(singles.length);
+      if (extra === null || !extra.allowed) {
+        return singles.map((call) => ({ call, results: null, isFailed: true }));
+      }
+      return runAll(singles);
+    };
+    const firstPass = await runAll(calls);
+    const outcomes = [
+      ...firstPass.filter((outcome) => !isNoRouteChain(outcome)),
+      ...(await askSingly(firstPass.filter(isNoRouteChain))),
+    ];
     if (outcomes.every((outcome) => outcome.isFailed)) return skip('FAILED');
 
     return {
