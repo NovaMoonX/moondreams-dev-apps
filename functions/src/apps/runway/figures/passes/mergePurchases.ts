@@ -24,6 +24,7 @@ import { getCostPaidMoveId, getUndoMoveId } from '../../engine/progress.js';
 import { isEnvelopeLive, toSealedPayload } from '../../engine/purchases.js';
 import type {
   CostPaidSealed,
+  DoneForYouSealed,
   MergedPurchase,
   MoveDoc,
   OpenPurchase,
@@ -123,10 +124,12 @@ async function findOpenMarkId(
 /**
  * Makes a bank purchase and the one typed by hand for it one purchase, as the phone's merge does: the bank's keeps its day, amount, status and id and takes the typed one's envelopes, name, note, receipt and photos, a cost's mark moves onto it, and the typed one is removed. Writes the Done for you entry in the same transaction. Resolves with null, writing nothing, when either purchase changed after it was read or a guard fails.
  */
-async function mergeOne(
+export async function mergeOne(
   ctx: PassContext,
   bank: OpenPurchase,
   typed: OpenPurchase,
+  toDone: (merged: MergedPurchase) => DoneForYouSealed = (merged) =>
+    toBankMergeSealed(merged, ctx.looks),
 ): Promise<MergedPurchase | null> {
   if ((bank.costRef ?? null) !== null || (bank.billRef ?? null) !== null) {
     return null;
@@ -279,7 +282,7 @@ async function mergeOne(
       ctx,
       getMergeEntryId(bank, typed),
       'merge',
-      toBankMergeSealed(merged, ctx.looks),
+      toDone(merged),
     );
     return merged;
   });

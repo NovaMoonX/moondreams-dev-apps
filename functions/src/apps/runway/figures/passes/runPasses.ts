@@ -1,5 +1,6 @@
 import { logger } from 'firebase-functions';
 
+import { runEmailJoins, runEmailTwins } from './emailPurchases.js';
 import { runBankMerges, runLinkHistoryMerges } from './mergePurchases.js';
 import { isPastDeadline, logPassFailure, type PassContext } from './passKit.js';
 import { runStoreOrders } from './storeOrders.js';
@@ -11,6 +12,8 @@ type Pass = (ctx: PassContext, limit: number) => Promise<number>;
 
 /** In the order the phone's passes effectively settle a charge: a charge is matched before a rule could place it. */
 const PASSES: readonly { name: string; run: Pass }[] = [
+  { name: 'emailJoin', run: runEmailJoins },
+  { name: 'emailTwin', run: runEmailTwins },
   { name: 'bankMerge', run: runBankMerges },
   { name: 'linkHistoryMerge', run: runLinkHistoryMerges },
   { name: 'storeOrder', run: runStoreOrders },

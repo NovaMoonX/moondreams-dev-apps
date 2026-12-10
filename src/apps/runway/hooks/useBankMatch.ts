@@ -26,7 +26,13 @@ import {
   findDepositDays,
   findPurchaseMatches,
 } from '@apps/runway/engine/matching';
-import { toBankMergeSealed } from '@apps/runway/engine/mergeText';
+import {
+  EMAIL_MATCH_WORDS,
+  toBankMergeSealed,
+  toEmailJoinSealed,
+  toEmailSplitSealed,
+  toEmailTwinSealed,
+} from '@apps/runway/engine/mergeText';
 import { recordDone } from '@apps/runway/hooks/useDoneForYou';
 import { useMaskedText } from '@apps/runway/hooks/useMaskedText';
 import { getRunwayEncryption } from '@apps/runway/queries/runwayKeyQueries';
@@ -107,17 +113,6 @@ interface SplitPair {
   typed: OpenPurchase;
 }
 
-const EMAIL_MATCH_WORDS = {
-  joined: 'Joined two emails about one purchase',
-  joinedWhy:
-    'The store’s email named no card, and your bank’s email was the only one with the same amount from the same store.',
-  one: 'Matched a purchase from your email with your bank',
-  split: (count: number) =>
-    `Matched an order from your email with its ${count} charges from your bank`,
-  many: (count: number) =>
-    `Matched ${count} purchases from your email with your bank`,
-};
-
 /** Joins each store order email with the bank alert email that is clearly the same purchase, one after another, recording each in Done for you with its Undo; a pair another device changed first is skipped. */
 function useJoinEmails() {
   const looks = useAppSelector(selectItemLooks);
@@ -162,29 +157,10 @@ function useJoinEmails() {
       if (joined.length === 0) return failed;
       recordDone(
         uid,
-        joined.map((entry) => {
-          const envelopeId =
-            entry.bank.lines.find((line) => line.envelopeId !== null)
-              ?.envelopeId ?? null;
-          const look = envelopeId ? (looks.get(envelopeId) ?? null) : null;
-          return {
-            kind: 'merge' as const,
-            title: EMAIL_MATCH_WORDS.joined,
-            detail: getPurchaseTitle(entry.bank, nameOf),
-            why: EMAIL_MATCH_WORDS.joinedWhy,
-            undo: {
-              kind: 'merge' as const,
-              merged: entry,
-              isEmailJoin: true,
-            },
-            subject: toPurchaseSubject(entry.bank, {
-              merchant: entry.bank.merchant ?? entry.typed.merchant ?? null,
-              itemId: envelopeId,
-              toName: look?.name ?? null,
-              toEmoji: look?.emoji ?? null,
-            }),
-          };
-        }),
+        joined.map((entry) => ({
+          kind: 'merge' as const,
+          ...toEmailJoinSealed(entry, looks),
+        })),
       );
       return failed;
     } catch (error) {
@@ -200,12 +176,6 @@ export function useMergeWithUndo() {
   const looks = useAppSelector(selectItemLooks);
   const nameOf = (envelopeId: string) =>
     looks.get(envelopeId)?.name ?? 'An envelope';
-  const getDestinationId = (typed: OpenPurchase) =>
-    typed.lines.find((line) => line.envelopeId !== null)?.envelopeId ?? null;
-  const getDestination = (typed: OpenPurchase) => {
-    const envelopeId = getDestinationId(typed);
-    return envelopeId ? (looks.get(envelopeId) ?? null) : null;
-  };
 
   const undo = async (uid: string, merged: readonly MergedPurchase[]) => {
     try {
@@ -262,16 +232,7 @@ export function useMergeWithUndo() {
         uid,
         mergedSplits.map((entry) => ({
           kind: 'merge' as const,
-          title: EMAIL_MATCH_WORDS.split(entry.banks.length),
-          detail: getPurchaseTitle(entry.typed, nameOf),
-          why: null,
-          undo: { kind: 'mergeSplit' as const, merged: entry },
-          subject: toPurchaseSubject(entry.banks[0], {
-            merchant: entry.banks[0].merchant ?? entry.typed.label ?? null,
-            itemId: getDestinationId(entry.typed),
-            toName: getDestination(entry.typed)?.name ?? null,
-            toEmoji: getDestination(entry.typed)?.emoji ?? null,
-          }),
+          ...toEmailSplitSealed(entry, looks),
         })),
       );
     }
@@ -304,22 +265,7 @@ export function useMergeWithUndo() {
         merged.map((entry) => ({
           kind: 'merge' as const,
           ...(entry.typed.source === 'email'
-            ? {
-                title: EMAIL_MATCH_WORDS.one,
-                detail: getPurchaseTitle(entry.typed, nameOf),
-                why: null,
-                undo: {
-                  kind: 'merge' as const,
-                  merged: entry,
-                  isEmailJoin: false,
-                },
-                subject: toPurchaseSubject(entry.bank, {
-                  merchant: entry.bank.merchant ?? entry.typed.label ?? null,
-                  itemId: getDestinationId(entry.typed),
-                  toName: getDestination(entry.typed)?.name ?? null,
-                  toEmoji: getDestination(entry.typed)?.emoji ?? null,
-                }),
-              }
+            ? toEmailTwinSealed(entry, looks)
             : toBankMergeSealed(entry, looks)),
         })),
       );
