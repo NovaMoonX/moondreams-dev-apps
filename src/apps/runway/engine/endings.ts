@@ -1,7 +1,15 @@
-import type { DateOnly, Ending, Schedule } from '@apps/runway/types';
+import type {
+  DateOnly,
+  Ending,
+  OpenDay,
+  OpenVersion,
+  PayLineVersion,
+  PlanItemDoc,
+  Schedule,
+} from '@apps/runway/types';
 
-import { DAY_MS } from './dates';
-
+import { DAY_MS, toDayKey } from './dates';
+import { resolveVersion } from './resolve';
 import { occurrences } from './schedule';
 
 /** An ending that also stops after the day its item was ended, so nothing is planned for a date past it. */
@@ -40,6 +48,51 @@ export function findReachedEnding(
   const result =
     last < today || (last === today && isConfirmed(last)) ? last : null;
   return result;
+}
+
+export interface ReachedEnding {
+  itemId: string;
+  endedOn: DateOnly;
+  name: string;
+}
+
+const isPayLineVersion = (version: OpenVersion): version is PayLineVersion =>
+  version.kind === 'payLine';
+
+/** The live pay lines whose ending has been reached and whose header is not yet marked ended. A pay line with a version scheduled to start later is left alone, since that version may continue it. */
+export function listReachedEndings(
+  items: readonly PlanItemDoc[],
+  versions: readonly OpenVersion[],
+  days: readonly OpenDay[],
+  today: DateOnly,
+): ReachedEnding[] {
+  const confirmed = new Set(
+    days.filter((day) => day.status === 'confirmed').map((day) => day.id),
+  );
+  const candidates = items.filter(
+    (item) =>
+      item.kind === 'payLine' &&
+      item.endedAt === null &&
+      item.archivedAt === null,
+  );
+  const payLineVersions =
+    candidates.length === 0 ? [] : versions.filter(isPayLineVersion);
+  return candidates.flatMap((item) => {
+    const own = payLineVersions.filter((v) => v.itemId === item.id);
+    const version =
+      resolveVersion(own, item.id, today) ??
+      [...own].sort((a, b) => b.effectiveFrom - a.effectiveFrom)[0];
+    if (!version || own.some((entry) => entry.effectiveFrom > today)) return [];
+    const last = findReachedEnding(
+      version.payload.schedule,
+      version.payload.ending,
+      today,
+      (on) => confirmed.has(toDayKey(item.id, on)),
+    );
+    return last === null
+      ? []
+      : [{ itemId: item.id, endedOn: last, name: version.payload.name }];
+  });
 }
 
 /** What happens to the money an item holds when it stops: Free to Spend, or kept by the item until the person releases it. */

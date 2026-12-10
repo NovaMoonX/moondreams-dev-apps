@@ -1056,3 +1056,40 @@ export async function syncRunwayLink(
     return { ...empty, state: 'failed' };
   }
 }
+
+/** Asks the bank behind one active link to check for new transactions now; what it finds arrives through the webhook. False when nothing was asked (revoked, closed, asked too recently, or the bank refused). */
+export async function refreshLinkTransactions(
+  firestore: Firestore,
+  keyring: Keyring,
+  uid: string,
+  linkId: string,
+): Promise<boolean> {
+  const grantRef = firestore.doc(`${grantsPath(uid)}/${linkId}`);
+  const [grantSnapshot, linkSnapshot] = await Promise.all([
+    grantRef.get(),
+    firestore.doc(planDocPath(uid, 'links', linkId)).get(),
+  ]);
+  if (
+    !grantSnapshot.exists ||
+    linkSnapshot.data()?.status !== 'active' ||
+    !(await claimFreshAsk(firestore, grantRef))
+  ) {
+    return false;
+  }
+  try {
+    const grant = openGrant(
+      keyring,
+      uid,
+      grantSnapshot.data() as ProviderGrantDoc,
+    );
+    await provider.refreshTransactions(grant);
+    return true;
+  } catch (error) {
+    logger.warn('runway.sync.refreshFailed', {
+      linkId,
+      kind: error instanceof ProviderError ? error.kind : 'internal',
+      code: error instanceof ProviderError ? error.code : null,
+    });
+    return false;
+  }
+}
