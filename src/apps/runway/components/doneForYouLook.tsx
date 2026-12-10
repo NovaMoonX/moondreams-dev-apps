@@ -25,6 +25,7 @@ const KIND_LOOKS = {
   deposit: { icon: <ArrowLeftRight />, label: DONE_FOR_YOU_WORDS.kindDeposit },
   pair: { icon: <ArrowLeftRight />, label: DONE_FOR_YOU_WORDS.kindPair },
   autoMark: { icon: <CircleCheck />, label: DONE_FOR_YOU_WORDS.kindAutoMark },
+  emailPaid: { icon: <CircleCheck />, label: DONE_FOR_YOU_WORDS.kindEmailPaid },
   ended: { icon: <Flag />, label: DONE_FOR_YOU_WORDS.kindEnded },
   history: { icon: <History />, label: DONE_FOR_YOU_WORDS.kindHistory },
   released: { icon: <Clock />, label: DONE_FOR_YOU_WORDS.kindReleased },

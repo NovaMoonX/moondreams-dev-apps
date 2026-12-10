@@ -7,6 +7,7 @@ import {
   CARD_ISSUERS,
   CARD_WORDS,
 } from '@apps/runway/constants';
+import { getBillCardId } from '@apps/runway/engine/autoPayWrite';
 import { todayAsUtcDate } from '@apps/runway/engine/dates';
 import { getNextFeeOn } from '@apps/runway/engine/cardFees';
 import {
@@ -30,10 +31,6 @@ import type {
   OpenMove,
   OpenVersion,
 } from '@apps/runway/types';
-import { resolveVersion } from '@apps/runway/engine/resolve';
-import type { RootState } from '@/store';
-import { selectLevel } from '@apps/runway/store/selectors/levelSelectors';
-import { isTrackingLevel } from '@apps/runway/engine/level';
 
 /** A typed bank as one of the known issuers, or written like them. */
 export const resolveIssuer = (typed: string) => {
@@ -79,22 +76,6 @@ export const hasUnnamedCardFrom = (
       sameIssuer(card.issuer, issuer),
   );
 
-/** The card a bill is usually charged to on a due date: the version in force then. */
-export function getBillCardId(
-  versions: readonly OpenVersion[],
-  billId: string,
-  dueOn: number,
-): string | null {
-  const version = resolveVersion(
-    versions.filter((entry) => entry.kind === 'bill'),
-    billId,
-    dueOn,
-  );
-  return version && version.kind === 'bill'
-    ? (version.payload.paidByCardId ?? null)
-    : null;
-}
-
 /** What the card a bill is charged to on a due date is called, or null when it is paid in cash. */
 export function getBillCardName(
   versions: readonly OpenVersion[],
@@ -105,24 +86,6 @@ export function getBillCardName(
   const cardId = getBillCardId(versions, billId, dueOn);
   const card = cards.find((entry) => entry.id === cardId);
   return card ? getCardName(card, cards) : null;
-}
-
-/** Names a card by id for a sentence: the card's name, or "Cash or debit" for none. */
-export const getCardNamer =
-  (cards: readonly OpenCard[]) => (cardId: string | null) => {
-    const found = cards.find((card) => card.id === cardId);
-    return found ? getCardName(found, cards) : CARD_WORDS.cashOrDebit;
-  };
-
-/** The card a bill payment marked now is charged to: only while tracking, since cards are part of it. */
-export function getMarkCardId(
-  state: RootState,
-  billId: string,
-  dueOn: number,
-): string | null {
-  return isTrackingLevel(selectLevel(state))
-    ? getBillCardId(state.runway.versions, billId, dueOn)
-    : null;
 }
 
 /** What warns about one card today (the same answer as Home's), or null; `startDate` is when tracking began, and a card in `bankDue` (read from its bank at Link) takes that answer. */
@@ -176,15 +139,6 @@ export function describeCardDue(
   const dueOn = getNextDueOn(card.dueDay, today);
   return dueOn === null ? null : CARD_WORDS.dueOn(dayOf(dueOn));
 }
-
-/** The cards a list shows: those in use, and an archived one while it still waits to be paid so it can be paid off. */
-export const getListedCards = (
-  cards: readonly OpenCard[],
-  reserveByCard: Readonly<Record<string, Cents>>,
-) =>
-  cards.filter(
-    (card) => card.archivedAt === null || (reserveByCard[card.id] ?? 0) > 0,
-  );
 
 /** What the listed cards owe together, as Home and Plan's Cards header say it; a card paid ahead counts as nothing, as its row shows. While amounts are hidden it always names a figure, so "nothing owed" never gives the total away. */
 export const describeCardsOwed = (
