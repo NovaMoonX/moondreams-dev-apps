@@ -1,6 +1,11 @@
 // Generated from src/apps/runway/engine/storeOrders.ts by scripts/checks/serverCopies.ts. Do not edit; run npm run connections:vendor.
 import { DAY_MS } from './dates.js';
+import {
+  formatSentenceMoney,
+  toPurchaseSubject,
+} from './doneText.js';
 import { findEmailTwins } from './emailTwins.js';
+import { STORE_ORDER_ENGINE_WORDS as WORDS } from './engineConstants.js';
 import { isRefundCandidate } from './matching.js';
 import { allocate } from './money.js';
 import {
@@ -11,6 +16,7 @@ import { isSameStore } from './storeNames.js';
 import type {
   Cents,
   DateOnly,
+  DoneForYouSealed,
   OpenPurchase,
   PurchaseLine,
   StoreEmail,
@@ -214,4 +220,176 @@ export function planStoreAction(
   return back.kind === 'lines'
     ? { kind: 'refund', lines: back.lines, bankId }
     : { kind: 'tie', bankId };
+}
+
+/** The email events `findStoreWork` reads. */
+export interface StoreWorkEvent {
+  id: string;
+  outcome: string;
+  purchaseId: string | null;
+  storeEmail?: StoreEmail | null;
+}
+
+export interface StoreWork {
+  key: string;
+  action: StoreAction;
+  /** The refund's or cancellation's own purchase; null for a cancellation the email gave no amount for. */
+  purchase: OpenPurchase | null;
+}
+
+/** Refunds and cancellations still to tie: open purchases, and whole-order cancellations with no amount that no order has logged. */
+export function findStoreWork(
+  all: readonly OpenPurchase[],
+  events: readonly StoreWorkEvent[],
+  today: DateOnly,
+): StoreWork[] {
+  const logged = new Set(
+    all.flatMap((purchase) =>
+      (purchase.orderLog ?? []).flatMap((entry) =>
+        entry.emailEventId === null ? [] : [entry.emailEventId],
+      ),
+    ),
+  );
+  const fromPurchases = all
+    .filter(isOpenStoreAction)
+    .map((purchase): StoreWork => ({
+      key: `${purchase.id}:${purchase.updatedAt}`,
+      purchase,
+      action: {
+        id: purchase.id,
+        storeEmail: purchase.storeEmail as StoreAction['storeEmail'],
+        merchant: purchase.merchant ?? purchase.label,
+        date: purchase.date,
+        amountCents: purchase.amountCents,
+      },
+    }));
+  const fromEvents = events
+    .filter(
+      (event) =>
+        event.outcome === 'cancel' &&
+        event.purchaseId === null &&
+        event.storeEmail?.isWholeOrder === true &&
+        toOrderKey(event.storeEmail.orderNumber) !== null &&
+        !logged.has(event.id),
+    )
+    .map((event): StoreWork => ({
+      key: `event:${event.id}`,
+      purchase: null,
+      action: {
+        id: event.id,
+        storeEmail: event.storeEmail as StoreAction['storeEmail'],
+        merchant: event.storeEmail?.merchant ?? null,
+        date: today,
+        amountCents: null,
+      },
+    }));
+  return [...fromPurchases, ...fromEvents];
+}
+
+/** Where a refund's lines put the money, in words. */
+export const describeStorePlace = (
+  lines: readonly PurchaseLine[],
+  nameOf: (id: string) => string,
+) => {
+  const ids = [
+    ...new Set(
+      lines.flatMap((line) =>
+        line.envelopeId === null ? [] : [line.envelopeId],
+      ),
+    ),
+  ];
+  if (ids.length === 0) return WORDS.freeToSpend;
+  if (ids.length === 1) return nameOf(ids[0]);
+  return WORDS.severalEnvelopes;
+};
+
+/** The store as the entry names it. */
+export const getStoreName = (order: OpenPurchase, action: StoreAction) =>
+  order.merchant ?? action.merchant ?? WORDS.store;
+
+/** The change-log sentence of a cancellation taken off an order. */
+export const describeStoreCancel = (store: string) =>
+  WORDS.cancelSummary(store);
+
+/** The change-log sentence of a refund tied to its order. */
+export const describeStoreRefund = (store: string, place: string | null) =>
+  WORDS.refundSummary(store, place ?? WORDS.freeToSpend);
+
+/** What a cancellation taken off an uncharged order records in Done for you. */
+export function toStoreCancelSealed(
+  store: string,
+  plan: Extract<StorePlan, { kind: 'takeOff' }>,
+  before: OpenPurchase,
+  written: OpenPurchase,
+  cancel: OpenPurchase | null,
+  isBank: boolean,
+): DoneForYouSealed {
+  const amount = formatSentenceMoney(plan.cents);
+  const wholeTitle = isBank
+    ? WORDS.bankReversedWhole(store)
+    : WORDS.cancelWhole(store);
+  const partTitle = isBank
+    ? WORDS.bankReversedPart(store, amount)
+    : WORDS.cancelTakenOff(store, amount);
+  return {
+    title: plan.amountCents === 0 ? wholeTitle : partTitle,
+    detail: null,
+    why: isBank ? WORDS.bankCancelWhy : WORDS.cancelWhy,
+    undo: {
+      kind: 'storeCancel',
+      written,
+      before,
+      cancel,
+      emailEventId: written.orderLog?.at(-1)?.emailEventId ?? null,
+    },
+    subject: toPurchaseSubject(written),
+  };
+}
+
+const getRefundTitle = (
+  store: string,
+  amount: string,
+  place: string | null,
+  isCancel: boolean,
+  isBank: boolean,
+) => {
+  if (place === null) {
+    return isBank
+      ? WORDS.bankTied(store, amount)
+      : WORDS.refundTied(store, amount);
+  }
+  if (isBank) {
+    return isCancel
+      ? WORDS.bankReversedBack(store, amount, place)
+      : WORDS.bankRefundApplied(store, amount, place);
+  }
+  return isCancel
+    ? WORDS.cancelAfterCharge(store, amount, place)
+    : WORDS.refundApplied(store, amount, place);
+};
+
+const getRefundWhy = (store: string, action: StoreAction, isBank: boolean) => {
+  if (isBank) return WORDS.bankWhy(store);
+  return action.storeEmail.orderNumber !== null
+    ? WORDS.refundWhyNumber(action.storeEmail.orderNumber)
+    : WORDS.refundWhyStore(store);
+};
+
+/** What a refund tied to its order records in Done for you; `place` is null when the person picks where the money goes. */
+export function toStoreRefundSealed(
+  store: string,
+  action: StoreAction,
+  applied: OpenPurchase,
+  place: string | null,
+): DoneForYouSealed {
+  const amount = formatSentenceMoney(applied.amountCents);
+  const isCancel = action.storeEmail.kind === 'cancel';
+  const isBank = action.storeEmail.fromBank === true;
+  return {
+    title: getRefundTitle(store, amount, place, isCancel, isBank),
+    detail: place === null ? WORDS.refundTiedWhy : null,
+    why: getRefundWhy(store, action, isBank),
+    undo: { kind: 'storeRefund', applied },
+    subject: toPurchaseSubject(applied),
+  };
 }

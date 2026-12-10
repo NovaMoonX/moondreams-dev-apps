@@ -22,8 +22,11 @@ import {
   isMerchantHost,
   isProtonInvitation,
   isStoreLike,
+  isCardPaymentMail,
   parseAlertEmail,
   readableBody,
+  readNoticeFacts,
+  readNoticeKind,
   readProtonLink,
   subjectTemplate,
   toShopName,
@@ -280,10 +283,248 @@ const samples: Sample[] = [
   },
 ];
 
+const notices: {
+  name: string;
+  from: string;
+  subject: string;
+  text: string;
+  kind: ReturnType<typeof readNoticeKind>;
+  isCard?: boolean;
+}[] = [
+  {
+    name: 'Chase payment scheduled',
+    from: 'no.reply.alerts@chase.com',
+    subject: 'Your payment is scheduled',
+    text: 'Your $84.12 payment to Comcast is scheduled for Dec 15, 2026.',
+    kind: 'paymentScheduled',
+  },
+  {
+    name: 'Capital One payment failed',
+    from: 'capitalone@notification.capitalone.com',
+    subject: 'Your payment didn’t go through',
+    text: 'We couldn’t process your $120.00 payment on Nov 3.',
+    kind: 'paymentFailed',
+    isCard: true,
+  },
+  {
+    name: 'Citi payment received',
+    from: 'alerts@info6.citi.com',
+    subject: 'We received your payment',
+    text: 'Thank you. We received your $250.00 payment on Nov 3, 2026.',
+    kind: 'paymentSent',
+    isCard: true,
+  },
+  {
+    name: 'Amex declined',
+    from: 'AmericanExpress@welcome.americanexpress.com',
+    subject: 'Your card was declined',
+    text: 'A charge of $45.00 at SHELL OIL was declined.',
+    kind: 'declined',
+  },
+  {
+    name: 'returned ACH',
+    from: 'alerts@wellsfargo.com',
+    subject: 'ACH payment returned',
+    text: 'Your ACH payment of $500.00 to Rent Co was returned: insufficient funds.',
+    kind: 'paymentFailed',
+  },
+  {
+    name: 'payment cancelled',
+    from: 'alerts@chase.com',
+    subject: 'Your scheduled payment was cancelled',
+    text: 'The $84.12 payment to Comcast was cancelled.',
+    kind: 'paymentCancelled',
+  },
+  {
+    name: 'payment due',
+    from: 'alerts@chase.com',
+    subject: 'Payment reminder',
+    text: 'Your minimum payment of $35.00 is due Dec 1.',
+    kind: 'paymentDue',
+  },
+  {
+    name: 'low balance',
+    from: 'alerts@bankofamerica.com',
+    subject: 'Low balance alert',
+    text: 'Your checking balance fell below $100.00.',
+    kind: 'balance',
+  },
+  {
+    name: 'direct deposit',
+    from: 'alerts@chase.com',
+    subject: 'Direct deposit received',
+    text: 'A direct deposit of $2,450.00 posted to your account ending in 4321.',
+    kind: 'deposit',
+  },
+  {
+    name: 'Zelle received',
+    from: 'no.reply.alerts@chase.com',
+    subject: 'You received money with Zelle',
+    text: 'Jane Smith sent you $40.00 with Zelle.',
+    kind: 'deposit',
+  },
+  {
+    name: 'statement',
+    from: 'alerts@chase.com',
+    subject: 'Your statement is ready',
+    text: 'Your November statement is available. Minimum payment $35.00.',
+    kind: 'statement',
+  },
+  {
+    name: 'transfer between accounts',
+    from: 'alerts@chase.com',
+    subject: 'Transfer between your accounts complete',
+    text: 'You moved $300.00 from checking to savings.',
+    kind: 'transfer',
+  },
+  {
+    name: 'refund credit',
+    from: 'alerts@chase.com',
+    subject: 'A refund of $23.10 posted',
+    text: 'A credit of $23.10 from TARGET posted to your card ending in 1234.',
+    kind: 'refund',
+  },
+  {
+    name: 'reversed charge',
+    from: 'alerts@chase.com',
+    subject: 'A charge was reversed',
+    text: 'The $12.00 charge at CAFE NERO was reversed.',
+    kind: 'reversal',
+  },
+  {
+    name: 'verification code',
+    from: 'alerts@chase.com',
+    subject: 'Your verification code',
+    text: 'Your code is 482913. Never share it.',
+    kind: 'security',
+  },
+];
+
+notices.forEach((notice) => {
+  assert.equal(
+    readNoticeKind(notice.subject, notice.text),
+    notice.kind,
+    `${notice.name}: kind`,
+  );
+  assert.equal(
+    isCardPaymentMail(notice.from, notice.subject, notice.text),
+    notice.isCard ?? false,
+    `${notice.name}: card payment`,
+  );
+  const read = parseAlertEmail({ ...notice, receivedAt: RECEIVED });
+  assert.notEqual(read?.isPurchase, true, `${notice.name}: never a purchase`);
+});
+
+assert.equal(readNoticeKind('Large purchase approved', ''), null);
+assert.equal(
+  readNoticeKind('You made a $24.50 transaction with CHIPOTLE 2041', ''),
+  null,
+);
+
+const scheduled = readNoticeFacts({
+  ...notices[0],
+  receivedAt: RECEIVED,
+});
+assert.equal(scheduled.amountCents, 8412);
+assert.equal(scheduled.date, Date.UTC(2026, 11, 15));
+assert.equal(scheduled.merchant, null);
+const deposit = readNoticeFacts({ ...notices[8], receivedAt: RECEIVED });
+assert.equal(deposit.amountCents, 245000);
+assert.equal(deposit.lastFour, '4321');
+assert.equal(
+  readNoticeFacts({ ...notices[7], receivedAt: RECEIVED }).date,
+  null,
+  'a notice naming no day has none',
+);
+
+const zelleSent = parseAlertEmail({
+  from: 'no.reply.alerts@chase.com',
+  subject: 'You sent $40.00 to Jane Smith with Zelle',
+  text: 'You sent $40.00 to Jane Smith on Nov 3, 2026 from your account ending in 1234.',
+  receivedAt: RECEIVED,
+});
+assert.ok(zelleSent?.isPurchase, 'money sent to a person is a purchase');
+assert.equal(zelleSent.amountCents, 4000);
+assert.equal(zelleSent.merchant, 'Jane Smith');
+assert.equal(zelleSent.date, NOV_3);
+const venmoPaid = parseAlertEmail({
+  from: 'venmo@venmo.com',
+  subject: 'You paid Sam Lee $18.50',
+  text: 'You paid Sam Lee $18.50 for dinner.',
+  receivedAt: RECEIVED,
+});
+assert.equal(venmoPaid?.merchant, 'Sam Lee');
+assert.equal(venmoPaid?.amountCents, 1850);
+const zelleReceived = parseAlertEmail({
+  from: 'no.reply.alerts@chase.com',
+  subject: 'You received money with Zelle',
+  text: 'Jane Smith sent you $40.00 with Zelle.',
+  receivedAt: RECEIVED,
+});
+assert.notEqual(
+  zelleReceived?.isPurchase,
+  true,
+  'money received is not a purchase',
+);
+const failedSend = {
+  from: 'no.reply.alerts@chase.com',
+  subject: 'Your Zelle payment could not be sent',
+  text: 'You sent $40.00 to Jane Smith but it failed.',
+  receivedAt: RECEIVED,
+};
+assert.notEqual(parseAlertEmail(failedSend)?.isPurchase, true);
+assert.equal(
+  readNoticeKind(failedSend.subject, failedSend.text),
+  'paymentFailed',
+);
+const notSpending = (subject: string, text: string, name: string) =>
+  assert.notEqual(
+    parseAlertEmail({
+      from: 'alerts@bank.com',
+      subject,
+      text,
+      receivedAt: RECEIVED,
+    })?.isPurchase,
+    true,
+    name,
+  );
+notSpending(
+  'Transfer complete',
+  'You sent $500.00 to your savings account ending 4321.',
+  'a move to your own savings is not spending',
+);
+notSpending(
+  'Payment sent',
+  'You paid Capital One $120.00 from account ending 1234.',
+  'a card payment is not spending',
+);
+notSpending(
+  'Payment sent',
+  'You sent $75.00 to Verizon Wireless for your bill.',
+  'a bill payment is not spending',
+);
+notSpending(
+  'Your Zelle payment was cancelled',
+  'You sent $20.00 to Sam Lee with Zelle. It was cancelled.',
+  'a cancelled send is not spending',
+);
+assert.equal(
+  readNoticeKind(
+    'Your refund was deposited',
+    '$25.00 refund from Target was deposited to your account.',
+  ),
+  'refund',
+  'a refund paid as a deposit is still a refund',
+);
+
 assert.equal(companyFromAddress('auto-confirm@amazon.com'), 'Amazon');
 assert.equal(companyFromAddress('someone@gmail.com'), null);
 assert.equal(companyFromAddress('orders@shop.xyz'), null);
-assert.equal(toShopName('Amazon.com'), 'Amazon', 'a shop named by its website is named by its name');
+assert.equal(
+  toShopName('Amazon.com'),
+  'Amazon',
+  'a shop named by its website is named by its name',
+);
 assert.equal(toShopName('amazon.com'), 'Amazon');
 assert.equal(toShopName('AMAZON.COM'), 'AMAZON');
 assert.equal(toShopName('www.Target.com'), 'Target');
@@ -1010,6 +1251,8 @@ assert.deepEqual(readSender('NO.REPLY@Chase.COM'), {
     savedAt: null,
     addedByPersonAt: null,
     purchaseRemovedAt: null,
+    noticeAnswer: null,
+    noticeAnsweredAt: null,
     outcome,
     senderKind,
     purchaseId: null,
@@ -1226,5 +1469,5 @@ assert.deepEqual(
 );
 
 console.log(
-  `runway email parse: ${samples.length} samples and ${forwards.length} forwards ok`,
+  `runway email parse: ${samples.length} samples, ${notices.length} notices and ${forwards.length} forwards ok`,
 );
