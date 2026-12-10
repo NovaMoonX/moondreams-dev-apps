@@ -43,6 +43,10 @@ import type {
   AccountDoc,
   AccountSealed,
   LinkDoc,
+  BankSharingDoc,
+  BankEventDoc,
+  BankEventSealed,
+  SyncRunDoc,
   LinkProviderAccount,
   LinkSealed,
   AccountBalanceDoc,
@@ -494,9 +498,52 @@ const LINK_DOC_FIELDS = {
   needsCardConsent: 'never',
   cardDetails: 'never',
   logoShared: 'never',
+  reconnectedAt: 'never',
   historySweptAt: 'never',
   sealed: 'never',
 } satisfies Record<keyof LinkDoc, ShareDecision>;
+
+const BANK_SHARING_DOC_FIELDS = {
+  id: 'never',
+  linkId: 'never',
+  seenAt: 'never',
+  stoppedAt: 'never',
+  updatedAt: 'never',
+} satisfies Record<keyof BankSharingDoc, ShareDecision>;
+
+const BANK_EVENT_DOC_FIELDS = {
+  id: 'never',
+  purchaseId: 'never',
+  targetId: 'never',
+  linkId: 'never',
+  at: 'never',
+  kind: 'never',
+  isPending: 'never',
+  expiresAt: 'never',
+  sealed: 'never',
+} satisfies Record<keyof BankEventDoc, ShareDecision>;
+
+const BANK_EVENT_SEALED_FIELDS = {
+  raw: 'never',
+  providerTransactionId: 'never',
+  pendingTransactionId: 'never',
+  providerAccountId: 'never',
+  amountCents: 'never',
+  date: 'never',
+} satisfies Record<keyof BankEventSealed, ShareDecision>;
+
+const SYNC_RUN_DOC_FIELDS = {
+  id: 'never',
+  linkId: 'never',
+  at: 'never',
+  state: 'never',
+  created: 'never',
+  updated: 'never',
+  removed: 'never',
+  dropped: 'never',
+  errorCode: 'never',
+  expiresAt: 'never',
+} satisfies Record<keyof SyncRunDoc, ShareDecision>;
 
 const LINK_PROVIDER_ACCOUNT_FIELDS = {
   providerAccountId: 'never',
@@ -1034,6 +1081,10 @@ export const SHARE_FIELDS = {
   AccountDoc: ACCOUNT_DOC_FIELDS,
   AccountSealed: ACCOUNT_SEALED_FIELDS,
   LinkDoc: LINK_DOC_FIELDS,
+  BankSharingDoc: BANK_SHARING_DOC_FIELDS,
+  BankEventDoc: BANK_EVENT_DOC_FIELDS,
+  BankEventSealed: BANK_EVENT_SEALED_FIELDS,
+  SyncRunDoc: SYNC_RUN_DOC_FIELDS,
   LinkProviderAccount: LINK_PROVIDER_ACCOUNT_FIELDS,
   LinkSealed: LINK_SEALED_FIELDS,
   AccountBalanceDoc: ACCOUNT_BALANCE_DOC_FIELDS,
@@ -1099,6 +1150,7 @@ export const NOT_STORED: Record<string, string> = {
   OpenAccount: 'decrypted view of AccountDoc',
   OpenCard: 'decrypted view of CardDoc',
   OpenLink: 'decrypted view of LinkDoc',
+  OpenBankEvent: 'decrypted view of BankEventDoc',
   OpenAccountBalance: 'decrypted view of AccountBalanceDoc',
   OpenCardStatement: 'decrypted view of CardStatementDoc',
   OpenStartedPayment: 'decrypted view of StartedPaymentDoc',

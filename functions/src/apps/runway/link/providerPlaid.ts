@@ -274,6 +274,7 @@ const toTransactions = (list: PlaidTransaction[]) =>
       merchantEntityId: entry.merchant_entity_id ?? null,
       categoryPrimary: entry.personal_finance_category?.primary ?? null,
       isPending: entry.pending,
+      original: entry as unknown as Record<string, unknown>,
     });
     return normalized ? [normalized] : [];
   });

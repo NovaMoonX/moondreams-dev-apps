@@ -33,7 +33,7 @@ import { useNow } from '@/hooks/useNow';
 import { useValuesHidden } from '@/hooks/useValuesHidden';
 import { useAppSelector } from '@/store';
 import { getErrorMessage } from '@/utils/errorUtils';
-import { formatDateOrdinalUTC } from '@/utils/formatUtils';
+import { formatDateOrdinal, formatDateOrdinalUTC } from '@/utils/formatUtils';
 import {
   centsToInputValue,
   formatCents,
@@ -46,6 +46,9 @@ import { ActionSection } from '@apps/runway/components/ActionSection';
 import { useHoldsUndo } from '@apps/runway/hooks/useHoldsUndo';
 import LinkToBankRow from '@apps/runway/components/LinkToBankRow';
 import { useLinkedFact } from '@apps/runway/hooks/useLinkedFact';
+import { useBankSharing } from '@apps/runway/hooks/useBankSharing';
+import { BankDataDebug } from '@apps/runway/components/BankDebugSheets';
+import NotSharedNotice from '@apps/runway/components/NotSharedNotice';
 import SheetHead from '@apps/runway/components/SheetHead';
 import LinkBankScreen from '@apps/runway/screens/link/LinkBankScreen';
 import {
@@ -214,14 +217,23 @@ function AccountSheet({
       : (state.runway.links.find((link) => link.id === account.linkId)
           ?.institutionName ?? null),
   );
+  const sharing = useBankSharing(account.id, account.linkId);
   const bankUpdated =
-    bank === null ? null : describeBankUpdated(bank.asOf, now);
+    bank === null || sharing.isNotShared
+      ? null
+      : describeBankUpdated(bank.asOf, now);
+  const fromAt = bank?.asOf ?? sharing.sharing?.seenAt ?? null;
+  const notSharedFact =
+    sharing.isNotShared && fromAt !== null
+      ? LINK_WORDS.lastUpdated(formatDateOrdinal(fromAt))
+      : null;
   const pendingCents = getPendingCents(bank ?? undefined) ?? 0;
   const facts = [
     account.balanceOn === null
       ? null
       : isBankBalance
-        ? (bankUpdated?.text ??
+        ? (notSharedFact ??
+          bankUpdated?.text ??
           ACCOUNT_WORDS.bankBalanceOn(formatDateOrdinalUTC(account.balanceOn)))
         : ACCOUNT_WORDS.balanceOn(formatDateOrdinalUTC(account.balanceOn)),
     isBankBalance && pendingCents > 0
@@ -231,7 +243,9 @@ function AccountSheet({
       ? null
       : ACCOUNT_WORDS.apyFact(formatApy(account.apyBps)),
     account.isPullAccount ? ACCOUNT_WORDS.pullsFrom : null,
-    isBankBalance && bankUpdated !== null ? null : linkedFact,
+    isBankBalance && (bankUpdated !== null || notSharedFact !== null)
+      ? null
+      : linkedFact,
   ].filter((fact): fact is string => fact !== null);
 
   const moveRows = routes
@@ -605,16 +619,29 @@ function AccountSheet({
           fact={facts.length === 0 ? null : facts.join(' · ')}
           isFactFresh={isBankBalance && (bankUpdated?.isFresh ?? false)}
         />
-        {isBankBalance && bank?.hasInstantBalance === true && (
-          <HelpTip
-            title={ACCOUNT_WORDS.autoCheckTitle}
-            badgeLabel={ACCOUNT_WORDS.autoCheckChip}
-          >
-            <p>
-              {ACCOUNT_WORDS.autoCheck(bankName ?? LINK_WORDS.fallbackBank)}
-            </p>
-          </HelpTip>
+        {account.linkId !== null && sharing.isNotShared && (
+          <NotSharedNotice
+            kind='account'
+            name={account.name}
+            linkId={account.linkId}
+            bank={bankName ?? ''}
+            stoppedAt={sharing.sharing?.stoppedAt ?? null}
+            isBusy={isBusy}
+            onClosed={() => void handleArchive()}
+          />
         )}
+        {isBankBalance &&
+          !sharing.isNotShared &&
+          bank?.hasInstantBalance === true && (
+            <HelpTip
+              title={ACCOUNT_WORDS.autoCheckTitle}
+              badgeLabel={ACCOUNT_WORDS.autoCheckChip}
+            >
+              <p>
+                {ACCOUNT_WORDS.autoCheck(bankName ?? LINK_WORDS.fallbackBank)}
+              </p>
+            </HelpTip>
+          )}
         {interest !== null && interestLine !== null && (
           <HelpTip
             title={ACCOUNT_WORDS.interestTitle(account.name)}
@@ -755,6 +782,7 @@ function AccountSheet({
           )}
           <LinkToBankRow
             linkId={account.linkId}
+            isNotShared={sharing.isNotShared}
             onOpen={() => setIsLinking(true)}
           />
           <ActionRow
@@ -793,6 +821,11 @@ function AccountSheet({
             onClick={() => void handleArchive()}
           />
         </ActionGroup>
+        <BankDataDebug
+          targetId={account.id}
+          name={account.name}
+          linkId={account.linkId}
+        />
       </div>
     );
   };

@@ -17,6 +17,7 @@ import {
   CARD_WORDS,
   FIX_ROWS_SHOWN,
   FIX_WORDS,
+  LINK_WORDS,
   PROBLEM_WORDS,
 } from '@apps/runway/constants';
 import {
@@ -52,6 +53,14 @@ import CardSheets, {
   type OpenedCard,
 } from '@apps/runway/components/CardSheets';
 import DueCardRow from '@apps/runway/components/DueCardRow';
+import NotSharedFixRow from '@apps/runway/components/NotSharedFixRow';
+import AccountSheets, {
+  type OpenedAccount,
+} from '@apps/runway/components/AccountSheets';
+import {
+  useNotSharedFixes,
+  type NotSharedFix,
+} from '@apps/runway/hooks/useNotSharedFixes';
 import MoveWarningRow from '@apps/runway/components/MoveWarningRow';
 import {
   selectAccounts,
@@ -84,11 +93,14 @@ type WarningRow =
   | { kind: 'card'; due: DueCard }
   | { kind: 'move'; dayKey: string; move: PayTransfer }
   | { kind: 'email'; count: number }
+  | { kind: 'notShared'; fix: NotSharedFix }
   | { kind: 'notice'; warning: NoticeWarning };
 
 const getRowKey = (row: WarningRow) => {
   if (row.kind === 'email') return 'email';
   if (row.kind === 'notice') return `notice:${row.warning.eventId}`;
+  if (row.kind === 'notShared')
+    return `notShared:${row.fix.kind}:${row.fix.id}`;
   if (row.kind === 'card') return `card:${row.due.card.id}`;
   if (row.kind === 'move') return `move:${row.dayKey}:${row.move.lineId}`;
   const { group } = row;
@@ -152,7 +164,13 @@ function LookaheadWarnings({
   const emailEvents = useEmailEvents();
   const openNoticeEvent =
     emailEvents.find((event) => event.id === openNoticeId) ?? null;
+  const notSharedFixes = useNotSharedFixes();
+  const [openAccount, setOpenAccount] = useState<OpenedAccount | null>(null);
+  // A bank that stopped sharing leads: every figure for that card or account is stale until it is shared again.
   const rows: WarningRow[] = [
+    ...notSharedFixes.map(
+      (fix) => ({ kind: 'notShared', fix }) satisfies WarningRow,
+    ),
     ...[
       ...groupProblems(lookahead?.problems ?? []).map((group) => ({
         on: group.on,
@@ -230,6 +248,11 @@ function LookaheadWarnings({
     closeFixes();
     setPaying({ cardId: due.card.id, view: 'pay' });
   };
+  const openNotShared = (fix: NotSharedFix) => {
+    closeFixes();
+    if (fix.kind === 'card') setPaying({ cardId: fix.id, view: 'menu' });
+    else setOpenAccount({ accountId: fix.id, view: 'menu' });
+  };
   const endsText =
     incomeEndsOn === null
       ? null
@@ -240,25 +263,34 @@ function LookaheadWarnings({
     ? { before: endsText ?? '', figure: null, after: '' }
     : first.kind === 'plan'
       ? describeGroupShort(first.group, isHidden)
-      : first.kind === 'email'
+      : first.kind === 'notShared'
         ? {
-            before: EMAIL_WORDS.homeSentence(first.count),
+            before: LINK_WORDS.notSharedTitle(
+              first.fix.bankName,
+              first.fix.name,
+            ),
             figure: null,
             after: '',
           }
-        : first.kind === 'notice'
+        : first.kind === 'email'
           ? {
-              before: describeNoticeWarning(first.warning),
+              before: EMAIL_WORDS.homeSentence(first.count),
               figure: null,
               after: '',
             }
-          : first.kind === 'move'
+          : first.kind === 'notice'
             ? {
-                before: describeHopSummary(toHopView(first.move, accounts)),
+                before: describeNoticeWarning(first.warning),
                 figure: null,
                 after: '',
               }
-            : { before: describeDue(first.due), figure: null, after: '' };
+            : first.kind === 'move'
+              ? {
+                  before: describeHopSummary(toHopView(first.move, accounts)),
+                  figure: null,
+                  after: '',
+                }
+              : { before: describeDue(first.due), figure: null, after: '' };
   const more = rows.length - 1;
   const moreText = rows.every(
     (row) => row.kind === 'plan' && row.group.kind === 'day',
@@ -340,6 +372,11 @@ function LookaheadWarnings({
                     note={describeDueNote(row.due)}
                     onOpen={() => openPay(row.due)}
                   />
+                ) : row.kind === 'notShared' ? (
+                  <NotSharedFixRow
+                    fix={row.fix}
+                    onOpen={() => openNotShared(row.fix)}
+                  />
                 ) : row.kind === 'email' ? (
                   <EmailWarningRow
                     count={row.count}
@@ -385,6 +422,11 @@ function LookaheadWarnings({
         {isFixesOpen && endsText !== null && <IncomeEndRow text={endsText} />}
       </DetailSheet>
       <CardSheets cards={allCards} open={paying} onChange={setPaying} />
+      <AccountSheets
+        accounts={accounts}
+        open={openAccount}
+        onChange={setOpenAccount}
+      />
       {openNoticeEvent !== null && (
         <EmailEventSheet
           event={openNoticeEvent}
