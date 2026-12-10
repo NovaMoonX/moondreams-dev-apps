@@ -1,39 +1,18 @@
-import { useEffect, useRef, useState } from 'react';
-
 import { useToast } from '@moondreamsdev/dreamer-ui/hooks';
 
-import { store, useAppDispatch, useAppSelector } from '@/store';
+import { store, useAppSelector } from '@/store';
 import { getErrorMessage } from '@/utils/errorUtils';
 import { formatCents } from '@/utils/moneyUtils';
 import {
   DEPOSIT_WORDS,
   NEEDS_HOME_WORDS,
   PAIR_WORDS,
-  SPEND_WORDS,
 } from '@apps/runway/constants';
-import { DAY_MS, todayAsUtcDate } from '@apps/runway/engine/dates';
-import {
-  findEmailJoins,
-  isAnsweredEmail,
-  findEmailTwins,
-  getSplitKey,
-} from '@apps/runway/engine/emailTwins';
-import { AUTO_MATCH_DAYS } from '@apps/runway/engine/mergeMatch';
+import { todayAsUtcDate } from '@apps/runway/engine/dates';
 import { toMerchantKey } from '@apps/runway/engine/rules';
 import {
-  findAccountPairs,
-  findDepositDays,
-  findPurchaseMatches,
-} from '@apps/runway/engine/matching';
-import {
-  describeEmailJoin,
   describePurchaseMatch,
-  describeSplitMatch,
   EMAIL_MATCH_WORDS,
-  toBankMergeSealed,
-  toEmailJoinSealed,
-  toEmailSplitSealed,
-  toEmailTwinSealed,
 } from '@apps/runway/engine/mergeText';
 import {
   describeAccountPair,
@@ -42,10 +21,7 @@ import {
   getCardNamer,
   getCardPaymentCovers,
   getPairSideName,
-  toDepositSealed,
-  toPairSealed,
 } from '@apps/runway/engine/pairing';
-import { recordDone } from '@apps/runway/hooks/useDoneForYou';
 import { useMaskedText } from '@apps/runway/hooks/useMaskedText';
 import { getRunwayEncryption } from '@apps/runway/queries/runwayKeyQueries';
 import {
@@ -58,9 +34,6 @@ import {
   linkDepositToDay,
   mergeBankPurchase,
   mergeEmailPurchase,
-  joinEmailPurchases,
-  mergeEmailSplit,
-  PURCHASE_REMOVED_WORDS,
   pairAccountPurchases,
   recordPairTick,
   splitBankPurchase,
@@ -68,32 +41,14 @@ import {
   unpairAccountPurchases,
   type PairedPurchases,
 } from '@apps/runway/store/actions/purchaseActions';
-import { giveUpSplit } from '@apps/runway/store/runwaySlice';
 import { selectBalances } from '@apps/runway/store/selectors/billCoverSelectors';
-import { selectLevel } from '@apps/runway/store/selectors/levelSelectors';
 import { selectMoveTick } from '@apps/runway/store/selectors/moveSelectors';
 import {
   selectAllCards,
-  selectDepositDays,
-  selectHistoryDuplicates,
-  selectHistoryPurchases,
-  selectLinkHistoryRanges,
-  selectIsAccountsLoaded,
-  selectIsMemoriesLoaded,
-  selectPayerMemories,
-  selectRouteMemories,
-  selectIsDaysLoaded,
-  selectIsMovesLoaded,
-  selectIsNeedsHomeLoaded,
-  selectIsPlanItemsLoaded,
-  selectIsRecordsReady,
   selectItemLooks,
-  selectIsLinkHistory,
-  selectLinkWaiting,
 } from '@apps/runway/store/selectors/runwaySelectors';
 import type {
   MergedPurchase,
-  MergedSplit,
   OpenPurchase,
   RunwayEncryption,
   PurchaseAssignedBy,
@@ -107,70 +62,7 @@ interface MatchPair {
   typed: OpenPurchase;
 }
 
-/** An emailed store order and the several charges it posted as. */
-interface SplitPair {
-  banks: OpenPurchase[];
-  typed: OpenPurchase;
-}
-
-/** Joins each store order email with the bank alert email that is clearly the same purchase, one after another, recording each in Done for you with its Undo; a pair another device changed first is skipped. */
-function useJoinEmails() {
-  const looks = useAppSelector(selectItemLooks);
-  const nameOf = (envelopeId: string) =>
-    looks.get(envelopeId)?.name ?? 'An envelope';
-  return async (
-    uid: string,
-    joins: readonly { order: OpenPurchase; alert: OpenPurchase; key: string }[],
-  ): Promise<string[]> => {
-    const failed: string[] = [];
-    const isFleeting = (error: unknown) => {
-      const message = error instanceof Error ? error.message : '';
-      return (
-        message !== SPEND_WORDS.changedElsewhere &&
-        message !== PURCHASE_REMOVED_WORDS
-      );
-    };
-    try {
-      const encryption = await getRunwayEncryption(uid);
-      const joined = await joins.reduce(
-        async (done, { order, alert, key }) => {
-          const list = await done;
-          try {
-            const entry = await joinEmailPurchases(
-              uid,
-              encryption,
-              order,
-              alert,
-              isAnsweredEmail(alert) && !isAnsweredEmail(order)
-                ? describeEmailJoin(alert, order, nameOf, false)
-                : describeEmailJoin(order, alert, nameOf, false),
-            );
-            return [...list, entry];
-          } catch (error) {
-            console.error('Two emails were not joined', error);
-            if (isFleeting(error)) failed.push(key);
-            return list;
-          }
-        },
-        Promise.resolve([] as MergedPurchase[]),
-      );
-      if (joined.length === 0) return failed;
-      recordDone(
-        uid,
-        joined.map((entry) => ({
-          kind: 'merge' as const,
-          ...toEmailJoinSealed(entry, looks),
-        })),
-      );
-      return failed;
-    } catch (error) {
-      console.error('Emails about one purchase were not joined', error);
-      return joins.map(({ key }) => key);
-    }
-  };
-}
-
-/** Merges bank purchases with the ones typed by hand for them, one after another, and says so in one toast with an Undo that splits them all again; an automatic pass records each one in Done for you instead and shows no toast. `splits` are emailed orders that posted as several charges: each is merged the same way and always recorded in Done for you, and `onSplitFailed` hears one that did not merge. Resolves with how many merged; a pair another device changed first is skipped. */
+/** Merges bank purchases with the ones typed by hand for them, one after another, and says so in one toast with an Undo that splits them all again. Resolves with how many merged; a pair another device changed first is skipped, or throws when `shouldThrow`. */
 export function useMergeWithUndo() {
   const { addToast } = useToast();
   const looks = useAppSelector(selectItemLooks);
@@ -203,39 +95,8 @@ export function useMergeWithUndo() {
     uid: string,
     pairs: readonly MatchPair[],
     shouldThrow = false,
-    isAutomatic = false,
-    splits: readonly SplitPair[] = [],
-    onSplitFailed: (split: SplitPair, error: unknown) => void = () => {},
   ): Promise<number> => {
     const encryption = await getRunwayEncryption(uid);
-    const mergedSplits = await splits.reduce(
-      async (done, split) => {
-        const list = await done;
-        try {
-          const entry = await mergeEmailSplit(
-            uid,
-            encryption,
-            split.banks,
-            split.typed,
-            describeSplitMatch(split, nameOf, false),
-          );
-          return [...list, entry];
-        } catch (error) {
-          onSplitFailed(split, error);
-          return list;
-        }
-      },
-      Promise.resolve([] as MergedSplit[]),
-    );
-    if (mergedSplits.length > 0) {
-      recordDone(
-        uid,
-        mergedSplits.map((entry) => ({
-          kind: 'merge' as const,
-          ...toEmailSplitSealed(entry, looks),
-        })),
-      );
-    }
     const merged = await pairs.reduce(
       async (done, { bank, typed }) => {
         const list = await done;
@@ -258,19 +119,7 @@ export function useMergeWithUndo() {
       },
       Promise.resolve([] as MergedPurchase[]),
     );
-    if (merged.length === 0) return mergedSplits.length;
-    if (isAutomatic) {
-      recordDone(
-        uid,
-        merged.map((entry) => ({
-          kind: 'merge' as const,
-          ...(entry.typed.source === 'email'
-            ? toEmailTwinSealed(entry, looks)
-            : toBankMergeSealed(entry, looks)),
-        })),
-      );
-      return merged.length + mergedSplits.length;
-    }
+    if (merged.length === 0) return 0;
     const isEmail = merged.every((entry) => entry.typed.source === 'email');
     addToast({
       title: isEmail
@@ -294,274 +143,8 @@ export function useMergeWithUndo() {
         onClick: () => void undo(uid, merged),
       },
     });
-    return merged.length + mergedSplits.length;
+    return merged.length;
   };
-}
-
-/** How many times an emailed order that posted as several charges is tried again after a failure other than another device changing it. */
-const MAX_SPLIT_ATTEMPTS = 3;
-const SPLIT_RETRY_MS = 30_000;
-
-/** Once both lists are read, merges each recent bank charge waiting in Needs a home with the one purchase typed by hand that it clearly is. Each pair is tried once per version of the two, so a refusal is not retried in a loop. */
-export function useMatchBankPurchases(uid: string | null) {
-  const waiting = useAppSelector(selectLinkWaiting);
-  const isWaitingLoaded = useAppSelector(selectIsNeedsHomeLoaded);
-  const purchases = useAppSelector((state) => state.runway.purchases);
-  const isPurchasesLoaded = useAppSelector(
-    (state) => state.runway.purchasesFrom !== null,
-  );
-  const merge = useMergeWithUndo();
-  const mergeRef = useRef(merge);
-  const tried = useRef(new Set<string>());
-  const isRunning = useRef(false);
-  const isWaitingToRun = useRef(false);
-  const [runs, setRuns] = useState(0);
-
-  useEffect(() => {
-    mergeRef.current = merge;
-  });
-
-  useEffect(() => {
-    if (uid === null || !isWaitingLoaded || !isPurchasesLoaded) return;
-    if (isRunning.current) {
-      isWaitingToRun.current = true;
-      return;
-    }
-    const since = todayAsUtcDate() - AUTO_MATCH_DAYS * DAY_MS;
-    const byId = new Map(
-      [...waiting, ...purchases].map((purchase) => [purchase.id, purchase]),
-    );
-    const pairs = [...findPurchaseMatches(waiting, purchases).clear].flatMap(
-      ([bankId, typedId]) => {
-        const bank = byId.get(bankId);
-        const typed = byId.get(typedId);
-        if (!bank || !typed || bank.date < since) return [];
-        const key = `${bank.id}:${bank.updatedAt}:${typed.id}:${typed.updatedAt}`;
-        return tried.current.has(key) ? [] : [{ bank, typed, key }];
-      },
-    );
-    if (pairs.length === 0) return;
-    pairs.forEach(({ key }) => tried.current.add(key));
-    isRunning.current = true;
-    const run = async () => {
-      try {
-        await mergeRef.current(uid, pairs, false, true);
-      } catch (error) {
-        // The vault or the network failed before any pair was tried, so they may be tried again.
-        pairs.forEach(({ key }) => tried.current.delete(key));
-        console.error('Bank purchases were not matched', error);
-      } finally {
-        isRunning.current = false;
-        if (isWaitingToRun.current) {
-          isWaitingToRun.current = false;
-          setRuns((count) => count + 1);
-        }
-      }
-    };
-    void run();
-  }, [uid, waiting, purchases, isWaitingLoaded, isPurchasesLoaded, runs]);
-}
-
-/** Once both lists are read, joins a store order email with its bank alert email (`findEmailJoins`) first, then merges each bank charge with the purchase read from its email that it clearly is, however old the charge is, unless it is from before the bank was linked. Each pair is tried once per version of the two, so a refusal is not retried in a loop. */
-export function useMatchEmailPurchases(uid: string | null) {
-  const dispatch = useAppDispatch();
-  const attempts = useRef(new Map<string, number>());
-  const timers = useRef(new Set<number>());
-  const needsHome = useAppSelector((state) => state.runway.needsHome);
-  const purchases = useAppSelector((state) => state.runway.purchases);
-  const isLinkHistory = useAppSelector(selectIsLinkHistory);
-  const isReady = useAppSelector(
-    (state) =>
-      selectIsNeedsHomeLoaded(state) && state.runway.purchasesFrom !== null,
-  );
-  const merge = useMergeWithUndo();
-  const mergeRef = useRef(merge);
-  const join = useJoinEmails();
-  const joinRef = useRef(join);
-  const tried = useRef(new Set<string>());
-  const isRunning = useRef(false);
-  const isWaitingToRun = useRef(false);
-  const [runs, setRuns] = useState(0);
-
-  useEffect(() => {
-    mergeRef.current = merge;
-    joinRef.current = join;
-  });
-
-  useEffect(() => {
-    const pending = timers.current;
-    return () => pending.forEach((timer) => window.clearTimeout(timer));
-  }, []);
-
-  useEffect(() => {
-    if (uid === null || !isReady) return;
-    if (isRunning.current) {
-      isWaitingToRun.current = true;
-      return;
-    }
-    const byId = new Map(
-      [...needsHome, ...purchases].map((purchase) => [purchase.id, purchase]),
-    );
-    const joins = [...findEmailJoins([...byId.values()])].flatMap(
-      ([orderId, alertId]) => {
-        const order = byId.get(orderId);
-        const alert = byId.get(alertId);
-        if (!order || !alert) return [];
-        const key = `join:${order.id}:${order.updatedAt}:${alert.id}:${alert.updatedAt}`;
-        return tried.current.has(key) ? [] : [{ order, alert, key }];
-      },
-    );
-    if (joins.length > 0) {
-      joins.forEach(({ key }) => tried.current.add(key));
-      isRunning.current = true;
-      void joinRef
-        .current(uid, joins)
-        .then((failed) =>
-          failed.forEach((key) => {
-            const count = (attempts.current.get(key) ?? 0) + 1;
-            attempts.current.set(key, count);
-            if (count >= MAX_SPLIT_ATTEMPTS) return;
-            timers.current.add(
-              window.setTimeout(() => {
-                tried.current.delete(key);
-                setRuns((runCount) => runCount + 1);
-              }, SPLIT_RETRY_MS),
-            );
-          }),
-        )
-        .finally(() => {
-          isRunning.current = false;
-          setRuns((count) => count + 1);
-        });
-      return;
-    }
-    const twins = findEmailTwins([...byId.values()]);
-    const pairs = [...twins.clear].flatMap(([emailId, bankId]) => {
-      const typed = byId.get(emailId);
-      const bank = byId.get(bankId);
-      if (!bank || !typed || isLinkHistory(bank)) return [];
-      const key = `${bank.id}:${bank.updatedAt}:${typed.id}:${typed.updatedAt}`;
-      return tried.current.has(key) ? [] : [{ bank, typed, key }];
-    });
-    const splits = [...twins.split].flatMap(([emailId, bankIds]) => {
-      const typed = byId.get(emailId);
-      const banks = bankIds.flatMap((id) => byId.get(id) ?? []);
-      if (!typed || banks.length !== bankIds.length) return [];
-      if (banks.some(isLinkHistory)) return [];
-      const key = getSplitKey(banks, typed);
-      return tried.current.has(key) ? [] : [{ banks, typed, key }];
-    });
-    if (pairs.length === 0 && splits.length === 0) return;
-    [...pairs, ...splits].forEach(({ key }) => tried.current.add(key));
-    isRunning.current = true;
-    const onSplitFailed = (key: string, error: unknown) => {
-      console.error('An order from email was not matched', error);
-      const message = error instanceof Error ? error.message : '';
-      if (
-        message === SPEND_WORDS.changedElsewhere ||
-        message === PURCHASE_REMOVED_WORDS
-      ) {
-        return;
-      }
-      const count = (attempts.current.get(key) ?? 0) + 1;
-      attempts.current.set(key, count);
-      if (count >= MAX_SPLIT_ATTEMPTS) {
-        dispatch(giveUpSplit(key));
-        return;
-      }
-      timers.current.add(
-        window.setTimeout(() => {
-          tried.current.delete(key);
-          setRuns((runCount) => runCount + 1);
-        }, SPLIT_RETRY_MS),
-      );
-    };
-    const run = async () => {
-      try {
-        await mergeRef.current(
-          uid,
-          pairs,
-          false,
-          true,
-          splits,
-          (split, error) => {
-            const failed = splits.find((entry) => entry === split);
-            if (failed) onSplitFailed(failed.key, error);
-          },
-        );
-      } catch (error) {
-        // The vault or the network failed before any pair was tried, so they may be tried again.
-        [...pairs, ...splits].forEach(({ key }) => tried.current.delete(key));
-        console.error('Purchases from email were not matched', error);
-      } finally {
-        isRunning.current = false;
-        if (isWaitingToRun.current) {
-          isWaitingToRun.current = false;
-          setRuns((count) => count + 1);
-        }
-      }
-    };
-    void run();
-  }, [uid, needsHome, purchases, isLinkHistory, isReady, runs, dispatch]);
-}
-
-/** Once the link-history range is read, merges each history purchase the person placed by hand with the one typed purchase it clearly is, at any age. Each pair is tried once per version of the two, so a refusal is not retried in a loop. */
-export function useMatchLinkHistory(uid: string | null) {
-  const level = useAppSelector(selectLevel);
-  const duplicates = useAppSelector(selectHistoryDuplicates);
-  const purchases = useAppSelector(selectHistoryPurchases);
-  const isReady = useAppSelector(
-    (state) =>
-      selectIsNeedsHomeLoaded(state) &&
-      state.runway.purchasesFrom !== null &&
-      (state.runway.linkHistoryPurchases !== null ||
-        selectLinkHistoryRanges(state) === ''),
-  );
-  const merge = useMergeWithUndo();
-  const mergeRef = useRef(merge);
-  const tried = useRef(new Set<string>());
-  const isRunning = useRef(false);
-  const isWaitingToRun = useRef(false);
-  const [runs, setRuns] = useState(0);
-
-  useEffect(() => {
-    mergeRef.current = merge;
-  });
-
-  useEffect(() => {
-    if (uid === null || !isReady || level !== 'link') return;
-    if (isRunning.current) {
-      isWaitingToRun.current = true;
-      return;
-    }
-    const byId = new Map(purchases.map((purchase) => [purchase.id, purchase]));
-    const pairs = [...duplicates.clear].flatMap(([bankId, typedId]) => {
-      const bank = byId.get(bankId);
-      const typed = byId.get(typedId);
-      if (!bank || !typed) return [];
-      const key = `${bank.id}:${bank.updatedAt}:${typed.id}:${typed.updatedAt}`;
-      return tried.current.has(key) ? [] : [{ bank, typed, key }];
-    });
-    if (pairs.length === 0) return;
-    pairs.forEach(({ key }) => tried.current.add(key));
-    isRunning.current = true;
-    const run = async () => {
-      try {
-        await mergeRef.current(uid, pairs, false, true);
-      } catch (error) {
-        // The vault or the network failed before any pair was tried, so they may be tried again.
-        pairs.forEach(({ key }) => tried.current.delete(key));
-        console.error('Purchases from before a link were not matched', error);
-      } finally {
-        isRunning.current = false;
-        if (isWaitingToRun.current) {
-          isWaitingToRun.current = false;
-          setRuns((count) => count + 1);
-        }
-      }
-    };
-    void run();
-  }, [uid, duplicates, purchases, isReady, level, runs]);
 }
 
 interface DepositPair {
@@ -572,7 +155,7 @@ interface DepositPair {
   payLineId?: string;
 }
 
-/** Links deposits to their income days, one after another, and says so in one toast with an Undo that sends them all back to Needs a home; the automatic pass records each one in Done for you instead and shows no toast. Resolves with how many linked; a deposit another device changed first is skipped, or throws when `shouldThrow`. */
+/** Links deposits to their income days, one after another, and says so in one toast with an Undo that sends them all back to Needs a home; Resolves with how many linked; a deposit another device changed first is skipped, or throws when `shouldThrow`. */
 export function useLinkDepositsWithUndo() {
   const { addToast } = useToast();
 
@@ -649,16 +232,6 @@ export function useLinkDepositsWithUndo() {
       Promise.resolve([] as (DepositPair & { linked: OpenPurchase })[]),
     );
     if (done.length === 0) return 0;
-    if (assignedBy === 'auto') {
-      recordDone(
-        uid,
-        done.map((entry) => ({
-          kind: 'deposit' as const,
-          ...toDepositSealed(entry.deposit, entry.linked, entry.dayOn),
-        })),
-      );
-      return done.length;
-    }
     const handPayLine = done.length === 1 ? (done[0].payLineId ?? null) : null;
     const memoryId =
       assignedBy === 'person' && handPayLine !== null
@@ -685,75 +258,6 @@ export function useLinkDepositsWithUndo() {
     });
     return done.length;
   };
-}
-
-/** Once the days and Needs a home are read, links each recent posted deposit to the income day it clearly is. Each pair is tried once per version of the deposit, so a refusal is not retried in a loop. */
-export function useMatchDeposits(uid: string | null) {
-  const waiting = useAppSelector(selectLinkWaiting);
-  const purchases = useAppSelector((state) => state.runway.purchases);
-  const days = useAppSelector((state) =>
-    selectDepositDays(state, todayAsUtcDate()),
-  );
-  const payers = useAppSelector(selectPayerMemories);
-  const isReady = useAppSelector(
-    (state) =>
-      selectIsMemoriesLoaded(state) &&
-      selectIsNeedsHomeLoaded(state) &&
-      state.runway.purchasesFrom !== null &&
-      selectIsPlanItemsLoaded(state) &&
-      selectIsDaysLoaded(state) &&
-      selectIsRecordsReady(state),
-  );
-  const link = useLinkDepositsWithUndo();
-  const linkRef = useRef(link);
-  const tried = useRef(new Set<string>());
-  const isRunning = useRef(false);
-  const isWaitingToRun = useRef(false);
-  const [runs, setRuns] = useState(0);
-
-  useEffect(() => {
-    linkRef.current = link;
-  });
-
-  useEffect(() => {
-    if (uid === null || !isReady) return;
-    if (isRunning.current) {
-      isWaitingToRun.current = true;
-      return;
-    }
-    const since = todayAsUtcDate() - AUTO_MATCH_DAYS * DAY_MS;
-    const byId = new Map(waiting.map((purchase) => [purchase.id, purchase]));
-    const pairs = [
-      ...findDepositDays(waiting, days, purchases, payers).clear,
-    ].flatMap(([depositId, dayKey]) => {
-      const deposit = byId.get(depositId);
-      const day = days.find((entry) => entry.dayKey === dayKey);
-      if (!deposit || !day || deposit.date < since) return [];
-      const key = `${deposit.id}:${deposit.updatedAt}:${dayKey}`;
-      return tried.current.has(key)
-        ? []
-        : [{ deposit, dayKey, dayOn: day.expectedOn, key }];
-    });
-    if (pairs.length === 0) return;
-    pairs.forEach(({ key }) => tried.current.add(key));
-    isRunning.current = true;
-    const run = async () => {
-      try {
-        await linkRef.current(uid, pairs, 'auto');
-      } catch (error) {
-        // The vault or the network failed before any pair was tried, so they may be tried again.
-        pairs.forEach(({ key }) => tried.current.delete(key));
-        console.error('Deposits were not linked', error);
-      } finally {
-        isRunning.current = false;
-        if (isWaitingToRun.current) {
-          isWaitingToRun.current = false;
-          setRuns((count) => count + 1);
-        }
-      }
-    };
-    void run();
-  }, [uid, waiting, purchases, days, payers, isReady, runs]);
 }
 
 export interface AccountPairInput {
@@ -801,7 +305,7 @@ async function tickMove(
   }
 }
 
-/** Pairs money out with the money in it is the other side of, one after another, and says so in one toast with an Undo that sends them all back to Needs a home; the automatic pass records each one in Done for you instead and shows no toast. Resolves with how many paired; a pair another device changed first is skipped, or throws when `shouldThrow`. */
+/** Pairs money out with the money in it is the other side of, one after another, and says so in one toast with an Undo that sends them all back to Needs a home; Resolves with how many paired; a pair another device changed first is skipped, or throws when `shouldThrow`. */
 export function usePairAccountsWithUndo() {
   const { addToast } = useToast();
   const mask = useMaskedText();
@@ -902,19 +406,6 @@ export function usePairAccountsWithUndo() {
       Promise.resolve([] as DonePair[]),
     );
     if (done.length === 0) return 0;
-    if (assignedBy === 'auto') {
-      recordDone(
-        uid,
-        done.map((entry) => ({
-          kind: 'pair' as const,
-          ...toPairSealed(entry.out, entry.into, entry.kind, entry.names, {
-            out: entry.paired.out,
-            into: entry.paired.into,
-          }),
-        })),
-      );
-      return done.length;
-    }
     const memoryId =
       assignedBy === 'person' && done.length === 1
         ? await rememberHandPair(uid, done[0].out, done[0].into)
@@ -985,74 +476,8 @@ export function useUnpairAccounts() {
   };
 }
 
-/** Once Needs a home, the accounts, the cards and the days are read, pairs each recent posted money out with the one money in it clearly is the other side of. Each pair is tried once per version of the two, so a refusal is not retried in a loop. */
-export function useMatchAccountPairs(uid: string | null) {
-  const waiting = useAppSelector((state) => state.runway.needsHome);
-  const routes = useAppSelector(selectRouteMemories);
-  const isReady = useAppSelector(
-    (state) =>
-      selectIsMemoriesLoaded(state) &&
-      selectIsNeedsHomeLoaded(state) &&
-      state.runway.purchasesFrom !== null &&
-      state.runway.isCardsLoaded &&
-      selectIsAccountsLoaded(state) &&
-      selectIsMovesLoaded(state) &&
-      selectIsPlanItemsLoaded(state) &&
-      selectIsDaysLoaded(state) &&
-      selectIsRecordsReady(state),
-  );
-  const pair = usePairAccountsWithUndo();
-  const pairRef = useRef(pair);
-  const tried = useRef(new Set<string>());
-  const isRunning = useRef(false);
-  const isWaitingToRun = useRef(false);
-  const [runs, setRuns] = useState(0);
-
-  useEffect(() => {
-    pairRef.current = pair;
-  });
-
-  useEffect(() => {
-    if (uid === null || !isReady) return;
-    if (isRunning.current) {
-      isWaitingToRun.current = true;
-      return;
-    }
-    const since = todayAsUtcDate() - AUTO_MATCH_DAYS * DAY_MS;
-    const byId = new Map(waiting.map((purchase) => [purchase.id, purchase]));
-    const pairs = [...findAccountPairs(waiting, false, routes).clear].flatMap(
-      ([outId, { inId, kind }]) => {
-        const out = byId.get(outId);
-        const into = byId.get(inId);
-        if (!out || !into || out.date < since || into.date < since) return [];
-        const key = `${out.id}:${out.updatedAt}:${into.id}:${into.updatedAt}`;
-        return tried.current.has(key) ? [] : [{ out, into, kind, key }];
-      },
-    );
-    if (pairs.length === 0) return;
-    pairs.forEach(({ key }) => tried.current.add(key));
-    isRunning.current = true;
-    const run = async () => {
-      try {
-        await pairRef.current(uid, pairs, 'auto');
-      } catch (error) {
-        // The vault or the network failed before any pair was tried, so they may be tried again.
-        pairs.forEach(({ key }) => tried.current.delete(key));
-        console.error('Purchases were not paired', error);
-      } finally {
-        isRunning.current = false;
-        if (isWaitingToRun.current) {
-          isWaitingToRun.current = false;
-          setRuns((count) => count + 1);
-        }
-      }
-    };
-    void run();
-  }, [uid, waiting, routes, isReady, runs]);
-}
-
 /** Remembers the route of a move the person paired by hand, so the same move later pairs on its own when two could fit. Resolves with the new memory's id (for the Undo to forget) or null; never fails the pairing. */
-export async function rememberHandPair(
+async function rememberHandPair(
   uid: string,
   out: OpenPurchase,
   into: OpenPurchase,
@@ -1082,7 +507,7 @@ export async function rememberHandPair(
 }
 
 /** Remembers the payer of a deposit the person linked to a pay line by hand. Resolves with the new memory's id (for the Undo to forget) or null; never fails the link. */
-export async function rememberHandDeposit(
+async function rememberHandDeposit(
   uid: string,
   deposit: OpenPurchase,
   payLineId: string,
