@@ -72,14 +72,16 @@ import type {
   PlanSection,
   SortingState,
 } from '@apps/runway/types';
+import { describePurchaseReturned } from '@apps/runway/utils/purchaseText';
 import {
   describeAccountPair,
   describeDepositLinked,
+} from '@apps/runway/engine/pairing';
+import {
   describeEmailJoin,
   describePurchaseMatch,
-  describePurchaseReturned,
   describeSplitMatch,
-} from '@apps/runway/utils/purchaseText';
+} from '@apps/runway/engine/mergeText';
 
 export type { DoneForYouInput };
 

@@ -49,10 +49,7 @@ import {
   setLinesDone,
   undoBillsPaid,
 } from '@apps/runway/store/actions/moveActions';
-import {
-  getMoveLineId,
-  selectAccountMoves,
-} from '@apps/runway/store/selectors/moveSelectors';
+import { selectAccountMoves } from '@apps/runway/store/selectors/moveSelectors';
 import {
   selectAccounts,
   selectBillPayments,
@@ -60,7 +57,6 @@ import {
   selectHorizonItems,
   selectOpenDay,
   selectStance,
-  type ListedDay,
 } from '@apps/runway/store/selectors/runwaySelectors';
 import { useRecordedEmoji } from '@apps/runway/hooks/useItemEmoji';
 import { isSelfPaying } from '@apps/runway/engine/autoPay';
@@ -81,6 +77,8 @@ import {
 } from '@apps/runway/utils/cardText';
 import { isTrackingLevel } from '@apps/runway/engine/level';
 import { UNDO_WINDOW_MS } from '@/lib/undo';
+import { getMoveLineId } from '@apps/runway/engine/moveTick';
+import { type ListedDay } from '@apps/runway/engine/depositDays';
 
 interface ChecklistBillRowProps {
   line: RecordLine;

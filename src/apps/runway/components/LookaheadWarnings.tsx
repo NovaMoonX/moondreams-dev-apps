@@ -41,7 +41,6 @@ import type { Lookahead } from '@apps/runway/engine/lookahead';
 import CardSheets, {
   type OpenedCard,
 } from '@apps/runway/components/CardSheets';
-import { getLinkedStatement } from '@apps/runway/store/selectors/cardStatementSelectors';
 import DueCardRow from '@apps/runway/components/DueCardRow';
 import MoveWarningRow from '@apps/runway/components/MoveWarningRow';
 import {
@@ -58,6 +57,7 @@ import NeedsALookRow from '@apps/runway/components/NeedsALookRow';
 import ProblemRow from '@apps/runway/components/ProblemRow';
 import { useOpenIncomeFix } from '@apps/runway/hooks/useOpenIncomeFix';
 import { useRunwayUrlState } from '@apps/runway/useRunwayUrlState';
+import { getLinkedStatement } from '@apps/runway/engine/moveTick';
 
 interface LookaheadWarningsProps {
   /** Null before the plan can look ahead (no income yet); cards coming due still warn. */
