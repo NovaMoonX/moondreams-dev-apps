@@ -15,7 +15,6 @@ import {
   isStillCounted,
 } from '@apps/runway/engine/linkHistory';
 import { recordDone } from '@apps/runway/hooks/useDoneForYou';
-import { AUTO_MATCH_DAYS } from '@apps/runway/hooks/useBankMatch';
 import { getRunwayEncryption } from '@apps/runway/queries/runwayKeyQueries';
 import { createSealedReader } from '@lib/security';
 import { openJson } from '@apps/runway/security';
@@ -30,6 +29,7 @@ import {
 } from '@apps/runway/store/selectors/runwaySelectors';
 import type { OpenPurchase, PurchaseDoc } from '@apps/runway/types';
 import { describePurchaseHistory } from '@apps/runway/utils/purchaseText';
+import { AUTO_MATCH_DAYS } from '@apps/runway/engine/mergeMatch';
 
 const SWEPT_KEY = 'runway.linkHistorySwept.v1';
 const LINK_DAYS_BACK = 31;

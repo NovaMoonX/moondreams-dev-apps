@@ -24,12 +24,13 @@ import { useNow } from '@/hooks/useNow';
 import { todayAsUtcDate } from '@apps/runway/engine/dates';
 import { useValuesHidden } from '@/hooks/useValuesHidden';
 import { useMaskedText } from '@apps/runway/hooks/useMaskedText';
-import { describeCardsOwed, getListedCards } from '@apps/runway/utils/cardText';
+import { describeCardsOwed } from '@apps/runway/utils/cardText';
 import { useRunwayUrlState } from '@apps/runway/useRunwayUrlState';
 import {
   selectPendingByCard,
   toPostedByCard,
 } from '@apps/runway/store/selectors/cardPendingSelectors';
+import { getListedCards } from '@apps/runway/engine/moveTick';
 
 function CardsScreen() {
   const today = todayAsUtcDate(useNow(60_000));

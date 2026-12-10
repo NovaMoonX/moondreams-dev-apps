@@ -80,7 +80,7 @@ import {
 } from '@apps/runway/store/selectors/runwaySelectors';
 import type { OpenAccount } from '@apps/runway/types';
 import { formatApy } from '@apps/runway/utils/accountText';
-import { getCardNamer } from '@apps/runway/utils/cardText';
+import { getCardNamer } from '@apps/runway/engine/pairing';
 
 const MAX_HOLD_LINES = 4;
 

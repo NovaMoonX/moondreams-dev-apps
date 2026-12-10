@@ -14,7 +14,6 @@ import {
   selectPendingByCard,
 } from '@apps/runway/store/selectors/cardPendingSelectors';
 import {
-  getLinkedStatement,
   selectBankDueByCard,
   selectCardsWithBankDue,
 } from '@apps/runway/store/selectors/cardStatementSelectors';
@@ -28,6 +27,7 @@ import {
   getMinimumDueOn,
   getCardNameWithLastFour,
 } from '@apps/runway/utils/cardText';
+import { getLinkedStatement } from '@apps/runway/engine/moveTick';
 
 interface CardRowProps {
   card: OpenCard;

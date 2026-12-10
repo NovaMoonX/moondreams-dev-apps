@@ -194,6 +194,7 @@
     "check:runway-alerts-server": "firebase emulators:exec --only firestore --project demo-runway-alerts \"TSX_TSCONFIG_PATH=./tsconfig.app.json tsx scripts/checks/runwayAlertsServer.ts\"",
     "check:runway-rework": "TSX_TSCONFIG_PATH=./tsconfig.app.json tsx scripts/checks/runwayRework.ts",
     "check:runway-sort-server": "firebase emulators:exec --only firestore --project demo-runway-sort \"TSX_TSCONFIG_PATH=./tsconfig.app.json tsx scripts/checks/runwaySortServer.ts\"",
+    "check:runway-passes-server": "firebase emulators:exec --only firestore --project demo-runway-passes \"TSX_TSCONFIG_PATH=./tsconfig.app.json tsx scripts/checks/runwayPassesServer.ts\"",
     "connections:vendor": "tsx scripts/checks/serverCopies.ts --write",
     "check:connections-rules": "firebase emulators:exec --only auth,firestore --project demo-rules-matrix \"python3 scripts/connections/rulesMatrix.py\"",
     "check:adapters": "firebase emulators:exec --only firestore --project demo-adapters \"tsx scripts/connections/adapterMatrix.ts\"",
