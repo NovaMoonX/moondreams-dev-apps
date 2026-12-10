@@ -70,6 +70,7 @@ export { unlinkRunwayAccount } from './apps/runway/unlinkRunwayAccount.js';
 export { reconnectRunwayLink } from './apps/runway/reconnectRunwayLink.js';
 export { syncRunwayLinks } from './apps/runway/syncRunwayLinks.js';
 export { runwayPlaidWebhook } from './apps/runway/runwayPlaidWebhook.js';
+export { runRunwayLinkSync } from './apps/runway/link/linkSyncRequests.js';
 export { ingestRunwayEmail } from './apps/runway/email/ingestRunwayEmail.js';
 export { addRunwayEmailPurchase } from './apps/runway/email/addRunwayEmailPurchase.js';
 export { rotateRunwayEmailAddress } from './apps/runway/email/rotateRunwayEmailAddress.js';

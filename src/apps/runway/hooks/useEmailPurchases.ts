@@ -2,6 +2,7 @@ import { useMemo } from 'react';
 import { useAuth } from '@/hooks/useAuth';
 import { useAppDispatch, useAppSelector } from '@/store';
 import {
+  answerEmailNotice,
   createEmailFilter,
   deleteEmailFilter,
   rotateEmailAddress,
@@ -63,6 +64,8 @@ export interface EmailEventRead extends EmailEventSealed {
   savedAt: number | null;
   addedByPersonAt: number | null;
   purchaseRemovedAt: number | null;
+  noticeAnswer: 'dismissed' | null;
+  noticeAnsweredAt: number | null;
 }
 
 export type EmailFilterRead = {
@@ -78,6 +81,7 @@ export interface EmailActions {
   deleteFilter(id: string): Promise<void>;
   suggestFilters(eventId: string): Promise<EmailFilterSuggestion[]>;
   addAsPurchase(eventId: string): Promise<string>;
+  answerNotice(eventId: string): Promise<void>;
   stopWaiting(purchaseId: string): Promise<void>;
   resumeWaiting(purchaseId: string): Promise<void>;
   /** Waits for the bank's charge until the day given, or the usual wait when null. */
@@ -203,6 +207,8 @@ export function useEmailActions(): EmailActions {
         uid === null ? NO_UID() : deleteEmailFilter(uid, id),
       suggestFilters: suggestEmailFilters,
       addAsPurchase: addEmailPurchase,
+      answerNotice: (eventId) =>
+        uid === null ? NO_UID() : answerEmailNotice(uid, eventId),
       stopWaiting: (purchaseId) =>
         uid === null ? NO_UID() : setEmailWaiting(uid, purchaseId, false),
       resumeWaiting: (purchaseId) =>
