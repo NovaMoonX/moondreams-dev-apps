@@ -58,6 +58,8 @@ export interface RunwayState {
   isLoaded: boolean;
   /** The server's stored figures, a head start for Home until the ledger is read; null when there are none. */
   figuresSnapshot: OpenFiguresSnapshot | null;
+  /** When the server's rework run last stored figures, kept for the whole visit; `null` while none are stored. */
+  serverRanAt: number | null;
   /** Epoch ms of the latest write this device had made when the plan opened; null when none is known. */
   lastWriteAt: number | null;
   /** True once the ledger has been read this open, so the head start never stands in for a later reload. */
@@ -99,7 +101,6 @@ export interface RunwayState {
   /** The moves and payers the person confirmed by hand, and whether they have been read once, so no pass runs before they arrive. */
   memories: OpenMemory[];
   startedPayments: OpenStartedPayment[];
-  isMemoriesLoaded: boolean;
   /** What the app did on its own in the last 30 days, newest first, and whether it has been read once. */
   doneForYou: OpenDoneForYou[];
   isDoneForYouLoaded: boolean;
@@ -226,6 +227,7 @@ const initialState: RunwayState = {
   plan: null,
   isLoaded: false,
   figuresSnapshot: null,
+  serverRanAt: null,
   lastWriteAt: null,
   isHeadStartOver: false,
   items: [],
@@ -252,7 +254,6 @@ const initialState: RunwayState = {
   isRulesLoaded: false,
   memories: [],
   startedPayments: [],
-  isMemoriesLoaded: false,
   doneForYou: [],
   isDoneForYouLoaded: false,
   alerts: [],
@@ -329,6 +330,9 @@ export const runwaySlice = createSlice({
       if (state.isHeadStartOver) return;
       state.figuresSnapshot = action.payload;
     },
+    setServerRanAt: (state, action: PayloadAction<number | null>) => {
+      state.serverRanAt = action.payload;
+    },
     startHeadStart: (state, action: PayloadAction<number | null>) => {
       state.figuresSnapshot = null;
       state.isHeadStartOver = false;
@@ -388,7 +392,6 @@ export const runwaySlice = createSlice({
     },
     setMemories: (state, action: PayloadAction<OpenMemory[]>) => {
       state.memories = action.payload;
-      state.isMemoriesLoaded = true;
     },
     setDoneForYou: (state, action: PayloadAction<OpenDoneForYou[]>) => {
       state.doneForYou = action.payload;
@@ -600,6 +603,7 @@ export const {
   startHeadStart,
   setPlan,
   setFiguresSnapshot,
+  setServerRanAt,
   setItems,
   setMatchKeys,
   setVersions,

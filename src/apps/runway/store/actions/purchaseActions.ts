@@ -483,7 +483,7 @@ async function checkDayAndEnvelopes(
   return planData;
 }
 
-export const PURCHASE_REMOVED_WORDS =
+const PURCHASE_REMOVED_WORDS =
   'This purchase was already removed on another device.';
 
 /** The purchase as stored must still be the one the person was looking at, or another device got there first. */
@@ -1294,7 +1294,7 @@ async function readPairExit(
 }
 
 /** Unticks the income day's "Move to" item the pairing ticked, only while the purchase still records it; a tick that does not clear never fails the change that left the pair. */
-export async function untickPairMove(
+async function untickPairMove(
   uid: string,
   purchase: Pick<OpenPurchase, 'tickedDayKey' | 'accountId'>,
 ) {

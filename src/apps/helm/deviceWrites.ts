@@ -6,6 +6,13 @@ export const DEVICE_WRITES: {
   reason: string;
 }[] = [
   {
+    file: 'hooks/useHelmSync.ts',
+    hook: 'useConnectionsRefresh',
+    write: 'syncConnections',
+    reason:
+      'server twin: syncConnectionsHourly (the device only asks sooner when the app comes back)',
+  },
+  {
     file: 'components/home/BringInOfferLine.tsx',
     hook: 'BringInOfferLine',
     write: 'markBringInTold',

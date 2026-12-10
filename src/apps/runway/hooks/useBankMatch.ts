@@ -477,7 +477,7 @@ export function useUnpairAccounts() {
 }
 
 /** Remembers the route of a move the person paired by hand, so the same move later pairs on its own when two could fit. Resolves with the new memory's id (for the Undo to forget) or null; never fails the pairing. */
-export async function rememberHandPair(
+async function rememberHandPair(
   uid: string,
   out: OpenPurchase,
   into: OpenPurchase,
@@ -507,7 +507,7 @@ export async function rememberHandPair(
 }
 
 /** Remembers the payer of a deposit the person linked to a pay line by hand. Resolves with the new memory's id (for the Undo to forget) or null; never fails the link. */
-export async function rememberHandDeposit(
+async function rememberHandDeposit(
   uid: string,
   deposit: OpenPurchase,
   payLineId: string,

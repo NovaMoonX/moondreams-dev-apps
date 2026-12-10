@@ -232,10 +232,7 @@ async function digestForPlan(
     now,
     sorting,
   );
-  if (waiting === 0) {
-    await claimDay(firestore, uid, date, now);
-    return 'empty';
-  }
+  if (waiting === 0) return 'empty';
   if (!(await isGateOpenForUid(uid, 'runway', 'link-banks', 'off'))) {
     return 'closed';
   }

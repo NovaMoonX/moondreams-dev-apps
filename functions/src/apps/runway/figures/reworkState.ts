@@ -15,6 +15,8 @@ export interface ReworkState {
   uid: string;
   dueAt: number;
   seq: number;
+  /** The `seq` the last finished run started from; a larger `seq` is a change no run has read yet. Missing on a state written before it. */
+  lastRunSeq?: number;
   lastRunAt: number;
   leaseUntil: number;
   failures: number;
@@ -164,6 +166,7 @@ export function afterRun(
   const runsToday = (state.runsDay === day ? state.runsToday : 0) + 1;
   const next = {
     ...state,
+    lastRunSeq: seqAtStart,
     lastRunAt: now,
     leaseUntil: 0,
     failures: 0,

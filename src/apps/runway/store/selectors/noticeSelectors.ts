@@ -30,7 +30,7 @@ const selectStartDate = (state: RootState) =>
   state.runway.plan?.startDate ?? null;
 
 /** Bank emails that say something about money, at Track and Link only: Plan never reads email. */
-export const selectNoticeEvents = createSelector(
+const selectNoticeEvents = createSelector(
   [selectEmailEvents, selectLevel],
   (events, level): NoticeEvent[] =>
     isTrackingLevel(level)
@@ -51,7 +51,7 @@ export const selectNoticeEvents = createSelector(
 );
 
 /** The live bills as the notices read them. Takes the current time as its second argument. */
-export const selectNoticeBills = createSelector(
+const selectNoticeBills = createSelector(
   [
     selectBills,
     selectBillPayments,

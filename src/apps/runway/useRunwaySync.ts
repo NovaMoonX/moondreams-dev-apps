@@ -67,7 +67,10 @@ import {
 } from '@apps/runway/store/listeners/purchaseListeners';
 import { startClosingListener } from '@apps/runway/store/listeners/closingListeners';
 import { startPlanListener } from '@apps/runway/store/listeners/planListener';
-import { startFiguresListener } from '@apps/runway/store/listeners/figuresListener';
+import {
+  startFiguresListener,
+  startServerRunListener,
+} from '@apps/runway/store/listeners/figuresListener';
 import { readLastWriteAt } from '@apps/runway/utils/figuresSnapshot';
 import {
   selectRecentFrom,
@@ -121,6 +124,7 @@ import {
   setPlan,
   endHeadStart,
   setFiguresSnapshot,
+  setServerRanAt,
   startHeadStart,
   setPurchases,
   setRecords,
@@ -189,6 +193,17 @@ export function useRunwaySync(uid: string | null, attempt: number) {
   useEffect(() => {
     if (isLedgerReady) dispatch(endHeadStart());
   }, [isLedgerReady, dispatch]);
+
+  useEffect(() => {
+    if (!uid) return;
+    const stop = startServerRunListener(uid, (computedAt) =>
+      dispatch(setServerRanAt(computedAt)),
+    );
+    return () => {
+      stop();
+      dispatch(setServerRanAt(null));
+    };
+  }, [uid, dispatch]);
 
   useEffect(() => {
     if (!uid || keyStatus !== 'ready' || isLedgerReady || isHeadStartOver)

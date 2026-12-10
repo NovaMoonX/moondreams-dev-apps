@@ -19,6 +19,20 @@ export const DEVICE_WRITES: {
     reason: 'known gap: past meals are frozen only when the kitchen is opened',
   },
   {
+    file: 'hooks/useTimerPush.ts',
+    hook: 'useTimerPush',
+    write: 'cancelTimerPush',
+    reason:
+      'tap: a timer the person started or stopped schedules or cancels its own buzz',
+  },
+  {
+    file: 'hooks/useTimerPush.ts',
+    hook: 'useTimerPush',
+    write: 'scheduleReminder',
+    reason:
+      'tap: a timer the person started or stopped schedules or cancels its own buzz',
+  },
+  {
     file: 'hooks/usePinchSync.ts',
     hook: 'usePinchSync',
     write: 'ensurePinchSettings',

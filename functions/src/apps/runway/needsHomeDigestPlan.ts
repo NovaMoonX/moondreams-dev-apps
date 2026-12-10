@@ -47,16 +47,25 @@ export function getDigestWindowDay(now: number, settings: DigestSettings) {
 export const isLastDigestTick = (now: number, settings: DigestSettings) =>
   getDigestWindowDay(now + TICK_MS, settings) === null;
 
-/** A follow-up run due within this long counts as already running. */
-export const REWORK_SOON_MS = 2 * 60_000;
+/** The longest wait a pending change has between runs without a failure (once the day's full runs are spent), so a run due sooner may still be sorting it. */
+export const REWORK_SOON_MS = 10 * 60_000;
 
-/** True when the plan's figures run is neither leased nor due now or within two minutes, so what the server sorts is final for this count; a plan with no run state is settled. */
+/** True when the plan's figures run is not leased, not retrying a failure, has read every change (`seq`) and is not due within `REWORK_SOON_MS`, so what the server sorts is final for this count; a plan with no run state is settled. */
 export const isReworkSettled = (
-  state: { dueAt: number; leaseUntil: number } | null,
+  state: {
+    dueAt: number;
+    leaseUntil: number;
+    failures: number;
+    seq?: number;
+    lastRunSeq?: number;
+  } | null,
   now: number,
 ) =>
   state === null ||
-  (state.leaseUntil <= now && state.dueAt > now + REWORK_SOON_MS);
+  (state.leaseUntil <= now &&
+    state.failures === 0 &&
+    (state.lastRunSeq === undefined || state.seq === state.lastRunSeq) &&
+    state.dueAt > now + REWORK_SOON_MS);
 
 export const claimPath = (uid: string, date: string) =>
   `apps/runway/server/${uid}/notified/needsHome_${date}`;

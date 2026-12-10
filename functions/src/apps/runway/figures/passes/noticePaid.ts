@@ -45,7 +45,13 @@ async function readNoticeMarks(ctx: PassContext): Promise<NoticeMark[]> {
           ]
         : [],
   );
-  if (events.length === 0) return [];
+  const isWorthReading = events.some(
+    (event) =>
+      event.notice.kind === 'paymentSent' &&
+      event.answer === null &&
+      event.expiresAt > ctx.now,
+  );
+  if (!isWorthReading) return [];
   const { matchKeys } = await ctx.lists.sort();
   return findNoticeMarks({
     events,

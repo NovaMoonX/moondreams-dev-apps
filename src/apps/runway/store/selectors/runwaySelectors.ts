@@ -82,7 +82,7 @@ import {
   getItemEnds,
   getItemStops,
 } from '@apps/runway/engine/horizonLinks';
-import { capEnding, listReachedEndings } from '@apps/runway/engine/endings';
+import { capEnding } from '@apps/runway/engine/endings';
 import { getGoalStretches } from '@apps/runway/engine/goalTimeline';
 import { findReturning } from '@apps/runway/engine/stretch';
 import { resolve, resolveCurrentOrNext } from '@apps/runway/engine/resolve';
@@ -1272,16 +1272,6 @@ export const selectSetupState = (
   return 'started';
 };
 
-/** The pay lines whose ending has been reached and whose header is not yet marked ended, as JSON of `[itemId, lastDay, name]` rows ('' when none), so a consumer re-runs only when the set changes. */
-export const selectReachedEndingsKey = (state: RootState, today: number) => {
-  const { items, versions, days } = state.runway;
-  const rows = listReachedEndings(items, versions, days, today).map(
-    ({ itemId, endedOn, name }) => [itemId, endedOn, name],
-  );
-  const result = rows.length === 0 ? '' : JSON.stringify(rows);
-  return result;
-};
-
 /** Each purpose's newest emoji and whether it is archived, as one string, so the maps below only rebuild when one of those changes. */
 const selectPurposeEmojiKey = createSelector(
   [selectItems, selectVersions],
@@ -1552,11 +1542,12 @@ const selectTwinMergingIds = createSelector(
     selectEmailTwins,
     selectAllPurchases,
     selectIsLinkHistory,
-    (state: RootState) => state.runway.figuresSnapshot?.computedAt ?? 0,
+    (state: RootState) => state.runway.serverRanAt,
   ],
   (twins, purchases, isLinkHistory, serverRanAt) => {
     const byId = new Map(purchases.map((purchase) => [purchase.id, purchase]));
     const isUnseen = (ids: readonly string[]) =>
+      serverRanAt !== null &&
       ids.some((id) => (byId.get(id)?.updatedAt ?? 0) > serverRanAt);
     const emailOfClear = new Map(
       [...twins.clear].map(([emailId, bankId]) => [bankId, emailId]),
@@ -1953,9 +1944,6 @@ export const selectBecameKinds = createSelector(
     );
   },
 );
-
-export const selectIsMemoriesLoaded = (state: RootState) =>
-  state.runway.isMemoriesLoaded;
 
 /** The moves between accounts the person paired by hand. */
 export const selectRouteMemories = createSelector(
