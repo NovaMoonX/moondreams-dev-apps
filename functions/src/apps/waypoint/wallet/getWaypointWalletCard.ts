@@ -57,7 +57,7 @@ export const getDownloadUrl = (token: string, emulatorHost: string | null) => {
   return `${base}?token=${token}`;
 };
 
-/** A signed-in trip member's own Wallet card, built from their side of the trip. `ADD` also makes the card's record and a one-use download link; a preview writes nothing. */
+/** A signed-in trip member's own Wallet card, built from their side of the trip. `ADD` also makes the card's record and a one-use download link and leaves the person's trip prefs alone; a preview writes nothing. */
 export const getWaypointWalletCard = onCall(
   {
     region: 'us-central1',
@@ -138,10 +138,6 @@ export const getWaypointWalletCard = onCall(
         updatedAt: now,
       });
     });
-    // The offer row reads this; the person's own trip prefs are the one place the client can see that a card exists.
-    await db
-      .doc(`apps/waypoint/tripPrefs/${uid}/trips/${tripId}`)
-      .set({ walletCardAddedAt: now }, { merge: true });
     logger.info('waypoint.wallet.cardAdded', { wallet });
     return {
       card,

@@ -195,6 +195,18 @@ const formatEpochClock = (epoch: number, zone: string) => {
   return formatPushClock(`${read('hour')}:${read('minute')}`);
 };
 
+const formatEpochDay = (epoch: number, zone: string) => {
+  const parts = new Intl.DateTimeFormat('en-US', {
+    timeZone: zone,
+    weekday: 'short',
+    month: 'short',
+    day: 'numeric',
+  }).formatToParts(new Date(epoch));
+  const read = (type: string) =>
+    parts.find((part) => part.type === type)?.value ?? '';
+  return { weekday: read('weekday'), month: read('month'), day: read('day') };
+};
+
 const formatMinutes = (minutes: number) => {
   const hours = Math.floor(minutes / 60);
   const rest = minutes % 60;
@@ -748,20 +760,24 @@ export function buildTripCard(
 
   const startDay = dayLabel(0);
   const endDay = dayLabel(lastIndex);
-  const datesText =
-    lastIndex === 0
-      ? startDay.slice(startDay.indexOf(' ') + 1)
-      : (() => {
-          const start = startDay.slice(startDay.indexOf(' ') + 1);
-          const [startMonth] = start.split(' ');
-          const [endMonth, endNumber] = endDay
-            .slice(endDay.indexOf(' ') + 1)
-            .split(' ');
-          return `${start} to ${endMonth === startMonth ? endNumber : `${endMonth} ${endNumber}`}`;
-        })();
+  const describeDates = (): string => {
+    const start = startDay.slice(startDay.indexOf(' ') + 1);
+    if (lastIndex === 0) return start;
+    const [startMonth] = start.split(' ');
+    const [endMonth, endNumber] = endDay
+      .slice(endDay.indexOf(' ') + 1)
+      .split(' ');
+    return `${start} to ${endMonth === startMonth ? endNumber : `${endMonth} ${endNumber}`}`;
+  };
+  const datesText = describeDates();
 
+  /** "Sun 3:00 PM": the day name and the clock read in the same zone, the stay's own then the trip's. */
+  const stayWhen = (stay: CardStay, moment: number) => {
+    const stayZone = safeZone(stay.checkInTimezone);
+    return `${formatEpochDay(moment, stayZone).weekday} ${formatEpochClock(moment, stayZone)}`;
+  };
   const stayLineBefore = firstStay
-    ? `${firstStay.name}${stayMoment(firstStay, 'IN') !== null ? ` · check-in ${dayName(dayIndexOf(stayMoment(firstStay, 'IN') as number))} ${formatEpochClock(stayMoment(firstStay, 'IN') as number, safeZone(firstStay.checkInTimezone))}` : ''}`
+    ? `${firstStay.name}${stayMoment(firstStay, 'IN') !== null ? ` · check-in ${stayWhen(firstStay, stayMoment(firstStay, 'IN') as number)}` : ''}`
     : null;
   const tomorrowWhen = tomorrowFirst
     ? (tomorrowFirst.clock ?? BLOCKS[tomorrowFirst.block as PartOfDay].word)
@@ -770,7 +786,7 @@ export function buildTripCard(
     ? `Tomorrow ${tomorrowWhen} · ${tomorrowFirst.title}`
     : null;
 
-  const front = ((): {
+  const buildFront = (): {
     subtitle: string | null;
     main: WalletLine;
     lines: [WalletLine | null, WalletLine | null];
@@ -845,7 +861,8 @@ export function buildTripCard(
       lines: [line('WHERE', describeWhere(focus)), line3 ?? null],
       nextChange: Math.min(...changes.filter((moment) => moment > now)),
     };
-  })();
+  };
+  const front = buildFront();
 
   // The details, in product's order.
   const isLive =
@@ -897,12 +914,8 @@ export function buildTripCard(
     const checkIn = stayMoment(stay, 'IN');
     const checkOut = stayMoment(stay, 'OUT');
     const times = [
-      checkIn === null
-        ? null
-        : `check-in ${dayName(dayIndexOf(checkIn))} ${formatEpochClock(checkIn, safeZone(stay.checkInTimezone))}`,
-      checkOut === null
-        ? null
-        : `check-out ${dayName(dayIndexOf(checkOut))} ${formatEpochClock(checkOut, safeZone(stay.checkInTimezone))}`,
+      checkIn === null ? null : `check-in ${stayWhen(stay, checkIn)}`,
+      checkOut === null ? null : `check-out ${stayWhen(stay, checkOut)}`,
     ].filter((part): part is string => part !== null);
     return [
       {
@@ -947,6 +960,8 @@ export function buildTripCard(
                 },
               ]),
         ]);
+  const builtDay = formatEpochDay(now, zone);
+  const builtAt = `${builtDay.weekday}, ${builtDay.month} ${builtDay.day}, ${formatEpochClock(now, zone)}`;
   const link = `${APP_ORIGIN}${getTripLink(tripId)}`;
   const album: WalletDetail[] = isHttpUrl(trip.sharedAlbumUrl)
     ? [
@@ -979,6 +994,7 @@ export function buildTripCard(
         ...rentalRows,
         ...album,
         { label: 'Open in Waypoint', value: 'Open the trip', url: link },
+        { label: 'As of', value: builtAt, url: null },
       ],
       link,
       startsAt,

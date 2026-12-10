@@ -808,7 +808,7 @@ export interface TripMemberPrefs {
   timeToPlanDismissedSigns: TimeToPlanSign[] | null;
   /** When they tapped Not now on the Wallet offer; null while it is open. */
   walletOfferClosedAt: number | null;
-  /** When the server added their Wallet card; null until then. */
+  /** When their Wallet card was last downloaded; null until the first time. */
   walletCardAddedAt: number | null;
   updatedAt: number;
 }

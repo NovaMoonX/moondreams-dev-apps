@@ -3,37 +3,23 @@ import { useEffect, useState } from 'react';
 import { Button } from '@moondreamsdev/dreamer-ui/components';
 import { FirebaseError } from 'firebase/app';
 import { httpsCallable } from 'firebase/functions';
-import { Loader2, Wallet } from 'lucide-react';
+import { Loader2, WalletCards } from 'lucide-react';
 
 import DebugDetails from '@/components/DebugDetails';
 import DetailSheet from '@/components/DetailSheet';
 import LockedButton from '@/components/LockedButton';
 import { useMediaQuery } from '@/hooks/useMediaQuery';
 import { functions } from '@/lib/firebase/config';
+import { useAppSelector } from '@/store';
 import type {
   WalletCardRequest,
   WalletCardResponse,
-  WalletKind,
 } from '@/lib/wallet/walletCard';
 import WalletPassPreview from '@apps/waypoint/components/WalletPassPreview';
+import { getDeviceWallet } from '@apps/waypoint/utils/walletDevice';
 
 const FALLBACK_ERROR =
   'We couldn’t get your card just now. Check your connection and try again.';
-
-const WALLET_NAMES: Record<WalletKind, string> = {
-  APPLE: 'Apple Wallet',
-  GOOGLE: 'Google Wallet',
-};
-
-/** Which wallet the device has; `null` when it can't be told, and both are offered. */
-function getDeviceWallet(): WalletKind | null {
-  if (typeof navigator === 'undefined') return null;
-  if (/Android/.test(navigator.userAgent)) return 'GOOGLE';
-  const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent);
-  const isIPadOS =
-    navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1;
-  return isIOS || isIPadOS ? 'APPLE' : null;
-}
 
 const getDebugMessage = (error: unknown) =>
   error instanceof Error ? error.message : String(error);
@@ -67,10 +53,16 @@ interface AddToWalletProps {
 
 function AddToWallet({ tripId, onNotNow, onClose }: AddToWalletProps) {
   const { isBelow } = useMediaQuery();
-  const deviceWallet = getDeviceWallet();
   const isComputer =
-    deviceWallet === null && navigator.maxTouchPoints === 0 && !isBelow('lg');
-  const previewWallet = deviceWallet ?? 'APPLE';
+    getDeviceWallet() === null &&
+    navigator.maxTouchPoints === 0 &&
+    !isBelow('lg');
+  const isAlreadyAdded = useAppSelector((state) => {
+    const { tripId: prefsTripId, prefs } = state.waypoint.tripPrefs;
+    return (
+      prefsTripId === tripId && (prefs?.walletCardAddedAt ?? null) !== null
+    );
+  });
   const [attempt, setAttempt] = useState(0);
   const [preview, setPreview] = useState<PreviewState>({ kind: 'LOADING' });
   const [isAdding, setIsAdding] = useState(false);
@@ -81,7 +73,7 @@ function AddToWallet({ tripId, onNotNow, onClose }: AddToWalletProps) {
 
   useEffect(() => {
     let isCurrent = true;
-    callWalletCard({ tripId, wallet: previewWallet, intent: 'PREVIEW' })
+    callWalletCard({ tripId, wallet: 'APPLE', intent: 'PREVIEW' })
       .then((response) => {
         if (isCurrent) setPreview({ kind: 'READY', response });
       })
@@ -92,24 +84,25 @@ function AddToWallet({ tripId, onNotNow, onClose }: AddToWalletProps) {
     return () => {
       isCurrent = false;
     };
-  }, [tripId, previewWallet, attempt]);
+  }, [tripId, attempt]);
 
   const retry = () => {
     setPreview({ kind: 'LOADING' });
     setAttempt((count) => count + 1);
   };
 
-  const handleAdd = (wallet: WalletKind) => {
+  const handleAdd = () => {
+    if (isAdding) return;
     setIsAdding(true);
     setAddError(null);
-    callWalletCard({ tripId, wallet, intent: 'ADD' })
+    callWalletCard({ tripId, wallet: 'APPLE', intent: 'ADD' })
       .then((response) => {
         if (response.status === 'READY' && response.downloadUrl !== null) {
           window.location.assign(response.downloadUrl);
           return;
         }
         setAddError({
-          message: `${WALLET_NAMES[wallet]} isn’t available right now.`,
+          message: 'Apple Wallet isn’t available right now.',
           debug: `status ${response.status}`,
         });
       })
@@ -124,77 +117,76 @@ function AddToWallet({ tripId, onNotNow, onClose }: AddToWalletProps) {
 
   const status = preview.kind === 'READY' ? preview.response.status : null;
 
-  const lockedReason = (wallet: WalletKind) =>
-    wallet === 'APPLE'
-      ? 'Apple Wallet isn’t set up yet'
-      : 'Google Wallet is coming soon';
-
-  const addButton = (wallet: WalletKind, isPrimary: boolean) => {
-    const label = `Add to ${WALLET_NAMES[wallet]}`;
-    const isReady = wallet === previewWallet && status === 'READY';
-    return isReady ? (
-      <Button
-        key={wallet}
-        size='lg'
-        variant={isPrimary ? 'primary' : 'secondary'}
-        className='w-full gap-2'
-        onClick={() => handleAdd(wallet)}
-      >
+  const renderPrimary = () => {
+    if (preview.kind === 'LOADING') {
+      return (
+        <Button size='lg' className='w-full gap-2' aria-busy='true'>
+          <Loader2 className='h-4 w-4 animate-spin' aria-hidden='true' />
+          Getting your card
+        </Button>
+      );
+    }
+    if (preview.kind === 'FAILED') return null;
+    if (isComputer) {
+      return (
+        <p className='text-muted-foreground text-center text-sm'>
+          Add it from your phone: open this trip in Waypoint there and choose
+          Add to Wallet.
+        </p>
+      );
+    }
+    if (status !== 'READY') {
+      return (
+        <LockedButton
+          label='Add to Apple Wallet'
+          title='Apple Wallet cards aren’t available yet'
+          className='w-full'
+        >
+          <p>We’ll turn this on soon.</p>
+        </LockedButton>
+      );
+    }
+    return (
+      <Button size='lg' className='w-full gap-2' onClick={handleAdd}>
         {isAdding ? (
           <Loader2 className='h-4 w-4 animate-spin' aria-hidden='true' />
         ) : (
-          <Wallet className='h-4 w-4' aria-hidden='true' />
+          <WalletCards className='h-4 w-4' aria-hidden='true' />
         )}
-        {label}
+        Add to Apple Wallet
       </Button>
-    ) : (
-      <LockedButton
-        key={wallet}
-        label={label}
-        title={lockedReason(wallet)}
-        className='w-full'
-      >
-        <p>
-          {wallet === 'APPLE'
-            ? 'Your card will be ready to add as soon as Apple Wallet is set up for Waypoint.'
-            : 'Google Wallet cards are on the way. Until then, Apple Wallet has this card.'}
-        </p>
-      </LockedButton>
     );
   };
 
-  const wallets: WalletKind[] =
-    deviceWallet === null ? ['APPLE', 'GOOGLE'] : [deviceWallet];
+  const canAdd = preview.kind === 'READY' && !isComputer && status === 'READY';
 
-  const footer =
-    preview.kind === 'READY' ? (
-      <div className='flex flex-col gap-2'>
-        {isComputer ? (
-          <p className='text-muted-foreground text-center text-sm'>
-            Add it from your phone: open this trip in Waypoint there and choose
-            Add to Wallet.
-          </p>
-        ) : (
-          wallets.map((wallet, index) => addButton(wallet, index === 0))
-        )}
-        {status !== 'READY' && !isComputer && (
-          <p className='text-muted-foreground text-center text-xs'>
-            {lockedReason(previewWallet)}.
-          </p>
-        )}
-        {onNotNow && (
+  const footer = (
+    <div className='flex flex-col gap-2'>
+      {isAlreadyAdded && canAdd && (
+        <p className='text-muted-foreground text-center text-xs'>
+          Already in your Wallet. You can remove it there anytime.
+        </p>
+      )}
+      {renderPrimary()}
+      {onNotNow && (
+        <>
           <Button variant='tertiary' onClick={onNotNow}>
             Not now
           </Button>
-        )}
-      </div>
-    ) : undefined;
+          <p className='text-muted-foreground text-center text-xs'>
+            You can still add it from the trip menu.
+          </p>
+        </>
+      )}
+    </div>
+  );
 
   return (
     <DetailSheet isOpen onClose={onClose} title='Add to Wallet' footer={footer}>
       <div className='space-y-4'>
         <p className='text-muted-foreground text-sm'>
-          Keep what’s next on your lock screen.
+          A snapshot of your trip for your lock screen. It won’t change when the
+          plan does.
         </p>
         {preview.kind === 'LOADING' && (
           <div className='flex justify-center py-10' role='status'>
@@ -216,17 +208,10 @@ function AddToWallet({ tripId, onNotNow, onClose }: AddToWalletProps) {
         {preview.kind === 'READY' && (
           <>
             <WalletPassPreview card={preview.response.card} />
-            <div className='text-muted-foreground space-y-0.5 text-xs'>
-              <p>Shown as it would look today.</p>
-              <p>
-                <span className='font-medium'>What’s never on it:</span> no
-                money, codes or emails.
-              </p>
-            </div>
             {status === 'NOT_SET_UP' && (
               <DebugDetails
                 message='Wallet signing keys are not configured'
-                facts={[`wallet: ${previewWallet}`, `status: ${status}`]}
+                facts={['wallet: APPLE', `status: ${status}`]}
               />
             )}
           </>

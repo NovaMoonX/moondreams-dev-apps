@@ -1,0 +1,36 @@
+# How a Wallet pass is made and handed to the phone
+
+## The question
+
+Waypoint's trip card (Issue 90) goes onto an iPhone's lock screen as an Apple Wallet pass: a signed `.pkpass` file. How do we build and sign it, and how does the file reach Wallet from a web app? The pass is a frozen snapshot until Issue 91 adds updates, and Google Wallet is not built until Issue 92.
+
+## What we considered
+
+- **A pass library (passkit-generator) or `node-forge` directly.** A library hides the manifest and signature, but pulls in its own dependencies and model of a pass, and our card is built wallet-neutral on the server and written to a `generic` pass in one small file. Writing the pass, manifest and signature ourselves is about 200 lines and the only crypto call is `node-forge`'s PKCS #7. Direct won; the library stays the reference for what a signature needs.
+- **A callable that returns the file, or a one-use download link.** A callable answers with JSON, and Safari only offers "Add to Apple Wallet" when it opens a URL that serves `application/vnd.apple.pkpass`. The callable therefore returns a link, and an HTTP function serves the file.
+- **An authenticated download, or a one-use 5-minute token.** The browser opens the link itself and sends no Firebase sign-in, so a header-checked download cannot work. The token is random, stored hashed, spent in the same transaction that finds it and expires after five minutes, so a leaked link is useless once used or late, and every refusal is the same 410 that never says whose card it was.
+- **Google answering something for now.** The Google button would have led nowhere, so `GOOGLE` answers `NOT_AVAILABLE` until Issue 92 and the client offers only Apple.
+
+## What we chose
+
+- `getWaypointWalletCard` builds the card, makes `walletCards/{tripId}_{uid}` (server-only) and returns a `passDownload` link; `passDownload` rebuilds the card for that person, signs it and serves it.
+- `functions/src/wallet/applePass.ts` writes the `generic` pass, the manifest of SHA-1 hashes and a detached PKCS #7 signature with `node-forge`, zipped with `yazl`. The certificate, key and Apple's WWDR certificate are one Secret Manager secret read at run time, so the deploy never needs it.
+- `walletCardAddedAt` is written by `passDownload` after the file has gone out, never by the call that makes the link.
+
+## Why
+
+- The pass format: Apple's [Building a pass](https://developer.apple.com/documentation/walletpasses/building-a-pass) says "The manifest is a JSON object that contains a dictionary of the SHA1 hashes for each of the source files for the pass" and to "Create a PKCS #7 detached signature for the manifest that uses the private key of the pass identifier signing certificate".
+- The pass type ID and certificate come from Apple's [Create Wallet identifiers and certificates](https://developer.apple.com/help/account/capabilities/create-wallet-identifiers-and-certificates); `npm run waypoint:wallet-setup` saves them.
+- The signature's digest: [passkit-generator](https://github.com/alexandercerutti/passkit-generator/blob/master/src/Signature.ts), a widely used pass library, signs with `digestAlgorithm: forge.pki.oids.sha1`, so we sign with SHA-1 as well.
+- Licence: node-forge is licensed "BSD-3-Clause OR GPL-2.0"; we use it under BSD-3-Clause.
+
+## How it is held
+
+- `.claude/rules/waypoint.md` and `src/apps/waypoint/TECHNICAL.md` ("Wallet card (Issue 90, server)").
+- `check:waypoint-wallet-card` builds a pass, verifies its manifest and signature and scans every output for codes and emails.
+
+## When to revisit
+
+- On the first real-device test: **unverified** that an iPhone accepts the SHA-1 signing digest, and the production function URL form (`https://us-central1-{project}.cloudfunctions.net/passDownload`) has not been opened from a phone.
+- When Issue 91 adds the pass web service (updates, `authenticationToken`): the card stops being a snapshot and the download link may move.
+- If Apple changes its signing requirements.

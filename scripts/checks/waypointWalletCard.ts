@@ -496,9 +496,12 @@ assert.deepEqual(order, [
   'Pick up at',
   'Photo album',
   'Open in Waypoint',
+  'As of',
 ]);
 assert.equal(
-  build(1, '06:00').card.details.at(-1)?.url,
+  build(1, '06:00').card.details.find(
+    (entry) => entry.label === 'Open in Waypoint',
+  )?.url,
   'https://apps.moondreams.dev/waypoint?trip=phoenix',
 );
 assert.equal(
@@ -507,6 +510,22 @@ assert.equal(
 );
 const detail = (built: BuiltTripCard, label: string) =>
   built.card.details.find((entry) => entry.label === label);
+assert.deepEqual(
+  build(1, '06:00').card.details.at(-1),
+  { label: 'As of', value: 'Fri, Mar 12, 6:00 AM', url: null },
+  'the last detail says when the card was built, in the trip zone',
+);
+assert.equal(
+  detail(
+    build(1, '06:00', 'jordan', (input) => {
+      input.stays[0].checkInTimezone = 'Pacific/Auckland';
+      input.stays[0].checkInTime = '00:30';
+    }),
+    'Where you sleep',
+  )?.value.startsWith('Arcadia house · check-in Thu 12:30 AM'),
+  true,
+  "a stay's day name is read in the zone of its clock time",
+);
 assert.equal(
   detail(build(1, '06:00'), 'Your way there')?.value,
   'WN 1477 · DEN 3:05 PM → PHX 5:05 PM, Thu Mar 11',
@@ -564,7 +583,7 @@ assert.equal(
 );
 assert.deepEqual(
   labels(after),
-  ['Photo album', 'Open in Waypoint'],
+  ['Photo album', 'Open in Waypoint', 'As of'],
   'after the trip: the album and the link back',
 );
 

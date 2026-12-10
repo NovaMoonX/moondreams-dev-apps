@@ -159,6 +159,7 @@ function signManifest(manifest: Buffer, signing: ApplePassSigning): Buffer {
       { type: forge.pki.oids.messageDigest },
       {
         type: forge.pki.oids.signingTime,
+        // node-forge types the signing time as a string but reads a Date.
         value: new Date() as unknown as string,
       },
     ],

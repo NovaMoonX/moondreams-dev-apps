@@ -73,6 +73,7 @@ import {
 } from '@apps/waypoint/utils/roleGuards';
 import { getMemberFirstName } from '@apps/waypoint/utils/memberNames';
 import { toTripDayTime } from '@apps/waypoint/utils/tripTime';
+import { getDeviceWallet } from '@apps/waypoint/utils/walletDevice';
 
 const WALLET_OFFER_LEAD_DAYS = 3;
 const FOR_YOU_SHOWN = 4;
@@ -260,6 +261,7 @@ function NeedsYou({
   const walletDayIndex = toTripDayTime(trip, now).dayIndex;
   const hasWalletOffer =
     isWalletGateOpen &&
+    getDeviceWallet() === 'APPLE' &&
     isWalletOfferOpen &&
     !isWalletOfferClosed &&
     !trip.isArchived &&
@@ -457,17 +459,6 @@ function NeedsYou({
             onOpen={fromSheet(() => setIsAlbumOpen(true))}
           />,
         ]),
-    ...(hasWalletOffer
-      ? [
-          <NeedsYouRow
-            key='wallet'
-            icon={WalletCards}
-            title='Keep what’s next on your lock screen'
-            meta='Add to Wallet'
-            onOpen={fromSheet(() => setIsWalletOpen(true))}
-          />,
-        ]
-      : []),
     ...data.todos.map((row) => (
       <NeedsYouRow
         key={`todo-${row.item.id}`}
@@ -505,6 +496,17 @@ function NeedsYou({
         onOpen={fromSheet(() => setOptionsEventId(event.id))}
       />
     )),
+    ...(hasWalletOffer
+      ? [
+          <NeedsYouRow
+            key='wallet'
+            icon={WalletCards}
+            title='Put this trip on your lock screen'
+            meta='Add to Wallet'
+            onOpen={fromSheet(() => setIsWalletOpen(true))}
+          />,
+        ]
+      : []),
   ];
 
   const left = new Set(leftIds);

@@ -56,7 +56,7 @@ export function createOptionalSecretReader({
         redirect: 'error',
       },
       signal,
-      maxBytes: MAX_BODY_BYTES,
+      maxBytes: Math.max(MAX_BODY_BYTES, Math.ceil((maxLength * 4) / 3) + 1024),
       timeoutMs,
     });
     const data = (JSON.parse(response.text) as { payload?: { data?: unknown } })

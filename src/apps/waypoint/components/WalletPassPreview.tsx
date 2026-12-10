@@ -31,8 +31,8 @@ function PassField({
       <p
         className={
           isLarge
-            ? 'truncate text-xl leading-7 font-semibold'
-            : 'truncate text-sm leading-5'
+            ? 'line-clamp-2 text-xl leading-7 font-semibold break-words'
+            : 'line-clamp-2 text-sm leading-5 break-words'
         }
         style={{ color: PASS_COLORS.value }}
       >
@@ -58,16 +58,15 @@ function WalletPassPreview({ card }: WalletPassPreviewProps) {
         className='space-y-4 rounded-2xl p-4 shadow-md'
         style={{ backgroundColor: PASS_COLORS.background }}
       >
-        <div
-          className='flex items-center gap-2'
-          style={{ color: PASS_COLORS.value }}
-        >
-          <Route className='h-5 w-5 shrink-0' aria-hidden='true' />
-          <p className='min-w-0 flex-1 truncate text-sm font-semibold'>
-            {card.header.title}
-          </p>
+        <div style={{ color: PASS_COLORS.value }}>
+          <div className='flex items-center gap-2'>
+            <Route className='h-5 w-5 shrink-0' aria-hidden='true' />
+            <p className='line-clamp-2 min-w-0 flex-1 text-sm font-semibold break-words'>
+              {card.header.title}
+            </p>
+          </div>
           {card.header.subtitle !== null && (
-            <p className='max-w-[45%] shrink-0 truncate text-sm'>
+            <p className='mt-0.5 truncate pl-7 text-sm'>
               {card.header.subtitle}
             </p>
           )}
@@ -80,6 +79,10 @@ function WalletPassPreview({ card }: WalletPassPreviewProps) {
           <PassField label={lineThree.label} value={lineThree.value} />
         )}
       </div>
+      <p className='text-muted-foreground text-xs'>
+        <span className='font-medium'>What’s never on it:</span> no money, codes
+        or emails.
+      </p>
       {shownDetails.length > 0 && (
         <div className='space-y-1.5'>
           <p className='text-muted-foreground text-xs font-medium'>

@@ -80,6 +80,24 @@ const refuse = (response: {
     .type('text/plain')
     .send('This link has expired. Open Waypoint and tap Add to Wallet again.');
 
+/** The offer row reads this. Written once the signed pass is ready, before it is sent, since an instance may be stopped after its response; a failure here never changes what the person gets. */
+const markCardAdded = async (
+  db: Firestore,
+  uid: string,
+  tripId: string,
+  now: number,
+) => {
+  try {
+    await db
+      .doc(`apps/waypoint/tripPrefs/${uid}/trips/${tripId}`)
+      .set({ tripId, walletCardAddedAt: now, updatedAt: now }, { merge: true });
+  } catch (error) {
+    logger.warn('waypoint.wallet.addedMarkFailed', {
+      name: (error as Error)?.name ?? 'Error',
+    });
+  }
+};
+
 /** Serves one person's Apple Wallet pass for a download link made by `getWaypointWalletCard`. A link works once and for five minutes. */
 export const passDownload = onRequest(
   { region: 'us-central1', maxInstances: 10, timeoutSeconds: 30 },
@@ -123,6 +141,7 @@ export const passDownload = onRequest(
         claimed.serial,
         built.nextItemAt,
       );
+      await markCardAdded(db, claimed.uid, claimed.tripId, now);
       response.status(200);
       response.set({
         'Content-Type': 'application/vnd.apple.pkpass',

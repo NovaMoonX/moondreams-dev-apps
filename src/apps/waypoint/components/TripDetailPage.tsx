@@ -38,7 +38,7 @@ import {
   Utensils,
   Trash2,
   Settings2,
-  Wallet,
+  WalletCards,
 } from 'lucide-react';
 
 import AppToggle from '@/components/AppToggle';
@@ -148,6 +148,7 @@ import { useShownTravelInfos } from '@apps/waypoint/hooks/useShownTravelInfos';
 import { useWaypointOwnEmoji } from '@apps/waypoint/hooks/useWaypointOwnEmoji';
 import { buildTimelineMarkdown, buildTripMarkdown } from '@apps/waypoint/utils/itineraryMarkdown';
 import { isRelativeTrip, toTripDayTime } from '@apps/waypoint/utils/tripTime';
+import { getDeviceWallet } from '@apps/waypoint/utils/walletDevice';
 
 const { option, custom } = DropdownMenuFactories;
 
@@ -754,11 +755,11 @@ function TripDetailPage({ trip, events, currentUserId, onBack }: TripDetailPageP
         },
       })
     : null;
-  const walletActionItem = isWalletCardOpen && trip.members[currentUserId] !== undefined
+  const walletActionItem = isWalletCardOpen && getDeviceWallet() !== 'GOOGLE' && trip.members[currentUserId] !== undefined
     ? option({
         label: 'Add to Wallet',
         value: 'wallet',
-        icon: <Wallet className='h-4 w-4' />,
+        icon: <WalletCards className='h-4 w-4' />,
         onClick: () => {
           setIsWalletSheetOpen(true);
           setIsMobileActionsOpen(false);
