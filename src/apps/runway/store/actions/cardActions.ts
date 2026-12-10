@@ -4,7 +4,10 @@ import { deleteDoc, doc, setDoc, type Transaction } from 'firebase/firestore';
 import { db } from '@lib/firebase/config';
 
 import { generateUuid } from '@/utils/idUtils';
-import { toDayStamp } from '@apps/runway/engine/dates';
+import {
+  getCardPaymentMoveId,
+  getUndoCardPaymentMoveId,
+} from '@apps/runway/engine/pairing';
 import { sealJson } from '@apps/runway/security';
 import { markLedgerWrite } from '@apps/runway/store/actions/closingActions';
 import { getStartMoveId } from '@apps/runway/store/actions/moveActions';
@@ -58,17 +61,6 @@ const getChangeDoc = async (
 };
 const changeRef = (uid: string, changeId: string) =>
   doc(db, 'apps', 'runway', 'plans', uid, 'changes', changeId);
-
-/** Payments to one card on one day, the nth being `_<n>`; several in a day are real (a part payment, then the rest). */
-export const getCardPaymentMoveId = (
-  cardId: string,
-  date: DateOnly,
-  count: number,
-) => `cardpay_${cardId}_${toDayStamp(date)}_${count}`;
-
-/** Takes back one card payment by naming it, so a second undo of it is the same id. */
-export const getUndoCardPaymentMoveId = (moveId: string) =>
-  `uncardpay_${moveId}`;
 
 /** How many earlier payments of one card on one day are looked past, which the device may not have loaded. */
 const MAX_PAYMENT_PROBES = 12;
