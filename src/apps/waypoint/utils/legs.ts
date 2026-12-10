@@ -65,6 +65,7 @@ export interface DayLeg {
   viaStayMinutes: number | null;
   departAt: number | null;
   gapMinutes: number | null;
+  driveAvoid: string;
 }
 
 export interface RouteLookup {
@@ -283,6 +284,7 @@ export function getDayLegs({
           previousEnd === null
             ? null
             : Math.round((arriveMs - previousEnd) / MINUTE_MS),
+        driveAvoid: toDriveAvoid(trip.routeSettings ?? null),
       },
     ];
   });
@@ -314,16 +316,23 @@ const toFixedCoordinate = (value: number) => value.toFixed(5);
 const toPointKey = (point: LegPoint) =>
   `${toFixedCoordinate(point.latitude)},${toFixedCoordinate(point.longitude)}`;
 
+/** What the trip's settings change about a drive, so a changed setting asks again. */
+export const toDriveAvoid = (settings: RouteSettings | null) =>
+  `t${settings?.avoidTolls ? 1 : 0}h${settings?.avoidHighways ? 1 : 0}`;
+
 export function getLookupKey(
   mode: RouteMode,
   from: LegPoint,
   to: LegPoint,
   departAt: number | null,
+  driveAvoid: string,
 ) {
   const when =
     mode === 'TRANSIT' && departAt !== null
       ? String(Math.round(departAt / TRANSIT_ROUND_MS))
-      : '';
+      : mode === 'DRIVE'
+        ? driveAvoid
+        : '';
   return `${mode}|${toPointKey(from)}>${toPointKey(to)}|${when}`;
 }
 
@@ -332,8 +341,9 @@ const toLookup = (
   from: LegPoint,
   to: LegPoint,
   departAt: number | null,
+  driveAvoid: string,
 ): RouteLookup => ({
-  key: getLookupKey(mode, from, to, departAt),
+  key: getLookupKey(mode, from, to, departAt, driveAvoid),
   mode,
   from,
   to,
@@ -354,12 +364,25 @@ export function getLegLookups(
     leg.from.point,
     leg.to.point,
     leg.departAt,
+    leg.driveAvoid,
   );
   return leg.viaStay !== null && mode === 'DRIVE'
     ? [
         direct,
-        toLookup(routeMode, leg.from.point, leg.viaStay.point, leg.departAt),
-        toLookup(routeMode, leg.viaStay.point, leg.to.point, leg.departAt),
+        toLookup(
+          routeMode,
+          leg.from.point,
+          leg.viaStay.point,
+          leg.departAt,
+          leg.driveAvoid,
+        ),
+        toLookup(
+          routeMode,
+          leg.viaStay.point,
+          leg.to.point,
+          leg.departAt,
+          leg.driveAvoid,
+        ),
       ]
     : [direct];
 }
@@ -376,7 +399,8 @@ export function getLegMinutes(
   if (mode === 'WALK' && isEstimatedWalk(leg.km))
     return { minutes: estimateWalkMinutes(leg.km), source: 'ESTIMATE' };
   const read = (from: LegPoint, to: LegPoint) =>
-    answers[getLookupKey(routeMode, from, to, leg.departAt)]?.minutes ?? null;
+    answers[getLookupKey(routeMode, from, to, leg.departAt, leg.driveAvoid)]
+      ?.minutes ?? null;
   if (leg.viaStay !== null && mode === 'DRIVE') {
     const first = read(leg.from.point, leg.viaStay.point);
     const second = read(leg.viaStay.point, leg.to.point);

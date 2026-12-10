@@ -13,7 +13,7 @@ import {
   type RoutePoint,
 } from '../../googleMaps/routes.js';
 import { createOptionalSecretReader } from '../../imageSearch/optionalSecret.js';
-import { ProviderFailure, type FetchLike } from '../../imageSearch/types.js';
+import type { FetchLike } from '../../imageSearch/types.js';
 import { readCap } from '../../imageSearch/usage.js';
 import { releaseUsage, reserveUsage } from '../../usage/reserveUsage.js';
 import { getMemberUids } from './tripPushes.js';
@@ -83,7 +83,7 @@ const toPoint = (value: unknown): RoutePoint => {
     typeof longitude !== 'number' ||
     !Number.isFinite(longitude) ||
     Math.abs(longitude) > 180 ||
-    (placeId !== null && typeof placeId !== 'string')
+    (placeId !== null && (typeof placeId !== 'string' || placeId.length > 300))
   ) {
     throw invalid();
   }
@@ -177,10 +177,6 @@ const toFixtureLeg = (leg: WaypointRoutesLeg): RouteLegResult => {
     meters: Math.round(kilometers * 1000),
   };
 };
-
-const wasRefused = (error: unknown) =>
-  (error instanceof RoutesFailure && error.status !== 200) ||
-  (error instanceof ProviderFailure && error.reason === 'network_TypeError');
 
 const skip = (skipped: WaypointRoutesSkipped): WaypointRoutesResult => ({
   legs: {},
@@ -289,7 +285,7 @@ export const getWaypointRoutes = onCall(
             fetch: fetchLike,
             signal: AbortSignal.timeout(12_000),
           });
-          return { call, results, isRefused: false, isFailed: false };
+          return { call, results, isFailed: false };
         } catch (error) {
           if (
             error instanceof RoutesFailure &&
@@ -301,19 +297,14 @@ export const getWaypointRoutes = onCall(
             name: (error as Error)?.name ?? 'Error',
             status: error instanceof RoutesFailure ? error.status : null,
           });
-          return {
-            call,
-            results: null,
-            isRefused: wasRefused(error),
-            isFailed: true,
-          };
+          return { call, results: null, isFailed: true };
         }
       }),
     );
 
-    const refused = outcomes.filter((outcome) => outcome.isRefused).length;
-    if (refused > 0) {
-      await releaseUsage(firestore, { ...usage, units: refused }).catch(() => {
+    const failed = outcomes.filter((outcome) => outcome.isFailed).length;
+    if (failed > 0) {
+      await releaseUsage(firestore, { ...usage, units: failed }).catch(() => {
         logger.warn('waypoint.routes.releaseFailed');
       });
     }
@@ -322,10 +313,12 @@ export const getWaypointRoutes = onCall(
     return {
       legs: Object.fromEntries(
         outcomes.flatMap(({ call, results }) =>
-          call.legs.map((leg, index) => [
-            leg.key,
-            results?.[index] ?? { minutes: null, meters: null },
-          ]),
+          results === null
+            ? []
+            : call.legs.map((leg, index) => [
+                leg.key,
+                results[index] ?? { minutes: null, meters: null },
+              ]),
         ),
       ),
       skipped: null,
