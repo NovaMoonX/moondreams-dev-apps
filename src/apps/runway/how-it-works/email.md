@@ -80,4 +80,22 @@ You buy $42.18 at Trader Joe's on your linked card. The bank's alert email arriv
 
 ## Bank emails that are not purchases
 
-<!-- bank-notices: filled in by the bank-notices work -->
+Your bank also emails about things that are not purchases. Runway reads which kind each one is, shows the kind on the email, and acts only where the email changes something in your plan. A notice never adds or moves money by itself, except a payment the bank says it sent (below).
+
+**How Runway reads them.** Fixed patterns label the sure kinds (a declined charge, a deposit, a transfer, a balance alert, a statement, a security code) without spending an AI read. Payment emails go to the AI too, for who the payment is to, how much and which day. When the AI is capped or unavailable, a payment email the patterns could label is still labelled, just without the payee.
+
+**Which bill it's about.** A payment notice is matched to a bill when exactly one live bill fits: its name is the payee's (or one name contains the other), and it has a payment within 7 days of the day the email names. When two bills could fit, the amount decides; if it still can't decide, it matches nothing. A payment toward a credit card is never matched to a bill.
+
+| What the email says | What Runway does |
+|---|---|
+| **Payment sent, posted or received** | At Track, marks that bill's payment paid on its own, with Done for you and an Undo ("Undo and mark it not paid"). A bill with a range takes the email's amount. It never marks a payment already paid, one you took back, or one due before you started tracking. At Link nothing happens: the bank's charge marks it. |
+| **Payment failed or returned**, **payment cancelled** | If the bill was already marked paid, Things to fix shows "Your bank says Rent's Dec 1st payment didn't go through". It opens the bill, which offers **Mark not paid** or **It went through after all**. If the payment wasn't marked paid, the bill's sheet just says so. If no bill matches, Things to fix names the payee and amount, and "Got it" clears it. |
+| **Payment scheduled**, **payment due** | A quiet line on the bill's sheet: "Your bank: $84.12 on Dec 15th". It never changes the plan's amount. With no matching bill, the email offers **Add it as a bill**, filled in with the name, amount and day. |
+| **Subscription cancelled** | When a live repeating bill matches, "Netflix says it's cancelled" appears with the bills to pay, offering **End the bill** or **Keep it**. |
+| **Refund or reversal of a charge** | Handled like a store's refund (above): tied to the one purchase from that store in the last 60 days that fits, worded as the bank's ("Your bank refunded $12.00 from Target to Groceries"), with an Undo. |
+| **Money you sent someone** (Zelle, Venmo, Cash App "You sent $40 to Sam") | A purchase, named for the person. |
+| **Declined charge, deposit, transfer, balance, statement, security** | Labelled only. The email says why nothing was counted. A declined charge never happened, and a deposit or transfer reaches you through your bank link or an income day. |
+
+While amounts are hidden, these warnings fold into "Something needs a look", like every other warning.
+
+**Example.** Rent ($1,800, autopay, due Dec 1st) is marked paid at Track on Dec 1st. On Dec 2nd your bank emails "Your payment to Oakwood Apartments was returned". Things to fix shows "Your bank says Rent's Dec 1st payment didn't go through". You tap it and choose Mark not paid. Rent is unpaid again, and $1,800 is back in what is held for it.

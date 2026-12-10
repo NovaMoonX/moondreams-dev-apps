@@ -74,6 +74,11 @@ Netflix, $15.99, autopay, due Dec 3 at Link. On Dec 3 the bank posts "NETFLIX" f
 
 ## From your bank's emails
 
-<!-- email: filled in by the bank-notices work -->
+- **Payment sent (Track).** When your bank emails that it sent a bill's payment and exactly one bill matches, the payment is marked paid, with Done for you and an Undo. At Link the bank's charge does this instead.
+- **Payment failed or cancelled.** A payment already marked paid stays paid, but Things to fix asks: Mark not paid, or It went through after all. Nothing is unmarked without you.
+- **Scheduled or due.** Shown on the bill's sheet as what the bank says it will take. It is never written as the amount.
+- **Subscription cancelled.** Offers to end the bill, or keep it.
+
+How an email is matched to a bill is in [email.md](email.md#bank-emails-that-are-not-purchases).
 
 Related: [free-to-spend.md](free-to-spend.md), [email.md](email.md), [paychecks.md](paychecks.md).
