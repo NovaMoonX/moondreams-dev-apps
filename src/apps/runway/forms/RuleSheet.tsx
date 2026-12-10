@@ -25,7 +25,6 @@ import {
 } from '@apps/runway/engine/rules';
 import { useRuleNames } from '@apps/runway/hooks/useRuleNames';
 import RuleRemovalSummary from '@apps/runway/components/RuleRemovalSummary';
-import { placingByHand } from '@apps/runway/hooks/useRuleMatch';
 import { getRunwayEncryption } from '@apps/runway/queries/runwayKeyQueries';
 import {
   assignPurchase,
@@ -367,7 +366,6 @@ function RuleSheet({
         onClose();
         return;
       }
-      if (purchase) placingByHand.add(purchase.id);
       const made = await createRule(
         user.uid,
         encryption,
@@ -389,8 +387,6 @@ function RuleSheet({
     } catch (saveError) {
       setError(toRuleError(saveError, RULE_WORDS.saveFailed));
       setIsBusy(false);
-    } finally {
-      if (purchase) placingByHand.delete(purchase.id);
     }
   };
 
