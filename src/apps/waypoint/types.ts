@@ -68,6 +68,8 @@ export interface StoredLeg {
   fromEventId: string;
   /** The person's own minutes for this leg, any mode; `null` uses Google's or the estimate. */
   typedMinutes: number | null;
+  /** The booked flight or boat (a `BETWEEN` journey) this leg rides; `null` for every other leg and on older documents. */
+  travelInfoId: string | null;
 }
 
 export interface RouteSettings {
@@ -827,7 +829,7 @@ export type HistoryBatchKind =
   | 'UNDO'
   | 'REDO';
 
-/** A traveller's journey to the trip (`THERE`), from it (`HOME`), or a booked flight or boat between two stops (`BETWEEN`, later). */
+/** A traveller's journey to the trip (`THERE`), from it (`HOME`), or a booked flight or boat between two stops (`BETWEEN`). */
 export type TravelDirection = 'THERE' | 'HOME' | 'BETWEEN';
 export type TravelWay = 'FLYING' | 'DRIVING' | 'TRAIN_OR_BUS' | 'BOAT' | 'LIVES_THERE' | 'NOT_SURE';
 export type TravelLegKind = 'FLIGHT' | 'DRIVE' | 'TRAIN' | 'BUS' | 'BOAT';

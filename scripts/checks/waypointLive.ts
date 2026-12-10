@@ -14,7 +14,7 @@ import {
 } from '../../src/apps/waypoint/utils/headsUp.ts';
 import { buildHeadsUpRoute } from '../../src/apps/waypoint/utils/headsUpRoute.ts';
 import { formatEventLeaveBy } from '../../src/apps/waypoint/utils/tripTime.ts';
-import type { EventLink, Stay, TimelineEvent, TripSpace } from '../../src/apps/waypoint/types.ts';
+import type { EventLink, Stay, TimelineEvent, TravelInfo, TravelLeg, TripSpace } from '../../src/apps/waypoint/types.ts';
 import {
   defaultLegMode,
   estimateWalkMinutes,
@@ -22,6 +22,7 @@ import {
   formatLegLabel,
   formatLegPhrase,
   formatLegMinutes,
+  findBookingStops,
   getDayLegs,
   getLegLookups,
   getLegMinutes,
@@ -31,6 +32,7 @@ import {
   isTightLeg,
   type RouteAnswer,
 } from '../../src/apps/waypoint/utils/legs.ts';
+import { formatBookedLine, readBookedLeg, toFitBooking, type BookedLeg } from '../../src/apps/waypoint/utils/bookedLegs.ts';
 import {
   createEventLink,
   getEventLinkImage,
@@ -396,11 +398,11 @@ const stopC = legStop('c', '12:00', 47.65, -122.33);
 const skipped = legsOf([stopA, stopB, stopC]);
 assert.deepEqual(skipped.map((leg) => leg.key), ['a>c'], 'a placeholder between two stops is skipped');
 
-const stale = legsOf([stopA, { ...stopC, travelFromPrevious: { mode: 'BIKE', fromEventId: 'gone', typedMinutes: 40 } }]);
+const stale = legsOf([stopA, { ...stopC, travelFromPrevious: { mode: 'BIKE', fromEventId: 'gone', typedMinutes: 40, travelInfoId: null } }]);
 assert.equal(stale[0].mode, 'DRIVE', 'a choice about another stop falls back to the default');
 assert.equal(stale[0].typedMinutes, null);
 assert.equal(stale[0].isChosen, false);
-const kept = legsOf([stopA, { ...stopC, travelFromPrevious: { mode: 'BIKE', fromEventId: 'a', typedMinutes: 40 } }])[0];
+const kept = legsOf([stopA, { ...stopC, travelFromPrevious: { mode: 'BIKE', fromEventId: 'a', typedMinutes: 40, travelInfoId: null } }])[0];
 assert.deepEqual([kept.mode, kept.typedMinutes, kept.isChosen], ['BIKE', 40, true], 'a matching choice holds');
 
 const fromStay = legsOf([stopA], [legStay]);
@@ -428,7 +430,7 @@ assert.equal(getLookupKey('WALK', drive.from.point, drive.to.point, null, 't0h0'
 assert.equal(legsOf([stopA, legStop('t', '10:00', 47.62, -122.33, { eventType: 'TRAVEL' }), stopC]).length, 0, 'a gap your own travel covers has no leg');
 assert.equal(legsOf([stopA, legStop('t', '08:00', 47.62, -122.33, { eventType: 'TRAVEL' }), stopC]).length, 1, 'travel before the stop before leaves the leg');
 
-const typed = legsOf([stopA, { ...stopC, travelFromPrevious: { mode: 'DRIVE', fromEventId: 'a', typedMinutes: 25 } }])[0];
+const typed = legsOf([stopA, { ...stopC, travelFromPrevious: { mode: 'DRIVE', fromEventId: 'a', typedMinutes: 25, travelInfoId: null } }])[0];
 assert.deepEqual(getLegMinutes(typed, answers), { minutes: 25, source: 'TYPED' }, 'typed beats Google');
 assert.equal(getLegLookups(typed).length, 0, 'a typed leg asks nothing');
 assert.equal(getLegLookups(typed, 'WALK').length, 1, 'trying another mode does ask');
@@ -437,12 +439,60 @@ assert.equal(getLegMinutes(typed, {}, 'WALK').source, null, 'typed minutes belon
 const walk = legsOf([stopA, legStop('w', '10:00', 47.6045, -122.33)])[0];
 assert.deepEqual([walk.mode, getLegMinutes(walk, {}).source, getLegLookups(walk).length], ['WALK', 'ESTIMATE', 0], 'a short walk is estimated, not asked');
 
-const viaLeg = legsOf([stopA, { ...stopC, travelFromPrevious: { mode: 'DRIVE', fromEventId: 'a', typedMinutes: null }, viaStayMinutes: 10 }], [legStay])[1];
+const viaLeg = legsOf([stopA, { ...stopC, travelFromPrevious: { mode: 'DRIVE', fromEventId: 'a', typedMinutes: null, travelInfoId: null }, viaStayMinutes: 10 }], [legStay])[1];
 assert.notEqual(viaLeg.viaStay, null, 'a stop at the stay first is a via leg');
 assert.equal(getLegLookups(viaLeg).length, 3, 'direct, to the stay and on from it');
 const viaAnswers = Object.fromEntries(getLegLookups(viaLeg).map((lookup, index) => [lookup.key, { minutes: [30, 8, 12][index], meters: 1 }]));
 assert.deepEqual(getLegMinutes(viaLeg, viaAnswers), { minutes: 30, source: 'ROUTES' }, 'both drives plus the stop at the stay');
 assert.equal(getLegMinutes(viaLeg, { [getLegLookups(viaLeg)[1].key]: { minutes: 8, meters: 1 } }).minutes, null, 'unknown until both drives are');
+
+// A flight or boat booked between two stops.
+const bookedLeg = (kind: 'FLIGHT' | 'BOAT', departTime: string, arriveTime: string, day: number): TravelLeg => ({
+  id: 'leg-1',
+  kind,
+  from: null,
+  to: null,
+  departDayIndex: day,
+  departTime,
+  departZone: null,
+  arriveDayIndex: day,
+  arriveTime,
+  arriveZone: null,
+  flight: kind === 'FLIGHT' ? { airlineIata: 'AS', flightNumber: '2140', flightKey: 'AS2140' } : null,
+  operator: kind === 'BOAT' ? 'Washington State Ferries' : null,
+  confirmationCode: 'SECRET1',
+});
+const booking = (kind: 'FLIGHT' | 'BOAT', departTime: string, arriveTime: string, day = 1): TravelInfo => ({
+  id: 'trip-1',
+  tripId: 't',
+  direction: 'BETWEEN',
+  way: kind === 'FLIGHT' ? 'FLYING' : 'BOAT',
+  travellerIds: ['a', 'b', 'c'],
+  legs: [bookedLeg(kind, departTime, arriveTime, day)],
+  betweenStops: { fromEventId: 'a', toEventId: 'c' },
+  createdBy: 'a',
+  createdAt: 0,
+  lastEditedAt: 0,
+});
+const flight = booking('FLIGHT', '19:05', '20:20');
+const bookedStop = { ...stopC, startTime: '21:00', travelFromPrevious: { mode: 'FLIGHT' as const, fromEventId: 'a', typedMinutes: null, travelInfoId: 'trip-1' } };
+const flightLeg = getDayLegs({ trip: legTrip, events: [stopA, bookedStop], stays: [], dayIndex: 1, travelInfos: [flight] })[0];
+assert.equal(flightLeg.booking?.info.id, 'trip-1', 'a leg that names a booking between these stops rides it');
+assert.deepEqual(getLegMinutes(flightLeg, {}), { minutes: 75, source: 'BOOKING' }, 'the booking’s times are the leg’s minutes');
+assert.equal(formatBookedLine(legTrip, flightLeg.booking as BookedLeg), 'Flight AS 2140 · 7:05 → 8:20\u00a0PM · 3 going', 'the leg reads from the booking');
+assert.equal(formatBookedLine(legTrip, readBookedLeg(legTrip, booking('BOAT', '09:00', '09:40'))), 'Washington State Ferries · 9:00 → 9:40\u00a0AM · 3 going', 'a boat reads its operator');
+assert.equal(getLegMinutes({ ...flightLeg, typedMinutes: 20 }, {}).source, 'TYPED', 'typed minutes come first');
+assert.equal(getDayLegs({ trip: legTrip, events: [stopA, bookedStop], stays: [], dayIndex: 1 })[0].booking, null, 'no journeys, no booking');
+assert.equal(getDayLegs({ trip: legTrip, events: [stopA, bookedStop], stays: [], dayIndex: 1, travelInfos: [{ ...flight, betweenStops: { fromEventId: 'a', toEventId: 'z' } }] })[0].booking, null, 'a booking for other stops does not apply');
+assert.equal(getDayLegs({ trip: legTrip, events: [stopA, legStop('m', '10:30', 47.63, -122.33), bookedStop], stays: [], dayIndex: 1, travelInfos: [flight] }).every((leg) => leg.booking === null), true, 'a stop that comes between ends the booking’s hold');
+assert.deepEqual(findBookingStops(legTrip, [stopA, { ...stopC, startTime: '21:00' }], flight), { fromEventId: 'a', toEventId: 'c' }, 'Fix finds the stops the booking fits between');
+assert.equal(findBookingStops(legTrip, [stopA, { ...stopC, startTime: '19:30' }], flight), null, 'no stop starts after landing');
+const fitOf = (stop: FitStop, others: FitStop[], info: TravelInfo) =>
+  checkTimeFit({ stop, others, now: null, booking: toFitBooking(legTrip, readBookedLeg(legTrip, info), 'snooze', 'garden') }).map((line) => line.text);
+const flightFit = booking('FLIGHT', '12:30', '13:40', 2);
+assert.deepEqual(fitOf(fit('garden', 'Garden', [14, 0], null), [fit('snooze', 'Snooze', [10, 0], [11, 40])], flightFit), ['Leaves 12:30\u00a0PM: only 50 min after Snooze ends', 'Gets in 1:40\u00a0PM: only 20 min before Garden starts'], 'a flight needs 90 minutes before and the stop after needs 30');
+assert.deepEqual(fitOf(fit('garden', 'Garden', [15, 0], null), [fit('snooze', 'Snooze', [9, 0], [10, 55])], flightFit), [], 'enough time on both sides');
+assert.deepEqual(fitOf(fit('garden', 'Garden', [15, 0], null), [fit('snooze', 'Snooze', [9, 0], [12, 15])], booking('BOAT', '12:30', '13:40', 2)), ['Leaves 12:30\u00a0PM: only 15 min after Snooze ends'], 'a boat needs 30 minutes before');
 
 assert.deepEqual(
   (['WALK', 'DRIVE', 'BIKE', 'SCOOTER', 'TRANSIT', 'BOAT', 'FLIGHT'] as const).map((mode) => formatLegLabel(mode, mode === 'FLIGHT' ? 65 : mode === 'BOAT' ? 40 : 12)),

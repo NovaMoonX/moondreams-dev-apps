@@ -116,7 +116,8 @@ const canChangeItem = (
   if (kind === 'TRAVEL') {
     const was = data.travellerIds as string[];
     const next = write !== 'REMOVE' && Array.isArray(write.travellerIds) ? write.travellerIds : was;
-    return canWriteTravel(trip, uid, was) && canWriteTravel(trip, uid, next);
+    const direction = data.direction === 'BETWEEN' ? 'BETWEEN' : null;
+    return canWriteTravel(trip, uid, was, direction) && canWriteTravel(trip, uid, next, direction);
   }
   return canEditExistingItem(trip, uid);
 };

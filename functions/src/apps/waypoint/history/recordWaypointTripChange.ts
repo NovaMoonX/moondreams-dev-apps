@@ -18,6 +18,7 @@ type ItemKind = 'EVENT' | 'STAY' | 'RENTAL' | 'TRAVEL';
 const TRAVEL_TITLES: Record<string, string> = {
   THERE: 'Way there',
   HOME: 'Way home',
+  BETWEEN: 'Flight or boat between stops',
 };
 
 const SERVER_AUTH_TYPES = new Set(['service_account', 'system', 'admin']);
