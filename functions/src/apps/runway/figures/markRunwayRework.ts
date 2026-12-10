@@ -21,6 +21,9 @@ const REGION = 'us-central1';
 const REWORK_COLLECTIONS: readonly string[] = [
   ...FIGURE_INPUT_COLLECTIONS,
   'alerts',
+  'memories',
+  'emailEvents',
+  'releasedCharges',
 ];
 
 /** Counts a change on the plan's rework state: one more write seen, and the plan due no later than a gap after its last run. */
