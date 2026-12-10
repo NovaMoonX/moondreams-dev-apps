@@ -75,6 +75,7 @@ import type {
   CostRef,
   BillRef,
   StoreEmail,
+  BankNotice,
   OrderLogEntry,
   PurchaseSealed,
   PurchaseDoc,
@@ -733,7 +734,17 @@ const STORE_EMAIL_FIELDS = {
   orderNumber: 'never',
   isWholeOrder: 'never',
   merchant: 'never',
+  fromBank: 'never',
 } satisfies Record<keyof StoreEmail, ShareDecision>;
+
+const BANK_NOTICE_FIELDS = {
+  kind: 'never',
+  payee: 'never',
+  amountCents: 'never',
+  date: 'never',
+  lastFour: 'never',
+  isCardPayment: 'never',
+} satisfies Record<keyof BankNotice, ShareDecision>;
 
 const ORDER_LOG_FIELDS = {
   kind: 'notUseful',
@@ -837,6 +848,8 @@ const EMAIL_EVENT_DOC_FIELDS = {
   savedAt: 'notUseful',
   addedByPersonAt: 'notUseful',
   purchaseRemovedAt: 'notUseful',
+  noticeAnswer: 'notUseful',
+  noticeAnsweredAt: 'notUseful',
   expiresAt: 'notUseful',
   sealed: 'never',
 } satisfies Record<keyof EmailEventDoc, ShareDecision>;
@@ -851,6 +864,7 @@ const EMAIL_EVENT_SEALED_FIELDS = {
   storeEmail: 'never',
   senderLogo: 'never',
   senderCompany: 'never',
+  bankNotice: 'never',
 } satisfies Record<keyof EmailEventSealed, ShareDecision>;
 
 const EMAIL_FILTER_DOC_FIELDS = {
@@ -1052,6 +1066,7 @@ export const SHARE_FIELDS = {
   CostRef: COST_REF_FIELDS,
   BillRef: BILL_REF_FIELDS,
   StoreEmail: STORE_EMAIL_FIELDS,
+  BankNotice: BANK_NOTICE_FIELDS,
   OrderLogEntry: ORDER_LOG_FIELDS,
   PurchaseSealed: PURCHASE_SEALED_FIELDS,
   PurchaseDoc: PURCHASE_DOC_FIELDS,

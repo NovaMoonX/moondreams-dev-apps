@@ -33,8 +33,18 @@ import {
 import { todayAsUtcDate } from '@apps/runway/engine/dates';
 import type { PayTransfer } from '@apps/runway/engine/payTransfers';
 import { EmailWarningRow } from '@apps/runway/components/EmailOverdueRow';
-import { EMAIL_WORDS } from '@apps/runway/components/emailWords';
-import { useEmailOverduePurchases } from '@apps/runway/hooks/useEmailPurchases';
+import EmailEventSheet from '@apps/runway/components/EmailEventSheet';
+import {
+  EMAIL_WORDS,
+  describeNoticeWarning,
+} from '@apps/runway/components/emailWords';
+import NoticeWarningRow from '@apps/runway/components/NoticeWarningRow';
+import type { NoticeWarning } from '@apps/runway/engine/bankNotices';
+import { useNoticeWarnings } from '@apps/runway/hooks/useBankNotices';
+import {
+  useEmailEvents,
+  useEmailOverduePurchases,
+} from '@apps/runway/hooks/useEmailPurchases';
 import EmailOverdueScreen from '@apps/runway/screens/home/EmailOverdueScreen';
 import { getMinimumDue, type DueCard } from '@apps/runway/engine/cards';
 import type { Lookahead } from '@apps/runway/engine/lookahead';
@@ -73,10 +83,12 @@ type WarningRow =
   | { kind: 'plan'; group: ProblemGroup }
   | { kind: 'card'; due: DueCard }
   | { kind: 'move'; dayKey: string; move: PayTransfer }
-  | { kind: 'email'; count: number };
+  | { kind: 'email'; count: number }
+  | { kind: 'notice'; warning: NoticeWarning };
 
 const getRowKey = (row: WarningRow) => {
   if (row.kind === 'email') return 'email';
+  if (row.kind === 'notice') return `notice:${row.warning.eventId}`;
   if (row.kind === 'card') return `card:${row.due.card.id}`;
   if (row.kind === 'move') return `move:${row.dayKey}:${row.move.lineId}`;
   const { group } = row;
@@ -135,6 +147,11 @@ function LookaheadWarnings({
   const today = todayAsUtcDate(useNow(60_000));
   const emailOverdue = useEmailOverduePurchases();
   const [isEmailOpen, setIsEmailOpen] = useState(false);
+  const [openNoticeId, setOpenNoticeId] = useState<string | null>(null);
+  const noticeWarnings = useNoticeWarnings();
+  const emailEvents = useEmailEvents();
+  const openNoticeEvent =
+    emailEvents.find((event) => event.id === openNoticeId) ?? null;
   const rows: WarningRow[] = [
     ...[
       ...groupProblems(lookahead?.problems ?? []).map((group) => ({
@@ -151,6 +168,10 @@ function LookaheadWarnings({
       ...dueCards.map((due) => ({
         on: due.dueOn,
         row: { kind: 'card', due } satisfies WarningRow,
+      })),
+      ...noticeWarnings.map((warning) => ({
+        on: Math.min(warning.kind === 'matched' ? warning.dueOn : today, today),
+        row: { kind: 'notice', warning } satisfies WarningRow,
       })),
       ...(moves?.moves ?? []).map((move) => ({
         on: move.byOn ?? Number.MAX_SAFE_INTEGER,
@@ -225,13 +246,19 @@ function LookaheadWarnings({
             figure: null,
             after: '',
           }
-        : first.kind === 'move'
+        : first.kind === 'notice'
           ? {
-              before: describeHopSummary(toHopView(first.move, accounts)),
+              before: describeNoticeWarning(first.warning),
               figure: null,
               after: '',
             }
-          : { before: describeDue(first.due), figure: null, after: '' };
+          : first.kind === 'move'
+            ? {
+                before: describeHopSummary(toHopView(first.move, accounts)),
+                figure: null,
+                after: '',
+              }
+            : { before: describeDue(first.due), figure: null, after: '' };
   const more = rows.length - 1;
   const moreText = rows.every(
     (row) => row.kind === 'plan' && row.group.kind === 'day',
@@ -321,6 +348,15 @@ function LookaheadWarnings({
                       setIsEmailOpen(true);
                     }}
                   />
+                ) : row.kind === 'notice' ? (
+                  <NoticeWarningRow
+                    warning={row.warning}
+                    sentence={describeNoticeWarning(row.warning)}
+                    onOpenEmail={(eventId) => {
+                      closeFixes();
+                      setOpenNoticeId(eventId);
+                    }}
+                  />
                 ) : row.kind === 'move' ? (
                   <MoveWarningRow
                     sentence={describeHopShort(toHopView(row.move, accounts))}
@@ -349,6 +385,15 @@ function LookaheadWarnings({
         {isFixesOpen && endsText !== null && <IncomeEndRow text={endsText} />}
       </DetailSheet>
       <CardSheets cards={allCards} open={paying} onChange={setPaying} />
+      {openNoticeEvent !== null && (
+        <EmailEventSheet
+          event={openNoticeEvent}
+          onClose={() => {
+            setOpenNoticeId(null);
+            openFixes();
+          }}
+        />
+      )}
       {isEmailOpen && (
         <EmailOverdueScreen
           onClose={() => {
