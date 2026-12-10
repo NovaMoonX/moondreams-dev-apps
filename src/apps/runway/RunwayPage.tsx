@@ -80,20 +80,6 @@ import {
 } from '@apps/runway/store/selectors/runwaySelectors';
 import { setKeyStatus } from '@apps/runway/store/runwaySlice';
 import { useClosings } from '@apps/runway/hooks/useClosings';
-import {
-  useMatchBankPurchases,
-  useMatchLinkHistory,
-  useMatchEmailPurchases,
-  useMatchAccountPairs,
-  useMatchDeposits,
-} from '@apps/runway/hooks/useBankMatch';
-import { useAutoPay } from '@apps/runway/hooks/useAutoPay';
-import { useNoticePaid } from '@apps/runway/hooks/useBankNotices';
-import { useShareSummary } from '@apps/runway/hooks/useShareSummary';
-import { useLinkHistory } from '@apps/runway/hooks/useLinkHistory';
-import { useReleasedCharges } from '@apps/runway/hooks/useReleasedCharges';
-import { usePlaceByRules } from '@apps/runway/hooks/useRuleMatch';
-import { useApplyStoreOrders } from '@apps/runway/hooks/useStoreOrders';
 import { useClearPriorityDialOnLeave } from '@apps/runway/hooks/usePriorityDial';
 import { selectHistory } from '@apps/runway/store/selectors/historySelectors';
 import { useSyncOnReturn } from '@apps/runway/hooks/useSyncOnReturn';
@@ -393,18 +379,6 @@ function RunwayContent() {
   useRunwaySync(user?.uid ?? null, attempt);
   useSyncOnReturn();
   useFreshListenersOnReturn(useIsGateOpen('runway', EMAIL_PURCHASES_GATE_ID));
-  useMatchBankPurchases(user?.uid ?? null);
-  useAutoPay(user?.uid ?? null);
-  useNoticePaid(user?.uid ?? null);
-  useShareSummary(user?.uid ?? null);
-  useMatchDeposits(user?.uid ?? null);
-  useMatchAccountPairs(user?.uid ?? null);
-  usePlaceByRules(user?.uid ?? null);
-  useLinkHistory(user?.uid ?? null);
-  useReleasedCharges(user?.uid ?? null);
-  useMatchLinkHistory(user?.uid ?? null);
-  useMatchEmailPurchases(user?.uid ?? null);
-  useApplyStoreOrders(user?.uid ?? null);
   const doneForYou = useDoneForYou();
   const [isDoneForYouOpen, setIsDoneForYouOpen] = useState(false);
   const [returnId, setReturnId] = useState<string | null>(null);

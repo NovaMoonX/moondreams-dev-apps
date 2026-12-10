@@ -398,6 +398,8 @@ export const DONE_FOR_YOU_ENGINE_WORDS = {
   ended: (name: string) => `Ended ${name} after its last day`,
   endedWhy: 'Its last day has passed.',
   autoMarked: (name: string) => `Marked ${name} paid`,
+  emailPaid: (name: string) => `Marked ${name} paid`,
+  emailPaidWhy: 'Your bank’s email says it sent this payment.',
   chargeMatched: 'It no longer counts as spending.',
 } as const;
 
@@ -412,6 +414,8 @@ export const AUTO_PAY_ENGINE_WORDS = {
   formToggle: "It's on autopay",
   autoSummary: (name: string, due: string, amount: string) =>
     `${name} was paid by autopay: ${amount} due\u00a0${due}.`,
+  emailSummary: (name: string, due: string, amount: string) =>
+    `${name} was marked paid from your bank’s email: ${amount} due\u00a0${due}.`,
   matchedSummary: (name: string, due: string, amount: string) =>
     `Matched a charge of ${amount} to ${name}'s ${due} payment.`,
   matchedOne: (name: string) => `Matched the ${name} charge to its bill`,
