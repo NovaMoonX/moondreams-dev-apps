@@ -32,6 +32,8 @@ import {
 import {
   patchUnlessEdited,
   refreshCard,
+  settleGooglePatch,
+  SETTLE_MS,
   type RefreshDeps,
 } from '../../functions/src/apps/waypoint/wallet/refreshWaypointWalletCards.ts';
 import {
@@ -44,6 +46,7 @@ import {
 import type { GenericObject } from '../../functions/src/wallet/googleWallet.ts';
 import { readGoogleWalletConfig } from '../../functions/src/wallet/googleWalletConfig.ts';
 import {
+  addedCardState,
   hashCard,
   readStoredCard,
   type CardForRecord,
@@ -1265,15 +1268,29 @@ const makeRecord = async (): Promise<StoredCard> => {
 const keyOf: Record<string, keyof StoredCard> = {
   'apple.updatedAt': 'updatedAt',
 };
+const applyPatch = (record: StoredCard, patch: Record<string, unknown>) =>
+  Object.entries(patch).forEach(([key, value]) => {
+    if (key.startsWith('google.') && record.google !== null) {
+      Object.assign(record.google, { [key.slice('google.'.length)]: value });
+      return;
+    }
+    Object.assign(record, { [keyOf[key] ?? key]: value });
+  });
 interface GoogleCalls {
   patched: GenericObject[];
+  settled: string[];
   messages: { objectId: string; text: string; id: string }[];
   failWith: number | null;
 }
-const googleCalls: GoogleCalls = { patched: [], messages: [], failWith: null };
+const googleCalls: GoogleCalls = {
+  patched: [],
+  settled: [],
+  messages: [],
+  failWith: null,
+};
 const fakeGoogle: NonNullable<RefreshDeps['google']> = {
   classId: '123.waypoint_trip',
-  patch: async (object) => {
+  sync: async (object) => {
     if (googleCalls.failWith !== null) {
       throw new GoogleWalletError(googleCalls.failWith, 'fake');
     }
@@ -1299,9 +1316,7 @@ const run = async (
     now,
     build: buildWorld,
     save: async (stored, patch) => {
-      Object.entries(patch).forEach(([key, value]) =>
-        Object.assign(stored, { [keyOf[key] ?? key]: value }),
-      );
+      applyPatch(stored, patch);
       return !isSavedElsewhere;
     },
     devices: async () => [
@@ -1316,6 +1331,19 @@ const run = async (
     },
     isAppleSetUp: true,
     google: record.google === null ? null : fakeGoogle,
+    settleGoogle: async (card, pendingSince, outcome) => {
+      googleCalls.settled.push(outcome);
+      const patch = settleGooglePatch(
+        {
+          pendingSince: card.google?.pendingSince ?? null,
+          dirtySince: card.dirtySince,
+        },
+        pendingSince,
+        outcome,
+        now,
+      );
+      if (patch !== null) applyPatch(card, patch);
+    },
   };
   const result = await refreshCard(record, deps);
   return { result, pushes, removed };
@@ -1616,13 +1644,25 @@ const client = createGoogleWalletClient(googleConfig, {
   fetch: clientFetch,
   getAccessToken: async () => 'token',
 });
-replies['GET /walletobjects/v1/genericClass/123.waypoint_trip'] = 404;
+replies['PATCH /walletobjects/v1/genericClass/123.waypoint_trip'] = 404;
 await client.ensureClass('123.waypoint_trip');
 await client.ensureClass('123.waypoint_trip');
 assert.deepEqual(
   seen.map((call) => call.method),
-  ['GET', 'POST'],
-  'a missing class is made once',
+  ['PATCH', 'POST'],
+  'a missing class is made once, an existing one is kept current',
+);
+assert.deepEqual(seen[0].body, toGenericClass('123.waypoint_trip'));
+seen.length = 0;
+delete replies['PATCH /walletobjects/v1/genericClass/123.waypoint_trip'];
+await createGoogleWalletClient(googleConfig, {
+  fetch: clientFetch,
+  getAccessToken: async () => 'token',
+}).ensureClass('123.waypoint_trip');
+assert.deepEqual(
+  seen.map((call) => call.method),
+  ['PATCH'],
+  'an existing class is patched, never read first',
 );
 seen.length = 0;
 replies['POST /walletobjects/v1/genericObject'] = 409;
@@ -1632,6 +1672,29 @@ assert.deepEqual(
   ['POST', 'PATCH'],
   'an existing object is patched',
 );
+seen.length = 0;
+delete replies['POST /walletobjects/v1/genericObject'];
+replies['PATCH /walletobjects/v1/genericObject/123.object-1'] = 404;
+const syncClient = createGoogleWalletClient(googleConfig, {
+  fetch: clientFetch,
+  getAccessToken: async () => 'token',
+});
+await syncClient.syncObject({ ...addressObject, id: '123.object-1' });
+assert.deepEqual(
+  seen.map((call) => `${call.method} ${new URL(call.url).pathname}`),
+  [
+    'PATCH /walletobjects/v1/genericObject/123.object-1',
+    'PATCH /walletobjects/v1/genericClass/123.waypoint_trip',
+    'POST /walletobjects/v1/genericObject',
+  ],
+  'a missing object makes sure of its class, then is created',
+);
+delete replies['PATCH /walletobjects/v1/genericObject/123.object-1'];
+seen.length = 0;
+replies['POST /walletobjects/v1/genericObject/123.object-1/addMessage'] = 409;
+await client.addMessage('123.object-1', 'Moved to 1 PM', 'm1');
+assert.equal(seen.length, 1, 'a repeated message id is not an error');
+delete replies['POST /walletobjects/v1/genericObject/123.object-1/addMessage'];
 seen.length = 0;
 await client.addMessage('123.object-1', 'Moved to 1 PM', 'm1');
 assert.equal(
@@ -1653,12 +1716,17 @@ assert.ok(
 assert.deepEqual(seen.at(-1)!.body, { payload: JSON.stringify(claims) });
 replies['PATCH /walletobjects/v1/genericObject/123.object-1'] = 403;
 await assert.rejects(
-  client.patchObject(
-    addressObject.id === '123.object-1'
-      ? addressObject
-      : { ...addressObject, id: '123.object-1' },
-  ),
+  client.syncObject({ ...addressObject, id: '123.object-1' }),
   (error) => error instanceof GoogleWalletError && error.status === 403,
+);
+await assert.rejects(
+  createGoogleWalletClient(googleConfig, {
+    fetch: clientFetch,
+    getAccessToken: () => new Promise<string>(() => {}),
+    timeoutMs: 20,
+  }).ensureClass('123.other_class'),
+  (error) => error instanceof GoogleWalletError && error.status === 0,
+  'a token that never arrives is a failed call',
 );
 
 // Emulators make no Google call and sign nothing real.
@@ -1674,7 +1742,7 @@ const offline = createGoogleWalletClient(googleConfig, {
 });
 await offline.ensureClass('123.waypoint_trip');
 await offline.upsertObject(addressObject);
-await offline.patchObject(addressObject);
+await offline.syncObject(addressObject);
 await offline.addMessage('123.object-1', 'x', 'm1');
 const offlineJwt = await offline.signSaveJwt(claims);
 const [offlineHeader, offlineClaims, offlineTail] = offlineJwt.split('.');
@@ -1711,7 +1779,36 @@ const googleOnly = readStoredCard('c', {
   lastMessage: 'hi',
 })!;
 assert.equal(googleOnly.serial, null);
-assert.deepEqual(googleOnly.google, { objectId: '123.object-1' });
+assert.deepEqual(googleOnly.google, {
+  objectId: '123.object-1',
+  pendingSince: null,
+  pendingMessage: null,
+});
+assert.deepEqual(
+  readStoredCard('c', {
+    tripId: 'phoenix',
+    uid: 'jordan',
+    google: {
+      objectId: '123.object-1',
+      pendingSince: 7,
+      pendingMessage: { id: 'm1', text: 'Moved' },
+    },
+  })?.google,
+  {
+    objectId: '123.object-1',
+    pendingSince: 7,
+    pendingMessage: { id: 'm1', text: 'Moved' },
+  },
+);
+assert.equal(
+  readStoredCard('c', {
+    tripId: 'phoenix',
+    uid: 'jordan',
+    google: { objectId: 'o', pendingMessage: { id: 'm1', text: '' } },
+  })?.google?.pendingMessage,
+  null,
+  'a message needs both its id and its text',
+);
 assert.equal(googleOnly.lastMessage, 'hi');
 assert.equal(
   readStoredCard('c', {
@@ -1729,7 +1826,11 @@ Object.assign(world, { input: baseInput(), isVoided: false, now: T0 });
 const googleRecord = async () => ({
   ...(await makeRecord()),
   serial: null,
-  google: { objectId: '123.object-1' },
+  google: {
+    objectId: '123.object-1',
+    pendingSince: null,
+    pendingMessage: null,
+  },
 });
 const gCard = await googleRecord();
 const gTacos = world.input.events.find((event) => event.id === 'Tacos Chiwas')!;
@@ -1761,7 +1862,14 @@ failing.dirtySince = T0;
 assert.equal((await run(failing, T0 + 40 * 60_000)).result, 'updated');
 googleCalls.failWith = null;
 // A card with both wallets does both.
-const both = { ...(await makeRecord()), google: { objectId: '123.object-1' } };
+const both = {
+  ...(await makeRecord()),
+  google: {
+    objectId: '123.object-1',
+    pendingSince: null,
+    pendingMessage: null,
+  },
+};
 world.input.trip.title = 'Phoenix Weekend 6';
 both.dirtySince = T0;
 googleCalls.patched.length = 0;
@@ -1773,6 +1881,151 @@ assert.equal(
   both.updatedAt,
   T0 + 60 * 60_000,
   'the Apple stamp moves with a both-wallets card',
+);
+
+// A Google failure leaves the change pending; a later run with nothing new retries it with the same message id.
+Object.assign(world, { input: baseInput(), isVoided: false, now: T0 });
+const retrying = await googleRecord();
+world.input.events.find((event) => event.id === 'Tacos Chiwas')!.startTime =
+  '12:45';
+retrying.dirtySince = T0;
+googleCalls.patched.length = 0;
+googleCalls.messages.length = 0;
+googleCalls.settled.length = 0;
+googleCalls.failWith = 503;
+const failedRun = await run(retrying, T0 + 3 * 60_000);
+assert.equal(failedRun.result, 'updated');
+assert.deepEqual(googleCalls.settled, ['FAILED']);
+assert.equal(retrying.google?.pendingSince, T0 + 3 * 60_000);
+assert.equal(
+  retrying.google?.pendingMessage?.text,
+  'Tacos Chiwas moved to 12:45 PM',
+);
+assert.equal(
+  retrying.dirtySince,
+  T0 + 3 * 60_000,
+  'a failure marks the card so the next run after the wait retries',
+);
+googleCalls.failWith = null;
+const pendingId = retrying.google!.pendingMessage!.id;
+const retried = await run(retrying, T0 + 9 * 60_000);
+assert.equal(
+  retried.result,
+  'updated',
+  'a pending change syncs on an unchanged card',
+);
+assert.deepEqual(retried.pushes, [], 'no Apple push for a retry');
+assert.equal(googleCalls.patched.length, 1);
+assert.deepEqual(googleCalls.messages, [
+  {
+    objectId: '123.object-1',
+    text: 'Tacos Chiwas moved to 12:45 PM',
+    id: pendingId,
+  },
+]);
+assert.deepEqual(googleCalls.settled, ['FAILED', 'SYNCED']);
+assert.equal(retrying.google?.pendingSince, null);
+assert.equal(retrying.google?.pendingMessage, null);
+assert.equal(
+  (await run(retrying, T0 + 15 * 60_000)).result,
+  'unchanged',
+  'nothing pending, nothing to send',
+);
+
+// A newer message replaces a pending one.
+Object.assign(world, { input: baseInput(), isVoided: false, now: T0 });
+const replacing = await googleRecord();
+replacing.google!.pendingSince = T0 - 60_000;
+replacing.google!.pendingMessage = { id: 'mold', text: 'Old news' };
+world.input.events.find((event) => event.id === 'Tacos Chiwas')!.startTime =
+  '12:50';
+replacing.dirtySince = T0;
+googleCalls.messages.length = 0;
+await run(replacing, T0 + 3 * 60_000);
+assert.deepEqual(
+  googleCalls.messages.map((message) => message.text),
+  ['Tacos Chiwas moved to 12:50 PM'],
+  'the newer message is the one sent',
+);
+assert.notEqual(googleCalls.messages[0].id, 'mold');
+
+// Settling: only the attempt that started from the current mark may end it.
+const mark = { pendingSince: 100, dirtySince: null };
+assert.equal(settleGooglePatch(mark, 99, 'SYNCED', 200), null, 'a newer mark');
+assert.deepEqual(settleGooglePatch(mark, 100, 'SYNCED', 200), {
+  'google.pendingSince': null,
+  'google.pendingMessage': null,
+});
+assert.deepEqual(settleGooglePatch(mark, 100, 'FAILED', 200), {
+  dirtySince: 200,
+});
+assert.deepEqual(
+  settleGooglePatch({ pendingSince: 100, dirtySince: 150 }, 100, 'FAILED', 200),
+  { dirtySince: 150 },
+  'an existing mark is kept',
+);
+assert.deepEqual(settleGooglePatch(mark, 100, 'FAILED', 100 + DAY + 1), {
+  'google.pendingSince': null,
+  'google.pendingMessage': null,
+});
+
+// An add for one wallet never overwrites what the other wallet has still to see.
+const freshState = {
+  cardHash: 'new',
+  watched: [] as WatchedEvent[],
+  lastMessage: 'fresh message',
+  nextChangeAt: 500,
+};
+const previousState = {
+  cardHash: 'old',
+  watched: [{ eventId: 'e' }],
+  lastMessage: 'old message',
+  nextChangeAt: 400,
+  dirtySince: null,
+};
+assert.deepEqual(
+  addedCardState({
+    previous: previousState,
+    fresh: freshState,
+    hasOtherWallet: false,
+    now: 1_000_000,
+  }),
+  { ...freshState, dirtySince: null },
+);
+assert.deepEqual(
+  addedCardState({
+    previous: { ...previousState, cardHash: 'new' },
+    fresh: freshState,
+    hasOtherWallet: true,
+    now: 1_000_000,
+  }),
+  {
+    cardHash: 'new',
+    watched: previousState.watched,
+    lastMessage: 'old message',
+    nextChangeAt: 400,
+    dirtySince: null,
+  },
+  'the same hash changes nothing',
+);
+const keptOld = addedCardState({
+  previous: previousState,
+  fresh: freshState,
+  hasOtherWallet: true,
+  now: 1_000_000,
+});
+assert.equal(keptOld.cardHash, 'old');
+assert.equal(keptOld.watched, previousState.watched);
+assert.equal(keptOld.dirtySince, 1_000_000 - SETTLE_MS);
+assert.equal(
+  addedCardState({
+    previous: { ...previousState, dirtySince: 42 },
+    fresh: freshState,
+    hasOtherWallet: true,
+    now: 1_000_000,
+  }).dirtySince,
+  42,
+  'an existing mark is kept',
 );
 
 console.log('Waypoint wallet card checks passed.');

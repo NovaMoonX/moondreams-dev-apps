@@ -166,7 +166,7 @@ export class GoogleWalletError extends Error {
 export interface GoogleWalletClient {
   ensureClass: (classId: string) => Promise<void>;
   upsertObject: (object: GenericObject) => Promise<void>;
-  patchObject: (object: GenericObject) => Promise<void>;
+  syncObject: (object: GenericObject) => Promise<void>;
   addMessage: (objectId: string, text: string, id: string) => Promise<void>;
   signSaveJwt: (claims: SaveJwtClaims) => Promise<string>;
 }
@@ -174,6 +174,7 @@ export interface GoogleWalletClient {
 interface ClientDeps {
   fetch?: typeof fetch;
   getAccessToken?: () => Promise<string | null | undefined>;
+  timeoutMs?: number;
 }
 
 const toBase64Url = (value: unknown) =>
@@ -187,7 +188,21 @@ export function createGoogleWalletClient(
   const send = deps.fetch ?? fetch;
   const auth = new GoogleAuth({ scopes: SCOPES });
   const getAccessToken = deps.getAccessToken ?? (() => auth.getAccessToken());
+  const timeoutMs = deps.timeoutMs ?? CALL_TIMEOUT_MS;
   const readyClasses = new Set<string>();
+
+  const readToken = () => {
+    const timer: { id?: NodeJS.Timeout } = {};
+    const expired = new Promise<never>((_, reject) => {
+      timer.id = setTimeout(
+        () => reject(new Error('Access token timed out')),
+        timeoutMs,
+      );
+    });
+    return Promise.race([getAccessToken(), expired]).finally(() =>
+      clearTimeout(timer.id),
+    );
+  };
 
   const call = async (
     method: string,
@@ -196,7 +211,7 @@ export function createGoogleWalletClient(
     allowed: number[] = [],
   ) => {
     try {
-      const token = await getAccessToken();
+      const token = await readToken();
       const response = await send(url, {
         method,
         headers: {
@@ -204,7 +219,7 @@ export function createGoogleWalletClient(
           'Content-Type': 'application/json',
         },
         body: body === null ? undefined : JSON.stringify(body),
-        signal: AbortSignal.timeout(CALL_TIMEOUT_MS),
+        signal: AbortSignal.timeout(timeoutMs),
       });
       if (!response.ok && !allowed.includes(response.status)) {
         throw new GoogleWalletError(
@@ -232,31 +247,31 @@ export function createGoogleWalletClient(
   const objectUrl = (objectId: string) =>
     `${WALLET_API}/genericObject/${encodeURIComponent(objectId)}`;
 
-  const patchObject = async (object: GenericObject) => {
-    if (isRunningInEmulator()) return skipped('patchObject');
-    await call('PATCH', objectUrl(object.id), object);
+  const patchObject = (object: GenericObject, allowed: number[] = []) =>
+    call('PATCH', objectUrl(object.id), object, allowed);
+
+  const ensureClass = async (classId: string) => {
+    if (isRunningInEmulator()) return skipped('ensureClass');
+    if (readyClasses.has(classId)) return;
+    const patched = await call(
+      'PATCH',
+      `${WALLET_API}/genericClass/${encodeURIComponent(classId)}`,
+      toGenericClass(classId),
+      [404],
+    );
+    if (patched.status === 404) {
+      await call(
+        'POST',
+        `${WALLET_API}/genericClass`,
+        toGenericClass(classId),
+        [409],
+      );
+    }
+    readyClasses.add(classId);
   };
 
   return {
-    ensureClass: async (classId) => {
-      if (isRunningInEmulator()) return skipped('ensureClass');
-      if (readyClasses.has(classId)) return;
-      const found = await call(
-        'GET',
-        `${WALLET_API}/genericClass/${encodeURIComponent(classId)}`,
-        null,
-        [404],
-      );
-      if (found.status === 404) {
-        await call(
-          'POST',
-          `${WALLET_API}/genericClass`,
-          toGenericClass(classId),
-          [409],
-        );
-      }
-      readyClasses.add(classId);
-    },
+    ensureClass,
     upsertObject: async (object) => {
       if (isRunningInEmulator()) return skipped('upsertObject');
       const inserted = await call(
@@ -267,17 +282,34 @@ export function createGoogleWalletClient(
       );
       if (inserted.status === 409) await patchObject(object);
     },
-    patchObject,
+    syncObject: async (object) => {
+      if (isRunningInEmulator()) return skipped('syncObject');
+      const patched = await patchObject(object, [404]);
+      if (patched.status !== 404) return;
+      await ensureClass(object.classId);
+      const inserted = await call(
+        'POST',
+        `${WALLET_API}/genericObject`,
+        object,
+        [409],
+      );
+      if (inserted.status === 409) await patchObject(object);
+    },
     addMessage: async (objectId, text, id) => {
       if (isRunningInEmulator()) return skipped('addMessage');
-      await call('POST', `${objectUrl(objectId)}/addMessage`, {
-        message: {
-          id,
-          header: 'Trip update',
-          body: text,
-          messageType: 'TEXT_AND_NOTIFY',
+      await call(
+        'POST',
+        `${objectUrl(objectId)}/addMessage`,
+        {
+          message: {
+            id,
+            header: 'Trip update',
+            body: text,
+            messageType: 'TEXT_AND_NOTIFY',
+          },
         },
-      });
+        [409],
+      );
     },
     signSaveJwt: async (claims) => {
       if (isRunningInEmulator()) {

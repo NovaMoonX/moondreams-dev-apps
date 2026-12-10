@@ -28,6 +28,7 @@ import {
   hashCard,
   GOOGLE_CLASS_SUFFIX,
   readStoredCard,
+  SETTLE_MS,
   type CardForRecord,
   type StoredCard,
 } from './walletCardRecord.js';
@@ -36,8 +37,9 @@ if (getApps().length === 0) {
   initializeApp();
 }
 
-/** Edits this far apart or closer are sent as one update. */
-export const SETTLE_MS = 2 * 60_000;
+export { SETTLE_MS };
+const readStoredNumber = (value: unknown) =>
+  typeof value === 'number' && Number.isFinite(value) ? value : null;
 const DAY_MS = 86_400_000;
 const HOUR_MS = 3_600_000;
 const MAX_CARDS_PER_RUN = 200;
@@ -54,9 +56,15 @@ export interface RefreshDeps {
   /** `null` when Google Wallet isn't set up this run. */
   google: {
     classId: string;
-    patch: (object: GenericObject) => Promise<void>;
+    sync: (object: GenericObject) => Promise<void>;
     addMessage: (objectId: string, text: string, id: string) => Promise<void>;
   } | null;
+  /** Ends a Google sync attempt for the pending mark it started from. */
+  settleGoogle: (
+    card: StoredCard,
+    pendingSince: number,
+    outcome: 'SYNCED' | 'FAILED',
+  ) => Promise<void>;
   /** Whether Apple is set up this run: its pushes are skipped, and its cards left alone, when it isn't. */
   isAppleSetUp: boolean;
 }
@@ -85,10 +93,59 @@ export async function refreshCard(
     lastMessage,
   });
   const nextChangeAt = built.isVoided ? null : built.card.nextChangeAt;
+  /** Brings Google's object and message up to date and settles the pending mark; `true` when it got there. */
+  const syncGoogle = async (
+    google: NonNullable<RefreshDeps['google']>,
+    googleCard: NonNullable<StoredCard['google']>,
+    pendingSince: number,
+    pendingMessage: { id: string; text: string } | null,
+  ) => {
+    try {
+      await google.sync(
+        toGenericObject(built.card, {
+          objectId: googleCard.objectId,
+          classId: google.classId,
+          isVoided: built.isVoided,
+        }),
+      );
+      if (pendingMessage !== null) {
+        await google.addMessage(
+          googleCard.objectId,
+          pendingMessage.text,
+          pendingMessage.id,
+        );
+      }
+      await deps.settleGoogle(stored, pendingSince, 'SYNCED');
+      return true;
+    } catch (error) {
+      logger.warn('waypoint.wallet.googleFailed', {
+        status: error instanceof GoogleWalletError ? error.status : null,
+      });
+      await deps.settleGoogle(stored, pendingSince, 'FAILED').catch(() => {});
+      return false;
+    }
+  };
   if (cardHash === stored.cardHash) {
+    const pending = stored.google;
     await deps.save(stored, { dirtySince: null, nextChangeAt });
-    return 'unchanged';
+    if (pending?.pendingSince == null || deps.google === null) {
+      return 'unchanged';
+    }
+    return (await syncGoogle(
+      deps.google,
+      pending,
+      pending.pendingSince,
+      pending.pendingMessage,
+    ))
+      ? 'updated'
+      : 'unchanged';
   }
+  const pendingMessage =
+    stored.google === null
+      ? null
+      : decision.message === null
+        ? stored.google.pendingMessage
+        : { id: `m${now}${stored.messagesSent}`, text: decision.message };
   const isSaved = await deps.save(stored, {
     cardHash,
     nextChangeAt,
@@ -97,6 +154,12 @@ export async function refreshCard(
     expiresAt: built.card.expiresAt,
     ...(stored.serial === null ? {} : { 'apple.updatedAt': now }),
     lastMessage,
+    ...(stored.google === null
+      ? {}
+      : {
+          'google.pendingSince': now,
+          'google.pendingMessage': pendingMessage,
+        }),
     messageDay: decision.messageDay,
     messagesSent: decision.messagesSent,
     ...(built.isVoided && stored.voidedAt === null ? { voidedAt: now } : {}),
@@ -122,28 +185,7 @@ export async function refreshCard(
     );
   }
   if (stored.google !== null && deps.google !== null) {
-    const { objectId } = stored.google;
-    const { google } = deps;
-    try {
-      await google.patch(
-        toGenericObject(built.card, {
-          objectId,
-          classId: google.classId,
-          isVoided: built.isVoided,
-        }),
-      );
-      if (decision.message !== null) {
-        await google.addMessage(
-          objectId,
-          decision.message,
-          `m${now}${stored.messagesSent}`,
-        );
-      }
-    } catch (error) {
-      logger.warn('waypoint.wallet.googleFailed', {
-        status: error instanceof GoogleWalletError ? error.status : null,
-      });
-    }
+    await syncGoogle(deps.google, stored.google, now, pendingMessage);
   }
   return 'updated';
 }
@@ -157,6 +199,21 @@ export const patchUnlessEdited = (
   currentLastEditAt === stored.lastEditAt
     ? patch
     : { ...patch, dirtySince: currentLastEditAt };
+
+/** The patch that ends a Google sync attempt, or `null` when a newer change has since replaced the mark it started from. A failure is retried by the next run for a day, then given up. */
+export const settleGooglePatch = (
+  current: { pendingSince: number | null; dirtySince: number | null },
+  pendingSince: number,
+  outcome: 'SYNCED' | 'FAILED',
+  now: number,
+): Record<string, unknown> | null => {
+  if (current.pendingSince !== pendingSince) return null;
+  const clear = { 'google.pendingSince': null, 'google.pendingMessage': null };
+  if (outcome === 'SYNCED') return clear;
+  return now - pendingSince > DAY_MS
+    ? clear
+    : { dirtySince: current.dirtySince ?? now };
+};
 
 const saveUnlessEdited = (
   ref: DocumentReference,
@@ -231,6 +288,37 @@ export const refreshWaypointWalletCards = onSchedule(
     const googleClient =
       googleConfig === null ? null : createGoogleWalletClient(googleConfig);
     const refCard = (card: StoredCard) => cards.doc(card.cardId);
+    const settleGoogle = (
+      ref: DocumentReference,
+      pendingSince: number,
+      outcome: 'SYNCED' | 'FAILED',
+    ) =>
+      ref.firestore
+        .runTransaction(async (transaction) => {
+          const current = await transaction.get(ref);
+          if (!current.exists) return;
+          const patch = settleGooglePatch(
+            {
+              pendingSince: readStoredNumber(
+                current.get('google.pendingSince'),
+              ),
+              dirtySince: readStoredNumber(current.get('dirtySince')),
+            },
+            pendingSince,
+            outcome,
+            now,
+          );
+          if (patch === null) return;
+          if (outcome === 'FAILED' && 'google.pendingSince' in patch) {
+            logger.warn('waypoint.wallet.googleGaveUp', {});
+          }
+          transaction.update(ref, patch);
+        })
+        .catch((error) => {
+          logger.warn('waypoint.wallet.googleSettleFailed', {
+            name: (error as Error)?.name ?? 'Error',
+          });
+        });
     // A card whose rebuild throws waits an hour, so it never holds a place in every run.
     const park = (card: StoredCard) =>
       saveUnlessEdited(refCard(card), card, {
@@ -258,9 +346,11 @@ export const refreshWaypointWalletCards = onSchedule(
                 ? null
                 : {
                     classId: `${googleConfig.issuerId}.${GOOGLE_CLASS_SUFFIX}`,
-                    patch: googleClient.patchObject,
+                    sync: googleClient.syncObject,
                     addMessage: googleClient.addMessage,
                   },
+            settleGoogle: (stored, pendingSince, outcome) =>
+              settleGoogle(refCard(stored), pendingSince, outcome),
           }).catch(async (error) => {
             logger.error('waypoint.wallet.refreshFailed', {
               name: (error as Error)?.name ?? 'Error',

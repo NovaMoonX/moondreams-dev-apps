@@ -50,9 +50,28 @@ remember_step() {
   mkdir -p "$SETUP_STATE_DIR"
   echo "$1" >"$SETUP_STATE_DIR/step"
 }
+# Functions read this secret at run time without binding it, so the runtime account needs read access to it.
+grant_secret_read() {
+  if [[ -n "$HAS_GCLOUD" ]]; then
+    gcloud secrets add-iam-policy-binding "$SECRET" --project="$PROJECT" \
+      --member="serviceAccount:$1" \
+      --role="roles/secretmanager.secretAccessor" >/dev/null
+    echo "✓ The functions can read $SECRET"
+  else
+    echo "• gcloud isn't installed, so give the functions read access in the browser (one time, skip it if done):"
+    echo "  1. Open https://console.cloud.google.com/security/secret-manager/secret/$SECRET/permissions?project=$PROJECT"
+    echo "  2. Grant access → New principal: $1"
+    echo "  3. Role: Secret Manager Secret Accessor → Save"
+  fi
+}
 trap 'status=$?; (( status == 0 )) || { echo "✗ Stopped at step $CURRENT_STEP: $CURRENT." >&2; echo "  Fix that and run npm run waypoint:google-wallet-setup again (add -- --from $CURRENT_STEP to redo this step, or -- --restart to start over)." >&2; }' EXIT
 
 source scripts/lib/firebaseLogin.sh; require_firebase_login
+# A run stopped between saving the secret and granting access would otherwise never grant it.
+SAVED_ACCOUNT=$(cat "$SETUP_STATE_DIR/account" 2>/dev/null || true)
+if [[ -n "$SAVED_ACCOUNT" ]] && firebase functions:secrets:get "$SECRET" --project "$PROJECT" >/dev/null 2>&1; then
+  grant_secret_read "$SAVED_ACCOUNT"
+fi
 source scripts/lib/functionsSecret.sh; exit_if_secret_saved "$SECRET" "$PROJECT"
 [[ -t 0 ]] || { echo "✗ Run this in a terminal: it asks questions along the way." >&2; exit 1; }
 
@@ -120,44 +139,35 @@ if (( START <= 3 )); then
   echo
 fi
 
-CURRENT_STEP=4; CURRENT="the issuer in the Google Pay & Wallet Console"
-echo "4. The issuer in the Google Pay & Wallet Console"
-echo "   a. Open $WALLET_CONSOLE and sign in. If it asks you to create a business profile, do (any business name works), and pick Google Wallet API."
-echo "   b. On the Google Wallet API page, open Users and click \"Invite a user\"."
-echo "   c. Paste this email: $ACCOUNT"
-echo "   d. Set the access level to \"Developer\" and click Invite."
-echo "   e. Copy the Issuer ID, the long number at the top of the Google Wallet API page."
-printf '   Issuer ID: '
-read -r ISSUER || true
-ISSUER=${ISSUER//[[:space:]]/}
-[[ "$ISSUER" =~ ^[0-9]{5,30}$ ]] || { echo "✗ An Issuer ID is only digits (like 3388000000022012345); nothing was saved." >&2; exit 1; }
-echo
+if (( START <= 5 )); then
+  CURRENT_STEP=4; CURRENT="the issuer in the Google Pay & Wallet Console"
+  echo "4. The issuer in the Google Pay & Wallet Console"
+  echo "   a. Open $WALLET_CONSOLE and sign in. If it asks you to create a business profile, do (any business name works), and pick Google Wallet API."
+  echo "   b. On the Google Wallet API page, open Users and click \"Invite a user\"."
+  echo "   c. Paste this email: $ACCOUNT"
+  echo "   d. Set the access level to \"Developer\" and click Invite."
+  echo "   e. Copy the Issuer ID, the long number at the top of the Google Wallet API page."
+  printf '   Issuer ID: '
+  read -r ISSUER || true
+  ISSUER=${ISSUER//[[:space:]]/}
+  [[ "$ISSUER" =~ ^[0-9]{5,30}$ ]] || { echo "✗ An Issuer ID is only digits (like 3388000000022012345); nothing was saved." >&2; exit 1; }
+  echo
 
-CURRENT_STEP=5; CURRENT="saving the issuer"
-echo "5. Saving"
-# The value goes to firebase through stdin only; nothing is printed.
-ISSUER="$ISSUER" ACCOUNT="$ACCOUNT" node -e '
-process.stdout.write(JSON.stringify({
-  issuerId: process.env.ISSUER,
-  serviceAccountEmail: process.env.ACCOUNT,
-}));
-' | firebase functions:secrets:set "$SECRET" --project "$PROJECT" --data-file=-
-echo "✓ $SECRET saved in Firebase (running this again adds a new version)"
+  CURRENT_STEP=5; CURRENT="saving the issuer"
+  echo "5. Saving"
+  # The value goes to firebase through stdin only; nothing is printed.
+  ISSUER="$ISSUER" ACCOUNT="$ACCOUNT" node -e '
+  process.stdout.write(JSON.stringify({
+    issuerId: process.env.ISSUER,
+    serviceAccountEmail: process.env.ACCOUNT,
+  }));
+  ' | firebase functions:secrets:set "$SECRET" --project "$PROJECT" --data-file=-
+  echo "✓ $SECRET saved in Firebase (running this again adds a new version)"
 
-# Functions read this secret at run time without binding it, so the runtime account needs read access to it.
-if [[ -n "$HAS_GCLOUD" ]]; then
-  gcloud secrets add-iam-policy-binding "$SECRET" --project="$PROJECT" \
-    --member="serviceAccount:$ACCOUNT" \
-    --role="roles/secretmanager.secretAccessor" >/dev/null
-  echo "✓ The functions can read $SECRET"
-else
-  echo "• gcloud isn't installed, so give the functions read access in the browser (one time):"
-  echo "  1. Open https://console.cloud.google.com/security/secret-manager/secret/$SECRET/permissions?project=$PROJECT"
-  echo "  2. Grant access → New principal: $ACCOUNT"
-  echo "  3. Role: Secret Manager Secret Accessor → Save"
+  grant_secret_read "$ACCOUNT"
+  remember_step 5
+  echo
 fi
-remember_step 5
-echo
 
 CURRENT_STEP=6; CURRENT="what comes next"
 echo "6. What's next"

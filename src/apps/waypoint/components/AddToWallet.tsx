@@ -167,7 +167,9 @@ function AddToWallet({ tripId, onNotNow, onClose }: AddToWalletProps) {
     <div className='flex flex-col gap-2'>
       {isAlreadyAdded && canAdd && (
         <p className='text-muted-foreground text-center text-xs'>
-          Already in your Wallet. You can remove it there anytime.
+          {wallet === 'GOOGLE'
+            ? 'You’ve added this before. If it isn’t in Google Wallet, add it again.'
+            : 'Already in your Wallet. You can remove it there anytime.'}
         </p>
       )}
       {renderPrimary()}

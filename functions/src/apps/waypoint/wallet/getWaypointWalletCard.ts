@@ -27,11 +27,17 @@ import type {
 import { getMemberUids } from '../tripPushes.js';
 import { buildTripCard } from './buildTripCard.js';
 import { readTripCardInput } from './readTripCardInput.js';
-import { GOOGLE_CLASS_SUFFIX, hashCard } from './walletCardRecord.js';
+import {
+  addedCardState,
+  GOOGLE_CLASS_SUFFIX,
+  hashCard,
+} from './walletCardRecord.js';
 
 if (getApps().length === 0) {
   initializeApp();
 }
+
+const hasText = (value: unknown) => typeof value === 'string' && value !== '';
 
 const parseRequest = (data: unknown): WalletCardRequest => {
   const payload = (data ?? {}) as Record<string, unknown>;
@@ -60,6 +66,7 @@ const parseRequest = (data: unknown): WalletCardRequest => {
 export const getWaypointWalletCard = onCall(
   {
     region: 'us-central1',
+    timeoutSeconds: 60,
     cors: [
       'https://apps.moondreams.dev',
       /^https:\/\/moondreams-dev-apps.*\.web\.app$/,
@@ -99,7 +106,10 @@ export const getWaypointWalletCard = onCall(
 
     const cardRef = db.doc(`${WALLET_CARDS_PATH}/${tripId}_${uid}`);
     // The parts of a record every wallet's add writes the same way.
-    const baseRecord = (previous: DocumentData | undefined) => {
+    const baseRecord = (
+      previous: DocumentData | undefined,
+      hasOtherWallet: boolean,
+    ) => {
       const lastMessage =
         previous?.lastMessage ?? previous?.apple?.lastMessage ?? null;
       return {
@@ -107,12 +117,18 @@ export const getWaypointWalletCard = onCall(
         tripId,
         uid,
         samsung: previous?.samsung ?? null,
-        lastMessage,
-        cardHash: hashCard({ card, watched, isVoided: false, lastMessage }),
-        watched,
+        ...addedCardState({
+          previous,
+          fresh: {
+            cardHash: hashCard({ card, watched, isVoided: false, lastMessage }),
+            watched,
+            lastMessage,
+            nextChangeAt: card.nextChangeAt,
+          },
+          hasOtherWallet,
+          now,
+        }),
         expiresAt: card.expiresAt,
-        nextChangeAt: card.nextChangeAt,
-        dirtySince: previous?.dirtySince ?? null,
         lastEditAt: previous?.lastEditAt ?? null,
         messageDay: previous?.messageDay ?? null,
         messagesSent: previous?.messagesSent ?? 0,
@@ -130,46 +146,53 @@ export const getWaypointWalletCard = onCall(
       if (intent === 'PREVIEW') {
         return { card, status: 'READY', downloadUrl: null };
       }
-      const objectId = await db.runTransaction(async (transaction) => {
-        const previous = (await transaction.get(cardRef)).data();
-        const id =
-          previous?.google?.objectId ?? `${config.issuerId}.${generateUuid()}`;
-        transaction.set(cardRef, {
-          ...baseRecord(previous),
-          apple: previous?.apple ?? null,
-          google: { objectId: id },
-          download: previous?.download ?? null,
-        });
-        return id as string;
-      });
       const classId = `${config.issuerId}.${GOOGLE_CLASS_SUFFIX}`;
       const google = createGoogleWalletClient(config);
-      try {
-        await google.ensureClass(classId);
-        await google.upsertObject(
-          toGenericObject(card, { objectId, classId, isVoided: false }),
-        );
-        const signedJwt = await google.signSaveJwt(
-          buildSaveJwtClaims({
-            serviceAccountEmail: config.serviceAccountEmail,
+      const known = (await cardRef.get()).data();
+      const objectId: string =
+        known?.google?.objectId ?? `${config.issuerId}.${generateUuid()}`;
+      const makeSaveLink = async () => {
+        try {
+          await google.ensureClass(classId);
+          await google.upsertObject(
+            toGenericObject(card, { objectId, classId, isVoided: false }),
+          );
+          return await google.signSaveJwt(
+            buildSaveJwtClaims({
+              serviceAccountEmail: config.serviceAccountEmail,
+              objectId,
+              classId,
+              now,
+            }),
+          );
+        } catch (error) {
+          logger.error('waypoint.wallet.googleFailed', {
+            status: error instanceof GoogleWalletError ? error.status : null,
+          });
+          throw new HttpsError(
+            'unavailable',
+            "We couldn't reach Google Wallet just now. Try again in a moment.",
+          );
+        }
+      };
+      const signedJwt = await makeSaveLink();
+      await db.runTransaction(async (transaction) => {
+        const previous = (await transaction.get(cardRef)).data();
+        transaction.set(cardRef, {
+          ...baseRecord(previous, hasText(previous?.apple?.serial)),
+          apple: previous?.apple ?? null,
+          google: {
             objectId,
-            classId,
-            now,
-          }),
-        );
-        // Google reports nothing about a save, so the tap is the closest moment.
-        await markCardAdded(db, uid, tripId, now);
-        logger.info('waypoint.wallet.cardAdded', { wallet });
-        return { card, status: 'READY', downloadUrl: getSaveUrl(signedJwt) };
-      } catch (error) {
-        logger.error('waypoint.wallet.googleFailed', {
-          status: error instanceof GoogleWalletError ? error.status : null,
+            pendingSince: previous?.google?.pendingSince ?? null,
+            pendingMessage: previous?.google?.pendingMessage ?? null,
+          },
+          download: previous?.download ?? null,
         });
-        throw new HttpsError(
-          'unavailable',
-          "We couldn't reach Google Wallet just now. Try again in a moment.",
-        );
-      }
+      });
+      // Google reports nothing about a save, so the tap is the closest moment.
+      await markCardAdded(db, uid, tripId, now);
+      logger.info('waypoint.wallet.cardAdded', { wallet });
+      return { card, status: 'READY', downloadUrl: getSaveUrl(signedJwt) };
     }
     if ((await readAppleSigning()) === null) {
       return { card, status: 'NOT_SET_UP', downloadUrl: null };
@@ -182,7 +205,7 @@ export const getWaypointWalletCard = onCall(
     await db.runTransaction(async (transaction) => {
       const previous = (await transaction.get(cardRef)).data();
       transaction.set(cardRef, {
-        ...baseRecord(previous),
+        ...baseRecord(previous, hasText(previous?.google?.objectId)),
         apple: {
           serial: previous?.apple?.serial ?? generateUuid(),
           updatedAt: now,

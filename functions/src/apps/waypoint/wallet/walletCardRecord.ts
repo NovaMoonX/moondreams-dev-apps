@@ -15,6 +15,8 @@ import { getTripLink } from '../tripPushes.js';
 const DAY_MS = 86_400_000;
 const APP_ORIGIN = 'https://apps.moondreams.dev';
 export const VOIDED_TRAILING_DAYS = 7;
+/** Edits this far apart or closer are sent as one update. */
+export const SETTLE_MS = 2 * 60_000;
 /** The Google Wallet class every Waypoint card's object belongs to, after the issuer id. */
 export const GOOGLE_CLASS_SUFFIX = 'waypoint_trip';
 
@@ -27,7 +29,12 @@ export interface StoredCard {
   serial: string | null;
   updatedAt: number;
   lastMessage: string | null;
-  google: { objectId: string } | null;
+  /** `pendingSince` and `pendingMessage` are what Google Wallet has yet to be told. */
+  google: {
+    objectId: string;
+    pendingSince: number | null;
+    pendingMessage: { id: string; text: string } | null;
+  } | null;
   cardHash: string | null;
   nextChangeAt: number | null;
   expiresAt: number | null;
@@ -66,6 +73,12 @@ const readWatched = (value: unknown): WatchedEvent[] =>
       )
     : [];
 
+const readPendingMessage = (value: DocumentData | null | undefined) => {
+  const id = readString(value?.id);
+  const text = readString(value?.text);
+  return id === null || text === null ? null : { id, text };
+};
+
 /** A card record, or `null` for one with neither an Apple pass nor a Google object. */
 export function readStoredCard(
   cardId: string,
@@ -90,7 +103,14 @@ export function readStoredCard(
     updatedAt: readNumber(data.apple?.updatedAt) ?? 0,
     lastMessage:
       readString(data.lastMessage) ?? readString(data.apple?.lastMessage),
-    google: objectId === null ? null : { objectId },
+    google:
+      objectId === null
+        ? null
+        : {
+            objectId,
+            pendingSince: readNumber(data.google?.pendingSince),
+            pendingMessage: readPendingMessage(data.google?.pendingMessage),
+          },
     cardHash: readString(data.cardHash),
     nextChangeAt: readNumber(data.nextChangeAt),
     expiresAt: readNumber(data.expiresAt),
@@ -169,3 +189,32 @@ export const hashCard = (parts: {
       }),
     )
     .digest('hex');
+
+/** What an add writes for the card's hash, snapshot and message: another wallet's pass still has to see the previous ones, so then the card is only marked for the next run. */
+export function addedCardState(options: {
+  previous: DocumentData | undefined;
+  fresh: {
+    cardHash: string;
+    watched: WatchedEvent[];
+    lastMessage: string | null;
+    nextChangeAt: number | null;
+  };
+  hasOtherWallet: boolean;
+  now: number;
+}) {
+  const { previous, fresh, hasOtherWallet, now } = options;
+  if (!hasOtherWallet) {
+    return { ...fresh, dirtySince: previous?.dirtySince ?? null };
+  }
+  const previousHash = readString(previous?.cardHash);
+  return {
+    cardHash: previousHash ?? fresh.cardHash,
+    watched: previous?.watched ?? fresh.watched,
+    lastMessage: previous?.lastMessage ?? previous?.apple?.lastMessage ?? null,
+    nextChangeAt: previous?.nextChangeAt ?? fresh.nextChangeAt,
+    dirtySince:
+      fresh.cardHash !== previous?.cardHash
+        ? (previous?.dirtySince ?? now - SETTLE_MS)
+        : (previous?.dirtySince ?? null),
+  };
+}
