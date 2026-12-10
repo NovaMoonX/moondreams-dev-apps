@@ -7,7 +7,7 @@ import { useActionModal } from '@moondreamsdev/dreamer-ui/hooks';
 import ActionRow from '@/components/ActionRow';
 import AppLogo from '@/components/AppLogo';
 import DebugDetails from '@/components/DebugDetails';
-import InlineNotice from '@/components/InlineNotice';
+import HelpTip from '@/components/HelpTip';
 import ModalFooterActions from '@/components/ModalFooterActions';
 import SegmentedControl from '@/components/SegmentedControl';
 import SensitiveValue from '@/components/SensitiveValue';
@@ -22,15 +22,21 @@ import { useSteadyBusy } from '@/hooks/useSteadyBusy';
 import { useWaitUntilShown } from '@/hooks/useWaitUntilShown';
 import { useAppSelector } from '@/store';
 import { getErrorMessage } from '@/utils/errorUtils';
-import { formatDateOrdinalUTC } from '@/utils/formatUtils';
 import { formatCents } from '@/utils/moneyUtils';
 import { CARD_DUE_WARN_DAYS, WALLET_CARD_WORDS } from '@apps/runway/constants';
 import { MaskedText } from '@apps/runway/components/MaskedText';
 import { todayAsUtcDate } from '@apps/runway/engine/dates';
+import { getFreeToSpendFigure } from '@apps/runway/engine/balances';
 import { getDueCards } from '@apps/runway/engine/cards';
 import { isTrackingLevel } from '@apps/runway/engine/level';
 import { getListedCards } from '@apps/runway/engine/moveTick';
 import { getWalletCardName } from '@apps/runway/engine/needsYou';
+import { effectiveStance, pick } from '@apps/runway/engine/stance';
+import {
+  countNewPurchases,
+  describeWalletCard,
+  type WalletCardNeed,
+} from '@apps/runway/engine/walletCardText';
 import {
   describeNeedWhen,
   getWalletAccountLines,
@@ -48,23 +54,20 @@ import {
   selectBankDueByCard,
   selectCardsWithBankDue,
 } from '@apps/runway/store/selectors/cardStatementSelectors';
-import {
-  selectBalances,
-  selectFreeToSpend,
-} from '@apps/runway/store/selectors/billCoverSelectors';
+import { selectBalances } from '@apps/runway/store/selectors/billCoverSelectors';
+import { selectBankBacking } from '@apps/runway/store/selectors/balanceSelectors';
+import { selectAllPurchases } from '@apps/runway/store/selectors/emailSelectors';
 import { selectLevel } from '@apps/runway/store/selectors/levelSelectors';
 import {
   selectAccounts,
   selectAllCards,
+  selectComingDays,
   selectEnvelopes,
   selectIsLedgerReady,
+  selectStance,
 } from '@apps/runway/store/selectors/runwaySelectors';
 
 const CARD_WAIT_MS = 10_000;
-const MAX_FRONT_ROWS = 4;
-const MAX_NEEDS = 3;
-const MAX_OTHER_ENVELOPES = 8;
-const MAX_PAY_LINKS = 5;
 
 const asLines = (lines: readonly ReactNode[]) =>
   lines.map((line, index) => (
@@ -73,14 +76,6 @@ const asLines = (lines: readonly ReactNode[]) =>
     </span>
   ));
 
-// The card drops whole-dollar cents, as Google shows it.
-const short = (cents: number) => formatCents(cents).replace(/\.00(?=\D*$)/, '');
-
-const withMore = (lines: readonly string[], max: number) =>
-  lines.length > max
-    ? [...lines.slice(0, max), WALLET_CARD_WORDS.andMore(lines.length - max)]
-    : [...lines];
-
 interface WalletCardScreenProps {
   onClose: () => void;
 }
@@ -88,7 +83,8 @@ interface WalletCardScreenProps {
 /** What the Google Wallet card shows and its switch: adding it opens Google's save page, turning it off blanks it. */
 function WalletCardScreen({ onClose }: WalletCardScreenProps) {
   const { confirm } = useActionModal();
-  const today = todayAsUtcDate(useNow(60_000));
+  const now = useNow(60_000);
+  const today = todayAsUtcDate(now);
   const { pins } = useHomePins(today);
   const envelopes = useAppSelector((state) => selectEnvelopes(state, today));
   const level = useAppSelector(selectLevel);
@@ -114,7 +110,6 @@ function WalletCardScreen({ onClose }: WalletCardScreenProps) {
   const isOn = walletCardAt !== null;
   const [side, setSide] = useState<'front' | 'back'>('front');
   const balances = useAppSelector(selectBalances);
-  const freeToSpendCents = useAppSelector(selectFreeToSpend);
   const isLedgerReady = useAppSelector(selectIsLedgerReady);
   const lookahead = useDeferredLookahead(today, isLedgerReady);
   const dueBills = useDueBillEntries(lookahead, today);
@@ -128,18 +123,20 @@ function WalletCardScreen({ onClose }: WalletCardScreenProps) {
   const cardStatements = useAppSelector((state) => state.runway.cardStatements);
   const links = useAppSelector((state) => state.runway.links);
   const accounts = useAppSelector(selectAccounts);
+  const isBacked = useAppSelector(selectBankBacking).isBacked;
+  const stance = useAppSelector(selectStance);
+  const comingDays = useAppSelector((state) => selectComingDays(state, today));
+  const purchases = useAppSelector(selectAllPurchases);
+  const spendSeenAt = useAppSelector(
+    (state) => state.runway.plan?.spendSeenAt ?? null,
+  );
   const getEmoji = useLiveEmojiResolver();
 
-  const envelopeFigure = (cents: number) =>
-    isTracking && cents < 0
-      ? WALLET_CARD_WORDS.over(short(-cents))
-      : short(cents);
   const toEntry = ({ item, version }: (typeof envelopes)[number]) => ({
     id: item.id,
     name: version.payload.name,
-    label:
-      `${getEmoji(version.payload.emoji, version.payload.groupId) ?? ''} ${version.payload.name}`.trim(),
-    figure: envelopeFigure(balances.assignedByItem[item.id] ?? 0),
+    emoji: getEmoji(version.payload.emoji, version.payload.groupId) ?? null,
+    cents: balances.assignedByItem[item.id] ?? 0,
   });
   const pinned = pins.flatMap((id) => {
     const entry = envelopes.find(({ item }) => item.id === id);
@@ -162,76 +159,65 @@ function WalletCardScreen({ onClose }: WalletCardScreenProps) {
         )
       : [];
   const needs = [
-    ...dueBills.map((due) => ({
+    ...dueBills.map((due): WalletCardNeed => ({
+      kind: 'bill',
+      id: due.billId,
       name: due.name,
-      dueOn: due.dueOn,
-      isOverdue: due.isOverdue,
+      when: describeNeedWhen(due.dueOn, today, due.isOverdue),
     })),
-    ...dueCards.map((due) => ({
+    ...dueCards.map((due): WalletCardNeed => ({
+      kind: 'card',
+      id: due.card.id,
       name: getWalletCardName(
         due.card,
         allCards.filter((card) => card.archivedAt === null),
       ),
-      dueOn: due.dueOn,
-      isOverdue: due.isPastDue,
+      when: describeNeedWhen(due.dueOn, today, due.isPastDue),
     })),
-  ].sort((a, b) => a.dueOn - b.dueOn);
-  const needLine = (need: (typeof needs)[number]) =>
-    `${need.name} ${describeNeedWhen(need.dueOn, today, need.isOverdue)}`;
-  const needsText = withMore(needs.map(needLine), MAX_NEEDS).join(' · ');
-
-  const cardLines = isTracking
-    ? getWalletCardLines({
-        cards: allCards,
-        reserveByCard: balances.reserveByCard,
-        runway: { cardStatements, links },
-        today,
-      })
-    : [];
-  const accountLines = getWalletAccountLines(accounts);
-  const backSections = [
-    {
-      header: WALLET_CARD_WORDS.otherEnvelopes,
-      lines: withMore(
-        others.map(({ name, figure }) => `${name} · ${figure}`),
-        MAX_OTHER_ENVELOPES,
-      ),
-    },
-    {
-      header: WALLET_CARD_WORDS.cards,
-      lines: cardLines.map((card) =>
-        WALLET_CARD_WORDS.cardLine(
-          card.name,
-          short(card.owedCents),
-          card.dueOn === null ? null : formatDateOrdinalUTC(card.dueOn),
-        ),
-      ),
-    },
-    {
-      header: WALLET_CARD_WORDS.accounts,
-      lines: accountLines.map(
-        (account) => `${account.name} · ${short(account.cents)}`,
-      ),
-    },
-    {
-      header: WALLET_CARD_WORDS.allMoney,
-      lines: [formatCents(balances.moneyOnHandCents)],
-    },
-  ]
-    .filter(({ lines }) => lines.length > 0)
-    .map(({ header, lines }) => ({
-      header,
-      body: asLines(lines.map((line) => <MaskedText>{line}</MaskedText>)),
-    }));
-  const backLinks = [
-    ...needs
-      .slice(0, MAX_PAY_LINKS)
-      .map(({ name }) => WALLET_CARD_WORDS.payLink(name)),
-    ...(isTracking ? [WALLET_CARD_WORDS.recentPurchases] : []),
-    WALLET_CARD_WORDS.freeToSpend,
-    ...pinned.map(({ name }) => name),
-    WALLET_CARD_WORDS.openRunway,
   ];
+  const [next] = comingDays.filter(({ on }) => on >= today);
+
+  const card = describeWalletCard({
+    currency: 'USD',
+    zone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+    now,
+    isTracking,
+    freeToSpend: getFreeToSpendFigure(balances),
+    moneyOnHandCents: balances.moneyOnHandCents,
+    isBacked,
+    pinned,
+    others,
+    newPurchases: countNewPurchases(purchases, spendSeenAt),
+    needs,
+    cards: isTracking
+      ? getWalletCardLines({
+          cards: allCards,
+          reserveByCard: balances.reserveByCard,
+          runway: { cardStatements, links },
+          today,
+        })
+      : [],
+    accounts: getWalletAccountLines(accounts),
+    nextIncome: next
+      ? {
+          on: next.on,
+          lowCents: next.amount.lowCents,
+          highCents: next.amount.highCents,
+          pickedCents: pick(
+            effectiveStance(stance, next.stanceOverride),
+            next.amount,
+            'income',
+          ),
+        }
+      : null,
+    formatAmount: formatCents,
+  });
+  const backSections = card.sections.map(({ header, body }) => ({
+    header,
+    body: asLines(
+      body.split('\n').map((line) => <MaskedText>{line}</MaskedText>),
+    ),
+  }));
 
   const fail = (error: unknown, fallback: string) =>
     setFailure({
@@ -291,8 +277,16 @@ function WalletCardScreen({ onClose }: WalletCardScreenProps) {
               isCompact
               label={WALLET_CARD_WORDS.switchLabel}
               options={[
-                { value: 'front', label: WALLET_CARD_WORDS.front },
-                { value: 'back', label: WALLET_CARD_WORDS.back },
+                {
+                  value: 'front',
+                  label: WALLET_CARD_WORDS.front,
+                  ariaLabel: WALLET_CARD_WORDS.frontLabel,
+                },
+                {
+                  value: 'back',
+                  label: WALLET_CARD_WORDS.back,
+                  ariaLabel: WALLET_CARD_WORDS.backLabel,
+                },
               ]}
               value={side}
               onChange={setSide}
@@ -302,40 +296,33 @@ function WalletCardScreen({ onClose }: WalletCardScreenProps) {
             <WalletPassFront
               color={WALLET_CARD_WORDS.color}
               logo={<AppLogo appId='runway' className='size-8' />}
-              title={WALLET_CARD_WORDS.title}
-              subheader={WALLET_CARD_WORDS.freeToSpend}
-              header={
-                <SensitiveValue>
-                  {freeToSpendCents < 0
-                    ? WALLET_CARD_WORDS.overBy(formatCents(-freeToSpendCents))
-                    : formatCents(freeToSpendCents)}
-                </SensitiveValue>
-              }
-              rows={pinned
-                .slice(0, MAX_FRONT_ROWS)
-                .map(({ label, figure }) => ({
-                  label,
-                  value: <SensitiveValue>{figure}</SensitiveValue>,
-                }))}
+              title={card.title}
+              subheader={card.subheader}
+              header={<SensitiveValue>{card.header}</SensitiveValue>}
+              rows={card.rows.map(({ label, value }) => ({
+                label,
+                value: <SensitiveValue>{value}</SensitiveValue>,
+              }))}
               detail={
-                needs.length > 0
-                  ? { label: WALLET_CARD_WORDS.needsYou, value: needsText }
+                card.detail
+                  ? { label: card.detail.label, value: card.detail.value }
                   : null
               }
-              footer={WALLET_CARD_WORDS.frontFooter}
+              footer={card.footer}
             />
           ) : (
-            <WalletPassBack sections={backSections} links={backLinks} />
-          )}
-          {side === 'front' && (
-            <p className='text-muted-foreground text-center text-sm'>
-              {pinned.length === 0
-                ? WALLET_CARD_WORDS.noPins
-                : WALLET_CARD_WORDS.changeFront}
-            </p>
+            <WalletPassBack
+              sections={backSections}
+              links={card.links.map(({ label }) => label)}
+            />
           )}
         </div>
-        <InlineNotice tone='info'>{WALLET_CARD_WORDS.privacy}</InlineNotice>
+        <HelpTip
+          title={WALLET_CARD_WORDS.privacyTitle}
+          infoLabel={WALLET_CARD_WORDS.privacyLabel}
+        >
+          {WALLET_CARD_WORDS.privacy}
+        </HelpTip>
         {failure && (
           <div className='space-y-2'>
             <p className='text-destructive text-sm text-pretty' role='alert'>
