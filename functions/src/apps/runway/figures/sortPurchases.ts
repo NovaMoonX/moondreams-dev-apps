@@ -216,13 +216,7 @@ async function placeOne(
       ]);
     if (!purchaseSnapshot.exists || !planSnapshot.exists) return null;
     const doc = purchaseSnapshot.data() as PurchaseDoc;
-    if (
-      doc.updatedAt !== purchase.updatedAt ||
-      !doc.needsHome ||
-      doc.status === 'pending'
-    ) {
-      return null;
-    }
+    if (doc.updatedAt !== purchase.updatedAt || !doc.needsHome) return null;
     const stored = await openPurchase({ ...doc, id: purchase.id }, read);
     const plan = planSnapshot.data() as Partial<PlanDoc>;
     if (
@@ -296,8 +290,8 @@ async function placeOne(
 }
 
 /**
- * Places the waiting posted charges the person's rules fit, one transaction each, each recorded in Done for you with the entry the phone would write.
- * Bills that pay themselves, deposits, account pairs and merges run as passes before it, a charge the bank has not posted yet waits. A charge in a closed month is placed too, and marks that month's closing to be rebuilt.
+ * Places the waiting charges, pending ones too, the person's rules fit, one transaction each, each recorded in Done for you with the entry the phone would write.
+ * Bills that pay themselves, deposits, account pairs and merges run as passes before it. A charge in a closed month is placed too, and marks that month's closing to be rebuilt.
  */
 export async function sortPurchases(
   context: SortContext,
@@ -306,14 +300,11 @@ export async function sortPurchases(
   const { input, figures } = context;
   const isWorthReading =
     isTrackingLevel(figures.level) &&
-    input.needsHome.some(
-      (purchase) =>
-        purchase.status !== 'pending' && purchase.assignedBy === null,
-    );
+    input.needsHome.some((purchase) => purchase.assignedBy === null);
   if (!isWorthReading) return [];
   const found = planRulePlacements(
     toPlacementInput(context, await context.readLists(), shared.today),
-    { postedOnly: true },
+    { postedOnly: false },
   ).slice(0, MAX_PLACEMENTS);
   if (found.length === 0) return [];
 
