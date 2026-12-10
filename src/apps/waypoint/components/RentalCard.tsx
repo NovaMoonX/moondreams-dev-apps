@@ -3,6 +3,7 @@ import { useState, type KeyboardEvent } from 'react';
 import { Badge, Button } from '@moondreamsdev/dreamer-ui/components';
 import { join } from '@moondreamsdev/dreamer-ui/utils';
 
+import CarPhoto from '@apps/waypoint/components/CarPhoto';
 import LocationLink from '@apps/waypoint/components/LocationLink';
 import NoExpenseBadge from '@apps/waypoint/components/NoExpenseBadge';
 import { getRentalSubject } from '@apps/waypoint/utils/relatedSubjects';
@@ -15,6 +16,7 @@ import { useMediaQuery } from '@/hooks/useMediaQuery';
 import { getDisplayImage } from '@/utils/enrichmentUtils';
 import { RENTAL_TYPE_LABELS } from '@apps/waypoint/constants';
 import type { Rental, TripSpace } from '@apps/waypoint/types';
+import { CAR_SIZE_LABELS, FUEL_POLICY_LABELS, formatMileage } from '@apps/waypoint/utils/rentalCar';
 import {
   formatRentalTimeRange,
   getRentalTimezoneLabel,
@@ -74,6 +76,7 @@ export function RentalDetailLines({
   onSaveNotes,
 }: RentalDetailLinesProps) {
   const timezoneLabel = getRentalTimezoneLabel(trip, rental, zoneStyle);
+  const mileage = formatMileage(rental);
 
   return (
     <>
@@ -84,7 +87,14 @@ export function RentalDetailLines({
         </Badge>
         {!showTitle && <NoExpenseBadge getSubject={() => getRentalSubject(rental)} isStatic />}
       </div>
-      {rental.vehicle && <p className='text-sm'>{rental.vehicle}</p>}
+      {rental.carSize ? (
+        <div className='flex items-center gap-3'>
+          <CarPhoto size={rental.carSize} scale='sm' />
+          <p className='text-sm'>{rental.vehicle ?? CAR_SIZE_LABELS[rental.carSize]}</p>
+        </div>
+      ) : (
+        rental.vehicle && <p className='text-sm'>{rental.vehicle}</p>
+      )}
       <div className='flex flex-col items-start gap-1'>
         <LocationLink
           {...getPickupLocation(rental)}
@@ -101,6 +111,11 @@ export function RentalDetailLines({
         <div onClick={(clickEvent) => clickEvent.stopPropagation()}>
           <ExternalLinkText href={rental.linkUrl} />
         </div>
+      )}
+      {showExtras && (mileage || rental.fuelPolicy) && (
+        <p className='text-sm'>
+          {[mileage, rental.fuelPolicy ? FUEL_POLICY_LABELS[rental.fuelPolicy] : null].filter(Boolean).join(' · ')}
+        </p>
       )}
       {showExtras && rental.confirmationCode && (
         <p className='text-sm'>

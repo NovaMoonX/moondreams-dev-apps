@@ -1492,9 +1492,24 @@ service cloud.firestore {
     }
 
     match /apps/waypoint/trips/{tripId}/rentals/{rentalId} {
+      // Older rentals have none of these fields, so each reads as null when absent.
+      function hasCarShape() {
+        let car = request.resource.data;
+        let size = car.get('carSize', null);
+        let allowance = car.get('mileageAllowance', null);
+        let limit = car.get('mileageLimit', null);
+        let unit = car.get('mileageUnit', null);
+        let fuel = car.get('fuelPolicy', null);
+        return (size == null || size in ['COMPACT', 'MIDSIZE', 'MINIVAN', 'SUV', 'PICKUP', 'VAN'])
+          && (allowance == null || allowance in ['UNLIMITED', 'PER_DAY', 'TOTAL'])
+          && (limit == null || (limit is int && limit > 0 && limit <= 100000))
+          && (unit == null || unit in ['MI', 'KM'])
+          && (fuel == null || fuel in ['FULL_TO_FULL', 'SAME_LEVEL', 'PREPAID']);
+      }
+
       allow read: if isTripMemberOf(tripId);
-      allow create: if canAddToTrip(tripId) && isCreatedByMe() && hasSafeLinkUrl();
-      allow update: if canEditTripPlan(tripId) && isTripIdKept() && isCreatedByKept() && hasSafeLinkUrl();
+      allow create: if canAddToTrip(tripId) && isCreatedByMe() && hasSafeLinkUrl() && hasCarShape();
+      allow update: if canEditTripPlan(tripId) && isTripIdKept() && isCreatedByKept() && hasSafeLinkUrl() && hasCarShape();
       allow delete: if canEditTripPlan(tripId);
     }
 
