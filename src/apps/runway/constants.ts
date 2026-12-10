@@ -9,6 +9,7 @@ import {
   DONE_FOR_YOU_ENGINE_WORDS,
   RULE_ENGINE_WORDS,
   SPILL_ENGINE_WORDS,
+  STORE_ORDER_ENGINE_WORDS,
   DEFAULT_CURRENCY_CODE,
   AUTO_PAY_DAYS,
   BILL_DRAFT_CADENCES,
@@ -6278,35 +6279,26 @@ export const DONE_FOR_YOU_WORDS = {
 
 /** What the app says when it applies a store's refund or cancellation to an order on its own. */
 export const STORE_ORDER_WORDS = {
-  refundApplied: (store: string, amount: string, place: string) =>
-    `${store} refund of ${amount} went back to ${place}`,
-  refundTied: (store: string, amount: string) =>
-    `${store} refund of ${amount} tied to its order`,
-  refundTiedWhy:
-    'Part of the order came from an envelope that is gone, so pick where the money goes.',
-  refundWhyNumber: (orderNumber: string) =>
-    `The store’s email named order ${orderNumber}.`,
-  refundWhyStore: (store: string) =>
-    `No order number came with it, and this is the only ${store} purchase from the last 60 days that fits.`,
-  cancelTakenOff: (store: string, amount: string) =>
-    `${amount} of a ${store} order was cancelled`,
-  cancelWhole: (store: string) => `${store} order cancelled`,
-  cancelWhy: 'The store cancelled it before the card was charged.',
-  cancelAfterCharge: (store: string, amount: string, place: string) =>
-    `${store} cancellation of ${amount} went back to ${place}`,
+  refundApplied: STORE_ORDER_ENGINE_WORDS.refundApplied,
+  refundTied: STORE_ORDER_ENGINE_WORDS.refundTied,
+  refundTiedWhy: STORE_ORDER_ENGINE_WORDS.refundTiedWhy,
+  refundWhyNumber: STORE_ORDER_ENGINE_WORDS.refundWhyNumber,
+  refundWhyStore: STORE_ORDER_ENGINE_WORDS.refundWhyStore,
+  cancelTakenOff: STORE_ORDER_ENGINE_WORDS.cancelTakenOff,
+  cancelWhole: STORE_ORDER_ENGINE_WORDS.cancelWhole,
+  cancelWhy: STORE_ORDER_ENGINE_WORDS.cancelWhy,
+  cancelAfterCharge: STORE_ORDER_ENGINE_WORDS.cancelAfterCharge,
   undoRefund: 'Undo and send it to Needs a home',
   undoCancel: 'Undo and count the order again',
-  refundSummary: (store: string, place: string) =>
-    `A refund from ${store} went back to ${place}.`,
+  refundSummary: STORE_ORDER_ENGINE_WORDS.refundSummary,
   refundUndoneSummary: (store: string) =>
     `A refund from ${store} went back to Needs a home.`,
-  cancelSummary: (store: string) =>
-    `${store} cancelled part of an order, so it was taken off the order.`,
+  cancelSummary: STORE_ORDER_ENGINE_WORDS.cancelSummary,
   cancelUndoneSummary: (store: string) =>
     `The ${store} order counts in full again, and its cancellation counts nowhere.`,
-  freeToSpend: 'Free to Spend',
-  severalEnvelopes: 'where the order counted',
-  store: 'The store',
+  freeToSpend: STORE_ORDER_ENGINE_WORDS.freeToSpend,
+  severalEnvelopes: STORE_ORDER_ENGINE_WORDS.severalEnvelopes,
+  store: STORE_ORDER_ENGINE_WORDS.store,
   order: 'Order',
   orderNumber: (orderNumber: string) => `Order ${orderNumber}`,
   history: 'Order history',
