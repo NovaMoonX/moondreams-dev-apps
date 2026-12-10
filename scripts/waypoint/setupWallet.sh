@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Sets up Apple Wallet for Waypoint's trip card: walks the developer.apple.com clicks no command can do, makes the key and request on this machine, checks the certificate fits it, and saves everything as the Functions secret WAYPOINT_APPLE_PASS_SIGNING.
-# Needs the Apple Developer Program ($99 a year). The Apple menu names below were not confirmed against Apple's own pages (they could not be opened where this was written): if one differs, follow Apple's wording and carry on.
+# Needs the Apple Developer Program ($99 a year). The Apple clicks follow Apple's "Create Wallet identifiers and certificates" help page:
+# https://developer.apple.com/help/account/capabilities/create-wallet-identifiers-and-certificates
 # It skips what is already done: a saved secret ends the run, and the console steps you confirmed are remembered. Safe to re-run.
 #   npm run waypoint:wallet-setup                 picks up where the last run stopped
 #   npm run waypoint:wallet-setup -- --from 2     redoes step 2 onwards
@@ -15,6 +16,7 @@ SECRET=WAYPOINT_APPLE_PASS_SIGNING
 DEFAULT_PASS_TYPE=pass.dev.moondreams.waypoint
 WWDR_URL=https://www.apple.com/certificateauthority/AppleWWDRCAG4.cer
 IDENTIFIERS_PAGE=https://developer.apple.com/account/resources/identifiers/list
+CERTIFICATES_PAGE=https://developer.apple.com/account/resources/certificates/list
 LAST_STEP=4
 # Holds only the last confirmed step, never a value.
 SETUP_STATE_DIR="${XDG_STATE_HOME:-$HOME/.local/state}/moondreams/waypoint-wallet"
@@ -88,10 +90,10 @@ if (( START <= 2 )); then
     :
   else
     echo
-    echo "   a. Open $IDENTIFIERS_PAGE and sign in."
-    echo "   b. Click the blue + next to \"Identifiers\"."
-    echo "   c. Choose \"Pass Type IDs\" and click Continue."
-    echo "   d. Fill in the two boxes, then click Continue and Register:"
+    echo "   a. Open $IDENTIFIERS_PAGE and sign in (Identifiers is picked in the sidebar)."
+    echo "   b. Click the add button (+) at the top left."
+    echo "   c. Select \"Pass Type IDs\" and click Continue."
+    echo "   d. Enter the description and identifier, click Continue, then Register:"
     copy_each "Description" "Waypoint trip card" "Identifier" "$DEFAULT_PASS_TYPE"
   fi
   remember_step 2
@@ -112,16 +114,17 @@ TEAM_ID=${TEAM_ID//[[:space:]]/}
 WORK=$(mktemp -d)
 chmod 700 "$WORK"
 openssl req -new -newkey rsa:2048 -nodes -keyout "$WORK/key.pem" -out "$WORK/request.csr" -subj "/CN=Waypoint pass/O=Moondreams" >/dev/null 2>&1
-CSR_COPY="${HOME}/Downloads/waypoint-pass-request.csr"
-[[ -d "${HOME}/Downloads" ]] || CSR_COPY="$PWD/waypoint-pass-request.csr"
+CSR_COPY="${HOME}/Downloads/waypoint-pass-request.certSigningRequest"
+[[ -d "${HOME}/Downloads" ]] || CSR_COPY="$PWD/waypoint-pass-request.certSigningRequest"
 cp "$WORK/request.csr" "$CSR_COPY"
 echo "✓ Made a signing key (it stays on this machine, in a folder this script deletes) and a request file:"
 echo "     $CSR_COPY"
 echo
-echo "   a. Open $IDENTIFIERS_PAGE and click your Pass Type ID (\"$PASS_TYPE\")."
-echo "   b. Under \"Production Certificates\" click \"Create Certificate\" (Apple's own wording may differ slightly)."
-echo "   c. Click \"Choose File\", pick the request file above, and click Continue."
-echo "   d. Click \"Download\" to get the .cer file."
+echo "   a. Open $CERTIFICATES_PAGE and click the add button (+) at the top left."
+echo "   b. Under Services, select \"Pass Type ID Certificate\" and click Continue."
+echo "   c. Pick your Pass Type ID (\"$PASS_TYPE\") and click Continue."
+echo "   d. Click \"Choose File\", pick the request file above, and click Continue."
+echo "   e. Click \"Download\" to get the .cer file."
 echo
 printf '   Drag the downloaded .cer file here and press Enter: '
 read -r CER || true
