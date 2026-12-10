@@ -3,12 +3,15 @@ import { createSelector } from '@reduxjs/toolkit';
 import type { RootState } from '@/store';
 import { keepOpenAccountId } from '@apps/runway/engine/accounts';
 import {
-  getDayAccountMoves,
   getDayMoveContext,
   getNextIncomeOn,
   type DayMovesInput,
 } from '@apps/runway/engine/moveTick';
-import { getMoveWindow, type AccountMove } from '@apps/runway/engine/moves';
+import {
+  getAccountMoves,
+  getMoveWindow,
+  type AccountMove,
+} from '@apps/runway/engine/moves';
 import {
   getPayTransfers,
   NO_TRANSFERS,
@@ -103,9 +106,19 @@ const selectMoveContext = createSelector(
 
 /** The money to move into each pull account after one confirmed income day, soonest needed first; empty when the day is not confirmed. */
 export const selectAccountMoves = createSelector(
-  [selectDayMovesInput, selectDayKey],
-  (input, dayKey): AccountMove[] =>
-    input.accounts.length === 0 ? NO_MOVES : getDayAccountMoves(input, dayKey),
+  [selectAccounts, selectMoveContext],
+  (accounts, context): AccountMove[] =>
+    context === null || accounts.length === 0
+      ? NO_MOVES
+      : getAccountMoves({
+          accounts,
+          dayOn: context.dayOn,
+          nextIncomeOn: context.nextIncomeOn,
+          payAccountId: context.payAccountId,
+          today: context.today,
+          bills: context.bills,
+          cards: context.cards,
+        }),
 );
 const selectSplitOfDay = (state: RootState, _today: number, dayKey: string) =>
   selectEffectiveSplit(state, dayKey);

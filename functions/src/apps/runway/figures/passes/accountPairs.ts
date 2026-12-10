@@ -14,7 +14,7 @@ import {
 import { findAccountPairs } from '../../engine/matching.js';
 import { AUTO_MATCH_DAYS } from '../../engine/mergeMatch.js';
 import {
-  getMoveTick,
+  getTransferTick,
   type DayMovesInput,
   type MoveTick,
 } from '../../engine/moveTick.js';
@@ -40,7 +40,9 @@ import type {
   PurchasePairKind,
   PurchaseSealed,
 } from '../../runwayTypes.js';
-import { readTickRef } from '../../engine/payTransfers.js';
+import { readTickRef, toTickRef } from '../../engine/payTransfers.js';
+import { getOpenRoutes } from '../../engine/routes.js';
+import { findCodesIn } from '../../engine/transferCodes.js';
 import { readPairExit, readTickExit } from './pairExit.js';
 import {
   createDone,
@@ -132,13 +134,32 @@ async function readMoveInput(ctx: PassContext): Promise<DayMovesInput> {
 function readTick(
   ctx: PassContext,
   moves: DayMovesInput,
+  out: OpenPurchase,
   into: OpenPurchase,
 ): MoveTick | null {
   const account = ctx.input.accounts.find(
     (entry) => entry.id === into.accountId,
   );
   if (!account?.isPullAccount) return null;
-  const tick = getMoveTick(moves, ctx.input.days, account.id, into.date);
+  const tick = getTransferTick(
+    moves,
+    {
+      routes: getOpenRoutes(
+        ctx.transferPlan.routes,
+        new Set(moves.accounts.map((entry) => entry.id)),
+      ),
+      savedMainAccountId: ctx.transferPlan.savedMainAccountId,
+    },
+    ctx.input.days,
+    {
+      codes: [out, into].flatMap((side) =>
+        findCodesIn(`${side.merchant ?? ''} ${side.bankName ?? ''}`),
+      ),
+      toAccountId: account.id,
+      fromAccountId: out.accountId,
+      on: into.date,
+    },
+  );
   const ticked =
     into.tickedDayKey === null
       ? null
@@ -179,7 +200,7 @@ async function pairOne(
     ctx.figures.balances.reserveByCard,
   );
   const tick =
-    kind === 'transfer' ? readTick(ctx, await getMoves(), into) : null;
+    kind === 'transfer' ? readTick(ctx, await getMoves(), out, into) : null;
   const names = {
     from: getPairSideName(
       out,
@@ -265,12 +286,20 @@ async function pairOne(
       pairedWithId: out.id,
       pairKind: kind,
       cardPaymentMoveId: paymentId,
-      tickedDayKey: tickDayKey,
+      tickedDayKey:
+        tickDayKey === null || tick === null
+          ? null
+          : toTickRef(tickDayKey, tick.lineId),
     } satisfies PurchaseSealed);
 
     leaveOut();
     leaveInto();
-    if (oldTick !== null && oldTick.dayKey !== tickDayKey) oldTick.write();
+    if (
+      oldTick !== null &&
+      !(oldTick.dayKey === tickDayKey && oldTick.lineId === tick?.lineId)
+    ) {
+      oldTick.write();
+    }
     if (tick !== null && tickDayKey !== null) {
       transaction.update(planDoc(ctx, `days/${tickDayKey}`), {
         doneLineIds: FieldValue.arrayUnion(tick.lineId),

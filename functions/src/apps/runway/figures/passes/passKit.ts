@@ -6,6 +6,7 @@ import { logger } from 'firebase-functions';
 import { getDirtyFrom } from '../../engine/closings.js';
 import type { FiguresInput, Figures } from '../../engine/figures.js';
 import type { ItemLook } from '../../engine/itemLooks.js';
+import type { TransferPlan } from '../../engine/moveTick.js';
 import { makeIsLinkHistory } from '../../engine/linkHistory.js';
 import {
   openMatchKeys,
@@ -63,6 +64,8 @@ export interface PassContext {
   now: number;
   today: DateOnly;
   input: FiguresInput;
+  /** The plan's saved transfer choices, which a pass ticking a payday's move reads as the payday list does. */
+  transferPlan: TransferPlan;
   figures: Figures;
   dirtyFrom: string | null;
   from: DateOnly;

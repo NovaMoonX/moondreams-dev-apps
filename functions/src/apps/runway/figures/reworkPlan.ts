@@ -362,6 +362,10 @@ export async function reworkPlan(
     now,
     today,
     input,
+    transferPlan: {
+      routes: plan.moneyRoutes ?? [],
+      savedMainAccountId: plan.mainAccountId,
+    },
     figures: firstFigures,
     dirtyFrom,
     from,

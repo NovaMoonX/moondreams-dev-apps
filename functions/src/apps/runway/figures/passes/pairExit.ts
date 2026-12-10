@@ -56,7 +56,7 @@ export async function readTickExit(
   transaction: Transaction,
   ctx: PassContext,
   purchase: Pick<OpenPurchase, 'tickedDayKey' | 'accountId'>,
-): Promise<{ dayKey: string; write: () => void } | null> {
+): Promise<{ dayKey: string; lineId: string; write: () => void } | null> {
   if (purchase.tickedDayKey === null || purchase.accountId === null) {
     return null;
   }
@@ -68,6 +68,7 @@ export async function readTickExit(
   const { lineId } = tick;
   return {
     dayKey: tick.dayKey,
+    lineId,
     write: () =>
       transaction.update(ref, { doneLineIds: FieldValue.arrayRemove(lineId) }),
   };
