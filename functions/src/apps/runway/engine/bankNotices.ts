@@ -377,7 +377,10 @@ export function findSubscriptionTasks(input: {
 
 /** Whether an email about a payment no bill matches can become one: a scheduled or due payment, to a named payee, that isn't toward a card. */
 export const canAddNoticeAsBill = (notice: BankNotice) =>
-  (notice.kind === 'paymentScheduled' || notice.kind === 'paymentDue') &&
+  (notice.kind === 'paymentScheduled' ||
+    notice.kind === 'paymentDue' ||
+    notice.kind === 'paymentFailed' ||
+    notice.kind === 'paymentCancelled') &&
   !notice.isCardPayment &&
   notice.payee !== null;
 

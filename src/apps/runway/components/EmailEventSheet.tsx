@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { useToast } from '@moondreamsdev/dreamer-ui/hooks';
 
 import {
+  CalendarCheck,
   Check,
   CircleSlash,
   FileText,
@@ -26,6 +27,7 @@ import FormSheet from '@/components/FormSheet';
 import InlineNotice from '@/components/InlineNotice';
 import Subview from '@/components/Subview';
 import ValuesEyeButton from '@/components/ValuesEyeButton';
+import { afterBackLayersClose } from '@/hooks/useBackHistory';
 import { useSteadyBusy } from '@/hooks/useSteadyBusy';
 import { useCanSeeDebugDetails } from '@/lib/debugProfiles/useCanSeeDebugDetails';
 import { useAppSelector } from '@/store';
@@ -154,7 +156,7 @@ function EmailEventSheet({ event, onClose }: EmailEventSheetProps) {
   const [addFailure, setAddFailure] = useState<AddFailure | null>(null);
   const [isAnswering, setIsAnswering] = useState(false);
   const actions = useEmailActions();
-  const { closeMoreEntry, showTab, openPurchase, showAddOnTab } =
+  const { closeMoreEntry, showTab, openPurchase, showAddOnTab, showOnPlan } =
     useRunwayUrlState();
   const match = useNoticeMatch(event.id);
   const billNotice = useBillNotices(match?.billId ?? '').find(
@@ -232,11 +234,19 @@ function EmailEventSheet({ event, onClose }: EmailEventSheetProps) {
     setBillPreset({
       name: bankNotice.payee ?? '',
       amountCents: bankNotice.amountCents,
-      dueOn: bankNotice.date,
+      dueOn: isProblemNotice ? null : bankNotice.date,
     });
     onClose();
     closeMoreEntry();
     await showAddOnTab('bill', 'plan', 'bills');
+  };
+
+  const openBill = () => {
+    if (match === null) return;
+    const { billId } = match;
+    onClose();
+    closeMoreEntry();
+    afterBackLayersClose(() => void showOnPlan('bills', { itemId: billId }));
   };
 
   const addAsPurchase = () => {
@@ -328,6 +338,16 @@ function EmailEventSheet({ event, onClose }: EmailEventSheetProps) {
                 subtitle={NOTICE_WORDS.gotItSub}
                 isDisabled={isAnswering}
                 onClick={answerNotice}
+              />
+            )}
+            {match !== null && (
+              <ActionRow
+                isGrouped
+                isRoomy
+                hasChevron
+                icon={<CalendarCheck />}
+                label={NOTICE_WORDS.openBill(match.billName)}
+                onClick={openBill}
               />
             )}
             {canMakeBill && (

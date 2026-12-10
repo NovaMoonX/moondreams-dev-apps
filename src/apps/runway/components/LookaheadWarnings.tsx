@@ -168,6 +168,10 @@ function LookaheadWarnings({
         on: due.dueOn,
         row: { kind: 'card', due } satisfies WarningRow,
       })),
+      ...noticeWarnings.map((warning) => ({
+        on: Math.min(warning.kind === 'matched' ? warning.dueOn : today, today),
+        row: { kind: 'notice', warning } satisfies WarningRow,
+      })),
       ...(moves?.moves ?? []).map((move) => ({
         on: move.byOn,
         row: {
@@ -187,9 +191,6 @@ function LookaheadWarnings({
             group: { kind: 'undated', bills: undated },
           } satisfies WarningRow,
         ]),
-    ...noticeWarnings.map(
-      (warning) => ({ kind: 'notice', warning }) satisfies WarningRow,
-    ),
     ...(emailOverdue.length === 0
       ? []
       : [{ kind: 'email', count: emailOverdue.length } satisfies WarningRow]),

@@ -204,7 +204,8 @@ export const NOTICE_WORDS = {
   failedUnpaid:
     'This payment is not marked paid, so it is still on your to-pay list.',
   gotIt: 'Got it',
-  gotItSub: 'Nothing was counted. This clears it from Things to fix.',
+  gotItSub: 'Nothing was counted. Clear it from Things to fix.',
+  openBill: (billName: string) => `Open ${billName}`,
   gotItFailed: 'That didn’t go through. Try again in a moment.',
   addAsBill: 'Add it as a bill',
   addAsBillSub: 'Start a bill with what the email says',
@@ -217,22 +218,21 @@ export const NOTICE_WORDS = {
     `Your bank says a payment${payee ? ` to ${payee}` : ''}${amount ? ` of ${amount}` : ''} didn’t go through`,
   warningUnmatchedCancelled: (payee: string | null, amount: string | null) =>
     `Your bank says a payment${payee ? ` to ${payee}` : ''}${amount ? ` of ${amount}` : ''} was cancelled`,
-  warningSub: 'Open it to check',
+  warningSubMatched: 'It is marked paid here',
+  warningSubUnmatched: 'No bill matches it',
   billFailedTitle: (dueOn: string) =>
     `Your bank says the ${dueOn} payment didn’t go through`,
   billCancelledTitle: (dueOn: string) =>
     `Your bank says the ${dueOn} payment was cancelled`,
-  billFailedMessage:
-    'It is marked paid here. If it did not go through, mark it not paid.',
   markNotPaid: 'Mark not paid',
-  wentThrough: 'It went through after all',
+  wentThrough: 'It went through',
   billNoteFailed: (dueOn: string) =>
     `Your bank says the ${dueOn} payment didn’t go through.`,
   billNoteCancelled: (dueOn: string) =>
     `Your bank says the ${dueOn} payment was cancelled.`,
-  bankLine: (amount: string | null, on: string | null) =>
-    `Your bank:${amount ? ` ${amount}` : ''}${on ? ` on ${on}` : ''}`,
-  subscriptionTitle: (name: string) => `${name} says it’s cancelled`,
+  bankLine: (kind: BankNoticeKind, amount: string | null, on: string | null) =>
+    `${kind === 'paymentDue' ? 'Your bank says it’s due' : 'Your bank has it scheduled'}${amount ? `: ${amount}` : ''}${on ? ` on ${on}` : ''}`,
+  subscriptionTitle: (name: string) => `${name} looks cancelled`,
   subscriptionSub: 'End the bill, or keep it going',
   subscriptionEnd: 'End the bill',
   subscriptionEndSub: 'Choose its last day',

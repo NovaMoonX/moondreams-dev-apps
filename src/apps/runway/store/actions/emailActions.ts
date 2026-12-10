@@ -88,7 +88,7 @@ export async function deleteEmailEvent(
   await deleteDoc(planRef(uid, 'emailEvents', eventId));
 }
 
-/** Marks a bank notice answered ("Got it", "It went through after all", "Keep the bill") so what it raised goes away. */
+/** Marks a bank notice answered ("Got it", "It went through", "Keep the bill") so what it raised goes away. */
 export async function answerEmailNotice(
   uid: string,
   eventId: string,

@@ -22,6 +22,10 @@ function NoticeWarningRow({
   onOpenEmail,
 }: NoticeWarningRowProps) {
   const { showOnPlan } = useRunwayUrlState();
+  const sub =
+    warning.kind === 'matched'
+      ? NOTICE_WORDS.warningSubMatched
+      : NOTICE_WORDS.warningSubUnmatched;
   const open = () => {
     if (warning.kind === 'unmatched') {
       onOpenEmail(warning.eventId);
@@ -35,7 +39,7 @@ function NoticeWarningRow({
       type='button'
       variant='tertiary'
       className='text-foreground! h-auto min-h-14 w-full items-start justify-start gap-3 rounded-none p-3! text-left font-normal whitespace-normal'
-      aria-label={`${sentence}. ${NOTICE_WORDS.warningSub}`}
+      aria-label={`${sentence}. ${sub}`}
       onClick={open}
     >
       <span
@@ -46,9 +50,7 @@ function NoticeWarningRow({
       </span>
       <span className='min-w-0 flex-1'>
         <span className='block font-medium break-words'>{sentence}</span>
-        <span className='text-muted-foreground block text-sm'>
-          {NOTICE_WORDS.warningSub}
-        </span>
+        <span className='text-muted-foreground block text-sm'>{sub}</span>
       </span>
       <ChevronRight
         className='text-muted-foreground mt-2.5 h-4 w-4 shrink-0'

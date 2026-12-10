@@ -343,6 +343,7 @@ assert.equal(
   false,
 );
 assert.equal(canAddNoticeAsBill(notice('paymentSent')), false);
+assert.equal(canAddNoticeAsBill(notice('paymentFailed')), true);
 assert.equal(canAddNoticeAsBill(notice('paymentDue', { payee: null })), false);
 
 console.log('runwayBankNotices: ok');

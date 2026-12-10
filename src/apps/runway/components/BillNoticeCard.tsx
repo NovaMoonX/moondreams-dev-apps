@@ -4,6 +4,10 @@ import { Button } from '@moondreamsdev/dreamer-ui/components';
 import { useToast } from '@moondreamsdev/dreamer-ui/hooks';
 
 import InlineNotice from '@/components/InlineNotice';
+import {
+  NOTICE_ACTION_CLASSES,
+  NOTICE_QUIET_CLASSES,
+} from '@/components/noticeActionClasses';
 import { formatDateOrdinalUTC } from '@/utils/formatUtils';
 import { formatCents } from '@/utils/moneyUtils';
 import { NOTICE_WORDS } from '@apps/runway/components/emailWords';
@@ -72,12 +76,12 @@ function BillNoticeCard({
               )
         }
       >
-        <p>{NOTICE_WORDS.billFailedMessage}</p>
-        <div className='mt-2 flex flex-wrap gap-2'>
+        <div className='mt-2 flex flex-wrap items-center gap-x-4 gap-y-2'>
           <Button
             type='button'
-            variant='secondary'
+            variant='primary'
             size='sm'
+            className={NOTICE_ACTION_CLASSES.warning}
             disabled={isBusy}
             onClick={onMarkNotPaid}
           >
@@ -87,6 +91,7 @@ function BillNoticeCard({
             type='button'
             variant='tertiary'
             size='sm'
+            className={NOTICE_QUIET_CLASSES.warning}
             disabled={isAnswering}
             onClick={() => answer(warning.eventId)}
           >
@@ -111,6 +116,7 @@ function BillNoticeCard({
       <p className='text-muted-foreground text-sm'>
         <MaskedText>
           {NOTICE_WORDS.bankLine(
+            scheduled.noticeKind,
             scheduled.amountCents === null
               ? null
               : formatCents(scheduled.amountCents),

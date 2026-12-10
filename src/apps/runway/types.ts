@@ -1439,7 +1439,7 @@ export interface EmailEventDoc {
   addedByPersonAt: number | null;
   /** When the person removed the purchase it became, epoch ms, so it can be added again; null otherwise (a merge into the bank's charge never sets it) and on an older event. */
   purchaseRemovedAt: number | null;
-  /** The person's answer to a bank notice ("It went through after all", "Got it", "Keep the bill"); null while unanswered and on an older event. */
+  /** The person's answer to a bank notice ("It went through", "Got it", "Keep the bill"); null while unanswered and on an older event. */
   noticeAnswer: 'dismissed' | null;
   noticeAnsweredAt: number | null;
   /** A Firestore Timestamp in the document (the TTL field); read as epoch ms. */

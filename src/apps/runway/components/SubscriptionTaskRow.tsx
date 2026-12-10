@@ -8,6 +8,7 @@ import ActionGroup from '@/components/ActionGroup';
 import ActionRow from '@/components/ActionRow';
 import FormSheet from '@/components/FormSheet';
 import ValuesEyeButton from '@/components/ValuesEyeButton';
+import { afterBackLayersClose } from '@/hooks/useBackHistory';
 import { NOTICE_WORDS } from '@apps/runway/components/emailWords';
 import ItemRow from '@apps/runway/components/ItemRow';
 import type { SubscriptionTask } from '@apps/runway/engine/bankNotices';
@@ -69,10 +70,13 @@ function SubscriptionTaskRow({ task, emoji }: SubscriptionTaskRowProps) {
                 subtitle={NOTICE_WORDS.subscriptionEndSub}
                 onClick={() => {
                   setIsOpen(false);
-                  void showOnPlan('bills', {
-                    itemId: task.billId,
-                    step: 'end',
-                  });
+                  afterBackLayersClose(
+                    () =>
+                      void showOnPlan('bills', {
+                        itemId: task.billId,
+                        step: 'end',
+                      }),
+                  );
                 }}
               />
               <ActionRow
