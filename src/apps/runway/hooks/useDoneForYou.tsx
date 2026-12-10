@@ -30,7 +30,8 @@ import {
   PAIR_WORDS,
   RULE_WORDS,
 } from '@apps/runway/constants';
-import { DAY_MS } from '@apps/runway/engine/dates';
+import { DAY_MS, todayAsUtcDate } from '@apps/runway/engine/dates';
+import { undoBillPaid } from '@apps/runway/store/actions/moveActions';
 import { inTurn } from '@apps/runway/hooks/paidQueue';
 import {
   undoStoreRefund,
@@ -40,7 +41,6 @@ import { getRunwayEncryption } from '@apps/runway/queries/runwayKeyQueries';
 import { undoChargeMatch } from '@apps/runway/store/actions/autoPayActions';
 import {
   markDoneForYouUndone,
-  recordDoneForYou,
   type DoneForYouInput,
 } from '@apps/runway/store/actions/doneForYouActions';
 import {
@@ -55,6 +55,7 @@ import { selectLedgerOnlyBalances } from '@apps/runway/store/selectors/balanceSe
 import { selectLevel } from '@apps/runway/store/selectors/levelSelectors';
 import { getPlacedOver } from '@apps/runway/store/selectors/spillSelectors';
 import {
+  selectBillPayments,
   selectIsRulesLoaded,
   selectItemLooks,
   selectRules,
@@ -72,41 +73,18 @@ import type {
   PlanSection,
   SortingState,
 } from '@apps/runway/types';
+import { describePurchaseReturned } from '@apps/runway/utils/purchaseText';
 import {
   describeAccountPair,
   describeDepositLinked,
+} from '@apps/runway/engine/pairing';
+import {
   describeEmailJoin,
   describePurchaseMatch,
-  describePurchaseReturned,
   describeSplitMatch,
-} from '@apps/runway/utils/purchaseText';
+} from '@apps/runway/engine/mergeText';
 
 export type { DoneForYouInput };
-
-const unrecorded: { uid: string; entries: DoneForYouInput[] }[] = [];
-
-/** Records what a pass did on its own without holding the pass up. One that fails (the vault or a seal, not the network, which Firestore queues) waits here and goes with the next record or reconnect, so a moved purchase never loses its entry for the session. */
-export function recordDone(
-  uid: string,
-  entries: readonly DoneForYouInput[],
-): void {
-  const waiting = unrecorded.splice(0).filter((batch) => batch.uid === uid);
-  const all = [...waiting.flatMap((batch) => batch.entries), ...entries];
-  if (all.length === 0) return;
-  void getRunwayEncryption(uid)
-    .then((encryption) => recordDoneForYou(uid, encryption, all))
-    .catch((error: unknown) => {
-      unrecorded.push({ uid, entries: all });
-      console.error('What was done for you was not recorded', error);
-    });
-}
-
-if (typeof window !== 'undefined') {
-  window.addEventListener('online', () => {
-    const [first] = unrecorded;
-    if (first) recordDone(first.uid, []);
-  });
-}
 
 /** The purchases an entry's Undo would write, each with the `updatedAt` it should still have and its day. */
 const getExpected = (
@@ -165,6 +143,8 @@ const getExpected = (
           date: undo.applied.date,
         },
       ];
+    case 'emailPaid':
+      return [];
     case 'storeCancel':
       return [undo.written, undo.cancel].flatMap((purchase) =>
         purchase === null
@@ -247,6 +227,8 @@ const getUndoLabel = (undo: DoneForYouUndo, sorting: SortingState | null) => {
       return STORE_ORDER_WORDS.undoRefund;
     case 'storeCancel':
       return STORE_ORDER_WORDS.undoCancel;
+    case 'emailPaid':
+      return DONE_FOR_YOU_WORDS.undoEmailPaid;
   }
 };
 
@@ -275,6 +257,8 @@ const getUndoneWords = (undo: DoneForYouUndo, sorting: SortingState | null) => {
       return STORE_ORDER_WORDS.cancelUndoneSummary(
         undo.written.merchant ?? STORE_ORDER_WORDS.store,
       );
+    case 'emailPaid':
+      return DONE_FOR_YOU_WORDS.undoneEmailPaid;
   }
 };
 
@@ -372,6 +356,31 @@ async function runUndo(uid: string, undo: DoneForYouUndo) {
         ),
       );
       return;
+    case 'emailPaid': {
+      const paid = selectBillPayments(store.getState(), todayAsUtcDate())[
+        undo.billId
+      ]?.find((payment) => payment.dueOn === undo.dueOn)?.paid;
+      if (!paid || !paid.auto) {
+        throw new Error(DONE_FOR_YOU_WORDS.emailPaidGone);
+      }
+      await inTurn(() =>
+        undoBillPaid(
+          uid,
+          encryption,
+          {
+            moveId: paid.moveId,
+            billId: undo.billId,
+            dueOn: paid.dueOn,
+            amountCents: paid.amountCents,
+            paidOn: paid.paidOn,
+            fromFreeCents: paid.fromFreeCents,
+            cardId: paid.cardId,
+          },
+          looks.get(undo.billId)?.name ?? 'The bill',
+        ),
+      );
+      return;
+    }
   }
 }
 
@@ -564,6 +573,7 @@ export function useDoneForYou() {
       case 'storeCancel':
         return purchaseDoor();
       case 'autoMark':
+      case 'emailPaid':
         return getItemDoor(subject.billId, DONE_FOR_YOU_WORDS.openBill);
       case 'ended':
         return getItemDoor(subject.itemId, DONE_FOR_YOU_WORDS.openBill);

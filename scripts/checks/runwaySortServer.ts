@@ -208,7 +208,6 @@ const raw = async (path: string) =>
 async function main() {
   await seed();
   const before = {
-    pending: await raw(`${plan}/purchases/waiting-pending`),
     byHand: await raw(`${plan}/purchases/placed-by-hand`),
     other: await raw(`${plan}/purchases/waiting-other-store`),
   };
@@ -230,11 +229,12 @@ async function main() {
     { envelopeId: envelope, cents: 4_200, via: 'chosen' },
   ]);
 
-  assert.deepEqual(
-    await raw(`${plan}/purchases/waiting-pending`),
-    before.pending,
-    'a pending charge is left for the bank to post',
-  );
+  const pending = (await raw(
+    `${plan}/purchases/waiting-pending`,
+  )) as unknown as PurchaseDoc;
+  assert.equal(pending.needsHome, false, 'a pending charge is placed too');
+  assert.equal(open<PurchaseSealed>(pending.sealed).assignedBy, 'auto');
+  assert.equal(pending.status, 'pending', 'it stays pending until it posts');
   assert.deepEqual(
     await raw(`${plan}/purchases/placed-by-hand`),
     before.byHand,
@@ -247,8 +247,13 @@ async function main() {
   );
 
   const entries = await firestore.collection(`${plan}/doneForYou`).get();
-  assert.equal(entries.size, 1, 'one placement is one Done for you entry');
-  const [entry] = entries.docs;
+  assert.equal(entries.size, 2, 'one placement is one Done for you entry');
+  const entry = entries.docs.find(
+    (doc) =>
+      doc.id ===
+      getRuleEntryId({ id: 'waiting-posted', updatedAt: prevUpdatedAt }),
+  );
+  assert.ok(entry, 'the posted charge has its entry');
   assert.equal(
     entry.id,
     getRuleEntryId({ id: 'waiting-posted', updatedAt: prevUpdatedAt }),
@@ -274,10 +279,12 @@ async function main() {
   assert.equal(undo.placed.needsHome, false);
 
   const changes = await firestore.collection(`${plan}/changes`).get();
-  assert.equal(changes.size, 1, 'one change-log entry');
-  assert.match(
-    open<{ summary: string }>(changes.docs[0].get('sealed')).summary,
-    /^Purchase sent to Groceries: Safeway, \$42\.00 on .+\. By your rule “Safeway goes to Groceries”\.$/,
+  assert.equal(changes.size, 2, 'one change-log entry each');
+  changes.docs.forEach((change) =>
+    assert.match(
+      open<{ summary: string }>(change.get('sealed')).summary,
+      /^Purchase sent to Groceries: Safeway, \$42\.00 on .+\. By your rule “Safeway goes to Groceries”\.$/,
+    ),
   );
 
   const figures = await raw(`${plan}/figures/current`);
@@ -287,9 +294,9 @@ async function main() {
   assert.equal(second.kind, 'done');
   assert.equal(
     (await firestore.collection(`${plan}/doneForYou`).get()).size,
-    1,
+    2,
   );
-  assert.equal((await firestore.collection(`${plan}/changes`).get()).size, 1);
+  assert.equal((await firestore.collection(`${plan}/changes`).get()).size, 2);
   assert.equal(
     ((await raw(`${plan}/purchases/waiting-posted`)) as { updatedAt: number })
       .updatedAt,
@@ -361,22 +368,40 @@ async function main() {
     scenarios.map(({ id }) => raw(`${plan}/purchases/${id}`)),
   );
   assert.deepEqual(
-    scenarioAfter,
-    scenarioBefore,
-    'a charge in a closed month, into an archived envelope or tied to a bill is left alone',
+    scenarioAfter.slice(1),
+    scenarioBefore.slice(1),
+    'a charge into an archived envelope or tied to a bill is left alone',
+  );
+  const closedAfter = scenarioAfter[0] as unknown as PurchaseDoc;
+  assert.equal(
+    closedAfter.needsHome,
+    false,
+    'a charge in a closed month is placed',
   );
   const planAfter = await raw(plan);
-  assert.equal(planAfter.dirtyFrom, planBefore.dirtyFrom, 'no month is marked');
-  assert.equal(planAfter.updatedAt, planBefore.updatedAt);
   assert.equal(
-    (await firestore.collection(`${plan}/doneForYou`).get()).size,
-    doneBefore,
-    'nothing skipped is recorded in Done for you',
+    planAfter.dirtyFrom,
+    new Date(closedDate).toISOString().slice(0, 7),
+    'its month is marked',
   );
+  assert.ok((planAfter.updatedAt as number) > (planBefore.updatedAt as number));
+  const doneAfter = (await firestore.collection(`${plan}/doneForYou`).get())
+    .size;
+  assert.equal(doneAfter, doneBefore + 1, 'only the placed charge is recorded');
   assert.equal(
     (await raw(`${plan}/figures/current`)).id,
     'current',
     'the figures are still written when a charge is left waiting',
+  );
+
+  assert.equal(
+    (await reworkPlan(firestore, DEV_KEYRING, uid, now + 2_500)).kind,
+    'done',
+  );
+  assert.equal(
+    (await raw(plan)).dirtyFrom,
+    null,
+    'the next run clears the mark',
   );
 
   const stalePath = `${plan}/purchases/waiting-stale`;
@@ -404,7 +429,7 @@ async function main() {
   );
   assert.equal(
     (await firestore.collection(`${plan}/doneForYou`).get()).size,
-    doneBefore,
+    doneAfter,
   );
   console.log('Runway server sorting: all checks passed.');
 }
