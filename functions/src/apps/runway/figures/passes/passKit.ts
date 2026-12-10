@@ -347,6 +347,24 @@ export function writeChange(
   transaction.set(planDoc(ctx, `changes/${change.id}`), change);
 }
 
+/** A payment's change-log entry in the shape the phone writes: its sealed `move` carries what the payment's Undo needs. */
+export function writePaymentChange(
+  transaction: Transaction,
+  ctx: PassContext,
+  sealed: ChangeSealed,
+  billId: string,
+) {
+  const change: ChangeDoc = {
+    id: randomUUID(),
+    kind: 'paymentChange',
+    createdAt: Date.now(),
+    effectiveFrom: null,
+    itemIds: [billId],
+    sealed: sealFor(ctx, sealed),
+  };
+  transaction.set(planDoc(ctx, `changes/${change.id}`), change);
+}
+
 /** Records what a pass did, under an id made from its inputs so a retry or a race on the phone fails instead of writing twice. */
 export function createDone(
   transaction: Transaction,

@@ -6,7 +6,12 @@ import { getFirestore, type Firestore } from 'firebase-admin/firestore';
 import { getStorage } from 'firebase-admin/storage';
 
 import {
+  getAutoMarkEntryId,
+  getChargeEntryId,
+} from '../../src/apps/runway/engine/autoPayWrite.ts';
+import {
   getCostPaidMoveId,
+  getPaidMoveId,
   getUndoMoveId,
 } from '../../src/apps/runway/engine/progress.ts';
 import {
@@ -31,6 +36,9 @@ import {
 } from '../../functions/src/apps/runway/planKey.ts';
 import type {
   AccountSealed,
+  BillPaidSealed,
+  ChangeSealed,
+  MatchSealed,
   CardPaymentSealed,
   CostPaidSealed,
   DoneForYouSealed,
@@ -1429,6 +1437,183 @@ async function checkClosedMonthWrite() {
   assert.equal(figures.planStamp, after.updatedAt);
 }
 
+const unversioned = (value: object) =>
+  Object.fromEntries(Object.entries(value).filter(([key]) => key !== 'v'));
+
+const paymentChanges = async () =>
+  (await firestore.collection(`${plan}/changes`).get()).docs.filter(
+    (entry) => entry.get('kind') === 'paymentChange',
+  ).length;
+
+const autoPayBill = async (
+  id: string,
+  name: string,
+  dueOn: number,
+  cardId: string | null,
+) => {
+  await firestore.doc(`${plan}/items/${id}`).set({
+    id,
+    kind: 'bill',
+    parentId: null,
+    createdAt: startDate,
+    endedAt: null,
+    archivedAt: null,
+    heldReleasedOn: null,
+  });
+  await firestore.doc(`${plan}/versions/version-${id}`).set({
+    id: `version-${id}`,
+    itemId: id,
+    kind: 'bill',
+    createdAt: startDate,
+    effectiveFrom: startDate,
+    effectiveUntil: null,
+    changeId: `change-${id}`,
+    sealed: seal({
+      name,
+      emoji: '📺',
+      priority: 'must',
+      orderIndex: 1,
+      amount: { lowCents: 1_599, highCents: 1_599 },
+      timing: {
+        kind: 'date',
+        schedule: {
+          kind: 'monthly',
+          anchor: dueOn,
+          monthDays: [new Date(dueOn).getUTCDate()],
+        },
+      },
+      ending: { onDate: null, afterCount: null },
+      fundedBy: { kind: 'suggested' },
+      stanceOverride: null,
+      groupId: null,
+      paidByCardId: cardId,
+      accountId: null,
+      paysItself: true,
+    }),
+  });
+};
+
+/** Pass 8: at Track, a bill that pays itself is marked paid on its due day. */
+async function checkAutoMark() {
+  const dueOn = today - DAY_MS;
+  const billId = 'bill-zorbo-track';
+  await firestore.doc(plan).update({
+    trackingPeriods: [{ from: startDate, to: null, linkedFrom: null }],
+  });
+  await autoPayBill(billId, 'Zorbo Streaming', dueOn, null);
+  const doneBefore = (await doneOf('autoMark')).length;
+  const changesBefore = await paymentChanges();
+  await run();
+  const markId = getPaidMoveId(billId, dueOn, 0);
+  const move = await raw(`${plan}/moves/${markId}`);
+  assert.equal(move.kind, 'billPaid');
+  assert.equal(move.date, dueOn);
+  assert.equal(move.refId, billId);
+  assert.equal(move.reversesMoveId, null);
+  assert.deepEqual(unversioned(open<BillPaidSealed>(move.sealed)), {
+    amountCents: 1_599,
+    paidOn: dueOn,
+    fromFreeCents: 1_599,
+    cardId: null,
+    auto: { isEstimate: false, purchaseId: null },
+  });
+  const changes = (await firestore.collection(`${plan}/changes`).get()).docs
+    .filter((entry) => entry.get('kind') === 'paymentChange')
+    .map((entry) => ({
+      doc: entry,
+      sealed: open<ChangeSealed>(entry.get('sealed')),
+    }))
+    .filter(({ sealed }) => sealed.move?.moveId === markId);
+  assert.equal(changes.length, 1, 'one change line with the move');
+  assert.deepEqual(changes[0].doc.get('itemIds'), [billId]);
+  assert.match(
+    changes[0].sealed.summary,
+    /^Zorbo Streaming was paid by autopay: \$15\.99 due/,
+  );
+  assert.equal(changes[0].sealed.move?.isUndo, false);
+  assert.equal(changes[0].sealed.move?.bill?.fromFreeCents, 1_599);
+  const entries = await doneOf('autoMark');
+  assert.equal(entries.length, doneBefore + 1);
+  const entry = entries.find((item) => item.id === getAutoMarkEntryId(markId));
+  assert.ok(entry, 'the entry id is made from the mark');
+  const sealed = open<DoneForYouSealed>(entry.get('sealed'));
+  assert.equal(sealed.title, 'Marked Zorbo Streaming paid');
+  assert.equal(sealed.undo, null);
+  assert.equal(sealed.subject?.billId, billId);
+
+  await run();
+  assert.equal((await doneOf('autoMark')).length, doneBefore + 1);
+  assert.equal(await paymentChanges(), changesBefore + 1);
+  await firestore.doc(plan).update({
+    trackingPeriods: [{ from: startDate, to: null, linkedFrom: startDate }],
+  });
+}
+
+/** Pass 9: at Link, a bank charge that is clearly a bill's payment is matched to it. */
+async function checkChargeMatch() {
+  const dueOn = today - DAY_MS;
+  const billId = 'bill-zorbo-link';
+  const cardId = 'card-zorbo';
+  await autoPayBill(billId, 'Zorbo Cloud', dueOn, cardId);
+  const charge = bankDoc('bank-zorbo-cloud', 1_599, 'Zorbo Cloud');
+  const chargeDoc = {
+    ...charge,
+    sealed: seal({
+      ...open<PurchaseSealed>(charge.sealed),
+      paidByCardId: cardId,
+    }),
+  };
+  await firestore.doc(`${plan}/purchases/${charge.id}`).set(chargeDoc);
+  const doneBefore = (await doneOf('charge')).length;
+  await run();
+  const written = (await raw(
+    `${plan}/purchases/${charge.id}`,
+  )) as unknown as PurchaseDoc;
+  const markId = getPaidMoveId(billId, dueOn, 0);
+  const sealedCharge = open<PurchaseSealed>(written.sealed);
+  assert.equal(written.needsHome, false);
+  assert.deepEqual(sealedCharge.lines, []);
+  assert.equal(sealedCharge.assignedBy, 'auto');
+  assert.deepEqual(sealedCharge.billRef, { billId, dueOn, moveId: markId });
+  assert.ok(written.updatedAt >= charge.updatedAt + 1);
+  const move = await raw(`${plan}/moves/${markId}`);
+  assert.deepEqual(unversioned(open<BillPaidSealed>(move.sealed)), {
+    amountCents: 1_599,
+    paidOn: dueOn,
+    fromFreeCents: 1_599,
+    cardId,
+    auto: { isEstimate: false, purchaseId: charge.id },
+  });
+  const header = await raw(`${plan}/items/${billId}`);
+  assert.deepEqual(open<MatchSealed>(header.matchSealed).merchantKeys, [
+    'zorbo cloud',
+  ]);
+  const entries = await doneOf('charge');
+  assert.equal(entries.length, doneBefore + 1);
+  const entry = entries.find(
+    (item) =>
+      item.id ===
+      getChargeEntryId({ id: charge.id, updatedAt: charge.updatedAt }),
+  );
+  assert.ok(entry, 'the entry id is made from the charge as it was');
+  const sealed = open<DoneForYouSealed>(entry.get('sealed'));
+  assert.equal(sealed.title, 'Matched the Zorbo Cloud charge to its bill');
+  assert.equal(sealed.undo?.kind, 'charge');
+  const undo = sealed.undo as Extract<
+    NonNullable<DoneForYouSealed['undo']>,
+    { kind: 'charge' }
+  >;
+  assert.equal(undo.result.updatedAt, written.updatedAt);
+  assert.equal(undo.result.written?.moveId, markId);
+  assert.equal(undo.result.replaced, null);
+  assert.deepEqual(undo.result.keysAfter, ['zorbo cloud']);
+  assert.equal(undo.result.keysBefore, null);
+  assert.equal(undo.result.purchase.updatedAt, charge.updatedAt);
+
+  await run();
+  assert.equal((await doneOf('charge')).length, doneBefore + 1);
+}
+
 const CASES: { name: string; run: () => Promise<void> }[] = [
   { name: 'bank and typed merge', run: checkBankMerge },
   { name: 'link history merge', run: checkLinkHistoryMerge },
@@ -1441,6 +1626,8 @@ const CASES: { name: string; run: () => Promise<void> }[] = [
   { name: 'released charge', run: checkReleasedCharge },
   { name: 'ended item', run: checkEndedItem },
   { name: 'write in a closed month', run: checkClosedMonthWrite },
+  { name: 'bills that pay themselves: marks', run: checkAutoMark },
+  { name: 'bills that pay themselves: charge matches', run: checkChargeMatch },
 ];
 
 async function main() {
