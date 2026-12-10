@@ -7,7 +7,6 @@ import { getErrorMessage } from '@/utils/errorUtils';
 import { formatCents } from '@/utils/moneyUtils';
 import {
   DEPOSIT_WORDS,
-  DONE_FOR_YOU_WORDS,
   NEEDS_HOME_WORDS,
   PAIR_WORDS,
   SPEND_WORDS,
@@ -19,12 +18,33 @@ import {
   findEmailTwins,
   getSplitKey,
 } from '@apps/runway/engine/emailTwins';
+import { AUTO_MATCH_DAYS } from '@apps/runway/engine/mergeMatch';
 import { toMerchantKey } from '@apps/runway/engine/rules';
 import {
   findAccountPairs,
   findDepositDays,
   findPurchaseMatches,
 } from '@apps/runway/engine/matching';
+import {
+  describeEmailJoin,
+  describePurchaseMatch,
+  describeSplitMatch,
+  EMAIL_MATCH_WORDS,
+  toBankMergeSealed,
+  toEmailJoinSealed,
+  toEmailSplitSealed,
+  toEmailTwinSealed,
+} from '@apps/runway/engine/mergeText';
+import {
+  describeAccountPair,
+  describeDepositLinked,
+  describePayDay,
+  getCardNamer,
+  getCardPaymentCovers,
+  getPairSideName,
+  toDepositSealed,
+  toPairSealed,
+} from '@apps/runway/engine/pairing';
 import { recordDone } from '@apps/runway/hooks/useDoneForYou';
 import { useMaskedText } from '@apps/runway/hooks/useMaskedText';
 import { getRunwayEncryption } from '@apps/runway/queries/runwayKeyQueries';
@@ -72,7 +92,6 @@ import {
   selectLinkWaiting,
 } from '@apps/runway/store/selectors/runwaySelectors';
 import type {
-  CardPaymentCovers,
   MergedPurchase,
   MergedSplit,
   OpenPurchase,
@@ -80,18 +99,7 @@ import type {
   PurchaseAssignedBy,
   PurchasePairKind,
 } from '@apps/runway/types';
-import { getCardNamer } from '@apps/runway/utils/cardText';
-import { toPurchaseSubject } from '@apps/runway/utils/doneForYouSubject';
-import {
-  describeAccountPair,
-  describeDepositLinked,
-  describeEmailJoin,
-  describePayDay,
-  describePurchaseMatch,
-  describeSplitMatch,
-  getPairSideName,
-  getPurchaseTitle,
-} from '@apps/runway/utils/purchaseText';
+import { getPurchaseTitle } from '@apps/runway/utils/purchaseText';
 import { UNDO_WINDOW_MS } from '@/lib/undo';
 
 interface MatchPair {
@@ -104,17 +112,6 @@ interface SplitPair {
   banks: OpenPurchase[];
   typed: OpenPurchase;
 }
-
-const EMAIL_MATCH_WORDS = {
-  joined: 'Joined two emails about one purchase',
-  joinedWhy:
-    'The store’s email named no card, and your bank’s email was the only one with the same amount from the same store.',
-  one: 'Matched a purchase from your email with your bank',
-  split: (count: number) =>
-    `Matched an order from your email with its ${count} charges from your bank`,
-  many: (count: number) =>
-    `Matched ${count} purchases from your email with your bank`,
-};
 
 /** Joins each store order email with the bank alert email that is clearly the same purchase, one after another, recording each in Done for you with its Undo; a pair another device changed first is skipped. */
 function useJoinEmails() {
@@ -160,29 +157,10 @@ function useJoinEmails() {
       if (joined.length === 0) return failed;
       recordDone(
         uid,
-        joined.map((entry) => {
-          const envelopeId =
-            entry.bank.lines.find((line) => line.envelopeId !== null)
-              ?.envelopeId ?? null;
-          const look = envelopeId ? (looks.get(envelopeId) ?? null) : null;
-          return {
-            kind: 'merge' as const,
-            title: EMAIL_MATCH_WORDS.joined,
-            detail: getPurchaseTitle(entry.bank, nameOf),
-            why: EMAIL_MATCH_WORDS.joinedWhy,
-            undo: {
-              kind: 'merge' as const,
-              merged: entry,
-              isEmailJoin: true,
-            },
-            subject: toPurchaseSubject(entry.bank, {
-              merchant: entry.bank.merchant ?? entry.typed.merchant ?? null,
-              itemId: envelopeId,
-              toName: look?.name ?? null,
-              toEmoji: look?.emoji ?? null,
-            }),
-          };
-        }),
+        joined.map((entry) => ({
+          kind: 'merge' as const,
+          ...toEmailJoinSealed(entry, looks),
+        })),
       );
       return failed;
     } catch (error) {
@@ -198,12 +176,6 @@ export function useMergeWithUndo() {
   const looks = useAppSelector(selectItemLooks);
   const nameOf = (envelopeId: string) =>
     looks.get(envelopeId)?.name ?? 'An envelope';
-  const getDestinationId = (typed: OpenPurchase) =>
-    typed.lines.find((line) => line.envelopeId !== null)?.envelopeId ?? null;
-  const getDestination = (typed: OpenPurchase) => {
-    const envelopeId = getDestinationId(typed);
-    return envelopeId ? (looks.get(envelopeId) ?? null) : null;
-  };
 
   const undo = async (uid: string, merged: readonly MergedPurchase[]) => {
     try {
@@ -260,16 +232,7 @@ export function useMergeWithUndo() {
         uid,
         mergedSplits.map((entry) => ({
           kind: 'merge' as const,
-          title: EMAIL_MATCH_WORDS.split(entry.banks.length),
-          detail: getPurchaseTitle(entry.typed, nameOf),
-          why: null,
-          undo: { kind: 'mergeSplit' as const, merged: entry },
-          subject: toPurchaseSubject(entry.banks[0], {
-            merchant: entry.banks[0].merchant ?? entry.typed.label ?? null,
-            itemId: getDestinationId(entry.typed),
-            toName: getDestination(entry.typed)?.name ?? null,
-            toEmoji: getDestination(entry.typed)?.emoji ?? null,
-          }),
+          ...toEmailSplitSealed(entry, looks),
         })),
       );
     }
@@ -301,24 +264,9 @@ export function useMergeWithUndo() {
         uid,
         merged.map((entry) => ({
           kind: 'merge' as const,
-          title:
-            entry.typed.source === 'email'
-              ? EMAIL_MATCH_WORDS.one
-              : NEEDS_HOME_WORDS.matchedOne(
-                  getPurchaseTitle(entry.typed, nameOf),
-                ),
-          detail:
-            entry.typed.source === 'email'
-              ? getPurchaseTitle(entry.typed, nameOf)
-              : NEEDS_HOME_WORDS.matchedOneSub,
-          why: null,
-          undo: { kind: 'merge' as const, merged: entry, isEmailJoin: false },
-          subject: toPurchaseSubject(entry.bank, {
-            merchant: entry.bank.merchant ?? entry.typed.label ?? null,
-            itemId: getDestinationId(entry.typed),
-            toName: getDestination(entry.typed)?.name ?? null,
-            toEmoji: getDestination(entry.typed)?.emoji ?? null,
-          }),
+          ...(entry.typed.source === 'email'
+            ? toEmailTwinSealed(entry, looks)
+            : toBankMergeSealed(entry, looks)),
         })),
       );
       return merged.length + mergedSplits.length;
@@ -353,9 +301,6 @@ export function useMergeWithUndo() {
 /** How many times an emailed order that posted as several charges is tried again after a failure other than another device changing it. */
 const MAX_SPLIT_ATTEMPTS = 3;
 const SPLIT_RETRY_MS = 30_000;
-
-/** Older charges are left to the offer on their own sheet, so a first link never merges weeks of purchases at once. */
-export const AUTO_MATCH_DAYS = 14;
 
 /** Once both lists are read, merges each recent bank charge waiting in Needs a home with the one purchase typed by hand that it clearly is. Each pair is tried once per version of the two, so a refusal is not retried in a loop. */
 export function useMatchBankPurchases(uid: string | null) {
@@ -709,21 +654,7 @@ export function useLinkDepositsWithUndo() {
         uid,
         done.map((entry) => ({
           kind: 'deposit' as const,
-          title: DEPOSIT_WORDS.linkedOne(
-            formatCents(-entry.deposit.amountCents),
-            describePayDay(entry.dayOn),
-          ),
-          detail: DONE_FOR_YOU_WORDS.depositLinked,
-          why: null,
-          undo: {
-            kind: 'deposit' as const,
-            deposit: entry.deposit,
-            linked: entry.linked,
-            dayOn: entry.dayOn,
-          },
-          subject: toPurchaseSubject(entry.deposit, {
-            toName: describePayDay(entry.dayOn),
-          }),
+          ...toDepositSealed(entry.deposit, entry.linked, entry.dayOn),
         })),
       );
       return done.length;
@@ -836,18 +767,6 @@ interface DonePair extends AccountPairInput {
   names: { from: string; to: string };
 }
 
-/** A payment covers the card in full when it is at least what the card owes now. */
-const getCovers = (pair: AccountPairInput): CardPaymentCovers =>
-  pair.out.amountCents >=
-  Math.max(
-    0,
-    selectBalances(store.getState()).reserveByCard[
-      pair.into.paidByCardId ?? ''
-    ] ?? 0,
-  )
-    ? 'full'
-    : 'part';
-
 /** Ticks the income day's "Move to" item that a transfer into a pull account is, unless it was ticked already, and records the tick on the money in so every way out of the pair unticks it; resolves with the money in as it now stands. A tick that does not save never fails the pairing. */
 async function tickMove(
   uid: string,
@@ -958,7 +877,11 @@ export function usePairAccountsWithUndo() {
             pair.kind,
             assignedBy,
             describeAccountPair(pair.out, pair.into, pair.kind, names, false),
-            getCovers(pair),
+            getCardPaymentCovers(
+              pair.out.amountCents,
+              pair.into.paidByCardId ?? null,
+              selectBalances(store.getState()).reserveByCard,
+            ),
           );
           const into =
             pair.kind === 'transfer'
@@ -984,23 +907,9 @@ export function usePairAccountsWithUndo() {
         uid,
         done.map((entry) => ({
           kind: 'pair' as const,
-          title: getTitle(entry),
-          detail:
-            entry.kind === 'cardPayment'
-              ? DONE_FOR_YOU_WORDS.cardPaid
-              : DONE_FOR_YOU_WORDS.moved,
-          why: null,
-          undo: {
-            kind: 'pair' as const,
-            out: entry.out,
-            into: entry.into,
-            pairKind: entry.kind,
-            names: entry.names,
-            paired: { out: entry.paired.out, into: entry.paired.into },
-          },
-          subject: toPurchaseSubject(entry.out, {
-            fromName: entry.names.from,
-            toName: entry.names.to,
+          ...toPairSealed(entry.out, entry.into, entry.kind, entry.names, {
+            out: entry.paired.out,
+            into: entry.paired.into,
           }),
         })),
       );

@@ -8,14 +8,13 @@ import {
 
 import { db } from '@lib/firebase/config';
 import { useAppSelector } from '@/store';
-import { NEEDS_HOME_WORDS, SPEND_WORDS } from '@apps/runway/constants';
+import { SPEND_WORDS } from '@apps/runway/constants';
 import { addUtcDays, todayAsUtcDate } from '@apps/runway/engine/dates';
 import {
   getPairSideIds,
   isStillCounted,
 } from '@apps/runway/engine/linkHistory';
 import { recordDone } from '@apps/runway/hooks/useDoneForYou';
-import { AUTO_MATCH_DAYS } from '@apps/runway/hooks/useBankMatch';
 import { getRunwayEncryption } from '@apps/runway/queries/runwayKeyQueries';
 import { createSealedReader } from '@lib/security';
 import { openJson } from '@apps/runway/security';
@@ -29,7 +28,11 @@ import {
   selectRouteMemories,
 } from '@apps/runway/store/selectors/runwaySelectors';
 import type { OpenPurchase, PurchaseDoc } from '@apps/runway/types';
-import { describePurchaseHistory } from '@apps/runway/utils/purchaseText';
+import {
+  describeHistoryDone,
+  describePurchaseHistory,
+} from '@apps/runway/engine/doneText';
+import { AUTO_MATCH_DAYS } from '@apps/runway/engine/mergeMatch';
 
 const SWEPT_KEY = 'runway.linkHistorySwept.v1';
 const LINK_DAYS_BACK = 31;
@@ -183,17 +186,7 @@ export function useLinkHistory(uid: string | null) {
       }
       if (outcomes.turned === 0) return;
       recordDone(uid, [
-        {
-          kind: 'history',
-          title:
-            outcomes.turned === 1
-              ? NEEDS_HOME_WORDS.historyOne
-              : NEEDS_HOME_WORDS.historyMany(outcomes.turned),
-          detail: NEEDS_HOME_WORDS.historySub,
-          why: null,
-          undo: null,
-          subject: null,
-        },
+        { kind: 'history', ...describeHistoryDone(outcomes.turned) },
       ]);
     };
 
