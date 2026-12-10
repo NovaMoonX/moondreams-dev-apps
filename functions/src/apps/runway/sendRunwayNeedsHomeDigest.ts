@@ -7,12 +7,16 @@ import { onSchedule } from 'firebase-functions/v2/scheduler';
 import { isGateOpenForUid } from '../../gates/assertGateOpen.js';
 import { sendPushReport, toAppUrl } from '../../notifications/sendPush.js';
 import { loadKeyring, RUNWAY_MASTER_KEYS } from './getRunwayKey.js';
+import { LINK_SECRETS } from './link/linkShared.js';
+import { refreshLinkTransactions } from './link/syncRunwayLink.js';
 import {
   claimPath,
   countWaiting,
   getDigestDay,
   readDigestSettings,
   readSorting,
+  getRefreshDay,
+  refreshClaimPath,
   withoutEmailTwins,
   type SortingState,
 } from './needsHomeDigestPlan.js';
@@ -84,10 +88,13 @@ const claimDay = (
   uid: string,
   date: string,
   now: number,
+  kind: 'needsHome' | 'refresh' = 'needsHome',
 ) =>
   firestore
-    .doc(claimPath(uid, date))
-    .create({ kind: 'needsHome', claimedAt: now })
+    .doc(
+      kind === 'refresh' ? refreshClaimPath(uid, date) : claimPath(uid, date),
+    )
+    .create({ kind, claimedAt: now })
     .then(() => true)
     .catch((error: { code?: unknown }) => {
       if (error.code === ALREADY_EXISTS) return false;
@@ -95,7 +102,44 @@ const claimDay = (
     });
 
 type Outcome =
-  'sent' | 'notHour' | 'empty' | 'claimed' | 'closed' | 'dropped' | 'failed';
+  | 'sent'
+  | 'notHour'
+  | 'empty'
+  | 'claimed'
+  | 'closed'
+  | 'dropped'
+  | 'failed'
+  | 'refreshed';
+
+/** Asks each active bank once, half an hour before the digest, for what it has; the webhook brings it in and the server sorts it before the count. Plaid bills each ask, so a day's is claimed and never repeated. */
+async function refreshBeforeDigest(
+  firestore: Firestore,
+  keyring: Keyring,
+  uid: string,
+  date: string,
+  now: number,
+): Promise<Outcome> {
+  if (!(await isGateOpenForUid(uid, 'runway', 'link-banks', 'off'))) {
+    return 'closed';
+  }
+  const links = await firestore
+    .collection(`apps/runway/plans/${uid}/links`)
+    .where('status', '==', 'active')
+    .select()
+    .get();
+  if (links.empty) return 'notHour';
+  if (!(await claimDay(firestore, uid, date, now, 'refresh'))) return 'claimed';
+  const asked = await Promise.all(
+    links.docs.map((link) =>
+      refreshLinkTransactions(firestore, keyring, uid, link.id),
+    ),
+  );
+  logger.info('runway.needsHomeDigest.refreshed', {
+    links: links.size,
+    asked: asked.filter(Boolean).length,
+  });
+  return 'refreshed';
+}
 
 async function digestForPlan(
   firestore: Firestore,
@@ -109,6 +153,10 @@ async function digestForPlan(
   const settings = readDigestSettings(
     isSealed(sealed) ? openWithKey(planKey.key, sealed) : {},
   );
+  const refreshDay = getRefreshDay(now, settings);
+  if (refreshDay) {
+    return refreshBeforeDigest(firestore, keyring, uid, refreshDay, now);
+  }
   const date = getDigestDay(now, settings);
   if (!date) return 'notHour';
   const claim = firestore.doc(claimPath(uid, date));
@@ -175,7 +223,7 @@ export const sendRunwayNeedsHomeDigest = onSchedule(
     schedule: 'every 30 minutes',
     timeZone: 'UTC',
     timeoutSeconds: 300,
-    secrets: [RUNWAY_MASTER_KEYS],
+    secrets: [...LINK_SECRETS, RUNWAY_MASTER_KEYS],
   },
   async () => {
     const now = Date.now();
