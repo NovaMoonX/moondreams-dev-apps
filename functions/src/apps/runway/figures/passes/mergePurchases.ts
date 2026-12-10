@@ -1,11 +1,9 @@
 import type { DocumentSnapshot, Transaction } from 'firebase-admin/firestore';
 
-import { dayInZone } from '../../engine/dates.js';
 import { findHistoryDuplicates } from '../../engine/linkHistory.js';
 import {
   findBankMerges,
   getChangeItemIds,
-  getLinkHistoryRanges,
   getMovedMark,
   repriceTyped,
   toHistoryPurchases,
@@ -15,11 +13,7 @@ import {
   getMergeEntryId,
   toBankMergeSealed,
 } from '../../engine/mergeText.js';
-import {
-  openMove,
-  openPurchase,
-  type ReadSealed,
-} from '../../engine/openDocs.js';
+import { openMove, type ReadSealed } from '../../engine/openDocs.js';
 import { getCostPaidMoveId, getUndoMoveId } from '../../engine/progress.js';
 import { isEnvelopeLive, toSealedPayload } from '../../engine/purchases.js';
 import type {
@@ -309,7 +303,7 @@ async function mergeAll(
       }
       const merged = await mergeOne(ctx, bank, typed).catch(
         (error: unknown) => {
-          logPassFailure(pass, ctx.uid, error);
+          logPassFailure(pass, ctx, error);
           return null;
         },
       );
@@ -326,7 +320,7 @@ export async function runBankMerges(
   limit: number,
 ): Promise<number> {
   if (ctx.input.needsHome.length === 0) return 0;
-  const { isLinkHistory } = await ctx.lists();
+  const isLinkHistory = await ctx.lists.isLinkHistory();
   const waiting = ctx.input.needsHome.filter(
     (purchase) => !isLinkHistory(purchase),
   );
@@ -338,40 +332,14 @@ export async function runBankMerges(
   );
 }
 
-/** Pass 2 (Link level): each history purchase the person placed by hand with the one typed purchase it clearly is, at any age. */
+/** Pass 2 (Link level): each history purchase the person placed by hand with the one typed purchase it clearly is, inside the open window. A pair in a closed month is never written by a pass, so the phone's reach back to each link's first days is left out until the closing mark moves to the server. */
 export async function runLinkHistoryMerges(
   ctx: PassContext,
   limit: number,
 ): Promise<number> {
   if (ctx.figures.level !== 'link') return 0;
-  const { links, isLinkHistory } = await ctx.lists();
-  const ranges = getLinkHistoryRanges(
-    links.map((link) => dayInZone(link.createdAt, ctx.input.zone)),
-    ctx.from,
-  );
-  const read: ReadSealed = async <T extends object>(sealed: unknown) =>
-    openFor<T>(ctx, sealed);
-  const extra = (
-    await Promise.all(
-      ranges.map(async ([from, to]) =>
-        Promise.all(
-          (
-            await ctx.firestore
-              .collection(`apps/runway/plans/${ctx.uid}/purchases`)
-              .where('date', '>=', from)
-              .where('date', '<=', to)
-              .get()
-          ).docs.map((entry) =>
-            openPurchase(
-              { ...(entry.data() as PurchaseDoc), id: entry.id },
-              read,
-            ),
-          ),
-        ),
-      ),
-    )
-  ).flat();
-  const history = toHistoryPurchases(ctx.input.purchases, extra);
+  const isLinkHistory = await ctx.lists.isLinkHistory();
+  const history = toHistoryPurchases(ctx.input.purchases, null);
   const byId = new Map(history.map((purchase) => [purchase.id, purchase]));
   const pairs = [
     ...findHistoryDuplicates(history, isLinkHistory).clear,

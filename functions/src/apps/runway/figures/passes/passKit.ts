@@ -27,7 +27,6 @@ import type {
   MemoryDoc,
   MemorySealed,
   OpenMemory,
-  OpenRule,
   PlanItemDoc,
   ReceiptImageDoc,
   RuleDoc,
@@ -48,11 +47,14 @@ export interface PassEmailEvent extends EmailEventSealed {
   purchaseRemovedAt: number | null;
 }
 
-export interface PassLists extends SortLists {
-  rules: readonly OpenRule[];
-  memories: readonly OpenMemory[];
-  emailEvents: readonly PassEmailEvent[];
-  isLinkHistory: ReturnType<typeof makeIsLinkHistory>;
+/** Each list is read at most once per run, and only when a pass or the sort asks for it. */
+export interface PassLists {
+  sort: () => Promise<SortLists>;
+  isLinkHistory: () => Promise<ReturnType<typeof makeIsLinkHistory>>;
+  memories: () => Promise<readonly OpenMemory[]>;
+  emailEvents: () => Promise<readonly PassEmailEvent[]>;
+  /** How many records were left out because they would not open. */
+  skipped: () => number;
 }
 
 export interface PassContext {
@@ -67,11 +69,13 @@ export interface PassContext {
   from: DateOnly;
   looks: ReadonlyMap<string, ItemLook>;
   /** Read once per run, and only by a pass that needs them: a pass with nothing to look at returns before asking. */
-  lists: () => Promise<PassLists>;
+  lists: PassLists;
   /** Past this, no pass starts another write; the next run takes the rest. */
   deadline: number | null;
   /** Purchases a pass already wrote in this run, so a later pass never retries one with a stale read. */
   touched: Set<string>;
+  /** The passes that logged a failure this run, so a run that wrote nothing still comes back soon to retry them. */
+  failed: Set<string>;
 }
 
 export const isPastDeadline = (ctx: Pick<PassContext, 'deadline'>) =>
@@ -79,56 +83,67 @@ export const isPastDeadline = (ctx: Pick<PassContext, 'deadline'>) =>
 
 const EMAIL_EVENT_LIMIT = 50;
 
-const orSkip = <T>(open: () => Promise<T>): Promise<T[]> =>
-  open().then(
-    (value) => [value],
-    () => [],
-  );
+const once = <T>(load: () => Promise<T>): (() => Promise<T>) => {
+  const cache: { current: Promise<T> | null } = { current: null };
+  return () => {
+    cache.current ??= load();
+    return cache.current;
+  };
+};
 
-/** The lists the passes read, opened from the plan; each is read at most once however many passes ask. */
+/** The lists the passes and the sort read, opened from the plan; a record that will not open is skipped and counted. */
 export function makeLists(
   firestore: Firestore,
   uid: string,
   read: ReadSealed,
   input: FiguresInput,
   itemDocs: readonly Partial<PlanItemDoc>[],
-): () => Promise<PassLists> {
+): PassLists {
   const under = (name: string) =>
     firestore.collection(`${planPath(uid)}/${name}`);
-  const cache: { current: Promise<PassLists> | null } = { current: null };
-  const readAll = async (): Promise<PassLists> => {
-    const [ruleDocs, linkDocs, memoryDocs, eventDocs] = await Promise.all([
-      under('rules').get(),
-      under('links').get(),
-      under('memories').get(),
-      under('emailEvents')
-        .orderBy('receivedAt', 'desc')
-        .limit(EMAIL_EVENT_LIMIT)
-        .get(),
-    ]);
-    const links = linkDocs.docs.map((link) => ({
+  const skips = { count: 0 };
+  const orSkip = <T>(open: () => Promise<T>): Promise<T[]> =>
+    open().then(
+      (value) => [value],
+      () => {
+        skips.count += 1;
+        return [];
+      },
+    );
+  const links = once(async () =>
+    (await under('links').get()).docs.map((link) => ({
       id: link.id,
       createdAt: link.get('createdAt') as number,
-    }));
-    return {
-      rules: (
+    })),
+  );
+  const rules = once(async () =>
+    (
+      await Promise.all(
+        (await under('rules').get()).docs.map((entry) =>
+          orSkip(async () => {
+            const rule = { ...entry.data(), id: entry.id } as RuleDoc;
+            return openRule(rule, await read<Partial<RuleSealed>>(rule.sealed));
+          }),
+        ),
+      )
+    ).flat(),
+  );
+  return {
+    sort: once(async () => {
+      const [openRules, openLinks, matchKeys] = await Promise.all([
+        rules(),
+        links(),
+        openMatchKeys(itemDocs, read),
+      ]);
+      return { rules: openRules, links: openLinks, matchKeys };
+    }),
+    isLinkHistory: once(async () =>
+      makeIsLinkHistory(await links(), input.accounts, input.cards, input.zone),
+    ),
+    memories: once(async () =>
+      (
         await Promise.all(
-          ruleDocs.docs.map((entry) =>
-            orSkip(async () => {
-              const rule = { ...entry.data(), id: entry.id } as RuleDoc;
-              return openRule(
-                rule,
-                await read<Partial<RuleSealed>>(rule.sealed),
-              );
-            }),
-          ),
-        )
-      ).flat(),
-      links,
-      matchKeys: await openMatchKeys(itemDocs, read),
-      memories: (
-        await Promise.all(
-          memoryDocs.docs.map((entry) =>
+          (await under('memories').get()).docs.map((entry) =>
             orSkip(async (): Promise<OpenMemory> => {
               const data = entry.data() as MemoryDoc;
               return {
@@ -141,9 +156,16 @@ export function makeLists(
           ),
         )
       ).flat(),
-      emailEvents: (
+    ),
+    emailEvents: once(async () =>
+      (
         await Promise.all(
-          eventDocs.docs.map((entry) =>
+          (
+            await under('emailEvents')
+              .orderBy('receivedAt', 'desc')
+              .limit(EMAIL_EVENT_LIMIT)
+              .get()
+          ).docs.map((entry) =>
             orSkip(async (): Promise<PassEmailEvent> => {
               const data = entry.data() as EmailEventDoc;
               const payload = await read<Partial<EmailEventSealed>>(
@@ -172,17 +194,8 @@ export function makeLists(
           ),
         )
       ).flat(),
-      isLinkHistory: makeIsLinkHistory(
-        links,
-        input.accounts,
-        input.cards,
-        input.zone,
-      ),
-    };
-  };
-  return () => {
-    cache.current ??= readAll();
-    return cache.current;
+    ),
+    skipped: () => skips.count,
   };
 }
 
@@ -275,11 +288,16 @@ export function moveReceiptImages(
 }
 
 /** A failure is logged by its pass and code alone, never a name or an amount. */
-export function logPassFailure(pass: string, uid: string, error: unknown) {
+export function logPassFailure(
+  pass: string,
+  ctx: Pick<PassContext, 'uid' | 'failed'>,
+  error: unknown,
+) {
+  ctx.failed.add(pass);
   const code = (error as { code?: unknown } | null)?.code;
   logger.warn('runway.pass.failed', {
     pass,
-    user: createHash('sha256').update(uid).digest('hex').slice(0, 12),
+    user: createHash('sha256').update(ctx.uid).digest('hex').slice(0, 12),
     code: typeof code === 'string' || typeof code === 'number' ? code : null,
   });
 }

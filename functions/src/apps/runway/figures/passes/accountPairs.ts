@@ -338,7 +338,7 @@ export async function runAccountPairs(
   limit: number,
 ): Promise<number> {
   if (ctx.input.needsHome.length === 0) return 0;
-  const { memories } = await ctx.lists();
+  const memories = await ctx.lists.memories();
   const routes = memories.flatMap((memory) =>
     memory.kind === 'route' ? [memory] : [],
   );
@@ -371,7 +371,7 @@ export async function runAccountPairs(
     if (count >= limit || isPastDeadline(ctx)) return count;
     const paired = await pairOne(ctx, pair, getMoves).catch(
       (error: unknown) => {
-        logPassFailure('accountPair', ctx.uid, error);
+        logPassFailure('accountPair', ctx, error);
         return null;
       },
     );

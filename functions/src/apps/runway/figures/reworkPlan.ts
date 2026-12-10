@@ -81,7 +81,12 @@ const KNOWN_KINDS: readonly string[] = MOVE_KINDS;
 
 export type ReworkOutcome =
   | { kind: 'gone' }
-  | { kind: 'done'; zone: string; wakeAt: number | null }
+  | {
+      kind: 'done';
+      zone: string;
+      wakeAt: number | null;
+      hasPassFailure: boolean;
+    }
   | { kind: 'waiting'; zone: string; wakeAt: number | null };
 
 const planPath = (uid: string) => `apps/runway/plans/${uid}`;
@@ -362,6 +367,7 @@ export async function reworkPlan(
     lists,
     deadline: options.deadline ?? null,
     touched: new Set(),
+    failed: new Set(),
   };
   const passWrites =
     options.passesRun === true ? 0 : await runPasses(passContext);
@@ -379,7 +385,7 @@ export async function reworkPlan(
       input,
       figures: firstFigures,
       dirtyFrom,
-      readLists: lists,
+      readLists: lists.sort,
       from,
     },
     { firestore, key: planKey, uid, now, today },
@@ -440,5 +446,10 @@ export async function reworkPlan(
         },
         sendAlertPush,
       );
-  return { kind: 'done', zone, wakeAt };
+  return {
+    kind: 'done',
+    zone,
+    wakeAt,
+    hasPassFailure: passContext.failed.size > 0,
+  };
 }

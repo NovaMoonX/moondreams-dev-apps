@@ -141,13 +141,24 @@ export const pickZone = (
   notifyTimeZone: string | null | undefined,
 ): string => [timeZone, notifyTimeZone].find(isZone) ?? 'UTC';
 
-/** The state after a run that started at `now`: due again at midnight or in six hours when nothing was written meanwhile, a gap later when something was; a held alert's `wakeAt` brings it sooner. */
+/** How long a run that wrote nothing waits: a pass that failed comes back within minutes (hourly once the day's full runs are spent), anything else at midnight or in six hours. */
+const quietGapMs = (
+  state: Pick<ReworkState, 'runsToday' | 'nextMidnightAt'>,
+  now: number,
+  hasPassFailure: boolean,
+) => {
+  if (!hasPassFailure) return Math.min(state.nextMidnightAt - now, 6 * HOUR_MS);
+  return state.runsToday >= FULL_REWORKS_PER_DAY ? HOUR_MS : GUARDED_GAP_MS;
+};
+
+/** The state after a run that started at `now`: due again at midnight or in six hours when nothing was written meanwhile (soon after a pass failed), a gap later when something was; a held alert's `wakeAt` brings it sooner. */
 export function afterRun(
   state: ReworkState,
   seqAtStart: number,
   now: number,
   zone: string,
   wakeAt: number | null,
+  { hasPassFailure }: { hasPassFailure: boolean } = { hasPassFailure: false },
 ): ReworkState {
   const day = dayInZone(now, zone);
   const nextMidnightAt = nextMidnightAfter(now, zone);
@@ -162,9 +173,10 @@ export function afterRun(
     runsToday,
   };
   const dueAt =
-    state.seq === seqAtStart
-      ? Math.min(nextMidnightAt, now + 6 * HOUR_MS)
-      : now + gapAfterRun(next, now);
+    now +
+    (state.seq === seqAtStart
+      ? quietGapMs(next, now, hasPassFailure)
+      : gapAfterRun(next, now));
   return { ...next, dueAt: Math.min(dueAt, wakeAt ?? dueAt) };
 }
 

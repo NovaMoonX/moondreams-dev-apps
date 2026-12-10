@@ -26,6 +26,9 @@ import {
   findPurchaseMatches,
 } from '@apps/runway/engine/matching';
 import {
+  describeEmailJoin,
+  describePurchaseMatch,
+  describeSplitMatch,
   EMAIL_MATCH_WORDS,
   toBankMergeSealed,
   toEmailJoinSealed,
@@ -33,7 +36,12 @@ import {
   toEmailTwinSealed,
 } from '@apps/runway/engine/mergeText';
 import {
+  describeAccountPair,
+  describeDepositLinked,
+  describePayDay,
+  getCardNamer,
   getCardPaymentCovers,
+  getPairSideName,
   toDepositSealed,
   toPairSealed,
 } from '@apps/runway/engine/pairing';
@@ -93,18 +101,6 @@ import type {
 } from '@apps/runway/types';
 import { getPurchaseTitle } from '@apps/runway/utils/purchaseText';
 import { UNDO_WINDOW_MS } from '@/lib/undo';
-import {
-  getCardNamer,
-  describeAccountPair,
-  describeDepositLinked,
-  describePayDay,
-  getPairSideName,
-} from '@apps/runway/engine/pairing';
-import {
-  describeEmailJoin,
-  describePurchaseMatch,
-  describeSplitMatch,
-} from '@apps/runway/engine/mergeText';
 
 interface MatchPair {
   bank: OpenPurchase;

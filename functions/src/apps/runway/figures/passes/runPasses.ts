@@ -30,13 +30,16 @@ export async function runPasses(ctx: PassContext): Promise<number> {
       const total = await previous;
       if (isPastDeadline(ctx)) return total;
       const count = await run(ctx, MAX_PASS_WRITES).catch((error: unknown) => {
-        logPassFailure(name, ctx.uid, error);
+        logPassFailure(name, ctx, error);
         return 0;
       });
       return total + count;
     },
     Promise.resolve(0),
   );
-  if (written > 0) logger.info('runway.passes.done', { written });
+  const skipped = ctx.lists.skipped();
+  if (written > 0 || skipped > 0) {
+    logger.info('runway.passes.done', { written, skipped });
+  }
   return written;
 }

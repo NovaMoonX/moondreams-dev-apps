@@ -104,6 +104,31 @@ assert.equal(
   'a run clears the failures',
 );
 
+// A run that wrote nothing because a pass failed comes back in ten minutes, hourly once the day's full runs are spent.
+const failedPass = { hasPassFailure: true };
+assert.equal(
+  afterRun(state({ seq: 3 }), 3, started, 'UTC', null, failedPass).dueAt,
+  started + 10 * MINUTE_MS,
+  'a failed pass is retried within minutes',
+);
+assert.equal(
+  afterRun(
+    state({ seq: 3, runsToday: 60, runsDay: at('2026-05-01T00:00:00Z') }),
+    3,
+    started,
+    'UTC',
+    null,
+    failedPass,
+  ).dueAt,
+  started + HOUR_MS,
+  'a pass that keeps failing waits an hour once the day is spent',
+);
+assert.equal(
+  afterRun(state({ seq: 4 }), 3, started, 'UTC', null, failedPass).dueAt,
+  started + MINUTE_MS,
+  'a write during the run still comes back in 60s',
+);
+
 // A held alert's morning wake brings the plan back sooner than its usual time, and never later.
 const wake = at('2026-05-01T14:00:00Z');
 assert.equal(afterRun(state({ seq: 3 }), 3, started, 'UTC', wake).dueAt, wake);

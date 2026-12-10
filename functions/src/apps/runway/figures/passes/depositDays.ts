@@ -128,7 +128,10 @@ export async function runDepositDays(
   limit: number,
 ): Promise<number> {
   if (ctx.input.needsHome.length === 0) return 0;
-  const { isLinkHistory, memories } = await ctx.lists();
+  const [isLinkHistory, memories] = await Promise.all([
+    ctx.lists.isLinkHistory(),
+    ctx.lists.memories(),
+  ]);
   const waiting = ctx.input.needsHome.filter(
     (purchase) => !isLinkHistory(purchase),
   );
@@ -164,7 +167,7 @@ export async function runDepositDays(
     const count = await previous;
     if (count >= limit || isPastDeadline(ctx)) return count;
     const linked = await linkOne(ctx, link).catch((error: unknown) => {
-      logPassFailure('deposit', ctx.uid, error);
+      logPassFailure('deposit', ctx, error);
       return null;
     });
     if (linked === null) return count;

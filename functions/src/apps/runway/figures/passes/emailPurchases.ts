@@ -365,7 +365,7 @@ const runEach = <T extends { ids: readonly string[] }>(
       return count;
     }
     const written = await run(job).catch((error: unknown) => {
-      logPassFailure(pass, ctx.uid, error);
+      logPassFailure(pass, ctx, error);
       return null;
     });
     if (written === null) return count;
@@ -413,7 +413,7 @@ export async function runEmailTwins(
   }
   const twins = findEmailTwins([...byId.values()]);
   if (twins.split.size === 0 && twins.clear.size === 0) return 0;
-  const { isLinkHistory } = await ctx.lists();
+  const isLinkHistory = await ctx.lists.isLinkHistory();
   const splits = [...twins.split].flatMap(([emailId, bankIds]) => {
     const email = byId.get(emailId);
     const banks = bankIds.flatMap((id) => byId.get(id) ?? []);

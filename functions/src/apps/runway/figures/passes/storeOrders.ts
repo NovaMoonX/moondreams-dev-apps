@@ -287,9 +287,7 @@ export async function runStoreOrders(
       purchase.storeEmail?.kind === 'order' && purchase.date >= since,
   );
   if (!hasOpenAction && !hasRecentOrder) return 0;
-  const { emailEvents } = hasRecentOrder
-    ? await ctx.lists()
-    : { emailEvents: [] };
+  const emailEvents = hasRecentOrder ? await ctx.lists.emailEvents() : [];
   const liveIds = new Set(
     resolveEnvelopes(ctx.input.items, ctx.input.versions, ctx.today).map(
       ({ item }) => item.id,
@@ -312,7 +310,7 @@ export async function runStoreOrders(
       if (state.count >= limit || isPastDeadline(ctx)) return state;
       const written = await applyWork(ctx, work, state.all, liveIds).catch(
         (error: unknown) => {
-          logPassFailure('storeOrder', ctx.uid, error);
+          logPassFailure('storeOrder', ctx, error);
           return null;
         },
       );
