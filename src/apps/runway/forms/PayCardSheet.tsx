@@ -42,10 +42,7 @@ import {
 } from '@apps/runway/store/actions/cardActions';
 import { selectBalances } from '@apps/runway/store/selectors/billCoverSelectors';
 import { getMinimumDue } from '@apps/runway/engine/cards';
-import {
-  getLinkedStatement,
-  selectCardsWithBankDue,
-} from '@apps/runway/store/selectors/cardStatementSelectors';
+import { selectCardsWithBankDue } from '@apps/runway/store/selectors/cardStatementSelectors';
 import { selectAllCards } from '@apps/runway/store/selectors/runwaySelectors';
 import type { CardPaymentCovers, OpenCard } from '@apps/runway/types';
 import {
@@ -61,6 +58,7 @@ import {
   getMinimumDueOn,
 } from '@apps/runway/utils/cardText';
 import { UNDO_WINDOW_MS } from '@/lib/undo';
+import { getLinkedStatement } from '@apps/runway/engine/moveTick';
 
 interface PayCardSheetProps {
   card: OpenCard;
