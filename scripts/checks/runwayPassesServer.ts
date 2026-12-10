@@ -4,6 +4,10 @@ import assert from 'node:assert/strict';
 import { getApps, initializeApp } from 'firebase-admin/app';
 import { getFirestore, type Firestore } from 'firebase-admin/firestore';
 
+import {
+  getCostPaidMoveId,
+  getUndoMoveId,
+} from '../../src/apps/runway/engine/progress.ts';
 import { getMergeEntryId } from '../../src/apps/runway/engine/mergeText.ts';
 import { reworkPlan } from '../../functions/src/apps/runway/figures/reworkPlan.ts';
 import { SEALED_SCHEMA_VERSION } from '../../functions/src/apps/runway/link/linkShared.ts';
@@ -16,6 +20,7 @@ import {
   wrappedKeyPath,
 } from '../../functions/src/apps/runway/planKey.ts';
 import type {
+  CostPaidSealed,
   DoneForYouSealed,
   PurchaseDoc,
   PurchaseSealed,
@@ -343,8 +348,141 @@ async function checkBankMerge() {
   assert.equal(await count('changes'), 1);
 }
 
+/** Pass 2: a history purchase the person placed by hand, from before the link, merged with the one typed for it. */
+async function checkLinkHistoryMerge() {
+  const linkAt = today - 2 * DAY_MS + 3_600_000;
+  await firestore.doc(`${plan}/links/link-1`).set({
+    id: 'link-1',
+    status: 'active',
+    lastSyncAt: linkAt,
+    createdAt: linkAt,
+    sealed: seal({}),
+  });
+  await firestore.doc(`${plan}/accounts/acct-1`).set({
+    id: 'acct-1',
+    createdAt: startDate,
+    updatedAt: startDate,
+    archivedAt: null,
+    linkId: 'link-1',
+    sealed: seal({
+      name: 'Checking',
+      institution: 'Test Bank',
+      kind: 'checking',
+      countedTowardTotal: true,
+      isPullAccount: false,
+      lastFour: null,
+      balanceCents: null,
+      balanceOn: null,
+      holds: [],
+      apyBps: null,
+      interestDay: null,
+    }),
+  });
+  const date = today - 5 * DAY_MS;
+  const history = {
+    ...purchaseDoc('bank-hist', 'posted', true, 'Target', {
+      date,
+      amountCents: 7_700,
+      lines: [{ envelopeId: envelope, cents: 7_700, via: 'chosen' }],
+    }),
+    accountId: 'acct-1',
+    createdAt: linkAt + 1_000,
+    updatedAt: linkAt + 1_000,
+  };
+  const typed = typedDoc('typed-hist', 7_700, 'Target', date - DAY_MS);
+  await firestore.doc(`${plan}/purchases/bank-hist`).set(history);
+  await firestore.doc(`${plan}/purchases/typed-hist`).set(typed);
+
+  await run();
+  const merged = (await raw(
+    `${plan}/purchases/bank-hist`,
+  )) as unknown as PurchaseDoc;
+  assert.ok(
+    merged.updatedAt > history.updatedAt,
+    'the history purchase merged',
+  );
+  assert.equal(open<PurchaseSealed>(merged.sealed).note, 'Typed by hand');
+  assert.equal(
+    (await firestore.doc(`${plan}/purchases/typed-hist`).get()).exists,
+    false,
+    'the typed purchase is gone',
+  );
+  const id = getMergeEntryId(
+    { id: 'bank-hist', updatedAt: history.updatedAt },
+    { id: 'typed-hist', updatedAt: typed.updatedAt },
+  );
+  const entry = await firestore.doc(`${plan}/doneForYou/${id}`).get();
+  assert.equal(entry.get('kind'), 'merge');
+  assert.equal(open<DoneForYouSealed>(entry.get('sealed')).undo?.kind, 'merge');
+
+  const before = await count('doneForYou');
+  await run();
+  assert.equal(
+    await count('doneForYou'),
+    before,
+    'a second run writes nothing',
+  );
+}
+
+/** A bank merge whose typed purchase pays a cost: the mark is taken back and written again on the bank charge. */
+async function checkMergeMovesCostMark() {
+  const dueOn = today - 3 * DAY_MS;
+  const ref = { itemId: envelope, costId: 'cost-1', dueOn };
+  const markId = getCostPaidMoveId(ref.itemId, ref.costId, dueOn, 0);
+  const typed = typedDoc('typed-cost', 9_900, 'Movers', today - 3 * DAY_MS);
+  const typedSealed = open<PurchaseSealed>(typed.sealed);
+  await firestore.doc(`${plan}/purchases/typed-cost`).set({
+    ...typed,
+    sealed: seal({ ...typedSealed, costRef: ref }),
+  });
+  await firestore
+    .doc(`${plan}/purchases/bank-cost`)
+    .set(bankDoc('bank-cost', 9_900, 'Movers'));
+  await firestore.doc(`${plan}/moves/${markId}`).set({
+    id: markId,
+    kind: 'costPaid',
+    date: dueOn,
+    refId: ref.itemId,
+    reversesMoveId: null,
+    createdAt: now,
+    sealed: seal({
+      costId: ref.costId,
+      dueOn,
+      amountCents: 9_900,
+      paidOn: typed.date,
+      fromFreeCents: 0,
+      mark: 'purchase',
+      purchaseId: 'typed-cost',
+      fromGoalCents: 0,
+      goalId: null,
+      isPart: false,
+    } satisfies CostPaidSealed),
+  });
+
+  await run();
+  assert.equal(
+    (await firestore.doc(`${plan}/purchases/typed-cost`).get()).exists,
+    false,
+    'the typed purchase merged',
+  );
+  const bank = (await raw(
+    `${plan}/purchases/bank-cost`,
+  )) as unknown as PurchaseDoc;
+  assert.deepEqual(open<PurchaseSealed>(bank.sealed).costRef, ref);
+  const undo = await raw(`${plan}/moves/${getUndoMoveId(markId)}`);
+  assert.equal(undo.reversesMoveId, markId, 'the old mark is taken back');
+  const nextId = getCostPaidMoveId(ref.itemId, ref.costId, dueOn, 1);
+  const next = await raw(`${plan}/moves/${nextId}`);
+  assert.equal(next.kind, 'costPaid');
+  const moved = open<CostPaidSealed>(next.sealed);
+  assert.equal(moved.purchaseId, 'bank-cost', 'the mark is on the bank charge');
+  assert.equal(moved.amountCents, 9_900);
+}
+
 const CASES: { name: string; run: () => Promise<void> }[] = [
   { name: 'bank and typed merge', run: checkBankMerge },
+  { name: 'link history merge', run: checkLinkHistoryMerge },
+  { name: 'merge moves a cost mark', run: checkMergeMovesCostMark },
 ];
 
 async function main() {
