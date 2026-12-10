@@ -120,7 +120,7 @@ export interface DueCard {
   waitingCents: Cents;
 }
 
-interface CoveringPayment {
+export interface CoveringPayment {
   on: DateOnly;
   covers: CardPaymentCovers;
 }
@@ -362,7 +362,7 @@ const STARTED_PAYMENT_LEAD_DAYS = 3;
 export const STARTED_PAYMENT_WINDOW_DAYS = 14;
 const CARD_PAYMENT_CATEGORY = 'LOAN_PAYMENTS_CREDIT_CARD_PAYMENT';
 
-const isStillWaitedFor = (payment: OpenStartedPayment, today: DateOnly) =>
+export const isStillWaitedFor = (payment: OpenStartedPayment, today: DateOnly) =>
   today <= payment.startedOn + STARTED_PAYMENT_WINDOW_DAYS * DAY_MS;
 
 export interface StartedPaymentState {
@@ -614,110 +614,4 @@ export function getBankDueState(input: {
     rolledFrom: null,
     waitingCents: input.owedCents,
   };
-}
-
-/** A card's statement, only while the card is linked and its link still works: a broken link's last statement goes stale with nothing to correct it. */
-export const getLinkedStatement = (
-  runway: {
-    cardStatements: readonly OpenCardStatement[];
-    links: readonly { id: string; status: string }[];
-  },
-  card: Pick<OpenCard, 'id' | 'linkId'>,
-): OpenCardStatement | null => {
-  const isWorking = runway.links.some(
-    (link) => link.id === card.linkId && link.status === 'active',
-  );
-  if (card.linkId === null || !isWorking) return null;
-  return runway.cardStatements.find((entry) => entry.id === card.id) ?? null;
-};
-
-/** At Link, each card read from its bank and what warns about it from `today` up to `days` ahead (`getBankDueState`); a working link the bank can't answer for warns by its typed due day, each credit on the card or started payment paying for one due day, and a broken link stays quiet. A payment the person started counts only while it is still waited for on `waitedOn`. */
-export const getBankDueByCard = (input: {
-  owed: Readonly<Record<string, BankOwed>>;
-  cards: readonly OpenCard[];
-  runway: {
-    cardStatements: readonly OpenCardStatement[];
-    links: readonly { id: string; status: string }[];
-  };
-  started: readonly OpenStartedPayment[];
-  purchases: readonly OpenPurchase[];
-  startDate: DateOnly;
-  today: DateOnly;
-  days: number;
-  waitedOn: DateOnly;
-  /** The zone the card's creation day is read in; left out, the device's. */
-  zone?: string | null;
-}): Record<string, DueCard | null> =>
-  Object.fromEntries(
-    input.cards.flatMap((card) => {
-      const entry = input.owed[card.id];
-      if (entry === undefined) return [];
-      const due = getBankDueState({
-        card,
-        statement: getLinkedStatement(input.runway, card),
-        started: input.started,
-        purchases: input.purchases,
-        owedCents: entry.heldCents,
-        today: input.today,
-        days: input.days,
-        since: Math.max(
-          input.startDate,
-          dayInZone(card.createdAt, input.zone ?? null),
-        ),
-        waitedOn: input.waitedOn,
-      });
-      if (due !== undefined) return [[card.id, due]];
-      const isWorking = input.runway.links.some(
-        (link) => link.id === card.linkId && link.status === 'active',
-      );
-      if (!isWorking) return [[card.id, null]];
-      return [
-        [
-          card.id,
-          getCardDueState(
-            card,
-            entry.heldCents,
-            getSeenPayments(card, input),
-            input.today,
-            input.days,
-            Math.max(
-              input.startDate,
-              dayInZone(card.createdAt, input.zone ?? null),
-            ),
-          ),
-        ],
-      ];
-    }),
-  );
-
-/** The bank's credits on the card and the payments the person started that are still waited for, each paying for one due day as a minimum would, since a payment from an account Runway can't see leaves no move. */
-function getSeenPayments(
-  card: OpenCard,
-  input: {
-    started: readonly OpenStartedPayment[];
-    purchases: readonly OpenPurchase[];
-    waitedOn: DateOnly;
-  },
-): CoveringPayment[] {
-  const credits = input.purchases
-    .filter(
-      (purchase) =>
-        purchase.source === 'link' &&
-        (purchase.paidByCardId ?? null) === card.id &&
-        purchase.amountCents < 0,
-    )
-    .map((purchase): CoveringPayment => ({
-      on: purchase.date,
-      covers: 'minimum',
-    }));
-  const started = input.started
-    .filter(
-      (payment) =>
-        payment.cardId === card.id && isStillWaitedFor(payment, input.waitedOn),
-    )
-    .map((payment): CoveringPayment => ({
-      on: payment.startedOn,
-      covers: 'minimum',
-    }));
-  return [...credits, ...started];
 }

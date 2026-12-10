@@ -111,7 +111,9 @@ async function drainOne(
       return 'gone';
     }
     await settle(firestore, uid, (current) =>
-      afterRun(current, leased.seq, now, outcome.zone, outcome.wakeAt),
+      afterRun(current, leased.seq, now, outcome.zone, outcome.wakeAt, {
+        hasPassFailure: outcome.kind === 'done' && outcome.hasPassFailure,
+      }),
     );
     return outcome.kind;
   } catch (error) {

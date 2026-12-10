@@ -6,12 +6,7 @@ import type {
 } from '@apps/runway/types';
 
 import { getCardName, issuerMatcher } from './cardNames';
-import {
-  getBankDueByCard,
-  getBankDueDay,
-  getDueCards,
-  getLinkedStatement,
-} from './cards';
+import { getBankDueDay, getDueCards } from './cards';
 import { startOfUtcDay } from './dates';
 import { CARD_DUE_WARN_DAYS } from './engineConstants';
 import {
@@ -24,6 +19,7 @@ import {
 import { findEmailTwins } from './emailTwins';
 import { isTrackingLevel } from './level';
 import { findDue } from './lookahead';
+import { getBankDueByCard, getLinkedStatement } from './moveTick';
 
 export interface NeedsYouItem {
   kind: 'bill' | 'card';

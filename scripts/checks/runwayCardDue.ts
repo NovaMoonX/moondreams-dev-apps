@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict';
 
 import {
-  getBankDueByCard,
   getBankDueState,
   getDueCards,
   getStatementLeft,
 } from '../../src/apps/runway/engine/cards.ts';
+import { getBankDueByCard } from '../../src/apps/runway/engine/moveTick.ts';
 import { getWalletCardName } from '../../src/apps/runway/engine/needsYou.ts';
 import type {
   OpenCard,

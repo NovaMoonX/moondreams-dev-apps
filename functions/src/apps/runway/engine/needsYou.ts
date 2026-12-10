@@ -7,12 +7,7 @@ import type {
 } from '../runwayTypes.js';
 
 import { getCardName, issuerMatcher } from './cardNames.js';
-import {
-  getBankDueByCard,
-  getBankDueDay,
-  getDueCards,
-  getLinkedStatement,
-} from './cards.js';
+import { getBankDueDay, getDueCards } from './cards.js';
 import { startOfUtcDay } from './dates.js';
 import { CARD_DUE_WARN_DAYS } from './engineConstants.js';
 import {
@@ -25,6 +20,7 @@ import {
 import { findEmailTwins } from './emailTwins.js';
 import { isTrackingLevel } from './level.js';
 import { findDue } from './lookahead.js';
+import { getBankDueByCard, getLinkedStatement } from './moveTick.js';
 
 export interface NeedsYouItem {
   kind: 'bill' | 'card';

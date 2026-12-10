@@ -21,12 +21,10 @@ import {
   openCard,
   openDay,
   openItem,
-  openMatchKeys,
   openMove,
   openPlan,
   openPurchase,
   openRecord,
-  openRule,
   openStartedPayment,
   openVersion,
   type ReadSealed,
@@ -58,12 +56,16 @@ import type {
   PlanSealedFields,
   PlanVersionDoc,
   PurchaseDoc,
-  RuleDoc,
-  RuleSealed,
   ShareSummary,
   StartedPaymentDoc,
 } from '../runwayTypes.js';
 import { runAlerts, type SendAlertPush } from './alerts.js';
+import {
+  isPastDeadline,
+  makeLists,
+  type PassContext,
+} from './passes/passKit.js';
+import { runPasses } from './passes/runPasses.js';
 import { readNeedsYou } from './reworkNeeds.js';
 import { readClosing, rebuildClosingsOnServer } from './rebuildClosings.js';
 import { HOUR_MS, MINUTE_MS, pickZone } from './reworkState.js';
@@ -71,15 +73,22 @@ import {
   applyPlaced,
   logSortFailure,
   sortPurchases,
+  toPurposeEmojis,
   type SortContext,
 } from './sortPurchases.js';
+import { toItemLooks } from '../engine/itemLooks.js';
 
 const SUMMARY_FRESH_MS = 6 * HOUR_MS;
 const KNOWN_KINDS: readonly string[] = MOVE_KINDS;
 
 export type ReworkOutcome =
   | { kind: 'gone' }
-  | { kind: 'done'; zone: string; wakeAt: number | null }
+  | {
+      kind: 'done';
+      zone: string;
+      wakeAt: number | null;
+      hasPassFailure: boolean;
+    }
   | { kind: 'waiting'; zone: string; wakeAt: number | null };
 
 const planPath = (uid: string) => `apps/runway/plans/${uid}`;
@@ -172,7 +181,13 @@ export async function reworkPlan(
   uid: string,
   now: number,
   sendAlertPush?: SendAlertPush,
-  options: { deadline?: number; canRebuild?: boolean } = {},
+  options: {
+    deadline?: number;
+    canRebuild?: boolean;
+    passesRun?: boolean;
+    /** A pass failed in the run that wrote and called this one, so the retry wake still applies. */
+    hadPassFailure?: boolean;
+  } = {},
 ): Promise<ReworkOutcome> {
   const planSnapshot = await firestore.doc(planPath(uid)).get();
   if (!planSnapshot.exists) return { kind: 'gone' };
@@ -340,33 +355,42 @@ export async function reworkPlan(
     ).flat(),
     closing,
   });
+  const lists = makeLists(firestore, uid, read, input, itemDocs);
+  const firstFigures = computeFigures(input);
+  const passContext: PassContext = {
+    firestore,
+    key: planKey,
+    uid,
+    now,
+    today,
+    input,
+    figures: firstFigures,
+    dirtyFrom,
+    from,
+    looks: toItemLooks(input.versions, toPurposeEmojis(input.versions)),
+    lists,
+    deadline: options.deadline ?? null,
+    touched: new Set(),
+    failed: new Set(),
+  };
+  const passWrites =
+    options.passesRun === true ? 0 : await runPasses(passContext);
+  if (passWrites > 0 && isPastDeadline(passContext)) {
+    return { kind: 'waiting', zone, wakeAt: Date.now() + MINUTE_MS };
+  }
+  if (passWrites > 0) {
+    return reworkPlan(firestore, keyring, uid, now, sendAlertPush, {
+      ...options,
+      passesRun: true,
+      hadPassFailure: passContext.failed.size > 0,
+    });
+  }
   const figures = await sortThenCompute(
     {
       input,
-      figures: computeFigures(input),
+      figures: firstFigures,
       dirtyFrom,
-      readLists: async () => {
-        const [ruleDocs, linkDocs] = await Promise.all([
-          under('rules').get(),
-          under('links').get(),
-        ]);
-        return {
-          rules: (
-            await Promise.all(
-              toDocs<RuleDoc>(ruleDocs).map((rule) =>
-                openOrSkip(async () =>
-                  openRule(rule, await read<Partial<RuleSealed>>(rule.sealed)),
-                ),
-              ),
-            )
-          ).flat(),
-          links: linkDocs.docs.map((link) => ({
-            id: link.id,
-            createdAt: link.get('createdAt') as number,
-          })),
-          matchKeys: await openMatchKeys(itemDocs, read),
-        };
-      },
+      readLists: lists.sort,
       from,
     },
     { firestore, key: planKey, uid, now, today },
@@ -441,5 +465,11 @@ export async function reworkPlan(
         },
         sendAlertPush,
       );
-  return { kind: 'done', zone, wakeAt };
+  return {
+    kind: 'done',
+    zone,
+    wakeAt,
+    hasPassFailure:
+      passContext.failed.size > 0 || options.hadPassFailure === true,
+  };
 }

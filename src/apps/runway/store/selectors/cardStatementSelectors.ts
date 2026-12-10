@@ -2,16 +2,14 @@ import { createSelector } from '@reduxjs/toolkit';
 
 import type { RootState } from '@/store';
 import { CARD_DUE_WARN_DAYS } from '@apps/runway/constants';
+import { getBankDueDay, type DueCard } from '@apps/runway/engine/cards';
 import {
   getBankDueByCard,
-  getBankDueDay,
   getLinkedStatement,
-  type DueCard,
-} from '@apps/runway/engine/cards';
+} from '@apps/runway/engine/moveTick';
 import { todayAsUtcDate } from '@apps/runway/engine/dates';
 import { selectBankOwedByCard } from '@apps/runway/store/selectors/cardBankSelectors';
 import { selectAllCards } from '@apps/runway/store/selectors/runwaySelectors';
-export { getBankDueByCard, getLinkedStatement };
 
 /** Every card with the bank's due day in place of the typed one while it is linked and the bank names one; never written back, so unlinking brings the typed day back. For reading due dates only: a form that saves a card reads it from `selectAllCards`. */
 export const selectCardsWithBankDue = createSelector(

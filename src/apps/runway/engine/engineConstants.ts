@@ -392,6 +392,57 @@ export const SPILL_ENGINE_WORDS = {
 export const DONE_FOR_YOU_ENGINE_WORDS = {
   ruleSent: (purchase: string, envelope: string) =>
     `${purchase} went to ${envelope}`,
+  matchedOne: (name: string) => `${name} matched the one you added`,
+  matchedOneSub: 'Counted once, at the bank’s amount.',
+} as const;
+
+export const STORE_ORDER_ENGINE_WORDS = {
+  refundApplied: (store: string, amount: string, place: string) =>
+    `${store} refund of ${amount} went back to ${place}`,
+  refundTied: (store: string, amount: string) =>
+    `${store} refund of ${amount} tied to its order`,
+  refundTiedWhy:
+    'Part of the order came from an envelope that is gone, so pick where the money goes.',
+  refundWhyNumber: (orderNumber: string) =>
+    `The store’s email named order ${orderNumber}.`,
+  refundWhyStore: (store: string) =>
+    `No order number came with it, and this is the only ${store} purchase from the last 60 days that fits.`,
+  cancelTakenOff: (store: string, amount: string) =>
+    `${amount} of a ${store} order was cancelled`,
+  cancelWhole: (store: string) => `${store} order cancelled`,
+  cancelWhy: 'The store cancelled it before the card was charged.',
+  cancelAfterCharge: (store: string, amount: string, place: string) =>
+    `${store} cancellation of ${amount} went back to ${place}`,
+  refundSummary: (store: string, place: string) =>
+    `A refund from ${store} went back to ${place}.`,
+  cancelSummary: (store: string) =>
+    `${store} cancelled part of an order, so it was taken off the order.`,
+  freeToSpend: 'Free to Spend',
+  severalEnvelopes: 'where the order counted',
+  store: 'The store',
+} as const;
+
+/** Days an unconfirmed income day stays on the list after its date. */
+export const OVERDUE_DAYS = 14;
+
+/** The most checklist ticks a day keeps. */
+export const MAX_DONE_LINE_IDS = 200;
+
+export const CASH_OR_DEBIT_NAME = 'Cash or debit';
+
+export const DEPOSIT_ENGINE_WORDS = {
+  linkedOne: (amount: string, day: string) =>
+    `Linked your ${amount} deposit to ${day}`,
+  depositLinked: 'It will not count as spending.',
+} as const;
+
+export const PAIR_ENGINE_WORDS = {
+  transferred: (amount: string, from: string, to: string) =>
+    `Moved ${amount} from ${from} to ${to}`,
+  paidCard: (amount: string, card: string, from: string) =>
+    `Recorded a ${amount} payment to ${card} from ${from}`,
+  moved: 'It will not count as spending or income.',
+  cardPaid: 'The card shows it as paid.',
 } as const;
 
 /** How many days ahead Home warns that a card with money waiting is due. */
