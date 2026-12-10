@@ -343,8 +343,141 @@ async function checkBankMerge() {
   assert.equal(await count('changes'), 1);
 }
 
+const storeDoc = (
+  id: string,
+  merchant: string,
+  amountCents: number,
+  date: number,
+  kind: 'order' | 'cancel',
+  orderNumber: string,
+): PurchaseDoc => {
+  const isOrder = kind === 'order';
+  const base = purchaseDoc(id, 'posted', isOrder, merchant, { date });
+  return {
+    ...base,
+    source: 'email',
+    needsHome: !isOrder,
+    emailWaiting: false,
+    sealed: seal({
+      ...open<PurchaseSealed>(base.sealed),
+      amountCents,
+      lines: isOrder
+        ? [{ envelopeId: envelope, cents: amountCents, via: 'chosen' }]
+        : [{ envelopeId: null, cents: amountCents, via: 'free' }],
+      assignedBy: isOrder ? 'person' : null,
+      storeEmail: { kind, orderNumber, isWholeOrder: false, merchant },
+    } satisfies PurchaseSealed),
+  };
+};
+
+/** Pass 6: a store's cancellation taken off the order it cancels. */
+async function checkStoreOrder() {
+  const order = storeDoc(
+    'order-zappos',
+    'Zappos',
+    9_000,
+    today - 3 * DAY_MS,
+    'order',
+    'ZP-48213',
+  );
+  const cancel = storeDoc(
+    'cancel-zappos',
+    'Zappos',
+    -2_500,
+    today - DAY_MS,
+    'cancel',
+    'ZP-48213',
+  );
+  await run();
+  const doneBefore = await count('doneForYou');
+  const changesBefore = await count('changes');
+  await firestore.doc(`${plan}/purchases/${order.id}`).set(order);
+  await firestore.doc(`${plan}/purchases/${cancel.id}`).set(cancel);
+
+  await run();
+  const written = (await raw(
+    `${plan}/purchases/${order.id}`,
+  )) as unknown as PurchaseDoc;
+  const orderSealed = open<PurchaseSealed>(written.sealed);
+  assert.equal(orderSealed.amountCents, 6_500);
+  assert.deepEqual(orderSealed.lines, [
+    { envelopeId: envelope, cents: 6_500, via: 'chosen' },
+  ]);
+  assert.equal(orderSealed.orderLog?.length, 1);
+  assert.equal(orderSealed.orderLog?.[0].cents, 2_500);
+  assert.equal(orderSealed.orderLog?.[0].purchaseId, cancel.id);
+  assert.ok(written.updatedAt >= order.updatedAt + 1);
+  const kept = (await raw(
+    `${plan}/purchases/${cancel.id}`,
+  )) as unknown as PurchaseDoc;
+  assert.equal(kept.needsHome, false, 'the cancellation left Needs a home');
+  assert.deepEqual(open<PurchaseSealed>(kept.sealed).lines, []);
+  assert.equal(await count('changes'), changesBefore + 1);
+  const entries = await firestore.collection(`${plan}/doneForYou`).get();
+  assert.equal(entries.size, doneBefore + 1);
+  const entry = entries.docs.find(
+    (found) => found.get('kind') === 'storeCancel',
+  );
+  assert.ok(entry, 'a storeCancel entry');
+  const sealed = open<DoneForYouSealed>(entry.get('sealed'));
+  assert.equal(sealed.title, '$25.00 of a Zappos order was cancelled');
+  assert.equal(
+    sealed.why,
+    'The store cancelled it before the card was charged.',
+  );
+  assert.equal(sealed.subject?.purchaseId, order.id);
+  assert.equal(sealed.undo?.kind, 'storeCancel');
+  const undo = sealed.undo as Extract<
+    NonNullable<DoneForYouSealed['undo']>,
+    { kind: 'storeCancel' }
+  >;
+  assert.equal(undo.before.amountCents, 9_000);
+  assert.equal(undo.written.updatedAt, written.updatedAt);
+  assert.equal(undo.cancel?.id, cancel.id);
+
+  await run();
+  assert.equal(
+    await count('doneForYou'),
+    doneBefore + 1,
+    'a second run writes nothing',
+  );
+  assert.equal(await count('changes'), changesBefore + 1);
+
+  const staleOrder = storeDoc(
+    'order-gap',
+    'Gap',
+    4_000,
+    today - 3 * DAY_MS,
+    'order',
+    'GP-99120',
+  );
+  await firestore.doc(`${plan}/purchases/${staleOrder.id}`).set(staleOrder);
+  await firestore
+    .doc(`${plan}/purchases/cancel-gap`)
+    .set(
+      storeDoc(
+        'cancel-gap',
+        'Gap',
+        -1_000,
+        today - DAY_MS,
+        'cancel',
+        'GP-99120',
+      ),
+    );
+  await run(
+    withChangeBeforeFirstTransaction(`${plan}/purchases/${staleOrder.id}`),
+  );
+  assert.equal(
+    (await raw(`${plan}/purchases/cancel-gap`)).needsHome,
+    true,
+    'a pair changed after it was read is not tied',
+  );
+  assert.equal(await count('doneForYou'), doneBefore + 1);
+}
+
 const CASES: { name: string; run: () => Promise<void> }[] = [
   { name: 'bank and typed merge', run: checkBankMerge },
+  { name: 'store order cancellation', run: checkStoreOrder },
 ];
 
 async function main() {
