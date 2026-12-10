@@ -63,7 +63,11 @@ import TimelineViewOptions from '@apps/waypoint/components/TimelineViewOptions';
 import WeatherAttribution from '@apps/waypoint/components/WeatherAttribution';
 import DayDetailHost, { type DayDetailHandle } from '@apps/waypoint/components/DayDetailHost';
 import LogisticsDetailHost, { type LogisticsDetailHandle } from '@apps/waypoint/components/LogisticsDetailHost';
+import LegModeSheet from '@apps/waypoint/components/LegModeSheet';
+import LegRow from '@apps/waypoint/components/LegRow';
 import LogisticsRow from '@apps/waypoint/components/LogisticsRow';
+import { useLegRoutes } from '@apps/waypoint/queries/legRouteQueries';
+import { getDayLegs, getLegLookups, getLegMinutes, type DayLeg } from '@apps/waypoint/utils/legs';
 import ArrivalsSheet from '@apps/waypoint/components/ArrivalsSheet';
 import TravelMarkerRow from '@apps/waypoint/components/TravelMarkerRow';
 import { groupDayMarkers, type TravelRowGroup } from '@apps/waypoint/utils/travelRows';
@@ -205,6 +209,21 @@ export function TimelineSection({
     }
     setArrivals({ dayIndex: first.dayIndex, direction: group.direction });
   };
+  const [openLegKey, setOpenLegKey] = useState<string | null>(null);
+  const legsByDay = useMemo(
+    () =>
+      isEasierPlanning
+        ? new Map(Array.from({ length: dayCount }, (_, dayIndex) => [dayIndex, getDayLegs({ trip, events, stays, dayIndex })] as const))
+        : new Map<number, DayLeg[]>(),
+    [isEasierPlanning, trip, events, stays, dayCount],
+  );
+  const legLookups = useMemo(() => [...legsByDay.values()].flat().flatMap((leg) => getLegLookups(leg)), [legsByDay]);
+  const { answers: legAnswers } = useLegRoutes({ tripId: trip.id, lookups: legLookups, isEnabled: isEasierPlanning });
+  const legByEventId = useMemo(
+    () => new Map([...legsByDay.values()].flat().map((leg) => [leg.toEvent.id, leg] as const)),
+    [legsByDay],
+  );
+  const openLegEntry = openLegKey === null ? null : ([...legsByDay.entries()].flatMap(([dayIndex, legs]) => legs.map((leg) => ({ dayIndex, leg }))).find((entry) => entry.leg.key === openLegKey) ?? null);
   const logisticsByDay = useMemo(
     () =>
       noExpenseOnly || hideCompact
@@ -719,7 +738,13 @@ export function TimelineSection({
     const timelineNodes = buildTimelineItems(items.filter((event) => !untimedItems.includes(event)), { readsLegacyOutings: canUseOutings(trip), allEvents: events, splitsStacks: readsOutings }).map((item) => {
       const first = item.kind === 'event' ? item.event : item.kind === 'outing' ? (item.outing.parent ?? item.outing.stops[0]) : item.events[0];
       const outingMinutes = item.kind === 'outing' ? toMinutes(item.outing.startTime) : null;
-      return { minutes: outingMinutes ?? toMinutes(getEventSortTime(trip, first)) ?? 0, node: renderTimelineItem(item) };
+      const leg = dayIndex !== undefined && item.kind === 'event' ? legByEventId.get(item.event.id) : undefined;
+      const card = renderTimelineItem(item);
+      const node = leg === undefined ? card : [
+        <LegRow key={`leg-${leg.key}`} leg={leg} minutes={getLegMinutes(leg, legAnswers).minutes} onOpen={(opened) => setOpenLegKey(opened.key)} />,
+        card,
+      ];
+      return { minutes: outingMinutes ?? toMinutes(getEventSortTime(trip, first)) ?? 0, node };
     });
     const stayRows = (dayIndex === undefined ? [] : (logisticsByDay.get(dayIndex) ?? []))
       .map((entry) => ({ minutes: toMinutes(entry.time) ?? -1, node: <LogisticsRow key={entry.key} entry={entry} onOpen={(opened) => logisticsDetailRef.current?.open(opened)} /> }));
@@ -1498,6 +1523,18 @@ export function TimelineSection({
         />
       )}
       {editor}
+      {openLegEntry !== null && (
+        <LegModeSheet
+          key={openLegEntry.leg.key}
+          trip={trip}
+          currentUserId={currentUserId}
+          leg={openLegEntry.leg}
+          dayIndex={openLegEntry.dayIndex}
+          stays={stays}
+          onClose={() => setOpenLegKey(null)}
+          onChangeTime={() => openChangeTime(openLegEntry.leg.toEvent)}
+        />
+      )}
     </>
   );
 }

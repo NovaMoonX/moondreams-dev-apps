@@ -43,3 +43,40 @@ export function openMapNavigation(location: MapLocation) {
     window.location.assign(url);
   }
 }
+
+export type MapTravelMode = 'driving' | 'walking' | 'bicycling' | 'transit';
+
+interface MapPoint {
+  latitude: number;
+  longitude: number;
+}
+
+const APPLE_DIRECTION_FLAGS: Record<MapTravelMode, string> = {
+  driving: 'd',
+  walking: 'w',
+  bicycling: 'w',
+  transit: 'r',
+};
+
+export function getMapDirectionsUrl(
+  from: MapPoint,
+  to: MapPoint,
+  mode: MapTravelMode,
+) {
+  const origin = `${from.latitude},${from.longitude}`;
+  const destination = `${to.latitude},${to.longitude}`;
+
+  if (isApplePlatform()) {
+    return `maps://?saddr=${origin}&daddr=${destination}&dirflg=${APPLE_DIRECTION_FLAGS[mode]}`;
+  }
+
+  return `https://www.google.com/maps/dir/?api=1&origin=${origin}&destination=${destination}&travelmode=${mode}`;
+}
+
+export function openMapDirections(
+  from: MapPoint,
+  to: MapPoint,
+  mode: MapTravelMode,
+) {
+  window.location.assign(getMapDirectionsUrl(from, to, mode));
+}
