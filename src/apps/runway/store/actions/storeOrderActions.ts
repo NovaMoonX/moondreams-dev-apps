@@ -5,11 +5,7 @@ import { generateUuid } from '@/utils/idUtils';
 import { sealJson } from '@apps/runway/security';
 import { markLedgerWrite } from '@apps/runway/store/actions/closingActions';
 import { runHeldTransaction } from '@apps/runway/store/actions/heldTransaction';
-import {
-  getChangeItemIds,
-  readUnchanged,
-  toSealedPayload,
-} from '@apps/runway/store/actions/purchaseActions';
+import { readUnchanged } from '@apps/runway/store/actions/purchaseActions';
 import type {
   ChangeDoc,
   ChangeSealed,
@@ -20,6 +16,8 @@ import type {
   PurchaseSealed,
   RunwayEncryption,
 } from '@apps/runway/types';
+import { getChangeItemIds } from '@apps/runway/engine/mergeMatch';
+import { toSealedPayload } from '@apps/runway/engine/purchases';
 
 const planRef = (uid: string) => doc(db, 'apps', 'runway', 'plans', uid);
 const purchaseRef = (uid: string, id: string) =>
