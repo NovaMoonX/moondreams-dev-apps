@@ -70,11 +70,8 @@ import type {
 import { selectSelfPayingBills } from '@apps/runway/store/selectors/autoPaySelectors';
 import { selectLevel } from '@apps/runway/store/selectors/levelSelectors';
 import { needsPaidAmount, useBillPaid } from '@apps/runway/hooks/useBillPaid';
-import {
-  getBillCardName,
-  getCardName,
-  getMarkCardId,
-} from '@apps/runway/utils/cardText';
+import { getBillCardName, getCardName } from '@apps/runway/utils/cardText';
+import { getMarkCardId } from '@apps/runway/engine/autoPayWrite';
 import { isTrackingLevel } from '@apps/runway/engine/level';
 import { UNDO_WINDOW_MS } from '@/lib/undo';
 import { getMoveLineId } from '@apps/runway/engine/moveTick';
@@ -471,7 +468,12 @@ function ChecklistScreen({ day, lines }: ChecklistScreenProps) {
         encryption,
         unpaid.map(({ billId, payment }) => ({
           billId,
-          cardId: getMarkCardId(store.getState(), billId, payment.dueOn),
+          cardId: getMarkCardId(
+            selectLevel(store.getState()),
+            store.getState().runway.versions,
+            billId,
+            payment.dueOn,
+          ),
           dueOn: payment.dueOn,
           amountCents: payment.totalCents,
           fundedCents: payment.heldNowCents,

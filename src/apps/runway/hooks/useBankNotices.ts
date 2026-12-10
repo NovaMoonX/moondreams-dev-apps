@@ -5,14 +5,15 @@ import { store, useAppSelector } from '@/store';
 import { formatDateOrdinalUTC } from '@/utils/formatUtils';
 import { formatCents } from '@/utils/moneyUtils';
 import { AUTO_PAY_WORDS, DONE_FOR_YOU_WORDS } from '@apps/runway/constants';
+import { getHeldFor, getMarkCardId } from '@apps/runway/engine/autoPayWrite';
 import { todayAsUtcDate } from '@apps/runway/engine/dates';
 import type { BillNotice, NoticeMark } from '@apps/runway/engine/bankNotices';
 import { countMarks } from '@apps/runway/engine/progress';
 import { inTurn } from '@apps/runway/hooks/paidQueue';
-import { getHeldFor } from '@apps/runway/hooks/useBillPaid';
 import { recordDone } from '@apps/runway/hooks/useDoneForYou';
 import { getRunwayEncryption } from '@apps/runway/queries/runwayKeyQueries';
 import { markBillPaid } from '@apps/runway/store/actions/moveActions';
+import { selectLevel } from '@apps/runway/store/selectors/levelSelectors';
 import {
   selectBillNotices,
   selectNoticeMarks,
@@ -24,7 +25,6 @@ import {
   selectBillPayments,
   selectItemLooks,
 } from '@apps/runway/store/selectors/runwaySelectors';
-import { getMarkCardId } from '@apps/runway/utils/cardText';
 import { toSubject } from '@apps/runway/utils/doneForYouSubject';
 
 async function writeNoticeMark(uid: string, mark: NoticeMark) {
@@ -41,7 +41,12 @@ async function writeNoticeMark(uid: string, mark: NoticeMark) {
       amountCents: mark.amountCents,
       fundedCents: payment ? getHeldFor(payment, mark.amountCents) : 0,
       paidOn: mark.paidOn,
-      cardId: getMarkCardId(state, mark.billId, mark.dueOn),
+      cardId: getMarkCardId(
+        selectLevel(state),
+        state.runway.versions,
+        mark.billId,
+        mark.dueOn,
+      ),
       marks: countMarks(state.runway.moves, mark.billId, mark.dueOn),
       auto: { isEstimate: false, purchaseId: null },
       summary: AUTO_PAY_WORDS.emailSummary(
