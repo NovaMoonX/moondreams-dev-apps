@@ -35,6 +35,18 @@ export function getDigestDay(now: number, settings: DigestSettings) {
 export const claimPath = (uid: string, date: string) =>
   `apps/runway/server/${uid}/notified/needsHome_${date}`;
 
+/** How long before the person's hour the banks are asked for new transactions, so the server has sorted them by the digest. */
+export const REFRESH_AHEAD_MS = 30 * 60_000;
+
+/** The digest's local date when the person's hour starts within the next half hour and hasn't started yet, else null. */
+export const getRefreshDay = (now: number, settings: DigestSettings) =>
+  getDigestDay(now, settings)
+    ? null
+    : getDigestDay(now + REFRESH_AHEAD_MS, settings);
+
+export const refreshClaimPath = (uid: string, date: string) =>
+  `apps/runway/server/${uid}/notified/refresh_${date}`;
+
 export interface SortingState {
   isPaused: boolean;
   from: number;
