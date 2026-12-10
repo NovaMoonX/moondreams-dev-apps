@@ -2837,8 +2837,7 @@ export const AUTO_PAY_WORDS = {
   cardBillsMore: (count: number) => `Show ${count} more`,
   cardBillsFewer: 'Show fewer',
   autoSummary: AUTO_PAY_ENGINE_WORDS.autoSummary,
-  emailSummary: (name: string, due: string, amount: string) =>
-    `${name} was marked paid from your bank’s email: ${amount} due\u00a0${due}.`,
+  emailSummary: AUTO_PAY_ENGINE_WORDS.emailSummary,
   correctedSummary: (name: string, due: string, amount: string) =>
     `Changed ${name}'s ${due} payment to ${amount}.`,
   matchedSummary: AUTO_PAY_ENGINE_WORDS.matchedSummary,
@@ -6255,8 +6254,8 @@ export const DONE_FOR_YOU_WORDS = {
   kindPair: 'Moved between accounts',
   kindAutoMark: 'Marked paid',
   kindEmailPaid: 'Paid, from your bank’s email',
-  emailPaid: (name: string) => `Marked ${name} paid`,
-  emailPaidWhy: 'Your bank’s email says it sent this payment.',
+  emailPaid: DONE_FOR_YOU_ENGINE_WORDS.emailPaid,
+  emailPaidWhy: DONE_FOR_YOU_ENGINE_WORDS.emailPaidWhy,
   undoEmailPaid: 'Undo and mark it not paid',
   undoneEmailPaid: 'Marked not paid',
   emailPaidGone: 'It is no longer marked paid, so there is nothing to undo.',

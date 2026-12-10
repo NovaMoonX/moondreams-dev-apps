@@ -2,12 +2,17 @@
 import assert from 'node:assert/strict';
 
 import { getApps, initializeApp } from 'firebase-admin/app';
-import { getFirestore, type Firestore } from 'firebase-admin/firestore';
+import {
+  getFirestore,
+  Timestamp,
+  type Firestore,
+} from 'firebase-admin/firestore';
 import { getStorage } from 'firebase-admin/storage';
 
 import {
   getAutoMarkEntryId,
   getChargeEntryId,
+  getNoticeEntryId,
 } from '../../src/apps/runway/engine/autoPayWrite.ts';
 import {
   getCostPaidMoveId,
@@ -1452,6 +1457,7 @@ const autoPayBill = async (
   name: string,
   dueOn: number,
   cardId: string | null,
+  paysItself = true,
 ) => {
   await firestore.doc(`${plan}/items/${id}`).set({
     id,
@@ -1490,7 +1496,7 @@ const autoPayBill = async (
       groupId: null,
       paidByCardId: cardId,
       accountId: null,
-      paysItself: true,
+      paysItself,
     }),
   });
 };
@@ -1545,6 +1551,85 @@ async function checkAutoMark() {
 
   await run();
   assert.equal((await doneOf('autoMark')).length, doneBefore + 1);
+  assert.equal(await paymentChanges(), changesBefore + 1);
+  await firestore.doc(plan).update({
+    trackingPeriods: [{ from: startDate, to: null, linkedFrom: startDate }],
+  });
+}
+
+/** Pass 8, after the autopay marks: at Track, a bank email saying a bill's payment was sent marks it paid; Plan and Link never do. */
+async function checkNoticePaid() {
+  const dueOn = today - DAY_MS;
+  const billId = 'bill-quillo-notice';
+  await autoPayBill(billId, 'Quillo Power', dueOn, null, false);
+  await firestore.doc(`${plan}/emailEvents/event-quillo-sent`).set({
+    id: 'event-quillo-sent',
+    receivedAt: now - 3_600_000,
+    outcome: 'notice',
+    expiresAt: Timestamp.fromMillis(now + 30 * DAY_MS),
+    noticeAnswer: null,
+    sealed: seal({
+      from: 'alerts@bank.example',
+      subject: 'Your payment was sent',
+      bankNotice: {
+        kind: 'paymentSent',
+        payee: 'Quillo Power',
+        amountCents: 1_599,
+        date: dueOn,
+        lastFour: null,
+        isCardPayment: false,
+      },
+    }),
+  });
+  const markId = getPaidMoveId(billId, dueOn, 0);
+  const doneBefore = (await doneOf('emailPaid')).length;
+  const changesBefore = await paymentChanges();
+
+  await firestore.doc(plan).update({ trackingPeriods: [] });
+  await run();
+  await firestore.doc(plan).update({
+    trackingPeriods: [{ from: startDate, to: null, linkedFrom: startDate }],
+  });
+  await run();
+  assert.equal(
+    (await firestore.doc(`${plan}/moves/${markId}`).get()).exists,
+    false,
+    'nothing is marked at Plan or Link',
+  );
+  assert.equal((await doneOf('emailPaid')).length, doneBefore);
+
+  await firestore.doc(plan).update({
+    trackingPeriods: [{ from: startDate, to: null, linkedFrom: null }],
+  });
+  await run();
+  const move = await raw(`${plan}/moves/${markId}`);
+  assert.equal(move.kind, 'billPaid');
+  assert.equal(move.date, dueOn);
+  assert.equal(move.refId, billId);
+  assert.deepEqual(unversioned(open<BillPaidSealed>(move.sealed)), {
+    amountCents: 1_599,
+    paidOn: dueOn,
+    fromFreeCents: 1_599,
+    cardId: null,
+    auto: { isEstimate: false, purchaseId: null },
+  });
+  assert.equal(await paymentChanges(), changesBefore + 1);
+  const entries = await doneOf('emailPaid');
+  assert.equal(entries.length, doneBefore + 1);
+  const entry = entries.find((item) => item.id === getNoticeEntryId(markId));
+  assert.ok(entry, 'the entry id is made from the mark');
+  const sealed = open<DoneForYouSealed>(entry.get('sealed'));
+  assert.equal(sealed.title, 'Marked Quillo Power paid');
+  assert.deepEqual(sealed.undo, {
+    kind: 'emailPaid',
+    billId,
+    dueOn,
+    emailEventId: 'event-quillo-sent',
+  });
+  assert.equal(sealed.subject?.billId, billId);
+
+  await run();
+  assert.equal((await doneOf('emailPaid')).length, doneBefore + 1);
   assert.equal(await paymentChanges(), changesBefore + 1);
   await firestore.doc(plan).update({
     trackingPeriods: [{ from: startDate, to: null, linkedFrom: startDate }],
@@ -1833,6 +1918,7 @@ const CASES: { name: string; run: () => Promise<void> }[] = [
   { name: 'ended item', run: checkEndedItem },
   { name: 'write in a closed month', run: checkClosedMonthWrite },
   { name: 'bills that pay themselves: marks', run: checkAutoMark },
+  { name: 'bank email marks a payment paid', run: checkNoticePaid },
   { name: 'bills that pay themselves: charge matches', run: checkChargeMatch },
   {
     name: 'each pass refuses where its phone hook does',
