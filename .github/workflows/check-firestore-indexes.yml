@@ -100,6 +100,7 @@ jobs:
       - run: npm run check:waypoint-quickadd
       - run: npm run check:waypoint-planat
       - run: npm run check:waypoint-todos
+      - run: npm run check:waypoint-rental-car
       - run: npm run check:waypoint-scrubber
       - run: npm run check:waypoint-outings
       - run: npm run check:waypoint-marks

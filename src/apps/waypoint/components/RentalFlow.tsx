@@ -722,6 +722,7 @@ function RentalFlow({
                 type='number'
                 inputMode='numeric'
                 min={1}
+                max={100000}
                 variant='outline'
                 aria-label={
                   draft.mileageAllowance === 'PER_DAY'

@@ -26,11 +26,13 @@ export const FUEL_POLICY_LABELS: Record<FuelPolicy, string> = {
 };
 
 // Checked in this order, so "Ram ProMaster" is a van and "Corolla Cross" an SUV.
+// The first group with a match wins, so a size word (compact, economy) sits above a body style (sedan).
 const SIZE_WORDS: [CarSize, string[]][] = [
   [
     'MINIVAN',
     [
       'minivan',
+      'mini van',
       'sienna',
       'odyssey',
       'pacifica',
@@ -136,6 +138,33 @@ const SIZE_WORDS: [CarSize, string[]][] = [
     ],
   ],
   [
+    'COMPACT',
+    [
+      'compact',
+      'subcompact',
+      'economy',
+      'versa',
+      'corolla',
+      'civic',
+      'rio',
+      'mirage',
+      'sentra',
+      'elantra',
+      'forte',
+      'spark',
+      'yaris',
+      'fiesta',
+      'focus',
+      'golf',
+      'jetta',
+      'impreza',
+      'mazda3',
+      'mazda 3',
+      'honda fit',
+      'accent',
+    ],
+  ],
+  [
     'MIDSIZE',
     [
       'midsize',
@@ -162,33 +191,6 @@ const SIZE_WORDS: [CarSize, string[]][] = [
       'impala',
       'avalon',
       'maxima',
-    ],
-  ],
-  [
-    'COMPACT',
-    [
-      'compact',
-      'subcompact',
-      'economy',
-      'versa',
-      'corolla',
-      'civic',
-      'rio',
-      'mirage',
-      'sentra',
-      'elantra',
-      'forte',
-      'spark',
-      'yaris',
-      'fiesta',
-      'focus',
-      'golf',
-      'jetta',
-      'impreza',
-      'mazda3',
-      'mazda 3',
-      'honda fit',
-      'accent',
     ],
   ],
 ];
