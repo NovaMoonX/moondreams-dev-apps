@@ -16,10 +16,7 @@ import {
   getPaymentChange,
   moveRef,
 } from '@apps/runway/store/actions/moveActions';
-import {
-  getWaitingLines,
-  toSealedPayload,
-} from '@apps/runway/store/actions/purchaseActions';
+import { getWaitingLines } from '@apps/runway/store/actions/purchaseActions';
 import type {
   BillPaidSealed,
   ChargeMatchResult,
@@ -35,6 +32,7 @@ import type {
   RunwayEncryption,
   WrittenPaidMark,
 } from '@apps/runway/types';
+import { toSealedPayload } from '@apps/runway/engine/purchases';
 
 const planRef = (uid: string) => doc(db, 'apps', 'runway', 'plans', uid);
 const itemRef = (uid: string, itemId: string) =>

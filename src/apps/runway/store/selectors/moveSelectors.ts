@@ -19,9 +19,6 @@ import {
   selectListedDays,
 } from '@apps/runway/store/selectors/runwaySelectors';
 
-export { getMoveLineId };
-export type { MoveTick };
-
 const selectVersions = (state: RootState) => state.runway.versions;
 const selectMoves = (state: RootState) => state.runway.moves;
 const selectStartDate = (state: RootState) => state.runway.plan?.startDate ?? 0;

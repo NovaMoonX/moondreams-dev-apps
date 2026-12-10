@@ -9,8 +9,6 @@ import {
   DONE_FOR_YOU_ENGINE_WORDS,
   CASH_OR_DEBIT_NAME,
   DEPOSIT_ENGINE_WORDS,
-  MAX_DONE_LINE_IDS,
-  OVERDUE_DAYS,
   PAIR_ENGINE_WORDS,
   RULE_ENGINE_WORDS,
   SPILL_ENGINE_WORDS,
@@ -1178,7 +1176,6 @@ export const SPEND_PILL_LIMIT = 12;
 /** Rows of goals or bills the starting amounts list shows before "Show all". */
 export const START_ROWS_PREVIEW = 6;
 
-export { MAX_DONE_LINE_IDS, OVERDUE_DAYS };
 export const MAX_NOTE_LENGTH = 300;
 /** The most characters of items kept from a read receipt. */
 export const MAX_RECEIPT_TEXT_LENGTH = 2000;

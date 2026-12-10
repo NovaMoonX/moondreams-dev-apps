@@ -91,18 +91,20 @@ import type {
   PurchaseAssignedBy,
   PurchasePairKind,
 } from '@apps/runway/types';
-import { getCardNamer } from '@apps/runway/utils/cardText';
+import { getPurchaseTitle } from '@apps/runway/utils/purchaseText';
+import { UNDO_WINDOW_MS } from '@/lib/undo';
 import {
+  getCardNamer,
   describeAccountPair,
   describeDepositLinked,
-  describeEmailJoin,
   describePayDay,
+  getPairSideName,
+} from '@apps/runway/engine/pairing';
+import {
+  describeEmailJoin,
   describePurchaseMatch,
   describeSplitMatch,
-  getPairSideName,
-  getPurchaseTitle,
-} from '@apps/runway/utils/purchaseText';
-import { UNDO_WINDOW_MS } from '@/lib/undo';
+} from '@apps/runway/engine/mergeText';
 
 interface MatchPair {
   bank: OpenPurchase;
@@ -303,8 +305,6 @@ export function useMergeWithUndo() {
 /** How many times an emailed order that posted as several charges is tried again after a failure other than another device changing it. */
 const MAX_SPLIT_ATTEMPTS = 3;
 const SPLIT_RETRY_MS = 30_000;
-
-export { AUTO_MATCH_DAYS };
 
 /** Once both lists are read, merges each recent bank charge waiting in Needs a home with the one purchase typed by hand that it clearly is. Each pair is tried once per version of the two, so a refusal is not retried in a loop. */
 export function useMatchBankPurchases(uid: string | null) {

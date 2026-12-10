@@ -62,8 +62,6 @@ const getChangeDoc = async (
 const changeRef = (uid: string, changeId: string) =>
   doc(db, 'apps', 'runway', 'plans', uid, 'changes', changeId);
 
-export { getCardPaymentMoveId, getUndoCardPaymentMoveId };
-
 /** How many earlier payments of one card on one day are looked past, which the device may not have loaded. */
 const MAX_PAYMENT_PROBES = 12;
 

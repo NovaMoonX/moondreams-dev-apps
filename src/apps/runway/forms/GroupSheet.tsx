@@ -127,9 +127,9 @@ import {
   describeExtras,
 } from '@apps/runway/utils/fundingText';
 import { resolveGroupRename } from '@apps/runway/utils/groupChoice';
-import { getCardNamer } from '@apps/runway/utils/cardText';
 import { describeChange } from '@apps/runway/utils/changeText';
 import { UNDO_WINDOW_MS } from '@/lib/undo';
+import { getCardNamer } from '@apps/runway/engine/pairing';
 
 type StartingChoice = Priority | 'none';
 type PriorityRow = 'all' | GroupSection;

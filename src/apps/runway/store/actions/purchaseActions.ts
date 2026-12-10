@@ -40,7 +40,6 @@ import { createSealedReader } from '@lib/security';
 import { openJson, sealJson } from '@apps/runway/security';
 import { markLedgerWrite } from '@apps/runway/store/actions/closingActions';
 import { setLinesDone } from '@apps/runway/store/actions/moveActions';
-import { getMoveLineId } from '@apps/runway/store/selectors/moveSelectors';
 import {
   findOpenCostMark,
   getCostPaidChange,
@@ -67,10 +66,6 @@ import {
   openMove,
   openPurchase,
 } from '@apps/runway/store/listeners/openLedger';
-import {
-  getCardPaymentMoveId,
-  getUndoCardPaymentMoveId,
-} from '@apps/runway/store/actions/cardActions';
 import { removeReceiptImagesOf } from '@apps/runway/store/actions/receiptActions';
 import {
   describePurchaseKeptFree,
@@ -109,6 +104,11 @@ import type {
   RunwayEncryption,
   Sealed,
 } from '@apps/runway/types';
+import { getMoveLineId } from '@apps/runway/engine/moveTick';
+import {
+  getCardPaymentMoveId,
+  getUndoCardPaymentMoveId,
+} from '@apps/runway/engine/pairing';
 
 const purchaseRef = (uid: string, id: string) =>
   doc(db, 'apps', 'runway', 'plans', uid, 'purchases', id);
@@ -502,8 +502,6 @@ export async function readUnchanged(
     throw new Error(SPEND_WORDS.changedElsewhere);
   }
 }
-
-export { getChangeItemIds };
 
 const isSameLines = (a: readonly PurchaseLine[], b: readonly PurchaseLine[]) =>
   a.length === b.length &&
@@ -1660,8 +1658,6 @@ const readImages = async (uid: string, purchaseId: string) => {
   );
   return found.docs.map((entry) => entry.data() as ReceiptImageDoc);
 };
-
-export { toSealedPayload };
 
 /** A cost's live mark moving onto another purchase, planned before the transaction: `stage` reads inside it and returns the writes. Moves are append-only, so the mark is taken back and written again under its next id with the other purchase's id and amount; a purchase that marks no cost, or whose mark is already taken back, plans nothing. */
 async function planMarkMove(

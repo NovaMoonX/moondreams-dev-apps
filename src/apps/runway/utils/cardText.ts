@@ -107,8 +107,6 @@ export function getBillCardName(
   return card ? getCardName(card, cards) : null;
 }
 
-export { getCardNamer } from '@apps/runway/engine/pairing';
-
 /** The card a bill payment marked now is charged to: only while tracking, since cards are part of it. */
 export function getMarkCardId(
   state: RootState,
@@ -171,8 +169,6 @@ export function describeCardDue(
   const dueOn = getNextDueOn(card.dueDay, today);
   return dueOn === null ? null : CARD_WORDS.dueOn(dayOf(dueOn));
 }
-
-export { getListedCards } from '@apps/runway/engine/moveTick';
 
 /** What the listed cards owe together, as Home and Plan's Cards header say it; a card paid ahead counts as nothing, as its row shows. While amounts are hidden it always names a figure, so "nothing owed" never gives the total away. */
 export const describeCardsOwed = (

@@ -92,11 +92,7 @@ import {
 } from '@apps/runway/engine/resolve';
 import { getGoalCover, type GoalCover } from '@apps/runway/engine/horizonGoal';
 import { effectiveStance, pick, readStance } from '@apps/runway/engine/stance';
-import {
-  LOOKAHEAD_MONTHS,
-  OVERDUE_DAYS,
-  PRIORITIES,
-} from '@apps/runway/constants';
+import { LOOKAHEAD_MONTHS, PRIORITIES } from '@apps/runway/constants';
 import { addUtcMonths, DAY_MS, toDayKey } from '@apps/runway/engine/dates';
 import {
   buildOverdueDays,
@@ -105,7 +101,6 @@ import {
   toChainsByDay,
   toSplitsByDay,
   type ListedDay,
-  type ListedStatus,
 } from '@apps/runway/engine/depositDays';
 import {
   findAccountPairs,
@@ -142,6 +137,7 @@ import type {
   SourceVersion,
   Stance,
 } from '@apps/runway/types';
+import { OVERDUE_DAYS } from '@apps/runway/engine/engineConstants';
 
 const selectItems = (state: RootState) => state.runway.items;
 
@@ -275,8 +271,6 @@ export const selectComingDays = createSelector(
   [selectItems, selectVersions, selectOn, selectSettledKey, selectDayPairings],
   resolveComingDays,
 );
-
-export type { ListedDay, ListedStatus };
 
 /**
  * Every income day the Days list shows: the ones still to settle (coming, changed, overdue and not

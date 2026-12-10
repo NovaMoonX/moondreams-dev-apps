@@ -279,19 +279,6 @@ export function getPaidWithName(
   return account.name.trim() || account.institution.trim() || null;
 }
 
-export {
-  describeAccountPair,
-  describeDepositLinked,
-  describePayDay,
-  getPairSideName,
-} from '@apps/runway/engine/pairing';
-
-export {
-  describeEmailJoin,
-  describePurchaseMatch,
-  describeSplitMatch,
-} from '@apps/runway/engine/mergeText';
-
 const describeGroupChange = (
   before: string | null,
   after: string | null,
