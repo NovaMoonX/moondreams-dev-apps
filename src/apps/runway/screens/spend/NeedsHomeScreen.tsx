@@ -54,14 +54,13 @@ import {
   getSpilledLines,
 } from '@apps/runway/store/selectors/spillSelectors';
 import type { OpenPurchase, PurchaseLine } from '@apps/runway/types';
-import { getCardNamer } from '@apps/runway/utils/cardText';
 import {
   describePurchaseAssigned,
   describePurchaseKeptFree,
   describePurchaseReturned,
-  getPairSideName,
 } from '@apps/runway/utils/purchaseText';
 import { UNDO_WINDOW_MS } from '@/lib/undo';
+import { getCardNamer, getPairSideName } from '@apps/runway/engine/pairing';
 
 interface NeedsHomeScreenProps {
   onClose: () => void;
