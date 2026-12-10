@@ -1120,7 +1120,7 @@ async function checkLinkHistorySweep() {
       date: today - 6 * DAY_MS,
       amountCents: 2_345,
       assignedBy: 'auto',
-      lines: [{ envelopeId: everyday, cents: 2_345, via: 'rule' }],
+      lines: [{ envelopeId: everyday, cents: 2_345, via: 'chosen' }],
     },
   );
   const placed = {
