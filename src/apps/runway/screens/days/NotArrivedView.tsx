@@ -10,8 +10,8 @@ import { getErrorMessage } from '@/utils/errorUtils';
 import { CONFIRM_WORDS } from '@apps/runway/constants';
 import { getRunwayEncryption } from '@apps/runway/queries/runwayKeyQueries';
 import { undoNotArrived } from '@apps/runway/store/actions/dayActions';
-import type { ListedDay } from '@apps/runway/store/selectors/runwaySelectors';
 import { formatDayTitle } from '@apps/runway/utils/dayTitle';
+import { type ListedDay } from '@apps/runway/engine/depositDays';
 
 interface NotArrivedViewProps {
   day: ListedDay;
