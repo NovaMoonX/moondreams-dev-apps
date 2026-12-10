@@ -54,7 +54,6 @@ import {
 } from '@apps/runway/store/selectors/historySelectors';
 import {
   getRecordChain,
-  toSplit,
   type EffectiveSplit,
 } from '@apps/runway/engine/correct';
 import { getEarliestPeriodStart } from '@apps/runway/engine/calendar';
@@ -100,13 +99,21 @@ import {
 } from '@apps/runway/constants';
 import { addUtcMonths, DAY_MS, toDayKey } from '@apps/runway/engine/dates';
 import {
+  buildOverdueDays,
+  getDepositDays,
+  getListedDays,
+  toChainsByDay,
+  toSplitsByDay,
+  type ListedDay,
+  type ListedStatus,
+} from '@apps/runway/engine/depositDays';
+import {
   findAccountPairs,
   findDepositDays,
   findLostPairs,
   findPendingMoveHolds,
   findRefundOriginal,
   isBankMove,
-  type DepositDay,
 } from '@apps/runway/engine/matching';
 import { needsNewHome } from '@apps/runway/engine/rules';
 import { readHomePins } from '@apps/runway/utils/homePins';
@@ -114,7 +121,6 @@ import type {
   BillFundedBy,
   BillVersion,
   DayOverrideSealed,
-  DayStatus,
   OpenDay,
   OpenRecord,
   Pairing,
@@ -123,7 +129,6 @@ import type {
   PairingAmount,
   FundingRule,
   GoalSealed,
-  MoneyRange,
   OpenPurchase,
   SortingState,
   PurchasePairKind,
@@ -271,24 +276,7 @@ export const selectComingDays = createSelector(
   resolveComingDays,
 );
 
-/** Days from the last weeks that passed without being confirmed or marked, still waiting for the person. */
-const buildOverdueDays = (
-  items: RootState['runway']['items'],
-  versions: RootState['runway']['versions'],
-  today: number,
-  settled: ReadonlySet<string>,
-) =>
-  buildComingDays(items, versions, today, today - OVERDUE_DAYS * DAY_MS).filter(
-    (day) => day.on < today && !settled.has(day.dayKey),
-  );
-
-export type ListedStatus = 'coming' | DayStatus;
-
-export interface ListedDay extends ComingDay {
-  status: ListedStatus;
-  isOverdue: boolean;
-  arrivedOn: number | null;
-}
+export type { ListedDay, ListedStatus };
 
 /**
  * Every income day the Days list shows: the ones still to settle (coming, changed, overdue and not
@@ -301,50 +289,7 @@ export const selectListedDays = createSelector(
     selectOn,
     (state: RootState) => state.runway.days,
   ],
-  (items, versions, today, openDays) => {
-    const byId = new Map(openDays.map((day) => [day.id, day]));
-    const settled = toSet(
-      openDays
-        .filter((day) => day.status !== 'draft')
-        .map((day) => day.id)
-        .join(','),
-    );
-    const toListed = (day: ComingDay): ListedDay => {
-      const doc = byId.get(day.dayKey);
-      return {
-        ...day,
-        status: doc?.status ?? 'coming',
-        isOverdue: day.on < today,
-        arrivedOn: doc?.arrivedOn ?? null,
-      };
-    };
-    const waiting = [
-      ...buildOverdueDays(items, versions, today, settled),
-      ...buildComingDays(items, versions, today).filter(
-        (day) => !settled.has(day.dayKey),
-      ),
-    ].map(toListed);
-    const fromDocs = (status: DayStatus, since: number) =>
-      openDays
-        .filter((doc) => doc.status === status && doc.expectedOn >= since)
-        .flatMap((doc) => {
-          const described = describeDay(versions, {
-            payLineId: doc.payLineId,
-            sourceId: doc.sourceId,
-            expectedOn: doc.expectedOn,
-          });
-          return described ? [toListed(described)] : [];
-        });
-    const notArrived = fromDocs('notArrived', today - OVERDUE_DAYS * DAY_MS);
-    const open = [...waiting, ...notArrived].sort(
-      (a, b) =>
-        a.on - b.on || (a.dayKey < b.dayKey ? -1 : a.dayKey > b.dayKey ? 1 : 0),
-    );
-    const confirmed = fromDocs('confirmed', 0).sort(
-      (a, b) => b.on - a.on || (a.dayKey < b.dayKey ? -1 : 1),
-    );
-    return { open, confirmed };
-  },
+  getListedDays,
 );
 
 /** The confirmed days of the older month Days has open, newest first. Read-only and never summed into a balance. */
@@ -453,17 +398,6 @@ export const selectProposedRecord = (state: RootState, dayId: string) =>
 export const selectConfirmedRecord = (state: RootState, dayId: string) =>
   findRecord(state, dayId, 'confirmed');
 
-const toChainsByDay = (records: readonly OpenRecord[]) => {
-  const byDay = records.reduce<Map<string, OpenRecord[]>>((acc, record) => {
-    acc.set(record.dayId, [...(acc.get(record.dayId) ?? []), record]);
-    return acc;
-  }, new Map());
-  const result = new Map(
-    [...byDay].map(([dayId, group]) => [dayId, getRecordChain(group)]),
-  );
-  return result;
-};
-
 const selectChainsByDay = createSelector([selectRecords], toChainsByDay);
 const selectHistoryChainsByDay = createSelector(
   [selectHistoryRecords],
@@ -477,15 +411,6 @@ export const selectRecordChain = (state: RootState, dayId: string) =>
   selectChainsByDay(state).get(dayId) ??
   selectHistoryChainsByDay(state).get(dayId) ??
   NO_CHAIN;
-
-const toSplitsByDay = (chains: ReturnType<typeof toChainsByDay>) => {
-  const result = new Map(
-    [...chains].flatMap(([dayId, chain]) =>
-      chain.length === 0 ? [] : [[dayId, toSplit(chain[chain.length - 1])]],
-    ),
-  );
-  return result;
-};
 
 const selectSplitsByDay = createSelector([selectChainsByDay], toSplitsByDay);
 const selectHistorySplitsByDay = createSelector(
@@ -1604,31 +1529,7 @@ export const selectLinkedDeposit = (state: RootState, dayKey: string) =>
 /** The income days a deposit may be: those still to settle and the confirmed ones whose records are read, the latter at the amount they stand on now. */
 export const selectDepositDays = createSelector(
   [selectListedDays, selectSplitsByDay],
-  (listed, splits): DepositDay[] => {
-    const toDay = (day: ListedDay, amount: MoneyRange): DepositDay => ({
-      dayKey: day.dayKey,
-      expectedOn: day.on,
-      arrivedOn: day.arrivedOn,
-      amount,
-      payLineId: day.payLineId,
-    });
-    return [
-      ...listed.open.flatMap((day) =>
-        day.status === 'notArrived' ? [] : [toDay(day, day.amount)],
-      ),
-      ...listed.confirmed.flatMap((day) => {
-        const split = splits.get(day.dayKey);
-        return split === undefined
-          ? []
-          : [
-              toDay(day, {
-                lowCents: split.arrivedCents,
-                highCents: split.arrivedCents,
-              }),
-            ];
-      }),
-    ];
-  },
+  getDepositDays,
 );
 
 /** Deposits linked to a pay day no screen shows: its payday moved, it went unconfirmed past the overdue window, or another deposit holds the day. They wait in Needs a home again, to be linked to the right day or left out. */

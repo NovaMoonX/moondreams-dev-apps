@@ -1,6 +1,8 @@
 import { logger } from 'firebase-functions';
 
 import { runEmailJoins, runEmailTwins } from './emailPurchases.js';
+import { runAccountPairs } from './accountPairs.js';
+import { runDepositDays } from './depositDays.js';
 import { runBankMerges, runLinkHistoryMerges } from './mergePurchases.js';
 import { isPastDeadline, logPassFailure, type PassContext } from './passKit.js';
 import { runStoreOrders } from './storeOrders.js';
@@ -16,6 +18,8 @@ const PASSES: readonly { name: string; run: Pass }[] = [
   { name: 'emailTwin', run: runEmailTwins },
   { name: 'bankMerge', run: runBankMerges },
   { name: 'linkHistoryMerge', run: runLinkHistoryMerges },
+  { name: 'deposit', run: runDepositDays },
+  { name: 'accountPair', run: runAccountPairs },
   { name: 'storeOrder', run: runStoreOrders },
 ];
 

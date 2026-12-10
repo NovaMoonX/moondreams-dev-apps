@@ -421,3 +421,26 @@ export const STORE_ORDER_ENGINE_WORDS = {
   severalEnvelopes: 'where the order counted',
   store: 'The store',
 } as const;
+
+/** Days an unconfirmed income day stays on the list after its date. */
+export const OVERDUE_DAYS = 14;
+
+/** The most checklist ticks a day keeps. */
+export const MAX_DONE_LINE_IDS = 200;
+
+export const CASH_OR_DEBIT_NAME = 'Cash or debit';
+
+export const DEPOSIT_ENGINE_WORDS = {
+  linkedOne: (amount: string, day: string) =>
+    `Linked your ${amount} deposit to ${day}`,
+  depositLinked: 'It will not count as spending.',
+} as const;
+
+export const PAIR_ENGINE_WORDS = {
+  transferred: (amount: string, from: string, to: string) =>
+    `Moved ${amount} from ${from} to ${to}`,
+  paidCard: (amount: string, card: string, from: string) =>
+    `Recorded a ${amount} payment to ${card} from ${from}`,
+  moved: 'It will not count as spending or income.',
+  cardPaid: 'The card shows it as paid.',
+} as const;
