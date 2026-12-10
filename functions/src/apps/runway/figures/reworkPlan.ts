@@ -442,11 +442,11 @@ export async function reworkPlan(
       plan,
       now,
       zone,
-      needs: await readNeedsYou(firestore, planPath(uid), read, {
+      ...(await readNeedsYou(firestore, planPath(uid), read, {
         input,
         figures,
         recentFrom: from,
-      }),
+      })),
     });
   }
   const wakeAt = !isTrackingLevel(figures.level)

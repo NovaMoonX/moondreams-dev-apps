@@ -14,7 +14,7 @@ import {
 } from '../../../googleWallet/googleWallet.js';
 import type { Figures, FiguresInput } from '../engine/figures.js';
 import type { NeedsYouItem } from '../engine/needsYou.js';
-import type { OpenPlan } from '../runwayTypes.js';
+import type { OpenCardStatement, OpenPlan } from '../runwayTypes.js';
 import {
   buildRunwayCard,
   buildRunwayCardOff,
@@ -96,6 +96,8 @@ export async function syncRunwayWalletCard(
     now: number;
     zone: string;
     needs: NeedsYouItem[];
+    statements: OpenCardStatement[];
+    links: { id: string; status: string }[];
   },
 ) {
   try {

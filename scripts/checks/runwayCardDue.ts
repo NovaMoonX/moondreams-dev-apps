@@ -7,7 +7,12 @@ import {
 } from '../../src/apps/runway/engine/cards.ts';
 import { getBankDueByCard } from '../../src/apps/runway/engine/moveTick.ts';
 import { getWalletCardName } from '../../src/apps/runway/engine/needsYou.ts';
+import {
+  getWalletAccountLines,
+  getWalletCardLines,
+} from '../../src/apps/runway/engine/walletLines.ts';
 import type {
+  OpenAccount,
   OpenCard,
   OpenCardStatement,
   OpenPurchase,
@@ -252,5 +257,67 @@ assert.deepEqual(
   ['Venture X', 'Savor', 'Card 1', 'Card 2'],
   'the Wallet card names a card without its bank',
 );
+
+{
+  const today = d(2026, 12, 8);
+  const mk = (id: string, name: string, dueDay: number | null, extra = {}) =>
+    ({
+      ...named(id, name, 1),
+      issuer: 'Citi',
+      dueDay,
+      linkId: null,
+      ...extra,
+    }) as OpenCard;
+  const cards = [
+    mk('late', 'Late', 20),
+    mk('soon', 'Soon', 10),
+    mk('none', 'None', null),
+    mk('zero', 'Zero', 5),
+    mk('gone', 'Gone', 5, { archivedAt: 5 }),
+  ];
+  const lines = getWalletCardLines({
+    cards,
+    reserveByCard: {
+      late: 10_00,
+      soon: 20_00,
+      none: 30_00,
+      zero: 0,
+      gone: 9_00,
+    },
+    runway: { cardStatements: [], links: [] },
+    today,
+  });
+  assert.deepEqual(
+    lines.map(({ id }) => id),
+    ['soon', 'late', 'none'],
+    'soonest due first, no due day last, zero owed and archived left out',
+  );
+  assert.equal(lines[0].dueOn, d(2026, 12, 10));
+  const acct = (id: string, patch: Partial<OpenAccount>) =>
+    ({
+      id,
+      name: id,
+      institution: 'Bank',
+      kind: 'checking',
+      countedTowardTotal: true,
+      isPullAccount: false,
+      balanceCents: 1_00,
+      createdAt: 1,
+      archivedAt: null,
+      ...patch,
+    }) as OpenAccount;
+  assert.deepEqual(
+    getWalletAccountLines([
+      acct('big', { balanceCents: 900_00 }),
+      acct('small', { balanceCents: 5_00 }),
+      acct('pull', { isPullAccount: true, balanceCents: 1_00 }),
+      acct('off', { countedTowardTotal: false }),
+      acct('old', { archivedAt: 3 }),
+      acct('blank', { balanceCents: null }),
+    ]).map(({ id }) => id),
+    ['pull', 'big', 'small'],
+    'pull accounts first, then the largest; uncounted, archived and unread left out',
+  );
+}
 
 console.log('runway card due: ok');

@@ -13,10 +13,14 @@ import {
 import { toItemLooks } from '../engine/itemLooks.js';
 import type { NeedsYouItem } from '../engine/needsYou.js';
 import { isTrackingLevel } from '../engine/level.js';
+import {
+  getWalletAccountLines,
+  getWalletCardLines,
+} from '../engine/walletLines.js';
 import { effectiveStance, pick } from '../engine/stance.js';
 import { toPurposeEmojis } from '../figures/sortPurchases.js';
 import { envelopePath, FREE_TO_SPEND_PATH } from '../notificationText.js';
-import type { OpenPlan } from '../runwayTypes.js';
+import type { OpenCardStatement, OpenPlan } from '../runwayTypes.js';
 import type { WalletResource } from '../../../googleWallet/googleWallet.js';
 
 const billPath = (billId: string) =>
@@ -67,6 +71,13 @@ export interface RunwayCardInput {
   others: CardEnvelope[];
   newPurchases: number;
   needs: CardNeed[];
+  cards: {
+    id: string;
+    name: string;
+    owedCents: number;
+    dueOn: number | null;
+  }[];
+  accounts: { id: string; name: string; cents: number }[];
   nextIncome: {
     on: number;
     lowCents: number;
@@ -215,7 +226,44 @@ const otherLines = (
     : lines;
 };
 
-/** The pass object for the figures: what a lock-screen glance needs, with no bank, store, merchant, account or note. */
+const withMore = (lines: string[], total: number) =>
+  total > MAX_OTHER_LINES
+    ? [...lines, `and ${total - MAX_OTHER_LINES} more`]
+    : lines;
+
+const cardLines = (cards: RunwayCardInput['cards'], currency: string) =>
+  withMore(
+    cards
+      .slice(0, MAX_OTHER_LINES)
+      .map((card) =>
+        [
+          trimName(card.name),
+          short(card.owedCents, currency),
+          ...(card.dueOn === null
+            ? []
+            : [
+                `due ${formatDateOrdinalUTC(card.dueOn).replace(/\u00a0/g, ' ')}`,
+              ]),
+        ].join(' · '),
+      ),
+    cards.length,
+  );
+
+const accountLines = (
+  accounts: RunwayCardInput['accounts'],
+  currency: string,
+) =>
+  withMore(
+    accounts
+      .slice(0, MAX_OTHER_LINES)
+      .map(
+        (account) =>
+          `${trimName(account.name)} · ${short(account.cents, currency)}`,
+      ),
+    accounts.length,
+  );
+
+/** The pass object for the figures: what a glance needs. The front is amounts and the person's own names for envelopes, cards and accounts, never a bank, store, merchant, account number or note. */
 export function buildRunwayCard(input: RunwayCardInput): WalletResource {
   const { currency, isTracking, pinned, newPurchases } = input;
   const isUnknown = input.freeToSpend.kind === 'unknown';
@@ -223,6 +271,8 @@ export function buildRunwayCard(input: RunwayCardInput): WalletResource {
   const { needs } = input;
   const frontLine = needsLine(needs, showNew ? newPurchases : 0);
   const others = otherLines(input.others, isTracking, currency);
+  const cards = cardLines(input.cards, currency);
+  const accounts = accountLines(input.accounts, currency);
   const modules = [
     ...pinned
       .slice(0, MAX_PINNED)
@@ -254,6 +304,12 @@ export function buildRunwayCard(input: RunwayCardInput): WalletResource {
     ...(others.length === 0
       ? []
       : [textModule('otherEnvelopes', 'Other envelopes', others.join('\n'))]),
+    ...(cards.length === 0
+      ? []
+      : [textModule('cards', 'Cards', cards.join('\n'))]),
+    ...(accounts.length === 0
+      ? []
+      : [textModule('accounts', 'Accounts', accounts.join('\n'))]),
     ...(isUnknown
       ? []
       : [
@@ -367,6 +423,8 @@ export function toRunwayCardInput(args: {
   now: number;
   zone: string;
   needs: readonly NeedsYouItem[];
+  statements: readonly OpenCardStatement[];
+  links: readonly { id: string; status: string }[];
 }): RunwayCardInput {
   const { figures, input, plan, now, zone } = args;
   const listed = resolveEnvelopes(input.items, input.versions, input.today);
@@ -428,6 +486,15 @@ export function toRunwayCardInput(args: {
       name,
       when: describeNeedWhen(dueOn, input.today, isOverdue),
     })),
+    cards: isTracking
+      ? getWalletCardLines({
+          cards: input.cards,
+          reserveByCard: figures.balances.reserveByCard,
+          runway: { cardStatements: args.statements, links: args.links },
+          today: input.today,
+        })
+      : [],
+    accounts: getWalletAccountLines(input.accounts),
     nextIncome: next
       ? {
           on: next.on,

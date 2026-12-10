@@ -8,7 +8,14 @@ import type {
   BillReminderDoc,
   CardStatementDoc,
   LinkDoc,
+  OpenCardStatement,
 } from '../runwayTypes.js';
+
+export interface NeededRead {
+  needs: NeedsYouItem[];
+  statements: OpenCardStatement[];
+  links: { id: string; status: string }[];
+}
 
 /** What Home asks of the person today, read the way the phone reads it (bank statements and links included); best effort, so a read that fails leaves the list empty and never fails the rework. */
 export async function readNeedsYou(
@@ -16,7 +23,7 @@ export async function readNeedsYou(
   planPath: string,
   read: ReadSealed,
   args: { input: FiguresInput; figures: Figures; recentFrom: number },
-): Promise<NeedsYouItem[]> {
+): Promise<NeededRead> {
   try {
     const [statementDocs, linkDocs, reminderDocs] = await Promise.all([
       firestore.collection(`${planPath}/cardStatements`).get(),
@@ -36,21 +43,26 @@ export async function readNeedsYou(
         ),
       )
     ).flat();
-    return getNeedsYou({
-      ...args,
+    const links = linkDocs.docs.map((entry) => ({
+      id: entry.id,
+      status: (entry.data() as Pick<LinkDoc, 'status'>).status,
+    }));
+    return {
+      needs: getNeedsYou({
+        ...args,
+        statements,
+        links,
+        reminders: reminderDocs.docs.map(
+          (entry) => entry.data() as BillReminderDoc,
+        ),
+      }),
       statements,
-      links: linkDocs.docs.map((entry) => ({
-        id: entry.id,
-        status: (entry.data() as Pick<LinkDoc, 'status'>).status,
-      })),
-      reminders: reminderDocs.docs.map(
-        (entry) => entry.data() as BillReminderDoc,
-      ),
-    });
+      links,
+    };
   } catch (error) {
     logger.warn('runway.wallet.needsFailed', {
       reason: error instanceof Error ? error.message.slice(0, 200) : 'unknown',
     });
-    return [];
+    return { needs: [], statements: [], links: [] };
   }
 }

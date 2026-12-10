@@ -20,6 +20,8 @@ import {
   describeNeedWhen,
   type RunwayCardInput,
 } from '../../functions/src/apps/runway/wallet/walletCard.ts';
+import { getWalletAccountLines } from '../../src/apps/runway/engine/walletLines.ts';
+import type { OpenAccount } from '../../src/apps/runway/types.ts';
 import { logPassFailure } from '../../functions/src/apps/runway/figures/passes/passKit.ts';
 import { applyPlaced } from '../../functions/src/apps/runway/figures/sortPurchases.ts';
 import type { FiguresInput } from '../../functions/src/apps/runway/engine/figures.ts';
@@ -369,6 +371,8 @@ console.log('runway rework: every case passed');
     others: [],
     newPurchases: 3,
     needs: [],
+    cards: [],
+    accounts: [],
     nextIncome: null,
   };
   const need = (
@@ -439,5 +443,87 @@ console.log('runway rework: every case passed');
     links[0].uri.includes('openBill=rent') &&
       links[1].uri.includes('openCard=venture'),
     'each opens its own record',
+  );
+}
+
+// The Wallet card's back lists cards and accounts by the person's own names, amounts only.
+{
+  const day = (month: number, date: number) => Date.UTC(2026, month - 1, date);
+  const input: RunwayCardInput = {
+    objectId: 'o',
+    classId: 'c',
+    currency: 'USD',
+    zone: 'UTC',
+    now: day(12, 8),
+    isTracking: true,
+    freeToSpend: { kind: 'amount', cents: 100_00 },
+    moneyOnHandCents: 100_00,
+    isBacked: false,
+    pinned: [],
+    others: [],
+    newPurchases: 0,
+    needs: [],
+    cards: [
+      { id: 'v', name: 'Venture X', owedCents: 820_50, dueOn: day(12, 14) },
+      { id: 's', name: 'Savor', owedCents: 40_00, dueOn: null },
+    ],
+    accounts: [
+      { id: 'a', name: 'Joint', cents: 2_140_00 },
+      { id: 'b', name: 'Savings', cents: 500_25 },
+    ],
+    nextIncome: null,
+  };
+  const module = (card: RunwayCardInput, id: string) =>
+    (
+      buildRunwayCard(card).textModulesData as {
+        id: string;
+        header: string;
+        body: string;
+      }[]
+    ).find((entry) => entry.id === id);
+  assert.deepEqual(module(input, 'cards'), {
+    id: 'cards',
+    header: 'Cards',
+    body: 'Venture X · $820.50 · due Dec 14th\nSavor · $40',
+  });
+  assert.deepEqual(module(input, 'accounts'), {
+    id: 'accounts',
+    header: 'Accounts',
+    body: 'Joint · $2,140\nSavings · $500.25',
+  });
+  assert.equal(
+    module({ ...input, cards: [] }, 'cards'),
+    undefined,
+    'Plan level has no cards module',
+  );
+  assert.equal(module({ ...input, accounts: [] }, 'accounts'), undefined);
+  const lines = getWalletAccountLines([
+    {
+      id: 'x',
+      name: 'Capital One 360 Checking',
+      institution: 'Capital One',
+      kind: 'checking',
+      countedTowardTotal: true,
+      isPullAccount: false,
+      balanceCents: 1_00,
+      createdAt: 1,
+      archivedAt: null,
+    },
+    {
+      id: 'y',
+      name: 'Chase',
+      institution: 'Chase',
+      kind: 'checking',
+      countedTowardTotal: true,
+      isPullAccount: false,
+      balanceCents: 0,
+      createdAt: 2,
+      archivedAt: null,
+    },
+  ] as unknown as OpenAccount[]);
+  assert.deepEqual(
+    lines.map(({ name }) => name),
+    ['360 Checking', 'Checking'],
+    'the bank is taken out of an account name',
   );
 }
