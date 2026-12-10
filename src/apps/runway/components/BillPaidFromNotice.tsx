@@ -36,13 +36,13 @@ import {
 } from '@apps/runway/store/selectors/runwaySelectors';
 import type { BillSealed, BillVersion } from '@apps/runway/types';
 import { useDeferredLookahead } from '@apps/runway/useDeferredLookahead';
-import { getCardNamer } from '@apps/runway/utils/cardText';
 import { describeChange } from '@apps/runway/utils/changeText';
 import {
   describePaidFrom,
   describePayChoice,
 } from '@apps/runway/utils/payFrom';
 import { UNDO_WINDOW_MS } from '@/lib/undo';
+import { getCardNamer } from '@apps/runway/engine/pairing';
 
 interface BillPaidFromNoticeProps {
   billId: string;
