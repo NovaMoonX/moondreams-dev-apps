@@ -142,13 +142,19 @@ const toMinutes = (clock: string) => {
   return hours * 60 + minutes;
 };
 
+/** A weekday's short name ("Fri") from 0 (Sunday) to 6. */
+export const getWeekdayLabel = (day: number) => WEEKDAY_FORMAT.format(new Date(Date.UTC(2023, 0, 1 + day)));
+
 /** A trip day's weekday: 0 (Sunday) to 6, and its short name ("Fri"). */
 export function getTripWeekday(trip: Pick<TripSpace, 'startDate'>, dayIndex: number) {
   const at = new Date(trip.startDate + dayIndex * DAY_MS);
   return { day: at.getUTCDay(), label: WEEKDAY_FORMAT.format(at) };
 }
 
-export type DayHours = { kind: 'OPEN'; open: string; close: string } | { kind: 'CLOSED' };
+/** `nightBefore` is when the previous night's opening ends after midnight: `null` when it doesn't, absent when unknown. */
+export type DayHours =
+  | { kind: 'OPEN'; open: string; close: string; nightBefore?: string | null }
+  | { kind: 'CLOSED'; nightBefore?: string | null };
 
 /**
  * A place's hours on one weekday from its week, first opening to last closing, a close after midnight kept as its clock
@@ -157,12 +163,21 @@ export type DayHours = { kind: 'OPEN'; open: string; close: string } | { kind: '
 export function getHoursOn(periods: OpeningPeriod[], weekday: number): DayHours | null {
   if (periods.length === 0 || periods.some((period) => period.closeDay === null || period.closeTime === null)) return null;
   const today = periods.filter((period) => period.openDay === weekday);
-  if (today.length === 0) return { kind: 'CLOSED' };
+  const nightBefore = periods
+    .filter((period) => period.openDay === (weekday + 6) % 7 && period.closeDay === weekday)
+    .reduce<string | null>((latest, period) => (latest === null || (period.closeTime ?? '') > latest ? period.closeTime : latest), null);
+  if (today.length === 0) return { kind: 'CLOSED', nightBefore };
   const reach = (period: OpeningPeriod) =>
     toMinutes(period.closeTime ?? '00:00') + (period.closeDay === period.openDay ? 0 : 24 * 60);
   const first = today.reduce((earliest, period) => (period.openTime < earliest.openTime ? period : earliest));
   const last = today.reduce((latest, period) => (reach(period) > reach(latest) ? period : latest));
-  return { kind: 'OPEN', open: first.openTime, close: last.closeTime ?? '00:00' };
+  return { kind: 'OPEN', open: first.openTime, close: last.closeTime ?? '00:00', nightBefore };
+}
+
+function getVenueStart({ rawStart, open, close, isWeekKnown, runsOn }: { rawStart: number; open: number; close: number; isWeekKnown: boolean; runsOn: boolean }) {
+  if (runsOn) return Math.max(rawStart, open);
+  if (!isWeekKnown && rawStart < open && rawStart + 24 * 60 < close) return rawStart + 24 * 60;
+  return rawStart;
 }
 
 /** The amber line when a stop's time falls outside its venue's hours that day ("Closed by 9 PM on Fri"), else `null`. */
@@ -179,15 +194,22 @@ export function checkVenueHours({
   eventType: EventType;
   weekdayLabel: string;
 }): FitLine | null {
-  if (hours.kind === 'CLOSED') return { kind: 'CLOSED', text: `Closed all day on ${weekdayLabel}` };
-  const open = toMinutes(hours.open);
-  const close = toMinutes(hours.close) + (hours.close <= hours.open ? 24 * 60 : 0);
   const rawStart = toMinutes(startTime);
-  const start = rawStart < open && rawStart + 24 * 60 < close ? rawStart + 24 * 60 : rawStart;
   const length =
     endTime === null
       ? (COUNTED_LENGTH_MINUTES[eventType] ?? COUNTED_LENGTH_MINUTES.default)
       : (toMinutes(endTime) - rawStart + 24 * 60) % (24 * 60);
+  const nightEnd = hours.nightBefore ? toMinutes(hours.nightBefore) : 0;
+  const runsOn = hours.kind === 'OPEN' && toMinutes(hours.open) <= nightEnd;
+  if (rawStart < nightEnd && (rawStart + length <= nightEnd || !runsOn)) {
+    return rawStart + length <= nightEnd
+      ? null
+      : { kind: 'CLOSED', text: `Closed by ${formatClockTime(hours.nightBefore ?? '00:00')} on ${weekdayLabel}` };
+  }
+  if (hours.kind === 'CLOSED') return { kind: 'CLOSED', text: `Closed all day on ${weekdayLabel}` };
+  const open = toMinutes(hours.open);
+  const close = toMinutes(hours.close) + (hours.close <= hours.open ? 24 * 60 : 0);
+  const start = getVenueStart({ rawStart, open, close, isWeekKnown: hours.nightBefore !== undefined, runsOn });
   if (start < open) return { kind: 'CLOSED', text: `Opens at ${formatClockTime(hours.open)} on ${weekdayLabel}` };
   if (start + length > close) return { kind: 'CLOSED', text: `Closed by ${formatClockTime(hours.close)} on ${weekdayLabel}` };
   return null;

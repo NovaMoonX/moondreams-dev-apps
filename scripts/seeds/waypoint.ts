@@ -930,6 +930,7 @@ export async function seedWaypoint(context: SeedContext): Promise<SeedResult> {
     venueOpenTime: '06:00',
     venueCloseTime: '22:00',
     hoursSource: 'GOOGLE_MAPS',
+    hoursWeekday: null,
     arriveByTime: '09:00',
     arriveByNote: 'The lot fills up by 9, so we want a spot before the crowd.',
     changeHistory: [],

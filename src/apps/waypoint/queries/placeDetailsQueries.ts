@@ -1,3 +1,4 @@
+import { queryOptions } from '@tanstack/react-query';
 import { httpsCallable } from 'firebase/functions';
 
 import { clearFallback, reportFallback } from '@/lib/fallbacks/fallbacks';
@@ -26,11 +27,15 @@ const SKIP_REASONS: Record<PlaceDetailsSkip, string> = {
   FAILED: 'The server answered FAILED',
 };
 
+const answers = new Map<string, PlaceDetailsAnswer>();
+
 /** A picked place's website and weekly hours from Google Maps, or `null` when the lookup is off, used up or failed. */
 export async function askPlaceDetails(
   tripId: string,
   placeId: string,
 ): Promise<PlaceDetailsAnswer | null> {
+  const known = answers.get(placeId);
+  if (known) return known;
   const call = httpsCallable<
     { tripId: string; placeId: string },
     PlaceDetailsResponse
@@ -44,7 +49,9 @@ export async function askPlaceDetails(
   );
   if (outcome.data !== null && outcome.data.skipped === null) {
     clearFallback(FALLBACK_KEY);
-    return { website: outcome.data.website, periods: outcome.data.periods };
+    const answer = { website: outcome.data.website, periods: outcome.data.periods };
+    answers.set(placeId, answer);
+    return answer;
   }
   reportFallback({
     key: FALLBACK_KEY,
@@ -61,4 +68,15 @@ export async function askPlaceDetails(
     facts: [`Place ${placeId}`],
   });
   return null;
+}
+
+/** The same lookup for a saved stop whose hours were filled for another weekday. */
+export function placeDetailsQueryOptions(tripId: string, placeId: string | null, isEnabled: boolean) {
+  return queryOptions({
+    queryKey: ['waypoint', 'placeDetails', tripId, placeId] as const,
+    queryFn: () => (placeId ? askPlaceDetails(tripId, placeId) : null),
+    enabled: isEnabled && placeId !== null,
+    staleTime: Infinity,
+    retry: false,
+  });
 }

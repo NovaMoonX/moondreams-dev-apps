@@ -36,7 +36,7 @@ import type { EventTodoBlock, EventTodoRow } from '@apps/waypoint/utils/eventTod
 import { formatEventTitle } from '@apps/waypoint/utils/eventTitle';
 import { getEventNavigationLocation } from '@apps/waypoint/utils/navigationLocation';
 import { getEventSubject } from '@apps/waypoint/utils/relatedSubjects';
-import { checkVenueHours, getTripWeekday } from '@apps/waypoint/utils/timeFit';
+import { checkVenueHours, getTripWeekday, getWeekdayLabel } from '@apps/waypoint/utils/timeFit';
 import { getFlightTrackingUrl, getTransitSummary } from '@apps/waypoint/utils/transitDetails';
 import {
   formatEventArriveBy,
@@ -119,8 +119,13 @@ export function EventDetailLines({
   const locationLabel = [event.locationName, event.address].filter(Boolean).join(' · ');
   const { startMs, endMs, dayIndex, startTime, endTime } = getEventTime(trip, event);
   const isEasierPlanning = useIsGateOpen('waypoint', 'easier-planning');
+  const hoursWeekday = event.hoursSource === 'GOOGLE_MAPS' ? (event.hoursWeekday ?? null) : null;
+  const hoursDayLabel =
+    hoursWeekday !== null && dayIndex !== null && getTripWeekday(trip, dayIndex).day !== hoursWeekday
+      ? getWeekdayLabel(hoursWeekday)
+      : null;
   const closedLine =
-    isEasierPlanning && event.venueOpenTime && event.venueCloseTime && dayIndex !== null && startTime !== null
+    isEasierPlanning && hoursDayLabel === null && event.venueOpenTime && event.venueCloseTime && dayIndex !== null && startTime !== null
       ? checkVenueHours({
           hours: { kind: 'OPEN', open: event.venueOpenTime, close: event.venueCloseTime },
           startTime,
@@ -223,7 +228,11 @@ export function EventDetailLines({
           <p className='text-muted-foreground'>
             Open {event.venueOpenTime ? formatClockTime(event.venueOpenTime) : '?'} -{' '}
             {event.venueCloseTime ? formatClockTime(event.venueCloseTime) : '?'}
-            {event.hoursSource === 'GOOGLE_MAPS' && <span className='text-xs whitespace-nowrap'> · From Google Maps</span>}
+            {event.hoursSource === 'GOOGLE_MAPS' && (
+              <span className='text-xs whitespace-nowrap'>
+                {hoursDayLabel ? ` · ${hoursDayLabel}’s hours from Google Maps` : ' · From Google Maps'}
+              </span>
+            )}
           </p>
           {closedLine && <p className='dark:text-warning text-amber-800'>{closedLine.text}</p>}
         </div>

@@ -2568,6 +2568,7 @@ const planned = (fields: Record<string, unknown>) => ({
   venueOpenTime: null,
   venueCloseTime: null,
   hoursSource: null,
+  hoursWeekday: null,
   notes: TRIP_SECRET,
   eventDetails: { transitDetails: { confirmationCode: TRIP_SECRET } },
   attendeeTargetType: 'EVERYONE_INCLUDING_FUTURE',

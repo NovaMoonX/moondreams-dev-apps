@@ -1,6 +1,6 @@
 import { useCallback, useMemo, useRef, useState } from 'react';
 
-import { useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 
 import {
   Button,
@@ -99,8 +99,20 @@ import {
 import { join } from '@moondreamsdev/dreamer-ui/utils';
 import WaypointMark from '@apps/waypoint/components/WaypointMark';
 import { WhereItFits } from '@apps/waypoint/components/WhereItFits';
-import { checkVenueHours, getHoursOn, getTripWeekday, withZone, type DayHours, type FitStop } from '@apps/waypoint/utils/timeFit';
-import { askPlaceDetails, type PlaceDetailsAnswer } from '@apps/waypoint/queries/placeDetailsQueries';
+import {
+  checkVenueHours,
+  getHoursOn,
+  getTripWeekday,
+  getWeekdayLabel,
+  withZone,
+  type DayHours,
+  type FitStop,
+} from '@apps/waypoint/utils/timeFit';
+import {
+  askPlaceDetails,
+  placeDetailsQueryOptions,
+  type PlaceDetailsAnswer,
+} from '@apps/waypoint/queries/placeDetailsQueries';
 import { useWaypointOwnEmoji } from '@apps/waypoint/hooks/useWaypointOwnEmoji';
 import { getPillMark, toMark, type MarkRef } from '@apps/waypoint/marks';
 
@@ -256,6 +268,7 @@ interface EventDraft {
   venueOpenTime: string;
   venueCloseTime: string;
   hoursSource: HoursSource | null;
+  hoursWeekday: number | null;
   /** The picked place's week from Google Maps, held only while the form is open so the hours follow the day. */
   placeWeek: OpeningPeriod[] | null;
   /** The website the picked place filled in, so the link can say where it came from. */
@@ -294,7 +307,7 @@ function getPlaceFill(trip: TripSpace, draft: EventDraft, answer: PlaceDetailsAn
             venueCloseTime: today?.kind === 'OPEN' ? today.close : '',
           }
         : draft.hoursSource === 'GOOGLE_MAPS'
-          ? { hasVenueHours: false, hoursSource: null, placeWeek: null, venueOpenTime: '', venueCloseTime: '' }
+          ? { hasVenueHours: false, hoursSource: null, hoursWeekday: null, placeWeek: null, venueOpenTime: '', venueCloseTime: '' }
           : {};
   const isOwnLink = !draft.linkUrl.trim() || (draft.placeWebsite !== null && draft.linkUrl === draft.placeWebsite);
   const link: Partial<EventDraft> =
@@ -314,6 +327,8 @@ function getPlaceFill(trip: TripSpace, draft: EventDraft, answer: PlaceDetailsAn
           : {};
   return { ...hours, ...link };
 }
+
+const NO_PLACE_DETAILS: PlaceDetailsAnswer = { website: null, periods: [] };
 
 const NO_DAY_VALUE = 'none';
 
@@ -637,6 +652,7 @@ function getBaseDraft(trip: TripSpace, event: TimelineEvent | undefined, initial
     venueOpenTime: event?.venueOpenTime ?? '',
     venueCloseTime: event?.venueCloseTime ?? '',
     hoursSource: event?.hoursSource ?? null,
+    hoursWeekday: event?.hoursWeekday ?? null,
     placeWeek: null,
     placeWebsite: null,
     linkFillCount: 0,
@@ -773,13 +789,23 @@ function EventFormModal({
   const wasStop = isEasierPlanning && event ? getDraftStop(trip, event.id, initialDraft) : null;
   const placeLookupRef = useRef<string | null>(null);
   const weekday = draft.dayIndex === null ? null : getTripWeekday(trip, draft.dayIndex);
-  const placeDay =
-    draft.placeWeek && draft.hoursSource === 'GOOGLE_MAPS' && weekday ? getHoursOn(draft.placeWeek, weekday.day) : null;
+  const isOtherDaysHours =
+    draft.hoursSource === 'GOOGLE_MAPS' &&
+    draft.placeWeek === null &&
+    draft.hoursWeekday !== null &&
+    weekday !== null &&
+    draft.hoursWeekday !== weekday.day;
+  const refreshedWeek = useQuery(
+    placeDetailsQueryOptions(trip.id, draft.place?.placeId ?? null, isEasierPlanning && isOtherDaysHours),
+  ).data?.periods;
+  const week = draft.placeWeek ?? (isOtherDaysHours && refreshedWeek?.length ? refreshedWeek : null);
+  const placeDay = week && draft.hoursSource === 'GOOGLE_MAPS' && weekday ? getHoursOn(week, weekday.day) : null;
+  const isStaleHours = isOtherDaysHours && placeDay === null;
   const shownOpenTime = placeDay ? (placeDay.kind === 'OPEN' ? placeDay.open : '') : draft.venueOpenTime;
   const shownCloseTime = placeDay ? (placeDay.kind === 'OPEN' ? placeDay.close : '') : draft.venueCloseTime;
   const venueDay: DayHours | null =
     placeDay ??
-    (draft.hasVenueHours && shownOpenTime && shownCloseTime
+    (draft.hasVenueHours && !isStaleHours && shownOpenTime && shownCloseTime
       ? { kind: 'OPEN', open: shownOpenTime, close: shownCloseTime }
       : null);
   const closedLine =
@@ -1088,6 +1114,12 @@ function EventFormModal({
         venueOpenTime: draft.hasVenueHours ? shownOpenTime || null : null,
         venueCloseTime: draft.hasVenueHours ? shownCloseTime || null : null,
         hoursSource: draft.hasVenueHours && (shownOpenTime || shownCloseTime) ? draft.hoursSource : null,
+        hoursWeekday:
+          draft.hasVenueHours && (shownOpenTime || shownCloseTime) && draft.hoursSource === 'GOOGLE_MAPS'
+            ? placeDay && weekday
+              ? weekday.day
+              : draft.hoursWeekday
+            : null,
         changeHistory: event?.changeHistory ?? [],
         place: draft.place,
         linkUrl: isLinkable ? draft.linkUrl : null,
@@ -1287,7 +1319,7 @@ function EventFormModal({
         value={draft.locationName}
         onChange={(locationName) => {
           placeLookupRef.current = null;
-          updateDraft({ locationName, ...UNLINKED_PLACE });
+          updateDraft({ locationName, ...UNLINKED_PLACE, ...getPlaceFill(trip, draft, NO_PLACE_DETAILS) });
         }}
         bias={placeBias}
         onSelect={(result: PlaceSelectionResult) => {
@@ -1298,6 +1330,7 @@ function EventFormModal({
             latitude: result.latitude,
             longitude: result.longitude,
             place: result.place,
+            ...getPlaceFill(trip, draft, NO_PLACE_DETAILS),
           });
           const placeId = result.place?.placeId ?? null;
           placeLookupRef.current = placeId;
@@ -1914,6 +1947,7 @@ function EventFormModal({
                 venueOpenTime: '',
                 venueCloseTime: '',
                 hoursSource: null,
+                hoursWeekday: null,
                 placeWeek: null,
               })
             }
@@ -1928,6 +1962,7 @@ function EventFormModal({
                     venueOpenTime: changeEvent.target.value,
                     venueCloseTime: shownCloseTime,
                     hoursSource: 'TYPED',
+                    hoursWeekday: null,
                     placeWeek: null,
                   })
                 }
@@ -1941,6 +1976,7 @@ function EventFormModal({
                     venueOpenTime: shownOpenTime,
                     venueCloseTime: changeEvent.target.value,
                     hoursSource: 'TYPED',
+                    hoursWeekday: null,
                     placeWeek: null,
                   })
                 }
@@ -1948,7 +1984,9 @@ function EventFormModal({
             </div>
             {draft.hoursSource === 'GOOGLE_MAPS' && (
               <p className='text-muted-foreground text-xs'>
-                {placeDay?.kind === 'CLOSED' && weekday
+                {isStaleHours && draft.hoursWeekday !== null
+                  ? `${getWeekdayLabel(draft.hoursWeekday)}’s hours · From Google Maps`
+                  : placeDay?.kind === 'CLOSED' && weekday
                   ? `Closed on ${weekday.label} · From Google Maps`
                   : placeDay && weekday
                     ? `${weekday.label}’s hours · From Google Maps`

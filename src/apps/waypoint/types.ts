@@ -539,6 +539,8 @@ export interface TimelineEvent {
   venueCloseTime: string | null;
   /** Where the venue hours came from, so the details can say "From Google Maps"; `TYPED` once the person edits them. Absent on events saved before it existed. */
   hoursSource: HoursSource | null;
+  /** The weekday (0 Sunday to 6) Google's hours were filled for, so a stop moved to another day doesn't pass them off as that day's; `null` for typed hours. Absent on events saved before it existed. */
+  hoursWeekday: number | null;
   /** "HH:mm" when the group wants to be there, on `dayIndex` and in the start's zone, strictly before `startTime`.
    * Dining and activities on `RELATIVE` trips only. Absent on events saved before it existed. */
   arriveByTime: string | null;

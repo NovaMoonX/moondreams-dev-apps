@@ -332,6 +332,7 @@ const buildEvent = (
     venueOpenTime: null,
     venueCloseTime: null,
     hoursSource: null,
+    hoursWeekday: null,
     arriveByTime: null,
     arriveByNote: null,
     changeHistory: [],
