@@ -1688,8 +1688,20 @@ service cloud.firestore {
     }
 
     // Private to its owner: no one else on the trip can read or change it.
-    match /apps/waypoint/{collection}/{uid}/{document=**} {
-      allow read, write: if collection in ['personalChecklist', 'tripPrefs'] && isUser(uid);
+    match /apps/waypoint/personalChecklist/{uid}/{document=**} {
+      allow read, write: if isUser(uid);
+    }
+
+    match /apps/waypoint/tripPrefs/{uid}/trips/{tripId} {
+      allow read, write: if isUser(uid);
+    }
+
+    match /apps/waypoint/tripPrefs/{uid} {
+      allow read, delete: if isUser(uid);
+      allow create, update: if isUser(uid)
+        && request.resource.data.keys().hasOnly(['mapsApp', 'updatedAt'])
+        && (request.resource.data.get('mapsApp', null) == null || request.resource.data.mapsApp in ['GOOGLE', 'APPLE', 'WAZE'])
+        && request.resource.data.updatedAt is int;
     }
 
     match /apps/waypoint/personalExpenses/{uid}/items/{expenseId} {

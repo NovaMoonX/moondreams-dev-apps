@@ -2,7 +2,12 @@ import { createAsyncThunk } from '@reduxjs/toolkit';
 import { doc, setDoc } from 'firebase/firestore';
 
 import { db } from '@/lib/firebase/config';
-import type { TimeToPlanSign, TripMemberPrefs } from '@apps/waypoint/types';
+import type { MapsApp } from '@/utils/mapUrlUtils';
+import type {
+  TimeToPlanSign,
+  TripMemberPrefs,
+  WaypointPersonPrefs,
+} from '@apps/waypoint/types';
 
 interface CloseWelcomeInput {
   uid: string;
@@ -51,5 +56,20 @@ export const dismissTimeToPlan = createAsyncThunk<void, DismissTimeToPlanInput>(
       prefs,
       { merge: true },
     );
+  },
+);
+
+interface SetMapsAppInput {
+  uid: string;
+  mapsApp: MapsApp;
+}
+
+export const setMapsApp = createAsyncThunk<void, SetMapsAppInput>(
+  'waypoint/tripPrefs/setMapsApp',
+  async ({ uid, mapsApp }) => {
+    const prefs: WaypointPersonPrefs = { mapsApp, updatedAt: Date.now() };
+    await setDoc(doc(db, 'apps', 'waypoint', 'tripPrefs', uid), prefs, {
+      merge: true,
+    });
   },
 );

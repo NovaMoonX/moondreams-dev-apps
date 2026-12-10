@@ -14,7 +14,10 @@ import { startTripListener } from '../store/listeners/tripListeners';
 import { startTripExpensesListener } from '../store/listeners/expenseListeners';
 import { startPersonalExpensesListener } from '../store/listeners/personalExpenseListeners';
 import { startPersonalChecklistListener } from '../store/listeners/personalChecklistListeners';
-import { startTripPrefsListener } from '../store/listeners/tripPrefsListeners';
+import {
+  startPersonPrefsListener,
+  startTripPrefsListener,
+} from '../store/listeners/tripPrefsListeners';
 import { startTripEventsListener } from '../store/listeners/eventListeners';
 import { startEventOptionsListener } from '../store/listeners/eventOptionListeners';
 import { startFlightStatusListener } from '../store/listeners/flightStatusListeners';
@@ -39,7 +42,11 @@ import { setTrips } from '../store/slices/tripSlice';
 import { clearExpenses, setExpenses } from '../store/slices/expensesSlice';
 import { clearPersonalExpenses, setPersonalExpenses } from '../store/slices/personalExpensesSlice';
 import { clearPersonalChecklist, setPersonalChecklist } from '../store/slices/personalChecklistSlice';
-import { clearTripPrefs, setTripPrefs } from '../store/slices/tripPrefsSlice';
+import {
+  clearTripPrefs,
+  setPersonPrefs,
+  setTripPrefs,
+} from '../store/slices/tripPrefsSlice';
 import { clearEvents, setEvents } from '../store/slices/eventsSlice';
 import {
   clearEventSuggestions,
@@ -161,6 +168,14 @@ export function useWaypointSync(
       dispatch(setPersonalChecklist({ tripId, items }));
     });
   }, [dispatch, uid, tripId]);
+
+  useEffect(
+    () =>
+      startPersonPrefsListener(uid, (prefs) => {
+        dispatch(setPersonPrefs(prefs));
+      }),
+    [dispatch, uid],
+  );
 
   useEffect(() => {
     if (!tripId || !uid) {
