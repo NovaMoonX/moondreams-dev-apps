@@ -218,8 +218,10 @@ export const NOTICE_WORDS = {
   warningUnmatchedCancelled: (payee: string | null, amount: string | null) =>
     `Your bank says a payment${payee ? ` to ${payee}` : ''}${amount ? ` of ${amount}` : ''} was cancelled`,
   warningSub: 'Open it to check',
-  billFailedTitle: 'Your bank says this payment didn’t go through',
-  billCancelledTitle: 'Your bank says this payment was cancelled',
+  billFailedTitle: (dueOn: string) =>
+    `Your bank says the ${dueOn} payment didn’t go through`,
+  billCancelledTitle: (dueOn: string) =>
+    `Your bank says the ${dueOn} payment was cancelled`,
   billFailedMessage:
     'It is marked paid here. If it did not go through, mark it not paid.',
   markNotPaid: 'Mark not paid',

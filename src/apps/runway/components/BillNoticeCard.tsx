@@ -66,8 +66,10 @@ function BillNoticeCard({
         tone='warning'
         title={
           warning.noticeKind === 'paymentFailed'
-            ? NOTICE_WORDS.billFailedTitle
-            : NOTICE_WORDS.billCancelledTitle
+            ? NOTICE_WORDS.billFailedTitle(formatDateOrdinalUTC(warning.dueOn))
+            : NOTICE_WORDS.billCancelledTitle(
+                formatDateOrdinalUTC(warning.dueOn),
+              )
         }
       >
         <p>{NOTICE_WORDS.billFailedMessage}</p>
