@@ -745,4 +745,5 @@ export const NOT_STORED: Record<string, string> = {
   FlightAirport: 'flight lookup response',
   FoundFlight: 'flight lookup response',
   FlightLookupResult: 'flight lookup response',
+  OpeningPeriod: 'place details response, held only while a form is open',
 };
