@@ -9,8 +9,8 @@ import { DAY_STATUS_LABELS, NEEDS_LOOK_WORDS } from '@apps/runway/constants';
 import {
   selectEffectiveSplit,
   selectStance,
-  type ListedDay,
 } from '@apps/runway/store/selectors/runwaySelectors';
+import { type ListedDay } from '@apps/runway/engine/depositDays';
 
 const monthFormatter = new Intl.DateTimeFormat(undefined, {
   month: 'short',
