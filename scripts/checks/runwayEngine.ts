@@ -201,7 +201,6 @@ import { hasPaysToChoose } from '../../src/apps/runway/utils/payFrom.ts';
 import {
   describePurchaseAssigned,
   describePurchaseEdit,
-  describePurchaseHistory,
   describePurchaseKeptFree,
   describePurchaseRemoval,
   describePurchaseReturned,
@@ -209,6 +208,7 @@ import {
 } from '../../src/apps/runway/utils/purchaseText.ts';
 import { describeRulePlaced } from '../../src/apps/runway/utils/ruleText.ts';
 import {
+  describePurchaseHistory,
   describeRule,
   describeRuleParts,
 } from '../../src/apps/runway/engine/doneText.ts';

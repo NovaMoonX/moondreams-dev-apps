@@ -1712,6 +1712,7 @@ async function writeSeedCards(
     needsCardConsent: null,
     cardDetails: 'shared',
     logoShared: null,
+    historySweptAt: null,
     sealed: await sealJson(
       {
         institutionName: 'Capital One',
@@ -1969,6 +1970,7 @@ async function writeSeedAccounts(
     needsCardConsent: null,
     cardDetails: null,
     logoShared: null,
+    historySweptAt: null,
     sealed: await sealJson(
       {
         institutionName: 'Wealthfront',
@@ -4192,6 +4194,7 @@ async function seedUnlinkedPlan(
     needsCardConsent: null,
     cardDetails: null,
     logoShared: null,
+    historySweptAt: null,
     lastSyncAt: unlinkedAt,
     createdAt: linkedAt,
     sealed: await sealJson(

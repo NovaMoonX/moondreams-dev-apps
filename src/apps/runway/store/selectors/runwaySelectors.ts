@@ -83,18 +83,14 @@ import {
   getItemEnds,
   getItemStops,
 } from '@apps/runway/engine/horizonLinks';
-import { capEnding, findReachedEnding } from '@apps/runway/engine/endings';
+import { capEnding, listReachedEndings } from '@apps/runway/engine/endings';
 import { getGoalStretches } from '@apps/runway/engine/goalTimeline';
 import { findReturning } from '@apps/runway/engine/stretch';
-import {
-  resolve,
-  resolveCurrentOrNext,
-  resolveVersion,
-} from '@apps/runway/engine/resolve';
+import { resolve, resolveCurrentOrNext } from '@apps/runway/engine/resolve';
 import { getGoalCover, type GoalCover } from '@apps/runway/engine/horizonGoal';
 import { effectiveStance, pick, readStance } from '@apps/runway/engine/stance';
 import { LOOKAHEAD_MONTHS, PRIORITIES } from '@apps/runway/constants';
-import { addUtcMonths, DAY_MS, toDayKey } from '@apps/runway/engine/dates';
+import { addUtcMonths, DAY_MS } from '@apps/runway/engine/dates';
 import {
   buildOverdueDays,
   getDepositDays,
@@ -1281,31 +1277,9 @@ export const selectSetupState = (
 /** The pay lines whose ending has been reached and whose header is not yet marked ended, as JSON of `[itemId, lastDay, name]` rows ('' when none), so a consumer re-runs only when the set changes. */
 export const selectReachedEndingsKey = (state: RootState, today: number) => {
   const { items, versions, days } = state.runway;
-  const confirmed = new Set(
-    days.filter((day) => day.status === 'confirmed').map((day) => day.id),
+  const rows = listReachedEndings(items, versions, days, today).map(
+    ({ itemId, endedOn, name }) => [itemId, endedOn, name],
   );
-  const candidates = items.filter(
-    (item) =>
-      item.kind === 'payLine' &&
-      item.endedAt === null &&
-      item.archivedAt === null,
-  );
-  const payLineVersions =
-    candidates.length === 0 ? [] : versions.filter(isPayLine);
-  const rows = candidates.flatMap((item) => {
-    const own = payLineVersions.filter((v) => v.itemId === item.id);
-    const version =
-      resolveVersion(own, item.id, today) ??
-      [...own].sort((a, b) => b.effectiveFrom - a.effectiveFrom)[0];
-    if (!version || own.some((entry) => entry.effectiveFrom > today)) return [];
-    const last = findReachedEnding(
-      version.payload.schedule,
-      version.payload.ending,
-      today,
-      (on) => confirmed.has(toDayKey(item.id, on)),
-    );
-    return last === null ? [] : [[item.id, last, version.payload.name]];
-  });
   const result = rows.length === 0 ? '' : JSON.stringify(rows);
   return result;
 };

@@ -88,7 +88,7 @@ import {
   selectReachedEndingsKey,
 } from '@apps/runway/store/selectors/runwaySelectors';
 import type { OpenPurchase } from '@apps/runway/types';
-import { formatDateOrdinalUTC } from '@/utils/formatUtils';
+import { describeReachedEnding } from '@apps/runway/engine/doneText';
 import {
   setChanges,
   setChangesFailed,
@@ -771,7 +771,7 @@ export function useRunwaySync(uid: string | null, attempt: number) {
             const isWritten = await endItem(uid, encryption, {
               itemId,
               endedOn,
-              summary: `${name}: ended after its last payday, ${formatDateOrdinalUTC(endedOn)}.`,
+              summary: describeReachedEnding(name, endedOn),
               note: null,
               heldChoice: null,
             });

@@ -766,6 +766,8 @@ export interface LinkDoc {
   cardDetails: CardDetailsAnswer | null;
   /** Whether the provider's own name and logo for this bank were added to the shared bank list; null until then, and missing on a link written before it was kept. */
   logoShared: boolean | null;
+  /** When a sweep of the purchases from before this link was made read them all and turned each to history; null until then. */
+  historySweptAt: number | null;
   sealed: Sealed;
 }
 

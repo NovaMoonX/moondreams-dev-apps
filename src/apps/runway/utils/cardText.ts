@@ -7,6 +7,7 @@ import {
   CARD_ISSUERS,
   CARD_WORDS,
 } from '@apps/runway/constants';
+import { getBillCardId } from '@apps/runway/engine/autoPayWrite';
 import { todayAsUtcDate } from '@apps/runway/engine/dates';
 import { getNextFeeOn } from '@apps/runway/engine/cardFees';
 import {
@@ -30,10 +31,6 @@ import type {
   OpenMove,
   OpenVersion,
 } from '@apps/runway/types';
-import { resolveVersion } from '@apps/runway/engine/resolve';
-import type { RootState } from '@/store';
-import { selectLevel } from '@apps/runway/store/selectors/levelSelectors';
-import { isTrackingLevel } from '@apps/runway/engine/level';
 
 /** A typed bank as one of the known issuers, or written like them. */
 export const resolveIssuer = (typed: string) => {
@@ -79,22 +76,6 @@ export const hasUnnamedCardFrom = (
       sameIssuer(card.issuer, issuer),
   );
 
-/** The card a bill is usually charged to on a due date: the version in force then. */
-export function getBillCardId(
-  versions: readonly OpenVersion[],
-  billId: string,
-  dueOn: number,
-): string | null {
-  const version = resolveVersion(
-    versions.filter((entry) => entry.kind === 'bill'),
-    billId,
-    dueOn,
-  );
-  return version && version.kind === 'bill'
-    ? (version.payload.paidByCardId ?? null)
-    : null;
-}
-
 /** What the card a bill is charged to on a due date is called, or null when it is paid in cash. */
 export function getBillCardName(
   versions: readonly OpenVersion[],
@@ -105,17 +86,6 @@ export function getBillCardName(
   const cardId = getBillCardId(versions, billId, dueOn);
   const card = cards.find((entry) => entry.id === cardId);
   return card ? getCardName(card, cards) : null;
-}
-
-/** The card a bill payment marked now is charged to: only while tracking, since cards are part of it. */
-export function getMarkCardId(
-  state: RootState,
-  billId: string,
-  dueOn: number,
-): string | null {
-  return isTrackingLevel(selectLevel(state))
-    ? getBillCardId(state.runway.versions, billId, dueOn)
-    : null;
 }
 
 /** What warns about one card today (the same answer as Home's), or null; `startDate` is when tracking began, and a card in `bankDue` (read from its bank at Link) takes that answer. */
