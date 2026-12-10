@@ -148,7 +148,8 @@ function readTick(
         ctx.transferPlan.routes,
         new Set(moves.accounts.map((entry) => entry.id)),
       ),
-      savedMainAccountId: ctx.transferPlan.savedMainAccountId,
+      mainAccountId: ctx.transferPlan.mainAccountId,
+      records: ctx.input.records,
     },
     ctx.input.days,
     {
@@ -269,6 +270,10 @@ async function pairOne(
       new Set([...freshDone, tick.lineId]).size <= MAX_DONE_LINE_IDS
         ? tick.dayKey
         : null;
+    const tickRef =
+      tickDayKey === null || tick === null
+        ? null
+        : toTickRef(tickDayKey, tick.lineId);
 
     const outSealed = sealFor(ctx, {
       ...toSealedPayload(out),
@@ -286,10 +291,7 @@ async function pairOne(
       pairedWithId: out.id,
       pairKind: kind,
       cardPaymentMoveId: paymentId,
-      tickedDayKey:
-        tickDayKey === null || tick === null
-          ? null
-          : toTickRef(tickDayKey, tick.lineId),
+      tickedDayKey: tickRef,
     } satisfies PurchaseSealed);
 
     leaveOut();
@@ -353,7 +355,7 @@ async function pairOne(
       pairedWithId: out.id,
       pairKind: kind,
       cardPaymentMoveId: paymentId,
-      tickedDayKey: tickDayKey,
+      tickedDayKey: tickRef,
       updatedAt: now,
     };
     createDone(

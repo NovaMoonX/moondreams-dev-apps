@@ -15,6 +15,7 @@ import {
   type Figures,
   type FiguresSnapshotSealed,
 } from '../engine/figures.js';
+import { getPlanMainAccountId } from '../engine/moveTick.js';
 import {
   openAccount,
   openAccountBalance,
@@ -364,7 +365,13 @@ export async function reworkPlan(
     input,
     transferPlan: {
       routes: plan.moneyRoutes ?? [],
-      savedMainAccountId: plan.mainAccountId,
+      mainAccountId: getPlanMainAccountId(
+        plan.mainAccountId,
+        input.accounts.filter((account) => account.archivedAt === null),
+        input.items,
+        input.versions,
+        today,
+      ),
     },
     figures: firstFigures,
     dirtyFrom,

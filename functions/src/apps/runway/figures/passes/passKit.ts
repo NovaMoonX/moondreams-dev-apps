@@ -65,7 +65,7 @@ export interface PassContext {
   today: DateOnly;
   input: FiguresInput;
   /** The plan's saved transfer choices, which a pass ticking a payday's move reads as the payday list does. */
-  transferPlan: TransferPlan;
+  transferPlan: Omit<TransferPlan, 'records'>;
   figures: Figures;
   dirtyFrom: string | null;
   from: DateOnly;

@@ -4,11 +4,17 @@ import type { ListedDays } from '../../src/apps/runway/engine/depositDays.ts';
 import type { BillPayment } from '../../src/apps/runway/engine/demands.ts';
 import {
   getDayTransfers,
+  getPlanMainAccountId,
   getTransferTick,
   type DayMovesInput,
   type TransferPlan,
 } from '../../src/apps/runway/engine/moveTick.ts';
-import type { OpenAccount, OpenVersion } from '../../src/apps/runway/types.ts';
+import type {
+  OpenAccount,
+  OpenRecord,
+  OpenVersion,
+  PlanItemDoc,
+} from '../../src/apps/runway/types.ts';
 
 const DAY = 86_400_000;
 const payOn = Date.UTC(2026, 10, 1);
@@ -34,7 +40,7 @@ const account = (id: string, isPullAccount: boolean): OpenAccount =>
   }) as unknown as OpenAccount;
 
 const version = (
-  kind: 'payLine' | 'bill',
+  kind: 'source' | 'payLine' | 'bill',
   itemId: string,
   payload: Record<string, unknown>,
 ) =>
@@ -105,7 +111,8 @@ const plan: TransferPlan = {
     { fromAccountId: 'a', toAccountId: 'c' },
     { fromAccountId: 'c', toAccountId: 'b' },
   ],
-  savedMainAccountId: null,
+  mainAccountId: 'a',
+  records: [],
 };
 const openDays = [{ id: 'd1', doneLineIds: ['move:c'] }];
 
@@ -166,5 +173,98 @@ assert.deepEqual(
   ['d1', 'move:c>b'],
   'a code in the bank text wins over the date and the accounts',
 );
+
+const record = (
+  dayId: string,
+  lines: { itemId: string; cents: number }[],
+  freeToSpendCents: number,
+) =>
+  ({
+    id: `${dayId}_confirmed`,
+    dayId,
+    kind: 'confirmed',
+    createdAt: 1,
+    payload: {
+      stance: 'middle',
+      arrivedCents: 200_000,
+      freeToSpendCents,
+      lines: lines.map((line) => ({
+        ...line,
+        name: line.itemId,
+        costName: null,
+        repaysFree: false,
+      })),
+    },
+  }) as unknown as OpenRecord;
+
+const keptIn: DayMovesInput = {
+  ...input,
+  billPayments: {},
+  accounts: [
+    account('a', false),
+    { ...account('c', true), holds: ['trip'] },
+    account('m', true),
+  ],
+};
+const keptPlan: TransferPlan = {
+  routes: [{ fromAccountId: 'a', toAccountId: 'c' }],
+  mainAccountId: 'm',
+  records: [record('d1', [{ itemId: 'trip', cents: 5_000 }], 2_500)],
+};
+assert.deepEqual(
+  getDayTransfers(keptIn, keptPlan, 'd1').map((hop) => [hop.lineId, hop.cents]),
+  [
+    ['move:c', 5_000],
+    ['move:m', 2_500],
+  ],
+  "a line kept in a pull account and Free to Spend going on to main make hops from the day's own record, as on the phone",
+);
+assert.equal(
+  getTransferTick(keptIn, keptPlan, openDays, {
+    codes: [],
+    toAccountId: 'm',
+    fromAccountId: 'a',
+    on: payOn + 1 * DAY,
+  })?.lineId,
+  'move:m',
+  'the server ticks a hop that only Free to Spend asks for',
+);
+
+const item = (
+  id: string,
+  kind: 'source' | 'payLine',
+  parentId: string | null,
+  archivedAt: number | null = null,
+) =>
+  ({
+    id,
+    kind,
+    parentId,
+    archivedAt,
+    endedAt: null,
+    createdAt: 1,
+  }) as unknown as PlanItemDoc;
+const mainOf = (archivedAt: number | null) =>
+  getPlanMainAccountId(
+    null,
+    [account('a', false), account('b', true)],
+    [
+      item('src', 'source', null),
+      item('pay', 'payLine', 'src'),
+      item('old', 'payLine', 'src', archivedAt),
+    ],
+    [
+      version('source', 'src', { name: 'Work' }),
+      version('payLine', 'pay', { accountId: 'a' }),
+      version('payLine', 'old', { accountId: 'b' }),
+    ],
+    payOn,
+  );
+assert.equal(
+  mainOf(payOn - DAY),
+  'a',
+  'an archived pay line no longer names the main account, as on the phone',
+);
+assert.equal(mainOf(null), null, 'two live pay lines that disagree name none');
 
 console.log('runwayTransferTick: all checks passed');

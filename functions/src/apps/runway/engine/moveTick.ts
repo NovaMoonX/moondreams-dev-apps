@@ -6,6 +6,7 @@ import {
   type DueCard,
 } from './cards.js';
 import { getMainAccountId, keepOpenAccountId } from './accounts.js';
+import { getEffectiveSplit } from './correct.js';
 import { getCardName } from './cardNames.js';
 import { dayInZone, DAY_MS } from './dates.js';
 import type { ListedDay, ListedDays } from './depositDays.js';
@@ -27,9 +28,11 @@ import type {
   OpenCardStatement,
   OpenLink,
   OpenMove,
+  OpenRecord,
   OpenStartedPayment,
   OpenVersion,
   PayLineVersion,
+  PlanItemDoc,
 } from '../runwayTypes.js';
 
 /** A card's statement, only while the card is linked and its link still works: a broken link's last statement goes stale with nothing to correct it. */
@@ -236,12 +239,62 @@ const NO_DONE: string[] = [];
 /** The plan's saved choices a payday's transfer list is drawn from. */
 export interface TransferPlan {
   routes: readonly MoneyRoute[];
-  savedMainAccountId: string | null;
+  mainAccountId: string | null;
+  /** The confirmed days' records, so a day's own lines and Free to Spend decide its hops as they do on the phone. */
+  records: readonly OpenRecord[];
+}
+
+const isLiveOn = (item: PlanItemDoc, on: number) =>
+  (item.archivedAt === null || on < item.archivedAt) &&
+  (item.endedAt === null || on <= item.endedAt);
+
+/** The plan's main account from its live pay lines as they stand on `on`, read as the phone's resolved plan reads them. */
+export function getPlanMainAccountId(
+  savedId: string | null,
+  accounts: readonly OpenAccount[],
+  items: readonly PlanItemDoc[],
+  versions: readonly OpenVersion[],
+  on: number,
+): string | null {
+  const live = items.filter((item) => isLiveOn(item, on));
+  const sourceIds = new Set(
+    live
+      .filter(
+        (item) =>
+          item.kind === 'source' &&
+          resolveCurrentOrNext(
+            versions.filter((version) => version.kind === 'source'),
+            item.id,
+            on,
+          ) !== null,
+      )
+      .map((item) => item.id),
+  );
+  const payLines = versions.filter(
+    (version): version is PayLineVersion => version.kind === 'payLine',
+  );
+  return getMainAccountId(
+    savedId,
+    accounts,
+    live
+      .filter(
+        (item) =>
+          item.kind === 'payLine' &&
+          item.parentId !== null &&
+          sourceIds.has(item.parentId),
+      )
+      .flatMap((item) => {
+        const version = resolveCurrentOrNext(payLines, item.id, on);
+        return version
+          ? [{ accountId: version.payload.accountId ?? null }]
+          : [];
+      }),
+  );
 }
 
 /**
- * The hops one confirmed pay asks for, worked out from the day's moves alone: the same hops, ids and codes the
- * payday list draws, though their parts leave out the day's own lines, which only the phone's draft holds.
+ * The hops one confirmed pay asks for, with the same ids and codes the payday list shows: its moves, the lines its
+ * effective record funds and its Free to Spend, along the plan's routes from the account the pay landed in.
  */
 export function getDayTransfers(
   input: DayMovesInput,
@@ -251,27 +304,17 @@ export function getDayTransfers(
   const context =
     input.accounts.length === 0 ? null : getDayMoveContext(input, dayKey);
   if (context === null) return [];
-  const payLines = input.versions.filter(
-    (version): version is PayLineVersion => version.kind === 'payLine',
-  );
-  const mainAccountId = getMainAccountId(
-    plan.savedMainAccountId,
-    input.accounts,
-    Array.from(new Set(payLines.map((version) => version.itemId))).map(
-      (id) => ({
-        accountId:
-          resolveCurrentOrNext(payLines, id, input.today)?.payload.accountId ??
-          null,
-      }),
-    ),
+  const split = getEffectiveSplit(
+    plan.records.filter((record) => record.dayId === dayKey),
   );
   return getPayTransfers({
     dayKey,
     accounts: input.accounts,
     routes: plan.routes,
     landingAccountId:
-      keepOpenAccountId(context.payAccountId, input.accounts) ?? mainAccountId,
-    mainAccountId,
+      keepOpenAccountId(context.payAccountId, input.accounts) ??
+      plan.mainAccountId,
+    mainAccountId: plan.mainAccountId,
     moves: getAccountMoves({
       accounts: input.accounts,
       dayOn: context.dayOn,
@@ -282,8 +325,14 @@ export function getDayTransfers(
       cards: context.cards,
     }),
     windowBillPayFrom: context.windowBillPayFrom,
-    lines: [],
-    freeToSpendCents: 0,
+    lines: (split?.lines ?? [])
+      .filter((line) => !line.repaysFree)
+      .map((line) => ({
+        itemId: line.itemId,
+        name: line.costName ?? line.name,
+        cents: line.cents,
+      })),
+    freeToSpendCents: split?.freeToSpendCents ?? 0,
     accountNameById: {},
   }).transfers;
 }
