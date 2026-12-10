@@ -34,10 +34,7 @@ import ItemRow from '@apps/runway/components/ItemRow';
 import LinkToBankRow from '@apps/runway/components/LinkToBankRow';
 import CardStatementSection from '@apps/runway/components/CardStatementSection';
 import { getBankDueDay } from '@apps/runway/engine/cards';
-import {
-  getLinkedStatement,
-  selectCardsWithBankDue,
-} from '@apps/runway/store/selectors/cardStatementSelectors';
+import { selectCardsWithBankDue } from '@apps/runway/store/selectors/cardStatementSelectors';
 import { useLinkedFact } from '@apps/runway/hooks/useLinkedFact';
 import { describeBankUpdated } from '@apps/runway/utils/bankFreshness';
 import SheetHead from '@apps/runway/components/SheetHead';
@@ -79,6 +76,7 @@ import {
   getCardDueNow,
   getCardName,
 } from '@apps/runway/utils/cardText';
+import { getLinkedStatement } from '@apps/runway/engine/moveTick';
 
 interface CardSheetProps {
   card: OpenCard;

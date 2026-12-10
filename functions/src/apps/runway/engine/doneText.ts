@@ -4,6 +4,7 @@ import {
   CATEGORY_LABELS,
   CATEGORY_PRIMARIES,
   DONE_FOR_YOU_ENGINE_WORDS,
+  HISTORY_ENGINE_WORDS,
   RULE_ENGINE_WORDS,
   SPILL_ENGINE_WORDS,
 } from './engineConstants.js';
@@ -13,6 +14,7 @@ import type {
   DoneForYouSealed,
   DoneForYouSubject,
   OpenPurchase,
+  OpenReleasedCharge,
   PurchaseLine,
   RuleSealed,
 } from '../runwayTypes.js';
@@ -113,6 +115,25 @@ export function describeEnvelopes(
   return `${names.slice(0, 2).join(', ')} and ${names.length - 2} more`;
 }
 
+/** The change-log sentence for a placed pending charge the bank dropped, and what it no longer counts against. */
+export function describeReleasedCharge(
+  charge: OpenReleasedCharge,
+  nameOf: (envelopeId: string) => string,
+): string {
+  const isRefund = charge.amountCents < 0;
+  const kind = isRefund ? 'refund' : 'charge';
+  const what = charge.title ?? `A pending ${kind}`;
+  const where = describeEnvelopes(charge.lines, nameOf);
+  const tail = where
+    ? ` It no longer ${isRefund ? 'adds to' : 'counts against'} ${where}.`
+    : '';
+  return `The bank dropped a pending ${kind}: ${what}, ${formatSentenceMoney(Math.abs(charge.amountCents))} on ${formatDateOrdinalUTC(charge.date)}.${tail}`;
+}
+
+/** The change-log sentence for a pay line whose ending was reached by itself. */
+export const describeReachedEnding = (name: string, endedOn: number) =>
+  `${name}: ended after its last payday, ${formatDateOrdinalUTC(endedOn)}.`;
+
 /** What a row calls a purchase, in ranked order: the person's label, else the merchant, else the envelopes it came from; never the note. While amounts are hidden a refund is named like any purchase, so the words never give its sign away. */
 export function getPurchaseTitle(
   purchase: OpenPurchase,
@@ -190,6 +211,28 @@ export function describePurchaseAssigned(
   const spills = describeSpills(lines, nameOf).map((spill) => ` ${spill}.`);
   return `${kind} ${where}: ${getPurchaseTitle(purchase, nameOf)}, ${formatSentenceMoney(purchase.amountCents)} on ${formatDateOrdinalUTC(purchase.date)}.${spills.join('')}`;
 }
+
+/** The change-log sentence for a bank purchase dated before its bank was linked, which is history and not counted. */
+export function describePurchaseHistory(
+  purchase: OpenPurchase,
+  nameOf: (envelopeId: string) => string,
+): string {
+  const kind = isRefund(purchase) ? 'Money in' : 'Purchase';
+  return `${kind} from before the bank was linked, so it is not counted: ${getPurchaseTitle(purchase, nameOf)}, ${formatSentenceMoney(purchase.amountCents)} on ${formatDateOrdinalUTC(purchase.date)}.`;
+}
+
+/** The Done for you entry for a run that turned `turned` purchases to history. */
+export const describeHistoryDone = (turned: number) =>
+  ({
+    title:
+      turned === 1
+        ? HISTORY_ENGINE_WORDS.one
+        : HISTORY_ENGINE_WORDS.many(turned),
+    detail: HISTORY_ENGINE_WORDS.sub,
+    why: null,
+    undo: null,
+    subject: null,
+  }) satisfies DoneForYouSealed;
 
 /** The change-log sentence for a purchase a rule sent to its envelope. */
 export function describeRulePlaced(

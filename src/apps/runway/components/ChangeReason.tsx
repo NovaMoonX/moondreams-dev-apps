@@ -16,9 +16,9 @@ import { ActionTitle } from '@apps/runway/components/ActionSection';
 import { useAppSelector } from '@/store';
 import { useMaskedText } from '@apps/runway/hooks/useMaskedText';
 import { selectAllCards } from '@apps/runway/store/selectors/runwaySelectors';
-import { getCardNamer } from '@apps/runway/utils/cardText';
 import { describeReplaced } from '@apps/runway/utils/changeText';
 import type { ChangeFlow } from '@apps/runway/forms/useChangeFlow';
+import { getCardNamer } from '@apps/runway/engine/pairing';
 
 interface ChangeReasonProps {
   flow: ChangeFlow;
