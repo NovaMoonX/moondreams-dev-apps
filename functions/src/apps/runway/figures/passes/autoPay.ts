@@ -111,7 +111,8 @@ function findStartIndex(replace: WrittenPaidMark | null, marks: number) {
   }
 }
 
-const moveRef = (ctx: PassContext, id: string) => planDoc(ctx, `moves/${id}`);
+export const moveRef = (ctx: PassContext, id: string) =>
+  planDoc(ctx, `moves/${id}`);
 
 /** The id of the first mark of a payment, from `start` on, that is free or whose earlier mark was undone; null when a live mark is in the way or too many were taken back. */
 async function findOpenMarkId(
@@ -132,7 +133,7 @@ async function findOpenMarkId(
   return probe(start);
 }
 
-const moveDoc = (
+export const moveDoc = (
   ctx: PassContext,
   mark: WrittenPaidMark,
   reversesMoveId: string | null,
@@ -148,7 +149,11 @@ const moveDoc = (
     sealed: sealFor(ctx, toPaidPayload(mark)),
   }) satisfies MoveDoc;
 
-const findPayment = (ctx: PassContext, billId: string, dueOn: DateOnly) =>
+export const findPayment = (
+  ctx: PassContext,
+  billId: string,
+  dueOn: DateOnly,
+) =>
   ctx.figures.detail.payments[billId]?.find(
     (payment) => payment.dueOn === dueOn,
   ) ?? null;

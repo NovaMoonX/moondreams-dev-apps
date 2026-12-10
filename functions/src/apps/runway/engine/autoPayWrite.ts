@@ -209,6 +209,42 @@ export const describeChargeMatch = (
 /** The server's Done for you entry id of an automatic mark; a mark's move id is made once. */
 export const getAutoMarkEntryId = (moveId: string) => `autoMark-${moveId}`;
 
+/** The Done for you entry id of a payment marked from a bank's email. */
+export const getNoticeEntryId = (moveId: string) => `emailPaid-${moveId}`;
+
+/** The sentence of a payment marked from a bank's email. */
+export const describeNoticeMark = (
+  billName: string,
+  dueOn: DateOnly,
+  amount: string,
+) =>
+  AUTO_PAY_ENGINE_WORDS.emailSummary(
+    billName,
+    formatDateOrdinalUTC(dueOn),
+    amount,
+  );
+
+/** What a payment marked from a bank's email records, with the Undo that marks it not paid. */
+export const toNoticeSealed = (
+  mark: { billId: string; billName: string; dueOn: DateOnly; eventId: string },
+  emoji: string | null,
+): DoneForYouSealed => ({
+  title: DONE_FOR_YOU_ENGINE_WORDS.emailPaid(mark.billName),
+  detail: null,
+  why: DONE_FOR_YOU_ENGINE_WORDS.emailPaidWhy,
+  undo: {
+    kind: 'emailPaid',
+    billId: mark.billId,
+    dueOn: mark.dueOn,
+    emailEventId: mark.eventId,
+  },
+  subject: toSubject({
+    billId: mark.billId,
+    toName: mark.billName,
+    toEmoji: emoji,
+  }),
+});
+
 /** The Done for you entry id of a charge match: `purchase` is the charge as it was before the match. */
 export const getChargeEntryId = (
   purchase: Pick<OpenPurchase, 'id' | 'updatedAt'>,
