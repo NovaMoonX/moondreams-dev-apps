@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { useStore } from 'react-redux';
 
 import { Button, Input, Label } from '@moondreamsdev/dreamer-ui/components';
 import { useToast } from '@moondreamsdev/dreamer-ui/hooks';
@@ -13,7 +14,7 @@ import ReorderList from '@/components/ReorderList';
 import { useAuth } from '@/hooks/useAuth';
 import type { LinkPreview } from '@/lib/linkMetadata/types';
 import { UNDO_WINDOW_MS } from '@/lib/undo';
-import { useAppDispatch } from '@/store';
+import { useAppDispatch, type RootState } from '@/store';
 import { getErrorMessage } from '@/utils/errorUtils';
 import { getWebLinkHost, toWebLink } from '@/utils/urlUtils';
 import {
@@ -23,7 +24,10 @@ import {
 } from '@apps/waypoint/constants';
 import { updateEventLinks } from '@apps/waypoint/store/actions/eventActions';
 import type { EventLink, TimelineEvent, TripSpace } from '@apps/waypoint/types';
-import { createEventLink } from '@apps/waypoint/utils/eventLinks';
+import {
+  createEventLink,
+  readEventLinks,
+} from '@apps/waypoint/utils/eventLinks';
 import { isGoogleMapsLink } from '@apps/waypoint/utils/linkLabels';
 
 interface EventLinksRowProps {
@@ -37,11 +41,15 @@ export function EventLinksRow({ links, hasFooterLink }: EventLinksRowProps) {
   if (links.length === 0 || (links.length === 1 && hasFooterLink)) return null;
   return (
     <div
-      className='flex min-w-0 items-baseline gap-2 text-sm'
+      className='flex min-w-0 items-start gap-2 text-sm'
       onClick={(clickEvent) => clickEvent.stopPropagation()}
     >
-      <span className='text-muted-foreground shrink-0'>Links</span>
-      <span className='flex min-w-0 flex-wrap items-center gap-x-1'>
+      <Link2
+        className='text-muted-foreground mt-0.5 h-4 w-5 shrink-0'
+        aria-hidden='true'
+      />
+      <span className='sr-only'>Links</span>
+      <span className='flex min-w-0 flex-wrap items-center gap-x-1 gap-y-5'>
         {links.map((link, index) => (
           <span
             key={link.id}
@@ -77,6 +85,7 @@ interface AddEventLinkProps {
 /** "Add a link" in the details: paste one, labelled from its address, saved straight onto the event. */
 export function AddEventLink({ trip, event, links }: AddEventLinkProps) {
   const dispatch = useAppDispatch();
+  const store = useStore<RootState>();
   const { user } = useAuth();
   const { addToast } = useToast();
   const [isOpen, setIsOpen] = useState(false);
@@ -107,6 +116,16 @@ export function AddEventLink({ trip, event, links }: AddEventLinkProps) {
     });
   };
 
+  const undoAdd = (linkId: string) => {
+    const { events } = store.getState().waypoint;
+    const live =
+      events.tripId === trip.id
+        ? events.items.find((item) => item.id === event.id)
+        : undefined;
+    if (live === undefined) return Promise.resolve();
+    return write(readEventLinks(live).filter((item) => item.id !== linkId));
+  };
+
   const save = () => {
     if (webLink === null || isMapLink || isFull) return;
     const link = createEventLink(webLink, links, { preview });
@@ -120,7 +139,7 @@ export function AddEventLink({ trip, event, links }: AddEventLinkProps) {
           duration: UNDO_WINDOW_MS,
           action: {
             label: 'Undo',
-            onClick: () => void write(links).catch(showFailure),
+            onClick: () => void undoAdd(link.id).catch(showFailure),
           },
         });
       })
@@ -155,6 +174,7 @@ export function AddEventLink({ trip, event, links }: AddEventLinkProps) {
             preview={preview}
             label=''
             startRevealed
+            hasSaveButton
             placeholder='Paste a website, menu or booking'
             onDraftChange={(text) => {
               setUrl(text);
@@ -214,6 +234,8 @@ export function EventLinksField({ links, onChange }: EventLinksFieldProps) {
   const webLink = toWebLink(draftUrl);
   const isMapLink = webLink !== null && isGoogleMapsLink(webLink);
   const isFull = links.length >= EVENT_LINK_LIMIT;
+  const isAlreadyListed =
+    webLink !== null && links.some((existing) => existing.url === webLink);
 
   const add = (url: string, preview: LinkPreview | null) => {
     const link = toWebLink(url);
@@ -305,6 +327,11 @@ export function EventLinksField({ links, onChange }: EventLinksFieldProps) {
       {isMapLink && (
         <p className='text-muted-foreground text-sm'>
           That’s a map link. Pick the place under Location instead.
+        </p>
+      )}
+      {isAlreadyListed && (
+        <p className='text-muted-foreground text-sm'>
+          That link is already on this event.
         </p>
       )}
       <FormSheet

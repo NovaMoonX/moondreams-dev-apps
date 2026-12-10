@@ -31,6 +31,7 @@ import { selectOpenDueBeforeEvent, type DueBeforeEventRow } from '@apps/waypoint
 import { useRelatedFlow } from '@apps/waypoint/hooks/useRelatedFlow';
 import { canEditExistingItem, canJoinEvent } from '@apps/waypoint/utils/roleGuards';
 import { isEventForMember } from '@apps/waypoint/utils/attendeeCalculators';
+import { useIsGateOpen } from '@/hooks/useFeatureGates';
 import { useMediaQuery } from '@/hooks/useMediaQuery';
 import { useLongPress } from '@/hooks/useLongPress';
 import type { HourForecast } from '@/lib/weather/types';
@@ -231,7 +232,8 @@ export function EventCard({
   const opensDetails = isSmallScreen || isEasierPlanning;
   // Inside the gate the photo lives in the mark's tile, so the cover is not drawn as well.
   const imageUrl = showCover && !isEasierPlanning ? getEventPhoto(event) : null;
-  const primary = getPrimaryEventLink(readEventLinks(event));
+  const isLinkGateOpen = useIsGateOpen('waypoint', 'easier-planning');
+  const primary = getPrimaryEventLink(readEventLinks(event), { isAnyKind: !isLinkGateOpen });
   const hasHeroPhoto = getEventPhoto(event) !== null;
   const canChooseMark = isEasierPlanning && canChangeThis && event.isPlaceholder !== true;
   const chosenEmojiMark = { ...event, links: [], linkPreview: null, place: null };

@@ -4,6 +4,7 @@ import { Button, Modal } from '@moondreamsdev/dreamer-ui/components';
 import { CircleDot, SkipForward } from 'lucide-react';
 import { join } from '@moondreamsdev/dreamer-ui/utils';
 
+import { useIsGateOpen } from '@/hooks/useFeatureGates';
 import { useMediaQuery } from '@/hooks/useMediaQuery';
 import { useNow } from '@/hooks/useNow';
 import { useAppDispatch, useAppSelector } from '@/store';
@@ -75,6 +76,7 @@ function NowPill({ trip, currentUserId }: NowPillProps) {
     undefined,
   );
   const [openEventId, setOpenEventId] = useState<string | null>(null);
+  const isEasierPlanning = useIsGateOpen('waypoint', 'easier-planning');
 
   const getView = (): View | null => {
     if (peekedFor === (activeEvent?.id ?? null) && upNextEvent) return 'next';
@@ -98,7 +100,7 @@ function NowPill({ trip, currentUserId }: NowPillProps) {
     [activeEvent, upNextEvent].find(
       (candidate) => candidate?.id === openEventId,
     ) ?? null;
-  const primary = openEvent ? getPrimaryEventLink(readEventLinks(openEvent)) : null;
+  const primary = openEvent ? getPrimaryEventLink(readEventLinks(openEvent), { isAnyKind: !isEasierPlanning }) : null;
   const open = (target: TimelineEvent) => {
     setOpenEventId(target.id);
     void dispatch(

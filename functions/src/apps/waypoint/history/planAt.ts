@@ -124,10 +124,15 @@ export const pickTracked = (
     TRACKED_FIELDS[kind].map((field) => [field, toValue(doc?.[field])]),
   );
 
-const isSameValue = (a: Value, b: Value): boolean =>
-  Array.isArray(a) && Array.isArray(b)
+const isEmptyList = (value: Value) => value === null || (Array.isArray(value) && value.length === 0);
+
+// A missing list and an empty one read the same, so a writer filling a new list field isn't a change.
+const isSameValue = (a: Value, b: Value): boolean => {
+  if (isEmptyList(a) && isEmptyList(b)) return true;
+  return Array.isArray(a) && Array.isArray(b)
     ? a.length === b.length && a.every((item, index) => item === b[index])
     : a === b;
+};
 
 export const getChangedFields = (
   kind: ItemKind,

@@ -157,7 +157,8 @@ function OverviewSection({
     setArrivals({ dayIndex: first.dayIndex, direction: group.direction });
   };
   const [detail, setDetail] = useState<OverviewDetail | null>(null);
-  const primaryEventLink = detail?.type === 'event' ? getPrimaryEventLink(readEventLinks(detail.event)) : null;
+  const isEasierPlanning = useIsGateOpen('waypoint', 'easier-planning');
+  const primaryEventLink = detail?.type === 'event' ? getPrimaryEventLink(readEventLinks(detail.event), { isAnyKind: !isEasierPlanning }) : null;
   const canEdit = canEditExistingItem(trip, currentUserId);
   const eventEditor = useEventEditor(trip, currentUserId, events);
   const stayEditor = useStayEditor(trip, currentUserId);
@@ -165,7 +166,6 @@ function OverviewSection({
   const [weatherDay, setWeatherDay] = useState<number | null>(null);
   const [weatherFocusAt, setWeatherFocusAt] = useState<number | null>(null);
   const isSmallScreen = useMediaQuery().isBelow('sm');
-  const isEasierPlanning = useIsGateOpen('waypoint', 'easier-planning');
   const [isReplanOpen, setIsReplanOpen] = useState(false);
   const headsUp = useHeadsUp(trip, currentUserId, now, weather, isEasierPlanning);
 

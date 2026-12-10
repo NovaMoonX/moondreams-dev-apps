@@ -276,9 +276,12 @@ assert.deepEqual(readEventLinks({ links: [], linkUrl: null }), []);
 const saved = [link('a', 'MENU')];
 assert.equal(readEventLinks({ links: saved, linkUrl: 'https://old.example.com' }), saved, 'links win over the old fields');
 
-assert.equal(getPrimaryEventLink([link('m', 'MENU'), link('w', 'WEBSITE'), link('r', 'RESERVATION')])?.id, 'r', 'a booking link first');
-assert.equal(getPrimaryEventLink([link('m', 'MENU'), link('w', 'WEBSITE'), link('x', 'OTHER')])?.id, 'w', 'else the Website');
-assert.equal(getPrimaryEventLink([link('m', 'MENU'), link('x', 'OTHER')]), null, 'menu and other never lead');
+const strict = { isAnyKind: false };
+assert.equal(getPrimaryEventLink([link('m', 'MENU'), link('w', 'WEBSITE'), link('r', 'RESERVATION')], strict)?.id, 'r', 'a booking link first');
+assert.equal(getPrimaryEventLink([link('m', 'MENU'), link('w', 'WEBSITE'), link('x', 'OTHER')], strict)?.id, 'w', 'else the Website');
+assert.equal(getPrimaryEventLink([link('m', 'MENU'), link('x', 'OTHER')], strict), null, 'menu and other never lead the details');
+assert.equal(getPrimaryEventLink([link('m', 'MENU')], { isAnyKind: true })?.id, 'm', 'outside the gate a lone menu link still opens');
+assert.equal(getPrimaryEventLink([], { isAnyKind: true }), null);
 
 assert.equal(getEventLinkImage([link('r', 'RESERVATION', 'https://img/r.jpg'), link('w', 'WEBSITE', 'https://img/w.jpg')]), 'https://img/w.jpg', 'the Website photo first');
 assert.equal(getEventLinkImage([link('w', 'WEBSITE'), link('m', 'MENU', 'https://img/m.jpg')]), 'https://img/m.jpg', 'else the first link with one');

@@ -1829,7 +1829,21 @@ function EventFormModal({
           <RemovableField
             label='Links'
             removeLabel='Remove links'
-            onRemove={() => updateDraft({ hasLink: false, links: [] })}
+            onRemove={() => {
+              const names = draft.links.map((link) => link.label);
+              if (names.length < 2) {
+                updateDraft({ hasLink: false, links: [] });
+                return;
+              }
+              void confirm({
+                title: `Remove all ${names.length} links?`,
+                message: names.length > 3 ? `${names.slice(0, 3).join(', ')} and ${names.length - 3} more` : names.join(', '),
+                confirmText: 'Remove links',
+                destructive: true,
+              }).then((isConfirmed) => {
+                if (isConfirmed) updateDraft({ hasLink: false, links: [] });
+              });
+            }}
           >
             <EventLinksField links={draft.links} onChange={(links) => updateDraft({ links })} />
           </RemovableField>

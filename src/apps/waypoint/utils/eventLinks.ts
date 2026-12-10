@@ -56,11 +56,15 @@ export function toSavedLinks(links: EventLink[]): EventLink[] {
     }));
 }
 
-/** The link the details' one filled button opens: the first booking-type link, else the first Website. */
-export function getPrimaryEventLink(links: EventLink[]) {
+/**
+ * The link the details' one filled button opens: the first booking-type link, else the first Website.
+ * `isAnyKind` (outside Easier planning, where no Links row shows the rest) falls back to the first link.
+ */
+export function getPrimaryEventLink(links: EventLink[], { isAnyKind }: { isAnyKind: boolean }) {
   return (
     links.find((link) => link.kind === 'RESERVATION' || link.kind === 'TICKETS' || link.kind === 'BOOKING') ??
     links.find((link) => link.kind === 'WEBSITE') ??
+    (isAnyKind ? links[0] : undefined) ??
     null
   );
 }

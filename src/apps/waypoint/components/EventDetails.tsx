@@ -125,7 +125,7 @@ export function EventDetailLines({
   const isEasierPlanning = useIsGateOpen('waypoint', 'easier-planning');
   const links = readEventLinks(event);
   const firstLink = links[0] ?? null;
-  const hasFooterLink = getMapNavigationUrl(getEventNavigationLocation(event)) === null && getPrimaryEventLink(links) !== null;
+  const hasFooterLink = getMapNavigationUrl(getEventNavigationLocation(event)) === null && getPrimaryEventLink(links, { isAnyKind: !isEasierPlanning }) !== null;
   const isLinkable = EVENT_LINK_KINDS_BY_TYPE[event.eventType].length > 0;
   const hoursWeekday = event.hoursSource === 'GOOGLE_MAPS' ? (event.hoursWeekday ?? null) : null;
   const hoursDayLabel =

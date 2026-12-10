@@ -7,6 +7,7 @@ import AppToggle from '@/components/AppToggle';
 import ModalFooterActions from '@/components/ModalFooterActions';
 import SegmentedControl from '@/components/SegmentedControl';
 import Subview from '@/components/Subview';
+import { useIsGateOpen } from '@/hooks/useFeatureGates';
 import { useUserInfo } from '@/hooks/useUserInfo';
 import { useAppSelector } from '@/store';
 import { getDisplayImage } from '@/utils/enrichmentUtils';
@@ -124,8 +125,11 @@ function PrintPlanScreen({
     openRef?.type === 'event'
       ? events.find((event) => event.id === openRef.id)
       : undefined;
+  const isEasierPlanning = useIsGateOpen('waypoint', 'easier-planning');
   const primaryEventLink = openEvent
-    ? getPrimaryEventLink(readEventLinks(openEvent))
+    ? getPrimaryEventLink(readEventLinks(openEvent), {
+        isAnyKind: !isEasierPlanning,
+      })
     : null;
   const openStay =
     openRef?.type === 'stay'
