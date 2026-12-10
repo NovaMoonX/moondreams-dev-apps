@@ -154,6 +154,7 @@ export function useApplyStoreOrders(uid: string | null) {
                         order,
                         written.order,
                         written.cancel,
+                        work.action.storeEmail.fromBank === true,
                       ),
                     } satisfies DoneForYouInput,
                   ],
