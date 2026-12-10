@@ -1,7 +1,11 @@
 import { useEffect, useRef } from 'react';
 
 import { useAppSelector } from '@/store';
-import { RELEASED_WORDS } from '@apps/runway/constants';
+import {
+  describeEnvelopes,
+  describeReleasedCharge,
+} from '@apps/runway/engine/doneText';
+import { RELEASED_WORDS } from '@apps/runway/engine/engineConstants';
 import { recordDone } from '@apps/runway/hooks/useDoneForYou';
 import { getRunwayEncryption } from '@apps/runway/queries/runwayKeyQueries';
 import { clearReleasedCharge } from '@apps/runway/store/actions/purchaseActions';
@@ -14,10 +18,6 @@ import {
 } from '@apps/runway/store/selectors/runwaySelectors';
 import type { OpenReleasedCharge, RunwayEncryption } from '@apps/runway/types';
 import { toSubject } from '@apps/runway/utils/doneForYouSubject';
-import {
-  describeEnvelopes,
-  describeReleasedCharge,
-} from '@apps/runway/utils/purchaseText';
 
 /**
  * Tells the person when the bank dropped a pending charge they had placed: the sync already removed it, so this only
