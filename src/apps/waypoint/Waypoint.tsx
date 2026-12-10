@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { Navigation } from 'lucide-react';
 import { useLocation, useSearchParams } from 'react-router-dom';
 
 import { Button } from '@moondreamsdev/dreamer-ui/components';
@@ -8,6 +9,8 @@ import { useToast } from '@moondreamsdev/dreamer-ui/hooks';
 import { useAuth } from '@/hooks/useAuth';
 import { useIsGateOpen, useLoadFeatureGates } from '@/hooks/useFeatureGates';
 import GatesClosedNote from '@/components/GatesClosedNote';
+import SettingsGroup from '@/components/SettingsGroup';
+import SettingsRow from '@/components/SettingsRow';
 import { useNow } from '@/hooks/useNow';
 import { useAppDispatch, useAppSelector } from '@/store';
 import AppToggle from '@/components/AppToggle';
@@ -15,6 +18,7 @@ import LockedButton from '@/components/LockedButton';
 import AuthRequiredState from '@/ui/AuthRequiredState';
 import Loading from '@/ui/Loading';
 
+import MapsAppSheet from '@apps/waypoint/components/MapsAppSheet';
 import CreateTripModal from '@apps/waypoint/components/CreateTripModal';
 import StartTripFlow from '@apps/waypoint/components/StartTripFlow';
 import JoinWithCodeModal from '@apps/waypoint/components/JoinWithCodeModal';
@@ -23,13 +27,14 @@ import MyEmailInvites from '@apps/waypoint/components/MyEmailInvites';
 import MyPendingTrips from '@apps/waypoint/components/MyPendingTrips';
 import TripCard from '@apps/waypoint/components/TripCard';
 import TripDetailPage from '@apps/waypoint/components/TripDetailPage';
-import { CREATE_TRIPS_GATE_ID } from '@apps/waypoint/constants';
+import { CREATE_TRIPS_GATE_ID, MAPS_APP_LABELS } from '@apps/waypoint/constants';
 import { getMyTripsParams } from '@apps/waypoint/utils/tripsUrl';
 import { useTrackAppUsage } from '@/hooks/useTrackAppUsage';
 import { useWaypointSync } from '@apps/waypoint/hooks/useWaypointSync';
 import { useWaypointTheme } from '@apps/waypoint/hooks/useWaypointTheme';
 import { requestToJoinTrip } from '@apps/waypoint/store/actions/membershipActions';
 import { createTrip } from '@apps/waypoint/store/actions/tripActions';
+import { openMapsSheet } from '@apps/waypoint/store/slices/tripPrefsSlice';
 import {
   getTripStatus,
   selectIsTripDataLoaded,
@@ -58,6 +63,9 @@ function Waypoint() {
   const [isJoinCodeModalOpen, setIsJoinCodeModalOpen] = useState(false);
   const [isEnteredCode, setIsEnteredCode] = useState(false);
   const [isInviteSubmitting, setIsInviteSubmitting] = useState(false);
+  const mapsApp = useAppSelector(
+    (state) => state.waypoint.tripPrefs.personPrefs?.mapsApp ?? null,
+  );
   const trips = useAppSelector(selectTrips);
   const timelineEvents = useAppSelector(selectSortedTimelineEvents);
   const tripsLoaded = useAppSelector((state) => state.waypoint.trip.loaded);
@@ -267,13 +275,16 @@ function Waypoint() {
 
   if (selectedTrip) {
     return (
-      <TripDetailPage
-        key={selectedTrip.id}
-        trip={selectedTrip}
-        events={timelineEvents}
-        currentUserId={user.uid}
-        onBack={() => setSelectedTripId(null)}
-      />
+      <>
+        <TripDetailPage
+          key={selectedTrip.id}
+          trip={selectedTrip}
+          events={timelineEvents}
+          currentUserId={user.uid}
+          onBack={() => setSelectedTripId(null)}
+        />
+        {isEasierPlanning && <MapsAppSheet />}
+      </>
     );
   }
 
@@ -373,6 +384,17 @@ function Waypoint() {
             {renderTripSection('Past', pastTrips)}
           </div>
         )}
+        {isEasierPlanning && (
+          <SettingsGroup title='Settings'>
+            <SettingsRow
+              icon={<Navigation className='size-5' />}
+              title='Directions open in'
+              description={mapsApp ? MAPS_APP_LABELS[mapsApp] : 'Asks the first time'}
+              hasChevron
+              onClick={() => dispatch(openMapsSheet(null))}
+            />
+          </SettingsGroup>
+        )}
         <GatesClosedNote appId='waypoint' />
       </div>
 
@@ -394,6 +416,7 @@ function Waypoint() {
           onClose={() => setIsCreateModalOpen(false)}
         />
       )}
+      {isEasierPlanning && <MapsAppSheet />}
       <JoinWithCodeModal
         isOpen={isJoinCodeModalOpen}
         onSubmit={handleSubmitJoinCode}

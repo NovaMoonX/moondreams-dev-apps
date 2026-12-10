@@ -1,4 +1,5 @@
 import type { WeatherConditionId } from '@/lib/weather/weatherCodes';
+import type { MapsApp } from '@/utils/mapUrlUtils';
 import type {
   ActivitySetting,
   AnnouncementSeverity,
@@ -671,3 +672,9 @@ export const EVENT_MARK_SUGGESTIONS: readonly { words: readonly string[]; emojis
   { words: ['birthday'], emojis: ['🎂', '🎉'] },
   { words: ['spa', 'massage'], emojis: ['💆'] },
 ];
+
+export const MAPS_APP_LABELS: Record<MapsApp, string> = {
+  GOOGLE: 'Google Maps',
+  APPLE: 'Apple Maps',
+  WAZE: 'Waze',
+};
