@@ -114,8 +114,19 @@ export async function syncRunwayWalletCard(
     const objectId = runwayCardObjectId(config, uid);
     const classId = walletId(config, RUNWAY_CARD_CLASS);
     if (checkedClassId !== classId) {
-      await ensureGenericClass(config, buildRunwayCardClass(classId));
-      checkedClassId = classId;
+      // A class the API refuses still lets the card's own figures through, on the template Google already has.
+      checkedClassId = await ensureGenericClass(
+        config,
+        buildRunwayCardClass(classId),
+      ).then(
+        () => classId,
+        (error: unknown) => {
+          logger.warn('runway.wallet.classCheckFailed', {
+            status: error instanceof WalletApiError ? error.status : null,
+          });
+          return null;
+        },
+      );
     }
     const card = buildRunwayCard(
       toRunwayCardInput({ ...args, objectId, classId }),

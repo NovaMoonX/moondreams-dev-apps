@@ -102,7 +102,8 @@ const trimName = (name: string) => {
   if (whole.length <= MAX_NAME) return whole;
   const cut = whole.slice(0, MAX_NAME - 1);
   const space = cut.lastIndexOf(' ');
-  return `${(space > MAX_NAME / 2 ? cut.slice(0, space) : cut).trimEnd()}…`;
+  const kept = space > MAX_NAME / 2 ? cut.slice(0, space) : cut;
+  return `${kept.replace(/[\s,;:&·-]+$/, '')}…`;
 };
 
 const timeText = (now: number, zone: string) =>

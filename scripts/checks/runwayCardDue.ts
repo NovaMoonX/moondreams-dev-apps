@@ -462,6 +462,13 @@ assert.deepEqual(
     pinned: [{ id: 'l', name: 'Birthday and holiday gifts', cents: 100 }],
   }).rows[0].label;
   assert.equal(long, 'Birthday and holiday…', 'a long name is cut at a word');
+  assert.equal(
+    card({
+      pinned: [{ id: 'm', name: 'Mortgage payment, escrow too', cents: 100 }],
+    }).rows[0].label,
+    'Mortgage payment…',
+    'a cut never ends on punctuation',
+  );
   const needs = card({
     needs: [
       { kind: 'bill', id: 'b1', name: 'Rent', when: 'due today' },
