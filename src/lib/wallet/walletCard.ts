@@ -34,3 +34,12 @@ export interface WalletCardResponse {
   status: WalletCardStatus;
   downloadUrl: string | null;
 }
+
+/** `PREVIEW` reads the card and the status a wallet would have and writes nothing; `ADD` also makes the download. */
+export type WalletCardIntent = 'PREVIEW' | 'ADD';
+
+export interface WalletCardRequest {
+  tripId: string;
+  wallet: WalletKind;
+  intent: WalletCardIntent;
+}

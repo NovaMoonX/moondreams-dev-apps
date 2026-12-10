@@ -13,6 +13,8 @@ interface SecretReaderOptions {
   env?: NodeJS.ProcessEnv;
   now?: () => number;
   timeoutMs?: number;
+  /** The longest value kept; a secret holding keys and certificates needs more than a token's default. */
+  maxLength?: number;
 }
 
 /** The environment first, then Secret Manager with the function's own credentials. Missing, denied or slow is null, so a provider that needs it is skipped; the value never reaches a log or a response. */
@@ -21,6 +23,7 @@ export function createOptionalSecretReader({
   env = process.env,
   now = Date.now,
   timeoutMs,
+  maxLength = MAX_SECRET_LENGTH,
 }: SecretReaderOptions) {
   const remembered = new Map<string, { value: string | null; until: number }>();
 
@@ -76,7 +79,7 @@ export function createOptionalSecretReader({
         ? fromEnv
         : await readFromSecretManager(name, signal).catch(() => null);
     const value =
-      found !== null && found !== '' && found.length <= MAX_SECRET_LENGTH
+      found !== null && found !== '' && found.length <= maxLength
         ? found
         : null;
     remembered.set(name, {
