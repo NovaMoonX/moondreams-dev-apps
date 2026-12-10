@@ -11,6 +11,7 @@ import {
 import { toAddress } from '../../../email/emailUtils.js';
 import { isGateOpenForUid } from '../../../gates/assertGateOpen.js';
 import { loadKeyring, RUNWAY_MASTER_KEYS } from '../getRunwayKey.js';
+import type { BankNotice, BankNoticeKind } from '../runwayTypes.js';
 import { findInstitutionLogo, toSafeLogo } from '../institutionLogos.js';
 import { SEALED_SCHEMA_VERSION } from '../link/linkShared.js';
 import { findMerchant } from '../merchantNames.js';
@@ -36,15 +37,20 @@ import {
   excerptOf,
   isInstitutionHost,
   isKnownInstitution,
+  isCardPaymentMail,
   isKnownInstitutionSender,
   isMerchantHost,
   isStoreLike,
   parseAlertEmail,
+  PURCHASE_SIGNAL,
   readableBody,
+  readNoticeFacts,
+  readNoticeKind,
   subjectTemplate,
   toShopName,
   withoutInvisible,
   type ParsedAlert,
+  type PatternNotice,
   type SenderKind,
 } from './parseAlert.js';
 import { AI_HELD, ANTHROPIC_API_KEY } from './askClaude.js';
@@ -76,7 +82,8 @@ type Outcome =
   | 'unread'
   | 'notTracking'
   | 'refund'
-  | 'cancel';
+  | 'cancel'
+  | 'notice';
 
 interface Filter {
   fromAddress: string | null;
@@ -93,7 +100,21 @@ interface Handled {
   found: ParsedAlert | null;
   senderKind: SenderKind | null;
   storeEmail?: StoreEmail | null;
+  bankNotice?: BankNotice | null;
 }
+
+// Pattern-sure kinds cost no AI read; the rest need the AI for who, how much and when.
+const PATTERN_DECIDED = new Set<PatternNotice>([
+  'declined',
+  'deposit',
+  'transfer',
+  'balance',
+  'statement',
+  'security',
+]);
+
+const isBankNoticeKind = (kind: PatternNotice | null): kind is BankNoticeKind =>
+  kind !== null && kind !== 'refund' && kind !== 'reversal';
 
 const readPlanKey = (firestore: Firestore, uid: string) =>
   unwrapPlanKey(firestore, loadKeyring(), uid);
@@ -244,8 +265,47 @@ async function handleMail(
     }
     const isStore = isStoreLike(readMail);
     const firstPattern = isStore ? null : parseAlertEmail(patternMail);
+    // An ambiguous email is labelled from its subject alone: its body may only be quoting a notice.
+    const patternNotice =
+      isStore || firstPattern?.isPurchase
+        ? null
+        : readNoticeKind(
+            mail.subject,
+            firstPattern === null ? '' : patternMail.text,
+          );
+    const byNoticePattern = (kind: BankNoticeKind): Handled => {
+      const found = readNoticeFacts(patternMail);
+      return {
+        outcome: 'notice',
+        purchase: null,
+        date: null,
+        readBy: 'pattern',
+        found,
+        senderKind: 'bank',
+        bankNotice: {
+          kind,
+          payee: null,
+          amountCents: found.amountCents,
+          date: found.date,
+          lastFour: found.lastFour,
+          isCardPayment:
+            kind.startsWith('payment') &&
+            isCardPaymentMail(patternMail.from, mail.subject, patternMail.text),
+        },
+      };
+    };
+    // An email the patterns couldn't place that still reads like a purchase ("$30.00 at Deposit Photos") goes to the AI.
+    const isPatternSure =
+      firstPattern !== null || !PURCHASE_SIGNAL.test(mail.subject);
+    if (
+      isPatternSure &&
+      isBankNoticeKind(patternNotice) &&
+      PATTERN_DECIDED.has(patternNotice)
+    ) {
+      return byNoticePattern(patternNotice);
+    }
     const aiAnswer =
-      firstPattern === null
+      firstPattern === null || patternNotice !== null
         ? await readAlertWithAi({
             ...readMail,
             firestore,
@@ -261,13 +321,16 @@ async function handleMail(
       (isStore && (byAi === null || byAi.storeEmail === null)
         ? parseAlertEmail(patternMail)
         : null);
+    const isNoticeAnswer =
+      byAi !== null &&
+      (byAi.bankNotice !== null || byAi.storeEmail?.fromBank === true);
     const read: {
       alert: ParsedAlert | null;
       readBy: 'pattern' | 'ai';
       aiKind: SenderKind | null;
       storeEmail: StoreEmail | null;
     } =
-      byPattern !== null
+      byPattern !== null && !isNoticeAnswer
         ? {
             alert: byPattern,
             readBy: 'pattern',
@@ -282,6 +345,8 @@ async function handleMail(
           };
     const { alert, storeEmail } = read;
     if (alert === null) {
+      if (isBankNoticeKind(patternNotice))
+        return byNoticePattern(patternNotice);
       return {
         outcome: 'unread',
         purchase: null,
@@ -293,7 +358,20 @@ async function handleMail(
     }
     const senderKind = senderKindOf(alert, read.readBy, read.aiKind, mail.from);
     const isStoreReturn = storeEmail !== null && storeEmail.kind !== 'order';
+    if (read.readBy === 'ai' && byAi?.bankNotice) {
+      return {
+        outcome: 'notice',
+        purchase: null,
+        date: null,
+        readBy: 'ai',
+        found: alert,
+        senderKind,
+        bankNotice: byAi.bankNotice,
+      };
+    }
     if (!alert.isPurchase && !isStoreReturn) {
+      if (isBankNoticeKind(patternNotice))
+        return byNoticePattern(patternNotice);
       return {
         outcome: 'notPurchase',
         purchase: null,
@@ -371,7 +449,8 @@ async function handleMail(
     result.outcome === 'unread' ||
     result.outcome === 'notTracking' ||
     result.outcome === 'refund' ||
-    result.outcome === 'cancel';
+    result.outcome === 'cancel' ||
+    result.outcome === 'notice';
   const bodyText = isBankEmail ? readText : null;
   const snippet =
     result.outcome === 'confirm'
@@ -393,6 +472,8 @@ async function handleMail(
     savedAt: Date.now(),
     addedByPersonAt: null,
     purchaseRemovedAt: null,
+    noticeAnswer: null,
+    noticeAnsweredAt: null,
     expiresAt: Timestamp.fromMillis(now + EMAIL_EVENT_KEEP_DAYS * DAY_MS),
     sealed: sealWithKey(
       planKey,
@@ -404,6 +485,7 @@ async function handleMail(
         bodyText,
         readBy: result.readBy,
         storeEmail: result.storeEmail ?? null,
+        bankNotice: result.bankNotice ?? null,
         senderLogo: sender.logo,
         senderCompany: sender.company,
       },
