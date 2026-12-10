@@ -12,26 +12,73 @@ export const issuerMatcher = createOptionMatcher({
 export const sameIssuer = (a: string, b: string) =>
   issuerMatcher.comparable(a) === issuerMatcher.comparable(b);
 
-/** A name with its masked number and its bank's words taken out wherever they sit ("Joint" from "Chase Joint ••1234" or "Joint Chase"); empty when nothing is left. */
+// What a bank's own short name or parent is often written as inside an account's name.
+const BANK_ALIASES: Readonly<Record<string, readonly string[]>> = {
+  'american express': ['amex'],
+  'bank of america': ['bofa', 'boa'],
+  chase: ['jpmorgan', 'jp morgan', 'jpmorgan chase'],
+  citibank: ['citi'],
+  'wells fargo': ['wf'],
+  'navy federal credit union': ['navy federal', 'nfcu'],
+  'u.s. bank': ['us bank', 'usbank'],
+};
+
+// An unmasked account number: "ending in 1234", "Acct 12345678", a run of five or more digits, or four that can't be a year.
+const BARE_NUMBER =
+  /\b(?:(?:ending(?:\s+in)?|acct\.?|account\s+(?:no\.?|number|#)|no\.|#)\s*\d{2,}|\d{5,}|(?!(?:19|20)\d\d\b)\d{4})\b/gi;
+const FILLER = new Set(['it', 'card', 'bank', 'account', 'acct', 'the']);
+
+const bankNames = (bank: string) => {
+  const own = issuerMatcher.comparable(bank);
+  const short = bank.trim().split(/\s+/)[0] ?? '';
+  const aliases = Object.entries(BANK_ALIASES)
+    .filter(([name]) => issuerMatcher.comparable(name) === own)
+    .flatMap(([, names]) => names);
+  // "Citibank" is also written "Citi": its first word less a trailing "bank".
+  const stem = short.toLowerCase().replace(/bank$/, '');
+  return [
+    bank,
+    ...aliases,
+    ...(stem.length >= 4 && stem !== short.toLowerCase() ? [stem] : []),
+  ]
+    .map((name) => ({
+      size: name.trim().split(/\s+/).length,
+      target: issuerMatcher.comparable(name),
+    }))
+    .filter(({ target }) => target !== '');
+};
+
+const dropName = (
+  words: readonly string[],
+  { size, target }: { size: number; target: string },
+): string[] => {
+  const at = words.findIndex(
+    (_, index) =>
+      issuerMatcher.comparable(words.slice(index, index + size).join(' ')) ===
+      target,
+  );
+  return at === -1
+    ? [...words]
+    : dropName([...words.slice(0, at), ...words.slice(at + size)], {
+        size,
+        target,
+      });
+};
+
+/** A name with its account numbers and every mention of its bank taken out ("Joint" from "Chase Joint ••1234", "JPMorgan Chase Joint" or "Joint 6789"); empty when nothing of its own is left ("Discover it"). For a name a third party will see. */
 export const withoutBank = (name: string, bank: string) => {
-  const words = cleanBankName(name).split(/\s+/).filter(Boolean);
-  const bankWords = bank.trim().split(/\s+/).filter(Boolean).length;
-  const target = issuerMatcher.comparable(bank);
-  const at =
-    bankWords === 0 || target === ''
-      ? -1
-      : words.findIndex(
-          (_, index) =>
-            issuerMatcher.comparable(
-              words.slice(index, index + bankWords).join(' '),
-            ) === target,
-        );
-  const kept =
-    at === -1 ? words : [...words.slice(0, at), ...words.slice(at + bankWords)];
-  return kept
+  const words = cleanBankName(name)
+    .replace(BARE_NUMBER, ' ')
+    .split(/\s+/)
+    .filter(Boolean);
+  const kept = bankNames(bank)
+    .sort((a, b) => b.size - a.size)
+    .reduce(dropName, words)
     .join(' ')
     .replace(/^[\s•*#.…-]+|[\s•*#.…-]+$/g, '')
     .replace(/^[\d\s•*#.…-]*$/, '');
+  const letters = kept.replace(/[^A-Za-z]/g, '');
+  return letters.length < 3 || FILLER.has(kept.toLowerCase()) ? '' : kept;
 };
 
 const startsWithIssuer = (name: string, issuer: string) =>

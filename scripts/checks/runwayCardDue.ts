@@ -7,6 +7,7 @@ import {
 } from '../../src/apps/runway/engine/cards.ts';
 import { getBankDueByCard } from '../../src/apps/runway/engine/moveTick.ts';
 import { getWalletCardName } from '../../src/apps/runway/engine/needsYou.ts';
+import { describeWalletCard } from '../../src/apps/runway/engine/walletCardText.ts';
 import {
   getWalletAccountLines,
   getWalletCardLines,
@@ -350,6 +351,87 @@ assert.deepEqual(
     'Venture X 2024',
     "a name's own digits stay",
   );
+  assert.equal(nameOf('Total Checking 6789', 'Chase'), 'Total Checking');
+  assert.equal(nameOf('Checking Acct 12345678', 'Chase'), 'Checking');
+  assert.equal(
+    nameOf('Everyday Checking Account ending 1234', 'Chase'),
+    'Everyday Checking Account',
+  );
+  assert.equal(
+    nameOf('JPMorgan Chase Total Checking', 'Chase'),
+    'Total Checking',
+  );
+  assert.equal(nameOf('Ally Savings', 'Ally'), 'Savings');
+  const cardOf = (name: string, issuer: string) =>
+    getWalletCardName({ ...named('z', name, 1), issuer }, []);
+  assert.equal(cardOf('Citi Double Cash', 'Citibank'), 'Double Cash');
+  assert.equal(cardOf('Amex Gold', 'American Express'), 'Gold');
+  assert.equal(cardOf('US Bank Cash+', 'U.S. Bank'), 'Cash+');
+  assert.equal(
+    cardOf('Navy Federal Flagship', 'Navy Federal Credit Union'),
+    'Flagship',
+  );
+  assert.equal(cardOf('Chase Sapphire Chase', 'Chase'), 'Sapphire');
+  assert.equal(cardOf('Discover it', 'Discover'), 'Card', 'no "Pay it"');
+  assert.equal(cardOf('Apple Card', 'Apple'), 'Card');
+}
+
+{
+  const now = Date.UTC(2026, 11, 10, 15);
+  const base = {
+    currency: 'USD',
+    zone: 'UTC',
+    now,
+    isTracking: true,
+    freeToSpend: { kind: 'amount', cents: 12345 },
+    moneyOnHandCents: 500000,
+    isBacked: false,
+    pinned: [],
+    others: [],
+    newPurchases: null,
+    needs: [],
+    cards: [],
+    accounts: [],
+    nextIncome: null,
+  } as const;
+  const card = (over: Partial<Parameters<typeof describeWalletCard>[0]>) =>
+    describeWalletCard({ ...base, ...over });
+  assert.equal(card({}).header, '$123.45');
+  assert.equal(card({}).subheader, 'Free to Spend');
+  const over = card({ freeToSpend: { kind: 'over', cents: 5000 } });
+  assert.equal(over.header, '−$50.00', 'over never reads as money to spend');
+  assert.equal(over.subheader, 'Free to Spend · over');
+  const unknown = card({ freeToSpend: { kind: 'unknown' } });
+  assert.equal(unknown.header, 'Not set yet');
+  assert.ok(!unknown.sections.some(({ id }) => id === 'allMoney'));
+  const envelope = { id: 'e', name: 'Rent', emoji: null, cents: -5000 };
+  assert.equal(card({ pinned: [envelope] }).rows[0].value, '−$50 over');
+  assert.ok(!JSON.stringify(card({ pinned: [envelope] })).includes('\u2060'));
+  const income = (on: number) =>
+    card({
+      nextIncome: {
+        on,
+        lowCents: 200000,
+        highCents: 200000,
+        pickedCents: 200000,
+      },
+    }).sections.find(({ id }) => id === 'nextIncome')?.body;
+  assert.match(income(Date.UTC(2026, 11, 12)) ?? '', /^Sat, Dec 12th · /);
+  assert.match(
+    income(Date.UTC(2027, 0, 2)) ?? '',
+    /^Sat, Jan 2nd, 2027 · /,
+    "the year comes from the card's own now",
+  );
+  const many = Array.from({ length: 11 }, (_, index) => ({
+    id: `o${index}`,
+    name: `Envelope ${index}`,
+    emoji: null,
+    cents: 100,
+  }));
+  const others = card({ others: many }).sections.find(
+    ({ id }) => id === 'otherEnvelopes',
+  )?.body;
+  assert.match(others ?? '', /and 3 more$/);
 }
 
 console.log('runway card due: ok');

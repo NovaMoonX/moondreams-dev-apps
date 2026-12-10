@@ -6,7 +6,7 @@ import type { WalletAccountLine, WalletCardLine } from './walletLines.js';
 
 const TITLE = 'Runway';
 const SUBHEADER = 'Free to Spend';
-const MAX_PINNED = 4;
+export const MAX_PINNED = 4;
 const MAX_OTHER_LINES = 8;
 const MAX_NAME = 24;
 const MAX_NEEDS_NAMED = 3;
@@ -115,8 +115,8 @@ const timeText = (now: number, zone: string) =>
     timeZone: zone,
   }).format(now);
 
-const dayText = (on: number) =>
-  `${new Intl.DateTimeFormat('en-US', { weekday: 'short', timeZone: 'UTC' }).format(on)}, ${formatDateOrdinalUTC(on).replace(/\u00a0/g, ' ')}`;
+const dayText = (on: number, now: number) =>
+  `${new Intl.DateTimeFormat('en-US', { weekday: 'short', timeZone: 'UTC' }).format(on)}, ${formatDateOrdinalUTC(on, now).replace(/\u00a0/g, ' ')}`;
 
 const countText = (count: number) =>
   count === 1 ? '1 new purchase' : `${count} new purchases`;
@@ -135,12 +135,16 @@ export function describeWalletCard(input: WalletCardInput): WalletCardText {
       : formatInCurrency(cents, currency);
   const short = (cents: number) => money(cents).replace(/\.00(?=\D*$)/, '');
   const envelopeFigure = (cents: number) =>
-    isTracking && cents < 0 ? `−\u2060${short(-cents)} over` : short(cents);
+    isTracking && cents < 0 ? `−${short(-cents)} over` : short(cents);
   const newPurchases = input.newPurchases ?? 0;
   const showNew = isTracking && newPurchases > 0;
 
-  const header =
-    freeToSpend.kind === 'unknown' ? 'Not set yet' : money(freeToSpend.cents);
+  const headerOf = () => {
+    if (freeToSpend.kind === 'unknown') return 'Not set yet';
+    if (freeToSpend.kind === 'over') return `−${money(freeToSpend.cents)}`;
+    return money(freeToSpend.cents);
+  };
+  const header = headerOf();
 
   const frontLine = [
     ...needs
@@ -168,7 +172,7 @@ export function describeWalletCard(input: WalletCardInput): WalletCardText {
           ...(card.dueOn === null
             ? []
             : [
-                `due ${formatDateOrdinalUTC(card.dueOn).replace(/\u00a0/g, ' ')}`,
+                `due ${formatDateOrdinalUTC(card.dueOn, input.now).replace(/\u00a0/g, ' ')}`,
               ]),
         ].join(' · '),
       ),
@@ -182,7 +186,7 @@ export function describeWalletCard(input: WalletCardInput): WalletCardText {
   );
   const { nextIncome } = input;
   const incomeBody = (income: NonNullable<typeof nextIncome>) =>
-    `${dayText(income.on)} · ${
+    `${dayText(income.on, input.now)} · ${
       income.lowCents === income.highCents
         ? short(income.pickedCents)
         : `${short(income.lowCents)}–${short(income.highCents)}`
@@ -191,8 +195,7 @@ export function describeWalletCard(input: WalletCardInput): WalletCardText {
 
   return {
     title: TITLE,
-    subheader:
-      freeToSpend.kind === 'over' ? `${SUBHEADER} · over by` : SUBHEADER,
+    subheader: freeToSpend.kind === 'over' ? `${SUBHEADER} · over` : SUBHEADER,
     header,
     rows: pinned.map((entry, index) => ({
       id: `env${index + 1}`,

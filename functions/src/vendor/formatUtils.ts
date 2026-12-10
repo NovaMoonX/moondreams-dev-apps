@@ -141,10 +141,11 @@ const SHORT_MONTHS = [
 ];
 
 /** "Feb 1st" (with the year when it isn't this one, "Feb 1st, 2027"): a date-only value read from its UTC fields, joined by no-break spaces so it never wraps mid-date. */
-export function formatDateOrdinalUTC(timestamp: number) {
+export function formatDateOrdinalUTC(timestamp: number, now = Date.now()) {
   const date = new Date(timestamp);
   const day = `${SHORT_MONTHS[date.getUTCMonth()]}\u00a0${toDayOrdinal(date.getUTCDate())}`;
-  const isCurrentYear = date.getUTCFullYear() === new Date().getUTCFullYear();
+  const isCurrentYear =
+    date.getUTCFullYear() === new Date(now).getUTCFullYear();
   const result = isCurrentYear ? day : `${day},\u00a0${date.getUTCFullYear()}`;
   return result;
 }

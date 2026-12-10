@@ -35,6 +35,7 @@ import { effectiveStance, pick } from '@apps/runway/engine/stance';
 import {
   countNewPurchases,
   describeWalletCard,
+  MAX_PINNED,
   type WalletCardNeed,
 } from '@apps/runway/engine/walletCardText';
 import {
@@ -138,14 +139,16 @@ function WalletCardScreen({ onClose }: WalletCardScreenProps) {
     emoji: getEmoji(version.payload.emoji, version.payload.groupId) ?? null,
     cents: balances.assignedByItem[item.id] ?? 0,
   });
-  const pinned = pins.flatMap((id) => {
+  const shownPins = Array.from(new Set(pins)).slice(0, MAX_PINNED);
+  const pinned = shownPins.flatMap((id) => {
     const entry = envelopes.find(({ item }) => item.id === id);
     return entry ? [toEntry(entry)] : [];
   });
   const others = envelopes
-    .filter(({ item }) => !pins.includes(item.id))
+    .filter(({ item }) => !shownPins.includes(item.id))
     .map(toEntry);
 
+  const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
   const dueCards =
     isTracking && isLedgerReady
       ? getDueCards(
@@ -156,6 +159,7 @@ function WalletCardScreen({ onClose }: WalletCardScreenProps) {
           CARD_DUE_WARN_DAYS,
           startDate,
           bankDue,
+          zone,
         )
       : [];
   const needs = [
@@ -168,21 +172,20 @@ function WalletCardScreen({ onClose }: WalletCardScreenProps) {
     ...dueCards.map((due): WalletCardNeed => ({
       kind: 'card',
       id: due.card.id,
-      name: getWalletCardName(
-        due.card,
-        allCards.filter((card) => card.archivedAt === null),
-      ),
+      name: getWalletCardName(due.card, allCards),
       when: describeNeedWhen(due.dueOn, today, due.isPastDue),
     })),
   ];
   const [next] = comingDays.filter(({ on }) => on >= today);
 
+  const freeToSpend = getFreeToSpendFigure(balances);
+  const isFreeKnown = freeToSpend.kind !== 'unknown';
   const card = describeWalletCard({
     currency: 'USD',
-    zone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+    zone,
     now,
     isTracking,
-    freeToSpend: getFreeToSpendFigure(balances),
+    freeToSpend,
     moneyOnHandCents: balances.moneyOnHandCents,
     isBacked,
     pinned,
@@ -298,7 +301,13 @@ function WalletCardScreen({ onClose }: WalletCardScreenProps) {
               logo={<AppLogo appId='runway' className='size-8' />}
               title={card.title}
               subheader={card.subheader}
-              header={<SensitiveValue>{card.header}</SensitiveValue>}
+              header={
+                isFreeKnown ? (
+                  <SensitiveValue>{card.header}</SensitiveValue>
+                ) : (
+                  card.header
+                )
+              }
               rows={card.rows.map(({ label, value }) => ({
                 label,
                 value: <SensitiveValue>{value}</SensitiveValue>,
