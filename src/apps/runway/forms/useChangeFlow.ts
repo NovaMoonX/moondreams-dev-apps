@@ -55,7 +55,6 @@ import {
   isSamePayload,
   type ItemPayload,
 } from '@apps/runway/utils/changeText';
-import { getCardNamer } from '@apps/runway/utils/cardText';
 import { describePayChoice } from '@apps/runway/utils/payFrom';
 import {
   getChangeSpan,
@@ -73,6 +72,7 @@ import type {
   OpenVersion,
 } from '@apps/runway/types';
 import { UNDO_WINDOW_MS } from '@/lib/undo';
+import { getCardNamer } from '@apps/runway/engine/pairing';
 
 export type ChangeStep = 'form' | 'when' | 'reason';
 

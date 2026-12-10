@@ -83,7 +83,6 @@ import type {
   BillVersion,
   Cents,
 } from '@apps/runway/types';
-import { getCardNamer } from '@apps/runway/utils/cardText';
 import { describeChange } from '@apps/runway/utils/changeText';
 import {
   describePaidFrom,
@@ -92,6 +91,7 @@ import {
   getPayMonthDay,
 } from '@apps/runway/utils/payFrom';
 import { UNDO_WINDOW_MS } from '@/lib/undo';
+import { getCardNamer } from '@apps/runway/engine/pairing';
 
 interface BillShareViewProps {
   billId: string;
