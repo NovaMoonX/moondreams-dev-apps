@@ -88,6 +88,17 @@ export async function deleteEmailEvent(
   await deleteDoc(planRef(uid, 'emailEvents', eventId));
 }
 
+/** Marks a bank notice answered ("Got it", "It went through after all", "Keep the bill") so what it raised goes away. */
+export async function answerEmailNotice(
+  uid: string,
+  eventId: string,
+): Promise<void> {
+  await updateDoc(planRef(uid, 'emailEvents', eventId), {
+    noticeAnswer: 'dismissed',
+    noticeAnsweredAt: Date.now(),
+  });
+}
+
 /** Says whether an emailed purchase is still waiting for its bank; one that isn't stays a purchase and counts as before below Link. */
 export async function setEmailWaiting(
   uid: string,

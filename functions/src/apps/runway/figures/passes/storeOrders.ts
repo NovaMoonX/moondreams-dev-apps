@@ -140,7 +140,14 @@ async function takeOff(
       ctx,
       `storeCancel-${order.id}-${order.updatedAt}-${action.id}-${cancel?.updatedAt ?? 0}`,
       'storeCancel',
-      toStoreCancelSealed(store, plan, order, next, kept),
+      toStoreCancelSealed(
+        store,
+        plan,
+        order,
+        next,
+        kept,
+        action.storeEmail.fromBank === true,
+      ),
     );
     return { changed: [next, kept] };
   });

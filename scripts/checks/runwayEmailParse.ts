@@ -1201,6 +1201,8 @@ assert.deepEqual(readSender('NO.REPLY@Chase.COM'), {
     savedAt: null,
     addedByPersonAt: null,
     purchaseRemovedAt: null,
+    noticeAnswer: null,
+    noticeAnsweredAt: null,
     outcome,
     senderKind,
     purchaseId: null,

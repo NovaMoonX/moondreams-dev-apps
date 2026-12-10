@@ -1,0 +1,123 @@
+import { useState } from 'react';
+
+import { Button } from '@moondreamsdev/dreamer-ui/components';
+import { useToast } from '@moondreamsdev/dreamer-ui/hooks';
+
+import InlineNotice from '@/components/InlineNotice';
+import { formatDateOrdinalUTC } from '@/utils/formatUtils';
+import { formatCents } from '@/utils/moneyUtils';
+import { NOTICE_WORDS } from '@apps/runway/components/emailWords';
+import { MaskedText } from '@apps/runway/components/MaskedText';
+import type { BillPayment } from '@apps/runway/engine/demands';
+import {
+  useBillNotices,
+  useNoticeWarnings,
+} from '@apps/runway/hooks/useBankNotices';
+import { useEmailActions } from '@apps/runway/hooks/useEmailPurchases';
+
+interface BillNoticeCardProps {
+  billId: string;
+  payment: BillPayment | null;
+  isBusy: boolean;
+  onMarkNotPaid: () => void;
+}
+
+/** What the bank's emails say about this bill's next payment: a payment marked paid that the bank says failed (with the two ways to answer), a failed one that is still unpaid, or the amount and day the bank scheduled. */
+function BillNoticeCard({
+  billId,
+  payment,
+  isBusy,
+  onMarkNotPaid,
+}: BillNoticeCardProps) {
+  const notices = useBillNotices(billId);
+  const warning = useNoticeWarnings().find(
+    (entry) => entry.kind === 'matched' && entry.billId === billId,
+  );
+  const actions = useEmailActions();
+  const { addToast } = useToast();
+  const [isAnswering, setIsAnswering] = useState(false);
+  const next = notices.filter((entry) => entry.dueOn === payment?.dueOn);
+  const problem = next.find(
+    (entry) =>
+      entry.noticeKind === 'paymentFailed' ||
+      entry.noticeKind === 'paymentCancelled',
+  );
+  const scheduled = next.find(
+    (entry) =>
+      entry.noticeKind === 'paymentScheduled' ||
+      entry.noticeKind === 'paymentDue',
+  );
+
+  const answer = (eventId: string) => {
+    if (isAnswering) return;
+    setIsAnswering(true);
+    actions
+      .answerNotice(eventId)
+      .catch(() => addToast({ title: NOTICE_WORDS.gotItFailed, type: 'error' }))
+      .finally(() => setIsAnswering(false));
+  };
+
+  if (warning?.kind === 'matched') {
+    return (
+      <InlineNotice
+        tone='warning'
+        title={
+          warning.noticeKind === 'paymentFailed'
+            ? NOTICE_WORDS.billFailedTitle
+            : NOTICE_WORDS.billCancelledTitle
+        }
+      >
+        <p>{NOTICE_WORDS.billFailedMessage}</p>
+        <div className='mt-2 flex flex-wrap gap-2'>
+          <Button
+            type='button'
+            variant='secondary'
+            size='sm'
+            disabled={isBusy}
+            onClick={onMarkNotPaid}
+          >
+            {NOTICE_WORDS.markNotPaid}
+          </Button>
+          <Button
+            type='button'
+            variant='tertiary'
+            size='sm'
+            disabled={isAnswering}
+            onClick={() => answer(warning.eventId)}
+          >
+            {NOTICE_WORDS.wentThrough}
+          </Button>
+        </div>
+      </InlineNotice>
+    );
+  }
+  if (problem && !problem.isPaid) {
+    const dueOn = formatDateOrdinalUTC(problem.dueOn);
+    return (
+      <p className='text-muted-foreground text-sm'>
+        {problem.noticeKind === 'paymentFailed'
+          ? NOTICE_WORDS.billNoteFailed(dueOn)
+          : NOTICE_WORDS.billNoteCancelled(dueOn)}
+      </p>
+    );
+  }
+  if (scheduled && !scheduled.isPaid) {
+    return (
+      <p className='text-muted-foreground text-sm'>
+        <MaskedText>
+          {NOTICE_WORDS.bankLine(
+            scheduled.amountCents === null
+              ? null
+              : formatCents(scheduled.amountCents),
+            scheduled.date === null
+              ? null
+              : formatDateOrdinalUTC(scheduled.date),
+          )}
+        </MaskedText>
+      </p>
+    );
+  }
+  return null;
+}
+
+export default BillNoticeCard;
