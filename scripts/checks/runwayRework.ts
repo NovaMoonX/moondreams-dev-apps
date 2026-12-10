@@ -89,6 +89,11 @@ assert.equal(
 assert.equal(quiet.seq, 3);
 assert.equal(quiet.leaseUntil, 0);
 assert.equal(quiet.lastRunAt, started);
+assert.equal(quiet.lastRunSeq, 3);
+assert.equal(
+  afterRun(state({ seq: 4 }), 3, started, 'UTC', null).lastRunSeq,
+  3,
+);
 assert.equal(
   afterRun(state({ seq: 3 }), 3, at('2026-05-01T20:00:00Z'), 'UTC', null).dueAt,
   at('2026-05-02T00:05:00Z'),
