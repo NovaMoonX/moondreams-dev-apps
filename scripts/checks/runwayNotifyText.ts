@@ -6,6 +6,10 @@ import {
   countWaiting,
   DEFAULT_NOTIFY_HOUR,
   getDigestDay,
+  getDigestWindowDay,
+  isLastDigestTick,
+  isReworkSettled,
+  REWORK_SOON_MS,
   getRefreshDay,
   readDigestSettings,
   readSorting,
@@ -131,6 +135,116 @@ assert.equal(
 );
 assert.equal(getRefreshDay(utc19, readDigestSettings({})), null);
 assert.equal(getRefreshDay(at('2026-03-10T22:30:00Z'), tokyo), '2026-03-11');
+// A deferred digest keeps its day through two hours after the hour, and the last tick sends anyway.
+const utc = readDigestSettings({});
+assert.equal(getDigestWindowDay(at('2026-03-10T19:00:00Z'), utc), '2026-03-10');
+assert.equal(getDigestWindowDay(at('2026-03-10T20:30:00Z'), utc), '2026-03-10');
+assert.equal(getDigestWindowDay(at('2026-03-10T21:00:00Z'), utc), '2026-03-10');
+assert.equal(getDigestWindowDay(at('2026-03-10T21:30:00Z'), utc), null);
+assert.equal(getDigestWindowDay(at('2026-03-10T18:30:00Z'), utc), null);
+assert.equal(isLastDigestTick(at('2026-03-10T19:00:00Z'), utc), false);
+assert.equal(isLastDigestTick(at('2026-03-10T20:30:00Z'), utc), false);
+assert.equal(isLastDigestTick(at('2026-03-10T21:00:00Z'), utc), true);
+assert.equal(
+  getDigestWindowDay(at('2026-03-11T00:30:00Z'), { hour: 23, zone: 'UTC' }),
+  '2026-03-10',
+);
+assert.equal(getDigestWindowDay(at('2026-03-11T02:30:00Z'), la), '2026-03-10');
+assert.equal(isReworkSettled(null, 1_000_000), true);
+assert.equal(
+  isReworkSettled(
+    { dueAt: 9e12, leaseUntil: 0, failures: 0, seq: 5, lastRunSeq: 4 },
+    1_000_000,
+  ),
+  false,
+  'a change no run has read yet is not settled',
+);
+assert.equal(
+  isReworkSettled(
+    { dueAt: 9e12, leaseUntil: 0, failures: 0, seq: 5, lastRunSeq: 5 },
+    1_000_000,
+  ),
+  true,
+);
+assert.equal(
+  isReworkSettled(
+    {
+      dueAt: Number.MAX_SAFE_INTEGER,
+      leaseUntil: 0,
+      failures: 0,
+      seq: 0,
+      lastRunSeq: null,
+    },
+    1_000_000,
+  ),
+  true,
+);
+assert.equal(
+  isReworkSettled(
+    { dueAt: 999_999, leaseUntil: 0, failures: 0, seq: 0, lastRunSeq: null },
+    1_000_000,
+  ),
+  false,
+);
+assert.equal(
+  isReworkSettled(
+    {
+      dueAt: 1_000_000 + REWORK_SOON_MS,
+      leaseUntil: 0,
+      failures: 0,
+      seq: 0,
+      lastRunSeq: null,
+    },
+    1_000_000,
+  ),
+  false,
+);
+assert.equal(
+  isReworkSettled(
+    {
+      dueAt: 1_000_001 + REWORK_SOON_MS,
+      leaseUntil: 0,
+      failures: 0,
+      seq: 0,
+      lastRunSeq: null,
+    },
+    1_000_000,
+  ),
+  true,
+);
+assert.equal(
+  isReworkSettled(
+    {
+      dueAt: 9e12,
+      leaseUntil: 1_000_001,
+      failures: 0,
+      seq: 0,
+      lastRunSeq: null,
+    },
+    1_000_000,
+  ),
+  false,
+);
+assert.equal(
+  isReworkSettled(
+    {
+      dueAt: 9e12,
+      leaseUntil: 1_000_000,
+      failures: 0,
+      seq: 0,
+      lastRunSeq: null,
+    },
+    1_000_000,
+  ),
+  true,
+);
+assert.equal(
+  isReworkSettled(
+    { dueAt: 9e12, leaseUntil: 0, failures: 1, seq: 0, lastRunSeq: null },
+    1_000_000,
+  ),
+  false,
+);
 assert.equal(
   claimPath('u1', '2026-03-10'),
   'apps/runway/server/u1/notified/needsHome_2026-03-10',
