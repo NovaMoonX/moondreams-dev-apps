@@ -1,4 +1,9 @@
+import { formatDateOrdinalUTC } from '@/utils/formatUtils';
+import { formatCents } from '@/utils/moneyUtils';
+import type { NoticeWarning } from '@apps/runway/engine/bankNotices';
 import type {
+  BankNotice,
+  BankNoticeKind,
   EmailFilterSealed,
   EmailOutcome,
   EmailSenderKind,
@@ -154,10 +159,102 @@ const OUTCOME_ROW_WORDS: Record<EmailOutcome, string> = {
   notTracking: 'Not tracking that day',
   refund: 'Refund',
   cancel: 'Cancellation',
+  notice: 'Bank notice',
 };
 
-export const describeEmailRowOutcome = (outcome: EmailOutcome) =>
-  OUTCOME_ROW_WORDS[outcome];
+const NOTICE_ROW_WORDS: Record<BankNoticeKind, string> = {
+  declined: 'A declined charge · nothing counted',
+  paymentScheduled: 'Payment scheduled',
+  paymentSent: 'Payment sent',
+  paymentFailed: 'Payment failed',
+  paymentCancelled: 'Payment cancelled',
+  paymentDue: 'Payment due',
+  subscriptionCancelled: 'Subscription cancelled',
+  deposit: 'A deposit',
+  transfer: 'Money between your accounts',
+  balance: 'A balance alert',
+  statement: 'A statement',
+  security: 'A security code',
+};
+
+/** A bank notice's own label, from what the email said; any other outcome's label. */
+export const describeEmailRowOutcome = (
+  outcome: EmailOutcome,
+  notice: BankNotice | null = null,
+) =>
+  outcome === 'notice' && notice
+    ? NOTICE_ROW_WORDS[notice.kind]
+    : OUTCOME_ROW_WORDS[outcome];
+
+/** Why an email that changed no money counted nothing, for the kinds that are never a payment. */
+const NOTICE_WHY_NOTHING: Partial<Record<BankNoticeKind, string>> = {
+  declined: 'Your bank turned this charge down, so no money moved.',
+  deposit: 'Money you received is counted when your bank reports it.',
+  transfer: 'A move between your own accounts is never spending or income.',
+  balance: 'A balance alert changes nothing in your plan.',
+  statement: 'A statement is a summary, so nothing was counted from it.',
+  security: 'A security code is not about money, so nothing was counted.',
+};
+
+export const NOTICE_WORDS = {
+  whyNothing: (kind: BankNoticeKind) => NOTICE_WHY_NOTHING[kind] ?? null,
+  aboutPayment: (billName: string, dueOn: string) =>
+    `About ${billName}’s ${dueOn} payment`,
+  toPayee: (payee: string) => `To ${payee}`,
+  failedUnpaid:
+    'This payment is not marked paid, so it is still on your to-pay list.',
+  gotIt: 'Got it',
+  gotItSub: 'Nothing was counted. Clear it from Things to fix.',
+  openBill: (billName: string) => `Open ${billName}`,
+  gotItFailed: 'That didn’t go through. Try again in a moment.',
+  addAsBill: 'Add it as a bill',
+  addAsBillSub: 'Start a bill with what the email says',
+  markedPaid: 'Your bank sent it, so Runway marked it paid.',
+  warningFailed: (payee: string, dueOn: string | null) =>
+    `Your bank says ${payee}’s ${dueOn ? `${dueOn} ` : ''}payment didn’t go through`,
+  warningCancelled: (payee: string, dueOn: string | null) =>
+    `Your bank says ${payee}’s ${dueOn ? `${dueOn} ` : ''}payment was cancelled`,
+  warningUnmatchedFailed: (payee: string | null, amount: string | null) =>
+    `Your bank says a payment${payee ? ` to ${payee}` : ''}${amount ? ` of ${amount}` : ''} didn’t go through`,
+  warningUnmatchedCancelled: (payee: string | null, amount: string | null) =>
+    `Your bank says a payment${payee ? ` to ${payee}` : ''}${amount ? ` of ${amount}` : ''} was cancelled`,
+  warningSubMatched: 'It is marked paid here',
+  warningSubUnmatched: 'No bill matches it',
+  billFailedTitle: (dueOn: string) =>
+    `Your bank says the ${dueOn} payment didn’t go through`,
+  billCancelledTitle: (dueOn: string) =>
+    `Your bank says the ${dueOn} payment was cancelled`,
+  markNotPaid: 'Mark not paid',
+  wentThrough: 'It went through',
+  billNoteFailed: (dueOn: string) =>
+    `Your bank says the ${dueOn} payment didn’t go through.`,
+  billNoteCancelled: (dueOn: string) =>
+    `Your bank says the ${dueOn} payment was cancelled.`,
+  bankLine: (kind: BankNoticeKind, amount: string | null, on: string | null) =>
+    `${kind === 'paymentDue' ? 'Your bank says it’s due' : 'Your bank has it scheduled'}${amount ? `: ${amount}` : ''}${on ? ` on ${on}` : ''}`,
+  subscriptionTitle: (name: string) => `${name} looks cancelled`,
+  subscriptionSub: 'End the bill, or keep it going',
+  subscriptionEnd: 'End the bill',
+  subscriptionEndSub: 'Choose its last day',
+  subscriptionKeep: 'Keep it',
+  subscriptionKeepSub: 'Leave the bill as it is and clear this',
+} as const;
+
+/** The sentence a failed or cancelled payment's row in Things to fix says. */
+export function describeNoticeWarning(warning: NoticeWarning) {
+  const isFailed = warning.noticeKind === 'paymentFailed';
+  if (warning.kind === 'matched') {
+    const dueOn = formatDateOrdinalUTC(warning.dueOn);
+    return isFailed
+      ? NOTICE_WORDS.warningFailed(warning.billName, dueOn)
+      : NOTICE_WORDS.warningCancelled(warning.billName, dueOn);
+  }
+  const amount =
+    warning.amountCents === null ? null : formatCents(warning.amountCents);
+  return isFailed
+    ? NOTICE_WORDS.warningUnmatchedFailed(warning.payee, amount)
+    : NOTICE_WORDS.warningUnmatchedCancelled(warning.payee, amount);
+}
 
 const OUTCOME_WORDS: Record<EmailOutcome, string> = {
   purchase: 'Added as a purchase',
@@ -168,10 +265,16 @@ const OUTCOME_WORDS: Record<EmailOutcome, string> = {
   notTracking: 'Not tracking that day',
   refund: 'A refund from the store',
   cancel: 'A cancelled order',
+  notice: 'A notice from your bank',
 };
 
-export const describeEmailOutcome = (outcome: EmailOutcome) =>
-  OUTCOME_WORDS[outcome];
+export const describeEmailOutcome = (
+  outcome: EmailOutcome,
+  notice: BankNotice | null = null,
+) =>
+  outcome === 'notice' && notice
+    ? NOTICE_ROW_WORDS[notice.kind]
+    : OUTCOME_WORDS[outcome];
 
 const FORWARD_PREFIX = /^\s*(?:(?:fwd?|tr|wg)\s*:\s*)+/i;
 
