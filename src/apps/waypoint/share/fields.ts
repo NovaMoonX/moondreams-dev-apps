@@ -432,6 +432,7 @@ const TIMELINE_EVENT_FIELDS = {
   placeholderArea: 'notUseful',
   markEmoji: 'notUseful',
   showPhotoOnRoute: 'notUseful',
+  hoursSource: 'notUseful',
   createdBy: 'notUseful',
   createdAt: 'notUseful',
   lastEditedAt: 'shared',

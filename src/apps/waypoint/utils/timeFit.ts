@@ -1,6 +1,6 @@
 import { formatClockTime } from '@/utils/formatUtils';
 import { formatTimezoneAbbreviation } from '@/utils/timezoneUtils';
-import type { EventType, TimelineEvent, TripSpace } from '@apps/waypoint/types';
+import type { EventType, OpeningPeriod, TimelineEvent, TripSpace } from '@apps/waypoint/types';
 import { getEventAttendeeIds } from '@apps/waypoint/utils/attendeeCalculators';
 import { formatEventTitle } from '@apps/waypoint/utils/eventTitle';
 import { isSameDayIn } from '@apps/waypoint/utils/shift';
@@ -28,7 +28,7 @@ export interface FitStop {
   endLabel: string | null;
 }
 
-export type FitLineKind = 'OVERLAP' | 'SHORT' | 'PAST';
+export type FitLineKind = 'OVERLAP' | 'SHORT' | 'PAST' | 'CLOSED';
 
 export interface FitLine {
   kind: FitLineKind;
@@ -133,4 +133,62 @@ export function getDayFitStops(trip: TripSpace, events: TimelineEvent[], atMs: n
 export function getPastCheckNow(trip: TripSpace, startMs: number, zone: string | null, now: number) {
   const isLive = now >= trip.startDate && now < trip.endDate + DAY_MS;
   return isLive && isSameDayIn(startMs, now, isRelativeTrip(trip) ? zone : null) ? now : null;
+}
+
+const WEEKDAY_FORMAT = new Intl.DateTimeFormat('en-US', { weekday: 'short', timeZone: 'UTC' });
+
+const toMinutes = (clock: string) => {
+  const [hours, minutes] = clock.split(':').map(Number);
+  return hours * 60 + minutes;
+};
+
+/** A trip day's weekday: 0 (Sunday) to 6, and its short name ("Fri"). */
+export function getTripWeekday(trip: Pick<TripSpace, 'startDate'>, dayIndex: number) {
+  const at = new Date(trip.startDate + dayIndex * DAY_MS);
+  return { day: at.getUTCDay(), label: WEEKDAY_FORMAT.format(at) };
+}
+
+export type DayHours = { kind: 'OPEN'; open: string; close: string } | { kind: 'CLOSED' };
+
+/**
+ * A place's hours on one weekday from its week, first opening to last closing, a close after midnight kept as its clock
+ * time; `CLOSED` when nothing opens that day, `null` when the week is unknown or the place never closes.
+ */
+export function getHoursOn(periods: OpeningPeriod[], weekday: number): DayHours | null {
+  if (periods.length === 0 || periods.some((period) => period.closeDay === null || period.closeTime === null)) return null;
+  const today = periods.filter((period) => period.openDay === weekday);
+  if (today.length === 0) return { kind: 'CLOSED' };
+  const reach = (period: OpeningPeriod) =>
+    toMinutes(period.closeTime ?? '00:00') + (period.closeDay === period.openDay ? 0 : 24 * 60);
+  const first = today.reduce((earliest, period) => (period.openTime < earliest.openTime ? period : earliest));
+  const last = today.reduce((latest, period) => (reach(period) > reach(latest) ? period : latest));
+  return { kind: 'OPEN', open: first.openTime, close: last.closeTime ?? '00:00' };
+}
+
+/** The amber line when a stop's time falls outside its venue's hours that day ("Closed by 9 PM on Fri"), else `null`. */
+export function checkVenueHours({
+  hours,
+  startTime,
+  endTime,
+  eventType,
+  weekdayLabel,
+}: {
+  hours: DayHours;
+  startTime: string;
+  endTime: string | null;
+  eventType: EventType;
+  weekdayLabel: string;
+}): FitLine | null {
+  if (hours.kind === 'CLOSED') return { kind: 'CLOSED', text: `Closed all day on ${weekdayLabel}` };
+  const open = toMinutes(hours.open);
+  const close = toMinutes(hours.close) + (hours.close <= hours.open ? 24 * 60 : 0);
+  const rawStart = toMinutes(startTime);
+  const start = rawStart < open && rawStart + 24 * 60 < close ? rawStart + 24 * 60 : rawStart;
+  const length =
+    endTime === null
+      ? (COUNTED_LENGTH_MINUTES[eventType] ?? COUNTED_LENGTH_MINUTES.default)
+      : (toMinutes(endTime) - rawStart + 24 * 60) % (24 * 60);
+  if (start < open) return { kind: 'CLOSED', text: `Opens at ${formatClockTime(hours.open)} on ${weekdayLabel}` };
+  if (start + length > close) return { kind: 'CLOSED', text: `Closed by ${formatClockTime(hours.close)} on ${weekdayLabel}` };
+  return null;
 }

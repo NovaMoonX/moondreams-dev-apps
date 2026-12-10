@@ -926,9 +926,10 @@ export async function seedWaypoint(context: SeedContext): Promise<SeedResult> {
     notes: 'Bring layers and the trail map; the lot fills up by 9am.',
     attendeeTargetType: 'SPECIFIC_MEMBERS',
     assignedMemberIds: [alex.uid],
-    // Showcases the optional venue hours field — the park's posted open/close times.
+    // Showcases venue hours filled from Google Maps when the place was picked.
     venueOpenTime: '06:00',
     venueCloseTime: '22:00',
+    hoursSource: 'GOOGLE_MAPS',
     arriveByTime: '09:00',
     arriveByNote: 'The lot fills up by 9, so we want a spot before the crowd.',
     changeHistory: [],

@@ -361,6 +361,7 @@ const buildNearbyEvent = (
     assignedMemberIds: [],
     venueOpenTime: null,
     venueCloseTime: null,
+    hoursSource: null,
     arriveByTime: null,
     arriveByNote: null,
     changeHistory: [],

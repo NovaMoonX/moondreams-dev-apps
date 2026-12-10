@@ -505,6 +505,7 @@ export const buildIdeaEvent = (idea: TripIdea, dayIndex: number): EventFields =>
     assignedMemberIds: [],
     venueOpenTime: null,
     venueCloseTime: null,
+    hoursSource: null,
     arriveByTime: null,
     arriveByNote: null,
     changeHistory: [],

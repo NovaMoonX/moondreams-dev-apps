@@ -489,6 +489,16 @@ export interface EventChangeSnapshot {
   latestChangedAt: number;
 }
 
+export type HoursSource = 'GOOGLE_MAPS' | 'TYPED';
+
+/** One opening span from Google Maps, held only while a form is open and never stored: days 0 (Sunday) to 6, "HH:mm", no close for around the clock. */
+export interface OpeningPeriod {
+  openDay: number;
+  openTime: string;
+  closeDay: number | null;
+  closeTime: string | null;
+}
+
 export interface TimelineEvent {
   id: string;
   tripId: string;
@@ -527,6 +537,8 @@ export interface TimelineEvent {
   /** Venue open/close time for the event's day, as "HH:mm" — e.g. a museum's hours. */
   venueOpenTime: string | null;
   venueCloseTime: string | null;
+  /** Where the venue hours came from, so the details can say "From Google Maps"; `TYPED` once the person edits them. Absent on events saved before it existed. */
+  hoursSource: HoursSource | null;
   /** "HH:mm" when the group wants to be there, on `dayIndex` and in the start's zone, strictly before `startTime`.
    * Dining and activities on `RELATIVE` trips only. Absent on events saved before it existed. */
   arriveByTime: string | null;
