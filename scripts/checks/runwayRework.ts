@@ -15,6 +15,7 @@ import {
   pickZone,
   type ReworkState,
 } from '../../functions/src/apps/runway/figures/reworkState.ts';
+import { logPassFailure } from '../../functions/src/apps/runway/figures/passes/passKit.ts';
 import { applyPlaced } from '../../functions/src/apps/runway/figures/sortPurchases.ts';
 import type { FiguresInput } from '../../functions/src/apps/runway/engine/figures.ts';
 import type { OpenPurchase } from '../../functions/src/apps/runway/runwayTypes.ts';
@@ -127,6 +128,12 @@ assert.equal(
   afterRun(state({ seq: 4 }), 3, started, 'UTC', null, failedPass).dueAt,
   started + MINUTE_MS,
   'a write during the run still comes back in 60s',
+);
+const failedRun = { uid: 'plan', failed: new Set<string>() };
+logPassFailure('emailTwin', failedRun, new Error('aborted'));
+assert.ok(
+  failedRun.failed.has('emailTwin'),
+  'a logged pass failure is recorded on the run, so the run asks for the retry wake',
 );
 
 // A held alert's morning wake brings the plan back sooner than its usual time, and never later.

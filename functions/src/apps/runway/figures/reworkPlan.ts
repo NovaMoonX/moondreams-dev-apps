@@ -183,6 +183,8 @@ export async function reworkPlan(
     deadline?: number;
     canRebuild?: boolean;
     passesRun?: boolean;
+    /** A pass failed in the run that wrote and called this one, so the retry wake still applies. */
+    hadPassFailure?: boolean;
   } = {},
 ): Promise<ReworkOutcome> {
   const planSnapshot = await firestore.doc(planPath(uid)).get();
@@ -378,6 +380,7 @@ export async function reworkPlan(
     return reworkPlan(firestore, keyring, uid, now, sendAlertPush, {
       ...options,
       passesRun: true,
+      hadPassFailure: passContext.failed.size > 0,
     });
   }
   const figures = await sortThenCompute(
@@ -450,6 +453,7 @@ export async function reworkPlan(
     kind: 'done',
     zone,
     wakeAt,
-    hasPassFailure: passContext.failed.size > 0,
+    hasPassFailure:
+      passContext.failed.size > 0 || options.hadPassFailure === true,
   };
 }
