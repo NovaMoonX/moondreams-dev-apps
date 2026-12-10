@@ -226,14 +226,16 @@ export function EventDetailLines({
       {(event.venueOpenTime || event.venueCloseTime) && (
         <div className='space-y-0.5 text-sm'>
           <p className='text-muted-foreground'>
-            Open {event.venueOpenTime ? formatClockTime(event.venueOpenTime) : '?'} -{' '}
-            {event.venueCloseTime ? formatClockTime(event.venueCloseTime) : '?'}
-            {event.hoursSource === 'GOOGLE_MAPS' && (
-              <span className='text-xs whitespace-nowrap'>
-                {hoursDayLabel ? ` · ${hoursDayLabel}’s hours from Google Maps` : ' · From Google Maps'}
-              </span>
-            )}
+            Open{' '}
+            <span className='whitespace-nowrap'>{event.venueOpenTime ? formatClockTime(event.venueOpenTime) : '?'}</span>
+            {' – '}
+            <span className='whitespace-nowrap'>{event.venueCloseTime ? formatClockTime(event.venueCloseTime) : '?'}</span>
           </p>
+          {event.hoursSource === 'GOOGLE_MAPS' && (
+            <p className='text-muted-foreground text-xs'>
+              {hoursDayLabel ? `${hoursDayLabel}’s hours from Google Maps` : 'From Google Maps'}
+            </p>
+          )}
           {closedLine && <p className='dark:text-warning text-amber-800'>{closedLine.text}</p>}
         </div>
       )}
