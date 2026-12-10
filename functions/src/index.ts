@@ -105,6 +105,13 @@ export { getWaypointPlaceDetails } from './apps/waypoint/getWaypointPlaceDetails
 export { lookupWaypointFlight } from './apps/waypoint/lookupWaypointFlight.js';
 export { getWaypointWalletCard } from './apps/waypoint/wallet/getWaypointWalletCard.js';
 export { passDownload } from './wallet/passDownload.js';
+export { applePassService } from './wallet/applePassService.js';
+export { markWalletCardsDirtyOnEvent } from './apps/waypoint/wallet/markWalletCardsDirty.js';
+export { markWalletCardsDirtyOnStay } from './apps/waypoint/wallet/markWalletCardsDirty.js';
+export { markWalletCardsDirtyOnRental } from './apps/waypoint/wallet/markWalletCardsDirty.js';
+export { markWalletCardsDirtyOnTravel } from './apps/waypoint/wallet/markWalletCardsDirty.js';
+export { markWalletCardsDirtyOnTrip } from './apps/waypoint/wallet/markWalletCardsDirty.js';
+export { refreshWaypointWalletCards } from './apps/waypoint/wallet/refreshWaypointWalletCards.js';
 export { trackWaypointFlights } from './apps/waypoint/trackWaypointFlights.js';
 export { trackWaypointFlightsOnTrip } from './apps/waypoint/trackWaypointFlights.js';
 export { refreshWaypointFlights } from './apps/waypoint/refreshWaypointFlights.js';

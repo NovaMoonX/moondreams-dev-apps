@@ -16,11 +16,37 @@ import {
   DOWNLOAD_LINK_MS,
   hashDownloadToken,
 } from '../../functions/src/wallet/passDownload.ts';
-import { getDownloadUrl } from '../../functions/src/apps/waypoint/wallet/getWaypointWalletCard.ts';
+import {
+  getDownloadUrl,
+  getFunctionUrl,
+} from '../../functions/src/wallet/functionUrl.ts';
+import {
+  isPassAuthValid,
+  passAuthToken,
+  readPassAuth,
+} from '../../functions/src/wallet/passAuth.ts';
+import {
+  createPassPusher,
+  isInvalidPushToken,
+} from '../../functions/src/wallet/apns.ts';
+import {
+  patchUnlessEdited,
+  refreshCard,
+  type RefreshDeps,
+} from '../../functions/src/apps/waypoint/wallet/refreshWaypointWalletCards.ts';
+import {
+  hashCard,
+  type CardForRecord,
+  type StoredCard,
+} from '../../functions/src/apps/waypoint/wallet/walletCardRecord.ts';
 import {
   buildTripCard,
+  buildVoidedCard,
+  decideCardMessage,
+  describeCardChange,
   type BuiltTripCard,
   type TripCardInput,
+  type WatchedEvent,
 } from '../../functions/src/apps/waypoint/wallet/buildTripCard.ts';
 import {
   readCardEvent,
@@ -496,7 +522,7 @@ assert.deepEqual(order, [
   'Pick up at',
   'Photo album',
   'Open in Waypoint',
-  'As of',
+  'Updated',
 ]);
 assert.equal(
   build(1, '06:00').card.details.find(
@@ -512,7 +538,7 @@ const detail = (built: BuiltTripCard, label: string) =>
   built.card.details.find((entry) => entry.label === label);
 assert.deepEqual(
   build(1, '06:00').card.details.at(-1),
-  { label: 'As of', value: 'Fri, Mar 12, 6:00 AM', url: null },
+  { label: 'Updated', value: 'Fri, Mar 12, 6:00 AM', url: null },
   'the last detail says when the card was built, in the trip zone',
 );
 assert.equal(
@@ -583,7 +609,7 @@ assert.equal(
 );
 assert.deepEqual(
   labels(after),
-  ['Photo album', 'Open in Waypoint', 'As of'],
+  ['Photo album', 'Open in Waypoint', 'Updated'],
   'after the trip: the album and the link back',
 );
 
@@ -728,12 +754,9 @@ assert.equal(
 );
 
 const nowCard = build(2, '12:00');
-const pass = buildPassJson(
-  nowCard.card,
-  rawSigning,
-  'serial-1',
-  nowCard.nextItemAt,
-);
+const pass = buildPassJson(nowCard.card, rawSigning, 'serial-1', {
+  relevantAt: nowCard.nextItemAt,
+});
 assert.equal(pass.formatVersion, 1);
 assert.equal(pass.passTypeIdentifier, rawSigning.passTypeIdentifier);
 assert.equal(pass.serialNumber, 'serial-1');
@@ -785,7 +808,7 @@ assert.equal(
   1,
 );
 
-const files = buildPassFiles(nowCard.card, signing!, 'serial-1', null);
+const files = buildPassFiles(nowCard.card, signing!, 'serial-1');
 assert.deepEqual(Object.keys(files).sort(), [
   'icon.png',
   'icon@2x.png',
@@ -822,7 +845,7 @@ assert.equal(
   'the pass certificate and Apple’s intermediate travel in the signature',
 );
 assert.equal(files['icon.png'].subarray(1, 4).toString(), 'PNG');
-const zipped = await buildApplePass(nowCard.card, signing!, 'serial-1', null);
+const zipped = await buildApplePass(nowCard.card, signing!, 'serial-1');
 assert.equal(zipped.subarray(0, 2).toString(), 'PK');
 ['pass.json', 'manifest.json', 'signature', 'icon.png', 'logo@2x.png'].forEach(
   (name) =>
@@ -934,5 +957,423 @@ assert.match(
   getDownloadUrl('abc', null),
   /^https:\/\/us-central1-[\w-]+\.cloudfunctions\.net\/passDownload\?token=abc$/,
 );
+
+// What the card watches, and the one sentence a change of time or place makes.
+const watchedNow = build(1, '10:00').watched;
+assert.deepEqual(
+  watchedNow.map((event) => event.eventId).sort(),
+  [
+    'ATV tour',
+    'Camelback hike',
+    'Cubs spring training',
+    'Dinner',
+    'Tacos Chiwas',
+  ],
+  'the events today and tomorrow that Jordan is in',
+);
+assert.equal(
+  watchedNow.find((event) => event.eventId === 'Tacos Chiwas')?.when,
+  '12:00 PM',
+);
+assert.equal(
+  watchedNow.find((event) => event.eventId === 'Dinner')?.when,
+  'the evening',
+);
+const watch = (
+  eventId: string,
+  when: string,
+  place: string | null,
+  title = eventId,
+): WatchedEvent => ({ eventId, title, when, place });
+const dinner = watch('d', '6:00 PM', 'Pike Place', 'Dinner');
+assert.equal(
+  describeCardChange([dinner], [{ ...dinner, when: '7:30 PM' }]),
+  'Dinner moved to 7:30 PM',
+);
+assert.equal(
+  describeCardChange([dinner], [{ ...dinner, place: 'Pike Place Market' }]),
+  'Dinner moved to Pike Place Market',
+);
+assert.equal(
+  describeCardChange(
+    [dinner],
+    [{ ...dinner, when: '7:30 PM', place: 'Pike Place Market' }],
+  ),
+  'Dinner moved to 7:30 PM at Pike Place Market',
+);
+const hike = watch('h', '6:30 AM', 'Camelback', 'Hike');
+assert.equal(
+  describeCardChange(
+    [hike, dinner],
+    [
+      { ...hike, when: '7:00 AM' },
+      { ...dinner, when: '7:30 PM' },
+    ],
+  ),
+  'Hike moved to 7:00 AM and 1 more change',
+);
+assert.equal(
+  describeCardChange(
+    [hike, dinner, watch('x', '1:00 PM', null, 'Lunch')],
+    [
+      { ...hike, when: '7:00 AM' },
+      { ...dinner, when: '7:30 PM' },
+      watch('x', '2:00 PM', null, 'Lunch'),
+    ],
+  ),
+  'Hike moved to 7:00 AM and 2 more changes',
+);
+assert.equal(
+  describeCardChange([dinner], [{ ...dinner, title: 'Team dinner' }]),
+  null,
+  'a new title is silent',
+);
+assert.equal(describeCardChange([], [dinner]), null, 'an added event');
+assert.equal(describeCardChange([dinner], []), null, 'a removed event');
+assert.equal(describeCardChange([dinner], [dinner]), null, 'no change');
+
+// The day's message budget, in trip time, on the card's own count.
+const decide = (
+  day: number,
+  time: string,
+  messageDay: string | null,
+  messagesSent: number,
+) =>
+  decideCardMessage({
+    candidate: 'Dinner moved to 7:30 PM',
+    now: at(day, time),
+    timezone: ZONE,
+    messageDay,
+    messagesSent,
+  });
+const dayKey = (day: number) =>
+  new Date(START + day * DAY).toISOString().slice(0, 10);
+assert.deepEqual(decide(1, '15:00', null, 0), {
+  message: 'Dinner moved to 7:30 PM',
+  messageDay: dayKey(1),
+  messagesSent: 1,
+});
+assert.equal(
+  decide(1, '15:00', dayKey(1), 2).messagesSent,
+  3,
+  'the third goes',
+);
+assert.deepEqual(decide(1, '15:00', dayKey(1), 3), {
+  message: null,
+  messageDay: dayKey(1),
+  messagesSent: 3,
+});
+assert.equal(decide(1, '23:00', dayKey(1), 0).message, null, '11 PM is quiet');
+assert.equal(decide(1, '23:00', dayKey(1), 0).messagesSent, 0);
+assert.equal(
+  decide(1, '07:59', dayKey(1), 0).message,
+  null,
+  '7:59 AM is quiet',
+);
+assert.notEqual(decide(1, '08:00', dayKey(1), 0).message, null, '8 AM sends');
+assert.notEqual(
+  decide(1, '21:59', dayKey(1), 0).message,
+  null,
+  '9:59 PM sends',
+);
+assert.equal(decide(1, '22:00', dayKey(1), 0).message, null, '10 PM is quiet');
+assert.deepEqual(
+  decide(2, '09:00', dayKey(1), 3),
+  {
+    message: 'Dinner moved to 7:30 PM',
+    messageDay: dayKey(2),
+    messagesSent: 1,
+  },
+  'a new trip day starts the count again',
+);
+assert.equal(
+  decideCardMessage({
+    candidate: null,
+    now: at(1, '15:00'),
+    timezone: ZONE,
+    messageDay: null,
+    messagesSent: 0,
+  }).messagesSent,
+  0,
+  'nothing to say spends nothing',
+);
+['buildTripCard', 'refreshWaypointWalletCards', 'markWalletCardsDirty'].forEach(
+  (name) =>
+    assert.doesNotMatch(
+      readFileSync(
+        new URL(
+          `../../functions/src/apps/waypoint/wallet/${name}.ts`,
+          import.meta.url,
+        ),
+        'utf8',
+      ),
+      /pushBudget|sendBudgetedPush/,
+      `${name} never touches the app's push budget`,
+    ),
+);
+
+// The token a pass carries is derived, so a rebuilt pass keeps it.
+assert.equal(
+  passAuthToken(rawSigning, 'serial-1'),
+  passAuthToken(rawSigning, 'serial-1'),
+);
+assert.match(passAuthToken(rawSigning, 'serial-1'), /^[0-9a-f]{40}$/);
+assert.notEqual(
+  passAuthToken(rawSigning, 'serial-1'),
+  passAuthToken(rawSigning, 'serial-2'),
+);
+const goodHeader = `ApplePass ${passAuthToken(rawSigning, 'serial-1')}`;
+assert.equal(isPassAuthValid(goodHeader, rawSigning, 'serial-1'), true);
+assert.equal(
+  isPassAuthValid(goodHeader, rawSigning, 'serial-2'),
+  false,
+  'another pass',
+);
+assert.equal(isPassAuthValid('ApplePass nope', rawSigning, 'serial-1'), false);
+assert.equal(
+  isPassAuthValid(`ApplePass ${'0'.repeat(40)}`, rawSigning, 'serial-1'),
+  false,
+);
+assert.equal(isPassAuthValid(undefined, rawSigning, 'serial-1'), false);
+assert.equal(isPassAuthValid('', rawSigning, 'serial-1'), false);
+assert.equal(
+  isPassAuthValid(
+    passAuthToken(rawSigning, 'serial-1'),
+    rawSigning,
+    'serial-1',
+  ),
+  false,
+  'the scheme is required',
+);
+assert.equal(readPassAuth('ApplePass abc123'), 'abc123');
+assert.equal(readPassAuth('Bearer abc123'), null);
+
+// An updatable pass: both keys, one field that can notify.
+const updatable = buildPassJson(nowCard.card, rawSigning, 'serial-1', {
+  webServiceURL: 'https://example.com/applePassService',
+  authenticationToken: passAuthToken(rawSigning, 'serial-1'),
+  lastMessage: 'Dinner moved to 7:30 PM',
+});
+assert.equal(updatable.webServiceURL, 'https://example.com/applePassService');
+assert.equal(
+  updatable.authenticationToken,
+  passAuthToken(rawSigning, 'serial-1'),
+);
+assert.deepEqual(
+  updatable.generic.backFields
+    .filter((field) => 'changeMessage' in field)
+    .map((field) => field.key),
+  ['change'],
+  'only the change field can notify',
+);
+assert.equal(updatable.generic.backFields[0].value, 'Dinner moved to 7:30 PM');
+assert.equal(updatable.generic.backFields[0].changeMessage, '%@');
+const plain = buildPassJson(nowCard.card, rawSigning, 'serial-1');
+assert.equal('webServiceURL' in plain, false);
+assert.equal('authenticationToken' in plain, false);
+assert.equal('voided' in plain, false);
+assert.equal(
+  plain.generic.backFields.some((field) => field.key === 'change'),
+  false,
+);
+assert.equal(
+  buildPassJson(nowCard.card, rawSigning, 'serial-1', { voided: true }).voided,
+  true,
+);
+assert.match(
+  getFunctionUrl('applePassService', null),
+  /^https:\/\/us-central1-[\w-]+\.cloudfunctions\.net\/applePassService$/,
+);
+
+// The refresher, driven with a fake clock and fake I/O.
+const T0 = at(1, '10:00');
+const world = { input: baseInput(), isVoided: false, now: T0 };
+const buildWorld = async (): Promise<CardForRecord> => {
+  if (world.isVoided) {
+    return {
+      card: buildVoidedCard(
+        'Phoenix Weekend',
+        T0 + 7 * DAY,
+        'https://example.com',
+      ),
+      watched: [],
+      nextItemAt: null,
+      timezone: 'UTC',
+      isVoided: true,
+    };
+  }
+  const built = buildTripCard(world.input, 'jordan', world.now);
+  return {
+    card: built.card,
+    watched: built.watched,
+    nextItemAt: built.nextItemAt,
+    timezone: ZONE,
+    isVoided: false,
+  };
+};
+const makeRecord = async (): Promise<StoredCard> => {
+  const built = await buildWorld();
+  return {
+    cardId: 'phoenix_jordan',
+    tripId: 'phoenix',
+    uid: 'jordan',
+    serial: 'serial-1',
+    updatedAt: world.now,
+    lastMessage: null,
+    cardHash: hashCard({
+      card: built.card,
+      watched: built.watched,
+      isVoided: false,
+      lastMessage: null,
+    }),
+    nextChangeAt: built.card.nextChangeAt,
+    expiresAt: built.card.expiresAt,
+    dirtySince: null,
+    lastEditAt: null,
+    messageDay: null,
+    messagesSent: 0,
+    voidedAt: null,
+    watched: built.watched,
+  };
+};
+const keyOf: Record<string, keyof StoredCard> = {
+  'apple.updatedAt': 'updatedAt',
+  'apple.lastMessage': 'lastMessage',
+};
+const run = async (
+  record: StoredCard,
+  now: number,
+  responses: Record<
+    string,
+    { ok: boolean; status: number; reason: string | null }
+  > = {},
+) => {
+  world.now = now;
+  const pushes: string[] = [];
+  const removed: string[] = [];
+  const deps: RefreshDeps = {
+    now,
+    build: buildWorld,
+    save: async (stored, patch) => {
+      Object.entries(patch).forEach(([key, value]) =>
+        Object.assign(stored, { [keyOf[key] ?? key]: value }),
+      );
+    },
+    devices: async () => [
+      { id: 'phone', deviceLibraryIdentifier: 'phone', pushToken: 'aabb' },
+    ],
+    push: async (token) => {
+      pushes.push(token);
+      return responses[token] ?? { ok: true, status: 200, reason: null };
+    },
+    removeDevice: async (_stored, deviceId) => {
+      removed.push(deviceId);
+    },
+  };
+  const result = await refreshCard(record, deps);
+  return { result, pushes, removed };
+};
+
+// Five edits a minute apart become one update and one message.
+const burst = await makeRecord();
+const tacos = world.input.events.find((event) => event.id === 'Tacos Chiwas')!;
+['12:05', '12:15', '12:20', '12:30', '12:45'].forEach((time, index) => {
+  tacos.startTime = time;
+  burst.dirtySince ??= T0 + index * 10_000;
+});
+const burstRun = await run(burst, T0 + 3 * 60_000);
+assert.equal(burstRun.result, 'updated');
+assert.deepEqual(burstRun.pushes, ['aabb'], 'one push for five edits');
+assert.equal(burst.lastMessage, 'Tacos Chiwas moved to 12:45 PM');
+assert.equal(burst.messagesSent, 1);
+assert.equal(burst.dirtySince, null);
+assert.equal(burst.updatedAt, T0 + 3 * 60_000);
+const again = await run(burst, T0 + 8 * 60_000);
+assert.equal(again.result, 'unchanged', 'a second run has nothing to send');
+assert.deepEqual(again.pushes, []);
+assert.equal(burst.lastMessage, 'Tacos Chiwas moved to 12:45 PM');
+
+// An edit that lands while a card is rebuilt keeps it marked for the next run.
+const editedCard = { ...burst, dirtySince: T0, lastEditAt: T0 };
+assert.deepEqual(
+  patchUnlessEdited(editedCard, T0, { dirtySince: null, updatedAt: T0 + 1 }),
+  { dirtySince: null, updatedAt: T0 + 1 },
+  'no newer edit clears the mark',
+);
+assert.deepEqual(
+  patchUnlessEdited(editedCard, T0 + 30_000, {
+    dirtySince: null,
+    updatedAt: T0 + 1,
+  }),
+  { dirtySince: T0 + 30_000, updatedAt: T0 + 1 },
+  'a newer edit keeps the card marked from that edit',
+);
+
+// Moving on by the clock updates the card and says nothing.
+Object.assign(world, {
+  input: baseInput(),
+  isVoided: false,
+  now: at(1, '12:30'),
+});
+const rolling = await makeRecord();
+const lunchEnds = rolling.nextChangeAt!;
+assert.ok(
+  lunchEnds > at(1, '12:30'),
+  'the record knows when the main line moves on',
+);
+const rolled = await run(rolling, lunchEnds + 60_000);
+assert.equal(rolled.result, 'updated');
+assert.equal(rolled.pushes.length, 1);
+assert.equal(rolling.lastMessage, null, 'moving on is silent');
+assert.equal(rolling.messagesSent, 0);
+assert.ok(
+  rolling.nextChangeAt === null || rolling.nextChangeAt > lunchEnds + 60_000,
+  'the next moment is later',
+);
+
+// Voiding sends one push, then nothing is left to do.
+Object.assign(world, { input: baseInput(), isVoided: false, now: T0 });
+const leaving = await makeRecord();
+world.isVoided = true;
+const voidRun = await run(leaving, T0 + 60_000);
+assert.equal(voidRun.pushes.length, 1);
+assert.equal(leaving.nextChangeAt, null);
+assert.equal(leaving.voidedAt, T0 + 60_000);
+assert.equal((await run(leaving, T0 + 600_000)).pushes.length, 0);
+
+// A token Apple calls invalid forgets the device; a busy answer keeps it.
+Object.assign(world, { input: baseInput(), isVoided: false, now: T0 });
+const stale = await makeRecord();
+world.input.trip.title = 'Phoenix Weekend 2';
+const gone = await run(stale, T0 + 60_000, {
+  aabb: { ok: false, status: 410, reason: 'Unregistered' },
+});
+assert.deepEqual(gone.removed, ['phone']);
+assert.equal(
+  isInvalidPushToken({ ok: false, status: 400, reason: 'BadDeviceToken' }),
+  true,
+);
+assert.equal(
+  isInvalidPushToken({ ok: false, status: 400, reason: 'BadTopic' }),
+  false,
+);
+assert.equal(
+  isInvalidPushToken({ ok: false, status: 429, reason: 'TooManyRequests' }),
+  false,
+);
+world.input.trip.title = 'Phoenix Weekend 3';
+const busy = await run(stale, T0 + 120_000, {
+  aabb: { ok: false, status: 503, reason: 'ServiceUnavailable' },
+});
+assert.deepEqual(busy.removed, []);
+
+// Emulators never reach Apple.
+const wasEmulator = process.env.FUNCTIONS_EMULATOR;
+process.env.FUNCTIONS_EMULATOR = 'true';
+const pusher = createPassPusher(signing!);
+assert.equal((await pusher.push('aabb')).ok, true);
+pusher.close();
+if (wasEmulator === undefined) delete process.env.FUNCTIONS_EMULATOR;
+else process.env.FUNCTIONS_EMULATOR = wasEmulator;
 
 console.log('Waypoint wallet card checks passed.');

@@ -5,10 +5,14 @@ import { getFirestore, type Firestore } from 'firebase-admin/firestore';
 import { logger } from 'firebase-functions';
 import { onRequest } from 'firebase-functions/v2/https';
 
-import { buildTripCard } from '../apps/waypoint/wallet/buildTripCard.js';
-import { readTripCardInput } from '../apps/waypoint/wallet/readTripCardInput.js';
+import {
+  buildCardForRecord,
+  readStoredCard,
+} from '../apps/waypoint/wallet/walletCardRecord.js';
 import { buildApplePass } from './applePass.js';
 import { readAppleSigning } from './appleSigningSecret.js';
+import { getFunctionUrl } from './functionUrl.js';
+import { passAuthToken } from './passAuth.js';
 
 if (getApps().length === 0) {
   initializeApp();
@@ -129,18 +133,29 @@ export const passDownload = onRequest(
       return;
     }
     try {
-      const input = await readTripCardInput(db, claimed.tripId);
-      if (input === null || !input.trip.memberUids.includes(claimed.uid)) {
+      const cardRef = db.doc(`${WALLET_CARDS_PATH}/${claimed.cardId}`);
+      const stored = readStoredCard(
+        claimed.cardId,
+        (await cardRef.get()).data() ?? {},
+      );
+      const built = await buildCardForRecord(
+        db,
+        { tripId: claimed.tripId, uid: claimed.uid, voidedAt: null },
+        now,
+      );
+      if (built.isVoided) {
         refuse(response);
         return;
       }
-      const built = buildTripCard(input, claimed.uid, now);
-      const pass = await buildApplePass(
-        built.card,
-        signing,
-        claimed.serial,
-        built.nextItemAt,
-      );
+      const pass = await buildApplePass(built.card, signing, claimed.serial, {
+        relevantAt: built.nextItemAt,
+        webServiceURL: getFunctionUrl(
+          'applePassService',
+          request.headers.host ?? null,
+        ),
+        authenticationToken: passAuthToken(signing, claimed.serial),
+        lastMessage: stored?.lastMessage ?? null,
+      });
       await markCardAdded(db, claimed.uid, claimed.tripId, now);
       response.status(200);
       response.set({
