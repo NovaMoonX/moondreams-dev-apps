@@ -93,11 +93,11 @@ import {
   resolveIssuer,
 } from '@apps/runway/utils/cardText';
 import { LAST_DAY, toOrdinal } from '@apps/runway/utils/monthDays';
-import { getLinkedStatement } from '@apps/runway/store/selectors/cardStatementSelectors';
 import MonthDayGrid from '@apps/runway/components/MonthDayGrid';
 import { maskSummaries } from '@apps/runway/utils/maskSummaries';
 import { useMaskedText } from '@apps/runway/hooks/useMaskedText';
 import { useValuesHidden } from '@/hooks/useValuesHidden';
+import { getLinkedStatement } from '@apps/runway/engine/moveTick';
 
 const OTHER_VALUE = 'other';
 const NO_ACCOUNT_VALUE = 'none';

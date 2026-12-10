@@ -13,14 +13,15 @@ if (getApps().length === 0) {
   initializeApp();
 }
 
-const STALE_AFTER_MS = 6 * 60 * 60 * 1000;
+// Plaid's own reads of a bank are included in the plan's price, so the hourly catch-up costs nothing per call.
+const STALE_AFTER_MS = 50 * 60 * 1000;
 const PARALLEL_LINKS = 5;
 
-/** Catches what a missed webhook left: every active link not synced for six hours, and every link waiting on a sign-in, so one the bank has since let back in clears itself. */
+/** Catches what a missed webhook left: every active link not synced for an hour, and every link waiting on a sign-in, so one the bank has since let back in clears itself. */
 export const syncRunwayAccounts = onSchedule(
   {
     region: 'us-central1',
-    schedule: '0 */6 * * *',
+    schedule: '5 * * * *',
     timeZone: 'UTC',
     timeoutSeconds: 540,
     secrets: [...LINK_SECRETS, RUNWAY_MASTER_KEYS],
