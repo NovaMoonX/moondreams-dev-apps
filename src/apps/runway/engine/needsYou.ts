@@ -52,10 +52,7 @@ const withoutIssuer = (card: OpenCard, cards: readonly OpenCard[]) => {
 };
 
 /** The card's own words without its bank ("Sapphire"); cards with none are "Card", or "Card 1", "Card 2" across every bank, since the bank never leaves Runway. */
-export function getWalletCardName(
-  card: OpenCard,
-  cards: readonly OpenCard[],
-) {
+export function getWalletCardName(card: OpenCard, cards: readonly OpenCard[]) {
   const own = withoutIssuer(card, cards);
   if (own !== null) return own;
   const unnamed = [...cards]

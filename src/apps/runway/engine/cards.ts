@@ -361,8 +361,10 @@ const STARTED_PAYMENT_LEAD_DAYS = 3;
 export const STARTED_PAYMENT_WINDOW_DAYS = 14;
 const CARD_PAYMENT_CATEGORY = 'LOAN_PAYMENTS_CREDIT_CARD_PAYMENT';
 
-export const isStillWaitedFor = (payment: OpenStartedPayment, today: DateOnly) =>
-  today <= payment.startedOn + STARTED_PAYMENT_WINDOW_DAYS * DAY_MS;
+export const isStillWaitedFor = (
+  payment: OpenStartedPayment,
+  today: DateOnly,
+) => today <= payment.startedOn + STARTED_PAYMENT_WINDOW_DAYS * DAY_MS;
 
 export interface StartedPaymentState {
   payment: OpenStartedPayment;
