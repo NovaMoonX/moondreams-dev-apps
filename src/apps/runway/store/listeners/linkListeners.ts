@@ -18,9 +18,6 @@ import type {
   OpenAccountBalance,
   OpenCardStatement,
   OpenLink,
-  OpenReleasedCharge,
-  ReleasedChargeDoc,
-  ReleasedChargeSealed,
   RunwayEncryption,
   OpenStartedPayment,
   StartedPaymentDoc,
@@ -166,32 +163,6 @@ export function startCardStatementsListener(
         dueOn: payload.dueOn ?? null,
         lastPaymentCents: payload.lastPaymentCents ?? null,
         lastPaymentOn: payload.lastPaymentOn ?? null,
-      };
-    },
-    onChange,
-    onError,
-  );
-}
-
-/** Notes Functions leave when the bank drops a pending charge the person had placed; read once and deleted by the app. */
-export function startReleasedChargesListener(
-  uid: string,
-  encryption: RunwayEncryption,
-  onChange: (charges: OpenReleasedCharge[]) => void,
-  onError: (error: Error) => void,
-) {
-  const read = createSealedReader(encryption, openJson);
-  return startOpenedListener<ReleasedChargeDoc, OpenReleasedCharge>(
-    uid,
-    'releasedCharges',
-    async (data) => {
-      const payload = await read<ReleasedChargeSealed>(data.sealed);
-      return {
-        id: data.id,
-        date: data.date,
-        title: payload.title ?? null,
-        amountCents: payload.amountCents,
-        lines: payload.lines ?? [],
       };
     },
     onChange,

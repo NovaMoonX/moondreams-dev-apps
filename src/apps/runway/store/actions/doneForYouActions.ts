@@ -11,50 +11,18 @@ import {
 
 import { db } from '@lib/firebase/config';
 
-import { generateUuid } from '@/utils/idUtils';
 import { DAY_MS } from '@apps/runway/engine/dates';
 import {
   DONE_FOR_YOU_DAYS,
   MAX_DONE_FOR_YOU_PRUNE,
 } from '@apps/runway/constants';
-import { sealJson } from '@apps/runway/security';
-import type {
-  DoneForYouDoc,
-  DoneForYouKind,
-  DoneForYouSealed,
-  RunwayEncryption,
-} from '@apps/runway/types';
+import type { DoneForYouKind, DoneForYouSealed } from '@apps/runway/types';
 
 const listRef = (uid: string) =>
   collection(db, 'apps', 'runway', 'plans', uid, 'doneForYou');
 
 export interface DoneForYouInput extends DoneForYouSealed {
   kind: DoneForYouKind;
-}
-
-/** Records what the app did on its own, one entry each. */
-export async function recordDoneForYou(
-  uid: string,
-  encryption: RunwayEncryption,
-  entries: readonly DoneForYouInput[],
-): Promise<void> {
-  if (entries.length === 0) return;
-  const now = Date.now();
-  const docs = await Promise.all(
-    entries.map(
-      async ({ kind, ...sealed }) =>
-        ({
-          id: generateUuid(),
-          kind,
-          createdAt: now,
-          undoneAt: null,
-          sealed: await sealJson(sealed satisfies DoneForYouSealed, encryption),
-        }) satisfies DoneForYouDoc,
-    ),
-  );
-  const batch = writeBatch(db);
-  docs.forEach((entry) => batch.set(doc(listRef(uid), entry.id), entry));
-  await batch.commit();
 }
 
 /** Marks an entry undone, touching nothing else in it. */
