@@ -395,6 +395,8 @@ export const DONE_FOR_YOU_ENGINE_WORDS = {
     `${purchase} went to ${envelope}`,
   matchedOne: (name: string) => `${name} matched the one you added`,
   matchedOneSub: 'Counted once, at the bank’s amount.',
+  ended: (name: string) => `Ended ${name} after its last day`,
+  endedWhy: 'Its last day has passed.',
 } as const;
 
 export const HISTORY_ENGINE_WORDS = {
@@ -403,6 +405,17 @@ export const HISTORY_ENGINE_WORDS = {
     `${count} purchases from before you linked are history now`,
   sub: 'They are not counted in Free to Spend or your envelopes.',
 } as const;
+export const RELEASED_WORDS = {
+  one: (title: string | null, isRefund: boolean) =>
+    `The bank dropped a pending ${isRefund ? 'refund' : 'charge'}${title ? ` from ${title}` : ''}`,
+  oneSub: (where: string, isRefund: boolean) =>
+    isRefund
+      ? `It no longer adds to ${where}.`
+      : `It no longer counts, so its money is back in ${where}.`,
+  many: (count: number, hasRefund: boolean) =>
+    `The bank dropped ${count} pending ${hasRefund ? 'items' : 'charges'}`,
+  manySub: 'They no longer count. History says where each one was.',
+};
 
 export const STORE_ORDER_ENGINE_WORDS = {
   refundApplied: (store: string, amount: string, place: string) =>

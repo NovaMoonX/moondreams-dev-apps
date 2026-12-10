@@ -33,9 +33,12 @@ import type {
   MemorySealed,
   OpenMemory,
   OpenPurchase,
+  OpenReleasedCharge,
   PlanItemDoc,
   PurchaseDoc,
   ReceiptImageDoc,
+  ReleasedChargeDoc,
+  ReleasedChargeSealed,
   RuleDoc,
   RuleSealed,
 } from '../../runwayTypes.js';
@@ -65,6 +68,8 @@ export interface PassLists {
     from: DateOnly,
     to: DateOnly,
   ) => Promise<readonly OpenPurchase[]>;
+  /** The notes of dropped pending charges; read only when the plan is at Link. */
+  releasedCharges: () => Promise<readonly OpenReleasedCharge[]>;
   skipped: () => number;
 }
 
@@ -224,6 +229,27 @@ export function makeLists(
           ),
         )
       ).flat(),
+    releasedCharges: once(async () =>
+      (
+        await Promise.all(
+          (await under('releasedCharges').get()).docs.map((entry) =>
+            orSkip(async (): Promise<OpenReleasedCharge> => {
+              const data = entry.data() as ReleasedChargeDoc;
+              const payload = await read<Partial<ReleasedChargeSealed>>(
+                data.sealed,
+              );
+              return {
+                id: entry.id,
+                date: data.date,
+                title: payload.title ?? null,
+                amountCents: payload.amountCents ?? 0,
+                lines: payload.lines ?? [],
+              };
+            }),
+          ),
+        )
+      ).flat(),
+    ),
     skipped: () => skips.count,
   };
 }

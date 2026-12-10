@@ -5369,19 +5369,6 @@ export const BANK_BACKED_WORDS = {
     'At Link this matches what your accounts hold, so it can differ from what you entered.',
 } as const;
 
-/** Purchases that came in from a linked bank and wait for the person to say where the money came from. */
-export const RELEASED_WORDS = {
-  one: (title: string | null, isRefund: boolean) =>
-    `The bank dropped a pending ${isRefund ? 'refund' : 'charge'}${title ? ` from ${title}` : ''}`,
-  oneSub: (where: string, isRefund: boolean) =>
-    isRefund
-      ? `It no longer adds to ${where}.`
-      : `It no longer counts, so its money is back in ${where}.`,
-  many: (count: number, hasRefund: boolean) =>
-    `The bank dropped ${count} pending ${hasRefund ? 'items' : 'charges'}`,
-  manySub: 'They no longer count. History says where each one was.',
-};
-
 /** Words for a card payment the person started at their bank, at Link. */
 export const STARTED_PAYMENT_WORDS = {
   action: 'I started a payment',
@@ -6229,8 +6216,8 @@ export const DONE_FOR_YOU_WORDS = {
   ruleSent: DONE_FOR_YOU_ENGINE_WORDS.ruleSent,
   autoMarked: (name: string) => `Marked ${name} paid`,
   autoMarkedNote: 'To take it back, open the bill and tap Mark not paid.',
-  ended: (name: string) => `Ended ${name} after its last day`,
-  endedWhy: 'Its last day has passed.',
+  ended: DONE_FOR_YOU_ENGINE_WORDS.ended,
+  endedWhy: DONE_FOR_YOU_ENGINE_WORDS.endedWhy,
   endedNote: 'Its history stays as it was.',
   nothingToUndo: 'Nothing to undo: it never counted.',
   depositLinked: DEPOSIT_ENGINE_WORDS.depositLinked,

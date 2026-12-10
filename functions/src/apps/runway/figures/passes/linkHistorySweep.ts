@@ -1,6 +1,9 @@
 import { createHash } from 'node:crypto';
 
-import type { DocumentSnapshot } from 'firebase-admin/firestore';
+import type {
+  DocumentSnapshot,
+  QueryDocumentSnapshot,
+} from 'firebase-admin/firestore';
 
 import { addUtcDays, DAY_MS, dayInZone } from '../../engine/dates.js';
 import {
@@ -10,7 +13,12 @@ import {
 import { getPairSideIds, isStillCounted } from '../../engine/linkHistory.js';
 import { AUTO_MATCH_DAYS, getChangeItemIds } from '../../engine/mergeMatch.js';
 import { toAssignedSealed } from '../../engine/purchases.js';
-import type { LinkDoc, OpenPurchase, PurchaseDoc } from '../../runwayTypes.js';
+import type {
+  DateOnly,
+  LinkDoc,
+  OpenPurchase,
+  PurchaseDoc,
+} from '../../runwayTypes.js';
 import { readPairExit } from './pairExit.js';
 import {
   createDone,
@@ -89,6 +97,32 @@ async function recordTurned(
     });
 }
 
+/** The purchases a rule already placed in the days before each unswept link, read once per link. */
+async function readPlaced(
+  ctx: PassContext,
+  toSweep: readonly QueryDocumentSnapshot[],
+  startDate: DateOnly | null,
+  isLinkHistory: (purchase: OpenPurchase) => boolean,
+): Promise<OpenPurchase[]> {
+  if (toSweep.length === 0 || startDate === null) return [];
+  const linkDays = toSweep.map((entry) =>
+    dayInZone(entry.get('createdAt') as number, ctx.input.zone),
+  );
+  const to = Math.max(...linkDays);
+  const from = Math.max(
+    startDate,
+    addUtcDays(Math.min(...linkDays), -LINK_DAYS_BACK),
+  );
+  if (from >= to) return [];
+  return (await ctx.lists.purchasesBetween(from, to)).filter(
+    (purchase) =>
+      !purchase.needsHome &&
+      purchase.assignedBy === 'auto' &&
+      isLinkHistory(purchase) &&
+      isStillCounted(purchase),
+  );
+}
+
 /**
  * Pass: what a bank link brought in from before it was made becomes history, not counted and never asked about. Waiting charges are turned every run; ones already placed by a rule are found once per link (the link remembers it in `historySweptAt`, set only once the dated read was whole and every purchase it found was turned). Runs after the account pairing, so a transfer's two sides are left to it, and after the merge with typed purchases, so one that matches a typed purchase is merged and not turned.
  */
@@ -124,28 +158,12 @@ export async function runLinkHistorySweep(
   if (fresh.length === 0 && toSweep.length === 0) return 0;
 
   const skippedBefore = ctx.lists.skipped();
-  const placed = await (async (): Promise<OpenPurchase[]> => {
-    if (toSweep.length === 0 || startDate === null) return [];
-    const linkDays = toSweep.map((entry) =>
-      dayInZone(entry.get('createdAt') as number, input.zone),
-    );
-    const to = Math.max(...linkDays);
-    const from = Math.max(
-      startDate,
-      addUtcDays(Math.min(...linkDays), -LINK_DAYS_BACK),
-    );
-    if (from >= to) return [];
-    return (await ctx.lists.purchasesBetween(from, to)).filter(
-      (purchase) =>
-        !purchase.needsHome &&
-        purchase.assignedBy === 'auto' &&
-        isLinkHistory(purchase) &&
-        isStillCounted(purchase),
-    );
-  })().catch((error: unknown) => {
-    logPassFailure('linkHistory', ctx, error);
-    return null;
-  });
+  const placed = await readPlaced(ctx, toSweep, startDate, isLinkHistory).catch(
+    (error: unknown) => {
+      logPassFailure('linkHistory', ctx, error);
+      return null;
+    },
+  );
   const isWholeRead = placed !== null && ctx.lists.skipped() === skippedBefore;
 
   const work = [...fresh, ...(placed ?? [])].filter(

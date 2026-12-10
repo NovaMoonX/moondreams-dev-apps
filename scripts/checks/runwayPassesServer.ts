@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 
 import { getApps, initializeApp } from 'firebase-admin/app';
 import { getFirestore, type Firestore } from 'firebase-admin/firestore';
+import { getStorage } from 'firebase-admin/storage';
 
 import {
   getCostPaidMoveId,
@@ -40,7 +41,13 @@ import type {
 } from '../../functions/src/apps/runway/runwayTypes.ts';
 
 process.env.FIRESTORE_EMULATOR_HOST ??= '127.0.0.1:8080';
-if (getApps().length === 0) initializeApp({ projectId: 'demo-runway-passes' });
+process.env.FIREBASE_STORAGE_EMULATOR_HOST ??= '127.0.0.1:9199';
+if (getApps().length === 0) {
+  initializeApp({
+    projectId: 'demo-runway-passes',
+    storageBucket: 'demo-runway-passes.appspot.com',
+  });
+}
 const firestore = getFirestore();
 
 const DAY_MS = 86_400_000;
@@ -1192,6 +1199,100 @@ async function checkLinkHistorySweep() {
     1,
     'a second run does nothing',
   );
+/** A dropped pending charge: its photos, note and money say where they went, once. */
+async function checkReleasedCharge() {
+  const id = 'dropped-1';
+  const objectPath = `apps/runway/receipts/${uid}/${id}/image-dropped`;
+  const file = getStorage().bucket().file(objectPath);
+  await file.save('sealed bytes');
+  await firestore
+    .doc(`${plan}/purchases/${id}/receiptImages/image-dropped`)
+    .set({
+      id: 'image-dropped',
+      purchaseId: id,
+      createdAt: now,
+      bytes: 12,
+      sealed: seal({ fileName: null, contentType: 'image/jpeg' }),
+    } satisfies ReceiptImageDoc);
+  await firestore.doc(`${plan}/releasedCharges/${id}`).set({
+    id,
+    date: today - DAY_MS,
+    createdAt: now,
+    sealed: seal({
+      title: 'Corner Cafe',
+      amountCents: 1_800,
+      lines: [{ envelopeId: everyday, cents: 1_800, via: 'chosen' }],
+    }),
+  });
+  const droppedLines = async () =>
+    (await firestore.collection(`${plan}/changes`).get()).docs.filter((entry) =>
+      open<{ summary: string }>(entry.get('sealed')).summary.startsWith(
+        'The bank dropped a pending charge: Corner Cafe',
+      ),
+    );
+
+  await run();
+  assert.equal((await file.exists())[0], false, 'the photo bytes are gone');
+  assert.equal(
+    (await firestore.collection(`${plan}/purchases/${id}/receiptImages`).get())
+      .size,
+    0,
+    'the photo document is gone',
+  );
+  assert.equal(
+    (await firestore.doc(`${plan}/releasedCharges/${id}`).get()).exists,
+    false,
+    'the note is cleared',
+  );
+  assert.equal((await droppedLines()).length, 1);
+  const done = (await doneOf('released')).filter(
+    (entry) => entry.id === `released-${id}`,
+  );
+  assert.equal(done.length, 1);
+  const entry = open<DoneForYouSealed>(done[0].get('sealed'));
+  assert.equal(
+    entry.title,
+    'The bank dropped a pending charge from Corner Cafe',
+  );
+  assert.equal(entry.undo, null);
+  assert.equal(entry.subject?.merchant, 'Corner Cafe');
+
+  await run();
+  assert.equal((await droppedLines()).length, 1, 'cleared once');
+  assert.equal((await doneOf('released')).length, 1);
+}
+
+/** A pay line whose last day has passed is marked ended once, with its History line and Done for you entry. */
+async function checkEndedItem() {
+  const itemId = 'pay-old-gig';
+  const last = today - 3 * DAY_MS;
+  await addPayLine(itemId, 'Old gig', last, 30_000);
+  await run();
+  const header = await raw(`${plan}/items/${itemId}`);
+  assert.equal(header.endedAt, last);
+  assert.equal(header.heldReleasedOn, null);
+  const change = await raw(`${plan}/changes/ended_${itemId}`);
+  assert.equal(change.kind, 'ended');
+  assert.equal(change.effectiveFrom, last);
+  assert.deepEqual(change.itemIds, [itemId]);
+  assert.equal(
+    open<{ summary: string }>(change.sealed).summary.startsWith(
+      'Old gig: ended after its last payday',
+    ),
+    true,
+  );
+  const done = (await doneOf('ended')).filter(
+    (entry) => entry.id === `ended-${itemId}-${last}`,
+  );
+  assert.equal(done.length, 1);
+  const entry = open<DoneForYouSealed>(done[0].get('sealed'));
+  assert.equal(entry.title, 'Ended Old gig after its last day');
+  assert.equal(entry.subject?.itemId, itemId);
+  assert.equal(entry.undo, null);
+
+  const changes = await count('changes');
+  await run();
+  assert.equal(await count('changes'), changes, 'ended once');
 }
 
 const CASES: { name: string; run: () => Promise<void> }[] = [
@@ -1203,6 +1304,8 @@ const CASES: { name: string; run: () => Promise<void> }[] = [
   { name: 'deposit to income day', run: checkDeposit },
   { name: 'account pairs', run: checkAccountPairs },
   { name: 'link history sweep', run: checkLinkHistorySweep },
+  { name: 'released charge', run: checkReleasedCharge },
+  { name: 'ended item', run: checkEndedItem },
 ];
 
 async function main() {
