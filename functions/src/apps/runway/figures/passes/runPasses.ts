@@ -1,7 +1,7 @@
 import { logger } from 'firebase-functions';
 
 import { runBankMerges, runLinkHistoryMerges } from './mergePurchases.js';
-import { logPassFailure, type PassContext } from './passKit.js';
+import { isPastDeadline, logPassFailure, type PassContext } from './passKit.js';
 
 /** A pass writes at most this many in one run, so one plan never holds the lease long; the next run takes the rest. */
 export const MAX_PASS_WRITES = 25;
@@ -19,6 +19,7 @@ export async function runPasses(ctx: PassContext): Promise<number> {
   const written = await PASSES.reduce<Promise<number>>(
     async (previous, { name, run }) => {
       const total = await previous;
+      if (isPastDeadline(ctx)) return total;
       const count = await run(ctx, MAX_PASS_WRITES).catch((error: unknown) => {
         logPassFailure(name, ctx.uid, error);
         return 0;

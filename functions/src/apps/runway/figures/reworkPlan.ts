@@ -59,7 +59,11 @@ import type {
   StartedPaymentDoc,
 } from '../runwayTypes.js';
 import { runAlerts, type SendAlertPush } from './alerts.js';
-import { makeLists, type PassContext } from './passes/passKit.js';
+import {
+  isPastDeadline,
+  makeLists,
+  type PassContext,
+} from './passes/passKit.js';
 import { runPasses } from './passes/runPasses.js';
 import { readClosing, rebuildClosingsOnServer } from './rebuildClosings.js';
 import { HOUR_MS, MINUTE_MS, pickZone } from './reworkState.js';
@@ -356,9 +360,14 @@ export async function reworkPlan(
     from,
     looks: toItemLooks(input.versions, toPurposeEmojis(input.versions)),
     lists,
+    deadline: options.deadline ?? null,
+    touched: new Set(),
   };
   const passWrites =
     options.passesRun === true ? 0 : await runPasses(passContext);
+  if (passWrites > 0 && isPastDeadline(passContext)) {
+    return { kind: 'waiting', zone, wakeAt: Date.now() + MINUTE_MS };
+  }
   if (passWrites > 0) {
     return reworkPlan(firestore, keyring, uid, now, sendAlertPush, {
       ...options,

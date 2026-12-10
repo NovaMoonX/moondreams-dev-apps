@@ -34,6 +34,7 @@ import type {
 import {
   createDone,
   isInClosedMonth,
+  isPastDeadline,
   logPassFailure,
   moveReceiptImages,
   openFor,
@@ -203,6 +204,16 @@ async function mergeOne(
         ),
       ]);
     if (!bankSnap.exists || !typedSnap.exists || !planSnap.exists) return null;
+    const freshDirtyFrom = (planSnap.get('dirtyFrom') as string | null) ?? null;
+    if (
+      isInClosedMonth({ dirtyFrom: freshDirtyFrom, today: ctx.today }, [
+        bank.date,
+        typed.date,
+        mark?.payload.dueOn ?? bank.date,
+      ])
+    ) {
+      return null;
+    }
     if (
       (bankSnap.data() as PurchaseDoc).updatedAt !== bank.updatedAt ||
       (typedSnap.data() as PurchaseDoc).updatedAt !== typed.updatedAt ||
@@ -224,7 +235,7 @@ async function mergeOne(
         : await findOpenMarkId(transaction, ctx, mark, mark.index + 1);
     if (mark !== null && (undone?.exists || nextMarkId === null)) return null;
 
-    const updatedAt = Math.max(ctx.now, bank.updatedAt + 1);
+    const updatedAt = Math.max(Date.now(), bank.updatedAt + 1);
     const merged: MergedPurchase = { bank, typed, images, updatedAt };
     if (mark !== null && markSeals !== null && nextMarkId !== null) {
       const createdAt = Date.now();
@@ -283,16 +294,26 @@ async function mergeAll(
 ): Promise<number> {
   return pairs
     .filter(({ bank, typed }) => !isInClosedMonth(ctx, [bank.date, typed.date]))
-    .slice(0, limit)
     .reduce<Promise<number>>(async (previous, { bank, typed }) => {
       const count = await previous;
+      if (
+        count >= limit ||
+        isPastDeadline(ctx) ||
+        ctx.touched.has(bank.id) ||
+        ctx.touched.has(typed.id)
+      ) {
+        return count;
+      }
       const merged = await mergeOne(ctx, bank, typed).catch(
         (error: unknown) => {
           logPassFailure(pass, ctx.uid, error);
           return null;
         },
       );
-      return merged === null ? count : count + 1;
+      if (merged === null) return count;
+      ctx.touched.add(bank.id);
+      ctx.touched.add(typed.id);
+      return count + 1;
     }, Promise.resolve(0));
 }
 
@@ -301,6 +322,7 @@ export async function runBankMerges(
   ctx: PassContext,
   limit: number,
 ): Promise<number> {
+  if (ctx.input.needsHome.length === 0) return 0;
   const { isLinkHistory } = await ctx.lists();
   const waiting = ctx.input.needsHome.filter(
     (purchase) => !isLinkHistory(purchase),

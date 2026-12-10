@@ -66,9 +66,16 @@ export interface PassContext {
   dirtyFrom: string | null;
   from: DateOnly;
   looks: ReadonlyMap<string, ItemLook>;
-  /** Read once per run, and only by a pass that needs them. */
+  /** Read once per run, and only by a pass that needs them: a pass with nothing to look at returns before asking. */
   lists: () => Promise<PassLists>;
+  /** Past this, no pass starts another write; the next run takes the rest. */
+  deadline: number | null;
+  /** Purchases a pass already wrote in this run, so a later pass never retries one with a stale read. */
+  touched: Set<string>;
 }
+
+export const isPastDeadline = (ctx: Pick<PassContext, 'deadline'>) =>
+  ctx.deadline !== null && Date.now() >= ctx.deadline;
 
 const EMAIL_EVENT_LIMIT = 50;
 
@@ -179,7 +186,7 @@ export function makeLists(
   };
 }
 
-/** A match touching a month already closed is left for the phone, which rebuilds that closing. */
+/** A match touching a month already closed is left for the phone, which rebuilds that closing. A write checks again inside its transaction with the plan's `dirtyFrom` as it reads it there. */
 export const isInClosedMonth = (
   ctx: Pick<PassContext, 'dirtyFrom' | 'today'>,
   dates: readonly DateOnly[],
