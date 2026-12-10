@@ -2825,6 +2825,20 @@ export const AUTO_PAY_WORDS = {
   forgetConfirm: 'Forget',
   pickTitle: (due: string) => `Which charge was it on ${due}?`,
   pickEmpty: (due: string) => `No charge near ${due} yet`,
+  pickElsewhere: (count: number, source: string) =>
+    `${count === 1 ? '1 charge' : `${count} charges`} near then on ${source}`,
+  pickSwitch: (source: string) => `Switch to ${source}`,
+  sourceFailed: 'That did not save. It\u2019s still charged where it was.',
+  sourceUnchanged:
+    'This bill isn\u2019t planned from today on, so there\u2019s nothing to change.',
+  pickNoSource: 'Pick where it\u2019s charged to see its charges',
+  sourceCaption: 'Charges from',
+  sourceNone: 'Not chosen yet',
+  sourceChange: 'Change where it\u2019s charged',
+  sourceLocked: 'Set on its card',
+  sourceSub: 'Used for this payment and every one after',
+  sourceSaved: (name: string, source: string) =>
+    `${name} is charged to ${source} from now on`,
   pickSearch: 'Search charges',
   pickRow: (date: string, source: string | null) =>
     source === null ? date : `${date} · ${source}`,
