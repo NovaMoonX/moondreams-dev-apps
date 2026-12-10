@@ -4,7 +4,7 @@ import type { FreeToSpendFigure } from './balances';
 import type { WalletAccountLine, WalletCardLine } from './walletLines';
 
 const TITLE = 'Runway';
-const SUBHEADER = 'Free to Spend';
+export const WALLET_SUBHEADER = 'Free to Spend';
 export const MAX_PINNED = 4;
 const MAX_OTHER_LINES = 8;
 const MAX_NAME = 24;
@@ -134,7 +134,7 @@ export function describeWalletCard(input: WalletCardInput): WalletCardText {
       : formatInCurrency(cents, currency);
   const short = (cents: number) => money(cents).replace(/\.00(?=\D*$)/, '');
   const envelopeFigure = (cents: number) =>
-    isTracking && cents < 0 ? `−${short(-cents)} over` : short(cents);
+    isTracking && cents < 0 ? `${short(-cents)} over` : short(cents);
   const newPurchases = input.newPurchases ?? 0;
   const showNew = isTracking && newPurchases > 0;
 
@@ -194,7 +194,10 @@ export function describeWalletCard(input: WalletCardInput): WalletCardText {
 
   return {
     title: TITLE,
-    subheader: freeToSpend.kind === 'over' ? `${SUBHEADER} · over` : SUBHEADER,
+    subheader:
+      freeToSpend.kind === 'over'
+        ? `${WALLET_SUBHEADER} · over`
+        : WALLET_SUBHEADER,
     header,
     rows: pinned.map((entry, index) => ({
       id: `env${index + 1}`,

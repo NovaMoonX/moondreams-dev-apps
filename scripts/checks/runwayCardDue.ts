@@ -405,7 +405,7 @@ assert.deepEqual(
   assert.equal(unknown.header, 'Not set yet');
   assert.ok(!unknown.sections.some(({ id }) => id === 'allMoney'));
   const envelope = { id: 'e', name: 'Rent', emoji: null, cents: -5000 };
-  assert.equal(card({ pinned: [envelope] }).rows[0].value, '−$50 over');
+  assert.equal(card({ pinned: [envelope] }).rows[0].value, '$50 over');
   assert.ok(!JSON.stringify(card({ pinned: [envelope] })).includes('\u2060'));
   const income = (on: number) =>
     card({

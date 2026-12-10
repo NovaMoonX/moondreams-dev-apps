@@ -11,6 +11,7 @@ import HelpTip from '@/components/HelpTip';
 import ModalFooterActions from '@/components/ModalFooterActions';
 import SegmentedControl from '@/components/SegmentedControl';
 import SensitiveValue from '@/components/SensitiveValue';
+import { useValuesHidden } from '@/hooks/useValuesHidden';
 import Subview from '@/components/Subview';
 import ValuesEyeButton from '@/components/ValuesEyeButton';
 import {
@@ -36,6 +37,7 @@ import {
   countNewPurchases,
   describeWalletCard,
   MAX_PINNED,
+  WALLET_SUBHEADER,
   type WalletCardNeed,
 } from '@apps/runway/engine/walletCardText';
 import {
@@ -178,6 +180,7 @@ function WalletCardScreen({ onClose }: WalletCardScreenProps) {
   ];
   const [next] = comingDays.filter(({ on }) => on >= today);
 
+  const { isHidden } = useValuesHidden();
   const freeToSpend = getFreeToSpendFigure(balances);
   const isFreeKnown = freeToSpend.kind !== 'unknown';
   const card = describeWalletCard({
@@ -300,7 +303,7 @@ function WalletCardScreen({ onClose }: WalletCardScreenProps) {
               color={WALLET_CARD_WORDS.color}
               logo={<AppLogo appId='runway' className='size-8' />}
               title={card.title}
-              subheader={card.subheader}
+              subheader={isHidden ? WALLET_SUBHEADER : card.subheader}
               header={
                 isFreeKnown ? (
                   <SensitiveValue>{card.header}</SensitiveValue>
