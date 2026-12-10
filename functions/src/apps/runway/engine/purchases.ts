@@ -27,6 +27,33 @@ export function splitEvenly(total: Cents, ids: readonly string[]): Cents[] {
 export const sumLines = (lines: readonly PurchaseLine[]): Cents =>
   lines.reduce((sum, line) => sum + line.cents, 0);
 
+export const toSealedPayload = (purchase: OpenPurchase): PurchaseSealed => ({
+  amountCents: purchase.amountCents,
+  merchant: purchase.merchant,
+  merchantLogo: purchase.merchantLogo ?? null,
+  bankName: purchase.bankName ?? null,
+  category: purchase.category,
+  ruleId: purchase.ruleId,
+  label: purchase.label,
+  note: purchase.note,
+  lines: purchase.lines,
+  refundOfId: purchase.refundOfId,
+  paidByCardId: purchase.paidByCardId ?? null,
+  link: purchase.link,
+  receiptText: purchase.receiptText,
+  costRef: purchase.costRef ?? null,
+  billRef: purchase.billRef ?? null,
+  notSameAs: purchase.notSameAs,
+  incomeDayId: purchase.incomeDayId,
+  assignedBy: purchase.assignedBy,
+  pairedWithId: purchase.pairedWithId,
+  pairKind: purchase.pairKind,
+  cardPaymentMoveId: purchase.cardPaymentMoveId,
+  tickedDayKey: purchase.tickedDayKey,
+  storeEmail: purchase.storeEmail ?? null,
+  orderLog: purchase.orderLog ?? null,
+});
+
 /** The sealed fields of a waiting purchase sent to its envelopes: everything it had, now unpaired, with its lines and who placed it. */
 export const toAssignedSealed = (
   previous: OpenPurchase,

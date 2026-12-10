@@ -87,6 +87,7 @@ const OUTCOME_BADGES: Record<EmailEventRead['outcome'], LucideIcon> = {
   notTracking: Mail,
   refund: Undo2,
   cancel: PackageX,
+  notice: Landmark,
 };
 
 const KIND_BADGES: Record<EmailSender['kind'], LucideIcon> = {
@@ -129,7 +130,7 @@ function EventRows({ events, onOpen }: EventRowsProps) {
         const rawSubject =
           stripForwardPrefix(event.subject) || EMAIL_WORDS.noSubject;
         const subject = mask(rawSubject);
-        const detail = `${describeEmailRowOutcome(event.outcome)} · ${formatDateOrdinal(event.receivedAt)}`;
+        const detail = `${describeEmailRowOutcome(event.outcome, event.bankNotice ?? null)} · ${formatDateOrdinal(event.receivedAt)}`;
         return (
           <ItemRow
             key={event.id}

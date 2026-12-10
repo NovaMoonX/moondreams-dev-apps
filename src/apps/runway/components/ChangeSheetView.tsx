@@ -41,7 +41,6 @@ import {
   selectStance,
   type ResolvedHorizon,
 } from '@apps/runway/store/selectors/runwaySelectors';
-import { getCardNamer } from '@apps/runway/utils/cardText';
 import {
   describeCancelTitle,
   describeChangeFigures,
@@ -51,6 +50,7 @@ import {
 } from '@apps/runway/utils/comingChangeText';
 import { getChangeFigure } from '@apps/runway/utils/planChangeText';
 import HorizonSheet from '@apps/runway/screens/plan/HorizonSheet';
+import { getCardNamer } from '@apps/runway/engine/pairing';
 
 interface ChangeSheetViewProps {
   change: PlanChange;
