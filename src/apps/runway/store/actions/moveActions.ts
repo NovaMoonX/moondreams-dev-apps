@@ -14,11 +14,7 @@ import { db } from '@lib/firebase/config';
 import { generateUuid } from '@/utils/idUtils';
 import { formatDateOrdinalUTC } from '@/utils/formatUtils';
 import { formatCents } from '@/utils/moneyUtils';
-import {
-  AUTO_PAY_WORDS,
-  MAX_DONE_LINE_IDS,
-  PAID_HISTORY_WORDS,
-} from '@apps/runway/constants';
+import { AUTO_PAY_WORDS, PAID_HISTORY_WORDS } from '@apps/runway/constants';
 import { getPaidMoveId, getUndoMoveId } from '@apps/runway/engine/progress';
 import { getRunwayEncryption } from '@apps/runway/queries/runwayKeyQueries';
 import { sealJson } from '@apps/runway/security';
@@ -43,6 +39,7 @@ import type {
   RunwayEncryption,
   WrittenPaidMark,
 } from '@apps/runway/types';
+import { MAX_DONE_LINE_IDS } from '@apps/runway/engine/engineConstants';
 
 export const moveRef = (uid: string, moveId: string) =>
   doc(db, 'apps', 'runway', 'plans', uid, 'moves', moveId);

@@ -218,7 +218,7 @@ import {
   selectItemLooks,
   selectStance,
 } from '@apps/runway/store/selectors/runwaySelectors';
-import { getBillCardName, getCardNamer } from '@apps/runway/utils/cardText';
+import { getBillCardName } from '@apps/runway/utils/cardText';
 import {
   selectBalances,
   selectBillCover,
@@ -267,6 +267,7 @@ import AlertsPanel from '@apps/runway/components/AlertsPanel';
 import { getEachTimeCents } from '@apps/runway/engine/alerts';
 import { useAlerts } from '@apps/runway/hooks/useAlerts';
 import { getAlertsSummary } from '@apps/runway/utils/alertText';
+import { getCardNamer } from '@apps/runway/engine/pairing';
 
 type View =
   | 'menu'

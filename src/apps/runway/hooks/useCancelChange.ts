@@ -23,7 +23,7 @@ import {
   describeChangeFigures,
   getChangeRef,
 } from '@apps/runway/utils/comingChangeText';
-import { getCardNamer } from '@apps/runway/utils/cardText';
+import { getCardNamer } from '@apps/runway/engine/pairing';
 
 const readTarget = (change: PlanChange, today: number) => {
   const state = store.getState().runway;

@@ -48,7 +48,6 @@ import TrackInviteCard from '@apps/runway/components/TrackInviteCard';
 import HomeCards from '@apps/runway/screens/home/HomeCards';
 import { selectHomeMoves } from '@apps/runway/store/selectors/moveSelectors';
 import { selectLevel } from '@apps/runway/store/selectors/levelSelectors';
-import { getListedCards } from '@apps/runway/utils/cardText';
 import PurchaseForm from '@apps/runway/forms/PurchaseForm';
 import {
   selectBalances,
@@ -74,6 +73,7 @@ import { useDueBillEntries } from '@apps/runway/hooks/useDueBillEntries';
 import { useDueCostRows } from '@apps/runway/hooks/useDueCostRows';
 import { useRunwayUrlState } from '@apps/runway/useRunwayUrlState';
 import { isTrackingLevel } from '@apps/runway/engine/level';
+import { getListedCards } from '@apps/runway/engine/moveTick';
 
 function HomeScreen() {
   const today = todayAsUtcDate(useNow(60_000));

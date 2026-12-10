@@ -11,6 +11,10 @@ import {
   withDayPairings,
 } from '@apps/runway/engine/comingDays';
 import { todayAsUtcDate } from '@apps/runway/engine/dates';
+import {
+  getLinkHistoryRanges,
+  toHistoryPurchases,
+} from '@apps/runway/engine/mergeMatch';
 import { toItemLooks } from '@apps/runway/engine/itemLooks';
 import { getSplitKey, getTwinMergingIds } from '@apps/runway/engine/emailTwins';
 import {
@@ -51,7 +55,6 @@ import {
 } from '@apps/runway/store/selectors/historySelectors';
 import {
   getRecordChain,
-  toSplit,
   type EffectiveSplit,
 } from '@apps/runway/engine/correct';
 import { getEarliestPeriodStart } from '@apps/runway/engine/calendar';
@@ -90,17 +93,16 @@ import {
 } from '@apps/runway/engine/resolve';
 import { getGoalCover, type GoalCover } from '@apps/runway/engine/horizonGoal';
 import { effectiveStance, pick, readStance } from '@apps/runway/engine/stance';
+import { LOOKAHEAD_MONTHS, PRIORITIES } from '@apps/runway/constants';
+import { addUtcMonths, DAY_MS, toDayKey } from '@apps/runway/engine/dates';
 import {
-  LOOKAHEAD_MONTHS,
-  OVERDUE_DAYS,
-  PRIORITIES,
-} from '@apps/runway/constants';
-import {
-  addUtcDays,
-  addUtcMonths,
-  DAY_MS,
-  toDayKey,
-} from '@apps/runway/engine/dates';
+  buildOverdueDays,
+  getDepositDays,
+  getListedDays,
+  toChainsByDay,
+  toSplitsByDay,
+  type ListedDay,
+} from '@apps/runway/engine/depositDays';
 import {
   findAccountPairs,
   findDepositDays,
@@ -108,7 +110,6 @@ import {
   findPendingMoveHolds,
   findRefundOriginal,
   isBankMove,
-  type DepositDay,
 } from '@apps/runway/engine/matching';
 import { needsNewHome } from '@apps/runway/engine/rules';
 import { getOpenRoutes } from '@apps/runway/engine/routes';
@@ -117,7 +118,6 @@ import type {
   BillFundedBy,
   BillVersion,
   DayOverrideSealed,
-  DayStatus,
   OpenDay,
   OpenRecord,
   Pairing,
@@ -126,7 +126,6 @@ import type {
   PairingAmount,
   FundingRule,
   GoalSealed,
-  MoneyRange,
   OpenPurchase,
   SortingState,
   PurchasePairKind,
@@ -140,6 +139,7 @@ import type {
   SourceVersion,
   Stance,
 } from '@apps/runway/types';
+import { OVERDUE_DAYS } from '@apps/runway/engine/engineConstants';
 
 const selectItems = (state: RootState) => state.runway.items;
 
@@ -274,25 +274,6 @@ export const selectComingDays = createSelector(
   resolveComingDays,
 );
 
-/** Days from the last weeks that passed without being confirmed or marked, still waiting for the person. */
-const buildOverdueDays = (
-  items: RootState['runway']['items'],
-  versions: RootState['runway']['versions'],
-  today: number,
-  settled: ReadonlySet<string>,
-) =>
-  buildComingDays(items, versions, today, today - OVERDUE_DAYS * DAY_MS).filter(
-    (day) => day.on < today && !settled.has(day.dayKey),
-  );
-
-export type ListedStatus = 'coming' | DayStatus;
-
-export interface ListedDay extends ComingDay {
-  status: ListedStatus;
-  isOverdue: boolean;
-  arrivedOn: number | null;
-}
-
 /**
  * Every income day the Days list shows: the ones still to settle (coming, changed, overdue and not
  * arrived) in date order, and the confirmed ones, newest first.
@@ -304,50 +285,7 @@ export const selectListedDays = createSelector(
     selectOn,
     (state: RootState) => state.runway.days,
   ],
-  (items, versions, today, openDays) => {
-    const byId = new Map(openDays.map((day) => [day.id, day]));
-    const settled = toSet(
-      openDays
-        .filter((day) => day.status !== 'draft')
-        .map((day) => day.id)
-        .join(','),
-    );
-    const toListed = (day: ComingDay): ListedDay => {
-      const doc = byId.get(day.dayKey);
-      return {
-        ...day,
-        status: doc?.status ?? 'coming',
-        isOverdue: day.on < today,
-        arrivedOn: doc?.arrivedOn ?? null,
-      };
-    };
-    const waiting = [
-      ...buildOverdueDays(items, versions, today, settled),
-      ...buildComingDays(items, versions, today).filter(
-        (day) => !settled.has(day.dayKey),
-      ),
-    ].map(toListed);
-    const fromDocs = (status: DayStatus, since: number) =>
-      openDays
-        .filter((doc) => doc.status === status && doc.expectedOn >= since)
-        .flatMap((doc) => {
-          const described = describeDay(versions, {
-            payLineId: doc.payLineId,
-            sourceId: doc.sourceId,
-            expectedOn: doc.expectedOn,
-          });
-          return described ? [toListed(described)] : [];
-        });
-    const notArrived = fromDocs('notArrived', today - OVERDUE_DAYS * DAY_MS);
-    const open = [...waiting, ...notArrived].sort(
-      (a, b) =>
-        a.on - b.on || (a.dayKey < b.dayKey ? -1 : a.dayKey > b.dayKey ? 1 : 0),
-    );
-    const confirmed = fromDocs('confirmed', 0).sort(
-      (a, b) => b.on - a.on || (a.dayKey < b.dayKey ? -1 : 1),
-    );
-    return { open, confirmed };
-  },
+  getListedDays,
 );
 
 /** The confirmed days of the older month Days has open, newest first. Read-only and never summed into a balance. */
@@ -456,17 +394,6 @@ export const selectProposedRecord = (state: RootState, dayId: string) =>
 export const selectConfirmedRecord = (state: RootState, dayId: string) =>
   findRecord(state, dayId, 'confirmed');
 
-const toChainsByDay = (records: readonly OpenRecord[]) => {
-  const byDay = records.reduce<Map<string, OpenRecord[]>>((acc, record) => {
-    acc.set(record.dayId, [...(acc.get(record.dayId) ?? []), record]);
-    return acc;
-  }, new Map());
-  const result = new Map(
-    [...byDay].map(([dayId, group]) => [dayId, getRecordChain(group)]),
-  );
-  return result;
-};
-
 const selectChainsByDay = createSelector([selectRecords], toChainsByDay);
 const selectHistoryChainsByDay = createSelector(
   [selectHistoryRecords],
@@ -480,15 +407,6 @@ export const selectRecordChain = (state: RootState, dayId: string) =>
   selectChainsByDay(state).get(dayId) ??
   selectHistoryChainsByDay(state).get(dayId) ??
   NO_CHAIN;
-
-const toSplitsByDay = (chains: ReturnType<typeof toChainsByDay>) => {
-  const result = new Map(
-    [...chains].flatMap(([dayId, chain]) =>
-      chain.length === 0 ? [] : [[dayId, toSplit(chain[chain.length - 1])]],
-    ),
-  );
-  return result;
-};
 
 const selectSplitsByDay = createSelector([selectChainsByDay], toSplitsByDay);
 const selectHistorySplitsByDay = createSelector(
@@ -1607,31 +1525,7 @@ export const selectLinkedDeposit = (state: RootState, dayKey: string) =>
 /** The income days a deposit may be: those still to settle and the confirmed ones whose records are read, the latter at the amount they stand on now. */
 export const selectDepositDays = createSelector(
   [selectListedDays, selectSplitsByDay],
-  (listed, splits): DepositDay[] => {
-    const toDay = (day: ListedDay, amount: MoneyRange): DepositDay => ({
-      dayKey: day.dayKey,
-      expectedOn: day.on,
-      arrivedOn: day.arrivedOn,
-      amount,
-      payLineId: day.payLineId,
-    });
-    return [
-      ...listed.open.flatMap((day) =>
-        day.status === 'notArrived' ? [] : [toDay(day, day.amount)],
-      ),
-      ...listed.confirmed.flatMap((day) => {
-        const split = splits.get(day.dayKey);
-        return split === undefined
-          ? []
-          : [
-              toDay(day, {
-                lowCents: split.arrivedCents,
-                highCents: split.arrivedCents,
-              }),
-            ];
-      }),
-    ];
-  },
+  getDepositDays,
 );
 
 /** Deposits linked to a pay day no screen shows: its payday moved, it went unconfirmed past the overdue window, or another deposit holds the day. They wait in Needs a home again, to be linked to the right day or left out. */
@@ -1717,43 +1611,19 @@ export const selectLinkWaiting = createSelector(
     isReady ? waiting.filter((purchase) => !isLinkHistory(purchase)) : [],
 );
 
-// A bank sends about a month before the link day, and a typed twin can sit three days earlier still.
-const LINK_HISTORY_DAYS_BEFORE = 37;
-const LINK_HISTORY_DAYS_AFTER = 4;
-
 /** The date ranges to read around each day a bank was linked, as `from:to` pairs joined by commas, kept before the recent window and merged where they overlap; empty when there is nothing to read. */
-export const selectLinkHistoryRanges = (state: RootState): string => {
-  const windowFrom = state.runway.purchasesFrom;
-  if (state.runway.links.length === 0 || windowFrom === null) return '';
-  const ranges = state.runway.links
-    .map((link) => todayAsUtcDate(link.createdAt))
-    .sort((a, b) => a - b)
-    .map((day): [number, number] => [
-      addUtcDays(day, -LINK_HISTORY_DAYS_BEFORE),
-      Math.min(addUtcDays(day, LINK_HISTORY_DAYS_AFTER), windowFrom),
-    ])
-    .filter(([from, to]) => from < to)
-    .reduce<[number, number][]>((merged, range) => {
-      const last = merged.at(-1);
-      if (last && range[0] <= last[1]) {
-        return [...merged.slice(0, -1), [last[0], Math.max(last[1], range[1])]];
-      }
-      return [...merged, range];
-    }, []);
-  return ranges.map(([from, to]) => `${from}:${to}`).join(',');
-};
+export const selectLinkHistoryRanges = (state: RootState): string =>
+  getLinkHistoryRanges(
+    state.runway.links.map((link) => todayAsUtcDate(link.createdAt)),
+    state.runway.purchasesFrom,
+  )
+    .map(([from, to]) => `${from}:${to}`)
+    .join(',');
 
 /** The recent window's purchases and the ones read around the days banks were linked, which may be older; the window's copy wins. */
 export const selectHistoryPurchases = createSelector(
   [selectPurchases, (state: RootState) => state.runway.linkHistoryPurchases],
-  (purchases, linkHistory): OpenPurchase[] => [
-    ...new Map(
-      [...(linkHistory ?? []), ...purchases].map((purchase) => [
-        purchase.id,
-        purchase,
-      ]),
-    ).values(),
-  ],
+  toHistoryPurchases,
 );
 
 /** History purchases the person placed by hand that look like one they typed: clear ones to merge, the rest to ask about. */

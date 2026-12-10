@@ -67,7 +67,6 @@ import {
   selectOpenDay,
   selectOpenRoutes,
   selectStance,
-  type ListedDay,
 } from '@apps/runway/store/selectors/runwaySelectors';
 import { useRecordedEmoji } from '@apps/runway/hooks/useItemEmoji';
 import { isSelfPaying } from '@apps/runway/engine/autoPay';
@@ -95,6 +94,7 @@ import {
 import { useRunwayUrlState } from '@apps/runway/useRunwayUrlState';
 import { getAccountMoveName } from '@apps/runway/utils/accountText';
 import { UNDO_WINDOW_MS } from '@/lib/undo';
+import { type ListedDay } from '@apps/runway/engine/depositDays';
 
 interface ChecklistBillRowProps {
   line: RecordLine;

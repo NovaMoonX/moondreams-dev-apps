@@ -38,12 +38,12 @@ import {
   startCardPayment,
 } from '@apps/runway/store/actions/cardActions';
 import { selectBankOwedByCard } from '@apps/runway/store/selectors/cardBankSelectors';
-import { getLinkedStatement } from '@apps/runway/store/selectors/cardStatementSelectors';
 import { selectAllCards } from '@apps/runway/store/selectors/runwaySelectors';
 import type { OpenCard, OpenCardStatement } from '@apps/runway/types';
 import { getCardName } from '@apps/runway/utils/cardText';
 import { isOfflineFailure } from '@apps/runway/utils/offlineText';
 import { UNDO_WINDOW_MS } from '@/lib/undo';
+import { getLinkedStatement } from '@apps/runway/engine/moveTick';
 
 interface StartPaymentSheetProps {
   card: OpenCard;
