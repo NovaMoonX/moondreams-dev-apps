@@ -478,6 +478,8 @@ export const buildIdeaEvent = (idea: TripIdea, dayIndex: number): EventFields =>
     placeholderArea: null,
     markEmoji: null,
     showPhotoOnRoute: null,
+    travelFromPrevious: null,
+    viaStayMinutes: null,
     eventType,
     customTypeLabel: null,
     dayIndex,

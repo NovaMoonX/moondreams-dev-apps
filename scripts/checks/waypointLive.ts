@@ -9,7 +9,22 @@ import {
   type HeadsUpHour,
   type HeadsUpToDo,
 } from '../../src/apps/waypoint/utils/headsUp.ts';
-import type { EventLink } from '../../src/apps/waypoint/types.ts';
+import type { EventLink, Stay, TimelineEvent, TripSpace } from '../../src/apps/waypoint/types.ts';
+import {
+  defaultLegMode,
+  estimateWalkMinutes,
+  formatLegDistance,
+  formatLegLabel,
+  formatLegMinutes,
+  getDayLegs,
+  getLegLookups,
+  getLegMinutes,
+  getLookupKey,
+  getViaStayOption,
+  isEstimatedWalk,
+  isTightLeg,
+  type RouteAnswer,
+} from '../../src/apps/waypoint/utils/legs.ts';
 import {
   createEventLink,
   getEventLinkImage,
@@ -296,5 +311,123 @@ assert.deepEqual(setFirstEventLink(three, { url: '  ', preview: null, kind: null
 const tooMany = Array.from({ length: 12 }, (_, index) => createEventLink(`https://site${index}.example.com`, []));
 assert.equal(toSavedLinks(tooMany).length, 10, 'at most ten links are saved');
 assert.deepEqual(toSavedLinks([link('a', 'WEBSITE'), { ...link('b', 'OTHER'), url: 'javascript:alert(1)' }]).map((item) => item.id), ['a'], 'only web addresses are saved');
+
+const legTrip = {
+  startDate: Date.UTC(2026, 9, 17),
+  endDate: Date.UTC(2026, 9, 20),
+  timeModel: 'RELATIVE',
+  timezone: zone,
+  members: { a: { uid: 'a', role: 'ADMIN', joinedAt: 0 }, b: { uid: 'b', role: 'EDITOR', joinedAt: 0 } },
+  routeSettings: null,
+} as unknown as TripSpace;
+const legStop = (id: string, start: string, latitude: number | null, longitude: number | null, extra: Partial<TimelineEvent> = {}) =>
+  ({
+    id,
+    title: id,
+    eventType: 'ACTIVITY',
+    dayIndex: 1,
+    endDayIndex: 1,
+    startTime: start,
+    endTime: null,
+    timezone: null,
+    endTimezone: null,
+    startAt: null,
+    endAt: null,
+    partOfDay: null,
+    latitude,
+    longitude,
+    place: null,
+    attendeeTargetType: 'EVERYONE_INCLUDING_FUTURE',
+    assignedMemberIds: [],
+    isArchived: false,
+    isPlaceholder: false,
+    outingId: null,
+    arriveByTime: null,
+    travelFromPrevious: null,
+    viaStayMinutes: null,
+    ...extra,
+  }) as unknown as TimelineEvent;
+const legStay = {
+  id: 'inn',
+  name: 'The Inn',
+  latitude: 47.62,
+  longitude: -122.33,
+  place: null,
+  checkInDayIndex: 0,
+  checkInTime: '15:00',
+  checkOutDayIndex: 2,
+  checkOutTime: '11:00',
+} as unknown as Stay;
+const legsOf = (events: TimelineEvent[], stays: Stay[] = []) => getDayLegs({ trip: legTrip, events, stays, dayIndex: 1 });
+
+assert.equal(defaultLegMode(1.0, null), 'WALK', 'a short hop is a walk');
+assert.equal(defaultLegMode(3, null), 'DRIVE', 'a longer one drives');
+assert.equal(defaultLegMode(3, { usualMode: 'TRANSIT', avoidTolls: false, avoidHighways: false }), 'TRANSIT', 'the trip setting picks the usual mode');
+assert.equal(estimateWalkMinutes(1), 16, '1 km winds to 16 min');
+assert.equal(estimateWalkMinutes(0.01), 1, 'at least a minute');
+assert.equal(isEstimatedWalk(0.5), true, 'a short walk is estimated');
+assert.equal(isEstimatedWalk(1.1), false, '18 min walks are asked of Google');
+
+const stopA = legStop('a', '09:00', 47.6, -122.33);
+const stopB = legStop('b', '10:30', 47.63, -122.33, { title: 'Pencilled', isPlaceholder: true });
+const stopC = legStop('c', '12:00', 47.65, -122.33);
+const skipped = legsOf([stopA, stopB, stopC]);
+assert.deepEqual(skipped.map((leg) => leg.key), ['a>c'], 'a placeholder between two stops is skipped');
+
+const stale = legsOf([stopA, { ...stopC, travelFromPrevious: { mode: 'BIKE', fromEventId: 'gone', typedMinutes: 40 } }]);
+assert.equal(stale[0].mode, 'DRIVE', 'a choice about another stop falls back to the default');
+assert.equal(stale[0].typedMinutes, null);
+assert.equal(stale[0].isChosen, false);
+const kept = legsOf([stopA, { ...stopC, travelFromPrevious: { mode: 'BIKE', fromEventId: 'a', typedMinutes: 40 } }])[0];
+assert.deepEqual([kept.mode, kept.typedMinutes, kept.isChosen], ['BIKE', 40, true], 'a matching choice holds');
+
+const fromStay = legsOf([stopA], [legStay]);
+assert.equal(fromStay.length, 1, 'the first stop gets a leg from the night’s stay');
+assert.deepEqual([fromStay[0].fromEventId, fromStay[0].from.name, fromStay[0].fromEvent, fromStay[0].gapMinutes], ['stay:inn', 'The Inn', null, null]);
+assert.equal(legsOf([stopA], []).length, 0, 'no stay, no first leg');
+assert.equal(getDayLegs({ trip: legTrip, events: [stopA], stays: [legStay], dayIndex: 0 }).length, 0, 'nobody slept at the stay before its first day');
+assert.equal(legsOf([stopA, legStop('p', '11:00', null, null), stopC]).length, 0, 'a stop with no place gets no leg and is not skipped over');
+assert.deepEqual(legsOf([stopA, legStop('q', '11:00', 47.64, -122.33, { attendeeTargetType: 'SPECIFIC_MEMBERS', assignedMemberIds: ['b'] }), legStop('r', '12:00', 47.65, -122.33, { attendeeTargetType: 'SPECIFIC_MEMBERS', assignedMemberIds: ['a'] })]).map((leg) => leg.key), ['a>q'], 'no shared people, no leg');
+
+const drive = legsOf([stopA, stopC])[0];
+assert.equal(getViaStayOption({ trip: legTrip, stays: [legStay], dayIndex: 1, leg: drive })?.name, 'The Inn', 'a stay away from both ends can be stopped at');
+assert.equal(getViaStayOption({ trip: legTrip, stays: [], dayIndex: 1, leg: drive }), null, 'no stay, nothing to stop at');
+assert.equal(drive.gapMinutes, 120, 'the gap runs from the counted end of the stop before');
+const answers: Record<string, RouteAnswer> = {};
+const [directLookup] = getLegLookups(drive);
+assert.equal(directLookup.mode, 'DRIVE');
+answers[directLookup.key] = { minutes: 18, meters: 5000 };
+assert.deepEqual(getLegMinutes(drive, answers), { minutes: 18, source: 'ROUTES' });
+assert.deepEqual(getLegMinutes(drive, {}), { minutes: null, source: null }, 'no answer yet');
+assert.equal(getLookupKey('TRANSIT', drive.from.point, drive.to.point, 1_000_000), getLookupKey('TRANSIT', drive.from.point, drive.to.point, 1_000_000 + 60_000), 'transit rounds to 15 minutes');
+assert.equal(getLookupKey('DRIVE', drive.from.point, drive.to.point, 1_000_000), getLookupKey('DRIVE', drive.from.point, drive.to.point, null), 'other modes ignore the time');
+
+const typed = legsOf([stopA, { ...stopC, travelFromPrevious: { mode: 'DRIVE', fromEventId: 'a', typedMinutes: 25 } }])[0];
+assert.deepEqual(getLegMinutes(typed, answers), { minutes: 25, source: 'TYPED' }, 'typed beats Google');
+assert.equal(getLegLookups(typed).length, 0, 'a typed leg asks nothing');
+assert.equal(getLegLookups(typed, 'WALK').length, 1, 'trying another mode does ask');
+assert.equal(getLegMinutes(typed, {}, 'WALK').source, null, 'typed minutes belong to their own mode');
+
+const walk = legsOf([stopA, legStop('w', '10:00', 47.6045, -122.33)])[0];
+assert.deepEqual([walk.mode, getLegMinutes(walk, {}).source, getLegLookups(walk).length], ['WALK', 'ESTIMATE', 0], 'a short walk is estimated, not asked');
+
+const viaLeg = legsOf([stopA, { ...stopC, travelFromPrevious: { mode: 'DRIVE', fromEventId: 'a', typedMinutes: null }, viaStayMinutes: 10 }], [legStay])[1];
+assert.notEqual(viaLeg.viaStay, null, 'a stop at the stay first is a via leg');
+assert.equal(getLegLookups(viaLeg).length, 3, 'direct, to the stay and on from it');
+const viaAnswers = Object.fromEntries(getLegLookups(viaLeg).map((lookup, index) => [lookup.key, { minutes: [30, 8, 12][index], meters: 1 }]));
+assert.deepEqual(getLegMinutes(viaLeg, viaAnswers), { minutes: 30, source: 'ROUTES' }, 'both drives plus the stop at the stay');
+assert.equal(getLegMinutes(viaLeg, { [getLegLookups(viaLeg)[1].key]: { minutes: 8, meters: 1 } }).minutes, null, 'unknown until both drives are');
+
+assert.deepEqual(
+  (['WALK', 'DRIVE', 'BIKE', 'SCOOTER', 'TRANSIT', 'BOAT', 'FLIGHT'] as const).map((mode) => formatLegLabel(mode, mode === 'FLIGHT' ? 65 : mode === 'BOAT' ? 40 : 12)),
+  ['12 min walk', '12 min drive', '12 min bike', '12 min scooter', '12 min by transit', '40 min boat', '1 h 5 min flight'],
+);
+assert.deepEqual(
+  (['WALK', 'DRIVE', 'BIKE', 'SCOOTER', 'TRANSIT', 'BOAT', 'FLIGHT'] as const).map((mode) => formatLegLabel(mode, null)),
+  [null, null, null, null, 'Transit', 'Add the boat', 'Add the flight'],
+);
+assert.deepEqual([formatLegMinutes(60), formatLegMinutes(65), formatLegMinutes(12)], ['1 h', '1 h 5 min', '12 min']);
+assert.deepEqual([formatLegDistance(4.6, 'en-US'), formatLegDistance(4.6, 'en-GB'), formatLegDistance(25, 'en-US')], ['2.9 mi', '4.6 km', '16 mi']);
+assert.deepEqual([isTightLeg(30, 20), isTightLeg(20, 20), isTightLeg(null, 20), isTightLeg(30, null)], [true, false, false, false], 'tight only when both are known and the leg is longer');
 
 console.log('waypointLive: ok');

@@ -48,6 +48,8 @@ import type {
   TripVersion,
   TravelEnd,
   TravelFlight,
+  RouteSettings,
+  StoredLeg,
   TravelLeg,
   TravelInfo,
   TripFlightStatus,
@@ -90,6 +92,7 @@ const TRIP_SPACE_FIELDS = {
   stayCriteria: 'never',
   areDatesTentative: 'notUseful',
   tags: 'shared',
+  routeSettings: 'notUseful',
   planningStartedAt: 'notUseful',
   planningStartedBy: 'notUseful',
   dateShiftStatus: 'notUseful',
@@ -97,6 +100,18 @@ const TRIP_SPACE_FIELDS = {
   createdAt: 'notUseful',
   lastEditedAt: 'shared',
 } satisfies Record<keyof TripSpace, ShareDecision>;
+
+const ROUTE_SETTINGS_FIELDS = {
+  usualMode: 'notUseful',
+  avoidTolls: 'notUseful',
+  avoidHighways: 'notUseful',
+} satisfies Record<keyof RouteSettings, ShareDecision>;
+
+const STORED_LEG_FIELDS = {
+  mode: 'notUseful',
+  fromEventId: 'notUseful',
+  typedMinutes: 'notUseful',
+} satisfies Record<keyof StoredLeg, ShareDecision>;
 
 const TRIP_JOIN_REQUEST_FIELDS = {
   uid: 'notUseful',
@@ -443,6 +458,8 @@ const TIMELINE_EVENT_FIELDS = {
   placeholderArea: 'notUseful',
   markEmoji: 'notUseful',
   showPhotoOnRoute: 'notUseful',
+  travelFromPrevious: 'notUseful',
+  viaStayMinutes: 'notUseful',
   hoursSource: 'notUseful',
   hoursWeekday: 'notUseful',
   createdBy: 'notUseful',
@@ -735,6 +752,8 @@ export const SHARE_FIELDS = {
   TravelEnd: TRAVEL_END_FIELDS,
   TravelFlight: TRAVEL_FLIGHT_FIELDS,
   TravelLeg: TRAVEL_LEG_FIELDS,
+  StoredLeg: STORED_LEG_FIELDS,
+  RouteSettings: ROUTE_SETTINGS_FIELDS,
   TravelInfo: TRAVEL_INFO_FIELDS,
   TripFlightStatus: TRIP_FLIGHT_STATUS_FIELDS,
   FlightStatusFailure: FLIGHT_STATUS_FAILURE_FIELDS,
