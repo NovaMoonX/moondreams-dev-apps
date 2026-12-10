@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 
 import {
+  formatCarLine,
   formatMileage,
   guessCarSize,
 } from '../../src/apps/waypoint/utils/rentalCar.ts';
@@ -69,4 +70,23 @@ assert.equal(
   null,
 );
 
-console.log(`${sizes.length + 5} rental car cases passed`);
+const carLines: [
+  string | null,
+  Parameters<typeof formatCarLine>[0]['carSize'],
+  string | null,
+][] = [
+  ['Toyota Sienna or similar', 'MINIVAN', 'Toyota Sienna or similar · Minivan'],
+  ['Midsize SUV', 'SUV', 'Midsize SUV'],
+  [null, 'COMPACT', 'Compact'],
+  ['Ford Focus', null, 'Ford Focus'],
+  [null, null, null],
+];
+carLines.forEach(([vehicle, carSize, expected]) =>
+  assert.equal(
+    formatCarLine({ vehicle, carSize }),
+    expected,
+    `${vehicle} / ${carSize}`,
+  ),
+);
+
+console.log(`${sizes.length + 5 + carLines.length} rental car cases passed`);

@@ -57,9 +57,9 @@ function validateRental(rental: RentalFormFields) {
   return isValidTime ? null : 'Choose a return time after the pickup.';
 }
 
-// A limit only means something for a per-day or whole-rental allowance.
 const MAX_MILEAGE_LIMIT = 100000;
 
+// A limit only means something for a per-day or whole-rental allowance.
 const normalizeMileage = ({ mileageAllowance, mileageLimit, mileageUnit }: RentalFormFields) => {
   const isLimited = mileageAllowance === 'PER_DAY' || mileageAllowance === 'TOTAL';
   const limit = isLimited && mileageLimit !== null && Number.isFinite(mileageLimit) && mileageLimit > 0 ? Math.min(Math.round(mileageLimit), MAX_MILEAGE_LIMIT) : null;

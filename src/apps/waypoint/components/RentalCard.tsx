@@ -16,7 +16,7 @@ import { useMediaQuery } from '@/hooks/useMediaQuery';
 import { getDisplayImage } from '@/utils/enrichmentUtils';
 import { RENTAL_TYPE_LABELS } from '@apps/waypoint/constants';
 import type { Rental, TripSpace } from '@apps/waypoint/types';
-import { CAR_SIZE_LABELS, FUEL_POLICY_LABELS, formatMileage } from '@apps/waypoint/utils/rentalCar';
+import { CAR_SIZE_LABELS, FUEL_POLICY_LABELS, formatCarLine, formatMileage } from '@apps/waypoint/utils/rentalCar';
 import {
   formatRentalTimeRange,
   getRentalTimezoneLabel,
@@ -76,25 +76,44 @@ export function RentalDetailLines({
   onSaveNotes,
 }: RentalDetailLinesProps) {
   const timezoneLabel = getRentalTimezoneLabel(trip, rental, zoneStyle);
-  const mileage = formatMileage(rental);
+  const carLines = [
+    { label: 'Car', value: formatCarLine(rental) },
+    { label: 'Mileage', value: formatMileage(rental) },
+    { label: 'Gas', value: rental.fuelPolicy ? FUEL_POLICY_LABELS[rental.fuelPolicy] : null },
+  ].filter((line): line is { label: string; value: string } => line.value !== null);
 
   return (
     <>
-      <div className='flex flex-wrap items-center gap-2'>
-        {showTitle && <h3 className='font-semibold'>{rental.name}</h3>}
-        <Badge variant='muted' outline>
-          {RENTAL_TYPE_LABELS[rental.rentalType ?? 'CAR']}
-        </Badge>
-        {!showTitle && <NoExpenseBadge getSubject={() => getRentalSubject(rental)} isStatic />}
-      </div>
-      {rental.carSize ? (
-        <div className='flex items-center gap-3'>
-          <CarPhoto size={rental.carSize} scale='sm' />
-          <p className='text-sm'>{rental.vehicle ?? CAR_SIZE_LABELS[rental.carSize]}</p>
+      <div className='flex items-start justify-between gap-3'>
+        <div className='flex flex-wrap items-center gap-2'>
+          {showTitle && <h3 className='font-semibold'>{rental.name}</h3>}
+          <Badge variant='muted' outline>
+            {RENTAL_TYPE_LABELS[rental.rentalType ?? 'CAR']}
+          </Badge>
+          {!showTitle && <NoExpenseBadge getSubject={() => getRentalSubject(rental)} isStatic />}
         </div>
-      ) : (
-        rental.vehicle && <p className='text-sm'>{rental.vehicle}</p>
-      )}
+        {showExtras && rental.carSize && (
+          <figure className='flex shrink-0 flex-col items-center gap-1'>
+            <CarPhoto size={rental.carSize} />
+            <figcaption className='text-muted-foreground text-xs'>Looks like this</figcaption>
+          </figure>
+        )}
+      </div>
+      {showExtras
+        ? carLines.map(({ label, value }) => (
+            <p key={label} className='text-sm'>
+              <span className='text-muted-foreground'>{label} · </span>
+              <span className='font-medium'>{value}</span>
+            </p>
+          ))
+        : rental.carSize ? (
+            <div className='flex items-center gap-3'>
+              <CarPhoto size={rental.carSize} scale='sm' />
+              <p className='text-sm'>{rental.vehicle ?? CAR_SIZE_LABELS[rental.carSize]}</p>
+            </div>
+          ) : (
+            rental.vehicle && <p className='text-sm'>{rental.vehicle}</p>
+          )}
       <div className='flex flex-col items-start gap-1'>
         <LocationLink
           {...getPickupLocation(rental)}
@@ -111,11 +130,6 @@ export function RentalDetailLines({
         <div onClick={(clickEvent) => clickEvent.stopPropagation()}>
           <ExternalLinkText href={rental.linkUrl} />
         </div>
-      )}
-      {showExtras && (mileage || rental.fuelPolicy) && (
-        <p className='text-sm'>
-          {[mileage, rental.fuelPolicy ? FUEL_POLICY_LABELS[rental.fuelPolicy] : null].filter(Boolean).join(' · ')}
-        </p>
       )}
       {showExtras && rental.confirmationCode && (
         <p className='text-sm'>

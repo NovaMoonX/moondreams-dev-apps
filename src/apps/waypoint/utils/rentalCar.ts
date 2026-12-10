@@ -222,6 +222,19 @@ export function formatMileage({
   return `${mileageLimit.toLocaleString()} ${unit} ${mileageAllowance === 'PER_DAY' ? 'a day' : 'in all'}`;
 }
 
+/** The car as written, with its size after it when the words don't already say it ("Toyota Sienna or similar · Minivan"). */
+export function formatCarLine({
+  vehicle,
+  carSize,
+}: Pick<Rental, 'vehicle' | 'carSize'>): string | null {
+  if (!carSize) return vehicle;
+  const sizeLabel = CAR_SIZE_LABELS[carSize];
+  if (!vehicle) return sizeLabel;
+  return vehicle.toLowerCase().includes(sizeLabel.toLowerCase())
+    ? vehicle
+    : `${vehicle} · ${sizeLabel}`;
+}
+
 /** The car fields read off a stored rental, older rentals having none of them. */
 export const readRentalCar = (raw: Partial<RentalCar>): RentalCar => ({
   carSize: raw.carSize ?? null,

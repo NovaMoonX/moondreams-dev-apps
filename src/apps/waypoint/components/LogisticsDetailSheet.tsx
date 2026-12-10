@@ -11,7 +11,7 @@ import NoExpenseBadge from '@apps/waypoint/components/NoExpenseBadge';
 import { getRentalSubject, getStaySubject } from '@apps/waypoint/utils/relatedSubjects';
 import { RENTAL_TYPE_LABELS, STAY_TYPE_LABELS } from '@apps/waypoint/constants';
 import type { Rental, Stay, TripSpace } from '@apps/waypoint/types';
-import { CAR_SIZE_LABELS, FUEL_POLICY_LABELS, formatMileage } from '@apps/waypoint/utils/rentalCar';
+import { FUEL_POLICY_LABELS, formatCarLine, formatMileage } from '@apps/waypoint/utils/rentalCar';
 import { getRentalTimezoneLabel, getStayTime, getStayTimezoneLabel } from '@apps/waypoint/utils/tripTime';
 import { useWaypointOwnEmoji } from '@apps/waypoint/hooks/useWaypointOwnEmoji';
 import { getMarkParts, toMark } from '@apps/waypoint/marks';
@@ -53,8 +53,8 @@ function getRentalLines(trip: TripSpace, rental: Rental): Line[] {
   return toLines([
     { label: 'Pick up', value: formatPoint(trip, rental.pickupDayIndex, rental.pickupTime) },
     { label: 'Return', value: formatPoint(trip, rental.returnDayIndex, rental.returnTime) },
-    { label: 'Car', value: rental.vehicle ?? (rental.carSize ? CAR_SIZE_LABELS[rental.carSize] : null) },
-    { label: 'Miles', value: formatMileage(rental) },
+    { label: 'Car', value: formatCarLine(rental) },
+    { label: 'Mileage', value: formatMileage(rental) },
     { label: 'Gas', value: rental.fuelPolicy ? FUEL_POLICY_LABELS[rental.fuelPolicy] : null },
     { label: 'Time zone', value: getRentalTimezoneLabel(trip, rental, 'long') },
     { label: 'Confirmation', value: rental.confirmationCode },

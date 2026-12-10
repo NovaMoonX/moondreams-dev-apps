@@ -530,7 +530,7 @@ function RentalFlow({
                         type='button'
                         variant='link'
                         size='sm'
-                        className='relative h-auto !min-h-0 !min-w-0 !p-0 text-xs before:absolute before:-inset-x-2 before:-inset-y-3 before:content-[""]'
+                        className='text-primary relative h-auto !min-h-0 !min-w-0 !p-0 text-xs before:absolute before:-inset-x-2 before:-inset-y-3 before:content-[""]'
                         onClick={() => setIsSizeOpen(true)}
                       >
                         Change
@@ -702,13 +702,13 @@ function RentalFlow({
   const details: OptionalDetail[] = [
     {
       key: 'mileage',
-      label: 'Miles',
+      label: 'Mileage',
       value: mileageText ?? '',
       isEmpty: mileageText === null,
       render: () => (
         <div className='space-y-3'>
           <PillGroup
-            label='Miles'
+            label='Mileage'
             options={MILEAGE_OPTIONS}
             value={draft.mileageAllowance}
             onChange={(value) =>
@@ -724,6 +724,7 @@ function RentalFlow({
                 min={1}
                 max={100000}
                 variant='outline'
+                className='h-11'
                 aria-label={
                   draft.mileageAllowance === 'PER_DAY'
                     ? 'Limit each day'
@@ -802,7 +803,7 @@ function RentalFlow({
   ].filter((detail) => extras.includes(detail.key as ExtraKey));
 
   const chips = [
-    { key: 'mileage', label: 'Miles', icon: <Gauge className='h-4 w-4' /> },
+    { key: 'mileage', label: 'Mileage', icon: <Gauge className='h-4 w-4' /> },
     { key: 'gas', label: 'Gas', icon: <Fuel className='h-4 w-4' /> },
     ...(hasOtherZones
       ? [
