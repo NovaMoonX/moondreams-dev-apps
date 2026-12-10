@@ -84,7 +84,7 @@ function DoneForYouHero({ kind, subject }: DoneForYouHeroProps) {
       </>,
     );
   }
-  if (kind === 'autoMark') {
+  if (kind === 'autoMark' || kind === 'emailPaid') {
     if (subject.toName === null) return null;
     return frame(
       <>

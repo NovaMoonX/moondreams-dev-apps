@@ -43,7 +43,7 @@ import {
 import { todayAsUtcDate } from '@apps/runway/engine/dates';
 import { listComingChanges } from '@apps/runway/engine/horizonLinks';
 import { selectAllCards } from '@apps/runway/store/selectors/runwaySelectors';
-import { getCardNamer } from '@apps/runway/utils/cardText';
+import { getBillPreset, setBillPreset } from '@apps/runway/utils/billPreset';
 import {
   describeComingHeadline,
   toPlanChange,
@@ -71,6 +71,7 @@ import {
   selectIsRecordsReady,
   selectStance,
 } from '@apps/runway/store/selectors/runwaySelectors';
+import { getCardNamer } from '@apps/runway/engine/pairing';
 
 const ROWS_PER_CHUNK = 12;
 const TIP_MIN_ROWS = 3;
@@ -525,7 +526,9 @@ function BillsScreen() {
           key={formKey ?? 'requested'}
           isOpen
           title='Bill'
+          preset={isRequested ? (getBillPreset() ?? undefined) : undefined}
           onClose={() => {
+            setBillPreset(null);
             setFormKey(null);
             clearAdd();
           }}

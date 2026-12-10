@@ -1,6 +1,6 @@
 import { useAppSelector } from '@/store';
 import type { BillPayment } from '@apps/runway/engine/demands';
-import { getHeldFor } from '@apps/runway/hooks/useBillPaid';
+import { getHeldFor } from '@apps/runway/engine/autoPayWrite';
 import { selectLevel } from '@apps/runway/store/selectors/levelSelectors';
 import type { Cents, MoneyRange } from '@apps/runway/types';
 import { getBillCardName } from '@apps/runway/utils/cardText';
