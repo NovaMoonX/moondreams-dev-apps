@@ -4,6 +4,7 @@ import type { Firestore } from 'firebase-admin/firestore';
 import { logger } from 'firebase-functions';
 
 import {
+  ensureGenericClass,
   patchGenericObject,
   readWalletConfig,
   upsertGenericObject,
@@ -17,6 +18,7 @@ import type { NeedsYouItem } from '../engine/needsYou.js';
 import type { OpenCardStatement, OpenPlan } from '../runwayTypes.js';
 import {
   buildRunwayCard,
+  buildRunwayCardClass,
   buildRunwayCardOff,
   RUNWAY_CARD_CLASS,
   toRunwayCardInput,
@@ -85,6 +87,9 @@ export async function turnOffWalletCard(
   await patchGenericObject(config, id, fields);
 }
 
+// One class serves every card: checked once per server instance, so a changed template reaches cards already saved without a read on every rework.
+let checkedClassId: string | null = null;
+
 /** Best effort at the end of a rework: a card that cannot be sent is logged by status and never fails the rework. */
 export async function syncRunwayWalletCard(
   firestore: Firestore,
@@ -108,6 +113,10 @@ export async function syncRunwayWalletCard(
     const config = readWalletConfig();
     const objectId = runwayCardObjectId(config, uid);
     const classId = walletId(config, RUNWAY_CARD_CLASS);
+    if (checkedClassId !== classId) {
+      await ensureGenericClass(config, buildRunwayCardClass(classId));
+      checkedClassId = classId;
+    }
     const card = buildRunwayCard(
       toRunwayCardInput({ ...args, objectId, classId }),
     );

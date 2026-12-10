@@ -411,7 +411,7 @@ console.log('runway rework: every case passed');
   assert.deepEqual(front({ ...base, needs }), {
     id: 'newPurchases',
     header: 'Needs you',
-    body: 'Rent due today · Venture X due tomorrow · 3 new purchases',
+    body: 'Rent due today · 1 more · 3 new purchases',
   });
   assert.equal(
     front({
@@ -423,8 +423,8 @@ console.log('runway rework: every case passed');
         need('bill', 'b', 'Phone', 'due today'),
       ],
     })?.body,
-    'Rent due today · Venture X due tomorrow · Gym due today · and 1 more',
-    'three names, then the rest counted',
+    'Rent due today · 3 more',
+    'the soonest named, then the rest counted',
   );
   assert.equal(
     front({ ...base, newPurchases: 0 }),
@@ -506,7 +506,7 @@ console.log('runway rework: every case passed');
   assert.deepEqual(module(input, 'allMoney'), {
     id: 'allMoney',
     header: 'All money',
-    body: '$100.00\nJoint · $2,140\nSavings · $500.25',
+    body: 'Total · $100.00\nJoint · $2,140\nSavings · $500.25',
   });
   assert.equal(
     module({ ...input, cards: [] }, 'cards'),
@@ -515,7 +515,7 @@ console.log('runway rework: every case passed');
   );
   assert.equal(
     module({ ...input, accounts: [] }, 'allMoney')?.body,
-    '$100.00',
+    'Total · $100.00',
     'the total stands without accounts',
   );
   const lines = getWalletAccountLines([

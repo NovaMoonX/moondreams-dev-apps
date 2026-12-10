@@ -425,7 +425,7 @@ assert.deepEqual(
   const unknown = card({ freeToSpend: { kind: 'unknown' } });
   assert.equal(unknown.header, 'Not set yet');
   assert.ok(!unknown.sections.some(({ id }) => id === 'allMoney'));
-  const envelope = { id: 'e', name: 'Rent', emoji: null, cents: -5000 };
+  const envelope = { id: 'e', name: 'Rent', cents: -5000 };
   assert.equal(card({ pinned: [envelope] }).rows[0].value, '$50 over');
   assert.ok(!JSON.stringify(card({ pinned: [envelope] })).includes('\u2060'));
   const income = (on: number) =>
@@ -446,21 +446,69 @@ assert.deepEqual(
   const many = Array.from({ length: 11 }, (_, index) => ({
     id: `o${index}`,
     name: `Envelope ${index}`,
-    emoji: null,
     cents: 100,
   }));
-  const others = card({
-    others: [{ ...many[0], emoji: '🛒' }, ...many.slice(1)],
-  }).sections.find(({ id }) => id === 'otherEnvelopes');
+  const others = card({ others: many }).sections.find(
+    ({ id }) => id === 'otherEnvelopes',
+  );
   assert.equal(
     others?.header,
     'Other envelopes · 8 of 11',
     'what is left out is counted in the heading',
   );
   assert.equal(others?.body.split('\n').length, 8, 'no "and N more" line');
-  assert.ok(
-    others?.body.startsWith('Envelope 0 · $1'),
-    'no emoji on the back, so every line starts on one edge',
+  assert.ok(others?.body.startsWith('Envelope 0 · $1'));
+  const long = card({
+    pinned: [{ id: 'l', name: 'Birthday and holiday gifts', cents: 100 }],
+  }).rows[0].label;
+  assert.equal(long, 'Birthday and holiday…', 'a long name is cut at a word');
+  const needs = card({
+    needs: [
+      { kind: 'bill', id: 'b1', name: 'Rent', when: 'due today' },
+      { kind: 'card', id: 'c1', name: 'Card 1', when: 'due Sat' },
+    ],
+  });
+  assert.equal(
+    needs.detail?.value,
+    'Rent due today · 1 more',
+    'the front names one need, the back links them all',
+  );
+  assert.equal(needs.links.filter(({ id }) => id.startsWith('need')).length, 2);
+  const accountsOnly = (count: number) =>
+    card({
+      freeToSpend: { kind: 'unknown' },
+      accounts: Array.from({ length: count }, (_, index) => ({
+        id: `a${index}`,
+        name: `Checking ${index}`,
+        cents: 100,
+      })),
+    }).sections.find(({ id }) => id === 'allMoney');
+  assert.equal(accountsOnly(1)?.header, 'Accounts');
+  assert.equal(
+    accountsOnly(1)?.body,
+    'Checking 0 · $1',
+    'no total when unknown',
+  );
+  assert.equal(
+    accountsOnly(12)?.header,
+    'Accounts · 8 of 12',
+    'the noun is not said twice',
+  );
+  const backedNoAccounts = card({ isBacked: true }).sections.find(
+    ({ id }) => id === 'allMoney',
+  );
+  assert.equal(backedNoAccounts?.body, 'Total · $5,000.00 · from your bank');
+  const fewNoPins = pickWalletFront(
+    [
+      { id: 'x', name: 'X', cents: 1 },
+      { id: 'y', name: 'Y', cents: 1 },
+    ],
+    [],
+  );
+  assert.deepEqual(
+    [fewNoPins.pinned.length, fewNoPins.others.length],
+    [2, 0],
+    'fewer than four envelopes all go on the front',
   );
   const cardsBody = (isPastDue: boolean) =>
     card({
@@ -486,7 +534,6 @@ assert.deepEqual(
   const envelopes = Array.from({ length: 10 }, (_, index) => ({
     id: `e${index}`,
     name: `Envelope ${index}`,
-    emoji: null,
     cents: 100,
   }));
   const ids = (list: readonly { id: string }[]) => list.map(({ id }) => id);
@@ -567,7 +614,10 @@ assert.deepEqual(
     [...WALLET_BACK_SECTION_IDS],
     'the fullest back lists every section, in the details order',
   );
-  assert.ok(text.sections.at(-1)?.body.endsWith('Backed by your bank'));
+  assert.ok(text.sections.at(-1)?.body.startsWith('Total · $'));
+  assert.ok(
+    text.sections.at(-1)?.body.split('\n')[0].endsWith('· from your bank'),
+  );
   const object = buildRunwayCard({ ...full, objectId: 'o', classId: 'c' });
   const modules = object.textModulesData as { id: string }[];
   assert.ok(

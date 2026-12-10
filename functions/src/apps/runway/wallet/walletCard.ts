@@ -5,7 +5,6 @@ import {
   type Figures,
   type FiguresInput,
 } from '../engine/figures.js';
-import { toItemLooks } from '../engine/itemLooks.js';
 import type { NeedsYouItem } from '../engine/needsYou.js';
 import { isTrackingLevel } from '../engine/level.js';
 import {
@@ -24,13 +23,12 @@ import {
   getWalletCardLines,
 } from '../engine/walletLines.js';
 import { effectiveStance, pick } from '../engine/stance.js';
-import { toPurposeEmojis } from '../figures/sortPurchases.js';
 import type { OpenCardStatement, OpenPlan } from '../runwayTypes.js';
 import type { WalletResource } from '../../../googleWallet/googleWallet.js';
 
 export { describeNeedWhen };
 
-/** The class every Runway card uses; a changed template is patched onto it when a card is next written, so cards already saved pick it up. */
+/** The class every Runway card uses; a changed template is patched onto it on the next Add or the first sync each server instance runs, so cards already saved pick it up. */
 export const RUNWAY_CARD_CLASS = 'runway_card_v1';
 
 const CARD_COLOR = '#25406f';
@@ -159,7 +157,7 @@ export const buildRunwayCardOff = (
   linksModuleData: { uris: uri('open', OPEN_PATH, 'Open Runway') },
 });
 
-/** The card's input from the figures a rework just worked out; the front is the person's pins, filled to four from the plan's own order. */
+/** The card's input from the figures a rework just worked out; the front is the person's pins, filled to four from the plan's own order, with no emoji so every label starts on one edge. */
 export function toRunwayCardInput(args: {
   objectId: string;
   classId: string;
@@ -174,14 +172,12 @@ export function toRunwayCardInput(args: {
 }): RunwayCardInput {
   const { figures, input, plan, now, zone } = args;
   const listed = resolveEnvelopes(input.items, input.versions, input.today);
-  const looks = toItemLooks(input.versions, toPurposeEmojis(input.versions));
   const byId = new Map(
     listed.map(({ item, version }): [string, CardEnvelope] => [
       item.id,
       {
         id: item.id,
         name: version.payload.name,
-        emoji: looks.get(item.id)?.emoji ?? null,
         cents: figures.balances.assignedByItem[item.id] ?? 0,
       },
     ]),

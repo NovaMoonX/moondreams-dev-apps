@@ -9,7 +9,7 @@ export const WALLET_SUBHEADER = 'Free to Spend';
 export const MAX_PINNED = 4;
 const MAX_OTHER_LINES = 8;
 const MAX_NAME = 24;
-const MAX_NEEDS_NAMED = 3;
+const MAX_NEEDS_NAMED = 1;
 const MAX_NEEDS_LINKS = 5;
 const OPEN_PATH = '/runway';
 const SPEND_PATH = '/runway?tab=spend';
@@ -18,7 +18,6 @@ const FREE_TO_SPEND_PATH = '/runway?view=freeToSpend';
 export interface WalletCardEnvelope {
   id: string;
   name: string;
-  emoji: string | null;
   cents: number;
 }
 
@@ -98,15 +97,14 @@ const formatInCurrency = (cents: number, currency: string) => {
   }
 };
 
-const trimName = (name: string) =>
-  name.trim().length > MAX_NAME
-    ? `${name.trim().slice(0, MAX_NAME - 1)}…`
-    : name.trim();
-
-const labelOf = ({ emoji, name }: WalletCardEnvelope) =>
-  [emoji, trimName(name)]
-    .filter((part) => part !== null && part !== '')
-    .join(' ');
+/** A long name is cut at a word, so it never ends mid-word before a separator. */
+const trimName = (name: string) => {
+  const whole = name.trim();
+  if (whole.length <= MAX_NAME) return whole;
+  const cut = whole.slice(0, MAX_NAME - 1);
+  const space = cut.lastIndexOf(' ');
+  return `${(space > MAX_NAME / 2 ? cut.slice(0, space) : cut).trimEnd()}…`;
+};
 
 const timeText = (now: number, zone: string) =>
   new Intl.DateTimeFormat('en-US', {
@@ -141,12 +139,11 @@ export const WALLET_BACK_SECTION_IDS = [
 const slotIds = (prefix: string, count: number) =>
   Array.from({ length: count }, (_, index) => `${prefix}${index + 1}`);
 
-/** Every link id a card can carry, in the order the back lists them; ids are slots, so one template serves every card. */
+/** Every link id a card can carry, in the order the back lists them; ids are slots, so one template serves every card. The front's envelopes get no link, since the back would repeat names the person just read. */
 export const WALLET_LINK_IDS = [
   ...slotIds('need', MAX_NEEDS_LINKS),
   'recent',
   'free',
-  ...slotIds('pin', MAX_PINNED),
   'open',
 ];
 
@@ -191,7 +188,7 @@ export function describeWalletCard(input: WalletCardInput): WalletCardText {
       .slice(0, MAX_NEEDS_NAMED)
       .map(({ name, when }) => `${trimName(name)} ${when}`),
     ...(needs.length > MAX_NEEDS_NAMED
-      ? [`and ${needs.length - MAX_NEEDS_NAMED} more`]
+      ? [`${needs.length - MAX_NEEDS_NAMED} more`]
       : []),
     ...(showNew ? [countText(newPurchases)] : []),
   ].join(' · ');
@@ -233,7 +230,7 @@ export function describeWalletCard(input: WalletCardInput): WalletCardText {
     header,
     rows: pinned.map((entry, index) => ({
       id: `env${index + 1}`,
-      label: labelOf(entry),
+      label: trimName(entry.name),
       value: envelopeFigure(entry.cents),
     })),
     detail:
@@ -280,14 +277,19 @@ export function describeWalletCard(input: WalletCardInput): WalletCardText {
               id: 'allMoney',
               header:
                 freeToSpend.kind === 'unknown'
-                  ? headingOf('Accounts', input.accounts.length, ' accounts')
+                  ? headingOf('Accounts', input.accounts.length)
                   : headingOf('All money', input.accounts.length, ' accounts'),
               body: [
                 ...(freeToSpend.kind === 'unknown'
                   ? []
-                  : [money(input.moneyOnHandCents)]),
+                  : [
+                      [
+                        'Total',
+                        money(input.moneyOnHandCents),
+                        ...(input.isBacked ? ['from your bank'] : []),
+                      ].join(' · '),
+                    ]),
                 ...accounts,
-                ...(input.isBacked ? ['Backed by your bank'] : []),
               ].join('\n'),
             },
           ]),
@@ -313,11 +315,6 @@ export function describeWalletCard(input: WalletCardInput): WalletCardText {
           ]
         : []),
       { id: 'free', label: 'Free to Spend', path: FREE_TO_SPEND_PATH },
-      ...pinned.map((entry, index) => ({
-        id: `pin${index + 1}`,
-        label: trimName(entry.name),
-        path: `/runway?openEnvelope=${encodeURIComponent(entry.id)}`,
-      })),
       { id: 'open', label: 'Open Runway', path: OPEN_PATH },
     ],
   };

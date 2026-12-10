@@ -47,7 +47,6 @@ import {
 } from '@apps/runway/engine/walletLines';
 import { useDueBillEntries } from '@apps/runway/hooks/useDueBillEntries';
 import { useHomePins } from '@apps/runway/hooks/useHomePins';
-import { useLiveEmojiResolver } from '@apps/runway/hooks/useItemEmoji';
 import { useDeferredLookahead } from '@apps/runway/useDeferredLookahead';
 import {
   addWalletCard,
@@ -133,12 +132,10 @@ function WalletCardScreen({ onClose }: WalletCardScreenProps) {
   const spendSeenAt = useAppSelector(
     (state) => state.runway.plan?.spendSeenAt ?? null,
   );
-  const getEmoji = useLiveEmojiResolver();
 
   const toEntry = ({ item, version }: (typeof envelopes)[number]) => ({
     id: item.id,
     name: version.payload.name,
-    emoji: getEmoji(version.payload.emoji, version.payload.groupId) ?? null,
     cents: balances.assignedByItem[item.id] ?? 0,
   });
   const { pinned, others } = pickWalletFront(envelopes.map(toEntry), pins);
@@ -320,6 +317,9 @@ function WalletCardScreen({ onClose }: WalletCardScreenProps) {
             />
           ) : (
             <WalletPassBack
+              color={WALLET_CARD_WORDS.color}
+              logo={<AppLogo appId='runway' className='size-8' />}
+              title={card.title}
               sections={backSections}
               links={card.links.map(({ label }) => label)}
             />
