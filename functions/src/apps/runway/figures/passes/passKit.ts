@@ -57,6 +57,8 @@ export interface PassEmailEvent extends EmailEventSealed {
   savedAt: number | null;
   addedByPersonAt: number | null;
   purchaseRemovedAt: number | null;
+  noticeAnswer: EmailEventDoc['noticeAnswer'];
+  expiresAt: number;
 }
 
 /** Each list is read at most once per run, and only when a pass or the sort asks for it. */
@@ -102,6 +104,10 @@ export const isPastDeadline = (ctx: Pick<PassContext, 'deadline'>) =>
   ctx.deadline !== null && Date.now() >= ctx.deadline;
 
 const EMAIL_EVENT_LIMIT = 50;
+
+/** The expiry field is a Firestore Timestamp (the TTL field); an event without one reads as already expired. */
+const toExpiryMs = (value: unknown) =>
+  (value as { toMillis?: () => number } | null | undefined)?.toMillis?.() ?? 0;
 
 const once = <T>(load: () => Promise<T>): (() => Promise<T>) => {
   const cache: { current: Promise<T> | null } = { current: null };
@@ -229,6 +235,8 @@ export function makeLists(
                 savedAt: data.savedAt ?? null,
                 addedByPersonAt: data.addedByPersonAt ?? null,
                 purchaseRemovedAt: data.purchaseRemovedAt ?? null,
+                noticeAnswer: data.noticeAnswer ?? null,
+                expiresAt: toExpiryMs(data.expiresAt),
                 from: payload.from ?? '',
                 subject: payload.subject ?? '',
                 subjectTemplate: payload.subjectTemplate ?? '',
@@ -236,6 +244,7 @@ export function makeLists(
                 bodyText: payload.bodyText ?? null,
                 readBy: payload.readBy ?? null,
                 storeEmail: payload.storeEmail ?? null,
+                bankNotice: payload.bankNotice ?? null,
                 senderLogo: payload.senderLogo ?? null,
                 senderCompany: payload.senderCompany ?? null,
               };
