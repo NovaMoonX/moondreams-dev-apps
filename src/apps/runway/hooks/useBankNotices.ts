@@ -2,7 +2,9 @@ import { useEffect, useRef, useState } from 'react';
 
 import { useNow } from '@/hooks/useNow';
 import { store, useAppSelector } from '@/store';
-import { DONE_FOR_YOU_WORDS } from '@apps/runway/constants';
+import { formatDateOrdinalUTC } from '@/utils/formatUtils';
+import { formatCents } from '@/utils/moneyUtils';
+import { AUTO_PAY_WORDS, DONE_FOR_YOU_WORDS } from '@apps/runway/constants';
 import { todayAsUtcDate } from '@apps/runway/engine/dates';
 import type { BillNotice, NoticeMark } from '@apps/runway/engine/bankNotices';
 import { countMarks } from '@apps/runway/engine/progress';
@@ -42,6 +44,11 @@ async function writeNoticeMark(uid: string, mark: NoticeMark) {
       cardId: getMarkCardId(state, mark.billId, mark.dueOn),
       marks: countMarks(state.runway.moves, mark.billId, mark.dueOn),
       auto: { isEstimate: false, purchaseId: null },
+      summary: AUTO_PAY_WORDS.emailSummary(
+        mark.billName,
+        formatDateOrdinalUTC(mark.dueOn),
+        formatCents(mark.amountCents),
+      ),
     }),
   );
 }

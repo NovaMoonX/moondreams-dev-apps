@@ -145,6 +145,32 @@ export interface NoticeMark {
   amountCents: Cents;
 }
 
+/** True when a failed or cancelled email about the same payment came after the one that says it was sent. */
+function isUndoneByLater(
+  sent: NoticeEvent,
+  events: readonly NoticeEvent[],
+  bills: readonly NoticeBill[],
+  now: number,
+): boolean {
+  const sentMatch = matchNotice(sent, bills);
+  return events.some((event) => {
+    if (
+      event.receivedAt <= sent.receivedAt ||
+      (event.notice.kind !== 'paymentFailed' &&
+        event.notice.kind !== 'paymentCancelled') ||
+      !isLive(event, now)
+    )
+      return false;
+    const match = matchNotice(event, bills);
+    return (
+      match !== null &&
+      sentMatch !== null &&
+      match.billId === sentMatch.billId &&
+      match.dueOn === sentMatch.dueOn
+    );
+  });
+}
+
 /** The payments a "payment sent" email settles on its own, at Track: unpaid, due on or after the bill's `since`, never one the person took back. A bill that varies takes the email's amount, any other the plan's. */
 export function findNoticeMarks(input: {
   events: readonly NoticeEvent[];
@@ -166,6 +192,7 @@ export function findNoticeMarks(input: {
       const key = `${bill.id}:${payment.dueOn}`;
       if (
         payment.isPaid ||
+        isUndoneByLater(event, input.events, input.bills, input.now) ||
         payment.dueOn < bill.since ||
         bill.undoneDueOn.includes(payment.dueOn) ||
         seen.has(key)
@@ -173,6 +200,8 @@ export function findNoticeMarks(input: {
         return [];
       seen.add(key);
       const isRanged = payment.lowCents !== payment.highCents;
+      // A varying bill's real amount is the person's to say when the email gives none.
+      if (isRanged && event.notice.amountCents === null) return [];
       return [
         {
           eventId: event.id,

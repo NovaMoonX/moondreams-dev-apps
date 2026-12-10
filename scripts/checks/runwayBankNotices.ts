@@ -191,6 +191,28 @@ assert.equal(
   'a ranged bill takes the email amount',
 );
 assert.equal(
+  marksFor([event('e', notice('paymentSent', { amountCents: null }))], [ranged])
+    .length,
+  0,
+  'a ranged bill with no amount in the email is left for the person',
+);
+assert.equal(
+  marksFor(
+    [sent, event('e2', notice('paymentFailed'), { receivedAt: now + 1 })],
+    [comcast],
+  ).length,
+  0,
+  'a later failed email stops the mark',
+);
+assert.equal(
+  marksFor(
+    [sent, event('e2', notice('paymentFailed'), { receivedAt: now - 1 })],
+    [comcast],
+  ).length,
+  1,
+  'an earlier failed email does not',
+);
+assert.equal(
   marksFor(
     [event('e', notice('paymentSent', { amountCents: 9900 }))],
     [comcast],

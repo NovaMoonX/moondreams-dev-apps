@@ -79,7 +79,8 @@ const READ_TOOL = {
 const DOLLARS = /\$\s?(\d{1,3}(?:,\d{3})*|\d+)\.(\d{2})/;
 
 // The real model often names a shop by its website, so the stand-in does too and the emulator walks the same lookup.
-const SENDER_SITE = /^From:[^\n]*@(?:[\w-]+\.)*?([\w-]+\.(?:com|net|org|co))\b/i;
+const SENDER_SITE =
+  /^From:[^\n]*@(?:[\w-]+\.)*?([\w-]+\.(?:com|net|org|co))\b/i;
 
 /** The emulator's stand-in for the model: the first dollar amount and, for anyone but a bank, a store order named by the sender's website ("Amazon.com"). */
 const readFixture = (input: string) => {
@@ -88,9 +89,10 @@ const readFixture = (input: string) => {
   const notice = readNoticeKind(subjectLine.replace(/^Subject:\s*/i, ''), '');
   if (notice !== null && match !== null) {
     const cents = Number(match[1].replace(/,/g, '')) * 100 + Number(match[2]);
-    const payee = /\bto ([A-Z][\w&'’ -]{1,40}?)(?=\s+(?:on|for|from|ending)\b|[.,]|$)/.exec(
-      subjectLine,
-    )?.[1];
+    const payee =
+      /\bto ([A-Z][\w&'’ -]{1,40}?)(?=\s+(?:on|for|from|ending)\b|[.,]|$)/.exec(
+        subjectLine,
+      )?.[1];
     const isBankAction = notice === 'refund' || notice === 'reversal';
     return {
       sender: 'bank',
@@ -274,7 +276,7 @@ export async function readAlertWithAi({
   const noticeKind =
     !isKnownPurchase &&
     answer.isPurchase !== true &&
-    (senderKind !== 'store' || readKind === 'subscriptionCancelled')
+    (senderKind === 'bank' || readKind === 'subscriptionCancelled')
       ? readKind
       : null;
   if (noticeKind !== null) {
@@ -289,7 +291,8 @@ export async function readAlertWithAi({
         payee: asText(answer.payee, 80),
         amountCents,
         date,
-        lastFour: lastFour !== null && /^\d{4}$/.test(lastFour) ? lastFour : null,
+        lastFour:
+          lastFour !== null && /^\d{4}$/.test(lastFour) ? lastFour : null,
         isCardPayment:
           answer.isCardPayment === true ||
           (noticeKind.startsWith('payment') &&

@@ -88,12 +88,12 @@ Your bank also emails about things that are not purchases. Runway reads which ki
 
 | What the email says | What Runway does |
 |---|---|
-| **Payment sent, posted or received** | At Track, marks that bill's payment paid on its own, with Done for you and an Undo ("Undo and mark it not paid"). A bill with a range takes the email's amount. It never marks a payment already paid, one you took back, or one due before you started tracking. At Link nothing happens: the bank's charge marks it. |
+| **Payment sent, posted or received** | At Track, marks that bill's payment paid on its own, with Done for you and an Undo ("Undo and mark it not paid"). A bill with a range takes the email's amount, and is left for you to mark when the email gives none. It never marks a payment already paid, one you took back, one due before you started tracking, or one a later failed or cancelled email names. At Link nothing happens: the bank's charge marks it. |
 | **Payment failed or returned**, **payment cancelled** | If the bill was already marked paid, Things to fix shows "Your bank says Rent's Dec 1st payment didn't go through". It opens the bill, which offers **Mark not paid** or **It went through after all**. If the payment wasn't marked paid, the bill's sheet just says so. If no bill matches, Things to fix names the payee and amount, and "Got it" clears it. |
 | **Payment scheduled**, **payment due** | A quiet line on the bill's sheet: "Your bank: $84.12 on Dec 15th". It never changes the plan's amount. With no matching bill, the email offers **Add it as a bill**, filled in with the name, amount and day. |
 | **Subscription cancelled** | When a live repeating bill matches, "Netflix says it's cancelled" appears with the bills to pay, offering **End the bill** or **Keep it**. |
 | **Refund or reversal of a charge** | Handled like a store's refund (above): tied to the one purchase from that store in the last 60 days that fits, worded as the bank's ("Your bank refunded $12.00 from Target to Groceries"), with an Undo. |
-| **Money you sent someone** (Zelle, Venmo, Cash App "You sent $40 to Sam") | A purchase, named for the person. |
+| **Money you sent someone** (Zelle, Venmo, Cash App "You sent $40 to Sam") | A purchase, named for the person. A bank's own "You sent $500 to your savings" or "You paid Capital One" is a move or a payment, never a purchase. |
 | **Declined charge, deposit, transfer, balance, statement, security** | Labelled only. The email says why nothing was counted. A declined charge never happened, and a deposit or transfer reaches you through your bank link or an income day. |
 
 While amounts are hidden, these warnings fold into "Something needs a look", like every other warning.

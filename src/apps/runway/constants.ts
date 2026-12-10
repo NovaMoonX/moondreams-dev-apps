@@ -2837,6 +2837,8 @@ export const AUTO_PAY_WORDS = {
   cardBillsFewer: 'Show fewer',
   autoSummary: (name: string, due: string, amount: string) =>
     `${name} was paid by autopay: ${amount} due\u00a0${due}.`,
+  emailSummary: (name: string, due: string, amount: string) =>
+    `${name} was marked paid from your bank’s email: ${amount} due\u00a0${due}.`,
   correctedSummary: (name: string, due: string, amount: string) =>
     `Changed ${name}'s ${due} payment to ${amount}.`,
   matchedSummary: (name: string, due: string, amount: string) =>

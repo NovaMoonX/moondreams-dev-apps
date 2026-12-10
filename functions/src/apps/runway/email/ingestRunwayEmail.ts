@@ -42,6 +42,7 @@ import {
   isMerchantHost,
   isStoreLike,
   parseAlertEmail,
+  PURCHASE_SIGNAL,
   readableBody,
   readNoticeFacts,
   readNoticeKind,
@@ -293,7 +294,14 @@ async function handleMail(
         },
       };
     };
-    if (isBankNoticeKind(patternNotice) && PATTERN_DECIDED.has(patternNotice)) {
+    // An email the patterns couldn't place that still reads like a purchase ("$30.00 at Deposit Photos") goes to the AI.
+    const isPatternSure =
+      firstPattern !== null || !PURCHASE_SIGNAL.test(mail.subject);
+    if (
+      isPatternSure &&
+      isBankNoticeKind(patternNotice) &&
+      PATTERN_DECIDED.has(patternNotice)
+    ) {
       return byNoticePattern(patternNotice);
     }
     const aiAnswer =

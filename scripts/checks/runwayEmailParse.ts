@@ -461,7 +461,11 @@ const zelleReceived = parseAlertEmail({
   text: 'Jane Smith sent you $40.00 with Zelle.',
   receivedAt: RECEIVED,
 });
-assert.notEqual(zelleReceived?.isPurchase, true, 'money received is not a purchase');
+assert.notEqual(
+  zelleReceived?.isPurchase,
+  true,
+  'money received is not a purchase',
+);
 const failedSend = {
   from: 'no.reply.alerts@chase.com',
   subject: 'Your Zelle payment could not be sent',
@@ -469,12 +473,58 @@ const failedSend = {
   receivedAt: RECEIVED,
 };
 assert.notEqual(parseAlertEmail(failedSend)?.isPurchase, true);
-assert.equal(readNoticeKind(failedSend.subject, failedSend.text), 'paymentFailed');
+assert.equal(
+  readNoticeKind(failedSend.subject, failedSend.text),
+  'paymentFailed',
+);
+const notSpending = (subject: string, text: string, name: string) =>
+  assert.notEqual(
+    parseAlertEmail({
+      from: 'alerts@bank.com',
+      subject,
+      text,
+      receivedAt: RECEIVED,
+    })?.isPurchase,
+    true,
+    name,
+  );
+notSpending(
+  'Transfer complete',
+  'You sent $500.00 to your savings account ending 4321.',
+  'a move to your own savings is not spending',
+);
+notSpending(
+  'Payment sent',
+  'You paid Capital One $120.00 from account ending 1234.',
+  'a card payment is not spending',
+);
+notSpending(
+  'Payment sent',
+  'You sent $75.00 to Verizon Wireless for your bill.',
+  'a bill payment is not spending',
+);
+notSpending(
+  'Your Zelle payment was cancelled',
+  'You sent $20.00 to Sam Lee with Zelle. It was cancelled.',
+  'a cancelled send is not spending',
+);
+assert.equal(
+  readNoticeKind(
+    'Your refund was deposited',
+    '$25.00 refund from Target was deposited to your account.',
+  ),
+  'refund',
+  'a refund paid as a deposit is still a refund',
+);
 
 assert.equal(companyFromAddress('auto-confirm@amazon.com'), 'Amazon');
 assert.equal(companyFromAddress('someone@gmail.com'), null);
 assert.equal(companyFromAddress('orders@shop.xyz'), null);
-assert.equal(toShopName('Amazon.com'), 'Amazon', 'a shop named by its website is named by its name');
+assert.equal(
+  toShopName('Amazon.com'),
+  'Amazon',
+  'a shop named by its website is named by its name',
+);
 assert.equal(toShopName('amazon.com'), 'Amazon');
 assert.equal(toShopName('AMAZON.COM'), 'AMAZON');
 assert.equal(toShopName('www.Target.com'), 'Target');

@@ -60,7 +60,7 @@ const AMOUNT_PATTERNS = [
   ),
 ];
 
-const PURCHASE_SIGNAL =
+export const PURCHASE_SIGNAL =
   /\b(transaction|purchase|purchased|charge|charged|spent|spend|approved|authorization|authorized|debit card|card was used|card used)\b/i;
 const HARD_NOT_PURCHASE_SIGNAL =
   /\b(declined|refund(?:ed)?|credit(?:ed)? (?:posted|to your)|(?:received|posted) your payment|payment (?:received|posted|was received|has been received)|thank you for your payment|revers(?:ed|al)|voided)\b/i;
@@ -395,6 +395,10 @@ const SENT_TO_PERSON = [
   new RegExp(`\\byou paid\\s+${MERCHANT}\\s+${AMOUNT}`, 'i'),
 ];
 
+const PERSON_TO_PERSON = /\b(?:zelle|venmo|cash ?app)\b/i;
+const OWN_ACCOUNT_NAME =
+  /^(?:your|my|the)\b|\baccount\b|\bsavings\b|\bchecking\b|american express|amex|capital ?one|discover|citi|apple card/i;
+
 /** Money the person sent to another person (Zelle, Venmo, Cash App) is a purchase named by the person it went to. */
 function readSentToPerson(
   text: string,
@@ -409,7 +413,10 @@ function readSentToPerson(
       : null;
   const cents = found === null ? null : toCents(found.amount);
   const merchant = found === null ? null : cleanMerchant(found.name);
-  return cents !== null && merchant !== null && merchant.length >= 2
+  return cents !== null &&
+    merchant !== null &&
+    merchant.length >= 2 &&
+    !OWN_ACCOUNT_NAME.test(merchant)
     ? { amountCents: cents, merchant }
     : null;
 }
@@ -430,9 +437,14 @@ export function parseAlertEmail({
   const all = `${subject} | ${body}`;
   if (!/\d/.test(all)) return NOT_A_PURCHASE;
   if (!/\$\s?\d/.test(all)) return null;
-  const sent = /\b(?:declined|failed|could(?:n['’]t| not))\b/i.test(all)
-    ? null
-    : readSentToPerson(all);
+  // Only a person-to-person service's "you sent": a bank's own "you sent $500 to your savings" or "you paid Capital One" is a move or a payment.
+  const sent =
+    !PERSON_TO_PERSON.test(`${from} ${all}`) ||
+    /\b(?:declined|failed|could(?:n['’]t| not)|unable|cancell?ed|returned|expired)\b/i.test(
+      all,
+    )
+      ? null
+      : readSentToPerson(all);
   if (sent !== null) {
     return {
       isPurchase: true,
@@ -490,10 +502,6 @@ const NOTICE_PATTERNS: [PatternNotice, RegExp][] = [
     /\b(?:payment|autopay)\b[^|]{0,40}\b(?:scheduled|set up|will be (?:made|sent|processed|debited|withdrawn))\b|\b(?:scheduled|upcoming) payment\b/i,
   ],
   [
-    'deposit',
-    /\bdeposit(?:ed)?\b|\b(?:zelle|venmo|cash app)\b[^|]{0,40}\b(?:received|sent you|paid you)\b|\b(?:sent|paid) you \$|\byou(?:['’]ve| have)? received (?:money|a payment|\$)/i,
-  ],
-  [
     'paymentSent',
     /\b(?:received|posted) your (?:[a-z]+ )?payment\b|\bpayment (?:received|posted|was received|was posted|has been received|has been posted|was made|was sent|has been (?:made|sent|processed)|successful|confirmation)\b|\bthank you for your payment\b|\byour payment (?:went through|is complete|was successful)\b/i,
   ],
@@ -504,6 +512,10 @@ const NOTICE_PATTERNS: [PatternNotice, RegExp][] = [
   [
     'refund',
     /\brefund(?:ed)?\b|\bcredit(?:ed)? (?:posted|to your)\b|\bstatement credit\b/i,
+  ],
+  [
+    'deposit',
+    /\bdeposit(?:ed)?\b|\b(?:zelle|venmo|cash app)\b[^|]{0,40}\b(?:received|sent you|paid you)\b|\b(?:sent|paid) you \$|\byou(?:['’]ve| have)? received (?:money|a payment|\$)/i,
   ],
   [
     'statement',
