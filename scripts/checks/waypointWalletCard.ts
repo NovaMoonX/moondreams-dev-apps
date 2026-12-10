@@ -1823,7 +1823,7 @@ assert.deepEqual(readStoredCard('c', recordData)?.google, null);
 
 // The refresher with Google: a Google-only card patches once, messages only when one is new, and never pushes.
 Object.assign(world, { input: baseInput(), isVoided: false, now: T0 });
-const googleRecord = async () => ({
+const googleRecord = async (): Promise<StoredCard> => ({
   ...(await makeRecord()),
   serial: null,
   google: {
