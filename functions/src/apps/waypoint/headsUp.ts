@@ -54,7 +54,6 @@ export interface HeadsUpStop {
 
 /** What "won't be back at the stay" reads: the stay the viewer sleeps at tonight and their day's stops. */
 export interface HeadsUpRoute {
-  stayName: string;
   /** When tonight's stay opens, when that is on this day. */
   checkInAt: number | null;
   stops: HeadsUpStop[];
@@ -394,7 +393,7 @@ export function buildHeadsUp(input: {
           key: `notback:${notBack.event.id}`,
           kind: 'NOT_BACK_AT_STAY',
           isUrgent: true,
-          title: `You won't be back at ${route.stayName} before ${notBack.event.title}`,
+          title: `You won't be back before ${notBack.event.title}`,
           detail: `Bring ${joinWords([
             ...notBack.needs.lines.map((line) => {
               const attire = wornFor(line);

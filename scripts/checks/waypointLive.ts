@@ -466,7 +466,6 @@ const stopOf = (event: HeadsUpEvent, extra: Partial<HeadsUpStop> = {}): HeadsUpS
   ...extra,
 });
 const routeFor = (events: HeadsUpEvent[], extra: Record<string, Partial<HeadsUpStop>> = {}, checkInAt: number | null = null): HeadsUpRoute => ({
-  stayName: 'Arcadia house',
   checkInAt,
   stops: events.map((event) => stopOf(event, extra[event.id])),
 });
@@ -477,11 +476,11 @@ const wontBe = (now: number, events: HeadsUpEvent[], route: HeadsUpRoute | null,
 const notBackOf = (lines: ReturnType<typeof linesAt>) => lines.find((line) => line.kind === 'NOT_BACK_AT_STAY');
 
 const stayless = notBackOf(wontBe(at(2, 7), [atv, smartMuseum], routeFor([atv, smartMuseum])));
-assert.equal(stayless?.title, "You won't be back at Arcadia house before Heard Museum", 'no stop at the stay and a short gap');
+assert.equal(stayless?.title, "You won't be back before Heard Museum", 'no stop at the stay and a short gap');
 assert.equal(stayless?.detail, 'Bring smart casual clothes for it, 1:00 PM', 'it names what the event needs');
 assert.equal(stayless?.isUrgent, true, 'and is urgent');
 assert.equal(stayless?.eventId, 'museum', 'opening the event');
-assert.equal(stayless?.text, "You won't be back at Arcadia house before Heard Museum: bring smart casual clothes for it, 1:00 PM");
+assert.equal(stayless?.text, "You won't be back before Heard Museum: bring smart casual clothes for it, 1:00 PM");
 assert.deepEqual(
   wontBe(at(2, 7), [atv, smartMuseum], routeFor([atv, smartMuseum])).map((line) => line.kind),
   ['NOT_BACK_AT_STAY'],
@@ -556,7 +555,7 @@ const routeDay = [legStop('a', '09:00', 47.6, -122.33), legStop('h', '12:00', 47
 const routeLegs = legsOf(routeDay, [legStay]);
 const routeAnswers = Object.fromEntries(routeLegs.flatMap((leg) => getLegLookups(leg)).map((lookup) => [lookup.key, { minutes: 20, meters: 1 }]));
 const built = buildHeadsUpRoute({ trip: legTrip, stays: [legStay], events: routeDay, legs: routeLegs, answers: routeAnswers, dayIndex: 1, eventIds: ['a', 'h', 'c'] });
-assert.equal(built?.stayName, 'The Inn', 'the stay slept at that night');
+assert.notEqual(built, null, 'a route for the stay slept at that night');
 assert.deepEqual(built?.stops.map((stop) => [stop.eventId, stop.isFromStay, stop.passesStay]), [['a', true, false], ['h', false, true], ['c', false, true]], 'the first stop starts at the stay; one at its place and one by way of it pass it');
 assert.equal(built?.stops[0].legMinutes, 20, 'with the minutes the legs already hold');
 assert.equal(buildHeadsUpRoute({ trip: legTrip, stays: [], events: routeDay, legs: [], answers: {}, dayIndex: 1, eventIds: ['a'] }), null, 'no stay, no route');
@@ -569,15 +568,16 @@ assert.equal(formatEventLeaveBy(legTrip, dinnerStop, 25), '6:20 PM', 'from the a
 assert.equal(formatEventLeaveBy(legTrip, { ...dinnerStop, arriveByTime: null }, 25), '6:35 PM', 'from the start when there is none');
 assert.equal(formatEventLeaveBy(legTrip, { ...dinnerStop, startTime: null, arriveByTime: null }, 25), null, 'nothing without a clock time');
 assert.equal(formatEventLeaveBy(legTrip, { ...dinnerStop, timezone: 'America/Denver', arriveByTime: null }, 25), '6:35 PM MDT', 'in the event’s own zone');
-assert.equal(formatEventLeaveBy(legTrip, { ...dinnerStop, startTime: '00:10', arriveByTime: null }, 25), '11:45 PM', 'wrapping past midnight');
+assert.equal(formatEventLeaveBy(legTrip, { ...dinnerStop, startTime: '00:10', arriveByTime: null }, 25), '11:45 PM the night before', 'wrapping past midnight says so');
 
 const heard = fit('heard', 'Heard Museum', [12, 40], [14, 0]);
 const driveTo = { fromId: 'atv', minutes: 25, phrase: formatLegPhrase('DRIVE', 25) };
 const travelTexts = (stop: FitStop, others: FitStop[], travel: Parameters<typeof checkTimeFit>[0]['travel']) => checkTimeFit({ stop, others, now: null, travel }).map((line) => line.text);
-assert.deepEqual(travelTexts(heard, [tour], driveTo), ['Only 10 min to get there; it’s a 25 min drive'], 'a 10 min gap and a 25 min drive');
+assert.deepEqual(travelTexts(heard, [tour], driveTo), ['Only 10 min after ATV tour for a 25 min drive'], 'a 10 min gap and a 25 min drive');
 assert.deepEqual(travelTexts(fit('heard', 'Heard Museum', [13, 5], [14, 0]), [tour], driveTo), [], 'a 35 min gap is enough');
 assert.deepEqual(travelTexts(fit('heard', 'Heard Museum', [13, 5], [14, 0]), [tour], { ...driveTo, minutes: 35 }), [], 'exactly the drive is enough');
 assert.deepEqual(travelTexts(heard, [tour], null), [], 'no minutes known, no warning');
+assert.deepEqual(travelTexts(fit('heard', 'Heard Museum', [12, 30], [14, 0]), [tour], driveTo), ['No time after ATV tour for a 25 min drive'], 'back to back');
 assert.deepEqual(travelTexts(heard, [tour], { ...driveTo, fromId: 'other' }), [], 'only for the stop the leg starts at');
 assert.deepEqual(travelTexts(heard, [fit('atv', 'ATV tour', [8, 0], [12, 30], ['sam'])], driveTo), [], 'someone else’s plan is not the stop before');
 assert.deepEqual(travelTexts(fit('heard', 'Heard Museum', [12, 0], [14, 0]), [tour], driveTo), ['Overlaps ATV tour (8:00 to 12:30)'], 'an overlap says that and not a gap');

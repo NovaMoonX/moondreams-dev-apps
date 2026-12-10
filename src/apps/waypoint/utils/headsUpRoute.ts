@@ -51,7 +51,6 @@ export function buildHeadsUpRoute({
   const tonight = getNightStay(stays, dayIndex + 1, trip);
   if (tonight === null) return null;
   return {
-    stayName: tonight.name,
     checkInAt: getStayTime(trip, tonight).checkInMs,
     stops: eventIds.flatMap((id) => {
       const event = events.find((other) => other.id === id);

@@ -23,18 +23,19 @@ export function useEventLeg(
 ): { leg: DayLeg | null; minutes: number | null } {
   const events = useAppSelector(selectTimelineEvents);
   const stays = useAppSelector(selectStays);
-  const leg = useMemo(
+  const dayLegs = useMemo(
     () =>
       eventId === null || dayIndex === null
-        ? null
-        : (getDayLegs({ trip, events, stays, dayIndex }).find(
-            (candidate) => candidate.toEvent.id === eventId,
-          ) ?? null),
+        ? []
+        : getDayLegs({ trip, events, stays, dayIndex }),
     [trip, events, stays, eventId, dayIndex],
   );
+  const leg =
+    dayLegs.find((candidate) => candidate.toEvent.id === eventId) ?? null;
+  // The whole day is asked so every row of one day shares one lookup.
   const lookups = useMemo(
-    () => (leg === null ? [] : getLegLookups(leg)),
-    [leg],
+    () => dayLegs.flatMap((dayLeg) => getLegLookups(dayLeg)),
+    [dayLegs],
   );
   const { answers } = useLegRoutes({
     tripId: trip.id,

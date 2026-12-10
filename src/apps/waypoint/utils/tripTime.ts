@@ -538,10 +538,11 @@ export function formatEventLeaveBy(trip: TripSpace, event: ArriveBySource, minut
     return null;
   }
   const [hours, rest] = arrival.split(':').map(Number);
-  const total = (((hours * 60 + rest - Math.round(minutes)) % 1440) + 1440) % 1440;
+  const raw = hours * 60 + rest - Math.round(minutes);
+  const total = ((raw % 1440) + 1440) % 1440;
   const clock = `${String(Math.floor(total / 60)).padStart(2, '0')}:${String(total % 60).padStart(2, '0')}`;
   const zone = timezone && timezone !== trip.timezone ? ` ${formatTimezoneAbbreviation(timezone, startMs ?? undefined)}` : '';
-  return `${formatClockTime(clock)}${zone}`;
+  return `${formatClockTime(clock)}${zone}${raw < 0 ? ' the night before' : ''}`;
 }
 
 /** For "now" comparisons only, like `toTripMoment`. */

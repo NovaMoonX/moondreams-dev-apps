@@ -86,7 +86,7 @@ export function checkTimeFit({
   const gapMs = before === undefined ? null : stop.startMs - getCountedEndMs(before);
   const travelLines: FitLine[] =
     travel !== null && before?.id === travel.fromId && gapMs !== null && gapMs >= 0 && gapMs < travel.minutes * MINUTE_MS
-      ? [{ kind: 'TRAVEL', text: `Only ${formatGap(gapMs)} to get there; it’s ${travel.phrase}` }]
+      ? [{ kind: 'TRAVEL', text: `${gapMs < MINUTE_MS ? 'No time' : `Only ${formatGap(gapMs)}`} after ${before.title} for ${travel.phrase}` }]
       : [];
   const extraLines: FitLine[] = [
     ...travelLines,
