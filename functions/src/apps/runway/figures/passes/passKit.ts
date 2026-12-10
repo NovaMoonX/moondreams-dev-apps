@@ -1,14 +1,21 @@
 import { createHash, randomUUID } from 'node:crypto';
 
-import type { Firestore, Transaction } from 'firebase-admin/firestore';
+import type {
+  DocumentSnapshot,
+  Firestore,
+  Transaction,
+} from 'firebase-admin/firestore';
 import { logger } from 'firebase-functions';
 
 import { getDirtyFrom } from '../../engine/closings.js';
+import { dayInZone } from '../../engine/dates.js';
 import type { FiguresInput, Figures } from '../../engine/figures.js';
 import type { ItemLook } from '../../engine/itemLooks.js';
 import { makeIsLinkHistory } from '../../engine/linkHistory.js';
+import { getLinkHistoryRanges } from '../../engine/mergeMatch.js';
 import {
   openMatchKeys,
+  openPurchase,
   openRule,
   type ReadSealed,
 } from '../../engine/openDocs.js';
@@ -27,8 +34,13 @@ import type {
   MemoryDoc,
   MemorySealed,
   OpenMemory,
+  OpenPurchase,
+  OpenReleasedCharge,
   PlanItemDoc,
+  PurchaseDoc,
   ReceiptImageDoc,
+  ReleasedChargeDoc,
+  ReleasedChargeSealed,
   RuleDoc,
   RuleSealed,
 } from '../../runwayTypes.js';
@@ -51,8 +63,17 @@ export interface PassEmailEvent extends EmailEventSealed {
 export interface PassLists {
   sort: () => Promise<SortLists>;
   isLinkHistory: () => Promise<ReturnType<typeof makeIsLinkHistory>>;
+  /** Purchases dated around the days banks were linked, before the recent window: the history the phone reads at the Link level. */
+  linkHistory: () => Promise<readonly OpenPurchase[]>;
   memories: () => Promise<readonly OpenMemory[]>;
   emailEvents: () => Promise<readonly PassEmailEvent[]>;
+  /** Purchases dated from `from` up to, not including, `to`: read on the call, so a caller asks once. */
+  purchasesBetween: (
+    from: DateOnly,
+    to: DateOnly,
+  ) => Promise<readonly OpenPurchase[]>;
+  /** The notes of dropped pending charges; read only when the plan is at Link. */
+  releasedCharges: () => Promise<readonly OpenReleasedCharge[]>;
   skipped: () => number;
 }
 
@@ -97,6 +118,7 @@ export function makeLists(
   read: ReadSealed,
   input: FiguresInput,
   itemDocs: readonly Partial<PlanItemDoc>[],
+  from: DateOnly,
 ): PassLists {
   const under = (name: string) =>
     firestore.collection(`${planPath(uid)}/${name}`);
@@ -138,6 +160,34 @@ export function makeLists(
     }),
     isLinkHistory: once(async () =>
       makeIsLinkHistory(await links(), input.accounts, input.cards, input.zone),
+    ),
+    linkHistory: once(async () =>
+      (
+        await Promise.all(
+          getLinkHistoryRanges(
+            (await links()).map((link) =>
+              dayInZone(link.createdAt, input.zone),
+            ),
+            from,
+          ).map(async ([start, end]) =>
+            Promise.all(
+              (
+                await under('purchases')
+                  .where('date', '>=', start)
+                  .where('date', '<', end)
+                  .get()
+              ).docs.map((entry) =>
+                orSkip(() =>
+                  openPurchase(
+                    { ...(entry.data() as PurchaseDoc), id: entry.id },
+                    read,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        )
+      ).flat(2),
     ),
     memories: once(async () =>
       (
@@ -194,15 +244,74 @@ export function makeLists(
         )
       ).flat(),
     ),
+    purchasesBetween: async (from, to) =>
+      (
+        await Promise.all(
+          (
+            await under('purchases')
+              .where('date', '>=', from)
+              .where('date', '<', to)
+              .get()
+          ).docs.map((entry) =>
+            orSkip(() =>
+              openPurchase(
+                { ...(entry.data() as PurchaseDoc), id: entry.id },
+                read,
+              ),
+            ),
+          ),
+        )
+      ).flat(),
+    releasedCharges: once(async () =>
+      (
+        await Promise.all(
+          (await under('releasedCharges').get()).docs.map((entry) =>
+            orSkip(async (): Promise<OpenReleasedCharge> => {
+              const data = entry.data() as ReleasedChargeDoc;
+              const payload = await read<Partial<ReleasedChargeSealed>>(
+                data.sealed,
+              );
+              return {
+                id: entry.id,
+                date: data.date,
+                title: payload.title ?? null,
+                amountCents: payload.amountCents ?? 0,
+                lines: payload.lines ?? [],
+              };
+            }),
+          ),
+        )
+      ).flat(),
+    ),
     skipped: () => skips.count,
   };
 }
 
-/** A match touching a month already closed is left for the phone, which rebuilds that closing. A write checks again inside its transaction with the plan's `dirtyFrom` as it reads it there. */
-export const isInClosedMonth = (
-  ctx: Pick<PassContext, 'dirtyFrom' | 'today'>,
-  dates: readonly DateOnly[],
-) => getDirtyFrom(ctx.dirtyFrom, dates, ctx.today).isTouched;
+/**
+ * Marks the closing of every closed month among `dates` (the record's days before and after the write) stale, as the
+ * phone's ledger writes do, so the next run rebuilds it. `plan` is the plan read earlier in the same transaction; it
+ * writes, so it is called after the transaction's last read, once per transaction with every date it touches.
+ */
+export function markLedgerWrite(
+  transaction: Transaction,
+  ctx: Pick<PassContext, 'firestore' | 'uid' | 'today'>,
+  plan: DocumentSnapshot,
+  dates: readonly (DateOnly | null)[],
+): void {
+  const { dirtyFrom, isTouched } = getDirtyFrom(
+    (plan.get('dirtyFrom') as string | null | undefined) ?? null,
+    dates.filter((date): date is DateOnly => date !== null),
+    ctx.today,
+  );
+  if (!isTouched) return;
+  transaction.update(planDoc(ctx, ''), {
+    dirtyFrom,
+    updatedAt: Math.max(
+      Date.now(),
+      ((plan.get('updatedAt') as number | undefined) ?? 0) + 1,
+    ),
+  });
+}
 
 export const sealFor = (ctx: Pick<PassContext, 'key'>, value: object) =>
   sealWithKey(ctx.key, { ...value }, SEALED_SCHEMA_VERSION);
@@ -234,6 +343,24 @@ export function writeChange(
     effectiveFrom: null,
     itemIds,
     sealed: sealFor(ctx, { summary, note: null } satisfies ChangeSealed),
+  };
+  transaction.set(planDoc(ctx, `changes/${change.id}`), change);
+}
+
+/** A payment's change-log entry in the shape the phone writes: its sealed `move` carries what the payment's Undo needs. */
+export function writePaymentChange(
+  transaction: Transaction,
+  ctx: PassContext,
+  sealed: ChangeSealed,
+  billId: string,
+) {
+  const change: ChangeDoc = {
+    id: randomUUID(),
+    kind: 'paymentChange',
+    createdAt: Date.now(),
+    effectiveFrom: null,
+    itemIds: [billId],
+    sealed: sealFor(ctx, sealed),
   };
   transaction.set(planDoc(ctx, `changes/${change.id}`), change);
 }
@@ -283,6 +410,19 @@ export function moveReceiptImages(
     transaction.delete(
       planDoc(ctx, `purchases/${fromId}/receiptImages/${image.id}`),
     );
+  });
+}
+
+/** A record a pass can never write is logged as a skip, which sets no retry wake: a retry can't fix it. */
+export function logPassSkip(
+  pass: string,
+  ctx: Pick<PassContext, 'uid'>,
+  code: string,
+) {
+  logger.warn('runway.pass.skipped', {
+    pass,
+    user: createHash('sha256').update(ctx.uid).digest('hex').slice(0, 12),
+    code,
   });
 }
 

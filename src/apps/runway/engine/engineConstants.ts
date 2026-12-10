@@ -394,7 +394,47 @@ export const DONE_FOR_YOU_ENGINE_WORDS = {
     `${purchase} went to ${envelope}`,
   matchedOne: (name: string) => `${name} matched the one you added`,
   matchedOneSub: 'Counted once, at the bank’s amount.',
+  ended: (name: string) => `Ended ${name} after its last day`,
+  endedWhy: 'Its last day has passed.',
+  autoMarked: (name: string) => `Marked ${name} paid`,
+  chargeMatched: 'It no longer counts as spending.',
 } as const;
+
+export const PAID_HISTORY_ENGINE_WORDS = {
+  summary: (name: string, due: string, amount: string) =>
+    `Marked ${name} paid: ${amount} due\u00a0${due}.`,
+  undoText: (name: string, due: string) =>
+    `Took back the ${due} payment of ${name}`,
+} as const;
+
+export const AUTO_PAY_ENGINE_WORDS = {
+  formToggle: "It's on autopay",
+  autoSummary: (name: string, due: string, amount: string) =>
+    `${name} was paid by autopay: ${amount} due\u00a0${due}.`,
+  matchedSummary: (name: string, due: string, amount: string) =>
+    `Matched a charge of ${amount} to ${name}'s ${due} payment.`,
+  matchedOne: (name: string) => `Matched the ${name} charge to its bill`,
+  changedElsewhere:
+    'This charge or payment changed on another device. Nothing was changed.',
+} as const;
+
+export const HISTORY_ENGINE_WORDS = {
+  one: 'A purchase from before you linked is history now',
+  many: (count: number) =>
+    `${count} purchases from before you linked are history now`,
+  sub: 'They are not counted in Free to Spend or your envelopes.',
+} as const;
+export const RELEASED_WORDS = {
+  one: (title: string | null, isRefund: boolean) =>
+    `The bank dropped a pending ${isRefund ? 'refund' : 'charge'}${title ? ` from ${title}` : ''}`,
+  oneSub: (where: string, isRefund: boolean) =>
+    isRefund
+      ? `It no longer adds to ${where}.`
+      : `It no longer counts, so its money is back in ${where}.`,
+  many: (count: number, hasRefund: boolean) =>
+    `The bank dropped ${count} pending ${hasRefund ? 'items' : 'charges'}`,
+  manySub: 'They no longer count. History says where each one was.',
+};
 
 export const STORE_ORDER_ENGINE_WORDS = {
   refundApplied: (store: string, amount: string, place: string) =>

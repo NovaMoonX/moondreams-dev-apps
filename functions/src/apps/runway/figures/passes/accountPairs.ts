@@ -43,8 +43,8 @@ import type {
 import { readPairExit, readTickExit } from './pairExit.js';
 import {
   createDone,
-  isInClosedMonth,
   isPastDeadline,
+  markLedgerWrite,
   logPassFailure,
   openFor,
   planDoc,
@@ -204,17 +204,6 @@ async function pairOne(
     ) {
       return null;
     }
-    if (
-      isInClosedMonth(
-        {
-          dirtyFrom: (planSnap.get('dirtyFrom') as string | null) ?? null,
-          today: ctx.today,
-        },
-        [out.date, into.date],
-      )
-    ) {
-      return null;
-    }
     const findFree = async (count: number): Promise<string | null> => {
       if (count > MAX_PAIR_MOVE_PROBES || cardId === null) return null;
       const candidate = getCardPaymentMoveId(cardId, into.date, count);
@@ -260,6 +249,7 @@ async function pairOne(
       tickedDayKey: tickDayKey,
     } satisfies PurchaseSealed);
 
+    markLedgerWrite(transaction, ctx, planSnap, [out.date, into.date]);
     leaveOut();
     leaveInto();
     if (oldTick !== null && oldTick.dayKey !== tickDayKey) oldTick.write();
@@ -357,8 +347,7 @@ export async function runAccountPairs(
       out.date < since ||
       into.date < since ||
       ctx.touched.has(out.id) ||
-      ctx.touched.has(into.id) ||
-      isInClosedMonth(ctx, [out.date, into.date])
+      ctx.touched.has(into.id)
       ? []
       : [{ out, into, kind }];
   });
