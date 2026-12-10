@@ -2709,6 +2709,7 @@ await Promise.all([
       planned({
         eventType: 'DINING',
         title: 'Dinner after',
+        attire: 'Smart casual',
         dayIndex: 3,
         endDayIndex: 3,
         startTime: '19:00',
@@ -3291,7 +3292,7 @@ assert.equal(
 );
 assert.equal(
   planBy('trips/nyc/events/dinner-after')?.detail,
-  'Links: Reservation (opentable.com), Menu (dinner.test)',
+  'Wear: Smart casual · Links: Reservation (opentable.com), Menu (dinner.test)',
   'links come as a name and a site, never the address',
 );
 const clocksBack = planBy('trips/nyc/events/clocks-back');

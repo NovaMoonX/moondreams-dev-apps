@@ -438,6 +438,15 @@ const readEventLinksDetail = (doc: FirebaseFirestore.QueryDocumentSnapshot) => {
   return all.length === 0 ? null : `Links: ${all.map(({ label, host }) => `${label} (${host})`).join(', ')}`;
 };
 
+const ATTIRE_EVENT_TYPES = ['DINING', 'ACTIVITY'];
+
+/** What to wear, for the two kinds of plan that can say it; written text that holds a link is left out. */
+const readAttire = (doc: FirebaseFirestore.QueryDocumentSnapshot) => {
+  if (!ATTIRE_EVENT_TYPES.includes(readText(doc.get('eventType')) ?? '')) return null;
+  const attire = readSharedText(doc.get('attire'), NAME_CHARS);
+  return attire === null ? null : `Wear: ${attire}`;
+};
+
 const readEventDetail = (doc: FirebaseFirestore.QueryDocumentSnapshot, stopTitles: string[]) => {
   const address = readText(doc.get('address'));
   return joinDetail([
@@ -445,6 +454,7 @@ const readEventDetail = (doc: FirebaseFirestore.QueryDocumentSnapshot, stopTitle
     readTransitDetail(doc),
     readArriveBy(doc),
     readOpenHours(doc),
+    readAttire(doc),
     address,
     readEventLinksDetail(doc),
   ]);
@@ -492,6 +502,7 @@ async function readEvents(trip: Trip, uid: string) {
         'address',
         'arriveByTime',
         'arriveByNote',
+        'attire',
         'venueOpenTime',
         'venueCloseTime',
         'title',
