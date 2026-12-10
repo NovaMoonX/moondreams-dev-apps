@@ -46,7 +46,7 @@ export function getWalletCardLines(args: {
     links: readonly { id: string; status: string }[];
   };
   today: DateOnly;
-  /** The due day each card Needs you names, so a past-due card reads the day it was due, as the front does. */
+  /** The due day Needs you names for each card it lists, so both sides name one day (a missed one included). */
   dueOnByCard: Readonly<Record<string, DateOnly>>;
 }): WalletCardLine[] {
   const live = args.cards.filter((card) => card.archivedAt === null);

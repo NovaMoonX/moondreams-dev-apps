@@ -443,6 +443,24 @@ assert.deepEqual(
     ({ id }) => id === 'otherEnvelopes',
   )?.body;
   assert.match(others ?? '', /and 3 more$/);
+  const cardsBody = (isPastDue: boolean) =>
+    card({
+      cards: [
+        {
+          id: 'c',
+          name: 'Sapphire',
+          owedCents: 4000,
+          dueOn: isPastDue ? Date.UTC(2026, 11, 7) : Date.UTC(2027, 0, 7),
+          isPastDue,
+        },
+      ],
+    }).sections.find(({ id }) => id === 'cards')?.body;
+  assert.match(
+    cardsBody(true) ?? '',
+    /was due Dec 7th$/,
+    'a missed day reads as missed',
+  );
+  assert.match(cardsBody(false) ?? '', /· due Jan 7th, 2027$/);
 }
 
 console.log('runway card due: ok');
