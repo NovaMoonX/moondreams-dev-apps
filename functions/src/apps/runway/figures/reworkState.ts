@@ -15,8 +15,8 @@ export interface ReworkState {
   uid: string;
   dueAt: number;
   seq: number;
-  /** The `seq` the last finished run started from; a larger `seq` is a change no run has read yet. Missing on a state written before it. */
-  lastRunSeq?: number;
+  /** The `seq` the last finished run started from; a larger `seq` is a change no run has read yet. Null until a run finishes (and absent on a state stored before the field). */
+  lastRunSeq: number | null;
   lastRunAt: number;
   leaseUntil: number;
   failures: number;
@@ -43,6 +43,7 @@ export const newReworkState = (uid: string): ReworkState => ({
   uid,
   dueAt: Number.MAX_SAFE_INTEGER,
   seq: 0,
+  lastRunSeq: null,
   lastRunAt: 0,
   leaseUntil: 0,
   failures: 0,

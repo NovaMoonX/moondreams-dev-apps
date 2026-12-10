@@ -168,45 +168,81 @@ assert.equal(
 );
 assert.equal(
   isReworkSettled(
-    { dueAt: Number.MAX_SAFE_INTEGER, leaseUntil: 0, failures: 0 },
-    1_000_000,
-  ),
-  true,
-);
-assert.equal(
-  isReworkSettled({ dueAt: 999_999, leaseUntil: 0, failures: 0 }, 1_000_000),
-  false,
-);
-assert.equal(
-  isReworkSettled(
-    { dueAt: 1_000_000 + REWORK_SOON_MS, leaseUntil: 0, failures: 0 },
-    1_000_000,
-  ),
-  false,
-);
-assert.equal(
-  isReworkSettled(
-    { dueAt: 1_000_001 + REWORK_SOON_MS, leaseUntil: 0, failures: 0 },
+    {
+      dueAt: Number.MAX_SAFE_INTEGER,
+      leaseUntil: 0,
+      failures: 0,
+      seq: 0,
+      lastRunSeq: null,
+    },
     1_000_000,
   ),
   true,
 );
 assert.equal(
   isReworkSettled(
-    { dueAt: 9e12, leaseUntil: 1_000_001, failures: 0 },
+    { dueAt: 999_999, leaseUntil: 0, failures: 0, seq: 0, lastRunSeq: null },
     1_000_000,
   ),
   false,
 );
 assert.equal(
   isReworkSettled(
-    { dueAt: 9e12, leaseUntil: 1_000_000, failures: 0 },
+    {
+      dueAt: 1_000_000 + REWORK_SOON_MS,
+      leaseUntil: 0,
+      failures: 0,
+      seq: 0,
+      lastRunSeq: null,
+    },
+    1_000_000,
+  ),
+  false,
+);
+assert.equal(
+  isReworkSettled(
+    {
+      dueAt: 1_000_001 + REWORK_SOON_MS,
+      leaseUntil: 0,
+      failures: 0,
+      seq: 0,
+      lastRunSeq: null,
+    },
     1_000_000,
   ),
   true,
 );
 assert.equal(
-  isReworkSettled({ dueAt: 9e12, leaseUntil: 0, failures: 1 }, 1_000_000),
+  isReworkSettled(
+    {
+      dueAt: 9e12,
+      leaseUntil: 1_000_001,
+      failures: 0,
+      seq: 0,
+      lastRunSeq: null,
+    },
+    1_000_000,
+  ),
+  false,
+);
+assert.equal(
+  isReworkSettled(
+    {
+      dueAt: 9e12,
+      leaseUntil: 1_000_000,
+      failures: 0,
+      seq: 0,
+      lastRunSeq: null,
+    },
+    1_000_000,
+  ),
+  true,
+);
+assert.equal(
+  isReworkSettled(
+    { dueAt: 9e12, leaseUntil: 0, failures: 1, seq: 0, lastRunSeq: null },
+    1_000_000,
+  ),
   false,
 );
 assert.equal(

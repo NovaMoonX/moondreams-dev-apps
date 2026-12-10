@@ -56,15 +56,15 @@ export const isReworkSettled = (
     dueAt: number;
     leaseUntil: number;
     failures: number;
-    seq?: number;
-    lastRunSeq?: number;
+    seq: number;
+    lastRunSeq: number | null;
   } | null,
   now: number,
 ) =>
   state === null ||
   (state.leaseUntil <= now &&
     state.failures === 0 &&
-    (state.lastRunSeq === undefined || state.seq === state.lastRunSeq) &&
+    ((state.lastRunSeq ?? null) === null || state.seq === state.lastRunSeq) &&
     state.dueAt > now + REWORK_SOON_MS);
 
 export const claimPath = (uid: string, date: string) =>
