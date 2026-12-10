@@ -141,7 +141,6 @@ export const pickZone = (
   notifyTimeZone: string | null | undefined,
 ): string => [timeZone, notifyTimeZone].find(isZone) ?? 'UTC';
 
-/** How long a run that wrote nothing waits: a pass that failed comes back within minutes (hourly once the day's full runs are spent), anything else at midnight or in six hours. */
 const quietGapMs = (
   state: Pick<ReworkState, 'runsToday' | 'nextMidnightAt'>,
   now: number,

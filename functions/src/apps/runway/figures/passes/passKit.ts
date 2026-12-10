@@ -53,7 +53,6 @@ export interface PassLists {
   isLinkHistory: () => Promise<ReturnType<typeof makeIsLinkHistory>>;
   memories: () => Promise<readonly OpenMemory[]>;
   emailEvents: () => Promise<readonly PassEmailEvent[]>;
-  /** How many records were left out because they would not open. */
   skipped: () => number;
 }
 
