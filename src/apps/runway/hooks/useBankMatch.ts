@@ -19,12 +19,14 @@ import {
   findEmailTwins,
   getSplitKey,
 } from '@apps/runway/engine/emailTwins';
+import { AUTO_MATCH_DAYS } from '@apps/runway/engine/mergeMatch';
 import { toMerchantKey } from '@apps/runway/engine/rules';
 import {
   findAccountPairs,
   findDepositDays,
   findPurchaseMatches,
 } from '@apps/runway/engine/matching';
+import { toBankMergeSealed } from '@apps/runway/engine/mergeText';
 import { recordDone } from '@apps/runway/hooks/useDoneForYou';
 import { useMaskedText } from '@apps/runway/hooks/useMaskedText';
 import { getRunwayEncryption } from '@apps/runway/queries/runwayKeyQueries';
@@ -301,24 +303,24 @@ export function useMergeWithUndo() {
         uid,
         merged.map((entry) => ({
           kind: 'merge' as const,
-          title:
-            entry.typed.source === 'email'
-              ? EMAIL_MATCH_WORDS.one
-              : NEEDS_HOME_WORDS.matchedOne(
-                  getPurchaseTitle(entry.typed, nameOf),
-                ),
-          detail:
-            entry.typed.source === 'email'
-              ? getPurchaseTitle(entry.typed, nameOf)
-              : NEEDS_HOME_WORDS.matchedOneSub,
-          why: null,
-          undo: { kind: 'merge' as const, merged: entry, isEmailJoin: false },
-          subject: toPurchaseSubject(entry.bank, {
-            merchant: entry.bank.merchant ?? entry.typed.label ?? null,
-            itemId: getDestinationId(entry.typed),
-            toName: getDestination(entry.typed)?.name ?? null,
-            toEmoji: getDestination(entry.typed)?.emoji ?? null,
-          }),
+          ...(entry.typed.source === 'email'
+            ? {
+                title: EMAIL_MATCH_WORDS.one,
+                detail: getPurchaseTitle(entry.typed, nameOf),
+                why: null,
+                undo: {
+                  kind: 'merge' as const,
+                  merged: entry,
+                  isEmailJoin: false,
+                },
+                subject: toPurchaseSubject(entry.bank, {
+                  merchant: entry.bank.merchant ?? entry.typed.label ?? null,
+                  itemId: getDestinationId(entry.typed),
+                  toName: getDestination(entry.typed)?.name ?? null,
+                  toEmoji: getDestination(entry.typed)?.emoji ?? null,
+                }),
+              }
+            : toBankMergeSealed(entry, looks)),
         })),
       );
       return merged.length + mergedSplits.length;
@@ -354,8 +356,7 @@ export function useMergeWithUndo() {
 const MAX_SPLIT_ATTEMPTS = 3;
 const SPLIT_RETRY_MS = 30_000;
 
-/** Older charges are left to the offer on their own sheet, so a first link never merges weeks of purchases at once. */
-export const AUTO_MATCH_DAYS = 14;
+export { AUTO_MATCH_DAYS };
 
 /** Once both lists are read, merges each recent bank charge waiting in Needs a home with the one purchase typed by hand that it clearly is. Each pair is tried once per version of the two, so a refusal is not retried in a loop. */
 export function useMatchBankPurchases(uid: string | null) {

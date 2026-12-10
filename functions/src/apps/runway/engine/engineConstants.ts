@@ -393,4 +393,6 @@ export const SPILL_ENGINE_WORDS = {
 export const DONE_FOR_YOU_ENGINE_WORDS = {
   ruleSent: (purchase: string, envelope: string) =>
     `${purchase} went to ${envelope}`,
+  matchedOne: (name: string) => `${name} matched the one you added`,
+  matchedOneSub: 'Counted once, at the bank’s amount.',
 } as const;

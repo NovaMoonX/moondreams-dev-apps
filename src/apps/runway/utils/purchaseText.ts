@@ -324,19 +324,7 @@ export function describeAccountPair(
     : `Money out and in paired: the ${what}.`;
 }
 
-/** The change-log sentence for a bank purchase matched to the one typed by hand, or for an Undo that splits them again. */
-export function describePurchaseMatch(
-  bank: OpenPurchase,
-  typed: OpenPurchase,
-  nameOf: (envelopeId: string) => string,
-  isSplit: boolean,
-): string {
-  const typedPart = `${getPurchaseTitle(typed, nameOf)}, ${formatSentenceMoney(typed.amountCents)} on ${formatDateOrdinalUTC(typed.date)}`;
-  const bankPart = `${getPurchaseTitle(bank, nameOf)}, ${formatSentenceMoney(bank.amountCents)} on ${formatDateOrdinalUTC(bank.date)}`;
-  return isSplit
-    ? `Match undone: ${typedPart} is its own purchase again, and ${bankPart} waits in Needs a home.`
-    : `Matched to your bank: ${typedPart} is ${bankPart}.`;
-}
+export { describePurchaseMatch } from '@apps/runway/engine/mergeText';
 
 /** The change-log sentence for a store's order email and its bank's alert email joined as one purchase, or for an Undo that keeps them apart. */
 export function describeEmailJoin(

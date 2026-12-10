@@ -90,7 +90,7 @@ const isInClosedMonth = (
 ) => getDirtyFrom(dirtyFrom, [purchase.date], today).isTouched;
 
 /** The newest emoji each purpose chose, archived ones too, as the phone's item looks read them. */
-const toPurposeEmojis = (versions: FiguresInput['versions']) =>
+export const toPurposeEmojis = (versions: FiguresInput['versions']) =>
   new Map(
     [
       ...toItemLooks(

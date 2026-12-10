@@ -5577,10 +5577,10 @@ export const NEEDS_HOME_WORDS = {
   notSameSub: 'They’re separate and both still count',
   notSameDone:
     'They stay separate and both still count. You won’t be asked again.',
-  matchedOne: (name: string) => `${name} matched the one you added`,
+  matchedOne: DONE_FOR_YOU_ENGINE_WORDS.matchedOne,
   matchedMany: (count: number) =>
     `${count} purchases from your bank matched ones you added`,
-  matchedOneSub: 'Counted once, at the bank’s amount.',
+  matchedOneSub: DONE_FOR_YOU_ENGINE_WORDS.matchedOneSub,
   matchedManySub: 'Each is counted once, at the bank’s amount.',
   matchUndone: 'Match undone',
   movesHeading: 'Moves and card payments',
