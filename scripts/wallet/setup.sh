@@ -216,7 +216,6 @@ if start_step 2 "Your business profile"; then
       "Website" "$SITE" \
       "Business description (if asked)" "MoonDreams makes small personal apps on the web. Runway is a budgeting app; its Google Wallet card shows a person their own spending money and budget envelopes."
     echo "   Address and contact: your own. It also asks for a payments profile: pick Business (or the one you already have)."
-    echo "   Google doesn't charge for Wallet passes; the payments profile only identifies the business."
     pause "   Press Enter once Business profile shows as complete. "
   fi
   remember_step 2
@@ -253,7 +252,7 @@ fi
 
 if start_step 5 "Letting the service account write passes"; then
   echo "   Open $CONSOLE, then Users (left menu) > Invite a user."
-  echo "   Paste its email, then pick Access level: Developer. A service account accepts at once."
+  echo "   Paste its email, then pick Access level: Developer."
   copy_each "Email address" "$ACCOUNT_EMAIL"
   pause "   Press Enter once it is listed under Users. "
   remember_step 5
@@ -293,11 +292,11 @@ fi
 if start_step 7 "Asking Google to let anyone add the card (publishing access)"; then
   echo "   Until Google approves this, only you and the people in step 8 can add the card."
   if already_done "   Does $CONSOLE > Google Wallet API already say \"In review\" or approved for publishing access?"; then
-    echo "✓ Already requested. Google says review takes a few days and emails the account that owns the issuer."
+    echo "✓ Already requested. Google's answer comes by email to the account that owns the issuer."
   else
     echo "   Open $CONSOLE > Google Wallet API > Request publishing access. The questions below are what Google asked when this was written; match each answer to the closest field."
     copy_each "Pass type" "Generic pass" \
-      "What do you plan on creating?" "A personal budget summary card for people who use Runway, our budgeting web app. The card shows the person their own spending money, a few budget envelopes they choose and what is due soon. Our server updates its text when their budget changes. It has no barcode, payment, ticket or loyalty function." \
+      "What do you plan on creating?" "A personal budget summary card for people who use Runway, our budgeting web app. The card shows the person their own spending money, a few budget envelopes they choose, what is due soon, and on the back the credit cards they owe on and their account balances, named without the bank. Our server updates its text when their budget changes. It has no barcode, payment, ticket or loyalty function." \
       "How will people get the pass?" "From an Add to Google Wallet button in Runway at $SITE/runway, after they sign in and turn the card on. One card per person, only for themselves." \
       "How many passes do you expect?" "Fewer than 100 at first: one per person who turns the card on." \
       "Website" "$SITE"

@@ -2,6 +2,8 @@
 import { createOptionMatcher } from '../../../vendor/optionMatchUtils.js';
 import type { OpenCard } from '../runwayTypes.js';
 
+import { cleanBankName } from './openDocs.js';
+
 export const issuerMatcher = createOptionMatcher({
   typos: true,
   casing: { style: 'title', keepAcronyms: true },
@@ -9,6 +11,28 @@ export const issuerMatcher = createOptionMatcher({
 
 export const sameIssuer = (a: string, b: string) =>
   issuerMatcher.comparable(a) === issuerMatcher.comparable(b);
+
+/** A name with its masked number and its bank's words taken out wherever they sit ("Joint" from "Chase Joint ••1234" or "Joint Chase"); empty when nothing is left. */
+export const withoutBank = (name: string, bank: string) => {
+  const words = cleanBankName(name).split(/\s+/).filter(Boolean);
+  const bankWords = bank.trim().split(/\s+/).filter(Boolean).length;
+  const target = issuerMatcher.comparable(bank);
+  const at =
+    bankWords === 0 || target === ''
+      ? -1
+      : words.findIndex(
+          (_, index) =>
+            issuerMatcher.comparable(
+              words.slice(index, index + bankWords).join(' '),
+            ) === target,
+        );
+  const kept =
+    at === -1 ? words : [...words.slice(0, at), ...words.slice(at + bankWords)];
+  return kept
+    .join(' ')
+    .replace(/^[\s•*#.…-]+|[\s•*#.…-]+$/g, '')
+    .replace(/^[\d\s•*#.…-]*$/, '');
+};
 
 const startsWithIssuer = (name: string, issuer: string) =>
   issuerMatcher

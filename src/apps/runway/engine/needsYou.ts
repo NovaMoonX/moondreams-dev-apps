@@ -5,7 +5,7 @@ import type {
   OpenCardStatement,
 } from '@apps/runway/types';
 
-import { getCardName, issuerMatcher } from './cardNames';
+import { getCardName, withoutBank } from './cardNames';
 import { getBankDueDay, getDueCards } from './cards';
 import { startOfUtcDay } from './dates';
 import { CARD_DUE_WARN_DAYS } from './engineConstants';
@@ -47,14 +47,8 @@ const isPutOff = (
   );
 
 const withoutIssuer = (card: OpenCard, cards: readonly OpenCard[]) => {
-  const words = getCardName(card, cards).split(' ');
-  const issuerWords = card.issuer.trim().split(/\s+/).length;
-  const leading = words.slice(0, issuerWords).join(' ');
-  const rest =
-    issuerMatcher.comparable(leading) === issuerMatcher.comparable(card.issuer)
-      ? words.slice(issuerWords).join(' ')
-      : words.join(' ');
-  return /^\d*$/.test(rest) ? null : rest;
+  const rest = withoutBank(getCardName(card, cards), card.issuer);
+  return rest === '' ? null : rest;
 };
 
 /** The card's own words without its bank ("Sapphire"); cards with none are "Card", or "Card 1", "Card 2" across every bank, since the bank never leaves Runway. */

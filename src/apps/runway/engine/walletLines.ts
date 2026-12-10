@@ -9,7 +9,7 @@ import type {
 
 import { formatDateOrdinalUTC } from '@/utils/formatUtils';
 
-import { issuerMatcher } from './cardNames';
+import { withoutBank } from './cardNames';
 import { getBankDueDay, getNextDueOn } from './cards';
 import { getLinkedStatement } from './moveTick';
 import { getWalletCardName } from './needsYou';
@@ -64,19 +64,8 @@ export function getWalletCardLines(args: {
     );
 }
 
-/** The account's own name without its bank's ("Joint" from "Chase Joint"); just the bank's name, or digits alone, falls back to its kind ("Checking"). */
-const getWalletAccountName = (account: OpenAccount) => {
-  const words = account.name.trim().split(/\s+/);
-  const bankWords = account.institution.trim().split(/\s+/).length;
-  const leading = words.slice(0, bankWords).join(' ');
-  const rest =
-    account.institution.trim() !== '' &&
-    issuerMatcher.comparable(leading) ===
-      issuerMatcher.comparable(account.institution)
-      ? words.slice(bankWords).join(' ')
-      : words.join(' ');
-  return /^[\d\s•*#-]*$/.test(rest) ? KIND_NAMES[account.kind] : rest;
-};
+const getWalletAccountName = (account: OpenAccount) =>
+  withoutBank(account.name, account.institution) || KIND_NAMES[account.kind];
 
 /** Each account that counts toward Free to Spend and has a balance, the ones cards and bills pull from first, then the largest. */
 export function getWalletAccountLines(

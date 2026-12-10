@@ -318,6 +318,38 @@ assert.deepEqual(
     ['pull', 'big', 'small'],
     'pull accounts first, then the largest; uncounted, archived and unread left out',
   );
+  const nameOf = (name: string, institution: string, kind = 'checking') =>
+    getWalletAccountLines([
+      acct('n', { name, institution, kind } as Partial<OpenAccount>),
+    ])[0].name;
+  assert.equal(nameOf('Chase Joint ••1234', 'Chase'), 'Joint');
+  assert.equal(nameOf('Joint Chase', 'Chase'), 'Joint');
+  assert.equal(nameOf('Cash •• 9876', 'Wealthfront', 'cashManagement'), 'Cash');
+  assert.equal(
+    nameOf('Wealthfront ••9876', 'Wealthfront', 'cashManagement'),
+    'Cash account',
+  );
+  assert.equal(nameOf('Total Checking XXXXXXX3153', 'Chase'), 'Total Checking');
+  assert.equal(
+    nameOf('Capital One 360 Checking', 'Capital One'),
+    '360 Checking',
+  );
+  assert.equal(
+    getWalletCardName(
+      { ...named('m', 'Venture X ••4421', 1), issuer: 'Capital One' },
+      [],
+    ),
+    'Venture X',
+    'a card never carries its masked number',
+  );
+  assert.equal(
+    getWalletCardName(
+      { ...named('y', 'Venture X 2024', 1), issuer: 'Capital One' },
+      [],
+    ),
+    'Venture X 2024',
+    "a name's own digits stay",
+  );
 }
 
 console.log('runway card due: ok');
