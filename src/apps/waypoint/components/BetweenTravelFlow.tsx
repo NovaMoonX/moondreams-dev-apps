@@ -1,18 +1,22 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 
 import { Button, Input } from '@moondreamsdev/dreamer-ui/components';
 import { useActionModal, useToast } from '@moondreamsdev/dreamer-ui/hooks';
-import { join } from '@moondreamsdev/dreamer-ui/utils';
-import { ChevronLeft } from 'lucide-react';
+import { ChevronLeft, Plane, Ticket } from 'lucide-react';
 
 import DebugDetails from '@/components/DebugDetails';
 import DeleteIconButton from '@/components/DeleteIconButton';
 import FormSheet from '@/components/FormSheet';
 import InlineNotice from '@/components/InlineNotice';
+import ModalFooterActions from '@/components/ModalFooterActions';
 import { MultiPillGroup } from '@/components/PillGroup';
 import QuestionFlow from '@/components/QuestionFlow';
+import AddFieldChips, {
+  RemovableField,
+} from '@/components/forms/AddFieldChips';
 import { useDiscardGuard } from '@/hooks/useDiscardGuard';
 import { useQuestionFlow, type QuestionStep } from '@/hooks/useQuestionFlow';
 import { airlinesQueryOptions } from '@/lib/airlines/airlinesQueries';
@@ -21,6 +25,7 @@ import {
   type AirportOption,
 } from '@/lib/airports/airportsQueries';
 import { clearFallback, reportFallback } from '@/lib/fallbacks/fallbacks';
+import { UNDO_WINDOW_MS } from '@/lib/undo';
 import { deferAction } from '@/lib/undo/deferredUndo';
 import { useAppDispatch } from '@/store';
 import { generateUuid } from '@/utils';
@@ -35,6 +40,7 @@ import {
   toEnd,
   toFlightText,
   toFoundLeg,
+  toNoBreak,
   withAirportList,
   type FoundLeg,
 } from '@apps/waypoint/components/travelFlowHelpers';
@@ -47,6 +53,7 @@ import {
   lookUpFlight,
   type FlightLookupOutcome,
 } from '@apps/waypoint/queries/flightLookup';
+import { setEventLeg } from '@apps/waypoint/store/actions/eventActions';
 import {
   deleteBetweenBooking,
   saveBetweenBooking,
@@ -68,6 +75,7 @@ import {
 } from '@apps/waypoint/utils/flightStatus';
 
 type BookedMode = 'FLIGHT' | 'BOAT';
+type FlightExtra = 'airports' | 'code';
 
 interface Lookup {
   key: string;
@@ -93,17 +101,17 @@ interface Draft {
 interface BetweenTravelFlowProps {
   trip: TripSpace;
   currentUserId: string;
-  /** Which kind of booking a new one is; an existing booking carries its own. */
   mode: BookedMode;
-  /** The two stops a new booking sits between, with its leg written into the later one. */
   stops: { fromEvent: TimelineEvent; toEvent: TimelineEvent } | null;
-  /** The booking being edited, as stored. */
   existing: TravelInfo | null;
-  /** The stop whose leg rides this booking now, so removing it frees the leg. */
   attachedToEventId: string | null;
-  /** Drawn inside the caller's own sheet, with no sheet of its own. */
-  isInline?: boolean;
+  /** Leaves with nothing to ask: after a save or a delete. */
   onClose: () => void;
+  /** Cancel, which the host guards when the person has typed something. */
+  onCancel: () => void;
+  onDirty: () => void;
+  /** Where an inline flow's footer is drawn, in its host sheet's pinned footer. */
+  footerHost?: HTMLElement | null;
 }
 
 const toLookupKey = (draft: Draft) => {
@@ -145,7 +153,6 @@ const toDraft = (
   };
 };
 
-/** Keeps a stored or looked-up zone only while the day and clock it came with are unchanged. */
 const toZone = (
   day: number,
   time: string,
@@ -228,7 +235,7 @@ const toMinutes = (time: string) => {
   return hours * 60 + minutes;
 };
 
-function BetweenTravelFlowBody({
+function BetweenTravelFlow({
   trip,
   currentUserId,
   mode: newMode,
@@ -236,6 +243,9 @@ function BetweenTravelFlowBody({
   existing,
   attachedToEventId,
   onClose,
+  onCancel,
+  onDirty,
+  footerHost,
 }: BetweenTravelFlowProps) {
   const dispatch = useAppDispatch();
   const { addToast } = useToast();
@@ -249,21 +259,25 @@ function BetweenTravelFlowBody({
   const memberIds = Object.keys(trip.members);
   const dayCount = getDayCount(trip.startDate, trip.endDate);
   const [draft, setDraft] = useState(() => toDraft(existing, stops, memberIds));
-  const [isTouched, setIsTouched] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [isLooking, setIsLooking] = useState(false);
   const [lookup, setLookup] = useState<Lookup | null>(null);
   const [error, setError] = useState<{ message: string; raw: string } | null>(
     null,
   );
-  const requestClose = useDiscardGuard({
-    isDirty: isTouched,
-    isBusy: isSaving || isLooking,
-    onClose,
+  const [extras, setExtras] = useState<ReadonlySet<FlightExtra>>(() => {
+    const first = existing?.legs[0] ?? null;
+    return new Set<FlightExtra>([
+      ...(first?.from != null || first?.to != null
+        ? (['airports'] as const)
+        : []),
+      ...(first?.confirmationCode != null ? (['code'] as const) : []),
+    ]);
   });
+  const savingRef = useRef(false);
 
   const update = (patch: Partial<Draft>) => {
-    setIsTouched(true);
+    onDirty();
     setDraft((current) => ({ ...current, ...patch }));
   };
 
@@ -321,6 +335,7 @@ function BetweenTravelFlowBody({
       const found = picked === null ? null : toFoundLeg(trip, key, picked);
       setLookup({ key, outcome, isFound: found !== null });
       if (found !== null) {
+        setExtras((current) => new Set([...current, 'airports' as const]));
         setDraft((current) => ({
           ...current,
           found,
@@ -353,7 +368,40 @@ function BetweenTravelFlowBody({
     }
   };
 
+  const undoAdd = async (
+    saved: TravelInfo,
+    previous: Pick<TimelineEvent, 'travelFromPrevious' | 'viaStayMinutes'>,
+    toEventId: string,
+  ) => {
+    try {
+      await dispatch(
+        deleteBetweenBooking({
+          uid: currentUserId,
+          trip,
+          travelInfo: saved,
+          clearsLegOf: toEventId,
+        }),
+      ).unwrap();
+      if (
+        previous.travelFromPrevious !== null ||
+        previous.viaStayMinutes !== null
+      ) {
+        await dispatch(
+          setEventLeg({ tripId: trip.id, eventId: toEventId, ...previous }),
+        ).unwrap();
+      }
+    } catch (undoError) {
+      addToast({
+        title: `Couldn’t undo adding the ${noun}`,
+        description: getErrorMessage(undoError, 'Please try again.'),
+        type: 'error',
+      });
+    }
+  };
+
   const save = async () => {
+    if (savingRef.current) return;
+    savingRef.current = true;
     setError(null);
     setIsSaving(true);
     try {
@@ -370,7 +418,14 @@ function BetweenTravelFlowBody({
         travellerIds: draft.travellerIds,
         legs: [toLeg(mode, draft, existing?.legs[0] ?? null)],
       };
-      await dispatch(
+      const previous =
+        stops === null
+          ? null
+          : {
+              travelFromPrevious: stops.toEvent.travelFromPrevious,
+              viaStayMinutes: stops.toEvent.viaStayMinutes,
+            };
+      const saved = await dispatch(
         saveBetweenBooking({
           uid: currentUserId,
           trip,
@@ -379,10 +434,22 @@ function BetweenTravelFlowBody({
           linksLegOf: existing === null ? (stops?.toEvent.id ?? null) : null,
         }),
       ).unwrap();
-      addToast({
-        title: existing === null ? `Added the ${noun}` : `Saved the ${noun}`,
-        type: 'success',
-      });
+      if (existing === null && stops !== null && previous !== null) {
+        addToast({
+          title: `Added the ${noun}`,
+          type: 'success',
+          duration: UNDO_WINDOW_MS,
+          action: {
+            label: 'Undo',
+            onClick: () => void undoAdd(saved, previous, stops.toEvent.id),
+          },
+        });
+      } else {
+        addToast({
+          title: existing === null ? `Added the ${noun}` : `Saved the ${noun}`,
+          type: 'success',
+        });
+      }
       onClose();
     } catch (saveError) {
       setError({
@@ -390,6 +457,7 @@ function BetweenTravelFlowBody({
         raw: saveError instanceof Error ? saveError.message : String(saveError),
       });
     } finally {
+      savingRef.current = false;
       setIsSaving(false);
     }
   };
@@ -436,7 +504,10 @@ function BetweenTravelFlowBody({
     if (found !== null) {
       const { flight, leg } = found;
       const when = (airport: FlightAirport | null, time: string | null) =>
-        [airport?.iata ?? null, time === null ? null : formatClockTime(time)]
+        [
+          airport?.iata ?? null,
+          time === null ? null : toNoBreak(formatClockTime(time)),
+        ]
           .filter(Boolean)
           .join(', ');
       return (
@@ -497,18 +568,30 @@ function BetweenTravelFlowBody({
   const isBackwards = !isFlight && getIsBackwards(draft);
   const hasTimes = draft.departTime !== '' && draft.arriveTime !== '';
 
-  const dayLabelOf = (day: number) => `${getDayDateLabel(trip.startDate, day)}`;
+  const dayLabelOf = (day: number) => getDayDateLabel(trip.startDate, day);
+  const clockOf = (time: string) => toNoBreak(formatClockTime(time));
 
   const timesSummary = [
-    draft.departTime === ''
-      ? null
-      : `Leaves ${formatClockTime(draft.departTime)}`,
+    draft.departTime === '' ? null : `Leaves ${clockOf(draft.departTime)}`,
     draft.arriveTime === ''
       ? null
-      : `${isFlight ? 'lands' : 'gets in'} ${formatClockTime(draft.arriveTime)}`,
+      : `${isFlight ? 'lands' : 'gets in'} ${clockOf(draft.arriveTime)}`,
   ]
     .filter(Boolean)
     .join(' · ');
+
+  const extraChips = [
+    { key: 'airports', label: 'Airports', icon: <Plane className='size-4' /> },
+    {
+      key: 'code',
+      label: 'Confirmation code',
+      icon: <Ticket className='size-4' />,
+    },
+  ];
+  const hideExtra = (key: FlightExtra) =>
+    setExtras(
+      (current) => new Set([...current].filter((each) => each !== key)),
+    );
 
   const flightStep: QuestionStep = {
     id: 'flight',
@@ -516,7 +599,7 @@ function BetweenTravelFlowBody({
     summaryLabel: 'Flight',
     summaryValue:
       parseFlight(draft.flightNumber) === null
-        ? 'No flight number'
+        ? 'Flight'
         : `${toFlightText(parseFlight(draft.flightNumber))} · ${getWeekday(trip, draft.flightDayIndex)}`,
     isAnswered: !isFlightInvalid,
     blocker: 'Use the airline letters and number, like AS 2140.',
@@ -571,32 +654,6 @@ function BetweenTravelFlowBody({
     render: () => (
       <div className='space-y-4'>
         {renderLookup()}
-        <div className='grid grid-cols-2 gap-3'>
-          <div className='space-y-2'>
-            <p className='text-muted-foreground text-xs font-medium'>
-              Leaving from (optional)
-            </p>
-            <Input
-              variant='outline'
-              aria-label='Leaving from'
-              placeholder='SEA'
-              value={draft.fromText}
-              onChange={(event) => update({ fromText: event.target.value })}
-            />
-          </div>
-          <div className='space-y-2'>
-            <p className='text-muted-foreground text-xs font-medium'>
-              Landing at (optional)
-            </p>
-            <Input
-              variant='outline'
-              aria-label='Landing at'
-              placeholder='JNU'
-              value={draft.toText}
-              onChange={(event) => update({ toText: event.target.value })}
-            />
-          </div>
-        </div>
         <DayTimeFields
           isTimeRequired
           trip={trip}
@@ -619,17 +676,58 @@ function BetweenTravelFlowBody({
           onDay={(arriveDay) => update({ arriveDay })}
           onTime={(arriveTime) => update({ arriveTime })}
         />
-        <div className='space-y-2'>
-          <p className='text-muted-foreground text-xs font-medium'>
-            Confirmation code (optional)
-          </p>
-          <Input
-            variant='outline'
-            aria-label='Confirmation code'
-            value={draft.confirmation}
-            onChange={(event) => update({ confirmation: event.target.value })}
-          />
-        </div>
+        {extras.has('airports') && (
+          <RemovableField
+            label='Airports'
+            removeLabel='Remove airports'
+            onRemove={() => {
+              hideExtra('airports');
+              update({ fromText: '', toText: '' });
+            }}
+          >
+            <div className='grid grid-cols-2 gap-3'>
+              <Input
+                variant='outline'
+                aria-label='Leaving from'
+                placeholder='e.g. SEA'
+                value={draft.fromText}
+                onChange={(event) => update({ fromText: event.target.value })}
+              />
+              <Input
+                variant='outline'
+                aria-label='Landing at'
+                placeholder='e.g. LAX'
+                value={draft.toText}
+                onChange={(event) => update({ toText: event.target.value })}
+              />
+            </div>
+          </RemovableField>
+        )}
+        {extras.has('code') && (
+          <RemovableField
+            label='Confirmation code'
+            removeLabel='Remove confirmation code'
+            onRemove={() => {
+              hideExtra('code');
+              update({ confirmation: '' });
+            }}
+          >
+            <Input
+              variant='outline'
+              aria-label='Confirmation code'
+              value={draft.confirmation}
+              onChange={(event) => update({ confirmation: event.target.value })}
+            />
+          </RemovableField>
+        )}
+        <AddFieldChips
+          chips={extraChips.filter(
+            (chip) => !extras.has(chip.key as FlightExtra),
+          )}
+          onAdd={(key) =>
+            setExtras((current) => new Set([...current, key as FlightExtra]))
+          }
+        />
       </div>
     ),
   };
@@ -641,7 +739,7 @@ function BetweenTravelFlowBody({
     summaryValue:
       draft.departTime === ''
         ? ''
-        : `${dayLabelOf(draft.departDay)} · ${formatClockTime(draft.departTime)}`,
+        : `${dayLabelOf(draft.departDay)} · ${clockOf(draft.departTime)}`,
     isAnswered: draft.departTime !== '',
     blocker: 'Add when it leaves.',
     render: () => (
@@ -672,7 +770,7 @@ function BetweenTravelFlowBody({
     summaryValue:
       draft.arriveTime === ''
         ? ''
-        : `${dayLabelOf(draft.arriveDay)} · ${formatClockTime(draft.arriveTime)}`,
+        : `${dayLabelOf(draft.arriveDay)} · ${clockOf(draft.arriveTime)}`,
     isAnswered: draft.arriveTime !== '' && !isBackwards,
     blocker:
       draft.arriveTime !== '' && isBackwards
@@ -705,7 +803,7 @@ function BetweenTravelFlowBody({
           .join(' to '),
       ]
         .filter(Boolean)
-        .join(' · ') || 'No details',
+        .join(' · ') || 'Boat',
     isAnswered: true,
     render: () => (
       <div className='space-y-4'>
@@ -843,34 +941,32 @@ function BetweenTravelFlowBody({
     </Button>
   );
 
-  return (
-    <div className='flex flex-col gap-5'>
-      <QuestionFlow flow={{ ...questions, close: closeQuestion }} />
-      {error !== null && (
-        <div className='space-y-1'>
-          <p className='text-destructive text-sm' role='alert'>
-            {error.message}
-          </p>
-          <DebugDetails message={error.raw} />
-        </div>
-      )}
-      {questions.blocker !== null && (
-        <p className='text-muted-foreground text-sm'>{questions.blocker}</p>
-      )}
-      <div
-        className={join(
-          'flex items-center gap-2',
-          existing !== null && 'justify-between',
-        )}
-      >
-        {existing !== null && (
-          <DeleteIconButton
-            label={`Delete the ${noun}`}
-            disabled={isSaving}
-            onClick={() => void remove()}
-          />
-        )}
-        <div className='ml-auto flex items-center gap-2'>
+  const footer = (
+    <ModalFooterActions
+      top={
+        error !== null && (
+          <div className='mb-2 space-y-1'>
+            <p className='text-destructive text-sm' role='alert'>
+              {error.message}
+            </p>
+            <DebugDetails message={error.raw} />
+          </div>
+        )
+      }
+      note={questions.blocker}
+      leftActions={
+        existing !== null && (
+          <div className='-ml-3'>
+            <DeleteIconButton
+              label={`Delete the ${noun}`}
+              disabled={isSaving}
+              onClick={() => void remove()}
+            />
+          </div>
+        )
+      }
+      rightActions={
+        <>
           {goBack !== null ? (
             <Button
               type='button'
@@ -887,24 +983,36 @@ function BetweenTravelFlowBody({
               type='button'
               variant='secondary'
               disabled={isBusy}
-              onClick={() => void requestClose()}
+              onClick={onCancel}
             >
               Cancel
             </Button>
           )}
           {primary}
-        </div>
+        </>
+      }
+    />
+  );
+
+  return (
+    <div className='flex flex-col gap-5'>
+      <div className='[&_h3[id^=question-]]:text-lg'>
+        <QuestionFlow flow={{ ...questions, close: closeQuestion }} />
       </div>
+      {footerHost === undefined
+        ? footer
+        : footerHost === null
+          ? null
+          : createPortal(footer, footerHost)}
     </div>
   );
 }
 
-function BetweenTravelFlow(props: BetweenTravelFlowProps) {
-  if (props.isInline === true) return <BetweenTravelFlowBody {...props} />;
-  return <BetweenTravelSheet {...props} />;
-}
-
-function BetweenTravelSheet(props: BetweenTravelFlowProps) {
+function BetweenTravelSheet(
+  props: Omit<BetweenTravelFlowProps, 'onCancel' | 'onDirty' | 'footerHost'>,
+) {
+  const [isDirty, setIsDirty] = useState(false);
+  const requestClose = useDiscardGuard({ isDirty, onClose: props.onClose });
   const title =
     props.existing === null
       ? props.mode === 'FLIGHT'
@@ -912,8 +1020,12 @@ function BetweenTravelSheet(props: BetweenTravelFlowProps) {
         : 'Add a boat'
       : formatBookedName(props.existing);
   return (
-    <FormSheet isOpen onClose={props.onClose} title={title}>
-      <BetweenTravelFlowBody {...props} />
+    <FormSheet isOpen onClose={requestClose} title={title}>
+      <BetweenTravelFlow
+        {...props}
+        onCancel={requestClose}
+        onDirty={() => setIsDirty(true)}
+      />
     </FormSheet>
   );
 }
@@ -925,7 +1037,6 @@ interface BetweenBookingSheetProps {
   onClose: () => void;
 }
 
-/** A booked flight or boat opened on its own (from its row on the timeline), to change its times, who is going, or delete it. */
 export function BetweenBookingSheet({
   trip,
   currentUserId,

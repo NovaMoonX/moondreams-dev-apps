@@ -13,26 +13,39 @@ import {
 interface OrphanedBookingRowProps {
   trip: TripSpace;
   info: TravelInfo;
-  /** Still between its two stops, but kept as its own row while the leg goes another way. */
   isKept: boolean;
   canFix: boolean;
+  stopNames: { from: string | null; to: string | null };
   onOpen: (info: TravelInfo) => void;
   onFix: (info: TravelInfo) => void;
 }
 
-/** A flight or boat booked between two stops that no longer rides the leg between them: kept on purpose, or left behind when the stops moved. */
+const getStatus = ({
+  from,
+  to,
+}: {
+  from: string | null;
+  to: string | null;
+}) => {
+  if (from !== null && to !== null) return `was between ${from} and ${to}`;
+  if (from !== null) return `was after ${from}`;
+  if (to !== null) return `was before ${to}`;
+  return 'not between your stops any more';
+};
+
 function OrphanedBookingRow({
   trip,
   info,
   isKept,
   canFix,
+  stopNames,
   onOpen,
   onFix,
 }: OrphanedBookingRowProps) {
   const name = formatBookedName(info);
   const times = formatBookedTimes(trip, readBookedLeg(trip, info));
   const going = `${info.travellerIds.length} going`;
-  const status = isKept ? null : 'not between your stops any more';
+  const status = isKept ? null : getStatus(stopNames);
   const isFixShown = canFix && !isKept;
   return (
     <div className='bg-muted/60 border-border/60 flex min-h-11 items-center gap-1 rounded-lg border pr-2'>
@@ -53,7 +66,8 @@ function OrphanedBookingRow({
         </span>
         <span className='min-w-0 flex-1'>
           <span className='line-clamp-2 font-medium'>
-            {status === null ? name : `${name} · ${status}`}
+            <span className='whitespace-nowrap'>{name}</span>
+            {status !== null && ` · ${status}`}
           </span>
           <span className='text-muted-foreground line-clamp-1 text-xs'>
             {[times, going].filter(Boolean).join(' · ')}
@@ -71,7 +85,9 @@ function OrphanedBookingRow({
           type='button'
           variant='secondary'
           size='sm'
+          aria-label={`Fix ${name}`}
           onClick={() => onFix(info)}
+          className="relative before:absolute before:-inset-x-1 before:-inset-y-1.5 before:content-['']"
         >
           Fix
         </Button>

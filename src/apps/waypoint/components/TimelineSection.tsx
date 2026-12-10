@@ -84,6 +84,7 @@ import {
 import {
   canWriteTravel,
   reattachBetweenBooking,
+  undoReattachBetweenBooking,
 } from '@apps/waypoint/store/actions/travelInfoActions';
 import { formatBookedName } from '@apps/waypoint/utils/bookedLegs';
 import { formatEventTitle } from '@apps/waypoint/utils/eventTitle';
@@ -318,14 +319,10 @@ export function TimelineSection({
           needle === '' ||
           formatBookedName(info).toLowerCase().includes(needle),
       )
-      .reduce(
-        (byDay, info) =>
-          byDay.set(info.legs[0].departDayIndex ?? 0, [
-            ...(byDay.get(info.legs[0].departDayIndex ?? 0) ?? []),
-            info,
-          ]),
-        new Map<number, TravelInfo[]>(),
-      );
+      .reduce((byDay, info) => {
+        const day = Math.min(Math.max(info.legs[0].departDayIndex ?? 0, 0), dayCount - 1);
+        return byDay.set(day, [...(byDay.get(day) ?? []), info]);
+      }, new Map<number, TravelInfo[]>());
   }, [
     isEasierPlanning,
     noExpenseOnly,
@@ -333,6 +330,7 @@ export function TimelineSection({
     legsByDay,
     travelInfos,
     needle,
+    dayCount,
   ]);
   const keptBookingIds = useMemo(() => {
     const pairs = new Set(
@@ -353,41 +351,55 @@ export function TimelineSection({
         .map((info) => info.id),
     );
   }, [legsByDay, orphansByDay]);
-  const fixBooking = (info: TravelInfo) => {
+  const fixingRef = useRef(new Set<string>());
+  const nameOfEvent = (id: string) => {
+    const found = events.find((event) => event.id === id && !event.isArchived);
+    return found === undefined ? null : formatEventTitle(found);
+  };
+  const fixBooking = async (info: TravelInfo) => {
     const pair = findBookingStops(trip, events, info);
     if (pair === null) {
       onOpenTravel?.(info.id);
       return;
     }
-    const nameOfEvent = (id: string) =>
-      formatEventTitle(
-        events.find((event) => event.id === id) ?? {
-          title: '',
-          isPlaceholder: false,
+    if (fixingRef.current.has(info.id)) return;
+    fixingRef.current.add(info.id);
+    const target = events.find((event) => event.id === pair.toEventId);
+    const previousLeg = target?.travelFromPrevious ?? null;
+    const previousViaStayMinutes = target?.viaStayMinutes ?? null;
+    try {
+      await dispatch(reattachBetweenBooking({ uid: currentUserId, trip, travelInfo: info, ...pair })).unwrap();
+      addToast({
+        title: `Put ${formatBookedName(info)} back between ${nameOfEvent(pair.fromEventId)} and ${nameOfEvent(pair.toEventId)}`,
+        type: 'success',
+        duration: UNDO_WINDOW_MS,
+        action: {
+          label: 'Undo',
+          onClick: () => {
+            void dispatch(
+              undoReattachBetweenBooking({
+                uid: currentUserId,
+                trip,
+                travelInfo: info,
+                toEventId: pair.toEventId,
+                previousLeg,
+                previousViaStayMinutes,
+              }),
+            )
+              .unwrap()
+              .catch((error: unknown) => {
+                console.error('Taking a fixed booking back failed', error);
+                addToast({ title: 'Unable to undo that', description: getErrorMessage(error, 'Someone may have changed it already.'), type: 'error' });
+              });
+          },
         },
-      );
-    void dispatch(
-      reattachBetweenBooking({
-        uid: currentUserId,
-        trip,
-        travelInfo: info,
-        ...pair,
-      }),
-    )
-      .unwrap()
-      .then(() =>
-        addToast({
-          title: `Put ${formatBookedName(info)} back between ${nameOfEvent(pair.fromEventId)} and ${nameOfEvent(pair.toEventId)}`,
-          type: 'success',
-        }),
-      )
-      .catch((error: unknown) =>
-        addToast({
-          title: 'Couldn’t fix it',
-          description: getErrorMessage(error, 'Please try again.'),
-          type: 'error',
-        }),
-      );
+      });
+    } catch (error) {
+      console.error('Putting a booking back between its stops failed', error);
+      addToast({ title: 'Couldn’t fix it', description: getErrorMessage(error, 'Please try again.'), type: 'error' });
+    } finally {
+      fixingRef.current.delete(info.id);
+    }
   };
   const hasDayRows = (day: number) =>
     logisticsByDay.has(day) || travelByDay.has(day) || orphansByDay.has(day);
@@ -920,6 +932,10 @@ export function TimelineSection({
           trip={trip}
           info={info}
           isKept={keptBookingIds.has(info.id)}
+          stopNames={{
+            from: nameOfEvent(info.betweenStops?.fromEventId ?? ''),
+            to: nameOfEvent(info.betweenStops?.toEventId ?? ''),
+          }}
           canFix={canWriteTravel(
             trip,
             currentUserId,
@@ -927,7 +943,7 @@ export function TimelineSection({
             info.direction,
           )}
           onOpen={(opened) => onOpenTravel?.(opened.id)}
-          onFix={fixBooking}
+          onFix={(opened) => void fixBooking(opened)}
         />
       ),
     }));

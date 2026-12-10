@@ -11,8 +11,7 @@ interface DeleteEventChoicesProps {
   eventTitle: string;
   todos: LinkedItem[];
   expenses: LinkedItem[];
-  /** A flight or boat booked to or from this stop; it outlives the stop unless it is chosen here. */
-  booking?: (LinkedItem & { noun: string }) | null;
+  bookings?: (LinkedItem & { noun: string; dayLabel: string })[];
   /** Linked expenses that can't go with the event (early payments recorded against them). */
   blockedExpenseCount: number;
   onChange: (choice: { todos: boolean; expenses: boolean; booking: boolean }) => void;
@@ -47,7 +46,7 @@ function Choice({ checked, onCheckedChange, label, detail }: { checked: boolean;
 }
 
 /** The body of the delete confirm: what hangs off the event, and whether to take it along. Nothing is checked by default. */
-function DeleteEventChoices({ eventTitle, todos, expenses, booking = null, blockedExpenseCount, onChange }: DeleteEventChoicesProps) {
+function DeleteEventChoices({ eventTitle, todos, expenses, bookings = [], blockedExpenseCount, onChange }: DeleteEventChoicesProps) {
   const [choice, setChoice] = useState({ todos: false, expenses: false, booking: false });
   const update = (next: Partial<typeof choice>) => {
     const merged = { ...choice, ...next };
@@ -74,13 +73,20 @@ function DeleteEventChoices({ eventTitle, todos, expenses, booking = null, block
           detail={describe(expenses)}
         />
       )}
-      {booking !== null && (
-        <Choice
-          checked={choice.booking}
-          onCheckedChange={(bookingChecked) => update({ booking: bookingChecked })}
-          label={`Also delete the ${booking.noun}`}
-          detail={[booking.title]}
-        />
+      {bookings.length > 0 && (
+        <div className='space-y-1'>
+          <Choice
+            checked={choice.booking}
+            onCheckedChange={(bookingChecked) => update({ booking: bookingChecked })}
+            label={bookings.length === 1 ? `Also delete the ${bookings[0].noun}` : `Also delete its ${bookings.length} bookings`}
+            detail={bookings.map((booking) => booking.title)}
+          />
+          <p className='text-muted-foreground'>
+            {choice.booking
+              ? `The ${bookings.length === 1 ? bookings[0].noun : 'bookings'} go${bookings.length === 1 ? 'es' : ''} too.`
+              : `Otherwise ${bookings.length === 1 ? 'it stays' : 'they stay'} on ${[...new Set(bookings.map((booking) => booking.dayLabel))].join(' and ')} as ${bookings.length === 1 ? 'its own row' : 'their own rows'}.`}
+          </p>
+        </div>
       )}
       {blockedExpenseCount > 0 && (
         <p className='text-muted-foreground'>

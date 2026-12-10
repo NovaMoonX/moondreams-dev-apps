@@ -189,8 +189,10 @@ export function WhereItFits({
     () => (wasStartMs === null ? [] : getDayFitStops(trip, events, wasStartMs, wasZone, ownId === null ? [] : [ownId])),
     [trip, events, wasStartMs, wasZone, ownId],
   );
-  const { leg, minutes } = useEventLeg(trip, ownId, dayIndex);
-  const booking = leg?.booking == null ? null : toFitBooking(trip, leg.booking, leg.fromEventId, leg.toEvent.id);
+  const { leg, outLeg, minutes } = useEventLeg(trip, ownId, dayIndex);
+  const bookings = [leg, outLeg].flatMap((each) =>
+    each?.booking == null ? [] : [toFitBooking(trip, each.booking, each.fromEventId, each.toEvent.id)],
+  );
   const travel =
     leg !== null && leg.fromEvent !== null && minutes !== null
       ? { fromId: leg.fromEvent.id, minutes, phrase: formatLegPhrase(leg.mode, minutes) }
@@ -203,7 +205,7 @@ export function WhereItFits({
       others: stops,
       now: isChanged ? getPastCheckNow(trip, stop.startMs, zone, now) : null,
       travel,
-      booking,
+      bookings,
     }),
   ].slice(0, MAX_FIT_LINES);
   const weekdayOf = (day: number) => WEEKDAY_FORMAT.format(new Date(trip.startDate + day * DAY_MS));

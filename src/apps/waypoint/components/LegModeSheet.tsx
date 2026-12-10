@@ -6,11 +6,17 @@ import { Clock } from 'lucide-react';
 
 import ActionRow from '@/components/ActionRow';
 import AppToggle from '@/components/AppToggle';
-import BackLink from '@/components/BackLink';
+import BackHeading from '@/components/BackHeading';
+import DebugDetails from '@/components/DebugDetails';
 import DetailSheet from '@/components/DetailSheet';
 import HelpTip from '@/components/HelpTip';
 import InlineNotice from '@/components/InlineNotice';
+import {
+  NOTICE_ACTION_CLASSES,
+  NOTICE_QUIET_CLASSES,
+} from '@/components/noticeActionClasses';
 import { PillGroup, type PillOption } from '@/components/PillGroup';
+import { useDiscardGuard } from '@/hooks/useDiscardGuard';
 import { deferAction } from '@/lib/undo/deferredUndo';
 import { useAppDispatch } from '@/store';
 import { getErrorMessage } from '@/utils/errorUtils';
@@ -35,7 +41,13 @@ import {
   LEG_MODES,
   type DayLeg,
 } from '@apps/waypoint/utils/legs';
-import { formatBookedLine } from '@apps/waypoint/utils/bookedLegs';
+import {
+  formatBookedLine,
+  formatBookedName,
+  formatBookedTimes,
+  readBookedLegFit,
+  type BookedLeg,
+} from '@apps/waypoint/utils/bookedLegs';
 import { canChangeEvent } from '@apps/waypoint/utils/roleGuards';
 
 const MIN_TYPED_MINUTES = 1;
@@ -54,6 +66,8 @@ type BookedMode = 'FLIGHT' | 'BOAT';
 const isBookedMode = (mode: LegMode): mode is BookedMode =>
   mode === 'FLIGHT' || mode === 'BOAT';
 
+const NOTICE_DESTRUCTIVE_CLASSES =
+  "text-destructive! relative after:absolute after:inset-x-0 after:-inset-y-1.5 after:content-['']";
 const BOOKED_NOUNS: Record<BookedMode, string> = {
   FLIGHT: 'flight',
   BOAT: 'boat',
@@ -107,6 +121,12 @@ function LegModeSheet({
   const [isCustomOpen, setIsCustomOpen] = useState(false);
   const [bookingMode, setBookingMode] = useState<BookedMode | null>(null);
   const [pending, setPending] = useState<LegMode | 'USUAL' | null>(null);
+  const [isFlowDirty, setIsFlowDirty] = useState(false);
+  const [footerHost, setFooterHost] = useState<HTMLDivElement | null>(null);
+  const [failure, setFailure] = useState<{
+    message: string;
+    raw: string;
+  } | null>(null);
   const [draft, setDraft] = useState(
     leg.typedMinutes === null ? '' : String(leg.typedMinutes),
   );
@@ -155,6 +175,10 @@ function LegModeSheet({
 
   const showFailure = (error: unknown) => {
     console.error(error);
+    setFailure({
+      message: getErrorMessage(error, 'Please try again.'),
+      raw: error instanceof Error ? error.message : String(error),
+    });
     addToast({
       title: 'Couldn’t save how you get there',
       description: getErrorMessage(error, 'Please try again.'),
@@ -181,7 +205,11 @@ function LegModeSheet({
       }),
     )
       .unwrap()
-      .catch(showFailure);
+      .then(() => true)
+      .catch((error: unknown) => {
+        showFailure(error);
+        return false;
+      });
 
   const writeTyped = (typedMinutes: number | null) =>
     void write({
@@ -196,6 +224,10 @@ function LegModeSheet({
 
   const chooseMode = (mode: LegMode) => {
     if (canBook && isBookedMode(mode)) {
+      if (leg.booking !== null && leg.booking.mode !== mode) {
+        setPending(mode);
+        return;
+      }
       setBookingMode(mode);
       return;
     }
@@ -359,7 +391,11 @@ function LegModeSheet({
       }),
     )
       .unwrap()
-      .catch(showFailure);
+      .then(() => true)
+      .catch((error: unknown) => {
+        showFailure(error);
+        return false;
+      });
 
   const useUsualWay = () => {
     if (leg.booking !== null) {
@@ -371,25 +407,13 @@ function LegModeSheet({
     void writeUsualWay();
   };
 
-  const settleBooking = async (isDeleted: boolean) => {
-    const target = pending;
-    const booking = leg.booking;
-    setPending(null);
-    if (target === null || booking === null) return;
-    setIsCustomOpen(false);
-    setDraft('');
-    await (target === 'USUAL'
-      ? writeUsualWay()
-      : write({
-          mode: target,
-          typedMinutes: null,
-          viaStayMinutes:
-            target === 'DRIVE' ? (leg.toEvent.viaStayMinutes ?? null) : null,
-        }));
-    if (!isDeleted) return;
+  const scheduleBookingDelete = (
+    booking: BookedLeg,
+    onUndo: (() => void) | null,
+  ) =>
     deferAction(
       travelDeleteKey(booking.info.id),
-      `Deleted the ${bookedNoun}`,
+      `Deleted the ${BOOKED_NOUNS[booking.mode]}`,
       async () => {
         try {
           await dispatch(
@@ -402,12 +426,61 @@ function LegModeSheet({
           ).unwrap();
           return null;
         } catch (removeError) {
-          return getErrorMessage(
+          console.error(removeError);
+          const message = getErrorMessage(
             removeError,
-            `We couldn’t delete the ${bookedNoun}.`,
+            `We couldn’t delete the ${BOOKED_NOUNS[booking.mode]}.`,
           );
+          setFailure({
+            message,
+            raw:
+              removeError instanceof Error
+                ? removeError.message
+                : String(removeError),
+          });
+          return message;
         }
       },
+      onUndo,
+    );
+
+  const settleBooking = async (isDeleted: boolean) => {
+    const target = pending;
+    const booking = leg.booking;
+    setPending(null);
+    if (target === null || booking === null) return;
+    if (target !== 'USUAL' && isBookedMode(target)) {
+      if (isDeleted) scheduleBookingDelete(booking, null);
+      setBookingMode(target);
+      return;
+    }
+    const previous = {
+      travelFromPrevious: leg.toEvent.travelFromPrevious,
+      viaStayMinutes: leg.toEvent.viaStayMinutes,
+    };
+    setIsCustomOpen(false);
+    setDraft('');
+    const isWritten = await (target === 'USUAL'
+      ? writeUsualWay()
+      : write({
+          mode: target,
+          typedMinutes: null,
+          viaStayMinutes:
+            target === 'DRIVE' ? (leg.toEvent.viaStayMinutes ?? null) : null,
+        }));
+    if (!isWritten || !isDeleted) return;
+    scheduleBookingDelete(
+      booking,
+      () =>
+        void dispatch(
+          setEventLeg({
+            tripId: trip.id,
+            eventId: leg.toEvent.id,
+            ...previous,
+          }),
+        )
+          .unwrap()
+          .catch(showFailure),
     );
   };
 
@@ -416,10 +489,42 @@ function LegModeSheet({
     onChangeTime();
   };
 
+  const leaveFlow = () => {
+    setBookingMode(null);
+    setIsFlowDirty(false);
+  };
+  const requestBack = useDiscardGuard({
+    isDirty: isFlowDirty,
+    onClose: leaveFlow,
+  });
+  const requestClose = useDiscardGuard({ isDirty: isFlowDirty, onClose });
+
+  const held = leg.booking;
+  const bookingSubtitle =
+    held === null
+      ? ''
+      : [
+          formatBookedTimes(trip, held)?.replace(/ → /g, '\u00a0→\u00a0') ??
+            null,
+          `${held.info.travellerIds.length}\u00a0going`,
+        ]
+          .filter((part): part is string => part !== null)
+          .join(' · ');
+  const fitLine =
+    held === null
+      ? null
+      : (readBookedLegFit(trip, held, leg.fromEvent, leg.toEvent)?.text ??
+        null);
+
+  const noticeTitle =
+    pending === null
+      ? ''
+      : `${pending === 'USUAL' ? 'Going back to the usual way.' : `Switching to ${MODE_NAMES[pending]}.`} What about the ${bookedNoun}?`;
+
   return (
     <DetailSheet
       isOpen
-      onClose={onClose}
+      onClose={requestClose}
       title={`${leg.from.name} to ${leg.to.name}`}
       viewKey={bookingMode === null ? 'leg' : 'booking'}
       footer={
@@ -428,18 +533,27 @@ function LegModeSheet({
             type='button'
             variant='primary'
             className='w-full'
+            disabled={pending !== null}
             onClick={handleNavigate}
           >
             {directionsMode === null ? 'Open in Maps' : 'Navigate'}
           </Button>
-        ) : undefined
+        ) : (
+          <div ref={setFooterHost} />
+        )
       }
     >
       {bookingMode !== null && leg.fromEvent !== null ? (
         <div className='space-y-4'>
-          <BackLink onBack={() => setBookingMode(null)} />
+          <BackHeading
+            onBack={() => void requestBack()}
+            title={
+              leg.booking?.mode === bookingMode
+                ? `The ${BOOKED_NOUNS[bookingMode]}`
+                : `Add the ${BOOKED_NOUNS[bookingMode]}`
+            }
+          />
           <BetweenTravelFlow
-            isInline
             trip={trip}
             currentUserId={currentUserId}
             mode={bookingMode}
@@ -450,7 +564,10 @@ function LegModeSheet({
             attachedToEventId={
               leg.booking?.mode === bookingMode ? leg.toEvent.id : null
             }
-            onClose={() => setBookingMode(null)}
+            footerHost={footerHost}
+            onDirty={() => setIsFlowDirty(true)}
+            onCancel={() => void requestBack()}
+            onClose={leaveFlow}
           />
         </div>
       ) : (
@@ -483,12 +600,13 @@ function LegModeSheet({
             </InlineNotice>
           )}
           {pending !== null && leg.booking !== null && (
-            <InlineNotice tone='info' title={`What about the ${bookedNoun}?`}>
-              <div className='mt-2 flex flex-col gap-2'>
+            <InlineNotice tone='info' title={noticeTitle}>
+              <div className='mt-3 flex flex-col items-start gap-3'>
                 <Button
                   type='button'
-                  variant='secondary'
+                  variant='primary'
                   size='sm'
+                  className={NOTICE_ACTION_CLASSES.info}
                   onClick={() => void settleBooking(false)}
                 >
                   Keep the {bookedNoun} as its own row
@@ -497,6 +615,7 @@ function LegModeSheet({
                   type='button'
                   variant='secondary'
                   size='sm'
+                  className={NOTICE_DESTRUCTIVE_CLASSES}
                   onClick={() => void settleBooking(true)}
                 >
                   Delete the {bookedNoun}
@@ -505,6 +624,7 @@ function LegModeSheet({
                   type='button'
                   variant='tertiary'
                   size='sm'
+                  className={NOTICE_QUIET_CLASSES.info}
                   onClick={() => setPending(null)}
                 >
                   Never mind
@@ -518,7 +638,9 @@ function LegModeSheet({
               <PillGroup<LegMode>
                 label='How are you getting there?'
                 options={modeOptions}
-                value={leg.mode}
+                value={
+                  pending === null || pending === 'USUAL' ? leg.mode : pending
+                }
                 onChange={chooseMode}
                 wrapsNarrow
               />
@@ -534,49 +656,81 @@ function LegModeSheet({
               )}
             </div>
           )}
-          <div className='bg-muted/60 border-border/60 space-y-1 rounded-lg border px-3 py-3'>
-            <p className='font-medium'>{line}</p>
-            {leg.booking !== null && (
+          {failure !== null && (
+            <div className='space-y-1'>
+              <p className='text-destructive text-sm' role='alert'>
+                {failure.message}
+              </p>
+              <DebugDetails message={failure.raw} />
+            </div>
+          )}
+          {held !== null && canChange && isBookedMode(held.mode) && (
+            <div className='space-y-1'>
+              <ActionRow
+                isRoomy
+                hasChevron
+                icon={LEG_MODE_ICONS[held.mode]}
+                label={formatBookedName(held.info)}
+                subtitle={bookingSubtitle}
+                onClick={() => setBookingMode(held.mode)}
+              />
               <FlightStatusText
                 trip={trip}
-                booking={leg.booking.info}
+                booking={held.info}
                 hasCheckedAt
-                className='block'
+                className='block px-3'
+              />
+              {fitLine !== null && (
+                <p className='dark:text-warning px-3 text-sm text-amber-800'>
+                  {fitLine}
+                </p>
+              )}
+            </div>
+          )}
+          {(held === null || !canChange) && (
+            <div className='bg-muted/60 border-border/60 space-y-1 rounded-lg border px-3 py-3'>
+              <p className='font-medium'>{line}</p>
+              {leg.booking !== null && (
+                <FlightStatusText
+                  trip={trip}
+                  booking={leg.booking.info}
+                  hasCheckedAt
+                  className='block'
+                />
+              )}
+              {notes.map((note) =>
+                note === 'beta' ? (
+                  <p
+                    key={note}
+                    className='text-muted-foreground flex items-center gap-1 text-sm'
+                  >
+                    Beta from Google
+                    <HelpTip title='Walking and cycling times are in beta'>
+                      Google is still testing walking and cycling times, so they
+                      can miss paths or shortcuts. Change the time below if it
+                      looks off.
+                    </HelpTip>
+                  </p>
+                ) : (
+                  <p key={note} className='text-muted-foreground text-sm'>
+                    {note}
+                  </p>
+                ),
+              )}
+            </div>
+          )}
+          {canChange &&
+            isBookedLeg &&
+            isBookedMode(leg.mode) &&
+            leg.booking === null && (
+              <ActionRow
+                isRoomy
+                hasChevron
+                icon={LEG_MODE_ICONS[leg.mode]}
+                label={`Add the ${BOOKED_NOUNS[leg.mode]}`}
+                onClick={() => setBookingMode(leg.mode as BookedMode)}
               />
             )}
-            {notes.map((note) =>
-              note === 'beta' ? (
-                <p
-                  key={note}
-                  className='text-muted-foreground flex items-center gap-1 text-sm'
-                >
-                  Beta from Google
-                  <HelpTip title='Walking and cycling times are in beta'>
-                    Google is still testing walking and cycling times, so they
-                    can miss paths or shortcuts. Change the time below if it
-                    looks off.
-                  </HelpTip>
-                </p>
-              ) : (
-                <p key={note} className='text-muted-foreground text-sm'>
-                  {note}
-                </p>
-              ),
-            )}
-          </div>
-          {canChange && isBookedLeg && isBookedMode(leg.mode) && (
-            <ActionRow
-              isRoomy
-              hasChevron
-              icon={LEG_MODE_ICONS[leg.mode]}
-              label={
-                leg.booking === null
-                  ? `Add the ${BOOKED_NOUNS[leg.mode]}`
-                  : `Change the ${BOOKED_NOUNS[leg.mode]}, or who’s on it`
-              }
-              onClick={() => setBookingMode(leg.mode as BookedMode)}
-            />
-          )}
           {canChange && !isBookedLeg && (
             <div className='space-y-2'>
               <p className='text-sm font-medium'>Your own travel time</p>

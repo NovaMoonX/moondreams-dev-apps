@@ -9,6 +9,7 @@ import {
   formatBookedLine,
   formatBookedName,
   formatBookedTimes,
+  readBookedLegFit,
 } from '@apps/waypoint/utils/bookedLegs';
 import {
   formatLegDistance,
@@ -29,7 +30,12 @@ interface LegRowProps {
 /** A slim row between two stops saying how the group gets from one to the next. */
 function LegRow({ trip, leg, minutes, onOpen }: LegRowProps) {
   const { booking } = leg;
-  const isTight = booking === null && isTightLeg(minutes, leg.gapMinutes);
+  const fit =
+    booking === null
+      ? null
+      : readBookedLegFit(trip, booking, leg.fromEvent, leg.toEvent);
+  const isTight =
+    fit !== null || (booking === null && isTightLeg(minutes, leg.gapMinutes));
   const label =
     booking === null
       ? (formatLegLabel(leg.mode, minutes, leg.fromEvent !== null) ??
@@ -38,7 +44,12 @@ function LegRow({ trip, leg, minutes, onOpen }: LegRowProps) {
   const times = booking === null ? null : formatBookedTimes(trip, booking);
   const gap = leg.gapMinutes ?? 0;
   const between = gap <= 0 ? 'no gap' : `only a ${formatLegMinutes(gap)} gap`;
-  const text = isTight ? `${label} · ${between}` : label;
+  const text =
+    fit !== null
+      ? `${label}. ${fit.text}`
+      : isTight
+        ? `${label} · ${between}`
+        : label;
   return (
     <Button
       type='button'
@@ -59,15 +70,19 @@ function LegRow({ trip, leg, minutes, onOpen }: LegRowProps) {
         <span className='shrink-0'>{text}</span>
       ) : (
         <span className='flex min-w-0 items-baseline'>
-          <span className='min-w-0 truncate'>
+          <span className='max-w-full min-w-20 shrink-0 truncate'>
             {formatBookedName(booking.info)}
           </span>
-          {times !== null && (
+          {times !== null && fit === null && (
             <span className='shrink-0 whitespace-pre'>{` · ${times}`}</span>
           )}
-          <span className='shrink-0 whitespace-pre max-[359px]:hidden'>
-            {` · ${booking.info.travellerIds.length} going`}
-          </span>
+          {fit === null ? (
+            <span className='shrink-0 whitespace-pre max-[359px]:hidden'>
+              {` · ${booking.info.travellerIds.length} going`}
+            </span>
+          ) : (
+            <span className='min-w-0 truncate whitespace-pre'>{` · ${fit.short}`}</span>
+          )}
         </span>
       )}
       {booking !== null && (

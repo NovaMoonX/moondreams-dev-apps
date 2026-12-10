@@ -65,6 +65,8 @@ export const toEnd = (text: string): TravelEnd | null => {
       };
 };
 
+export const toNoBreak = (text: string) => text.replace(/ /g, '\u00a0');
+
 export const fromEnd = (end: TravelEnd | null) => end?.code ?? end?.label ?? '';
 
 export const toFlightText = (flight: TravelFlight | null) =>

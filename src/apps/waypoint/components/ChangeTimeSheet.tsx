@@ -12,9 +12,12 @@ import { PillGroup } from '@/components/PillGroup';
 import { useNow } from '@/hooks/useNow';
 import { getErrorMessage } from '@/utils/errorUtils';
 import { formatClockTime } from '@/utils/formatUtils';
+import { useAppSelector } from '@/store';
 import { useShiftWithUndo } from '@apps/waypoint/hooks/useShiftWithUndo';
 import type { TimelineEvent, TripSpace } from '@apps/waypoint/types';
 import { FitWarnings } from '@apps/waypoint/components/WhereItFits';
+import { selectTravelInfos } from '@apps/waypoint/store/selectors';
+import { getEventFitBookings } from '@apps/waypoint/utils/bookedLegs';
 import { getEventAttendeeIds } from '@apps/waypoint/utils/attendeeCalculators';
 import { formatEventTitle } from '@apps/waypoint/utils/eventTitle';
 import { canChangeEvent } from '@apps/waypoint/utils/roleGuards';
@@ -72,6 +75,7 @@ function ChangeTimeSheet({
 }: ChangeTimeSheetProps) {
   const shiftWithUndo = useShiftWithUndo();
   const now = useNow(60_000);
+  const travelInfos = useAppSelector(selectTravelInfos);
   const [choice, setChoice] = useState<Choice | null>(null);
   const [isAlso, setIsAlso] = useState(false);
   const [isListOpen, setIsListOpen] = useState(false);
@@ -147,9 +151,13 @@ function ChangeTimeSheet({
       ...getDayFitStops(trip, events, stop.startMs, timezone, movingIds),
       ...moving.map(shifted).filter((candidate): candidate is FitStop => candidate !== null),
     ];
+    const bookings = [event, ...moving]
+      .flatMap((candidate) => getEventFitBookings(trip, travelInfos, candidate.id))
+      .filter((booking, index, all) => all.findIndex((other) => other.fromId === booking.fromId && other.toId === booking.toId && other.departMs === booking.departMs && other.arriveMs === booking.arriveMs) === index);
     return checkTimeFit({
       stop,
       others,
+      bookings,
       now: choice?.kind === 'now' ? null : getPastCheckNow(trip, stop.startMs, timezone, now),
     });
   };
