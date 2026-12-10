@@ -174,6 +174,7 @@ import {
   useAutoChecks,
   useForgetBillMatch,
 } from '@apps/runway/hooks/useAutoPay';
+import BillNoticeCard from '@apps/runway/components/BillNoticeCard';
 import { useBillPaid } from '@apps/runway/hooks/useBillPaid';
 import { useIsSelfPaying } from '@apps/runway/hooks/useSelfPaying';
 import { useHoldsUndo } from '@apps/runway/hooks/useHoldsUndo';
@@ -211,7 +212,7 @@ import {
   selectItemLooks,
   selectStance,
 } from '@apps/runway/store/selectors/runwaySelectors';
-import { getBillCardName, getCardNamer } from '@apps/runway/utils/cardText';
+import { getBillCardName } from '@apps/runway/utils/cardText';
 import {
   selectBalances,
   selectBillCover,
@@ -260,6 +261,7 @@ import AlertsPanel from '@apps/runway/components/AlertsPanel';
 import { getEachTimeCents } from '@apps/runway/engine/alerts';
 import { useAlerts } from '@apps/runway/hooks/useAlerts';
 import { getAlertsSummary } from '@apps/runway/utils/alertText';
+import { getCardNamer } from '@apps/runway/engine/pairing';
 
 type View =
   | 'menu'
@@ -519,17 +521,25 @@ function ItemSheet({
     (state) => state.runway.items.find((item) => item.id === itemId) ?? null,
   );
   const [phase, setPhase] = useState<Phase>(
-    startsAtStep === undefined ? 'sheet' : 'change',
+    startsAtStep === undefined || startsAtStep === 'end' ? 'sheet' : 'change',
   );
   const [convertTo, setConvertTo] = useState<ConvertKind>('goal');
   const [pairingsSeed, setPairingsSeed] = useState<Pairing[] | null>(null);
   const [planAhead, setPlanAhead] = useState<'date' | 'stretch' | null>(null);
   const [focusedChange, setFocusedChange] = useState(presetChange ?? null);
   const [isChangeFromList, setIsChangeFromList] = useState(false);
-  const [openStep, setOpenStep] = useState<string | null>(startsAtStep ?? null);
+  const [openStep, setOpenStep] = useState<string | null>(
+    startsAtStep === 'end' ? null : (startsAtStep ?? null),
+  );
   const [isPausing, setIsPausing] = useState(false);
   const [view, setView] = useState<View>(
-    presetChange ? 'changeSheet' : presetEventId ? 'planChoice' : 'menu',
+    startsAtStep === 'end'
+      ? 'end'
+      : presetChange
+        ? 'changeSheet'
+        : presetEventId
+          ? 'planChoice'
+          : 'menu',
   );
   const [reason, setReason] = useState('');
   const [isReasonOpen, setIsReasonOpen] = useState(false);
@@ -1867,6 +1877,13 @@ function ItemSheet({
       )}
       {pastEnd !== null && (
         <p className='text-muted-foreground text-sm'>{pastEnd}</p>
+      )}
+      {itemKind === 'bill' && (
+        <BillNoticeCard
+          billId={itemId}
+          billName={version?.payload.name ?? ''}
+          payment={payment ?? null}
+        />
       )}
       <ActionTiles tiles={tiles} />
       <ActionGroup>
