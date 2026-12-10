@@ -105,6 +105,7 @@ import type {
   ChangeDoc,
   ShareSummary,
   ChangeSealed,
+  BankNotice,
   ClosingDoc,
   EmailEventDoc,
   EmailEventSealed,
@@ -4888,7 +4889,7 @@ async function writeSeedPurchases(
 }
 
 /**
- * Jamie's purchases from email: the forwarding address with a Gmail confirmation Runway couldn't follow (so the Confirm notice shows), four emailed purchases on the Venture X (today's, and two waiting 9 and 10 days for their bank, so Home counts 2, and one from 3 days ago still inside the 5 days), one email of each other outcome (a bank, a store and a not-money sender, each tagged) and a filter. No bank charge of the same amount sits on the Venture X, so none merges.
+ * Jamie's purchases from email: the forwarding address with a Gmail confirmation Runway couldn't follow (so the Confirm notice shows), four emailed purchases on the Venture X (today's, and two waiting 9 and 10 days for their bank, so Home counts 2, and one from 3 days ago still inside the 5 days), one email of each other outcome (a bank, a store and a not-money sender, each tagged), seven bank notices (a failed laptop payment over a paid mark, a scheduled water payment, an unmatched failed Comcast payment, a cancelled streaming subscription, a due payment no bill matches, a deposit and a declined charge) and a filter. No bank charge of the same amount sits on the Venture X, so none merges.
  */
 async function writeSeedEmail(
   context: SeedContext,
@@ -5228,6 +5229,114 @@ async function writeSeedEmail(
     ];
     return templates[index % templates.length];
   };
+  const nextOnDay = (day: number) => {
+    const now = new Date(today);
+    return Date.UTC(
+      now.getUTCFullYear(),
+      now.getUTCMonth() + (day > now.getUTCDate() ? 0 : 1),
+      day,
+    );
+  };
+  // The laptop plan's payment marked paid ahead of time, so a failed-payment email finds a paid mark to question.
+  const laptopDueOn = Date.UTC(
+    new Date(today).getUTCFullYear(),
+    new Date(today).getUTCMonth() + 1,
+    15,
+  );
+  await writeSeedPaidAhead(context, plan, encryption, batch, today);
+  const notice = (
+    kind: BankNotice['kind'],
+    payee: string | null,
+    amountCents: number | null,
+    date: number | null,
+    isCardPayment = false,
+  ): BankNotice => ({
+    kind,
+    payee,
+    amountCents,
+    date,
+    lastFour: '4821',
+    isCardPayment,
+  });
+  const notices: {
+    slug: string;
+    hoursAgo: number;
+    subject: string;
+    body: string;
+    readBy: 'pattern' | 'ai';
+    notice: BankNotice;
+  }[] = [
+    {
+      slug: 'failed-laptop',
+      hoursAgo: 3,
+      subject: 'Your payment could not be processed',
+      body: `Hi Jamie,\n\nYour payment of $89.00 to Laptop payment plan scheduled for ${formatDateOrdinalUTC(laptopDueOn)} could not be processed. Please check your account and try again.\n\nThanks,\nCapital One`,
+      readBy: 'ai',
+      notice: notice(
+        'paymentFailed',
+        'Laptop payment plan',
+        8_900,
+        laptopDueOn,
+      ),
+    },
+    {
+      slug: 'scheduled-water',
+      hoursAgo: 6,
+      subject: 'Your payment is scheduled',
+      body: `Your payment of $68.00 to Water is scheduled for ${formatDateOrdinalUTC(nextOnDay(12))} from your checking account ending in 4821.\n\nView your payments at https://www.capitalone.com/payments`,
+      readBy: 'ai',
+      notice: notice('paymentScheduled', 'Water', 6_800, nextOnDay(12)),
+    },
+    {
+      slug: 'failed-comcast',
+      hoursAgo: 9,
+      subject: 'Your payment to Comcast was returned',
+      body: cluttered(
+        `Your payment of $84.12 to Comcast on ${formatDateOrdinalUTC(today - DAY_MS)} was returned.\nAccount ending in 4821`,
+        'Capital One',
+        'capitalone.com',
+      ),
+      readBy: 'ai',
+      notice: notice('paymentFailed', 'Comcast', 8_412, today - DAY_MS),
+    },
+    {
+      slug: 'cancelled-streaming',
+      hoursAgo: 14,
+      subject: 'Your Streaming subscription has been cancelled',
+      body: 'Your Streaming subscription has been cancelled. You will not be charged again.\n\nIf this was a mistake, you can restart it from your Streaming account.',
+      readBy: 'ai',
+      notice: notice('subscriptionCancelled', 'Streaming', 1_599, null),
+    },
+    {
+      slug: 'due-power',
+      hoursAgo: 20,
+      subject: 'A payment is due soon',
+      body: `Reminder: your payment of $112.40 to City Power & Light is due on ${formatDateOrdinalUTC(today + 9 * DAY_MS)}.`,
+      readBy: 'ai',
+      notice: notice(
+        'paymentDue',
+        'City Power & Light',
+        11_240,
+        today + 9 * DAY_MS,
+      ),
+    },
+    {
+      slug: 'deposit',
+      hoursAgo: 30,
+      subject: 'A deposit posted to your account',
+      body: 'A deposit of $2,134.80 from Northwind Studio posted to your checking account ending in 4821.',
+      readBy: 'pattern',
+      notice: notice('deposit', 'Northwind Studio', 213_480, today - DAY_MS),
+    },
+    {
+      slug: 'declined',
+      hoursAgo: 36,
+      subject: 'Your card was declined',
+      body: 'A purchase of $6.50 at Blue Bottle Coffee with your Venture X card ending in 4821 was declined.',
+      readBy: 'pattern',
+      notice: notice('declined', 'Blue Bottle Coffee', 650, today - DAY_MS),
+    },
+  ];
   const events: (Pick<
     EmailEventDoc,
     'id' | 'receivedAt' | 'outcome' | 'senderKind'
@@ -5405,6 +5514,28 @@ async function writeSeedEmail(
         readBy: null,
       },
     },
+    ...notices.map((entry) => ({
+      id: `seed-email-event-notice-${entry.slug}`,
+      receivedAt: context.now - entry.hoursAgo * hour,
+      outcome: 'notice' as const,
+      senderKind: 'bank' as const,
+      purchaseId: null,
+      sealed: {
+        from: 'alerts@capitalone.com',
+        subject: entry.subject,
+        subjectTemplate: entry.subject
+          .toLowerCase()
+          .replace(/\$\d[\d,]*\.\d{2}/, '{amount}'),
+        ...readEmail(
+          entry.body,
+          { amountCents: entry.notice.amountCents, merchant: null },
+          'all',
+        ),
+        readBy: entry.readBy,
+        senderCompany: 'Capital One',
+        bankNotice: entry.notice,
+      },
+    })),
   ];
   await Promise.all(
     events.map(async (entry) => {
@@ -5417,6 +5548,8 @@ async function writeSeedEmail(
         outcome: entry.outcome,
         senderKind: entry.senderKind,
         purchaseId: entry.purchaseId,
+        noticeAnswer: null,
+        noticeAnsweredAt: null,
         expiresAt: expiresAt(entry.receivedAt),
         sealed: await sealJson(
           {
@@ -5460,7 +5593,7 @@ async function writeSeedEmail(
       encryption,
     ),
   } satisfies EmailFilterDoc);
-  return 1 + purchases.length + 1 + events.length + 1;
+  return 1 + purchases.length + 1 + events.length + 1 + 1;
 }
 
 /** Jamie's Done for you, one entry per kind a row can show, including one written before subjects were kept. */

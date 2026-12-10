@@ -88,6 +88,7 @@ import {
   useMatchDeposits,
 } from '@apps/runway/hooks/useBankMatch';
 import { useAutoPay } from '@apps/runway/hooks/useAutoPay';
+import { useNoticePaid } from '@apps/runway/hooks/useBankNotices';
 import { useShareSummary } from '@apps/runway/hooks/useShareSummary';
 import { useLinkHistory } from '@apps/runway/hooks/useLinkHistory';
 import { useReleasedCharges } from '@apps/runway/hooks/useReleasedCharges';
@@ -394,6 +395,7 @@ function RunwayContent() {
   useFreshListenersOnReturn(useIsGateOpen('runway', EMAIL_PURCHASES_GATE_ID));
   useMatchBankPurchases(user?.uid ?? null);
   useAutoPay(user?.uid ?? null);
+  useNoticePaid(user?.uid ?? null);
   useShareSummary(user?.uid ?? null);
   useMatchDeposits(user?.uid ?? null);
   useMatchAccountPairs(user?.uid ?? null);
