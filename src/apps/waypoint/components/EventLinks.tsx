@@ -16,7 +16,11 @@ import { UNDO_WINDOW_MS } from '@/lib/undo';
 import { useAppDispatch } from '@/store';
 import { getErrorMessage } from '@/utils/errorUtils';
 import { getWebLinkHost, toWebLink } from '@/utils/urlUtils';
-import { EVENT_LINK_KIND_LABELS, EVENT_LINK_LABEL_MAX, EVENT_LINK_LIMIT } from '@apps/waypoint/constants';
+import {
+  EVENT_LINK_KIND_LABELS,
+  EVENT_LINK_LABEL_MAX,
+  EVENT_LINK_LIMIT,
+} from '@apps/waypoint/constants';
 import { updateEventLinks } from '@apps/waypoint/store/actions/eventActions';
 import type { EventLink, TimelineEvent, TripSpace } from '@apps/waypoint/types';
 import { createEventLink } from '@apps/waypoint/utils/eventLinks';
@@ -32,21 +36,31 @@ interface EventLinksRowProps {
 export function EventLinksRow({ links, hasFooterLink }: EventLinksRowProps) {
   if (links.length === 0 || (links.length === 1 && hasFooterLink)) return null;
   return (
-    <div className='flex min-w-0 items-baseline gap-2 text-sm' onClick={(clickEvent) => clickEvent.stopPropagation()}>
+    <div
+      className='flex min-w-0 items-baseline gap-2 text-sm'
+      onClick={(clickEvent) => clickEvent.stopPropagation()}
+    >
       <span className='text-muted-foreground shrink-0'>Links</span>
       <span className='flex min-w-0 flex-wrap items-center gap-x-1'>
         {links.map((link, index) => (
-          <span key={link.id} className='inline-flex min-w-0 items-center gap-1'>
-            {index > 0 && <span className='text-muted-foreground' aria-hidden='true'>·</span>}
+          <span
+            key={link.id}
+            className='inline-flex min-w-0 items-center gap-1'
+          >
             <a
               href={link.url}
               target='_blank'
               rel='noreferrer'
-              className='text-primary relative inline-flex max-w-full min-w-0 items-center gap-1 hover:underline before:absolute before:inset-x-0 before:-inset-y-2.5'
+              className='text-primary relative inline-flex max-w-full min-w-0 items-center gap-1 before:absolute before:inset-x-0 before:-inset-y-2.5 hover:underline'
             >
               <span className='truncate'>{link.label}</span>
               <ExternalLink className='h-3 w-3 shrink-0' aria-hidden='true' />
             </a>
+            {index < links.length - 1 && (
+              <span className='text-muted-foreground' aria-hidden='true'>
+                ·
+              </span>
+            )}
           </span>
         ))}
       </span>
@@ -80,11 +94,17 @@ export function AddEventLink({ trip, event, links }: AddEventLinkProps) {
   };
 
   const write = (next: EventLink[]) =>
-    dispatch(updateEventLinks({ uid: user?.uid ?? '', trip, event, links: next })).unwrap();
+    dispatch(
+      updateEventLinks({ uid: user?.uid ?? '', trip, event, links: next }),
+    ).unwrap();
 
   const showFailure = (error: unknown) => {
     console.error(error);
-    addToast({ title: 'Couldn’t save the link', description: getErrorMessage(error, 'Please try again.'), type: 'error' });
+    addToast({
+      title: 'Couldn’t save the link',
+      description: getErrorMessage(error, 'Please try again.'),
+      type: 'error',
+    });
   };
 
   const save = () => {
@@ -98,7 +118,10 @@ export function AddEventLink({ trip, event, links }: AddEventLinkProps) {
           title: `Added the ${link.label === link.url ? 'link' : link.label}`,
           type: 'success',
           duration: UNDO_WINDOW_MS,
-          action: { label: 'Undo', onClick: () => void write(links).catch(showFailure) },
+          action: {
+            label: 'Undo',
+            onClick: () => void write(links).catch(showFailure),
+          },
         });
       })
       .catch(showFailure)
@@ -143,9 +166,15 @@ export function AddEventLink({ trip, event, links }: AddEventLinkProps) {
             }}
           />
           {isMapLink && (
-            <p className='text-muted-foreground text-sm'>That’s a map link. Set the place in Modify instead.</p>
+            <p className='text-muted-foreground text-sm'>
+              That’s a map link. Set the place in Modify instead.
+            </p>
           )}
-          {isFull && <p className='text-muted-foreground text-sm'>That’s 10 links. Remove one to add another.</p>}
+          {isFull && (
+            <p className='text-muted-foreground text-sm'>
+              That’s 10 links. Remove one to add another.
+            </p>
+          )}
           <ModalFooterActions
             cancelAction={
               <Button type='button' variant='secondary' onClick={close}>
@@ -153,7 +182,11 @@ export function AddEventLink({ trip, event, links }: AddEventLinkProps) {
               </Button>
             }
             rightActions={
-              <Button type='submit' loading={isSaving} disabled={webLink === null || isMapLink || isFull}>
+              <Button
+                type='submit'
+                loading={isSaving}
+                disabled={webLink === null || isMapLink || isFull}
+              >
                 Add link
               </Button>
             }
@@ -184,7 +217,13 @@ export function EventLinksField({ links, onChange }: EventLinksFieldProps) {
 
   const add = (url: string, preview: LinkPreview | null) => {
     const link = toWebLink(url);
-    if (link === null || isGoogleMapsLink(link) || isFull || links.some((existing) => existing.url === link)) return;
+    if (
+      link === null ||
+      isGoogleMapsLink(link) ||
+      isFull ||
+      links.some((existing) => existing.url === link)
+    )
+      return;
     onChange([...links, createEventLink(link, links, { preview })]);
     setDraftUrl('');
     setAddCount((count) => count + 1);
@@ -198,13 +237,26 @@ export function EventLinksField({ links, onChange }: EventLinksFieldProps) {
   };
 
   const rename = (id: string, label: string) =>
-    onChange(links.map((link) => (link.id === id ? { ...link, label: label.slice(0, EVENT_LINK_LABEL_MAX) } : link)));
+    onChange(
+      links.map((link) =>
+        link.id === id
+          ? { ...link, label: label.slice(0, EVENT_LINK_LABEL_MAX) }
+          : link,
+      ),
+    );
 
   return (
     <div className='space-y-3'>
       {links.length > 0 && (
         <ReorderList
-          groups={[{ id: 'links', label: null, items: links, isOrdered: links.length > 1 }]}
+          groups={[
+            {
+              id: 'links',
+              label: null,
+              items: links,
+              isOrdered: links.length > 1,
+            },
+          ]}
           handleLabel='Reorder link'
           getItemLabel={(link) => link.label}
           onMove={({ itemId, toIndex }) => moveTo(itemId, toIndex)}
@@ -212,18 +264,27 @@ export function EventLinksField({ links, onChange }: EventLinksFieldProps) {
           renderRow={(link) => (
             <span className='flex min-w-0 items-center gap-2'>
               <span className='min-w-0 flex-1'>
-                <span className='block truncate font-medium'>{link.label || EVENT_LINK_KIND_LABELS[link.kind]}</span>
+                <span className='block truncate font-medium'>
+                  {link.label || EVENT_LINK_KIND_LABELS[link.kind]}
+                </span>
                 <span className='text-muted-foreground block truncate text-xs'>
-                  {link.isFromGoogleMaps ? `${getHost(link.url)} · From Google Maps` : getHost(link.url)}
+                  {link.isFromGoogleMaps
+                    ? `${getHost(link.url)} · From Google Maps`
+                    : getHost(link.url)}
                 </span>
               </span>
-              <ChevronRight className='text-muted-foreground h-4 w-4 shrink-0' aria-hidden='true' />
+              <ChevronRight
+                className='text-muted-foreground h-4 w-4 shrink-0'
+                aria-hidden='true'
+              />
             </span>
           )}
         />
       )}
       {isFull ? (
-        <p className='text-muted-foreground text-sm'>That’s 10 links. Remove one to add another.</p>
+        <p className='text-muted-foreground text-sm'>
+          That’s 10 links. Remove one to add another.
+        </p>
       ) : (
         <LinkAttachField
           key={addCount}
@@ -231,14 +292,26 @@ export function EventLinksField({ links, onChange }: EventLinksFieldProps) {
           preview={null}
           label=''
           startRevealed
-          placeholder={links.length === 0 ? 'Paste a website, menu or booking' : 'Paste another link'}
+          placeholder={
+            links.length === 0
+              ? 'Paste a website, menu or booking'
+              : 'Paste another link'
+          }
           onDraftChange={setDraftUrl}
           onChange={add}
           shouldFetchOnMount={false}
         />
       )}
-      {isMapLink && <p className='text-muted-foreground text-sm'>That’s a map link. Pick the place under Location instead.</p>}
-      <FormSheet isOpen={opened !== null} onClose={() => setOpenId(null)} title='Link'>
+      {isMapLink && (
+        <p className='text-muted-foreground text-sm'>
+          That’s a map link. Pick the place under Location instead.
+        </p>
+      )}
+      <FormSheet
+        isOpen={opened !== null}
+        onClose={() => setOpenId(null)}
+        title='Link'
+      >
         {opened && (
           <div className='space-y-4'>
             <div className='space-y-1.5'>
@@ -248,15 +321,25 @@ export function EventLinksField({ links, onChange }: EventLinksFieldProps) {
                 value={opened.label}
                 maxLength={EVENT_LINK_LABEL_MAX}
                 placeholder={EVENT_LINK_KIND_LABELS[opened.kind]}
-                onChange={(changeEvent) => rename(opened.id, changeEvent.target.value)}
+                onChange={(changeEvent) =>
+                  rename(opened.id, changeEvent.target.value)
+                }
               />
             </div>
             <ExternalLinkText href={opened.url} />
             {links.length > 1 && (
               <MoveChoices
                 itemNoun='link'
-                onMoveUp={openedIndex > 0 ? () => moveTo(opened.id, openedIndex - 1) : undefined}
-                onMoveDown={openedIndex < links.length - 1 ? () => moveTo(opened.id, openedIndex + 1) : undefined}
+                onMoveUp={
+                  openedIndex > 0
+                    ? () => moveTo(opened.id, openedIndex - 1)
+                    : undefined
+                }
+                onMoveDown={
+                  openedIndex < links.length - 1
+                    ? () => moveTo(opened.id, openedIndex + 1)
+                    : undefined
+                }
               />
             )}
             <ModalFooterActions
