@@ -1,3 +1,4 @@
+import { todayAsUtcDate } from '@apps/runway/engine/dates';
 import { createSelector } from '@reduxjs/toolkit';
 
 import type { RootState } from '@/store';
@@ -53,7 +54,7 @@ export const selectNoticeEvents = createSelector(
       : [],
 );
 
-/** The live bills as the notices read them. Takes today as its second argument. */
+/** The live bills as the notices read them. Takes the current time as its second argument. */
 export const selectNoticeBills = createSelector(
   [
     selectBills,
@@ -80,43 +81,41 @@ const NO_TASKS: SubscriptionTask[] = [];
 const NO_MARKS: NoticeMark[] = [];
 const NO_NOTICES: Record<string, BillNotice[]> = {};
 
-/** Failed or cancelled payments to flag in Things to fix. Takes today as its second argument. */
+/** Failed or cancelled payments to flag in Things to fix. Takes the current time as its second argument. */
 export const selectNoticeWarnings = createSelector(
   [
     selectNoticeEvents,
     selectNoticeBills,
-    (_state: RootState, today: number) => today,
+    (_state: RootState, now: number) => now,
   ],
-  (events, bills, today) =>
+  (events, bills, now) =>
     events.length === 0
       ? NO_WARNINGS
-      : findNoticeWarnings({ events, bills, now: today }),
+      : findNoticeWarnings({ events, bills, now }),
 );
 
-/** What the bank's emails say about each bill's payments. Takes today as its second argument. */
+/** What the bank's emails say about each bill's payments. Takes the current time as its second argument. */
 export const selectBillNotices = createSelector(
   [
     selectNoticeEvents,
     selectNoticeBills,
-    (_state: RootState, today: number) => today,
+    (_state: RootState, now: number) => now,
   ],
-  (events, bills, today) =>
-    events.length === 0
-      ? NO_NOTICES
-      : findBillNotices({ events, bills, now: today }),
+  (events, bills, now) =>
+    events.length === 0 ? NO_NOTICES : findBillNotices({ events, bills, now }),
 );
 
-/** Cancelled subscriptions whose bill can be ended. Takes today as its second argument. */
+/** Cancelled subscriptions whose bill can be ended. Takes the current time as its second argument. */
 export const selectSubscriptionTasks = createSelector(
   [
     selectNoticeEvents,
     selectNoticeBills,
-    (_state: RootState, today: number) => today,
+    (_state: RootState, now: number) => now,
   ],
-  (events, bills, today) =>
+  (events, bills, now) =>
     events.length === 0
       ? NO_TASKS
-      : findSubscriptionTasks({ events, bills, now: today }),
+      : findSubscriptionTasks({ events, bills, now }),
 );
 
 const NO_MATCHES: Record<string, NoticeMatch> = {};
@@ -126,7 +125,7 @@ export const selectNoticeMatches = createSelector(
   [
     selectNoticeEvents,
     selectNoticeBills,
-    (_state: RootState, today: number) => today,
+    (_state: RootState, now: number) => now,
   ],
   (events, bills) =>
     events.length === 0
@@ -142,17 +141,17 @@ export const selectNoticeMatches = createSelector(
         ),
 );
 
-/** Payments a "payment sent" email settles at Track, once everything it reads is loaded. Takes today as its second argument. */
+/** Payments a "payment sent" email settles at Track, once everything it reads is loaded. Takes the current time as its second argument. */
 export const selectNoticeMarks = createSelector(
   [
     selectNoticeEvents,
     selectNoticeBills,
     selectIsAutoPayReady,
     selectLevel,
-    (_state: RootState, today: number) => today,
+    (_state: RootState, now: number) => now,
   ],
-  (events, bills, isReady, level, today) =>
+  (events, bills, isReady, level, now) =>
     isReady && level === 'track' && events.length > 0
-      ? findNoticeMarks({ events, bills, today, now: today })
+      ? findNoticeMarks({ events, bills, today: todayAsUtcDate(now), now })
       : NO_MARKS,
 );

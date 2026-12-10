@@ -28,6 +28,7 @@ const payment = (
   highCents: cents,
   isPaid: false,
   markedAt: null,
+  isAppMark: false,
   ...extra,
 });
 const bill = (
@@ -255,6 +256,30 @@ assert.equal(
   }).length,
   0,
   'marked after the email',
+);
+const autoMarkedAfter = bill('b1', 'Comcast', [
+  payment(at(0), 8412, { isPaid: true, markedAt: now + 1000, isAppMark: true }),
+]);
+assert.equal(
+  findNoticeWarnings({ events: [failed], bills: [autoMarkedAfter], now })
+    .length,
+  1,
+  'an app mark after a failed email still asks',
+);
+assert.equal(
+  findNoticeWarnings({
+    events: [
+      failed,
+      {
+        ...event('e3', notice('paymentSent')),
+        receivedAt: failed.receivedAt + 500,
+      },
+    ],
+    bills: [autoMarkedAfter],
+    now,
+  }).length,
+  0,
+  'a later sent email settles an app mark',
 );
 assert.equal(
   findNoticeWarnings({ events: [failed], bills: [comcast], now }).length,

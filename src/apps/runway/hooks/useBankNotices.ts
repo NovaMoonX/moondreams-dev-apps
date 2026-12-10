@@ -60,8 +60,8 @@ async function writeNoticeMark(uid: string, mark: NoticeMark) {
 
 /** At Track, marks the payments a bank email says it sent, each recorded in Done for you with an Undo. A failed mark is not retried this session. */
 export function useNoticePaid(uid: string | null) {
-  const today = todayAsUtcDate(useNow(60_000));
-  const marks = useAppSelector((state) => selectNoticeMarks(state, today));
+  const now = useNow(60_000);
+  const marks = useAppSelector((state) => selectNoticeMarks(state, now));
   const tried = useRef(new Set<string>());
   const isRunning = useRef(false);
   const [runs, setRuns] = useState(0);
@@ -121,30 +121,30 @@ export function useNoticePaid(uid: string | null) {
 
 /** Failed or cancelled payments the bank emailed about, for Things to fix. */
 export function useNoticeWarnings() {
-  const today = todayAsUtcDate(useNow(60_000));
-  return useAppSelector((state) => selectNoticeWarnings(state, today));
+  const now = useNow(60_000);
+  return useAppSelector((state) => selectNoticeWarnings(state, now));
 }
 
 const NO_NOTICES: BillNotice[] = [];
 
 /** What the bank's emails say about one bill's payments, newest first. */
 export function useBillNotices(billId: string) {
-  const today = todayAsUtcDate(useNow(60_000));
+  const now = useNow(60_000);
   return useAppSelector(
-    (state) => selectBillNotices(state, today)[billId] ?? NO_NOTICES,
+    (state) => selectBillNotices(state, now)[billId] ?? NO_NOTICES,
   );
 }
 
 /** Cancelled subscriptions whose bill can be ended. */
 export function useSubscriptionTasks() {
-  const today = todayAsUtcDate(useNow(60_000));
-  return useAppSelector((state) => selectSubscriptionTasks(state, today));
+  const now = useNow(60_000);
+  return useAppSelector((state) => selectSubscriptionTasks(state, now));
 }
 
 /** The bill an email is about, when it names one. */
 export function useNoticeMatch(eventId: string) {
-  const today = todayAsUtcDate(useNow(60_000));
+  const now = useNow(60_000);
   return useAppSelector(
-    (state) => selectNoticeMatches(state, today)[eventId] ?? null,
+    (state) => selectNoticeMatches(state, now)[eventId] ?? null,
   );
 }

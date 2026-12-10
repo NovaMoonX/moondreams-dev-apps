@@ -1881,9 +1881,8 @@ function ItemSheet({
       {itemKind === 'bill' && (
         <BillNoticeCard
           billId={itemId}
+          billName={version?.payload.name ?? ''}
           payment={payment ?? null}
-          isBusy={paid.isBusy}
-          onMarkNotPaid={() => void paid.undo()}
         />
       )}
       <ActionTiles tiles={tiles} />

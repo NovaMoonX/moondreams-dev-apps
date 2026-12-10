@@ -18,25 +18,38 @@ import {
   useNoticeWarnings,
 } from '@apps/runway/hooks/useBankNotices';
 import { useEmailActions } from '@apps/runway/hooks/useEmailPurchases';
+import { useBillPaid } from '@apps/runway/hooks/useBillPaid';
+import { todayAsUtcDate } from '@apps/runway/engine/dates';
+import { selectBillPayments } from '@apps/runway/store/selectors/runwaySelectors';
+import { useNow } from '@/hooks/useNow';
+import { useAppSelector } from '@/store';
 
 interface BillNoticeCardProps {
   billId: string;
+  billName: string;
   payment: BillPayment | null;
-  isBusy: boolean;
-  onMarkNotPaid: () => void;
 }
 
 /** What the bank's emails say about this bill's next payment: a payment marked paid that the bank says failed (with the two ways to answer), a failed one that is still unpaid, or the amount and day the bank scheduled. */
-function BillNoticeCard({
-  billId,
-  payment,
-  isBusy,
-  onMarkNotPaid,
-}: BillNoticeCardProps) {
+function BillNoticeCard({ billId, billName, payment }: BillNoticeCardProps) {
   const notices = useBillNotices(billId);
   const warning = useNoticeWarnings().find(
     (entry) => entry.kind === 'matched' && entry.billId === billId,
   );
+  const today = todayAsUtcDate(useNow(60_000));
+  const failedDueOn = warning?.kind === 'matched' ? warning.dueOn : null;
+  const failedPayment = useAppSelector((state) =>
+    failedDueOn === null
+      ? null
+      : (selectBillPayments(state, today)[billId]?.find(
+          (entry) => entry.dueOn === failedDueOn,
+        ) ?? null),
+  );
+  const failedPaid = useBillPaid({
+    billId,
+    billName,
+    payment: failedPayment,
+  });
   const actions = useEmailActions();
   const { addToast } = useToast();
   const [isAnswering, setIsAnswering] = useState(false);
@@ -82,8 +95,8 @@ function BillNoticeCard({
             variant='primary'
             size='sm'
             className={NOTICE_ACTION_CLASSES.warning}
-            disabled={isBusy}
-            onClick={onMarkNotPaid}
+            disabled={failedPaid.isBusy}
+            onClick={() => void failedPaid.undo()}
           >
             {NOTICE_WORDS.markNotPaid}
           </Button>

@@ -22,6 +22,8 @@ export interface NoticePayment {
   isPaid: boolean;
   /** When the mark that paid it was written; null while unpaid. */
   markedAt: number | null;
+  /** The app wrote the mark on its own (autopay, an email), not from a charge or the person. */
+  isAppMark: boolean;
 }
 
 export interface NoticeBill {
@@ -250,7 +252,7 @@ export type NoticeWarning =
 const isProblem = (kind: BankNoticeKind): kind is NoticeProblemKind =>
   kind === 'paymentFailed' || kind === 'paymentCancelled';
 
-/** The failed or cancelled payments to flag: a matched one only while it is marked paid, with that mark made before the email arrived; one that matches nothing, named by its payee. An unpaid matched payment is already on the to-pay list. */
+/** The failed or cancelled payments to flag: a matched one only while it is marked paid, with that mark made before the email arrived, or written by the app on its own unless a later email says it went through; one that matches nothing, named by its payee. An unpaid matched payment is already on the to-pay list. */
 export function findNoticeWarnings(input: {
   events: readonly NoticeEvent[];
   bills: readonly NoticeBill[];
@@ -271,12 +273,25 @@ export function findNoticeWarnings(input: {
         return [{ ...base, kind: 'unmatched', payee: event.notice.payee }];
       }
       const found = findPayment(input.bills, match);
+      const wentThroughLater = input.events.some((other) => {
+        if (
+          other.notice.kind !== 'paymentSent' ||
+          other.receivedAt <= event.receivedAt
+        )
+          return false;
+        const sent = matchNotice(other, input.bills);
+        return sent?.billId === match.billId && sent.dueOn === match.dueOn;
+      });
+      const isMarkedAfter =
+        found?.payment.markedAt != null &&
+        found.payment.markedAt > event.receivedAt &&
+        (!found.payment.isAppMark || wentThroughLater);
       if (
         !found ||
         match.dueOn === null ||
         !found.payment.isPaid ||
         found.payment.markedAt === null ||
-        found.payment.markedAt > event.receivedAt
+        isMarkedAfter
       )
         return [];
       return [
@@ -423,6 +438,8 @@ export function toNoticeBills(input: {
       markedAt: payment.paid
         ? (createdAt.get(payment.paid.moveId) ?? null)
         : null,
+      isAppMark:
+        payment.paid?.auto != null && payment.paid.auto.purchaseId === null,
     })),
   }));
 }
