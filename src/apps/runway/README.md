@@ -67,6 +67,6 @@ Runway links banks through Plaid. Keep this list current whenever a change start
 
 - [PRODUCT.md](PRODUCT.md): the full product doc (story, how each part works in detail, build plan)
 - [UX.md](UX.md): screens and journeys
-- [HOW-PLANNING-WORKS.md](HOW-PLANNING-WORKS.md): in plain words, what comes out of each paycheck and why
+- [how-it-works/](how-it-works/README.md): in plain words, how each Runway process works (paychecks, Free to Spend, bills getting paid, email), for reading without the code
 - [TECHNICAL.md](TECHNICAL.md): data model, rules, architecture
 - [ISSUES.md](ISSUES.md): known issues and open work

@@ -41,6 +41,9 @@ import type { Cents } from '@apps/runway/types';
 import type { CostPayment } from '@apps/runway/engine/horizon';
 import type { Lookahead } from '@apps/runway/engine/lookahead';
 import type { AutoCheck } from '@apps/runway/engine/autoPay';
+import type { SubscriptionTask } from '@apps/runway/engine/bankNotices';
+import SubscriptionTaskRow from '@apps/runway/components/SubscriptionTaskRow';
+import { useSubscriptionTasks } from '@apps/runway/hooks/useBankNotices';
 import { useAutoChecks } from '@apps/runway/hooks/useAutoPay';
 import { useCostPaid } from '@apps/runway/hooks/useCostPaid';
 import { useDueCostRows } from '@apps/runway/hooks/useDueCostRows';
@@ -493,6 +496,7 @@ function DueBillsCard({
   const emojiOf = useLiveEmojiResolver();
   const costRows = useDueCostRows(lookahead, today);
   const { checks } = useAutoChecks();
+  const subscriptionTasks = useSubscriptionTasks();
   const dueBills = useDueBillEntries(lookahead, today);
   const due: DueRow[] = [
     ...dueBills.map((entry) => ({
@@ -501,7 +505,7 @@ function DueBillsCard({
     })),
     ...costRows.map((row) => ({ kind: 'cost' as const, ...row })),
   ].sort((a, b) => (costRows.length === 0 ? 0 : a.entry.dueOn - b.entry.dueOn));
-  if (due.length + checks.length === 0) return null;
+  if (due.length + checks.length + subscriptionTasks.length === 0) return null;
 
   const openBills = () => {
     showPlanSection('bills');
@@ -515,9 +519,17 @@ function DueBillsCard({
     (payments[entry.billId] ?? []).find(
       (payment) => payment.dueOn === entry.dueOn,
     ) ?? null;
-  const rows: (DueRow | { kind: 'check'; check: AutoCheck })[] = [
+  const rows: (
+    | DueRow
+    | { kind: 'check'; check: AutoCheck }
+    | { kind: 'subscription'; task: SubscriptionTask }
+  )[] = [
     ...due,
     ...checks.map((check) => ({ kind: 'check' as const, check })),
+    ...subscriptionTasks.map((task) => ({
+      kind: 'subscription' as const,
+      task,
+    })),
   ];
   const hidden = rows.slice(SHOWN_DUE);
   const isUnfolded = overflow === 'unfold' && isAllDueOpen;
@@ -538,15 +550,31 @@ function DueBillsCard({
       ? DUE_WORDS.count(due.length, isAnyLate, costRows.length > 0)
       : null;
   const firstCheckAt =
-    due.length > 0 ? shown.findIndex((row) => row.kind === 'check') : -1;
+    due.length > 0
+      ? shown.findIndex(
+          (row) => row.kind === 'check' || row.kind === 'subscription',
+        )
+      : -1;
   const toggleUnfolded = () => (isUnfolded ? closeAllDue() : openAllDue());
   const getRowKey = (row: (typeof rows)[number]) => {
+    if (row.kind === 'subscription') return `subscription-${row.task.eventId}`;
     if (row.kind === 'check')
       return `${row.check.kind}-${row.check.billId}-${row.check.dueOn}`;
     if (row.kind === 'cost') return `${row.entry.itemId}-${row.entry.costId}`;
     return row.entry.billId;
   };
   const renderRow = (row: (typeof rows)[number]) => {
+    if (row.kind === 'subscription') {
+      const payload =
+        bills.find(({ item }) => item.id === row.task.billId)?.version
+          .payload ?? null;
+      return (
+        <SubscriptionTaskRow
+          task={row.task}
+          emoji={payload ? emojiOf(payload.emoji, payload.groupId) : null}
+        />
+      );
+    }
     if (row.kind === 'check') {
       const payload =
         bills.find(({ item }) => item.id === row.check.billId)?.version

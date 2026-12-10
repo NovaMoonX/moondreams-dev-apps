@@ -43,6 +43,8 @@ export interface OpenEmailEvent extends EmailEventSealed {
   savedAt: number | null;
   addedByPersonAt: number | null;
   purchaseRemovedAt: number | null;
+  noticeAnswer: EmailEventDoc['noticeAnswer'];
+  noticeAnsweredAt: number | null;
   expiresAt: number;
 }
 
@@ -160,6 +162,8 @@ export function startEmailEventsListener(
               savedAt: data.savedAt ?? null,
               addedByPersonAt: data.addedByPersonAt ?? null,
               purchaseRemovedAt: data.purchaseRemovedAt ?? null,
+              noticeAnswer: data.noticeAnswer ?? null,
+              noticeAnsweredAt: data.noticeAnsweredAt ?? null,
               expiresAt: toMillis(data.expiresAt),
               from: payload.from ?? '',
               subject: payload.subject ?? '',
@@ -168,6 +172,7 @@ export function startEmailEventsListener(
               bodyText: payload.bodyText ?? null,
               readBy: payload.readBy ?? null,
               storeEmail: payload.storeEmail ?? null,
+              bankNotice: payload.bankNotice ?? null,
               senderLogo: toSenderLogo(payload.senderLogo),
               senderCompany: payload.senderCompany ?? null,
             };
