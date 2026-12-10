@@ -2825,6 +2825,20 @@ export const AUTO_PAY_WORDS = {
   forgetConfirm: 'Forget',
   pickTitle: (due: string) => `Which charge was it on ${due}?`,
   pickEmpty: (due: string) => `No charge near ${due} yet`,
+  pickElsewhere: (count: number, source: string) =>
+    `${count === 1 ? '1 charge' : `${count} charges`} near then on ${source}`,
+  pickSwitch: (source: string) => `Switch to ${source}`,
+  sourceFailed: 'That did not save. It\u2019s still charged where it was.',
+  sourceUnchanged:
+    'This bill isn\u2019t planned from today on, so there\u2019s nothing to change.',
+  pickNoSource: 'Pick where it\u2019s charged to see its charges',
+  sourceCaption: 'Charges from',
+  sourceNone: 'Not chosen yet',
+  sourceChange: 'Change where it\u2019s charged',
+  sourceLocked: 'Set on its card',
+  sourceSub: 'Used for this payment and every one after',
+  sourceSaved: (name: string, source: string) =>
+    `${name} is charged to ${source} from now on`,
   pickSearch: 'Search charges',
   pickRow: (date: string, source: string | null) =>
     source === null ? date : `${date} · ${source}`,
@@ -2836,15 +2850,10 @@ export const AUTO_PAY_WORDS = {
   cardBillNoDue: 'No due date yet',
   cardBillsMore: (count: number) => `Show ${count} more`,
   cardBillsFewer: 'Show fewer',
-  autoSummary: AUTO_PAY_ENGINE_WORDS.autoSummary,
-  emailSummary: (name: string, due: string, amount: string) =>
-    `${name} was marked paid from your bank’s email: ${amount} due\u00a0${due}.`,
   correctedSummary: (name: string, due: string, amount: string) =>
     `Changed ${name}'s ${due} payment to ${amount}.`,
-  matchedSummary: AUTO_PAY_ENGINE_WORDS.matchedSummary,
   matchUndoneSummary: (name: string, due: string) =>
     `Undid the match of ${name}'s ${due} payment.`,
-  matchedOne: AUTO_PAY_ENGINE_WORDS.matchedOne,
   matchedMany: (count: number) => `Matched ${count} charges to their bills`,
   matchedSub: 'It no longer counts as spending. Undo puts it back.',
   undo: 'Undo',
@@ -2856,7 +2865,7 @@ export const AUTO_PAY_WORDS = {
   forgot: (name: string) => `${name} forgot the charges it learned`,
   forgetFailed: (name: string) => `${name} was not changed`,
   matchFailed: 'The charge was not matched',
-  matchedJustNow: 'That charge was matched on its own a moment ago',
+  alreadyMatching: 'That charge is already being matched',
   amountTask: (name: string) => `Enter what ${name} actually charged`,
   notHereYet: 'Not here yet',
   changedElsewhere: AUTO_PAY_ENGINE_WORDS.changedElsewhere,
@@ -6215,8 +6224,6 @@ export const DONE_FOR_YOU_WORDS = {
   ruleSent: DONE_FOR_YOU_ENGINE_WORDS.ruleSent,
   autoMarked: DONE_FOR_YOU_ENGINE_WORDS.autoMarked,
   autoMarkedNote: 'To take it back, open the bill and tap Mark not paid.',
-  ended: DONE_FOR_YOU_ENGINE_WORDS.ended,
-  endedWhy: DONE_FOR_YOU_ENGINE_WORDS.endedWhy,
   endedNote: 'Its history stays as it was.',
   nothingToUndo: 'Nothing to undo: it never counted.',
   depositLinked: DEPOSIT_ENGINE_WORDS.depositLinked,
@@ -6255,8 +6262,6 @@ export const DONE_FOR_YOU_WORDS = {
   kindPair: 'Moved between accounts',
   kindAutoMark: 'Marked paid',
   kindEmailPaid: 'Paid, from your bank’s email',
-  emailPaid: (name: string) => `Marked ${name} paid`,
-  emailPaidWhy: 'Your bank’s email says it sent this payment.',
   undoEmailPaid: 'Undo and mark it not paid',
   undoneEmailPaid: 'Marked not paid',
   emailPaidGone: 'It is no longer marked paid, so there is nothing to undo.',
