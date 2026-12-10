@@ -1,5 +1,6 @@
 import { formatClockTime } from '@/utils/formatUtils';
 import { formatTimezoneAbbreviation } from '@/utils/timezoneUtils';
+import { BOOKED_LEG_AFTER_MINUTES, BOOKED_LEG_LEAD_MINUTES } from '@apps/waypoint/constants';
 import type { EventType, OpeningPeriod, TimelineEvent, TripSpace } from '@apps/waypoint/types';
 import { getEventAttendeeIds } from '@apps/waypoint/utils/attendeeCalculators';
 import { formatEventTitle } from '@apps/waypoint/utils/eventTitle';
@@ -35,6 +36,17 @@ export interface FitLine {
   text: string;
 }
 
+/** A flight or boat booked between two stops, as the fit checks read it. */
+export interface FitBooking {
+  fromId: string;
+  toId: string;
+  mode: 'FLIGHT' | 'BOAT';
+  departMs: number | null;
+  arriveMs: number | null;
+  departLabel: string | null;
+  arriveLabel: string | null;
+}
+
 /** The trip into a stop from the stop before it, in words ("a 25 min drive") and minutes. */
 export interface FitTravel {
   fromId: string;
@@ -57,6 +69,50 @@ const formatGap = (ms: number) => {
 const describeSpan = (stop: FitStop) =>
   stop.endLabel === null ? stop.startLabel : `${stop.startLabel} to ${stop.endLabel}`;
 
+const formatHoursMinutes = (ms: number) => {
+  const total = Math.max(0, Math.round(ms / MINUTE_MS));
+  const hours = Math.floor(total / 60);
+  const rest = total % 60;
+  return [hours > 0 ? `${hours} h` : null, rest > 0 || hours === 0 ? `${rest} min` : null]
+    .filter((part): part is string => part !== null)
+    .join(' ');
+};
+
+const formatOnly = (ms: number) => (ms < MINUTE_MS ? 'no time' : `only ${formatHoursMinutes(ms)}`);
+
+/** The two warning lines a booked flight or boat adds: the stop before ends too close to leaving, the stop after starts too soon after getting in. */
+function checkBooking(booking: FitBooking | null, stops: FitStop[]): FitLine[] {
+  if (booking === null) return [];
+  const before = stops.find((candidate) => candidate.id === booking.fromId);
+  const after = stops.find((candidate) => candidate.id === booking.toId);
+  const leadMs = BOOKED_LEG_LEAD_MINUTES[booking.mode] * MINUTE_MS;
+  const beforeLines: FitLine[] =
+    before !== undefined &&
+    booking.departMs !== null &&
+    booking.departLabel !== null &&
+    getCountedEndMs(before) > booking.departMs - leadMs
+      ? [
+          {
+            kind: 'TRAVEL',
+            text: `Leaves ${booking.departLabel}: ${formatOnly(booking.departMs - getCountedEndMs(before))} after ${before.title} ends`,
+          },
+        ]
+      : [];
+  const afterLines: FitLine[] =
+    after !== undefined &&
+    booking.arriveMs !== null &&
+    booking.arriveLabel !== null &&
+    after.startMs < booking.arriveMs + BOOKED_LEG_AFTER_MINUTES * MINUTE_MS
+      ? [
+          {
+            kind: 'TRAVEL',
+            text: `Gets in ${booking.arriveLabel}: ${formatOnly(after.startMs - booking.arriveMs)} before ${after.title} starts`,
+          },
+        ]
+      : [];
+  return [...beforeLines, ...afterLines];
+}
+
 /**
  * The amber lines for one stop at its chosen time, overlap first: other stops sharing one of its people that it
  * runs into, too little time there before the next, and a time already past (pass `now` only when that applies).
@@ -66,11 +122,13 @@ export function checkTimeFit({
   others,
   now,
   travel = null,
+  booking = null,
 }: {
   stop: FitStop;
   others: FitStop[];
   now: number | null;
   travel?: FitTravel | null;
+  booking?: FitBooking | null;
 }): FitLine[] {
   const countedEnd = getCountedEndMs(stop);
   const shared = others
@@ -98,7 +156,7 @@ export function checkTimeFit({
   const overlapLines = overlaps
     .slice(0, MAX_LINES - extraLines.length)
     .map((other) => ({ kind: 'OVERLAP' as const, text: `Overlaps ${other.title} (${describeSpan(other)})` }));
-  return [...overlapLines, ...extraLines];
+  return [...overlapLines, ...extraLines, ...checkBooking(booking, [stop, ...others])];
 }
 
 /** A clock time with its zone's abbreviation when the zone isn't the trip's own. */

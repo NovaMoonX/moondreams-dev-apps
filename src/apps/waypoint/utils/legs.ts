@@ -1,5 +1,10 @@
 import { getEventAttendeeIds } from '@apps/waypoint/utils/attendeeCalculators';
 import { formatEventTitle } from '@apps/waypoint/utils/eventTitle';
+import {
+  findLegBooking,
+  readBookedLeg,
+  type BookedLeg,
+} from '@apps/waypoint/utils/bookedLegs';
 import { getCountedEndMs } from '@apps/waypoint/utils/timeFit';
 import {
   getEventArriveByMs,
@@ -12,6 +17,7 @@ import type {
   Stay,
   StoredLeg,
   TimelineEvent,
+  TravelInfo,
   TripSpace,
 } from '@apps/waypoint/types';
 
@@ -61,6 +67,8 @@ export interface DayLeg {
   mode: LegMode;
   isChosen: boolean;
   typedMinutes: number | null;
+  /** The flight or boat booked between these two stops, while it still applies. */
+  booking: BookedLeg | null;
   viaStay: LegEnd | null;
   viaStayMinutes: number | null;
   departAt: number | null;
@@ -81,7 +89,7 @@ export interface RouteAnswer {
   meters: number | null;
 }
 
-export type LegMinutesSource = 'TYPED' | 'ESTIMATE' | 'ROUTES';
+export type LegMinutesSource = 'TYPED' | 'BOOKING' | 'ESTIMATE' | 'ROUTES';
 
 const toRadians = (degrees: number) => (degrees * Math.PI) / 180;
 
@@ -118,7 +126,10 @@ export const readStoredLeg = (
   fromEventId: string,
 ): StoredLeg | null =>
   event.travelFromPrevious?.fromEventId === fromEventId
-    ? event.travelFromPrevious
+    ? {
+        ...event.travelFromPrevious,
+        travelInfoId: event.travelFromPrevious.travelInfoId ?? null,
+      }
     : null;
 
 const toStayEnd = (stay: Stay): LegEnd | null =>
@@ -230,11 +241,13 @@ export function getDayLegs({
   events,
   stays,
   dayIndex,
+  travelInfos = [],
 }: {
   trip: TripSpace;
   events: TimelineEvent[];
   stays: Stay[];
   dayIndex: number;
+  travelInfos?: readonly TravelInfo[];
 }): DayLeg[] {
   const memberIds = Object.keys(trip.members);
   const nightStay = getNightStay(stays, dayIndex, trip);
@@ -294,6 +307,16 @@ export function getDayLegs({
         mode,
         isChosen: stored !== null,
         typedMinutes: stored?.typedMinutes ?? null,
+        booking:
+          previous === null
+            ? null
+            : findLegBooking(
+                trip,
+                travelInfos,
+                stored,
+                previous.event.id,
+                stop.event.id,
+              ),
         viaStay,
         viaStayMinutes:
           viaStay === null ? null : (stop.event.viaStayMinutes ?? null),
@@ -306,6 +329,31 @@ export function getDayLegs({
       },
     ];
   });
+}
+
+/** The two stops a booking fits between on its departure day: the one before ends by departure, the very next starts at or after arrival; `null` when no such pair sits side by side. */
+export function findBookingStops(
+  trip: TripSpace,
+  events: TimelineEvent[],
+  info: TravelInfo,
+): { fromEventId: string; toEventId: string } | null {
+  const booked = readBookedLeg(trip, info);
+  const dayIndex = info.legs[0]?.departDayIndex ?? null;
+  if (booked.departMs === null || booked.arriveMs === null || dayIndex === null)
+    return null;
+  const stops = getDayStops(trip, events, dayIndex);
+  const toIndex = stops.findIndex(
+    (stop) => stop.startMs >= (booked.arriveMs ?? 0),
+  );
+  const before = toIndex > 0 ? stops[toIndex - 1] : null;
+  return before !== null &&
+    getCountedEndMs({
+      startMs: before.startMs,
+      endMs: before.endMs,
+      eventType: before.event.eventType,
+    }) <= booked.departMs
+    ? { fromEventId: before.event.id, toEventId: stops[toIndex].event.id }
+    : null;
 }
 
 /** The night's stay when a drive here could stop there first: it is neither where the leg starts nor where it ends. */
@@ -412,6 +460,8 @@ export function getLegMinutes(
 ): { minutes: number | null; source: LegMinutesSource | null } {
   if (mode === leg.mode && leg.typedMinutes !== null)
     return { minutes: leg.typedMinutes, source: 'TYPED' };
+  if (mode === leg.mode && leg.booking?.minutes != null)
+    return { minutes: leg.booking.minutes, source: 'BOOKING' };
   const routeMode = toRouteMode(mode);
   if (routeMode === null) return { minutes: null, source: null };
   if (mode === 'WALK' && isEstimatedWalk(leg.km))
@@ -458,10 +508,16 @@ const LEG_WITHOUT_MINUTES: Partial<Record<LegMode, string>> = {
   TRANSIT: 'Transit',
 };
 
-export const formatLegLabel = (mode: LegMode, minutes: number | null) =>
-  minutes === null
-    ? (LEG_WITHOUT_MINUTES[mode] ?? null)
-    : LEG_WORDS[mode](formatLegMinutes(minutes));
+/** `canBook` is false for a leg that starts at a stay, where no flight or boat can be added. */
+export const formatLegLabel = (
+  mode: LegMode,
+  minutes: number | null,
+  canBook = true,
+) => {
+  if (minutes !== null) return LEG_WORDS[mode](formatLegMinutes(minutes));
+  if (!canBook && (mode === 'BOAT' || mode === 'FLIGHT')) return null;
+  return LEG_WITHOUT_MINUTES[mode] ?? null;
+};
 
 /** A leg as it reads inside a sentence: "a 25 min drive", "25 min by transit". */
 export const formatLegPhrase = (mode: LegMode, minutes: number) => {

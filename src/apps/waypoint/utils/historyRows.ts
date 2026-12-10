@@ -450,10 +450,14 @@ export function describeChange(row: HistoryRow, trip: TripSpace): string {
   return describeEntry(row.entries[0], trip);
 }
 
-const toWayName = (entry: TripHistoryEntry) =>
-  (entry.after ?? entry.before)?.direction === 'HOME'
+const toWayName = (entry: TripHistoryEntry) => {
+  const direction = (entry.after ?? entry.before)?.direction;
+  return direction === 'HOME'
     ? 'the way home'
-    : 'the way there';
+    : direction === 'BETWEEN'
+      ? 'the trip between stops'
+      : 'the way there';
+};
 
 function describeEntry(entry: TripHistoryEntry, trip: TripSpace): string {
   const title = entry.itemTitle;
