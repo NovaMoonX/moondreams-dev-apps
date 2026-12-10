@@ -64,7 +64,6 @@ import {
   selectGoals,
 } from '@apps/runway/store/selectors/runwaySelectors';
 import type { HorizonLink, HorizonSealed, Stance } from '@apps/runway/types';
-import { getCardNamer } from '@apps/runway/utils/cardText';
 import {
   describeChangeLine,
   listCallOffChanges,
@@ -72,6 +71,7 @@ import {
 import { describeCostWhen, describeCost } from '@apps/runway/utils/horizonText';
 import { isOfflineFailure } from '@apps/runway/utils/offlineText';
 import { UNDO_WINDOW_MS } from '@/lib/undo';
+import { getCardNamer } from '@apps/runway/engine/pairing';
 
 const MAX_STOPS_SHOWN = 3;
 
@@ -634,7 +634,11 @@ function HorizonEndView({
                     <MaskedText>
                       {HORIZON_END_WORDS.stopsRow(
                         cost.name,
-                        describeCostWhen(cost.schedule, cost.ending, cost.hasNoDate),
+                        describeCostWhen(
+                          cost.schedule,
+                          cost.ending,
+                          cost.hasNoDate,
+                        ),
                         cost.schedule.kind === 'once'
                           ? describeCost(cost).figure
                           : null,
