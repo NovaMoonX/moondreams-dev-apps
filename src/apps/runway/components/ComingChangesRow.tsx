@@ -8,8 +8,8 @@ import { COMING_WORDS } from '@apps/runway/constants';
 import type { PlanChange } from '@apps/runway/engine/planChanges';
 import { useMaskedText } from '@apps/runway/hooks/useMaskedText';
 import { selectAllCards } from '@apps/runway/store/selectors/runwaySelectors';
-import { getCardNamer } from '@apps/runway/utils/cardText';
 import { describeComingHeadline } from '@apps/runway/utils/comingChangeText';
+import { getCardNamer } from '@apps/runway/engine/pairing';
 
 interface ComingChangesRowProps {
   /** In date order, never empty. */
