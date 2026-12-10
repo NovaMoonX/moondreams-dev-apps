@@ -246,8 +246,11 @@ export const getMerchantKeys = (purchase: OpenPurchase): string[] => [
 
 const MIN_NAME_LENGTH = 3;
 
-const isNamedLike = (bill: AutoBill, purchase: OpenPurchase) => {
-  const keys = getPurchaseKeys(purchase);
+/** Whether any of the comparable names given reads as the bill: a name it learned, else one that contains or is contained in the bill's name. */
+export const isBillNamedLike = (
+  bill: Pick<AutoBill, 'name' | 'merchantKeys'>,
+  keys: readonly string[],
+) => {
   if (bill.merchantKeys.length > 0) {
     return keys.some((key) => bill.merchantKeys.includes(key));
   }
@@ -261,6 +264,9 @@ const isNamedLike = (bill: AutoBill, purchase: OpenPurchase) => {
     )
   );
 };
+
+const isNamedLike = (bill: AutoBill, purchase: OpenPurchase) =>
+  isBillNamedLike(bill, getPurchaseKeys(purchase));
 
 const isNearDue = (purchase: OpenPurchase, dueOn: DateOnly, days: number) =>
   purchase.date >= addUtcDays(dueOn, -days) &&

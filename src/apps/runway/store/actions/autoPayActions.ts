@@ -5,9 +5,17 @@ import { db } from '@lib/firebase/config';
 
 import { formatDateOrdinalUTC } from '@/utils/formatUtils';
 import { formatCents } from '@/utils/moneyUtils';
-import { AUTO_PAY_DAYS, AUTO_PAY_WORDS } from '@apps/runway/constants';
+import { AUTO_PAY_WORDS } from '@apps/runway/constants';
 import { getMerchantKeys } from '@apps/runway/engine/autoPay';
-import { getPaidMoveId, getUndoMoveId } from '@apps/runway/engine/progress';
+import {
+  describeChargeMatch,
+  getMarkIndex,
+  mergeKeys,
+  toMatchedMark,
+  toPaidPayload,
+  toReplacement,
+} from '@apps/runway/engine/autoPayWrite';
+import { getUndoMoveId } from '@apps/runway/engine/progress';
 import { openJson, sealJson } from '@apps/runway/security';
 import { markLedgerWrite } from '@apps/runway/store/actions/closingActions';
 import {
@@ -16,12 +24,8 @@ import {
   getPaymentChange,
   moveRef,
 } from '@apps/runway/store/actions/moveActions';
-import {
-  getWaitingLines,
-  toSealedPayload,
-} from '@apps/runway/store/actions/purchaseActions';
+import { getWaitingLines } from '@apps/runway/store/actions/purchaseActions';
 import type {
-  BillPaidSealed,
   ChargeMatchResult,
   Cents,
   DateOnly,
@@ -35,47 +39,13 @@ import type {
   RunwayEncryption,
   WrittenPaidMark,
 } from '@apps/runway/types';
+import { toSealedPayload } from '@apps/runway/engine/purchases';
 
 const planRef = (uid: string) => doc(db, 'apps', 'runway', 'plans', uid);
 const itemRef = (uid: string, itemId: string) =>
   doc(db, 'apps', 'runway', 'plans', uid, 'items', itemId);
 const purchaseRef = (uid: string, id: string) =>
   doc(db, 'apps', 'runway', 'plans', uid, 'purchases', id);
-
-const MARK_INDEX_LIMIT = 12;
-
-const getMarkIndex = (mark: WrittenPaidMark) => {
-  const index = Array.from({ length: MARK_INDEX_LIMIT }, (_, at) => at).find(
-    (at) => getPaidMoveId(mark.billId, mark.dueOn, at) === mark.moveId,
-  );
-  if (index === undefined) throw new Error(AUTO_PAY_WORDS.changedElsewhere);
-  return index;
-};
-
-const toPaidPayload = (mark: WrittenPaidMark): BillPaidSealed => ({
-  amountCents: mark.amountCents,
-  paidOn: mark.paidOn,
-  fromFreeCents: mark.fromFreeCents,
-  cardId: mark.cardId ?? null,
-  auto: mark.auto ?? null,
-});
-
-const toReplacement = (
-  old: WrittenPaidMark,
-  amountCents: Cents,
-  auto: BillPaidSealed['auto'],
-): Omit<WrittenPaidMark, 'moveId'> => ({
-  billId: old.billId,
-  dueOn: old.dueOn,
-  amountCents,
-  paidOn: old.paidOn,
-  fromFreeCents: Math.max(
-    0,
-    amountCents - (old.amountCents - old.fromFreeCents),
-  ),
-  cardId: old.cardId ?? null,
-  auto,
-});
 
 interface MarkSlot {
   replace: WrittenPaidMark | null;
@@ -244,9 +214,6 @@ async function readKeys(
   }
 }
 
-const mergeKeys = (added: readonly string[], kept: readonly string[]) =>
-  [...new Set([...added, ...kept])].slice(0, AUTO_PAY_DAYS.maxLearnedNames);
-
 /** Settles a payment with a bank charge: the charge loses its lines, the mark is settled, the bill learns the names. */
 export async function matchChargeToBill(
   uid: string,
@@ -296,22 +263,17 @@ export async function matchChargeToBill(
             isEstimate: false,
             purchaseId: purchase.id,
           })
-        : {
-            billId: bill.id,
-            dueOn: payment.dueOn,
-            amountCents: purchase.amountCents,
-            paidOn: payment.dueOn,
-            fromFreeCents: Math.max(
-              0,
-              purchase.amountCents - payment.fundedCents,
-            ),
-            cardId: input.cardId,
-            auto: { isEstimate: false, purchaseId: purchase.id },
-          },
+        : toMatchedMark(
+            purchase,
+            bill.id,
+            payment.dueOn,
+            payment.fundedCents,
+            input.cardId,
+          ),
       bill.name,
-      AUTO_PAY_WORDS.matchedSummary(
+      describeChargeMatch(
         bill.name,
-        formatDateOrdinalUTC(payment.dueOn),
+        payment.dueOn,
         formatCents(purchase.amountCents),
       ),
     );
