@@ -398,4 +398,34 @@ assert.equal(toOrderKey('ORDER'), null);
   );
 }
 
+// A refund or reversal the bank wrote about has no order number and ties like a store's: the one same-store purchase within 60 days with room.
+{
+  const bought = make('bought', 4_000, -5, {
+    source: 'email',
+    emailWaiting: false,
+  });
+  const bankRefund = make('bank-refund', -4_000, 0, {
+    source: 'email',
+    needsHome: true,
+    lines: [],
+    storeEmail: { ...order('refund', null), fromBank: true },
+  });
+  assert.ok(isOpenStoreAction(bankRefund), 'a bank refund waits to be tied');
+  const all = [bought, bankRefund];
+  assert.equal(findStoreOrder(actionOf(bankRefund), all)?.id, 'bought');
+  assert.equal(
+    planStoreAction(actionOf(bankRefund), bought, all, live)?.kind,
+    'refund',
+  );
+  const twin = make('twin', 4_000, -9, {
+    source: 'email',
+    emailWaiting: false,
+  });
+  assert.equal(
+    findStoreOrder(actionOf(bankRefund), [...all, twin]),
+    null,
+    'two purchases that fit leave it for the person',
+  );
+}
+
 console.log('runwayStoreOrders: ok');
