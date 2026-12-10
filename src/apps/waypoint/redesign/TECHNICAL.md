@@ -583,7 +583,8 @@ interface CompareCandidate {
   - Choices: `scope: 'TRIP' | 'MINE'` and `includeCodes` are component state, never stored.
   - Reads through `readEventLinks` (each link written out), `formatDateUTC` for date-only values, and first names only. Money, emails, private to-dos, ideas, votes, history and marks are never printed.
   - Product's ~15 pages for 14 days is a layout check on the scale seed.
-- **Rentals, maps app, attire, `photosAddedBy`:** unchanged ("Data shapes: places, drive times, attire, links, rentals, trip settings"). The rental photo is one of six CC0 photos vendored with their `NOTICE.md`, picked by the rental's `carSize`, so no image search is called.
+- **Maps app:** a private document `apps/waypoint/tripPrefs/{uid}` `{ mapsApp: 'GOOGLE' | 'APPLE' | 'WAZE' | null; updatedAt: number }` (`WaypointPersonPrefs`), the parent of the per-trip prefs. `startPersonPrefsListener` (from `useWaypointSync`, on My Trips too) feeds `tripPrefsSlice.personPrefs`; `setMapsApp` writes it (`setDoc` merge). `useOpenInMaps` is the one door for every Navigate and directions link: gate closed, today's link; an app chosen, that app (`@/utils/mapUrlUtils`, `app` argument); none chosen, `MapsAppSheet` (one host in `Waypoint.tsx`, driven by `tripPrefsSlice.mapsSheet`). `share/fields.ts` marks both keys `never`.
+- **Rentals, attire, `photosAddedBy`:** unchanged ("Data shapes: places, drive times, attire, links, rentals, trip settings"). The rental photo is one of six CC0 photos vendored with their `NOTICE.md`, picked by the rental's `carSize`, so no image search is called.
 
 ## Waypoint's own emoji leave, behind the gate
 
@@ -666,7 +667,7 @@ Prices verified Nov 15, 2026:
 | `recordWaypointTripChange` | trigger, `onDocumentWrittenWithAuthContext` | none | CloudEvent id | Firestore only | Retries |
 | `remindWaypointMember`, `changeWaypointChecklistLabel`, `restoreWaypointTripVersion` | onCall | none | Unchanged | Free | Words in the sheet |
 | `getWaypointPlaceDetails({tripId, placeId})` over `functions/src/googleMaps/placeDetails.ts` | onCall | `GOOGLE_MAPS_SERVER_KEY` (new; Places API (New) and Routes API only) | Enterprise: 950 a month (free 1,000), 60 a person a day | One call a pick, field mask `id,displayName,formattedAddress,location,types,googleMapsUri,websiteUri,regularOpeningHours,utcOffsetMinutes,businessStatus`; $20 per 1,000 past free | Saves what was typed; "Add hours" |
-| `getWaypointRoutes({tripId, legs})` over `googleMaps/routes.ts` | onCall | same | Essentials: 9,500 a month, 400 a person a day; `fromHere` (TRAFFIC_AWARE) Pro: 4,500 a month, 30 a person a day | Grouped by mode (above); $5 or $10 per 1,000 past free | No label on the path; "Couldn't work that out" |
+| `getWaypointRoutes({tripId, legs, fromHere?})` over `googleMaps/routes.ts` | onCall | same | Essentials: 9,500 a month, 400 a person a day; `fromHere` (TRAFFIC_AWARE) Pro: 4,500 a month, 30 a person a day | Grouped by mode (above); $5 or $10 per 1,000 past free | No label on the path; "Couldn't work that out" |
 | `getWaypointRouteMatrix({tripId, origins, destinations, mode})` | onCall | same | Route Matrix Essentials: 9,500 elements a month, 300 a person a day; at most 25 elements a call | Stay time-to and won't-be-back; $5 per 1,000 elements past free | "Not known" mark; line 2 assumes 2 h |
 | `lookupWaypointFlight`, `refreshWaypointFlights` | onCall, onSchedule | `AEROAPI_KEY` | $4.50 a month stop (logged) | Unchanged | Unchanged |
 | `getWaypointWalletCard({tripId, wallet})` | onCall | Apple pass certificates; none for Google (IAM signing) | Member, `wallet-card` gate | Free | "Couldn't make the card right now" |
@@ -677,6 +678,8 @@ Prices verified Nov 15, 2026:
 | `notifyTripPlanningStarted` | trigger, trip | none | `pushState.planningStartPushedAt` claim; `sendBudgetedPush` | Free | Retries; claim stops a second send |
 | Samsung's Get Card Data and Send Card State endpoints | onRequest | Samsung partner certificate | Samsung's signed token | Free | Later, Issue 119 |
 `planWaypointTripWithAi` and `readWaypointListing` are on hold and not deployed.
+
+**`fromHere` ("How far is it from me?").** An optional `fromHere: { mode, from: { latitude, longitude }, to: { placeId, latitude, longitude } }` with `legs: []` (any legs alongside it is `invalid-argument`); same sign-in, gate and membership checks. One `computeRouteLegs` call with `isTrafficAware: true` (a drive sends `TRAFFIC_AWARE` with no `departureTime`, so Google uses now; transit leaves now), counted as `routesPro` in `serverUsage/googleMaps` (given back when the call fails) with caps `WAYPOINT_ROUTES_PRO_MONTHLY_CAP` (4,500) and `WAYPOINT_ROUTES_PRO_DAILY_PERSON_CAP` (30). It answers `{ legs: { here }, skipped }` with the same skipped values; the emulator answers from straight-line distance for the key `here`. The person's position is sent for this one call only: it is never stored, never part of a query key, a log line, an error message or a fallback report, and the client keeps the answer in the open details only.
 
 ## Costs
 
@@ -728,7 +731,7 @@ The owner's trip: 5 people, 4 days, ~25 places, ~10 flights, two planning nights
 - The invitee may set `declinedAt`.
 - The inviter may read invitations they sent.
 
-**Private wildcard:** allow `tripPrefs`.
+**Private paths:** `personalChecklist/{uid}/**` and `tripPrefs/{uid}/trips/{tripId}` are read and written by that uid only. `tripPrefs/{uid}` (the maps app choice) is read and deleted by that uid and created or updated by that uid only with the keys `mapsApp` (null, `GOOGLE`, `APPLE` or `WAZE`) and `updatedAt` (an integer). A wildcard also matches zero segments, so the single wildcard rule is split to give that document its shape check.
 
 **Server only** (no match): `walletCards` and its `appleDevices` (replacing the earlier `walletPasses`, `walletDevices` and `walletRegistrations`), `serverUsage`, `apps/waypoint/server/**`, and `pushState`'s new fields.
 
