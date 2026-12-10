@@ -32,6 +32,41 @@ export function getDigestDay(now: number, settings: DigestSettings) {
   return clock.hour === settings.hour ? clock.date : null;
 }
 
+const TICK_MS = 30 * 60_000;
+
+/** The digest's local date from the start of the person's hour until two hours after it (the 30-minute ticks in between), else null. */
+export function getDigestWindowDay(now: number, settings: DigestSettings) {
+  return (
+    [0, 1, 2, 3]
+      .map((back) => getDigestDay(now - back * TICK_MS, settings))
+      .find((date) => date !== null) ?? null
+  );
+}
+
+/** True when the next 30-minute tick falls outside the window, so a deferred digest sends now rather than not at all. */
+export const isLastDigestTick = (now: number, settings: DigestSettings) =>
+  getDigestWindowDay(now + TICK_MS, settings) === null;
+
+/** The longest wait a pending change has between runs without a failure (once the day's full runs are spent), so a run due sooner may still be sorting it. */
+export const REWORK_SOON_MS = 10 * 60_000;
+
+/** True when the plan's figures run is not leased, not retrying a failure, has read every change (`seq`) and is not due within `REWORK_SOON_MS`, so what the server sorts is final for this count; a plan with no run state is settled. */
+export const isReworkSettled = (
+  state: {
+    dueAt: number;
+    leaseUntil: number;
+    failures: number;
+    seq: number;
+    lastRunSeq: number | null;
+  } | null,
+  now: number,
+) =>
+  state === null ||
+  (state.leaseUntil <= now &&
+    state.failures === 0 &&
+    ((state.lastRunSeq ?? null) === null || state.seq === state.lastRunSeq) &&
+    state.dueAt > now + REWORK_SOON_MS);
+
 export const claimPath = (uid: string, date: string) =>
   `apps/runway/server/${uid}/notified/needsHome_${date}`;
 
@@ -64,15 +99,23 @@ export function readSorting(value: unknown): SortingState | null {
 const PAIR_WINDOW_MS = 3 * 24 * 60 * 60 * 1000;
 
 /** Counts what the screen lists. Pending money in is on its way and never counts. A pending purchase never pairs, so it is never the other side of a possible move: a posted money in that only a pending charge matches is not counted, as the screen holds it (on a card too). Money in counts when a charge of its amount waits within three days (a possible move). A refund of a purchase that went to an envelope is skipped, since that purchase is not in the query and merchants and lines are worked out in the app; a card refund of anything else is simply counted in Free to Spend and never waits. A deposit offered a pay day is skipped, since pay days are sealed and worked out in the app. A charge counts unless "I'm not sorting yet" quiets it (no switch means every charge counts), and a quiet charge still counts when money in of its amount waits within three days. Accounts and status are not compared, so either side may count one the screen hides. Lost pairs, lost deposits and history that may be in twice are not in the query. A move the bank flagged (it waits under Account moves) is counted, since its category is sealed. */
-export function countWaiting(
-  purchases: {
-    createdAt: number;
-    date: number;
-    amountCents: number;
-    isPending: boolean;
-  }[],
+export const countWaiting = (
+  purchases: WaitingRow[],
   sorting: SortingState | null,
-) {
+) => listWaiting(purchases, sorting).length;
+
+interface WaitingRow {
+  createdAt: number;
+  date: number;
+  amountCents: number;
+  isPending: boolean;
+}
+
+/** The purchases `countWaiting` counts. */
+export function listWaiting<T extends WaitingRow>(
+  purchases: T[],
+  sorting: SortingState | null,
+): T[] {
   const near = (
     amountCents: number,
     date: number,
@@ -93,7 +136,7 @@ export function countWaiting(
         sorting === null ||
         (!sorting.isPaused && createdAt >= sorting.from) ||
         near(amountCents, date, -1),
-  ).length;
+  );
 }
 
 const DAY_MS = 24 * 60 * 60 * 1000;
