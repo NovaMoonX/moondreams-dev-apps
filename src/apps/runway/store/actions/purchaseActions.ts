@@ -29,13 +29,17 @@ import {
   isInTrackingPeriods,
   sumLines,
   toAssignedSealed,
+  toSealedPayload,
 } from '@apps/runway/engine/purchases';
+import {
+  getChangeItemIds,
+  getMovedMark,
+  repriceTyped,
+} from '@apps/runway/engine/mergeMatch';
 import { createSealedReader } from '@lib/security';
 import { openJson, sealJson } from '@apps/runway/security';
-import { getMovedMark } from '@apps/runway/utils/costMarkMove';
 import { markLedgerWrite } from '@apps/runway/store/actions/closingActions';
 import { setLinesDone } from '@apps/runway/store/actions/moveActions';
-import { getMoveLineId } from '@apps/runway/store/selectors/moveSelectors';
 import {
   findOpenCostMark,
   getCostPaidChange,
@@ -62,10 +66,6 @@ import {
   openMove,
   openPurchase,
 } from '@apps/runway/store/listeners/openLedger';
-import {
-  getCardPaymentMoveId,
-  getUndoCardPaymentMoveId,
-} from '@apps/runway/store/actions/cardActions';
 import { removeReceiptImagesOf } from '@apps/runway/store/actions/receiptActions';
 import {
   describePurchaseKeptFree,
@@ -104,6 +104,11 @@ import type {
   RunwayEncryption,
   Sealed,
 } from '@apps/runway/types';
+import { getMoveLineId } from '@apps/runway/engine/moveTick';
+import {
+  getCardPaymentMoveId,
+  getUndoCardPaymentMoveId,
+} from '@apps/runway/engine/pairing';
 
 const purchaseRef = (uid: string, id: string) =>
   doc(db, 'apps', 'runway', 'plans', uid, 'purchases', id);
@@ -497,17 +502,6 @@ export async function readUnchanged(
     throw new Error(SPEND_WORDS.changedElsewhere);
   }
 }
-
-export const getChangeItemIds = (...lineSets: (readonly PurchaseLine[])[]) =>
-  [
-    ...new Set(
-      lineSets.flatMap((lines) =>
-        lines.flatMap((line) =>
-          line.envelopeId === null ? [] : [line.envelopeId],
-        ),
-      ),
-    ),
-  ].slice(0, 20);
 
 const isSameLines = (a: readonly PurchaseLine[], b: readonly PurchaseLine[]) =>
   a.length === b.length &&
@@ -1664,55 +1658,6 @@ const readImages = async (uid: string, purchaseId: string) => {
   );
   return found.docs.map((entry) => entry.data() as ReceiptImageDoc);
 };
-
-export const toSealedPayload = (purchase: OpenPurchase): PurchaseSealed => ({
-  amountCents: purchase.amountCents,
-  merchant: purchase.merchant,
-  merchantLogo: purchase.merchantLogo ?? null,
-  bankName: purchase.bankName ?? null,
-  category: purchase.category,
-  ruleId: purchase.ruleId,
-  label: purchase.label,
-  note: purchase.note,
-  lines: purchase.lines,
-  refundOfId: purchase.refundOfId,
-  paidByCardId: purchase.paidByCardId ?? null,
-  link: purchase.link,
-  receiptText: purchase.receiptText,
-  costRef: purchase.costRef ?? null,
-  billRef: purchase.billRef ?? null,
-  notSameAs: purchase.notSameAs,
-  incomeDayId: purchase.incomeDayId,
-  assignedBy: purchase.assignedBy,
-  pairedWithId: purchase.pairedWithId,
-  pairKind: purchase.pairKind,
-  cardPaymentMoveId: purchase.cardPaymentMoveId,
-  tickedDayKey: purchase.tickedDayKey,
-  storeEmail: purchase.storeEmail ?? null,
-  orderLog: purchase.orderLog ?? null,
-});
-
-// A difference (a tip added when it posted) lands on the last line the person chose, never a spill line.
-function repriceTyped(typed: OpenPurchase, amountCents: Cents): PurchaseLine[] {
-  const difference = amountCents - typed.amountCents;
-  const last = typed.lines.reduce(
-    (at, line, index) => (line.via !== 'spill' ? index : at),
-    -1,
-  );
-  const lines = typed.lines.map((line, index) =>
-    index === (last === -1 ? typed.lines.length - 1 : last)
-      ? { ...line, cents: line.cents + difference }
-      : line,
-  );
-  const isEmptied = (line: PurchaseLine, index: number) =>
-    line.cents < 0 || (line.cents === 0 && typed.lines[index].cents !== 0);
-  if (lines.some(isEmptied)) {
-    throw new Error(
-      'The bank’s amount is too far below one of its parts. Change the parts on the one you added first.',
-    );
-  }
-  return lines;
-}
 
 /** A cost's live mark moving onto another purchase, planned before the transaction: `stage` reads inside it and returns the writes. Moves are append-only, so the mark is taken back and written again under its next id with the other purchase's id and amount; a purchase that marks no cost, or whose mark is already taken back, plans nothing. */
 async function planMarkMove(
