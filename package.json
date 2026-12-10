@@ -193,6 +193,7 @@
     "maps:google-secret": "bash scripts/maps/googleMapsSecret.sh",
     "waypoint:aeroapi-secret": "bash scripts/waypoint/setupAeroApi.sh",
     "waypoint:wallet-setup": "bash scripts/waypoint/setupWallet.sh",
+    "waypoint:google-wallet-setup": "bash scripts/waypoint/setupGoogleWallet.sh",
     "voice:google-setup": "bash scripts/voice/googleSetup.sh",
     "check:helm-media": "TSX_TSCONFIG_PATH=./tsconfig.app.json tsx scripts/checks/helmMedia.ts",
     "check:helm-voice": "TSX_TSCONFIG_PATH=./tsconfig.app.json tsx scripts/checks/helmVoice.ts",

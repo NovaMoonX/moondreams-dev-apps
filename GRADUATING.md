@@ -152,7 +152,7 @@ What only one app needs when it leaves (an outside listing, a URL other services
 | Google Maps Platform: Routes (travel between stops) | Essentials 10,000, Pro 5,000, Enterprise 1,000 free a month | Compute Routes Essentials $5, Pro $10, Enterprise $15 per 1,000; walking, cycling and two-wheeler routes are beta and need Google's warning shown |
 | Airbnb listing pages (link preview only) | The terms forbid automated collection; only the preview a person's paste triggers is read | A commercial product drops listing reading or uses a licensed feed |
 | Open-Meteo (forecasts) | Free, keyless, non-commercial, CC BY 4.0 data | Commercial API plan (price not verified) |
-| Google Wallet API | Free; publishing access needs Google's review | No fee found |
+| Google Wallet API | Free; until "Request publishing access" is approved in the Google Pay & Wallet Console, only the issuer's test users can add a card (marked "[TEST ONLY]") | No fee found |
 | Apple Developer Program (Wallet passes) | The owner's membership | $99 a year |
 | Samsung Wallet (later) | A Wallet Partners business account, approved by Samsung; no fee stated | Not verified |
 

@@ -15,15 +15,19 @@ import { getTripLink } from '../tripPushes.js';
 const DAY_MS = 86_400_000;
 const APP_ORIGIN = 'https://apps.moondreams.dev';
 export const VOIDED_TRAILING_DAYS = 7;
+/** The Google Wallet class every Waypoint card's object belongs to, after the issuer id. */
+export const GOOGLE_CLASS_SUFFIX = 'waypoint_trip';
 
 /** A card's server-only record, as the service and the refresher read it. */
 export interface StoredCard {
   cardId: string;
   tripId: string;
   uid: string;
-  serial: string;
+  /** `null` for a card with no Apple pass. */
+  serial: string | null;
   updatedAt: number;
   lastMessage: string | null;
+  google: { objectId: string } | null;
   cardHash: string | null;
   nextChangeAt: number | null;
   expiresAt: number | null;
@@ -62,22 +66,31 @@ const readWatched = (value: unknown): WatchedEvent[] =>
       )
     : [];
 
-/** A card record, or `null` for one with no Apple pass. */
+/** A card record, or `null` for one with neither an Apple pass nor a Google object. */
 export function readStoredCard(
   cardId: string,
   data: DocumentData,
 ): StoredCard | null {
   const serial = readString(data.apple?.serial);
+  const objectId = readString(data.google?.objectId);
   const tripId = readString(data.tripId);
   const uid = readString(data.uid);
-  if (serial === null || tripId === null || uid === null) return null;
+  if (
+    (serial === null && objectId === null) ||
+    tripId === null ||
+    uid === null
+  ) {
+    return null;
+  }
   return {
     cardId,
     tripId,
     uid,
     serial,
-    updatedAt: readNumber(data.apple.updatedAt) ?? 0,
-    lastMessage: readString(data.apple.lastMessage),
+    updatedAt: readNumber(data.apple?.updatedAt) ?? 0,
+    lastMessage:
+      readString(data.lastMessage) ?? readString(data.apple?.lastMessage),
+    google: objectId === null ? null : { objectId },
     cardHash: readString(data.cardHash),
     nextChangeAt: readNumber(data.nextChangeAt),
     expiresAt: readNumber(data.expiresAt),

@@ -36,9 +36,15 @@ const ROUTES = {
   log: /^\/v1\/log$/,
 };
 
+/** A record known to have an Apple pass. */
+type AppleCard = StoredCard & { serial: string };
+
+const hasApplePass = (card: StoredCard | null): card is AppleCard =>
+  card !== null && card.serial !== null;
+
 interface Found {
   ref: DocumentReference;
-  card: StoredCard;
+  card: AppleCard;
 }
 
 const findBySerial = async (
@@ -52,7 +58,7 @@ const findBySerial = async (
     .get();
   const doc = found.docs[0];
   const card = doc ? readStoredCard(doc.id, doc.data()) : null;
-  return doc && card ? { ref: doc.ref, card } : null;
+  return doc && hasApplePass(card) ? { ref: doc.ref, card } : null;
 };
 
 /** The web service Apple Wallet calls to keep a card current: a device registers for a card, asks which of its cards changed, fetches the new pass and unregisters. Each call proves itself with the pass's own token. */
@@ -163,7 +169,7 @@ export const applePassService = onRequest(
         const changed = cards.docs
           .flatMap((doc) => {
             const card = readStoredCard(doc.id, doc.data());
-            return card ? [card] : [];
+            return hasApplePass(card) ? [card] : [];
           })
           .filter((card) => !Number.isFinite(since) || card.updatedAt > since);
         if (changed.length === 0) {
@@ -205,7 +211,7 @@ async function sendPass(
   response: Response,
   db: Firestore,
   signing: ApplePassSigning,
-  card: StoredCard,
+  card: AppleCard,
 ) {
   const modifiedSince = Date.parse(request.headers['if-modified-since'] ?? '');
   const lastModified = Math.floor(card.updatedAt / 1000) * 1000;

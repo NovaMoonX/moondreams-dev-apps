@@ -14,11 +14,19 @@ import {
   isInvalidPushToken,
   type PushResult,
 } from '../../../wallet/apns.js';
+import {
+  createGoogleWalletClient,
+  GoogleWalletError,
+  toGenericObject,
+  type GenericObject,
+} from '../../../wallet/googleWallet.js';
+import { loadGoogleWalletConfig } from '../../../wallet/googleWalletConfig.js';
 import { WALLET_CARDS_PATH } from '../../../wallet/passDownload.js';
 import { decideCardMessage, describeCardChange } from './buildTripCard.js';
 import {
   buildCardForRecord,
   hashCard,
+  GOOGLE_CLASS_SUFFIX,
   readStoredCard,
   type CardForRecord,
   type StoredCard,
@@ -43,6 +51,14 @@ export interface RefreshDeps {
   devices: (card: StoredCard) => Promise<(AppleDevice & { id: string })[]>;
   push: (pushToken: string) => Promise<PushResult>;
   removeDevice: (card: StoredCard, deviceId: string) => Promise<void>;
+  /** `null` when Google Wallet isn't set up this run. */
+  google: {
+    classId: string;
+    patch: (object: GenericObject) => Promise<void>;
+    addMessage: (objectId: string, text: string, id: string) => Promise<void>;
+  } | null;
+  /** Whether Apple is set up this run: its pushes are skipped, and its cards left alone, when it isn't. */
+  isAppleSetUp: boolean;
 }
 
 /** Brings one card up to date: when what it shows or says has changed it is saved and every device is woken, with a lock-screen message only for a time or place change that the day's budget and quiet hours allow. Nothing changed only clears the mark. */
@@ -79,30 +95,56 @@ export async function refreshCard(
     dirtySince: null,
     watched: built.watched,
     expiresAt: built.card.expiresAt,
-    'apple.updatedAt': now,
-    'apple.lastMessage': lastMessage,
+    ...(stored.serial === null ? {} : { 'apple.updatedAt': now }),
+    lastMessage,
     messageDay: decision.messageDay,
     messagesSent: decision.messagesSent,
     ...(built.isVoided && stored.voidedAt === null ? { voidedAt: now } : {}),
     updatedAt: now,
   });
   if (!isSaved) return 'unchanged';
-  const devices = await deps.devices(stored);
-  await Promise.all(
-    devices.map(async (device) => {
-      const result = await deps.push(device.pushToken);
-      if (isInvalidPushToken(result)) {
-        await deps.removeDevice(stored, device.id);
-        return;
+  if (stored.serial !== null && deps.isAppleSetUp) {
+    const devices = await deps.devices(stored);
+    await Promise.all(
+      devices.map(async (device) => {
+        const result = await deps.push(device.pushToken);
+        if (isInvalidPushToken(result)) {
+          await deps.removeDevice(stored, device.id);
+          return;
+        }
+        if (!result.ok) {
+          logger.warn('waypoint.wallet.pushFailed', {
+            status: result.status,
+            reason: result.reason,
+          });
+        }
+      }),
+    );
+  }
+  if (stored.google !== null && deps.google !== null) {
+    const { objectId } = stored.google;
+    const { google } = deps;
+    try {
+      await google.patch(
+        toGenericObject(built.card, {
+          objectId,
+          classId: google.classId,
+          isVoided: built.isVoided,
+        }),
+      );
+      if (decision.message !== null) {
+        await google.addMessage(
+          objectId,
+          decision.message,
+          `m${now}${stored.messagesSent}`,
+        );
       }
-      if (!result.ok) {
-        logger.warn('waypoint.wallet.pushFailed', {
-          status: result.status,
-          reason: result.reason,
-        });
-      }
-    }),
-  );
+    } catch (error) {
+      logger.warn('waypoint.wallet.googleFailed', {
+        status: error instanceof GoogleWalletError ? error.status : null,
+      });
+    }
+  }
   return 'updated';
 }
 
@@ -142,8 +184,11 @@ const saveUnlessEdited = (
 export const refreshWaypointWalletCards = onSchedule(
   { region: 'us-central1', schedule: 'every 5 minutes', timeoutSeconds: 300 },
   async () => {
-    const signing = await readAppleSigning();
-    if (signing === null) {
+    const [signing, googleConfig] = await Promise.all([
+      readAppleSigning(),
+      loadGoogleWalletConfig(),
+    ]);
+    if (signing === null && googleConfig === null) {
       logger.info('waypoint.wallet.refreshSkipped', { reason: 'not-set-up' });
       return;
     }
@@ -165,7 +210,10 @@ export const refreshWaypointWalletCards = onSchedule(
     const isLive = (card: StoredCard | null): card is StoredCard =>
       card !== null &&
       (card.expiresAt === null || card.expiresAt + DAY_MS > now);
-    // A card past its end, or with no Apple pass, would sort first in every run and crowd out the rest.
+    const isSetUpHere = (card: StoredCard) =>
+      (card.serial !== null && signing !== null) ||
+      (card.google !== null && googleConfig !== null);
+    // A card past its end, or with no pass at all, would sort first in every run and crowd out the rest.
     await Promise.all(
       found
         .filter(({ card }) => !isLive(card))
@@ -176,9 +224,12 @@ export const refreshWaypointWalletCards = onSchedule(
     const docs = found
       .map(({ card }) => card)
       .filter(isLive)
+      .filter(isSetUpHere)
       .slice(0, MAX_CARDS_PER_RUN);
     if (docs.length === 0) return;
-    const pusher = createPassPusher(signing);
+    const pusher = signing === null ? null : createPassPusher(signing);
+    const googleClient =
+      googleConfig === null ? null : createGoogleWalletClient(googleConfig);
     const refCard = (card: StoredCard) => cards.doc(card.cardId);
     // A card whose rebuild throws waits an hour, so it never holds a place in every run.
     const park = (card: StoredCard) =>
@@ -195,9 +246,21 @@ export const refreshWaypointWalletCards = onSchedule(
             save: (stored, patch) =>
               saveUnlessEdited(refCard(stored), stored, patch),
             devices: (stored) => readDevices(refCard(stored)),
-            push: pusher.push,
+            push: (pushToken) =>
+              pusher === null
+                ? Promise.resolve({ ok: false, status: 0, reason: null })
+                : pusher.push(pushToken),
             removeDevice: (stored, deviceId) =>
               removeDevice(db, refCard(stored), deviceId),
+            isAppleSetUp: signing !== null,
+            google:
+              googleClient === null || googleConfig === null
+                ? null
+                : {
+                    classId: `${googleConfig.issuerId}.${GOOGLE_CLASS_SUFFIX}`,
+                    patch: googleClient.patchObject,
+                    addMessage: googleClient.addMessage,
+                  },
           }).catch(async (error) => {
             logger.error('waypoint.wallet.refreshFailed', {
               name: (error as Error)?.name ?? 'Error',
@@ -213,7 +276,7 @@ export const refreshWaypointWalletCards = onSchedule(
         failed: results.filter((result) => result === 'failed').length,
       });
     } finally {
-      pusher.close();
+      pusher?.close();
     }
   },
 );

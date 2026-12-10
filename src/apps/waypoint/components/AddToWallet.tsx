@@ -14,6 +14,7 @@ import { useAppSelector } from '@/store';
 import type {
   WalletCardRequest,
   WalletCardResponse,
+  WalletKind,
 } from '@/lib/wallet/walletCard';
 import WalletPassPreview from '@apps/waypoint/components/WalletPassPreview';
 import { getDeviceWallet } from '@apps/waypoint/utils/walletDevice';
@@ -53,6 +54,8 @@ interface AddToWalletProps {
 
 function AddToWallet({ tripId, onNotNow, onClose }: AddToWalletProps) {
   const { isBelow } = useMediaQuery();
+  const wallet: WalletKind = getDeviceWallet() ?? 'APPLE';
+  const walletName = wallet === 'GOOGLE' ? 'Google Wallet' : 'Apple Wallet';
   const isComputer =
     getDeviceWallet() === null &&
     navigator.maxTouchPoints === 0 &&
@@ -73,7 +76,7 @@ function AddToWallet({ tripId, onNotNow, onClose }: AddToWalletProps) {
 
   useEffect(() => {
     let isCurrent = true;
-    callWalletCard({ tripId, wallet: 'APPLE', intent: 'PREVIEW' })
+    callWalletCard({ tripId, wallet, intent: 'PREVIEW' })
       .then((response) => {
         if (isCurrent) setPreview({ kind: 'READY', response });
       })
@@ -84,7 +87,7 @@ function AddToWallet({ tripId, onNotNow, onClose }: AddToWalletProps) {
     return () => {
       isCurrent = false;
     };
-  }, [tripId, attempt]);
+  }, [tripId, wallet, attempt]);
 
   const retry = () => {
     setPreview({ kind: 'LOADING' });
@@ -95,14 +98,14 @@ function AddToWallet({ tripId, onNotNow, onClose }: AddToWalletProps) {
     if (isAdding) return;
     setIsAdding(true);
     setAddError(null);
-    callWalletCard({ tripId, wallet: 'APPLE', intent: 'ADD' })
+    callWalletCard({ tripId, wallet, intent: 'ADD' })
       .then((response) => {
         if (response.status === 'READY' && response.downloadUrl !== null) {
           window.location.assign(response.downloadUrl);
           return;
         }
         setAddError({
-          message: 'Apple Wallet isn’t available right now.',
+          message: `${walletName} isn’t available right now.`,
           debug: `status ${response.status}`,
         });
       })
@@ -138,8 +141,8 @@ function AddToWallet({ tripId, onNotNow, onClose }: AddToWalletProps) {
     if (status !== 'READY') {
       return (
         <LockedButton
-          label='Add to Apple Wallet'
-          title='Apple Wallet cards aren’t available yet'
+          label={`Add to ${walletName}`}
+          title={`${walletName} cards aren’t available yet`}
           className='w-full'
         >
           <p>We’ll turn this on soon.</p>
@@ -153,7 +156,7 @@ function AddToWallet({ tripId, onNotNow, onClose }: AddToWalletProps) {
         ) : (
           <WalletCards className='h-4 w-4' aria-hidden='true' />
         )}
-        Add to Apple Wallet
+        Add to {walletName}
       </Button>
     );
   };
@@ -210,7 +213,7 @@ function AddToWallet({ tripId, onNotNow, onClose }: AddToWalletProps) {
             {status === 'NOT_SET_UP' && (
               <DebugDetails
                 message='Wallet signing keys are not configured'
-                facts={['wallet: APPLE', `status: ${status}`]}
+                facts={[`wallet: ${wallet}`, `status: ${status}`]}
               />
             )}
           </>
