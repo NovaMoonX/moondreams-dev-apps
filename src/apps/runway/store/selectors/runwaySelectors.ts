@@ -16,7 +16,7 @@ import {
   toHistoryPurchases,
 } from '@apps/runway/engine/mergeMatch';
 import { toItemLooks } from '@apps/runway/engine/itemLooks';
-import { getSplitKey, getTwinMergingIds } from '@apps/runway/engine/emailTwins';
+import { getTwinMergingIds } from '@apps/runway/engine/emailTwins';
 import {
   selectAllPurchases,
   selectEmailTwins,
@@ -1546,26 +1546,36 @@ export const selectIsLinkHistory = createSelector(
   makeIsLinkHistory,
 );
 
-/** The bank charges that merge with their email on their own, so Needs a home leaves them out. A split's charges count only while its merge can still run: not when any charge is link history (nothing merges history) and not once its tries are spent. */
+/** The bank charges the server is about to merge with their email, so Needs a home leaves them out. A charge counts only until the server has run after the latest change to it or its email (`figures/current` `computedAt`), so one it left unmerged is listed; a split's charges also never count when one is link history, which nothing merges. */
 const selectTwinMergingIds = createSelector(
   [
     selectEmailTwins,
     selectAllPurchases,
     selectIsLinkHistory,
-    (state: RootState) => state.runway.splitGivenUp,
+    (state: RootState) => state.runway.figuresSnapshot?.computedAt ?? 0,
   ],
-  (twins, purchases, isLinkHistory, givenUp) => {
+  (twins, purchases, isLinkHistory, serverRanAt) => {
     const byId = new Map(purchases.map((purchase) => [purchase.id, purchase]));
-    return getTwinMergingIds(twins, (emailId, bankIds) => {
-      const email = byId.get(emailId);
+    const isUnseen = (ids: readonly string[]) =>
+      ids.some((id) => (byId.get(id)?.updatedAt ?? 0) > serverRanAt);
+    const emailOfClear = new Map(
+      [...twins.clear].map(([emailId, bankId]) => [bankId, emailId]),
+    );
+    const merging = getTwinMergingIds(twins, (emailId, bankIds) => {
       const banks = bankIds.flatMap((id) => byId.get(id) ?? []);
       return (
-        email !== undefined &&
+        byId.has(emailId) &&
         banks.length === bankIds.length &&
         !banks.some(isLinkHistory) &&
-        !givenUp.includes(getSplitKey(banks, email))
+        isUnseen([emailId, ...bankIds])
       );
     });
+    return new Set(
+      [...merging].filter((bankId) => {
+        const emailId = emailOfClear.get(bankId);
+        return emailId === undefined || isUnseen([emailId, bankId]);
+      }),
+    );
   },
 );
 
