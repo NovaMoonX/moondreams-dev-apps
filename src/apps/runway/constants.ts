@@ -2674,7 +2674,7 @@ export const WALLET_CARD_WORDS = {
   openRunway: 'Open Runway',
   changeFront: 'Pin or unpin an envelope from its sheet to change these.',
   privacy:
-    'Google keeps a copy of these amounts, your account balances included, and the names your envelopes, cards and accounts have in Runway, with the bank's name and account numbers taken out. Never your stores. Anyone who opens your Wallet can see them.',
+    'Google keeps a copy of these amounts, your account balances included, and the names your envelopes, cards and accounts have in Runway, with the bank’s name and account numbers taken out. Never your stores. Anyone who opens your Wallet can see them.',
   add: 'Add to Google Wallet',
   open: 'Open in Google Wallet',
   turnOff: 'Turn off the card',
