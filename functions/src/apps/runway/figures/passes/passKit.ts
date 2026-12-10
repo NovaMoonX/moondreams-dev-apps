@@ -1,6 +1,10 @@
 import { createHash, randomUUID } from 'node:crypto';
 
-import type { Firestore, Transaction } from 'firebase-admin/firestore';
+import type {
+  DocumentSnapshot,
+  Firestore,
+  Transaction,
+} from 'firebase-admin/firestore';
 import { logger } from 'firebase-functions';
 
 import { getDirtyFrom } from '../../engine/closings.js';
@@ -198,11 +202,37 @@ export function makeLists(
   };
 }
 
-/** A match touching a month already closed is left for the phone, which rebuilds that closing. A write checks again inside its transaction with the plan's `dirtyFrom` as it reads it there. */
+/** @deprecated Replaced by `markLedgerWrite`; removed once every pass marks instead of refusing. */
 export const isInClosedMonth = (
   ctx: Pick<PassContext, 'dirtyFrom' | 'today'>,
   dates: readonly DateOnly[],
 ) => getDirtyFrom(ctx.dirtyFrom, dates, ctx.today).isTouched;
+
+/**
+ * Marks the closing of every closed month among `dates` (the record's days before and after the write) stale, as the
+ * phone's ledger writes do, so the next run rebuilds it. `plan` is the plan read earlier in the same transaction; it
+ * writes, so it is called after the transaction's last read, once per transaction with every date it touches.
+ */
+export function markLedgerWrite(
+  transaction: Transaction,
+  ctx: Pick<PassContext, 'firestore' | 'uid' | 'today'>,
+  plan: DocumentSnapshot,
+  dates: readonly (DateOnly | null)[],
+): void {
+  const { dirtyFrom, isTouched } = getDirtyFrom(
+    (plan.get('dirtyFrom') as string | null | undefined) ?? null,
+    dates.filter((date): date is DateOnly => date !== null),
+    ctx.today,
+  );
+  if (!isTouched) return;
+  transaction.update(planDoc(ctx, ''), {
+    dirtyFrom,
+    updatedAt: Math.max(
+      Date.now(),
+      ((plan.get('updatedAt') as number | undefined) ?? 0) + 1,
+    ),
+  });
+}
 
 export const sealFor = (ctx: Pick<PassContext, 'key'>, value: object) =>
   sealWithKey(ctx.key, { ...value }, SEALED_SCHEMA_VERSION);
