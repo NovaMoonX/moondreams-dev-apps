@@ -53,7 +53,10 @@ function BillNoticeCard({
     setIsAnswering(true);
     actions
       .answerNotice(eventId)
-      .catch(() => addToast({ title: NOTICE_WORDS.gotItFailed, type: 'error' }))
+      .catch((error: unknown) => {
+        console.error('A bank notice was not answered', error);
+        addToast({ title: NOTICE_WORDS.gotItFailed, type: 'error' });
+      })
       .finally(() => setIsAnswering(false));
   };
 

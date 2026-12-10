@@ -72,6 +72,7 @@ import type {
   CostRef,
   BillRef,
   StoreEmail,
+  BankNotice,
   OrderLogEntry,
   PurchaseSealed,
   PurchaseDoc,
@@ -707,6 +708,15 @@ const STORE_EMAIL_FIELDS = {
   fromBank: 'never',
 } satisfies Record<keyof StoreEmail, ShareDecision>;
 
+const BANK_NOTICE_FIELDS = {
+  kind: 'never',
+  payee: 'never',
+  amountCents: 'never',
+  date: 'never',
+  lastFour: 'never',
+  isCardPayment: 'never',
+} satisfies Record<keyof BankNotice, ShareDecision>;
+
 const ORDER_LOG_FIELDS = {
   kind: 'notUseful',
   cents: 'notUseful',
@@ -1024,6 +1034,7 @@ export const SHARE_FIELDS = {
   CostRef: COST_REF_FIELDS,
   BillRef: BILL_REF_FIELDS,
   StoreEmail: STORE_EMAIL_FIELDS,
+  BankNotice: BANK_NOTICE_FIELDS,
   OrderLogEntry: ORDER_LOG_FIELDS,
   PurchaseSealed: PURCHASE_SEALED_FIELDS,
   PurchaseDoc: PURCHASE_DOC_FIELDS,
