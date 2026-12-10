@@ -971,7 +971,8 @@ export async function seedWaypoint(context: SeedContext): Promise<SeedResult> {
       photoUrl: 'https://picsum.photos/seed/waypoint-hike/800/450',
       photoRefreshedAt: context.now,
     },
-    linkUrl: null,
+    // Saved before links became a list, so the single-link fallback stays seeded.
+    linkUrl: 'https://www.seattle.gov/parks/allparks/discovery-park',
     linkPreview: null,
     reminderMinutesBefore: 20,
     reminderEnabled: true,
