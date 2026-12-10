@@ -396,6 +396,13 @@ export const DONE_FOR_YOU_ENGINE_WORDS = {
   matchedOneSub: 'Counted once, at the bank’s amount.',
 } as const;
 
+export const HISTORY_ENGINE_WORDS = {
+  one: 'A purchase from before you linked is history now',
+  many: (count: number) =>
+    `${count} purchases from before you linked are history now`,
+  sub: 'They are not counted in Free to Spend or your envelopes.',
+} as const;
+
 export const STORE_ORDER_ENGINE_WORDS = {
   refundApplied: (store: string, amount: string, place: string) =>
     `${store} refund of ${amount} went back to ${place}`,

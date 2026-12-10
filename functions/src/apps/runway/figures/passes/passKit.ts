@@ -13,6 +13,7 @@ import type { ItemLook } from '../../engine/itemLooks.js';
 import { makeIsLinkHistory } from '../../engine/linkHistory.js';
 import {
   openMatchKeys,
+  openPurchase,
   openRule,
   type ReadSealed,
 } from '../../engine/openDocs.js';
@@ -31,7 +32,9 @@ import type {
   MemoryDoc,
   MemorySealed,
   OpenMemory,
+  OpenPurchase,
   PlanItemDoc,
+  PurchaseDoc,
   ReceiptImageDoc,
   RuleDoc,
   RuleSealed,
@@ -57,6 +60,11 @@ export interface PassLists {
   isLinkHistory: () => Promise<ReturnType<typeof makeIsLinkHistory>>;
   memories: () => Promise<readonly OpenMemory[]>;
   emailEvents: () => Promise<readonly PassEmailEvent[]>;
+  /** Purchases dated from `from` up to, not including, `to`: read on the call, so a caller asks once. */
+  purchasesBetween: (
+    from: DateOnly,
+    to: DateOnly,
+  ) => Promise<readonly OpenPurchase[]>;
   skipped: () => number;
 }
 
@@ -198,6 +206,24 @@ export function makeLists(
         )
       ).flat(),
     ),
+    purchasesBetween: async (from, to) =>
+      (
+        await Promise.all(
+          (
+            await under('purchases')
+              .where('date', '>=', from)
+              .where('date', '<', to)
+              .get()
+          ).docs.map((entry) =>
+            orSkip(() =>
+              openPurchase(
+                { ...(entry.data() as PurchaseDoc), id: entry.id },
+                read,
+              ),
+            ),
+          ),
+        )
+      ).flat(),
     skipped: () => skips.count,
   };
 }

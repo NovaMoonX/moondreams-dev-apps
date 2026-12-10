@@ -1078,6 +1078,122 @@ async function checkAccountPairs() {
   assert.equal((await doneOf('pair')).length, 2);
 }
 
+/** Pass: what a link brought in from before it was made is turned to history, waiting or placed by a rule, once per link. */
+async function checkLinkHistorySweep() {
+  const linkAt = today - 2 * DAY_MS + 3_600_000;
+  await firestore.doc(`${plan}/links/link-sweep`).set({
+    id: 'link-sweep',
+    status: 'active',
+    lastSyncAt: linkAt,
+    createdAt: linkAt,
+    historySweptAt: null,
+    sealed: seal({}),
+  });
+  await Promise.all(
+    [
+      ['acct-sweep-a', 'Sweep checking'],
+      ['acct-sweep-b', 'Sweep savings'],
+    ].map(([id, name]) =>
+      firestore.doc(`${plan}/accounts/${id}`).set({
+        id,
+        createdAt: startDate,
+        updatedAt: startDate,
+        archivedAt: null,
+        linkId: 'link-sweep',
+        sealed: seal(accountSealed(name)),
+      }),
+    ),
+  );
+  const dated = (id: string, date: number, extra: Partial<PurchaseDoc>) => ({
+    ...linkPurchase(id, 1_234, date, { accountId: 'acct-sweep-a' }),
+    createdAt: linkAt + 1_000,
+    updatedAt: linkAt + 1_000,
+    ...extra,
+  });
+  const waiting = dated('sweep-waiting', today - 5 * DAY_MS, {});
+  const placedBase = purchaseDoc(
+    'sweep-placed',
+    'posted',
+    true,
+    'Sweep Diner',
+    {
+      date: today - 6 * DAY_MS,
+      amountCents: 2_345,
+      assignedBy: 'auto',
+      lines: [{ envelopeId: everyday, cents: 2_345, via: 'rule' }],
+    },
+  );
+  const placed = {
+    ...placedBase,
+    accountId: 'acct-sweep-a',
+    createdAt: linkAt + 1_000,
+    updatedAt: linkAt + 1_000,
+  };
+  const sideOut = dated('sweep-side-out', today - 4 * DAY_MS, {
+    ...linkPurchase('sweep-side-out', 50_000, today - 4 * DAY_MS, {
+      accountId: 'acct-sweep-a',
+    }),
+    createdAt: linkAt + 1_000,
+    updatedAt: linkAt + 1_000,
+  });
+  const sideIn = {
+    ...linkPurchase('sweep-side-in', -50_000, today - 4 * DAY_MS, {
+      accountId: 'acct-sweep-b',
+    }),
+    createdAt: linkAt + 1_000,
+    updatedAt: linkAt + 1_000,
+  };
+  await Promise.all(
+    [waiting, placed, sideOut, sideIn].map((doc) =>
+      firestore.doc(`${plan}/purchases/${doc.id}`).set(doc),
+    ),
+  );
+  await run();
+  const read = async (id: string) =>
+    (await raw(`${plan}/purchases/${id}`)) as unknown as PurchaseDoc;
+  const [turnedWaiting, turnedPlaced, out, into] = await Promise.all(
+    ['sweep-waiting', 'sweep-placed', 'sweep-side-out', 'sweep-side-in'].map(
+      read,
+    ),
+  );
+  [turnedWaiting, turnedPlaced].forEach((doc) => {
+    assert.equal(doc.needsHome, false, 'a history purchase is not waiting');
+    const sealed = open<PurchaseSealed>(doc.sealed);
+    assert.deepEqual(sealed.lines, [], 'a history purchase has no lines');
+    assert.equal(sealed.assignedBy, 'auto');
+  });
+  assert.ok(turnedPlaced.updatedAt > placed.updatedAt);
+  assert.equal(
+    await changesLike(/^(Purchase|Money in) from before the bank was linked/),
+    2,
+    'each turned purchase has its change',
+  );
+  assert.equal(open<PurchaseSealed>(out.sealed).pairedWithId, 'sweep-side-in');
+  assert.equal(
+    open<PurchaseSealed>(into.sealed).pairedWithId,
+    'sweep-side-out',
+  );
+  const entries = await doneOf('history');
+  assert.equal(entries.length, 1, 'one Done for you entry per run');
+  const sealed = open<DoneForYouSealed>(entries[0].get('sealed'));
+  assert.equal(
+    sealed.title,
+    '2 purchases from before you linked are history now',
+  );
+  assert.equal(sealed.undo, null);
+  assert.equal(sealed.subject, null);
+  const link = await raw(`${plan}/links/link-sweep`);
+  assert.equal(typeof link.historySweptAt, 'number', 'the link is swept');
+
+  await run();
+  assert.equal(await changesLike(/^(Purchase|Money in) from before/), 2);
+  assert.equal(
+    (await doneOf('history')).length,
+    1,
+    'a second run does nothing',
+  );
+}
+
 const CASES: { name: string; run: () => Promise<void> }[] = [
   { name: 'bank and typed merge', run: checkBankMerge },
   { name: 'link history merge', run: checkLinkHistoryMerge },
@@ -1086,6 +1202,7 @@ const CASES: { name: string; run: () => Promise<void> }[] = [
   { name: 'email joins, twins and splits', run: checkEmailPasses },
   { name: 'deposit to income day', run: checkDeposit },
   { name: 'account pairs', run: checkAccountPairs },
+  { name: 'link history sweep', run: checkLinkHistorySweep },
 ];
 
 async function main() {

@@ -240,15 +240,6 @@ export function describePurchaseKeptFree(
   return `Purchase kept in Free to Spend: ${getPurchaseTitle(purchase, nameOf)}, ${formatSentenceMoney(purchase.amountCents)} on ${formatDateOrdinalUTC(purchase.date)}.`;
 }
 
-/** The change-log sentence for a bank purchase dated before its bank was linked, which is history and not counted. */
-export function describePurchaseHistory(
-  purchase: OpenPurchase,
-  nameOf: (envelopeId: string) => string,
-): string {
-  const kind = isRefund(purchase) ? 'Money in' : 'Purchase';
-  return `${kind} from before the bank was linked, so it is not counted: ${getPurchaseTitle(purchase, nameOf)}, ${formatSentenceMoney(purchase.amountCents)} on ${formatDateOrdinalUTC(purchase.date)}.`;
-}
-
 /** The change-log sentence for putting a sent purchase back in Needs a home. */
 export function describePurchaseReturned(
   purchase: OpenPurchase,

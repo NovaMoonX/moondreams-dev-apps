@@ -3,6 +3,7 @@ import {
   CATEGORY_LABELS,
   CATEGORY_PRIMARIES,
   DONE_FOR_YOU_ENGINE_WORDS,
+  HISTORY_ENGINE_WORDS,
   RULE_ENGINE_WORDS,
   SPILL_ENGINE_WORDS,
 } from './engineConstants';
@@ -189,6 +190,28 @@ export function describePurchaseAssigned(
   const spills = describeSpills(lines, nameOf).map((spill) => ` ${spill}.`);
   return `${kind} ${where}: ${getPurchaseTitle(purchase, nameOf)}, ${formatSentenceMoney(purchase.amountCents)} on ${formatDateOrdinalUTC(purchase.date)}.${spills.join('')}`;
 }
+
+/** The change-log sentence for a bank purchase dated before its bank was linked, which is history and not counted. */
+export function describePurchaseHistory(
+  purchase: OpenPurchase,
+  nameOf: (envelopeId: string) => string,
+): string {
+  const kind = isRefund(purchase) ? 'Money in' : 'Purchase';
+  return `${kind} from before the bank was linked, so it is not counted: ${getPurchaseTitle(purchase, nameOf)}, ${formatSentenceMoney(purchase.amountCents)} on ${formatDateOrdinalUTC(purchase.date)}.`;
+}
+
+/** The Done for you entry for a run that turned `turned` purchases to history. */
+export const describeHistoryDone = (turned: number) =>
+  ({
+    title:
+      turned === 1
+        ? HISTORY_ENGINE_WORDS.one
+        : HISTORY_ENGINE_WORDS.many(turned),
+    detail: HISTORY_ENGINE_WORDS.sub,
+    why: null,
+    undo: null,
+    subject: null,
+  }) satisfies DoneForYouSealed;
 
 /** The change-log sentence for a purchase a rule sent to its envelope. */
 export function describeRulePlaced(
