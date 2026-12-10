@@ -11,9 +11,11 @@ interface DeleteEventChoicesProps {
   eventTitle: string;
   todos: LinkedItem[];
   expenses: LinkedItem[];
+  /** A flight or boat booked to or from this stop; it outlives the stop unless it is chosen here. */
+  booking?: (LinkedItem & { noun: string }) | null;
   /** Linked expenses that can't go with the event (early payments recorded against them). */
   blockedExpenseCount: number;
-  onChange: (choice: { todos: boolean; expenses: boolean }) => void;
+  onChange: (choice: { todos: boolean; expenses: boolean; booking: boolean }) => void;
 }
 
 const MAX_TITLES = 3;
@@ -45,8 +47,8 @@ function Choice({ checked, onCheckedChange, label, detail }: { checked: boolean;
 }
 
 /** The body of the delete confirm: what hangs off the event, and whether to take it along. Nothing is checked by default. */
-function DeleteEventChoices({ eventTitle, todos, expenses, blockedExpenseCount, onChange }: DeleteEventChoicesProps) {
-  const [choice, setChoice] = useState({ todos: false, expenses: false });
+function DeleteEventChoices({ eventTitle, todos, expenses, booking = null, blockedExpenseCount, onChange }: DeleteEventChoicesProps) {
+  const [choice, setChoice] = useState({ todos: false, expenses: false, booking: false });
   const update = (next: Partial<typeof choice>) => {
     const merged = { ...choice, ...next };
     setChoice(merged);
@@ -70,6 +72,14 @@ function DeleteEventChoices({ eventTitle, todos, expenses, blockedExpenseCount, 
           onCheckedChange={(expensesChecked) => update({ expenses: expensesChecked })}
           label={`Also delete its ${expenses.length === 1 ? 'expense' : `${expenses.length} expenses`}`}
           detail={describe(expenses)}
+        />
+      )}
+      {booking !== null && (
+        <Choice
+          checked={choice.booking}
+          onCheckedChange={(bookingChecked) => update({ booking: bookingChecked })}
+          label={`Also delete the ${booking.noun}`}
+          detail={[booking.title]}
         />
       )}
       {blockedExpenseCount > 0 && (

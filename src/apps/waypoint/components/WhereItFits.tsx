@@ -5,6 +5,7 @@ import { useMemo } from 'react';
 import { useEventLeg } from '@apps/waypoint/hooks/useEventLeg';
 import type { TimelineEvent, TripSpace } from '@apps/waypoint/types';
 import { formatLegPhrase } from '@apps/waypoint/utils/legs';
+import { toFitBooking } from '@apps/waypoint/utils/bookedLegs';
 import { checkTimeFit, getDayFitStops, getPastCheckNow, type FitLine, type FitStop } from '@apps/waypoint/utils/timeFit';
 
 const DAY_MS = 86_400_000;
@@ -189,6 +190,7 @@ export function WhereItFits({
     [trip, events, wasStartMs, wasZone, ownId],
   );
   const { leg, minutes } = useEventLeg(trip, ownId, dayIndex);
+  const booking = leg?.booking == null ? null : toFitBooking(trip, leg.booking, leg.fromEventId, leg.toEvent.id);
   const travel =
     leg !== null && leg.fromEvent !== null && minutes !== null
       ? { fromId: leg.fromEvent.id, minutes, phrase: formatLegPhrase(leg.mode, minutes) }
@@ -201,6 +203,7 @@ export function WhereItFits({
       others: stops,
       now: isChanged ? getPastCheckNow(trip, stop.startMs, zone, now) : null,
       travel,
+      booking,
     }),
   ].slice(0, MAX_FIT_LINES);
   const weekdayOf = (day: number) => WEEKDAY_FORMAT.format(new Date(trip.startDate + day * DAY_MS));
