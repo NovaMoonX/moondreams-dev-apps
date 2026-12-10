@@ -9,7 +9,11 @@ import { httpsCallable } from 'firebase/functions';
 import { clearFallback, reportFallback } from '@/lib/fallbacks/fallbacks';
 import { functions } from '@/lib/firebase/config';
 import { waypointQueryKeys } from '@apps/waypoint/queries/tripTitleQueries';
-import type { RouteAnswer, RouteLookup } from '@apps/waypoint/utils/legs';
+import type {
+  LegPoint,
+  RouteAnswer,
+  RouteLookup,
+} from '@apps/waypoint/utils/legs';
 
 const MAX_LEGS_PER_CALL = 12;
 const SKIPPED_STALE_MS = 5 * 60_000;
@@ -201,4 +205,25 @@ export function useLegRoutes({
     skipped: query.isError ? 'FAILED' : (query.data?.skipped ?? null),
     isLoading: query.isFetching,
   };
+}
+
+interface RouteFromHereInput {
+  tripId: string;
+  legs: [];
+  fromHere: {
+    mode: RouteLookup['mode'];
+    from: { latitude: number; longitude: number };
+    to: LegPoint;
+  };
+}
+
+/** One live time from where the person is to a place. A plain call: the coordinates are never kept in a query, the store or storage. */
+export async function askRouteFromHere(
+  input: Omit<RouteFromHereInput, 'legs'>,
+): Promise<{ answer: RouteAnswer | null; skipped: LegRouteSkip | null }> {
+  const { data } = await httpsCallable<RouteFromHereInput, LegRoutesResponse>(
+    functions,
+    'getWaypointRoutes',
+  )({ ...input, legs: [] });
+  return { answer: data.legs.here ?? null, skipped: data.skipped };
 }

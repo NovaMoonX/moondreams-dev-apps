@@ -64,6 +64,7 @@ export async function computeRouteLegs({
   departAt,
   avoidTolls,
   avoidHighways,
+  isTrafficAware = false,
   fetch,
   signal,
 }: {
@@ -73,11 +74,15 @@ export async function computeRouteLegs({
   departAt: number | null;
   avoidTolls: boolean;
   avoidHighways: boolean;
+  /** Drives take today's traffic into account and transit leaves now. */
+  isTrafficAware?: boolean;
   fetch: FetchLike;
   signal: AbortSignal;
 }): Promise<RouteLegResult[]> {
   const departureTime =
-    mode === 'TRANSIT' ? toDepartureTime(departAt, Date.now()) : null;
+    mode === 'TRANSIT' && !isTrafficAware
+      ? toDepartureTime(departAt, Date.now())
+      : null;
   const response = await fetchCapped({
     fetch,
     url: URL,
@@ -97,7 +102,9 @@ export async function computeRouteLegs({
         travelMode: mode,
         ...(mode === 'DRIVE'
           ? {
-              routingPreference: 'TRAFFIC_UNAWARE',
+              routingPreference: isTrafficAware
+                ? 'TRAFFIC_AWARE'
+                : 'TRAFFIC_UNAWARE',
               routeModifiers: { avoidTolls, avoidHighways },
             }
           : {}),
