@@ -1,5 +1,5 @@
 // Generated from src/apps/runway/engine/walletCardText.ts by scripts/checks/serverCopies.ts. Do not edit; run npm run connections:vendor.
-import { formatDateOrdinalUTC } from '../../../vendor/formatUtils.js';
+import { formatDateOrdinalUTCAt } from '../../../vendor/formatUtils.js';
 
 import type { FreeToSpendFigure } from './balances.js';
 import type { WalletAccountLine, WalletCardLine } from './walletLines.js';
@@ -116,7 +116,7 @@ const timeText = (now: number, zone: string) =>
   }).format(now);
 
 const dayText = (on: number, now: number) =>
-  `${new Intl.DateTimeFormat('en-US', { weekday: 'short', timeZone: 'UTC' }).format(on)}, ${formatDateOrdinalUTC(on, now).replace(/\u00a0/g, ' ')}`;
+  `${new Intl.DateTimeFormat('en-US', { weekday: 'short', timeZone: 'UTC' }).format(on)}, ${formatDateOrdinalUTCAt(on, now).replace(/\u00a0/g, ' ')}`;
 
 const countText = (count: number) =>
   count === 1 ? '1 new purchase' : `${count} new purchases`;
@@ -172,7 +172,7 @@ export function describeWalletCard(input: WalletCardInput): WalletCardText {
           ...(card.dueOn === null
             ? []
             : [
-                `due ${formatDateOrdinalUTC(card.dueOn, input.now).replace(/\u00a0/g, ' ')}`,
+                `due ${formatDateOrdinalUTCAt(card.dueOn, input.now).replace(/\u00a0/g, ' ')}`,
               ]),
         ].join(' · '),
       ),
