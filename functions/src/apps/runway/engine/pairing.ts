@@ -91,7 +91,7 @@ export function describeAccountPair(
     : `Money out and in paired: the ${what}.`;
 }
 
-/** The Done for you entry id of a deposit's link: the device and the server both can write it, so one link is one entry whichever got there first. The deposit is as it was before the link. */
+/** The Done for you entry id of a deposit's link written by the server, so a retried run never writes it twice. The deposit is as it was before the link. */
 export const getDepositEntryId = (
   deposit: Pick<OpenPurchase, 'id' | 'updatedAt'>,
   dayKey: string,
@@ -113,7 +113,7 @@ export const toDepositSealed = (
   subject: toPurchaseSubject(deposit, { toName: describePayDay(dayOn) }),
 });
 
-/** The Done for you entry id of an account pair: both purchases as they were before the pairing. */
+/** The Done for you entry id of an account pair written by the server: both purchases as they were before the pairing. */
 export const getPairEntryId = (
   out: Pick<OpenPurchase, 'id' | 'updatedAt'>,
   into: Pick<OpenPurchase, 'id' | 'updatedAt'>,

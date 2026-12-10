@@ -43,7 +43,7 @@ export function describePurchaseMatch(
     : `Matched to your bank: ${typedPart} is ${bankPart}.`;
 }
 
-/** The Done for you entry id of a bank charge's merge with a typed purchase: the device and the server both can write it, so one merge is one entry whichever got there first. Both are as they were before the merge. */
+/** The Done for you entry id of a bank charge's merge with a typed purchase written by the server, so a retried run never writes it twice. Both are as they were before the merge. */
 export const getMergeEntryId = (
   bank: Pick<OpenPurchase, 'id' | 'updatedAt'>,
   typed: Pick<OpenPurchase, 'id' | 'updatedAt'>,

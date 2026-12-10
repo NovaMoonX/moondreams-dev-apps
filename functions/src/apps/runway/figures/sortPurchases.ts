@@ -306,7 +306,7 @@ async function placeOne(
 
 /**
  * Places the waiting posted charges the person's rules fit, one transaction each, each recorded in Done for you with the entry the phone would write.
- * Bills that pay themselves, deposits, account pairs and merges stay on the phone, a charge the bank has not posted yet waits, and one dated in a closed month is left for the phone.
+ * Deposits, account pairs and merges run as passes before it, bills that pay themselves stay on the phone, a charge the bank has not posted yet waits, and one dated in a closed month is left for the phone.
  */
 export async function sortPurchases(
   context: SortContext,

@@ -231,7 +231,14 @@ async function pairOne(
     ]);
     if (leaveOut === null || leaveInto === null) return null;
     const oldTick = await readTickExit(transaction, ctx, into);
-    const tickDayKey = tick !== null && daySnap?.exists ? tick.dayKey : null;
+    const freshDone = (daySnap?.get('doneLineIds') ?? []) as string[];
+    const tickDayKey =
+      tick !== null &&
+      daySnap?.exists === true &&
+      (tick.isDone || !freshDone.includes(tick.lineId)) &&
+      new Set([...freshDone, tick.lineId]).size <= MAX_DONE_LINE_IDS
+        ? tick.dayKey
+        : null;
 
     const outSealed = sealFor(ctx, {
       ...toSealedPayload(out),
