@@ -1,8 +1,13 @@
 import { useAppSelector } from '@/store';
 import { formatCents, formatCentsShort } from '@/utils/moneyUtils';
 import BankBadge from '@apps/runway/components/BankBadge';
+import { useBankSharing } from '@apps/runway/hooks/useBankSharing';
 import ItemRow from '@apps/runway/components/ItemRow';
-import { CARD_WORDS, STARTED_PAYMENT_WORDS } from '@apps/runway/constants';
+import {
+  CARD_WORDS,
+  LINK_WORDS,
+  STARTED_PAYMENT_WORDS,
+} from '@apps/runway/constants';
 import { selectBankOwedByCard } from '@apps/runway/store/selectors/cardBankSelectors';
 import {
   getCardPendingCents,
@@ -96,6 +101,7 @@ function CardRow({
       : reserveCents < 0
         ? CARD_WORDS.paidAhead(formatCents(-reserveCents))
         : CARD_WORDS.nothingToPay);
+  const { isNotShared } = useBankSharing(card.id, card.linkId);
   const parts = [
     detail,
     onItsWayCents > 0
@@ -114,8 +120,9 @@ function CardRow({
       name={name}
       leading={<BankBadge name={card.issuer} linkId={card.linkId} />}
       detail={parts.join(' ·\u00a0')}
+      detailNote={isNotShared ? LINK_WORDS.notSharedShort : null}
       figure={formatCents(Math.max(0, reserveCents - pendingCents))}
-      ariaLabel={`${name}. Open`}
+      ariaLabel={`${name}${isNotShared ? `. ${LINK_WORDS.notSharedShort}` : ''}. Open`}
       onOpen={onOpen}
     />
   );
