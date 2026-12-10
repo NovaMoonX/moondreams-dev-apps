@@ -6,6 +6,7 @@ import {
   countWaiting,
   DEFAULT_NOTIFY_HOUR,
   getDigestDay,
+  getRefreshDay,
   readDigestSettings,
   readSorting,
   EMAIL_MATCH_DAYS_AFTER,
@@ -119,6 +120,17 @@ assert.equal(getDigestDay(at('2026-03-10T23:30:00Z'), tokyo), '2026-03-11');
 assert.equal(getDigestDay(at('2026-03-10T22:30:00Z'), tokyo), null);
 const la = { hour: 19, zone: 'America/Los_Angeles' };
 assert.equal(getDigestDay(at('2026-03-11T02:10:00Z'), la), '2026-03-10');
+// The banks are asked in the half hour before the person's hour, never during it, so each day has one ask.
+assert.equal(
+  getRefreshDay(at('2026-03-10T18:30:00Z'), readDigestSettings({})),
+  '2026-03-10',
+);
+assert.equal(
+  getRefreshDay(at('2026-03-10T18:29:00Z'), readDigestSettings({})),
+  null,
+);
+assert.equal(getRefreshDay(utc19, readDigestSettings({})), null);
+assert.equal(getRefreshDay(at('2026-03-10T22:30:00Z'), tokyo), '2026-03-11');
 assert.equal(
   claimPath('u1', '2026-03-10'),
   'apps/runway/server/u1/notified/needsHome_2026-03-10',

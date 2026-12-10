@@ -41,8 +41,8 @@ import {
   selectEffectiveSplit,
   selectIsDayCorrectable,
   selectIsDayRecordsReady,
-  type ListedDay,
 } from '@apps/runway/store/selectors/runwaySelectors';
+import { type ListedDay } from '@apps/runway/engine/depositDays';
 
 const monthName = new Intl.DateTimeFormat('en-US', {
   month: 'long',
