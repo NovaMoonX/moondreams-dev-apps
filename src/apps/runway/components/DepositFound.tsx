@@ -23,7 +23,7 @@ import {
 import { getRunwayEncryption } from '@apps/runway/queries/runwayKeyQueries';
 import { unlinkDeposit } from '@apps/runway/store/actions/purchaseActions';
 import { selectLinkedDeposit } from '@apps/runway/store/selectors/runwaySelectors';
-import { describeDepositLinked } from '@apps/runway/utils/purchaseText';
+import { describeDepositLinked } from '@apps/runway/engine/pairing';
 
 interface DepositFoundProps {
   dayKey: string;
