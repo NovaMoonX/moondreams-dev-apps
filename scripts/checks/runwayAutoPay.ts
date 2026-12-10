@@ -21,10 +21,10 @@ import {
 import { DAY_MS } from '../../src/apps/runway/engine/dates.ts';
 import { findPurchaseMatches } from '../../src/apps/runway/engine/matching.ts';
 import { findEmailTwins } from '../../src/apps/runway/engine/emailTwins.ts';
-import { getMovedMark } from '../../src/apps/runway/utils/costMarkMove.ts';
 import { lookahead } from '../../src/apps/runway/engine/lookahead.ts';
 import type { PaidPayment } from '../../src/apps/runway/engine/progress.ts';
 import type { OpenMove, OpenPurchase } from '../../src/apps/runway/types.ts';
+import { getMovedMark } from '../../src/apps/runway/engine/mergeMatch.ts';
 
 const today = Date.UTC(2026, 10, 9);
 const at = (offset: number) => today + offset * DAY_MS;

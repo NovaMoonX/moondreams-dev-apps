@@ -49,9 +49,9 @@ import {
   selectIsRecordsReady,
   selectListedDays,
   selectStance,
-  type ListedDay,
 } from '@apps/runway/store/selectors/runwaySelectors';
 import { describeRangeBasis } from '@apps/runway/utils/rangeText';
+import { type ListedDay } from '@apps/runway/engine/depositDays';
 
 const monthFormat = new Intl.DateTimeFormat('en-US', {
   month: 'long',
