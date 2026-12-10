@@ -1256,7 +1256,7 @@ async function checkReleasedCharge() {
   );
   assert.equal((await droppedLines()).length, 1);
   const done = (await doneOf('released')).filter(
-    (entry) => entry.id === `released-${id}`,
+    (entry) => entry.id === `released-${id}-${now}`,
   );
   assert.equal(done.length, 1);
   const entry = open<DoneForYouSealed>(done[0].get('sealed'));

@@ -55,20 +55,26 @@ async function clearOne(
       itemIds: getChangeItemIds(charge.lines),
       createdAt: Date.now(),
     });
-    createDone(transaction, ctx, `released-${charge.id}`, 'released', {
-      title: RELEASED_WORDS.one(charge.title, isRefund),
-      detail: RELEASED_WORDS.oneSub(
-        describeEnvelopes(charge.lines, nameOf) || FREE_TO_SPEND,
-        isRefund,
-      ),
-      why: null,
-      undo: null,
-      subject: toSubject({
-        purchaseId: charge.id,
-        merchant: charge.title,
-        amountCents: charge.amountCents,
-      }),
-    });
+    createDone(
+      transaction,
+      ctx,
+      `released-${charge.id}-${(note.get('createdAt') as number | undefined) ?? 0}`,
+      'released',
+      {
+        title: RELEASED_WORDS.one(charge.title, isRefund),
+        detail: RELEASED_WORDS.oneSub(
+          describeEnvelopes(charge.lines, nameOf) || FREE_TO_SPEND,
+          isRefund,
+        ),
+        why: null,
+        undo: null,
+        subject: toSubject({
+          purchaseId: charge.id,
+          merchant: charge.title,
+          amountCents: charge.amountCents,
+        }),
+      },
+    );
     return true;
   });
 }

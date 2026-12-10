@@ -168,11 +168,9 @@ async function writeShareSummary(
 }
 
 /**
- * Places the waiting charges the person's rules fit, works out the plan's figures from what the phone reads for
- * the same day, writes them sealed and keeps the share summary current. When the closings are stale or behind it
- * rebuilds them first, as the phone would, then reads the plan again. A pass or the sort that writes into a closed
- * month marks it stale as the phone does, and a pass's write runs once more with the rebuild allowed again, so that
- * closing is rebuilt in the same run.
+ * Runs the passes and the rule sort, then works out the plan's figures as the phone would for the same day, sealed,
+ * with the share summary. Stale closings are rebuilt first; a pass that writes into a closed month runs once more with
+ * the rebuild allowed again, so that closing is rebuilt in the same run, and the sort's in the run its write schedules.
  */
 export async function reworkPlan(
   firestore: Firestore,

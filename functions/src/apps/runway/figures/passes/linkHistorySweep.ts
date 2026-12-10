@@ -130,6 +130,7 @@ export async function runLinkHistorySweep(
   ctx: PassContext,
   limit: number,
 ): Promise<number> {
+  if (ctx.figures.level !== 'link') return 0;
   const { input } = ctx;
   const linkDocs = await ctx.firestore
     .collection(`apps/runway/plans/${ctx.uid}/links`)

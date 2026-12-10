@@ -205,7 +205,7 @@ export const describeChargeMatch = (
     amount,
   );
 
-/** The Done for you entry id of an automatic mark: the server and the device both write it, and a mark's move id is made once. */
+/** The server's Done for you entry id of an automatic mark; a mark's move id is made once. */
 export const getAutoMarkEntryId = (moveId: string) => `autoMark-${moveId}`;
 
 /** The Done for you entry id of a charge match: `purchase` is the charge as it was before the match. */

@@ -100,6 +100,16 @@ async function readAutoPayInput(
   };
 }
 
+/** The slot a match's mark goes in: after the mark it replaces, or after every earlier mark; null when the replaced mark's id is not one the app makes. */
+function findStartIndex(replace: WrittenPaidMark | null, marks: number) {
+  if (replace === null) return marks;
+  try {
+    return getMarkIndex(replace) + 1;
+  } catch {
+    return null;
+  }
+}
+
 const moveRef = (ctx: PassContext, id: string) => planDoc(ctx, `moves/${id}`);
 
 /** The id of the first mark of a payment, from `start` on, that is free or whose earlier mark was undone; null when a live mark is in the way or too many were taken back. */
@@ -142,7 +152,7 @@ const findPayment = (ctx: PassContext, billId: string, dueOn: DateOnly) =>
     (payment) => payment.dueOn === dueOn,
   ) ?? null;
 
-/** Marks one payment paid on its due day, as the phone's mark does; null, writing nothing, when a live mark is in the way. */
+/** Marks one payment paid on its due day; false, writing nothing, when any mark was made for it since the moves were read. */
 async function markOne(
   ctx: PassContext,
   mark: ReturnType<typeof findAutoMarks>[number],
@@ -158,15 +168,13 @@ async function markOne(
   });
   const marks = countMarks(ctx.input.moves, mark.billId, mark.dueOn);
   return ctx.firestore.runTransaction(async (transaction) => {
-    const planSnap = await transaction.get(planDoc(ctx, ''));
-    const id = await findOpenMarkId(
-      transaction,
-      ctx,
-      mark.billId,
-      mark.dueOn,
-      marks,
-    );
-    if (!planSnap.exists || id === null) return false;
+    const id = getPaidMoveId(mark.billId, mark.dueOn, marks);
+    const [planSnap, slot] = await Promise.all([
+      transaction.get(planDoc(ctx, '')),
+      transaction.get(moveRef(ctx, id)),
+    ]);
+    // A mark made since the read, even one taken back, is the person's: never step past it.
+    if (!planSnap.exists || slot.exists) return false;
     const written: WrittenPaidMark = {
       moveId: id,
       billId: mark.billId,
@@ -258,14 +266,11 @@ async function matchOne(
   const { dueOn } = payment;
   const replace = payment.paid ? toWrittenMark(billId, payment.paid) : null;
   const marks = countMarks(ctx.input.moves, billId, dueOn);
-  const startIndex = (() => {
-    try {
-      return replace ? getMarkIndex(replace) + 1 : marks;
-    } catch {
-      return null;
-    }
-  })();
-  if (startIndex === null) return null;
+  const startIndex = findStartIndex(replace, marks);
+  if (startIndex === null) {
+    logPassFailure('chargeMatch', ctx, { code: 'markUnlocatable' });
+    return null;
+  }
   const funded = findPayment(ctx, billId, dueOn);
   const fundedCents = funded ? getHeldFor(funded, purchase.amountCents) : 0;
   const cardId = getMarkCardId(
