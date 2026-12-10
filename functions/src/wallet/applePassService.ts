@@ -26,6 +26,7 @@ if (getApps().length === 0) {
 
 const MAX_LOGS = 20;
 const MAX_LOG_LENGTH = 300;
+const PUSH_TOKEN = /^[0-9a-fA-F]{1,200}$/;
 
 const ROUTES = {
   register:
@@ -124,17 +125,26 @@ export const applePassService = onRequest(
           return;
         }
         const pushToken = request.body?.pushToken;
-        if (typeof pushToken !== 'string' || pushToken === '') {
+        if (typeof pushToken !== 'string' || !PUSH_TOKEN.test(pushToken)) {
           send(400);
           return;
         }
-        const isNew = await registerDevice(
+        const result = await registerDevice(
           db,
           found.ref,
           { deviceLibraryIdentifier: deviceId, pushToken },
           Date.now(),
         );
-        send(isNew ? 201 : 200);
+        if (result === 'NO_CARD') {
+          refuse('serial');
+          return;
+        }
+        if (result === 'FULL') {
+          logger.info('waypoint.wallet.serviceRefused', { check: 'devices' });
+          send(400);
+          return;
+        }
+        send(result === 'NEW' ? 201 : 200);
         return;
       }
 
@@ -182,6 +192,8 @@ export const applePassService = onRequest(
     } catch (error) {
       logger.error('waypoint.wallet.serviceFailed', {
         name: (error as Error)?.name ?? 'Error',
+        code: (error as { code?: unknown })?.code ?? null,
+        method: request.method,
       });
       send(500);
     }

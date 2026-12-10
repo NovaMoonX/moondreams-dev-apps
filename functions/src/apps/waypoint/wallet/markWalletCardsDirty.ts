@@ -24,29 +24,25 @@ const markTripCards = async (
   if (cards.empty) return;
   const now = Date.now();
   const members = isTripWrite && trip ? getMemberUids(trip) : null;
-  const batch = db.batch();
-  const writes = cards.docs.reduce((count, doc) => {
-    const data = doc.data();
-    if (data.voidedAt != null) return count;
-    const isGone =
-      isTripWrite && (members === null || !members.includes(data.uid));
-    if (isGone) {
-      batch.update(doc.ref, {
-        voidedAt: now,
-        dirtySince: now,
-        lastEditAt: now,
-      });
-      return count + 1;
-    }
-    batch.update(
-      doc.ref,
-      data.dirtySince != null
-        ? { lastEditAt: now }
-        : { dirtySince: now, lastEditAt: now },
-    );
-    return count + 1;
-  }, 0);
-  if (writes > 0) await batch.commit();
+  // A transaction per card, so a refresh clearing the mark at the same moment can't drop this edit.
+  await Promise.all(
+    cards.docs
+      .filter((doc) => doc.get('voidedAt') == null)
+      .map((doc) =>
+        db.runTransaction(async (transaction) => {
+          const current = await transaction.get(doc.ref);
+          const data = current.data();
+          if (!data || data.voidedAt != null) return;
+          const isGone =
+            isTripWrite && (members === null || !members.includes(data.uid));
+          transaction.update(doc.ref, {
+            lastEditAt: now,
+            dirtySince: data.dirtySince ?? now,
+            ...(isGone ? { voidedAt: now } : {}),
+          });
+        }),
+      ),
+  );
 };
 
 const options = (path: string) => ({

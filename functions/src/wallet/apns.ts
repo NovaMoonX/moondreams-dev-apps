@@ -2,6 +2,7 @@ import { connect, constants } from 'node:http2';
 
 import { logger } from 'firebase-functions';
 
+import { isRunningInEmulator } from '../emulator.js';
 import type { ApplePassSigning } from './applePass.js';
 
 const APNS_ORIGIN = 'https://api.push.apple.com';
@@ -34,7 +35,7 @@ export const isInvalidPushToken = (result: PushResult) =>
 
 /** Wakes a device so it asks for its updated pass: an empty push to the pass's topic, over one connection for a whole run. Emulators never connect. */
 export function createPassPusher(signing: ApplePassSigning): PassPusher {
-  if (process.env.FUNCTIONS_EMULATOR === 'true') {
+  if (isRunningInEmulator()) {
     return {
       push: async () => {
         logger.info('waypoint.wallet.pushSkipped');

@@ -134,6 +134,10 @@ export interface WatchedEvent {
   title: string;
   /** "7:30 PM", or "the evening" for an event with only a part of day. */
   when: string;
+  /** The trip day it falls on, so a move to another day at the same time is a change. */
+  dayIndex: number;
+  /** "today" or "tomorrow" when the card was built. */
+  dayWord: string;
   place: string | null;
 }
 
@@ -1000,6 +1004,8 @@ export function buildTripCard(
             eventId: item.event.id,
             title: item.title,
             when: item.clock ?? `the ${BLOCKS[item.block as PartOfDay].word}`,
+            dayIndex: item.dayIndex,
+            dayWord: item.dayIndex === todayIndex ? 'today' : 'tomorrow',
             place: item.place,
           },
         ]
@@ -1070,12 +1076,17 @@ export function describeCardChange(
   const changes = next.flatMap((event) => {
     const old = before.get(event.eventId);
     if (!old) return [];
-    const isLater = old.when !== event.when;
+    const isOtherDay = old.dayIndex !== event.dayIndex;
+    const isLater = isOtherDay || old.when !== event.when;
     const isElsewhere = old.place !== event.place && event.place !== null;
     if (!isLater && !isElsewhere) return [];
     return [
       `${event.title} moved to ${[
-        isLater ? event.when : null,
+        isLater
+          ? isOtherDay
+            ? `${event.dayWord} at ${event.when}`
+            : event.when
+          : null,
         isElsewhere ? `${isLater ? 'at ' : ''}${event.place}` : null,
       ]
         .filter((part) => part !== null)

@@ -45,12 +45,16 @@ const readWatched = (value: unknown): WatchedEvent[] =>
     ? value.flatMap((entry: DocumentData) =>
         typeof entry?.eventId === 'string' &&
         typeof entry.title === 'string' &&
-        typeof entry.when === 'string'
+        typeof entry.when === 'string' &&
+        typeof entry.dayIndex === 'number' &&
+        typeof entry.dayWord === 'string'
           ? [
               {
                 eventId: entry.eventId,
                 title: entry.title,
                 when: entry.when,
+                dayIndex: entry.dayIndex,
+                dayWord: entry.dayWord,
                 place: readString(entry.place),
               },
             ]

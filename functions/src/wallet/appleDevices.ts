@@ -10,19 +10,29 @@ export interface AppleDevice {
   pushToken: string;
 }
 
+/** More phones than one person carries; past it a new device is refused. */
+export const MAX_DEVICES_PER_CARD = 20;
+
+export type RegisterResult = 'NEW' | 'KNOWN' | 'FULL' | 'NO_CARD';
+
 const deviceRef = (cardRef: DocumentReference, deviceId: string) =>
   cardRef.collection('appleDevices').doc(deviceId);
 
-/** Saves a device and mirrors its id on the card in one transaction, so the list call is one query. `true` when the device is new to this card; a known one only gets its push token updated. */
+/** Saves a device and mirrors its id on the card in one transaction, so the list call is one query. A known device only gets its push token updated. */
 export async function registerDevice(
   db: Firestore,
   cardRef: DocumentReference,
   device: AppleDevice,
   now: number,
-): Promise<boolean> {
+): Promise<RegisterResult> {
   const ref = deviceRef(cardRef, device.deviceLibraryIdentifier);
   return db.runTransaction(async (transaction) => {
+    const card = await transaction.get(cardRef);
     const existing = await transaction.get(ref);
+    if (!card.exists) return 'NO_CARD';
+    const deviceIds: unknown = card.get('apple.deviceIds');
+    const count = Array.isArray(deviceIds) ? deviceIds.length : 0;
+    if (!existing.exists && count >= MAX_DEVICES_PER_CARD) return 'FULL';
     transaction.set(ref, {
       deviceLibraryIdentifier: device.deviceLibraryIdentifier,
       pushToken: device.pushToken,
@@ -32,7 +42,7 @@ export async function registerDevice(
     transaction.update(cardRef, {
       'apple.deviceIds': FieldValue.arrayUnion(device.deviceLibraryIdentifier),
     });
-    return !existing.exists;
+    return existing.exists ? 'KNOWN' : 'NEW';
   });
 }
 
@@ -47,7 +57,9 @@ export async function removeDevice(
   batch.update(cardRef, {
     'apple.deviceIds': FieldValue.arrayRemove(deviceId),
   });
-  await batch.commit();
+  await batch.commit().catch((error: { code?: unknown }) => {
+    if (error?.code !== 5) throw error;
+  });
 }
 
 export async function readDevices(

@@ -984,11 +984,26 @@ const watch = (
   when: string,
   place: string | null,
   title = eventId,
-): WatchedEvent => ({ eventId, title, when, place });
+): WatchedEvent => ({
+  eventId,
+  title,
+  when,
+  dayIndex: 1,
+  dayWord: 'today',
+  place,
+});
 const dinner = watch('d', '6:00 PM', 'Pike Place', 'Dinner');
 assert.equal(
   describeCardChange([dinner], [{ ...dinner, when: '7:30 PM' }]),
   'Dinner moved to 7:30 PM',
+);
+assert.equal(
+  describeCardChange(
+    [dinner],
+    [{ ...dinner, dayIndex: 2, dayWord: 'tomorrow' }],
+  ),
+  'Dinner moved to tomorrow at 6:00 PM',
+  'a move to another day at the same time is a change',
 );
 assert.equal(
   describeCardChange([dinner], [{ ...dinner, place: 'Pike Place Market' }]),
@@ -1251,6 +1266,7 @@ const run = async (
   world.now = now;
   const pushes: string[] = [];
   const removed: string[] = [];
+  const isSavedElsewhere = responses.savedElsewhere !== undefined;
   const deps: RefreshDeps = {
     now,
     build: buildWorld,
@@ -1258,6 +1274,7 @@ const run = async (
       Object.entries(patch).forEach(([key, value]) =>
         Object.assign(stored, { [keyOf[key] ?? key]: value }),
       );
+      return !isSavedElsewhere;
     },
     devices: async () => [
       { id: 'phone', deviceLibraryIdentifier: 'phone', pushToken: 'aabb' },
@@ -1308,6 +1325,16 @@ assert.deepEqual(
   { dirtySince: T0 + 30_000, updatedAt: T0 + 1 },
   'a newer edit keeps the card marked from that edit',
 );
+
+// A run that finds the card already saved by another sends nothing.
+const overlap = await makeRecord();
+overlap.dirtySince = T0;
+tacos.startTime = '13:30';
+const overlapRun = await run(overlap, T0 + 3 * 60_000, {
+  savedElsewhere: { ok: true, status: 200, reason: null },
+});
+assert.equal(overlapRun.result, 'unchanged');
+assert.deepEqual(overlapRun.pushes, [], 'no push when another run saved it');
 
 // Moving on by the clock updates the card and says nothing.
 Object.assign(world, {
@@ -1368,12 +1395,18 @@ const busy = await run(stale, T0 + 120_000, {
 assert.deepEqual(busy.removed, []);
 
 // Emulators never reach Apple.
-const wasEmulator = process.env.FUNCTIONS_EMULATOR;
+const emulatorEnv = {
+  FUNCTIONS_EMULATOR: process.env.FUNCTIONS_EMULATOR,
+  FIREBASE_EMULATOR_HUB: process.env.FIREBASE_EMULATOR_HUB,
+};
 process.env.FUNCTIONS_EMULATOR = 'true';
+process.env.FIREBASE_EMULATOR_HUB = '127.0.0.1:4400';
 const pusher = createPassPusher(signing!);
 assert.equal((await pusher.push('aabb')).ok, true);
 pusher.close();
-if (wasEmulator === undefined) delete process.env.FUNCTIONS_EMULATOR;
-else process.env.FUNCTIONS_EMULATOR = wasEmulator;
+Object.entries(emulatorEnv).forEach(([name, value]) => {
+  if (value === undefined) delete process.env[name];
+  else process.env[name] = value;
+});
 
 console.log('Waypoint wallet card checks passed.');

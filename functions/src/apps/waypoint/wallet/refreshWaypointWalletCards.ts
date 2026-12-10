@@ -31,13 +31,15 @@ if (getApps().length === 0) {
 /** Edits this far apart or closer are sent as one update. */
 export const SETTLE_MS = 2 * 60_000;
 const DAY_MS = 86_400_000;
+const HOUR_MS = 3_600_000;
 const MAX_CARDS_PER_RUN = 200;
 
 /** Everything a card's refresh touches outside itself, so a check can drive it with a fake clock. */
 export interface RefreshDeps {
   now: number;
   build: (card: StoredCard) => Promise<CardForRecord>;
-  save: (card: StoredCard, patch: Record<string, unknown>) => Promise<void>;
+  /** `false` when another run already saved this card, so this one sends nothing. */
+  save: (card: StoredCard, patch: Record<string, unknown>) => Promise<boolean>;
   devices: (card: StoredCard) => Promise<(AppleDevice & { id: string })[]>;
   push: (pushToken: string) => Promise<PushResult>;
   removeDevice: (card: StoredCard, deviceId: string) => Promise<void>;
@@ -71,7 +73,7 @@ export async function refreshCard(
     await deps.save(stored, { dirtySince: null, nextChangeAt });
     return 'unchanged';
   }
-  await deps.save(stored, {
+  const isSaved = await deps.save(stored, {
     cardHash,
     nextChangeAt,
     dirtySince: null,
@@ -84,6 +86,7 @@ export async function refreshCard(
     ...(built.isVoided && stored.voidedAt === null ? { voidedAt: now } : {}),
     updatedAt: now,
   });
+  if (!isSaved) return 'unchanged';
   const devices = await deps.devices(stored);
   await Promise.all(
     devices.map(async (device) => {
@@ -120,6 +123,9 @@ const saveUnlessEdited = (
 ) =>
   ref.firestore.runTransaction(async (transaction) => {
     const current = await transaction.get(ref);
+    if (!current.exists || current.get('cardHash') !== stored.cardHash) {
+      return false;
+    }
     const lastEditAt = current.get('lastEditAt');
     transaction.update(
       ref,
@@ -129,6 +135,7 @@ const saveUnlessEdited = (
         patch,
       ),
     );
+    return true;
   });
 
 /** Keeps every Wallet card current: cards whose trip changed more than two minutes ago, and cards whose next moment on the clock has come, five minutes at a time. */
@@ -150,22 +157,35 @@ export const refreshWaypointWalletCards = onSchedule(
         .get(),
       cards.where('nextChangeAt', '<=', now).limit(MAX_CARDS_PER_RUN).get(),
     ]);
-    const docs = [
+    const found = [
       ...new Map(
         [...dirty.docs, ...due.docs].map((doc) => [doc.id, doc]),
       ).values(),
-    ]
-      .flatMap((doc) => {
-        const card = readStoredCard(doc.id, doc.data());
-        return card &&
-          (card.expiresAt === null || card.expiresAt + DAY_MS > now)
-          ? [card]
-          : [];
-      })
+    ].map((doc) => ({ doc, card: readStoredCard(doc.id, doc.data()) }));
+    const isLive = (card: StoredCard | null): card is StoredCard =>
+      card !== null &&
+      (card.expiresAt === null || card.expiresAt + DAY_MS > now);
+    // A card past its end, or with no Apple pass, would sort first in every run and crowd out the rest.
+    await Promise.all(
+      found
+        .filter(({ card }) => !isLive(card))
+        .map(({ doc }) =>
+          doc.ref.update({ dirtySince: null, nextChangeAt: null }),
+        ),
+    );
+    const docs = found
+      .map(({ card }) => card)
+      .filter(isLive)
       .slice(0, MAX_CARDS_PER_RUN);
     if (docs.length === 0) return;
     const pusher = createPassPusher(signing);
     const refCard = (card: StoredCard) => cards.doc(card.cardId);
+    // A card whose rebuild throws waits an hour, so it never holds a place in every run.
+    const park = (card: StoredCard) =>
+      saveUnlessEdited(refCard(card), card, {
+        dirtySince: null,
+        nextChangeAt: now + HOUR_MS,
+      }).catch(() => false);
     try {
       const results = await Promise.all(
         docs.map((card) =>
@@ -178,10 +198,12 @@ export const refreshWaypointWalletCards = onSchedule(
             push: pusher.push,
             removeDevice: (stored, deviceId) =>
               removeDevice(db, refCard(stored), deviceId),
-          }).catch((error) => {
+          }).catch(async (error) => {
             logger.error('waypoint.wallet.refreshFailed', {
               name: (error as Error)?.name ?? 'Error',
+              code: (error as { code?: unknown })?.code ?? null,
             });
+            await park(card);
             return 'failed' as const;
           }),
         ),
