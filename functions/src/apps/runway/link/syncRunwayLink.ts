@@ -1076,20 +1076,20 @@ export async function refreshLinkTransactions(
   ) {
     return false;
   }
-  const grant = openGrant(
-    keyring,
-    uid,
-    grantSnapshot.data() as ProviderGrantDoc,
-  );
-  return provider.refreshTransactions(grant).then(
-    () => true,
-    (error: unknown) => {
-      logger.warn('runway.sync.refreshFailed', {
-        linkId,
-        kind: error instanceof ProviderError ? error.kind : 'internal',
-        code: error instanceof ProviderError ? error.code : null,
-      });
-      return false;
-    },
-  );
+  try {
+    const grant = openGrant(
+      keyring,
+      uid,
+      grantSnapshot.data() as ProviderGrantDoc,
+    );
+    await provider.refreshTransactions(grant);
+    return true;
+  } catch (error) {
+    logger.warn('runway.sync.refreshFailed', {
+      linkId,
+      kind: error instanceof ProviderError ? error.kind : 'internal',
+      code: error instanceof ProviderError ? error.code : null,
+    });
+    return false;
+  }
 }

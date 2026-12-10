@@ -24,7 +24,7 @@ export interface LinkSyncRequest {
 const requestPath = (uid: string, linkId: string) =>
   `${REQUESTS_PATH}/${uid}_${linkId}`;
 
-/** Asks for one link's sync; a notice that comes while one runs writes again, so the newer one runs after it. Statements asked once stay asked. */
+/** Asks for one link's sync; a notice that comes while one runs writes again and starts a second run alongside, which a sync is safe to be (it finds nothing new or rereads a page). Statements asked once stay asked. */
 export async function requestLinkSync(
   firestore: Firestore,
   request: Omit<LinkSyncRequest, 'requestedAt'>,
@@ -42,7 +42,7 @@ export async function requestLinkSync(
   });
 }
 
-/** Removes the request unless a newer notice replaced it while the sync ran; that newer write starts its own run. */
+/** Removes the request unless a newer notice replaced it while the sync ran; that newer write has already started its own run. */
 const finish = (firestore: Firestore, request: LinkSyncRequest) =>
   firestore.runTransaction(async (transaction) => {
     const ref = firestore.doc(requestPath(request.uid, request.linkId));
@@ -77,8 +77,13 @@ export const runRunwayLinkSync = onDocumentWritten(
         linkId: request.linkId,
         state: result.state,
       });
-    } catch {
-      logger.warn('runway.webhook.syncFailed', { linkId: request.linkId });
+    } catch (error) {
+      const code = (error as { code?: unknown } | null)?.code;
+      logger.warn('runway.webhook.syncFailed', {
+        linkId: request.linkId,
+        code:
+          typeof code === 'string' || typeof code === 'number' ? code : null,
+      });
     }
     await finish(firestore, request);
   },

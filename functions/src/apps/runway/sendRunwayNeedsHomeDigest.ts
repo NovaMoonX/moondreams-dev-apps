@@ -109,7 +109,8 @@ type Outcome =
   | 'closed'
   | 'dropped'
   | 'failed'
-  | 'refreshed';
+  | 'refreshed'
+  | 'refreshFailed';
 
 /** Asks each active bank once, half an hour before the digest, for what it has; the webhook brings it in and the server sorts it before the count. Plaid bills each ask, so a day's is claimed and never repeated. */
 async function refreshBeforeDigest(
@@ -127,18 +128,19 @@ async function refreshBeforeDigest(
     .where('status', '==', 'active')
     .select()
     .get();
-  if (links.empty) return 'notHour';
+  if (links.empty) return 'empty';
   if (!(await claimDay(firestore, uid, date, now, 'refresh'))) return 'claimed';
   const asked = await Promise.all(
     links.docs.map((link) =>
       refreshLinkTransactions(firestore, keyring, uid, link.id),
     ),
   );
+  const askedCount = asked.filter(Boolean).length;
   logger.info('runway.needsHomeDigest.refreshed', {
     links: links.size,
-    asked: asked.filter(Boolean).length,
+    asked: askedCount,
   });
-  return 'refreshed';
+  return askedCount === 0 ? 'refreshFailed' : 'refreshed';
 }
 
 async function digestForPlan(

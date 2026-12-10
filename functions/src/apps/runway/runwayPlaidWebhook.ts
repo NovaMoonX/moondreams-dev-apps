@@ -68,11 +68,19 @@ export const runwayPlaidWebhook = onRequest(
       if (owner.exists) {
         const { uid, linkId } = owner.data() as ItemIndexDoc;
         // The sync runs in its own function, so a long one is never cut off once Plaid has its answer.
-        await requestLinkSync(firestore, {
+        const isQueued = await requestLinkSync(firestore, {
           uid,
           linkId,
           isStatementsDue: isStatementsNotice,
-        });
+        }).then(
+          () => true,
+          () => false,
+        );
+        if (!isQueued) {
+          logger.warn('runway.webhook.queueFailed', { linkId });
+          response.status(500).send('Try again');
+          return;
+        }
         logger.info('runway.webhook.queued', { linkId });
       } else {
         logger.warn('runway.webhook.unknownItem');
