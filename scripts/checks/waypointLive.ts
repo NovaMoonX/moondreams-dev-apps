@@ -399,8 +399,12 @@ assert.equal(directLookup.mode, 'DRIVE');
 answers[directLookup.key] = { minutes: 18, meters: 5000 };
 assert.deepEqual(getLegMinutes(drive, answers), { minutes: 18, source: 'ROUTES' });
 assert.deepEqual(getLegMinutes(drive, {}), { minutes: null, source: null }, 'no answer yet');
-assert.equal(getLookupKey('TRANSIT', drive.from.point, drive.to.point, 1_000_000), getLookupKey('TRANSIT', drive.from.point, drive.to.point, 1_000_000 + 60_000), 'transit rounds to 15 minutes');
-assert.equal(getLookupKey('DRIVE', drive.from.point, drive.to.point, 1_000_000), getLookupKey('DRIVE', drive.from.point, drive.to.point, null), 'other modes ignore the time');
+assert.equal(getLookupKey('TRANSIT', drive.from.point, drive.to.point, 1_000_000, 't0h0'), getLookupKey('TRANSIT', drive.from.point, drive.to.point, 1_000_000 + 60_000, 't0h0'), 'transit rounds to 15 minutes');
+assert.equal(getLookupKey('DRIVE', drive.from.point, drive.to.point, 1_000_000, 't0h0'), getLookupKey('DRIVE', drive.from.point, drive.to.point, null, 't0h0'), 'other modes ignore the time');
+assert.notEqual(getLookupKey('DRIVE', drive.from.point, drive.to.point, null, 't0h0'), getLookupKey('DRIVE', drive.from.point, drive.to.point, null, 't1h0'), 'a drive asks again when tolls change');
+assert.equal(getLookupKey('WALK', drive.from.point, drive.to.point, null, 't0h0'), getLookupKey('WALK', drive.from.point, drive.to.point, null, 't1h1'), 'a walk ignores the drive settings');
+assert.equal(legsOf([stopA, legStop('t', '10:00', 47.62, -122.33, { eventType: 'TRAVEL' }), stopC]).length, 0, 'a gap your own travel covers has no leg');
+assert.equal(legsOf([stopA, legStop('t', '08:00', 47.62, -122.33, { eventType: 'TRAVEL' }), stopC]).length, 1, 'travel before the stop before leaves the leg');
 
 const typed = legsOf([stopA, { ...stopC, travelFromPrevious: { mode: 'DRIVE', fromEventId: 'a', typedMinutes: 25 } }])[0];
 assert.deepEqual(getLegMinutes(typed, answers), { minutes: 25, source: 'TYPED' }, 'typed beats Google');
