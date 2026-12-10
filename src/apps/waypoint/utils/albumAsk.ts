@@ -14,7 +14,7 @@ function getTripDayStart(trip: TripSpace, dayIndex: number) {
   return toTripMoment(trip, dayIndex, '00:00');
 }
 
-/** The moment a "I've added mine" counts from at `now`: today's trip-day start, or the last day's from then on. `null` before the trip. */
+/** The moment a "I've added my photos" counts from at `now`: today's trip-day start, or the last day's from then on. `null` before the trip. */
 export function getPhotosSince(trip: TripSpace, now: number) {
   const { dayIndex } = toTripDayTime(trip, now);
   const dayCount = getDayCount(trip.startDate, trip.endDate);
@@ -35,10 +35,11 @@ export function getPhotosAddedCount(trip: TripSpace) {
   };
 }
 
-/** "3 of 5 have added theirs"; `null` when nobody has, so each screen words that its own way. */
+/** "3 of 5 have added their photos"; `null` on a trip of one, where a count says nothing. */
 export function formatPhotosAddedCount({ added, total }: { added: number; total: number }) {
-  if (added === 0) return null;
-  return `${added} of ${total} ${added === 1 ? 'has' : 'have'} added theirs`;
+  if (total <= 1) return null;
+  if (added === 0) return 'No one has added their photos yet';
+  return `${added} of ${total} ${added === 1 ? 'has' : 'have'} added their photos`;
 }
 
 /** Which album row a person sees on the trip's Overview right now, by the trip's own day and clock. */

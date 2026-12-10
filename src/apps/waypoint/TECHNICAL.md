@@ -51,7 +51,7 @@ interface TripSpace {
   sharedAlbumUrl: string | null; // e.g. a Google Photos/Drive folder link — Waypoint never stores photos itself
   sharedAlbumSetByUid: string | null;
   sharedAlbumSetAt: number | null;
-  photosAddedBy: Record<string, number>; // uid -> when they last said "I've added mine"; `{}` by default
+  photosAddedBy: Record<string, number>; // uid -> when they last said "I've added my photos"; `{}` by default
   timeModel: 'RELATIVE' | 'ABSOLUTE'; // absent on trips created before relative times — read as 'ABSOLUTE'. See "Relative vs. absolute times" below
   timezone: string | null; // IANA default zone for the trip's wall-clock times; null on ABSOLUTE trips
   city: { name: string; region: string | null; country: string | null; latitude: number; longitude: number } | null; // where the trip is based, for the weather; chosen from a city search (Open-Meteo's geocoder, `src/lib/cities/`); absent on older trips (read as null)

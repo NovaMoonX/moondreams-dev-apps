@@ -92,9 +92,12 @@ function AlbumSheet({
   );
   const addedCountLine =
     canChange && dayIndex >= dayCount - 1
-      ? (formatPhotosAddedCount(getPhotosAddedCount(trip)) ??
-        'Nobody has said they’ve added theirs yet')
+      ? formatPhotosAddedCount(getPhotosAddedCount(trip))
       : null;
+  const markHint =
+    dayIndex >= dayCount
+      ? 'Stops the reminders to add your photos'
+      : 'Clears today’s reminder to add your photos';
   const preview = useLinkPreview(isEditing ? draft : (albumUrl ?? ''), {
     getQueryOptions: albumPageQuery,
     isEnabled: isOpen,
@@ -287,7 +290,12 @@ function AlbumSheet({
                   checked={hasAdded}
                   onCheckedChange={markPhotosAdded}
                 />
-                I’ve added mine
+                <span>
+                  <span className='block'>I’ve added my photos</span>
+                  <span className='text-muted-foreground block text-xs'>
+                    {markHint}
+                  </span>
+                </span>
               </label>
               {addedCountLine !== null && (
                 <p className='text-muted-foreground text-sm'>

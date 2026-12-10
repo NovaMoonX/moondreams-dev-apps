@@ -405,7 +405,7 @@ assert.deepEqual(getPhotoAskUids({ ...photoAsk, photosAddedBy: {}, dayIndex: 5 }
 assert.deepEqual(getPhotoAskUids({ ...photoAsk, photosAddedBy: {}, dayIndex: 3 }), [], 'the last day itself asks nobody');
 assert.deepEqual(getMorningPush({ dueTitles: [], openCount: 0 }, 'Lisbon', null, null, null, null, PHOTO_ASK_LINE), {
   title: 'Add your photos from Lisbon',
-  body: 'Everyone’s trip photos in one place. Tap “I’ve added mine” once yours are in.',
+  body: 'Everyone’s trip photos in one place. Tap “I’ve added my photos” once yours are in.',
 });
 assert.deepEqual(getMorningPush({ dueTitles: ['Pay Sam'], openCount: 1 }, 'Lisbon', null, null, null, null, PHOTO_ASK_LINE), {
   title: '1 thing to do today for Lisbon',

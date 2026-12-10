@@ -291,6 +291,40 @@ async function readPhotoAskUids(tripId: string, trip: DocumentData, dayIndex: nu
   return asked.filter((_, index) => isOpen[index]);
 }
 
+/** After the morning after, a trip's morning note is only the photo ask, so nothing else is read or sent. */
+async function sendLatePhotoAsk(
+  firestore: Firestore,
+  messaging: Messaging,
+  tripId: string,
+  trip: DocumentData,
+  day: { date: string; dayIndex: number },
+  memberUids: string[],
+  now: number,
+): Promise<number> {
+  const uids = await readPhotoAskUids(tripId, trip, day.dayIndex, memberUids).catch((error: unknown): string[] => {
+    logger.error('Morning photo ask failed', { tripId, error: error instanceof Error ? error.message : String(error) });
+    return [];
+  });
+  if (uids.length === 0 || !(await claimMorning(firestore, tripId, day.date))) {
+    return 0;
+  }
+  const results = await Promise.all(
+    uids.map((uid) =>
+      sendBudgetedPush(firestore, messaging, {
+        appId: 'waypoint',
+        uids: [uid],
+        content: {
+          ...getMorningPush({ dueTitles: [], openCount: 0 }, trip.title, null, null, null, null, PHOTO_ASK_LINE),
+          url: toAppUrl(getTripLink(tripId)) ?? APP_ORIGIN,
+        },
+        zone: trip.timezone,
+        now,
+      }),
+    ),
+  );
+  return results.reduce((total, result) => total + result.devices, 0);
+}
+
 async function sendTripMorning(
   firestore: Firestore,
   messaging: Messaging,
@@ -302,6 +336,9 @@ async function sendTripMorning(
   const memberUids = getMemberUids(trip);
   if (trip.isArchived === true || day === null || memberUids.length === 0) {
     return 0;
+  }
+  if (day.dayIndex > Math.round((trip.endDate - trip.startDate) / DAY_MS) + 1) {
+    return sendLatePhotoAsk(firestore, messaging, tripId, trip, day, memberUids, now);
   }
 
   const isGettingReady = day.dayIndex === -GETTING_READY_DAYS;

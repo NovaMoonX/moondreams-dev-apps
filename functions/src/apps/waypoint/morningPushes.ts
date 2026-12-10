@@ -263,7 +263,7 @@ export function getMorningPush(
       if (photoLine !== null && closeOutLine === null && dueLine === null && decideLine === null) {
         return {
           title: `Add your photos from ${place}`,
-          body: 'Everyone’s trip photos in one place. Tap “I’ve added mine” once yours are in.',
+          body: 'Everyone’s trip photos in one place. Tap “I’ve added my photos” once yours are in.',
         };
       }
       return dueLine === null && decideLine === null && photoLine === null
