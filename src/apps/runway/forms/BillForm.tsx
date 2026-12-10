@@ -337,6 +337,8 @@ interface BillFormProps {
   presetGroupId?: string;
   /** Makes the bill from a repeating cost, writing it with the cost's item in one save. */
   fromCost?: BillFromCost;
+  /** What a new bill starts with, read from an email about a payment; the person still answers every question. */
+  preset?: { name: string; amountCents: Cents | null; dueOn: DateOnly | null };
 }
 
 export type BillStepId =
@@ -678,6 +680,7 @@ function BillFormBody({
   draft,
   presetGroupId,
   fromCost,
+  preset,
 }: BillFormProps & StartOverProps) {
   const { user } = useAuth();
   const { addToast } = useToast();
@@ -751,10 +754,24 @@ function BillFormBody({
           ...(nextDue === null ? {} : { startDate: toDateInputValue(nextDue) }),
         }
       : {
-          name: '',
-          amount: EMPTY_AMOUNT_DRAFT,
+          name: preset?.name ?? '',
+          amount:
+            preset?.amountCents != null
+              ? toAmountDraft(
+                  {
+                    lowCents: preset.amountCents,
+                    highCents: preset.amountCents,
+                  },
+                  null,
+                )
+              : EMPTY_AMOUNT_DRAFT,
           priority: 'should',
-          startDate: startsOn === undefined ? '' : toDateInputValue(startsOn),
+          startDate:
+            preset?.dueOn != null
+              ? toDateInputValue(preset.dueOn)
+              : startsOn === undefined
+                ? ''
+                : toDateInputValue(startsOn),
           isLater: false,
           frequency: null,
           everyCount: '',
@@ -778,7 +795,7 @@ function BillFormBody({
   const startsChosen =
     editing !== undefined || draft !== undefined || fromCost !== undefined;
   const draftKey =
-    draft || fromCost
+    draft || fromCost || preset
       ? null
       : `${FORM_DRAFT_PREFIX}${noun}:${editing?.itemId ?? 'new'}`;
   // A new form's draft doesn't depend on the day or the door it was opened from; an edit's is tied to the record.
