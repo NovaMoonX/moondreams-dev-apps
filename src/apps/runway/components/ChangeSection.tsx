@@ -11,10 +11,10 @@ import {
   selectAllCards,
   selectPairedBy,
 } from '@apps/runway/store/selectors/runwaySelectors';
-import { getCardNamer } from '@apps/runway/utils/cardText';
 import type { FundingRule } from '@apps/runway/types';
 import { describeReplaced } from '@apps/runway/utils/changeText';
 import { describePairedBy } from '@apps/runway/utils/fundingText';
+import { getCardNamer } from '@apps/runway/engine/pairing';
 
 /** What an edit adds under its form: when it starts and what it does to each upcoming income day, listed day by day when `isOpen` (a change of which pay covers a bill is about the days). */
 function ChangeSection({

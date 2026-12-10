@@ -14,11 +14,12 @@ import { db } from '@lib/firebase/config';
 import { generateUuid } from '@/utils/idUtils';
 import { formatDateOrdinalUTC } from '@/utils/formatUtils';
 import { formatCents } from '@/utils/moneyUtils';
+import { PAID_HISTORY_WORDS } from '@apps/runway/constants';
 import {
-  AUTO_PAY_WORDS,
-  MAX_DONE_LINE_IDS,
-  PAID_HISTORY_WORDS,
-} from '@apps/runway/constants';
+  describeAutoMark,
+  toMarkPayload,
+  toPaymentChangeSealed,
+} from '@apps/runway/engine/autoPayWrite';
 import { getPaidMoveId, getUndoMoveId } from '@apps/runway/engine/progress';
 import { sealJson } from '@apps/runway/security';
 import {
@@ -39,6 +40,7 @@ import type {
   RunwayEncryption,
   WrittenPaidMark,
 } from '@apps/runway/types';
+import { MAX_DONE_LINE_IDS } from '@apps/runway/engine/engineConstants';
 
 export const moveRef = (uid: string, moveId: string) =>
   doc(db, 'apps', 'runway', 'plans', uid, 'moves', moveId);
@@ -57,6 +59,8 @@ export interface MarkBillPaidInput {
   marks: number;
   /** Set when the app writes the mark itself for a bill that pays itself; left out for a mark the person makes. */
   auto?: AutoPaidMark | null;
+  /** The History line, when the mark was made for a reason other than autopay. */
+  summary?: string | null;
 }
 
 export const changeRef = (uid: string, changeId: string) =>
@@ -71,8 +75,6 @@ export async function getPaymentChange(
   /** Replaces the usual sentence of a mark (an automatic one, a corrected one). */
   summary: string | null = null,
 ) {
-  const due = formatDateOrdinalUTC(paid.dueOn);
-  const undoText = PAID_HISTORY_WORDS.undoText(billName, due);
   const id = generateUuid();
   return {
     id,
@@ -81,37 +83,17 @@ export async function getPaymentChange(
     effectiveFrom: null,
     itemIds: [paid.billId],
     sealed: await sealJson(
-      {
-        summary: isUndo
-          ? `${undoText}.`
-          : (summary ??
-            PAID_HISTORY_WORDS.summary(
-              billName,
-              due,
-              formatCents(paid.amountCents),
-            )),
-        note: null,
-        move: {
-          moveId: paid.moveId,
-          date: paid.dueOn,
-          fromId: null,
-          toId: null,
-          cents: paid.amountCents,
-          note: null,
-          isOutside: false,
-          undoText,
-          isUndo,
-          bill: {
-            billId: paid.billId,
-            name: billName,
-            dueOn: paid.dueOn,
-            paidOn: paid.paidOn,
-            amountCents: paid.amountCents,
-            fromFreeCents: paid.fromFreeCents,
-            cardId: paid.cardId ?? null,
-          },
-        },
-      } satisfies ChangeSealed,
+      toPaymentChangeSealed(
+        paid,
+        billName,
+        isUndo,
+        summary ??
+          PAID_HISTORY_WORDS.summary(
+            billName,
+            formatDateOrdinalUTC(paid.dueOn),
+            formatCents(paid.amountCents),
+          ),
+      ),
       encryption,
     ),
   } satisfies ChangeDoc;
@@ -153,13 +135,10 @@ export async function markBillPaid(
   encryption: RunwayEncryption,
   input: MarkBillPaidInput & { billName: string },
 ): Promise<WrittenPaidMark | null> {
-  const payload: BillPaidSealed = {
-    amountCents: input.amountCents,
-    paidOn: input.paidOn,
-    fromFreeCents: Math.max(0, input.amountCents - input.fundedCents),
-    cardId: input.cardId,
+  const payload: BillPaidSealed = toMarkPayload({
+    ...input,
     auto: input.auto ?? null,
-  };
+  });
   const sealed = await sealJson(payload, encryption);
   const ref = doc(db, 'apps', 'runway', 'plans', uid);
   const written = await runHeldTransaction(uid, async (transaction) => {
@@ -183,13 +162,14 @@ export async function markBillPaid(
       mark,
       input.billName,
       false,
-      input.auto
-        ? AUTO_PAY_WORDS.autoSummary(
-            input.billName,
-            formatDateOrdinalUTC(input.dueOn),
-            formatCents(input.amountCents),
-          )
-        : null,
+      input.summary ??
+        (input.auto
+          ? describeAutoMark(
+              input.billName,
+              input.dueOn,
+              formatCents(input.amountCents),
+            )
+          : null),
     );
     markLedgerWrite(transaction, uid, plan.data(), [input.dueOn]);
     transaction.set(moveRef(uid, id), {
