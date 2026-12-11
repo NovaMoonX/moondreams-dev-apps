@@ -3,7 +3,7 @@ import type { MerchantNameDoc } from '../merchantNames.js';
 const RETRY_AFTER_MS = 7 * 24 * 60 * 60 * 1000;
 
 export type Known = Pick<MerchantNameDoc, 'name' | 'logo' | 'category'> & {
-  seenAt?: number | null;
+  seenAt: number | null;
 };
 
 export interface EmailPurchaseView {

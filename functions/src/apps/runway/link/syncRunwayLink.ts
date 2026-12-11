@@ -1002,7 +1002,7 @@ async function fillTransactionDetails(
   return true;
 }
 
-/** A shop's logo learned from the bank reaches its waiting emailed purchases now, not at the next daily fill. Imported late: the fill imports from this file. */
+// Imported late: the fill imports from this file.
 const fillEmailsWithLogos = async (
   firestore: Firestore,
   planKey: PlanKey,
@@ -1017,11 +1017,7 @@ const fillEmailsWithLogos = async (
   }
 };
 
-/**
- * Reads the bank's list back to the link's own day (at most 90 days, and only as far as the bank shares) and brings in only the charges never stored that a waiting emailed purchase may be,
- * written as a sync would write them so the passes merge each with its email. True once the read was whole and the
- * writes landed; false when no emailed purchase waits, so a later email still gets its check.
- */
+// False when no email waits, so the check is not marked done and a later email still gets one.
 async function checkMissedCharges(
   firestore: Firestore,
   uid: string,

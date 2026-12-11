@@ -31,12 +31,7 @@ const toTwinPurchase = (
   assignedBy: null,
 });
 
-/**
- * The bank's listed charges to bring in because a waiting emailed purchase is one of them: never stored, on a shared
- * account, dated on or after the link's own day in the person's zone, and the email's one clear match (or part of its
- * split) once the stored charges are weighed too, so a new charge never turns a clear match ambiguous.
- * "Never stored" means no document: a charge the person removed can come back, but only to merge with its email.
- */
+/** The never-stored listed charges a waiting email clearly is, with stored charges weighed so none turns a clear match ambiguous. Scope: on or after the link's day. */
 export function pickMissedCharges(input: {
   transactions: readonly NormalizedTransaction[];
   targets: ReadonlyMap<string, Target>;

@@ -124,7 +124,7 @@ async function fillPlan(
   };
 }
 
-/** Runs the same fill for one plan at once, after a sync taught the merchant list a logo; quiet when the plan is not tracking. Never throws. */
+/** The daily fill for one plan, now. Never throws. */
 export async function fillEmailPurchasesFor(
   firestore: Firestore,
   planKey: PlanKey,
