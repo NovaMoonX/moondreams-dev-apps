@@ -9,10 +9,10 @@ import { formatClockTime } from '@/utils/formatUtils';
 import { getDisplayImage } from '@/utils/enrichmentUtils';
 
 import BeforeYouHeadOut from '@apps/waypoint/components/BeforeYouHeadOut';
-import WaypointMark from '@apps/waypoint/components/WaypointMark';
+import EventMark from '@apps/waypoint/components/EventMark';
 import type { HeadsUp } from '@apps/waypoint/hooks/useHeadsUp';
 import type { TimelineEvent, TripSpace } from '@apps/waypoint/types';
-import { getEventBadge } from '@apps/waypoint/utils/eventBadge';
+import { getEventMarkView } from '@apps/waypoint/utils/eventMark';
 import { getHeadsUpWeight, type HeadsUpLine } from '@apps/waypoint/utils/headsUp';
 import { formatEventStartTime, getEventTime } from '@apps/waypoint/utils/tripTime';
 
@@ -59,7 +59,7 @@ function LiveOverview({
   const startOf = (event: TimelineEvent) => formatEventStartTime(trip, event);
   const nextTime = upNextEvent ? getEventTime(trip, upNextEvent) : null;
   const isNextToday = nextTime?.dayIndex === todayIndex;
-  const imageUrl = upNextEvent ? getDisplayImage(upNextEvent) : null;
+  const imageUrl = upNextEvent && getEventMarkView(upNextEvent).kind === 'photo' ? getDisplayImage(upNextEvent) : null;
   const isCompact = position === 'LEAD';
   const activeEnd = activeEvent ? getEventTime(trip, activeEvent).endTime : null;
 
@@ -95,18 +95,7 @@ function LiveOverview({
               <FallbackImage src={imageUrl} alt='' className='h-28 w-full object-cover' />
             )}
             <span className={join('flex items-center gap-3', isCompact ? 'min-h-16 px-1 py-2' : 'p-3')}>
-              <span className='bg-muted flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-lg'>
-                {isCompact && imageUrl ? (
-                  <FallbackImage
-                    src={imageUrl}
-                    alt=''
-                    className='h-full w-full object-cover'
-                    fallback={<WaypointMark mark={getEventBadge(upNextEvent).mark} className='h-5 w-5' />}
-                  />
-                ) : (
-                  <WaypointMark mark={getEventBadge(upNextEvent).mark} className='h-5 w-5' />
-                )}
-              </span>
+              <EventMark event={!isCompact && imageUrl ? { ...upNextEvent, linkPreview: null, place: null } : upNextEvent} />
               <span className='min-w-0 flex-1'>
                 <span className='text-muted-foreground block text-xs font-medium'>Next up</span>
                 <span className='line-clamp-2 text-sm font-semibold'>

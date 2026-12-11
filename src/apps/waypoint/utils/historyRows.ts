@@ -287,6 +287,7 @@ type Aspect =
   | 'place'
   | 'people'
   | 'link'
+  | 'mark'
   | 'kind'
   | 'decided'
   | 'details';
@@ -298,6 +299,7 @@ const toAspect = (field: string): Aspect => {
   if (field === 'attendeeTargetType' || field === 'assignedMemberIds')
     return 'people';
   if (field === 'linkUrl') return 'link';
+  if (field === 'markEmoji' || field === 'showPhotoOnRoute') return 'mark';
   if (field === 'eventType' || field === 'customTypeLabel') return 'kind';
   if (field === 'isPlaceholder') return 'decided';
   return 'details';
@@ -409,6 +411,7 @@ function describeEntry(entry: TripHistoryEntry, trip: TripSpace): string {
   if (aspect === 'place') return `changed ${title}'s place`;
   if (aspect === 'people') return `changed who ${title} is for`;
   if (aspect === 'link') return `changed ${title}'s link`;
+  if (aspect === 'mark') return `changed ${title}'s mark`;
   return `changed ${title}`;
 }
 
@@ -540,6 +543,7 @@ function describeAspect(
     if (was !== null && now !== null) return 'Link changed';
     return now !== null ? 'Link added' : 'Link removed';
   }
+  if (aspect === 'mark') return 'The mark changed';
   if (aspect === 'kind') return 'The kind of plan changed';
   if (aspect === 'decided') return 'Decided: it is no longer a spot to decide';
   return 'Details changed';

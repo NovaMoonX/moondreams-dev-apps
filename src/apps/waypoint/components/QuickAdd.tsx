@@ -232,6 +232,8 @@ const buildEvent = (
       view.isPencilled && line.placeholderArea
         ? { label: line.placeholderArea, latitude: null, longitude: null }
         : null,
+    markEmoji: null,
+    showPhotoOnRoute: null,
     eventType: line.eventType,
     customTypeLabel: null,
     dayIndex: line.dayIndex,
