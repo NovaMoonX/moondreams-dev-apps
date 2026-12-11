@@ -58,7 +58,7 @@ function CodeChip({
       size='stripped'
       aria-label={`${label} ${code}`}
       className={join(
-        "border-border bg-muted text-foreground! relative inline-flex w-fit shrink-0 items-center rounded-lg border font-mono font-medium tabular-nums after:absolute after:inset-x-0 after:-inset-y-1.5 after:content-['']",
+        "border-border bg-muted text-foreground! relative inline-flex w-fit shrink-0 items-center rounded-lg border font-mono font-medium tabular-nums after:absolute after:inset-x-0 after:-inset-y-[7px] after:content-['']",
         isLarge
           ? 'h-10 gap-2.5 px-3 text-base'
           : 'h-7 gap-2 px-2.5 text-[13px]',

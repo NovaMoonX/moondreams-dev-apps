@@ -461,7 +461,7 @@ function AccountSheet({
           },
         ];
   const notExplainedRow: ContentsRow[] =
-    notExplained !== null && notExplained > 0
+    notExplained !== null && (isHidden || notExplained > 0)
       ? [
           {
             id: 'not-explained',

@@ -26,14 +26,14 @@ interface SegmentedBarProps {
 
 const getFill = (colourIndex: number | null, isFaint = false) =>
   isFaint
-    ? 'bg-muted-foreground/15'
+    ? 'bg-muted-foreground/15 ring-muted-foreground/40 ring-1 ring-inset'
     : colourIndex === null
       ? 'bg-muted-foreground/40'
       : DOUGHNUT_SLOT_FILL_CLASSES[
           colourIndex % DOUGHNUT_SLOT_FILL_CLASSES.length
         ];
 
-/** Parts of a whole as one tappable bar the width of the whole, with a chip per part under it. */
+/** Parts of a whole as one tappable bar the width of the whole, with a chip per part under it; a part below zero is not drawn in the bar and keeps an outlined chip of its own after the rest, so the bar never hides that the parts above zero add up to more than the whole. */
 function SegmentedBar({
   parts,
   selectedId = null,
@@ -43,6 +43,7 @@ function SegmentedBar({
   isCompact = false,
 }: SegmentedBarProps) {
   const drawn = parts.filter((part) => part.value > 0);
+  const below = parts.filter((part) => part.value < 0);
   const toggle = (id: string) => onSelect?.(selectedId === id ? null : id);
 
   if (isCompact) {
@@ -72,8 +73,9 @@ function SegmentedBar({
         isEqual ? 'grid grid-cols-2 gap-2' : 'flex flex-wrap gap-1.5',
       )}
     >
-      {(isEqual ? parts : drawn).map((part) => {
+      {(isEqual ? parts : [...drawn, ...below]).map((part) => {
         const isSelected = selectedId === part.id;
+        const isBelow = !isEqual && part.value < 0;
         return (
           <li key={part.id} className='min-w-0'>
             <Button
@@ -84,7 +86,7 @@ function SegmentedBar({
               aria-pressed={isSelected}
               onClick={() => toggle(part.id)}
               className={join(
-                'text-foreground! relative flex min-h-8 max-w-full items-center gap-1.5 border px-2.5 py-1 text-left text-[13px] font-normal after:absolute after:inset-x-0 after:-inset-y-1 after:content-[""]',
+                'text-foreground! relative flex min-h-8 max-w-full items-center gap-1.5 border px-2.5 py-1 text-left text-[13px] font-normal after:absolute after:inset-x-0 after:-inset-y-[5px] after:content-[""]',
                 isEqual && 'w-full',
                 isSelected
                   ? 'bg-accent border-foreground/30'
@@ -94,7 +96,9 @@ function SegmentedBar({
               <span
                 className={join(
                   'size-2.5 shrink-0 rounded-full',
-                  getFill(part.colourIndex, part.isFaint),
+                  isBelow
+                    ? 'border-destructive border-[1.5px]'
+                    : getFill(part.colourIndex, part.isFaint),
                 )}
                 aria-hidden='true'
               />
@@ -107,12 +111,16 @@ function SegmentedBar({
   );
 
   if (isHidden) {
-    return <div aria-label={ariaLabel}>{chips(true)}</div>;
+    return (
+      <div role='group' aria-label={ariaLabel}>
+        {chips(true)}
+      </div>
+    );
   }
 
   return (
-    <div className='space-y-3' aria-label={ariaLabel}>
-      <div className='flex h-3.5 w-full gap-0.5' role='group'>
+    <div className='space-y-3' role='group' aria-label={ariaLabel}>
+      <div className='flex h-3.5 w-full gap-0.5'>
         {drawn.map((part) => (
           <Button
             key={part.id}

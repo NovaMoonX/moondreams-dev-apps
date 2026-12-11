@@ -17,6 +17,7 @@ import {
   byBiggest,
   formatSigned,
   getContentsParts,
+  BELOW_ID,
   SMALLER_ID,
 } from '@apps/runway/utils/accountContents';
 import type {
@@ -61,7 +62,9 @@ function AccountContentsView({
       ? null
       : selected.part.id === SMALLER_ID
         ? ACCOUNT_WORDS.whySmaller
-        : WHY[selected.rows[0].kind];
+        : selected.part.id === BELOW_ID
+          ? ACCOUNT_WORDS.whyBelowZero
+          : WHY[selected.rows[0].kind];
 
   return (
     <div className='space-y-4'>

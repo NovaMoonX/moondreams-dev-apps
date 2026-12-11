@@ -187,7 +187,18 @@ function MoneyRoutesMap({
             made?.nodes().map((node) => [node.id(), node.renderedPosition()]) ??
               [],
           );
-          setSpots({ zoom: made?.zoom() ?? 1, points: next });
+          const zoom = made?.zoom() ?? 1;
+          setSpots((current) =>
+            current.zoom === zoom &&
+            Object.keys(next).length === Object.keys(current.points).length &&
+            Object.entries(next).every(
+              ([id, point]) =>
+                current.points[id]?.x === point.x &&
+                current.points[id]?.y === point.y,
+            )
+              ? current
+              : { zoom, points: next },
+          );
         };
         made.on('render viewport position add remove', reportSpots);
         made.on('tap', (event) => {

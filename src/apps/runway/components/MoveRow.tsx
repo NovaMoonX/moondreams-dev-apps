@@ -77,7 +77,7 @@ function MoveRow({
               accounts={accounts}
             />
           }
-          ariaLabel={`${title}. ${view.code}`}
+          ariaLabel={`${mask(title)}. ${view.code}`}
           hiddenAriaLabel={`${mask(title)}. ${view.code}`}
           openLabel={mask(title)}
           tick={{
