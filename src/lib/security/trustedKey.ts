@@ -2,6 +2,7 @@ import { queryOptions } from '@tanstack/react-query';
 
 import { auth } from '@lib/firebase/config';
 import { queryClient } from '@lib/query/queryClient';
+import { clearFallback, reportFallback } from '@lib/fallbacks/fallbacks';
 
 import {
   canKeepDeviceSecrets,
@@ -33,13 +34,10 @@ type TrustedKeyConfig<T extends ServerKey> = {
 const DAY_MS = 24 * 60 * 60 * 1000;
 /** A kept key the server has not confirmed for this long is removed: a lost device stops opening the data. */
 export const TRUSTED_KEY_MAX_UNCHECKED_MS = 30 * DAY_MS;
-const SERVER_WAIT_WITH_KEPT_KEY_MS = 6000;
 const REGISTER_WAIT_MS = 10_000;
-const UNREACHABLE_CODES = new Set([
-  'functions/unavailable',
-  'functions/deadline-exceeded',
-  'functions/internal',
-]);
+const REKEEP_WAIT_MS = 3000;
+const SERVER_WAIT_MS = 6000;
+const SERVER_RETRY_MS = 30_000;
 const REFUSED_CODES = new Set([
   'functions/permission-denied',
   'functions/unauthenticated',
@@ -51,20 +49,24 @@ function readCode(error: unknown) {
   return (error as { code?: string } | null)?.code ?? '';
 }
 
-function isUnreachable(error: unknown) {
-  return (
-    error === 'timeout' ||
-    UNREACHABLE_CODES.has(readCode(error)) ||
-    (typeof navigator !== 'undefined' && navigator.onLine === false)
-  );
+/** True when the server refused this browser's key (removed, signed out everywhere): it is about to reload, so no offline notice. */
+export function isKeyRefusal(error: unknown) {
+  return REFUSED_CODES.has(readCode(error));
 }
 
-/** A server-held data key with an opt-in copy in a trusted browser, used only when the server can't be reached. */
+/** A server-held data key with an opt-in copy in a trusted browser, which opens the data at once while the server confirms it in the background. */
 export function createTrustedKeyStore<T extends ServerKey>(
   config: TrustedKeyConfig<T>,
 ) {
   const keptKeysInUse = new WeakSet<T>();
   const writes = new Map<string, Promise<unknown>>();
+  const confirming = new Map<string, Promise<T>>();
+  const serverFailedAt = new Map<string, number>();
+  const writeFallbackKey = `trusted-key-write:${config.name}`;
+  const openNotes = new Map<
+    string,
+    { source: 'kept' | 'server'; serverMs: number | null }
+  >();
   const trustedQueryKey = (uid: string) =>
     [...config.queryKey(uid), 'trusted'] as const;
   const browsersQueryKey = (uid: string) =>
@@ -112,26 +114,47 @@ export function createTrustedKeyStore<T extends ServerKey>(
     queryClient.setQueryData(trustedQueryKey(uid), false);
   };
 
-  const loadKey = async (uid: string) => {
-    const kept = await readKept(uid);
-    if (!kept) return config.fetchServerKey();
-    const serverKey = config.fetchServerKey();
-    // A refusal that arrives after the wait still removes the copy.
-    serverKey.catch((error) => {
-      if (REFUSED_CODES.has(readCode(error)))
-        void forget(uid).catch(() => undefined);
-    });
-    const timer = { id: 0 as ReturnType<typeof setTimeout> | 0 };
-    const timeout = new Promise<never>((_, reject) => {
-      timer.id = setTimeout(
-        () => reject('timeout'),
-        SERVER_WAIT_WITH_KEPT_KEY_MS,
-      );
-    });
+  const reloadFlag = (uid: string) =>
+    `trustedKeyReloaded:${config.name}:${uid}`;
+
+  // One reload per tab session: a flag set before the reload keeps a key that keeps changing from looping.
+  const reloadOnce = (uid: string) => {
     try {
-      const fresh = await Promise.race([serverKey, timeout]);
+      if (sessionStorage.getItem(reloadFlag(uid))) return;
+      sessionStorage.setItem(reloadFlag(uid), '1');
+    } catch {
+      return;
+    }
+    window.location.reload();
+  };
+
+  const clearReloadFlag = (uid: string) => {
+    try {
+      sessionStorage.removeItem(reloadFlag(uid));
+    } catch {
+      // Nothing was kept to remove.
+    }
+  };
+
+  const isStillOpen = (uid: string, kept: T) =>
+    auth.currentUser?.uid === uid &&
+    queryClient.getQueryData(config.queryKey(uid)) === kept;
+
+  // Runs once per open with a kept key: bookkeeping when the server agrees, a lock when it refuses, a reload when the key changed.
+  const settle = async (
+    uid: string,
+    kept: T,
+    server: Promise<T>,
+    startedAt: number,
+  ) => {
+    try {
+      const fresh = await server;
+      if (confirming.get(uid) === server) confirming.delete(uid);
+      const note = openNotes.get(uid);
+      if (note) note.serverMs = Date.now() - startedAt;
       const isSame = fresh.keyId === kept.keyId && fresh.key === kept.key;
-      void queueWrite(uid, async () => {
+      if (isSame) keptKeysInUse.delete(kept);
+      const written = queueWrite(uid, async () => {
         if (!(await checkInTrustedBrowser(uid, config.name))) {
           await forgetDeviceSecret(uid, config.name);
           queryClient.setQueryData(trustedQueryKey(uid), false);
@@ -141,18 +164,57 @@ export function createTrustedKeyStore<T extends ServerKey>(
         if (await readKept(uid))
           await keepDeviceSecret(uid, config.name, JSON.stringify(fresh));
       }).catch(() => undefined);
-      return fresh;
-    } catch (error) {
-      if (REFUSED_CODES.has(readCode(error))) {
-        await forget(uid).catch(() => undefined);
-        throw error;
+      if (isSame) {
+        clearReloadFlag(uid);
+        return;
       }
-      if (!isUnreachable(error)) throw error;
-      keptKeysInUse.add(kept);
-      return kept;
-    } finally {
-      clearTimeout(timer.id || undefined);
+      if (!isStillOpen(uid, kept)) return;
+      await Promise.race([
+        written,
+        new Promise((resolve) => setTimeout(resolve, REKEEP_WAIT_MS)),
+      ]);
+      queryClient.setQueryData(config.queryKey(uid), fresh);
+      reloadOnce(uid);
+    } catch (error) {
+      if (confirming.get(uid) === server) confirming.delete(uid);
+      if (!REFUSED_CODES.has(readCode(error))) return;
+      const wasOpen = isStillOpen(uid, kept);
+      await forget(uid).catch(() => undefined);
+      if (!wasOpen) return;
+      queryClient.removeQueries({
+        queryKey: config.queryKey(uid),
+        exact: true,
+      });
+      reloadOnce(uid);
     }
+  };
+
+  const confirm = (uid: string, kept: T) => {
+    const existing = confirming.get(uid);
+    if (existing) return existing;
+    const server = config.fetchServerKey();
+    confirming.set(uid, server);
+    void settle(uid, kept, server, Date.now());
+    return server;
+  };
+
+  // With a kept copy the person is in at once; the server confirms in the background.
+  const loadKey = async (uid: string) => {
+    const kept = await readKept(uid);
+    if (!kept) {
+      const startedAt = Date.now();
+      const key = await config.fetchServerKey();
+      openNotes.set(uid, {
+        source: 'server',
+        serverMs: Date.now() - startedAt,
+      });
+      return key;
+    }
+    confirming.delete(uid);
+    keptKeysInUse.add(kept);
+    openNotes.set(uid, { source: 'kept', serverMs: null });
+    void confirm(uid, kept).catch(() => undefined);
+    return kept;
   };
 
   const keyQueryOptions = (uid: string) =>
@@ -165,11 +227,66 @@ export function createTrustedKeyStore<T extends ServerKey>(
 
   const getKey = (uid: string) => queryClient.fetchQuery(keyQueryOptions(uid));
 
+  const waitForServer = (uid: string, kept: T) =>
+    new Promise<T>((resolve, reject) => {
+      const timer = setTimeout(
+        () => reject(new Error('timeout')),
+        SERVER_WAIT_MS,
+      );
+      confirm(uid, kept)
+        .then(resolve, reject)
+        .finally(() => clearTimeout(timer));
+    });
+
   return {
     keyQueryOptions,
     getKey,
-    /** True when this key is the device's copy, used because the server could not be reached: it must never create data. */
+    /** True while this key is the device's copy and the server has not confirmed it: await `getServerKey` before creating data. */
     isKeptKey: (key: T) => keptKeysInUse.has(key),
+    /** The server's key for this account, waiting up to 6 seconds on the open's background check; rejects when the server can't be reached. */
+    getServerKey: async (uid: string) => {
+      const current = await getKey(uid);
+      if (!keptKeysInUse.has(current)) return current;
+      return waitForServer(uid, current);
+    },
+    /** The key to seal with: the server's once it answers (up to 6 seconds), the kept copy offline or for 30 seconds after the server failed to answer; a refusal rejects. */
+    getWriteKey: async (uid: string) => {
+      const current = await getKey(uid);
+      if (!keptKeysInUse.has(current)) return current;
+      if (typeof navigator !== 'undefined' && navigator.onLine === false)
+        return current;
+      // A server that just failed to answer isn't waited on again for every save.
+      const failedAt = serverFailedAt.get(uid);
+      if (failedAt && Date.now() - failedAt < SERVER_RETRY_MS) return current;
+      return waitForServer(uid, current).then(
+        (serverKey) => {
+          clearFallback(writeFallbackKey);
+          return serverKey;
+        },
+        (error: unknown) => {
+          if (REFUSED_CODES.has(readCode(error))) throw error;
+          serverFailedAt.set(uid, Date.now());
+          reportFallback({
+            key: writeFallbackKey,
+            feature: 'Saving sealed data',
+            wanted: "the server's key",
+            used: "this browser's kept key",
+            reason: `the server didn't answer within ${SERVER_WAIT_MS / 1000} seconds`,
+            cause: {
+              stage: 'confirming the key',
+              detail: readCode(error) || String(error),
+            },
+            facts: [
+              `Key: ${config.name}`,
+              `Next try after ${SERVER_RETRY_MS / 1000} seconds`,
+            ],
+          });
+          return current;
+        },
+      );
+    },
+    /** Which key this open used and how long the server took, for a debug viewer; in memory only. */
+    getOpenNote: (uid: string) => openNotes.get(uid) ?? null,
     trustedQueryOptions: (uid: string) =>
       queryOptions({
         queryKey: trustedQueryKey(uid),
@@ -246,4 +363,5 @@ export type TrustedKeyStore = Pick<
   | 'setTrusted'
   | 'otherBrowsersQueryOptions'
   | 'removeBrowsers'
+  | 'getOpenNote'
 >;

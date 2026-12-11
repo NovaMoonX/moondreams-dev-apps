@@ -8,9 +8,11 @@ import { shiftDayKeyBy } from '@/utils/cadenceUtils';
 import { formatDateShort, formatTime } from '@/utils/formatUtils';
 import { unlockSealedFormDrafts } from '@lib/app/formDrafts';
 import { createSealedReader } from '@lib/security';
+import { isKeyRefusal } from '@lib/security/trustedKey';
 import {
   clearHelmKey,
-  getHelmEncryption,
+  openHelmEncryption,
+  getHelmServerKey,
   isKeptKey,
   readServerReachedAt,
 } from '@apps/helm/queries/helmKeyQueries';
@@ -243,12 +245,8 @@ function useSelfWho(uid: string | null, displayName: string | null) {
     const make = () => {
       if (isMaking.current) return;
       isMaking.current = true;
-      getHelmEncryption(uid)
-        .then((encryption) =>
-          isKeptKey(encryption)
-            ? undefined
-            : ensureSelfWho(uid, encryption, name),
-        )
+      getHelmServerKey(uid)
+        .then((serverKey) => ensureSelfWho(uid, serverKey, name))
         .catch((error: unknown) =>
           console.error('Helm could not make the person', error),
         )
@@ -334,7 +332,7 @@ export function useHelmSync(uid: string | null, displayName: string | null) {
     if (!uid || keyStatus !== 'ready') return;
     let isCurrent = true;
     let stop = () => {};
-    getHelmEncryption(uid)
+    openHelmEncryption(uid)
       .then((encryption) => {
         if (!isCurrent) return;
         stop = startHabitDaysListener(
@@ -362,7 +360,7 @@ export function useHelmSync(uid: string | null, displayName: string | null) {
     if (!uid || keyStatus !== 'ready') return;
     let isCurrent = true;
     let stop = () => {};
-    getHelmEncryption(uid)
+    openHelmEncryption(uid)
       .then((encryption) => {
         if (!isCurrent) return;
         stop = startObservationsListener(
@@ -392,7 +390,7 @@ export function useHelmSync(uid: string | null, displayName: string | null) {
     const stops: (() => void)[] = [];
     const retryOnline = () => dispatch(retryKey());
 
-    getHelmEncryption(uid)
+    openHelmEncryption(uid)
       .then(async (encryption) => {
         if (!isCurrent) return;
         // Drafts open before the field mounts, so what was typed is there when it does.
@@ -402,22 +400,28 @@ export function useHelmSync(uid: string | null, displayName: string | null) {
           createDraftSealer(encryption),
         );
         if (!isCurrent) return;
+        // A kept copy opens at once while the server confirms it; only the server's key starts a profile.
         const isKept = isKeptKey(encryption);
-        // A kept copy only opens what is here and asks the server again once online; only the server's key starts a profile.
-        if (isKept) {
-          window.addEventListener('online', retryOnline);
-          setSiteNotice({
-            label: HELM_COPY.keptCopyNotice(
-              formatKeptAt(readServerReachedAt(uid)),
+        if (isKept) window.addEventListener('online', retryOnline);
+        const serverKeyReady = isKept
+          ? getHelmServerKey(uid)
+          : Promise.resolve(encryption);
+        void serverKeyReady.then(
+          () =>
+            ensureHelmProfile(uid).catch((error: unknown) =>
+              console.error('Helm profile was not created', error),
             ),
-            actionLabel: HELM_COPY.keptCopyRetry,
-            onAction: retryOnline,
-          });
-        } else {
-          void ensureHelmProfile(uid).catch((error: unknown) =>
-            console.error('Helm profile was not created', error),
-          );
-        }
+          (error: unknown) => {
+            if (!isCurrent || isKeyRefusal(error)) return;
+            setSiteNotice({
+              label: HELM_COPY.keptCopyNotice(
+                formatKeptAt(readServerReachedAt(uid)),
+              ),
+              actionLabel: HELM_COPY.keptCopyRetry,
+              onAction: retryOnline,
+            });
+          },
+        );
         dispatch(setKeyStatus('ready'));
         const read = createSealedReader(encryption, openJson);
         stops.push(

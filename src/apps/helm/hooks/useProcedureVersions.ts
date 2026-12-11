@@ -4,7 +4,7 @@ import type { Unsubscribe } from 'firebase/firestore';
 
 import { useAuth } from '@/hooks/useAuth';
 import { createSealedReader } from '@lib/security';
-import { getHelmEncryption } from '@apps/helm/queries/helmKeyQueries';
+import { openHelmEncryption } from '@apps/helm/queries/helmKeyQueries';
 import { openJson } from '@apps/helm/security';
 import { startProcedureVersionsListener } from '@apps/helm/store/listeners/procedureListener';
 import type { OpenProcedureVersion } from '@apps/helm/types';
@@ -36,7 +36,7 @@ export function useProcedureVersions(
       console.error('Helm procedure history failed', error);
       if (!run.isStopped) setState({ key, versions: null, hasFailed: true });
     };
-    getHelmEncryption(uid)
+    openHelmEncryption(uid)
       .then((encryption) => {
         if (run.isStopped) return;
         run.stop = startProcedureVersionsListener(

@@ -5,7 +5,7 @@ import { useAuth } from '@/hooks/useAuth';
 import { useAppSelector } from '@/store';
 import { nextYearlyOccurrence } from '@/utils/yearlyDateUtils';
 import { useTodayKey } from '@apps/helm/hooks/useTodayKey';
-import { getHelmEncryption } from '@apps/helm/queries/helmKeyQueries';
+import { openHelmEncryption } from '@apps/helm/queries/helmKeyQueries';
 import { openJson } from '@apps/helm/security';
 import { startMomentsListener } from '@apps/helm/store/listeners/momentListener';
 import { sortMoments, type WhoMoment } from '@apps/helm/utils/moments';
@@ -72,7 +72,7 @@ export function useMoments(whoId: string, isEnabled = true) {
     if (!uid || !isEnabled) return;
     let stop: (() => void) | null = null;
     let isCurrent = true;
-    getHelmEncryption(uid)
+    openHelmEncryption(uid)
       .then((encryption) => {
         if (!isCurrent) return;
         stop = startMomentsListener(

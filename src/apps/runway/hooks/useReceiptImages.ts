@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 
 import { useAuth } from '@/hooks/useAuth';
-import { getRunwayEncryption } from '@apps/runway/queries/runwayKeyQueries';
+import { openRunwayEncryption } from '@apps/runway/queries/runwayKeyQueries';
 import { startReceiptImagesListener } from '@apps/runway/store/listeners/receiptListeners';
 import type { OpenReceiptImage } from '@apps/runway/types';
 
@@ -28,7 +28,7 @@ export function useReceiptImages(purchaseId: string): ReceiptImagesResult {
       console.error('The receipts did not open', error);
       if (run.isCurrent) setState({ purchaseId, status: 'failed' });
     };
-    getRunwayEncryption(uid)
+    openRunwayEncryption(uid)
       .then((encryption) => {
         if (!run.isCurrent) return;
         stop.current = startReceiptImagesListener(

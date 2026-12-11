@@ -13,6 +13,7 @@ import {
 
 import AppToggle from '@/components/AppToggle';
 import DeleteIconButton from '@/components/DeleteIconButton';
+import DebugDetails from '@/components/DebugDetails';
 import DetailSheet from '@/components/DetailSheet';
 import SettingsRow from '@/components/SettingsRow';
 import { useNetworkStatus } from '@/hooks/useNetworkStatus';
@@ -119,6 +120,7 @@ function TrustBrowserRow({
   const isOffline = useNetworkStatus() === 'offline';
 
   if (!canKeep) return null;
+  const openNote = store.getOpenNote(uid);
 
   const choose = (next: boolean) => {
     setError(null);
@@ -241,6 +243,22 @@ function TrustBrowserRow({
             />
           ))}
       </ul>
+      {openNote && (
+        <DebugDetails
+          title='How this open got its key'
+          message={
+            openNote.source === 'kept'
+              ? 'Opened with this browser’s kept key'
+              : 'Opened with the server’s key'
+          }
+          facts={[
+            openNote.serverMs === null
+              ? 'Server: not answered yet'
+              : `Server answered in ${openNote.serverMs} ms`,
+          ]}
+          className='mt-2'
+        />
+      )}
       {error && (
         <p className='text-destructive mt-2 text-sm' role='alert'>
           {error}
