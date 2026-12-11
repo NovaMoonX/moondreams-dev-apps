@@ -63,7 +63,7 @@ export function getAnnouncementPush(announcement: DocumentData, tripTitle: unkno
 export function getIdeaPush(idea: DocumentData, authorName: string, tripTitle: unknown) {
   return {
     title: typeof tripTitle === 'string' && tripTitle ? `New idea for ${clip(tripTitle, 60)}` : 'New trip idea',
-    body: `${authorName} suggested ${clip(String(idea.title ?? ''), 80)}`,
+    body: `${authorName} suggested ${idea.ideaType === 'STAY' ? 'a stay idea: ' : ''}${clip(String(idea.title ?? ''), 80)}`,
   };
 }
 

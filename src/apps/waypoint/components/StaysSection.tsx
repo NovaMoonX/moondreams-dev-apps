@@ -1,10 +1,12 @@
 import { Button } from '@moondreamsdev/dreamer-ui/components';
+import { ChevronRight, Lightbulb } from 'lucide-react';
 
 import StayCard from '@apps/waypoint/components/StayCard';
 import { useStayEditor } from '@apps/waypoint/hooks/useStayEditor';
 import SectionHeader from '@/components/SectionHeader';
+import { useIsGateOpen } from '@/hooks/useFeatureGates';
 import { updateStayNotes } from '@apps/waypoint/store/actions/stayActions';
-import { selectSortedStays } from '@apps/waypoint/store/selectors';
+import { selectSortedIdeas, selectSortedStays } from '@apps/waypoint/store/selectors';
 import { useAppDispatch, useAppSelector } from '@/store';
 import type { TripSpace } from '@apps/waypoint/types';
 import { canCreateItem, canEditExistingItem } from '@apps/waypoint/utils/roleGuards';
@@ -12,11 +14,17 @@ import { canCreateItem, canEditExistingItem } from '@apps/waypoint/utils/roleGua
 interface StaysSectionProps {
   trip: TripSpace;
   currentUserId: string;
+  /** Opens Ideas on the Stays tab; the row that offers it shows only under the easier-planning gate. */
+  onOpenStayIdeas?: () => void;
 }
 
-export function StaysSection({ trip, currentUserId }: StaysSectionProps) {
+export function StaysSection({ trip, currentUserId, onOpenStayIdeas }: StaysSectionProps) {
   const dispatch = useAppDispatch();
   const stays = useAppSelector(selectSortedStays);
+  const stayIdeaCount = useAppSelector(
+    (state) => selectSortedIdeas(state, trip.id).filter((idea) => idea.ideaType === 'STAY').length,
+  );
+  const isEasierPlanning = useIsGateOpen('waypoint', 'easier-planning');
   const canAddStays = canCreateItem(trip, currentUserId);
   const canEditExisting = canEditExistingItem(trip, currentUserId);
   const { openEditor, openNew, editor } = useStayEditor(trip, currentUserId);
@@ -49,6 +57,18 @@ export function StaysSection({ trip, currentUserId }: StaysSectionProps) {
         </div>
       )}
       {editor}
+      {isEasierPlanning && stayIdeaCount > 0 && onOpenStayIdeas && (
+        <Button
+          type='button'
+          variant='tertiary'
+          className='h-auto min-h-12 w-full justify-start! gap-3 px-0! text-left text-sm font-normal'
+          onClick={onOpenStayIdeas}
+        >
+          <Lightbulb className='text-primary h-4 w-4 shrink-0' aria-hidden='true' />
+          <span className='flex-1'>Stay ideas to compare · {stayIdeaCount}</span>
+          <ChevronRight className='text-muted-foreground h-4 w-4 shrink-0' aria-hidden='true' />
+        </Button>
+      )}
     </section>
   );
 }

@@ -21,6 +21,7 @@ export function offerIdeasForDay(
     const days = idea.ideaDetails?.suggestedDays ?? [];
     const blocks = idea.ideaDetails?.suggestedTimeBlocks ?? [];
     return (
+      idea.ideaType !== 'STAY' &&
       (slot.ideaType === null || idea.ideaType === slot.ideaType) &&
       !isIdeaOnItinerary(idea, liveIds) &&
       (days.length === 0 || slot.dayIndex === null || days.includes(slot.dayIndex)) &&

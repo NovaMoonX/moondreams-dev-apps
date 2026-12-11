@@ -86,6 +86,7 @@ import SharedAlbumSection from '@apps/waypoint/components/SharedAlbumSection';
 import StickyAppBar from '@/components/StickyAppBar';
 import RelatedFlowProvider from '@apps/waypoint/components/RelatedFlowProvider';
 import Subview from '@/components/Subview';
+import StayIdeaForm from '@apps/waypoint/components/StayIdeaForm';
 import StaysSection from '@apps/waypoint/components/StaysSection';
 import TimelineSection from '@apps/waypoint/components/TimelineSection';
 import NeedsYou from '@apps/waypoint/components/NeedsYou';
@@ -821,7 +822,7 @@ function TripDetailPage({ trip, events, currentUserId, onBack }: TripDetailPageP
     if (sectionTab === 'members')
       return renderMembers();
     if (sectionTab === 'stays')
-      return <StaysSection trip={trip} currentUserId={currentUserId} />;
+      return <StaysSection trip={trip} currentUserId={currentUserId} onOpenStayIdeas={() => openIdeasOn('STAY')} />;
     if (sectionTab === 'rentals')
       return <RentalsSection trip={trip} currentUserId={currentUserId} />;
     if (sectionTab === 'checklist')
@@ -1170,7 +1171,7 @@ function TripDetailPage({ trip, events, currentUserId, onBack }: TripDetailPageP
             <ExpensesSection trip={trip} currentUserId={currentUserId} />
           </TabsContent>
           <TabsContent value='stays'>
-            <StaysSection trip={trip} currentUserId={currentUserId} />
+            <StaysSection trip={trip} currentUserId={currentUserId} onOpenStayIdeas={() => openIdeasOn('STAY')} />
           </TabsContent>
           <TabsContent value='rentals'>
             <RentalsSection trip={trip} currentUserId={currentUserId} />
@@ -1222,16 +1223,29 @@ function TripDetailPage({ trip, events, currentUserId, onBack }: TripDetailPageP
         onSubmit={handlePostAnnouncement}
         onClose={() => setIsAnnouncementFormOpen(false)}
       />
-      <IdeaFormModal
-        key={`idea-${ideaFormType ?? 'closed'}`}
-        isOpen={ideaFormType !== null}
-        trip={trip}
-        defaultType={ideaFormType ?? 'RESTAURANT'}
-        canPost={canAddIdeas}
-        isSubmitting={isSubmittingIdea}
-        onSubmit={handlePostIdea}
-        onClose={() => setIdeaFormType(null)}
-      />
+      {ideaFormType === 'STAY' ? (
+        <StayIdeaForm
+          key='idea-stay'
+          isOpen
+          trip={trip}
+          currentUserId={currentUserId}
+          canPost={canAddIdeas}
+          isSubmitting={isSubmittingIdea}
+          onSubmit={handlePostIdea}
+          onClose={() => setIdeaFormType(null)}
+        />
+      ) : (
+        <IdeaFormModal
+          key={`idea-${ideaFormType ?? 'closed'}`}
+          isOpen={ideaFormType !== null}
+          trip={trip}
+          defaultType={ideaFormType ?? 'RESTAURANT'}
+          canPost={canAddIdeas}
+          isSubmitting={isSubmittingIdea}
+          onSubmit={handlePostIdea}
+          onClose={() => setIdeaFormType(null)}
+        />
+      )}
       {isHistoryOpen && (
         <HistoryScreen
           trip={trip}

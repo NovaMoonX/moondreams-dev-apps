@@ -22,7 +22,8 @@ export function startIdeasListener(
     (snapshot) => {
       const ideas = snapshot.docs.map((docSnapshot) => ({
         id: docSnapshot.id,
-        ...(docSnapshot.data() as Omit<TripIdea, 'id'>),
+        ...(docSnapshot.data() as Omit<TripIdea, 'id' | 'stay'>),
+        stay: (docSnapshot.data().stay as TripIdea['stay'] | undefined) ?? null,
       }));
       onChange(ideas);
     },

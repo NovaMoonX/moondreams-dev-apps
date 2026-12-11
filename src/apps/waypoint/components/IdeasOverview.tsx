@@ -7,7 +7,7 @@ import { useAppSelector } from '@/store';
 import IdeaDetailsOverlay from '@apps/waypoint/components/IdeaDetailsOverlay';
 import IdeaVoteButton from '@apps/waypoint/components/IdeaVoteButton';
 import SectionEntryRow from '@apps/waypoint/components/SectionEntryRow';
-import { IDEA_TYPE_PLURAL_LABELS, IDEA_TYPES } from '@apps/waypoint/constants';
+import { IDEA_TYPE_PLURAL_LABELS, PLACE_IDEA_TYPES } from '@apps/waypoint/constants';
 import { isIdeaOnItinerary, selectLiveItineraryIds, selectSortedIdeas } from '@apps/waypoint/store/selectors';
 import type { IdeaType, TripSpace } from '@apps/waypoint/types';
 import { getIdeaTimingSummary } from '@apps/waypoint/utils/ideaLabels';
@@ -74,7 +74,7 @@ function IdeasOverview({ trip, currentUserId, canAdd, isProminent, onOpen, onAdd
       </div>
       <Tabs value={ideaType} onValueChange={(value) => setIdeaType(value as IdeaType)} variant='pills'>
         <TabsList>
-          {IDEA_TYPES.map((type) => (
+          {PLACE_IDEA_TYPES.map((type) => (
             <TabsTrigger
               key={type}
               value={type}

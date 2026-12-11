@@ -82,6 +82,7 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run check:option-match
+      - run: npm run check:compare-words
       - run: npm run check:held-writes
       - run: npm run check:runway-purchase-holds
       - run: npm run check:project-writes
