@@ -89,6 +89,8 @@ export interface TripSpace {
   stayCriteria: StayCriterion[];
   /** The dates are a guess for now ('Mar 11 to 14 · dates not final'); `null` and older documents read as false. */
   areDatesTentative: boolean | null;
+  /** What kind of trip it is ('For the guys', 'Birthday'), set by Admins: at most 3, each at most 24 characters. Older documents lack it. */
+  tags: string[];
   /** When an Admin tapped "Start planning"; set and cleared together with `planningStartedBy`. */
   planningStartedAt: number | null;
   planningStartedBy: string | null;
