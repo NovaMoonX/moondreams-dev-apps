@@ -406,7 +406,6 @@ assert.deepEqual(
     isTracking: true,
     freeToSpend: { kind: 'amount', cents: 12345 },
     moneyOnHandCents: 500000,
-    isBacked: false,
     pinned: [],
     others: [],
     newPurchases: null,
@@ -437,16 +436,16 @@ assert.deepEqual(
         pickedCents: 200000,
       },
     }).sections.find(({ id }) => id === 'nextIncome')?.body;
-  assert.match(income(Date.UTC(2026, 11, 12)) ?? '', /^Sat, Dec 12th · /);
+  assert.equal(income(Date.UTC(2026, 11, 12)), '$2,000 on Sat, Dec 12th');
   assert.match(
     income(Date.UTC(2027, 0, 2)) ?? '',
-    /^Sat, Jan 2nd, 2027 · /,
+    / on Sat, Jan 2nd, 2027$/,
     "the year comes from the card's own now",
   );
   const many = Array.from({ length: 11 }, (_, index) => ({
     id: `o${index}`,
     name: `Envelope ${index}`,
-    cents: 100,
+    cents: 100 + index,
   }));
   const others = card({ others: many }).sections.find(
     ({ id }) => id === 'otherEnvelopes',
@@ -457,7 +456,32 @@ assert.deepEqual(
     'what is left out is counted in the heading',
   );
   assert.equal(others?.body.split('\n').length, 8, 'no "and N more" line');
-  assert.ok(others?.body.startsWith('Envelope 0 · $1'));
+  assert.ok(
+    others?.body.startsWith('Envelope 10: $1.10\nEnvelope 9: $1.09'),
+    'the fullest first',
+  );
+  const mixed = card({
+    others: [
+      { id: 'a', name: 'Savings', cents: 0 },
+      { id: 'b', name: 'Gifts', cents: 4150 },
+      { id: 'c', name: 'Everyday', cents: -10610 },
+      { id: 'd', name: 'Coffee', cents: 0 },
+    ],
+  }).sections.find(({ id }) => id === 'otherEnvelopes');
+  assert.equal(
+    mixed?.body,
+    'Everyday: $106.10 over\nGifts: $41.50\nAt $0: Savings and Coffee',
+    'over first, then the fullest, and empty ones on one line',
+  );
+  const empties = card({
+    others: Array.from({ length: 6 }, (_, index) => ({
+      id: `z${index}`,
+      name: `Z${index}`,
+      cents: 0,
+    })),
+  }).sections.find(({ id }) => id === 'otherEnvelopes');
+  assert.equal(empties?.header, 'Other envelopes');
+  assert.equal(empties?.body, 'At $0: Z0, Z1, Z2, Z3 and 2 more');
   const long = card({
     pinned: [{ id: 'l', name: 'Birthday and holiday gifts', cents: 100 }],
   }).rows[0].label;
@@ -478,9 +502,17 @@ assert.deepEqual(
   assert.equal(
     needs.detail?.value,
     'Rent due today · 1 more',
-    'the front names one need, the back links them all',
+    'the front names one need and counts the rest',
   );
-  assert.equal(needs.links.filter(({ id }) => id.startsWith('need')).length, 2);
+  assert.deepEqual(
+    needs.links.map(({ id, label }) => [id, label]),
+    [
+      ['need1', 'Pay Rent'],
+      ['recent', 'Recent purchases'],
+      ['open', 'Open Runway'],
+    ],
+    'the back links the soonest need; Runway holds the rest',
+  );
   const accountsOnly = (count: number) =>
     card({
       freeToSpend: { kind: 'unknown' },
@@ -493,7 +525,7 @@ assert.deepEqual(
   assert.equal(accountsOnly(1)?.header, 'Accounts');
   assert.equal(
     accountsOnly(1)?.body,
-    'Checking 0 · $1',
+    'Checking 0: $1',
     'no total when unknown',
   );
   assert.equal(
@@ -501,10 +533,49 @@ assert.deepEqual(
     'Accounts · 8 of 12',
     'the noun is not said twice',
   );
-  const backedNoAccounts = card({ isBacked: true }).sections.find(
-    ({ id }) => id === 'allMoney',
+  const noAccounts = card({}).sections.find(({ id }) => id === 'allMoney');
+  assert.deepEqual(
+    [noAccounts?.header, noAccounts?.body],
+    ['All money', '$5,000.00'],
   );
-  assert.equal(backedNoAccounts?.body, 'Total · $5,000.00 · from your bank');
+  const withAccounts = card({
+    accounts: [{ id: 'a', name: 'Checking', cents: 500000 }],
+  }).sections.find(({ id }) => id === 'allMoney');
+  assert.deepEqual(
+    [withAccounts?.header, withAccounts?.body],
+    ['All money · $5,000.00', 'Checking: $5,000'],
+    'the total sits in the heading',
+  );
+  const longName = (index: number) => `Long envelope name number ${index}`;
+  const atScale = card({
+    others: Array.from({ length: 50 }, (_, index) => ({
+      id: `s${index}`,
+      name: longName(index),
+      cents: index % 3 === 0 ? 0 : -1234567 - index,
+    })),
+    cards: Array.from({ length: 12 }, (_, index) => ({
+      id: `k${index}`,
+      name: longName(index),
+      owedCents: 1234567,
+      dueOn: Date.UTC(2027, 8, 30),
+      isPastDue: true,
+    })),
+    accounts: Array.from({ length: 12 }, (_, index) => ({
+      id: `q${index}`,
+      name: longName(index),
+      cents: 123456789,
+    })),
+    moneyOnHandCents: 123456789,
+  });
+  assert.ok(
+    atScale.sections.every(
+      ({ header, body }) =>
+        header.length <= 35 &&
+        body.length <= 500 &&
+        body.split('\n').length <= 9,
+    ),
+    `50 envelopes, 12 cards and 12 accounts stay inside Google's limits: ${JSON.stringify(atScale.sections.map(({ header, body }) => [header.length, body.length]))}`,
+  );
   const fewNoPins = pickWalletFront(
     [
       { id: 'x', name: 'X', cents: 1 },
@@ -534,7 +605,30 @@ assert.deepEqual(
     /was due Dec 7th$/,
     'a missed day reads as missed',
   );
-  assert.match(cardsBody(false) ?? '', /· due Jan 7th, 2027$/);
+  assert.equal(cardsBody(false), 'Sapphire: $40, due Jan 7th, 2027');
+  const twoCards = card({
+    cards: [
+      {
+        id: 'l',
+        name: 'Later',
+        owedCents: 100,
+        dueOn: Date.UTC(2026, 11, 20),
+        isPastDue: false,
+      },
+      {
+        id: 'm',
+        name: 'Missed',
+        owedCents: 250,
+        dueOn: Date.UTC(2026, 11, 7),
+        isPastDue: true,
+      },
+    ],
+  }).sections.find(({ id }) => id === 'cards');
+  assert.equal(twoCards?.header, 'Cards · $3.50 owed');
+  assert.ok(
+    twoCards?.body.startsWith('Missed:'),
+    'a missed card leads, then the soonest',
+  );
 }
 
 {
@@ -585,7 +679,6 @@ assert.deepEqual(
     isTracking: true,
     freeToSpend: { kind: 'amount', cents: 12345 },
     moneyOnHandCents: 500000,
-    isBacked: true,
     newPurchases: 3,
     needs: Array.from({ length: 7 }, (_, index) => ({
       kind: 'bill' as const,
@@ -621,9 +714,14 @@ assert.deepEqual(
     [...WALLET_BACK_SECTION_IDS],
     'the fullest back lists every section, in the details order',
   );
-  assert.ok(text.sections.at(-1)?.body.startsWith('Total · $'));
+  assert.equal(text.sections.at(-1)?.header, 'All money · $5,000.00');
   assert.ok(
-    text.sections.at(-1)?.body.split('\n')[0].endsWith('· from your bank'),
+    text.sections.every(({ header }) => header.length <= 35),
+    "every heading fits Google's 35 characters",
+  );
+  assert.ok(
+    text.sections.every(({ body }) => body.length <= 500),
+    "every body fits Google's 500 characters",
   );
   const object = buildRunwayCard({ ...full, objectId: 'o', classId: 'c' });
   const modules = object.textModulesData as { id: string }[];

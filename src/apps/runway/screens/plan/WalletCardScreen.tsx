@@ -57,7 +57,6 @@ import {
   selectCardsWithBankDue,
 } from '@apps/runway/store/selectors/cardStatementSelectors';
 import { selectBalances } from '@apps/runway/store/selectors/billCoverSelectors';
-import { selectBankBacking } from '@apps/runway/store/selectors/balanceSelectors';
 import { selectAllPurchases } from '@apps/runway/store/selectors/emailSelectors';
 import { selectLevel } from '@apps/runway/store/selectors/levelSelectors';
 import {
@@ -125,7 +124,6 @@ function WalletCardScreen({ onClose }: WalletCardScreenProps) {
   const cardStatements = useAppSelector((state) => state.runway.cardStatements);
   const links = useAppSelector((state) => state.runway.links);
   const accounts = useAppSelector(selectAccounts);
-  const isBacked = useAppSelector(selectBankBacking).isBacked;
   const stance = useAppSelector(selectStance);
   const comingDays = useAppSelector((state) => selectComingDays(state, today));
   const purchases = useAppSelector(selectAllPurchases);
@@ -180,7 +178,6 @@ function WalletCardScreen({ onClose }: WalletCardScreenProps) {
     isTracking,
     freeToSpend,
     moneyOnHandCents: balances.moneyOnHandCents,
-    isBacked,
     pinned,
     others,
     newPurchases: countNewPurchases(purchases, spendSeenAt),

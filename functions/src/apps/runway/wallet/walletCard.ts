@@ -203,7 +203,6 @@ export function toRunwayCardInput(args: {
     isTracking,
     freeToSpend: getFreeToSpendFigure(figures.balances),
     moneyOnHandCents: figures.balances.moneyOnHandCents,
-    isBacked: figures.bankBacking.isBacked,
     pinned,
     others,
     newPurchases,

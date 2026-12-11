@@ -371,7 +371,6 @@ console.log('runway rework: every case passed');
     isTracking: true,
     freeToSpend: { kind: 'amount', cents: 100_00 },
     moneyOnHandCents: 100_00,
-    isBacked: false,
     pinned: [],
     others: [],
     newPurchases: 3,
@@ -437,18 +436,11 @@ console.log('runway rework: every case passed');
     }
   ).uris;
   assert.deepEqual(
-    links.slice(0, 2).map(({ id, description }) => [id, description]),
-    [
-      ['need1', 'Pay Rent'],
-      ['need2', 'Pay Venture X'],
-    ],
-    'a link per item, first in the links',
+    links.slice(0, 1).map(({ id, description }) => [id, description]),
+    [['need1', 'Pay Rent']],
+    'the soonest need is the first link',
   );
-  assert.ok(
-    links[0].uri.includes('openBill=rent') &&
-      links[1].uri.includes('openCard=venture'),
-    'each opens its own record',
-  );
+  assert.ok(links[0].uri.includes('openBill=rent'), 'it opens its own record');
 }
 
 // The Wallet card's back lists cards and accounts by the person's own names, amounts only.
@@ -463,7 +455,6 @@ console.log('runway rework: every case passed');
     isTracking: true,
     freeToSpend: { kind: 'amount', cents: 100_00 },
     moneyOnHandCents: 100_00,
-    isBacked: false,
     pinned: [],
     others: [],
     newPurchases: 0,
@@ -500,13 +491,13 @@ console.log('runway rework: every case passed');
     ).find((entry) => entry.id === id);
   assert.deepEqual(module(input, 'cards'), {
     id: 'cards',
-    header: 'Cards',
-    body: 'Venture X · $820.50 · due Dec 14th\nSavor · $40',
+    header: 'Cards · $860.50 owed',
+    body: 'Venture X: $820.50, due Dec 14th\nSavor: $40',
   });
   assert.deepEqual(module(input, 'allMoney'), {
     id: 'allMoney',
-    header: 'All money',
-    body: 'Total · $100.00\nJoint · $2,140\nSavings · $500.25',
+    header: 'All money · $100.00',
+    body: 'Joint: $2,140\nSavings: $500.25',
   });
   assert.equal(
     module({ ...input, cards: [] }, 'cards'),
@@ -515,7 +506,7 @@ console.log('runway rework: every case passed');
   );
   assert.equal(
     module({ ...input, accounts: [] }, 'allMoney')?.body,
-    'Total · $100.00',
+    '$100.00',
     'the total stands without accounts',
   );
   const lines = getWalletAccountLines([
