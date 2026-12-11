@@ -16,6 +16,10 @@ import { formatEventArriveBy, formatEventStartTime, getEventArriveByMs, getEvent
 import { toMinutes, type LogisticsEntry } from '@apps/waypoint/utils/timelineLogistics';
 import { getEventBadge, getGroupBadge } from '@apps/waypoint/utils/eventBadge';
 import { formatStopCount } from '@apps/waypoint/utils/outingFormat';
+import TravelMarkerIcon from '@apps/waypoint/components/TravelMarkerIcon';
+import { getGroupLine, groupDayMarkers, isFoldedGroup, type TravelRowGroup } from '@apps/waypoint/utils/travelRows';
+import { useMemberNames } from '@apps/waypoint/hooks/useMemberNames';
+import { formatMarkerTime, type TravelMarker } from '@apps/waypoint/utils/travelInfo';
 import WaypointMark from '@apps/waypoint/components/WaypointMark';
 import { formatEventTitle } from '@apps/waypoint/utils/eventTitle';
 
@@ -33,6 +37,50 @@ interface TodayAgendaProps {
   /** A day's check-ins, check-outs, pick-ups and returns, placed among the events by time. */
   logistics?: LogisticsEntry[];
   onOpenLogistics?: (entry: LogisticsEntry) => void;
+  /** The day's arrivals and departures, shown whatever else the agenda holds. */
+  travel?: TravelMarker[];
+  onOpenTravel?: (group: TravelRowGroup) => void;
+}
+
+/** A slim row for one way in or out, or for several folded together. */
+export function TravelAgendaRow({
+  trip,
+  group,
+  now,
+  onOpen,
+}: {
+  trip: TripSpace;
+  group: TravelRowGroup;
+  now: number;
+  onOpen: (group: TravelRowGroup) => void;
+}) {
+  const memberName = useMemberNames(trip);
+  const nameOf = (uid: string) => memberName(uid) ?? 'Someone';
+  const [first] = group.markers;
+  const isFold = isFoldedGroup(group);
+  const at = first.time ? toTripMoment(trip, first.dayIndex, first.time) : null;
+  const isDone = at !== null && at < now;
+  const line = getGroupLine(group, nameOf);
+  const time = isFold ? null : formatMarkerTime(first);
+  return (
+    <li>
+      <Button
+        type='button'
+        variant='tertiary'
+        onClick={() => onOpen(group)}
+        className='h-auto w-full justify-start gap-3 rounded-none px-3 py-2.5 text-left'
+      >
+        <span
+          aria-hidden
+          className={join('bg-muted flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-xs', isDone && 'text-muted-foreground')}
+        >
+          <TravelMarkerIcon marker={isFold ? null : first} className='h-3.5 w-3.5' />
+        </span>
+        <span className={join('min-w-0 flex-1 truncate text-sm font-medium', isDone && 'text-muted-foreground')}>{line}</span>
+        {time && <span className='text-muted-foreground shrink-0 text-xs whitespace-nowrap'>{time}</span>}
+      </Button>
+    </li>
+  );
 }
 
 function TodayAgenda({
@@ -47,6 +95,8 @@ function TodayAgenda({
   onOpenEvent,
   logistics = [],
   onOpenLogistics,
+  travel = [],
+  onOpenTravel,
 }: TodayAgendaProps) {
   const dayEvents = useAppSelector(selectEventsByDay(dayIndex, trip, currentUserId), shallowEqual);
   const isEasierPlanning = useIsGateOpen('waypoint', 'easier-planning');
@@ -65,7 +115,11 @@ function TodayAgenda({
     item: { kind: 'logistics' as const, key: entry.key, entry },
     minutes: toMinutes(entry.time) ?? -1,
   }));
-  const items = [...eventItems, ...logisticsItems]
+  const travelItems = groupDayMarkers(travel).map((group) => ({
+    item: { kind: 'travel' as const, key: group.key, group },
+    minutes: group.minutes,
+  }));
+  const items = [...eventItems, ...logisticsItems, ...travelItems]
     .sort((first, second) => first.minutes - second.minutes)
     .map(({ item }) => item)
     .slice(0, limit);
@@ -198,11 +252,13 @@ function TodayAgenda({
         {items.map((item) =>
           item.kind === 'logistics' ? (
             renderLogisticsRow(item.entry)
+          ) : item.kind === 'travel' ? (
+            <TravelAgendaRow key={item.key} trip={trip} group={item.group} now={now} onOpen={(group) => onOpenTravel?.(group)} />
           ) : item.kind === 'stack' ? (
             <AgendaGroup
               key={item.key}
               group={{ kind: 'group', key: item.key, label: item.label, eventType: item.eventType, events: item.events }}
-              summary={`${item.members.length} trips`}
+              summary={`${item.members.length} ${item.members.length === 1 ? 'trip' : 'trips'}`}
               renderRow={renderRow}
             />
           ) : item.kind === 'outing' ? (

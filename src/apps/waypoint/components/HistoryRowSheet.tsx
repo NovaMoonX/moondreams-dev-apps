@@ -233,6 +233,7 @@ function HistoryRowSheet({
   const events = useAppSelector((state) => state.waypoint.events.items);
   const stays = useAppSelector((state) => state.waypoint.stays.items);
   const rentals = useAppSelector((state) => state.waypoint.rentals.items);
+  const travelInfo = useAppSelector((state) => state.waypoint.travelInfo.items);
   const isBatch = row.entries.length > 1;
   const [isShowingAll, setIsShowingAll] = useState(false);
   const [isWorking, setIsWorking] = useState(false);
@@ -252,8 +253,11 @@ function HistoryRowSheet({
         ...rentals
           .filter((rental) => rental.tripId === trip.id)
           .map((rental) => [itemKey({ itemKind: 'RENTAL', itemId: rental.id }), pickTracked('RENTAL', { ...rental })] as const),
+        ...travelInfo
+          .filter((journey) => journey.tripId === trip.id)
+          .map((journey) => [itemKey({ itemKind: 'TRAVEL', itemId: journey.id }), pickTracked('TRAVEL', { ...journey })] as const),
       ]),
-    [events, stays, rentals, trip.id],
+    [events, stays, rentals, travelInfo, trip.id],
   );
 
   const view = getUndoView(row, entries, current, trip, nameOf);

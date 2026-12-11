@@ -1498,6 +1498,36 @@ service cloud.firestore {
       allow delete: if canEditTripPlan(tripId);
     }
 
+    // A journey is written by the people on it, or by an Admin; anyone on a shared one may step off it alone.
+    match /apps/waypoint/trips/{tripId}/travelInfo/{travelId} {
+      function isTravelKeyed() {
+        return request.resource.data.id == travelId && request.resource.data.tripId == tripId;
+      }
+
+      function isSteppingOff() {
+        return request.auth.uid in resource.data.travellerIds
+          && request.resource.data.travellerIds == resource.data.travellerIds.removeAll([request.auth.uid])
+          && request.resource.data.travellerIds.size() > 0
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['travellerIds', 'lastEditedAt']);
+      }
+
+      allow read: if isTripMemberOf(tripId);
+      allow create: if isTripMemberOf(tripId)
+        && (request.auth.uid in request.resource.data.travellerIds || isTripAdminOf(tripId))
+        && isCreatedByMe()
+        && isTravelKeyed();
+      allow update: if isTripMemberOf(tripId)
+        && ((request.auth.uid in resource.data.travellerIds && request.auth.uid in request.resource.data.travellerIds)
+          || isSteppingOff()
+          || isTripAdminOf(tripId))
+        && isTripIdKept()
+        && isCreatedByKept()
+        && request.resource.data.createdAt == resource.data.createdAt
+        && isTravelKeyed();
+      allow delete: if isTripMemberOf(tripId)
+        && ((request.auth.uid in resource.data.travellerIds && resource.data.travellerIds.size() == 1) || isTripAdminOf(tripId));
+    }
+
     match /apps/waypoint/trips/{tripId}/expenses/{expenseId} {
       function earlyPaymentsOf(data) {
         return data.get('earlyPayments', {});

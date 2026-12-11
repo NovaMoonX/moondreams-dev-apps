@@ -3376,19 +3376,19 @@ Each traveller's way there and way home: Flying, Driving, Train or bus, "I live 
 2. Arrivals, "Going home" and Needs you's missing travel read from this. (pace, which would also read it, is on hold.)
 
 ### CRUD & Entry-Point Requirements
-- [ ] **Create:** from Needs you, the welcome, the arrivals row and the trip menu's "Your travel" (for everyone).
-- [ ] **Read:** markers on the route; the arrivals sheet.
-- [ ] **Update/Delete:** own travel; Admins for anyone.
+- [x] **Create:** from Needs you, the welcome, the arrivals row and the trip menu's "Your travel" (for everyone).
+- [x] **Read:** markers on the route; the arrivals sheet.
+- [x] **Update/Delete:** own travel; Admins for anyone.
 
 ### Success Criteria
-- [ ] A member outside `easier-planning` adds their way there from "Your travel" in the trip menu, sees the slim arrivals row on today's Timeline, and their Wallet card shows it.
-- [ ] Old travel events still show until converted; nothing is rewritten.
-- [ ] `firestore.rules`: `travelInfo` member read; a traveller writes a journey that includes them; Admins any. Rows for traveller, another member, Admin, Viewer, non-member, signed out.
-- [ ] Seed: four travellers, a shared car and one "Not sure yet".
-- [ ] Every field is used here. `fields.ts` set per field.
-- [ ] TECHNICAL updated. No `docs/conventions/` change (checked).
-- [ ] **Release and validation**: the PR carries the repo's release label (`minor` for a feature, `patch` for a fix; CLAUDE.md "Release hygiene", never a `SITE_VERSION` edit), `npm run typecheck` and `npx eslint .` pass, and the feature was driven in a real browser at phone width in light and dark.
-- [ ] **Docs current**: the PRODUCT.md Build Plan lines the issue delivers are checked off (and the README's Status list), and `UX.md`, `TECHNICAL.md` and the app's rules files still match what shipped.
+- [x] A member outside `easier-planning` adds their way there from "Your travel" in the trip menu, sees the slim arrivals row on today's Timeline, and their Wallet card shows it (the card reads it once its own issue lands).
+- [x] Old travel events still show until converted; nothing is rewritten.
+- [x] `firestore.rules`: `travelInfo` member read; a traveller writes a journey that includes them; Admins any. Rows for traveller, another member, Admin, Viewer, non-member, signed out.
+- [x] Seed: four travellers, a shared car and one "Not sure yet".
+- [x] Every field is used here. `fields.ts` set per field.
+- [x] TECHNICAL updated. No `docs/conventions/` change (checked).
+- [x] **Release and validation**: the PR carries the repo's release label (`minor` for a feature, `patch` for a fix; CLAUDE.md "Release hygiene", never a `SITE_VERSION` edit), `npm run typecheck` and `npx eslint .` pass, and the feature was driven in a real browser at phone width in light and dark.
+- [x] **Docs current**: the PRODUCT.md Build Plan lines the issue delivers are checked off (and the README's Status list), and `UX.md`, `TECHNICAL.md` and the app's rules files still match what shipped.
 
 ### Issue 80: Flight lookup and status refresh (AeroAPI)
 

@@ -12,6 +12,7 @@ import {
   ChevronRight,
   Clock,
   Layers,
+  Plane,
   RotateCcw,
   type LucideIcon,
 } from 'lucide-react';
@@ -69,6 +70,7 @@ const ITEM_ICONS: Record<TripHistoryEntry['itemKind'], LucideIcon> = {
   EVENT: CalendarClock,
   STAY: BedDouble,
   RENTAL: Car,
+  TRAVEL: Plane,
 };
 
 const MARKER_LOOKS: Record<HistoryMarkerKind, { icon: LucideIcon; word: string }> = {

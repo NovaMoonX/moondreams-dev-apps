@@ -747,7 +747,57 @@ export type HistoryBatchKind =
   | 'UNDO'
   | 'REDO';
 
-export type HistoryItemKind = 'EVENT' | 'STAY' | 'RENTAL';
+/** A traveller's journey to the trip (`THERE`), from it (`HOME`), or a booked flight or boat between two stops (`BETWEEN`, later). */
+export type TravelDirection = 'THERE' | 'HOME' | 'BETWEEN';
+export type TravelWay = 'FLYING' | 'DRIVING' | 'TRAIN_OR_BUS' | 'BOAT' | 'LIVES_THERE' | 'NOT_SURE';
+export type TravelLegKind = 'FLIGHT' | 'DRIVE' | 'TRAIN' | 'BUS' | 'BOAT';
+
+export interface TravelEnd {
+  label: string;
+  code: string | null;
+  placeId: string | null;
+  latitude: number | null;
+  longitude: number | null;
+}
+
+export interface TravelFlight {
+  airlineIata: string;
+  flightNumber: string;
+  flightKey: string;
+}
+
+/** Times are trip-relative: a day index and a floating `HH:mm`, zone `null` meaning the trip's. */
+export interface TravelLeg {
+  id: string;
+  kind: TravelLegKind;
+  from: TravelEnd | null;
+  to: TravelEnd | null;
+  departDayIndex: number | null;
+  departTime: string | null;
+  departZone: string | null;
+  arriveDayIndex: number | null;
+  arriveTime: string | null;
+  arriveZone: string | null;
+  flight: TravelFlight | null;
+  operator: string | null;
+  confirmationCode: string | null;
+}
+
+/** One journey; a car or a flight can hold several people. */
+export interface TravelInfo {
+  id: string;
+  tripId: string;
+  direction: TravelDirection;
+  way: TravelWay;
+  travellerIds: string[];
+  legs: TravelLeg[];
+  betweenStops: { fromEventId: string; toEventId: string } | null;
+  createdBy: string;
+  createdAt: number;
+  lastEditedAt: number;
+}
+
+export type HistoryItemKind = 'EVENT' | 'STAY' | 'RENTAL' | 'TRAVEL';
 
 export type HistoryChangeKind = 'ADDED' | 'CHANGED' | 'ARCHIVED' | 'UNARCHIVED' | 'DELETED';
 

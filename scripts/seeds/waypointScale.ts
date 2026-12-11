@@ -573,6 +573,51 @@ export async function seedWaypointScaleTrip({ context, tripStart, alexUid, taylo
     });
   });
 
+  const scaleEnd = (label: string, code: string | null) => ({ label, code, placeId: null, latitude: null, longitude: null });
+  const scaleJourney = (index: number, direction: 'THERE' | 'HOME', way: string, travellerIds: string[], kind: 'FLIGHT' | 'DRIVE', when: { day: number; time: string } | null) => {
+    const id = `scale-travel-${index}`;
+    const isFlight = kind === 'FLIGHT';
+    const place = direction === 'THERE' ? { from: scaleEnd(isFlight ? 'Denver' : 'Portland', isFlight ? 'DEN' : null), to: scaleEnd(isFlight ? 'Seattle-Tacoma' : 'Seattle', isFlight ? 'SEA' : null) } : { from: scaleEnd(isFlight ? 'Seattle-Tacoma' : 'Seattle', isFlight ? 'SEA' : null), to: scaleEnd(isFlight ? 'Denver' : 'Portland', isFlight ? 'DEN' : null) };
+    const number = String(100 + index * 7);
+    add(`${tripPath}/travelInfo/${id}`, {
+      id,
+      tripId: TRIP_ID,
+      direction,
+      way,
+      travellerIds,
+      legs:
+        when === null
+          ? []
+          : [
+              {
+                id: `${id}-leg`,
+                kind,
+                ...place,
+                departDayIndex: direction === 'HOME' ? when.day : null,
+                departTime: direction === 'HOME' ? when.time : null,
+                departZone: null,
+                arriveDayIndex: direction === 'THERE' ? when.day : null,
+                arriveTime: direction === 'THERE' ? when.time : null,
+                arriveZone: null,
+                flight: isFlight ? { airlineIata: 'AS', flightNumber: number, flightKey: `AS${number}` } : null,
+                operator: null,
+                confirmationCode: null,
+              },
+            ],
+      betweenStops: null,
+      createdBy: travellerIds[0],
+      createdAt: joinedAt,
+      lastEditedAt: joinedAt,
+    });
+  };
+  guests.slice(0, 5).forEach((guest, index) => scaleJourney(index, 'THERE', 'FLYING', [guest.uid], 'FLIGHT', { day: 0, time: `${pad(9 + index * 2)}:${pad(index * 10)}` }));
+  scaleJourney(5, 'THERE', 'DRIVING', guests.slice(5, 9).map((guest) => guest.uid), 'DRIVE', { day: 0, time: '16:30' });
+  guests.slice(9, 20).forEach((guest, index) => scaleJourney(6 + index, 'THERE', index % 3 === 0 ? 'DRIVING' : 'FLYING', [guest.uid], index % 3 === 0 ? 'DRIVE' : 'FLIGHT', { day: 1 + (index % 3), time: `${pad(8 + index)}:15` }));
+  guests.slice(20, 30).forEach((guest, index) => scaleJourney(17 + index, 'HOME', 'FLYING', [guest.uid], 'FLIGHT', { day: TRIP_DAYS - 1 - (index % 2), time: `${pad(7 + index)}:40` }));
+  scaleJourney(27, 'HOME', 'DRIVING', guests.slice(30, 34).map((guest) => guest.uid), 'DRIVE', { day: TRIP_DAYS - 1, time: '12:00' });
+  scaleJourney(28, 'HOME', 'NOT_SURE', [guests[34].uid], 'FLIGHT', null);
+  scaleJourney(29, 'THERE', 'LIVES_THERE', [guests[35].uid], 'DRIVE', null);
+
   // 2,000 History entries over the last three days, every item's chain worked back from its current fields.
   const HISTORY_ENTRIES = 2000;
   const shiftClock = (value: unknown, minutes: number) => {

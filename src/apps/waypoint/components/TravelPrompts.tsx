@@ -9,42 +9,33 @@ import { toMark } from '@apps/waypoint/marks';
 interface TravelPromptsProps {
   trip: TripSpace;
   currentUserId: string;
+  onOpenTravel: (options?: { direction?: 'THERE' | 'HOME' }) => void;
 }
 
 /** Asks each member for their own way in and way home, so Overview can show them their own travel
  * instead of everyone's. Skippable; once skipped it shrinks to a single quiet line. */
-function TravelPrompts({ trip, currentUserId }: TravelPromptsProps) {
-  const { missing, isDismissed, setIsDismissed, isNeverAsk, setIsNeverAsk, openLeg, modals, hasLeg } = useTravelAsk(
-    trip,
-    currentUserId,
-  );
+function TravelPrompts({ trip, currentUserId, onOpenTravel }: TravelPromptsProps) {
+  const { missing, isDismissed, setIsDismissed, isNeverAsk, setIsNeverAsk } = useTravelAsk(trip, currentUserId);
 
-  if (missing.length === 0) {
-    return hasLeg ? modals : null;
-  }
-
-  if (isNeverAsk) {
-    return modals;
+  if (missing.length === 0 || isNeverAsk) {
+    return null;
   }
 
   if (isDismissed) {
     return (
-      <>
-        <p className='text-muted-foreground text-sm'>
-          <WaypointMark mark={toMark('misc', 'PLANE')} className='mr-1 inline h-4 w-4 align-text-bottom' />{' '}
-          <Button
-            type='button'
-            variant='link'
-            size='sm'
-            className='h-auto px-0! py-0! align-baseline text-sm'
-            onClick={() => setIsDismissed(false)}
-          >
-            Add my travel
-          </Button>{' '}
-          so the group knows when you arrive.
-        </p>
-        {modals}
-      </>
+      <p className='text-muted-foreground text-sm'>
+        <WaypointMark mark={toMark('misc', 'PLANE')} className='mr-1 inline h-4 w-4 align-text-bottom' />{' '}
+        <Button
+          type='button'
+          variant='link'
+          size='sm'
+          className='h-auto px-0! py-0! align-baseline text-sm'
+          onClick={() => onOpenTravel()}
+        >
+          Add my travel
+        </Button>{' '}
+        so the group knows when you arrive.
+      </p>
     );
   }
 
@@ -73,7 +64,7 @@ function TravelPrompts({ trip, currentUserId }: TravelPromptsProps) {
       </div>
       <div className='flex flex-wrap gap-2'>
         {missing.includes('arrival') && (
-          <Button type='button' size='sm' rounded='full' onClick={() => openLeg('arrival')}>
+          <Button type='button' size='sm' rounded='full' onClick={() => onOpenTravel({ direction: 'THERE' })}>
             <span>
               <WaypointMark mark={toMark('misc', 'ARRIVAL')} className='h-3.5 w-3.5'>
                 My arrival
@@ -82,7 +73,7 @@ function TravelPrompts({ trip, currentUserId }: TravelPromptsProps) {
           </Button>
         )}
         {missing.includes('departure') && (
-          <Button type='button' size='sm' rounded='full' onClick={() => openLeg('departure')}>
+          <Button type='button' size='sm' rounded='full' onClick={() => onOpenTravel({ direction: 'HOME' })}>
             <span>
               <WaypointMark mark={toMark('misc', 'HOME')} className='h-3.5 w-3.5'>
                 My trip home
@@ -101,7 +92,6 @@ function TravelPrompts({ trip, currentUserId }: TravelPromptsProps) {
           Don&apos;t ask again
         </Button>
       </div>
-      {modals}
     </section>
   );
 }

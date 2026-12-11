@@ -1,0 +1,212 @@
+import { useState } from 'react';
+
+import { Button } from '@moondreamsdev/dreamer-ui/components';
+import { ChevronRight, House } from 'lucide-react';
+
+import DetailSheet from '@/components/DetailSheet';
+import SegmentedControl from '@/components/SegmentedControl';
+import { getDayDateLabel } from '@/utils/dateRangeUtils';
+import { formatClockTime } from '@/utils/formatUtils';
+
+import TravelMarkerIcon from '@apps/waypoint/components/TravelMarkerIcon';
+import { useMemberNames } from '@apps/waypoint/hooks/useMemberNames';
+import { useShownTravelInfos } from '@apps/waypoint/hooks/useShownTravelInfos';
+import { canWriteTravel } from '@apps/waypoint/store/actions/travelInfoActions';
+import type { TravelInfo, TripSpace } from '@apps/waypoint/types';
+import {
+  countTravellers,
+  formatTravellerNames,
+  getTravelMarkers,
+  getTripLeg,
+  type TravelMarker,
+} from '@apps/waypoint/utils/travelInfo';
+import type { TravelDirectionKey } from '@apps/waypoint/utils/travelRows';
+
+interface ArrivalsSheetProps {
+  trip: TripSpace;
+  dayIndex: number;
+  initialDirection: TravelDirectionKey;
+  isOpen: boolean;
+  onClose: () => void;
+  onOpenTravel?: (travelInfoId: string | null) => void;
+  currentUserId: string;
+}
+
+const DIRECTION_OPTIONS = [
+  { value: 'THERE', label: 'Arriving' },
+  { value: 'HOME', label: 'Leaving' },
+] as const;
+
+function getMeta(marker: TravelMarker, info: TravelInfo | undefined) {
+  const leg = info === undefined ? null : getTripLeg(info);
+  const time = marker.time === null ? null : formatClockTime(marker.time);
+  const isHome = marker.direction === 'HOME';
+  const place = marker.place;
+  if (marker.way === 'FLYING') {
+    const verb = isHome ? 'leaves' : 'lands';
+    return [marker.flightLabel, time && `${verb} ${time}`, place]
+      .filter(Boolean)
+      .join(' · ');
+  }
+  const noun =
+    marker.way === 'DRIVING'
+      ? 'Driving'
+      : leg?.kind === 'BUS'
+        ? 'Bus'
+        : 'Train';
+  const end = isHome ? leg?.to : leg?.from;
+  const route = end ? `${noun} ${isHome ? 'to' : 'from'} ${end.label}` : noun;
+  const clock =
+    time &&
+    (marker.way === 'DRIVING'
+      ? `around ${time}`
+      : `${isHome ? 'leaves' : 'arrives'} ${time}`);
+  return [route, clock].filter(Boolean).join(' · ');
+}
+
+function ArrivalsSheet({
+  trip,
+  dayIndex,
+  initialDirection,
+  isOpen,
+  onClose,
+  onOpenTravel,
+  currentUserId,
+}: ArrivalsSheetProps) {
+  const [chosen, setChosen] = useState(initialDirection);
+  const infos = useShownTravelInfos();
+  const memberName = useMemberNames(trip);
+  const nameOf = (uid: string) => memberName(uid) ?? 'Someone';
+  const dayMarkers = getTravelMarkers(infos).filter(
+    (marker) => marker.dayIndex === dayIndex,
+  );
+  const hasBoth = (['THERE', 'HOME'] as const).every((direction) =>
+    dayMarkers.some((marker) => marker.direction === direction),
+  );
+  const direction =
+    hasBoth || dayMarkers.some((marker) => marker.direction === chosen)
+      ? chosen
+      : chosen === 'THERE'
+        ? 'HOME'
+        : 'THERE';
+  const isArriving = direction === 'THERE';
+  const markers = dayMarkers.filter((marker) => marker.direction === direction);
+  const livesHere = isArriving
+    ? infos
+        .filter(
+          (info) => info.direction === 'THERE' && info.way === 'LIVES_THERE',
+        )
+        .flatMap((info) => info.travellerIds)
+    : [];
+  const people = countTravellers(markers);
+  const countLine = [
+    `${people} ${isArriving ? 'arriving' : 'leaving'}`,
+    livesHere.length > 0 ? `${livesHere.length} already there` : null,
+  ]
+    .filter(Boolean)
+    .join(' · ');
+  const date = getDayDateLabel(trip.startDate, dayIndex);
+
+  return (
+    <DetailSheet
+      isOpen={isOpen}
+      onClose={onClose}
+      title={`${isArriving ? 'Arriving' : 'Leaving'} ${date}`}
+    >
+      <div className='space-y-3'>
+        <p className='text-muted-foreground text-sm'>{countLine}</p>
+        {hasBoth && (
+          <SegmentedControl
+            label='Arriving or leaving'
+            options={DIRECTION_OPTIONS}
+            value={direction}
+            onChange={setChosen}
+          />
+        )}
+        <ul className='divide-border border-border divide-y rounded-xl border'>
+          {markers.map((marker) => {
+            const info = infos.find(
+              (candidate) => candidate.id === marker.travelInfoId,
+            );
+            const canOpen = canWriteTravel(
+              trip,
+              currentUserId,
+              marker.travellerIds,
+            );
+            const icon = (
+              <span
+                className='bg-muted flex h-10 w-10 shrink-0 items-center justify-center rounded-lg'
+                aria-hidden='true'
+              >
+                <TravelMarkerIcon marker={marker} className='h-5 w-5' />
+              </span>
+            );
+            const words = (
+              <span className='min-w-0 flex-1'>
+                <span className='line-clamp-2 text-sm font-medium'>
+                  {formatTravellerNames(marker.travellerIds, nameOf)}
+                </span>
+                <span className='text-muted-foreground line-clamp-2 text-xs'>
+                  {getMeta(marker, info)}
+                </span>
+              </span>
+            );
+            const chevron = canOpen && (
+              <ChevronRight
+                className='text-muted-foreground h-4 w-4 shrink-0'
+                aria-hidden='true'
+              />
+            );
+            return (
+              <li key={marker.key}>
+                {canOpen ? (
+                  <Button
+                    type='button'
+                    variant='tertiary'
+                    onClick={() => {
+                      onClose();
+                      onOpenTravel?.(marker.travelInfoId);
+                    }}
+                    className='h-auto min-h-16 w-full justify-start gap-3 rounded-none px-3 py-2 text-left'
+                  >
+                    {icon}
+                    {words}
+                    {chevron}
+                  </Button>
+                ) : (
+                  <div className='flex min-h-16 w-full items-center gap-3 px-4 py-2'>
+                    {icon}
+                    {words}
+                  </div>
+                )}
+              </li>
+            );
+          })}
+          {livesHere.map((uid) => (
+            <li
+              key={`lives-${uid}`}
+              className='flex h-16 items-center gap-3 px-4'
+            >
+              <span
+                className='bg-muted flex h-10 w-10 shrink-0 items-center justify-center rounded-lg'
+                aria-hidden='true'
+              >
+                <House className='h-5 w-5' />
+              </span>
+              <span className='min-w-0 flex-1'>
+                <span className='block truncate text-sm font-medium'>
+                  {nameOf(uid)}
+                </span>
+                <span className='text-muted-foreground block truncate text-xs'>
+                  Lives here
+                </span>
+              </span>
+            </li>
+          ))}
+        </ul>
+      </div>
+    </DetailSheet>
+  );
+}
+
+export default ArrivalsSheet;

@@ -25,6 +25,7 @@ import type {
   Rental,
   Stay,
   TimelineEvent,
+  TravelInfo,
   PersonalExpense,
   TripExpense,
   TripIdea,
@@ -348,6 +349,10 @@ export const selectEventSuggestionsForEvent =
     state.waypoint.eventSuggestions.items.filter((suggestion) => suggestion.eventId === eventId);
 
 const NO_OPTIONS: EventOption[] = [];
+const NO_TRAVEL: TravelInfo[] = [];
+export const selectTravelInfos = (state: RootState) =>
+  state.waypoint.travelInfo.tripId === state.waypoint.events.tripId ? state.waypoint.travelInfo.items : NO_TRAVEL;
+
 const NO_SUGGESTIONS: EventSuggestion[] = [];
 
 const selectOpenTripOptions = (state: RootState) =>
