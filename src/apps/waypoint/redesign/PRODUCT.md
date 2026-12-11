@@ -737,7 +737,7 @@ Easier planning gate. Serves the planner (a), Sam (b, c), Jo (b, c) and the fami
 ### Event kinds
 
 
-Today's `EventType` is `TRAVEL`, `DINING`, `ACTIVITY`, `FREE_TIME`, `OTHER` (`types.ts`); `OTHER` is in both `EXPENSE_TRACKED_EVENT_TYPES` and `TODO_TRACKED_EVENT_TYPES` (`constants.ts`). The owner had nowhere to put "grocery shopping". The kinds the picker offers become:
+Before #1340, `EventType` was `TRAVEL`, `DINING`, `ACTIVITY`, `FREE_TIME`, `OTHER` (`types.ts`); `OTHER` is in both `EXPENSE_TRACKED_EVENT_TYPES` and `TODO_TRACKED_EVENT_TYPES` (`constants.ts`). The owner had nowhere to put "grocery shopping". The kinds the picker offers become:
 
 | Kind (picker label) | For | What it changes for the person |
 |---|---|---|
@@ -1501,7 +1501,8 @@ Each item names what it serves (a, b, c). Gates as in "Who sees the redesign". S
 - [x] The live Overview: "Before you head out" leading until the day's first event starts, urgent lines first in the warning tone, to-dos ticked in place, with its to-do, rain and temperature lines and "For tomorrow"; now and next with leave-by; rest of today with every row opening what it names (b, c) (#1338). Later: leave-by and "You won't be back at the stay" (#1378)
 
 **Step 3: A fast itinerary (Easier planning)**
-- [ ] Event kinds: Errand added, Other out of the picker, the rental pick-up recognised (a, b)
+- [x] Event kinds: Errand added, Other out of the picker (a, b) (#1340)
+- [ ] The rental pick-up recognised by quick add (a)
 - [ ] Quick add by typing, then voice, with parts of day; its field grows (a)
 - [ ] Pencilled in: "Pencil in" with its meaning, quick add's reading, the hollow stop, "Find a place" by search and from ideas, or let the group pick (a, b)
 - [ ] Change time: quick shifts, "Pick a new time", "Starting now", also shift what's after it (untickable), one history entry (a)

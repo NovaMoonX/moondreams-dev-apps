@@ -56,6 +56,7 @@ export const EVENT_TYPE_LABELS: Record<EventType, string> = {
   DINING: 'Dining',
   ACTIVITY: 'Activity',
   FREE_TIME: 'Free time',
+  ERRAND: 'Errand',
   OTHER: 'Other',
 };
 
@@ -64,6 +65,7 @@ export const EVENT_TYPE_EMOJIS: Record<EventType, string> = {
   DINING: '🍽️',
   ACTIVITY: '🎒',
   FREE_TIME: '🌤️',
+  ERRAND: '🛍️',
   OTHER: '📌',
 };
 
@@ -75,6 +77,7 @@ export const EVENT_TYPE_BADGE_CLASSES: Record<EventType, string> = {
     'bg-emerald-200 text-emerald-900 dark:bg-emerald-900 dark:text-emerald-100',
   FREE_TIME:
     'bg-violet-200 text-violet-900 dark:bg-violet-900 dark:text-violet-100',
+  ERRAND: 'bg-fuchsia-200 text-fuchsia-900 dark:bg-fuchsia-900 dark:text-fuchsia-100',
   OTHER: 'bg-slate-200 text-slate-900 dark:bg-slate-800 dark:text-slate-100',
 };
 
@@ -261,6 +264,7 @@ export const EVENT_LINK_KINDS_BY_TYPE: Record<EventType, readonly EventLinkKind[
   DINING: ['MENU', 'RESERVATION', 'WEBSITE'],
   ACTIVITY: ['BOOKING', 'WEBSITE'],
   FREE_TIME: [],
+  ERRAND: ['WEBSITE'],
   OTHER: ['BOOKING', 'WEBSITE'],
 };
 

@@ -98,6 +98,7 @@ export const EVENT_TYPE_ICONS: Record<EventType, LucideIcon> = {
   DINING: Utensils,
   ACTIVITY: Backpack,
   FREE_TIME: Sun,
+  ERRAND: ShoppingBag,
   OTHER: Pin,
 };
 

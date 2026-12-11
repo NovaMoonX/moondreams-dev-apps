@@ -420,6 +420,7 @@ const readEventSubtitle = (doc: FirebaseFirestore.QueryDocumentSnapshot) => {
     );
   if (type === 'DINING') return 'Dining';
   if (type === 'ACTIVITY') return 'Activity';
+  if (type === 'ERRAND') return 'Errand';
   return readText(doc.get('customTypeLabel')) ?? 'Plan';
 };
 
