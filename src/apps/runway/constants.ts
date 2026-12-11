@@ -766,6 +766,8 @@ export const MAKE_BILL_WORDS = {
   nowABill: 'Now a bill',
   nowABillSub: 'It is a bill now, funded from your pays',
   nowABillFact: (date: string) => `Now a bill, from ${date}`,
+  billArchived: (date: string) => `Its bill was archived ${date}`,
+  billEnded: (date: string) => `Its bill ended ${date}`,
   firstDueDetail: "The cost's next unpaid payment",
   lockedTitle: 'Make it a bill has to wait',
   lockedWhy:
