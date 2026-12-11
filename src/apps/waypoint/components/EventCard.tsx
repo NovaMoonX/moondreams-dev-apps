@@ -63,7 +63,7 @@ interface EventCardProps {
   /** The event belongs to a group of legs, so stacking it stacks the whole group. */
   isGrouped?: boolean;
   /** Opens the stack editor for this event; `onSuccess` closes the mobile drawer once it's done. */
-  onStack: (event: TimelineEvent, onSuccess?: () => void) => void;
+  onStack?: (event: TimelineEvent, onSuccess?: () => void) => void;
   /** Only true once the trip has started — archiving is unavailable for an upcoming trip. */
   showArchiveToggle: boolean;
   /** `onSuccess`, when given, is the mobile details drawer's own close — call it only once
@@ -288,7 +288,7 @@ export function EventCard({
           {event.isArchived ? <ArchiveRestore className='h-4 w-4' /> : <Archive className='h-4 w-4' />}
         </Button>
       )}
-      {canModify && (
+      {canModify && onStack && (
         <Button
           type='button'
           size='sm'
@@ -445,7 +445,7 @@ export function EventCard({
                     )}
                   </Button>
                 )}
-                {canModify && (
+                {canModify && onStack && (
                   <Button
                     type='button'
                     size='sm'
@@ -544,7 +544,7 @@ export function EventCard({
           onEdit={canChangeThis ? () => { closeDrawer(); onEdit(event); } : null}
           join={joinAction}
           stackLabel={stackActionLabel}
-          onStack={canModify ? () => { closeDrawer(); onStack(event); } : null}
+          onStack={canModify && onStack ? () => { closeDrawer(); onStack(event); } : null}
           onSuggest={onSuggest ? () => { closeDrawer(); onSuggest(event); } : null}
           onChangeTime={onChangeTime ? () => { closeDrawer(); onChangeTime(event); } : null}
           onMoveToDay={onMoveToDay ? () => { closeDrawer(); onMoveToDay(event); } : null}

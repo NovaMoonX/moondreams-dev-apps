@@ -96,9 +96,36 @@ const cases: Case[] = [
         startTime: '13:00',
         endTime: '17:00',
         title: 'Exploring downtown',
-        placeQuery: 'exploring downtown',
+        placeQuery: null,
+        isOuting: true,
       },
     ],
+  },
+  {
+    text: 'wander Roosevelt Row sat 2 to 4',
+    expect: [{ isOuting: true, placeQuery: null, startTime: '14:00', endTime: '16:00' }],
+  },
+  {
+    text: 'exploring downtown sat afternoon',
+    expect: [{ isOuting: false, partOfDay: 'AFTERNOON', startTime: null }],
+  },
+  {
+    text: 'exploring downtown somewhere sat 1 to 5',
+    expect: [{ isOuting: false, isPlaceholder: true }],
+  },
+  {
+    text: 'ATV tour Sat 8 to 12:30 Sonoran Trail Rides',
+    expect: [{ isOuting: false }],
+  },
+  { text: 'Exploratorium Sat 2 to 5', expect: [{ isOuting: false }] },
+  { text: 'Explorer’s Café Sat 12 to 1', expect: [{ isOuting: false }] },
+  { text: 'Strolling Bones concert Sat 7 to 9', expect: [{ isOuting: false }] },
+  { text: 'Sightseeing tour Sat 10 to 2', expect: [{ isOuting: false }] },
+  { text: 'exploring downtown Sat 1 to 5', expect: [{ isOuting: true }] },
+  { text: 'wander the old town Sat 2 to 6', expect: [{ isOuting: true }] },
+  {
+    text: 'dinner Fri 6 to 8 Canlis',
+    expect: [{ isOuting: false, placeQuery: 'Canlis' }],
   },
   {
     text: 'groceries thu',

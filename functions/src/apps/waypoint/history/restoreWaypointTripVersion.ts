@@ -82,6 +82,22 @@ interface ItemChange {
   isUnarchiving: boolean;
 }
 
+/** Who an outing is for: everyone when every stop is, otherwise the people its stops name. */
+function getOutingPeople(stops: DocumentData[], memberIds: string[]) {
+  const isForEveryone = (stop: DocumentData) => stop.attendeeTargetType !== 'SPECIFIC_MEMBERS';
+  const assigned = (stop: DocumentData): string[] =>
+    Array.isArray(stop.assignedMemberIds) ? stop.assignedMemberIds : [];
+  if (stops.every(isForEveryone)) {
+    return { attendeeTargetType: 'EVERYONE_INCLUDING_FUTURE', assignedMemberIds: [] as string[] };
+  }
+  return {
+    attendeeTargetType: 'SPECIFIC_MEMBERS',
+    assignedMemberIds: Array.from(
+      new Set(stops.flatMap((stop) => (isForEveryone(stop) && assigned(stop).length === 0 ? memberIds : assigned(stop)))),
+    ),
+  };
+}
+
 function parseInput(data: unknown): RestoreInput {
   const payload = (data ?? {}) as Record<string, unknown>;
   const tripId =
@@ -264,6 +280,38 @@ export const restoreWaypointTripVersion = onCall(
             ...rentals.docs.flatMap((doc) => toChange('RENTAL', doc)),
           ];
 
+          // A parent is everyone on its live stops, so a restored stop brings its parent's people back in step.
+          const afterById = new Map(
+            events.docs.map((doc) => [doc.id, { ...doc.data(), ...changes.find((change) => change.ref.id === doc.id)?.update }]),
+          );
+          const afterEvents = Array.from(afterById, ([id, data]) => ({ id, data }));
+          const memberIds = Object.keys((trip.members as Record<string, unknown> | undefined) ?? {});
+          const touchedParentIds = new Set(
+            changes.flatMap((change) =>
+              change.kind === 'EVENT' && typeof change.doc.outingId === 'string' ? [change.doc.outingId] : [],
+            ),
+          );
+          const parentFixes = new Map(
+            Array.from(touchedParentIds).flatMap((parentId) => {
+              const parent = afterById.get(parentId);
+              if (!parent || parent.eventType !== 'OUTING' || parent.isArchived === true) return [];
+              const fields = getOutingPeople(
+                afterEvents
+                  .filter(({ data }) => data.outingId === parentId && data.isArchived !== true)
+                  .map(({ data }) => data),
+                memberIds,
+              );
+              const current: string[] = Array.isArray(parent.assignedMemberIds) ? parent.assignedMemberIds : [];
+              const isSame =
+                parent.attendeeTargetType === fields.attendeeTargetType &&
+                current.length === fields.assignedMemberIds.length &&
+                fields.assignedMemberIds.every((id) => current.includes(id));
+              return isSame ? [] : [[parentId, fields] as const];
+            }),
+          );
+          const changedIds = new Set(changes.map((change) => change.ref.id));
+          const parentOnlyFixes = Array.from(parentFixes).filter(([parentId]) => !changedIds.has(parentId));
+
           const linkedEventIds = new Set(
             [...expenses.docs, ...checklist.docs].flatMap((doc) => {
               const link = doc.data().linkedTo as {
@@ -302,7 +350,7 @@ export const restoreWaypointTripVersion = onCall(
             ).length,
           };
 
-          const writes = changes.length === 0 ? 0 : changes.length * 2 + 2;
+          const writes = changes.length === 0 ? 0 : changes.length * 2 + 2 + parentOnlyFixes.length;
           if (writes > MAX_WRITES) {
             throw new HttpsError(
               'failed-precondition',
@@ -384,6 +432,7 @@ export const restoreWaypointTripVersion = onCall(
           changes.forEach(({ kind, ref, doc, update }) => {
             transaction.update(ref, {
               ...update,
+              ...(parentFixes.get(ref.id) ?? {}),
               ...toSnapshot(kind, doc, update),
               lastEditedAt: now,
             });
@@ -410,6 +459,10 @@ export const restoreWaypointTripVersion = onCall(
             });
           });
 
+          parentOnlyFixes.forEach(([parentId, fields]) =>
+            transaction.update(tripRef.collection('events').doc(parentId), { ...fields, lastEditedAt: now }),
+          );
+
           return {
             result: {
               dryRun: false,
@@ -422,20 +475,33 @@ export const restoreWaypointTripVersion = onCall(
               remindersSynced: true,
             },
             trip,
-            reminderEventRefs: changes
-              .filter(
-                (change) =>
-                  change.kind === 'EVENT' &&
-                  REMINDER_FIELDS.some((field) => field in change.update),
-              )
-              .map((change) => change.ref),
+            reminderEventRefs: [
+              ...changes
+                .filter(
+                  (change) =>
+                    change.kind === 'EVENT' &&
+                    REMINDER_FIELDS.some((field) => field in change.update),
+                )
+                .map((change) => change.ref),
+              // A parent with no time of its own follows its stops' times.
+              ...changes
+                .filter(
+                  (change) =>
+                    change.kind === 'EVENT' &&
+                    typeof change.doc.outingId === 'string' &&
+                    REMINDER_FIELDS.some((field) => field in change.update),
+                )
+                .map((change) => tripRef.collection('events').doc(change.doc.outingId as string)),
+            ],
           };
         });
 
       const syncReminders = async () => {
         if (reminderEventRefs.length === 0) return true;
         try {
-          const touched = await firestore.getAll(...reminderEventRefs);
+          const touched = await firestore.getAll(
+            ...Array.from(new Map(reminderEventRefs.map((ref) => [ref.path, ref])).values()),
+          );
           await syncEventReminders(
             firestore,
             tripRef,

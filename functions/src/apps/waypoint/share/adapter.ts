@@ -401,9 +401,10 @@ const joinDetail = (parts: (string | null)[]) => {
   return kept.length === 0 ? null : clip(kept.join(' · '), DETAIL_CHARS);
 };
 
-const readEventDetail = (doc: FirebaseFirestore.QueryDocumentSnapshot) => {
+const readEventDetail = (doc: FirebaseFirestore.QueryDocumentSnapshot, stopTitles: string[]) => {
   const address = readText(doc.get('address'));
   return joinDetail([
+    stopTitles.length > 0 ? `Stops: ${stopTitles.join(', ')}` : null,
     readTransitDetail(doc),
     readArriveBy(doc),
     readOpenHours(doc),
@@ -427,6 +428,7 @@ const readEventKind = (doc: FirebaseFirestore.QueryDocumentSnapshot) => {
   if (type === 'DINING') return 'Dining';
   if (type === 'ACTIVITY') return 'Activity';
   if (type === 'ERRAND') return 'Errand';
+  if (type === 'OUTING') return 'Outing';
   return readText(doc.get('customTypeLabel')) ?? 'Plan';
 };
 
@@ -466,9 +468,51 @@ async function readEvents(trip: Trip, uid: string) {
         'assignedMemberIds',
         'isArchived',
         'isPlaceholder',
+        'outingId',
+        'outingOrder',
         'lastEditedAt',
       ),
   );
+  const isShownTo = (doc: FirebaseFirestore.QueryDocumentSnapshot) =>
+    readText(doc.get('title')) !== null &&
+    (doc.get('attendeeTargetType') === 'EVERYONE_INCLUDING_FUTURE' ||
+      readIds(doc.get('assignedMemberIds')).includes(uid)) &&
+    doc.get('isArchived') !== true &&
+    doc.get('eventType') !== 'FREE_TIME';
+  const liveParentIds = new Set(
+    docs
+      .filter((doc) => doc.get('eventType') === 'OUTING' && doc.get('isArchived') !== true)
+      .map((doc) => doc.id),
+  );
+  const isStopOfLiveParent = (doc: FirebaseFirestore.QueryDocumentSnapshot) => {
+    const outingId = readText(doc.get('outingId'));
+    return outingId !== null && liveParentIds.has(outingId);
+  };
+  const toStopTitle = (doc: FirebaseFirestore.QueryDocumentSnapshot) =>
+    `${readText(doc.get('title')) ?? ''}${doc.get('isPlaceholder') === true ? ' (to decide)' : ''}`;
+  const stopTitlesByOuting = docs
+    .filter((doc) => isStopOfLiveParent(doc) && isShownTo(doc))
+    .sort((first, second) => (readNumber(first.get('outingOrder')) ?? 0) - (readNumber(second.get('outingOrder')) ?? 0))
+    .reduce<Record<string, string[]>>((acc, doc) => {
+      const outingId = readText(doc.get('outingId')) ?? '';
+      return { ...acc, [outingId]: [...(acc[outingId] ?? []), toStopTitle(doc)] };
+    }, {});
+  const stopSpansByOuting = docs
+    .filter((doc) => isStopOfLiveParent(doc) && isShownTo(doc))
+    .reduce<Record<string, { starts: string[]; ends: string[]; dayIndex: number | null }>>((acc, doc) => {
+      const outingId = readText(doc.get('outingId')) ?? '';
+      const found = acc[outingId] ?? { starts: [], ends: [], dayIndex: readNumber(doc.get('dayIndex')) };
+      const start = readText(doc.get('startTime'));
+      const end = readText(doc.get('endTime'));
+      return {
+        ...acc,
+        [outingId]: {
+          ...found,
+          starts: start === null ? found.starts : [...found.starts, start],
+          ends: end === null ? found.ends : [...found.ends, end],
+        },
+      };
+    }, {});
   const items = docs.flatMap((doc): Item[] => {
     const title = readText(doc.get('title'));
     const isPlaceholder = doc.get('isPlaceholder') === true;
@@ -479,26 +523,31 @@ async function readEvents(trip: Trip, uid: string) {
       title === null ||
       !isForPerson ||
       doc.get('isArchived') === true ||
-      doc.get('eventType') === 'FREE_TIME'
+      doc.get('eventType') === 'FREE_TIME' ||
+      isStopOfLiveParent(doc)
     )
       return [];
     const zone = readText(doc.get('timezone'));
-    const dayIndex = readNumber(doc.get('dayIndex'));
-    const endDayIndex = readNumber(doc.get('endDayIndex'));
+    // An outing with no clock time of its own spans its stops.
+    const stopSpan = readText(doc.get('startTime')) === null ? stopSpansByOuting[doc.id] : undefined;
+    const startTime = readText(doc.get('startTime')) ?? [...(stopSpan?.starts ?? [])].sort()[0] ?? null;
+    const endTime = stopSpan ? ([...stopSpan.ends].sort().pop() ?? null) : readText(doc.get('endTime'));
+    const dayIndex = readNumber(doc.get('dayIndex')) ?? stopSpan?.dayIndex ?? null;
+    const endDayIndex = stopSpan ? dayIndex : readNumber(doc.get('endDayIndex'));
     return [
       {
         sourceRef: `trips/${trip.id}/events/${doc.id}`,
         title: isPlaceholder ? `${title} (to decide)` : title,
         subtitle: readEventSubtitle(doc),
-        detail: isPlaceholder ? null : readEventDetail(doc),
+        detail: isPlaceholder ? null : readEventDetail(doc, stopTitlesByOuting[doc.id] ?? []),
         start: trip.isRelative
-          ? toMoment(trip, dayIndex, readText(doc.get('startTime')), zone)
+          ? toMoment(trip, dayIndex, startTime, zone)
           : toInstant(doc.get('startAt')),
         end: trip.isRelative
           ? toMoment(
               trip,
               endDayIndex,
-              readText(doc.get('endTime')),
+              endTime,
               readText(doc.get('endTimezone')) ?? zone,
             )
           : toInstant(doc.get('endAt')),

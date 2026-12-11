@@ -397,6 +397,8 @@ const TIMELINE_EVENT_FIELDS = {
   linkKind: 'notUseful',
   groupLabel: 'notUseful',
   stackLabel: 'notUseful',
+  outingId: 'shared',
+  outingOrder: 'shared',
   reminderMinutesBefore: 'notUseful',
   reminderEnabled: 'notUseful',
   reminderId: 'notUseful',

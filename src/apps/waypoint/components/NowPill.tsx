@@ -16,10 +16,12 @@ import FallbackImage from '@/components/FallbackImage';
 import { EventDetailLines } from '@apps/waypoint/components/EventDetails';
 import MapNavigationButton from '@apps/waypoint/components/MapNavigationButton';
 import { getEventNavigationLocation } from '@apps/waypoint/utils/navigationLocation';
+import { getLiveOutingId } from '@apps/waypoint/utils/eventGroups';
 import PlaceDetailsDrawer from '@apps/waypoint/components/PlaceDetailsDrawer';
 import { markEventSeen } from '@apps/waypoint/store/actions/eventActions';
 import {
   selectActiveEvent,
+  selectTimelineEvents,
   selectUpNextEvent,
 } from '@apps/waypoint/store/selectors';
 import type { TimelineEvent, TripSpace } from '@apps/waypoint/types';
@@ -66,6 +68,7 @@ function NowPill({ trip, currentUserId }: NowPillProps) {
   const upNextEvent = useAppSelector(
     selectUpNextEvent(trip, now, currentUserId),
   );
+  const allEvents = useAppSelector(selectTimelineEvents);
   const [peekedFor, setPeekedFor] = useState<string | null | undefined>(
     undefined,
   );
@@ -83,6 +86,11 @@ function NowPill({ trip, currentUserId }: NowPillProps) {
     return null;
   }
 
+  const getTitle = (target: TimelineEvent) => {
+    const liveOutingId = getLiveOutingId(target, allEvents);
+    const outing = liveOutingId ? allEvents.find((candidate) => candidate.id === liveOutingId) : undefined;
+    return outing ? `${outing.title} · at ${target.title}` : formatEventTitle(target);
+  };
   const canSwap = Boolean(activeEvent && upNextEvent);
   const openEvent =
     [activeEvent, upNextEvent].find(
@@ -125,7 +133,7 @@ function NowPill({ trip, currentUserId }: NowPillProps) {
           {getStatusLine(trip, target, rowView, now)}
         </span>
         <span className='text-foreground block max-w-48 truncate text-sm leading-tight font-semibold sm:max-w-96'>
-          {formatEventTitle(target)}
+          {getTitle(target)}
         </span>
       </span>
     </span>
@@ -133,7 +141,7 @@ function NowPill({ trip, currentUserId }: NowPillProps) {
 
   const renderPhoneItem = (target: TimelineEvent, itemView: View) => {
     const isExpanded = view === itemView;
-    const label = `${getStatusLine(trip, target, itemView, now)}: ${formatEventTitle(target)}`;
+    const label = `${getStatusLine(trip, target, itemView, now)}: ${getTitle(target)}`;
     return (
       <div
         key={itemView}

@@ -10,6 +10,7 @@ import { getMarkParts, toMark, type MarkRef } from '@apps/waypoint/marks';
 import type { ChecklistItem, Rental, Stay, TimelineEvent, TripIdea, TripSpace } from '@apps/waypoint/types';
 import { isIdeaOnItinerary } from '@apps/waypoint/store/selectors';
 import { getEventAttendeeIds } from '@apps/waypoint/utils/attendeeCalculators';
+import { getLiveOutingId, getOutingSpan } from '@apps/waypoint/utils/eventGroups';
 import { getLogisticsEntries, toMinutes } from '@apps/waypoint/utils/timelineLogistics';
 import { getTransitSummary } from '@apps/waypoint/utils/transitDetails';
 import {
@@ -140,9 +141,25 @@ function getLogisticsRows({ trip, stays, rentals, withEmoji }: TimelineMarkdownS
 function buildTimelineSections(source: TimelineMarkdownSource, level: number): string[] {
   const { trip, events } = source;
   const dayCount = getDayCount(trip.startDate, trip.endDate);
-  const eventRows = events
-    .filter((event) => !event.isArchived)
-    .map((event) => ({ dayIndex: event.dayIndex ?? null, row: getEventRow(source, event) }));
+  const liveEvents = events.filter((event) => !event.isArchived);
+  // An outing is one entry with its stops folded under it in their order; a stop never stands alone.
+  const getOutingRow = (parent: TimelineEvent): DayRow => {
+    const stops = liveEvents
+      .filter((event) => getLiveOutingId(event, liveEvents) === parent.id)
+      .sort((first, second) => (first.outingOrder ?? 0) - (second.outingOrder ?? 0));
+    const span = getOutingSpan(stops);
+    const own = getEventRow(source, parent.startTime ? parent : { ...parent, startTime: span.startTime, endTime: span.endTime });
+    return {
+      minutes: own.minutes,
+      lines: [...own.lines, ...stops.flatMap((stop) => getEventRow(source, stop).lines.map((line) => `  ${line}`))],
+    };
+  };
+  const eventRows = liveEvents
+    .filter((event) => getLiveOutingId(event, liveEvents) === null)
+    .map((event) => ({
+      dayIndex: event.dayIndex ?? null,
+      row: event.eventType === 'OUTING' ? getOutingRow(event) : getEventRow(source, event),
+    }));
   const byDay = [...eventRows, ...getLogisticsRows(source)].reduce(
     (days, { dayIndex, row }) => days.set(dayIndex ?? NO_DAY, [...(days.get(dayIndex ?? NO_DAY) ?? []), row]),
     new Map<number | typeof NO_DAY, DayRow[]>(),

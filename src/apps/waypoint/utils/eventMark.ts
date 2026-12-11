@@ -8,6 +8,7 @@ import {
   Music,
   Navigation,
   Pin,
+  Route,
   Popcorn,
   Sandwich,
   ShoppingBag,
@@ -64,6 +65,7 @@ const KIND_ICONS: Record<TimelineEvent['eventType'], LucideIcon> = {
   FREE_TIME: Armchair,
   TRAVEL: Navigation,
   OTHER: Pin,
+  OUTING: Route,
 };
 
 const CHOSEN_EMOJI = new Set<string>(EVENT_MARK_EMOJI.flatMap(({ emojis }) => emojis));

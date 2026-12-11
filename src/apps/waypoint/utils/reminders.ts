@@ -15,8 +15,9 @@ function formatLead(minutes: number) {
     .join(' ');
 }
 
+/** `outingId` is the live parent's id (`getLiveOutingId`): only a stop of a live outing sends no reminder of its own. */
 export type EventReminderSource = EventTimeSource &
-  Partial<Pick<TimelineEvent, 'arriveByTime'>> &
+  Partial<Pick<TimelineEvent, 'arriveByTime' | 'outingId'>> &
   Pick<
     TimelineEvent,
     'id' | 'title' | 'reminderMinutesBefore' | 'reminderEnabled' | 'assignedMemberIds'
@@ -44,7 +45,7 @@ export async function scheduleEventReminder({
   uid: string;
   event: EventReminderSource;
 }): Promise<string | null> {
-  if (!event.reminderEnabled) {
+  if (!event.reminderEnabled || (event.outingId ?? null) !== null) {
     return null;
   }
 
