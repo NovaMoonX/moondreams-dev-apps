@@ -21,7 +21,11 @@ export function startPersonalExpensesListener(
     (snapshot) => {
       const expenses = snapshot.docs.map(
         (expenseSnapshot) =>
-          ({ ...expenseSnapshot.data(), id: expenseSnapshot.id }) as PersonalExpense,
+          ({
+            ...expenseSnapshot.data(),
+            id: expenseSnapshot.id,
+            reopenedAt: expenseSnapshot.data().reopenedAt ?? null,
+          }) as PersonalExpense,
       );
       onChange(expenses);
     },
