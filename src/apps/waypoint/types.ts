@@ -1,4 +1,7 @@
-import type { CompareCandidate } from '@/lib/compare/types';
+import type {
+  CompareCandidate,
+  CompareCriterion,
+} from '@/lib/compare/types';
 import type { LinkPreview } from '@/lib/linkMetadata/types';
 import type { PlaceRef } from '@/lib/places/types';
 
@@ -54,6 +57,8 @@ export interface TripCity {
   longitude: number;
 }
 
+export type StayCriterion = CompareCriterion;
+
 export interface TripSpace {
   id: string;
   title: string;
@@ -80,6 +85,8 @@ export interface TripSpace {
   watchedMeals: MealType[] | null;
   /** Labels typed on shared to-dos, offered as pills to everyone. Older documents lack it. */
   checklistLabels: string[];
+  /** What the group compares stay ideas on, at most 12. Older documents lack it. */
+  stayCriteria: StayCriterion[];
   /** The dates are a guess for now ('Mar 11 to 14 · dates not final'); `null` and older documents read as false. */
   areDatesTentative: boolean | null;
   /**

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 
 import {
   Button,
@@ -9,14 +9,17 @@ import {
 import { ChevronDown, ListChecks } from 'lucide-react';
 
 import SearchInput from '@/components/SearchInput';
+import SectionDivider from '@/components/SectionDivider';
 import SectionHeader from '@/components/SectionHeader';
 import SelectionBar from '@/components/SelectionBar';
 import { useLocalStorageState } from '@/hooks/useLocalStorageState';
 import { useSelection } from '@/hooks/useSelection';
+import { rankCandidates, type RankItem } from '@/lib/compare/rank';
 import { useAppSelector } from '@/store';
 import { formatClockTime } from '@/utils/formatUtils';
 import IdeaCard from '@apps/waypoint/components/IdeaCard';
 import IdeaDropField from '@apps/waypoint/components/IdeaDropField';
+import StayCriteriaRow from '@apps/waypoint/components/StayCriteriaRow';
 import IdeasToPlanSheet from '@apps/waypoint/components/IdeasToPlanSheet';
 import { IDEA_GROUP_LABELS, IDEA_TYPES } from '@apps/waypoint/constants';
 import {
@@ -27,7 +30,12 @@ import {
 } from '@apps/waypoint/store/selectors';
 import type { IdeaType, TripIdea, TripSpace } from '@apps/waypoint/types';
 import { canCreateItem } from '@apps/waypoint/utils/roleGuards';
-import { sortStayIdeas } from '@apps/waypoint/utils/stayCandidate';
+import { useStayTimes } from '@apps/waypoint/queries/stayTimeQueries';
+import {
+  getStayPrice,
+  sortStayIdeas,
+} from '@apps/waypoint/utils/stayCandidate';
+import { readStayFact } from '@apps/waypoint/utils/stayCriteria';
 import { getEventTime } from '@apps/waypoint/utils/tripTime';
 
 const SEARCH_FROM = 8;
@@ -77,8 +85,47 @@ function IdeasByGroup({
 
   const ideaType = pickedType ?? lastType ?? 'RESTAURANT';
   const isStays = ideaType === 'STAY';
+  const criteria = trip.stayCriteria;
+  const stayIdeas = useMemo(
+    () => sortStayIdeas(trip, filterIdeasByType(ideas, 'STAY')),
+    [trip, ideas],
+  );
+  const times = useStayTimes(trip.id, stayIdeas, criteria, isStays);
+  const ranked = useMemo(() => {
+    const stayById = new Map(stayIdeas.map((idea) => [idea.id, idea]));
+    return rankCandidates(
+      stayIdeas.flatMap((idea): RankItem[] =>
+        idea.stay === null
+          ? []
+          : [
+              {
+                id: idea.id,
+                candidate: idea.stay.candidate,
+                votes: idea.voterUids.length,
+              },
+            ],
+      ),
+      criteria,
+      {
+        readFact: (item, key) => {
+          const stay = stayById.get(item.id)?.stay;
+          return stay == null ? null : readStayFact(trip, stay, key);
+        },
+        timeTo: times.minutes,
+      },
+      (item) => {
+        const stay = stayById.get(item.id)?.stay;
+        return stay == null
+          ? null
+          : (getStayPrice(trip, stay)?.perUnitEachMinor ?? null);
+      },
+    ).flatMap((entry) => {
+      const idea = stayById.get(entry.item.id);
+      return idea === undefined ? [] : [{ idea, ...entry }];
+    });
+  }, [stayIdeas, criteria, times.minutes, trip]);
   const groupIdeas = isStays
-    ? sortStayIdeas(trip, filterIdeasByType(ideas, ideaType))
+    ? ranked.map((entry) => entry.idea)
     : filterIdeasByType(ideas, ideaType);
   const needle = query.trim().toLowerCase();
   const matching = groupIdeas.filter(
@@ -90,6 +137,12 @@ function IdeasByGroup({
   const onPlan = isStays
     ? []
     : matching.filter((idea) => isIdeaOnItinerary(idea, liveIds));
+  const matchingMisses = isStays
+    ? matching.filter(
+        (idea) =>
+          ranked.find((entry) => entry.idea.id === idea.id)?.group === 'MISSES',
+      )
+    : [];
   const canPlan = canCreateItem(trip, currentUserId) && !isStays;
   const canSelect =
     canPlan && groupIdeas.some((idea) => !isIdeaOnItinerary(idea, liveIds));
@@ -212,6 +265,14 @@ function IdeasByGroup({
           })}
         </TabsList>
       </Tabs>
+      {isStays && (
+        <StayCriteriaRow
+          trip={trip}
+          currentUserId={currentUserId}
+          skipped={times.skipped}
+          skipDetail={times.error}
+        />
+      )}
       {groupIdeas.length >= SEARCH_FROM && (
         <SearchInput
           value={query}
@@ -225,15 +286,32 @@ function IdeasByGroup({
       )}
       {undecided.length > 0 && (
         <div className='space-y-3'>
-          {undecided.map((idea) => (
-            <IdeaCard
-              key={idea.id}
-              trip={trip}
-              idea={idea}
-              currentUserId={currentUserId}
-              selection={getSelection(idea)}
-            />
-          ))}
+          {undecided.map((idea) => {
+            const entry = isStays
+              ? ranked.find((candidate) => candidate.idea.id === idea.id)
+              : undefined;
+            const firstMiss = matchingMisses[0]?.id === idea.id;
+            return (
+              <div key={idea.id} className='space-y-3'>
+                {firstMiss && (
+                  <SectionDivider
+                    label={`Misses a must · ${matchingMisses.length}`}
+                  />
+                )}
+                <IdeaCard
+                  trip={trip}
+                  idea={idea}
+                  currentUserId={currentUserId}
+                  selection={getSelection(idea)}
+                  stayRank={
+                    entry === undefined
+                      ? undefined
+                      : { standing: entry.standing, criteria }
+                  }
+                />
+              </div>
+            );
+          })}
         </div>
       )}
       {onPlan.length > 0 && (

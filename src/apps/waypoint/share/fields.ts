@@ -80,6 +80,7 @@ const TRIP_SPACE_FIELDS = {
   noExpenseKeys: 'notUseful',
   watchedMeals: 'notUseful',
   checklistLabels: 'notUseful',
+  stayCriteria: 'never',
   areDatesTentative: 'notUseful',
   dateShiftStatus: 'notUseful',
   createdBy: 'notUseful',

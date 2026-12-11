@@ -89,6 +89,7 @@ export async function seedWaypointScaleTrip({ context, tripStart, alexUid, taylo
     city: null,
     noExpenseKeys: [],
     checklistLabels: CHECKLIST_LABELS,
+    stayCriteria: [],
     watchedMeals: null,
     areDatesTentative: false,
     dateShiftStatus: null,
