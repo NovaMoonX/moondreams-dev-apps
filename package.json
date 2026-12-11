@@ -82,6 +82,7 @@
     "check:waypoint-shift": "TSX_TSCONFIG_PATH=./tsconfig.app.json tsx scripts/checks/waypointShift.ts",
     "check:waypoint-planat": "TSX_TSCONFIG_PATH=./tsconfig.app.json tsx scripts/checks/waypointPlanAt.ts",
     "check:waypoint-rental-car": "TSX_TSCONFIG_PATH=./tsconfig.app.json tsx scripts/checks/waypointRentalCar.ts",
+    "check:place-details": "tsx scripts/checks/googlePlaceDetails.ts",
     "check:waypoint-todos": "TSX_TSCONFIG_PATH=./tsconfig.app.json tsx scripts/checks/waypointTodos.ts",
     "check:waypoint-outings": "TSX_TSCONFIG_PATH=./tsconfig.app.json tsx scripts/checks/waypointOutings.ts",
     "check:waypoint-print": "TSX_TSCONFIG_PATH=./tsconfig.app.json tsx scripts/checks/waypointPrint.ts",
