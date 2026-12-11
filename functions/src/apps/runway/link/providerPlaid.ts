@@ -35,6 +35,7 @@ const LINK_DAYS_REQUESTED = 30;
 const SYNC_PAGE_SIZE = 500;
 const MAX_PAGES_PER_CALL = 10;
 const MAX_LOGO_PAGES = 20;
+const MAX_LIST_PAGES = 20;
 
 const webhookUrl = () =>
   `https://us-central1-${process.env.GCLOUD_PROJECT ?? 'moondreams-dev-apps'}.cloudfunctions.net/runwayPlaidWebhook`;
@@ -552,6 +553,33 @@ export const plaidProvider: BankDataProvider = {
         next < SYNC_PAGE_SIZE * MAX_LOGO_PAGES
         ? read(next, merged)
         : merged;
+    };
+    return read(0, []);
+  },
+
+  async listTransactions(grant, startDate, endDate) {
+    const read = async (
+      offset: number,
+      carried: NormalizedTransaction[],
+    ): Promise<NormalizedTransaction[]> => {
+      const page = await call<{
+        transactions: PlaidTransaction[];
+        total_transactions: number;
+      }>('/transactions/get', {
+        access_token: grant.credential,
+        start_date: startDate,
+        end_date: endDate,
+        options: { count: SYNC_PAGE_SIZE, offset },
+      });
+      const next = offset + page.transactions.length;
+      const merged = [...carried, ...toTransactions(page.transactions)];
+      if (page.transactions.length === 0 || next >= page.total_transactions) {
+        return merged;
+      }
+      if (next >= SYNC_PAGE_SIZE * MAX_LIST_PAGES) {
+        throw new ProviderError('unavailable', 'The bank list was too long.');
+      }
+      return read(next, merged);
     };
     return read(0, []);
   },

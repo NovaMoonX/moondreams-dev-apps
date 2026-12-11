@@ -156,6 +156,12 @@ export interface BankDataProvider {
     startDate: string,
     endDate: string,
   ): Promise<TransactionDetails[]>;
+  /** Every transaction the bank lists between two `YYYY-MM-DD` days, as a sync would normalize them; used only to check for charges a sync never delivered. */
+  listTransactions(
+    grant: ProviderGrant,
+    startDate: string,
+    endDate: string,
+  ): Promise<NormalizedTransaction[]>;
   /** One page of changes since `cursor` (null for the first sync). */
   syncTransactions(
     grant: ProviderGrant,

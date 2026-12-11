@@ -19,6 +19,8 @@ import type {
   TransactionSync,
 } from '../../functions/src/apps/runway/link/provider.ts';
 import { standInProvider } from '../../functions/src/apps/runway/link/providerStandIn.ts';
+import { pickMissedCharges } from '../../functions/src/apps/runway/link/missedCharges.ts';
+import type { TwinPurchase } from '../../functions/src/apps/runway/engine/emailTwins.ts';
 import {
   applyTransactions,
   dedupeSubkey,
@@ -919,5 +921,104 @@ assert.deepEqual(
   { seenAt: 40, stoppedAt: null },
   'sharing again clears the stop',
 );
+
+// A missed-charge check brings in only what a waiting emailed purchase is waiting for.
+{
+  const linkAt = Date.UTC(2026, 10, 20, 15);
+  const day = (month: number, date: number) => Date.UTC(2026, month, date);
+  const bankTx = (
+    id: string,
+    over: Partial<NormalizedTransaction> = {},
+  ): NormalizedTransaction => ({
+    providerTransactionId: id,
+    pendingTransactionId: null,
+    providerAccountId: 'card',
+    date: day(10, 25),
+    amountCents: 4_321,
+    merchant: 'Food Lion',
+    merchantLogo: null,
+    bankName: null,
+    category: null,
+    isKnownBusiness: false,
+    isPending: false,
+    raw: null,
+    ...over,
+  });
+  const email: TwinPurchase = {
+    id: 'email-1',
+    date: day(10, 25),
+    source: 'email',
+    amountCents: 4_321,
+    accountId: null,
+    paidByCardId: 'card-1',
+    emailWaiting: true,
+    notSameAs: null,
+    pairedWithId: null,
+    merchant: 'Food Lion',
+    label: null,
+    storeEmail: null,
+    emailWaitUntil: null,
+    status: null,
+    costRef: null,
+    billRef: null,
+    needsHome: false,
+    assignedBy: null,
+  };
+  const missedTargets = new Map([
+    ['card', { accountId: null, cardId: 'card-1' }],
+  ]);
+  const pick = (
+    transactions: NormalizedTransaction[],
+    storedIds: string[] = [],
+    waitingEmails: TwinPurchase[] = [email],
+  ) =>
+    pickMissedCharges({
+      transactions,
+      targets: missedTargets,
+      keyOf,
+      storedIds: new Set(storedIds),
+      linkCreatedAt: linkAt,
+      waitingEmails,
+    }).map((tx) => tx.providerTransactionId);
+  assert.deepEqual(pick([bankTx('m1')]), ['m1'], 'a charge an email waits for');
+  assert.deepEqual(
+    pick([bankTx('m1', { amountCents: 999 })]),
+    [],
+    'a charge no email waits for stays out',
+  );
+  assert.deepEqual(
+    pick([bankTx('m1')], [], []),
+    [],
+    'no waiting email, none in',
+  );
+  assert.deepEqual(
+    pick([bankTx('m1', { date: day(10, 19) })]),
+    [],
+    'a charge dated before the link stays out',
+  );
+  assert.deepEqual(
+    pick([bankTx('m1')], [purchaseIdFor(keyOf('m1'))]),
+    [],
+    'a charge already stored stays out',
+  );
+  assert.deepEqual(
+    pick(
+      [bankTx('m2', { pendingTransactionId: 'm1' })],
+      [purchaseIdFor(keyOf('m1'))],
+    ),
+    [],
+    'a charge whose pending twin is stored stays out',
+  );
+  assert.deepEqual(
+    pick([bankTx('m1', { providerAccountId: 'other' })]),
+    [],
+    'an account the link does not share stays out',
+  );
+  assert.deepEqual(
+    pick([bankTx('m1'), bankTx('m3'), bankTx('m4', { amountCents: 5 })]),
+    ['m1', 'm3'],
+    'every charge an email may be is kept for the passes to settle',
+  );
+}
 
 console.log('runwaySync: all checks passed');
