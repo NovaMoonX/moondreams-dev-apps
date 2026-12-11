@@ -20,6 +20,7 @@ import {
   SEALED_SCHEMA_VERSION,
   type LinkSealed,
 } from './link/linkShared.js';
+import { deleteLinkDebugDocs } from './link/bankDebug.js';
 import { syncRunwayLink } from './link/syncRunwayLink.js';
 import { isTwinLink, planCombine } from './link/twinLinks.js';
 import {
@@ -238,6 +239,7 @@ export const combineRunwayLinks = onCall(
         return {
           keptLinkId: keep.id,
           moved: plan.moves.length,
+          droppedLinkId: drop.id,
           grantDoc,
         };
       });
@@ -255,6 +257,7 @@ export const combineRunwayLinks = onCall(
       throw new HttpsError('aborted', BUSY);
     }
 
+    await deleteLinkDebugDocs(firestore, uid, outcome.droppedLinkId);
     if (outcome.grantDoc !== null) {
       await provider
         .revoke(openGrant(keyring, uid, outcome.grantDoc))
