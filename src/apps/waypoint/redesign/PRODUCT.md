@@ -1519,7 +1519,7 @@ Each item names what it serves (a, b, c). Gates as in "Who sees the redesign". S
 - [x] Other options replace "Suggest a change" (b, c)
 - [x] Your own thing on a live trip and "I'm in" (b, c)
 - [x] Timeline View options down to three; search from 25 events; desktop card controls into the details (a)
-- [ ] The printed plan: whole trip or just mine, codes switch, page 1 at a glance, a page per day, bookings (b)
+- [x] The printed plan: whole trip or just mine, codes switch, page 1 at a glance, a page per day, bookings (b)
 
 **Step 3b: Ideas, stays to compare, trip tags, from ideas to a plan (Easier planning)**
 - [ ] One drop field for ideas that grows: names, links, pasted lists, a link with lines as one idea with a note; a preview; one push per batch (a)
