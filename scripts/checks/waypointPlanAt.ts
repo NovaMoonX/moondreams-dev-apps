@@ -33,7 +33,21 @@ const entry = (
   before: PlanEntry['before'],
   after: PlanEntry['after'],
   id = `${itemId}-${at}-${change}`,
-): PlanEntry => ({ id, itemKind: 'EVENT', itemId, at, change, before, after });
+  batch: { batchId: string; batchKind: string } | null = null,
+): PlanEntry => ({
+  id,
+  itemKind: 'EVENT',
+  itemId,
+  at,
+  change,
+  before,
+  after,
+  batchId: batch?.batchId ?? null,
+  batchKind: batch?.batchKind ?? null,
+});
+
+const shift = { batchId: 'shift-1', batchKind: 'SHIFT_DATES' };
+const shift2 = { batchId: 'shift-2', batchKind: 'SHIFT_DATES' };
 
 const now = (itemId: string, startTime: string, title = 'Dinner') =>
   item(itemId, { title, startTime, isArchived: false });
@@ -230,6 +244,50 @@ const cases: Case[] = [
     ],
     at: 100,
     expect: [item('a', { startTime: '08:00' })],
+  },
+  {
+    name: 'a plan from before the dates moved keeps its calendar days',
+    current: [item('a', { dayIndex: 1 }), item('b', { dayIndex: 3 })],
+    entries: [
+      entry('a', 200, 'CHANGED', { dayIndex: 4 }, { dayIndex: 2 }),
+      entry('a', 300, 'CHANGED', { dayIndex: 2 }, { dayIndex: 1 }, 'a-shift', shift),
+      entry('b', 300, 'CHANGED', { dayIndex: 4 }, { dayIndex: 3 }, 'b-shift', shift),
+    ],
+    at: 100,
+    expect: [item('a', { dayIndex: 3 }), item('b', { dayIndex: 3 })],
+  },
+  {
+    name: 'a plan from after the dates moved is read as it is',
+    current: [item('a', { dayIndex: 1 })],
+    entries: [
+      entry('a', 300, 'CHANGED', { dayIndex: 2 }, { dayIndex: 1 }, 'a-shift', shift),
+      entry('a', 400, 'CHANGED', { dayIndex: 5 }, { dayIndex: 1 }),
+    ],
+    at: 350,
+    expect: [item('a', { dayIndex: 5 })],
+  },
+  {
+    name: 'two date moves add up',
+    current: [item('a', { dayIndex: 0 }), item('b', { dayIndex: 2 })],
+    entries: [
+      entry('a', 300, 'CHANGED', { dayIndex: 2 }, { dayIndex: 1 }, 'a-s1', shift),
+      entry('a', 400, 'CHANGED', { dayIndex: 1 }, { dayIndex: 0 }, 'a-s2', shift2),
+      entry('b', 300, 'CHANGED', { dayIndex: 4 }, { dayIndex: 3 }, 'b-s1', shift),
+      entry('b', 350, 'CHANGED', { dayIndex: 1 }, { dayIndex: 3 }),
+      entry('b', 400, 'CHANGED', { dayIndex: 3 }, { dayIndex: 2 }, 'b-s2', shift2),
+    ],
+    at: 100,
+    expect: [item('a', { dayIndex: 0 }), item('b', { dayIndex: 2 })],
+  },
+  {
+    name: 'a deleted item comes back in today’s numbering',
+    current: [item('a', { dayIndex: 1 })],
+    entries: [
+      entry('b', 200, 'DELETED', { dayIndex: 5, endDayIndex: 6 }, null),
+      entry('a', 300, 'CHANGED', { dayIndex: 2 }, { dayIndex: 1 }, 'a-shift', shift),
+    ],
+    at: 100,
+    expect: [item('a', { dayIndex: 1 }), item('b', { dayIndex: 4, endDayIndex: 5 })],
   },
 ];
 

@@ -1,8 +1,13 @@
 import { useEffect, useState } from 'react';
 import { useStore } from 'react-redux';
 
+import { Button } from '@moondreamsdev/dreamer-ui/components';
+import { useToast } from '@moondreamsdev/dreamer-ui/hooks';
+
 import DebugDetails from '@/components/DebugDetails';
 import DetailSheet from '@/components/DetailSheet';
+import InlineNotice from '@/components/InlineNotice';
+import { UNDO_WINDOW_MS } from '@/lib/undo';
 import type { RootState } from '@/store';
 import { getErrorMessage } from '@/utils';
 import {
@@ -19,6 +24,13 @@ import {
   PART_OF_DAY_SORT_TIME,
   TIME_BLOCK_LABELS,
 } from '@apps/waypoint/constants';
+import {
+  describeRestoreEffect,
+  describeRestoreLinked,
+  describeRestoreKept,
+  restoreTripVersion,
+  type RestoreResult,
+} from '@apps/waypoint/store/actions/restoreActions';
 import { getTripHistorySince } from '@apps/waypoint/store/listeners/historyListeners';
 import type { TimeBlock, TrackedValue, TripSpace } from '@apps/waypoint/types';
 import { formatEventTitle } from '@apps/waypoint/utils/eventTitle';
@@ -32,8 +44,18 @@ import {
 interface PlanAtSheetProps {
   trip: TripSpace;
   marker: HistoryMarker;
+  canRestore: boolean;
   onClose: () => void;
 }
+
+type Restore =
+  | { step: 'idle' }
+  | { step: 'checking' }
+  | { step: 'confirm'; result: RestoreResult }
+  | { step: 'restoring'; result: RestoreResult }
+  | { step: 'failed'; message: string; raw: string };
+
+const LEFT_ALONE = 'Travel info, the checklist and money stay as they are.';
 
 type Load =
   | { status: 'loading' }
@@ -162,9 +184,11 @@ const toDays = (items: PlanItem[], trip: TripSpace) => {
     .sort((a, b) => a.sortDay - b.sortDay);
 };
 
-function PlanAtSheet({ trip, marker, onClose }: PlanAtSheetProps) {
+function PlanAtSheet({ trip, marker, canRestore, onClose }: PlanAtSheetProps) {
   const store = useStore<RootState>();
+  const { addToast } = useToast();
   const [load, setLoad] = useState<Load>({ status: 'loading' });
+  const [restore, setRestore] = useState<Restore>({ step: 'idle' });
 
   useEffect(() => {
     let isCurrent = true;
@@ -209,8 +233,136 @@ function PlanAtSheet({ trip, marker, onClose }: PlanAtSheetProps) {
 
   const days = load.status === 'ready' ? toDays(load.items, trip) : [];
 
+  const handleCheck = async () => {
+    setRestore({ step: 'checking' });
+    const outcome = await restoreTripVersion({
+      tripId: trip.id,
+      at: marker.at,
+      dryRun: true,
+      name: null,
+      latestAt: null,
+    });
+    setRestore(
+      outcome.kind === 'done'
+        ? { step: 'confirm', result: outcome.result }
+        : { step: 'failed', message: outcome.message, raw: outcome.raw },
+    );
+  };
+
+  const handleRestore = async (checked: RestoreResult) => {
+    setRestore({ step: 'restoring', result: checked });
+    const outcome = await restoreTripVersion({
+      tripId: trip.id,
+      at: marker.at,
+      dryRun: false,
+      name: marker.markerKind === 'BEFORE_RESTORE' ? null : marker.name,
+      latestAt: null,
+    });
+    if (outcome.kind === 'failed') {
+      setRestore({ step: 'failed', message: outcome.message, raw: outcome.raw });
+      return;
+    }
+    onClose();
+    const { versionAt, batchAt, remindersSynced } = outcome.result;
+    const description = remindersSynced
+      ? undefined
+      : "Reminders didn't update yet. They catch up the next time this trip changes.";
+    if (versionAt === null || batchAt === null) {
+      addToast({ title: `Restored ${marker.name}`, description, type: 'success' });
+      return;
+    }
+    const handleUndoRestore = async () => {
+      const undone = await restoreTripVersion({
+        tripId: trip.id,
+        at: versionAt,
+        dryRun: false,
+        name: null,
+        latestAt: batchAt,
+      });
+      if (undone.kind === 'failed') {
+        addToast({ title: "Couldn't undo the restore", description: undone.message, type: 'error' });
+      }
+    };
+    addToast({
+      title: `Restored ${marker.name}`,
+      description,
+      type: 'success',
+      duration: UNDO_WINDOW_MS,
+      action: { label: 'Undo', onClick: () => void handleUndoRestore() },
+    });
+  };
+
+  const checked =
+    restore.step === 'confirm' || restore.step === 'restoring' ? restore.result : null;
+  const effect = checked === null ? null : describeRestoreEffect(checked.counts);
+  const linked = checked === null ? null : describeRestoreLinked(checked.counts);
+
+  const footer = canRestore ? (
+    <div className='space-y-2'>
+      {checked !== null && (
+        <div className='space-y-1.5 text-sm [overflow-wrap:anywhere]'>
+          {effect === null ? (
+            <InlineNotice tone='info'>The plan already matches this version.</InlineNotice>
+          ) : (
+            <p>
+              {effect}{' '}
+              <span className='text-muted-foreground'>
+                {[...describeRestoreKept(checked.counts), 'Today’s plan is saved first.'].join(' ')}
+              </span>
+            </p>
+          )}
+          {linked !== null && <InlineNotice tone='warning'>{linked}</InlineNotice>}
+        </div>
+      )}
+      {restore.step === 'failed' && (
+        <div className='space-y-1'>
+          <p className='text-destructive text-sm'>{restore.message}</p>
+          <DebugDetails message={restore.raw} />
+        </div>
+      )}
+      {checked === null ? (
+        <>
+          <Button
+            type='button'
+            size='lg'
+            className='w-full'
+            disabled={restore.step === 'checking'}
+            onClick={() => void handleCheck()}
+          >
+            {restore.step === 'checking' ? 'Checking what changes…' : 'Restore this version'}
+          </Button>
+          <p className='text-muted-foreground text-sm'>{LEFT_ALONE}</p>
+        </>
+      ) : (
+        <div className='flex gap-2'>
+          <Button
+            type='button'
+            size='lg'
+            variant='outline'
+            className='flex-1'
+            disabled={restore.step === 'restoring'}
+            onClick={() => setRestore({ step: 'idle' })}
+          >
+            {effect === null ? 'Got it' : 'Cancel'}
+          </Button>
+          {effect !== null && (
+            <Button
+              type='button'
+              size='lg'
+              className='flex-1'
+              disabled={restore.step === 'restoring'}
+              onClick={() => void handleRestore(checked)}
+            >
+              {restore.step === 'restoring' ? 'Restoring…' : 'Restore'}
+            </Button>
+          )}
+        </div>
+      )}
+    </div>
+  ) : undefined;
+
   return (
-    <DetailSheet isOpen onClose={onClose} title={marker.name}>
+    <DetailSheet isOpen onClose={onClose} title={marker.name} footer={footer}>
       <div className='space-y-4 pb-2'>
         <p className='text-muted-foreground text-sm'>
           How the plan looked on {formatDateTime(marker.at)}.

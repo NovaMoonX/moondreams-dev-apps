@@ -9,17 +9,19 @@ import InlineNotice from '@/components/InlineNotice';
 import { UNDO_WINDOW_MS } from '@/lib/undo';
 import { useAppDispatch, useAppSelector } from '@/store';
 import { formatDateTime, formatTime } from '@/utils/formatUtils';
+import { restoreTripVersion } from '@apps/waypoint/store/actions/restoreActions';
 import { applyUndo, getRemovalWay } from '@apps/waypoint/store/actions/undoActions';
-import type { TrackedValue, TripHistoryEntry, TripSpace } from '@apps/waypoint/types';
+import type { TrackedValue, TripHistoryEntry, TripSpace, TripVersion } from '@apps/waypoint/types';
 import {
   describeChange,
   describeFieldChanges,
   describeRow,
   describeUndoItem,
+  type HistoryMarker,
   type HistoryRow,
 } from '@apps/waypoint/utils/historyRows';
 import { pickTracked } from '@apps/waypoint/utils/planAt';
-import { canChangeEvent, canEditExistingItem } from '@apps/waypoint/utils/roleGuards';
+import { canChangeEvent, canEditExistingItem, isTripAdmin } from '@apps/waypoint/utils/roleGuards';
 import {
   canPutBack,
   canUndo,
@@ -33,8 +35,10 @@ interface HistoryRowSheetProps {
   row: HistoryRow;
   trip: TripSpace;
   entries: TripHistoryEntry[];
+  versions: TripVersion[];
   currentUserId: string;
   nameOf: (uid: string) => string;
+  onOpenVersion: (marker: HistoryMarker) => void;
   onClose: () => void;
 }
 
@@ -64,6 +68,7 @@ const asRow = (entry: TripHistoryEntry): HistoryRow => ({
   entries: [entry],
   undone: null,
   putBack: null,
+  restoredName: null,
 });
 
 const plural = (count: number, one: string, many: string) => (count === 1 ? one : many);
@@ -191,7 +196,38 @@ const toPutBackPlan = (plan: UndoPlan, relatedId: string): UndoPlan => ({
   }),
 });
 
-function HistoryRowSheet({ row, trip, entries, currentUserId, nameOf, onClose }: HistoryRowSheetProps) {
+/** A restore is undone by restoring the version it saved just before, while nothing has changed since. */
+interface RestoreUndo {
+  line: string | null;
+  at: number | null;
+  saved: TripVersion | null;
+}
+
+const getRestoreUndo = (
+  row: HistoryRow,
+  entries: TripHistoryEntry[],
+  versions: TripVersion[],
+  isAdmin: boolean,
+): RestoreUndo => {
+  const saved = versions.find((version) => version.id === row.entries[0]?.relatedId) ?? null;
+  if (!isAdmin) return { line: 'Ask a trip Admin to undo this restore.', at: null, saved: null };
+  if (entries.some((entry) => entry.at > row.at)) {
+    return { line: 'The plan changed since, so this can’t be undone here.', at: null, saved };
+  }
+  if (saved === null) return { line: 'Open “Before restoring” in History and restore it to undo this.', at: null, saved };
+  return { line: null, at: saved.at, saved };
+};
+
+function HistoryRowSheet({
+  row,
+  trip,
+  entries,
+  versions,
+  currentUserId,
+  nameOf,
+  onOpenVersion,
+  onClose,
+}: HistoryRowSheetProps) {
   const dispatch = useAppDispatch();
   const { addToast } = useToast();
   const events = useAppSelector((state) => state.waypoint.events.items);
@@ -221,6 +257,8 @@ function HistoryRowSheet({ row, trip, entries, currentUserId, nameOf, onClose }:
   );
 
   const view = getUndoView(row, entries, current, trip, nameOf);
+  const restoreUndo =
+    row.batchKind === 'RESTORE' ? getRestoreUndo(row, entries, versions, isTripAdmin(trip, currentUserId)) : null;
   const { plan } = view;
   const isPutBack = view.batchKind === 'REDO';
   const canWrite =
@@ -271,6 +309,64 @@ function HistoryRowSheet({ row, trip, entries, currentUserId, nameOf, onClose }:
     });
   };
 
+  const handleUndoRestore = async (at: number) => {
+    setIsWorking(true);
+    setFailure(null);
+    const outcome = await restoreTripVersion({ tripId: trip.id, at, dryRun: false, name: null, latestAt: row.at });
+    setIsWorking(false);
+    if (outcome.kind === 'failed') {
+      setFailure(outcome.message);
+      return;
+    }
+    onClose();
+    addToast({ title: 'Restore undone', type: 'success' });
+  };
+
+  const restoreFooter =
+    restoreUndo === null ? null : (
+      <div className='space-y-2'>
+        {restoreUndo.line !== null && <InlineNotice tone='info'>{restoreUndo.line}</InlineNotice>}
+        {restoreUndo.at !== null && (
+          <Button
+            type='button'
+            size='lg'
+            variant='secondary'
+            className='w-full'
+            disabled={isWorking}
+            onClick={() => restoreUndo.at !== null && void handleUndoRestore(restoreUndo.at)}
+          >
+            {isWorking ? 'Working…' : 'Undo this restore'}
+          </Button>
+        )}
+        {restoreUndo.at === null && restoreUndo.saved !== null && (
+          <Button
+            type='button'
+            size='lg'
+            variant='secondary'
+            className='w-full'
+            onClick={() => {
+              if (restoreUndo.saved === null) return;
+              onOpenVersion({
+                kind: 'marker',
+                id: `version-${restoreUndo.saved.id}`,
+                at: restoreUndo.saved.at,
+                name: restoreUndo.saved.name,
+                markerKind: restoreUndo.saved.kind,
+              });
+            }}
+          >
+            Open the plan from before
+          </Button>
+        )}
+        {failure !== null && (
+          <div className='space-y-1'>
+            <p className='text-destructive text-sm'>{failure}</p>
+            <DebugDetails message={failure} />
+          </div>
+        )}
+      </div>
+    );
+
   const footerLine =
     plan !== null && !canWrite
       ? `${view.line === null ? '' : `${view.line} `}Ask a trip Admin to ${isPutBack ? 'put it back' : 'undo it'}.`
@@ -284,7 +380,8 @@ function HistoryRowSheet({ row, trip, entries, currentUserId, nameOf, onClose }:
       onClose={onClose}
       title={describeRow(row, nameOf, trip)}
       footer={
-        footerLine !== null || hasAction ? (
+        restoreFooter ??
+        (footerLine !== null || hasAction ? (
           <div className='space-y-2'>
             {footerLine !== null &&
               (isNotice ? (
@@ -323,7 +420,7 @@ function HistoryRowSheet({ row, trip, entries, currentUserId, nameOf, onClose }:
               </div>
             )}
           </div>
-        ) : undefined
+        ) : undefined)
       }
     >
       <div className='space-y-4 pb-2'>
