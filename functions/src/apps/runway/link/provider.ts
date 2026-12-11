@@ -39,6 +39,8 @@ export interface NormalizedTransaction {
   /** Plaid recognised the charge as a known business under a clean name (`isKnownBusiness`); only these teach the shared merchant list. */
   isKnownBusiness: boolean;
   isPending: boolean;
+  /** The provider's transaction object as it sent it (capped by `capRaw`); null when there is none. Debug evidence only, sealed before it is stored. */
+  raw: Record<string, unknown> | null;
 }
 
 /** A card's latest statement as the bank reports it; every figure is null when the bank does not say. */
