@@ -1679,135 +1679,188 @@ export const isQuietBySorting = (
   purchase.amountCents > 0 &&
   (sorting.isPaused || purchase.createdAt < sorting.from);
 
-/** The money in Needs a home has a question for: a pairing or pay link it lost, a move or a pay day it may be, or a refund of a purchase that went to an envelope or goal (`findRefundOriginal`). At Link the rest, a card refund of a Free to Spend purchase included, is already in Free to Spend through the balance, so it never waits; it is found under Spend's Money in and its Refunds. Money in still pending, and a posted side held by a pending money out, never asks: it is on its way. */
-export const selectMoneyInAsks = createSelector(
+/** Bank and email charges the server's sort has not had its pass over yet (made after its last run), kept out of Needs a home so nothing asks for what a rule is about to do; one waits at most `SORT_WAIT_MS` (the cutoff moves past it), then shows whatever the server did. */
+export const selectAwaitingSortIds = createSelector(
   [
     selectWaitingList,
-    selectLostDeposits,
-    selectLostPairs,
-    selectDepositDays,
-    selectPurchases,
-    selectPendingHolds,
+    (state: RootState) => state.runway.serverRanAt,
+    (state: RootState) => state.runway.sortWaitCutoff,
   ],
-  (waitingList, lostDeposits, lostPairs, days, purchases, holds) => {
-    const lost = [
-      ...lostDeposits.map((entry) => ({
-        ...entry,
-        needsHome: true,
-        incomeDayId: null,
-      })),
-      ...lostPairs.map((entry) => ({
-        ...entry,
-        needsHome: true,
-        pairedWithId: null,
-        pairKind: null,
-      })),
-    ];
-    const waiting = [
-      ...waitingList,
-      ...lost.filter(
-        (entry, index) =>
-          !waitingList.some((other) => other.id === entry.id) &&
-          lost.findIndex((other) => other.id === entry.id) === index,
-      ),
-    ];
-    const { offers } = findAccountPairs(waiting, true);
-    const byId = new Map(waiting.map((purchase) => [purchase.id, purchase]));
-    // A move the bank flagged waits under Account moves and offers this side there.
-    const mayPair = (id: string) =>
-      (offers.get(id) ?? []).some(({ otherId }) => {
-        const other = byId.get(otherId);
-        return other !== undefined && !isBankMove(other);
-      });
-    const deposits = findDepositDays(waiting, days, purchases);
-    const result = new Set(
+  (waiting, serverRanAt, cutoff) =>
+    new Set(
       waiting
         .filter(
           (purchase) =>
-            purchase.amountCents < 0 &&
-            (lost.some((entry) => entry.id === purchase.id) ||
-              (purchase.status !== 'pending' &&
-                !holds.has(purchase.id) &&
-                (mayPair(purchase.id) ||
-                  findRefundOriginal(purchase, purchases) !== null ||
-                  deposits.offers.has(purchase.id) ||
-                  deposits.clear.has(purchase.id)))),
+            (purchase.source === 'link' || purchase.source === 'email') &&
+            (serverRanAt === null || purchase.createdAt > serverRanAt) &&
+            purchase.createdAt > cutoff,
         )
         .map((purchase) => purchase.id),
-    );
-    return result;
-  },
+    ),
 );
 
-/** What waits in Needs a home, newest day first: charges to send to an envelope, money in set apart under its own heading when there is something to ask (`selectMoneyInAsks`), and history the person placed by hand that may be counted twice. A card payment or move the bank flagged waits under Account moves instead. */
-export const selectNeedsHome = createSelector(
-  [
-    selectWaitingList,
-    selectLostDeposits,
-    selectLostPairs,
-    selectHistoryPurchases,
-    selectHistoryDuplicates,
-    selectSorting,
-    selectMoneyInAsks,
-    selectTwinMergingIds,
-    selectIsLinkHistory,
-  ],
-  (
-    waitingList,
-    lostDeposits,
-    lostPairs,
-    historyPurchases,
-    duplicates,
-    sorting,
-    moneyInAsks,
-    merging,
-    isLinkHistory,
-  ) => {
-    const lost = [...lostDeposits, ...lostPairs];
-    const waiting = [
-      ...waitingList.filter(
-        (purchase) => !merging.has(purchase.id) || isLinkHistory(purchase),
-      ),
-      ...lost.filter(
-        (entry, index) =>
-          !waitingList.some((other) => other.id === entry.id) &&
-          lost.findIndex((other) => other.id === entry.id) === index,
-      ),
-    ];
-    const sorted = [...waiting].sort(
-      (a, b) =>
-        b.date - a.date ||
-        b.createdAt - a.createdAt ||
-        (a.id < b.id ? -1 : a.id > b.id ? 1 : 0),
-    );
-    const sortable = sorted.filter((purchase) => !isBankMove(purchase));
-    const alwaysShown = new Set(lost.map((entry) => entry.id));
-    const pairs = sorting === null ? null : findAccountPairs(sorted, true);
-    const isQuiet = (purchase: OpenPurchase) =>
-      isQuietBySorting(purchase, sorting) &&
-      !alwaysShown.has(purchase.id) &&
-      !(pairs?.offers.has(purchase.id) || pairs?.clear.has(purchase.id));
-    const spending = sortable.filter(
-      (purchase) => purchase.amountCents >= 0 && !isQuiet(purchase),
-    );
-    const moneyIn = sortable.filter(
-      (purchase) => purchase.amountCents < 0 && moneyInAsks.has(purchase.id),
-    );
-    const listed = new Set(sorted.map((purchase) => purchase.id));
-    const maybeTwice = historyPurchases
-      .filter(
-        (purchase) =>
-          duplicates.offers.has(purchase.id) && !listed.has(purchase.id),
-      )
-      .sort(
+const selectAskableWaiting = createSelector(
+  [selectWaitingList, selectAwaitingSortIds],
+  (waiting, awaiting) =>
+    awaiting.size === 0
+      ? waiting
+      : waiting.filter((purchase) => !awaiting.has(purchase.id)),
+);
+
+/** The money in Needs a home has a question for: a pairing or pay link it lost, a move or a pay day it may be, or a refund of a purchase that went to an envelope or goal (`findRefundOriginal`). At Link the rest, a card refund of a Free to Spend purchase included, is already in Free to Spend through the balance, so it never waits; it is found under Spend's Money in and its Refunds. Money in still pending, and a posted side held by a pending money out, never asks: it is on its way. */
+const makeMoneyInAsks = (selectList: (state: RootState) => OpenPurchase[]) =>
+  createSelector(
+    [
+      selectList,
+      selectLostDeposits,
+      selectLostPairs,
+      selectDepositDays,
+      selectPurchases,
+      selectPendingHolds,
+    ],
+    (waitingList, lostDeposits, lostPairs, days, purchases, holds) => {
+      const lost = [
+        ...lostDeposits.map((entry) => ({
+          ...entry,
+          needsHome: true,
+          incomeDayId: null,
+        })),
+        ...lostPairs.map((entry) => ({
+          ...entry,
+          needsHome: true,
+          pairedWithId: null,
+          pairKind: null,
+        })),
+      ];
+      const waiting = [
+        ...waitingList,
+        ...lost.filter(
+          (entry, index) =>
+            !waitingList.some((other) => other.id === entry.id) &&
+            lost.findIndex((other) => other.id === entry.id) === index,
+        ),
+      ];
+      const { offers } = findAccountPairs(waiting, true);
+      const byId = new Map(waiting.map((purchase) => [purchase.id, purchase]));
+      // A move the bank flagged waits under Account moves and offers this side there.
+      const mayPair = (id: string) =>
+        (offers.get(id) ?? []).some(({ otherId }) => {
+          const other = byId.get(otherId);
+          return other !== undefined && !isBankMove(other);
+        });
+      const deposits = findDepositDays(waiting, days, purchases);
+      const result = new Set(
+        waiting
+          .filter(
+            (purchase) =>
+              purchase.amountCents < 0 &&
+              (lost.some((entry) => entry.id === purchase.id) ||
+                (purchase.status !== 'pending' &&
+                  !holds.has(purchase.id) &&
+                  (mayPair(purchase.id) ||
+                    findRefundOriginal(purchase, purchases) !== null ||
+                    deposits.offers.has(purchase.id) ||
+                    deposits.clear.has(purchase.id)))),
+          )
+          .map((purchase) => purchase.id),
+      );
+      return result;
+    },
+  );
+
+export const selectMoneyInAsks = makeMoneyInAsks(selectWaitingList);
+const selectListedMoneyInAsks = makeMoneyInAsks(selectAskableWaiting);
+
+const makeNeedsHome = (
+  selectList: (state: RootState) => OpenPurchase[],
+  selectAsks: typeof selectMoneyInAsks,
+) =>
+  createSelector(
+    [
+      selectList,
+      selectLostDeposits,
+      selectLostPairs,
+      selectHistoryPurchases,
+      selectHistoryDuplicates,
+      selectSorting,
+      selectAsks,
+      selectTwinMergingIds,
+      selectIsLinkHistory,
+    ],
+    (
+      waitingList,
+      lostDeposits,
+      lostPairs,
+      historyPurchases,
+      duplicates,
+      sorting,
+      moneyInAsks,
+      merging,
+      isLinkHistory,
+    ) => {
+      const lost = [...lostDeposits, ...lostPairs];
+      const waiting = [
+        ...waitingList.filter(
+          (purchase) => !merging.has(purchase.id) || isLinkHistory(purchase),
+        ),
+        ...lost.filter(
+          (entry, index) =>
+            !waitingList.some((other) => other.id === entry.id) &&
+            lost.findIndex((other) => other.id === entry.id) === index,
+        ),
+      ];
+      const sorted = [...waiting].sort(
         (a, b) =>
           b.date - a.date ||
           b.createdAt - a.createdAt ||
           (a.id < b.id ? -1 : a.id > b.id ? 1 : 0),
       );
-    const result = { spending, moneyIn, maybeTwice };
-    return result;
-  },
+      const sortable = sorted.filter((purchase) => !isBankMove(purchase));
+      const alwaysShown = new Set(lost.map((entry) => entry.id));
+      const pairs = sorting === null ? null : findAccountPairs(sorted, true);
+      const isQuiet = (purchase: OpenPurchase) =>
+        isQuietBySorting(purchase, sorting) &&
+        !alwaysShown.has(purchase.id) &&
+        !(pairs?.offers.has(purchase.id) || pairs?.clear.has(purchase.id));
+      const spending = sortable.filter(
+        (purchase) => purchase.amountCents >= 0 && !isQuiet(purchase),
+      );
+      const moneyIn = sortable.filter(
+        (purchase) => purchase.amountCents < 0 && moneyInAsks.has(purchase.id),
+      );
+      const listed = new Set(sorted.map((purchase) => purchase.id));
+      const maybeTwice = historyPurchases
+        .filter(
+          (purchase) =>
+            duplicates.offers.has(purchase.id) && !listed.has(purchase.id),
+        )
+        .sort(
+          (a, b) =>
+            b.date - a.date ||
+            b.createdAt - a.createdAt ||
+            (a.id < b.id ? -1 : a.id > b.id ? 1 : 0),
+        );
+      const result = { spending, moneyIn, maybeTwice };
+      return result;
+    },
+  );
+
+/** What waits in Needs a home, newest day first: charges to send to an envelope, money in set apart under its own heading when there is something to ask (`selectMoneyInAsks`), and history the person placed by hand that may be counted twice. A card payment or move the bank flagged waits under Account moves instead. A charge the server's sort has not seen yet waits out of it (`selectAwaitingSortIds`). */
+export const selectNeedsHome = makeNeedsHome(
+  selectAskableWaiting,
+  selectListedMoneyInAsks,
+);
+const selectNeedsHomeUnheld = makeNeedsHome(
+  selectWaitingList,
+  selectMoneyInAsks,
+);
+
+/** How many charges Needs a home would list once the server's sort has had its pass over them. */
+export const selectAwaitingSortCount = createSelector(
+  [selectNeedsHomeUnheld, selectAwaitingSortIds],
+  ({ spending, moneyIn }, awaiting) =>
+    [...spending, ...moneyIn].filter((purchase) => awaiting.has(purchase.id))
+      .length,
 );
 
 export interface NeedsHomeMove {

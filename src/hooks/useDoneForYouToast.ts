@@ -6,6 +6,12 @@ const BATCH_MS = 1500;
 const MAX_AGE_MS = 24 * 60 * 60 * 1000;
 const TOAST_ID = 'done-for-you';
 const SHOWN_MS = 10_000;
+const BUSY_RETRY_MS = 2000;
+
+// The person is mid-task while a sheet or dialog is open or they are picking several rows.
+const isPersonBusy = () =>
+  document.querySelector('[role="dialog"], [role="alertdialog"]') !== null ||
+  document.documentElement.hasAttribute('data-selection-bar');
 
 const readToasted = (key: string): number | null => {
   try {
@@ -35,7 +41,7 @@ interface DoneForYouToastOptions {
   onView: () => void;
 }
 
-/** Says what an app did on its own in one toast with a View, a moment after the last item so a batch is one line; never for items older than a day, and never on a device's first visit. An item is new when this session has not seen it and it either arrived after the page opened or is newer than the device's last stamp, so an entry another clock dated earlier is still said. */
+/** Says what an app did on its own in one toast with a View, a moment after the last item so a batch is one line, held while a sheet is open or rows are being picked; never for items older than a day, and never on a device's first visit. An item is new when this session has not seen it and it either arrived after the page opened or is newer than the device's last stamp, so an entry another clock dated earlier is still said. */
 export function useDoneForYouToast({
   items,
   isReady,
@@ -88,7 +94,12 @@ export function useDoneForYouToast({
     }
     const { ids } = seen.current;
     if (latest.current.items.every(({ id }) => ids.has(id))) return undefined;
-    const timer = window.setTimeout(() => {
+    const timer = { id: 0 };
+    const say = () => {
+      if (isPersonBusy()) {
+        timer.id = window.setTimeout(say, BUSY_RETRY_MS);
+        return;
+      }
       const current = latest.current;
       const now = Date.now();
       const unseen = current.items.filter(({ id }) => !ids.has(id));
@@ -119,7 +130,8 @@ export function useDoneForYouToast({
         type: 'info',
         action: { label: current.viewLabel, onClick: current.onView },
       });
-    }, BATCH_MS);
-    return () => window.clearTimeout(timer);
+    };
+    timer.id = window.setTimeout(say, BATCH_MS);
+    return () => window.clearTimeout(timer.id);
   }, [isReady, storageKey, idsKey]);
 }

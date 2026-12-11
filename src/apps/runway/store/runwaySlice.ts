@@ -61,6 +61,8 @@ export interface RunwayState {
   figuresSnapshot: OpenFiguresSnapshot | null;
   /** When the server's rework run last stored figures, kept for the whole visit; `null` while none are stored. */
   serverRanAt: number | null;
+  /** A bank or email charge made before this has waited long enough for the server's sort and shows in Needs a home whatever it did. */
+  sortWaitCutoff: number;
   /** Epoch ms of the latest write this device had made when the plan opened; null when none is known. */
   lastWriteAt: number | null;
   /** True once the ledger has been read this open, so the head start never stands in for a later reload. */
@@ -232,6 +234,7 @@ const initialState: RunwayState = {
   isLoaded: false,
   figuresSnapshot: null,
   serverRanAt: null,
+  sortWaitCutoff: 0,
   lastWriteAt: null,
   isHeadStartOver: false,
   items: [],
@@ -338,6 +341,9 @@ export const runwaySlice = createSlice({
     },
     setServerRanAt: (state, action: PayloadAction<number | null>) => {
       state.serverRanAt = action.payload;
+    },
+    setSortWaitCutoff: (state, action: PayloadAction<number>) => {
+      state.sortWaitCutoff = action.payload;
     },
     startHeadStart: (state, action: PayloadAction<number | null>) => {
       state.figuresSnapshot = null;
@@ -616,6 +622,7 @@ export const {
   setPlan,
   setFiguresSnapshot,
   setServerRanAt,
+  setSortWaitCutoff,
   setItems,
   setMatchKeys,
   setVersions,

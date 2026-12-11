@@ -2615,6 +2615,8 @@ export const NOTIFY_LAST_HOUR = 21;
 export const DEFAULT_NOTIFY_HOUR = 19;
 
 /** Opening or returning to the app asks the banks for their latest figures, unless this device asked this recently. */
+/** Longest a new bank or email charge waits for the server's sort before Needs a home lists it anyway. */
+export const SORT_WAIT_MS = 10 * 60_000;
 export const FRESH_ASK_GAP_MS = 2 * 60_000;
 /** While the app stays in front, the banks are asked again this often. */
 export const FRESH_ASK_EVERY_MS = 5 * 60_000;
@@ -5515,6 +5517,11 @@ export const NEEDS_HOME_WORDS = {
   empty:
     'Nothing is waiting. New purchases from your bank or email show up here on their own.',
   loading: 'Getting your purchases.',
+  newArrivals: (count: number) => `${count} new · Show`,
+  newArrivalsLabel: (count: number) =>
+    `Show ${count} new ${count === 1 ? 'purchase' : 'purchases'}`,
+  awaitingSort: (count: number) =>
+    `Checking ${count} new ${count === 1 ? 'purchase' : 'purchases'} against your rules first.`,
   pending: 'Pending',
   fromBank: 'from your bank',
   untitled: 'Purchase',
@@ -5807,8 +5814,7 @@ export const BANK_DEBUG_WORDS = {
   cantTakeMark: 'Already settled elsewhere',
   notSharedHeadline: (bank: string, name: string) =>
     `${bank} isn\u2019t sharing ${name}`,
-  sharedHeadline: (bank: string, name: string) =>
-    `${bank} is sharing ${name}`,
+  sharedHeadline: (bank: string, name: string) => `${bank} is sharing ${name}`,
   sharingSince: (date: string) => `Stopped sharing ${date}`,
   sharingSeen: (date: string | null) =>
     date === null ? 'Not seen yet' : `Last seen ${date}`,

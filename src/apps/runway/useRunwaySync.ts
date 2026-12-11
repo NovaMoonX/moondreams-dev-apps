@@ -18,7 +18,7 @@ import { startChangesListener } from '@apps/runway/store/listeners/changeListene
 import { useAppDispatch, useAppSelector } from '@/store';
 import { todayAsUtcDate } from '@apps/runway/engine/dates';
 import { unlockSealedFormDrafts } from '@lib/app/formDrafts';
-import { FORM_DRAFT_PREFIX } from '@apps/runway/constants';
+import { FORM_DRAFT_PREFIX, SORT_WAIT_MS } from '@apps/runway/constants';
 import {
   getRunwayEncryption,
   isKeptKey,
@@ -80,6 +80,7 @@ import {
 import { selectEmailIntakeAttempt } from '@apps/runway/store/selectors/emailSelectors';
 import { selectLevel } from '@apps/runway/store/selectors/levelSelectors';
 import {
+  selectAwaitingSortIds,
   selectConfirmedDayIds,
   selectIsLedgerReady,
   selectLinkHistoryRanges,
@@ -127,6 +128,7 @@ import {
   endHeadStart,
   setFiguresSnapshot,
   setServerRanAt,
+  setSortWaitCutoff,
   startHeadStart,
   setPurchases,
   setRecords,
@@ -206,6 +208,22 @@ export function useRunwaySync(uid: string | null, attempt: number) {
       dispatch(setServerRanAt(null));
     };
   }, [uid, dispatch]);
+
+  const awaitingSort = useAppSelector(selectAwaitingSortIds);
+  const waitingList = useAppSelector((state) => state.runway.needsHome);
+  useEffect(() => {
+    if (awaitingSort.size === 0) return;
+    const firstEnd = Math.min(
+      ...waitingList
+        .filter((purchase) => awaitingSort.has(purchase.id))
+        .map((purchase) => purchase.createdAt + SORT_WAIT_MS),
+    );
+    const timer = window.setTimeout(
+      () => dispatch(setSortWaitCutoff(Date.now() - SORT_WAIT_MS)),
+      Math.max(0, firstEnd - Date.now()),
+    );
+    return () => window.clearTimeout(timer);
+  }, [awaitingSort, waitingList, dispatch]);
 
   useEffect(() => {
     if (!uid || keyStatus !== 'ready' || isLedgerReady || isHeadStartOver)

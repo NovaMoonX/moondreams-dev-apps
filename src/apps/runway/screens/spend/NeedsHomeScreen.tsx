@@ -43,6 +43,7 @@ import {
 } from '@apps/runway/store/actions/purchaseActions';
 import {
   selectAllCards,
+  selectAwaitingSortCount,
   selectItemLooks,
   selectIsNeedsHomeLoaded,
   selectIsSortingPaused,
@@ -147,13 +148,74 @@ function NeedsHomeRow({
   );
 }
 
-/** Purchases that came in from a linked bank and wait for an envelope, quickest first: moves and card payments, money in, history that may be in twice, then the charges, which can be sorted several at a time. */
+type ListSection = 'moves' | 'moneyIn' | 'maybeTwice' | 'charges';
+type ShownRows = Map<string, { section: ListSection; index: number }>;
+type Sections = ReturnType<typeof selectNeedsHomeSections>;
+
+const captureShown = (sections: Sections): ShownRows =>
+  new Map(
+    [
+      ...sections.moves.map(({ purchase }) => ['moves', purchase] as const),
+      ...sections.moneyIn.map((purchase) => ['moneyIn', purchase] as const),
+      ...sections.maybeTwice.map(
+        (purchase) => ['maybeTwice', purchase] as const,
+      ),
+      ...sections.charges.map((purchase) => ['charges', purchase] as const),
+    ].map(([section, purchase], index) => [purchase.id, { section, index }]),
+  );
+
+/** The list as the person last saw it: rows keep their section and place, a row that left stays gone, and anything that arrived since waits to be shown. */
+const holdStill = (live: Sections, shown: ShownRows | null) => {
+  if (shown === null) return { ...live, newCount: 0 };
+  const byId = new Map(
+    [
+      ...live.moves.map(({ purchase }) => purchase),
+      ...live.moneyIn,
+      ...live.maybeTwice,
+      ...live.charges,
+    ].map((purchase) => [purchase.id, purchase]),
+  );
+  const rowsOf = (section: ListSection) =>
+    [...shown]
+      .filter(([id, place]) => place.section === section && byId.has(id))
+      .sort(([, a], [, b]) => a.index - b.index)
+      .flatMap(([id]) => byId.get(id) ?? []);
+  const liveMoves = new Map(live.moves.map((move) => [move.purchase.id, move]));
+  return {
+    moves: rowsOf('moves').map(
+      (purchase): NeedsHomeMove =>
+        liveMoves.get(purchase.id) ?? {
+          purchase,
+          others: [],
+          isAmbiguous: true,
+        },
+    ),
+    moneyIn: rowsOf('moneyIn'),
+    maybeTwice: rowsOf('maybeTwice'),
+    charges: rowsOf('charges'),
+    newCount: [...byId.keys()].filter((id) => !shown.has(id)).length,
+  };
+};
+
+/** Purchases that came in from a linked bank and wait for an envelope, quickest first: moves and card payments, money in, history that may be in twice, then the charges, which can be sorted several at a time. The list holds still while it is open. */
 function NeedsHomeScreen({ onClose }: NeedsHomeScreenProps) {
   const today = todayAsUtcDate();
-  const { moves, moneyIn, maybeTwice, charges } = useAppSelector((state) =>
-    selectNeedsHomeSections(state, today),
-  );
+  const live = useAppSelector((state) => selectNeedsHomeSections(state, today));
   const isLoaded = useAppSelector(selectIsNeedsHomeLoaded);
+  const awaitingSortCount = useAppSelector((state) =>
+    selectAwaitingSortCount(state, today),
+  );
+  const [shown, setShown] = useState<ShownRows | null>(() =>
+    isLoaded ? captureShown(live) : null,
+  );
+  const { moves, moneyIn, maybeTwice, charges, newCount } = holdStill(
+    live,
+    shown,
+  );
+  // A list opened before it loaded starts holding still at the first tap in it.
+  const holdFromHere = () => {
+    if (shown === null) setShown(captureShown(live));
+  };
   const isPaused = useAppSelector(selectIsSortingPaused);
   const sourceNameOf = useSourceName();
   const looks = useAppSelector(selectItemLooks);
@@ -162,7 +224,10 @@ function NeedsHomeScreen({ onClose }: NeedsHomeScreenProps) {
   const { user } = useAuth();
   const { addToast } = useToast();
   const selection = useSelection();
-  const [openId, setOpenId] = useState<string | null>(null);
+  const [openId, setOpenIdNow] = useState<string | null>(null);
+  const [openedSnapshot, setOpenedSnapshot] = useState<OpenPurchase | null>(
+    null,
+  );
   const [sent, setSent] = useState<OpenPurchase | null>(null);
   const [isPicking, setIsPicking] = useState(false);
   const [asking, setAsking] = useState<{
@@ -173,13 +238,21 @@ function NeedsHomeScreen({ onClose }: NeedsHomeScreenProps) {
   const [askError, setAskError] = useState<string | null>(null);
   const moveShortfall = useShortfallMove();
   const [isWriting, setIsWriting] = useState(false);
+  const allLive = [
+    ...live.moves.map((move) => move.purchase),
+    ...live.charges,
+    ...live.moneyIn,
+    ...live.maybeTwice,
+  ];
+  // An open sheet keeps the purchase it opened on, so a sort elsewhere never closes or swaps it.
   const opened =
-    [
-      ...moves.map((move) => move.purchase),
-      ...charges,
-      ...moneyIn,
-      ...maybeTwice,
-    ].find((entry) => entry.id === openId) ?? null;
+    allLive.find((entry) => entry.id === openId) ??
+    (openedSnapshot?.id === openId ? openedSnapshot : null);
+  const setOpenId = (id: string | null) => {
+    holdFromHere();
+    setOpenIdNow(id);
+    setOpenedSnapshot(allLive.find((entry) => entry.id === id) ?? null);
+  };
   const isMoneyIn = opened !== null && opened.amountCents < 0;
   const cardNameOf = getCardNamer(cards);
   const selected = charges.filter((purchase) => selection.ids.has(purchase.id));
@@ -468,7 +541,10 @@ function NeedsHomeScreen({ onClose }: NeedsHomeScreenProps) {
       variant='base'
       size='sm'
       className="bg-muted text-foreground! border-border hover:bg-accent relative h-7 min-h-0 gap-1 rounded-full border px-3 py-0 text-sm font-medium whitespace-nowrap after:absolute after:-inset-x-1 after:-inset-y-[7px] after:content-['']"
-      onClick={selection.start}
+      onClick={() => {
+        holdFromHere();
+        selection.start();
+      }}
     >
       <ListChecks className='h-3.5 w-3.5' aria-hidden='true' />
       {NEEDS_HOME_WORDS.select}
@@ -484,6 +560,23 @@ function NeedsHomeScreen({ onClose }: NeedsHomeScreenProps) {
     >
       <div className='space-y-4'>
         {isLoaded && isPaused && !selection.isActive && <SortingPausedRow />}
+        {isLoaded && newCount > 0 && !selection.isActive && (
+          <Button
+            type='button'
+            variant='tertiary'
+            size='sm'
+            className='w-full'
+            aria-label={NEEDS_HOME_WORDS.newArrivalsLabel(newCount)}
+            onClick={() => setShown(captureShown(live))}
+          >
+            {NEEDS_HOME_WORDS.newArrivals(newCount)}
+          </Button>
+        )}
+        {isLoaded && awaitingSortCount > 0 && (
+          <p className='text-muted-foreground text-sm'>
+            {NEEDS_HOME_WORDS.awaitingSort(awaitingSortCount)}
+          </p>
+        )}
         {!isLoaded ? (
           <p className='text-muted-foreground text-sm'>
             {NEEDS_HOME_WORDS.loading}
@@ -493,9 +586,12 @@ function NeedsHomeScreen({ onClose }: NeedsHomeScreenProps) {
             maybeTwice.length +
             charges.length ===
           0 ? (
-          <p className='text-muted-foreground text-sm'>
-            {NEEDS_HOME_WORDS.empty}
-          </p>
+          newCount === 0 &&
+          awaitingSortCount === 0 && (
+            <p className='text-muted-foreground text-sm'>
+              {NEEDS_HOME_WORDS.empty}
+            </p>
+          )
         ) : (
           <>
             {!selection.isActive && (
