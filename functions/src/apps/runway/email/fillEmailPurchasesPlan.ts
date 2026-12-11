@@ -2,7 +2,9 @@ import type { MerchantNameDoc } from '../merchantNames.js';
 
 const RETRY_AFTER_MS = 7 * 24 * 60 * 60 * 1000;
 
-export type Known = Pick<MerchantNameDoc, 'name' | 'logo' | 'category'>;
+export type Known = Pick<MerchantNameDoc, 'name' | 'logo' | 'category'> & {
+  seenAt?: number | null;
+};
 
 export interface EmailPurchaseView {
   needsHome: boolean;
@@ -54,9 +56,14 @@ export function planEmailPurchaseFill(
   const { payload } = view;
   const needsHome = isUnanswered(view) ? true : null;
   const hasLogo = Boolean(payload.merchantLogo);
+  const isNewSinceCheck =
+    Boolean(known?.logo) &&
+    view.merchantCheckedAt !== null &&
+    (known?.seenAt ?? 0) > view.merchantCheckedAt;
   const wasChecked =
     view.merchantCheckedAt !== null &&
-    now - view.merchantCheckedAt < RETRY_AFTER_MS;
+    now - view.merchantCheckedAt < RETRY_AFTER_MS &&
+    !isNewSinceCheck;
   if (needsHome === null && (hasLogo || wasChecked)) return null;
   const isUntouched = view.updatedAt === view.createdAt;
   const patch =
