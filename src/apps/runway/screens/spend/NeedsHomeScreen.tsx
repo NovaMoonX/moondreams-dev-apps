@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { ListChecks, Mail } from 'lucide-react';
+import { ListChecks, ListPlus, Mail } from 'lucide-react';
 
 import { Button } from '@moondreamsdev/dreamer-ui/components';
 import { useToast } from '@moondreamsdev/dreamer-ui/hooks';
@@ -43,10 +43,12 @@ import {
 } from '@apps/runway/store/actions/purchaseActions';
 import {
   selectAllCards,
+  selectAwaitingSortCount,
   selectItemLooks,
   selectIsNeedsHomeLoaded,
   selectIsSortingPaused,
   selectNeedsHomeSections,
+  selectIsNeedsHomeSettled,
   type NeedsHomeMove,
 } from '@apps/runway/store/selectors/runwaySelectors';
 import {
@@ -147,13 +149,70 @@ function NeedsHomeRow({
   );
 }
 
-/** Purchases that came in from a linked bank and wait for an envelope, quickest first: moves and card payments, money in, history that may be in twice, then the charges, which can be sorted several at a time. */
-function NeedsHomeScreen({ onClose }: NeedsHomeScreenProps) {
-  const today = todayAsUtcDate();
-  const { moves, moneyIn, maybeTwice, charges } = useAppSelector((state) =>
-    selectNeedsHomeSections(state, today),
+type ListSection = 'moves' | 'moneyIn' | 'maybeTwice' | 'charges';
+type ShownRows = Map<string, { section: ListSection; index: number }>;
+type Sections = ReturnType<typeof selectNeedsHomeSections>;
+
+const captureShown = (sections: Sections): ShownRows =>
+  new Map(
+    [
+      ...sections.moves.map(({ purchase }) => ['moves', purchase] as const),
+      ...sections.moneyIn.map((purchase) => ['moneyIn', purchase] as const),
+      ...sections.maybeTwice.map(
+        (purchase) => ['maybeTwice', purchase] as const,
+      ),
+      ...sections.charges.map((purchase) => ['charges', purchase] as const),
+    ].map(([section, purchase], index) => [purchase.id, { section, index }]),
   );
+
+/** The list as the person last saw it: rows keep their place, a row that left stays gone, and anything that arrived or now belongs in another section waits to be shown. */
+const holdStill = (live: Sections, shown: ShownRows | null) => {
+  if (shown === null) return { ...live, newCount: 0 };
+  const now = captureShown(live);
+  const byId = new Map(
+    [
+      ...live.moves.map(({ purchase }) => purchase),
+      ...live.moneyIn,
+      ...live.maybeTwice,
+      ...live.charges,
+    ].map((purchase) => [purchase.id, purchase]),
+  );
+  const isKept = (id: string, section: ListSection) =>
+    now.get(id)?.section === section;
+  const rowsOf = (section: ListSection) =>
+    [...shown]
+      .filter(([id, place]) => place.section === section && isKept(id, section))
+      .sort(([, a], [, b]) => a.index - b.index)
+      .flatMap(([id]) => byId.get(id) ?? []);
+  const liveMoves = new Map(live.moves.map((move) => [move.purchase.id, move]));
+  return {
+    moves: rowsOf('moves').flatMap(
+      (purchase) => liveMoves.get(purchase.id) ?? [],
+    ),
+    moneyIn: rowsOf('moneyIn'),
+    maybeTwice: rowsOf('maybeTwice'),
+    charges: rowsOf('charges'),
+    newCount: [...now].filter(
+      ([id, place]) => shown.get(id)?.section !== place.section,
+    ).length,
+  };
+};
+
+/** Purchases that came in from a linked bank and wait for an envelope, quickest first: moves and card payments, money in, history that may be in twice, then the charges, which can be sorted several at a time. The list holds still while it is open. */
+function NeedsHomeList({ onClose }: NeedsHomeScreenProps) {
+  const today = todayAsUtcDate();
+  const live = useAppSelector((state) => selectNeedsHomeSections(state, today));
   const isLoaded = useAppSelector(selectIsNeedsHomeLoaded);
+  const awaitingSortCount = useAppSelector((state) =>
+    selectAwaitingSortCount(state, today),
+  );
+  const [shown, setShown] = useState<ShownRows | null>(() =>
+    isLoaded ? captureShown(live) : null,
+  );
+  const { moves, moneyIn, maybeTwice, charges, newCount } = holdStill(
+    live,
+    shown,
+  );
   const isPaused = useAppSelector(selectIsSortingPaused);
   const sourceNameOf = useSourceName();
   const looks = useAppSelector(selectItemLooks);
@@ -162,7 +221,10 @@ function NeedsHomeScreen({ onClose }: NeedsHomeScreenProps) {
   const { user } = useAuth();
   const { addToast } = useToast();
   const selection = useSelection();
-  const [openId, setOpenId] = useState<string | null>(null);
+  const [openId, setOpenIdNow] = useState<string | null>(null);
+  const [openedSnapshot, setOpenedSnapshot] = useState<OpenPurchase | null>(
+    null,
+  );
   const [sent, setSent] = useState<OpenPurchase | null>(null);
   const [isPicking, setIsPicking] = useState(false);
   const [asking, setAsking] = useState<{
@@ -173,13 +235,20 @@ function NeedsHomeScreen({ onClose }: NeedsHomeScreenProps) {
   const [askError, setAskError] = useState<string | null>(null);
   const moveShortfall = useShortfallMove();
   const [isWriting, setIsWriting] = useState(false);
+  const allLive = [
+    ...live.moves.map((move) => move.purchase),
+    ...live.charges,
+    ...live.moneyIn,
+    ...live.maybeTwice,
+  ];
+  // An open sheet keeps the purchase it opened on, so a sort elsewhere never closes or swaps it.
   const opened =
-    [
-      ...moves.map((move) => move.purchase),
-      ...charges,
-      ...moneyIn,
-      ...maybeTwice,
-    ].find((entry) => entry.id === openId) ?? null;
+    allLive.find((entry) => entry.id === openId) ??
+    (openedSnapshot?.id === openId ? openedSnapshot : null);
+  const setOpenId = (id: string | null) => {
+    setOpenIdNow(id);
+    setOpenedSnapshot(allLive.find((entry) => entry.id === id) ?? null);
+  };
   const isMoneyIn = opened !== null && opened.amountCents < 0;
   const cardNameOf = getCardNamer(cards);
   const selected = charges.filter((purchase) => selection.ids.has(purchase.id));
@@ -468,7 +537,9 @@ function NeedsHomeScreen({ onClose }: NeedsHomeScreenProps) {
       variant='base'
       size='sm'
       className="bg-muted text-foreground! border-border hover:bg-accent relative h-7 min-h-0 gap-1 rounded-full border px-3 py-0 text-sm font-medium whitespace-nowrap after:absolute after:-inset-x-1 after:-inset-y-[7px] after:content-['']"
-      onClick={selection.start}
+      onClick={() => {
+        selection.start();
+      }}
     >
       <ListChecks className='h-3.5 w-3.5' aria-hidden='true' />
       {NEEDS_HOME_WORDS.select}
@@ -482,7 +553,7 @@ function NeedsHomeScreen({ onClose }: NeedsHomeScreenProps) {
       onBack={selection.isActive ? selection.exit : undefined}
       headerAction={<ValuesEyeButton />}
     >
-      <div className='space-y-4'>
+      <div className='space-y-4' data-working-list>
         {isLoaded && isPaused && !selection.isActive && <SortingPausedRow />}
         {!isLoaded ? (
           <p className='text-muted-foreground text-sm'>
@@ -493,9 +564,12 @@ function NeedsHomeScreen({ onClose }: NeedsHomeScreenProps) {
             maybeTwice.length +
             charges.length ===
           0 ? (
-          <p className='text-muted-foreground text-sm'>
-            {NEEDS_HOME_WORDS.empty}
-          </p>
+          newCount === 0 &&
+          awaitingSortCount === 0 && (
+            <p className='text-muted-foreground text-sm'>
+              {NEEDS_HOME_WORDS.empty}
+            </p>
+          )
         ) : (
           <>
             {!selection.isActive && (
@@ -590,8 +664,30 @@ function NeedsHomeScreen({ onClose }: NeedsHomeScreenProps) {
             )}
           </>
         )}
+        {isLoaded && awaitingSortCount > 0 && (
+          <p className='text-muted-foreground text-sm text-balance'>
+            {NEEDS_HOME_WORDS.awaitingSort(awaitingSortCount)}
+          </p>
+        )}
         {isLoaded && !isPaused && !selection.isActive && <SortingPausedRow />}
       </div>
+      {isLoaded && newCount > 0 && !selection.isActive && (
+        <div className='h-12' aria-hidden='true' />
+      )}
+      {isLoaded && newCount > 0 && !selection.isActive && (
+        <div className='pointer-events-none sticky bottom-4 z-30 flex h-0 items-end justify-center'>
+          <Button
+            type='button'
+            variant='base'
+            size='sm'
+            className="bg-accent text-accent-foreground! border-border pointer-events-auto relative h-9 min-h-0 gap-1.5 rounded-full border px-4 py-0 text-sm font-medium whitespace-nowrap shadow-md after:absolute after:inset-x-0 after:-inset-y-[2px] after:content-['']"
+            onClick={() => setShown(captureShown(live))}
+          >
+            <ListPlus className='h-4 w-4' aria-hidden='true' />
+            {NEEDS_HOME_WORDS.newArrivals(newCount)}
+          </Button>
+        </div>
+      )}
       {selection.isActive && charges.length > 0 && (
         <SelectionBar
           note={
@@ -659,6 +755,12 @@ function NeedsHomeScreen({ onClose }: NeedsHomeScreenProps) {
       )}
     </Subview>
   );
+}
+
+/** Mounted again once the purchases and the server's last run are known, so the list holds still from what it first showed. */
+function NeedsHomeScreen(props: NeedsHomeScreenProps) {
+  const isReady = useAppSelector(selectIsNeedsHomeSettled);
+  return <NeedsHomeList key={isReady ? 'ready' : 'loading'} {...props} />;
 }
 
 export default NeedsHomeScreen;

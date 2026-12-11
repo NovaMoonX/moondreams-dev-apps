@@ -2614,6 +2614,8 @@ export const NOTIFY_FIRST_HOUR = 8;
 export const NOTIFY_LAST_HOUR = 21;
 export const DEFAULT_NOTIFY_HOUR = 19;
 
+/** Longest a new bank or email charge waits for the server's sort before Needs a home lists it anyway. */
+export const SORT_WAIT_MS = 10 * 60_000;
 /** Opening or returning to the app asks the banks for their latest figures, unless this device asked this recently. */
 export const FRESH_ASK_GAP_MS = 2 * 60_000;
 /** While the app stays in front, the banks are asked again this often. */
@@ -5515,6 +5517,10 @@ export const NEEDS_HOME_WORDS = {
   empty:
     'Nothing is waiting. New purchases from your bank or email show up here on their own.',
   loading: 'Getting your purchases.',
+  newArrivals: (count: number) =>
+    `Show ${count} new ${count === 1 ? 'purchase' : 'purchases'}`,
+  awaitingSort: (count: number) =>
+    `Checking ${count} ${count === 1 ? 'purchase' : 'purchases'} against your rules. ${count === 1 ? 'It shows' : 'They show'} here within a few minutes.`,
   pending: 'Pending',
   fromBank: 'from your bank',
   untitled: 'Purchase',
