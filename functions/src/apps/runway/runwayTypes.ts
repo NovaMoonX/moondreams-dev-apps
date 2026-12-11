@@ -730,6 +730,8 @@ export interface LinkDoc {
   cardDetails: CardDetailsAnswer | null;
   /** Whether the provider's own name and logo for this bank were added to the shared bank list; null until then, and missing on a link written before it was kept. */
   logoShared: boolean | null;
+  /** When the person last reconnected this sign-in; null until then, and missing on a link written before it was kept (read missing as null). */
+  reconnectedAt: number | null;
   /** When a sweep of the purchases from before this link was made read them all and turned each to history; null until then. */
   historySweptAt: number | null;
   sealed: Sealed;
@@ -770,6 +772,61 @@ export interface OpenLink extends LinkSealed {
   createdAt: number;
   needsCardConsent: boolean;
   cardDetails: CardDetailsAnswer | null;
+  reconnectedAt: number | null;
+}
+
+/** Whether the bank still shares a linked account or card, keyed by its Runway id; written by Functions. `stoppedAt` is when the bank first stopped returning it. */
+export interface BankSharingDoc {
+  id: string;
+  linkId: string;
+  seenAt: number | null;
+  stoppedAt: number | null;
+  updatedAt: number;
+}
+
+export type BankEventKind = 'added' | 'modified' | 'removed';
+
+/** One transaction in one sync, as the bank sent it; written by Functions and kept 120 days. */
+export interface BankEventDoc {
+  id: string;
+  purchaseId: string;
+  targetId: string | null;
+  linkId: string;
+  at: number;
+  kind: BankEventKind;
+  isPending: boolean | null;
+  /** A Firestore Timestamp (the TTL field); never read as a number. */
+  expiresAt: unknown;
+  sealed: Sealed;
+}
+
+export interface BankEventSealed {
+  raw: Record<string, unknown> | null;
+  providerTransactionId: string;
+  pendingTransactionId: string | null;
+  providerAccountId: string | null;
+  amountCents: Cents | null;
+  date: number | null;
+}
+
+export interface OpenBankEvent
+  extends Omit<BankEventDoc, 'sealed'>, BankEventSealed {}
+
+export type SyncRunState = 'ok' | 'needsAttention' | 'failed';
+
+/** What one bank sync did; written by Functions and kept 30 days. */
+export interface SyncRunDoc {
+  id: string;
+  linkId: string;
+  at: number;
+  state: SyncRunState;
+  created: number;
+  updated: number;
+  removed: number;
+  dropped: number;
+  errorCode: string | null;
+  /** A Firestore Timestamp (the TTL field); never read as a number. */
+  expiresAt: unknown;
 }
 
 /** What the bank last said an account or card holds; written by Functions. */
