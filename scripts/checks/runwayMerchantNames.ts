@@ -250,6 +250,7 @@ const known = {
   name: 'Amazon',
   logo: 'https://logos.example/amazon.png',
   category: 'GENERAL_MERCHANDISE_ONLINE_MARKETPLACES',
+  seenAt: null,
 };
 const emailed = (
   extra: Record<string, unknown> = {},
