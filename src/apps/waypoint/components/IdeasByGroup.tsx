@@ -231,7 +231,8 @@ function IdeasByGroup({
         : partOfDay !== null
           ? TIME_BLOCK_LABELS[partOfDay].toLowerCase()
           : 'Not timed yet';
-    return `On the plan · ${[day, when].filter(Boolean).join(startTime !== null || partOfDay !== null ? ' ' : ' · ')}`;
+    const lead = option !== undefined && event.isPlaceholder ? 'Pencilled in' : 'On the plan';
+    return `${lead} · ${[day, when].filter(Boolean).join(startTime !== null || partOfDay !== null ? ' ' : ' · ')}`;
   };
 
   const getBookedLine = (idea: TripIdea) =>
