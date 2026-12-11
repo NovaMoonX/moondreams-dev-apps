@@ -182,6 +182,7 @@ export const standInProvider: BankDataProvider = {
   }),
   refreshTransactions: async () => undefined,
   listTransactionDetails: async () => [],
+  listTransactions: async () => [],
   revoke: async () => undefined,
   syncTransactions: async (_grant, cursor) => {
     const result: TransactionSync =
