@@ -129,6 +129,7 @@ import {
   setFiguresSnapshot,
   setServerRanAt,
   setSortWaitCutoff,
+  forgetServerRun,
   startHeadStart,
   setPurchases,
   setRecords,
@@ -201,11 +202,11 @@ export function useRunwaySync(uid: string | null, attempt: number) {
   useEffect(() => {
     if (!uid) return;
     const stop = startServerRunListener(uid, (computedAt) =>
-      dispatch(setServerRanAt(computedAt)),
+      dispatch(setServerRanAt({ computedAt, heardAt: Date.now() })),
     );
     return () => {
       stop();
-      dispatch(setServerRanAt(null));
+      dispatch(forgetServerRun());
     };
   }, [uid, dispatch]);
 

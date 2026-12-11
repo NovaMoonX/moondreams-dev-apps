@@ -48,6 +48,7 @@ import {
   selectIsNeedsHomeLoaded,
   selectIsSortingPaused,
   selectNeedsHomeSections,
+  selectIsNeedsHomeSettled,
   type NeedsHomeMove,
 } from '@apps/runway/store/selectors/runwaySelectors';
 import {
@@ -198,7 +199,7 @@ const holdStill = (live: Sections, shown: ShownRows | null) => {
 };
 
 /** Purchases that came in from a linked bank and wait for an envelope, quickest first: moves and card payments, money in, history that may be in twice, then the charges, which can be sorted several at a time. The list holds still while it is open. */
-function NeedsHomeScreen({ onClose }: NeedsHomeScreenProps) {
+function NeedsHomeList({ onClose }: NeedsHomeScreenProps) {
   const today = todayAsUtcDate();
   const live = useAppSelector((state) => selectNeedsHomeSections(state, today));
   const isLoaded = useAppSelector(selectIsNeedsHomeLoaded);
@@ -212,10 +213,6 @@ function NeedsHomeScreen({ onClose }: NeedsHomeScreenProps) {
     live,
     shown,
   );
-  // A list opened before it loaded starts holding still at the first tap in it.
-  const holdFromHere = () => {
-    if (shown === null) setShown(captureShown(live));
-  };
   const isPaused = useAppSelector(selectIsSortingPaused);
   const sourceNameOf = useSourceName();
   const looks = useAppSelector(selectItemLooks);
@@ -249,7 +246,6 @@ function NeedsHomeScreen({ onClose }: NeedsHomeScreenProps) {
     allLive.find((entry) => entry.id === openId) ??
     (openedSnapshot?.id === openId ? openedSnapshot : null);
   const setOpenId = (id: string | null) => {
-    holdFromHere();
     setOpenIdNow(id);
     setOpenedSnapshot(allLive.find((entry) => entry.id === id) ?? null);
   };
@@ -542,7 +538,6 @@ function NeedsHomeScreen({ onClose }: NeedsHomeScreenProps) {
       size='sm'
       className="bg-muted text-foreground! border-border hover:bg-accent relative h-7 min-h-0 gap-1 rounded-full border px-3 py-0 text-sm font-medium whitespace-nowrap after:absolute after:-inset-x-1 after:-inset-y-[7px] after:content-['']"
       onClick={() => {
-        holdFromHere();
         selection.start();
       }}
     >
@@ -755,6 +750,12 @@ function NeedsHomeScreen({ onClose }: NeedsHomeScreenProps) {
       )}
     </Subview>
   );
+}
+
+/** Mounted again once the purchases and the server's last run are known, so the list holds still from what it first showed. */
+function NeedsHomeScreen(props: NeedsHomeScreenProps) {
+  const isReady = useAppSelector(selectIsNeedsHomeSettled);
+  return <NeedsHomeList key={isReady ? 'ready' : 'loading'} {...props} />;
 }
 
 export default NeedsHomeScreen;

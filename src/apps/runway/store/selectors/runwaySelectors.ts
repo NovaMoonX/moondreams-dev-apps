@@ -1687,16 +1687,18 @@ export const selectAwaitingSortIds = createSelector(
     (state: RootState) => state.runway.sortWaitCutoff,
   ],
   (waiting, serverRanAt, cutoff) =>
-    new Set(
-      waiting
-        .filter(
-          (purchase) =>
-            (purchase.source === 'link' || purchase.source === 'email') &&
-            (serverRanAt === null || purchase.createdAt > serverRanAt) &&
-            purchase.createdAt > cutoff,
-        )
-        .map((purchase) => purchase.id),
-    ),
+    cutoff === null
+      ? new Set<string>()
+      : new Set(
+          waiting
+            .filter(
+              (purchase) =>
+                (purchase.source === 'link' || purchase.source === 'email') &&
+                (serverRanAt === null || purchase.createdAt > serverRanAt) &&
+                purchase.createdAt > cutoff,
+            )
+            .map((purchase) => purchase.id),
+        ),
 );
 
 const selectAskableWaiting = createSelector(
@@ -1930,6 +1932,17 @@ export const selectIsNeedsHomeLoaded = (state: RootState) =>
   state.runway.isLinksLoaded &&
   state.runway.isAccountsLoaded &&
   state.runway.isCardsLoaded;
+
+/** Needs a home's rows will not move for loading: every list its sections read is in, and the server's last run is known. */
+export const selectIsNeedsHomeSettled = (state: RootState) =>
+  selectIsNeedsHomeLoaded(state) &&
+  selectIsPlanItemsLoaded(state) &&
+  state.runway.purchasesFrom !== null &&
+  state.runway.movesFrom !== null &&
+  selectIsDaysLoaded(state) &&
+  selectIsRecordsReady(state) &&
+  state.runway.isEmailEventsLoaded &&
+  state.runway.sortWaitCutoff !== null;
 
 const selectCardList = (state: RootState) => state.runway.cards;
 
