@@ -19,7 +19,16 @@ import {
   type GettingReadyDetails,
   type OpenChecklistItem,
 } from './morningPushes.js';
-import { getAdminUids, getMemberUids, getTripLink } from './tripPushes.js';
+import {
+  DUE_BEFORE_EVENT_MORNING_DAYS,
+  getDueLinesByPerson,
+  getLiveDueEvent,
+  getMorningDueLine,
+  readDueItem,
+  type DueLine,
+} from './dueBeforeEventPushes.js';
+import { readLinkedDueEvents } from './sendEveningDuePush.js';
+import { getAdminUids, getMemberUids, getToDoLink, getTripLink } from './tripPushes.js';
 
 if (getApps().length === 0) {
   initializeApp();
@@ -198,21 +207,37 @@ async function sendTripMorning(
     .where('isCompleted', '==', false)
     .limit(ITEM_LIMIT)
     .get();
+  const dueItems = snapshot.docs.map((item) => readDueItem(item.id, item.data()));
+  const dueEvents = await readLinkedDueEvents(firestore, tripId, dueItems).catch((error: unknown) => {
+    logger.error('Morning due-before-event read failed', { tripId, error: error instanceof Error ? error.message : String(error) });
+    return null;
+  });
   const items = snapshot.docs.map(
-    (item): OpenChecklistItem => ({
+    (item, index): OpenChecklistItem => ({
       title: String(item.get('title') ?? 'A to-do'),
-      assignedToUids: Array.isArray(item.get('assignedToUids'))
-        ? item.get('assignedToUids').filter((uid: unknown): uid is string => typeof uid === 'string')
-        : [],
+      assignedToUids: dueItems[index].assignedToUids,
       completeByDayIndex: typeof item.get('completeByDayIndex') === 'number' ? item.get('completeByDayIndex') : null,
+      isDueBeforeEvent: dueEvents !== null && getLiveDueEvent(dueItems[index], dueEvents) !== null,
     }),
   );
+  const dueLines =
+    dueEvents === null
+      ? new Map<string, DueLine[]>()
+      : getDueLinesByPerson(
+          dueItems,
+          dueEvents,
+          { startDate: trip.startDate, timezone: trip.timezone },
+          memberUids,
+          now,
+          day.dayIndex,
+          day.dayIndex + DUE_BEFORE_EVENT_MORNING_DAYS,
+        );
   const closeOutLines = await readCloseOutLines(firestore, tripId, trip, day.date, now, memberUids);
   const todoRecipients = getMorningRecipients(items, memberUids, day.dayIndex, isGettingReady);
   const recipients = [
     ...todoRecipients,
     ...memberUids
-      .filter((uid) => closeOutLines.has(uid) && !todoRecipients.some((person) => person.uid === uid))
+      .filter((uid) => (closeOutLines.has(uid) || dueLines.has(uid)) && !todoRecipients.some((person) => person.uid === uid))
       .map((uid) => ({ uid, dueTitles: [], openCount: 0 })),
   ];
   if (recipients.length === 0 || !(await claimMorning(firestore, tripId, day.date))) {
@@ -222,14 +247,30 @@ async function sendTripMorning(
   const ready = isGettingReady ? await readGettingReady(firestore, tripId, trip) : null;
   const url = toAppUrl(getTripLink(tripId, 'checklist')) ?? APP_ORIGIN;
   const expensesUrl = toAppUrl(getTripLink(tripId, 'expenses')) ?? APP_ORIGIN;
+  const getUrl = (person: (typeof recipients)[number]) => {
+    const personDue = dueLines.get(person.uid) ?? [];
+    if (ready || person.dueTitles.length > 0) {
+      return url;
+    }
+    if (personDue.length === 1) {
+      return toAppUrl(getToDoLink(tripId, personDue[0].itemId)) ?? url;
+    }
+    return personDue.length > 0 ? url : expensesUrl;
+  };
   const results = await Promise.all(
     recipients.map((person) =>
       sendBudgetedPush(firestore, messaging, {
         appId: 'waypoint',
         uids: [person.uid],
         content: {
-          ...getMorningPush(person, trip.title, ready, closeOutLines.get(person.uid) ?? null),
-          url: !ready && person.dueTitles.length === 0 ? expensesUrl : url,
+          ...getMorningPush(
+            person,
+            trip.title,
+            ready,
+            closeOutLines.get(person.uid) ?? null,
+            getMorningDueLine(dueLines.get(person.uid) ?? [], { startDate: trip.startDate, timezone: trip.timezone }, day.dayIndex),
+          ),
+          url: getUrl(person),
         },
         zone: trip.timezone,
         now,
@@ -246,36 +287,35 @@ async function sendTripMorning(
   return results.reduce((total, result) => total + result.devices, 0);
 }
 
-/**
- * At 8 AM trip time, one push per member: their due to-dos, the getting-ready note two days out, and
- * a line for expected expenses that closed since yesterday. Nothing to say sends and writes nothing.
- */
-export const sendMorningPush = onSchedule(
-  { schedule: 'every 30 minutes', timeoutSeconds: 300 },
-  async () => {
-    const firestore = getFirestore();
-    const messaging = getMessaging();
-    const now = Date.now();
-    const trips = await firestore
-      .collection('apps/waypoint/trips')
-      .where('endDate', '>=', now - 2 * DAY_MS)
-      .get();
+/** One run over every trip still going: sends the morning note where it is the 8 AM hour. */
+export async function runMorningPush(firestore: Firestore, messaging: Messaging, now: number) {
+  const trips = await firestore
+    .collection('apps/waypoint/trips')
+    .where('endDate', '>=', now - 2 * DAY_MS)
+    .get();
+  const results = await Promise.allSettled(
+    trips.docs.map((trip) => sendTripMorning(firestore, messaging, trip.id, trip.data(), now)),
+  );
+  results.forEach((result) => {
+    if (result.status === 'rejected') {
+      logger.error('Morning push failed for one trip', {
+        error: result.reason instanceof Error ? result.reason.message : String(result.reason),
+      });
+    }
+  });
+  return {
+    checked: trips.size,
+    devices: results.reduce((total, result) => total + (result.status === 'fulfilled' ? result.value : 0), 0),
+  };
+}
 
-    const results = await Promise.allSettled(
-      trips.docs.map((trip) => sendTripMorning(firestore, messaging, trip.id, trip.data(), now)),
-    );
-    results.forEach((result) => {
-      if (result.status === 'rejected') {
-        logger.error('Morning push failed for one trip', {
-          error: result.reason instanceof Error ? result.reason.message : String(result.reason),
-        });
-      }
-    });
-    logger.info('Morning push', {
-      checked: trips.size,
-      devices: results.reduce((total, result) => total + (result.status === 'fulfilled' ? result.value : 0), 0),
-    });
-  },
-);
+/**
+ * At 8 AM trip time, one push per member: their due to-dos, the to-dos due before an event in the
+ * next three days, the getting-ready note two days out, and a line for expected expenses that
+ * closed since yesterday. Nothing to say sends and writes nothing.
+ */
+export const sendMorningPush = onSchedule({ schedule: 'every 30 minutes', timeoutSeconds: 300 }, async () => {
+  logger.info('Morning push', await runMorningPush(getFirestore(), getMessaging(), Date.now()));
+});
 
 export default sendMorningPush;
