@@ -534,7 +534,7 @@ Free to Spend is the money nobody has claimed. Home shows it, and tapping it sho
 | "Did not arrive" | can be put back for 14 days | | "Put this day back" disappears after that |
 | The day money arrived | today or earlier | | the date picker stops at today |
 | Correcting a confirmed day | only days in the recent window | older months are summed once and kept | Days lists the recent window (from the 1st of the month after the newest closed month, or the past 180 days on a newer plan); "Earlier months" opens any month back to the plan's start, read-only, and its days open but are not corrected |
-| A month closes | 15 days after it ends | stays clear of the 14 days a late day can be confirmed | nothing, unless something dated in it changes: then "Updating your history" shows until it is summed again |
+| A month closes | 15 days after it ends | stays clear of the 14 days a late day can be confirmed | nothing, unless something dated in it changes: then the server sums it again while the screens keep their figures |
 | Changing the plan | from today, a date after today (up to about ten years), one coming income day or a stretch | a change never reaches back | Next is off with a sentence in the footer |
 | Ending or archiving | a last day of today or later; archiving is from today | | the date picker stops at today |
 | "Change what you started with" | until the first income day after the start is confirmed, and at most 14 days after you first entered it | it is a correction, not a new plan | after that: "To fix a balance later, correct the income day or the bill payment it came from." |

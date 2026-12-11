@@ -74,9 +74,10 @@ import {
 } from '@apps/runway/store/listeners/figuresListener';
 import { readLastWriteAt } from '@apps/runway/utils/figuresSnapshot';
 import {
+  selectListenFrom,
   selectRecentFrom,
-  toClosingKey,
 } from '@apps/runway/store/selectors/historySelectors';
+import { toClosingKey } from '@apps/runway/store/historyView';
 import { selectEmailIntakeAttempt } from '@apps/runway/store/selectors/emailSelectors';
 import { selectLevel } from '@apps/runway/store/selectors/levelSelectors';
 import {
@@ -145,6 +146,7 @@ export function useRunwaySync(uid: string | null, attempt: number) {
   const keyStatus = useAppSelector((state) => state.runway.keyStatus);
   const confirmedDayIds = useAppSelector(selectConfirmedDayIds);
   const recentFrom = useAppSelector(selectRecentFrom);
+  const listenFrom = useAppSelector(selectListenFrom);
   const closingKey = useAppSelector((state) =>
     toClosingKey(state.runway.plan?.dirtyFrom ?? null),
   );
@@ -458,7 +460,7 @@ export function useRunwaySync(uid: string | null, attempt: number) {
   }, [uid, keyStatus, closingKey, dispatch]);
 
   useEffect(() => {
-    if (!uid || keyStatus !== 'ready' || recentFrom === null) return;
+    if (!uid || keyStatus !== 'ready' || listenFrom === null) return;
 
     const stops: { current: (() => void)[] } = { current: [] };
     const run = { isCurrent: true };
@@ -471,23 +473,23 @@ export function useRunwaySync(uid: string | null, attempt: number) {
           startDaysListener(
             uid,
             encryption,
-            recentFrom,
-            (days) => dispatch(setDays({ from: recentFrom, days })),
+            listenFrom,
+            (days) => dispatch(setDays({ from: listenFrom, days })),
             fail,
           ),
           startMovesListener(
             uid,
             encryption,
-            recentFrom,
-            (moves) => dispatch(setMoves({ from: recentFrom, moves })),
+            listenFrom,
+            (moves) => dispatch(setMoves({ from: listenFrom, moves })),
             fail,
           ),
           startPurchasesListener(
             uid,
             encryption,
-            recentFrom,
+            listenFrom,
             (purchases) =>
-              dispatch(setPurchases({ from: recentFrom, purchases })),
+              dispatch(setPurchases({ from: listenFrom, purchases })),
             fail,
           ),
         ];
@@ -500,7 +502,7 @@ export function useRunwaySync(uid: string | null, attempt: number) {
       run.isCurrent = false;
       stops.current.forEach((stop) => stop());
     };
-  }, [uid, keyStatus, recentFrom, dispatch]);
+  }, [uid, keyStatus, listenFrom, dispatch]);
 
   const level = useAppSelector(selectLevel);
   const linkHistoryRanges = useAppSelector(selectLinkHistoryRanges);

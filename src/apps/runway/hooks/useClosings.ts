@@ -12,11 +12,10 @@ import { selectIsPlanItemsLoaded } from '@apps/runway/store/selectors/runwaySele
 const SETTLE_MS = 10_000;
 
 /**
- * Rebuilds the closings when the history is waiting for them: the first time a plan with months behind
- * it opens, when a write into a closed month marked them stale, or when they have fallen two months
- * behind. One rebuild runs at a time; when it ends the plan is read again and anything still to do runs
- * next. A rebuild that fails leaves the plan on the newest closing that applies (or, with none, on a
- * "try again"), and `retry` clears that.
+ * Rebuilds the closings only when no closing applies at all: a plan with months behind it and none yet, or
+ * a write into its first month. Any other stale or late closing is the server's to rebuild while the app
+ * reads on the newest one that still applies. One rebuild runs at a time; one that fails shows a
+ * "try again", and `retry` clears that.
  */
 export function useClosings(uid: string | null) {
   const dispatch = useAppDispatch();
