@@ -1,3 +1,5 @@
+import { useMemo } from 'react';
+
 import { Button } from '@moondreamsdev/dreamer-ui/components';
 import { ChevronRight, Lightbulb } from 'lucide-react';
 
@@ -10,6 +12,7 @@ import { selectSortedIdeas, selectSortedStays } from '@apps/waypoint/store/selec
 import { useAppDispatch, useAppSelector } from '@/store';
 import type { TripSpace } from '@apps/waypoint/types';
 import { canCreateItem, canEditExistingItem } from '@apps/waypoint/utils/roleGuards';
+import { getStayPicks, toLiveStayNights } from '@apps/waypoint/utils/stayPick';
 
 interface StaysSectionProps {
   trip: TripSpace;
@@ -21,10 +24,18 @@ interface StaysSectionProps {
 export function StaysSection({ trip, currentUserId, onOpenStayIdeas }: StaysSectionProps) {
   const dispatch = useAppDispatch();
   const stays = useAppSelector(selectSortedStays);
-  const stayIdeaCount = useAppSelector(
-    (state) => selectSortedIdeas(state, trip.id).filter((idea) => idea.ideaType === 'STAY').length,
-  );
+  const stayIdeas = useAppSelector((state) => selectSortedIdeas(state, trip.id));
+  const staysState = useAppSelector((state) => state.waypoint.stays);
   const isEasierPlanning = useIsGateOpen('waypoint', 'easier-planning');
+  const stayIdeaCount = useMemo(() => {
+    const ideas = stayIdeas.filter((idea) => idea.ideaType === 'STAY');
+    const { pickedIds, notChosenIds } = getStayPicks(
+      trip,
+      ideas,
+      toLiveStayNights(staysState.tripId === trip.id ? staysState.items : []),
+    );
+    return ideas.filter((idea) => !pickedIds.has(idea.id) && !notChosenIds.has(idea.id)).length;
+  }, [trip, stayIdeas, staysState]);
   const canAddStays = canCreateItem(trip, currentUserId);
   const canEditExisting = canEditExistingItem(trip, currentUserId);
   const { openEditor, openNew, editor } = useStayEditor(trip, currentUserId);
