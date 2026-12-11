@@ -463,6 +463,14 @@ export const formatLegLabel = (mode: LegMode, minutes: number | null) =>
     ? (LEG_WITHOUT_MINUTES[mode] ?? null)
     : LEG_WORDS[mode](formatLegMinutes(minutes));
 
+/** A leg as it reads inside a sentence: "a 25 min drive", "25 min by transit". */
+export const formatLegPhrase = (mode: LegMode, minutes: number) => {
+  const label = LEG_WORDS[mode](formatLegMinutes(minutes));
+  return mode === 'TRANSIT'
+    ? label
+    : `${/^(8\d?|11|18)\b/.test(label) ? 'an' : 'a'} ${label}`;
+};
+
 const getRegion = (locale: string) => {
   try {
     return new Intl.Locale(locale).maximize().region ?? null;
