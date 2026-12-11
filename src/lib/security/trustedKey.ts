@@ -2,6 +2,7 @@ import { queryOptions } from '@tanstack/react-query';
 
 import { auth } from '@lib/firebase/config';
 import { queryClient } from '@lib/query/queryClient';
+import { clearFallback, reportFallback } from '@lib/fallbacks/fallbacks';
 
 import {
   canKeepDeviceSecrets,
@@ -36,6 +37,7 @@ export const TRUSTED_KEY_MAX_UNCHECKED_MS = 30 * DAY_MS;
 const REGISTER_WAIT_MS = 10_000;
 const REKEEP_WAIT_MS = 3000;
 const SERVER_WAIT_MS = 6000;
+const SERVER_RETRY_MS = 30_000;
 const REFUSED_CODES = new Set([
   'functions/permission-denied',
   'functions/unauthenticated',
@@ -59,6 +61,8 @@ export function createTrustedKeyStore<T extends ServerKey>(
   const keptKeysInUse = new WeakSet<T>();
   const writes = new Map<string, Promise<unknown>>();
   const confirming = new Map<string, Promise<T>>();
+  const serverFailedAt = new Map<string, number>();
+  const writeFallbackKey = `trusted-key-write:${config.name}`;
   const openNotes = new Map<
     string,
     { source: 'kept' | 'server'; serverMs: number | null }
@@ -224,12 +228,15 @@ export function createTrustedKeyStore<T extends ServerKey>(
   const getKey = (uid: string) => queryClient.fetchQuery(keyQueryOptions(uid));
 
   const waitForServer = (uid: string, kept: T) =>
-    Promise.race([
-      confirm(uid, kept),
-      new Promise<never>((_, reject) =>
-        setTimeout(() => reject(new Error('timeout')), SERVER_WAIT_MS),
-      ),
-    ]);
+    new Promise<T>((resolve, reject) => {
+      const timer = setTimeout(
+        () => reject(new Error('timeout')),
+        SERVER_WAIT_MS,
+      );
+      confirm(uid, kept)
+        .then(resolve, reject)
+        .finally(() => clearTimeout(timer));
+    });
 
   return {
     keyQueryOptions,
@@ -242,16 +249,41 @@ export function createTrustedKeyStore<T extends ServerKey>(
       if (!keptKeysInUse.has(current)) return current;
       return waitForServer(uid, current);
     },
-    /** The key to seal with: the server's once it answers (up to 6 seconds), the kept copy only offline; a refusal rejects. */
+    /** The key to seal with: the server's once it answers (up to 6 seconds), the kept copy offline or for 30 seconds after the server failed to answer; a refusal rejects. */
     getWriteKey: async (uid: string) => {
       const current = await getKey(uid);
       if (!keptKeysInUse.has(current)) return current;
       if (typeof navigator !== 'undefined' && navigator.onLine === false)
         return current;
-      return waitForServer(uid, current).catch((error: unknown) => {
-        if (REFUSED_CODES.has(readCode(error))) throw error;
-        return current;
-      });
+      // A server that just failed to answer isn't waited on again for every save.
+      const failedAt = serverFailedAt.get(uid);
+      if (failedAt && Date.now() - failedAt < SERVER_RETRY_MS) return current;
+      return waitForServer(uid, current).then(
+        (serverKey) => {
+          clearFallback(writeFallbackKey);
+          return serverKey;
+        },
+        (error: unknown) => {
+          if (REFUSED_CODES.has(readCode(error))) throw error;
+          serverFailedAt.set(uid, Date.now());
+          reportFallback({
+            key: writeFallbackKey,
+            feature: 'Saving sealed data',
+            wanted: "the server's key",
+            used: "this browser's kept key",
+            reason: `the server didn't answer within ${SERVER_WAIT_MS / 1000} seconds`,
+            cause: {
+              stage: 'confirming the key',
+              detail: readCode(error) || String(error),
+            },
+            facts: [
+              `Key: ${config.name}`,
+              `Next try after ${SERVER_RETRY_MS / 1000} seconds`,
+            ],
+          });
+          return current;
+        },
+      );
     },
     /** Which key this open used and how long the server took, for a debug viewer; in memory only. */
     getOpenNote: (uid: string) => openNotes.get(uid) ?? null,

@@ -46,7 +46,7 @@ assert.equal(
 );
 assert.match(
   sync,
-  /\(isKeptKey\(encryption\)\s*\?\s*getHelmServerKey\(uid\)\s*:\s*Promise\.resolve\(encryption\)\s*\)\.then\(\(serverKey\) => ensureSelfWho\(uid, serverKey, name\)\)/,
+  /getHelmServerKey\(uid\)\s*\.then\(\(serverKey\) => ensureSelfWho\(uid, serverKey, name\)\)/,
   'a kept key never creates the person: only the server’s key does',
 );
 assert.doesNotMatch(

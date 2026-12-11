@@ -11,7 +11,6 @@ import { createSealedReader } from '@lib/security';
 import { isKeyRefusal } from '@lib/security/trustedKey';
 import {
   clearHelmKey,
-  getHelmEncryption,
   openHelmEncryption,
   getHelmServerKey,
   isKeptKey,
@@ -246,13 +245,8 @@ function useSelfWho(uid: string | null, displayName: string | null) {
     const make = () => {
       if (isMaking.current) return;
       isMaking.current = true;
-      getHelmEncryption(uid)
-        .then((encryption) =>
-          (isKeptKey(encryption)
-            ? getHelmServerKey(uid)
-            : Promise.resolve(encryption)
-          ).then((serverKey) => ensureSelfWho(uid, serverKey, name)),
-        )
+      getHelmServerKey(uid)
+        .then((serverKey) => ensureSelfWho(uid, serverKey, name))
         .catch((error: unknown) =>
           console.error('Helm could not make the person', error),
         )
