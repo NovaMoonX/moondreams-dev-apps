@@ -36,7 +36,7 @@ async function writeAll(firestore: Firestore, writes: { path: string; data: Reco
   }
 }
 
-/** Seeds a deliberately oversized trip (120 members, a live timeline, 150 expenses and 38 more that closed out) for scale checks; returns the documents written. Emulators only. */
+/** Seeds a deliberately oversized trip (120 members, a live timeline, 250 expenses of which 150 are expected and 75 of those closed) for scale checks; returns the documents written. Emulators only. */
 export async function seedWaypointScaleTrip({ context, tripStart, alexUid, taylorUid, jamieUid, timezone }: ScaleInput) {
   const firestore = context.firestore;
   const joinedAt = context.now - DAY_MS;
@@ -356,6 +356,61 @@ export async function seedWaypointScaleTrip({ context, tripStart, alexUid, taylo
       createdBy: index % 4 === 0 ? taylorUid : alexUid,
       createdAt: joinedAt,
       lastEditedAt: context.now,
+    });
+  });
+
+  // Expected ones with no payer: the first 37 closed (days before the trip), the rest still open on later days. Half are ranges; scale-expected-0 has an early payment not yet returned.
+  Array.from({ length: 62 }, (_, index) => index).forEach((index) => {
+    const id = `scale-expected-${index}`;
+    const isRange = index % 2 === 0;
+    add(`${tripPath}/expenses/${id}`, {
+      id,
+      tripId: TRIP_ID,
+      dayIndex: index < 37 ? -3 + (index % 4) : 1 + (index % (TRIP_DAYS - 1)),
+      title: `${['Boat tour', 'Groceries', 'Tickets', 'Parking', 'Dinner'][index % 5]} (expected) #${index + 1}`,
+      amount: isRange ? null : 30 + (index % 11) * 8,
+      amountMin: isRange ? 40 + (index % 5) * 10 : null,
+      amountMax: isRange ? 90 + (index % 5) * 10 : null,
+      paidAmount: null,
+      currency: 'USD',
+      isPerPerson: index % 12 === 1,
+      payerUid: null,
+      status: 'EXPECTED',
+      category: EXPENSE_CATEGORIES[index % EXPENSE_CATEGORIES.length],
+      customCategoryLabel: null,
+      targetType: 'EVERYONE_CURRENT',
+      targetMemberIds: memberUids,
+      splitAmounts: null,
+      paidMemberStatus: closedMemberStatus,
+      earlyPayments:
+        index === 0 ? { [taylorUid]: { toUid: alexUid, amount: 2, paidAt: context.now - 3_600_000, isReturned: false, returnedAt: null } } : {},
+      note: null,
+      groupLabel: null,
+      linkedTo: null,
+      reopenedAt: null,
+      createdBy: index % 10 === 3 ? taylorUid : alexUid,
+      createdAt: joinedAt,
+      lastEditedAt: context.now,
+    });
+  });
+
+  Array.from({ length: 2 }).forEach((_, index) => {
+    add(`apps/waypoint/personalExpenses/${alexUid}/items/scale-personal-closed-${index}`, {
+      id: `scale-personal-closed-${index}`,
+      tripId: TRIP_ID,
+      dayIndex: -1 - index,
+      title: `${['Museum entry', 'Late snack'][index]} (closed)`,
+      amount: null,
+      amountMin: 12 + index * 6,
+      amountMax: 24 + index * 6,
+      currency: 'USD',
+      status: 'EXPECTED',
+      category: EXPENSE_CATEGORIES[index % EXPENSE_CATEGORIES.length],
+      customCategoryLabel: null,
+      note: null,
+      reopenedAt: null,
+      createdAt: joinedAt,
+      lastEditedAt: joinedAt,
     });
   });
 

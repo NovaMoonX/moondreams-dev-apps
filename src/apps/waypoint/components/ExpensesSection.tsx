@@ -1,4 +1,4 @@
-import { memo, useEffect, useMemo, useState, type CSSProperties, type ReactNode } from 'react';
+import { memo, useCallback, useEffect, useMemo, useState, type CSSProperties, type ReactNode } from 'react';
 
 import {
   Button,
@@ -8,7 +8,7 @@ import {
 import AppSelect from '@/components/AppSelect';
 import { useActionModal, useToast } from '@moondreamsdev/dreamer-ui/hooks';
 import { join } from '@moondreamsdev/dreamer-ui/utils';
-import { ChevronRight, HandCoins, ListFilter, Lock, Receipt, Ticket, Users } from 'lucide-react';
+import { ChevronRight, HandCoins, ListFilter, Lock, Receipt, Users } from 'lucide-react';
 
 import Drawer from '@/components/Drawer';
 import AppToggle from '@/components/AppToggle';
@@ -42,6 +42,10 @@ import SectionHeader from '@/components/SectionHeader';
 import EarlyPaymentModal from '@apps/waypoint/components/EarlyPaymentModal';
 import DuesSummary from '@apps/waypoint/components/DuesSummary';
 import PaidBackSheet from '@apps/waypoint/components/PaidBackSheet';
+import CloseOutCard from '@apps/waypoint/components/CloseOutCard';
+import SettleClosedSubview from '@apps/waypoint/components/SettleClosedSubview';
+import type { PayerMember } from '@apps/waypoint/components/PayerChip';
+import { sortIntoBatches } from '@apps/waypoint/utils/closeOutBatches';
 import { describeReversal, getRepaidStatus } from '@apps/waypoint/utils/repaidStatus';
 import ExpenseFormModal from '@apps/waypoint/components/ExpenseFormModal';
 import ReceiptSplitScreen, { type ReceiptSplitPrefill } from '@apps/waypoint/components/ReceiptSplitScreen';
@@ -186,13 +190,16 @@ function describeSplit(
 }
 
 const PERSONAL_PREVIEW_COUNT = 3;
-const CLOSED_CARD_TITLES = 3;
 const CLOSED_FOLD_HELP =
   'These were expected on days that have passed. Enter what they cost, or put one back if it’s still coming.';
 const END_FOLD_KEY = 'end';
 const PERSONAL_FOLD_KEY = 'personal';
 const PERSONAL_SHEET_FOLD_KEY = 'personal-sheet';
 const MAX_TIMER_MS = 2_147_483_647;
+const NO_LEFT_IDS: string[] = [];
+
+const parseLeftIds = (stored: unknown): string[] | null =>
+  Array.isArray(stored) && stored.every((id) => typeof id === 'string') ? (stored as string[]) : null;
 const EAGER_DAYS = 3;
 const ESTIMATED_ROW_HEIGHT = 72;
 
@@ -334,6 +341,12 @@ function ExpensesSection({ trip, currentUserId }: ExpensesSectionProps) {
   const [isSplitSubmitting, setIsSplitSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [now, setNow] = useState(() => Date.now());
+  const [isSettleOpen, setIsSettleOpen] = useState(false);
+  const [closeOutLeftIds, setCloseOutLeftIds] = useLocalStorageState<string[]>(
+    `waypoint:${currentUserId}:closeOutLeft:${trip.id}`,
+    NO_LEFT_IDS,
+    parseLeftIds,
+  );
   const [openFolds, setOpenFolds] = useState<ReadonlySet<string>>(new Set());
   const dayCount = getDayCount(trip.startDate, trip.endDate);
   const currency = 'USD';
@@ -1289,8 +1302,6 @@ function ExpensesSection({ trip, currentUserId }: ExpensesSectionProps) {
   const askedPersonal = personalExpenses.filter(
     (expense) => expense.status === 'EXPECTED' && isPersonalClosed(expense),
   );
-  const askedCount = askedShared.length + askedPersonal.length;
-  const askedTitles = [...askedShared, ...askedPersonal].map((expense) => expense.title);
 
   const scrollToClosed = () => {
     const targets = askedShared
@@ -1313,70 +1324,54 @@ function ExpensesSection({ trip, currentUserId }: ExpensesSectionProps) {
     );
   };
 
-  const renderClosedCard = () => {
-    if (askedCount === 0) {
-      return null;
-    }
-    const single = askedShared[0] ?? askedPersonal[0];
-    const singleRange = askedShared.length === 1 ? getDisplayRange(askedShared[0]) : null;
-    const singleAmount = singleRange
-      ? formatTotal(singleRange.min, singleRange.max, currency)
-      : formatPersonalRange(askedPersonal[0] ? readPersonalAmount(askedPersonal[0]) : { min: 0, max: 0 }, currency);
-    return (
-      <div className='border-border bg-card space-y-4 rounded-2xl border p-5'>
-        <div className='flex items-start gap-3'>
-          <span className='bg-secondary flex h-10 w-10 shrink-0 items-center justify-center rounded-xl' aria-hidden='true'>
-            <Ticket className='h-5 w-5' />
-          </span>
-          <div className='min-w-0'>
-            <p className='font-semibold text-pretty'>
-              {askedCount === 1 ? `What did ${single.title} cost?` : `What did ${askedCount} expenses cost?`}
-            </p>
-            <p className='text-muted-foreground text-sm text-pretty'>
-              {askedCount === 1
-                ? `Expected ${singleAmount}${single.dayIndex === null ? '' : ` · ${getDayLabel(trip.startDate, single.dayIndex, dayCount)}`} · not counted now`
-                : askedTitles.length > CLOSED_CARD_TITLES
-                  ? `${askedTitles.slice(0, CLOSED_CARD_TITLES).join(', ')} and ${askedTitles.length - CLOSED_CARD_TITLES} more`
-                  : askedTitles.join(', ')}
-            </p>
-          </div>
-        </div>
-        <div className='flex flex-wrap gap-2'>
-          {askedCount === 1 ? (
-            <>
-              <Button
-                type='button'
-                className='min-h-10'
-                onClick={() =>
-                  askedShared.length === 1
-                    ? (setPayError(null), setPaying({ id: askedShared[0].id }))
-                    : setPersonalFormExpense(askedPersonal[0])
-                }
-              >
-                Enter what it really cost
-              </Button>
-              <Button
-                type='button'
-                variant='tertiary'
-                className='min-h-10'
-                onClick={() =>
-                  void (askedShared.length === 1
-                    ? handlePutBack(askedShared[0])
-                    : handlePutPersonalBackFromCard(askedPersonal[0]))
-                }
-              >
-                Put it back
-              </Button>
-            </>
-          ) : (
-            <Button type='button' className='min-h-10' onClick={scrollToClosed}>
-              Go through them
-            </Button>
-          )}
-        </div>
-      </div>
-    );
-  };
+  const closeSettle = useCallback(() => setIsSettleOpen(false), []);
+  const batches = sortIntoBatches(askedShared, askedPersonal);
+  const paidCounts = expenses.reduce<Map<string, number>>(
+    (tally, expense) =>
+      expense.status === 'PAID' && expense.payerUid !== null
+        ? tally.set(expense.payerUid, (tally.get(expense.payerUid) ?? 0) + 1)
+        : tally,
+    new Map(),
+  );
+  const payerMembers: PayerMember[] = [...memberIds]
+    .sort(
+      (a, b) =>
+        Number(b === currentUserId) - Number(a === currentUserId) ||
+        (paidCounts.get(b) ?? 0) - (paidCounts.get(a) ?? 0) ||
+        memberLabel(a).localeCompare(memberLabel(b)),
+    )
+    .map((uid) => ({
+      uid,
+      name: memberLabel(uid),
+      isYou: uid === currentUserId,
+      user: { uid, displayName: memberInfo?.map[uid]?.displayName, photoURL: memberInfo?.map[uid]?.photoURL },
+    }));
+
+  const renderClosedCard = () => (
+    <CloseOutCard
+      trip={trip}
+      currency={currency}
+      dayCount={dayCount}
+      memberIds={memberIds}
+      askedShared={askedShared}
+      askedPersonal={askedPersonal}
+      exact={batches.exact}
+      estimates={batches.estimates}
+      leftIds={closeOutLeftIds}
+      onEnterOne={() =>
+        askedShared.length === 1
+          ? (setPayError(null), setPaying({ id: askedShared[0].id }))
+          : setPersonalFormExpense(askedPersonal[0])
+      }
+      onPutBackOne={() =>
+        void (askedShared.length === 1
+          ? handlePutBack(askedShared[0])
+          : handlePutPersonalBackFromCard(askedPersonal[0]))
+      }
+      onShowFolds={scrollToClosed}
+      onSettle={() => setIsSettleOpen(true)}
+    />
+  );
 
   const renderChipGroup = (
     label: string,
@@ -1957,6 +1952,25 @@ function ExpensesSection({ trip, currentUserId }: ExpensesSectionProps) {
         onSubmit={handleSplitSubmit}
         onClose={() => setSplittingExpense(null)}
       />
+      {isSettleOpen && (
+        <SettleClosedSubview
+          trip={trip}
+          currentUserId={currentUserId}
+          currency={currency}
+          memberIds={memberIds}
+          members={payerMembers}
+          exact={batches.exact}
+          estimates={batches.estimates}
+          yours={batches.yours}
+          canAnswerShared={canAddExpenses}
+          getLinkedDay={(id) => closeDays.get(id) ?? null}
+          onClose={closeSettle}
+          onLeaveRest={(ids) => {
+            setCloseOutLeftIds((current) => Array.from(new Set([...current, ...ids])));
+            closeSettle();
+          }}
+        />
+      )}
     </section>
   );
 }

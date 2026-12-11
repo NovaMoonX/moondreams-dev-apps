@@ -3,6 +3,12 @@ import assert from 'node:assert/strict';
 
 import { getExpenseCloseDay as serverCloseDay } from '../../functions/src/apps/waypoint/expenseCloseOut.ts';
 import {
+  EACH_OWN,
+  describeBatchSave,
+  getSettleChanges,
+  sortIntoBatches,
+} from '../../src/apps/waypoint/utils/closeOutBatches.ts';
+import {
   getCloseInstant,
   getExpenseCloseDay,
   getExpenseState,
@@ -432,6 +438,97 @@ const cases: { name: string; actual: unknown; want: unknown }[] = [
     want: null,
   },
 ];
+
+const shared = (
+  id: string,
+  extra: Partial<{
+    amount: number | null;
+    amountMin: number | null;
+    amountMax: number | null;
+    earlyPayments: Record<string, { isReturned: boolean }>;
+  }> = {},
+) => ({ id, amount: null, amountMin: 10, amountMax: 10, ...extra });
+const sorted = sortIntoBatches(
+  [
+    shared('exact', { amount: 20, amountMin: null, amountMax: null }),
+    shared('range', { amountMin: 10, amountMax: 30 }),
+    shared('no price', { amountMin: null, amountMax: null }),
+    shared('unreturned', { amount: 5, earlyPayments: { a: { isReturned: false } } }),
+    shared('returned', { amount: 5, earlyPayments: { a: { isReturned: true } } }),
+  ],
+  [{ id: 'mine' }],
+);
+const ids = (rows: Array<{ id: string }>) => rows.map((row) => row.id);
+const nameOf = (uid: string) => (uid === 'sam' ? 'Sam' : 'Alex');
+const emptyDraft = { batchPayer: null, rowPayers: {} };
+
+const batchCases = [
+  { name: 'exact batch holds the exact and the returned early payment', actual: ids(sorted.exact), want: ['exact', 'returned'] },
+  { name: 'a range is an estimate', actual: ids(sorted.estimates), want: ['range', 'no price'] },
+  { name: 'an unreturned early payment is in no batch', actual: ids(sorted.ownSheet), want: ['unreturned'] },
+  { name: 'personal passes through', actual: ids(sorted.yours), want: ['mine'] },
+  { name: 'nothing picked writes 0 rows', actual: describeBatchSave(['a', 'b'], emptyDraft, nameOf).rows.length, want: 0 },
+  {
+    name: 'one row own pick writes 1 row',
+    actual: describeBatchSave(['a', 'b'], { batchPayer: null, rowPayers: { a: 'sam' } }, nameOf),
+    want: { rows: [{ id: 'a', payer: 'sam' }], splitLine: '1 by Sam' },
+  },
+  {
+    name: 'batch Sam plus one row Alex',
+    actual: describeBatchSave(['a', 'b'], { batchPayer: 'sam', rowPayers: { b: 'alex' } }, nameOf).splitLine,
+    want: '1 by Sam, 1 by Alex',
+  },
+  {
+    name: 'changing the batch payer leaves the row own pick',
+    actual: describeBatchSave(['a', 'b'], { batchPayer: 'alex', rowPayers: { b: 'sam' } }, nameOf).rows,
+    want: [
+      { id: 'a', payer: 'alex' },
+      { id: 'b', payer: 'sam' },
+    ],
+  },
+  {
+    name: 'each their own',
+    actual: describeBatchSave(['a', 'b', 'c'], { batchPayer: EACH_OWN, rowPayers: {} }, nameOf).splitLine,
+    want: '3 each their own',
+  },
+  {
+    name: 'rows without an amount are dropped',
+    actual: ids(describeBatchSave(['a', 'b'], { batchPayer: 'sam', rowPayers: {} }, nameOf, (id) => id === 'a').rows),
+    want: ['a'],
+  },
+  {
+    name: 'unticked rows are dropped',
+    actual: ids(describeBatchSave(['a'], { batchPayer: 'sam', rowPayers: { z: 'alex' } }, nameOf).rows),
+    want: ['a'],
+  },
+  {
+    name: 'a per-person estimate answered 40 keeps its basis',
+    actual: getSettleChanges({ amount: null, splitAmounts: null }, 40, 'sam', 7),
+    want: {
+      status: 'PAID',
+      payerUid: 'sam',
+      amount: 40,
+      amountMin: null,
+      amountMax: null,
+      paidAmount: null,
+      reopenedAt: null,
+      lastEditedAt: 7,
+    },
+  },
+  { name: 'each their own is a null payer, paid', actual: getSettleChanges({ amount: 5 }, 5, null, 1).payerUid, want: null },
+  { name: 'amount rounds to cents', actual: getSettleChanges({ amount: null }, 10.456, null, 1).amount, want: 10.46 },
+  {
+    name: 'a custom split is cleared when the amount changed',
+    actual: 'splitAmounts' in getSettleChanges({ amount: 10, splitAmounts: { a: 10 } }, 12, null, 1),
+    want: true,
+  },
+  {
+    name: 'a custom split stays when the amount did not change',
+    actual: 'splitAmounts' in getSettleChanges({ amount: 10, splitAmounts: { a: 10 } }, 10, null, 1),
+    want: false,
+  },
+];
+cases.push(...batchCases);
 
 const failures = cases.filter(({ actual, want }) => {
   try {
