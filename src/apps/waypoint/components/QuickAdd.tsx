@@ -47,7 +47,7 @@ import type {
   PlaceSelectionResult,
 } from '@/lib/places/types';
 import { UNDO_WINDOW_MS } from '@/lib/undo';
-import { useAppDispatch } from '@/store';
+import { useAppDispatch, useAppSelector } from '@/store';
 import { getDayCount, getDayDateLabel } from '@/utils/dateRangeUtils';
 import { getErrorMessage } from '@/utils/errorUtils';
 import { formatClockTime } from '@/utils/formatUtils';
@@ -83,9 +83,12 @@ import type {
   MealType,
   TimeBlock,
   TimelineEvent,
+  TravelInfo,
   TripIdea,
   TripSpace,
 } from '@apps/waypoint/types';
+import { selectTravelInfos } from '@apps/waypoint/store/selectors';
+import { readDuringBooking } from '@apps/waypoint/utils/bookedLegs';
 import { createEventLink } from '@apps/waypoint/utils/eventLinks';
 import { canUseOutings } from '@apps/waypoint/utils/eventGroups';
 import { getIdeaTiming } from '@apps/waypoint/utils/ideaLabels';
@@ -401,15 +404,19 @@ function Chip({
 }
 
 /** The amber lines for one previewed line at its read time, against what is already on that day. */
-function getLineFit(trip: TripSpace, events: TimelineEvent[], event: ReturnType<typeof buildEvent>, id: string, now: number) {
+function getLineFit(trip: TripSpace, events: TimelineEvent[], travelInfos: TravelInfo[], event: ReturnType<typeof buildEvent>, id: string, now: number) {
   const stop = toFitStop(trip, { ...event, id }, Object.keys(trip.members));
   if (stop === null) return [];
   const zone = getEventTime(trip, event).timezone;
-  return checkTimeFit({
-    stop,
-    others: getDayFitStops(trip, events, stop.startMs, zone, []),
-    now: getPastCheckNow(trip, stop.startMs, zone, now),
-  });
+  const duringBooking = readDuringBooking(trip, travelInfos, stop.startMs);
+  return [
+    ...(duringBooking === null ? [] : [{ kind: 'TRAVEL' as const, text: duringBooking }]),
+    ...checkTimeFit({
+      stop,
+      others: getDayFitStops(trip, events, stop.startMs, zone, []),
+      now: getPastCheckNow(trip, stop.startMs, zone, now),
+    }),
+  ];
 }
 
 /** Typed lines read into events on the device ("dinner Fri 7 Pizzeria Bianco"), previewed before anything is saved. */
@@ -485,6 +492,7 @@ export default function QuickAdd({
   const dispatch = useAppDispatch();
   const queryClient = useQueryClient();
   const now = useNow(60_000);
+  const travelInfos = useAppSelector(selectTravelInfos);
   const { addToast } = useToast();
   const fieldRef = useRef<HTMLTextAreaElement>(null);
   const [text, setText] = useState('');
@@ -1136,7 +1144,7 @@ export default function QuickAdd({
                   )}
                   {!view.isIdea && !line.isFlight && (
                     <FitWarnings
-                      lines={getLineFit(trip, events, buildEvent(view, currentUserId), view.key, now)}
+                      lines={getLineFit(trip, events, travelInfos, buildEvent(view, currentUserId), view.key, now)}
                       isCompact
                     />
                   )}

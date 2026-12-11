@@ -54,9 +54,7 @@ import {
 } from '@apps/waypoint/queries/flightLookup';
 import type {
   FlightAirport,
-  FoundFlight,
   TravelDirection,
-  TravelEnd,
   TravelFlight,
   TravelInfo,
   TravelLeg,
@@ -75,12 +73,19 @@ import {
   isTimedWay,
 } from '@apps/waypoint/utils/travelInfo';
 import {
+  fromEnd,
+  getWeekday,
+  parseFlight,
+  toEnd,
+  toFlightText,
+  toFoundLeg,
+  withAirportList,
+  type FoundLeg,
+} from '@apps/waypoint/components/travelFlowHelpers';
+import {
   getAirportPlace,
   pickFoundFlight,
-  toFlightEnd,
-  toLocalDateTime,
   toTripDate,
-  toTripDayIndex,
 } from '@apps/waypoint/utils/flightStatus';
 
 type Dir = Exclude<TravelDirection, 'BETWEEN'>;
@@ -116,22 +121,6 @@ interface Side {
   joinId: string | null | undefined;
 }
 
-interface FoundLeg {
-  key: string;
-  flight: FoundFlight;
-  leg: Pick<
-    TravelLeg,
-    | 'from'
-    | 'to'
-    | 'departDayIndex'
-    | 'departTime'
-    | 'departZone'
-    | 'arriveDayIndex'
-    | 'arriveTime'
-    | 'arriveZone'
-  >;
-}
-
 interface Lookup {
   key: string;
   outcome: FlightLookupOutcome;
@@ -148,47 +137,6 @@ const JOIN_DAY_FORMAT = new Intl.DateTimeFormat(undefined, {
   weekday: 'short',
   timeZone: 'UTC',
 });
-const FLIGHT_RE = /^([A-Z][A-Z0-9]|[A-Z0-9][A-Z])\s*(\d{1,4})$/;
-const AIRPORT_RE = /^[A-Z]{3}$/;
-const WEEKDAY_FORMAT = new Intl.DateTimeFormat(undefined, {
-  weekday: 'short',
-  timeZone: 'UTC',
-});
-
-const getWeekday = (trip: TripSpace, dayIndex: number) => {
-  const date = new Date(trip.startDate + dayIndex * 86_400_000);
-  return `${WEEKDAY_FORMAT.format(date)} ${date.getUTCDate()}`;
-};
-
-const parseFlight = (text: string): TravelFlight | null => {
-  const match = FLIGHT_RE.exec(text.trim().toUpperCase());
-  return match === null
-    ? null
-    : {
-        airlineIata: match[1],
-        flightNumber: match[2],
-        flightKey: match[1] + match[2],
-      };
-};
-
-const toEnd = (text: string): TravelEnd | null => {
-  const label = text.trim();
-  return label === ''
-    ? null
-    : {
-        label,
-        code: AIRPORT_RE.test(label) ? label : null,
-        placeId: null,
-        latitude: null,
-        longitude: null,
-      };
-};
-
-const fromEnd = (end: TravelEnd | null) => end?.code ?? end?.label ?? '';
-
-const toFlightText = (flight: TravelFlight | null) =>
-  flight === null ? '' : `${flight.airlineIata} ${flight.flightNumber}`;
-
 const toLookupKey = (side: Side) => {
   const flight = parseFlight(side.flightNumber);
   return flight === null ? null : `${flight.flightKey}_${side.flightDayIndex}`;
@@ -200,54 +148,6 @@ const getFoundLeg = (side: Side) =>
   side.found.key === toLookupKey(side)
     ? side.found
     : null;
-
-/** A found flight as trip-relative legs: each end's day and clock in its airport's zone, `null` where that is the trip's own. */
-function toFoundLeg(
-  trip: TripSpace,
-  key: string,
-  flight: FoundFlight,
-): FoundLeg | null {
-  const departZone = flight.origin?.zone ?? null;
-  const arriveZone = flight.destination?.zone ?? null;
-  if (
-    flight.scheduledDepartAt === null ||
-    flight.scheduledArriveAt === null ||
-    departZone === null ||
-    arriveZone === null
-  ) {
-    return null;
-  }
-  const depart = toLocalDateTime(flight.scheduledDepartAt, departZone);
-  const arrive = toLocalDateTime(flight.scheduledArriveAt, arriveZone);
-  const ownZone = (zone: string) => (zone === trip.timezone ? null : zone);
-  return {
-    key,
-    flight,
-    leg: {
-      from: toFlightEnd(flight.origin),
-      to: toFlightEnd(flight.destination),
-      departDayIndex: toTripDayIndex(trip.startDate, depart.date),
-      departTime: depart.time,
-      departZone: ownZone(departZone),
-      arriveDayIndex: toTripDayIndex(trip.startDate, arrive.date),
-      arriveTime: arrive.time,
-      arriveZone: ownZone(arriveZone),
-    },
-  };
-}
-
-const withAirportList =
-  (airports: readonly AirportOption[]) =>
-  (airport: FlightAirport | null): FlightAirport | null => {
-    if (airport === null) return null;
-    const known = airports.find((each) => each.iataCode === airport.iata);
-    return {
-      ...airport,
-      city: airport.city ?? known?.city ?? null,
-      name: airport.name ?? known?.name ?? null,
-      zone: airport.zone ?? known?.timezone ?? null,
-    };
-  };
 
 function toSide(dir: Dir, info: TravelInfo | null, lastDay: number): Side {
   const fresh: Side = {
@@ -400,7 +300,7 @@ function patchLegs(
   return existing.legs.map((each, at) => (at === index ? patched : each));
 }
 
-interface DayTimeFieldsProps {
+export interface DayTimeFieldsProps {
   trip: TripSpace;
   dayCount: number;
   dayLabel: string;
@@ -411,9 +311,10 @@ interface DayTimeFieldsProps {
   onDay: (dayIndex: number) => void;
   /** Without it the time field is left out. */
   onTime?: (time: string) => void;
+  isTimeRequired?: boolean;
 }
 
-function DayTimeFields({
+export function DayTimeFields({
   trip,
   dayCount,
   dayLabel,
@@ -422,6 +323,7 @@ function DayTimeFields({
   time = '',
   onDay,
   onTime,
+  isTimeRequired = false,
 }: DayTimeFieldsProps) {
   const [isOtherDay, setIsOtherDay] = useState(false);
   const days = Array.from(
@@ -474,7 +376,7 @@ function DayTimeFields({
       {onTime !== undefined && (
         <div className='space-y-2'>
           <p className='text-muted-foreground text-xs font-medium'>
-            Time (optional)
+            {isTimeRequired ? 'Time' : 'Time (optional)'}
           </p>
           <Input
             type='time'
@@ -649,6 +551,7 @@ function TravelInfoFlowBody({
             id: isLeaving ? null : (existing?.id ?? null),
             direction: dir,
             way: side.way as Way,
+            betweenStops: null,
             travellerIds: isLeaving
               ? [currentUserId]
               : (existing?.travellerIds ?? [selfId]),

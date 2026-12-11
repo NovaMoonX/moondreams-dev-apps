@@ -71,12 +71,14 @@ interface DeferRemovalInput {
   removals: { kind: 'events' | 'stays' | 'rentals' | 'checklist' | 'expenses'; id: string }[];
   /** Items the same write changes, shown as they will read until it lands. */
   changes?: { kind: 'events' | 'stays' | 'rentals'; id: string; value: unknown }[];
+  /** Names what else the same Undo hides, such as a booking removed with its stop (`travelDeleteKey`); defaults to a key of its own. */
+  key?: string;
   /** Resolves to a sentence for the person when the write fails, or null. */
   commit: () => Promise<string | null>;
 }
 
 /** Hides the items at once and writes their removal only once the Undo has passed, so nobody else sees them go and come back. */
-export function deferTripRemoval({ tripId, message, removals, changes = [], commit }: DeferRemovalInput) {
+export function deferTripRemoval({ tripId, message, removals, changes = [], key, commit }: DeferRemovalInput) {
   const token = generateUuid();
   const writes = [...removals.map((removal) => ({ ...removal, value: null })), ...changes].reduce<
     Partial<Record<string, ReturnType<typeof toHeldWrite<unknown>>[]>>
@@ -89,7 +91,7 @@ export function deferTripRemoval({ tripId, message, removals, changes = [], comm
   );
   store.dispatch(waypointHeldActions.hold({ token, scope: tripId, writes }));
   deferAction(
-    `waypoint-remove:${tripId}:${token}`,
+    key ?? `waypoint-remove:${tripId}:${token}`,
     message,
     async () => {
       const failure = await commit().catch((error: unknown) => getErrorMessage(error, "That didn't save. Try again in a moment."));
@@ -116,7 +118,8 @@ const canChangeItem = (
   if (kind === 'TRAVEL') {
     const was = data.travellerIds as string[];
     const next = write !== 'REMOVE' && Array.isArray(write.travellerIds) ? write.travellerIds : was;
-    return canWriteTravel(trip, uid, was) && canWriteTravel(trip, uid, next);
+    const direction = data.direction === 'BETWEEN' ? 'BETWEEN' : null;
+    return canWriteTravel(trip, uid, was, direction) && canWriteTravel(trip, uid, next, direction);
   }
   return canEditExistingItem(trip, uid);
 };
