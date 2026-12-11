@@ -988,23 +988,23 @@ function PurchaseScreen({
             />
           )}
           {isPlaceable && billChoices.length > 0 && (
-            <p className='-mb-2 text-sm font-medium'>
-              {AUTO_PAY_WORDS.itsABillCaption}
-            </p>
-          )}
-          {isPlaceable && billChoices.length > 0 && (
-            <ActionGroup isRoomy>
-              <ActionRow
-                isGrouped
-                isRoomy
-                hasChevron
-                icon={<ReceiptText />}
-                label={AUTO_PAY_WORDS.itsABill}
-                subtitle={AUTO_PAY_WORDS.itsABillSub}
-                isDisabled={isBusy}
-                onClick={() => setIsPickingBill(true)}
-              />
-            </ActionGroup>
+            <div className='space-y-2'>
+              <p className='text-sm font-medium'>
+                {AUTO_PAY_WORDS.itsABillCaption}
+              </p>
+              <ActionGroup isRoomy>
+                <ActionRow
+                  isGrouped
+                  isRoomy
+                  hasChevron
+                  icon={<ReceiptText />}
+                  label={AUTO_PAY_WORDS.itsABill}
+                  subtitle={AUTO_PAY_WORDS.itsABillSub}
+                  isDisabled={isBusy}
+                  onClick={() => setIsPickingBill(true)}
+                />
+              </ActionGroup>
+            </div>
           )}
           <ActionGroup
             isRoomy
