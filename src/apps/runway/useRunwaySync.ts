@@ -77,7 +77,7 @@ import {
   selectListenFrom,
   selectRecentFrom,
 } from '@apps/runway/store/selectors/historySelectors';
-import { toClosingKey } from '@apps/runway/store/historyView';
+import { guessListenFrom, toClosingKey } from '@apps/runway/store/historyView';
 import { selectEmailIntakeAttempt } from '@apps/runway/store/selectors/emailSelectors';
 import { selectLevel } from '@apps/runway/store/selectors/levelSelectors';
 import {
@@ -115,6 +115,7 @@ import {
   setKeyStatus,
   setMatchKeys,
   setLoadDay,
+  setGuessFrom,
   setMoves,
   clearHistory,
   clearPeriodPurchases,
@@ -135,6 +136,25 @@ import {
 } from '@apps/runway/store/runwaySlice';
 
 const zoneSent = new Set<string>();
+
+const shownFromKey = (uid: string) => `runway.shownFrom.${uid}`;
+
+function readShownFrom(uid: string) {
+  try {
+    const value = Number(window.localStorage.getItem(shownFromKey(uid)));
+    return Number.isFinite(value) && value > 0 ? value : null;
+  } catch {
+    return null;
+  }
+}
+
+function saveShownFrom(uid: string, from: number) {
+  try {
+    window.localStorage.setItem(shownFromKey(uid), String(from));
+  } catch {
+    // Storage may be blocked; the next visit then reads from the default guess.
+  }
+}
 
 /**
  * Opens the plan: fetches the data key, creates the plan on first open, then
@@ -170,14 +190,19 @@ export function useRunwaySync(uid: string | null, attempt: number) {
           FORM_DRAFT_PREFIX,
           createDraftSealer(encryption),
         );
-        // The device's copy of the key opens a plan already saved here; only the server's key creates one.
-        if (!isKeptKey(encryption)) {
-          await ensurePlan(uid, encryption);
-        } else if (!(await isPlanCached(uid))) {
+        // A plan saved on this device opens from it at once; only the server's key creates one.
+        const isCached = await isPlanCached(uid);
+        if (!isCached && isKeptKey(encryption)) {
           throw new Error('No saved plan to open offline.');
         }
+        if (!isCached) await ensurePlan(uid, encryption);
+        if (isCached && !isKeptKey(encryption)) {
+          ensurePlan(uid, encryption).catch(() => undefined);
+        }
         if (!run.isCurrent) return;
-        dispatch(setLoadDay(todayAsUtcDate()));
+        const loadDay = todayAsUtcDate();
+        dispatch(setLoadDay(loadDay));
+        dispatch(setGuessFrom(guessListenFrom(readShownFrom(uid), loadDay)));
         dispatch(setKeyStatus('ready'));
       })
       .catch(() => {
@@ -193,6 +218,10 @@ export function useRunwaySync(uid: string | null, attempt: number) {
     if (!uid) return;
     dispatch(startHeadStart(readLastWriteAt(uid)));
   }, [uid, dispatch]);
+
+  useEffect(() => {
+    if (uid && recentFrom !== null) saveShownFrom(uid, recentFrom);
+  }, [uid, recentFrom]);
 
   useEffect(() => {
     if (isLedgerReady) dispatch(endHeadStart());

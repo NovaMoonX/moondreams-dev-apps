@@ -87,7 +87,7 @@ function HomeScreen() {
   const hasHeadStart = useAppSelector(
     (state) => selectHeadStart(state) !== null,
   );
-  const isLoaded = isItemsLoaded && isDaysLoaded;
+  const isLoaded = isItemsLoaded && (isDaysLoaded || hasHeadStart);
   const hasIncome = useAppSelector((state) => selectHasIncome(state, today));
   const balances = useAppSelector(selectBalances);
   const lookahead = useDeferredLookahead(today, isLedgerReady);

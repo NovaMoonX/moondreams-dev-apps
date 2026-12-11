@@ -13,6 +13,10 @@ import {
   selectHistory,
   selectListenFrom,
 } from '../../src/apps/runway/store/selectors/historySelectors.ts';
+import {
+  guessListenFrom,
+  pickListenFrom,
+} from '../../src/apps/runway/store/historyView.ts';
 import { selectIsRecordsReady } from '../../src/apps/runway/store/selectors/runwaySelectors.ts';
 import type {
   OpenDay,
@@ -31,6 +35,7 @@ const {
   setPurchases,
   setRecords,
   setFailedRebuild,
+  setGuessFrom,
   clearRunway,
 } = runwaySlice.actions;
 
@@ -348,5 +353,89 @@ const signedOut = run(widened, [['plan gone', setPlan(null)]]);
 assert.equal(signedOut.shown, null, 'a plan that is gone drops the window');
 const cleared = run(widened, [['cleared', clearRunway()]]);
 assert.equal(cleared.shown, null, 'clearing Runway drops the window');
+
+const dec20 = utc(2026, 12, 20);
+assert.equal(
+  guessListenFrom(null, dec20),
+  nov1,
+  'with nothing remembered the reads start at the last month a closing may cover',
+);
+assert.equal(guessListenFrom(dec1, dec20), dec1, 'a remembered start is used');
+assert.equal(
+  guessListenFrom(utc(2027, 1, 1), dec20),
+  nov1,
+  'a remembered start after today is not',
+);
+assert.equal(
+  guessListenFrom(utc(2025, 1, 1), dec20),
+  nov1,
+  'nor one from long ago',
+);
+
+const guessed = run(initial, [
+  ['load day', setLoadDay(dec20)],
+  ['guess', setGuessFrom(nov1)],
+]);
+assert.equal(
+  selectListenFrom(asRoot(guessed)),
+  nov1,
+  'the reads start from the guess before the plan or a closing is read',
+);
+const guessedRead = run(guessed, [
+  ['days', setDays({ from: nov1, days: [novDay, decDay] })],
+  ['moves', setMoves({ from: nov1, moves: [startMove, novMove, decMove] })],
+  [
+    'purchases',
+    setPurchases({ from: nov1, purchases: [novPurchase, decPurchase] }),
+  ],
+  [
+    'records',
+    setRecords({ dayIds: 'dec-1,nov-15', records: [novRecord, decRecord] }),
+  ],
+  ['plan', setPlan(plan(null))],
+  ['closing', setClosing({ closing: closing('2026-11'), key: 'none' })],
+]);
+assert.equal(
+  selectListenFrom(asRoot(guessedRead)),
+  nov1,
+  'a guess just before the wanted window is kept, so the reads never restart',
+);
+assert.equal(
+  guessedRead.shown?.from,
+  dec1,
+  'the window shows from the guessed reads, cut to where it starts',
+);
+assert.deepEqual(ids(guessedRead.days), ['dec-1']);
+assert.deepEqual(ids(guessedRead.purchases), ['dec-buy']);
+
+const lateGuess = run(guessed, [
+  ['late guess', setGuessFrom(dec1)],
+  ['plan', setPlan(plan(null))],
+  ['older closing', setClosing({ closing: closing('2026-10'), key: 'none' })],
+]);
+assert.equal(
+  selectListenFrom(asRoot(lateGuess)),
+  nov1,
+  'a guess after the wanted window gives way to it',
+);
+assert.equal(
+  pickListenFrom(
+    { status: 'ready', closing: null, from: dec1 },
+    null,
+    utc(2026, 9, 1),
+  ),
+  dec1,
+  'a guess far before the wanted window gives way to it',
+);
+assert.equal(
+  pickListenFrom({ status: 'building' } as never, nov1, dec1),
+  nov1,
+  'while the history is rebuilt the reads stay on the window shown',
+);
+assert.equal(
+  run(guessed, [['cleared', clearRunway()]]).guessFrom,
+  null,
+  'clearing Runway drops the guess',
+);
 
 console.log('runway shown window: ok');
