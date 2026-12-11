@@ -2878,6 +2878,15 @@ export const AUTO_PAY_WORDS = {
   unmatched: 'Charge taken off the bill',
   unmatchFailed: 'The charge was not taken off the bill',
   fallbackBillName: 'A bill',
+  itsABill: 'It\u2019s a bill',
+  itsABillSub: 'Mark a bill paid with this charge',
+  billPickTitle: 'Which bill did it pay?',
+  billPickSub: 'Runway will match it from now on',
+  billPickSearch: 'Search bills',
+  billPickRow: (due: string, amount: string) => `Due ${due} \u00b7 ${amount}`,
+  billDoorSub: 'See the bill and its payments',
+  paidByRow: (name: string, amount: string, date: string) =>
+    `Paid by ${name} ${amount}, ${date}`,
 } as const;
 
 /** A Horizon cost's payment marked paid, or taken back. */

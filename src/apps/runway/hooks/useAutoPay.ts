@@ -9,7 +9,9 @@ import { getErrorMessage } from '@/utils/errorUtils';
 import { AUTO_PAY_WORDS } from '@apps/runway/constants';
 import { resolvePayFromAccountId } from '@apps/runway/engine/accounts';
 import {
+  getMatchedKeys,
   getPaymentKey,
+  rankBillPayments,
   rankChargeCandidates,
 } from '@apps/runway/engine/autoPay';
 import {
@@ -30,8 +32,8 @@ import {
   unmatchBillCharge,
 } from '@apps/runway/store/actions/autoPayActions';
 import {
-  selectAutoBills,
   selectAutoChecks,
+  selectMatchBills,
 } from '@apps/runway/store/selectors/autoPaySelectors';
 import { selectLevel } from '@apps/runway/store/selectors/levelSelectors';
 import {
@@ -42,6 +44,7 @@ import {
 import type {
   ChargeMatchResult,
   DateOnly,
+  Level,
   OpenPurchase,
 } from '@apps/runway/types';
 import {
@@ -165,7 +168,7 @@ export function useAutoChecks(isEnabled = true) {
 /** The charges a person can pick as one payment's, closest first, with the payment's range. */
 export function useChargeCandidates(billId: string, dueOn: DateOnly) {
   const today = todayAsUtcDate(useNow(60_000));
-  const bills = useAppSelector((state) => selectAutoBills(state, today));
+  const bills = useAppSelector((state) => selectMatchBills(state, today));
   const purchases = useAppSelector((state) => state.runway.purchases);
   const needsHome = useAppSelector((state) => state.runway.needsHome);
   const accounts = useAppSelector(selectAccounts);
@@ -196,6 +199,37 @@ export function useChargeCandidates(billId: string, dueOn: DateOnly) {
       rankFor,
     };
   }, [bills, billId, dueOn, purchases, needsHome, accounts, isLinkHistory]);
+}
+
+/** Whether a charge can still be said to pay a bill: a posted, unplaced-to-anything charge read from the bank or an email. */
+export const canTakeBill = (purchase: OpenPurchase, level: Level) =>
+  purchase.amountCents > 0 &&
+  purchase.status !== 'pending' &&
+  (purchase.billRef ?? null) === null &&
+  (purchase.costRef ?? null) === null &&
+  purchase.pairedWithId === null &&
+  purchase.incomeDayId === null &&
+  (purchase.source === 'link' || purchase.source === 'email') &&
+  isTrackingLevel(level);
+
+/** The bill payments a charge could have paid, best fit first; none when the charge can't take a bill. */
+export function useBillChoices(purchase: OpenPurchase | null) {
+  const today = todayAsUtcDate(useNow(60_000));
+  const bills = useAppSelector((state) => selectMatchBills(state, today));
+  const level = useAppSelector(selectLevel);
+  const purchases = useAppSelector((state) => state.runway.purchases);
+  const needsHome = useAppSelector((state) => state.runway.needsHome);
+  return useMemo(
+    () =>
+      purchase === null || !canTakeBill(purchase, level)
+        ? []
+        : rankBillPayments({
+            charge: purchase,
+            bills,
+            matched: getMatchedKeys([...needsHome, ...purchases]),
+          }),
+    [purchase, level, bills, needsHome, purchases],
+  );
 }
 
 /** Matches the charge a person picked to a payment, learning its name, with an Undo toast; resolves true once the charge is matched, by this pick or one already being written. */
@@ -250,7 +284,7 @@ export async function unmatchPurchaseFromBill(
   const encryption = await getRunwayEncryption(uid);
   const state = store.getState();
   const level = selectLevel(state);
-  const bill = selectAutoBills(state, todayAsUtcDate()).find(
+  const bill = selectMatchBills(state, todayAsUtcDate()).find(
     (entry) => entry.id === ref.billId,
   );
   const slot = bill?.payments.find((entry) => entry.dueOn === ref.dueOn);

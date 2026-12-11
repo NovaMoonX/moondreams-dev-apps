@@ -6,7 +6,10 @@ import { db } from '@lib/firebase/config';
 import { formatDateOrdinalUTC } from '@/utils/formatUtils';
 import { formatCents } from '@/utils/moneyUtils';
 import { AUTO_PAY_WORDS } from '@apps/runway/constants';
-import { getMerchantKeys } from '@apps/runway/engine/autoPay';
+import {
+  getChargeSourceKey,
+  getMerchantKeys,
+} from '@apps/runway/engine/autoPay';
 import {
   describeChargeMatch,
   getMarkIndex,
@@ -198,21 +201,27 @@ export interface MatchChargeInput {
   isPicked: boolean;
 }
 
-const toMatchSealed = (keys: readonly string[]) =>
-  ({ merchantKeys: [...keys] }) satisfies MatchSealed;
+const toMatchSealed = (keys: readonly string[], sources: readonly string[]) =>
+  ({ merchantKeys: [...keys], sourceKeys: [...sources] }) satisfies MatchSealed;
 
 async function readKeys(
   header: Partial<PlanItemDoc> | undefined,
   encryption: RunwayEncryption,
-): Promise<string[]> {
-  if (!header?.matchSealed) return [];
+): Promise<{ keys: string[]; sources: string[] }> {
+  if (!header?.matchSealed) return { keys: [], sources: [] };
   try {
     const payload = await openJson<MatchSealed>(header.matchSealed, encryption);
-    return Array.isArray(payload.merchantKeys) ? payload.merchantKeys : [];
+    return {
+      keys: Array.isArray(payload.merchantKeys) ? payload.merchantKeys : [],
+      sources: Array.isArray(payload.sourceKeys) ? payload.sourceKeys : [],
+    };
   } catch {
-    return [];
+    return { keys: [], sources: [] };
   }
 }
+
+const isSame = (a: readonly string[], b: readonly string[]) =>
+  a.join('|') === b.join('|');
 
 /** Settles a payment with a bank charge: the charge loses its lines, the mark is settled, the bill learns the names. */
 export async function matchChargeToBill(
@@ -241,14 +250,20 @@ export async function matchChargeToBill(
       payment.paid,
       payment.marks,
     );
-    const before = await readKeys(
+    const { keys: before, sources: sourcesBefore } = await readKeys(
       header.data() as Partial<PlanItemDoc> | undefined,
       encryption,
     );
+    const source = getChargeSourceKey(purchase);
     const learned = input.learn
       ? mergeKeys(getMerchantKeys(purchase), before)
       : before;
-    const isLearned = learned.join('|') !== before.join('|');
+    const learnedSources =
+      input.learn && source !== null
+        ? mergeKeys([source], sourcesBefore)
+        : sourcesBefore;
+    const isLearned = !isSame(learned, before);
+    const isSourceLearned = !isSame(learnedSources, sourcesBefore);
     markLedgerWrite(transaction, uid, plan.data(), [
       purchase.date,
       payment.dueOn,
@@ -296,9 +311,12 @@ export async function matchChargeToBill(
         encryption,
       ),
     });
-    if (isLearned) {
+    if (isLearned || isSourceLearned) {
       transaction.update(itemRef(uid, bill.id), {
-        matchSealed: await sealJson(toMatchSealed(learned), encryption),
+        matchSealed: await sealJson(
+          toMatchSealed(learned, learnedSources),
+          encryption,
+        ),
       });
     }
     return {
@@ -311,6 +329,8 @@ export async function matchChargeToBill(
       replaced: slot.replace,
       keysBefore: before.length > 0 ? before : null,
       keysAfter: isLearned ? learned : null,
+      sourcesBefore: sourcesBefore.length > 0 ? sourcesBefore : null,
+      sourcesAfter: isSourceLearned ? learnedSources : null,
     } satisfies ChargeMatchResult;
   });
   return result;
@@ -344,7 +364,7 @@ export async function undoChargeMatch(
           0,
         )
       : null;
-    const current = await readKeys(
+    const { keys: current, sources: currentSources } = await readKeys(
       header.data() as Partial<PlanItemDoc> | undefined,
       encryption,
     );
@@ -385,15 +405,20 @@ export async function undoChargeMatch(
         encryption,
       ),
     });
-    if (
-      match.keysAfter !== null &&
-      current.join('|') === match.keysAfter.join('|')
-    ) {
+    const restoresKeys =
+      match.keysAfter !== null && isSame(current, match.keysAfter);
+    const restoresSources =
+      match.sourcesAfter != null && isSame(currentSources, match.sourcesAfter);
+    if (restoresKeys || restoresSources) {
+      const keys = restoresKeys ? (match.keysBefore ?? []) : current;
+      const sources = restoresSources
+        ? (match.sourcesBefore ?? [])
+        : currentSources;
       transaction.update(itemRef(uid, match.billId), {
         matchSealed:
-          match.keysBefore === null
+          keys.length === 0 && sources.length === 0
             ? null
-            : await sealJson(toMatchSealed(match.keysBefore), encryption),
+            : await sealJson(toMatchSealed(keys, sources), encryption),
       });
     }
   });
@@ -442,6 +467,8 @@ export async function unmatchBillCharge(
         : null,
     keysBefore: null,
     keysAfter: null,
+    sourcesBefore: null,
+    sourcesAfter: null,
   });
 }
 

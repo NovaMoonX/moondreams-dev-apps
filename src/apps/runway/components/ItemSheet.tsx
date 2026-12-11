@@ -1449,6 +1449,7 @@ function ItemSheet({
         fallback={placed?.id === purchaseId ? placed : null}
         onOpen={setPurchaseId}
         onClose={backToSheet}
+        openedFromBillId={itemKind === 'bill' ? itemId : null}
       />
     );
   }
@@ -2434,6 +2435,10 @@ function ItemSheet({
           onOpenPurchase={(id) => {
             setPurchaseId(id);
             setPhase('purchaseDetail');
+          }}
+          onPickCharge={(dueOn) => {
+            setChargeDueOn(dueOn);
+            goTo('charge');
           }}
         />
       ) : view === 'check' ? (

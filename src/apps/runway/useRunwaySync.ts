@@ -113,6 +113,7 @@ import {
   setItems,
   setKeyStatus,
   setMatchKeys,
+  setMatchSources,
   setLoadDay,
   setMoves,
   clearHistory,
@@ -261,7 +262,10 @@ export function useRunwaySync(uid: string | null, attempt: number) {
           uid,
           encryption,
           (items) => dispatch(setItems(items)),
-          (keys) => dispatch(setMatchKeys(keys)),
+          (keys, sources) => {
+            dispatch(setMatchKeys(keys));
+            dispatch(setMatchSources(sources));
+          },
           fail,
         ),
         startVersionsListener(

@@ -413,6 +413,7 @@ const PLAN_ITEM_DOC_FIELDS = {
 
 const MATCH_SEALED_FIELDS = {
   merchantKeys: 'notUseful',
+  sourceKeys: 'notUseful',
 } satisfies Record<keyof MatchSealed, ShareDecision>;
 
 const CARD_DOC_FIELDS = {

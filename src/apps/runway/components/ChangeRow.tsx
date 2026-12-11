@@ -1,5 +1,5 @@
 import { useState, type ComponentProps } from 'react';
-import { ChevronRight, FileText, Undo2 } from 'lucide-react';
+import { ChevronRight, FileText, ReceiptText, Undo2 } from 'lucide-react';
 
 import { Button } from '@moondreamsdev/dreamer-ui/components';
 import { useActionModal } from '@moondreamsdev/dreamer-ui/hooks';
@@ -16,11 +16,13 @@ import {
   formatDateOrdinal,
   formatTime,
 } from '@/utils/formatUtils';
+import { useAppSelector } from '@/store';
 import { formatCents } from '@/utils/moneyUtils';
 import { describeCostGivesBack } from '@apps/runway/utils/changeText';
 import { readPurchaseChange } from '@apps/runway/utils/purchaseText';
 import { MaskedText } from '@apps/runway/components/MaskedText';
 import {
+  AUTO_PAY_WORDS,
   CHANGE_KIND_LABELS,
   COST_PAID_WORDS,
   MOVE_WORDS,
@@ -36,7 +38,83 @@ import {
   useLiveCostMove,
   useUndoTransfer,
 } from '@apps/runway/hooks/useUndoTransfer';
-import type { OpenChange } from '@apps/runway/types';
+import { useChargeCandidates } from '@apps/runway/hooks/useAutoPay';
+import { selectLevel } from '@apps/runway/store/selectors/levelSelectors';
+import type { DateOnly, OpenChange } from '@apps/runway/types';
+
+interface PaymentChargeRowsProps {
+  billId: string;
+  dueOn: DateOnly;
+  onOpenPurchase?: (purchaseId: string) => void;
+  onPickCharge?: (dueOn: DateOnly) => void;
+  onClose: () => void;
+}
+
+/** The charge that paid a bill's payment, as a door to it; at Link, a door to pick one when charges sit near the day. */
+function PaymentChargeRows({
+  billId,
+  dueOn,
+  onOpenPurchase,
+  onPickCharge,
+  onClose,
+}: PaymentChargeRowsProps) {
+  const mask = useMaskedText();
+  const level = useAppSelector(selectLevel);
+  const matched = useAppSelector(
+    (state) =>
+      state.runway.purchases.find(
+        (purchase) =>
+          purchase.billRef?.billId === billId &&
+          purchase.billRef.dueOn === dueOn,
+      ) ?? null,
+  );
+  const { candidates } = useChargeCandidates(billId, dueOn);
+  if (matched !== null && onOpenPurchase) {
+    return (
+      <ActionGroup>
+        <ActionRow
+          isGrouped
+          hasChevron
+          icon={<ReceiptText />}
+          label={mask(
+            AUTO_PAY_WORDS.paidByRow(
+              matched.label?.trim() ||
+                matched.merchant?.trim() ||
+                AUTO_PAY_WORDS.noMerchant,
+              formatCents(matched.amountCents),
+              formatDateOrdinalUTC(matched.date),
+            ),
+          )}
+          onClick={() => {
+            onClose();
+            onOpenPurchase(matched.id);
+          }}
+        />
+      </ActionGroup>
+    );
+  }
+  if (
+    matched !== null ||
+    level !== 'link' ||
+    candidates.length === 0 ||
+    !onPickCharge
+  )
+    return null;
+  return (
+    <ActionGroup>
+      <ActionRow
+        isGrouped
+        hasChevron
+        icon={<ReceiptText />}
+        label={AUTO_PAY_WORDS.whichCharge}
+        onClick={() => {
+          onClose();
+          onPickCharge(dueOn);
+        }}
+      />
+    </ActionGroup>
+  );
+}
 
 interface ChangeRowProps {
   change: OpenChange;
@@ -49,6 +127,10 @@ interface ChangeRowProps {
   itemName?: string | null;
   /** Draws a move as a money row (its amount and what the item held after) that opens the same Take back sheet. */
   moneyRow?: Omit<ComponentProps<typeof ItemRow>, 'onOpen'> | null;
+  /** Opens the charge that paid a bill's payment, from the paid mark's sheet. */
+  onOpenPurchase?: (purchaseId: string) => void;
+  /** Opens the picker for the charge that paid a bill's payment on a day, from the paid mark's sheet. */
+  onPickCharge?: (dueOn: DateOnly) => void;
 }
 
 /** One entry of the change log: when it was made, what it was, the day it starts from and the person's reason. */
@@ -59,6 +141,8 @@ function ChangeRow({
   undoneMoveIds,
   itemName = null,
   moneyRow = null,
+  onOpenPurchase,
+  onPickCharge,
 }: ChangeRowProps) {
   const { confirm } = useActionModal();
   const mask = useMaskedText();
@@ -70,6 +154,16 @@ function ChangeRow({
   const canUndo = move !== null && !isUndone;
   const words = move?.bill || move?.cost ? PAID_HISTORY_WORDS : MOVE_WORDS;
   const [isOpen, setIsOpen] = useState(false);
+  const chargeName = useAppSelector((state) => {
+    const bill = move?.bill;
+    if (!bill) return null;
+    const charge = state.runway.purchases.find(
+      (purchase) =>
+        purchase.billRef?.billId === bill.billId &&
+        purchase.billRef.dueOn === bill.dueOn,
+    );
+    return charge?.label?.trim() || charge?.merchant?.trim() || null;
+  });
   const takeBackBlock = move?.cost
     ? (getTakeBackBlock(move.cost.itemId) ??
       getGoalClosedBlock(
@@ -142,6 +236,15 @@ function ChangeRow({
         <p className='text-sm break-words'>
           <MaskedText>{change.summary}</MaskedText>
         </p>
+        {move.bill && (
+          <PaymentChargeRows
+            billId={move.bill.billId}
+            dueOn={move.bill.dueOn}
+            onOpenPurchase={onOpenPurchase}
+            onPickCharge={onPickCharge}
+            onClose={() => setIsOpen(false)}
+          />
+        )}
         {takeBackBlock === null ? (
           <ActionGroup>
             <ActionRow
@@ -166,11 +269,9 @@ function ChangeRow({
       <>
         <ItemRow
           {...moneyRow}
-          detail={
-            change.note
-              ? `${moneyRow.detail ?? ''} · ${change.note}`
-              : moneyRow.detail
-          }
+          detail={[moneyRow.detail, chargeName, change.note]
+            .filter((part) => part)
+            .join(' · ')}
           onOpen={canUndo ? () => setIsOpen(true) : undefined}
         />
         {sheet}

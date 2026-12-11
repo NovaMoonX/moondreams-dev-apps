@@ -629,6 +629,8 @@ export interface PlanItemDoc {
 /** What a bill that pays itself has learned about its charges: the comparable forms of the merchant names a matched charge carried, newest first. */
 export interface MatchSealed {
   merchantKeys: string[];
+  /** The card or account a matched charge was on, as `card:<id>` or `account:<id>`, newest first; missing on one written before reads as none. */
+  sourceKeys?: string[];
 }
 
 /** A credit card: the reserve it shows is what has been charged to it and not yet paid off. `archivedAt` hides it from new charges. */
@@ -1798,6 +1800,9 @@ export interface ChargeMatchResult {
   replaced: WrittenPaidMark | null;
   keysBefore: string[] | null;
   keysAfter: string[] | null;
+  /** The bill's remembered cards and accounts before and after; missing on a result written before they were learned. */
+  sourcesBefore?: string[] | null;
+  sourcesAfter?: string[] | null;
 }
 
 export interface MergedPurchase {
