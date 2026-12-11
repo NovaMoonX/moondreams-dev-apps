@@ -15,6 +15,7 @@ import {
   loadKeyringOrFail,
   planDocPath,
 } from './link/linkShared.js';
+import { deleteLinkDebugDocs } from './link/bankDebug.js';
 import { revokeAndDelete } from './link/revokeGrant.js';
 
 if (getApps().length === 0) {
@@ -74,6 +75,7 @@ export const unlinkRunwayAccount = onCall(
     const isRevokedAtBank =
       grantDoc === null ||
       (await revokeAndDelete(keyring, uid, grantDoc, grantRef));
+    await deleteLinkDebugDocs(firestore, uid, linkId);
     logger.info('runway.link.unlinked', { linkId, isRevokedAtBank });
     const result = { unlinked: true, isRevokedAtBank };
     return result;
