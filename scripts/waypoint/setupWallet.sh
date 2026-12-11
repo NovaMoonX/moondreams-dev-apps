@@ -113,11 +113,29 @@ TEAM_ID=${TEAM_ID//[[:space:]]/}
 
 WORK=$(mktemp -d)
 chmod 700 "$WORK"
-openssl req -new -newkey rsa:2048 -nodes -keyout "$WORK/key.pem" -out "$WORK/request.csr" -subj "/CN=Waypoint pass/O=Moondreams" >/dev/null 2>&1
+# Cards already on phones prove each update with a token derived from this key, so a renewal keeps the key.
+KEPT_KEY=""
+if firebase functions:secrets:get "$SECRET" --project "$PROJECT" >/dev/null 2>&1 \
+  && ask_yes "   Keep the signing key you saved before? (Yes keeps cards already on phones updating.)"; then
+  firebase functions:secrets:access "$SECRET" --project "$PROJECT" 2>/dev/null | WORK="$WORK" node -e '
+let raw = ""; process.stdin.on("data", (c) => (raw += c)).on("end", () => {
+  const key = JSON.parse(raw).privateKeyPem;
+  if (typeof key !== "string" || !key.includes("PRIVATE KEY")) process.exit(1);
+  require("fs").writeFileSync(`${process.env.WORK}/key.pem`, key.trim() + "\n", { mode: 0o600 });
+});' || { echo "✗ Couldn't read the saved key from $SECRET; nothing was saved. Run again and answer No to make a new key." >&2; exit 1; }
+  openssl req -new -key "$WORK/key.pem" -out "$WORK/request.csr" -subj "/CN=Waypoint pass/O=Moondreams" >/dev/null 2>&1
+  KEPT_KEY=1
+else
+  openssl req -new -newkey rsa:2048 -nodes -keyout "$WORK/key.pem" -out "$WORK/request.csr" -subj "/CN=Waypoint pass/O=Moondreams" >/dev/null 2>&1
+fi
 CSR_COPY="${HOME}/Downloads/waypoint-pass-request.certSigningRequest"
 [[ -d "${HOME}/Downloads" ]] || CSR_COPY="$PWD/waypoint-pass-request.certSigningRequest"
 cp "$WORK/request.csr" "$CSR_COPY"
-echo "✓ Made a signing key (it stays on this machine, in a folder this script deletes) and a request file:"
+if [[ -n "$KEPT_KEY" ]]; then
+  echo "✓ Made a request file from your saved signing key (the key stays in a folder this script deletes):"
+else
+  echo "✓ Made a signing key (it stays on this machine, in a folder this script deletes) and a request file:"
+fi
 echo "     $CSR_COPY"
 echo
 echo "   a. Open $CERTIFICATES_PAGE and click the add button (+) at the top left."
@@ -177,4 +195,4 @@ fi
 
 remember_step 4
 echo
-echo "Add to Wallet now works for Apple on the next request; nothing needs redeploying. The certificate lasts a year: run this again then (--restart) to renew it."
+echo "Add to Wallet now works for Apple on the next request; nothing needs redeploying. The certificate lasts a year: run this again then (-- --from 3) and keep the saved key, so cards already on phones keep updating."

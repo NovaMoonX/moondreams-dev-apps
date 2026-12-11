@@ -14,6 +14,13 @@ const APP_ORIGIN = 'https://apps.moondreams.dev';
 const TRAILING_DAYS = 7;
 const NAMES_SHOWN = 4;
 
+/** The last back detail: when the card was built. Left out of a card's hash, since it changes on every build. */
+export const UPDATED_LABEL = 'Updated';
+
+const MESSAGES_PER_DAY = 3;
+const QUIET_FROM_HOUR = 22;
+const QUIET_UNTIL_HOUR = 8;
+
 /** What the main line treats as the end of an event that has none, so "Now" and the roll-forward still work. */
 const DEFAULT_EVENT_MS = HOUR_MS;
 
@@ -121,8 +128,23 @@ export interface TripCardInput {
   firstNames: Record<string, string | null>;
 }
 
+/** One of the person's events today or tomorrow, as far as a lock-screen message needs it. */
+export interface WatchedEvent {
+  eventId: string;
+  title: string;
+  /** "7:30 PM", or "the evening" for an event with only a part of day. */
+  when: string;
+  /** The trip day it falls on, so a move to another day at the same time is a change. */
+  dayIndex: number;
+  /** "today" or "tomorrow" when the card was built. */
+  dayWord: string;
+  place: string | null;
+}
+
 export interface BuiltTripCard {
   card: WalletCard;
+  /** The person's events today and tomorrow, for noticing a change of time or place. */
+  watched: WatchedEvent[];
   /** When the next thing for the person starts, for a wallet's own "relevant at" time; `null` when one is on now or none is left. */
   nextItemAt: number | null;
   /** Which of product's columns the card is in; the check reads it, no wallet does. */
@@ -973,8 +995,26 @@ export function buildTripCard(
       ]
     : [];
 
+  const watched = items.flatMap((item): WatchedEvent[] =>
+    item.kind === 'EVENT' &&
+    item.event !== null &&
+    (item.dayIndex === todayIndex || item.dayIndex === todayIndex + 1)
+      ? [
+          {
+            eventId: item.event.id,
+            title: item.title,
+            when: item.clock ?? `the ${BLOCKS[item.block as PartOfDay].word}`,
+            dayIndex: item.dayIndex,
+            dayWord: item.dayIndex === todayIndex ? 'today' : 'tomorrow',
+            place: item.place,
+          },
+        ]
+      : [],
+  );
+
   return {
     phase,
+    watched,
     nextItemAt:
       phase === 'DURING' &&
       current === null &&
@@ -994,7 +1034,7 @@ export function buildTripCard(
         ...rentalRows,
         ...album,
         { label: 'Open in Waypoint', value: 'Open the trip', url: link },
-        { label: 'As of', value: builtAt, url: null },
+        { label: UPDATED_LABEL, value: builtAt, url: null },
       ],
       link,
       startsAt,
@@ -1005,5 +1045,81 @@ export function buildTripCard(
           : null,
       changeMessage: null,
     },
+  };
+}
+
+/** What a person's card says once they are no longer on the trip, or it is gone: nothing of the trip beyond its name. */
+export function buildVoidedCard(
+  title: string,
+  expiresAt: number,
+  link: string,
+): WalletCard {
+  return {
+    header: { title, subtitle: null },
+    main: { label: 'Trip', value: 'No longer on this trip' },
+    lines: [null, null],
+    details: [],
+    link,
+    startsAt: expiresAt,
+    expiresAt,
+    nextChangeAt: null,
+    changeMessage: null,
+  };
+}
+
+/** The lock-screen sentence for a change of time or place among today's and tomorrow's events, or `null`: a new title, an added or a removed event is never one. */
+export function describeCardChange(
+  previous: WatchedEvent[],
+  next: WatchedEvent[],
+): string | null {
+  const before = new Map(previous.map((event) => [event.eventId, event]));
+  const changes = next.flatMap((event) => {
+    const old = before.get(event.eventId);
+    if (!old) return [];
+    const isOtherDay = old.dayIndex !== event.dayIndex;
+    const isLater = isOtherDay || old.when !== event.when;
+    const isElsewhere = old.place !== event.place && event.place !== null;
+    if (!isLater && !isElsewhere) return [];
+    return [
+      `${event.title} moved to ${[
+        isLater
+          ? isOtherDay
+            ? `${event.dayWord} at ${event.when}`
+            : event.when
+          : null,
+        isElsewhere ? `${isLater ? 'at ' : ''}${event.place}` : null,
+      ]
+        .filter((part) => part !== null)
+        .join(' ')}`,
+    ];
+  });
+  if (changes.length === 0) return null;
+  const rest = changes.length - 1;
+  return `${changes[0]}${rest === 0 ? '' : ` and ${rest} more change${rest === 1 ? '' : 's'}`}`;
+}
+
+export interface CardMessageDecision {
+  message: string | null;
+  messageDay: string;
+  messagesSent: number;
+}
+
+/** Whether a lock-screen message goes out now: at most three per trip-local day, never from 10 PM to 8 AM trip time. A new day starts the count again. */
+export function decideCardMessage(input: {
+  candidate: string | null;
+  now: number;
+  timezone: string;
+  messageDay: string | null;
+  messagesSent: number;
+}): CardMessageDecision {
+  const { date, hour } = getLocalClock(input.now, input.timezone);
+  const sent = input.messageDay === date ? input.messagesSent : 0;
+  const isQuiet = hour >= QUIET_FROM_HOUR || hour < QUIET_UNTIL_HOUR;
+  const canSend =
+    input.candidate !== null && !isQuiet && sent < MESSAGES_PER_DAY;
+  return {
+    message: canSend ? input.candidate : null,
+    messageDay: date,
+    messagesSent: canSend ? sent + 1 : sent,
   };
 }

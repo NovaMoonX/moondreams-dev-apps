@@ -1555,7 +1555,7 @@ Each item names what it serves (a, b, c). Gates as in "Who sees the redesign". S
 
 **Step 6: Wallet (Wallet gate)**
 - [ ] The card's contents as one set of fields per person: trip name and dates, your way there and home with flight number and times, tonight's stay with its tappable address, the rental, what's next for you, rest of today and tomorrow's first, the album, "Open in Waypoint"; never money, codes or others' private items (b, c)
-- [ ] Apple Wallet card: add, front, back, updates on change and on the clock, lock-screen messages (b, c)
+- [x] Apple Wallet card: add, front, back, updates on change and on the clock, lock-screen messages (b, c)
 - [ ] Google Wallet card: front and details, the same fields (b, c)
 - [ ] Samsung Wallet card, only if it takes the same card unchanged (tech confirms at the source); otherwise later (b, c)
 - [ ] Photo ask after the trip with "I've added mine" and the planner's count (c)

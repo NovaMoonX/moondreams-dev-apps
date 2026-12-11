@@ -38,6 +38,7 @@ const PUBLIC_WEBHOOKS = [
   'ingestRunwayEmail',
   'ingestAListEmail',
   'passDownload',
+  'applePassService',
 ];
 // An HTTPS endpoint only Google identities call; it keeps Cloud Run's IAM check.
 const PRIVATE_REQUESTS: string[] = [];

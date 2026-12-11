@@ -185,8 +185,7 @@ function AddToWallet({ tripId, onNotNow, onClose }: AddToWalletProps) {
     <DetailSheet isOpen onClose={onClose} title='Add to Wallet' footer={footer}>
       <div className='space-y-4'>
         <p className='text-muted-foreground text-sm'>
-          A snapshot of your trip for your lock screen. It won’t change when the
-          plan does.
+          Your trip on your lock screen. It updates when the plan changes.
         </p>
         {preview.kind === 'LOADING' && (
           <div className='flex justify-center py-10' role='status'>
