@@ -12,7 +12,6 @@ import { CalendarDays, Keyboard, Plus, StickyNote, Undo2 } from 'lucide-react';
 import type { FormField } from '@moondreamsdev/dreamer-ui/components';
 import { useActionModal } from '@moondreamsdev/dreamer-ui/hooks';
 
-import AppSelect from '@/components/AppSelect';
 import AppToggle from '@/components/AppToggle';
 import AddFieldChips, { RemovableField } from '@/components/forms/AddFieldChips';
 import { MultiPillGroup, PillGroup } from '@/components/PillGroup';
@@ -36,7 +35,7 @@ import type {
   TimelineEvent,
   TripSpace,
 } from '@apps/waypoint/types';
-import DateInput from '@/components/DateInput';
+import DueDayStep from '@apps/waypoint/components/DueDayStep';
 import { useWaypointOwnEmoji } from '@apps/waypoint/hooks/useWaypointOwnEmoji';
 import { getPillMark, toMark } from '@apps/waypoint/marks';
 import { toDisplayCase } from '@/utils/optionMatchUtils';
@@ -145,6 +144,20 @@ function describeDueDay(trip: TripSpace, dayIndex: number) {
     return `${plural(dayIndex - dayCount + 1)} after the trip ends`;
   }
   return `Day ${dayIndex + 1} of the trip`;
+}
+
+function getDueNote(
+  trip: TripSpace,
+  due: ChecklistFormData['dueDate'],
+  dayIndex: number | null,
+  wasBeforeEvent: boolean,
+) {
+  if (due.kind === 'EVENT') {
+    return due.eventId === '' && wasBeforeEvent && dayIndex !== null
+      ? `Its event was removed. Pick another, or pick a date to keep ${formatDateShortUTC(trip.startDate + dayIndex * DAY_MS)}.`
+      : 'Due when you need to be there, or when it starts. It moves if the event does.';
+  }
+  return dayIndex === null ? null : `${describeDueDay(trip, dayIndex)}. It stays that far from the trip if the trip's dates move.`;
 }
 
 function getInitialFormData(
@@ -494,61 +507,15 @@ export default function ChecklistItemFormModal({
             const due = props.value as ChecklistFormData['dueDate'];
             const dayIndex = getDayIndexFromDate(trip, due.date);
             return (
-              <RemovableField
-                label='Complete by'
-                removeLabel='Remove date'
-                onRemove={() => resetField({ dueDate: { ...due, enabled: false } })}
-              >
-                {canPickEvent && (
-                  <div className='mb-2'>
-                    <PillGroup<string>
-                      label='Due'
-                      options={[
-                        { value: 'DAY', label: 'A day' },
-                        { value: 'EVENT', label: 'Before an event' },
-                      ]}
-                      value={due.kind}
-                      onChange={(value) => props.onValueChange({ ...due, kind: value as typeof due.kind })}
-                    />
-                  </div>
-                )}
-                {canPickEvent && due.kind === 'EVENT' ? (
-                  <AppSelect
-                    searchable
-                    searchPlaceholder='Search events'
-                    placeholder='Pick an event'
-                    options={eventChoices.map(({ event, text }) => ({ text, value: event.id }))}
-                    value={due.eventId}
-                    onChange={(value) => {
-                      const choice = eventChoices.find(({ event }) => event.id === value);
-                      props.onValueChange({
-                        ...due,
-                        eventId: value,
-                        date: choice ? getDayInputValue(trip.startDate, choice.dayIndex) : due.date,
-                      });
-                    }}
-                  />
-                ) : (
-                  <DateInput
-                    variant='outline'
-                    aria-label='Due date'
-                    value={due.date}
-                    onChange={(event) => props.onValueChange({ ...due, enabled: true, date: event.target.value })}
-                  />
-                )}
-                {canPickEvent && due.kind === 'EVENT' && (
-                  <p className='text-muted-foreground mt-1 text-xs'>
-                    {due.eventId === '' && item?.dueRule === 'BEFORE_EVENT' && dayIndex !== null
-                      ? `Its event was removed. Pick another, or choose A day to keep ${formatDateShortUTC(trip.startDate + dayIndex * DAY_MS)}.`
-                      : 'Due when you need to be there, or when it starts. It moves if the event does.'}
-                  </p>
-                )}
-                {(!canPickEvent || due.kind === 'DAY') && dayIndex !== null && (
-                  <p className='text-muted-foreground mt-1 text-xs'>
-                    {describeDueDay(trip, dayIndex)}. It stays that far from the trip if the trip&apos;s dates move.
-                  </p>
-                )}
-              </RemovableField>
+              <DueDayStep
+                value={canPickEvent ? due : { ...due, kind: 'DAY' }}
+                tripStartDate={trip.startDate}
+                dayIndex={dayIndex}
+                eventChoices={canPickEvent ? eventChoices.map(({ event, dayIndex: eventDay, text }) => ({ id: event.id, dayIndex: eventDay, text })) : []}
+                note={getDueNote(trip, canPickEvent ? due : { ...due, kind: 'DAY' }, dayIndex, item?.dueRule === 'BEFORE_EVENT')}
+                onChange={(next) => props.onValueChange({ ...next, enabled: true })}
+                onClear={() => resetField({ dueDate: { ...due, enabled: false } })}
+              />
             );
           },
         }),
@@ -602,7 +569,7 @@ export default function ChecklistItemFormModal({
         ? dueEvent.dayIndex
         : getDayIndexFromDate(trip, data.dueDate.date);
     if (data.dueDate.enabled && completeByDayIndex === null) {
-      setError('Pick a valid due date, or choose No date.');
+      setError('Pick a valid due day, or choose No due day.');
       return;
     }
 
