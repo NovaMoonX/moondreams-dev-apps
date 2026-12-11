@@ -88,6 +88,7 @@ import type {
   CardStatementSealed,
   AccountDoc,
   AccountSealed,
+  PlanSealedFields,
   LinkDoc,
   LinkSealed,
   CardDoc,
@@ -1946,6 +1947,7 @@ async function writeSeedAccounts(
         kind: 'checking',
         lastFour: '4821',
         balanceCents: 214_000,
+        holds: ['seed-bill-car-insurance'],
       },
     },
     {
@@ -2382,6 +2384,7 @@ async function writeSeedIncome(
     createdAt: addedAt + 3 * DAY_MS,
     confirmedAt: null,
     doneLineIds: [],
+    moveNotes: null,
     sealed: await sealJson(override, encryption),
   };
   batch.set(context.firestore.doc(`${plan}/days/${bonusDayId}`), overrideDoc);
@@ -2657,6 +2660,7 @@ async function writeSeedConfirmedDays(
       createdAt: confirmedAt,
       confirmedAt,
       doneLineIds: entry.doneLineIds,
+      moveNotes: null,
       sealed: entry.sealedDay,
     };
     batch.set(context.firestore.doc(`${plan}/days/${entry.dayId}`), day);
@@ -3967,7 +3971,23 @@ async function seedTrackingPlan(
     notify: { needsHome: false },
     sorting: null,
     keyId: data.keyId,
-    sealed: await sealJson({ currencyCode: DEFAULT_CURRENCY_CODE }, encryption),
+    sealed: await sealJson(
+      {
+        currencyCode: DEFAULT_CURRENCY_CODE,
+        mainAccountId: 'seed-account-checking-a',
+        moneyRoutes: [
+          {
+            fromAccountId: 'seed-account-checking-a',
+            toAccountId: 'seed-account-checking-b',
+          },
+          {
+            fromAccountId: 'seed-account-checking-b',
+            toAccountId: 'seed-account-wealthfront',
+          },
+        ],
+      } satisfies Partial<PlanSealedFields>,
+      encryption,
+    ),
   });
   const moveId = `tracking_${new Date(startDate).toISOString().slice(0, 10).replaceAll('-', '')}_${createdAt}`;
   batch.set(context.firestore.doc(`${plan}/moves/${moveId}`), {

@@ -10030,6 +10030,7 @@ const version = (
     confirmedAt: null,
     status,
     doneLineIds: [],
+    moveNotes: {},
     override: {
       pairings: null,
       holdResolutions: { rent: 'leaveShort' },

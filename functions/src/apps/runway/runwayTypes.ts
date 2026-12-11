@@ -48,6 +48,10 @@ export interface PlanSealedFields {
   notifyTimeZone: string | null;
   /** The person's answer to "Where are your goals and envelopes kept?": when to ask again, or never. Null until they answer; a plan sealed before it existed lacks the key. */
   holdsPrompt: HoldsPromptChoice | null;
+  /** The account the pay comes in to, a fixed choice never inferred per payday. Null until chosen; a plan sealed before it existed lacks the key. */
+  mainAccountId: string | null;
+  /** The person's answer to Home's "Add your accounts" offer: when to ask again, or never. Null until they answer; a plan sealed before it existed lacks the key. */
+  accountsPrompt: HoldsPromptChoice | null;
   /** Epoch ms the person read why Free to Spend now comes from their account balances; null until then. A plan sealed before it existed lacks the key. */
   bankBackedSeenAt: number | null;
   /** Goal id to the target date the Horizon nudge was dismissed at; a changed date asks again. Null until a nudge is dismissed; a plan sealed before it existed lacks the key. */
@@ -56,6 +60,14 @@ export interface PlanSealedFields {
   homePins: string[] | null;
   /** IANA zone of the person's device, which the server reads a day's start in; the phone writes it when it differs. Null until then; a plan sealed before it existed lacks the key. */
   timeZone: string | null;
+  /** How the person moves money between their own accounts, one entry per route; used only to write a payday's transfer list, never to move money. Null until one is added; a plan sealed before it existed lacks the key. */
+  moneyRoutes: MoneyRoute[] | null;
+}
+
+/** Money moves from one of the person's accounts to another. */
+export interface MoneyRoute {
+  fromAccountId: string;
+  toAccountId: string;
 }
 
 /** `figures/current`: the figures the server last worked out for the plan, so the app can draw Home before its own sums finish. Written only by Functions. */
@@ -78,6 +90,8 @@ export interface HoldsPromptChoice {
   askAfter: number | null;
   /** True after "Don't ask again". */
   isOff: boolean;
+  /** The ids that were unplaced when the person put the question off; one not in it asks again at once. Null when none were noted; a choice saved before it existed lacks the key. */
+  seenIds: string[] | null;
 }
 
 /** Which pushes the person turned on; readable on purpose, since the sending Function needs it and it holds no amount. */
@@ -261,8 +275,29 @@ export interface IncomeDayDoc {
   createdAt: number;
   confirmedAt: number | null;
   doneLineIds: string[];
+  /** `MoveNotesSealed`: what each ticked move was when it was ticked; null until one is. A day written before it existed lacks the key. */
+  moveNotes: Sealed | null;
   sealed: Sealed | null;
 }
+
+export interface MoveNotesSealed {
+  /** By the line id a move is ticked by. */
+  notes: Record<string, MoveNote>;
+}
+
+/** What a transfer on a pay's checklist was when it was ticked, so its code still explains itself after the plan changes. */
+export interface MoveNote {
+  code: string;
+  fromAccountId: string | null;
+  toAccountId: string;
+  fromName: string | null;
+  toName: string;
+  cents: Cents;
+  parts: { name: string; cents: Cents; finalName: string }[];
+  tickedAt: number;
+}
+
+export type MoveNoteDraft = Omit<MoveNote, 'tickedAt'>;
 
 export type DayRecordKind = (typeof DAY_RECORD_KINDS)[number];
 
@@ -381,6 +416,7 @@ export interface OpenDay {
   confirmedAt: number | null;
   status: DayStatus;
   doneLineIds: string[];
+  moveNotes: Record<string, MoveNote>;
   override: DayOverrideSealed;
 }
 
@@ -692,7 +728,7 @@ export interface AccountSealed {
   balanceCents: Cents | null;
   /** The day that balance was given (date-only). */
   balanceOn: DateOnly | null;
-  /** The goals and envelopes whose money sits in it; an id is held by one account at most. */
+  /** The goals, envelopes and bills whose set-aside money sits in it; an id is held by one account at most. */
   holds: string[];
   /** The yearly rate the account earns, in basis points; null for none, and always null off a checking, savings or cash management account. A version written before it reads as null. */
   apyBps: number | null;

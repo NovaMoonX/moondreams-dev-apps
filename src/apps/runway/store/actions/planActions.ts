@@ -10,7 +10,9 @@ import {
   HOLDS_ASK_LATER_DAYS,
   HOME_PIN_WORDS,
   HOME_TILE_COUNT,
+  ROUTE_WORDS,
 } from '@apps/runway/constants';
+import { getRouteRefusal } from '@apps/runway/engine/routes';
 import {
   moveInList,
   readHomePins,
@@ -61,10 +63,13 @@ export async function ensurePlan(uid: string, encryption: RunwayEncryption) {
       notifyHour: null,
       notifyTimeZone: null,
       holdsPrompt: null,
+      mainAccountId: null,
+      accountsPrompt: null,
       bankBackedSeenAt: null,
       horizonNudgeDismissed: null,
       homePins: null,
       timeZone: null,
+      moneyRoutes: null,
     } satisfies PlanSealedFields,
     encryption,
   );
@@ -139,10 +144,13 @@ export async function setNotify(
             ? (current.notifyTimeZone ?? null)
             : patch.timeZone,
         holdsPrompt: current.holdsPrompt ?? null,
+        mainAccountId: current.mainAccountId ?? null,
+        accountsPrompt: current.accountsPrompt ?? null,
         bankBackedSeenAt: current.bankBackedSeenAt ?? null,
         horizonNudgeDismissed: current.horizonNudgeDismissed ?? null,
         homePins: current.homePins ?? null,
         timeZone: current.timeZone ?? null,
+        moneyRoutes: current.moneyRoutes ?? null,
       } satisfies PlanSealedFields,
       encryption,
     );
@@ -158,10 +166,13 @@ export type SealedPatch = Partial<
   Pick<
     PlanSealedFields,
     | 'holdsPrompt'
+    | 'mainAccountId'
+    | 'accountsPrompt'
     | 'bankBackedSeenAt'
     | 'horizonNudgeDismissed'
     | 'homePins'
     | 'timeZone'
+    | 'moneyRoutes'
   >
 >;
 
@@ -187,10 +198,13 @@ export async function sealPlanFields(
       notifyHour: current.notifyHour ?? null,
       notifyTimeZone: current.notifyTimeZone ?? null,
       holdsPrompt: current.holdsPrompt ?? null,
+      mainAccountId: current.mainAccountId ?? null,
+      accountsPrompt: current.accountsPrompt ?? null,
       bankBackedSeenAt: current.bankBackedSeenAt ?? null,
       horizonNudgeDismissed: current.horizonNudgeDismissed ?? null,
       homePins: current.homePins ?? null,
       timeZone: current.timeZone ?? null,
+      moneyRoutes: current.moneyRoutes ?? null,
       ...patch,
     } satisfies PlanSealedFields,
     encryption,
@@ -222,20 +236,38 @@ async function patchSealedFields(
   });
 }
 
-/** Saves the answer to the "where are they kept" prompt. */
+const toPromptChoice = (
+  answer: 'later' | 'never',
+  seenIds: string[],
+): HoldsPromptChoice => ({
+  askAfter:
+    answer === 'later'
+      ? Date.now() + HOLDS_ASK_LATER_DAYS * 24 * 60 * 60 * 1000
+      : null,
+  isOff: answer === 'never',
+  seenIds: answer === 'later' ? seenIds : null,
+});
+
+/** Saves the answer to the "where are they kept" prompt; `seenIds` are the items it asked about, so one added later asks again at once. */
 export async function setHoldsPrompt(
+  uid: string,
+  encryption: RunwayEncryption,
+  answer: 'later' | 'never',
+  seenIds: string[] = [],
+) {
+  await patchSealedFields(uid, encryption, {
+    holdsPrompt: toPromptChoice(answer, seenIds),
+  });
+}
+
+/** Saves the answer to Home's "Add your accounts" offer. */
+export async function setAccountsPrompt(
   uid: string,
   encryption: RunwayEncryption,
   answer: 'later' | 'never',
 ) {
   await patchSealedFields(uid, encryption, {
-    holdsPrompt: {
-      askAfter:
-        answer === 'later'
-          ? Date.now() + HOLDS_ASK_LATER_DAYS * 24 * 60 * 60 * 1000
-          : null,
-      isOff: answer === 'never',
-    } satisfies HoldsPromptChoice,
+    accountsPrompt: toPromptChoice(answer, []),
   });
 }
 
@@ -279,6 +311,8 @@ export async function dismissHorizonNudge(
         notifyHour: current.notifyHour ?? null,
         notifyTimeZone: current.notifyTimeZone ?? null,
         holdsPrompt: current.holdsPrompt ?? null,
+        mainAccountId: current.mainAccountId ?? null,
+        accountsPrompt: current.accountsPrompt ?? null,
         bankBackedSeenAt: current.bankBackedSeenAt ?? null,
         horizonNudgeDismissed: {
           ...(current.horizonNudgeDismissed ?? {}),
@@ -286,6 +320,7 @@ export async function dismissHorizonNudge(
         },
         homePins: current.homePins ?? null,
         timeZone: current.timeZone ?? null,
+        moneyRoutes: current.moneyRoutes ?? null,
       } satisfies PlanSealedFields,
       encryption,
     );
@@ -327,6 +362,48 @@ export async function moveHomePin(
     const moved = moveInList(readHomePins(saved, liveIds), itemId, step);
     return { homePins: withHiddenPins(moved, saved, liveIds) };
   });
+}
+
+/** Adds a route between two of the person's own accounts; reads the plan fresh so another device's routes are kept, and refuses a route to itself or a repeat. */
+export async function addMoneyRoute(
+  uid: string,
+  encryption: RunwayEncryption,
+  fromAccountId: string,
+  toAccountId: string,
+) {
+  // Unstamped: routes feed no figure, only a payday's transfer list.
+  await patchSealedFields(
+    uid,
+    encryption,
+    (current) => {
+      const saved = current.moneyRoutes ?? [];
+      const refusal = getRouteRefusal(saved, fromAccountId, toAccountId);
+      if (refusal !== null) throw new Error(ROUTE_WORDS.refusals[refusal]);
+      return { moneyRoutes: [...saved, { fromAccountId, toAccountId }] };
+    },
+    false,
+  );
+}
+
+/** Removes one route; a route already gone is left as it is. */
+export async function removeMoneyRoute(
+  uid: string,
+  encryption: RunwayEncryption,
+  fromAccountId: string,
+  toAccountId: string,
+) {
+  await patchSealedFields(
+    uid,
+    encryption,
+    (current) => ({
+      moneyRoutes: (current.moneyRoutes ?? []).filter(
+        (route) =>
+          route.fromAccountId !== fromAccountId ||
+          route.toAccountId !== toAccountId,
+      ),
+    }),
+    false,
+  );
 }
 
 const planPath = (uid: string) => doc(db, 'apps', 'runway', 'plans', uid);

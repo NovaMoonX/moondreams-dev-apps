@@ -146,7 +146,13 @@ import {
 } from '@apps/runway/constants';
 import { effectiveStance, pick } from '@apps/runway/engine/stance';
 import { getChangeFigure } from '@apps/runway/utils/planChangeText';
-import { getHolderById } from '@apps/runway/engine/accounts';
+import {
+  getHolderById,
+  getKeptInAccountId,
+} from '@apps/runway/engine/accounts';
+import AccountSheets, {
+  type OpenedAccount,
+} from '@apps/runway/components/AccountSheets';
 import {
   findBillEvent,
   isEnvelopeFull,
@@ -201,6 +207,7 @@ import { selectLearnedNames } from '@apps/runway/store/selectors/autoPaySelector
 import { selectLevel } from '@apps/runway/store/selectors/levelSelectors';
 import {
   selectAccountHoldings,
+  selectMainAccountId,
   selectAccounts,
   selectAllHorizonItems,
   selectEnvelopes,
@@ -554,6 +561,7 @@ function ItemSheet({
   const [horizonSeed, setHorizonSeed] = useState<HorizonSeed | null>(null);
   const [accountChoice, setAccountChoice] = useState(NO_ACCOUNT);
   const openAccounts = useAppSelector(selectAccounts);
+  const mainAccountId = useAppSelector(selectMainAccountId);
   const holdings = useAppSelector((state) =>
     selectAccountHoldings(state, today),
   );
@@ -589,6 +597,10 @@ function ItemSheet({
   const [isStartOpen, setIsStartOpen] = useState(false);
   const [isFromMore, setIsFromMore] = useState(false);
   const [isChoosingAdd, setIsChoosingAdd] = useState(false);
+  const [isChoosingKept, setIsChoosingKept] = useState(false);
+  const [openedAccount, setOpenedAccount] = useState<OpenedAccount | null>(
+    null,
+  );
   const fromSpend = useFromSpendCandidates(today);
   const [isCorrecting, setIsCorrecting] = useState(false);
   const [chargeDueOn, setChargeDueOn] = useState<number | null>(null);
@@ -1122,6 +1134,19 @@ function ItemSheet({
     holder === null ? null : (holdings[holder.id]?.unassignedCents ?? null);
   const chosenAccount =
     openAccounts.find((account) => account.id === accountChoice) ?? null;
+  const keptInAccount =
+    openAccounts.find(
+      (account) =>
+        account.id === getKeptInAccountId(itemId, openAccounts, mainAccountId),
+    ) ?? null;
+  const getKeptInSubtitle = () => {
+    if (keptInAccount === null) return ACCOUNT_WORDS.keptInNoneSub;
+    if (holder !== null)
+      return ACCOUNT_WORDS.keptInSetAside(mask(formatCents(heldCents)));
+    return openAccounts.length >= 2
+      ? ACCOUNT_WORDS.keptInForNow(keptInAccount.name)
+      : ACCOUNT_WORDS.keptInMain;
+  };
   const isHeldInUnchanged =
     (chosenAccount?.id ?? null) === (holder?.id ?? null);
 
@@ -2042,22 +2067,64 @@ function ItemSheet({
           />
         )}
         {canChange &&
-          (itemKind === 'envelope' || itemKind === 'goal') &&
+          (itemKind === 'envelope' ||
+            itemKind === 'goal' ||
+            itemKind === 'bill') &&
           isArchivable &&
           openAccounts.length > 0 && (
             <ActionRow
               isGrouped
               hasChevron
-              icon={holder ? <Landmark /> : <Wallet />}
+              icon={keptInAccount ? <Landmark /> : <Wallet />}
               label={
-                holder
-                  ? ACCOUNT_WORDS.heldIn(holder.name)
-                  : ACCOUNT_WORDS.notHeld
+                keptInAccount
+                  ? ACCOUNT_WORDS.keptIn(keptInAccount.name)
+                  : ACCOUNT_WORDS.keptInNone
               }
-              subtitle={ACCOUNT_WORDS.heldSub}
-              onClick={openHeldIn}
+              subtitle={getKeptInSubtitle()}
+              onClick={
+                keptInAccount === null
+                  ? openHeldIn
+                  : () => setIsChoosingKept(true)
+              }
             />
           )}
+        {isChoosingKept && keptInAccount && (
+          <ChoiceTilesSheet
+            title={ACCOUNT_WORDS.keptInChoiceTitle(payload.name)}
+            onClose={() => setIsChoosingKept(false)}
+            choices={[
+              {
+                key: 'see',
+                icon: <Landmark />,
+                label: ACCOUNT_WORDS.keptInSee(keptInAccount.name),
+                subtitle: ACCOUNT_WORDS.keptInSeeSub,
+                onPick: () => {
+                  setIsChoosingKept(false);
+                  setOpenedAccount({
+                    accountId: keptInAccount.id,
+                    view: 'menu',
+                  });
+                },
+              },
+              {
+                key: 'choose',
+                icon: <Wallet />,
+                label: ACCOUNT_WORDS.keptInChoose,
+                subtitle: ACCOUNT_WORDS.keptInChooseSub,
+                onPick: () => {
+                  setIsChoosingKept(false);
+                  openHeldIn();
+                },
+              },
+            ]}
+          />
+        )}
+        <AccountSheets
+          accounts={openAccounts}
+          open={openedAccount}
+          onChange={setOpenedAccount}
+        />
         {hasBillRow && paid.isPaid && (
           <ActionRow
             isGrouped

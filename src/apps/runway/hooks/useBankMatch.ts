@@ -42,7 +42,13 @@ import {
   type PairedPurchases,
 } from '@apps/runway/store/actions/purchaseActions';
 import { selectBalances } from '@apps/runway/store/selectors/billCoverSelectors';
-import { selectMoveTick } from '@apps/runway/store/selectors/moveSelectors';
+import {
+  selectCodeTick,
+  selectMoveTick,
+} from '@apps/runway/store/selectors/moveSelectors';
+import { findCodesIn } from '@apps/runway/engine/transferCodes';
+import { readTickRef } from '@apps/runway/engine/payTransfers';
+import { toMoveNotes } from '@apps/runway/utils/moveText';
 import {
   selectAllCards,
   selectItemLooks,
@@ -271,31 +277,55 @@ interface DonePair extends AccountPairInput {
   names: { from: string; to: string };
 }
 
-/** Ticks the income day's "Move to" item that a transfer into a pull account is, unless it was ticked already, and records the tick on the money in so every way out of the pair unticks it; resolves with the money in as it now stands. A tick that does not save never fails the pairing. */
+/** Ticks the income day's transfer that a move between two accounts is, unless it was ticked already, and records the tick on the money in so every way out of the pair unticks it; a code in either side's bank text names the transfer, else it is the hop into the receiving account that the day's window holds. Resolves with the money in as it now stands. A tick that does not save never fails the pairing. */
 async function tickMove(
   uid: string,
   encryption: RunwayEncryption,
+  out: OpenPurchase,
   into: OpenPurchase,
-  /** The day a lost pair's own tick was on, which its pairing just took back though the store may still show it. */
-  untickedDayKey: string | null,
+  /** The tick a lost pair's own had, which its pairing just took back though the store may still show it. */
+  untickedRef: string | null,
 ): Promise<OpenPurchase> {
   const state = store.getState();
-  const account = state.runway.accounts.find(
-    (entry) => entry.id === into.accountId,
+  const today = todayAsUtcDate();
+  const codes = [out, into].flatMap((side) =>
+    findCodesIn(`${side.merchant ?? ''} ${side.bankName ?? ''}`),
   );
-  if (!account?.isPullAccount) return into;
-  const tick = selectMoveTick(state, todayAsUtcDate(), account.id, into.date);
-  if (tick === null || (tick.isDone && tick.dayKey !== untickedDayKey)) {
+  const tick =
+    (codes.length > 0 ? selectCodeTick(state, today, codes) : null) ??
+    (into.accountId === null
+      ? null
+      : selectMoveTick(state, today, into.accountId, into.date, out.accountId));
+  const unticked =
+    untickedRef === null ? null : readTickRef(untickedRef, into.accountId);
+  if (
+    tick === null ||
+    (tick.isDone &&
+      !(unticked?.dayKey === tick.dayKey && unticked.lineId === tick.lineId))
+  ) {
     return into;
   }
   try {
-    await setLinesDone(uid, tick.dayKey, [tick.lineId], true, tick.doneIds);
+    await setLinesDone(
+      uid,
+      tick.dayKey,
+      [tick.lineId],
+      true,
+      tick.doneIds,
+      toMoveNotes([tick.transfer], state.runway.accounts),
+    );
   } catch (error) {
     console.error('A move to an account was not ticked', error);
     return into;
   }
   try {
-    return await recordPairTick(uid, encryption, into, tick.dayKey);
+    return await recordPairTick(
+      uid,
+      encryption,
+      into,
+      tick.dayKey,
+      tick.lineId,
+    );
   } catch (error) {
     console.error('A move to an account was ticked but not recorded', error);
     await setLinesDone(uid, tick.dayKey, [tick.lineId], false, []).catch(
@@ -392,6 +422,7 @@ export function usePairAccountsWithUndo() {
               ? await tickMove(
                   uid,
                   encryption,
+                  paired.out,
                   paired.into,
                   pair.into.tickedDayKey,
                 )

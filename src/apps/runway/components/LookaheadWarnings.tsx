@@ -32,7 +32,7 @@ import {
   getCardName,
 } from '@apps/runway/utils/cardText';
 import { todayAsUtcDate } from '@apps/runway/engine/dates';
-import type { AccountMove } from '@apps/runway/engine/moves';
+import type { PayTransfer } from '@apps/runway/engine/payTransfers';
 import { EmailWarningRow } from '@apps/runway/components/EmailOverdueRow';
 import EmailEventSheet from '@apps/runway/components/EmailEventSheet';
 import {
@@ -68,9 +68,10 @@ import {
 } from '@apps/runway/store/selectors/runwaySelectors';
 import type { HomeMoves } from '@apps/runway/store/selectors/moveSelectors';
 import {
-  describeMoveBy,
-  describeMoveShort,
-  describeMoveSummary,
+  describeHopHomeNote,
+  describeHopShort,
+  describeHopSummary,
+  toHopView,
 } from '@apps/runway/utils/moveText';
 import NeedsALookRow from '@apps/runway/components/NeedsALookRow';
 import ProblemRow from '@apps/runway/components/ProblemRow';
@@ -90,7 +91,7 @@ interface LookaheadWarningsProps {
 type WarningRow =
   | { kind: 'plan'; group: ProblemGroup }
   | { kind: 'card'; due: DueCard }
-  | { kind: 'move'; dayKey: string; move: AccountMove }
+  | { kind: 'move'; dayKey: string; move: PayTransfer }
   | { kind: 'email'; count: number }
   | { kind: 'notShared'; fix: NotSharedFix }
   | { kind: 'notice'; warning: NoticeWarning };
@@ -101,7 +102,7 @@ const getRowKey = (row: WarningRow) => {
   if (row.kind === 'notShared')
     return `notShared:${row.fix.kind}:${row.fix.id}`;
   if (row.kind === 'card') return `card:${row.due.card.id}`;
-  if (row.kind === 'move') return `move:${row.dayKey}:${row.move.accountId}`;
+  if (row.kind === 'move') return `move:${row.dayKey}:${row.move.lineId}`;
   const { group } = row;
   if (group.kind === 'undated') return 'undated';
   if (group.kind === 'horizon') {
@@ -191,7 +192,7 @@ function LookaheadWarnings({
         row: { kind: 'notice', warning } satisfies WarningRow,
       })),
       ...(moves?.moves ?? []).map((move) => ({
-        on: move.byOn,
+        on: move.byOn ?? Number.MAX_SAFE_INTEGER,
         row: {
           kind: 'move',
           dayKey: moves?.dayKey ?? '',
@@ -285,7 +286,7 @@ function LookaheadWarnings({
               }
             : first.kind === 'move'
               ? {
-                  before: describeMoveSummary(first.move, accounts),
+                  before: describeHopSummary(toHopView(first.move, accounts)),
                   figure: null,
                   after: '',
                 }
@@ -395,8 +396,8 @@ function LookaheadWarnings({
                   />
                 ) : row.kind === 'move' ? (
                   <MoveWarningRow
-                    sentence={describeMoveShort(row.move, accounts)}
-                    note={describeMoveBy(row.move)}
+                    sentence={describeHopShort(toHopView(row.move, accounts))}
+                    note={describeHopHomeNote(toHopView(row.move, accounts))}
                     dayKey={row.dayKey}
                   />
                 ) : (

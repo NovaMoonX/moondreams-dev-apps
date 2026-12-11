@@ -1554,25 +1554,12 @@ export const CHECKLIST_WORDS = {
 
 /** Money to move into the accounts that bills and cards pull from, after an income day. */
 export const ACCOUNT_MOVE_WORDS = {
-  group: 'Move to accounts',
+  group: 'Move money',
   summary: (amount: string, to: string, from: string | null, by: string) =>
     from === null
       ? `Move ${amount} to ${to} by ${by}`
       : `Move ${amount} from ${from} to ${to} by ${by}`,
-  by: (date: string, names: string) => `By ${date} · for ${names}`,
-  names: (names: readonly string[]) =>
-    names.length <= 3
-      ? names.length < 2
-        ? (names[0] ?? '')
-        : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`
-      : `${names.slice(0, 3).join(', ')} and ${names.length - 3} more`,
-  sheetTitle: (to: string) => `Move to ${to}`,
   short: (amount: string, to: string) => `Move ${amount} to ${to}`,
-  pullsHeading: (to: string) => `What pulls from ${to}`,
-  lead: (amount: string, from: string | null, by: string) =>
-    from === null
-      ? `Move ${amount} here by ${by}.`
-      : `Move ${amount} from ${from} by ${by}.`,
   freshBalance: (
     account: string,
     balance: string,
@@ -1589,6 +1576,31 @@ export const ACCOUNT_MOVE_WORDS = {
     `${account}'s balance from your bank is from ${date}, before this pay, so the move counts all of it. It updates the next time the bank syncs.`,
   updateBalance: (account: string) => `Update ${account}'s balance`,
   updateBalanceSub: 'What it holds today',
+  hint: "Put each code in the transfer's memo, so you can always tell what the money was for.",
+  title: (amount: string, to: string, from: string | null) =>
+    from === null
+      ? `Move ${amount} to ${to}`
+      : `Move ${amount} from ${from} to ${to}`,
+  homeNote: (date: string | null, code: string) =>
+    date === null ? code : `By ${date} · ${code}`,
+  sheetTitle: (to: string) => `Move to ${to}`,
+  partsHeading: 'What it is for',
+  endsIn: (account: string) => `Ends in ${account}`,
+  copyCode: 'Copy code',
+  codeHelp: "Type this in the transfer's memo.",
+  tickLabel: 'Done',
+  tickAria: (title: string) => `${title} done`,
+  routesDoor: 'Tell Runway how you move money',
+  routesDoorSub:
+    'Then each transfer goes one step at a time, through the accounts in between.',
+  staysHeading: (account: string) => `Stays in ${account}`,
+  staysSetAside: 'Set aside',
+  staysFree: 'Free to Spend',
+  lookupTitle: (code: string, day: string) => `${code} · Payday ${day}`,
+  lookupDetail: (amount: string, from: string | null, to: string) =>
+    from === null ? `${amount} to ${to}` : `${amount} from ${from} to ${to}`,
+  lookupNone: (code: string) =>
+    `No payday in the last six months used ${code}. Older paydays are in Days.`,
   warnTitle: 'Money to move',
   warnOne: '1 move to do',
   warnMany: (count: number) => `${count} moves to do`,
@@ -2005,6 +2017,20 @@ export const TRACK_INVITE_WORDS = {
   switchBack: 'You can switch back any time. Nothing in your plan changes.',
   turnOn: 'Turn on tracking',
   notNow: 'Not now',
+} as const;
+
+export const HOME_ACCOUNTS_WORDS = {
+  title: 'Accounts',
+  seeAll: 'See all',
+  offerTitle: 'Add your accounts so paydays can say where your money goes',
+  offerLaterFailed: 'Couldn’t put this off',
+  offerBody:
+    'Tell Runway where your money sits and every dollar can say which account it is in.',
+  offerAction: 'Add accounts',
+  offerLater: 'Not now',
+  offerRow: 'Add your accounts',
+  offerRowSub: 'So paydays can say where your money goes',
+  failed: 'That did not save. Nothing was changed.',
 } as const;
 
 export const HOME_WORDS = {
@@ -4913,7 +4939,7 @@ export const ACCOUNT_WORDS = {
   sectionTitle: 'Accounts',
   add: 'Add an account',
   emptyTitle:
-    'Add the accounts your money sits in, and say which goals and envelopes each one holds.',
+    'Add the accounts your money sits in, and say which goals, envelopes and bills each one holds.',
   pullsFrom: 'Cards and bills pull from it',
   noBalance: 'No balance yet',
   unknown: 'Not known yet',
@@ -4927,23 +4953,69 @@ export const ACCOUNT_WORDS = {
   autoCheck: (bank: string) =>
     `While Runway is open, it asks ${bank} for this balance every 5 minutes, and again when you open it or pull down. Accounts without this chip update whenever their bank shares a new balance, usually a few times a day.`,
   pendingAmount: (amount: string) => `${amount}\u00a0pending`,
-  holdsTitle: 'What it holds',
+  holdsTitle: "What's in here",
   holdsEmpty: 'Nothing is held here yet.',
-  notYetGivenAJob: 'Not yet given a job',
+  countedHere: 'Counted here',
+  countedHereHelp:
+    'Nothing chose another account for these, so they are counted in your main account.',
+  freeToSpendLine: 'Free to Spend',
+  notExplained: 'Not explained by your plan',
+  morePlannedThanBalance: (amount: string) =>
+    `${amount} more is planned here than the balance shows`,
+  mainRow: (name: string | null) =>
+    name === null ? 'Main account' : `Main account · ${name}`,
+  mainRowSub:
+    'Where your pay comes in. Anything not given its own account is counted here.',
+  mainChip: 'Main',
+  mainTitle: 'Which account does your pay come in to?',
+  mainLabel: 'Main account',
+  mainNone: 'Let Runway work it out',
+  mainSave: 'Save',
+  mainSaved: (name: string) => `${name} is now your main account`,
+  mainCleared: 'Runway will work out your main account',
+  mainFailed: 'The main account was not saved',
+  mainEmpty: 'Add an account to choose a main one.',
+  makeMain: 'Make this your main account',
+  makeMainSub: 'Where your pay comes in',
+  changeMainSet: (name: string) => `Your main account is now ${name}`,
+  changeMainCleared: 'Cleared the main account choice',
+  keptIn: (name: string) => `Kept in · ${name}`,
+  keptInNone: 'Kept in · No account yet',
+  keptInSetAside: (amount: string) => `${amount} set aside`,
+  keptInMain: 'Your main account',
+  keptInForNow: (name: string) => `Counted in ${name} for now · Choose`,
+  keptInNoneSub: 'Choose the account its money sits in',
+  keptInChoiceTitle: (item: string) => `Where is ${item} kept?`,
+  keptInSee: (name: string) => `See ${name}`,
+  keptInSeeSub: "Everything that's in it",
+  keptInChoose: 'Choose another account',
+  keptInChooseSub: 'Where this money sits',
   shortOfWhatItHolds: (amount: string) => `${amount} short of what it holds`,
   rowShort: (bankLine: string, amount: string) =>
     `${bankLine} ·\u00a0${amount}\u00a0short`,
-  rowPulledFrom: (bankLine: string) => `${bankLine} ·\u00a0Pulled\u00a0from`,
-  showMore: (count: number) => `Show ${count} more`,
-  showFewer: 'Show fewer',
+  rowPulledFrom: (bankLine: string) => `${bankLine} ·\u00a0Pays\u00a0bills`,
+  contentsBar: "What's in this account, by size",
+  contentsSearch: 'Search what is in here',
+  contentsNoMatch: 'Nothing in here matches that.',
+  contentsBalance: 'Balance',
+  notExplainedShort: 'Not explained',
+  smaller: (count: number) => `${count} smaller`,
+  belowZero: (count: number) => `${count} below zero`,
+  whyHeld: 'Kept here because you chose this account for it.',
+  whyCounted: 'No account holds it, so it counts in your main account.',
+  whyFree: "What's left with no job yet.",
+  whyNotExplained: "Money your plan doesn't account for.",
+  whySmaller: 'The smaller amounts in here.',
+  whyBelowZero:
+    'Spent past what they had, so the parts above zero add up to more than the balance.',
   chooseHolds: 'Choose what it holds',
-  chooseHoldsSub: 'Goals and envelopes kept here',
+  chooseHoldsSub: 'Goals, envelopes and bills kept here',
   chooseHoldsHeldElsewhere: (account: string) => `Now in ${account}`,
-  chooseHoldsTitle: 'Which goals and envelopes does it hold?',
+  chooseHoldsTitle: 'What is kept in it?',
   chooseHoldsTotal: 'Picked',
   chooseHoldsOfBalance: 'of its',
-  chooseHoldsSearch: 'Search goals and envelopes',
-  chooseHoldsNoMatch: 'No goal or envelope by that name.',
+  chooseHoldsSearch: 'Search goals, envelopes and bills',
+  chooseHoldsNoMatch: 'Nothing by that name.',
   updateBalance: 'Update the balance',
   updateBalanceSub: 'What the account holds today',
   balanceTitle: 'What does it hold today?',
@@ -5073,8 +5145,9 @@ export const ACCOUNT_WORDS = {
   failed: 'This did not save. Nothing was changed.',
   goalsHeading: 'Goals',
   envelopesHeading: 'Envelopes',
+  billsHeading: 'Bills',
   holdsNothingToPick:
-    'Add a goal or an envelope first, then say where it sits.',
+    'Add a bill, goal or envelope first, then say where it sits.',
   holdsSave: 'Save',
   holdsSaved: (name: string) => `Changed what ${name} holds`,
   holdsFailed: 'What it holds was not saved',
@@ -5084,10 +5157,7 @@ export const ACCOUNT_WORDS = {
   holdsNotUndone: 'The change was not taken back',
   holdsChangedSince: (names: string[]) =>
     `What ${names.join(' and ')} ${names.length === 1 ? 'holds' : 'hold'} changed since, so nothing was undone.`,
-  heldIn: (name: string) => `Held in ${name}`,
-  notHeld: 'Not held in an account yet',
-  heldSub: 'Change which account holds it',
-  whichAccountTitle: 'Which account holds it?',
+  whichAccountTitle: 'Which account is it kept in?',
   whichAccountLabel: 'Account',
   notInAccount: 'Not in an account',
   balanceSave: 'Save',
@@ -5099,6 +5169,52 @@ export const ACCOUNT_WORDS = {
   balanceSame: 'That is already the balance for today.',
   needsPull: 'Say whether cards and bills pull from it.',
   institutionsUsed: 'Banks you already use',
+} as const;
+
+export const ROUTE_WORDS = {
+  title: 'Money routes',
+  lead: 'How do you move money between your accounts?',
+  subtitle:
+    'Runway uses this to write your payday transfer list. It never moves money itself.',
+  doorRow: 'How you move money',
+  doorRowSub: 'Routes between your accounts',
+  doorNotSet: 'Not set yet',
+  doorSheetSub: 'Change how money moves between accounts',
+  doorComesIn: (from: string) => `Money comes in from ${from}`,
+  doorGoesOn: (to: string) => `Money goes on to ${to}`,
+  mapLabel: 'Map of how money moves between your accounts',
+  tapFirst: 'Tap the account money leaves.',
+  tapNext: (from: string) => `Now tap where the money goes from ${from}`,
+  rowsCaption: 'Your routes',
+  rowsEmpty: 'No routes yet. Tap an account, then where its money goes.',
+  routeName: (from: string, to: string) => `${from} → ${to}`,
+  chain: (names: readonly string[], leftOut: number) =>
+    `${names.join(' → ')}${leftOut > 0 ? ` · ${leftOut} more` : ''}`,
+  addRoute: 'Add a route',
+  addTitle: 'Add a route',
+  from: 'From',
+  to: 'To',
+  pick: 'Pick an account',
+  add: 'Add route',
+  cancel: 'Cancel',
+  needBoth: 'Pick both accounts.',
+  removeRow: 'Remove this route',
+  removeSub: 'Money no longer moves this way in your payday list',
+  removeTitle: 'Remove route',
+  removed: (from: string, to: string) => `Removed ${from} → ${to}`,
+  added: (from: string, to: string) => `Added ${from} → ${to}`,
+  undo: 'Undo',
+  undone: 'Put back',
+  undoneAdd: 'Route removed',
+  failed: 'The route was not saved',
+  needTwoTitle: 'You need two accounts to draw a route.',
+  needTwoSub: 'Add another account, then say how money moves between them.',
+  addAccount: 'Add an account',
+  loadFailed: 'The map did not load. Your routes are listed below.',
+  refusals: {
+    same: 'A route needs two different accounts.',
+    duplicate: 'That route is already there.',
+  },
 } as const;
 
 export const CARD_WORDS = {
@@ -5338,12 +5454,18 @@ export const EMAIL_PURCHASES_GATE_ID = 'email-purchases';
 export const HOLDS_ASK_LATER_DAYS = 3;
 
 export const HOLDS_PROMPT_WORDS = {
-  title: 'Where are your goals and envelopes kept?',
-  subtitle: 'So Runway can check them against your bank.',
+  title: (count: number) =>
+    count === 1
+      ? "1 thing isn't kept in a chosen account yet"
+      : `${count} things aren't kept in a chosen account yet`,
+  subtitle: (main: string | null) =>
+    main === null
+      ? 'Choose where each is kept so every dollar has a home.'
+      : `Until you choose, they count in ${main}.`,
   next: 'Choose where they are kept',
   accountLabel: (name: string) => `Account for ${name}`,
-  notSure: 'Not sure yet',
-  screenTitle: 'Where they are kept',
+  notSure: 'Not chosen yet',
+  screenTitle: 'Where things are kept',
   save: 'Save',
   saved: (count: number) =>
     count === 1 ? 'Saved where 1 is kept' : `Saved where ${count} are kept`,
@@ -5351,7 +5473,7 @@ export const HOLDS_PROMPT_WORDS = {
   askLater: 'Ask me later',
   askLaterNote: `Home asks again in ${HOLDS_ASK_LATER_DAYS} days.`,
   dontAsk: "Don't ask again",
-  dontAskNote: 'You can still set it from each goal or envelope.',
+  dontAskNote: 'You can still set it from each bill, goal or envelope.',
   skipFailed: 'That did not save. Nothing was changed.',
   discardTitle: 'Discard your picks?',
   discardMessage: 'Nothing is saved until you tap Save.',

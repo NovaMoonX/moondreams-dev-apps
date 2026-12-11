@@ -1,6 +1,7 @@
 import type { ShareDecision } from '@/lib/connections/fieldDecisions';
 import type {
   PlanSealedFields,
+  MoneyRoute,
   HoldsPromptChoice,
   PlanNotify,
   TrackingPeriod,
@@ -14,6 +15,8 @@ import type {
   PayLineSealed,
   Pairing,
   DayOverrideSealed,
+  MoveNotesSealed,
+  MoveNote,
   IncomeDayDoc,
   DayRecordDoc,
   RecordLine,
@@ -108,15 +111,24 @@ const PLAN_SEALED_FIELDS_FIELDS = {
   notifyHour: 'notUseful',
   notifyTimeZone: 'notUseful',
   holdsPrompt: 'notUseful',
+  mainAccountId: 'notUseful',
+  accountsPrompt: 'notUseful',
   bankBackedSeenAt: 'notUseful',
   horizonNudgeDismissed: 'notUseful',
   homePins: 'notUseful',
   timeZone: 'notUseful',
+  moneyRoutes: 'notUseful',
 } satisfies Record<keyof PlanSealedFields, ShareDecision>;
+
+const MONEY_ROUTE_FIELDS = {
+  fromAccountId: 'notUseful',
+  toAccountId: 'notUseful',
+} satisfies Record<keyof MoneyRoute, ShareDecision>;
 
 const HOLDS_PROMPT_CHOICE_FIELDS = {
   askAfter: 'notUseful',
   isOff: 'notUseful',
+  seenIds: 'notUseful',
 } satisfies Record<keyof HoldsPromptChoice, ShareDecision>;
 
 const PLAN_NOTIFY_FIELDS = {
@@ -207,6 +219,21 @@ const DAY_OVERRIDE_SEALED_FIELDS = {
   horizonCents: 'never',
 } satisfies Record<keyof DayOverrideSealed, ShareDecision>;
 
+const MOVE_NOTES_SEALED_FIELDS = {
+  notes: 'never',
+} satisfies Record<keyof MoveNotesSealed, ShareDecision>;
+
+const MOVE_NOTE_FIELDS = {
+  code: 'never',
+  fromAccountId: 'never',
+  toAccountId: 'never',
+  fromName: 'never',
+  toName: 'never',
+  cents: 'never',
+  parts: 'never',
+  tickedAt: 'never',
+} satisfies Record<keyof MoveNote, ShareDecision>;
+
 const INCOME_DAY_DOC_FIELDS = {
   id: 'never',
   payLineId: 'never',
@@ -217,6 +244,7 @@ const INCOME_DAY_DOC_FIELDS = {
   createdAt: 'never',
   confirmedAt: 'never',
   doneLineIds: 'never',
+  moveNotes: 'never',
   sealed: 'never',
 } satisfies Record<keyof IncomeDayDoc, ShareDecision>;
 
@@ -1012,6 +1040,7 @@ const CLOSING_DOC_FIELDS = {
 /** What runway lets Helm read, per stored field; an added, removed or renamed field fails the typecheck until it is decided here. */
 export const SHARE_FIELDS = {
   PlanSealedFields: PLAN_SEALED_FIELDS_FIELDS,
+  MoneyRoute: MONEY_ROUTE_FIELDS,
   HoldsPromptChoice: HOLDS_PROMPT_CHOICE_FIELDS,
   PlanNotify: PLAN_NOTIFY_FIELDS,
   TrackingPeriod: TRACKING_PERIOD_FIELDS,
@@ -1025,6 +1054,8 @@ export const SHARE_FIELDS = {
   PayLineSealed: PAY_LINE_SEALED_FIELDS,
   Pairing: PAIRING_FIELDS,
   DayOverrideSealed: DAY_OVERRIDE_SEALED_FIELDS,
+  MoveNotesSealed: MOVE_NOTES_SEALED_FIELDS,
+  MoveNote: MOVE_NOTE_FIELDS,
   IncomeDayDoc: INCOME_DAY_DOC_FIELDS,
   DayRecordDoc: DAY_RECORD_DOC_FIELDS,
   RecordLine: RECORD_LINE_FIELDS,

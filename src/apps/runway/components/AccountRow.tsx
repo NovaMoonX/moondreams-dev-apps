@@ -1,6 +1,7 @@
 import { useNow } from '@/hooks/useNow';
 import { useValuesHidden } from '@/hooks/useValuesHidden';
 import { useAppSelector } from '@/store';
+import { formatDateOrdinalUTC } from '@/utils/formatUtils';
 import { formatCents } from '@/utils/moneyUtils';
 import BankBadge from '@apps/runway/components/BankBadge';
 import ItemRow from '@apps/runway/components/ItemRow';
@@ -13,10 +14,16 @@ import { describeBankFacts } from '@apps/runway/utils/bankFreshness';
 interface AccountRowProps {
   account: OpenAccount;
   unassignedCents: number | null;
+  isMain?: boolean;
   onOpen: () => void;
 }
 
-function AccountRow({ account, unassignedCents, onOpen }: AccountRowProps) {
+function AccountRow({
+  account,
+  unassignedCents,
+  isMain = false,
+  onOpen,
+}: AccountRowProps) {
   const { isHidden } = useValuesHidden();
   const hasBalance = account.balanceCents !== null;
   const isShort = !isHidden && unassignedCents !== null && unassignedCents < 0;
@@ -31,9 +38,17 @@ function AccountRow({ account, unassignedCents, onOpen }: AccountRowProps) {
   const { isNotShared } = useBankSharing(account.id, account.linkId);
   const bankFacts =
     bank === null ? null : describeBankFacts(bank, now, isNotShared);
+  const freshness =
+    bankFacts?.text ||
+    (account.balanceOn === null || isNotShared
+      ? null
+      : (bank === null ? ACCOUNT_WORDS.balanceOn : ACCOUNT_WORDS.bankBalanceOn)(
+          formatDateOrdinalUTC(account.balanceOn),
+        ));
   const bankLine = [
+    isMain ? ACCOUNT_WORDS.mainChip : null,
     describeAccountLine(account),
-    isShort ? null : bankFacts?.text,
+    isShort ? null : freshness,
   ]
     .filter(Boolean)
     .join(' · ');

@@ -47,11 +47,11 @@ interface HeldInPromptScreenProps {
   onClose: () => void;
 }
 
-/** One list of the goals and envelopes no account holds, each with the account it sits in; a row left unset stays unset. Saves through the same holds write as an item's own sheet. */
+/** One list of the goals, envelopes and bills no account holds, each with the account it sits in; a row left unset stays unset. Saves through the same holds write as an item's own sheet. */
 function HeldInPromptScreen({ onClose }: HeldInPromptScreenProps) {
   const { user } = useAuth();
   const toastHoldsSaved = useHoldsUndo();
-  const { unheld, accounts } = useHoldsPrompt();
+  const { unheld, accounts, mainName } = useHoldsPrompt();
   const [picks, setPicks] = useState<Readonly<Record<string, string>>>({});
   const [isSaving, setIsSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -124,6 +124,7 @@ function HeldInPromptScreen({ onClose }: HeldInPromptScreenProps) {
         user.uid,
         await getRunwayEncryption(user.uid),
         isForGood ? 'never' : 'later',
+        unheld.map((item) => item.id),
       );
       onClose();
     } catch (skipError) {
@@ -155,7 +156,7 @@ function HeldInPromptScreen({ onClose }: HeldInPromptScreenProps) {
     >
       <div className='flex flex-1 flex-col gap-4 [&_.form-footer]:mt-auto'>
         <p className='text-muted-foreground text-sm'>
-          {HOLDS_PROMPT_WORDS.subtitle}
+          {HOLDS_PROMPT_WORDS.subtitle(mainName)}
         </p>
         <ul className='border-border divide-border bg-card divide-y rounded-2xl border'>
           {unheld.map((item) => (

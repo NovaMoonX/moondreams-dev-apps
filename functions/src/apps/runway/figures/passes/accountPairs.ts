@@ -14,7 +14,7 @@ import {
 import { findAccountPairs } from '../../engine/matching.js';
 import { AUTO_MATCH_DAYS } from '../../engine/mergeMatch.js';
 import {
-  getMoveTick,
+  getTransferTick,
   type DayMovesInput,
   type MoveTick,
 } from '../../engine/moveTick.js';
@@ -40,6 +40,9 @@ import type {
   PurchasePairKind,
   PurchaseSealed,
 } from '../../runwayTypes.js';
+import { readTickRef, toTickRef } from '../../engine/payTransfers.js';
+import { getOpenRoutes } from '../../engine/routes.js';
+import { findCodesIn } from '../../engine/transferCodes.js';
 import { readPairExit, readTickExit } from './pairExit.js';
 import {
   createDone,
@@ -131,14 +134,42 @@ async function readMoveInput(ctx: PassContext): Promise<DayMovesInput> {
 function readTick(
   ctx: PassContext,
   moves: DayMovesInput,
+  out: OpenPurchase,
   into: OpenPurchase,
 ): MoveTick | null {
   const account = ctx.input.accounts.find(
     (entry) => entry.id === into.accountId,
   );
   if (!account?.isPullAccount) return null;
-  const tick = getMoveTick(moves, ctx.input.days, account.id, into.date);
-  if (tick === null || (tick.isDone && tick.dayKey !== into.tickedDayKey)) {
+  const tick = getTransferTick(
+    moves,
+    {
+      routes: getOpenRoutes(
+        ctx.transferPlan.routes,
+        new Set(moves.accounts.map((entry) => entry.id)),
+      ),
+      mainAccountId: ctx.transferPlan.mainAccountId,
+      records: ctx.input.records,
+    },
+    ctx.input.days,
+    {
+      codes: [out, into].flatMap((side) =>
+        findCodesIn(`${side.merchant ?? ''} ${side.bankName ?? ''}`),
+      ),
+      toAccountId: account.id,
+      fromAccountId: out.accountId,
+      on: into.date,
+    },
+  );
+  const ticked =
+    into.tickedDayKey === null
+      ? null
+      : readTickRef(into.tickedDayKey, into.accountId);
+  if (
+    tick === null ||
+    (tick.isDone &&
+      !(ticked?.dayKey === tick.dayKey && ticked.lineId === tick.lineId))
+  ) {
     return null;
   }
   return new Set([...tick.doneIds, tick.lineId]).size > MAX_DONE_LINE_IDS
@@ -170,7 +201,7 @@ async function pairOne(
     ctx.figures.balances.reserveByCard,
   );
   const tick =
-    kind === 'transfer' ? readTick(ctx, await getMoves(), into) : null;
+    kind === 'transfer' ? readTick(ctx, await getMoves(), out, into) : null;
   const names = {
     from: getPairSideName(
       out,
@@ -228,6 +259,10 @@ async function pairOne(
       new Set([...freshDone, tick.lineId]).size <= MAX_DONE_LINE_IDS
         ? tick.dayKey
         : null;
+    const tickRef =
+      tickDayKey === null || tick === null
+        ? null
+        : toTickRef(tickDayKey, tick.lineId);
 
     const outSealed = sealFor(ctx, {
       ...toSealedPayload(out),
@@ -245,13 +280,18 @@ async function pairOne(
       pairedWithId: out.id,
       pairKind: kind,
       cardPaymentMoveId: paymentId,
-      tickedDayKey: tickDayKey,
+      tickedDayKey: tickRef,
     } satisfies PurchaseSealed);
 
     markLedgerWrite(transaction, ctx, planSnap, [out.date, into.date]);
     leaveOut();
     leaveInto();
-    if (oldTick !== null && oldTick.dayKey !== tickDayKey) oldTick.write();
+    if (
+      oldTick !== null &&
+      !(oldTick.dayKey === tickDayKey && oldTick.lineId === tick?.lineId)
+    ) {
+      oldTick.write();
+    }
     if (tick !== null && tickDayKey !== null) {
       transaction.update(planDoc(ctx, `days/${tickDayKey}`), {
         doneLineIds: FieldValue.arrayUnion(tick.lineId),
@@ -305,7 +345,7 @@ async function pairOne(
       pairedWithId: out.id,
       pairKind: kind,
       cardPaymentMoveId: paymentId,
-      tickedDayKey: tickDayKey,
+      tickedDayKey: tickRef,
       updatedAt: now,
     };
     createDone(
