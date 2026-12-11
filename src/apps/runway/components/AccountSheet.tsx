@@ -118,7 +118,8 @@ function AccountSheet({
   const { user } = useAuth();
   const { confirm } = useActionModal();
   const { addToast } = useToast();
-  const { isHidden } = useValuesHidden();
+  const { isHidden, isScrambled } = useValuesHidden();
+  const isUnscaled = isHidden || isScrambled;
   const toastHoldsSaved = useHoldsUndo();
   const today = todayAsUtcDate(useNow(60_000));
   const openAccounts = useAppSelector(selectAccounts);
@@ -461,7 +462,7 @@ function AccountSheet({
           },
         ];
   const notExplainedRow: ContentsRow[] =
-    notExplained !== null && (isHidden || notExplained > 0)
+    notExplained !== null && (isUnscaled || notExplained > 0)
       ? [
           {
             id: 'not-explained',
@@ -734,7 +735,7 @@ function AccountSheet({
                 <span className='block text-[15px] leading-5'>
                   {ACCOUNT_WORDS.holdsTitle}
                 </span>
-                {!isHidden && (
+                {!isUnscaled && (
                   <SegmentedBar
                     isCompact
                     parts={getContentsParts(allContentsRows, false).map(

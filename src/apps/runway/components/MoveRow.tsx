@@ -87,7 +87,7 @@ function MoveRow({
           }}
           onOpen={() => setIsOpen(true)}
         />
-        <li className='pr-3 pb-2.5 pl-11'>
+        <li className='pt-2 pr-3 pb-2.5 pl-11'>
           <CodeChip code={view.code} label={ACCOUNT_MOVE_WORDS.copyCode} />
         </li>
       </ul>

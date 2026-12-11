@@ -46,13 +46,14 @@ function AccountContentsView({
   warning,
   onBack,
 }: AccountContentsViewProps) {
-  const { isHidden } = useValuesHidden();
+  const { isHidden, isScrambled } = useValuesHidden();
+  const isUnscaled = isHidden || isScrambled;
   const [search, setSearch] = useState('');
   const [pickedId, setPickedId] = useState<string | null>(null);
-  const entries = getContentsParts(rows, isHidden);
+  const entries = getContentsParts(rows, isUnscaled);
   const selected = entries.find((entry) => entry.part.id === pickedId) ?? null;
   const searchKey = search.trim().toLocaleLowerCase();
-  const ordered = isHidden ? rows : byBiggest(rows);
+  const ordered = isUnscaled ? rows : byBiggest(rows);
   const shown = (selected?.rows ?? ordered)
     .slice()
     .sort((a, b) => ordered.indexOf(a) - ordered.indexOf(b))
@@ -82,7 +83,7 @@ function AccountContentsView({
           parts={entries.map((entry) => entry.part)}
           selectedId={selected?.part.id ?? null}
           onSelect={setPickedId}
-          isHidden={isHidden}
+          isHidden={isUnscaled}
           ariaLabel={ACCOUNT_WORDS.contentsBar}
         />
       )}

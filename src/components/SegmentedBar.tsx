@@ -120,26 +120,28 @@ function SegmentedBar({
 
   return (
     <div className='space-y-3' role='group' aria-label={ariaLabel}>
-      <div className='flex h-3.5 w-full gap-0.5'>
-        {drawn.map((part) => (
-          <Button
-            key={part.id}
-            type='button'
-            variant='tertiary'
-            size='stripped'
-            rounded='full'
-            aria-label={part.label}
-            aria-pressed={selectedId === part.id}
-            onClick={() => toggle(part.id)}
-            className={join(
-              'relative h-3.5 min-w-1 p-0 after:absolute after:inset-x-0 after:-inset-y-3.5 after:content-[""]',
-              getFill(part.colourIndex, part.isFaint),
-              selectedId !== null && selectedId !== part.id && 'opacity-40',
-            )}
-            style={{ flexGrow: part.value, flexBasis: 0 }}
-          />
-        ))}
-      </div>
+      {drawn.length > 0 && (
+        <div className='flex h-3.5 w-full gap-0.5'>
+          {drawn.map((part) => (
+            <Button
+              key={part.id}
+              type='button'
+              variant='tertiary'
+              size='stripped'
+              rounded='full'
+              aria-label={part.label}
+              aria-pressed={selectedId === part.id}
+              onClick={() => toggle(part.id)}
+              className={join(
+                'relative h-3.5 min-w-1 p-0 after:absolute after:inset-x-0 after:-inset-y-3.5 after:content-[""]',
+                getFill(part.colourIndex, part.isFaint),
+                selectedId !== null && selectedId !== part.id && 'opacity-40',
+              )}
+              style={{ flexGrow: part.value, flexBasis: 0 }}
+            />
+          ))}
+        </div>
+      )}
       {chips(false)}
     </div>
   );
