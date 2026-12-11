@@ -10,6 +10,7 @@ import {
 import ActionChips from '@/components/ActionChips';
 import AppSelect from '@/components/AppSelect';
 import { useActionModal, useToast } from '@moondreamsdev/dreamer-ui/hooks';
+import { join } from '@moondreamsdev/dreamer-ui/utils';
 import { useQueryClient } from '@tanstack/react-query';
 import { Archive, CalendarDays, ChevronsDown, ChevronsUp, CircleDashed, ClipboardCopy, ListChecks, Route, Trash2, UtensilsCrossed } from 'lucide-react';
 import ActionRow from '@/components/ActionRow';
@@ -43,6 +44,7 @@ import DayHeader from '@apps/waypoint/components/DayHeader';
 import { formatMissingMealsNote, getMealPrefill, getMissingMeals, getWatchedMeals } from '@apps/waypoint/utils/missingMeals';
 import SectionDivider from '@/components/SectionDivider';
 import { useIsGateOpen } from '@/hooks/useFeatureGates';
+import DayTodoNotice from '@apps/waypoint/components/DayTodoNotice';
 import QuickAdd from '@apps/waypoint/components/QuickAdd';
 import EmptyDayRow from '@apps/waypoint/components/EmptyDayRow';
 import FillDaySheet from '@apps/waypoint/components/FillDaySheet';
@@ -78,6 +80,8 @@ import { useTripWeather } from '@apps/waypoint/hooks/useTripWeather';
 import { getErrorMessage } from '@/utils/errorUtils';
 import { getEventSortTime, isEventUntimed, isRelativeTrip } from '@apps/waypoint/utils/tripTime';
 import { EXPENSE_TRACKED_EVENT_TYPES, MAX_DAYS_OUTSIDE_TRIP, MEAL_TYPE_LABELS } from '@apps/waypoint/constants';
+import { selectOpenDueBeforeEvent, type DueBeforeEventRow } from '@apps/waypoint/store/dueBeforeEventSelectors';
+import { getDayMarkTone, type DayMarkTone } from '@apps/waypoint/utils/eventTodoBlock';
 import type { EventType, MealType, TimelineEvent, TripIdea, TripSpace } from '@apps/waypoint/types';
 import {
   getBucketLabel,
@@ -111,6 +115,7 @@ import {
 } from '@apps/waypoint/store/selectors';
 import type { Stay } from '@apps/waypoint/types';
 
+const NO_DUE_ROWS: DueBeforeEventRow[] = [];
 const OUTSIDE_TAB = 'outside';
 const EAGER_DAYS = 2;
 const NOT_PLANNING_TYPES: EventType[] = ['TRAVEL', 'ERRAND'];
@@ -215,6 +220,13 @@ export function TimelineSection({
   const now = useNow(60_000);
   const weather = useTripWeather(trip, events, now);
   const isEasierPlanning = useIsGateOpen('waypoint', 'easier-planning');
+  const dueRows = useAppSelector((state) =>
+    isEasierPlanning ? selectOpenDueBeforeEvent(state, currentUserId, trip.id, now) : NO_DUE_ROWS,
+  );
+  const dueDayRows = dueRows.map((row) => ({ dayIndex: row.eventDue.event.dayIndex, dueAt: row.eventDue.dueAt }));
+  const todoTones = Object.fromEntries(
+    dayIndexes.map((day) => [day, getDayMarkTone(dueDayRows, day, now)] as const).filter(([, tone]) => tone !== 'none'),
+  ) as Record<number, DayMarkTone>;
   const canPencilIn = isEasierPlanning && canAddOwnEvents && isRelativeTrip(trip);
   const selection = useSelection();
   const shiftWithUndo = useShiftWithUndo();
@@ -407,6 +419,8 @@ export function TimelineSection({
         showAttendees={showAttendees}
         weather={weather.getEvent(event.id)}
         weatherPlace={weather.getEventPlace(event.id)}
+        isEasierPlanning={isEasierPlanning}
+        now={now}
         onSuggest={
           isTripMember(trip, currentUserId) && !event.isArchived && (canEdit || !canChangeEvent(trip, currentUserId, event))
             ? (selectedEvent) => suggestionRef.current?.open(selectedEvent)
@@ -692,6 +706,11 @@ export function TimelineSection({
     </Button>
   );
 
+  const renderDayTodoNotice = (dayIndex: number) =>
+    isEasierPlanning && needle === '' ? (
+      <DayTodoNotice trip={trip} dayIndex={dayIndex} rows={dueRows} currentUserId={currentUserId} now={now} />
+    ) : null;
+
   const renderDayWeather = (dayIndex: number, isMinimized: boolean) => {
     const forecast = weather.getDay(dayIndex);
     const also = weather.getAlso(dayIndex);
@@ -826,6 +845,7 @@ export function TimelineSection({
                 canOpen={typeof bucket === 'number' && canAddEvents}
                 onOpen={() => typeof bucket === 'number' && dayDetailRef.current?.open(bucket)}
               />
+              {typeof bucket === 'number' && renderDayTodoNotice(bucket)}
               {typeof bucket === 'number' && renderMissingMeals(bucket)}
               {typeof bucket === 'number' && !compactAllDaysWeather && renderDayWeather(bucket, false)}
               <div className='space-y-3 pb-3'>
@@ -984,6 +1004,7 @@ export function TimelineSection({
             startDate={trip.startDate}
             todayIndex={weather.todayIndex}
             selectedDayIndex={selectedDayIndex}
+            todoTones={todoTones}
             onSelectDay={(day) => {
               setWeatherDay(day);
               setIsWeatherOpen(true);
@@ -1029,6 +1050,18 @@ export function TimelineSection({
             {tabs.map((tab) => (
               <TabsTrigger key={tab.value} value={tab.value}>
                 {tab.label}
+                {todoTones[Number(tab.value)] !== undefined && tab.value !== 'all' && (
+                  <>
+                    <span
+                      aria-hidden='true'
+                      className={join(
+                        'ml-1.5 inline-block size-1.5 rounded-full align-middle',
+                        todoTones[Number(tab.value)] === 'warning' ? 'bg-amber-800 dark:bg-warning' : 'bg-muted-foreground',
+                      )}
+                    />
+                    <span className='sr-only'>{todoTones[Number(tab.value)] === 'warning' ? '(to-do due soon)' : '(to-do due)'}</span>
+                  </>
+                )}
               </TabsTrigger>
             ))}
           </TabsList>
@@ -1037,6 +1070,7 @@ export function TimelineSection({
           </TabsContent>
           {dayIndexes.map((index) => (
             <TabsContent key={index} value={String(index)} className='pt-4 space-y-2'>
+              {renderDayTodoNotice(index)}
               {renderDayWeather(index, compactSingleDayWeather)}
               {renderStayBanners(index)}
               {index === todayDayIndex && canReplan && <div className='flex justify-end'>{replanDoor}</div>}

@@ -1,16 +1,14 @@
-import { useState, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react';
+import { useState, type KeyboardEvent, type MouseEvent } from 'react';
 
-import { Badge, Button, Modal } from '@moondreamsdev/dreamer-ui/components';
+import { Button, Modal } from '@moondreamsdev/dreamer-ui/components';
 import { useToast } from '@moondreamsdev/dreamer-ui/hooks';
 import { join } from '@moondreamsdev/dreamer-ui/utils';
-import { Archive, ArchiveRestore, DoorOpen, Layers, UserMinus, UserPlus } from 'lucide-react';
+import { Archive, ArchiveRestore, Layers, ListChecks, UserMinus, UserPlus } from 'lucide-react';
 
-import ChangeBadge from '@apps/waypoint/components/ChangeBadge';
-import EventAttendeeAvatars from '@apps/waypoint/components/EventAttendeeAvatars';
+import { EVENT_NOTES_PLACEHOLDER, EventDetailLines, EventToDoBlock } from '@apps/waypoint/components/EventDetails';
 import EventPeopleLine from '@apps/waypoint/components/EventPeopleLine';
-import EventWeatherChip from '@apps/waypoint/components/EventWeatherChip';
-import LocationLink from '@apps/waypoint/components/LocationLink';
 import SlimTimelineRow from '@apps/waypoint/components/SlimTimelineRow';
+import StopTodosSheet from '@apps/waypoint/components/StopTodosSheet';
 import DragTimeHandle from '@apps/waypoint/components/DragTimeHandle';
 import SelectCheck from '@apps/waypoint/components/SelectCheck';
 import LinkedExpensesBadge from '@apps/waypoint/components/LinkedExpensesBadge';
@@ -22,39 +20,28 @@ import { getEventNavigationLocation } from '@apps/waypoint/utils/navigationLocat
 import PlaceDetailsDrawer from '@apps/waypoint/components/PlaceDetailsDrawer';
 import NotesField from '@apps/waypoint/components/NotesField';
 import FallbackImage from '@/components/FallbackImage';
-import { useAppDispatch } from '@/store';
+import { useAppDispatch, useAppSelector } from '@/store';
 import { getErrorMessage } from '@/utils/errorUtils';
 import { setEventAttendance } from '@apps/waypoint/store/actions/eventActions';
-import { canJoinEvent } from '@apps/waypoint/utils/roleGuards';
+import { selectOpenDueBeforeEvent, type DueBeforeEventRow } from '@apps/waypoint/store/dueBeforeEventSelectors';
+import { useRelatedFlow } from '@apps/waypoint/hooks/useRelatedFlow';
+import { canEditExistingItem, canJoinEvent } from '@apps/waypoint/utils/roleGuards';
+import { isEventForMember } from '@apps/waypoint/utils/attendeeCalculators';
 import { useMediaQuery } from '@/hooks/useMediaQuery';
 import { useLongPress } from '@/hooks/useLongPress';
-import ExternalLinkText from '@/components/ExternalLinkText';
 import type { HourForecast } from '@/lib/weather/types';
-import { formatClockTime } from '@/utils/formatUtils';
 import { getDisplayImage } from '@/utils/enrichmentUtils';
-import type { TimelineEvent, TripSpace } from '@apps/waypoint/types';
-import {
-  formatEventArriveBy,
-  formatEventStartTime,
-  formatEventTimeRange,
-  getEventTime,
-  type ZoneStyle,
-} from '@apps/waypoint/utils/tripTime';
-import {
-  ACTIVITY_SETTING_LABELS,
-  EVENT_LINK_KIND_LABELS,
-  EXPENSE_TRACKED_EVENT_TYPES,
-  MEAL_TYPE_LABELS,
-  TRANSIT_TYPE_LABELS,
-} from '@apps/waypoint/constants';
+import type { ChecklistItem, TimelineEvent, TripSpace } from '@apps/waypoint/types';
+import { describeEventDue } from '@apps/waypoint/utils/checklistDue';
+import { getEventTodoBlock } from '@apps/waypoint/utils/eventTodoBlock';
+import { formatEventStartTime, getEventTime } from '@apps/waypoint/utils/tripTime';
+import { EXPENSE_TRACKED_EVENT_TYPES } from '@apps/waypoint/constants';
 import { formatTimezoneAbbreviation } from '@/utils/timezoneUtils';
-import { getEventBadge } from '@apps/waypoint/utils/eventBadge';
-import { getFlightTrackingUrl, getTransitSummary } from '@apps/waypoint/utils/transitDetails';
-import WaypointMark from '@apps/waypoint/components/WaypointMark';
 import { toMark } from '@apps/waypoint/marks';
-import { formatEventTitle } from '@apps/waypoint/utils/eventTitle';
 
-const EVENT_NOTES_PLACEHOLDER = 'Reservation name, what to bring, where to meet…';
+const NO_ITEMS: ChecklistItem[] = [];
+const NO_ROWS: DueBeforeEventRow[] = [];
+const WARNING_INK = 'dark:text-warning text-amber-800';
 
 interface EventCardProps {
   trip: TripSpace;
@@ -93,195 +80,15 @@ interface EventCardProps {
   selection?: { isActive: boolean; isSelected: boolean; onToggle: () => void; onHold: () => void };
   /** Set on desktop when this event's start can be dragged; moves it by these minutes. */
   onShift?: (event: TimelineEvent, minutes: number) => void;
+  /** To-dos ride on the stop and lead the details only with the easier-planning gate on. */
+  isEasierPlanning?: boolean;
+  now?: number;
 }
 
 function getTravelRowTime(trip: TripSpace, event: TimelineEvent) {
   const start = formatEventStartTime(trip, event);
   const { timezone, startMs } = getEventTime(trip, event);
   return start ? `${start}${timezone && timezone !== trip.timezone ? ` ${formatTimezoneAbbreviation(timezone, startMs ?? undefined)}` : ''}` : undefined;
-}
-
-function getQuickField(event: TimelineEvent, isCompact: boolean): string | null {
-  const details = event.eventDetails;
-  if (event.eventType === 'TRAVEL' && details && 'transitType' in details) {
-    return TRANSIT_TYPE_LABELS[details.transitType] ?? details.transitType;
-  }
-  if (event.eventType === 'DINING' && details && 'mealType' in details) {
-    const cuisines = (details.cuisines ?? []).join(', ');
-    return [MEAL_TYPE_LABELS[details.mealType] ?? details.mealType, cuisines]
-      .filter(Boolean)
-      .join(' · ');
-  }
-  if (event.eventType === 'ACTIVITY' && details && 'settings' in details) {
-    return isCompact && details.settings.length > 1
-      ? 'Both'
-      : details.settings.map((setting) => ACTIVITY_SETTING_LABELS[setting] ?? setting).join(' / ');
-  }
-  return null;
-}
-
-export interface EventDetailLinesProps {
-  trip: TripSpace;
-  event: TimelineEvent;
-  showTitle: boolean;
-  showNotes: boolean;
-  showNotesIndicator?: boolean;
-  showChangeHistory?: boolean;
-  showAttendees?: boolean;
-  /** Stands in for the faces of who's coming. */
-  peopleLine?: ReactNode;
-  /** Cards abbreviate the zone ("PDT"); the full details view spells it out. */
-  zoneStyle?: ZoneStyle;
-  weather?: HourForecast | null;
-  weatherPlace?: string | null;
-  canEdit: boolean;
-  onSaveNotes: (event: TimelineEvent, notes: string) => Promise<void>;
-}
-
-export function EventDetailLines({
-  trip,
-  event,
-  showTitle,
-  showNotes,
-  showNotesIndicator,
-  showChangeHistory = true,
-  showAttendees = true,
-  peopleLine = null,
-  zoneStyle = 'short',
-  weather = null,
-  weatherPlace = null,
-  canEdit,
-  onSaveNotes,
-}: EventDetailLinesProps) {
-  const isCompact = useMediaQuery().isBelow('sm');
-  const quickField = getQuickField(event, isCompact && showTitle);
-  // On a phone the card leaves an activity's setting for its details drawer.
-  const isSettingHidden = isCompact && showTitle && event.eventType === 'ACTIVITY';
-  const badge = getEventBadge(event);
-  const arriveByLabel = formatEventArriveBy(trip, event);
-  const locationLabel = [event.locationName, event.address].filter(Boolean).join(' · ');
-  const { startMs, endMs } = getEventTime(trip, event);
-  const impliedDurationMs = startMs !== null && endMs !== null && endMs > startMs ? endMs - startMs : null;
-  const transitLines =
-    event.eventType === 'TRAVEL' && event.eventDetails && 'transitType' in event.eventDetails
-      ? getTransitSummary(
-          event.eventDetails.transitType,
-          event.eventDetails.transitDetails,
-          event.title,
-          impliedDurationMs,
-        )
-      : [];
-  const trackingUrl =
-    event.eventType === 'TRAVEL' && event.eventDetails && 'transitType' in event.eventDetails
-      ? getFlightTrackingUrl(event.eventDetails.transitType, event.eventDetails.transitDetails)
-      : null;
-
-  return (
-    <>
-      <div className='flex min-w-0 items-center gap-2'>
-        <Badge variant='base' className={join(badge.className, 'shrink-0')}>
-          <WaypointMark mark={badge.mark} className='h-3.5 w-3.5'>{badge.label}</WaypointMark>
-        </Badge>
-        <span className='text-muted-foreground shrink-0 text-sm whitespace-nowrap' title={formatEventTimeRange(trip, event, zoneStyle)}>
-          {formatEventTimeRange(trip, event, zoneStyle)}
-        </span>
-        <span className='ml-auto flex min-w-0 shrink items-center gap-2'>
-          {weather && <EventWeatherChip weather={weather} placeName={weatherPlace} />}
-          {showNotesIndicator && event.notes && (
-            <span
-              className='bg-primary inline-block h-1.5 w-1.5 shrink-0 rounded-full'
-              role='img'
-              aria-label='Has notes'
-              title='Has notes'
-            />
-          )}
-        </span>
-      </div>
-      {(event.isArchived ||
-        (!showTitle && EXPENSE_TRACKED_EVENT_TYPES.includes(event.eventType) && !event.isArchived)) && (
-        <div className='flex flex-wrap items-center gap-2'>
-          {event.isArchived && (
-            <Badge variant='muted' outline className='items-center gap-1'>
-              <Archive className='h-3 w-3' /> Archived
-            </Badge>
-          )}
-          {!showTitle && EXPENSE_TRACKED_EVENT_TYPES.includes(event.eventType) && !event.isArchived && (
-            <>
-              <LinkedTodosBadge getSubject={() => getEventSubject(trip, event)} isStatic />
-              <LinkedExpensesBadge getSubject={() => getEventSubject(trip, event)} isStatic />
-              <NoExpenseBadge getSubject={() => getEventSubject(trip, event)} isStatic />
-            </>
-          )}
-        </div>
-      )}
-      {showTitle && <h3 className='font-semibold'>{formatEventTitle(event)}</h3>}
-      {quickField && !isSettingHidden && !event.title.toLowerCase().includes(quickField.toLowerCase()) && (
-        <p className='text-muted-foreground text-sm'>{quickField}</p>
-      )}
-      {transitLines.length > 0 && (
-        <dl className='text-muted-foreground grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5 text-sm'>
-          {transitLines.map((line) => (
-            <div key={line.label} className='contents'>
-              <dt>{line.label}</dt>
-              <dd className='text-foreground'>{line.value}</dd>
-            </div>
-          ))}
-        </dl>
-      )}
-      {trackingUrl && (
-        <div onClick={(clickEvent) => clickEvent.stopPropagation()}>
-          <ExternalLinkText href={trackingUrl} label='Track flight status' />
-        </div>
-      )}
-      {showAttendees && event.attendeeTargetType !== 'EVERYONE_INCLUDING_FUTURE' && (peopleLine ?? (
-        <EventAttendeeAvatars trip={trip} events={[event]} />
-      ))}
-      {arriveByLabel && (
-        <div className='space-y-0.5 text-sm'>
-          <p className='flex items-center gap-2 font-medium'>
-            <DoorOpen className='text-muted-foreground h-4 w-5 shrink-0' aria-hidden='true' />
-            <span>
-              Arrive by {arriveByLabel}
-              <span className='text-muted-foreground font-normal'> · starts {formatEventStartTime(trip, event)}</span>
-            </span>
-          </p>
-          {event.arriveByNote && <p className='text-muted-foreground pl-7 italic'>{event.arriveByNote}</p>}
-        </div>
-      )}
-      {locationLabel && <LocationLink {...getEventNavigationLocation(event)} label={locationLabel} showCopy={!showTitle} />}
-      {(event.venueOpenTime || event.venueCloseTime) && (
-        <p className='text-muted-foreground text-sm'>
-          Open {event.venueOpenTime ? formatClockTime(event.venueOpenTime) : '?'} -{' '}
-          {event.venueCloseTime ? formatClockTime(event.venueCloseTime) : '?'}
-        </p>
-      )}
-      {event.linkUrl && (
-        <div className='flex min-w-0 items-center gap-1.5' onClick={(clickEvent) => clickEvent.stopPropagation()}>
-          {event.linkKind && (
-            <span className='text-muted-foreground shrink-0 text-sm'>
-              {EVENT_LINK_KIND_LABELS[event.linkKind]}:
-            </span>
-          )}
-          <ExternalLinkText href={event.linkUrl} />
-        </div>
-      )}
-      {showNotes && (
-        <NotesField
-          key={event.id}
-          notes={event.notes}
-          canEdit={canEdit}
-          onSave={(notes) => onSaveNotes(event, notes)}
-          variant='link'
-          placeholder={EVENT_NOTES_PLACEHOLDER}
-        />
-      )}
-      {showChangeHistory && (
-        <div onClick={(clickEvent) => clickEvent.stopPropagation()}>
-          <ChangeBadge changeHistory={event.changeHistory ?? []} />
-        </div>
-      )}
-    </>
-  );
 }
 
 export function EventCard({
@@ -307,6 +114,8 @@ export function EventCard({
   weatherPlace = null,
   selection,
   onShift,
+  isEasierPlanning = false,
+  now = 0,
 }: EventCardProps) {
   // An archived event is read-only for everyone but an admin, who may only unarchive it.
   const canModify = canEdit && !event.isArchived;
@@ -347,6 +156,66 @@ export function EventCard({
     setIsDrawerOpen(false);
     setJustSet(null);
   };
+  const [isStopOpen, setIsStopOpen] = useState(false);
+  const { startLinkChecklist, canManageChecklist } = useRelatedFlow();
+  const checklistItems = useAppSelector((state) =>
+    state.waypoint.checklist.tripId === trip.id ? state.waypoint.checklist.items : NO_ITEMS,
+  );
+  const dueRows = useAppSelector((state) =>
+    isEasierPlanning ? selectOpenDueBeforeEvent(state, currentUserId, trip.id, now) : NO_ROWS,
+  );
+  const stopRows = dueRows.filter((row) => row.eventDue.event.id === event.id);
+  const todoBlock = getEventTodoBlock({
+    items: checklistItems,
+    eventId: event.id,
+    uid: currentUserId,
+    dueAt: describeEventDue(trip, event)?.dueAt ?? null,
+    startsAt: getEventTime(trip, event).startMs,
+    canTickAll: canEditExistingItem(trip, currentUserId),
+    isInEvent: !event.isArchived && isEventForMember(event, Object.keys(trip.members), currentUserId),
+    now,
+  });
+  const hasTodoRows = todoBlock.open.length + todoBlock.done.length > 0;
+  const canAddTodo = canManageChecklist && !event.isArchived && getEventSubject(trip, event).tracksTodos;
+  const addTodo = isEasierPlanning && canAddTodo
+    ? () => {
+        closeDrawer();
+        startLinkChecklist(getEventSubject(trip, event));
+      }
+    : null;
+  const getTodoBlock = (isCompact: boolean) => (
+    <EventToDoBlock
+      trip={trip}
+      event={event}
+      currentUserId={currentUserId}
+      block={todoBlock}
+      onAddTodo={addTodo}
+      isCompact={isCompact}
+    />
+  );
+  const isStopUrgent = stopRows.some((row) => row.isUrgent);
+  const stopPill =
+    isEasierPlanning && stopRows.length > 0 && !event.isArchived ? (
+      <Button
+        type='button'
+        variant='base'
+        size='stripped'
+        aria-label={`${stopRows.length} to do before ${event.title}`}
+        className={join(
+          "relative inline-flex h-6 w-max min-w-max shrink-0 items-center gap-1 rounded-full px-2 text-xs font-medium whitespace-nowrap before:absolute before:-inset-x-1 before:-inset-y-2 before:content-['']",
+          isStopUrgent
+            ? join('bg-(--waypoint-warning-tint) ring-1 ring-(--waypoint-warning-edge) ring-inset', WARNING_INK)
+            : 'bg-secondary text-secondary-foreground',
+        )}
+        onClick={(clickEvent) => {
+          clickEvent.stopPropagation();
+          setIsStopOpen(true);
+        }}
+      >
+        <ListChecks className='h-3.5 w-3.5' aria-hidden='true' />
+        {stopRows.length} to do
+      </Button>
+    ) : null;
   const isSmallScreen = useMediaQuery().isBelow('sm');
   const imageUrl = showCover ? getDisplayImage(event) : null;
   const isTravel = event.eventType === 'TRAVEL';
@@ -530,6 +399,8 @@ export function EventCard({
                 weatherPlace={weatherPlace}
                 canEdit={canChangeThis}
                 onSaveNotes={onSaveNotes}
+                trailing={isSmallScreen ? null : stopPill}
+                hasTodoBadge={!isEasierPlanning}
               />
             </div>
             {!isSmallScreen && (
@@ -596,18 +467,22 @@ export function EventCard({
               </div>
               {hasDesktopBadges && (
                 <div className={join('flex shrink-0 items-center gap-2', isEditingNotes && 'hidden')}>
-                  <LinkedTodosBadge getSubject={() => getEventSubject(trip, event)} />
+                  {!isEasierPlanning && <LinkedTodosBadge getSubject={() => getEventSubject(trip, event)} />}
                   <LinkedExpensesBadge getSubject={() => getEventSubject(trip, event)} />
                   <NoExpenseBadge getSubject={() => getEventSubject(trip, event)} />
                 </div>
               )}
             </div>
           )}
+          {!isSmallScreen && isEasierPlanning && hasTodoRows && stopRows.length === 0 && !event.isArchived && (
+            <div className='px-4 pb-3'>{getTodoBlock(true)}</div>
+          )}
         </div>
       </article>
       {isSmallScreen && EXPENSE_TRACKED_EVENT_TYPES.includes(event.eventType) && !event.isArchived && (
-        <div className='flex justify-end gap-2 pr-4'>
-          <LinkedTodosBadge variant='tab' getSubject={() => getEventSubject(trip, event)} />
+        <div className='flex items-center justify-end gap-2 pr-4'>
+          {stopPill}
+          {!isEasierPlanning && <LinkedTodosBadge variant='tab' getSubject={() => getEventSubject(trip, event)} />}
           <LinkedExpensesBadge variant='tab' getSubject={() => getEventSubject(trip, event)} />
           <NoExpenseBadge variant='tab' getSubject={() => getEventSubject(trip, event)} />
         </div>
@@ -652,6 +527,8 @@ export function EventCard({
               ? { link: { kind: 'EVENT', id: event.id }, getSubject: () => getEventSubject(trip, event) }
               : null
           }
+          lead={isEasierPlanning && todoBlock.leads ? getTodoBlock(false) : undefined}
+          isTodoRowHidden={isEasierPlanning}
           archiveLabel={event.isArchived ? 'Unarchive event' : 'Archive event'}
           onArchive={canToggleArchive && showArchiveToggle ? () => onToggleArchived(event, closeDrawer) : null}
         >
@@ -666,8 +543,28 @@ export function EventCard({
             peopleLine={getPeopleLine(true)}
             canEdit={canChangeThis}
             onSaveNotes={onSaveNotes}
+            hasTodoBadge={!isEasierPlanning}
           />
+          {isEasierPlanning && !todoBlock.leads && !event.isArchived && getTodoBlock(false)}
         </PlaceDetailsDrawer>
+      )}
+      {(stopRows.length > 0 || isStopOpen) && (
+        <StopTodosSheet
+          isOpen={isStopOpen}
+          onClose={() => setIsStopOpen(false)}
+          trip={trip}
+          event={event}
+          rows={stopRows}
+          currentUserId={currentUserId}
+          onOpenEvent={
+            isSmallScreen
+              ? () => {
+                  setIsStopOpen(false);
+                  setIsDrawerOpen(true);
+                }
+              : null
+          }
+        />
       )}
     </>
   );
