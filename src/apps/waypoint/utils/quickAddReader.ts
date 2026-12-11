@@ -454,3 +454,125 @@ export const readQuickAdd = (
       [],
     );
 };
+
+export interface IdeaDropContext extends QuickAddContext {
+  existingTitles: string[];
+  /** Splits a link and its lines into separate ideas. */
+  isSeparate: boolean;
+}
+
+export interface IdeaDraft {
+  key: string;
+  title: string;
+  link: string | null;
+  notes: string | null;
+  ideaType: 'RESTAURANT' | 'ACTIVITY';
+  suggestedDays: number[];
+  suggestedTimeBlocks: TimeBlock[];
+  isStay: boolean;
+  isDuplicate: boolean;
+  needsTitle: boolean;
+  /** One link with lines about it, read as one idea with a note. */
+  hasNote: boolean;
+}
+
+const ALL_LINKS_RE = /https?:\/\/\S+/gi;
+const LISTING_HOST_RE =
+  /^https?:\/\/(?:[\w-]+\.)*(?:airbnb|vrbo|booking|hotels|expedia)\.[a-z.]+(?:[/?#]|$)/i;
+const FOOD_RE =
+  /\b(dinner|lunch|brunch|breakfast|tacos?|taqueria|pizza|pizzeria|caf[eé]|coffee|pub|restaurant|bakery|sushi|bbq|barbecue|ramen|burgers?|wine|beer|brewery|cocktails?|bistro|diner|deli|grill|steakhouse|noodles?|donuts?|bagels?|ice cream)\b/i;
+const MEAL_EDGE_RE =
+  /^(?:breakfast|brunch|lunch|dinner)\s+|\s+(?:breakfast|brunch|lunch|dinner)$/i;
+
+const cleanLink = (link: string) => link.replace(/[.,;)!?]+$/, '');
+
+const readIdeaWords = (source: string, context: QuickAddContext) => {
+  const withoutLink = strip(source, LINK_RE);
+  const day = readDay(withoutLink, context);
+  const part = day.rest.match(PART_OF_DAY_RE);
+  const words = tidy(
+    strip(day.rest, PART_OF_DAY_RE).replace(/[!?.]+(?=\s|$)/g, ' '),
+  );
+  const trimmed = tidy(words.replace(MEAL_EDGE_RE, ' '));
+  return {
+    title: trimmed || words,
+    foodText: day.rest,
+    dayIndex: day.dayIndex,
+    part: part ? toPartOfDay(part[1]) : null,
+  };
+};
+
+const toIdeaDraft = (
+  source: string,
+  notes: string | null,
+  context: IdeaDropContext,
+): IdeaDraft => {
+  const link = source.match(LINK_RE);
+  const url = link ? cleanLink(link[0]) : null;
+  const words = readIdeaWords(source, context);
+  const isStay = url !== null && LISTING_HOST_RE.test(url);
+  const mapsName = url ? readMapsPlaceName(url) : null;
+  const rawTitle = words.title || mapsName || '';
+  const title = rawTitle ? capitalize(rawTitle) : '';
+  const isFood = FOOD_RE.test(`${words.foodText} ${mapsName ?? ''}`);
+  return {
+    key: '',
+    title,
+    link: url,
+    notes,
+    ideaType: isFood ? 'RESTAURANT' : 'ACTIVITY',
+    suggestedDays: words.dayIndex === null ? [] : [words.dayIndex],
+    suggestedTimeBlocks: words.part === null ? [] : [words.part],
+    isStay,
+    isDuplicate: isTitleTaken(title, context.existingTitles),
+    needsTitle: title === '',
+    hasNote: notes !== null,
+  };
+};
+
+export const IDEA_DROP_LIMIT = 30;
+
+/** Whether a title matches one already there, ignoring case and outer spaces. */
+export const isTitleTaken = (title: string, titles: string[]) => {
+  const normalized = title.trim().toLowerCase();
+  return (
+    normalized !== '' &&
+    titles.some((existing) => existing.trim().toLowerCase() === normalized)
+  );
+};
+
+const toBaseKey = (draft: IdeaDraft) =>
+  draft.link ? `link:${draft.link}` : `line:${draft.title.toLowerCase()}`;
+
+const withKeys = (drafts: IdeaDraft[]) =>
+  drafts.map((draft, index) => {
+    const base = toBaseKey(draft);
+    const seen = drafts
+      .slice(0, index)
+      .filter((other) => toBaseKey(other) === base).length;
+    return { ...draft, key: seen === 0 ? base : `${base}#${seen}` };
+  });
+
+/** The lines of dropped text, split on new lines and on a semicolon that isn't inside a link. */
+export const splitIdeaLines = (text: string) =>
+  text
+    .split(/\n|;(?=\s|$)/)
+    .map((part) => part.trim())
+    .filter(Boolean);
+
+/** Reads dropped text into idea drafts: one link with lines about it is one idea with a note, otherwise each line is an idea. Plain code, no AI or network. */
+export const readIdeaDrop = (
+  text: string,
+  context: IdeaDropContext,
+): IdeaDraft[] => {
+  const lines = splitIdeaLines(text).slice(0, IDEA_DROP_LIMIT);
+  const linkCount = Array.from(lines.join('\n').matchAll(ALL_LINKS_RE)).length;
+  const linkIndex = lines.findIndex((line) => LINK_RE.test(line));
+  if (linkCount === 1 && lines.length > 1 && !context.isSeparate) {
+    const rest = lines.filter((_, index) => index !== linkIndex).join('\n');
+    return withKeys([toIdeaDraft(lines[linkIndex], rest, context)]);
+  }
+  return withKeys(lines.map((line) => toIdeaDraft(line, null, context)));
+};
+
+export const readsAsFood = (text: string) => FOOD_RE.test(text);
