@@ -1,0 +1,104 @@
+import { useEffect, useState } from 'react';
+
+import { useToast } from '@moondreamsdev/dreamer-ui/hooks';
+import { collection, onSnapshot, query, where } from 'firebase/firestore';
+
+import { db } from '@/lib/firebase/config';
+import { useNow } from '@/hooks/useNow';
+import { getErrorMessage } from '@/utils/errorUtils';
+import {
+  remindMember,
+  type RemindFrom,
+} from '@apps/waypoint/store/actions/remindActions';
+
+const getTripDay = (now: number, timeZone: string | null) => {
+  const read = (zone: string) =>
+    new Intl.DateTimeFormat('en-CA', { timeZone: zone }).format(now);
+  try {
+    return read(timeZone ?? 'UTC');
+  } catch {
+    // The server counts in UTC for a zone it can't read, so the day still matches.
+    return read('UTC');
+  }
+};
+
+interface Reminded {
+  key: string;
+  uids: string[];
+}
+
+/** Who the viewer has reminded today on this trip, and a `remind` that sends one. */
+export function useRemind(
+  trip: { id: string; timezone: string | null },
+  currentUserId: string,
+  isEnabled: boolean,
+) {
+  const { addToast } = useToast();
+  const now = useNow();
+  const day = getTripDay(now, trip.timezone);
+  const key = `${trip.id}|${currentUserId}|${day}`;
+  const [logged, setLogged] = useState<Reminded>({ key, uids: [] });
+  const [sent, setSent] = useState<Reminded>({ key, uids: [] });
+  const [busyUid, setBusyUid] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!isEnabled) {
+      return undefined;
+    }
+    return onSnapshot(
+      query(
+        collection(db, 'apps', 'waypoint', 'remindLog'),
+        where('tripId', '==', trip.id),
+        where('senderUid', '==', currentUserId),
+        where('day', '==', day),
+      ),
+      (snapshot) =>
+        setLogged({
+          key,
+          uids: snapshot.docs.map((entry) => String(entry.get('targetUid'))),
+        }),
+      (error) => console.error('Waypoint remind log listener failed', error),
+    );
+  }, [isEnabled, trip.id, currentUserId, day, key]);
+
+  const reminded = new Set([
+    ...(logged.key === key ? logged.uids : []),
+    ...(sent.key === key ? sent.uids : []),
+  ]);
+
+  const remind = async (
+    targetUid: string,
+    firstName: string,
+    from: RemindFrom,
+    itemId: string | null,
+  ) => {
+    setBusyUid(targetUid);
+    try {
+      const outcome = await remindMember({
+        tripId: trip.id,
+        targetUid,
+        from,
+        itemId,
+      });
+      setSent((current) => ({
+        key,
+        uids: [...(current.key === key ? current.uids : []), targetUid],
+      }));
+      addToast(
+        outcome === 'ALREADY'
+          ? { title: `You already reminded ${firstName} today`, type: 'info' }
+          : { title: `Reminded ${firstName}`, type: 'success' },
+      );
+    } catch (error) {
+      addToast({
+        title: 'Unable to send that reminder',
+        description: getErrorMessage(error, 'Please try again.'),
+        type: 'error',
+      });
+    } finally {
+      setBusyUid(null);
+    }
+  };
+
+  return { isReminded: (uid: string) => reminded.has(uid), busyUid, remind };
+}
