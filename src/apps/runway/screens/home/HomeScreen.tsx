@@ -8,6 +8,8 @@ import FloatingAction from '@/components/FloatingAction';
 import FormSheet from '@/components/FormSheet';
 import SectionHeader from '@/components/SectionHeader';
 import ShowMoreButton from '@/components/ShowMoreButton';
+import { useAuth } from '@/hooks/useAuth';
+import { useKeptHeight } from '@/hooks/useKeptHeight';
 import { useNow } from '@/hooks/useNow';
 import { useAppSelector } from '@/store';
 import { HoldsThroughLine } from '@apps/runway/components/CoverageHeadline';
@@ -81,6 +83,7 @@ import { getListedCards } from '@apps/runway/engine/moveTick';
 
 function HomeScreen() {
   const today = todayAsUtcDate(useNow(60_000));
+  const uid = useAuth().user?.uid ?? null;
   const isItemsLoaded = useAppSelector(selectIsPlanItemsLoaded);
   const isDaysLoaded = useAppSelector(selectIsDaysLoaded);
   const isLedgerReady = useAppSelector(selectIsLedgerReady);
@@ -91,6 +94,10 @@ function HomeScreen() {
   const hasIncome = useAppSelector((state) => selectHasIncome(state, today));
   const balances = useAppSelector(selectBalances);
   const lookahead = useDeferredLookahead(today, isLedgerReady);
+  const { ref: warningSlotRef, minHeight: warningSlotHeight } = useKeptHeight(
+    uid === null ? null : `runway.homeWarningHeight.${uid}`,
+    lookahead !== null,
+  );
   const dueCosts = useDueCostRows(lookahead, today);
   const dueBills = useDueBillEntries(lookahead, today);
   const { checks } = useAutoChecks();
@@ -187,17 +194,19 @@ function HomeScreen() {
   return (
     <div className='space-y-6'>
       <div className='space-y-2'>
-        {hasWarnings ? (
-          <LookaheadWarnings
-            lookahead={lookahead}
-            dueCards={dueCards}
-            moves={homeMoves}
-          />
-        ) : lookahead ? (
-          <HoldsThroughLine lookahead={lookahead} today={today} />
-        ) : (
-          <div className='min-h-10' aria-hidden='true' />
-        )}
+        <div ref={warningSlotRef} style={{ minHeight: warningSlotHeight }}>
+          {hasWarnings ? (
+            <LookaheadWarnings
+              lookahead={lookahead}
+              dueCards={dueCards}
+              moves={homeMoves}
+            />
+          ) : lookahead ? (
+            <HoldsThroughLine lookahead={lookahead} today={today} />
+          ) : (
+            <div className='min-h-10' aria-hidden='true' />
+          )}
+        </div>
         <MoneyCard
           today={today}
           lookahead={lookahead}

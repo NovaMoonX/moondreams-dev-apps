@@ -14,9 +14,12 @@ import {
   selectListenFrom,
 } from '../../src/apps/runway/store/selectors/historySelectors.ts';
 import {
+  GUESS_SLACK_DAYS,
   guessListenFrom,
   pickListenFrom,
 } from '../../src/apps/runway/store/historyView.ts';
+import { DAY_MS } from '../../src/apps/runway/engine/dates.ts';
+import { RECENT_DAYS_WINDOW } from '../../src/apps/runway/engine/engineConstants.ts';
 import { selectIsRecordsReady } from '../../src/apps/runway/store/selectors/runwaySelectors.ts';
 import type {
   OpenDay,
@@ -371,6 +374,39 @@ assert.equal(
   nov1,
   'nor one from long ago',
 );
+assert.equal(
+  guessListenFrom(dec20, dec20),
+  dec20,
+  'a start remembered as today is used',
+);
+const oldestKept = dec20 - (RECENT_DAYS_WINDOW + GUESS_SLACK_DAYS) * DAY_MS;
+assert.equal(
+  guessListenFrom(oldestKept, dec20),
+  oldestKept,
+  'a start at the oldest a window can reach is used',
+);
+assert.equal(
+  guessListenFrom(oldestKept - DAY_MS, dec20),
+  nov1,
+  'a day older is not',
+);
+const readyFromDec = { status: 'ready', closing: null, from: dec1 } as const;
+assert.equal(
+  pickListenFrom(readyFromDec, null, dec1),
+  dec1,
+  'a guess on the wanted start is kept',
+);
+const slackEdge = dec1 - GUESS_SLACK_DAYS * DAY_MS;
+assert.equal(
+  pickListenFrom(readyFromDec, null, slackEdge),
+  slackEdge,
+  'a guess as early as the slack allows is kept',
+);
+assert.equal(
+  pickListenFrom(readyFromDec, null, slackEdge - DAY_MS),
+  dec1,
+  'a guess a day earlier gives way',
+);
 
 const guessed = run(initial, [
   ['load day', setLoadDay(dec20)],
@@ -398,7 +434,7 @@ const guessedRead = run(guessed, [
 assert.equal(
   selectListenFrom(asRoot(guessedRead)),
   nov1,
-  'a guess just before the wanted window is kept, so the reads never restart',
+  'a guess just before the wanted window is kept as where the reads start',
 );
 assert.equal(
   guessedRead.shown?.from,

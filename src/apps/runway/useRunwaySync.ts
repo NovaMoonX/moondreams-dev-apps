@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 
 import { useNow } from '@/hooks/useNow';
+import { clearFallback, reportFallback } from '@/lib/fallbacks/fallbacks';
 import { useIsGateOpen } from '@/hooks/useFeatureGates';
 import { EMAIL_PURCHASES_GATE_ID } from '@apps/runway/constants';
 import {
@@ -137,6 +138,7 @@ import {
 
 const zoneSent = new Set<string>();
 
+const PLAN_CHECK_FALLBACK_KEY = 'runway-plan-check';
 const shownFromKey = (uid: string) => `runway.shownFrom.${uid}`;
 
 function readShownFrom(uid: string) {
@@ -192,14 +194,31 @@ export function useRunwaySync(uid: string | null, attempt: number) {
         );
         // A plan saved on this device opens from it at once; only the server's key creates one.
         const isCached = await isPlanCached(uid);
-        if (!isCached && isKeptKey(encryption)) {
-          throw new Error('No saved plan to open offline.');
-        }
-        if (!isCached) await ensurePlan(uid, encryption);
-        if (isCached && !isKeptKey(encryption)) {
-          ensurePlan(uid, encryption).catch(() => undefined);
+        if (!isCached) {
+          if (isKeptKey(encryption)) {
+            throw new Error('No saved plan to open offline.');
+          }
+          await ensurePlan(uid, encryption);
         }
         if (!run.isCurrent) return;
+        if (isCached && !isKeptKey(encryption)) {
+          ensurePlan(uid, encryption)
+            .then(() => clearFallback(PLAN_CHECK_FALLBACK_KEY))
+            .catch((error: unknown) =>
+              reportFallback({
+                key: PLAN_CHECK_FALLBACK_KEY,
+                feature: 'Runway',
+                wanted: 'the plan checked on the server as it opened',
+                used: 'the plan saved on this device, unchecked',
+                reason: 'checking the plan on the server failed',
+                cause: {
+                  stage: 'ensurePlan',
+                  detail:
+                    error instanceof Error ? error.message : String(error),
+                },
+              }),
+            );
+        }
         const loadDay = todayAsUtcDate();
         dispatch(setLoadDay(loadDay));
         dispatch(setGuessFrom(guessListenFrom(readShownFrom(uid), loadDay)));
