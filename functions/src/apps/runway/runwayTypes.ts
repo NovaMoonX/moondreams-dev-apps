@@ -736,6 +736,8 @@ export interface LinkDoc {
   reconnectedAt: number | null;
   /** When a sweep of the purchases from before this link was made read them all and turned each to history; null until then. */
   historySweptAt: number | null;
+  /** When the bank's last 90 days were last read for charges a sync never delivered that a waiting emailed purchase is waiting for; null until then, and missing on a link written before it was kept (read missing as null). Checked again after a reconnect. */
+  missedChecksAt: number | null;
   sealed: Sealed;
 }
 

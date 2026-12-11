@@ -5758,6 +5758,9 @@ export const MEMORY_WORDS = {
   failed: 'That was not forgotten.',
 } as const;
 
+/** The day the bank debug log began keeping what each sync sent; nothing before it was recorded. */
+export const BANK_LOG_STARTED_AT = Date.UTC(2026, 11, 10);
+
 /** What a debug viewer reads about the bank's data; everyone else never sees these. */
 export const BANK_DEBUG_WORDS = {
   rowLabel: 'Behind the scenes',
@@ -5773,11 +5776,11 @@ export const BANK_DEBUG_WORDS = {
   rawTitle: 'What the bank sent',
   noRaw: 'No raw data kept for this one.',
   trailCaption: 'What the bank did with it',
-  trailEmpty:
-    'Nothing recorded yet. Events are kept for 120 days and start from the next sync.',
+  trailEmpty: (since: string) =>
+    `Nothing recorded for this one. Only what the bank sent from ${since} on is kept here, for 120 days.`,
   historyCaption: 'Bank history',
-  historyEmpty:
-    'No bank charges recorded yet. They are kept for 120 days and start from the next sync.',
+  historyEmpty: (since: string) =>
+    `Nothing new from the bank since ${since}, when this log began. Charges from before then aren\u2019t in it.`,
   viewAllJson: 'View all as JSON',
   viewAllJsonSub: 'Every charge, with when it came and whether it was pending',
   allJsonTitle: 'Bank history as JSON',
