@@ -30,18 +30,22 @@ A bill set to pay itself is marked paid for you at Track, on its pay day:
 - A payment you took back is yours from then on and is never marked again.
 - A ranged bill's mark is an estimate: Home asks "Enter what it charged" and you give the real amount.
 
-## Autopay at Link: a charge matched
+## At Link: a charge matched
 
-At Link, Runway doesn't guess. It waits for the bank's charge, for an autopay bill only. A charge matches a payment when all of this holds:
+At Link, Runway doesn't guess. It waits for the bank's charge, for an autopay bill and for any bill you matched to a charge once. A charge matches a payment when all of this holds:
 
 - It is a posted charge from the bank, not already used by anything, and sitting in Needs a home.
-- It is on the bill's card or account.
+- It is on the bill's card or account, or one Runway learned from a charge you picked for it. A bill not on autopay never reads your main bank account as its own.
 - It is within 3 days of the due day.
 - Its amount is within the payment's range (exact for a fixed bill).
-- Its name looks like the bill's (a merchant name Runway learned from earlier matches, or the bill's name inside the charge's).
+- Its name looks like the bill's: a merchant name Runway learned from earlier matches, or, for an autopay bill only, the bill's name inside the charge's.
 - It is the only such charge, and no other payment wants it.
 
-Then the payment is marked paid at the charge's amount, on the due day. The charge stops counting as spending (the bill already counted it) and Runway learns the merchant name for next time. Done for you shows it with an Undo. A payment you marked by hand is never matched.
+Then the payment is marked paid at the charge's amount, on the due day. The charge stops counting as spending (the bill already counted it) and Runway learns the merchant name for next time. Done for you shows it with an Undo. On an autopay bill, a payment you marked by hand is never matched; on any other bill, one you marked by hand with no charge yet takes its charge the same way.
+
+## Telling Runway which bill a charge paid
+
+Any charge that hasn't gone anywhere yet offers "It's a bill" on its sheet (at Track and Link). Pick the bill: its payment closest to the charge's day (5 days before to 10 after) is marked paid with the charge, with an Undo. That pick teaches the bill the store's name and the card or account the charge was on, so at Link its next charges match on their own, as above. The purchase then says which bill it paid and opens it; the bill's History shows each payment with its charge, and a paid payment with no charge offers "Which charge was this?". The bill's More lists what it remembers, with Forget.
 
 ## "Which charge was this?"
 

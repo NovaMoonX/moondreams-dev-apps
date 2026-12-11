@@ -1,6 +1,6 @@
 import PutOffRow from '@apps/runway/components/PutOffRow';
 import { canPutOff } from '@apps/runway/utils/putOff';
-import { useRef, useState, type ReactNode } from 'react';
+import { useMemo, useRef, useState, type ReactNode } from 'react';
 import {
   Archive,
   Bell,
@@ -197,7 +197,12 @@ import {
   getLaterReleaseDay,
   type HeldChoice,
 } from '@apps/runway/engine/endings';
-import { selectLearnedNames } from '@apps/runway/store/selectors/autoPaySelectors';
+import { getMerchantKeys } from '@apps/runway/engine/autoPay';
+import { toDisplayCase } from '@/utils/optionMatchUtils';
+import {
+  selectLearnedNames,
+  selectLearnedSources,
+} from '@apps/runway/store/selectors/autoPaySelectors';
 import { selectLevel } from '@apps/runway/store/selectors/levelSelectors';
 import {
   selectAccountHoldings,
@@ -596,10 +601,48 @@ function ItemSheet({
   const forgetMatch = useForgetBillMatch();
   const { checks } = useAutoChecks(version?.kind === 'bill');
   const check = checks.find((entry) => entry.billId === itemId) ?? null;
-  const learnedCount = useAppSelector(
-    (state) => selectLearnedNames(state, itemId).length,
+  const learnedKeys = useAppSelector((state) =>
+    selectLearnedNames(state, itemId),
   );
+  const learnedSources = useAppSelector((state) =>
+    selectLearnedSources(state, itemId),
+  );
+  const learnedCount = learnedKeys.length + learnedSources.length;
+  const allPurchases = useAppSelector((state) => state.runway.purchases);
+  const rememberedNames = useMemo(() => {
+    const matched = allPurchases.filter(
+      (entry) => entry.billRef?.billId === itemId,
+    );
+    const loaded = matched.flatMap((entry) =>
+      entry.merchant &&
+      getMerchantKeys(entry).some((key) => learnedKeys.includes(key))
+        ? [entry.merchant]
+        : [],
+    );
+    const shortest = [...learnedKeys].sort((a, b) => a.length - b.length)[0];
+    const stores =
+      loaded.length > 0 || shortest === undefined
+        ? loaded
+        : [toDisplayCase(shortest, { style: 'title' })];
+    const sources = learnedSources.flatMap((key) => {
+      const [kind, id] = key.split(':');
+      const name =
+        kind === 'card'
+          ? allCards.find((card) => card.id === id)?.name
+          : openAccounts.find((account) => account.id === id)?.name;
+      return name ? [name] : [];
+    });
+    return [...new Set([...stores, ...sources])];
+  }, [
+    allPurchases,
+    allCards,
+    openAccounts,
+    learnedKeys,
+    learnedSources,
+    itemId,
+  ]);
   const isSelfPaying = useIsSelfPaying(itemId, payment?.dueOn ?? null, today);
+  const isAutopayBill = useIsSelfPaying(itemId, null, today);
   const billSetAsideCents = payment?.fundedCents ?? Math.max(0, heldCents);
   const billCover = useAppSelector(selectBillCover);
   const billCoveredCents =
@@ -1449,6 +1492,7 @@ function ItemSheet({
         fallback={placed?.id === purchaseId ? placed : null}
         onOpen={setPurchaseId}
         onClose={backToSheet}
+        openedFromBillId={itemKind === 'bill' ? itemId : null}
       />
     );
   }
@@ -1722,7 +1766,7 @@ function ItemSheet({
   const forget = async () => {
     const isConfirmed = await confirm({
       title: AUTO_PAY_WORDS.forgetTitle(payload.name),
-      message: AUTO_PAY_WORDS.forgetSub,
+      message: AUTO_PAY_WORDS.forgetBody(payload.name, isAutopayBill),
       confirmText: AUTO_PAY_WORDS.forgetConfirm,
     });
     if (isConfirmed) void forgetMatch(itemId, payload.name);
@@ -2382,15 +2426,17 @@ function ItemSheet({
             subtitle={ITEM_SHEET_R2_WORDS.archiveSub}
             onClick={() => openFromMore('archive')}
           />
-          {canForget && (
-            <ActionRow
-              isGrouped
-              icon={<Unlink />}
-              label={AUTO_PAY_WORDS.forgetRow(payload.name)}
-              subtitle={AUTO_PAY_WORDS.forgetSub}
-              onClick={() => void forget()}
-            />
-          )}
+        </ActionGroup>
+      )}
+      {canForget && (
+        <ActionGroup>
+          <ActionRow
+            isGrouped
+            icon={<Unlink />}
+            label={AUTO_PAY_WORDS.forgetRow(payload.name)}
+            subtitle={AUTO_PAY_WORDS.rememberedSub(rememberedNames)}
+            onClick={() => void forget()}
+          />
         </ActionGroup>
       )}
     </div>
@@ -2434,6 +2480,10 @@ function ItemSheet({
           onOpenPurchase={(id) => {
             setPurchaseId(id);
             setPhase('purchaseDetail');
+          }}
+          onPickCharge={(dueOn) => {
+            setChargeDueOn(dueOn);
+            goTo('charge');
           }}
         />
       ) : view === 'check' ? (

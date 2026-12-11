@@ -532,3 +532,25 @@ export async function openMatchKeys(
   );
   return Object.fromEntries(opened.filter(([, keys]) => keys.length > 0));
 }
+
+/** The cards and accounts each bill has learned (`card:<id>`, `account:<id>`), opened from its header; one written before they were learned has none. */
+export async function openMatchSources(
+  headers: readonly Partial<PlanItemDoc>[],
+  read: ReadSealed,
+): Promise<Record<string, string[]>> {
+  const opened = await Promise.all(
+    headers.flatMap((header) =>
+      header.id && header.matchSealed
+        ? [
+            read<MatchSealed>(header.matchSealed)
+              .then((payload): [string, string[]] => [
+                header.id as string,
+                Array.isArray(payload.sourceKeys) ? payload.sourceKeys : [],
+              ])
+              .catch((): [string, string[]] => [header.id as string, []]),
+          ]
+        : [],
+    ),
+  );
+  return Object.fromEntries(opened.filter(([, keys]) => keys.length > 0));
+}

@@ -32,10 +32,14 @@ export interface AutoBill {
   name: string;
   /** The first due day the app handles: never before tracking began or the day the setting was turned on. */
   since: DateOnly;
+  /** Whether the app pays it; the rest are matched to a charge only once the person has picked one. */
+  paysItself: boolean;
   /** Null when the bill is pulled from the bank. */
   cardId: string | null;
   accountId: string | null;
   merchantKeys: readonly string[];
+  /** The cards and accounts a charge picked for this bill was on (`getChargeSourceKey`). */
+  sourceKeys: readonly string[];
   payments: readonly AutoPayment[];
   undoneDueOn: readonly DateOnly[];
 }
@@ -146,7 +150,7 @@ export const getMatchedKeys = (
 
 const isLinkAt = (level: Level) => level === 'link';
 
-/** A payment with no settled amount behind it: unmarked, or marked by the app and not yet tied to a charge. */
+/** A payment with no settled amount behind it: unmarked, or marked by the app and not yet tied to a charge; on a bill the app doesn't pay, a mark the person made by hand is waiting for its charge too. */
 const isOpenPayment = (
   bill: AutoBill,
   payment: AutoPayment,
@@ -156,7 +160,8 @@ const isOpenPayment = (
   !bill.undoneDueOn.includes(payment.dueOn) &&
   !matched.has(getPaymentKey(bill.id, payment.dueOn)) &&
   (payment.paid === null ||
-    (payment.paid.auto != null && payment.paid.auto.purchaseId === null));
+    (payment.paid.auto != null && payment.paid.auto.purchaseId === null) ||
+    (!bill.paysItself && payment.paid.auto == null));
 
 export interface AutoMark {
   billId: string;
@@ -181,6 +186,7 @@ export function findAutoMarks(input: {
 }): AutoMark[] {
   if (!isTrackingLevel(input.level) || isLinkAt(input.level)) return [];
   const result = input.bills
+    .filter((bill) => bill.paysItself)
     .flatMap((bill) =>
       bill.payments
         .filter(
@@ -219,13 +225,28 @@ const isFree = (purchase: OpenPurchase) =>
 const isCharge = (purchase: OpenPurchase) =>
   purchase.source === 'link' && isFree(purchase);
 
+/** The card or account a charge was on, as a bill remembers it: `card:<id>`, else `account:<id>`; null when it names neither. */
+export const getChargeSourceKey = (
+  purchase: Pick<OpenPurchase, 'paidByCardId' | 'accountId'>,
+): string | null =>
+  purchase.paidByCardId
+    ? `card:${purchase.paidByCardId}`
+    : purchase.accountId
+      ? `account:${purchase.accountId}`
+      : null;
+
+/** A bill not on autopay never reads the plan's pull account as its own on the automatic pass, and offers every card and account to a hand pick. */
 const isOnBill = (
   bill: AutoBill,
   purchase: OpenPurchase,
   pullAccountId: string | null,
+  isPick = false,
 ) => {
+  const source = getChargeSourceKey(purchase);
+  if (source !== null && bill.sourceKeys.includes(source)) return true;
+  if (!bill.paysItself && isPick) return true;
   if (bill.cardId !== null) return purchase.paidByCardId === bill.cardId;
-  const accountId = bill.accountId ?? pullAccountId;
+  const accountId = bill.accountId ?? (bill.paysItself ? pullAccountId : null);
   return (
     accountId !== null &&
     purchase.accountId === accountId &&
@@ -298,26 +319,28 @@ const getChargeOptions = (input: ChargeInput, isPendingKept: boolean) => {
       purchase.needsHome &&
       (isPendingKept || purchase.status !== 'pending'),
   );
-  return input.bills.flatMap((bill) =>
-    bill.payments
-      .filter(
-        (payment) =>
-          payment.dueOn <= input.today &&
-          isOpenPayment(bill, payment, input.matched),
-      )
-      .map((payment) => ({
-        bill,
-        payment,
-        candidates: charges.filter(
-          (purchase) =>
-            isOnBill(bill, purchase, input.pullAccountId) &&
-            isNearDue(purchase, payment.dueOn, AUTO_PAY_DAYS.matchDays) &&
-            purchase.amountCents >= payment.lowCents &&
-            purchase.amountCents <= payment.highCents &&
-            isNamedLike(bill, purchase),
-        ),
-      })),
-  );
+  return input.bills
+    .filter((bill) => bill.paysItself || bill.merchantKeys.length > 0)
+    .flatMap((bill) =>
+      bill.payments
+        .filter(
+          (payment) =>
+            payment.dueOn <= input.today &&
+            isOpenPayment(bill, payment, input.matched),
+        )
+        .map((payment) => ({
+          bill,
+          payment,
+          candidates: charges.filter(
+            (purchase) =>
+              isOnBill(bill, purchase, input.pullAccountId) &&
+              isNearDue(purchase, payment.dueOn, AUTO_PAY_DAYS.matchDays) &&
+              purchase.amountCents >= payment.lowCents &&
+              purchase.amountCents <= payment.highCents &&
+              isNamedLike(bill, purchase),
+          ),
+        })),
+    );
 };
 
 /** The waiting charges a bill's open payment could take, so a rule leaves them for the bill matcher. */
@@ -333,11 +356,17 @@ export const findHeldPaymentKeys = (
   input: Omit<ChargeInput, 'level'>,
 ): Set<string> =>
   new Set(
-    getChargeOptions({ ...input, level: 'link' }, true).flatMap(
-      ({ bill, payment, candidates }) =>
-        candidates.some((purchase) => purchase.assignedBy !== 'person')
-          ? [getPaymentKey(bill.id, payment.dueOn)]
-          : [],
+    getChargeOptions(
+      {
+        ...input,
+        level: 'link',
+        bills: input.bills.filter((bill) => bill.paysItself),
+      },
+      true,
+    ).flatMap(({ bill, payment, candidates }) =>
+      candidates.some((purchase) => purchase.assignedBy !== 'person')
+        ? [getPaymentKey(bill.id, payment.dueOn)]
+        : [],
     ),
   );
 
@@ -373,7 +402,7 @@ export function findChargeMatches(input: ChargeInput): ChargeMatch[] {
 const getAmountDistance = (payment: AutoPayment, amountCents: Cents) =>
   Math.max(0, payment.lowCents - amountCents, amountCents - payment.highCents);
 
-/** The charges a person can pick as a payment's, closest first: on the bill's card or account, five days before the due day to ten after, not matched, paired or a link's history. */
+/** The charges a person can pick as a payment's, closest first: on the bill's card or account (any one, for a bill not on autopay), five days before the due day to ten after, not matched, paired or a link's history. */
 export function rankChargeCandidates(input: {
   bill: AutoBill;
   payment: AutoPayment;
@@ -395,7 +424,7 @@ export function rankChargeCandidates(input: {
         purchase.status !== 'pending' &&
         purchase.date >= from &&
         purchase.date <= to &&
-        isOnBill(bill, purchase, input.pullAccountId) &&
+        isOnBill(bill, purchase, input.pullAccountId, true) &&
         !input.isLinkHistory(purchase),
     )
     .sort(
@@ -455,6 +484,44 @@ export function rankCostChargeCandidates(input: {
   return result;
 }
 
+/** The payment of each bill a charge could be, closest first: due from `pickDaysAfter` days before the charge to `pickDaysBefore` after it, on or after the bill's `since`, not matched, and unpaid or paid with no charge tied; one per bill, its nearest amount then nearest day. */
+export function rankBillPayments(input: {
+  charge: Pick<OpenPurchase, 'amountCents' | 'date'>;
+  bills: readonly AutoBill[];
+  matched: ReadonlySet<string>;
+}): { billId: string; billName: string; payment: AutoPayment }[] {
+  const { charge } = input;
+  const from = addUtcDays(charge.date, -AUTO_PAY_DAYS.pickDaysAfter);
+  const to = addUtcDays(charge.date, AUTO_PAY_DAYS.pickDaysBefore);
+  const compare = (a: AutoPayment, b: AutoPayment) =>
+    getAmountDistance(a, charge.amountCents) -
+      getAmountDistance(b, charge.amountCents) ||
+    Math.abs(charge.date - a.dueOn) - Math.abs(charge.date - b.dueOn);
+  const result = input.bills
+    .flatMap((bill) => {
+      const best = bill.payments
+        .filter(
+          (payment) =>
+            payment.dueOn >= from &&
+            payment.dueOn <= to &&
+            payment.dueOn >= bill.since &&
+            !input.matched.has(getPaymentKey(bill.id, payment.dueOn)) &&
+            (payment.paid?.auto?.purchaseId ?? null) === null,
+        )
+        .sort((a, b) => compare(a, b) || a.dueOn - b.dueOn)[0];
+      return best
+        ? [{ billId: bill.id, billName: bill.name, payment: best }]
+        : [];
+    })
+    .sort(
+      (a, b) =>
+        compare(a.payment, b.payment) ||
+        a.billName.localeCompare(b.billName) ||
+        a.payment.dueOn - b.payment.dueOn,
+    );
+  return result;
+}
+
 /** A charge's likeliest cost payments first: the nearest amount, then the nearest due day. */
 export function rankCostPayments<
   T extends { dueOn: DateOnly; totalCents: Cents },
@@ -499,6 +566,7 @@ export function findAutoChecks(input: {
   snoozed: ReadonlySet<string>;
 }): AutoCheck[] {
   const result = input.bills
+    .filter((bill) => bill.paysItself)
     .flatMap((bill): AutoCheck[] =>
       bill.payments.flatMap((payment): AutoCheck[] => {
         if (
@@ -534,8 +602,8 @@ export function findAutoChecks(input: {
   return result;
 }
 
-/** The bills that pay themselves as the engine reads them, from the plan's bills and what the ledger holds. */
-export const toAutoBills = (
+/** Every bill as the matcher reads it, from Track up: those that pay themselves and the rest, which a charge reaches only once the bill remembers one. */
+export const toMatchBills = (
   bills: readonly ResolvedBill[],
   payments: ReturnType<typeof planAllBillPayments>,
   level: Level,
@@ -545,22 +613,26 @@ export const toAutoBills = (
   startDate: DateOnly | null,
   recentFrom: DateOnly | null,
   paysItselfFrom: Readonly<Record<string, number | null>>,
+  matchSources: Readonly<Record<string, string[]>> = {},
 ): AutoBill[] => {
+  if (!isTrackingLevel(level)) return [];
   const undone = getUndoneDueDays(moves);
-  return bills
-    .filter(({ version }) => isAutoBill(version.payload, level))
-    .map(({ item, version }) => ({
+  return bills.map(({ item, version }) => {
+    const paysItself = isAutoBill(version.payload, level);
+    return {
       id: item.id,
       name: version.payload.name,
+      paysItself,
       since: Math.max(
         startOfUtcDay(item.createdAt),
         startDate ?? 0,
         recentFrom ?? 0,
-        paysItselfFrom[item.id] ?? 0,
+        paysItself ? (paysItselfFrom[item.id] ?? 0) : 0,
       ),
       cardId: version.payload.paidByCardId ?? null,
       accountId: resolvePayFromAccountId(version.payload.accountId, accounts),
       merchantKeys: matchKeys[item.id] ?? [],
+      sourceKeys: matchSources[item.id] ?? [],
       payments: (payments[item.id] ?? []).map((payment) => ({
         dueOn: payment.dueOn,
         payOn: payment.payOn,
@@ -573,5 +645,11 @@ export const toAutoBills = (
         paid: payment.paid,
       })),
       undoneDueOn: undone[item.id] ?? [],
-    }));
+    };
+  });
 };
+
+/** The bills that pay themselves as the engine reads them, from the plan's bills and what the ledger holds. */
+export const toAutoBills = (
+  ...args: Parameters<typeof toMatchBills>
+): AutoBill[] => toMatchBills(...args).filter((bill) => bill.paysItself);

@@ -71,6 +71,7 @@ export interface RunwayState {
   isVersionsLoaded: boolean;
   /** The comparable merchant names each bill that pays itself has learned, by bill id, opened from its header. */
   matchKeys: Record<string, string[]>;
+  matchSources: Record<string, string[]>;
   /** The learned names have been opened once, so a bill that has some is never read as having none. */
   isMatchKeysLoaded: boolean;
   days: OpenDay[];
@@ -239,6 +240,7 @@ const initialState: RunwayState = {
   isItemsLoaded: false,
   isVersionsLoaded: false,
   matchKeys: {},
+  matchSources: {},
   isMatchKeysLoaded: false,
   days: [],
   records: [],
@@ -355,6 +357,12 @@ export const runwaySlice = createSlice({
     setMatchKeys: (state, action: PayloadAction<Record<string, string[]>>) => {
       state.matchKeys = action.payload;
       state.isMatchKeysLoaded = true;
+    },
+    setMatchSources: (
+      state,
+      action: PayloadAction<Record<string, string[]>>,
+    ) => {
+      state.matchSources = action.payload;
     },
     setVersions: (state, action: PayloadAction<OpenVersion[]>) => {
       state.versions = action.payload;
@@ -618,6 +626,7 @@ export const {
   setServerRanAt,
   setItems,
   setMatchKeys,
+  setMatchSources,
   setVersions,
   setDays,
   setRecords,

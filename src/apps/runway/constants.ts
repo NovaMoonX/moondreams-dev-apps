@@ -2817,11 +2817,18 @@ export const AUTO_PAY_WORDS = {
   whichCharge: 'Which charge was this?',
   chargedOn: (date: string) => `Charged ${date} · enter the amount`,
   checksHeading: 'To check',
-  forgetRow: (name: string) => `Forget what ${name}\u2019s charge looks like`,
+  forgetRow: (name: string) => `Forget what ${name} learned`,
   paidByCharge: (name: string, amount: string, date: string) =>
     `Paid by ${name} \u00b7 ${amount} \u00b7 ${date}`,
-  forgetSub: "We'll ask which charge it is next time",
-  forgetTitle: (name: string) => `Forget the charges matched to ${name}?`,
+  rememberedSub: (names: readonly string[]) =>
+    names.length === 0
+      ? 'Charges already matched stay as they are'
+      : `Remembers ${joinNames(names)}`,
+  forgetTitle: (name: string) => `Forget what ${name} learned?`,
+  forgetBody: (name: string, isAutopay: boolean) =>
+    isAutopay
+      ? `New charges are matched to ${name} by its name until it learns again. Charges already matched stay as they are.`
+      : `New charges won\u2019t be matched to ${name} on their own. Charges already matched stay as they are.`,
   forgetConfirm: 'Forget',
   pickTitle: (due: string) => `Which charge was it on ${due}?`,
   pickEmpty: (due: string) => `No charge near ${due} yet`,
@@ -2859,7 +2866,10 @@ export const AUTO_PAY_WORDS = {
   undo: 'Undo',
   undone: 'Match undone',
   undoFailed: 'The match was not undone',
-  pickedOne: (name: string) => `Matched the charge to ${name}`,
+  pickedOne: (merchant: string | null, name: string) =>
+    `Matched ${merchant ?? 'the charge'} to ${name}`,
+  pickedRemembers:
+    'Runway will match charges like it from now on. Undo puts it back.',
   amountSaved: (name: string) => `${name} updated`,
   amountFailed: (name: string) => `${name} was not updated`,
   forgot: (name: string) => `${name} forgot the charges it learned`,
@@ -2878,6 +2888,18 @@ export const AUTO_PAY_WORDS = {
   unmatched: 'Charge taken off the bill',
   unmatchFailed: 'The charge was not taken off the bill',
   fallbackBillName: 'A bill',
+  itsABillCaption: 'Or a bill',
+  itsABill: 'It\u2019s a bill',
+  itsABillSub: 'Mark a bill paid with this charge',
+  billPickTitle: 'Which bill did it pay?',
+  billPickSub: 'Runway matches charges like this from now on',
+  billPickCharge: (merchant: string, amount: string, date: string) =>
+    `${merchant} \u00b7 ${amount} \u00b7 ${date}`,
+  billPickSearch: 'Search bills',
+  billPickRow: (due: string, amount: string) => `Due ${due} \u00b7 ${amount}`,
+  billDoorSub: 'See the bill and its payments',
+  paidByRow: (name: string, amount: string, date: string) =>
+    `Paid by ${name} ${amount}, ${date}`,
 } as const;
 
 /** A Horizon cost's payment marked paid, or taken back. */
@@ -4058,7 +4080,9 @@ export const SPEND_FILTER_WORDS = {
   amountChip: (from: string, to: string) => `${from} to ${to}`,
   minLabel: 'Lowest amount',
   maxLabel: 'Highest amount',
-  notCountedHelp: 'Left out of spending, or from before you linked.',
+  notCountedHelp:
+    'Left out of spending, paid to a bill, or from before you linked.',
+  paidBill: (name: string) => `Paid ${name}`,
   moneyInHelp:
     'Deposits and refunds. Moves between your own accounts are left out.',
   refundsHelp: 'Money a store or a card gave back.',

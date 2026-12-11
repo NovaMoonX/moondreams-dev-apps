@@ -6,6 +6,7 @@ import {
   getMatchedKeys,
   getPaymentKey,
   toAutoBills,
+  toMatchBills,
   type AutoCheck,
 } from '@apps/runway/engine/autoPay';
 import {
@@ -29,6 +30,7 @@ import { isChargeSnoozed } from '@apps/runway/utils/chargeSnooze';
 const selectMoves = (state: RootState) => state.runway.moves;
 const selectVersions = (state: RootState) => state.runway.versions;
 const selectMatchKeys = (state: RootState) => state.runway.matchKeys;
+const selectMatchSources = (state: RootState) => state.runway.matchSources;
 const selectStartDate = (state: RootState) =>
   state.runway.plan?.startDate ?? null;
 
@@ -62,8 +64,26 @@ export const selectAutoBills = createSelector(
     selectStartDate,
     selectRecentFrom,
     selectPaysItselfFrom,
+    selectMatchSources,
   ],
   toAutoBills,
+);
+
+/** Every bill as the matcher reads it, with what each remembers of its charges. Takes today as its second argument. */
+export const selectMatchBills = createSelector(
+  [
+    selectBills,
+    selectBillPayments,
+    selectLevel,
+    selectMoves,
+    selectAccounts,
+    selectMatchKeys,
+    selectStartDate,
+    selectRecentFrom,
+    selectPaysItselfFrom,
+    selectMatchSources,
+  ],
+  toMatchBills,
 );
 
 /** The ledger, plan and bank charges an automatic mark or match reads are all loaded. */
@@ -113,3 +133,7 @@ const NO_NAMES: string[] = [];
 /** The merchant names a bill has learned; none while it has learned none. */
 export const selectLearnedNames = (state: RootState, billId: string) =>
   state.runway.matchKeys[billId] ?? NO_NAMES;
+
+/** The cards and accounts a bill has learned its charges come from; none while it has learned none. */
+export const selectLearnedSources = (state: RootState, billId: string) =>
+  state.runway.matchSources[billId] ?? NO_NAMES;

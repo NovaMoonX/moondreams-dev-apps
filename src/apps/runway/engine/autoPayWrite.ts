@@ -198,11 +198,13 @@ export const describeChargeMatch = (
   billName: string,
   dueOn: DateOnly,
   amount: string,
+  merchant: string | null,
 ) =>
   AUTO_PAY_ENGINE_WORDS.matchedSummary(
     billName,
     formatDateOrdinalUTC(dueOn),
     amount,
+    merchant,
   );
 
 /** The server's Done for you entry id of an automatic mark; a mark's move id is made once. */
