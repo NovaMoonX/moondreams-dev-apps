@@ -100,6 +100,10 @@ export { recordWaypointRentalChange } from './apps/waypoint/history/recordWaypoi
 export { recordWaypointTravelChange } from './apps/waypoint/history/recordWaypointTripChange.js';
 export { remindWaypointMember } from './apps/waypoint/remindWaypointMember.js';
 export { getWaypointRouteMatrix } from './apps/waypoint/getWaypointRouteMatrix.js';
+export { lookupWaypointFlight } from './apps/waypoint/lookupWaypointFlight.js';
+export { trackWaypointFlights } from './apps/waypoint/trackWaypointFlights.js';
+export { trackWaypointFlightsOnTrip } from './apps/waypoint/trackWaypointFlights.js';
+export { refreshWaypointFlights } from './apps/waypoint/refreshWaypointFlights.js';
 export { changeWaypointChecklistLabel } from './apps/waypoint/changeWaypointChecklistLabel.js';
 export { notifyTripAnnouncement } from './apps/waypoint/notifyTripAnnouncement.js';
 export { notifyTripIdea } from './apps/waypoint/notifyTripIdea.js';

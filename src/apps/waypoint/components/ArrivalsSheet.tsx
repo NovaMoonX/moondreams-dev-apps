@@ -8,6 +8,7 @@ import SegmentedControl from '@/components/SegmentedControl';
 import { getDayDateLabel } from '@/utils/dateRangeUtils';
 import { formatClockTime } from '@/utils/formatUtils';
 
+import FlightStatusText from '@apps/waypoint/components/FlightStatusText';
 import TravelMarkerIcon from '@apps/waypoint/components/TravelMarkerIcon';
 import { useMemberNames } from '@apps/waypoint/hooks/useMemberNames';
 import { useShownTravelInfos } from '@apps/waypoint/hooks/useShownTravelInfos';
@@ -149,6 +150,12 @@ function ArrivalsSheet({
                 <span className='text-muted-foreground line-clamp-2 text-xs'>
                   {getMeta(marker, info)}
                 </span>
+                <FlightStatusText
+                  trip={trip}
+                  marker={marker}
+                  hasCheckedAt
+                  className='block'
+                />
               </span>
             );
             const chevron = canOpen && (
