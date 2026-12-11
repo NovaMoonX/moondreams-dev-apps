@@ -130,17 +130,27 @@ export function selectShiftFollowers(
     .sort((a, b) => (getStartMinutes(a) ?? 0) - (getStartMinutes(b) ?? 0));
 }
 
+const zoneFormats = new Map<string, Intl.DateTimeFormat>();
+
+const getZoneFormat = (timeZone: string | undefined) => {
+  const key = timeZone ?? '';
+  const known = zoneFormats.get(key);
+  if (known) return known;
+  const made = new Intl.DateTimeFormat('en-CA', {
+    timeZone,
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    hourCycle: 'h23',
+  });
+  zoneFormats.set(key, made);
+  return made;
+};
+
 const zoneParts = (ms: number, zone: string | null) => {
-  const format = (timeZone: string | undefined) =>
-    new Intl.DateTimeFormat('en-CA', {
-      timeZone,
-      year: 'numeric',
-      month: '2-digit',
-      day: '2-digit',
-      hour: '2-digit',
-      minute: '2-digit',
-      hourCycle: 'h23',
-    }).formatToParts(ms);
+  const format = (timeZone: string | undefined) => getZoneFormat(timeZone).formatToParts(ms);
   const getParts = () => {
     try {
       return format(zone ?? undefined);
@@ -156,6 +166,10 @@ const zoneParts = (ms: number, zone: string | null) => {
     minutes: Number(part('hour')) * 60 + Number(part('minute')),
   };
 };
+
+/** Whether two instants fall on the same calendar day in a zone (the device's when `null`). */
+export const isSameDayIn = (first: number, second: number, zone: string | null) =>
+  zoneParts(first, zone).day === zoneParts(second, zone).day;
 
 export interface StartingNow {
   startTime: string;
