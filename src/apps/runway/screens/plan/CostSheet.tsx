@@ -368,7 +368,7 @@ function CostSheet({
     !isBill &&
     getLiveCosts(horizon).length > 1;
   const isLast =
-    !isDone && isLive && !isPaidOnce && !isRemovable && !isMadeBill;
+    !isDone && isLive && !isPaidOnce && !isRemovable && !isBill;
   const parts = paidEntries.filter(({ isPart }) => isPart);
   const partsCents = parts.reduce((sum, part) => sum + part.amountCents, 0);
   const settled =
@@ -393,8 +393,8 @@ function CostSheet({
     : cost.hasNoDate
       ? HORIZON_WORDS.costNoDate
       : HORIZON_WORDS.costDue(
-          formatDateOrdinalUTC(cost.schedule.anchor ?? today),
-        );
+        formatDateOrdinalUTC(cost.schedule.anchor ?? today),
+      );
 
   if (view === 'price') {
     return (

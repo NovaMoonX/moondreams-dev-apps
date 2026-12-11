@@ -31,11 +31,14 @@ import { useAuth } from '@/hooks/useAuth';
 import { store, useAppSelector } from '@/store';
 import { getErrorMessage } from '@/utils/errorUtils';
 import { formatDateOrdinalUTC } from '@/utils/formatUtils';
-import { formatDateRangeOrdinalUTC } from '@apps/runway/utils/horizonText';
+import {
+  describeStoppedBill,
+  formatDateRangeOrdinalUTC,
+} from '@apps/runway/utils/horizonText';
 import { formatCents } from '@/utils/moneyUtils';
 import ConvertItemView from '@apps/runway/components/ConvertItemView';
 import ConvertLockRow from '@apps/runway/components/ConvertLockRow';
-import CostRow, { describeStoppedBill } from '@apps/runway/components/CostRow';
+import CostRow from '@apps/runway/components/CostRow';
 import MarkOutsideCostRow from '@apps/runway/components/MarkOutsideCostRow';
 import CoversLine from '@apps/runway/components/CoversLine';
 import HorizonBringBackView from '@apps/runway/components/HorizonBringBackView';

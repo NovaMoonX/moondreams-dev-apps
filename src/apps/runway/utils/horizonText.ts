@@ -1,8 +1,4 @@
-import {
-  formatDateOrdinal,
-  formatDateOrdinalUTC,
-  toDayOrdinal,
-} from '@/utils/formatUtils';
+import { formatDateOrdinalUTC, toDayOrdinal } from '@/utils/formatUtils';
 import { formatCentsShort } from '@/utils/moneyUtils';
 import { HORIZON_WORDS, MAKE_BILL_WORDS } from '@apps/runway/constants';
 import { getIntervalMonths } from '@apps/runway/engine/schedule';
@@ -117,7 +113,7 @@ export function formatDateRangeOrdinalUTC(from: number, to: number) {
 
 export { getHorizonStatus };
 
-/** What a cost's row and sheet say once the bill it became has stopped: archived, or past its last day. */
+/** What a cost's row and sheet say once the bill it became has stopped: archived (from its day), or past its last day. */
 export const describeStoppedBill = ({
   archivedAt,
   endedAt,
@@ -126,5 +122,5 @@ export const describeStoppedBill = ({
   endedAt: number | null;
 }) =>
   archivedAt !== null
-    ? MAKE_BILL_WORDS.billArchived(formatDateOrdinal(archivedAt))
+    ? MAKE_BILL_WORDS.billArchived(formatDateOrdinalUTC(archivedAt))
     : MAKE_BILL_WORDS.billEnded(formatDateOrdinalUTC(endedAt ?? 0));
