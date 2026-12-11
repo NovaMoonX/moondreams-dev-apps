@@ -25,7 +25,7 @@ import ModalFooterActions from '@/components/ModalFooterActions';
 import RevealChip from '@/components/RevealChip';
 import ValuesEyeButton from '@/components/ValuesEyeButton';
 import { useAuth } from '@/hooks/useAuth';
-import { useSheetHistory } from '@/hooks/useBackHistory';
+import { afterBackLayersClose, useSheetHistory } from '@/hooks/useBackHistory';
 import { useValuesHidden } from '@/hooks/useValuesHidden';
 import { store, useAppSelector } from '@/store';
 import { getErrorMessage } from '@/utils/errorUtils';
@@ -367,8 +367,7 @@ function CostSheet({
     !isPaidOnce &&
     !isBill &&
     getLiveCosts(horizon).length > 1;
-  const isLast =
-    !isDone && isLive && !isPaidOnce && !isRemovable && !isBill;
+  const isLast = !isDone && isLive && !isPaidOnce && !isRemovable && !isBill;
   const parts = paidEntries.filter(({ isPart }) => isPart);
   const partsCents = parts.reduce((sum, part) => sum + part.amountCents, 0);
   const settled =
@@ -864,10 +863,13 @@ function CostSheet({
             label={MAKE_BILL_WORDS.openBill(cost.name)}
             subtitle={MAKE_BILL_WORDS.nowABillSub}
             onClick={() =>
-              showOnPlan('bills', {
-                itemId: cost.becameBillId ?? '',
-                returnTo: 'horizon',
-              })
+              afterBackLayersClose(
+                () =>
+                  void showOnPlan('bills', {
+                    itemId: cost.becameBillId ?? '',
+                    returnTo: 'horizon',
+                  }),
+              )
             }
           />
         )}
