@@ -49,11 +49,11 @@ const zone = 'America/Los_Angeles';
 const at = (day: number, hour: number, minute = 0) => Date.UTC(2026, 9, 17 + day, hour + 7, minute);
 const H = 3_600_000;
 
-const atv: HeadsUpEvent = { id: 'atv', title: 'ATV tour', dayIndex: 2, startsAt: at(2, 8), endsAt: at(2, 12, 30), isIndoor: false, zone: null };
-const museum: HeadsUpEvent = { id: 'museum', title: 'Heard Museum', dayIndex: 2, startsAt: at(2, 13), endsAt: at(2, 15), isIndoor: true, zone: null };
-const garden: HeadsUpEvent = { id: 'garden', title: 'Desert Botanical Garden', dayIndex: 2, startsAt: at(2, 15, 30), endsAt: at(2, 17), isIndoor: false, zone: null };
-const dinner: HeadsUpEvent = { id: 'dinner', title: 'Dinner at Barrio Café', dayIndex: 2, startsAt: at(2, 19, 30), endsAt: at(2, 21), isIndoor: true, zone: null };
-const hike: HeadsUpEvent = { id: 'hike', title: 'Camelback hike', dayIndex: 3, startsAt: at(3, 6, 30), endsAt: at(3, 9), isIndoor: false, zone: null };
+const atv: HeadsUpEvent = { id: 'atv', title: 'ATV tour', dayIndex: 2, startsAt: at(2, 8), endsAt: at(2, 12, 30), isIndoor: false, zone: null, attire: null };
+const museum: HeadsUpEvent = { id: 'museum', title: 'Heard Museum', dayIndex: 2, startsAt: at(2, 13), endsAt: at(2, 15), isIndoor: true, zone: null, attire: null };
+const garden: HeadsUpEvent = { id: 'garden', title: 'Desert Botanical Garden', dayIndex: 2, startsAt: at(2, 15, 30), endsAt: at(2, 17), isIndoor: false, zone: null, attire: null };
+const dinner: HeadsUpEvent = { id: 'dinner', title: 'Dinner at Barrio Café', dayIndex: 2, startsAt: at(2, 19, 30), endsAt: at(2, 21), isIndoor: true, zone: null, attire: null };
+const hike: HeadsUpEvent = { id: 'hike', title: 'Camelback hike', dayIndex: 3, startsAt: at(3, 6, 30), endsAt: at(3, 9), isIndoor: false, zone: null, attire: null };
 const waiver: HeadsUpToDo = { id: 'waiver', title: 'Sign the ATV waiver', eventId: 'atv', dueAt: at(2, 7, 45) };
 const water: HeadsUpToDo = { id: 'water', title: 'Bring water', eventId: 'hike', dueAt: null };
 
@@ -147,6 +147,20 @@ assert.deepEqual(
   'the evening before Day 1 reads Day 1',
 );
 
+// What to wear.
+const smart = { ...dinner, attire: 'smart casual' };
+assert.deepEqual(
+  linesAt(at(2, 7), 7, [atv, smart], [waiver], []).map((line) => [line.kind, line.title, line.isUrgent]),
+  [
+    ['TODO_BEFORE_EVENT', 'Sign the ATV waiver', true],
+    ['ATTIRE', 'Smart casual for Dinner at Barrio Café, 7:30 PM', false],
+  ],
+  'what to wear comes after the to-dos, for a later event, and is ordinary',
+);
+assert.equal(linesAt(at(2, 7), 7, [{ ...atv, attire: ' Casual ' }, dinner], [], []).length, 0, 'casual says nothing');
+assert.equal(linesAt(at(2, 20), 20, [{ ...atv, attire: 'Active' }, smart], [], []).length, 0, 'not once the event has started');
+assert.equal(linesAt(at(2, 22), 22, [atv, { ...hike, attire: 'Active' }], [], [])[0]?.title, 'Active for Camelback hike, 6:30 AM', 'and for tomorrow');
+
 // Zones and the clock change.
 const denver: HeadsUpEvent = { ...atv, id: 'denver', zone: 'America/Denver' };
 assert.equal(
@@ -162,7 +176,7 @@ assert.equal(
 assert.equal(rain[0].hourAt, at(2, 15), 'a weather line names its hour');
 assert.equal(rain[0].eventId, 'garden', 'and the outdoor plan it falls in');
 // Sun Nov 1 2026: Los Angeles falls back from UTC-7 to UTC-8 at 2 AM.
-const fallBack: HeadsUpEvent = { id: 'fb', title: 'Pier walk', dayIndex: 0, startsAt: Date.UTC(2026, 10, 1, 18), endsAt: Date.UTC(2026, 10, 1, 20), isIndoor: false, zone: null };
+const fallBack: HeadsUpEvent = { id: 'fb', title: 'Pier walk', dayIndex: 0, startsAt: Date.UTC(2026, 10, 1, 18), endsAt: Date.UTC(2026, 10, 1, 20), isIndoor: false, zone: null, attire: null };
 assert.equal(
   buildHeadsUp({
     now: Date.UTC(2026, 10, 1, 16),
@@ -345,6 +359,7 @@ const legStop = (id: string, start: string, latitude: number | null, longitude: 
     arriveByTime: null,
     travelFromPrevious: null,
     viaStayMinutes: null,
+    attire: null,
     ...extra,
   }) as unknown as TimelineEvent;
 const legStay = {

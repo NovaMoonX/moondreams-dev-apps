@@ -1228,6 +1228,12 @@ service cloud.firestore {
           && (showPhoto == null || showPhoto is bool);
       }
 
+      // Older events lack the key.
+      function isAttireValid() {
+        let attire = request.resource.data.get('attire', null);
+        return attire == null || (attire is string && attire.size() <= 60);
+      }
+
       // Older events lack both keys.
       function isLegValid() {
         let leg = request.resource.data.get('travelFromPrevious', null);
@@ -1243,7 +1249,7 @@ service cloud.firestore {
       }
 
       allow read: if isTripMemberOf(tripId);
-      allow create: if (canAddToTrip(tripId) && isCreatedByMe() && hasSafeLinkUrl() && hasSafeLinks() && isMarkValid() && isLegValid())
+      allow create: if (canAddToTrip(tripId) && isCreatedByMe() && hasSafeLinkUrl() && hasSafeLinks() && isMarkValid() && isLegValid() && isAttireValid())
         || (canAddOwnThing()
           && isOwnThing(request.resource.data)
           && request.resource.data.assignedMemberIds == [request.auth.uid]
@@ -1251,8 +1257,8 @@ service cloud.firestore {
           && request.resource.data.get('isArchived', false) == false
           && request.resource.data.get('lastJoin', null) == null
           && hasSafeLinkUrl() && hasSafeLinks()
-          && isMarkValid() && isLegValid());
-      allow update: if (canEditTripPlan(tripId) && isTripIdKept() && isCreatedByKept() && hasSafeLinkUrl() && hasSafeLinks() && isMarkValid() && isLegValid() && (isArchiveKept() || isTripAdminOf(tripId)))
+          && isMarkValid() && isLegValid() && isAttireValid());
+      allow update: if (canEditTripPlan(tripId) && isTripIdKept() && isCreatedByKept() && hasSafeLinkUrl() && hasSafeLinks() && isMarkValid() && isLegValid() && isAttireValid() && (isArchiveKept() || isTripAdminOf(tripId)))
         // Its author changes their own thing, but not its kind or who has joined.
         || (canAddOwnThing()
           && isOwnThing(resource.data)
@@ -1262,7 +1268,7 @@ service cloud.firestore {
           && request.resource.data.assignedMemberIds == resource.data.assignedMemberIds
           && request.resource.data.get('lastJoin', null) == resource.data.get('lastJoin', null)
           && request.resource.data.get('keepVotes', null) == resource.data.get('keepVotes', null)
-          && isTripIdKept() && isCreatedByKept() && isArchiveKept() && hasSafeLinkUrl() && hasSafeLinks() && isMarkValid() && isLegValid())
+          && isTripIdKept() && isCreatedByKept() && isArchiveKept() && hasSafeLinkUrl() && hasSafeLinks() && isMarkValid() && isLegValid() && isAttireValid())
         || (isTripMemberOf(tripId)
           && resource.data.get('isArchived', false) == false
           && resource.data.get('attendeeTargetType', null) == 'SPECIFIC_MEMBERS'

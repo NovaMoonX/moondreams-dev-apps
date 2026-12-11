@@ -460,6 +460,7 @@ const TIMELINE_EVENT_FIELDS = {
   showPhotoOnRoute: 'notUseful',
   travelFromPrevious: 'notUseful',
   viaStayMinutes: 'notUseful',
+  attire: 'shared',
   hoursSource: 'notUseful',
   hoursWeekday: 'notUseful',
   createdBy: 'notUseful',
