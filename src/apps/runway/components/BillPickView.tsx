@@ -11,6 +11,7 @@ import {
   RUNWAY_SEARCH_THRESHOLD,
 } from '@apps/runway/constants';
 import { useBillChoices, usePickCharge } from '@apps/runway/hooks/useAutoPay';
+import { selectLevel } from '@apps/runway/store/selectors/levelSelectors';
 import { selectItemLooks } from '@apps/runway/store/selectors/runwaySelectors';
 import type { OpenPurchase } from '@apps/runway/types';
 import { formatRange } from '@apps/runway/utils/rangeText';
@@ -26,6 +27,7 @@ interface BillPickViewProps {
 function BillPickView({ purchase, onBack, onDone }: BillPickViewProps) {
   const choices = useBillChoices(purchase);
   const looks = useAppSelector(selectItemLooks);
+  const isLink = useAppSelector(selectLevel) === 'link';
   const pickCharge = usePickCharge();
   const [query, setQuery] = useState('');
   const [busyId, setBusyId] = useState<string | null>(null);
@@ -56,9 +58,11 @@ function BillPickView({ purchase, onBack, onDone }: BillPickViewProps) {
       <BackLink onBack={onBack} />
       <div className='space-y-1'>
         <ActionTitle>{AUTO_PAY_WORDS.billPickTitle}</ActionTitle>
-        <p className='text-muted-foreground text-sm'>
-          {AUTO_PAY_WORDS.billPickSub}
-        </p>
+        {isLink && (
+          <p className='text-muted-foreground text-sm'>
+            {AUTO_PAY_WORDS.billPickSub}
+          </p>
+        )}
       </div>
       {choices.length >= RUNWAY_SEARCH_THRESHOLD && (
         <SearchInput

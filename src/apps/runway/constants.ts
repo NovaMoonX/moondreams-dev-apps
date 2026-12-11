@@ -2881,7 +2881,7 @@ export const AUTO_PAY_WORDS = {
   itsABill: 'It\u2019s a bill',
   itsABillSub: 'Mark a bill paid with this charge',
   billPickTitle: 'Which bill did it pay?',
-  billPickSub: 'Runway will match it from now on',
+  billPickSub: 'Runway will match its next charges on its own',
   billPickSearch: 'Search bills',
   billPickRow: (due: string, amount: string) => `Due ${due} \u00b7 ${amount}`,
   billDoorSub: 'See the bill and its payments',
@@ -5816,8 +5816,7 @@ export const BANK_DEBUG_WORDS = {
   cantTakeMark: 'Already settled elsewhere',
   notSharedHeadline: (bank: string, name: string) =>
     `${bank} isn\u2019t sharing ${name}`,
-  sharedHeadline: (bank: string, name: string) =>
-    `${bank} is sharing ${name}`,
+  sharedHeadline: (bank: string, name: string) => `${bank} is sharing ${name}`,
   sharingSince: (date: string) => `Stopped sharing ${date}`,
   sharingSeen: (date: string | null) =>
     date === null ? 'Not seen yet' : `Last seen ${date}`,
