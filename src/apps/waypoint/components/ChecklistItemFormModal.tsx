@@ -12,12 +12,14 @@ import { CalendarDays, Keyboard, Plus, StickyNote, Undo2 } from 'lucide-react';
 import type { FormField } from '@moondreamsdev/dreamer-ui/components';
 import { useActionModal } from '@moondreamsdev/dreamer-ui/hooks';
 
+import AppSelect from '@/components/AppSelect';
 import AppToggle from '@/components/AppToggle';
 import AddFieldChips, { RemovableField } from '@/components/forms/AddFieldChips';
 import { MultiPillGroup, PillGroup } from '@/components/PillGroup';
 import { fromDateInputValue } from '@/utils/dateInputUtils';
 import { getDayCount, getDayInputValue } from '@/utils/dateRangeUtils';
 import { getErrorMessage } from '@/utils/errorUtils';
+import { formatDateShortUTC } from '@/utils/formatUtils';
 import { canFocusFieldOnOpen, focusFieldQuietly } from '@/utils/focusUtils';
 import {
   CHECKLIST_CATEGORIES,
@@ -26,11 +28,19 @@ import {
 import DeleteIconButton from '@/components/DeleteIconButton';
 import FormSheet from '@/components/FormSheet';
 import ModalFooterActions from '@/components/ModalFooterActions';
-import type { ChecklistCategory, ChecklistItem, TripSpace } from '@apps/waypoint/types';
+import type {
+  ChecklistCategory,
+  ChecklistDueRule,
+  ChecklistItem,
+  ExpenseLink,
+  TimelineEvent,
+  TripSpace,
+} from '@apps/waypoint/types';
 import DateInput from '@/components/DateInput';
 import { useWaypointOwnEmoji } from '@apps/waypoint/hooks/useWaypointOwnEmoji';
 import { getPillMark, toMark } from '@apps/waypoint/marks';
 import { toDisplayCase } from '@/utils/optionMatchUtils';
+import { describeEventDue } from '@apps/waypoint/utils/checklistDue';
 import { CHECKLIST_LABEL_LIMIT, findSavedLabel, LABEL_PICK_PREFIX as LABEL_PREFIX } from '@apps/waypoint/utils/checklistLabels';
 import { PASTE_LINE_LIMIT, readPastedList, type PastedList } from '@apps/waypoint/utils/pasteList';
 
@@ -39,7 +49,7 @@ interface ChecklistFormData {
   category: ChecklistCategory;
   customCategoryLabel: string;
   /** A calendar day, turned into a day number from the trip's start on save, so it stays relative. */
-  dueDate: { enabled: boolean; date: string };
+  dueDate: { enabled: boolean; date: string; kind: 'DAY' | 'EVENT'; eventId: string };
   note: string;
   assignedToUids: string[];
 }
@@ -58,6 +68,9 @@ export interface ChecklistSubmitValues {
   note: string | null;
   assignedToUids: string[];
   isPrivate: boolean;
+  dueRule: ChecklistDueRule | null;
+  /** The event a to-do due before it is linked to; `null` unlinks, `undefined` leaves a link as it is. */
+  linkedTo?: ExpenseLink | null;
 }
 
 /** Adding one after another: the sheet stays open after Add, and a pasted list adds each line. */
@@ -99,6 +112,8 @@ interface ChecklistItemFormModalProps {
   addSeveral?: AddSeveral;
   footerExtra?: ReactNode;
   savedLabels?: string[];
+  /** The events a shared to-do can be due before, in trip order; offers "Before an event" when there are any. */
+  events?: TimelineEvent[];
 }
 
 const { custom, input } = FormFactories;
@@ -136,16 +151,23 @@ function getInitialFormData(
   trip: TripSpace,
   item?: ChecklistItem | null,
   prefill?: ChecklistPrefill,
+  events?: TimelineEvent[],
 ): ChecklistFormData {
   const dueDayIndex = item ? item.completeByDayIndex : (prefill?.completeByDayIndex ?? null);
+  const dueEventId =
+    item?.dueRule === 'BEFORE_EVENT' && (item.eventRemovedAt ?? null) === null && item.linkedTo?.kind === 'EVENT'
+      ? item.linkedTo.id
+      : null;
+  const eventId = dueEventId !== null && events?.some((event) => event.id === dueEventId) ? dueEventId : '';
+  const kind = eventId !== '' || (events !== undefined && item?.dueRule === 'BEFORE_EVENT') ? 'EVENT' : 'DAY';
   return {
     title: item?.title ?? '',
     category: item?.category ?? prefill?.category ?? 'DOCUMENTS',
     customCategoryLabel: item?.customCategoryLabel ?? '',
     dueDate:
       dueDayIndex === null
-        ? { enabled: false, date: getDayInputValue(trip.startDate, 0) }
-        : { enabled: true, date: getDayInputValue(trip.startDate, dueDayIndex) },
+        ? { enabled: false, date: getDayInputValue(trip.startDate, 0), kind, eventId }
+        : { enabled: true, date: getDayInputValue(trip.startDate, dueDayIndex), kind, eventId },
     note: item?.note ?? '',
     assignedToUids: item?.assignedToUids ?? [],
   };
@@ -169,10 +191,11 @@ export default function ChecklistItemFormModal({
   addSeveral,
   footerExtra,
   savedLabels,
+  events,
 }: ChecklistItemFormModalProps) {
   const hasEmoji = useWaypointOwnEmoji();
   const { confirm } = useActionModal();
-  const initialData = useMemo(() => getInitialFormData(trip, item, prefill), [trip, item, prefill]);
+  const initialData = useMemo(() => getInitialFormData(trip, item, prefill, events), [trip, item, prefill, events]);
   const [formData, setFormData] = useState<ChecklistFormData>(initialData);
   const [error, setError] = useState<string | null>(null);
   const [showNoteField, setShowNoteField] = useState(Boolean(item?.note));
@@ -216,10 +239,22 @@ export default function ChecklistItemFormModal({
     setFormKey((key) => key + 1);
   };
 
+  const eventChoices = useMemo(
+    () =>
+      (events ?? []).flatMap((event) => {
+        const described = describeEventDue(trip, event);
+        return described === null ? [] : [{ event, dayIndex: described.dayIndex, text: `${event.title} · ${described.when}` }];
+      }),
+    [events, trip],
+  );
+  const canPickEvent = eventChoices.length > 0 && !isPrivate;
+  const isDueBeforeEvent = canPickEvent && formData.dueDate.enabled && formData.dueDate.kind === 'EVENT';
+
   const isFormComplete =
     (pasted === null ? formData.title.trim() !== '' : newPasted.length > 0) &&
     (formData.category !== 'OTHER' || labelPick !== null || formData.customCategoryLabel.trim() !== '') &&
-    (!formData.dueDate.enabled || getDayIndexFromDate(trip, formData.dueDate.date) !== null);
+    (!formData.dueDate.enabled ||
+      (isDueBeforeEvent ? formData.dueDate.eventId !== '' : getDayIndexFromDate(trip, formData.dueDate.date) !== null));
 
   const handleUndo = useCallback(async () => {
     const last = added.at(-1);
@@ -407,7 +442,20 @@ export default function ChecklistItemFormModal({
             ) : null}
             {isAudienceAsked && allowPrivate && audience === 'me' && !item && (
               <label className='flex items-start gap-3 text-sm'>
-                <AppToggle size='sm' checked={keepPrivate} onCheckedChange={setKeepPrivate} />
+                <AppToggle
+                  size='sm'
+                  checked={keepPrivate}
+                  onCheckedChange={(checked) => {
+                    setKeepPrivate(checked);
+                    if (checked) {
+                      setFormData((current) => ({
+                        ...current,
+                        dueDate: { ...current.dueDate, kind: 'DAY', eventId: '' },
+                      }));
+                      setFormKey((key) => key + 1);
+                    }
+                  }}
+                />
                 <span>
                   <span className='font-medium'>Keep it private</span>
                   <span className='text-muted-foreground block'>
@@ -451,13 +499,51 @@ export default function ChecklistItemFormModal({
                 removeLabel='Remove date'
                 onRemove={() => resetField({ dueDate: { ...due, enabled: false } })}
               >
-                <DateInput
-                  variant='outline'
-                  aria-label='Due date'
-                  value={due.date}
-                  onChange={(event) => props.onValueChange({ ...due, enabled: true, date: event.target.value })}
-                />
-                {dayIndex !== null && (
+                {canPickEvent && (
+                  <div className='mb-2'>
+                    <PillGroup<string>
+                      label='Due'
+                      options={[
+                        { value: 'DAY', label: 'A day' },
+                        { value: 'EVENT', label: 'Before an event' },
+                      ]}
+                      value={due.kind}
+                      onChange={(value) => props.onValueChange({ ...due, kind: value as typeof due.kind })}
+                    />
+                  </div>
+                )}
+                {canPickEvent && due.kind === 'EVENT' ? (
+                  <AppSelect
+                    searchable
+                    searchPlaceholder='Search events'
+                    placeholder='Pick an event'
+                    options={eventChoices.map(({ event, text }) => ({ text, value: event.id }))}
+                    value={due.eventId}
+                    onChange={(value) => {
+                      const choice = eventChoices.find(({ event }) => event.id === value);
+                      props.onValueChange({
+                        ...due,
+                        eventId: value,
+                        date: choice ? getDayInputValue(trip.startDate, choice.dayIndex) : due.date,
+                      });
+                    }}
+                  />
+                ) : (
+                  <DateInput
+                    variant='outline'
+                    aria-label='Due date'
+                    value={due.date}
+                    onChange={(event) => props.onValueChange({ ...due, enabled: true, date: event.target.value })}
+                  />
+                )}
+                {canPickEvent && due.kind === 'EVENT' && (
+                  <p className='text-muted-foreground mt-1 text-xs'>
+                    {due.eventId === '' && item?.dueRule === 'BEFORE_EVENT' && dayIndex !== null
+                      ? `Its event was removed. Pick another, or choose A day to keep ${formatDateShortUTC(trip.startDate + dayIndex * DAY_MS)}.`
+                      : 'Due when you need to be there, or when it starts. It moves if the event does.'}
+                  </p>
+                )}
+                {(!canPickEvent || due.kind === 'DAY') && dayIndex !== null && (
                   <p className='text-muted-foreground mt-1 text-xs'>
                     {describeDueDay(trip, dayIndex)}. It stays that far from the trip if the trip&apos;s dates move.
                   </p>
@@ -490,7 +576,7 @@ export default function ChecklistItemFormModal({
     }
 
     return nextFields;
-  }, [trip, formData.category, formData.dueDate.enabled, audience, keepPrivate, isAudienceAsked, allowPrivate, canShare, item, memberOptions, showNoteField, hasEmoji, addSeveral, pasted, leftOutCount, added, isAdding, handleUndo, labelPick, savedLabels, formData.customCategoryLabel]);
+  }, [trip, formData.category, formData.dueDate.enabled, canPickEvent, eventChoices, audience, keepPrivate, isAudienceAsked, allowPrivate, canShare, item, memberOptions, showNoteField, hasEmoji, addSeveral, pasted, leftOutCount, added, isAdding, handleUndo, labelPick, savedLabels, formData.customCategoryLabel]);
 
   const getAssignedUids = (data: ChecklistFormData) => {
     if (isPrivate) return [];
@@ -509,7 +595,12 @@ export default function ChecklistItemFormModal({
       return;
     }
 
-    const completeByDayIndex = data.dueDate.enabled ? getDayIndexFromDate(trip, data.dueDate.date) : null;
+    const dueEvent = isDueBeforeEvent ? eventChoices.find(({ event }) => event.id === data.dueDate.eventId) : undefined;
+    const completeByDayIndex = !data.dueDate.enabled
+      ? null
+      : dueEvent
+        ? dueEvent.dayIndex
+        : getDayIndexFromDate(trip, data.dueDate.date);
     if (data.dueDate.enabled && completeByDayIndex === null) {
       setError('Pick a valid due date, or choose No date.');
       return;
@@ -524,6 +615,17 @@ export default function ChecklistItemFormModal({
       note: data.note.trim() || null,
       assignedToUids: getAssignedUids(data),
       isPrivate,
+      dueRule:
+        completeByDayIndex === null
+          ? null
+          : dueEvent || (events === undefined && item?.dueRule === 'BEFORE_EVENT' && completeByDayIndex === item.completeByDayIndex)
+            ? 'BEFORE_EVENT'
+            : 'DAY',
+      linkedTo: dueEvent
+        ? { kind: 'EVENT', id: dueEvent.event.id }
+        : events !== undefined && item?.dueRule === 'BEFORE_EVENT'
+          ? null
+          : undefined,
     };
     try {
       if (addSeveral) {
@@ -625,6 +727,7 @@ export default function ChecklistItemFormModal({
             )}
           <ModalFooterActions
             top={footerExtra}
+            note={isDueBeforeEvent && formData.dueDate.eventId === '' ? 'Pick an event to save' : undefined}
             leftActions={
               item &&
               onDelete && <DeleteIconButton onClick={() => void handleDelete()} disabled={isSubmitting} />

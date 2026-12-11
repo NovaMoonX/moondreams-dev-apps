@@ -232,6 +232,8 @@ export async function seedWaypointScaleTrip({ context, tripStart, alexUid, taylo
       customCategoryLabel: index % 10 === 4 ? CHECKLIST_LABELS[Math.floor(index / 10) % 2] : null,
       note: index % 6 === 0 ? 'Double-check with the group before the trip starts.' : null,
       completeByDayIndex: index % TRIP_DAYS,
+      dueRule: 'DAY',
+      eventRemovedAt: null,
       assignedToUids: [pickMember(index), pickMember(index + 3)],
       isCompleted,
       markedCompletedByUid: isCompleted ? alexUid : null,

@@ -91,6 +91,7 @@ export { changeSalePublicLink } from './apps/going-once/changeSalePublicLink.js'
 export { syncSalePublicPhotos } from './apps/going-once/syncSalePublicPhotos.js';
 export { notifySaleInquiry } from './apps/going-once/notifySaleInquiry.js';
 export { rescheduleTripReminders } from './apps/waypoint/rescheduleTripReminders.js';
+export { syncWaypointEventLinks } from './apps/waypoint/syncWaypointEventLinks.js';
 export { shiftTripDates } from './apps/waypoint/shiftTripDates.js';
 export { remindWaypointMember } from './apps/waypoint/remindWaypointMember.js';
 export { changeWaypointChecklistLabel } from './apps/waypoint/changeWaypointChecklistLabel.js';
