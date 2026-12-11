@@ -330,6 +330,11 @@ interface Rental {
   rentalType: 'CAR';
   name: string; // the rental company
   vehicle: string | null; // free text, e.g. "Toyota RAV4 or similar"
+  carSize: CarSize | null; // 'COMPACT' | 'MIDSIZE' | 'MINIVAN' | 'SUV' | 'PICKUP' | 'VAN'; picks the photo
+  mileageAllowance: MileageAllowance | null; // 'UNLIMITED' | 'PER_DAY' | 'TOTAL'
+  mileageLimit: number | null; // whole miles or km, only for PER_DAY and TOTAL
+  mileageUnit: DistanceUnit | null; // 'MI' | 'KM', null when no allowance is set
+  fuelPolicy: FuelPolicy | null; // 'FULL_TO_FULL' | 'SAME_LEVEL' | 'PREPAID'
   pickupAddress: string;
   pickupLatitude: number | null;
   pickupLongitude: number | null;
@@ -352,6 +357,10 @@ interface Rental {
   lastEditedAt: number;
 }
 ```
+
+Rentals saved before the car fields have none of them; `readRentalCar` in the listener reads each as `null`, and the rules check each field's shape only when it is present. The mileage allowance is three flat fields rather than one object so History can track and show each change (`toValue` keeps only scalars). `normalizeRental` keeps a limit only for `PER_DAY` or `TOTAL`, as a positive whole number up to 100,000, the most the rules accept.
+
+**The car photo** is one of six photos vendored in `public/by-app/waypoint/cars/` (480×360 WebP, all CC0 1.0 from Wikimedia Commons, each source and author in that folder's `NOTICE.md`), chosen by `carSize` through `CAR_PHOTOS` in `utils/rentalCar.ts` and drawn by `CarPhoto` (a `FallbackImage` with a car icon if it fails). Typing the car guesses its size with `guessCarSize` (model and generic words such as "Sienna" or "minivan", matched on `toComparable` text) until the person picks a size themselves. The gas estimate the size is for waits for the drive times between stops.
 
 Write permissions match Stays (`canCreateItem` / `canEditExistingItem`, mirrored in `firestore.rules`), and `shiftTripDates` rebases `pickupDayIndex`/`returnDayIndex` like every other dated item. On a live trip Overview shows a card for each pickup and return that falls on today, right after the check-in cards, labelled "Picking up today" / "Returning today" and flipping to "Picked up" / "Returned" once the time passes. Rentals aren't part of the "What's new" notifications yet.
 
@@ -1169,12 +1178,22 @@ An event's other choices are `apps/waypoint/trips/{tripId}/eventOptions/{id}` (`
 
 - **Flows.** `StayFlow` and `RentalFlow` are `QuestionFlow`s in a `FormSheet` that save the same `StayValues` / rental values as `StayFormModal` and `RentalFormModal`, through the same `useStayEditor` / `useRentalEditor` submit, so nothing about the stored stay or rental changes. Nights are a `TripRangeCalendar` range turned into day indexes; times are floating `"HH:mm"` strings written through `buildStayTimeFields` like the old form.
 - **Gate.** The editors render the flow when `useIsGateOpen('waypoint', 'easier-planning')` and `isRelativeTrip(trip)`; otherwise the old form. A gate changes screens only.
-- **Extras.** Time zone, planned arrival and departure, link and note (Car, Time zone and Link on a rental) are `AddFieldChips` / `OptionalDetailRows` shown once the last question is answered. A value is saved only while its extra is on: planned times default to check-in and check-out, the link and time zone to empty. The time zone chip is offered only when a stay's check-in zone or an event's zone already differs from the trip's (`hasOtherZones`).
+- **Extras.** Time zone, planned arrival and departure, link and note (Mileage, Gas, Time zone and Link on a rental) are `AddFieldChips` / `OptionalDetailRows` shown once the last question is answered. A value is saved only while its extra is on: planned times default to check-in and check-out, the link and time zone to empty. The time zone chip is offered only when a stay's check-in zone or an event's zone already differs from the trip's (`hasOtherZones`).
 - **Edit.** An existing stay or rental opens with `startFolded`, every answer a row; a tapped row reopens its question in its own sheet.
 - **From an idea.** `BookStayIdeaForm` passes `StayPrefill` with `hasNights` (kind, place and nights pre-answered) and `isBooked` (the last question becomes "Confirmation code?", optional), and the "Add the price to Expenses" row as the flow's `review`; the booking still goes through `bookStayIdea`.
 - **Defaults and checks.** A new stay's check-in and a new rental's pick-up start on today (`toTripDayTime`) once the trip has begun, clamped to the trip. A stay may be one night or a same-day room (check-out on the check-in day); nights must sit within `MAX_DAYS_OUTSIDE_TRIP` of the trip, except a stay's own stored nights, which an edit keeps as they were. An idea's address counts as answered only when it has a digit or a comma.
 - **Failures.** A failed save shows its message above the footer with `DebugDetails` for the raw error and keeps the flow open.
 - **Shared.** `TripRangeCalendar` takes an optional `getLine` for the line under the calendar.
+
+## A rental's car, mileage and gas (Issue 89)
+
+- **Data.** `Rental` gains `carSize`, `mileageAllowance`, `mileageLimit`, `mileageUnit` and `fuelPolicy`, all `T | null` and absent on older rentals (see "Rental Document"). The old `RentalFormModal` carries them through unchanged; the confirmation reader (`rentalToFields`) leaves them `null`.
+- **What car?** `RentalFlow`'s third question, between When? and Already booked?: the vehicle text, then the matched `CarPhoto` with its size and "Looks like this · Change", or the size pills (Compact, Mid-size, Minivan, SUV, and Other… for Pickup and Van) under "Size · for the gas estimate". The size follows `guessCarSize` while the person types, until they pick one. "Not sure yet" clears both and moves on. The old Car extra is gone. `check:waypoint-rental-car` covers `guessCarSize` (a size word such as "compact" or "economy" wins over a body style such as "sedan") and `formatMileage`.
+- **Extras.** Mileage (Unlimited, A limit each day, A limit for the rental; a limit adds a number and a mi/km `SegmentedControl`) and Gas (Return it full, Return it as you got it, Gas is prepaid). A value is saved only while its extra is on.
+- **Shown.** Every door to a rental's details draws the same car anatomy: the photo top right with "Looks like this", and labelled Car (`formatCarLine`: the model with its size after it unless the words already say it, "Toyota Sienna or similar · Minivan"), Mileage (`formatMileage`: "Unlimited miles", "250 miles a day", "1,000 km in all") and Gas. That is `LogisticsDetailSheet` from the timeline and `RentalDetailLines` with `showExtras` in the Rentals drawer, Overview and the printed plan. The Rentals card keeps the small photo beside the car. These are outside the gate, like the rest of a rental's details.
+- **History and sharing.** The five fields are in both copies of `TRACKED_FIELDS` (they show as "details" changes). `share/fields.ts` marks them `notUseful`, so nothing new reaches a connected app.
+- **Rules.** The rentals match checks each field's shape when present (a known size, allowance, unit and gas policy; a limit that is a whole number from 1 to 100,000), on create and update. Who may write is unchanged.
+- **Seed.** The Seattle trip's RAV4 is an SUV with 200 miles a day; the live trip's Outback is an SUV with unlimited miles and "Return it full". The scale seed's rentals keep the older shape.
 
 ## Scale and speed
 `scripts/seeds/waypointScale.ts` seeds "Big Group Reunion (scale test)" (code `BIGGROUP`: 120 members, a live 14-day timeline, 60 stays, 30 rentals, 250 checklist items, 60 ideas, 250 expenses with custom splits and early payments, 150 of them expected). Open any new list on it at phone width and switch tabs with the dev build throttled to 4× CPU (Playwright + CDP `Emulation.setCPUThrottlingRate`, `Profiler.start` to find the hot spot).

@@ -57,6 +57,20 @@ function validateRental(rental: RentalFormFields) {
   return isValidTime ? null : 'Choose a return time after the pickup.';
 }
 
+const MAX_MILEAGE_LIMIT = 100000;
+
+// A limit only means something for a per-day or whole-rental allowance.
+const normalizeMileage = ({ mileageAllowance, mileageLimit, mileageUnit }: RentalFormFields) => {
+  const isLimited = mileageAllowance === 'PER_DAY' || mileageAllowance === 'TOTAL';
+  const limit = isLimited && mileageLimit !== null && Number.isFinite(mileageLimit) && mileageLimit > 0 ? Math.min(Math.round(mileageLimit), MAX_MILEAGE_LIMIT) : null;
+  const allowance = isLimited && limit === null ? null : (mileageAllowance ?? null);
+  return {
+    mileageAllowance: allowance,
+    mileageLimit: limit,
+    mileageUnit: allowance === null ? null : (mileageUnit ?? 'MI'),
+  };
+};
+
 function normalizeRental(rental: RentalFormFields): RentalFormFields {
   const returnAddress = rental.returnAddress?.trim() || null;
   const linkUrl = rental.linkUrl?.trim() || null;
@@ -64,6 +78,9 @@ function normalizeRental(rental: RentalFormFields): RentalFormFields {
     ...rental,
     name: rental.name.trim(),
     vehicle: rental.vehicle?.trim() || null,
+    carSize: rental.carSize ?? null,
+    ...normalizeMileage(rental),
+    fuelPolicy: rental.fuelPolicy ?? null,
     pickupAddress: rental.pickupAddress.trim(),
     returnAddress,
     returnLatitude: returnAddress ? rental.returnLatitude : null,
