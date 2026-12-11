@@ -94,6 +94,10 @@ import type {
   CardPaymentSealed,
   TransferSealed,
   CardSealed,
+  BankEventDoc,
+  BankEventSealed,
+  BankSharingDoc,
+  SyncRunDoc,
   ExpenseDoc,
   RuleDoc,
   AlertDoc,
@@ -1574,6 +1578,7 @@ const SEED_LINK = 'seed-link-capital-one';
 const SEED_WEALTHFRONT_LINK = 'seed-link-wealthfront';
 const SEED_CHASE_CARD = 'seed-card-chase';
 const SEED_DISCOVER_CARD = 'seed-card-discover';
+const SEED_QUICKSILVER_CARD = 'seed-card-quicksilver';
 
 /** Three cards: a Capital One Venture X that owed $250.00 on the starting day and was paid off in two payments (the $35.00 minimum twelve days ago, the rest ten days ago), an unnamed Chase that the car registration is charged to, marked paid, whose due day passed three days ago unpaid, and a Discover it owing $140.00, due in two days and paid from Checking B, so the last paycheck has money to move. One bank link holds the Venture X and Checking A (a third provider account was skipped), with their balances: the Venture X's $412.00 statement was paid in full eight days after it was made, and $96.84 has posted since. Ten documents. */
 async function writeSeedCards(
@@ -1620,6 +1625,15 @@ async function writeSeedCards(
       },
       createdAt: createdAt + 120_000,
     },
+    {
+      id: SEED_QUICKSILVER_CARD,
+      sealed: {
+        issuer: 'Capital One',
+        name: 'Quicksilver',
+        dueDay: 21,
+      },
+      createdAt: createdAt + 180_000,
+    },
   ];
   await Promise.all(
     cards.map(async (card) => {
@@ -1628,7 +1642,10 @@ async function writeSeedCards(
         createdAt: card.createdAt,
         updatedAt: card.createdAt,
         archivedAt: null,
-        linkId: card.id === SEED_VENTURE_CARD ? SEED_LINK : null,
+        linkId:
+          card.id === SEED_VENTURE_CARD || card.id === SEED_QUICKSILVER_CARD
+            ? SEED_LINK
+            : null,
         sealed: await sealJson(card.sealed, encryption),
       } satisfies CardDoc);
     }),
@@ -1715,6 +1732,7 @@ async function writeSeedCards(
     needsCardConsent: null,
     cardDetails: 'shared',
     logoShared: null,
+    reconnectedAt: context.now - 3 * DAY_MS,
     historySweptAt: null,
     sealed: await sealJson(
       {
@@ -1731,6 +1749,16 @@ async function writeSeedCards(
             balanceCents: 9_684,
             accountId: null,
             cardId: SEED_VENTURE_CARD,
+            isSkipped: false,
+          },
+          {
+            providerAccountId: 'seed-provider-quicksilver',
+            name: 'Quicksilver',
+            kind: 'credit',
+            mask: '2207',
+            balanceCents: 6_120,
+            accountId: null,
+            cardId: SEED_QUICKSILVER_CARD,
             isSkipped: false,
           },
           {
@@ -1775,6 +1803,22 @@ async function writeSeedCards(
     } satisfies AccountBalanceDoc,
   );
   const statementOn = today - 20 * DAY_MS;
+  batch.set(
+    context.firestore.doc(`${plan}/accountBalances/${SEED_QUICKSILVER_CARD}`),
+    {
+      id: SEED_QUICKSILVER_CARD,
+      asOf: context.now - 13 * DAY_MS,
+      sealed: await sealJson(
+        {
+          cents: 6_120,
+          availableCents: null,
+          limitCents: 500_000,
+          hasInstantBalance: false,
+        },
+        encryption,
+      ),
+    } satisfies AccountBalanceDoc,
+  );
   batch.set(
     context.firestore.doc(`${plan}/cardStatements/${SEED_VENTURE_CARD}`),
     {
@@ -1864,7 +1908,7 @@ async function writeSeedCards(
       encryption,
     ),
   } satisfies MoveDoc);
-  return cards.length + 5 + 3;
+  return cards.length + 5 + 3 + 1;
 }
 
 const SEED_WEALTHFRONT_GOALS = [
@@ -1972,6 +2016,7 @@ async function writeSeedAccounts(
     needsCardConsent: null,
     cardDetails: null,
     logoShared: null,
+    reconnectedAt: null,
     historySweptAt: null,
     sealed: await sealJson(
       {
@@ -4178,6 +4223,7 @@ async function seedUnlinkedPlan(
     needsCardConsent: null,
     cardDetails: null,
     logoShared: null,
+    reconnectedAt: null,
     historySweptAt: null,
     lastSyncAt: unlinkedAt,
     createdAt: linkedAt,
@@ -4826,6 +4872,13 @@ async function writeSeedPurchases(
     today,
     batch,
   );
+  const bankDebugDocuments = await writeSeedBankDebug(
+    context,
+    plan,
+    encryption,
+    today,
+    batch,
+  );
   const safewayDate = today - 3 * DAY_MS;
   const removedDate = today - 8 * DAY_MS;
   const changes = [
@@ -4887,8 +4940,306 @@ async function writeSeedPurchases(
     ruled +
     done +
     alerted +
-    emailDocuments
+    emailDocuments +
+    bankDebugDocuments
   );
+}
+
+/** What a debug viewer reads about the bank: the Quicksilver, which Capital One stopped sharing 12 days ago (its balance is 13 days old), with a $12.40 Chipotle email still waiting on it; a $14.00 Panera Bread email whose Venture X charge came in $0.80 higher; a Whole Foods charge that arrived pending and posted; their bank events with Plaid-shaped raw answers and three sync runs. */
+async function writeSeedBankDebug(
+  context: SeedContext,
+  plan: string,
+  encryption: Parameters<typeof sealJson>[1],
+  today: number,
+  batch: ReturnType<SeedContext['firestore']['batch']>,
+) {
+  const hour = 3_600_000;
+  const now = context.now;
+  const sharing: BankSharingDoc[] = [
+    {
+      id: SEED_VENTURE_CARD,
+      linkId: SEED_LINK,
+      seenAt: now - 2 * 60_000,
+      stoppedAt: null,
+      updatedAt: now - 2 * 60_000,
+    },
+    {
+      id: SEED_QUICKSILVER_CARD,
+      linkId: SEED_LINK,
+      seenAt: now - 13 * DAY_MS,
+      stoppedAt: now - 12 * DAY_MS,
+      updatedAt: now - 2 * 60_000,
+    },
+  ];
+  sharing.forEach((entry) =>
+    batch.set(context.firestore.doc(`${plan}/bankSharing/${entry.id}`), entry),
+  );
+
+  const purchase = async (entry: {
+    id: string;
+    source: 'email' | 'link';
+    date: number;
+    cents: number;
+    merchant: string;
+    cardId: string;
+    status: 'pending' | 'posted' | null;
+    wasPending: boolean | null;
+  }) =>
+    batch.set(context.firestore.doc(`${plan}/purchases/${entry.id}`), {
+      id: entry.id,
+      date: entry.date,
+      source: entry.source,
+      status: entry.status,
+      wasPending: entry.wasPending,
+      needsHome: entry.source === 'link',
+      accountId: null,
+      expenseId: null,
+      dedupeKey: entry.source === 'link' ? `${entry.id}-dedupe` : null,
+      createdAt: entry.date + 12 * hour,
+      updatedAt: entry.date + 12 * hour,
+      emailEventId: null,
+      emailWaiting: entry.source === 'email' ? true : null,
+      emailWaitUntil: null,
+      sealed: await sealJson(
+        {
+          amountCents: entry.cents,
+          merchant: entry.merchant,
+          label: null,
+          note: null,
+          lines: [{ envelopeId: null, cents: entry.cents, via: 'free' }],
+          refundOfId: null,
+          paidByCardId: entry.cardId,
+          link: null,
+          receiptText: null,
+          costRef: null,
+          notSameAs: null,
+          incomeDayId: null,
+          assignedBy: null,
+          pairedWithId: null,
+          pairKind: null,
+          cardPaymentMoveId: null,
+          tickedDayKey: null,
+          category: null,
+          ruleId: null,
+        } satisfies PurchaseSealed,
+        encryption,
+      ),
+    } satisfies PurchaseDoc);
+  await purchase({
+    id: 'seed-email-purchase-chipotle',
+    source: 'email',
+    date: today - 5 * DAY_MS,
+    cents: 1_240,
+    merchant: 'Chipotle',
+    cardId: SEED_QUICKSILVER_CARD,
+    status: null,
+    wasPending: null,
+  });
+  await purchase({
+    id: 'seed-email-purchase-panera',
+    source: 'email',
+    date: today - 4 * DAY_MS,
+    cents: 1_400,
+    merchant: 'Panera Bread',
+    cardId: SEED_VENTURE_CARD,
+    status: null,
+    wasPending: null,
+  });
+  await purchase({
+    id: 'seed-bank-charge-panera',
+    source: 'link',
+    date: today - 3 * DAY_MS,
+    cents: 1_480,
+    merchant: 'Panera Bread',
+    cardId: SEED_VENTURE_CARD,
+    status: 'posted',
+    wasPending: false,
+  });
+  const wholeFoods = 'seed-bank-charge-whole-foods';
+  await purchase({
+    id: wholeFoods,
+    source: 'link',
+    date: today - DAY_MS,
+    cents: 5_420,
+    merchant: 'Whole Foods',
+    cardId: SEED_VENTURE_CARD,
+    status: 'posted',
+    wasPending: true,
+  });
+
+  const toRaw = (
+    transactionId: string,
+    date: string,
+    pending: boolean,
+    name: string,
+    dollars: number,
+    pendingTransactionId: string | null,
+  ) => ({
+    transaction_id: transactionId,
+    pending_transaction_id: pendingTransactionId,
+    account_id: 'seed-provider-venture',
+    amount: dollars,
+    iso_currency_code: 'USD',
+    date,
+    authorized_date: date,
+    name,
+    merchant_name: name,
+    pending,
+    payment_channel: 'in store',
+    personal_finance_category: {
+      primary: 'FOOD_AND_DRINK',
+      detailed: 'FOOD_AND_DRINK_GROCERIES',
+    },
+  });
+  const day = (daysAgo: number) =>
+    new Date(today - daysAgo * DAY_MS).toISOString().slice(0, 10);
+  const events: {
+    id: string;
+    purchaseId: string;
+    targetId: string;
+    at: number;
+    kind: 'added' | 'modified';
+    isPending: boolean;
+    raw: Record<string, unknown>;
+    transactionId: string;
+    pendingTransactionId: string | null;
+    cents: number;
+    date: number;
+    providerAccountId?: string;
+  }[] = [
+    {
+      id: 'seed-bank-event-whole-foods-added',
+      purchaseId: wholeFoods,
+      targetId: SEED_VENTURE_CARD,
+      at: now - 30 * hour,
+      kind: 'added',
+      isPending: true,
+      raw: toRaw('plaid-wf-pending', day(1), true, 'Whole Foods', 54.2, null),
+      transactionId: 'plaid-wf-pending',
+      pendingTransactionId: null,
+      cents: 5_420,
+      date: today - DAY_MS,
+    },
+    {
+      id: 'seed-bank-event-whole-foods-posted',
+      purchaseId: wholeFoods,
+      targetId: SEED_VENTURE_CARD,
+      at: now - 5 * hour,
+      kind: 'modified',
+      isPending: false,
+      raw: toRaw(
+        'plaid-wf-posted',
+        day(1),
+        false,
+        'Whole Foods',
+        54.2,
+        'plaid-wf-pending',
+      ),
+      transactionId: 'plaid-wf-posted',
+      pendingTransactionId: 'plaid-wf-pending',
+      cents: 5_420,
+      date: today - DAY_MS,
+    },
+    {
+      id: 'seed-bank-event-quicksilver-shell',
+      purchaseId: 'seed-bank-charge-quicksilver-shell',
+      targetId: SEED_QUICKSILVER_CARD,
+      at: now - 13 * DAY_MS,
+      kind: 'added',
+      isPending: false,
+      raw: {
+        ...toRaw('plaid-qs-shell', day(13), false, 'Shell', 31.1, null),
+        account_id: 'seed-provider-quicksilver',
+      },
+      transactionId: 'plaid-qs-shell',
+      pendingTransactionId: null,
+      cents: 3_110,
+      date: today - 13 * DAY_MS,
+      providerAccountId: 'seed-provider-quicksilver',
+    },
+    {
+      id: 'seed-bank-event-panera',
+      purchaseId: 'seed-bank-charge-panera',
+      targetId: SEED_VENTURE_CARD,
+      at: now - 3 * DAY_MS,
+      kind: 'added',
+      isPending: false,
+      raw: toRaw('plaid-pb', day(3), false, 'Panera Bread', 14.8, null),
+      transactionId: 'plaid-pb',
+      pendingTransactionId: null,
+      cents: 1_480,
+      date: today - 3 * DAY_MS,
+    },
+  ];
+  await Promise.all(
+    events.map(async (event) =>
+      batch.set(context.firestore.doc(`${plan}/bankEvents/${event.id}`), {
+        id: event.id,
+        purchaseId: event.purchaseId,
+        targetId: event.targetId,
+        linkId: SEED_LINK,
+        at: event.at,
+        kind: event.kind,
+        isPending: event.isPending,
+        expiresAt: Timestamp.fromMillis(event.at + 120 * DAY_MS),
+        sealed: await sealJson(
+          {
+            raw: event.raw,
+            providerTransactionId: event.transactionId,
+            pendingTransactionId: event.pendingTransactionId,
+            providerAccountId:
+              event.providerAccountId ?? 'seed-provider-venture',
+            amountCents: event.cents,
+            date: event.date,
+          } satisfies BankEventSealed,
+          encryption,
+        ),
+      } satisfies BankEventDoc),
+    ),
+  );
+
+  const runs: SyncRunDoc[] = [
+    {
+      id: 'seed-sync-run-ok',
+      linkId: SEED_LINK,
+      at: now - 2 * 60_000,
+      state: 'ok',
+      created: 0,
+      updated: 0,
+      removed: 0,
+      dropped: 0,
+      errorCode: null,
+      expiresAt: Timestamp.fromMillis(now + 30 * DAY_MS),
+    },
+    {
+      id: 'seed-sync-run-posted',
+      linkId: SEED_LINK,
+      at: now - 5 * hour,
+      state: 'ok',
+      created: 2,
+      updated: 1,
+      removed: 0,
+      dropped: 0,
+      errorCode: null,
+      expiresAt: Timestamp.fromMillis(now + 30 * DAY_MS),
+    },
+    {
+      id: 'seed-sync-run-failed',
+      linkId: SEED_LINK,
+      at: now - 2 * DAY_MS,
+      state: 'failed',
+      created: 0,
+      updated: 0,
+      removed: 0,
+      dropped: 0,
+      errorCode: 'ITEM_LOGIN_REQUIRED',
+      expiresAt: Timestamp.fromMillis(now + 30 * DAY_MS),
+    },
+  ];
+  runs.forEach((run) =>
+    batch.set(context.firestore.doc(`${plan}/syncRuns/${run.id}`), run),
+  );
+  return sharing.length + 4 + events.length + runs.length;
 }
 
 /**
