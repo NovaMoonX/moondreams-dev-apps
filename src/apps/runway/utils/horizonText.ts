@@ -1,6 +1,10 @@
-import { formatDateOrdinalUTC, toDayOrdinal } from '@/utils/formatUtils';
+import {
+  formatDateOrdinal,
+  formatDateOrdinalUTC,
+  toDayOrdinal,
+} from '@/utils/formatUtils';
 import { formatCentsShort } from '@/utils/moneyUtils';
-import { HORIZON_WORDS } from '@apps/runway/constants';
+import { HORIZON_WORDS, MAKE_BILL_WORDS } from '@apps/runway/constants';
 import { getIntervalMonths } from '@apps/runway/engine/schedule';
 import type { Ending, HorizonCost, Schedule } from '@apps/runway/types';
 import { describeBillRepeat } from '@apps/runway/engine/billRepeat';
@@ -112,3 +116,15 @@ export function formatDateRangeOrdinalUTC(from: number, to: number) {
 }
 
 export { getHorizonStatus };
+
+/** What a cost's row and sheet say once the bill it became has stopped: archived, or past its last day. */
+export const describeStoppedBill = ({
+  archivedAt,
+  endedAt,
+}: {
+  archivedAt: number | null;
+  endedAt: number | null;
+}) =>
+  archivedAt !== null
+    ? MAKE_BILL_WORDS.billArchived(formatDateOrdinal(archivedAt))
+    : MAKE_BILL_WORDS.billEnded(formatDateOrdinalUTC(endedAt ?? 0));

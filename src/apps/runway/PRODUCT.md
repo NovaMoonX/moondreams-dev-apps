@@ -327,6 +327,7 @@ On its Pay on day the bill joins the to-pay card ("Your day to pay it · due Jan
 
 - **Only a repeating cost, and only by that tap.** "Make it a bill" opens the bill form filled in from the cost (name, amount or range, schedule, ending, the item's priority) with one question first: "Bring Moving's $200 with it?" — "Yes, it covers Feb 1st and Mar 1st" or "No, leave it with Moving" ("No, make it Free to Spend" when no other cost is open), nothing preselected. The footer primary is the next step once every one-time cost is paid and a repeating cost remains.
 - **From that day it is an ordinary bill.** The money brought along covers its next payments before any pay is asked. The item keeps the cost's earlier payments in its history and shows the cost as "Now a bill · Storage unit", a door to the bill. Undoing it is the bill's own Remove; the item does not take the cost back.
+- **When the bill stops, the cost says so.** Once the bill is archived or past its last day, the cost reads "Its bill was archived Dec 11th" (or "ended"), opens its own sheet rather than Bills, and offers Remove this cost like any other; nothing comes back into the plan on its own.
 
 **Changing and removing costs**
 

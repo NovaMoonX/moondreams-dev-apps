@@ -35,7 +35,7 @@ import { formatDateRangeOrdinalUTC } from '@apps/runway/utils/horizonText';
 import { formatCents } from '@/utils/moneyUtils';
 import ConvertItemView from '@apps/runway/components/ConvertItemView';
 import ConvertLockRow from '@apps/runway/components/ConvertLockRow';
-import CostRow from '@apps/runway/components/CostRow';
+import CostRow, { describeStoppedBill } from '@apps/runway/components/CostRow';
 import MarkOutsideCostRow from '@apps/runway/components/MarkOutsideCostRow';
 import CoversLine from '@apps/runway/components/CoversLine';
 import HorizonBringBackView from '@apps/runway/components/HorizonBringBackView';
@@ -119,6 +119,7 @@ import {
   selectCostPayments,
   selectItemEnds,
   selectItemStops,
+  selectStoppedBills,
   selectSpendPurchases,
 } from '@apps/runway/store/selectors/runwaySelectors';
 import {
@@ -216,6 +217,14 @@ function HorizonSheet({
   const [isUnlinking, setIsUnlinking] = useState(false);
   const versions = useAppSelector((state) => state.runway.versions);
   const stops = useAppSelector(selectItemStops);
+  const stoppedBills = useAppSelector((state) =>
+    selectStoppedBills(state, today),
+  );
+  const getStoppedBillNote = (cost: HorizonCost) => {
+    const stop =
+      cost.becameBillId === null ? undefined : stoppedBills[cost.becameBillId];
+    return stop ? describeStoppedBill(stop) : null;
+  };
   const ends = useAppSelector(selectItemEnds);
   const allCards = useAppSelector(selectAllCards);
   const [costId, setCostId] = useState<string | null>(openCostId);
@@ -976,10 +985,13 @@ function HorizonSheet({
                       stoppedNote={
                         costPaid === null && cost.becameBillId === null
                           ? HORIZON_END_WORDS.stopped
-                          : null
+                          : getStoppedBillNote(cost)
                       }
                       onOpen={() => {
-                        if (cost.becameBillId !== null) {
+                        if (
+                          cost.becameBillId !== null &&
+                          !stoppedBills[cost.becameBillId]
+                        ) {
                           void showOnPlan('bills', {
                             itemId: cost.becameBillId,
                             returnTo: 'horizon',
@@ -1188,6 +1200,7 @@ function HorizonSheet({
                       key={cost.id}
                       cost={cost}
                       paid={getPaid(cost.id)}
+                      stoppedNote={getStoppedBillNote(cost)}
                       badge={
                         cost.priority !== null &&
                         cost.priority !== horizon.priority
@@ -1201,7 +1214,10 @@ function HorizonSheet({
                         )
                       }
                       onOpen={() => {
-                        if (cost.becameBillId !== null) {
+                        if (
+                          cost.becameBillId !== null &&
+                          !stoppedBills[cost.becameBillId]
+                        ) {
                           void showOnPlan('bills', {
                             itemId: cost.becameBillId,
                             returnTo: 'horizon',

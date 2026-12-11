@@ -31,6 +31,7 @@ import { store, useAppSelector } from '@/store';
 import { getErrorMessage } from '@/utils/errorUtils';
 import { formatDateOrdinalUTC } from '@/utils/formatUtils';
 import { formatCents } from '@/utils/moneyUtils';
+import { describeStoppedBill } from '@apps/runway/utils/horizonText';
 import ChoiceCards from '@apps/runway/components/ChoiceCards';
 import HorizonChangeView from '@apps/runway/components/HorizonChangeView';
 import { MaskedText } from '@apps/runway/components/MaskedText';
@@ -78,6 +79,7 @@ import { selectBalances } from '@apps/runway/store/selectors/billCoverSelectors'
 import { selectLevel } from '@apps/runway/store/selectors/levelSelectors';
 import {
   selectCostPaid,
+  selectStoppedBills,
   selectCostPayments,
   selectHorizonItems,
   selectHorizonVersionId,
@@ -335,7 +337,13 @@ function CostSheet({
   const isLive = cost.endsAfter === null;
   const isRepeat = cost.schedule.kind !== 'once';
   const isPaidOnce = !isRepeat && paidEntries.length > 0;
-  const isBill = cost.becameBillId !== null;
+  const billStop = useAppSelector((state) =>
+    cost.becameBillId === null
+      ? undefined
+      : selectStoppedBills(state, today)[cost.becameBillId],
+  );
+  const isMadeBill = cost.becameBillId !== null;
+  const isBill = isMadeBill && !billStop;
   const itemPaid = useAppSelector(selectCostPaid)[itemId];
   const makeBillBlock = getMakeBillBlock(costPayments, today);
   const canMakeBill =
@@ -343,7 +351,7 @@ function CostSheet({
     isRepeat &&
     isLive &&
     !cost.isOutside &&
-    !isBill &&
+    !isMadeBill &&
     next !== null;
   const hasOtherOpen = hasOtherOpenCost(
     horizon,
@@ -359,7 +367,8 @@ function CostSheet({
     !isPaidOnce &&
     !isBill &&
     getLiveCosts(horizon).length > 1;
-  const isLast = !isDone && isLive && !isPaidOnce && !isRemovable && !isBill;
+  const isLast =
+    !isDone && isLive && !isPaidOnce && !isRemovable && !isMadeBill;
   const parts = paidEntries.filter(({ isPart }) => isPart);
   const partsCents = parts.reduce((sum, part) => sum + part.amountCents, 0);
   const settled =
@@ -384,8 +393,8 @@ function CostSheet({
     : cost.hasNoDate
       ? HORIZON_WORDS.costNoDate
       : HORIZON_WORDS.costDue(
-        formatDateOrdinalUTC(cost.schedule.anchor ?? today),
-      );
+          formatDateOrdinalUTC(cost.schedule.anchor ?? today),
+        );
 
   if (view === 'price') {
     return (
@@ -713,41 +722,43 @@ function CostSheet({
         suffix={describeCost(cost).per || undefined}
         isFigureMuted={isStopped}
         fact={
-          isBill && !settled
-            ? cost.becameBillOn === null
-              ? MAKE_BILL_WORDS.nowABill
-              : MAKE_BILL_WORDS.nowABillFact(
-                  formatDateOrdinalUTC(cost.becameBillOn),
-                )
-            : settled
-              ? COST_PAID_WORDS.paidHead(
-                  formatDateOrdinalUTC(settled.paidOn),
-                  settled.mark === 'outside',
-                )
-              : parts.length > 0 && !isDone
-                ? mask(
-                    COST_PAID_WORDS.partsHead(
-                      formatCents(partsCents),
-                      parts.length,
-                    ),
+          billStop
+            ? describeStoppedBill(billStop)
+            : isBill && !settled
+              ? cost.becameBillOn === null
+                ? MAKE_BILL_WORDS.nowABill
+                : MAKE_BILL_WORDS.nowABillFact(
+                    formatDateOrdinalUTC(cost.becameBillOn),
                   )
-                : isDone
-                  ? HORIZON_END_WORDS.stopped
-                  : HORIZON_WORDS.costFact(
-                      when,
-                      cost.pricedOn === null
-                        ? null
-                        : formatDateOrdinalUTC(cost.pricedOn),
-                      cost.isOutside,
-                      cost.priority !== null &&
-                        cost.priority !== horizon.priority
-                        ? PRIORITY_LABELS[cost.priority]
-                        : null,
-                      !isCountedAt(
-                        getCostPriority(cost, horizon.priority),
-                        dial,
+              : settled
+                ? COST_PAID_WORDS.paidHead(
+                    formatDateOrdinalUTC(settled.paidOn),
+                    settled.mark === 'outside',
+                  )
+                : parts.length > 0 && !isDone
+                  ? mask(
+                      COST_PAID_WORDS.partsHead(
+                        formatCents(partsCents),
+                        parts.length,
                       ),
                     )
+                  : isDone
+                    ? HORIZON_END_WORDS.stopped
+                    : HORIZON_WORDS.costFact(
+                        when,
+                        cost.pricedOn === null
+                          ? null
+                          : formatDateOrdinalUTC(cost.pricedOn),
+                        cost.isOutside,
+                        cost.priority !== null &&
+                          cost.priority !== horizon.priority
+                          ? PRIORITY_LABELS[cost.priority]
+                          : null,
+                        !isCountedAt(
+                          getCostPriority(cost, horizon.priority),
+                          dial,
+                        ),
+                      )
         }
       />
       {!settled && !isDone && (
@@ -844,7 +855,7 @@ function CostSheet({
             onClick={() => setIsLockOpen(true)}
           />
         )}
-        {cost.becameBillId !== null && (
+        {isBill && (
           <ActionRow
             isGrouped
             isRoomy

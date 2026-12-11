@@ -111,6 +111,7 @@ import { readHomePins } from '@apps/runway/utils/homePins';
 import type {
   BillFundedBy,
   BillVersion,
+  DateOnly,
   DayOverrideSealed,
   OpenDay,
   OpenRecord,
@@ -177,6 +178,19 @@ const isPayLine = (version: OpenVersion): version is PayLineVersion =>
   version.kind === 'payLine';
 const isSource = (version: OpenVersion): version is SourceVersion =>
   version.kind === 'source';
+
+/** Each bill no longer on the lists on `on` (archived, or past its last day), by id, with when it stopped. */
+export const selectStoppedBills = createSelector(
+  [selectItems, selectOn],
+  (items, on) =>
+    Object.fromEntries(
+      items
+        .filter((item) => item.kind === 'bill' && !isListed(item, on))
+        .map(({ id, archivedAt, endedAt }) => [id, { archivedAt, endedAt }]),
+    ) as Readonly<
+      Record<string, { archivedAt: number | null; endedAt: DateOnly | null }>
+    >,
+);
 
 /** The income in the plan on a date, each source with its pay lines: what is in force then, or the first version that starts later. */
 export const selectResolvedPlan = createSelector(
