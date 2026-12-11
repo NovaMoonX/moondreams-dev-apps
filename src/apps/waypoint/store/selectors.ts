@@ -7,7 +7,9 @@ import {
   getPerPersonMultiplier,
   getSplitMemberIds,
   scaleAmount,
+  type MoneyRange,
 } from '@apps/waypoint/utils/splitCalculators';
+import { readPersonalAmount } from '@apps/waypoint/utils/personalAmount';
 import { isEventForMember } from '@apps/waypoint/utils/attendeeCalculators';
 import { getExpenseCloseDay, getLinkedDayIndex } from '@apps/waypoint/utils/expenseCloseOut';
 import { getExpenseLinkKey } from '@apps/waypoint/utils/relatedSubjects';
@@ -206,8 +208,15 @@ export function computeExpenseTotals(
 const roundCents = (value: number) => Math.round(value * 100) / 100;
 
 /** The viewer's own private expenses, summed by status. */
-export function computePersonalTotals(expenses: PersonalExpense[]) {
-  const sum = (items: PersonalExpense[]) => roundCents(items.reduce((total, item) => total + item.amount, 0));
+export function computePersonalTotals(expenses: PersonalExpense[]): Record<'paid' | 'expected' | 'total', MoneyRange> {
+  const sum = (items: PersonalExpense[]): MoneyRange =>
+    items.reduce<MoneyRange>(
+      (total, item) => {
+        const { min, max } = readPersonalAmount(item);
+        return { min: roundCents(total.min + min), max: roundCents(total.max + max) };
+      },
+      { min: 0, max: 0 },
+    );
   return {
     paid: sum(expenses.filter((expense) => expense.status === 'PAID')),
     expected: sum(expenses.filter((expense) => expense.status !== 'PAID')),

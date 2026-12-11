@@ -1947,17 +1947,19 @@ export async function seedWaypoint(context: SeedContext): Promise<SeedResult> {
     ),
   );
 
+  // Estimates are ranges; the one on the active trip sits on its closed day 0, so a personal expense closing out shows.
   const personalExpenses = [
-    { id: 'seed-personal-souvenirs', title: 'Souvenirs for the kids', amount: 64.5, status: 'EXPECTED', category: 'SHOPPING', dayIndex: 2 },
-    { id: 'seed-personal-coffee', title: 'Airport coffee', amount: 12, status: 'PAID', category: 'FOOD', dayIndex: 0 },
-    { id: 'seed-personal-spa', title: 'Spa treatment', amount: 140, status: 'EXPECTED', category: 'ACTIVITIES', dayIndex: null },
+    { id: 'seed-personal-souvenirs', title: 'Souvenirs for the kids', amount: 64.5 as number | null, amountMin: null as number | null, amountMax: null as number | null, status: 'EXPECTED', category: 'SHOPPING', dayIndex: 2 as number | null, tripId: TRIP_ID },
+    { id: 'seed-personal-coffee', title: 'Airport coffee', amount: 12, amountMin: null, amountMax: null, status: 'PAID', category: 'FOOD', dayIndex: 0, tripId: TRIP_ID },
+    { id: 'seed-personal-spa', title: 'Spa treatment', amount: 140, amountMin: null, amountMax: null, status: 'EXPECTED', category: 'ACTIVITIES', dayIndex: null, tripId: TRIP_ID },
+    { id: 'seed-personal-concert', title: 'Concert tickets', amount: null, amountMin: 40, amountMax: 60, status: 'EXPECTED', category: 'ACTIVITIES', dayIndex: 1, tripId: TRIP_ID },
+    { id: 'seed-personal-active-gifts', title: 'Gifts from the harbor shop', amount: null, amountMin: 40, amountMax: 60, status: 'EXPECTED', category: 'SHOPPING', dayIndex: 0, tripId: ACTIVE_TRIP_ID },
   ];
   for (const personalExpense of personalExpenses) {
     await context.firestore
       .doc(`apps/waypoint/personalExpenses/${alex.uid}/items/${personalExpense.id}`)
       .set({
         ...personalExpense,
-        tripId: TRIP_ID,
         currency: 'USD',
         reopenedAt: null,
         customCategoryLabel: null,
