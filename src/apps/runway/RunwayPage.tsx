@@ -426,8 +426,8 @@ function RunwayContent() {
     if (
       keyStatus === 'ready' &&
       isPlanLoaded &&
-      !isHistoryShown &&
-      (historyStatus === 'building' || historyStatus === 'failed')
+      ((historyStatus === 'building' && !isHistoryShown) ||
+        historyStatus === 'failed')
     ) {
       return (
         <div className='page'>

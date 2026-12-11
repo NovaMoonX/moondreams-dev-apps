@@ -2,7 +2,9 @@ import assert from 'node:assert/strict';
 
 import type { RootState } from '../../src/store/index.ts';
 import type { ClosingState } from '../../src/apps/runway/engine/closings.ts';
+import { toHeldWrite } from '../../src/utils/heldWrites.ts';
 import {
+  holdWrites,
   runwayReducer,
   runwaySlice,
   type RunwayState,
@@ -28,6 +30,8 @@ const {
   setMoves,
   setPurchases,
   setRecords,
+  setFailedRebuild,
+  clearRunway,
 } = runwaySlice.actions;
 
 const utc = (year: number, month: number, day: number) =>
@@ -229,5 +233,120 @@ assert.deepEqual(
   ['dec-1', 'nov-15'],
   'with no window shown the lists pass as read',
 );
+
+const heldNov = purchase('held-nov', utc(2026, 11, 25));
+const heldDec = purchase('held-dec', utc(2026, 12, 5));
+const holding = run(older, [
+  [
+    'a purchase saved while the window widens',
+    holdWrites({
+      token: 'tap',
+      purchases: [
+        toHeldWrite('held-nov', heldNov, ['date'], 'tap'),
+        toHeldWrite('held-dec', heldDec, ['date'], 'tap'),
+      ],
+    }),
+  ],
+]);
+assert.deepEqual(
+  ids(holding.purchases),
+  ['dec-buy', 'held-dec'],
+  'a held write before the shown window waits with it',
+);
+const heldWidened = run(holding, [
+  ['wide days', setDays({ from: nov1, days: [novDay, decDay] })],
+  [
+    'wide moves',
+    setMoves({ from: nov1, moves: [startMove, novMove, decMove] }),
+  ],
+  [
+    'wide purchases with the local copy of the saved one',
+    setPurchases({
+      from: nov1,
+      purchases: [novPurchase, decPurchase, heldNov],
+    }),
+  ],
+  [
+    'wide records',
+    setRecords({ dayIds: 'dec-1,nov-15', records: [novRecord, decRecord] }),
+  ],
+]);
+assert.equal(heldWidened.shown?.from, nov1);
+assert.deepEqual(
+  ids(heldWidened.purchases),
+  ['dec-buy', 'held-dec', 'held-nov', 'nov-buy'],
+  'a held write shows once its window does',
+);
+
+const heldDay = run(older, [
+  [
+    'a day confirmed while the window widens',
+    holdWrites({
+      token: 'confirm',
+      days: [
+        toHeldWrite(
+          'nov-28',
+          day('nov-28', utc(2026, 11, 28)),
+          ['status'],
+          'confirm',
+        ),
+      ],
+    }),
+  ],
+  ['wide days', setDays({ from: nov1, days: [novDay, decDay] })],
+  [
+    'wide moves',
+    setMoves({ from: nov1, moves: [startMove, novMove, decMove] }),
+  ],
+  [
+    'wide purchases',
+    setPurchases({ from: nov1, purchases: [novPurchase, decPurchase] }),
+  ],
+  [
+    'records without the held day',
+    setRecords({ dayIds: 'dec-1,nov-15', records: [novRecord, decRecord] }),
+  ],
+]);
+assert.equal(
+  heldDay.shown?.from,
+  dec1,
+  'the wider window waits for the records of a day confirmed meanwhile',
+);
+const heldDayShown = run(heldDay, [
+  [
+    'records with the held day',
+    setRecords({
+      dayIds: 'dec-1,nov-15,nov-28',
+      records: [novRecord, decRecord],
+    }),
+  ],
+]);
+assert.equal(heldDayShown.shown?.from, nov1);
+
+const failed = run(noFallback, [
+  [
+    'the rebuild fails',
+    setFailedRebuild(
+      JSON.stringify(
+        (
+          selectHistory(asRoot(noFallback)) as {
+            need: unknown;
+          }
+        ).need,
+      ),
+    ),
+  ],
+]);
+assert.equal(
+  selectHistory(asRoot(failed)).status,
+  'failed',
+  'a failed rebuild with no closing to fall back on says so',
+);
+assert.equal(failed.shown?.from, nov1, 'a failure never redraws a window');
+
+const signedOut = run(widened, [['plan gone', setPlan(null)]]);
+assert.equal(signedOut.shown, null, 'a plan that is gone drops the window');
+const cleared = run(widened, [['cleared', clearRunway()]]);
+assert.equal(cleared.shown, null, 'clearing Runway drops the window');
 
 console.log('runway shown window: ok');
