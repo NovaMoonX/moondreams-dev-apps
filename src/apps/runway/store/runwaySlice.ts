@@ -158,7 +158,7 @@ export interface RunwayState {
   closingFor: string | null;
   /** The day this visit began, which decides how far back the history reads. */
   loadDay: DateOnly | null;
-  /** Where the reads start while the history is still unknown (`guessListenFrom`), so they need not wait for it. */
+  /** Where the reads start while the history is still unknown, so they need not wait for it. */
   guessFrom: DateOnly | null;
   /** The `need` key of a rebuild that did not finish, so the plan opens on what it has instead of waiting for it. */
   failedRebuild: string | null;

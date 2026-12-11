@@ -52,7 +52,7 @@ export const selectClosingBase = (state: RootState): ClosingState | null =>
 export const selectIsWindowLoaded = (state: RootState) =>
   state.runway.shown !== null;
 
-/** Where the listeners read from (`pickListenFrom`), so neither the plan nor a closing read holds them up. */
+/** Where the listeners read from, so neither the plan nor a closing read holds them up. */
 export const selectListenFrom = (state: RootState): DateOnly | null =>
   pickListenFrom(
     selectHistory(state),
