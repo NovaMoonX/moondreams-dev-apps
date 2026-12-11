@@ -290,6 +290,7 @@ export async function matchChargeToBill(
         bill.name,
         payment.dueOn,
         formatCents(purchase.amountCents),
+        purchase.merchant,
       ),
     );
     const now = Math.max(Date.now(), purchase.updatedAt + 1);

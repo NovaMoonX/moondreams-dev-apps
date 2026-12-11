@@ -360,6 +360,7 @@ async function matchOne(
           billName,
           dueOn,
           formatSentenceMoney(purchase.amountCents),
+          purchase.merchant,
         ),
       ),
       billId,

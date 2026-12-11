@@ -988,7 +988,7 @@ function PurchaseScreen({
             />
           )}
           {isPlaceable && billChoices.length > 0 && (
-            <ActionGroup isRoomy>
+            <ActionGroup isRoomy caption={AUTO_PAY_WORDS.itsABillCaption}>
               <ActionRow
                 isGrouped
                 isRoomy

@@ -4,8 +4,10 @@ import BackLink from '@/components/BackLink';
 import SearchInput from '@/components/SearchInput';
 import { useAppSelector } from '@/store';
 import { formatDateOrdinalUTC } from '@/utils/formatUtils';
+import { formatCents } from '@/utils/moneyUtils';
 import { ActionTitle } from '@apps/runway/components/ActionSection';
 import ItemRow from '@apps/runway/components/ItemRow';
+import { MaskedText } from '@apps/runway/components/MaskedText';
 import {
   AUTO_PAY_WORDS,
   RUNWAY_SEARCH_THRESHOLD,
@@ -58,6 +60,15 @@ function BillPickView({ purchase, onBack, onDone }: BillPickViewProps) {
       <BackLink onBack={onBack} />
       <div className='space-y-1'>
         <ActionTitle>{AUTO_PAY_WORDS.billPickTitle}</ActionTitle>
+        <p className='text-foreground text-sm'>
+          <MaskedText>
+            {AUTO_PAY_WORDS.billPickCharge(
+              purchase.merchant ?? AUTO_PAY_WORDS.noMerchant,
+              formatCents(purchase.amountCents),
+              formatDateOrdinalUTC(purchase.date),
+            )}
+          </MaskedText>
+        </p>
         {isLink && (
           <p className='text-muted-foreground text-sm'>
             {AUTO_PAY_WORDS.billPickSub}

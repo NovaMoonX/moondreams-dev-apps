@@ -21,6 +21,7 @@ import {
 } from '@apps/runway/engine/autoPayWrite';
 import { todayAsUtcDate } from '@apps/runway/engine/dates';
 import { isTrackingLevel } from '@apps/runway/engine/level';
+import { isOwnMoveKind } from '@apps/runway/engine/matching';
 import { countMarks } from '@apps/runway/engine/progress';
 import { inTurn } from '@apps/runway/hooks/paidQueue';
 import { getRunwayEncryption } from '@apps/runway/queries/runwayKeyQueries';
@@ -136,10 +137,11 @@ function useMatchedToast() {
     uid: string,
     results: readonly ChargeMatchResult[],
     title: string,
+    description: string = AUTO_PAY_WORDS.matchedSub,
   ) => {
     addToast({
       title,
-      description: AUTO_PAY_WORDS.matchedSub,
+      description,
       type: 'success',
       duration: UNDO_WINDOW_MS,
       action: {
@@ -201,7 +203,7 @@ export function useChargeCandidates(billId: string, dueOn: DateOnly) {
   }, [bills, billId, dueOn, purchases, needsHome, accounts, isLinkHistory]);
 }
 
-/** Whether a charge can still be said to pay a bill: a posted, unplaced-to-anything charge read from the bank or an email. */
+/** Whether a charge can still be said to pay a bill: a posted, unplaced-to-anything charge read from the bank or an email, never one the bank calls a move between accounts. */
 export const canTakeBill = (purchase: OpenPurchase, level: Level) =>
   purchase.amountCents > 0 &&
   purchase.status !== 'pending' &&
@@ -210,6 +212,8 @@ export const canTakeBill = (purchase: OpenPurchase, level: Level) =>
   purchase.pairedWithId === null &&
   purchase.incomeDayId === null &&
   (purchase.source === 'link' || purchase.source === 'email') &&
+  // A move or card payment the bank named stays out until the person calls it spending.
+  !(isOwnMoveKind(purchase) && purchase.assignedBy !== 'person') &&
   isTrackingLevel(level);
 
 /** The bill payments a charge could have paid, best fit first; none when the charge can't take a bill. */
@@ -257,7 +261,14 @@ export function usePickCharge() {
         addToast({ title: AUTO_PAY_WORDS.alreadyMatching, type: 'info' });
         return true;
       }
-      showMatched(user.uid, [result], AUTO_PAY_WORDS.pickedOne(billName));
+      showMatched(
+        user.uid,
+        [result],
+        AUTO_PAY_WORDS.pickedOne(purchase.merchant, billName),
+        selectLevel(store.getState()) === 'link'
+          ? AUTO_PAY_WORDS.pickedRemembers(purchase.merchant, billName)
+          : undefined,
+      );
       return true;
     } catch (error) {
       addToast({
