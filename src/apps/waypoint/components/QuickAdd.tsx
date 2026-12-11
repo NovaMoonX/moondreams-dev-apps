@@ -1,0 +1,821 @@
+import {
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type KeyboardEvent,
+  type ReactNode,
+} from 'react';
+
+import {
+  Button,
+  DropdownMenu,
+  DropdownMenuFactories,
+  Textarea,
+} from '@moondreamsdev/dreamer-ui/components';
+import { useToast } from '@moondreamsdev/dreamer-ui/hooks';
+import { join } from '@moondreamsdev/dreamer-ui/utils';
+import { useQueries, useQueryClient } from '@tanstack/react-query';
+import {
+  ArrowUp,
+  ChevronDown,
+  Lightbulb,
+  MapPin,
+  Plane,
+  Users,
+} from 'lucide-react';
+
+import AppCheckbox from '@/components/AppCheckbox';
+import { useGrowingTextarea } from '@/hooks/useGrowingTextarea';
+import { reportFallback } from '@/lib/fallbacks/fallbacks';
+import { findTopPlace } from '@/lib/places/placesLookup';
+import { isPlacesSearchAvailable } from '@/lib/places/placesApi';
+import type {
+  PlaceSelectionBias,
+  PlaceSelectionResult,
+} from '@/lib/places/types';
+import { UNDO_WINDOW_MS } from '@/lib/undo';
+import { useAppDispatch } from '@/store';
+import { getDayCount, getDayDateLabel } from '@/utils/dateRangeUtils';
+import { getErrorMessage } from '@/utils/errorUtils';
+import { formatClockTime } from '@/utils/formatUtils';
+import {
+  DEFAULT_REMINDER_MINUTES_BEFORE,
+  EVENT_LINK_KINDS_BY_TYPE,
+  EVENT_TYPE_BADGE_CLASSES,
+  EVENT_TYPE_LABELS,
+  TIME_BLOCK_LABELS,
+  TIME_BLOCKS,
+} from '@apps/waypoint/constants';
+import { useTravelAsk } from '@apps/waypoint/hooks/useTravelAsk';
+import { EVENT_TYPE_ICONS } from '@apps/waypoint/marks';
+import {
+  createEvent,
+  deleteEvent,
+  type EventFields,
+} from '@apps/waypoint/store/actions/eventActions';
+import {
+  createIdea,
+  deleteIdea,
+} from '@apps/waypoint/store/actions/ideaActions';
+import type {
+  EventDetails,
+  EventType,
+  MealType,
+  TimeBlock,
+  TimelineEvent,
+  TripIdea,
+  TripSpace,
+} from '@apps/waypoint/types';
+import {
+  readQuickAdd,
+  type QuickAddLine,
+} from '@apps/waypoint/utils/quickAddReader';
+
+const { option } = DropdownMenuFactories;
+
+const KIND_CHOICES: EventType[] = ['ACTIVITY', 'DINING', 'ERRAND', 'FREE_TIME'];
+const NO_LINK_TYPES: EventType[] = ['FREE_TIME'];
+const SETTLE_MS = 600;
+const NOT_TIMED = 'NOT_TIMED';
+
+interface LineOverride {
+  eventType?: EventType;
+  dayIndex?: number;
+  time?: {
+    startTime: string | null;
+    endTime: string | null;
+    partOfDay: TimeBlock | null;
+  };
+  people?: QuickAddLine['people'];
+  isPlaceDropped?: boolean;
+  isIdea?: boolean;
+  isChecked?: boolean;
+}
+
+interface LineView {
+  key: string;
+  isDayCarried: boolean;
+  raw: QuickAddLine;
+  line: QuickAddLine;
+  place: PlaceSelectionResult | null;
+  title: string;
+  isIdea: boolean;
+  isChecked: boolean;
+  note: string | null;
+  isLocked: boolean;
+}
+
+interface QuickAddProps {
+  trip: TripSpace;
+  events: TimelineEvent[];
+  currentUserId: string;
+  defaultDayIndex: number;
+  todayIndex: number | null;
+  canAddForEveryone: boolean;
+}
+
+const normalizeTitle = (title: string) =>
+  title.trim().toLowerCase().replace(/\s+/g, ' ');
+
+const MEAL_FOR_PART: Record<TimeBlock, MealType> = {
+  MORNING: 'BREAKFAST',
+  AFTERNOON: 'LUNCH',
+  EVENING: 'DINNER',
+};
+
+const getMealForTime = (
+  time: string | null,
+  partOfDay: TimeBlock | null,
+): MealType => {
+  if (time === null) {
+    return partOfDay === null ? 'SNACK' : MEAL_FOR_PART[partOfDay];
+  }
+  const hour = Number(time.split(':')[0]);
+  if (hour >= 5 && hour < 11) return 'BREAKFAST';
+  if (hour >= 11 && hour < 15) return 'LUNCH';
+  if (hour >= 15 && hour < 17) return 'SNACK';
+  return 'DINNER';
+};
+
+const getEventDetails = (line: QuickAddLine): EventDetails => {
+  if (line.eventType === 'DINING') {
+    return {
+      mealType: line.mealType ?? getMealForTime(line.startTime, line.partOfDay),
+      cuisines: [],
+    };
+  }
+  if (line.eventType === 'ACTIVITY') {
+    return { settings: [] };
+  }
+  return {};
+};
+
+const formatWhen = (line: QuickAddLine) => {
+  if (line.startTime === null) {
+    return line.partOfDay === null
+      ? 'Not timed yet'
+      : TIME_BLOCK_LABELS[line.partOfDay];
+  }
+  return line.endTime === null
+    ? formatClockTime(line.startTime)
+    : `${formatClockTime(line.startTime)} to ${formatClockTime(line.endTime)}`;
+};
+
+const getWeekday = (trip: TripSpace, dayIndex: number) =>
+  new Intl.DateTimeFormat(undefined, {
+    weekday: 'short',
+    timeZone: 'UTC',
+  }).format(new Date(trip.startDate + dayIndex * 86_400_000));
+
+const getPlaceBias = (
+  trip: TripSpace,
+  events: TimelineEvent[],
+): PlaceSelectionBias | undefined => {
+  const located = events.find(
+    (event) => event.latitude !== null && event.longitude !== null,
+  );
+  if (located)
+    return {
+      latitude: located.latitude as number,
+      longitude: located.longitude as number,
+    };
+  return trip.city
+    ? { latitude: trip.city.latitude, longitude: trip.city.longitude }
+    : undefined;
+};
+
+const applyOverride = (
+  line: QuickAddLine,
+  override: LineOverride | undefined,
+  canAddForEveryone: boolean,
+): QuickAddLine => ({
+  ...line,
+  ...(override?.eventType
+    ? {
+        eventType: override.eventType,
+        mealType: override.eventType === 'DINING' ? line.mealType : null,
+      }
+    : {}),
+  ...(override?.dayIndex === undefined
+    ? {}
+    : { dayIndex: override.dayIndex, isDaySaid: true }),
+  ...(override?.time ?? {}),
+  people: canAddForEveryone ? (override?.people ?? line.people) : 'JUST_ME',
+});
+
+const buildEvent = (
+  view: LineView,
+  uid: string,
+): EventFields & { eventDetails: EventDetails; eventType: EventType } => {
+  const { line, place } = view;
+  const linkUrl = NO_LINK_TYPES.includes(line.eventType) ? null : line.linkUrl;
+  const isJustMe = line.people === 'JUST_ME';
+  return {
+    eventType: line.eventType,
+    customTypeLabel: null,
+    dayIndex: line.dayIndex,
+    endDayIndex: line.dayIndex,
+    title: view.title,
+    startAt: null,
+    endAt: null,
+    startTime: line.startTime,
+    endTime: line.endTime,
+    partOfDay: line.startTime === null ? line.partOfDay : null,
+    timezone: null,
+    endTimezone: null,
+    locationName: place?.name ?? null,
+    address: place?.address ?? null,
+    latitude: place?.latitude ?? null,
+    longitude: place?.longitude ?? null,
+    eventDetails: getEventDetails(line),
+    notes: null,
+    attendeeTargetType: isJustMe
+      ? 'SPECIFIC_MEMBERS'
+      : 'EVERYONE_INCLUDING_FUTURE',
+    assignedMemberIds: isJustMe ? [uid] : [],
+    venueOpenTime: null,
+    venueCloseTime: null,
+    arriveByTime: null,
+    arriveByNote: null,
+    changeHistory: [],
+    place: place?.place ?? null,
+    linkUrl,
+    linkPreview: null,
+    linkKind: linkUrl
+      ? (EVENT_LINK_KINDS_BY_TYPE[line.eventType][0] ?? null)
+      : null,
+    groupLabel: null,
+    stackLabel: null,
+    reminderMinutesBefore: DEFAULT_REMINDER_MINUTES_BEFORE,
+    reminderEnabled: true,
+    reminderId: null,
+    isArchived: false,
+    archivedBy: null,
+    archivedAt: null,
+    seenBy: {},
+  };
+};
+
+function Chip({
+  label,
+  icon,
+  className,
+  items,
+}: {
+  label: string;
+  icon?: ReactNode;
+  className?: string;
+  items: ReturnType<typeof option>[];
+}) {
+  return (
+    <DropdownMenu
+      items={items}
+      placement='bottom'
+      alignment='start'
+      trigger={
+        <Button
+          type='button'
+          variant='outline'
+          size='sm'
+          className={join(CHIP_CLASS, className)}
+        >
+          {icon}
+          <span className='max-w-[12rem] truncate'>{label}</span>
+          <ChevronDown className='h-3 w-3 opacity-60' aria-hidden='true' />
+        </Button>
+      }
+    />
+  );
+}
+
+/** Typed lines read into events on the device ("dinner Fri 7 Pizzeria Bianco"), previewed before anything is saved. */
+const HOME_WORDS_RE = /\b(home|back|return|returning|leaving|leave)\b/i;
+
+function FlightDoor({
+  trip,
+  currentUserId,
+  isHome,
+}: {
+  trip: TripSpace;
+  currentUserId: string;
+  isHome: boolean;
+}) {
+  const { openLeg, modals } = useTravelAsk(trip, currentUserId);
+  return (
+    <>
+      <Button
+        type='button'
+        variant='outline'
+        size='sm'
+        className={CHIP_CLASS}
+        onClick={() => openLeg(isHome ? 'departure' : 'arrival')}
+      >
+        <Plane className='h-3 w-3' aria-hidden='true' />
+        {isHome ? 'Add my trip home' : 'Add my arrival'}
+      </Button>
+      {modals}
+    </>
+  );
+}
+
+const FIELD_MAX_LINES = 6;
+const CHIP_HIT =
+  "relative before:absolute before:-inset-y-1.5 before:inset-x-0 before:content-['']";
+const CHIP_CLASS = `${CHIP_HIT} h-7 gap-1 rounded-full px-2.5 text-xs font-medium`;
+
+export default function QuickAdd({
+  trip,
+  events,
+  currentUserId,
+  defaultDayIndex,
+  todayIndex,
+  canAddForEveryone,
+}: QuickAddProps) {
+  const dispatch = useAppDispatch();
+  const queryClient = useQueryClient();
+  const { addToast } = useToast();
+  const fieldRef = useRef<HTMLTextAreaElement>(null);
+  const [text, setText] = useState('');
+  useGrowingTextarea(fieldRef, text, FIELD_MAX_LINES);
+  const [settledText, setSettledText] = useState('');
+  const [overrides, setOverrides] = useState<Record<string, LineOverride>>({});
+  const [isSaving, setIsSaving] = useState(false);
+  const dayCount = getDayCount(trip.startDate, trip.endDate);
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => setSettledText(text), SETTLE_MS);
+    return () => window.clearTimeout(timer);
+  }, [text]);
+
+  const context = useMemo(
+    () => ({
+      startDate: trip.startDate,
+      dayCount,
+      todayIndex,
+      defaultDayIndex,
+    }),
+    [trip.startDate, dayCount, todayIndex, defaultDayIndex],
+  );
+  const lines = useMemo(() => readQuickAdd(text, context), [text, context]);
+  const settledQueries = useMemo(
+    () =>
+      Array.from(
+        new Set(
+          readQuickAdd(settledText, context).flatMap((line) =>
+            line.placeQuery ? [line.placeQuery] : [],
+          ),
+        ),
+      ),
+    [settledText, context],
+  );
+  const bias = getPlaceBias(trip, events);
+  const placeResults = useQueries({
+    queries: settledQueries.map((query) => ({
+      queryKey: [
+        'waypoint',
+        'quick-add-place',
+        query,
+        bias?.latitude ?? null,
+        bias?.longitude ?? null,
+      ],
+      queryFn: () =>
+        findTopPlace(queryClient, query, bias).catch((error: unknown) => {
+          reportFallback({
+            key: 'waypoint-quick-add-place',
+            feature: 'Quick add',
+            wanted: 'the place your words name',
+            used: 'your words as the title',
+            reason: 'the place search failed',
+            cause: {
+              stage: 'findTopPlace',
+              detail: getErrorMessage(error, 'Unknown error'),
+            },
+            facts: [`Words: ${query}`],
+          });
+          return null;
+        }),
+      enabled: isPlacesSearchAvailable(),
+      staleTime: Infinity,
+    })),
+  });
+  const placeByQuery = new Map(
+    settledQueries.map((query, index) => [
+      query,
+      placeResults[index]?.data ?? null,
+    ]),
+  );
+
+  const views: LineView[] = lines.map((raw, index) => {
+    const key = `${index}:${raw.source}`;
+    const override = overrides[key];
+    const line = applyOverride(raw, override, canAddForEveryone);
+    const place =
+      override?.isPlaceDropped || !raw.placeQuery
+        ? null
+        : (placeByQuery.get(raw.placeQuery) ?? null);
+    const title = place?.name ?? line.title;
+    const isDuplicate = events.some(
+      (event) =>
+        !event.isArchived &&
+        event.dayIndex === line.dayIndex &&
+        normalizeTitle(event.title) === normalizeTitle(title),
+    );
+    const isIdea = override?.isIdea ?? false;
+    const note = line.isFlight
+      ? 'A flight is your travel, kept apart from the plan.'
+      : isDuplicate && !isIdea
+        ? `Already on ${getWeekday(trip, line.dayIndex)}`
+        : null;
+    return {
+      key,
+      raw,
+      line,
+      place,
+      title,
+      isDayCarried: index > 0 && !line.isDaySaid,
+      isIdea,
+      isLocked: line.isFlight,
+      isChecked: !line.isFlight && (override?.isChecked ?? !isDuplicate),
+      note,
+    };
+  });
+  const picked = views.filter((view) => view.isChecked);
+
+  const setOverride = (key: string, patch: LineOverride) =>
+    setOverrides((current) => ({
+      ...current,
+      [key]: { ...current[key], ...patch },
+    }));
+
+  const saveOne = async (
+    view: LineView,
+  ): Promise<{ event?: TimelineEvent; idea?: TripIdea }> => {
+    if (view.isIdea) {
+      const isFood = view.line.eventType === 'DINING';
+      const shared = {
+        suggestedDays: view.line.isDaySaid ? [view.line.dayIndex] : [],
+        suggestedTimeBlocks: view.line.partOfDay ? [view.line.partOfDay] : [],
+      };
+      const idea = await dispatch(
+        createIdea({
+          uid: currentUserId,
+          trip,
+          ideaType: isFood ? 'RESTAURANT' : 'ACTIVITY',
+          title: view.title,
+          linkUrl: view.line.linkUrl,
+          notes: null,
+          ideaDetails: isFood
+            ? { ...shared, cuisines: [] }
+            : { ...shared, settings: [] },
+        }),
+      ).unwrap();
+      return { idea };
+    }
+    const event = await dispatch(
+      createEvent({
+        uid: currentUserId,
+        trip,
+        event: buildEvent(view, currentUserId),
+      }),
+    ).unwrap();
+    return { event };
+  };
+
+  const undo = async (saved: { event?: TimelineEvent; idea?: TripIdea }[]) => {
+    const results = await Promise.allSettled(
+      saved.map(({ event, idea }) =>
+        event
+          ? dispatch(
+              deleteEvent({ uid: currentUserId, trip, eventId: event.id }),
+            ).unwrap()
+          : idea
+            ? dispatch(deleteIdea({ uid: currentUserId, trip, idea })).unwrap()
+            : Promise.resolve(),
+      ),
+    );
+    const failed = results.filter((result) => result.status === 'rejected');
+    if (failed.length > 0) {
+      addToast({
+        title:
+          failed.length === saved.length
+            ? 'Unable to undo that'
+            : `Undid ${saved.length - failed.length} of ${saved.length}`,
+        description: getErrorMessage(
+          (failed[0] as PromiseRejectedResult).reason,
+          'Someone may have changed it already.',
+        ),
+        type: 'error',
+      });
+    }
+  };
+
+  const getAddedTitle = (
+    saved: { event?: TimelineEvent; idea?: TripIdea }[],
+  ) => {
+    if (saved.length > 1) return `Added ${saved.length} things`;
+    const [{ event, idea }] = saved;
+    if (idea) return `Added ${idea.title} to Ideas`;
+    return event
+      ? `Added ${event.title} to ${getWeekday(trip, event.dayIndex ?? 0)}`
+      : 'Added';
+  };
+
+  const handleAdd = async () => {
+    if (picked.length === 0 || isSaving) return;
+    setIsSaving(true);
+    const results = await Promise.allSettled(picked.map(saveOne));
+    setIsSaving(false);
+    const saved = results.flatMap((result) =>
+      result.status === 'fulfilled' ? [result.value] : [],
+    );
+    const failure = results.find(
+      (result): result is PromiseRejectedResult => result.status === 'rejected',
+    );
+    if (failure) {
+      addToast({
+        title:
+          saved.length === 0
+            ? 'Unable to add that'
+            : `Added ${saved.length} of ${picked.length}`,
+        description: getErrorMessage(failure.reason, 'Please try again.'),
+        type: 'error',
+      });
+    }
+    if (saved.length === 0) return;
+    setText('');
+    setSettledText('');
+    setOverrides({});
+    fieldRef.current?.focus();
+    addToast({
+      title: getAddedTitle(saved),
+      type: 'success',
+      duration: UNDO_WINDOW_MS,
+      action: { label: 'Undo', onClick: () => void undo(saved) },
+    });
+  };
+
+  const onKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
+    if (
+      event.key === 'Enter' &&
+      !event.shiftKey &&
+      !event.nativeEvent.isComposing
+    ) {
+      event.preventDefault();
+      void handleAdd();
+    }
+  };
+
+  const example = `try “dinner ${getWeekday(trip, 0)} 7” or “lunch ${getWeekday(trip, Math.min(1, dayCount - 1))}”`;
+
+  return (
+    <div className='space-y-2'>
+      <div className='flex items-start gap-2'>
+        <Textarea
+          ref={fieldRef}
+          rows={1}
+          variant='outline'
+          aria-label='Quick add'
+          placeholder='Add to the plan'
+          className='min-h-10 flex-1 resize-none'
+          value={text}
+          onChange={(event) => setText(event.target.value)}
+          onKeyDown={onKeyDown}
+        />
+        {picked.length > 0 && (
+          <Button
+            type='button'
+            variant='secondary'
+            className='h-10 shrink-0 gap-1 rounded-full px-3'
+            disabled={isSaving}
+            aria-label={
+              picked.length > 1
+                ? `Add ${picked.length} to the plan`
+                : 'Add to the plan'
+            }
+            onClick={() => void handleAdd()}
+          >
+            <ArrowUp className='h-4 w-4' aria-hidden='true' />
+            {picked.length > 1 && (
+              <span className='text-sm font-medium'>{picked.length}</span>
+            )}
+          </Button>
+        )}
+      </div>
+      <p className='text-muted-foreground text-xs'>
+        Read on your device, no AI: {example}
+      </p>
+      {!canAddForEveryone && views.length > 0 && (
+        <p className='text-muted-foreground text-xs'>
+          What you add is yours: only you are listed as going.
+        </p>
+      )}
+      {views.length > 0 && (
+        <ul className='space-y-2' aria-label='What will be added'>
+          {views.map((view) => {
+            const { line } = view;
+            const KindIcon = EVENT_TYPE_ICONS[line.eventType];
+            return (
+              <li
+                key={view.key}
+                className='bg-muted/40 flex items-start gap-3 rounded-lg px-3 py-2'
+              >
+                {view.isLocked ? (
+                  <Plane
+                    className='text-muted-foreground mt-0.5 h-5 w-5 shrink-0 p-0.5'
+                    aria-hidden='true'
+                  />
+                ) : (
+                  <AppCheckbox
+                    className="relative mt-0.5 before:absolute before:-inset-2.5 before:content-['']"
+                    checked={view.isChecked}
+                    aria-label={`Add ${view.title}`}
+                    onCheckedChange={(checked) =>
+                      setOverride(view.key, { isChecked: checked })
+                    }
+                  />
+                )}
+                <div className='min-w-0 flex-1 space-y-1.5'>
+                  <p className='text-sm font-medium break-words'>
+                    {view.title}
+                    {view.isIdea && (
+                      <span className='text-muted-foreground font-normal'>
+                        {' '}
+                        · as an idea
+                      </span>
+                    )}
+                  </p>
+                  {!line.isFlight && (
+                    <div className='flex flex-wrap gap-x-1.5 gap-y-3'>
+                      <Chip
+                        label={EVENT_TYPE_LABELS[line.eventType]}
+                        icon={
+                          <KindIcon className='h-3 w-3' aria-hidden='true' />
+                        }
+                        className={join(
+                          'border-transparent',
+                          EVENT_TYPE_BADGE_CLASSES[line.eventType],
+                        )}
+                        items={KIND_CHOICES.map((kind) =>
+                          option({
+                            label: EVENT_TYPE_LABELS[kind],
+                            value: kind,
+                            onClick: () =>
+                              setOverride(view.key, { eventType: kind }),
+                          }),
+                        )}
+                      />
+                      <Chip
+                        label={
+                          view.isDayCarried
+                            ? `${getDayDateLabel(trip.startDate, line.dayIndex)}, as above`
+                            : getDayDateLabel(trip.startDate, line.dayIndex)
+                        }
+                        items={Array.from({ length: dayCount }, (_, day) =>
+                          option({
+                            label: getDayDateLabel(trip.startDate, day),
+                            value: String(day),
+                            onClick: () =>
+                              setOverride(view.key, { dayIndex: day }),
+                          }),
+                        )}
+                      />
+                      {!view.isIdea && (
+                        <Chip
+                          label={formatWhen(line)}
+                          items={[
+                            ...(view.raw.startTime === null
+                              ? []
+                              : [
+                                  option({
+                                    label: formatWhen(view.raw),
+                                    value: 'read',
+                                    onClick: () =>
+                                      setOverride(view.key, {
+                                        time: {
+                                          startTime: view.raw.startTime,
+                                          endTime: view.raw.endTime,
+                                          partOfDay: null,
+                                        },
+                                      }),
+                                  }),
+                                ]),
+                            ...TIME_BLOCKS.map((block) =>
+                              option({
+                                label: TIME_BLOCK_LABELS[block],
+                                value: block,
+                                onClick: () =>
+                                  setOverride(view.key, {
+                                    time: {
+                                      startTime: null,
+                                      endTime: null,
+                                      partOfDay: block,
+                                    },
+                                  }),
+                              }),
+                            ),
+                            option({
+                              label: 'Not timed yet',
+                              value: NOT_TIMED,
+                              onClick: () =>
+                                setOverride(view.key, {
+                                  time: {
+                                    startTime: null,
+                                    endTime: null,
+                                    partOfDay: null,
+                                  },
+                                }),
+                            }),
+                          ]}
+                        />
+                      )}
+                      {view.place && (
+                        <Chip
+                          label={view.place.name}
+                          icon={
+                            <MapPin className='h-3 w-3' aria-hidden='true' />
+                          }
+                          items={[
+                            option({
+                              label: 'Not this place: keep my words',
+                              value: 'drop',
+                              onClick: () =>
+                                setOverride(view.key, { isPlaceDropped: true }),
+                            }),
+                          ]}
+                        />
+                      )}
+                      {!view.isIdea && canAddForEveryone && (
+                        <Button
+                          type='button'
+                          variant='outline'
+                          size='sm'
+                          aria-pressed={line.people === 'JUST_ME'}
+                          className={CHIP_CLASS}
+                          onClick={() =>
+                            setOverride(view.key, {
+                              people:
+                                line.people === 'JUST_ME'
+                                  ? 'EVERYONE'
+                                  : 'JUST_ME',
+                            })
+                          }
+                        >
+                          <Users
+                            className={join(
+                              'h-3 w-3',
+                              line.people === 'JUST_ME' && 'fill-current',
+                            )}
+                            aria-hidden='true'
+                          />
+                          {line.people === 'JUST_ME' ? 'Just me' : 'Everyone'}
+                        </Button>
+                      )}
+                      <Button
+                        type='button'
+                        variant='tertiary'
+                        size='sm'
+                        aria-pressed={view.isIdea}
+                        className={join(
+                          CHIP_HIT,
+                          'h-7 gap-1 rounded-full px-2.5 text-xs',
+                        )}
+                        onClick={() =>
+                          setOverride(view.key, {
+                            isIdea: !view.isIdea,
+                            isChecked: true,
+                          })
+                        }
+                      >
+                        <Lightbulb
+                          className={join(
+                            'h-3 w-3',
+                            view.isIdea && 'text-primary fill-current',
+                          )}
+                          aria-hidden='true'
+                        />
+                        {view.isIdea
+                          ? 'Saving as an idea'
+                          : 'Save as an idea instead'}
+                      </Button>
+                    </div>
+                  )}
+                  {view.note && (
+                    <p className='text-muted-foreground text-xs'>{view.note}</p>
+                  )}
+                  {line.isFlight && (
+                    <FlightDoor
+                      trip={trip}
+                      currentUserId={currentUserId}
+                      isHome={HOME_WORDS_RE.test(line.source)}
+                    />
+                  )}
+                </div>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </div>
+  );
+}

@@ -457,6 +457,8 @@ export interface TimelineEvent {
   endAt: number | null;
   /** "HH:mm" wall-clock time on `dayIndex`, floating — shown the same to every viewer. `RELATIVE` trips only. */
   startTime: string | null;
+  /** A part of day kept as a word, never a clock time. Set only while `startTime` is `null`; absent on events saved before it existed. */
+  partOfDay: TimeBlock | null;
   endTime: string | null;
   /** Zone override for this event's start (and its end, unless `endTimezone` says otherwise); `null` uses the trip's `timezone`. */
   timezone: string | null;

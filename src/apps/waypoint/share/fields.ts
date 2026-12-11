@@ -365,6 +365,7 @@ const TIMELINE_EVENT_FIELDS = {
   startAt: 'shared',
   endAt: 'shared',
   startTime: 'shared',
+  partOfDay: 'shared',
   endTime: 'shared',
   timezone: 'shared',
   endTimezone: 'shared',
