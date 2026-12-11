@@ -124,6 +124,25 @@ async function fillPlan(
   };
 }
 
+/** The daily fill for one plan, now. Never throws. */
+export async function fillEmailPurchasesFor(
+  firestore: Firestore,
+  planKey: PlanKey,
+  uid: string,
+) {
+  try {
+    const open = (
+      (await firestore.doc(`apps/runway/plans/${uid}`).get()).get(
+        'trackingPeriods',
+      ) as { from: number; to: number | null }[] | undefined
+    )?.at(-1);
+    if (open === undefined || open.to !== null) return;
+    await fillPlan(firestore, planKey, uid, open.from, Date.now());
+  } catch {
+    logger.warn('runway.emailFill.afterSyncFailed');
+  }
+}
+
 /** Brings emailed purchases made before the shared merchant list or the Needs a home rule into line, newest first in a capped read per plan, retrying a miss only weekly. A closed month whose purchase moves into Needs a home is marked for a fresh closing. */
 export const fillRunwayEmailPurchases = onSchedule(
   {
