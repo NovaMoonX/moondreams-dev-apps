@@ -8,6 +8,7 @@ import {
   openGrant,
   type ProviderGrantDoc,
 } from './grant.js';
+import { deleteLinkDebugDocs } from './bankDebug.js';
 import { planDocPath, provider, type LinkSealed } from './linkShared.js';
 
 /** A link is unfinished while none of the bank's accounts has been bound to one of the person's or left out. */
@@ -52,6 +53,7 @@ export async function discardLink(
     return grant;
   });
   if (grantDoc === null) return false;
+  await deleteLinkDebugDocs(firestore, uid, linkId);
   if (!('isMissing' in grantDoc)) {
     await provider.revoke(openGrant(keyring, uid, grantDoc)).catch(() => {
       logger.warn('runway.link.revokeFailed');
