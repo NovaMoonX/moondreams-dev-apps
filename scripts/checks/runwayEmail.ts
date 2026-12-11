@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { getBankOwedByCard } from '../../src/apps/runway/engine/cards.ts';
 import { getCashPosition } from '../../src/apps/runway/engine/cash.ts';
 import {
+  explainEmailMatch,
   findEmailJoins,
   findEmailTwins,
   findPostedOnlySides,
@@ -17,6 +18,7 @@ import {
   isSettledByPerson,
 } from '../../src/apps/runway/engine/emailTwins.ts';
 import { findPurchaseMatches } from '../../src/apps/runway/engine/matching.ts';
+import { isOverdueEmail } from '../../src/apps/runway/store/selectors/emailSelectors.ts';
 import { isOpenToPlace } from '../../src/apps/runway/engine/purchases.ts';
 import type { OpenPurchase, StoreEmail } from '../../src/apps/runway/types.ts';
 
@@ -969,6 +971,248 @@ import type { OpenPurchase, StoreEmail } from '../../src/apps/runway/types.ts';
     [...twins.clear],
     [['a', 'b']],
     'a charge inside the kept-waiting window pairs',
+  );
+}
+
+// Why an emailed purchase has not found its charge: built from the same tests as the twins, so the two always agree.
+{
+  const day = 86_400_000;
+  const base = 20_000 * day;
+  const make = (
+    id: string,
+    source: 'email' | 'link',
+    amountCents: number,
+    dayOffset: number,
+    extra: Partial<OpenPurchase> = {},
+  ): OpenPurchase =>
+    ({
+      id,
+      date: base + dayOffset * day,
+      source,
+      status: source === 'link' ? 'posted' : null,
+      accountId: null,
+      paidByCardId: 'card',
+      needsHome: source === 'link',
+      amountCents,
+      merchant: 'Shell',
+      label: null,
+      lines: [],
+      costRef: null,
+      billRef: null,
+      notSameAs: null,
+      pairedWithId: null,
+      storeEmail: null,
+      assignedBy: null,
+      emailWaiting: source === 'email' ? true : null,
+      emailWaitUntil: null,
+      ...extra,
+    }) as OpenPurchase;
+  const none = new Set<string>();
+  const explain = (
+    all: OpenPurchase[],
+    options: { history?: string[]; notShared?: string[] } = {},
+  ) =>
+    explainEmailMatch(all[0], all, {
+      isLinkHistory: (purchase) =>
+        (options.history ?? []).includes(purchase.id),
+      notSharedSides: new Set(options.notShared ?? []),
+    });
+  const email = make('e', 'email', 1_240, 0);
+
+  const matched = explain([email, make('b', 'link', 1_240, 1)]);
+  assert.equal(matched.reason, 'matched');
+  assert.deepEqual(matched.candidates[0].verdicts, [], 'a fit has no verdicts');
+
+  const several = explain([
+    email,
+    make('b1', 'link', 1_240, 1),
+    make('b2', 'link', 1_240, 2),
+  ]);
+  assert.equal(several.reason, 'several');
+
+  const history = explain([email, make('b', 'link', 1_240, 1)], {
+    history: ['b'],
+  });
+  assert.equal(history.reason, 'onlyHistory');
+  assert.deepEqual(history.candidates[0].verdicts, ['history']);
+
+  const stopped = explain([email], { notShared: ['card:card'] });
+  assert.equal(stopped.reason, 'notShared');
+  assert.equal(explain([email]).reason, 'noCharge');
+  assert.equal(
+    explain([email, make('b', 'link', 1_240, 1)], { notShared: ['card:card'] })
+      .reason,
+    'matched',
+    'a charge that arrived beats a stopped card',
+  );
+  assert.equal(
+    explain([email], { notShared: ['account:x'] }).reason,
+    'noCharge',
+    'another side stopping changes nothing',
+  );
+  assert.deepEqual(stopped.window, {
+    from: base - 2 * day,
+    to: getEmailWindowEnd(email),
+  });
+
+  const near = explain([
+    email,
+    make('amt', 'link', 1_320, 1),
+    make('side', 'link', 1_240, 1, { paidByCardId: 'other' }),
+    make('late', 'link', 1_240, 12),
+    make('no', 'link', 1_240, 1, { id: 'no' }),
+  ]);
+  const verdictsOf = (id: string) =>
+    near.candidates.find((entry) => entry.purchaseId === id)?.verdicts;
+  assert.deepEqual(verdictsOf('amt'), ['amount']);
+  assert.deepEqual(verdictsOf('side'), ['side']);
+  assert.deepEqual(verdictsOf('late'), ['window']);
+  assert.equal(
+    near.candidates.find((entry) => entry.purchaseId === 'amt')
+      ?.amountDiffCents,
+    80,
+  );
+  assert.equal(near.reason, 'matched', 'the unexplained fit is still the twin');
+
+  const ruled = explain([
+    { ...email, notSameAs: ['x'] } as OpenPurchase,
+    make('x', 'link', 1_240, 1),
+    make('p', 'link', 1_240, 1, { pairedWithId: 'q' }),
+  ]);
+  assert.deepEqual(
+    ruled.candidates.find((entry) => entry.purchaseId === 'x')?.verdicts,
+    ['notSameAs'],
+  );
+  assert.deepEqual(
+    ruled.candidates.find((entry) => entry.purchaseId === 'p')?.verdicts,
+    ['paired'],
+  );
+
+  const closeEmail = make('e', 'email', 1_400, 0);
+  const close = explain([closeEmail, make('amt', 'link', 1_480, 1)]);
+  assert.equal(
+    close.reason,
+    'close',
+    'a near amount on the same card is close',
+  );
+  assert.equal(close.closeId, 'amt');
+  assert.equal(matched.closeId, null, 'a match carries no close charge');
+  assert.equal(
+    explain([closeEmail, make('far', 'link', 1_700, 1)]).reason,
+    'noCharge',
+    'over 10% and over $2 is not close',
+  );
+  assert.equal(
+    explain([make('e', 'email', 10_000, 0), make('pct', 'link', 10_900, 1)])
+      .reason,
+    'close',
+    'within 10% is close however many dollars',
+  );
+  assert.equal(
+    explain([
+      closeEmail,
+      make('other', 'link', 1_480, 1, { paidByCardId: 'x' }),
+    ]).reason,
+    'noCharge',
+    'another card is not close',
+  );
+  const windowEnd = getEmailWindowEnd(closeEmail);
+  const lateBy = (days: number) =>
+    explain([
+      closeEmail,
+      make('late', 'link', 1_480, Math.round((windowEnd - base) / day) + days),
+    ]).reason;
+  assert.equal(lateBy(1), 'close', 'a day past the window is still close');
+  assert.equal(lateBy(3), 'noCharge', 'three days past is not');
+  assert.equal(
+    explain([closeEmail, make('h', 'link', 1_480, 1)], { history: ['h'] })
+      .reason,
+    'noCharge',
+    'a charge from before the link is not offered',
+  );
+  assert.equal(
+    explain([closeEmail, make('amt', 'link', 1_480, 1)], {
+      notShared: ['card:card'],
+    }).reason,
+    'notShared',
+    'a stopped card is told first, since sharing it again is the fix',
+  );
+
+  assert.equal(
+    explain([
+      closeEmail,
+      make('amt', 'link', 1_480, 1),
+      make('e2', 'email', 1_480, 0),
+    ]).reason,
+    'noCharge',
+    'a charge another email clearly is is not offered',
+  );
+  const onCostEmail = {
+    ...closeEmail,
+    costRef: { itemId: 'h', paymentId: 'p' },
+  } as unknown as OpenPurchase;
+  assert.equal(
+    explain([
+      onCostEmail,
+      make('pend', 'link', 1_480, 1, { status: 'pending' }),
+    ]).reason,
+    'noCharge',
+    'a charge that cannot take the mark is not offered to an email on a cost',
+  );
+  assert.equal(
+    explain([onCostEmail, make('ok', 'link', 1_480, 1)]).reason,
+    'close',
+    'a charge that can take the mark is',
+  );
+
+  const costRef = {
+    itemId: 'h',
+    paymentId: 'p',
+  } as unknown as OpenPurchase['costRef'];
+  const cost = explain([
+    { ...email, costRef } as OpenPurchase,
+    make('pend', 'link', 1_240, 1, { status: 'pending' }),
+    make('bill', 'link', 1_240, 1, { billRef: { itemId: 'b' } as never }),
+  ]);
+  assert.deepEqual(
+    cost.candidates.find((entry) => entry.purchaseId === 'pend')?.verdicts,
+    ['pending'],
+  );
+  assert.deepEqual(
+    cost.candidates.find((entry) => entry.purchaseId === 'bill')?.verdicts,
+    ['cantTakeMark'],
+  );
+
+  for (const all of [
+    [email, make('b', 'link', 1_240, 1)],
+    [email, make('b1', 'link', 1_240, 1), make('b2', 'link', 1_240, 2)],
+    [email],
+  ]) {
+    const twins = findEmailTwins(all);
+    const { reason } = explain(all);
+    assert.equal(twins.clear.has('e'), reason === 'matched', 'matched agrees');
+    assert.equal(
+      twins.ambiguous.has('e'),
+      reason === 'several',
+      'several agrees',
+    );
+  }
+
+  const tooMany = explain([
+    email,
+    ...Array.from({ length: 14 }, (_, index) =>
+      make(`n${index}`, 'link', 900 + index, 1),
+    ),
+  ]);
+  assert.equal(tooMany.candidates.length, 10, 'at most ten are shown');
+
+  // A stopped card is never overdue, so Home does not nag about it.
+  const old = make('e', 'email', 1_240, -30);
+  assert.equal(isOverdueEmail(old, none, none, base), true);
+  assert.equal(
+    isOverdueEmail(old, none, none, base, new Set(['card:card'])),
+    false,
+    'a stopped side is not overdue',
   );
 }
 
