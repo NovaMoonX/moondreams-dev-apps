@@ -613,11 +613,17 @@ function ItemSheet({
     const matched = allPurchases.filter(
       (entry) => entry.billRef?.billId === itemId,
     );
-    const stores = learnedKeys.map(
-      (key) =>
-        matched.find((entry) => getMerchantKeys(entry).includes(key))
-          ?.merchant ?? toDisplayCase(key, { style: 'title' }),
+    const loaded = matched.flatMap((entry) =>
+      entry.merchant &&
+      getMerchantKeys(entry).some((key) => learnedKeys.includes(key))
+        ? [entry.merchant]
+        : [],
     );
+    const shortest = [...learnedKeys].sort((a, b) => a.length - b.length)[0];
+    const stores =
+      loaded.length > 0 || shortest === undefined
+        ? loaded
+        : [toDisplayCase(shortest, { style: 'title' })];
     const sources = learnedSources.flatMap((key) => {
       const [kind, id] = key.split(':');
       const name =
@@ -636,6 +642,7 @@ function ItemSheet({
     itemId,
   ]);
   const isSelfPaying = useIsSelfPaying(itemId, payment?.dueOn ?? null, today);
+  const isAutopayBill = useIsSelfPaying(itemId, null, today);
   const billSetAsideCents = payment?.fundedCents ?? Math.max(0, heldCents);
   const billCover = useAppSelector(selectBillCover);
   const billCoveredCents =
@@ -1759,7 +1766,7 @@ function ItemSheet({
   const forget = async () => {
     const isConfirmed = await confirm({
       title: AUTO_PAY_WORDS.forgetTitle(payload.name),
-      message: AUTO_PAY_WORDS.forgetBody(payload.name, isSelfPaying),
+      message: AUTO_PAY_WORDS.forgetBody(payload.name, isAutopayBill),
       confirmText: AUTO_PAY_WORDS.forgetConfirm,
     });
     if (isConfirmed) void forgetMatch(itemId, payload.name);

@@ -2820,7 +2820,6 @@ export const AUTO_PAY_WORDS = {
   forgetRow: (name: string) => `Forget what ${name} learned`,
   paidByCharge: (name: string, amount: string, date: string) =>
     `Paid by ${name} \u00b7 ${amount} \u00b7 ${date}`,
-  forgetSub: 'Charges already matched stay as they are',
   rememberedSub: (names: readonly string[]) =>
     names.length === 0
       ? 'Charges already matched stay as they are'

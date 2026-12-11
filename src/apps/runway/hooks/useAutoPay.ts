@@ -261,12 +261,13 @@ export function usePickCharge() {
         addToast({ title: AUTO_PAY_WORDS.alreadyMatching, type: 'info' });
         return true;
       }
+      const chargeName = purchase.label?.trim() || purchase.merchant;
       showMatched(
         user.uid,
         [result],
-        AUTO_PAY_WORDS.pickedOne(purchase.merchant, billName),
+        AUTO_PAY_WORDS.pickedOne(chargeName, billName),
         selectLevel(store.getState()) === 'link'
-          ? AUTO_PAY_WORDS.pickedRemembers(purchase.merchant, billName)
+          ? AUTO_PAY_WORDS.pickedRemembers(chargeName, billName)
           : undefined,
       );
       return true;
