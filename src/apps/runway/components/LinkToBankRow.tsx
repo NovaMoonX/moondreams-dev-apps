@@ -15,10 +15,16 @@ interface LinkToBankRowProps {
   /** The card's or account's `linkId`; null while it is typed by hand. */
   linkId: string | null;
   onOpen: () => void;
+  /** The bank stopped sharing it: asking for what is new cannot help, so the row stays out. */
+  isNotShared?: boolean;
 }
 
 /** A sheet's door to linking this card or account, or once linked to asking the bank for what is new (the sheet's balance line says when it last answered). Nothing while the switch is off or the plan is at Plan. */
-function LinkToBankRow({ linkId, onOpen }: LinkToBankRowProps) {
+function LinkToBankRow({
+  linkId,
+  onOpen,
+  isNotShared = false,
+}: LinkToBankRowProps) {
   const { addToast } = useToast();
   const [isRefreshing, setIsRefreshing] = useState(false);
   const canLink = useCanLinkBank();
@@ -53,6 +59,8 @@ function LinkToBankRow({ linkId, onOpen }: LinkToBankRowProps) {
       />
     );
   }
+
+  if (isNotShared) return null;
 
   const refresh = async () => {
     if (isRefreshing) return;
