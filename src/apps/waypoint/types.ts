@@ -101,6 +101,19 @@ export interface TripEmailInvite {
   role: Exclude<UserRole, 'ADMIN'>;
   invitedBy: string;
   invitedAt: number;
+  /** When the person turned it down; they stay off the inviter's list from then on. */
+  declinedAt: number | null;
+}
+
+/** An Admin's standing "yes" for someone from an earlier trip, by uid so no email is ever shown.
+ * Lives at `apps/waypoint/uidInvites/{tripId}_{uid}`. */
+export interface TripUidInvite {
+  tripId: string;
+  uid: string;
+  role: 'EDITOR';
+  invitedBy: string;
+  invitedAt: number;
+  declinedAt: number | null;
 }
 
 export interface StayFieldChange {

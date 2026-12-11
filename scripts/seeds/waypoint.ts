@@ -1032,6 +1032,37 @@ export async function seedWaypoint(context: SeedContext): Promise<SeedResult> {
       role: 'EDITOR',
       invitedBy: alex.uid,
       invitedAt: context.now,
+      declinedAt: null,
+    });
+
+  // Taylor is on two other trips with Alex: a picked-from-earlier-trips invitation, pending on My Trips.
+  await context.firestore
+    .collection('apps')
+    .doc('waypoint')
+    .collection('uidInvites')
+    .doc(`${EMPTY_TRIP_ID}_${taylor.uid}`)
+    .set({
+      tripId: EMPTY_TRIP_ID,
+      uid: taylor.uid,
+      role: 'EDITOR',
+      invitedBy: alex.uid,
+      invitedAt: context.now,
+      declinedAt: null,
+    });
+
+  // An address Alex typed that said "Not for me", so it stays off Alex's "From your trips".
+  await context.firestore
+    .collection('apps')
+    .doc('waypoint')
+    .collection('emailInvites')
+    .doc(`${EVENING_TRIP_ID}_sam.rivera@example.com`)
+    .set({
+      tripId: EVENING_TRIP_ID,
+      email: 'sam.rivera@example.com',
+      role: 'EDITOR',
+      invitedBy: alex.uid,
+      invitedAt: context.now - 2 * DAY_MS,
+      declinedAt: context.now - DAY_MS,
     });
 
   const activeEventsCollection = activeTripRef.collection('events');

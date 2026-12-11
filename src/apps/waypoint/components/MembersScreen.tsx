@@ -24,7 +24,8 @@ import {
 } from '@apps/waypoint/constants';
 import { removeEmailInvite } from '@apps/waypoint/store/actions/emailInviteActions';
 import { approveJoinRequest } from '@apps/waypoint/store/actions/membershipActions';
-import type { TripEmailInvite, TripSpace } from '@apps/waypoint/types';
+import { removeUidInvite } from '@apps/waypoint/store/actions/uidInviteActions';
+import type { TripSpace } from '@apps/waypoint/types';
 import { getDefaultRequestRole } from '@apps/waypoint/utils/requestRoleUtils';
 import {
   canChangeRole,
@@ -44,6 +45,15 @@ const ROW_CLASS = 'h-auto w-full justify-between gap-3 px-0! py-3! text-left';
 const ROWS_PER_CHUNK = 20;
 const ROW_HEIGHT = 64;
 const FALLBACK_NAME = 'Trip member';
+
+interface InviteRow {
+  key: string;
+  email: string | null;
+  uid: string | null;
+  role: keyof typeof MEMBER_ROLE_LABELS;
+  invitedAt: number;
+  declinedAt: number | null;
+}
 
 interface RowProps {
   lead: ReactNode;
@@ -140,7 +150,7 @@ function MembersScreen({ trip, currentUserId }: MembersScreenProps) {
     requestedAt: number;
   } | null>(null);
   const [activeInviteKey, setActiveInviteKey] = useState<{
-    email: string;
+    key: string;
     invitedAt: number;
   } | null>(null);
   const [busyRequestUid, setBusyRequestUid] = useState<string | null>(null);
@@ -148,17 +158,38 @@ function MembersScreen({ trip, currentUserId }: MembersScreenProps) {
     ({ uid: string } & ReturnType<typeof toFailure>) | null
   >(null);
   const [inviteFailure, setInviteFailure] = useState<
-    ({ email: string } & ReturnType<typeof toFailure>) | null
+    ({ key: string } & ReturnType<typeof toFailure>) | null
   >(null);
   const isAdmin = isTripAdmin(trip, currentUserId);
 
-  const invites = useAppSelector(
+  const emailInvites = useAppSelector(
     (state) =>
-      state.waypoint.emailInvites.forTrip
-        .filter((invite) => invite.tripId === trip.id)
-        .sort((first, second) => second.invitedAt - first.invitedAt),
+      state.waypoint.emailInvites.forTrip.filter(
+        (invite) => invite.tripId === trip.id,
+      ),
     shallowEqual,
   );
+  const uidInvites = useAppSelector(
+    (state) =>
+      state.waypoint.uidInvites.forTrip.filter(
+        (invite) => invite.tripId === trip.id,
+      ),
+    shallowEqual,
+  );
+  const invites: InviteRow[] = [
+    ...emailInvites.map((invite) => ({
+      ...invite,
+      key: `e:${invite.email}`,
+      uid: null,
+    })),
+    ...uidInvites.map((invite) => ({
+      ...invite,
+      key: `u:${invite.uid}`,
+      email: null,
+    })),
+  ]
+    .filter((invite) => !invite.uid || trip.members[invite.uid] === undefined)
+    .sort((first, second) => second.invitedAt - first.invitedAt);
   const requests = useAppSelector(
     (state) =>
       state.waypoint.pendingRequests.tripRequests
@@ -174,10 +205,22 @@ function MembersScreen({ trip, currentUserId }: MembersScreenProps) {
 
   const requestUids = isAdmin ? requests.map((request) => request.uid) : [];
   const memberIds = Object.keys(trip.members);
-  const userInfo = useUserInfo([...memberIds, ...requestUids]);
+  const inviteUids = invites.flatMap((invite) =>
+    invite.uid ? [invite.uid] : [],
+  );
+  const userInfo = useUserInfo([...memberIds, ...requestUids, ...inviteUids]);
   const people = userInfo?.map ?? {};
   const getName = (uid: string) =>
     people[uid]?.displayName?.trim() || FALLBACK_NAME;
+  const getInviteName = (invite: InviteRow) =>
+    invite.email ??
+    (invite.uid ? people[invite.uid]?.displayName?.trim() : undefined) ??
+    'Someone invited';
+  const getInviteMeta = (invite: InviteRow) =>
+    invite.declinedAt !== null
+      ? `Said not for me · ${formatDateShort(invite.declinedAt)}`
+      : `Invited ${formatDateShort(invite.invitedAt)} · ${MEMBER_ROLE_LABELS[invite.role]}`;
+  const waitingInvites = invites.filter((invite) => invite.declinedAt === null);
 
   const findSharedTripTitle = (trips: TripSpace[], uid: string) =>
     trips
@@ -208,7 +251,9 @@ function MembersScreen({ trip, currentUserId }: MembersScreenProps) {
   const shownMemberIds = orderedMemberIds.filter((uid) =>
     matches(getName(uid)),
   );
-  const shownInvites = invites.filter((invite) => matches(invite.email));
+  const shownInvites = invites.filter((invite) =>
+    matches(getInviteName(invite)),
+  );
   const shownRequests = isAdmin
     ? requests.filter((request) => matches(getName(request.uid)))
     : [];
@@ -220,7 +265,7 @@ function MembersScreen({ trip, currentUserId }: MembersScreenProps) {
   const meta = [
     `${memberIds.length} ${memberIds.length === 1 ? 'person' : 'people'}`,
     waitingCount > 0 ? `${waitingCount} asking to join` : null,
-    invites.length > 0 ? `${invites.length} invited` : null,
+    waitingInvites.length > 0 ? `${waitingInvites.length} invited` : null,
   ]
     .filter(Boolean)
     .join(' · ');
@@ -234,7 +279,7 @@ function MembersScreen({ trip, currentUserId }: MembersScreenProps) {
   const activeInvite =
     invites.find(
       (invite) =>
-        invite.email === activeInviteKey?.email &&
+        invite.key === activeInviteKey?.key &&
         invite.invitedAt === activeInviteKey.invitedAt,
     ) ?? null;
   const activeMemberUid =
@@ -243,7 +288,7 @@ function MembersScreen({ trip, currentUserId }: MembersScreenProps) {
       ? activeMember.uid
       : null;
   const shownInviteFailure =
-    inviteFailure && inviteFailure.email === activeInvite?.email
+    inviteFailure && inviteFailure.key === activeInvite?.key
       ? inviteFailure
       : null;
   const inviteLink = `${window.location.origin}/waypoint?inviteCode=${trip.inviteCode}`;
@@ -280,22 +325,31 @@ function MembersScreen({ trip, currentUserId }: MembersScreenProps) {
     }
   };
 
-  const handleRemoveInvite = async (invite: TripEmailInvite) => {
+  const handleRemoveInvite = async (invite: InviteRow) => {
     const confirmed = await confirm({
       title: 'Remove invitation',
-      message: `Take ${invite.email} off the trip? They'll need to ask to join instead.`,
+      message:
+        invite.declinedAt !== null
+          ? `Remove ${getInviteName(invite)}'s invitation? Once it's gone, you can add them again.`
+          : `Remove ${getInviteName(invite)}'s invitation? They'll need to ask to join instead.`,
       confirmText: 'Remove',
       destructive: true,
     });
     if (!confirmed) return;
     setInviteFailure(null);
     try {
-      await dispatch(
-        removeEmailInvite({ tripId: trip.id, email: invite.email }),
-      ).unwrap();
+      if (invite.email) {
+        await dispatch(
+          removeEmailInvite({ tripId: trip.id, email: invite.email }),
+        ).unwrap();
+      } else if (invite.uid) {
+        await dispatch(
+          removeUidInvite({ tripId: trip.id, uid: invite.uid }),
+        ).unwrap();
+      }
       setActiveInviteKey(null);
     } catch (error) {
-      setInviteFailure({ email: invite.email, ...toFailure(error) });
+      setInviteFailure({ key: invite.key, ...toFailure(error) });
     }
   };
 
@@ -454,23 +508,27 @@ function MembersScreen({ trip, currentUserId }: MembersScreenProps) {
           <SectionDivider label='Invited, not joined yet' />
           <ul>
             {shownInvites.map((invite) => (
-              <li key={invite.email}>
+              <li key={invite.key}>
                 <PersonRow
                   lead={
-                    <span
-                      aria-hidden
-                      className='bg-secondary text-secondary-foreground flex size-10 items-center justify-center rounded-full'
-                    >
-                      <Mail className='size-4' />
-                    </span>
+                    invite.uid ? (
+                      <UserAvatar user={people[invite.uid] ?? null} size='md' />
+                    ) : (
+                      <span
+                        aria-hidden
+                        className='bg-secondary text-secondary-foreground flex size-10 items-center justify-center rounded-full'
+                      >
+                        <Mail className='size-4' />
+                      </span>
+                    )
                   }
-                  title={toBreakable(invite.email)}
-                  meta={`Invited ${formatDateShort(invite.invitedAt)} · ${MEMBER_ROLE_LABELS[invite.role]}`}
+                  title={toBreakable(getInviteName(invite))}
+                  meta={getInviteMeta(invite)}
                   onOpen={
                     isAdmin
                       ? () =>
                           setActiveInviteKey({
-                            email: invite.email,
+                            key: invite.key,
                             invitedAt: invite.invitedAt,
                           })
                       : undefined
@@ -567,12 +625,18 @@ function MembersScreen({ trip, currentUserId }: MembersScreenProps) {
           <div className='space-y-5'>
             <div>
               <p className='text-lg font-semibold [overflow-wrap:anywhere]'>
-                {toBreakable(activeInvite.email)}
+                {toBreakable(getInviteName(activeInvite))}
               </p>
               <p className='text-muted-foreground text-sm'>
-                Invited {formatDateShort(activeInvite.invitedAt)} ·{' '}
-                {MEMBER_ROLE_LABELS[activeInvite.role]}
+                {getInviteMeta(activeInvite)}
               </p>
+              {activeInvite.declinedAt !== null && (
+                <p className='text-muted-foreground mt-2 text-sm'>
+                  They said this trip isn&apos;t for them on{' '}
+                  {formatDateShort(activeInvite.declinedAt)}. Remove this to add
+                  them again.
+                </p>
+              )}
             </div>
             {shownInviteFailure && (
               <div className='space-y-2'>

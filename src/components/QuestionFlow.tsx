@@ -11,6 +11,8 @@ import type { QuestionFlowState, QuestionStep } from '@/hooks/useQuestionFlow';
 const FIRST_FOCUS_DELAY_MS = 500;
 const STEP_FOCUS_DELAY_MS = 60;
 const SCROLL_MARGIN_PX = 8;
+/** A sticky bar above the flow (a progress bar) that the open question must clear. */
+const STICKY_COVER = '[data-sticky-cover]';
 const TYPED_FIELD =
   'input:not([type="date"]):not([type="number"]):not([type="checkbox"]), textarea';
 
@@ -151,6 +153,13 @@ function QuestionFlow({
           scroller.scrollTop -
           SCROLL_MARGIN_PX;
         scroller.scrollTo({ top });
+        const cover = scroller.querySelector<HTMLElement>(STICKY_COVER);
+        const hidden = cover
+          ? cover.getBoundingClientRect().bottom +
+            SCROLL_MARGIN_PX -
+            block.getBoundingClientRect().top
+          : 0;
+        if (hidden > 0) scroller.scrollTo({ top: top - hidden });
       }
       const typed = canFocusFieldOnOpen()
         ? block.querySelector<HTMLInputElement | HTMLTextAreaElement>(

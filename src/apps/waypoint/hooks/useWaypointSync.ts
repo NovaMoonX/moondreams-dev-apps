@@ -26,6 +26,11 @@ import {
   setTripPendingRequests,
 } from '../store/slices/pendingRequestsSlice';
 import { setMyEmailInvites, setTripEmailInvites } from '../store/slices/emailInvitesSlice';
+import { setMyUidInvites, setTripUidInvites } from '../store/slices/uidInvitesSlice';
+import {
+  startMyUidInvitesListener,
+  startTripUidInvitesListener,
+} from '../store/listeners/uidInviteListeners';
 import { setTrips } from '../store/slices/tripSlice';
 import { clearExpenses, setExpenses } from '../store/slices/expensesSlice';
 import { clearPersonalExpenses, setPersonalExpenses } from '../store/slices/personalExpensesSlice';
@@ -85,6 +90,20 @@ export function useWaypointSync(
       dispatch(setMyEmailInvites(invites));
     });
   }, [dispatch, uid, email]);
+
+  useEffect(() => {
+    return startMyUidInvitesListener(uid ?? null, (invites) => {
+      dispatch(setMyUidInvites(invites));
+    });
+  }, [dispatch, uid]);
+
+  useEffect(() => {
+    const activeTripId = isTripAdmin ? tripId : null;
+
+    return startTripUidInvitesListener(activeTripId, (invites) => {
+      dispatch(setTripUidInvites(invites));
+    });
+  }, [dispatch, tripId, isTripAdmin]);
 
   useEffect(() => {
     const activeTripId = isTripAdmin ? tripId : null;

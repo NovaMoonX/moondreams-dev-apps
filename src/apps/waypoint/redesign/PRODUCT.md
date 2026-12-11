@@ -512,7 +512,7 @@ Easier planning gate. Serves the planner (a), Sam (b, c) and Jo (b).
 2. **"When are you thinking?"** A calendar (`Calendar mode='range'`, the pattern for a range that is its own question), with the line under it "Tap the first and last day" until both are picked, then "Thu, Mar 11 to Sun, Mar 14 · 4 days". Under it a switch, **"These dates might change"** (off). Not skippable: every day of the plan hangs on the dates. With the switch on, the trip's header and card read "Mar 11 to 14 · dates not final", and the "Time to plan?" signs wait for it to be off (From ideas to a plan); an Admin turns it off in trip settings ("These are the dates"), and changing the dates later uses today's dates flow.
 3. **"What should we call it?"** A field already filled from the city ("Phoenix trip"; with no city, "My trip"), so Next alone works.
 4. **"Who's coming?"** Two ways on one step:
-   - **"From your trips"**: people you have been on a trip with (members of any trip you are a member of, archived trips included) and people you invited by email, most recent trip first, as avatars with first names; tap to pick, tap again to unpick; past 12, a search. Never listed: anyone who answered "Not for me" to an invitation of yours, and you.
+   - **"From your trips"**: people you have been on a trip with (members of any trip you are a member of, archived trips included) and people you invited by email, most trips together first and then the most recent, as avatars with their names; tap to pick, tap again to unpick; the first 8 show with "Show all N" (picked people stay in view); past 12, a search. Never listed: anyone who answered "Not for me" to an invitation of yours, and you.
    - **"Add by email"**: a field that takes one or several emails (commas or new lines).
    - Each pick becomes an invitation, never a membership: the person sees it on My Trips and chooses Join or Not for me, as today's email invites (`apps/waypoint/emailInvites`). Everyone picked joins as an **Editor** (they can add ideas and their own things), changeable in Members. The line under the step says so: "They'll see an invitation next time they open Waypoint. Nothing is emailed."
    - Skip: "Just me for now".
@@ -1487,7 +1487,7 @@ Each item names what it serves (a, b, c). Gates as in "Who sees the redesign". S
 
 **Step 2: Starting a trip, Needs you, a real checklist, the live Overview (Easier planning)**
 - [x] Waypoint's own emoji become icons (kinds, meals, transit, categories, roles, tones, weather, packing, badges), Copy as Markdown in words; today's emoji with the gate closed (Issue 102) (none on its own)
-- [x] Trip start flow: where, dates being considered ("These dates might change"), name, people from earlier trips and by email as invitations, album, tags (a) (Issue 42 built where, dates, name, email invitations and album; "From your trips" and tags follow)
+- [x] Trip start flow: where, dates being considered ("These dates might change"), name, people from earlier trips and by email as invitations, album, tags (a) (Issue 42 built where, dates, name, email invitations and album; Issue 44 added "From your trips"; tags follow)
 - [ ] A member's first landing: the welcome card with two numbered asks and a count, "Not now" twice to end it, voting counts as taking part (c)
 - [ ] Needs you with For you, Money and Waiting on sections, replacing the seven pre-trip surfaces; due-before-event to-dos first; packing as one row; the close-out row in Money; Overview's phase block; doors row with the Album door; weather below the day (b, c)
 - [ ] The trip so far: a line a day with its anchor up to 5 days, a strip and three attention lines from 6, and one recommendation by the priority table (a, b, c)
@@ -1496,7 +1496,7 @@ Each item names what it serves (a, b, c). Gates as in "Who sees the redesign". S
 - [ ] Due before an event (due at the arrive-by); "To do on Fri" only for to-dos with no event; the event pick in the to-do sheet (c)
 - [ ] The due-before-event push: morning pushes from three days out, one 6 PM push the evening before (c)
 - [ ] Waiting on (Admins), "Owed to you", and Remind from either, one push per person per day (b, c)
-- [x] Members as a full screen: requests to let in ("Waiting to join"), invitations ("Invited"), who is going with their roles, add people by email, share invite link (b, c). Later: how each person is getting there (#1370), "From your trips" picking in Add people (#1329), Remind from Waiting on (#1331)
+- [x] Members as a full screen: requests to let in ("Waiting to join"), invitations ("Invited"), who is going with their roles, add people by email, share invite link (b, c). "From your trips" picking in Add people (#1329). Later: how each person is getting there (#1370), Remind from Waiting on (#1331)
 - [ ] The shared album in every phase: start flow, Admins' setup row, Album door, "Add today's photos" (c)
 - [ ] The live Overview: "Before you head out" leading until the day's first event starts, urgent lines first in the warning tone, to-dos ticked in place, with its to-do, rain and temperature lines and "For tomorrow"; now and next with leave-by; rest of today with every row opening what it names (b, c)
 
