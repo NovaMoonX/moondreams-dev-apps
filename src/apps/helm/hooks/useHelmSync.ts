@@ -8,9 +8,11 @@ import { shiftDayKeyBy } from '@/utils/cadenceUtils';
 import { formatDateShort, formatTime } from '@/utils/formatUtils';
 import { unlockSealedFormDrafts } from '@lib/app/formDrafts';
 import { createSealedReader } from '@lib/security';
+import { isKeyRefusal } from '@lib/security/trustedKey';
 import {
   clearHelmKey,
   getHelmEncryption,
+  openHelmEncryption,
   getHelmServerKey,
   isKeptKey,
   readServerReachedAt,
@@ -336,7 +338,7 @@ export function useHelmSync(uid: string | null, displayName: string | null) {
     if (!uid || keyStatus !== 'ready') return;
     let isCurrent = true;
     let stop = () => {};
-    getHelmEncryption(uid)
+    openHelmEncryption(uid)
       .then((encryption) => {
         if (!isCurrent) return;
         stop = startHabitDaysListener(
@@ -364,7 +366,7 @@ export function useHelmSync(uid: string | null, displayName: string | null) {
     if (!uid || keyStatus !== 'ready') return;
     let isCurrent = true;
     let stop = () => {};
-    getHelmEncryption(uid)
+    openHelmEncryption(uid)
       .then((encryption) => {
         if (!isCurrent) return;
         stop = startObservationsListener(
@@ -394,7 +396,7 @@ export function useHelmSync(uid: string | null, displayName: string | null) {
     const stops: (() => void)[] = [];
     const retryOnline = () => dispatch(retryKey());
 
-    getHelmEncryption(uid)
+    openHelmEncryption(uid)
       .then(async (encryption) => {
         if (!isCurrent) return;
         // Drafts open before the field mounts, so what was typed is there when it does.
@@ -415,8 +417,8 @@ export function useHelmSync(uid: string | null, displayName: string | null) {
             ensureHelmProfile(uid).catch((error: unknown) =>
               console.error('Helm profile was not created', error),
             ),
-          () => {
-            if (!isCurrent) return;
+          (error: unknown) => {
+            if (!isCurrent || isKeyRefusal(error)) return;
             setSiteNotice({
               label: HELM_COPY.keptCopyNotice(
                 formatKeptAt(readServerReachedAt(uid)),

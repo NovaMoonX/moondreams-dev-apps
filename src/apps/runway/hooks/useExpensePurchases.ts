@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 
 import { useAuth } from '@/hooks/useAuth';
-import { getRunwayEncryption } from '@apps/runway/queries/runwayKeyQueries';
+import { openRunwayEncryption } from '@apps/runway/queries/runwayKeyQueries';
 import { startExpensePurchasesListener } from '@apps/runway/store/listeners/purchaseListeners';
 import type { OpenPurchase } from '@apps/runway/types';
 
@@ -25,7 +25,7 @@ export function useExpensePurchases(expenseId: string | null) {
     if (!uid || expenseId === null) return;
     const run = { isCurrent: true };
     const stop: { current: (() => void) | null } = { current: null };
-    getRunwayEncryption(uid)
+    openRunwayEncryption(uid)
       .then((encryption) => {
         if (!run.isCurrent) return;
         stop.current = startExpensePurchasesListener(

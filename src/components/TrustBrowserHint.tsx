@@ -12,7 +12,8 @@ function TrustBrowserHint({
   if (!isShown) return null;
   return (
     <p className='text-muted-foreground text-center text-[13px] text-pretty'>
-      Tired of waiting? Trust this browser in {where} and it opens right away.
+      Tired of waiting? Once you’re in, turn on Trust this browser in {where}{' '}
+      and next time it opens right away.
     </p>
   );
 }

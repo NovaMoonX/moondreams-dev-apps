@@ -13,8 +13,19 @@ assert.match(
 );
 assert.match(
   keyQueries,
-  /export const getHelmEncryption = helmKeyStore\.getKey/,
-  'every read of the key goes through the store: a trusted browser opens with its kept copy, the server confirms it',
+  /export const openHelmEncryption = helmKeyStore\.getKey/,
+  'opening goes through the store: a trusted browser opens with its kept copy, the server confirms it',
+);
+assert.match(
+  keyQueries,
+  /export const getHelmEncryption = helmKeyStore\.getWriteKey/,
+  'writes take the write key: the server’s once it answers, the kept copy only offline',
+);
+const trustedKey = read('src/lib/security/trustedKey.ts');
+assert.match(
+  trustedKey,
+  /navigator\.onLine === false/,
+  'the write key uses the kept copy only when the browser is offline or the server does not answer',
 );
 assert.doesNotMatch(
   keyQueries,

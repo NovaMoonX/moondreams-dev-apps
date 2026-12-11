@@ -35,6 +35,7 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 export const TRUSTED_KEY_MAX_UNCHECKED_MS = 30 * DAY_MS;
 const REGISTER_WAIT_MS = 10_000;
 const REKEEP_WAIT_MS = 3000;
+const SERVER_WAIT_MS = 6000;
 const REFUSED_CODES = new Set([
   'functions/permission-denied',
   'functions/unauthenticated',
@@ -44,6 +45,11 @@ const REFUSED_CODES = new Set([
 
 function readCode(error: unknown) {
   return (error as { code?: string } | null)?.code ?? '';
+}
+
+/** True when the server refused this browser's key (removed, signed out everywhere): it is about to reload, so no offline notice. */
+export function isKeyRefusal(error: unknown) {
+  return REFUSED_CODES.has(readCode(error));
 }
 
 /** A server-held data key with an opt-in copy in a trusted browser, which opens the data at once while the server confirms it in the background. */
@@ -217,16 +223,35 @@ export function createTrustedKeyStore<T extends ServerKey>(
 
   const getKey = (uid: string) => queryClient.fetchQuery(keyQueryOptions(uid));
 
+  const waitForServer = (uid: string, kept: T) =>
+    Promise.race([
+      confirm(uid, kept),
+      new Promise<never>((_, reject) =>
+        setTimeout(() => reject(new Error('timeout')), SERVER_WAIT_MS),
+      ),
+    ]);
+
   return {
     keyQueryOptions,
     getKey,
     /** True while this key is the device's copy and the server has not confirmed it: await `getServerKey` before creating data. */
     isKeptKey: (key: T) => keptKeysInUse.has(key),
-    /** The server's key for this account, waiting on the open's background check (or starting one); rejects when the server can't be reached. */
+    /** The server's key for this account, waiting up to 6 seconds on the open's background check; rejects when the server can't be reached. */
     getServerKey: async (uid: string) => {
       const current = await getKey(uid);
       if (!keptKeysInUse.has(current)) return current;
-      return confirm(uid, current);
+      return waitForServer(uid, current);
+    },
+    /** The key to seal with: the server's once it answers (up to 6 seconds), the kept copy only offline; a refusal rejects. */
+    getWriteKey: async (uid: string) => {
+      const current = await getKey(uid);
+      if (!keptKeysInUse.has(current)) return current;
+      if (typeof navigator !== 'undefined' && navigator.onLine === false)
+        return current;
+      return waitForServer(uid, current).catch((error: unknown) => {
+        if (REFUSED_CODES.has(readCode(error))) throw error;
+        return current;
+      });
     },
     /** Which key this open used and how long the server took, for a debug viewer; in memory only. */
     getOpenNote: (uid: string) => openNotes.get(uid) ?? null,

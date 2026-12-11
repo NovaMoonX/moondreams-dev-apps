@@ -4,7 +4,7 @@ import type { Unsubscribe } from 'firebase/firestore';
 
 import { useAuth } from '@/hooks/useAuth';
 import { createSealedReader } from '@lib/security';
-import { getHelmEncryption } from '@apps/helm/queries/helmKeyQueries';
+import { openHelmEncryption } from '@apps/helm/queries/helmKeyQueries';
 import { openJson } from '@apps/helm/security';
 import { startRunsListener } from '@apps/helm/store/listeners/runListener';
 import type { OpenRun } from '@apps/helm/types';
@@ -38,7 +38,7 @@ export function useRuns(
       console.error('Helm runs failed', error);
       setState({ scope, runs: null, hasFailed: true });
     };
-    getHelmEncryption(uid)
+    openHelmEncryption(uid)
       .then((encryption) => {
         if (run.isStopped) return;
         run.stop = startRunsListener(

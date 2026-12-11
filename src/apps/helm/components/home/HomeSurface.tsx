@@ -25,6 +25,7 @@ import WorkingRing from '@/components/WorkingRing';
 import { useAuth } from '@/hooks/useAuth';
 import { useMediaQuery } from '@/hooks/useMediaQuery';
 import { useNow } from '@/hooks/useNow';
+import { useNetworkStatus } from '@/hooks/useNetworkStatus';
 import { useTrustBrowserHint } from '@/hooks/useTrustBrowserHint';
 import { useConnections } from '@/lib/connections/useConnections';
 import { getDeviceTimeZone, zonedDateTimeToEpoch } from '@/utils/timezoneUtils';
@@ -334,7 +335,13 @@ function HomeSurface({
   // Until the first page of turns is read the thread is empty, which would otherwise read as no conversation yet.
   const isLoadingTurns =
     !hasTurns && !isCapturesLoaded && !isCapturesFailed && !isWaitingOnKey;
-  const trustHint = useTrustBrowserHint(helmTrustStore, isLoadingTurns);
+  const networkStatus = useNetworkStatus();
+  const trustHint = useTrustBrowserHint(
+    helmTrustStore,
+    isLoadingTurns &&
+      networkStatus !== 'offline' &&
+      networkStatus !== 'reconnecting',
+  );
   const isOpening = isLoadingTurns || trustHint.isHolding;
   const voice = useHelmVoiceContext();
   const isDesktop = useMediaQuery().isAtLeast('lg');

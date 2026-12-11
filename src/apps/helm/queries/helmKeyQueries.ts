@@ -102,7 +102,9 @@ export const hasLapsedTrust = (uid: string) => {
   );
 };
 
-export const getHelmEncryption = helmKeyStore.getKey;
+/** Opens the data: a trusted browser's kept key at once. Never seal with it; writes use `getHelmEncryption`. */
+export const openHelmEncryption = helmKeyStore.getKey;
+export const getHelmEncryption = helmKeyStore.getWriteKey;
 export const isKeptKey = helmKeyStore.isKeptKey;
 export const getHelmServerKey = helmKeyStore.getServerKey;
 

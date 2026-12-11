@@ -61,6 +61,7 @@ import {
   RUNWAY_TAB_LABELS,
   TRUSTED_BROWSER_WORDS,
   EMAIL_PURCHASES_GATE_ID,
+  PLAN_MORE_LABEL,
 } from '@apps/runway/constants';
 import { runwayKeyStore } from '@apps/runway/queries/runwayKeyQueries';
 import { canKeepDeviceSecrets } from '@/lib/security';
@@ -293,6 +294,7 @@ function RunwayContent() {
   const trustHint = useTrustBrowserHint(
     runwayKeyStore,
     user !== null &&
+      !isOffline &&
       keyStatus !== 'failed' &&
       (keyStatus !== 'ready' || !isPlanLoaded || !isPlanItemsLoaded),
   );
@@ -467,7 +469,10 @@ function RunwayContent() {
               <EmptyCard icon={<Loader className='h-5 w-5 animate-spin' />}>
                 Getting your plan ready.
               </EmptyCard>
-              <TrustBrowserHint isShown={trustHint.isHintShown} />
+              <TrustBrowserHint
+                isShown={trustHint.isHintShown}
+                where={`Plan’s ${PLAN_MORE_LABEL}`}
+              />
             </div>
           </div>
         </div>
@@ -584,7 +589,10 @@ function RunwayContent() {
               <EmptyCard icon={<Loader className='h-5 w-5 animate-spin' />}>
                 Getting your plan ready.
               </EmptyCard>
-              <TrustBrowserHint isShown={trustHint.isHintShown} />
+              <TrustBrowserHint
+                isShown={trustHint.isHintShown}
+                where={`Plan’s ${PLAN_MORE_LABEL}`}
+              />
             </div>
           </div>
         </div>
