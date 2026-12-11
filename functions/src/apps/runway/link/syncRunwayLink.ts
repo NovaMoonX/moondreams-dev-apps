@@ -1,4 +1,5 @@
 import {
+  Timestamp as TimestampValue,
   type DocumentData,
   type DocumentReference,
   type Firestore,
@@ -31,11 +32,19 @@ import {
   SEALED_SCHEMA_VERSION,
   type LinkSealed,
 } from './linkShared.js';
+import {
+  bankEventId,
+  RUN_DAYS,
+  toBankEvents,
+  toSharingStates,
+  type SharingDoc,
+} from './bankDebug.js';
 import { toBalanceSealed } from './normalize.js';
 import {
   ProviderError,
   type CardStatementRead,
   type ProviderGrant,
+  type TransactionSync,
 } from './provider.js';
 import {
   applyTransactions,
@@ -249,6 +258,54 @@ function toReleasedWrites(
     }));
 }
 
+/** One note per transaction the bank sent, so a debug viewer can see what it said about a charge or a card; it expires on its own. */
+function toBankEventWrites(
+  firestore: Firestore,
+  uid: string,
+  linkId: string,
+  planKey: PlanKey,
+  subkey: Buffer,
+  startCursor: string | null,
+  keyOf: (providerTransactionId: string) => string,
+  targets: ReadonlyMap<string, Target>,
+  outcome: SyncOutcome,
+  page: TransactionSync,
+  now: number,
+): Write[] {
+  return toBankEvents(
+    linkId,
+    now,
+    keyOf,
+    targets,
+    outcome.docIds,
+    page.added,
+    page.modified,
+    page.removed,
+  ).map(({ readable: { expiresAtMs, ...readable }, sealed }) => {
+    const ref = firestore
+      .collection(`apps/runway/plans/${uid}/bankEvents`)
+      .doc(
+        bankEventId(
+          subkey,
+          linkId,
+          startCursor,
+          sealed.providerTransactionId,
+          readable.kind,
+        ),
+      );
+    return {
+      kind: 'set',
+      ref,
+      data: {
+        id: ref.id,
+        ...readable,
+        expiresAt: TimestampValue.fromMillis(expiresAtMs),
+        sealed: sealWithKey(planKey, { ...sealed }, SEALED_SCHEMA_VERSION),
+      },
+    };
+  });
+}
+
 /** Receipt photos follow a dropped pending charge to the posted one that took its place; each keeps the purchase id its bytes sit under. */
 async function moveReceiptImages(
   firestore: Firestore,
@@ -337,6 +394,7 @@ async function syncPurchases(
   planKey: PlanKey,
   targets: ReadonlyMap<string, Target>,
   grantRef: DocumentReference,
+  linkRef: DocumentReference,
   startCursor: string | null,
 ) {
   const subkey = dedupeSubkey(planKey.key);
@@ -391,6 +449,27 @@ async function syncPurchases(
       ),
       ...toReleasedWrites(firestore, uid, outcome, planKey, unreadable, now),
     ]);
+    // After the purchases, and only while the link is live, so an unlink that cleared its debug notes never gets new ones.
+    if (await isLinkLive(linkRef)) {
+      await commitWrites(
+        firestore,
+        toBankEventWrites(
+          firestore,
+          uid,
+          linkId,
+          planKey,
+          subkey,
+          cursor,
+          keyOf,
+          targets,
+          outcome,
+          page,
+          now,
+        ),
+      ).catch(() => {
+        logger.warn('runway.sync.eventsNotKept', { linkId });
+      });
+    }
     await moveReceiptImages(
       firestore,
       uid,
@@ -472,10 +551,59 @@ async function readAccounts(
   }
 }
 
+/** Notes whether the bank still lists each bound account or card, so "stopped sharing since" can be told; only called with an accounts list the bank really answered. */
+async function writeSharing(
+  firestore: Firestore,
+  uid: string,
+  linkId: string,
+  linkRef: DocumentReference,
+  targets: ReadonlyMap<string, Target>,
+  listedIds: ReadonlySet<string>,
+) {
+  const now = Date.now();
+  const refs = [...targets.values()].flatMap((target) => {
+    const targetId = target.accountId ?? target.cardId;
+    return targetId === null
+      ? []
+      : [firestore.doc(planDocPath(uid, 'bankSharing', targetId))];
+  });
+  if (refs.length === 0) return;
+  await firestore.runTransaction(async (transaction) => {
+    const [link, ...stored] = await transaction.getAll(linkRef, ...refs);
+    if (!link.exists || link.data()?.status === 'revoked') return;
+    const previous = new Map(
+      stored.flatMap((snapshot): [string, SharingDoc][] => {
+        const data = snapshot.data();
+        return data
+          ? [
+              [
+                snapshot.id,
+                {
+                  seenAt: typeof data.seenAt === 'number' ? data.seenAt : null,
+                  stoppedAt:
+                    typeof data.stoppedAt === 'number' ? data.stoppedAt : null,
+                },
+              ],
+            ]
+          : [];
+      }),
+    );
+    toSharingStates(targets, listedIds, previous, now).forEach(
+      (state, targetId) => {
+        transaction.set(
+          firestore.doc(planDocPath(uid, 'bankSharing', targetId)),
+          { id: targetId, linkId, ...state, updatedAt: now },
+        );
+      },
+    );
+  });
+}
+
 async function writeBalances(
   firestore: Firestore,
   uid: string,
   linkId: string,
+  linkRef: DocumentReference,
   grant: ProviderGrant,
   grantRef: DocumentReference,
   planKey: PlanKey,
@@ -490,6 +618,16 @@ async function writeBalances(
     isAskingNow && !wasLiveOff,
   );
   const isLiveOff = wasLiveOff || isTurnedOff;
+  await writeSharing(
+    firestore,
+    uid,
+    linkId,
+    linkRef,
+    targets,
+    new Set(accounts.map((account) => account.providerAccountId)),
+  ).catch(() => {
+    logger.warn('runway.sync.sharingFailed', { linkId });
+  });
   const now = Date.now();
   const entries = accounts.flatMap((account) => {
     const target = targets.get(account.providerAccountId);
@@ -712,6 +850,11 @@ async function writeUnlessRevoked(
   });
 }
 
+const isLinkLive = async (linkRef: DocumentReference) => {
+  const snapshot = await linkRef.get();
+  return snapshot.exists && snapshot.data()?.status !== 'revoked';
+};
+
 const BANK_RECHECK_MS = 7 * 86_400_000;
 
 /** Whether the bank's details are worth asking for: a link sealed before its logo or website was kept, or a bank with no logo not asked this week, since the provider may have one by now. */
@@ -866,7 +1009,52 @@ export async function syncRunwayLink(
     isFresh: false,
   },
 ): Promise<LinkSyncResult> {
-  const empty = { linkId, created: 0, updated: 0, removed: 0 };
+  const linkRef = firestore.doc(planDocPath(uid, 'links', linkId));
+  const { dropped, errorCode, ...result } = await runSync(
+    firestore,
+    keyring,
+    uid,
+    linkId,
+    options,
+  );
+  if (result.state !== 'skipped') {
+    const ref = firestore.collection(`apps/runway/plans/${uid}/syncRuns`).doc();
+    const at = Date.now();
+    await writeUnlessRevoked(firestore, linkRef, (transaction) =>
+      transaction.set(ref, {
+        id: ref.id,
+        linkId,
+        at,
+        state: result.state,
+        created: result.created,
+        updated: result.updated,
+        removed: result.removed,
+        dropped,
+        errorCode,
+        expiresAt: TimestampValue.fromMillis(at + RUN_DAYS * 86_400_000),
+      }),
+    ).catch(() => {
+      logger.warn('runway.sync.runNotKept', { linkId });
+    });
+  }
+  return result;
+}
+
+async function runSync(
+  firestore: Firestore,
+  keyring: Keyring,
+  uid: string,
+  linkId: string,
+  options: { isFresh: boolean; isStatementsDue?: boolean },
+): Promise<LinkSyncResult & { dropped: number; errorCode: string | null }> {
+  const empty = {
+    linkId,
+    created: 0,
+    updated: 0,
+    removed: 0,
+    dropped: 0,
+    errorCode: null,
+  };
   const grantRef = firestore.doc(`${grantsPath(uid)}/${linkId}`);
   const linkRef = firestore.doc(planDocPath(uid, 'links', linkId));
   const [grantSnapshot, linkSnapshot] = await Promise.all([
@@ -936,6 +1124,7 @@ export async function syncRunwayLink(
       planKey,
       targets,
       grantRef,
+      linkRef,
       grantDoc.cursor ?? null,
     );
     // The purchases just came through, so a failed balance read sends the person to reconnect only when the bank shares no accounts at all.
@@ -943,6 +1132,7 @@ export async function syncRunwayLink(
       firestore,
       uid,
       linkId,
+      linkRef,
       grant,
       grantRef,
       planKey,
@@ -1021,6 +1211,7 @@ export async function syncRunwayLink(
       created: totals.created,
       updated: totals.updated,
       removed: totals.removed,
+      dropped: totals.dropped,
     };
   } catch (error) {
     if (error instanceof ProviderError && error.kind === 'needsAttention') {
@@ -1046,14 +1237,22 @@ export async function syncRunwayLink(
         code: error.code,
         isMarked,
       });
-      return { ...empty, state: 'needsAttention' };
+      return {
+        ...empty,
+        state: 'needsAttention',
+        errorCode: error.code,
+      };
     }
     logger.error('runway.sync.failed', {
       linkId,
       kind: error instanceof ProviderError ? error.kind : 'internal',
       code: error instanceof ProviderError ? error.code : null,
     });
-    return { ...empty, state: 'failed' };
+    return {
+      ...empty,
+      state: 'failed',
+      errorCode: error instanceof ProviderError ? error.code : null,
+    };
   }
 }
 
