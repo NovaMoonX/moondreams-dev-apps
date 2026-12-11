@@ -263,8 +263,9 @@ export function useRunwaySync(uid: string | null, attempt: number) {
           encryption,
           (items) => dispatch(setItems(items)),
           (keys, sources) => {
-            dispatch(setMatchKeys(keys));
+            // The names mark both lists loaded, so the sources land first.
             dispatch(setMatchSources(sources));
+            dispatch(setMatchKeys(keys));
           },
           fail,
         ),

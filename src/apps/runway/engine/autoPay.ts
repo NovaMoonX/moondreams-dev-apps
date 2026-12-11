@@ -234,15 +234,18 @@ export const getChargeSourceKey = (
       ? `account:${purchase.accountId}`
       : null;
 
+/** A bill not on autopay never reads the plan's pull account as its own on the automatic pass, and offers every card and account to a hand pick. */
 const isOnBill = (
   bill: AutoBill,
   purchase: OpenPurchase,
   pullAccountId: string | null,
+  isPick = false,
 ) => {
   const source = getChargeSourceKey(purchase);
   if (source !== null && bill.sourceKeys.includes(source)) return true;
+  if (!bill.paysItself && isPick) return true;
   if (bill.cardId !== null) return purchase.paidByCardId === bill.cardId;
-  const accountId = bill.accountId ?? pullAccountId;
+  const accountId = bill.accountId ?? (bill.paysItself ? pullAccountId : null);
   return (
     accountId !== null &&
     purchase.accountId === accountId &&
@@ -398,7 +401,7 @@ export function findChargeMatches(input: ChargeInput): ChargeMatch[] {
 const getAmountDistance = (payment: AutoPayment, amountCents: Cents) =>
   Math.max(0, payment.lowCents - amountCents, amountCents - payment.highCents);
 
-/** The charges a person can pick as a payment's, closest first: on the bill's card or account, five days before the due day to ten after, not matched, paired or a link's history. */
+/** The charges a person can pick as a payment's, closest first: on the bill's card or account (any one, for a bill not on autopay), five days before the due day to ten after, not matched, paired or a link's history. */
 export function rankChargeCandidates(input: {
   bill: AutoBill;
   payment: AutoPayment;
@@ -420,7 +423,7 @@ export function rankChargeCandidates(input: {
         purchase.status !== 'pending' &&
         purchase.date >= from &&
         purchase.date <= to &&
-        isOnBill(bill, purchase, input.pullAccountId) &&
+        isOnBill(bill, purchase, input.pullAccountId, true) &&
         !input.isLinkHistory(purchase),
     )
     .sort(

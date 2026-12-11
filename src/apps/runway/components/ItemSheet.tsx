@@ -197,7 +197,10 @@ import {
   getLaterReleaseDay,
   type HeldChoice,
 } from '@apps/runway/engine/endings';
-import { selectLearnedNames } from '@apps/runway/store/selectors/autoPaySelectors';
+import {
+  selectLearnedNames,
+  selectLearnedSources,
+} from '@apps/runway/store/selectors/autoPaySelectors';
 import { selectLevel } from '@apps/runway/store/selectors/levelSelectors';
 import {
   selectAccountHoldings,
@@ -597,7 +600,9 @@ function ItemSheet({
   const { checks } = useAutoChecks(version?.kind === 'bill');
   const check = checks.find((entry) => entry.billId === itemId) ?? null;
   const learnedCount = useAppSelector(
-    (state) => selectLearnedNames(state, itemId).length,
+    (state) =>
+      selectLearnedNames(state, itemId).length +
+      selectLearnedSources(state, itemId).length,
   );
   const isSelfPaying = useIsSelfPaying(itemId, payment?.dueOn ?? null, today);
   const billSetAsideCents = payment?.fundedCents ?? Math.max(0, heldCents);

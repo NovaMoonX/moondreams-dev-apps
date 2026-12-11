@@ -4067,7 +4067,9 @@ export const SPEND_FILTER_WORDS = {
   amountChip: (from: string, to: string) => `${from} to ${to}`,
   minLabel: 'Lowest amount',
   maxLabel: 'Highest amount',
-  notCountedHelp: 'Left out of spending, or from before you linked.',
+  notCountedHelp:
+    'Left out of spending, paid to a bill, or from before you linked.',
+  paidBill: (name: string) => `Paid ${name}`,
   moneyInHelp:
     'Deposits and refunds. Moves between your own accounts are left out.',
   refundsHelp: 'Money a store or a card gave back.',

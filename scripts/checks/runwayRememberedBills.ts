@@ -9,6 +9,7 @@ import {
   getChargeSourceKey,
   getMerchantKeys,
   rankBillPayments,
+  rankChargeCandidates,
   toAutoBills,
   toMatchBills,
   type AutoBill,
@@ -358,6 +359,46 @@ assert.deepEqual(
   assert.equal(all[1].since, at(-90), 'only for a bill that pays itself');
   assert.deepEqual(toAutoBills(...args('link')), [all[0]]);
   assert.deepEqual(toMatchBills(...args('plan')), []);
+}
+
+// A bill not on autopay that learned a name but no card or account: the pass never reads the pull account or any card as its own.
+{
+  const named = bill({ merchantKeys: remembered.merchantKeys });
+  const onPull = charge('p1', 1_599, at(-1), {
+    paidByCardId: null,
+    accountId: 'pull',
+  });
+  assert.deepEqual(
+    findChargeMatches({
+      ...input([named], [onPull]),
+      pullAccountId: 'pull',
+    }).map((m) => m.purchase.id),
+    [],
+    'the pull account is not a learned source',
+  );
+  assert.deepEqual(ids([named], [waiting]), [], 'nor is an unlearned card');
+  assert.deepEqual(
+    ids([{ ...named, cardId: 'venture' }], [waiting]),
+    ['c1'],
+    'the card the person set on the bill counts',
+  );
+  assert.deepEqual(
+    findChargeMatches({
+      ...input([{ ...named, paysItself: true }], [onPull]),
+      pullAccountId: 'pull',
+    }).map((m) => m.purchase.id),
+    ['p1'],
+    'autopay keeps the pull account',
+  );
+  // A hand pick offers every card and account for a bill not on autopay.
+  const picks = rankChargeCandidates({
+    bill: bill(),
+    payment: pay(at(-1)),
+    purchases: [waiting, onPull],
+    pullAccountId: null,
+    isLinkHistory: () => false,
+  }).map((purchase) => purchase.id);
+  assert.deepEqual([...picks].sort(), ['c1', 'p1']);
 }
 
 console.log('runwayRememberedBills: ok');

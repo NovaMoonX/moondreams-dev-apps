@@ -68,7 +68,7 @@ function PaymentChargeRows({
           purchase.billRef.dueOn === dueOn,
       ) ?? null,
   );
-  const { candidates } = useChargeCandidates(billId, dueOn);
+  const { payment, candidates } = useChargeCandidates(billId, dueOn);
   if (matched !== null && onOpenPurchase) {
     return (
       <ActionGroup>
@@ -95,6 +95,7 @@ function PaymentChargeRows({
   }
   if (
     matched !== null ||
+    (payment?.paid?.auto?.purchaseId ?? null) !== null ||
     level !== 'link' ||
     candidates.length === 0 ||
     !onPickCharge
