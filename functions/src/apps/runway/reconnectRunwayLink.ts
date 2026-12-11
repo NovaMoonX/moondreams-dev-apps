@@ -139,20 +139,19 @@ export const reconnectRunwayLink = onCall(
           remapped !== null &&
           JSON.stringify(remapped.providerAccounts) !==
             JSON.stringify(sealed.providerAccounts);
-        if (status === 'needsAttention' || hasChanged) {
-          transaction.update(linkRef, {
-            status: 'active',
-            ...(hasChanged
-              ? {
-                  sealed: sealWithKey(
-                    planKey,
-                    { ...sealed, providerAccounts: remapped.providerAccounts },
-                    SEALED_SCHEMA_VERSION,
-                  ),
-                }
-              : {}),
-          });
-        }
+        transaction.update(linkRef, {
+          status: 'active',
+          reconnectedAt: Date.now(),
+          ...(hasChanged
+            ? {
+                sealed: sealWithKey(
+                  planKey,
+                  { ...sealed, providerAccounts: remapped.providerAccounts },
+                  SEALED_SCHEMA_VERSION,
+                ),
+              }
+            : {}),
+        });
         return {
           newAccounts: remapped?.newAccounts ?? 0,
           added: remapped?.added ?? [],
