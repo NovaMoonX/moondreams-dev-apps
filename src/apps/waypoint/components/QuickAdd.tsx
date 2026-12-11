@@ -11,23 +11,30 @@ import {
   Button,
   DropdownMenu,
   DropdownMenuFactories,
-  Textarea,
 } from '@moondreamsdev/dreamer-ui/components';
 import { useToast } from '@moondreamsdev/dreamer-ui/hooks';
 import { join } from '@moondreamsdev/dreamer-ui/utils';
 import { useQueries, useQueryClient } from '@tanstack/react-query';
 import {
-  ArrowUp,
   ChevronDown,
   Lightbulb,
   MapPin,
+  Mic,
   Plane,
+  Plus,
   Users,
 } from 'lucide-react';
 
 import AppCheckbox from '@/components/AppCheckbox';
+import DictationField from '@/components/DictationField';
+import Drawer from '@/components/Drawer';
+import MicrophoneAccess from '@/components/MicrophoneAccess';
+import { appendDictated, useDictation } from '@/hooks/useDictation';
 import { useGrowingTextarea } from '@/hooks/useGrowingTextarea';
+import { useMediaQuery } from '@/hooks/useMediaQuery';
 import { reportFallback } from '@/lib/fallbacks/fallbacks';
+import { buildNameHints } from '@/lib/speech/nameHints';
+import type { VoiceIdentity } from '@/lib/speech/voice/types';
 import { findTopPlace } from '@/lib/places/placesLookup';
 import { isPlacesSearchAvailable } from '@/lib/places/placesApi';
 import type {
@@ -319,7 +326,24 @@ function FlightDoor({
   );
 }
 
-const FIELD_MAX_LINES = 6;
+const FIELD_MAX_LINES = 8;
+const MAX_TEXT_LENGTH = 2000;
+const VOICE_IDENTITY: VoiceIdentity = {
+  id: 'waypoint-quick-add',
+  label: 'Quick add',
+  device: { naturalVoice: false, systemVoiceHints: [], rate: 1, pitch: 1 },
+};
+const DICTATION_COPY = {
+  micLabel: 'Say what to add',
+  stopLabel: 'Stop listening',
+  listening: 'Listening',
+  formatting: 'Writing it down…',
+  nothingHeard: "Didn't catch that. Tap the mic to try again, or type it.",
+  listenFailed: "Couldn't listen just now. Type it instead.",
+  didNotFit: "Some of what you said didn't fit.",
+};
+const ROUND_HIT =
+  "relative before:absolute before:-inset-0.5 before:content-['']";
 const CHIP_HIT =
   "relative before:absolute before:-inset-y-1.5 before:inset-x-0 before:content-['']";
 const CHIP_CLASS = `${CHIP_HIT} h-7 gap-1 rounded-full px-2.5 text-xs font-medium`;
@@ -342,6 +366,30 @@ export default function QuickAdd({
   const [overrides, setOverrides] = useState<Record<string, LineOverride>>({});
   const [isSaving, setIsSaving] = useState(false);
   const dayCount = getDayCount(trip.startDate, trip.endDate);
+  const isPhone = useMediaQuery().isBelow('sm');
+  const [isOpen, setIsOpen] = useState(false);
+  const lang = useMemo(() => navigator.language || 'en-US', []);
+  const dictation = useDictation({
+    lang,
+    identity: VOICE_IDENTITY,
+    cloudListening: null,
+    getNameHints: () =>
+      buildNameHints(
+        events.flatMap((event) =>
+          [event.title, event.locationName ?? ''].map((text) => ({
+            text,
+            rank: 0,
+            weight: 1,
+          })),
+        ),
+        { exclude: (text) => text.includes('@') },
+      ),
+    onWords: (spoken) => {
+      const next = appendDictated(text, spoken, MAX_TEXT_LENGTH);
+      setText(next.text);
+      return next.isCut;
+    },
+  });
 
   useEffect(() => {
     const timer = window.setTimeout(() => setSettledText(text), SETTLE_MS);
@@ -546,7 +594,8 @@ export default function QuickAdd({
     setText('');
     setSettledText('');
     setOverrides({});
-    fieldRef.current?.focus();
+    if (isPhone) setIsOpen(false);
+    else fieldRef.current?.focus();
     addToast({
       title: getAddedTitle(saved),
       type: 'success',
@@ -559,7 +608,8 @@ export default function QuickAdd({
     if (
       event.key === 'Enter' &&
       !event.shiftKey &&
-      !event.nativeEvent.isComposing
+      !event.nativeEvent.isComposing &&
+      window.matchMedia('(hover: hover)').matches
     ) {
       event.preventDefault();
       void handleAdd();
@@ -568,40 +618,31 @@ export default function QuickAdd({
 
   const example = `try “dinner ${getWeekday(trip, 0)} 7” or “lunch ${getWeekday(trip, Math.min(1, dayCount - 1))}”`;
 
-  return (
+  const body = (
     <div className='space-y-2'>
-      <div className='flex items-start gap-2'>
-        <Textarea
-          ref={fieldRef}
-          rows={1}
-          variant='outline'
-          aria-label='Quick add'
-          placeholder='Add to the plan'
-          className='min-h-10 flex-1 resize-none'
-          value={text}
-          onChange={(event) => setText(event.target.value)}
-          onKeyDown={onKeyDown}
-        />
-        {picked.length > 0 && (
-          <Button
-            type='button'
-            variant='secondary'
-            className='h-10 shrink-0 gap-1 rounded-full px-3'
-            disabled={isSaving}
-            aria-label={
-              picked.length > 1
-                ? `Add ${picked.length} to the plan`
-                : 'Add to the plan'
-            }
-            onClick={() => void handleAdd()}
-          >
-            <ArrowUp className='h-4 w-4' aria-hidden='true' />
-            {picked.length > 1 && (
-              <span className='text-sm font-medium'>{picked.length}</span>
-            )}
-          </Button>
-        )}
-      </div>
+      <DictationField
+        dictation={dictation}
+        value={text}
+        onChange={setText}
+        onSend={() => void handleAdd()}
+        onKeyDown={onKeyDown}
+        fieldRef={fieldRef}
+        placeholder='Add to the plan'
+        ariaLabel='Quick add'
+        maxLength={MAX_TEXT_LENGTH}
+        isBusy={isSaving}
+        canSend={picked.length > 0}
+        copy={{
+          ...DICTATION_COPY,
+          sendLabel:
+            picked.length > 1
+              ? `Add ${picked.length} to the plan`
+              : 'Add to the plan',
+        }}
+      />
+      {dictation.needsMicrophone && (
+        <MicrophoneAccess onAllowed={dictation.clearNeedsMicrophone} />
+      )}
       <p className='text-muted-foreground text-xs'>
         Read on your device, no AI: {example}
       </p>
@@ -817,5 +858,57 @@ export default function QuickAdd({
         </ul>
       )}
     </div>
+  );
+
+  if (!isPhone) return body;
+
+  return (
+    <>
+      <div className='flex items-center gap-2'>
+        <Button
+          type='button'
+          variant='base'
+          rounded='full'
+          className={join(
+            'border-border bg-background h-12 min-w-0 flex-1 justify-start gap-2 border px-4 text-left text-sm font-normal',
+            text.trim() === '' && 'text-muted-foreground',
+          )}
+          aria-label='Quick add'
+          onClick={() => setIsOpen(true)}
+        >
+          <Plus className='h-4 w-4 shrink-0' aria-hidden='true' />
+          <span className='truncate'>
+            {text.trim() === '' ? 'Add to the plan' : text}
+          </span>
+        </Button>
+        {dictation.canListen && dictation.phase === 'idle' && (
+          <Button
+            type='button'
+            variant='tertiary'
+            size='icon'
+            rounded='full'
+            className={join(ROUND_HIT, 'size-10 shrink-0')}
+            aria-label={DICTATION_COPY.micLabel}
+            onClick={() => {
+              setIsOpen(true);
+              dictation.start();
+            }}
+          >
+            <Mic className='h-4 w-4' aria-hidden='true' />
+          </Button>
+        )}
+      </div>
+      <Drawer
+        isOpen={isOpen}
+        onClose={() => {
+          dictation.cancel();
+          setIsOpen(false);
+        }}
+        title='Add to the plan'
+        showCloseButton
+      >
+        <div className='pb-2'>{body}</div>
+      </Drawer>
+    </>
   );
 }
