@@ -1177,6 +1177,13 @@ An event's other choices are `apps/waypoint/trips/{tripId}/eventOptions/{id}` (`
 - **Rules.** `flights` is read for members and written by the server only.
 - **Not yet.** A codeshare number may find no live status.
 
+## Wallet card (Issue 90, server)
+
+- **Card.** `functions/src/apps/waypoint/wallet/buildTripCard.ts` turns one person's side of a trip into a wallet-neutral `WalletCard` (`functions/src/wallet/types.ts`, copied from `src/lib/wallet/walletCard.ts`): pure, no Routes call, and fed only by `readTripCardInput.ts`, whose readers take titles, times, places, first names and addresses and never money, confirmation or door codes, notes, emails, to-dos, ideas, votes, history, marks or the join code. `check:waypoint-wallet-card` runs product's table as cases and scans every output for the seed's codes and emails.
+- **Apple.** `functions/src/wallet/applePass.ts` writes the `generic` pass, its manifest and a detached PKCS #7 signature (`node-forge`), zipped with `yazl`. `getWaypointWalletCard` (callable) returns the card and, for `ADD`, a one-use `passDownload` link; `walletCards/{tripId}_{uid}` is server-only (`firestore.rules` refuses every client). The signing secret `WAYPOINT_APPLE_PASS_SIGNING` is read at run time through `createOptionalSecretReader` (`maxLength` raised for it), so it is optional until the owner runs `npm run waypoint:wallet-setup`.
+- **Private flag.** `passDownload` writes `walletCardAddedAt` (merge, with `tripId` and `updatedAt`) on `apps/waypoint/tripPrefs/{uid}/trips/{tripId}` with the Admin SDK once the signed pass is ready, just before it is sent (an instance may be stopped after its response), which the Needs you offer and the sheet's "Already in your Wallet" line read: it is when the pass was last downloaded. A failed write is logged (`waypoint.wallet.addedMarkFailed`) and never changes the response; the `ADD` call itself leaves trip prefs alone.
+- **Why it is built this way.** Signing, the library choice and the download link: `docs/decisions/2026-12-10-wallet-pass.md`.
+
 ## Travelling together and adding for someone (Issue 81)
 
 - **Join.** `getJoinableJourneys(infos, uid, direction, way)` lists the journeys one way and direction the person isn't on (timed ways only); `TravelInfoFlow` asks them as a `joinStep` after the way and, when one is picked, skips the flight and details steps. `joinTravelInfo` writes one batch: the traveller appended to the picked journey's `travellerIds`, and their own journey that direction deleted when they were alone on it, else them taken off it. It is allowed for the person themselves or an Admin, does nothing when they are already on it, and refuses past `TRAVEL_TRAVELLER_LIMIT`.

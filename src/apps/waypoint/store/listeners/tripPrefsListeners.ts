@@ -8,6 +8,8 @@ const toPrefs = (tripId: string, data: Partial<TripMemberPrefs>): TripMemberPref
   welcomeClosedAt: data.welcomeClosedAt ?? null,
   timeToPlanDismissedAt: data.timeToPlanDismissedAt ?? null,
   timeToPlanDismissedSigns: data.timeToPlanDismissedSigns ?? null,
+  walletOfferClosedAt: data.walletOfferClosedAt ?? null,
+  walletCardAddedAt: data.walletCardAddedAt ?? null,
   updatedAt: data.updatedAt ?? 0,
 });
 

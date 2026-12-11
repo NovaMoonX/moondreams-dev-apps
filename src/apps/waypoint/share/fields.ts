@@ -602,6 +602,8 @@ const TRIP_MEMBER_PREFS_FIELDS = {
   welcomeClosedAt: 'never',
   timeToPlanDismissedAt: 'never',
   timeToPlanDismissedSigns: 'never',
+  walletOfferClosedAt: 'never',
+  walletCardAddedAt: 'never',
   updatedAt: 'never',
 } satisfies Record<keyof TripMemberPrefs, ShareDecision>;
 

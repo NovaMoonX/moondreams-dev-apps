@@ -103,6 +103,8 @@ export { getWaypointRouteMatrix } from './apps/waypoint/getWaypointRouteMatrix.j
 export { getWaypointRoutes } from './apps/waypoint/getWaypointRoutes.js';
 export { getWaypointPlaceDetails } from './apps/waypoint/getWaypointPlaceDetails.js';
 export { lookupWaypointFlight } from './apps/waypoint/lookupWaypointFlight.js';
+export { getWaypointWalletCard } from './apps/waypoint/wallet/getWaypointWalletCard.js';
+export { passDownload } from './wallet/passDownload.js';
 export { trackWaypointFlights } from './apps/waypoint/trackWaypointFlights.js';
 export { trackWaypointFlightsOnTrip } from './apps/waypoint/trackWaypointFlights.js';
 export { refreshWaypointFlights } from './apps/waypoint/refreshWaypointFlights.js';
