@@ -1,11 +1,13 @@
-import { useState, type KeyboardEvent } from 'react';
+import { useState, type KeyboardEvent, type ReactNode } from 'react';
 
 import { Badge, Button, Modal } from '@moondreamsdev/dreamer-ui/components';
+import { useToast } from '@moondreamsdev/dreamer-ui/hooks';
 import { join } from '@moondreamsdev/dreamer-ui/utils';
-import { Archive, ArchiveRestore, DoorOpen, Layers } from 'lucide-react';
+import { Archive, ArchiveRestore, DoorOpen, Layers, UserMinus, UserPlus } from 'lucide-react';
 
 import ChangeBadge from '@apps/waypoint/components/ChangeBadge';
 import EventAttendeeAvatars from '@apps/waypoint/components/EventAttendeeAvatars';
+import EventPeopleLine from '@apps/waypoint/components/EventPeopleLine';
 import EventWeatherChip from '@apps/waypoint/components/EventWeatherChip';
 import LocationLink from '@apps/waypoint/components/LocationLink';
 import SlimTimelineRow from '@apps/waypoint/components/SlimTimelineRow';
@@ -18,6 +20,10 @@ import { getEventNavigationLocation } from '@apps/waypoint/utils/navigationLocat
 import PlaceDetailsDrawer from '@apps/waypoint/components/PlaceDetailsDrawer';
 import NotesField from '@apps/waypoint/components/NotesField';
 import FallbackImage from '@/components/FallbackImage';
+import { useAppDispatch } from '@/store';
+import { getErrorMessage } from '@/utils/errorUtils';
+import { setEventAttendance } from '@apps/waypoint/store/actions/eventActions';
+import { canJoinEvent } from '@apps/waypoint/utils/roleGuards';
 import { useMediaQuery } from '@/hooks/useMediaQuery';
 import ExternalLinkText from '@/components/ExternalLinkText';
 import type { HourForecast } from '@/lib/weather/types';
@@ -49,7 +55,11 @@ const EVENT_NOTES_PLACEHOLDER = 'Reservation name, what to bring, where to meet�
 interface EventCardProps {
   trip: TripSpace;
   event: TimelineEvent;
+  currentUserId: string;
+  /** Stacking, which only the plan's stewards do. */
   canEdit: boolean;
+  /** Modify and notes: the plan's stewards, or the author of their own thing. */
+  canChange: boolean;
   /** Only an admin may archive or restore an event — everyone else, including editors who
    * could otherwise modify it, sees an archived event fully read-only. */
   canArchive: boolean;
@@ -106,6 +116,8 @@ export interface EventDetailLinesProps {
   showNotesIndicator?: boolean;
   showChangeHistory?: boolean;
   showAttendees?: boolean;
+  /** Stands in for the faces of who's coming. */
+  peopleLine?: ReactNode;
   /** Cards abbreviate the zone ("PDT"); the full details view spells it out. */
   zoneStyle?: ZoneStyle;
   weather?: HourForecast | null;
@@ -122,6 +134,7 @@ export function EventDetailLines({
   showNotesIndicator,
   showChangeHistory = true,
   showAttendees = true,
+  peopleLine = null,
   zoneStyle = 'short',
   weather = null,
   weatherPlace = null,
@@ -208,9 +221,9 @@ export function EventDetailLines({
           <ExternalLinkText href={trackingUrl} label='Track flight status' />
         </div>
       )}
-      {showAttendees && event.attendeeTargetType !== 'EVERYONE_INCLUDING_FUTURE' && (
+      {showAttendees && event.attendeeTargetType !== 'EVERYONE_INCLUDING_FUTURE' && (peopleLine ?? (
         <EventAttendeeAvatars trip={trip} events={[event]} />
-      )}
+      ))}
       {arriveByLabel && (
         <div className='space-y-0.5 text-sm'>
           <p className='flex items-center gap-2 font-medium'>
@@ -262,7 +275,9 @@ export function EventDetailLines({
 export function EventCard({
   trip,
   event,
+  currentUserId,
   canEdit,
+  canChange,
   canArchive,
   showCover,
   showAttendees,
@@ -279,13 +294,43 @@ export function EventCard({
 }: EventCardProps) {
   // An archived event is read-only for everyone but an admin, who may only unarchive it.
   const canModify = canEdit && !event.isArchived;
+  const canChangeThis = canChange && !event.isArchived;
   const canToggleArchive = canArchive;
+  const dispatch = useAppDispatch();
+  const { addToast } = useToast();
+  const [justSet, setJustSet] = useState<boolean | null>(null);
+  const isIn = event.assignedMemberIds.includes(currentUserId);
+  // The last person on an event removes it rather than leaving it empty.
+  const canJoinOrLeave = canJoinEvent(trip, currentUserId, event) && !(isIn && event.assignedMemberIds.length === 1);
+  const setAttendance = async (nextIsIn: boolean, isUndo = false) => {
+    try {
+      await dispatch(setEventAttendance({ uid: currentUserId, trip, eventId: event.id, isIn: nextIsIn })).unwrap();
+      setJustSet(isUndo ? null : nextIsIn);
+    } catch (attendanceError) {
+      addToast({ title: 'Couldn’t change that', description: getErrorMessage(attendanceError, 'Please try again.'), type: 'error' });
+    }
+  };
+  const joinAction = canJoinOrLeave || justSet !== null
+    ? { label: isIn ? 'I’m out' : 'I’m in', isIn, onClick: () => void setAttendance(!isIn) }
+    : null;
+  const getPeopleLine = (isDetailed: boolean) => (
+    <EventPeopleLine
+      trip={trip}
+      event={event}
+      currentUserId={currentUserId}
+      isDetailed={isDetailed}
+      justSet={justSet === null ? null : { isIn: justSet, onUndo: () => void setAttendance(!justSet, true) }}
+    />
+  );
   const stackActionLabel = isStacked ? 'Edit stack' : isGrouped ? 'Stack whole group' : 'Stack event';
   const [isDrawerOpen, setIsDrawerOpen] = useState(false);
   const [isEditingNotes, setIsEditingNotes] = useState(false);
-  const hasDesktopNotes = Boolean(event.notes) || canModify;
+  const hasDesktopNotes = Boolean(event.notes) || canChangeThis;
   const hasDesktopBadges = EXPENSE_TRACKED_EVENT_TYPES.includes(event.eventType) && !event.isArchived;
-  const closeDrawer = () => setIsDrawerOpen(false);
+  const closeDrawer = () => {
+    setIsDrawerOpen(false);
+    setJustSet(null);
+  };
   const isSmallScreen = useMediaQuery().isBelow('sm');
   const imageUrl = showCover ? getDisplayImage(event) : null;
   const isTravel = event.eventType === 'TRAVEL';
@@ -347,7 +392,13 @@ export function EventCard({
           Suggest a change
         </Button>
       )}
-      {canModify && (
+      {joinAction && (
+        <Button type='button' size='sm' variant='secondary' onClick={joinAction.onClick}>
+          {joinAction.isIn ? <UserMinus className='h-4 w-4' /> : <UserPlus className='h-4 w-4' />}
+          {joinAction.label}
+        </Button>
+      )}
+      {canChangeThis && (
         <Button
           type='button'
           size='sm'
@@ -402,9 +453,10 @@ export function EventCard({
                 showNotes={false}
                 showNotesIndicator={isSmallScreen}
                 showAttendees={showAttendees}
+                peopleLine={getPeopleLine(!isSmallScreen)}
                 weather={weather}
                 weatherPlace={weatherPlace}
-                canEdit={canModify}
+                canEdit={canChangeThis}
                 onSaveNotes={onSaveNotes}
               />
             </div>
@@ -438,7 +490,13 @@ export function EventCard({
                     <Layers className={join('h-4 w-4', isStacked && 'fill-current text-primary')} />
                   </Button>
                 )}
-                {canModify && (
+                {joinAction && (
+                  <Button type='button' size='sm' variant='secondary' className='ml-2' onClick={joinAction.onClick}>
+                    {joinAction.isIn ? <UserMinus className='h-4 w-4' /> : <UserPlus className='h-4 w-4' />}
+                    {joinAction.label}
+                  </Button>
+                )}
+                {canChangeThis && (
                   <Button type='button' size='sm' variant='secondary' onClick={() => onEdit(event)}>
                     Modify
                   </Button>
@@ -453,7 +511,7 @@ export function EventCard({
                   <NotesField
                     key={event.id}
                     notes={event.notes}
-                    canEdit={canModify}
+                    canEdit={canChangeThis}
                     onSave={(notes) => onSaveNotes(event, notes)}
                     variant='subtle'
                     onEditingChange={setIsEditingNotes}
@@ -491,7 +549,8 @@ export function EventCard({
               weatherPlace={weatherPlace}
               showTitle={false}
               showNotes
-              canEdit={canModify}
+              peopleLine={getPeopleLine(true)}
+              canEdit={canChangeThis}
               onSaveNotes={onSaveNotes}
             />
             {actionButtons}
@@ -501,12 +560,13 @@ export function EventCard({
       {isSmallScreen && (
         <PlaceDetailsDrawer
           isOpen={isDrawerOpen}
-          onClose={() => setIsDrawerOpen(false)}
+          onClose={closeDrawer}
           title={event.title}
           imageUrl={getDisplayImage(event)}
           location={getEventNavigationLocation(event)}
           linkUrl={event.linkUrl}
-          onEdit={canModify ? () => { closeDrawer(); onEdit(event); } : null}
+          onEdit={canChangeThis ? () => { closeDrawer(); onEdit(event); } : null}
+          join={joinAction}
           stackLabel={stackActionLabel}
           onStack={canModify ? () => { closeDrawer(); onStack(event); } : null}
           onSuggest={onSuggest ? () => { closeDrawer(); onSuggest(event); } : null}
@@ -526,7 +586,8 @@ export function EventCard({
             weatherPlace={weatherPlace}
             showTitle={false}
             showNotes
-            canEdit={canModify}
+            peopleLine={getPeopleLine(true)}
+            canEdit={canChangeThis}
             onSaveNotes={onSaveNotes}
           />
         </PlaceDetailsDrawer>

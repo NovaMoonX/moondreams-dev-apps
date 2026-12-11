@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 
 import { Button } from '@moondreamsdev/dreamer-ui/components';
-import { Archive, Layers, ListChecks, MessageSquarePlus, Receipt } from 'lucide-react';
+import { Archive, Layers, ListChecks, MessageSquarePlus, Pencil, Receipt } from 'lucide-react';
 
 import Drawer from '@/components/Drawer';
 import FallbackImage from '@/components/FallbackImage';
@@ -19,6 +19,8 @@ interface PlaceDetailsDrawerProps {
   location: Pick<TimelineEvent, 'locationName' | 'address' | 'latitude' | 'longitude'>;
   linkUrl: string | null;
   onEdit: (() => void) | null;
+  /** "I'm in" or "I'm out", beside the main action. */
+  join?: { label: string; onClick: () => void } | null;
   archiveLabel?: string | null;
   onArchive?: (() => void) | null;
   stackLabel?: string | null;
@@ -37,6 +39,7 @@ export function PlaceDetailsDrawer({
   location,
   linkUrl,
   onEdit,
+  join = null,
   archiveLabel,
   onArchive,
   stackLabel,
@@ -55,13 +58,18 @@ export function PlaceDetailsDrawer({
   const primaryLabel = canNavigate ? 'Navigate' : linkUrl ? 'Visit site' : onEdit ? 'Modify' : null;
 
   const getFooter = () => {
-    if (primaryLabel === null) {
+    if (primaryLabel === null && join === null) {
       return undefined;
     }
     return (
       <div className='flex items-center gap-2'>
+        {primaryLabel === null && join && (
+          <Button type='button' size='lg' variant='secondary' className='flex-1' onClick={join.onClick}>
+            {join.label}
+          </Button>
+        )}
         {primaryLabel === 'Navigate' && (
-          <Button type='button' size='lg' className='flex-1' onClick={() => openMapNavigation(location)}>
+          <Button type='button' size='lg' className='min-w-0 flex-1' onClick={() => openMapNavigation(location)}>
             Navigate
           </Button>
         )}
@@ -75,9 +83,22 @@ export function PlaceDetailsDrawer({
             Modify
           </Button>
         )}
+        {primaryLabel !== null && join && (
+          <Button type='button' size='lg' variant='secondary' className='shrink-0 !px-4 whitespace-nowrap' onClick={join.onClick}>
+            {join.label}
+          </Button>
+        )}
         {primaryLabel !== 'Modify' && onEdit && (
-          <Button type='button' size='lg' variant='secondary' onClick={() => onEdit()}>
-            Modify
+          <Button
+            type='button'
+            size='lg'
+            variant='secondary'
+            className={join === null ? 'shrink-0 whitespace-nowrap' : 'shrink-0 self-stretch !px-3.5'}
+            aria-label={join === null ? undefined : 'Modify'}
+            title={join === null ? undefined : 'Modify'}
+            onClick={() => onEdit()}
+          >
+            {join === null ? 'Modify' : <Pencil className='h-5 w-5' />}
           </Button>
         )}
       </div>

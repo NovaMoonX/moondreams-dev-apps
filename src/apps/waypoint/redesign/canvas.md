@@ -1240,7 +1240,7 @@ Every step: a thin progress line at the top (4 segments of 2px, done in `primary
 
 ### 5.4 I'm in
 
-*Jordan · Exploring downtown (he's not on it).* The sheet's footer has a quiet "I'm in" beside "Navigate"; after the tap: "You're in · Undo" on the people line, button reads "I'm out".
+*Jordan · Exploring downtown (he's not on it).* The sheet's footer has a quiet "I'm in" beside "Navigate"; after the tap the people line names him with the others and a soft Undo chip, button reads "I'm out".
 
 ### 5.5 Bookings
 
