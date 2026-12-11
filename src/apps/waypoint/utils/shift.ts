@@ -1,4 +1,5 @@
 import { toLocalTimeInputValue } from '@/utils/dateInputUtils';
+import { getLocalDayIndex } from '@/utils/dateRangeUtils';
 import type { TimelineEvent, TripSpace } from '@apps/waypoint/types';
 import { getEventTime, isRelativeTrip } from '@apps/waypoint/utils/tripTime';
 
@@ -96,6 +97,42 @@ export function shiftEventFields(
   const moveBy = (at: number | null) =>
     at === null ? null : at + minutes * MINUTE_MS;
   return { startAt: moveBy(event.startAt), endAt: moveBy(event.endAt) };
+}
+
+/** The day an event is on: its own day offset on a relative trip, the local day of its start on an absolute one; `null` without either. */
+export function getEventDayIndex(trip: TripSpace, event: TimelineEvent) {
+  if (isRelativeTrip(trip)) return event.dayIndex ?? null;
+  return event.startAt === null ? null : getLocalDayIndex(trip.startDate, event.startAt);
+}
+
+/**
+ * The fields that carry an event to another trip day and keep its clock time: the day offsets (start and end by the
+ * same delta, so a span keeps its length) on a relative trip, the instants by whole local days on an absolute one.
+ */
+export function moveEventFieldsToDay(
+  trip: TripSpace,
+  event: TimelineEvent,
+  dayIndex: number,
+): Partial<TimelineEvent> {
+  const current = getEventDayIndex(trip, event);
+  const delta = current === null ? 0 : dayIndex - current;
+  if (isRelativeTrip(trip)) {
+    return current === null
+      ? { dayIndex, endDayIndex: dayIndex }
+      : { dayIndex: current + delta, endDayIndex: (event.endDayIndex ?? current) + delta };
+  }
+  const moveBy = (at: number | null) => {
+    if (at === null) return null;
+    const moved = new Date(at);
+    moved.setDate(moved.getDate() + delta);
+    return moved.getTime();
+  };
+  return {
+    startAt: moveBy(event.startAt),
+    endAt: moveBy(event.endAt),
+    ...(typeof event.dayIndex === 'number' ? { dayIndex: event.dayIndex + delta } : {}),
+    ...(typeof event.endDayIndex === 'number' ? { endDayIndex: event.endDayIndex + delta } : {}),
+  };
 }
 
 /** The later events that day that share a person with this one and sit at a clock time; travel, archived and part-of-day spots stay. */

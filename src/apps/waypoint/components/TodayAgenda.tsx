@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 
 import { Button } from '@moondreamsdev/dreamer-ui/components';
 import { join } from '@moondreamsdev/dreamer-ui/utils';
@@ -25,6 +25,8 @@ interface TodayAgendaProps {
   now: number;
   limit?: number;
   onViewAll?: () => void;
+  /** Sits at the heading's end, beside See all. */
+  headerAction?: ReactNode;
   onOpenEvent: (event: TimelineEvent) => void;
   /** A day's check-ins, check-outs, pick-ups and returns, placed among the events by time. */
   logistics?: LogisticsEntry[];
@@ -39,6 +41,7 @@ function TodayAgenda({
   now,
   limit,
   onViewAll,
+  headerAction,
   onOpenEvent,
   logistics = [],
   onOpenLogistics,
@@ -172,6 +175,7 @@ function TodayAgenda({
         <h3 className='text-muted-foreground text-xs font-medium tracking-wide uppercase'>
           {title}
         </h3>
+        {headerAction}
         {onViewAll && (
           <Button
             type='button'
