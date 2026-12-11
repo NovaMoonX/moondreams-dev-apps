@@ -45,6 +45,7 @@ const link = (
   createdAt: 0,
   needsCardConsent: false,
   cardDetails: null,
+  reconnectedAt: null,
   institutionName: 'Capital One',
   institutionLogo: null,
   institutionDomain: null,
