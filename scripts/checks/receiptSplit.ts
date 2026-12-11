@@ -4,7 +4,10 @@ import {
   allocateByWeight,
   itemizeLine,
   getReceiptTotalCents,
+  getTipCents,
   getTipFromPercent,
+  getTipPercent,
+  getTypedTipCents,
   splitReceipt,
   type ReceiptLine,
 } from '../../src/apps/waypoint/utils/receiptSplit.ts';
@@ -98,5 +101,45 @@ Array.from({ length: 500 }).forEach(() => {
   const unclaimedCents = sum(randomLines.filter((l) => result.unclaimedLineIds.includes(l.id)).map((l) => l.priceCents));
   assert.equal(owed, result.totalCents - unclaimedCents, allClaimed ? 'claimed bill adds up' : 'unclaimed lines are left out');
 });
+
+// The same tip typed as a percent or as dollars gives the same split
+const tipPeople = ['ana', 'ben', 'cy'];
+const tipClaims = { nachos: tipPeople, burger: ['ana'], salad: ['ben'], steak: ['cy'] };
+const splitWithTip = (tipCents: number) =>
+  splitReceipt({
+    lines,
+    claims: tipClaims,
+    people: tipPeople,
+    taxCents: 631,
+    feesCents: 0,
+    discountCents: 300,
+    tipCents,
+    tipSplit: 'PROPORTIONAL',
+  });
+[15, 18, 22, 12.5].forEach((percent) => {
+  const fromPercent = getTypedTipCents('PERCENT', percent, lines, 300);
+  const fromAmount = getTypedTipCents('AMOUNT', fromPercent, lines, 300);
+  assert.equal(fromAmount, fromPercent);
+  assert.deepEqual(splitWithTip(fromAmount).totals, splitWithTip(fromPercent).totals);
+  assert.equal(
+    getTipCents(`${percent}` as `${number}`, 0, 0, lines, 300),
+    fromPercent,
+  );
+});
+
+// A custom tip is the cents last typed; a preset, none and the receipt's tip ignore it
+assert.equal(getTipCents('CUSTOM', 123, 900, lines, 0), 123);
+assert.equal(getTipCents('NONE', 123, 900, lines, 0), 0);
+assert.equal(getTipCents('RECEIPT', 123, 900, lines, 0), 900);
+
+// Switching a $1.23 tip on a $1,000 basis to % and back never changes its cents
+const bigBill: ReceiptLine[] = [{ id: 'feast', name: 'Feast', priceCents: 100000 }];
+const typedCents = getTypedTipCents('AMOUNT', 123, bigBill, 0);
+const shownPercent = getTipPercent(typedCents, 100000, 2);
+assert.equal(shownPercent, 0.12);
+assert.equal(getTipCents('CUSTOM', typedCents, 0, bigBill, 0), 123);
+assert.equal(getTipPercent(0, 100000, 2), null);
+assert.equal(getTipPercent(123, 0, 2), null);
+assert.equal(getTypedTipCents('PERCENT', 0.12, bigBill, 0), 120);
 
 console.log('receiptSplit checks passed');

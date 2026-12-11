@@ -92,6 +92,39 @@ export function getTipFromPercent(lines: ReceiptLine[], discountCents: number, p
   return tip;
 }
 
+export type TipUnit = 'PERCENT' | 'AMOUNT';
+export type TipChoice = 'NONE' | 'RECEIPT' | 'CUSTOM' | `${number}`;
+
+/** The tip in cents for the chosen option; a custom tip's cents come from the caller (what was typed, or held over a unit switch). */
+export function getTipCents(
+  choice: TipChoice,
+  customCents: number,
+  receiptTipCents: number,
+  lines: ReceiptLine[],
+  discountCents: number,
+) {
+  if (choice === 'NONE') return 0;
+  if (choice === 'RECEIPT') return receiptTipCents;
+  if (choice === 'CUSTOM') return customCents;
+  return getTipFromPercent(lines, discountCents, Number(choice));
+}
+
+/** Cents for what was typed: a dollar amount (already in cents) is the tip itself, a percent is taken of the items. */
+export function getTypedTipCents(
+  unit: TipUnit,
+  typed: number,
+  lines: ReceiptLine[],
+  discountCents: number,
+) {
+  return unit === 'AMOUNT' ? typed : getTipFromPercent(lines, discountCents, typed);
+}
+
+/** A tip's percent of the basis to at most `decimals` places, or null when there is nothing to show it against. */
+export function getTipPercent(tipCents: number, basisCents: number, decimals: number) {
+  if (tipCents <= 0 || basisCents <= 0) return null;
+  return Number(((tipCents * 100) / basisCents).toFixed(decimals));
+}
+
 const emptyTotal = (): ReceiptPersonTotal => ({
   itemsCents: 0,
   taxCents: 0,
