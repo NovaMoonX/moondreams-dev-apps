@@ -179,6 +179,7 @@ export const exchangeRunwayLink = onCall(
         needsCardConsent: null,
         logoShared: isLogoShared ? true : null,
         cardDetails: null,
+        reconnectedAt: null,
         historySweptAt: null,
         sealed: sealWithKey(planKey, { ...linkSealed }, SEALED_SCHEMA_VERSION),
       });
