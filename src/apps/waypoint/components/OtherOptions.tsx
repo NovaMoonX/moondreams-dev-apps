@@ -264,8 +264,6 @@ interface OtherOptionsProps {
   currentUserId: string;
   /** Off where a sheet's own title already says it. */
   hasHeading?: boolean;
-  /** With no options yet, only a quiet add line: for a list of cards, where a heading on every card is too much. */
-  isQuietWhenEmpty?: boolean;
 }
 
 /** An event's Other options: the event itself to keep, each option to vote on, and a way to add one. */
@@ -274,7 +272,6 @@ function OtherOptions({
   event,
   currentUserId,
   hasHeading = true,
-  isQuietWhenEmpty = false,
 }: OtherOptionsProps) {
   const dispatch = useAppDispatch();
   const { addToast } = useToast();
@@ -346,7 +343,6 @@ function OtherOptions({
     </li>
   );
 
-  const isQuiet = isQuietWhenEmpty && views.length === 0;
   const addButton = (
     <Button
       type='button'
@@ -363,10 +359,8 @@ function OtherOptions({
 
   return (
     <section aria-label='Other options' className='space-y-1'>
-      {hasHeading && !isQuiet && <SectionHeader title='Other options' />}
-      {isQuiet ? (
-        addButton
-      ) : views.length === 0 ? (
+      {hasHeading && <SectionHeader title='Other options' />}
+      {views.length === 0 ? (
         <ActionRow
           isRoomy
           icon={<Plus />}
