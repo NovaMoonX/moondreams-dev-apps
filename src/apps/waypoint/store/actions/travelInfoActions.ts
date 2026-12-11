@@ -1,5 +1,6 @@
 import { createAsyncThunk } from '@reduxjs/toolkit';
 import {
+  arrayUnion,
   collection,
   deleteDoc,
   doc,
@@ -222,5 +223,74 @@ export const leaveTravelInfo = createAsyncThunk<
       );
     }
     return created;
+  },
+);
+
+interface JoinTravelInput {
+  uid: string;
+  trip: TripSpace;
+  /** The journey to join. */
+  travelInfo: TravelInfo;
+  /** Who joins it: the person themselves, or anyone for an Admin. */
+  travellerId: string;
+  /** Their journey in the same direction, left in the same write. */
+  own: TravelInfo | null;
+}
+
+/** Puts someone on a journey already planned (the same flight or car), taking them off their own one in the same write. */
+export const joinTravelInfo = createAsyncThunk<
+  void,
+  JoinTravelInput,
+  { rejectValue: string }
+>(
+  'waypoint/travelInfo/join',
+  async ({ uid, trip, travelInfo, travellerId, own }, { rejectWithValue }) => {
+    const isAllowed =
+      isTripMember(trip, uid) &&
+      isTripMember(trip, travellerId) &&
+      (uid === travellerId || isTripAdmin(trip, uid));
+    if (!isAllowed) {
+      return rejectWithValue(
+        'You can join travel yourself, or add anyone as an Admin.',
+      );
+    }
+    if (travelInfo.travellerIds.includes(travellerId)) return undefined;
+    if (travelInfo.travellerIds.length >= TRAVEL_TRAVELLER_LIMIT) {
+      return rejectWithValue(
+        'That is more travellers than one journey can hold.',
+      );
+    }
+    const isOwnSame =
+      own === null ||
+      (own.id !== travelInfo.id &&
+        own.direction === travelInfo.direction &&
+        own.travellerIds.includes(travellerId));
+    if (!isOwnSame) return rejectWithValue('Unable to join this travel.');
+
+    const now = Date.now();
+    const batch = writeBatch(db);
+    batch.update(travelRefOf(trip.id, travelInfo.id), {
+      travellerIds: arrayUnion(travellerId),
+      lastEditedAt: now,
+    });
+    if (own !== null) {
+      const remaining = own.travellerIds.filter((id) => id !== travellerId);
+      if (remaining.length === 0) {
+        batch.delete(travelRefOf(trip.id, own.id));
+      } else {
+        batch.update(travelRefOf(trip.id, own.id), {
+          travellerIds: remaining,
+          lastEditedAt: now,
+        });
+      }
+    }
+    try {
+      await batch.commit();
+    } catch (writeError) {
+      return rejectWithValue(
+        getErrorMessage(writeError, 'Unable to join this travel.'),
+      );
+    }
+    return undefined;
   },
 );

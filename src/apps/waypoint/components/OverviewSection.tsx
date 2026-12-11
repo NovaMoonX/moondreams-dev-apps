@@ -33,7 +33,8 @@ import TodayAgenda, { TravelAgendaRow } from '@apps/waypoint/components/TodayAge
 import ArrivalsSheet from '@apps/waypoint/components/ArrivalsSheet';
 import { groupDayMarkers, type TravelDirectionKey, type TravelRowGroup } from '@apps/waypoint/utils/travelRows';
 import { canWriteTravel } from '@apps/waypoint/store/actions/travelInfoActions';
-import { getTravelMarkers } from '@apps/waypoint/utils/travelInfo';
+import { getMissingTravellers, getTravelMarkers } from '@apps/waypoint/utils/travelInfo';
+import GoingHomeRow from '@apps/waypoint/components/GoingHomeRow';
 import { getLogisticsEntries, type LogisticsEntry } from '@apps/waypoint/utils/timelineLogistics';
 import { toLocalHour } from '@apps/waypoint/utils/weather';
 import LiveOverview from '@apps/waypoint/components/LiveOverview';
@@ -87,6 +88,8 @@ interface OverviewSectionProps {
   scrubberSlot: HTMLElement | null;
   /** Opens one journey in the travel flow; `null` opens it to add one. */
   onOpenTravel?: (travelInfoId: string | null) => void;
+  /** An Admin adding travel for a member who hasn't added theirs. */
+  onAddTravelFor?: (uid: string, direction: TravelDirectionKey) => void;
 }
 
 function getRentalLocation(rental: Rental, leg: RentalLeg) {
@@ -121,7 +124,15 @@ function getOpenDetailsProps(label: string, onOpenDetails: () => void) {
   };
 }
 
-function OverviewSection({ trip, currentUserId, onViewDay, onOpenToDo, scrubberSlot, onOpenTravel }: OverviewSectionProps) {
+function OverviewSection({
+  trip,
+  currentUserId,
+  onViewDay,
+  onOpenToDo,
+  scrubberSlot,
+  onOpenTravel,
+  onAddTravelFor,
+}: OverviewSectionProps) {
   const now = useNow();
   const dispatch = useAppDispatch();
   const isLive = getTripStatus(trip, now) === 'ACTIVE';
@@ -132,7 +143,7 @@ function OverviewSection({ trip, currentUserId, onViewDay, onOpenToDo, scrubberS
   const weather = useTripWeather(trip, events, now);
   const rentals = useAppSelector(selectRentals);
   const travelInfos = useShownTravelInfos();
-  const [arrivalsDirection, setArrivalsDirection] = useState<TravelDirectionKey | null>(null);
+  const [arrivals, setArrivals] = useState<{ dayIndex: number; direction: TravelDirectionKey } | null>(null);
   const openTravelGroup = (group: TravelRowGroup) => {
     const [first] = group.markers;
     const isOne = group.markers.length === 1;
@@ -140,7 +151,7 @@ function OverviewSection({ trip, currentUserId, onViewDay, onOpenToDo, scrubberS
       onOpenTravel(first.travelInfoId);
       return;
     }
-    setArrivalsDirection(group.direction);
+    setArrivals({ dayIndex: first.dayIndex, direction: group.direction });
   };
   const [detail, setDetail] = useState<OverviewDetail | null>(null);
   const canEdit = canEditExistingItem(trip, currentUserId);
@@ -205,7 +216,18 @@ function OverviewSection({ trip, currentUserId, onViewDay, onOpenToDo, scrubberS
 
   // On a phone the cards only open their sheet, so with the gate open they become Rest of today's rows, in time order.
   const isLogisticsInAgenda = isEasierPlanning && isSmallScreen;
-  const todayTravel = getTravelMarkers(travelInfos).filter((marker) => marker.dayIndex === todayIndex);
+  const travelMarkers = getTravelMarkers(travelInfos);
+  const todayTravel = travelMarkers.filter((marker) => marker.dayIndex === todayIndex);
+  const tomorrowHome = travelMarkers.filter((marker) => marker.dayIndex === todayIndex + 1 && marker.direction === 'HOME');
+  const goingHome = isEasierPlanning && isLive && tomorrowHome.length > 0 && (
+    <GoingHomeRow
+      trip={trip}
+      dayIndex={todayIndex + 1}
+      markers={tomorrowHome}
+      missingIds={getMissingTravellers(travelInfos, Object.keys(trip.members), 'HOME')}
+      onOpen={() => setArrivals({ dayIndex: todayIndex + 1, direction: 'HOME' })}
+    />
+  );
   const todayLogistics = getLogisticsEntries(trip, stays, rentals).filter((entry) => entry.dayIndex === todayIndex);
   const openLogistics = (entry: LogisticsEntry) => {
     const stay = entry.subject.kind === 'STAY' ? stays.find((candidate) => candidate.id === entry.subject.id) : undefined;
@@ -326,6 +348,7 @@ function OverviewSection({ trip, currentUserId, onViewDay, onOpenToDo, scrubberS
             onEdit={canEdit ? () => rentalEditor.openEditor(rental) : null}
           />
         ))}
+        {!isSmallScreen && goingHome}
         {!isSmallScreen && todayTravel.length > 0 && (
           <ul className='divide-border border-border divide-y rounded-xl border'>
             {groupDayMarkers(todayTravel).map((group) => (
@@ -368,6 +391,7 @@ function OverviewSection({ trip, currentUserId, onViewDay, onOpenToDo, scrubberS
             travel={todayTravel}
             onOpenTravel={openTravelGroup}
           />
+          {goingHome}
           {isEasierPlanning && weatherCard}
           {hasTomorrow && (
             <TodayAgenda
@@ -406,15 +430,16 @@ function OverviewSection({ trip, currentUserId, onViewDay, onOpenToDo, scrubberS
           </Button>
         )}
       </div>
-      {arrivalsDirection !== null && (
+      {arrivals !== null && (
         <ArrivalsSheet
-          key={arrivalsDirection}
+          key={`${arrivals.dayIndex}-${arrivals.direction}`}
           trip={trip}
-          dayIndex={todayIndex}
-          initialDirection={arrivalsDirection}
+          dayIndex={arrivals.dayIndex}
+          initialDirection={arrivals.direction}
           isOpen
-          onClose={() => setArrivalsDirection(null)}
+          onClose={() => setArrivals(null)}
           onOpenTravel={onOpenTravel}
+          onAddTravelFor={onAddTravelFor}
           currentUserId={currentUserId}
         />
       )}

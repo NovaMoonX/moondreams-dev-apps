@@ -154,3 +154,34 @@ export function formatFoldLine(markers: readonly TravelMarker[]) {
     .join(' · ')
     .replace(/ (AM|PM)/g, '\u00a0$1');
 }
+
+/** Members with no journey in a direction, in the order given; for the way home, people who live there are left out. */
+export function getMissingTravellers(
+  infos: readonly TravelInfo[],
+  memberIds: readonly string[],
+  direction: Exclude<TravelDirection, 'BETWEEN'>,
+) {
+  return memberIds.filter((uid) => {
+    if (getJourneyFor(infos, uid, direction) !== null) return false;
+    return (
+      direction === 'THERE' ||
+      getJourneyFor(infos, uid, 'THERE')?.way !== 'LIVES_THERE'
+    );
+  });
+}
+
+/** Journeys in a direction and way someone could join: "Same flight as someone?" */
+export const getJoinableJourneys = (
+  infos: readonly TravelInfo[],
+  uid: string,
+  direction: Exclude<TravelDirection, 'BETWEEN'>,
+  way: TravelWay,
+) =>
+  isTimedWay(way)
+    ? infos.filter(
+        (info) =>
+          info.direction === direction &&
+          info.way === way &&
+          !info.travellerIds.includes(uid),
+      )
+    : [];

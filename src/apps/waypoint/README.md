@@ -27,6 +27,7 @@ Built:
 - [x] Ideas board, shared album link, copying the trip as Markdown, and packing suggestions for the weather
 - [x] Each person's way there and way home, shown on the Timeline as arrivals and departures
 - [x] Looking a flight up by its number, with its status on the day
+- [x] Joining someone's flight or car, changing just your own copy, and an Admin adding travel for someone
 
 Next:
 - [ ] Live travel status updates from members

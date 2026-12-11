@@ -70,9 +70,8 @@ export function useQuestionFlow({
     onAdvance?.(id);
     const done = new Set([...passed, id]);
     setPassed(done);
+    // Review is not latched here: a pick can add questions that reach the steps only on the next render.
     setOpenId(null);
-    if (steps.every((step) => step.id === id || isFoldedIn(step, done)))
-      setHasReviewed(true);
   };
 
   const asked = steps.filter(
