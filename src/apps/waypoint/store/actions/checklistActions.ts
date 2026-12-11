@@ -1,5 +1,6 @@
 import { createAsyncThunk } from '@reduxjs/toolkit';
 import {
+  arrayUnion,
   collection,
   deleteDoc,
   doc,
@@ -116,14 +117,22 @@ export const createChecklistItem = createAsyncThunk<
   },
 );
 
-/** Several to-dos in one write, so a pasted list lands whole or not at all. */
+const getTripRef = (tripId: string) =>
+  doc(db, 'apps', 'waypoint', 'trips', tripId);
+
+/** Several to-dos in one write, so a pasted list lands whole or not at all, with a new label saved to the trip in the same write. */
 export const createChecklistItems = createAsyncThunk<
   ChecklistItem[],
-  { tripId: string; uid: string; items: NewChecklistItem[] },
+  {
+    tripId: string;
+    uid: string;
+    items: NewChecklistItem[];
+    labelToSave: string | null;
+  },
   { rejectValue: string }
 >(
   'waypoint/checklist/createMany',
-  async ({ tripId, uid, items }, { rejectWithValue }) => {
+  async ({ tripId, uid, items, labelToSave }, { rejectWithValue }) => {
     const now = Date.now();
     const reads = items.map((values, index) =>
       readNewItem(tripId, uid, values, now + index),
@@ -133,12 +142,34 @@ export const createChecklistItems = createAsyncThunk<
       return rejectWithValue(failure);
     }
     const ready = reads.filter((read) => typeof read !== 'string');
-    const batch = writeBatch(db);
-    ready.forEach(({ ref, item }) => batch.set(ref, item));
-    await batch.commit();
+    const commit = (label: string | null) => {
+      const batch = writeBatch(db);
+      ready.forEach(({ ref, item }) => batch.set(ref, item));
+      if (label !== null) {
+        batch.update(getTripRef(tripId), {
+          checklistLabels: arrayUnion(label),
+        });
+      }
+      return batch.commit();
+    };
+    // Someone else can fill the trip's last label slot first; the to-dos still land.
+    await commit(labelToSave).catch((error: unknown) =>
+      labelToSave !== null &&
+      (error as { code?: unknown } | null)?.code === 'permission-denied'
+        ? commit(null)
+        : Promise.reject(error),
+    );
     return ready.map(({ item }) => item);
   },
 );
+
+/** Offers a label typed on an edited shared to-do to everyone. */
+export const saveChecklistLabel = createAsyncThunk<
+  void,
+  { tripId: string; label: string }
+>('waypoint/checklist/saveLabel', async ({ tripId, label }) => {
+  await updateDoc(getTripRef(tripId), { checklistLabels: arrayUnion(label) });
+});
 
 /** Takes back what was just added (an Undo), private or shared, in one write. */
 export const deleteChecklistItems = createAsyncThunk<

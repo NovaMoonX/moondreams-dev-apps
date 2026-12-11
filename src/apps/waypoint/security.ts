@@ -40,6 +40,7 @@ export function createTripSpace(values: CreateTripValues): TripSpace {
     timezone: values.timezone,
     city: values.city ?? null,
     noExpenseKeys: [],
+    checklistLabels: [],
     watchedMeals: null,
     areDatesTentative: values.areDatesTentative ?? false,
     dateShiftStatus: null,
