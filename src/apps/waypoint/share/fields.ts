@@ -426,6 +426,7 @@ const ANNOUNCEMENT_FIELDS = {
   title: 'shared',
   body: 'shared',
   expiresAt: 'notUseful',
+  sendPush: 'notUseful',
   dismissedBy: 'notUseful',
   createdBy: 'notUseful',
   createdAt: 'shared',

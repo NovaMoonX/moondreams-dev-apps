@@ -17,6 +17,7 @@ interface CreateAnnouncementInput {
   title: string;
   body: string;
   expiresAt: number | null;
+  sendPush: boolean;
 }
 
 export const createAnnouncement = createAsyncThunk<
@@ -26,16 +27,14 @@ export const createAnnouncement = createAsyncThunk<
 >(
   'waypoint/announcements/create',
   async (
-    { uid, trip, severity, title, body, expiresAt },
+    { uid, trip, severity, title, body, expiresAt, sendPush },
     { rejectWithValue },
   ) => {
     if (!isTripAdmin(trip, uid)) {
       return rejectWithValue('Only trip admins can post announcements.');
     }
-    if (!title.trim() || !body.trim()) {
-      return rejectWithValue(
-        'Enter a title and message for this announcement.',
-      );
+    if (!title.trim()) {
+      return rejectWithValue('Say what this announcement is about.');
     }
 
     const announcementRef = doc(
@@ -48,6 +47,7 @@ export const createAnnouncement = createAsyncThunk<
       title: title.trim(),
       body: body.trim(),
       expiresAt,
+      sendPush,
       dismissedBy: {},
       createdBy: uid,
       createdAt: Date.now(),
