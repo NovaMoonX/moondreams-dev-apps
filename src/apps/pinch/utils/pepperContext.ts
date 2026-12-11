@@ -124,6 +124,8 @@ export interface PepperScreenInput {
   }[];
   /** What the step on screen uses, at the servings being made, and whether the person has marked each as added. */
   stepLines: { name: string; amountText: string; isAdded: boolean }[];
+  /** Whether the block of those lines is folded to one line, or turned off for every cook; null when it is open. */
+  stepAmounts?: 'FOLDED' | 'OFF' | null;
   /** The offer to tick off what they add has already been made this cook, by Pepper or the screen, or the person already does it. */
   isAddOffered: boolean;
   /** The gather screen's lines per dish, or null elsewhere. */
@@ -226,6 +228,15 @@ export const buildPepperScreen = (input: PepperScreenInput) => {
       : [
           `Just looked up for this question: ${clip(plain(input.lookedUp), MAX_STEP_TEXT)}`,
         ]),
+    ...(input.stepAmounts === 'FOLDED'
+      ? [
+          'The ingredients under this step are folded to one line on screen; the step_ingredients tool can open them.',
+        ]
+      : input.stepAmounts === 'OFF'
+        ? [
+            'Ingredients under each step are turned off for every cook; the step_ingredients tool can turn them back on.',
+          ]
+        : []),
     ...(input.gatherLayout === undefined || input.gatherLayout === null
       ? []
       : [
