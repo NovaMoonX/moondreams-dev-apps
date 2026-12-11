@@ -295,6 +295,16 @@ export const MEAL_TYPE_EMOJIS: Record<MealType, string> = {
   SNACK: '🍿',
 };
 
+/** The marks on "Pencil something in"'s What pills. */
+export const PENCIL_IN_EMOJIS = {
+  BREAKFAST: MEAL_TYPE_EMOJIS.BREAKFAST,
+  LUNCH: MEAL_TYPE_EMOJIS.LUNCH,
+  DINNER: MEAL_TYPE_EMOJIS.DINNER,
+  DRINKS: '🍹',
+  SOMETHING: '✨',
+  GROCERIES: '🛒',
+} as const;
+
 export const MEAL_TYPE_BADGE_CLASSES: Record<MealType, string> = {
   BREAKFAST: 'bg-yellow-200 text-yellow-900 dark:bg-yellow-900 dark:text-yellow-100',
   LUNCH: 'bg-orange-200 text-orange-900 dark:bg-orange-900 dark:text-orange-100',

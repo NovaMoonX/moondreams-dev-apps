@@ -15,6 +15,7 @@ import { formatEventArriveBy, formatEventStartTime, getEventArriveByMs, getEvent
 import { toMinutes, type LogisticsEntry } from '@apps/waypoint/utils/timelineLogistics';
 import { getEventBadge, getGroupBadge } from '@apps/waypoint/utils/eventBadge';
 import WaypointMark from '@apps/waypoint/components/WaypointMark';
+import { formatEventTitle } from '@apps/waypoint/utils/eventTitle';
 
 interface TodayAgendaProps {
   trip: TripSpace;
@@ -99,7 +100,7 @@ function TodayAgenda({
                 isDone && 'text-muted-foreground',
               )}
             >
-              {event.title}
+              {formatEventTitle(event)}
             </span>
             {event.locationName && (
               <span className='text-muted-foreground block truncate text-xs'>

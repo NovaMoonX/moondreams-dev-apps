@@ -38,6 +38,7 @@ Applies on top of `CLAUDE.md` and `docs/conventions/` to everything under `src/a
 - **A part of day is a word, never a time.** An event may have a day and no `startTime`: with `partOfDay` it sorts at that part's place in the day and shows the word; with nothing it sits under "Not timed yet". Only `getEventSortTime` uses a clock for a part of day, and only to sort. Any form that edits an event keeps `partOfDay` while the time stays blank and clears it once a time is set.
 - **Typed or spoken times lean on the words around them.** A bare 1 to 7 is the afternoon or evening, and a bare 8 to 11 is the evening beside an evening word (dinner, drinks, night). Every rule the quick add reader learns is a case in `check:waypoint-quickadd`.
 - **A map link names a place only when it is one** (a place picked from search, or a hotel); anything else is found by address (`utils/navigationLocation.ts`).
+- **A pencilled-in spot is an event with `isPlaceholder`, never its own kind.** It keeps its time and no place, draws as a hollow dashed stop (`PencilledStop`), reads "Dinner (to decide)" through `formatEventTitle` wherever a title is printed outside the route, never counts as Now, and is decided on the same id by any save that sets a place (`settlePlaceholder`); its reminder waits until then.
 
 ## Who sees what
 

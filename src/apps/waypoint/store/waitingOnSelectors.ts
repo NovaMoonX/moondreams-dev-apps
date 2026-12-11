@@ -29,6 +29,8 @@ export interface WaitingOn {
   requestUids: string[];
   /** Days from the first day with nothing on them, before the trip starts only. */
   emptyDays: number[];
+  /** Times held with no place yet, from today on, soonest first. */
+  toDecide: TimelineEvent[];
   people: WaitingPerson[];
 }
 
@@ -136,6 +138,15 @@ export const selectWaitingOn = createSelector(
               (index) => !busyDays.has(index),
             )
           : [],
+      toDecide: (events as TimelineEvent[])
+        .filter(
+          (event) =>
+            event.isPlaceholder === true &&
+            !event.isArchived &&
+            event.dayIndex !== null &&
+            event.dayIndex >= today,
+        )
+        .sort((a, b) => (a.dayIndex ?? 0) - (b.dayIndex ?? 0)),
       people: Object.keys(trip.members)
         .filter((memberUid) => memberUid !== uid)
         .map((memberUid) => ({

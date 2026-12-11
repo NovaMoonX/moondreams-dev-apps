@@ -24,6 +24,7 @@ import {
 } from '@apps/waypoint/store/selectors';
 import type { TimelineEvent, TripSpace } from '@apps/waypoint/types';
 import { formatEventArriveBy, formatEventStartTime, getEventArriveByMs, getEventTime } from '@apps/waypoint/utils/tripTime';
+import { formatEventTitle } from '@apps/waypoint/utils/eventTitle';
 
 interface NowPillProps {
   trip: TripSpace;
@@ -124,7 +125,7 @@ function NowPill({ trip, currentUserId }: NowPillProps) {
           {getStatusLine(trip, target, rowView, now)}
         </span>
         <span className='text-foreground block max-w-48 truncate text-sm leading-tight font-semibold sm:max-w-96'>
-          {target.title}
+          {formatEventTitle(target)}
         </span>
       </span>
     </span>
@@ -132,7 +133,7 @@ function NowPill({ trip, currentUserId }: NowPillProps) {
 
   const renderPhoneItem = (target: TimelineEvent, itemView: View) => {
     const isExpanded = view === itemView;
-    const label = `${getStatusLine(trip, target, itemView, now)}: ${target.title}`;
+    const label = `${getStatusLine(trip, target, itemView, now)}: ${formatEventTitle(target)}`;
     return (
       <div
         key={itemView}

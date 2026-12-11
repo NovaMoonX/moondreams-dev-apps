@@ -190,6 +190,23 @@ const listTitles = (titles: string[]) => {
       : `${first}, ${second}, +${titles.length - 2} more`;
 };
 
+/** "Still to decide today: Dinner and Drinks" from the titles of today's pencilled-in events; null when there are none. */
+export function getDecideLine(titles: string[]): string | null {
+  const named = titles.map((title) => clip(title.trim(), 40)).filter(Boolean);
+  if (named.length === 0) {
+    return null;
+  }
+  const shown = named.slice(0, 3);
+  const more = named.length - shown.length;
+  const list =
+    more > 0
+      ? `${shown.join(', ')} and ${more} more`
+      : shown.length === 1
+        ? shown[0]
+        : `${shown.slice(0, -1).join(', ')} and ${shown[shown.length - 1]}`;
+  return `Still to decide today: ${list}`;
+}
+
 const getOpenLine = (openCount: number, hasDueLine: boolean) => {
   if (openCount > 0) {
     return `${plural(openCount, 'to-do is', 'to-dos are')} still open for you.`;
@@ -204,13 +221,14 @@ export function getMorningPush(
   ready: GettingReadyDetails | null,
   closeOutLine: string | null = null,
   dueLine: string | null = null,
+  decideLine: string | null = null,
 ) {
   const place = typeof tripTitle === 'string' && tripTitle ? clip(tripTitle, 50) : 'your trip';
   const due = person.dueTitles.length;
-  const extras = [dueLine, closeOutLine].filter((line): line is string => line !== null);
+  const extras = [dueLine, closeOutLine, decideLine].filter((line): line is string => line !== null);
   if (!ready) {
     if (due === 0) {
-      return dueLine === null
+      return dueLine === null && decideLine === null
         ? { title: `Expenses closed for ${place}`, body: clip(closeOutLine ?? '') }
         : { title: `Coming up on ${place}`, body: clip(extras.map(asSentence).join(' '), 120 + extras.length * 60) };
     }
