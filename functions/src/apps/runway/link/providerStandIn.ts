@@ -67,6 +67,16 @@ const transaction = (
   category,
   isKnownBusiness: false,
   isPending: false,
+  raw: {
+    transaction_id: providerTransactionId,
+    account_id: providerAccountId,
+    amount: amountCents / 100,
+    name: merchant,
+    merchant_name: merchant,
+    personal_finance_category: category ? { detailed: category } : null,
+    pending: extra.isPending ?? false,
+    stand_in: true,
+  },
   ...extra,
 });
 
