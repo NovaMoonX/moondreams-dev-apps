@@ -25,8 +25,11 @@ export function describeBankUpdated(
 export function describeBankFacts(
   bank: Pick<OpenAccountBalance, 'asOf' | 'cents' | 'availableCents'>,
   now: number,
+  isNotShared = false,
 ) {
-  const updated = describeBankUpdated(bank.asOf, now, true);
+  const updated = isNotShared
+    ? null
+    : describeBankUpdated(bank.asOf, now, true);
   const pendingCents = getPendingCents(bank) ?? 0;
   const parts = [
     updated?.text ?? null,
