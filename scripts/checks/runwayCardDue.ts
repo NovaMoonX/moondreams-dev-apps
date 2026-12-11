@@ -576,6 +576,26 @@ assert.deepEqual(
     ),
     `50 envelopes, 12 cards and 12 accounts stay inside Google's limits: ${JSON.stringify(atScale.sections.map(({ header, body }) => [header.length, body.length]))}`,
   );
+  const ties = card({
+    others: [
+      { id: 'p', name: 'First', cents: 5000 },
+      { id: 'q', name: 'Second', cents: 5000 },
+    ],
+  }).sections.find(({ id }) => id === 'otherEnvelopes');
+  assert.equal(ties?.body, 'First: $50\nSecond: $50', 'a tie keeps plan order');
+  const huge = card({
+    accounts: Array.from({ length: 12 }, (_, index) => ({
+      id: `h${index}`,
+      name: `A${index}`,
+      cents: 1,
+    })),
+    moneyOnHandCents: 123456789012,
+  }).sections.find(({ id }) => id === 'allMoney');
+  assert.equal(
+    huge?.header,
+    'All money · $1,234,567,890.12',
+    'a heading that would pass 35 characters drops its count',
+  );
   const fewNoPins = pickWalletFront(
     [
       { id: 'x', name: 'X', cents: 1 },

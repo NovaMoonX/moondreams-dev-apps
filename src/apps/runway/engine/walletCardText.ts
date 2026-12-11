@@ -10,6 +10,7 @@ const MAX_OTHER_LINES = 8;
 const MAX_NAME = 24;
 const MAX_NEEDS_NAMED = 1;
 const MAX_EMPTY_NAMED = 4;
+const MAX_HEADING = 35;
 const OPEN_PATH = '/runway';
 const SPEND_PATH = '/runway?tab=spend';
 
@@ -118,12 +119,14 @@ const countText = (count: number) =>
   count === 1 ? '1 new purchase' : `${count} new purchases`;
 
 /** Google draws a back section as plain text, so its total and a count of what is left out sit in its heading, never as a line that reads like one more item. */
-const headingOf = (title: string, total: number, figure: string | null) =>
-  [
-    title,
-    ...(figure === null ? [] : [figure]),
-    ...(total > MAX_OTHER_LINES ? [`${MAX_OTHER_LINES} of ${total}`] : []),
-  ].join(' · ');
+const headingOf = (title: string, total: number, figure: string | null) => {
+  const named = [title, ...(figure === null ? [] : [figure])].join(' · ');
+  const counted =
+    total > MAX_OTHER_LINES
+      ? `${named} · ${MAX_OTHER_LINES} of ${total}`
+      : named;
+  return counted.length <= MAX_HEADING ? counted : named;
+};
 
 /** A back line is a name, a colon and its figure, so the label reads apart from the facts after it. */
 const lineOf = (name: string, figure: string) => `${trimName(name)}: ${figure}`;
@@ -196,10 +199,13 @@ export function describeWalletCard(input: WalletCardInput): WalletCardText {
     ...(showNew ? [countText(newPurchases)] : []),
   ].join(' · ');
 
-  const overFirst = [...input.others].sort((a, b) => a.cents - b.cents);
   const held = [
-    ...overFirst.filter(({ cents }) => cents < 0),
-    ...overFirst.filter(({ cents }) => cents > 0).reverse(),
+    ...input.others
+      .filter(({ cents }) => cents < 0)
+      .sort((a, b) => a.cents - b.cents),
+    ...input.others
+      .filter(({ cents }) => cents > 0)
+      .sort((a, b) => b.cents - a.cents),
   ];
   const empty = input.others.filter(({ cents }) => cents === 0);
   const others = [
