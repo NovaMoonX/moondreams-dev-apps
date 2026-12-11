@@ -21,6 +21,7 @@ import { unlockSealedFormDrafts } from '@lib/app/formDrafts';
 import { FORM_DRAFT_PREFIX } from '@apps/runway/constants';
 import {
   getRunwayEncryption,
+  getRunwayServerKey,
   isKeptKey,
 } from '@apps/runway/queries/runwayKeyQueries';
 import { createDraftSealer } from '@apps/runway/security';
@@ -168,11 +169,12 @@ export function useRunwaySync(uid: string | null, attempt: number) {
           FORM_DRAFT_PREFIX,
           createDraftSealer(encryption),
         );
-        // The device's copy of the key opens a plan already saved here; only the server's key creates one.
-        if (!isKeptKey(encryption)) {
-          await ensurePlan(uid, encryption);
-        } else if (!(await isPlanCached(uid))) {
-          throw new Error('No saved plan to open offline.');
+        // A plan saved on this device opens at once; creating one needs the server's own key.
+        if (!(await isPlanCached(uid))) {
+          await ensurePlan(
+            uid,
+            isKeptKey(encryption) ? await getRunwayServerKey(uid) : encryption,
+          );
         }
         if (!run.isCurrent) return;
         dispatch(setLoadDay(todayAsUtcDate()));

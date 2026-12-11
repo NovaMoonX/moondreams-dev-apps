@@ -20,10 +20,12 @@ import {
 } from 'lucide-react';
 
 import HeaderIconButton from '@/components/HeaderIconButton';
+import TrustBrowserHint from '@/components/TrustBrowserHint';
 import WorkingRing from '@/components/WorkingRing';
 import { useAuth } from '@/hooks/useAuth';
 import { useMediaQuery } from '@/hooks/useMediaQuery';
 import { useNow } from '@/hooks/useNow';
+import { useTrustBrowserHint } from '@/hooks/useTrustBrowserHint';
 import { useConnections } from '@/lib/connections/useConnections';
 import { getDeviceTimeZone, zonedDateTimeToEpoch } from '@/utils/timezoneUtils';
 import { store, useAppDispatch, useAppSelector } from '@/store';
@@ -51,7 +53,10 @@ import { useDayCard } from '@apps/helm/hooks/useDayCard';
 import { useGroupingOffer } from '@apps/helm/hooks/useGroupingOffer';
 import { useHelmUrlState } from '@apps/helm/hooks/useHelmUrlState';
 import { useSession } from '@apps/helm/hooks/useSession';
-import { hasLapsedTrust } from '@apps/helm/queries/helmKeyQueries';
+import {
+  hasLapsedTrust,
+  helmTrustStore,
+} from '@apps/helm/queries/helmKeyQueries';
 import { setConversationFreshAt } from '@apps/helm/store/actions/settingsActions';
 import { retryKey, type KeyStatus } from '@apps/helm/store/helmSlice';
 import {
@@ -327,8 +332,10 @@ function HomeSurface({
   );
   const isWaitingOnKey = keyStatus === 'offline' || keyStatus === 'failed';
   // Until the first page of turns is read the thread is empty, which would otherwise read as no conversation yet.
-  const isOpening =
+  const isLoadingTurns =
     !hasTurns && !isCapturesLoaded && !isCapturesFailed && !isWaitingOnKey;
+  const trustHint = useTrustBrowserHint(helmTrustStore, isLoadingTurns);
+  const isOpening = isLoadingTurns || trustHint.isHolding;
   const voice = useHelmVoiceContext();
   const isDesktop = useMediaQuery().isAtLeast('lg');
   const now = useNow(60_000);
@@ -487,6 +494,7 @@ function HomeSurface({
             <p className='text-muted-foreground text-[15px]'>
               {HELM_COPY.homeOpening}
             </p>
+            <TrustBrowserHint isShown={trustHint.isHintShown} />
           </div>
         )}
         {isCapturesFailed && !isCapturesLoaded && (
@@ -494,13 +502,13 @@ function HomeSurface({
             {HELM_COPY.turnsFailed}
           </p>
         )}
-        {isCapturesLoaded && !hasTurns && (
+        {isCapturesLoaded && !hasTurns && !isOpening && (
           <p className='helm-card p-4 text-[15px] text-pretty'>
             {HELM_COPY.firstOpen(name)}
           </p>
         )}
-        {!hasTurns && morningTurn}
-        {hasTurns && (
+        {!hasTurns && !isOpening && morningTurn}
+        {hasTurns && !isOpening && (
           <ConversationThread
             key={freshFrom}
             sessions={sessions}

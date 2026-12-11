@@ -11,7 +11,9 @@ import { useDoneForYouToast } from '@/hooks/useDoneForYouToast';
 import { useNow } from '@/hooks/useNow';
 import { useValuesHidden } from '@/hooks/useValuesHidden';
 import { useAppDispatch, useAppSelector } from '@/store';
+import TrustBrowserHint from '@/components/TrustBrowserHint';
 import { useAuth } from '@/hooks/useAuth';
+import { useTrustBrowserHint } from '@/hooks/useTrustBrowserHint';
 import { useLoadFeatureGates } from '@/hooks/useFeatureGates';
 import { useTrackAppUsage } from '@/hooks/useTrackAppUsage';
 import DoneForYouButton from '@/components/DoneForYouButton';
@@ -288,6 +290,12 @@ function RunwayContent() {
   const isOffline =
     networkStatus === 'offline' || networkStatus === 'reconnecting';
   const isPlanLoaded = useAppSelector((state) => state.runway.isLoaded);
+  const trustHint = useTrustBrowserHint(
+    runwayKeyStore,
+    user !== null &&
+      keyStatus !== 'failed' &&
+      (keyStatus !== 'ready' || !isPlanLoaded || !isPlanItemsLoaded),
+  );
   const [attempt, setAttempt] = useState(0);
   const startDraft = useStartDraft();
   const { isScrambled } = useValuesHidden();
@@ -451,13 +459,16 @@ function RunwayContent() {
       );
     }
 
-    if (keyStatus !== 'ready' || !isPlanLoaded) {
+    if (keyStatus !== 'ready' || !isPlanLoaded || trustHint.isHolding) {
       return (
         <div className='page'>
           <div className='mx-auto max-w-4xl py-6'>
-            <EmptyCard icon={<Loader className='h-5 w-5 animate-spin' />}>
-              Getting your plan ready.
-            </EmptyCard>
+            <div className='space-y-3'>
+              <EmptyCard icon={<Loader className='h-5 w-5 animate-spin' />}>
+                Getting your plan ready.
+              </EmptyCard>
+              <TrustBrowserHint isShown={trustHint.isHintShown} />
+            </div>
           </div>
         </div>
       );
@@ -565,13 +576,16 @@ function RunwayContent() {
       );
     }
 
-    if (!isPlanItemsLoaded) {
+    if (!isPlanItemsLoaded || trustHint.isHolding) {
       return (
         <div className='page'>
           <div className='mx-auto max-w-4xl py-6'>
-            <EmptyCard icon={<Loader className='h-5 w-5 animate-spin' />}>
-              Getting your plan ready.
-            </EmptyCard>
+            <div className='space-y-3'>
+              <EmptyCard icon={<Loader className='h-5 w-5 animate-spin' />}>
+                Getting your plan ready.
+              </EmptyCard>
+              <TrustBrowserHint isShown={trustHint.isHintShown} />
+            </div>
           </div>
         </div>
       );

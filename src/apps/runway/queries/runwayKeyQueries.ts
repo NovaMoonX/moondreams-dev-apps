@@ -32,3 +32,4 @@ export const runwayKeyStore = createTrustedKeyStore({
 
 export const getRunwayEncryption = runwayKeyStore.getKey;
 export const isKeptKey = runwayKeyStore.isKeptKey;
+export const getRunwayServerKey = runwayKeyStore.getServerKey;

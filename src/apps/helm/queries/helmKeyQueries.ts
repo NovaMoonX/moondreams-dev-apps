@@ -104,6 +104,7 @@ export const hasLapsedTrust = (uid: string) => {
 
 export const getHelmEncryption = helmKeyStore.getKey;
 export const isKeptKey = helmKeyStore.isKeptKey;
+export const getHelmServerKey = helmKeyStore.getServerKey;
 
 // Cancelling first discards a read still in flight, so nothing it opened lands after the key is gone.
 export const clearHelmKey = () => {

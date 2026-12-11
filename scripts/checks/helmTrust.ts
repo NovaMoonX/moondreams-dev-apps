@@ -14,7 +14,7 @@ assert.match(
 assert.match(
   keyQueries,
   /export const getHelmEncryption = helmKeyStore\.getKey/,
-  'every read of the key goes through the store: server first, the kept copy only offline',
+  'every read of the key goes through the store: a trusted browser opens with its kept copy, the server confirms it',
 );
 assert.doesNotMatch(
   keyQueries,
@@ -25,8 +25,8 @@ assert.doesNotMatch(keyQueries, /console\./, 'the key query logs nothing');
 
 assert.match(
   sync,
-  /if \(isKept\) \{\s*window\.addEventListener\('online', retryOnline\);[\s\S]{0,400}\} else \{\s*void ensureHelmProfile\(uid\)/,
-  'only the server’s key starts a profile; a kept key asks the server again once online',
+  /if \(isKept\) window\.addEventListener\('online', retryOnline\);\s*const serverKeyReady = isKept\s*\?\s*getHelmServerKey\(uid\)\s*:\s*Promise\.resolve\(encryption\);\s*void serverKeyReady\.then\(\s*\(\) =>\s*ensureHelmProfile\(uid\)/,
+  'only the server’s key starts a profile; a kept key waits for the server and asks again once online',
 );
 assert.equal(
   (sync.match(/ensureHelmProfile\(/g) ?? []).length,
@@ -35,8 +35,8 @@ assert.equal(
 );
 assert.match(
   sync,
-  /isKeptKey\(encryption\)\s*\?\s*undefined\s*:\s*ensureSelfWho/,
-  'a kept key never creates the person',
+  /\(isKeptKey\(encryption\)\s*\?\s*getHelmServerKey\(uid\)\s*:\s*Promise\.resolve\(encryption\)\s*\)\.then\(\(serverKey\) => ensureSelfWho\(uid, serverKey, name\)\)/,
+  'a kept key never creates the person: only the server’s key does',
 );
 assert.doesNotMatch(
   sync,

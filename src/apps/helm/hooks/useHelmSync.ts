@@ -11,6 +11,7 @@ import { createSealedReader } from '@lib/security';
 import {
   clearHelmKey,
   getHelmEncryption,
+  getHelmServerKey,
   isKeptKey,
   readServerReachedAt,
 } from '@apps/helm/queries/helmKeyQueries';
@@ -245,9 +246,10 @@ function useSelfWho(uid: string | null, displayName: string | null) {
       isMaking.current = true;
       getHelmEncryption(uid)
         .then((encryption) =>
-          isKeptKey(encryption)
-            ? undefined
-            : ensureSelfWho(uid, encryption, name),
+          (isKeptKey(encryption)
+            ? getHelmServerKey(uid)
+            : Promise.resolve(encryption)
+          ).then((serverKey) => ensureSelfWho(uid, serverKey, name)),
         )
         .catch((error: unknown) =>
           console.error('Helm could not make the person', error),
@@ -402,22 +404,28 @@ export function useHelmSync(uid: string | null, displayName: string | null) {
           createDraftSealer(encryption),
         );
         if (!isCurrent) return;
+        // A kept copy opens at once while the server confirms it; only the server's key starts a profile.
         const isKept = isKeptKey(encryption);
-        // A kept copy only opens what is here and asks the server again once online; only the server's key starts a profile.
-        if (isKept) {
-          window.addEventListener('online', retryOnline);
-          setSiteNotice({
-            label: HELM_COPY.keptCopyNotice(
-              formatKeptAt(readServerReachedAt(uid)),
+        if (isKept) window.addEventListener('online', retryOnline);
+        const serverKeyReady = isKept
+          ? getHelmServerKey(uid)
+          : Promise.resolve(encryption);
+        void serverKeyReady.then(
+          () =>
+            ensureHelmProfile(uid).catch((error: unknown) =>
+              console.error('Helm profile was not created', error),
             ),
-            actionLabel: HELM_COPY.keptCopyRetry,
-            onAction: retryOnline,
-          });
-        } else {
-          void ensureHelmProfile(uid).catch((error: unknown) =>
-            console.error('Helm profile was not created', error),
-          );
-        }
+          () => {
+            if (!isCurrent) return;
+            setSiteNotice({
+              label: HELM_COPY.keptCopyNotice(
+                formatKeptAt(readServerReachedAt(uid)),
+              ),
+              actionLabel: HELM_COPY.keptCopyRetry,
+              onAction: retryOnline,
+            });
+          },
+        );
         dispatch(setKeyStatus('ready'));
         const read = createSealedReader(encryption, openJson);
         stops.push(
