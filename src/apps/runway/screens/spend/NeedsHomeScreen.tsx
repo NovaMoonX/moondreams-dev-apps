@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { ListChecks, Mail } from 'lucide-react';
+import { ListChecks, ListPlus, Mail } from 'lucide-react';
 
 import { Button } from '@moondreamsdev/dreamer-ui/components';
 import { useToast } from '@moondreamsdev/dreamer-ui/hooks';
@@ -165,9 +165,10 @@ const captureShown = (sections: Sections): ShownRows =>
     ].map(([section, purchase], index) => [purchase.id, { section, index }]),
   );
 
-/** The list as the person last saw it: rows keep their section and place, a row that left stays gone, and anything that arrived since waits to be shown. */
+/** The list as the person last saw it: rows keep their place, a row that left stays gone, and anything that arrived or now belongs in another section waits to be shown. */
 const holdStill = (live: Sections, shown: ShownRows | null) => {
   if (shown === null) return { ...live, newCount: 0 };
+  const now = captureShown(live);
   const byId = new Map(
     [
       ...live.moves.map(({ purchase }) => purchase),
@@ -176,25 +177,24 @@ const holdStill = (live: Sections, shown: ShownRows | null) => {
       ...live.charges,
     ].map((purchase) => [purchase.id, purchase]),
   );
+  const isKept = (id: string, section: ListSection) =>
+    now.get(id)?.section === section;
   const rowsOf = (section: ListSection) =>
     [...shown]
-      .filter(([id, place]) => place.section === section && byId.has(id))
+      .filter(([id, place]) => place.section === section && isKept(id, section))
       .sort(([, a], [, b]) => a.index - b.index)
       .flatMap(([id]) => byId.get(id) ?? []);
   const liveMoves = new Map(live.moves.map((move) => [move.purchase.id, move]));
   return {
-    moves: rowsOf('moves').map(
-      (purchase): NeedsHomeMove =>
-        liveMoves.get(purchase.id) ?? {
-          purchase,
-          others: [],
-          isAmbiguous: true,
-        },
+    moves: rowsOf('moves').flatMap(
+      (purchase) => liveMoves.get(purchase.id) ?? [],
     ),
     moneyIn: rowsOf('moneyIn'),
     maybeTwice: rowsOf('maybeTwice'),
     charges: rowsOf('charges'),
-    newCount: [...byId.keys()].filter((id) => !shown.has(id)).length,
+    newCount: [...now].filter(
+      ([id, place]) => shown.get(id)?.section !== place.section,
+    ).length,
   };
 };
 
@@ -553,25 +553,8 @@ function NeedsHomeList({ onClose }: NeedsHomeScreenProps) {
       onBack={selection.isActive ? selection.exit : undefined}
       headerAction={<ValuesEyeButton />}
     >
-      <div className='space-y-4'>
+      <div className='space-y-4' data-working-list>
         {isLoaded && isPaused && !selection.isActive && <SortingPausedRow />}
-        {isLoaded && newCount > 0 && !selection.isActive && (
-          <Button
-            type='button'
-            variant='tertiary'
-            size='sm'
-            className='w-full'
-            aria-label={NEEDS_HOME_WORDS.newArrivalsLabel(newCount)}
-            onClick={() => setShown(captureShown(live))}
-          >
-            {NEEDS_HOME_WORDS.newArrivals(newCount)}
-          </Button>
-        )}
-        {isLoaded && awaitingSortCount > 0 && (
-          <p className='text-muted-foreground text-sm'>
-            {NEEDS_HOME_WORDS.awaitingSort(awaitingSortCount)}
-          </p>
-        )}
         {!isLoaded ? (
           <p className='text-muted-foreground text-sm'>
             {NEEDS_HOME_WORDS.loading}
@@ -681,8 +664,30 @@ function NeedsHomeList({ onClose }: NeedsHomeScreenProps) {
             )}
           </>
         )}
+        {isLoaded && awaitingSortCount > 0 && (
+          <p className='text-muted-foreground text-sm text-balance'>
+            {NEEDS_HOME_WORDS.awaitingSort(awaitingSortCount)}
+          </p>
+        )}
         {isLoaded && !isPaused && !selection.isActive && <SortingPausedRow />}
       </div>
+      {isLoaded && newCount > 0 && !selection.isActive && (
+        <div className='h-12' aria-hidden='true' />
+      )}
+      {isLoaded && newCount > 0 && !selection.isActive && (
+        <div className='pointer-events-none sticky bottom-4 z-30 flex h-0 items-end justify-center'>
+          <Button
+            type='button'
+            variant='base'
+            size='sm'
+            className="bg-accent text-accent-foreground! border-border pointer-events-auto relative h-9 min-h-0 gap-1.5 rounded-full border px-4 py-0 text-sm font-medium whitespace-nowrap shadow-md after:absolute after:inset-x-0 after:-inset-y-[2px] after:content-['']"
+            onClick={() => setShown(captureShown(live))}
+          >
+            <ListPlus className='h-4 w-4' aria-hidden='true' />
+            {NEEDS_HOME_WORDS.newArrivals(newCount)}
+          </Button>
+        </div>
+      )}
       {selection.isActive && charges.length > 0 && (
         <SelectionBar
           note={

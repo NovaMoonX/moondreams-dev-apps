@@ -2,16 +2,19 @@ import { useEffect, useRef } from 'react';
 
 import { useToast } from '@moondreamsdev/dreamer-ui/hooks';
 
+import { getDialogsAbove } from '@/utils/dialogUtils';
+
 const BATCH_MS = 1500;
 const MAX_AGE_MS = 24 * 60 * 60 * 1000;
 const TOAST_ID = 'done-for-you';
 const SHOWN_MS = 10_000;
 const BUSY_RETRY_MS = 2000;
 
-// The person is mid-task while a sheet or dialog is open or they are picking several rows.
+// Mid-task: a sheet or dialog is open, rows are being picked, or a screen the person works through (marked `data-working-list`) is up.
 const isPersonBusy = () =>
-  document.querySelector('[role="dialog"], [role="alertdialog"]') !== null ||
-  document.documentElement.hasAttribute('data-selection-bar');
+  getDialogsAbove(null).length > 0 ||
+  document.documentElement.hasAttribute('data-selection-bar') ||
+  document.querySelector('[data-working-list]') !== null;
 
 const readToasted = (key: string): number | null => {
   try {
