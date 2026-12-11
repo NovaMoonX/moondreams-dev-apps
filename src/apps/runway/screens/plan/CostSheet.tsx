@@ -862,15 +862,17 @@ function CostSheet({
             icon={<Receipt />}
             label={MAKE_BILL_WORDS.openBill(cost.name)}
             subtitle={MAKE_BILL_WORDS.nowABillSub}
-            onClick={() =>
+            onClick={() => {
+              const billId = cost.becameBillId;
+              if (billId === null) return;
               afterBackLayersClose(
                 () =>
                   void showOnPlan('bills', {
-                    itemId: cost.becameBillId ?? '',
+                    itemId: billId,
                     returnTo: 'horizon',
                   }),
-              )
-            }
+              );
+            }}
           />
         )}
         {isFar && isMoreOpen && addRow}
