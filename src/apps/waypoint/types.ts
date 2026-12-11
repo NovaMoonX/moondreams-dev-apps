@@ -91,6 +91,8 @@ export interface TripSpace {
   sharedAlbumUrl: string | null;
   sharedAlbumSetByUid: string | null;
   sharedAlbumSetAt: number | null;
+  /** Each member's uid to when they last said "I've added my photos" after the trip. */
+  photosAddedBy: Record<string, number>;
   /** Absent on trips created before relative times — read it through `getTimeModel`. */
   timeModel: TripTimeModel;
   /** IANA zone the trip's wall-clock times default to; an event or stay can override it.

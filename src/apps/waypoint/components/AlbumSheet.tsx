@@ -16,16 +16,31 @@ import {
   X,
 } from 'lucide-react';
 
+import AppCheckbox from '@/components/AppCheckbox';
 import DetailSheet from '@/components/DetailSheet';
 import EllipsisDropdown from '@/components/EllipsisDropdown';
 import LinkPreviewCard from '@/components/LinkPreviewCard';
+import { useIsGateOpen } from '@/hooks/useFeatureGates';
 import { useLinkPreview } from '@/hooks/useLinkPreview';
+import { useNow } from '@/hooks/useNow';
 import { pageContentQueryOptions } from '@/lib/pageContent/pageContentQueries';
 import { useAppDispatch } from '@/store';
+import { getDayCount } from '@/utils/dateRangeUtils';
 import { getErrorMessage } from '@/utils/errorUtils';
 
-import { setSharedAlbumLink } from '@apps/waypoint/store/actions/tripActions';
+import {
+  setPhotosAdded,
+  setSharedAlbumLink,
+} from '@apps/waypoint/store/actions/tripActions';
 import type { TripSpace } from '@apps/waypoint/types';
+import {
+  AFTER_DAYS,
+  formatPhotosAddedCount,
+  getPhotosAddedCount,
+  getPhotosSince,
+  hasAddedPhotos,
+} from '@apps/waypoint/utils/albumAsk';
+import { toTripDayTime } from '@apps/waypoint/utils/tripTime';
 
 const NEW_ALBUM_URL = 'https://photos.google.com/albums';
 const ALBUM_LOOKUP_TIMEOUT_MS = 6000;
@@ -64,6 +79,25 @@ function AlbumSheet({
   const [draft, setDraft] = useState(isChanging ? (albumUrl ?? '') : '');
   const [isSaving, setIsSaving] = useState(false);
   const isEditing = albumUrl === null || isChanging;
+  const now = useNow();
+  const isGateOpen = useIsGateOpen('waypoint', 'easier-planning');
+  const dayCount = getDayCount(trip.startDate, trip.endDate);
+  const { dayIndex } = toTripDayTime(trip, now);
+  const canMarkPhotos =
+    isGateOpen && dayIndex >= 0 && dayIndex < dayCount + AFTER_DAYS;
+  const hasAdded = hasAddedPhotos(
+    trip,
+    currentUserId,
+    getPhotosSince(trip, now),
+  );
+  const addedCountLine =
+    canChange && dayIndex >= dayCount - 1
+      ? formatPhotosAddedCount(getPhotosAddedCount(trip))
+      : null;
+  const markHint =
+    dayIndex >= dayCount
+      ? 'Stops the reminders to add your photos'
+      : 'Clears today’s reminder to add your photos';
   const preview = useLinkPreview(isEditing ? draft : (albumUrl ?? ''), {
     getQueryOptions: albumPageQuery,
     isEnabled: isOpen,
@@ -96,6 +130,18 @@ function AlbumSheet({
     } finally {
       setIsSaving(false);
     }
+  };
+
+  const markPhotosAdded = (isAdded: boolean) => {
+    dispatch(setPhotosAdded({ tripId: trip.id, uid: currentUserId, isAdded }))
+      .unwrap()
+      .catch((error: unknown) => {
+        addToast({
+          title: 'Unable to save that',
+          description: getErrorMessage(error, 'Please try again.'),
+          type: 'error',
+        });
+      });
   };
 
   const handleRemove = async () => {
@@ -237,6 +283,27 @@ function AlbumSheet({
             Everyone&apos;s trip photos in one place. Add yours from the album.
           </p>
           {preview && <LinkPreviewCard preview={preview} />}
+          {canMarkPhotos && (
+            <div className='space-y-1.5'>
+              <label className='flex min-h-10 cursor-pointer items-center gap-3 text-sm'>
+                <AppCheckbox
+                  checked={hasAdded}
+                  onCheckedChange={markPhotosAdded}
+                />
+                <span>
+                  <span className='block'>I’ve added my photos</span>
+                  <span className='text-muted-foreground block text-xs'>
+                    {markHint}
+                  </span>
+                </span>
+              </label>
+              {addedCountLine !== null && (
+                <p className='text-muted-foreground text-sm'>
+                  {addedCountLine}
+                </p>
+              )}
+            </div>
+          )}
         </div>
       )}
     </DetailSheet>

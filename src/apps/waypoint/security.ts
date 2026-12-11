@@ -37,6 +37,7 @@ export function createTripSpace(values: CreateTripValues): TripSpace {
     sharedAlbumUrl: values.sharedAlbumUrl ?? null,
     sharedAlbumSetByUid: values.sharedAlbumUrl ? values.createdBy : null,
     sharedAlbumSetAt: values.sharedAlbumUrl ? values.createdAt : null,
+    photosAddedBy: {},
     timeModel: 'RELATIVE',
     timezone: values.timezone,
     city: values.city ?? null,

@@ -64,7 +64,12 @@ import {
   getShortName,
   getWhoLabel,
 } from '@apps/waypoint/utils/checklistDue';
-import { getAlbumAsk, type AlbumAsk } from '@apps/waypoint/utils/albumAsk';
+import {
+  formatPhotosAddedCount,
+  getAlbumAsk,
+  getPhotosAddedCount,
+  type AlbumAsk,
+} from '@apps/waypoint/utils/albumAsk';
 import { buildHeadsUp } from '@apps/waypoint/utils/headsUp';
 import { sortIntoBatches } from '@apps/waypoint/utils/closeOutBatches';
 import {
@@ -108,6 +113,12 @@ const ALBUM_ROW_WORDS: Record<AlbumAsk, { title: string; meta: string }> = {
     title: 'Add your photos',
     meta: 'Everyone’s trip photos in one place',
   },
+};
+
+const getAlbumMeta = (ask: AlbumAsk, trip: TripSpace, uid: string) => {
+  const role = trip.members[uid]?.role;
+  if (ask !== 'AFTER' || (role !== 'ADMIN' && role !== 'EDITOR')) return ALBUM_ROW_WORDS[ask].meta;
+  return formatPhotosAddedCount(getPhotosAddedCount(trip)) ?? ALBUM_ROW_WORDS[ask].meta;
 };
 
 interface NeedsYouProps {
@@ -455,7 +466,7 @@ function NeedsYou({
             key='album'
             icon={Images}
             title={ALBUM_ROW_WORDS[albumAsk].title}
-            meta={ALBUM_ROW_WORDS[albumAsk].meta}
+            meta={getAlbumMeta(albumAsk, trip, currentUserId)}
             onOpen={fromSheet(() => setIsAlbumOpen(true))}
           />,
         ]),

@@ -71,6 +71,37 @@ export interface ExpectedExpenseRead extends CloseOutExpense {
   linkedTo: CloseOutLink | null;
 }
 
+/** The morning-after and three-days-later line asking a member to add their photos. */
+export const PHOTO_ASK_LINE = 'Add your photos to the shared album';
+
+/** How many days after the trip's last day the photo ask repeats. */
+const PHOTO_ASK_REPEAT_DAYS = 3;
+
+/** Members who haven't said they added their photos since the last day began, on the morning after the trip and three days later; nobody without a shared album. */
+export function getPhotoAskUids({
+  memberUids,
+  photosAddedBy,
+  lastDayStart,
+  dayIndex,
+  dayCount,
+  hasAlbum,
+}: {
+  memberUids: string[];
+  photosAddedBy: Record<string, unknown>;
+  lastDayStart: number;
+  dayIndex: number;
+  dayCount: number;
+  hasAlbum: boolean;
+}): string[] {
+  if (!hasAlbum || (dayIndex !== dayCount && dayIndex !== dayCount + PHOTO_ASK_REPEAT_DAYS)) {
+    return [];
+  }
+  return memberUids.filter((uid) => {
+    const markedAt = photosAddedBy[uid];
+    return typeof markedAt !== 'number' || markedAt < lastDayStart;
+  });
+}
+
 const plural = (count: number, one: string, many: string) => `${count} ${count === 1 ? one : many}`;
 
 /** Yesterday's 08:00 in the trip's zone, the start of the window in which an expected expense counts as having just closed. */
@@ -222,13 +253,20 @@ export function getMorningPush(
   closeOutLine: string | null = null,
   dueLine: string | null = null,
   decideLine: string | null = null,
+  photoLine: string | null = null,
 ) {
   const place = typeof tripTitle === 'string' && tripTitle ? clip(tripTitle, 50) : 'your trip';
   const due = person.dueTitles.length;
-  const extras = [dueLine, closeOutLine, decideLine].filter((line): line is string => line !== null);
+  const extras = [dueLine, closeOutLine, decideLine, photoLine].filter((line): line is string => line !== null);
   if (!ready) {
     if (due === 0) {
-      return dueLine === null && decideLine === null
+      if (photoLine !== null && closeOutLine === null && dueLine === null && decideLine === null) {
+        return {
+          title: `Add your photos from ${place}`,
+          body: 'Everyone’s trip photos in one place. Tap “I’ve added my photos” once yours are in.',
+        };
+      }
+      return dueLine === null && decideLine === null && photoLine === null
         ? { title: `Expenses closed for ${place}`, body: clip(closeOutLine ?? '') }
         : { title: `Coming up on ${place}`, body: clip(extras.map(asSentence).join(' '), 120 + extras.length * 60) };
     }
@@ -246,6 +284,7 @@ export function getMorningPush(
     dueLine ? asSentence(dueLine) : null,
     getOpenLine(person.openCount, dueLine !== null),
     closeOutLine ? asSentence(closeOutLine) : null,
+    photoLine ? asSentence(photoLine) : null,
     getWeatherNudge(ready.forecast),
     ready.firstPlanTitle ? `First up: ${clip(ready.firstPlanTitle, 50)}.` : null,
   ];

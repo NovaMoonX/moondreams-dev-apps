@@ -1,6 +1,6 @@
 import { createAsyncThunk } from '@reduxjs/toolkit';
 import { FirebaseError } from 'firebase/app';
-import { arrayRemove, arrayUnion, collection, doc, updateDoc, writeBatch } from 'firebase/firestore';
+import { arrayRemove, arrayUnion, collection, deleteField, doc, updateDoc, writeBatch } from 'firebase/firestore';
 import { httpsCallable } from 'firebase/functions';
 
 import { db, functions } from '@/lib/firebase/config';
@@ -487,6 +487,37 @@ export const setTripRouteSettings = createAsyncThunk<
       dispatch(upsertTrip({ ...now, routeSettings: before.routeSettings ?? null }));
     }
     return rejectWithValue(getErrorMessage(error, "We couldn't save how you get around."));
+  }
+});
+
+/** A member says they added their photos to the shared album, or takes it back: shown at once, rolled back if the write fails. Not a change to the plan, so no edit stamp. */
+export const setPhotosAdded = createAsyncThunk<
+  void,
+  { tripId: string; uid: string; isAdded: boolean },
+  { rejectValue: string }
+>('waypoint/trips/setPhotosAdded', async ({ tripId, uid, isAdded }, { dispatch, getState, rejectWithValue }) => {
+  const readTrip = () => (getState() as RootState).waypoint.trip.items.find((item) => item.id === tripId);
+  const before = readTrip();
+  if (!before) return rejectWithValue("We couldn't save that.");
+  const { [uid]: previous, ...others } = before.photosAddedBy;
+  const photosAddedBy = isAdded ? { ...others, [uid]: Date.now() } : others;
+  dispatch(upsertTrip({ ...before, photosAddedBy }));
+  try {
+    await updateDoc(doc(db, ...TRIP_COLLECTION_PATH, tripId), {
+      [`photosAddedBy.${uid}`]: isAdded ? photosAddedBy[uid] : deleteField(),
+    });
+  } catch (error) {
+    console.error('Saving that photos were added failed', { tripId, error });
+    const now = readTrip();
+    if (now && now.photosAddedBy === photosAddedBy) {
+      dispatch(
+        upsertTrip({
+          ...now,
+          photosAddedBy: previous === undefined ? others : { ...others, [uid]: previous },
+        }),
+      );
+    }
+    return rejectWithValue(getErrorMessage(error, "We couldn't save that."));
   }
 });
 
