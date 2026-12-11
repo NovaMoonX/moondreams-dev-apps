@@ -21,6 +21,10 @@ export interface HistoryRow {
   batchKind: HistoryBatchKind | null;
   /** Newest first; one entry unless the writes shared a batch. */
   entries: TripHistoryEntry[];
+  /** For an undo: the row it undid, when that row is loaded. */
+  undone: HistoryRow | null;
+  /** For an undo that was put back: who did it and when; the put-back has no row of its own. */
+  putBack: { by: string; at: number } | null;
 }
 
 export type HistoryMarkerKind =
@@ -54,7 +58,7 @@ const toDayStart = (at: number) => {
   ).getTime();
 };
 
-const toRows = (entries: TripHistoryEntry[]): HistoryRow[] => {
+const groupRows = (entries: TripHistoryEntry[]): HistoryRow[] => {
   const groups = entries.reduce<Record<string, TripHistoryEntry[]>>(
     (found, entry) => {
       const key = entry.batchId ?? `single:${entry.id}`;
@@ -71,8 +75,42 @@ const toRows = (entries: TripHistoryEntry[]): HistoryRow[] => {
       by: sorted[0].by,
       batchKind: sorted[0].batchKind,
       entries: sorted,
+      undone: null,
+      putBack: null,
     };
   });
+};
+
+/** One row per write or batch; an undo names the row it undid, and a put-back folds into its undo's row. */
+export const toRows = (entries: TripHistoryEntry[]): HistoryRow[] => {
+  const grouped = groupRows(entries);
+  const byId = new Map(grouped.map((row) => [row.id, row]));
+  const relatedOf = (row: HistoryRow) => row.entries[0].relatedId;
+  const findRow = (relatedId: string | null) =>
+    relatedId === null
+      ? null
+      : (byId.get(relatedId) ?? byId.get(`single:${relatedId}`) ?? null);
+  const folded = new Set(
+    grouped.flatMap((row) =>
+      row.batchKind === 'REDO' && findRow(relatedOf(row))?.batchKind === 'UNDO'
+        ? [row.id]
+        : [],
+    ),
+  );
+  return grouped
+    .filter((row) => !folded.has(row.id))
+    .map((row) => {
+      if (row.batchKind !== 'UNDO') return row;
+      const putBack =
+        grouped.find(
+          (other) => folded.has(other.id) && relatedOf(other) === row.id,
+        ) ?? null;
+      return {
+        ...row,
+        undone: findRow(relatedOf(row)),
+        putBack: putBack === null ? null : { by: putBack.by, at: putBack.at },
+      };
+    });
 };
 
 const toMilestones = (
@@ -291,11 +329,15 @@ export function describeRow(
   nameOf: (uid: string) => string,
   trip: TripSpace,
 ): string {
-  const who = nameOf(row.by);
+  return `${nameOf(row.by)} ${describeChange(row, trip)}`;
+}
+
+/** A row's line without the person: "moved Dinner to 7:30 PM on Sat, Dec 6". */
+export function describeChange(row: HistoryRow, trip: TripSpace): string {
   if (row.entries.length > 1 || row.batchKind !== null) {
-    return `${who} ${describeBatch(row, trip)}`;
+    return describeBatch(row, trip);
   }
-  return `${who} ${describeEntry(row.entries[0], trip)}`;
+  return describeEntry(row.entries[0], trip);
 }
 
 function describeEntry(entry: TripHistoryEntry, trip: TripSpace): string {
@@ -372,6 +414,18 @@ function describeBatch(row: HistoryRow, trip: TripSpace): string {
   }
   if (row.batchKind === 'RESTORE')
     return 'restored an earlier version of the plan';
+  if (row.batchKind === 'UNDO') {
+    const undone = row.undone === null ? null : describeChange(row.undone, trip);
+    if (undone !== null) return `undid: ${undone}`;
+    return count === 1
+      ? `undid a change to ${row.entries[0].itemTitle}`
+      : `undid changes to ${count} items`;
+  }
+  if (row.batchKind === 'REDO') {
+    return count === 1
+      ? `put back ${row.entries[0].itemTitle}`
+      : `put back ${count} items`;
+  }
   if (row.batchKind === 'SHIFT_DATES') {
     return `moved the trip's dates and kept ${count} ${count === 1 ? 'item' : 'items'} on their days`;
   }
@@ -445,6 +499,42 @@ export function describeFieldChanges(
     describeAspect(aspect, entry, trip),
   );
   return lines.length > 0 ? lines : ['Details changed'];
+}
+
+/** What undoing does to one item, for the line under the sheet's button: "Dinner goes back to Sat, Dec 6 at 7:30 PM". */
+export function describeUndoItem(
+  item: {
+    itemKind: TripHistoryEntry['itemKind'];
+    title: string;
+    expected: Fields;
+    write: Fields;
+  },
+  trip: TripSpace,
+): string {
+  const { title, expected, write } = item;
+  if (write.isArchived === false) return `${title} comes back into the plan`;
+  if (write.isArchived === true) return `${title} is archived`;
+  if (write.isPlaceholder === true) return `${title} becomes a spot to decide again`;
+  const after = { ...expected, ...write };
+  const aspects = toAspects({
+    changedFields: Object.keys(write),
+    before: expected,
+    after,
+  } as TripHistoryEntry);
+  if (aspects.length !== 1) return `${title} goes back to how it was`;
+  const [aspect] = aspects;
+  if (aspect === 'when') {
+    const when = toWhenText(item.itemKind, after, trip);
+    return when === '' ? `${title} goes back to no set time` : `${title} goes back to ${when}`;
+  }
+  if (aspect === 'title') {
+    return `${title} is named ${asText(after.title ?? after.name) ?? 'as before'} again`;
+  }
+  if (aspect === 'place') {
+    const place = toPlace(after);
+    return place === null ? `${title} goes back to no place` : `${title}'s place goes back to ${place}`;
+  }
+  return `${title} goes back to how it was`;
 }
 
 export const HISTORY_WEEK_MS = 7 * DAY_MS;

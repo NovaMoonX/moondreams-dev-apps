@@ -55,7 +55,7 @@ function DeleteEventChoices({ eventTitle, todos, expenses, blockedExpenseCount, 
 
   return (
     <div className='space-y-3 text-sm'>
-      <p>Delete &quot;{eventTitle}&quot;? This action cannot be undone.</p>
+      <p>Delete &quot;{eventTitle}&quot;?</p>
       {todos.length > 0 && (
         <Choice
           checked={choice.todos}

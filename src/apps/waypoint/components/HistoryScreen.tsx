@@ -175,7 +175,7 @@ function HistoryScreen({ trip, currentUserId, onClose }: HistoryScreenProps) {
   const [isFetchingOlder, setIsFetchingOlder] = useState(false);
   const [versions, setVersions] = useState<TripVersion[]>([]);
   const [failure, setFailure] = useState<string | null>(null);
-  const [openRow, setOpenRow] = useState<HistoryRow | null>(null);
+  const [openRowId, setOpenRowId] = useState<string | null>(null);
   const [openMarker, setOpenMarker] = useState<HistoryMarker | null>(null);
   const [isSaveOpen, setIsSaveOpen] = useState(false);
   const sentinelRef = useRef<HTMLDivElement>(null);
@@ -281,7 +281,7 @@ function HistoryScreen({ trip, currentUserId, onClose }: HistoryScreenProps) {
         type='button'
         variant='tertiary'
         className={join(ITEM_CLASS, isMarker && 'bg-primary/10')}
-        onClick={() => (isMarker ? setOpenMarker(item) : setOpenRow(item))}
+        onClick={() => (isMarker ? setOpenMarker(item) : setOpenRowId(item.id))}
       >
         <span
           aria-hidden='true'
@@ -308,12 +308,20 @@ function HistoryScreen({ trip, currentUserId, onClose }: HistoryScreenProps) {
           </span>
           <span className='text-muted-foreground mt-0.5 block text-xs font-normal'>
             {isMarker ? formatDateTime(item.at) : formatTime(item.at)}
+            {!isMarker && item.putBack !== null && ` · Put back by ${nameOf(item.putBack.by)}`}
           </span>
         </span>
         <ChevronRight className='text-muted-foreground size-4 shrink-0' />
       </Button>
     );
   };
+
+  const openRow =
+    openRowId === null
+      ? null
+      : (days
+          .flatMap((day) => day.items)
+          .find((item): item is HistoryRow => item.kind === 'row' && item.id === openRowId) ?? null);
 
   const isEmpty = isLoaded && entries.length === 0 && versions.length === 0;
 
@@ -393,8 +401,10 @@ function HistoryScreen({ trip, currentUserId, onClose }: HistoryScreenProps) {
         <HistoryRowSheet
           row={openRow}
           trip={trip}
+          entries={entries}
+          currentUserId={currentUserId}
           nameOf={nameOf}
-          onClose={() => setOpenRow(null)}
+          onClose={() => setOpenRowId(null)}
         />
       )}
       {openMarker !== null && (
