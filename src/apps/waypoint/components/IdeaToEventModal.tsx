@@ -27,10 +27,17 @@ interface IdeaToEventModalProps {
   trip: TripSpace;
   idea: TripIdea;
   currentUserId: string;
+  /** The day it is being added to, over the idea's own suggestion. */
+  dayIndex?: number;
   onClose: () => void;
 }
 
-function getPrefill(trip: TripSpace, idea: TripIdea, place: PlaceSelectionResult | null): EventPrefill {
+function getPrefill(
+  trip: TripSpace,
+  idea: TripIdea,
+  place: PlaceSelectionResult | null,
+  dayIndex: number | undefined,
+): EventPrefill {
   const { ideaDetails } = idea;
   const timeBlock = ideaDetails?.suggestedTimeBlocks[0];
   const base = {
@@ -38,7 +45,7 @@ function getPrefill(trip: TripSpace, idea: TripIdea, place: PlaceSelectionResult
     ...(place ? { place } : {}),
     notes: idea.notes,
     linkUrl: idea.linkUrl,
-    dayIndex: getIdeaTiming(trip, idea).days[0] ?? 0,
+    dayIndex: dayIndex ?? getIdeaTiming(trip, idea).days[0] ?? 0,
     time: (timeBlock && TIME_BLOCK_START_TIMES[timeBlock]) || '12:00',
   };
   const cuisines = ideaDetails && 'cuisines' in ideaDetails ? ideaDetails.cuisines : [];
@@ -48,7 +55,7 @@ function getPrefill(trip: TripSpace, idea: TripIdea, place: PlaceSelectionResult
     : { ...base, eventType: 'ACTIVITY', cuisines: [], settings };
 }
 
-function IdeaToEventModal({ trip, idea, currentUserId, onClose }: IdeaToEventModalProps) {
+function IdeaToEventModal({ trip, idea, currentUserId, dayIndex, onClose }: IdeaToEventModalProps) {
   const dispatch = useAppDispatch();
   const { addToast } = useToast();
   const { startFollowUp } = useRelatedFlow();
@@ -94,7 +101,7 @@ function IdeaToEventModal({ trip, idea, currentUserId, onClose }: IdeaToEventMod
       trip={trip}
       currentUserId={currentUserId}
       memberOptions={memberOptions}
-      prefill={getPrefill(trip, idea, placeLookup.data ?? null)}
+      prefill={getPrefill(trip, idea, placeLookup.data ?? null, dayIndex)}
       events={events}
       placeBias={placeBias}
       isSubmitting={isSubmitting}
