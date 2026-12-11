@@ -33,6 +33,8 @@ interface TripRangeCalendarProps {
   onChange: (range: DayRange) => void;
   /** Runs once both days are picked, after the range is applied. */
   onComplete?: () => void;
+  /** The line under the calendar, in place of the days it covers ("Thu to Sun · 3 nights"). */
+  getLine?: (range: DayRange) => string;
 }
 
 /** A range calendar that draws the range it is given, with the line under it saying what it covers. */
@@ -40,6 +42,7 @@ function TripRangeCalendar({
   range,
   onChange,
   onComplete,
+  getLine = getRangeLine,
 }: TripRangeCalendarProps) {
   const isComplete = hasFullRange(range);
 
@@ -91,7 +94,7 @@ function TripRangeCalendar({
         )}
         aria-live='polite'
       >
-        {getRangeLine(range)}
+        {getLine(range)}
       </p>
     </div>
   );
