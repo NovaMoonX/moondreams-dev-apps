@@ -10,7 +10,8 @@ import { formatFileSize } from '@/utils/fileUtils';
 export interface PickedFile {
   name: string;
   size: number;
-  emoji: string;
+  /** An emoji or an icon for the picked file. */
+  mark: ReactNode;
 }
 
 interface FilePickCardProps {
@@ -85,7 +86,7 @@ function FilePickCard({
             className='bg-accent grid size-10 shrink-0 place-items-center rounded-xl text-xl leading-none'
             aria-hidden='true'
           >
-            {picked.emoji}
+            {picked.mark}
           </span>
           <div className='min-w-0 flex-1'>
             <p className='truncate text-sm font-medium'>{picked.name}</p>

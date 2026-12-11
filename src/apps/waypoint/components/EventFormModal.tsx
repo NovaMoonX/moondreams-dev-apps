@@ -56,16 +56,13 @@ import {
   TRANSIT_ARRIVAL,
   TRANSIT_PLACE_PLACEHOLDERS,
   EVENT_LINK_KINDS_BY_TYPE,
-  EVENT_TYPE_EMOJIS,
   EVENT_TYPE_LABELS,
   MEAL_DEFAULT_TIMES,
-  MEAL_TYPE_EMOJIS,
   MEAL_TYPE_LABELS,
   MAX_REMINDER_MINUTES_BEFORE,
   REMINDER_STEP_MINUTES,
   TRANSIT_LOCATION_LABELS,
   TRANSIT_LOCATION_MIRROR_KEYS,
-  TRANSIT_TYPE_EMOJIS,
   TRANSIT_TYPE_LABELS,
   ARRIVE_BY_EVENT_TYPES,
 } from '@apps/waypoint/constants';
@@ -96,6 +93,9 @@ import {
   toTripMoment,
 } from '@apps/waypoint/utils/tripTime';
 import { join } from '@moondreamsdev/dreamer-ui/utils';
+import WaypointMark from '@apps/waypoint/components/WaypointMark';
+import { useWaypointOwnEmoji } from '@apps/waypoint/hooks/useWaypointOwnEmoji';
+import { getPillMark, toMark, type MarkRef } from '@apps/waypoint/marks';
 
 export type EventFormValues = Omit<
   TimelineEvent,
@@ -573,11 +573,11 @@ function ZoneField({ label, zone, at, isTripDefault, onChange }: ZoneFieldProps)
   );
 }
 
-const ATTENDEE_CHOICES: { type: EventAttendeeTargetType | 'ME'; label: string; emoji: string }[] = [
-  { type: 'EVERYONE_INCLUDING_FUTURE', label: 'Everyone', emoji: '👥' },
-  { type: 'ME', label: 'Just me', emoji: '🙋' },
-  { type: 'SPECIFIC_MEMBERS', label: 'Pick people', emoji: '🎯' },
-  { type: 'EVERYONE_CURRENT', label: 'Everyone here now', emoji: '📸' },
+const ATTENDEE_CHOICES: { type: EventAttendeeTargetType | 'ME'; label: string; mark: MarkRef }[] = [
+  { type: 'EVERYONE_INCLUDING_FUTURE', label: 'Everyone', mark: toMark('misc', 'AUDIENCE_EVERYONE') },
+  { type: 'ME', label: 'Just me', mark: toMark('misc', 'AUDIENCE_ME') },
+  { type: 'SPECIFIC_MEMBERS', label: 'Pick people', mark: toMark('misc', 'AUDIENCE_PICK') },
+  { type: 'EVERYONE_CURRENT', label: 'Everyone here now', mark: toMark('misc', 'AUDIENCE_HERE') },
 ];
 
 function EventFormModal({
@@ -602,6 +602,7 @@ function EventFormModal({
   const isPhone = useMediaQuery().isBelow('sm');
   const [error, setError] = useState<string | null>(null);
   const [draft, setDraft] = useState<EventDraft>(() => getInitialDraft(trip, event, legFrom, prefill, initialDayIndex));
+  const hasEmoji = useWaypointOwnEmoji();
   const checklistItems = useAppSelector((state) => state.waypoint.checklist.items);
   const bookingEventIds = useMemo(() => new Set(events.map((other) => other.id)), [events]);
   const bookingChoices = useMemo(
@@ -1246,7 +1247,7 @@ function EventFormModal({
             {EVENT_TYPES.map((type) => (
               <Pill
                 key={type}
-                emoji={EVENT_TYPE_EMOJIS[type]}
+                {...getPillMark(toMark('eventType', type), hasEmoji)}
                 isSelected={draft.eventType === type}
                 onClick={() => selectEventType(type)}
               >
@@ -1259,7 +1260,7 @@ function EventFormModal({
               {TRANSIT_TYPES.map((type) => (
                 <Pill
                   key={type}
-                  emoji={TRANSIT_TYPE_EMOJIS[type]}
+                  {...getPillMark(toMark('transit', type), hasEmoji)}
                   isSelected={draft.quickField === type}
                   onClick={() => updateDraft({ quickField: type })}
                 >
@@ -1284,7 +1285,7 @@ function EventFormModal({
               {MEAL_TYPES.map((meal) => (
                 <Pill
                   key={meal}
-                  emoji={MEAL_TYPE_EMOJIS[meal]}
+                  {...getPillMark(toMark('meal', meal), hasEmoji)}
                   isSelected={draft.quickField === meal}
                   onClick={() => selectMeal(meal)}
                 >
@@ -1374,7 +1375,7 @@ function EventFormModal({
           <div className='space-y-3'>
             <div className='space-y-2'>
               <Label>
-                {arrival.emoji} {arrival.question}
+                <WaypointMark mark={toMark('arrival', draft.quickField as TransitType)}>{arrival.question}</WaypointMark>
               </Label>
               <PillGroup
                 label='Arrival time'
@@ -1508,7 +1509,7 @@ function EventFormModal({
             {ATTENDEE_CHOICES.map((choice) => (
               <Pill
                 key={choice.type}
-                emoji={choice.emoji}
+                {...getPillMark(choice.mark, hasEmoji)}
                 isSelected={attendeeChoice === choice.type}
                 onClick={() => chooseAttendees(choice.type)}
               >
@@ -1664,7 +1665,7 @@ function EventFormModal({
               {(Object.keys(ACTIVITY_SETTING_LABELS) as ActivitySetting[]).map((setting) => (
                 <Pill
                   key={setting}
-                  emoji={setting === 'INDOOR' ? '🏛️' : '🌲'}
+                  {...getPillMark(toMark('misc', setting === 'INDOOR' ? 'INDOOR' : 'OUTDOOR'), hasEmoji)}
                   isSelected={draft.settings.includes(setting)}
                   onClick={() =>
                     updateDraft({

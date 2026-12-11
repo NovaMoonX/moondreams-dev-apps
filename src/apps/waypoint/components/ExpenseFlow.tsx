@@ -104,7 +104,7 @@ import {
 } from '@apps/waypoint/utils/closeOutBatches';
 import {
   getExpenseCategoryKey,
-  getExpenseCategoryKeyEmoji,
+  getExpenseCategoryKeyMark,
   getExpenseCategoryKeyLabel,
   parseExpenseCategoryKey,
   toCustomCategoryKey,
@@ -130,6 +130,8 @@ import {
   getEarlyPayments,
   getSplitMemberIds,
 } from '@apps/waypoint/utils/splitCalculators';
+import { useWaypointOwnEmoji } from '@apps/waypoint/hooks/useWaypointOwnEmoji';
+import { getPillMark } from '@apps/waypoint/marks';
 
 type PlanGroup = 'TRAVEL' | 'ACTIVITY' | 'DINING' | 'STAY' | 'RENTAL' | 'OTHER';
 
@@ -445,6 +447,7 @@ function ExpenseFlow({
   onClose,
 }: ExpenseFlowProps) {
   const { confirm } = useActionModal();
+  const hasEmoji = useWaypointOwnEmoji();
   const [issue, setIssue] = useState<{
     message: string;
     detail: string | null;
@@ -602,10 +605,10 @@ function ExpenseFlow({
         (key) => ({
           value: key,
           label: getExpenseCategoryKeyLabel(key),
-          emoji: getExpenseCategoryKeyEmoji(key),
+          ...getPillMark(getExpenseCategoryKeyMark(key), hasEmoji),
         }),
       ),
-    [categoryKeys, isPrivate, personalCategoryKeys],
+    [categoryKeys, hasEmoji, isPrivate, personalCategoryKeys],
   );
   const groupOptions = useMemo(
     () => existingGroupLabels.map((label) => ({ value: label, label })),

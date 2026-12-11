@@ -7,11 +7,12 @@ import IdeaDetailsOverlay, { type IdeaAnchor, type IdeaOpenProps } from '@apps/w
 import IdeaVoteButton from '@apps/waypoint/components/IdeaVoteButton';
 import {
   IDEA_TYPE_CHIP_CLASSES,
-  IDEA_TYPE_EMOJIS,
   IDEA_TYPE_LABELS,
 } from '@apps/waypoint/constants';
 import type { TripIdea, TripSpace } from '@apps/waypoint/types';
 import { getIdeaTags, getIdeaTimingSummary } from '@apps/waypoint/utils/ideaLabels';
+import WaypointMark from '@apps/waypoint/components/WaypointMark';
+import { toMark } from '@apps/waypoint/marks';
 
 interface IdeaCardProps {
   trip: TripSpace;
@@ -39,7 +40,7 @@ function IdeaCard({ trip, idea, currentUserId }: IdeaCardProps) {
             )}
             title={IDEA_TYPE_LABELS[idea.ideaType]}
           >
-            {IDEA_TYPE_EMOJIS[idea.ideaType]}
+            <WaypointMark mark={toMark('idea', idea.ideaType)} className='h-3.5 w-3.5' />
           </span>
           {anchor(
           <div className='min-w-0'>

@@ -9,6 +9,8 @@ import { formatDateTime, getErrorMessage } from '@/utils';
 import type { TripJoinRequest } from '@apps/waypoint/types';
 import { cancelJoinRequest } from '@apps/waypoint/store/actions/membershipActions';
 import { tripTitleQueryOptions } from '@apps/waypoint/queries/tripTitleQueries';
+import WaypointMark from '@apps/waypoint/components/WaypointMark';
+import { toMark } from '@apps/waypoint/marks';
 
 interface MyPendingTripsProps {
   requests: TripJoinRequest[];
@@ -92,7 +94,7 @@ function MyPendingTrips({ requests, loading }: MyPendingTripsProps) {
                   aria-hidden
                   className='bg-primary/10 flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-base'
                 >
-                  ⏳
+                  <WaypointMark mark={toMark('misc', 'PENDING')} />
                 </span>
                 <div className='min-w-0 flex-1'>
                   <p className='truncate font-medium'>

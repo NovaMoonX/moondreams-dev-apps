@@ -1,4 +1,5 @@
-import { EXPENSE_CATEGORY_EMOJIS, EXPENSE_CATEGORY_LABELS, PRESET_EXPENSE_CATEGORIES } from '@apps/waypoint/constants';
+import { EXPENSE_CATEGORY_LABELS, PRESET_EXPENSE_CATEGORIES } from '@apps/waypoint/constants';
+import { toMark } from '@apps/waypoint/marks';
 import type { ExpenseCategory, TripExpense } from '@apps/waypoint/types';
 
 const CUSTOM_PREFIX = 'custom:';
@@ -37,8 +38,8 @@ export function getExpenseCategoryKeyLabel(key: string): string {
   return customCategoryLabel ?? EXPENSE_CATEGORY_LABELS[category];
 }
 
-export function getExpenseCategoryKeyEmoji(key: string): string {
-  return EXPENSE_CATEGORY_EMOJIS[parseExpenseCategoryKey(key).category];
+export function getExpenseCategoryKeyMark(key: string) {
+  return toMark('expense', parseExpenseCategoryKey(key).category);
 }
 
 export function getExpenseCategoryKeys(

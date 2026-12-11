@@ -13,6 +13,7 @@ import type { TimelineEvent, TripSpace } from '@apps/waypoint/types';
 import { buildTimelineItems, type EventGroup } from '@apps/waypoint/utils/eventGroups';
 import { formatEventArriveBy, getEventArriveByMs, getEventTime } from '@apps/waypoint/utils/tripTime';
 import { getEventBadge, getGroupBadge } from '@apps/waypoint/utils/eventBadge';
+import WaypointMark from '@apps/waypoint/components/WaypointMark';
 
 interface TodayAgendaProps {
   trip: TripSpace;
@@ -63,7 +64,7 @@ function TodayAgenda({ trip, currentUserId, title, dayIndex, now, limit, onViewA
               status === 'UPCOMING' && 'bg-muted',
             )}
           >
-            {isDone ? <Check className='h-3.5 w-3.5' /> : getEventBadge(event).emoji}
+            {isDone ? <Check className='h-3.5 w-3.5' /> : <WaypointMark mark={getEventBadge(event).mark} className='h-3.5 w-3.5' />}
           </span>
           <span className='min-w-0 flex-1'>
             <span
@@ -165,7 +166,7 @@ function AgendaGroup({ group, summary, renderRow }: AgendaGroupProps) {
           aria-hidden
           className='bg-muted flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-xs'
         >
-          {getGroupBadge(group.events).emoji}
+          <WaypointMark mark={getGroupBadge(group.events).mark} className='h-3.5 w-3.5' />
         </span>
         <span className='min-w-0 flex-1'>
           <span className='block truncate text-sm font-medium'>{group.label}</span>

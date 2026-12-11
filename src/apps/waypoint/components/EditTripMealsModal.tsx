@@ -6,13 +6,11 @@ import AppToggle from '@/components/AppToggle';
 import ModalFooterActions from '@/components/ModalFooterActions';
 import { MultiPillGroup } from '@/components/PillGroup';
 import { getErrorMessage } from '@/utils/errorUtils';
-import {
-  MEAL_TYPE_EMOJIS,
-  MEAL_TYPE_LABELS,
-  WATCHABLE_MEALS,
-} from '@apps/waypoint/constants';
+import { MEAL_TYPE_LABELS, WATCHABLE_MEALS } from '@apps/waypoint/constants';
 import type { MealType, TripSpace } from '@apps/waypoint/types';
 import { getWatchedMeals } from '@apps/waypoint/utils/missingMeals';
+import { useWaypointOwnEmoji } from '@apps/waypoint/hooks/useWaypointOwnEmoji';
+import { getPillMark, toMark } from '@apps/waypoint/marks';
 
 interface EditTripMealsModalProps {
   isOpen: boolean;
@@ -22,11 +20,12 @@ interface EditTripMealsModalProps {
   onClose: () => void;
 }
 
-const MEAL_OPTIONS = WATCHABLE_MEALS.map((meal) => ({
-  value: meal,
-  label: MEAL_TYPE_LABELS[meal],
-  emoji: MEAL_TYPE_EMOJIS[meal],
-}));
+const getMealOptions = (hasEmoji: boolean) =>
+  WATCHABLE_MEALS.map((meal) => ({
+    value: meal,
+    label: MEAL_TYPE_LABELS[meal],
+    ...getPillMark(toMark('meal', meal), hasEmoji),
+  }));
 
 const sortMeals = (meals: readonly MealType[]): MealType[] =>
   WATCHABLE_MEALS.filter((meal) => meals.includes(meal));
@@ -38,6 +37,7 @@ function EditTripMealsModal({
   onSubmit,
   onClose,
 }: EditTripMealsModalProps) {
+  const hasEmoji = useWaypointOwnEmoji();
   const saved = getWatchedMeals(trip);
   const [isOn, setIsOn] = useState(saved.length > 0);
   const [meals, setMeals] = useState<MealType[]>(sortMeals(saved));
@@ -71,7 +71,7 @@ function EditTripMealsModal({
         {isOn && (
           <MultiPillGroup
             label='Which meals?'
-            options={MEAL_OPTIONS}
+            options={getMealOptions(hasEmoji)}
             values={meals}
             onChange={(picked) => setMeals(sortMeals(picked))}
             showAll

@@ -28,7 +28,7 @@ function DayWeather({ forecast, hours = [], placeName = null, also = [], isMinim
   if (isMinimized) {
     const chip = (
       <>
-        <WeatherEmoji condition={condition} className='shrink-0 text-sm leading-none' />
+        <WeatherEmoji condition={condition} className='shrink-0 text-sm leading-none' iconClassName='h-3.5 w-3.5' />
         {formatTemp(forecast.tempMax)} / {formatTemp(forecast.tempMin)}
         {also.length > 0 && (
           <span className='font-medium' title={`${also.length} more ${also.length === 1 ? 'place' : 'places'} on this day`}>
@@ -71,7 +71,7 @@ function DayWeather({ forecast, hours = [], placeName = null, also = [], isMinim
       )}
       <div className='relative flex items-center gap-3'>
         <span className='bg-primary/10 text-primary flex h-9 w-9 shrink-0 items-center justify-center rounded-full'>
-          <WeatherEmoji condition={condition} className='text-xl leading-none' />
+          <WeatherEmoji condition={condition} className='text-xl leading-none' iconClassName='h-5 w-5' />
         </span>
         <div className='min-w-0 flex-1'>
           <p className='text-sm font-medium'>{label}</p>
@@ -117,7 +117,7 @@ function DayWeather({ forecast, hours = [], placeName = null, also = [], isMinim
               >
                 <span className='shrink-0'>Also</span>
                 <span className='text-foreground truncate font-medium'>{alsoPlace ?? 'another place'}</span>
-                <WeatherEmoji condition={alsoCondition} className='shrink-0 text-sm leading-none' />
+                <WeatherEmoji condition={alsoCondition} className='shrink-0 text-sm leading-none' iconClassName='h-3.5 w-3.5' />
                 <span className='shrink-0'>
                   {formatTemp(alsoForecast.tempMax)} / {formatTemp(alsoForecast.tempMin)}
                 </span>

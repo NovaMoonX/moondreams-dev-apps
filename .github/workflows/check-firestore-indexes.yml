@@ -94,6 +94,7 @@ jobs:
       - run: npm run check:waypoint-pushes
       - run: npm run check:waypoint-balances
       - run: npm run check:waypoint-split-line
+      - run: npm run check:waypoint-no-own-emoji
       - run: npm run check:waypoint-closeout
       - run: npm run check:a-list
       - run: npm run check:receipts

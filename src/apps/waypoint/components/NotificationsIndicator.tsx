@@ -42,6 +42,7 @@ import {
   getEventTime,
   getStayTime,
 } from '@apps/waypoint/utils/tripTime';
+import WaypointMark from '@apps/waypoint/components/WaypointMark';
 
 // A soft tint of the severity color — the full-strength EVENT_TYPE_BADGE_CLASSES treatment
 // is "normal," this is deliberately a notch lighter so it doesn't compete with it.
@@ -64,7 +65,11 @@ function Chip({ children, className }: { children: ReactNode; className?: string
 function getUpdateItemChip(item: UpdateItem) {
   if (item.kind === 'event') {
     const badge = getEventBadge(item.data);
-    return <Chip className={badge.className}>{badge.emoji}</Chip>;
+    return (
+      <Chip className={badge.className}>
+        <WaypointMark mark={badge.mark} className='h-3.5 w-3.5' />
+      </Chip>
+    );
   }
   return (
     <Chip className='bg-muted text-muted-foreground'>
