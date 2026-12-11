@@ -80,6 +80,21 @@ export interface RawTransaction {
   /** Plaid's broad kind (`TRANSFER_OUT`, `BANK_FEES`). */
   categoryPrimary?: string | null;
   isPending: boolean;
+  /** The provider's own object for this transaction, as it sent it. */
+  original?: Record<string, unknown> | null;
+}
+
+export const RAW_LIMIT = 16_000;
+
+/** The provider's object kept for a debug viewer; one too long to keep whole becomes its first characters as text. */
+export function capRaw(
+  original: Record<string, unknown> | null | undefined,
+): Record<string, unknown> | null {
+  if (!original) return null;
+  const json = JSON.stringify(original);
+  return json.length > RAW_LIMIT
+    ? { truncated: true, json: json.slice(0, RAW_LIMIT) }
+    : original;
 }
 
 /** Plaid already reports money out as positive and money in (a deposit, a refund) as negative, which is the app's sign, so cents keep it. */
@@ -138,6 +153,7 @@ export function normalizeTransaction(
     category: raw.category?.trim().toUpperCase() || null,
     isKnownBusiness: isKnownBusiness(raw),
     isPending: raw.isPending,
+    raw: capRaw(raw.original),
   };
   return result;
 }
