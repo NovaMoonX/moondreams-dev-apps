@@ -31,6 +31,7 @@ import {
   MapPin,
   MoreHorizontal,
   Pencil,
+  Users,
   Utensils,
   Trash2,
 } from 'lucide-react';
@@ -64,6 +65,7 @@ import ExpensesSection from '@apps/waypoint/components/ExpensesSection';
 import IdeaFormModal, { type IdeaFormFields } from '@apps/waypoint/components/IdeaFormModal';
 import IdeasOverview from '@apps/waypoint/components/IdeasOverview';
 import IdeasSection from '@apps/waypoint/components/IdeasSection';
+import MembersScreen from '@apps/waypoint/components/MembersScreen';
 import MembersSection from '@apps/waypoint/components/MembersSection';
 import NotificationsIndicator from '@apps/waypoint/components/NotificationsIndicator';
 import NowPill from '@apps/waypoint/components/NowPill';
@@ -564,6 +566,19 @@ function TripDetailPage({ trip, events, currentUserId, onBack }: TripDetailPageP
         },
       })
     : null;
+  const handleOpenMembers = () => {
+    setIsMobileActionsOpen(false);
+    setSectionTab('members');
+  };
+  const membersActionItem = isEasierPlanning
+    ? // eslint-disable-next-line react-hooks/refs -- the anchor ref is only read in a frame callback after the tap
+      option({
+        label: 'Members',
+        value: 'members',
+        icon: <Users className='h-4 w-4' />,
+        onClick: handleOpenMembers,
+      })
+    : null;
   const copyMarkdownActionItem = option({
     label: 'Copy trip as Markdown',
     value: 'copy-markdown',
@@ -607,13 +622,13 @@ function TripDetailPage({ trip, events, currentUserId, onBack }: TripDetailPageP
       ))
     : null;
 
-  const actionItems = [datesAreSetActionItem, cityActionItem, mealsActionItem, coverActionItem, announcementActionItem, copyMarkdownActionItem, shortcutsActionItem, archiveActionItem, deleteDesktopMenuItem].filter(
+  const actionItems = [datesAreSetActionItem, cityActionItem, mealsActionItem, coverActionItem, announcementActionItem, membersActionItem, copyMarkdownActionItem, shortcutsActionItem, archiveActionItem, deleteDesktopMenuItem].filter(
     (item): item is NonNullable<typeof item> => item !== null,
   );
   const groupedEditActionItems = [titleActionItem, datesActionItem, datesAreSetActionItem, cityActionItem, mealsActionItem, coverActionItem].filter(
     (item): item is NonNullable<typeof item> => item !== null,
   );
-  const standaloneActionItems = [announcementActionItem, copyMarkdownActionItem, archiveActionItem].filter(
+  const standaloneActionItems = [announcementActionItem, membersActionItem, copyMarkdownActionItem, archiveActionItem].filter(
     (item): item is NonNullable<typeof item> => item !== null,
   );
 
@@ -646,9 +661,16 @@ function TripDetailPage({ trip, events, currentUserId, onBack }: TripDetailPageP
     </div>
   );
 
+  const renderMembers = () =>
+    isEasierPlanning ? (
+      <MembersScreen trip={trip} currentUserId={currentUserId} />
+    ) : (
+      <MembersSection trip={trip} currentUserId={currentUserId} />
+    );
+
   const renderSubviewSection = () => {
     if (sectionTab === 'members')
-      return <MembersSection trip={trip} currentUserId={currentUserId} />;
+      return renderMembers();
     if (sectionTab === 'stays')
       return <StaysSection trip={trip} currentUserId={currentUserId} />;
     if (sectionTab === 'rentals')
@@ -939,7 +961,7 @@ function TripDetailPage({ trip, events, currentUserId, onBack }: TripDetailPageP
             />
           </TabsContent>
           <TabsContent value='members'>
-            <MembersSection trip={trip} currentUserId={currentUserId} />
+            {renderMembers()}
           </TabsContent>
           <TabsContent value='expenses'>
             <ExpensesSection trip={trip} currentUserId={currentUserId} />
