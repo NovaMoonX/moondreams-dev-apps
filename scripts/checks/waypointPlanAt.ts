@@ -337,6 +337,40 @@ const extra: (() => void)[] = [
       ),
       ['assignedMemberIds'],
     ),
+  () =>
+    assert.deepEqual(
+      getChangedFields('EVENT', event({ links: undefined }), event({ links: [] })),
+      [],
+      'a missing list and an empty one are the same',
+    ),
+  () =>
+    assert.deepEqual(
+      getChangedFields(
+        'EVENT',
+        event({ links: undefined }),
+        event({ links: [{ id: 'l1', url: 'https://a.test', label: 'Website', kind: 'WEBSITE' }] }),
+      ),
+      ['links'],
+    ),
+  () =>
+    assert.deepEqual(
+      getChangedFields(
+        'EVENT',
+        event({ linkUrl: 'https://a.test', links: undefined }),
+        event({ linkUrl: null, links: [{ id: 'l1', url: 'https://a.test', label: 'Website', kind: 'WEBSITE' }] }),
+      ),
+      [],
+      'the old single link moved into the list is no change',
+    ),
+  () =>
+    assert.deepEqual(
+      getChangedFields(
+        'EVENT',
+        event({ linkUrl: 'https://a.test', links: undefined }),
+        event({ linkUrl: null, links: [{ id: 'l1', url: 'https://b.test', label: 'Website', kind: 'WEBSITE' }] }),
+      ),
+      ['linkUrl', 'links'],
+    ),
   () => assert.equal(getChangeKind(null, event({})), 'ADDED'),
   () => assert.equal(getChangeKind(event({}), null), 'DELETED'),
   () =>

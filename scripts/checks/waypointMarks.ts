@@ -16,7 +16,10 @@ const event = (fields: Partial<MarkableEvent>): MarkableEvent => ({
   eventType: 'ACTIVITY',
   eventDetails: null,
   place: null,
+  links: [],
+  linkUrl: null,
   linkPreview: null,
+  linkKind: null,
   markEmoji: null,
   showPhotoOnRoute: null,
   isPlaceholder: null,
@@ -25,6 +28,8 @@ const event = (fields: Partial<MarkableEvent>): MarkableEvent => ({
 
 const photo = { title: 't', description: null, imageUrl: 'https://example.com/a.jpg', siteName: null, fetchedAt: 1 } as MarkableEvent['linkPreview'];
 
+const linked = { linkUrl: 'https://example.com', linkPreview: photo };
+
 assert.equal(getDefaultEventMark(event({ title: 'Camelback hike' })), Mountain);
 assert.equal(getDefaultEventMark(event({ title: 'Exploring downtown' })), Footprints);
 assert.equal(getDefaultEventMark(event({ title: 'Sunrise coffee', eventType: 'DINING' })), Coffee);
@@ -32,12 +37,16 @@ assert.equal(getDefaultEventMark(event({ title: 'Dinner', eventType: 'DINING', e
 assert.equal(getDefaultEventMark(event({ title: 'Dinner', eventType: 'DINING' })), UtensilsCrossed);
 assert.equal(getDefaultEventMark(event({ title: 'Brunch at the Gas Station Cafe' })), Coffee);
 
-assert.deepEqual(getEventMarkView(event({ isPlaceholder: true, markEmoji: '🥾', linkPreview: photo })), { kind: 'dashed' });
-assert.deepEqual(getEventMarkView(event({ linkPreview: photo, markEmoji: '🥾' })), { kind: 'photo', url: 'https://example.com/a.jpg' });
-assert.deepEqual(getEventMarkView(event({ linkPreview: photo, markEmoji: '🥾', showPhotoOnRoute: false })), { kind: 'emoji', emoji: '🥾' });
+assert.deepEqual(getEventMarkView(event({ isPlaceholder: true, markEmoji: '🥾', ...linked })), { kind: 'dashed' });
+assert.deepEqual(getEventMarkView(event({ ...linked, markEmoji: '🥾' })), { kind: 'photo', url: 'https://example.com/a.jpg' });
+assert.deepEqual(getEventMarkView(event({ ...linked, markEmoji: '🥾', showPhotoOnRoute: false })), { kind: 'emoji', emoji: '🥾' });
+assert.deepEqual(
+  getEventMarkView(event({ links: [{ id: 'l', url: 'https://example.com', label: 'Website', kind: 'WEBSITE', preview: photo, isFromGoogleMaps: false }], markEmoji: '🥾' })),
+  { kind: 'photo', url: 'https://example.com/a.jpg' },
+);
 assert.deepEqual(getEventMarkView(event({ markEmoji: '🥾' })), { kind: 'emoji', emoji: '🥾' });
 assert.equal(getEventMarkView(event({ markEmoji: '🦄' })).kind, 'icon');
-assert.equal(getEventMarkView(event({ linkPreview: photo, showPhotoOnRoute: false })).kind, 'icon');
+assert.equal(getEventMarkView(event({ ...linked, showPhotoOnRoute: false })).kind, 'icon');
 
 assert.deepEqual(getMarkSuggestions(event({ title: 'Camelback hike' })), ['🥾', '⛰️', '🌵']);
 assert.deepEqual(getMarkSuggestions(event({ title: 'Brunch with Sam' })), ['☕', '🥐', '🥞']);

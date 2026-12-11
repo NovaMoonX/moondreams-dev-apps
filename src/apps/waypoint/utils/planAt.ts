@@ -45,6 +45,7 @@ export const TRACKED_FIELDS: Record<ItemKind, readonly string[]> = {
     'attendeeTargetType',
     'assignedMemberIds',
     'linkUrl',
+    'links',
     'markEmoji',
     'showPhotoOnRoute',
     'isArchived',
@@ -122,10 +123,31 @@ export const pickTracked = (
     TRACKED_FIELDS[kind].map((field) => [field, toValue(doc?.[field])]),
   );
 
-const isSameValue = (a: Value, b: Value): boolean =>
-  Array.isArray(a) && Array.isArray(b)
+const isEmptyList = (value: Value) => value === null || (Array.isArray(value) && value.length === 0);
+
+// A missing list and an empty one read the same, so a writer filling a new list field isn't a change.
+const isSameValue = (a: Value, b: Value): boolean => {
+  if (isEmptyList(a) && isEmptyList(b)) return true;
+  return Array.isArray(a) && Array.isArray(b)
     ? a.length === b.length && a.every((item, index) => item === b[index])
     : a === b;
+};
+
+// A writer moving the old single link into the list, unchanged, isn't a change either.
+const isLegacyLinkMoved = (before: Doc | null | undefined, after: Doc | null | undefined) => {
+  const oldUrl = before?.linkUrl;
+  const oldLinks = before?.links;
+  const newLinks = after?.links;
+  return (
+    typeof oldUrl === 'string' &&
+    oldUrl !== '' &&
+    (oldLinks === undefined || oldLinks === null || (Array.isArray(oldLinks) && oldLinks.length === 0)) &&
+    (after?.linkUrl ?? null) === null &&
+    Array.isArray(newLinks) &&
+    newLinks.length === 1 &&
+    (newLinks[0] as { url?: unknown } | null)?.url === oldUrl
+  );
+};
 
 export const getChangedFields = (
   kind: ItemKind,
@@ -134,9 +156,12 @@ export const getChangedFields = (
 ): string[] => {
   const was = pickTracked(kind, before);
   const now = pickTracked(kind, after);
-  return TRACKED_FIELDS[kind].filter(
+  const changed = TRACKED_FIELDS[kind].filter(
     (field) => !isSameValue(was[field], now[field]),
   );
+  return isLegacyLinkMoved(before, after)
+    ? changed.filter((field) => field !== 'linkUrl' && field !== 'links')
+    : changed;
 };
 
 export const getChangeKind = (

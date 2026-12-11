@@ -378,7 +378,19 @@ export type EventAttendeeTargetType =
   | 'EVERYONE_INCLUDING_FUTURE'
   | 'SPECIFIC_MEMBERS';
 
-export type EventLinkKind = 'WEBSITE' | 'RESERVATION' | 'MENU' | 'BOOKING';
+export type EventLinkKind = 'WEBSITE' | 'RESERVATION' | 'TICKETS' | 'MENU' | 'BOOKING' | 'OTHER';
+
+export interface EventLink {
+  id: string;
+  /** An http(s) address (rules). */
+  url: string;
+  /** "Reservation", "yelp.com": from the address, renameable, at most 40 characters. */
+  label: string;
+  kind: EventLinkKind;
+  preview: LinkPreview | null;
+  /** The website a place pick filled in. */
+  isFromGoogleMaps: boolean;
+}
 
 export interface TransitDetailsBase {
   notes: string | null;
@@ -548,9 +560,13 @@ export interface TimelineEvent {
   arriveByNote: string | null;
   changeHistory: EventChangeSnapshot[];
   place: PlaceRef | null;
-  /** Not meaningful for FREE_TIME events, which leave this null. */
+  /** Up to 10, in order. Read through `readEventLinks`, which falls back to the deprecated single link. Absent on events saved before it existed. */
+  links: EventLink[];
+  /** @deprecated Read through `readEventLinks`; written null. */
   linkUrl: string | null;
+  /** @deprecated Read through `readEventLinks`; written null. */
   linkPreview: LinkPreview | null;
+  /** @deprecated Read through `readEventLinks`; written null. */
   linkKind: EventLinkKind | null;
   /** @deprecated Still written for travel until travel is rebuilt; outings replace non-travel groups. */
   groupLabel: string | null;

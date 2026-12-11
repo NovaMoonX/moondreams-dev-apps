@@ -25,6 +25,9 @@ import { RentalDetailLines } from '@apps/waypoint/components/RentalCard';
 import { StayDetailLines } from '@apps/waypoint/components/StayCard';
 import LocationLink from '@apps/waypoint/components/LocationLink';
 import MapNavigationButton from '@apps/waypoint/components/MapNavigationButton';
+import { EVENT_LINK_KIND_LABELS } from '@apps/waypoint/constants';
+import { getPrimaryEventLink, readEventLinks } from '@apps/waypoint/utils/eventLinks';
+import { getEventPhoto } from '@apps/waypoint/utils/eventMark';
 import { getEventNavigationLocation, getStayNavigationLocation } from '@apps/waypoint/utils/navigationLocation';
 import PlaceDetailsDrawer from '@apps/waypoint/components/PlaceDetailsDrawer';
 import SharedAlbumSection from '@apps/waypoint/components/SharedAlbumSection';
@@ -154,6 +157,8 @@ function OverviewSection({
     setArrivals({ dayIndex: first.dayIndex, direction: group.direction });
   };
   const [detail, setDetail] = useState<OverviewDetail | null>(null);
+  const isEasierPlanning = useIsGateOpen('waypoint', 'easier-planning');
+  const primaryEventLink = detail?.type === 'event' ? getPrimaryEventLink(readEventLinks(detail.event), { isAnyKind: !isEasierPlanning }) : null;
   const canEdit = canEditExistingItem(trip, currentUserId);
   const eventEditor = useEventEditor(trip, currentUserId, events);
   const stayEditor = useStayEditor(trip, currentUserId);
@@ -161,7 +166,6 @@ function OverviewSection({
   const [weatherDay, setWeatherDay] = useState<number | null>(null);
   const [weatherFocusAt, setWeatherFocusAt] = useState<number | null>(null);
   const isSmallScreen = useMediaQuery().isBelow('sm');
-  const isEasierPlanning = useIsGateOpen('waypoint', 'easier-planning');
   const [isReplanOpen, setIsReplanOpen] = useState(false);
   const headsUp = useHeadsUp(trip, currentUserId, now, weather, isEasierPlanning);
 
@@ -449,9 +453,10 @@ function OverviewSection({
           isOpen
           onClose={() => setDetail(null)}
           title={detail.event.title}
-          imageUrl={getDisplayImage(detail.event)}
+          imageUrl={getEventPhoto(detail.event)}
           location={getEventNavigationLocation(detail.event)}
-          linkUrl={detail.event.linkUrl}
+          linkUrl={primaryEventLink?.url ?? null}
+          linkLabel={primaryEventLink ? EVENT_LINK_KIND_LABELS[primaryEventLink.kind] : null}
           onEdit={
             canEdit && !detail.event.isArchived
               ? () => {

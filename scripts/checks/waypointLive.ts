@@ -9,6 +9,16 @@ import {
   type HeadsUpHour,
   type HeadsUpToDo,
 } from '../../src/apps/waypoint/utils/headsUp.ts';
+import type { EventLink } from '../../src/apps/waypoint/types.ts';
+import {
+  createEventLink,
+  getEventLinkImage,
+  getPrimaryEventLink,
+  readEventLinks,
+  setFirstEventLink,
+  toSavedLinks,
+} from '../../src/apps/waypoint/utils/eventLinks.ts';
+import { isGoogleMapsLink, labelLink } from '../../src/apps/waypoint/utils/linkLabels.ts';
 import {
   checkTimeFit,
   checkVenueHours,
@@ -236,5 +246,55 @@ assert.equal(venue(barHours, '01:30', '02:30'), 'Closed by 2:00 AM on Fri', 'pas
 assert.equal(venue({ kind: 'CLOSED', nightBefore: '02:00' }, '01:00', '01:45'), null, 'open from the night before, though nothing opens that day');
 assert.equal(venue({ kind: 'CLOSED', nightBefore: '02:00' }, '01:30', null), 'Closed by 2:00 AM on Fri', 'past the night before’s close');
 assert.equal(venue({ kind: 'OPEN', open: '18:00', close: '02:00', nightBefore: null }, '01:00', null), 'Opens at 6:00 PM on Fri', 'with the week known, an early hour is not the same day’s night');
+
+assert.deepEqual(labelLink('https://www.opentable.com/r/x', []), { kind: 'RESERVATION', label: 'Reservation' });
+assert.equal(labelLink('https://resy.com/cities/sea/x', []).kind, 'RESERVATION');
+assert.equal(labelLink('https://www.ticketmaster.com/event/1', []).kind, 'TICKETS');
+assert.equal(labelLink('https://www.airbnb.com/rooms/1', []).kind, 'BOOKING');
+assert.equal(labelLink('https://example.com/menu', []).kind, 'MENU', 'a menu path');
+assert.deepEqual(labelLink('https://example.com', []), { kind: 'WEBSITE', label: 'Website' }, 'the first plain site');
+assert.deepEqual(labelLink('https://other.example.org/page', ['WEBSITE']), { kind: 'OTHER', label: 'other.example.org' }, 'a second plain site');
+assert.equal(isGoogleMapsLink('https://maps.app.goo.gl/abc123'), true);
+assert.equal(isGoogleMapsLink('https://www.google.com/maps/place/Pike+Place'), true);
+assert.equal(isGoogleMapsLink('https://example.com/maps'), false);
+
+const preview = (imageUrl: string | null) => ({ title: 't', description: null, imageUrl, siteName: null, fetchedAt: 1 });
+const link = (id: string, kind: EventLink['kind'], imageUrl: string | null = null): EventLink => ({
+  id,
+  url: `https://${id}.example.com`,
+  label: id,
+  kind,
+  preview: imageUrl ? preview(imageUrl) : null,
+  isFromGoogleMaps: false,
+});
+
+const legacy = readEventLinks({ links: [], linkUrl: ' https://old.example.com ', linkKind: 'RESERVATION', linkPreview: null });
+assert.equal(legacy.length, 1, 'an old single link reads as one link');
+assert.deepEqual([legacy[0].url, legacy[0].kind, legacy[0].label], ['https://old.example.com', 'RESERVATION', 'Reservation']);
+assert.equal(readEventLinks({ linkUrl: 'https://old.example.com', linkKind: null }).at(0)?.kind, 'WEBSITE', 'no kind reads as Website');
+assert.deepEqual(readEventLinks({ links: [], linkUrl: null }), []);
+const saved = [link('a', 'MENU')];
+assert.equal(readEventLinks({ links: saved, linkUrl: 'https://old.example.com' }), saved, 'links win over the old fields');
+
+const strict = { isAnyKind: false };
+assert.equal(getPrimaryEventLink([link('m', 'MENU'), link('w', 'WEBSITE'), link('r', 'RESERVATION')], strict)?.id, 'r', 'a booking link first');
+assert.equal(getPrimaryEventLink([link('m', 'MENU'), link('w', 'WEBSITE'), link('x', 'OTHER')], strict)?.id, 'w', 'else the Website');
+assert.equal(getPrimaryEventLink([link('m', 'MENU'), link('x', 'OTHER')], strict), null, 'menu and other never lead the details');
+assert.equal(getPrimaryEventLink([link('m', 'MENU')], { isAnyKind: true })?.id, 'm', 'outside the gate a lone menu link still opens');
+assert.equal(getPrimaryEventLink([], { isAnyKind: true }), null);
+
+assert.equal(getEventLinkImage([link('r', 'RESERVATION', 'https://img/r.jpg'), link('w', 'WEBSITE', 'https://img/w.jpg')]), 'https://img/w.jpg', 'the Website photo first');
+assert.equal(getEventLinkImage([link('w', 'WEBSITE'), link('m', 'MENU', 'https://img/m.jpg')]), 'https://img/m.jpg', 'else the first link with one');
+assert.equal(getEventLinkImage([link('w', 'WEBSITE')]), null);
+
+const three = [link('a', 'WEBSITE'), link('b', 'RESERVATION'), link('c', 'MENU')];
+const changed = setFirstEventLink(three, { url: 'https://new.example.com', preview: null, kind: null });
+assert.deepEqual(changed.map((item) => item.id).slice(1), ['b', 'c'], 'links two and three stay when link one changes');
+assert.equal(changed[0].url, 'https://new.example.com');
+assert.deepEqual(setFirstEventLink(three, { url: '  ', preview: null, kind: null }).map((item) => item.id), ['b', 'c'], 'an empty first link is dropped');
+
+const tooMany = Array.from({ length: 12 }, (_, index) => createEventLink(`https://site${index}.example.com`, []));
+assert.equal(toSavedLinks(tooMany).length, 10, 'at most ten links are saved');
+assert.deepEqual(toSavedLinks([link('a', 'WEBSITE'), { ...link('b', 'OTHER'), url: 'javascript:alert(1)' }]).map((item) => item.id), ['a'], 'only web addresses are saved');
 
 console.log('waypointLive: ok');

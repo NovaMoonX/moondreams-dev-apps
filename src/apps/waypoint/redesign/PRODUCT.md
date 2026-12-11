@@ -1540,7 +1540,7 @@ Each item names what it serves (a, b, c). Gates as in "Who sees the redesign". S
 **Step 5: Places, links and travel between stops (Easier planning)**
 - [x] Place details fill hours and website on pick, saved on the item with "From Google Maps"; closed warning; cover from the website preview (a, b) (Issue 83, in the event form; quick add, options, ideas and Find a place still to do)
 - [x] The event's photo on its stop, the mark as fallback (b) (Issue 67, and the filled website's preview in Issue 83)
-- [ ] Links on an event, labelled from their address, the most useful one as the footer button; old website and second link read as the first two (a, c)
+- [x] Links on an event, labelled from their address, the most useful one as the footer button; old website and second link read as the first two (a, c) (Issue 84)
 - [ ] Travel between stops with a mode per leg (walk, drive, bike, scooter, transit, boat, flight), defaults from distance and the trip's Getting around, from the stay, stop at the stay, tight gaps (b, c)
 - [ ] Flight legs between stops as real flights (lookup, who's on it, airports joined by drive legs); boat and ferry legs with departure and arrival (a, b, c)
 - [ ] Quick picks take the person's own value everywhere listed (Running late, reminders, leg "Other") (a)
