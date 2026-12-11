@@ -23,7 +23,7 @@ export interface EmailTwins {
 const MAX_SPLIT_CHARGES = 4;
 const MAX_SPLIT_POOL = 8;
 
-type TwinPurchase = Pick<
+export type TwinPurchase = Pick<
   OpenPurchase,
   | 'id'
   | 'date'
@@ -45,15 +45,22 @@ type TwinPurchase = Pick<
   | 'assignedBy'
 >;
 
-const isOnCost = (purchase: Pick<OpenPurchase, 'costRef'>) =>
+export const isOnCost = (purchase: Pick<OpenPurchase, 'costRef'>) =>
   (purchase.costRef ?? null) !== null;
 
 // An email that paid a cost merges only by moving that mark onto its charge, which a pending charge (its id changes when it posts) or one already on a bill, a cost or the person's own answer can't take.
-const canTakeMark = (bank: TwinPurchase) =>
+export const canTakeMark = (bank: TwinPurchase) =>
   bank.status !== 'pending' &&
   !isOnCost(bank) &&
   (bank.billRef ?? null) === null &&
   !isSettledByPerson(bank);
+
+/** A bank charge an emailed purchase may still be: unpaired, not one the person said is not it, and, for an email that paid a cost, able to take its mark. Amount, side and day are judged by the caller. */
+export const isOpenToEmail = (email: TwinPurchase, bank: TwinPurchase) =>
+  bank.source === 'link' &&
+  (bank.pairedWithId ?? null) === null &&
+  !(email.notSameAs ?? []).includes(bank.id) &&
+  (!isOnCost(email) || canTakeMark(bank));
 
 /** An emailed purchase still waiting for its bank. */
 export const isWaitingEmail = (
@@ -64,7 +71,7 @@ const getName = (purchase: Pick<TwinPurchase, 'merchant' | 'label'>) =>
   purchase.merchant?.trim() || purchase.label?.trim() || null;
 
 // A store's order often names no card (a virtual card, a gift balance), so its side is any card or account the same store charged.
-const isSameSide = (email: TwinPurchase, bank: TwinPurchase) =>
+export const isSameSide = (email: TwinPurchase, bank: TwinPurchase) =>
   (email.paidByCardId ?? null) !== null
     ? email.paidByCardId === (bank.paidByCardId ?? null)
     : email.accountId !== null
@@ -86,12 +93,154 @@ export const getEmailWindowEnd = (
     email.emailWaitUntil ?? 0,
   );
 
-const isWindowDay = (
+export const isWindowDay = (
   email: Pick<OpenPurchase, 'date' | 'storeEmail' | 'emailWaitUntil'>,
   bank: Pick<OpenPurchase, 'date'>,
 ) =>
   bank.date >= email.date - EMAIL_MATCH_DAYS_BEFORE * DAY_MS &&
   bank.date <= getEmailWindowEnd(email);
+
+export type EmailMatchReason =
+  'matched' | 'several' | 'onlyHistory' | 'notShared' | 'close' | 'noCharge';
+
+export type CandidateVerdict =
+  | 'amount'
+  | 'side'
+  | 'window'
+  | 'notSameAs'
+  | 'paired'
+  | 'cantTakeMark'
+  | 'history'
+  | 'pending';
+
+export interface EmailMatchCandidate {
+  purchaseId: string;
+  /** The rules that ruled this charge out, first one first; empty when it fits. */
+  verdicts: CandidateVerdict[];
+  /** The charge less the emailed amount. */
+  amountDiffCents: number;
+  /** Days the charge is dated outside the window: before it is negative, after it positive, 0 inside. */
+  dayGap: number;
+}
+
+const MAX_EXPLAINED_CANDIDATES = 10;
+const CLOSE_MAX_PERCENT = 10;
+const CLOSE_MAX_CENTS = 200;
+const NEARBY_DAYS = 14;
+
+const toDayGap = (date: number, from: number, to: number) =>
+  Math.round((date < from ? date - from : date > to ? date - to : 0) / DAY_MS);
+
+/** Why a waiting emailed purchase has, or has not, found its bank charge: the answer `findEmailTwins` gives, and for each nearby charge (the same card or the same amount, within 14 days of the window) the rules that ruled it out, judged by the same tests. */
+export function explainEmailMatch<T extends TwinPurchase>(
+  email: T,
+  purchases: readonly T[],
+  options: {
+    isLinkHistory: (purchase: T) => boolean;
+    /** Sides (`card:id`, `account:id`) whose bank has stopped sharing them. */
+    notSharedSides: ReadonlySet<string>;
+  },
+): {
+  reason: EmailMatchReason;
+  /** With reason `close`: the same-side charge, in or a day beside the window, whose amount is within 10% or $2 of the emailed one. */
+  closeId: string | null;
+  window: { from: number; to: number };
+  candidates: EmailMatchCandidate[];
+} {
+  const from = email.date - EMAIL_MATCH_DAYS_BEFORE * DAY_MS;
+  const to = getEmailWindowEnd(email);
+  const twins = findEmailTwins(purchases);
+  const byId = new Map(purchases.map((purchase) => [purchase.id, purchase]));
+  const heldIds = twins.candidates.get(email.id) ?? [];
+  const isHistory = (id: string) => {
+    const bank = byId.get(id);
+    return bank !== undefined && options.isLinkHistory(bank);
+  };
+  const side = getSideKey(email);
+  const heldByOthers = new Set(
+    [...twins.candidates]
+      .filter(([emailId]) => emailId !== email.id)
+      .flatMap(([, ids]) => ids),
+  );
+  const closeId =
+    purchases
+      .filter((bank) => {
+        const diff = Math.abs(bank.amountCents - email.amountCents);
+        return (
+          isOpenToEmail(email, bank) &&
+          !heldByOthers.has(bank.id) &&
+          diff > 0 &&
+          (diff <= CLOSE_MAX_CENTS ||
+            diff * 100 <= CLOSE_MAX_PERCENT * Math.abs(email.amountCents)) &&
+          isSameSide(email, bank) &&
+          bank.date >= from - DAY_MS &&
+          bank.date <= to + DAY_MS &&
+          !options.isLinkHistory(bank)
+        );
+      })
+      .sort(
+        (a, b) =>
+          Math.abs(a.amountCents - email.amountCents) -
+            Math.abs(b.amountCents - email.amountCents) ||
+          a.id.localeCompare(b.id),
+      )[0]?.id ?? null;
+  const getReason = (): EmailMatchReason => {
+    if (twins.split.has(email.id)) return 'matched';
+    if (twins.clear.has(email.id)) {
+      return isHistory(twins.clear.get(email.id) ?? '')
+        ? 'onlyHistory'
+        : 'matched';
+    }
+    if (twins.ambiguous.has(email.id)) {
+      return heldIds.every(isHistory) ? 'onlyHistory' : 'several';
+    }
+    if (side !== null && options.notSharedSides.has(side)) return 'notShared';
+    return closeId === null ? 'noCharge' : 'close';
+  };
+  const getVerdicts = (bank: T): CandidateVerdict[] =>
+    [
+      bank.amountCents !== email.amountCents ? 'amount' : null,
+      !isSameSide(email, bank) ? 'side' : null,
+      !isWindowDay(email, bank) ? 'window' : null,
+      (email.notSameAs ?? []).includes(bank.id) ? 'notSameAs' : null,
+      (bank.pairedWithId ?? null) !== null ? 'paired' : null,
+      isOnCost(email) && !canTakeMark(bank)
+        ? bank.status === 'pending'
+          ? 'pending'
+          : 'cantTakeMark'
+        : null,
+      options.isLinkHistory(bank) ? 'history' : null,
+    ].filter((verdict): verdict is CandidateVerdict => verdict !== null);
+  const candidates = purchases
+    .filter(
+      (bank) =>
+        bank.source === 'link' &&
+        (bank.amountCents === email.amountCents || isSameSide(email, bank)) &&
+        bank.date >= from - NEARBY_DAYS * DAY_MS &&
+        bank.date <= to + NEARBY_DAYS * DAY_MS,
+    )
+    .map((bank) => ({
+      purchaseId: bank.id,
+      verdicts: getVerdicts(bank),
+      amountDiffCents: bank.amountCents - email.amountCents,
+      dayGap: toDayGap(bank.date, from, to),
+    }))
+    .sort(
+      (a, b) =>
+        a.verdicts.length - b.verdicts.length ||
+        Math.abs(a.dayGap) - Math.abs(b.dayGap) ||
+        Math.abs(a.amountDiffCents) - Math.abs(b.amountDiffCents) ||
+        a.purchaseId.localeCompare(b.purchaseId),
+    )
+    .slice(0, MAX_EXPLAINED_CANDIDATES);
+  const reason = getReason();
+  return {
+    reason,
+    closeId: reason === 'close' ? closeId : null,
+    window: { from, to },
+    candidates,
+  };
+}
 
 const getCombinations = <T>(items: readonly T[], size: number): T[][] =>
   size === 0
@@ -145,8 +294,7 @@ export function findEmailTwins(purchases: readonly TwinPurchase[]): EmailTwins {
             bank.amountCents === email.amountCents &&
             isSameSide(email, bank) &&
             isWindowDay(email, bank) &&
-            !(email.notSameAs ?? []).includes(bank.id) &&
-            (!isOnCost(email) || canTakeMark(bank)),
+            isOpenToEmail(email, bank),
         )
         .map((bank) => bank.id),
     ]),
