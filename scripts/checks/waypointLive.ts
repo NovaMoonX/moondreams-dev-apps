@@ -1,0 +1,158 @@
+import assert from 'node:assert/strict';
+
+import {
+  buildHeadsUp,
+  getHeadsUpMoreLabel,
+  getHeadsUpWeight,
+  getHeadsUpWindow,
+  type HeadsUpEvent,
+  type HeadsUpHour,
+  type HeadsUpToDo,
+} from '../../src/apps/waypoint/utils/headsUp.ts';
+
+const zone = 'America/Los_Angeles';
+// Mon Oct 19 2026 is day 2; Los Angeles is UTC-7 then.
+const at = (day: number, hour: number, minute = 0) => Date.UTC(2026, 9, 17 + day, hour + 7, minute);
+const H = 3_600_000;
+
+const atv: HeadsUpEvent = { id: 'atv', title: 'ATV tour', dayIndex: 2, startsAt: at(2, 8), endsAt: at(2, 12, 30), isIndoor: false, zone: null };
+const museum: HeadsUpEvent = { id: 'museum', title: 'Heard Museum', dayIndex: 2, startsAt: at(2, 13), endsAt: at(2, 15), isIndoor: true, zone: null };
+const garden: HeadsUpEvent = { id: 'garden', title: 'Desert Botanical Garden', dayIndex: 2, startsAt: at(2, 15, 30), endsAt: at(2, 17), isIndoor: false, zone: null };
+const dinner: HeadsUpEvent = { id: 'dinner', title: 'Dinner at Barrio Café', dayIndex: 2, startsAt: at(2, 19, 30), endsAt: at(2, 21), isIndoor: true, zone: null };
+const hike: HeadsUpEvent = { id: 'hike', title: 'Camelback hike', dayIndex: 3, startsAt: at(3, 6, 30), endsAt: at(3, 9), isIndoor: false, zone: null };
+const waiver: HeadsUpToDo = { id: 'waiver', title: 'Sign the ATV waiver', eventId: 'atv', dueAt: at(2, 7, 45) };
+const water: HeadsUpToDo = { id: 'water', title: 'Bring water', eventId: 'hike', dueAt: null };
+
+const calm = (from: number, count: number, overrides: Record<number, Partial<HeadsUpHour>> = {}): HeadsUpHour[] =>
+  Array.from({ length: count }, (_, index) => ({
+    startsAt: from + index * H,
+    zone: null,
+    temp: 70,
+    precipChance: 0,
+    weatherCode: 1,
+    ...overrides[index],
+  }));
+const day2 = (overrides: Record<number, Partial<HeadsUpHour>> = {}) => calm(at(2, 0), 48, overrides);
+
+const windowAt = (now: number, hour: number, events: HeadsUpEvent[], todayIndex = 2, dayCount = 5) =>
+  getHeadsUpWindow({ now, hour, todayIndex, dayCount, events, tomorrowNoonAt: at(todayIndex + 1, 12) });
+const linesAt = (now: number, hour: number, events: HeadsUpEvent[], todos: HeadsUpToDo[], hours: HeadsUpHour[]) =>
+  buildHeadsUp({ now, zone, window: windowAt(now, hour, events), events, todos, hours });
+
+const day = [atv, museum, garden, dinner, hike];
+
+// The window.
+assert.deepEqual(windowAt(at(2, 7), 7, day), { isTomorrow: false, dayIndex: 2, from: at(2, 7), to: at(2, 21) }, 'today runs to the last event');
+assert.equal(windowAt(at(2, 22), 22, [atv, hike])?.isTomorrow, true, 'from 20:00 with nothing left, tomorrow');
+assert.equal(windowAt(at(2, 22), 22, [atv, hike])?.to, at(3, 12), 'tomorrow runs to noon');
+assert.equal(windowAt(at(2, 19, 59), 19, [atv, hike]), null, '19:59 with nothing left is not yet tomorrow');
+assert.equal(windowAt(at(2, 20, 30), 20, day)?.isTomorrow, false, '20:30 with dinner still on stays today');
+assert.equal(windowAt(at(4, 21), 21, [], 4, 5), null, 'the last evening has no tomorrow');
+assert.equal(
+  getHeadsUpWindow({ now: at(-1, 18), hour: 18, todayIndex: -1, dayCount: 5, events: [{ ...atv, dayIndex: 0, startsAt: at(0, 8), endsAt: at(0, 15) }], tomorrowNoonAt: at(0, 12) })?.to,
+  at(0, 15),
+  'the evening before Day 1 covers Day 1',
+);
+assert.equal(
+  getHeadsUpWindow({ now: at(-1, 17), hour: 17, todayIndex: -1, dayCount: 5, events: [{ ...atv, dayIndex: 0, startsAt: at(0, 8) }], tomorrowNoonAt: at(0, 12) }),
+  null,
+  'not before 18:00 the evening before',
+);
+
+assert.equal(windowAt(at(2, 20), 20, [atv, hike])?.isTomorrow, true, '20:00 exactly with nothing left, tomorrow');
+assert.equal(windowAt(at(2, 21), 21, [dinner, hike])?.isTomorrow, true, 'an event ending now is over');
+const noEnd: HeadsUpEvent = { ...garden, id: 'noEnd', endsAt: null };
+assert.equal(windowAt(at(2, 16), 16, [noEnd, hike])?.to, at(2, 16, 30), 'no end time counts one hour');
+assert.equal(windowAt(at(2, 16, 30), 16, [noEnd, hike]), null, 'and is over an hour after it starts');
+
+// Line 1: to-dos.
+const morning = linesAt(at(2, 7), 7, day, [waiver, water], day2());
+assert.equal(morning.length, 1, 'only the window’s to-do');
+assert.equal(morning[0].kind, 'TODO_BEFORE_EVENT');
+assert.equal(morning[0].isUrgent, true);
+assert.equal(morning[0].detail, 'Before ATV tour · by 7:45 AM');
+assert.equal(morning[0].text, 'Sign the ATV waiver: before ATV tour · by 7:45 AM');
+assert.equal(linesAt(at(2, 9), 9, day, [waiver], day2()).length, 0, 'gone once the event starts');
+assert.equal(linesAt(at(2, 22), 22, [atv, hike], [water], calm(at(2, 0), 48))[0]?.title, 'Bring water', 'for tomorrow');
+
+// Line 3: rain, showers, storms, only while out.
+const rain = linesAt(at(2, 7), 7, day, [], day2({ 15: { precipChance: 60 } }));
+assert.deepEqual(rain.map((line) => [line.kind, line.title, line.isUrgent]), [['RAIN', 'Rain likely around 3 PM', false]]);
+assert.equal(rain[0].text, 'Rain likely around 3 PM: bring an umbrella');
+assert.equal(linesAt(at(2, 7), 7, day, [], day2({ 15: { precipChance: 40 } }))[0]?.kind, 'SHOWER');
+assert.equal(linesAt(at(2, 7), 7, day, [], day2({ 14: { precipChance: 80 } })).length, 0, 'indoors at the museum');
+assert.equal(linesAt(at(2, 7), 7, day, [], day2({ 7: { precipChance: 80 } })).length, 0, 'still at the stay before the first event');
+assert.equal(linesAt(at(2, 7), 7, day, [], day2({ 18: { precipChance: 80 } }))[0]?.kind, 'RAIN', 'between events counts as out');
+const storm = linesAt(at(2, 7), 7, day, [], day2({ 9: { weatherCode: 95, precipChance: 90 } }));
+assert.deepEqual(storm.map((line) => [line.kind, line.isUrgent]), [['STORM', true]], 'a storm replaces the rain line');
+
+// Line 4: cold and heat.
+const cold = linesAt(at(2, 7), 7, day, [], day2({ 7: { temp: 72 }, 19: { temp: 52 } }));
+assert.deepEqual(cold.map((line) => line.title), ['Down to 52° by Dinner at Barrio Café']);
+assert.equal(linesAt(at(2, 7), 7, day, [], day2({ 7: { temp: 80 }, 13: { temp: 64 } }))[0]?.kind, 'COLD', '15° colder than now');
+const hot = linesAt(at(2, 7), 7, day, [], day2({ 16: { temp: 92 } }));
+assert.deepEqual(hot.map((line) => line.title), ['92° at Desert Botanical Garden at 4 PM']);
+assert.equal(linesAt(at(2, 7), 7, day, [], day2({ 14: { temp: 95 } })).length, 0, 'indoor heat asks nothing');
+
+// Order and the fold.
+const many = linesAt(at(2, 7), 7, day, [waiver], day2({ 9: { weatherCode: 95 }, 16: { temp: 92 }, 19: { temp: 50 } }));
+assert.deepEqual(many.map((line) => line.kind), ['TODO_BEFORE_EVENT', 'STORM', 'COLD', 'HOT']);
+assert.equal(getHeadsUpMoreLabel(many), '1 more');
+assert.equal(getHeadsUpMoreLabel([...many, { ...many[3], key: 'x' }]), '2 more');
+assert.equal(getHeadsUpMoreLabel([many[2], many[3], many[2], many[0]]), '1 more · 1 urgent');
+assert.equal(getHeadsUpMoreLabel(many.slice(0, 3)), null);
+
+// Edges.
+assert.deepEqual(linesAt(at(2, 7), 7, day, [waiver], []).map((line) => line.kind), ['TODO_BEFORE_EVENT'], 'no forecast keeps the to-do');
+assert.equal(linesAt(at(2, 7), 7, day, [], []).length, 0, 'no forecast, no weather');
+const day1 = [{ ...atv, dayIndex: 0, startsAt: at(0, 8), endsAt: at(0, 12) }];
+const eve = getHeadsUpWindow({ now: at(-1, 19), hour: 19, todayIndex: -1, dayCount: 5, events: day1, tomorrowNoonAt: at(0, 12) });
+assert.deepEqual(
+  buildHeadsUp({ now: at(-1, 19), zone, window: eve, events: day1, todos: [waiver], hours: calm(at(0, 0), 24, { 9: { precipChance: 70 } }) }).map((line) => line.kind),
+  ['TODO_BEFORE_EVENT', 'RAIN'],
+  'the evening before Day 1 reads Day 1',
+);
+
+// Zones and the clock change.
+const denver: HeadsUpEvent = { ...atv, id: 'denver', zone: 'America/Denver' };
+assert.equal(
+  buildHeadsUp({ now: at(2, 7), zone, window: windowAt(at(2, 7), 7, [denver]), events: [denver], todos: [{ ...waiver, eventId: 'denver' }], hours: [] })[0]?.detail,
+  'Before ATV tour · by 8:45 AM',
+  'an event in another zone reads its own clock',
+);
+assert.equal(
+  linesAt(at(2, 7), 7, day, [], day2({ 15: { precipChance: 60, zone: 'America/Denver' } }))[0]?.title,
+  'Rain likely around 4 PM',
+  'an hour reads its own place’s clock',
+);
+assert.equal(rain[0].hourAt, at(2, 15), 'a weather line names its hour');
+assert.equal(rain[0].eventId, 'garden', 'and the outdoor plan it falls in');
+// Sun Nov 1 2026: Los Angeles falls back from UTC-7 to UTC-8 at 2 AM.
+const fallBack: HeadsUpEvent = { id: 'fb', title: 'Pier walk', dayIndex: 0, startsAt: Date.UTC(2026, 10, 1, 18), endsAt: Date.UTC(2026, 10, 1, 20), isIndoor: false, zone: null };
+assert.equal(
+  buildHeadsUp({
+    now: Date.UTC(2026, 10, 1, 16),
+    zone,
+    window: { isTomorrow: false, dayIndex: 0, from: Date.UTC(2026, 10, 1, 16), to: Date.UTC(2026, 10, 1, 20) },
+    events: [fallBack],
+    todos: [],
+    hours: [{ startsAt: Date.UTC(2026, 10, 1, 19), zone: null, temp: 60, precipChance: 70, weatherCode: 61 }],
+  })[0]?.title,
+  'Rain likely around 11 AM',
+  'after the clocks go back',
+);
+
+// The weight.
+const today = { isTomorrow: false };
+const tomorrow = { isTomorrow: true };
+assert.deepEqual(getHeadsUpWeight(storm, today, atv.startsAt, at(2, 7)), { position: 'LEAD', tone: 'WARNING' }, 'a storm alone');
+assert.deepEqual(getHeadsUpWeight(morning, today, atv.startsAt, at(2, 7)), { position: 'LEAD', tone: 'WARNING' }, 'a to-do alone');
+assert.deepEqual(getHeadsUpWeight(rain, today, atv.startsAt, at(2, 7)), { position: 'LEAD', tone: 'SECONDARY' }, 'rain alone');
+assert.deepEqual(getHeadsUpWeight(storm, today, atv.startsAt, at(2, 9)), { position: 'BELOW', tone: 'MUTED' }, 'after the first event');
+assert.equal(storm[0].isUrgent, true, 'the stepped-down storm line keeps its warning');
+assert.equal(getHeadsUpWeight([], today, atv.startsAt, at(2, 7)), null, 'no lines, no block');
+assert.equal(getHeadsUpWeight([], today, atv.startsAt, at(2, 9)), null, 'no lines after the first event either');
+assert.deepEqual(getHeadsUpWeight(rain, tomorrow, null, at(2, 21)), { position: 'BELOW', tone: 'SECONDARY' }, 'for tomorrow sits below');
+assert.deepEqual(getHeadsUpWeight(morning, tomorrow, null, at(2, 21)), { position: 'LEAD', tone: 'WARNING' }, 'an urgent tomorrow leads');
+
+console.log('waypointLive: ok');

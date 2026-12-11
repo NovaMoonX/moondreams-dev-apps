@@ -145,6 +145,18 @@ const COPIES: Copy[] = [
     },
   },
   {
+    src: 'src/apps/waypoint/utils/weatherThresholds.ts',
+    dest: 'functions/src/apps/waypoint/weatherThresholds.ts',
+    importRewrites: {},
+  },
+  {
+    src: 'src/apps/waypoint/utils/headsUp.ts',
+    dest: 'functions/src/apps/waypoint/headsUp.ts',
+    importRewrites: {
+      '@apps/waypoint/utils/weatherThresholds': './weatherThresholds.js',
+    },
+  },
+  {
     src: 'src/apps/waypoint/share/manifest.ts',
     dest: 'functions/src/apps/waypoint/share/manifest.ts',
     importRewrites: {

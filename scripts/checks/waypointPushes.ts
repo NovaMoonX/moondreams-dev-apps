@@ -38,6 +38,7 @@ import {
   readDueItem,
 } from '../../functions/src/apps/waypoint/dueBeforeEventPushes.ts';
 import { getToDoLink } from '../../functions/src/apps/waypoint/tripPushes.ts';
+import { getMorningWeatherLines, readHeadsUpEvent, toHeadsUpHours } from '../../functions/src/apps/waypoint/morningHeadsUp.ts';
 import {
   DAILY_UNREQUESTED_CAP,
   decidePush,
@@ -272,5 +273,58 @@ assert.deepEqual(getMorningPush({ dueTitles: [], openCount: 1 }, 'Lisbon', null,
 });
 assert.equal(getMorningPush({ dueTitles: ['Pack'], openCount: 2 }, 'Lisbon', null, null, 'Before ATV tour on Mon: Sign the ATV waiver').body, 'Pack. Before ATV tour on Mon: Sign the ATV waiver.');
 assert.match(getMorningPush({ dueTitles: [], openCount: 1 }, 'Lisbon', { forecast: null, firstPlanTitle: null }, null, 'Before ATV tour on Mon: Sign').body, /^Before ATV tour on Mon: Sign\. 1 to-do is still open/);
+
+// The morning's weather line: the shared heads-up rules for each member's own events today.
+const hike = readHeadsUpEvent('hike', {
+  title: 'Hurricane Ridge hike',
+  dayIndex: 2,
+  startTime: '13:00',
+  endTime: '16:00',
+  attendeeTargetType: 'SPECIFIC_MEMBERS',
+  assignedMemberIds: ['a'],
+  eventDetails: { settings: ['OUTDOOR'] },
+});
+const museumEvent = readHeadsUpEvent('museum', {
+  title: 'Museum',
+  dayIndex: 2,
+  startTime: '13:00',
+  endTime: '16:00',
+  attendeeTargetType: 'SPECIFIC_MEMBERS',
+  assignedMemberIds: ['b'],
+  eventDetails: { settings: ['INDOOR'] },
+});
+assert.equal(museumEvent.isIndoor, true);
+assert.equal(readHeadsUpEvent('x', { eventDetails: { settings: ['INDOOR', 'OUTDOOR'] } }).isIndoor, false, 'both marks count as outdoor');
+const weatherHours = toHeadsUpHours(
+  {
+    time: Array.from({ length: 24 }, (_, hour) => `2026-10-19T${String(hour).padStart(2, '0')}:00`),
+    temperature_2m: Array.from({ length: 24 }, () => 66),
+    precipitation_probability: Array.from({ length: 24 }, (_, hour) => (hour === 14 ? 60 : 0)),
+    weather_code: Array.from({ length: 24 }, () => 3),
+  },
+  'America/Los_Angeles',
+);
+assert.equal(weatherHours[14].startsAt, Date.UTC(2026, 9, 19, 21, 0), 'an hour placed in the trip zone');
+assert.equal(toHeadsUpHours({ time: ['nope'] }, 'America/Los_Angeles').length, 0);
+const weatherLines = getMorningWeatherLines({
+  events: [hike, museumEvent],
+  hours: weatherHours,
+  trip: dueTrip,
+  memberUids: ['a', 'b'],
+  dayIndex: 2,
+  dayCount: 5,
+  now: Date.UTC(2026, 9, 19, 15, 5),
+});
+assert.equal(weatherLines.get('a'), 'Rain likely around 2 PM: bring an umbrella', 'out on the hike');
+assert.equal(weatherLines.has('b'), false, 'indoors at the museum');
+assert.equal(
+  getMorningWeatherLines({ events: [hike], hours: weatherHours, trip: dueTrip, memberUids: ['a'], dayIndex: 7, dayCount: 5, now: Date.UTC(2026, 9, 19, 15, 5) }).size,
+  0,
+  'no line off the event’s day',
+);
+assert.equal(
+  getMorningPush({ dueTitles: [], openCount: 0 }, 'Lisbon', null, null, 'Rain likely around 2 PM: bring an umbrella').body,
+  'Rain likely around 2 PM: bring an umbrella.',
+);
 
 console.log('waypointPushes: ok');
