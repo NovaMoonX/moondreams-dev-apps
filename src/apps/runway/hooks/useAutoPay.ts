@@ -267,7 +267,7 @@ export function usePickCharge() {
         [result],
         AUTO_PAY_WORDS.pickedOne(chargeName, billName),
         selectLevel(store.getState()) === 'link'
-          ? AUTO_PAY_WORDS.pickedRemembers(chargeName, billName)
+          ? AUTO_PAY_WORDS.pickedRemembers
           : undefined,
       );
       return true;

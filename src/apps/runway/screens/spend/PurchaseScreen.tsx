@@ -988,7 +988,12 @@ function PurchaseScreen({
             />
           )}
           {isPlaceable && billChoices.length > 0 && (
-            <ActionGroup isRoomy caption={AUTO_PAY_WORDS.itsABillCaption}>
+            <p className='-mb-2 text-sm font-medium'>
+              {AUTO_PAY_WORDS.itsABillCaption}
+            </p>
+          )}
+          {isPlaceable && billChoices.length > 0 && (
+            <ActionGroup isRoomy>
               <ActionRow
                 isGrouped
                 isRoomy
