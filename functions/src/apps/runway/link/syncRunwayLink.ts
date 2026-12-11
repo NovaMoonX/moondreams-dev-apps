@@ -41,7 +41,7 @@ import {
 } from './bankDebug.js';
 import { openPurchase } from '../engine/openDocs.js';
 import { isWaitingEmail } from '../engine/emailTwins.js';
-import type { PurchaseDoc } from '../runwayTypes.js';
+import type { PlanSealedFields, PurchaseDoc } from '../runwayTypes.js';
 import { MISSED_CHECK_DAYS, pickMissedCharges } from './missedCharges.js';
 import { dayInZone } from '../engine/dates.js';
 import { pickZone } from '../figures/reworkState.js';
@@ -1053,13 +1053,18 @@ async function checkMissedCharges(
 
   const now = Date.now();
   const toDay = (at: number) => new Date(at).toISOString().slice(0, 10);
-  const plan = (await firestore.doc(`apps/runway/plans/${uid}`).get()).data();
+  const planData = (
+    await firestore.doc(`apps/runway/plans/${uid}`).get()
+  ).data();
+  const plan = isSealed(planData?.sealed)
+    ? ((await openWithKey(
+        planKey.key,
+        planData.sealed,
+      )) as Partial<PlanSealedFields>)
+    : null;
   const linkDay = dayInZone(
     linkCreatedAt,
-    pickZone(
-      plan?.timeZone as string | null,
-      plan?.notifyTimeZone as string | null,
-    ),
+    pickZone(plan?.timeZone, plan?.notifyTimeZone),
   );
   const listed = await provider.listTransactions(
     grant,
