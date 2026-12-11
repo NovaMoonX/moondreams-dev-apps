@@ -1830,7 +1830,7 @@ function ExpensesSection({ trip, currentUserId }: ExpensesSectionProps) {
         }}
       />
       <ExpenseDetails
-        key={personalDetailsExpense ? `${personalDetailsExpense.id}-${personalDetailsExpense.status}` : 'none'}
+        key={personalDetailsExpense ? `${personalDetailsExpense.id}-${personalDetailsExpense.status}` : 'personal-none'}
         isOpen={personalDetailsExpense !== null}
         trip={trip}
         expense={personalDetailsExpense}
