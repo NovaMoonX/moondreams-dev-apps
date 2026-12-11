@@ -1,11 +1,9 @@
-import { useNow } from '@/hooks/useNow';
-import { formatTimeAgo } from '@/utils/formatUtils';
+import { formatDateOrdinal } from '@/utils/formatUtils';
 import { useAppSelector } from '@/store';
 import { LINK_WORDS } from '@apps/runway/constants';
 
-/** "Linked · updated 1 minute ago" for a sheet's balance caption; null while the card or account is not linked. */
+/** "Linked Nov 5th · signed in again Dec 4th" for a sheet's balance caption; null while the card or account is not linked. */
 export function useLinkedFact(linkId: string | null) {
-  const now = useNow(60_000);
   const link = useAppSelector((state) =>
     linkId === null
       ? null
@@ -13,10 +11,9 @@ export function useLinkedFact(linkId: string | null) {
   );
   if (linkId === null) return null;
   if (link?.status === 'revoked') return LINK_WORDS.unlinkedFact;
-  const at = link ? (link.lastSyncAt ?? link.createdAt) : null;
-  return at === null
-    ? LINK_WORDS.done
-    : LINK_WORDS.rowLinked(
-        formatTimeAgo(at, now, true).replace(/ /g, '\u00a0'),
-      );
+  if (!link) return LINK_WORDS.done;
+  return LINK_WORDS.linkedOn(
+    formatDateOrdinal(link.createdAt),
+    link.reconnectedAt === null ? null : formatDateOrdinal(link.reconnectedAt),
+  );
 }
