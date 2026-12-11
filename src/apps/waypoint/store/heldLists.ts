@@ -8,6 +8,7 @@ export const WAYPOINT_HELD_KINDS = [
   'expenses',
   'checklist',
   'eventSuggestions',
+  'eventOptions',
   'ideas',
   'announcements',
   'trips',

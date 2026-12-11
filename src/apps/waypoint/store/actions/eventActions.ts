@@ -2,7 +2,6 @@ import { createAsyncThunk } from '@reduxjs/toolkit';
 import {
   arrayUnion,
   collection,
-  deleteDoc,
   doc,
   getDocs,
   query,
@@ -24,6 +23,7 @@ import type {
   TimelineEvent,
   TripSpace,
 } from '@apps/waypoint/types';
+import { addOptionRemovals } from '@apps/waypoint/store/actions/eventOptionActions';
 import { runHeldTransaction } from '@apps/waypoint/store/actions/heldTransaction';
 import {
   ARRIVE_BY_EVENT_TYPES,
@@ -74,7 +74,7 @@ interface CreateEventInput {
 
 export type EventFields = Omit<
   TimelineEvent,
-  'id' | 'tripId' | 'createdBy' | 'createdAt' | 'lastEditedAt' | 'lastJoin'
+  'id' | 'tripId' | 'createdBy' | 'createdAt' | 'lastEditedAt' | 'lastJoin' | 'keepVotes'
 >;
 
 interface UpdateEventInput {
@@ -104,6 +104,7 @@ const CONCURRENTLY_WRITTEN_EVENT_FIELDS = [
   'archivedAt',
   'changeHistory',
   'lastJoin',
+  'keepVotes',
 ];
 
 const ABSOLUTE_TRACKED_FIELDS = [
@@ -340,6 +341,7 @@ export const createEvent = createAsyncThunk<
       archivedAt: null,
       seenBy: { [uid]: now },
       lastJoin: null,
+      keepVotes: {},
       historyBatchId: null,
       historyBatchKind: null,
       historyRelatedId: null,
@@ -755,6 +757,7 @@ export function getMissingEventFields(event: TimelineEvent): Partial<TimelineEve
     archivedAt: null,
     seenBy: {},
     lastJoin: null,
+    keepVotes: null,
     isPlaceholder: null,
     placeholderArea: null,
     markEmoji: null,
@@ -1092,6 +1095,7 @@ async function commitOuting(state: RootState, input: MakeOutingInput): Promise<O
       reminderId,
       seenBy: { [uid]: now },
       lastJoin: null,
+      keepVotes: {},
       createdBy: uid,
       createdAt: now,
       lastEditedAt: now,
@@ -1802,7 +1806,10 @@ export const deleteEvent = createAsyncThunk<
       'events',
       eventId,
     );
-    await deleteDoc(eventRef);
+    const batch = writeBatch(db);
+    batch.delete(eventRef);
+    addOptionRemovals(batch, getState() as RootState, trip, uid, [eventId]);
+    await batch.commit();
     const ideasRef = collection(
       db,
       'apps',
@@ -1856,6 +1863,7 @@ export const deleteEvents = createAsyncThunk<
         getParentAttendeeUpdates(trip, tripEvents, Object.fromEntries(events.map((event) => [event.id, null]))),
       );
     }
+    addOptionRemovals(batch, getState() as RootState, trip, uid, events.map((event) => event.id));
     await batch.commit();
     const ideasRef = collection(db, 'apps', 'waypoint', 'trips', trip.id, 'ideas');
     // The events are gone either way; an idea that can't be cleared still reads as off the itinerary.

@@ -78,8 +78,7 @@ export function canEditExistingItem(trip: TripSpace, uid: string) {
   return isTripActive(trip) ? isTripAdmin(trip, uid) : hasTripRole(trip, uid, ['ADMIN', 'EDITOR']);
 }
 
-/** Archiving or restoring an event is Admin-only whatever the trip's phase, since approving
- * an event suggestion archives its source event even before the trip starts. */
+/** Archiving or restoring an event is Admin-only whatever the trip's phase. */
 export function canArchiveEvent(trip: TripSpace, uid: string) {
   return isTripAdmin(trip, uid);
 }
@@ -147,4 +146,14 @@ export function canJoinEvent(
     (event.outingId ?? null) === null &&
     !event.isArchived
   );
+}
+
+/** Swapping an Other option into its event is the same call as changing the event. */
+export function canSwapOption(trip: TripSpace, uid: string) {
+  return canEditExistingItem(trip, uid);
+}
+
+/** An option's author takes it back; whoever may change the plan removes any. */
+export function canDeleteOption(trip: TripSpace, uid: string, option: { createdBy: string }) {
+  return canEditExistingItem(trip, uid) || (isTripMember(trip, uid) && option.createdBy === uid);
 }

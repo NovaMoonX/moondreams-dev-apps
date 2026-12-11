@@ -105,6 +105,7 @@ jobs:
       - run: npm run check:waypoint-split-line
       - run: npm run check:waypoint-no-own-emoji
       - run: npm run check:waypoint-closeout
+      - run: npm run check:waypoint-options
       - run: npm run check:a-list
       - run: npm run check:receipts
       - run: npm run check:helm-copy

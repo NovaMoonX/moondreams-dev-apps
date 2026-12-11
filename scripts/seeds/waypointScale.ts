@@ -158,6 +158,37 @@ export async function seedWaypointScaleTrip({ context, tripStart, alexUid, taylo
       archivedBy: null,
       archivedAt: null,
       seenBy: {},
+      keepVotes: {},
+    });
+  });
+
+  // 40 other options spread over the events, a third of them with votes from guests.
+  Array.from({ length: 40 }, (_, index) => index).forEach((index) => {
+    const id = `scale-option-${index}`;
+    const eventIndex = index * 11;
+    const place = PLACES[(eventIndex + 3) % PLACES.length];
+    add(`${tripPath}/eventOptions/${id}`, {
+      ...base,
+      id,
+      eventId: `scale-event-${eventIndex}`,
+      title: `${place} instead`,
+      locationName: place,
+      address: null,
+      latitude: null,
+      longitude: null,
+      place: null,
+      dayIndex: null,
+      startTime: index % 4 === 0 ? '18:30' : null,
+      endTime: null,
+      startAt: null,
+      endAt: null,
+      note: null,
+      votes:
+        index % 3 === 0
+          ? Object.fromEntries(guests.slice(index, index + 3).map((guest, vote) => [guest.uid, joinedAt + vote * 60_000]))
+          : {},
+      ideaId: null,
+      createdBy: guests[index % guests.length].uid,
     });
   });
 
@@ -205,6 +236,7 @@ export async function seedWaypointScaleTrip({ context, tripStart, alexUid, taylo
     archivedBy: null,
     archivedAt: null,
     seenBy: {},
+    keepVotes: {},
   });
   Array.from({ length: 10 }, (_, index) => index).forEach((index) => {
     const id = `scale-outing-1-stop-${index + 1}`;
@@ -252,6 +284,7 @@ export async function seedWaypointScaleTrip({ context, tripStart, alexUid, taylo
       archivedBy: null,
       archivedAt: null,
       seenBy: {},
+      keepVotes: {},
     });
   });
 

@@ -13,9 +13,11 @@ import { readPersonalAmount } from '@apps/waypoint/utils/personalAmount';
 import { isEventForMember } from '@apps/waypoint/utils/attendeeCalculators';
 import { getExpenseCloseDay, getLinkedDayIndex } from '@apps/waypoint/utils/expenseCloseOut';
 import { getExpenseLinkKey } from '@apps/waypoint/utils/relatedSubjects';
+import { getMyVote, getOptionViews, type OptionView } from '@apps/waypoint/utils/suggestionToOption';
 import { getEventSortTime, getEventTime, getStayTime, isRelativeTrip } from '@apps/waypoint/utils/tripTime';
 import type {
   Announcement,
+  EventOption,
   EventStatus,
   EventSuggestion,
   IdeaType,
@@ -246,6 +248,7 @@ export const selectIsTripDataLoaded = (state: RootState, tripId: string) =>
     state.waypoint.checklist,
     state.waypoint.expenses,
     state.waypoint.eventSuggestions,
+    state.waypoint.eventOptions,
     state.waypoint.announcements,
   ].every((slice) => slice.loaded && slice.tripId === tripId);
 
@@ -342,6 +345,75 @@ export const selectActiveStaysForDay =
 export const selectEventSuggestionsForEvent =
   (eventId: string) => (state: RootState): EventSuggestion[] =>
     state.waypoint.eventSuggestions.items.filter((suggestion) => suggestion.eventId === eventId);
+
+const NO_OPTIONS: EventOption[] = [];
+const NO_SUGGESTIONS: EventSuggestion[] = [];
+
+const selectOpenTripOptions = (state: RootState) =>
+  state.waypoint.eventOptions.tripId === state.waypoint.events.tripId ? state.waypoint.eventOptions.items : NO_OPTIONS;
+
+const selectOpenTripSuggestions = (state: RootState) =>
+  state.waypoint.eventSuggestions.tripId === state.waypoint.events.tripId
+    ? state.waypoint.eventSuggestions.items
+    : NO_SUGGESTIONS;
+
+const MAX_KEPT_OPTION_SELECTORS = 400;
+const optionViewSelectors = new Map<string, (state: RootState) => OptionView[]>();
+
+/** An event's Other options, stored and pending together; the same array while nothing it reads changed. */
+export const selectEventOptionViews = (eventId: string) => {
+  const kept = optionViewSelectors.get(eventId);
+  if (kept) {
+    return kept;
+  }
+  const selector = createSelector(
+    [selectOpenTripOptions, selectOpenTripSuggestions],
+    (options, suggestions) => getOptionViews(eventId, options, suggestions),
+  );
+  // Ids from trips opened earlier pile up over a long session; starting over only costs one recompute each.
+  if (optionViewSelectors.size >= MAX_KEPT_OPTION_SELECTORS) {
+    optionViewSelectors.clear();
+  }
+  optionViewSelectors.set(eventId, selector);
+  return selector;
+};
+
+/** Per event: how many Other options it has, pending suggestions included. */
+export const selectOptionCountByEvent = createSelector(
+  [selectOpenTripOptions, selectOpenTripSuggestions],
+  (options, suggestions): Record<string, number> =>
+    [...options, ...suggestions].reduce<Record<string, number>>(
+      (counts, { eventId }) => ({ ...counts, [eventId]: (counts[eventId] ?? 0) + 1 }),
+      {},
+    ),
+);
+
+/** Upcoming events the person attends that have Other options with no vote from them yet. */
+export const selectOptionVotesWaiting = createSelector(
+  [
+    (state: RootState) => state.waypoint.events,
+    selectOpenTripOptions,
+    selectOpenTripSuggestions,
+    (_state: RootState, trip: TripSpace) => trip,
+    (_state: RootState, _trip: TripSpace, uid: string) => uid,
+    (_state: RootState, _trip: TripSpace, _uid: string, now: number) => now,
+  ],
+  (events, options, suggestions, trip, uid, now) => {
+    if (events.tripId !== trip.id) return [];
+    const memberIds = Object.keys(trip.members);
+    return events.items
+      .filter(
+        (event) =>
+          !event.isArchived &&
+          event.eventType !== 'TRAVEL' &&
+          isEventForMember(event, memberIds, uid) &&
+          getEventStatus(trip, event, now) === 'UPCOMING',
+      )
+      .map((event) => ({ event, views: getOptionViews(event.id, options, suggestions) }))
+      .filter(({ event, views }) => views.length > 0 && getMyVote(uid, event, views) === null)
+      .map(({ event, views }) => ({ event, count: views.length }));
+  },
+);
 
 const selectIdeasState = (state: RootState) => state.waypoint.ideas;
 

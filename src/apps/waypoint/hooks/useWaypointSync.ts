@@ -16,6 +16,7 @@ import { startPersonalExpensesListener } from '../store/listeners/personalExpens
 import { startPersonalChecklistListener } from '../store/listeners/personalChecklistListeners';
 import { startTripPrefsListener } from '../store/listeners/tripPrefsListeners';
 import { startTripEventsListener } from '../store/listeners/eventListeners';
+import { startEventOptionsListener } from '../store/listeners/eventOptionListeners';
 import { startEventSuggestionsListener } from '../store/listeners/eventSuggestionListeners';
 import { startAnnouncementsListener } from '../store/listeners/announcementListeners';
 import { startIdeasListener } from '../store/listeners/ideaListeners';
@@ -42,6 +43,7 @@ import {
   clearEventSuggestions,
   setEventSuggestions,
 } from '../store/slices/eventSuggestionsSlice';
+import { clearEventOptions, setEventOptions } from '../store/slices/eventOptionsSlice';
 import {
   clearAnnouncements,
   setAnnouncements,
@@ -208,6 +210,17 @@ export function useWaypointSync(
 
     return startEventSuggestionsListener(tripId, (suggestions) => {
       dispatch(setEventSuggestions({ tripId, suggestions }));
+    });
+  }, [dispatch, tripId]);
+
+  useEffect(() => {
+    if (!tripId) {
+      dispatch(clearEventOptions());
+      return;
+    }
+
+    return startEventOptionsListener(tripId, (options) => {
+      dispatch(setEventOptions({ tripId, options }));
     });
   }, [dispatch, tripId]);
 

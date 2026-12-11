@@ -535,6 +535,8 @@ export interface TimelineEvent {
   seenBy: Record<string, number>;
   /** The latest "I'm in": who joined and when, so the author hears of it. Cleared when that member leaves. */
   lastJoin: EventJoin | null;
+  /** Votes to keep the event as it is over its Other options: uid → when they voted. Read with `?? {}`; always `{}` on a placeholder. */
+  keepVotes: Record<string, number> | null;
   /** A time held for something not chosen yet: a day and a time, part of day or meal, and no place. `null` reads as false; absent on events saved before it existed. */
   isPlaceholder: boolean | null;
   /** Where a placeholder's place should be looked for ("downtown"); cleared once it is decided. Absent on events saved before it existed. */
@@ -564,10 +566,8 @@ export interface EventJoin {
   at: number;
 }
 
-/** A proposed replacement for an existing timeline event — any member can propose or upvote
- * one; approving one (admin-only) archives the source event and creates a new event from
- * these fields. Everything not overridden here (event type, attendees, reminders, notes) is
- * carried over from the source event, since this models "the same event, moved/renamed." */
+/** @deprecated Superseded by Other options: nothing new is written here, and a pending one is shown
+ * and handled as an Other option. */
 export interface EventSuggestion {
   id: string;
   tripId: string;
@@ -590,6 +590,35 @@ export interface EventSuggestion {
   upvotedBy: string[];
   createdBy: string;
   createdAt: number;
+}
+
+/** Another choice for an event (Other options), which the group votes on and an Admin can swap in.
+ * Time fields are `null` when it keeps the event's time; `dayIndex` is `null` when it keeps the day. */
+export interface EventOption {
+  id: string;
+  tripId: string;
+  eventId: string;
+  title: string;
+  locationName: string | null;
+  address: string | null;
+  latitude: number | null;
+  longitude: number | null;
+  place: PlaceRef | null;
+  /** `RELATIVE` trips: a different day and "HH:mm" times. */
+  dayIndex: number | null;
+  startTime: string | null;
+  endTime: string | null;
+  /** `ABSOLUTE` trips: a different start and end. */
+  startAt: number | null;
+  endAt: number | null;
+  note: string | null;
+  /** uid → when they voted. One vote per person across an event's options and its `keepVotes`. */
+  votes: Record<string, number>;
+  /** The idea this option came from, whose `convertedToEntityId` is this option's id. */
+  ideaId: string | null;
+  createdBy: string;
+  createdAt: number;
+  lastEditedAt: number;
 }
 
 export type AnnouncementSeverity = 'INFO' | 'HEADS_UP' | 'URGENT';
