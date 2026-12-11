@@ -82,6 +82,8 @@ const TRIP_SPACE_FIELDS = {
   checklistLabels: 'notUseful',
   stayCriteria: 'never',
   areDatesTentative: 'notUseful',
+  planningStartedAt: 'notUseful',
+  planningStartedBy: 'notUseful',
   dateShiftStatus: 'notUseful',
   createdBy: 'notUseful',
   createdAt: 'notUseful',
@@ -553,6 +555,8 @@ const PLACEHOLDER_AREA_FIELDS = {
 const TRIP_MEMBER_PREFS_FIELDS = {
   tripId: 'never',
   welcomeClosedAt: 'never',
+  timeToPlanDismissedAt: 'never',
+  timeToPlanDismissedSigns: 'never',
   updatedAt: 'never',
 } satisfies Record<keyof TripMemberPrefs, ShareDecision>;
 

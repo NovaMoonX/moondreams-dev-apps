@@ -89,6 +89,9 @@ export interface TripSpace {
   stayCriteria: StayCriterion[];
   /** The dates are a guess for now ('Mar 11 to 14 · dates not final'); `null` and older documents read as false. */
   areDatesTentative: boolean | null;
+  /** When an Admin tapped "Start planning"; set and cleared together with `planningStartedBy`. */
+  planningStartedAt: number | null;
+  planningStartedBy: string | null;
   /**
    * @deprecated The date-shift lock no longer exists; kept so trips that already carry the
    * field keep their history. New trips write `null`.
@@ -723,14 +726,20 @@ export interface TripMemberPrefs {
   tripId: string;
   /** When they finished or put away the welcome card; null while it is open. */
   welcomeClosedAt: number | null;
+  /** When this Admin tapped "Not yet" on "Time to plan?", and the signs showing then. */
+  timeToPlanDismissedAt: number | null;
+  timeToPlanDismissedSigns: TimeToPlanSign[] | null;
   updatedAt: number;
 }
+
+export type TimeToPlanSign = 'soon' | 'votes';
 
 /** Why several writes belong to one History row. */
 export type HistoryBatchKind =
   | 'SHIFT'
   | 'SELECTION'
   | 'IDEAS_TO_PLAN'
+  | 'START_PLANNING'
   | 'RESTORE'
   | 'SHIFT_DATES'
   | 'UNDO'

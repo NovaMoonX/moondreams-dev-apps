@@ -378,7 +378,7 @@ const MEAL_FOR_PART: Record<TimeBlock, MealType> = {
   EVENING: 'DINNER',
 };
 
-const buildIdeaEvent = (idea: TripIdea, dayIndex: number): EventFields => {
+export const buildIdeaEvent = (idea: TripIdea, dayIndex: number): EventFields => {
   const partOfDay = idea.ideaDetails?.suggestedTimeBlocks[0] ?? null;
   const details = idea.ideaDetails;
   const eventType = idea.ideaType === 'RESTAURANT' ? 'DINING' : 'ACTIVITY';
