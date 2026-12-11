@@ -203,8 +203,11 @@ export function useRunwaySync(uid: string | null, attempt: number) {
         if (!run.isCurrent) return;
         if (isCached && !isKeptKey(encryption)) {
           ensurePlan(uid, encryption)
-            .then(() => clearFallback(PLAN_CHECK_FALLBACK_KEY))
-            .catch((error: unknown) =>
+            .then(() => {
+              if (run.isCurrent) clearFallback(PLAN_CHECK_FALLBACK_KEY);
+            })
+            .catch((error: unknown) => {
+              if (!run.isCurrent || !navigator.onLine) return;
               reportFallback({
                 key: PLAN_CHECK_FALLBACK_KEY,
                 feature: 'Runway',
@@ -216,8 +219,8 @@ export function useRunwaySync(uid: string | null, attempt: number) {
                   detail:
                     error instanceof Error ? error.message : String(error),
                 },
-              }),
-            );
+              });
+            });
         }
         const loadDay = todayAsUtcDate();
         dispatch(setLoadDay(loadDay));

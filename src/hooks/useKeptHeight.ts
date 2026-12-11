@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 
 const readHeight = (storageKey: string | null) => {
   if (storageKey === null) return null;
@@ -12,11 +12,10 @@ const readHeight = (storageKey: string | null) => {
 
 /** Holds a slot whose content arrives late at the height it last settled at on this device, so nothing below it moves when the content lands. Height only. */
 export function useKeptHeight(storageKey: string | null, isSettled: boolean) {
-  const ref = useRef<HTMLDivElement>(null);
+  const [element, ref] = useState<HTMLDivElement | null>(null);
   const kept = useMemo(() => readHeight(storageKey), [storageKey]);
 
   useEffect(() => {
-    const element = ref.current;
     if (!isSettled || storageKey === null || element === null) return;
     const save = () => {
       try {
@@ -29,7 +28,7 @@ export function useKeptHeight(storageKey: string | null, isSettled: boolean) {
     const observer = new ResizeObserver(save);
     observer.observe(element);
     return () => observer.disconnect();
-  }, [storageKey, isSettled]);
+  }, [storageKey, isSettled, element]);
 
   return { ref, minHeight: isSettled ? undefined : (kept ?? undefined) };
 }
