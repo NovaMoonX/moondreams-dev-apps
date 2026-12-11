@@ -15,6 +15,13 @@ import {
   pickZone,
   type ReworkState,
 } from '../../functions/src/apps/runway/figures/reworkState.ts';
+import {
+  buildRunwayCard,
+  describeNeedWhen,
+  type RunwayCardInput,
+} from '../../functions/src/apps/runway/wallet/walletCard.ts';
+import { getWalletAccountLines } from '../../src/apps/runway/engine/walletLines.ts';
+import type { OpenAccount } from '../../src/apps/runway/types.ts';
 import { logPassFailure } from '../../functions/src/apps/runway/figures/passes/passKit.ts';
 import { applyPlaced } from '../../functions/src/apps/runway/figures/sortPurchases.ts';
 import type { FiguresInput } from '../../functions/src/apps/runway/engine/figures.ts';
@@ -254,6 +261,8 @@ const plan = {
   keyId: 'k',
   shareSummary: { value: 's' },
   doneForYouSeenAt: 1,
+  spendSeenAt: null,
+  walletCardAt: null,
   notify: { needsHome: true },
   sorting: null,
 };
@@ -268,6 +277,7 @@ const counts = (patch: Record<string, unknown>) =>
   { updatedAt: 6 },
   { dirtyFrom: '2026-01' },
   { keyId: 'k2' },
+  { walletCardAt: 7 },
 ].forEach((patch) =>
   assert.equal(counts(patch), true, `${Object.keys(patch)[0]} counts`),
 );
@@ -278,8 +288,25 @@ const counts = (patch: Record<string, unknown>) =>
   { notify: { needsHome: false } },
   { sorting: { x: 1 } },
   { somethingElse: true },
+  { spendSeenAt: 9 },
 ].forEach((patch) =>
   assert.equal(counts(patch), false, `${Object.keys(patch)[0]} does not count`),
+);
+assert.equal(
+  isCountedPlanChange(
+    { ...plan, walletCardAt: 7 },
+    { ...plan, walletCardAt: null },
+  ),
+  true,
+  'turning the card off counts',
+);
+assert.equal(
+  isCountedPlanChange(
+    { ...plan, walletCardAt: 7, spendSeenAt: 1 },
+    { ...plan, walletCardAt: 7, spendSeenAt: 2 },
+  ),
+  true,
+  'what was seen in Spend counts while the card is on',
 );
 assert.equal(isCountedPlanChange(plan, plan), false);
 assert.equal(
@@ -323,3 +350,192 @@ assert.deepEqual(
 );
 
 console.log('runway rework: every case passed');
+
+// The Wallet card's front says what needs the person, in one line, and its links open each item.
+{
+  const day = (month: number, date: number) => Date.UTC(2026, month - 1, date);
+  const today = day(12, 8);
+  assert.equal(describeNeedWhen(today, today, false), 'due today');
+  assert.equal(describeNeedWhen(day(12, 9), today, false), 'due tomorrow');
+  assert.equal(describeNeedWhen(day(12, 1), today, true), 'was due Dec 1st');
+  assert.equal(
+    describeNeedWhen(day(12, 12), today, false),
+    'due Sat, Dec 12th',
+  );
+  const base: RunwayCardInput = {
+    objectId: 'o',
+    classId: 'c',
+    currency: 'USD',
+    zone: 'UTC',
+    now: today,
+    isTracking: true,
+    freeToSpend: { kind: 'amount', cents: 100_00 },
+    moneyOnHandCents: 100_00,
+    pinned: [],
+    others: [],
+    newPurchases: 3,
+    needs: [],
+    cards: [],
+    accounts: [],
+    nextIncome: null,
+  };
+  const need = (
+    kind: 'bill' | 'card',
+    id: string,
+    name: string,
+    when: string,
+  ) => ({
+    kind,
+    id,
+    name,
+    when,
+  });
+  const front = (input: RunwayCardInput) =>
+    (
+      buildRunwayCard(input).textModulesData as {
+        id: string;
+        header: string;
+        body: string;
+      }[]
+    ).find(({ id }) => id === 'newPurchases');
+  assert.equal(
+    front(base)?.header,
+    'Spend',
+    'no needs keeps the purchases line',
+  );
+  const needs = [
+    need('bill', 'rent', 'Rent', 'due today'),
+    need('card', 'venture', 'Venture X', 'due tomorrow'),
+  ];
+  assert.deepEqual(front({ ...base, needs }), {
+    id: 'newPurchases',
+    header: 'Needs you',
+    body: 'Rent due today · 1 more · 3 new purchases',
+  });
+  assert.equal(
+    front({
+      ...base,
+      newPurchases: 0,
+      needs: [
+        ...needs,
+        need('bill', 'a', 'Gym', 'due today'),
+        need('bill', 'b', 'Phone', 'due today'),
+      ],
+    })?.body,
+    'Rent due today · 3 more',
+    'the soonest named, then the rest counted',
+  );
+  assert.equal(
+    front({ ...base, newPurchases: 0 }),
+    undefined,
+    'nothing to say hides the line',
+  );
+  const links = (
+    buildRunwayCard({ ...base, needs }).linksModuleData as {
+      uris: { id: string; description: string; uri: string }[];
+    }
+  ).uris;
+  assert.deepEqual(
+    links.slice(0, 1).map(({ id, description }) => [id, description]),
+    [['need1', 'Pay Rent']],
+    'the soonest need is the first link',
+  );
+  assert.ok(links[0].uri.includes('openBill=rent'), 'it opens its own record');
+}
+
+// The Wallet card's back lists cards and accounts by the person's own names, amounts only.
+{
+  const day = (month: number, date: number) => Date.UTC(2026, month - 1, date);
+  const input: RunwayCardInput = {
+    objectId: 'o',
+    classId: 'c',
+    currency: 'USD',
+    zone: 'UTC',
+    now: day(12, 8),
+    isTracking: true,
+    freeToSpend: { kind: 'amount', cents: 100_00 },
+    moneyOnHandCents: 100_00,
+    pinned: [],
+    others: [],
+    newPurchases: 0,
+    needs: [],
+    cards: [
+      {
+        id: 'v',
+        name: 'Venture X',
+        owedCents: 820_50,
+        dueOn: day(12, 14),
+        isPastDue: false,
+      },
+      {
+        id: 's',
+        name: 'Savor',
+        owedCents: 40_00,
+        dueOn: null,
+        isPastDue: false,
+      },
+    ],
+    accounts: [
+      { id: 'a', name: 'Joint', cents: 2_140_00 },
+      { id: 'b', name: 'Savings', cents: 500_25 },
+    ],
+    nextIncome: null,
+  };
+  const module = (card: RunwayCardInput, id: string) =>
+    (
+      buildRunwayCard(card).textModulesData as {
+        id: string;
+        header: string;
+        body: string;
+      }[]
+    ).find((entry) => entry.id === id);
+  assert.deepEqual(module(input, 'cards'), {
+    id: 'cards',
+    header: 'Cards · $860.50 owed',
+    body: 'Venture X: $820.50, due Dec 14th\nSavor: $40',
+  });
+  assert.deepEqual(module(input, 'allMoney'), {
+    id: 'allMoney',
+    header: 'All money · $100.00',
+    body: 'Joint: $2,140\nSavings: $500.25',
+  });
+  assert.equal(
+    module({ ...input, cards: [] }, 'cards'),
+    undefined,
+    'Plan level has no cards module',
+  );
+  assert.equal(
+    module({ ...input, accounts: [] }, 'allMoney')?.body,
+    '$100.00',
+    'the total stands without accounts',
+  );
+  const lines = getWalletAccountLines([
+    {
+      id: 'x',
+      name: 'Capital One 360 Checking',
+      institution: 'Capital One',
+      kind: 'checking',
+      countedTowardTotal: true,
+      isPullAccount: false,
+      balanceCents: 1_00,
+      createdAt: 1,
+      archivedAt: null,
+    },
+    {
+      id: 'y',
+      name: 'Chase',
+      institution: 'Chase',
+      kind: 'checking',
+      countedTowardTotal: true,
+      isPullAccount: false,
+      balanceCents: 0,
+      createdAt: 2,
+      archivedAt: null,
+    },
+  ] as unknown as OpenAccount[]);
+  assert.deepEqual(
+    lines.map(({ name }) => name),
+    ['360 Checking', 'Checking'],
+    'the bank is taken out of an account name',
+  );
+}

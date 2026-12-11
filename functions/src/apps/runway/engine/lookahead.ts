@@ -303,7 +303,9 @@ const findShorts = (
     }));
 
 /** The first payment of each bill that is due today or past due and not marked paid, since the bill began to be tracked. */
-const findDue = (input: LookaheadInput): Lookahead['due'] =>
+export const findDue = (
+  input: Pick<LookaheadInput, 'bills' | 'payments' | 'today'>,
+): Lookahead['due'] =>
   input.bills
     .flatMap((bill) => {
       const unpaid = (input.payments[bill.id] ?? []).filter(

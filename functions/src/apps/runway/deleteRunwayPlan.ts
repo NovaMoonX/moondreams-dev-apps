@@ -10,6 +10,13 @@ import { logger } from 'firebase-functions';
 import { HttpsError, onCall } from 'firebase-functions/v2/https';
 
 import { isSignInRecent } from '../../auth/recentSignIn.js';
+import {
+  GOOGLE_WALLET_CONFIG,
+  patchGenericObject,
+  readWalletConfig,
+  walletId,
+  WalletApiError,
+} from '../../googleWallet/googleWallet.js';
 import { reworkPath } from './figures/reworkState.js';
 import { loadKeyring, RUNWAY_MASTER_KEYS } from './getRunwayKey.js';
 import {
@@ -20,6 +27,8 @@ import {
 } from './link/grant.js';
 import { LINK_SECRETS, provider } from './link/linkShared.js';
 import { hasProviderSecrets } from './link/providerPlaid.js';
+import { runwayCardObjectId } from './wallet/syncWalletCard.js';
+import { buildRunwayCardOff, RUNWAY_CARD_CLASS } from './wallet/walletCard.js';
 
 if (getApps().length === 0) {
   initializeApp();
@@ -119,6 +128,30 @@ async function revokeGrants(firestore: Firestore, uid: string) {
   });
 }
 
+/** Best effort: Google keeps an object for ever, so a card still in the person's wallet is turned off; a failure is logged and never stops the delete. */
+async function turnOffWalletCard(
+  firestore: Firestore,
+  uid: string,
+  hadCard: boolean,
+) {
+  const state = await firestore.doc(`${serverPath(uid)}/wallet/card`).get();
+  if (!hadCard && !state.exists) return;
+  try {
+    const config = readWalletConfig();
+    const { id, ...fields } = buildRunwayCardOff(
+      runwayCardObjectId(config, uid),
+      walletId(config, RUNWAY_CARD_CLASS),
+    );
+    await patchGenericObject(config, id, fields);
+  } catch (error) {
+    if (error instanceof WalletApiError && error.status === 404) return;
+    logger.warn('runway.plan.walletOffSkipped', {
+      status: error instanceof WalletApiError ? error.status : null,
+      reason: error instanceof Error ? error.message.slice(0, 200) : 'unknown',
+    });
+  }
+}
+
 async function deleteReceiptObjects(uid: string): Promise<number> {
   const [files] = await getStorage()
     .bucket()
@@ -136,7 +169,7 @@ export const deleteRunwayPlan = onCall(
     region: 'us-central1',
     maxInstances: 5,
     timeoutSeconds: 300,
-    secrets: [...LINK_SECRETS, RUNWAY_MASTER_KEYS],
+    secrets: [...LINK_SECRETS, RUNWAY_MASTER_KEYS, GOOGLE_WALLET_CONFIG],
     cors: [
       'https://apps.moondreams.dev',
       /^https:\/\/moondreams-dev-apps.*\.web\.app$/,
@@ -164,6 +197,8 @@ export const deleteRunwayPlan = onCall(
     const firestore = getFirestore();
     try {
       const plan = firestore.doc(planPath(uid));
+      const hadWalletCard =
+        typeof (await plan.get()).get('walletCardAt') === 'number';
       const planChildren = await plan.listCollections();
       const childCounts = await Promise.all(
         planChildren.map((collection) =>
@@ -179,6 +214,8 @@ export const deleteRunwayPlan = onCall(
       await revokeGrants(firestore, uid).catch(() => {
         logger.warn('runway.plan.revokeSkipped');
       });
+      // After the plan is gone, so a rework racing the delete has stopped sending first.
+      await turnOffWalletCard(firestore, uid, hadWalletCard);
       const serverCount = await deleteDocumentTree(
         firestore,
         firestore.doc(serverPath(uid)),

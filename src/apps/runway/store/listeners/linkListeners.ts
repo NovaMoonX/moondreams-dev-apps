@@ -5,6 +5,7 @@ import { db } from '@lib/firebase/config';
 import { createSealedReader } from '@lib/security';
 import {
   openAccountBalance,
+  openCardStatement,
   openStartedPayment,
 } from '@apps/runway/engine/openDocs';
 import { openJson } from '@apps/runway/security';
@@ -13,7 +14,6 @@ import type {
   BankSharingDoc,
   CardDetailsAnswer,
   CardStatementDoc,
-  CardStatementSealed,
   LinkDoc,
   LinkSealed,
   OpenAccountBalance,
@@ -173,19 +173,7 @@ export function startCardStatementsListener(
   return startOpenedListener<CardStatementDoc, OpenCardStatement>(
     uid,
     'cardStatements',
-    async (data) => {
-      const payload = await read<Partial<CardStatementSealed>>(data.sealed);
-      return {
-        id: data.id,
-        asOf: data.asOf,
-        minimumCents: payload.minimumCents ?? null,
-        statementCents: payload.statementCents ?? null,
-        statementOn: payload.statementOn ?? null,
-        dueOn: payload.dueOn ?? null,
-        lastPaymentCents: payload.lastPaymentCents ?? null,
-        lastPaymentOn: payload.lastPaymentOn ?? null,
-      };
-    },
+    (data) => openCardStatement(data, read),
     onChange,
     onError,
   );

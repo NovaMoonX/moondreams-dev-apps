@@ -502,3 +502,6 @@ export const PAIR_ENGINE_WORDS = {
   moved: 'It will not count as spending or income.',
   cardPaid: 'The card shows it as paid.',
 } as const;
+
+/** How many days ahead Home warns that a card with money waiting is due. */
+export const CARD_DUE_WARN_DAYS = 7;

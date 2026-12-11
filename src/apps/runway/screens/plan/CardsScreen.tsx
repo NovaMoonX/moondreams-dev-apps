@@ -27,6 +27,10 @@ import { useMaskedText } from '@apps/runway/hooks/useMaskedText';
 import { describeCardsOwed } from '@apps/runway/utils/cardText';
 import { useRunwayUrlState } from '@apps/runway/useRunwayUrlState';
 import {
+  setOpenItemRequest,
+  useOpenItemRequest,
+} from '@apps/runway/utils/openItemRequest';
+import {
   selectPendingByCard,
   toPostedByCard,
 } from '@apps/runway/store/selectors/cardPendingSelectors';
@@ -43,6 +47,7 @@ function CardsScreen() {
   const [formKey, setFormKey] = useState<number | null>(null);
   const isRequested = addRequest === 'card';
   const [open, setOpen] = useState<OpenedCard | null>(null);
+  const requestedCard = useOpenItemRequest();
   const canLink = useCanLinkBank();
   const [addStep, setAddStep] = useState<'pick' | 'link' | null>(null);
 
@@ -123,7 +128,19 @@ function CardsScreen() {
           }}
         />
       )}
-      <CardSheets cards={cards} open={open} onChange={setOpen} />
+      <CardSheets
+        cards={cards}
+        open={
+          open ??
+          (requestedCard === null
+            ? null
+            : { cardId: requestedCard.itemId, view: 'menu' })
+        }
+        onChange={(next) => {
+          setOpen(next);
+          if (next === null) setOpenItemRequest(null);
+        }}
+      />
     </div>
   );
 }

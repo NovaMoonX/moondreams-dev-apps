@@ -1,0 +1,784 @@
+import assert from 'node:assert/strict';
+
+import {
+  getBankDueState,
+  getDueCards,
+  getStatementLeft,
+} from '../../src/apps/runway/engine/cards.ts';
+import { getBankDueByCard } from '../../src/apps/runway/engine/moveTick.ts';
+import { getWalletCardName } from '../../src/apps/runway/engine/needsYou.ts';
+import {
+  describeWalletCard,
+  MAX_WALLET_TEXT_MODULES,
+  pickWalletFront,
+  WALLET_BACK_SECTION_IDS,
+  WALLET_LINK_IDS,
+} from '../../src/apps/runway/engine/walletCardText.ts';
+import {
+  buildRunwayCard,
+  buildRunwayCardClass,
+} from '../../functions/src/apps/runway/wallet/walletCard.ts';
+import {
+  getWalletAccountLines,
+  getWalletCardLines,
+} from '../../src/apps/runway/engine/walletLines.ts';
+import type {
+  OpenAccount,
+  OpenCard,
+  OpenCardStatement,
+  OpenPurchase,
+} from '../../src/apps/runway/types.ts';
+
+const d = (year: number, month: number, day: number) =>
+  Date.UTC(year, month - 1, day);
+const card = {
+  id: 'venture',
+  issuer: 'Capital One',
+  name: null,
+  dueDay: 9,
+  createdAt: 1,
+  updatedAt: 1,
+  archivedAt: null,
+  linkId: 'link',
+} as unknown as OpenCard;
+const statement = (
+  patch: Partial<OpenCardStatement> = {},
+): OpenCardStatement => ({
+  id: 'venture',
+  asOf: 1,
+  minimumCents: 3_500,
+  statementCents: 82_000,
+  statementOn: d(2026, 11, 12),
+  dueOn: d(2026, 12, 9),
+  lastPaymentCents: null,
+  lastPaymentOn: null,
+  ...patch,
+});
+const base = {
+  card,
+  statement: statement(),
+  started: [],
+  purchases: [] as OpenPurchase[],
+  owedCents: 95_000,
+  today: d(2026, 12, 8),
+  days: 7,
+  since: 0,
+};
+const credit = (cents: number, on: number) =>
+  ({
+    id: `c${on}`,
+    source: 'link',
+    paidByCardId: 'venture',
+    amountCents: -cents,
+    date: on,
+  }) as unknown as OpenPurchase;
+
+assert.equal(getBankDueState(base)?.inDays, 1, 'an unpaid statement warns');
+assert.equal(
+  getBankDueState({
+    ...base,
+    statement: statement({
+      lastPaymentCents: 3_500,
+      lastPaymentOn: d(2026, 11, 20),
+    }),
+  })?.inDays,
+  1,
+  'a card paid in full still warns while only its minimum is paid',
+);
+assert.equal(
+  getBankDueState({
+    ...base,
+    purchases: [credit(82_000, d(2026, 12, 2))],
+  }),
+  null,
+  'a statement paid in full by credits on the card is quiet',
+);
+assert.equal(
+  getBankDueState({
+    ...base,
+    statement: statement({
+      lastPaymentCents: 82_000,
+      lastPaymentOn: d(2026, 12, 2),
+    }),
+  }),
+  null,
+  'the bank showing the statement paid is quiet',
+);
+assert.equal(
+  getBankDueState({
+    ...base,
+    purchases: [credit(40_000, d(2026, 12, 2))],
+  })?.inDays,
+  1,
+  'a part payment leaves it warned',
+);
+assert.equal(
+  getBankDueState({
+    ...base,
+    purchases: [credit(82_000, d(2026, 11, 1))],
+  })?.inDays,
+  1,
+  'a credit from before the statement is not a payment for it',
+);
+assert.equal(
+  getBankDueState({ ...base, statement: statement({ minimumCents: 0 }) })
+    ?.inDays,
+  1,
+  'a $0 minimum with a balance still warns',
+);
+assert.equal(
+  getBankDueState({
+    ...base,
+    statement: statement({ minimumCents: 0, statementCents: 0 }),
+  }),
+  null,
+  'nothing asked, nothing due',
+);
+assert.equal(
+  getBankDueState({ ...base, statement: null }),
+  undefined,
+  'no statement leaves the answer to the typed due day',
+);
+assert.equal(
+  getBankDueState({
+    ...base,
+    statement: statement({ minimumCents: null, statementCents: null }),
+  }),
+  undefined,
+  'neither minimum nor balance shared leaves it to the typed due day',
+);
+
+assert.equal(
+  getBankDueState({
+    ...base,
+    purchases: [credit(82_000, d(2026, 11, 12))],
+  })?.inDays,
+  1,
+  'a credit on the statement day is already inside that statement',
+);
+
+const byCard = (patch: {
+  status?: string;
+  purchases?: OpenPurchase[];
+  started?: Parameters<typeof getBankDueByCard>[0]['started'];
+}) =>
+  getBankDueByCard({
+    owed: { venture: { heldCents: 95_000 } } as unknown as Parameters<
+      typeof getBankDueByCard
+    >[0]['owed'],
+    cards: [card],
+    runway: {
+      cardStatements: [],
+      links: [{ id: 'link', status: patch.status ?? 'active' }],
+    },
+    started: patch.started ?? [],
+    purchases: patch.purchases ?? [],
+    startDate: 0,
+    today: d(2026, 12, 8),
+    days: 7,
+    waitedOn: d(2026, 12, 8),
+  });
+assert.equal(
+  byCard({})?.venture?.inDays,
+  1,
+  'a working link with no statement warns by its typed due day',
+);
+assert.equal(
+  byCard({ purchases: [credit(20_000, d(2026, 11, 5))] }).venture?.inDays,
+  1,
+  'a credit that paid last due day leaves this one warning',
+);
+assert.equal(
+  byCard({
+    purchases: [credit(20_000, d(2026, 11, 5)), credit(20_000, d(2026, 12, 1))],
+  }).venture,
+  null,
+  'a credit on the card since its last due day quiets the typed due day',
+);
+assert.equal(
+  byCard({
+    purchases: [credit(20_000, d(2026, 11, 5))],
+    started: [
+      {
+        id: 's',
+        cardId: 'venture',
+        amountCents: 20_000,
+        startedOn: d(2026, 12, 2),
+      } as unknown as Parameters<typeof getBankDueByCard>[0]['started'][number],
+    ],
+  }).venture,
+  null,
+  'a started payment quiets the typed due day',
+);
+assert.equal(
+  byCard({ status: 'broken' }).venture,
+  null,
+  'a broken link stays quiet',
+);
+
+const reserve = { venture: 95_000 };
+const typedDue = (bankDue: Record<string, null>) =>
+  getDueCards(
+    [{ ...card, dueDay: 9 }],
+    reserve,
+    [],
+    d(2026, 12, 8),
+    7,
+    0,
+    bankDue,
+  );
+assert.equal(
+  typedDue({}).length,
+  1,
+  'a card left out of the bank answers falls back to its typed due day',
+);
+assert.equal(typedDue({ venture: null }).length, 0, 'a null answer is final');
+
+assert.equal(
+  getStatementLeft({
+    card,
+    statement: statement(),
+    purchases: [],
+    waitingCents: [3_500],
+    owedCents: 90_000,
+  }),
+  78_500,
+  'a started payment of the minimum lowers what is left but does not quiet an unpaid statement',
+);
+
+const named = (id: string, name: string | null, createdAt: number) =>
+  ({ ...card, id, name, createdAt }) as OpenCard;
+const wallet = [
+  named('a', 'Venture X', 1),
+  named('b', 'Capital One Savor', 2),
+  named('c', null, 3),
+  named('d', null, 4),
+];
+const twoBanks = [
+  named('c', null, 3),
+  { ...named('e', null, 5), issuer: 'Citi' },
+];
+assert.deepEqual(
+  twoBanks.map((entry) => getWalletCardName(entry, twoBanks)),
+  ['Card 1', 'Card 2'],
+  'unnamed cards at two banks still read apart',
+);
+assert.deepEqual(
+  wallet.map((entry) => getWalletCardName(entry, wallet)),
+  ['Venture X', 'Savor', 'Card 1', 'Card 2'],
+  'the Wallet card names a card without its bank',
+);
+
+{
+  const today = d(2026, 12, 8);
+  const mk = (id: string, name: string, dueDay: number | null, extra = {}) =>
+    ({
+      ...named(id, name, 1),
+      issuer: 'Citi',
+      dueDay,
+      linkId: null,
+      ...extra,
+    }) as OpenCard;
+  const cards = [
+    mk('late', 'Late', 20),
+    mk('soon', 'Soon', 10),
+    mk('none', 'None', null),
+    mk('zero', 'Zero', 5),
+    mk('gone', 'Gone', 5, { archivedAt: 5 }),
+  ];
+  const lines = getWalletCardLines({
+    cards,
+    reserveByCard: {
+      late: 10_00,
+      soon: 20_00,
+      none: 30_00,
+      zero: 0,
+      gone: 9_00,
+    },
+    runway: { cardStatements: [], links: [] },
+    today,
+    dueOnByCard: {},
+  });
+  assert.deepEqual(
+    lines.map(({ id }) => id),
+    ['soon', 'late', 'none'],
+    'soonest due first, no due day last, zero owed and archived left out',
+  );
+  assert.equal(lines[0].dueOn, d(2026, 12, 10));
+  assert.equal(lines[0].isPastDue, false);
+  const late = getWalletCardLines({
+    cards,
+    reserveByCard: { late: 10_00 },
+    runway: { cardStatements: [], links: [] },
+    today,
+    dueOnByCard: { late: d(2026, 11, 20) },
+  });
+  assert.equal(late[0].dueOn, d(2026, 11, 20), 'the day the front names');
+  assert.equal(late[0].isPastDue, true);
+  const acct = (id: string, patch: Partial<OpenAccount>) =>
+    ({
+      id,
+      name: id,
+      institution: 'Bank',
+      kind: 'checking',
+      countedTowardTotal: true,
+      isPullAccount: false,
+      balanceCents: 1_00,
+      createdAt: 1,
+      archivedAt: null,
+      ...patch,
+    }) as OpenAccount;
+  assert.deepEqual(
+    getWalletAccountLines([
+      acct('big', { balanceCents: 900_00 }),
+      acct('small', { balanceCents: 5_00 }),
+      acct('pull', { isPullAccount: true, balanceCents: 1_00 }),
+      acct('off', { countedTowardTotal: false }),
+      acct('old', { archivedAt: 3 }),
+      acct('blank', { balanceCents: null }),
+    ]).map(({ id }) => id),
+    ['pull', 'big', 'small'],
+    'pull accounts first, then the largest; uncounted, archived and unread left out',
+  );
+  const nameOf = (name: string, institution: string, kind = 'checking') =>
+    getWalletAccountLines([
+      acct('n', { name, institution, kind } as Partial<OpenAccount>),
+    ])[0].name;
+  assert.equal(nameOf('Chase Joint ••1234', 'Chase'), 'Joint');
+  assert.equal(nameOf('Joint Chase', 'Chase'), 'Joint');
+  assert.equal(nameOf('Cash •• 9876', 'Wealthfront', 'cashManagement'), 'Cash');
+  assert.equal(
+    nameOf('Wealthfront ••9876', 'Wealthfront', 'cashManagement'),
+    'Cash account',
+  );
+  assert.equal(nameOf('Total Checking XXXXXXX3153', 'Chase'), 'Total Checking');
+  assert.equal(
+    nameOf('Capital One 360 Checking', 'Capital One'),
+    '360 Checking',
+  );
+  assert.equal(
+    getWalletCardName(
+      { ...named('m', 'Venture X ••4421', 1), issuer: 'Capital One' },
+      [],
+    ),
+    'Venture X',
+    'a card never carries its masked number',
+  );
+  assert.equal(
+    getWalletCardName(
+      { ...named('y', 'Venture X 2024', 1), issuer: 'Capital One' },
+      [],
+    ),
+    'Venture X 2024',
+    "a name's own digits stay",
+  );
+  assert.equal(nameOf('Total Checking 6789', 'Chase'), 'Total Checking');
+  assert.equal(nameOf('Checking Acct 12345678', 'Chase'), 'Checking');
+  assert.equal(
+    nameOf('Everyday Checking Account ending 1234', 'Chase'),
+    'Everyday Checking Account',
+  );
+  assert.equal(
+    nameOf('JPMorgan Chase Total Checking', 'Chase'),
+    'Total Checking',
+  );
+  assert.equal(nameOf('Ally Savings', 'Ally'), 'Savings');
+  const cardOf = (name: string, issuer: string) =>
+    getWalletCardName({ ...named('z', name, 1), issuer }, []);
+  assert.equal(cardOf('Citi Double Cash', 'Citibank'), 'Double Cash');
+  assert.equal(cardOf('Amex Gold', 'American Express'), 'Gold');
+  assert.equal(cardOf('US Bank Cash+', 'U.S. Bank'), 'Cash+');
+  assert.equal(
+    cardOf('Navy Federal Flagship', 'Navy Federal Credit Union'),
+    'Flagship',
+  );
+  assert.equal(cardOf('Chase Sapphire Chase', 'Chase'), 'Sapphire');
+  assert.equal(cardOf('Discover it', 'Discover'), 'Card', 'no "Pay it"');
+  assert.equal(cardOf('Apple Card', 'Apple'), 'Card');
+}
+
+{
+  const now = Date.UTC(2026, 11, 10, 15);
+  const base = {
+    currency: 'USD',
+    zone: 'UTC',
+    now,
+    isTracking: true,
+    freeToSpend: { kind: 'amount', cents: 12345 },
+    moneyOnHandCents: 500000,
+    pinned: [],
+    others: [],
+    newPurchases: null,
+    needs: [],
+    cards: [],
+    accounts: [],
+    nextIncome: null,
+  } as const;
+  const card = (over: Partial<Parameters<typeof describeWalletCard>[0]>) =>
+    describeWalletCard({ ...base, ...over });
+  assert.equal(card({}).header, '$123.45');
+  assert.equal(card({}).subheader, 'Free to Spend');
+  const over = card({ freeToSpend: { kind: 'over', cents: 5000 } });
+  assert.equal(over.header, '−$50.00', 'over never reads as money to spend');
+  assert.equal(over.subheader, 'Free to Spend · over');
+  const unknown = card({ freeToSpend: { kind: 'unknown' } });
+  assert.equal(unknown.header, 'Not set yet');
+  assert.ok(!unknown.sections.some(({ id }) => id === 'allMoney'));
+  const envelope = { id: 'e', name: 'Rent', cents: -5000 };
+  assert.equal(card({ pinned: [envelope] }).rows[0].value, '$50 over');
+  assert.ok(!JSON.stringify(card({ pinned: [envelope] })).includes('\u2060'));
+  const income = (on: number) =>
+    card({
+      nextIncome: {
+        on,
+        lowCents: 200000,
+        highCents: 200000,
+        pickedCents: 200000,
+      },
+    }).sections.find(({ id }) => id === 'nextIncome')?.body;
+  assert.equal(income(Date.UTC(2026, 11, 12)), '$2,000 on Sat, Dec 12th');
+  assert.match(
+    income(Date.UTC(2027, 0, 2)) ?? '',
+    / on Sat, Jan 2nd, 2027$/,
+    "the year comes from the card's own now",
+  );
+  const many = Array.from({ length: 11 }, (_, index) => ({
+    id: `o${index}`,
+    name: `Envelope ${index}`,
+    cents: 100 + index,
+  }));
+  const others = card({ others: many }).sections.find(
+    ({ id }) => id === 'otherEnvelopes',
+  );
+  assert.equal(
+    others?.header,
+    'Other envelopes · 8 of 11',
+    'what is left out is counted in the heading',
+  );
+  assert.equal(others?.body.split('\n').length, 8, 'no "and N more" line');
+  assert.ok(
+    others?.body.startsWith('Envelope 10: $1.10\nEnvelope 9: $1.09'),
+    'the fullest first',
+  );
+  const mixed = card({
+    others: [
+      { id: 'a', name: 'Savings', cents: 0 },
+      { id: 'b', name: 'Gifts', cents: 4150 },
+      { id: 'c', name: 'Everyday', cents: -10610 },
+      { id: 'd', name: 'Coffee', cents: 0 },
+    ],
+  }).sections.find(({ id }) => id === 'otherEnvelopes');
+  assert.equal(
+    mixed?.body,
+    'Everyday: $106.10 over\nGifts: $41.50\nAt $0: Savings and Coffee',
+    'over first, then the fullest, and empty ones on one line',
+  );
+  const empties = card({
+    others: Array.from({ length: 6 }, (_, index) => ({
+      id: `z${index}`,
+      name: `Z${index}`,
+      cents: 0,
+    })),
+  }).sections.find(({ id }) => id === 'otherEnvelopes');
+  assert.equal(empties?.header, 'Other envelopes');
+  assert.equal(empties?.body, 'At $0: Z0, Z1, Z2, Z3 and 2 more');
+  const long = card({
+    pinned: [{ id: 'l', name: 'Birthday and holiday gifts', cents: 100 }],
+  }).rows[0].label;
+  assert.equal(long, 'Birthday and holiday…', 'a long name is cut at a word');
+  assert.equal(
+    card({
+      pinned: [{ id: 'm', name: 'Mortgage payment, escrow too', cents: 100 }],
+    }).rows[0].label,
+    'Mortgage payment…',
+    'a cut never ends on punctuation',
+  );
+  const needs = card({
+    needs: [
+      { kind: 'bill', id: 'b1', name: 'Rent', when: 'due today' },
+      { kind: 'card', id: 'c1', name: 'Card 1', when: 'due Sat' },
+    ],
+  });
+  assert.equal(
+    needs.detail?.value,
+    'Rent due today · 1 more',
+    'the front names one need and counts the rest',
+  );
+  assert.deepEqual(
+    needs.links.map(({ id, label }) => [id, label]),
+    [
+      ['need1', 'Pay Rent'],
+      ['recent', 'Recent purchases'],
+      ['open', 'Open Runway'],
+    ],
+    'the back links the soonest need; Runway holds the rest',
+  );
+  const accountsOnly = (count: number) =>
+    card({
+      freeToSpend: { kind: 'unknown' },
+      accounts: Array.from({ length: count }, (_, index) => ({
+        id: `a${index}`,
+        name: `Checking ${index}`,
+        cents: 100,
+      })),
+    }).sections.find(({ id }) => id === 'allMoney');
+  assert.equal(accountsOnly(1)?.header, 'Accounts');
+  assert.equal(
+    accountsOnly(1)?.body,
+    'Checking 0: $1',
+    'no total when unknown',
+  );
+  assert.equal(
+    accountsOnly(12)?.header,
+    'Accounts · 8 of 12',
+    'the noun is not said twice',
+  );
+  const noAccounts = card({}).sections.find(({ id }) => id === 'allMoney');
+  assert.deepEqual(
+    [noAccounts?.header, noAccounts?.body],
+    ['All money', '$5,000.00'],
+  );
+  const withAccounts = card({
+    accounts: [{ id: 'a', name: 'Checking', cents: 500000 }],
+  }).sections.find(({ id }) => id === 'allMoney');
+  assert.deepEqual(
+    [withAccounts?.header, withAccounts?.body],
+    ['All money · $5,000.00', 'Checking: $5,000'],
+    'the total sits in the heading',
+  );
+  const longName = (index: number) => `Long envelope name number ${index}`;
+  const atScale = card({
+    others: Array.from({ length: 50 }, (_, index) => ({
+      id: `s${index}`,
+      name: longName(index),
+      cents: index % 3 === 0 ? 0 : -1234567 - index,
+    })),
+    cards: Array.from({ length: 12 }, (_, index) => ({
+      id: `k${index}`,
+      name: longName(index),
+      owedCents: 1234567,
+      dueOn: Date.UTC(2027, 8, 30),
+      isPastDue: true,
+    })),
+    accounts: Array.from({ length: 12 }, (_, index) => ({
+      id: `q${index}`,
+      name: longName(index),
+      cents: 123456789,
+    })),
+    moneyOnHandCents: 123456789,
+  });
+  assert.ok(
+    atScale.sections.every(
+      ({ header, body }) =>
+        header.length <= 35 &&
+        body.length <= 500 &&
+        body.split('\n').length <= 9,
+    ),
+    `50 envelopes, 12 cards and 12 accounts stay inside Google's limits: ${JSON.stringify(atScale.sections.map(({ header, body }) => [header.length, body.length]))}`,
+  );
+  const ties = card({
+    others: [
+      { id: 'p', name: 'First', cents: 5000 },
+      { id: 'q', name: 'Second', cents: 5000 },
+    ],
+  }).sections.find(({ id }) => id === 'otherEnvelopes');
+  assert.equal(ties?.body, 'First: $50\nSecond: $50', 'a tie keeps plan order');
+  const huge = card({
+    accounts: Array.from({ length: 12 }, (_, index) => ({
+      id: `h${index}`,
+      name: `A${index}`,
+      cents: 1,
+    })),
+    moneyOnHandCents: 123456789012,
+  }).sections.find(({ id }) => id === 'allMoney');
+  assert.equal(
+    huge?.header,
+    'All money · $1,234,567,890.12',
+    'a heading that would pass 35 characters drops its count',
+  );
+  const fewNoPins = pickWalletFront(
+    [
+      { id: 'x', name: 'X', cents: 1 },
+      { id: 'y', name: 'Y', cents: 1 },
+    ],
+    [],
+  );
+  assert.deepEqual(
+    [fewNoPins.pinned.length, fewNoPins.others.length],
+    [2, 0],
+    'fewer than four envelopes all go on the front',
+  );
+  const cardsBody = (isPastDue: boolean) =>
+    card({
+      cards: [
+        {
+          id: 'c',
+          name: 'Sapphire',
+          owedCents: 4000,
+          dueOn: isPastDue ? Date.UTC(2026, 11, 7) : Date.UTC(2027, 0, 7),
+          isPastDue,
+        },
+      ],
+    }).sections.find(({ id }) => id === 'cards')?.body;
+  assert.match(
+    cardsBody(true) ?? '',
+    /was due Dec 7th$/,
+    'a missed day reads as missed',
+  );
+  assert.equal(cardsBody(false), 'Sapphire: $40, due Jan 7th, 2027');
+  const twoCards = card({
+    cards: [
+      {
+        id: 'l',
+        name: 'Later',
+        owedCents: 100,
+        dueOn: Date.UTC(2026, 11, 20),
+        isPastDue: false,
+      },
+      {
+        id: 'm',
+        name: 'Missed',
+        owedCents: 250,
+        dueOn: Date.UTC(2026, 11, 7),
+        isPastDue: true,
+      },
+    ],
+  }).sections.find(({ id }) => id === 'cards');
+  assert.equal(twoCards?.header, 'Cards · $3.50 owed');
+  assert.ok(
+    twoCards?.body.startsWith('Missed:'),
+    'a missed card leads, then the soonest',
+  );
+}
+
+{
+  const envelopes = Array.from({ length: 10 }, (_, index) => ({
+    id: `e${index}`,
+    name: `Envelope ${index}`,
+    cents: 100,
+  }));
+  const ids = (list: readonly { id: string }[]) => list.map(({ id }) => id);
+  const none = pickWalletFront(envelopes, []);
+  assert.deepEqual(ids(none.pinned), ['e0', 'e1', 'e2', 'e3'], '0 pins fill 4');
+  const two = pickWalletFront(envelopes, ['e5', 'e0']);
+  assert.deepEqual(
+    ids(two.pinned),
+    ['e5', 'e0', 'e1', 'e2'],
+    '2 pins, then plan order',
+  );
+  const five = pickWalletFront(envelopes, [
+    'e9',
+    'e8',
+    'e7',
+    'e6',
+    'e5',
+    'gone',
+  ]);
+  assert.deepEqual(
+    ids(five.pinned),
+    ['e9', 'e8', 'e7', 'e6'],
+    'at most 4 pins',
+  );
+  const dupes = pickWalletFront(envelopes, ['e2', 'e2']);
+  assert.deepEqual(
+    ids(dupes.pinned),
+    ['e2', 'e0', 'e1', 'e3'],
+    'no duplicates',
+  );
+  [none, two, five, dupes].forEach(({ pinned, others }) => {
+    assert.equal(new Set([...ids(pinned), ...ids(others)]).size, 10);
+    assert.equal(pinned.length, 4);
+  });
+  assert.equal(pickWalletFront(envelopes.slice(0, 2), []).pinned.length, 2);
+
+  const full = {
+    ...pickWalletFront(envelopes, ['e3']),
+    currency: 'USD',
+    zone: 'UTC',
+    now: Date.UTC(2026, 11, 10, 22, 9),
+    isTracking: true,
+    freeToSpend: { kind: 'amount', cents: 12345 },
+    moneyOnHandCents: 500000,
+    newPurchases: 3,
+    needs: Array.from({ length: 7 }, (_, index) => ({
+      kind: 'bill' as const,
+      id: `b${index}`,
+      name: `Bill ${index}`,
+      when: 'due today',
+    })),
+    cards: [
+      {
+        id: 'c',
+        name: 'Sapphire',
+        owedCents: 4000,
+        dueOn: null,
+        isPastDue: false,
+      },
+    ],
+    accounts: [{ id: 'a', name: 'Checking', cents: 100000 }],
+    nextIncome: {
+      on: Date.UTC(2026, 11, 12),
+      lowCents: 100,
+      highCents: 200,
+      pickedCents: 100,
+    },
+  } as const;
+  const text = describeWalletCard(full);
+  assert.match(
+    text.footer,
+    /^Updated 10:09 PM$/,
+    'the footer is only the time',
+  );
+  assert.deepEqual(
+    ids(text.sections),
+    [...WALLET_BACK_SECTION_IDS],
+    'the fullest back lists every section, in the details order',
+  );
+  assert.equal(text.sections.at(-1)?.header, 'All money · $5,000.00');
+  assert.ok(
+    text.sections.every(({ header }) => header.length <= 35),
+    "every heading fits Google's 35 characters",
+  );
+  assert.ok(
+    text.sections.every(({ body }) => body.length <= 500),
+    "every body fits Google's 500 characters",
+  );
+  const object = buildRunwayCard({ ...full, objectId: 'o', classId: 'c' });
+  const modules = object.textModulesData as { id: string }[];
+  assert.ok(
+    modules.length <= MAX_WALLET_TEXT_MODULES,
+    `the fullest card has ${modules.length} text modules`,
+  );
+  assert.equal(modules.length, 10);
+  assert.equal(new Set(ids(modules)).size, modules.length);
+
+  const template = (
+    buildRunwayCardClass('k').classTemplateInfo as {
+      detailsTemplateOverride: {
+        detailsItemInfos: {
+          item: { firstValue: { fields: { fieldPath: string }[] } };
+        }[];
+      };
+    }
+  ).detailsTemplateOverride.detailsItemInfos.map(
+    ({ item }) => item.firstValue.fields[0].fieldPath,
+  );
+  assert.deepEqual(template, [
+    ...WALLET_BACK_SECTION_IDS.map((id) => `object.textModulesData['${id}']`),
+    ...WALLET_LINK_IDS.map((id) => `object.linksModuleData.uris['${id}']`),
+  ]);
+  const backIds = new Set(WALLET_BACK_SECTION_IDS as readonly string[]);
+  assert.ok(
+    modules.every(
+      ({ id }) =>
+        backIds.has(id) === template.some((path) => path.includes(`'${id}'`)),
+    ),
+    'the front modules are not on the back',
+  );
+  assert.ok(
+    text.links.every(({ id }) => WALLET_LINK_IDS.includes(id)),
+    'every link the card carries is one the back lists',
+  );
+}
+
+console.log('runway card due: ok');

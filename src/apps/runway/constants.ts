@@ -192,7 +192,12 @@ export const RUNWAY_VIEWS = [
 ] as const;
 
 /** The screens Settings opens, kept in the URL as `settingsView`. */
-export const SETTINGS_VIEWS = ['tracking', 'notifications', 'delete'] as const;
+export const SETTINGS_VIEWS = [
+  'tracking',
+  'notifications',
+  'wallet',
+  'delete',
+] as const;
 
 export const MORE_ENTRY_LABELS: Record<(typeof MORE_ENTRIES)[number], string> =
   {
@@ -2641,6 +2646,40 @@ export const NOTIFY_WORDS = {
   deviceOffSub: 'Turn on for this device',
 } as const;
 
+export const WALLET_CARD_WORDS = {
+  sectionCaption: 'Google Wallet',
+  rowLabel: 'Wallet card',
+  rowOff: 'Off',
+  rowOn: 'On · updates within a minute',
+  intro: 'Your Free to Spend in Google Wallet on your Android phone.',
+  front: 'Front',
+  back: 'Back',
+  switchLabel: 'Card side',
+  frontLabel: 'Front of the card',
+  backLabel: 'Back of the card',
+  privacyLabel: 'What Google keeps',
+  privacyTitle: 'What Google keeps',
+  color: '#25406f',
+  privacy:
+    'Google keeps a copy of these amounts, your account balances included, and the names your envelopes, cards and accounts have in Runway, with the bank’s name and account numbers taken out. Never your stores. Anyone who opens your Wallet can see them.',
+  add: 'Add to Google Wallet',
+  open: 'Open in Google Wallet',
+  turnOff: 'Turn off the card',
+  turnOffSub: 'Runway stops updating it',
+  confirmTitle: 'Turn off the Wallet card?',
+  confirmMessage:
+    'Runway stops updating it and Google blanks its figures. Google keeps it under Expired passes until you remove it there.',
+  confirmText: 'Turn off the card',
+  working: 'Working…',
+  addFailed:
+    'The card could not be added. Check your connection and try again.',
+  removeFailed:
+    'The card could not be turned off. Check your connection and try again.',
+} as const;
+
+/** A landing on Spend stamps the plan at most this often. */
+export const SPEND_SEEN_MIN_GAP_MS = 60_000;
+
 export const ALERT_WORDS = {
   row: 'Alerts',
   rowEmpty: 'No alerts yet',
@@ -2670,6 +2709,9 @@ export const ALERT_WORDS = {
   withAmount: (title: string, amount: string) => `${title} · ${amount}`,
   wentOff: (ago: string) => `Last went off ${ago}`,
   envelopeGone: 'That envelope is no longer in your plan',
+  billGone: 'That bill is no longer in your plan',
+  cardGone: 'That card is no longer in your plan',
+  cardsFromTrack: 'Cards show once you\u2019re tracking your spending',
   paused: 'Paused while this envelope has no set amount',
   notYet: "Hasn't gone off yet",
   question: 'When should it go off?',
@@ -3414,8 +3456,7 @@ export const HOME_PIN_WORDS = {
   unpinnedToast: (name: string) => `${name} is no longer pinned`,
   failed: "Your pins weren't saved. Check your connection and try again.",
 } as const;
-/** How many days ahead Home warns that a card with money waiting is due. */
-export const CARD_DUE_WARN_DAYS = 7;
+export { CARD_DUE_WARN_DAYS } from '@apps/runway/engine/engineConstants';
 /** How many days ahead Home's warning row counts a Horizon shortfall. */
 export const HORIZON_WARN_DAYS = 30;
 
@@ -5250,15 +5291,17 @@ export const CARD_WORDS = {
   minimumNone: 'Nothing to pay on this statement',
   minimumNotShared: (bank: string) =>
     `${bank} doesn\u2019t share this card\u2019s minimum`,
-  minimumNotSharedLink: (bank: string) =>
-    `${bank} doesn\u2019t share this card\u2019s minimum, so Runway can\u2019t warn you before it\u2019s due`,
+  minimumNotSharedLink: (bank: string, hasStatement: boolean) =>
+    hasStatement
+      ? `${bank} doesn\u2019t share this card\u2019s minimum, so Runway warns until the statement balance is paid`
+      : `${bank} doesn\u2019t share this card\u2019s minimum, so Runway warns by the due day you set`,
   minimumAskShort: 'Minimum not shared',
   offerBadge: 'New',
   offerTitle: 'See your minimum payment',
   offerBody: (bank: string) =>
     `${bank} shares it once you agree. Not every card has one.`,
   offerBodyLink: (bank: string) =>
-    `Runway warns you before a due date only when a minimum is unpaid, so it needs ${bank} to share it. Not every card has one.`,
+    `With it, Runway can tell once the least you owe is paid. ${bank} shares it once you agree. Not every card has one.`,
   offerCovers: (names: string) => `Covers ${names} too`,
   offerSeparate: (bank: string) =>
     `This card is on its own ${bank} sign-in, so it asks separately`,

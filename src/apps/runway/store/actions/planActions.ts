@@ -85,6 +85,8 @@ export async function ensurePlan(uid: string, encryption: RunwayEncryption) {
       notify: { needsHome: false },
       sorting: null,
       doneForYouSeenAt: null,
+      spendSeenAt: null,
+      walletCardAt: null,
       keyId: encryption.keyId,
       sealed,
       shareSummary: null,

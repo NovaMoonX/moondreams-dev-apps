@@ -10,6 +10,8 @@ import type {
   BillSealed,
   CardDoc,
   CardPaymentSealed,
+  CardStatementDoc,
+  CardStatementSealed,
   CardSealed,
   Cents,
   ConfirmedSealed,
@@ -30,6 +32,7 @@ import type {
   OpenAccount,
   OpenAccountBalance,
   OpenCard,
+  OpenCardStatement,
   OpenDay,
   OpenMove,
   OpenPlan,
@@ -404,6 +407,8 @@ export function openPlan(
     notify: plan.notify ?? null,
     sorting: plan.sorting ?? null,
     doneForYouSeenAt: plan.doneForYouSeenAt ?? null,
+    spendSeenAt: plan.spendSeenAt ?? null,
+    walletCardAt: plan.walletCardAt ?? null,
     keyId: plan.keyId ?? null,
     currencyCode: fields.currencyCode,
     notifyHour: fields.notifyHour ?? null,
@@ -531,4 +536,22 @@ export async function openMatchKeys(
     ),
   );
   return Object.fromEntries(opened.filter(([, keys]) => keys.length > 0));
+}
+
+/** What the bank's latest statement says about a linked card; a figure it left out is null. */
+export async function openCardStatement(
+  data: CardStatementDoc,
+  read: ReadSealed,
+): Promise<OpenCardStatement> {
+  const payload = await read<Partial<CardStatementSealed>>(data.sealed);
+  return {
+    id: data.id,
+    asOf: data.asOf,
+    minimumCents: payload.minimumCents ?? null,
+    statementCents: payload.statementCents ?? null,
+    statementOn: payload.statementOn ?? null,
+    dueOn: payload.dueOn ?? null,
+    lastPaymentCents: payload.lastPaymentCents ?? null,
+    lastPaymentOn: payload.lastPaymentOn ?? null,
+  };
 }

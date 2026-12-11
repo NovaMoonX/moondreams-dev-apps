@@ -52,14 +52,18 @@ export const newReworkState = (uid: string): ReworkState => ({
   runsToday: 0,
 });
 
-/** True when the plan was created or deleted, or one of the fields the figures read changed. */
+/** True when the plan was created or deleted, or one of the fields the figures read changed; the wallet card turning on or off counts, and what the person has seen in Spend counts only while the card is on. */
 export function isCountedPlanChange(
   before: Record<string, unknown> | undefined,
   after: Record<string, unknown> | undefined,
 ): boolean {
   if (before === undefined || after === undefined) return true;
-  return COUNTED_PLAN_FIELDS.some(
-    (field) => !isDeepStrictEqual(before[field], after[field]),
+  const isChanged = (field: string) =>
+    !isDeepStrictEqual(before[field], after[field]);
+  return (
+    COUNTED_PLAN_FIELDS.some(isChanged) ||
+    isChanged('walletCardAt') ||
+    (isChanged('spendSeenAt') && typeof after.walletCardAt === 'number')
   );
 }
 
