@@ -167,6 +167,7 @@ export function useTravelAsk(trip: TripSpace, currentUserId: string) {
   );
 
   return {
+    isVisible,
     missing,
     isDismissed,
     setIsDismissed,

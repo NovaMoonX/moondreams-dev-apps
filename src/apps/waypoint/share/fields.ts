@@ -38,6 +38,7 @@ import type {
   ActivityIdeaDetails,
   TripIdea,
   ChecklistItem,
+  TripMemberPrefs,
 } from '@apps/waypoint/types';
 
 const TRIP_MEMBER_FIELDS = {
@@ -479,6 +480,12 @@ const CHECKLIST_ITEM_FIELDS = {
   lastEditedAt: 'shared',
 } satisfies Record<keyof ChecklistItem, ShareDecision>;
 
+const TRIP_MEMBER_PREFS_FIELDS = {
+  tripId: 'never',
+  welcomeClosedAt: 'never',
+  updatedAt: 'never',
+} satisfies Record<keyof TripMemberPrefs, ShareDecision>;
+
 /** What waypoint lets Helm read, per stored field; an added, removed or renamed field fails the typecheck until it is decided here. */
 export const SHARE_FIELDS = {
   TripMember: TRIP_MEMBER_FIELDS,
@@ -519,6 +526,7 @@ export const SHARE_FIELDS = {
   ActivityIdeaDetails: ACTIVITY_IDEA_DETAILS_FIELDS,
   TripIdea: TRIP_IDEA_FIELDS,
   ChecklistItem: CHECKLIST_ITEM_FIELDS,
+  TripMemberPrefs: TRIP_MEMBER_PREFS_FIELDS,
 };
 
 /** Exported types that are not stored, so have no fields to decide. */
