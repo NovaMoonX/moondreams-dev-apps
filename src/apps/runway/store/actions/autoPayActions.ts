@@ -472,7 +472,7 @@ export async function unmatchBillCharge(
   });
 }
 
-/** Makes a bill forget the merchant names it learned, so its next charge is matched by the bill's name again. */
+/** Makes a bill forget the store names, cards and accounts it learned; only autopay then falls back to matching by the bill's name. */
 export async function forgetBillMatch(
   uid: string,
   billId: string,
