@@ -444,6 +444,8 @@ flowchart LR
     F --> H[Directions pre-loaded — Waypoint goes to background]
     G --> H
 ```
+*With Easier planning on, Navigate opens the person's chosen maps app with directions from where they are; the first tap asks "Open directions in" (Google Maps, Apple Maps on Apple devices, Waze) in a `DetailSheet` of roomy rows with "We'll remember this. Change it anytime on My Trips.", and My Trips has a "Directions open in" row that opens the same sheet. In an event's details a quiet "How far is it from me?" row answers "25 min drive from you now", and the sheet's footer Navigate is the way there.*
+
 *This exits Waypoint entirely — it's a native map deep link, not an in-app map screen. No lat/long (e.g. Free Time's general area) falls back to a text query instead of coordinates.*
 
 **Adding an event auto-proposes the commute** (Next Steps, not MVP)

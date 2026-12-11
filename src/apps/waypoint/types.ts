@@ -4,6 +4,7 @@ import type {
 } from '@/lib/compare/types';
 import type { LinkPreview } from '@/lib/linkMetadata/types';
 import type { PlaceRef } from '@/lib/places/types';
+import type { MapsApp } from '@/utils/mapUrlUtils';
 
 export type UserRole = 'ADMIN' | 'EDITOR' | 'COMMENTER' | 'VIEWER';
 export type ExpenseTargetType =
@@ -803,6 +804,13 @@ export interface TripMemberPrefs {
   /** When this Admin tapped "Not yet" on "Time to plan?", and the signs showing then. */
   timeToPlanDismissedAt: number | null;
   timeToPlanDismissedSigns: TimeToPlanSign[] | null;
+  updatedAt: number;
+}
+
+/** One person's own settings across every trip, private to them. */
+export interface WaypointPersonPrefs {
+  /** Where Navigate opens; null until they pick. */
+  mapsApp: MapsApp | null;
   updatedAt: number;
 }
 

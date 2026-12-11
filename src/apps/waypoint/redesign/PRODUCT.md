@@ -1303,11 +1303,11 @@ Wherever quick picks offer values, the person's own value is one tap away, in th
 
 ### "How far is it?"
 
-In an event's details and the Now pill's details, "How far is it from me?" asks for location on the tap with the reason beside it, and answers with today's traffic: "22 min from you now · Navigate". Refused: "Location is off", and the route's "18 min from the stay" stays.
+In an event's details and the Now pill's details (Easier planning on, the event not archived, a pinned place, the trip not over), a quiet row "How far is it from me?" sits right after the place, with "Uses your location once. It's never saved." under it. A tap asks for the position, shows a spinner and answers "25 min drive from you now"; a drive adds "With today's traffic". The sheet's own Navigate is the way there, so the answer carries no second button. The way is the trip's usual one (Drive or Transit), and a walk when the place is under 1.2 km away. The position is used for that one answer and kept nowhere. When it can't answer, the line under the row says why and the row can be tapped again: "Location is off for this site. Allow it in your browser, then tap again.", "Couldn't find where you are just now", "Live times are paused for now" (the monthly or daily limit) or "Couldn't get a time right now" (debug viewers also see the details). The route's "18 min from the stay" stays.
 
 ### Maps app
 
-The first Navigate on an iPhone asks "Open directions in" Apple Maps / Google Maps, remembered on this device; My Trips' settings has the row to change it.
+The first Navigate asks "Open directions in" Google Maps, Apple Maps (only on Apple devices) or Waze, opens it at once and remembers the choice for that person on every trip and device. Every Navigate button and directions link then opens that app with directions from where the person is (Waze only drives, so a walk or transit leg opens in Google Maps). My Trips has a "Directions open in" row ("Asks the first time" until chosen) that opens the same sheet to change it. With Easier planning off, Navigate opens as before.
 
 ### What to wear
 
@@ -1546,8 +1546,8 @@ Each item names what it serves (a, b, c). Gates as in "Who sees the redesign". S
 - [ ] Quick picks take the person's own value everywhere listed (Running late, reminders, leg "Other") (a)
 - [ ] Time-fit warnings for travel from and to the neighbours and for opening hours (b, c)
 - [ ] "Before you head out" gains "won't be back at the stay" and what to wear, and reads each event's own place (b, c)
-- [ ] "How far is it from me?" (b, c)
-- [ ] Maps app choice (a)
+- [x] "How far is it from me?" (b, c)
+- [x] Maps app choice (a)
 - [ ] What to wear, feeding packing and "Before you head out" (c)
 - [x] Rental photo, a subtle real-world photo (b)
 - [ ] Rental mileage and gas estimate (b, c): the mileage allowance and gas policy are in; the estimate waits for drive times
