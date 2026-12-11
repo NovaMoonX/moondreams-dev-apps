@@ -10,9 +10,7 @@ import { extractReceiptFromFile } from '@/lib/receipts/extractReceiptFromFile';
 import type { ReceiptReading } from '@/lib/receipts/receiptTypes';
 import { openFileChooser } from '@/utils/fileUtils';
 import { fitsReadLimit } from '@/utils/imageCompression';
-
-const MAX_FILE_BYTES = 10 * 1024 * 1024;
-const FILE_EXTENSIONS = /\.(pdf|jpe?g|png|webp|heic|heif)$/i;
+import { isReadableReceiptFile, MAX_RECEIPT_FILE_BYTES } from '@apps/waypoint/utils/receiptReading';
 
 type State =
   | { status: 'idle' }
@@ -27,9 +25,6 @@ interface ReceiptPhotoStepProps {
   onManual: () => void;
 }
 
-const isReadableFile = (file: File) =>
-  file.type.startsWith('image/') || file.type === 'application/pdf' || FILE_EXTENSIONS.test(file.name);
-
 /** Where a receipt photo, screenshot or PDF is chosen and read. It says what the AI does before the picker opens, and a failed or skipped reading still has the by-hand way forward. */
 function ReceiptPhotoStep({ noun = 'receipt', onRead, onManual }: ReceiptPhotoStepProps) {
   const [state, setState] = useState<State>({ status: 'idle' });
@@ -43,11 +38,11 @@ function ReceiptPhotoStep({ noun = 'receipt', onRead, onManual }: ReceiptPhotoSt
   };
 
   const handleFile = async (file: File) => {
-    if (!isReadableFile(file)) {
+    if (!isReadableReceiptFile(file)) {
       fail('That file type can’t be read. Try a photo, a screenshot or a PDF.');
       return;
     }
-    if (!(await fitsReadLimit(file, MAX_FILE_BYTES))) {
+    if (!(await fitsReadLimit(file, MAX_RECEIPT_FILE_BYTES))) {
       fail('That file is too big to read. Try a photo, or a PDF under 10 MB.');
       return;
     }
