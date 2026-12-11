@@ -737,6 +737,7 @@ const baseIngredient = {
   gramsPerMl: null,
   gramsEach: null,
   defaultProductId: null,
+  nutritionSource: null,
 };
 
 // A ready-to-eat food in a family of its own, a variant joined to a catalog family, one with nothing but a name,
@@ -760,6 +761,18 @@ const SEED_INGREDIENTS = [
     iconKey: null,
     nutritionPer100g: nutrition(215, 19.4, 0.2, 14.6),
     defaultProductId: 'seed-pinch-product-chicken-feet-green-market',
+  },
+  // Filled in from USDA's table: the drawer and form show where the numbers came from.
+  {
+    ...baseIngredient,
+    id: 'seed-pinch-ingredient-sweet-paprika',
+    name: 'Sweet paprika',
+    nutritionPer100g: nutrition(282, 14.1, 54, 12.9),
+    nutritionSource: {
+      kind: 'usda',
+      fdcId: 171329,
+      description: 'Spices, paprika',
+    },
   },
   {
     ...baseIngredient,
@@ -1055,6 +1068,29 @@ const SEED_RECIPES = [
     sourceId: null,
     collectionIds: ['seed-pinch-collection-high-protein'],
     categories: ['SNACK', 'MAIN'],
+  },
+  // A custom ingredient with no nutrition, so the row's warning icon and Kitchen's USDA offer show.
+  {
+    id: 'seed-pinch-recipe-spiced-rice',
+    title: 'Spiced rice',
+    description: null,
+    servings: 2,
+    prepMinutes: 5,
+    cookMinutes: 20,
+    coverPath: null,
+    coverUrl: null,
+    ingredients: [
+      line('spiced-1', 'cat-jasmine-rice', 1, 'CUP'),
+      line('spiced-2', 'seed-pinch-ingredient-house-blend', 1, 'TSP'),
+    ],
+    steps: ['Stir the spice blend into the rice and cook as usual.'],
+    care: { fridgeDays: 3, freezerDays: null, reheat: null, tip: null },
+    links: [],
+    nutritionOverride: null,
+    source: 'MANUAL',
+    sourceId: null,
+    collectionIds: [],
+    categories: ['SIDE'],
   },
   // Steps in sections, one action each, so the drawer's timeline, cooking mode's section line and the form's headings show; the other recipes have no `stepSections` key, the shape from before sections.
   {

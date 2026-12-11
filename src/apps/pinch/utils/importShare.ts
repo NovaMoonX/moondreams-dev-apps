@@ -210,6 +210,7 @@ const buildCustomRecord = (
   isArchived: false,
   addedBy: null,
   nutritionBy: null,
+  nutritionSource: null,
   createdAt: now,
   updatedAt: now,
 });

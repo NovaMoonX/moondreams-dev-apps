@@ -11,6 +11,8 @@ export { rotateAListEmailAddress } from './apps/a-list/email/rotateAListEmailAdd
 export { triggerBoxAction } from './apps/worth-the-wait/triggerBoxAction.js';
 export { sendEatSoonDigest } from './apps/pinch/sendEatSoonDigest.js';
 export { searchRecipeImages } from './apps/pinch/searchRecipeImages.js';
+export { fillPinchIngredientNutrition } from './apps/pinch/fillPinchIngredientNutrition.js';
+export { lookupFoodNutrition } from './foodData/lookupFoodNutrition.js';
 export { getPinchShare } from './apps/pinch/getPinchShare.js';
 export { changePinchShare } from './apps/pinch/changePinchShare.js';
 export { copyPinchShareCover } from './apps/pinch/copyPinchShareCover.js';

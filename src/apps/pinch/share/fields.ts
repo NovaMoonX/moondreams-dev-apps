@@ -57,6 +57,7 @@ const INGREDIENT_RECORD_FIELDS = {
   isArchived: 'notUseful',
   addedBy: 'notUseful',
   nutritionBy: 'filter',
+  nutritionSource: 'filter',
   createdAt: 'notUseful',
   updatedAt: 'notUseful',
 } satisfies Record<keyof IngredientRecord, ShareDecision>;
@@ -450,4 +451,6 @@ export const NOT_STORED: Record<string, string> = {
   CopyPinchShareCoverResult: 'callable result',
   PinchOutsideChange: 'written by the server for the owner only, never shared',
   RecipeNoteBy: 'nested inside RecipeNote.by, which is never shared',
+  NutritionSource:
+    'nested inside IngredientRecord.nutritionSource, which is never shared',
 };

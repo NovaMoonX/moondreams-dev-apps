@@ -14,6 +14,7 @@ import { getGapKey } from '@apps/pinch/utils/gaps';
 import type {
   Family,
   IngredientRecord,
+  NutritionSource,
   NutritionValues,
   Unit,
 } from '@apps/pinch/types';
@@ -31,6 +32,10 @@ export interface IngredientDraft {
   familyId: string | null;
   newFamilyName: string | null;
   nutrition: NutritionValues | null;
+  /** Where `nutrition` came from when it is USDA's table untouched; null once the person typed any of it. */
+  nutritionSource: NutritionSource | null;
+  /** Bridges a USDA pick brings with it; each is only written when the record has none. */
+  bridges?: { gramsEach: number | null; gramsPerMl: number | null } | null;
   servingAmount: number | null;
   servingUnit: Unit | null;
 }
@@ -94,11 +99,23 @@ export const saveIngredient = createAsyncThunk<
           ...('gramsEach' in existing ? {} : { gramsEach: null }),
           ...('defaultProductId' in existing ? {} : { defaultProductId: null }),
           ...('isArchived' in existing ? {} : { isArchived: false }),
+          ...('nutritionSource' in existing ? {} : { nutritionSource: null }),
+          ...(draft.bridges &&
+          existing.gramsEach === null &&
+          draft.bridges.gramsEach !== null
+            ? { gramsEach: draft.bridges.gramsEach }
+            : {}),
+          ...(draft.bridges &&
+          existing.gramsPerMl === null &&
+          draft.bridges.gramsPerMl !== null
+            ? { gramsPerMl: draft.bridges.gramsPerMl }
+            : {}),
         };
         const ownedFields = {
           ...missingKeys,
           nutritionPer100g: draft.nutrition,
           nutritionBy: null,
+          nutritionSource: draft.nutrition ? draft.nutritionSource : null,
           servingAmount: draft.servingAmount,
           servingUnit: draft.servingUnit,
           updatedAt: now,
@@ -119,12 +136,13 @@ export const saveIngredient = createAsyncThunk<
           nutritionPer100g: draft.nutrition,
           servingAmount: draft.servingAmount,
           servingUnit: draft.servingUnit,
-          gramsPerMl: null,
-          gramsEach: null,
+          gramsPerMl: draft.bridges?.gramsPerMl ?? null,
+          gramsEach: draft.bridges?.gramsEach ?? null,
           defaultProductId: null,
           isArchived: false,
           addedBy: null,
           nutritionBy: null,
+          nutritionSource: draft.nutrition ? draft.nutritionSource : null,
           createdAt: now,
           updatedAt: now,
         };
@@ -200,6 +218,7 @@ export const removeIngredient = createAsyncThunk<
           iconKey: null,
           nutritionPer100g: null,
           nutritionBy: null,
+          nutritionSource: null,
           servingAmount: null,
           servingUnit: null,
           gramsPerMl: null,

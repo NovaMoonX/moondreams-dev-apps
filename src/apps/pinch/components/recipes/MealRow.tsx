@@ -8,6 +8,7 @@ import MacroStats from '@/components/MacroStats';
 import StarButton from '@/components/StarButton';
 import { useAppSelector } from '@/store';
 import StockLine from '@apps/pinch/components/containers/StockLine';
+import NutritionGapIcon from '@apps/pinch/components/shared/NutritionGapIcon';
 import {
   selectCostContext,
   selectIngredientsById,
@@ -22,6 +23,7 @@ import { formatRowPrice, getItemTitle } from '@apps/pinch/utils/mealFormat';
 import { getMealCost } from '@apps/pinch/utils/mealMath';
 import {
   getMealNutrition,
+  getNutritionGaps,
   hasShownValue,
 } from '@apps/pinch/utils/nutritionMath';
 
@@ -106,11 +108,16 @@ function MealRow({
             {detail}
           </span>
           {nutrition && hasShownValue(nutrition.values, show) && (
-            <MacroStats
-              values={nutrition.values}
-              show={show}
-              className='text-muted-foreground mt-0.5 text-xs font-normal'
-            />
+            <span className='mt-0.5 flex items-end gap-1.5'>
+              <MacroStats
+                values={nutrition.values}
+                show={show}
+                className='text-muted-foreground text-xs font-normal'
+              />
+              {getNutritionGaps(nutrition.missing, show).length > 0 && (
+                <NutritionGapIcon />
+              )}
+            </span>
           )}
           <StockLine summary={stock} kind='meal' />
           <span className='text-muted-foreground block truncate text-xs font-normal'>
