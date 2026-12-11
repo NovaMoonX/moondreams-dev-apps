@@ -1,8 +1,10 @@
 import { useState } from 'react';
 
 import { Button, Modal } from '@moondreamsdev/dreamer-ui/components';
+import { useToast } from '@moondreamsdev/dreamer-ui/hooks';
 
 import AppToggle from '@/components/AppToggle';
+import FormSheet from '@/components/FormSheet';
 import ModalFooterActions from '@/components/ModalFooterActions';
 import { MultiPillGroup } from '@/components/PillGroup';
 import { getErrorMessage } from '@/utils/errorUtils';
@@ -11,6 +13,7 @@ import type { MealType, TripSpace } from '@apps/waypoint/types';
 import { getWatchedMeals } from '@apps/waypoint/utils/missingMeals';
 import { useWaypointOwnEmoji } from '@apps/waypoint/hooks/useWaypointOwnEmoji';
 import { getPillMark, toMark } from '@apps/waypoint/marks';
+import WaypointMark from '@apps/waypoint/components/WaypointMark';
 
 interface EditTripMealsModalProps {
   isOpen: boolean;
@@ -18,6 +21,8 @@ interface EditTripMealsModalProps {
   isSubmitting?: boolean;
   onSubmit: (watchedMeals: MealType[]) => Promise<void> | void;
   onClose: () => void;
+  /** Draws one switch per meal that saves the moment it flips, instead of a staged form. */
+  onSaveNow?: (watchedMeals: MealType[]) => Promise<unknown>;
 }
 
 const getMealOptions = (hasEmoji: boolean) =>
@@ -30,13 +35,128 @@ const getMealOptions = (hasEmoji: boolean) =>
 const sortMeals = (meals: readonly MealType[]): MealType[] =>
   WATCHABLE_MEALS.filter((meal) => meals.includes(meal));
 
+interface MealSwitchesSheetProps {
+  isOpen: boolean;
+  trip: TripSpace;
+  onSaveNow: (watchedMeals: MealType[]) => Promise<unknown>;
+  onClose: () => void;
+}
+
+function MealSwitchesSheet({
+  isOpen,
+  trip,
+  onSaveNow,
+  onClose,
+}: MealSwitchesSheetProps) {
+  const { addToast } = useToast();
+  const [meals, setMeals] = useState<MealType[]>(
+    sortMeals(getWatchedMeals(trip)),
+  );
+  const [savingMeals, setSavingMeals] = useState<MealType[]>([]);
+
+  const handleFlip = async (meal: MealType, isOn: boolean) => {
+    const next = sortMeals(
+      isOn ? [...meals, meal] : meals.filter((item) => item !== meal),
+    );
+    setMeals(next);
+    setSavingMeals((current) => [...current, meal]);
+    try {
+      await onSaveNow(next);
+    } catch (saveError) {
+      setMeals((current) =>
+        sortMeals(
+          isOn ? current.filter((item) => item !== meal) : [...current, meal],
+        ),
+      );
+      addToast({
+        title: "Couldn't save that",
+        description: getErrorMessage(saveError, 'Please try again.'),
+        type: 'error',
+      });
+    } finally {
+      setSavingMeals((current) => current.filter((item) => item !== meal));
+    }
+  };
+
+  return (
+    <FormSheet isOpen={isOpen} onClose={onClose} title='Meals to watch'>
+      <div className='space-y-4'>
+        <p className='text-muted-foreground text-sm text-pretty'>
+          {meals.length > 0
+            ? 'Upcoming days on the Timeline with none of these planned get a quiet note, with a shortcut to add one.'
+            : 'The Timeline stays quiet about days with no meal planned.'}
+        </p>
+        <ul className='divide-border divide-y'>
+          {WATCHABLE_MEALS.map((meal) => (
+            <li key={meal}>
+              <label className='flex min-h-16 items-center gap-3'>
+                <span className='bg-accent text-accent-foreground flex size-10 shrink-0 items-center justify-center rounded-full'>
+                  <WaypointMark
+                    mark={toMark('meal', meal)}
+                    className='size-5'
+                  />
+                </span>
+                <span className='min-w-0 flex-1 font-medium'>
+                  {MEAL_TYPE_LABELS[meal]}
+                </span>
+                <AppToggle
+                  checked={meals.includes(meal)}
+                  disabled={savingMeals.includes(meal)}
+                  onCheckedChange={(checked) => void handleFlip(meal, checked)}
+                  aria-label={`Watch for ${MEAL_TYPE_LABELS[meal].toLowerCase()}`}
+                />
+              </label>
+            </li>
+          ))}
+        </ul>
+        <ModalFooterActions
+          rightActions={
+            <Button type='button' onClick={onClose}>
+              Done
+            </Button>
+          }
+        />
+      </div>
+    </FormSheet>
+  );
+}
+
 function EditTripMealsModal({
   isOpen,
   trip,
   isSubmitting = false,
   onSubmit,
   onClose,
+  onSaveNow,
 }: EditTripMealsModalProps) {
+  if (onSaveNow) {
+    return (
+      <MealSwitchesSheet
+        isOpen={isOpen}
+        trip={trip}
+        onSaveNow={onSaveNow}
+        onClose={onClose}
+      />
+    );
+  }
+  return (
+    <MealPillsModal
+      isOpen={isOpen}
+      trip={trip}
+      isSubmitting={isSubmitting}
+      onSubmit={onSubmit}
+      onClose={onClose}
+    />
+  );
+}
+
+function MealPillsModal({
+  isOpen,
+  trip,
+  isSubmitting = false,
+  onSubmit,
+  onClose,
+}: Omit<EditTripMealsModalProps, 'onSaveNow'>) {
   const hasEmoji = useWaypointOwnEmoji();
   const saved = getWatchedMeals(trip);
   const [isOn, setIsOn] = useState(saved.length > 0);

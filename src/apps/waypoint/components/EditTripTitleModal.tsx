@@ -1,7 +1,9 @@
 import { useState } from 'react';
 
-import { Button, Input, Label, Modal } from '@moondreamsdev/dreamer-ui/components';
+import { Button, Input, Label } from '@moondreamsdev/dreamer-ui/components';
 
+import FormSheet from '@/components/FormSheet';
+import ModalFooterActions from '@/components/ModalFooterActions';
 import { getErrorMessage } from '@/utils/errorUtils';
 import type { EditTripValues } from '@apps/waypoint/store/actions/tripActions';
 import type { TripSpace } from '@apps/waypoint/types';
@@ -31,7 +33,7 @@ function EditTripTitleModal({
   const handleSubmit = async () => {
     const trimmed = title.trim();
     if (!trimmed) {
-      setError('Trip title is required.');
+      setError('Give the trip a name.');
       return;
     }
 
@@ -49,37 +51,45 @@ function EditTripTitleModal({
         keepOriginalDates: false,
       });
     } catch (submitError) {
-      setError(getErrorMessage(submitError, 'Unable to update the title.'));
+      setError(getErrorMessage(submitError, 'Unable to change the name.'));
     }
   };
 
   return (
-    <Modal isOpen={isOpen} onClose={onClose} title='Trip title'>
-      <div className='space-y-2'>
-        <Label htmlFor={`trip-title-${trip.id}`}>Title</Label>
-        <Input
-          id={`trip-title-${trip.id}`}
-          value={title}
-          onChange={(event) => setTitle(event.target.value)}
-          placeholder='Tokyo Summer 2026'
-          variant='outline'
+    <FormSheet isOpen={isOpen} onClose={onClose} title='Trip name'>
+      <div className='space-y-4'>
+        <div className='space-y-2'>
+          <Label htmlFor={`trip-title-${trip.id}`}>Name</Label>
+          <Input
+            id={`trip-title-${trip.id}`}
+            value={title}
+            onChange={(event) => setTitle(event.target.value)}
+            placeholder='Tokyo Summer 2026'
+            variant='outline'
+          />
+        </div>
+        {error && <p className='text-destructive text-sm'>{error}</p>}
+        <ModalFooterActions
+          cancelAction={
+            <Button type='button' variant='secondary' onClick={onClose}>
+              Cancel
+            </Button>
+          }
+          rightActions={
+            <Button
+              type='button'
+              loading={isSubmitting}
+              disabled={
+                isSubmitting || !title.trim() || title.trim() === trip.title
+              }
+              onClick={() => void handleSubmit()}
+            >
+              {isSubmitting ? 'Saving…' : 'Save'}
+            </Button>
+          }
         />
       </div>
-      {error && <p className='text-destructive mt-3 text-sm'>{error}</p>}
-      <div className='mt-4 flex justify-end gap-2'>
-        <Button type='button' variant='secondary' onClick={onClose}>
-          Cancel
-        </Button>
-        <Button
-          type='button'
-          loading={isSubmitting}
-          disabled={isSubmitting || !title.trim()}
-          onClick={() => void handleSubmit()}
-        >
-          {isSubmitting ? 'Saving…' : 'Save'}
-        </Button>
-      </div>
-    </Modal>
+    </FormSheet>
   );
 }
 
