@@ -1,5 +1,5 @@
 import { runHeldTransaction } from '@apps/runway/store/actions/heldTransaction';
-import { doc, getDocFromCache, updateDoc } from 'firebase/firestore';
+import { doc, getDoc, getDocFromCache, updateDoc } from 'firebase/firestore';
 
 import { db } from '@lib/firebase/config';
 
@@ -50,6 +50,13 @@ export async function isPlanCached(uid: string) {
     doc(db, 'apps', 'runway', 'plans', uid),
   ).catch(() => null);
   return snapshot?.exists() ?? false;
+}
+
+/** Whether the plan exists, read from the server when the device has no copy: a quick read that spares waiting on the key callable. */
+export async function isPlanStored(uid: string) {
+  if (await isPlanCached(uid)) return true;
+  const snapshot = await getDoc(doc(db, 'apps', 'runway', 'plans', uid));
+  return snapshot.exists();
 }
 
 /** Creates the plan on first open and leaves an existing one alone, so two tabs opening together make one. */

@@ -28,6 +28,7 @@ import { createDraftSealer } from '@apps/runway/security';
 import {
   ensurePlan,
   isPlanCached,
+  isPlanStored,
   setPlanTimeZone,
 } from '@apps/runway/store/actions/planActions';
 import {
@@ -170,11 +171,10 @@ export function useRunwaySync(uid: string | null, attempt: number) {
           createDraftSealer(encryption),
         );
         // A plan saved on this device opens at once; creating one needs the server's own key.
-        if (!(await isPlanCached(uid))) {
-          await ensurePlan(
-            uid,
-            isKeptKey(encryption) ? await getRunwayServerKey(uid) : encryption,
-          );
+        if (!isKeptKey(encryption)) {
+          if (!(await isPlanCached(uid))) await ensurePlan(uid, encryption);
+        } else if (!(await isPlanStored(uid))) {
+          await ensurePlan(uid, await getRunwayServerKey(uid));
         }
         if (!run.isCurrent) return;
         dispatch(setLoadDay(todayAsUtcDate()));
