@@ -13,6 +13,7 @@ import {
 import { mergePurchases, toTwinnedEmailIds } from '@apps/runway/engine/figures';
 import { makeIsLinkHistory } from '@apps/runway/engine/linkHistory';
 import type { OpenPurchase } from '@apps/runway/types';
+import { selectNotSharedSides } from '@apps/runway/store/selectors/bankSharingSelectors';
 import { cleanBankName } from '@apps/runway/utils/accountText';
 
 /** The window and Needs a home together, each purchase once. */
@@ -97,15 +98,17 @@ export const selectEmailWaitingIds = createSelector(
     new Set(purchases.filter(isWaitingEmail).map((purchase) => purchase.id)),
 );
 
-/** Whether an emailed purchase is still waiting, has no bank twin and is past the end of its wait (`getEmailWaitEnd`). */
+/** Whether an emailed purchase is still waiting, has no bank twin and is past the end of its wait (`getEmailWaitEnd`). One on a card or account the bank has stopped sharing is never overdue: its charge cannot arrive, and its sheet says so. */
 export const isOverdueEmail = (
   purchase: OpenPurchase,
   twinned: ReadonlySet<string>,
   postedOnly: ReadonlySet<string>,
   today: number,
+  notShared: ReadonlySet<string> = new Set(),
 ) =>
   isWaitingEmail(purchase) &&
   !twinned.has(purchase.id) &&
+  !notShared.has(getSideKey(purchase) ?? '') &&
   today > getEmailWaitEnd(purchase, postedOnly);
 
 /** Emailed purchases still waiting, with no clear bank twin, dated more than their wait before today and already answered (one still in Needs a home is asked about there), oldest first: what Home asks about once. */
@@ -114,14 +117,15 @@ export const selectEmailOverdue = createSelector(
     selectAllPurchases,
     selectTwinnedEmailIds,
     selectPostedOnlySides,
+    selectNotSharedSides,
     () => todayAsUtcDate(),
   ],
-  (purchases, twinned, postedOnly, today): OpenPurchase[] =>
+  (purchases, twinned, postedOnly, notShared, today): OpenPurchase[] =>
     purchases
       .filter(
         (purchase) =>
           !purchase.needsHome &&
-          isOverdueEmail(purchase, twinned, postedOnly, today),
+          isOverdueEmail(purchase, twinned, postedOnly, today, notShared),
       )
       .sort((a, b) => a.date - b.date || a.id.localeCompare(b.id)),
 );
