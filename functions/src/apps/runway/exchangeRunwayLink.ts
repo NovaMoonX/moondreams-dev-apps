@@ -181,6 +181,7 @@ export const exchangeRunwayLink = onCall(
         cardDetails: null,
         reconnectedAt: null,
         historySweptAt: null,
+        missedChecksAt: null,
         sealed: sealWithKey(planKey, { ...linkSealed }, SEALED_SCHEMA_VERSION),
       });
       await batch.commit();
