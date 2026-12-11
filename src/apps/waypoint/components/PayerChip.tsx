@@ -4,6 +4,7 @@ import { Button } from '@moondreamsdev/dreamer-ui/components';
 import { join } from '@moondreamsdev/dreamer-ui/utils';
 import { Check, ChevronDown, Search, Users } from 'lucide-react';
 
+import BackLink from '@/components/BackLink';
 import Drawer from '@/components/Drawer';
 import { PillGroup, type PillOption } from '@/components/PillGroup';
 import SearchInput from '@/components/SearchInput';
@@ -38,10 +39,12 @@ function MemberPicker({
   members,
   value,
   onPick,
+  onBack,
 }: {
   members: PayerMember[];
   value: PayerChoice | null;
   onPick: (uid: string) => void;
+  onBack: () => void;
 }) {
   const [query, setQuery] = useState('');
   const needle = query.trim().toLowerCase();
@@ -50,7 +53,10 @@ function MemberPicker({
       ? members
       : members.filter((member) => member.name.toLowerCase().includes(needle));
   return (
-    <div className='space-y-3 pb-4'>
+    <div className='flex h-[calc(80dvh-5rem)] flex-col gap-3 pb-4'>
+      <div>
+        <BackLink onBack={onBack} />
+      </div>
       <SearchInput
         value={query}
         onChange={setQuery}
@@ -59,7 +65,7 @@ function MemberPicker({
       {shown.length === 0 && (
         <p className='text-muted-foreground text-sm'>Nobody matches that.</p>
       )}
-      <ul className='divide-border divide-y'>
+      <ul className='divide-border min-h-0 flex-1 divide-y overflow-y-auto'>
         {shown.map((member) => (
           <li key={member.uid}>
             <Button
@@ -125,7 +131,7 @@ export function PayerPills({
         ...(pickedElsewhere ? [toOption(pickedElsewhere)] : []),
         {
           value: SOMEONE_ELSE,
-          label: 'Someone else',
+          label: 'More people',
           icon: <Search className='h-4 w-4' aria-hidden='true' />,
         },
       ]
@@ -147,10 +153,12 @@ export function PayerPills({
           isOpen={isPickerOpen}
           onClose={onDialogClose}
           title='Who paid?'
+          className='max-h-[80dvh] [&>div]:max-h-[80dvh]'
         >
           <MemberPicker
             members={members}
             value={value}
+            onBack={onDialogClose}
             onPick={(uid) => {
               onPick(uid);
               onDialogClose();

@@ -7,7 +7,8 @@ import { useUnsavedWork } from '@/hooks/useUnsavedWork';
 import RevealChip from '@/components/RevealChip';
 import ModalFooterActions from '@/components/ModalFooterActions';
 import SectionHeader from '@/components/SectionHeader';
-import { PillGroup } from '@/components/PillGroup';
+import { PayerPills } from '@apps/waypoint/components/PayerChip';
+import { usePayerMembers } from '@apps/waypoint/hooks/usePayerMembers';
 import ReceiptPhotoStep from '@apps/waypoint/components/ReceiptPhotoStep';
 import ReceiptSplitEditor from '@apps/waypoint/components/ReceiptSplitEditor';
 import Subview from '@/components/Subview';
@@ -20,6 +21,7 @@ import { getDayCount } from '@/utils/dateRangeUtils';
 import { getErrorMessage } from '@/utils/errorUtils';
 import { formatCents } from '@/utils/moneyUtils';
 import { MAX_DAYS_OUTSIDE_TRIP } from '@apps/waypoint/constants';
+import { EACH_OWN, type PayerChoice } from '@apps/waypoint/utils/closeOutBatches';
 import { createExpense } from '@apps/waypoint/store/actions/expenseActions';
 import type {
   ExpenseCategory,
@@ -103,7 +105,8 @@ function SplitStep({
   );
   const split = useReceiptSplit(reading, people);
   const [title, setTitle] = useState(prefill?.title || reading?.merchant || '');
-  const [payerUid, setPayerUid] = useState<string | null>(null);
+  const payerMembers = usePayerMembers(memberIds, currentUserId);
+  const [payer, setPayer] = useState<PayerChoice | null>(currentUserId);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isUsdConfirmed, setIsUsdConfirmed] = useState(false);
   const foreignCurrency =
@@ -112,11 +115,11 @@ function SplitStep({
   const { result, isComplete } = split;
 
   useEffect(() => {
-    isDirtyRef.current = split.isDirty || payerUid !== null;
-  }, [isDirtyRef, split.isDirty, payerUid]);
+    isDirtyRef.current = split.isDirty || payer !== currentUserId;
+  }, [isDirtyRef, split.isDirty, payer, currentUserId]);
   const canSave =
     isComplete &&
-    payerUid !== null &&
+    payer !== null &&
     title.trim() !== '' &&
     !isSubmitting &&
     (foreignCurrency === null || isUsdConfirmed);
@@ -133,14 +136,14 @@ function SplitStep({
     if (unclaimedCount > 0)
       return `${unclaimedCount} ${unclaimedCount === 1 ? 'item has' : 'items have'} nobody yet.`;
     if (title.trim() === '') return 'Add a title to save it.';
-    if (payerUid === null) return 'Say who paid the bill.';
+    if (payer === null) return 'Say who paid the bill.';
     if (foreignCurrency !== null && !isUsdConfirmed)
       return `This bill is in ${foreignCurrency}. Confirm the amounts are in USD first.`;
     return null;
   };
 
   const handleSave = () => {
-    if (isSavingRef.current || payerUid === null) {
+    if (isSavingRef.current || payer === null) {
       return;
     }
     isSavingRef.current = true;
@@ -157,7 +160,7 @@ function SplitStep({
         amountMin: null,
         amountMax: null,
         currency: 'USD',
-        payerUid,
+        payerUid: payer === EACH_OWN ? null : payer,
         status: 'PAID',
         dayIndex:
           prefill?.dayIndex ?? getReceiptDay(trip, reading?.date ?? null),
@@ -222,19 +225,15 @@ function SplitStep({
         />
       </section>
       <section className='space-y-2'>
-        <SectionHeader
-          title='Who paid the bill?'
-          subtitle='They are added as paid, and everyone else owes their share.'
-        />
-        <PillGroup
-          label='Who paid the bill?'
-          options={people.map((person) => ({
-            value: person.id,
-            label: person.name,
-          }))}
-          value={payerUid}
-          onChange={setPayerUid}
-        />
+        <SectionHeader title='Who paid?' />
+        <PayerPills label='Who paid' members={payerMembers} value={payer} onPick={setPayer} />
+        {payer !== null && (
+          <p className='text-base'>
+            {payer === EACH_OWN
+              ? 'Nobody owes anyone for this.'
+              : `Everyone else owes ${payer === currentUserId ? 'you' : (payerMembers.find((member) => member.uid === payer)?.name ?? 'them')} their share.`}
+          </p>
+        )}
       </section>
       <ModalFooterActions
         note={getNote()}
