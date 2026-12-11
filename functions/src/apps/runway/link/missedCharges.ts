@@ -2,8 +2,6 @@ import { findEmailTwins, type TwinPurchase } from '../engine/emailTwins.js';
 import type { NormalizedTransaction } from './provider.js';
 import { purchaseIdFor, type Target } from './syncPlan.js';
 
-const DAY_MS = 86_400_000;
-
 /** The bank's last days of history a missed-charge check reads. */
 export const MISSED_CHECK_DAYS = 90;
 
@@ -34,9 +32,10 @@ const toTwinPurchase = (
 });
 
 /**
- * The bank's listed charges to bring in because a waiting emailed purchase may be one of them: never stored, on a
- * shared account, dated on or after the link's own day, and a candidate of some email by the matcher the passes use.
- * Everything else the bank listed is left out.
+ * The bank's listed charges to bring in because a waiting emailed purchase is one of them: never stored, on a shared
+ * account, dated on or after the link's own day in the person's zone, and the email's one clear match (or part of its
+ * split) once the stored charges are weighed too, so a new charge never turns a clear match ambiguous.
+ * "Never stored" means no document: a charge the person removed can come back, but only to merge with its email.
  */
 export function pickMissedCharges(input: {
   transactions: readonly NormalizedTransaction[];
@@ -44,30 +43,45 @@ export function pickMissedCharges(input: {
   keyOf: (providerTransactionId: string) => string;
   /** Ids of the purchases already stored, whether or not they could be opened. */
   storedIds: ReadonlySet<string>;
-  linkCreatedAt: number;
+  /** The day the link was made, in the person's zone, as UTC midnight. */
+  linkDay: number;
   waitingEmails: readonly TwinPurchase[];
 }): NormalizedTransaction[] {
-  const { targets, keyOf, storedIds, waitingEmails } = input;
+  const { targets, keyOf, storedIds, waitingEmails, linkDay } = input;
   if (waitingEmails.length === 0) return [];
-  const linkDay = Math.floor(input.linkCreatedAt / DAY_MS) * DAY_MS;
-  const missing = input.transactions.flatMap((tx) => {
+  const listed = input.transactions.flatMap((tx) => {
     const target = targets.get(tx.providerAccountId);
-    const id = purchaseIdFor(keyOf(tx.providerTransactionId));
-    const isStored =
-      storedIds.has(id) ||
-      (tx.pendingTransactionId !== null &&
-        storedIds.has(purchaseIdFor(keyOf(tx.pendingTransactionId))));
-    return target && tx.date >= linkDay && !isStored
-      ? [{ tx, twin: toTwinPurchase(tx, id, target) }]
+    const ownId = purchaseIdFor(keyOf(tx.providerTransactionId));
+    const pendingId =
+      tx.pendingTransactionId === null
+        ? null
+        : purchaseIdFor(keyOf(tx.pendingTransactionId));
+    const storedId = storedIds.has(ownId)
+      ? ownId
+      : pendingId !== null && storedIds.has(pendingId)
+        ? pendingId
+        : null;
+    return target
+      ? [
+          {
+            tx,
+            isStored: storedId !== null,
+            twin: toTwinPurchase(tx, storedId ?? ownId, target),
+          },
+        ]
       : [];
   });
-  const wanted = new Set(
-    [
-      ...findEmailTwins([
-        ...waitingEmails,
-        ...missing.map(({ twin }) => twin),
-      ]).candidates.values(),
-    ].flat(),
+  const missing = listed.filter(
+    ({ tx, isStored }) => !isStored && tx.date >= linkDay,
   );
+  if (missing.length === 0) return [];
+  const twins = findEmailTwins([
+    ...waitingEmails,
+    ...listed.map(({ twin }) => twin),
+  ]);
+  const wanted = new Set([
+    ...twins.clear.values(),
+    ...[...twins.split.values()].flat(),
+  ]);
   return missing.filter(({ twin }) => wanted.has(twin.id)).map(({ tx }) => tx);
 }

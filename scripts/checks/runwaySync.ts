@@ -977,7 +977,7 @@ assert.deepEqual(
       targets: missedTargets,
       keyOf,
       storedIds: new Set(storedIds),
-      linkCreatedAt: linkAt,
+      linkDay: Math.floor(linkAt / 86_400_000) * 86_400_000,
       waitingEmails,
     }).map((tx) => tx.providerTransactionId);
   assert.deepEqual(pick([bankTx('m1')]), ['m1'], 'a charge an email waits for');
@@ -1016,8 +1016,21 @@ assert.deepEqual(
   );
   assert.deepEqual(
     pick([bankTx('m1'), bankTx('m3'), bankTx('m4', { amountCents: 5 })]),
-    ['m1', 'm3'],
-    'every charge an email may be is kept for the passes to settle',
+    [],
+    'two charges an email may be are left out, so the email asks as it does today',
+  );
+  assert.deepEqual(
+    pick([bankTx('m1'), bankTx('s1')], [purchaseIdFor(keyOf('s1'))]),
+    [],
+    "a stored charge already the email's match keeps it clear",
+  );
+  assert.deepEqual(
+    pick(
+      [bankTx('m1'), bankTx('s1', { amountCents: 999 })],
+      [purchaseIdFor(keyOf('s1'))],
+    ),
+    ['m1'],
+    'a stored charge of another amount does not block the match',
   );
 }
 

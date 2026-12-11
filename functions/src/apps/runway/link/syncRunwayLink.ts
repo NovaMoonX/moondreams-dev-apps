@@ -43,6 +43,8 @@ import { openPurchase } from '../engine/openDocs.js';
 import { isWaitingEmail } from '../engine/emailTwins.js';
 import type { PurchaseDoc } from '../runwayTypes.js';
 import { MISSED_CHECK_DAYS, pickMissedCharges } from './missedCharges.js';
+import { dayInZone } from '../engine/dates.js';
+import { pickZone } from '../figures/reworkState.js';
 import { toBalanceSealed } from './normalize.js';
 import {
   ProviderError,
@@ -1006,14 +1008,17 @@ const fillEmailsWithLogos = async (
   planKey: PlanKey,
   uid: string,
 ) => {
-  const { fillEmailPurchasesFor } = await import(
-    '../email/fillEmailPurchases.js'
-  );
-  await fillEmailPurchasesFor(firestore, planKey, uid);
+  try {
+    const { fillEmailPurchasesFor } =
+      await import('../email/fillEmailPurchases.js');
+    await fillEmailPurchasesFor(firestore, planKey, uid);
+  } catch {
+    logger.warn('runway.emailFill.afterSyncFailed');
+  }
 };
 
 /**
- * Reads the bank's last 90 days and brings in only the charges never stored that a waiting emailed purchase may be,
+ * Reads the bank's list back to the link's own day (at most 90 days, and only as far as the bank shares) and brings in only the charges never stored that a waiting emailed purchase may be,
  * written as a sync would write them so the passes merge each with its email. True once the read was whole and the
  * writes landed; false when no emailed purchase waits, so a later email still gets its check.
  */
@@ -1048,11 +1053,17 @@ async function checkMissedCharges(
 
   const now = Date.now();
   const toDay = (at: number) => new Date(at).toISOString().slice(0, 10);
+  const plan = (await firestore.doc(`apps/runway/plans/${uid}`).get()).data();
+  const linkDay = dayInZone(
+    linkCreatedAt,
+    pickZone(
+      plan?.timeZone as string | null,
+      plan?.notifyTimeZone as string | null,
+    ),
+  );
   const listed = await provider.listTransactions(
     grant,
-    toDay(
-      Math.max(dayStart(linkCreatedAt), now - MISSED_CHECK_DAYS * 86_400_000),
-    ),
+    toDay(Math.max(linkDay, now - MISSED_CHECK_DAYS * 86_400_000)),
     toDay(now),
   );
   const subkey = dedupeSubkey(planKey.key);
@@ -1073,7 +1084,7 @@ async function checkMissedCharges(
     targets,
     keyOf,
     storedIds: new Set([...existing.keys(), ...unreadable]),
-    linkCreatedAt,
+    linkDay,
     waitingEmails,
   });
   if (picked.length > 0 && (await isLinkLive(linkRef))) {
@@ -1331,10 +1342,11 @@ async function runSync(
     const linkData = linkSnapshot.data();
     const missedChecksAt: unknown = linkData?.missedChecksAt ?? null;
     const isMissedCheckDue =
-      missedChecksAt === null ||
-      (typeof linkData?.reconnectedAt === 'number'
-        ? linkData.reconnectedAt
-        : 0) > (missedChecksAt as number);
+      typeof linkData?.createdAt === 'number' &&
+      (missedChecksAt === null ||
+        (typeof linkData?.reconnectedAt === 'number'
+          ? linkData.reconnectedAt
+          : 0) > (missedChecksAt as number));
     const missedCheckedNow =
       isMissedCheckDue &&
       (await checkMissedCharges(
@@ -1346,8 +1358,12 @@ async function runSync(
         planKey,
         targets,
         linkData?.createdAt as number,
-      ).catch(() => {
-        logger.warn('runway.sync.missedCheckFailed', { linkId });
+      ).catch((error: unknown) => {
+        logger.warn('runway.sync.missedCheckFailed', {
+          linkId,
+          kind: error instanceof ProviderError ? error.kind : 'internal',
+          code: error instanceof ProviderError ? error.code : null,
+        });
         return false;
       }));
     await writeUnlessRevoked(firestore, linkRef, (transaction) =>

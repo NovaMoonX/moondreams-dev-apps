@@ -576,9 +576,8 @@ export const plaidProvider: BankDataProvider = {
       if (page.transactions.length === 0 || next >= page.total_transactions) {
         return merged;
       }
-      if (next >= SYNC_PAGE_SIZE * MAX_LIST_PAGES) {
-        throw new ProviderError('unavailable', 'The bank list was too long.');
-      }
+      // Newest first, so a list past the cap still holds the days a waiting email is likely in.
+      if (next >= SYNC_PAGE_SIZE * MAX_LIST_PAGES) return merged;
       return read(next, merged);
     };
     return read(0, []);

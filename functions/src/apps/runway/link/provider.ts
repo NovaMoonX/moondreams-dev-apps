@@ -156,7 +156,7 @@ export interface BankDataProvider {
     startDate: string,
     endDate: string,
   ): Promise<TransactionDetails[]>;
-  /** Every transaction the bank lists between two `YYYY-MM-DD` days, as a sync would normalize them; used only to check for charges a sync never delivered. */
+  /** The transactions the bank lists between two `YYYY-MM-DD` days, newest first and capped at a few thousand, as a sync would normalize them; used only to check for charges a sync never delivered. */
   listTransactions(
     grant: ProviderGrant,
     startDate: string,
