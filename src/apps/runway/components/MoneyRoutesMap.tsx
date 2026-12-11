@@ -2,6 +2,8 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 
 import type { Core, StylesheetJson } from 'cytoscape';
 
+import AccountPill from '@apps/runway/components/AccountPill';
+
 import { ROUTE_WORDS } from '@apps/runway/constants';
 import type { MoneyRoute } from '@apps/runway/types';
 import {
@@ -12,6 +14,9 @@ import {
 export interface RouteMapAccount {
   id: string;
   name: string;
+  institution: string;
+  lastFour: string | null;
+  linkId: string | null;
 }
 
 interface MoneyRoutesMapProps {
@@ -69,54 +74,24 @@ const readColours = (): MapColours => {
 };
 
 const WIDE_FROM_PX = 560;
-const PAD_X = 60;
-const PAD_Y = 64;
+const PILL_WIDTH = 184;
+const PILL_HEIGHT = 48;
+const PAD_X = 100;
+const PAD_Y = 48;
 const MAX_ZOOM = 1.1;
 const ANIMATION_MS = 260;
-
-const getInitials = (name: string) =>
-  name
-    .split(/\s+/)
-    .filter((word) => word !== '')
-    .slice(0, 2)
-    .map((word) => word.charAt(0).toUpperCase())
-    .join('')
-    .replace(/[<>&"]/g, '');
-
-const toDisc = (name: string, colours: MapColours) =>
-  `data:image/svg+xml;utf8,${encodeURIComponent(
-    `<svg xmlns="http://www.w3.org/2000/svg" width="96" height="96" viewBox="0 0 48 48"><rect width="48" height="48" fill="${colours.muted}"/><text x="24" y="30.5" text-anchor="middle" font-size="18" font-weight="600" font-family="sans-serif" fill="${colours.mutedForeground}">${getInitials(name)}</text></svg>`,
-  )}`;
 
 const buildStyle = (colours: MapColours): StylesheetJson => [
   {
     selector: 'node',
     style: {
-      width: 48,
-      height: 48,
-      shape: 'ellipse',
-      'background-color': colours.muted,
-      'background-fit': 'cover',
-      'background-clip': 'node',
-      'background-image': (node) => toDisc(node.data('label'), colours),
-      'border-width': 1.5,
-      'border-color': colours.border,
-      label: 'data(label)',
-      color: colours.foreground,
-      'font-size': 12,
-      'text-valign': 'bottom',
-      'text-margin-y': 4,
-      'text-wrap': 'ellipsis',
-      'text-max-width': '100px',
-      'text-background-color': colours.card,
-      'text-background-opacity': 1,
-      'text-background-padding': '2px',
-      'text-background-shape': 'roundrectangle',
+      width: PILL_WIDTH,
+      height: PILL_HEIGHT,
+      shape: 'round-rectangle',
+      'corner-radius': String(PILL_HEIGHT / 2),
+      'background-opacity': 0,
+      'border-width': 0,
     },
-  },
-  {
-    selector: 'node.picked',
-    style: { 'border-width': 3.5, 'border-color': colours.primary },
   },
   {
     selector: 'edge',
@@ -136,7 +111,7 @@ const buildStyle = (colours: MapColours): StylesheetJson => [
 const prefersReducedMotion = () =>
   window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-/** Draws each open account as a round node and each route as an arrow; the parent owns what a tap means. */
+/** Draws each open account as a pill and each route as an arrow; the parent owns what a tap means. */
 function MoneyRoutesMap({
   accounts,
   routes,
@@ -149,6 +124,10 @@ function MoneyRoutesMap({
   const [cy, setCy] = useState<Core | null>(null);
   const [isFailed, setIsFailed] = useState(false);
   const [width, setWidth] = useState(0);
+  const [spots, setSpots] = useState<{
+    zoom: number;
+    points: Record<string, { x: number; y: number }>;
+  }>({ zoom: 1, points: {} });
   const [colourSignature, setColourSignature] = useState(() =>
     JSON.stringify(readColours()),
   );
@@ -203,10 +182,17 @@ function MoneyRoutesMap({
           boxSelectionEnabled: false,
           autoungrabify: true,
         });
+        const reportSpots = () => {
+          const next = Object.fromEntries(
+            made?.nodes().map((node) => [node.id(), node.renderedPosition()]) ??
+              [],
+          );
+          setSpots({ zoom: made?.zoom() ?? 1, points: next });
+        };
+        made.on('render viewport position add remove', reportSpots);
         made.on('tap', (event) => {
           if (event.target === made) handlers.current.onTapEmpty();
-          else if (event.target.isNode())
-            handlers.current.onTapAccount(event.target.id() as string);
+          else if (event.target.isNode()) return;
           else
             handlers.current.onTapRoute({
               fromAccountId: event.target.data('source') as string,
@@ -290,12 +276,6 @@ function MoneyRoutesMap({
     cy.animate({ zoom, pan, duration: ANIMATION_MS });
   }, [cy, accounts, routes, layout, signature, width, height]);
 
-  useEffect(() => {
-    if (!cy) return;
-    cy.nodes().removeClass('picked');
-    if (selectedId !== null) cy.getElementById(selectedId).addClass('picked');
-  }, [cy, selectedId, signature]);
-
   if (isFailed) {
     return (
       <p className='text-muted-foreground text-sm'>{ROUTE_WORDS.loadFailed}</p>
@@ -304,12 +284,33 @@ function MoneyRoutesMap({
 
   return (
     <div
-      ref={container}
-      role='img'
-      aria-label={ROUTE_WORDS.mapLabel}
-      className='border-border bg-card w-full touch-pan-y overflow-hidden rounded-2xl border'
+      className='border-border bg-card relative w-full touch-pan-y overflow-hidden rounded-2xl border'
       style={{ height }}
-    />
+      aria-label={ROUTE_WORDS.mapLabel}
+      role='group'
+    >
+      <div ref={container} className='h-full w-full' />
+      {accounts.map((account) => {
+        const spot = spots.points[account.id];
+        if (!spot) return null;
+        return (
+          <div
+            key={account.id}
+            className='absolute top-0 left-0'
+            style={{
+              transform: `translate(${spot.x}px, ${spot.y}px) translate(-50%, -50%) scale(${spots.zoom})`,
+            }}
+          >
+            <AccountPill
+              account={account}
+              isPicked={account.id === selectedId}
+              onClick={() => onTapAccount(account.id)}
+              className='w-46'
+            />
+          </div>
+        );
+      })}
+    </div>
   );
 }
 

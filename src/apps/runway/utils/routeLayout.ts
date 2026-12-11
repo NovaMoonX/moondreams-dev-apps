@@ -13,8 +13,11 @@ export interface RouteLayout {
   widest: number;
 }
 
-const ALONG_GAP = 124;
-const ACROSS_GAP = 108;
+/** Steps between 184 by 48 pills, each clear of its neighbours with room for an arrow. */
+const GAPS = {
+  down: { along: 112, across: 204 },
+  across: { along: 240, across: 72 },
+};
 
 /** The step each account sits at: its fewest hops from an account nothing flows into, the first of a loop standing in when every account in it takes money from another. */
 const getLayers = (ids: readonly string[], routes: readonly MoneyRoute[]) => {
@@ -51,6 +54,7 @@ export function layoutRoutes(
   isHorizontal: boolean,
 ): RouteLayout {
   const layers = getLayers(ids, routes);
+  const gaps = isHorizontal ? GAPS.across : GAPS.down;
   const layerCount = Math.max(1, ...[...layers.values()].map((n) => n + 1));
   const rows = Array.from({ length: layerCount }, (_, layer) =>
     ids.filter((id) => layers.get(id) === layer),
@@ -58,8 +62,8 @@ export function layoutRoutes(
   const positions = Object.fromEntries(
     rows.flatMap((row, layer) =>
       row.map((id, index) => {
-        const along = layer * ALONG_GAP;
-        const across = (index - (row.length - 1) / 2) * ACROSS_GAP;
+        const along = layer * gaps.along;
+        const across = (index - (row.length - 1) / 2) * gaps.across;
         return [
           id,
           isHorizontal ? { x: along, y: across } : { x: across, y: along },
@@ -74,7 +78,7 @@ export function layoutRoutes(
   };
 }
 
-const PADDING = 150;
+const PADDING = 120;
 
 /** The map's height in pixels: a taller chain grows it on a phone, a wider step grows it across, and a single row across stays short. */
 export const getRouteMapHeight = (
@@ -82,9 +86,9 @@ export const getRouteMapHeight = (
   isHorizontal: boolean,
 ) =>
   Math.max(
-    isHorizontal ? 170 : 240,
+    isHorizontal ? 170 : 220,
     PADDING +
       (isHorizontal
-        ? (layout.widest - 1) * ACROSS_GAP
-        : (layout.layerCount - 1) * ALONG_GAP),
+        ? (layout.widest - 1) * GAPS.across.across
+        : (layout.layerCount - 1) * GAPS.down.along),
   );

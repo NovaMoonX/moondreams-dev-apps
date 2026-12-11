@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { ArrowRight, Landmark, Plus, Trash2 } from 'lucide-react';
+import { ArrowDown, ChevronRight, Landmark, Plus, Trash2 } from 'lucide-react';
 
 import { Button } from '@moondreamsdev/dreamer-ui/components';
 import { useToast } from '@moondreamsdev/dreamer-ui/hooks';
@@ -12,8 +12,8 @@ import FormSheet from '@/components/FormSheet';
 import ModalFooterActions from '@/components/ModalFooterActions';
 import Subview from '@/components/Subview';
 import { useAppSelector } from '@/store';
+import AccountPill from '@apps/runway/components/AccountPill';
 import AddMethodSheet from '@apps/runway/components/AddMethodSheet';
-import ItemRow from '@apps/runway/components/ItemRow';
 import MoneyRoutesMap from '@apps/runway/components/MoneyRoutesMap';
 import { ROUTE_WORDS } from '@apps/runway/constants';
 import { getRouteRefusal } from '@apps/runway/engine/routes';
@@ -125,26 +125,46 @@ function MoneyRoutesScreen({ onClose }: MoneyRoutesScreenProps) {
           ) : (
             <ul className='border-border divide-border bg-card divide-y rounded-2xl border'>
               {routes.map((route) => {
-                const name = ROUTE_WORDS.routeName(
-                  nameOf(route.fromAccountId),
-                  nameOf(route.toAccountId),
+                const from = accounts.find(
+                  (account) => account.id === route.fromAccountId,
                 );
+                const to = accounts.find(
+                  (account) => account.id === route.toAccountId,
+                );
+                if (!from || !to) return null;
                 return (
-                  <ItemRow
-                    key={`${route.fromAccountId}>${route.toAccountId}`}
-                    name={name}
-                    nameLines={2}
-                    isPrivate={false}
-                    leading={
-                      <span
-                        className='bg-accent text-accent-foreground grid size-10 shrink-0 place-items-center rounded-full'
-                        aria-hidden='true'
-                      >
-                        <ArrowRight className='size-5' />
+                  <li key={`${route.fromAccountId}>${route.toAccountId}`}>
+                    <Button
+                      variant='tertiary'
+                      className='text-foreground! h-auto w-full justify-start gap-2 rounded-none px-3! py-2.5! font-normal'
+                      aria-label={ROUTE_WORDS.routeName(
+                        nameOf(from.id),
+                        nameOf(to.id),
+                      )}
+                      onClick={() => setRemoving(route)}
+                    >
+                      <span className='flex min-w-0 flex-1 flex-col items-start'>
+                        <AccountPill
+                          account={from}
+                          label={nameOf(from.id)}
+                          className='w-full max-w-64'
+                        />
+                        <ArrowDown
+                          className='text-muted-foreground my-0.5 ml-3.5 size-4 shrink-0'
+                          aria-hidden='true'
+                        />
+                        <AccountPill
+                          account={to}
+                          label={nameOf(to.id)}
+                          className='w-full max-w-64'
+                        />
                       </span>
-                    }
-                    onOpen={() => setRemoving(route)}
-                  />
+                      <ChevronRight
+                        className='text-muted-foreground size-4 shrink-0'
+                        aria-hidden='true'
+                      />
+                    </Button>
+                  </li>
                 );
               })}
             </ul>

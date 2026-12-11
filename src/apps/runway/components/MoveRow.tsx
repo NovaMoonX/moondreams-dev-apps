@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Wallet } from 'lucide-react';
 
 import AppCheckbox from '@/components/AppCheckbox';
-import CopyTextButton from '@/components/CopyTextButton';
+import CodeChip from '@/components/CodeChip';
 
 import ActionGroup from '@/components/ActionGroup';
 import ActionRow from '@/components/ActionRow';
@@ -15,6 +15,7 @@ import { useAppSelector } from '@/store';
 import AccountSheets, {
   type OpenedAccount,
 } from '@apps/runway/components/AccountSheets';
+import HopRoute from '@apps/runway/components/HopRoute';
 import ItemRow from '@apps/runway/components/ItemRow';
 import { MaskedText } from '@apps/runway/components/MaskedText';
 import { ACCOUNT_MOVE_WORDS } from '@apps/runway/constants';
@@ -23,7 +24,6 @@ import { hasBankBalance } from '@apps/runway/engine/accounts';
 import type { AccountMove } from '@apps/runway/engine/moves';
 import type { OpenAccount } from '@apps/runway/types';
 import {
-  describeHopFor,
   describeHopSummary,
   describeHopTitle,
   type HopView,
@@ -52,8 +52,8 @@ function MoveRow({
   const [isOpen, setIsOpen] = useState(false);
   const [account, setAccount] = useState<OpenedAccount | null>(null);
   const mask = useMaskedText();
-  const title = mask(describeHopTitle(view));
-  const forText = describeHopFor(view);
+  const title = describeHopTitle(view);
+  const amount = mask(formatCents(view.cents));
   const to = view.toName;
   const target = accounts.find((entry) => entry.id === toAccountId);
   const balanceDate = target?.balanceOn ?? null;
@@ -67,23 +67,28 @@ function MoveRow({
     <li>
       <ul>
         <ItemRow
-          name={title}
-          detail={forText}
-          ariaLabel={`${title}. ${forText}. ${view.code}`}
-          hiddenAriaLabel={`${title}. ${mask(forText)}. ${view.code}`}
-          tick={{ checked: isDone, onChange: onDone }}
+          name={amount}
+          detailNode={
+            <HopRoute
+              fromAccountId={view.fromAccountId}
+              fromName={view.fromName}
+              toAccountId={view.toAccountId}
+              toName={to}
+              accounts={accounts}
+            />
+          }
+          ariaLabel={`${title}. ${view.code}`}
+          hiddenAriaLabel={`${mask(title)}. ${view.code}`}
+          openLabel={mask(title)}
+          tick={{
+            checked: isDone,
+            onChange: onDone,
+            label: ACCOUNT_MOVE_WORDS.tickAria(mask(title)),
+          }}
           onOpen={() => setIsOpen(true)}
         />
-        <li className='flex items-center gap-2 pr-3 pb-2 pl-11'>
-          <code className='bg-muted rounded-md px-2 py-0.5 font-mono text-[13px]'>
-            {view.code}
-          </code>
-          <CopyTextButton
-            text={view.code}
-            label='Copy'
-            variant='tertiary'
-            isCompact
-          />
+        <li className='pr-3 pb-2.5 pl-11'>
+          <CodeChip code={view.code} label={ACCOUNT_MOVE_WORDS.copyCode} />
         </li>
       </ul>
       <DetailSheet
@@ -123,23 +128,14 @@ function MoveRow({
               ))}
             </ul>
           </div>
-          <div className='border-border bg-card flex items-center justify-between gap-3 rounded-2xl border p-3'>
-            <span className='min-w-0'>
-              <span className='text-muted-foreground block text-sm'>
-                {ACCOUNT_MOVE_WORDS.codeLabel}
-              </span>
-              <code className='font-mono text-base font-medium'>
-                {view.code}
-              </code>
-              <span className='text-muted-foreground block text-sm'>
-                {ACCOUNT_MOVE_WORDS.codeHelp}
-              </span>
+          <div className='border-border bg-card space-y-2 rounded-2xl border p-3'>
+            <span className='text-muted-foreground block text-sm'>
+              {ACCOUNT_MOVE_WORDS.codeHelp}
             </span>
-            <CopyTextButton
-              text={view.code}
-              label='Copy'
-              variant='secondary'
-              isCompact
+            <CodeChip
+              code={view.code}
+              label={ACCOUNT_MOVE_WORDS.copyCode}
+              isLarge
             />
           </div>
           <label className='flex min-h-10 items-center gap-3 text-sm font-medium'>

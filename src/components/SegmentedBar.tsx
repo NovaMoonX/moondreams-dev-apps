@@ -1,0 +1,140 @@
+import { Button } from '@moondreamsdev/dreamer-ui/components';
+import { join } from '@moondreamsdev/dreamer-ui/utils';
+
+import { DOUGHNUT_SLOT_FILL_CLASSES } from '@/components/doughnutPalette';
+
+export interface SegmentedBarPart {
+  id: string;
+  label: string;
+  value: number;
+  /** A slot in the shared palette; `null` is the muted colour of "the rest". */
+  colourIndex: number | null;
+  /** A part the whole can't account for: fainter than "the rest", so the two never look alike. */
+  isFaint?: boolean;
+}
+
+interface SegmentedBarProps {
+  parts: SegmentedBarPart[];
+  selectedId?: string | null;
+  onSelect?: (id: string | null) => void;
+  /** Sizes are private: no bar is drawn to scale, only equal name chips in the order given. */
+  isHidden?: boolean;
+  ariaLabel: string;
+  /** A thin bar with no legend and no taps, for the preview on a door. */
+  isCompact?: boolean;
+}
+
+const getFill = (colourIndex: number | null, isFaint = false) =>
+  isFaint
+    ? 'bg-muted-foreground/15'
+    : colourIndex === null
+      ? 'bg-muted-foreground/40'
+      : DOUGHNUT_SLOT_FILL_CLASSES[
+          colourIndex % DOUGHNUT_SLOT_FILL_CLASSES.length
+        ];
+
+/** Parts of a whole as one tappable bar the width of the whole, with a chip per part under it. */
+function SegmentedBar({
+  parts,
+  selectedId = null,
+  onSelect,
+  isHidden = false,
+  ariaLabel,
+  isCompact = false,
+}: SegmentedBarProps) {
+  const drawn = parts.filter((part) => part.value > 0);
+  const toggle = (id: string) => onSelect?.(selectedId === id ? null : id);
+
+  if (isCompact) {
+    return (
+      <span
+        className='flex h-1.5 w-full gap-0.5'
+        role='img'
+        aria-label={ariaLabel}
+      >
+        {drawn.map((part) => (
+          <span
+            key={part.id}
+            className={join(
+              'min-w-1 rounded-full',
+              getFill(part.colourIndex, part.isFaint),
+            )}
+            style={{ flexGrow: part.value, flexBasis: 0 }}
+          />
+        ))}
+      </span>
+    );
+  }
+
+  const chips = (isEqual: boolean) => (
+    <ul
+      className={join(
+        isEqual ? 'grid grid-cols-2 gap-2' : 'flex flex-wrap gap-1.5',
+      )}
+    >
+      {(isEqual ? parts : drawn).map((part) => {
+        const isSelected = selectedId === part.id;
+        return (
+          <li key={part.id} className='min-w-0'>
+            <Button
+              type='button'
+              variant='tertiary'
+              size='stripped'
+              rounded='full'
+              aria-pressed={isSelected}
+              onClick={() => toggle(part.id)}
+              className={join(
+                'text-foreground! relative flex min-h-8 max-w-full items-center gap-1.5 border px-2.5 py-1 text-left text-[13px] font-normal after:absolute after:inset-x-0 after:-inset-y-1 after:content-[""]',
+                isEqual && 'w-full',
+                isSelected
+                  ? 'bg-accent border-foreground/30'
+                  : 'border-border bg-card',
+              )}
+            >
+              <span
+                className={join(
+                  'size-2.5 shrink-0 rounded-full',
+                  getFill(part.colourIndex, part.isFaint),
+                )}
+                aria-hidden='true'
+              />
+              <span className='min-w-0 truncate'>{part.label}</span>
+            </Button>
+          </li>
+        );
+      })}
+    </ul>
+  );
+
+  if (isHidden) {
+    return <div aria-label={ariaLabel}>{chips(true)}</div>;
+  }
+
+  return (
+    <div className='space-y-3' aria-label={ariaLabel}>
+      <div className='flex h-3.5 w-full gap-0.5' role='group'>
+        {drawn.map((part) => (
+          <Button
+            key={part.id}
+            type='button'
+            variant='tertiary'
+            size='stripped'
+            rounded='full'
+            aria-label={part.label}
+            aria-pressed={selectedId === part.id}
+            onClick={() => toggle(part.id)}
+            className={join(
+              'relative h-3.5 min-w-1 p-0 after:absolute after:inset-x-0 after:-inset-y-3.5 after:content-[""]',
+              getFill(part.colourIndex, part.isFaint),
+              selectedId !== null && selectedId !== part.id && 'opacity-40',
+            )}
+            style={{ flexGrow: part.value, flexBasis: 0 }}
+          />
+        ))}
+      </div>
+      {chips(false)}
+    </div>
+  );
+}
+
+export default SegmentedBar;

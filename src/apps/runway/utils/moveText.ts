@@ -14,6 +14,8 @@ import { getAccountMoveName } from '@apps/runway/utils/accountText';
 export interface HopView {
   lineId: string;
   code: string;
+  fromAccountId: string | null;
+  toAccountId: string;
   fromName: string | null;
   toName: string;
   cents: number;
@@ -41,6 +43,8 @@ export const toHopView = (
   return {
     lineId: transfer.lineId,
     code: transfer.code,
+    fromAccountId: transfer.fromAccountId,
+    toAccountId: transfer.toAccountId,
     fromName: nameOf(transfer.fromAccountId),
     toName: nameOf(transfer.toAccountId) ?? '',
     cents: transfer.cents,
@@ -58,6 +62,8 @@ export const toHopView = (
 export const toNoteView = (lineId: string, note: MoveNote): HopView => ({
   lineId,
   code: note.code,
+  fromAccountId: note.fromAccountId,
+  toAccountId: note.toAccountId,
   fromName: note.fromName,
   toName: note.toName,
   cents: note.cents,
@@ -118,37 +124,3 @@ export const describeHopHomeNote = (view: HopView) =>
     view.byOn === null ? null : formatDateOrdinalUTC(view.byOn),
     view.code,
   );
-
-/** What the hop is for, in two parts: the names of what ends here, with their sum when some goes on so the parts add up to the hop ("$172.99 for Discover it"), and what goes on to other accounts ("$600.00 goes on to Wealthfront"). */
-export const describeHopFor = (view: HopView) => {
-  const here = view.parts.filter((part) => part.finalName === view.toName);
-  const onward = view.parts
-    .filter((part) => part.finalName !== view.toName)
-    .reduce<{ name: string; cents: number }[]>(
-      (list, part) =>
-        list.some((entry) => entry.name === part.finalName)
-          ? list.map((entry) =>
-              entry.name === part.finalName
-                ? { ...entry, cents: entry.cents + part.cents }
-                : entry,
-            )
-          : [...list, { name: part.finalName, cents: part.cents }],
-      [],
-    );
-  const hereNames = ACCOUNT_MOVE_WORDS.names(here.map((part) => part.name));
-  const hereText =
-    onward.length > 0 && hereNames !== ''
-      ? ACCOUNT_MOVE_WORDS.forHere(
-          formatCents(here.reduce((sum, part) => sum + part.cents, 0)),
-          hereNames,
-        )
-      : hereNames;
-  return [
-    hereText,
-    ...onward.map((entry) =>
-      ACCOUNT_MOVE_WORDS.goesOn(formatCents(entry.cents), entry.name),
-    ),
-  ]
-    .filter((text) => text !== '')
-    .join(' · ');
-};

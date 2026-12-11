@@ -1559,19 +1559,7 @@ export const ACCOUNT_MOVE_WORDS = {
     from === null
       ? `Move ${amount} to ${to} by ${by}`
       : `Move ${amount} from ${from} to ${to} by ${by}`,
-  by: (date: string, names: string) => `By ${date} · for ${names}`,
-  names: (names: readonly string[]) =>
-    names.length <= 3
-      ? names.length < 2
-        ? (names[0] ?? '')
-        : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`
-      : `${names.slice(0, 3).join(', ')} and ${names.length - 3} more`,
   short: (amount: string, to: string) => `Move ${amount} to ${to}`,
-  pullsHeading: (to: string) => `What pulls from ${to}`,
-  lead: (amount: string, from: string | null, by: string) =>
-    from === null
-      ? `Move ${amount} here by ${by}.`
-      : `Move ${amount} from ${from} by ${by}.`,
   freshBalance: (
     account: string,
     balance: string,
@@ -1593,17 +1581,15 @@ export const ACCOUNT_MOVE_WORDS = {
     from === null
       ? `Move ${amount} to ${to}`
       : `Move ${amount} from ${from} to ${to}`,
-  goesOn: (amount: string, to: string) => `${amount} goes on to ${to}`,
-  forHere: (amount: string, names: string) => `${amount} for ${names}`,
   homeNote: (date: string | null, code: string) =>
     date === null ? code : `By ${date} · ${code}`,
   sheetTitle: (to: string) => `Move to ${to}`,
   partsHeading: 'What it is for',
   endsIn: (account: string) => `Ends in ${account}`,
-  codeLabel: 'Code',
+  copyCode: 'Copy code',
   codeHelp: "Type this in the transfer's memo.",
   tickLabel: 'Done',
-  doneAt: (date: string) => `Done ${date}`,
+  tickAria: (title: string) => `${title} done`,
   routesDoor: 'Tell Runway how you move money',
   routesDoorSub:
     'Then each transfer goes one step at a time, through the accounts in between.',
@@ -5008,8 +4994,17 @@ export const ACCOUNT_WORDS = {
   rowShort: (bankLine: string, amount: string) =>
     `${bankLine} ·\u00a0${amount}\u00a0short`,
   rowPulledFrom: (bankLine: string) => `${bankLine} ·\u00a0Pays\u00a0bills`,
-  showMore: (count: number) => `Show ${count} more`,
-  showFewer: 'Show fewer',
+  contentsBar: "What's in this account, by size",
+  contentsSearch: 'Search what is in here',
+  contentsNoMatch: 'Nothing in here matches that.',
+  contentsBalance: 'Balance',
+  notExplainedShort: 'Not explained',
+  smaller: (count: number) => `${count} smaller`,
+  whyHeld: 'Kept here because you chose this account for it.',
+  whyCounted: 'No account holds it, so it counts in your main account.',
+  whyFree: "What's left with no job yet.",
+  whyNotExplained: "Money your plan doesn't account for.",
+  whySmaller: 'The smaller amounts in here.',
   chooseHolds: 'Choose what it holds',
   chooseHoldsSub: 'Goals, envelopes and bills kept here',
   chooseHoldsHeldElsewhere: (account: string) => `Now in ${account}`,
@@ -5174,7 +5169,7 @@ export const ACCOUNT_WORDS = {
 } as const;
 
 export const ROUTE_WORDS = {
-  title: 'How you move money',
+  title: 'Money routes',
   lead: 'How do you move money between your accounts?',
   subtitle:
     'Runway uses this to write your payday transfer list. It never moves money itself.',
@@ -5931,8 +5926,7 @@ export const BANK_DEBUG_WORDS = {
   cantTakeMark: 'Already settled elsewhere',
   notSharedHeadline: (bank: string, name: string) =>
     `${bank} isn\u2019t sharing ${name}`,
-  sharedHeadline: (bank: string, name: string) =>
-    `${bank} is sharing ${name}`,
+  sharedHeadline: (bank: string, name: string) => `${bank} is sharing ${name}`,
   sharingSince: (date: string) => `Stopped sharing ${date}`,
   sharingSeen: (date: string | null) =>
     date === null ? 'Not seen yet' : `Last seen ${date}`,
