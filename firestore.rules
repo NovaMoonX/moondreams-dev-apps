@@ -898,7 +898,13 @@ service cloud.firestore {
 
       // Editors change what the trip is about; members, ownership, archiving, the invite code and the album are not theirs.
       function isContentUpdate() {
-        return changedKeys().hasOnly(['title', 'coverImageUrl', 'startDate', 'endDate', 'timezone', 'city', 'defaultCurrency', 'noExpenseKeys', 'watchedMeals', 'lastEditedAt']);
+        return changedKeys().hasOnly(['title', 'coverImageUrl', 'startDate', 'endDate', 'timezone', 'city', 'defaultCurrency', 'noExpenseKeys', 'watchedMeals', 'areDatesTentative', 'lastEditedAt'])
+          && isTentativeFlagValid();
+      }
+
+      function isTentativeFlagValid() {
+        let flag = request.resource.data.get('areDatesTentative', null);
+        return flag == null || flag is bool;
       }
 
       // Any member sets the album once; changing or clearing it is an editor's, and the setter is always the caller.
@@ -971,7 +977,8 @@ service cloud.firestore {
         && isCreatedByMe()
         && request.resource.data.members.keys().hasOnly([request.auth.uid])
         && isMemberEntryValid(request.resource.data.members[request.auth.uid], request.auth.uid)
-        && request.resource.data.members[request.auth.uid].role == 'ADMIN';
+        && request.resource.data.members[request.auth.uid].role == 'ADMIN'
+        && isTentativeFlagValid();
       allow update: if (isTripMember() && (
         (isTripEditorOrAdmin() && isContentUpdate())
           || isAlbumUpdate()
