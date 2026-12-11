@@ -1,0 +1,450 @@
+import { getDayCount, getDayDateLabel } from '@/utils/dateRangeUtils';
+import { formatClockTime, formatDateTime } from '@/utils/formatUtils';
+import { TIME_BLOCK_LABELS } from '@apps/waypoint/constants';
+import type {
+  HistoryBatchKind,
+  TimeBlock,
+  TrackedValue,
+  TripHistoryEntry,
+  TripSpace,
+  TripVersion,
+} from '@apps/waypoint/types';
+import { toTripMoment } from '@apps/waypoint/utils/tripTime';
+
+type Fields = Record<string, TrackedValue>;
+
+export interface HistoryRow {
+  kind: 'row';
+  id: string;
+  at: number;
+  by: string;
+  batchKind: HistoryBatchKind | null;
+  /** Newest first; one entry unless the writes shared a batch. */
+  entries: TripHistoryEntry[];
+}
+
+export type HistoryMarkerKind =
+  'NAMED' | 'BEFORE_RESTORE' | 'BEFORE_TRIP' | 'MORNING';
+
+export interface HistoryMarker {
+  kind: 'marker';
+  id: string;
+  at: number;
+  name: string;
+  markerKind: HistoryMarkerKind;
+}
+
+export type HistoryItem = HistoryRow | HistoryMarker;
+
+export interface HistoryDay {
+  key: string;
+  /** Local midnight of the day. */
+  dayStart: number;
+  items: HistoryItem[];
+}
+
+const DAY_MS = 86_400_000;
+
+const toDayStart = (at: number) => {
+  const date = new Date(at);
+  return new Date(
+    date.getFullYear(),
+    date.getMonth(),
+    date.getDate(),
+  ).getTime();
+};
+
+const toRows = (entries: TripHistoryEntry[]): HistoryRow[] => {
+  const groups = entries.reduce<Record<string, TripHistoryEntry[]>>(
+    (found, entry) => {
+      const key = entry.batchId ?? `single:${entry.id}`;
+      return { ...found, [key]: [...(found[key] ?? []), entry] };
+    },
+    {},
+  );
+  return Object.entries(groups).map(([key, group]) => {
+    const sorted = [...group].sort((a, b) => b.at - a.at);
+    return {
+      kind: 'row',
+      id: key,
+      at: sorted[0].at,
+      by: sorted[0].by,
+      batchKind: sorted[0].batchKind,
+      entries: sorted,
+    };
+  });
+};
+
+const toMilestones = (
+  trip: TripSpace,
+  rows: HistoryRow[],
+  now: number,
+): HistoryMarker[] => {
+  const tripStart = toTripMoment(trip, 0, '00:00');
+  const before: HistoryMarker[] =
+    tripStart !== null && tripStart <= now
+      ? [
+          {
+            kind: 'marker',
+            id: 'before-trip',
+            at: tripStart,
+            name: 'Before the trip started',
+            markerKind: 'BEFORE_TRIP',
+          },
+        ]
+      : [];
+  const dayCount = getDayCount(trip.startDate, trip.endDate);
+  const mornings = Array.from(
+    { length: Math.max(0, dayCount - 1) },
+    (_, index) => index + 1,
+  ).flatMap((dayIndex): HistoryMarker[] => {
+    const start = toTripMoment(trip, dayIndex, '00:00');
+    const end = toTripMoment(trip, dayIndex + 1, '00:00');
+    const isUsed =
+      start !== null &&
+      start <= now &&
+      rows.some((row) => row.at >= start && (end === null || row.at < end));
+    return isUsed
+      ? [
+          {
+            kind: 'marker',
+            id: `morning-${dayIndex}`,
+            at: start,
+            name: `Morning of Day ${dayIndex + 1}`,
+            markerKind: 'MORNING',
+          },
+        ]
+      : [];
+  });
+  return [...before, ...mornings];
+};
+
+interface BuildHistoryDaysInput {
+  entries: TripHistoryEntry[];
+  versions: TripVersion[];
+  trip: TripSpace;
+  now: number;
+  /** Markers older than this are left out, so a day with nothing loaded never shows. */
+  since?: number;
+}
+
+/** The History list, newest day first, each day's rows and markers newest first. */
+export function buildHistoryDays({
+  entries,
+  versions,
+  trip,
+  now,
+  since = 0,
+}: BuildHistoryDaysInput): HistoryDay[] {
+  const rows = toRows(entries);
+  const named: HistoryMarker[] = versions.map((version) => ({
+    kind: 'marker',
+    id: `version-${version.id}`,
+    at: version.at,
+    name: version.name,
+    markerKind: version.kind,
+  }));
+  const items: HistoryItem[] = [
+    ...rows,
+    ...[...named, ...toMilestones(trip, rows, now)].filter(
+      (marker) => marker.at >= since,
+    ),
+  ].sort(
+    (a, b) =>
+      b.at - a.at || (a.kind === b.kind ? 0 : a.kind === 'row' ? -1 : 1),
+  );
+  const days = items.reduce<Record<number, HistoryItem[]>>((found, item) => {
+    const dayStart = toDayStart(item.at);
+    return { ...found, [dayStart]: [...(found[dayStart] ?? []), item] };
+  }, {});
+  return Object.entries(days)
+    .map(([dayStart, dayItems]) => ({
+      key: dayStart,
+      dayStart: Number(dayStart),
+      items: dayItems,
+    }))
+    .sort((a, b) => b.dayStart - a.dayStart);
+}
+
+const WHEN_FIELDS = [
+  'dayIndex',
+  'endDayIndex',
+  'startTime',
+  'endTime',
+  'arriveByTime',
+  'partOfDay',
+  'startAt',
+  'endAt',
+  'timezone',
+  'checkInDayIndex',
+  'checkInTime',
+  'checkOutDayIndex',
+  'checkOutTime',
+  'plannedArrivalDayIndex',
+  'plannedArrivalTime',
+  'plannedDepartureDayIndex',
+  'plannedDepartureTime',
+  'checkInAt',
+  'checkOutAt',
+  'checkInTimezone',
+  'pickupDayIndex',
+  'pickupTime',
+  'returnDayIndex',
+  'returnTime',
+];
+
+const PLACE_FIELDS = [
+  'locationName',
+  'address',
+  'latitude',
+  'longitude',
+  'pickupAddress',
+  'returnAddress',
+];
+
+type Aspect =
+  | 'title'
+  | 'when'
+  | 'place'
+  | 'people'
+  | 'link'
+  | 'kind'
+  | 'decided'
+  | 'details';
+
+const toAspect = (field: string): Aspect => {
+  if (field === 'title' || field === 'name') return 'title';
+  if (WHEN_FIELDS.includes(field)) return 'when';
+  if (PLACE_FIELDS.includes(field)) return 'place';
+  if (field === 'attendeeTargetType' || field === 'assignedMemberIds')
+    return 'people';
+  if (field === 'linkUrl') return 'link';
+  if (field === 'eventType' || field === 'customTypeLabel') return 'kind';
+  if (field === 'isPlaceholder') return 'decided';
+  return 'details';
+};
+
+const toAspects = (entry: TripHistoryEntry) =>
+  Array.from(
+    new Set(
+      entry.changedFields
+        .filter((field) => field !== 'isArchived')
+        .map(toAspect),
+    ),
+  );
+
+const asText = (value: TrackedValue | undefined) =>
+  typeof value === 'string' && value.trim() !== '' ? value : null;
+
+const asNumber = (value: TrackedValue | undefined) =>
+  typeof value === 'number' ? value : null;
+
+const toDayText = (trip: TripSpace, dayIndex: number | null) =>
+  dayIndex === null ? null : getDayDateLabel(trip.startDate, dayIndex);
+
+const DAY_FIELD: Record<string, string> = {
+  EVENT: 'dayIndex',
+  STAY: 'checkInDayIndex',
+  RENTAL: 'pickupDayIndex',
+};
+
+const TIME_FIELD: Record<string, string> = {
+  EVENT: 'startTime',
+  STAY: 'checkInTime',
+  RENTAL: 'pickupTime',
+};
+
+const toTimeText = (itemKind: string, fields: Fields) => {
+  const clock = asText(fields[TIME_FIELD[itemKind]]);
+  if (clock !== null) return formatClockTime(clock);
+  const part = asText(fields.partOfDay);
+  if (itemKind === 'EVENT' && part !== null)
+    return TIME_BLOCK_LABELS[part as TimeBlock] ?? null;
+  const startAt = asNumber(fields.startAt);
+  return itemKind === 'EVENT' && startAt !== null
+    ? formatDateTime(startAt)
+    : null;
+};
+
+const toWhenText = (itemKind: string, fields: Fields, trip: TripSpace) =>
+  [
+    toDayText(trip, asNumber(fields[DAY_FIELD[itemKind]])),
+    toTimeText(itemKind, fields),
+  ]
+    .filter((part): part is string => part !== null)
+    .join(' · ');
+
+const toMovedLine = (entry: TripHistoryEntry, trip: TripSpace) => {
+  const after = entry.after ?? {};
+  const dayChanged = entry.changedFields.includes(DAY_FIELD[entry.itemKind]);
+  const time = toTimeText(entry.itemKind, after);
+  const day = dayChanged
+    ? toDayText(trip, asNumber(after[DAY_FIELD[entry.itemKind]]))
+    : null;
+  if (time !== null) return `to ${time}${day !== null ? ` on ${day}` : ''}`;
+  return day !== null ? `to ${day}` : null;
+};
+
+/** One short line for a row, with the person first: "Alex moved Dinner to 7:30 PM on Sat, Dec 6". */
+export function describeRow(
+  row: HistoryRow,
+  nameOf: (uid: string) => string,
+  trip: TripSpace,
+): string {
+  const who = nameOf(row.by);
+  if (row.entries.length > 1 || row.batchKind !== null) {
+    return `${who} ${describeBatch(row, trip)}`;
+  }
+  return `${who} ${describeEntry(row.entries[0], trip)}`;
+}
+
+function describeEntry(entry: TripHistoryEntry, trip: TripSpace): string {
+  const title = entry.itemTitle;
+  if (entry.change === 'ADDED') return `added ${title}`;
+  if (entry.change === 'DELETED') return `deleted ${title}`;
+  if (entry.change === 'ARCHIVED') return `archived ${title}`;
+  if (entry.change === 'UNARCHIVED') return `brought back ${title}`;
+  const aspects = toAspects(entry);
+  if (
+    entry.before?.isPlaceholder === true &&
+    entry.after?.isPlaceholder === false
+  ) {
+    return `decided ${title}`;
+  }
+  if (aspects.length !== 1) return `changed ${title}`;
+  const [aspect] = aspects;
+  if (aspect === 'when') {
+    const moved = toMovedLine(entry, trip);
+    return moved === null
+      ? `changed ${title}'s time`
+      : `moved ${title} ${moved}`;
+  }
+  if (aspect === 'title') {
+    const was = asText(entry.before?.title ?? entry.before?.name);
+    return was === null ? `renamed ${title}` : `renamed ${was} to ${title}`;
+  }
+  if (aspect === 'place') return `changed ${title}'s place`;
+  if (aspect === 'people') return `changed who ${title} is for`;
+  if (aspect === 'link') return `changed ${title}'s link`;
+  return `changed ${title}`;
+}
+
+const toSortKey = (entry: TripHistoryEntry) => {
+  const fields = entry.before ?? entry.after ?? {};
+  const day = asNumber(fields[DAY_FIELD[entry.itemKind]]);
+  const time = asText(fields[TIME_FIELD[entry.itemKind]]) ?? '99:99';
+  return `${String((day ?? 9999) + 1000).padStart(5, '0')}${time}`;
+};
+
+const toMinutes = (itemKind: string, fields: Fields | null) => {
+  const day = asNumber(fields?.[DAY_FIELD[itemKind]] ?? null);
+  const time = asText(fields?.[TIME_FIELD[itemKind]] ?? null);
+  if (day === null || time === null) return null;
+  const [hours, minutes] = time.split(':').map(Number);
+  return day * 1440 + hours * 60 + minutes;
+};
+
+const toShiftAmount = (entries: TripHistoryEntry[]) => {
+  const deltas = entries.map((entry) => {
+    const before = toMinutes(entry.itemKind, entry.before);
+    const after = toMinutes(entry.itemKind, entry.after);
+    return before === null || after === null ? null : after - before;
+  });
+  const [first] = deltas;
+  if (first === null || first === 0 || deltas.some((delta) => delta !== first))
+    return null;
+  const size = Math.abs(first);
+  const hours = Math.floor(size / 60);
+  const rest = size % 60;
+  const amount = [
+    hours > 0 ? `${hours} hr` : null,
+    rest > 0 ? `${rest} min` : null,
+  ]
+    .filter((part): part is string => part !== null)
+    .join(' ');
+  return `${amount} ${first > 0 ? 'later' : 'earlier'}`;
+};
+
+function describeBatch(row: HistoryRow, trip: TripSpace): string {
+  const count = row.entries.length;
+  if (row.batchKind === 'IDEAS_TO_PLAN') {
+    return `added ${count} ${count === 1 ? 'idea' : 'ideas'} to the plan`;
+  }
+  if (row.batchKind === 'RESTORE')
+    return 'restored an earlier version of the plan';
+  if (row.batchKind === 'SHIFT_DATES') {
+    return `moved the trip's dates and kept ${count} ${count === 1 ? 'item' : 'items'} on their days`;
+  }
+  if (count === 1) return describeEntry(row.entries[0], trip);
+  const [first] = [...row.entries].sort((a, b) =>
+    toSortKey(a).localeCompare(toSortKey(b)),
+  );
+  if (row.batchKind === 'SHIFT') {
+    const amount = toShiftAmount(row.entries);
+    return `moved ${first.itemTitle} and ${count - 1} after it${amount === null ? '' : ` ${amount}`}`;
+  }
+  return `changed ${first.itemTitle} and ${count - 1} more`;
+}
+
+const toPlace = (fields: Fields | null) =>
+  asText(fields?.locationName ?? null) ??
+  asText(fields?.pickupAddress ?? null) ??
+  asText(fields?.address ?? null);
+
+function describeAspect(
+  aspect: Aspect,
+  entry: TripHistoryEntry,
+  trip: TripSpace,
+): string {
+  const before = entry.before ?? {};
+  const after = entry.after ?? {};
+  if (aspect === 'title') {
+    return `Name changed from ${asText(before.title ?? before.name) ?? 'nothing'} to ${asText(after.title ?? after.name) ?? 'nothing'}`;
+  }
+  if (aspect === 'when') {
+    const was = toWhenText(entry.itemKind, before, trip);
+    const now = toWhenText(entry.itemKind, after, trip);
+    if (was !== '' && now !== '') return `Moved from ${was} to ${now}`;
+    return now !== '' ? `Set to ${now}` : 'Time taken off';
+  }
+  if (aspect === 'place') {
+    const was = toPlace(before);
+    const now = toPlace(after);
+    if (was !== null && now !== null)
+      return `Place changed from ${was} to ${now}`;
+    return now !== null ? `Place set to ${now}` : 'Place taken off';
+  }
+  if (aspect === 'people') return 'Who it is for changed';
+  if (aspect === 'link') {
+    const was = asText(before.linkUrl);
+    const now = asText(after.linkUrl);
+    if (was !== null && now !== null) return 'Link changed';
+    return now !== null ? 'Link added' : 'Link removed';
+  }
+  if (aspect === 'kind') return 'The kind of plan changed';
+  if (aspect === 'decided') return 'Decided: it is no longer a spot to decide';
+  return 'Details changed';
+}
+
+/** What a write changed, in plain words, for a row's sheet. */
+export function describeFieldChanges(
+  entry: TripHistoryEntry,
+  trip: TripSpace,
+): string[] {
+  if (entry.change === 'ADDED') {
+    const when = toWhenText(entry.itemKind, entry.after ?? {}, trip);
+    return [
+      when === '' ? 'Added to the plan' : `Added to the plan for ${when}`,
+    ];
+  }
+  if (entry.change === 'DELETED') return ['Taken out of the plan'];
+  if (entry.change === 'ARCHIVED')
+    return ['Archived, so it no longer shows in the plan'];
+  if (entry.change === 'UNARCHIVED') return ['Brought back into the plan'];
+  const lines = toAspects(entry).map((aspect) =>
+    describeAspect(aspect, entry, trip),
+  );
+  return lines.length > 0 ? lines : ['Details changed'];
+}
+
+export const HISTORY_WEEK_MS = 7 * DAY_MS;

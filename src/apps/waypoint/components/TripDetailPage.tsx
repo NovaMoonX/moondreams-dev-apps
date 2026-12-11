@@ -24,6 +24,7 @@ import {
   CalendarCheck,
   ClipboardCopy,
   Globe,
+  History as HistoryIcon,
   Image,
   Keyboard,
   Link,
@@ -69,6 +70,7 @@ import ExpensesSection from '@apps/waypoint/components/ExpensesSection';
 import IdeaFormModal, { type IdeaFormFields } from '@apps/waypoint/components/IdeaFormModal';
 import IdeasOverview from '@apps/waypoint/components/IdeasOverview';
 import IdeasSection from '@apps/waypoint/components/IdeasSection';
+import HistoryScreen from '@apps/waypoint/components/HistoryScreen';
 import MembersScreen from '@apps/waypoint/components/MembersScreen';
 import MembersSection from '@apps/waypoint/components/MembersSection';
 import NotificationsIndicator from '@apps/waypoint/components/NotificationsIndicator';
@@ -241,6 +243,7 @@ function TripDetailPage({ trip, events, currentUserId, onBack }: TripDetailPageP
   const [isSubmittingAnnouncement, setIsSubmittingAnnouncement] = useState(false);
   const [editingField, setEditingField] = useState<EditingField>(null);
   const [isTripSettingsOpen, setIsTripSettingsOpen] = useState(false);
+  const [isHistoryOpen, setIsHistoryOpen] = useState(false);
   const [isSubmittingTripEdit, setIsSubmittingTripEdit] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
   const [isMobileActionsOpen, setIsMobileActionsOpen] = useState(false);
@@ -647,6 +650,17 @@ function TripDetailPage({ trip, events, currentUserId, onBack }: TripDetailPageP
         onClick: handleOpenMembers,
       })
     : null;
+  const historyActionItem = isEasierPlanning
+    ? option({
+        label: 'History',
+        value: 'history',
+        icon: <HistoryIcon className='h-4 w-4' />,
+        onClick: () => {
+          setIsHistoryOpen(true);
+          setIsMobileActionsOpen(false);
+        },
+      })
+    : null;
   const copyMarkdownActionItem = option({
     label: 'Copy trip as Markdown',
     value: 'copy-markdown',
@@ -693,7 +707,7 @@ function TripDetailPage({ trip, events, currentUserId, onBack }: TripDetailPageP
   const fieldActionItems = isSettingsScreen
     ? [tripSettingsActionItem, canEditDates ? null : datesAreSetActionItem]
     : [datesAreSetActionItem, cityActionItem, mealsActionItem, coverActionItem];
-  const actionItems = [...fieldActionItems, announcementActionItem, membersActionItem, copyMarkdownActionItem, shortcutsActionItem, archiveActionItem, deleteDesktopMenuItem].filter(
+  const actionItems = [...fieldActionItems, announcementActionItem, membersActionItem, historyActionItem, copyMarkdownActionItem, shortcutsActionItem, archiveActionItem, deleteDesktopMenuItem].filter(
     (item): item is NonNullable<typeof item> => item !== null,
   );
   const groupedEditActionItems = (
@@ -703,7 +717,7 @@ function TripDetailPage({ trip, events, currentUserId, onBack }: TripDetailPageP
   ).filter(
     (item): item is NonNullable<typeof item> => item !== null,
   );
-  const standaloneActionItems = [announcementActionItem, membersActionItem, copyMarkdownActionItem, archiveActionItem].filter(
+  const standaloneActionItems = [announcementActionItem, membersActionItem, historyActionItem, copyMarkdownActionItem, archiveActionItem].filter(
     (item): item is NonNullable<typeof item> => item !== null,
   );
 
@@ -1156,6 +1170,13 @@ function TripDetailPage({ trip, events, currentUserId, onBack }: TripDetailPageP
         onSubmit={handlePostIdea}
         onClose={() => setIdeaFormType(null)}
       />
+      {isHistoryOpen && (
+        <HistoryScreen
+          trip={trip}
+          currentUserId={currentUserId}
+          onClose={() => setIsHistoryOpen(false)}
+        />
+      )}
       {isTripSettingsOpen && (
         <TripSettings
           trip={trip}

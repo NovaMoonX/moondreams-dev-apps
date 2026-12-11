@@ -41,6 +41,8 @@ import type {
   TripIdea,
   ChecklistItem,
   TripMemberPrefs,
+  TripHistoryEntry,
+  TripVersion,
 } from '@apps/waypoint/types';
 
 const TRIP_MEMBER_FIELDS = {
@@ -147,6 +149,9 @@ const STAY_FIELDS = {
   linkUrl: 'notUseful',
   linkPreview: 'notUseful',
   changeHistory: 'notUseful',
+  historyBatchId: 'notUseful',
+  historyBatchKind: 'notUseful',
+  historyRelatedId: 'notUseful',
   seenBy: 'notUseful',
   createdBy: 'notUseful',
   createdAt: 'notUseful',
@@ -175,6 +180,9 @@ const RENTAL_FIELDS = {
   confirmationCode: 'never',
   notes: 'never',
   linkUrl: 'notUseful',
+  historyBatchId: 'notUseful',
+  historyBatchKind: 'notUseful',
+  historyRelatedId: 'notUseful',
   linkPreview: 'notUseful',
   createdBy: 'notUseful',
   createdAt: 'notUseful',
@@ -398,6 +406,9 @@ const TIMELINE_EVENT_FIELDS = {
   seenBy: 'notUseful',
   lastJoin: 'notUseful',
   isPlaceholder: 'shared',
+  historyBatchId: 'notUseful',
+  historyBatchKind: 'notUseful',
+  historyRelatedId: 'notUseful',
   placeholderArea: 'notUseful',
   createdBy: 'notUseful',
   createdAt: 'notUseful',
@@ -507,6 +518,33 @@ const TRIP_MEMBER_PREFS_FIELDS = {
   updatedAt: 'never',
 } satisfies Record<keyof TripMemberPrefs, ShareDecision>;
 
+const TRIP_HISTORY_ENTRY_FIELDS = {
+  id: 'never',
+  tripId: 'never',
+  itemKind: 'never',
+  itemId: 'never',
+  itemTitle: 'never',
+  change: 'never',
+  changedFields: 'never',
+  before: 'never',
+  after: 'never',
+  by: 'never',
+  at: 'never',
+  batchId: 'never',
+  batchKind: 'never',
+  relatedId: 'never',
+} satisfies Record<keyof TripHistoryEntry, ShareDecision>;
+
+const TRIP_VERSION_FIELDS = {
+  id: 'never',
+  tripId: 'never',
+  kind: 'never',
+  name: 'never',
+  at: 'never',
+  createdBy: 'never',
+  createdAt: 'never',
+} satisfies Record<keyof TripVersion, ShareDecision>;
+
 /** What waypoint lets Helm read, per stored field; an added, removed or renamed field fails the typecheck until it is decided here. */
 export const SHARE_FIELDS = {
   TripMember: TRIP_MEMBER_FIELDS,
@@ -550,6 +588,8 @@ export const SHARE_FIELDS = {
   TripIdea: TRIP_IDEA_FIELDS,
   ChecklistItem: CHECKLIST_ITEM_FIELDS,
   TripMemberPrefs: TRIP_MEMBER_PREFS_FIELDS,
+  TripHistoryEntry: TRIP_HISTORY_ENTRY_FIELDS,
+  TripVersion: TRIP_VERSION_FIELDS,
 };
 
 /** Exported types that are not stored, so have no fields to decide. */
