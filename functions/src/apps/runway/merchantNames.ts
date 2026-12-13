@@ -148,15 +148,15 @@ export function toMerchantWrite(
   return isSame ? null : { ...next, seenAt: now };
 }
 
-/** Keeps the list current from one page of bank charges. Never throws: the sync must not wait on or fail for it. */
+/** Keeps the list current from one page of bank charges, resolving with how many shops it wrote a logo for. Never throws: the sync must not wait on or fail for it. */
 export async function learnMerchants(
   firestore: Firestore,
   transactions: readonly NormalizedTransaction[],
   now: number,
-) {
+): Promise<number> {
   try {
     const entries = toMerchantEntries(transactions);
-    if (entries.length === 0) return;
+    if (entries.length === 0) return 0;
     const refs = entries.map(({ id }) =>
       firestore.doc(`${MERCHANT_NAMES_PATH}/${id}`),
     );
@@ -179,17 +179,22 @@ export async function learnMerchants(
       batch.forEach(({ ref, data }) => write.set(ref, data));
       await write.commit();
     }, Promise.resolve());
+    return writes.filter(({ data }) => data.logo !== null).length;
   } catch {
     logger.warn('runway.merchantNames.learnFailed');
+    return 0;
   }
 }
 
-export type Known = Pick<MerchantNameDoc, 'name' | 'logo' | 'category'>;
+export type Known = Pick<MerchantNameDoc, 'name' | 'logo' | 'category'> & {
+  seenAt: number | null;
+};
 
 const toKnown = (found: Partial<MerchantNameDoc>, name: string): Known => ({
   name,
   logo: typeof found.logo === 'string' ? found.logo : null,
   category: typeof found.category === 'string' ? found.category : null,
+  seenAt: typeof found.seenAt === 'number' ? found.seenAt : null,
 });
 
 /** The list's entry for text read from an email, or null when there is none or the list can't be read. */
