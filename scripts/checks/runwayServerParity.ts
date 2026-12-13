@@ -46,7 +46,7 @@ import {
   selectBalances,
   selectBillCover,
 } from '../../src/apps/runway/store/selectors/billCoverSelectors.ts';
-import { selectAutoBills } from '../../src/apps/runway/store/selectors/autoPaySelectors.ts';
+import { selectMatchBills } from '../../src/apps/runway/store/selectors/autoPaySelectors.ts';
 import { selectTwinHeldIds } from '../../src/apps/runway/store/selectors/emailSelectors.ts';
 import { selectLevel } from '../../src/apps/runway/store/selectors/levelSelectors.ts';
 import { selectLedgerOnlyBalances } from '../../src/apps/runway/store/selectors/balanceSelectors.ts';
@@ -538,7 +538,7 @@ const placementDiffs = (
         needsHome: state.runway.needsHome,
         purchases: state.runway.purchases,
         rules: [rule],
-        autoBills: selectAutoBills(state, today),
+        matchBills: selectMatchBills(state, today),
         accounts: selectAccounts(state),
         spill: {
           trackingPeriods,
@@ -559,7 +559,7 @@ const placementDiffs = (
             from: recentFrom ?? 0,
             readLists: () => Promise.reject(new Error('Not read here')),
           },
-          { rules: [rule], links, matchKeys: {} },
+          { rules: [rule], links, matchKeys: {}, matchSources: {} },
           today,
         ),
         { postedOnly },
@@ -654,6 +654,7 @@ const selectorDiffs = async (zone: string): Promise<string[]> => {
         needsHome: input.needsHome,
         links,
         matchKeys: {},
+        matchSources: {},
         closing: null,
         closingFor: 'none',
         loadDay: today,
