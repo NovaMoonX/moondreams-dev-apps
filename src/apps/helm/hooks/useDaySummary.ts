@@ -6,7 +6,7 @@ import { httpsCallable } from 'firebase/functions';
 import { db, functions } from '@lib/firebase/config';
 import { useAppSelector } from '@/store';
 import { getDeviceTimeZone } from '@/utils/timezoneUtils';
-import { getHelmEncryption } from '@apps/helm/queries/helmKeyQueries';
+import { openHelmEncryption } from '@apps/helm/queries/helmKeyQueries';
 import { openJson } from '@apps/helm/security';
 import { toDayKey } from '@apps/helm/utils/planDays';
 import type { HelmDaySummary, HelmDaySummarySealed } from '@apps/helm/types';
@@ -111,7 +111,7 @@ export function useDaySummary(uid: string | null, dayKey: string) {
           return;
         }
         const { sealed, status } = data;
-        getHelmEncryption(uid)
+        openHelmEncryption(uid)
           .then((encryption) =>
             openJson<HelmDaySummarySealed>(sealed, encryption),
           )
