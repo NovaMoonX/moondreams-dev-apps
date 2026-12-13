@@ -416,8 +416,15 @@ export const AUTO_PAY_ENGINE_WORDS = {
     `${name} was paid by autopay: ${amount} due\u00a0${due}.`,
   emailSummary: (name: string, due: string, amount: string) =>
     `${name} was marked paid from your bank’s email: ${amount} due\u00a0${due}.`,
-  matchedSummary: (name: string, due: string, amount: string) =>
-    `Matched a charge of ${amount} to ${name}'s ${due} payment.`,
+  matchedSummary: (
+    name: string,
+    due: string,
+    amount: string,
+    merchant: string | null,
+  ) =>
+    merchant === null
+      ? `Matched a charge of ${amount} to ${name}'s ${due} payment.`
+      : `Matched ${merchant}, ${amount}, to ${name}'s ${due} payment.`,
   matchedOne: (name: string) => `Matched the ${name} charge to its bill`,
   changedElsewhere:
     'This charge or payment changed on another device. Nothing was changed.',
