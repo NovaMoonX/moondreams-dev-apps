@@ -7,7 +7,7 @@ import {
   findHeldPaymentKeys,
   getMatchedKeys,
   getMerchantKeys,
-  toAutoBills,
+  toMatchBills,
   type AutoBill,
 } from '../../engine/autoPay.js';
 import {
@@ -70,31 +70,35 @@ interface AutoPayInput {
   matched: ReadonlySet<string>;
 }
 
-/** What the phone's auto-pay effect reads, or null when no bill pays itself. */
+/** What the phone's auto-pay effect reads, or null when no bill pays itself or remembers a charge. Every bill is in it, flagged by `paysItself`: the marks read only those that pay themselves. */
 async function readAutoPayInput(
   ctx: PassContext,
 ): Promise<AutoPayInput | null> {
   const { input, figures } = ctx;
-  if (Object.keys(figures.detail.selfPaying).length === 0) return null;
-  const [{ matchKeys }, isLinkHistory] = await Promise.all([
+  const [{ matchKeys, matchSources }, isLinkHistory] = await Promise.all([
     ctx.lists.sort(),
     ctx.lists.isLinkHistory(),
   ]);
   const accounts = input.accounts.filter(
     ({ archivedAt }) => archivedAt === null,
   );
+  const bills = toMatchBills(
+    figures.detail.bills,
+    figures.detail.payments,
+    figures.level,
+    input.moves,
+    accounts,
+    matchKeys,
+    input.plan.startDate ?? null,
+    ctx.from,
+    getPaysItselfFromByBill(input.versions),
+    matchSources,
+  );
+  if (!bills.some((bill) => bill.paysItself || bill.merchantKeys.length > 0)) {
+    return null;
+  }
   return {
-    bills: toAutoBills(
-      figures.detail.bills,
-      figures.detail.payments,
-      figures.level,
-      input.moves,
-      accounts,
-      matchKeys,
-      input.plan.startDate ?? null,
-      ctx.from,
-      getPaysItselfFromByBill(input.versions),
-    ),
+    bills,
     waiting: input.needsHome.filter((purchase) => !isLinkHistory(purchase)),
     pullAccountId: resolvePayFromAccountId(null, accounts),
     matched: getMatchedKeys(input.purchases),
@@ -227,6 +231,7 @@ export async function runAutoMarks(
   if (!isTrackingLevel(ctx.figures.level) || ctx.figures.level === 'link') {
     return 0;
   }
+  if (Object.keys(ctx.figures.detail.selfPaying).length === 0) return 0;
   const read = await readAutoPayInput(ctx);
   if (read === null) return 0;
   const marks = findAutoMarks({
@@ -252,13 +257,19 @@ export async function runAutoMarks(
   }, Promise.resolve(0));
 }
 
-const readKeys = (ctx: PassContext, sealed: unknown): string[] => {
-  if (!sealed) return [];
+const readMemory = (
+  ctx: PassContext,
+  sealed: unknown,
+): { keys: string[]; sources: string[] } => {
+  if (!sealed) return { keys: [], sources: [] };
   try {
     const payload = openFor<Partial<MatchSealed>>(ctx, sealed);
-    return Array.isArray(payload.merchantKeys) ? payload.merchantKeys : [];
+    return {
+      keys: Array.isArray(payload.merchantKeys) ? payload.merchantKeys : [],
+      sources: Array.isArray(payload.sourceKeys) ? payload.sourceKeys : [],
+    };
   } catch {
-    return [];
+    return { keys: [], sources: [] };
   }
 };
 
@@ -315,7 +326,10 @@ async function matchOne(
       startIndex,
     );
     if (nextId === null) return null;
-    const before = readKeys(ctx, header.get('matchSealed'));
+    const { keys: before, sources } = readMemory(
+      ctx,
+      header.get('matchSealed'),
+    );
     const learned = mergeKeys(getMerchantKeys(purchase), before);
     const isLearned = learned.join('|') !== before.join('|');
     const next = replace
@@ -346,6 +360,7 @@ async function matchOne(
           billName,
           dueOn,
           formatSentenceMoney(purchase.amountCents),
+          purchase.merchant,
         ),
       ),
       billId,
@@ -365,6 +380,7 @@ async function matchOne(
       transaction.update(planDoc(ctx, `items/${billId}`), {
         matchSealed: sealFor(ctx, {
           merchantKeys: [...learned],
+          sourceKeys: [...sources],
         } satisfies MatchSealed),
       });
     }
