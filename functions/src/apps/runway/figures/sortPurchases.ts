@@ -20,7 +20,7 @@ import {
   type Figures,
   type FiguresInput,
 } from '../engine/figures.js';
-import { toAutoBills } from '../engine/autoPay.js';
+import { toMatchBills } from '../engine/autoPay.js';
 import { makeIsLinkHistory } from '../engine/linkHistory.js';
 import { openPurchase, type ReadSealed } from '../engine/openDocs.js';
 import { isTrackingLevel } from '../engine/level.js';
@@ -68,6 +68,7 @@ export interface SortLists {
   /** Only each link's id and day are read: they tell a bank's history from what came after. */
   links: readonly { id: string; createdAt: number }[];
   matchKeys: Readonly<Record<string, string[]>>;
+  matchSources: Readonly<Record<string, string[]>>;
 }
 
 export interface SortContext {
@@ -101,7 +102,7 @@ const toCardLabel = (cardId: string | null, cards: FiguresInput['cards']) => {
 /** What the phone's pass reads, from the same opened lists the figures came from. */
 export function toPlacementInput(
   { input, figures, from }: SortContext,
-  { rules, links, matchKeys }: SortLists,
+  { rules, links, matchKeys, matchSources }: SortLists,
   today: DateOnly,
 ): RulePlacementInput {
   const accounts = input.accounts.filter(
@@ -114,7 +115,7 @@ export function toPlacementInput(
     needsHome: input.needsHome,
     purchases: input.purchases,
     rules,
-    autoBills: toAutoBills(
+    matchBills: toMatchBills(
       figures.detail.bills,
       figures.detail.payments,
       figures.level,
@@ -124,6 +125,7 @@ export function toPlacementInput(
       input.plan.startDate ?? null,
       from,
       getPaysItselfFromByBill(input.versions),
+      matchSources,
     ),
     accounts,
     spill: {
