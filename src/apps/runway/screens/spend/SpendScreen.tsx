@@ -30,6 +30,7 @@ import {
   SPEND_PAGE_SIZE,
   SPEND_PERIOD_LABELS,
   SPEND_PERIOD_WORDS,
+  AUTO_PAY_WORDS,
   SPEND_FILTER_WORDS,
   SPEND_KINDS,
   SPEND_PERIODS,
@@ -322,6 +323,11 @@ function SpendScreen() {
   const paidWithOf = (purchase: OpenPurchase) =>
     getPaidWithName(purchase, cards, accounts);
   const getEmptyWhere = (purchase: OpenPurchase) => {
+    const billRef = purchase.billRef ?? null;
+    if (billRef !== null && purchase.lines.length === 0)
+      return SPEND_FILTER_WORDS.paidBill(
+        looks.get(billRef.billId)?.name ?? AUTO_PAY_WORDS.fallbackBillName,
+      );
     if ((kindId !== 'moneyIn' && kindId !== 'refunds') || level !== 'link')
       return undefined;
     return purchase.incomeDayId !== null
@@ -447,7 +453,8 @@ function SpendScreen() {
     sources.size >= 2 ||
     counts.size >= 2;
   const needle = hasBar ? query.trim().toLowerCase() : '';
-  const matches = ofKind.filter(
+  const searched = needle !== '' && kindId === null ? purchases : ofKind;
+  const matches = searched.filter(
     (purchase) =>
       (filterId === null || placesOf(purchase).includes(filterId)) &&
       (sourceIds.length === 0 || sourceIds.includes(getSourceId(purchase))) &&
