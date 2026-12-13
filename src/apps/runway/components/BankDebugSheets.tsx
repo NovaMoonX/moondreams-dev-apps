@@ -16,7 +16,11 @@ import { useCanSeeDebugDetails } from '@lib/debugProfiles/useCanSeeDebugDetails'
 import { formatDateOrdinal, formatDateShortUTC } from '@/utils/formatUtils';
 import { formatCents } from '@/utils/moneyUtils';
 import { ActionSection } from '@apps/runway/components/ActionSection';
-import { BANK_DEBUG_WORDS as WORDS, LINK_WORDS } from '@apps/runway/constants';
+import {
+  BANK_DEBUG_WORDS as WORDS,
+  BANK_LOG_STARTED_AT,
+  LINK_WORDS,
+} from '@apps/runway/constants';
 import type { CandidateVerdict } from '@apps/runway/engine/emailTwins';
 import { useBankSharing } from '@apps/runway/hooks/useBankSharing';
 import { useBankDebug } from '@apps/runway/hooks/useBankDebug';
@@ -136,7 +140,11 @@ function BankChargeDebugBody({ purchase }: { purchase: OpenPurchase }) {
           </ActionGroup>
           <ActionSection caption={WORDS.trailCaption}>
             <EventTrail
-              emptyText={WORDS.trailEmpty}
+              emptyText={WORDS.trailEmpty(
+                formatDateOrdinal(
+                  Math.max(BANK_LOG_STARTED_AT, link?.createdAt ?? 0),
+                ),
+              )}
               items={events.map((event) => ({
                 id: event.id,
                 at: event.at,
@@ -418,7 +426,11 @@ function BankDataDebugBody({ targetId, name, linkId }: BankDataDebugProps) {
           <BankDebugStatus isLoading={isLoading} error={error} />
           <ActionSection caption={WORDS.historyCaption}>
             <EventTrail
-              emptyText={WORDS.historyEmpty}
+              emptyText={WORDS.historyEmpty(
+                formatDateOrdinal(
+                  Math.max(BANK_LOG_STARTED_AT, link?.createdAt ?? 0),
+                ),
+              )}
               items={events.map((event) => ({
                 id: event.id,
                 at: event.at,
