@@ -21220,7 +21220,7 @@ const checkRulePlacements = () => {
     needsHome: charges,
     purchases: [],
     rules: [merchantRule],
-    autoBills: [],
+    matchBills: [],
     accounts: [],
     spill: {
       trackingPeriods: [
@@ -21269,9 +21269,11 @@ const checkRulePlacements = () => {
     id: 'safeway-bill',
     name: 'Safeway',
     since: planDay - 60 * LINK_DAY_MS,
+    paysItself: true,
     cardId: 'c1',
     accountId: null,
     merchantKeys: [],
+    sourceKeys: [],
     payments: [
       {
         dueOn: planDay - LINK_DAY_MS,
@@ -21286,7 +21288,7 @@ const checkRulePlacements = () => {
     waitingCharge(id, { paidByCardId: 'c1', date });
   assert.deepEqual(
     planned([onCard('bill-held', planDay - LINK_DAY_MS)], false, {
-      autoBills: [bill],
+      matchBills: [bill],
     }),
     [],
     'a charge a bill that pays itself is waiting for is left to the bill',

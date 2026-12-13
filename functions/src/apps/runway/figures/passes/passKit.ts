@@ -16,6 +16,7 @@ import { makeIsLinkHistory } from '../../engine/linkHistory.js';
 import { getLinkHistoryRanges } from '../../engine/mergeMatch.js';
 import {
   openMatchKeys,
+  openMatchSources,
   openPurchase,
   openRule,
   type ReadSealed,
@@ -160,12 +161,20 @@ export function makeLists(
   );
   return {
     sort: once(async () => {
-      const [openRules, openLinks, matchKeys] = await Promise.all([
-        rules(),
-        links(),
-        openMatchKeys(itemDocs, read),
-      ]);
-      return { rules: openRules, links: openLinks, matchKeys };
+      const [openRules, openLinks, matchKeys, matchSources] = await Promise.all(
+        [
+          rules(),
+          links(),
+          openMatchKeys(itemDocs, read),
+          openMatchSources(itemDocs, read),
+        ],
+      );
+      return {
+        rules: openRules,
+        links: openLinks,
+        matchKeys,
+        matchSources,
+      };
     }),
     isLinkHistory: once(async () =>
       makeIsLinkHistory(await links(), input.accounts, input.cards, input.zone),
