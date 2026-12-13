@@ -1,11 +1,5 @@
 import { useLayoutEffect, useRef, useState } from 'react';
-import {
-  ChevronLeft,
-  ChevronRight,
-  Download,
-  ReceiptText,
-  Trash2,
-} from 'lucide-react';
+import { Download, ReceiptText, Trash2 } from 'lucide-react';
 
 import { Button } from '@moondreamsdev/dreamer-ui/components';
 import { useActionModal, useToast } from '@moondreamsdev/dreamer-ui/hooks';
@@ -15,6 +9,7 @@ import ActionGroup from '@/components/ActionGroup';
 import ActionRow from '@/components/ActionRow';
 import BackLink from '@/components/BackLink';
 import FallbackImage from '@/components/FallbackImage';
+import SnapCarousel from '@/components/SnapCarousel';
 import { useAuth } from '@/hooks/useAuth';
 import { useValuesHidden } from '@/hooks/useValuesHidden';
 import { getErrorMessage } from '@/utils/errorUtils';
@@ -37,18 +32,10 @@ interface ReceiptViewerProps {
 
 /** A picture taller than this many widths (a long email) scrolls at full width instead of shrinking to fit. */
 const TALL_RATIO = 2.2;
-/** Page shows between two receipts while they slide, so their edges never touch. */
-const SLIDE_GAP_PX = 24;
-const STEP_BUTTON_CLASS =
-  "bg-muted relative size-10 rounded-full p-0! before:absolute before:-inset-1 before:content-['']";
+/** Every receipt fills one box of this height, so the rows under it never move between receipts. */
+const STAGE_CLASS = 'h-[min(55vh,calc(100dvh-20rem))] min-h-56';
 const HELD_BOX_CLASS =
-  'bg-muted text-muted-foreground flex min-h-48 w-full flex-col items-center justify-center gap-2 rounded-2xl p-4 text-center';
-
-const isReducedMotion = () =>
-  window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-
-const nearIds = (images: OpenReceiptImage[], at: number) =>
-  images.slice(Math.max(0, at - 1), at + 2).map((entry) => entry.id);
+  'bg-muted text-muted-foreground flex size-full flex-col items-center justify-center gap-2 rounded-2xl p-4 text-center';
 
 interface ReceiptSlideProps {
   image: OpenReceiptImage;
@@ -89,7 +76,7 @@ function ReceiptSlide({ image, isNear }: ReceiptSlideProps) {
       <Button
         type='button'
         variant='tertiary'
-        className='bg-muted text-muted-foreground h-auto min-h-48 w-full flex-col gap-2 rounded-2xl whitespace-normal'
+        className='bg-muted text-muted-foreground size-full flex-col gap-2 rounded-2xl whitespace-normal'
         onClick={toggle}
       >
         <ReceiptText className='size-8' aria-hidden='true' />
@@ -99,9 +86,9 @@ function ReceiptSlide({ image, isNear }: ReceiptSlideProps) {
   }
   if (isFailed) return failed;
   return (
-    <div className='relative'>
+    <div className='border-border bg-muted relative size-full overflow-hidden rounded-2xl border'>
       {!isDrawn && (
-        <div className={HELD_BOX_CLASS}>
+        <div className={join(HELD_BOX_CLASS, 'absolute inset-0')}>
           <ReceiptText className='size-8' aria-hidden='true' />
           <span className='text-sm'>{SPEND_WORDS.receiptOpening}</span>
         </div>
@@ -109,9 +96,9 @@ function ReceiptSlide({ image, isNear }: ReceiptSlideProps) {
       {url !== null && (
         <div
           className={join(
-            !isDrawn && 'pointer-events-none absolute inset-x-0 top-0 opacity-0',
-            isTall &&
-              'border-border max-h-[min(65vh,calc(100dvh-18rem))] overflow-y-auto overscroll-contain rounded-2xl border',
+            'size-full',
+            !isDrawn && 'opacity-0',
+            isTall && 'overflow-y-auto overscroll-contain',
           )}
         >
           <FallbackImage
@@ -128,9 +115,7 @@ function ReceiptSlide({ image, isNear }: ReceiptSlideProps) {
               })
             }
             className={
-              isTall
-                ? 'block h-auto w-full'
-                : 'border-border mx-auto h-auto max-h-[60vh] w-auto max-w-full rounded-2xl border object-contain'
+              isTall ? 'block h-auto w-full' : 'size-full object-contain'
             }
           />
         </div>
@@ -148,61 +133,19 @@ function ReceiptViewer({ image, images, onMove, onBack }: ReceiptViewerProps) {
   const isPictureHidden = isHidden || isScrambled;
   const { url } = useReceiptImageUrl(image, !isPictureHidden);
   const root = useRef<HTMLDivElement>(null);
-  const trackRef = useRef<HTMLDivElement>(null);
   const [isBusy, setIsBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const index = images.findIndex((entry) => entry.id === image.id);
-  const [reached, setReached] = useState<ReadonlySet<string>>(
-    () => new Set(nearIds(images, index)),
-  );
-  const previous = index > 0 ? images[index - 1] : null;
-  const next = index >= 0 ? (images[index + 1] ?? null) : null;
+  const byId = new Map(images.map((entry) => [entry.id, entry]));
 
-  const getStep = (track: HTMLElement) => track.clientWidth + SLIDE_GAP_PX;
-
-  const step = (direction: 1 | -1) => {
-    const track = trackRef.current;
-    const target = index + direction;
-    if (!track || isBusy || !images[target]) return;
-    track.scrollTo({
-      left: target * getStep(track),
-      behavior: isReducedMotion() ? 'auto' : 'smooth',
-    });
-  };
-
-  const handleScroll = () => {
-    const track = trackRef.current;
-    if (!track) return;
-    const at = Math.round(track.scrollLeft / getStep(track));
-    const landed = images[at];
-    if (!landed || landed.id === image.id) return;
-    const near = nearIds(images, at);
-    if (near.some((id) => !reached.has(id)))
-      setReached((known) => new Set([...known, ...near]));
+  const move = (id: string) => {
     setError(null);
-    onMove(landed.id);
+    onMove(id);
   };
 
   useLayoutEffect(() => {
     const scroller = findScrollParent(root.current);
     if (scroller) scroller.scrollTop = 0;
   }, []);
-
-  // The row stands on the open receipt, and is as tall as it, easing between heights as the next one slides in.
-  useLayoutEffect(() => {
-    const track = trackRef.current;
-    const slide = track?.children[index];
-    if (!track || !(slide instanceof HTMLElement)) return;
-    if (Math.round(track.scrollLeft / getStep(track)) !== index)
-      track.scrollLeft = index * getStep(track);
-    const fit = () => {
-      track.style.height = `${slide.offsetHeight}px`;
-    };
-    fit();
-    const observer = new ResizeObserver(fit);
-    observer.observe(slide);
-    return () => observer.disconnect();
-  }, [index, images.length]);
 
   const download = () => {
     if (url === null) return;
@@ -237,54 +180,24 @@ function ReceiptViewer({ image, images, onMove, onBack }: ReceiptViewerProps) {
   return (
     <div ref={root} className='space-y-4'>
       <BackLink onBack={onBack} />
-      <div
-        ref={trackRef}
-        data-no-swipe=''
-        data-sensitive=''
-        className='flex snap-x snap-mandatory items-start overflow-x-auto overflow-y-hidden overscroll-x-contain [scrollbar-width:none] transition-[height] duration-200 ease-out motion-reduce:transition-none [&::-webkit-scrollbar]:hidden'
-        style={{ columnGap: SLIDE_GAP_PX }}
-        onScroll={handleScroll}
-      >
-        {images.map((entry) => (
-          <div
-            key={entry.id}
-            className='w-full shrink-0 snap-center snap-always'
-            inert={entry.id !== image.id}
-          >
-            <ReceiptSlide image={entry} isNear={reached.has(entry.id)} />
-          </div>
-        ))}
+      <div data-sensitive=''>
+        <SnapCarousel
+          ids={images.map((entry) => entry.id)}
+          currentId={image.id}
+          onMove={move}
+          slideClassName={STAGE_CLASS}
+          previousLabel={SPEND_WORDS.previousReceipt}
+          nextLabel={SPEND_WORDS.nextReceipt}
+          positionLabel={SPEND_WORDS.receiptPosition}
+          isLocked={isBusy}
+          renderSlide={(id, isNear) => {
+            const entry = byId.get(id);
+            return entry ? (
+              <ReceiptSlide image={entry} isNear={isNear} />
+            ) : null;
+          }}
+        />
       </div>
-      {images.length > 1 && index >= 0 && (
-        <div className='flex items-center justify-center gap-3'>
-          <Button
-            type='button'
-            variant='tertiary'
-            className={STEP_BUTTON_CLASS}
-            aria-label={SPEND_WORDS.previousReceipt}
-            disabled={previous === null || isBusy}
-            onClick={() => step(-1)}
-          >
-            <ChevronLeft className='size-5' aria-hidden='true' />
-          </Button>
-          <span
-            className='text-muted-foreground min-w-14 text-center text-sm tabular-nums'
-            aria-live='polite'
-          >
-            {SPEND_WORDS.receiptPosition(index + 1, images.length)}
-          </span>
-          <Button
-            type='button'
-            variant='tertiary'
-            className={STEP_BUTTON_CLASS}
-            aria-label={SPEND_WORDS.nextReceipt}
-            disabled={next === null || isBusy}
-            onClick={() => step(1)}
-          >
-            <ChevronRight className='size-5' aria-hidden='true' />
-          </Button>
-        </div>
-      )}
       {!isPictureHidden && (
         <ActionGroup isRoomy>
           <ActionRow
