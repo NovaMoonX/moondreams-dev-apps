@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 
 import { useNow } from '@/hooks/useNow';
+import { clearFallback, reportFallback } from '@/lib/fallbacks/fallbacks';
 import { useIsGateOpen } from '@/hooks/useFeatureGates';
 import { EMAIL_PURCHASES_GATE_ID } from '@apps/runway/constants';
 import {
@@ -77,9 +78,10 @@ import {
 } from '@apps/runway/store/listeners/figuresListener';
 import { readLastWriteAt } from '@apps/runway/utils/figuresSnapshot';
 import {
+  selectListenFrom,
   selectRecentFrom,
-  toClosingKey,
 } from '@apps/runway/store/selectors/historySelectors';
+import { guessListenFrom, toClosingKey } from '@apps/runway/store/historyView';
 import { selectEmailIntakeAttempt } from '@apps/runway/store/selectors/emailSelectors';
 import { selectLevel } from '@apps/runway/store/selectors/levelSelectors';
 import {
@@ -119,6 +121,7 @@ import {
   setMatchKeys,
   setMatchSources,
   setLoadDay,
+  setGuessFrom,
   setMoves,
   clearHistory,
   clearPeriodPurchases,
@@ -142,6 +145,26 @@ import {
 
 const zoneSent = new Set<string>();
 
+const PLAN_CHECK_FALLBACK_KEY = 'runway-plan-check';
+const shownFromKey = (uid: string) => `runway.shownFrom.${uid}`;
+
+function readShownFrom(uid: string) {
+  try {
+    const value = Number(window.localStorage.getItem(shownFromKey(uid)));
+    return Number.isFinite(value) && value > 0 ? value : null;
+  } catch {
+    return null;
+  }
+}
+
+function saveShownFrom(uid: string, from: number) {
+  try {
+    window.localStorage.setItem(shownFromKey(uid), String(from));
+  } catch {
+    // Storage may be blocked; the next visit then reads from the default guess.
+  }
+}
+
 /**
  * Opens the plan: fetches the data key, creates the plan on first open, then
  * listens to it. `attempt` restarts it after a failure.
@@ -152,6 +175,7 @@ export function useRunwaySync(uid: string | null, attempt: number) {
   const keyStatus = useAppSelector((state) => state.runway.keyStatus);
   const confirmedDayIds = useAppSelector(selectConfirmedDayIds);
   const recentFrom = useAppSelector(selectRecentFrom);
+  const listenFrom = useAppSelector(selectListenFrom);
   const closingKey = useAppSelector((state) =>
     toClosingKey(state.runway.plan?.dirtyFrom ?? null),
   );
@@ -176,13 +200,40 @@ export function useRunwaySync(uid: string | null, attempt: number) {
           createDraftSealer(encryption),
         );
         // A plan saved on this device opens at once; creating one needs the server's own key.
-        if (!isKeptKey(encryption)) {
-          if (!(await isPlanCached(uid))) await ensurePlan(uid, encryption);
-        } else if (!(await isPlanStored(uid))) {
-          await ensurePlan(uid, await getRunwayServerKey(uid));
+        const isKept = isKeptKey(encryption);
+        const isCached = !isKept && (await isPlanCached(uid));
+        if (isKept) {
+          if (!(await isPlanStored(uid))) {
+            await ensurePlan(uid, await getRunwayServerKey(uid));
+          }
+        } else if (!isCached) {
+          await ensurePlan(uid, encryption);
         }
         if (!run.isCurrent) return;
-        dispatch(setLoadDay(todayAsUtcDate()));
+        if (isCached) {
+          ensurePlan(uid, encryption)
+            .then(() => {
+              if (run.isCurrent) clearFallback(PLAN_CHECK_FALLBACK_KEY);
+            })
+            .catch((error: unknown) => {
+              if (!run.isCurrent || !navigator.onLine) return;
+              reportFallback({
+                key: PLAN_CHECK_FALLBACK_KEY,
+                feature: 'Runway',
+                wanted: 'the plan checked on the server as it opened',
+                used: 'the plan saved on this device, unchecked',
+                reason: 'checking the plan on the server failed',
+                cause: {
+                  stage: 'ensurePlan',
+                  detail:
+                    error instanceof Error ? error.message : String(error),
+                },
+              });
+            });
+        }
+        const loadDay = todayAsUtcDate();
+        dispatch(setLoadDay(loadDay));
+        dispatch(setGuessFrom(guessListenFrom(readShownFrom(uid), loadDay)));
         dispatch(setKeyStatus('ready'));
       })
       .catch(() => {
@@ -198,6 +249,10 @@ export function useRunwaySync(uid: string | null, attempt: number) {
     if (!uid) return;
     dispatch(startHeadStart(readLastWriteAt(uid)));
   }, [uid, dispatch]);
+
+  useEffect(() => {
+    if (uid && recentFrom !== null) saveShownFrom(uid, recentFrom);
+  }, [uid, recentFrom]);
 
   useEffect(() => {
     if (isLedgerReady) dispatch(endHeadStart());
@@ -485,7 +540,7 @@ export function useRunwaySync(uid: string | null, attempt: number) {
   }, [uid, keyStatus, closingKey, dispatch]);
 
   useEffect(() => {
-    if (!uid || keyStatus !== 'ready' || recentFrom === null) return;
+    if (!uid || keyStatus !== 'ready' || listenFrom === null) return;
 
     const stops: { current: (() => void)[] } = { current: [] };
     const run = { isCurrent: true };
@@ -498,23 +553,23 @@ export function useRunwaySync(uid: string | null, attempt: number) {
           startDaysListener(
             uid,
             encryption,
-            recentFrom,
-            (days) => dispatch(setDays({ from: recentFrom, days })),
+            listenFrom,
+            (days) => dispatch(setDays({ from: listenFrom, days })),
             fail,
           ),
           startMovesListener(
             uid,
             encryption,
-            recentFrom,
-            (moves) => dispatch(setMoves({ from: recentFrom, moves })),
+            listenFrom,
+            (moves) => dispatch(setMoves({ from: listenFrom, moves })),
             fail,
           ),
           startPurchasesListener(
             uid,
             encryption,
-            recentFrom,
+            listenFrom,
             (purchases) =>
-              dispatch(setPurchases({ from: recentFrom, purchases })),
+              dispatch(setPurchases({ from: listenFrom, purchases })),
             fail,
           ),
         ];
@@ -527,7 +582,7 @@ export function useRunwaySync(uid: string | null, attempt: number) {
       run.isCurrent = false;
       stops.current.forEach((stop) => stop());
     };
-  }, [uid, keyStatus, recentFrom, dispatch]);
+  }, [uid, keyStatus, listenFrom, dispatch]);
 
   const level = useAppSelector(selectLevel);
   const linkHistoryRanges = useAppSelector(selectLinkHistoryRanges);
