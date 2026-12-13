@@ -29,7 +29,7 @@ interface SnapCarouselProps {
   nextLabel: string;
   /** The "2 of 5" over the slide's corner. */
   positionLabel: (at: number, total: number) => string;
-  /** While true the arrows do nothing (an action on the open slide is running). */
+  /** While true the row neither swipes nor steps (an action on the open slide is running). */
   isLocked?: boolean;
 }
 
@@ -94,11 +94,14 @@ function SnapCarousel({
       <div
         ref={trackRef}
         data-no-swipe=''
-        className='flex snap-x snap-mandatory [scrollbar-width:none] overflow-x-auto overflow-y-hidden overscroll-x-contain [&::-webkit-scrollbar]:hidden'
+        className={join(
+          'flex snap-x snap-mandatory [scrollbar-width:none] overflow-y-hidden overscroll-x-contain [&::-webkit-scrollbar]:hidden',
+          isLocked ? 'overflow-x-hidden' : 'overflow-x-auto',
+        )}
         style={{ columnGap: SLIDE_GAP_PX }}
         onScroll={handleScroll}
       >
-        {ids.map((id) => (
+        {ids.map((id, position) => (
           <div
             key={id}
             className={join(
@@ -107,7 +110,10 @@ function SnapCarousel({
             )}
             inert={id !== currentId}
           >
-            {renderSlide(id, reached.has(id))}
+            {renderSlide(
+              id,
+              reached.has(id) || Math.abs(position - index) <= 1,
+            )}
           </div>
         ))}
       </div>
