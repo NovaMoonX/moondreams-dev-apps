@@ -13,6 +13,7 @@ import type {
 import {
   openItem,
   openMatchKeys,
+  openMatchSources,
   openVersion,
 } from '@apps/runway/engine/openDocs';
 import { noteLocalWrite } from '@apps/runway/store/listeners/localWriteMark';
@@ -27,7 +28,10 @@ export function startItemsListener(
   uid: string,
   encryption: RunwayEncryption,
   onChange: (items: PlanItemDoc[]) => void,
-  onMatchKeys: (keys: Record<string, string[]>) => void,
+  onMatchKeys: (
+    keys: Record<string, string[]>,
+    sources: Record<string, string[]>,
+  ) => void,
   onError: (error: Error) => void,
 ): Unsubscribe {
   const sequence = { latest: 0 };
@@ -42,10 +46,11 @@ export function startItemsListener(
       onChange(headers.map(openItem));
       sequence.latest += 1;
       const mine = sequence.latest;
-      void openMatchKeys(headers, (sealed) =>
-        openJson(sealed, encryption),
-      ).then((keys) => {
-        if (mine === sequence.latest) onMatchKeys(keys);
+      void Promise.all([
+        openMatchKeys(headers, (sealed) => openJson(sealed, encryption)),
+        openMatchSources(headers, (sealed) => openJson(sealed, encryption)),
+      ]).then(([keys, sources]) => {
+        if (mine === sequence.latest) onMatchKeys(keys, sources);
       });
     },
     (error) => onError(toError(error)),

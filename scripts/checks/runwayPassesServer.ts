@@ -1701,6 +1701,54 @@ async function checkChargeMatch() {
   assert.equal((await doneOf('charge')).length, doneBefore + 1);
 }
 
+/** Pass 9: a bill the app does not pay is matched once it remembers a charge and the card it was on, and the match keeps what it remembered of the card. */
+async function checkRememberedMatch() {
+  const dueOn = today - DAY_MS;
+  const billId = 'bill-vexo-link';
+  const cardId = 'card-vexo';
+  await autoPayBill(billId, 'Vexo Plus', dueOn, null, false);
+  await firestore.doc(`${plan}/items/${billId}`).update({
+    matchSealed: seal({
+      merchantKeys: ['vexo plus'],
+      sourceKeys: [`card:${cardId}`],
+    }),
+  });
+  const other = bankDoc('bank-vexo-other', 1_599, 'Vexo Plus');
+  await firestore.doc(`${plan}/purchases/${other.id}`).set({
+    ...other,
+    sealed: seal({
+      ...open<PurchaseSealed>(other.sealed),
+      paidByCardId: 'card-elsewhere',
+    }),
+  });
+  await run();
+  assert.equal(
+    (await raw(`${plan}/purchases/${other.id}`)).needsHome,
+    true,
+    'a charge on a card it never learned is left alone',
+  );
+  const charge = bankDoc('bank-vexo-plus', 1_599, 'Vexo Plus');
+  await firestore.doc(`${plan}/purchases/${charge.id}`).set({
+    ...charge,
+    sealed: seal({
+      ...open<PurchaseSealed>(charge.sealed),
+      paidByCardId: cardId,
+      bankName: 'Vexo Plus Inc',
+    }),
+  });
+  await run();
+  const written = (await raw(
+    `${plan}/purchases/${charge.id}`,
+  )) as unknown as PurchaseDoc;
+  assert.equal(written.needsHome, false);
+  assert.equal(open<PurchaseSealed>(written.sealed).billRef?.billId, billId);
+  const memory = open<MatchSealed>(
+    (await raw(`${plan}/items/${billId}`)).matchSealed,
+  );
+  assert.deepEqual(memory.merchantKeys, ['vexo plus', 'vexo plus inc']);
+  assert.deepEqual(memory.sourceKeys, [`card:${cardId}`]);
+}
+
 const withWriteBeforeFirstTransaction = (
   write: () => Promise<unknown>,
 ): Firestore => {
@@ -1920,6 +1968,10 @@ const CASES: { name: string; run: () => Promise<void> }[] = [
   { name: 'bills that pay themselves: marks', run: checkAutoMark },
   { name: 'bank email marks a payment paid', run: checkNoticePaid },
   { name: 'bills that pay themselves: charge matches', run: checkChargeMatch },
+  {
+    name: 'a remembered bill that does not pay itself: charge matches',
+    run: checkRememberedMatch,
+  },
   {
     name: 'each pass refuses where its phone hook does',
     run: checkLevelGuards,
