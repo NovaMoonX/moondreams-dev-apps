@@ -2655,6 +2655,8 @@ export const WALLET_CARD_WORDS = {
   rowOn: 'On · updates within a minute',
   intro:
     'Your Free to Spend and envelopes on a card in Google Wallet on Android, so you can check before you buy.',
+  introPlan:
+    'Your Free to Spend and envelopes on a card in Google Wallet on Android.',
   frontCaption: 'On the front',
   frontFreeToSpend: 'Free to Spend',
   frontPins: 'Your pinned envelopes',

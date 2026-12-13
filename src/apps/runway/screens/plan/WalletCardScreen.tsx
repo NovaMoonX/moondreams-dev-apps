@@ -123,7 +123,7 @@ function WalletCardScreen({ onClose }: WalletCardScreenProps) {
     <Subview overlay title={WALLET_CARD_WORDS.rowLabel} onClose={onClose}>
       <div className='space-y-4'>
         <p className='text-muted-foreground text-sm'>
-          {WALLET_CARD_WORDS.intro}
+          {isTracking ? WALLET_CARD_WORDS.intro : WALLET_CARD_WORDS.introPlan}
         </p>
         <ActionSection caption={WALLET_CARD_WORDS.frontCaption}>
           <ListCard lines={frontLines} />
