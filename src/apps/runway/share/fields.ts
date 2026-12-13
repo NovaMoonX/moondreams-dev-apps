@@ -474,6 +474,7 @@ const LINK_DOC_FIELDS = {
   logoShared: 'never',
   reconnectedAt: 'never',
   historySweptAt: 'never',
+  missedChecksAt: 'never',
   sealed: 'never',
 } satisfies Record<keyof LinkDoc, ShareDecision>;
 
