@@ -5,6 +5,7 @@ import {
 } from '@reduxjs/toolkit';
 
 import { resetAllState } from '@/store/actions/globalActions';
+import { SORT_WAIT_MS } from '@apps/runway/constants';
 import {
   addHeldWrites,
   applyHeldWrites,
@@ -61,6 +62,8 @@ export interface RunwayState {
   figuresSnapshot: OpenFiguresSnapshot | null;
   /** When the server's rework run last stored figures, kept for the whole visit; `null` while none are stored. */
   serverRanAt: number | null;
+  /** A bank or email charge made before this has waited long enough for the server's sort and shows in Needs a home whatever it did; null until the server's last run is known, when nothing is held. */
+  sortWaitCutoff: number | null;
   /** Epoch ms of the latest write this device had made when the plan opened; null when none is known. */
   lastWriteAt: number | null;
   /** True once the ledger has been read this open, so the head start never stands in for a later reload. */
@@ -232,6 +235,7 @@ const initialState: RunwayState = {
   isLoaded: false,
   figuresSnapshot: null,
   serverRanAt: null,
+  sortWaitCutoff: null,
   lastWriteAt: null,
   isHeadStartOver: false,
   items: [],
@@ -336,8 +340,19 @@ export const runwaySlice = createSlice({
       if (state.isHeadStartOver) return;
       state.figuresSnapshot = action.payload;
     },
-    setServerRanAt: (state, action: PayloadAction<number | null>) => {
-      state.serverRanAt = action.payload;
+    setServerRanAt: (
+      state,
+      action: PayloadAction<{ computedAt: number | null; heardAt: number }>,
+    ) => {
+      state.serverRanAt = action.payload.computedAt;
+      state.sortWaitCutoff ??= action.payload.heardAt - SORT_WAIT_MS;
+    },
+    forgetServerRun: (state) => {
+      state.serverRanAt = null;
+      state.sortWaitCutoff = null;
+    },
+    setSortWaitCutoff: (state, action: PayloadAction<number>) => {
+      state.sortWaitCutoff = action.payload;
     },
     startHeadStart: (state, action: PayloadAction<number | null>) => {
       state.figuresSnapshot = null;
@@ -616,6 +631,8 @@ export const {
   setPlan,
   setFiguresSnapshot,
   setServerRanAt,
+  setSortWaitCutoff,
+  forgetServerRun,
   setItems,
   setMatchKeys,
   setVersions,
