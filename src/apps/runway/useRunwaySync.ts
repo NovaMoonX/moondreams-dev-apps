@@ -18,15 +18,18 @@ import { startChangesListener } from '@apps/runway/store/listeners/changeListene
 import { useAppDispatch, useAppSelector } from '@/store';
 import { todayAsUtcDate } from '@apps/runway/engine/dates';
 import { unlockSealedFormDrafts } from '@lib/app/formDrafts';
-import { FORM_DRAFT_PREFIX } from '@apps/runway/constants';
+import { FORM_DRAFT_PREFIX, SORT_WAIT_MS } from '@apps/runway/constants';
 import {
   getRunwayEncryption,
+  openRunwayEncryption,
+  getRunwayServerKey,
   isKeptKey,
 } from '@apps/runway/queries/runwayKeyQueries';
 import { createDraftSealer } from '@apps/runway/security';
 import {
   ensurePlan,
   isPlanCached,
+  isPlanStored,
   setPlanTimeZone,
 } from '@apps/runway/store/actions/planActions';
 import {
@@ -80,6 +83,7 @@ import {
 import { selectEmailIntakeAttempt } from '@apps/runway/store/selectors/emailSelectors';
 import { selectLevel } from '@apps/runway/store/selectors/levelSelectors';
 import {
+  selectAwaitingSortIds,
   selectConfirmedDayIds,
   selectIsLedgerReady,
   selectLinkHistoryRanges,
@@ -127,6 +131,8 @@ import {
   endHeadStart,
   setFiguresSnapshot,
   setServerRanAt,
+  setSortWaitCutoff,
+  forgetServerRun,
   startHeadStart,
   setPurchases,
   setRecords,
@@ -161,18 +167,18 @@ export function useRunwaySync(uid: string | null, attempt: number) {
     if (!uid) return;
     const run = { isCurrent: true };
 
-    getRunwayEncryption(uid)
+    openRunwayEncryption(uid)
       .then(async (encryption) => {
         void unlockSealedFormDrafts(
           uid,
           FORM_DRAFT_PREFIX,
           createDraftSealer(encryption),
         );
-        // The device's copy of the key opens a plan already saved here; only the server's key creates one.
+        // A plan saved on this device opens at once; creating one needs the server's own key.
         if (!isKeptKey(encryption)) {
-          await ensurePlan(uid, encryption);
-        } else if (!(await isPlanCached(uid))) {
-          throw new Error('No saved plan to open offline.');
+          if (!(await isPlanCached(uid))) await ensurePlan(uid, encryption);
+        } else if (!(await isPlanStored(uid))) {
+          await ensurePlan(uid, await getRunwayServerKey(uid));
         }
         if (!run.isCurrent) return;
         dispatch(setLoadDay(todayAsUtcDate()));
@@ -199,13 +205,29 @@ export function useRunwaySync(uid: string | null, attempt: number) {
   useEffect(() => {
     if (!uid) return;
     const stop = startServerRunListener(uid, (computedAt) =>
-      dispatch(setServerRanAt(computedAt)),
+      dispatch(setServerRanAt({ computedAt, heardAt: Date.now() })),
     );
     return () => {
       stop();
-      dispatch(setServerRanAt(null));
+      dispatch(forgetServerRun());
     };
   }, [uid, dispatch]);
+
+  const awaitingSort = useAppSelector(selectAwaitingSortIds);
+  const waitingList = useAppSelector((state) => state.runway.needsHome);
+  useEffect(() => {
+    if (awaitingSort.size === 0) return;
+    const firstEnd = Math.min(
+      ...waitingList
+        .filter((purchase) => awaitingSort.has(purchase.id))
+        .map((purchase) => purchase.createdAt + SORT_WAIT_MS),
+    );
+    const timer = window.setTimeout(
+      () => dispatch(setSortWaitCutoff(Date.now() - SORT_WAIT_MS)),
+      Math.max(0, firstEnd - Date.now()),
+    );
+    return () => window.clearTimeout(timer);
+  }, [awaitingSort, waitingList, dispatch]);
 
   useEffect(() => {
     if (!uid || keyStatus !== 'ready' || isLedgerReady || isHeadStartOver)
@@ -214,7 +236,7 @@ export function useRunwaySync(uid: string | null, attempt: number) {
     const stop: { current: (() => void) | null } = { current: null };
     const run = { isCurrent: true };
 
-    getRunwayEncryption(uid)
+    openRunwayEncryption(uid)
       .then((encryption) => {
         if (!run.isCurrent) return;
         stop.current = startFiguresListener(uid, encryption, (snapshot) =>
@@ -247,7 +269,7 @@ export function useRunwaySync(uid: string | null, attempt: number) {
     const stops: { current: (() => void)[] } = { current: [] };
     const run = { isCurrent: true };
 
-    getRunwayEncryption(uid).then((encryption) => {
+    openRunwayEncryption(uid).then((encryption) => {
       if (!run.isCurrent) return;
       const fail = () => dispatch(setKeyStatus('failed'));
       stops.current = [
@@ -380,7 +402,7 @@ export function useRunwaySync(uid: string | null, attempt: number) {
     const stops: { current: (() => void)[] } = { current: [] };
     const run = { isCurrent: true };
 
-    getRunwayEncryption(uid)
+    openRunwayEncryption(uid)
       .then((encryption) => {
         if (!run.isCurrent) return;
         // Email is optional, so a failure here never closes the plan.
@@ -436,7 +458,7 @@ export function useRunwaySync(uid: string | null, attempt: number) {
     const run = { isCurrent: true };
     const dirtyFrom = closingKey === 'none' ? null : closingKey;
 
-    getRunwayEncryption(uid)
+    openRunwayEncryption(uid)
       .then((encryption) => {
         if (!run.isCurrent) return;
         stop.current = startClosingListener(
@@ -463,7 +485,7 @@ export function useRunwaySync(uid: string | null, attempt: number) {
     const stops: { current: (() => void)[] } = { current: [] };
     const run = { isCurrent: true };
 
-    getRunwayEncryption(uid)
+    openRunwayEncryption(uid)
       .then((encryption) => {
         if (!run.isCurrent) return;
         const fail = () => dispatch(setKeyStatus('failed'));
@@ -522,7 +544,7 @@ export function useRunwaySync(uid: string | null, attempt: number) {
       dispatch(setLinkHistoryPurchases([]));
     };
 
-    getRunwayEncryption(uid)
+    openRunwayEncryption(uid)
       .then((encryption) => {
         if (!run.isCurrent) return;
         ranges.forEach(([from, to], index) => {
@@ -558,7 +580,7 @@ export function useRunwaySync(uid: string | null, attempt: number) {
     const run = { isCurrent: true };
     const dayIds = confirmedDayIds === '' ? [] : confirmedDayIds.split(',');
 
-    getRunwayEncryption(uid)
+    openRunwayEncryption(uid)
       .then((encryption) => {
         if (!run.isCurrent) return;
         stop.current = startRecordsListener(
@@ -618,7 +640,7 @@ export function useRunwaySync(uid: string | null, attempt: number) {
     const stop: { current: (() => void) | null } = { current: null };
     const run = { isCurrent: true };
 
-    getRunwayEncryption(uid)
+    openRunwayEncryption(uid)
       .then((encryption) => {
         if (!run.isCurrent) return;
         stop.current = startDaysListener(
@@ -669,7 +691,7 @@ export function useRunwaySync(uid: string | null, attempt: number) {
     const run = { isCurrent: true };
     const dayIds = historyDayIds === '' ? [] : historyDayIds.split(',');
 
-    getRunwayEncryption(uid)
+    openRunwayEncryption(uid)
       .then((encryption) => {
         if (!run.isCurrent) return;
         stop.current = startRecordsListener(
@@ -700,7 +722,7 @@ export function useRunwaySync(uid: string | null, attempt: number) {
     const stop: { current: (() => void) | null } = { current: null };
     const run = { isCurrent: true };
 
-    getRunwayEncryption(uid)
+    openRunwayEncryption(uid)
       .then((encryption) => {
         if (!run.isCurrent) return;
         stop.current = startPurchasesListener(
@@ -735,7 +757,7 @@ export function useRunwaySync(uid: string | null, attempt: number) {
     const window = getChangeWindow(today, Number(logSpan), logPage);
     const key = toChangeWindowKey(window, logItem);
 
-    getRunwayEncryption(uid)
+    openRunwayEncryption(uid)
       .then((encryption) => {
         if (!run.isCurrent) return;
         stop.current = startChangesListener(
