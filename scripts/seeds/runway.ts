@@ -1734,6 +1734,7 @@ async function writeSeedCards(
     logoShared: null,
     reconnectedAt: context.now - 3 * DAY_MS,
     historySweptAt: null,
+    missedChecksAt: null,
     sealed: await sealJson(
       {
         institutionName: 'Capital One',
@@ -2018,6 +2019,7 @@ async function writeSeedAccounts(
     logoShared: null,
     reconnectedAt: null,
     historySweptAt: null,
+    missedChecksAt: null,
     sealed: await sealJson(
       {
         institutionName: 'Wealthfront',
@@ -4225,6 +4227,7 @@ async function seedUnlinkedPlan(
     logoShared: null,
     reconnectedAt: null,
     historySweptAt: null,
+    missedChecksAt: null,
     lastSyncAt: unlinkedAt,
     createdAt: linkedAt,
     sealed: await sealJson(
