@@ -30,5 +30,8 @@ export const runwayKeyStore = createTrustedKeyStore({
   },
 });
 
-export const getRunwayEncryption = runwayKeyStore.getKey;
+/** Opens the data: a trusted browser's kept key at once. Never seal with it; writes use `getRunwayEncryption`. */
+export const openRunwayEncryption = runwayKeyStore.getKey;
+export const getRunwayEncryption = runwayKeyStore.getWriteKey;
 export const isKeptKey = runwayKeyStore.isKeptKey;
+export const getRunwayServerKey = runwayKeyStore.getServerKey;
