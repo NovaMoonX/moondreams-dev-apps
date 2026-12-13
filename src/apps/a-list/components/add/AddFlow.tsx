@@ -20,6 +20,7 @@ import {
   toLocalDateInputValue,
   toLocalTimeInputValue,
 } from '@/utils/dateInputUtils';
+import { reportFallback } from '@/lib/fallbacks/fallbacks';
 import { getErrorMessage } from '@/utils/errorUtils';
 import {
   createDateInputField,
@@ -87,13 +88,17 @@ const SYNOPSIS_FOLD_CHARS = 200;
 // A theater's signal can stall a lookup for a long time; past this a trailer pick saves with what search knew.
 const PICK_DETAILS_WAIT_MS = 4000;
 
+const PICK_DETAILS_FALLBACK_KEY = 'a-list-trailer-pick-details';
+
 function settleWithin<T>(promise: Promise<T>, waitMs: number) {
-  return Promise.race([
-    promise,
-    new Promise<never>((_, reject) =>
-      setTimeout(() => reject(new Error('Timed out')), waitMs),
-    ),
-  ]);
+  const timer: { id?: ReturnType<typeof setTimeout> } = {};
+  const timeout = new Promise<never>((_, reject) => {
+    timer.id = setTimeout(
+      () => reject(new Error(`No answer within ${waitMs / 1000}s`)),
+      waitMs,
+    );
+  });
+  return Promise.race([promise, timeout]).finally(() => clearTimeout(timer.id));
 }
 
 interface ShowtimeValues {
@@ -212,6 +217,7 @@ export function AddFlow({
   >({});
   // The save reads the latest choice, which can change while it waits on the network.
   const chosenPrioritiesRef = useRef<Record<string, WatchPriority>>({});
+  const savingPickKeysRef = useRef(new Set<string>());
   const [addedSoFar, setAddedSoFar] = useState<{
     count: number;
     lastTitle: string;
@@ -427,9 +433,24 @@ export function AddFlow({
       current.filter((pick) => pick.movieKey !== key),
     );
 
-  const savePickPriority = async (key: string, priority: WatchPriority) => {
-    const item = watchlist.find((entry) => entry.movieKey === key);
-    if (!user || !item) {
+  const setPickPriority = (key: string, priority: WatchPriority | null) => {
+    const kept = Object.fromEntries(
+      Object.entries(chosenPrioritiesRef.current).filter(
+        ([pickKey]) => pickKey !== key,
+      ),
+    );
+    chosenPrioritiesRef.current =
+      priority === null ? kept : { ...kept, [key]: priority };
+    setChosenPriorities(chosenPrioritiesRef.current);
+  };
+
+  const writePickPriority = async (
+    key: string,
+    title: string,
+    priority: WatchPriority,
+    previous: WatchPriority | null,
+  ) => {
+    if (!user) {
       return;
     }
 
@@ -439,12 +460,17 @@ export function AddFlow({
           uid: user.uid,
           movieKey: key,
           priority,
-          preferredFormat: item.preferredFormat,
+          preferredFormat:
+            watchlist.find((item) => item.movieKey === key)?.preferredFormat ??
+            null,
         }),
       ).unwrap();
     } catch (saveError) {
+      if (chosenPrioritiesRef.current[key] === priority) {
+        setPickPriority(key, previous);
+      }
       addToast({
-        title: `Couldn't change ${item.movie.title}`,
+        title: `Couldn't change how badly you want ${title}`,
         description: getErrorMessage(saveError, 'Please try again.'),
         type: 'error',
       });
@@ -452,13 +478,17 @@ export function AddFlow({
   };
 
   const handlePickPriority = (key: string, priority: WatchPriority) => {
-    chosenPrioritiesRef.current = {
-      ...chosenPrioritiesRef.current,
-      [key]: priority,
-    };
-    setChosenPriorities(chosenPrioritiesRef.current);
+    const pick = trailerPicks.find((entry) => entry.movieKey === key);
+    if (!pick) {
+      return;
+    }
+
+    setPickPriority(key, priority);
     // A pick still saving takes the choice with it once it lands.
-    void savePickPriority(key, priority);
+    if (savingPickKeysRef.current.has(key)) {
+      return;
+    }
+    void writePickPriority(key, pick.title, priority, pick.priority);
   };
 
   const handleQuickPick = async (
@@ -484,6 +514,8 @@ export function AddFlow({
     }
 
     const key = result.movieKey;
+    savingPickKeysRef.current.add(key);
+    setPickPriority(key, null);
     setPendingPicks((current) => [
       {
         movieKey: key,
@@ -501,59 +533,77 @@ export function AddFlow({
     const snapshot = await settleWithin(
       queryClient.fetchQuery(movieDetailsQueryOptions(key)),
       PICK_DETAILS_WAIT_MS,
-    ).catch((): MovieSnapshot => ({
-      title: result.title,
-      releaseDate: null,
-      posterUrl: result.posterUrl,
-      runtimeMinutes: null,
-      contentRating: null,
-    }));
+    ).catch((detailsError): MovieSnapshot => {
+      reportFallback({
+        key: PICK_DETAILS_FALLBACK_KEY,
+        feature: 'A-List trailer picks',
+        wanted: "the movie's details (release date, runtime, rating)",
+        used: 'the title and poster from search, filled in by the daily refresh',
+        reason: 'the movie lookup failed or took too long',
+        cause: {
+          stage: 'getMovie',
+          detail: getErrorMessage(detailsError, 'Unknown error'),
+        },
+      });
+      return {
+        title: result.title,
+        releaseDate: null,
+        posterUrl: result.posterUrl,
+        runtimeMinutes: null,
+        contentRating: null,
+      };
+    });
     const sentPriority =
       chosenPrioritiesRef.current[key] ?? DEFAULT_WATCH_PRIORITY;
 
-    try {
-      const { created, restored } = await dispatch(
-        addWatchlistItem({
-          uid: user.uid,
-          movieKey: key,
-          movie: snapshot,
-          priority: sentPriority,
-          preferredFormat: null,
+    const outcome = await dispatch(
+      addWatchlistItem({
+        uid: user.uid,
+        movieKey: key,
+        movie: snapshot,
+        priority: sentPriority,
+        preferredFormat: null,
+      }),
+    )
+      .unwrap()
+      .then(
+        (saved) => ({ ...saved, error: null }),
+        (saveError: unknown) => ({
+          created: false,
+          restored: false,
+          error: saveError,
         }),
-      ).unwrap();
-      if (!created) {
-        dropPendingPick(key);
-        addToast({
-          title: restored
-            ? 'Back on your watchlist'
-            : 'Already on your watchlist',
-          description: result.title,
-        });
-        return;
-      }
-      setPendingPicks((current) =>
-        current.map((pick) =>
-          pick.movieKey === key ? { ...pick, isSaving: false } : pick,
-        ),
       );
-      const latestPriority = chosenPrioritiesRef.current[key];
-      if (latestPriority && latestPriority !== sentPriority) {
-        await dispatch(
-          updateWatchlistItem({
-            uid: user.uid,
-            movieKey: key,
-            priority: latestPriority,
-            preferredFormat: null,
-          }),
-        ).unwrap();
-      }
-    } catch (saveError) {
-      dropPendingPick(key);
+    savingPickKeysRef.current.delete(key);
+    // The held write puts the new item in the store as the add resolves, so the pending copy can go.
+    dropPendingPick(key);
+
+    if (outcome.error !== null) {
+      setPickPriority(key, null);
       addToast({
         title: `Couldn't save ${result.title}`,
-        description: getErrorMessage(saveError, 'Please try again.'),
+        description: getErrorMessage(outcome.error, 'Please try again.'),
         type: 'error',
       });
+      return;
+    }
+
+    if (!outcome.created) {
+      setPickPriority(key, null);
+      addToast({
+        title: outcome.restored
+          ? 'Back on your watchlist'
+          : 'Already on your watchlist',
+        description: outcome.restored
+          ? `${result.title}, as you had it before`
+          : result.title,
+      });
+      return;
+    }
+
+    const latestPriority = chosenPrioritiesRef.current[key];
+    if (latestPriority && latestPriority !== sentPriority) {
+      void writePickPriority(key, result.title, latestPriority, sentPriority);
     }
   };
 
@@ -567,15 +617,8 @@ export function AddFlow({
       await dispatch(
         removeWatchlistItem({ uid: user.uid, movieKey: key }),
       ).unwrap();
-      dropPendingPick(key);
       setFocusedPickKey(null);
-      const kept = Object.fromEntries(
-        Object.entries(chosenPrioritiesRef.current).filter(
-          ([pickKey]) => pickKey !== key,
-        ),
-      );
-      chosenPrioritiesRef.current = kept;
-      setChosenPriorities(kept);
+      setPickPriority(key, null);
     } catch (removeError) {
       addToast({
         title: 'Unable to take it off',
