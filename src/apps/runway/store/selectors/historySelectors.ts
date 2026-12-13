@@ -1,33 +1,16 @@
 import { createSelector } from '@reduxjs/toolkit';
 
 import type { RootState } from '@/store';
-import {
-  getHistory,
-  type ClosingState,
-  type History,
-} from '@apps/runway/engine/closings';
+import type { ClosingState } from '@apps/runway/engine/closings';
+import { readHistory, type HistoryView } from '@apps/runway/store/historyView';
 import type { DateOnly } from '@apps/runway/types';
 
-/** How the history stands: `loading` until the plan and the closing it points to are read, then what `getHistory` says. */
-export type HistoryView = { status: 'loading' } | History;
-
-const LOADING: HistoryView = { status: 'loading' };
-
-const selectStartDate = (state: RootState) =>
-  state.runway.plan?.startDate ?? null;
-const selectDirtyFrom = (state: RootState) =>
-  state.runway.plan?.dirtyFrom ?? null;
-const selectIsPlanLoaded = (state: RootState) =>
-  state.runway.isLoaded && state.runway.plan !== null;
-
-/** The `dirtyFrom` a closing read is keyed on. */
-export const toClosingKey = (dirtyFrom: string | null) => dirtyFrom ?? 'none';
-
+/** The history the app wants: what `readHistory` makes of the plan and the closing read for it. */
 export const selectHistory = createSelector(
   [
-    selectIsPlanLoaded,
-    selectStartDate,
-    selectDirtyFrom,
+    (state: RootState) => state.runway.isLoaded && state.runway.plan !== null,
+    (state: RootState) => state.runway.plan?.startDate ?? null,
+    (state: RootState) => state.runway.plan?.dirtyFrom ?? null,
     (state: RootState) => state.runway.closing,
     (state: RootState) => state.runway.closingFor,
     (state: RootState) => state.runway.loadDay,
@@ -41,46 +24,36 @@ export const selectHistory = createSelector(
     closingFor,
     loadDay,
     failedRebuild,
-  ): HistoryView => {
-    if (
-      !isPlanLoaded ||
-      loadDay === null ||
-      closingFor !== toClosingKey(dirtyFrom)
-    ) {
-      return LOADING;
-    }
-    const input = { startDate, dirtyFrom, closing, today: loadDay };
-    const history = getHistory({ ...input, hasFailed: false });
-    if (
-      history.status === 'building' &&
-      failedRebuild === JSON.stringify(history.need)
-    ) {
-      return getHistory({ ...input, hasFailed: true });
-    }
-    return history;
-  },
+  ): HistoryView =>
+    readHistory({
+      isPlanLoaded,
+      startDate,
+      dirtyFrom,
+      closing,
+      closingFor,
+      loadDay,
+      failedRebuild,
+    }),
 );
 
-/** Where the recent window starts, or null while the history is not ready. */
-export const selectRecentFrom = (state: RootState): DateOnly | null => {
-  const history = selectHistory(state);
-  return history.status === 'ready' ? history.from : null;
-};
+/** Where the shown window starts, or null until one is read. */
+export const selectRecentFrom = (state: RootState): DateOnly | null =>
+  state.runway.shown?.from ?? null;
 
-/** The closing the ledger read since is added to; null when none applies. */
-export const selectClosingBase = (state: RootState): ClosingState | null => {
-  const history = selectHistory(state);
-  return history.status === 'ready' ? history.closing : null;
-};
+/** The closing the shown window is added to; null when none applies or none is shown yet. */
+export const selectClosingBase = (state: RootState): ClosingState | null =>
+  state.runway.shown?.closing ?? null;
 
-/** True once the days, moves and purchases of the window the history points to are read. */
-export const selectIsWindowLoaded = (state: RootState) => {
-  const from = selectRecentFrom(state);
-  return (
-    from !== null &&
-    state.runway.movesFrom === from &&
-    state.runway.purchasesFrom === from
-  );
+/** True once a window and its closing are read and shown; it stays true while a later one loads. */
+export const selectIsWindowLoaded = (state: RootState) =>
+  state.runway.shown !== null;
+
+/** Where the listeners read from: the wanted window once it is known, else the one shown, so a closing read never stops them. */
+export const selectListenFrom = (state: RootState): DateOnly | null => {
+  const history = selectHistory(state);
+  return history.status === 'ready'
+    ? history.from
+    : (state.runway.shown?.from ?? null);
 };
 
 /** The rebuild the history is waiting for as a string that changes only when the work does, or '' when none is. */
