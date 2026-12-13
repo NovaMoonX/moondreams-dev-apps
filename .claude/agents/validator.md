@@ -24,6 +24,7 @@ The brief gives you a base (default `origin/main`). Run, from the repo root:
    - `persist: true` on a Firestore-backed query;
    - `formatDate(` / `formatDateTime(` / `toLocaleDateString(` on a date-only field (`startDate`, `endDate`, `incurredAt`, anything written with `fromDateInputValue`);
    - `Toggle` imported from Dreamer UI (use `AppToggle`), `Callout` (use `InlineNotice`);
+   - `SwipeArea` imported outside `src/components/Swipe*` (content a swipe steps through follows the finger: `SwipeViews` or a snap row, design-ux "Views that share one screen swipe between each other");
    - `?:` on a Firestore document type;
    - an edit to `SITE_VERSION`;
    - a `catch {`, `catch (` or `.catch(` in `src/` whose block or handler neither rethrows nor passes the error to `reportFallback`, `recordSpeechEvent`, `DebugDetails` (through state the file renders it from) or `console.error`, and any failure line a screen shows (`setFailure`, `setError`, a subtitle or outcome setter given a "Couldn't…" line, an error toast) in a file with no `DebugDetails` or `reportFallback` (owner, Going Once Marketplace: "Couldn't open the share sheet" said nothing of why, and two reviews passed it);
