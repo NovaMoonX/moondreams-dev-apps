@@ -32,6 +32,8 @@ export const provider: BankDataProvider = {
   refreshTransactions: (grant) => pickProvider().refreshTransactions(grant),
   listTransactionDetails: (grant, startDate, endDate) =>
     pickProvider().listTransactionDetails(grant, startDate, endDate),
+  listTransactions: (grant, startDate, endDate) =>
+    pickProvider().listTransactions(grant, startDate, endDate),
   revoke: (grant) => pickProvider().revoke(grant),
   syncTransactions: (grant, cursor) =>
     pickProvider().syncTransactions(grant, cursor),
