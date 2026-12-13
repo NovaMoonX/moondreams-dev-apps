@@ -39,6 +39,12 @@ import {
   toSharingStates,
   type SharingDoc,
 } from './bankDebug.js';
+import { openPurchase } from '../engine/openDocs.js';
+import { isWaitingEmail } from '../engine/emailTwins.js';
+import type { PlanSealedFields, PurchaseDoc } from '../runwayTypes.js';
+import { MISSED_CHECK_DAYS, pickMissedCharges } from './missedCharges.js';
+import { dayInZone } from '../engine/dates.js';
+import { pickZone } from '../figures/reworkState.js';
 import { toBalanceSealed } from './normalize.js';
 import {
   ProviderError,
@@ -413,6 +419,7 @@ async function syncPurchases(
     removed: 0,
     dropped: 0,
     unreadable: 0,
+    logos: 0,
   };
   const round = async (
     cursor: string | null,
@@ -435,7 +442,7 @@ async function syncPurchases(
       existing,
     );
     const now = Date.now();
-    await learnMerchants(firestore, changed, now);
+    totals.logos += await learnMerchants(firestore, changed, now);
     await markClosedMonths(firestore, uid, outcome.touchedDates, now);
     await commitWrites(firestore, [
       ...toWrites(
@@ -995,6 +1002,148 @@ async function fillTransactionDetails(
   return true;
 }
 
+// Imported late: the fill imports from this file.
+const fillEmailsWithLogos = async (
+  firestore: Firestore,
+  planKey: PlanKey,
+  uid: string,
+) => {
+  try {
+    const { fillEmailPurchasesFor } =
+      await import('../email/fillEmailPurchases.js');
+    await fillEmailPurchasesFor(firestore, planKey, uid);
+  } catch {
+    logger.warn('runway.emailFill.afterSyncFailed');
+  }
+};
+
+// False when no email waits, so the check is not marked done and a later email still gets one.
+async function checkMissedCharges(
+  firestore: Firestore,
+  uid: string,
+  linkId: string,
+  linkRef: DocumentReference,
+  grant: ProviderGrant,
+  planKey: PlanKey,
+  targets: ReadonlyMap<string, Target>,
+  linkCreatedAt: number,
+) {
+  const waitingSnapshot = await firestore
+    .collection(`apps/runway/plans/${uid}/purchases`)
+    .where('source', '==', 'email')
+    .where('emailWaiting', '==', true)
+    .get();
+  const opened = await Promise.all(
+    waitingSnapshot.docs.map((entry) =>
+      openPurchase(
+        { ...(entry.data() as PurchaseDoc), id: entry.id },
+        async <T extends object>(sealed: unknown) =>
+          openWithKey(planKey.key, sealed as SealedPayload) as T,
+      ).catch(() => null),
+    ),
+  );
+  const waitingEmails = opened.flatMap((purchase) =>
+    purchase !== null && isWaitingEmail(purchase) ? [purchase] : [],
+  );
+  if (waitingEmails.length === 0) return false;
+
+  const now = Date.now();
+  const toDay = (at: number) => new Date(at).toISOString().slice(0, 10);
+  const planData = (
+    await firestore.doc(`apps/runway/plans/${uid}`).get()
+  ).data();
+  const plan = isSealed(planData?.sealed)
+    ? ((await openWithKey(
+        planKey.key,
+        planData.sealed,
+      )) as Partial<PlanSealedFields>)
+    : null;
+  const linkDay = dayInZone(
+    linkCreatedAt,
+    pickZone(plan?.timeZone, plan?.notifyTimeZone),
+  );
+  const listed = await provider.listTransactions(
+    grant,
+    toDay(Math.max(linkDay, now - MISSED_CHECK_DAYS * 86_400_000)),
+    toDay(now),
+  );
+  const subkey = dedupeSubkey(planKey.key);
+  const keyOf = (providerTransactionId: string) =>
+    makeDedupeKey(subkey, linkId, providerTransactionId);
+  const { existing, unreadable, updateTimes } = await readExisting(
+    firestore,
+    uid,
+    neededDocIds(
+      keyOf,
+      listed.filter((tx) => targets.has(tx.providerAccountId)),
+      [],
+    ),
+    planKey,
+  );
+  const picked = pickMissedCharges({
+    transactions: listed,
+    targets,
+    keyOf,
+    storedIds: new Set([...existing.keys(), ...unreadable]),
+    linkDay,
+    waitingEmails,
+  });
+  if (picked.length > 0 && (await isLinkLive(linkRef))) {
+    const outcome = applyTransactions(
+      keyOf,
+      targets,
+      picked,
+      [],
+      [],
+      new Map(),
+    );
+    const logos = await learnMerchants(firestore, picked, now);
+    await markClosedMonths(firestore, uid, outcome.touchedDates, now);
+    await commitWrites(
+      firestore,
+      toWrites(firestore, uid, outcome, planKey, unreadable, updateTimes, now),
+    );
+    await commitWrites(
+      firestore,
+      toBankEventWrites(
+        firestore,
+        uid,
+        linkId,
+        planKey,
+        subkey,
+        'missedCheck',
+        keyOf,
+        targets,
+        outcome,
+        {
+          added: picked,
+          modified: [],
+          removed: [],
+          nextCursor: '',
+          hasMore: false,
+        },
+        now,
+      ),
+    ).catch(() => {
+      logger.warn('runway.sync.eventsNotKept', { linkId });
+    });
+    await markClosedMonths(firestore, uid, outcome.touchedDates, Date.now());
+    if (logos > 0) await fillEmailsWithLogos(firestore, planKey, uid);
+  }
+  logger.info('runway.sync.missedChecked', {
+    linkId,
+    read: listed.length,
+    missing: listed.filter(
+      (tx) =>
+        targets.has(tx.providerAccountId) &&
+        !existing.has(purchaseIdFor(keyOf(tx.providerTransactionId))) &&
+        !unreadable.has(purchaseIdFor(keyOf(tx.providerTransactionId))),
+    ).length,
+    broughtIn: picked.length,
+  });
+  return true;
+}
+
 /**
  * Brings one link's new bank transactions in as purchases waiting in Needs a home, then refreshes the balances and the
  * sync time, and, for a link with a card, that card's statement (at most twice a day unless asked). One document per bank transaction (its id comes from the dedupe key), so a repeat changes nothing. Logs
@@ -1127,6 +1276,7 @@ async function runSync(
       linkRef,
       grantDoc.cursor ?? null,
     );
+    if (totals.logos > 0) await fillEmailsWithLogos(firestore, planKey, uid);
     // The purchases just came through, so a failed balance read sends the person to reconnect only when the bank shares no accounts at all.
     await writeBalances(
       firestore,
@@ -1190,11 +1340,39 @@ async function runSync(
         logger.warn('runway.sync.detailsFillFailed', { linkId });
         return false;
       }));
+    const linkData = linkSnapshot.data();
+    const missedChecksAt: unknown = linkData?.missedChecksAt ?? null;
+    const isMissedCheckDue =
+      typeof linkData?.createdAt === 'number' &&
+      (missedChecksAt === null ||
+        (typeof linkData?.reconnectedAt === 'number'
+          ? linkData.reconnectedAt
+          : 0) > (missedChecksAt as number));
+    const missedCheckedNow =
+      isMissedCheckDue &&
+      (await checkMissedCharges(
+        firestore,
+        uid,
+        linkId,
+        linkRef,
+        grant,
+        planKey,
+        targets,
+        linkData?.createdAt as number,
+      ).catch((error: unknown) => {
+        logger.warn('runway.sync.missedCheckFailed', {
+          linkId,
+          kind: error instanceof ProviderError ? error.kind : 'internal',
+          code: error instanceof ProviderError ? error.code : null,
+        });
+        return false;
+      }));
     await writeUnlessRevoked(firestore, linkRef, (transaction) =>
       transaction.update(linkRef, {
         lastSyncAt: Date.now(),
         status: 'active',
         ...(detailsFilledNow ? { detailsFilledAt: Date.now() } : {}),
+        ...(missedCheckedNow ? { missedChecksAt: Date.now() } : {}),
       }),
     );
     logger.info('runway.sync.done', {
