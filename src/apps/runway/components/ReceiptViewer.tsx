@@ -8,6 +8,7 @@ import { join } from '@moondreamsdev/dreamer-ui/utils';
 import ActionGroup from '@/components/ActionGroup';
 import ActionRow from '@/components/ActionRow';
 import BackLink from '@/components/BackLink';
+import DebugDetails from '@/components/DebugDetails';
 import FallbackImage from '@/components/FallbackImage';
 import SnapCarousel from '@/components/SnapCarousel';
 import { useAuth } from '@/hooks/useAuth';
@@ -134,7 +135,9 @@ function ReceiptViewer({ image, images, onMove, onBack }: ReceiptViewerProps) {
   const { url } = useReceiptImageUrl(image, !isPictureHidden);
   const root = useRef<HTMLDivElement>(null);
   const [isBusy, setIsBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<{ text: string; raw: string } | null>(
+    null,
+  );
   const byId = new Map(images.map((entry) => [entry.id, entry]));
 
   const move = (id: string) => {
@@ -172,7 +175,10 @@ function ReceiptViewer({ image, images, onMove, onBack }: ReceiptViewerProps) {
       addToast({ title: SPEND_WORDS.receiptRemoved, type: 'success' });
       onBack();
     } catch (removeError) {
-      setError(getErrorMessage(removeError, SPEND_WORDS.receiptRemoveFailed));
+      setError({
+        text: getErrorMessage(removeError, SPEND_WORDS.receiptRemoveFailed),
+        raw: String(removeError),
+      });
       setIsBusy(false);
     }
   };
@@ -211,9 +217,12 @@ function ReceiptViewer({ image, images, onMove, onBack }: ReceiptViewerProps) {
         </ActionGroup>
       )}
       {error && (
-        <p className='text-destructive text-sm' role='alert'>
-          {error}
-        </p>
+        <div className='space-y-2'>
+          <p className='text-destructive text-sm' role='alert'>
+            {error.text}
+          </p>
+          <DebugDetails message={error.raw} />
+        </div>
       )}
       <ActionRow
         isRoomy
