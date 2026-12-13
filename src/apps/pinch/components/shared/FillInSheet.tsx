@@ -1,5 +1,7 @@
 import { useState } from 'react';
 
+import { useQuery } from '@tanstack/react-query';
+
 import { Button, Input, Label } from '@moondreamsdev/dreamer-ui/components';
 
 import FormSheet from '@/components/FormSheet';
@@ -9,12 +11,17 @@ import { useAppDispatch, useAppSelector } from '@/store';
 import { getErrorMessage } from '@/utils/errorUtils';
 import { parseMoneyToCents } from '@/utils/moneyUtils';
 import StorePicker from '@apps/pinch/components/kitchen/StorePicker';
+import UsdaFoodPicker from '@apps/pinch/components/shared/UsdaFoodPicker';
 import UnitSelect from '@apps/pinch/components/shared/UnitSelect';
 import {
   MAX_PRICE_CENTS,
   MAX_SERVING_AMOUNT,
   NUTRITION_CELLS,
 } from '@apps/pinch/constants';
+import {
+  foodMatchesQueryOptions,
+  type FoodMatch,
+} from '@apps/pinch/queries/foodNutritionQueries';
 import { saveIngredient } from '@apps/pinch/store/actions/ingredientActions';
 import { saveProduct } from '@apps/pinch/store/actions/productActions';
 import {
@@ -26,7 +33,7 @@ import {
   selectShowNutrition,
   selectStoresById,
 } from '@apps/pinch/store/selectors';
-import type { Gap, Product, Unit } from '@apps/pinch/types';
+import type { Gap, Product, ResolvedIngredient, Unit } from '@apps/pinch/types';
 import { getGapKey } from '@apps/pinch/utils/gaps';
 import {
   getIngredientUses,
@@ -48,6 +55,14 @@ interface FillInSheetProps {
   gaps: Gap[];
   onClose: () => void;
 }
+
+const MAX_LOOKUP_NAMES = 30;
+
+/** A custom ingredient with no numbers at all and no source is the one USDA's table may fill in whole. */
+const canPrefill = (ingredient: ResolvedIngredient | undefined) =>
+  ingredient !== undefined &&
+  ingredient.isCustom &&
+  Object.values(ingredient.per100g).every((value) => value === null);
 
 const isBlank = (row: RowState) =>
   row.price.trim() === '' && row.sizeAmount.trim() === '';
@@ -73,6 +88,24 @@ function FillInSheet({ uid, gaps, onClose }: FillInSheetProps) {
     Record<string, Record<string, string>>
   >({});
   const [index, setIndex] = useState(0);
+  const [view, setView] = useState<'form' | 'pick'>('form');
+  const [choices, setChoices] = useState<Record<string, FoodMatch | 'NONE'>>(
+    {},
+  );
+  const [lookupNames] = useState(() =>
+    rows
+      .filter(
+        (gap) =>
+          gap.kind === 'NO_NUTRITION' &&
+          canPrefill(ingredientsById.get(gap.ingredientId)),
+      )
+      .slice(0, MAX_LOOKUP_NAMES)
+      .map((gap) => ingredientsById.get(gap.ingredientId)?.name ?? ''),
+  );
+  const { data: foundMatches } = useQuery({
+    ...foodMatchesQueryOptions(lookupNames),
+    enabled: lookupNames.length > 0,
+  });
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -166,8 +199,28 @@ function FillInSheet({ uid, gaps, onClose }: FillInSheetProps) {
           Number(entry.text) >= 0 &&
           Number(entry.text) <= 100000),
     );
+  const gapKey = getGapKey(gap);
+  const getMatch = (): FoodMatch | null => {
+    const chosen = choices[gapKey];
+    if (chosen === 'NONE') return null;
+    if (chosen !== undefined) return chosen;
+    const found = foundMatches?.[lookupNames.indexOf(name)] ?? null;
+    return isNutrition &&
+      canPrefill(ingredient) &&
+      typedValues.every((entry) => entry.text === '')
+      ? found
+      : null;
+  };
+  const match = getMatch();
+  const getShownText = (key: (typeof NUTRITION_CELLS)[number]['key']) => {
+    if (match === null) return typed[key] ?? '';
+    const value = match.per100g[key];
+    return value === null ? '' : String(Math.round(value * 10) / 10);
+  };
   const draft = isNutrition ? null : getDraft(gap, row);
-  const canSave = isNutrition ? isNutritionValid : draft !== null;
+  const canSave = isNutrition
+    ? match !== null || isNutritionValid
+    : draft !== null;
   const isLast = index + 1 >= rows.length;
 
   const advance = () => {
@@ -197,14 +250,29 @@ function FillInSheet({ uid, gaps, onClose }: FillInSheetProps) {
               name: ingredient.name,
               familyId: ingredient.familyId,
               newFamilyName: null,
-              nutrition: {
-                ...ingredient.per100g,
-                ...Object.fromEntries(
-                  typedValues
-                    .filter((entry) => entry.text !== '')
-                    .map((entry) => [entry.key, Number(entry.text)]),
-                ),
-              },
+              nutrition:
+                match !== null
+                  ? match.per100g
+                  : {
+                      ...ingredient.per100g,
+                      ...Object.fromEntries(
+                        typedValues
+                          .filter((entry) => entry.text !== '')
+                          .map((entry) => [entry.key, Number(entry.text)]),
+                      ),
+                    },
+              nutritionSource:
+                match !== null
+                  ? {
+                      kind: 'usda',
+                      fdcId: match.fdcId,
+                      description: match.description,
+                    }
+                  : null,
+              bridges:
+                match !== null
+                  ? { gramsEach: match.gramsEach, gramsPerMl: match.gramsPerMl }
+                  : null,
               servingAmount: ingredient.serving.amount,
               servingUnit: ingredient.serving.unit,
             },
@@ -226,8 +294,24 @@ function FillInSheet({ uid, gaps, onClose }: FillInSheetProps) {
       isOpen
       onClose={onClose}
       title={isNutrition ? 'Nutrition values' : 'Prices and sizes'}
+      viewKey={view}
     >
-      <div className='grid gap-4'>
+      {view === 'pick' && (
+        <UsdaFoodPicker
+          name={name}
+          onBack={() => setView('form')}
+          onPick={(picked) => {
+            setChoices((current) => ({ ...current, [gapKey]: picked }));
+            setView('form');
+          }}
+          onOwn={() => {
+            setChoices((current) => ({ ...current, [gapKey]: 'NONE' }));
+            setNutrition((current) => ({ ...current, [gapKey]: {} }));
+            setView('form');
+          }}
+        />
+      )}
+      <div className={view === 'pick' ? 'hidden' : 'grid gap-4'}>
         <div>
           <div className='flex items-center gap-3'>
             <p className='min-w-0 flex-1 truncate text-lg font-medium'>
@@ -252,6 +336,33 @@ function FillInSheet({ uid, gaps, onClose }: FillInSheetProps) {
                 ? `${name} has its values, but Pinch can't turn the amount in your recipe into grams. A unit with a weight, like g, oz or lb, will fix it.`
                 : `What's in 100 g of ${name}? Fill in what you know.`}
             </p>
+            {match !== null && (
+              <div className='flex flex-wrap items-center gap-x-3 gap-y-1'>
+                <p className='text-muted-foreground min-w-0 text-xs wrap-break-word'>
+                  From USDA: {match.description}
+                </p>
+                <Button
+                  type='button'
+                  variant='secondary'
+                  size='sm'
+                  className="relative after:absolute after:-inset-x-1 after:-inset-y-1.5 after:content-['']"
+                  onClick={() => setView('pick')}
+                >
+                  Change
+                </Button>
+              </div>
+            )}
+            {match === null && canPrefill(ingredient) && foundMatches && (
+              <Button
+                type='button'
+                variant='secondary'
+                size='sm'
+                className="relative after:absolute after:-inset-x-1 after:-inset-y-1.5 after:content-['']"
+                onClick={() => setView('pick')}
+              >
+                Find it in USDA
+              </Button>
+            )}
             <div className='grid grid-cols-2 gap-3'>
               {metricsAsked.map((cell) => (
                 <div key={cell.key} className='space-y-1.5'>
@@ -265,16 +376,28 @@ function FillInSheet({ uid, gaps, onClose }: FillInSheetProps) {
                     step='any'
                     variant='outline'
                     aria-label={`${cell.label} in 100 g of ${name}`}
-                    value={typed[cell.key] ?? ''}
-                    onChange={(event) =>
+                    value={getShownText(cell.key)}
+                    onChange={(event) => {
+                      const shownNow = Object.fromEntries(
+                        metricsAsked.map((metric) => [
+                          metric.key,
+                          getShownText(metric.key),
+                        ]),
+                      );
+                      if (match !== null) {
+                        setChoices((current) => ({
+                          ...current,
+                          [gapKey]: 'NONE',
+                        }));
+                      }
                       setNutrition((current) => ({
                         ...current,
-                        [getGapKey(gap)]: {
-                          ...current[getGapKey(gap)],
+                        [gapKey]: {
+                          ...(match !== null ? shownNow : current[gapKey]),
                           [cell.key]: event.target.value,
                         },
-                      }))
-                    }
+                      }));
+                    }}
                   />
                 </div>
               ))}

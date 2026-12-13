@@ -36,6 +36,13 @@ export interface CatalogIngredient {
   gramsEach: number | null;
 }
 
+/** Where an ingredient's nutrition came from: USDA FoodData Central's table, never an AI's numbers. */
+export interface NutritionSource {
+  kind: 'usda';
+  fdcId: number;
+  description: string;
+}
+
 /** The person's own record for an ingredient: a custom one, or a catalog one they adjusted (its id is then the catalog id). */
 export interface IngredientRecord {
   id: string;
@@ -62,6 +69,8 @@ export interface IngredientRecord {
   addedBy: RecipeNoteBy | null;
   /** Who filled in `nutritionPer100g` when an assistant did, shown as its source until the person edits the nutrition, which clears it. A missing key reads as null. */
   nutritionBy: RecipeNoteBy | null;
+  /** The USDA food `nutritionPer100g` was taken from, untouched; any other write to the nutrition clears it. A missing key reads as null. */
+  nutritionSource: NutritionSource | null;
   createdAt: number;
   updatedAt: number;
 }

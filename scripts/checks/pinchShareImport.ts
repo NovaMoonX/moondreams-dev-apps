@@ -109,6 +109,7 @@ const own = (
   defaultProductId: null,
   addedBy: null,
   nutritionBy: null,
+  nutritionSource: null,
   isArchived,
   createdAt: 1,
   updatedAt: 1,

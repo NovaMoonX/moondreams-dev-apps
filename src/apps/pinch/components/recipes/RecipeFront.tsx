@@ -47,6 +47,7 @@ import { countLeftOutIngredients } from '@apps/pinch/utils/gaps';
 import { getLineName } from '@apps/pinch/utils/freeLines';
 import { groupIngredientLines } from '@apps/pinch/utils/ingredientGroups';
 import { formatCost } from '@apps/pinch/utils/mealFormat';
+import { NutritionCaption } from '@apps/pinch/components/shared/NutritionGapIcon';
 import {
   getNutritionGaps,
   hasShownValue,
@@ -275,7 +276,10 @@ function RecipeFront({
     ) : null;
   const macroTiles = hasMacros ? (
     <div className='space-y-1.5'>
-      <p className='text-muted-foreground text-xs'>Per serving</p>
+      <NutritionCaption
+        label='Per serving'
+        isPartial={getNutritionGaps(nutrition.missing, show).length > 0}
+      />
       <MacroStats values={nutrition.values} show={show} variant='tiles' />
     </div>
   ) : null;

@@ -36,6 +36,7 @@ const custom = (id: string, name: string): IngredientRecord => ({
   defaultProductId: null,
   addedBy: null,
   nutritionBy: null,
+  nutritionSource: null,
   isArchived: false,
   createdAt: 0,
   updatedAt: 0,

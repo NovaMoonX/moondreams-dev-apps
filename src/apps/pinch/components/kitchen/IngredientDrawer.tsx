@@ -277,6 +277,11 @@ function IngredientDrawer({
               show={show}
               variant='tiles'
             />
+            {nutritionMadeBy === null && record?.nutritionSource != null && (
+              <p className='text-muted-foreground text-xs wrap-break-word'>
+                From USDA FoodData Central: {record.nutritionSource.description}
+              </p>
+            )}
           </section>
         )}
 

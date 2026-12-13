@@ -281,6 +281,7 @@ function ItemSearch({
             familyId: null,
             newFamilyName: null,
             nutrition: null,
+            nutritionSource: null,
             servingAmount: null,
             servingUnit: null,
           },

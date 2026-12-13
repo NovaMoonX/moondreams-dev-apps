@@ -605,6 +605,7 @@ const toNewIngredientRecord = (
   isArchived: false,
   addedBy: toBy(ctx.actor),
   nutritionBy: null,
+  nutritionSource: null,
   createdAt: ctx.now,
   updatedAt: ctx.now,
 });
@@ -2294,6 +2295,7 @@ export const fillNutrition = async (
       const values = {
         nutritionPer100g: entry.per100g,
         nutritionBy: by,
+        nutritionSource: null,
         updatedAt: ctx.now,
       };
       if (!entry.createdRecord) {
@@ -2604,6 +2606,7 @@ export const undoPinchOutsideChange = async (
         transaction.update(snapshot.ref, {
           nutritionPer100g: null,
           nutritionBy: null,
+          nutritionSource: null,
           updatedAt: now,
         }),
       );
