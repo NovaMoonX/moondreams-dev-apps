@@ -37,6 +37,8 @@ interface ItemHistoryViewProps {
   itemId: string;
   /** Opens a purchase from its row; without it a purchase row opens nothing. */
   onOpenPurchase?: (purchaseId: string) => void;
+  /** Opens the charge picker for a bill's payment from its paid mark's sheet. */
+  onPickCharge?: (dueOn: number) => void;
 }
 
 type Entry =
@@ -76,7 +78,11 @@ const signed = (cents: number) =>
   cents > 0 ? `+${formatCents(cents)}` : formatCents(-cents);
 
 /** Every change to one item over the past year, newest first; for an envelope, goal or Horizon item each row that moved its money also shows what it held after, as a bank shows a balance. */
-function ItemHistoryView({ itemId, onOpenPurchase }: ItemHistoryViewProps) {
+function ItemHistoryView({
+  itemId,
+  onOpenPurchase,
+  onPickCharge,
+}: ItemHistoryViewProps) {
   const state = useItemChanges(itemId);
   const money = useItemMoney(itemId);
   const [isAll, setIsAll] = useState(false);
@@ -294,6 +300,8 @@ function ItemHistoryView({ itemId, onOpenPurchase }: ItemHistoryViewProps) {
         onOpenRecord={() => undefined}
         undoneMoveIds={undoneMoveIds}
         moneyRow={rowLook}
+        onOpenPurchase={onOpenPurchase}
+        onPickCharge={onPickCharge}
       />
     );
   };
@@ -371,6 +379,8 @@ function ItemHistoryView({ itemId, onOpenPurchase }: ItemHistoryViewProps) {
               onOpenRecord={() => undefined}
               undoneMoveIds={undoneMoveIds}
               itemName={itemName}
+              onOpenPurchase={onOpenPurchase}
+              onPickCharge={onPickCharge}
             />
           ),
         )}
