@@ -36,7 +36,10 @@ import { formatDateOrdinalUTC } from '@/utils/formatUtils';
 import { formatCents } from '@/utils/moneyUtils';
 import { getWebLinkHost } from '@/utils/urlUtils';
 import { useRunwayUrlState } from '@apps/runway/useRunwayUrlState';
-import { useUnmatchCharge } from '@apps/runway/hooks/useAutoPay';
+import {
+  useBillChoices,
+  useUnmatchCharge,
+} from '@apps/runway/hooks/useAutoPay';
 import {
   AUTO_PAY_WORDS,
   HORIZON_END_WORDS,
@@ -50,7 +53,7 @@ import {
   SPEND_WORDS,
   SPILL_WORDS,
 } from '@apps/runway/constants';
-import { keepEntryFor } from '@/hooks/useBackHistory';
+import { afterBackLayersClose, keepEntryFor } from '@/hooks/useBackHistory';
 import type { OpenPurchase, PurchaseLine } from '@apps/runway/types';
 import PurchaseForm from '@apps/runway/forms/PurchaseForm';
 import RuleSheet from '@apps/runway/forms/RuleSheet';
@@ -69,6 +72,8 @@ import ReceiptFileInput, {
   type ReceiptChooser,
 } from '@apps/runway/components/ReceiptFileInput';
 import LeaveOutRow from '@apps/runway/components/LeaveOutRow';
+import BillPickView from '@apps/runway/components/BillPickView';
+import ItemMark from '@apps/runway/components/ItemMark';
 import NeedsHomeAssign from '@apps/runway/components/NeedsHomeAssign';
 import PairOffer from '@apps/runway/components/PairOffer';
 import OrderHistory from '@apps/runway/components/OrderHistory';
@@ -153,6 +158,8 @@ interface PurchaseScreenProps {
   onSuggestRule?: (placed: OpenPurchase) => void;
   /** The caption over the amount when the opener knows more than "Purchase" (a move, a card payment). */
   kindLabel?: string;
+  /** The bill whose sheet this purchase is open inside, so its own door back to that bill is left out. */
+  openedFromBillId?: string | null;
 }
 
 /** One purchase: what it was, where it came from, and the ways to change or remove it. */
@@ -164,13 +171,18 @@ function PurchaseScreen({
   hasGroupLink = true,
   onSuggestRule,
   kindLabel,
+  openedFromBillId = null,
 }: PurchaseScreenProps) {
   const { user } = useAuth();
   const { confirm } = useActionModal();
   const { isHidden } = useValuesHidden();
   const [isItemsOpen, setIsItemsOpen] = useState(false);
   const mask = (text: string) => maskForMode(text, isHidden);
-  const { openPurchase: openPurchaseInUrl } = useRunwayUrlState();
+  const {
+    openPurchase: openPurchaseInUrl,
+    showOnPlan,
+    closeMoreEntry,
+  } = useRunwayUrlState();
   const openPurchase = onOpen ?? openPurchaseInUrl;
   const { addToast } = useToast();
   const unmatch = useUnmatchCharge();
@@ -214,6 +226,7 @@ function PurchaseScreen({
   const [isAddingReceipt, setIsAddingReceipt] = useState(false);
   const [openedFromGroup, setOpenedFromGroup] = useState<string | null>(null);
   const [isBusy, setIsBusy] = useState(false);
+  const [isPickingBill, setIsPickingBill] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [justPlaced, setJustPlaced] = useState<OpenPurchase | null>(null);
   const keepOpenToSuggest = onSuggestRule ?? setJustPlaced;
@@ -260,6 +273,7 @@ function PurchaseScreen({
     expenses.find((entry) => entry.id === purchase?.expenseId) ?? null;
   const groupRead = useExpensePurchases(group?.id ?? null);
   const groupPurchases = groupRead.purchases;
+  const billChoices = useBillChoices(purchase);
   const receiptsResult = useReceiptImages(purchaseId);
   const receipts =
     receiptsResult.status === 'loaded' ? receiptsResult.images : [];
@@ -722,6 +736,35 @@ function PurchaseScreen({
     );
   }
 
+  if (isPickingBill) {
+    return (
+      <FormSheet
+        isOpen
+        isDrawerWhenShort
+        onClose={onClose}
+        title={title}
+        actions={<ValuesEyeButton />}
+      >
+        <div className='pb-4'>
+          <BillPickView
+            purchase={purchase}
+            onBack={() => setIsPickingBill(false)}
+            onDone={onClose}
+          />
+        </div>
+      </FormSheet>
+    );
+  }
+
+  const openBill = () => {
+    if (billRef === null) return;
+    onClose();
+    closeMoreEntry();
+    afterBackLayersClose(
+      () => void showOnPlan('bills', { itemId: billRef.billId }),
+    );
+  };
+
   const editRows = (
     <>
       {billRef === null && (
@@ -783,6 +826,17 @@ function PurchaseScreen({
           <EmailPurchaseNotice purchase={purchase} onDone={onClose} />
           {billRef !== null && (
             <ActionGroup isRoomy>
+              {billRef.billId !== openedFromBillId && (
+                <ActionRow
+                  isGrouped
+                  isRoomy
+                  hasChevron
+                  icon={<ItemMark itemId={billRef.billId} name={billName} />}
+                  label={mask(billName)}
+                  subtitle={AUTO_PAY_WORDS.billDoorSub}
+                  onClick={openBill}
+                />
+              )}
               <ActionRow
                 isGrouped
                 isRoomy
@@ -932,6 +986,25 @@ function PurchaseScreen({
               onDone={onClose}
               onSuggestRule={keepOpenToSuggest}
             />
+          )}
+          {isPlaceable && billChoices.length > 0 && (
+            <div className='space-y-2'>
+              <p className='text-sm font-medium'>
+                {AUTO_PAY_WORDS.itsABillCaption}
+              </p>
+              <ActionGroup isRoomy>
+                <ActionRow
+                  isGrouped
+                  isRoomy
+                  hasChevron
+                  icon={<ReceiptText />}
+                  label={AUTO_PAY_WORDS.itsABill}
+                  subtitle={AUTO_PAY_WORDS.itsABillSub}
+                  isDisabled={isBusy}
+                  onClick={() => setIsPickingBill(true)}
+                />
+              </ActionGroup>
+            </div>
           )}
           <ActionGroup
             isRoomy
