@@ -27,7 +27,7 @@ Shipping notices are never purchases. A confirmation email is "Confirmation".
 
 ## A purchase alert becomes a purchase
 
-The purchase takes the date in the email (or the day it arrived), the shop's clean name, and the card or account matching its last four digits when exactly one does. It lands in Needs a home with one line for its full amount.
+The purchase takes the date in the email (or the day it arrived), the shop's clean name, and the card or account matching its last four digits when exactly one does. It lands in Needs a home with one line for its full amount, once the server's next pass has run your rules over it (a rule may place it first); until then Needs a home counts it as "Checking", for at most 10 minutes.
 
 If that card or account is linked to a bank, the purchase waits for the bank's own charge (an order that names no card waits too, when any bank is linked). While waiting, it is held against Free to Spend like a pending charge, never counted twice.
 
