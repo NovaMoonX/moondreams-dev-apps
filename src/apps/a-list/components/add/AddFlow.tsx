@@ -462,6 +462,7 @@ export function AddFlow({
         }),
       ).unwrap();
     } catch (saveError) {
+      console.error('Trailer pick priority write failed', saveError);
       if (chosenPrioritiesRef.current[key] === priority) {
         setPickPriority(key, previous);
       }
@@ -562,6 +563,7 @@ export function AddFlow({
     dropPendingPick(key);
 
     if (outcome.error !== null) {
+      console.error('Trailer pick save failed', outcome.error);
       setPickPriority(key, null);
       addToast({
         title: `Couldn't save ${result.title}`,
@@ -668,17 +670,19 @@ export function AddFlow({
                   void fillPickDetails(uid, key);
                 }
               })
-              .catch((undoError: unknown) =>
+              .catch((undoError: unknown) => {
+                console.error('Trailer pick undo failed', undoError);
                 addToast({
                   title: `Couldn't put ${item.movie.title} back`,
                   description: getErrorMessage(undoError, 'Please try again.'),
                   type: 'error',
-                }),
-              );
+                });
+              });
           },
         },
       });
     } catch (removeError) {
+      console.error('Trailer pick removal failed', removeError);
       addToast({
         title: 'Unable to take it off',
         description: getErrorMessage(removeError, 'Please try again.'),
