@@ -4,7 +4,7 @@ import type { Unsubscribe } from 'firebase/firestore';
 
 import { useAuth } from '@/hooks/useAuth';
 import { createSealedReader } from '@lib/security';
-import { getHelmEncryption } from '@apps/helm/queries/helmKeyQueries';
+import { openHelmEncryption } from '@apps/helm/queries/helmKeyQueries';
 import { openJson } from '@apps/helm/security';
 import { startTopicVersionsListener } from '@apps/helm/store/listeners/topicListener';
 import type { OpenTopicVersion } from '@apps/helm/types';
@@ -36,7 +36,7 @@ export function useTopicVersions(
       console.error('Helm topic history failed', error);
       if (!run.isStopped) setState({ key, versions: null, hasFailed: true });
     };
-    getHelmEncryption(uid)
+    openHelmEncryption(uid)
       .then((encryption) => {
         if (run.isStopped) return;
         run.stop = startTopicVersionsListener(
