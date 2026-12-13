@@ -308,21 +308,25 @@ export const selectHistoryListedDays = createSelector(
       .sort((a, b) => b.on - a.on || (a.dayKey < b.dayKey ? -1 : 1)),
 );
 
-/** The confirmed days' ids as one string, or null until the days are read; the records listener restarts when it changes. */
+/** The confirmed days' ids among every day read, as one string, or null until the days are read; the records listener restarts when it changes, and reads ahead of a wider window before it is shown. */
 export const selectConfirmedDayIds = (state: RootState): string | null =>
-  selectIsDaysLoaded(state)
-    ? state.runway.days
-        .filter((day) => day.status === 'confirmed')
-        .map((day) => day.id)
-        .sort()
-        .join(',')
-    : null;
+  state.runway.listenDayIds;
 
-/** True once the records of every confirmed day in the window have been read. */
-export const selectIsRecordsReady = (state: RootState) => {
-  const ids = selectConfirmedDayIds(state);
-  return ids !== null && state.runway.recordsFor === ids;
-};
+/** True once the records of every confirmed day on screen have been read, so a wider read under way keeps it true. */
+export const selectIsRecordsReady = createSelector(
+  [
+    (state: RootState) => state.runway.days,
+    (state: RootState) => state.runway.recordsFor,
+  ],
+  (days, recordsFor) => {
+    if (recordsFor === null) return false;
+    const read = new Set(recordsFor.split(','));
+    const result = days.every(
+      (day) => day.status !== 'confirmed' || read.has(day.id),
+    );
+    return result;
+  },
+);
 
 const selectRecords = (state: RootState) => state.runway.records;
 
