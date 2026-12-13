@@ -1,5 +1,5 @@
 import { Button } from '@moondreamsdev/dreamer-ui/components';
-import { ChevronRight, LoaderCircle } from 'lucide-react';
+import { ChevronRight, LoaderCircle, Trash2 } from 'lucide-react';
 
 import Pill from '@/components/Pill';
 import PosterCover from '@apps/a-list/components/shared/PosterCover';
@@ -94,12 +94,13 @@ function TrailerPicksList({
             <p className='text-sm font-medium'>
               How badly do you want to see it?
             </p>
-            <div className='flex flex-wrap gap-2'>
+            <div className='flex flex-wrap gap-x-2 gap-y-3'>
               {WATCH_PRIORITIES.map((priority) => (
                 <Pill
                   key={priority}
                   emoji={WATCH_PRIORITY_EMOJIS[priority]}
                   isSelected={focused.priority === priority}
+                  className="relative before:absolute before:inset-x-0 before:-inset-y-1.5 before:content-['']"
                   onClick={() => onPriorityChange(focused.movieKey, priority)}
                 >
                   {WATCH_PRIORITY_LABELS[priority]}
@@ -112,17 +113,18 @@ function TrailerPicksList({
             variant='tertiary'
             size='sm'
             rounded='full'
-            className='text-muted-foreground -ml-2'
+            className="text-muted-foreground! relative -ml-2 gap-1.5 before:absolute before:inset-x-0 before:-inset-y-1.5 before:content-['']"
             loading={removingKey === focused.movieKey}
             disabled={focused.isSaving || removingKey !== null}
             onClick={() => onRemove(focused.movieKey)}
           >
+            <Trash2 className='size-4' aria-hidden='true' />
             Take it off my watchlist
           </Button>
         </div>
       )}
       {others.length > 0 && (
-        <ul className='scroll-cue max-h-44 space-y-0.5 overflow-y-auto'>
+        <ul className='space-y-0.5'>
           {others.map((pick) => (
             <li key={pick.movieKey}>
               <Button
