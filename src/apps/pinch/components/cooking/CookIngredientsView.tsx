@@ -2,6 +2,7 @@ import { memo, type ReactNode } from 'react';
 
 import AppCheckbox from '@/components/AppCheckbox';
 import { join } from '@moondreamsdev/dreamer-ui/utils';
+import { Button } from '@moondreamsdev/dreamer-ui/components';
 import { RotateCcw } from 'lucide-react';
 
 import ActionChips from '@/components/ActionChips';
@@ -45,7 +46,6 @@ export interface CookIngredientRowProps extends Omit<
   CookRow,
   'group' | 'groupLabel' | 'measure' | 'isLiquid' | 'ingredientKey'
 > {
-  isInStep: boolean;
   isOut: boolean;
   onToggle: (id: string, isOut: boolean) => void;
 }
@@ -58,17 +58,13 @@ export const CookIngredientRow = memo(function CookIngredientRow({
   amountText,
   isMeasured,
   conversion,
-  isInStep,
   isOut,
   onToggle,
 }: CookIngredientRowProps) {
   return (
     <li>
       <div
-        className={join(
-          'flex items-start gap-3 py-2.5',
-          isInStep && 'bg-accent/60 -mx-2 rounded-lg px-2',
-        )}
+        className='flex items-start gap-3 py-2.5'
       >
         <label className='flex min-w-0 flex-1 cursor-pointer items-start gap-3'>
           <span className='mt-0.5 inline-flex shrink-0'>
@@ -147,8 +143,6 @@ export function TickAllRow({
 interface CookIngredientsViewProps {
   recipe: Recipe;
   rows: CookRow[];
-  /** The lines the step on screen names, marked in the list when it sits beside the steps. */
-  stepLineIds: string[] | null;
   /** Some step writes an amount of its own, which scaling leaves as it is. */
   hasWrittenAmounts: boolean;
   servings: number;
@@ -165,12 +159,12 @@ interface CookIngredientsViewProps {
   isToolsShown?: boolean;
   /** A box over the whole list, and over each part when there are several, that ticks them all at once. */
   isTickAllShown?: boolean;
+  onShowUnderSteps?: () => void;
 }
 
 function CookIngredientsView({
   recipe,
   rows,
-  stepLineIds,
   hasWrittenAmounts,
   servings,
   plannedServings,
@@ -182,6 +176,7 @@ function CookIngredientsView({
   isHintShown = true,
   isToolsShown = true,
   isTickAllShown = false,
+  onShowUnderSteps,
 }: CookIngredientsViewProps) {
   const outCount = rows.filter((row) => gotOut[row.id]).length;
   const settledOut = useSettledTicks(
@@ -309,7 +304,6 @@ function CookIngredientsView({
                     amountText={row.amountText}
                     isMeasured={row.isMeasured}
                     conversion={row.conversion}
-                    isInStep={stepLineIds?.includes(row.id) ?? false}
                     isOut={gotOut[row.id] === true}
                     onToggle={onToggle}
                   />
@@ -318,6 +312,16 @@ function CookIngredientsView({
             </div>
           ))}
         </div>
+      )}
+      {onShowUnderSteps && (
+        <Button
+          type='button'
+          variant='secondary'
+          className="relative h-8! min-h-0! rounded-full! px-3! text-xs font-normal before:absolute before:inset-x-0 before:-inset-y-1 before:content-['']"
+          onClick={onShowUnderSteps}
+        >
+          Show these under each step
+        </Button>
       )}
     </div>
   );

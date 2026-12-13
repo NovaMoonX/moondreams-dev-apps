@@ -124,6 +124,8 @@ export interface CookVoiceActions {
   showEntries: (kind: CookEntryKind) => CookVoiceResult;
   closeEntries: () => CookVoiceResult;
   showStepAmounts: () => CookVoiceResult;
+  hideStepAmounts: () => CookVoiceResult;
+  setStepAmounts: (isShown: boolean) => CookVoiceResult;
   showLastNote: () => CookVoiceResult;
   addEntry: (kind: CookEntryKind) => CookVoiceResult;
   dictation: (text: string) => CookVoiceResult;
@@ -248,6 +250,10 @@ export const runCookCommand = (
       return actions.showEntries(command.entryKind);
     case 'SHOW_STEP_AMOUNTS':
       return actions.showStepAmounts();
+    case 'HIDE_STEP_AMOUNTS':
+      return actions.hideStepAmounts();
+    case 'SET_STEP_AMOUNTS':
+      return actions.setStepAmounts(command.isShown);
     case 'SHOW_LAST_NOTE':
       return actions.showLastNote();
     case 'CLOSE_ENTRIES':

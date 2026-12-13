@@ -1651,6 +1651,84 @@ expectKind(
 );
 expectKind(
   [
+    'open the step ingredients',
+    'unfold the ingredients',
+    'unfold the step ingredients',
+    'expand the ingredients',
+    'expand the step ingredients',
+    "show this step's ingredients",
+  ],
+  { kind: 'SHOW_STEP_AMOUNTS' },
+  'asking to open or unfold the step ingredients shows them',
+);
+expectKind(
+  [
+    'hide the ingredients',
+    'hide ingredients',
+    'hide the step ingredients',
+    'hide step ingredients',
+    'close the ingredients',
+    'close the step ingredients',
+    'close step ingredients',
+    'fold the ingredients',
+    'fold ingredients',
+    'fold the step ingredients',
+    'collapse the ingredients',
+    'collapse the step ingredients',
+  ],
+  { kind: 'HIDE_STEP_AMOUNTS' },
+  'asking to hide, close, fold or collapse the ingredients folds the step block',
+);
+expectKind(
+  [
+    'stop showing ingredients',
+    'stop showing the ingredients',
+    'stop showing step ingredients',
+    'stop showing the step ingredients',
+    'stop showing ingredients under the steps',
+    'stop showing ingredients under each step',
+    'turn off step ingredients',
+    'turn off the step ingredients',
+    'turn step ingredients off',
+    'turn off ingredients under the steps',
+    'turn off ingredients under each step',
+    "don't show ingredients under the steps",
+    'hide ingredients for good',
+  ],
+  { kind: 'SET_STEP_AMOUNTS', isShown: false },
+  'the saved setting is turned off only by an explicit phrase',
+);
+expectKind(
+  [
+    'turn on step ingredients',
+    'turn on the step ingredients',
+    'turn step ingredients on',
+    'turn step ingredients back on',
+    'turn on ingredients under the steps',
+    'turn on ingredients under each step',
+    'show ingredients under the steps',
+    'show the ingredients under the steps',
+    'show ingredients under each step',
+    'start showing ingredients',
+    'start showing step ingredients',
+    'bring back the step ingredients',
+    'bring back step ingredients',
+  ],
+  { kind: 'SET_STEP_AMOUNTS', isShown: true },
+  'the saved setting is turned back on by an explicit phrase',
+);
+expectKind(
+  ['show ingredients', 'show the ingredients', 'open the ingredients'],
+  { kind: 'SHOW_INGREDIENTS' },
+  'the whole list is still the plain ingredients phrases',
+);
+expectKind(
+  ['close the tips', 'close the notes', 'hide the changes'],
+  { kind: 'CLOSE_ENTRIES' },
+  'closing tips, notes and changes still closes the panel, not the step ingredients',
+);
+expectKind(
+  [
     'note from last time',
     'show the note from last time',
     'what did I note last time',

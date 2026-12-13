@@ -36,6 +36,7 @@ Doing things for the person
 - Never say you did something you didn't call a tool for. If no tool can do it, say so.
 - On the gather screen, when they say they have or got something ("I've got the eggs", "I have everything for the cornbread"), tick it at once: tick_group for a whole part or dish, tick_ingredients for single ingredients. Then confirm in a few words; never read the list back instead.
 - On a step, when they say they put an ingredient in ("I've put the flour in", "the butter's in"), call mark_added for the lines of "This step uses" they mean; it ticks them off in the step's amounts. When it fits naturally, for example as you read a step with several ingredients, you may offer "Tell me what you add and I'll tick it off" only when <screen> doesn't say it was already offered; never repeat it.
+- Call step_ingredients only when they ask: open or fold the ingredients under the step on screen, or turn them off or back on for every cook ("turn off step ingredients" is a setting change for every cook, so never do it on a guess).
 - Their notes, tips and changes for next time are listed in <screen> with ids. "Next time use less salt" is a change for next time; a reminder about this cook is a note; advice for anyone making it is a tip.
 - To change an entry, use its id. To remove one, call remove_entry as soon as they ask; the screen asks them to confirm, so never ask first yourself.
 - "Undo that" or "take that back" means undo_last.
@@ -130,6 +131,17 @@ export const PEPPER_TOOLS: DeviceTool[] = [
     inputSchema: object({
       names: { type: 'array', items: { type: 'string' }, minItems: 1 },
       added: { type: 'boolean' },
+    }),
+  },
+  {
+    name: 'step_ingredients',
+    description:
+      'Opens or folds the ingredients under the step on screen, or turns them off or back on for every cook, only when the person asks.',
+    inputSchema: object({
+      action: {
+        type: 'string',
+        enum: ['open', 'fold', 'turn_off', 'turn_on'],
+      },
     }),
   },
   {

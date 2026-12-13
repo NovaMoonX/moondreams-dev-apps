@@ -31,6 +31,7 @@ export const DEFAULT_PINCH_SETTINGS: PinchSettings = {
   freezerDays: null,
   suggestPhotos: true,
   calendarStats: false,
+  stepIngredients: true,
   defaultTab: DEFAULT_PINCH_TAB,
   voice: {
     hasAgreed: null,
@@ -111,6 +112,7 @@ export interface PinchSettingsPatch {
   freezerDays?: number;
   suggestPhotos?: boolean;
   calendarStats?: boolean;
+  stepIngredients?: boolean;
   defaultTab?: PinchStartTab;
   voice?: Partial<PinchVoiceSettings>;
   units?: Partial<PinchUnitSettings>;
@@ -128,6 +130,8 @@ export const createSettings = (
   freezerDays: patch.freezerDays ?? DEFAULT_PINCH_SETTINGS.freezerDays,
   suggestPhotos: patch.suggestPhotos ?? DEFAULT_PINCH_SETTINGS.suggestPhotos,
   calendarStats: patch.calendarStats ?? DEFAULT_PINCH_SETTINGS.calendarStats,
+  stepIngredients:
+    patch.stepIngredients ?? DEFAULT_PINCH_SETTINGS.stepIngredients,
   defaultTab: patch.defaultTab ?? DEFAULT_PINCH_SETTINGS.defaultTab,
   voice: { ...DEFAULT_PINCH_SETTINGS.voice, ...patch.voice },
   units: { ...DEFAULT_PINCH_SETTINGS.units, ...patch.units },
@@ -156,6 +160,9 @@ export const getSettingsUpdates = (
   ...(patch.calendarStats === undefined
     ? []
     : [{ path: ['calendarStats'], value: patch.calendarStats }]),
+  ...(patch.stepIngredients === undefined
+    ? []
+    : [{ path: ['stepIngredients'], value: patch.stepIngredients }]),
   ...(patch.defaultTab === undefined
     ? []
     : [{ path: ['defaultTab'], value: patch.defaultTab }]),

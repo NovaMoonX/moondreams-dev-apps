@@ -193,7 +193,6 @@ function AllTogetherList({
                   ? null
                   : { key: `all:${line.key}`, text: conversion }
               }
-              isInStep={false}
               isOut={isLineOut(line)}
               onToggle={toggle}
             />
@@ -277,7 +276,6 @@ function CookGatherView({
               <CookIngredientsView
                 recipe={dish.recipe}
                 rows={dish.rows}
-                stepLineIds={null}
                 hasWrittenAmounts={dish.hasWrittenAmounts}
                 servings={dish.servings}
                 plannedServings={dish.plannedServings}

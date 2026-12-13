@@ -176,6 +176,8 @@ export interface PinchSettings {
   suggestPhotos: boolean;
   /** Whether the Calendar draws its stat tiles (the total, the averages and the daily nutrition) above the week or month. Saved with the account, so it follows the person to another device. A document written before this key lacks it, which reads as false. */
   calendarStats: boolean;
+  /** Whether cooking mode draws what each step uses under its words. A document written before this key lacks it, which reads as true. */
+  stepIngredients: boolean;
   /** The tab Pinch opens on, on every device. A document written before this key lacks it, which reads as Recipes. */
   defaultTab: PinchStartTab;
   /** Hands-free cooking choices. A document written before this key lacks it, which reads as every choice not made yet. */

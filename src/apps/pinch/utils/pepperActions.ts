@@ -22,6 +22,9 @@ export type PepperCookCommand = Extract<
   {
     kind:
       | 'SHOW_INGREDIENTS'
+      | 'SHOW_STEP_AMOUNTS'
+      | 'HIDE_STEP_AMOUNTS'
+      | 'SET_STEP_AMOUNTS'
       | 'SHOW_STEPS'
       | 'SHOW_TIMERS'
       | 'START_TIMER'
@@ -204,6 +207,13 @@ const readMarkAdded = (input: Record<string, unknown>): PepperCommand => {
   return cook({ kind: 'MARK_ADDED', queries, isAdded: input.added });
 };
 
+const STEP_INGREDIENT_ACTIONS = new Map<string, PepperCookCommand>([
+  ['open', { kind: 'SHOW_STEP_AMOUNTS' }],
+  ['fold', { kind: 'HIDE_STEP_AMOUNTS' }],
+  ['turn_off', { kind: 'SET_STEP_AMOUNTS', isShown: false }],
+  ['turn_on', { kind: 'SET_STEP_AMOUNTS', isShown: true }],
+]);
+
 const SCROLL_DIRECTIONS = new Map<string, 'DOWN' | 'UP' | 'TOP' | 'BOTTOM'>([
   ['down', 'DOWN'],
   ['up', 'UP'],
@@ -285,6 +295,15 @@ export const readPepperAction = (action: {
     }
     case 'mark_added':
       return readMarkAdded(input);
+    case 'step_ingredients': {
+      const command =
+        typeof input.action === 'string'
+          ? STEP_INGREDIENT_ACTIONS.get(input.action)
+          : undefined;
+      return command === undefined
+        ? invalid("I'm not sure what to do with the ingredients.")
+        : cook(command);
+    }
     case 'scroll': {
       const to =
         typeof input.direction === 'string'

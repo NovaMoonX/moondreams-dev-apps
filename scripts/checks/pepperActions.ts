@@ -24,6 +24,7 @@ const valid: Record<string, unknown> = {
   tick_ingredients: { names: ['butter'], got: true },
   tick_group: { group: 'cornbread', got: true },
   mark_added: { names: ['flour'], added: true },
+  step_ingredients: { action: 'fold' },
   scroll: { direction: 'down' },
   gather_layout: { layout: 'together' },
   add_entry: { kind: 'tip', text: "Don't crowd the pan", step: null },
@@ -152,6 +153,22 @@ assert.deepEqual(read('show', { what: 'tips' }), {
 });
 assert.ok(isInvalid('show', { what: 'finish' }));
 assert.ok(isInvalid('show', { what: 'constructor' }));
+
+// The ingredients under the step.
+[
+  ['open', { kind: 'SHOW_STEP_AMOUNTS' }],
+  ['fold', { kind: 'HIDE_STEP_AMOUNTS' }],
+  ['turn_off', { kind: 'SET_STEP_AMOUNTS', isShown: false }],
+  ['turn_on', { kind: 'SET_STEP_AMOUNTS', isShown: true }],
+].forEach(([action, command]) =>
+  assert.deepEqual(read('step_ingredients', { action }), {
+    kind: 'cook',
+    command,
+  }),
+);
+assert.ok(isInvalid('step_ingredients', { action: 'delete' }));
+assert.ok(isInvalid('step_ingredients', { action: 'constructor' }));
+assert.ok(isInvalid('step_ingredients', {}));
 
 // The gather screen's layout.
 assert.deepEqual(read('gather_layout', { layout: 'by_part' }), {
