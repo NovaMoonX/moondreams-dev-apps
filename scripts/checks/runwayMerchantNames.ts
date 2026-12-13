@@ -239,6 +239,7 @@ assert.deepEqual(await findMerchant(fake(false), 'AMZN Mktp US*9X8Y7Z'), {
   name: 'Amazon',
   logo: 'https://logos.example/amazon.png',
   category: null,
+  seenAt: 1,
 });
 assert.equal(await findMerchant(fake(false), 'Corner Deli'), null);
 assert.equal(await findMerchant(fake(false), null), null);
@@ -249,6 +250,7 @@ const known = {
   name: 'Amazon',
   logo: 'https://logos.example/amazon.png',
   category: 'GENERAL_MERCHANDISE_ONLINE_MARKETPLACES',
+  seenAt: null,
 };
 const emailed = (
   extra: Record<string, unknown> = {},
@@ -332,6 +334,16 @@ assert.notEqual(
     known,
     NOW,
   ),
+  null,
+);
+// A logo the list learned after the last check is taken at once, not a week later; one it already had is not.
+assert.deepEqual(
+  planEmailPurchaseFill(missed, { ...known, seenAt: NOW - DAY / 2 }, NOW)?.patch
+    ?.merchantLogo,
+  known.logo,
+);
+assert.equal(
+  planEmailPurchaseFill(missed, { ...known, seenAt: NOW - 2 * DAY }, NOW),
   null,
 );
 
