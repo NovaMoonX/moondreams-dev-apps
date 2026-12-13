@@ -162,6 +162,8 @@ export interface RunwayState {
   closingFor: string | null;
   /** The day this visit began, which decides how far back the history reads. */
   loadDay: DateOnly | null;
+  /** Where the reads start while the history is still unknown, so they need not wait for it. */
+  guessFrom: DateOnly | null;
   /** The `need` key of a rebuild that did not finish, so the plan opens on what it has instead of waiting for it. */
   failedRebuild: string | null;
   /** The confirmed day ids the records were read for, as the selector joins them. */
@@ -410,6 +412,7 @@ const initialState: RunwayState = {
   closing: null,
   closingFor: null,
   loadDay: null,
+  guessFrom: null,
   failedRebuild: null,
   recordsFor: null,
   changes: [],
@@ -710,6 +713,9 @@ export const runwaySlice = createSlice({
       state.loadDay = action.payload;
       syncShown(state);
     },
+    setGuessFrom: (state, action: PayloadAction<DateOnly>) => {
+      state.guessFrom = action.payload;
+    },
     setFailedRebuild: (state, action: PayloadAction<string | null>) => {
       state.failedRebuild = action.payload;
       syncShown(state);
@@ -811,6 +817,7 @@ export const {
   clearHistory,
   setClosing,
   setLoadDay,
+  setGuessFrom,
   setFailedRebuild,
   setChanges,
   setChangesFailed,
