@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 
 import { useAuth } from '@/hooks/useAuth';
 import { todayAsUtcDate } from '@apps/runway/engine/dates';
-import { getRunwayEncryption } from '@apps/runway/queries/runwayKeyQueries';
+import { openRunwayEncryption } from '@apps/runway/queries/runwayKeyQueries';
 import { startChangesListener } from '@apps/runway/store/listeners/changeListeners';
 import type { OpenChange } from '@apps/runway/types';
 import { getChangeWindow } from '@apps/runway/utils/changeWindow';
@@ -31,7 +31,7 @@ export function useItemChanges(itemId: string) {
     const run = { isCurrent: true };
     const stop: { current: (() => void) | null } = { current: null };
     const window = getChangeWindow(todayAsUtcDate(), YEAR_DAYS, 0);
-    getRunwayEncryption(uid)
+    openRunwayEncryption(uid)
       .then((encryption) => {
         if (!run.isCurrent) return;
         stop.current = startChangesListener(
