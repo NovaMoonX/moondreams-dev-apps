@@ -2616,6 +2616,8 @@ export const NOTIFY_FIRST_HOUR = 8;
 export const NOTIFY_LAST_HOUR = 21;
 export const DEFAULT_NOTIFY_HOUR = 19;
 
+/** Longest a new bank or email charge waits for the server's sort before Needs a home lists it anyway. */
+export const SORT_WAIT_MS = 10 * 60_000;
 /** Opening or returning to the app asks the banks for their latest figures, unless this device asked this recently. */
 export const FRESH_ASK_GAP_MS = 2 * 60_000;
 /** While the app stays in front, the banks are asked again this often. */
@@ -5517,6 +5519,10 @@ export const NEEDS_HOME_WORDS = {
   empty:
     'Nothing is waiting. New purchases from your bank or email show up here on their own.',
   loading: 'Getting your purchases.',
+  newArrivals: (count: number) =>
+    `Show ${count} new ${count === 1 ? 'purchase' : 'purchases'}`,
+  awaitingSort: (count: number) =>
+    `Checking ${count} ${count === 1 ? 'purchase' : 'purchases'} against your rules. ${count === 1 ? 'It shows' : 'They show'} here within a few minutes.`,
   pending: 'Pending',
   fromBank: 'from your bank',
   untitled: 'Purchase',
@@ -5736,6 +5742,9 @@ export const MEMORY_WORDS = {
   failed: 'That was not forgotten.',
 } as const;
 
+/** The day the bank debug log began keeping what each sync sent; nothing before it was recorded. */
+export const BANK_LOG_STARTED_AT = Date.UTC(2026, 11, 10);
+
 /** What a debug viewer reads about the bank's data; everyone else never sees these. */
 export const BANK_DEBUG_WORDS = {
   rowLabel: 'Behind the scenes',
@@ -5751,11 +5760,11 @@ export const BANK_DEBUG_WORDS = {
   rawTitle: 'What the bank sent',
   noRaw: 'No raw data kept for this one.',
   trailCaption: 'What the bank did with it',
-  trailEmpty:
-    'Nothing recorded yet. Events are kept for 120 days and start from the next sync.',
+  trailEmpty: (since: string) =>
+    `Nothing recorded for this one. Only what the bank sent from ${since} on is kept here, for 120 days.`,
   historyCaption: 'Bank history',
-  historyEmpty:
-    'No bank charges recorded yet. They are kept for 120 days and start from the next sync.',
+  historyEmpty: (since: string) =>
+    `Nothing new from the bank since ${since}, when this log began. Charges from before then aren\u2019t in it.`,
   viewAllJson: 'View all as JSON',
   viewAllJsonSub: 'Every charge, with when it came and whether it was pending',
   allJsonTitle: 'Bank history as JSON',
@@ -5809,8 +5818,7 @@ export const BANK_DEBUG_WORDS = {
   cantTakeMark: 'Already settled elsewhere',
   notSharedHeadline: (bank: string, name: string) =>
     `${bank} isn\u2019t sharing ${name}`,
-  sharedHeadline: (bank: string, name: string) =>
-    `${bank} is sharing ${name}`,
+  sharedHeadline: (bank: string, name: string) => `${bank} is sharing ${name}`,
   sharingSince: (date: string) => `Stopped sharing ${date}`,
   sharingSeen: (date: string | null) =>
     date === null ? 'Not seen yet' : `Last seen ${date}`,
