@@ -635,6 +635,8 @@ export function AddFlow({
             if (undonePickToasts.has(toastId)) return;
 
             undonePickToasts.add(toastId);
+            setFocusedPickKey(key);
+            setIsPickCardClosed(false);
             void dispatch(
               addWatchlistItem({
                 uid,
