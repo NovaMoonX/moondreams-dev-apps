@@ -21,6 +21,8 @@ import {
   toLocalTimeInputValue,
 } from '@/utils/dateInputUtils';
 import { reportFallback } from '@/lib/fallbacks/fallbacks';
+import { UNDO_WINDOW_MS } from '@/lib/undo';
+import { generateUuid } from '@/utils';
 import { getErrorMessage } from '@/utils/errorUtils';
 import {
   createDateInputField,
@@ -52,6 +54,7 @@ import { movieDetailsQueryOptions } from '@apps/a-list/queries/movieQueries';
 import { addViewing } from '@apps/a-list/store/actions/viewingActions';
 import {
   addWatchlistItem,
+  refreshWatchlistMovie,
   removeWatchlistItem,
   updateWatchlistItem,
 } from '@apps/a-list/store/actions/watchlistActions';
@@ -85,21 +88,8 @@ import {
 import { toTheatreSnapshot } from '@apps/a-list/utils/theatres';
 
 const SYNOPSIS_FOLD_CHARS = 200;
-// A theater's signal can stall a lookup for a long time; past this a trailer pick saves with what search knew.
-const PICK_DETAILS_WAIT_MS = 4000;
-
 const PICK_DETAILS_FALLBACK_KEY = 'a-list-trailer-pick-details';
-
-function settleWithin<T>(promise: Promise<T>, waitMs: number) {
-  const timer: { id?: ReturnType<typeof setTimeout> } = {};
-  const timeout = new Promise<never>((_, reject) => {
-    timer.id = setTimeout(
-      () => reject(new Error(`No answer within ${waitMs / 1000}s`)),
-      waitMs,
-    );
-  });
-  return Promise.race([promise, timeout]).finally(() => clearTimeout(timer.id));
-}
+const undonePickToasts = new Set<string>();
 
 interface ShowtimeValues {
   date: string;
@@ -163,7 +153,7 @@ export function AddFlow({
 }: AddFlowProps) {
   const { user } = useAuth();
   const dispatch = useAppDispatch();
-  const { addToast } = useToast();
+  const { addToast, removeToast } = useToast();
   const queryClient = useQueryClient();
   const now = useNow();
   const isPhone = useMediaQuery().isBelow('sm');
@@ -212,6 +202,8 @@ export function AddFlow({
   const [pendingPicks, setPendingPicks] = useState<TrailerPick[]>([]);
   const [focusedPickKey, setFocusedPickKey] = useState<string | null>(null);
   const [removingPickKey, setRemovingPickKey] = useState<string | null>(null);
+  // After a removal no pick is open, so a second tap in the same spot can't take off another movie.
+  const [isPickCardClosed, setIsPickCardClosed] = useState(false);
   const [chosenPriorities, setChosenPriorities] = useState<
     Record<string, WatchPriority>
   >({});
@@ -272,10 +264,12 @@ export function AddFlow({
     ...pick,
     priority: chosenPriorities[pick.movieKey] ?? pick.priority,
   }));
-  const shownPickKey =
-    trailerPicks.find((pick) => pick.movieKey === focusedPickKey)?.movieKey ??
-    trailerPicks[0]?.movieKey ??
-    null;
+  const shownPickKey = isPickCardClosed
+    ? null
+    : (trailerPicks.find((pick) => pick.movieKey === focusedPickKey)
+        ?.movieKey ??
+      trailerPicks[0]?.movieKey ??
+      null);
   // Past mode only adds seen movies, so the showing must have ended, not just started.
   const isNotYetShown =
     isPast &&
@@ -501,6 +495,7 @@ export function AddFlow({
 
     if (trailerPicks.some((pick) => pick.movieKey === result.movieKey)) {
       setFocusedPickKey(result.movieKey);
+      setIsPickCardClosed(false);
       setQuery('');
       return;
     }
@@ -527,32 +522,18 @@ export function AddFlow({
       ...current,
     ]);
     setFocusedPickKey(key);
+    setIsPickCardClosed(false);
     setQuery('');
 
-    // Poor signal in a theater shouldn't lose the title: save what search knows and the daily refresh fills in the rest.
-    const snapshot = await settleWithin(
-      queryClient.fetchQuery(movieDetailsQueryOptions(key)),
-      PICK_DETAILS_WAIT_MS,
-    ).catch((detailsError): MovieSnapshot => {
-      reportFallback({
-        key: PICK_DETAILS_FALLBACK_KEY,
-        feature: 'A-List trailer picks',
-        wanted: "the movie's details (release date, runtime, rating)",
-        used: 'the title and poster from search, filled in by the daily refresh',
-        reason: 'the movie lookup failed or took too long',
-        cause: {
-          stage: 'getMovie',
-          detail: getErrorMessage(detailsError, 'Unknown error'),
-        },
-      });
-      return {
-        title: result.title,
-        releaseDate: null,
-        posterUrl: result.posterUrl,
-        runtimeMinutes: null,
-        contentRating: null,
-      };
-    });
+    // The save never waits on the movie lookup: a theater's signal can stall it, so details are filled in after.
+    const snapshot: MovieSnapshot = {
+      title: result.title,
+      releaseDate:
+        'opensOn' in result ? (result as PopularMovie).opensOn : null,
+      posterUrl: result.posterUrl,
+      runtimeMinutes: null,
+      contentRating: null,
+    };
     const sentPriority =
       chosenPrioritiesRef.current[key] ?? DEFAULT_WATCH_PRIORITY;
 
@@ -605,20 +586,75 @@ export function AddFlow({
     if (latestPriority && latestPriority !== sentPriority) {
       void writePickPriority(key, result.title, latestPriority, sentPriority);
     }
+    void fillPickDetails(user.uid, key);
+  };
+
+  const fillPickDetails = async (uid: string, key: string) => {
+    try {
+      const movie = await queryClient.fetchQuery(movieDetailsQueryOptions(key));
+      await dispatch(
+        refreshWatchlistMovie({ uid, movieKey: key, movie }),
+      ).unwrap();
+    } catch (detailsError) {
+      reportFallback({
+        key: PICK_DETAILS_FALLBACK_KEY,
+        feature: 'A-List trailer picks',
+        wanted: "the movie's details (release date, runtime, rating)",
+        used: 'the title and poster from search, until a later refresh fills in the rest',
+        reason: 'looking up or saving the movie details failed',
+        cause: {
+          stage: 'getMovie',
+          detail: getErrorMessage(detailsError, 'Unknown error'),
+        },
+      });
+    }
   };
 
   const handleRemovePick = async (key: string) => {
-    if (!user) {
+    const item = watchlist.find((entry) => entry.movieKey === key);
+    if (!user || !item) {
       return;
     }
 
+    const uid = user.uid;
     setRemovingPickKey(key);
     try {
-      await dispatch(
-        removeWatchlistItem({ uid: user.uid, movieKey: key }),
-      ).unwrap();
-      setFocusedPickKey(null);
+      await dispatch(removeWatchlistItem({ uid, movieKey: key })).unwrap();
+      setIsPickCardClosed(true);
       setPickPriority(key, null);
+      const toastId = generateUuid();
+      addToast({
+        id: toastId,
+        title: 'Taken off your watchlist',
+        description: item.movie.title,
+        duration: UNDO_WINDOW_MS,
+        action: {
+          label: 'Undo',
+          onClick: () => {
+            removeToast(toastId);
+            if (undonePickToasts.has(toastId)) return;
+
+            undonePickToasts.add(toastId);
+            void dispatch(
+              addWatchlistItem({
+                uid,
+                movieKey: key,
+                movie: item.movie,
+                priority: item.priority,
+                preferredFormat: item.preferredFormat,
+              }),
+            )
+              .unwrap()
+              .catch((undoError: unknown) =>
+                addToast({
+                  title: `Couldn't put ${item.movie.title} back`,
+                  description: getErrorMessage(undoError, 'Please try again.'),
+                  type: 'error',
+                }),
+              );
+          },
+        },
+      });
     } catch (removeError) {
       addToast({
         title: 'Unable to take it off',
@@ -722,11 +758,14 @@ export function AddFlow({
 
       return isQuick ? (
         <div className='space-y-3'>
-          {shownPickKey !== null && (
+          {trailerPicks.length > 0 && (
             <TrailerPicksList
               picks={trailerPicks}
               focusedKey={shownPickKey}
-              onFocus={setFocusedPickKey}
+              onFocus={(key) => {
+                setFocusedPickKey(key);
+                setIsPickCardClosed(false);
+              }}
               onPriorityChange={handlePickPriority}
               onRemove={(key) => void handleRemovePick(key)}
               removingKey={removingPickKey}
@@ -734,7 +773,7 @@ export function AddFlow({
           )}
           <p className='text-muted-foreground text-sm'>
             {trailerPicks.length === 0
-              ? 'Tap a title to save it. You can say how badly you want to see it right after.'
+              ? 'Tap the movie you just saw a trailer for.'
               : 'Saw another one? Tap it to save it too.'}
           </p>
           {picker}

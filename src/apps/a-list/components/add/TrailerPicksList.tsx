@@ -1,7 +1,9 @@
 import { Button } from '@moondreamsdev/dreamer-ui/components';
+import { useState } from 'react';
 import { ChevronRight, LoaderCircle, Trash2 } from 'lucide-react';
 
 import Pill from '@/components/Pill';
+import ShowMoreButton from '@/components/ShowMoreButton';
 import PosterCover from '@apps/a-list/components/shared/PosterCover';
 import {
   WATCH_PRIORITIES,
@@ -9,6 +11,8 @@ import {
   WATCH_PRIORITY_LABELS,
 } from '@apps/a-list/constants';
 import type { WatchPriority } from '@apps/a-list/types';
+
+const EARLIER_PICKS_SHOWN = 2;
 
 export interface TrailerPick {
   movieKey: string;
@@ -21,7 +25,8 @@ export interface TrailerPick {
 interface TrailerPicksListProps {
   /** Newest first. */
   picks: TrailerPick[];
-  focusedKey: string;
+  /** Null when no pick is open, as after a removal. */
+  focusedKey: string | null;
   onFocus: (movieKey: string) => void;
   onPriorityChange: (movieKey: string, priority: WatchPriority) => void;
   onRemove: (movieKey: string) => void;
@@ -58,6 +63,11 @@ function TrailerPicksList({
 }: TrailerPicksListProps) {
   const focused = picks.find((pick) => pick.movieKey === focusedKey);
   const others = picks.filter((pick) => pick.movieKey !== focusedKey);
+  // A short phone keeps the search on the first screen: only the latest earlier picks show until asked.
+  const [isAllShown, setIsAllShown] = useState(false);
+  const othersShown = isAllShown
+    ? others
+    : others.slice(0, EARLIER_PICKS_SHOWN);
 
   return (
     <section className='space-y-2'>
@@ -125,7 +135,7 @@ function TrailerPicksList({
       )}
       {others.length > 0 && (
         <ul className='space-y-0.5'>
-          {others.map((pick) => (
+          {othersShown.map((pick) => (
             <li key={pick.movieKey}>
               <Button
                 type='button'
@@ -156,6 +166,14 @@ function TrailerPicksList({
             </li>
           ))}
         </ul>
+      )}
+      {others.length > EARLIER_PICKS_SHOWN && (
+        <ShowMoreButton
+          isOpen={isAllShown}
+          onClick={() => setIsAllShown((current) => !current)}
+        >
+          {isAllShown ? 'Show fewer' : `Show all ${others.length}`}
+        </ShowMoreButton>
       )}
     </section>
   );
