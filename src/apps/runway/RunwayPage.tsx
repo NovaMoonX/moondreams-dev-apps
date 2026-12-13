@@ -84,7 +84,10 @@ import {
 import { setKeyStatus } from '@apps/runway/store/runwaySlice';
 import { useClosings } from '@apps/runway/hooks/useClosings';
 import { useClearPriorityDialOnLeave } from '@apps/runway/hooks/usePriorityDial';
-import { selectHistory } from '@apps/runway/store/selectors/historySelectors';
+import {
+  selectHistory,
+  selectIsWindowLoaded,
+} from '@apps/runway/store/selectors/historySelectors';
 import { useSyncOnReturn } from '@apps/runway/hooks/useSyncOnReturn';
 import { useFreshListenersOnReturn } from '@/hooks/useFreshListenersOnReturn';
 import { useIsGateOpen } from '@/hooks/useFeatureGates';
@@ -430,6 +433,7 @@ function RunwayContent() {
     isDeletingPlan ? null : (user?.uid ?? null),
   );
   const historyStatus = useAppSelector((state) => selectHistory(state).status);
+  const isHistoryShown = useAppSelector(selectIsWindowLoaded);
 
   const tryAgain = () => {
     dispatch(setKeyStatus('loading'));
@@ -506,7 +510,8 @@ function RunwayContent() {
     if (
       keyStatus === 'ready' &&
       isPlanLoaded &&
-      (historyStatus === 'building' || historyStatus === 'failed')
+      ((historyStatus === 'building' && !isHistoryShown) ||
+        historyStatus === 'failed')
     ) {
       return (
         <div className='page'>
