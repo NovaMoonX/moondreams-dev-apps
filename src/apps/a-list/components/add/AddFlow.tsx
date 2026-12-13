@@ -3,6 +3,7 @@ import { useRef, useState } from 'react';
 import { Button, Form } from '@moondreamsdev/dreamer-ui/components';
 import { useToast } from '@moondreamsdev/dreamer-ui/hooks';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useStore } from 'react-redux';
 import { ChevronLeft, ExternalLink, Play } from 'lucide-react';
 
 import ModalFooterActions from '@/components/ModalFooterActions';
@@ -12,7 +13,7 @@ import { SubviewHeader } from '@/components/Subview';
 import { useMediaQuery } from '@/hooks/useMediaQuery';
 import { useAuth } from '@/hooks/useAuth';
 import { useNow } from '@/hooks/useNow';
-import { useAppDispatch, useAppSelector } from '@/store';
+import { useAppDispatch, useAppSelector, type RootState } from '@/store';
 import {
   fromDateInputValue,
   fromLocalDateAndTimeInputValues,
@@ -155,6 +156,7 @@ export function AddFlow({
   const dispatch = useAppDispatch();
   const { addToast, removeToast } = useToast();
   const queryClient = useQueryClient();
+  const store = useStore<RootState>();
   const now = useNow();
   const isPhone = useMediaQuery().isBelow('sm');
   const seenCounts = useAppSelector(selectSeenCountByMovieKey);
@@ -592,6 +594,11 @@ export function AddFlow({
   const fillPickDetails = async (uid: string, key: string) => {
     try {
       const movie = await queryClient.fetchQuery(movieDetailsQueryOptions(key));
+      const isStillListed = selectActiveWatchlistItems(store.getState()).some(
+        (entry) => entry.movieKey === key,
+      );
+      if (!isStillListed) return;
+
       await dispatch(
         refreshWatchlistMovie({ uid, movieKey: key, movie }),
       ).unwrap();
@@ -647,6 +654,20 @@ export function AddFlow({
               }),
             )
               .unwrap()
+              .then((saved) => {
+                if (!saved.created) {
+                  addToast({
+                    title: saved.restored
+                      ? 'Back on your watchlist'
+                      : 'Already on your watchlist',
+                    description: item.movie.title,
+                  });
+                  return;
+                }
+                if (item.movie.runtimeMinutes === null) {
+                  void fillPickDetails(uid, key);
+                }
+              })
               .catch((undoError: unknown) =>
                 addToast({
                   title: `Couldn't put ${item.movie.title} back`,
