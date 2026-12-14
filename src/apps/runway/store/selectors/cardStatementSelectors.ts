@@ -35,6 +35,7 @@ export const selectBankDueByCard = createSelector(
     (state: RootState) => state.runway.cardStatements,
     (state: RootState) => state.runway.links,
     (state: RootState) => state.runway.startedPayments,
+    (state: RootState) => state.runway.purchases,
     (state: RootState) => state.runway.plan?.startDate ?? 0,
     () => todayAsUtcDate(),
   ],
@@ -44,6 +45,7 @@ export const selectBankDueByCard = createSelector(
     cardStatements,
     links,
     started,
+    purchases,
     startDate,
     today,
   ): Record<string, DueCard | null> =>
@@ -52,6 +54,7 @@ export const selectBankDueByCard = createSelector(
       cards,
       runway: { cardStatements, links },
       started,
+      purchases,
       startDate,
       today,
       days: CARD_DUE_WARN_DAYS,
