@@ -1939,12 +1939,10 @@ export const SPEND_WORDS = {
   envelopeAdd: 'Add a purchase',
   sheetTitle: 'Purchase',
   refundSheetTitle: 'Refund',
-  empty:
-    'Nothing spent yet. Add what you spend and each envelope shows what is left.',
+  empty: 'Nothing spent yet.',
   loading: 'Getting your purchases.',
   search: 'Search purchases',
   noMatch: 'No purchase matches that.',
-  windowFrom: 'Showing purchases from',
   all: 'All',
   amount: 'Amount',
   refundAmount: 'Amount refunded',
@@ -1963,8 +1961,7 @@ export const SPEND_WORDS = {
   linkPlaceholder: 'Paste an order page or receipt link',
   addLink: 'Add a link',
   needsWebLink: 'Enter a web link, or remove it.',
-  groupHint:
-    'A group adds up its purchases, like a trip. It changes no balance.',
+  groupHint: 'Adds up a trip’s purchases.',
   group: 'Group',
   groupPlaceholder: 'Chicago trip',
   addGroup: 'Add to a group',
@@ -2013,12 +2010,10 @@ export const SPEND_WORDS = {
   showAllItems: 'Show all',
   showFewerItems: 'Show fewer',
   purchaseActionsCaption: 'This purchase',
-  addReceiptSub: 'A photo or screenshot. Sealed, and kept until you delete it.',
+  addReceiptSub: 'Photo or screenshot',
   receiptPhotos: (count: number) =>
     count === 1 ? '1 photo' : `${count} photos`,
   chooseReceipts: 'Choose photos',
-  receiptHelp:
-    'Photos or screenshots of the receipt. They are sealed on this device before they upload.',
   receiptLimit: (max: number) => `A purchase holds up to ${max} receipts.`,
   receiptNotImage: 'Only photos and screenshots can be added.',
   receiptTooBig: 'That one is too large to keep, even shrunk. Try another.',
@@ -2029,16 +2024,16 @@ export const SPEND_WORDS = {
   removeReceiptFile: 'Remove photo',
   removeAllReceiptFiles: 'Remove all',
   receiptsHeld: (count: number) =>
-    `This purchase has ${count === 1 ? '1 receipt' : `${count} receipts`}. View or remove ${count === 1 ? 'it' : 'them'} from the purchase.`,
+    `${count === 1 ? '1 receipt is' : `${count} receipts are`} kept on the purchase.`,
   receiptsLoadFailed:
     'Receipts did not load. Reopen the purchase to try again.',
   receiptFormat:
     "That photo's format can't be shown here. Try a screenshot or a JPEG.",
   receiptOffline: "You're offline. Nothing was added.",
   receiptOfflineAfterSave:
-    "The purchase saved. You're offline, so the receipts were not added; add them from the purchase.",
+    "Saved. You're offline, so the receipts did not upload. Add them from the purchase.",
   receiptsLeftBehind: (failed: number, total: number) =>
-    `The purchase saved. ${failed} of ${total} receipt${total === 1 ? '' : 's'} did not upload; add ${failed === 1 ? 'it' : 'them'} from the purchase.`,
+    `Saved. ${failed} of ${total} receipt${total === 1 ? '' : 's'} did not upload. Add ${failed === 1 ? 'it' : 'them'} from the purchase.`,
   receiptsRemovedWithPurchase: (count: number) =>
     `Its ${count} receipt${count === 1 ? ' is' : 's are'} deleted too.`,
   receiptsLeftWithPurchase:
@@ -2058,7 +2053,7 @@ export const SPEND_WORDS = {
   receiptRemoved: 'Receipt removed',
   receiptRemoveFailed: 'The receipt did not remove. Nothing was changed.',
   receiptDownloadName: 'receipt.webp',
-  moreDetails: 'More about it',
+  moreDetails: 'More',
   removeDetail: 'Remove',
   markRefund: 'This is a refund',
   unmarkRefund: 'Not a refund',
@@ -2817,7 +2812,7 @@ export const PURCHASE_COST_WORDS = {
     `${item} has ${left} left. The other ${other} comes out of Free to Spend.`,
   takeBackTitle: (cost: string) => `Take back ${cost}`,
   takeBackText: (amount: string, date: string, gives: string | null) =>
-    `The ${amount} purchase on ${date} is removed from Spend.${gives === null ? '' : ` ${gives}.`} It stays in History.`,
+    `Removes the ${amount} purchase from ${date}.${gives === null ? '' : ` ${gives}.`}`,
   removeAlsoUnpays: (cost: string, item: string) =>
     cost === ''
       ? `It paid a cost on ${item}, which goes back to unpaid.`
@@ -2827,7 +2822,7 @@ export const PURCHASE_COST_WORDS = {
   paysSub: 'Paid by this purchase',
   partPaysSub: 'One of the charges that pay it',
   removeAlsoPart: (cost: string, item: string) =>
-    `It was one of the charges paying ${cost} on ${item}, and comes off what’s counted so far.`,
+    `It comes off what’s counted toward ${cost} on ${item}.`,
   stays: (item: string) => `It stays on ${item}`,
   noneHint: (item: string) => `Lowers what ${item} has left; pays no cost`,
   pickHint: (cost: string) => `Marks ${cost} paid`,
@@ -3820,7 +3815,7 @@ export const SPEND_FILTER_WORDS = {
     notCounted: 'Not counted',
   },
   paidWith: 'Card or account',
-  where: 'Where it went',
+  where: 'Envelope',
   needsHome: 'Needs a home',
   freeToSpend: 'Free to Spend',
   amount: 'Amount',
@@ -3828,12 +3823,7 @@ export const SPEND_FILTER_WORDS = {
   amountChip: (from: string, to: string) => `${from} to ${to}`,
   minLabel: 'Lowest amount',
   maxLabel: 'Highest amount',
-  notCountedHelp:
-    'Left out of spending, paid to a bill, or from before you linked.',
   paidBill: (name: string) => `Paid ${name}`,
-  moneyInHelp:
-    'Deposits and refunds. Moves between your own accounts are left out.',
-  refundsHelp: 'Money a store or a card gave back.',
   cameBack: 'Came back',
   inFree: 'In Free to Spend',
   toPay: 'Your pay',
@@ -3841,8 +3831,8 @@ export const SPEND_FILTER_WORDS = {
   onItsWay: 'On its way',
   onItsWayIntro:
     'The bank has not settled these yet, so they don’t count as money in until they clear.',
-  onItsWayPending: 'Not counted until it clears',
-  waitingFor: (account: string) => `Waiting for ${account} to clear`,
+  onItsWayPending: 'Pending',
+  waitingFor: (account: string) => `Pending · ${account}`,
   otherAccount: 'the other account',
   show: (count: number) =>
     `Show ${count} ${count === 1 ? 'purchase' : 'purchases'}`,
@@ -3861,7 +3851,7 @@ export const SPEND_PERIOD_WORDS = {
   period: 'Period',
   months: 'Older months',
   failed: 'These purchases did not load. Nothing was changed.',
-  emptyPeriod: 'Nothing was spent in this period.',
+  emptyPeriod: 'Nothing spent.',
   loading: 'Getting these purchases.',
 } as const;
 
@@ -4643,8 +4633,7 @@ export const BILL_PAY_WORDS = {
 export const ACCOUNT_WORDS = {
   sectionTitle: 'Accounts',
   add: 'Add an account',
-  emptyTitle:
-    'Add the accounts your money sits in, and say which goals and envelopes each one holds.',
+  emptyTitle: 'Add where your money sits.',
   pullsFrom: 'Cards and bills pull from it',
   noBalance: 'No balance yet',
   unknown: 'Not known yet',
@@ -4656,7 +4645,7 @@ export const ACCOUNT_WORDS = {
   autoCheckChip: 'Checks every 5\u00a0min',
   autoCheckTitle: 'Kept up to date',
   autoCheck: (bank: string) =>
-    `While Runway is open, it asks ${bank} for this balance every 5 minutes, and again when you open it or pull down. Accounts without this chip update whenever their bank shares a new balance, usually a few times a day.`,
+    `Runway asks ${bank} every 5 minutes while it is open.`,
   pendingAmount: (amount: string) => `${amount}\u00a0pending`,
   holdsTitle: 'What it holds',
   holdsEmpty: 'Nothing is held here yet.',
@@ -4682,7 +4671,7 @@ export const ACCOUNT_WORDS = {
   change: 'Change the account',
   changeSub: 'Name, bank, last 4 digits and more',
   archive: 'Archive',
-  archiveSub: 'It leaves the list; what it held is no longer placed in it.',
+  archiveSub: 'Goals and envelopes in it become unassigned.',
   archiveConfirmTitle: (name: string) => `Archive ${name}`,
   archiveConfirmText: 'Archive',
   archived: (name: string) => `${name} archived`,
@@ -4697,7 +4686,6 @@ export const ACCOUNT_WORDS = {
   kindLabel: 'Kind',
   lastFourTitle: 'What are its last 4 digits?',
   lastFourLabel: 'Last 4 digits',
-  lastFourHint: 'Tells two accounts at one bank apart.',
   lastFourSkip: 'Skip',
   lastFourNone: 'Not given',
   needsFourDigits: 'Type 4 digits, or skip.',
@@ -4738,13 +4726,11 @@ export const ACCOUNT_WORDS = {
   apyTitle: 'Does it earn interest?',
   apyLabel: 'APY',
   apyPlaceholder: '4.10',
-  apyHint: 'The yearly rate your bank shows (APY). Leave it empty for none.',
   apyNone: 'No interest',
   apyNeeded: 'Type a rate like 4.10, up to 25%, or leave it empty.',
   interestDayTitle: 'Which day does the interest arrive?',
   interestDayLabel: 'Interest day',
   interestDayPlaceholder: 'Last day',
-  interestDayHint: 'A day from 1 to 31. Leave it empty for the last day.',
   interestLastDay: 'Last day of the month',
   changeInterestLastDay: 'the last day of the month',
   interestDayNeeded: 'Type a day from 1 to 31, or leave it empty.',
@@ -4824,7 +4810,6 @@ export const ACCOUNT_WORDS = {
   balanceSaved: (name: string) => `Balance of ${name} updated`,
   balanceFailed: 'The balance was not saved',
   balanceNotNow: 'Not now',
-  balanceHint: 'Leave it empty to add it later.',
   balanceNeeded: 'Type an amount.',
   balanceSame: 'That is already the balance for today.',
   needsPull: 'Say whether cards and bills pull from it.',
@@ -4890,7 +4875,6 @@ export const CARD_WORDS = {
     `You have another ${issuer} card; give this one a name.`,
   owesTitle: 'What does it owe right now?',
   owesLabel: 'Owes now',
-  owesHint: 'What you charged before you started using Runway.',
   nothingYet: 'Nothing yet',
   needsIssuer: 'Say who issues it.',
   needsName: 'Give it a name, or say it has none.',
@@ -4905,7 +4889,7 @@ export const CARD_WORDS = {
   payDay: 'Paid',
   payAction: 'Pay off',
   payMore: (amount: string) =>
-    `That is ${amount} more than it waits for. The extra comes out of Free to Spend.`,
+    `${amount} over what it waits for. The extra comes from Free to Spend.`,
   paidToast: (amount: string, name: string) => `Paid ${amount} to ${name}`,
   paidMinimumToast: (name: string) => `Paid the minimum on ${name}`,
   paidFullToast: (name: string) => `Paid ${name} in full`,
@@ -4929,7 +4913,6 @@ export const CARD_WORDS = {
   loading: 'Getting what each card waits for.',
   lastFourTitle: 'What are its last 4 digits?',
   lastFourLabel: 'Last 4 digits',
-  lastFourHint: 'Tells two cards from one bank apart.',
   lastFourSkip: 'Skip',
   lastFourNone: 'Not given',
   needsFourDigits: 'Type 4 digits, or skip.',
@@ -4945,8 +4928,10 @@ export const CARD_WORDS = {
   markedAllWith: (cards: string) => `Charged to ${cards}.`,
   markedPaidWith: (bill: string, card: string) =>
     `Marked ${bill} paid, charged to ${card}`,
-  freeWaitingHelp: 'Charged but not paid yet. Paying the card changes nothing.',
-  freeOnHandHelp: 'Cash only. Card spending counts when you pay.',
+  freeWaitingHelp:
+    "Charged to your cards, not paid yet. It's already set aside.",
+  freeOnHandHelp:
+    'Your cash. A card purchase lowers it only when you pay the card.',
   dueTitle: 'What day is it due each month?',
   dueLabel: 'Due',
   dueSummaryDay: (day: number, ordinal: string) =>
@@ -4960,8 +4945,7 @@ export const CARD_WORDS = {
   dueFromBank: (bank: string) => `Due date from ${bank}`,
   dueFromBankTitle: 'Due date',
   dueFromBankSummary: (date: string, bank: string) => `${date}, from ${bank}`,
-  dueFromBankBody: (bank: string) =>
-    `${bank} sets this date, so Runway follows it. If you unlink the card, the day you typed comes back.`,
+  dueFromBankBody: (bank: string) => `${bank} sets this date.`,
   statementCaption: (bank: string) => `From your ${bank} statement`,
   minimumDue: 'Minimum due',
   statementBalance: 'Statement balance',
@@ -4979,7 +4963,7 @@ export const CARD_WORDS = {
   minimumNotShared: (bank: string) =>
     `${bank} doesn\u2019t share this card\u2019s minimum`,
   minimumNotSharedLink: (bank: string) =>
-    `${bank} doesn\u2019t share this card\u2019s minimum, so Runway can\u2019t warn you before it\u2019s due`,
+    `${bank} doesn\u2019t share the minimum`,
   minimumAskShort: 'Minimum not shared',
   offerBadge: 'New',
   offerTitle: 'See your minimum payment',
@@ -5001,8 +4985,8 @@ export const CARD_WORDS = {
     `${bank} doesn\u2019t share card minimums with Runway, so this card shows none`,
   homeTitle: 'Cards',
   homeSeeAll: 'See all',
-  totalOwed: (amount: string) => `${amount} waiting to be paid on your cards`,
-  nothingOwed: 'Nothing waiting to be paid on your cards',
+  totalOwed: (amount: string) => `${amount} on your cards`,
+  nothingOwed: 'Nothing waiting on your cards',
   dueWarning: (name: string, date: string, amount: string) =>
     `${name} · due\u00a0${date} · ${amount}`,
   dueTodayWarning: (name: string, amount: string) =>
@@ -5076,9 +5060,7 @@ export const HOLDS_PROMPT_WORDS = {
     count === 1 ? 'Saved where 1 is kept' : `Saved where ${count} are kept`,
   failed: 'Some were not saved',
   askLater: 'Ask me later',
-  askLaterNote: `Home asks again in ${HOLDS_ASK_LATER_DAYS} days.`,
   dontAsk: "Don't ask again",
-  dontAskNote: 'You can still set it from each goal or envelope.',
   skipFailed: 'That did not save.',
   discardTitle: 'Discard your picks?',
   discardMessage: 'Nothing is saved until you tap Save.',
@@ -5093,9 +5075,9 @@ export const BANK_BACKED_WORDS = {
   before: 'From what you entered',
   after: 'From your accounts',
   more: (amount: string) =>
-    `Your accounts hold ${amount} more than Runway had counted, so it is now in Free to Spend.`,
+    `${amount} more from your accounts, now in Free to Spend.`,
   less: (amount: string) =>
-    `Your accounts hold ${amount} less than Runway had counted, often spending not added yet, so Free to Spend is lower.`,
+    `${amount} less from your accounts, often spending not added yet.`,
   same: 'Your accounts match what Runway had counted, so nothing moved.',
   hidden: 'Show amounts to see how they differ.',
   gotIt: 'Got it',
@@ -5280,11 +5262,8 @@ export const NEEDS_HOME_WORDS = {
   otherEnvelope: 'Another envelope',
   otherEnvelopeHorizon: 'Another envelope or Horizon item',
   chooseEnvelope: 'Choose an envelope',
-  chooseEnvelopeSub: 'From all your envelopes',
-  chooseEnvelopeHorizonSub: 'From all your envelopes and your horizon',
   pickFor: (title: string) => `For ${title}`,
-  moreOptions: 'Split it or change details',
-  moreOptionsSub: 'Several envelopes, or fix the amount',
+  moreOptions: 'Split or edit',
   undo: 'Undo',
   undoFailed: 'That was not put back.',
   sentTo: (name: string) => `Sent to ${name}`,
@@ -5302,9 +5281,8 @@ export const NEEDS_HOME_WORDS = {
     `${count} purchases from your bank matched ones you added`,
   matchedOneSub: DONE_FOR_YOU_ENGINE_WORDS.matchedOneSub,
   matchUndone: 'Match undone',
-  movesHeading: 'Moves and card payments',
-  movesHelp:
-    'Money that left one of your accounts and arrived in another account or on a card. Open one to say if that is what it was.',
+  movesHeading: 'Account moves',
+  movesHelp: 'Open one to say if it was a move or a card payment.',
   chargesHeading: 'Charges',
   moveKind: 'Move',
   cardPaymentKind: 'Card payment',
@@ -5361,8 +5339,8 @@ export const DEPOSIT_WORDS = {
     differs === null ? 'Same as expected' : differs,
   linkedOne: DEPOSIT_ENGINE_WORDS.linkedOne,
   linkedMany: (count: number) => `Linked ${count} deposits to your pay`,
-  linkedSub: 'It will not count as spending. Undo if it is not that pay.',
-  linkedManySub: 'None of them count as spending. Undo if one is wrong.',
+  linkedSub: 'Not counted as spending.',
+  linkedManySub: 'Not counted as spending.',
   linkedByYou: (day: string) => `Linked to ${day}`,
   undone: 'Link undone',
   found: (amount: string, account: string, date: string) =>
@@ -5398,11 +5376,9 @@ export const PAIR_WORDS = {
   transferred: PAIR_ENGINE_WORDS.transferred,
   paidCard: PAIR_ENGINE_WORDS.paidCard,
   pairedMany: (count: number) => `Paired ${count} moves between your accounts`,
-  transferredSub:
-    'It will not count as spending or income. Undo if it is not a move between your accounts.',
+  transferredSub: 'Not counted as spending or income.',
   paidCardSub: 'The card shows it as paid. Undo if that is wrong.',
-  pairedManySub:
-    'None of them count as spending or income. Undo if one is wrong.',
+  pairedManySub: 'Not counted as spending or income.',
   undone: 'Pairing undone',
   unpair: 'Not a move between my accounts',
   unpairSub: 'Sends both back to Needs a home',
@@ -5413,14 +5389,11 @@ export const PAIR_WORDS = {
   notPaired: 'These are not paired with each other anymore.',
   tooManyPayments: 'Too many payments were saved to this card that day.',
   lost: 'Its other side changed or is gone, so it is waiting again. Pair it again or say what it is.',
-  doorTitle: 'Moves and card payments',
+  doorTitle: 'Account moves',
   screenTitle: 'Account moves',
   doorShort: 'Account moves',
   doorNarrow: 'Moves',
-  doorSub: 'Paired by the bank’s dates and amounts',
-  screenIntro:
-    'Money moved between your own accounts or to a card. Not spending, not income.',
-  empty: 'Nothing is paired. Anything you sent back waits in Needs a home.',
+  empty: 'Nothing paired.',
   paymentMissing:
     'The card payment this was paired with is gone, so nothing was changed.',
   loading: 'Getting your moves.',
@@ -5434,7 +5407,6 @@ export const PAIR_WORDS = {
   pairedTitle: 'Paired',
   waitingCardPayment: 'Your bank calls this a card payment',
   waitingTransfer: 'Your bank calls this a move between accounts',
-  waitingIntro: 'Your bank calls these card payments or moves.',
   isSpending: 'This is spending',
   isSpendingSub: 'Back on Purchases, from Free to Spend',
 } as const;
@@ -5578,24 +5550,19 @@ export const LINK_WORDS = {
   discardConfirm: 'Discard link',
   discardFailed: 'That link was not discarded. Nothing was changed.',
   title: 'Link a bank',
-  intro: 'Sign in at your bank, and Runway can bring your accounts in.',
   introFor: (name: string) => `Link ${name} to your bank`,
-  points: [
-    'You sign in in your bank\u2019s own window. Runway never sees your password.',
-    'Your accounts and their balances come in now.',
-    'Purchases from the last 30 days follow, and new ones keep arriving.',
-  ],
+  trust: 'Runway never sees your password.',
   signIn: 'Sign in at your bank',
   signInAgain: 'Sign in at your bank again',
   addToIntro: (bank: string) =>
-    `Sign in at ${bank} again and tick the new accounts. Keep the accounts you already linked ticked. They join the link you already have.`,
+    `Sign in at ${bank} again, tick the new accounts and keep the ones you have ticked.`,
   stoppedAccounts: (bank: string, count: number) =>
-    `${count === 1 ? '1 account' : `${count} accounts`} at ${bank} ${count === 1 ? 'wasn\u2019t' : 'weren\u2019t'} shared this time and will stop updating. Add accounts again and keep ${count === 1 ? 'it' : 'them'} ticked.`,
+    `${count === 1 ? '1 account' : `${count} accounts`} at ${bank} ${count === 1 ? 'wasn\u2019t' : 'weren\u2019t'} shared and will stop updating. Add ${count === 1 ? 'it' : 'them'} again and keep ${count === 1 ? 'it' : 'them'} ticked.`,
   notNow: 'Not now',
   pickEveryAccount:
-    'Pick every account you have at this bank now. Linking the same bank a second time can disconnect the first link.',
+    'Pick every account you have at this bank. Linking it twice can disconnect the first link.',
   addToLinkedRow: (bank: string) => `Add accounts to ${bank}`,
-  addToLinkedHelp: 'Already linked? Add them there, not as a second link.',
+  addToLinkedHelp: 'Already linked',
   alreadyLinked: (bank: string) =>
     `Nothing was added: ${bank} is already linked. Add accounts to it below and pick the new ones there.`,
   twinRowValue: 'Shows up twice · open to fix',
@@ -5603,19 +5570,18 @@ export const LINK_WORDS = {
   combineHelp: 'Same accounts, signed in twice',
   combineTitle: (bank: string) => `Combine your ${bank} links?`,
   combineMessage: (bank: string) =>
-    `${bank} shows up twice because you signed in there twice. Runway keeps one link and disconnects the other at ${bank}, which may ask you to sign in once more right after. Your accounts and purchases stay where they are. This can't be undone.`,
+    `Runway keeps one ${bank} link and disconnects the other. Accounts and purchases stay. You may need to sign in again. This can't be undone.`,
   combineConfirm: 'Combine',
   twinNote: (bank: string) =>
-    `${bank} shows up twice, and each sign-in brought in its own copy of your accounts, so the two can't be combined. If this one's accounts are the copies you don't use, unlink it below.`,
-  combineFailed: 'Those links were not combined. Nothing was changed.',
+    `${bank} shows up twice, each with its own copy of your accounts. Unlink the one you don't use.`,
+  combineFailed: 'Those links were not combined.',
   combineNeedsSignIn: (bank: string) =>
-    `One of your ${bank} links needs a new sign-in first, so nothing waiting at the bank is missed. Sign in again, then combine. Nothing was changed.`,
+    `One of your ${bank} links needs a new sign-in first, so nothing waiting at the bank is missed. Sign in again, then combine.`,
   combineBankDown: (bank: string) =>
-    `${bank} isn't answering right now. Try again in a little while. Nothing was changed.`,
+    `${bank} isn't answering right now. Try again in a little while.`,
   combineBusy: (bank: string) =>
-    `${bank} was sending new purchases just then. Try again in a moment. Nothing was changed.`,
-  combineNoLonger:
-    'These two links can no longer be combined. Nothing was changed.',
+    `${bank} was sending new purchases just then. Try again in a moment.`,
+  combineNoLonger: 'These two links can no longer be combined.',
   combinedToast: (bank: string) => `Combined your ${bank} links`,
   combinedSignInToast: (bank: string) =>
     `Combined your ${bank} links. ${bank} signed you out when the other one was removed, so sign in once more to keep it syncing.`,
@@ -5625,18 +5591,14 @@ export const LINK_WORDS = {
     count === 1
       ? 'Pick where 1 new account goes'
       : `Pick where ${count} new accounts go`,
-  pickNewHelp: 'The bank sent these. Say which of yours each one is.',
   noNewAccounts: (bank: string) => `No new accounts from ${bank}`,
-  cardStartsOwing: (amount: string) =>
-    `Starts owing ${amount}, which comes out of Free to Spend`,
+  cardStartsOwing: (amount: string) => `Owes ${amount}, from Free to Spend`,
   cardsStartedOwing: (amount: string) =>
-    `The new cards started owing ${amount} in all, which came out of Free to Spend.`,
+    `The new cards owe ${amount} in all, from Free to Spend.`,
   notLinked: 'Nothing was linked.',
   sessionFailed: 'Your bank\u2019s window did not open. Nothing was linked.',
   exchangeFailed: 'Runway could not read your accounts. Nothing was linked.',
   matchTitle: 'Is this one of yours?',
-  matchHelp: (bank: string) =>
-    `${bank} sent these. Say which of yours each one is.`,
   pickTitle: (name: string) => `Which one is ${name}?`,
   pickedNew: 'Added as new',
   pickedSkip: 'Left out',
@@ -5653,10 +5615,8 @@ export const LINK_WORDS = {
   confirmText: (count: number) =>
     count === 1 ? 'Link 1 account' : `Link ${count} accounts`,
   nothingPicked: 'Pick at least one to bring in.',
-  attachFailed:
-    'Those did not link. Try again; anything already added stays and is linked then.',
-  linkReplaced:
-    'This link was replaced by a newer sign-in at the same bank, so nothing was added. Close it and finish the newer one.',
+  attachFailed: 'Did not link. Try again.',
+  linkReplaced: 'A newer sign-in replaced this one. Close it.',
   levelNotMoved:
     'Linked. Your plan is still at Track; you can move it to Link in Settings, under Tracking.',
   kindDepository: 'Account',
@@ -5667,7 +5627,6 @@ export const LINK_WORDS = {
     count === 1 ? '1 account is linked.' : `${count} accounts are linked.`,
   finish: 'Done',
   rowLabel: 'Link to your bank',
-  rowHelp: 'Bring its balance in from your bank',
   fallbackBank: 'Your bank',
   methodCardTitle: 'How do you want to add the card?',
   methodAccountTitle: 'How do you want to add the account?',
@@ -5682,7 +5641,7 @@ export const LINK_WORDS = {
   refreshNothing: 'Nothing new from your bank yet.',
   refreshFailed: 'Your bank did not answer. Try again in a few minutes.',
   needsAttention: 'Your bank needs you to sign in again.',
-  syncing: 'Purchases from the last 30 days are on their way to Needs a home.',
+  syncing: 'Bringing in purchases from the last 30 days.',
   methodLink: 'Link it from your bank',
   methodLinkHelp: 'Sign in at your bank and pick it from your accounts',
   methodManual: 'Add it myself',
@@ -5691,9 +5650,7 @@ export const LINK_WORDS = {
   needsSignInRowValue: (when: string) =>
     `Needs you to sign in again \u00b7 last updated ${when}`,
   linkedRowValue: (count: number, when: string) =>
-    `Linked \u00b7 ${count === 1 ? '1 account' : `${count} accounts`} \u00b7 updated ${when}`,
-  unlinkedRowValue: (count: number) =>
-    `Unlinked \u00b7 ${count === 1 ? '1 account' : `${count} accounts`} kept`,
+    `${count === 1 ? '1 account' : `${count} accounts`} \u00b7 updated ${when}`,
   unlinkedFact: 'Unlinked',
   linkedOn: (date: string, signedInAgain: string | null) =>
     signedInAgain === null
@@ -5711,16 +5668,14 @@ export const LINK_WORDS = {
   sheetAccounts: 'Brought in from this bank',
   sheetLeftOut: 'Left out',
   unlink: 'Unlink this bank',
-  unlinkHelp: 'New purchases stop coming in.',
-  unlinkedNote:
-    'This bank is unlinked. Nothing new comes in, and what already did is still in your history.',
+  unlinkedNote: 'This bank is unlinked. What came in is still in your history.',
   relink: 'Link it again',
   relinkHelp: 'Purchases start coming in again.',
   unlinkTitle: (bank: string) => `Unlink ${bank}?`,
   unlinkMessage: (bank: string) =>
-    `New purchases from ${bank} stop coming in. What it already brought in stays, and you can link it again from Link a bank.`,
+    `New purchases from ${bank} stop. What came in stays, and you can link it again.`,
   unlinkLevelMessage:
-    'This is your last linked bank, so your plan moves from Link to Track: Runway stops bringing purchases in, and you add them yourself.',
+    'Last linked bank. Runway goes back to Track: you add purchases yourself.',
   unlinkConfirm: 'Unlink',
   unlinkFailed: 'That bank was not unlinked. Nothing was changed.',
   unlinkLevelFailed:
@@ -5762,8 +5717,7 @@ export const RULE_WORDS = {
   doorNeedsHome: (count: number) =>
     `${ruleCount(count)} ${count === 1 ? 'needs' : 'need'} a new envelope`,
   empty: 'No rules yet. Make one from a purchase with “Always do this”.',
-  emptyAdd:
-    'No rules yet. Add one for a store, a card or a kind of purchase, and Runway sends those purchases to an envelope for you.',
+  emptyAdd: 'No rules yet. A rule sends a store’s purchases to an envelope.',
   loading: 'Getting your rules.',
   anyCard: 'Any card',
   removedCard: 'A card that was removed',
@@ -5780,12 +5734,10 @@ export const RULE_WORDS = {
   thisMerchantSub: 'Only this one place',
   thisKindSub: 'Any place like it',
   thisCard: (card: string) => `Everything on ${card}`,
-  thisCardSub: 'Every purchase on this card',
   alreadyOn: (envelope: string) => `Already on in your ${envelope} rule`,
   allCovered: 'Your rules already catch this. Tap one to change it.',
   merchantAloneTitle: 'Why are the others unavailable?',
-  merchantAlone:
-    'A place on its own can’t be narrowed to a kind or a card. Untick it to choose those.',
+  merchantAlone: 'Untick the store to choose a kind or a card.',
   envelope: 'Which envelope?',
   askEvery: RULE_ENGINE_WORDS.askEvery,
   save: 'Save',
@@ -5796,7 +5748,7 @@ export const RULE_WORDS = {
     'The rule is saved, but this purchase was not sent. It is still waiting in Needs a home.',
   goToNeedsHome: 'Go to Needs a home',
   changesFuture: (envelope: string) =>
-    `Changes future purchases. This one stays in ${envelope}.`,
+    `Applies from now on. This one stays in ${envelope}.`,
   yourRule: RULE_ENGINE_WORDS.yourRule,
   heldSub: 'Waits for your answer above',
   notNow: 'Not now',
@@ -5804,7 +5756,7 @@ export const RULE_WORDS = {
   pickEnvelope: 'Pick an envelope',
   remove: 'Remove the rule',
   kindOf: (kind: string, cards: string | null) =>
-    `Charges your bank calls “${kind}”${cards === null ? '' : ` on ${cards}`}`,
+    `${kind}${cards === null ? '' : ` on ${cards}`}`,
   onAnyCard: 'On any card',
   everythingElseOn: (card: string) => `everything else on ${card}`,
   removeLead: 'From now on, your new purchases go to:',
@@ -5813,7 +5765,6 @@ export const RULE_WORDS = {
   removeNoChange: 'New purchases keep going where they go now.',
   removeMore: (count: number) =>
     `${count} more ${count === 1 ? 'place' : 'places'}`,
-  removePastStay: 'Past purchases stay where they are.',
   needsHomeTitle: 'Needs a home',
   asksEachTime: 'Asks which envelope each time',
   onOtherCards: 'on other cards',
@@ -5861,14 +5812,14 @@ export const RULE_WORDS = {
       ? `${name} became a goal, and a goal can't be spent from, so it's paused. Pick where it should send purchases.`
       : `${name} became a goal, and a goal can't be spent from, so they're paused. Pick where they should send purchases.`,
   landingUndo: 'Undo making it a goal',
-  groupTick: (label: string) => `Pick every rule in ${label}`,
+  groupTick: (label: string) => `Select every rule in ${label}`,
   groupUntick: (label: string) => `Unpick every rule in ${label}`,
   groupPicked: (picked: number, total: number) =>
     `${picked} of ${total} picked`,
   pickRule: (sentence: string) => `Pick ${sentence}`,
-  nothingPicked: 'Pick the rules to change',
-  pickedCount: (count: number) => `${ruleCount(count)} picked`,
-  selectAll: 'Pick all',
+  nothingPicked: 'Select the rules to change',
+  pickedCount: (count: number) => `${ruleCount(count)} selected`,
+  selectAll: 'Select all',
   clearAll: 'Clear',
   done: 'Done',
   bulkSend: 'Send to another envelope',
@@ -5887,12 +5838,11 @@ export const RULE_WORDS = {
   bulkSearch: 'Search your envelopes',
   bulkNoMatch: 'No envelope matches that.',
   askSkipNote: (stay: number, total: number) =>
-    `${stay} of ${total} name a card or kind of place and stay as they are.`,
+    `${stay} of ${total} are card or kind rules and stay.`,
   askConfirmTitle: (count: number) =>
     `Have ${ruleCount(count)} ask which envelope each time?`,
   askConfirmButton: 'Ask each time',
-  askNone:
-    "A rule for a card or kind of place can't ask each time. Pick a rule for one place.",
+  askNone: 'Only one-store rules can ask each time.',
   deleteConfirmTitle: (count: number) =>
     count === 1 ? 'Remove this rule?' : `Remove ${ruleCount(count)}?`,
   deleteConfirmButton: (count: number) =>

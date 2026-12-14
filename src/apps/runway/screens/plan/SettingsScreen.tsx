@@ -199,7 +199,7 @@ function SettingsScreen({ onClose }: SettingsScreenProps) {
   const describeBankRow = (link: OpenLink) => {
     const since = formatTimeAgo(link.lastSyncAt ?? link.createdAt, now, true);
     if (link.status === 'revoked') {
-      return LINK_WORDS.unlinkedRowValue(countBroughtIn(link));
+      return LINK_WORDS.unlinkedFact;
     }
     if (findTwinOf(link, links) !== null) return LINK_WORDS.twinRowValue;
     if (link.status === 'needsAttention') {

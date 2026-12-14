@@ -547,7 +547,6 @@ function PurchaseScreen({
           costMark?.finished?.horizon.state === 'finished'
             ? HORIZON_END_WORDS.opensAgain(costMark.finished.horizon.name)
             : null,
-          'It stays in the change log.',
         ]
           .filter(Boolean)
           .join(' '),
@@ -774,7 +773,6 @@ function PurchaseScreen({
           hasChevron
           icon={<Pencil />}
           label={isPlaceable ? NEEDS_HOME_WORDS.moreOptions : SPEND_WORDS.edit}
-          subtitle={isPlaceable ? NEEDS_HOME_WORDS.moreOptionsSub : undefined}
           isDisabled={isBusy}
           onClick={() => {
             keepEntryFor('purchase');

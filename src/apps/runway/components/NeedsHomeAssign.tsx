@@ -386,9 +386,6 @@ function NeedsHomeAssign({
     (purchase.billRef ?? null) === null &&
     (purchase.costRef ?? null) === null;
   if (envelopes.length === 0) return null;
-  const chooseSub = canOfferHorizon
-    ? NEEDS_HOME_WORDS.chooseEnvelopeHorizonSub
-    : NEEDS_HOME_WORDS.chooseEnvelopeSub;
   const otherEnvelopeLabel = canOfferHorizon
     ? NEEDS_HOME_WORDS.otherEnvelopeHorizon
     : NEEDS_HOME_WORDS.otherEnvelope;
@@ -427,9 +424,8 @@ function NeedsHomeAssign({
               </span>
             }
             name={otherLabel}
-            detail={chooseSub}
             isPrivate={false}
-            ariaLabel={`${otherLabel}, ${chooseSub}`}
+            ariaLabel={otherLabel}
             onOpen={() => setIsPicking(true)}
           />
         )}
