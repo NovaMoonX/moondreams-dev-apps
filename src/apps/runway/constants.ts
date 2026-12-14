@@ -517,7 +517,7 @@ export const HORIZON_WORDS = {
   ) => `${costPriority} · ${itemName} is a ${itemPriority}`,
   costOutsideHint:
     'Stays on your list. Runway never sets money aside for it or warns you about it.',
-  outsideTag: 'Outside the plan',
+  outsideTag: 'You pay it',
   putTitle: 'Put money toward it now?',
   putAmount: 'Amount',
   putFrom: 'Take it from',
@@ -593,7 +593,7 @@ export const HORIZON_WORDS = {
   takeFromPaysDone: (name: string) => `${name} now comes from your pays`,
   takeFromPaysConfirm: 'Take from my pays',
   plannedTotal: (amount: string, isUpTo: boolean, isAfterLead: boolean) =>
-    `${isUpTo ? (isAfterLead ? 'up\u00A0to\u00A0' : 'Up\u00A0to\u00A0') : ''}${amount}\u00A0planned`,
+    `${isUpTo ? (isAfterLead ? 'up\u00A0to\u00A0' : 'Up\u00A0to\u00A0') : ''}${amount}`,
   overNextYear: 'Over\u00A0the\u00A0next\u00A0year:',
   setAside: 'Set aside',
   spent: 'Spent',
@@ -614,13 +614,9 @@ export const HORIZON_WORDS = {
   shortNothing: (name: string) => `Nothing is set aside for ${name} yet.`,
   shortAfter: (cost: string, earlier: string) =>
     `Nothing is left for ${cost} after ${earlier}.`,
-  outsideLead: 'Outside the plan:',
-  outsideTotal: (amount: string) => `${amount}\u00A0paid`,
-  outsideDue: (amount: string) => `${amount} still\u00A0to\u00A0pay`,
   needsAShortLook: 'Needs a look',
   putHolds: (name: string, amount: string) => `${name} has ${amount}`,
   needsPutOrNotNow: 'Pick where it comes from, or Not now.',
-  restOutsideNote: 'The rest is on you, outside the plan.',
   restPaysNote: 'The rest comes from your pays before each cost is due.',
   restOnePayNote: (date: string) => `The rest comes from the ${date} pay.`,
   putMore: 'Put more toward it',
@@ -746,12 +742,11 @@ export const HORIZON_WORDS = {
     setAsideUsed: 'What was set aside is spent.',
     none: "What's set aside doesn't cover a whole cost yet.",
     all: 'Covers every cost.',
-    listed: (list: string, atEnd: string) => `Covers ${list}${atEnd}.`,
+    listed: (list: string) => `Covers ${list}.`,
     through: (name: string, date: string) => `${name} through ${date}`,
-    atEnd: (endWords: string) => ` at ${endWords}`,
     on: (name: string, date: string) => `${name} on ${date}`,
     more: (count: number) => `${count} more`,
-    helpTitle: 'About the range',
+    helpTitle: 'What it covers',
     helpRange: (name: string, low: string, high: string, end: string) =>
       `${name} could be ${low} to ${high}. Runway plans it at ${end}.`,
   },
@@ -766,8 +761,8 @@ export const MAKE_BILL_WORDS = {
   nowABill: 'Now a bill',
   nowABillSub: 'It is a bill now, funded from your pays',
   nowABillFact: (date: string) => `Now a bill, from ${date}`,
-  billArchived: (date: string) => `Its bill was archived ${date}`,
-  billEnded: (date: string) => `Its bill ended ${date}`,
+  billArchived: (date: string) => `Bill archived ${date}`,
+  billEnded: (date: string) => `Bill ended ${date}`,
   firstDueDetail: "The cost's next unpaid payment",
   lockedTitle: 'Make it a bill has to wait',
   lockedWhy:
@@ -807,9 +802,6 @@ export const MAKE_BILL_WORDS = {
   summaryFree: (money: string, item: string) =>
     `Gave ${item}'s ${money} to Free to Spend.`,
 } as const;
-
-const listNamesAndMore = (names: readonly string[], more: number) =>
-  more > 0 ? `${names.join(', ')} and ${more} more` : names.join(' and ');
 
 /** Planning a goal or an envelope on the Horizon: which event, linking a goal, moving an envelope in, and the nudge. */
 export const HORIZON_PLAN_WORDS = {
@@ -889,8 +881,6 @@ export const HORIZON_END_WORDS = {
   placeSearch: 'Search',
   placeNoMatch: 'No envelope or goal matches',
   finishConfirm: 'Finish',
-  finishWaits: (names: readonly string[], more: number) =>
-    `Finish once the ${listNamesAndMore(names, more)} ${names.length + more === 1 ? 'is' : 'are'} paid or made a bill.`,
   placeCaption: 'Move it to',
   placePicked: (place: string) => `It moves to ${place}`,
   placeNone: 'There is no envelope or goal to move it to yet.',

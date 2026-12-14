@@ -244,7 +244,6 @@ function HorizonSheet({
     plannedHighCents,
     isPlannedRange,
     outsidePaidCents,
-    outsideDueCents,
     hasRepeats,
     stage,
   } = getHorizonStatus(
@@ -315,15 +314,16 @@ function HorizonSheet({
       ? HORIZON_WORDS.restOnePayNote(formatDateOrdinalUTC(picked.on))
       : HORIZON_WORDS.restPaysNote;
   };
-  const when =
+  const nextYear = new Date().getUTCFullYear() + 1;
+  const when = (
     horizon.happensUntil === null
-      ? HORIZON_WORDS.around(formatDateOrdinalUTC(horizon.happensOn))
-      : HORIZON_WORDS.aroundRange(
-          formatDateRangeOrdinalUTC(
-            horizon.happensOn,
-            horizon.happensUntil,
-          ).replace(/ /g, '\u00A0'),
-        );
+      ? formatDateOrdinalUTC(horizon.happensOn)
+      : formatDateRangeOrdinalUTC(horizon.happensOn, horizon.happensUntil)
+  )
+    .replace(/,\u00A0(\d{4})/g, (match, year: string) =>
+      Number(year) <= nextYear ? '' : match,
+    )
+    .replace(/ /g, '\u00A0');
   const isPlannedUpTo =
     isPlannedRange && getRangeEnd(stance, 'expense') === 'high';
   const overCents = Math.min(
@@ -344,16 +344,6 @@ function HorizonSheet({
   ]
     .filter(Boolean)
     .join('\u00A0· ');
-  const outsideFact = [
-    outsidePaidCents > 0 &&
-      HORIZON_WORDS.outsideTotal(formatCents(outsidePaidCents)),
-    outsideDueCents > 0 &&
-      HORIZON_WORDS.outsideDue(formatCents(outsideDueCents)),
-  ]
-    .filter(Boolean)
-    .join('\u00A0· ');
-  const outsideLine =
-    outsideFact && `${HORIZON_WORDS.outsideLead}\u00A0${outsideFact}`;
   const openCost = horizon.costs.find(({ id }) => id === costId);
   const bodyRef = useRef<HTMLDivElement>(null);
   const viewKey = [
@@ -469,7 +459,6 @@ function HorizonSheet({
   };
   const endlessIds = new Set(listEndlessCosts(horizon).map(({ id }) => id));
   const stillOpen = listOpenCosts(horizon, today, stance, paid);
-  const waitingOn = stillOpen.filter(({ id }) => !endlessIds.has(id));
   const endlessBlock =
     stage === 'open' &&
     stillOpen.length > 0 &&
@@ -1175,28 +1164,10 @@ function HorizonSheet({
               </p>
             </InlineNotice>
           )}
-          {horizon.rest.kind === 'outside' && plan.coveredUntil !== null && (
-            <p className='text-muted-foreground text-sm'>
-              {HORIZON_WORDS.restOutsideNote}
-            </p>
-          )}
           <div className='text-muted-foreground space-y-0.5 text-sm'>
             <p>
               <MaskedText>{fact}</MaskedText>
             </p>
-            {outsideLine && (
-              <p>
-                <MaskedText>{outsideLine}</MaskedText>
-              </p>
-            )}
-            {stage === 'open' && waitingOn.length > 0 && (
-              <p className='pt-2'>
-                {HORIZON_END_WORDS.finishWaits(
-                  waitingOn.slice(0, 2).map(({ name }) => name),
-                  Math.max(0, waitingOn.length - 2),
-                )}
-              </p>
-            )}
           </div>
           <div className='space-y-2'>
             {!isChangesOnly && (
