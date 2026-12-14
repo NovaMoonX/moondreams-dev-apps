@@ -293,9 +293,6 @@ function HomeScreen() {
           onClose={() => setIsArranging(false)}
         >
           <div className='space-y-3'>
-            <p className='text-muted-foreground text-sm'>
-              {HOME_PIN_WORDS.subtitle}
-            </p>
             <HomePinsList today={today} />
           </div>
         </FormSheet>

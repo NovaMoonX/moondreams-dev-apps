@@ -358,7 +358,6 @@ export function BillSheet({
             ? { label: ITEM_SHEET_R2_WORDS.setDueDate, step: 'due' }
             : {
                 label: ITEM_SHEET_R2_WORDS.change,
-                subtitle: ITEM_SHEET_R2_WORDS.changeBillSub,
                 step: 'amount',
               }
       }

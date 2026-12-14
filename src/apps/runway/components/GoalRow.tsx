@@ -145,7 +145,6 @@ function GoalRow({
           extra={<GoalAccountNote goalId={goalId} />}
           quickChange={{
             label: ITEM_SHEET_R2_WORDS.change,
-            subtitle: ITEM_SHEET_R2_WORDS.changeTargetSub,
             step: 'target',
           }}
           onClose={() => {

@@ -396,29 +396,15 @@ function EffectPreview({
 
   const movedNotes = useMemo(() => {
     if (settledVirtual === null) return [];
-    const { carried, stranded } = previewOverrideCarry(
+    const { stranded } = previewOverrideCarry(
       { items, versions, openDays, today, settledKey },
       settledVirtual,
     );
     const result = [
-      ...(carried.length > 0
-        ? [
-            {
-              tone: 'info' as const,
-              isOneCarried: carried.length === 1,
-              text: MOVED_DAY_WORDS.carried(
-                carried.length,
-                formatDateOrdinalUTC(carried[0].from.expectedOn),
-                formatDateOrdinalUTC(carried[0].to.on),
-              ),
-            },
-          ]
-        : []),
       ...(stranded.length > 0
         ? [
             {
               tone: 'warning' as const,
-              isOneCarried: false,
               text: MOVED_DAY_WORDS.stranded(
                 stranded.length,
                 formatDateOrdinalUTC(stranded[0].expectedOn),
@@ -463,15 +449,6 @@ function EffectPreview({
     holds,
   ]);
   const holdsText = holds === undefined ? ownHolds : holds;
-
-  const isMoveSaid =
-    isCompact &&
-    !isOpen &&
-    days !== null &&
-    getMoves(days).isMove &&
-    getMoves(days).removed.length === 1;
-  const isCarrySaid =
-    isMoveSaid && movedNotes.some((note) => note.isOneCarried);
 
   const getBody = () => {
     if (virtual === null || days === null) {
@@ -522,10 +499,7 @@ function EffectPreview({
       return (
         <div className='space-y-1'>
           {first === undefined ? (
-            <p className='text-sm'>
-              {describeUnmoved(days)}
-              {isCarrySaid && ` ${COMPACT_MOVE_WORDS.carriedWithIt}`}
-            </p>
+            <p className='text-sm'>{describeUnmoved(days)}</p>
           ) : (
             <p className='text-sm'>
               {count} {formatDateOrdinalUTC(first.on)}:{' '}
@@ -675,12 +649,9 @@ function EffectPreview({
     : [];
 
   const body = getBody();
-  const visibleNotes = movedNotes.filter(
-    (note) => !(note.isOneCarried && isCarrySaid),
-  );
   if (
     body === null &&
-    visibleNotes.length === 0 &&
+    movedNotes.length === 0 &&
     shownBlocks.length === 0 &&
     shortText === null &&
     !isLeadShown &&
@@ -698,7 +669,7 @@ function EffectPreview({
         shownBlocks.map((block) => <NeedsALookRow key={block.text} />)}
       {isLeadShown && describeLead(days, isHidden, leadShortfalls)}
       {body}
-      {visibleNotes.map((note) => (
+      {movedNotes.map((note) => (
         <InlineNotice key={note.text} tone={note.tone}>
           {note.text}
         </InlineNotice>

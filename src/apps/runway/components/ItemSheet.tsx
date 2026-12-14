@@ -117,7 +117,6 @@ import {
   GOAL_CHART_WORDS,
   CHECK_WORDS,
   CHECKLIST_WORDS,
-  PAID_AMOUNT_WORDS,
   FORM_FLOW_WORDS,
   GROUP_WORDS,
   ITEM_SHEET_R2_WORDS,
@@ -1664,7 +1663,7 @@ function ItemSheet({
         label:
           pay.schedule.kind === 'once'
             ? ITEM_SHEET_R2_WORDS.oncePay
-            : 'Each pay',
+            : ITEM_SHEET_R2_WORDS.eachTime,
         figure: formatCents(
           pick(
             effectiveStance(planStance, pay.stanceOverride),
@@ -1677,7 +1676,7 @@ function ItemSheet({
     if (itemKind === 'bill') {
       const bill = payload as BillSealed;
       return {
-        label: 'Each payment',
+        label: ITEM_SHEET_R2_WORDS.eachTime,
         figure: formatCents(
           pick(
             effectiveStance(planStance, bill.stanceOverride),
@@ -1703,12 +1702,6 @@ function ItemSheet({
       ? { label: ITEM_SHEET_R2_WORDS.changeName, step: 'sourceName' }
       : {
           label: ITEM_SHEET_R2_WORDS.change,
-          subtitle:
-            itemKind === 'goal'
-              ? ITEM_SHEET_R2_WORDS.changeTargetSub
-              : itemKind === 'bill'
-                ? ITEM_SHEET_R2_WORDS.changeBillSub
-                : ITEM_SHEET_R2_WORDS.changeAmountSub,
           step: itemKind === 'goal' ? 'target' : 'amount',
         };
 
@@ -1750,13 +1743,10 @@ function ItemSheet({
   const openHistory = () => goTo('history');
 
   const getMarkPaidSub = (due: NonNullable<typeof payment>) => {
-    if (paid.needsAmount) return PAID_AMOUNT_WORDS.markSub;
     if (paidWithCard !== null) return CARD_WORDS.chargedTo(paidWithCard);
-    if (due.fundedCents >= due.totalCents)
-      return ITEM_SHEET_WORDS.paidFromSetAside;
+    if (paid.needsAmount || due.fundedCents >= due.totalCents) return undefined;
     const dueCoveredCents = getCoveredCents(billCover, itemId, due.dueOn);
-    if (due.fundedCents + dueCoveredCents >= due.totalCents)
-      return ITEM_SHEET_WORDS.paidFromCovered;
+    if (due.fundedCents + dueCoveredCents >= due.totalCents) return undefined;
     return mask(
       ITEM_SHEET_R2_WORDS.paidFromFreeText(
         formatCentsShort(due.totalCents - due.fundedCents - dueCoveredCents),
@@ -1906,9 +1896,11 @@ function ItemSheet({
             <Check className='h-4 w-4' aria-hidden='true' />
             {CHECKLIST_WORDS.markPaid}
           </Button>
-          <p className='text-muted-foreground text-center text-[13px]'>
-            {getMarkPaidSub(payment)}
-          </p>
+          {getMarkPaidSub(payment) !== undefined && (
+            <p className='text-muted-foreground text-center text-[13px]'>
+              {getMarkPaidSub(payment)}
+            </p>
+          )}
         </div>
       )}
       {comingChanges.length > 0 && (
@@ -2067,11 +2059,6 @@ function ItemSheet({
                 ? LIFECYCLE_WORDS.resume
                 : LIFECYCLE_WORDS.envelopeResume
             }
-            subtitle={
-              envelope === null
-                ? ITEM_SHEET_R2_WORDS.startSavingSub
-                : LIFECYCLE_WORDS.envelopeResumeSub
-            }
             onClick={() => openChange('often')}
           />
         )}
@@ -2098,7 +2085,6 @@ function ItemSheet({
                   ? ACCOUNT_WORDS.heldIn(holder.name)
                   : ACCOUNT_WORDS.notHeld
               }
-              subtitle={ACCOUNT_WORDS.heldSub}
               onClick={openHeldIn}
             />
           )}
@@ -2119,7 +2105,6 @@ function ItemSheet({
                 key: 'new',
                 icon: <Plus />,
                 label: FROM_SPEND_WORDS.newPurchase,
-                subtitle: FROM_SPEND_WORDS.newPurchaseSub,
                 onPick: () => {
                   setIsChoosingAdd(false);
                   setPhase('purchase');
@@ -2129,7 +2114,6 @@ function ItemSheet({
                 key: 'spend',
                 icon: <ListChecks />,
                 label: FROM_SPEND_WORDS.fromSpend,
-                subtitle: FROM_SPEND_WORDS.fromSpendSub,
                 onPick: () => {
                   setIsChoosingAdd(false);
                   goTo('fromSpend');
@@ -2172,7 +2156,6 @@ function ItemSheet({
             hasChevron
             icon={<CalendarClock />}
             label={HORIZON_PLAN_WORDS.partOf(linkedEvent.version.payload.name)}
-            subtitle={HORIZON_PLAN_WORDS.partOfSub}
             onClick={() => goTo('horizonLink')}
           />
         )}
@@ -2272,11 +2255,6 @@ function ItemSheet({
             hasChevron
             icon={<CalendarClock />}
             label={HORIZON_PLAN_WORDS.door}
-            subtitle={
-              goal
-                ? HORIZON_PLAN_WORDS.goalDoorSub
-                : HORIZON_PLAN_WORDS.envelopeDoorSub
-            }
             onClick={() => openFromMore('horizonPlan')}
           />
         )}
@@ -2305,7 +2283,6 @@ function ItemSheet({
               hasChevron
               icon={<Calculator />}
               label={CHECK_WORDS.open}
-              subtitle={ITEM_SHEET_R2_WORDS.checkSub}
               onClick={() => openFromMore('check')}
             />
           </>
@@ -2328,7 +2305,6 @@ function ItemSheet({
             isGrouped
             icon={<PinOff />}
             label={HOME_PIN_WORDS.unpin}
-            subtitle={HOME_PIN_WORDS.unpinSub}
             onClick={() => void homePins.setPin(itemId, payload.name, false)}
           />
         )}
@@ -2338,9 +2314,7 @@ function ItemSheet({
             hasChevron={homePins.isFull}
             icon={<Pin />}
             label={HOME_PIN_WORDS.pin}
-            subtitle={
-              homePins.isFull ? HOME_PIN_WORDS.fullSub : HOME_PIN_WORDS.pinSub
-            }
+            subtitle={homePins.isFull ? HOME_PIN_WORDS.fullSub : undefined}
             onClick={() =>
               homePins.isFull
                 ? openFromMore('pins')
@@ -2378,15 +2352,7 @@ function ItemSheet({
           )}
       </ActionGroup>
       {isArchivable && (
-        <ActionGroup
-          caption={
-            (goal ?? envelope) && isStoppable
-              ? isPaused || isUnfunded
-                ? ITEM_SHEET_WORDS.startHeading
-                : ITEM_SHEET_WORDS.stopHeading
-              : ITEM_SHEET_R2_WORDS.stopOnly
-          }
-        >
+        <ActionGroup>
           {isStoppable && (goal ?? envelope) && !isPaused && !isUnfunded && (
             <ActionRow
               isGrouped
@@ -2397,11 +2363,6 @@ function ItemSheet({
                   ? LIFECYCLE_WORDS.pause
                   : LIFECYCLE_WORDS.envelopePause
               }
-              subtitle={
-                envelope === null
-                  ? ITEM_SHEET_R2_WORDS.pauseSub
-                  : LIFECYCLE_WORDS.envelopePauseSub
-              }
               onClick={() => openFromMore('pause')}
             />
           )}
@@ -2411,7 +2372,6 @@ function ItemSheet({
               hasChevron
               icon={<CalendarOff />}
               label={LIFECYCLE_WORDS.end}
-              subtitle={ITEM_SHEET_R2_WORDS.endSub}
               onClick={() => {
                 openFromMore('end');
                 setEndPick('');
@@ -2423,7 +2383,6 @@ function ItemSheet({
             hasChevron
             icon={<Archive />}
             label={LIFECYCLE_WORDS.archive}
-            subtitle={ITEM_SHEET_R2_WORDS.archiveSub}
             onClick={() => openFromMore('archive')}
           />
         </ActionGroup>
@@ -2523,9 +2482,11 @@ function ItemSheet({
     <div className='flex flex-1 flex-col gap-4'>
       <BackLink onBack={goBack} />
       <ActionTitle>{HOME_PIN_WORDS.title}</ActionTitle>
-      <p className='text-muted-foreground -mt-2 text-sm'>
-        {homePins.isFull ? HOME_PIN_WORDS.full : HOME_PIN_WORDS.subtitle}
-      </p>
+      {homePins.isFull && (
+        <p className='text-muted-foreground -mt-2 text-sm'>
+          {HOME_PIN_WORDS.full}
+        </p>
+      )}
       <HomePinsList today={today} />
       {!homePins.isFull && !isPinned && (
         <Button
@@ -2638,9 +2599,7 @@ function ItemSheet({
           itemKind === 'envelope' ? (payload as EnvelopeSealed).name : '',
         )}
       </ActionTitle>
-      {spillIds.length === 0 ? (
-        <p className='text-muted-foreground text-sm'>{SPILL_WORDS.nothing}</p>
-      ) : (
+      {spillIds.length > 0 && (
         <ol className='border-border bg-card divide-border divide-y rounded-2xl border text-sm'>
           {spillIds.map((id, index) => (
             <li key={id}>

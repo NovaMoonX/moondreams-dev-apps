@@ -179,7 +179,6 @@ function PayLineRow({ itemId, payLine, planStance, today }: PayLineRowProps) {
           )}
           quickChange={{
             label: ITEM_SHEET_R2_WORDS.change,
-            subtitle: ITEM_SHEET_R2_WORDS.changeAmountSub,
             step: 'amount',
           }}
           onClose={() => {
