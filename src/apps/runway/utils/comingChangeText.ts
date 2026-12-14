@@ -88,6 +88,22 @@ export function describeComingHeadline(
     : COMING_WORDS.changesOn(date, figures);
 }
 
+/** The line a list row adds for its item's next coming change, in the sheet's own words; null when none is coming. A start is left out: an item not begun yet is its own group. */
+export function describeNextComingChange(
+  versions: readonly OpenVersion[],
+  itemId: string,
+  today: number,
+  endedAt: number | null,
+  cardNamer: CardNamer,
+): string | null {
+  const coming = listComingChanges(versions, itemId, today, endedAt).find(
+    (change) => change.kind !== 'start',
+  );
+  return coming
+    ? describeComingHeadline(toPlanChange(coming), cardNamer)
+    : null;
+}
+
 /** What cancelling asks about, naming the change: "Cancel Eating out $80 → $40 from Dec 1st?". */
 export function describeCancelTitle(
   change: PlanChange,

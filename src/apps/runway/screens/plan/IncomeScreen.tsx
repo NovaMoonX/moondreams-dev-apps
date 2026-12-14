@@ -19,12 +19,8 @@ import ItemSheet from '@apps/runway/components/ItemSheet';
 import { ITEM_SHEET_R2_WORDS, SCHEDULE_LABELS } from '@apps/runway/constants';
 import { describeRange } from '@apps/runway/utils/rangeText';
 import { todayAsUtcDate } from '@apps/runway/engine/dates';
-import { listComingChanges } from '@apps/runway/engine/horizonLinks';
 import { getCardNamer } from '@apps/runway/engine/pairing';
-import {
-  describeComingHeadline,
-  toPlanChange,
-} from '@apps/runway/utils/comingChangeText';
+import { describeNextComingChange } from '@apps/runway/utils/comingChangeText';
 import { effectiveStance, pick } from '@apps/runway/engine/stance';
 import IncomeForm from '@apps/runway/forms/IncomeForm';
 import {
@@ -223,14 +219,6 @@ function IncomeScreen() {
   const sources = useAppSelector((state) => selectResolvedPlan(state, today));
   const versions = useAppSelector((state) => state.runway.versions);
   const cardNamer = getCardNamer(useAppSelector(selectAllCards));
-  const getComingLine = (itemId: string, endedAt: number | null) => {
-    const coming = listComingChanges(versions, itemId, today, endedAt).find(
-      (change) => change.kind !== 'start',
-    );
-    return coming
-      ? describeComingHeadline(toPlanChange(coming), cardNamer)
-      : null;
-  };
   const { addRequest, clearAdd } = useRunwayUrlState();
   const [formKey, setFormKey] = useState<number | null>(null);
   const isRequested = addRequest === 'income';
@@ -278,7 +266,13 @@ function IncomeScreen() {
                     payLine={version.payload}
                     planStance={stance}
                     today={today}
-                    comingLine={getComingLine(item.id, item.endedAt ?? null)}
+                    comingLine={describeNextComingChange(
+                      versions,
+                      item.id,
+                      today,
+                      item.endedAt ?? null,
+                      cardNamer,
+                    )}
                   />
                 ))}
               </ul>
