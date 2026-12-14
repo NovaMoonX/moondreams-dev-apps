@@ -145,6 +145,8 @@ const PLAN_DOC_FIELDS = {
   notify: 'notUseful',
   sorting: 'notUseful',
   doneForYouSeenAt: 'notUseful',
+  spendSeenAt: 'notUseful',
+  walletCardAt: 'notUseful',
   keyId: 'notUseful',
   sealed: 'shared',
   shareSummary: 'shared',
