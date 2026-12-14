@@ -111,7 +111,7 @@ function CostRow({
         variant='tertiary'
         className='hover:bg-muted/60 text-foreground! h-auto min-h-14 w-full justify-start gap-3 rounded-none px-3! py-2 text-left font-normal'
         aria-label={`${
-          cost.becameBillId !== null
+          cost.becameBillId !== null && stoppedNote === null
             ? MAKE_BILL_WORDS.openBill(cost.name)
             : HORIZON_WORDS.changeCost(cost.name)
         }${notCounted}`}
