@@ -142,7 +142,6 @@ function CostLineSheet({
                 isRoomy
                 icon={<Undo2 />}
                 label={PAY_SHARE_WORDS.backToPlan}
-                subtitle={PAY_SHARE_WORDS.backToPlanSub}
                 onClick={() => {
                   onResetShare(line);
                   onClose();

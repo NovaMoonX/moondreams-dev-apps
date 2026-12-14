@@ -257,7 +257,6 @@ function DraftLine({
             isGrouped
             icon={<Undo2 />}
             label={PAY_SHARE_WORDS.backToPlan}
-            subtitle={PAY_SHARE_WORDS.backToPlanSub}
             isDisabled={isChoosing}
             onClick={() => onResetShare?.(line)}
           />

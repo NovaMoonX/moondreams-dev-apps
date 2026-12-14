@@ -80,7 +80,7 @@ function StartRowList({
               variant='tertiary'
               className='text-foreground! h-auto min-h-14 w-full justify-start gap-3 rounded-none px-3 py-2 text-left font-normal'
               aria-label={mask(
-                `${row.name}${row.amount ? `, ${row.amount}` : ''}, ${row.line}`,
+                `${row.name}${row.amount ? `, ${row.amount}` : ''}${row.line ? `, ${row.line}` : ''}`,
               )}
               onClick={() => onOpen(row.id)}
             >
@@ -89,15 +89,17 @@ function StartRowList({
                 <span className='line-clamp-2 block text-base font-medium break-words'>
                   {row.name}
                 </span>
-                <span className='text-muted-foreground line-clamp-2 block text-sm break-words'>
-                  {row.isNeedy && (
-                    <TriangleAlert
-                      className='text-warning mr-1 inline h-3.5 w-3.5 align-text-bottom'
-                      aria-hidden='true'
-                    />
-                  )}
-                  <MaskedText>{row.line}</MaskedText>
-                </span>
+                {row.line !== '' && (
+                  <span className='text-muted-foreground line-clamp-2 block text-sm break-words'>
+                    {row.isNeedy && (
+                      <TriangleAlert
+                        className='text-warning mr-1 inline h-3.5 w-3.5 align-text-bottom'
+                        aria-hidden='true'
+                      />
+                    )}
+                    <MaskedText>{row.line}</MaskedText>
+                  </span>
+                )}
               </span>
               {row.amount && (
                 <span

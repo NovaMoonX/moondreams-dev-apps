@@ -10,7 +10,6 @@ import { useAppSelector } from '@/store';
 import IncomeDayCard from '@apps/runway/components/IncomeDayCard';
 import { START_WORDS } from '@apps/runway/constants';
 import { collectStarted } from '@apps/runway/engine/progress';
-import InlineNotice from '@/components/InlineNotice';
 import StartRowList from '@apps/runway/screens/start/StartRowList';
 import type { StartRow } from '@apps/runway/screens/start/startRows';
 import { formatCentsShort } from '@/utils/moneyUtils';
@@ -80,8 +79,6 @@ const DRAFT_STEPS: readonly StartStep[] = [
   'done',
 ];
 
-const STAND_MANY = 8;
-
 const DRAFT_KINDS: Record<StartKind, DraftKind> = {
   income: 'incomes',
   bill: 'bills',
@@ -128,7 +125,7 @@ function SavedStart({ uid }: { uid: string }) {
             id: 'money',
             name: 'Money on hand',
             emoji: null,
-            line: 'What you have to plan with',
+            line: '',
             amount: formatCentsShort(started.money),
           },
         ]),
@@ -142,7 +139,7 @@ function SavedStart({ uid }: { uid: string }) {
               emoji: version.payload.emoji,
               groupId:
                 'groupId' in version.payload ? version.payload.groupId : null,
-              line: item.kind === 'bill' ? 'Already put aside' : 'In it now',
+              line: '',
               amount: formatCentsShort(started.byItem[item.id]),
             },
           ],
@@ -360,9 +357,6 @@ function SavedStart({ uid }: { uid: string }) {
       isStandDone={hasStart}
       standContent={(openStand) => (
         <>
-          {bills.length + goals.length >= STAND_MANY && (
-            <InlineNotice tone='info'>{START_WORDS.standMany}</InlineNotice>
-          )}
           {!hasStart && (
             <EmptyCard icon={<Wallet className='h-5 w-5' />}>
               {START_WORDS.standEmpty}
@@ -377,12 +371,11 @@ function SavedStart({ uid }: { uid: string }) {
             variant={hasStart ? 'secondary' : 'primary'}
             onClick={openStand}
           >
-            {hasStart ? 'Change what you entered' : 'Say where things stand'}
+            {hasStart ? 'Change' : 'Add what you have'}
           </Button>
         </>
       )}
       doneAsk={START_WORDS.doneAsk}
-      doneHelp='Go to Home to see where things stand.'
       doneContent={() => (
         <>
           <p className='text-sm text-pretty'>
@@ -533,7 +526,6 @@ function DeviceStart() {
       }
       renderForm={renderForm}
       doneAsk={START_WORDS.saveAsk}
-      doneHelp={START_WORDS.saveBody}
       doneContent={() => (
         <div className='border-border bg-muted/50 flex items-start gap-3 rounded-2xl border p-3'>
           <HardDrive

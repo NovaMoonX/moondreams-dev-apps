@@ -709,7 +709,6 @@ function ItemPayShareView({
               ? PAY_SHARE_WORDS.backToPlan
               : PAY_SHARE_WORDS.itemBackToPlan(formatCents(planCents))
           }
-          subtitle={PAY_SHARE_WORDS.backToPlanSub}
           isDisabled={isSaving}
           onClick={() => void resetToPlan()}
         />
