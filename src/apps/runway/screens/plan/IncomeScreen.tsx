@@ -157,7 +157,7 @@ function PayLineRow({
   const stance = effectiveStance(planStance, payLine.stanceOverride);
   const amount = formatCents(pick(stance, payLine.amount, 'income'));
   const timing = describeTiming(payLine);
-  const detail = comingLine ? `${timing} · ${comingLine}` : timing;
+  const detail = comingLine ? `${timing}\u00a0· ${comingLine}` : timing;
 
   return (
     <>
