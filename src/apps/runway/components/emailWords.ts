@@ -219,7 +219,7 @@ export const NOTICE_WORDS = {
   failedUnpaid:
     'This payment is not marked paid, so it is still on your to-pay list.',
   gotIt: 'Got it',
-  gotItSub: 'Nothing was counted. Clear it from Things to fix.',
+  gotItSub: 'Clears it from Things to fix.',
   openBill: (billName: string) => `Open ${billName}`,
   gotItFailed: 'That didn’t go through. Try again in a moment.',
   addAsBill: 'Add it as a bill',
@@ -241,16 +241,10 @@ export const NOTICE_WORDS = {
     `Your bank says the ${dueOn} payment was cancelled`,
   markNotPaid: 'Mark not paid',
   wentThrough: 'It went through',
-  billNoteFailed: (dueOn: string) =>
-    `Your bank says the ${dueOn} payment didn’t go through.`,
-  billNoteCancelled: (dueOn: string) =>
-    `Your bank says the ${dueOn} payment was cancelled.`,
   bankLine: (kind: BankNoticeKind, amount: string | null, on: string | null) =>
     `${kind === 'paymentDue' ? 'Your bank says it’s due' : 'Your bank has it scheduled'}${amount ? `: ${amount}` : ''}${on ? ` on ${on}` : ''}`,
   subscriptionTitle: (name: string) => `${name} looks cancelled`,
-  subscriptionSub: 'End the bill, or keep it going',
   subscriptionEnd: 'End the bill',
-  subscriptionEndSub: 'Choose its last day',
   subscriptionKeep: 'Keep it',
   subscriptionKeepSub: 'Leave the bill as it is and clear this',
 } as const;

@@ -28,7 +28,6 @@ import {
   PAY_SHARE_WORDS,
   PRIORITY_LABELS,
 } from '@apps/runway/constants';
-import { useMaskedText } from '@apps/runway/hooks/useMaskedText';
 import { usePaidFromAction } from '@apps/runway/hooks/usePaidFromAction';
 import { useRecordedEmoji } from '@apps/runway/hooks/useItemEmoji';
 import type { HoldChoice, ItemKind } from '@apps/runway/types';
@@ -383,7 +382,6 @@ function BillLineSheet({
   onOpenFunds,
 }: BillLineSheetProps) {
   const paidFromAction = usePaidFromAction(line.itemId, sheetProps.today);
-  const mask = useMaskedText();
   const pairedAction = onOpenFunds && {
     label: ITEM_SHEET_WORDS.funds,
     subtitle: PAY_SHARE_WORDS.pairedSub(name),
@@ -399,12 +397,6 @@ function BillLineSheet({
           : line.bill
             ? {
                 label: PAY_SHARE_WORDS.action,
-                subtitle: mask(
-                  PAY_SHARE_WORDS.actionSub(
-                    name,
-                    formatCents(line.bill.totalCents),
-                  ),
-                ),
                 renderView: ({ onBack, onClose, openChange }) => (
                   <BillShareView
                     billId={line.itemId}
@@ -461,7 +453,6 @@ function ItemLineSheet({
       dayAction={{
         label: PAY_SHARE_WORDS.action,
         icon: <CalendarDays />,
-        subtitle: PAY_SHARE_WORDS.itemActionSub,
         renderView: ({ onBack, onClose }) => (
           <ItemPayShareView
             itemId={line.itemId}

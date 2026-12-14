@@ -813,9 +813,7 @@ const listNamesAndMore = (names: readonly string[], more: number) =>
 
 /** Planning a goal or an envelope on the Horizon: which event, linking a goal, moving an envelope in, and the nudge. */
 export const HORIZON_PLAN_WORDS = {
-  door: 'Plan it on your Horizon',
-  goalDoorSub: 'Add what it is for as an event',
-  envelopeDoorSub: 'Move its money into an event',
+  door: 'Plan it as an event',
   title: 'Which event?',
   newEvent: 'New event',
   newEventSubGoal: (goal: string) => `Starts with ${goal}`,
@@ -824,9 +822,9 @@ export const HORIZON_PLAN_WORDS = {
   search: 'Search',
   noMatch: 'No event matches',
   goalTaken: (goal: string, event: string) =>
-    `${goal} already saves for ${event}. A goal saves for one event.`,
+    `${goal} already saves for ${event}.`,
   eventHasGoal: (event: string, goal: string) =>
-    `${event} already draws from ${goal}. An event draws from one goal.`,
+    `${event} already draws from ${goal}.`,
   linkSummary: (goal: string, event: string, amount: string | null) =>
     `${goal} now saves for ${event}.${amount === null ? '' : ` Added ${goal}, ${amount}, as its first cost.`}`,
   unlinkSummary: (goal: string, event: string, isCostRemoved: boolean) =>
@@ -840,10 +838,8 @@ export const HORIZON_PLAN_WORDS = {
   savingForLine: (goal: string, saved: string, target: string) =>
     `${goal}, ${saved} of ${target}`,
   partOf: (event: string) => `Part of ${event}`,
-  partOfSub: 'Saving for it',
   unlinkTitle: (goal: string, event: string) => `Unlink ${goal} from ${event}?`,
-  unlinkBody:
-    'The goal keeps saving at its own pace. What should happen to its cost on the event?',
+  unlinkBody: 'What happens to its cost on the event?',
   unlinkBodyKept: (event: string) =>
     `${event} keeps the goal's cost and pays it from its own money. The goal keeps saving at its own pace.`,
   unlinkAction: 'Unlink the goal',
@@ -851,7 +847,6 @@ export const HORIZON_PLAN_WORDS = {
   unlinkRemoveSub: (event: string, amount: string) =>
     `${event} stops planning for its ${amount}`,
   unlinkKeepRow: (event: string) => `Keep it as a cost of ${event}`,
-  unlinkKeepSub: (event: string) => `${event} plans for it from its own money`,
   envelopeConfirm: (envelope: string, amount: string, event: string) =>
     `${envelope} closes and its ${amount} moves to ${event}`,
   envelopeAction: (envelope: string) => `Close ${envelope}`,
@@ -870,7 +865,7 @@ export const HORIZON_PLAN_WORDS = {
   offline: 'You are offline, so nothing was changed.',
   failed: 'This did not save. Nothing was changed.',
   nudgeTitle: "Know what it'll cost?",
-  nudgeSub: (goal: string, date: string) => `${goal} is ${date}. Add its costs`,
+  nudgeSub: (goal: string, date: string) => `${goal} is on ${date}.`,
   nudgeDismiss: "Don't ask again",
   nudgeDismissFailed: 'That did not save. Try again.',
 } as const;
@@ -1273,18 +1268,11 @@ export const PREVIEW_SHOWN = 3;
 export const MAX_CHANGE_DAYS_AHEAD = 3600;
 
 export const CHANGE_WORDS = {
-  savedButStale:
-    'Saved, but the changes you made for one pay could not be cleared. They are still on those pays.',
-  changedElsewhere:
-    'This changed somewhere else. What it does now is shown below. Check it, then save again.',
-  changedWhileReviewing:
-    'This changed somewhere else just now, so nothing was saved yet. What your change does now is above; save again to keep it.',
-  fromHeading: 'When it starts',
+  savedButStale: 'Saved. Some per-pay changes are still on.',
+  changedWhileReviewing: 'Changed somewhere else. Check it, then save again.',
+  fromHeading: 'From',
   fromNow: 'From now on',
-  fromNowNote: 'Starts now. For a later date, use Plan a change.',
   whenHeading: 'When should it start?',
-  whenOpenedFrom: (day: string) =>
-    `You opened this from your ${day} income day.`,
   fromDayMeaning: (day: string) => `${day} and every income day after it`,
   dayOnlyMeaning: (day: string) => `Only ${day}, then it goes back`,
   fromNowMeaning: (day: string) =>
@@ -1295,33 +1283,26 @@ export const CHANGE_WORDS = {
   dateBlocker: 'Pick a day after today, within ten years.',
   previewHeading: 'What this changes',
   putsInOf: (put: string, asked: string, hasRoom: boolean) =>
-    `${hasRoom ? 'Puts' : 'No room: puts'}\u00A0in\u00A0${put}\u00A0of\u00A0${asked}`,
+    `${hasRoom ? '' : 'Short: '}${put}\u00A0of\u00A0${asked}`,
   noLongerAsked: (was: string | null) =>
-    was === null
-      ? 'No longer asked for'
-      : `No longer asked for \u00b7 was ${was}`,
-  previewNone:
-    'No income day in the next year moves. Earlier days stay as they are.',
-  previewWaiting: 'Finish the form to see what it changes.',
-  previewUntouched: 'Change a field and its effect shows here.',
+    was === null ? 'Gets nothing' : `Gets nothing (was ${was})`,
+  previewNone: 'No income day changes.',
   freeNow: 'Left from this day now',
   freeAfter: 'After',
-  added: 'This income day is added.',
-  removed: 'This income day goes away.',
+  added: 'Added',
+  removed: 'Removed',
   review: 'Next',
   whyHeading: 'Why the change?',
   reasonPicks: 'Quick picks',
-  whyHint: 'A note for your own records. You can leave it out.',
-  whyPlaceholder: 'Why it changed. You can leave this out.',
+  whyPlaceholder: 'Reason',
   saveWithNote: 'Save',
-  saveWithoutNote: 'Save without a reason',
   unchanged: 'Make a change to continue.',
   change: 'Change',
-  fromDay: 'From this income day on',
-  dayOnly: 'Just this income day',
-  stretch: 'For a while, then back',
+  fromDay: 'From this day on',
+  dayOnly: 'Just this day',
+  stretch: 'For a while',
   dayPick: 'Which income day',
-  stretchStartHeading: 'Starts (leave it empty to start today)',
+  stretchStartHeading: 'Starts',
   stretchStartLabel: 'Starts on',
   stretchHeading: 'How long',
   stretchCount: 'For a number of income days',
@@ -1335,7 +1316,6 @@ export const CHANGE_WORDS = {
   dayBlocker: 'Pick an income day.',
   dayOnlyFields:
     'For one income day only the amount, how often and how much it matters can change.',
-  stretchNote: 'Then it goes back to what it was.',
 } as const;
 
 /** A change that belongs to an event on the Horizon, and the item's list of changes still ahead. */
@@ -1370,21 +1350,18 @@ export const LIFECYCLE_WORDS = {
   resume: 'Start saving',
   resumeSub: 'It gets money again from the next income day.',
   end: 'End it',
-  endSub: 'It stops after the last day you pick. Its history stays.',
   archive: 'Archive',
-  archiveSub: 'Takes it off your lists. Its history stays.',
   archiveNote:
-    'It leaves your lists and the days ahead. Its history stays, and it cannot be brought back from here.',
+    'Leaves your lists and the days ahead. Can\u2019t be brought back from here.',
   endHeading: 'Last day',
-  endDateLabel: 'Last day it counts',
-  endBlocker: 'Pick the last day, from today to ten years ahead.',
-  endConfirm: 'End it',
+  endDateLabel: 'Last day',
+  endBlocker: 'Pick a day.',
   archiveConfirm: 'Archive',
   pauseConfirm: 'Stop saving',
   endAfterConfirm: (date: string) => `End after ${date}`,
   pauseFromHeading: 'From',
   pauseFromLabel: 'Stop saving from',
-  pauseBlocker: 'Pick the day it stops, from today to ten years ahead.',
+  pauseBlocker: 'Pick a day.',
   resumeConfirm: 'Start saving',
   whyEnd: 'Why is it ending?',
   endsAfter: 'Ends after',
@@ -1398,7 +1375,6 @@ export const LIFECYCLE_WORDS = {
   envelopePauseTitle: 'Pause the envelope',
   envelopePauseFromLabel: 'Pause from',
   envelopePauseSub: 'Nothing goes in for now; what it holds stays',
-  envelopeResumeSub: 'Pick how often and how much goes in',
   envelopeChipsPause: [
     'Money is tight',
     'Spending less here',
@@ -1407,7 +1383,7 @@ export const LIFECYCLE_WORDS = {
   envelopePausedLine: (name: string, date: string) =>
     `${name}: nothing goes in from ${date}.`,
   envelopePaused: (name: string) => `${name} is paused`,
-  envelopePauseFailed: 'This did not save. Nothing was changed.',
+  envelopePauseFailed: 'This did not save.',
   envelopePauseUndone: 'Back to how it was',
   envelopePauseUndoLine: (name: string, date: string) =>
     `${name}: pause taken back, from ${date}.`,
@@ -1593,17 +1569,14 @@ export const VARIES_HINT = (range: string) => `It varies, usually ${range}`;
 export const PAID_AMOUNT_WORDS = {
   title: (name: string) => `What did ${name} come to?`,
   amount: 'Amount paid',
-  markSub: 'It varies, so say what it came to',
   rowHint: 'Varies · tick to say what it came to',
   needsAmount: 'Enter what it came to.',
-  allFromFree: 'Nothing was set aside yet, so it comes out of Free to Spend',
+  allFromFree: 'All of it comes from Free to Spend',
   aboveRange: (range: string) => `Above its usual ${range}`,
   belowRange: (range: string) => `Below its usual ${range}`,
-  fromFree: (amount: string) =>
-    `${amount} more than was set aside comes out of Free to Spend`,
-  stays: (amount: string, name: string) =>
-    `${amount} of what was set aside stays with ${name}`,
-  failed: 'It was not marked paid. Nothing was changed.',
+  fromFree: (amount: string) => `${amount} more comes from Free to Spend`,
+  stays: (amount: string, name: string) => `${amount} stays with ${name}`,
+  failed: 'It was not marked paid.',
   alreadyPaid: (name: string) => `${name} is already marked paid.`,
   leftForTick: (names: readonly string[]) =>
     names.length === 1
@@ -1707,9 +1680,9 @@ export const PAID_FROM_WORDS = {
   title2: 'Comes out of',
   spreadRow: 'Spread across your pays',
   chosenRow: 'Days you chose',
-  spreadMeaning: 'Every pay before it is due puts in a share.',
-  lastBeforeMeaning: 'Only the last pay before it is due puts it in.',
-  payMeaning: 'Only the pay you pick puts it in.',
+  spreadMeaning: 'A share from each pay',
+  lastBeforeMeaning: 'Last pay before it is due',
+  payMeaning: 'The pay you pick',
   replacesPins: (dates: readonly string[]) =>
     dates.length === 1
       ? `This replaces your change for the ${dates[0]} pay.`
@@ -1742,20 +1715,19 @@ export const PAID_FROM_WORDS = {
   changed: (name: string) => `${name} is now spread across your pays`,
   paidFromBack: (name: string, was: string) => `${name}: back to ${was}.`,
   undoFailed: 'That could not be undone.',
-  pinsLeft: (name: string) =>
-    `${name} is now spread, but some per-pay changes are still on.`,
+  pinsLeft: 'Saved. Some per-pay changes are still on.',
   undoPartial: (name: string) =>
-    `${name} comes out of its old pays again, but the per-pay changes could not be put back.`,
+    `${name} is back on its old pays. Some per-pay changes could not be put back.`,
   undo: 'Undo',
-  saveFailed: 'This did not save. Nothing was changed.',
+  saveFailed: 'This did not save.',
 } as const;
 
 /** A bill's share of one paycheck: changing what this pay puts toward it, and keeping that for every pay. */
 export const PAY_SHARE_WORDS = {
-  action: 'Change what this pay puts in',
+  action: "Change this pay's share",
   savingToward: (cents: string, total: string, due: string) =>
     `Saving up · ${cents} of ${total} · due\u00a0${due}`,
-  title: (name: string) => `How much should this pay put toward ${name}?`,
+  title: (name: string) => `${name}, this pay`,
   amount: 'Amount',
   carriesRest: (date: string, name: string, cents: string, isAlone: boolean) =>
     isAlone
@@ -1772,15 +1744,14 @@ export const PAY_SHARE_WORDS = {
   unchanged: 'Change the amount to save it.',
   save: 'Save for this pay',
   saveCapped: (cents: string) => `Save ${cents}`,
-  saveFailed: 'This did not save. Nothing was changed.',
+  saveFailed: 'This did not save.',
   changedFor: 'Changed for this pay',
   backToPlan: "Back to the plan's amount",
   backToPlanSub: 'This pay goes back to its share of the plan',
   keepTitle: 'Keep it this way for every paycheck?',
-  savedStatus: 'Saved for this pay',
   tryAgain: 'Try again',
-  tryAgainBody: 'Clears the per-pay changes that are still on.',
-  undoBody: 'Takes this whole change back.',
+  tryAgainBody: 'Clear the leftovers',
+  undoBody: 'Undo it all',
   showMore: (count: number) => `Show ${count} more`,
   andMore: (count: number) => `and ${count} more`,
   keepYes: (pay: string) => `Yes, always from ${pay}`,
@@ -1793,8 +1764,6 @@ export const PAY_SHARE_WORDS = {
   laterSame: 'other months stay as they are',
   eachMonth: 'each month',
   eachTime: 'each time',
-  actionSub: (name: string, total: string) =>
-    `${name} stays ${total}; only this pay changes`,
   leftOutDetail: (pay: string) => `Comes out of ${pay}`,
   restSetAside: (cents: string, due: string) =>
     `${cents} · already set aside · due\u00a0${due}`,
@@ -1809,12 +1778,10 @@ export const PAY_SHARE_WORDS = {
   savedToast: (name: string) => `Changed what this pay puts toward ${name}`,
   ruleToast: (name: string, pay: string) => `${name} now comes from ${pay}`,
   undo: 'Undo',
-  undoFailed: 'That could not be undone. Nothing was changed.',
+  undoFailed: 'That could not be undone.',
   overPay: (money: string, over: string) =>
-    `This pay has ${money} left for it, so ${over} would stay short.`,
+    `${over} short: this pay has only ${money} left for it.`,
   savedTitle: 'Saved for this pay',
-  withheld: (name: string) =>
-    `Only this pay changed. To choose which pay covers ${name} every time, change Comes out of on its sheet.`,
   done: 'Done',
   setPaidFrom: 'Choose the pay',
   pinsClearedToast: (name: string, count: number) =>
@@ -1826,7 +1793,7 @@ export const PAY_SHARE_WORDS = {
   pinsNotBack: (name: string, count: number) =>
     `${name}: ${count} per-pay ${count === 1 ? 'change was' : 'changes were'} changed again since, so ${count === 1 ? 'it was' : 'they were'} left as is`,
   oneTimePay: (pay: string, name: string) =>
-    `${pay} is one-time and ${name} doesn't come out of it. Pick a repeating pay, or choose different pays for it.`,
+    `${pay} is one-time, so ${name} doesn't come out of it.`,
   whyNothing: 'Why this pay puts nothing in',
   leftOutTitle: (name: string, from: string) => `${name} comes from ${from}`,
   leftOutBody: 'This pay puts nothing toward it.',
@@ -1835,8 +1802,6 @@ export const PAY_SHARE_WORDS = {
   firstOnlyBody: (from: string) =>
     `It comes out of ${from}, so what this pay puts in is set by Pay these first, not here.`,
   hiddenEffects: 'Other pays and items may move',
-  whyOthers:
-    'Other items move because this pay has less or more left for them.',
   overCapHidden: (name: string) =>
     `That is more than ${name} still needs. Show amounts to see how much.`,
   keepEffect: 'If you keep it every paycheck',
@@ -1851,12 +1816,10 @@ export const PAY_SHARE_WORDS = {
   resetToast: (name: string) =>
     `${name} is back to the plan's amount for this pay`,
   paidFromBack: (name: string, was: string) => `${name}: back to ${was}.`,
-  keepPartial: (name: string, pay: string) =>
-    `${name} now comes from ${pay}, but some per-pay changes are still on. Tap Try again to clear them.`,
+  keepPartial: 'Saved, but some per-pay changes are still on.',
   undoPartial: (name: string) =>
     `${name} comes out of its old pays again, but this pay's figure could not be restored.`,
-  itemTitle: (name: string) => `What ${name} gets from this pay`,
-  itemActionSub: 'Only this pay changes',
+  itemTitle: (name: string) => `${name}, this pay`,
   itemSavedToast: (name: string) => `Changed what this pay puts in ${name}`,
   itemBackToPlan: (cents: string) => `Back to the plan's ${cents}`,
   itemSummary: (name: string, cents: string, date: string) =>
@@ -1877,9 +1840,8 @@ export const PAY_SHARE_WORDS = {
     `${name}: gets ${cents} from every pay, from ${date}.`,
   itemRuleToast: (name: string) =>
     `${name} now gets this amount from every pay`,
-  itemKeepPartial: (name: string) =>
-    `${name} now gets this amount from every pay, but this pay's own figure is still on. Tap Try again to clear it.`,
-  itemTryAgainBody: "Clears this pay's own figure.",
+  itemKeepPartial: "Saved, but this pay's own figure is still on.",
+  itemTryAgainBody: 'Clear the leftover',
   itemUndoPartial: (name: string) =>
     `${name} is back to its old amount for every pay, but this pay's figure could not be restored.`,
   itemRestoreSummary: (name: string, date: string) =>
@@ -2189,7 +2151,6 @@ export const SPEND_WORDS = {
   split: 'Split between envelopes',
   unsplit: 'Not split',
   splitLabel: 'Split',
-  splitIntro: 'Pick the envelopes it comes from, then say how much each takes.',
   splitEvenly: 'Split evenly',
   splitDone: 'Done',
   refundOf: 'Refund of',
@@ -2679,11 +2640,7 @@ export const ITEM_SHEET_WORDS = {
   history: 'History',
   historySub: 'Every change to it, with your reasons',
   notPaid: 'Mark not paid',
-  paidFromSetAside: 'It comes out of what is set aside',
-  paidFromCovered: 'Paid from what Free to Spend covers',
   paidFromFree: 'not set aside yet comes out of Free to Spend',
-  stopHeading: 'Stop or pause',
-  startHeading: 'Start or stop',
   lineHeading: 'This income day',
   topUpSub: 'Takes what it is short from what this day has left',
   leaveShortSub: 'It waits for a later income day',
@@ -2755,8 +2712,7 @@ export const AUTO_PAY_WORDS = {
   enterAmount: 'Enter what it charged',
   enterAmountSub: (due: string) =>
     `${due}\u2019s payment \u00b7 counted at the top of its range`,
-  countedAt: (amount: string) =>
-    `We counted ${amount}, the top of its range, until you tell us.`,
+  countedAt: (amount: string) => `Counted at ${amount}, the top of its range`,
   whichChargeSub: (due: string) =>
     `${due}\u2019s payment \u00b7 no charge matched yet`,
   save: 'Save',
@@ -2767,9 +2723,7 @@ export const AUTO_PAY_WORDS = {
   paidByCharge: (name: string, amount: string, date: string) =>
     `Paid by ${name} \u00b7 ${amount} \u00b7 ${date}`,
   rememberedSub: (names: readonly string[]) =>
-    names.length === 0
-      ? 'Charges already matched stay as they are'
-      : `Remembers ${joinNames(names)}`,
+    names.length === 0 ? undefined : `Remembers ${joinNames(names)}`,
   forgetTitle: (name: string) => `Forget what ${name} learned?`,
   forgetBody: (name: string, isAutopay: boolean) =>
     isAutopay
@@ -3149,11 +3103,11 @@ export const MOVE_WORDS = {
 /** Turning an envelope, goal, bill or event into another kind: the money and the history stay, a new item of the other kind takes over. */
 export const CONVERT_WORDS = {
   toEnvelope: 'Make it an envelope',
-  toEnvelopeSub: 'Keep the money, spend from it as you go',
+  toEnvelopeSub: 'Spend as you go',
   toGoal: 'Make it a goal',
-  toGoalSub: 'Keep the money, save toward a target',
+  toGoalSub: 'Save to a target',
   toBill: 'Make it a bill',
-  toBillSub: 'Keep the money, pay it on a due date',
+  toBillSub: 'Pay on a due date',
   toEvent: 'Make it an event',
   toEventSub: 'The goal closes and an event takes its money',
   kinds: {
@@ -3180,7 +3134,7 @@ export const CONVERT_WORDS = {
   needsDate: 'Pick a date.',
   needsDueDate: 'Pick when it’s due.',
   farDay: (months: number) =>
-    `Pick a date within the next ${months} months, which is as far as the income days are planned, or remove it.`,
+    `Pick a date within the next ${months} months, or remove it.`,
   reachedAtOnce: (name: string) =>
     `${name} already holds the target, so the goal would be reached at once.`,
   changesHeading: 'What changes',
@@ -3204,14 +3158,13 @@ export const CONVERT_WORDS = {
   targetOnly: 'its target',
   dateOnly: 'its date',
   stopAt: (amount: string) => `Stop at ${amount}`,
-  stopAtSub: (amount: string) => `Nothing more goes in once it holds ${amount}`,
   paused: 'It is paused, so nothing goes in for now.',
   plannedAhead: (count: number) =>
     `${count} planned ${count === 1 ? 'change' : 'changes'} ahead won't carry over.`,
   rulesPause: (rules: readonly string[]) =>
     rules.length === 1
-      ? `Your rule “${rules[0]}” pauses. You'll pick another envelope next.`
-      : `${rules.length} shop rules that send spending here pause. You'll pick another envelope next.`,
+      ? `Rule “${rules[0]}” pauses. Pick another envelope next.`
+      : `${rules.length} shop rules that send spending here pause. Pick another envelope next.`,
   lockedTitle: 'Not yet',
   lockedGoalLinked: (event: string) => `Linked to ${event}. Unlink it first.`,
   lockedPartOf: (event: string) => `Part of ${event}. Take it out there first.`,
@@ -3267,8 +3220,8 @@ export const CONVERT_WORDS = {
     `${name} has its own history now, so this can't be undone.`,
   undoChanged: 'It was changed since, so nothing was undone.',
   alreadyDone: 'That was already changed.',
-  offline: 'This needs a connection. Nothing was changed.',
-  failed: 'This did not save. Nothing was changed.',
+  offline: 'This needs a connection.',
+  failed: 'This did not save.',
 } as const;
 
 export const SET_HELD_WORDS = {
@@ -3597,9 +3550,7 @@ export const ITEM_TILE_WORDS = {
 export const FROM_SPEND_WORDS = {
   chooserTitle: (name: string) => `Add to ${name}`,
   newPurchase: 'New purchase',
-  newPurchaseSub: 'Type it in',
   fromSpend: 'From Spend',
-  fromSpendSub: 'Pick one already in Spend',
   title: 'From Spend',
   search: 'Search purchases',
   empty: 'Nothing in Spend is waiting for an envelope.',
@@ -3612,10 +3563,8 @@ export const ITEM_SHEET_R2_WORDS = {
   showToChange: 'Show amounts to change it',
   change: 'Change',
   firstDateNote: 'Nothing is set aside for it until it has a date.',
-  resumeSub: 'Money goes in again from the next income day',
-  endSub: 'It stops after the day you pick',
-  checkSub: 'Try an amount first. Nothing changes.',
-  paidFromFreeText: (amount: string) => `${amount} comes out of Free to Spend`,
+  resumeSub: 'From the next income day',
+  paidFromFreeText: (amount: string) => `${amount} from Free to Spend`,
   stopsAt: (amount: string) => `Stops filling at ${amount}`,
   fullStopsAt: (amount: string) => `Full · stops at ${amount}`,
   fullAt: (amount: string) => `Full\u00a0at\u00a0${amount}`,
@@ -3633,7 +3582,7 @@ export const ITEM_SHEET_R2_WORDS = {
   limitBackFailed: 'Could not put the limit back. Set it again in Edit.',
   removeLimitFailed: 'Could not remove the limit. Try again.',
   setDueDate: 'Set the due date',
-  eachTime: 'Each time',
+  eachTime: 'Amount',
   oncePay: 'One-time pay',
   balance: 'Balance',
   changeName: 'Change name',
@@ -3644,7 +3593,6 @@ export const ITEM_SHEET_R2_WORDS = {
   markedPaid: (name: string) => `Marked ${name} paid`,
   unmarkedPaid: (name: string) => `${name} is not marked paid`,
   undo: 'Undo',
-  stopOnly: 'Stop',
 } as const;
 
 // Round 3: paying a whole payday at once, a tick that needs a connection, and one word for a shortfall.
@@ -3856,18 +3804,16 @@ export const COMING_WORDS = {
   stopsAfter: (lastDay: string) => `Stops after ${lastDay}`,
   partOfCaption: 'Part of',
   openEventSub: 'Open the event',
-  tie: 'Tie to an event',
-  tieSub: 'Group it with the rest of what is coming',
+  tie: 'Add to an event',
   changeEvent: 'Change event',
-  untie: (event: string) => `Untie from ${event}`,
-  untieSub: 'The change stays. It just is not part of the event.',
+  untie: (event: string) => `Take out of ${event}`,
+  untieSub: 'The change stays',
   tieTitle: 'Which event is it part of?',
-  tieNone: 'No open events to tie it to.',
-  tieOn: (event: string) => `Tied to ${event}`,
-  untied: (event: string) => `Untied from ${event}`,
+  tieNone: 'No open events to add it to.',
+  tieOn: (event: string) => `Added to ${event}`,
+  untied: (event: string) => `Taken out of ${event}`,
   tieFailed: 'This did not save.',
   cancel: 'Cancel this change',
-  cancelSub: 'It never happens. What you have now stays.',
   cancelConfirm: 'Cancel the change',
   cancelKeep: 'Keep it',
   cancelTitleChange: (name: string, figures: string, date: string) =>
@@ -3878,7 +3824,7 @@ export const COMING_WORDS = {
     `Cancel ${name} ending after ${lastDay}?`,
   cancelTitleStart: (name: string, date: string) =>
     `Cancel ${name} starting ${date}?`,
-  cancelBody: 'Nothing else changes. You can plan it again any time.',
+  cancelBody: 'You can plan it again.',
   cancelEntry: (name: string, what: string, date: string) =>
     `Cancelled: ${name} ${what} from ${date}`,
   cancelEntryStop: (name: string) => `${name} won't end after all`,
@@ -4063,18 +4009,18 @@ export const ENVELOPE_QUICK_PICKS = [
 // Round 4, package F: views an item sheet swaps in, and one wording for the action views.
 export const ITEM_VIEW_WORDS = {
   historyTitle: 'History',
-  historyEmpty: 'Nothing has changed since you added it.',
+  historyEmpty: 'No changes yet',
   historyLoading: 'Getting the changes.',
   historyOlder: 'Older changes are in the change log.',
-  historyFailed: 'The history did not load. Nothing was changed.',
+  historyFailed: 'The history did not load.',
   purchasesTitle: 'Purchases this month',
   purchasesEmpty: 'Nothing spent from it this month.',
   moneyStart: 'Starting amount',
   moneyPay: 'Income day',
   moneyFrom: (name: string) => `From ${name}`,
   moneyTo: (name: string) => `To ${name}`,
-  moneyOutsideIn: 'Added from outside the plan',
-  moneyOutsideOut: 'Taken out of the plan',
+  moneyOutsideIn: 'Added by you',
+  moneyOutsideOut: 'Taken out by you',
   moneyPaid: 'Marked paid',
   moneyWentTo: (name: string) => `Went to ${name}`,
   moneyEdited: 'Edited',
@@ -4083,7 +4029,7 @@ export const ITEM_VIEW_WORDS = {
   purchaseRefund: 'Refund',
   purchasesTotalsNote:
     'Each total also counts moves and pay days, which History shows.',
-  moneyEarlierDetail: (date: string) => `Everything before ${date}`,
+  moneyEarlierDetail: (date: string) => `Before ${date}`,
   moneyEarlierRestDetail: (date: string) => `Everything else before ${date}`,
   moneyLoading: 'Getting what moved in and out.',
   goalFigure: 'saved',
@@ -4102,16 +4048,15 @@ export const SPILL_WORDS = {
     `${name} runs out: ${skippedText(skipped)}${parts}.`,
   sheetCaption: (name: string) => `${name} ran out, so the rest came from`,
   sheetCaptionHidden: 'Split across envelopes',
-  row: 'When it runs out',
-  rowEmpty: 'Nothing set; Cover it when it\u2019s over',
+  row: 'If it runs out',
+  rowEmpty: 'Ask me',
   title: (name: string) => `When ${name} runs out`,
-  hint: 'They pay in this order; Free to Spend pays whatever they can\u2019t.',
+  hint: 'In this order, then Free to Spend',
   add: 'Add an envelope',
   pickTitle: 'Which envelope pays next?',
   moveUp: 'Move up',
   moveDown: 'Move down',
   remove: 'Remove',
-  nothing: 'Nothing set. Cover it applies when this envelope is over.',
   exampleCents: 3_000,
   example: (amount: string, skipped: readonly string[], parts: string) =>
     `A ${amount} overspend: ${skippedText(skipped)}${parts}.`,
@@ -4123,7 +4068,7 @@ export const SPILL_WORDS = {
     `${name}: when it runs out, ${chain}.`,
   summaryCleared: (name: string) =>
     `${name}: nothing set for when it runs out.`,
-  saveFailed: 'Could not save. Nothing was changed.',
+  saveFailed: 'Could not save.',
 } as const;
 
 export const CHECK_RESULT_WORDS = {
@@ -4452,14 +4397,10 @@ export const ITEM_HISTORY_PREVIEW = 20;
 // Round 7, package B1.
 /** What a moved payday does to the income days the person changed for themselves. */
 export const MOVED_DAY_WORDS = {
-  carried: (count: number, from: string, to: string) =>
-    count === 1
-      ? `What you changed for ${from} moves to ${to}.`
-      : `What you changed for ${count} income days moves to their new dates.`,
   stranded: (count: number, from: string) =>
     count === 1
-      ? `What you changed for ${from} has no new income day near it, so it stops applying.`
-      : `What you changed for ${count} income days has no new date near it, so it stops applying.`,
+      ? `Your change for ${from} won\u2019t carry over.`
+      : `Your change for ${count} income days won\u2019t carry over.`,
 } as const;
 
 /** Pay these first's All of it view: the pay's figure in place of a field. */
@@ -4532,13 +4473,11 @@ export const PAIRING_STOP_WORDS = {
 // Round 7, package G8: money that arrives different from the plan.
 export const CONFIRM_FLOW_WORDS = {
   lessTitle: (amount: string) => `${amount} less than planned`,
-  lessFromLeft: 'It comes out of what is left from this day.',
-  lessGap: (gap: string) =>
-    `The items on this day get ${gap} more than arrived.`,
+  lessFromLeft: 'It comes out of what is left.',
+  lessGap: (gap: string) => `Items fall ${gap} short.`,
   lessNothingLeft: 'Nothing was left from this day to take it.',
   moreTitle: (amount: string) => `${amount} more than planned`,
-  moreBody:
-    'Good to have. The extra is left from this day, so it adds to Free\u00a0to\u00a0spend.',
+  moreBody: 'It goes to Free\u00a0to\u00a0spend.',
   coverCaption: 'Cover the difference',
   coverLead: 'Free\u00a0to\u00a0spend is',
   coverNone: (gap: string) =>
@@ -4548,7 +4487,7 @@ export const CONFIRM_FLOW_WORDS = {
   coveredAfter: 'Free\u00a0to\u00a0spend will be',
   undo: 'Undo',
   suggestCaption: 'What gets less',
-  suggestIntro: 'Lowest priority first. Nothing changes until you choose.',
+  suggestIntro: 'Lowest priority first.',
   suggestDetail: (planned: string) => `Planned ${planned}`,
   suggestMore: (count: number) =>
     `and ${count} more ${count === 1 ? 'item' : 'items'}`,
@@ -4579,10 +4518,8 @@ export const CONFIRM_COVER_WORDS = {
   coverHiddenAction: 'Use Free\u00a0to\u00a0spend',
   coveredLead: 'Covered',
   coveredTail: 'from Free\u00a0to\u00a0spend.',
-  suggestInstead:
-    'Or give some items less, lowest priority first. Nothing changes until you choose.',
-  suggestRest:
-    'For the rest, lowest priority first. Nothing changes until you choose.',
+  suggestInstead: 'Or give some items less, lowest priority first.',
+  suggestRest: 'For the rest, lowest priority first.',
   needsCover:
     'Cover the difference from Free\u00a0to\u00a0spend, or give some items less.',
   needsCuts: 'Give some items less this time to confirm.',
@@ -4608,7 +4545,6 @@ export const COMPACT_MOVE_WORDS = {
   oneChanges: (on: string) => `One income day changes, ${on}.`,
   manyChange: (count: number, first: string) =>
     `${count} income days change, starting ${first}.`,
-  carriedWithIt: 'What you changed for that day goes with it.',
 } as const;
 
 // Round 7, package G9: a correction that leaves its day short offers the same cover and cuts as Confirm.
@@ -4998,7 +4934,6 @@ export const ACCOUNT_WORDS = {
     `What ${names.join(' and ')} ${names.length === 1 ? 'holds' : 'hold'} changed since, so nothing was undone.`,
   heldIn: (name: string) => `Held in ${name}`,
   notHeld: 'Not held in an account yet',
-  heldSub: 'Change which account holds it',
   whichAccountTitle: 'Which account holds it?',
   whichAccountLabel: 'Account',
   notInAccount: 'Not in an account',
@@ -5370,7 +5305,7 @@ const getBulkCount = (written: number, total: number) => {
 /** The pick an envelope can't cover: what each envelope will drop to, and the question asked before it goes below zero. */
 export const COVER_WORDS = {
   leftToAfter: (left: string, after: string) => `${left} → ${after}`,
-  runsOutTo: (names: string) => `Runs out, so the rest comes from ${names}`,
+  runsOutTo: (names: string) => `Rest from ${names}`,
   asksHow: 'It asks how to cover the rest',
   alreadyOver: (name: string, over: string, short: string) =>
     `${name} is already ${over} over, so this would add ${short} more.`,
@@ -5394,7 +5329,7 @@ export const COVER_WORDS = {
     `Covers this purchase; ${name} stays ${over} over`,
   goOver: (name: string, short: string) => `Let ${name} go ${short} over`,
   goOverSub: 'It shows as over until you top it up',
-  moveFailed: 'The money wasn’t moved, so nothing was sent.',
+  moveFailed: 'Not moved. Nothing was sent.',
   moveStays: 'The money you moved in stays there.',
   movedAndSent: (short: string, name: string) =>
     `Moved ${short} into ${name} and sent it there`,
