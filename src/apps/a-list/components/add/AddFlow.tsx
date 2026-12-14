@@ -53,6 +53,7 @@ import {
   DEFAULT_SHOWTIME,
   DEFAULT_WATCH_PRIORITY,
   PREVIEWS_WINDOW_BEFORE_MINUTES,
+  WATCH_PRIORITY_LABELS,
 } from '@apps/a-list/constants';
 import { movieDetailsQueryOptions } from '@apps/a-list/queries/movieQueries';
 import { addViewing } from '@apps/a-list/store/actions/viewingActions';
@@ -271,16 +272,26 @@ export function AddFlow({
     ...pick,
     priority: chosenPriorities[pick.movieKey] ?? pick.priority,
   }));
-  const toPickMovie = (pick: TrailerPick): TrailerPickMovie =>
-    pickSources[pick.movieKey] ?? {
+  const toPickMovie = (pick: TrailerPick): TrailerPickMovie => {
+    const known = pickSources[pick.movieKey];
+    if (known) {
+      return known;
+    }
+
+    const releaseDate =
+      watchlist.find((item) => item.movieKey === pick.movieKey)?.movie
+        .releaseDate ?? null;
+    return {
       movieKey: pick.movieKey,
       title: pick.title,
       posterUrl: pick.posterUrl,
-      year: null,
-      releaseDate: null,
+      year:
+        releaseDate === null ? null : new Date(releaseDate).getUTCFullYear(),
+      releaseDate,
       overview: null,
       genres: [],
     };
+  };
   const openPickEntry =
     openPick === null
       ? undefined
@@ -615,7 +626,12 @@ export function AddFlow({
 
     const latestPriority = chosenPrioritiesRef.current[key];
     if (latestPriority && latestPriority !== sentPriority) {
-      void writePickPriority(key, pickMovie.title, latestPriority, sentPriority);
+      void writePickPriority(
+        key,
+        pickMovie.title,
+        latestPriority,
+        sentPriority,
+      );
     }
     if (!looked) {
       void fillPickDetails(user.uid, key);
@@ -650,7 +666,14 @@ export function AddFlow({
 
   const handleRemovePick = async (key: string) => {
     const item = watchlist.find((entry) => entry.movieKey === key);
-    if (!user || !item) {
+    if (!user) {
+      return;
+    }
+
+    if (!item) {
+      setOpenPick(null);
+      setPickPriority(key, null);
+      addToast({ title: 'Already off your watchlist' });
       return;
     }
 
@@ -836,6 +859,22 @@ export function AddFlow({
                   return;
                 }
                 setOpenPick(null);
+                const listed = watchlist.find(
+                  (item) => item.movieKey === openPick.movieKey,
+                );
+                if (listed) {
+                  void writePickPriority(
+                    listed.movieKey,
+                    listed.movie.title,
+                    priority,
+                    listed.priority,
+                  );
+                  addToast({
+                    title: 'Already on your watchlist',
+                    description: `${listed.movie.title} is now ${WATCH_PRIORITY_LABELS[priority]}`,
+                  });
+                  return;
+                }
                 void savePick(openPick, priority);
               }}
               onRemove={() => void handleRemovePick(openPick.movieKey)}

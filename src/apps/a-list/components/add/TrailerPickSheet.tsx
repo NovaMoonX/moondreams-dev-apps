@@ -95,6 +95,11 @@ function TrailerPickSheet({
                 />
               )}
             </p>
+            {details.isError && (
+              <p className='text-muted-foreground text-sm'>
+                Couldn&apos;t get the running time and rating.
+              </p>
+            )}
             {movie.genres.length > 0 && (
               <p className='text-muted-foreground text-sm'>
                 {movie.genres.join(' · ')}
