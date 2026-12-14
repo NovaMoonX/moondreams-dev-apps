@@ -12,7 +12,6 @@ import { useValuesHidden } from '@/hooks/useValuesHidden';
 import ItemRow from '@apps/runway/components/ItemRow';
 import { useAuth } from '@/hooks/useAuth';
 import { store, useAppSelector } from '@/store';
-import { formatDateOrdinalUTC } from '@/utils/formatUtils';
 import { getErrorMessage } from '@/utils/errorUtils';
 import { formatCents } from '@/utils/moneyUtils';
 import {
@@ -214,10 +213,7 @@ function NeedsHomeAssign({
     if (block?.kind === 'full')
       return PURCHASE_COST_WORDS.newCostFull(nameOf(itemId));
     if (block?.kind === 'later')
-      return PURCHASE_COST_WORDS.newCostLater(
-        nameOf(itemId),
-        formatDateOrdinalUTC(block.on),
-      );
+      return PURCHASE_COST_WORDS.newCostLater(nameOf(itemId));
     return null;
   };
 

@@ -109,12 +109,10 @@ const PRICE_WAYS = [
   {
     value: 'exact' as const,
     title: HORIZON_WORDS.priceExactTitle,
-    body: HORIZON_WORDS.priceExactBody,
   },
   {
     value: 'range' as const,
     title: HORIZON_WORDS.priceRangeTitle,
-    body: HORIZON_WORDS.priceRangeBody,
   },
 ];
 
@@ -346,6 +344,16 @@ function CostSheet({
   const isBill = isMadeBill && !billStop;
   const itemPaid = useAppSelector(selectCostPaid)[itemId];
   const makeBillBlock = getMakeBillBlock(costPayments, today);
+  const lockedSub =
+    makeBillBlock === null
+      ? null
+      : makeBillBlock.kind === 'laterPaid'
+        ? MAKE_BILL_WORDS.lockedLaterPaid(
+            formatDateOrdinalUTC(makeBillBlock.dueOn),
+          )
+        : MAKE_BILL_WORDS.lockedPastDue(
+            formatDateOrdinalUTC(makeBillBlock.dueOn),
+          );
   const canMakeBill =
     !isDone &&
     isRepeat &&
@@ -392,8 +400,8 @@ function CostSheet({
     : cost.hasNoDate
       ? HORIZON_WORDS.costNoDate
       : HORIZON_WORDS.costDue(
-        formatDateOrdinalUTC(cost.schedule.anchor ?? today),
-      );
+          formatDateOrdinalUTC(cost.schedule.anchor ?? today),
+        );
 
   if (view === 'price') {
     return (
@@ -583,12 +591,9 @@ function CostSheet({
             isTrack && !isChargeEntry(entry) ? entry.mark : 'item',
           );
     if (horizon.state !== 'finished') return gives;
-    const isFreeUntouched =
-      entry.mark !== 'outside' && entry.fromFreeCents === 0;
     return [
       gives === null || gives.endsWith('.') ? gives : `${gives}.`,
       HORIZON_END_WORDS.opensAgain(horizon.name),
-      isFreeUntouched ? HORIZON_END_WORDS.freeSame : null,
     ]
       .filter(Boolean)
       .join(' ');
@@ -607,19 +612,10 @@ function CostSheet({
         formatCents(fromFreeCents),
       );
     }
-    if (fromFreeCents === 0) {
-      return COST_PAID_WORDS.markSub(formatCents(total), horizon.name);
-    }
+    if (fromFreeCents === 0) return null;
     return fromItemCents === 0
-      ? COST_PAID_WORDS.markSubNothingLeft(
-          formatCents(fromFreeCents),
-          horizon.name,
-        )
-      : COST_PAID_WORDS.markSubFree(
-          formatCents(fromItemCents),
-          horizon.name,
-          formatCents(fromFreeCents),
-        );
+      ? COST_PAID_WORDS.markSubNothingLeft(formatCents(fromFreeCents))
+      : COST_PAID_WORDS.markSubFreePart(formatCents(fromFreeCents));
   };
 
   const dueFor =
@@ -632,7 +628,7 @@ function CostSheet({
         : PURCHASE_COST_WORDS.forPayment(dueFor),
       isTrack && !cost.isOutside ? PURCHASE_COST_WORDS.noPurchase : null,
     ].filter(Boolean);
-    return [...lead, body].join('. ');
+    return [...lead, body].filter(Boolean).join('. ');
   };
 
   const takeBackEntry = async (entry: CostPaidEntry) => {
@@ -770,14 +766,7 @@ function CostSheet({
             isRoomy
             icon={<CircleCheckBig />}
             label={COST_PAID_WORDS.closeRow}
-            subtitle={mask(
-              COST_PAID_WORDS.closeSub(
-                cost.name,
-                formatCents(partsCents),
-                horizon.name,
-                (next?.totalCents ?? 0) > 0,
-              ),
-            )}
+            subtitle={mask(COST_PAID_WORDS.closeSub(formatCents(partsCents)))}
             isDisabled={!costPaid.isReady || costPaid.isBusy}
             onClick={() => void costPaid.closeParts(partsCents)}
           />
@@ -809,7 +798,7 @@ function CostSheet({
                       formatCents(cost.amount.lowCents),
                     ),
                   )
-                : HORIZON_WORDS.setPriceSub
+                : undefined
             }
             onClick={() => setView('price')}
           />
@@ -821,7 +810,6 @@ function CostSheet({
             hasChevron
             icon={<Pencil />}
             label={HORIZON_WORDS.changeCostRow}
-            subtitle={HORIZON_WORDS.changeCostSub}
             onClick={onChange}
           />
         )}
@@ -842,15 +830,7 @@ function CostSheet({
             isRoomy
             icon={<Lock />}
             label={MAKE_BILL_WORDS.row}
-            subtitle={
-              makeBillBlock.kind === 'laterPaid'
-                ? MAKE_BILL_WORDS.lockedLaterPaid(
-                    formatDateOrdinalUTC(makeBillBlock.dueOn),
-                  )
-                : MAKE_BILL_WORDS.lockedPastDue(
-                    formatDateOrdinalUTC(makeBillBlock.dueOn),
-                  )
-            }
+            subtitle={lockedSub ?? undefined}
             onClick={() => setIsLockOpen(true)}
           />
         )}
@@ -861,7 +841,6 @@ function CostSheet({
             hasChevron
             icon={<Receipt />}
             label={MAKE_BILL_WORDS.openBill(cost.name)}
-            subtitle={MAKE_BILL_WORDS.nowABillSub}
             onClick={() => {
               const billId = cost.becameBillId;
               if (billId === null) return;
@@ -895,7 +874,6 @@ function CostSheet({
             isDestructive
             icon={<Trash2 />}
             label={HORIZON_WORDS.removeCostRow}
-            subtitle={HORIZON_WORDS.removeCostSub}
             isDisabled={isRemoving}
             onClick={() => void remove()}
           />
@@ -910,18 +888,10 @@ function CostSheet({
       )}
       {paidEntries.length > 0 && horizon.state === 'calledOff' && (
         <div className='space-y-2'>
-          <p className='text-muted-foreground text-sm'>
-            {HORIZON_END_WORDS.calledOffHere}
-          </p>
           <Button type='button' variant='secondary' onClick={onBringBack}>
-            {HORIZON_END_WORDS.bringBackRow}
+            {HORIZON_END_WORDS.bringBackToChange(horizon.name)}
           </Button>
         </div>
-      )}
-      {isPaidOnce && horizon.state !== 'calledOff' && (
-        <p className='text-muted-foreground text-sm'>
-          {HORIZON_END_WORDS.tapToTakeBack}
-        </p>
       )}
       {canAddPurchase && isNear && (
         <ModalFooterActions
@@ -943,9 +913,7 @@ function CostSheet({
         title={MAKE_BILL_WORDS.lockedTitle}
       >
         <div className='space-y-4'>
-          <p className='text-muted-foreground text-sm'>
-            {MAKE_BILL_WORDS.lockedWhy}
-          </p>
+          <p className='text-muted-foreground text-sm'>{lockedSub}</p>
           <div className='flex justify-end'>
             <Button onClick={onLockClose}>Got it</Button>
           </div>

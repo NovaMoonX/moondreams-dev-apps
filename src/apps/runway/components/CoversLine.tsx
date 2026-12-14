@@ -12,28 +12,24 @@ interface CoversLineProps {
   /** What the item holds now. */
   heldCents: Cents;
   stance: Stance;
-  /** Money was set aside and none of it is left. */
-  isSetAsideUsed?: boolean;
   /** A sentence that follows in the same paragraph, such as where the rest comes from. */
   after?: string | null;
 }
 
-/** What the money set aside pays for, in due order ("Covers Movers on Jan 15th at the high end."), with the other end of a range behind a help icon. */
+/** What the money set aside pays for, in due order ("Covers Movers."), with the dates and the high end behind a help icon. */
 function CoversLine({
   plan,
   costs,
   heldCents,
   stance,
-  isSetAsideUsed = false,
   after = null,
 }: CoversLineProps) {
   const words = HORIZON_WORDS.covers;
-  const { text, ranged, endWords } = readCovers(
+  const { text, ranged, endWords, dated } = readCovers(
     plan,
     costs,
     heldCents,
     stance,
-    isSetAsideUsed,
   );
   if (text === null)
     return after === null ? null : (
@@ -47,20 +43,21 @@ function CoversLine({
       <MaskedText>{text.slice(0, cut)}</MaskedText>
       <span className='whitespace-nowrap'>
         <MaskedText>{text.slice(cut)}</MaskedText>
-        {ranged.length > 0 && (
+        {dated.length > 0 && (
           <span className='ml-1 inline-block align-middle'>
             <HelpTip title={words.helpTitle}>
               <MaskedText>
-                {ranged
-                  .map(({ cost }) =>
+                {[
+                  `${dated.join('; ')}.`,
+                  ...ranged.map(({ cost }) =>
                     words.helpRange(
                       cost.name,
                       formatCents(cost.amount.lowCents),
                       formatCents(cost.amount.highCents),
                       endWords,
                     ),
-                  )
-                  .join(' ')}
+                  ),
+                ].join(' ')}
               </MaskedText>
             </HelpTip>
           </span>

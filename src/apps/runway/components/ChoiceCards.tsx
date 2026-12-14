@@ -8,7 +8,7 @@ interface ChoiceCardsProps<T extends string> {
   options: readonly {
     value: T;
     title: string;
-    body: string;
+    body?: string;
     /** The card opens something (a picker) rather than only choosing, so a chevron stands in for its check. */
     hasChevron?: boolean;
     /** Drawn above the title, for a key decision that earns a bigger card. */
@@ -90,9 +90,11 @@ function ChoiceCards<T extends string>({
                 </span>
               )}
             </span>
-            <span className='text-muted-foreground mt-0.5 block text-[13px] leading-[1.125rem] text-balance'>
-              {option.body}
-            </span>
+            {option.body && (
+              <span className='text-muted-foreground mt-0.5 block text-[13px] leading-[1.125rem] text-balance'>
+                {option.body}
+              </span>
+            )}
           </Button>
         );
       })}

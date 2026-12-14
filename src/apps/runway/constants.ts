@@ -342,7 +342,7 @@ export const HORIZON_REST_OPTIONS: readonly {
   },
   {
     value: 'outside',
-    label: 'Outside the plan',
+    label: 'I pay it myself',
     meaning: "You'll cover the rest yourself. Runway won't ask for it.",
   },
   {
@@ -428,8 +428,7 @@ export const HORIZON_WORDS = {
   endBeforeStart: 'The end comes before the start.',
   costsTitle: 'What will it cost?',
   costs: 'Costs',
-  noCosts:
-    'Nothing listed yet. An event can also be only changes to your plan.',
+  noCosts: 'Nothing listed yet.',
   noCostsSummary: 'No costs, only changes',
   changesCaption: 'What changes',
   planChange: 'Plan a change',
@@ -451,8 +450,7 @@ export const HORIZON_WORDS = {
     [item, what, when].filter(Boolean).join('\u00A0\u00b7 '),
   unlinkTitle: 'Linked change',
   unlinkRow: (event: string) => `Unlink from ${event}`,
-  unlinkNote:
-    'The change stays in your plan. It is only no longer listed under this event.',
+  unlinkNote: 'It stays in your plan.',
   unlinkFailed: 'This did not unlink. Nothing was changed.',
   changesCount: (count: number) =>
     `${count} planned ${count === 1 ? 'change' : 'changes'}`,
@@ -478,13 +476,10 @@ export const HORIZON_WORDS = {
   costSuggestions: 'Common costs',
   costWhenTitle: 'When?',
   costWhen: 'When',
-  costDateHint: 'The day it is due.',
-  costFirstDateHint: 'The day of the first payment.',
   costOnceSummary: (date: string) => `Once, ${date}`,
   costNoDate: 'No set date',
   costNoDateLower: 'no set date',
-  costNoDateSub:
-    "For a cost paid bit by bit. It saves toward the event and isn't listed as a bill to pay.",
+  costNoDateSub: 'For a cost paid bit by bit.',
   costRepeatSummary: (repeat: string, from: string) => `${repeat} from ${from}`,
   costFrom: (from: string) => `From ${from}`,
   costEndsOn: (date: string) => ` to ${date}`,
@@ -501,23 +496,12 @@ export const HORIZON_WORDS = {
   needsCostName: 'Name the cost.',
   needsCostDate: 'Pick a day within the next year that has not passed.',
   addCostNamed: (name: string) => `Add ${name}`,
-  costOutside: 'Paid outside the plan',
+  costOutside: 'I pay it myself',
   costPaidTitle: "How it's paid",
   costPaidLabel: "How it's paid",
   costPaidLike: (name: string) => `Like the rest of ${name}`,
-  costPriorityDiffers: (
-    itemName: string,
-    itemPriority: string,
-    costPriority: string,
-  ) => `${itemName} is a ${itemPriority}; this cost will be a ${costPriority}.`,
-  costPrioritySummary: (
-    costPriority: string,
-    itemName: string,
-    itemPriority: string,
-  ) => `${costPriority} · ${itemName} is a ${itemPriority}`,
-  costOutsideHint:
-    'Stays on your list. Runway never sets money aside for it or warns you about it.',
-  outsideTag: 'Outside the plan',
+  costOutsideHint: 'Stays on your list. Nothing is set aside for it.',
+  outsideTag: 'You pay it',
   putTitle: 'Put money toward it now?',
   putAmount: 'Amount',
   putFrom: 'Take it from',
@@ -539,7 +523,6 @@ export const HORIZON_WORDS = {
   rest: 'The rest',
   needsRest: 'Pick where the rest comes from.',
   onePayTitle: 'Which pay?',
-  onePayCapped: "Later pays aren't listed.",
   takeFromPaysShort: (
     carried: string,
     asked: string,
@@ -548,10 +531,10 @@ export const HORIZON_WORDS = {
     payCount: number,
   ) =>
     roomCount === payCount
-      ? `${payCount === 1 ? 'Your pay carries' : 'These pays carry'} ${carried} of the ${asked}. ${left} stays short.`
+      ? `${payCount === 1 ? 'Your pay carries' : 'These pays carry'} ${carried} of ${asked}. ${left} short.`
       : roomCount === 0
-        ? `${getPaysRoom(roomCount, payCount)}. ${left} stays short.`
-        : `${getPaysRoom(roomCount, payCount)}: ${roomCount === 1 ? 'it carries' : 'they carry'} ${carried} of the ${asked}. ${left} stays short.`,
+        ? `${getPaysRoom(roomCount, payCount)}. ${left} short.`
+        : `${getPaysRoom(roomCount, payCount)}: ${roomCount === 1 ? 'it carries' : 'they carry'} ${carried} of ${asked}. ${left} short.`,
   onePayLabel: (date: string, name: string) => `${date} ·\u00A0${name}`,
   noPays: 'No pay is coming up to pick.',
   needsPay: 'Pick the pay that carries it.',
@@ -567,15 +550,10 @@ export const HORIZON_WORDS = {
     `${cost} is ${total}, due ${date}. You picked this pay to carry it.`,
   lineWhyLater: (cost: string, total: string, date: string) =>
     `${cost} is ${total}, due ${date}. After the pay you picked, your pays before ${date} each put in a share.`,
-  costActionSub: (date: string) =>
-    `Your other pays before ${date} make up the rest`,
-  costActionSubOnePay: 'What it leaves out stays short',
   openItem: (name: string) => `Open ${name}`,
-  openItemSub: 'Its costs and where the rest comes from',
   costShareTitle: (cost: string) =>
     `How much should this pay put toward ${cost}?`,
-  costShareCapped: (cost: string, needs: string) =>
-    `${cost} needs ${needs} more, so that is the most this pay can put in.`,
+  costShareCapped: (max: string) => `The most this pay can put in is ${max}.`,
   costShareSummary: (cost: string, item: string, cents: string, date: string) =>
     `${item}, ${cost}: this pay puts in ${cents}, for ${date} only.`,
   costShareResetSummary: (cost: string, item: string, date: string) =>
@@ -593,7 +571,7 @@ export const HORIZON_WORDS = {
   takeFromPaysDone: (name: string) => `${name} now comes from your pays`,
   takeFromPaysConfirm: 'Take from my pays',
   plannedTotal: (amount: string, isUpTo: boolean, isAfterLead: boolean) =>
-    `${isUpTo ? (isAfterLead ? 'up\u00A0to\u00A0' : 'Up\u00A0to\u00A0') : ''}${amount}\u00A0planned`,
+    `${isUpTo ? (isAfterLead ? 'up\u00A0to\u00A0' : 'Up\u00A0to\u00A0') : ''}${amount}`,
   overNextYear: 'Over\u00A0the\u00A0next\u00A0year:',
   setAside: 'Set aside',
   spent: 'Spent',
@@ -614,18 +592,12 @@ export const HORIZON_WORDS = {
   shortNothing: (name: string) => `Nothing is set aside for ${name} yet.`,
   shortAfter: (cost: string, earlier: string) =>
     `Nothing is left for ${cost} after ${earlier}.`,
-  outsideLead: 'Outside the plan:',
-  outsideTotal: (amount: string) => `${amount}\u00A0paid`,
-  outsideDue: (amount: string) => `${amount} still\u00A0to\u00A0pay`,
   needsAShortLook: 'Needs a look',
   putHolds: (name: string, amount: string) => `${name} has ${amount}`,
   needsPutOrNotNow: 'Pick where it comes from, or Not now.',
-  restOutsideNote: 'The rest is on you, outside the plan.',
   restPaysNote: 'The rest comes from your pays before each cost is due.',
   restOnePayNote: (date: string) => `The rest comes from the ${date} pay.`,
   putMore: 'Put more toward it',
-  putMoreSub:
-    'Add money from Free to Spend, an envelope or goal, a coming pay, or outside.',
   putMoreTitle: 'Put more toward it',
   putMorePlaces: 'Places',
   putMoreEmpty: 'Add money',
@@ -649,8 +621,6 @@ export const HORIZON_WORDS = {
   putPayNone:
     'No pays are coming up yet, so there is nothing to put toward it.',
   putPayAmount: 'Amount from this pay',
-  putPayOnTop: (name: string) =>
-    `This is on top of what ${name}'s costs already ask from that pay.`,
   putPayNeedsDay: 'Pick which pay it comes from.',
   putPayNeedsAmount: 'Enter how much this pay puts toward it.',
   putPayUnchanged: 'This pay already puts that in.',
@@ -660,8 +630,6 @@ export const HORIZON_WORDS = {
   putPayAction: (amount: string) => `Put ${amount} in`,
   putPayRemove: 'Take it off',
   putPayTakeOff: 'Take it off this pay',
-  putPayTakeOffSub: (name: string) =>
-    `${name} stops getting extra from this pay`,
   putPayComingPart: (amount: string, date: string) =>
     `${amount} \u00B7 ${date}`,
   putPayFact: (parts: string) => `From pays: ${parts}`,
@@ -674,7 +642,6 @@ export const HORIZON_WORDS = {
   putPayRemovedDone: (item: string, date: string) =>
     `${date} pay no longer puts extra toward ${item}`,
   changeItem: 'Change it',
-  changeItemSub: 'Name, emoji, date, how the rest is paid and priority',
   costDue: (date: string) => `Due\u00A0${date}`,
   costDueLower: (date: string) => `due\u00A0${date}`,
   costFact: (
@@ -695,19 +662,15 @@ export const HORIZON_WORDS = {
       .filter(Boolean)
       .join('\u00A0· '),
   setPrice: 'Set the price',
-  setPriceSub: 'An exact amount, or still a range',
-  setPriceSubExact: (amount: string) =>
-    `It's ${amount} now. Change it or make it a range`,
+  setPriceSubExact: (amount: string) => `Now ${amount}`,
   setPriceTitle: (name: string) => `What will ${name} cost?`,
   setPriceSave: 'Set the price',
   priceExactTitle: 'An exact amount',
-  priceExactBody: 'One price, quoted or known.',
   priceRangeTitle: 'Still a range',
-  priceRangeBody: 'A low and a high end.',
   pickPriceWay: 'Pick an exact amount or still a range.',
   priceHint: (range: string) => `Planned at ${range} now`,
   pricePaidSoFar: (paid: string) => `${paid} paid so far`,
-  lessThanPaidTitle: 'That’s less than what’s paid',
+  lessThanPaidTitle: 'Less than what’s paid',
   lessThanPaidText: (paid: string, cost: string) =>
     `${paid} is already paid toward ${cost}.`,
   lessThanPaidConfirm: (paid: string) => `Mark it paid at ${paid}`,
@@ -716,9 +679,7 @@ export const HORIZON_WORDS = {
   effectBefore: 'Now',
   effectAfter: 'After this change',
   changeCostRow: 'Change',
-  changeCostSub: "Name, date, how it's paid and priority",
   removeCostRow: 'Remove this cost',
-  removeCostSub: 'It leaves the list and the plan',
   removeConfirmTitle: (name: string) => `Remove ${name}?`,
   removeConfirmText: (name: string, timing: string, item: string) =>
     `${name}, ${timing}, comes off ${item}. Its removal stays in History.`,
@@ -741,17 +702,12 @@ export const HORIZON_WORDS = {
   removeGone: 'This cost was already changed. Open it again.',
   changeItemTitle: 'Change it',
   covers: {
-    allPaidOrBill: 'Everything is paid or a bill',
-    nothingSet: 'Nothing is set aside yet, so nothing is covered.',
-    setAsideUsed: 'What was set aside is spent.',
-    none: "What's set aside doesn't cover a whole cost yet.",
     all: 'Covers every cost.',
-    listed: (list: string, atEnd: string) => `Covers ${list}${atEnd}.`,
+    listed: (list: string) => `Covers ${list}.`,
     through: (name: string, date: string) => `${name} through ${date}`,
-    atEnd: (endWords: string) => ` at ${endWords}`,
     on: (name: string, date: string) => `${name} on ${date}`,
     more: (count: number) => `${count} more`,
-    helpTitle: 'About the range',
+    helpTitle: 'What it covers',
     helpRange: (name: string, low: string, high: string, end: string) =>
       `${name} could be ${low} to ${high}. Runway plans it at ${end}.`,
   },
@@ -760,18 +716,15 @@ export const HORIZON_WORDS = {
 /** Make it a bill: a repeating cost handed to a bill of its own, with the money it holds. */
 export const MAKE_BILL_WORDS = {
   row: 'Make it a bill',
-  rowSub: 'Runway funds it from your pays like any bill',
+  rowSub: 'Funded from your pays',
   title: (cost: string) => `Make ${cost} a bill`,
   primary: 'Make it a bill',
   nowABill: 'Now a bill',
-  nowABillSub: 'It is a bill now, funded from your pays',
   nowABillFact: (date: string) => `Now a bill, from ${date}`,
-  billArchived: (date: string) => `Its bill was archived ${date}`,
-  billEnded: (date: string) => `Its bill ended ${date}`,
+  billArchived: (date: string) => `Bill archived ${date}`,
+  billEnded: (date: string) => `Bill ended ${date}`,
   firstDueDetail: "The cost's next unpaid payment",
   lockedTitle: 'Make it a bill has to wait',
-  lockedWhy:
-    "A bill starts from this cost's next unpaid payment, so each payment before it is settled first and none is counted twice.",
   openBill: (cost: string) => `Open ${cost} in Bills`,
   bringTitle: (item: string, money: string) =>
     `Bring ${item}'s ${money} with it?`,
@@ -808,9 +761,6 @@ export const MAKE_BILL_WORDS = {
     `Gave ${item}'s ${money} to Free to Spend.`,
 } as const;
 
-const listNamesAndMore = (names: readonly string[], more: number) =>
-  more > 0 ? `${names.join(', ')} and ${more} more` : names.join(' and ');
-
 /** Planning a goal or an envelope on the Horizon: which event, linking a goal, moving an envelope in, and the nudge. */
 export const HORIZON_PLAN_WORDS = {
   door: 'Plan it as an event',
@@ -841,7 +791,7 @@ export const HORIZON_PLAN_WORDS = {
   unlinkTitle: (goal: string, event: string) => `Unlink ${goal} from ${event}?`,
   unlinkBody: 'What happens to its cost on the event?',
   unlinkBodyKept: (event: string) =>
-    `${event} keeps the goal's cost and pays it from its own money. The goal keeps saving at its own pace.`,
+    `${event} keeps the goal's cost and pays it from its own money.`,
   unlinkAction: 'Unlink the goal',
   unlinkRemoveRow: (goal: string) => `Remove the ${goal} cost`,
   unlinkRemoveSub: (event: string, amount: string) =>
@@ -872,19 +822,14 @@ export const HORIZON_PLAN_WORDS = {
 
 /** Issue 88: finishing an event, calling it off and bringing it back. */
 export const HORIZON_END_WORDS = {
-  readyTitle: 'Everything is paid or a bill',
-  readySub: 'Nothing is left to pay, so it is ready to finish.',
+  readyTitle: 'Ready to finish',
   finishLabel: (name: string) => `Finish ${name}`,
   finishTitle: (name: string) => `Finish ${name}?`,
   moneyQuestion: (amount: string) => `What happens to the ${amount} left?`,
-  freeBody: 'From today.',
   placeRow: 'Move it to an envelope or goal',
-  placeRowSub: 'Pick where it goes',
   placeSearch: 'Search',
   placeNoMatch: 'No envelope or goal matches',
   finishConfirm: 'Finish',
-  finishWaits: (names: readonly string[], more: number) =>
-    `Finish once the ${listNamesAndMore(names, more)} ${names.length + more === 1 ? 'is' : 'are'} paid or made a bill.`,
   placeCaption: 'Move it to',
   placePicked: (place: string) => `It moves to ${place}`,
   placeNone: 'There is no envelope or goal to move it to yet.',
@@ -903,19 +848,9 @@ export const HORIZON_END_WORDS = {
       ? 'What happens to its planned change?'
       : 'What happens to its planned changes?',
   changesCancelTitle: (count: number) =>
-    count === 1
-      ? 'Cancel this change too'
-      : `Cancel these ${count} changes too`,
-  changesKeepTitle: (event: string, count: number) =>
-    `Keep ${count === 1 ? 'it' : 'them'}, not part of ${event}`,
-  changesKeepBody: (count: number) =>
-    count === 1
-      ? 'It stays planned, on its own.'
-      : 'They stay planned, on their own.',
-  changesCancelBody: (count: number) =>
-    count === 1
-      ? 'It goes back to what it was before.'
-      : 'Each goes back to what it was before.',
+    count === 1 ? 'Cancel it too' : `Cancel all ${count} too`,
+  changesKeepTitle: (count: number) =>
+    count === 1 ? 'Keep it on its own' : 'Keep them on their own',
   needsChangesChoice: 'Choose what happens to its planned changes.',
   changesStayCancelled: 'Its changes stay cancelled.',
   changesRowLabel: (count: number) =>
@@ -1002,15 +937,13 @@ export const HORIZON_END_WORDS = {
   opensAgain: (name: string) => `${name} opens again.`,
   calledOffTakeBack: (name: string) =>
     `${name} is called off. Bring it back first to take a payment back.`,
-  calledOffHere: 'Bring it back first to take a payment back.',
+  bringBackToChange: (name: string) => `Bring ${name} back to change this`,
   calledOffRemovePurchase: (name: string) =>
     `${name} is called off. Bring it back first to remove this purchase.`,
-  tapToTakeBack: 'Tap the payment to take it back.',
   changedJustNow: 'This changed just now. Look again, then try once more.',
   moneyChanged:
     'What it holds changed just now. Look again, then try once more.',
-  endless: (cost: string) =>
-    `${cost} repeats with no end. End it or make it a bill to finish.`,
+  endless: (cost: string) => `${cost} never ends. End it or make it a bill.`,
   freeUp: (amount: string) => `Free to Spend goes up by ${amount}.`,
   freeDown: (amount: string) => `Free to Spend goes down by ${amount}.`,
   nothingPaid: 'Nothing paid',
@@ -1026,7 +959,6 @@ export const HORIZON_END_WORDS = {
     `${money} went to ${place} when it ${isCalledOff ? 'was called off' : 'finished'}`,
   stillHeld: (money: string) => `Still held \u00b7 ${money}`,
   release: (amount: string) => `Release ${amount} to Free to Spend`,
-  releaseSub: (amount: string) => `Free to Spend goes up by ${amount}.`,
   releasedAmount: (amount: string, name: string) =>
     `${amount} from ${name} went to Free to Spend`,
   releaseUndone: (amount: string, name: string) =>
@@ -1039,7 +971,6 @@ export const HORIZON_END_WORDS = {
     state === 'finished'
       ? `${name} is done again`
       : `${name} is called off again`,
-  freeSame: 'Free to Spend stays the same.',
   heldStays: (amount: string, name: string) =>
     `${amount} stays in ${name} until you release it.`,
   bringsFrom: (name: string, amount: string, place: string) =>
@@ -1048,11 +979,8 @@ export const HORIZON_END_WORDS = {
   released: (name: string) => `What ${name} held is Free to Spend`,
   releaseFailed: (name: string) => `${name} was not changed`,
   bringBackRow: 'Bring it back',
-  bringBackSub: 'Its costs plan again from today',
-  bringBackHeldSub:
-    'Its costs plan again from today. Bring it back first to put the money somewhere else.',
+  bringBackSub: 'Plans its costs again',
   bringBackTitle: (name: string) => `Bring ${name} back?`,
-  bringBackNote: 'Its unpaid costs plan again from today.',
   whatComesBack: 'What comes back',
   dueNow: 'Due now',
   nothingToPlan: (held: string | null) =>
@@ -1060,8 +988,8 @@ export const HORIZON_END_WORDS = {
       ? 'Nothing to plan again.'
       : `Nothing to plan again. The ${held} stays held.`,
   bringQuestion: (amount: string) => `What happens to the ${amount}?`,
-  bringPartial: (sent: string, place: string, left: string) =>
-    `${sent} went to ${place}. Only ${left} is still there to bring back.`,
+  bringPartial: (place: string, left: string) =>
+    `Only ${left} is still in ${place}.`,
   bringYes: (amount: string) => `Bring the ${amount} back`,
   bringYesFree: 'It comes back from Free to Spend.',
   bringYesPlace: (place: string) => `It comes back from ${place}.`,
@@ -1069,7 +997,7 @@ export const HORIZON_END_WORDS = {
   bringNoFree: 'What went to Free to Spend stays there.',
   bringNoPlace: (place: string) => `What went to ${place} stays there.`,
   moneyGone: (amount: string, place: string, name: string) =>
-    `The ${amount} that went to ${place} is no longer there, so ${name} starts at $0.`,
+    `${amount} is gone from ${place}. ${name} starts at $0.`,
   needsAnswer: 'Choose what happens to the money first.',
   effectNone: 'No pay changes.',
   backIn: (name: string) => `${name} is back`,
@@ -1569,7 +1497,8 @@ export const VARIES_HINT = (range: string) => `It varies, usually ${range}`;
 export const PAID_AMOUNT_WORDS = {
   title: (name: string) => `What did ${name} come to?`,
   amount: 'Amount paid',
-  rowHint: 'Varies · tick to say what it came to',
+  markSub: 'It varies, so say what it came to',
+  rowHint: 'Varies',
   needsAmount: 'Enter what it came to.',
   allFromFree: 'All of it comes from Free to Spend',
   aboveRange: (range: string) => `Above its usual ${range}`,
@@ -2638,7 +2567,6 @@ export const ITEM_SHEET_WORDS = {
   keepFreeAfterSave:
     'To keep the rest free, save these, then change How the plan uses it on the pay.',
   history: 'History',
-  historySub: 'Every change to it, with your reasons',
   notPaid: 'Mark not paid',
   paidFromFree: 'not set aside yet comes out of Free to Spend',
   lineHeading: 'This income day',
@@ -2807,7 +2735,7 @@ export const COST_PAID_WORDS = {
   summary: (cost: string, item: string, due: string, amount: string) =>
     `Marked ${cost} paid on ${item}: ${amount} due\u00a0${due}.`,
   outsideSummary: (cost: string, item: string, due: string, amount: string) =>
-    `Marked ${cost} paid outside the plan on ${item}: ${amount} due\u00a0${due}.`,
+    `Marked ${cost} paid on ${item}, you paid it: ${amount} due\u00a0${due}.`,
   undoText: (cost: string, item: string, due: string, gives: string | null) =>
     `Took back the ${due} payment of ${cost} on ${item}${gives === null ? '' : `: ${gives}`}`,
   confirm: (cost: string, item: string, due: string, gives: string | null) =>
@@ -2841,30 +2769,24 @@ export const COST_PAID_WORDS = {
   confirmTitle: (cost: string) => `Mark ${cost} paid`,
   markRow: 'Mark paid',
   markOutsideRow: (cost: string) => `Mark ${cost} paid`,
-  markSub: (amount: string, item: string) =>
-    `${amount} comes from what ${item} has left`,
+  markSubFreePart: (free: string) => `${free} comes from Free to Spend`,
   markSubFree: (amount: string, item: string, free: string) =>
     `${amount} comes from ${item}; ${free} of it from Free to Spend`,
-  markSubNothingLeft: (amount: string, item: string) =>
-    `All ${amount} comes out of Free to Spend. ${item} has nothing left.`,
+  markSubNothingLeft: (amount: string) => `All ${amount} from Free to Spend`,
   markSubRange: 'Say what it came to',
-  markSubOutside: (item: string) =>
-    `You pay it yourself, so nothing comes from ${item}.`,
+  markSubOutside: (item: string) => `Nothing comes from ${item}`,
   paidRow: (paidOn: string, amount: string) =>
     `Paid ${paidOn}\u00A0· ${amount}`,
   paidOutsideRow: (paidOn: string) =>
-    `Paid ${paidOn}\u00A0· outside\u00A0the\u00A0plan`,
+    `Paid ${paidOn}\u00A0· you\u00A0paid\u00A0it`,
   nothingFromItem: (item: string) => `Nothing came from ${item}`,
   paidHead: (paidOn: string, isOutside = false) =>
     isOutside
-      ? `Paid ${paidOn}\u00A0· outside\u00A0the\u00A0plan`
+      ? `Paid ${paidOn}\u00A0· you\u00A0paid\u00A0it`
       : `Paid ${paidOn}`,
   closedParts: (cost: string, amount: string) => `${cost} is done at ${amount}`,
   closeRow: 'That’s everything',
-  closeSub: (cost: string, spent: string, item: string, isLeft = true) =>
-    isLeft
-      ? `${cost} came to ${spent}; what’s left stays with ${item}`
-      : `${cost} came to ${spent}`,
+  closeSub: (spent: string) => `Came to ${spent}`,
   closedRow: (on: string) => `That’s everything\u00A0· ${on}`,
   closedTakeBackSub: (cost: string) => `${cost} opens again for more charges`,
   partsHead: (spent: string, count: number) =>
@@ -2875,19 +2797,19 @@ export const COST_PAID_WORDS = {
   cameTo: 'What it came to',
   fromItem: (item: string, amount: string) => `${amount} from ${item}`,
   fromFree: (amount: string) => `${amount} from Free to Spend`,
-  outsideNote: 'Paid outside the plan. Nothing came from the item.',
+  outsideNote: 'You paid it yourself',
   takeBack: 'Take it back',
-  takeBackSubOutside: 'It goes back to unpaid. No money moves.',
+  takeBackSubOutside: 'Goes back to unpaid',
   marked: (cost: string) => `Marked ${cost} paid`,
   markedFrom: (cost: string, amount: string, item: string) =>
     `Marked ${cost} paid · ${amount} from ${item}`,
-  markedOutside: (cost: string) => `Marked ${cost} paid outside the plan`,
+  markedOutside: (cost: string) => `Marked ${cost} paid, you paid it`,
   unmarked: (cost: string) => `${cost} is not marked paid`,
   failed: (cost: string) => `${cost} was not marked paid`,
   notChanged: (cost: string) => `${cost} was not changed`,
   alreadyPaid: (cost: string) => `${cost} was already marked paid`,
   alreadyTakenBack: (cost: string) => `${cost} was already taken back`,
-  rowHint: 'Varies · tick to say what it came to',
+  rowHint: 'Varies',
 } as const;
 
 /** Add what you paid: the purchase form pointed at a Horizon cost, and the purchase's own pick of the cost it pays (Track only). */
@@ -2908,7 +2830,7 @@ export const PURCHASE_COST_WORDS = {
     `${cost} was already marked paid, so nothing was added.`,
   undoFailed: (cost: string) => `${cost} was not taken back`,
   staysOnItem: (item: string) =>
-    `This purchase pays a cost on ${item}, so it stays on ${item}. Take the payment back to move it.`,
+    `It pays a cost on ${item}. Take the payment back to move it.`,
   freeShort: (item: string, left: string, other: string) =>
     `${item} has ${left} left. The other ${other} comes out of Free to Spend.`,
   takeBackTitle: (cost: string) => `Take back ${cost}`,
@@ -2931,7 +2853,7 @@ export const PURCHASE_COST_WORDS = {
   paysFact: (cost: string, item: string) => `${cost}\u00A0on ${item}`,
   paysRow: (cost: string, item: string) => `${cost}\u00A0on ${item}`,
   lockedEnvelope: (cost: string, item: string) =>
-    `It pays ${cost} on ${item}, so it stays on ${item}. Take the payment back to move it.`,
+    `Pays ${cost} on ${item}. Take the payment back to move it.`,
   chargeTaken:
     'That charge is already linked to something else. Nothing was changed.',
   chargeLinkedSummary: (cost: string, item: string) =>
@@ -2944,23 +2866,21 @@ export const PURCHASE_COST_WORDS = {
   chargeUndoFailed: 'That was not put back. Nothing was changed.',
   chargeFailed: 'That did not save. Nothing was changed.',
   whichCostTitle: 'Which cost did it pay?',
-  whichCostSub: (item: string) => `Linked to ${item}`,
-  noneSub: (item: string) => `Lowers what ${item} has left; marks no cost paid`,
+  noneSub: (item: string) => `Counts against ${item}`,
   newCost: 'Add it as a new cost',
-  newCostSub: (name: string) => `Adds ${name} to the list, already paid`,
+  newCostSub: 'Already paid',
   newCostSummary: (cost: string, item: string) =>
     `Added ${cost} to ${item} from a charge, already paid.`,
   newCostUndoSummary: (cost: string, item: string) =>
     `Took ${cost} off ${item}; the charge that added it went back.`,
   newCostFull: (item: string) =>
     `${item} already has ${MAX_HORIZON_COSTS} costs, so a new one can’t be added from here.`,
-  newCostLater: (item: string, date: string) =>
-    `${item} has a change planned from ${date}. To add a new cost, add it from ${item}’s sheet, then pick it here.`,
+  newCostLater: (item: string) => `Add the cost from ${item}’s sheet first.`,
   newCostSent: (cost: string, item: string) =>
     `Added ${cost} to ${item}\u00A0·\u00A0marked\u00A0paid`,
   chargeTitle: (cost: string) => `Pick the charge for ${cost}`,
   chargeSub: (due: string) => `The ${due} payment`,
-  chargeEmpty: 'No charge from your bank yet that could be this one',
+  chargeEmpty: 'No matching charge yet',
   chargeSearch: 'Search charges',
   chargeInHome: 'In Needs a home',
   chargeIn: (place: string) => `In ${place}`,
@@ -2975,14 +2895,8 @@ export const PURCHASE_COST_WORDS = {
   partText: (charge: string, cost: string, left: string, isUpTo: boolean) =>
     `This charge is ${charge}; ${cost} has ${isUpTo ? 'up to ' : ''}${left} left to pay.`,
   partOverTitle: 'More than it has left',
-  partOverText: (
-    charge: string,
-    over: string,
-    left: string,
-    cost: string,
-    isUpTo: boolean,
-  ) =>
-    `This charge is ${charge}; ${cost} has ${isUpTo ? 'up to ' : ''}${left} left, so it’s ${over} more.`,
+  partOverText: (over: string, left: string, cost: string, isUpTo: boolean) =>
+    `${over} more than ${cost} has ${isUpTo ? 'up to ' : ''}${left} left.`,
   partOverAll: (total: string) => `It came to ${total}`,
   partOverOther: 'Pick another cost',
   partOverOtherSub: 'Back to the list of costs',
