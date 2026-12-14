@@ -19,6 +19,12 @@ import ItemSheet from '@apps/runway/components/ItemSheet';
 import { ITEM_SHEET_R2_WORDS, SCHEDULE_LABELS } from '@apps/runway/constants';
 import { describeRange } from '@apps/runway/utils/rangeText';
 import { todayAsUtcDate } from '@apps/runway/engine/dates';
+import { listComingChanges } from '@apps/runway/engine/horizonLinks';
+import { getCardNamer } from '@apps/runway/engine/pairing';
+import {
+  describeComingHeadline,
+  toPlanChange,
+} from '@apps/runway/utils/comingChangeText';
 import { effectiveStance, pick } from '@apps/runway/engine/stance';
 import IncomeForm from '@apps/runway/forms/IncomeForm';
 import {
@@ -26,6 +32,7 @@ import {
   selectEnvelopes,
   selectGoals,
   selectIsPlanItemsLoaded,
+  selectAllCards,
   selectResolvedPlan,
   selectStance,
 } from '@apps/runway/store/selectors/runwaySelectors';
@@ -136,24 +143,33 @@ interface PayLineRowProps {
   payLine: PayLineSealed;
   planStance: Stance;
   today: number;
+  /** Its next planned change, in the sheet's own words, so a change is seen from the list. */
+  comingLine: string | null;
 }
 
 /** One pay: its name, when it arrives and its amount; it opens the pay's sheet. */
-function PayLineRow({ itemId, payLine, planStance, today }: PayLineRowProps) {
+function PayLineRow({
+  itemId,
+  payLine,
+  planStance,
+  today,
+  comingLine,
+}: PayLineRowProps) {
   const [isOpen, setIsOpen] = useState(false);
   const { openItem, closeOpenItem, showPlanSection } = useRunwayUrlState();
   const request = openItem?.itemId === itemId ? openItem : null;
   const stance = effectiveStance(planStance, payLine.stanceOverride);
   const amount = formatCents(pick(stance, payLine.amount, 'income'));
   const timing = describeTiming(payLine);
+  const detail = comingLine ? `${timing} · ${comingLine}` : timing;
 
   return (
     <>
       <ItemRow
         name={payLine.name}
-        detail={timing}
+        detail={detail}
         figure={amount}
-        ariaLabel={`${payLine.name}, ${amount}. ${timing}. Open`}
+        ariaLabel={`${payLine.name}, ${amount}. ${detail}. Open`}
         onOpen={() => setIsOpen(true)}
         itemId={itemId}
       />
@@ -205,6 +221,16 @@ function IncomeScreen() {
   const total = usePlanTotals(today).income;
   const totalFigure = describePlanTotal({ kind: 'monthly', total });
   const sources = useAppSelector((state) => selectResolvedPlan(state, today));
+  const versions = useAppSelector((state) => state.runway.versions);
+  const cardNamer = getCardNamer(useAppSelector(selectAllCards));
+  const getComingLine = (itemId: string, endedAt: number | null) => {
+    const coming = listComingChanges(versions, itemId, today, endedAt).find(
+      (change) => change.kind !== 'start',
+    );
+    return coming
+      ? describeComingHeadline(toPlanChange(coming), cardNamer)
+      : null;
+  };
   const { addRequest, clearAdd } = useRunwayUrlState();
   const [formKey, setFormKey] = useState<number | null>(null);
   const isRequested = addRequest === 'income';
@@ -252,6 +278,7 @@ function IncomeScreen() {
                     payLine={version.payload}
                     planStance={stance}
                     today={today}
+                    comingLine={getComingLine(item.id, item.endedAt ?? null)}
                   />
                 ))}
               </ul>
