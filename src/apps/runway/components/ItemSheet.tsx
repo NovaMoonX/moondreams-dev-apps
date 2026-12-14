@@ -1703,12 +1703,6 @@ function ItemSheet({
       ? { label: ITEM_SHEET_R2_WORDS.changeName, step: 'sourceName' }
       : {
           label: ITEM_SHEET_R2_WORDS.change,
-          subtitle:
-            itemKind === 'goal'
-              ? ITEM_SHEET_R2_WORDS.changeTargetSub
-              : itemKind === 'bill'
-                ? ITEM_SHEET_R2_WORDS.changeBillSub
-                : ITEM_SHEET_R2_WORDS.changeAmountSub,
           step: itemKind === 'goal' ? 'target' : 'amount',
         };
 
@@ -1932,12 +1926,7 @@ function ItemSheet({
       <ActionTiles tiles={tiles} />
       <ActionGroup>
         {hasBillRow && payment && !paid.isPaid && canPutOff(payment, today) && (
-          <PutOffRow
-            billId={itemId}
-            name={payload.name}
-            dueOn={payment.dueOn}
-            today={today}
-          />
+          <PutOffRow billId={itemId} dueOn={payment.dueOn} today={today} />
         )}
         {itemKind === 'bill' && check?.kind === 'amount' && (
           <ActionRow
@@ -2068,9 +2057,7 @@ function ItemSheet({
                 : LIFECYCLE_WORDS.envelopeResume
             }
             subtitle={
-              envelope === null
-                ? ITEM_SHEET_R2_WORDS.startSavingSub
-                : LIFECYCLE_WORDS.envelopeResumeSub
+              envelope === null ? undefined : LIFECYCLE_WORDS.envelopeResumeSub
             }
             onClick={() => openChange('often')}
           />
@@ -2398,9 +2385,7 @@ function ItemSheet({
                   : LIFECYCLE_WORDS.envelopePause
               }
               subtitle={
-                envelope === null
-                  ? ITEM_SHEET_R2_WORDS.pauseSub
-                  : LIFECYCLE_WORDS.envelopePauseSub
+                envelope === null ? undefined : LIFECYCLE_WORDS.envelopePauseSub
               }
               onClick={() => openFromMore('pause')}
             />
@@ -2423,7 +2408,6 @@ function ItemSheet({
             hasChevron
             icon={<Archive />}
             label={LIFECYCLE_WORDS.archive}
-            subtitle={ITEM_SHEET_R2_WORDS.archiveSub}
             onClick={() => openFromMore('archive')}
           />
         </ActionGroup>

@@ -472,7 +472,6 @@ function GoalFormBody({
                 label={HOW_OFTEN_WORDS.current}
                 value={formData.current}
                 onChange={(current) => set({ current })}
-                hint={HOW_OFTEN_WORDS.currentHint}
               />
             ),
           } satisfies QuestionStep,

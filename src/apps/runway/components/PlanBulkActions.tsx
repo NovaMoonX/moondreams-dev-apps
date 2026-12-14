@@ -1,4 +1,3 @@
-import { isEnvelopeFull } from '@apps/runway/engine/convertItem';
 import { useRef, useState, type ReactNode } from 'react';
 import {
   Archive,
@@ -87,20 +86,12 @@ import { getCardName } from '@apps/runway/utils/cardText';
 import { planGroupPriority } from '@apps/runway/utils/groupPriority';
 import { getPayOptions } from '@apps/runway/utils/payFrom';
 import { formatRange } from '@apps/runway/utils/rangeText';
-import { toMonthlyRange } from '@apps/runway/engine/groups';
-import { isSavingFor } from '@apps/runway/engine/pace';
-import { fundingAtLevel } from '@apps/runway/engine/parts';
-import { selectBalances } from '@apps/runway/store/selectors/billCoverSelectors';
 import {
   useGoalsMonthly,
-  useNotBegunIds,
   usePlanTotals,
 } from '@apps/runway/hooks/useGroupFigures';
 import { useMaskedText } from '@apps/runway/hooks/useMaskedText';
-import {
-  isCountedAt,
-  usePriorityDial,
-} from '@apps/runway/hooks/usePriorityDial';
+import { usePriorityDial } from '@apps/runway/hooks/usePriorityDial';
 
 type MemberPayload = BillSealed | EnvelopeSealed | GoalSealed;
 type Sheet =
@@ -119,29 +110,6 @@ const canPayOnDay = (payload: MemberPayload) =>
 /** A card's annual fee bill follows its card: only its priority and Paid from change here. */
 const isFeeBill = (payload: MemberPayload) =>
   'timing' in payload && isCardFeeBill(payload);
-
-/** Whether an item adds to a usual month at the dial, as the selection's total counts it: a bill paid once or with no fixed beat, an envelope with no fixed amount at the dial, and a goal not being saved for or already reached, and an envelope at its limit add nothing. */
-const isInMonthly = (
-  payload: MemberPayload,
-  dial: Priority,
-  heldCents: number,
-) => {
-  if ('timing' in payload)
-    return (
-      isCountedAt(payload.priority, dial) &&
-      toMonthlyRange(payload.amount, payload.timing.schedule) !== null
-    );
-  if ('targetCents' in payload)
-    return (
-      isCountedAt(payload.priority, dial) &&
-      isSavingFor(payload) &&
-      heldCents < payload.targetCents
-    );
-  return (
-    fundingAtLevel(payload, dial)?.amount.kind === 'exact' &&
-    !isEnvelopeFull(payload.maxCents, heldCents)
-  );
-};
 
 export interface TickedItem {
   itemId: string;
@@ -191,23 +159,11 @@ function PlanBulkActions({ view, ticked, onSaved }: PlanBulkActionsProps) {
       : view === 'envelopes'
         ? totals.envelopes.total
         : goalsMonthly;
-  const assignedByItem = useAppSelector(selectBalances).assignedByItem;
-  const notBegun = useNotBegunIds(today);
-  const notCounted = ticked.filter(
-    ({ itemId, payload }) =>
-      notBegun.has(itemId) ||
-      !isInMonthly(payload, dial, Math.max(0, assignedByItem[itemId] ?? 0)),
-  ).length;
   const { isHidden } = useValuesHidden();
   const selectedNote = isHidden
-    ? PLAN_SELECT_WORDS.selectedMonthly(count, noun, MASK, 0)
+    ? PLAN_SELECT_WORDS.selectedMonthly(count, noun, MASK)
     : mask(
-        PLAN_SELECT_WORDS.selectedMonthly(
-          count,
-          noun,
-          formatRange(monthly),
-          notCounted,
-        ),
+        PLAN_SELECT_WORDS.selectedMonthly(count, noun, formatRange(monthly)),
       );
 
   const close = () => setSheet(null);
@@ -308,13 +264,11 @@ function PlanBulkActions({ view, ticked, onSaved }: PlanBulkActionsProps) {
             key: 'payOn' as const,
             icon: <CalendarDays />,
             label: PLAN_SELECT_WORDS.payOn,
-            subtitle: PLAN_SELECT_WORDS.payOnSub,
           },
           {
             key: 'paidFrom' as const,
             icon: <Wallet />,
             label: PLAN_SELECT_WORDS.paidFrom,
-            subtitle: PLAN_SELECT_WORDS.paidFromSub,
           },
           ...(hasPaidWith
             ? [
@@ -322,7 +276,6 @@ function PlanBulkActions({ view, ticked, onSaved }: PlanBulkActionsProps) {
                   key: 'paidWith' as const,
                   icon: <CreditCard />,
                   label: PLAN_SELECT_WORDS.paidWith,
-                  subtitle: PLAN_SELECT_WORDS.paidWithSub,
                 },
               ]
             : []),
@@ -332,13 +285,11 @@ function PlanBulkActions({ view, ticked, onSaved }: PlanBulkActionsProps) {
       key: 'priority' as const,
       icon: <Layers />,
       label: PLAN_SELECT_WORDS.priority,
-      subtitle: PLAN_SELECT_WORDS.prioritySub,
     },
     {
       key: 'group' as const,
       icon: <FolderInput />,
       label: PLAN_SELECT_WORDS.group,
-      subtitle: PLAN_SELECT_WORDS.groupSub,
     },
   ];
 
@@ -347,7 +298,7 @@ function PlanBulkActions({ view, ticked, onSaved }: PlanBulkActionsProps) {
       <SelectionBar
         note={
           isNothing
-            ? PLAN_SELECT_WORDS.nothing(noun)
+            ? null
             : changeable.length === 0
               ? PLAN_SELECT_WORDS.feeOnly
               : selectedNote
@@ -383,7 +334,6 @@ function PlanBulkActions({ view, ticked, onSaved }: PlanBulkActionsProps) {
                 key={row.key}
                 icon={row.icon}
                 label={row.label}
-                subtitle={row.subtitle}
                 hasChevron
                 onClick={() => setSheet(row.key)}
               />

@@ -320,7 +320,7 @@ export function describePlanTotal(
       : {
           amount: describeGroupTotal(figure.total.total),
           whole: null,
-          rest: PRIORITY_DIAL_WORDS.monthRest[dial],
+          rest: PRIORITY_DIAL_WORDS.monthRest,
         };
   }
   return figure.targetCents === 0 && !isTrimmed
@@ -328,7 +328,7 @@ export function describePlanTotal(
     : {
         amount: formatCents(figure.savedCents),
         whole: null,
-        rest: PRIORITY_DIAL_WORDS.savedRest[dial],
+        rest: PRIORITY_DIAL_WORDS.savedRest,
       };
 }
 
