@@ -96,11 +96,17 @@ export const drawRunwayWalletBack = onDocumentWritten(
         await bucket.file(path).delete({ ignoreNotFound: true });
         return;
       }
-      await markRework(uid);
-      if (dropped.path !== null) {
-        await bucket.file(dropped.path).delete({ ignoreNotFound: true });
-      }
       logger.info('runway.wallet.backDrawn', { bytes: picture.length });
+      // The picture is saved: what follows is tidying, and must not count as a failed drawing.
+      if (dropped.path !== null) {
+        await bucket
+          .file(dropped.path)
+          .delete({ ignoreNotFound: true })
+          .catch(() => logger.warn('runway.wallet.oldBackKept'));
+      }
+      await markRework(uid).catch(() =>
+        logger.warn('runway.wallet.reworkNotAsked'),
+      );
     } catch (error) {
       logger.warn('runway.wallet.backFailed', {
         reason:
@@ -118,6 +124,7 @@ export const drawRunwayWalletBack = onDocumentWritten(
             failedBackHash: hash,
             imageUri: null,
           });
+          transaction.delete(after.ref);
           return true;
         })
         .catch(() => false);

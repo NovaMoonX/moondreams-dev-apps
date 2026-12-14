@@ -242,6 +242,10 @@ export async function syncRunwayWalletCard(
         pending.get('hash') === backHash &&
         args.now - (pending.get('requestedAt') ?? 0) < REDRAW_AFTER_MS;
       if (!isWaiting) {
+        // A drawing of these rows that never answered may have been stopped: its older picture no longer tells the truth.
+        if (pending.get('hash') === backHash && stored?.imageUri) {
+          await stateRef.update({ imageUri: null });
+        }
         const request: WalletBackRequest = {
           hash: backHash,
           sections: sections.map(({ title, total, rows }) => ({
