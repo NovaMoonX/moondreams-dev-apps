@@ -1,6 +1,8 @@
 import {
   createAction,
   createSlice,
+  isDraft,
+  original,
   type PayloadAction,
 } from '@reduxjs/toolkit';
 
@@ -25,6 +27,7 @@ import type {
   OpenEmailIntake,
 } from '@apps/runway/store/listeners/emailListeners';
 import type { ClosingState } from '@apps/runway/engine/closings';
+import { readHistory } from '@apps/runway/store/historyView';
 import type { OpenFiguresSnapshot } from '@apps/runway/utils/figuresSnapshot';
 import type {
   AlertStateDoc,
@@ -74,6 +77,7 @@ export interface RunwayState {
   isVersionsLoaded: boolean;
   /** The comparable merchant names each bill that pays itself has learned, by bill id, opened from its header. */
   matchKeys: Record<string, string[]>;
+  matchSources: Record<string, string[]>;
   /** The learned names have been opened once, so a bill that has some is never read as having none. */
   isMatchKeysLoaded: boolean;
   days: OpenDay[];
@@ -131,10 +135,26 @@ export interface RunwayState {
   /** Every purchase waiting for a home, whatever its date, and whether they have been read once. */
   needsHome: OpenPurchase[];
   isNeedsHomeLoaded: boolean;
-  /** Where the recent window began when the days, moves and purchases were read; they are the ledger since the closing only while it matches `selectHistory`. */
+  /** Where the shown window begins: the days, moves and purchases above hold only what is on or after it, so with `shown`'s closing they are always one ledger. */
   daysFrom: DateOnly | null;
   movesFrom: DateOnly | null;
   purchasesFrom: DateOnly | null;
+  /** Where each listener's read began; it may reach further back than the shown window while a wider one loads. */
+  incomingFrom: {
+    days: DateOnly | null;
+    moves: DateOnly | null;
+    purchases: DateOnly | null;
+  };
+  /** The window and closing the figures are summed from. It moves to the history `readHistory` wants only once the listeners have read all of it, records included, and holds meanwhile, so a change of window never shows a figure summed from two. */
+  shown: {
+    from: DateOnly;
+    closing: ClosingState | null;
+    startDate: DateOnly | null;
+  } | null;
+  /** The confirmed days' ids among everything the days listener read, as the records listener is keyed; null until the days are read. */
+  listenDayIds: string | null;
+  /** The lists as the listeners and held writes lay them, before they are cut to the shown window. */
+  laid: HeldLists;
   /** The purchases dated around the days banks were linked, which may be older than the recent window; null until read. */
   linkHistoryPurchases: OpenPurchase[] | null;
   /** The newest closing that applied when it was read, and the `dirtyFrom` the read was for ('none' when the plan had none). */
@@ -142,6 +162,8 @@ export interface RunwayState {
   closingFor: string | null;
   /** The day this visit began, which decides how far back the history reads. */
   loadDay: DateOnly | null;
+  /** Where the reads start while the history is still unknown, so they need not wait for it. */
+  guessFrom: DateOnly | null;
   /** The `need` key of a rebuild that did not finish, so the plan opens on what it has instead of waiting for it. */
   failedRebuild: string | null;
   /** The confirmed day ids the records were read for, as the selector joins them. */
@@ -201,13 +223,14 @@ const layPurchases = (state: RunwayState) => {
       needsHome: state.deliveredAtNeedsHome,
       period: state.deliveredAtPeriod,
     },
-    purchasesFrom: state.purchasesFrom,
+    purchasesFrom: state.incomingFrom.purchases,
     periodFor:
       state.periodFailedFor === state.periodFor ? null : state.periodFor,
     held: state.held.purchases,
     landed: state.purchaseLanded,
   });
-  state.purchases = laid.purchases;
+  state.laid.purchases = laid.purchases;
+  showList(state, 'purchases');
   state.needsHome = laid.needsHome;
   state.periodPurchases = laid.periodPurchases;
   state.held.purchases = laid.held;
@@ -225,9 +248,105 @@ const layHeld = (state: RunwayState, kind: HeldKind) => {
     (item) => item.id,
     { deliveredAt: state.deliveredAt[kind] },
   );
-  (state[kind] as HeldLists[typeof kind]) = list as HeldLists[typeof kind];
+  (state.laid[kind] as HeldLists[typeof kind]) = list as HeldLists[typeof kind];
   (state.held[kind] as HeldWrite<HeldLists[typeof kind][number]>[]) = held;
+  if (kind === 'days') {
+    state.listenDayIds =
+      state.incomingFrom.days === null
+        ? null
+        : state.laid.days
+            .filter((day) => day.status === 'confirmed')
+            .map((day) => day.id)
+            .sort()
+            .join(',');
+    showList(state, 'days');
+    showList(state, 'records');
+    return;
+  }
+  showList(state, kind);
 };
+
+/** Cuts a laid list to the shown window; before any window is shown it passes as read. */
+function showList(state: RunwayState, kind: HeldKind) {
+  const from = state.shown?.from ?? null;
+  if (from === null) {
+    (state[kind] as HeldLists[typeof kind]) = state.laid[kind];
+    return;
+  }
+  if (kind === 'days') {
+    state.days = state.laid.days.filter((day) => day.expectedOn >= from);
+    return;
+  }
+  if (kind === 'moves') {
+    state.moves = state.laid.moves.filter(
+      (move) => move.kind === 'start' || move.date >= from,
+    );
+    return;
+  }
+  if (kind === 'purchases') {
+    state.purchases = state.laid.purchases.filter(
+      (purchase) => purchase.date >= from,
+    );
+    return;
+  }
+  const dayIds = new Set(state.days.map((day) => day.id));
+  state.records = state.laid.records.filter((record) =>
+    dayIds.has(record.dayId),
+  );
+}
+
+/** True once every listener has read from `from` or earlier and the records of every day read are in. */
+const isReadFrom = (state: RunwayState, from: DateOnly) => {
+  const { days, moves, purchases } = state.incomingFrom;
+  const reaches = (at: DateOnly | null) => at !== null && at <= from;
+  return (
+    reaches(days) &&
+    reaches(moves) &&
+    reaches(purchases) &&
+    state.listenDayIds !== null &&
+    state.recordsFor === state.listenDayIds
+  );
+};
+
+/** Moves the shown window to the wanted one once it is read, and drops it when the plan it was summed for is gone. */
+function syncShown(state: RunwayState) {
+  const startDate = state.plan?.startDate ?? null;
+  const isStale =
+    state.shown !== null &&
+    (state.plan === null || state.shown.startDate !== startDate);
+  const wanted = readHistory({
+    isPlanLoaded: state.isLoaded && state.plan !== null,
+    startDate,
+    dirtyFrom: state.plan?.dirtyFrom ?? null,
+    closing: state.closing,
+    closingFor: state.closingFor,
+    loadDay: state.loadDay,
+    failedRebuild: state.failedRebuild,
+  });
+  const next =
+    wanted.status === 'ready' && isReadFrom(state, wanted.from)
+      ? { from: wanted.from, closing: wanted.closing, startDate }
+      : isStale
+        ? null
+        : state.shown;
+  const unwrap = (value: ClosingState | null) =>
+    isDraft(value) ? original(value) : value;
+  const isSame =
+    next === state.shown ||
+    (next !== null &&
+      state.shown !== null &&
+      next.from === state.shown.from &&
+      next.startDate === state.shown.startDate &&
+      unwrap(next.closing) === unwrap(state.shown.closing));
+  if (isSame) return;
+  const isMoved = next?.from !== state.shown?.from;
+  state.shown = next;
+  if (!isMoved) return;
+  state.daysFrom = next?.from ?? state.incomingFrom.days;
+  state.movesFrom = next?.from ?? state.incomingFrom.moves;
+  state.purchasesFrom = next?.from ?? state.incomingFrom.purchases;
+  HELD_KINDS.forEach((kind) => showList(state, kind));
+}
 
 const initialState: RunwayState = {
   keyStatus: 'idle',
@@ -243,6 +362,7 @@ const initialState: RunwayState = {
   isItemsLoaded: false,
   isVersionsLoaded: false,
   matchKeys: {},
+  matchSources: {},
   isMatchKeysLoaded: false,
   days: [],
   records: [],
@@ -284,10 +404,15 @@ const initialState: RunwayState = {
   daysFrom: null,
   movesFrom: null,
   purchasesFrom: null,
+  incomingFrom: { days: null, moves: null, purchases: null },
+  shown: null,
+  listenDayIds: null,
+  laid: { days: [], records: [], moves: [], purchases: [] },
   linkHistoryPurchases: null,
   closing: null,
   closingFor: null,
   loadDay: null,
+  guessFrom: null,
   failedRebuild: null,
   recordsFor: null,
   changes: [],
@@ -332,6 +457,7 @@ export const runwaySlice = createSlice({
     setPlan: (state, action: PayloadAction<OpenPlan | null>) => {
       state.plan = action.payload;
       state.isLoaded = true;
+      syncShown(state);
     },
     setFiguresSnapshot: (
       state,
@@ -371,6 +497,12 @@ export const runwaySlice = createSlice({
       state.matchKeys = action.payload;
       state.isMatchKeysLoaded = true;
     },
+    setMatchSources: (
+      state,
+      action: PayloadAction<Record<string, string[]>>,
+    ) => {
+      state.matchSources = action.payload;
+    },
     setVersions: (state, action: PayloadAction<OpenVersion[]>) => {
       state.versions = action.payload;
       state.isVersionsLoaded = true;
@@ -381,8 +513,10 @@ export const runwaySlice = createSlice({
     ) => {
       state.incoming.days = action.payload.days;
       state.deliveredAt.days = Date.now();
+      state.incomingFrom.days = action.payload.from;
+      state.daysFrom = state.shown?.from ?? action.payload.from;
       layHeld(state, 'days');
-      state.daysFrom = action.payload.from;
+      syncShown(state);
     },
     setChanges: (
       state,
@@ -403,6 +537,7 @@ export const runwaySlice = createSlice({
       state.deliveredAt.records = Date.now();
       layHeld(state, 'records');
       state.recordsFor = action.payload.dayIds;
+      syncShown(state);
     },
     setExpenses: (state, action: PayloadAction<OpenExpense[]>) => {
       state.expenses = action.payload;
@@ -492,8 +627,10 @@ export const runwaySlice = createSlice({
     ) => {
       state.incoming.moves = action.payload.moves;
       state.deliveredAt.moves = Date.now();
+      state.incomingFrom.moves = action.payload.from;
+      state.movesFrom = state.shown?.from ?? action.payload.from;
       layHeld(state, 'moves');
-      state.movesFrom = action.payload.from;
+      syncShown(state);
     },
     setPurchases: (
       state,
@@ -501,8 +638,10 @@ export const runwaySlice = createSlice({
     ) => {
       state.incoming.purchases = action.payload.purchases;
       state.deliveredAt.purchases = Date.now();
-      state.purchasesFrom = action.payload.from;
+      state.incomingFrom.purchases = action.payload.from;
+      state.purchasesFrom = state.shown?.from ?? action.payload.from;
       layPurchases(state);
+      syncShown(state);
     },
     setLinkHistoryPurchases: (
       state,
@@ -568,12 +707,18 @@ export const runwaySlice = createSlice({
     ) => {
       state.closing = action.payload.closing;
       state.closingFor = action.payload.key;
+      syncShown(state);
     },
     setLoadDay: (state, action: PayloadAction<DateOnly>) => {
       state.loadDay = action.payload;
+      syncShown(state);
+    },
+    setGuessFrom: (state, action: PayloadAction<DateOnly>) => {
+      state.guessFrom = action.payload;
     },
     setFailedRebuild: (state, action: PayloadAction<string | null>) => {
       state.failedRebuild = action.payload;
+      syncShown(state);
     },
   },
   extraReducers: (builder) => {
@@ -635,6 +780,7 @@ export const {
   forgetServerRun,
   setItems,
   setMatchKeys,
+  setMatchSources,
   setVersions,
   setDays,
   setRecords,
@@ -671,6 +817,7 @@ export const {
   clearHistory,
   setClosing,
   setLoadDay,
+  setGuessFrom,
   setFailedRebuild,
   setChanges,
   setChangesFailed,

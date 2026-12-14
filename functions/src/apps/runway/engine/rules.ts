@@ -350,7 +350,7 @@ export interface RulePlacementInput {
   needsHome: readonly OpenPurchase[];
   purchases: readonly OpenPurchase[];
   rules: readonly OpenRule[];
-  autoBills: readonly AutoBill[];
+  matchBills: readonly AutoBill[];
   accounts: readonly OpenAccount[];
   /** The envelopes a rule can place into, and the balances their lines are worked out against. */
   spill: SpillInputs;
@@ -381,7 +381,7 @@ export function planRulePlacements(
   const heldForBills = findBillCandidateIds({
     level,
     today,
-    bills: input.autoBills,
+    bills: input.matchBills,
     waiting,
     pullAccountId: resolvePayFromAccountId(null, input.accounts),
     matched: getMatchedKeys(input.purchases),
