@@ -120,7 +120,7 @@ export interface DueCard {
   waitingCents: Cents;
 }
 
-interface CoveringPayment {
+export interface CoveringPayment {
   on: DateOnly;
   covers: CardPaymentCovers;
 }
@@ -362,8 +362,10 @@ const STARTED_PAYMENT_LEAD_DAYS = 3;
 export const STARTED_PAYMENT_WINDOW_DAYS = 14;
 const CARD_PAYMENT_CATEGORY = 'LOAN_PAYMENTS_CREDIT_CARD_PAYMENT';
 
-const isStillWaitedFor = (payment: OpenStartedPayment, today: DateOnly) =>
-  today <= payment.startedOn + STARTED_PAYMENT_WINDOW_DAYS * DAY_MS;
+export const isStillWaitedFor = (
+  payment: OpenStartedPayment,
+  today: DateOnly,
+) => today <= payment.startedOn + STARTED_PAYMENT_WINDOW_DAYS * DAY_MS;
 
 export interface StartedPaymentState {
   payment: OpenStartedPayment;
@@ -505,37 +507,105 @@ export function getBankOwedByCard(input: {
   );
 }
 
+/** A bank charge or credit on a card, as far as a statement's payments go. */
+type StatementCredit = Pick<OpenPurchase, 'date' | 'source' | 'amountCents'> & {
+  paidByCardId?: string | null;
+};
+
+/** What a statement asks that is still unpaid: the larger of its unpaid minimum and its balance less what the bank shows paid since it was made (credits on the card or its last payment, whichever is more) and the payments waited for, never more than the card owes; 0 when nothing is left, null when the bank gives no minimum or statement balance to go by. */
+export function getStatementLeft(input: {
+  card: Pick<OpenCard, 'id'>;
+  statement: OpenCardStatement;
+  purchases: readonly StatementCredit[];
+  /** The amount of each payment the person started that the card doesn't show yet. */
+  waitingCents: readonly Cents[];
+  owedCents: Cents;
+}): Cents | null {
+  const { statement } = input;
+  const { minimumCents, statementCents, statementOn } = statement;
+  const creditedCents =
+    statementOn === null
+      ? 0
+      : input.purchases
+          .filter(
+            (purchase) =>
+              purchase.source === 'link' &&
+              (purchase.paidByCardId ?? null) === input.card.id &&
+              purchase.amountCents < 0 &&
+              purchase.date > statementOn,
+          )
+          .reduce((sum, purchase) => sum - purchase.amountCents, 0);
+  const lastPaidCents =
+    statementOn !== null &&
+    statement.lastPaymentOn !== null &&
+    statement.lastPaymentOn >= statementOn &&
+    statement.lastPaymentCents !== null
+      ? statement.lastPaymentCents
+      : 0;
+  const paidCents = Math.max(creditedCents, lastPaidCents);
+  const minimumLeft =
+    minimumCents !== null &&
+    minimumCents > 0 &&
+    !isMinimumPaid(statement, minimumCents) &&
+    paidCents < minimumCents &&
+    !input.waitingCents.some((cents) => cents >= minimumCents)
+      ? minimumCents
+      : 0;
+  if (statementCents === null || statementOn === null) {
+    return minimumCents === null ? null : minimumLeft;
+  }
+  const waitingTotal = input.waitingCents.reduce(
+    (sum, cents) => sum + cents,
+    0,
+  );
+  const balanceLeft = Math.min(
+    input.owedCents,
+    Math.max(0, statementCents - paidCents - waitingTotal),
+  );
+  return Math.max(minimumLeft, balanceLeft);
+}
+
 /**
- * At Link, a card read from its bank warns only for a minimum that is unpaid: the statement's minimum is above zero,
- * its due day is within `days` or past, and neither the bank's last payment since the statement nor a payment the
- * person started since it covers the minimum. A card whose bank doesn't share the minimum never warns. A due day
- * before `since` never warns.
+ * At Link, warns while `getStatementLeft` is unpaid and the due day is within `days` or past (never before `since`).
+ * `undefined` when the bank gives no due day, minimum or statement balance, so the typed due day answers instead.
  */
 export function getBankDueState(input: {
   card: OpenCard;
   statement: OpenCardStatement | null;
   started: readonly OpenStartedPayment[];
+  /** The bank's credits on cards, to tell what has been paid since the statement. */
+  purchases?: readonly StatementCredit[];
   owedCents: Cents;
   today: DateOnly;
   days: number;
   since: DateOnly;
   /** The day a started payment is judged still waited for on, when the window starts on another day than today. */
   waitedOn?: DateOnly;
-}): DueCard | null {
+}): DueCard | null | undefined {
   const { statement } = input;
-  if (statement === null || input.owedCents <= 0) return null;
-  const { minimumCents, dueOn, statementOn } = statement;
-  if (minimumCents === null || minimumCents <= 0 || dueOn === null) return null;
-  if (dueOn < input.since || isMinimumPaid(statement, minimumCents))
-    return null;
-  const isStartedCovering = input.started.some(
-    (payment) =>
-      payment.cardId === input.card.id &&
-      isStillWaitedFor(payment, input.waitedOn ?? input.today) &&
-      payment.amountCents >= minimumCents &&
-      (statementOn === null || payment.startedOn >= statementOn),
-  );
-  if (isStartedCovering) return null;
+  if (statement === null || statement.dueOn === null) return undefined;
+  const { minimumCents, statementCents, statementOn, dueOn } = statement;
+  if (
+    minimumCents === null &&
+    (statementCents === null || statementOn === null)
+  )
+    return undefined;
+  if (input.owedCents <= 0 || dueOn < input.since) return null;
+  const leftCents = getStatementLeft({
+    card: input.card,
+    statement,
+    purchases: input.purchases ?? [],
+    waitingCents: input.started
+      .filter(
+        (payment) =>
+          payment.cardId === input.card.id &&
+          isStillWaitedFor(payment, input.waitedOn ?? input.today) &&
+          (statementOn === null || payment.startedOn >= statementOn),
+      )
+      .map((payment) => payment.amountCents),
+    owedCents: input.owedCents,
+  });
+  if (leftCents === null || leftCents <= 0) return null;
   const inDays = Math.round((dueOn - input.today) / DAY_MS);
   if (inDays > input.days) return null;
   return {
