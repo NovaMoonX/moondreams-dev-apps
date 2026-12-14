@@ -98,6 +98,14 @@ export function useRunwayUrlState() {
     'openEnvelope',
     parseAsString,
   );
+  const [requestedOpenCard, setRequestedOpenCard] = useQueryState(
+    'openCard',
+    parseAsString,
+  );
+  const [requestedOpenBill, setRequestedOpenBill] = useQueryState(
+    'openBill',
+    parseAsString,
+  );
   const [requestedItem, setRequestedItem] = useQueryState(
     'logItem',
     parseAsString,
@@ -475,6 +483,10 @@ export function useRunwayUrlState() {
     openEnvelope: requestedOpenEnvelope,
     clearOpenEnvelope: () =>
       setRequestedOpenEnvelope(null, { history: 'replace' }),
+    openCardId: requestedOpenCard,
+    clearOpenCard: () => setRequestedOpenCard(null, { history: 'replace' }),
+    openBillId: requestedOpenBill,
+    clearOpenBill: () => setRequestedOpenBill(null, { history: 'replace' }),
     isUndatedBillsOnly: requestedUndatedBills === true,
     openUndatedBills,
     closeUndatedBills,
@@ -517,6 +529,8 @@ export function useRunwayUrlState() {
     isFixesOpen: false,
     openItem: null,
     openEnvelope: null,
+    openCardId: null,
+    openBillId: null,
     isUndatedBillsOnly: false,
     isAllDueOpen: false,
     isGroupsOpen: false,

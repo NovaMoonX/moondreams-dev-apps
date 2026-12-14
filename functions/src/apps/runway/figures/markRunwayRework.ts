@@ -27,7 +27,7 @@ const REWORK_COLLECTIONS: readonly string[] = [
 ];
 
 /** Counts a change on the plan's rework state: one more write seen, and the plan due no later than a gap after its last run. */
-async function markRework(uid: string) {
+export async function markRework(uid: string) {
   const firestore = getFirestore();
   const ref = firestore.doc(reworkPath(uid));
   // A bank sync writes hundreds of documents at once: when no run holds the plan and it is already due as
