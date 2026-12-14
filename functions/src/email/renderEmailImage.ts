@@ -1,23 +1,12 @@
-import { lookup } from 'node:dns';
-import { request as httpRequest } from 'node:http';
-import { request as httpsRequest } from 'node:https';
-import { isIP, type LookupFunction } from 'node:net';
+import { isIP } from 'node:net';
 
 import { logger } from 'firebase-functions';
-import type { Browser, HTTPRequest } from 'puppeteer-core';
 
-import { isPublicAddress } from '../linkMetadata/safeFetch.js';
+import { renderHtmlImage } from '../render/renderHtmlImage.js';
 
 /** The width of a typical phone's screen in CSS pixels; an email is drawn as a phone's mail app draws it. */
 export const PHONE_WIDTH = 390;
 const PIXEL_RATIO = 2;
-/** WebP refuses a side over 16,383 pixels, so a very long email is cut there. */
-const MAX_HEIGHT = Math.floor(16_000 / PIXEL_RATIO);
-const LOAD_WAIT_MS = 15_000;
-const DRAW_LIMIT_MS = 45_000;
-const QUEUE_LIMIT_MS = 50_000;
-const RESOURCE_WAIT_MS = 8_000;
-const MAX_RESOURCE_BYTES = 5 * 1024 * 1024;
 const LOADED_TYPES = new Set(['document', 'image', 'font', 'stylesheet']);
 
 /** Only the page itself and the pictures, fonts and styles an email shows, from a named public host: no frames or calls, no address typed as numbers, no single-word host. */
@@ -37,92 +26,6 @@ export function isLoadAllowed(url: string, resourceType: string): boolean {
     return false;
   }
 }
-
-/** Resolves a host and refuses it when any answer is private; the connection uses the answer that was checked, so a name can't change its address in between. */
-const publicLookup: LookupFunction = (hostname, options, callback) => {
-  lookup(hostname, { ...options, all: true }, (error, answers) => {
-    if (error) return callback(error, '', 0);
-    const found = answers as unknown as { address: string; family: number }[];
-    if (
-      found.length === 0 ||
-      found.some((entry) => !isPublicAddress(entry.address))
-    ) {
-      return callback(new Error('private address refused'), '', 0);
-    }
-    if ((options as { all?: boolean }).all) {
-      return (callback as unknown as (e: null, a: typeof found) => void)(
-        null,
-        found,
-      );
-    }
-    return callback(null, found[0].address, found[0].family);
-  });
-};
-
-interface Fetched {
-  status: number;
-  headers: Record<string, string>;
-  body: Buffer;
-}
-
-/** Fetches one of the email's resources from the function itself, through the checked lookup, without following redirects (the page asks again for the new address and that ask is checked too). */
-const fetchResource = (url: string) =>
-  new Promise<Fetched>((resolve, reject) => {
-    const parsed = new URL(url);
-    const send = parsed.protocol === 'https:' ? httpsRequest : httpRequest;
-    const outgoing = send(
-      parsed,
-      {
-        lookup: publicLookup,
-        timeout: RESOURCE_WAIT_MS,
-        headers: { accept: '*/*' },
-      },
-      (incoming) => {
-        const chunks: Buffer[] = [];
-        let size = 0;
-        incoming.on('data', (chunk: Buffer) => {
-          size += chunk.length;
-          if (size > MAX_RESOURCE_BYTES) {
-            incoming.destroy(new Error('resource too large'));
-            return;
-          }
-          chunks.push(chunk);
-        });
-        incoming.on('error', reject);
-        incoming.on('end', () => {
-          const kept = ['content-type', 'location'].flatMap((name) => {
-            const value = incoming.headers[name];
-            return typeof value === 'string' ? [[name, value] as const] : [];
-          });
-          resolve({
-            status: incoming.statusCode ?? 502,
-            headers: Object.fromEntries(kept),
-            body: Buffer.concat(chunks),
-          });
-        });
-      },
-    );
-    outgoing.on('timeout', () =>
-      outgoing.destroy(new Error('resource timed out')),
-    );
-    outgoing.on('error', reject);
-    outgoing.end();
-  });
-
-const answer = async (request: HTTPRequest) => {
-  const url = request.url();
-  if (!isLoadAllowed(url, request.resourceType())) {
-    return request.abort('blockedbyclient');
-  }
-  if (url.startsWith('data:') || url === 'about:blank')
-    return request.continue();
-  try {
-    const fetched = await fetchResource(url);
-    return await request.respond(fetched);
-  } catch {
-    return request.abort('blockedbyclient');
-  }
-};
 
 const PAGE_HEAD =
   '<meta charset="utf-8"><meta name="color-scheme" content="light">' +
@@ -194,107 +97,21 @@ const fitToPhone = (width: number) => `(() => {
   return Math.ceil(content.getBoundingClientRect().bottom + parseFloat(getComputedStyle(document.body).marginBottom) * zoom);
 })()`;
 
-let browserStart: Promise<Browser> | null = null;
-let queue: Promise<unknown> = Promise.resolve();
-
-const launchBrowser = async () => {
-  const [{ default: chromium }, { default: puppeteer }] = await Promise.all([
-    import('@sparticuz/chromium'),
-    import('puppeteer-core'),
-  ]);
-  const browser = await puppeteer.launch({
-    args: chromium.args,
-    executablePath: await chromium.executablePath(),
-    headless: true,
-  });
-  return browser;
-};
-
-/** The shared slot is cleared only while it still holds this browser, so a closing old one never orphans its replacement. */
-const openBrowser = () => {
-  if (browserStart) return browserStart;
-  const mine: Promise<Browser> = launchBrowser().then(
-    (browser) => {
-      browser.on('disconnected', () => {
-        if (browserStart === mine) browserStart = null;
-      });
-      return browser;
-    },
-    (error: unknown) => {
-      if (browserStart === mine) browserStart = null;
-      throw error;
-    },
-  );
-  browserStart = mine;
-  return mine;
-};
-
-async function draw(html: string): Promise<Buffer> {
-  const browser = await openBrowser();
-  const page = await browser.newPage();
+/** A picture of an email's HTML as a phone's mail app shows it, its pictures loaded; null when it can't be drawn. One email is drawn at a time per instance. */
+export async function renderEmailImage(html: string): Promise<Buffer | null> {
   try {
-    await page.setViewport({
+    return await renderHtmlImage(toPageHtml(html), {
       width: PHONE_WIDTH,
-      height: 800,
-      deviceScaleFactor: PIXEL_RATIO,
-    });
-    await page.setRequestInterception(true);
-    page.on('request', (request: HTTPRequest) => {
-      void answer(request).catch(() => undefined);
-    });
-    await page
-      .setContent(toPageHtml(html), {
-        waitUntil: 'load',
-        timeout: LOAD_WAIT_MS,
-      })
-      .catch(() => undefined);
-    await page.evaluate(STRIP_FORWARD_HEADER);
-    const height = Number(await page.evaluate(fitToPhone(PHONE_WIDTH)));
-    const shot = await page.screenshot({
+      pixelRatio: PIXEL_RATIO,
       type: 'webp',
       quality: 82,
-      captureBeyondViewport: true,
-      clip: {
-        x: 0,
-        y: 0,
-        width: PHONE_WIDTH,
-        height: Math.max(1, Math.min(height, MAX_HEIGHT)),
-      },
+      prepare: `${STRIP_FORWARD_HEADER};\n${fitToPhone(PHONE_WIDTH)}`,
+      allowRequest: isLoadAllowed,
     });
-    return Buffer.from(shot);
-  } finally {
-    await page.close().catch(() => undefined);
-  }
-}
-
-/** A draw that hangs closes the browser, so the next email starts a fresh one instead of waiting behind it. */
-const drawWithin = (html: string) => {
-  let timer: NodeJS.Timeout | undefined;
-  const limit = new Promise<never>((_, reject) => {
-    timer = setTimeout(() => {
-      const closing = browserStart;
-      browserStart = null;
-      void closing?.then((browser) => browser.close()).catch(() => undefined);
-      reject(new Error('drawing took too long'));
-    }, DRAW_LIMIT_MS);
-  });
-  return Promise.race([draw(html), limit]).finally(() => clearTimeout(timer));
-};
-
-/** A picture of an email's HTML as a phone's mail app shows it, its pictures loaded; null when it can't be drawn. One email is drawn at a time per instance. */
-export function renderEmailImage(html: string): Promise<Buffer | null> {
-  const queuedAt = Date.now();
-  const run = queue.then(() => {
-    if (Date.now() - queuedAt > QUEUE_LIMIT_MS) {
-      throw new Error('waited too long for an earlier email');
-    }
-    return drawWithin(html);
-  });
-  queue = run.catch(() => undefined);
-  return run.catch((error: unknown) => {
+  } catch (error: unknown) {
     logger.warn('email.renderFailed', {
       message: error instanceof Error ? error.message : String(error),
     });
     return null;
-  });
+  }
 }
