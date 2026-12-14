@@ -193,10 +193,6 @@ export const describeStatementIssued = (statementOn: DateOnly | null) =>
 export const describeMinimumShort = (minimumCents: Cents) =>
   CARD_WORDS.minimumShort(formatCentsShort(minimumCents));
 
-/** "Not paid by Oct 14" for a warning that has moved on to the next due day, else null. */
-export const describeDueNote = (due: DueCard) =>
-  due.rolledFrom === null ? null : CARD_WORDS.notPaidBy(dayOf(due.rolledFrom));
-
 /** The change-log sentence for a card just added. */
 export const describeCardAdded = (name: string, owedCents: Cents) =>
   CARD_WORDS.changeAdded(name, owedCents > 0 ? formatCents(owedCents) : null);

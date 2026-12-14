@@ -149,7 +149,7 @@ function CardBills({ cardId, today, onClose }: CardBillsProps) {
         <ShowMoreButton isOpen={isAll} onClick={() => setIsAll(!isAll)}>
           {isAll
             ? AUTO_PAY_WORDS.cardBillsFewer
-            : AUTO_PAY_WORDS.cardBillsMore(onCard.length - SHOWN_BILLS)}
+            : AUTO_PAY_WORDS.cardBillsMore(onCard.length)}
         </ShowMoreButton>
       )}
     </ActionSection>
@@ -435,11 +435,7 @@ function CardSheet({
               : STARTED_PAYMENT_WORDS.action}
           </Button>
           {bankOwed !== null && (
-            <StartedPaymentRows
-              waiting={bankOwed.waiting}
-              bankName={bankName || LINK_WORDS.fallbackBank}
-              today={today}
-            />
+            <StartedPaymentRows waiting={bankOwed.waiting} today={today} />
           )}
           <ActionGroup>
             <LinkToBankRow

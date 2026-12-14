@@ -26,13 +26,11 @@ import { useAuth } from '@/hooks/useAuth';
 import { useNow } from '@/hooks/useNow';
 import { devicePushQueryOptions } from '@/lib/notifications/notificationsQueries';
 import { useValuesHidden } from '@/hooks/useValuesHidden';
-import { formatDateOrdinalUTC } from '@/utils/formatUtils';
 import { formatCents } from '@/utils/moneyUtils';
 import { useAppSelector } from '@/store';
 import {
   ALERT_WORDS,
   BALANCE_CHECK_WORDS,
-  BANK_BACKED_WORDS,
   CARD_WORDS,
   CASH_POSITION_WORDS,
   CHECK_WORDS,
@@ -251,12 +249,7 @@ function FreeToSpendScreen({ onClose }: FreeToSpendScreenProps) {
       sign: '=',
       name: FREE_SUM_WORDS.total,
       value: formatCents(balances.moneyOnHandCents),
-      help:
-        balances.bankAdjustCents !== 0
-          ? BANK_BACKED_WORDS.sumHelp
-          : hasCards
-            ? CARD_WORDS.freeOnHandHelp
-            : undefined,
+      help: hasCards ? CARD_WORDS.freeOnHandHelp : undefined,
     },
   ];
   const startCreatedAt = useAppSelector((state) =>
@@ -334,17 +327,8 @@ function FreeToSpendScreen({ onClose }: FreeToSpendScreenProps) {
             <p className='text-4xl font-semibold tracking-tight tabular-nums'>
               <SensitiveValue>{free.value}</SensitiveValue>
             </p>
-            {startDate !== null && (
-              <p className='text-muted-foreground text-sm'>
-                Counted from {formatDateOrdinalUTC(startDate)}
-              </p>
-            )}
           </div>
-          {figure.kind === 'unknown' ? (
-            <p className='text-muted-foreground text-sm'>
-              {HOME_WORDS.notSetHint}
-            </p>
-          ) : (
+          {figure.kind === 'unknown' ? null : (
             <div className='border-border bg-card divide-border divide-y rounded-2xl border text-sm'>
               {rows.map((row) => {
                 const cells = [
@@ -472,7 +456,6 @@ function FreeToSpendScreen({ onClose }: FreeToSpendScreenProps) {
                 hasChevron
                 icon={<WalletCards />}
                 label={CASH_POSITION_WORDS.open}
-                subtitle={CASH_POSITION_WORDS.openSub}
                 onClick={openCashPosition}
               />
               <ActionRow
@@ -483,7 +466,7 @@ function FreeToSpendScreen({ onClose }: FreeToSpendScreenProps) {
                 label={FREE_SUM_WORDS.moneyIn}
                 subtitle={
                   monthMoneyIn.length === 0
-                    ? FREE_SUM_WORDS.moneyInNone
+                    ? undefined
                     : mask(FREE_SUM_WORDS.moneyInSub(sumIn(true), sumIn(false)))
                 }
                 onClick={() => void openMoneyIn()}
@@ -506,11 +489,6 @@ function FreeToSpendScreen({ onClose }: FreeToSpendScreenProps) {
               <FreeToSpendAlertsRow onOpen={openFreeAlerts} />
             )}
           </ActionGroup>
-          {!isStartOpen && !isBankBacked && (
-            <p className='text-muted-foreground text-sm'>
-              {FREE_SUM_WORDS.laterFix}
-            </p>
-          )}
         </div>
       )}
     </Subview>

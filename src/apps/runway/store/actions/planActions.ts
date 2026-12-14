@@ -100,7 +100,7 @@ export async function ensurePlan(uid: string, encryption: RunwayEncryption) {
   });
 }
 
-/** Turns "I'm not sorting yet" on or off, stamping now so a charge from before never comes back when it is turned off. */
+/** Turns "Sort new charges later" on or off, stamping now so a charge from before never comes back when it is turned off. */
 export async function setSortingPaused(uid: string, isPaused: boolean) {
   await updateDoc(doc(db, 'apps', 'runway', 'plans', uid), {
     sorting: { isPaused, from: Date.now() },

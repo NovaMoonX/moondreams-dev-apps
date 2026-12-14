@@ -2328,7 +2328,6 @@ function ItemSheet({
             isGrouped
             icon={<PinOff />}
             label={HOME_PIN_WORDS.unpin}
-            subtitle={HOME_PIN_WORDS.unpinSub}
             onClick={() => void homePins.setPin(itemId, payload.name, false)}
           />
         )}
@@ -2338,9 +2337,7 @@ function ItemSheet({
             hasChevron={homePins.isFull}
             icon={<Pin />}
             label={HOME_PIN_WORDS.pin}
-            subtitle={
-              homePins.isFull ? HOME_PIN_WORDS.fullSub : HOME_PIN_WORDS.pinSub
-            }
+            subtitle={homePins.isFull ? HOME_PIN_WORDS.fullSub : undefined}
             onClick={() =>
               homePins.isFull
                 ? openFromMore('pins')
@@ -2523,9 +2520,11 @@ function ItemSheet({
     <div className='flex flex-1 flex-col gap-4'>
       <BackLink onBack={goBack} />
       <ActionTitle>{HOME_PIN_WORDS.title}</ActionTitle>
-      <p className='text-muted-foreground -mt-2 text-sm'>
-        {homePins.isFull ? HOME_PIN_WORDS.full : HOME_PIN_WORDS.subtitle}
-      </p>
+      {homePins.isFull && (
+        <p className='text-muted-foreground -mt-2 text-sm'>
+          {HOME_PIN_WORDS.full}
+        </p>
+      )}
       <HomePinsList today={today} />
       {!homePins.isFull && !isPinned && (
         <Button
