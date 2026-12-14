@@ -103,7 +103,7 @@ const input: DayMovesInput = {
   ],
   moves: [],
   startDate: payOn - 30 * DAY,
-  bankDue: { owed: {}, runway: [] as never, started: [] },
+  bankDue: { owed: {}, runway: [] as never, started: [], purchases: [] },
   today: payOn,
 };
 const plan: TransferPlan = {

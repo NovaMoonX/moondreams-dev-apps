@@ -544,7 +544,7 @@ interface AccountSealed {
   lastFour: string | null;
   balanceCents: Cents | null; // a dated snapshot the person typed; never a ledger move
   balanceOn: DateOnly | null;
-  holds: string[];                          // goal, envelope and bill ids whose set-aside money is kept here; an id is in at most one account
+  holds: string[]; // goal, envelope and bill ids whose set-aside money is kept here; an id is in at most one account
 }
 ```
 
