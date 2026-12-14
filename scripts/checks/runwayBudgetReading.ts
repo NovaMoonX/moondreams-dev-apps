@@ -571,7 +571,7 @@ assert.equal(many.incomes[0].name, 'Job A');
 assert.deepEqual(
   many.notRead.map((entry) => entry.text),
   [
-    'Only the first 10 incomes are kept; 2 more were left out.',
+    'Kept the first 10 incomes; 2 left out.',
     "House's date is too far out, so it has none.",
   ],
   'what was cut is said',

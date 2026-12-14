@@ -3426,7 +3426,7 @@ export const ITEM_SHEET_R2_WORDS = {
   limitBackFailed: 'Could not put the limit back. Set it again in Edit.',
   removeLimitFailed: 'Could not remove the limit. Try again.',
   setDueDate: 'Set the due date',
-  eachTime: 'Amount',
+  eachTime: 'Each time',
   oncePay: 'One-time pay',
   balance: 'Balance',
   changeName: 'Change name',

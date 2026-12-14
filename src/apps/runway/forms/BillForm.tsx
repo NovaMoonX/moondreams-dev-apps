@@ -1147,7 +1147,6 @@ function BillFormBody({
           <RangeAmountField
             isHero
             label={FORM_FLOW_WORDS.amount}
-            hint=''
             side='expense'
             planStance={planStance}
             value={formData.amount}
