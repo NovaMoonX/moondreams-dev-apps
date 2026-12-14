@@ -53,23 +53,27 @@ function TrailerPickSheet({
   onRemove,
   onClose,
 }: TrailerPickSheetProps) {
+  const isLookupEnabled = /^(imdb|tmdb)-/.test(movie.movieKey);
   const details = useQuery({
     ...movieDetailsQueryOptions(movie.movieKey),
-    enabled: /^(imdb|tmdb)-/.test(movie.movieKey),
+    enabled: isLookupEnabled,
   });
   const [isSynopsisOpen, setIsSynopsisOpen] = useState(false);
   const isSaved = priority !== null;
 
-  const facts = details.data
+  const releaseFact = details.data
+    ? getReleaseLabel(details.data.releaseDate, todayDay)
+    : movie.year === null
+      ? null
+      : String(movie.year);
+  const lengthFacts = details.data
     ? [
-        getReleaseLabel(details.data.releaseDate, todayDay),
         details.data.runtimeMinutes === null
           ? null
           : formatDuration(details.data.runtimeMinutes * 60_000),
         details.data.contentRating,
-      ]
-    : [movie.year === null ? null : String(movie.year)];
-  const shownFacts = facts.filter((fact): fact is string => Boolean(fact));
+      ].filter((fact): fact is string => Boolean(fact))
+    : [];
 
   return (
     <Drawer isOpen onClose={onClose} title={movie.title}>
@@ -79,25 +83,31 @@ function TrailerPickSheet({
             <PosterCover title={movie.title} posterUrl={movie.posterUrl} />
           </span>
           <div className='min-w-0 space-y-1'>
-            <p className='text-muted-foreground flex min-h-5 items-center gap-1.5 text-sm'>
-              <span>
-                {shownFacts.map((fact, index) => (
-                  <Fragment key={fact}>
-                    {index > 0 && ' · '}
-                    <span className='whitespace-nowrap'>{fact}</span>
-                  </Fragment>
-                ))}
-              </span>
-              {details.isPending && details.fetchStatus !== 'idle' && (
-                <LoaderCircle
-                  className='size-3.5 shrink-0 motion-safe:animate-spin'
-                  aria-label='Getting the runtime and rating'
-                />
-              )}
+            <p className='text-muted-foreground min-h-5 text-sm'>
+              {releaseFact}
             </p>
-            {details.isError && (
-              <p className='text-muted-foreground text-sm'>
-                Couldn&apos;t get the running time and rating.
+            {isLookupEnabled && (
+              <p className='text-muted-foreground flex min-h-5 items-center gap-1.5 text-sm'>
+                {details.isPending && (
+                  <>
+                    <LoaderCircle
+                      className='size-3.5 shrink-0 motion-safe:animate-spin'
+                      aria-hidden
+                    />
+                    Getting details…
+                  </>
+                )}
+                {details.isError && 'Couldn’t get the length and rating.'}
+                {lengthFacts.length > 0 && (
+                  <span>
+                    {lengthFacts.map((fact, index) => (
+                      <Fragment key={fact}>
+                        {index > 0 && ' · '}
+                        <span className='whitespace-nowrap'>{fact}</span>
+                      </Fragment>
+                    ))}
+                  </span>
+                )}
               </p>
             )}
             {movie.genres.length > 0 && (
