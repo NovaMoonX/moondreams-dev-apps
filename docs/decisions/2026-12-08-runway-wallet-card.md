@@ -15,7 +15,7 @@ The owner wants to check Free to Spend and their pinned envelopes before a purch
 
 - The card is off until the person turns it on in Settings. The settings view lists what Google keeps (amounts and envelope names) and what it never keeps (bank, stores, account numbers, notes).
 - **Front:** Free to Spend as the header, the pinned envelopes only (up to four, as two rows of two that reflow for fewer), and a footer line with the update time and "Pin envelopes in Runway to change what's shown here". At Track and Link, a line above the footer reads "3 new purchases".
-- **Back:** a Recent purchases link (Track and Link only), Free to Spend and each pinned envelope as links, then the other envelopes, the next income day, all money, and a "Backed by your bank" line at Link.
+- **Back:** four sections, each a heading with its total over amount-first lines: Cards and what they owe, listing only the cards Needs you lists (Track and Link), All money as one total across accounts, the other envelopes (over first, $0 ones on one line), and the next income. One link, Open Runway; everything that needs the person is on Home.
 - **New purchases** are those that arrived after the person last landed on Spend (`spendSeenAt`). Flipping the card over doesn't count as seeing them.
 - **Updates:** the server's figures run (`reworkPlan`) builds the card from the same figures Home shows and patches the object only when it changed. A change to `walletCardAt`, or to `spendSeenAt` while the card is on, starts that run.
 - **Turning it off or deleting the plan** blanks the object and sets it `INACTIVE`, because Google offers no delete.
@@ -47,3 +47,4 @@ The owner wants to check Free to Spend and their pinned envelopes before a purch
 
 - 2026-12-08: first version.
 - 2026-12-08: the front gained one "needs you" line (the bills Home lists to pay and the cards it warns about) and the back one link per item, opening Runway on that bill or card. It shares the one text module with new purchases, so the class stays `runway_card_v1`.
+- 2026-12-14: the back became cards, all money, other envelopes and next income, each heading with its total and amount-first lines, and its links became one, Open Runway (the per-item `need1` and Recent purchases links were removed). The owner's aim: the card holds what the person would otherwise open Runway to check, with one way in. Passes saved earlier drop the old links at their next update.

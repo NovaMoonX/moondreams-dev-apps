@@ -229,19 +229,16 @@ export function describeWalletCard(input: WalletCardInput): WalletCardText {
     card.dueOn === null
       ? ''
       : ` · ${card.isPastDue ? 'was due' : 'due'} ${formatDateOrdinalUTCAt(card.dueOn, input.now).replace(/\u00a0/g, ' ')}`;
-  const dueCards = needs
-    .filter((need) => need.kind === 'card')
-    .flatMap((need) => input.cards.find((card) => card.id === need.id) ?? []);
+  const cardNeeds = needs.filter((need) => need.kind === 'card');
+  const dueLine = (need: WalletCardNeed) => {
+    const card = input.cards.find(({ id }) => id === need.id);
+    if (card === undefined) return `${trimName(need.name)} ${need.when}`;
+    return `${short(card.owedCents)} · ${trimName(card.name)}${dueText(card)}`;
+  };
   const cards =
-    dueCards.length === 0
+    cardNeeds.length === 0
       ? ['Nothing due right now']
-      : fitLines(
-          dueCards.map(
-            (card) =>
-              `${short(card.owedCents)} · ${trimName(card.name)}${dueText(card)}`,
-          ),
-          MAX_BODY,
-        );
+      : fitLines(cardNeeds.map(dueLine), MAX_BODY);
   const owedCents = input.cards.reduce((sum, card) => sum + card.owedCents, 0);
   const { nextIncome } = input;
   const incomeBody = (income: NonNullable<typeof nextIncome>) =>
@@ -276,7 +273,7 @@ export function describeWalletCard(input: WalletCardInput): WalletCardText {
           },
     footer: `Updated ${timeText(input.now, input.zone)}`,
     sections: [
-      ...(input.cards.length === 0
+      ...(input.cards.length === 0 && cardNeeds.length === 0
         ? []
         : [
             {

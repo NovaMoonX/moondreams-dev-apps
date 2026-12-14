@@ -624,6 +624,15 @@ assert.deepEqual(
     'the order is the Needs you order',
   );
   assert.equal(cardsOf([])?.body, 'Nothing due right now');
+  const dueWithNoBalance = card({
+    cards: [],
+    needs: [{ kind: 'card', id: 'gone', name: 'Visa', when: 'due tomorrow' }],
+  }).sections.find(({ id }) => id === 'cards');
+  assert.equal(
+    dueWithNoBalance?.body,
+    'Visa due tomorrow',
+    'a card Needs you lists is on the back even with no balance line of its own',
+  );
   const manyDue = Array.from({ length: 30 }, (_, index) =>
     cardLine(
       `m${index}`,
