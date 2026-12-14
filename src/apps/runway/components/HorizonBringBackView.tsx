@@ -115,12 +115,13 @@ function HorizonBringBackView({
   const isNothingToPlan = comes.length === 0;
   const placeWords = placeName ?? HORIZON_END_WORDS.anotherPlace;
   const getFreeLine = () => {
-    if (bringCents <= 0) return HORIZON_END_WORDS.freeSame;
+    if (bringCents <= 0) return null;
     const money = formatCents(bringCents);
     return sent?.kind === 'place'
-      ? `${HORIZON_END_WORDS.freeSame} ${HORIZON_END_WORDS.bringsFrom(horizon.name, money, placeWords)}`
+      ? HORIZON_END_WORDS.bringsFrom(horizon.name, money, placeWords)
       : HORIZON_END_WORDS.freeDown(money);
   };
+  const freeLine = getFreeLine();
   const options = [
     {
       value: 'bring' as const,
@@ -289,14 +290,9 @@ function HorizonBringBackView({
   return (
     <div className='flex flex-1 flex-col gap-4 [&_.form-footer]:mt-auto'>
       <BackLink onBack={onBack} />
-      <div className='space-y-1'>
-        <ActionTitle>
-          {HORIZON_END_WORDS.bringBackTitle(horizon.name)}
-        </ActionTitle>
-        <p className='text-muted-foreground text-sm'>
-          {HORIZON_END_WORDS.bringBackNote}
-        </p>
-      </div>
+      <ActionTitle>
+        {HORIZON_END_WORDS.bringBackTitle(horizon.name)}
+      </ActionTitle>
       {isNothingToPlan ? (
         <p className='text-muted-foreground text-sm'>
           <MaskedText>
@@ -317,7 +313,11 @@ function HorizonBringBackView({
                   <MaskedText>
                     {HORIZON_END_WORDS.stopsRow(
                       cost.name,
-                      describeCostWhen(cost.schedule, cost.ending, cost.hasNoDate),
+                      describeCostWhen(
+                        cost.schedule,
+                        cost.ending,
+                        cost.hasNoDate,
+                      ),
                       cost.schedule.kind === 'once'
                         ? describeCost(cost).figure
                         : null,
@@ -355,7 +355,6 @@ function HorizonBringBackView({
             <p className='text-muted-foreground text-sm'>
               <MaskedText>
                 {HORIZON_END_WORDS.bringPartial(
-                  formatCents(sent.cents),
                   sent.kind === 'place' ? placeWords : 'Free to Spend',
                   formatCents(bringableCents),
                 )}
@@ -371,9 +370,11 @@ function HorizonBringBackView({
           emptyText=''
           isCompact
           lead={
-            <p className='text-sm'>
-              <MaskedText>{getFreeLine()}</MaskedText>
-            </p>
+            freeLine === null ? undefined : (
+              <p className='text-sm'>
+                <MaskedText>{freeLine}</MaskedText>
+              </p>
+            )
           }
         />
       )}

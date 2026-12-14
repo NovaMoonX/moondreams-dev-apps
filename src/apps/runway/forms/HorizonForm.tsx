@@ -674,11 +674,6 @@ function HorizonForm({
                     moveOn();
                   }}
                 />
-                {allPayChoices.length > payChoices.length && (
-                  <p className='text-muted-foreground text-sm'>
-                    {HORIZON_WORDS.onePayCapped}
-                  </p>
-                )}
               </div>
             ))}
         </div>

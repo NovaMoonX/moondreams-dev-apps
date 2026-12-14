@@ -466,7 +466,7 @@ interface ChangeMove {
 }
 ```
 
-A cost paid outside the plan asks no pay and raises no warning, but stays open until the person marks it: a `costPaid` with `mark: 'outside'`, `fromFreeCents` 0, which moves nothing and does not count in Spent. It reads "Jan 14th · you pay it", then "Paid Jan 14th · you pay it". A Track payment's purchase line names the item in `PurchaseLine.envelopeId` (the field keeps its name; renaming rewrites every purchase), and `resolveSpill`'s `via: 'free'` line takes what the item does not hold.
+A cost paid outside the plan asks no pay and raises no warning, but stays open until the person marks it: a `costPaid` with `mark: 'outside'`, `fromFreeCents` 0, which moves nothing and does not count in Spent. It reads "Jan 14th · you pay it", then "Paid Jan 14th · you paid it". A Track payment's purchase line names the item in `PurchaseLine.envelopeId` (the field keeps its name; renaming rewrites every purchase), and `resolveSpill`'s `via: 'free'` line takes what the item does not hold.
 
 ### PlanDoc
 

@@ -1013,11 +1013,7 @@ function HorizonSheet({
               hasChevron
               icon={<RotateCcw />}
               label={HORIZON_END_WORDS.bringBackRow}
-              subtitle={
-                figures.leftCents > 0
-                  ? HORIZON_END_WORDS.bringBackHeldSub
-                  : HORIZON_END_WORDS.bringBackSub
-              }
+              subtitle={HORIZON_END_WORDS.bringBackSub}
               onClick={() => setView('bringBack')}
             />
             {figures.leftCents > 0 && (
@@ -1027,9 +1023,6 @@ function HorizonSheet({
                 icon={<Unlock />}
                 label={mask(
                   HORIZON_END_WORDS.release(formatCents(figures.leftCents)),
-                )}
-                subtitle={mask(
-                  HORIZON_END_WORDS.releaseSub(formatCents(figures.leftCents)),
                 )}
                 isDisabled={isReleasing}
                 onClick={() => void release()}
@@ -1041,7 +1034,6 @@ function HorizonSheet({
               hasChevron
               icon={<History />}
               label={ITEM_SHEET_WORDS.history}
-              subtitle={ITEM_SHEET_WORDS.historySub}
               onClick={() => setView('history')}
             />
           </ActionGroup>
@@ -1054,8 +1046,8 @@ function HorizonSheet({
             </InlineNotice>
           )}
           {stage === 'readyToFinish' && (
-            <InlineNotice tone='success' title={HORIZON_END_WORDS.readyTitle}>
-              <p>{HORIZON_END_WORDS.readySub}</p>
+            <InlineNotice tone='success'>
+              {HORIZON_END_WORDS.readyTitle}
             </InlineNotice>
           )}
           {isChangesOnly ? (
@@ -1097,7 +1089,6 @@ function HorizonSheet({
               costs={horizon.costs}
               heldCents={figures.leftCents}
               stance={stance}
-              isSetAsideUsed={figures.setAsideCents > 0}
               after={
                 (horizon.rest.kind === 'pays' ||
                   horizon.rest.kind === 'onePay') &&
@@ -1257,7 +1248,6 @@ function HorizonSheet({
                 hasChevron
                 icon={<HandCoins />}
                 label={HORIZON_WORDS.putMore}
-                subtitle={HORIZON_WORDS.putMoreSub}
                 onClick={() => setPutting({ initialCents: null })}
               />
             )}
@@ -1267,7 +1257,6 @@ function HorizonSheet({
               hasChevron
               icon={<Pencil />}
               label={HORIZON_WORDS.changeItem}
-              subtitle={HORIZON_WORDS.changeItemSub}
               onClick={() => setView('change')}
             />
             {convertBlock === null ? (
@@ -1304,7 +1293,6 @@ function HorizonSheet({
               hasChevron
               icon={<History />}
               label={ITEM_SHEET_WORDS.history}
-              subtitle={ITEM_SHEET_WORDS.historySub}
               onClick={() => setView('history')}
             />
           </ActionGroup>
