@@ -270,7 +270,10 @@ function CardStatementSection({
         {(minimum === null || minimum.kind === 'notShared') && (
           <li className='text-muted-foreground px-4 py-3 text-sm'>
             {isLink
-              ? CARD_WORDS.minimumNotSharedLink(bank)
+              ? CARD_WORDS.minimumNotSharedLink(
+                  bank,
+                  statement !== null && statement.statementCents !== null,
+                )
               : CARD_WORDS.minimumNotShared(bank)}
           </li>
         )}
