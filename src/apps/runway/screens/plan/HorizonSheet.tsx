@@ -319,6 +319,21 @@ function HorizonSheet({
     figures.fromFreeCents,
     Math.max(0, figures.spentCents - figures.setAsideCents),
   );
+  const getHeadFact = () => {
+    const parts = [
+      figures.setAsideCents === 0 && !isHidden
+        ? null
+        : HORIZON_WORDS.leftFact(
+            formatCents(figures.setAsideCents),
+            formatCents(figures.spentCents),
+          ),
+      overCents > 0 ? HORIZON_WORDS.overFact(formatCents(overCents)) : null,
+      comingPuts.length > 0
+        ? HORIZON_WORDS.putPayFact(comingPuts.join(', '))
+        : null,
+    ].filter((part) => part !== null);
+    return [...(parts.length > 1 ? [] : [when]), ...parts].join(' \u00B7 ');
+  };
   const costsTotal =
     horizon.costs.length === 0
       ? null
@@ -1069,25 +1084,7 @@ function HorizonSheet({
             <SheetHead
               label={HORIZON_WORDS.left}
               figure={formatCents(figures.leftCents)}
-              fact={
-                [
-                  when,
-                  figures.setAsideCents === 0 && !isHidden
-                    ? null
-                    : HORIZON_WORDS.leftFact(
-                        formatCents(figures.setAsideCents),
-                        formatCents(figures.spentCents),
-                      ),
-                  overCents > 0
-                    ? HORIZON_WORDS.overFact(formatCents(overCents))
-                    : null,
-                  comingPuts.length > 0
-                    ? HORIZON_WORDS.putPayFact(comingPuts.join(', '))
-                    : null,
-                ]
-                  .filter((part) => part !== null)
-                  .join(' \u00B7 ') || null
-              }
+              fact={getHeadFact()}
             />
           )}
           {shortfall && isHidden && <NeedsALookRow />}
