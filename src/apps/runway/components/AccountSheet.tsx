@@ -30,6 +30,7 @@ import SectionDivider from '@/components/SectionDivider';
 import SensitiveValue from '@/components/SensitiveValue';
 import ValuesEyeButton from '@/components/ValuesEyeButton';
 import { useAuth } from '@/hooks/useAuth';
+import { UNDO_WINDOW_MS } from '@/lib/undo';
 import { useNow } from '@/hooks/useNow';
 import { useValuesHidden } from '@/hooks/useValuesHidden';
 import { useAppSelector } from '@/store';
@@ -89,6 +90,7 @@ import {
   selectBills,
   selectEnvelopes,
   selectGoals,
+  selectIsLedgerReady,
   selectItemLooks,
   selectItemNames,
   selectOpenRoutes,
@@ -96,6 +98,11 @@ import {
   selectRouteMemories,
 } from '@apps/runway/store/selectors/runwaySelectors';
 import type { OpenAccount } from '@apps/runway/types';
+import {
+  isBalanceAccepted,
+  setBalanceAccepted,
+} from '@apps/runway/utils/balanceAccepted';
+import { selectHomeMoves } from '@apps/runway/store/selectors/moveSelectors';
 import { formatApy } from '@apps/runway/utils/accountText';
 import { getCardNamer } from '@apps/runway/engine/pairing';
 import { useRunwayUrlState } from '@apps/runway/useRunwayUrlState';
@@ -139,9 +146,12 @@ function AccountSheet({
   const isBankBalance = useAppSelector((state) =>
     hasBankBalance(account, state.runway.accountBalances),
   );
-  const [view, setView] = useState<'menu' | 'balance' | 'holds' | 'contents'>(
-    startView,
-  );
+  const [view, setView] = useState<
+    'menu' | 'balance' | 'holds' | 'contents' | 'gap'
+  >(startView);
+  const [acceptedHere, setAcceptedHere] = useState<
+    { balanceCents: number; gapCents: number } | false | null
+  >(null);
   // An old figure saved untouched would read as checked today and shrink a move to nothing.
   const [balanceText, setBalanceText] = useState(() =>
     startView === 'balance' && account.balanceOn !== today
@@ -156,7 +166,10 @@ function AccountSheet({
   const [isShowingMoves, setIsShowingMoves] = useState(false);
   const routes = useAppSelector(selectRouteMemories);
   const moneyRoutes = useAppSelector(selectOpenRoutes);
-  const { openRoutes } = useRunwayUrlState();
+  const { openRoutes, openDay } = useRunwayUrlState();
+  const movesIn = useAppSelector((state) =>
+    selectIsLedgerReady(state) ? selectHomeMoves(state, today) : null,
+  );
   const cardNameOf = getCardNamer(useAppSelector(selectAllCards));
   const [error, setError] = useState<string | null>(null);
 
@@ -474,19 +487,77 @@ function AccountSheet({
         ]
       : [];
   const allContentsRows = [...contentsRows, ...freeRow, ...notExplainedRow];
+  const gapCents =
+    notExplained !== null && notExplained < 0 ? -notExplained : 0;
+  const isGapAccepted =
+    gapCents > 0 &&
+    account.balanceCents !== null &&
+    user !== null &&
+    (acceptedHere === null
+      ? isBalanceAccepted(user.uid, account.id, account.balanceCents, gapCents)
+      : acceptedHere !== false &&
+        acceptedHere.balanceCents === account.balanceCents &&
+        acceptedHere.gapCents === gapCents);
+  const gapMoveDay =
+    movesIn !== null &&
+    movesIn.moves.some((move) => move.toAccountId === account.id)
+      ? movesIn.dayKey
+      : null;
   const plannedWarning =
-    notExplained !== null &&
-    notExplained < 0 &&
+    gapCents > 0 &&
+    !isGapAccepted &&
     (isHidden ? (
       <NeedsALookRow />
     ) : (
-      <p className='flex items-center gap-1.5 text-sm text-(--runway-warning-ink)'>
-        <TriangleAlert className='h-3.5 w-3.5 shrink-0' aria-hidden='true' />
-        <span>
-          {ACCOUNT_WORDS.morePlannedThanBalance(formatCents(-notExplained))}
+      <Button
+        type='button'
+        variant='tertiary'
+        className='text-foreground! h-auto min-h-14 w-full items-start justify-start gap-3 rounded-2xl border border-(--runway-warning-edge) bg-(--runway-warning-soft) p-3! text-left font-normal whitespace-normal'
+        onClick={() => goTo('gap')}
+      >
+        <TriangleAlert
+          className='mt-0.5 h-4 w-4 shrink-0 text-(--runway-warning-ink)'
+          aria-hidden='true'
+        />
+        <span className='min-w-0 flex-1'>
+          <span className='block text-sm font-medium text-(--runway-warning-ink)'>
+            <MaskedText>
+              {ACCOUNT_WORDS.morePlannedThanBalance(formatCents(gapCents))}
+            </MaskedText>
+          </span>
+          <span className='text-muted-foreground block text-sm'>
+            {ACCOUNT_WORDS.gapDoorSub}
+          </span>
         </span>
-      </p>
+        <ChevronRight
+          className='text-muted-foreground mt-0.5 h-4 w-4 shrink-0'
+          aria-hidden='true'
+        />
+      </Button>
     ));
+
+  const acceptBalance = () => {
+    if (!user || account.balanceCents === null) return;
+    const stamp = { balanceCents: account.balanceCents, gapCents };
+    setBalanceAccepted(user.uid, account.id, stamp);
+    setAcceptedHere(stamp);
+    goTo('menu');
+    const state = { hasRun: false };
+    addToast({
+      title: ACCOUNT_WORDS.gapUsed,
+      type: 'success',
+      duration: UNDO_WINDOW_MS,
+      action: {
+        label: ACCOUNT_WORDS.undo,
+        onClick: () => {
+          if (state.hasRun) return;
+          state.hasRun = true;
+          setBalanceAccepted(user.uid, account.id, null);
+          setAcceptedHere(false);
+        },
+      },
+    });
+  };
 
   const getBody = () => {
     if (view === 'balance' && !isBankBalance) {
@@ -526,6 +597,71 @@ function AccountSheet({
                 onClick={saveBalance}
               >
                 {ACCOUNT_WORDS.balanceSave}
+              </Button>
+            }
+          />
+        </div>
+      );
+    }
+    if (view === 'gap') {
+      return (
+        <div className='space-y-4'>
+          {viewTitle(ACCOUNT_WORDS.gapTitle)}
+          <p className='text-muted-foreground text-sm'>
+            <MaskedText>
+              {ACCOUNT_WORDS.gapLead(formatCents(gapCents))}
+            </MaskedText>
+          </p>
+          {(gapMoveDay !== null || !isBankBalance) && (
+            <ActionGroup>
+              {gapMoveDay !== null && (
+                <ActionRow
+                  isGrouped
+                  hasChevron
+                  icon={<ArrowLeftRight />}
+                  label={ACCOUNT_WORDS.gapMoves}
+                  subtitle={ACCOUNT_WORDS.gapMovesSub}
+                  onClick={() => {
+                    onClose();
+                    openDay(gapMoveDay);
+                  }}
+                />
+              )}
+              {!isBankBalance && (
+                <ActionRow
+                  isGrouped
+                  hasChevron
+                  icon={<Wallet />}
+                  label={ACCOUNT_WORDS.updateBalance}
+                  subtitle={
+                    account.balanceOn === null
+                      ? ACCOUNT_WORDS.gapBalanceNone
+                      : ACCOUNT_WORDS.gapBalanceFrom(
+                          formatDateOrdinalUTC(account.balanceOn),
+                        )
+                  }
+                  onClick={() => goTo('balance')}
+                />
+              )}
+            </ActionGroup>
+          )}
+          <p className='text-muted-foreground text-sm'>
+            {ACCOUNT_WORDS.gapUnseen}
+          </p>
+          <ModalFooterActions
+            note={ACCOUNT_WORDS.gapUseNote}
+            cancelAction={
+              <Button
+                type='button'
+                variant='secondary'
+                onClick={() => goTo('menu')}
+              >
+                Back
+              </Button>
+            }
+            rightActions={
+              <Button type='button' onClick={acceptBalance}>
+                {ACCOUNT_WORDS.gapUse}
               </Button>
             }
           />

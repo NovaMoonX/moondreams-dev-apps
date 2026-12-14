@@ -1598,6 +1598,8 @@ export const ACCOUNT_MOVE_WORDS = {
   tickLabel: 'Done',
   tickAria: (title: string) => `${title} done`,
   routesDoor: 'Tell Runway how you move money',
+  landingDoor: 'Choose where your pay comes in',
+  landingDoorSub: 'So each move says which account it starts from',
   routesDoorSub:
     'Then each transfer goes one step at a time, through the accounts in between.',
   staysHeading: (account: string) => `Stays in ${account}`,
@@ -5040,6 +5042,19 @@ export const ACCOUNT_WORDS = {
   notExplained: 'Not explained by your plan',
   morePlannedThanBalance: (amount: string) =>
     `${amount} more is planned here than the balance shows`,
+  gapDoorSub: 'See why, or use this balance for now',
+  gapTitle: 'Less here than planned',
+  gapLead: (amount: string) =>
+    `Your plan counts ${amount} more in here than the balance shows. It usually comes down to one of these.`,
+  gapMoves: 'Finish your moves',
+  gapMovesSub: 'Money from your last pay still comes here',
+  gapBalanceFrom: (day: string) => `The balance is from ${day}`,
+  gapBalanceNone: 'No balance typed yet',
+  gapUnseen: "Or money left it that your plan doesn't know about yet.",
+  gapUse: 'Use this balance for now',
+  gapUseNote:
+    'Your plan stays as it is. This comes back if the balance or the plan changes.',
+  gapUsed: 'Using this balance for now',
   mainRow: (name: string | null) =>
     name === null ? 'Main account' : `Main account · ${name}`,
   mainRowSub:
