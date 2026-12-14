@@ -285,7 +285,7 @@ export const DRAFT_PICK_UP_KEYS: Record<
 };
 
 export const DRAFT_PICK_UP_WORDS = {
-  title: (noun: string) => `Pick up your unsaved ${noun}?`,
+  title: (noun: string) => `Continue your ${noun}`,
   dismiss: 'Not now',
   nouns: {
     bill: 'bill',
@@ -870,8 +870,7 @@ export const HORIZON_PLAN_WORDS = {
   offline: 'You are offline, so nothing was changed.',
   failed: 'This did not save. Nothing was changed.',
   nudgeTitle: "Know what it'll cost?",
-  nudgeSub: (goal: string, date: string) =>
-    `${goal} is on ${date}. Plan it on your Horizon.`,
+  nudgeSub: (goal: string, date: string) => `${goal} is ${date}. Add its costs`,
   nudgeDismiss: "Don't ask again",
   nudgeDismissFailed: 'That did not save. Try again.',
 } as const;
@@ -1128,8 +1127,7 @@ export const PRIORITY_DIAL_WORDS = {
 } as const;
 
 export const PRIORITIES_NUDGE_WORDS = {
-  title: 'Mark what you must pay',
-  subtitle: 'Everything starts as Should. Move yours into Must and Want.',
+  title: 'Set your priorities',
   dismiss: "Don't ask again",
 } as const;
 
@@ -1692,30 +1690,16 @@ export const DUE_WORDS = {
   title: 'To pay today',
   titleLate: 'To pay now',
   today: 'Due today',
-  dueLater: (when: string) => `Your day to pay it · due\u00a0${when}`,
+  dueLater: (when: string) => `Due\u00a0${when}`,
   upTo: (amount: string) => `up\u00A0to\u00A0${amount}`,
-  wasDue: (when: string) => `Was due\u00a0${when}`,
+  wasDue: (when: string) => `Late since\u00a0${when}`,
   missed: (
     when: string,
     later: readonly string[],
     isDueAgainToday: boolean,
   ) => {
-    const dates = [when, ...later];
-    const list =
-      dates.length === 2
-        ? `${dates[0]} and ${dates[1]}`
-        : dates.length === 3
-          ? `${dates[0]}, ${dates[1]} and ${dates[2]}`
-          : dates.length > 3
-            ? `${when} and ${later.length} more`
-            : when;
-    return `Missed ${list}${isDueAgainToday ? ' · due again today' : ''}`;
-  },
-  count: (count: number, isAnyLate: boolean, hasCosts = false) => {
-    const things = hasCosts ? 'payments' : 'bills';
-    return isAnyLate
-      ? `${count} ${things}, oldest first`
-      : `${count} ${things}`;
+    const missed = later.length + 1;
+    return `${missed === 1 ? `Missed ${when}` : `Missed ${missed} times`}${isDueAgainToday ? ' · due again today' : ''}`;
   },
   more: (count: number) => `Show ${count} more`,
   fewer: 'Show fewer',
@@ -1728,18 +1712,10 @@ export const DUE_WORDS = {
     later: readonly string[],
     isDueAgainToday: boolean,
   ) =>
-    `Paid ${name}'s ${due} payment · ${
-      later.length + (isDueAgainToday ? 1 : 0) > 1
-        ? `${later.length + (isDueAgainToday ? 1 : 0)} more still due`
-        : isDueAgainToday
-          ? "today's is still due"
-          : `the ${later[0]} payment is still due`
-    }`,
+    `Paid ${name}'s ${due} payment. ${later.length + (isDueAgainToday ? 1 : 0)} still due`,
   openBills: (name: string) => `Open ${name}`,
-  undoOffline: (name: string) =>
-    `${name} is still marked paid. Undoing needs a connection`,
-  undoFailed: (name: string) =>
-    `${name} is still marked paid. Open the bill to take it back`,
+  undoOffline: (name: string) => `Couldn't undo. ${name} is still paid`,
+  undoFailed: "Couldn't undo. Open the bill",
 } as const;
 
 /** A repeating bill's "Comes out of": which of the plan's pays carries it. */
@@ -2012,13 +1988,11 @@ export const TRACK_INVITE_WORDS = {
 export const HOME_WORDS = {
   freeToSpend: 'Free to Spend',
   notSet: 'Not set yet',
-  notSetHint: 'Say what you have on hand and Runway can work this out.',
   overAssigned: 'Over-assigned',
   noBills: 'No bills added yet',
   nextIncome: 'Next income day',
   envelopes: 'Envelopes',
-  noIncome:
-    'Add an income source to see what your next income day does with the money.',
+  noIncome: 'Add your pay to see your plan.',
   getStarted: 'Get started',
 } as const;
 
@@ -2052,10 +2026,9 @@ export const MONEY_CHART_WORDS = {
   all: 'All money',
   range: 'How far back',
   past: 'Past',
-  hidden: 'Show amounts to see your history',
+  hidden: 'Show amounts',
   hideChart: 'Hide chart',
   showChart: 'Show chart',
-  young: 'Your money history shows here after your first two weeks.',
   today: 'Today',
   on: 'On',
   expected: 'Expected',
@@ -2067,14 +2040,10 @@ export const MONEY_CHART_WORDS = {
   lowest: 'Lowest',
   aheadHelp:
     'The solid line is what happened. The dotted line is where your plan takes it over the next year: the pay you expect, the bills due, and what your envelopes get, counted as spent the day they get it.',
-  aheadFreeHelp:
-    'A pay you expect is mostly given to your envelopes, bills and goals, so Free to Spend only rises by what a pay leaves over.',
   allHelp:
     'Up to today, All money is everything you hold: Free to Spend plus what your envelopes, goals, bills and cards hold.',
   endsHelp: (on: string) =>
     `The dotted line stops at your last income day, ${on}, since your plan has no pay after it. Bills due after it aren't counted.`,
-  rangeHelp:
-    'The buttons under the chart choose how far back the solid line goes. All goes back to the day you started.',
 } as const;
 
 /** Days of history before the money chart draws a line, so a near-flat start never shows. */
@@ -2276,7 +2245,7 @@ export const SPEND_WORDS = {
 export const ENVELOPE_SPEND_WORDS = {
   addSub: 'Something you bought with this envelope.',
   listSub: 'Everything spent from it.',
-  checkSub: 'See what it would leave. Nothing is spent.',
+  checkSub: 'Nothing is spent.',
 } as const;
 
 export const CHECK_WORDS = {
@@ -2285,8 +2254,8 @@ export const CHECK_WORDS = {
   envelope: 'Envelope',
   chooseTitle: 'Which envelope?',
   amount: 'Amount',
-  prompt: 'Pick an envelope and type an amount. Nothing is spent or moved.',
-  promptChosen: 'Type an amount. Nothing is spent or moved.',
+  prompt: 'Nothing is spent or moved.',
+  promptChosen: 'Nothing is spent or moved.',
   noEnvelopes: 'Add an envelope to check an amount against it.',
   hidden: 'Show amounts to see how it fits.',
 } as const;
@@ -2675,7 +2644,6 @@ export const ALERT_WORDS = {
   wentOff: (ago: string) => `Last went off ${ago}`,
   envelopeGone: 'That envelope is no longer in your plan',
   paused: 'Paused while this envelope has no set amount',
-  notYet: "Hasn't gone off yet",
   question: 'When should it go off?',
   anAmount: 'An amount',
   amountLabel: 'Alert amount',
@@ -2859,7 +2827,7 @@ export const AUTO_PAY_WORDS = {
   cardBills: 'Bills on this card',
   cardBillLine: (due: string) => `Due ${due}`,
   cardBillNoDue: 'No due date yet',
-  cardBillsMore: (count: number) => `Show ${count} more`,
+  cardBillsMore: (count: number) => `Show all ${count}`,
   cardBillsFewer: 'Show fewer',
   correctedSummary: (name: string, due: string, amount: string) =>
     `Changed ${name}'s ${due} payment to ${amount}.`,
@@ -3143,7 +3111,6 @@ export const NEXT_FILL_WORDS = {
 
 /** An envelope that already holds its amount and has nothing that stops it: a quiet choice under its next fill to set where it stops filling. */
 export const FULL_STRIP_WORDS = {
-  lead: (held: string) => `Already holds ${held} and keeps filling`,
   action: (amount: string) => `Stop filling at ${amount}`,
   done: (name: string, amount: string) => `${name} stops filling at ${amount}`,
   line: (name: string, amount: string) =>
@@ -3164,11 +3131,10 @@ export const OVER_FIX_WORDS = {
   lockedTitle: "Free to Spend can't cover it",
   lockedLead: "can't cover it",
   lockedShort: (free: string, amount: string) =>
-    `Free to Spend has ${free}, and this needs ${amount}. Set what it holds now can bring money in from somewhere else.`,
-  lockedOver: (over: string) =>
-    `Free to Spend is already ${over} over. Set what it holds now can bring money in from somewhere else.`,
+    `Free to Spend has ${free}; this needs ${amount}.`,
+  lockedOver: (over: string) => `Free to Spend is already ${over} over.`,
   lockedUnknown:
-    "Free to Spend isn't set up yet, so there's nothing to take from. Set what it holds now can bring money in from somewhere else.",
+    "Free to Spend isn't set up yet, so there's nothing to take from.",
   done: (name: string) => `${name} is back to $0`,
 } as const;
 
@@ -3413,8 +3379,8 @@ export const BILL_SET_ASIDE_WORDS = {
 
 export const PROBLEM_WORDS = {
   title: 'Things to fix',
-  one: '1 thing to fix',
-  many: (count: number) => `${count} things to fix`,
+  one: '1 to fix',
+  many: (count: number) => `${count} to fix`,
   stanceTitle: 'Planning at the safe end',
 } as const;
 
@@ -3423,13 +3389,10 @@ export const HOME_TILE_COUNT = 4;
 
 export const HOME_PIN_WORDS = {
   pin: 'Pin to Home',
-  pinSub: 'It shows first on Home',
   unpin: 'Unpin from Home',
-  unpinSub: 'It goes back to its usual place',
-  fullSub: `${HOME_TILE_COUNT} already pinned. Make room first`,
-  full: `Home already shows ${HOME_TILE_COUNT} pinned envelopes. Unpin one first.`,
+  fullSub: `Home is full (${HOME_TILE_COUNT})`,
+  full: `Home shows ${HOME_TILE_COUNT}. Unpin one to add this.`,
   title: 'Pinned on Home',
-  subtitle: 'They take the first tiles on Home, in this order.',
   arrange: 'Arrange pinned',
   pinned: 'Pinned',
   pinThis: (name: string) => `Pin ${name}`,
@@ -3620,13 +3583,13 @@ export const FORM_FLOW_WORDS = {
 // Lists and screens, round 2: one fact per sheet head, short action rows, the payday tick and the problems row.
 /** How far the plan covers the bills, always counted from today so a date never needs its year to read. */
 export const COVERAGE_WORDS = {
-  clear: `Your plan covers every bill for the next ${LOOKAHEAD_MONTHS} months`,
+  clear: `Every bill is covered for ${LOOKAHEAD_MONTHS} months`,
   clearTail: `covers every bill for the next ${LOOKAHEAD_MONTHS} months`,
   untilIncomeEnds: (on: string) =>
     `Your plan covers every bill until your last income day, ${on}`,
   untilIncomeEndsTail: (on: string) =>
     `covers every bill until your last income day, ${on}`,
-  shortLead: 'Your plan comes up short',
+  shortLead: 'Short',
   stillShort: (on: string) => `Your plan still comes up short on ${on}.`,
   stillShortOf: (name: string, on: string) =>
     `Your plan already comes up short for ${name} on ${on}, before this change.`,
@@ -3713,7 +3676,6 @@ export const ITEM_SHEET_R2_WORDS = {
   heldDetail: (amount: string) => `${amount} held · choose`,
   toppedUp: 'Topped up',
   setAsideHeading: 'Comes out of this pay',
-  holdsThroughUndated: 'not counting bills with no due date',
   everythingPaid: 'Mark all paid',
   markedPaid: (name: string) => `Marked ${name} paid`,
   unmarkedPaid: (name: string) => `${name} is not marked paid`,
@@ -3827,21 +3789,19 @@ export const FUNDING_PAY_WORDS = {
 
 /** Round 4, package C: Home, Days, Plan and Spend screens. */
 export const FIX_WORDS = {
-  noIncome: (name: string) => `${name} has no income before it is due`,
+  noIncome: (name: string) => `${name}: no pay before it is due`,
   noIncomeMany: (names: readonly string[]) =>
     names.length <= 3
-      ? `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]} have no income before they are due`
-      : `${names.slice(0, 3).join(', ')} and ${names.length - 3} more have no income before they are due`,
-  firstDueOn: (date: string) => `The first is due\u00a0${date}`,
-  noPick: (name: string) =>
-    `${name} comes from a pay that is not before it is due`,
+      ? `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}: no pay before they are due`
+      : `${names.slice(0, 3).join(', ')} and ${names.length - 3} more: no pay before they are due`,
+  noPick: (name: string) => `${name}: pick an earlier pay`,
   short: (name: string, amount: string) => `${name} ${amount} short`,
   dueOn: (date: string) => `Due\u00a0${date}`,
   runsShortOn: (date: string) => `On ${date}`,
   frontedShort: (name: string) => `Free to Spend can't cover ${name}`,
   frontedOn: (date: string, pay: string) => `On ${date}, before the ${pay} pay`,
   frontedSummary: (name: string, date: string, pay: string) =>
-    `Free to Spend can't cover ${name} on ${date} before the ${pay} pay`,
+    `${name} · ${date} · short before the ${pay} pay`,
   openDay: 'Open this income day',
   openUndated: 'See the bills with no due date',
   openPaidFrom: 'Change which pay it comes from',
@@ -3849,17 +3809,12 @@ export const FIX_WORDS = {
   addIncome: 'Add expected money',
   needsDate: (names: readonly string[]) =>
     names.length === 1
-      ? `${names[0]} needs a due date`
+      ? `${names[0]}: add a due date`
       : names.length <= 3
-        ? `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]} need a due date`
-        : `${names.slice(0, 3).join(', ')} and ${names.length - 3} more need a due date`,
-  nothingSetAside: (count: number) =>
-    count === 1
-      ? 'Nothing is set aside for it until then'
-      : 'Nothing is set aside for them until then',
+        ? `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}: add due dates`
+        : `${names.slice(0, 3).join(', ')} and ${names.length - 3} more: add due dates`,
   openDueBill: 'Set its due date',
-  incomeEnds: (date: string) =>
-    `Your last income day is ${date}. Nothing is planned after it.`,
+  incomeEnds: (date: string) => `Pay ends ${date}`,
 } as const;
 
 export const DAYS_VIEWS = ['list', 'calendar'] as const;
@@ -4466,14 +4421,13 @@ export const FREE_SUM_WORDS = {
   moneyIn: 'Money in this month',
   moneyInSub: (straight: string | null, plan: string | null) =>
     [
-      straight === null ? null : `${straight} to Free to Spend`,
-      plan === null ? null : `${plan} through pay and envelopes`,
+      straight === null ? null : `${straight} straight in`,
+      plan === null ? null : `${plan} via pay`,
     ]
       .filter(Boolean)
       .join(' · '),
-  moneyInNone: 'Nothing has come in since the 1st',
-  onItsWay: 'On its way',
-  onItsWaySub: (total: string) => `${total} · not counted yet`,
+  onItsWay: 'Pending',
+  onItsWaySub: (total: string) => total,
   total: 'Everything you have',
   cards: 'Set aside for cards',
   bills: 'Held for bills',
@@ -4483,20 +4437,18 @@ export const FREE_SUM_WORDS = {
   envelopesPlan: 'Set aside in envelopes',
   envelopesLink: 'Safe to spend in envelopes',
   result: 'Free to Spend',
-  laterFix:
-    'To fix a balance later, correct the income day or the bill payment it came from.',
 } as const;
 
 export const HELD_BREAKDOWN_WORDS = {
   empty: {
-    bills: 'Nothing is held for bills right now.',
-    goals: 'Nothing is held for goals right now.',
-    envelopes: 'Nothing is held in envelopes right now.',
-    horizon: 'Nothing is held for Horizon right now.',
-    cards: 'Nothing is set aside for cards right now.',
+    bills: 'Nothing here',
+    goals: 'Nothing here',
+    envelopes: 'Nothing here',
+    horizon: 'Nothing here',
+    cards: 'Nothing here',
   },
   coverRule: (days: number) =>
-    `Bills due in the next ${days} days, or before your next pay, are covered from Free to Spend when your pays won't reach them in time.`,
+    `Bills due in ${days} days, or before your next pay, come from Free to Spend when no pay reaches them in time.`,
   covered: 'Covered from Free to Spend',
   putAsideAndCovered: (putAside: string, covered: string) =>
     `${putAside} put aside · ${covered} covered from Free to Spend`,
@@ -4509,34 +4461,32 @@ export const HELD_BREAKDOWN_WORDS = {
 export const CASH_POSITION_WORDS = {
   title: 'Where your cash is',
   open: 'Where your cash is',
-  openSub: 'Your accounts, what is set aside, and what is left',
   cash: 'Cash in your accounts',
   cashHelp: (names: string) =>
     names === ''
       ? 'The accounts that count toward your total.'
-      : `Counts ${names}. An account that is not for spending is left out.`,
+      : `Counts ${names}.`,
   fromBank: 'From your bank',
   typedOn: (date: string) => `You typed it on ${date}`,
   typed: 'You typed it',
   noBalance: 'No balance yet',
   unknown: 'Not known yet',
-  unknownSub: 'Add a balance to every account above to see it',
+  unknownSub: 'Add balances to see it',
   leftOut: (names: string) => `Not counted: ${names}`,
   bills: FREE_SUM_WORDS.bills,
   goals: FREE_SUM_WORDS.goals,
   horizon: FREE_SUM_WORDS.horizon,
   cards: FREE_SUM_WORDS.cards,
   pending: 'Charges still pending',
-  pendingHelp:
-    'Your bank counts only charges that have posted, so these have not left your balance yet.',
+  pendingHelp: 'These have not left your bank balance yet.',
   envelopes: 'Safe to spend in envelopes',
-  free: 'Not given a job yet',
+  free: 'Left over',
   freeHelp:
-    'Free to Spend comes from your plan. This is what your accounts hold beyond everything above, so the two can differ until your balances catch up.',
-  over: (amount: string) => `Over-assigned ${amount}`,
-  overTitle: 'Over-assigned',
+    'What your accounts hold beyond everything above. It can differ from Free to Spend until your balances catch up.',
+  over: (amount: string) => `${amount} over`,
+  overTitle: 'Envelopes need more than you hold',
   overHelp:
-    'After what is set aside, your accounts hold less than your envelopes. Nothing was changed: their figures stay as planned until you move money or spend less.',
+    'Your accounts hold less than your envelopes. Their figures stay as planned until you move money or spend less.',
   noAccounts: 'No account counts toward your total yet.',
 } as const;
 
@@ -4781,7 +4731,7 @@ export const HELD_WORDS = {
 
 /** Round 7 package G9: while amounts are hidden, one neutral door stands in for the plan's warnings. */
 export const NEEDS_LOOK_WORDS = {
-  title: 'Something needs a look',
+  title: 'Needs a look',
   door: 'Show amounts to see it',
   short: 'Needs a look',
 } as const;
@@ -5243,10 +5193,8 @@ export const CARD_WORDS = {
   markedAllWith: (cards: string) => `Charged to ${cards}.`,
   markedPaidWith: (bill: string, card: string) =>
     `Marked ${bill} paid, charged to ${card}`,
-  freeWaitingHelp:
-    "Charged to your cards and not paid yet. It's set aside now, so paying a card doesn't change Free to Spend.",
-  freeOnHandHelp:
-    "Your cash. A card purchase doesn't lower it until you pay the card.",
+  freeWaitingHelp: 'Charged but not paid yet. Paying the card changes nothing.',
+  freeOnHandHelp: 'Cash only. Card spending counts when you pay.',
   dueTitle: 'What day is it due each month?',
   dueLabel: 'Due',
   dueSummaryDay: (day: number, ordinal: string) =>
@@ -5304,27 +5252,26 @@ export const CARD_WORDS = {
   totalOwed: (amount: string) => `${amount} waiting to be paid on your cards`,
   nothingOwed: 'Nothing waiting to be paid on your cards',
   dueWarning: (name: string, date: string, amount: string) =>
-    `${name} is due\u00a0${date} · ${amount} waiting`,
+    `${name} · due\u00a0${date} · ${amount}`,
   dueTodayWarning: (name: string, amount: string) =>
-    `${name} is due today · ${amount} waiting`,
+    `${name} · due today · ${amount}`,
   dueWarningMinimum: (
     name: string,
     date: string,
     minimum: string,
     amount: string,
-  ) => `${name} is due\u00a0${date} · ${minimum} minimum, ${amount} waiting`,
+  ) => `${name} · due\u00a0${date} · ${minimum} minimum of ${amount}`,
   dueTodayWarningMinimum: (name: string, minimum: string, amount: string) =>
-    `${name} is due today · ${minimum} minimum, ${amount} waiting`,
+    `${name} · due today · ${minimum} minimum of ${amount}`,
   dueWarningPastMinimum: (
     name: string,
     date: string,
     minimum: string,
     amount: string,
-  ) => `${name} was due\u00a0${date} · ${minimum} minimum, ${amount} waiting`,
+  ) => `${name} · was due\u00a0${date} · ${minimum} minimum of ${amount}`,
   dueWarningOpen: 'Pay it off',
   dueWarningPast: (name: string, date: string, amount: string) =>
-    `${name} was due\u00a0${date} · ${amount} waiting`,
-  notPaidBy: (date: string) => `Not paid by ${date}`,
+    `${name} · was due\u00a0${date} · ${amount}`,
   pastDueSince: (date: string) => `Past due since ${date}`,
   dueRolled: (due: string, since: string) =>
     `Due\u00a0${due} · not paid by ${since}`,
@@ -5401,8 +5348,6 @@ export const BANK_BACKED_WORDS = {
   hidden: 'Show amounts to see how they differ.',
   gotIt: 'Got it',
   failed: 'That did not save. Try again in a moment.',
-  sumHelp:
-    'At Link this matches what your accounts hold, so it can differ from what you entered.',
 } as const;
 
 /** Words for a card payment the person started at their bank, at Link. */
@@ -5412,7 +5357,6 @@ export const STARTED_PAYMENT_WORDS = {
   day: 'Started',
   statementQuick: (amount: string) => `Statement balance ${amount}`,
   balanceQuick: (amount: string) => `Balance now ${amount}`,
-  note: (bank: string) => `Runway waits for ${bank} to show it.`,
   save: 'Save the payment',
   needsAmount: 'Enter how much you sent.',
   needsDay: 'Pick today or a day in the last 2 weeks.',
@@ -5426,11 +5370,10 @@ export const STARTED_PAYMENT_WORDS = {
   rowTitle: (amount: string) => `${amount}\u00a0on its way`,
   rowStarted: (day: string) => `Started ${day}`,
   rowLeft: (day: string) => `Started ${day} · left your account`,
-  rowLate: (day: string, until: string) =>
-    `Started ${day} · not showing yet, Runway waits until ${until}`,
+  rowLate: (day: string) => `Started ${day} · not at your bank yet`,
   removeTitle: 'Remove this payment?',
-  removeText: (amount: string, bank: string) =>
-    `If you didn\u2019t send the ${amount} after all, remove it. Once ${bank} shows a payment, the card follows the bank anyway.`,
+  removeText: (amount: string) =>
+    `If you didn\u2019t send the ${amount}, remove it.`,
   removeConfirm: 'Remove it',
   removed: 'Payment removed',
   removeFailed: 'The payment was not removed',
@@ -5478,8 +5421,8 @@ export const CARD_FEE_WORDS = {
 
 export const SORTING_WORDS = {
   caption: 'Needs a home',
-  label: "I'm not sorting yet",
-  help: 'New charges from the bank skip Needs a home. Money in and moves between accounts still ask.',
+  label: 'Sort new charges later',
+  help: 'Bank charges skip Needs a home. Money in and moves still ask.',
   saveFailed: 'That did not save. Nothing was changed.',
 } as const;
 
@@ -5539,9 +5482,8 @@ export const NEEDS_HOME_WORDS = {
   homeSub: 'From your bank or email',
   countedChip: 'Counted in Free to Spend',
   intro:
-    "You don't have to sort these. Each one already counts against Free to Spend; putting it in an envelope just makes that envelope's number exact.",
-  empty:
-    'Nothing is waiting. New purchases from your bank or email show up here on their own.',
+    'Each one already counts against Free to Spend. An envelope just makes its number exact.',
+  empty: 'All sorted',
   loading: 'Getting your purchases.',
   newArrivals: (count: number) =>
     `Show ${count} new ${count === 1 ? 'purchase' : 'purchases'}`,
@@ -5553,11 +5495,11 @@ export const NEEDS_HOME_WORDS = {
   moneyIn: 'Money in',
   refundLabel: 'Refund',
   moneyInHelp:
-    'Deposits that may be a pay or a move between your accounts. Runway links one to your pay when it is clearly that day’s. Any other money in is already in Free to Spend, under Spend’s Money in.',
+    'Deposits that may be a pay or a move between your accounts. Runway links one to your pay when it is clearly that day’s. Any other money in is already in Free to Spend.',
   maybeTwice: 'Might be in twice',
   inEnvelope: (name: string) => `In ${name}`,
   maybeTwiceHelp:
-    'You put these in an envelope, so they count there. Each looks like one you added yourself before linking your bank, so it may be in twice. Nothing is removed unless you say so: open one to say if it’s the same.',
+    'You put these in an envelope, so they count there. Each looks like one you added before linking your bank, so it may be in twice. Open one to say if it’s the same.',
   notPay: 'Not a pay',
   notPaySub: 'It’s already in Free to Spend',
   savedIn: 'Saved as money in',
@@ -5602,13 +5544,11 @@ export const NEEDS_HOME_WORDS = {
   sameVerb: 'Kept once at the bank’s amount',
   notSame: 'None of these',
   notSameSub: 'They’re separate and both still count',
-  notSameDone:
-    'They stay separate and both still count. You won’t be asked again.',
+  notSameDone: 'Kept separate',
   matchedOne: DONE_FOR_YOU_ENGINE_WORDS.matchedOne,
   matchedMany: (count: number) =>
     `${count} purchases from your bank matched ones you added`,
   matchedOneSub: DONE_FOR_YOU_ENGINE_WORDS.matchedOneSub,
-  matchedManySub: 'Each is counted once, at the bank’s amount.',
   matchUndone: 'Match undone',
   movesHeading: 'Moves and card payments',
   movesHelp:
@@ -5754,13 +5694,11 @@ export const MEMORY_WORDS = {
   payersRowSub: 'Deposits you linked to this pay by hand',
   movesTitle: 'Remembered moves',
   payersTitle: 'Remembered payers',
-  rowDetail: 'Tap to forget it',
   moveTo: (account: string) => `To ${account}`,
   paymentTo: (card: string) => `Payment to ${card}`,
   payerRow: (name: string) => `Deposits from ${name}`,
   forgetTitle: 'Forget this?',
-  forgetMessage:
-    'Runway will ask you each time instead. Anything already paired or linked stays as it is.',
+  forgetMessage: 'Runway will ask again next time.',
   forgetConfirm: 'Forget it',
   forgotten: 'Forgotten',
   failed: 'That was not forgotten.',
@@ -5863,14 +5801,10 @@ export const BANK_DEBUG_WORDS = {
 } as const;
 
 export const LINK_WORDS = {
-  reconnectTitle: (bank: string) => `${bank} needs you to reconnect`,
-  reconnectNote:
-    'It stopped syncing. Your purchases and balances wait until you do.',
+  reconnectTitle: (bank: string) => `Reconnect ${bank}`,
   reconnectDone: (bank: string) => `${bank} is syncing again`,
   reconnectingTitle: (bank: string) => `Reconnecting ${bank}\u2026`,
-  reconnectingNote: 'Finish signing in at your bank. This can take a moment.',
-  reconnectedTitle: (bank: string) => `${bank} is reconnected`,
-  reconnectedNote: 'Bringing in your purchases and balances now.',
+  reconnectedTitle: (bank: string) => `${bank} reconnected`,
   reconnectNewAccounts: (bank: string, count: number) =>
     count === 1
       ? `Synced ${bank}. 1 account you picked is new. Pick where it goes in Settings, under ${bank}.`
@@ -6014,14 +5948,13 @@ export const LINK_WORDS = {
       ? `Linked ${date}`
       : `Linked ${date} \u00b7 signed in again ${signedInAgain}`,
   notSharedTitle: (bank: string, name: string) =>
-    `${bank} isn\u2019t sharing ${name} anymore`,
+    `${name}: ${bank} stopped sharing`,
   notSharedBody: (date: string | null) =>
-    `${date === null ? '' : `Since ${date}. `}Its balance and charges stop updating until you share it again.`,
+    `${date === null ? '' : `Since ${date}. `}Balance and charges are not updating.`,
   shareAgain: 'Share it again',
   closedCard: 'I closed this card',
   closedAccount: 'I closed this account',
   notSharedShort: 'Bank stopped sharing',
-  notSharedFixSub: 'Share it again so its balance and charges update',
   lastUpdated: (date: string) => `Last updated ${date}`,
   sheetAccounts: 'Brought in from this bank',
   sheetLeftOut: 'Left out',
@@ -6349,9 +6282,7 @@ export const PLAN_SELECT_WORDS = {
 export const DONE_FOR_YOU_WORDS = {
   title: 'Done for you',
   summary: (count: number) =>
-    count === 1
-      ? 'Runway sorted 1 thing for you'
-      : `Runway sorted ${count} things for you`,
+    count === 1 ? 'Sorted 1 thing' : `Sorted ${count} things`,
   view: 'View',
   empty: 'Nothing done for you yet',
   emptyBody:
@@ -6360,12 +6291,11 @@ export const DONE_FOR_YOU_WORDS = {
   undone: 'Undone',
   today: 'Today',
   yesterday: 'Yesterday',
-  cannotUndo: 'It changed after this, so it can no longer be undone here.',
+  cannotUndo: "Can't undo: it changed since.",
   undoFailed: 'That was not undone. Nothing was changed.',
   ruleSent: DONE_FOR_YOU_ENGINE_WORDS.ruleSent,
   autoMarked: DONE_FOR_YOU_ENGINE_WORDS.autoMarked,
   autoMarkedNote: 'To take it back, open the bill and tap Mark not paid.',
-  endedNote: 'Its history stays as it was.',
   nothingToUndo: 'Nothing to undo: it never counted.',
   depositLinked: DEPOSIT_ENGINE_WORDS.depositLinked,
   chargeMatched: DONE_FOR_YOU_ENGINE_WORDS.chargeMatched,
@@ -6383,19 +6313,15 @@ export const DONE_FOR_YOU_WORDS = {
   undoneAgo: (ago: string) => `Undone ${ago}`,
   undoneNotice: (ago: string) => `You undid this ${ago}.`,
   seeRule: 'See the rule',
-  seeRuleSub: 'Change or remove it',
   openPurchase: 'Open the purchase',
-  openPurchaseSub: 'See where it went',
   openBill: 'Open the bill',
   openEnvelope: 'Open the envelope',
   openGoal: 'Open the goal',
-  openItemSub: 'See it on your plan',
   openMoves: 'See your account moves',
-  openMovesSub: 'Where moves between your accounts are kept',
-  noUndo: "This one can't be undone here.",
-  ruleGone: 'That rule has been removed.',
-  purchaseGone: 'That purchase is no longer in your list.',
-  itemGone: 'That one has been archived or removed.',
+  noUndo: "Can't be undone here.",
+  ruleGone: 'Removed',
+  purchaseGone: 'Removed',
+  itemGone: 'Removed',
   kindRule: 'Rule',
   kindMerge: 'Matched',
   kindCharge: 'Matched to a bill',
