@@ -1819,7 +1819,6 @@ export const PAY_SHARE_WORDS = {
   saveFailed: 'This did not save. Nothing was changed.',
   changedFor: 'Changed for this pay',
   backToPlan: "Back to the plan's amount",
-  backToPlanSub: 'This pay goes back to its share of the plan',
   keepTitle: 'Keep it this way for every paycheck?',
   savedStatus: 'Saved for this pay',
   tryAgain: 'Try again',
@@ -2024,19 +2023,13 @@ export const HOME_WORDS = {
 
 export const SETUP_WORDS = {
   steps: [
-    { key: 'income', title: 'Income', hint: 'Who pays you, and when' },
-    { key: 'bill', title: 'Bills', hint: 'What you pay each month' },
-    {
-      key: 'spending',
-      title: 'Spending and goals',
-      hint: 'Where the rest goes',
-    },
+    { key: 'income', title: 'Income' },
+    { key: 'bill', title: 'Bills' },
+    { key: 'spending', title: 'Spending and goals' },
   ],
   newTitle: "Let's plan your first paycheck",
-  newBody: 'Three quick steps.',
   newAction: 'Start your plan',
   startedTitle: 'Income is in',
-  startedBody: 'Next, add what you pay.',
   startedAction: 'Add your bills',
   outTitle: 'Plan your first paycheck',
   outBody: 'Start now. Sign in when you want to save it.',
@@ -2334,31 +2327,18 @@ export const START_WORDS = {
   done: 'Done',
   stepOf: (step: number, total: number) => `Step ${step} of ${total}`,
   incomeAsk: 'Who pays you?',
-  incomeHelp:
-    'Where your money comes from, how much, and how often. It is the one thing Runway needs.',
   billsAsk: 'What do you pay?',
-  billsHelp:
-    'Add the bills and upcoming expenses you know about. Each is set aside a little at a time before it is due.',
   envelopesAsk: 'What do you spend money on?',
   envelopeDoor: "What's an envelope?",
   envelopeDoorBody:
-    'An envelope is money set aside for a kind of spending, like groceries, that you refill each period. A goal is different: you fill it toward a target, like a trip or a car.',
+    'Money set aside for a kind of spending, like groceries. A goal is saved toward a target.',
   goalsAsk: 'What are you saving toward?',
-  goalsHelp:
-    'A goal is something you fill toward a target. It can have a date, and money does not have to go in on a schedule.',
   standAsk: 'Where do things stand today?',
-  standHelp:
-    'Say what you have on hand and what is already set aside, so the first numbers start true.',
-  standMany:
-    'Start with your most important bills and goals. You can add the rest later.',
   doneAsk: 'Your next income day is ready',
   savedSummary: (parts: string) =>
     parts === ''
       ? 'Nothing has been added yet.'
       : `Saved to your plan: ${parts}.`,
-  billsEmpty: 'No bills yet. The ones you add are listed here.',
-  envelopesEmpty: 'No envelopes yet. The ones you add are listed here.',
-  goalsEmpty: 'No goals yet. The ones you add are listed here.',
   standEmpty: 'Not entered yet. Until you do, Free to Spend reads Not set yet.',
   addIncome: 'Add an income source',
   addAnotherIncome: 'Add another income source',
@@ -2387,8 +2367,6 @@ export const START_WORDS = {
   removeMessage: 'It comes off this list. You can add it again any time.',
   removeFailed: 'That did not remove. Nothing was changed.',
   saveAsk: 'Sign in to save your plan',
-  saveBody:
-    'Your answers are kept on this device only until you sign in. Signing in seals them with your account and writes them to your plan.',
   saveSummary: (parts: string) =>
     parts === '' ? 'Nothing has been added yet.' : `Ready to save: ${parts}.`,
   saveButton: 'Sign in with Google',
@@ -2439,8 +2417,7 @@ const BUDGET_SENT_LINE =
 export const BUDGET_WORDS = {
   chooseAsk: 'How do you want to start?',
   methodTitle: 'Start from your budget',
-  methodBody:
-    'Bring a spreadsheet, a PDF or pasted notes. An AI reads them and suggests your income, bills, envelopes and goals.',
+  methodBody: 'Read a spreadsheet, PDF or notes',
   methodBodySignedOut:
     'Bring a spreadsheet, a PDF or pasted notes and an AI suggests your plan. Sign in to use it.',
   freshTitle: 'Start fresh',
@@ -2450,7 +2427,7 @@ export const BUDGET_WORDS = {
   tabsHint: 'Export each tab as a CSV and pick them together.',
   chooseFiles: 'Choose files',
   chooseMore: 'Choose more files',
-  accepts: 'CSV, TSV, text, Markdown or PDF',
+  accepts: 'Spreadsheet, text or PDF',
   pasteLabel: 'Or paste text',
   pastePlaceholder: 'Paste rows from a spreadsheet, or notes about your budget',
   removeFile: (name: string) => `Remove ${name}`,
@@ -2470,7 +2447,6 @@ export const BUDGET_WORDS = {
   nothingFound:
     'We could not find any income, bills, envelopes or goals in that. Try another file or some pasted text, or start fresh.',
   reviewAsk: 'Here is what we found',
-  reviewHelp: 'Open any one to check it or change it.',
   income: 'Income',
   bills: 'Bills',
   envelopes: 'Envelopes',
@@ -2508,18 +2484,12 @@ export const BUDGET_WORDS = {
     `${amount} ${cadence === 'yearly' ? 'a year' : cadence}`,
   amountAMonth: (amount: string) => `${amount} a month`,
   monthlyOffer: (amount: string) => `Use ${amount} a month`,
-  monthlyOfferSub:
-    'Spread evenly over the months. You still say when it is due.',
   sheetKind: {
     income: 'Suggested income',
     bill: 'Suggested bill',
     envelope: 'Suggested envelope',
     goal: 'Suggested goal',
   } as const,
-  needDetails: (count: number) =>
-    count === 1
-      ? '1 item needs a look. Open it or remove it.'
-      : `${count} items need a look. Open them or remove them.`,
   removedRow: (count: number) => `Removed items (${count})`,
   removedTitle: 'Removed items',
   restore: 'Restore',
@@ -2538,7 +2508,6 @@ export const BUDGET_WORDS = {
   changePayer: 'Change who pays it',
   forActions: (name: string) => `Change ${name}`,
   takeOut: 'Take these out',
-  takeOutNote: 'They stay in the list with nothing set.',
   tookOut: (count: number, name: string) => `Took ${count} out of ${name}`,
   /** The rest of a line whose parts don't add up to its amount: "Other subscriptions". */
   restOf: (label: string) =>
@@ -2571,13 +2540,10 @@ export const BUDGET_WORDS = {
         : hadSaved
           ? "What's saved isn't kept."
           : '',
-  moveTipTitle: 'Something in the wrong list?',
-  moveTipBody: 'Open it to make it a bill, an envelope or a goal.',
-  moveTipDismiss: 'Got it',
   undo: 'Undo',
   renameDone: 'Done',
   leaveTitle: 'Go back?',
-  leaveMessage: 'What was read is dropped. Nothing has been added.',
+  leaveMessage: 'What was read is dropped.',
   addedToast: (count: number) => `Added ${count} from your budget.`,
   freshInstead: 'Start fresh instead',
   stopTitle: 'Stop reading?',
@@ -2590,7 +2556,7 @@ export const BUDGET_WORDS = {
     `${count} ${count === 1 ? 'thing' : 'things'} we could not read`,
   addAnother: 'Add another file',
   addAnotherBody: (left: number) =>
-    `${left} more ${left === 1 ? 'file' : 'files'} can be added. ${BUDGET_SENT_LINE} Only what you add now is read.`,
+    `${left} more ${left === 1 ? 'file' : 'files'} can be added.`,
   notReadTitle: 'What we could not read',
   sourcePrefix: 'From',
   planAdd: 'Add to my plan',
@@ -2599,15 +2565,15 @@ export const BUDGET_WORDS = {
   cutText: (file: string, chars: number) =>
     `Only the first ${chars.toLocaleString()} characters of ${file} were read.`,
   partialAdded: (added: number, total: number) =>
-    `Added ${added} of ${total}. The rest were not added; try again to add them, and nothing will be added twice.`,
+    `Added ${added} of ${total}. Try again for the rest.`,
   nothingNew: (files: number) =>
     `Nothing new in ${files === 0 ? 'that text' : files === 1 ? 'that file' : 'those files'}.`,
   alreadyRead: (names: string[]) =>
     `${names.join(', ')} ${names.length === 1 ? 'was' : 'were'} already read, so ${names.length === 1 ? 'it was' : 'they were'} skipped.`,
   cutItems: (count: number, label: string, kept: number) =>
-    `Only the first ${kept} ${label} are kept; ${count} more ${count === 1 ? 'was' : 'were'} left out.`,
-  dateTooFar: (name: string, date: string, months: number) =>
-    `${name} aims for ${date}, which is more than ${months} months away. The date was left out.`,
+    `Kept the first ${kept} ${label}; ${count} left out.`,
+  dateTooFar: (name: string) =>
+    `${name}'s date is too far out, so it has none.`,
   empty: 'Nothing is left to add.',
 } as const;
 
@@ -3406,7 +3372,6 @@ export const BILL_SET_ASIDE_WORDS = {
   addLabel: 'Already put aside',
   addAmount: 'Amount',
   addNone: 'None yet',
-  addHint: 'Saved for its next payment. Leave it empty if none.',
   notRecorded: (name: string) =>
     `${name} was added, but what is set aside for it did not record. Open the bill and choose Already put aside.`,
 } as const;
@@ -3464,8 +3429,7 @@ export const FORM_FLOW_WORDS = {
   priorityTitle: 'How much does it matter?',
   priority: 'How much it matters',
   groupTitle: "What's it for?",
-  groupHelp:
-    "Tie together the bills, envelopes and goals that look after the same thing, like Pets or Home, to see what it costs you each month. It doesn't change how anything is funded.",
+  groupHelp: 'To see what Pets or Home costs a month. Changes no funding.',
   group: 'For',
   noGroup: 'Nothing set',
   newGroup: 'Something else',
@@ -3477,7 +3441,6 @@ export const FORM_FLOW_WORDS = {
   noEmoji: 'None',
   maxTitle: 'Stop filling at',
   max: 'Stop filling at',
-  maxHint: 'It gets nothing more once it holds this much.',
   extrasTitle: "Should it get more when there's room?",
   extras: "Extra when there's room",
   noExtras: 'None',
@@ -3510,8 +3473,6 @@ export const FORM_FLOW_WORDS = {
   payOnDayLabel: 'Day of the month you pay it',
   payOnLastDay: 'On the last day of the month',
   payOnDaySummary: (ordinal: string) => `On the ${ordinal}`,
-  payOnNote: (payOn: string, dueOn: string) =>
-    `Runway has it ready by ${payOn}, ahead of its ${dueOn} due date.`,
   endsTitle: 'Does it end?',
   ends: 'Ends',
   fundingTitle: 'Which income days pay for it?',
@@ -3530,7 +3491,6 @@ export const FORM_FLOW_WORDS = {
   endHelp: (end: string) =>
     `Planning at ${end} means the plan counts on that amount only. If the real amount is better, the difference shows up as extra when it lands.`,
   endSameAsPlan: 'like your plan',
-  howOftenNext: 'How often it arrives comes next.',
   commonBills: 'Common bills',
   commonEnvelopes: 'Common envelopes',
   commonGoals: 'Common goals',
@@ -3541,7 +3501,6 @@ export const FORM_FLOW_WORDS = {
   byWhenTitle: 'By when?',
   byWhen: 'Reach it by',
   noDate: 'No date',
-  noDateHint: 'Leave it empty if there is no date.',
   goalEachTitle: 'How much goes in each time?',
   suggestion: (amount: string, date: string) =>
     `${amount} each income day reaches it by ${date}.`,
@@ -3600,10 +3559,6 @@ export const FORM_FLOW_WORDS = {
   every: 'Every',
   everyCount: 'How many',
   everyUnit: 'Months or years',
-  savingUpNote: (amount: string | null, dueOn: string | null) =>
-    amount && dueOn
-      ? `Runway sets aside a little of each pay toward the ${amount}, so it's ready by ${dueOn}.`
-      : "Runway sets aside a little of each pay toward it, so it's ready when it's due.",
   badAmount: 'Enter an amount above $0, like 45.00.',
   overLimit: 'That is more than an amount can be here.',
   badRange: 'Make the top of the range higher than the low end.',
@@ -3803,7 +3758,7 @@ export const HOW_OFTEN_WORDS = {
   restTitle: 'Whatever is left of each pay',
   restHelp:
     'What is left of that pay after your bills and the envelopes above this one in priority.',
-  needsIncome: 'Add an income source first, so there are pays to count.',
+  needsIncome: 'Add income first',
   badAmount: 'Enter an amount above $0, like 600.00.',
   currentTitle: 'How much is in it now?',
   current: 'In it now',
@@ -4610,7 +4565,6 @@ export const PAIRING_BILL_WORDS = {
     `${name} has no due date yet, so this sends nothing until it has one.`,
   nothingAhead: (name: string) =>
     `${name} has no payment coming, so this sends nothing.`,
-  typeShare: 'Type a percent to see what each pay puts in.',
   badShare: 'Type a share above 0% and up to 100%.',
 } as const;
 
@@ -5133,8 +5087,7 @@ export const CARD_WORDS = {
   sectionTitle: 'Cards',
   add: 'Add a card',
   sheetTitle: 'Card',
-  emptyTitle:
-    'Add the cards you spend on. What you charge waits here until you pay the card.',
+  emptyTitle: 'No cards yet',
   waiting: 'Waiting to be paid',
   nothingToPay: 'Nothing to pay',
   pendingAmount: (amount: string) => `${amount}\u00a0pending`,
@@ -5442,10 +5395,9 @@ export const CARD_FEE_WORDS = {
   billName: (card: string) => `${card} annual fee`,
   feeTitle: 'Does it have an annual fee?',
   feeLabel: 'Annual fee',
-  feeHint: 'It goes on Bills and is saved up for across your pays.',
   noFee: 'No annual fee',
   feeNone: 'None',
-  needsFee: 'Enter the fee, or pick No annual fee.',
+  needsFee: 'Enter the fee',
   dateTitle: 'When is the fee charged next?',
   dateLabel: 'Next fee',
   needsDate: 'Pick the day the fee is charged next.',
@@ -6062,8 +6014,7 @@ export const RULE_WORDS = {
   pickKindSub: 'Like groceries or restaurants',
   stores: 'Stores you’ve bought from',
   searchStores: 'Search stores',
-  noStores:
-    'No stores to suggest yet. They show up as your bank and email bring in purchases.',
+  noStores: 'No stores yet',
   noStoreMatch: 'No store matches that.',
   allStoresHaveRules:
     'Every store you’ve bought from lately already has a rule.',

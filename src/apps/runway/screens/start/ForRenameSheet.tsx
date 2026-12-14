@@ -69,7 +69,6 @@ function ForRenameSheet({
             isDestructive
             icon={<ListX />}
             label={BUDGET_WORDS.takeOut}
-            subtitle={BUDGET_WORDS.takeOutNote}
             onClick={onTakeOut}
           />
         </ActionGroup>

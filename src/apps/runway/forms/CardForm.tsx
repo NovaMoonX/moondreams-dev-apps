@@ -540,7 +540,6 @@ function CardFormBody({
             label={CARD_FEE_WORDS.feeLabel}
             value={formData.fee}
             onChange={(fee) => set({ fee, hasNoFee: false, feeHeld: null })}
-            hint={CARD_FEE_WORDS.feeHint}
             disabled={isSaving}
           />
           <div className='flex justify-center'>
