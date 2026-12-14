@@ -67,6 +67,8 @@ export const walletBackRequestPath = (uid: string) =>
 
 export const walletImagePrefix = (uid: string) => `apps/runway/wallet/${uid}/`;
 
+const REDRAW_AFTER_MS = 5 * 60_000;
+
 const NO_IMAGE: Pick<
   WalletCardState,
   'backHash' | 'imageUri' | 'imagePath' | 'previousImagePath' | 'failedBackHash'
@@ -132,9 +134,14 @@ export async function syncWalletCard(
     updatedAt: now,
   };
   // Only this sync's own fields: the picture's fields are written by the drawing function.
-  await ref.set(stored === null ? { ...state, ...NO_IMAGE } : state, {
-    merge: true,
-  });
+  await ref.set(
+    stored === null || !('backHash' in stored)
+      ? { ...state, ...NO_IMAGE }
+      : state,
+    {
+      merge: true,
+    },
+  );
   return true;
 }
 
@@ -229,7 +236,12 @@ export async function syncRunwayWalletCard(
     }
     if (stored?.backHash !== backHash && stored?.failedBackHash !== backHash) {
       const requestRef = firestore.doc(walletBackRequestPath(uid));
-      if ((await requestRef.get()).get('hash') !== backHash) {
+      const pending = await requestRef.get();
+      // A drawing that never answered (its function was stopped) is asked for again.
+      const isWaiting =
+        pending.get('hash') === backHash &&
+        args.now - (pending.get('requestedAt') ?? 0) < REDRAW_AFTER_MS;
+      if (!isWaiting) {
         const request: WalletBackRequest = {
           hash: backHash,
           sections: sections.map(({ title, total, rows }) => ({

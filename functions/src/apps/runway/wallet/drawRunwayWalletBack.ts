@@ -25,8 +25,9 @@ if (getApps().length === 0) {
   initializeApp();
 }
 
+// Each drawing gets its own file, so two drawings of the same rows never overwrite each other's download token.
 const imagePath = (uid: string, hash: string) =>
-  `${walletImagePrefix(uid)}${hash}.png`;
+  `${walletImagePrefix(uid)}${hash}-${randomBytes(6).toString('hex')}.png`;
 
 /** An address anyone holding it can open, and nobody can guess: the token is the only key, and the path is closed to every signed-in client by the Storage rules. */
 const downloadUrl = (bucket: string, path: string, token: string) =>
@@ -43,7 +44,7 @@ export const drawRunwayWalletBack = onDocumentWritten(
     document: 'apps/runway/server/{uid}/wallet/back',
     region: 'us-central1',
     memory: '2GiB',
-    timeoutSeconds: 60,
+    timeoutSeconds: 120,
     maxInstances: 3,
   },
   async (event) => {
@@ -72,30 +73,31 @@ export const drawRunwayWalletBack = onDocumentWritten(
         metadata: { metadata: { firebaseStorageDownloadTokens: token } },
       });
       const dropped = await firestore.runTransaction(async (transaction) => {
-        const snapshot = await transaction.get(stateRef);
-        if (!snapshot.exists) return { isKept: false, path: null };
+        const [snapshot, latest] = await Promise.all([
+          transaction.get(stateRef),
+          transaction.get(after.ref),
+        ]);
+        // A newer request means a newer drawing is coming: this one must not land over it.
+        if (!snapshot.exists || latest.get('hash') !== hash) {
+          return { isKept: false, path: null };
+        }
         const before = snapshot.data() as WalletCardState;
-        const isSame = before.imagePath === path;
         transaction.update(stateRef, {
           backHash: hash,
           imageUri: downloadUrl(bucket.name, path, token),
           imagePath: path,
-          previousImagePath: isSame
-            ? (before.previousImagePath ?? null)
-            : (before.imagePath ?? null),
+          previousImagePath: before.imagePath ?? null,
           failedBackHash: null,
         });
-        return {
-          isKept: true,
-          path: isSame ? null : (before.previousImagePath ?? null),
-        };
+        transaction.delete(after.ref);
+        return { isKept: true, path: before.previousImagePath ?? null };
       });
       if (!dropped.isKept) {
         await bucket.file(path).delete({ ignoreNotFound: true });
         return;
       }
       await markRework(uid);
-      if (dropped.path !== null && dropped.path !== path) {
+      if (dropped.path !== null) {
         await bucket.file(dropped.path).delete({ ignoreNotFound: true });
       }
       logger.info('runway.wallet.backDrawn', { bytes: picture.length });
@@ -104,7 +106,22 @@ export const drawRunwayWalletBack = onDocumentWritten(
         reason:
           error instanceof Error ? error.message.slice(0, 200) : 'unknown',
       });
-      await stateRef.update({ failedBackHash: hash }).catch(() => undefined);
+      // The text comes back rather than an older picture with figures that are no longer true.
+      const isMarked = await firestore
+        .runTransaction(async (transaction) => {
+          const [snapshot, latest] = await Promise.all([
+            transaction.get(stateRef),
+            transaction.get(after.ref),
+          ]);
+          if (!snapshot.exists || latest.get('hash') !== hash) return false;
+          transaction.update(stateRef, {
+            failedBackHash: hash,
+            imageUri: null,
+          });
+          return true;
+        })
+        .catch(() => false);
+      if (isMarked) await markRework(uid).catch(() => undefined);
     }
   },
 );
