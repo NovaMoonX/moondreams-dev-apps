@@ -14,7 +14,6 @@ interface CoversLineProps {
   stance: Stance;
   /** A sentence that follows in the same paragraph, such as where the rest comes from. */
   after?: string | null;
-  /** Something was set aside and has since been spent. */
   isSetAsideUsed?: boolean;
 }
 
