@@ -35,6 +35,9 @@ import ManualMovieForm, {
 } from '@apps/a-list/components/add/ManualMovieForm';
 import MoviePicker from '@apps/a-list/components/add/MoviePicker';
 import PastMoviesStrip from '@apps/a-list/components/add/PastMoviesStrip';
+import TrailerPickSheet, {
+  type TrailerPickMovie,
+} from '@apps/a-list/components/add/TrailerPickSheet';
 import TrailerPicksList, {
   type TrailerPick,
 } from '@apps/a-list/components/add/TrailerPicksList';
@@ -202,10 +205,12 @@ export function AddFlow({
   const [isSaving, setIsSaving] = useState(false);
   // Trailer picks show the moment they are tapped and save in the background, so the search stays free for the next one.
   const [pendingPicks, setPendingPicks] = useState<TrailerPick[]>([]);
-  const [focusedPickKey, setFocusedPickKey] = useState<string | null>(null);
   const [removingPickKey, setRemovingPickKey] = useState<string | null>(null);
-  // After a removal no pick is open, so a second tap in the same spot can't take off another movie.
-  const [isPickCardClosed, setIsPickCardClosed] = useState(false);
+  // A tap opens the movie's details first, so a title that sounds like another is never saved by mistake.
+  const [openPick, setOpenPick] = useState<TrailerPickMovie | null>(null);
+  const [pickSources, setPickSources] = useState<
+    Record<string, TrailerPickMovie>
+  >({});
   const [chosenPriorities, setChosenPriorities] = useState<
     Record<string, WatchPriority>
   >({});
@@ -231,7 +236,7 @@ export function AddFlow({
   const fallbackPoster =
     selection?.kind === 'search' ? selection.result.posterUrl : null;
   const popularPick =
-    selection?.kind === 'search' && 'overview' in selection.result
+    selection?.kind === 'search' && 'genres' in selection.result
       ? selection.result
       : null;
   const trailerUrl =
@@ -266,12 +271,20 @@ export function AddFlow({
     ...pick,
     priority: chosenPriorities[pick.movieKey] ?? pick.priority,
   }));
-  const shownPickKey = isPickCardClosed
-    ? null
-    : (trailerPicks.find((pick) => pick.movieKey === focusedPickKey)
-        ?.movieKey ??
-      trailerPicks[0]?.movieKey ??
-      null);
+  const toPickMovie = (pick: TrailerPick): TrailerPickMovie =>
+    pickSources[pick.movieKey] ?? {
+      movieKey: pick.movieKey,
+      title: pick.title,
+      posterUrl: pick.posterUrl,
+      year: null,
+      releaseDate: null,
+      overview: null,
+      genres: [],
+    };
+  const openPickEntry =
+    openPick === null
+      ? undefined
+      : trailerPicks.find((pick) => pick.movieKey === openPick.movieKey);
   // Past mode only adds seen movies, so the showing must have ended, not just started.
   const isNotYetShown =
     isPast &&
@@ -488,18 +501,12 @@ export function AddFlow({
     void writePickPriority(key, pick.title, priority, pick.priority);
   };
 
-  const handleQuickPick = async (
-    result: MovieSearchResult,
-    isListed: boolean,
-  ) => {
-    if (!user) {
-      return;
-    }
-
-    if (trailerPicks.some((pick) => pick.movieKey === result.movieKey)) {
-      setFocusedPickKey(result.movieKey);
-      setIsPickCardClosed(false);
-      setQuery('');
+  const handleQuickPick = (result: MovieSearchResult, isListed: boolean) => {
+    const existing = trailerPicks.find(
+      (pick) => pick.movieKey === result.movieKey,
+    );
+    if (existing) {
+      setOpenPick(toPickMovie(existing));
       return;
     }
 
@@ -511,34 +518,54 @@ export function AddFlow({
       return;
     }
 
-    const key = result.movieKey;
+    setOpenPick({
+      movieKey: result.movieKey,
+      title: result.title,
+      posterUrl: result.posterUrl,
+      year: result.year,
+      releaseDate:
+        'opensOn' in result ? (result as PopularMovie).opensOn : null,
+      overview: result.overview ?? null,
+      genres: 'genres' in result ? (result as PopularMovie).genres : [],
+    });
+  };
+
+  const savePick = async (
+    pickMovie: TrailerPickMovie,
+    priority: WatchPriority,
+  ) => {
+    if (!user) {
+      return;
+    }
+
+    const key = pickMovie.movieKey;
     savingPickKeysRef.current.add(key);
-    setPickPriority(key, null);
+    setPickPriority(key, priority);
+    setPickSources((current) => ({ ...current, [key]: pickMovie }));
     setPendingPicks((current) => [
       {
         movieKey: key,
-        title: result.title,
-        posterUrl: result.posterUrl,
-        priority: DEFAULT_WATCH_PRIORITY,
+        title: pickMovie.title,
+        posterUrl: pickMovie.posterUrl,
+        priority,
         isSaving: true,
       },
       ...current,
     ]);
-    setFocusedPickKey(key);
-    setIsPickCardClosed(false);
     setQuery('');
 
     // The save never waits on the movie lookup: a theater's signal can stall it, so details are filled in after.
-    const snapshot: MovieSnapshot = {
-      title: result.title,
-      releaseDate:
-        'opensOn' in result ? (result as PopularMovie).opensOn : null,
-      posterUrl: result.posterUrl,
+    const looked = queryClient.getQueryData(
+      movieDetailsQueryOptions(key).queryKey,
+    );
+    const snapshot: MovieSnapshot = looked ?? {
+      title: pickMovie.title,
+      releaseDate: pickMovie.releaseDate,
+      posterUrl: pickMovie.posterUrl,
       runtimeMinutes: null,
       contentRating: null,
     };
-    const sentPriority =
-      chosenPrioritiesRef.current[key] ?? DEFAULT_WATCH_PRIORITY;
+    const sentPriority = priority;
 
     const outcome = await dispatch(
       addWatchlistItem({
@@ -566,7 +593,7 @@ export function AddFlow({
       console.error('Trailer pick save failed', outcome.error);
       setPickPriority(key, null);
       addToast({
-        title: `Couldn't save ${result.title}`,
+        title: `Couldn't save ${pickMovie.title}`,
         description: getErrorMessage(outcome.error, 'Please try again.'),
         type: 'error',
       });
@@ -580,17 +607,19 @@ export function AddFlow({
           ? 'Back on your watchlist'
           : 'Already on your watchlist',
         description: outcome.restored
-          ? `${result.title}, as you had it before`
-          : result.title,
+          ? `${pickMovie.title}, as you had it before`
+          : pickMovie.title,
       });
       return;
     }
 
     const latestPriority = chosenPrioritiesRef.current[key];
     if (latestPriority && latestPriority !== sentPriority) {
-      void writePickPriority(key, result.title, latestPriority, sentPriority);
+      void writePickPriority(key, pickMovie.title, latestPriority, sentPriority);
     }
-    void fillPickDetails(user.uid, key);
+    if (!looked) {
+      void fillPickDetails(user.uid, key);
+    }
   };
 
   const fillPickDetails = async (uid: string, key: string) => {
@@ -629,7 +658,7 @@ export function AddFlow({
     setRemovingPickKey(key);
     try {
       await dispatch(removeWatchlistItem({ uid, movieKey: key })).unwrap();
-      setIsPickCardClosed(true);
+      setOpenPick(null);
       setPickPriority(key, null);
       const toastId = generateUuid();
       addToast({
@@ -644,8 +673,6 @@ export function AddFlow({
             if (undonePickToasts.has(toastId)) return;
 
             undonePickToasts.add(toastId);
-            setFocusedPickKey(key);
-            setIsPickCardClosed(false);
             void dispatch(
               addWatchlistItem({
                 uid,
@@ -763,7 +790,7 @@ export function AddFlow({
           savingKeys={trailerPicks.map((pick) => pick.movieKey)}
           onPick={(result, isListed) =>
             isQuick
-              ? void handleQuickPick(result, isListed)
+              ? handleQuickPick(result, isListed)
               : setSelection({ kind: 'search', result })
           }
           onPickWatchlistItem={(item) =>
@@ -788,14 +815,31 @@ export function AddFlow({
           {trailerPicks.length > 0 && (
             <TrailerPicksList
               picks={trailerPicks}
-              focusedKey={shownPickKey}
-              onFocus={(key) => {
-                setFocusedPickKey(key);
-                setIsPickCardClosed(false);
+              onOpen={(key) => {
+                const pick = trailerPicks.find(
+                  (entry) => entry.movieKey === key,
+                );
+                if (pick) setOpenPick(toPickMovie(pick));
               }}
-              onPriorityChange={handlePickPriority}
-              onRemove={(key) => void handleRemovePick(key)}
-              removingKey={removingPickKey}
+            />
+          )}
+          {openPick !== null && (
+            <TrailerPickSheet
+              movie={openPick}
+              priority={openPickEntry?.priority ?? null}
+              isSaving={openPickEntry?.isSaving ?? false}
+              isRemoving={removingPickKey === openPick.movieKey}
+              todayDay={todayDay}
+              onChoose={(priority) => {
+                if (openPickEntry) {
+                  handlePickPriority(openPick.movieKey, priority);
+                  return;
+                }
+                setOpenPick(null);
+                void savePick(openPick, priority);
+              }}
+              onRemove={() => void handleRemovePick(openPick.movieKey)}
+              onClose={() => setOpenPick(null)}
             />
           )}
           <p className='text-muted-foreground text-sm'>

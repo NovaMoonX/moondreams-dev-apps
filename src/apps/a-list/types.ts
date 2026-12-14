@@ -56,6 +56,8 @@ export interface MovieSearchResult {
   title: string;
   year: number | null;
   posterUrl: string | null;
+  /** The film's synopsis, trimmed; null when the provider has none. */
+  overview: string | null;
 }
 
 export interface PopularMovie extends MovieSearchResult {
@@ -63,8 +65,6 @@ export interface PopularMovie extends MovieSearchResult {
   opensOn: number | null;
   /** https link to the film's trailer on YouTube; null when the provider has none. */
   trailerUrl: string | null;
-  /** The film's synopsis, trimmed; null when the provider has none. */
-  overview: string | null;
   /** Up to three genre names, most prominent first. */
   genres: string[];
 }
