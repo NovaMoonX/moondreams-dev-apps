@@ -30,9 +30,6 @@ function HoldsPromptRow() {
             <span className='text-foreground block text-sm font-medium'>
               {HOLDS_PROMPT_WORDS.title}
             </span>
-            <span className='text-muted-foreground block text-[13px]'>
-              {HOLDS_PROMPT_WORDS.subtitle}
-            </span>
           </span>
           <ChevronRight
             className='text-muted-foreground h-4 w-4 shrink-0'

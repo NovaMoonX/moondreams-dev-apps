@@ -1106,16 +1106,8 @@ export const PRIORITY_DIAL_WORDS = {
     should: { label: 'Should', ariaLabel: 'Musts and Shoulds' },
     want: { label: 'Want', ariaLabel: 'Everything' },
   },
-  monthRest: {
-    must: 'a month, Musts only',
-    should: 'a month without Wants',
-    want: 'a month',
-  },
-  savedRest: {
-    must: 'saved, Musts only',
-    should: 'saved without Wants',
-    want: 'saved',
-  },
+  monthRest: 'a month',
+  savedRest: 'saved',
   trimmedNote: (counted: string) =>
     `Counting ${counted} only. Move the dial to Want to count everything; it goes back there the next time you open Runway.`,
   counted: { must: 'Musts', should: 'Musts and Shoulds', want: 'Everything' },
@@ -1512,9 +1504,9 @@ export const DRAFT_WORDS = {
 } as const;
 
 export const PACE_WORDS = {
-  rest: 'Takes what is left of each funded day, so there is no fixed pace.',
+  rest: 'Takes what is left',
   completed: 'Completed',
-  notReached: 'not reached in the next year at this amount',
+  notReached: 'not within a year',
 } as const;
 
 /** Names in a sentence: "A", "A and B", "A, B and C", then three and "N more". */
@@ -1633,14 +1625,11 @@ export const BILL_WORDS = {
   setAsideFrom: (source: string) => `Set aside from ${source}`,
   freeToSpend: 'Free to Spend',
   shortBy: (amount: string, date: string) => `${amount} short by ${date}`,
-  payOnLine: (payOn: string, dueOn: string) =>
-    `Pay\u00a0${payOn} · due\u00a0${dueOn}`,
   payOnFact: (when: string) => `pay\u00a0${when}`,
   paid: 'Paid',
   paidAhead: 'Paid ahead',
   waiting: 'Waiting for the rest',
   readyToPay: 'Set aside in full',
-  savingUp: 'Saving up',
   savingUpFor: 'Saving up for',
   aMonth: 'a month',
   once: 'once',
@@ -1648,7 +1637,6 @@ export const BILL_WORDS = {
   allBills: 'All bills',
   undatedOne: (name: string) => `${name} needs a due date`,
   undatedMany: (count: number) => `${count} bills need a due date`,
-  undatedOnlyHint: 'Tap one to set its date',
   showAllBills: 'Show all bills',
   allDated: 'Every bill has a due date now',
   offPlanTitle: (names: readonly string[]) =>
@@ -1664,25 +1652,18 @@ export const BILL_WORDS = {
 /** Putting a bill's payment off the to-pay list after its Pay on day, until a later day or its due date. */
 export const PUT_OFF_WORDS = {
   row: 'Remind me later',
-  rowSub: 'Hide it until a day you pick',
   rowPutOff: (when: string) => `Reminding you ${when}`,
   rowWaiting: 'Reminding you when it’s due',
-  rowPutOffSub: 'Change the day or bring it back now',
   title: 'Remind me later',
-  intro: (name: string, due: string) =>
-    `${name} is due ${due}. The money stays set aside for it.`,
   tomorrow: 'Tomorrow',
   inDays: (days: number) => (days === 7 ? 'In a week' : `In ${days} days`),
   untilDue: 'Wait until it’s due',
   untilDueSub: (due: string) => `Back on ${due}`,
   now: 'Remind me now',
-  nowSub: 'Back on your to-pay list today',
   chosen: 'Chosen',
-  putOff: (name: string, when: string) =>
-    `${name} is off your to-pay list until ${when}`,
-  back: (name: string) => `${name} is back on your to-pay list`,
-  failed: (name: string) =>
-    `Couldn’t change when you’re reminded about ${name}. Check your connection.`,
+  putOff: (when: string) => `Hidden until ${when}`,
+  back: 'Back on your list',
+  failed: 'Did not save.',
   undo: 'Undo',
 } as const;
 
@@ -1742,8 +1723,7 @@ export const PAID_FROM_WORDS = {
   lastBeforeLower: "the pay right before it's due",
   pay: 'A pay I pick',
   whichPay: 'Which pay',
-  onlyRepeating:
-    'Only repeating pays can be picked. A one-time pay can still top it up from its own day.',
+  onlyRepeating: 'Only repeating pays can be picked.',
   seeChanges: 'See what this changes below',
   seePays: 'Pick a pay below.',
   pickPay: 'Pick a pay.',
@@ -1822,7 +1802,7 @@ export const PAY_SHARE_WORDS = {
     `${cents} · this pay completes it · due\u00a0${due}`,
   undoPins: 'Put them back',
   theDatePay: (date: string) => `the ${date} pay`,
-  leftOutCarrier: (date: string) => `Comes out of the ${date} pay`,
+  leftOutCarrier: (date: string) => `Out of the ${date} pay`,
   leftOutHeading: 'Comes out of another pay',
   summary: (name: string, cents: string, date: string) =>
     `${name}: this pay puts in ${cents}, for ${date} only.`,
@@ -2723,19 +2703,14 @@ export const PAY_ITEMS_WORDS = {
   alsoSource: 'Also from this income',
   onDay: (day: string) => `On ${day}`,
   anyPay: 'Any of its pays',
-  empty: 'Nothing comes out of this pay yet.',
+  empty: 'Nothing yet.',
   search: 'Search this pay',
   paidFirstEach: (amount: string) => `${amount} each pay`,
   payFirst: 'Pay it first',
-  payFirstSub: 'Out of this pay before anything else',
-  payFirstDaySub: (day: string) =>
-    `Out of every pay of this line before anything else, not only ${day}`,
   stop: 'Stop taking it from this pay',
-  stopBillSub: 'It goes back to Spread across my pays',
-  stopOtherSub: 'It goes back to every pay',
   add: 'Add to this pay',
   addTitle: (pay: string) => `What should come out of ${pay}?`,
-  addNone: 'Every bill, envelope and goal that can is already here.',
+  addNone: 'Nothing to add.',
   addSearch: 'Search what comes out of this pay',
   dayTitle: (name: string) => `Which pay should ${name} come out of?`,
   dayBodyMonthly: 'Only out of the pay on that day',
@@ -2748,7 +2723,7 @@ export const PAY_ITEMS_WORDS = {
   envelope: 'Envelope',
   goal: 'Goal',
   horizon: 'Horizon',
-  horizonPuts: 'Put toward Horizon items',
+  horizonPuts: 'Horizon',
   horizonRowDetail: (amount: string, date: string) =>
     `${amount} \u00B7 ${date} pay`,
 } as const;
@@ -2776,7 +2751,6 @@ export const AUTO_PAY_WORDS = {
   paysItselfFromBank: 'Autopay\u00a0·\u00a0your\u00a0bank',
   dueLinePayer: (due: string, payer: string) => `${due} · ${payer}`,
   payerBank: 'autopay',
-  payerCard: (card: string) => `autopay on ${card}`,
   paysItselfLine: 'Autopay',
   enterAmount: 'Enter what it charged',
   enterAmountSub: (due: string) =>
@@ -3150,10 +3124,8 @@ export const MOVE_WORDS = {
   search: 'Search places',
   searchGoals: 'Search goals',
   noMatch: (query: string) => `Nothing matches “${query}”.`,
-  needsAmount: 'Enter how much to move.',
-  needsPlace: 'Pick where it goes.',
-  tooMuch: 'That is more than is left in it.',
-  tooMuchSaved: 'That is more than it holds.',
+  tooMuch: 'More than is left in it.',
+  tooMuchSaved: 'More than it holds.',
   action: (amount: string) => `Move ${amount}`,
   moved: (amount: string, to: string) => `Moved ${amount} to ${to}`,
   undone: (amount: string, from: string, to: string) =>
@@ -3169,9 +3141,9 @@ export const MOVE_WORDS = {
   undoThis: 'Undo this move',
   undoTitle: 'Undo this move?',
   undoneRow: 'Undone',
-  failed: 'This did not save. Nothing was changed.',
+  failed: 'This did not save.',
   undoFailed: 'That was not undone.',
-  offline: 'Moving money needs a connection. Nothing was changed.',
+  offline: 'Needs a connection.',
 } as const;
 
 /** Turning an envelope, goal, bill or event into another kind: the money and the history stay, a new item of the other kind takes over. */
@@ -3332,10 +3304,9 @@ export const SET_HELD_WORDS = {
     title: (account: string) => `From ${account}`,
     body: (amount: string, spare: string, isCounted: boolean) =>
       `Uses ${amount} of the ${spare} in it not set aside. ${isCounted ? `Your spare cash goes down by ${amount}.` : 'Free to Spend stays the same.'}`,
-    short: (spare: string) =>
-      `Only ${spare} in it is free. Pick another way below.`,
-    none: 'All of it is set aside. Pick another way below.',
-    unknown: 'Its balance is not known yet. Pick another way below.',
+    short: (spare: string) => `Only ${spare} in it is free.`,
+    none: 'All of it is set aside.',
+    unknown: 'Its balance is not known yet.',
     hidden: 'Show amounts to see what is free in it.',
   },
   accountOut: {
@@ -3640,16 +3611,9 @@ export const ITEM_SHEET_R2_WORDS = {
   moreDetails: 'More details',
   showToChange: 'Show amounts to change it',
   change: 'Change',
-  changeBillSub: 'Amount, name, due date and more',
-  changeAmountSub: 'Amount, name and more',
-  changeOftenSub: 'How often, amount, name and more',
-  changeTargetSub: 'Target, name and more',
   firstDateNote: 'Nothing is set aside for it until it has a date.',
-  pauseSub: 'Nothing new goes in',
   resumeSub: 'Money goes in again from the next income day',
-  startSavingSub: 'Pick how often and how much goes in',
   endSub: 'It stops after the day you pick',
-  archiveSub: 'Off your lists. Its history stays',
   checkSub: 'Try an amount first. Nothing changes.',
   paidFromFreeText: (amount: string) => `${amount} comes out of Free to Spend`,
   stopsAt: (amount: string) => `Stops filling at ${amount}`,
@@ -3763,15 +3727,13 @@ export const HOW_OFTEN_WORDS = {
   percentOf: 'of each pay',
   percentOfSource: (name: string) => `of each ${name} pay`,
   restTitle: 'Whatever is left of each pay',
-  restHelp:
-    'What is left of that pay after your bills and the envelopes above this one in priority.',
+  restHelp: 'What is left after the items above it.',
   needsIncome: 'Add an income source first, so there are pays to count.',
   badAmount: 'Enter an amount above $0, like 600.00.',
   currentTitle: 'How much is in it now?',
   current: 'In it now',
-  currentHint: 'Leave it at $0 if you are starting from nothing.',
   holdingNotRecorded: (name: string) =>
-    `${name} was added, but what is in it now did not record. Add it under Where things stand.`,
+    `${name} was added. What it holds did not save.`,
   notBeingAdded: 'Not saving for it yet',
 } as const;
 
@@ -3903,7 +3865,7 @@ export const COMING_WORDS = {
   tieNone: 'No open events to tie it to.',
   tieOn: (event: string) => `Tied to ${event}`,
   untied: (event: string) => `Untied from ${event}`,
-  tieFailed: 'This did not save. Nothing was changed.',
+  tieFailed: 'This did not save.',
   cancel: 'Cancel this change',
   cancelSub: 'It never happens. What you have now stays.',
   cancelConfirm: 'Cancel the change',
@@ -3921,7 +3883,7 @@ export const COMING_WORDS = {
     `Cancelled: ${name} ${what} from ${date}`,
   cancelEntryStop: (name: string) => `${name} won't end after all`,
   cancelled: (name: string) => `Cancelled the change to ${name}`,
-  cancelFailed: 'This did not cancel. Nothing was changed.',
+  cancelFailed: 'This did not cancel.',
   gone: 'That change is no longer there.',
   planChange: 'Plan a change',
   planTitle: 'What will change?',
@@ -3933,12 +3895,7 @@ export const COMING_WORDS = {
   planPauseSub: 'Stop it for a while, then it comes back',
   planNone: 'Nothing can be planned for this one.',
   somethingNew: 'Something new',
-  somethingNewSub: 'A new pay, bill, envelope or goal that starts later',
   newTitle: 'What is new?',
-  newPaySub: 'Money that starts coming in',
-  newBillSub: 'Something you will start paying',
-  newEnvelopeSub: 'Money you will start setting aside to spend',
-  newGoalSub: 'Something you will start saving for',
   newStartsTitle: 'When does it start?',
   newStartsLabel: 'Starts on',
   newStartsBlocker: 'Pick a day after today, within ten years.',
@@ -3993,20 +3950,17 @@ export const PLAN_OVERVIEW_WORDS = {
   refreshing: 'Refreshing Runway',
   nothingYet: 'Nothing yet',
   monthly: 'a month',
-  dueBeforePay: (payDay: string) => `due before your ${payDay} pay`,
-  nothingBeforePay: (payDay: string) => `Nothing due before your ${payDay} pay`,
-  inEnvelopes: 'in your envelopes',
+  dueBeforePay: (payDay: string) => `due by ${payDay}`,
+  nothingBeforePay: 'Nothing due',
   savedOf: ' of ',
   nothingShort: 'Nothing short',
-  shortInTotal: 'short in total',
-  onHorizon: 'on your horizon',
-  setAside: 'set aside',
+  shortInTotal: 'short',
   tileAria: (name: string, figure: string) => `${name} · ${figure}. Open`,
   priorityTotal: (counted: string) => `${counted}: `,
   priorityRest: ' a month',
-  priorityHelpTitle: 'What this counts',
+  priorityHelpTitle: 'What the dial counts',
   priorityHelp:
-    'Bills, envelopes, goals and Horizon items at the priorities the dial counts. For Horizon, it is what to set aside each month to meet every cost on its date, each cost at its own priority.',
+    'Bills, envelopes, goals and Horizon items at the priorities the dial counts.',
 } as const;
 
 /** Quick periods on Spend, as the URL keeps them; any other value is a month as `yyyy-mm`. */
@@ -4256,7 +4210,7 @@ export const GROUP_WORDS = {
     `Set the due date on ${count} ${count === 1 ? 'bill' : 'bills'}`,
   duePartial: (done: number, total: number, failed: string[]) =>
     `Set the due date on ${done} of ${total} bills. ${failed.join(', ').replace(/, ([^,]*)$/, ' and $1')} did not save; the others did.`,
-  dueFailed: 'The due date did not save. Nothing was changed.',
+  dueFailed: 'The due date did not save.',
   dueSummary: (name: string, change: string, from: string) =>
     `${name}: ${change}, from ${from}.`,
   ungrouped: 'Other bills',
@@ -4266,8 +4220,6 @@ export const GROUP_WORDS = {
   goalsIdle: 'Not saving yet',
   goalsCompleted: 'Completed',
   envelopesIdle: 'Nothing going in',
-  setTip:
-    'Tip: say what a bill, envelope or goal is for, like Pets, to see what it costs each month.',
   perMonth: (amount: string) => `${amount} a month`,
   saved: 'saved',
   goalsHelpTitle: 'What your goals add up to',
@@ -4278,7 +4230,7 @@ export const GROUP_WORDS = {
   nameLabel: 'Name',
   startingPriority: 'Priority',
   startingPriorityHelp:
-    'Each bill, envelope or goal here takes the priority you pick, with any extra folded into one amount, and so does a new one you add. You see what changes before anything is saved. None changes nothing now; a new one starts at Should.',
+    'Sets every item here to this priority, and new ones start the same. You review before saving. None changes nothing now.',
   priorityRowLabel: {
     all: 'Everything',
     bill: 'Bills',
@@ -4333,24 +4285,22 @@ export const GROUP_WORDS = {
   priorityStale: (names: string[], priority: string) =>
     `${joinNames(names)} ${names.length === 1 ? 'is' : 'are'} not fully ${priority}.`,
   priorityMakeAll: (priority: string) => `Make all ${priority}`,
-  priorityFailed: 'The priority did not save. Nothing was changed.',
-  priorityMoved:
-    'Something in this group changed while you were deciding, so nothing was saved. Pick the priority again to see the new list.',
-  priorityTooMany:
-    'That changes too many items to save at once. Change one section at a time.',
+  priorityFailed: 'The priority did not save.',
+  priorityMoved: 'This group changed. Pick again.',
+  priorityTooMany: 'Too many at once. Change one section at a time.',
   priorityApplying: 'Changing priorities…',
   noPriority: 'None',
   archive: (name: string) => `Stop using ${name}`,
-  archiveSub: 'Its bills, envelopes and goals stay, with nothing set.',
+  archiveSub: 'They stay, with no group.',
   archiveTitle: (name: string) => `Stop using ${name}?`,
   archiveBody: (bills: number, envelopes: number, goals: number) =>
     bills + envelopes + goals === 0
       ? 'Nothing is for it right now.'
-      : `Its ${countMembers(bills, envelopes, goals)} stay in your plan, with nothing set.`,
+      : `Its ${countMembers(bills, envelopes, goals)} stay in your plan, with no group.`,
   archived: (name: string, bills: number, envelopes: number, goals: number) =>
     bills + envelopes + goals === 0
       ? `Stopped using ${name}.`
-      : `Stopped using ${name}. Its ${countMembers(bills, envelopes, goals)} now have nothing set.`,
+      : `Stopped using ${name}. Its ${countMembers(bills, envelopes, goals)} stay, with no group.`,
   archivedToast: (name: string) => `Stopped using ${name}`,
   addBill: (name: string) => `Add a bill for ${name}`,
   addEnvelope: (name: string) => `Add an envelope for ${name}`,
@@ -4362,7 +4312,6 @@ export const GROUP_WORDS = {
   inGroup: 'For',
   none: 'Nothing',
   unset: 'Nothing set',
-  oneTimeNote: 'Not in monthly total',
   noBills: 'Nothing here yet',
   noSetMonthly: 'No set amount a month',
   savedWord: 'saved',
@@ -4382,17 +4331,15 @@ export const GROUP_WORDS = {
     names.length <= 4
       ? names.join(', ')
       : `${names.slice(0, 3).join(', ')} and ${names.length - 3} more`,
-  archiveFailed: 'This did not stop. Nothing was changed.',
-  saveFailed: 'This did not save. Nothing was changed.',
+  archiveFailed: 'This did not stop.',
+  saveFailed: 'This did not save.',
   ofWord: 'of',
   basisTitle: 'What this counts',
   basis: 'A usual month. One-time bills aren’t in it.',
   rangePicked: (pay: boolean, end: string, hasOwn: boolean) =>
     `${pay ? `Pay that varies counts at ${end}` : `Bills that vary count at ${end}`}${hasOwn ? ', unless one has its own setting' : ''}.`,
   rangeShown: (pay: boolean, end: string, hasOwn: boolean) =>
-    `${pay ? 'Pay that varies shows as a range' : 'Bills that vary show as a range'}. Your plan uses ${end}${hasOwn ? ', unless one has its own setting' : ''}.`,
-  onlyKind: (kind: 'bills' | 'envelopes' | 'goals', name: string) =>
-    `Only ${name}’s ${kind}. Tap ${name} for the rest.`,
+    `${pay ? `Pay that varies counts at ${end}` : `Bills that vary count at ${end}`}${hasOwn ? ', unless one has its own setting' : ''}.`,
   shareKind: { bills: 'Bills', envelopes: 'Envelopes', goals: 'Goals' },
   shareWhole: (name: string) => `All of ${name}`,
   chooseEmoji: (name: string) => `Choose an emoji for ${name}`,
@@ -4723,7 +4670,7 @@ export const HELD_WORDS = {
   released: (name: string) => `What ${name} held is Free to Spend`,
   releaseFailed: (name: string) => `${name} was not changed`,
   undo: 'Undo',
-  stoppedDivider: 'Stopped, still holding money',
+  stoppedDivider: 'Stopped, holds money',
   archived: 'Archived',
   ended: (date: string) => `Ended ${date}`,
   holds: 'Holds',
@@ -4776,25 +4723,20 @@ export const PRIORITIES_WORDS = {
   title: 'Priorities',
   allCovered: 'Every coming pay covers everything',
   noIncome: 'No income is coming, so nothing is being funded yet',
-  checking: 'Checking your coming pays',
   shortOn: (day: string) => `The plan leaves items short on ${day}`,
-  cutLine: (day: string) => `The ${day} pay runs out here`,
+  cutLine: (day: string) => `${day} pay ends here`,
   shortWord: (short: string) => `${short} short`,
   shortWordTitle: 'What short means here',
-  shortTip: (short: string) =>
-    `The items below this line ask ${short} more than this pay holds, so the first may still get part of its amount. Envelopes and goals count here, not only bills.`,
-  dueFirst: (day: string | null) =>
-    day === null ? 'Due first' : `Due first · before ${day}`,
+  shortTip: 'Items below this line are short.',
   dueFirstLabel: 'Due first',
   restLastLabel: 'Goes last',
-  restLast: 'Gets what is left, so it goes last',
-  fixedHidden: 'Fixed in place',
+  restLast: 'Last',
+  fixedHidden: 'Fixed',
   searchPlaceholder: 'Search priorities',
   noMatch: 'Nothing matches that.',
   empty:
     'Bills, envelopes and goals you add show up here in the order they are funded.',
   reorder: 'Reorder',
-  reorderHint: 'Tap an item, then tap where it goes, or use its arrows.',
   moving: (name: string) => `Moving ${name}`,
   cancelMove: 'Cancel move',
   topOf: (tier: string, neighbour: string) =>
@@ -4803,7 +4745,6 @@ export const PRIORITIES_WORDS = {
   endOf: (tier: string) => `End of ${tier}`,
   above: (name: string) => `Above ${name}`,
   below: (name: string) => `Below ${name}`,
-  saveNote: 'Review shows what changes first.',
   gainsMore: (name: string, figure: string | null, when: string) =>
     figure === null
       ? `${name} gets more on ${when}`
@@ -4819,10 +4760,7 @@ export const PRIORITIES_WORDS = {
   nothingChanges: 'Nothing changes on the coming pays.',
   nothingChangesNote:
     'The new order still applies whenever money runs short, so Save new order keeps it.',
-  placed: (name: string, where: string) => `Moved ${name} ${where}`,
-  placedTop: (tier: string) => `to the top of ${tier}`,
-  placedEnd: (tier: string) => `to the end of ${tier}`,
-  placedAbove: (name: string) => `above ${name}`,
+  placed: (name: string) => `Moved ${name}`,
   othersGetLess: (count: number) =>
     count === 1 ? 'One more item gets less.' : `${count} more items get less.`,
   nowBefore: (name: string, other: string) =>
@@ -4832,20 +4770,16 @@ export const PRIORITIES_WORDS = {
   savedMany: 'Saved the new order',
   cancel: 'Cancel',
   save: 'Review new order',
-  nothingMoved: 'Move an item to save a new order.',
   confirmTitle: 'Save this order?',
   confirmSave: 'Save new order',
   savedBar: 'New order saved',
   undo: 'Undo',
   restored: 'Order restored',
-  restoredDetail: 'Your earlier order is back.',
   undid: (summary: string) => `Undid: ${summary}`,
-  undoFailed: 'That did not undo. Your new order is still saved.',
-  undoStale:
-    'These items have been moved again since, so there is nothing to undo.',
-  saveFailed: 'That did not save. Nothing was changed.',
+  undoFailed: 'Could not undo.',
+  undoStale: 'Moved again since.',
+  saveFailed: 'That did not save.',
   discardTitle: 'Discard the new order?',
-  discardMessage: 'The items go back to where they were.',
 } as const;
 
 /** Banks offered as a quick pick when adding a card; any other is typed. */
@@ -5327,7 +5261,7 @@ export const HOLDS_PROMPT_WORDS = {
   askLaterNote: `Home asks again in ${HOLDS_ASK_LATER_DAYS} days.`,
   dontAsk: "Don't ask again",
   dontAskNote: 'You can still set it from each goal or envelope.',
-  skipFailed: 'That did not save. Nothing was changed.',
+  skipFailed: 'That did not save.',
   discardTitle: 'Discard your picks?',
   discardMessage: 'Nothing is saved until you tap Save.',
 } as const;
@@ -5534,10 +5468,10 @@ export const NEEDS_HOME_WORDS = {
   moreOptions: 'Split it or change details',
   moreOptionsSub: 'Several envelopes, or fix the amount',
   undo: 'Undo',
-  undoFailed: 'That was not put back. Nothing was changed.',
+  undoFailed: 'That was not put back.',
   sentTo: (name: string) => `Sent to ${name}`,
   alreadySent: (name: string) => `Your rule already sent this to ${name}`,
-  failed: 'That did not save. Nothing was changed.',
+  failed: 'That did not save.',
   sameTitle: 'Did you already add this?',
   sameRow: (difference: string | null) =>
     difference === null ? 'Same amount' : `Bank’s is ${difference}`,
@@ -6186,14 +6120,11 @@ export const PLAN_SELECT_WORDS = {
   tick: (name: string) => `Select ${name}`,
   count: (count: number, noun: readonly [string, string]) =>
     `${count} ${count === 1 ? noun[0] : noun[1]} selected`,
-  nothing: (noun: readonly [string, string]) => `Tap the ${noun[1]} to change`,
   selectedMonthly: (
     count: number,
     noun: readonly [string, string],
     figure: string,
-    notCounted: number,
-  ) =>
-    `${count} ${count === 1 ? noun[0] : noun[1]} · ${figure} a month${notCounted > 0 ? ` · ${notCounted} not in the total` : ''}`,
+  ) => `${count} ${count === 1 ? noun[0] : noun[1]} · ${figure} a month`,
   selectAll: 'Select all',
   clearAll: 'Clear',
   done: 'Done',
@@ -6210,15 +6141,10 @@ export const PLAN_SELECT_WORDS = {
     `Change ${count} ${count === 1 ? noun[0] : noun[1]}`,
   archive: 'Archive',
   payOn: 'Pay on',
-  payOnSub: 'The day of the month you pay them',
   paidFrom: 'Comes out of',
-  paidFromSub: 'Which pay they come out of',
   paidWith: 'Charged to',
-  paidWithSub: "Card or account, and whether they're on autopay",
   priority: 'Priority',
-  prioritySub: 'Must, Should or Want',
   group: 'Move to a group',
-  groupSub: 'Or take them out of their group',
   payOnTitle: 'When do you pay them?',
   payOnSkipped: (names: readonly string[]) =>
     `${listNames(names)} ${names.length === 1 ? 'keeps its' : 'keep their'} own pay day.`,
@@ -6230,8 +6156,8 @@ export const PLAN_SELECT_WORDS = {
     `${listNames(names)} ${names.length === 1 ? 'is paid once and keeps its' : 'are paid once and keep their'} own days.`,
   paidFromPinsNote: (count: number) =>
     count === 1
-      ? 'This replaces 1 change you made for one pay.'
-      : `This replaces ${count} changes you made for single pays.`,
+      ? 'Replaces 1 per-pay change.'
+      : `Replaces ${count} per-pay changes.`,
   paidWithTitle: 'What are they charged to?',
   leaveEach: 'Leave each as it is',
   paysItselfOn: "They're on autopay",
@@ -6249,20 +6175,20 @@ export const PLAN_SELECT_WORDS = {
   updated: (count: number, noun: readonly [string, string]) =>
     `Updated ${count} ${count === 1 ? noun[0] : noun[1]}`,
   updatedPartly: (done: number, total: number, failed: readonly string[]) =>
-    `Updated ${done} of ${total}. ${listNames(failed)} did not save and ${failed.length === 1 ? 'is' : 'are'} still selected.`,
+    `Updated ${done} of ${total}. ${failed.length} did not save.`,
   pinsKept: (names: readonly string[]) =>
     `${listNames(names)} still ${names.length === 1 ? 'has' : 'have'} amounts set per pay. Open ${names.length === 1 ? 'it' : 'each'} to clear them.`,
   pickToContinue: 'Pick one to continue.',
-  failed: 'That did not save. Nothing was changed.',
+  failed: 'That did not save.',
   undo: 'Undo',
   undone: 'Put back as they were',
   undoPartly: (done: number, total: number, skipped: readonly string[]) =>
-    `Put back ${done} of ${total}. ${listNames(skipped)} changed again since or did not save, so ${skipped.length === 1 ? 'it was' : 'they were'} left as ${skipped.length === 1 ? 'it is' : 'they are'}.`,
+    `Put back ${done} of ${total}. ${skipped.length} changed since or did not save.`,
   undoFailed: 'That could not be put back.',
   archiveTitle: (count: number, noun: readonly [string, string]) =>
     `Archive ${count} ${count === 1 ? noun[0] : noun[1]}?`,
   archiveBody: (names: readonly string[]) =>
-    `${listNames(names)} ${names.length === 1 ? 'leaves' : 'leave'} your plan from today. ${names.length === 1 ? 'Its' : 'Their'} history stays.`,
+    `${listNames(names)} ${names.length === 1 ? 'leaves' : 'leave'} your plan from today.`,
   archiveHeld: (amount: string, holding: readonly string[], total: number) =>
     total === 1
       ? `It holds ${amount}`
@@ -6274,7 +6200,7 @@ export const PLAN_SELECT_WORDS = {
   archived: (count: number, noun: readonly [string, string]) =>
     `Archived ${count} ${count === 1 ? noun[0] : noun[1]}`,
   archivedPartly: (done: number, total: number, failed: readonly string[]) =>
-    `Archived ${done} of ${total}. ${listNames(failed)} did not archive and ${failed.length === 1 ? 'is' : 'are'} still selected.`,
+    `Archived ${done} of ${total}. ${failed.length} did not archive.`,
   hint: 'Press and hold to select several',
 } as const;
 

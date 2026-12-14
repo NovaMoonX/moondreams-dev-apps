@@ -180,8 +180,7 @@ function SettingsScreen({ onClose }: SettingsScreenProps) {
   const finished = links.filter((link) => !isUnfinishedLink(link));
   const hasLogoByName = useAppSelector((state) => {
     const hasNoLink = (linkId: string | null) =>
-      linkId === null ||
-      !state.runway.links.some((link) => link.id === linkId);
+      linkId === null || !state.runway.links.some((link) => link.id === linkId);
     return (
       state.runway.accounts.some(
         (account) =>
@@ -222,12 +221,7 @@ function SettingsScreen({ onClose }: SettingsScreenProps) {
     try {
       await setStance(user.uid, next);
     } catch (saveError) {
-      setError(
-        getErrorMessage(
-          saveError,
-          'The stance did not save. Nothing was changed.',
-        ),
-      );
+      setError(getErrorMessage(saveError, 'The stance did not save.'));
     }
   };
 
