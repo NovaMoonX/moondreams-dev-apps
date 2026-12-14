@@ -86,11 +86,11 @@ function StartRowList({
             >
               <StartRowBadge row={row} />
               <span className='min-w-24 flex-1'>
-                <span className='line-clamp-2 block text-base font-medium break-words'>
+                <span className='line-clamp-2 text-base font-medium break-words'>
                   {row.name}
                 </span>
                 {row.line !== '' && (
-                  <span className='text-muted-foreground line-clamp-2 block text-sm break-words'>
+                  <span className='text-muted-foreground line-clamp-2 text-sm break-words'>
                     {row.isNeedy && (
                       <TriangleAlert
                         className='text-warning mr-1 inline h-3.5 w-3.5 align-text-bottom'

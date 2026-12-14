@@ -164,7 +164,7 @@ export function describeGroupRow(
   if (group.kind === 'undated') {
     return {
       title: FIX_WORDS.needsDate(group.bills.map(({ name }) => name)),
-      detail: '',
+      detail: FIX_WORDS.nothingSetAside(group.bills.length),
     };
   }
   if (group.kind === 'single') return describeProblemRow(group.problem, today);
@@ -186,7 +186,9 @@ export function describeGroupRow(
   if (group.kind === 'afterIncome') {
     return {
       title: FIX_WORDS.noIncomeMany(group.names),
-      detail: '',
+      detail: FIX_WORDS.firstDueOn(
+        formatRelativeDayUTC(group.on, today, formatDateOrdinalUTC),
+      ),
     };
   }
   const result = {
@@ -196,7 +198,7 @@ export function describeGroupRow(
   return result;
 }
 
-/** The first group in a few words, split around its one figure so only the figure is masked: "Rent [$30] short · Nov 1". */
+/** The first group in a few words, split around its one figure so only the figure is masked: "The plan leaves Rent [$30] short on Nov 1". */
 export function describeGroupShort(group: ProblemGroup, isHidden = false) {
   if (group.kind === 'undated') {
     return {
@@ -221,19 +223,19 @@ export function describeGroupShort(group: ProblemGroup, isHidden = false) {
     }
     return isHidden
       ? {
-          before: `${short.name} short · ${on}`,
+          before: `The plan leaves ${short.name} short on ${on}`,
           figure: null,
           after: '',
         }
       : {
-          before: `${short.name} `,
+          before: `The plan leaves ${short.name} `,
           figure: formatCentsShort(short.shortCents),
-          after: ` short · ${on}`,
+          after: ` short on ${on}`,
         };
   }
   if (group.kind === 'afterIncome') {
     return {
-      before: `${group.names[0]} and ${group.names.length - 1} more · ${on} · no pay before them`,
+      before: `${group.names[0]} on ${on} and ${group.names.length - 1} more have no income before them`,
       figure: null,
       after: '',
     };
@@ -243,25 +245,25 @@ export function describeGroupShort(group: ProblemGroup, isHidden = false) {
     if (problem.kind === 'noIncome' && problem.reason === 'short') {
       return isHidden
         ? {
-            before: `${getName(problem)} short · ${on}`,
+            before: `The plan leaves ${getName(problem)} short on ${on}`,
             figure: null,
             after: '',
           }
         : {
-            before: `${getName(problem)} `,
+            before: `The plan leaves ${getName(problem)} `,
             figure: formatCentsShort(problem.shortBy),
-            after: ` short · ${on}`,
+            after: ` short on ${on}`,
           };
     }
     const before =
       problem.kind === 'noIncome' && problem.reason === 'noPick'
-        ? `${getName(problem)} · ${on} · pick a pay`
-        : `${getName(problem)} · ${on} · no pay before it`;
+        ? `${getName(problem)} on ${on} comes from a pay that is not before it`
+        : `${getName(problem)} on ${on} has no income before it`;
     return { before, figure: null, after: '' };
   }
   if (group.shorts.length > 1) {
     return {
-      before: `${group.shorts.length} short · ${on}`,
+      before: `The plan leaves ${group.shorts.length} things short on ${on}`,
       figure: null,
       after: '',
     };
@@ -269,15 +271,15 @@ export function describeGroupShort(group: ProblemGroup, isHidden = false) {
   const only = group.shorts[0];
   if (isHidden) {
     return {
-      before: `${getName(only)} short · ${on}`,
+      before: `The plan leaves ${getName(only)} short on ${on}`,
       figure: null,
       after: '',
     };
   }
   return {
-    before: `${getName(only)} `,
+    before: `The plan leaves ${getName(only)} `,
     figure: formatCentsShort(only.shortBy),
-    after: ` short · ${on}`,
+    after: ` short on ${on}`,
   };
 }
 

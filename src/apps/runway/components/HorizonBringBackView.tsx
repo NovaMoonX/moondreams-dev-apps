@@ -355,6 +355,7 @@ function HorizonBringBackView({
             <p className='text-muted-foreground text-sm'>
               <MaskedText>
                 {HORIZON_END_WORDS.bringPartial(
+                  formatCents(sent.cents),
                   sent.kind === 'place' ? placeWords : 'Free to Spend',
                   formatCents(bringableCents),
                 )}

@@ -14,6 +14,8 @@ interface CoversLineProps {
   stance: Stance;
   /** A sentence that follows in the same paragraph, such as where the rest comes from. */
   after?: string | null;
+  /** Something was set aside and has since been spent. */
+  isSetAsideUsed?: boolean;
 }
 
 /** What the money set aside pays for, in due order ("Covers Movers."), with the dates and the high end behind a help icon. */
@@ -23,6 +25,7 @@ function CoversLine({
   heldCents,
   stance,
   after = null,
+  isSetAsideUsed = false,
 }: CoversLineProps) {
   const words = HORIZON_WORDS.covers;
   const { text, ranged, endWords, dated } = readCovers(
@@ -30,6 +33,7 @@ function CoversLine({
     costs,
     heldCents,
     stance,
+    isSetAsideUsed,
   );
   if (text === null)
     return after === null ? null : (

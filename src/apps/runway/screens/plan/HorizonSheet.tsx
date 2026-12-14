@@ -459,6 +459,7 @@ function HorizonSheet({
   };
   const endlessIds = new Set(listEndlessCosts(horizon).map(({ id }) => id));
   const stillOpen = listOpenCosts(horizon, today, stance, paid);
+  const waitingOn = stillOpen.filter(({ id }) => !endlessIds.has(id));
   const endlessBlock =
     stage === 'open' &&
     stillOpen.length > 0 &&
@@ -1089,6 +1090,7 @@ function HorizonSheet({
               costs={horizon.costs}
               heldCents={figures.leftCents}
               stance={stance}
+              isSetAsideUsed={figures.setAsideCents > 0}
               after={
                 (horizon.rest.kind === 'pays' ||
                   horizon.rest.kind === 'onePay') &&
@@ -1159,6 +1161,14 @@ function HorizonSheet({
             <p>
               <MaskedText>{fact}</MaskedText>
             </p>
+            {stage === 'open' && waitingOn.length > 0 && (
+              <p>
+                {HORIZON_END_WORDS.finishWaits(
+                  waitingOn.slice(0, 2).map(({ name }) => name),
+                  Math.max(0, waitingOn.length - 2),
+                )}
+              </p>
+            )}
           </div>
           <div className='space-y-2'>
             {!isChangesOnly && (

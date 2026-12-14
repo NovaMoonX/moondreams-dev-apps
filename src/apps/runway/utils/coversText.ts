@@ -17,6 +17,7 @@ export function readCovers(
   costs: readonly HorizonCost[],
   heldCents: Cents,
   stance: Stance,
+  isSetAsideUsed = false,
 ) {
   const words = HORIZON_WORDS.covers;
   const covered = plan.covers.flatMap((cover) => {
@@ -57,8 +58,16 @@ export function readCovers(
       ending.afterCount === null,
   );
   const getText = () => {
-    if (plan.covers.length === 0 || heldCents <= 0 || covered.length === 0)
-      return null;
+    if (plan.covers.length === 0) {
+      return costs.some(({ becameBillId }) => becameBillId !== null)
+        ? words.allPaidOrBill
+        : null;
+    }
+    if (heldCents <= 0) {
+      if (plan.shortfall) return null;
+      return isSetAsideUsed ? words.setAsideUsed : words.nothingSet;
+    }
+    if (covered.length === 0) return plan.shortfall ? null : words.none;
     if (
       covered.length === plan.covers.length &&
       groups.length > MAX_NAMED &&
@@ -82,4 +91,5 @@ export const getCoversText = (
   costs: readonly HorizonCost[],
   heldCents: Cents,
   stance: Stance,
-) => readCovers(plan, costs, heldCents, stance).text;
+  isSetAsideUsed = false,
+) => readCovers(plan, costs, heldCents, stance, isSetAsideUsed).text;

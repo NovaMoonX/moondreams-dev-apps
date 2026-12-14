@@ -117,7 +117,7 @@ export function usePlanOverview(today: number, mode: OverviewMode) {
           money(saved.savedCents),
           WORDS.savedOf,
           money(saved.targetCents),
-          ` ${PRIORITY_DIAL_WORDS.savedRest}`,
+          ` ${PRIORITY_DIAL_WORDS.savedRest.want}`,
         ];
   const getHorizon = (): FigureSegment[] => {
     if (

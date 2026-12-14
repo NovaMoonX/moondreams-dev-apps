@@ -500,7 +500,8 @@ export const HORIZON_WORDS = {
   costPaidTitle: "How it's paid",
   costPaidLabel: "How it's paid",
   costPaidLike: (name: string) => `Like the rest of ${name}`,
-  costOutsideHint: 'Stays on your list. Nothing is set aside for it.',
+  costOutsideHint:
+    'Stays on your list. Nothing is set aside for it and it never warns you.',
   outsideTag: 'You pay it',
   putTitle: 'Put money toward it now?',
   putAmount: 'Amount',
@@ -702,6 +703,10 @@ export const HORIZON_WORDS = {
   removeGone: 'This cost was already changed. Open it again.',
   changeItemTitle: 'Change it',
   covers: {
+    allPaidOrBill: 'Everything is paid or a bill.',
+    nothingSet: 'Nothing set aside yet.',
+    setAsideUsed: 'What was set aside is spent.',
+    none: 'Not enough set aside for a whole cost yet.',
     all: 'Covers every cost.',
     listed: (list: string) => `Covers ${list}.`,
     through: (name: string, date: string) => `${name} through ${date}`,
@@ -761,6 +766,9 @@ export const MAKE_BILL_WORDS = {
     `Gave ${item}'s ${money} to Free to Spend.`,
 } as const;
 
+const listNamesAndMore = (names: readonly string[], more: number) =>
+  more > 0 ? `${names.join(', ')} and ${more} more` : names.join(' and ');
+
 /** Planning a goal or an envelope on the Horizon: which event, linking a goal, moving an envelope in, and the nudge. */
 export const HORIZON_PLAN_WORDS = {
   door: 'Plan it as an event',
@@ -789,7 +797,8 @@ export const HORIZON_PLAN_WORDS = {
     `${goal}, ${saved} of ${target}`,
   partOf: (event: string) => `Part of ${event}`,
   unlinkTitle: (goal: string, event: string) => `Unlink ${goal} from ${event}?`,
-  unlinkBody: 'What happens to its cost on the event?',
+  unlinkBody:
+    'The goal keeps saving at its own pace. What happens to its cost on the event?',
   unlinkBodyKept: (event: string) =>
     `${event} keeps the goal's cost and pays it from its own money.`,
   unlinkAction: 'Unlink the goal',
@@ -830,6 +839,8 @@ export const HORIZON_END_WORDS = {
   placeSearch: 'Search',
   placeNoMatch: 'No envelope or goal matches',
   finishConfirm: 'Finish',
+  finishWaits: (names: readonly string[], more: number) =>
+    `Done once ${listNamesAndMore(names, more)} ${names.length + more === 1 ? 'is' : 'are'} paid or a bill`,
   placeCaption: 'Move it to',
   placePicked: (place: string) => `It moves to ${place}`,
   placeNone: 'There is no envelope or goal to move it to yet.',
@@ -988,8 +999,8 @@ export const HORIZON_END_WORDS = {
       ? 'Nothing to plan again.'
       : `Nothing to plan again. The ${held} stays held.`,
   bringQuestion: (amount: string) => `What happens to the ${amount}?`,
-  bringPartial: (place: string, left: string) =>
-    `Only ${left} is still in ${place}.`,
+  bringPartial: (sent: string, place: string, left: string) =>
+    `${sent} went to ${place}. Only ${left} is still there.`,
   bringYes: (amount: string) => `Bring the ${amount} back`,
   bringYesFree: 'It comes back from Free to Spend.',
   bringYesPlace: (place: string) => `It comes back from ${place}.`,
@@ -1029,8 +1040,16 @@ export const PRIORITY_DIAL_WORDS = {
     should: { label: 'Should', ariaLabel: 'Musts and Shoulds' },
     want: { label: 'Want', ariaLabel: 'Everything' },
   },
-  monthRest: 'a month',
-  savedRest: 'saved',
+  monthRest: {
+    must: 'a month, Musts only',
+    should: 'a month without Wants',
+    want: 'a month',
+  },
+  savedRest: {
+    must: 'saved, Musts only',
+    should: 'saved without Wants',
+    want: 'saved',
+  },
   trimmedNote: (counted: string) =>
     `Counting ${counted} only. Move the dial to Want to count everything; it goes back there the next time you open Runway.`,
   counted: { must: 'Musts', should: 'Musts and Shoulds', want: 'Everything' },
@@ -1272,13 +1291,13 @@ export const LIFECYCLE_WORDS = {
     'Leaves your lists and the days ahead. Can\u2019t be brought back from here.',
   endHeading: 'Last day',
   endDateLabel: 'Last day',
-  endBlocker: 'Pick a day.',
+  endBlocker: 'Pick the last day, from today to ten years ahead.',
   archiveConfirm: 'Archive',
   pauseConfirm: 'Stop saving',
   endAfterConfirm: (date: string) => `End after ${date}`,
   pauseFromHeading: 'From',
   pauseFromLabel: 'Stop saving from',
-  pauseBlocker: 'Pick a day.',
+  pauseBlocker: 'Pick the day it stops, from today to ten years ahead.',
   resumeConfirm: 'Start saving',
   whyEnd: 'Why is it ending?',
   endsAfter: 'Ends after',
@@ -1483,7 +1502,7 @@ export const PAID_AMOUNT_WORDS = {
   title: (name: string) => `What did ${name} come to?`,
   amount: 'Amount paid',
   markSub: 'It varies, so say what it came to',
-  rowHint: 'Varies',
+  rowHint: 'Varies · tick to say what it came to',
   needsAmount: 'Enter what it came to.',
   allFromFree: 'All of it comes from Free to Spend',
   aboveRange: (range: string) => `Above its usual ${range}`,
@@ -1560,7 +1579,7 @@ export const DUE_WORDS = {
   today: 'Due today',
   dueLater: (when: string) => `Due\u00a0${when}`,
   upTo: (amount: string) => `up\u00A0to\u00A0${amount}`,
-  wasDue: (when: string) => `Late since\u00a0${when}`,
+  wasDue: (when: string) => `Was due\u00a0${when}`,
   missed: (
     when: string,
     later: readonly string[],
@@ -2521,6 +2540,7 @@ export const ITEM_SHEET_WORDS = {
   heldFlag: 'Held until you choose',
   fromThisDay: 'From this day',
   draftStatus: 'Expected',
+  notArrivedSub: 'Off your plan until you put it back',
 } as const;
 
 /** A pay's "Comes out of this pay" list: the bills, envelopes and goals tied to it, those paid first, and the way to add or release one. */
@@ -2752,7 +2772,7 @@ export const COST_PAID_WORDS = {
   notChanged: (cost: string) => `${cost} was not changed`,
   alreadyPaid: (cost: string) => `${cost} was already marked paid`,
   alreadyTakenBack: (cost: string) => `${cost} was already taken back`,
-  rowHint: 'Varies',
+  rowHint: 'Varies · tick to say what it came to',
 } as const;
 
 /** Add what you paid: the purchase form pointed at a Horizon cost, and the purchase's own pick of the cost it pays (Track only). */
@@ -3453,8 +3473,10 @@ export const CHECKLIST_R3_WORDS = {
   needsConnection: 'No connection. Nothing was changed.',
   short: (amount: string) => `${amount} short`,
   shortChoose: (amount: string) => `${amount} short · choose`,
-  shortNote: (name: string, amount: string) => `${name} ${amount} short`,
-  heldNote: (name: string, amount: string) => `${name} ${amount} held`,
+  shortNote: (name: string, amount: string) =>
+    `${name} ${amount} short · choose first`,
+  heldNote: (name: string, amount: string) =>
+    `${name} ${amount} held · choose first`,
   notStarted: 'Not started',
   partlyMarked: (marked: number, of: number) =>
     `Marked ${marked} of ${of} bills paid`,
@@ -3540,19 +3562,21 @@ export const FUNDING_PAY_WORDS = {
 
 /** Round 4, package C: Home, Days, Plan and Spend screens. */
 export const FIX_WORDS = {
-  noIncome: (name: string) => `${name}: no pay before it is due`,
+  noIncome: (name: string) => `${name} has no income before it is due`,
   noIncomeMany: (names: readonly string[]) =>
     names.length <= 3
-      ? `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}: no pay before they are due`
-      : `${names.slice(0, 3).join(', ')} and ${names.length - 3} more: no pay before they are due`,
-  noPick: (name: string) => `${name}: pick an earlier pay`,
+      ? `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]} have no income before they are due`
+      : `${names.slice(0, 3).join(', ')} and ${names.length - 3} more have no income before they are due`,
+  firstDueOn: (date: string) => `The first is due\u00a0${date}`,
+  noPick: (name: string) =>
+    `${name} comes from a pay that is not before it is due`,
   short: (name: string, amount: string) => `${name} ${amount} short`,
   dueOn: (date: string) => `Due\u00a0${date}`,
   runsShortOn: (date: string) => `On ${date}`,
   frontedShort: (name: string) => `Free to Spend can't cover ${name}`,
   frontedOn: (date: string, pay: string) => `On ${date}, before the ${pay} pay`,
   frontedSummary: (name: string, date: string, pay: string) =>
-    `${name} · ${date} · short before the ${pay} pay`,
+    `Free to Spend can't cover ${name} on ${date} before the ${pay} pay`,
   openDay: 'Open this income day',
   openUndated: 'See the bills with no due date',
   openPaidFrom: 'Change which pay it comes from',
@@ -3560,12 +3584,17 @@ export const FIX_WORDS = {
   addIncome: 'Add expected money',
   needsDate: (names: readonly string[]) =>
     names.length === 1
-      ? `${names[0]}: add a due date`
+      ? `${names[0]} needs a due date`
       : names.length <= 3
-        ? `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}: add due dates`
-        : `${names.slice(0, 3).join(', ')} and ${names.length - 3} more: add due dates`,
+        ? `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]} need a due date`
+        : `${names.slice(0, 3).join(', ')} and ${names.length - 3} more need a due date`,
+  nothingSetAside: (count: number) =>
+    count === 1
+      ? 'Nothing is set aside for it until then'
+      : 'Nothing is set aside for them until then',
   openDueBill: 'Set its due date',
-  incomeEnds: (date: string) => `Pay ends ${date}`,
+  incomeEnds: (date: string) =>
+    `Your last income day is ${date}. Nothing is planned after it.`,
 } as const;
 
 export const DAYS_VIEWS = ['list', 'calendar'] as const;

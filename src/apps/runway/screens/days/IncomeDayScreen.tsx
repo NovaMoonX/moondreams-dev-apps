@@ -542,6 +542,7 @@ function DraftDay({ dayKey, onClose }: IncomeDayScreenProps) {
             isRoomy
             icon={<CalendarX />}
             label={CONFIRM_WORDS.markNotArrived}
+            subtitle={ITEM_SHEET_WORDS.notArrivedSub}
             isDisabled={isSaving}
             onClick={() => void notArrived()}
           />
