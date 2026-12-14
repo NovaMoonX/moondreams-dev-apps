@@ -98,15 +98,15 @@ export const drawRunwayWalletBack = onDocumentWritten(
       }
       logger.info('runway.wallet.backDrawn', { bytes: picture.length });
       // The picture is saved: what follows is tidying, and must not count as a failed drawing.
+      await markRework(uid).catch(() =>
+        logger.warn('runway.wallet.reworkNotAsked'),
+      );
       if (dropped.path !== null) {
         await bucket
           .file(dropped.path)
           .delete({ ignoreNotFound: true })
           .catch(() => logger.warn('runway.wallet.oldBackKept'));
       }
-      await markRework(uid).catch(() =>
-        logger.warn('runway.wallet.reworkNotAsked'),
-      );
     } catch (error) {
       logger.warn('runway.wallet.backFailed', {
         reason:
@@ -128,7 +128,11 @@ export const drawRunwayWalletBack = onDocumentWritten(
           return true;
         })
         .catch(() => false);
-      if (isMarked) await markRework(uid).catch(() => undefined);
+      if (isMarked) {
+        await markRework(uid).catch(() =>
+          logger.warn('runway.wallet.reworkNotAsked'),
+        );
+      }
     }
   },
 );
