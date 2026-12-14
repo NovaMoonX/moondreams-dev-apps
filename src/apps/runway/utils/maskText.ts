@@ -1,7 +1,7 @@
 import { MASK } from '@/components/SensitiveValue';
 import { hasScrambledMoney, isMoneyScrambled } from '@/utils/moneyScramble';
 
-const AMOUNT = String.raw`[−+-]?\$[\d,]+(?:\.\d+)?\u2060?`;
+const AMOUNT = String.raw`[−+-]?\u2060?\$[\d,]+(?:\.\d+)?\u2060?`;
 const SIGN_WORD = String.raw`(?:\s(?:short|over|left)\b)?`;
 
 /** Matches one amount, a range as one, and the "short", "over" or "left" that follows it; the match is the one capture group, so `split` keeps it. */
