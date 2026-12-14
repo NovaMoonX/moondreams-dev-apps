@@ -121,6 +121,7 @@ async function readMoveInput(ctx: PassContext): Promise<DayMovesInput> {
       ),
       runway,
       started: input.startedPayments,
+      purchases: input.purchases,
     },
     today,
     zone: input.zone,
