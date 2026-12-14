@@ -121,6 +121,10 @@ export interface PlanDoc {
   shareSummary: Sealed | null;
   /** Epoch ms the person last opened Done for you; null before they have, and on a plan made before it existed. */
   doneForYouSeenAt: number | null;
+  /** Epoch ms the person last landed on Spend; a purchase that arrived after it counts as new on the Wallet card. Null before they have, and missing on a plan made before it existed. */
+  spendSeenAt: number | null;
+  /** Epoch ms the Wallet card was added, written by the Wallet callables (the rules do not stop the owner writing it); null while it is off, and missing on a plan made before it existed. */
+  walletCardAt: number | null;
 }
 
 /** What a plan shares through a connection: totals and names only, never an account, balance per account, card, income source, note, receipt, link or purchase. */
@@ -164,6 +168,8 @@ export interface OpenPlan extends PlanSealedFields {
   sorting: SortingState | null;
   keyId: string | null;
   doneForYouSeenAt: number | null;
+  spendSeenAt: number | null;
+  walletCardAt: number | null;
 }
 
 /** Integer cents. */
