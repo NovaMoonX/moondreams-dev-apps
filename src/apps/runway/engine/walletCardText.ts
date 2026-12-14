@@ -6,13 +6,11 @@ import type { WalletAccountLine, WalletCardLine } from './walletLines';
 const TITLE = 'Runway';
 export const WALLET_SUBHEADER = 'Free to Spend';
 export const MAX_PINNED = 4;
-const MAX_OTHER_LINES = 8;
+const MAX_BODY = 500;
 const MAX_NAME = 24;
 const MAX_NEEDS_NAMED = 1;
-const MAX_EMPTY_NAMED = 4;
 const MAX_HEADING = 35;
 const OPEN_PATH = '/runway';
-const SPEND_PATH = '/runway?tab=spend';
 
 export interface WalletCardEnvelope {
   id: string;
@@ -118,25 +116,31 @@ const dayText = (on: number, now: number) =>
 const countText = (count: number) =>
   count === 1 ? '1 new purchase' : `${count} new purchases`;
 
-/** Google draws a back section as plain text, so its total and a count of what is left out sit in its heading, never as a line that reads like one more item. */
-const headingOf = (title: string, total: number, figure: string | null) => {
-  const named = [title, ...(figure === null ? [] : [figure])].join(' · ');
-  const counted =
-    total > MAX_OTHER_LINES
-      ? `${named} · ${MAX_OTHER_LINES} of ${total}`
-      : named;
-  return counted.length <= MAX_HEADING ? counted : named;
+/** A heading with its figure, or the bare title when the two would not fit Google's heading. */
+const headingOf = (title: string, figure: string) => {
+  const named = `${title} · ${figure}`;
+  return named.length <= MAX_HEADING ? named : title;
 };
 
-/** A back line is a name, a colon and its figure, so the label reads apart from the facts after it. */
-const lineOf = (name: string, figure: string) => `${trimName(name)}: ${figure}`;
+/** Lines kept whole while they fit the body's cap, the rest counted in a last "and N more". */
+const fitLines = (lines: readonly string[], limit: number) => {
+  const withMore = (kept: number) => [
+    ...lines.slice(0, kept),
+    `and ${lines.length - kept} more`,
+  ];
+  if (lines.join('\n').length <= limit) return [...lines];
+  const kept = Array.from({ length: lines.length }, (_, index) => index)
+    .reverse()
+    .find((count) => withMore(count).join('\n').length <= limit);
+  return withMore(kept ?? 0);
+};
 
-const listNames = (names: readonly string[]) => {
-  const shown = names.slice(0, MAX_EMPTY_NAMED).map(trimName);
-  const rest = names.length - shown.length;
-  if (rest > 0) return `${shown.join(', ')} and ${rest} more`;
-  if (shown.length < 2) return shown.join('');
-  return `${shown.slice(0, -1).join(', ')} and ${shown.at(-1)}`;
+/** The names of the empty envelopes in one phrase: one, two, or the first and a count. */
+const listEmpty = (names: readonly string[]) => {
+  const [first, second] = names.map(trimName);
+  if (names.length === 1) return first;
+  if (names.length === 2) return `${first} and ${second}`;
+  return `${first} and ${names.length - 1} more`;
 };
 
 /** Google shows at most 10 text modules on a pass: four front rows, the line under them, the footer and four back sections. */
@@ -144,14 +148,14 @@ export const MAX_WALLET_TEXT_MODULES = 10;
 
 /** The back sections in the order the class's details template lists them: with no template Google lists every text module, which repeats the front. */
 export const WALLET_BACK_SECTION_IDS = [
-  'nextIncome',
   'cards',
-  'otherEnvelopes',
   'allMoney',
+  'otherEnvelopes',
+  'nextIncome',
 ] as const;
 
-/** Every link id a card can carry, in the order the back lists them: the soonest need, Spend and Runway itself; the rest of what needs the person is one tap into Runway's Home. */
-export const WALLET_LINK_IDS = ['need1', 'recent', 'open'];
+/** Every link id a card can carry: one door into Runway, where everything that needs the person is on Home. */
+export const WALLET_LINK_IDS = ['open'];
 
 /** The four front envelopes: the person's pins in their order, then the first envelopes of the plan's own order that aren't pinned; the rest are the back's. */
 export const pickWalletFront = (
@@ -208,41 +212,46 @@ export function describeWalletCard(input: WalletCardInput): WalletCardText {
       .sort((a, b) => b.cents - a.cents),
   ];
   const empty = input.others.filter(({ cents }) => cents === 0);
-  const others = [
-    ...held
-      .slice(0, MAX_OTHER_LINES)
-      .map((entry) => lineOf(entry.name, envelopeFigure(entry.cents))),
-    ...(empty.length === 0
+  const emptyLine =
+    empty.length === 0
       ? []
-      : [`At ${short(0)}: ${listNames(empty.map(({ name }) => name))}`]),
-  ];
+      : [`${short(0)} · ${listEmpty(empty.map(({ name }) => name))}`];
+  const heldLines = fitLines(
+    held.map(
+      (entry) =>
+        `${entry.cents < 0 ? '−' : ''}${short(Math.abs(entry.cents))} · ${trimName(entry.name)}`,
+    ),
+    MAX_BODY - emptyLine.join('').length - (emptyLine.length > 0 ? 1 : 0),
+  );
+  const others = [...heldLines, ...emptyLine];
   const dueText = (card: WalletCardLine) =>
     card.dueOn === null
       ? ''
-      : `, ${card.isPastDue ? 'was due' : 'due'} ${formatDateOrdinalUTCAt(card.dueOn, input.now).replace(/\u00a0/g, ' ')}`;
-  const cards = [...input.cards]
-    .sort(
-      (a, b) =>
-        Number(b.isPastDue) - Number(a.isPastDue) ||
-        (a.dueOn ?? Infinity) - (b.dueOn ?? Infinity),
-    )
-    .slice(0, MAX_OTHER_LINES)
-    .map((card) =>
-      lineOf(card.name, `${short(card.owedCents)}${dueText(card)}`),
-    );
+      : ` · ${card.isPastDue ? 'was due' : 'due'} ${formatDateOrdinalUTCAt(card.dueOn, input.now).replace(/\u00a0/g, ' ')}`;
+  const dueCards = needs
+    .filter((need) => need.kind === 'card')
+    .flatMap((need) => input.cards.find((card) => card.id === need.id) ?? []);
+  const cards =
+    dueCards.length === 0
+      ? ['Nothing due right now']
+      : fitLines(
+          dueCards.map(
+            (card) =>
+              `${short(card.owedCents)} · ${trimName(card.name)}${dueText(card)}`,
+          ),
+          MAX_BODY,
+        );
   const owedCents = input.cards.reduce((sum, card) => sum + card.owedCents, 0);
-  const accounts = input.accounts
-    .slice(0, MAX_OTHER_LINES)
-    .map((account) => lineOf(account.name, short(account.cents)));
   const { nextIncome } = input;
   const incomeBody = (income: NonNullable<typeof nextIncome>) =>
     `${
       income.lowCents === income.highCents
         ? short(income.pickedCents)
-        : `${short(income.lowCents)}–${short(income.highCents)}`
-    } on ${dayText(income.on, input.now)}`;
+        : `${short(income.lowCents)} to ${short(income.highCents)}`
+    } · ${dayText(income.on, input.now)}`;
+  const accountCount = input.accounts.length;
+  const accountsText = `${accountCount} ${accountCount === 1 ? 'account' : 'accounts'}`;
   const pinned = input.pinned.slice(0, MAX_PINNED);
-  const firstNeed = needs.at(0);
 
   return {
     title: TITLE,
@@ -266,6 +275,38 @@ export function describeWalletCard(input: WalletCardInput): WalletCardText {
           },
     footer: `Updated ${timeText(input.now, input.zone)}`,
     sections: [
+      ...(input.cards.length === 0
+        ? []
+        : [
+            {
+              id: 'cards',
+              header: headingOf('Cards', `${short(owedCents)} owed`),
+              body: cards.join('\n'),
+            },
+          ]),
+      ...(freeToSpend.kind === 'unknown' && accountCount === 0
+        ? []
+        : [
+            {
+              id: 'allMoney',
+              header: 'All money',
+              body:
+                freeToSpend.kind === 'unknown'
+                  ? accountsText
+                  : accountCount === 0
+                    ? money(input.moneyOnHandCents)
+                    : `${money(input.moneyOnHandCents)} across ${accountsText}`,
+            },
+          ]),
+      ...(others.length === 0
+        ? []
+        : [
+            {
+              id: 'otherEnvelopes',
+              header: 'Other envelopes',
+              body: others.join('\n'),
+            },
+          ]),
       ...(nextIncome === null
         ? []
         : [
@@ -275,75 +316,7 @@ export function describeWalletCard(input: WalletCardInput): WalletCardText {
               body: incomeBody(nextIncome),
             },
           ]),
-      ...(cards.length === 0
-        ? []
-        : [
-            {
-              id: 'cards',
-              header: headingOf(
-                'Cards',
-                input.cards.length,
-                `${short(owedCents)} owed`,
-              ),
-              body: cards.join('\n'),
-            },
-          ]),
-      ...(others.length === 0
-        ? []
-        : [
-            {
-              id: 'otherEnvelopes',
-              header: headingOf('Other envelopes', held.length, null),
-              body: others.join('\n'),
-            },
-          ]),
-      ...(freeToSpend.kind === 'unknown' && accounts.length === 0
-        ? []
-        : [
-            {
-              id: 'allMoney',
-              header:
-                freeToSpend.kind === 'unknown'
-                  ? headingOf('Accounts', input.accounts.length, null)
-                  : headingOf(
-                      'All money',
-                      input.accounts.length,
-                      accounts.length === 0
-                        ? null
-                        : money(input.moneyOnHandCents),
-                    ),
-              body:
-                accounts.length === 0
-                  ? money(input.moneyOnHandCents)
-                  : accounts.join('\n'),
-            },
-          ]),
     ],
-    links: [
-      ...(firstNeed === undefined
-        ? []
-        : [
-            {
-              id: 'need1',
-              label: `Pay ${trimName(firstNeed.name)}`,
-              path:
-                firstNeed.kind === 'bill'
-                  ? `/runway?openBill=${encodeURIComponent(firstNeed.id)}`
-                  : `/runway?openCard=${encodeURIComponent(firstNeed.id)}`,
-            },
-          ]),
-      ...(isTracking
-        ? [
-            {
-              id: 'recent',
-              label: showNew
-                ? `See ${countText(newPurchases)}`
-                : 'Recent purchases',
-              path: SPEND_PATH,
-            },
-          ]
-        : []),
-      { id: 'open', label: 'Open Runway', path: OPEN_PATH },
-    ],
+    links: [{ id: 'open', label: 'Open Runway', path: OPEN_PATH }],
   };
 }

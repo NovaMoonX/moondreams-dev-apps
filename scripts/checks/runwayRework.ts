@@ -436,11 +436,10 @@ console.log('runway rework: every case passed');
     }
   ).uris;
   assert.deepEqual(
-    links.slice(0, 1).map(({ id, description }) => [id, description]),
-    [['need1', 'Pay Rent']],
-    'the soonest need is the first link',
+    links.map(({ id, description }) => [id, description]),
+    [['open', 'Open Runway']],
+    'the back carries one link, into Runway',
   );
-  assert.ok(links[0].uri.includes('openBill=rent'), 'it opens its own record');
 }
 
 // The Wallet card's back lists cards and accounts by the person's own names, amounts only.
@@ -489,15 +488,26 @@ console.log('runway rework: every case passed');
         body: string;
       }[]
     ).find((entry) => entry.id === id);
-  assert.deepEqual(module(input, 'cards'), {
-    id: 'cards',
-    header: 'Cards · $860.50 owed',
-    body: 'Venture X: $820.50, due Dec 14th\nSavor: $40',
-  });
+  assert.deepEqual(
+    module(
+      {
+        ...input,
+        needs: [{ kind: 'card', id: 'v', name: 'Venture X', when: 'due Sun' }],
+      },
+      'cards',
+    ),
+    {
+      id: 'cards',
+      header: 'Cards · $860.50 owed',
+      body: '$820.50 · Venture X · due Dec 14th',
+    },
+    'only a due card is listed, the total is every card',
+  );
+  assert.equal(module(input, 'cards')?.body, 'Nothing due right now');
   assert.deepEqual(module(input, 'allMoney'), {
     id: 'allMoney',
-    header: 'All money · $100.00',
-    body: 'Joint: $2,140\nSavings: $500.25',
+    header: 'All money',
+    body: '$100.00 across 2 accounts',
   });
   assert.equal(
     module({ ...input, cards: [] }, 'cards'),

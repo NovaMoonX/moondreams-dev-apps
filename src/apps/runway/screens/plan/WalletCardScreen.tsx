@@ -71,11 +71,11 @@ function WalletCardScreen({ onClose }: WalletCardScreenProps) {
       : WALLET_CARD_WORDS.frontNeedsPlan,
   ];
   const backLines = [
-    WALLET_CARD_WORDS.backNextMoney,
     ...(isTracking ? [WALLET_CARD_WORDS.backCards] : []),
-    WALLET_CARD_WORDS.backOtherEnvelopes,
     WALLET_CARD_WORDS.backAllMoney,
-    isTracking ? WALLET_CARD_WORDS.backLinks : WALLET_CARD_WORDS.backLinksPlan,
+    WALLET_CARD_WORDS.backOtherEnvelopes,
+    WALLET_CARD_WORDS.backNextMoney,
+    WALLET_CARD_WORDS.backLink,
   ];
 
   const fail = (error: unknown, fallback: string) =>
