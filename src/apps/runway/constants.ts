@@ -1217,19 +1217,15 @@ export const CONFIRM_WORDS = {
   date: 'Arrived on',
   note: 'Add a note',
   notePlaceholder: 'Overtime, a bonus from the quarter',
-  extraTo: 'The extra is left from this day.',
-  shortFrom: 'The shortfall comes out of what is left from this day.',
   needsAmount: 'Enter the amount that arrived.',
   needsDate: 'Pick the date it arrived.',
-  holds: 'Choose what to do for each item that is short first.',
+  holds: 'Choose for each item that is short first.',
   linesTakeTooMuch:
     'The items get more than arrived. Give one less, or raise the amount.',
   needsLineAmount: 'Enter an amount for each item you changed.',
   adjustLines: 'Change what each item gets',
-  adjustIntro:
-    'Change what each item gets. What is left from this day is what they leave.',
-  lowestFirst: 'Take from the lowest priority first',
-  resetLines: 'Back to the plan for this day',
+  lowestFirst: 'Lowest priority first',
+  resetLines: 'Back to plan',
   lineNotePlaceholder: 'Why it changed',
   adjustedDone: 'Done',
   confirm: 'Confirm',
@@ -1238,22 +1234,18 @@ export const CONFIRM_WORDS = {
   markedNotArrived: 'Marked as not arrived',
   undoNotArrived: 'Put this day back',
   notArrivedLine: 'Marked as not arrived. It is off your plan.',
-  offline:
-    'Confirming needs a connection. Nothing was saved. Try again when you are back online.',
+  offline: 'No connection. Nothing was saved.',
   planned: 'Planned',
   arrived: 'Arrived',
   recordTitle: 'Planned and confirmed',
   recordDoor: 'Planned and confirmed',
-  unchanged: 'Everything matched the plan.',
+  unchanged: 'As planned',
   missingRecords: 'The record of this day could not be read.',
 } as const;
 
 export const CORRECT_WORDS = {
   door: 'Correct this day',
-  doorHint: 'Fix an amount you confirmed. The original stays on record.',
   sheetTitle: 'Correct this day',
-  intro:
-    'Change what arrived or what an item got. What is left from this day is what the items leave.',
   review: 'See what changes',
   reviewTitle: 'What this changes',
   confirmed: 'Confirmed',
@@ -1263,15 +1255,12 @@ export const CORRECT_WORDS = {
   note: 'Add a note',
   notePlaceholder: 'Why it changed',
   nothingChanged: 'Change an amount to continue.',
-  offline:
-    'Correcting needs a connection. Nothing was saved. Try again when you are back online.',
-  elsewhere:
-    'This day was corrected on another device. Close this and open the day again to see its latest split.',
+  offline: 'No connection. Nothing was saved.',
+  elsewhere: 'Changed on another device. Reopen this day.',
   history: 'Corrections',
   current: 'Current split',
   original: 'As confirmed',
   currentTag: 'Current',
-  untickedNote: 'Items you change are unticked on the checklist.',
 } as const;
 export const MAX_PAIRINGS = 20;
 
@@ -1488,10 +1477,6 @@ export const DRAFT_WORDS = {
   fundedOf: 'Funded',
   of: 'of',
   notFunded: 'Not fully funded',
-  lesserLeft: (count: number, total: number) =>
-    count === total
-      ? 'These are left for later.'
-      : `${count === 1 ? 'The other one is' : `The other ${count} are`} left for later.`,
   dayLeft: 'Left from this day',
   nothingLeft: 'Nothing left after the envelopes',
   tieCreatedAt:
@@ -1509,7 +1494,7 @@ export const DRAFT_WORDS = {
   toppedUp: 'Topped up as far as the money allowed',
   holdsBlock:
     'This day cannot be confirmed until you choose for each item that is short.',
-  useThePlan: 'Undo my choices for this day',
+  useThePlan: 'Back to the plan',
   undoChoice: 'Undo my choice',
 } as const;
 
@@ -1604,7 +1589,7 @@ export const PAID_AMOUNT_WORDS = {
   title: (name: string) => `What did ${name} come to?`,
   amount: 'Amount paid',
   markSub: 'It varies, so say what it came to',
-  rowHint: 'Varies · tick to say what it came to',
+  rowHint: 'Varies',
   needsAmount: 'Enter what it came to.',
   allFromFree: 'Nothing was set aside yet, so it comes out of Free to Spend',
   aboveRange: (range: string) => `Above its usual ${range}`,
@@ -2717,7 +2702,6 @@ export const ITEM_SHEET_WORDS = {
   change: 'Change it',
   changeDaySub: 'From this income day, or for this day alone',
   funds: 'Pay these first',
-  fundsSub: 'Out of this pay before anything else',
   fundsTitle: (source: string) => `Paid first from ${source}`,
   fundsNotice:
     'Everything in your plan is paid from your income. Items here come out of this pay first.',
@@ -2742,9 +2726,7 @@ export const ITEM_SHEET_WORDS = {
   undoChoiceSub: 'Back to holding it until you choose',
   heldFlag: 'Held until you choose',
   fromThisDay: 'From this day',
-  draftStatus: 'Expected. This is the plan until the money arrives.',
-  dayMore: 'More about this day',
-  notArrivedSub: 'Takes this day off your plan until you put it back',
+  draftStatus: 'Expected',
 } as const;
 
 /** A pay's "Comes out of this pay" list: the bills, envelopes and goals tied to it, those paid first, and the way to add or release one. */
@@ -2991,7 +2973,7 @@ export const COST_PAID_WORDS = {
   notChanged: (cost: string) => `${cost} was not changed`,
   alreadyPaid: (cost: string) => `${cost} was already marked paid`,
   alreadyTakenBack: (cost: string) => `${cost} was already taken back`,
-  rowHint: 'Varies · tick to say what it came to',
+  rowHint: 'Varies',
 } as const;
 
 /** Add what you paid: the purchase form pointed at a Horizon cost, and the purchase's own pick of the cost it pays (Track only). */
@@ -3560,9 +3542,7 @@ export const FORM_FLOW_WORDS = {
   sourceNameTitle: 'What is the source called?',
   expectedTitle: 'What is coming?',
   expectedIncome: 'Money coming in',
-  expectedIncomeSub: 'A payment you expect, once or on a schedule.',
   expectedExpense: 'A bill or one-time cost',
-  expectedExpenseSub: 'Something you will pay, set aside from income days.',
   expectedHorizon: 'Something with several costs',
   expectedHorizonSub: 'A move, a wedding, a surgery: list what it will cost.',
   purchaseAmountTitle: 'How much was it?',
@@ -3732,14 +3712,11 @@ export const CHECKLIST_R3_WORDS = {
       ? '1 bill is not marked paid'
       : `${count} bills are not marked paid`,
   markAllFailed: 'Those bills were not marked paid',
-  needsConnection: 'Marking paid needs a connection. Nothing was changed.',
-  tickNeedsConnection: 'Ticking needs a connection. Nothing was changed.',
+  needsConnection: 'No connection. Nothing was changed.',
   short: (amount: string) => `${amount} short`,
   shortChoose: (amount: string) => `${amount} short · choose`,
-  shortNote: (name: string, amount: string) =>
-    `${name} is ${amount} short: choose before confirming`,
-  heldNote: (name: string, amount: string) =>
-    `${name}: ${amount} held · choose before confirming`,
+  shortNote: (name: string, amount: string) => `${name} ${amount} short`,
+  heldNote: (name: string, amount: string) => `${name} ${amount} held`,
   notStarted: 'Not started',
   partlyMarked: (marked: number, of: number) =>
     `Marked ${marked} of ${of} bills paid`,
@@ -3879,11 +3856,10 @@ export const DAYS_CALENDAR_WORDS = {
     goalBehind: 'Goal behind',
     planChange: 'Plan change',
   },
-  monthTotals: (income: string, bills: string) =>
-    `In ${income} · Bills ${bills}`,
-  monthIncomeOnly: (income: string) => `In ${income}`,
-  monthBillsOnly: (bills: string) => `Bills ${bills}`,
-  nothingOnDay: 'Nothing due or coming in on this day.',
+  monthTotals: (income: string, bills: string) => `+${income} · -${bills}`,
+  monthIncomeOnly: (income: string) => `+${income}`,
+  monthBillsOnly: (bills: string) => `-${bills}`,
+  nothingOnDay: 'Nothing on this day',
   goalDate: 'Goal date',
   more: (count: number) => `+${count}`,
   dayLabel: (date: string, count: number) =>
@@ -3901,7 +3877,6 @@ export const PLAN_CHANGE_WORDS = {
   notice: (names: string) => `Different this time: ${names}`,
   more: (count: number) => `and ${count} more`,
   viewTitle: 'Different this time',
-  viewSub: 'Planned changes that start or end since the last pay.',
 } as const;
 
 /** The coming-changes row, a change's own sheet and the "What will change?" question. */
@@ -4004,8 +3979,8 @@ export const DAYS_WORDS = {
   backToRecent: 'Recent days',
   loadingMonth: 'Getting these income days.',
   loadingDay: 'Getting this day.',
-  failedMonth: 'These income days did not load. Nothing was changed.',
-  emptyMonth: 'No income was confirmed in this month.',
+  failedMonth: 'These income days did not load.',
+  emptyMonth: 'No income confirmed this month.',
   noMatch: 'No income day matches that.',
   readOnlyNote: (boundary: string) =>
     `Pays before ${boundary} can't be changed. To fix a balance, correct a pay from ${boundary} on.`,
@@ -4640,8 +4615,7 @@ export const CONFIRM_FLOW_WORDS = {
     `The items on this day get ${gap} more than arrived.`,
   lessNothingLeft: 'Nothing was left from this day to take it.',
   moreTitle: (amount: string) => `${amount} more than planned`,
-  moreBody:
-    'Good to have. The extra is left from this day, so it adds to Free\u00a0to\u00a0spend.',
+  moreBody: 'Added to Free\u00a0to\u00a0spend.',
   coverCaption: 'Cover the difference',
   coverLead: 'Free\u00a0to\u00a0spend is',
   coverNone: (gap: string) =>
@@ -4651,7 +4625,6 @@ export const CONFIRM_FLOW_WORDS = {
   coveredAfter: 'Free\u00a0to\u00a0spend will be',
   undo: 'Undo',
   suggestCaption: 'What gets less',
-  suggestIntro: 'Lowest priority first. Nothing changes until you choose.',
   suggestDetail: (planned: string) => `Planned ${planned}`,
   suggestMore: (count: number) =>
     `and ${count} more ${count === 1 ? 'item' : 'items'}`,
@@ -4659,11 +4632,9 @@ export const CONFIRM_FLOW_WORDS = {
   changeEach: 'Change what each item gets',
   used: (count: number) =>
     `${count} ${count === 1 ? 'item gets' : 'items get'} less this time.`,
-  eachItem: 'What each item gets',
-  needsCover: (gap: string) =>
-    `Items get ${gap} more than arrived. Cover it from Free\u00a0to\u00a0spend, or give some items less.`,
-  needsCuts: (rest: string) =>
-    `Items get ${rest} more than arrived. Give some items less this time.`,
+  eachItem: 'Split',
+  needsCover: (gap: string) => `Cover ${gap} or give items less`,
+  needsCuts: (rest: string) => `Give items ${rest} less`,
   correctTooMuch: (amount: string) =>
     `Items get ${amount} more than arrived. Give some less, or raise the amount.`,
   findItem: 'Find an item',
@@ -4682,13 +4653,8 @@ export const CONFIRM_COVER_WORDS = {
   coverHiddenAction: 'Use Free\u00a0to\u00a0spend',
   coveredLead: 'Covered',
   coveredTail: 'from Free\u00a0to\u00a0spend.',
-  suggestInstead:
-    'Or give some items less, lowest priority first. Nothing changes until you choose.',
-  suggestRest:
-    'For the rest, lowest priority first. Nothing changes until you choose.',
-  needsCover:
-    'Cover the difference from Free\u00a0to\u00a0spend, or give some items less.',
-  needsCuts: 'Give some items less this time to confirm.',
+  needsCover: 'Cover it or give items less',
+  needsCuts: 'Give items less',
   coverGone:
     'Free\u00a0to\u00a0spend is now less than you chose to cover. Choose again before you confirm.',
 } as const;
@@ -4722,7 +4688,7 @@ export const CORRECT_COVER_WORDS = {
   shortBody: 'The items on this day would get more than arrived.',
   shortBeyondCover: (covered: string) =>
     `That is beyond the ${covered} this day already covers from Free\u00a0to\u00a0spend.`,
-  needsCuts: 'Give some items less this time to correct the day.',
+  needsCuts: 'Give items less',
   freeRow: 'Free\u00a0to\u00a0spend',
   now: 'Now',
   freeLead: 'Once this day gives back what it left, Free\u00a0to\u00a0spend is',
@@ -5690,7 +5656,7 @@ export const DEPOSIT_WORDS = {
   notWaiting: 'This deposit is not waiting in Needs a home anymore.',
   notLinked: 'This deposit is not linked to a pay anymore.',
   dayNotArrived: 'That pay was marked as not arrived. Pick another one.',
-  lost: 'This was linked to a pay Runway no longer lists, or to one that already has its deposit. Pick the pay it is, or say it is not a pay.',
+  lost: 'Pick the pay this is, or say it is not a pay.',
 } as const;
 
 export const PAIR_WORDS = {
