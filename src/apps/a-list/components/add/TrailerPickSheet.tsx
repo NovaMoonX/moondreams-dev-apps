@@ -1,7 +1,7 @@
 import { Button } from '@moondreamsdev/dreamer-ui/components';
 import { useQuery } from '@tanstack/react-query';
 import { LoaderCircle, Trash2 } from 'lucide-react';
-import { useState } from 'react';
+import { Fragment, useState } from 'react';
 
 import Drawer from '@/components/Drawer';
 import Pill from '@/components/Pill';
@@ -69,7 +69,7 @@ function TrailerPickSheet({
         details.data.contentRating,
       ]
     : [movie.year === null ? null : String(movie.year)];
-  const factsLine = facts.filter(Boolean).join(' · ');
+  const shownFacts = facts.filter((fact): fact is string => Boolean(fact));
 
   return (
     <Drawer isOpen onClose={onClose} title={movie.title}>
@@ -80,7 +80,14 @@ function TrailerPickSheet({
           </span>
           <div className='min-w-0 space-y-1'>
             <p className='text-muted-foreground flex min-h-5 items-center gap-1.5 text-sm'>
-              {factsLine}
+              <span>
+                {shownFacts.map((fact, index) => (
+                  <Fragment key={fact}>
+                    {index > 0 && ' · '}
+                    <span className='whitespace-nowrap'>{fact}</span>
+                  </Fragment>
+                ))}
+              </span>
               {details.isPending && details.fetchStatus !== 'idle' && (
                 <LoaderCircle
                   className='size-3.5 shrink-0 motion-safe:animate-spin'
