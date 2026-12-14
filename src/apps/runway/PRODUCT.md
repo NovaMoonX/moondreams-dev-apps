@@ -256,7 +256,7 @@ On its Pay on day the bill joins the to-pay card ("Due Jan 1st"). When that day 
 
 1. **Nov 3rd, plan it.** Plan > 🗓️ Horizon > "Add to your horizon": 📦 Moving, around Jan 15th. Three costs: **Truck rental** $120 on Jan 14th, paid outside the plan (work covers it); **Movers** $600 to $800 on Jan 15th; **Storage unit** $100 a month from Feb 1st, no end yet.
 2. **Put money toward it now?** $800 from Free to Spend. **Where does the rest come from?** "My pays before each cost is due". Before adding, the review shows the effect: the pays from Jan 15th on each put $50 toward Storage.
-3. **See how far it goes.** Moving reads **$800 left · $800 set aside, $0 spent** and "Covers Movers on Jan 15th. From Feb 1st, Storage comes from your pays." The truck asks nothing of anyone.
+3. **See how far it goes.** Moving reads **$800 left · $800 set aside, $0 spent** and its Movers row says "Jan 15th · set aside in full", Storage's "From Feb 1st · from your pays". The truck asks nothing of anyone.
 4. **Dec 2nd, the quote is $600.** Movers > "Set the price" > "An exact amount" > $600, why "Got a quote". What changes, shown first: four pays (Jan 15th to Feb 28th) put $50 less. Now "Covers Movers, then Storage on Feb 1st and Mar 1st. From Apr 1st, Storage comes from your pays."
 5. **Jan 14th, the truck.** Work pays for it, so Truck rental > "Mark paid" ("You pay it yourself, so nothing comes from Moving.") marks it at once. Moving's money doesn't move.
 6. **Jan 15th, pay the movers.** Home's "To pay today" > Movers · Moving > "Add what you paid": the purchase form, pointed at Movers · Moving, with $600 filled in (the price is exact). Paid by Venture X > Add. **$200 left · $800 set aside, $600 spent.**
@@ -302,7 +302,7 @@ On its Pay on day the bill joins the to-pay card ("Due Jan 1st"). When that day 
 **Where it stands**
 
 - **Three words: set aside, spent (Plan: paid), left.** *Set aside* is everything the item received (moves in plus confirmed pays). *Spent* is what its costs used. *Left*, the large figure, is the difference, and is never Free to Spend or a bank balance.
-- **How far it goes is a sentence.** "Covers Movers, then Storage on Feb 1st and Mar 1st. From Apr 1st, Storage comes from your pays." The end of the sentence names the answer to the second question: "comes from your pays", "from the pay on Dec 31st", "is paid outside the plan", or "has no money yet". A range counts at the stance's end; the help says what the other end would cover.
+- **How far it goes is on each cost.** Each cost's row says what is ready for its next payment after its date: "set aside in full", "$550 set aside", "from your pays", "from the Dec 31st pay", or "you pay it" for one outside the plan. A range counts at the stance's end.
 - **A gap is a warning only when the person left it open.** Under "I'll decide later", the first payment the item can't cover is a warning on the item, in lookahead and on Home's warning row within 30 days ("Sam's wedding is $230 short on Dec 19th"), with two doors: "Put more toward it" and "Take it from my pays" (the pays before it, effect shown first). It never moves Home's headline date. Under "My pays" or "One pay" there is no gap (a short pay is the pay's problem, with Cover it); under "Outside the plan" there is nothing to warn about.
 
 **Setting the price**

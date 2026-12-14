@@ -36,12 +36,11 @@ import {
   describeStoppedBill,
   formatDateRangeOrdinalUTC,
 } from '@apps/runway/utils/horizonText';
-import { formatCents } from '@/utils/moneyUtils';
+import { formatCents, formatCentsShort } from '@/utils/moneyUtils';
 import ConvertItemView from '@apps/runway/components/ConvertItemView';
 import ConvertLockRow from '@apps/runway/components/ConvertLockRow';
 import CostRow from '@apps/runway/components/CostRow';
 import MarkOutsideCostRow from '@apps/runway/components/MarkOutsideCostRow';
-import CoversLine from '@apps/runway/components/CoversLine';
 import HorizonBringBackView from '@apps/runway/components/HorizonBringBackView';
 import HorizonEndView from '@apps/runway/components/HorizonEndView';
 import HorizonChangeView from '@apps/runway/components/HorizonChangeView';
@@ -304,16 +303,6 @@ function HorizonSheet({
       isRange ? RANGE_END_WORDS[getRangeEnd(stance, 'expense')] : null,
     );
   };
-  const getRestFromPaysNote = () => {
-    const { rest } = horizon;
-    const picked =
-      rest.kind === 'onePay'
-        ? comingDays.find(({ dayKey }) => dayKey === rest.dayKey)
-        : undefined;
-    return picked
-      ? HORIZON_WORDS.restOnePayNote(formatDateOrdinalUTC(picked.on))
-      : HORIZON_WORDS.restPaysNote;
-  };
   const nextYear = new Date().getUTCFullYear() + 1;
   const when = (
     horizon.happensUntil === null
@@ -330,20 +319,32 @@ function HorizonSheet({
     figures.fromFreeCents,
     Math.max(0, figures.spentCents - figures.setAsideCents),
   );
-  const yearLead = hasRepeats ? `${HORIZON_WORDS.overNextYear} ` : '';
-  const fact = [
+  const costsTotal =
     horizon.costs.length === 0
-      ? ''
-      : yearLead +
-        HORIZON_WORDS.plannedTotal(
-          formatCents(isPlannedUpTo ? plannedHighCents : plannedCents),
+      ? null
+      : HORIZON_WORDS.costsTotal(
+          formatCentsShort(isPlannedUpTo ? plannedHighCents : plannedCents),
           isPlannedUpTo,
           hasRepeats,
-        ),
-    when,
-  ]
-    .filter(Boolean)
-    .join('\u00A0· ');
+        );
+  const getCostLead = (cost: HorizonCost) => {
+    if (isHidden || cost.isOutside) return null;
+    const cover = plan.covers.find(({ costId }) => costId === cost.id);
+    if (!cover) return null;
+    if (cover.coveredCents >= cover.totalCents)
+      return HORIZON_WORDS.costSetAside;
+    if (cover.coveredCents > 0)
+      return HORIZON_WORDS.costSetAsidePart(
+        formatCentsShort(cover.coveredCents),
+      );
+    const { rest } = horizon;
+    if (rest.kind === 'pays') return HORIZON_WORDS.costFromPays;
+    if (rest.kind !== 'onePay') return null;
+    const picked = comingDays.find(({ dayKey }) => dayKey === rest.dayKey);
+    return picked
+      ? HORIZON_WORDS.costFromOnePay(formatDateOrdinalUTC(picked.on))
+      : HORIZON_WORDS.costFromPays;
+  };
   const openCost = horizon.costs.find(({ id }) => id === costId);
   const bodyRef = useRef<HTMLDivElement>(null);
   const viewKey = [
@@ -460,6 +461,10 @@ function HorizonSheet({
   const endlessIds = new Set(listEndlessCosts(horizon).map(({ id }) => id));
   const stillOpen = listOpenCosts(horizon, today, stance, paid);
   const waitingOn = stillOpen.filter(({ id }) => !endlessIds.has(id));
+  const isFinishWaiting =
+    stage === 'open' &&
+    waitingOn.length > 0 &&
+    (horizon.happensUntil ?? horizon.happensOn) < today;
   const endlessBlock =
     stage === 'open' &&
     stillOpen.length > 0 &&
@@ -1066,6 +1071,7 @@ function HorizonSheet({
               figure={formatCents(figures.leftCents)}
               fact={
                 [
+                  when,
                   figures.setAsideCents === 0 && !isHidden
                     ? null
                     : HORIZON_WORDS.leftFact(
@@ -1081,22 +1087,6 @@ function HorizonSheet({
                 ]
                   .filter((part) => part !== null)
                   .join(' \u00B7 ') || null
-              }
-            />
-          )}
-          {!isChangesOnly && (
-            <CoversLine
-              plan={plan}
-              costs={horizon.costs}
-              heldCents={figures.leftCents}
-              stance={stance}
-              isSetAsideUsed={figures.setAsideCents > 0}
-              after={
-                (horizon.rest.kind === 'pays' ||
-                  horizon.rest.kind === 'onePay') &&
-                plan.coveredUntil !== null
-                  ? getRestFromPaysNote()
-                  : null
               }
             />
           )}
@@ -1157,64 +1147,64 @@ function HorizonSheet({
               </p>
             </InlineNotice>
           )}
-          <div className='text-muted-foreground space-y-0.5 text-sm'>
-            <p>
-              <MaskedText>{fact}</MaskedText>
-            </p>
-            {stage === 'open' && waitingOn.length > 0 && (
-              <p>
-                {HORIZON_END_WORDS.finishWaits(
-                  waitingOn.slice(0, 2).map(({ name }) => name),
-                  Math.max(0, waitingOn.length - 2),
-                )}
-              </p>
-            )}
-          </div>
           <div className='space-y-2'>
             {!isChangesOnly && (
               <>
-                <p className='text-muted-foreground text-sm font-medium'>
-                  {HORIZON_WORDS.costsCaption}
-                </p>
+                <div className='text-muted-foreground flex items-baseline justify-between gap-3 text-sm font-medium'>
+                  <p>{HORIZON_WORDS.costsCaption}</p>
+                  {costsTotal !== null && (
+                    <p className='text-right'>
+                      <MaskedText>{costsTotal}</MaskedText>
+                    </p>
+                  )}
+                </div>
                 <ul className='border-border divide-border bg-card divide-y rounded-2xl border'>
-                  {costs.map((cost) => (
-                    <CostRow
-                      key={cost.id}
-                      cost={cost}
-                      paid={getPaid(cost.id)}
-                      stoppedNote={getStoppedBillNote(cost)}
-                      badge={
-                        cost.priority !== null &&
-                        cost.priority !== horizon.priority
-                          ? cost.priority
-                          : null
-                      }
-                      isFaded={
-                        !isCountedAt(
-                          getCostPriority(cost, horizon.priority),
-                          dial,
-                        )
-                      }
-                      onOpen={() => {
-                        if (
-                          cost.becameBillId !== null &&
-                          !stoppedBills[cost.becameBillId]
-                        ) {
-                          const billId = cost.becameBillId;
-                          afterBackLayersClose(
-                            () =>
-                              void showOnPlan('bills', {
-                                itemId: billId,
-                                returnTo: 'horizon',
-                              }),
-                          );
-                          return;
+                  {costs.map((cost) => {
+                    const costPaid = getPaid(cost.id);
+                    return (
+                      <CostRow
+                        key={cost.id}
+                        cost={cost}
+                        paid={costPaid}
+                        stoppedNote={getStoppedBillNote(cost)}
+                        lead={
+                          costPaid?.isSettled || costPaid?.isPartial
+                            ? null
+                            : getCostLead(cost)
                         }
-                        setCostId(cost.id);
-                        setCostEdit(null);
-                      }}
-                    />
-                  ))}
+                        badge={
+                          cost.priority !== null &&
+                          cost.priority !== horizon.priority
+                            ? cost.priority
+                            : null
+                        }
+                        isFaded={
+                          !isCountedAt(
+                            getCostPriority(cost, horizon.priority),
+                            dial,
+                          )
+                        }
+                        onOpen={() => {
+                          if (
+                            cost.becameBillId !== null &&
+                            !stoppedBills[cost.becameBillId]
+                          ) {
+                            const billId = cost.becameBillId;
+                            afterBackLayersClose(
+                              () =>
+                                void showOnPlan('bills', {
+                                  itemId: billId,
+                                  returnTo: 'horizon',
+                                }),
+                            );
+                            return;
+                          }
+                          setCostId(cost.id);
+                          setCostEdit(null);
+                        }}
+                      />
+                    );
+                  })}
                 </ul>
               </>
             )}
@@ -1312,6 +1302,23 @@ function HorizonSheet({
                 <Button type='button' onClick={() => setView('finish')}>
                   {HORIZON_END_WORDS.finishLabel(horizon.name)}
                 </Button>
+              }
+            />
+          )}
+          {isFinishWaiting && (
+            <ModalFooterActions
+              rightActions={
+                <LockedButton
+                  label={HORIZON_END_WORDS.finishLabel(horizon.name)}
+                  title={HORIZON_END_WORDS.finishLockedTitle(horizon.name)}
+                >
+                  <p>
+                    {HORIZON_END_WORDS.finishWaits(
+                      waitingOn.slice(0, 2).map(({ name }) => name),
+                      Math.max(0, waitingOn.length - 2),
+                    )}
+                  </p>
+                </LockedButton>
               }
             />
           )}

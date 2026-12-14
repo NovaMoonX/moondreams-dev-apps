@@ -576,9 +576,12 @@ export const HORIZON_WORDS = {
     `${name}: the rest goes back to how it was.`,
   takeFromPaysDone: (name: string) => `${name} now comes from your pays`,
   takeFromPaysConfirm: 'Take from my pays',
-  plannedTotal: (amount: string, isUpTo: boolean, isAfterLead: boolean) =>
-    `${isUpTo ? (isAfterLead ? 'up\u00A0to\u00A0' : 'Up\u00A0to\u00A0') : ''}${amount}`,
-  overNextYear: 'Over\u00A0the\u00A0next\u00A0year:',
+  costsTotal: (amount: string, isUpTo: boolean, hasRepeats: boolean) =>
+    `${isUpTo ? 'Up\u00A0to\u00A0' : ''}${amount}${hasRepeats ? ' over the next year' : ''}`,
+  costSetAside: 'set\u00A0aside\u00A0in\u00A0full',
+  costSetAsidePart: (amount: string) => `${amount}\u00A0set\u00A0aside`,
+  costFromPays: 'from your pays',
+  costFromOnePay: (date: string) => `from the ${date} pay`,
   setAside: 'Set aside',
   spent: 'Spent',
   left: 'Left',
@@ -601,8 +604,6 @@ export const HORIZON_WORDS = {
   needsAShortLook: 'Needs a look',
   putHolds: (name: string, amount: string) => `${name} has ${amount}`,
   needsPutOrNotNow: 'Pick where it comes from, or Not now.',
-  restPaysNote: 'The rest comes from your pays before each cost is due.',
-  restOnePayNote: (date: string) => `The rest comes from the ${date} pay.`,
   putMore: 'Put more toward it',
   putMoreTitle: 'Put more toward it',
   putMorePlaces: 'Places',
@@ -838,6 +839,7 @@ export const HORIZON_PLAN_WORDS = {
 export const HORIZON_END_WORDS = {
   readyTitle: 'Ready to finish',
   finishLabel: (name: string) => `Finish ${name}`,
+  finishLockedTitle: (name: string) => `${name} isn’t ready to finish`,
   finishTitle: (name: string) => `Finish ${name}?`,
   moneyQuestion: (amount: string) => `What happens to the ${amount} left?`,
   placeRow: 'Move it to an envelope or goal',
