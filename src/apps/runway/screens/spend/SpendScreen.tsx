@@ -57,6 +57,7 @@ import { isRefundLike } from '@apps/runway/engine/matching';
 import { findCodesIn } from '@apps/runway/engine/transferCodes';
 import { getSpendRange } from '@apps/runway/utils/spendPeriod';
 import { useNow } from '@/hooks/useNow';
+import { useSpendSeen } from '@apps/runway/hooks/useSpendSeen';
 import {
   selectExpenses,
   selectItemLooks,
@@ -195,6 +196,7 @@ function DoorButton({
 
 /** The purchases of the period in view, newest first. Search covers that period. */
 function SpendScreen() {
+  useSpendSeen();
   const isLoaded = useAppSelector(selectIsMovesLoaded);
   const allSpendPurchases = useAppSelector(selectSpendPurchases);
   const allMoneyIn = useAppSelector(selectMoneyIn);

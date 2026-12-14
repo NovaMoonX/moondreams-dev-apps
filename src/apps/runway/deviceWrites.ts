@@ -29,6 +29,13 @@ export const DEVICE_WRITES: {
     reason: 'server twin: syncRunwayAccounts (the device only asks sooner)',
   },
   {
+    file: 'hooks/useSpendSeen.ts',
+    hook: 'useSpendSeen',
+    write: 'setSpendSeen',
+    reason:
+      'device fact: when the person last looked at Spend, for the Wallet card',
+  },
+  {
     file: 'useRunwaySync.ts',
     hook: 'useRunwaySync',
     write: 'ensurePlan',
