@@ -63,6 +63,7 @@ export { setHelmCalendarSync } from './apps/helm/calendarSync/setHelmCalendarSyn
 export { deleteRunwayPlan } from './apps/runway/deleteRunwayPlan.js';
 export { addRunwayWalletCard } from './apps/runway/wallet/runwayWalletCard.js';
 export { removeRunwayWalletCard } from './apps/runway/wallet/runwayWalletCard.js';
+export { drawRunwayWalletBack } from './apps/runway/wallet/drawRunwayWalletBack.js';
 export { createRunwayLinkSession } from './apps/runway/createRunwayLinkSession.js';
 export { exchangeRunwayLink } from './apps/runway/exchangeRunwayLink.js';
 export { attachRunwayAccounts } from './apps/runway/attachRunwayAccounts.js';

@@ -27,7 +27,10 @@ import {
 } from './link/grant.js';
 import { LINK_SECRETS, provider } from './link/linkShared.js';
 import { hasProviderSecrets } from './link/providerPlaid.js';
-import { runwayCardObjectId } from './wallet/syncWalletCard.js';
+import {
+  deleteWalletBack,
+  runwayCardObjectId,
+} from './wallet/syncWalletCard.js';
 import { buildRunwayCardOff, RUNWAY_CARD_CLASS } from './wallet/walletCard.js';
 
 if (getApps().length === 0) {
@@ -222,6 +225,7 @@ export const deleteRunwayPlan = onCall(
       );
       await firestore.doc(reworkPath(uid)).delete();
       const receipts = await deleteReceiptObjects(uid);
+      await deleteWalletBack(firestore, uid);
 
       const documents =
         childCounts.reduce((sum, value) => sum + value, 0) +

@@ -19,6 +19,11 @@ import {
   buildRunwayCardClass,
 } from '../../functions/src/apps/runway/wallet/walletCard.ts';
 import {
+  walletBackHash,
+  walletBackHtml,
+  walletBackText,
+} from '../../functions/src/apps/runway/wallet/walletBackImage.ts';
+import {
   getWalletAccountLines,
   getWalletCardLines,
 } from '../../src/apps/runway/engine/walletLines.ts';
@@ -656,6 +661,100 @@ assert.deepEqual(
   assert.ok(
     !card({ isTracking: false }).sections.some(({ id }) => id === 'cards'),
   );
+
+  assert.deepEqual(twoDue?.rows, [
+    {
+      label: 'Card 1',
+      amount: '$191.75',
+      note: 'was due Dec 7th',
+      isOver: false,
+    },
+    { label: 'Card 2', amount: '$172.99', note: 'due Dec 12th', isOver: false },
+  ]);
+  assert.equal(twoDue?.title, 'Cards');
+  assert.equal(twoDue?.total, '$725 owed');
+  assert.deepEqual(cardsOf([])?.rows, [
+    { label: 'Nothing due right now', amount: null, note: null, isOver: false },
+  ]);
+  assert.equal(
+    capped?.rows.at(-1)?.amount,
+    null,
+    'the "and N more" row has no amount',
+  );
+  assert.match(capped?.rows.at(-1)?.label ?? '', /^and \d+ more$/);
+  const backOf = (over: Parameters<typeof card>[0], id: string) =>
+    card(over).sections.find((entry) => entry.id === id);
+  const moneyBack = backOf(
+    {
+      accounts: [
+        { id: 'a', name: 'A', cents: 1 },
+        { id: 'b', name: 'B', cents: 1 },
+        { id: 'c', name: 'C', cents: 1 },
+      ],
+    },
+    'allMoney',
+  );
+  assert.deepEqual(moneyBack?.rows, [
+    { label: '3 accounts', amount: '$5,000.00', note: null, isOver: false },
+  ]);
+  assert.equal(moneyBack?.total, null);
+  assert.equal(moneyBack?.header, 'All money');
+  assert.deepEqual(
+    backOf(
+      {
+        freeToSpend: { kind: 'unknown' },
+        accounts: [{ id: 'a', name: 'A', cents: 1 }],
+      },
+      'allMoney',
+    )?.rows,
+    [{ label: '1 account', amount: null, note: null, isOver: false }],
+  );
+  assert.deepEqual(
+    backOf({ accounts: [] }, 'allMoney')?.rows.map(({ label, amount }) => [
+      label,
+      amount,
+    ]),
+    [['', '$5,000.00']],
+  );
+  const envelopesBack = backOf(
+    {
+      others: [
+        { id: 'a', name: 'Savings', cents: 0 },
+        { id: 'b', name: 'Gifts', cents: 4150 },
+        { id: 'c', name: 'Everyday spending', cents: -10610 },
+        { id: 'd', name: 'Coffee', cents: 0 },
+        { id: 'e', name: 'Travel', cents: 0 },
+        { id: 'f', name: 'Fun', cents: 0 },
+      ],
+    },
+    'otherEnvelopes',
+  );
+  assert.deepEqual(envelopesBack?.rows, [
+    {
+      label: 'Everyday spending',
+      amount: '−$106.10',
+      note: null,
+      isOver: true,
+    },
+    { label: 'Gifts', amount: '$41.50', note: null, isOver: false },
+    { label: 'Savings and 3 more', amount: '$0', note: null, isOver: false },
+  ]);
+  const incomeBack = (low: number, high: number) =>
+    backOf(
+      {
+        nextIncome: {
+          on: Date.UTC(2026, 11, 13),
+          lowCents: low,
+          highCents: high,
+          pickedCents: low,
+        },
+      },
+      'nextIncome',
+    );
+  assert.deepEqual(incomeBack(214000, 214000)?.rows, [
+    { label: 'Sun, Dec 13th', amount: '$2,140', note: null, isOver: false },
+  ]);
+  assert.equal(incomeBack(200000, 220000)?.rows[0]?.amount, '$2,000 to $2,200');
 }
 
 {
@@ -750,6 +849,7 @@ assert.deepEqual(
     text.sections.every(({ body }) => body.length <= 500),
     "every body fits Google's 500 characters",
   );
+  const backIdsOf = new Set(WALLET_BACK_SECTION_IDS as readonly string[]);
   const object = buildRunwayCard({ ...full, objectId: 'o', classId: 'c' });
   const modules = object.textModulesData as { id: string }[];
   assert.ok(
@@ -758,6 +858,56 @@ assert.deepEqual(
   );
   assert.equal(modules.length, 10);
   assert.equal(new Set(ids(modules)).size, modules.length);
+
+  const pictured = buildRunwayCard(
+    { ...full, objectId: 'o', classId: 'c' },
+    { uri: 'https://example.test/back.png' },
+  ) as unknown as {
+    textModulesData: { id: string }[];
+    imageModulesData: {
+      id: string;
+      mainImage: {
+        sourceUri: { uri: string };
+        contentDescription: { defaultValue: { value: string } };
+      };
+    }[];
+  };
+  assert.ok(
+    pictured.textModulesData.every(({ id }) => !backIdsOf.has(id)),
+    'a card with a picture carries none of the back text modules',
+  );
+  assert.equal(pictured.imageModulesData[0]?.id, 'back');
+  assert.equal(
+    pictured.imageModulesData[0]?.mainImage.sourceUri.uri,
+    'https://example.test/back.png',
+  );
+  assert.equal(
+    pictured.imageModulesData[0]?.mainImage.contentDescription.defaultValue
+      .value,
+    walletBackText(text.sections),
+  );
+  assert.deepEqual(
+    (object as unknown as { imageModulesData: unknown[] }).imageModulesData,
+    [],
+    'a card with no picture yet clears the image module and keeps the text',
+  );
+  const html = walletBackHtml([
+    {
+      title: 'Cards',
+      total: '$1 owed',
+      rows: [
+        { label: '<b>"Ann" & co</b>', amount: '$1', note: null, isOver: true },
+      ],
+    },
+  ]);
+  assert.ok(!html.includes('<b>'), 'a name is escaped');
+  assert.ok(html.includes('&lt;b&gt;&quot;Ann&quot; &amp; co'));
+  assert.ok(!/https?:\/\//.test(html), 'the back loads nothing remote');
+  assert.equal(walletBackHash(text.sections), walletBackHash(text.sections));
+  assert.notEqual(
+    walletBackHash(text.sections),
+    walletBackHash(text.sections.slice(1)),
+  );
 
   const template = (
     buildRunwayCardClass('k').classTemplateInfo as {
@@ -771,14 +921,14 @@ assert.deepEqual(
     ({ item }) => item.firstValue.fields[0].fieldPath,
   );
   assert.deepEqual(template, [
+    "object.imageModulesData['back']",
     ...WALLET_BACK_SECTION_IDS.map((id) => `object.textModulesData['${id}']`),
     ...WALLET_LINK_IDS.map((id) => `object.linksModuleData.uris['${id}']`),
   ]);
-  const backIds = new Set(WALLET_BACK_SECTION_IDS as readonly string[]);
   assert.ok(
     modules.every(
       ({ id }) =>
-        backIds.has(id) === template.some((path) => path.includes(`'${id}'`)),
+        backIdsOf.has(id) === template.some((path) => path.includes(`'${id}'`)),
     ),
     'the front modules are not on the back',
   );

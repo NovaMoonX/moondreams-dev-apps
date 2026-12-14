@@ -25,6 +25,7 @@ import {
 import { effectiveStance, pick } from '../engine/stance.js';
 import type { OpenCardStatement, OpenPlan } from '../runwayTypes.js';
 import type { WalletResource } from '../../../googleWallet/googleWallet.js';
+import { walletBackText } from './walletBackImage.js';
 
 export { describeNeedWhen };
 
@@ -61,6 +62,9 @@ const uri = (id: string, path: string, description: string) => {
 const fieldRef = (id: string) => ({
   fieldPath: `object.textModulesData['${id}']`,
 });
+const imageRef = (id: string) => ({
+  fieldPath: `object.imageModulesData['${id}']`,
+});
 const linkRef = (id: string) => ({
   fieldPath: `object.linksModuleData.uris['${id}']`,
 });
@@ -74,7 +78,10 @@ const row = (start: string, end: string) => ({
   },
 });
 
-/** The shared class: two rows of two envelopes (an empty slot hides, a half row reflows), the new purchases above the card's footer line, and a back that lists only the back sections then the links, since Google lists every text module otherwise and would repeat the front. */
+/** The id of the image module that is the back's picture. */
+export const BACK_IMAGE_ID = 'back';
+
+/** The shared class: two rows of two envelopes (an empty slot hides, a half row reflows), the new purchases above the card's footer line, and a back that lists the picture of the back, then the text sections for a card with no picture yet (an absent field hides), then the links, since Google lists every text module otherwise and would repeat the front. */
 export const buildRunwayCardClass = (classId: string): WalletResource => ({
   id: classId,
   classTemplateInfo: {
@@ -83,6 +90,7 @@ export const buildRunwayCardClass = (classId: string): WalletResource => ({
     },
     detailsTemplateOverride: {
       detailsItemInfos: [
+        detailItem(imageRef(BACK_IMAGE_ID)),
         ...WALLET_BACK_SECTION_IDS.map((id) => detailItem(fieldRef(id))),
         ...WALLET_LINK_IDS.map((id) => detailItem(linkRef(id))),
       ],
@@ -95,8 +103,12 @@ export const buildRunwayCardClass = (classId: string): WalletResource => ({
 });
 
 /** The pass object for the figures: what a glance needs. The front is amounts and the person's own names for envelopes, cards and accounts, never a bank, store, merchant, account number or note. */
-export function buildRunwayCard(input: RunwayCardInput): WalletResource {
+export function buildRunwayCard(
+  input: RunwayCardInput,
+  image: { uri: string } | null = null,
+): WalletResource {
   const card = describeWalletCard(input);
+  const backSections = image === null ? card.sections : [];
   return {
     id: input.objectId,
     classId: input.classId,
@@ -110,11 +122,23 @@ export function buildRunwayCard(input: RunwayCardInput): WalletResource {
       ...(card.detail === null
         ? []
         : [textModule(card.detail.id, card.detail.label, card.detail.value)]),
-      ...card.sections.map(({ id, header, body }) =>
+      ...backSections.map(({ id, header, body }) =>
         textModule(id, header, body),
       ),
       textModule('footer', '', card.footer),
     ],
+    imageModulesData:
+      image === null
+        ? []
+        : [
+            {
+              id: BACK_IMAGE_ID,
+              mainImage: {
+                sourceUri: { uri: image.uri },
+                contentDescription: text(walletBackText(card.sections)),
+              },
+            },
+          ],
     linksModuleData: {
       uris: card.links.flatMap(({ id, path, label }) => uri(id, path, label)),
     },
@@ -136,6 +160,7 @@ export const buildRunwayCardWaiting = (
   textModulesData: [
     textModule('footer', '', 'Your figures arrive in about a minute.'),
   ],
+  imageModulesData: [],
   linksModuleData: { uris: uri('open', OPEN_PATH, 'Open Runway') },
 });
 
@@ -154,6 +179,7 @@ export const buildRunwayCardOff = (
   textModulesData: [
     textModule('footer', '', 'Turn it back on in Runway settings.'),
   ],
+  imageModulesData: [],
   linksModuleData: { uris: uri('open', OPEN_PATH, 'Open Runway') },
 });
 

@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 
 import type { Firestore } from 'firebase-admin/firestore';
+import { getStorage } from 'firebase-admin/storage';
 import { logger } from 'firebase-functions';
 
 import {
@@ -16,6 +17,8 @@ import {
 import type { Figures, FiguresInput } from '../engine/figures.js';
 import type { NeedsYouItem } from '../engine/needsYou.js';
 import type { OpenCardStatement, OpenPlan } from '../runwayTypes.js';
+import { describeWalletCard } from '../engine/walletCardText.js';
+import { walletBackHash } from './walletBackImage.js';
 import {
   buildRunwayCard,
   buildRunwayCardClass,
@@ -30,10 +33,67 @@ export interface WalletCardState {
   classId: string;
   hash: string;
   updatedAt: number;
+  /** The hash of the back's rows the picture at `imageUri` shows. */
+  backHash: string | null;
+  imageUri: string | null;
+  imagePath: string | null;
+  /** The picture before this one, kept since Google may still be fetching it. */
+  previousImagePath: string | null;
+  /** A back whose picture could not be drawn, so the same rows are not asked for again. */
+  failedBackHash: string | null;
 }
 
 export const walletCardStatePath = (uid: string) =>
   `apps/runway/server/${uid}/wallet/card`;
+
+/** `apps/runway/server/{uid}/wallet/back`: the rows a picture of the back is wanted for. Only Functions reach it. */
+export interface WalletBackRequest {
+  hash: string;
+  sections: {
+    title: string;
+    total: string | null;
+    rows: {
+      label: string;
+      amount: string | null;
+      note: string | null;
+      isOver: boolean;
+    }[];
+  }[];
+  requestedAt: number;
+}
+
+export const walletBackRequestPath = (uid: string) =>
+  `apps/runway/server/${uid}/wallet/back`;
+
+export const walletImagePrefix = (uid: string) => `apps/runway/wallet/${uid}/`;
+
+const NO_IMAGE: Pick<
+  WalletCardState,
+  'backHash' | 'imageUri' | 'imagePath' | 'previousImagePath' | 'failedBackHash'
+> = {
+  backHash: null,
+  imageUri: null,
+  imagePath: null,
+  previousImagePath: null,
+  failedBackHash: null,
+};
+
+/** Best effort: the draw request and every picture of the back are removed, and a failure is logged and never stops the caller. */
+export async function deleteWalletBack(firestore: Firestore, uid: string) {
+  try {
+    await firestore.doc(walletBackRequestPath(uid)).delete();
+    const [files] = await getStorage()
+      .bucket()
+      .getFiles({ prefix: walletImagePrefix(uid) });
+    await Promise.all(
+      files.map((file) => file.delete({ ignoreNotFound: true })),
+    );
+  } catch (error) {
+    logger.warn('runway.wallet.backCleanupFailed', {
+      reason: error instanceof Error ? error.message.slice(0, 200) : 'unknown',
+    });
+  }
+}
 
 const sha = (value: string) => createHash('sha256').update(value).digest('hex');
 
@@ -59,19 +119,22 @@ export async function syncWalletCard(
   uid: string,
   card: WalletResource,
   now: number,
+  stored: Partial<WalletCardState> | null,
 ): Promise<boolean> {
   const ref = firestore.doc(walletCardStatePath(uid));
   const hash = hashOfCard(card);
-  const stored = await ref.get();
-  if (stored.exists && stored.get('hash') === hash) return false;
+  if (stored !== null && stored.hash === hash) return false;
   await upsertGenericObject(config, card);
-  const state: WalletCardState = {
+  const state = {
     objectId: card.id,
     classId: card.classId as string,
     hash,
     updatedAt: now,
   };
-  await ref.set(state);
+  // Only this sync's own fields: the picture's fields are written by the drawing function.
+  await ref.set(stored === null ? { ...state, ...NO_IMAGE } : state, {
+    merge: true,
+  });
   return true;
 }
 
@@ -84,6 +147,7 @@ export async function turnOffWalletCard(
 ) {
   const { id, ...fields } = off;
   await firestore.doc(walletCardStatePath(uid)).delete();
+  await deleteWalletBack(firestore, uid);
   await patchGenericObject(config, id, fields);
 }
 
@@ -128,10 +192,27 @@ export async function syncRunwayWalletCard(
         },
       );
     }
+    const cardInput = toRunwayCardInput({ ...args, objectId, classId });
+    const stateRef = firestore.doc(walletCardStatePath(uid));
+    const storedSnapshot = await stateRef.get();
+    const stored = storedSnapshot.exists
+      ? (storedSnapshot.data() as Partial<WalletCardState>)
+      : null;
+    const sections = describeWalletCard(cardInput).sections;
+    const backHash = walletBackHash(sections);
+    // A picture that is a little behind still stands in for the text until the fresh one arrives.
     const card = buildRunwayCard(
-      toRunwayCardInput({ ...args, objectId, classId }),
+      cardInput,
+      stored?.imageUri ? { uri: stored.imageUri } : null,
     );
-    const isSent = await syncWalletCard(firestore, config, uid, card, args.now);
+    const isSent = await syncWalletCard(
+      firestore,
+      config,
+      uid,
+      card,
+      args.now,
+      stored,
+    );
     const isStillOn =
       typeof (await firestore.doc(`apps/runway/plans/${uid}`).get()).get(
         'walletCardAt',
@@ -145,6 +226,21 @@ export async function syncRunwayWalletCard(
         buildRunwayCardOff(objectId, classId),
       );
       return;
+    }
+    if (stored?.backHash !== backHash && stored?.failedBackHash !== backHash) {
+      const requestRef = firestore.doc(walletBackRequestPath(uid));
+      if ((await requestRef.get()).get('hash') !== backHash) {
+        const request: WalletBackRequest = {
+          hash: backHash,
+          sections: sections.map(({ title, total, rows }) => ({
+            title,
+            total,
+            rows,
+          })),
+          requestedAt: args.now,
+        };
+        await requestRef.set(request);
+      }
     }
     logger.info('runway.wallet.synced', {
       isSent,

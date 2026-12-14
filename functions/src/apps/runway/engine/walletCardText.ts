@@ -51,6 +51,25 @@ export interface WalletCardInput {
   formatAmount?: (cents: number) => string;
 }
 
+/** One line of a back section: a name on the left, its amount on the right, a quieter note under the name. */
+export interface WalletCardRow {
+  label: string;
+  amount: string | null;
+  note: string | null;
+  isOver: boolean;
+}
+
+export interface WalletCardSection {
+  id: string;
+  /** The heading with its total joined, or the bare title when the two would not fit Google's heading. */
+  header: string;
+  title: string;
+  /** The figure the heading carries on its right, such as "$734.64 owed". */
+  total: string | null;
+  body: string;
+  rows: WalletCardRow[];
+}
+
 export interface WalletCardText {
   title: string;
   subheader: string;
@@ -58,7 +77,7 @@ export interface WalletCardText {
   rows: { id: string; label: string; value: string }[];
   detail: { id: string; label: string; value: string } | null;
   footer: string;
-  sections: { id: string; header: string; body: string }[];
+  sections: WalletCardSection[];
   links: { id: string; label: string; path: string }[];
 }
 
@@ -123,16 +142,29 @@ const headingOf = (title: string, figure: string) => {
   return named.length <= MAX_HEADING ? named : title;
 };
 
-/** Lines kept whole while they fit the body's cap, the rest counted in a last "and N more". */
-const fitLines = (lines: readonly string[], limit: number) => {
-  const withMore = (kept: number) => [
-    ...lines.slice(0, kept),
-    `and ${lines.length - kept} more`,
+/** The text a row has in a section's body: its amount, name and note joined by dots. */
+const rowLine = (row: WalletCardRow) =>
+  [row.amount, row.label, row.note]
+    .filter((part): part is string => part !== null && part !== '')
+    .join(' · ');
+
+/** Rows kept whole while their lines fit the body's cap, the rest counted in a last "and N more" row. */
+const fitRows = (rows: readonly WalletCardRow[], limit: number) => {
+  const withMore = (kept: number): WalletCardRow[] => [
+    ...rows.slice(0, kept),
+    {
+      label: `and ${rows.length - kept} more`,
+      amount: null,
+      note: null,
+      isOver: false,
+    },
   ];
-  if (lines.join('\n').length <= limit) return [...lines];
-  const kept = Array.from({ length: lines.length }, (_, index) => index)
+  const bodyOf = (list: readonly WalletCardRow[]) =>
+    list.map(rowLine).join('\n').length;
+  if (bodyOf(rows) <= limit) return [...rows];
+  const kept = Array.from({ length: rows.length }, (_, index) => index)
     .reverse()
-    .find((count) => withMore(count).join('\n').length <= limit);
+    .find((count) => bodyOf(withMore(count)) <= limit);
   return withMore(kept ?? 0);
 };
 
@@ -213,42 +245,95 @@ export function describeWalletCard(input: WalletCardInput): WalletCardText {
       .sort((a, b) => b.cents - a.cents),
   ];
   const empty = input.others.filter(({ cents }) => cents === 0);
-  const emptyLine =
+  const plainRow = (label: string): WalletCardRow => ({
+    label,
+    amount: null,
+    note: null,
+    isOver: false,
+  });
+  const emptyRows: WalletCardRow[] =
     empty.length === 0
       ? []
-      : [`${short(0)} · ${listEmpty(empty.map(({ name }) => name))}`];
-  const heldLines = fitLines(
-    held.map(
-      (entry) =>
-        `${entry.cents < 0 ? '−' : ''}${short(Math.abs(entry.cents))} · ${trimName(entry.name)}`,
-    ),
-    MAX_BODY - emptyLine.join('').length - (emptyLine.length > 0 ? 1 : 0),
+      : [
+          {
+            ...plainRow(listEmpty(empty.map(({ name }) => name))),
+            amount: short(0),
+          },
+        ];
+  const emptyLength = emptyRows.map(rowLine).join('\n').length;
+  const heldRows = fitRows(
+    held.map((entry) => ({
+      label: trimName(entry.name),
+      amount: `${entry.cents < 0 ? '−' : ''}${short(Math.abs(entry.cents))}`,
+      note: null,
+      isOver: entry.cents < 0,
+    })),
+    MAX_BODY - emptyLength - (emptyRows.length > 0 ? 1 : 0),
   );
-  const others = [...heldLines, ...emptyLine];
-  const dueText = (card: WalletCardLine) =>
+  const otherRows = [...heldRows, ...emptyRows];
+  const dueNote = (card: WalletCardLine) =>
     card.dueOn === null
-      ? ''
-      : ` · ${card.isPastDue ? 'was due' : 'due'} ${formatDateOrdinalUTCAt(card.dueOn, input.now).replace(/\u00a0/g, ' ')}`;
+      ? null
+      : `${card.isPastDue ? 'was due' : 'due'} ${formatDateOrdinalUTCAt(card.dueOn, input.now).replace(/\u00a0/g, ' ')}`;
   const cardNeeds = needs.filter((need) => need.kind === 'card');
-  const dueLine = (need: WalletCardNeed) => {
+  const dueRow = (need: WalletCardNeed): WalletCardRow => {
     const card = input.cards.find(({ id }) => id === need.id);
-    if (card === undefined) return `${trimName(need.name)} ${need.when}`;
-    return `${short(card.owedCents)} · ${trimName(card.name)}${dueText(card)}`;
+    if (card === undefined) {
+      return plainRow(`${trimName(need.name)} ${need.when}`);
+    }
+    return {
+      label: trimName(card.name),
+      amount: short(card.owedCents),
+      note: dueNote(card),
+      isOver: false,
+    };
   };
-  const cards =
+  const cardRows =
     cardNeeds.length === 0
-      ? ['Nothing due right now']
-      : fitLines(cardNeeds.map(dueLine), MAX_BODY);
+      ? [plainRow('Nothing due right now')]
+      : fitRows(cardNeeds.map(dueRow), MAX_BODY);
   const owedCents = input.cards.reduce((sum, card) => sum + card.owedCents, 0);
   const { nextIncome } = input;
-  const incomeBody = (income: NonNullable<typeof nextIncome>) =>
-    `${
+  const incomeRow = (
+    income: NonNullable<typeof nextIncome>,
+  ): WalletCardRow => ({
+    label: dayText(income.on, input.now),
+    amount:
       income.lowCents === income.highCents
         ? short(income.pickedCents)
-        : `${short(income.lowCents)} to ${short(income.highCents)}`
-    } · ${dayText(income.on, input.now)}`;
+        : `${short(income.lowCents)} to ${short(income.highCents)}`,
+    note: null,
+    isOver: false,
+  });
   const accountCount = input.accounts.length;
   const accountsText = `${accountCount} ${accountCount === 1 ? 'account' : 'accounts'}`;
+  const allMoneyRow = (): WalletCardRow => {
+    if (freeToSpend.kind === 'unknown') return plainRow(accountsText);
+    return {
+      label: accountCount === 0 ? '' : accountsText,
+      amount: money(input.moneyOnHandCents),
+      note: null,
+      isOver: input.moneyOnHandCents < 0,
+    };
+  };
+  const allMoneyBody = (row: WalletCardRow) =>
+    row.amount !== null && row.label !== ''
+      ? `${row.amount} across ${row.label}`
+      : rowLine(row);
+  const section = (
+    id: string,
+    title: string,
+    total: string | null,
+    rows: WalletCardRow[],
+    body: string = rows.map(rowLine).join('\n'),
+  ): WalletCardSection => ({
+    id,
+    title,
+    total,
+    header: total === null ? title : headingOf(title, total),
+    body,
+    rows,
+  });
   const pinned = input.pinned.slice(0, MAX_PINNED);
 
   return {
@@ -275,44 +360,27 @@ export function describeWalletCard(input: WalletCardInput): WalletCardText {
     sections: [
       ...(input.cards.length === 0 && cardNeeds.length === 0
         ? []
-        : [
-            {
-              id: 'cards',
-              header: headingOf('Cards', `${short(owedCents)} owed`),
-              body: cards.join('\n'),
-            },
-          ]),
+        : [section('cards', 'Cards', `${short(owedCents)} owed`, cardRows)]),
       ...(freeToSpend.kind === 'unknown' && accountCount === 0
         ? []
         : [
-            {
-              id: 'allMoney',
-              header: 'All money',
-              body:
-                freeToSpend.kind === 'unknown'
-                  ? accountsText
-                  : accountCount === 0
-                    ? money(input.moneyOnHandCents)
-                    : `${money(input.moneyOnHandCents)} across ${accountsText}`,
-            },
+            section(
+              'allMoney',
+              'All money',
+              null,
+              [allMoneyRow()],
+              allMoneyBody(allMoneyRow()),
+            ),
           ]),
-      ...(others.length === 0
+      ...(otherRows.length === 0
         ? []
-        : [
-            {
-              id: 'otherEnvelopes',
-              header: 'Other envelopes',
-              body: others.join('\n'),
-            },
-          ]),
+        : [section('otherEnvelopes', 'Other envelopes', null, otherRows)]),
       ...(nextIncome === null
         ? []
         : [
-            {
-              id: 'nextIncome',
-              header: 'Next money in',
-              body: incomeBody(nextIncome),
-            },
+            section('nextIncome', 'Next money in', null, [
+              incomeRow(nextIncome),
+            ]),
           ]),
     ],
     links: [{ id: 'open', label: 'Open Runway', path: OPEN_PATH }],
