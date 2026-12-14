@@ -3159,8 +3159,8 @@ export const BILL_SET_ASIDE_WORDS = {
 
 export const PROBLEM_WORDS = {
   title: 'Things to fix',
-  one: '1 to fix',
-  many: (count: number) => `${count} to fix`,
+  one: '1 thing to fix',
+  many: (count: number) => `${count} things to fix`,
   stanceTitle: 'Planning at the safe end',
 } as const;
 
