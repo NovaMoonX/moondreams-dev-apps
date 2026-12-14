@@ -66,10 +66,7 @@ import {
   correctDay,
   DayChangedElsewhere,
 } from '@apps/runway/store/actions/dayActions';
-import {
-  selectHeldByItem,
-  selectOpenDay,
-} from '@apps/runway/store/selectors/runwaySelectors';
+import { selectHeldByItem } from '@apps/runway/store/selectors/runwaySelectors';
 import type { Cents, CorrectionChange } from '@apps/runway/types';
 
 interface CorrectSheetProps {
@@ -96,7 +93,6 @@ function CorrectSheet({ dayKey, base, onClose }: CorrectSheetProps) {
   const emojiOf = useRecordedEmojiResolver();
   const items = useAppSelector((state) => state.runway.items);
   const held = useAppSelector(selectHeldByItem);
-  const openDay = useAppSelector((state) => selectOpenDay(state, dayKey));
   const [step, setStep] = useState<'edit' | 'review'>('edit');
   const [amount, setAmount] = useState(centsToInputValue(base.arrivedCents));
   const [lineInputs, setLineInputs] = useState<Record<string, string>>({});
@@ -275,9 +271,6 @@ function CorrectSheet({ dayKey, base, onClose }: CorrectSheetProps) {
     isBusy: isSaving,
   });
 
-  const ticked = new Set(openDay?.doneLineIds ?? []);
-  const hasUntick = changes.some((change) => ticked.has(change.lineId));
-
   const handleSave = async () => {
     if (!user || blocker !== null || arrivedCents === null) return;
     const currentFree = getFreeToSpendFigure(selectBalances(store.getState()));
@@ -356,9 +349,6 @@ function CorrectSheet({ dayKey, base, onClose }: CorrectSheetProps) {
         />
       ) : step === 'edit' ? (
         <div className='space-y-4'>
-          {gap === 0 && (
-            <InlineNotice tone='info'>{CORRECT_WORDS.intro}</InlineNotice>
-          )}
           <AmountHero
             label={CONFIRM_WORDS.amount}
             value={amount}
@@ -424,8 +414,6 @@ function CorrectSheet({ dayKey, base, onClose }: CorrectSheetProps) {
                 id={cutsId}
                 suggested={suggested}
                 usedCount={undoInputs === null ? null : loweredCount}
-                isCovered={cover > 0}
-                isOfferingCover={isOfferingCover}
                 isDisabled={isSaving}
                 onApply={applyCuts}
                 onUndo={undoCuts}
@@ -550,11 +538,6 @@ function CorrectSheet({ dayKey, base, onClose }: CorrectSheetProps) {
                 })}
               </ul>
             </ActionSection>
-          )}
-          {hasUntick && (
-            <InlineNotice tone='info'>
-              {CORRECT_WORDS.untickedNote}
-            </InlineNotice>
           )}
           {!isNoting && note === '' ? (
             <div>
