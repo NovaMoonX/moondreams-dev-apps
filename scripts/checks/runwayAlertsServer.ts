@@ -798,6 +798,7 @@ async function checkClosingParity(target: string) {
     createdAt: payDay,
     confirmedAt: payDay,
     doneLineIds: [],
+    moveNotes: null,
     sealed: null,
   };
   await firestore.doc(`${plan}/days/day-1`).set(day);
