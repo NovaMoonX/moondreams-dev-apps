@@ -145,6 +145,7 @@ export const layerDay = (
     confirmedAt: null,
     status: 'draft',
     doneLineIds: [],
+    moveNotes: {},
     override: {
       pairings: null,
       holdResolutions: {},
