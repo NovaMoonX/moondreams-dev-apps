@@ -59,6 +59,8 @@ interface MoviePickerProps {
   showPopular: boolean;
   /** Blocks every row while a pick is being saved, so a double tap can't save twice. */
   isDisabled?: boolean;
+  /** Films being saved right now, treated as already on the watchlist. */
+  savingKeys?: string[];
 }
 
 function MoviePicker({
@@ -70,6 +72,7 @@ function MoviePicker({
   showWatchlist,
   showPopular,
   isDisabled = false,
+  savingKeys = [],
 }: MoviePickerProps) {
   const watchlist = useAppSelector(selectActiveWatchlistItems);
   const seenCounts = useAppSelector(selectSeenCountByMovieKey);
@@ -110,7 +113,10 @@ function MoviePicker({
         ),
       ),
     );
-  const listedKeys = new Set(watchlist.map((item) => item.movieKey));
+  const listedKeys = new Set([
+    ...watchlist.map((item) => item.movieKey),
+    ...savingKeys,
+  ]);
   const listedIdentities = getIdentities(watchlist);
   const watchlistKeys = new Set(watchlistMatches.map((item) => item.movieKey));
   const shownIdentities = getIdentities(watchlistMatches);
