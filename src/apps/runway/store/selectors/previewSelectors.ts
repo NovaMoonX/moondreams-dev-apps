@@ -80,6 +80,8 @@ export type PreviewChange =
       unpin?: PreviewUnpin;
       /** Money the change moves as it starts: an item gives up what it holds and the other (Free to Spend when null) gains it. */
       move?: { fromId: string | null; toId: string | null; cents: number };
+      /** Items that end on `endedAt` with the change, such as the bills an event made when it is called off. */
+      ends?: { itemIds: string[]; endedAt: number };
     }
   | { kind: 'versions'; versions: PreviewVersion[]; unpin?: PreviewUnpin }
   | {
@@ -220,8 +222,15 @@ const layerPlan = (
 ) => {
   const { items, versions, openDays } = inputs;
   if (change.kind === 'version') {
+    const { ends } = change;
     return {
-      items,
+      items: ends
+        ? items.map((item) =>
+            ends.itemIds.includes(item.id)
+              ? { ...item, endedAt: ends.endedAt }
+              : item,
+          )
+        : items,
       versions: layerVersion<OpenVersion>(versions, change.version),
       openDays: unpin(openDays, change.unpin),
     };
