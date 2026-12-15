@@ -402,7 +402,7 @@ export function PillOptions<T extends string>({
                     'max-[359px]:[&_[data-pill-emoji]]:hidden',
                 )}
                 onClick={() => {
-                  if (!isSingle) {
+                  if (!isSingle && trimmedQuery === '') {
                     setHeld({
                       key: optionsKey,
                       values: heldNow?.values ?? leadingChoices,

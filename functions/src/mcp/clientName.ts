@@ -6,6 +6,8 @@ const VERIFIED: readonly (readonly [string, readonly string[]])[] = [
 
 /** The name an assistant gets when nothing proves or names it. */
 export const FALLBACK_NAME = 'Unnamed assistant';
+/** The name a site action's actor gets when the turn carries no assistant's name. */
+export const SITE_ASSISTANT_NAME = 'Helm';
 const MAX_NAME_LENGTH = 40;
 
 const hostOf = (clientId: string) => {
