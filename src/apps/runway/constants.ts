@@ -1598,6 +1598,8 @@ export const ACCOUNT_MOVE_WORDS = {
   tickLabel: 'Done',
   tickAria: (title: string) => `${title} done`,
   routesDoor: 'Tell Runway how you move money',
+  landingDoor: 'Choose where your pay comes in',
+  landingDoorSub: 'Where each move starts',
   routesDoorSub:
     'Then each transfer goes one step at a time, through the accounts in between.',
   staysHeading: (account: string) => `Stays in ${account}`,
@@ -3510,8 +3512,7 @@ export const HOME_PIN_WORDS = {
   arrange: 'Arrange pinned',
   pinned: 'Pinned',
   pinThis: (name: string) => `Pin ${name}`,
-  moveUp: (name: string) => `Move ${name} up`,
-  moveDown: (name: string) => `Move ${name} down`,
+  dragHandle: 'Drag to rearrange',
   unpinOne: (name: string) => `Unpin ${name}`,
   pinnedToast: (name: string) => `${name} is pinned to Home`,
   unpinnedToast: (name: string) => `${name} is no longer pinned`,
@@ -5040,6 +5041,19 @@ export const ACCOUNT_WORDS = {
   notExplained: 'Not explained by your plan',
   morePlannedThanBalance: (amount: string) =>
     `${amount} more is planned here than the balance shows`,
+  gapDoorSub: 'See why, or use this balance',
+  gapTitle: 'Less here than planned',
+  gapLead: (amount: string) =>
+    `Your plan counts ${amount} more in here than the balance shows. It usually comes down to one of these.`,
+  gapMoves: 'Finish your moves',
+  gapMovesSub: 'From your last pay',
+  gapBalanceFrom: (day: string) => `The balance is from ${day}`,
+  gapBalanceNone: 'No balance typed yet',
+  gapUnseen: "Or money left it that your plan doesn't know about yet.",
+  gapUse: 'Use this balance for now',
+  gapUseNote:
+    'Your plan stays as it is. Only this notice goes, on this device, until the balance or the gap changes.',
+  gapUsed: 'Using this balance for now',
   mainRow: (name: string | null) =>
     name === null ? 'Main account' : `Main account · ${name}`,
   mainRowSub:
