@@ -107,7 +107,7 @@ export function useHoldsPrompt() {
       howItBuilds:
         payload.funding.cadence.kind === 'none'
           ? HOLDS_PROMPT_WORDS.builds.envelopeIdle
-          : `${describeCadenceLine(payload.funding.cadence)} · ${HOLDS_PROMPT_WORDS.builds.envelope}`,
+          : describeCadenceLine(payload.funding.cadence),
       isSavedUp: false,
     }));
   const unheld: UnheldItem[] = [

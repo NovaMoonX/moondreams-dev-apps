@@ -5585,7 +5585,6 @@ export const HOLDS_PROMPT_WORDS = {
     pickedPay: 'from the pay you picked',
     goal: 'Saved up each pay',
     goalIdle: 'Not saving for it yet',
-    envelope: 'waits until spent',
     envelopeIdle: 'Nothing goes in for now',
   },
   unchosenMark: 'Account not chosen yet',
