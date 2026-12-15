@@ -11,13 +11,21 @@ import {
   HORIZON_PLAN_WORDS,
   MAKE_BILL_WORDS,
 } from '@apps/runway/constants';
-import { todayAsUtcDate } from '@apps/runway/engine/dates';
+import { DAY_MS, todayAsUtcDate } from '@apps/runway/engine/dates';
+import {
+  getHeldReleaseDay,
+  type HeldChoice,
+} from '@apps/runway/engine/endings';
 import {
   getNextVersionId,
   setHorizonState,
   type CostPaidEntry,
 } from '@apps/runway/engine/horizon';
-import { removeLinks } from '@apps/runway/engine/horizonLinks';
+import {
+  getEndChangeId,
+  getEndEntryId,
+  removeLinks,
+} from '@apps/runway/engine/horizonLinks';
 import { newTransferMoveId } from '@apps/runway/store/actions/transferActions';
 import { getCostPaidMoveId, getUndoMoveId } from '@apps/runway/engine/progress';
 import { sealJson } from '@apps/runway/security';
@@ -818,6 +826,15 @@ export interface SetHorizonStateInput {
   alsoItemIds?: string[];
   /** Changes that have not started, cancelled in this same transaction; one already cancelled or started refuses the whole write. */
   cancels?: readonly CancelChangeInput[];
+  /** Bills the event made, ended after `on` in this same transaction; one already ended or archived refuses the whole write. */
+  endBills?: readonly EndBillInput[];
+}
+
+/** A bill an event made, ended with the event: its last day is the event's day, and `heldChoice` answers for the money it holds (null when it holds none). */
+export interface EndBillInput {
+  itemId: string;
+  summary: string;
+  heldChoice: HeldChoice | null;
 }
 
 /**
@@ -848,31 +865,43 @@ export async function setHorizonStateWith(
   const placeIds = [move?.fromId, move?.toId].filter(
     (id): id is string => typeof id === 'string' && id !== input.itemId,
   );
-  const [horizonSealed, changeSealed, moveSealed, cancels] = await Promise.all([
-    sealJson(input.horizon, encryption),
-    sealJson(
-      { summary: input.summary, note: input.note } satisfies ChangeSealed,
-      encryption,
-    ),
-    move
-      ? sealJson(
-          {
-            fromId: move.fromId,
-            toId: move.toId,
-            cents: move.cents,
-            note: null,
-            isOutside: false,
-          } satisfies TransferSealed,
-          encryption,
-        )
-      : Promise.resolve(null),
-    Promise.all(
-      (input.cancels ?? []).map((cancel) => prepareCancel(encryption, cancel)),
-    ),
-  ]);
+  const endBills = input.endBills ?? [];
+  const [horizonSealed, changeSealed, moveSealed, cancels, endSealed] =
+    await Promise.all([
+      sealJson(input.horizon, encryption),
+      sealJson(
+        { summary: input.summary, note: input.note } satisfies ChangeSealed,
+        encryption,
+      ),
+      move
+        ? sealJson(
+            {
+              fromId: move.fromId,
+              toId: move.toId,
+              cents: move.cents,
+              note: null,
+              isOutside: false,
+            } satisfies TransferSealed,
+            encryption,
+          )
+        : Promise.resolve(null),
+      Promise.all(
+        (input.cancels ?? []).map((cancel) =>
+          prepareCancel(encryption, cancel),
+        ),
+      ),
+      Promise.all(
+        endBills.map(({ summary }) =>
+          sealJson(
+            { summary, note: input.note } satisfies ChangeSealed,
+            encryption,
+          ),
+        ),
+      ),
+    ]);
 
   return runHeldTransaction(uid, async (transaction) => {
-    const [[plan, item, version, existing, ...places], writes] =
+    const [[plan, item, version, existing, ...places], writes, bills] =
       await Promise.all([
         Promise.all([
           transaction.get(doc(db, 'apps', 'runway', 'plans', uid)),
@@ -888,10 +917,28 @@ export async function setHorizonStateWith(
         Promise.all(
           cancels.map((cancel) => readCancel(transaction, uid, cancel)),
         ),
+        Promise.all(
+          endBills.map(({ itemId }) =>
+            Promise.all([
+              transaction.get(planDoc(uid, 'items', itemId)),
+              transaction.get(planDoc(uid, 'changes', getEndChangeId(itemId))),
+            ]),
+          ),
+        ),
       ]);
     if (version.exists() || existing?.exists()) return false;
     if (!item.exists()) throw new Error(HORIZON_END_WORDS.gone);
     if (writes.includes(null))
+      throw new Error(HORIZON_END_WORDS.changedJustNow);
+    const isBillStopped = ([header]: (typeof bills)[number]) => {
+      const data = header.data() as Partial<PlanItemDoc> | undefined;
+      return (
+        data === undefined ||
+        (data.archivedAt ?? null) !== null ||
+        (data.endedAt ?? null) !== null
+      );
+    };
+    if (bills.some(isBillStopped))
       throw new Error(HORIZON_END_WORDS.changedJustNow);
     if (move) assertPlanStarted(plan.data(), move.date);
     places.forEach((place) => {
@@ -916,6 +963,24 @@ export async function setHorizonStateWith(
       sealed: changeSealed,
     } satisfies ChangeDoc);
     writes.forEach((write) => write?.());
+    endBills.forEach(({ itemId, heldChoice }, index) => {
+      const entryId = getEndEntryId(itemId, bills[index][1].exists(), now);
+      transaction.update(planDoc(uid, 'items', itemId), {
+        endedAt: input.on,
+        heldReleasedOn:
+          heldChoice === null
+            ? null
+            : getHeldReleaseDay(heldChoice, input.on + DAY_MS),
+      });
+      transaction.set(planDoc(uid, 'changes', entryId), {
+        id: entryId,
+        kind: 'ended',
+        createdAt: now,
+        effectiveFrom: input.on,
+        itemIds: [itemId],
+        sealed: endSealed[index],
+      } satisfies ChangeDoc);
+    });
     if (move && moveId !== null && moveSealed !== null) {
       markLedgerWrite(transaction, uid, plan.data(), [
         ...new Set([input.on, move.date]),
@@ -966,6 +1031,8 @@ interface EndHorizonInput {
   unlinks?: readonly HorizonLink[];
   /** Changes cancelled in the same transaction; their links are in `unlinks`, and an Undo reopens the event only. */
   cancels?: readonly CancelChangeInput[];
+  /** Bills the event made that end with it; an Undo reopens the event only, so they stay ended. */
+  endBills?: readonly EndBillInput[];
 }
 
 async function endHorizon(
@@ -1027,6 +1094,7 @@ async function endHorizon(
     on: today,
     move,
     cancels: input.cancels,
+    endBills: input.endBills,
   });
   return isWritten
     ? { itemId: input.itemId, versionId, before, after, move }
