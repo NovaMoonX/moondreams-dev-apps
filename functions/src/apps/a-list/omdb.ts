@@ -70,6 +70,7 @@ function toSearchResult(item: OmdbSearchItem): MovieSearchResult {
     title: item.Title.slice(0, 200),
     year: Number.isInteger(year) ? year : null,
     posterUrl: toPosterUrl(item.Poster),
+    overview: null,
   };
 }
 
