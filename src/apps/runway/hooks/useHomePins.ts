@@ -1,6 +1,7 @@
 import { useToast } from '@moondreamsdev/dreamer-ui/hooks';
 
 import { useAuth } from '@/hooks/useAuth';
+import { auth } from '@/lib/firebase/config';
 import { store, useAppDispatch, useAppSelector } from '@/store';
 import { waitUntil } from '@/utils/waitUntil';
 import { HOME_PIN_WORDS, HOME_TILE_COUNT } from '@apps/runway/constants';
@@ -51,17 +52,24 @@ export function useHomePins(today: DateOnly) {
     return holdSeq;
   };
 
-  const save = async (seq: number, write: () => Promise<void>) => {
+  const isStillHeld = (seq: number) =>
+    store.getState().runway.heldHomePins?.seq === seq;
+
+  const save = async (
+    uid: string,
+    seq: number,
+    write: () => Promise<string[]>,
+  ) => {
     try {
-      await write();
-      await waitUntil(() => store.getState().runway.heldHomePins?.seq !== seq, {
-        timeoutMs: HOLD_TIMEOUT_MS,
-      });
+      const written = await write();
+      // The server's list can differ from the held one when another device changed the pins meanwhile.
+      if (isStillHeld(seq)) dispatch(holdHomePins({ pins: written, seq }));
+      await waitUntil(() => !isStillHeld(seq), { timeoutMs: HOLD_TIMEOUT_MS });
       dispatch(releaseHomePins(seq));
-      return true;
+      return auth.currentUser?.uid === uid;
     } catch (error) {
-      dispatch(releaseHomePins(seq));
-      failed(error);
+      dispatch(releaseHomePins(null));
+      if (auth.currentUser?.uid === uid) failed(error);
       return false;
     }
   };
@@ -76,9 +84,9 @@ export function useHomePins(today: DateOnly) {
       ? Array.from(new Set([...pins, itemId]))
       : pins.filter((id) => id !== itemId);
     const seq = hold(next);
-    const isSaved = await save(seq, async () => {
+    const isSaved = await save(user.uid, seq, async () => {
       const encryption = await getRunwayEncryption(user.uid);
-      await setHomePin(user.uid, encryption, itemId, isPinned, liveIds);
+      return setHomePin(user.uid, encryption, itemId, isPinned, liveIds);
     });
     if (!isSaved) return;
     addToast({
@@ -92,9 +100,9 @@ export function useHomePins(today: DateOnly) {
   const reorder = async (order: string[]) => {
     if (!user) return;
     const seq = hold(order);
-    await save(seq, async () => {
+    await save(user.uid, seq, async () => {
       const encryption = await getRunwayEncryption(user.uid);
-      await setHomePinOrder(user.uid, encryption, order, liveIds);
+      return setHomePinOrder(user.uid, encryption, order, liveIds);
     });
   };
 

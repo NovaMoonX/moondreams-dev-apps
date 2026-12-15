@@ -463,8 +463,14 @@ export const runwaySlice = createSlice({
     ) => {
       state.heldHomePins = action.payload;
     },
-    releaseHomePins: (state, action: PayloadAction<number>) => {
-      if (state.heldHomePins?.seq === action.payload) state.heldHomePins = null;
+    /** Lets go of the hold a save laid, or of any hold when `seq` is null (a failed save, since a later hold was built on it). */
+    releaseHomePins: (state, action: PayloadAction<number | null>) => {
+      if (
+        action.payload === null ||
+        state.heldHomePins?.seq === action.payload
+      ) {
+        state.heldHomePins = null;
+      }
     },
     setPlan: (state, action: PayloadAction<OpenPlan | null>) => {
       state.plan = action.payload;
