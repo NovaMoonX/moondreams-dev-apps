@@ -1,7 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
 
+import { ArrowLeftRight, Wallet } from 'lucide-react';
+
 import AppCheckbox from '@/components/AppCheckbox';
 import { useToast } from '@moondreamsdev/dreamer-ui/hooks';
+import { getErrorMessage } from '@/utils/errorUtils';
 
 import SectionDivider from '@/components/SectionDivider';
 import TickMark from '@/components/TickMark';
@@ -14,7 +17,10 @@ import {
   formatRelativeDayUTC,
 } from '@/utils/formatUtils';
 import { formatCents, formatCentsShort } from '@/utils/moneyUtils';
+import ActionGroup from '@/components/ActionGroup';
+import ActionRow from '@/components/ActionRow';
 import ChecklistGroup from '@/components/ChecklistGroup';
+import SensitiveValue from '@/components/SensitiveValue';
 import ItemRow from '@apps/runway/components/ItemRow';
 import ItemSheet from '@apps/runway/components/ItemSheet';
 import MoveRow from '@apps/runway/components/MoveRow';
@@ -49,13 +55,17 @@ import {
   setLinesDone,
   undoBillsPaid,
 } from '@apps/runway/store/actions/moveActions';
-import { selectAccountMoves } from '@apps/runway/store/selectors/moveSelectors';
+import {
+  selectAccountMoves,
+  selectPayTransfers,
+} from '@apps/runway/store/selectors/moveSelectors';
 import {
   selectAccounts,
   selectBillPayments,
   selectCostPayments,
   selectHorizonItems,
   selectOpenDay,
+  selectOpenRoutes,
   selectStance,
 } from '@apps/runway/store/selectors/runwaySelectors';
 import { useRecordedEmoji } from '@apps/runway/hooks/useItemEmoji';
@@ -73,8 +83,14 @@ import { needsPaidAmount, useBillPaid } from '@apps/runway/hooks/useBillPaid';
 import { getBillCardName, getCardName } from '@apps/runway/utils/cardText';
 import { getMarkCardId } from '@apps/runway/engine/autoPayWrite';
 import { isTrackingLevel } from '@apps/runway/engine/level';
+import {
+  toHopView,
+  toMoveNotes,
+  toNoteView,
+} from '@apps/runway/utils/moveText';
+import { useRunwayUrlState } from '@apps/runway/useRunwayUrlState';
+import { getAccountMoveName } from '@apps/runway/utils/accountText';
 import { UNDO_WINDOW_MS } from '@/lib/undo';
-import { getMoveLineId } from '@apps/runway/engine/moveTick';
 import { type ListedDay } from '@apps/runway/engine/depositDays';
 
 interface ChecklistBillRowProps {
@@ -380,9 +396,34 @@ function ChecklistScreen({ day, lines }: ChecklistScreenProps) {
   const accountMoves = useAppSelector((state) =>
     selectAccountMoves(state, today, day.dayKey),
   );
-  const moveDoneCount = accountMoves.filter((move) =>
-    done.has(getMoveLineId(move.accountId)),
+  const plan = useAppSelector((state) =>
+    selectPayTransfers(state, today, day.dayKey),
+  );
+  const hasRoutes = useAppSelector(
+    (state) => selectOpenRoutes(state).length > 0,
+  );
+  const { openRoutes } = useRunwayUrlState();
+  const notes = openDay?.moveNotes ?? {};
+  const liveIds = new Set(plan.transfers.map((transfer) => transfer.lineId));
+  const hopRows = [
+    ...plan.transfers.map((transfer) => ({
+      view:
+        done.has(transfer.lineId) && notes[transfer.lineId]
+          ? toNoteView(transfer.lineId, notes[transfer.lineId])
+          : toHopView(transfer, accounts),
+      toAccountId: transfer.toAccountId,
+    })),
+    ...Object.entries(notes)
+      .filter(([lineId]) => done.has(lineId) && !liveIds.has(lineId))
+      .map(([lineId, note]) => ({
+        view: toNoteView(lineId, note),
+        toAccountId: note.toAccountId,
+      })),
+  ];
+  const moveDoneCount = hopRows.filter((row) =>
+    done.has(row.view.lineId),
   ).length;
+  const landing = accounts.find((entry) => entry.id === plan.stays?.accountId);
   const horizons = useAppSelector((state) => selectHorizonItems(state, today));
   const costPayments = useAppSelector((state) =>
     selectCostPayments(state, today),
@@ -575,9 +616,28 @@ function ChecklistScreen({ day, lines }: ChecklistScreenProps) {
   const setDone = async (lineIds: readonly string[], isDone: boolean) => {
     if (!user) return;
     try {
-      await setLinesDone(user.uid, day.dayKey, lineIds, isDone, doneIds);
-    } catch {
-      addToast({ title: CHECKLIST_WORDS.tickFailed, type: 'error' });
+      await setLinesDone(
+        user.uid,
+        day.dayKey,
+        lineIds,
+        isDone,
+        doneIds,
+        isDone
+          ? toMoveNotes(
+              plan.transfers.filter((transfer) =>
+                lineIds.includes(transfer.lineId),
+              ),
+              accounts,
+            )
+          : undefined,
+      );
+    } catch (tickError) {
+      console.error('Checklist tick failed', tickError);
+      addToast({
+        title: CHECKLIST_WORDS.tickFailed,
+        description: getErrorMessage(tickError, ''),
+        type: 'error',
+      });
     }
   };
 
@@ -648,33 +708,102 @@ function ChecklistScreen({ day, lines }: ChecklistScreenProps) {
           ))}
         </ChecklistGroup>
       )}
-      {accountMoves.length > 0 && (
-        <ChecklistGroup
-          label={ACCOUNT_MOVE_WORDS.group}
-          onToggleAll={
-            accountMoves.length > 1
-              ? (isDone) =>
-                  void setDone(
-                    accountMoves.map((move) => getMoveLineId(move.accountId)),
-                    isDone,
-                  )
-              : undefined
-          }
-          doneCount={moveDoneCount}
-          total={accountMoves.length}
-        >
-          {accountMoves.map((move) => (
-            <MoveRow
-              key={move.accountId}
-              move={move}
-              accounts={accounts}
-              isDone={done.has(getMoveLineId(move.accountId))}
-              onDone={(isDone) =>
-                void setDone([getMoveLineId(move.accountId)], isDone)
-              }
-            />
-          ))}
-        </ChecklistGroup>
+      {hopRows.length > 0 && (
+        <>
+          <ChecklistGroup
+            label={ACCOUNT_MOVE_WORDS.group}
+            onToggleAll={
+              hopRows.length > 1
+                ? (isDone) =>
+                    void setDone(
+                      hopRows.map((row) => row.view.lineId),
+                      isDone,
+                    )
+                : undefined
+            }
+            doneCount={moveDoneCount}
+            total={hopRows.length}
+          >
+            {hopRows.map((row) => (
+              <MoveRow
+                key={row.view.lineId}
+                view={row.view}
+                accounts={accounts}
+                move={
+                  accountMoves.find(
+                    (move) => move.accountId === row.toAccountId,
+                  ) ?? null
+                }
+                toAccountId={row.toAccountId}
+                isDone={done.has(row.view.lineId)}
+                onDone={(isDone) => void setDone([row.view.lineId], isDone)}
+              />
+            ))}
+          </ChecklistGroup>
+          <p className='text-muted-foreground px-1 text-sm'>
+            {ACCOUNT_MOVE_WORDS.hint}
+          </p>
+          {!hasRoutes &&
+            plan.transfers.some((transfer) => transfer.isUnrouted) && (
+              <ActionGroup>
+                <ActionRow
+                  isGrouped
+                  hasChevron
+                  icon={<ArrowLeftRight />}
+                  label={ACCOUNT_MOVE_WORDS.routesDoor}
+                  subtitle={ACCOUNT_MOVE_WORDS.routesDoorSub}
+                  onClick={openRoutes}
+                />
+              </ActionGroup>
+            )}
+          {plan.stays !== null && plan.stays.items.length > 0 && landing && (
+            <div className='space-y-2'>
+              <SectionDivider
+                label={ACCOUNT_MOVE_WORDS.staysHeading(
+                  getAccountMoveName(landing, accounts),
+                )}
+                trailing={
+                  <span className='text-sm font-medium tabular-nums'>
+                    <SensitiveValue>
+                      {formatCents(plan.stays.totalCents)}
+                    </SensitiveValue>
+                  </span>
+                }
+              />
+              <ul className='border-border divide-border bg-card divide-y rounded-2xl border'>
+                {plan.stays.items.map((item) => (
+                  <ItemRow
+                    key={item.itemId ?? 'free'}
+                    name={
+                      item.itemId === null
+                        ? ACCOUNT_MOVE_WORDS.staysFree
+                        : item.name
+                    }
+                    emoji={
+                      item.itemId === null ? null : emojiOf(null, item.itemId)
+                    }
+                    leading={
+                      item.itemId === null ? (
+                        <span
+                          className='border-border bg-accent text-foreground grid size-10 shrink-0 place-items-center rounded-xl border'
+                          aria-hidden='true'
+                        >
+                          <Wallet className='h-5 w-5' />
+                        </span>
+                      ) : undefined
+                    }
+                    detail={
+                      item.itemId === null
+                        ? null
+                        : ACCOUNT_MOVE_WORDS.staysSetAside
+                    }
+                    figure={formatCents(item.cents)}
+                  />
+                ))}
+              </ul>
+            </div>
+          )}
+        </>
       )}
       {hasCosts && (
         <ChecklistGroup
