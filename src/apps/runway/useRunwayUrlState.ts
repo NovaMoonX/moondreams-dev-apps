@@ -12,6 +12,7 @@ import { useNavigate } from 'react-router-dom';
 import {
   isHistoryStep,
   keepEntryFor,
+  leaveEntryToReopen,
   markHistoryStep,
 } from '@/hooks/useBackHistory';
 
@@ -418,16 +419,46 @@ export function useRunwayUrlState() {
     setRequestedCheckFrom(null, { history: 'replace' });
   };
 
-  /** Leaves the open full-page view for a tab in one update, so the first frame after the tap is that tab; the view's own history entry takes the plain address first, so stepping back off it lands on the screen it opened from. */
-  const leaveViewForTab = (tab: RunwayTab, section?: PlanSection) => {
-    const address = new URL(window.location.href);
-    ['view', 'method', 'checkEnvelope', 'checkFrom'].forEach((key) =>
-      address.searchParams.delete(key),
-    );
-    window.history.replaceState(window.history.state, '', address);
-    closeView();
-    if (section) showPlanSection(section);
-    return showTab(tab);
+  /** Leaves the open full-page view for a tab in one update, pushed over the view's entry so Back reopens the view. */
+  const leaveViewForTab = async (
+    tab: RunwayTab,
+    section?: PlanSection,
+    spendKind?: (typeof SPEND_KINDS)[number],
+  ) => {
+    if (requestedView === null) {
+      if (section) showPlanSection(section);
+      if (spendKind) showSpendKind(spendKind);
+      return showTab(tab);
+    }
+    const push = { history: 'push' } as const;
+    leaveEntryToReopen('view');
+    if (requestedOpenItem !== null) closeOpenItem();
+    [
+      setRequestedView,
+      setRequestedMethod,
+      setRequestedCheckEnvelope,
+      setRequestedCheckFrom,
+      setRequestedFixes,
+      setRequestedAdd,
+      setRequestedUndatedBills,
+      setRequestedAllDue,
+      setRequestedPurchase,
+    ].forEach((clear) => void clear(null, push));
+    if (section) {
+      void setRequestedSection(
+        section === DEFAULT_PLAN_SECTION ? null : section,
+        push,
+      );
+    }
+    if (spendKind) {
+      void setRequestedSpendKind(spendKind, push);
+      void setRequestedPeriod(null, push);
+    }
+    await setRequestedTab(tab === DEFAULT_RUNWAY_TAB ? null : tab, push);
+    // Not a tab step: the Home tab shows Home in place rather than stepping back into the view.
+    const { reopenFor, ...entry } = window.history.state ?? {};
+    void reopenFor;
+    window.history.replaceState(entry, '');
   };
 
   const state = {
