@@ -57,6 +57,8 @@ export interface MovieSearchResult {
   title: string;
   year: number | null;
   posterUrl: string | null;
+  /** The film's synopsis, trimmed; null when the provider has none. */
+  overview: string | null;
 }
 
 export interface PopularMovie extends MovieSearchResult {
@@ -64,14 +66,12 @@ export interface PopularMovie extends MovieSearchResult {
   opensOn: number | null;
   /** https link to the film's trailer on YouTube; null when the provider has none. */
   trailerUrl: string | null;
-  /** The film's synopsis, trimmed; null when the provider has none. */
-  overview: string | null;
   /** Up to three genre names, most prominent first. */
   genres: string[];
 }
 
 export type AListOverlay =
-  /** `quick` is the trailers loop: one tap saves a result with the default priority and the search stays open. */
+  /** `quick` is the trailers loop: one tap saves a result with the default priority, which the person can change on the pick's card, and the search stays open. */
   | { kind: 'add'; destination: 'watchlist'; mode?: 'quick' }
   /** `date` is a local "YYYY-MM-DD" the date field starts on. */
   /** `past` is the backfill loop: "Add + another" keeps the drawer open for the next movie. */
