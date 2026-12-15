@@ -27,6 +27,10 @@ import type {
   OpenEmailIntake,
 } from '@apps/runway/store/listeners/emailListeners';
 import type { ClosingState } from '@apps/runway/engine/closings';
+import {
+  isSameHomeSections,
+  readHomeSections,
+} from '@apps/runway/utils/homeSections';
 import { readHistory } from '@apps/runway/store/historyView';
 import type { OpenFiguresSnapshot } from '@apps/runway/utils/figuresSnapshot';
 import type {
@@ -50,6 +54,7 @@ import type {
   OpenMove,
   OpenPurchase,
   OpenRecord,
+  HomeSectionSetting,
   OpenPlan,
   OpenVersion,
   PlanItemDoc,
@@ -62,6 +67,7 @@ export interface RunwayState {
   plan: OpenPlan | null;
   /** The pin order this device just saved, shown over the plan until the plan shows it; `seq` names the save that laid it. */
   heldHomePins: { pins: string[]; seq: number } | null;
+  heldHomeSections: { sections: HomeSectionSetting[]; seq: number } | null;
   isLoaded: boolean;
   /** The server's stored figures, a head start for Home until the ledger is read; null when there are none. */
   figuresSnapshot: OpenFiguresSnapshot | null;
@@ -354,6 +360,7 @@ const initialState: RunwayState = {
   keyStatus: 'idle',
   plan: null,
   heldHomePins: null,
+  heldHomeSections: null,
   isLoaded: false,
   figuresSnapshot: null,
   serverRanAt: null,
@@ -472,6 +479,20 @@ export const runwaySlice = createSlice({
         state.heldHomePins = null;
       }
     },
+    holdHomeSections: (
+      state,
+      action: PayloadAction<{ sections: HomeSectionSetting[]; seq: number }>,
+    ) => {
+      state.heldHomeSections = action.payload;
+    },
+    releaseHomeSections: (state, action: PayloadAction<number | null>) => {
+      if (
+        action.payload === null ||
+        state.heldHomeSections?.seq === action.payload
+      ) {
+        state.heldHomeSections = null;
+      }
+    },
     setPlan: (state, action: PayloadAction<OpenPlan | null>) => {
       state.plan = action.payload;
       const held = state.heldHomePins;
@@ -482,6 +503,16 @@ export const runwaySlice = createSlice({
         held.pins.every((id, index) => shown[index] === id)
       ) {
         state.heldHomePins = null;
+      }
+      const heldSections = state.heldHomeSections;
+      if (
+        heldSections &&
+        isSameHomeSections(
+          heldSections.sections,
+          readHomeSections(action.payload?.homeSections ?? null),
+        )
+      ) {
+        state.heldHomeSections = null;
       }
       state.isLoaded = true;
       syncShown(state);
@@ -800,6 +831,8 @@ export const {
   clearRunway,
   holdHomePins,
   releaseHomePins,
+  holdHomeSections,
+  releaseHomeSections,
   endHeadStart,
   startHeadStart,
   setPlan,

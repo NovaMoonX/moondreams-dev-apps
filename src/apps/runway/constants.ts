@@ -2065,8 +2065,7 @@ export const TRACK_INVITE_WORDS = {
 
 export const HOME_ACCOUNTS_WORDS = {
   title: 'Accounts',
-  titleWithCards: 'Accounts and cards',
-  seeAll: 'See all',
+  manage: 'Manage accounts',
   offerTitle: 'Add your accounts so paydays can say where your money goes',
   offerLaterFailed: 'Couldn’t put this off',
   offerBody:
@@ -2076,6 +2075,20 @@ export const HOME_ACCOUNTS_WORDS = {
   offerRow: 'Add your accounts',
   offerRowSub: 'So paydays can say where your money goes',
   failed: 'That did not save. Nothing was changed.',
+} as const;
+
+export const HOME_SECTIONS_WORDS = {
+  title: 'Customize Home',
+  subtitle: 'Choose what Home shows, and in what order.',
+  names: {
+    accounts: 'Accounts',
+    cards: 'Cards',
+    envelopes: 'Envelopes',
+    nextIncome: 'Next income day',
+  },
+  dragHandle: 'Drag to rearrange',
+  showOne: (name: string) => `Show ${name} on Home`,
+  failed: 'That didn’t save. Try again.',
 } as const;
 
 export const HOME_WORDS = {
@@ -5525,7 +5538,6 @@ export const CARD_WORDS = {
     `${bank} doesn\u2019t share card minimums with Runway, so this card shows none`,
   homeTitle: 'Cards',
   homeSeeAll: 'See all',
-  homeSeeAllCards: 'See all cards',
   totalOwed: (amount: string) => `${amount} waiting to be paid on your cards`,
   nothingOwed: 'Nothing waiting to be paid on your cards',
   dueWarning: (name: string, date: string, amount: string) =>

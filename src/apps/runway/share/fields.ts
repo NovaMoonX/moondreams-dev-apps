@@ -116,6 +116,7 @@ const PLAN_SEALED_FIELDS_FIELDS = {
   bankBackedSeenAt: 'notUseful',
   horizonNudgeDismissed: 'notUseful',
   homePins: 'notUseful',
+  homeSections: 'notUseful',
   timeZone: 'notUseful',
   moneyRoutes: 'notUseful',
 } satisfies Record<keyof PlanSealedFields, ShareDecision>;

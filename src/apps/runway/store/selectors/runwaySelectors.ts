@@ -110,6 +110,7 @@ import {
 import { needsNewHome } from '@apps/runway/engine/rules';
 import { getOpenRoutes } from '@apps/runway/engine/routes';
 import { readHomePins } from '@apps/runway/utils/homePins';
+import { readHomeSections } from '@apps/runway/utils/homeSections';
 import type {
   BillFundedBy,
   BillVersion,
@@ -512,6 +513,17 @@ export const selectHomePins = createSelector(
       saved,
       envelopes.map(({ item }) => item.id),
     ),
+);
+
+/** Home's sections in the person's order, with each one's switch, as the person last set them. */
+export const selectHomeSections = createSelector(
+  [
+    (state: RootState) =>
+      state.runway.heldHomeSections?.sections ??
+      state.runway.plan?.homeSections ??
+      null,
+  ],
+  readHomeSections,
 );
 
 export type { ResolvedBill };
