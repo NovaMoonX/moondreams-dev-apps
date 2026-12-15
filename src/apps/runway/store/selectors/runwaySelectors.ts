@@ -15,6 +15,7 @@ import {
   getLinkHistoryRanges,
   toHistoryPurchases,
 } from '@apps/runway/engine/mergeMatch';
+import { isCardFeeBill } from '@apps/runway/engine/cardFees';
 import { toItemLooks } from '@apps/runway/engine/itemLooks';
 import { getTwinMergingIds } from '@apps/runway/engine/emailTwins';
 import {
@@ -2093,6 +2094,40 @@ export const selectHolderById = createSelector([selectAccounts], getHolderById);
 
 export const selectIsAccountsLoaded = (state: RootState) =>
   state.runway.isAccountsLoaded;
+
+/** The listed bills, goals and envelopes on `on` that no open account holds: what the "where it is kept" question lists. */
+export const selectUnheldIds = createSelector(
+  [selectHolderById, selectBills, selectGoals, selectEnvelopes],
+  (holderById, bills, goals, envelopes) =>
+    new Set(
+      [...bills, ...goals, ...envelopes]
+        .map(({ item }) => item.id)
+        .filter((id) => holderById[id] === undefined),
+    ),
+);
+
+const selectIsHoldsPromptOff = (state: RootState) =>
+  state.runway.plan?.holdsPrompt?.isOff === true;
+
+/** The items to mark where they live while their account is not chosen: those the question lists, with two or more accounts, the question not turned off, and a card's annual fee left out since only its card changes it. A "Not now" on Home's row hides the row, never these marks. */
+export const selectKeptInAskedIds = createSelector(
+  [
+    selectIsAccountsLoaded,
+    selectAccounts,
+    selectIsHoldsPromptOff,
+    selectUnheldIds,
+    selectBills,
+  ],
+  (isLoaded, accounts, isOff, unheldIds, bills) => {
+    if (!isLoaded || accounts.length < 2 || isOff) return new Set<string>();
+    const feeIds = new Set(
+      bills
+        .filter(({ version }) => isCardFeeBill(version.payload))
+        .map(({ item }) => item.id),
+    );
+    return new Set([...unheldIds].filter((id) => !feeIds.has(id)));
+  },
+);
 
 /** Each open account with what its open goals, envelopes and bills hold on `on`, keyed by account id. An archived or ended item holds nothing. */
 export const selectAccountHoldings = createSelector(

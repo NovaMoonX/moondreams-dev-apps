@@ -1,11 +1,9 @@
 import { useNow } from '@/hooks/useNow';
 import { useAppSelector } from '@/store';
 import { todayAsUtcDate } from '@apps/runway/engine/dates';
-import { getHolderById } from '@apps/runway/engine/accounts';
 import { isSavingFor } from '@apps/runway/engine/pace';
 import { describeBillRepeat } from '@apps/runway/engine/billRepeat';
 import { HOLDS_PROMPT_WORDS } from '@apps/runway/constants';
-import type { RootState } from '@/store';
 import type { BillFundedBy } from '@apps/runway/types';
 import { getAccountMoveName } from '@apps/runway/utils/accountText';
 import { isSavingUpBill } from '@apps/runway/utils/billText';
@@ -15,9 +13,10 @@ import {
   selectBills,
   selectEnvelopes,
   selectGoals,
-  selectHolderById,
   selectIsAccountsLoaded,
+  selectKeptInAskedIds,
   selectMainAccountId,
+  selectUnheldIds,
 } from '@apps/runway/store/selectors/runwaySelectors';
 
 export type HeldKind = 'bill' | 'goal' | 'envelope';
@@ -48,19 +47,11 @@ const describeBillBuild = (fundedBy: BillFundedBy, isSavedUp: boolean) => {
 const byLongestWait = (a: UnheldItem, b: UnheldItem) =>
   Number(b.isSavedUp) - Number(a.isSavedUp) || a.name.localeCompare(b.name);
 
-/** Whether an item should be nudged to choose the account its money waits in: two or more accounts, none holds it, and the person has not said "Don't ask again". */
-export const selectIsKeptInAsked = (state: RootState, itemId: string) => {
-  const accounts = selectAccounts(state);
-  return (
-    selectIsAccountsLoaded(state) &&
-    accounts.length >= 2 &&
-    state.runway.plan?.holdsPrompt?.isOff !== true &&
-    selectHolderById(state)[itemId] === undefined
-  );
-};
-
+/** Whether an item is marked on its row and sheet as still needing the account its money waits in. */
 export const useIsKeptInAsked = (itemId: string) =>
-  useAppSelector((state) => selectIsKeptInAsked(state, itemId));
+  useAppSelector((state) =>
+    selectKeptInAskedIds(state, todayAsUtcDate()).has(itemId),
+  );
 
 /** The open goals, envelopes and bills no open account holds, the accounts to pick from (linked first), and whether the "where are they kept" question is worth asking now: only with two or more accounts, since one account holds everything anyway. */
 export function useHoldsPrompt() {
@@ -74,9 +65,9 @@ export function useHoldsPrompt() {
   const mainAccountId = useAppSelector(selectMainAccountId);
   const choice = useAppSelector((state) => state.runway.plan?.holdsPrompt);
 
-  const holderById = getHolderById(accounts);
+  const unheldIds = useAppSelector((state) => selectUnheldIds(state, today));
   const isUnheld = ({ item }: { item: { id: string } }) =>
-    holderById[item.id] === undefined;
+    unheldIds.has(item.id);
   const billRows = bills
     .filter(isUnheld)
     .map(({ item, version: { payload } }) => {

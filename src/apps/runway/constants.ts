@@ -5560,7 +5560,7 @@ export const HOLDS_PROMPT_WORDS = {
       : `Until you choose, they count in ${main}.`,
   next: 'Choose where they are kept',
   intro:
-    'Runway sets money aside each pay for these. Choose the account it waits in until it is paid or spent.',
+    'Money set aside from your pays waits in an account until it is paid or spent. Choose which one for each of these.',
   whyLabel: 'Why it matters',
   whyTitle: 'Why choose an account',
   why: "Some money builds up over more than one paycheck: a yearly bill, a card's annual fee, or a car payment split across two pays. Choosing where it waits tells each payday which account to move it to, and explains what every account holds.",
@@ -5575,7 +5575,7 @@ export const HOLDS_PROMPT_WORDS = {
     },
     envelope: {
       title: 'Envelopes',
-      note: 'Put in each pay, waiting until you spend it',
+      note: 'Put in from your pays, waiting until you spend it',
     },
   },
   builds: {
@@ -5595,10 +5595,10 @@ export const HOLDS_PROMPT_WORDS = {
     envelope: 'Where its money waits until spent',
   },
   pickerNote: {
-    bill: 'Each pay sets a little aside for it. This is where that money waits until it is due.',
-    goal: 'Each pay puts something toward it. This is where those savings wait.',
+    bill: 'What your pays set aside for it waits here until it is due, so each payday knows where to move it.',
+    goal: 'What you save toward it waits here, so each payday knows where to move it.',
     envelope:
-      'Each pay puts money in it. This is where that money waits until you spend it.',
+      'What goes in it waits here until you spend it, so each payday knows where to move it.',
   },
   accountLabel: (name: string) => `Account for ${name}`,
   notSure: 'Not chosen yet',
