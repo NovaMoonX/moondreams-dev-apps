@@ -1619,9 +1619,16 @@ function ItemSheet({
             label={
               keptInAccount && !isKeptInAsked
                 ? ACCOUNT_WORDS.keptIn(keptInAccount.name)
-                : ACCOUNT_WORDS.keptInNotChosen
+                : ACCOUNT_WORDS.keptInLabel
             }
-            labelMark={isKeptInAsked && <KeptInMark />}
+            endNote={
+              isKeptInAsked && (
+                <>
+                  <KeptInMark />
+                  {ACCOUNT_WORDS.keptInChooseNote}
+                </>
+              )
+            }
             subtitle={getKeptInSubtitle()}
             onClick={
               keptInAccount === null || isKeptInAsked

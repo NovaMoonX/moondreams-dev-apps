@@ -4,7 +4,7 @@ import { HOLDS_PROMPT_WORDS } from '@apps/runway/constants';
 function KeptInMark() {
   return (
     <span
-      className='bg-primary ml-1.5 inline-block size-2 rounded-full align-middle'
+      className='bg-primary ml-1.5 inline-block shrink-0 size-2 rounded-full align-middle'
       title={HOLDS_PROMPT_WORDS.unchosenMark}
       aria-hidden='true'
     />
