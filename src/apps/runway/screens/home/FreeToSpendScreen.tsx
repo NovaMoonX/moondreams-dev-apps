@@ -106,8 +106,6 @@ function FreeToSpendScreen({ onClose }: FreeToSpendScreenProps) {
     openHeldView,
     closeHeldView,
     leaveViewForTab,
-    showSpendKind,
-    showSpendPeriod,
   } = useRunwayUrlState();
   const mask = useMaskedText();
   const { isHidden, toggle: toggleHidden } = useValuesHidden();
@@ -136,12 +134,10 @@ function FreeToSpendScreen({ onClose }: FreeToSpendScreenProps) {
       .reduce((sum, purchase) => sum - purchase.amountCents, 0);
     return cents === 0 ? null : formatCents(cents);
   };
-  // The tab's own history entry is written first, so the filter lands on it rather than on Home's; a hidden total opens to a list it can be checked against, so amounts show first.
-  const openMoneyIn = async () => {
+  // A hidden total opens to a list it can be checked against, so amounts show with it, never on this screen as it leaves.
+  const openMoneyIn = () => {
+    void leaveViewForTab('spend', undefined, 'moneyIn');
     if (isHidden) toggleHidden();
-    await leaveViewForTab('spend');
-    showSpendKind('moneyIn');
-    showSpendPeriod(DEFAULT_SPEND_PERIOD);
   };
   const isChecking = view === 'checkAmount';
   const isCheckingBalance = view === 'checkBalance';
@@ -469,7 +465,7 @@ function FreeToSpendScreen({ onClose }: FreeToSpendScreenProps) {
                     ? undefined
                     : mask(FREE_SUM_WORDS.moneyInSub(sumIn(true), sumIn(false)))
                 }
-                onClick={() => void openMoneyIn()}
+                onClick={openMoneyIn}
               />
               {onItsWayCents > 0 && (
                 <ActionRow
@@ -481,7 +477,7 @@ function FreeToSpendScreen({ onClose }: FreeToSpendScreenProps) {
                   subtitle={mask(
                     FREE_SUM_WORDS.onItsWaySub(formatCents(onItsWayCents)),
                   )}
-                  onClick={() => void openMoneyIn()}
+                  onClick={openMoneyIn}
                 />
               )}
             </LevelGate>

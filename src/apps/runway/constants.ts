@@ -1884,6 +1884,7 @@ export const TRACK_INVITE_WORDS = {
 
 export const HOME_ACCOUNTS_WORDS = {
   title: 'Accounts',
+  titleWithCards: 'Accounts and cards',
   seeAll: 'See all',
   offerTitle: 'Add your accounts so paydays can say where your money goes',
   offerLaterFailed: 'Couldn’t put this off',
@@ -4963,10 +4964,15 @@ export const ROUTE_WORDS = {
   addTitle: 'Add a route',
   from: 'From',
   to: 'To',
-  pick: 'Pick an account',
+  fromTitle: 'Where does the money start?',
+  toTitle: 'Where does it go?',
+  needFrom: 'Pick where the money starts.',
+  needTo: 'Pick where it goes.',
   add: 'Add route',
   cancel: 'Cancel',
   needBoth: 'Pick both accounts.',
+  discardTitle: 'Leave without adding the route?',
+  discardMessage: 'Your picks will not be kept.',
   removeRow: 'Remove this route',
   removeSub: 'Money no longer moves this way in your payday list',
   removeTitle: 'Remove route',
@@ -5156,6 +5162,7 @@ export const CARD_WORDS = {
     `${bank} doesn\u2019t share card minimums with Runway, so this card shows none`,
   homeTitle: 'Cards',
   homeSeeAll: 'See all',
+  homeSeeAllCards: 'See all cards',
   totalOwed: (amount: string) => `${amount} on your cards`,
   nothingOwed: 'Nothing waiting on your cards',
   dueWarning: (name: string, date: string, amount: string) =>
