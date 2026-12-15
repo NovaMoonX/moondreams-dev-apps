@@ -46,6 +46,8 @@ interface ItemRowProps {
   leading?: ReactNode;
   /** The single most useful fact, on one muted line. */
   detail?: string | null;
+  /** A picture in the detail's place (two accounts and an arrow); its words belong in `ariaLabel`. */
+  detailNode?: ReactNode;
   /** A figure before the detail, set off from it ("$120 left · "); an over one reads in the destructive colour. */
   detailLead?: { text: string; isOver: boolean } | null;
   /** A detail that asks for a decision on this row reads in the normal colour. */
@@ -76,6 +78,8 @@ interface ItemRowProps {
   ariaLabel?: string;
   /** What a screen reader hears while private amounts are hidden; defaults to the name alone. */
   hiddenAriaLabel?: string;
+  /** What the chevron opens, when the name alone (an amount) doesn't say. */
+  openLabel?: string;
   /** A row ticked from a checklist: tapping the row ticks it and the chevron opens the sheet. */
   tick?: {
     checked: boolean;
@@ -106,6 +110,7 @@ function ItemRow({
   emoji = null,
   leading,
   detail,
+  detailNode,
   detailLead = null,
   isDetailStrong = false,
   isDetailWarning = false,
@@ -122,6 +127,7 @@ function ItemRow({
   isAction = false,
   ariaLabel: givenAriaLabel,
   hiddenAriaLabel,
+  openLabel,
   tick,
   reorder,
   isHighlighted = false,
@@ -155,6 +161,7 @@ function ItemRow({
   const shownDetail =
     reorder?.isFixed && reorder.fixedNote ? reorder.fixedNote : detail;
   const hasDetail =
+    Boolean(detailNode) ||
     Boolean(shownDetail) ||
     Boolean(warningLine) ||
     Boolean(detailNote) ||
@@ -175,7 +182,10 @@ function ItemRow({
           <span className='min-w-0 flex-1 truncate'>{warningLine}</span>
         </span>
       )}
-      {hasDetail && !warningLine && (
+      {detailNode && !warningLine && (
+        <span className='mt-0.5 block'>{detailNode}</span>
+      )}
+      {hasDetail && !warningLine && !detailNode && (
         <span
           className={join(
             'block text-sm break-words',
@@ -433,7 +443,7 @@ function ItemRow({
             variant='tertiary'
             size='stripped'
             className='text-muted-foreground! mt-3 mr-1 grid size-10 shrink-0 place-items-center'
-            aria-label={`Open ${name}`}
+            aria-label={`Open ${openLabel ?? name}`}
             onClick={onOpen}
           >
             <ChevronRight className='h-4 w-4' aria-hidden='true' />

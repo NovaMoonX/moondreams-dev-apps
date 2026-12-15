@@ -6,6 +6,10 @@ import { db } from '@lib/firebase/config';
 import { generateUuid } from '@/utils/idUtils';
 import { ACCOUNT_WORDS } from '@apps/runway/constants';
 import { openJson, sealJson } from '@apps/runway/security';
+import {
+  openPlanFields,
+  sealPlanFields,
+} from '@apps/runway/store/actions/planActions';
 import { describeAccountBalance } from '@apps/runway/utils/accountText';
 import type {
   AccountDoc,
@@ -15,6 +19,7 @@ import type {
   Cents,
   DateOnly,
   OpenAccount,
+  PlanDoc,
   RunwayEncryption,
 } from '@apps/runway/types';
 
@@ -383,6 +388,30 @@ export async function setAccountBalance(
       sealed,
       updatedAt: Date.now(),
     });
+    transaction.set(changeRef(uid, change.id), change);
+  });
+}
+
+/** Makes an account the one the pay comes in to, or `null` to clear it, and logs the change; reads the plan fresh so another device's change to a plan field is kept. */
+export async function setMainAccount(
+  uid: string,
+  encryption: RunwayEncryption,
+  accountId: string | null,
+  summary: string,
+): Promise<void> {
+  const planRef = doc(db, 'apps', 'runway', 'plans', uid);
+  await runHeldTransaction(uid, async (transaction) => {
+    const snapshot = await transaction.get(planRef);
+    if (!snapshot.exists()) throw new Error('The plan is gone.');
+    const current = await openPlanFields(
+      snapshot.data() as PlanDoc,
+      encryption,
+    );
+    const [sealed, change] = await Promise.all([
+      sealPlanFields(current, encryption, { mainAccountId: accountId }),
+      getChangeDoc(encryption, summary),
+    ]);
+    transaction.update(planRef, { sealed, updatedAt: Date.now() });
     transaction.set(changeRef(uid, change.id), change);
   });
 }
