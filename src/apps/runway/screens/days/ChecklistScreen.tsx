@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 
-import { ArrowLeftRight, Landmark, Wallet } from 'lucide-react';
+import { ArrowLeftRight, ChevronDown, Landmark, Wallet } from 'lucide-react';
+import { Button } from '@moondreamsdev/dreamer-ui/components';
+import { join } from '@moondreamsdev/dreamer-ui/utils';
 
 import AppCheckbox from '@/components/AppCheckbox';
 import { useToast } from '@moondreamsdev/dreamer-ui/hooks';
@@ -47,6 +49,7 @@ import {
 import { todayAsUtcDate } from '@apps/runway/engine/dates';
 import { getLineTitle } from '@apps/runway/engine/differences';
 import type { CostPayment } from '@apps/runway/engine/horizon';
+import type { PayStays } from '@apps/runway/engine/payTransfers';
 import { countMarks } from '@apps/runway/engine/progress';
 import { useCostPaid } from '@apps/runway/hooks/useCostPaid';
 import { getRunwayEncryption } from '@apps/runway/queries/runwayKeyQueries';
@@ -355,6 +358,77 @@ interface ChecklistScreenProps {
 }
 
 /** What to do with the money of a confirmed day: the bills it set money aside for, ready to pay or still waiting for the rest. */
+const STAYS_SHOWN = 3;
+
+/** What stays in the account the pay lands in: the largest set-aside items first and the rest folded, Free to Spend always shown last. */
+function StaysList({ heading, stays }: { heading: string; stays: PayStays }) {
+  const emojiOf = useRecordedEmojiResolver();
+  const [isAllShown, setIsAllShown] = useState(false);
+  const setAside = stays.items
+    .filter((item) => item.itemId !== null)
+    .sort((a, b) => b.cents - a.cents);
+  const free = stays.items.filter((item) => item.itemId === null);
+  const hiddenCount = setAside.length - STAYS_SHOWN;
+  const shown = [
+    ...(isAllShown ? setAside : setAside.slice(0, STAYS_SHOWN)),
+    ...free,
+  ];
+  return (
+    <div className='space-y-2'>
+      <SectionDivider
+        label={heading}
+        trailing={
+          <span className='text-sm font-medium tabular-nums'>
+            <SensitiveValue>{formatCents(stays.totalCents)}</SensitiveValue>
+          </span>
+        }
+      />
+      <ul className='border-border divide-border bg-card divide-y rounded-2xl border'>
+        {shown.map((item) => (
+          <ItemRow
+            key={item.itemId ?? 'free'}
+            name={
+              item.itemId === null ? ACCOUNT_MOVE_WORDS.staysFree : item.name
+            }
+            emoji={item.itemId === null ? null : emojiOf(null, item.itemId)}
+            leading={
+              item.itemId === null ? (
+                <span
+                  className='border-border bg-accent text-foreground grid size-10 shrink-0 place-items-center rounded-xl border'
+                  aria-hidden='true'
+                >
+                  <Wallet className='h-5 w-5' />
+                </span>
+              ) : undefined
+            }
+            detail={
+              item.itemId === null ? null : ACCOUNT_MOVE_WORDS.staysSetAside
+            }
+            figure={formatCents(item.cents)}
+          />
+        ))}
+      </ul>
+      {hiddenCount > 0 && (
+        <Button
+          type='button'
+          variant='tertiary'
+          aria-expanded={isAllShown}
+          className='text-muted-foreground! h-auto min-h-10 w-full gap-1 text-sm font-normal'
+          onClick={() => setIsAllShown((isShown) => !isShown)}
+        >
+          {isAllShown
+            ? ACCOUNT_MOVE_WORDS.staysShowFewer
+            : ACCOUNT_MOVE_WORDS.staysShowMore(hiddenCount)}
+          <ChevronDown
+            className={join('size-4', isAllShown && 'rotate-180')}
+            aria-hidden='true'
+          />
+        </Button>
+      )}
+    </div>
+  );
+}
+
 function ChecklistScreen({ day, lines }: ChecklistScreenProps) {
   const { user } = useAuth();
   const { addToast } = useToast();
@@ -777,51 +851,12 @@ function ChecklistScreen({ day, lines }: ChecklistScreenProps) {
               </ActionGroup>
             )}
           {plan.stays !== null && plan.stays.items.length > 0 && landing && (
-            <div className='space-y-2'>
-              <SectionDivider
-                label={ACCOUNT_MOVE_WORDS.staysHeading(
-                  getAccountMoveName(landing, accounts),
-                )}
-                trailing={
-                  <span className='text-sm font-medium tabular-nums'>
-                    <SensitiveValue>
-                      {formatCents(plan.stays.totalCents)}
-                    </SensitiveValue>
-                  </span>
-                }
-              />
-              <ul className='border-border divide-border bg-card divide-y rounded-2xl border'>
-                {plan.stays.items.map((item) => (
-                  <ItemRow
-                    key={item.itemId ?? 'free'}
-                    name={
-                      item.itemId === null
-                        ? ACCOUNT_MOVE_WORDS.staysFree
-                        : item.name
-                    }
-                    emoji={
-                      item.itemId === null ? null : emojiOf(null, item.itemId)
-                    }
-                    leading={
-                      item.itemId === null ? (
-                        <span
-                          className='border-border bg-accent text-foreground grid size-10 shrink-0 place-items-center rounded-xl border'
-                          aria-hidden='true'
-                        >
-                          <Wallet className='h-5 w-5' />
-                        </span>
-                      ) : undefined
-                    }
-                    detail={
-                      item.itemId === null
-                        ? null
-                        : ACCOUNT_MOVE_WORDS.staysSetAside
-                    }
-                    figure={formatCents(item.cents)}
-                  />
-                ))}
-              </ul>
-            </div>
+            <StaysList
+              heading={ACCOUNT_MOVE_WORDS.staysHeading(
+                getAccountMoveName(landing, accounts),
+              )}
+              stays={plan.stays}
+            />
           )}
         </>
       )}
