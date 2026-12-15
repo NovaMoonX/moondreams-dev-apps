@@ -51,9 +51,11 @@ import {
   listMonths,
   toMonthKey,
 } from '@apps/runway/engine/closings';
+import PaydayCodeLookup from '@apps/runway/components/PaydayCodeLookup';
 import { todayAsUtcDate } from '@apps/runway/engine/dates';
 import { isTrackingLevel } from '@apps/runway/engine/level';
 import { isRefundLike } from '@apps/runway/engine/matching';
+import { findCodesIn } from '@apps/runway/engine/transferCodes';
 import { getSpendRange } from '@apps/runway/utils/spendPeriod';
 import { useNow } from '@/hooks/useNow';
 import { useSpendSeen } from '@apps/runway/hooks/useSpendSeen';
@@ -749,6 +751,7 @@ function SpendScreen() {
             )}
           </FilterBar>
         )}
+        {hasBar && <PaydayCodeLookup query={query} />}
         {doors.length > 0 && (
           <div className='space-y-2'>
             {Array.from({ length: Math.ceil(doors.length / 2) }, (_, row) =>
@@ -802,7 +805,10 @@ function SpendScreen() {
             </ul>
           </div>
         )}
-        {matches.length === 0 && showOnItsWay ? null : matches.length === 0 ? (
+        {matches.length === 0 &&
+        (showOnItsWay ||
+          (hasBar && findCodesIn(query).length > 0)) ? null : matches.length ===
+          0 ? (
           <p className='text-muted-foreground text-sm'>
             {ofKind.length === 0 && kindId === null
               ? SPEND_PERIOD_WORDS.emptyPeriod
