@@ -16,8 +16,8 @@ export interface BackRow {
   amount: string | null;
   note: string | null;
   isOver: boolean;
-  /** Absent on a request written before the field. */
-  isSoon?: boolean;
+  /** Missing on a request written before the field. */
+  isSoon: boolean | null;
 }
 
 export interface BackSection {

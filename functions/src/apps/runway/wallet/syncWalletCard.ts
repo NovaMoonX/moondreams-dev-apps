@@ -57,11 +57,11 @@ export interface WalletBackRequest {
       amount: string | null;
       note: string | null;
       isOver: boolean;
-      isSoon?: boolean;
+      isSoon: boolean | null;
     }[];
   }[];
-  /** What a screen reader says for the picture, so the drawing can put it on the card itself; absent on a request written before the field. */
-  description?: string;
+  /** What a screen reader says for the picture, so the drawing can put it on the card itself; missing on a request written before the field. */
+  description: string | null;
   requestedAt: number;
 }
 

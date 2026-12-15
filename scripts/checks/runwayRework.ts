@@ -467,6 +467,7 @@ console.log('runway rework: every case passed');
         owedCents: 820_50,
         dueOn: day(12, 14),
         isPastDue: false,
+        soonText: null,
       },
       {
         id: 's',
@@ -474,6 +475,7 @@ console.log('runway rework: every case passed');
         owedCents: 40_00,
         dueOn: null,
         isPastDue: false,
+        soonText: null,
       },
     ],
     accounts: [

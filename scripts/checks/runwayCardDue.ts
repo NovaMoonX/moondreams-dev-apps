@@ -569,6 +569,7 @@ assert.deepEqual(
       owedCents: 1234567,
       dueOn: Date.UTC(2027, 8, 30),
       isPastDue: true,
+      soonText: null,
     })),
     accounts: Array.from({ length: 12 }, (_, index) => ({
       id: `q${index}`,
@@ -905,6 +906,7 @@ assert.deepEqual(
         owedCents: 4000,
         dueOn: null,
         isPastDue: false,
+        soonText: null,
       },
     ],
     accounts: [{ id: 'a', name: 'Checking', cents: 100000 }],
@@ -982,7 +984,13 @@ assert.deepEqual(
       title: 'Cards',
       total: '$1 owed',
       rows: [
-        { label: '<b>"Ann" & co</b>', amount: '$1', note: null, isOver: true },
+        {
+          label: '<b>"Ann" & co</b>',
+          amount: '$1',
+          note: null,
+          isOver: true,
+          isSoon: false,
+        },
       ],
     },
   ]);
@@ -1032,7 +1040,9 @@ assert.deepEqual(
     {
       title: 'A',
       total: null,
-      rows: [{ label: 'x', amount: null, note: null, isOver: false }],
+      rows: [
+        { label: 'x', amount: null, note: null, isOver: false, isSoon: null },
+      ],
     },
   ];
   assert.equal(
