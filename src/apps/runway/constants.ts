@@ -2032,6 +2032,7 @@ export const TRACK_INVITE_WORDS = {
 
 export const HOME_ACCOUNTS_WORDS = {
   title: 'Accounts',
+  titleWithCards: 'Accounts and cards',
   seeAll: 'See all',
   offerTitle: 'Add your accounts so paydays can say where your money goes',
   offerLaterFailed: 'Couldn’t put this off',
@@ -5491,6 +5492,7 @@ export const CARD_WORDS = {
     `${bank} doesn\u2019t share card minimums with Runway, so this card shows none`,
   homeTitle: 'Cards',
   homeSeeAll: 'See all',
+  homeSeeAllCards: 'See all cards',
   totalOwed: (amount: string) => `${amount} waiting to be paid on your cards`,
   nothingOwed: 'Nothing waiting to be paid on your cards',
   dueWarning: (name: string, date: string, amount: string) =>
