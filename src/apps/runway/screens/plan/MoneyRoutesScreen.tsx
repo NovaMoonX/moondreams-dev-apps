@@ -11,6 +11,7 @@ import FormSheet from '@/components/FormSheet';
 import ModalFooterActions from '@/components/ModalFooterActions';
 import QuestionFlow from '@/components/QuestionFlow';
 import Subview from '@/components/Subview';
+import { useDiscardGuard } from '@/hooks/useDiscardGuard';
 import { useQuestionFlow, type QuestionStep } from '@/hooks/useQuestionFlow';
 import { useAppSelector } from '@/store';
 import { BankChoiceList } from '@apps/runway/components/AccountPicker';
@@ -278,6 +279,12 @@ function AddRouteSheet({
 }: AddRouteSheetProps) {
   const [from, setFrom] = useState(initialFrom);
   const [to, setTo] = useState('');
+  const requestClose = useDiscardGuard({
+    isDirty: from !== initialFrom || to !== '',
+    onClose,
+    title: ROUTE_WORDS.discardTitle,
+    message: ROUTE_WORDS.discardMessage,
+  });
   const steps: QuestionStep[] = [
     {
       id: 'from',
@@ -337,13 +344,13 @@ function AddRouteSheet({
         : ROUTE_WORDS.refusals[refusal];
 
   return (
-    <FormSheet isOpen onClose={onClose} title={ROUTE_WORDS.addTitle}>
+    <FormSheet isOpen onClose={requestClose} title={ROUTE_WORDS.addTitle}>
       <div className='space-y-5'>
         <QuestionFlow flow={questions} />
         <ModalFooterActions
           note={note}
           cancelAction={
-            <Button type='button' variant='secondary' onClick={onClose}>
+            <Button type='button' variant='secondary' onClick={requestClose}>
               {ROUTE_WORDS.cancel}
             </Button>
           }

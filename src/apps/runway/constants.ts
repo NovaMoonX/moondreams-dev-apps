@@ -5295,6 +5295,8 @@ export const ROUTE_WORDS = {
   add: 'Add route',
   cancel: 'Cancel',
   needBoth: 'Pick both accounts.',
+  discardTitle: 'Leave without adding the route?',
+  discardMessage: 'Your picks will not be kept.',
   removeRow: 'Remove this route',
   removeSub: 'Money no longer moves this way in your payday list',
   removeTitle: 'Remove route',
