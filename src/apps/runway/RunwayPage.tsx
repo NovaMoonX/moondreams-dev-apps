@@ -43,6 +43,7 @@ import { useStartDraft } from '@apps/runway/utils/startDraft';
 import HomeScreen from '@apps/runway/screens/home/HomeScreen';
 import RuleOverCover from '@apps/runway/components/RuleOverCover';
 import AccountsScreen from '@apps/runway/screens/plan/AccountsScreen';
+import MoneyRoutesScreen from '@apps/runway/screens/plan/MoneyRoutesScreen';
 import ChangeLogScreen from '@apps/runway/screens/plan/ChangeLogScreen';
 import DeletePlanScreen from '@apps/runway/screens/plan/DeletePlanScreen';
 import NotificationsScreen from '@apps/runway/screens/plan/NotificationsScreen';
@@ -222,6 +223,8 @@ function RunwayContent() {
     showDaysMonth,
     moreEntry,
     closeMoreEntry,
+    isRoutesOpen,
+    closeRoutes,
     view,
     openView,
     setStartMethod,
@@ -606,6 +609,14 @@ function RunwayContent() {
       return (
         <div>
           <FreeToSpendScreen onClose={closeView} />
+        </div>
+      );
+    }
+
+    if (isRoutesOpen) {
+      return (
+        <div>
+          <MoneyRoutesScreen onClose={closeRoutes} />
         </div>
       );
     }
