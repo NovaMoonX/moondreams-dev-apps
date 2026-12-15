@@ -2149,7 +2149,7 @@ export const selectChargedToAskedIds = createSelector(
         .filter(
           ({ version: { payload } }) =>
             !isCardFeeBill(payload) &&
-            payload.paidByCardId === null &&
+            !cards.some(({ id }) => id === payload.paidByCardId) &&
             keepPullAccountId(payload.accountId, accounts) === null,
         )
         .map(({ item }) => item.id),

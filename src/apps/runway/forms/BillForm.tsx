@@ -1616,7 +1616,7 @@ function BillFormBody({
             summaryLabel: BILL_PAY_WORDS.label,
             summaryValue: `${nameOfPayWay(payWay)}${isTracking && formData.paysItself ? ` · ${AUTO_PAY_WORDS.formSummary}` : ''}`,
             isAnswered: true,
-            isPreAnswered: true,
+            isPreAnswered: !(isLink && editing === undefined),
             render: ({ moveOn }: QuestionControls) => (
               <div className='space-y-4'>
                 {(shownCards.length > 0 || shownAccounts.length > 0) && (

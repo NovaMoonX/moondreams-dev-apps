@@ -5631,9 +5631,9 @@ export const HOLDS_PROMPT_WORDS = {
   },
   unchosenMark: 'An account to choose',
   sheetSub: {
-    bill: 'Where its money waits until it is due',
+    bill: 'Where it waits until due',
     goal: 'Where its savings wait',
-    envelope: 'Where its money waits until spent',
+    envelope: 'Where it waits until spent',
   },
   pickerNote: {
     bill: 'What your pays set aside for it waits here until it is due, so each payday knows where to move it.',
