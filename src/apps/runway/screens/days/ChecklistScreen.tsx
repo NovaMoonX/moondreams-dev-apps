@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 
-import { ArrowLeftRight, Wallet } from 'lucide-react';
+import { ArrowLeftRight, Landmark, Wallet } from 'lucide-react';
 
 import AppCheckbox from '@/components/AppCheckbox';
 import { useToast } from '@moondreamsdev/dreamer-ui/hooks';
@@ -24,6 +24,7 @@ import SensitiveValue from '@/components/SensitiveValue';
 import ItemRow from '@apps/runway/components/ItemRow';
 import ItemSheet from '@apps/runway/components/ItemSheet';
 import MoveRow from '@apps/runway/components/MoveRow';
+import MainAccountSheet from '@apps/runway/components/MainAccountSheet';
 import HorizonSheet from '@apps/runway/screens/plan/HorizonSheet';
 import PaidAmountSheet from '@apps/runway/components/PaidAmountSheet';
 import {
@@ -424,6 +425,10 @@ function ChecklistScreen({ day, lines }: ChecklistScreenProps) {
     done.has(row.view.lineId),
   ).length;
   const landing = accounts.find((entry) => entry.id === plan.stays?.accountId);
+  const [isPickingMain, setIsPickingMain] = useState(false);
+  const isLandingUnknown =
+    accounts.length >= 2 &&
+    plan.transfers.some((transfer) => transfer.fromAccountId === null);
   const horizons = useAppSelector((state) => selectHorizonItems(state, today));
   const costPayments = useAppSelector((state) =>
     selectCostPayments(state, today),
@@ -743,6 +748,21 @@ function ChecklistScreen({ day, lines }: ChecklistScreenProps) {
           <p className='text-muted-foreground px-1 text-sm'>
             {ACCOUNT_MOVE_WORDS.hint}
           </p>
+          {isLandingUnknown && (
+            <ActionGroup>
+              <ActionRow
+                isGrouped
+                hasChevron
+                icon={<Landmark />}
+                label={ACCOUNT_MOVE_WORDS.landingDoor}
+                subtitle={ACCOUNT_MOVE_WORDS.landingDoorSub}
+                onClick={() => setIsPickingMain(true)}
+              />
+            </ActionGroup>
+          )}
+          {isPickingMain && (
+            <MainAccountSheet onClose={() => setIsPickingMain(false)} />
+          )}
           {!hasRoutes &&
             plan.transfers.some((transfer) => transfer.isUnrouted) && (
               <ActionGroup>
