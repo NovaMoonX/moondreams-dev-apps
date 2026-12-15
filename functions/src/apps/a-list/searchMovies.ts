@@ -12,7 +12,7 @@ if (getApps().length === 0) {
 
 const SEARCH_CACHE_MS = 7 * 86_400_000;
 // Bump when the shape or order of results changes, so older cached searches are not served.
-const SEARCH_CACHE_VERSION = 2;
+const SEARCH_CACHE_VERSION = 3;
 const MIN_QUERY_LENGTH = 2;
 const MAX_QUERY_LENGTH = 100;
 
