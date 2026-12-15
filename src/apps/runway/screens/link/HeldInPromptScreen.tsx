@@ -3,14 +3,21 @@ import { useState } from 'react';
 import { Button } from '@moondreamsdev/dreamer-ui/components';
 import AppSelect from '@/components/AppSelect';
 
+import HelpTip from '@/components/HelpTip';
 import ModalFooterActions from '@/components/ModalFooterActions';
+import SectionDivider from '@/components/SectionDivider';
 import Subview from '@/components/Subview';
 import { useAuth } from '@/hooks/useAuth';
 import { useDiscardGuard } from '@/hooks/useDiscardGuard';
 import { getErrorMessage } from '@/utils/errorUtils';
 import ItemBadge from '@apps/runway/components/ItemBadge';
 import { ACCOUNT_WORDS, HOLDS_PROMPT_WORDS } from '@apps/runway/constants';
-import { useHoldsPrompt } from '@apps/runway/hooks/useHoldsPrompt';
+import {
+  HELD_KINDS,
+  useHoldsPrompt,
+  type UnheldItem,
+} from '@apps/runway/hooks/useHoldsPrompt';
+import { useLiveEmojiResolver } from '@apps/runway/hooks/useItemEmoji';
 import { useHoldsUndo } from '@apps/runway/hooks/useHoldsUndo';
 import { getRunwayEncryption } from '@apps/runway/queries/runwayKeyQueries';
 import {
@@ -52,6 +59,7 @@ function HeldInPromptScreen({ onClose }: HeldInPromptScreenProps) {
   const { user } = useAuth();
   const toastHoldsSaved = useHoldsUndo();
   const { unheld, accounts, mainName } = useHoldsPrompt();
+  const resolveEmoji = useLiveEmojiResolver();
   const [picks, setPicks] = useState<Readonly<Record<string, string>>>({});
   const [isSaving, setIsSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -148,6 +156,42 @@ function HeldInPromptScreen({ onClose }: HeldInPromptScreenProps) {
     </div>
   );
 
+  const renderRow = (item: UnheldItem) => (
+    <li key={item.id} className='flex flex-wrap items-center gap-3 p-3'>
+      <ItemBadge
+        name={item.name}
+        emoji={resolveEmoji(item.emoji, item.groupId)}
+      />
+      <span className='min-w-0 flex-1'>
+        <span className='block text-sm font-medium break-words'>
+          {item.name}
+        </span>
+        <span className='text-muted-foreground block text-[13px]'>
+          {item.howItBuilds}
+        </span>
+      </span>
+      <AppSelect
+        className='w-full sm:w-40 sm:shrink-0'
+        aria-label={HOLDS_PROMPT_WORDS.accountLabel(item.name)}
+        options={[
+          { text: HOLDS_PROMPT_WORDS.notSure, value: NO_ACCOUNT },
+          ...accounts.map((account) => ({
+            text: account.name,
+            value: account.id,
+            description: describeAccountLine(account),
+          })),
+        ]}
+        value={picks[item.id] ?? NO_ACCOUNT}
+        onChange={(value) =>
+          setPicks((current) => ({
+            ...current,
+            [item.id]: value === NO_ACCOUNT ? '' : value,
+          }))
+        }
+      />
+    </li>
+  );
+
   return (
     <Subview
       overlay
@@ -155,38 +199,37 @@ function HeldInPromptScreen({ onClose }: HeldInPromptScreenProps) {
       onClose={requestClose}
     >
       <div className='flex flex-1 flex-col gap-4 [&_.form-footer]:mt-auto'>
-        <p className='text-muted-foreground text-sm'>
-          {HOLDS_PROMPT_WORDS.subtitle(mainName)}
-        </p>
-        <ul className='border-border divide-border bg-card divide-y rounded-2xl border'>
-          {unheld.map((item) => (
-            <li key={item.id} className='flex flex-wrap items-center gap-3 p-3'>
-              <ItemBadge name={item.name} emoji={item.emoji} />
-              <span className='min-w-0 flex-1 text-sm font-medium break-words'>
-                {item.name}
-              </span>
-              <AppSelect
-                className='w-full sm:w-40 sm:shrink-0'
-                aria-label={HOLDS_PROMPT_WORDS.accountLabel(item.name)}
-                options={[
-                  { text: HOLDS_PROMPT_WORDS.notSure, value: NO_ACCOUNT },
-                  ...accounts.map((account) => ({
-                    text: account.name,
-                    value: account.id,
-                    description: describeAccountLine(account),
-                  })),
-                ]}
-                value={picks[item.id] ?? NO_ACCOUNT}
-                onChange={(value) =>
-                  setPicks((current) => ({
-                    ...current,
-                    [item.id]: value === NO_ACCOUNT ? '' : value,
-                  }))
-                }
-              />
-            </li>
-          ))}
-        </ul>
+        <div className='space-y-1'>
+          <div className='text-foreground text-sm'>
+            {HOLDS_PROMPT_WORDS.intro}{' '}
+            <HelpTip
+              title={HOLDS_PROMPT_WORDS.whyTitle}
+              linkLabel={HOLDS_PROMPT_WORDS.whyLabel}
+              className='text-sm'
+            >
+              {HOLDS_PROMPT_WORDS.why}
+            </HelpTip>
+          </div>
+          <p className='text-muted-foreground text-xs'>
+            {HOLDS_PROMPT_WORDS.subtitle(mainName)}
+          </p>
+        </div>
+        {HELD_KINDS.map((kind) => {
+          const rows = unheld.filter((item) => item.kind === kind);
+          if (rows.length === 0) return null;
+          const section = HOLDS_PROMPT_WORDS.sections[kind];
+          return (
+            <section key={kind} className='space-y-2'>
+              <SectionDivider label={section.title} />
+              <p className='text-muted-foreground text-center text-xs'>
+                {section.note}
+              </p>
+              <ul className='border-border divide-border bg-card divide-y rounded-2xl border'>
+                {rows.map(renderRow)}
+              </ul>
+            </section>
+          );
+        })}
         {error && (
           <p className='text-destructive text-sm' role='alert'>
             {error}

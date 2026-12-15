@@ -2088,6 +2088,9 @@ export const selectMainAccountId = (state: RootState): string | null =>
     ),
   );
 
+/** Which open account holds each item, by item id (the most recently changed account wins a tie). */
+export const selectHolderById = createSelector([selectAccounts], getHolderById);
+
 export const selectIsAccountsLoaded = (state: RootState) =>
   state.runway.isAccountsLoaded;
 

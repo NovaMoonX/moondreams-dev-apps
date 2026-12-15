@@ -5072,7 +5072,7 @@ export const ACCOUNT_WORDS = {
   changeMainSet: (name: string) => `Your main account is now ${name}`,
   changeMainCleared: 'Cleared the main account choice',
   keptIn: (name: string) => `Kept in · ${name}`,
-  keptInNone: 'Kept in · No account yet',
+  keptInNotChosen: 'Kept in · Not chosen yet',
   keptInSetAside: (amount: string) => `${amount} set aside`,
   keptInMain: 'Your main account',
   keptInForNow: (name: string) => `Counted in ${name} for now · Choose`,
@@ -5557,6 +5557,47 @@ export const HOLDS_PROMPT_WORDS = {
       ? 'Choose where each is kept so every dollar has a home.'
       : `Until you choose, they count in ${main}.`,
   next: 'Choose where they are kept',
+  intro:
+    'Runway sets money aside each pay for these. Choose the account it waits in until it is paid or spent.',
+  whyLabel: 'Why it matters',
+  whyTitle: 'Why choose an account',
+  why: "Some money builds up over more than one paycheck: a yearly bill, a card's annual fee, or a car payment split across two pays. Choosing where it waits tells each payday which account to move it to, and explains what every account holds.",
+  sections: {
+    bill: {
+      title: 'Bills',
+      note: 'Set aside from your pays, waiting until each is due',
+    },
+    goal: {
+      title: 'Goals',
+      note: 'Saved up over time, waiting until you use it',
+    },
+    envelope: {
+      title: 'Envelopes',
+      note: 'Put in each pay, waiting until you spend it',
+    },
+  },
+  builds: {
+    savedUp: 'saved up over several pays',
+    spread: 'spread across your pays',
+    payBefore: 'from the pay right before it is due',
+    pickedPay: 'from the pay you picked',
+    goal: 'Saved up each pay',
+    goalIdle: 'Not saving for it yet',
+    envelope: 'waits until spent',
+    envelopeIdle: 'Nothing goes in for now',
+  },
+  unchosenMark: 'Account not chosen yet',
+  sheetSub: {
+    bill: 'Where its money waits until it is due',
+    goal: 'Where its savings wait',
+    envelope: 'Where its money waits until spent',
+  },
+  pickerNote: {
+    bill: 'Each pay sets a little aside for it. This is where that money waits until it is due.',
+    goal: 'Each pay puts something toward it. This is where those savings wait.',
+    envelope:
+      'Each pay puts money in it. This is where that money waits until you spend it.',
+  },
   accountLabel: (name: string) => `Account for ${name}`,
   notSure: 'Not chosen yet',
   screenTitle: 'Where things are kept',

@@ -7,6 +7,8 @@ import { ChevronRight } from 'lucide-react';
 interface ActionRowProps {
   icon: ReactNode;
   label: string;
+  /** A small mark after the label (a dot that asks for attention). */
+  labelMark?: ReactNode;
   /** A consequence the label can't carry; leave it out when there is none. */
   subtitle?: string;
   onClick: () => void;
@@ -27,6 +29,7 @@ interface ActionRowProps {
 function ActionRow({
   icon,
   label,
+  labelMark,
   subtitle,
   onClick,
   isDisabled = false,
@@ -90,6 +93,7 @@ function ActionRow({
           )}
         >
           {label}
+          {labelMark}
         </span>
         {subtitle && (
           <span
