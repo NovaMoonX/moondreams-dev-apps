@@ -9,6 +9,7 @@ interface Page {
   goto: (url: string) => Promise<unknown>;
   reload: () => Promise<unknown>;
   goBack: () => Promise<unknown>;
+  close: () => Promise<void>;
   keyboard: { press: (key: string) => Promise<void> };
   waitForTimeout: (ms: number) => Promise<void>;
   url: () => string;
@@ -355,6 +356,43 @@ const runStepMark = async () => {
   );
 };
 await runStepMark();
+
+// A page opened in place and left for a tab reopens on Back on its own entry, never a second one: the next Back closes it, the one after leaves the app.
+const runLeaveToReopen = async (cpuRate: number, isReloaded = false) => {
+  const page = await browser.newPage();
+  if (cpuRate > 1) {
+    const cdp = await page.context().newCDPSession(page);
+    await cdp.send('Emulation.setCPUThrottlingRate', { rate: cpuRate });
+  }
+  await page.goto(`${origin}/home`);
+  await tap('Enter app')(page);
+  await tap('Open page')(page);
+  await tap('Leave for tab')(page);
+  if (isReloaded) await page.reload();
+  const where = () => {
+    const url = new URL(page.url());
+    return `${url.pathname}${url.search}`;
+  };
+  await back(page);
+  const first = where();
+  await back(page);
+  const second = where();
+  await back(page);
+  const third = where();
+  const label = `leave a page for a tab${isReloaded ? ', reload' : ''}, Back ×3${cpuRate > 1 ? ` (CPU ×${cpuRate})` : ''}`;
+  const isRight =
+    first === '/app?day=1' && second === '/app' && third === '/home';
+  if (!isRight) failures.push(`${label}: ${first}, ${second}, ${third}`);
+  console.log(
+    `${isRight ? 'ok  ' : 'FAIL'} ${label} → ${first}, ${second}, ${third}`,
+  );
+  await page.close();
+};
+await [1, 6].reduce(
+  (done, cpuRate) => done.then(() => runLeaveToReopen(cpuRate)),
+  Promise.resolve(),
+);
+await runLeaveToReopen(1, true);
 await browser.close();
 server.close();
 assert.deepEqual(
