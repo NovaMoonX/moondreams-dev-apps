@@ -1,5 +1,6 @@
 import { useState } from 'react';
 
+import SectionDivider from '@/components/SectionDivider';
 import SectionHeader from '@/components/SectionHeader';
 import ShowMoreButton from '@/components/ShowMoreButton';
 import { useAppSelector } from '@/store';
@@ -25,10 +26,12 @@ import { getListedCards } from '@apps/runway/engine/moveTick';
 
 interface HomeCardsProps {
   today: DateOnly;
+  /** Drawn under the accounts in one section: a "Cards" divider in place of its own header. */
+  isInline?: boolean;
 }
 
 /** The cards on Home, a few to a screen: those due soonest with money waiting first, then the largest balance; "See all" opens the full list. */
-function HomeCards({ today }: HomeCardsProps) {
+function HomeCards({ today, isInline = false }: HomeCardsProps) {
   const allCards = useAppSelector(selectAllCards);
   const { reserveByCard } = useAppSelector(selectBalances);
   const { showPlanSection, showTab } = useRunwayUrlState();
@@ -57,31 +60,38 @@ function HomeCards({ today }: HomeCardsProps) {
   const { isHidden } = useValuesHidden();
 
   if (cards.length === 0) return null;
+  const owed = mask(
+    describeCardsOwed(
+      cards,
+      toPostedByCard(reserveByCard, pendingByCard),
+      isHidden,
+    ),
+  );
+  const hasMore = cards.length > shown.length;
+  const seeAll = () => {
+    showPlanSection('cards');
+    showTab('plan');
+  };
   return (
     <div className='space-y-2'>
-      <SectionHeader
-        title={CARD_WORDS.homeTitle}
-        subtitle={mask(
-          describeCardsOwed(
-            cards,
-            toPostedByCard(reserveByCard, pendingByCard),
-            isHidden,
-          ),
-        )}
-        action={
-          cards.length > shown.length && (
-            <ShowMoreButton
-              isHeaderAction
-              onClick={() => {
-                showPlanSection('cards');
-                showTab('plan');
-              }}
-            >
-              {CARD_WORDS.homeSeeAll}
-            </ShowMoreButton>
-          )
-        }
-      />
+      {isInline ? (
+        <div className='space-y-1 pt-2'>
+          <SectionDivider label={CARD_WORDS.homeTitle} />
+          <p className='text-muted-foreground text-center text-sm'>{owed}</p>
+        </div>
+      ) : (
+        <SectionHeader
+          title={CARD_WORDS.homeTitle}
+          subtitle={owed}
+          action={
+            hasMore && (
+              <ShowMoreButton isHeaderAction onClick={seeAll}>
+                {CARD_WORDS.homeSeeAll}
+              </ShowMoreButton>
+            )
+          }
+        />
+      )}
       <ul className='border-border divide-border bg-card divide-y rounded-2xl border'>
         {shown.map((card) => (
           <CardRow
@@ -94,6 +104,13 @@ function HomeCards({ today }: HomeCardsProps) {
           />
         ))}
       </ul>
+      {isInline && hasMore && (
+        <div className='flex justify-end'>
+          <ShowMoreButton isHeaderAction onClick={seeAll}>
+            {CARD_WORDS.homeSeeAllCards}
+          </ShowMoreButton>
+        </div>
+      )}
       <CardSheets cards={cards} open={open} onChange={setOpen} />
     </div>
   );
