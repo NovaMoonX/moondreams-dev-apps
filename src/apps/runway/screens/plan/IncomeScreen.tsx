@@ -7,6 +7,7 @@ import EmptyCard from '@/components/EmptyCard';
 import FloatingAction from '@/components/FloatingAction';
 import SectionHeader from '@/components/SectionHeader';
 import { useNow } from '@/hooks/useNow';
+import { useValuesHidden } from '@/hooks/useValuesHidden';
 import { useAppSelector } from '@/store';
 import { formatDateOrdinalUTC } from '@/utils/formatUtils';
 import { formatCents } from '@/utils/moneyUtils';
@@ -137,8 +138,8 @@ interface PayLineRowProps {
   payLine: PayLineSealed;
   planStance: Stance;
   today: number;
-  /** The next pay's amount when a planned change means it differs from this one. */
-  nextAmount: string | null;
+  /** What the next coming pay brings, in cents, or null when none is coming. */
+  nextCents: number | null;
 }
 
 /** One pay: its name, when it arrives and its amount; it opens the pay's sheet. */
@@ -147,15 +148,20 @@ function PayLineRow({
   payLine,
   planStance,
   today,
-  nextAmount,
+  nextCents,
 }: PayLineRowProps) {
   const [isOpen, setIsOpen] = useState(false);
   const { openItem, closeOpenItem, showPlanSection } = useRunwayUrlState();
   const request = openItem?.itemId === itemId ? openItem : null;
   const stance = effectiveStance(planStance, payLine.stanceOverride);
-  const amount = formatCents(pick(stance, payLine.amount, 'income'));
+  const cents = pick(stance, payLine.amount, 'income');
+  const amount = formatCents(cents);
   const timing = describeTiming(payLine);
-  const nextWord = nextAmount === null ? null : `Next ${nextAmount}`;
+  const { isHidden } = useValuesHidden();
+  const nextWord =
+    isHidden || nextCents === null || nextCents === cents
+      ? null
+      : `Next ${formatCents(nextCents)}`;
 
   return (
     <>
@@ -217,13 +223,14 @@ function IncomeScreen() {
   const totalFigure = describePlanTotal({ kind: 'monthly', total });
   const sources = useAppSelector((state) => selectResolvedPlan(state, today));
   const comingDays = useAppSelector((state) => selectComingDays(state, today));
-  const getNextAmount = (itemId: string, current: string) => {
+  const getNextCents = (itemId: string) => {
     const next = comingDays.find((day) => day.payLineId === itemId);
     if (!next) return null;
-    const amount = formatCents(
-      pick(effectiveStance(stance, next.stanceOverride), next.amount, 'income'),
+    return pick(
+      effectiveStance(stance, next.stanceOverride),
+      next.amount,
+      'income',
     );
-    return amount === current ? null : amount;
   };
   const { addRequest, clearAdd } = useRunwayUrlState();
   const [formKey, setFormKey] = useState<number | null>(null);
@@ -272,19 +279,7 @@ function IncomeScreen() {
                     payLine={version.payload}
                     planStance={stance}
                     today={today}
-                    nextAmount={getNextAmount(
-                      item.id,
-                      formatCents(
-                        pick(
-                          effectiveStance(
-                            stance,
-                            version.payload.stanceOverride,
-                          ),
-                          version.payload.amount,
-                          'income',
-                        ),
-                      ),
-                    )}
+                    nextCents={getNextCents(item.id)}
                   />
                 ))}
               </ul>
