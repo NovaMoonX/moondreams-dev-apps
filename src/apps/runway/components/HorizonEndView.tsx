@@ -3,6 +3,7 @@ import { ArrowRightLeft, Check } from 'lucide-react';
 
 import { Button } from '@moondreamsdev/dreamer-ui/components';
 import { useToast } from '@moondreamsdev/dreamer-ui/hooks';
+import { join } from '@moondreamsdev/dreamer-ui/utils';
 
 import ActionGroup from '@/components/ActionGroup';
 import ActionRow from '@/components/ActionRow';
@@ -17,6 +18,7 @@ import SummaryRow from '@/components/SummaryRow';
 import { useAuth } from '@/hooks/useAuth';
 import { store, useAppSelector } from '@/store';
 import { getErrorMessage } from '@/utils/errorUtils';
+import { formatDateOrdinalUTC } from '@/utils/formatUtils';
 import { formatCents } from '@/utils/moneyUtils';
 import {
   ActionSection,
@@ -24,6 +26,7 @@ import {
 } from '@apps/runway/components/ActionSection';
 import EffectPreview from '@apps/runway/components/EffectPreview';
 import ChoiceCards from '@apps/runway/components/ChoiceCards';
+import HeldChoiceList from '@apps/runway/components/HeldChoiceList';
 import { MaskedText } from '@apps/runway/components/MaskedText';
 import {
   CHANGE_REASON_CHIPS,
@@ -34,6 +37,7 @@ import {
   MAX_NOTE_LENGTH,
 } from '@apps/runway/constants';
 import { DAY_MS, todayAsUtcDate } from '@apps/runway/engine/dates';
+import type { HeldChoice } from '@apps/runway/engine/endings';
 import {
   listCostPayments,
   listMadeBills,
@@ -62,8 +66,15 @@ import {
   selectCostPaid,
   selectEnvelopes,
   selectGoals,
+  selectItemNames,
+  selectStoppedBills,
 } from '@apps/runway/store/selectors/runwaySelectors';
-import type { HorizonLink, HorizonSealed, Stance } from '@apps/runway/types';
+import type {
+  HorizonCost,
+  HorizonLink,
+  HorizonSealed,
+  Stance,
+} from '@apps/runway/types';
 import {
   describeChangeLine,
   listCallOffChanges,
@@ -77,7 +88,38 @@ const MAX_STOPS_SHOWN = 3;
 
 type Choice = 'free' | 'keep' | 'place' | null;
 type ChangesChoice = 'cancel' | 'keep' | null;
-type Step = 'changes' | 'money' | 'details' | 'review';
+type BillsChoice = 'end' | 'keep' | null;
+type Step = 'changes' | 'bills' | 'money' | 'details' | 'review';
+
+interface MadeBill {
+  cost: HorizonCost;
+  billId: string;
+  name: string;
+}
+
+/** The bills an event made that still run, each under the bill's own name. */
+const listLiveMadeBills = (
+  horizon: Pick<HorizonSealed, 'costs'>,
+  items: readonly { id: string; kind: string }[],
+  stopped: Readonly<Record<string, unknown>>,
+  names: readonly { id: string; name: string }[],
+): MadeBill[] =>
+  listMadeBills(horizon).flatMap((cost) => {
+    const billId = cost.becameBillId;
+    const isLive =
+      billId !== null &&
+      !(billId in stopped) &&
+      items.some(({ id, kind }) => id === billId && kind === 'bill');
+    return isLive
+      ? [
+          {
+            cost,
+            billId,
+            name: names.find(({ id }) => id === billId)?.name ?? cost.name,
+          },
+        ]
+      : [];
+  });
 
 interface HorizonEndViewProps {
   itemId: string;
@@ -111,8 +153,14 @@ function HorizonEndView({
   const versions = useAppSelector((state) => state.runway.versions);
   const items = useAppSelector((state) => state.runway.items);
   const allCards = useAppSelector(selectAllCards);
+  const stoppedBills = useAppSelector((state) =>
+    selectStoppedBills(state, today),
+  );
+  const itemNames = useAppSelector(selectItemNames);
   const [pick, setPick] = useState<Choice>(null);
   const [changesPick, setChangesPick] = useState<ChangesChoice>(null);
+  const [billsPick, setBillsPick] = useState<BillsChoice>(null);
+  const [billsHeld, setBillsHeld] = useState<HeldChoice | null>(null);
   const [placeId, setPlaceId] = useState<string | null>(null);
   const [isPickerOpen, setIsPickerOpen] = useState(false);
   const [pickBeforePicker, setPickBeforePicker] = useState<Choice>(null);
@@ -138,14 +186,22 @@ function HorizonEndView({
         .sort((a, b) => a.dueOn - b.dueOn)
         .map(({ cost }) => cost)
     : [];
-  const bills = isCallOff ? listMadeBills(horizon) : [];
+  const bills = isCallOff
+    ? listLiveMadeBills(horizon, items, stoppedBills, itemNames)
+    : [];
+  const billsHeldCents = bills.reduce(
+    (sum, { billId }) =>
+      sum + Math.max(0, balances.assignedByItem[billId] ?? 0),
+    0,
+  );
+  const isAskingBillsHeld = billsPick === 'end' && billsHeldCents > 0;
   const changeRows = isCallOff
     ? listCallOffChanges(horizon.links, versions, items, today)
     : [];
   const cardNamer = getCardNamer(allCards);
   const rows = [
-    ...stops.map((cost) => ({ cost, isBill: false })),
-    ...bills.map((cost) => ({ cost, isBill: true })),
+    ...stops.map((cost) => ({ cost, name: cost.name, isBill: false })),
+    ...bills.map(({ cost, name }) => ({ cost, name, isBill: true })),
   ];
 
   const toPlace = (
@@ -189,6 +245,13 @@ function HorizonEndView({
   const getBlocker = () => {
     if (changeRows.length > 0 && changesPick === null)
       return HORIZON_END_WORDS.needsChangesChoice;
+    if (
+      bills.length > 0 &&
+      (billsPick === null || (isAskingBillsHeld && billsHeld === null))
+    )
+      return billsPick === null
+        ? HORIZON_END_WORDS.needsBillsChoice
+        : HELD_WORDS.blocker;
     if (where === null) {
       return pick === 'place'
         ? HORIZON_END_WORDS.needsPlace
@@ -231,6 +294,10 @@ function HorizonEndView({
                   toId: where.kind === 'place' ? where.toId : null,
                   cents: leftCents,
                 }
+              : undefined,
+          ends:
+            billsPick === 'end' && bills.length > 0
+              ? { itemIds: bills.map(({ billId }) => billId), endedAt: today }
               : undefined,
         } satisfies PreviewChange)
       : null;
@@ -320,6 +387,32 @@ function HorizonEndView({
       setError(HORIZON_END_WORDS.changedJustNow);
       return;
     }
+    const freshBills = isCallOff
+      ? listLiveMadeBills(
+          live,
+          store.getState().runway.items,
+          selectStoppedBills(store.getState(), todayAsUtcDate()),
+          selectItemNames(store.getState()),
+        )
+      : [];
+    const askedBills = new Set(bills.map(({ billId }) => billId));
+    const heldNow = freshBills.reduce(
+      (sum, { billId }) =>
+        sum +
+        Math.max(
+          0,
+          selectBalances(store.getState()).assignedByItem[billId] ?? 0,
+        ),
+      0,
+    );
+    if (
+      freshBills.length !== askedBills.size ||
+      freshBills.some(({ billId }) => !askedBills.has(billId)) ||
+      (billsPick === 'end' && heldNow !== billsHeldCents)
+    ) {
+      setError(HORIZON_END_WORDS.changedJustNow);
+      return;
+    }
     const why = reason.trim() === '' ? null : reason.trim();
     isSavingRef.current = true;
     setError(null);
@@ -341,6 +434,21 @@ function HorizonEndView({
             ? fresh.map(({ target, change }) =>
                 getCancelInput(change, target, todayAsUtcDate(), false),
               )
+            : [],
+        endBills:
+          billsPick === 'end'
+            ? freshBills.map(({ billId, name }) => ({
+                itemId: billId,
+                summary: HORIZON_END_WORDS.billEndSummary(name, live.name),
+                heldChoice:
+                  Math.max(
+                    0,
+                    selectBalances(store.getState()).assignedByItem[billId] ??
+                      0,
+                  ) > 0
+                    ? billsHeld
+                    : null,
+              }))
             : [],
       });
       if (written === null) {
@@ -367,6 +475,9 @@ function HorizonEndView({
               : null,
             changesPick === 'cancel' && fresh.length > 0
               ? HORIZON_END_WORDS.changesStayCancelled
+              : null,
+            billsPick === 'end' && freshBills.length > 0
+              ? HORIZON_END_WORDS.billsStayEnded(freshBills.length)
               : null,
           ]
             .filter(Boolean)
@@ -483,6 +594,11 @@ function HorizonEndView({
 
   const firstOpen = (): Step | null => {
     if (changeRows.length > 0 && changesPick === null) return 'changes';
+    if (
+      bills.length > 0 &&
+      (billsPick === null || (isAskingBillsHeld && billsHeld === null))
+    )
+      return 'bills';
     return holdsMoney && where === null ? 'money' : null;
   };
   const step: Step = editing ?? firstOpen() ?? 'review';
@@ -490,7 +606,9 @@ function HorizonEndView({
     if (step === 'review') return onBack();
     if (step === 'details' || (editing !== null && firstOpen() === null))
       return setEditing(null);
-    if (step === 'money' && changeRows.length > 0) return setEditing('changes');
+    if (step === 'money' && bills.length > 0) return setEditing('bills');
+    if ((step === 'money' || step === 'bills') && changeRows.length > 0)
+      return setEditing('changes');
     return onBack();
   };
 
@@ -568,6 +686,71 @@ function HorizonEndView({
     );
   }
 
+  if (step === 'bills') {
+    return (
+      <div className='flex flex-1 flex-col gap-4 [&_.form-footer]:mt-auto'>
+        <BackLink onBack={goBack} />
+        <ActionTitle>
+          {HORIZON_END_WORDS.billsQuestion(bills.length)}
+        </ActionTitle>
+        <ul className='border-border divide-border bg-card divide-y rounded-2xl border'>
+          {bills.map(({ billId, name, cost }) => (
+            <li key={billId} className='px-3 py-2 text-sm break-words'>
+              <MaskedText>
+                {HORIZON_END_WORDS.stopsRow(
+                  name,
+                  describeCostWhen(cost.schedule, cost.ending, cost.hasNoDate),
+                  null,
+                )}
+              </MaskedText>
+            </li>
+          ))}
+        </ul>
+        <ChoiceCards
+          options={[
+            {
+              value: 'end' as const,
+              title: HORIZON_END_WORDS.billsEndTitle(bills.length),
+              body: HORIZON_END_WORDS.billsEndBody(bills.length),
+            },
+            {
+              value: 'keep' as const,
+              title: HORIZON_END_WORDS.billsKeepTitle(bills.length),
+              body: HORIZON_END_WORDS.billsKeepBody(bills.length),
+            },
+          ]}
+          value={billsPick}
+          onChange={(choice) => {
+            setBillsPick(choice);
+            if (choice !== 'end' || billsHeldCents === 0) setEditing(null);
+            setError(null);
+          }}
+        />
+        {isAskingBillsHeld && (
+          <ActionSection
+            caption={mask(
+              HORIZON_END_WORDS.billsHeldCaption(formatCents(billsHeldCents)),
+            )}
+          >
+            <HeldChoiceList
+              value={billsHeld}
+              onChange={(choice) => {
+                setBillsHeld(choice);
+                setEditing(null);
+                setError(null);
+              }}
+              freeBody={HELD_WORDS.freeEnd(
+                formatDateOrdinalUTC(today + DAY_MS),
+              )}
+              keepBody={HELD_WORDS.keepBody}
+            />
+          </ActionSection>
+        )}
+        {footer}
+      </div>
+    );
+  }
+
   if (step === 'money') {
     return (
       <div className='flex flex-1 flex-col gap-4 [&_.form-footer]:mt-auto'>
@@ -621,13 +804,18 @@ function HorizonEndView({
         {isCallOff && rows.length > 0 && (
           <ActionSection caption={HORIZON_END_WORDS.whatStops}>
             <ul className='border-border divide-border bg-card divide-y rounded-2xl border'>
-              {rows.slice(0, MAX_STOPS_SHOWN).map(({ cost, isBill }) =>
+              {rows.slice(0, MAX_STOPS_SHOWN).map(({ cost, name, isBill }) =>
                 isBill ? (
                   <li
                     key={cost.id}
-                    className='text-muted-foreground px-3 py-2 text-sm break-words'
+                    className={join(
+                      'px-3 py-2 text-sm break-words',
+                      billsPick !== 'end' && 'text-muted-foreground',
+                    )}
                   >
-                    {HORIZON_END_WORDS.staysBill(cost.name)}
+                    {billsPick === 'end'
+                      ? HORIZON_END_WORDS.endsBill(name)
+                      : HORIZON_END_WORDS.staysBill(name)}
                   </li>
                 ) : (
                   <li key={cost.id} className='px-3 py-2 text-sm break-words'>
@@ -697,6 +885,14 @@ function HorizonEndView({
             {HORIZON_END_WORDS.changesAnswer(changesPick, changeRows.length)}
           </SummaryRow>
         )}
+        {bills.length > 0 && billsPick !== null && (
+          <SummaryRow
+            label={HORIZON_END_WORDS.billsRowLabel(bills.length)}
+            onClick={() => setEditing('bills')}
+          >
+            {HORIZON_END_WORDS.billsAnswer(billsPick, bills.length)}
+          </SummaryRow>
+        )}
         {holdsMoney && where !== null && (
           <SummaryRow
             label={
@@ -715,7 +911,11 @@ function HorizonEndView({
             onClick={() => setEditing('details')}
           >
             {isCallOff && rows.length > 0
-              ? HORIZON_END_WORDS.detailsStops(stopCount, billCount)
+              ? HORIZON_END_WORDS.detailsStops(
+                  stopCount,
+                  billsPick === 'end' ? 0 : billCount,
+                  billsPick === 'end' ? billCount : 0,
+                )
               : HORIZON_END_WORDS.detailsDays}
           </SummaryRow>
         )}
