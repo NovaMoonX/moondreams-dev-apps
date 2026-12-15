@@ -1,7 +1,10 @@
+import { useCallback, useRef, useState } from 'react';
+import type { FocusEvent } from 'react';
 import { Button } from '@moondreamsdev/dreamer-ui/components';
 import { join } from '@moondreamsdev/dreamer-ui/utils';
 
 import { DOUGHNUT_SLOT_FILL_CLASSES } from '@/components/doughnutPalette';
+import ShowMoreButton from '@/components/ShowMoreButton';
 
 export interface SegmentedBarPart {
   id: string;
@@ -33,7 +36,42 @@ const getFill = (colourIndex: number | null, isFaint = false) =>
           colourIndex % DOUGHNUT_SLOT_FILL_CLASSES.length
         ];
 
-/** Parts of a whole as one tappable bar the width of the whole, with a chip per part under it; a part below zero is not drawn in the bar and keeps an outlined chip of its own after the rest, so the bar never hides that the parts above zero add up to more than the whole. */
+const SHOW_ALL = 'Show all';
+const SHOW_FEWER = 'Show fewer';
+
+/** Keeps a wrapping list of chips to its clamp height, reporting whether anything sits below it. */
+const useChipFold = () => {
+  const [isOpen, setIsOpen] = useState(false);
+  const [isOverflowing, setIsOverflowing] = useState(false);
+  const observer = useRef<ResizeObserver | null>(null);
+  const listRef = useCallback((list: HTMLUListElement | null) => {
+    observer.current?.disconnect();
+    observer.current = null;
+    if (list === null) return;
+    const measure = () =>
+      setIsOverflowing(
+        Array.from(list.children).some(
+          (chip) =>
+            (chip as HTMLElement).offsetTop +
+              (chip as HTMLElement).offsetHeight >
+            list.clientHeight,
+        ),
+      );
+    observer.current = new ResizeObserver(measure);
+    observer.current.observe(list);
+  }, []);
+  const openOnHiddenFocus = (event: FocusEvent<HTMLUListElement>) => {
+    const chip = (event.target as HTMLElement).closest('li');
+    if (
+      chip !== null &&
+      chip.offsetTop + chip.offsetHeight > event.currentTarget.clientHeight
+    )
+      setIsOpen(true);
+  };
+  return { isOpen, setIsOpen, isOverflowing, listRef, openOnHiddenFocus };
+};
+
+/** Parts of a whole as one tappable bar the width of the whole, with a chip per part under it, held to two lines with a Show all row when they would wrap further; a part below zero is not drawn in the bar and keeps an outlined chip of its own after the rest, so the bar never hides that the parts above zero add up to more than the whole. */
 function SegmentedBar({
   parts,
   selectedId = null,
@@ -45,6 +83,7 @@ function SegmentedBar({
   const drawn = parts.filter((part) => part.value > 0);
   const below = parts.filter((part) => part.value < 0);
   const toggle = (id: string) => onSelect?.(selectedId === id ? null : id);
+  const fold = useChipFold();
 
   if (isCompact) {
     return (
@@ -68,46 +107,63 @@ function SegmentedBar({
   }
 
   const chips = (isEqual: boolean) => (
-    <ul
-      className={join(
-        isEqual ? 'grid grid-cols-2 gap-2' : 'flex flex-wrap gap-1.5',
-      )}
-    >
-      {(isEqual ? parts : [...drawn, ...below]).map((part) => {
-        const isSelected = selectedId === part.id;
-        const isBelow = !isEqual && part.value < 0;
-        return (
-          <li key={part.id} className='min-w-0'>
-            <Button
-              type='button'
-              variant='tertiary'
-              size='stripped'
-              rounded='full'
-              aria-pressed={isSelected}
-              onClick={() => toggle(part.id)}
-              className={join(
-                'text-foreground! relative flex min-h-8 max-w-full items-center gap-1.5 border px-2.5 py-1 text-left text-[13px] font-normal after:absolute after:inset-x-0 after:-inset-y-[5px] after:content-[""]',
-                isEqual && 'w-full',
-                isSelected
-                  ? 'bg-accent border-foreground/30'
-                  : 'border-border bg-card',
-              )}
-            >
-              <span
+    <div className='space-y-1'>
+      <ul
+        ref={fold.listRef}
+        onFocus={fold.openOnHiddenFocus}
+        className={join(
+          isEqual ? 'grid grid-cols-2 gap-2' : 'flex flex-wrap gap-1.5',
+          '-my-[5px] py-[5px]',
+          !fold.isOpen &&
+            (isEqual
+              ? 'max-h-[5.125rem] overflow-hidden'
+              : 'max-h-20 overflow-hidden'),
+        )}
+      >
+        {(isEqual ? parts : [...drawn, ...below]).map((part) => {
+          const isSelected = selectedId === part.id;
+          const isBelow = !isEqual && part.value < 0;
+          return (
+            <li key={part.id} className='min-w-0'>
+              <Button
+                type='button'
+                variant='tertiary'
+                size='stripped'
+                rounded='full'
+                aria-pressed={isSelected}
+                onClick={() => toggle(part.id)}
                 className={join(
-                  'size-2.5 shrink-0 rounded-full',
-                  isBelow
-                    ? 'border-destructive border-[1.5px]'
-                    : getFill(part.colourIndex, part.isFaint),
+                  'text-foreground! relative flex min-h-8 max-w-full items-center gap-1.5 border px-2.5 py-1 text-left text-[13px] font-normal after:absolute after:inset-x-0 after:-inset-y-[5px] after:content-[""]',
+                  isEqual && 'w-full',
+                  isSelected
+                    ? 'bg-accent border-foreground/30'
+                    : 'border-border bg-card',
                 )}
-                aria-hidden='true'
-              />
-              <span className='min-w-0 truncate'>{part.label}</span>
-            </Button>
-          </li>
-        );
-      })}
-    </ul>
+              >
+                <span
+                  className={join(
+                    'size-2.5 shrink-0 rounded-full',
+                    isBelow
+                      ? 'border-destructive border-[1.5px]'
+                      : getFill(part.colourIndex, part.isFaint),
+                  )}
+                  aria-hidden='true'
+                />
+                <span className='min-w-0 truncate'>{part.label}</span>
+              </Button>
+            </li>
+          );
+        })}
+      </ul>
+      {(fold.isOverflowing || fold.isOpen) && (
+        <ShowMoreButton
+          isOpen={fold.isOpen}
+          onClick={() => fold.setIsOpen(!fold.isOpen)}
+        >
+          {fold.isOpen ? SHOW_FEWER : SHOW_ALL}
+        </ShowMoreButton>
+      )}
+    </div>
   );
 
   if (isHidden) {
