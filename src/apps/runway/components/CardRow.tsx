@@ -25,6 +25,7 @@ import {
   describeMinimumShort,
   getCardDueNow,
   getMinimumDueOn,
+  isCardDueSoon,
   getCardNameWithLastFour,
 } from '@apps/runway/utils/cardText';
 import { getLinkedStatement } from '@apps/runway/engine/moveTick';
@@ -120,6 +121,8 @@ function CardRow({
       name={name}
       leading={<BankBadge name={card.issuer} linkId={card.linkId} />}
       detail={parts.join(' ·\u00a0')}
+      isDetailWarning={isCardDueSoon(card, reserveCents, today, due)}
+      isDetailInked
       detailNote={isNotShared ? LINK_WORDS.notSharedShort : null}
       figure={formatCents(Math.max(0, reserveCents - pendingCents))}
       ariaLabel={`${name}${isNotShared ? `. ${LINK_WORDS.notSharedShort}` : ''}. Open`}

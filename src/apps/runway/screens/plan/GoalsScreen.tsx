@@ -11,7 +11,7 @@ import SectionDivider from '@/components/SectionDivider';
 import SectionHeader from '@/components/SectionHeader';
 import { useNow } from '@/hooks/useNow';
 import { useAppSelector } from '@/store';
-import { formatDateOrdinalUTC } from '@/utils/formatUtils';
+import { formatDateOrdinalUTC, formatNearDayUTC } from '@/utils/formatUtils';
 import { formatCents } from '@/utils/moneyUtils';
 import { MaskedText } from '@apps/runway/components/MaskedText';
 import {
@@ -184,7 +184,9 @@ function GoalsScreen() {
   const getStartsLine = (id: string) => {
     const startsOn = startsOnById.get(id) ?? null;
     return startsOn !== null && startsOn > today
-      ? BILL_WORDS.startsOn(formatDateOrdinalUTC(startsOn))
+      ? BILL_WORDS.startsOn(
+          formatNearDayUTC(startsOn, today, formatDateOrdinalUTC),
+        )
       : null;
   };
 

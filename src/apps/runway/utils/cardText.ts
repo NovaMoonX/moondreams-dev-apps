@@ -1,7 +1,8 @@
 import { toOrdinal } from '@apps/runway/utils/monthDays';
-import { formatDateOrdinalUTC } from '@/utils/formatUtils';
+import { formatDateOrdinalUTC, NEAR_DAY_LIMIT } from '@/utils/formatUtils';
 import { formatCents, formatCentsShort } from '@/utils/moneyUtils';
 import {
+  CARD_DUE_SOON_DAYS,
   CARD_DUE_WARN_DAYS,
   CARD_FEE_WORDS,
   CARD_ISSUERS,
@@ -115,7 +116,7 @@ export const getCardDueNow = (
   );
 };
 
-/** The one due fact a card shows: "Due Nov 14", "Due in 3 days" / "Due today" inside the warning window when money waits, "Past due since Oct 14", or "Due Nov 3 · not paid by Oct 14"; null with no due day. `due` is what `getCardDueNow` found. */
+/** The one due fact a card shows: "Due Nov 14", "Due today", "Due tomorrow" or "Due in 3 days" within three days, "Past due since Oct 14", or "Due Nov 3 · not paid by Oct 14"; null with no due day. `due` is what `getCardDueNow` found. */
 export const dayOf = (date: DateOnly) =>
   formatDateOrdinalUTC(date).replace(/ /g, '\u00a0');
 
@@ -130,14 +131,27 @@ export function describeCardDue(
   if (due?.rolledFrom) {
     return CARD_WORDS.dueRolled(dayOf(due.dueOn), dayOf(due.rolledFrom));
   }
-  // Counting down only while the warning is up, so a card already paid for reads as a plain date.
-  if (due !== null) {
-    return due.inDays === 0
-      ? CARD_WORDS.dueToday
-      : CARD_WORDS.dueInDays(due.inDays);
-  }
-  const dueOn = getNextDueOn(card.dueDay, today);
-  return dueOn === null ? null : CARD_WORDS.dueOn(dayOf(dueOn));
+  const dueOn = due?.dueOn ?? getNextDueOn(card.dueDay, today);
+  if (dueOn === null) return null;
+  const inDays = Math.round((dueOn - today) / 86_400_000);
+  if (inDays > NEAR_DAY_LIMIT) return CARD_WORDS.dueOn(dayOf(dueOn));
+  return inDays <= 0 ? CARD_WORDS.dueToday : CARD_WORDS.dueInDays(inDays);
+}
+
+/** Whether something is owed on the card and it is past due or due within `CARD_DUE_SOON_DAYS` (today included): the row and sheet then read in warning ink. `due` is what `getCardDueNow` found. */
+export function isCardDueSoon(
+  card: OpenCard,
+  reserveCents: Cents,
+  today: DateOnly,
+  due: DueCard | null,
+): boolean {
+  if (reserveCents <= 0 && due === null) return false;
+  if (due?.isPastDue) return true;
+  const dueOn = due?.dueOn ?? getNextDueOn(card.dueDay, today);
+  return (
+    dueOn !== null &&
+    Math.round((dueOn - today) / 86_400_000) <= CARD_DUE_SOON_DAYS
+  );
 }
 
 /** What the listed cards owe together, as Home and Plan's Cards header say it; a card paid ahead counts as nothing, as its row shows. While amounts are hidden it always names a figure, so "nothing owed" never gives the total away. */

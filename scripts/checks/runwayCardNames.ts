@@ -1,3 +1,7 @@
+import {
+  describeCardDue,
+  isCardDueSoon,
+} from '../../src/apps/runway/utils/cardText.ts';
 import assert from 'node:assert/strict';
 
 import type { OpenCard } from '../../src/apps/runway/types.ts';
@@ -23,6 +27,34 @@ assert.equal(
   getCardName(chaseBare, all),
   'Chase 2',
   'a name that is only the bank counts as unnamed',
+);
+
+const today = Date.UTC(2026, 11, 10);
+const dueCard = (dueDay: number) =>
+  ({ ...venture, dueDay, createdAt: 1 }) as OpenCard;
+const dueIn = (days: number, owed: number) => {
+  const card = dueCard(10 + days);
+  return [
+    describeCardDue(card, today, null),
+    isCardDueSoon(card, owed, today, null),
+  ];
+};
+assert.deepEqual(dueIn(0, 100), ['Due today', true], 'due today and owed');
+assert.deepEqual(dueIn(3, 100), ['Due in 3 days', true], 'three days, owed');
+assert.deepEqual(
+  dueIn(4, 100),
+  ['Due\u00a0Dec\u00a014th', false],
+  'four days is a date',
+);
+assert.deepEqual(
+  dueIn(7, 100),
+  ['Due\u00a0Dec\u00a017th', false],
+  'a week is a date',
+);
+assert.deepEqual(
+  dueIn(1, 0),
+  ['Due tomorrow', false],
+  'nothing owed is never soon',
 );
 
 console.log('Runway card names: ok');

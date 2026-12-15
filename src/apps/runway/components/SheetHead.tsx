@@ -14,6 +14,8 @@ interface SheetHeadProps {
   suffix?: string;
   /** The one short fact under the figure. */
   fact?: string | null;
+  /** Draws the fact in warning ink, for a deadline that is close. */
+  isFactWarning?: boolean;
   /** A small dot before the fact: the bank updated this figure a moment ago. */
   isFactFresh?: boolean;
   /** A second muted line under the fact, for a detail that only some records carry. */
@@ -34,6 +36,7 @@ function SheetHead({
   suffix,
   fact,
   isFactFresh = false,
+  isFactWarning = false,
   secondFact,
   help,
   helpTitle,
@@ -92,7 +95,14 @@ function SheetHead({
         </p>
       )}
       {fact && (
-        <p className='text-muted-foreground text-sm break-words'>
+        <p
+          className={join(
+            'text-sm break-words',
+            isFactWarning
+              ? 'text-(--runway-warning-ink)'
+              : 'text-muted-foreground',
+          )}
+        >
           <span className='line-clamp-3'>
             {isFactFresh && (
               <span

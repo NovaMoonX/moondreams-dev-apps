@@ -329,6 +329,7 @@ assert.deepEqual(
   assert.equal(late[0].dueOn, d(2026, 11, 20), 'the day the front names');
   assert.equal(late[0].isPastDue, true);
   assert.equal(late[0].soonText, null, 'a missed day is never "soon"');
+  assert.equal(late[0].agoText, null, 'a day weeks back stays a date');
   assert.equal(describeDueSoon(today, today), 'due today');
   assert.equal(describeDueSoon(d(2026, 12, 9), today), 'due tomorrow');
   assert.equal(describeDueSoon(d(2026, 12, 11), today), 'due in 3 days');
