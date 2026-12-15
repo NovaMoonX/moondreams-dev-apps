@@ -14,7 +14,7 @@ import { shallowEqual } from 'react-redux';
 import { useAppSelector } from '@/store';
 import { copyToClipboard } from '@/utils/clipboardUtils';
 import { toDialableNumber } from '@/utils/contactUtils';
-import { formatTime } from '@/utils/formatUtils';
+import { formatNearDay, formatTime } from '@/utils/formatUtils';
 import AvatarStack from '@/ui/AvatarStack';
 
 import { useAttentionFocus } from '../context/attentionFocusContext';
@@ -107,7 +107,8 @@ function formatDueLabel(timestamp: number, now: number, includeTime = false): st
   }
 
   if (diffDays > 0) {
-    return `In ${diffDays} day${diffDays === 1 ? '' : 's'}`;
+    const when = formatNearDay(timestamp, now);
+    return when.charAt(0).toUpperCase() + when.slice(1);
   }
 
   const overdueDays = Math.abs(diffDays);

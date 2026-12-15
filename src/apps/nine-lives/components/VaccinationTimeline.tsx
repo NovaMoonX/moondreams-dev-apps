@@ -5,7 +5,8 @@ import {
 import { join } from '@moondreamsdev/dreamer-ui/utils';
 
 import EllipsisDropdown from '@/components/EllipsisDropdown';
-import { formatDateTime } from '@/utils/formatUtils';
+import { useNow } from '@/hooks/useNow';
+import { formatDateTime, formatNearDay } from '@/utils/formatUtils';
 import type { Vaccination } from '@apps/nine-lives/types';
 import { usePagination } from '@apps/nine-lives/utils/usePagination';
 
@@ -35,6 +36,7 @@ function VaccinationTimeline({
   onLogDose,
   onViewHistory,
 }: VaccinationTimelineProps) {
+  const now = useNow();
   const sortedVaccinations = [...vaccinations].sort(
     (left, right) => right.lastAdministeredAt - left.lastAdministeredAt,
   );
@@ -84,7 +86,8 @@ function VaccinationTimeline({
                 </div>
                 {vaccination.expiresAt ? (
                   <div className='text-primary text-sm font-medium'>
-                    Next due: {formatDateTime(vaccination.expiresAt)}
+                    Next due:{' '}
+                    {formatNearDay(vaccination.expiresAt, now, formatDateTime)}
                   </div>
                 ) : null}
                 {latestDose?.lotNumber ? (

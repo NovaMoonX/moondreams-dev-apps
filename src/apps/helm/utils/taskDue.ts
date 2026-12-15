@@ -1,3 +1,4 @@
+import { formatNearDayUTC } from '@/utils/formatUtils';
 import { getDateTimeFormat } from '@/utils/timezoneUtils';
 
 import { DAY_MS } from '@apps/helm/constants';
@@ -18,13 +19,6 @@ export const toTaskDue = (value: unknown): TaskDue | null => {
   return null;
 };
 
-const getRelativeWord = (days: number) => {
-  if (days === 0) return 'Today';
-  if (days === 1) return 'Tomorrow';
-  if (days === -1) return 'Yesterday';
-  return null;
-};
-
 /** "Fri, Nov 13" for a date-only day, with the year when it isn't `year`. */
 export const formatWeekdayDayUTC = (
   day: number,
@@ -38,13 +32,21 @@ export const formatWeekdayDayUTC = (
     ...(new Date(day).getUTCFullYear() === year ? {} : { year: 'numeric' }),
   }).format(new Date(day));
 
-/** "Fri, Nov 13", or "Tomorrow, 9:00 AM" for a moment. A day-only due reads in UTC and a moment in `timeZone`. */
-export function formatTaskDue(due: TaskDue, timeZone: string, now: number) {
+/** "Fri, Nov 13", "In 3 days", or "Tomorrow, 9:00 AM" for a moment (a week out it is the date). `isMidLine` keeps the words lower-case after "Due". A day-only due reads in UTC and a moment in `timeZone`. */
+export function formatTaskDue(
+  due: TaskDue,
+  timeZone: string,
+  now: number,
+  isMidLine = false,
+) {
   const today = getDueDay({ kind: 'moment', at: now }, timeZone);
   const day = getDueDay(due, timeZone);
-  const dayLabel =
-    getRelativeWord(Math.round((day - today) / DAY_MS)) ??
-    formatWeekdayDayUTC(day, new Date(today).getUTCFullYear());
+  const near = formatNearDayUTC(day, today, (at) =>
+    formatWeekdayDayUTC(at, new Date(today).getUTCFullYear()),
+  );
+  const dayLabel = isMidLine
+    ? near
+    : near.charAt(0).toUpperCase() + near.slice(1);
   if (due.kind === 'day') return dayLabel;
   const time = getDateTimeFormat({
     timeZone,
