@@ -23,7 +23,7 @@ export interface WalletCardLine {
   /** "due in 2 days" while the due day is at most `DUE_SOON_DAYS` away, else null. */
   soonText: string | null;
   /** "was due yesterday" or "was due 3 days ago" while a missed due day is that recent, else null. */
-  agoText?: string | null;
+  agoText: string | null;
 }
 
 export interface WalletAccountLine {

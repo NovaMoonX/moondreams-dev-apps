@@ -61,7 +61,7 @@ export function useHomeSections() {
       dispatch(releaseHomeSections(seq));
     } catch (error) {
       console.error('Saving Home sections failed', error);
-      dispatch(releaseHomeSections(null));
+      dispatch(releaseHomeSections(seq));
       if (auth.currentUser?.uid === uid) {
         addToast({ title: HOME_SECTIONS_WORDS.failed, type: 'error' });
       }
