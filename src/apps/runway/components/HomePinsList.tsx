@@ -77,7 +77,7 @@ function HomePinsList({ today }: HomePinsListProps) {
             variant='tertiary'
             size='stripped'
             data-no-swipe
-            className="text-muted-foreground! relative grid size-8 shrink-0 place-items-center before:absolute before:-inset-1 before:content-['']"
+            className="text-muted-foreground! relative mr-3 grid size-8 shrink-0 place-items-center before:absolute before:-inset-1 before:content-['']"
             aria-label={HOME_PIN_WORDS.unpinOne(row.name)}
             onClick={() => void setPin(row.id, row.name, false)}
           >
