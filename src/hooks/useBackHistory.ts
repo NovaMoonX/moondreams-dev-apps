@@ -82,13 +82,20 @@ const isOnDeadEntry = () => {
   return result;
 };
 
+// An entry left to reopen its layer (`leaveEntryToReopen`) is that layer's again while its param holds, across a reload too.
+const isReopenEntry = () => {
+  const { reopenFor } = window.history.state ?? {};
+  const result =
+    typeof reopenFor === 'string' &&
+    new URLSearchParams(window.location.search).has(reopenFor);
+  return result;
+};
+
 const writeEntry = (layer: BackLayer) => {
-  const next = {
-    ...window.history.state,
-    backLayerKey: layer.key,
-    backLayerSeq: layer.seq,
-  };
-  if (isOnDeadEntry()) {
+  const { reopenFor, ...state } = window.history.state ?? {};
+  void reopenFor;
+  const next = { ...state, backLayerKey: layer.key, backLayerSeq: layer.seq };
+  if (isOnDeadEntry() || isReopenEntry()) {
     window.history.replaceState(next, '');
     return;
   }
@@ -271,6 +278,14 @@ export function keepEntryFor(param: string, address?: URL) {
     '',
     address,
   );
+}
+
+/** Leaves the current layer's entry for a screen pushed over it, so Back lands on it and the layer its `param` reopens takes the entry over instead of pushing a second one. */
+export function leaveEntryToReopen(param: string) {
+  const { backLayerKey, backLayerSeq, ...entry } = window.history.state ?? {};
+  void backLayerKey;
+  void backLayerSeq;
+  window.history.replaceState({ ...entry, reopenFor: param }, '');
 }
 
 const MAX_BACK_STEPS = 6;
