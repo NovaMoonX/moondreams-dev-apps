@@ -1,6 +1,10 @@
 import { useState } from 'react';
 import {
   Archive,
+  ArrowLeftRight,
+  ChevronRight,
+  Landmark,
+  Layers,
   ListChecks,
   Pencil,
   Route,
@@ -21,7 +25,7 @@ import HelpTip from '@/components/HelpTip';
 import InlineNotice from '@/components/InlineNotice';
 import ModalFooterActions from '@/components/ModalFooterActions';
 import SearchInput from '@/components/SearchInput';
-import ShowMoreButton from '@/components/ShowMoreButton';
+import SegmentedBar from '@/components/SegmentedBar';
 import SectionDivider from '@/components/SectionDivider';
 import SensitiveValue from '@/components/SensitiveValue';
 import ValuesEyeButton from '@/components/ValuesEyeButton';
@@ -36,6 +40,9 @@ import {
   formatCents,
   parseMoneyToCents,
 } from '@/utils/moneyUtils';
+import AccountContentsView from '@apps/runway/components/AccountContentsView';
+import { getContentsParts } from '@apps/runway/utils/accountContents';
+import type { ContentsRow } from '@apps/runway/utils/accountContents';
 import ItemBadge from '@apps/runway/components/ItemBadge';
 import MemoriesSheet from '@apps/runway/components/MemoriesSheet';
 import NeedsALookRow from '@apps/runway/components/NeedsALookRow';
@@ -53,9 +60,15 @@ import {
   LINK_WORDS,
   MAX_PURCHASE_CENTS,
   MEMORY_WORDS,
+  ROUTE_WORDS,
   RUNWAY_SEARCH_THRESHOLD,
 } from '@apps/runway/constants';
-import { getPendingCents, hasBankBalance } from '@apps/runway/engine/accounts';
+import {
+  getAccountBreakdown,
+  getHolderById,
+  getPendingCents,
+  hasBankBalance,
+} from '@apps/runway/engine/accounts';
 import { describeBankUpdated } from '@apps/runway/utils/bankFreshness';
 import { todayAsUtcDate } from '@apps/runway/engine/dates';
 import { MaskedText } from '@apps/runway/components/MaskedText';
@@ -66,23 +79,26 @@ import {
   archiveAccount,
   setAccountBalance,
   setAccountHolds,
+  setMainAccount,
 } from '@apps/runway/store/actions/accountActions';
 import { selectBalances } from '@apps/runway/store/selectors/billCoverSelectors';
 import {
   selectAccountHoldings,
   selectAccounts,
   selectAllCards,
+  selectBills,
   selectEnvelopes,
   selectGoals,
   selectItemLooks,
   selectItemNames,
+  selectOpenRoutes,
+  selectMainAccountId,
   selectRouteMemories,
 } from '@apps/runway/store/selectors/runwaySelectors';
 import type { OpenAccount } from '@apps/runway/types';
 import { formatApy } from '@apps/runway/utils/accountText';
 import { getCardNamer } from '@apps/runway/engine/pairing';
-
-const MAX_HOLD_LINES = 4;
+import { useRunwayUrlState } from '@apps/runway/useRunwayUrlState';
 
 interface AccountSheetProps {
   account: OpenAccount;
@@ -102,7 +118,8 @@ function AccountSheet({
   const { user } = useAuth();
   const { confirm } = useActionModal();
   const { addToast } = useToast();
-  const { isHidden } = useValuesHidden();
+  const { isHidden, isScrambled } = useValuesHidden();
+  const isUnscaled = isHidden || isScrambled;
   const toastHoldsSaved = useHoldsUndo();
   const today = todayAsUtcDate(useNow(60_000));
   const openAccounts = useAppSelector(selectAccounts);
@@ -112,13 +129,19 @@ function AccountSheet({
   const itemNames = useAppSelector(selectItemNames);
   const goals = useAppSelector((state) => selectGoals(state, today));
   const envelopes = useAppSelector((state) => selectEnvelopes(state, today));
-  const assignedByItem = useAppSelector(selectBalances).assignedByItem;
+  const bills = useAppSelector((state) => selectBills(state, today));
+  const balances = useAppSelector(selectBalances);
+  const assignedByItem = balances.assignedByItem;
+  const mainAccountId = useAppSelector(selectMainAccountId);
+  const isMain = mainAccountId === account.id;
   const looks = useAppSelector(selectItemLooks);
   const [search, setSearch] = useState('');
   const isBankBalance = useAppSelector((state) =>
     hasBankBalance(account, state.runway.accountBalances),
   );
-  const [view, setView] = useState<'menu' | 'balance' | 'holds'>(startView);
+  const [view, setView] = useState<'menu' | 'balance' | 'holds' | 'contents'>(
+    startView,
+  );
   // An old figure saved untouched would read as checked today and shrink a move to nothing.
   const [balanceText, setBalanceText] = useState(() =>
     startView === 'balance' && account.balanceOn !== today
@@ -128,16 +151,30 @@ function AccountSheet({
   const [picked, setPicked] = useState<ReadonlySet<string>>(
     () => new Set(account.holds),
   );
-  const [isUnfolded, setIsUnfolded] = useState(false);
   const [isBusy, setIsBusy] = useState(false);
   const [isLinking, setIsLinking] = useState(false);
   const [isShowingMoves, setIsShowingMoves] = useState(false);
   const routes = useAppSelector(selectRouteMemories);
+  const moneyRoutes = useAppSelector(selectOpenRoutes);
+  const { openRoutes } = useRunwayUrlState();
   const cardNameOf = getCardNamer(useAppSelector(selectAllCards));
   const [error, setError] = useState<string | null>(null);
 
   const nameOf = (id: string) =>
     itemNames.find((item) => item.id === id)?.name ?? '';
+  const accountNameOf = (id: string) =>
+    openAccounts.find((entry) => entry.id === id)?.name ?? '';
+  const comesInFrom = moneyRoutes.find(
+    (route) => route.toAccountId === account.id,
+  );
+  const goesOnTo = moneyRoutes.find(
+    (route) => route.fromAccountId === account.id,
+  );
+  const routeDoor = comesInFrom
+    ? ROUTE_WORDS.doorComesIn(accountNameOf(comesInFrom.fromAccountId))
+    : goesOnTo
+      ? ROUTE_WORDS.doorGoesOn(accountNameOf(goesOnTo.toAccountId))
+      : ROUTE_WORDS.doorRow;
   const balanceCents = parseMoneyToCents(balanceText);
   const isBalanceValid =
     balanceCents !== null &&
@@ -312,6 +349,7 @@ function AccountSheet({
   const allHoldGroups = [
     { heading: ACCOUNT_WORDS.goalsHeading, rows: goals.map(toHoldRow) },
     { heading: ACCOUNT_WORDS.envelopesHeading, rows: envelopes.map(toHoldRow) },
+    { heading: ACCOUNT_WORDS.billsHeading, rows: bills.map(toHoldRow) },
   ];
   const holdRowCount = allHoldGroups.reduce(
     (count, group) => count + group.rows.length,
@@ -358,6 +396,19 @@ function AccountSheet({
       null,
     );
 
+  const makeMain = () =>
+    void run(
+      async (uid) =>
+        setMainAccount(
+          uid,
+          await getRunwayEncryption(uid),
+          account.id,
+          ACCOUNT_WORDS.changeMainSet(account.name),
+        ),
+      ACCOUNT_WORDS.mainFailed,
+      ACCOUNT_WORDS.mainSaved(account.name),
+    );
+
   const toggle = (id: string, isOn: boolean) =>
     setPicked((current) => {
       const next = new Set(current);
@@ -377,10 +428,65 @@ function AccountSheet({
   const holdLines = (holdings?.items ?? []).filter(
     (line) => nameOf(line.id) !== '',
   );
-  const unassigned = holdings?.unassignedCents ?? null;
-  const shownLines = isUnfolded
-    ? holdLines
-    : holdLines.slice(0, MAX_HOLD_LINES);
+  const breakdown = getAccountBreakdown({
+    account,
+    held: holdLines,
+    isMain,
+    openItems: allHoldGroups.flatMap((group) => group.rows),
+    holderById: getHolderById(openAccounts),
+    freeToSpendCents: balances.freeToSpendCents,
+  });
+  const notExplained = breakdown.notExplainedCents;
+  const contentsRows: ContentsRow[] = [
+    ...holdLines.map((line) => ({ ...line, kind: 'held' as const })),
+    ...breakdown.counted.map((line) => ({ ...line, kind: 'counted' as const })),
+  ]
+    .filter((line) => nameOf(line.id) !== '')
+    .map((line) => ({
+      id: line.id,
+      name: nameOf(line.id),
+      emoji: looks.get(line.id)?.emoji ?? null,
+      cents: line.cents,
+      kind: line.kind,
+    }));
+  const freeRow: ContentsRow[] =
+    breakdown.freeToSpendCents === null
+      ? []
+      : [
+          {
+            id: 'free-to-spend',
+            name: ACCOUNT_WORDS.freeToSpendLine,
+            emoji: null,
+            cents: breakdown.freeToSpendCents,
+            kind: 'free',
+          },
+        ];
+  const notExplainedRow: ContentsRow[] =
+    notExplained !== null && (isUnscaled || notExplained > 0)
+      ? [
+          {
+            id: 'not-explained',
+            name: ACCOUNT_WORDS.notExplained,
+            emoji: null,
+            cents: notExplained,
+            kind: 'unexplained',
+          },
+        ]
+      : [];
+  const allContentsRows = [...contentsRows, ...freeRow, ...notExplainedRow];
+  const plannedWarning =
+    notExplained !== null &&
+    notExplained < 0 &&
+    (isHidden ? (
+      <NeedsALookRow />
+    ) : (
+      <p className='flex items-center gap-1.5 text-sm text-(--runway-warning-ink)'>
+        <TriangleAlert className='h-3.5 w-3.5 shrink-0' aria-hidden='true' />
+        <span>
+          {ACCOUNT_WORDS.morePlannedThanBalance(formatCents(-notExplained))}
+        </span>
+      </p>
+    ));
 
   const getBody = () => {
     if (view === 'balance' && !isBankBalance) {
@@ -424,6 +530,16 @@ function AccountSheet({
             }
           />
         </div>
+      );
+    }
+    if (view === 'contents') {
+      return (
+        <AccountContentsView
+          rows={allContentsRows}
+          balanceCents={account.balanceCents}
+          warning={plannedWarning}
+          onBack={() => goTo('menu')}
+        />
       );
     }
     if (view === 'holds') {
@@ -598,63 +714,45 @@ function AccountSheet({
             </p>
           </HelpTip>
         )}
-        <ActionSection caption={ACCOUNT_WORDS.holdsTitle}>
-          {holdLines.length === 0 && (
+        {allContentsRows.length === 0 ? (
+          <ActionSection caption={ACCOUNT_WORDS.holdsTitle}>
             <p className='text-muted-foreground text-sm'>
               {ACCOUNT_WORDS.holdsEmpty}
             </p>
-          )}
-          <ul className='space-y-1 text-sm'>
-            {shownLines.map((line) => (
-              <li key={line.id} className='flex justify-between gap-3'>
-                <span className='min-w-0 break-words'>{nameOf(line.id)}</span>
-                <span className='shrink-0 tabular-nums'>
-                  <SensitiveValue>{formatCents(line.cents)}</SensitiveValue>
+          </ActionSection>
+        ) : (
+          <div className='border-border bg-muted/50 overflow-hidden rounded-2xl border'>
+            <Button
+              type='button'
+              variant='tertiary'
+              className='text-foreground! h-auto min-h-11 w-full justify-start gap-3 rounded-none py-2 text-left'
+              onClick={() => goTo('contents')}
+            >
+              <span className='grid w-5 shrink-0 place-items-center [&_svg]:size-4'>
+                <Layers aria-hidden='true' />
+              </span>
+              <span className='min-w-0 flex-1 space-y-1.5 text-left'>
+                <span className='block text-[15px] leading-5'>
+                  {ACCOUNT_WORDS.holdsTitle}
                 </span>
-              </li>
-            ))}
-            {holdLines.length > MAX_HOLD_LINES && (
-              <li>
-                <ShowMoreButton
-                  isOpen={isUnfolded}
-                  onClick={() => setIsUnfolded((current) => !current)}
-                >
-                  {isUnfolded
-                    ? ACCOUNT_WORDS.showFewer
-                    : ACCOUNT_WORDS.showMore(holdLines.length - MAX_HOLD_LINES)}
-                </ShowMoreButton>
-              </li>
-            )}
-            {unassigned !== null &&
-              holdLines.length > 0 &&
-              (unassigned < 0 ? (
-                <li>
-                  {isHidden ? (
-                    <NeedsALookRow />
-                  ) : (
-                    <span className='flex items-center gap-1.5 text-(--runway-warning-ink)'>
-                      <TriangleAlert
-                        className='h-3.5 w-3.5 shrink-0'
-                        aria-hidden='true'
-                      />
-                      <span>
-                        {ACCOUNT_WORDS.shortOfWhatItHolds(
-                          formatCents(-unassigned),
-                        )}
-                      </span>
-                    </span>
-                  )}
-                </li>
-              ) : (
-                <li className='text-muted-foreground flex justify-between gap-3'>
-                  <span>{ACCOUNT_WORDS.notYetGivenAJob}</span>
-                  <span className='shrink-0 tabular-nums'>
-                    <SensitiveValue>{formatCents(unassigned)}</SensitiveValue>
-                  </span>
-                </li>
-              ))}
-          </ul>
-        </ActionSection>
+                {!isUnscaled && (
+                  <SegmentedBar
+                    isCompact
+                    parts={getContentsParts(allContentsRows, false).map(
+                      (entry) => entry.part,
+                    )}
+                    ariaLabel={ACCOUNT_WORDS.contentsBar}
+                  />
+                )}
+              </span>
+              <ChevronRight
+                className='text-muted-foreground size-4 shrink-0'
+                aria-hidden='true'
+              />
+            </Button>
+          </div>
+        )}
+        {plannedWarning}
         {errorNotice}
         <ActionGroup>
           {!isBankBalance && (
@@ -679,6 +777,16 @@ function AccountSheet({
               goTo('holds');
             }}
           />
+          {!isMain && (
+            <ActionRow
+              isGrouped
+              icon={<Landmark />}
+              label={ACCOUNT_WORDS.makeMain}
+              subtitle={ACCOUNT_WORDS.makeMainSub}
+              isDisabled={isBusy}
+              onClick={makeMain}
+            />
+          )}
           <LinkToBankRow
             linkId={account.linkId}
             isNotShared={sharing.isNotShared}
@@ -692,6 +800,16 @@ function AccountSheet({
             subtitle={ACCOUNT_WORDS.changeSub}
             onClick={onChange}
           />
+          {openAccounts.length >= 2 && (
+            <ActionRow
+              isGrouped
+              hasChevron
+              icon={<ArrowLeftRight />}
+              label={routeDoor}
+              subtitle={ROUTE_WORDS.doorSheetSub}
+              onClick={openRoutes}
+            />
+          )}
           {moveRows.length > 0 && (
             <ActionRow
               isGrouped
