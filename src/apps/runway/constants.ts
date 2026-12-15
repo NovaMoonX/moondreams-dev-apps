@@ -1599,7 +1599,7 @@ export const ACCOUNT_MOVE_WORDS = {
   tickAria: (title: string) => `${title} done`,
   routesDoor: 'Tell Runway how you move money',
   landingDoor: 'Choose where your pay comes in',
-  landingDoorSub: 'So moves say where they start',
+  landingDoorSub: 'Where each move starts',
   routesDoorSub:
     'Then each transfer goes one step at a time, through the accounts in between.',
   staysHeading: (account: string) => `Stays in ${account}`,
