@@ -6,7 +6,6 @@ import FeatureOffer from '@/components/FeatureOffer';
 import SectionHeader from '@/components/SectionHeader';
 import ShowMoreButton from '@/components/ShowMoreButton';
 import { useAuth } from '@/hooks/useAuth';
-import { useNow } from '@/hooks/useNow';
 import { useAppSelector } from '@/store';
 import { getErrorMessage } from '@/utils/errorUtils';
 import AccountRow from '@apps/runway/components/AccountRow';
@@ -14,23 +13,31 @@ import AccountSheets, {
   type OpenedAccount,
 } from '@apps/runway/components/AccountSheets';
 import { HOME_ACCOUNTS_WORDS } from '@apps/runway/constants';
-import { todayAsUtcDate } from '@apps/runway/engine/dates';
+import { getListedCards } from '@apps/runway/engine/moveTick';
+import HomeCards from '@apps/runway/screens/home/HomeCards';
+import { selectBalances } from '@apps/runway/store/selectors/billCoverSelectors';
+import { selectLevel } from '@apps/runway/store/selectors/levelSelectors';
 import { getRunwayEncryption } from '@apps/runway/queries/runwayKeyQueries';
 import { setAccountsPrompt } from '@apps/runway/store/actions/planActions';
 import {
   selectAccountHoldings,
   selectAccounts,
+  selectAllCards,
   selectIsAccountsLoaded,
   selectMainAccountId,
 } from '@apps/runway/store/selectors/runwaySelectors';
+import type { DateOnly } from '@apps/runway/types';
 import { useRunwayUrlState } from '@apps/runway/useRunwayUrlState';
 
-/** Home's accounts: one row per open account with its balance and how fresh it is, or, with none, an offer to add them that folds to one line once put off. */
-function HomeAccountsCard() {
+interface HomeAccountsCardProps {
+  today: DateOnly;
+}
+
+/** Home's money places: one row per open account with its balance and how fresh it is, then, from Track, the cards under a divider in the same section; with no accounts, the cards on their own and an offer to add accounts that folds to one line once put off. */
+function HomeAccountsCard({ today }: HomeAccountsCardProps) {
   const { user } = useAuth();
   const { addToast } = useToast();
   const { openMoreEntry } = useRunwayUrlState();
-  const today = todayAsUtcDate(useNow(60_000));
   const isLoaded = useAppSelector(selectIsAccountsLoaded);
   const accounts = useAppSelector(selectAccounts);
   const holdings = useAppSelector((state) =>
@@ -40,6 +47,11 @@ function HomeAccountsCard() {
   const choice = useAppSelector((state) => state.runway.plan?.accountsPrompt);
   const [open, setOpen] = useState<OpenedAccount | null>(null);
   const [isBusy, setIsBusy] = useState(false);
+  const isTrack = useAppSelector(selectLevel) !== 'plan';
+  const allCards = useAppSelector(selectAllCards);
+  const { reserveByCard } = useAppSelector(selectBalances);
+  const hasCards =
+    isTrack && getListedCards(allCards, reserveByCard).length > 0;
 
   if (!isLoaded) return null;
 
@@ -65,28 +77,35 @@ function HomeAccountsCard() {
       }
     };
     return (
-      <FeatureOffer
-        title={HOME_ACCOUNTS_WORDS.offerTitle}
-        body={HOME_ACCOUNTS_WORDS.offerBody}
-        actionLabel={HOME_ACCOUNTS_WORDS.offerAction}
-        laterLabel={HOME_ACCOUNTS_WORDS.offerLater}
-        isBusy={isBusy}
-        onAction={() => openMoreEntry('accounts')}
-        onLater={() => void putOff()}
-        folded={{
-          isFolded: choice != null,
-          icon: <Landmark />,
-          label: HOME_ACCOUNTS_WORDS.offerRow,
-          subtitle: HOME_ACCOUNTS_WORDS.offerRowSub,
-        }}
-      />
+      <>
+        {hasCards && <HomeCards today={today} />}
+        <FeatureOffer
+          title={HOME_ACCOUNTS_WORDS.offerTitle}
+          body={HOME_ACCOUNTS_WORDS.offerBody}
+          actionLabel={HOME_ACCOUNTS_WORDS.offerAction}
+          laterLabel={HOME_ACCOUNTS_WORDS.offerLater}
+          isBusy={isBusy}
+          onAction={() => openMoreEntry('accounts')}
+          onLater={() => void putOff()}
+          folded={{
+            isFolded: choice != null,
+            icon: <Landmark />,
+            label: HOME_ACCOUNTS_WORDS.offerRow,
+            subtitle: HOME_ACCOUNTS_WORDS.offerRowSub,
+          }}
+        />
+      </>
     );
   }
 
   return (
     <div className='space-y-2'>
       <SectionHeader
-        title={HOME_ACCOUNTS_WORDS.title}
+        title={
+          hasCards
+            ? HOME_ACCOUNTS_WORDS.titleWithCards
+            : HOME_ACCOUNTS_WORDS.title
+        }
         action={
           <ShowMoreButton
             isHeaderAction
@@ -107,6 +126,7 @@ function HomeAccountsCard() {
           />
         ))}
       </ul>
+      {hasCards && <HomeCards today={today} isInline />}
       <AccountSheets accounts={accounts} open={open} onChange={setOpen} />
     </div>
   );
