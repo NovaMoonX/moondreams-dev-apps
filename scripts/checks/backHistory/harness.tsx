@@ -6,6 +6,7 @@ import {
   afterBackLayersClose,
   isHistoryStep,
   keepEntryFor,
+  leaveEntryToReopen,
   markHistoryStep,
   usePageHistory,
   useSheetHistory,
@@ -83,6 +84,15 @@ function Day() {
     <section>
       <button type='button' onClick={close}>
         Close day
+      </button>
+      <button
+        type='button'
+        onClick={() => {
+          leaveEntryToReopen('day');
+          writeParams({ day: null, tab: 'spend' }, true);
+        }}
+      >
+        Leave for tab
       </button>
     </section>
   );
@@ -223,6 +233,9 @@ function Harness() {
       </button>
       <button type='button' onClick={openAdd}>
         Open add
+      </button>
+      <button type='button' onClick={() => writeParams({ day: '1' })}>
+        Open page
       </button>
       {params.has('target') && <p>Arrived</p>}
       {params.has('add') && <AddForm />}
