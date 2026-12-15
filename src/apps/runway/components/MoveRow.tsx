@@ -1,6 +1,9 @@
 import { useState } from 'react';
 import { Wallet } from 'lucide-react';
 
+import AppCheckbox from '@/components/AppCheckbox';
+import CodeChip from '@/components/CodeChip';
+
 import ActionGroup from '@/components/ActionGroup';
 import ActionRow from '@/components/ActionRow';
 import DetailSheet from '@/components/DetailSheet';
@@ -12,30 +15,47 @@ import { useAppSelector } from '@/store';
 import AccountSheets, {
   type OpenedAccount,
 } from '@apps/runway/components/AccountSheets';
+import HopRoute from '@apps/runway/components/HopRoute';
 import ItemRow from '@apps/runway/components/ItemRow';
 import { MaskedText } from '@apps/runway/components/MaskedText';
 import { ACCOUNT_MOVE_WORDS } from '@apps/runway/constants';
+import { useMaskedText } from '@apps/runway/hooks/useMaskedText';
 import { hasBankBalance } from '@apps/runway/engine/accounts';
 import type { AccountMove } from '@apps/runway/engine/moves';
 import type { OpenAccount } from '@apps/runway/types';
-import { describeMoveBy, getMoveNames } from '@apps/runway/utils/moveText';
+import {
+  describeHopSummary,
+  describeHopTitle,
+  type HopView,
+} from '@apps/runway/utils/moveText';
 
 interface MoveRowProps {
-  move: AccountMove;
+  view: HopView;
   accounts: readonly OpenAccount[];
+  /** What the receiving account pulls and holds, when it is one a pull account was moved into; its balance paragraph and update door show in the sheet. */
+  move: AccountMove | null;
+  /** The account the hop ends in for its balance door; null when the hop only passes money on. */
+  toAccountId: string;
   isDone: boolean;
   onDone: (isDone: boolean) => void;
 }
 
-/** Money to move into a pull account: ticking it says it is done (Runway moves nothing), and its chevron lists what pulls from the account and opens the account's balance. */
-function MoveRow({ move, accounts, isDone, onDone }: MoveRowProps) {
+/** One transfer between the person's accounts: ticking it says it is done (Runway moves nothing), the code goes in the bank transfer's memo, and its chevron lists what the money is for. */
+function MoveRow({
+  view,
+  accounts,
+  move,
+  toAccountId,
+  isDone,
+  onDone,
+}: MoveRowProps) {
   const [isOpen, setIsOpen] = useState(false);
   const [account, setAccount] = useState<OpenedAccount | null>(null);
-  const { to, from } = getMoveNames(move, accounts);
-  const title = ACCOUNT_MOVE_WORDS.sheetTitle(to);
-  const amount = formatCents(move.moveCents);
-  const by = describeMoveBy(move);
-  const target = accounts.find((entry) => entry.id === move.accountId);
+  const mask = useMaskedText();
+  const title = describeHopTitle(view);
+  const amount = mask(formatCents(view.cents));
+  const to = view.toName;
+  const target = accounts.find((entry) => entry.id === toAccountId);
   const balanceDate = target?.balanceOn ?? null;
   const isBankBalance = useAppSelector(
     (state) =>
@@ -44,83 +64,116 @@ function MoveRow({ move, accounts, isDone, onDone }: MoveRowProps) {
   );
 
   return (
-    <>
-      <ItemRow
-        name={to}
-        detail={by}
-        figure={amount}
-        ariaLabel={`${title}, ${amount}. ${by}`}
-        tick={{ checked: isDone, onChange: onDone }}
-        onOpen={() => setIsOpen(true)}
-      />
+    <li>
+      <ul>
+        <ItemRow
+          name={amount}
+          detailNode={
+            <HopRoute
+              fromAccountId={view.fromAccountId}
+              fromName={view.fromName}
+              toAccountId={view.toAccountId}
+              toName={to}
+              accounts={accounts}
+            />
+          }
+          ariaLabel={`${mask(title)}. ${view.code}`}
+          hiddenAriaLabel={`${mask(title)}. ${view.code}`}
+          openLabel={mask(title)}
+          tick={{
+            checked: isDone,
+            onChange: onDone,
+            label: ACCOUNT_MOVE_WORDS.tickAria(mask(title)),
+          }}
+          onOpen={() => setIsOpen(true)}
+        />
+        <li className='pt-2 pr-3 pb-2.5 pl-11'>
+          <CodeChip code={view.code} label={ACCOUNT_MOVE_WORDS.copyCode} />
+        </li>
+      </ul>
       <DetailSheet
         isOpen={isOpen && account === null}
         onClose={() => setIsOpen(false)}
-        title={title}
+        title={ACCOUNT_MOVE_WORDS.sheetTitle(to)}
         actions={<ValuesEyeButton />}
       >
         <div className='space-y-4'>
           <p className='text-sm'>
-            <MaskedText>
-              {ACCOUNT_MOVE_WORDS.lead(
-                amount,
-                from,
-                formatDateOrdinalUTC(move.byOn),
-              )}
-            </MaskedText>
+            <MaskedText>{`${describeHopSummary(view)}.`}</MaskedText>
           </p>
           <div className='space-y-2'>
             <h3 className='text-muted-foreground text-sm font-medium'>
-              {ACCOUNT_MOVE_WORDS.pullsHeading(to)}
+              {ACCOUNT_MOVE_WORDS.partsHeading}
             </h3>
             <ul className='border-border divide-border bg-card divide-y rounded-2xl border'>
-              {move.items.map((item) => (
+              {view.parts.map((part, index) => (
                 <li
-                  key={`${item.kind}:${item.id}:${item.dueOn}`}
+                  key={`${part.name}:${part.finalName}:${index}`}
                   className='flex items-start justify-between gap-3 p-3'
                 >
                   <span className='min-w-0'>
                     <span className='block font-medium break-words'>
-                      {item.name}
+                      {part.name}
                     </span>
                     <span className='text-muted-foreground block text-sm'>
-                      {formatDateOrdinalUTC(item.dueOn)}
+                      {part.dueOn !== null &&
+                        `${formatDateOrdinalUTC(part.dueOn)} · `}
+                      {ACCOUNT_MOVE_WORDS.endsIn(part.finalName)}
                     </span>
                   </span>
                   <span className='shrink-0 font-semibold tabular-nums'>
-                    <SensitiveValue>{formatCents(item.cents)}</SensitiveValue>
+                    <SensitiveValue>{formatCents(part.cents)}</SensitiveValue>
                   </span>
                 </li>
               ))}
             </ul>
           </div>
-          <p className='text-muted-foreground text-sm'>
-            {move.balanceCents !== null && balanceDate !== null ? (
-              <MaskedText>
-                {ACCOUNT_MOVE_WORDS.freshBalance(
+          <div className='border-border bg-card space-y-2 rounded-2xl border p-3'>
+            <span className='text-muted-foreground block text-sm'>
+              {ACCOUNT_MOVE_WORDS.codeHelp}
+            </span>
+            <CodeChip
+              code={view.code}
+              label={ACCOUNT_MOVE_WORDS.copyCode}
+              isLarge
+            />
+          </div>
+          <label className='flex min-h-10 items-center gap-3 text-sm font-medium'>
+            <AppCheckbox
+              checked={isDone}
+              onCheckedChange={(next) => onDone(Boolean(next))}
+            />
+            {ACCOUNT_MOVE_WORDS.tickLabel}
+          </label>
+          {move !== null && (
+            <p className='text-muted-foreground text-sm'>
+              {move.balanceCents !== null && balanceDate !== null ? (
+                <MaskedText>
+                  {ACCOUNT_MOVE_WORDS.freshBalance(
+                    to,
+                    formatCents(move.balanceCents),
+                    formatDateOrdinalUTC(balanceDate),
+                    formatCents(move.moveCents),
+                    formatCents(move.pullsCents),
+                  )}
+                </MaskedText>
+              ) : (target?.balanceCents ?? null) === null ||
+                balanceDate === null ? (
+                ACCOUNT_MOVE_WORDS.noBalance(to)
+              ) : isBankBalance ? (
+                ACCOUNT_MOVE_WORDS.staleBankBalance(
                   to,
-                  formatCents(move.balanceCents),
                   formatDateOrdinalUTC(balanceDate),
-                  amount,
-                  formatCents(move.pullsCents),
-                )}
-              </MaskedText>
-            ) : (target?.balanceCents ?? null) === null ||
-              balanceDate === null ? (
-              ACCOUNT_MOVE_WORDS.noBalance(to)
-            ) : isBankBalance ? (
-              ACCOUNT_MOVE_WORDS.staleBankBalance(
-                to,
-                formatDateOrdinalUTC(balanceDate),
-              )
-            ) : (
-              ACCOUNT_MOVE_WORDS.staleBalance(
-                to,
-                formatDateOrdinalUTC(balanceDate),
-              )
-            )}
-          </p>
-          {!isBankBalance && (
+                )
+              ) : (
+                ACCOUNT_MOVE_WORDS.staleBalance(
+                  to,
+                  formatDateOrdinalUTC(balanceDate),
+                )
+              )}
+            </p>
+          )}
+          {move !== null && !isBankBalance && (
             <ActionGroup>
               <ActionRow
                 isGrouped
@@ -129,7 +182,7 @@ function MoveRow({ move, accounts, isDone, onDone }: MoveRowProps) {
                 label={ACCOUNT_MOVE_WORDS.updateBalance(to)}
                 subtitle={ACCOUNT_MOVE_WORDS.updateBalanceSub}
                 onClick={() =>
-                  setAccount({ accountId: move.accountId, view: 'balance' })
+                  setAccount({ accountId: toAccountId, view: 'balance' })
                 }
               />
             </ActionGroup>
@@ -144,7 +197,7 @@ function MoveRow({ move, accounts, isDone, onDone }: MoveRowProps) {
           if (next === null) setIsOpen(false);
         }}
       />
-    </>
+    </li>
   );
 }
 
