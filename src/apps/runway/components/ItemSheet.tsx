@@ -104,7 +104,10 @@ import { CheckAmountBody } from '@apps/runway/screens/home/CheckAmountScreen';
 import ItemPurchasesView from '@apps/runway/components/ItemPurchasesView';
 import PurchaseScreen from '@apps/runway/screens/spend/PurchaseScreen';
 import { useMaskedText } from '@apps/runway/hooks/useMaskedText';
-import { useIsKeptInAsked } from '@apps/runway/hooks/useHoldsPrompt';
+import {
+  useIsChargedToAsked,
+  useIsKeptInAsked,
+} from '@apps/runway/hooks/useHoldsPrompt';
 import KeptInMark from '@apps/runway/components/KeptInMark';
 import SheetHead from '@apps/runway/components/SheetHead';
 import EffectPreview from '@apps/runway/components/EffectPreview';
@@ -607,6 +610,7 @@ function ItemSheet({
   const [isChoosingAdd, setIsChoosingAdd] = useState(false);
   const [isChoosingKept, setIsChoosingKept] = useState(false);
   const isKeptInAsked = useIsKeptInAsked(itemId);
+  const isChargedToAsked = useIsChargedToAsked(itemId);
   const [openedAccount, setOpenedAccount] = useState<OpenedAccount | null>(
     null,
   );
@@ -2107,6 +2111,14 @@ function ItemSheet({
             icon={payAction.icon}
             label={payAction.label}
             subtitle={payAction.subtitle}
+            endNote={
+              isChargedToAsked && (
+                <>
+                  <KeptInMark />
+                  {ACCOUNT_WORDS.keptInChooseNote}
+                </>
+              )
+            }
             onClick={() => openChange(payAction.step)}
           />
         )}

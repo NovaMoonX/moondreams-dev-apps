@@ -14,6 +14,7 @@ import {
   selectEnvelopes,
   selectGoals,
   selectIsAccountsLoaded,
+  selectChargedToAskedIds,
   selectKeptInAskedIds,
   selectMainAccountId,
   selectUnheldIds,
@@ -52,6 +53,19 @@ export const useIsKeptInAsked = (itemId: string) =>
   useAppSelector((state) =>
     selectKeptInAskedIds(state, todayAsUtcDate()).has(itemId),
   );
+
+/** Whether a bill is marked on its sheet as still needing the card or account it is charged to (Link only). */
+export const useIsChargedToAsked = (billId: string) =>
+  useAppSelector((state) =>
+    selectChargedToAskedIds(state, todayAsUtcDate()).has(billId),
+  );
+
+/** Whether an item's row carries the dot for an account still to choose: where its money is kept, or for a bill what it is charged to. */
+export const useNeedsAccountChoice = (itemId: string) => {
+  const isKeptInAsked = useIsKeptInAsked(itemId);
+  const isChargedToAsked = useIsChargedToAsked(itemId);
+  return isKeptInAsked || isChargedToAsked;
+};
 
 /** The open goals, envelopes and bills no open account holds, the accounts to pick from (linked first), and whether the "where are they kept" question is worth asking now: only with two or more accounts, since one account holds everything anyway. */
 export function useHoldsPrompt() {

@@ -46,7 +46,10 @@ import {
   getAccountHoldings,
   getHolderById,
   getMainAccountId,
+  getPullAccounts,
+  keepPullAccountId,
 } from '@apps/runway/engine/accounts';
+import { selectLevel } from '@apps/runway/store/selectors/levelSelectors';
 import { selectLedgerOnlyBalances as selectBalances } from '@apps/runway/store/selectors/balanceSelectors';
 import { deriveHeldByItem } from '@apps/runway/engine/closings';
 import {
@@ -2126,6 +2129,31 @@ export const selectKeptInAskedIds = createSelector(
         .map(({ item }) => item.id),
     );
     return new Set([...unheldIds].filter((id) => !feeIds.has(id)));
+  },
+);
+
+/** At Link, the live bills whose "What is it charged to?" is unanswered while the person has a card or an account to choose from: marked like the kept-in nudge until they choose. A card's annual fee is left out since only its card changes it. */
+export const selectChargedToAskedIds = createSelector(
+  [
+    selectLevel,
+    selectIsAccountsLoaded,
+    selectAccounts,
+    selectCards,
+    selectBills,
+  ],
+  (level, isLoaded, accounts, cards, bills) => {
+    const hasWays = getPullAccounts(accounts).length > 0 || cards.length > 0;
+    if (level !== 'link' || !isLoaded || !hasWays) return new Set<string>();
+    return new Set(
+      bills
+        .filter(
+          ({ version: { payload } }) =>
+            !isCardFeeBill(payload) &&
+            payload.paidByCardId === null &&
+            keepPullAccountId(payload.accountId, accounts) === null,
+        )
+        .map(({ item }) => item.id),
+    );
   },
 );
 

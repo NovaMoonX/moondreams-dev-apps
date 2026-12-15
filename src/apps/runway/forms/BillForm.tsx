@@ -45,6 +45,7 @@ import {
   CHANGE_WORDS,
   BILL_QUICK_PICKS,
   ACCOUNT_WORDS,
+  HOLDS_PROMPT_WORDS,
   AUTO_PAY_WORDS,
   BILL_PAY_WORDS,
   BILL_SET_ASIDE_WORDS,
@@ -145,7 +146,10 @@ import {
 } from '@apps/runway/utils/rangeInput';
 import { getCardName } from '@apps/runway/utils/cardText';
 import { Landmark } from 'lucide-react';
-import { BankChoiceList } from '@apps/runway/components/AccountPicker';
+import AccountPicker, {
+  BankChoiceList,
+} from '@apps/runway/components/AccountPicker';
+import { setAccountHolds } from '@apps/runway/store/actions/accountActions';
 import { toAccountChoice, toCardChoice } from '@apps/runway/utils/accountText';
 import {
   getPullAccounts,
@@ -240,6 +244,8 @@ interface BillFormData {
   setAside: string;
   /** The day of the month the person pays it; null pays on the due date. */
   payOnDay: number | null;
+  /** The open account whose money waits here, asked only when a bill is added; null is not chosen. */
+  keptInAccountId: string | null;
 }
 
 interface BillDraft extends KeptChange {
@@ -264,6 +270,7 @@ const parseBillDraft = (stored: unknown): BillDraft | null => {
           paysItself: false,
           setAside: '',
           payOnDay: null,
+          keptInAccountId: null,
         }),
         {
           name: isText,
@@ -287,6 +294,7 @@ const parseBillDraft = (stored: unknown): BillDraft | null => {
           paysItself: isFlag,
           setAside: isText,
           payOnDay: isNullableDay,
+          keptInAccountId: isNullableText,
           isLater: isFlag,
         },
       )
@@ -352,6 +360,7 @@ export type BillStepId =
   | 'priority'
   | 'group'
   | 'paidWith'
+  | 'keptIn'
   | 'emoji';
 
 const EMPTY_BILL: BillSealed = {
@@ -617,6 +626,7 @@ const getEditingData = (
     paysItself: payload.paysItself === true,
     setAside: '',
     payOnDay: payload.payOnDay ?? null,
+    keptInAccountId: null,
   };
 };
 
@@ -713,7 +723,9 @@ function BillFormBody({
   const allCards = useAppSelector(selectAllCards);
   const openAccounts = useAppSelector(selectAccounts);
   const isAccountsLoaded = useAppSelector(selectIsAccountsLoaded);
-  const isTracking = isTrackingLevel(useAppSelector(selectLevel));
+  const level = useAppSelector(selectLevel);
+  const isTracking = isTrackingLevel(level);
+  const isLink = level === 'link';
   const [nextDue] = useState(() =>
     editing ? getNextDue(editing.payload, today) : null,
   );
@@ -790,6 +802,7 @@ function BillFormBody({
           paysItself: false,
           setAside: '',
           payOnDay: null,
+          keptInAccountId: null,
         },
   );
   const startsChosen =
@@ -973,9 +986,10 @@ function BillFormBody({
     isAccountsLoaded,
   );
   const shownCards = isTracking ? cardOptions : [];
-  const shownAccounts = accountOptions.length >= 2 ? accountOptions : [];
+  const shownAccounts =
+    accountOptions.length >= 2 || isLink ? accountOptions : [];
   const noPayWayLabel =
-    shownAccounts.length > 0
+    shownAccounts.length > 0 || isLink
       ? ACCOUNT_WORDS.payFromNone
       : BILL_PAY_WORDS.fromBank;
   const payWay =
@@ -989,6 +1003,15 @@ function BillFormBody({
         ? nameOfCard(id)
         : (shownAccounts.find((account) => account.id === id)?.name ??
           noPayWayLabel);
+
+  const isKeptInAsked =
+    editing === undefined &&
+    draft === undefined &&
+    fromCost === undefined &&
+    openAccounts.length >= 2;
+  const keptInAccount =
+    openAccounts.find((account) => account.id === formData.keptInAccountId) ??
+    null;
 
   const startMin = editing ? undefined : toDateInputValue(today);
   const dayOptions = dueDays.map((day) => ({
@@ -1606,7 +1629,9 @@ function BillFormBody({
                         line: null,
                         bank: null,
                         icon:
-                          shownAccounts.length > 0 ? undefined : <Landmark />,
+                          shownAccounts.length > 0 || isLink ? undefined : (
+                            <Landmark />
+                          ),
                       },
                       ...shownCards.map((card) =>
                         toCardChoice(
@@ -1657,6 +1682,43 @@ function BillFormBody({
                     />
                   </div>
                 )}
+              </div>
+            ),
+          },
+        ]
+      : []),
+    ...(isKeptInAsked
+      ? [
+          {
+            id: 'keptIn',
+            title: HOLDS_PROMPT_WORDS.formTitle,
+            summaryLabel: ACCOUNT_WORDS.keptInLabel,
+            summaryValue: keptInAccount?.name ?? HOLDS_PROMPT_WORDS.notSure,
+            isAnswered: true,
+            render: ({ moveOn }: QuestionControls) => (
+              <div className='space-y-3'>
+                <p className='text-muted-foreground text-sm'>
+                  {HOLDS_PROMPT_WORDS.pickerNote.bill}
+                </p>
+                <AccountPicker
+                  label={ACCOUNT_WORDS.keptInLabel}
+                  accounts={openAccounts}
+                  none={{
+                    value: NO_PAY_WAY_VALUE,
+                    label: HOLDS_PROMPT_WORDS.notSure,
+                  }}
+                  value={keptInAccount?.id ?? NO_PAY_WAY_VALUE}
+                  onChange={(value) => {
+                    set({
+                      keptInAccountId: openAccounts.some(
+                        (account) => account.id === value,
+                      )
+                        ? value
+                        : null,
+                    });
+                    moveOn();
+                  }}
+                />
               </div>
             ),
           },
@@ -2065,6 +2127,26 @@ function BillFormBody({
         if (!isRecorded)
           addToast({
             title: BILL_SET_ASIDE_WORDS.notRecorded(bill.name),
+            type: 'warning',
+          });
+      }
+      if (isKeptInAsked && keptInAccount !== null) {
+        const isKeptSaved = await setAccountHolds(
+          user.uid,
+          encryption,
+          keptInAccount.id,
+          (current) => [...current, billId],
+          openAccounts,
+          (id) => (id === billId ? bill.name : ''),
+        )
+          .then(() => true)
+          .catch((keptError) => {
+            console.error(keptError);
+            return false;
+          });
+        if (!isKeptSaved)
+          addToast({
+            title: HOLDS_PROMPT_WORDS.formNotSaved(bill.name),
             type: 'warning',
           });
       }

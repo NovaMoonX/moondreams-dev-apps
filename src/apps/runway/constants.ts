@@ -5629,7 +5629,7 @@ export const HOLDS_PROMPT_WORDS = {
     goalIdle: 'Not saving for it yet',
     envelopeIdle: 'Nothing goes in for now',
   },
-  unchosenMark: 'Account not chosen yet',
+  unchosenMark: 'An account to choose',
   sheetSub: {
     bill: 'Where its money waits until it is due',
     goal: 'Where its savings wait',
@@ -5642,6 +5642,9 @@ export const HOLDS_PROMPT_WORDS = {
       'What goes in it waits here until you spend it, so each payday knows where to move it.',
   },
   accountLabel: (name: string) => `Account for ${name}`,
+  formTitle: 'Where will its money wait?',
+  formNotSaved: (name: string) =>
+    `${name} was added, but where it is kept did not save. Open it and choose Kept in.`,
   pickerTitle: 'Where is it kept?',
   notSure: 'Not chosen yet',
   screenTitle: 'Where things are kept',
