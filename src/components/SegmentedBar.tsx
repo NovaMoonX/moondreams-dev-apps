@@ -1,5 +1,4 @@
-import { useCallback, useRef, useState } from 'react';
-import type { FocusEvent } from 'react';
+import { useCallback, useRef, useState, type FocusEvent } from 'react';
 import { Button } from '@moondreamsdev/dreamer-ui/components';
 import { join } from '@moondreamsdev/dreamer-ui/utils';
 
@@ -39,6 +38,12 @@ const getFill = (colourIndex: number | null, isFaint = false) =>
 const SHOW_ALL = 'Show all';
 const SHOW_FEWER = 'Show fewer';
 
+const isBelowFold = (chip: Element, list: HTMLElement) =>
+  chip.getBoundingClientRect().bottom -
+    list.getBoundingClientRect().top +
+    list.scrollTop >
+  list.clientHeight + 1;
+
 /** Keeps a wrapping list of chips to its clamp height, reporting whether anything sits below it. */
 const useChipFold = () => {
   const [isOpen, setIsOpen] = useState(false);
@@ -50,22 +55,14 @@ const useChipFold = () => {
     if (list === null) return;
     const measure = () =>
       setIsOverflowing(
-        Array.from(list.children).some(
-          (chip) =>
-            (chip as HTMLElement).offsetTop +
-              (chip as HTMLElement).offsetHeight >
-            list.clientHeight,
-        ),
+        Array.from(list.children).some((chip) => isBelowFold(chip, list)),
       );
     observer.current = new ResizeObserver(measure);
     observer.current.observe(list);
   }, []);
   const openOnHiddenFocus = (event: FocusEvent<HTMLUListElement>) => {
     const chip = (event.target as HTMLElement).closest('li');
-    if (
-      chip !== null &&
-      chip.offsetTop + chip.offsetHeight > event.currentTarget.clientHeight
-    )
+    if (chip !== null && isBelowFold(chip, event.currentTarget))
       setIsOpen(true);
   };
   return { isOpen, setIsOpen, isOverflowing, listRef, openOnHiddenFocus };
