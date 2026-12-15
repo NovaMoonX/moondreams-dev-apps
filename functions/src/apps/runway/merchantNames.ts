@@ -8,8 +8,9 @@ import type { NormalizedTransaction } from './link/provider.js';
 
 /**
  * The one merchant list every Runway plan shares, readable only by Functions (no rule matches this path). A document
- * holds a shop's name, https logo and Plaid category and when it was last seen, never a person, amount, date,
- * account or count of people.
+ * holds a shop's name, https logo, website host and Plaid category and when it was last seen, never a person, amount, date,
+ * account or count of people. A second document per Plaid entity id (`entity:<id>`) names one company whatever it is
+ * called, so its website is never unclear.
  */
 export const MERCHANT_NAMES_PATH = 'apps/runway/merchantNames';
 
@@ -22,6 +23,10 @@ const MIN_KEY_LENGTH = 3;
 export interface MerchantNameDoc {
   name: string;
   logo: string | null;
+  /** The shop's website host, learned only from the bank provider's answer; null when none was sent or the name is unclear. */
+  domain: string | null;
+  /** Two different websites were sent under this name (two companies sharing it): the domain stays null for good. Missing reads as false. */
+  isDomainUnclear: boolean;
   category: string | null;
   seenAt: number;
 }
@@ -59,11 +64,20 @@ export function toMerchantKey(text: string | null | undefined) {
 export const merchantDocId = (key: string) =>
   createHash('sha256').update(key).digest('hex').slice(0, 24);
 
+/** The id of the document kept for a Plaid entity id. */
+export const merchantEntityDocId = (entityId: string) =>
+  merchantDocId(`entity:${entityId}`);
+
 export interface MerchantEntry {
   id: string;
   name: string;
   logo: string | null;
+  domain: string | null;
   category: string | null;
+  /** The entry is keyed by an entity id, so its domain can never be unclear. */
+  isEntity: boolean;
+  /** Two charges of this name in one page brought different websites. */
+  isConflict: boolean;
 }
 
 const GENERIC_WORDS = new Set([
@@ -95,37 +109,82 @@ const isNamedAlias = (aliasKey: string, nameKey: string | null) => {
 export function toMerchantEntries(
   transactions: readonly Pick<
     NormalizedTransaction,
-    'merchant' | 'merchantLogo' | 'bankName' | 'category' | 'isKnownBusiness'
+    | 'merchant'
+    | 'merchantLogo'
+    | 'merchantDomain'
+    | 'merchantEntityId'
+    | 'bankName'
+    | 'category'
+    | 'isKnownBusiness'
   >[],
 ) {
   const entries = transactions
     .filter(({ isKnownBusiness: isKnown, merchant }) => isKnown && merchant)
-    .flatMap(({ merchant, merchantLogo, bankName, category }) =>
-      [merchant, bankName].flatMap((text, index): MerchantEntry[] => {
-        const key = toMerchantKey(text);
-        return key === null ||
-          (index === 1 && !isNamedAlias(key, toMerchantKey(merchant)))
-          ? []
-          : [
-              {
-                id: merchantDocId(key),
-                name: (merchant as string).slice(0, 100),
-                logo: merchantLogo,
-                category,
-              },
-            ];
-      }),
+    .flatMap(
+      ({
+        merchant,
+        merchantLogo,
+        merchantDomain,
+        merchantEntityId,
+        bankName,
+        category,
+      }) => {
+        const name = (merchant as string).slice(0, 100);
+        const shared = {
+          name,
+          logo: merchantLogo,
+          domain: merchantDomain,
+          category,
+          isConflict: false,
+        };
+        return [
+          ...(merchantEntityId
+            ? [
+                {
+                  ...shared,
+                  id: merchantEntityDocId(merchantEntityId),
+                  isEntity: true,
+                },
+              ]
+            : []),
+          ...[merchant, bankName].flatMap((text, index): MerchantEntry[] => {
+            const key = toMerchantKey(text);
+            return key === null ||
+              (index === 1 && !isNamedAlias(key, toMerchantKey(merchant)))
+              ? []
+              : [{ ...shared, id: merchantDocId(key), isEntity: false }];
+          }),
+        ];
+      },
     );
   return [
     ...entries
-      .reduce(
-        (byId, entry) =>
-          byId.get(entry.id)?.logo ? byId : byId.set(entry.id, entry),
-        new Map<string, MerchantEntry>(),
-      )
+      .reduce((byId, entry) => {
+        const first = byId.get(entry.id);
+        return first === undefined
+          ? byId.set(entry.id, entry)
+          : byId.set(entry.id, mergeEntries(first, entry));
+      }, new Map<string, MerchantEntry>())
       .values(),
   ];
 }
+
+/** Two entries of one key: the first keeps its place unless it has no logo; different websites under a name make it unclear. */
+const mergeEntries = (first: MerchantEntry, next: MerchantEntry) => {
+  const winner = first.logo ? first : next;
+  const isConflict =
+    !first.isEntity &&
+    (first.isConflict ||
+      next.isConflict ||
+      (first.domain !== null &&
+        next.domain !== null &&
+        first.domain !== next.domain));
+  return {
+    ...winner,
+    domain: isConflict ? null : (first.domain ?? next.domain),
+    isConflict,
+  };
+};
 
 /** What to write for an entry, or null when the stored document already says it and was seen within the week. A field Plaid sends empty keeps the stored value, so a missing logo never erases one. */
 export function toMerchantWrite(
@@ -133,15 +192,28 @@ export function toMerchantWrite(
   stored: Partial<MerchantNameDoc> | undefined,
   now: number,
 ): MerchantNameDoc | null {
+  const storedDomain =
+    typeof stored?.domain === 'string' ? stored.domain : null;
+  const isUnclear =
+    !entry.isEntity &&
+    (stored?.isDomainUnclear === true ||
+      entry.isConflict ||
+      (entry.domain !== null &&
+        storedDomain !== null &&
+        entry.domain !== storedDomain));
   const next = {
     name: entry.name,
     logo: entry.logo ?? stored?.logo ?? null,
+    domain: isUnclear ? null : (entry.domain ?? storedDomain),
+    isDomainUnclear: isUnclear,
     category: entry.category ?? stored?.category ?? null,
   };
   const isSame =
     stored !== undefined &&
     stored.name === next.name &&
     (stored.logo ?? null) === next.logo &&
+    storedDomain === next.domain &&
+    (stored.isDomainUnclear ?? false) === next.isDomainUnclear &&
     (stored.category ?? null) === next.category &&
     typeof stored.seenAt === 'number' &&
     now - stored.seenAt < REFRESH_AFTER_MS;
@@ -186,29 +258,50 @@ export async function learnMerchants(
   }
 }
 
-export type Known = Pick<MerchantNameDoc, 'name' | 'logo' | 'category'> & {
+export type Known = Pick<
+  MerchantNameDoc,
+  'name' | 'logo' | 'domain' | 'category'
+> & {
   seenAt: number | null;
 };
 
+/** The domain is null whenever the name is unclear, so no reader can take a guess for a fact. */
 const toKnown = (found: Partial<MerchantNameDoc>, name: string): Known => ({
   name,
   logo: typeof found.logo === 'string' ? found.logo : null,
+  domain:
+    typeof found.domain === 'string' && found.isDomainUnclear !== true
+      ? found.domain
+      : null,
   category: typeof found.category === 'string' ? found.category : null,
   seenAt: typeof found.seenAt === 'number' ? found.seenAt : null,
 });
 
-/** The list's entry for text read from an email, or null when there is none or the list can't be read. */
+/** The list's entry for text read from an email, or null when there is none or the list can't be read. A caller that has Plaid's entity id gets the entity's entry first, since it names one company. */
 export async function findMerchant(
   firestore: Firestore,
   text: string | null | undefined,
+  entityId?: string | null,
 ): Promise<Known | null> {
   const key = toMerchantKey(text);
-  if (key === null) return null;
+  if (key === null && !entityId) return null;
   try {
-    const found = (
-      await firestore.doc(`${MERCHANT_NAMES_PATH}/${merchantDocId(key)}`).get()
-    ).data() as Partial<MerchantNameDoc> | undefined;
-    return found && typeof found.name === 'string' && found.name !== ''
+    const read = async (id: string) =>
+      (await firestore.doc(`${MERCHANT_NAMES_PATH}/${id}`).get()).data() as
+        Partial<MerchantNameDoc> | undefined;
+    const isUsable = (found: Partial<MerchantNameDoc> | undefined) =>
+      found !== undefined &&
+      typeof found.name === 'string' &&
+      found.name !== '';
+    const byEntity = entityId
+      ? await read(merchantEntityDocId(entityId))
+      : undefined;
+    const found = isUsable(byEntity)
+      ? byEntity
+      : key === null
+        ? undefined
+        : await read(merchantDocId(key));
+    return found && isUsable(found) && typeof found.name === 'string'
       ? toKnown(found, found.name)
       : null;
   } catch {

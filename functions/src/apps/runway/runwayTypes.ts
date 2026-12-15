@@ -1317,6 +1317,8 @@ export interface PurchaseSealed {
   merchant: string | null;
   /** An https link to the merchant's logo the bank sent; null on a purchase typed by hand and on one synced before logos were kept (read as null). */
   merchantLogo?: string | null;
+  /** The merchant's website host ("netflix.com") the provider or the shared merchant list gave, which a logo is looked up by when there is no `merchantLogo`; null on a purchase typed by hand and on one synced before domains were kept (read as null). */
+  merchantDomain?: string | null;
   /** The bank's own description of a synced charge when it differs from the merchant ("AMZN Mktp US*2K4"); null or missing otherwise. */
   bankName?: string | null;
   /** The bank's detailed kind of place (`FOOD_AND_DRINK_RESTAURANT`); null on a purchase typed by hand and on one saved before it was read (read as null). */
@@ -1735,6 +1737,8 @@ export interface DoneForYouSubject {
   purchaseId: string | null;
   merchant: string | null;
   merchantLogo: string | null;
+  /** Read as null on entries sealed before domains were kept. */
+  merchantDomain?: string | null;
   amountCents: Cents | null;
   ruleId: string | null;
   billId: string | null;

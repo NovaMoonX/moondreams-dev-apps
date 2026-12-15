@@ -186,6 +186,11 @@ export async function openPurchase(
     merchantLogo: payload.merchantLogo?.startsWith('https://')
       ? payload.merchantLogo
       : null,
+    merchantDomain: /^[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(
+      payload.merchantDomain ?? '',
+    )
+      ? (payload.merchantDomain ?? null)
+      : null,
     category: payload.category ?? null,
     ruleId: payload.ruleId ?? null,
     label: isNoteName ? (payload.note ?? null) : (payload.label ?? null),

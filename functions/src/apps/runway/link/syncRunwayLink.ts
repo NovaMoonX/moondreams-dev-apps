@@ -933,9 +933,11 @@ async function shareLogo(
 }
 
 const DETAILS_HISTORY_DAYS = 90;
+/** Raised when the fill learns a new field, so links filled before it fill once more (1: logo and bank name; 2: website). */
+const DETAILS_VERSION = 2;
 
 /**
- * Adds the merchant's logo and the bank's own name to purchases this link brought in before they were kept. Only
+ * Adds the merchant's logo, website and the bank's own name to purchases this link brought in before they were kept. Only
  * existing purchases missing one change, and only those fields; nothing is created. True once every page was written.
  */
 async function fillTransactionDetails(
@@ -975,9 +977,11 @@ async function fillTransactionDetails(
     const entry = byId.get(docId);
     if (!entry) return [];
     const merchantLogo = state.payload.merchantLogo || entry.merchantLogo;
+    const merchantDomain = state.payload.merchantDomain || entry.merchantDomain;
     const bankName = state.payload.bankName || entry.bankName;
     if (
       merchantLogo === (state.payload.merchantLogo ?? null) &&
+      merchantDomain === (state.payload.merchantDomain ?? null) &&
       bankName === (state.payload.bankName ?? null)
     ) {
       return [];
@@ -990,7 +994,7 @@ async function fillTransactionDetails(
         data: {
           sealed: sealWithKey(
             planKey,
-            { ...state.payload, merchantLogo, bankName },
+            { ...state.payload, merchantLogo, merchantDomain, bankName },
             SEALED_SCHEMA_VERSION,
           ),
         },
@@ -1327,7 +1331,8 @@ async function runSync(
       });
     }
     const wereDetailsFilled =
-      typeof linkSnapshot.data()?.detailsFilledAt === 'number';
+      typeof linkSnapshot.data()?.detailsFilledAt === 'number' &&
+      Number(linkSnapshot.data()?.detailsVersion ?? 1) >= DETAILS_VERSION;
     const detailsFilledNow =
       !wereDetailsFilled &&
       (await fillTransactionDetails(
@@ -1371,7 +1376,9 @@ async function runSync(
       transaction.update(linkRef, {
         lastSyncAt: Date.now(),
         status: 'active',
-        ...(detailsFilledNow ? { detailsFilledAt: Date.now() } : {}),
+        ...(detailsFilledNow
+          ? { detailsFilledAt: Date.now(), detailsVersion: DETAILS_VERSION }
+          : {}),
         ...(missedCheckedNow ? { missedChecksAt: Date.now() } : {}),
       }),
     );
