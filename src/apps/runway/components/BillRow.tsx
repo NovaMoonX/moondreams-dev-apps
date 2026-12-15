@@ -196,7 +196,7 @@ function BillRow({
     : monthly
       ? joinPaymentAndState(monthly.payment, stateLine)
       : stateLine;
-  const dueLine = comingLine ? `${baseLine} · ${comingLine}` : baseLine;
+  const dueLine = comingLine ? `${baseLine}\u00a0· ${comingLine}` : baseLine;
   const shownLine =
     detailOverride ??
     (payer === null ? dueLine : AUTO_PAY_WORDS.dueLinePayer(dueLine, payer));
