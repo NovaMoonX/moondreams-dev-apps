@@ -15,6 +15,7 @@ import {
   WALLET_LINK_IDS,
 } from '../../src/apps/runway/engine/walletCardText.ts';
 import {
+  backImageModule,
   buildRunwayCard,
   buildRunwayCardClass,
 } from '../../functions/src/apps/runway/wallet/walletCard.ts';
@@ -25,6 +26,7 @@ import {
 } from '../../functions/src/apps/runway/wallet/walletBackImage.ts';
 import {
   getWalletAccountLines,
+  describeDueSoon,
   getWalletCardLines,
 } from '../../src/apps/runway/engine/walletLines.ts';
 import type {
@@ -311,6 +313,12 @@ assert.deepEqual(
   );
   assert.equal(lines[0].dueOn, d(2026, 12, 10));
   assert.equal(lines[0].isPastDue, false);
+  assert.equal(
+    lines[0].soonText,
+    describeDueSoon(d(2026, 12, 10), today),
+    'a due day close by is said in words',
+  );
+  assert.equal(lines[1].soonText ?? null, null);
   const late = getWalletCardLines({
     cards,
     reserveByCard: { late: 10_00 },
@@ -320,6 +328,11 @@ assert.deepEqual(
   });
   assert.equal(late[0].dueOn, d(2026, 11, 20), 'the day the front names');
   assert.equal(late[0].isPastDue, true);
+  assert.equal(late[0].soonText, null, 'a missed day is never "soon"');
+  assert.equal(describeDueSoon(today, today), 'due today');
+  assert.equal(describeDueSoon(d(2026, 12, 9), today), 'due tomorrow');
+  assert.equal(describeDueSoon(d(2026, 12, 11), today), 'due in 3 days');
+  assert.equal(describeDueSoon(d(2026, 12, 12), today), null);
   const acct = (id: string, patch: Partial<OpenAccount>) =>
     ({
       id,
@@ -556,6 +569,7 @@ assert.deepEqual(
       owedCents: 1234567,
       dueOn: Date.UTC(2027, 8, 30),
       isPastDue: true,
+      soonText: null,
     })),
     accounts: Array.from({ length: 12 }, (_, index) => ({
       id: `q${index}`,
@@ -599,7 +613,8 @@ assert.deepEqual(
     owedCents: number,
     dueOn: number,
     isPastDue: boolean,
-  ) => ({ id, name, owedCents, dueOn, isPastDue });
+    soonText: string | null = null,
+  ) => ({ id, name, owedCents, dueOn, isPastDue, soonText });
   const sample = [
     cardLine('c1', 'Card 1', 19175, Date.UTC(2026, 11, 7), true),
     cardLine('c2', 'Card 2', 17299, Date.UTC(2026, 11, 12), false),
@@ -668,13 +683,52 @@ assert.deepEqual(
       amount: '$191.75',
       note: 'was due Dec 7th',
       isOver: false,
+      isSoon: true,
     },
-    { label: 'Card 2', amount: '$172.99', note: 'due Dec 12th', isOver: false },
+    {
+      label: 'Card 2',
+      amount: '$172.99',
+      note: 'due Dec 12th',
+      isOver: false,
+      isSoon: false,
+    },
   ]);
+  const soon = card({
+    cards: [
+      cardLine(
+        's1',
+        'Card 5',
+        5000,
+        Date.UTC(2026, 11, 10),
+        false,
+        'due in 2 days',
+      ),
+    ],
+    needs: [{ kind: 'card', id: 's1', name: 'Card 5', when: 'due in 2 days' }],
+  }).sections.find(({ id }) => id === 'cards');
+  assert.deepEqual(
+    soon?.rows,
+    [
+      {
+        label: 'Card 5',
+        amount: '$50',
+        note: 'due in 2 days',
+        isOver: false,
+        isSoon: true,
+      },
+    ],
+    'a card due within 3 days says so in words and stands out',
+  );
   assert.equal(twoDue?.title, 'Cards');
   assert.equal(twoDue?.total, '$725 owed');
   assert.deepEqual(cardsOf([])?.rows, [
-    { label: 'Nothing due right now', amount: null, note: null, isOver: false },
+    {
+      label: 'Nothing due right now',
+      amount: null,
+      note: null,
+      isOver: false,
+      isSoon: false,
+    },
   ]);
   assert.equal(
     capped?.rows.at(-1)?.amount,
@@ -695,7 +749,13 @@ assert.deepEqual(
     'allMoney',
   );
   assert.deepEqual(moneyBack?.rows, [
-    { label: '3 accounts', amount: '$5,000.00', note: null, isOver: false },
+    {
+      label: '3 accounts',
+      amount: '$5,000.00',
+      note: null,
+      isOver: false,
+      isSoon: false,
+    },
   ]);
   assert.equal(moneyBack?.total, null);
   assert.equal(moneyBack?.header, 'All money');
@@ -707,7 +767,15 @@ assert.deepEqual(
       },
       'allMoney',
     )?.rows,
-    [{ label: '1 account', amount: null, note: null, isOver: false }],
+    [
+      {
+        label: '1 account',
+        amount: null,
+        note: null,
+        isOver: false,
+        isSoon: false,
+      },
+    ],
   );
   assert.deepEqual(
     backOf({ accounts: [] }, 'allMoney')?.rows.map(({ label, amount }) => [
@@ -735,9 +803,22 @@ assert.deepEqual(
       amount: '−$106.10',
       note: null,
       isOver: true,
+      isSoon: false,
     },
-    { label: 'Gifts', amount: '$41.50', note: null, isOver: false },
-    { label: 'Savings and 3 more', amount: '$0', note: null, isOver: false },
+    {
+      label: 'Gifts',
+      amount: '$41.50',
+      note: null,
+      isOver: false,
+      isSoon: false,
+    },
+    {
+      label: 'Savings and 3 more',
+      amount: '$0',
+      note: null,
+      isOver: false,
+      isSoon: false,
+    },
   ]);
   const incomeBack = (low: number, high: number) =>
     backOf(
@@ -752,7 +833,13 @@ assert.deepEqual(
       'nextIncome',
     );
   assert.deepEqual(incomeBack(214000, 214000)?.rows, [
-    { label: 'Sun, Dec 13th', amount: '$2,140', note: null, isOver: false },
+    {
+      label: 'Sun, Dec 13th',
+      amount: '$2,140',
+      note: null,
+      isOver: false,
+      isSoon: false,
+    },
   ]);
   assert.equal(incomeBack(200000, 220000)?.rows[0]?.amount, '$2,000 to $2,200');
 }
@@ -819,6 +906,7 @@ assert.deepEqual(
         owedCents: 4000,
         dueOn: null,
         isPastDue: false,
+        soonText: null,
       },
     ],
     accounts: [{ id: 'a', name: 'Checking', cents: 100000 }],
@@ -896,14 +984,80 @@ assert.deepEqual(
       title: 'Cards',
       total: '$1 owed',
       rows: [
-        { label: '<b>"Ann" & co</b>', amount: '$1', note: null, isOver: true },
+        {
+          label: '<b>"Ann" & co</b>',
+          amount: '$1',
+          note: null,
+          isOver: true,
+          isSoon: false,
+        },
       ],
     },
   ]);
   assert.ok(!html.includes('<b>'), 'a name is escaped');
   assert.ok(html.includes('&lt;b&gt;&quot;Ann&quot; &amp; co'));
   assert.ok(!/https?:\/\//.test(html), 'the back loads nothing remote');
+  const soonHtml = walletBackHtml([
+    {
+      title: 'Cards',
+      total: null,
+      rows: [
+        {
+          label: 'Card 5',
+          amount: '$50',
+          note: 'due in 2 days',
+          isOver: false,
+          isSoon: true,
+        },
+      ],
+    },
+  ]);
+  assert.ok(
+    soonHtml.includes('<span class="note soon">due in 2 days</span>'),
+    'a note due soon is drawn to stand out',
+  );
+  assert.ok(html.includes('<span class="label">') && !html.includes(' soon"'));
+  assert.deepEqual(
+    backImageModule('https://example.test/b.png', 'Cards'),
+    pictured.imageModulesData[0] && {
+      ...pictured.imageModulesData[0],
+      mainImage: {
+        sourceUri: { uri: 'https://example.test/b.png' },
+        contentDescription: {
+          ...pictured.imageModulesData[0].mainImage.contentDescription,
+          defaultValue: {
+            ...pictured.imageModulesData[0].mainImage.contentDescription
+              .defaultValue,
+            value: 'Cards',
+          },
+        },
+      },
+    },
+    'the drawing swaps in the same module the card sends',
+  );
   assert.equal(walletBackHash(text.sections), walletBackHash(text.sections));
+  const plainRows = [
+    {
+      title: 'A',
+      total: null,
+      rows: [
+        { label: 'x', amount: null, note: null, isOver: false, isSoon: null },
+      ],
+    },
+  ];
+  assert.equal(
+    walletBackHash(plainRows),
+    walletBackHash([
+      { ...plainRows[0], rows: [{ ...plainRows[0].rows[0], isSoon: false }] },
+    ]),
+    'a row not due soon hashes as before, so no back is redrawn for the new flag',
+  );
+  assert.notEqual(
+    walletBackHash(plainRows),
+    walletBackHash([
+      { ...plainRows[0], rows: [{ ...plainRows[0].rows[0], isSoon: true }] },
+    ]),
+  );
   assert.notEqual(
     walletBackHash(text.sections),
     walletBackHash(text.sections.slice(1)),
