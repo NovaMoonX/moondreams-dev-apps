@@ -5571,11 +5571,11 @@ export const HOLDS_PROMPT_WORDS = {
     },
     goal: {
       title: 'Goals',
-      note: 'Saved up over time, waiting until you use it',
+      note: 'What you save toward each waits until you use it',
     },
     envelope: {
       title: 'Envelopes',
-      note: 'Put in from your pays, waiting until you spend it',
+      note: 'What goes in each waits until you spend it',
     },
   },
   builds: {
