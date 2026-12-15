@@ -26,6 +26,7 @@ import { useAuth } from '@/hooks/useAuth';
 import { clearFormDraft } from '@lib/app/formDrafts';
 import { store, useAppSelector } from '@/store';
 import { getEventLink } from '@apps/runway/utils/eventLink';
+import { getOpenQuickPicks } from '@apps/runway/utils/quickPicks';
 import {
   selectAllHorizonItems,
   selectResolvedPlan,
@@ -47,6 +48,8 @@ import {
   LOOKAHEAD_MONTHS,
   MAX_EMOJI_LENGTH,
   GOAL_QUICK_PICKS,
+  QUICK_PICK_COUNT,
+  QUICK_PICK_FILLER_WORDS,
   MAX_NAME_LENGTH,
   PRIORITIES,
   PRIORITY_LABELS,
@@ -285,6 +288,16 @@ function GoalFormBody({
   const bills = useAppSelector((state) => selectBills(state, today));
   const envelopes = useAppSelector((state) => selectEnvelopes(state, today));
   const groups = useAppSelector((state) => selectGroups(state, today));
+  const quickPicks = useMemo(
+    () =>
+      getOpenQuickPicks(
+        GOAL_QUICK_PICKS,
+        goals.map(({ version }) => version.payload.name),
+        QUICK_PICK_FILLER_WORDS.goal,
+        QUICK_PICK_COUNT.goal,
+      ),
+    [goals],
+  );
   const groupChoices = getGroupChoices(
     groups.map(({ item, version }) => ({
       id: item.id,
@@ -417,18 +430,16 @@ function GoalFormBody({
           <Input
             variant='outline'
             aria-label={FORM_FLOW_WORDS.name}
-            placeholder='Vacation fund'
+            placeholder={quickPicks[0]?.name ?? 'Vacation fund'}
             maxLength={MAX_NAME_LENGTH}
             value={formData.name}
             onChange={(event) => set({ name: event.target.value })}
           />
           <SuggestionChips
             label={FORM_FLOW_WORDS.commonGoals}
-            suggestions={GOAL_QUICK_PICKS.map(
-              (pick) => `${pick.emoji} ${pick.name}`,
-            )}
+            suggestions={quickPicks.map((pick) => `${pick.emoji} ${pick.name}`)}
             onPick={(label) => {
-              const found = GOAL_QUICK_PICKS.find(
+              const found = quickPicks.find(
                 (pick) => `${pick.emoji} ${pick.name}` === label,
               );
               if (found) set({ name: found.name, emoji: found.emoji });

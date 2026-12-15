@@ -25,6 +25,7 @@ import { useAuth } from '@/hooks/useAuth';
 import { clearFormDraft } from '@lib/app/formDrafts';
 import { store, useAppSelector } from '@/store';
 import { getEventLink } from '@apps/runway/utils/eventLink';
+import { getOpenQuickPicks } from '@apps/runway/utils/quickPicks';
 import {
   selectAllHorizonItems,
   selectResolvedPlan,
@@ -38,6 +39,8 @@ import {
 import {
   CHANGE_WORDS,
   ENVELOPE_QUICK_PICKS,
+  QUICK_PICK_COUNT,
+  QUICK_PICK_FILLER_WORDS,
   FORM_DRAFT_PREFIX,
   FORM_FLOW_WORDS,
   MAX_EMOJI_LENGTH,
@@ -256,6 +259,16 @@ function EnvelopeFormBody({
   const bills = useAppSelector((state) => selectBills(state, today));
   const goals = useAppSelector((state) => selectGoals(state, today));
   const groups = useAppSelector((state) => selectGroups(state, today));
+  const quickPicks = useMemo(
+    () =>
+      getOpenQuickPicks(
+        ENVELOPE_QUICK_PICKS,
+        envelopes.map(({ version }) => version.payload.name),
+        QUICK_PICK_FILLER_WORDS.envelope,
+        QUICK_PICK_COUNT.envelope,
+      ),
+    [envelopes],
+  );
   const groupChoices = getGroupChoices(
     groups.map(({ item, version }) => ({
       id: item.id,
@@ -345,7 +358,7 @@ function EnvelopeFormBody({
           <Input
             variant='outline'
             aria-label={FORM_FLOW_WORDS.name}
-            placeholder='Groceries'
+            placeholder={quickPicks[0]?.name ?? 'Groceries'}
             maxLength={MAX_NAME_LENGTH}
             value={formData.name}
             onChange={(event) => set({ name: event.target.value })}
@@ -353,11 +366,11 @@ function EnvelopeFormBody({
           {!editing && (
             <SuggestionChips
               label={FORM_FLOW_WORDS.commonEnvelopes}
-              suggestions={ENVELOPE_QUICK_PICKS.map(
+              suggestions={quickPicks.map(
                 (pick) => `${pick.emoji} ${pick.name}`,
               )}
               onPick={(label) => {
-                const found = ENVELOPE_QUICK_PICKS.find(
+                const found = quickPicks.find(
                   (pick) => `${pick.emoji} ${pick.name}` === label,
                 );
                 if (found) set({ name: found.name, emoji: found.emoji });
