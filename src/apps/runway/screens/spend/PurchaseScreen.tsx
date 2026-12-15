@@ -647,7 +647,6 @@ function PurchaseScreen({
       >
         <div className='pb-4'>
           <ReceiptViewer
-            key={viewedReceipt.id}
             image={viewedReceipt}
             images={receipts}
             onMove={setReceiptViewId}
