@@ -23,7 +23,7 @@ const getMovieCallable = httpsCallable<{ movieKey: string }, MovieSnapshot>(
 export const movieQueryKeys = {
   all: ['a-list', 'movies'] as const,
   search: (query: string) =>
-    [...movieQueryKeys.all, 'search', 'v2', normalizeString(query)] as const,
+    [...movieQueryKeys.all, 'search', 'v3', normalizeString(query)] as const,
   popular: () => [...movieQueryKeys.all, 'popular', 'v4'] as const,
   details: (movieKey: string) =>
     [...movieQueryKeys.all, 'details', movieKey] as const,
