@@ -172,7 +172,7 @@ export interface PinchSettings {
   fridgeDays: number | null;
   /** Days a box starts with in the freezer; null is the built-in number. */
   freezerDays: number | null;
-  /** Whether a new recipe's Photo drawer searches the web with its title for pictures to pick. A document written before this key lacks it, which reads as true. */
+  /** Whether the Photo drawer of a recipe with no photo searches the web with its title for pictures to pick. A document written before this key lacks it, which reads as true. */
   suggestPhotos: boolean;
   /** Whether the Calendar draws its stat tiles (the total, the averages and the daily nutrition) above the week or month. Saved with the account, so it follows the person to another device. A document written before this key lacks it, which reads as false. */
   calendarStats: boolean;
