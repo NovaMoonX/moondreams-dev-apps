@@ -357,6 +357,8 @@ console.log('runway rework: every case passed');
   const today = day(12, 8);
   assert.equal(describeNeedWhen(today, today, false), 'due today');
   assert.equal(describeNeedWhen(day(12, 9), today, false), 'due tomorrow');
+  assert.equal(describeNeedWhen(day(12, 10), today, false), 'due in 2 days');
+  assert.equal(describeNeedWhen(day(12, 11), today, false), 'due in 3 days');
   assert.equal(describeNeedWhen(day(12, 1), today, true), 'was due Dec 1st');
   assert.equal(
     describeNeedWhen(day(12, 12), today, false),

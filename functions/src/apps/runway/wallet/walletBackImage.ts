@@ -8,12 +8,16 @@ export const BACK_IMAGE_PIXEL_RATIO = 3;
 const BACK_COLOR = '#25406f';
 // A soft coral; 6.05:1 on the blue, above the 4.5:1 small text needs.
 const OVER_COLOR = '#ffb59e';
+// A warm amber for a due day close by or missed; 7.6:1 on the blue.
+const SOON_COLOR = '#ffd98a';
 
 export interface BackRow {
   label: string;
   amount: string | null;
   note: string | null;
   isOver: boolean;
+  /** Absent on a request written before the field. */
+  isSoon?: boolean;
 }
 
 export interface BackSection {
@@ -46,11 +50,14 @@ section:last-child{padding-bottom:0}
 .amount,.total{flex:none;white-space:nowrap;font-variant-numeric:tabular-nums;text-align:right}
 .amount{font-weight:600}
 .over{color:${OVER_COLOR}}
+.soon{color:${SOON_COLOR};font-weight:600}
 `;
 
-const rowHtml = ({ label, amount, note, isOver }: BackRow) =>
+const rowHtml = ({ label, amount, note, isOver, isSoon }: BackRow) =>
   `<div class="row"><div class="text"><span class="label">${escapeHtml(label)}</span>${
-    note === null ? '' : `<span class="note">${escapeHtml(note)}</span>`
+    note === null
+      ? ''
+      : `<span class="note${isSoon ? ' soon' : ''}">${escapeHtml(note)}</span>`
   }</div>${
     amount === null
       ? ''

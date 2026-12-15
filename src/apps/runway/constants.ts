@@ -2680,7 +2680,7 @@ export const WALLET_CARD_WORDS = {
   sectionCaption: 'Google Wallet',
   rowLabel: 'Wallet card',
   rowOff: 'Off',
-  rowOn: 'On · updates within a minute',
+  rowOn: 'On · updates in a minute or two',
   intro:
     'Your Free to Spend and envelopes on a card in Google Wallet on Android, so you can check before you buy.',
   introPlan:
@@ -2691,6 +2691,8 @@ export const WALLET_CARD_WORDS = {
   frontNeeds: 'Bills to pay and cards due soon, or how many purchases are new',
   frontNeedsPlan: 'Bills to pay',
   changeFront: 'Pin or unpin an envelope from its sheet to change the front.',
+  updateTiming:
+    'A change reaches the card in a minute or two, and Google shows the time it was updated at the bottom.',
   backCaption: 'On the back',
   backCards: 'Your card total and what’s due',
   backAllMoney: 'All your money, as one total',

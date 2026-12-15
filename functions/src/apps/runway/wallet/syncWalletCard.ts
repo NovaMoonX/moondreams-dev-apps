@@ -18,7 +18,7 @@ import type { Figures, FiguresInput } from '../engine/figures.js';
 import type { NeedsYouItem } from '../engine/needsYou.js';
 import type { OpenCardStatement, OpenPlan } from '../runwayTypes.js';
 import { describeWalletCard } from '../engine/walletCardText.js';
-import { walletBackHash } from './walletBackImage.js';
+import { walletBackHash, walletBackText } from './walletBackImage.js';
 import {
   buildRunwayCard,
   buildRunwayCardClass,
@@ -57,8 +57,11 @@ export interface WalletBackRequest {
       amount: string | null;
       note: string | null;
       isOver: boolean;
+      isSoon?: boolean;
     }[];
   }[];
+  /** What a screen reader says for the picture, so the drawing can put it on the card itself; absent on a request written before the field. */
+  description?: string;
   requestedAt: number;
 }
 
@@ -205,7 +208,7 @@ export async function syncRunwayWalletCard(
     const stored = storedSnapshot.exists
       ? (storedSnapshot.data() as Partial<WalletCardState>)
       : null;
-    const sections = describeWalletCard(cardInput).sections;
+    const { sections } = describeWalletCard(cardInput);
     const backHash = walletBackHash(sections);
     // A picture that is a little behind still stands in for the text until the fresh one arrives.
     const card = buildRunwayCard(
@@ -253,6 +256,7 @@ export async function syncRunwayWalletCard(
             total,
             rows,
           })),
+          description: walletBackText(sections),
           requestedAt: args.now,
         };
         await requestRef.set(request);
