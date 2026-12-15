@@ -102,6 +102,15 @@ export const buildRunwayCardClass = (classId: string): WalletResource => ({
   },
 });
 
+/** The back's picture as the pass's one image module, read aloud as `description`. */
+export const backImageModule = (uri: string, description: string) => ({
+  id: BACK_IMAGE_ID,
+  mainImage: {
+    sourceUri: { uri },
+    contentDescription: text(description),
+  },
+});
+
 /** The pass object for the figures: what a glance needs. The front is amounts and the person's own names for envelopes, cards and accounts, never a bank, store, merchant, account number or note. */
 export function buildRunwayCard(
   input: RunwayCardInput,
@@ -130,15 +139,7 @@ export function buildRunwayCard(
     imageModulesData:
       image === null
         ? []
-        : [
-            {
-              id: BACK_IMAGE_ID,
-              mainImage: {
-                sourceUri: { uri: image.uri },
-                contentDescription: text(walletBackText(card.sections)),
-              },
-            },
-          ],
+        : [backImageModule(image.uri, walletBackText(card.sections))],
     linksModuleData: {
       uris: card.links.flatMap(({ id, path, label }) => uri(id, path, label)),
     },
