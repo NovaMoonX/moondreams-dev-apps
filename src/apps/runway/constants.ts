@@ -1599,7 +1599,7 @@ export const ACCOUNT_MOVE_WORDS = {
   tickAria: (title: string) => `${title} done`,
   routesDoor: 'Tell Runway how you move money',
   landingDoor: 'Choose where your pay comes in',
-  landingDoorSub: 'So each move says which account it starts from',
+  landingDoorSub: 'So moves say where they start',
   routesDoorSub:
     'Then each transfer goes one step at a time, through the accounts in between.',
   staysHeading: (account: string) => `Stays in ${account}`,
@@ -5047,7 +5047,7 @@ export const ACCOUNT_WORDS = {
   gapLead: (amount: string) =>
     `Your plan counts ${amount} more in here than the balance shows. It usually comes down to one of these.`,
   gapMoves: 'Finish your moves',
-  gapMovesSub: 'Money from your last pay still comes here',
+  gapMovesSub: 'From your last pay',
   gapBalanceFrom: (day: string) => `The balance is from ${day}`,
   gapBalanceNone: 'No balance typed yet',
   gapUnseen: "Or money left it that your plan doesn't know about yet.",

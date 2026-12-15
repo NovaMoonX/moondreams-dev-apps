@@ -16,19 +16,21 @@ export function isBalanceAccepted(
   gapCents: number,
 ): boolean {
   try {
+    const kept = localStorage.getItem(keyFor(uid, accountId));
     return (
-      localStorage.getItem(keyFor(uid, accountId)) ===
-      stampFor(balanceCents, gapCents)
+      kept !== null &&
+      kept.split(',').includes(stampFor(balanceCents, gapCents))
     );
   } catch {
     return false;
   }
 }
 
+/** Keeps the choice for each way a screen measures the gap (an account's sheet and its row count it differently), or forgets it with null. */
 export function setBalanceAccepted(
   uid: string,
   accountId: string,
-  accepted: { balanceCents: number; gapCents: number } | null,
+  accepted: { balanceCents: number; gapCents: number[] } | null,
 ): void {
   try {
     if (accepted === null) {
@@ -37,7 +39,9 @@ export function setBalanceAccepted(
     }
     localStorage.setItem(
       keyFor(uid, accountId),
-      stampFor(accepted.balanceCents, accepted.gapCents),
+      accepted.gapCents
+        .map((gap) => stampFor(accepted.balanceCents, gap))
+        .join(','),
     );
   } catch {
     // Storage is unavailable, so the notice simply stays.

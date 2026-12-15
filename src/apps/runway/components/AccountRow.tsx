@@ -1,3 +1,4 @@
+import { useAuth } from '@/hooks/useAuth';
 import { useNow } from '@/hooks/useNow';
 import { useValuesHidden } from '@/hooks/useValuesHidden';
 import { useAppSelector } from '@/store';
@@ -10,6 +11,7 @@ import type { OpenAccount } from '@apps/runway/types';
 import { describeAccountLine } from '@apps/runway/utils/accountText';
 import { useBankSharing } from '@apps/runway/hooks/useBankSharing';
 import { describeBankFacts } from '@apps/runway/utils/bankFreshness';
+import { isBalanceAccepted } from '@apps/runway/utils/balanceAccepted';
 
 interface AccountRowProps {
   account: OpenAccount;
@@ -26,7 +28,21 @@ function AccountRow({
 }: AccountRowProps) {
   const { isHidden } = useValuesHidden();
   const hasBalance = account.balanceCents !== null;
-  const isShort = !isHidden && unassignedCents !== null && unassignedCents < 0;
+  const { user } = useAuth();
+  const isShort =
+    !isHidden &&
+    unassignedCents !== null &&
+    unassignedCents < 0 &&
+    !(
+      user !== null &&
+      account.balanceCents !== null &&
+      isBalanceAccepted(
+        user.uid,
+        account.id,
+        account.balanceCents,
+        -unassignedCents,
+      )
+    );
   const now = useNow(60_000);
   const bank = useAppSelector((state) =>
     account.linkId === null
@@ -53,7 +69,7 @@ function AccountRow({
     .filter(Boolean)
     .join(' · ');
   const detail = isShort
-    ? ACCOUNT_WORDS.rowShort(bankLine, formatCents(-unassignedCents))
+    ? ACCOUNT_WORDS.rowShort(bankLine, formatCents(-(unassignedCents ?? 0)))
     : account.isPullAccount
       ? ACCOUNT_WORDS.rowPulledFrom(bankLine)
       : bankLine;

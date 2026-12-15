@@ -539,7 +539,12 @@ function AccountSheet({
   const acceptBalance = () => {
     if (!user || account.balanceCents === null) return;
     const stamp = { balanceCents: account.balanceCents, gapCents };
-    setBalanceAccepted(user.uid, account.id, stamp);
+    const rowGap = holdings?.unassignedCents ?? null;
+    setBalanceAccepted(user.uid, account.id, {
+      balanceCents: account.balanceCents,
+      gapCents:
+        rowGap !== null && rowGap < 0 ? [gapCents, -rowGap] : [gapCents],
+    });
     setAcceptedHere(stamp);
     goTo('menu');
     const state = { hasRun: false };
@@ -650,15 +655,6 @@ function AccountSheet({
           </p>
           <ModalFooterActions
             note={ACCOUNT_WORDS.gapUseNote}
-            cancelAction={
-              <Button
-                type='button'
-                variant='secondary'
-                onClick={() => goTo('menu')}
-              >
-                Back
-              </Button>
-            }
             rightActions={
               <Button type='button' onClick={acceptBalance}>
                 {ACCOUNT_WORDS.gapUse}
