@@ -100,7 +100,12 @@ interface MadeBill {
 /** The bills an event made that still run, each under the bill's own name. */
 const listLiveMadeBills = (
   horizon: Pick<HorizonSealed, 'costs'>,
-  items: readonly { id: string; kind: string }[],
+  items: readonly {
+    id: string;
+    kind: string;
+    endedAt: number | null;
+    archivedAt: number | null;
+  }[],
   stopped: Readonly<Record<string, unknown>>,
   names: readonly { id: string; name: string }[],
 ): MadeBill[] =>
@@ -109,7 +114,13 @@ const listLiveMadeBills = (
     const isLive =
       billId !== null &&
       !(billId in stopped) &&
-      items.some(({ id, kind }) => id === billId && kind === 'bill');
+      items.some(
+        (item) =>
+          item.id === billId &&
+          item.kind === 'bill' &&
+          item.endedAt === null &&
+          item.archivedAt === null,
+      );
     return isLive
       ? [
           {
