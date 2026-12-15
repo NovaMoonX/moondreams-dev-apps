@@ -41,9 +41,13 @@ import {
   usePlanTotals,
 } from '@apps/runway/hooks/useGroupFigures';
 import { todayAsUtcDate } from '@apps/runway/engine/dates';
+import { listComingChanges } from '@apps/runway/engine/horizonLinks';
 import { selectAllCards } from '@apps/runway/store/selectors/runwaySelectors';
 import { getBillPreset, setBillPreset } from '@apps/runway/utils/billPreset';
-import { describeNextComingChange } from '@apps/runway/utils/comingChangeText';
+import {
+  describeComingHeadline,
+  toPlanChange,
+} from '@apps/runway/utils/comingChangeText';
 import type { BillPayment } from '@apps/runway/engine/demands';
 import { toMonthlyRange } from '@apps/runway/engine/groups';
 import { effectiveStance, pick } from '@apps/runway/engine/stance';
@@ -127,14 +131,17 @@ function BillsScreen() {
       version.kind === 'bill' ? [version.payload.timing.schedule.anchor] : [],
     );
   const cardNamer = getCardNamer(useAppSelector(selectAllCards));
-  const getComingLine = (itemId: string, endedAt: number | null) =>
-    describeNextComingChange(
+  const getComingLine = (itemId: string, endedAt: number | null) => {
+    const coming = listComingChanges(
       versionsByBill.get(itemId) ?? [],
       itemId,
       today,
       endedAt,
-      cardNamer,
-    );
+    ).find((change) => change.kind !== 'start');
+    return coming
+      ? describeComingHeadline(toPlanChange(coming), cardNamer)
+      : null;
+  };
   const {
     addRequest,
     clearAdd,

@@ -19,8 +19,6 @@ import ItemSheet from '@apps/runway/components/ItemSheet';
 import { ITEM_SHEET_R2_WORDS, SCHEDULE_LABELS } from '@apps/runway/constants';
 import { describeRange } from '@apps/runway/utils/rangeText';
 import { todayAsUtcDate } from '@apps/runway/engine/dates';
-import { getCardNamer } from '@apps/runway/engine/pairing';
-import { describeNextComingChange } from '@apps/runway/utils/comingChangeText';
 import { effectiveStance, pick } from '@apps/runway/engine/stance';
 import IncomeForm from '@apps/runway/forms/IncomeForm';
 import {
@@ -28,7 +26,7 @@ import {
   selectEnvelopes,
   selectGoals,
   selectIsPlanItemsLoaded,
-  selectAllCards,
+  selectComingDays,
   selectResolvedPlan,
   selectStance,
 } from '@apps/runway/store/selectors/runwaySelectors';
@@ -139,8 +137,8 @@ interface PayLineRowProps {
   payLine: PayLineSealed;
   planStance: Stance;
   today: number;
-  /** Its next planned change, in the sheet's own words, so a change is seen from the list. */
-  comingLine: string | null;
+  /** The next pay's amount when a planned change means it differs from this one. */
+  nextAmount: string | null;
 }
 
 /** One pay: its name, when it arrives and its amount; it opens the pay's sheet. */
@@ -149,7 +147,7 @@ function PayLineRow({
   payLine,
   planStance,
   today,
-  comingLine,
+  nextAmount,
 }: PayLineRowProps) {
   const [isOpen, setIsOpen] = useState(false);
   const { openItem, closeOpenItem, showPlanSection } = useRunwayUrlState();
@@ -157,15 +155,16 @@ function PayLineRow({
   const stance = effectiveStance(planStance, payLine.stanceOverride);
   const amount = formatCents(pick(stance, payLine.amount, 'income'));
   const timing = describeTiming(payLine);
-  const detail = comingLine ? `${timing}\u00a0· ${comingLine}` : timing;
+  const nextWord = nextAmount === null ? null : `Next ${nextAmount}`;
 
   return (
     <>
       <ItemRow
         name={payLine.name}
-        detail={detail}
+        detail={timing}
         figure={amount}
-        ariaLabel={`${payLine.name}, ${amount}. ${detail}. Open`}
+        figureWord={nextWord}
+        ariaLabel={`${payLine.name}, ${amount}${nextWord ? `, ${nextWord}` : ''}. ${timing}. Open`}
         onOpen={() => setIsOpen(true)}
         itemId={itemId}
       />
@@ -217,8 +216,15 @@ function IncomeScreen() {
   const total = usePlanTotals(today).income;
   const totalFigure = describePlanTotal({ kind: 'monthly', total });
   const sources = useAppSelector((state) => selectResolvedPlan(state, today));
-  const versions = useAppSelector((state) => state.runway.versions);
-  const cardNamer = getCardNamer(useAppSelector(selectAllCards));
+  const comingDays = useAppSelector((state) => selectComingDays(state, today));
+  const getNextAmount = (itemId: string, current: string) => {
+    const next = comingDays.find((day) => day.payLineId === itemId);
+    if (!next) return null;
+    const amount = formatCents(
+      pick(effectiveStance(stance, next.stanceOverride), next.amount, 'income'),
+    );
+    return amount === current ? null : amount;
+  };
   const { addRequest, clearAdd } = useRunwayUrlState();
   const [formKey, setFormKey] = useState<number | null>(null);
   const isRequested = addRequest === 'income';
@@ -266,12 +272,18 @@ function IncomeScreen() {
                     payLine={version.payload}
                     planStance={stance}
                     today={today}
-                    comingLine={describeNextComingChange(
-                      versions,
+                    nextAmount={getNextAmount(
                       item.id,
-                      today,
-                      item.endedAt ?? null,
-                      cardNamer,
+                      formatCents(
+                        pick(
+                          effectiveStance(
+                            stance,
+                            version.payload.stanceOverride,
+                          ),
+                          version.payload.amount,
+                          'income',
+                        ),
+                      ),
                     )}
                   />
                 ))}
