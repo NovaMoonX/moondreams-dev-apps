@@ -938,14 +938,14 @@ export const HORIZON_END_WORDS = {
       : `End these ${count} bills after today`,
   billsEndBody: (count: number) =>
     count === 1
-      ? 'No more payments are planned. Its past payments stay in its history.'
-      : 'No more payments are planned. Their past payments stay in their history.',
+      ? 'No more payments are planned. Anything already paid stays in its history.'
+      : 'No more payments are planned. Anything already paid stays in their history.',
   billsKeepTitle: (count: number) =>
     count === 1 ? 'Keep it as a bill' : 'Keep them as bills',
   billsKeepBody: (count: number) =>
     count === 1
-      ? 'It keeps asking your pays, on its own.'
-      : 'They keep asking your pays, on their own.',
+      ? 'It stays in your plan and keeps asking your pays.'
+      : 'They stay in your plan and keep asking your pays.',
   billsHeldCaption: (amount: string) => `The ${amount} set aside for them`,
   needsBillsChoice: 'Choose what happens to the bills it made.',
   billsStayEnded: (count: number) =>
