@@ -1,6 +1,6 @@
 import { formatDateUTC, formatNearDayUTC } from '@/utils/formatUtils';
 
-/** "Opens in 3 days" / "Released 2 days ago" within a week, else "Opens March 1" / "Released March 1"; both arguments are date-only (UTC midnight). */
+/** "Opens in 3 days" / "Released 2 days ago" within a few days, else "Opens March 1" / "Released March 1"; both arguments are date-only (UTC midnight). */
 export function getReleaseLabel(
   releaseDate: number | null,
   todayDay: number,

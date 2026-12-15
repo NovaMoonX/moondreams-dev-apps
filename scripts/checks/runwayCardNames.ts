@@ -1,5 +1,6 @@
 import {
   describeCardDue,
+  describeDueCard,
   isCardDueSoon,
 } from '../../src/apps/runway/utils/cardText.ts';
 import assert from 'node:assert/strict';
@@ -55,6 +56,45 @@ assert.deepEqual(
   dueIn(1, 0),
   ['Due tomorrow', false],
   'nothing owed is never soon',
+);
+
+const warn = (offset: number, isPastDue: boolean, minimum: number | null) =>
+  describeDueCard(
+    'Chase',
+    {
+      card: venture,
+      dueOn: today + offset * 86_400_000,
+      inDays: offset,
+      isPastDue,
+      rolledFrom: null,
+      waitingCents: 12000,
+    },
+    minimum,
+  );
+assert.equal(warn(0, false, null), 'Chase is due today · $120.00 waiting');
+assert.equal(warn(1, false, null), 'Chase is due tomorrow · $120.00 waiting');
+assert.equal(warn(3, false, null), 'Chase is due in 3 days · $120.00 waiting');
+assert.equal(
+  warn(5, false, null),
+  'Chase is due Dec\u00a015th · $120.00 waiting',
+  'past the limit it is a date',
+);
+assert.equal(warn(-1, true, null), 'Chase was due yesterday · $120.00 waiting');
+assert.equal(
+  warn(-3, true, null),
+  'Chase was due 3 days ago · $120.00 waiting',
+);
+assert.equal(
+  warn(-6, true, null),
+  'Chase was due Dec\u00a04th · $120.00 waiting',
+);
+assert.equal(
+  warn(1, false, 3500),
+  'Chase is due tomorrow · $35.00 minimum, $120.00 waiting',
+);
+assert.equal(
+  warn(-2, true, 3500),
+  'Chase was due 2 days ago · $35.00 minimum, $120.00 waiting',
 );
 
 console.log('Runway card names: ok');

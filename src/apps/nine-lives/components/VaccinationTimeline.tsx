@@ -6,7 +6,12 @@ import { join } from '@moondreamsdev/dreamer-ui/utils';
 
 import EllipsisDropdown from '@/components/EllipsisDropdown';
 import { useNow } from '@/hooks/useNow';
-import { formatDateTime, formatNearDay } from '@/utils/formatUtils';
+import { getLocalToday } from '@/utils/dayRunUtils';
+import {
+  formatDateTime,
+  formatDateUTC,
+  formatNearDayUTC,
+} from '@/utils/formatUtils';
 import type { Vaccination } from '@apps/nine-lives/types';
 import { usePagination } from '@apps/nine-lives/utils/usePagination';
 
@@ -87,7 +92,11 @@ function VaccinationTimeline({
                 {vaccination.expiresAt ? (
                   <div className='text-primary text-sm font-medium'>
                     Next due:{' '}
-                    {formatNearDay(vaccination.expiresAt, now, formatDateTime)}
+                    {formatNearDayUTC(
+                      vaccination.expiresAt,
+                      getLocalToday(now),
+                      formatDateUTC,
+                    )}
                   </div>
                 ) : null}
                 {latestDose?.lotNumber ? (

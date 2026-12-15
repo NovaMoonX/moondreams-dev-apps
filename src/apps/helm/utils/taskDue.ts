@@ -32,7 +32,7 @@ export const formatWeekdayDayUTC = (
     ...(new Date(day).getUTCFullYear() === year ? {} : { year: 'numeric' }),
   }).format(new Date(day));
 
-/** "Fri, Nov 13", "In 3 days", or "Tomorrow, 9:00 AM" for a moment (a week out it is the date). `isMidLine` keeps the words lower-case after "Due". A day-only due reads in UTC and a moment in `timeZone`. */
+/** "Fri, Nov 13", "In 3 days", or "Tomorrow, 9:00 AM" for a moment (past a few days it is the date). `isMidLine` keeps the words lower-case after "Due". A day-only due reads in UTC and a moment in `timeZone`. */
 export function formatTaskDue(
   due: TaskDue,
   timeZone: string,

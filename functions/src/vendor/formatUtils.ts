@@ -128,7 +128,7 @@ const describeNearDays = (days: number) => {
   return null;
 };
 
-/** A date-only day within a week as "today", "tomorrow", "in 3 days", "yesterday" or "3 days ago", otherwise `formatDay`; lower-cased, and never after a preposition ("by in 3 days"), where `formatRelativeDayUTC` fits. */
+/** A date-only day within `NEAR_DAY_LIMIT` days as "today", "tomorrow", "in 3 days", "yesterday" or "3 days ago", otherwise `formatDay`; lower-cased, and never after a preposition ("by in 3 days"), where `formatRelativeDayUTC` fits. */
 export function formatNearDayUTC(
   timestamp: number,
   today: number,

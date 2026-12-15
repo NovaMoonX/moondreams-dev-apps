@@ -1,5 +1,10 @@
 import { toOrdinal } from '@apps/runway/utils/monthDays';
-import { formatDateOrdinalUTC, NEAR_DAY_LIMIT } from '@/utils/formatUtils';
+import {
+  formatDateOrdinalUTC,
+  formatNearDayUTC,
+  formatRelativeDayUTC,
+  NEAR_DAY_LIMIT,
+} from '@/utils/formatUtils';
 import { formatCents, formatCentsShort } from '@/utils/moneyUtils';
 import {
   CARD_DUE_SOON_DAYS,
@@ -126,7 +131,9 @@ export function describeCardDue(
   due: DueCard | null,
 ): string | null {
   if (due?.isPastDue) {
-    return CARD_WORDS.pastDueSince(dayOf(due.dueOn));
+    return CARD_WORDS.pastDueSince(
+      formatRelativeDayUTC(due.dueOn, today, dayOf),
+    );
   }
   if (due?.rolledFrom) {
     return CARD_WORDS.dueRolled(dayOf(due.dueOn), dayOf(due.rolledFrom));
@@ -176,27 +183,27 @@ export const getMinimumDueOn = (
   today: DateOnly,
 ): DateOnly | null => due?.dueOn ?? getNextDueOn(card.dueDay, today);
 
-/** A card coming due as one sentence: "Chase is due Nov 3 · $120.00 waiting", "is due today", or "was due Oct 14" when past due; a known minimum comes before what waits: "· $35 minimum, $120.00 waiting". */
+/** A card coming due as one sentence: "Chase is due Nov 3rd · $120.00 waiting", "is due tomorrow", "was due 2 days ago" or "was due Oct 14th" further back; a known minimum comes before what waits: "· $35 minimum, $120.00 waiting". */
 export const describeDueCard = (
   name: string,
   due: DueCard,
   minimumCents: Cents | null = null,
 ) => {
   const amount = formatCents(due.waitingCents);
-  const date = dayOf(due.dueOn);
+  const when = formatNearDayUTC(
+    due.dueOn,
+    due.dueOn - due.inDays * 86_400_000,
+    dayOf,
+  );
   if (minimumCents !== null) {
     const minimum = formatCents(minimumCents);
-    if (due.isPastDue) {
-      return CARD_WORDS.dueWarningPastMinimum(name, date, minimum, amount);
-    }
-    return due.inDays === 0
-      ? CARD_WORDS.dueTodayWarningMinimum(name, minimum, amount)
-      : CARD_WORDS.dueWarningMinimum(name, date, minimum, amount);
+    return due.isPastDue
+      ? CARD_WORDS.dueWarningPastMinimum(name, when, minimum, amount)
+      : CARD_WORDS.dueWarningMinimum(name, when, minimum, amount);
   }
-  if (due.isPastDue) return CARD_WORDS.dueWarningPast(name, date, amount);
-  return due.inDays === 0
-    ? CARD_WORDS.dueTodayWarning(name, amount)
-    : CARD_WORDS.dueWarning(name, date, amount);
+  return due.isPastDue
+    ? CARD_WORDS.dueWarningPast(name, when, amount)
+    : CARD_WORDS.dueWarning(name, when, amount);
 };
 
 /** "Issued Oct 24th" for the day a statement was made. */

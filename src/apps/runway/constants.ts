@@ -5508,8 +5508,8 @@ export const CARD_WORDS = {
   minimumQuick: (amount: string) => `Minimum ${amount}`,
   everythingQuick: (amount: string) => `Everything waiting ${amount}`,
   quickAmounts: 'Or pay',
-  minimumDueOn: (date: string) => `Due\u00a0${date}`,
-  minimumWasDue: (date: string) => `Was due\u00a0${date}`,
+  minimumDueOn: (when: string) => `Due ${when}`,
+  minimumWasDue: (when: string) => `Was due ${when}`,
   minimumPaid: 'Paid',
   minimumPaidDetail: (amount: string, date: string) =>
     `You paid ${amount} on\u00a0${date}`,
@@ -5543,29 +5543,25 @@ export const CARD_WORDS = {
   homeSeeAll: 'See all',
   totalOwed: (amount: string) => `${amount} waiting to be paid on your cards`,
   nothingOwed: 'Nothing waiting to be paid on your cards',
-  dueWarning: (name: string, date: string, amount: string) =>
-    `${name} is due\u00a0${date} · ${amount} waiting`,
-  dueTodayWarning: (name: string, amount: string) =>
-    `${name} is due today · ${amount} waiting`,
+  dueWarning: (name: string, when: string, amount: string) =>
+    `${name} is due ${when} · ${amount} waiting`,
   dueWarningMinimum: (
     name: string,
-    date: string,
+    when: string,
     minimum: string,
     amount: string,
-  ) => `${name} is due\u00a0${date} · ${minimum} minimum, ${amount} waiting`,
-  dueTodayWarningMinimum: (name: string, minimum: string, amount: string) =>
-    `${name} is due today · ${minimum} minimum, ${amount} waiting`,
+  ) => `${name} is due ${when} · ${minimum} minimum, ${amount} waiting`,
   dueWarningPastMinimum: (
     name: string,
-    date: string,
+    when: string,
     minimum: string,
     amount: string,
-  ) => `${name} was due\u00a0${date} · ${minimum} minimum, ${amount} waiting`,
+  ) => `${name} was due ${when} · ${minimum} minimum, ${amount} waiting`,
   dueWarningOpen: 'Pay it off',
-  dueWarningPast: (name: string, date: string, amount: string) =>
-    `${name} was due\u00a0${date} · ${amount} waiting`,
+  dueWarningPast: (name: string, when: string, amount: string) =>
+    `${name} was due ${when} · ${amount} waiting`,
   notPaidBy: (date: string) => `Not paid by ${date}`,
-  pastDueSince: (date: string) => `Past due since ${date}`,
+  pastDueSince: (when: string) => `Past due since ${when}`,
   dueRolled: (due: string, since: string) =>
     `Due\u00a0${due} · not paid by ${since}`,
   changeAdded: (name: string, owed: string | null) =>

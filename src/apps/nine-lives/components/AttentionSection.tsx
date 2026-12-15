@@ -14,7 +14,12 @@ import { shallowEqual } from 'react-redux';
 import { useAppSelector } from '@/store';
 import { copyToClipboard } from '@/utils/clipboardUtils';
 import { toDialableNumber } from '@/utils/contactUtils';
-import { formatNearDay, formatTime } from '@/utils/formatUtils';
+import { getLocalToday } from '@/utils/dayRunUtils';
+import {
+  formatNearDay,
+  formatNearDayUTC,
+  formatTime,
+} from '@/utils/formatUtils';
 import AvatarStack from '@/ui/AvatarStack';
 
 import { useAttentionFocus } from '../context/attentionFocusContext';
@@ -100,14 +105,19 @@ async function copyClinicField(
 
 /** `includeTime` shows the clock time alongside "Today" — meaningful for a visit's `scheduledAt`, but not for a vaccination/preventive's date-only `expiresAt`. */
 function formatDueLabel(timestamp: number, now: number, includeTime = false): string {
-  const diffDays = Math.round((timestamp - now) / 86_400_000);
+  const today = getLocalToday(now);
+  const diffDays = Math.round(
+    ((includeTime ? getLocalToday(timestamp) : timestamp) - today) / 86_400_000,
+  );
 
   if (diffDays === 0) {
     return includeTime ? `Today, ${formatTime(timestamp)}` : 'Today';
   }
 
   if (diffDays > 0) {
-    const when = formatNearDay(timestamp, now);
+    const when = includeTime
+      ? formatNearDay(timestamp, now)
+      : formatNearDayUTC(timestamp, today);
     return when.charAt(0).toUpperCase() + when.slice(1);
   }
 

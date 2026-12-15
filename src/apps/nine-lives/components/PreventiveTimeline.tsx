@@ -6,7 +6,12 @@ import { join } from '@moondreamsdev/dreamer-ui/utils';
 
 import EllipsisDropdown from '@/components/EllipsisDropdown';
 import { useNow } from '@/hooks/useNow';
-import { formatDateTime, formatNearDay } from '@/utils/formatUtils';
+import { getLocalToday } from '@/utils/dayRunUtils';
+import {
+  formatDateTime,
+  formatDateUTC,
+  formatNearDayUTC,
+} from '@/utils/formatUtils';
 import type {
   Cat,
   CustomPreventiveType,
@@ -118,7 +123,11 @@ function PreventiveTimeline({
                 {preventive.expiresAt ? (
                   <div className='text-primary text-sm font-medium'>
                     Next due:{' '}
-                    {formatNearDay(preventive.expiresAt, now, formatDateTime)}
+                    {formatNearDayUTC(
+                      preventive.expiresAt,
+                      getLocalToday(now),
+                      formatDateUTC,
+                    )}
                   </div>
                 ) : null}
                 {latestDose?.dosage ? (
