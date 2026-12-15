@@ -502,7 +502,7 @@ export const selectEnvelopes = createSelector(
 );
 
 const selectSavedHomePins = (state: RootState) =>
-  state.runway.plan?.homePins ?? null;
+  state.runway.heldHomePins?.pins ?? state.runway.plan?.homePins ?? null;
 
 /** The envelopes pinned to Home that are still listed on the date, in the person's order. */
 export const selectHomePins = createSelector(
