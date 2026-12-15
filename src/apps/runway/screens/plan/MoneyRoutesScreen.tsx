@@ -6,23 +6,27 @@ import { useToast } from '@moondreamsdev/dreamer-ui/hooks';
 
 import ActionGroup from '@/components/ActionGroup';
 import ActionRow from '@/components/ActionRow';
-import AppSelect from '@/components/AppSelect';
 import EmptyCard from '@/components/EmptyCard';
 import FormSheet from '@/components/FormSheet';
 import ModalFooterActions from '@/components/ModalFooterActions';
+import QuestionFlow from '@/components/QuestionFlow';
 import Subview from '@/components/Subview';
+import { useDiscardGuard } from '@/hooks/useDiscardGuard';
+import { useQuestionFlow, type QuestionStep } from '@/hooks/useQuestionFlow';
 import { useAppSelector } from '@/store';
+import { BankChoiceList } from '@apps/runway/components/AccountPicker';
 import AccountPill from '@apps/runway/components/AccountPill';
 import AddMethodSheet from '@apps/runway/components/AddMethodSheet';
 import MoneyRoutesMap from '@apps/runway/components/MoneyRoutesMap';
-import { ROUTE_WORDS } from '@apps/runway/constants';
+import { FORM_FLOW_WORDS, ROUTE_WORDS } from '@apps/runway/constants';
 import { getRouteRefusal } from '@apps/runway/engine/routes';
 import AccountForm from '@apps/runway/forms/AccountForm';
 import { useCanLinkBank } from '@apps/runway/hooks/useCanLinkBank';
 import { useMoneyRoutes } from '@apps/runway/hooks/useMoneyRoutes';
 import LinkBankScreen from '@apps/runway/screens/link/LinkBankScreen';
 import { selectIsAccountsLoaded } from '@apps/runway/store/selectors/runwaySelectors';
-import type { MoneyRoute } from '@apps/runway/types';
+import type { MoneyRoute, OpenAccount } from '@apps/runway/types';
+import { toAccountChoice } from '@apps/runway/utils/accountText';
 
 interface MoneyRoutesScreenProps {
   onClose: () => void;
@@ -221,11 +225,9 @@ function MoneyRoutesScreen({ onClose }: MoneyRoutesScreenProps) {
         )}
         {isAdding && (
           <AddRouteSheet
-            accounts={accounts.map((account) => ({
-              id: account.id,
-              name: nameOf(account.id),
-            }))}
+            accounts={accounts}
             routes={routes}
+            nameOf={nameOf}
             initialFrom={picked ?? ''}
             onClose={() => setIsAdding(false)}
             onAdd={(from, to) => {
@@ -257,74 +259,119 @@ function MoneyRoutesScreen({ onClose }: MoneyRoutesScreenProps) {
 }
 
 interface AddRouteSheetProps {
-  accounts: readonly { id: string; name: string }[];
+  accounts: readonly OpenAccount[];
   routes: readonly MoneyRoute[];
+  /** The name each account goes by on this screen. */
+  nameOf: (accountId: string) => string;
   initialFrom: string;
   onClose: () => void;
   onAdd: (fromAccountId: string, toAccountId: string) => void;
 }
 
-/** Two pickers instead of the map: the way in for a screen reader or a keyboard. */
+/** Two questions instead of the map, each a list of the accounts: the way in for a screen reader or a keyboard. */
 function AddRouteSheet({
   accounts,
   routes,
+  nameOf,
   initialFrom,
   onClose,
   onAdd,
 }: AddRouteSheetProps) {
   const [from, setFrom] = useState(initialFrom);
   const [to, setTo] = useState('');
-  const options = accounts.map((account) => ({
-    value: account.id,
-    text: account.name,
-  }));
+  const requestClose = useDiscardGuard({
+    isDirty: from !== initialFrom || to !== '',
+    onClose,
+    title: ROUTE_WORDS.discardTitle,
+    message: ROUTE_WORDS.discardMessage,
+  });
+  const steps: QuestionStep[] = [
+    {
+      id: 'from',
+      title: ROUTE_WORDS.fromTitle,
+      summaryLabel: ROUTE_WORDS.from,
+      summaryValue: nameOf(from),
+      isAnswered: from !== '',
+      blocker: ROUTE_WORDS.needFrom,
+      render: ({ moveOn }) => (
+        <BankChoiceList
+          label={ROUTE_WORDS.fromTitle}
+          choices={accounts.map(toAccountChoice)}
+          value={from}
+          onChange={(value) => {
+            setFrom(value);
+            if (value === to) setTo('');
+            moveOn();
+          }}
+        />
+      ),
+    },
+    {
+      id: 'to',
+      title: ROUTE_WORDS.toTitle,
+      summaryLabel: ROUTE_WORDS.to,
+      summaryValue: nameOf(to),
+      isAnswered: to !== '',
+      blocker: ROUTE_WORDS.needTo,
+      render: ({ moveOn }) => (
+        <BankChoiceList
+          label={ROUTE_WORDS.toTitle}
+          choices={accounts
+            .filter((account) => account.id !== from)
+            .map(toAccountChoice)}
+          value={to}
+          onChange={(value) => {
+            setTo(value);
+            moveOn();
+          }}
+        />
+      ),
+    },
+  ];
+  const questions = useQuestionFlow({
+    steps,
+    foldAnswered: initialFrom !== '',
+  });
+  const isAsking = !questions.hasReviewed;
   const refusal =
     from === '' || to === '' ? null : getRouteRefusal(routes, from, to);
-  const note =
-    from === '' || to === ''
+  const note = isAsking
+    ? questions.blocker
+    : from === '' || to === ''
       ? ROUTE_WORDS.needBoth
       : refusal === null
         ? null
         : ROUTE_WORDS.refusals[refusal];
 
   return (
-    <FormSheet isOpen onClose={onClose} title={ROUTE_WORDS.addTitle}>
-      <div className='space-y-4'>
-        <div className='space-y-1.5'>
-          <p className='text-muted-foreground text-xs'>{ROUTE_WORDS.from}</p>
-          <AppSelect
-            aria-label={ROUTE_WORDS.from}
-            options={options}
-            value={from}
-            placeholder={ROUTE_WORDS.pick}
-            onChange={setFrom}
-          />
-        </div>
-        <div className='space-y-1.5'>
-          <p className='text-muted-foreground text-xs'>{ROUTE_WORDS.to}</p>
-          <AppSelect
-            aria-label={ROUTE_WORDS.to}
-            options={options}
-            value={to}
-            placeholder={ROUTE_WORDS.pick}
-            onChange={setTo}
-          />
-        </div>
+    <FormSheet isOpen onClose={requestClose} title={ROUTE_WORDS.addTitle}>
+      <div className='space-y-5'>
+        <QuestionFlow flow={questions} />
         <ModalFooterActions
           note={note}
           cancelAction={
-            <Button type='button' variant='secondary' onClick={onClose}>
+            <Button type='button' variant='secondary' onClick={requestClose}>
               {ROUTE_WORDS.cancel}
             </Button>
           }
           rightActions={
-            <Button
-              type='button'
-              disabled={note !== null}
-              onClick={() => onAdd(from, to)}
-            >
-              {ROUTE_WORDS.add}
-            </Button>
+            isAsking ? (
+              <Button
+                type='button'
+                disabled={!questions.open?.isAnswered}
+                onClick={questions.advance}
+              >
+                {FORM_FLOW_WORDS.next}
+              </Button>
+            ) : (
+              <Button
+                type='button'
+                disabled={note !== null}
+                onClick={() => onAdd(from, to)}
+              >
+                {ROUTE_WORDS.add}
+              </Button>
+            )
           }
         />
       </div>
