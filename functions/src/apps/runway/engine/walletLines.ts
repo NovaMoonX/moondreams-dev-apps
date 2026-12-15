@@ -21,6 +21,8 @@ export interface WalletCardLine {
   owedCents: Cents;
   dueOn: DateOnly | null;
   isPastDue: boolean;
+  /** "due in 2 days" while the due day is at most `DUE_SOON_DAYS` away, else null. */
+  soonText: string | null;
 }
 
 export interface WalletAccountLine {
@@ -35,6 +37,18 @@ const KIND_NAMES: Record<AccountKind, string> = {
   cashManagement: 'Cash account',
   investment: 'Investments',
   other: 'Account',
+};
+
+/** How many days ahead a due day reads as soon: "due in 3 days" rather than its date. */
+export const DUE_SOON_DAYS = 3;
+
+/** A due day at most `DUE_SOON_DAYS` away, in words ("due today", "due tomorrow", "due in 3 days"); null for one further off or past. */
+export const describeDueSoon = (dueOn: DateOnly, today: DateOnly) => {
+  const days = Math.round((dueOn - today) / 86_400_000);
+  if (days < 0 || days > DUE_SOON_DAYS) return null;
+  if (days === 0) return 'due today';
+  if (days === 1) return 'due tomorrow';
+  return `due in ${days} days`;
 };
 
 /** Each card that owes something, by its own name without its bank, soonest due first (a card with no due day last). From Track up only: below it a card's figure isn't counted. */
@@ -65,6 +79,7 @@ export function getWalletCardLines(args: {
         owedCents: args.reserveByCard[card.id] ?? 0,
         dueOn,
         isPastDue: dueOn !== null && dueOn < args.today,
+        soonText: dueOn === null ? null : describeDueSoon(dueOn, args.today),
       };
     })
     .sort(
@@ -101,7 +116,7 @@ export function getWalletAccountLines(
     }));
 }
 
-/** When a need falls, in the card's words: "due today", "due tomorrow", "due Fri, Dec 12th", "was due Dec 1st". */
+/** When a need falls, in the card's words: "due today", "due tomorrow", "due in 3 days", "due Fri, Dec 12th", "was due Dec 1st". */
 export const describeNeedWhen = (
   dueOn: DateOnly,
   today: DateOnly,
@@ -110,8 +125,8 @@ export const describeNeedWhen = (
   const date = formatDateOrdinalUTC(dueOn).replace(/\u00a0/g, ' ');
   const days = Math.round((dueOn - today) / 86_400_000);
   if (isOverdue || days < 0) return `was due ${date}`;
-  if (days === 0) return 'due today';
-  if (days === 1) return 'due tomorrow';
+  const soon = describeDueSoon(dueOn, today);
+  if (soon !== null) return soon;
   const weekday = new Intl.DateTimeFormat('en-US', {
     weekday: 'short',
     timeZone: 'UTC',

@@ -7,6 +7,7 @@ import EmptyCard from '@/components/EmptyCard';
 import FloatingAction from '@/components/FloatingAction';
 import SectionHeader from '@/components/SectionHeader';
 import { useNow } from '@/hooks/useNow';
+import { useValuesHidden } from '@/hooks/useValuesHidden';
 import { useAppSelector } from '@/store';
 import { formatDateOrdinalUTC } from '@/utils/formatUtils';
 import { formatCents } from '@/utils/moneyUtils';
@@ -26,6 +27,7 @@ import {
   selectEnvelopes,
   selectGoals,
   selectIsPlanItemsLoaded,
+  selectComingDays,
   selectResolvedPlan,
   selectStance,
 } from '@apps/runway/store/selectors/runwaySelectors';
@@ -136,16 +138,30 @@ interface PayLineRowProps {
   payLine: PayLineSealed;
   planStance: Stance;
   today: number;
+  /** What the next coming pay brings, in cents, or null when none is coming. */
+  nextCents: number | null;
 }
 
 /** One pay: its name, when it arrives and its amount; it opens the pay's sheet. */
-function PayLineRow({ itemId, payLine, planStance, today }: PayLineRowProps) {
+function PayLineRow({
+  itemId,
+  payLine,
+  planStance,
+  today,
+  nextCents,
+}: PayLineRowProps) {
   const [isOpen, setIsOpen] = useState(false);
   const { openItem, closeOpenItem, showPlanSection } = useRunwayUrlState();
   const request = openItem?.itemId === itemId ? openItem : null;
   const stance = effectiveStance(planStance, payLine.stanceOverride);
-  const amount = formatCents(pick(stance, payLine.amount, 'income'));
+  const cents = pick(stance, payLine.amount, 'income');
+  const amount = formatCents(cents);
   const timing = describeTiming(payLine);
+  const { isHidden } = useValuesHidden();
+  const nextWord =
+    isHidden || nextCents === null || nextCents === cents
+      ? null
+      : `Next ${formatCents(nextCents)}`;
 
   return (
     <>
@@ -153,7 +169,8 @@ function PayLineRow({ itemId, payLine, planStance, today }: PayLineRowProps) {
         name={payLine.name}
         detail={timing}
         figure={amount}
-        ariaLabel={`${payLine.name}, ${amount}. ${timing}. Open`}
+        figureWord={nextWord}
+        ariaLabel={`${payLine.name}, ${amount}${nextWord ? `, ${nextWord}` : ''}. ${timing}. Open`}
         onOpen={() => setIsOpen(true)}
         itemId={itemId}
       />
@@ -204,6 +221,16 @@ function IncomeScreen() {
   const total = usePlanTotals(today).income;
   const totalFigure = describePlanTotal({ kind: 'monthly', total });
   const sources = useAppSelector((state) => selectResolvedPlan(state, today));
+  const comingDays = useAppSelector((state) => selectComingDays(state, today));
+  const getNextCents = (itemId: string) => {
+    const next = comingDays.find((day) => day.payLineId === itemId);
+    if (!next) return null;
+    return pick(
+      effectiveStance(stance, next.stanceOverride),
+      next.amount,
+      'income',
+    );
+  };
   const { addRequest, clearAdd } = useRunwayUrlState();
   const [formKey, setFormKey] = useState<number | null>(null);
   const isRequested = addRequest === 'income';
@@ -254,6 +281,7 @@ function IncomeScreen() {
                     payLine={version.payload}
                     planStance={stance}
                     today={today}
+                    nextCents={getNextCents(item.id)}
                   />
                 ))}
               </ul>
