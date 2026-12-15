@@ -1605,6 +1605,8 @@ export const ACCOUNT_MOVE_WORDS = {
   staysHeading: (account: string) => `Stays in ${account}`,
   staysSetAside: 'Set aside',
   staysFree: 'Free to Spend',
+  staysShowMore: (count: number) => `Show ${count} more set aside`,
+  staysShowFewer: 'Show fewer',
   lookupTitle: (code: string, day: string) => `${code} · Payday ${day}`,
   lookupDetail: (amount: string, from: string | null, to: string) =>
     from === null ? `${amount} to ${to}` : `${amount} from ${from} to ${to}`,
