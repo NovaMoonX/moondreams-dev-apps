@@ -123,13 +123,17 @@ function HeldInPromptScreen({ onClose }: HeldInPromptScreenProps) {
   const { unheld, accounts, mainName } = useHoldsPrompt();
   const resolveEmoji = useLiveEmojiResolver();
   const [picks, setPicks] = useState<Readonly<Record<string, string>>>({});
-  const [pickingFor, setPickingFor] = useState<UnheldItem | null>(null);
+  const [pickingForId, setPickingForId] = useState<string | null>(null);
+  const pickingFor = unheld.find((item) => item.id === pickingForId) ?? null;
+  const findPicked = (itemId: string) =>
+    accounts.find((entry) => entry.id === picks[itemId]) ?? null;
   const [isSaving, setIsSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const chosen = unheld.flatMap((item) =>
-    picks[item.id] ? [{ item, accountId: picks[item.id] }] : [],
-  );
+  const chosen = unheld.flatMap((item) => {
+    const account = findPicked(item.id);
+    return account ? [{ item, accountId: account.id }] : [];
+  });
   const requestClose = useDiscardGuard({
     isDirty: chosen.length > 0,
     isBusy: isSaving,
@@ -235,9 +239,9 @@ function HeldInPromptScreen({ onClose }: HeldInPromptScreenProps) {
       </span>
       <AccountField
         itemName={item.name}
-        account={accounts.find((entry) => entry.id === picks[item.id]) ?? null}
+        account={findPicked(item.id)}
         isDisabled={isSaving}
-        onOpen={() => setPickingFor(item)}
+        onOpen={() => setPickingForId(item.id)}
       />
     </li>
   );
@@ -325,7 +329,7 @@ function HeldInPromptScreen({ onClose }: HeldInPromptScreenProps) {
           isOpen
           isDrawerWhenShort
           title={HOLDS_PROMPT_WORDS.pickerTitle}
-          onClose={() => setPickingFor(null)}
+          onClose={() => setPickingForId(null)}
         >
           <div className='mb-4 flex items-center gap-3'>
             <ItemBadge
@@ -345,13 +349,13 @@ function HeldInPromptScreen({ onClose }: HeldInPromptScreenProps) {
             label={HOLDS_PROMPT_WORDS.accountLabel(pickingFor.name)}
             accounts={accounts}
             none={{ value: NO_ACCOUNT, label: HOLDS_PROMPT_WORDS.notSure }}
-            value={picks[pickingFor.id] || NO_ACCOUNT}
+            value={findPicked(pickingFor.id)?.id ?? NO_ACCOUNT}
             onChange={(value) => {
               setPicks((current) => ({
                 ...current,
                 [pickingFor.id]: value === NO_ACCOUNT ? '' : value,
               }));
-              setPickingFor(null);
+              setPickingForId(null);
             }}
           />
         </FormSheet>
