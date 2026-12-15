@@ -14,7 +14,7 @@ import {
 } from '@apps/runway/constants';
 import { getRouteRefusal } from '@apps/runway/engine/routes';
 import {
-  moveInList,
+  orderPins,
   readHomePins,
   withHiddenPins,
 } from '@apps/runway/utils/homePins';
@@ -345,32 +345,40 @@ export async function setHomePin(
   isPinned: boolean,
   liveIds: string[],
 ) {
+  const written: { pins: string[] } = { pins: [] };
   await patchSealedFields(uid, encryption, (current) => {
     const saved = current.homePins ?? null;
     const pins = readHomePins(saved, liveIds);
-    const save = (next: string[]) => ({
-      homePins: withHiddenPins(next, saved, liveIds),
-    });
+    const save = (next: string[]) => {
+      written.pins = withHiddenPins(next, saved, liveIds);
+      return { homePins: written.pins };
+    };
     if (!isPinned) return save(pins.filter((id) => id !== itemId));
     if (pins.includes(itemId)) return save(pins);
     if (pins.length >= HOME_TILE_COUNT) throw new Error(HOME_PIN_WORDS.full);
     return save([...pins, itemId]);
   });
+  return written.pins;
 }
 
-/** Moves a pinned envelope one place earlier or later on Home. */
-export async function moveHomePin(
+/** Saves the pinned envelopes in a new order and returns the saved list; a pin another device added or removed meanwhile keeps its change. */
+export async function setHomePinOrder(
   uid: string,
   encryption: RunwayEncryption,
-  itemId: string,
-  step: -1 | 1,
+  order: string[],
   liveIds: string[],
 ) {
+  const written: { pins: string[] } = { pins: [] };
   await patchSealedFields(uid, encryption, (current) => {
     const saved = current.homePins ?? null;
-    const moved = moveInList(readHomePins(saved, liveIds), itemId, step);
-    return { homePins: withHiddenPins(moved, saved, liveIds) };
+    written.pins = withHiddenPins(
+      orderPins(readHomePins(saved, liveIds), order),
+      saved,
+      liveIds,
+    );
+    return { homePins: written.pins };
   });
+  return written.pins;
 }
 
 /** Adds a route between two of the person's own accounts; reads the plan fresh so another device's routes are kept, and refuses a route to itself or a repeat. */
