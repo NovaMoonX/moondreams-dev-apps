@@ -928,6 +928,38 @@ export const HORIZON_END_WORDS = {
       ? 'It goes back to what it was before.'
       : 'Each goes back to what it was before.',
   needsChangesChoice: 'Choose what happens to its planned changes.',
+  billsQuestion: (count: number) =>
+    count === 1
+      ? 'What happens to the bill it made?'
+      : 'What happens to the bills it made?',
+  billsEndTitle: (count: number) =>
+    count === 1
+      ? 'End this bill after today'
+      : `End these ${count} bills after today`,
+  billsEndBody: (count: number) =>
+    count === 1
+      ? 'No more payments are planned. Anything already paid stays in its history.'
+      : 'No more payments are planned. Anything already paid stays in their history.',
+  billsKeepTitle: (count: number) =>
+    count === 1 ? 'Keep it as a bill' : 'Keep them as bills',
+  billsKeepBody: (count: number) =>
+    count === 1
+      ? 'It stays in your plan and keeps asking your pays.'
+      : 'They stay in your plan and keep asking your pays.',
+  billsHeldCaption: (amount: string) => `The ${amount} set aside for them`,
+  needsBillsChoice: 'Choose what happens to the bills it made.',
+  billsStayEnded: (count: number) =>
+    count === 1 ? 'Its bill stays ended.' : 'Its bills stay ended.',
+  billsRowLabel: (count: number) =>
+    count === 1 ? 'The bill it made' : 'The bills it made',
+  billsAnswer: (pick: 'end' | 'keep', count: number) => {
+    if (pick === 'end')
+      return count === 1 ? 'Ends after today' : `All ${count} end after today`;
+    return count === 1 ? 'Stays a bill' : 'Stay bills';
+  },
+  endsBill: (cost: string) => `Bill ends after today \u00b7 ${cost}`,
+  billEndSummary: (bill: string, event: string) =>
+    `${bill}: ended after today, with ${event} called off.`,
   changesStayCancelled: 'Its changes stay cancelled.',
   changesRowLabel: (count: number) =>
     count === 1 ? 'Its planned change' : 'Its planned changes',
@@ -943,9 +975,10 @@ export const HORIZON_END_WORDS = {
   moneyToPlace: (place: string) => `Moves to ${place}`,
   moneyStaysHeld: (event: string) => `Stays held for ${event}`,
   detailsTitle: 'What changes',
-  detailsStops: (stops: number, bills: number) =>
+  detailsStops: (stops: number, bills: number, ended: number) =>
     [
       stops > 0 ? (stops === 1 ? '1 cost stops' : `${stops} costs stop`) : null,
+      ended > 0 ? (ended === 1 ? '1 bill ends' : `${ended} bills end`) : null,
       bills > 0
         ? bills === 1
           ? '1 stays a bill'
@@ -2032,6 +2065,7 @@ export const TRACK_INVITE_WORDS = {
 
 export const HOME_ACCOUNTS_WORDS = {
   title: 'Accounts',
+  titleWithCards: 'Accounts and cards',
   seeAll: 'See all',
   offerTitle: 'Add your accounts so paydays can say where your money goes',
   offerLaterFailed: 'Couldn’t put this off',
@@ -5491,6 +5525,7 @@ export const CARD_WORDS = {
     `${bank} doesn\u2019t share card minimums with Runway, so this card shows none`,
   homeTitle: 'Cards',
   homeSeeAll: 'See all',
+  homeSeeAllCards: 'See all cards',
   totalOwed: (amount: string) => `${amount} waiting to be paid on your cards`,
   nothingOwed: 'Nothing waiting to be paid on your cards',
   dueWarning: (name: string, date: string, amount: string) =>
