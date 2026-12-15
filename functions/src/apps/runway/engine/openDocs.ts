@@ -33,6 +33,7 @@ import type {
   OpenAccount,
   OpenAccountBalance,
   OpenCard,
+  MoveNotesSealed,
   OpenCardStatement,
   OpenDay,
   OpenMove,
@@ -321,6 +322,9 @@ export async function openDay(
   const opened = entry.sealed
     ? await read<Partial<DayOverrideSealed>>(entry.sealed)
     : null;
+  const notes = entry.moveNotes
+    ? await read<MoveNotesSealed>(entry.moveNotes)
+    : null;
   const result: OpenDay = {
     id: entry.id,
     payLineId: entry.payLineId,
@@ -330,6 +334,7 @@ export async function openDay(
     confirmedAt: entry.confirmedAt ?? null,
     status: entry.status,
     doneLineIds: entry.doneLineIds ?? [],
+    moveNotes: notes?.notes ?? {},
     override: {
       pairings: opened?.pairings ?? null,
       holdResolutions: opened?.holdResolutions ?? {},
@@ -390,9 +395,12 @@ export function openPlan(
     notifyTimeZone: null,
     timeZone: null,
     holdsPrompt: null,
+    mainAccountId: null,
+    accountsPrompt: null,
     bankBackedSeenAt: null,
     horizonNudgeDismissed: null,
     homePins: null,
+    moneyRoutes: null,
   };
   const result: OpenPlan = {
     uid: plan.uid,
@@ -416,9 +424,12 @@ export function openPlan(
     notifyTimeZone: fields.notifyTimeZone ?? null,
     timeZone: fields.timeZone ?? null,
     holdsPrompt: fields.holdsPrompt ?? null,
+    mainAccountId: fields.mainAccountId ?? null,
+    accountsPrompt: fields.accountsPrompt ?? null,
     bankBackedSeenAt: fields.bankBackedSeenAt ?? null,
     horizonNudgeDismissed: fields.horizonNudgeDismissed ?? null,
     homePins: fields.homePins ?? null,
+    moneyRoutes: fields.moneyRoutes ?? null,
   };
   return result;
 }
