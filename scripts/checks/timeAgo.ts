@@ -35,15 +35,15 @@ assert.equal(formatNearDayUTC(TODAY, TODAY), 'today');
 assert.equal(formatNearDayUTC(TODAY + DAY, TODAY), 'tomorrow');
 assert.equal(formatNearDayUTC(TODAY - DAY, TODAY), 'yesterday');
 assert.equal(formatNearDayUTC(TODAY + 2 * DAY, TODAY), 'in 2 days');
-assert.equal(formatNearDayUTC(TODAY + 6 * DAY, TODAY), 'in 6 days');
+assert.equal(formatNearDayUTC(TODAY + 3 * DAY, TODAY), 'in 3 days');
 assert.equal(
-  formatNearDayUTC(TODAY + 7 * DAY, TODAY),
-  formatDateShortUTC(TODAY + 7 * DAY),
+  formatNearDayUTC(TODAY + 4 * DAY, TODAY),
+  formatDateShortUTC(TODAY + 4 * DAY),
 );
 assert.equal(formatNearDayUTC(TODAY - 3 * DAY, TODAY), '3 days ago');
 assert.equal(
-  formatNearDayUTC(TODAY - 7 * DAY, TODAY, () => 'Dec 8th'),
-  'Dec 8th',
+  formatNearDayUTC(TODAY - 4 * DAY, TODAY, () => 'Dec 11th'),
+  'Dec 11th',
 );
 assert.equal(formatNearDay(at(25, 23, 30), at(23, 0, 10)), 'in 2 days');
 assert.equal(formatNearDay(at(23, 23, 59), at(23, 0, 1)), 'today');

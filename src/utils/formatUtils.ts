@@ -115,8 +115,8 @@ export function formatRelativeDayUTC(
   return result;
 }
 
-/** How many calendar days a near day is said in words for ("in 6 days"); from the seventh it is a date. */
-export const NEAR_DAY_LIMIT = 6;
+/** How many calendar days a near day is said in words for ("in 3 days"); from the fourth it is a date. */
+export const NEAR_DAY_LIMIT = 3;
 
 const describeNearDays = (days: number) => {
   if (days === 0) return 'today';
