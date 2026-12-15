@@ -44,21 +44,31 @@ const isBelowFold = (chip: Element, list: HTMLElement) =>
     list.scrollTop >
   list.clientHeight + 1;
 
-/** Keeps a wrapping list of chips to its clamp height, reporting whether anything sits below it. */
 const useChipFold = () => {
   const [isOpen, setIsOpen] = useState(false);
   const [isOverflowing, setIsOverflowing] = useState(false);
-  const observer = useRef<ResizeObserver | null>(null);
+  const stopWatching = useRef<(() => void) | null>(null);
   const listRef = useCallback((list: HTMLUListElement | null) => {
-    observer.current?.disconnect();
-    observer.current = null;
+    stopWatching.current?.();
+    stopWatching.current = null;
     if (list === null) return;
     const measure = () =>
       setIsOverflowing(
         Array.from(list.children).some((chip) => isBelowFold(chip, list)),
       );
-    observer.current = new ResizeObserver(measure);
-    observer.current.observe(list);
+    // A folded list is the same height whether a third line exists or not, so chip changes are watched too.
+    const resizes = new ResizeObserver(measure);
+    const edits = new MutationObserver(measure);
+    resizes.observe(list);
+    edits.observe(list, {
+      childList: true,
+      subtree: true,
+      characterData: true,
+    });
+    stopWatching.current = () => {
+      resizes.disconnect();
+      edits.disconnect();
+    };
   }, []);
   const openOnHiddenFocus = (event: FocusEvent<HTMLUListElement>) => {
     const chip = (event.target as HTMLElement).closest('li');
