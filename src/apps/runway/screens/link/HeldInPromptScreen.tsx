@@ -1,7 +1,9 @@
 import { useState } from 'react';
 
 import { Button } from '@moondreamsdev/dreamer-ui/components';
-import AppSelect from '@/components/AppSelect';
+import { ChevronDown, CircleOff } from 'lucide-react';
+
+import FormSheet from '@/components/FormSheet';
 
 import HelpTip from '@/components/HelpTip';
 import ModalFooterActions from '@/components/ModalFooterActions';
@@ -10,6 +12,8 @@ import Subview from '@/components/Subview';
 import { useAuth } from '@/hooks/useAuth';
 import { useDiscardGuard } from '@/hooks/useDiscardGuard';
 import { getErrorMessage } from '@/utils/errorUtils';
+import AccountPicker from '@apps/runway/components/AccountPicker';
+import BankBadge from '@apps/runway/components/BankBadge';
 import ItemBadge from '@apps/runway/components/ItemBadge';
 import { ACCOUNT_WORDS, HOLDS_PROMPT_WORDS } from '@apps/runway/constants';
 import {
@@ -25,9 +29,67 @@ import {
   type WrittenHolds,
 } from '@apps/runway/store/actions/accountActions';
 import { setHoldsPrompt } from '@apps/runway/store/actions/planActions';
+import type { OpenAccount } from '@apps/runway/types';
 import { describeAccountLine } from '@apps/runway/utils/accountText';
 
 const NO_ACCOUNT = 'none';
+
+interface AccountFieldProps {
+  itemName: string;
+  account: OpenAccount | null;
+  isDisabled: boolean;
+  onOpen: () => void;
+}
+
+/** A row's chosen account as a field led by its bank's logo, opening the list of accounts. */
+function AccountField({
+  itemName,
+  account,
+  isDisabled,
+  onOpen,
+}: AccountFieldProps) {
+  return (
+    <Button
+      type='button'
+      variant='tertiary'
+      disabled={isDisabled}
+      aria-label={`${HOLDS_PROMPT_WORDS.accountLabel(itemName)}: ${account?.name ?? HOLDS_PROMPT_WORDS.notSure}`}
+      className='text-foreground! border-border h-auto min-h-12 w-full items-center justify-start gap-2.5 rounded-xl border px-2! py-1.5! text-left font-normal whitespace-normal sm:w-56 sm:shrink-0'
+      onClick={onOpen}
+    >
+      {account === null ? (
+        <span
+          className='bg-muted text-muted-foreground grid size-10 shrink-0 place-items-center rounded-xl [&_svg]:size-4'
+          aria-hidden='true'
+        >
+          <CircleOff />
+        </span>
+      ) : (
+        <BankBadge name={account.institution} linkId={account.linkId} />
+      )}
+      <span className='min-w-0 flex-1'>
+        <span
+          className={
+            account === null
+              ? 'text-muted-foreground block truncate text-sm'
+              : 'block truncate text-sm font-medium'
+          }
+        >
+          {account?.name ?? HOLDS_PROMPT_WORDS.notSure}
+        </span>
+        {account !== null && (
+          <span className='text-muted-foreground block truncate text-xs'>
+            {describeAccountLine(account)}
+          </span>
+        )}
+      </span>
+      <ChevronDown
+        className='text-muted-foreground size-4 shrink-0'
+        aria-hidden='true'
+      />
+    </Button>
+  );
+}
 
 interface SaveOutcome {
   written: WrittenHolds[];
@@ -61,6 +123,7 @@ function HeldInPromptScreen({ onClose }: HeldInPromptScreenProps) {
   const { unheld, accounts, mainName } = useHoldsPrompt();
   const resolveEmoji = useLiveEmojiResolver();
   const [picks, setPicks] = useState<Readonly<Record<string, string>>>({});
+  const [pickingFor, setPickingFor] = useState<UnheldItem | null>(null);
   const [isSaving, setIsSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -170,24 +233,11 @@ function HeldInPromptScreen({ onClose }: HeldInPromptScreenProps) {
           {item.howItBuilds}
         </span>
       </span>
-      <AppSelect
-        className='w-full sm:w-40 sm:shrink-0'
-        aria-label={HOLDS_PROMPT_WORDS.accountLabel(item.name)}
-        options={[
-          { text: HOLDS_PROMPT_WORDS.notSure, value: NO_ACCOUNT },
-          ...accounts.map((account) => ({
-            text: account.name,
-            value: account.id,
-            description: describeAccountLine(account),
-          })),
-        ]}
-        value={picks[item.id] ?? NO_ACCOUNT}
-        onChange={(value) =>
-          setPicks((current) => ({
-            ...current,
-            [item.id]: value === NO_ACCOUNT ? '' : value,
-          }))
-        }
+      <AccountField
+        itemName={item.name}
+        account={accounts.find((entry) => entry.id === picks[item.id]) ?? null}
+        isDisabled={isSaving}
+        onOpen={() => setPickingFor(item)}
       />
     </li>
   );
@@ -270,6 +320,42 @@ function HeldInPromptScreen({ onClose }: HeldInPromptScreenProps) {
           }
         />
       </div>
+      {pickingFor && (
+        <FormSheet
+          isOpen
+          isDrawerWhenShort
+          title={HOLDS_PROMPT_WORDS.pickerTitle}
+          onClose={() => setPickingFor(null)}
+        >
+          <div className='mb-4 flex items-center gap-3'>
+            <ItemBadge
+              name={pickingFor.name}
+              emoji={resolveEmoji(pickingFor.emoji, pickingFor.groupId)}
+            />
+            <div className='min-w-0'>
+              <p className='text-sm font-medium break-words'>
+                {pickingFor.name}
+              </p>
+              <p className='text-muted-foreground text-[13px]'>
+                {HOLDS_PROMPT_WORDS.pickerNote[pickingFor.kind]}
+              </p>
+            </div>
+          </div>
+          <AccountPicker
+            label={HOLDS_PROMPT_WORDS.accountLabel(pickingFor.name)}
+            accounts={accounts}
+            none={{ value: NO_ACCOUNT, label: HOLDS_PROMPT_WORDS.notSure }}
+            value={picks[pickingFor.id] || NO_ACCOUNT}
+            onChange={(value) => {
+              setPicks((current) => ({
+                ...current,
+                [pickingFor.id]: value === NO_ACCOUNT ? '' : value,
+              }));
+              setPickingFor(null);
+            }}
+          />
+        </FormSheet>
+      )}
     </Subview>
   );
 }

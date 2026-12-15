@@ -5642,6 +5642,7 @@ export const HOLDS_PROMPT_WORDS = {
       'What goes in it waits here until you spend it, so each payday knows where to move it.',
   },
   accountLabel: (name: string) => `Account for ${name}`,
+  pickerTitle: 'Where is it kept?',
   notSure: 'Not chosen yet',
   screenTitle: 'Where things are kept',
   save: 'Save',
