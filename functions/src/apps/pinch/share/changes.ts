@@ -9,6 +9,7 @@ import type {
 import { z } from 'zod';
 
 import type { AppActionResult } from '../../../connections/registry.js';
+import { FALLBACK_NAME } from '../../../mcp/clientName.js';
 import {
   createOptionMatcher,
   toDisplayCase,
@@ -1299,9 +1300,13 @@ export const addRecipe = async (
     ctx.uid,
     input.collections,
   );
+  const assistantName = clipText(ctx.actor.name, MAX_SOURCE_LABEL_LENGTH);
+  // An unnamed client or Helm's own default names no one the person would recognise as a source.
   const sourceLabel =
-    ctx.actor.kind === 'outside'
-      ? clipText(ctx.actor.name, MAX_SOURCE_LABEL_LENGTH)
+    ctx.actor.kind === 'outside' &&
+    assistantName !== FALLBACK_NAME &&
+    assistantName !== 'Helm'
+      ? assistantName
       : '';
   const recipe: Recipe = {
     id,

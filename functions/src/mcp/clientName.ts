@@ -4,7 +4,8 @@ const VERIFIED: readonly (readonly [string, readonly string[]])[] = [
   ['ChatGPT', ['chatgpt.com']],
 ];
 
-const FALLBACK_NAME = 'Unnamed assistant';
+/** The name an assistant gets when nothing proves or names it. */
+export const FALLBACK_NAME = 'Unnamed assistant';
 const MAX_NAME_LENGTH = 40;
 
 const hostOf = (clientId: string) => {

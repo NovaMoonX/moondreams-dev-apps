@@ -44,6 +44,13 @@ interface Fit {
   limit: number;
 }
 
+/** The chosen options that lead a folded pick-several list, kept from before the person's taps so a tap moves nothing. */
+interface Held<T extends string> {
+  key: string;
+  values: readonly T[];
+  tapped: readonly T[];
+}
+
 interface Trim {
   key: string;
   count: number;
@@ -195,7 +202,7 @@ export function PillOptions<T extends string>({
   const isScrolling = isThin && options.some((option) => option.detail);
   const [query, setQuery] = useState('');
   const [isExpanded, setIsExpanded] = useState(false);
-  const [heldChoices, setHeldChoices] = useState<readonly T[] | null>(null);
+  const [held, setHeld] = useState<Held<T> | null>(null);
   const [fit, setFit] = useState<Fit | null>(null);
   const [trim, setTrim] = useState<Trim | null>(null);
   const contentRef = useRef<HTMLDivElement>(null);
@@ -208,7 +215,12 @@ export function PillOptions<T extends string>({
       : options.filter((option) =>
           option.label.toLowerCase().includes(trimmedQuery),
         );
-  const optionsKey = options.map((option) => option.value).join('\u0000');
+  const optionsKey = options
+    .map(
+      (option) =>
+        `${option.value}\u0001${option.label}\u0001${option.detail ?? ''}`,
+    )
+    .join('\u0000');
   const isFitCurrent = fit !== null && fit.key === optionsKey;
   const isHidingRows = isFitCurrent && fit.overflows;
   const isClamped =
@@ -227,12 +239,20 @@ export function PillOptions<T extends string>({
   );
   const floats =
     isClamped && isSingle && selectedIndex >= (isFitCurrent ? fit.visible : 0);
-  // Several answers: the ones chosen when the list opened lead it while any of them would sit behind "Show all"; a tap doesn't move a pill until the list folds again.
-  const leadingChoices =
-    heldChoices ??
-    filtered
-      .filter((option) => isSelected(option.value))
-      .map((option) => option.value);
+  // Several answers: the ones chosen when the list opened, and any chosen elsewhere since, lead it while one would sit behind "Show all"; a pill the person tapped stays put until the list folds again.
+  const chosen = options
+    .filter((option) => isSelected(option.value))
+    .map((option) => option.value);
+  const heldNow = held?.key === optionsKey ? held : null;
+  const leadingChoices = heldNow
+    ? [
+        ...heldNow.values,
+        ...chosen.filter(
+          (value) =>
+            !heldNow.values.includes(value) && !heldNow.tapped.includes(value),
+        ),
+      ]
+    : chosen;
   const leadsWithChoices =
     isClamped &&
     !isSingle &&
@@ -382,8 +402,12 @@ export function PillOptions<T extends string>({
                     'max-[359px]:[&_[data-pill-emoji]]:hidden',
                 )}
                 onClick={() => {
-                  if (!isSingle && heldChoices === null) {
-                    setHeldChoices(leadingChoices);
+                  if (!isSingle) {
+                    setHeld({
+                      key: optionsKey,
+                      values: heldNow?.values ?? leadingChoices,
+                      tapped: [...(heldNow?.tapped ?? []), option.value],
+                    });
                   }
                   onToggle(option.value);
                   if (isSingle) {
@@ -442,7 +466,7 @@ export function PillOptions<T extends string>({
           <ShowMoreButton
             isOpen={isExpanded}
             onClick={() => {
-              if (isExpanded) setHeldChoices(null);
+              if (isExpanded) setHeld(null);
               setIsExpanded((current) => !current);
             }}
           >
