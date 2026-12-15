@@ -1,8 +1,9 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 
 import { Button, Form } from '@moondreamsdev/dreamer-ui/components';
 import { useToast } from '@moondreamsdev/dreamer-ui/hooks';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useStore } from 'react-redux';
 import { ChevronLeft, ExternalLink, Play } from 'lucide-react';
 
 import ModalFooterActions from '@/components/ModalFooterActions';
@@ -12,7 +13,7 @@ import { SubviewHeader } from '@/components/Subview';
 import { useMediaQuery } from '@/hooks/useMediaQuery';
 import { useAuth } from '@/hooks/useAuth';
 import { useNow } from '@/hooks/useNow';
-import { useAppDispatch, useAppSelector } from '@/store';
+import { useAppDispatch, useAppSelector, type RootState } from '@/store';
 import {
   fromDateInputValue,
   fromLocalDateAndTimeInputValues,
@@ -20,6 +21,9 @@ import {
   toLocalDateInputValue,
   toLocalTimeInputValue,
 } from '@/utils/dateInputUtils';
+import { reportFallback } from '@/lib/fallbacks/fallbacks';
+import { UNDO_WINDOW_MS } from '@/lib/undo';
+import { generateUuid } from '@/utils';
 import { getErrorMessage } from '@/utils/errorUtils';
 import {
   createDateInputField,
@@ -31,7 +35,12 @@ import ManualMovieForm, {
 } from '@apps/a-list/components/add/ManualMovieForm';
 import MoviePicker from '@apps/a-list/components/add/MoviePicker';
 import PastMoviesStrip from '@apps/a-list/components/add/PastMoviesStrip';
-import TrailerPicksList from '@apps/a-list/components/add/TrailerPicksList';
+import TrailerPickSheet, {
+  type TrailerPickMovie,
+} from '@apps/a-list/components/add/TrailerPickSheet';
+import TrailerPicksList, {
+  type TrailerPick,
+} from '@apps/a-list/components/add/TrailerPicksList';
 import PosterCover from '@apps/a-list/components/shared/PosterCover';
 import ShowtimePicker from '@apps/a-list/components/viewing/ShowtimePicker';
 import TheaterPills from '@apps/a-list/components/viewing/TheaterPills';
@@ -44,12 +53,15 @@ import {
   DEFAULT_SHOWTIME,
   DEFAULT_WATCH_PRIORITY,
   PREVIEWS_WINDOW_BEFORE_MINUTES,
+  WATCH_PRIORITY_LABELS,
 } from '@apps/a-list/constants';
 import { movieDetailsQueryOptions } from '@apps/a-list/queries/movieQueries';
 import { addViewing } from '@apps/a-list/store/actions/viewingActions';
 import {
   addWatchlistItem,
+  refreshWatchlistMovie,
   removeWatchlistItem,
+  updateWatchlistItem,
 } from '@apps/a-list/store/actions/watchlistActions';
 import {
   evaluateTicketDraft,
@@ -72,7 +84,7 @@ import type {
   MovieSnapshot,
   ShowtimeOption,
   TheatreSnapshot,
-  WatchlistItem,
+  WatchPriority,
 } from '@apps/a-list/types';
 import {
   applyPurchaseToDraft,
@@ -81,6 +93,8 @@ import {
 import { toTheatreSnapshot } from '@apps/a-list/utils/theatres';
 
 const SYNOPSIS_FOLD_CHARS = 200;
+const PICK_DETAILS_FALLBACK_KEY = 'a-list-trailer-pick-details';
+const undonePickToasts = new Set<string>();
 
 interface ShowtimeValues {
   date: string;
@@ -144,8 +158,9 @@ export function AddFlow({
 }: AddFlowProps) {
   const { user } = useAuth();
   const dispatch = useAppDispatch();
-  const { addToast } = useToast();
+  const { addToast, removeToast } = useToast();
   const queryClient = useQueryClient();
+  const store = useStore<RootState>();
   const now = useNow();
   const isPhone = useMediaQuery().isBelow('sm');
   const seenCounts = useAppSelector(selectSeenCountByMovieKey);
@@ -189,6 +204,20 @@ export function AddFlow({
     time: DEFAULT_SHOWTIME,
   });
   const [isSaving, setIsSaving] = useState(false);
+  // Trailer picks show the moment they are tapped and save in the background, so the search stays free for the next one.
+  const [pendingPicks, setPendingPicks] = useState<TrailerPick[]>([]);
+  const [removingPickKey, setRemovingPickKey] = useState<string | null>(null);
+  // A tap opens the movie's details first, so a title that sounds like another is never saved by mistake.
+  const [openPick, setOpenPick] = useState<TrailerPickMovie | null>(null);
+  const [pickSources, setPickSources] = useState<
+    Record<string, TrailerPickMovie>
+  >({});
+  const [chosenPriorities, setChosenPriorities] = useState<
+    Record<string, WatchPriority>
+  >({});
+  // The save reads the latest choice, which can change while it waits on the network.
+  const chosenPrioritiesRef = useRef<Record<string, WatchPriority>>({});
+  const savingPickKeysRef = useRef(new Set<string>());
   const [addedSoFar, setAddedSoFar] = useState<{
     count: number;
     lastTitle: string;
@@ -208,7 +237,7 @@ export function AddFlow({
   const fallbackPoster =
     selection?.kind === 'search' ? selection.result.posterUrl : null;
   const popularPick =
-    selection?.kind === 'search' && 'overview' in selection.result
+    selection?.kind === 'search' && 'genres' in selection.result
       ? selection.result
       : null;
   const trailerUrl =
@@ -224,11 +253,49 @@ export function AddFlow({
   const isPast = overlay.destination === 'calendar' && overlay.mode === 'past';
   const isQuick =
     overlay.destination === 'watchlist' && overlay.mode === 'quick';
-  const trailerPicks = isQuick
+  const savedPicks = isQuick
     ? watchlist
         .filter((item) => item.createdAt >= trailersSince)
         .sort((left, right) => right.createdAt - left.createdAt)
     : [];
+  const savedPickKeys = new Set(savedPicks.map((item) => item.movieKey));
+  const trailerPicks: TrailerPick[] = [
+    ...pendingPicks.filter((pick) => !savedPickKeys.has(pick.movieKey)),
+    ...savedPicks.map((item) => ({
+      movieKey: item.movieKey,
+      title: item.movie.title,
+      posterUrl: item.movie.posterUrl,
+      priority: item.priority,
+      isSaving: false,
+    })),
+  ].map((pick) => ({
+    ...pick,
+    priority: chosenPriorities[pick.movieKey] ?? pick.priority,
+  }));
+  const toPickMovie = (pick: TrailerPick): TrailerPickMovie => {
+    const known = pickSources[pick.movieKey];
+    if (known) {
+      return known;
+    }
+
+    const releaseDate =
+      watchlist.find((item) => item.movieKey === pick.movieKey)?.movie
+        .releaseDate ?? null;
+    return {
+      movieKey: pick.movieKey,
+      title: pick.title,
+      posterUrl: pick.posterUrl,
+      year:
+        releaseDate === null ? null : new Date(releaseDate).getUTCFullYear(),
+      releaseDate,
+      overview: null,
+      genres: [],
+    };
+  };
+  const openPickEntry =
+    openPick === null
+      ? undefined
+      : trailerPicks.find((pick) => pick.movieKey === openPick.movieKey);
   // Past mode only adds seen movies, so the showing must have ended, not just started.
   const isNotYetShown =
     isPast &&
@@ -381,11 +448,76 @@ export function AddFlow({
     setIsSaving(false);
   };
 
-  const handleQuickPick = async (
-    result: MovieSearchResult,
-    isListed: boolean,
+  const dropPendingPick = (key: string) =>
+    setPendingPicks((current) =>
+      current.filter((pick) => pick.movieKey !== key),
+    );
+
+  const setPickPriority = (key: string, priority: WatchPriority | null) => {
+    const kept = Object.fromEntries(
+      Object.entries(chosenPrioritiesRef.current).filter(
+        ([pickKey]) => pickKey !== key,
+      ),
+    );
+    chosenPrioritiesRef.current =
+      priority === null ? kept : { ...kept, [key]: priority };
+    setChosenPriorities(chosenPrioritiesRef.current);
+  };
+
+  const writePickPriority = async (
+    key: string,
+    title: string,
+    priority: WatchPriority,
+    previous: WatchPriority | null,
   ) => {
-    if (!user || isSaving) {
+    if (!user) {
+      return;
+    }
+
+    try {
+      await dispatch(
+        updateWatchlistItem({
+          uid: user.uid,
+          movieKey: key,
+          priority,
+          preferredFormat:
+            watchlist.find((item) => item.movieKey === key)?.preferredFormat ??
+            null,
+        }),
+      ).unwrap();
+    } catch (saveError) {
+      console.error('Trailer pick priority write failed', saveError);
+      if (chosenPrioritiesRef.current[key] === priority) {
+        setPickPriority(key, previous);
+      }
+      addToast({
+        title: `Couldn't change how badly you want ${title}`,
+        description: getErrorMessage(saveError, 'Please try again.'),
+        type: 'error',
+      });
+    }
+  };
+
+  const handlePickPriority = (key: string, priority: WatchPriority) => {
+    const pick = trailerPicks.find((entry) => entry.movieKey === key);
+    if (!pick) {
+      return;
+    }
+
+    setPickPriority(key, priority);
+    // A pick still saving takes the choice with it once it lands.
+    if (savingPickKeysRef.current.has(key)) {
+      return;
+    }
+    void writePickPriority(key, pick.title, priority, pick.priority);
+  };
+
+  const handleQuickPick = (result: MovieSearchResult, isListed: boolean) => {
+    const existing = trailerPicks.find(
+      (pick) => pick.movieKey === result.movieKey,
+    );
+    if (existing) {
+      setOpenPick(toPickMovie(existing));
       return;
     }
 
@@ -397,66 +529,217 @@ export function AddFlow({
       return;
     }
 
-    setIsSaving(true);
-    // Poor signal in a theater shouldn't lose the title: save what search knows and the daily refresh fills in the rest.
-    const snapshot = await queryClient
-      .fetchQuery(movieDetailsQueryOptions(result.movieKey))
-      .catch((): MovieSnapshot => ({
-        title: result.title,
-        releaseDate: null,
-        posterUrl: result.posterUrl,
-        runtimeMinutes: null,
-        contentRating: null,
-      }));
-
-    try {
-      const { created, restored } = await dispatch(
-        addWatchlistItem({
-          uid: user.uid,
-          movieKey: result.movieKey,
-          movie: snapshot,
-          priority: DEFAULT_WATCH_PRIORITY,
-          preferredFormat: null,
-        }),
-      ).unwrap();
-      if (restored) {
-        addToast({ title: 'Back on your watchlist', description: result.title });
-      } else if (!created) {
-        addToast({
-          title: 'Already on your watchlist',
-          description: result.title,
-        });
-      }
-      setQuery('');
-    } catch (saveError) {
-      addToast({
-        title: 'Unable to save this movie',
-        description: getErrorMessage(saveError, 'Please try again.'),
-        type: 'error',
-      });
-    } finally {
-      setIsSaving(false);
-    }
+    setOpenPick({
+      movieKey: result.movieKey,
+      title: result.title,
+      posterUrl: result.posterUrl,
+      year: result.year,
+      releaseDate:
+        'opensOn' in result ? (result as PopularMovie).opensOn : null,
+      overview: result.overview ?? null,
+      genres: 'genres' in result ? (result as PopularMovie).genres : [],
+    });
   };
 
-  const handleUndoPick = async (item: WatchlistItem) => {
-    if (!user || isSaving) {
+  const savePick = async (
+    pickMovie: TrailerPickMovie,
+    priority: WatchPriority,
+  ) => {
+    if (!user) {
       return;
     }
 
-    setIsSaving(true);
-    try {
-      await dispatch(
-        removeWatchlistItem({ uid: user.uid, movieKey: item.movieKey }),
-      ).unwrap();
-    } catch (undoError) {
+    const key = pickMovie.movieKey;
+    savingPickKeysRef.current.add(key);
+    setPickPriority(key, priority);
+    setPickSources((current) => ({ ...current, [key]: pickMovie }));
+    setPendingPicks((current) => [
+      {
+        movieKey: key,
+        title: pickMovie.title,
+        posterUrl: pickMovie.posterUrl,
+        priority,
+        isSaving: true,
+      },
+      ...current,
+    ]);
+    setQuery('');
+
+    // The save never waits on the movie lookup: a theater's signal can stall it, so details are filled in after.
+    const looked = queryClient.getQueryData(
+      movieDetailsQueryOptions(key).queryKey,
+    );
+    const snapshot: MovieSnapshot = looked ?? {
+      title: pickMovie.title,
+      releaseDate: pickMovie.releaseDate,
+      posterUrl: pickMovie.posterUrl,
+      runtimeMinutes: null,
+      contentRating: null,
+    };
+    const sentPriority = priority;
+
+    const outcome = await dispatch(
+      addWatchlistItem({
+        uid: user.uid,
+        movieKey: key,
+        movie: snapshot,
+        priority: sentPriority,
+        preferredFormat: null,
+      }),
+    )
+      .unwrap()
+      .then(
+        (saved) => ({ ...saved, error: null }),
+        (saveError: unknown) => ({
+          created: false,
+          restored: false,
+          error: saveError,
+        }),
+      );
+    savingPickKeysRef.current.delete(key);
+    // The held write puts the new item in the store as the add resolves, so the pending copy can go.
+    dropPendingPick(key);
+
+    if (outcome.error !== null) {
+      console.error('Trailer pick save failed', outcome.error);
+      setPickPriority(key, null);
       addToast({
-        title: 'Unable to undo',
-        description: getErrorMessage(undoError, 'Please try again.'),
+        title: `Couldn't save ${pickMovie.title}`,
+        description: getErrorMessage(outcome.error, 'Please try again.'),
+        type: 'error',
+      });
+      return;
+    }
+
+    if (!outcome.created) {
+      setPickPriority(key, null);
+      addToast({
+        title: outcome.restored
+          ? 'Back on your watchlist'
+          : 'Already on your watchlist',
+        description: outcome.restored
+          ? `${pickMovie.title}, as you had it before`
+          : pickMovie.title,
+      });
+      return;
+    }
+
+    const latestPriority = chosenPrioritiesRef.current[key];
+    if (latestPriority && latestPriority !== sentPriority) {
+      void writePickPriority(
+        key,
+        pickMovie.title,
+        latestPriority,
+        sentPriority,
+      );
+    }
+    if (!looked) {
+      void fillPickDetails(user.uid, key);
+    }
+  };
+
+  const fillPickDetails = async (uid: string, key: string) => {
+    try {
+      const movie = await queryClient.fetchQuery(movieDetailsQueryOptions(key));
+      const isStillListed = selectActiveWatchlistItems(store.getState()).some(
+        (entry) => entry.movieKey === key,
+      );
+      if (!isStillListed) return;
+
+      await dispatch(
+        refreshWatchlistMovie({ uid, movieKey: key, movie }),
+      ).unwrap();
+    } catch (detailsError) {
+      reportFallback({
+        key: PICK_DETAILS_FALLBACK_KEY,
+        feature: 'A-List trailer picks',
+        wanted: "the movie's details (release date, runtime, rating)",
+        used: 'the title and poster from search, until a later refresh fills in the rest',
+        reason: 'looking up or saving the movie details failed',
+        cause: {
+          stage: 'getMovie',
+          detail: getErrorMessage(detailsError, 'Unknown error'),
+        },
+      });
+    }
+  };
+
+  const handleRemovePick = async (key: string) => {
+    const item = watchlist.find((entry) => entry.movieKey === key);
+    if (!user) {
+      return;
+    }
+
+    if (!item) {
+      setOpenPick(null);
+      setPickPriority(key, null);
+      addToast({ title: 'Already off your watchlist' });
+      return;
+    }
+
+    const uid = user.uid;
+    setRemovingPickKey(key);
+    try {
+      await dispatch(removeWatchlistItem({ uid, movieKey: key })).unwrap();
+      setOpenPick(null);
+      setPickPriority(key, null);
+      const toastId = generateUuid();
+      addToast({
+        id: toastId,
+        title: 'Taken off your watchlist',
+        description: item.movie.title,
+        duration: UNDO_WINDOW_MS,
+        action: {
+          label: 'Undo',
+          onClick: () => {
+            removeToast(toastId);
+            if (undonePickToasts.has(toastId)) return;
+
+            undonePickToasts.add(toastId);
+            void dispatch(
+              addWatchlistItem({
+                uid,
+                movieKey: key,
+                movie: item.movie,
+                priority: item.priority,
+                preferredFormat: item.preferredFormat,
+              }),
+            )
+              .unwrap()
+              .then((saved) => {
+                if (!saved.created) {
+                  addToast({
+                    title: saved.restored
+                      ? 'Back on your watchlist'
+                      : 'Already on your watchlist',
+                    description: item.movie.title,
+                  });
+                  return;
+                }
+                if (item.movie.runtimeMinutes === null) {
+                  void fillPickDetails(uid, key);
+                }
+              })
+              .catch((undoError: unknown) => {
+                console.error('Trailer pick undo failed', undoError);
+                addToast({
+                  title: `Couldn't put ${item.movie.title} back`,
+                  description: getErrorMessage(undoError, 'Please try again.'),
+                  type: 'error',
+                });
+              });
+          },
+        },
+      });
+    } catch (removeError) {
+      console.error('Trailer pick removal failed', removeError);
+      addToast({
+        title: 'Unable to take it off',
+        description: getErrorMessage(removeError, 'Please try again.'),
         type: 'error',
       });
     } finally {
-      setIsSaving(false);
+      setRemovingPickKey(null);
     }
   };
 
@@ -527,9 +810,10 @@ export function AddFlow({
           showWatchlist={isCalendar}
           showPopular={!isPast}
           isDisabled={isSaving}
+          savingKeys={trailerPicks.map((pick) => pick.movieKey)}
           onPick={(result, isListed) =>
             isQuick
-              ? void handleQuickPick(result, isListed)
+              ? handleQuickPick(result, isListed)
               : setSelection({ kind: 'search', result })
           }
           onPickWatchlistItem={(item) =>
@@ -554,12 +838,53 @@ export function AddFlow({
           {trailerPicks.length > 0 && (
             <TrailerPicksList
               picks={trailerPicks}
-              isBusy={isSaving}
-              onUndo={(item) => void handleUndoPick(item)}
+              onOpen={(key) => {
+                const pick = trailerPicks.find(
+                  (entry) => entry.movieKey === key,
+                );
+                if (pick) setOpenPick(toPickMovie(pick));
+              }}
+            />
+          )}
+          {openPick !== null && (
+            <TrailerPickSheet
+              movie={openPick}
+              priority={openPickEntry?.priority ?? null}
+              isSaving={openPickEntry?.isSaving ?? false}
+              isRemoving={removingPickKey === openPick.movieKey}
+              todayDay={todayDay}
+              onChoose={(priority) => {
+                if (openPickEntry) {
+                  handlePickPriority(openPick.movieKey, priority);
+                  return;
+                }
+                setOpenPick(null);
+                const listed = watchlist.find(
+                  (item) => item.movieKey === openPick.movieKey,
+                );
+                if (listed) {
+                  void writePickPriority(
+                    listed.movieKey,
+                    listed.movie.title,
+                    priority,
+                    listed.priority,
+                  );
+                  addToast({
+                    title: 'Already on your watchlist',
+                    description: `${listed.movie.title} is now ${WATCH_PRIORITY_LABELS[priority]}`,
+                  });
+                  return;
+                }
+                void savePick(openPick, priority);
+              }}
+              onRemove={() => void handleRemovePick(openPick.movieKey)}
+              onClose={() => setOpenPick(null)}
             />
           )}
           <p className='text-muted-foreground text-sm'>
-            Tap a title to save it as Want to See.
+            {trailerPicks.length === 0
+              ? 'Tap the movie you just saw a trailer for.'
+              : 'Saw another one? Tap it to save it too.'}
           </p>
           {picker}
         </div>
