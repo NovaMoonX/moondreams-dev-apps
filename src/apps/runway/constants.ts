@@ -5042,7 +5042,7 @@ export const ACCOUNT_WORDS = {
   notExplained: 'Not explained by your plan',
   morePlannedThanBalance: (amount: string) =>
     `${amount} more is planned here than the balance shows`,
-  gapDoorSub: 'See why, or use this balance for now',
+  gapDoorSub: 'See why, or use this balance',
   gapTitle: 'Less here than planned',
   gapLead: (amount: string) =>
     `Your plan counts ${amount} more in here than the balance shows. It usually comes down to one of these.`,
@@ -5053,7 +5053,7 @@ export const ACCOUNT_WORDS = {
   gapUnseen: "Or money left it that your plan doesn't know about yet.",
   gapUse: 'Use this balance for now',
   gapUseNote:
-    'Your plan stays as it is. This comes back if the balance or the plan changes.',
+    'Your plan stays as it is. Only this notice goes, on this device, until the balance or the gap changes.',
   gapUsed: 'Using this balance for now',
   mainRow: (name: string | null) =>
     name === null ? 'Main account' : `Main account · ${name}`,

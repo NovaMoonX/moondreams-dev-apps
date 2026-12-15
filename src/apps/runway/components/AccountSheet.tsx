@@ -99,8 +99,8 @@ import {
 } from '@apps/runway/store/selectors/runwaySelectors';
 import type { OpenAccount } from '@apps/runway/types';
 import {
-  isBalanceAccepted,
   setBalanceAccepted,
+  useIsBalanceAccepted,
 } from '@apps/runway/utils/balanceAccepted';
 import { selectHomeMoves } from '@apps/runway/store/selectors/moveSelectors';
 import { formatApy } from '@apps/runway/utils/accountText';
@@ -149,9 +149,6 @@ function AccountSheet({
   const [view, setView] = useState<
     'menu' | 'balance' | 'holds' | 'contents' | 'gap'
   >(startView);
-  const [acceptedHere, setAcceptedHere] = useState<
-    { balanceCents: number; gapCents: number } | false | null
-  >(null);
   // An old figure saved untouched would read as checked today and shrink a move to nothing.
   const [balanceText, setBalanceText] = useState(() =>
     startView === 'balance' && account.balanceOn !== today
@@ -489,15 +486,12 @@ function AccountSheet({
   const allContentsRows = [...contentsRows, ...freeRow, ...notExplainedRow];
   const gapCents =
     notExplained !== null && notExplained < 0 ? -notExplained : 0;
-  const isGapAccepted =
-    gapCents > 0 &&
-    account.balanceCents !== null &&
-    user !== null &&
-    (acceptedHere === null
-      ? isBalanceAccepted(user.uid, account.id, account.balanceCents, gapCents)
-      : acceptedHere !== false &&
-        acceptedHere.balanceCents === account.balanceCents &&
-        acceptedHere.gapCents === gapCents);
+  const isGapAccepted = useIsBalanceAccepted(
+    user?.uid ?? null,
+    account.id,
+    account.balanceCents,
+    gapCents,
+  );
   const gapMoveDay =
     movesIn !== null &&
     movesIn.moves.some((move) => move.toAccountId === account.id)
@@ -538,14 +532,13 @@ function AccountSheet({
 
   const acceptBalance = () => {
     if (!user || account.balanceCents === null) return;
-    const stamp = { balanceCents: account.balanceCents, gapCents };
     const rowGap = holdings?.unassignedCents ?? null;
-    setBalanceAccepted(user.uid, account.id, {
-      balanceCents: account.balanceCents,
-      gapCents:
-        rowGap !== null && rowGap < 0 ? [gapCents, -rowGap] : [gapCents],
-    });
-    setAcceptedHere(stamp);
+    const undo = setBalanceAccepted(
+      user.uid,
+      account.id,
+      account.balanceCents,
+      rowGap !== null && rowGap < 0 ? [gapCents, -rowGap] : [gapCents],
+    );
     goTo('menu');
     const state = { hasRun: false };
     addToast({
@@ -557,8 +550,7 @@ function AccountSheet({
         onClick: () => {
           if (state.hasRun) return;
           state.hasRun = true;
-          setBalanceAccepted(user.uid, account.id, null);
-          setAcceptedHere(false);
+          undo();
         },
       },
     });
@@ -608,7 +600,7 @@ function AccountSheet({
         </div>
       );
     }
-    if (view === 'gap') {
+    if (view === 'gap' && gapCents > 0) {
       return (
         <div className='space-y-4'>
           {viewTitle(ACCOUNT_WORDS.gapTitle)}

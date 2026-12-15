@@ -11,7 +11,7 @@ import type { OpenAccount } from '@apps/runway/types';
 import { describeAccountLine } from '@apps/runway/utils/accountText';
 import { useBankSharing } from '@apps/runway/hooks/useBankSharing';
 import { describeBankFacts } from '@apps/runway/utils/bankFreshness';
-import { isBalanceAccepted } from '@apps/runway/utils/balanceAccepted';
+import { useIsBalanceAccepted } from '@apps/runway/utils/balanceAccepted';
 
 interface AccountRowProps {
   account: OpenAccount;
@@ -29,20 +29,14 @@ function AccountRow({
   const { isHidden } = useValuesHidden();
   const hasBalance = account.balanceCents !== null;
   const { user } = useAuth();
+  const isAccepted = useIsBalanceAccepted(
+    user?.uid ?? null,
+    account.id,
+    account.balanceCents,
+    unassignedCents === null ? 0 : -unassignedCents,
+  );
   const isShort =
-    !isHidden &&
-    unassignedCents !== null &&
-    unassignedCents < 0 &&
-    !(
-      user !== null &&
-      account.balanceCents !== null &&
-      isBalanceAccepted(
-        user.uid,
-        account.id,
-        account.balanceCents,
-        -unassignedCents,
-      )
-    );
+    !isHidden && unassignedCents !== null && unassignedCents < 0 && !isAccepted;
   const now = useNow(60_000);
   const bank = useAppSelector((state) =>
     account.linkId === null
