@@ -43,9 +43,11 @@ import { useStartDraft } from '@apps/runway/utils/startDraft';
 import HomeScreen from '@apps/runway/screens/home/HomeScreen';
 import RuleOverCover from '@apps/runway/components/RuleOverCover';
 import AccountsScreen from '@apps/runway/screens/plan/AccountsScreen';
+import MoneyRoutesScreen from '@apps/runway/screens/plan/MoneyRoutesScreen';
 import ChangeLogScreen from '@apps/runway/screens/plan/ChangeLogScreen';
 import DeletePlanScreen from '@apps/runway/screens/plan/DeletePlanScreen';
 import NotificationsScreen from '@apps/runway/screens/plan/NotificationsScreen';
+import WalletCardScreen from '@apps/runway/screens/plan/WalletCardScreen';
 import TrackingScreen from '@apps/runway/screens/plan/TrackingScreen';
 import SettingsScreen from '@apps/runway/screens/plan/SettingsScreen';
 import PrioritiesScreen from '@apps/runway/screens/plan/PrioritiesScreen';
@@ -76,6 +78,8 @@ import {
   selectSpendPurchases,
   selectIsPlanItemsLoaded,
   selectSetupState,
+  selectAllCards,
+  selectBills,
   selectEnvelopes,
 } from '@apps/runway/store/selectors/runwaySelectors';
 import { setKeyStatus } from '@apps/runway/store/runwaySlice';
@@ -219,6 +223,8 @@ function RunwayContent() {
     showDaysMonth,
     moreEntry,
     closeMoreEntry,
+    isRoutesOpen,
+    closeRoutes,
     view,
     openView,
     setStartMethod,
@@ -228,6 +234,11 @@ function RunwayContent() {
     showOnPlan,
     openEnvelope,
     clearOpenEnvelope,
+    openCardId,
+    clearOpenCard,
+    openBillId,
+    clearOpenBill,
+    showPlanSection,
   } = useRunwayUrlState();
   const today = todayAsUtcDate(useNow(60_000));
   const isPlanItemsLoaded = useAppSelector(selectIsPlanItemsLoaded);
@@ -258,6 +269,72 @@ function RunwayContent() {
     };
     void open();
   }, [openEnvelope, isPlanItemsLoaded, isLiveOpenEnvelope]); // eslint-disable-line react-hooks/exhaustive-deps
+  const isLiveOpenCard = useAppSelector((state) =>
+    selectAllCards(state).some((card) => card.id === openCardId),
+  );
+  const isLiveOpenBill = useAppSelector((state) =>
+    selectBills(state, today).some(({ item }) => item.id === openBillId),
+  );
+  const isCardsLoaded = useAppSelector(
+    (state) => state.runway.isCardsLoaded && state.runway.isLoaded,
+  );
+  const isTrackLevel = useAppSelector((state) =>
+    isTrackingLevel(selectLevel(state)),
+  );
+  const handledCard = useRef<string | null>(null);
+  // Landing on the list rewrites the address once more, so the effect can see the same stale id twice; say so once.
+  const toldGone = useRef<string | null>(null);
+  const tellGone = (id: string, title: string) => {
+    if (toldGone.current === id) return;
+    toldGone.current = id;
+    addToast({ title, type: 'info' });
+  };
+  // A link from outside (the Wallet card) names a card; a stale id lands on the cards list and says so. Waits for the plan, whose level decides.
+  useEffect(() => {
+    if (openCardId === null) {
+      handledCard.current = null;
+      return;
+    }
+    if (!isCardsLoaded || handledCard.current === openCardId) return;
+    handledCard.current = openCardId;
+    const cardId = openCardId;
+    const open = async () => {
+      await clearOpenCard();
+      if (!isTrackLevel) {
+        tellGone(cardId, ALERT_WORDS.cardsFromTrack);
+        return;
+      }
+      if (isLiveOpenCard) {
+        await showOnPlan('cards', { itemId: cardId });
+      } else {
+        await showPlanSection('cards');
+        await showTab('plan');
+        tellGone(cardId, ALERT_WORDS.cardGone);
+      }
+    };
+    void open();
+  }, [openCardId, isCardsLoaded, isLiveOpenCard]); // eslint-disable-line react-hooks/exhaustive-deps
+  const handledBill = useRef<string | null>(null);
+  useEffect(() => {
+    if (openBillId === null) {
+      handledBill.current = null;
+      return;
+    }
+    if (!isPlanItemsLoaded || handledBill.current === openBillId) return;
+    handledBill.current = openBillId;
+    const billId = openBillId;
+    const open = async () => {
+      await clearOpenBill();
+      if (isLiveOpenBill) {
+        await showOnPlan('bills', { itemId: billId });
+      } else {
+        await showPlanSection('bills');
+        await showTab('plan');
+        tellGone(billId, ALERT_WORDS.billGone);
+      }
+    };
+    void open();
+  }, [openBillId, isPlanItemsLoaded, isLiveOpenBill]); // eslint-disable-line react-hooks/exhaustive-deps
   const hasOpenDay = useAppSelector((state) => {
     if (openDayKey === null) return false;
     const { open, confirmed } = selectListedDays(state, today);
@@ -536,6 +613,14 @@ function RunwayContent() {
       );
     }
 
+    if (isRoutesOpen) {
+      return (
+        <div>
+          <MoneyRoutesScreen onClose={closeRoutes} />
+        </div>
+      );
+    }
+
     if (moreEntry === 'priorities') {
       return (
         <div>
@@ -569,6 +654,9 @@ function RunwayContent() {
           )}
           {settingsView === 'notifications' && (
             <NotificationsScreen onClose={closeSettingsView} />
+          )}
+          {settingsView === 'wallet' && (
+            <WalletCardScreen onClose={closeSettingsView} />
           )}
         </div>
       );

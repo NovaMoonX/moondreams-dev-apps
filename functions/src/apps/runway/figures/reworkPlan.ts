@@ -15,6 +15,7 @@ import {
   type Figures,
   type FiguresSnapshotSealed,
 } from '../engine/figures.js';
+import { getPlanMainAccountId } from '../engine/moveTick.js';
 import {
   openAccount,
   openAccountBalance,
@@ -35,6 +36,7 @@ import {
   type SummaryFigures,
 } from '../engine/shareSummary.js';
 import { SEALED_SCHEMA_VERSION } from '../link/linkShared.js';
+import { syncRunwayWalletCard } from '../wallet/syncWalletCard.js';
 import {
   openWithKey,
   sealWithKey,
@@ -65,6 +67,7 @@ import {
   type PassContext,
 } from './passes/passKit.js';
 import { runPasses } from './passes/runPasses.js';
+import { readNeedsYou } from './reworkNeeds.js';
 import { readClosing, rebuildClosingsOnServer } from './rebuildClosings.js';
 import { HOUR_MS, MINUTE_MS, pickZone } from './reworkState.js';
 import {
@@ -361,6 +364,16 @@ export async function reworkPlan(
     now,
     today,
     input,
+    transferPlan: {
+      routes: plan.moneyRoutes ?? [],
+      mainAccountId: getPlanMainAccountId(
+        plan.mainAccountId,
+        input.accounts.filter((account) => account.archivedAt === null),
+        input.items,
+        input.versions,
+        today,
+      ),
+    },
     figures: firstFigures,
     dirtyFrom,
     from,
@@ -432,6 +445,20 @@ export async function reworkPlan(
     getFreeToSpendFigure(figures.balances).kind === 'unknown',
     now,
   );
+  if (plan.walletCardAt !== null) {
+    await syncRunwayWalletCard(firestore, uid, {
+      figures,
+      input,
+      plan,
+      now,
+      zone,
+      ...(await readNeedsYou(firestore, planPath(uid), read, {
+        input,
+        figures,
+        recentFrom: from,
+      })),
+    });
+  }
   const wakeAt = !isTrackingLevel(figures.level)
     ? null
     : await runAlerts(

@@ -98,6 +98,14 @@ export function useRunwayUrlState() {
     'openEnvelope',
     parseAsString,
   );
+  const [requestedOpenCard, setRequestedOpenCard] = useQueryState(
+    'openCard',
+    parseAsString,
+  );
+  const [requestedOpenBill, setRequestedOpenBill] = useQueryState(
+    'openBill',
+    parseAsString,
+  );
   const [requestedItem, setRequestedItem] = useQueryState(
     'logItem',
     parseAsString,
@@ -219,6 +227,13 @@ export function useRunwayUrlState() {
   );
   const openGroups = () => setRequestedGroups(true, { history: 'replace' });
   const closeGroups = () => setRequestedGroups(null, { history: 'replace' });
+
+  const [requestedRoutes, setRequestedRoutes] = useQueryState(
+    'routes',
+    parseAsBoolean,
+  );
+  const openRoutes = () => setRequestedRoutes(true, { history: 'replace' });
+  const closeRoutes = () => setRequestedRoutes(null, { history: 'replace' });
 
   const [requestedPeriod, setRequestedPeriod] = useQueryState(
     'period',
@@ -475,6 +490,10 @@ export function useRunwayUrlState() {
     openEnvelope: requestedOpenEnvelope,
     clearOpenEnvelope: () =>
       setRequestedOpenEnvelope(null, { history: 'replace' }),
+    openCardId: requestedOpenCard,
+    clearOpenCard: () => setRequestedOpenCard(null, { history: 'replace' }),
+    openBillId: requestedOpenBill,
+    clearOpenBill: () => setRequestedOpenBill(null, { history: 'replace' }),
     isUndatedBillsOnly: requestedUndatedBills === true,
     openUndatedBills,
     closeUndatedBills,
@@ -484,6 +503,9 @@ export function useRunwayUrlState() {
     isGroupsOpen: requestedGroups === true,
     openGroups,
     closeGroups,
+    isRoutesOpen: requestedRoutes === true,
+    openRoutes,
+    closeRoutes,
     spendPeriod,
     showSpendPeriod,
     daysMonth,
@@ -517,9 +539,12 @@ export function useRunwayUrlState() {
     isFixesOpen: false,
     openItem: null,
     openEnvelope: null,
+    openCardId: null,
+    openBillId: null,
     isUndatedBillsOnly: false,
     isAllDueOpen: false,
     isGroupsOpen: false,
+    isRoutesOpen: false,
     logItem: null,
   };
 }

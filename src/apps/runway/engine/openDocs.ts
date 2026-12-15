@@ -10,6 +10,8 @@ import type {
   BillSealed,
   CardDoc,
   CardPaymentSealed,
+  CardStatementDoc,
+  CardStatementSealed,
   CardSealed,
   Cents,
   ConfirmedSealed,
@@ -30,6 +32,8 @@ import type {
   OpenAccount,
   OpenAccountBalance,
   OpenCard,
+  MoveNotesSealed,
+  OpenCardStatement,
   OpenDay,
   OpenMove,
   OpenPlan,
@@ -317,6 +321,9 @@ export async function openDay(
   const opened = entry.sealed
     ? await read<Partial<DayOverrideSealed>>(entry.sealed)
     : null;
+  const notes = entry.moveNotes
+    ? await read<MoveNotesSealed>(entry.moveNotes)
+    : null;
   const result: OpenDay = {
     id: entry.id,
     payLineId: entry.payLineId,
@@ -326,6 +333,7 @@ export async function openDay(
     confirmedAt: entry.confirmedAt ?? null,
     status: entry.status,
     doneLineIds: entry.doneLineIds ?? [],
+    moveNotes: notes?.notes ?? {},
     override: {
       pairings: opened?.pairings ?? null,
       holdResolutions: opened?.holdResolutions ?? {},
@@ -386,9 +394,12 @@ export function openPlan(
     notifyTimeZone: null,
     timeZone: null,
     holdsPrompt: null,
+    mainAccountId: null,
+    accountsPrompt: null,
     bankBackedSeenAt: null,
     horizonNudgeDismissed: null,
     homePins: null,
+    moneyRoutes: null,
   };
   const result: OpenPlan = {
     uid: plan.uid,
@@ -404,15 +415,20 @@ export function openPlan(
     notify: plan.notify ?? null,
     sorting: plan.sorting ?? null,
     doneForYouSeenAt: plan.doneForYouSeenAt ?? null,
+    spendSeenAt: plan.spendSeenAt ?? null,
+    walletCardAt: plan.walletCardAt ?? null,
     keyId: plan.keyId ?? null,
     currencyCode: fields.currencyCode,
     notifyHour: fields.notifyHour ?? null,
     notifyTimeZone: fields.notifyTimeZone ?? null,
     timeZone: fields.timeZone ?? null,
     holdsPrompt: fields.holdsPrompt ?? null,
+    mainAccountId: fields.mainAccountId ?? null,
+    accountsPrompt: fields.accountsPrompt ?? null,
     bankBackedSeenAt: fields.bankBackedSeenAt ?? null,
     horizonNudgeDismissed: fields.horizonNudgeDismissed ?? null,
     homePins: fields.homePins ?? null,
+    moneyRoutes: fields.moneyRoutes ?? null,
   };
   return result;
 }
@@ -531,6 +547,24 @@ export async function openMatchKeys(
     ),
   );
   return Object.fromEntries(opened.filter(([, keys]) => keys.length > 0));
+}
+
+/** What the bank's latest statement says about a linked card; a figure it left out is null. */
+export async function openCardStatement(
+  data: CardStatementDoc,
+  read: ReadSealed,
+): Promise<OpenCardStatement> {
+  const payload = await read<Partial<CardStatementSealed>>(data.sealed);
+  return {
+    id: data.id,
+    asOf: data.asOf,
+    minimumCents: payload.minimumCents ?? null,
+    statementCents: payload.statementCents ?? null,
+    statementOn: payload.statementOn ?? null,
+    dueOn: payload.dueOn ?? null,
+    lastPaymentCents: payload.lastPaymentCents ?? null,
+    lastPaymentOn: payload.lastPaymentOn ?? null,
+  };
 }
 
 /** The cards and accounts each bill has learned (`card:<id>`, `account:<id>`), opened from its header; one written before they were learned has none. */
