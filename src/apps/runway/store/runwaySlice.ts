@@ -60,6 +60,8 @@ export type RunwayKeyStatus = 'idle' | 'loading' | 'ready' | 'failed';
 export interface RunwayState {
   keyStatus: RunwayKeyStatus;
   plan: OpenPlan | null;
+  /** The pin order this device just saved, shown over the plan until the plan shows it; `seq` names the save that laid it. */
+  heldHomePins: { pins: string[]; seq: number } | null;
   isLoaded: boolean;
   /** The server's stored figures, a head start for Home until the ledger is read; null when there are none. */
   figuresSnapshot: OpenFiguresSnapshot | null;
@@ -351,6 +353,7 @@ function syncShown(state: RunwayState) {
 const initialState: RunwayState = {
   keyStatus: 'idle',
   plan: null,
+  heldHomePins: null,
   isLoaded: false,
   figuresSnapshot: null,
   serverRanAt: null,
@@ -454,8 +457,26 @@ export const runwaySlice = createSlice({
       state.keyStatus = action.payload;
     },
     clearRunway: () => initialState,
+    holdHomePins: (
+      state,
+      action: PayloadAction<{ pins: string[]; seq: number }>,
+    ) => {
+      state.heldHomePins = action.payload;
+    },
+    releaseHomePins: (state, action: PayloadAction<number>) => {
+      if (state.heldHomePins?.seq === action.payload) state.heldHomePins = null;
+    },
     setPlan: (state, action: PayloadAction<OpenPlan | null>) => {
       state.plan = action.payload;
+      const held = state.heldHomePins;
+      const shown = action.payload?.homePins ?? [];
+      if (
+        held &&
+        held.pins.length === shown.length &&
+        held.pins.every((id, index) => shown[index] === id)
+      ) {
+        state.heldHomePins = null;
+      }
       state.isLoaded = true;
       syncShown(state);
     },
@@ -771,6 +792,8 @@ export const runwaySlice = createSlice({
 export const {
   setKeyStatus,
   clearRunway,
+  holdHomePins,
+  releaseHomePins,
   endHeadStart,
   startHeadStart,
   setPlan,

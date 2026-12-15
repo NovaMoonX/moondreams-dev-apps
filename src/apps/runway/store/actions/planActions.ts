@@ -14,7 +14,7 @@ import {
 } from '@apps/runway/constants';
 import { getRouteRefusal } from '@apps/runway/engine/routes';
 import {
-  moveInList,
+  orderPins,
   readHomePins,
   withHiddenPins,
 } from '@apps/runway/utils/homePins';
@@ -358,18 +358,22 @@ export async function setHomePin(
   });
 }
 
-/** Moves a pinned envelope one place earlier or later on Home. */
-export async function moveHomePin(
+/** Saves the pinned envelopes in a new order; a pin another device added or removed meanwhile keeps its change. */
+export async function setHomePinOrder(
   uid: string,
   encryption: RunwayEncryption,
-  itemId: string,
-  step: -1 | 1,
+  order: string[],
   liveIds: string[],
 ) {
   await patchSealedFields(uid, encryption, (current) => {
     const saved = current.homePins ?? null;
-    const moved = moveInList(readHomePins(saved, liveIds), itemId, step);
-    return { homePins: withHiddenPins(moved, saved, liveIds) };
+    return {
+      homePins: withHiddenPins(
+        orderPins(readHomePins(saved, liveIds), order),
+        saved,
+        liveIds,
+      ),
+    };
   });
 }
 

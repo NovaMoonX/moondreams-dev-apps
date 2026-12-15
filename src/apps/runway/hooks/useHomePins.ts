@@ -1,23 +1,30 @@
 import { useToast } from '@moondreamsdev/dreamer-ui/hooks';
 
 import { useAuth } from '@/hooks/useAuth';
-import { useAppSelector } from '@/store';
+import { store, useAppDispatch, useAppSelector } from '@/store';
+import { waitUntil } from '@/utils/waitUntil';
 import { HOME_PIN_WORDS, HOME_TILE_COUNT } from '@apps/runway/constants';
 import { getRunwayEncryption } from '@apps/runway/queries/runwayKeyQueries';
 import {
-  moveHomePin,
   setHomePin,
+  setHomePinOrder,
 } from '@apps/runway/store/actions/planActions';
+import { holdHomePins, releaseHomePins } from '@apps/runway/store/runwaySlice';
 import {
   selectEnvelopes,
   selectHomePins,
 } from '@apps/runway/store/selectors/runwaySelectors';
 import type { DateOnly } from '@apps/runway/types';
+import { withHiddenPins } from '@apps/runway/utils/homePins';
 
-/** The envelopes pinned to Home and the writes that pin, unpin and reorder them, each saved in the background with a toast when it fails. */
+const HOLD_TIMEOUT_MS = 15_000;
+let holdSeq = 0;
+
+/** The envelopes pinned to Home and the writes that pin, unpin and reorder them; each shows at once, is saved in the background and goes back with a toast when it fails. */
 export function useHomePins(today: DateOnly) {
   const { user } = useAuth();
   const { addToast } = useToast();
+  const dispatch = useAppDispatch();
   const pins = useAppSelector((state) => selectHomePins(state, today));
   const envelopes = useAppSelector((state) => selectEnvelopes(state, today));
   const liveIds = envelopes.map(({ item }) => item.id);
@@ -32,31 +39,64 @@ export function useHomePins(today: DateOnly) {
       type: 'error',
     });
 
+  const hold = (next: string[]) => {
+    holdSeq += 1;
+    const saved = store.getState().runway.plan?.homePins ?? null;
+    dispatch(
+      holdHomePins({
+        pins: withHiddenPins(next, saved, liveIds),
+        seq: holdSeq,
+      }),
+    );
+    return holdSeq;
+  };
+
+  const save = async (seq: number, write: () => Promise<void>) => {
+    try {
+      await write();
+      await waitUntil(() => store.getState().runway.heldHomePins?.seq !== seq, {
+        timeoutMs: HOLD_TIMEOUT_MS,
+      });
+      dispatch(releaseHomePins(seq));
+      return true;
+    } catch (error) {
+      dispatch(releaseHomePins(seq));
+      failed(error);
+      return false;
+    }
+  };
+
   const setPin = async (itemId: string, name: string, isPinned: boolean) => {
     if (!user) return;
-    try {
+    if (isPinned && !pins.includes(itemId) && isFull) {
+      failed(new Error(HOME_PIN_WORDS.full));
+      return;
+    }
+    const next = isPinned
+      ? Array.from(new Set([...pins, itemId]))
+      : pins.filter((id) => id !== itemId);
+    const seq = hold(next);
+    const isSaved = await save(seq, async () => {
       const encryption = await getRunwayEncryption(user.uid);
       await setHomePin(user.uid, encryption, itemId, isPinned, liveIds);
-      addToast({
-        title: isPinned
-          ? HOME_PIN_WORDS.pinnedToast(name)
-          : HOME_PIN_WORDS.unpinnedToast(name),
-        type: 'success',
-      });
-    } catch (error) {
-      failed(error);
-    }
+    });
+    if (!isSaved) return;
+    addToast({
+      title: isPinned
+        ? HOME_PIN_WORDS.pinnedToast(name)
+        : HOME_PIN_WORDS.unpinnedToast(name),
+      type: 'success',
+    });
   };
 
-  const move = async (itemId: string, step: -1 | 1) => {
+  const reorder = async (order: string[]) => {
     if (!user) return;
-    try {
+    const seq = hold(order);
+    await save(seq, async () => {
       const encryption = await getRunwayEncryption(user.uid);
-      await moveHomePin(user.uid, encryption, itemId, step, liveIds);
-    } catch (error) {
-      failed(error);
-    }
+      await setHomePinOrder(user.uid, encryption, order, liveIds);
+    });
   };
 
-  return { pins, isFull, setPin, move };
+  return { pins, isFull, setPin, reorder };
 }
