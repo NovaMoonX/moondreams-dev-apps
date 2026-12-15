@@ -48,7 +48,7 @@ export const getChangeRef = (change: PlanChange) => ({
   on: change.on,
 });
 
-/** "$80 → $40", or the fields that differ in words; null when nothing about the item's figures differs. */
+/** "$80 → $40" (never broken between the figures), or the fields that differ in words; null when nothing about the item's figures differs. */
 export function describeChangeFigures(
   change: PlanChange,
   cardNamer: CardNamer,
@@ -56,7 +56,7 @@ export function describeChangeFigures(
   const before = getChangeFigure(change.before);
   const after = getChangeFigure(change.after);
   if (before && after && before.text !== after.text)
-    return `${before.text} → ${after.text}`;
+    return `${before.text}\u00a0→\u00a0${after.text}`;
   const difference = describeChange(
     change.before.payload as ItemPayload,
     change.after.payload as ItemPayload,
