@@ -195,6 +195,7 @@ export function PillOptions<T extends string>({
   const isScrolling = isThin && options.some((option) => option.detail);
   const [query, setQuery] = useState('');
   const [isExpanded, setIsExpanded] = useState(false);
+  const [heldChoices, setHeldChoices] = useState<readonly T[] | null>(null);
   const [fit, setFit] = useState<Fit | null>(null);
   const [trim, setTrim] = useState<Trim | null>(null);
   const contentRef = useRef<HTMLDivElement>(null);
@@ -226,7 +227,28 @@ export function PillOptions<T extends string>({
   );
   const floats =
     isClamped && isSingle && selectedIndex >= (isFitCurrent ? fit.visible : 0);
-  const visible = floats ? moveTo(filtered, selectedIndex, slot) : filtered;
+  // Several answers: the ones chosen when the list opened lead it while any of them would sit behind "Show all"; a tap doesn't move a pill until the list folds again.
+  const leadingChoices =
+    heldChoices ??
+    filtered
+      .filter((option) => isSelected(option.value))
+      .map((option) => option.value);
+  const leadsWithChoices =
+    isClamped &&
+    !isSingle &&
+    filtered.some(
+      (option, index) =>
+        index >= fit.visible && leadingChoices.includes(option.value),
+    );
+  const getVisible = () => {
+    if (floats) return moveTo(filtered, selectedIndex, slot);
+    if (!leadsWithChoices) return filtered;
+    return [
+      ...filtered.filter((option) => leadingChoices.includes(option.value)),
+      ...filtered.filter((option) => !leadingChoices.includes(option.value)),
+    ];
+  };
+  const visible = getVisible();
 
   // Measured after every render, before paint. The natural order is what tells how many pills fit; a floated order is only checked for the chosen pill wrapping out of view.
   const measure = () => {
@@ -252,7 +274,7 @@ export function PillOptions<T extends string>({
         return;
       }
       const chosen = pills[leadingCount + slot];
-      if (chosen && slot > 0 && isClipped(chosen)) {
+      if (floats && chosen && slot > 0 && isClipped(chosen)) {
         setTrim({
           key: trimKey,
           count: (trim?.key === trimKey ? trim.count : 0) + 1,
@@ -360,6 +382,9 @@ export function PillOptions<T extends string>({
                     'max-[359px]:[&_[data-pill-emoji]]:hidden',
                 )}
                 onClick={() => {
+                  if (!isSingle && heldChoices === null) {
+                    setHeldChoices(leadingChoices);
+                  }
                   onToggle(option.value);
                   if (isSingle) {
                     setIsExpanded(false);
@@ -416,7 +441,10 @@ export function PillOptions<T extends string>({
         <div className='flex items-center justify-between gap-3'>
           <ShowMoreButton
             isOpen={isExpanded}
-            onClick={() => setIsExpanded((current) => !current)}
+            onClick={() => {
+              if (isExpanded) setHeldChoices(null);
+              setIsExpanded((current) => !current);
+            }}
           >
             {isExpanded ? 'Show fewer' : `Show all ${options.length}`}
           </ShowMoreButton>
