@@ -419,7 +419,7 @@ export function useRunwayUrlState() {
     setRequestedCheckFrom(null, { history: 'replace' });
   };
 
-  /** Leaves the open full-page view for a tab in one update, so the first frame after the tap is that tab as asked (a Spend kind lands with it); the tab is pushed over the view's entry, which reopens the view on Back. */
+  /** Leaves the open full-page view for a tab in one update, pushed over the view's entry so Back reopens the view. */
   const leaveViewForTab = async (
     tab: RunwayTab,
     section?: PlanSection,
@@ -456,9 +456,8 @@ export function useRunwayUrlState() {
     }
     await setRequestedTab(tab === DEFAULT_RUNWAY_TAB ? null : tab, push);
     // Not a tab step: the Home tab shows Home in place rather than stepping back into the view.
-    const { reopenFor, reopenLoad, ...entry } = window.history.state ?? {};
+    const { reopenFor, ...entry } = window.history.state ?? {};
     void reopenFor;
-    void reopenLoad;
     window.history.replaceState(entry, '');
   };
 

@@ -82,20 +82,18 @@ const isOnDeadEntry = () => {
   return result;
 };
 
-// An entry left to reopen its layer (`leaveEntryToReopen`) is that layer's again while its param holds.
+// An entry left to reopen its layer (`leaveEntryToReopen`) is that layer's again while its param holds, across a reload too.
 const isReopenEntry = () => {
-  const { reopenFor, reopenLoad } = window.history.state ?? {};
+  const { reopenFor } = window.history.state ?? {};
   const result =
     typeof reopenFor === 'string' &&
-    reopenLoad === LOAD_ID &&
     new URLSearchParams(window.location.search).has(reopenFor);
   return result;
 };
 
 const writeEntry = (layer: BackLayer) => {
-  const { reopenFor, reopenLoad, ...state } = window.history.state ?? {};
+  const { reopenFor, ...state } = window.history.state ?? {};
   void reopenFor;
-  void reopenLoad;
   const next = { ...state, backLayerKey: layer.key, backLayerSeq: layer.seq };
   if (isOnDeadEntry() || isReopenEntry()) {
     window.history.replaceState(next, '');
@@ -287,10 +285,7 @@ export function leaveEntryToReopen(param: string) {
   const { backLayerKey, backLayerSeq, ...entry } = window.history.state ?? {};
   void backLayerKey;
   void backLayerSeq;
-  window.history.replaceState(
-    { ...entry, reopenFor: param, reopenLoad: LOAD_ID },
-    '',
-  );
+  window.history.replaceState({ ...entry, reopenFor: param }, '');
 }
 
 const MAX_BACK_STEPS = 6;

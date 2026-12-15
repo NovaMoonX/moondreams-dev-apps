@@ -358,7 +358,7 @@ const runStepMark = async () => {
 await runStepMark();
 
 // A page opened in place and left for a tab reopens on Back on its own entry, never a second one: the next Back closes it, the one after leaves the app.
-const runLeaveToReopen = async (cpuRate: number) => {
+const runLeaveToReopen = async (cpuRate: number, isReloaded = false) => {
   const page = await browser.newPage();
   if (cpuRate > 1) {
     const cdp = await page.context().newCDPSession(page);
@@ -368,6 +368,7 @@ const runLeaveToReopen = async (cpuRate: number) => {
   await tap('Enter app')(page);
   await tap('Open page')(page);
   await tap('Leave for tab')(page);
+  if (isReloaded) await page.reload();
   const where = () => {
     const url = new URL(page.url());
     return `${url.pathname}${url.search}`;
@@ -378,7 +379,7 @@ const runLeaveToReopen = async (cpuRate: number) => {
   const second = where();
   await back(page);
   const third = where();
-  const label = `leave a page for a tab, Back ×3${cpuRate > 1 ? ` (CPU ×${cpuRate})` : ''}`;
+  const label = `leave a page for a tab${isReloaded ? ', reload' : ''}, Back ×3${cpuRate > 1 ? ` (CPU ×${cpuRate})` : ''}`;
   const isRight =
     first === '/app?day=1' && second === '/app' && third === '/home';
   if (!isRight) failures.push(`${label}: ${first}, ${second}, ${third}`);
@@ -391,6 +392,7 @@ await [1, 6].reduce(
   (done, cpuRate) => done.then(() => runLeaveToReopen(cpuRate)),
   Promise.resolve(),
 );
+await runLeaveToReopen(1, true);
 await browser.close();
 server.close();
 assert.deepEqual(
