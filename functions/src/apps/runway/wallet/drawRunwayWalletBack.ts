@@ -55,6 +55,12 @@ async function swapPicture(
     await patchGenericObject(readWalletConfig(), swap.objectId, {
       imageModulesData: [backImageModule(swap.uri, swap.description)],
     });
+    // Turned off while the picture was on its way: the expired card must not keep the figures.
+    if (!(await isCardOn(uid))) {
+      await patchGenericObject(readWalletConfig(), swap.objectId, {
+        imageModulesData: [],
+      });
+    }
   } catch (error) {
     logger.warn('runway.wallet.backNotSwapped', {
       status: error instanceof WalletApiError ? error.status : null,

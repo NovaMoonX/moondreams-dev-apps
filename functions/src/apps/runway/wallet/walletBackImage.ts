@@ -87,7 +87,14 @@ export const walletBackHash = (sections: readonly BackSection[]) =>
   createHash('sha256')
     .update(
       JSON.stringify(
-        sections.map(({ title, total, rows }) => ({ title, total, rows })),
+        // A row that isn't due soon hashes as it did before the flag, so adding it redraws no back.
+        sections.map(({ title, total, rows }) => ({
+          title,
+          total,
+          rows: rows.map(({ isSoon, ...row }) =>
+            isSoon ? { ...row, isSoon } : row,
+          ),
+        })),
       ),
     )
     .digest('hex')

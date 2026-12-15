@@ -1028,6 +1028,26 @@ assert.deepEqual(
     'the drawing swaps in the same module the card sends',
   );
   assert.equal(walletBackHash(text.sections), walletBackHash(text.sections));
+  const plainRows = [
+    {
+      title: 'A',
+      total: null,
+      rows: [{ label: 'x', amount: null, note: null, isOver: false }],
+    },
+  ];
+  assert.equal(
+    walletBackHash(plainRows),
+    walletBackHash([
+      { ...plainRows[0], rows: [{ ...plainRows[0].rows[0], isSoon: false }] },
+    ]),
+    'a row not due soon hashes as before, so no back is redrawn for the new flag',
+  );
+  assert.notEqual(
+    walletBackHash(plainRows),
+    walletBackHash([
+      { ...plainRows[0], rows: [{ ...plainRows[0].rows[0], isSoon: true }] },
+    ]),
+  );
   assert.notEqual(
     walletBackHash(text.sections),
     walletBackHash(text.sections.slice(1)),
