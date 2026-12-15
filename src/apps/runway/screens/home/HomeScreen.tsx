@@ -48,7 +48,6 @@ import HorizonNudge from '@apps/runway/components/HorizonNudge';
 import PrioritiesNudge from '@apps/runway/components/PrioritiesNudge';
 import RulesNeedHomeRow from '@apps/runway/components/RulesNeedHomeRow';
 import TrackInviteCard from '@apps/runway/components/TrackInviteCard';
-import HomeCards from '@apps/runway/screens/home/HomeCards';
 import { selectHomeMoves } from '@apps/runway/store/selectors/moveSelectors';
 import { selectLevel } from '@apps/runway/store/selectors/levelSelectors';
 import PurchaseForm from '@apps/runway/forms/PurchaseForm';
@@ -236,10 +235,7 @@ function HomeScreen() {
             isHeldBack={isQuietSlotHeld || hasRulesRow}
             otherwise={<HorizonNudge otherwise={<TrackInviteCard />} />}
           />
-          <LevelGate level='track'>
-            <HomeCards today={today} />
-          </LevelGate>
-          <HomeAccountsCard />
+          <HomeAccountsCard today={today} />
         </>
       )}
       {isSettled && envelopes.length > 0 && (
