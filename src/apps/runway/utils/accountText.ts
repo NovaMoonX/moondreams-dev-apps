@@ -95,16 +95,15 @@ export const describeAccountBalance = (
     formatDateOrdinalUTC(on),
   );
 
-/** The name an account goes by in a sentence: its name, with the last 4 digits when another open account shares its bank. */
+/** The name an account goes by in a sentence: its name, with the last 4 digits when another open account goes by the same name (its bank is drawn beside it). */
 export const getAccountMoveName = (
-  account: Pick<OpenAccount, 'id' | 'name' | 'institution' | 'lastFour'>,
-  accounts: readonly Pick<OpenAccount, 'id' | 'institution'>[],
+  account: Pick<OpenAccount, 'id' | 'name' | 'lastFour'>,
+  accounts: readonly Pick<OpenAccount, 'id' | 'name'>[],
 ) => {
   const isShared = accounts.some(
     (other) =>
       other.id !== account.id &&
-      other.institution.trim().toLowerCase() ===
-        account.institution.trim().toLowerCase(),
+      other.name.trim().toLowerCase() === account.name.trim().toLowerCase(),
   );
   return isShared && account.lastFour
     ? `${account.name}\u00a0••${account.lastFour}`
