@@ -7,7 +7,7 @@ interface PhotosSectionProps {
   uid: string;
 }
 
-/** Whether a new recipe's Photo drawer looks for pictures on the web. Off, the title is never sent anywhere. */
+/** Whether a recipe's Photo drawer looks for pictures on the web while it has no photo. Off, the title is never sent anywhere. */
 function PhotosSection({ uid }: PhotosSectionProps) {
   const { settings, save } = usePinchSettings(uid);
 
@@ -15,11 +15,11 @@ function PhotosSection({ uid }: PhotosSectionProps) {
     <SettingsGroup title='Photos'>
       <SettingsRow
         icon='🖼️'
-        title='Suggest photos for new recipes'
-        description='When you add a photo to a new recipe, Pinch searches the web with its title and shows pictures to pick from. Nothing else is sent.'
+        title='Suggest photos for recipes'
+        description='When a recipe has no photo, Pinch searches the web with its title and shows pictures to pick from. Nothing else is sent.'
         control={
           <AppToggle
-            aria-label='Suggest photos for new recipes'
+            aria-label='Suggest photos for recipes'
             checked={settings.suggestPhotos}
             onCheckedChange={(isChecked) =>
               void save({ suggestPhotos: isChecked })

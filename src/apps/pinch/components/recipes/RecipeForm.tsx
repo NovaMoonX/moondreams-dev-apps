@@ -174,7 +174,7 @@ import {
 } from '@apps/pinch/utils/recipeChanges';
 import { readaptLine } from '@apps/pinch/utils/units';
 import { getCareProblem, parseCareText } from '@apps/pinch/utils/recipeCare';
-import { getShownCover } from '@apps/pinch/utils/recipeCover';
+import { getShownCover, hasCover } from '@apps/pinch/utils/recipeCover';
 import {
   hasLinksProblem,
   isOverLinkCap,
@@ -617,6 +617,11 @@ function RecipeForm({
     savedWebUrl: recipe?.coverUrl ?? null,
     storageUrl: existingCoverUrl,
   });
+  const canSuggestPhotos =
+    recipe === null ||
+    !hasCover(recipe) ||
+    isCoverRemoved ||
+    webCover !== null;
   const prep = parseMinutes(formData.basics.prep);
   const cook = parseMinutes(formData.basics.cook);
   const isFormComplete =
@@ -991,7 +996,7 @@ function RecipeForm({
             uid={uid}
             cover={cover}
             error={coverError}
-            canSuggest={recipe === null}
+            canSuggest={canSuggestPhotos}
             sourcePhoto={sourcePhoto}
             title={formData.title}
             searchWords={
@@ -1152,6 +1157,7 @@ function RecipeForm({
     initialData.title,
     uid,
     cover,
+    canSuggestPhotos,
     sourcePhoto,
     recipe,
     formData.title,
