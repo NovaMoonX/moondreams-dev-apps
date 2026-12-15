@@ -17,16 +17,22 @@ export function withHiddenPins(
   return result;
 }
 
-/** The list with one id swapped with its neighbour; unchanged at either end or when the id is absent. */
-export function moveInList(ids: string[], id: string, step: -1 | 1) {
-  const from = ids.indexOf(id);
-  const to = from + step;
-  if (from === -1 || to < 0 || to >= ids.length) return ids;
-  const result = ids.map((current, index) => {
-    if (index === from) return ids[to];
-    if (index === to) return id;
-    return current;
-  });
+/** The pins in the wanted order, with any pin the order doesn't name kept after them and any it names that isn't pinned left out. */
+export function orderPins(pins: string[], order: string[]) {
+  const pinned = new Set(pins);
+  const named = new Set(order);
+  const result = [
+    ...order.filter((id) => pinned.has(id)),
+    ...pins.filter((id) => !named.has(id)),
+  ];
+  return result;
+}
+
+/** The ids with one moved to a new index, the others keeping their order. */
+export function moveToIndex(ids: string[], id: string, toIndex: number) {
+  const rest = ids.filter((current) => current !== id);
+  if (rest.length === ids.length) return ids;
+  const result = [...rest.slice(0, toIndex), id, ...rest.slice(toIndex)];
   return result;
 }
 
