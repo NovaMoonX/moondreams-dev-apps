@@ -121,6 +121,7 @@ function toSearchResult(item: TmdbSearchItem & { id: number; title: string }): M
     title: item.title.slice(0, 200),
     year: Number.isInteger(year) && year > 0 ? year : null,
     posterUrl: toPosterUrl(item.poster_path, 'w342'),
+    overview: toOverview(item.overview),
   };
 }
 
