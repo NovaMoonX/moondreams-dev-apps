@@ -133,6 +133,9 @@ function WalletCardScreen({ onClose }: WalletCardScreenProps) {
         </ActionSection>
         <ActionSection caption={WALLET_CARD_WORDS.backCaption}>
           <ListCard lines={backLines} />
+          <p className='text-muted-foreground text-sm'>
+            {WALLET_CARD_WORDS.updateTiming}
+          </p>
         </ActionSection>
         <HelpTip
           title={WALLET_CARD_WORDS.privacyTitle}
