@@ -56,6 +56,8 @@ export interface WalletCardRow {
   amount: string | null;
   note: string | null;
   isOver: boolean;
+  /** The note says something is due within a few days or was missed, drawn so it stands out. */
+  isSoon: boolean;
 }
 
 export interface WalletCardSection {
@@ -156,6 +158,7 @@ const fitRows = (rows: readonly WalletCardRow[], limit: number) => {
       amount: null,
       note: null,
       isOver: false,
+      isSoon: false,
     },
   ];
   const bodyOf = (list: readonly WalletCardRow[]) =>
@@ -249,6 +252,7 @@ export function describeWalletCard(input: WalletCardInput): WalletCardText {
     amount: null,
     note: null,
     isOver: false,
+    isSoon: false,
   });
   const emptyRows: WalletCardRow[] =
     empty.length === 0
@@ -266,6 +270,7 @@ export function describeWalletCard(input: WalletCardInput): WalletCardText {
       amount: `${entry.cents < 0 ? '−' : ''}${short(Math.abs(entry.cents))}`,
       note: null,
       isOver: entry.cents < 0,
+      isSoon: false,
     })),
     MAX_BODY - emptyLength - (emptyRows.length > 0 ? 1 : 0),
   );
@@ -273,7 +278,10 @@ export function describeWalletCard(input: WalletCardInput): WalletCardText {
   const dueNote = (card: WalletCardLine) =>
     card.dueOn === null
       ? null
-      : `${card.isPastDue ? 'was due' : 'due'} ${formatDateOrdinalUTCAt(card.dueOn, input.now).replace(/\u00a0/g, ' ')}`;
+      : card.isPastDue
+        ? `was due ${formatDateOrdinalUTCAt(card.dueOn, input.now).replace(/\u00a0/g, ' ')}`
+        : (card.soonText ??
+          `due ${formatDateOrdinalUTCAt(card.dueOn, input.now).replace(/\u00a0/g, ' ')}`);
   const cardNeeds = needs.filter((need) => need.kind === 'card');
   const dueRow = (need: WalletCardNeed): WalletCardRow => {
     const card = input.cards.find(({ id }) => id === need.id);
@@ -285,6 +293,7 @@ export function describeWalletCard(input: WalletCardInput): WalletCardText {
       amount: short(card.owedCents),
       note: dueNote(card),
       isOver: false,
+      isSoon: card.isPastDue || card.soonText !== null,
     };
   };
   const cardRows =
@@ -303,6 +312,7 @@ export function describeWalletCard(input: WalletCardInput): WalletCardText {
         : `${short(income.lowCents)} to ${short(income.highCents)}`,
     note: null,
     isOver: false,
+    isSoon: false,
   });
   const accountCount = input.accounts.length;
   const accountsText = `${accountCount} ${accountCount === 1 ? 'account' : 'accounts'}`;
@@ -313,6 +323,7 @@ export function describeWalletCard(input: WalletCardInput): WalletCardText {
       amount: money(input.moneyOnHandCents),
       note: null,
       isOver: input.moneyOnHandCents < 0,
+      isSoon: false,
     };
   };
   const allMoneyBody = (row: WalletCardRow) =>
