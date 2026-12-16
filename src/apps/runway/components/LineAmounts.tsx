@@ -21,6 +21,8 @@ import { MaskedText } from '@apps/runway/components/MaskedText';
 
 export interface LineAmountItem {
   id: string;
+  /** The bill or cost the line is for, whose logo the row wears. */
+  itemId?: string | null;
   name: string;
   emoji: string | null;
   cents: number | null;
@@ -50,6 +52,7 @@ export function LineAmountList({
       {items.map((item) => (
         <ItemRow
           key={item.id}
+          logoItemId={item.itemId}
           name={item.name}
           emoji={item.emoji}
           detail={item.detail}
@@ -139,6 +142,8 @@ export function LineAmountView({
 
 export interface LineAmountField {
   id: string;
+  /** The bill or cost the line is for, whose logo the row wears. */
+  itemId?: string | null;
   name: string;
   emoji: string | null;
   /** What the person typed, or the planned amount while untouched. */
@@ -178,7 +183,7 @@ export function LineAmountEditList({
     >
       {items.map((item) => (
         <li key={item.id} className='flex items-start gap-3 px-3 py-3'>
-          <ItemBadge name={item.name} emoji={item.emoji} />
+          <ItemBadge name={item.name} emoji={item.emoji} itemId={item.itemId} />
           <div className='min-w-0 flex-1 space-y-2'>
             <div className='flex flex-wrap items-start gap-x-3 gap-y-2'>
               <div className='min-w-32 flex-1'>

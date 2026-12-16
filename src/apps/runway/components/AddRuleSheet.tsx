@@ -9,6 +9,7 @@ import SearchInput from '@/components/SearchInput';
 import SectionDivider from '@/components/SectionDivider';
 import { useAppSelector } from '@/store';
 import BankBadge from '@apps/runway/components/BankBadge';
+import PurchaseMark from '@apps/runway/components/PurchaseMark';
 import ItemRow from '@apps/runway/components/ItemRow';
 import { RULE_WORDS } from '@apps/runway/constants';
 import { todayAsUtcDate } from '@apps/runway/engine/dates';
@@ -60,6 +61,8 @@ interface StoreRow extends RuleSeed {
   merchantKey: string;
   merchantName: string;
   count: number;
+  logo: string | null;
+  domain: string | null;
 }
 
 // A pending charge often carries the bank's raw name, so the store list counts posted charges only.
@@ -87,8 +90,12 @@ const toStores = (
       }, new Map<string, OpenPurchase[]>()),
   ]
     .map(([merchantKey, rows]) => {
-      const latest = [...rows].sort((a, b) => b.date - a.date)[0];
+      const sorted = [...rows].sort((a, b) => b.date - a.date);
+      const latest = sorted[0];
       return {
+        logo: sorted.find((row) => row.merchantLogo)?.merchantLogo ?? null,
+        domain:
+          sorted.find((row) => row.merchantDomain)?.merchantDomain ?? null,
         merchantKey,
         merchantName: latest.merchant?.trim() || merchantKey,
         category: mostCommon(rows.map((row) => row.category)),
@@ -218,12 +225,21 @@ function AddRuleSheet({
                   key={row.merchantKey}
                   name={row.merchantName}
                   leading={
-                    <span
-                      className='border-border bg-accent text-muted-foreground grid size-10 shrink-0 place-items-center rounded-xl border'
-                      aria-hidden='true'
-                    >
-                      <Store className='h-4 w-4' />
-                    </span>
+                    row.logo === null && row.domain === null ? (
+                      <span
+                        className='border-border bg-accent text-muted-foreground grid size-10 shrink-0 place-items-center rounded-xl border'
+                        aria-hidden='true'
+                      >
+                        <Store className='h-4 w-4' />
+                      </span>
+                    ) : (
+                      <PurchaseMark
+                        logo={row.logo}
+                        domain={row.domain}
+                        name={row.merchantName}
+                        emoji={null}
+                      />
+                    )
                   }
                   detail={detail}
                   isPrivate={false}
