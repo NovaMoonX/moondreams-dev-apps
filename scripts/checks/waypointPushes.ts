@@ -26,6 +26,19 @@ import {
   getWeatherNudge,
 } from '../../functions/src/apps/waypoint/morningPushes.ts';
 import {
+  formatPushClock,
+  getDueLinesByPerson,
+  getDueRecipients,
+  getEventStartsAt,
+  getEveningDuePush,
+  getLiveDueEvent,
+  getMorningDueLine,
+  getTripDayAtHour,
+  readDueEvent,
+  readDueItem,
+} from '../../functions/src/apps/waypoint/dueBeforeEventPushes.ts';
+import { getToDoLink } from '../../functions/src/apps/waypoint/tripPushes.ts';
+import {
   DAILY_UNREQUESTED_CAP,
   decidePush,
   isQuietHour,
@@ -195,5 +208,69 @@ assert.deepEqual(
   getWaitingTodos([todo('late', -9, ['e']), todo('soon', -5, ['e']), todo('far', 0, ['e']), todo('done', -5, ['e'], true), todo('anyone', -5, []), todo('theirs', -5, ['a']), todo('open', null, ['e'])], 'e', -10).map((one) => one.id),
   ['late', 'soon'],
 );
+
+// Due before an event: the 18:00 hour of the trip's zone, the event's people, and never once it has started.
+assert.deepEqual(getTripDayAtHour(trip, Date.UTC(2026, 9, 19, 1, 15), 18), { date: '2026-10-18', dayIndex: 1 });
+assert.equal(getTripDayAtHour(trip, Date.UTC(2026, 9, 19, 0, 15), 18), null, '17:15 is not the evening hour');
+assert.equal(getTripDayAtHour({ ...trip, timezone: null }, Date.UTC(2026, 9, 19, 1, 15), 18), null, 'no zone, no evening');
+const atv = readDueEvent('atv', { title: 'ATV tour', dayIndex: 2, startTime: '08:00', arriveByTime: '07:45', attendeeTargetType: 'SPECIFIC_MEMBERS', assignedMemberIds: ['b', 'c', 'gone'] });
+const lunch = readDueEvent('lunch', { title: 'Lunch', dayIndex: 2, startTime: null, attendeeTargetType: 'EVERYONE_INCLUDING_FUTURE', assignedMemberIds: [] });
+const later = readDueEvent('later', { title: 'Kayak', dayIndex: 4, startTime: '10:00', attendeeTargetType: 'EVERYONE_INCLUDING_FUTURE', assignedMemberIds: [] });
+const shelved = readDueEvent('shelved', { title: 'Old', dayIndex: 2, isArchived: true, assignedMemberIds: [] });
+const events = new Map([atv, lunch, later, shelved].map((event) => [event.id, event]));
+const dueItem = (id: string, eventId: string | null, who: string[] = [], extra: Record<string, unknown> = {}) =>
+  readDueItem(id, { title: id, assignedToUids: who, dueRule: 'BEFORE_EVENT', linkedTo: eventId ? { kind: 'EVENT', id: eventId } : null, eventRemovedAt: null, ...extra });
+assert.equal(getLiveDueEvent(dueItem('w', 'atv'), events)?.id, 'atv');
+assert.equal(getLiveDueEvent(dueItem('w', 'atv', [], { dueRule: 'DAY' }), events), null, 'a day to-do');
+assert.equal(getLiveDueEvent(dueItem('w', 'atv', [], { eventRemovedAt: 5 }), events), null, 'its event was removed');
+assert.equal(getLiveDueEvent(dueItem('w', 'shelved'), events), null, 'an archived event');
+assert.equal(getLiveDueEvent(dueItem('w', 'missing'), events), null, 'a missing event');
+assert.equal(getLiveDueEvent(readDueItem('old', { title: 'Old', assignedToUids: [] }), events), null, 'an older document');
+const dueTrip = { startDate: START, timezone: 'America/Los_Angeles' };
+assert.equal(getEventStartsAt({ ...atv, dayIndex: 2 }, dueTrip), Date.UTC(2026, 9, 19, 15, 0), 'its start time in the trip zone');
+assert.equal(getEventStartsAt({ ...lunch, dayIndex: 2 }, dueTrip), Date.UTC(2026, 9, 19, 7, 0), 'no time starts with its day');
+assert.equal(getEventStartsAt({ ...atv, dayIndex: 2, timezone: 'America/Denver' }, dueTrip), Date.UTC(2026, 9, 19, 14, 0), 'its own zone wins');
+assert.equal(getEventStartsAt({ ...atv, dayIndex: 2, startTime: '7:45' }, dueTrip), Date.UTC(2026, 9, 19, 7, 0), 'a malformed time starts with its day');
+assert.doesNotMatch(
+  getMorningPush({ dueTitles: [], openCount: 0 }, 'L', { forecast: null, firstPlanTitle: null }, null, 'Before ATV tour on Mon: Sign the waiver').body,
+  /all clear/,
+  'a due line never sits beside "all clear"',
+);
+assert.deepEqual(getDueRecipients(dueItem('w', 'atv'), atv, ['a', 'b', 'c']), ['b', 'c'], 'anyone means the event people who are members');
+assert.deepEqual(getDueRecipients(dueItem('w', 'atv', ['a', 'left']), atv, ['a', 'b', 'c']), ['a'], 'assignees, members only');
+assert.deepEqual(getDueRecipients(dueItem('w', 'lunch'), lunch, ['a', 'b']), ['a', 'b'], 'an event for everyone');
+const evening = Date.UTC(2026, 9, 19, 1, 15);
+const dueItems = [dueItem('Sign the ATV waiver', 'atv'), dueItem('Bring cash', 'lunch', ['b']), dueItem('Pack a dry bag', 'later'), dueItem('Old waiver', 'shelved')];
+const tomorrowLines = getDueLinesByPerson(dueItems, events, dueTrip, ['a', 'b', 'c'], evening, 2, 2);
+assert.deepEqual([...tomorrowLines.keys()], ['b', 'c'], 'only people with a to-do before tomorrow');
+assert.deepEqual(tomorrowLines.get('b')?.map((line) => line.itemTitle), ['Bring cash', 'Sign the ATV waiver'], 'soonest event first');
+assert.equal(tomorrowLines.get('c')?.[0].clock, '07:45', 'due by the arrive-by time');
+assert.equal(getDueLinesByPerson(dueItems, events, dueTrip, ['b'], Date.UTC(2026, 9, 19, 15, 1), 2, 2).get('b')?.length, undefined, 'nothing once the events have started');
+assert.equal(getDueLinesByPerson(dueItems, events, dueTrip, ['b'], START, 0, 3).get('b')?.length, 2, 'the morning window reaches three days out');
+assert.equal(getDueLinesByPerson(dueItems, events, dueTrip, ['b'], START, 0, 1).get('b'), undefined, 'and no further');
+assert.deepEqual(getEveningDuePush(tomorrowLines.get('c') ?? [], 'Pacific Northwest'), {
+  title: 'Tomorrow on Pacific Northwest',
+  body: 'Sign the ATV waiver before ATV tour tomorrow, 7:45 AM',
+});
+assert.equal(getEveningDuePush(tomorrowLines.get('b') ?? [], 'Pacific Northwest').body, "2 things to do before tomorrow's events: Bring cash, Sign the ATV waiver");
+assert.equal(getEveningDuePush([{ ...(tomorrowLines.get('b') ?? [])[0] }], null).body, 'Bring cash before Lunch tomorrow', 'an event with no time');
+assert.equal(getMorningDueLine(tomorrowLines.get('c') ?? [], dueTrip, 0), 'Before ATV tour on Mon: Sign the ATV waiver');
+assert.equal(getMorningDueLine(tomorrowLines.get('c') ?? [], dueTrip, 1), 'Before ATV tour tomorrow: Sign the ATV waiver');
+assert.equal(getMorningDueLine(tomorrowLines.get('c') ?? [], dueTrip, 2), 'Before ATV tour today: Sign the ATV waiver');
+assert.equal(getMorningDueLine(tomorrowLines.get('b') ?? [], dueTrip, 0), "2 things to do before Mon's events: Bring cash, Sign the ATV waiver");
+const mixed = getDueLinesByPerson(dueItems, events, dueTrip, ['b'], START, 0, 4).get('b') ?? [];
+assert.equal(getMorningDueLine(mixed, dueTrip, 0), '3 things to do before upcoming events: Bring cash, Sign the ATV waiver, +1 more', 'events on different days');
+assert.equal(getMorningDueLine([], dueTrip, 0), null);
+assert.deepEqual([formatPushClock('00:05'), formatPushClock('12:00'), formatPushClock('18:30')], ['12:05 AM', '12:00 PM', '6:30 PM']);
+assert.equal(getToDoLink('t 1', 'a/b'), '/waypoint?trip=t%201&tab=checklist&todo=a%2Fb');
+const withDue = getMorningRecipients([{ title: 'Waiver', assignedToUids: [], completeByDayIndex: 0, isDueBeforeEvent: true }, { title: 'Pack', assignedToUids: [], completeByDayIndex: 0 }], ['a'], 0, false);
+assert.deepEqual(withDue[0].dueTitles, ['Pack'], 'a to-do due before an event is not also due today');
+assert.equal(withDue[0].openCount, 2, 'but still counts as open');
+assert.deepEqual(getMorningPush({ dueTitles: [], openCount: 1 }, 'Lisbon', null, null, 'Before ATV tour on Mon: Sign the ATV waiver'), {
+  title: 'Coming up on Lisbon',
+  body: 'Before ATV tour on Mon: Sign the ATV waiver.',
+});
+assert.equal(getMorningPush({ dueTitles: ['Pack'], openCount: 2 }, 'Lisbon', null, null, 'Before ATV tour on Mon: Sign the ATV waiver').body, 'Pack. Before ATV tour on Mon: Sign the ATV waiver.');
+assert.match(getMorningPush({ dueTitles: [], openCount: 1 }, 'Lisbon', { forecast: null, firstPlanTitle: null }, null, 'Before ATV tour on Mon: Sign').body, /^Before ATV tour on Mon: Sign\. 1 to-do is still open/);
 
 console.log('waypointPushes: ok');

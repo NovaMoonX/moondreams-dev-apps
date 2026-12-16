@@ -56,6 +56,8 @@ export interface OpenChecklistItem {
   /** Empty means anyone: every member. */
   assignedToUids: string[];
   completeByDayIndex: number | null;
+  /** Due before an event that still stands: it rides in its own line from three days out, never as a to-do due today. */
+  isDueBeforeEvent?: boolean;
 }
 
 export interface MorningRecipient {
@@ -134,7 +136,7 @@ export function getMorningRecipients(
       const mine = items.filter((item) => item.assignedToUids.length === 0 || item.assignedToUids.includes(uid));
       return {
         uid,
-        dueTitles: mine.filter((item) => item.completeByDayIndex === dayIndex).map((item) => item.title),
+        dueTitles: mine.filter((item) => item.completeByDayIndex === dayIndex && item.isDueBeforeEvent !== true).map((item) => item.title),
         openCount: mine.length,
       };
     })
@@ -188,33 +190,49 @@ const listTitles = (titles: string[]) => {
       : `${first}, ${second}, +${titles.length - 2} more`;
 };
 
-/** One note per person: what is due today, and on the getting-ready morning (`ready` set) the open to-dos, the forecast and the first plan folded into the same note. */
+const getOpenLine = (openCount: number, hasDueLine: boolean) => {
+  if (openCount > 0) {
+    return `${plural(openCount, 'to-do is', 'to-dos are')} still open for you.`;
+  }
+  return hasDueLine ? null : 'Your to-do list is all clear.';
+};
+
+/** One note per person: what is due today, the to-dos due before an event in the next three days, and on the getting-ready morning (`ready` set) the open to-dos, the forecast and the first plan folded into the same note. */
 export function getMorningPush(
   person: Pick<MorningRecipient, 'dueTitles' | 'openCount'>,
   tripTitle: unknown,
   ready: GettingReadyDetails | null,
   closeOutLine: string | null = null,
+  dueLine: string | null = null,
 ) {
   const place = typeof tripTitle === 'string' && tripTitle ? clip(tripTitle, 50) : 'your trip';
   const due = person.dueTitles.length;
+  const extras = [dueLine, closeOutLine].filter((line): line is string => line !== null);
   if (!ready) {
     if (due === 0) {
-      return { title: `Expenses closed for ${place}`, body: clip(closeOutLine ?? '') };
+      return dueLine === null
+        ? { title: `Expenses closed for ${place}`, body: clip(closeOutLine ?? '') }
+        : { title: `Coming up on ${place}`, body: clip(extras.map(asSentence).join(' '), 120 + extras.length * 60) };
     }
+    const titles = listTitles(person.dueTitles);
     return {
       title: `${plural(due, 'thing', 'things')} to do today for ${place}`,
-      body: clip(closeOutLine ? `${listTitles(person.dueTitles)}. ${asSentence(closeOutLine)}` : listTitles(person.dueTitles), closeOutLine ? 180 : undefined),
+      body:
+        extras.length === 0
+          ? clip(titles)
+          : clip([`${titles}.`, ...extras.map(asSentence)].join(' '), 120 + extras.length * 60),
     };
   }
   const parts = [
     due > 0 ? `${plural(due, 'thing', 'things')} to do today: ${listTitles(person.dueTitles)}.` : null,
-    person.openCount > 0 ? `${plural(person.openCount, 'to-do is', 'to-dos are')} still open for you.` : 'Your to-do list is all clear.',
+    dueLine ? asSentence(dueLine) : null,
+    getOpenLine(person.openCount, dueLine !== null),
     closeOutLine ? asSentence(closeOutLine) : null,
     getWeatherNudge(ready.forecast),
     ready.firstPlanTitle ? `First up: ${clip(ready.firstPlanTitle, 50)}.` : null,
   ];
   return {
     title: `${place} starts in ${GETTING_READY_DAYS} days`,
-    body: clip(parts.filter((part) => part !== null).join(' '), closeOutLine ? 240 : 180),
+    body: clip(parts.filter((part) => part !== null).join(' '), 180 + extras.length * 60),
   };
 }

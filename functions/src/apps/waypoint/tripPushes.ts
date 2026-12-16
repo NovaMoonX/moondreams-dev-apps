@@ -44,6 +44,11 @@ export function getTripLink(tripId: string, tab: string | null = null): string {
   return tab ? `${base}&tab=${tab}` : base;
 }
 
+/** Opens one to-do's sheet on the trip's checklist. */
+export function getToDoLink(tripId: string, itemId: string): string {
+  return `${getTripLink(tripId, 'checklist')}&todo=${encodeURIComponent(itemId)}`;
+}
+
 const SEVERITY_PREFIXES: Record<string, string> = { HEADS_UP: 'Heads up', URGENT: 'Urgent' };
 
 export function getAnnouncementPush(announcement: DocumentData, tripTitle: unknown) {
