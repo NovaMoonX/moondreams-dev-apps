@@ -22,7 +22,9 @@ import { getCardName } from '@apps/runway/utils/cardText';
 
 /** A bill's "Charged to" row, naming its card or account and opening that question of its form; undefined when the bill has no way of paying to choose. */
 export function usePaidWithAction(billId: string, today: number) {
-  const isTracking = isTrackingLevel(useAppSelector(selectLevel));
+  const level = useAppSelector(selectLevel);
+  const isTracking = isTrackingLevel(level);
+  const isLink = level === 'link';
   const allCards = useAppSelector(selectAllCards);
   const openAccounts = useAppSelector(selectAccounts);
   const isAccountsLoaded = useAppSelector(selectIsAccountsLoaded);
@@ -42,7 +44,7 @@ export function usePaidWithAction(billId: string, today: number) {
       )
     : [];
   const pullAccounts = getPullAccounts(openAccounts);
-  const shownAccounts = pullAccounts.length >= 2 ? pullAccounts : [];
+  const shownAccounts = pullAccounts.length >= 2 || isLink ? pullAccounts : [];
   if (!isTracking && shownAccounts.length === 0) return undefined;
   const card = shownCards.find((found) => found.id === bill.paidByCardId);
   const accountId = keepPullAccountId(
@@ -54,7 +56,7 @@ export function usePaidWithAction(billId: string, today: number) {
   const getWay = () => {
     if (card) return getCardName(card, allCards);
     if (account) return account.name;
-    return shownAccounts.length > 0
+    return shownAccounts.length > 0 || isLink
       ? ACCOUNT_WORDS.payFromNone
       : BILL_PAY_WORDS.fromBank;
   };
