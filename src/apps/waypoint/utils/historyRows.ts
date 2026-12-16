@@ -25,6 +25,8 @@ export interface HistoryRow {
   undone: HistoryRow | null;
   /** For an undo that was put back: who did it and when; the put-back has no row of its own. */
   putBack: { by: string; at: number } | null;
+  /** For a restore: the name of the version it went back to, when the saved version carries it. */
+  restoredName: string | null;
 }
 
 export type HistoryMarkerKind =
@@ -77,6 +79,7 @@ const groupRows = (entries: TripHistoryEntry[]): HistoryRow[] => {
       entries: sorted,
       undone: null,
       putBack: null,
+      restoredName: null,
     };
   });
 };
@@ -157,6 +160,10 @@ const toMilestones = (
   return [...before, ...mornings];
 };
 
+// The restore callable names the version it saves first `Before restoring “<name>”`.
+const readRestoredName = (version: TripVersion | undefined) =>
+  version?.name.match(/^Before restoring “(.+)”$/)?.[1] ?? null;
+
 interface BuildHistoryDaysInput {
   entries: TripHistoryEntry[];
   versions: TripVersion[];
@@ -174,7 +181,16 @@ export function buildHistoryDays({
   now,
   since = 0,
 }: BuildHistoryDaysInput): HistoryDay[] {
-  const rows = toRows(entries);
+  const rows = toRows(entries).map((row) =>
+    row.batchKind === 'RESTORE'
+      ? {
+          ...row,
+          restoredName: readRestoredName(
+            versions.find((version) => version.id === row.entries[0]?.relatedId),
+          ),
+        }
+      : row,
+  );
   const named: HistoryMarker[] = versions.map((version) => ({
     kind: 'marker',
     id: `version-${version.id}`,
@@ -413,7 +429,9 @@ function describeBatch(row: HistoryRow, trip: TripSpace): string {
     return `added ${count} ${count === 1 ? 'idea' : 'ideas'} to the plan`;
   }
   if (row.batchKind === 'RESTORE')
-    return 'restored an earlier version of the plan';
+    return row.restoredName === null
+      ? 'restored an earlier version of the plan'
+      : `restored “${row.restoredName}”`;
   if (row.batchKind === 'UNDO') {
     const undone = row.undone === null ? null : describeChange(row.undone, trip);
     if (undone !== null) return `undid: ${undone}`;
