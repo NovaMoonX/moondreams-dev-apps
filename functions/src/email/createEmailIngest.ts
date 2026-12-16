@@ -10,6 +10,7 @@ import {
   eventIdFor,
   hourKey,
   htmlToText,
+  withoutStyleRules,
   isSecretValid,
   readAddressToken,
   takeRateSlot,
@@ -195,8 +196,10 @@ export function createEmailIngest(config: EmailIngestConfig) {
       to: asString(body.to, 320),
       from: asString(body.from, 320),
       subject: asString(body.subject, 1000),
-      text: withoutImageMarks(
-        text.trim() !== '' ? text : htmlToText(html.slice(0, MAX_TEXT)),
+      text: withoutStyleRules(
+        withoutImageMarks(
+          text.trim() !== '' ? text : htmlToText(html.slice(0, MAX_TEXT)),
+        ),
       ),
       html,
       receivedAt,
