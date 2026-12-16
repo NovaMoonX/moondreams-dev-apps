@@ -5800,8 +5800,7 @@ export const HOLDS_PROMPT_WORDS = {
       ? 'Choose where each is kept so every dollar has a home.'
       : `Until you choose, they count in ${main}.`,
   next: 'Choose where they are kept',
-  intro:
-    'Money set aside from your pays waits in an account until it is paid or spent. Choose which one for each of these.',
+  intro: 'Choose the account each one waits in.',
   whyLabel: 'Why it matters',
   whyTitle: 'Why choose an account',
   why: "Some money builds up over more than one paycheck: a yearly bill, a card's annual fee, or a car payment split across two pays. Choosing where it waits tells each payday which account to move it to, and explains what every account holds.",
@@ -5888,6 +5887,7 @@ export const HOLDS_PROMPT_WORDS = {
       ? `${count} set back to not chosen`
       : `${count} set to ${accountName}`,
   bulkUndo: 'Undo',
+  allInMain: (accountName: string) => `Keep them all in ${accountName}`,
 } as const;
 
 export const BANK_BACKED_WORDS = {
