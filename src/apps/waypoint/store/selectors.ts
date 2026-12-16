@@ -507,8 +507,11 @@ export const selectActiveEvent =
     if (activeEvents.length === 0) {
       return null;
     }
+    const startOf = (event: TimelineEvent) => getEventTime(trip, event).startMs ?? 0;
     return activeEvents.reduce((latest, event) =>
-      (getEventTime(trip, event).startMs ?? 0) > (getEventTime(trip, latest).startMs ?? 0) ? event : latest,
+      startOf(event) > startOf(latest) || (startOf(event) === startOf(latest) && (event.outingId ?? null) !== null)
+        ? event
+        : latest,
     );
   };
 

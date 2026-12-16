@@ -319,7 +319,14 @@ export interface PersonalExpense {
   lastEditedAt: number;
 }
 
-export type EventType = 'TRAVEL' | 'DINING' | 'ACTIVITY' | 'FREE_TIME' | 'ERRAND' | 'OTHER';
+export type EventType =
+  | 'TRAVEL'
+  | 'DINING'
+  | 'ACTIVITY'
+  | 'FREE_TIME'
+  | 'ERRAND'
+  | 'OTHER'
+  | 'OUTING';
 export type TransitType =
   | 'FLIGHT'
   | 'DRIVE'
@@ -500,9 +507,14 @@ export interface TimelineEvent {
   linkUrl: string | null;
   linkPreview: LinkPreview | null;
   linkKind: EventLinkKind | null;
+  /** @deprecated Still written for travel until travel is rebuilt; outings replace non-travel groups. */
   groupLabel: string | null;
-  /** Free-text stack name — several itineraries (groups or single events) of one event type shown together. */
+  /** @deprecated Still written for travel until travel is rebuilt; outings replace non-travel stacks. */
   stackLabel: string | null;
+  /** The `OUTING` event this event is a stop of; `null` on everything else. Absent on events saved before it existed. */
+  outingId: string | null;
+  /** 0-based order among the outing's stops; set only with `outingId`. Absent on events saved before it existed. */
+  outingOrder: number | null;
   /** Minutes before `startAt` to send a reminder. Always a real value (defaults to
    * `DEFAULT_REMINDER_MINUTES_BEFORE`) — an event with no reminder configured yet
    * reads as "default lead time, enabled" rather than "no reminder." */

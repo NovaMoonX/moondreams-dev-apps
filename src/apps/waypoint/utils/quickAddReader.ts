@@ -25,6 +25,8 @@ export interface QuickAddLine {
   isPlaceholder: boolean;
   /** The words after "somewhere" or "near": where a pencilled-in spot's place should be looked for. */
   placeholderArea: string | null;
+  /** A stretch of time with words about wandering, not a place: "exploring downtown 1-5". It becomes an outing with no stops yet. */
+  isOuting: boolean;
 }
 
 interface Taken {
@@ -79,7 +81,19 @@ const TONIGHT_RE = /\btonight\b/i;
 const UNDECIDED_RE = /\btbd\b|(?:^|\s)\?(?=\s|$)/i;
 const SOMETHING_RE = /\bsomething\b/i;
 const AREA_RE = /\b(?:somewhere|near)\b\s*(.*)$/i;
+const OUTING_WORDS_RE =
+  /\b(explore|exploring|wander|wandering|stroll|strolling|sightsee|sightseeing|browse|browsing|roam|roaming|mosey|moseying|meander|meandering|around town|day out)\b/i;
+const BOOKABLE_RE = /\b(tours?|concerts?|shows?|class(?:es)?|tickets?|museums?|games?)\b/i;
+const CAPITALISED_RE = /^[A-Z]/;
 const NO_PLACE_KINDS: EventType[] = ['FREE_TIME'];
+
+const readsAsOuting = (leftover: string) => {
+  const word = leftover.match(OUTING_WORDS_RE);
+  if (!word || BOOKABLE_RE.test(leftover)) return false;
+  const index = word.index ?? 0;
+  const rest = tidy(`${leftover.slice(0, index)} ${leftover.slice(index + word[0].length)}`);
+  return index === 0 || !CAPITALISED_RE.test(rest);
+};
 
 const KINDS: { eventType: EventType; re: RegExp }[] = [
   {
@@ -376,6 +390,14 @@ const readLine = (
     linkUrl === null &&
     !NO_PLACE_KINDS.includes(eventType) &&
     (isUndecided || SOMETHING_RE.test(words) || isKindAlone || (kindWord !== null && !leftover));
+  const isOuting =
+    !isPlaceholder &&
+    !isFlight &&
+    linkUrl === null &&
+    eventType === 'ACTIVITY' &&
+    time.startTime !== null &&
+    time.endTime !== null &&
+    readsAsOuting(leftover);
   const title = capitalize(
     leftover ||
       mapsName ||
@@ -384,7 +406,7 @@ const readLine = (
       (isPlaceholder ? 'Something to do' : source.trim()),
   );
   const placeQuery =
-    isPlaceholder || !leftover || isKindAlone || isFlight ? (isPlaceholder ? null : mapsName) : leftover;
+    isPlaceholder || isOuting || !leftover || isKindAlone || isFlight ? (isPlaceholder ? null : mapsName) : leftover;
   return {
     source,
     title,
@@ -407,6 +429,7 @@ const readLine = (
     isFlight,
     isPlaceholder,
     placeholderArea: isPlaceholder ? placeholderArea : null,
+    isOuting,
   };
 };
 

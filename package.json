@@ -82,6 +82,7 @@
     "check:waypoint-shift": "TSX_TSCONFIG_PATH=./tsconfig.app.json tsx scripts/checks/waypointShift.ts",
     "check:waypoint-planat": "TSX_TSCONFIG_PATH=./tsconfig.app.json tsx scripts/checks/waypointPlanAt.ts",
     "check:waypoint-todos": "TSX_TSCONFIG_PATH=./tsconfig.app.json tsx scripts/checks/waypointTodos.ts",
+    "check:waypoint-outings": "TSX_TSCONFIG_PATH=./tsconfig.app.json tsx scripts/checks/waypointOutings.ts",
     "check:waypoint-scrubber": "TSX_TSCONFIG_PATH=./tsconfig.app.json tsx scripts/checks/waypointScrubber.ts",
     "check:waypoint-marks": "TSX_TSCONFIG_PATH=./tsconfig.app.json tsx scripts/checks/waypointMarks.ts",
     "check:waypoint-undo": "TSX_TSCONFIG_PATH=./tsconfig.app.json tsx scripts/checks/waypointUndo.ts",

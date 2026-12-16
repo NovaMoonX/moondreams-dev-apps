@@ -23,7 +23,7 @@ import TimezoneSelect from '@/components/forms/TimezoneSelect';
 import type { LinkPreview } from '@/lib/linkMetadata/types';
 import { UNLINKED_PLACE } from '@/lib/places/placesApi';
 import { findTopPlace } from '@/lib/places/placesLookup';
-import { normalizeLabel } from '@apps/waypoint/utils/eventGroups';
+import { canUseOutings, normalizeLabel } from '@apps/waypoint/utils/eventGroups';
 import { airportsQueryOptions, type AirportOption } from '@/lib/airports/airportsQueries';
 import type {
   PlaceRef,
@@ -661,6 +661,7 @@ function EventFormModal({
     toOwnDraft(getInitialDraft(trip, event, legFrom, prefill, initialDayIndex), isJustMine && !event ? currentUserId : null),
   );
   const hasEmoji = useWaypointOwnEmoji();
+  const hidesGroup = Boolean(event?.outingId) || (isEasierPlanning && canUseOutings(trip) && draft.eventType !== 'TRAVEL');
   const checklistItems = useAppSelector((state) => state.waypoint.checklist.items);
   const bookingEventIds = useMemo(() => new Set(events.map((other) => other.id)), [events]);
   const bookingChoices = useMemo(
@@ -716,6 +717,10 @@ function EventFormModal({
   const [initialDraft] = useState(draft);
   const fitStop = isEasierPlanning ? getDraftStop(trip, event?.id ?? 'new', draft) : null;
   const wasStop = isEasierPlanning && event ? getDraftStop(trip, event.id, initialDraft) : null;
+  const outingParent = event?.outingId
+    ? (events.find((other) => other.id === event.outingId && other.eventType === 'OUTING' && !other.isArchived) ?? null)
+    : null;
+  const leavingOuting = outingParent && event && draft.dayIndex !== event.dayIndex ? outingParent : null;
   const startDayAt = trip.startDate + (draft.dayIndex ?? 0) * 86_400_000;
   const endDayAt = trip.startDate + (draft.endDayIndex ?? draft.dayIndex ?? 0) * 86_400_000;
 
@@ -1019,6 +1024,8 @@ function EventFormModal({
             : null,
         groupLabel,
         stackLabel: event?.stackLabel ?? legFrom?.previous.stackLabel ?? null,
+        outingId: event?.outingId ?? null,
+        outingOrder: event?.outingOrder ?? null,
         reminderMinutesBefore: draft.reminderMinutesBefore,
         reminderEnabled: draft.reminderEnabled,
         reminderId: event?.reminderId ?? null,
@@ -1170,7 +1177,7 @@ function EventFormModal({
       isShown: !isPlaceEvent || draft.hasVenueHours,
     },
     // Groups and linked to-dos shape the shared plan, which stays with its stewards.
-    { key: 'group', label: 'Group', icon: <Route className='h-4 w-4' />, isShown: isJustMine || draft.isGrouped },
+    { key: 'group', label: 'Group', icon: <Route className='h-4 w-4' />, isShown: hidesGroup || isJustMine || draft.isGrouped },
     { key: 'bookings', label: 'To-dos', icon: <ListChecks className='h-4 w-4' />, isShown: isJustMine || !canLinkBookings || bookingItemIds !== null },
     {
       key: 'reminder',
@@ -1437,6 +1444,9 @@ function EventFormModal({
               }
             />
           </div>
+          {leavingOuting ? (
+            <p className='text-muted-foreground text-xs'>Moving it to another day takes it out of {leavingOuting.title}.</p>
+          ) : null}
           {fitStop && draft.dayIndex !== null ? (
             <WhereItFits
               trip={trip}
@@ -1711,7 +1721,7 @@ function EventFormModal({
             />
           </RemovableField>
         )}
-        {draft.isGrouped && (
+        {draft.isGrouped && !hidesGroup && (
           <RemovableField
             label='Group'
             removeLabel='Remove from group'

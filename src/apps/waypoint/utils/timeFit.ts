@@ -114,13 +114,13 @@ export function toFitStop(
   };
 }
 
-/** The other stops on the same day as `atMs` (in the stop's zone) that a stop is checked against: timed, not free time, not archived, not itself. */
+/** The other stops on the same day as `atMs` (in the stop's zone) that a stop is checked against: timed, not free time, not archived, not itself, and never an outing's own row (its stops are the ones that count). */
 export function getDayFitStops(trip: TripSpace, events: TimelineEvent[], atMs: number, zone: string | null, ownIds: string[]) {
   const memberIds = Object.keys(trip.members);
   const dayZone = isRelativeTrip(trip) ? zone : null;
   return events
     .filter((event) => {
-      if (ownIds.includes(event.id) || event.isArchived || event.eventType === 'FREE_TIME') return false;
+      if (ownIds.includes(event.id) || event.isArchived || event.eventType === 'FREE_TIME' || event.eventType === 'OUTING') return false;
       const { startMs } = getEventTime(trip, event);
       return startMs !== null && isSameDayIn(startMs, atMs, dayZone);
     })

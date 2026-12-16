@@ -5,11 +5,13 @@ import { Button, Input, Label, Modal } from '@moondreamsdev/dreamer-ui/component
 import { getStackKey, normalizeLabel } from '@apps/waypoint/utils/eventGroups';
 import PickOrCreate, { NEW_CHOICE } from '@/components/forms/PickOrCreate';
 import ModalFooterActions from '@/components/ModalFooterActions';
-import type { TimelineEvent } from '@apps/waypoint/types';
+import type { TimelineEvent, TripSpace } from '@apps/waypoint/types';
+import { formatEventStartTime } from '@apps/waypoint/utils/tripTime';
 import WaypointMark from '@apps/waypoint/components/WaypointMark';
 import { toMark } from '@apps/waypoint/marks';
 
 interface EventStackModalProps {
+  trip: TripSpace;
   isOpen: boolean;
   event: TimelineEvent;
   /** Every other event in the trip, to offer stacks of the same type and size the current one. */
@@ -19,6 +21,8 @@ interface EventStackModalProps {
   canRemoveTrip?: boolean;
   /** The event's group, when it has other legs: stacking moves all of them together. */
   group?: { label: string; size: number } | null;
+  /** An old stack opens as a list: nothing in it can be changed, and no new one starts. */
+  isReadOnly?: boolean;
   onStack: (stackName: string) => void;
   onRename: (stackName: string) => void;
   onRemove: () => void;
@@ -27,12 +31,14 @@ interface EventStackModalProps {
 }
 
 function EventStackModal({
+  trip,
   isOpen,
   event,
   events,
   isSubmitting = false,
   canRemoveTrip = true,
   group = null,
+  isReadOnly = false,
   onStack,
   onRename,
   onRemove,
@@ -64,6 +70,26 @@ function EventStackModal({
       </WaypointMark>
     </p>
   );
+
+  if (isReadOnly) {
+    const stacked = events.filter((other) => currentName !== null && getStackKey(other) === getStackKey(event));
+    return (
+      <Modal isOpen={isOpen} onClose={onClose} title={currentName ?? 'Earlier grouping'}>
+        <div className='space-y-4'>
+          <ul className='divide-border divide-y text-sm'>
+            {stacked.map((other) => (
+              <li key={other.id} className='flex items-baseline justify-between gap-3 py-2'>
+                <span className='min-w-0 truncate font-medium'>{other.title}</span>
+                <span className='text-muted-foreground shrink-0 text-xs'>{formatEventStartTime(trip, other)}</span>
+              </li>
+            ))}
+          </ul>
+          <p className='text-muted-foreground text-sm'>These show as separate events now.</p>
+          <ModalFooterActions rightActions={<Button type='button' onClick={onClose}>Done</Button>} />
+        </div>
+      </Modal>
+    );
+  }
 
   return (
     <Modal isOpen={isOpen} onClose={onClose} title='Stack'>

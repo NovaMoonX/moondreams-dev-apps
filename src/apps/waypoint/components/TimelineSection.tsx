@@ -27,6 +27,10 @@ import EventGroupCard from '@apps/waypoint/components/EventGroupCard';
 import EventGroupModal from '@apps/waypoint/components/EventGroupModal';
 import EventStackCard from '@apps/waypoint/components/EventStackCard';
 import EventStackModal from '@apps/waypoint/components/EventStackModal';
+import OutingCard from '@apps/waypoint/components/OutingCard';
+import OutingSheet from '@apps/waypoint/components/OutingSheet';
+import OutingNameSheet from '@apps/waypoint/components/OutingNameSheet';
+import OutingStartFlow from '@apps/waypoint/components/OutingStartFlow';
 import { useEventEditor } from '@apps/waypoint/hooks/useEventEditor';
 import { canShiftWithinDay, getStartMinutes, toClock } from '@apps/waypoint/utils/shift';
 import { useShiftWithUndo } from '@apps/waypoint/hooks/useShiftWithUndo';
@@ -66,9 +70,11 @@ import WeatherDetailSheet from '@apps/waypoint/components/WeatherDetailSheet';
 import {
   createEvent,
   deleteEvent,
+  makeOuting,
   setEventArchived,
   setEventsGroup,
   setEventsStack,
+  splitOuting,
   updateEventNotes,
 } from '@apps/waypoint/store/actions/eventActions';
 import { useMediaQuery } from '@/hooks/useMediaQuery';
@@ -103,7 +109,7 @@ import {
   isTripAdmin,
   isTripMember,
 } from '@apps/waypoint/utils/roleGuards';
-import { buildTimelineItems, getGroupMembers, getStackMembers, type TimelineItem } from '@apps/waypoint/utils/eventGroups';
+import { buildTimelineItems, canUseOutings, getGroupMembers, getLiveOutingId, getOutingSpan, getStackMembers, selectOutings, type TimelineItem } from '@apps/waypoint/utils/eventGroups';
 import { getEventAttendeeIds } from '@apps/waypoint/utils/attendeeCalculators';
 import { getDisplayImage } from '@/utils/enrichmentUtils';
 import {
@@ -228,6 +234,7 @@ export function TimelineSection({
     dayIndexes.map((day) => [day, getDayMarkTone(dueDayRows, day, now)] as const).filter(([, tone]) => tone !== 'none'),
   ) as Record<number, DayMarkTone>;
   const canPencilIn = isEasierPlanning && canAddOwnEvents && isRelativeTrip(trip);
+  const readsOutings = isEasierPlanning && canUseOutings(trip);
   const selection = useSelection();
   const shiftWithUndo = useShiftWithUndo();
   const [isReplanOpen, setIsReplanOpen] = useState(false);
@@ -237,6 +244,17 @@ export function TimelineSection({
   const isSelecting = selection.isActive && canSelect;
   const selectedEvents = events.filter((event) => selection.ids.has(event.id) && isSelectable(event));
   const hasTimedSelection = selectedEvents.some((event) => getStartMinutes(event) !== null);
+  const canMakeOuting =
+    canPencilIn &&
+    readsOutings &&
+    canEdit &&
+    canAddEvents &&
+    selectedEvents.length >= 2 &&
+    new Set(selectedEvents.map((event) => event.dayIndex)).size === 1 &&
+    selectedEvents.every(
+      (event) => event.dayIndex !== null && event.eventType !== 'TRAVEL' && event.eventType !== 'OUTING' && (event.outingId ?? null) === null,
+    );
+  const hasArchive = hasTripStarted(trip) && canArchiveEvent(trip, currentUserId);
   const todayDayIndex = getLocalDayIndex(trip.startDate, now);
   const canReplan =
     isEasierPlanning &&
@@ -257,6 +275,31 @@ export function TimelineSection({
         addToast({ title: 'Unable to move that', description: getErrorMessage(error, 'Please try again.'), type: 'error' }),
     );
   };
+  const makeOutingFromPicks = async (picks: TimelineEvent[], name: string) => {
+    const restoreLabels = Object.fromEntries(
+      picks.map((event) => [event.id, { groupLabel: event.groupLabel ?? null, stackLabel: event.stackLabel ?? null }] as const),
+    );
+    const ordered = [...picks].sort((first, second) => (first.startTime ?? '99:99').localeCompare(second.startTime ?? '99:99'));
+    const outingId = await dispatch(
+      makeOuting({ tripId: trip.id, name, ...getOutingSpan(ordered), stopIds: ordered.map((event) => event.id) }),
+    ).unwrap();
+    setOutingPicks(null);
+    addToast({
+      title: `Made ${name.trim()} from ${ordered.length} events`,
+      type: 'success',
+      duration: UNDO_WINDOW_MS,
+      action: {
+        label: 'Undo',
+        onClick: () => {
+          void dispatch(splitOuting({ tripId: trip.id, outingId, restoreLabels }))
+            .unwrap()
+            .catch((error: unknown) =>
+              addToast({ title: 'Unable to undo that', description: getErrorMessage(error, 'Someone may have changed it already.'), type: 'error' }),
+            );
+        },
+      },
+    });
+  };
   const finishSelection = (run: () => void | Promise<void>) => {
     selection.exit();
     void run();
@@ -266,6 +309,18 @@ export function TimelineSection({
   const [fillDay, setFillDay] = useState<number | null>(null);
   const [addingIdea, setAddingIdea] = useState<{ idea: TripIdea; dayIndex: number } | null>(null);
   const [findingId, setFindingId] = useState<string | null>(null);
+  const [openOutingRef, setOpenOutingRef] = useState<{ key: string; stopIds: string[] } | null>(null);
+  const [isOutingStartOpen, setIsOutingStartOpen] = useState(false);
+  const [outingPicks, setOutingPicks] = useState<TimelineEvent[] | null>(null);
+  const outings = selectOutings(events, { readsLegacyOutings: canUseOutings(trip) });
+  const openOuting =
+    openOutingRef === null
+      ? null
+      : (outings.find((outing) => outing.key === openOutingRef.key) ??
+        outings.find((outing) => outing.stops.some((stop) => openOutingRef.stopIds.includes(stop.id))) ??
+        null);
+  const openOutingByKey = (key: string) =>
+    setOpenOutingRef({ key, stopIds: outings.find((outing) => outing.key === key)?.stops.map((stop) => stop.id) ?? [] });
   const findingEvent = findingId === null ? null : (events.find((event) => event.id === findingId) ?? null);
 
   const attendanceFilteredEvents = events
@@ -453,11 +508,15 @@ export function TimelineSection({
         }
         isStacked={Boolean(event.stackLabel)}
         isGrouped={Boolean(event.groupLabel)}
-        onStack={(selectedEvent, onSuccess) => {
-          setIsStackHeaderOrigin(false);
-          setStackingEvent(selectedEvent);
-          stackSuccessRef.current = onSuccess;
-        }}
+        onStack={
+          !canAddEvents || (readsOutings && event.eventType !== 'TRAVEL')
+            ? undefined
+            : (selectedEvent, onSuccess) => {
+                setIsStackHeaderOrigin(false);
+                setStackingEvent(selectedEvent);
+                stackSuccessRef.current = onSuccess;
+              }
+        }
         showArchiveToggle={hasTripStarted(trip)}
         onEdit={openEditor}
         onSaveNotes={async (selectedEvent, notes) => {
@@ -530,6 +589,17 @@ export function TimelineSection({
   };
 
   const renderTimelineItem = (item: TimelineItem) => {
+    if (item.kind === 'outing') {
+      return (
+        <OutingCard
+          key={item.outing.key}
+          trip={trip}
+          outing={item.outing}
+          showAttendees={showAttendees}
+          onOpen={(outing) => openOutingByKey(outing.key)}
+        />
+      );
+    }
     if (item.kind === 'stack') {
       return (
         <EventStackCard
@@ -538,12 +608,12 @@ export function TimelineSection({
           stack={item}
           currentUserId={currentUserId}
           showAttendees={showAttendees}
-          canEdit={canEdit}
+          canEdit={canEdit && canAddEvents}
           onManage={(selectedEvent) => {
             setIsStackHeaderOrigin(true);
             setStackingEvent(selectedEvent);
           }}
-          onManageGroup={(selectedEvent) => setGroupingEvent(selectedEvent)}
+          onManageGroup={readsOutings && item.eventType !== 'TRAVEL' ? undefined : (selectedEvent) => setGroupingEvent(selectedEvent)}
           renderEvent={renderEventCard}
         />
       );
@@ -555,7 +625,7 @@ export function TimelineSection({
           trip={trip}
           group={item}
           showAttendees={showAttendees}
-          canEdit={canEdit}
+          canEdit={canEdit && canAddEvents}
           onManage={(selectedEvent) => setGroupingEvent(selectedEvent)}
           onStack={(selectedEvent) => {
             setIsStackHeaderOrigin(false);
@@ -572,16 +642,31 @@ export function TimelineSection({
     typeof bucket === 'number' ? (logisticsByDay.get(bucket)?.length ?? 0) * ESTIMATED_LOGISTICS_HEIGHT : 0;
 
   const renderEventItems = (items: TimelineEvent[], dayIndex?: number) => {
-    const untimedItems = dayIndex === undefined ? [] : items.filter((event) => isEventUntimed(trip, event));
+    const isUntimedRow = (event: TimelineEvent) => {
+      const parentId = event.eventType === 'OUTING' ? event.id : getLiveOutingId(event, events);
+      const parent = parentId === null ? event : events.find((candidate) => candidate.id === parentId);
+      if (parent === undefined) return false;
+      if (parent.eventType === 'OUTING') {
+        return (
+          isEventUntimed(trip, parent) &&
+          !events.some(
+            (candidate) => !candidate.isArchived && candidate.outingId === parent.id && !isEventUntimed(trip, candidate),
+          )
+        );
+      }
+      return isEventUntimed(trip, parent);
+    };
+    const untimedItems = dayIndex === undefined ? [] : items.filter(isUntimedRow);
     const untimedNodes = untimedItems.length === 0
       ? []
       : [
           <SectionDivider key='not-timed-yet' label='Not timed yet' className='pt-1' />,
-          ...buildTimelineItems(untimedItems).map(renderTimelineItem),
+          ...buildTimelineItems(untimedItems, { readsLegacyOutings: canUseOutings(trip), allEvents: events, splitsStacks: readsOutings }).map(renderTimelineItem),
         ];
-    const timelineNodes = buildTimelineItems(items.filter((event) => !untimedItems.includes(event))).map((item) => {
-      const first = item.kind === 'event' ? item.event : item.events[0];
-      return { minutes: toMinutes(getEventSortTime(trip, first)) ?? 0, node: renderTimelineItem(item) };
+    const timelineNodes = buildTimelineItems(items.filter((event) => !untimedItems.includes(event)), { readsLegacyOutings: canUseOutings(trip), allEvents: events, splitsStacks: readsOutings }).map((item) => {
+      const first = item.kind === 'event' ? item.event : item.kind === 'outing' ? (item.outing.parent ?? item.outing.stops[0]) : item.events[0];
+      const outingMinutes = item.kind === 'outing' ? toMinutes(item.outing.startTime) : null;
+      return { minutes: outingMinutes ?? toMinutes(getEventSortTime(trip, first)) ?? 0, node: renderTimelineItem(item) };
     });
     const logisticsRows = (dayIndex === undefined ? [] : (logisticsByDay.get(dayIndex) ?? []))
       .map((entry) => ({ minutes: toMinutes(entry.time) ?? -1, node: <LogisticsRow key={entry.key} entry={entry} onOpen={(opened) => logisticsDetailRef.current?.open(opened)} /> }))
@@ -980,6 +1065,7 @@ export function TimelineSection({
             defaultDayIndex={selectedDayIndex ?? getLiveDayIndex(weather.todayIndex, dayCount) ?? 0}
             todayIndex={getLiveDayIndex(weather.todayIndex, dayCount)}
             canAddForEveryone={canAddEvents}
+            onOpenOuting={openOutingByKey}
           />
         )}
         {canPencilIn && !isSelecting && (
@@ -991,6 +1077,14 @@ export function TimelineSection({
               setPencilDay(null);
               setIsPencilOpen(true);
             }}
+          />
+        )}
+        {canPencilIn && readsOutings && canEdit && canAddEvents && !isSelecting && (
+          <ActionRow
+            icon={<Route className='size-4' aria-hidden='true' />}
+            label='Make an outing'
+            subtitle='A stretch of time with a few stops'
+            onClick={() => setIsOutingStartOpen(true)}
           />
         )}
         {canEdit && !trip.city && getWeatherDayIndexes(trip, weather.todayIndex, events).some((day) => day >= 0 && day < dayCount && !weather.getDay(day)) && (
@@ -1153,7 +1247,9 @@ export function TimelineSection({
       {stackingEvent && (
         <EventStackModal
           key={`${stackingEvent.id}-${stackingEvent.stackLabel ?? 'none'}`}
+          trip={trip}
           isOpen
+          isReadOnly={readsOutings && stackingEvent.eventType !== 'TRAVEL'}
           event={stackingEvent}
           events={events}
           isSubmitting={isStackSubmitting}
@@ -1185,6 +1281,40 @@ export function TimelineSection({
           onClose={() => setGroupingEvent(undefined)}
         />
       )}
+      {isOutingStartOpen && canPencilIn && readsOutings && canEdit && canAddEvents && (
+        <OutingStartFlow
+          trip={trip}
+          dayCount={dayCount}
+          defaultDayIndex={selectedDayIndex ?? getLiveDayIndex(weather.todayIndex, dayCount) ?? 0}
+          onClose={() => setIsOutingStartOpen(false)}
+          onMade={(outingId) => {
+            setIsOutingStartOpen(false);
+            openOutingByKey(outingId);
+          }}
+        />
+      )}
+      {outingPicks !== null && (
+        <OutingNameSheet
+          title='Make an outing'
+          submitLabel='Make it'
+          onSubmit={(name) => makeOutingFromPicks(outingPicks, name)}
+          onClose={() => setOutingPicks(null)}
+        />
+      )}
+      {openOuting !== null && (
+        <OutingSheet
+          trip={trip}
+          currentUserId={currentUserId}
+          outing={openOuting}
+          canEdit={canEdit}
+          onClose={() => setOpenOutingRef(null)}
+          onOpenStop={(stop) => {
+            setOpenOutingRef(null);
+            openEditor(stop);
+          }}
+          onConverted={(key) => setOpenOutingRef((current) => (current === null ? null : { ...current, key }))}
+        />
+      )}
       {isReplanOpen && canReplan && (
         <ReplanToday
           trip={trip}
@@ -1206,6 +1336,7 @@ export function TimelineSection({
             {
               key: 'earlier',
               label: 'Earlier',
+              isIconOnPhone: canMakeOuting && hasArchive,
               icon: <ChevronsUp className='h-4 w-4' />,
               isDisabled: !hasTimedSelection,
               onClick: () => finishSelection(() => openChangeTime(selectedEvents[0], selectedEvents)),
@@ -1213,16 +1344,33 @@ export function TimelineSection({
             {
               key: 'later',
               label: 'Later',
+              isIconOnPhone: canMakeOuting && hasArchive,
               icon: <ChevronsDown className='h-4 w-4' />,
               isDisabled: !hasTimedSelection,
               onClick: () => finishSelection(() => openChangeTime(selectedEvents[0], selectedEvents)),
             },
-            ...(hasTripStarted(trip) && canArchiveEvent(trip, currentUserId)
+            ...(canMakeOuting
+              ? [
+                  {
+                    key: 'outing',
+                    label: 'Make an outing',
+                    shortLabel: 'Make outing',
+                    icon: <Route className='h-4 w-4' />,
+                    onClick: () => {
+                      const picks = selectedEvents;
+                      selection.exit();
+                      setOutingPicks(picks);
+                    },
+                  },
+                ]
+              : []),
+            ...(hasArchive
               ? [
                   {
                     key: 'archive',
                     label: 'Archive',
                     icon: <Archive className='h-4 w-4' />,
+                    isIconOnPhone: canMakeOuting,
                     isDisabled: selectedEvents.length === 0,
                     onClick: () => finishSelection(() => archiveEvents(selectedEvents)),
                   },

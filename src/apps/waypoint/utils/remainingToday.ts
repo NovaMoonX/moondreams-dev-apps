@@ -1,10 +1,11 @@
 import { getLocalDayIndex } from '@/utils/dateRangeUtils';
 
 import type { TimelineEvent, TripSpace } from '@apps/waypoint/types';
+import { getLiveOutingId } from '@apps/waypoint/utils/eventGroups';
 import { getCountedEndMs } from '@apps/waypoint/utils/timeFit';
 import { getEventSortTime, getEventTime } from '@apps/waypoint/utils/tripTime';
 
-/** Today's events that are not over yet (an event with no clock time counts), in time order, untimed last. */
+/** Today's events that are not over yet (an event with no clock time counts), in time order, untimed last. An outing is one row: its stops are left out. */
 export function getRemainingToday(
   trip: TripSpace,
   events: TimelineEvent[],
@@ -14,7 +15,7 @@ export function getRemainingToday(
   const toMs = (event: TimelineEvent) => getEventTime(trip, event).startMs;
   return events
     .filter((event) => {
-      if (event.isArchived || event.eventType === 'FREE_TIME') return false;
+      if (event.isArchived || event.eventType === 'FREE_TIME' || getLiveOutingId(event, events) !== null) return false;
       const time = getEventTime(trip, event);
       if (time.dayIndex !== todayIndex) return false;
       return (
