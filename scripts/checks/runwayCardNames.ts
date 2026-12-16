@@ -118,3 +118,28 @@ assert.equal(pastDue(9, true), 'Overdue', 'a row says overdue at any age');
 assert.equal(pastDue(1), 'Was due yesterday', 'past due yesterday in words');
 assert.equal(pastDue(3), 'Was due 3 days ago', 'three days back in words');
 assert.equal(pastDue(4), 'Past due since Dec 6th', 'four days back is a date');
+
+const rolled = (isShort: boolean) =>
+  describeCardDue(
+    dueCard(10),
+    today,
+    {
+      card: dueCard(10),
+      dueOn: today + 20 * 86_400_000,
+      inDays: 20,
+      isPastDue: false,
+      rolledFrom: today - 10 * 86_400_000,
+      waitingCents: 100,
+    },
+    isShort,
+  );
+assert.ok(
+  !rolled(true)?.includes('not paid by'),
+  'a row drops the rolled tail',
+);
+assert.ok(rolled(false)?.includes('not paid by'), 'the sheet keeps it');
+assert.equal(
+  describeCardDue(dueCard(10), today, null, true),
+  describeCardDue(dueCard(10), today, null),
+  'a card not yet due reads the same on row and sheet',
+);
