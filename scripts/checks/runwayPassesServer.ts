@@ -29,7 +29,8 @@ import {
   getDepositEntryId,
   getPairEntryId,
 } from '../../src/apps/runway/engine/pairing.ts';
-import { countPlanWaiting } from '../../functions/src/apps/runway/sendRunwayNeedsHomeDigest.ts';
+import { ENGINE_VERSION } from '../../functions/src/apps/runway/engine/engineConstants.ts';
+import { needsHomeCountPath } from '../../functions/src/apps/runway/figures/needsHomeCount.ts';
 import { reworkPlan } from '../../functions/src/apps/runway/figures/reworkPlan.ts';
 import { SEALED_SCHEMA_VERSION } from '../../functions/src/apps/runway/link/linkShared.ts';
 import {
@@ -37,7 +38,6 @@ import {
   deriveSeedDataKey,
   openWithKey,
   sealWithKey,
-  unwrapPlanKey,
   wrapDataKey,
   wrappedKeyPath,
 } from '../../functions/src/apps/runway/planKey.ts';
@@ -1887,18 +1887,19 @@ async function checkLevelGuards() {
   );
 }
 
-/** The morning digest counts what the run left: a pair, a deposit and a refund the server settled are gone from the count. */
+/** The evening push reads the count the run stores: the rows Needs a home draws, after the run settled what it could. */
 async function checkDigestCount() {
+  const stored = async () => {
+    const doc = await firestore.doc(needsHomeCountPath(uid)).get();
+    assert.ok(doc.exists, 'the run stores a count');
+    assert.equal(doc.get('engineVersion'), ENGINE_VERSION);
+    return doc.get('count') as number;
+  };
+  await run();
+  const start = await stored();
+
   await addPayLine('pay-digest', 'Paycheck', today - 2 * DAY_MS, 91_000);
-  const order = storeDoc(
-    'order-digest',
-    'Zappos',
-    12_000,
-    today - 3 * DAY_MS,
-    'order',
-    'ZP-70001',
-  );
-  const docs = [
+  const settled = [
     linkPurchase('digest-out', 23_300, today - DAY_MS, {
       accountId: 'acct-checking',
     }),
@@ -1908,49 +1909,40 @@ async function checkDigestCount() {
     linkPurchase('digest-deposit', -91_000, today - DAY_MS, {
       accountId: 'acct-checking',
     }),
-    linkPurchase('digest-deposit-twin', 91_000, today - DAY_MS, {
-      paidByCardId: 'card-9',
-    }),
-    order,
-    storeDoc(
-      'cancel-digest',
-      'Zappos',
-      -7_777,
-      today - DAY_MS,
-      'cancel',
-      'ZP-70001',
-    ),
-    linkPurchase('digest-cancel-twin', 7_777, today - DAY_MS, {
-      paidByCardId: 'card-9',
-    }),
   ];
   await Promise.all(
-    docs.map((doc) => firestore.doc(`${plan}/purchases/${doc.id}`).set(doc)),
+    settled.map((doc) => firestore.doc(`${plan}/purchases/${doc.id}`).set(doc)),
   );
-  const planKey = await unwrapPlanKey(firestore, DEV_KEYRING, uid);
-  const counted = () => countPlanWaiting(firestore, planKey, uid, clock, null);
-  const settled = [
-    'digest-out',
-    'digest-in',
-    'digest-deposit',
-    'cancel-digest',
-  ];
-  const before = await counted();
-  settled.forEach((id) =>
-    assert.ok(before.ids.includes(id), `${id} is counted before the run`),
-  );
-  assert.equal(before.count, before.ids.length);
-
   await run();
-  const after = await counted();
-  settled.forEach((id) =>
-    assert.ok(!after.ids.includes(id), `${id} is not counted after the run`),
-  );
   assert.equal(
-    after.count,
-    before.count - settled.length,
-    'the count drops by what the run settled',
+    await stored(),
+    start,
+    'a move and a deposit the run settled are not counted',
   );
+
+  const cardPayment = purchaseDoc(
+    'digest-card-payment',
+    'posted',
+    false,
+    'Capital One',
+    { date: today - DAY_MS, category: 'LOAN_PAYMENTS_CREDIT_CARD_PAYMENT' },
+  );
+  await firestore.doc(`${plan}/purchases/${cardPayment.id}`).set(cardPayment);
+  await run();
+  assert.equal(
+    await stored(),
+    start,
+    'a card payment the bank flagged waits under Account moves, not Needs a home',
+  );
+
+  const charge = purchaseDoc('digest-charge', 'posted', false, 'Corner Deli', {
+    date: today - DAY_MS,
+    amountCents: 1_234,
+    lines: [{ envelopeId: null, cents: 1_234, via: 'free' }],
+  });
+  await firestore.doc(`${plan}/purchases/${charge.id}`).set(charge);
+  await run();
+  assert.equal(await stored(), start + 1, 'a charge nobody placed is counted');
 }
 
 const CASES: { name: string; run: () => Promise<void> }[] = [
@@ -1977,7 +1969,7 @@ const CASES: { name: string; run: () => Promise<void> }[] = [
     run: checkLevelGuards,
   },
   {
-    name: 'the digest counts what is left after the run',
+    name: 'the push reads the count the run stores',
     run: checkDigestCount,
   },
 ];
