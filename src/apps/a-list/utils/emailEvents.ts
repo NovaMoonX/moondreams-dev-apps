@@ -1,6 +1,10 @@
 import { EMAIL_EVENT_KEEP_DAYS } from '@apps/a-list/constants';
 import { formatTimeInZone } from '@apps/a-list/utils/theatreTime';
-import type { AListEmailEvent, AListEmailOutcome } from '@apps/a-list/types';
+import type {
+  AListEmailEvent,
+  AListEmailOutcome,
+  Viewing,
+} from '@apps/a-list/types';
 
 export const EMAIL_OUTCOME_EMOJIS: Record<AListEmailOutcome, string> = {
   added: '🎬',
@@ -67,7 +71,7 @@ export function describeEmailOutcome(event: AListEmailEvent) {
     partlyCanceled:
       'AMC refunded some of this order’s tickets, so the showing stays on your calendar.',
     cancelNotFound:
-      'AMC cancelled a reservation that wasn’t on your calendar, so nothing changed.',
+      'AMC cancelled a reservation, but no showing on your calendar matched it, so nothing came off.',
     alreadyHandled: 'You’d already forwarded this one, so nothing changed.',
     confirm: 'Your email service asked to confirm forwarding to this address.',
     notTicket: 'It wasn’t a reservation or a cancellation, so it was skipped.',
@@ -121,3 +125,74 @@ const DAY_MS = 86_400_000;
 /** The instant the server handled the email, which it stamps on what it wrote: the event's expiry less its keep time. */
 export const getEmailHandledAt = (event: AListEmailEvent) =>
   event.expiresAt - EMAIL_EVENT_KEEP_DAYS * DAY_MS;
+
+const LOOK_AROUND_MS = 12 * 60 * 60 * 1000;
+
+const toWords = (title: string) =>
+  ` ${title
+    .toLowerCase()
+    .replace(/\(.*?\)/g, ' ')
+    .replace(/[^a-z0-9]+/g, ' ')
+    .trim()} `;
+
+const isSameMovie = (left: string, right: string) => {
+  const [a, b] = [toWords(left), toWords(right)];
+  return a.trim() !== '' && b.trim() !== '' && (a.includes(b) || b.includes(a));
+};
+
+const weighedShowings = (event: AListEmailEvent, viewings: Viewing[]) => {
+  if (event.cancelCandidates !== null) {
+    return event.cancelCandidates
+      .map((candidate) =>
+        viewings.find((viewing) => viewing.id === candidate.viewingId),
+      )
+      .filter((viewing): viewing is Viewing => viewing !== undefined);
+  }
+  const showtimeAt = event.showtimeAt;
+  if (showtimeAt === null) return [];
+  return viewings
+    .filter(
+      (viewing) => Math.abs(viewing.showtimeAt - showtimeAt) <= LOOK_AROUND_MS,
+    )
+    .sort(
+      (left, right) =>
+        Math.abs(left.showtimeAt - showtimeAt) -
+        Math.abs(right.showtimeAt - showtimeAt),
+    );
+};
+
+/** For a cancellation that matched nothing, the planned showing of the movie it names that it most likely meant: one the server weighed (nearest first; for an email kept before it did, any within 12 hours), still planned and holding no other confirmation; null when none fits. */
+export function findLikelyShowing(
+  event: AListEmailEvent,
+  viewings: Viewing[],
+): Viewing | null {
+  if (event.outcome !== 'cancelNotFound' || event.movieTitle === null) {
+    return null;
+  }
+  const title = event.movieTitle;
+  return (
+    weighedShowings(event, viewings).find(
+      (viewing) =>
+        viewing.status === 'PLANNED' &&
+        (viewing.amcConfirmation == null ||
+          viewing.amcConfirmation === event.confirmation) &&
+        isSameMovie(viewing.movie.title, title),
+    ) ?? null
+  );
+}
+
+/** An email the app couldn't act on that may have left the calendar wrong: one it couldn't read, or a cancellation it couldn't match while the showing it likely meant is still planned. Taking that showing off, or Undo, clears it. */
+export const needsALook = (event: AListEmailEvent, viewings: Viewing[]) =>
+  event.undoneAt === null &&
+  (event.outcome === 'unread' || findLikelyShowing(event, viewings) !== null);
+
+/** The emails that need a look and haven't been told about yet. */
+export const getUnseenProblems = (
+  events: AListEmailEvent[],
+  viewings: Viewing[],
+  seenThrough: number | null,
+) =>
+  events.filter(
+    (event) =>
+      event.receivedAt > (seenThrough ?? 0) && needsALook(event, viewings),
+  );
