@@ -131,7 +131,7 @@ function SheetHead({
           <TriangleAlert className='h-4 w-4 shrink-0' aria-hidden='true' />
           <span className='min-w-0 break-words'>{warning}</span>
           {warningHelp && (
-            <span className='ml-auto inline-flex shrink-0'>
+            <span className='inline-flex shrink-0 [&_button]:text-current'>
               <HelpTip title={warningHelp.title}>{warningHelp.body}</HelpTip>
             </span>
           )}

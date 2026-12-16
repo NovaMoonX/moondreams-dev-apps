@@ -407,7 +407,9 @@ function CardSheet({
               pendingCents > 0
                 ? CARD_WORDS.pendingAmount(formatCents(pendingCents))
                 : null,
-              notSharedFact ?? bankUpdated?.text ?? linkedFact,
+              notSharedFact ??
+                bankUpdated?.text.replace(/ /g, '\u00a0') ??
+                linkedFact,
             ]
               .filter(Boolean)
               .join(' \u00b7 ')}
