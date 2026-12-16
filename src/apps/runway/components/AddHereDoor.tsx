@@ -197,7 +197,7 @@ function AddHereDoor({
   return (
     <>
       <div className='pt-1'>
-        <CantFindItButton onClick={open}>
+        <CantFindItButton onClick={open} isCompact>
           {ADD_HERE_WORDS.door(kinds)}
         </CantFindItButton>
       </div>
