@@ -1,4 +1,4 @@
-// Merged into the site's one Workbox worker via `workbox.importScripts` (vite.config.ts), ahead of its own handlers.
+// Merged into the site's one Workbox worker ahead of its own handlers.
 // The phone's share sheet POSTs the shared files to /share-target; a page can't read a POST body,
 // so the worker keeps them in Cache Storage and sends the page on to /share with the id.
 const SHARED_FILES_CACHE = 'shared-files';

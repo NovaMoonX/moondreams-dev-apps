@@ -82,4 +82,30 @@ assert.deepEqual(
   'a charge more than two weeks after the receipt is not it',
 );
 
+const depotRead = { totalCents: 4500, merchant: 'Home Depot', day: day(12, 10) };
+assert.equal(
+  isClearMatch(
+    findReceiptMatches(
+      [purchase('goods', 4500, day(12, 10), 'Home Goods')],
+      depotRead,
+      today,
+    ),
+    depotRead,
+  ),
+  false,
+  'two full names that share only a first word are different stores',
+);
+assert.equal(
+  isClearMatch(
+    findReceiptMatches(
+      [purchase('depot', 4500, day(12, 11), 'HOME DEPOT #4410')],
+      depotRead,
+      today,
+    ),
+    depotRead,
+  ),
+  true,
+  'the same store with the bank\'s store number is clear',
+);
+
 console.log('Runway receipt matching: ok');

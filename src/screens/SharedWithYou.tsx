@@ -136,7 +136,7 @@ function SharedWithYou() {
             <img
               src={load.preview}
               alt=''
-              className='max-h-64 w-auto rounded-xl object-contain'
+              className='max-h-36 w-auto rounded-xl object-contain'
             />
           )}
           {files.length > 1 && (

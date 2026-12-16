@@ -1,5 +1,11 @@
-import { useEffect, useMemo, useState } from 'react';
-import { ImageOff, Loader, ReceiptText } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import {
+  ChevronDown,
+  ChevronUp,
+  ImageOff,
+  Loader,
+  ReceiptText,
+} from 'lucide-react';
 
 import { Button } from '@moondreamsdev/dreamer-ui/components';
 import { useToast } from '@moondreamsdev/dreamer-ui/hooks';
@@ -21,7 +27,10 @@ import { readSharedFiles, removeSharedFiles } from '@/lib/sharedFiles';
 import { UNDO_WINDOW_MS } from '@/lib/undo';
 import { store, useAppSelector } from '@/store';
 import { fromDateInputValue } from '@/utils/dateInputUtils';
+import { formatDateOrdinalUTC } from '@/utils/formatUtils';
+import { formatCents } from '@/utils/moneyUtils';
 import { getErrorMessage } from '@/utils/errorUtils';
+import { MaskedText } from '@apps/runway/components/MaskedText';
 import PurchaseRow from '@apps/runway/components/PurchaseRow';
 import {
   MADE_UP_WORDS,
@@ -76,6 +85,34 @@ const readPreview = (file: File) =>
     reader.readAsDataURL(file);
   });
 
+const readFile = async (file: File): Promise<Read> => {
+  try {
+    return { kind: 'read', reading: await extractReceiptFromFile(file) };
+  } catch (error) {
+    console.error('Reading a shared receipt failed', error);
+    return {
+      kind: 'failed',
+      message: getAiReadFailureMessage(error, {
+        subject: 'receipt',
+        fallback: SHARED_RECEIPT_WORDS.readFallback,
+      }),
+      detail: getErrorMessage(error, String(error)),
+    };
+  }
+};
+
+const describeRead = (reading: ReceiptReading) => {
+  const facts = toFacts(reading);
+  const parts = [
+    reading.merchant?.trim() || null,
+    facts.totalCents === null ? null : formatCents(facts.totalCents),
+    facts.day === null ? null : formatDateOrdinalUTC(facts.day),
+  ].filter((part): part is string => part !== null);
+  return facts.totalCents === null
+    ? SHARED_RECEIPT_WORDS.readNothing
+    : SHARED_RECEIPT_WORDS.readAs(parts.join(' · '));
+};
+
 const toFacts = (reading: ReceiptReading): ReceiptFacts => ({
   totalCents: getForeignCurrency(reading) === null ? reading.totalCents : null,
   merchant: reading.merchant,
@@ -109,6 +146,7 @@ function SharedReceiptScreen({
   const [attachError, setAttachError] = useState<string | null>(null);
   const [isAddingNew, setIsAddingNew] = useState(false);
   const [isAllRecent, setIsAllRecent] = useState(false);
+  const isMounted = useRef(true);
   const today = todayAsUtcDate();
   const nameOf = (id: string) => looks.get(id)?.name ?? '';
 
@@ -129,21 +167,8 @@ function SharedReceiptScreen({
       const preview = await readPreview(file);
       if (!isCurrent) return;
       setLoaded({ kind: 'ready', file, preview });
-      try {
-        const reading = await extractReceiptFromFile(file);
-        if (isCurrent) setRead({ kind: 'read', reading });
-      } catch (error) {
-        console.error('Reading a shared receipt failed', error);
-        if (!isCurrent) return;
-        setRead({
-          kind: 'failed',
-          message: getAiReadFailureMessage(error, {
-            subject: 'receipt',
-            fallback: SHARED_RECEIPT_WORDS.readFallback,
-          }),
-          detail: getErrorMessage(error, String(error)),
-        });
-      }
+      const result = await readFile(file);
+      if (isCurrent) setRead(result);
     };
     load().catch((error: unknown) => {
       console.error('Opening a shared picture failed', error);
@@ -153,6 +178,19 @@ function SharedReceiptScreen({
       isCurrent = false;
     };
   }, [sharedId]);
+  useEffect(
+    () => () => {
+      isMounted.current = false;
+    },
+    [],
+  );
+
+  const readAgain = async () => {
+    if (loaded.kind !== 'ready') return;
+    setRead({ kind: 'reading' });
+    const result = await readFile(loaded.file);
+    if (isMounted.current) setRead(result);
+  };
 
   const facts = read.kind === 'read' ? toFacts(read.reading) : null;
   const matches = useMemo(
@@ -195,15 +233,24 @@ function SharedReceiptScreen({
       );
       const items =
         read.kind === 'read' ? formatReceiptItems(read.reading) : null;
-      const filled =
-        items !== null && purchase.receiptText === null
-          ? await setPurchaseReceiptText(uid, encryption, purchase, items).catch(
-              (error: unknown) => {
-                console.error('Filling in the receipt items failed', error);
-                return null;
-              },
-            )
-          : null;
+      const fresh =
+        store
+          .getState()
+          .runway.purchases.find(({ id }) => id === purchase.id) ?? purchase;
+      const fillItems = async () => {
+        if (items === null) return { filled: null, note: undefined };
+        if (fresh.receiptText !== null) {
+          return { filled: null, note: SHARED_RECEIPT_WORDS.itemsKept };
+        }
+        try {
+          await setPurchaseReceiptText(uid, encryption, fresh, items);
+          return { filled: items, note: SHARED_RECEIPT_WORDS.itemsAdded };
+        } catch (error) {
+          console.error('Filling in the receipt items failed', error);
+          return { filled: null, note: SHARED_RECEIPT_WORDS.itemsFailed };
+        }
+      };
+      const { filled, note } = await fillItems();
       const undo = async () => {
         try {
           await removeReceiptImage(uid, {
@@ -212,22 +259,36 @@ function SharedReceiptScreen({
             ownerId: purchase.id,
           });
           forgetReceiptImage(imageId);
-          const now = store
-            .getState()
-            .runway.purchases.find(({ id }) => id === purchase.id);
-          if (filled !== null && now && now.receiptText === items) {
-            await setPurchaseReceiptText(uid, encryption, now, null);
-          }
-          addToast({ title: SHARED_RECEIPT_WORDS.undone, type: 'success' });
         } catch (error) {
           console.error('Taking a shared receipt off failed', error);
           addToast({ title: SHARED_RECEIPT_WORDS.undoFailed, type: 'error' });
+          return;
         }
+        const now = store
+          .getState()
+          .runway.purchases.find(({ id }) => id === purchase.id);
+        const isOurs = filled !== null && now?.receiptText === filled;
+        const emptied =
+          isOurs && now
+            ? await setPurchaseReceiptText(uid, encryption, now, null).then(
+                () => true,
+                (error: unknown) => {
+                  console.error('Emptying the receipt items failed', error);
+                  return false;
+                },
+              )
+            : true;
+        addToast({
+          title:
+            filled === null || (isOurs && emptied)
+              ? SHARED_RECEIPT_WORDS.undone
+              : SHARED_RECEIPT_WORDS.undoneItemsKept,
+          type: 'success',
+        });
       };
       addToast({
         title: SHARED_RECEIPT_WORDS.attached(getPurchaseTitle(purchase, nameOf)),
-        description:
-          filled !== null ? SHARED_RECEIPT_WORDS.itemsAdded : undefined,
+        description: note,
         type: 'success',
         duration: UNDO_WINDOW_MS,
         action: { label: 'Undo', onClick: () => void undo() },
@@ -241,29 +302,66 @@ function SharedReceiptScreen({
     }
   };
 
-  const picture =
+  const thumbnail =
     loaded.kind !== 'ready' ? null : isScrambled ? (
-      <div className='bg-muted text-muted-foreground flex h-40 flex-col items-center justify-center gap-2 rounded-2xl'>
-        <ReceiptText className='size-8' aria-hidden='true' />
-        <span className='text-sm'>{MADE_UP_WORDS.receiptHidden}</span>
+      <div className='bg-muted text-muted-foreground flex size-14 shrink-0 items-center justify-center rounded-xl'>
+        <ReceiptText className='size-6' aria-label={MADE_UP_WORDS.receiptHidden} />
       </div>
     ) : isHidden ? (
       <Button
         type='button'
         variant='tertiary'
-        className='bg-muted text-muted-foreground h-40 w-full flex-col gap-2 rounded-2xl whitespace-normal'
+        className='bg-muted text-muted-foreground size-14 shrink-0 rounded-xl p-0'
+        aria-label={SPEND_WORDS.receiptHidden}
         onClick={toggle}
       >
-        <ReceiptText className='size-8' aria-hidden='true' />
-        <span className='text-sm'>{SPEND_WORDS.receiptHidden}</span>
+        <ReceiptText className='size-6' aria-hidden='true' />
       </Button>
     ) : (
-      <div className='border-border bg-muted flex h-40 justify-center overflow-hidden rounded-2xl border'>
-        <img
-          src={loaded.preview}
-          alt=''
-          className='h-full w-auto object-contain'
-        />
+      <img
+        src={loaded.preview}
+        alt={SHARED_RECEIPT_WORDS.pictureLabel}
+        className='border-border bg-muted size-14 shrink-0 rounded-xl border object-cover object-top'
+      />
+    );
+  const getReadLine = () => {
+    if (read.kind === 'reading') {
+      return (
+        <p className='text-muted-foreground flex items-center gap-2 text-sm'>
+          <Loader className='size-4 animate-spin' aria-hidden='true' />
+          {SHARED_RECEIPT_WORDS.reading}
+        </p>
+      );
+    }
+    if (read.kind === 'failed') {
+      return (
+        <div className='space-y-1'>
+          <p className='text-sm'>{read.message}</p>
+          <div className='flex flex-wrap items-center gap-2'>
+            <Button
+              type='button'
+              variant='secondary'
+              size='sm'
+              onClick={() => void readAgain()}
+            >
+              {SHARED_RECEIPT_WORDS.tryAgain}
+            </Button>
+            <DebugDetails message={read.detail} />
+          </div>
+        </div>
+      );
+    }
+    return (
+      <p className='text-muted-foreground text-sm'>
+        <MaskedText>{describeRead(read.reading)}</MaskedText>
+      </p>
+    );
+  };
+  const picture =
+    loaded.kind !== 'ready' ? null : (
+      <div className='flex items-start gap-3'>
+        {thumbnail}
+        <div className='min-w-0 flex-1 pt-1'>{getReadLine()}</div>
       </div>
     );
 
@@ -296,17 +394,7 @@ function SharedReceiptScreen({
         </EmptyCard>
       );
     }
-    if (read.kind === 'reading') {
-      return (
-        <div className='space-y-4'>
-          {picture}
-          <p className='text-muted-foreground flex items-center gap-2 text-sm'>
-            <Loader className='size-4 animate-spin' aria-hidden='true' />
-            {SHARED_RECEIPT_WORDS.reading}
-          </p>
-        </div>
-      );
-    }
+    if (read.kind === 'reading') return picture;
     if (chosen !== null) {
       return (
         <div className='space-y-4'>
@@ -314,7 +402,11 @@ function SharedReceiptScreen({
           {picked !== null || isPicking ? (
             <BackHeading
               onBack={() => setPicked(null)}
-              title={SHARED_RECEIPT_WORDS.clearTitle}
+              title={
+                picked !== null
+                  ? SHARED_RECEIPT_WORDS.pickedTitle
+                  : SHARED_RECEIPT_WORDS.clearTitle
+              }
             />
           ) : (
             <h2 className='text-2xl font-semibold'>
@@ -382,12 +474,6 @@ function SharedReceiptScreen({
     return (
       <div className='space-y-4'>
         {picture}
-        {read.kind === 'failed' && (
-          <div className='space-y-1'>
-            <p className='text-muted-foreground text-sm'>{read.message}</p>
-            <DebugDetails message={read.detail} />
-          </div>
-        )}
         {isPicking && clear !== null ? (
           <BackHeading
             onBack={() => setIsPicking(false)}
@@ -421,14 +507,21 @@ function SharedReceiptScreen({
             <ul className='border-border divide-border bg-card divide-y rounded-2xl border'>
               {recentRows.map(toRow)}
             </ul>
-            {hiddenRecent > 0 && (
+            {(hiddenRecent > 0 || (isAllRecent && needle === '')) && (
               <Button
                 type='button'
                 variant='tertiary'
-                className='text-muted-foreground w-full text-sm'
-                onClick={() => setIsAllRecent(true)}
+                className='text-muted-foreground min-h-10 w-full gap-1 text-sm'
+                onClick={() => setIsAllRecent(!isAllRecent)}
               >
-                {SHARED_RECEIPT_WORDS.showMore(hiddenRecent)}
+                {isAllRecent
+                  ? SHARED_RECEIPT_WORDS.showFewer
+                  : SHARED_RECEIPT_WORDS.showMore(hiddenRecent)}
+                {isAllRecent ? (
+                  <ChevronUp className='size-4' aria-hidden='true' />
+                ) : (
+                  <ChevronDown className='size-4' aria-hidden='true' />
+                )}
               </Button>
             )}
           </div>
@@ -459,7 +552,10 @@ function SharedReceiptScreen({
       {isAddingNew && loaded.kind === 'ready' && (
         <PurchaseForm
           isOpen
-          presetReceiptFile={loaded.file}
+          presetReceipt={{
+            file: loaded.file,
+            reading: read.kind === 'read' ? read.reading : null,
+          }}
           onCancel={() => setIsAddingNew(false)}
           onClose={leave}
         />

@@ -42,6 +42,7 @@ import {
 import { fromDateInputValue, toDateInputValue } from '@/utils/dateInputUtils';
 import { getAiReadFailureMessage } from '@/lib/firebase/aiFailure';
 import { extractReceiptFromFile } from '@/lib/receipts/extractReceiptFromFile';
+import type { ReceiptReading } from '@/lib/receipts/receiptTypes';
 import { getErrorMessage } from '@/utils/errorUtils';
 import { formatDateOrdinalUTC } from '@/utils/formatUtils';
 import { formatCents, parseMoneyToCents } from '@/utils/moneyUtils';
@@ -345,8 +346,8 @@ interface PurchaseFormProps {
   isCountedAlready?: boolean;
   /** On a refund being placed: the purchase it starts as a refund of, which the person can still change. */
   presetOriginalId?: string | null;
-  /** A picture shared to the app: it is read on open, as if the person had picked it under Read a receipt. */
-  presetReceiptFile?: File | null;
+  /** A picture shared to the app, with what was already read from it: applied on open as if the person had picked it under Read a receipt, read again only when no reading came with it. */
+  presetReceipt?: { file: File; reading: ReceiptReading | null } | null;
 }
 
 const toHttpsLink = (text: string) => {
@@ -370,7 +371,7 @@ function PurchaseFormBody({
   heldReceiptCount = 0,
   isCountedAlready: isCountedProp = false,
   presetOriginalId = null,
-  presetReceiptFile = null,
+  presetReceipt = null,
 }: PurchaseFormProps & StartOverProps) {
   const { user } = useAuth();
   const { addToast } = useToast();
@@ -653,7 +654,7 @@ function PurchaseFormBody({
   const [reading, setReading] = useState<{
     isBusy: boolean;
     message: string | null;
-  }>({ isBusy: presetReceiptFile !== null, message: null });
+  }>({ isBusy: presetReceipt !== null, message: null });
   const presetReadStarted = useRef(false);
   const [readNotice, setReadNotice] = useState<string | null>(null);
   const [readFile, setReadFile] = useState<File | null>(null);
@@ -2015,7 +2016,11 @@ function PurchaseFormBody({
     setReopenAfter(null);
   };
 
-  const readReceiptFiles = async (files: File[], isBusyAlready = false) => {
+  const readReceiptFiles = async (
+    files: File[],
+    known: ReceiptReading | null = null,
+    isBusyAlready = false,
+  ) => {
     const file = files.find((chosen) => chosen.type.startsWith('image/'));
     if (file === undefined) {
       setReading({ isBusy: false, message: SPEND_WORDS.receiptNotImage });
@@ -2023,7 +2028,7 @@ function PurchaseFormBody({
     }
     if (!isBusyAlready) setReading({ isBusy: true, message: null });
     try {
-      const result = await extractReceiptFromFile(file);
+      const result = await (known ?? extractReceiptFromFile(file));
       const receiptText = formatReceiptItems(result);
       if (result.totalCents === null && receiptText === null) {
         if (isMounted.current) {
@@ -2110,9 +2115,9 @@ function PurchaseFormBody({
     }
   };
   useEffect(() => {
-    if (presetReceiptFile === null || presetReadStarted.current) return;
+    if (presetReceipt === null || presetReadStarted.current) return;
     presetReadStarted.current = true;
-    void readReceiptFiles([presetReceiptFile], true);
+    void readReceiptFiles([presetReceipt.file], presetReceipt.reading, true);
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const keptValue = useMemo(
     () => ({

@@ -16,12 +16,19 @@ const DAYS_AFTER = 14;
 /** With no day read, how far back a purchase can be. */
 const DAYS_BACK_UNDATED = 60;
 
-// A bank's name for a store adds a processor code ("AMAZON MKTPL*AB12C"), so a shared first word of four letters or more is the same store.
+// A bank's name for a store adds a processor code ("AMAZON MKTPL*AB12C") or drops to one word, so then a shared first word of four letters
+// or more is the same store; two full names that only share a first word ("Home Depot", "Home Goods") are not.
+const hasProcessorCode = (name: string | null) => /[*#]/.test(name ?? '');
 const isLikelySameStore = (a: string | null, b: string | null) => {
   if (isSameStore(a, b)) return true;
-  const [first] = getMerchantWords(a);
-  const [other] = getMerchantWords(b);
-  return first !== undefined && first.length >= 4 && first === other;
+  const words = getMerchantWords(a);
+  const others = getMerchantWords(b);
+  const isLoose =
+    hasProcessorCode(a) ||
+    hasProcessorCode(b) ||
+    words.length === 1 ||
+    others.length === 1;
+  return isLoose && words[0] !== undefined && words[0].length >= 4 && words[0] === others[0];
 };
 
 /** A purchase a receipt can go on: spending, never money in or a move between the person's own accounts. */

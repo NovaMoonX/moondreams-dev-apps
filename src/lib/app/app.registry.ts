@@ -8,7 +8,7 @@ export type AppRegistryEntry = {
   createdAt?: string; // YYYY-MM-DD
   /** Query params that say where you were in the app (a tab, an open trip); leaving and coming back restores them. Omit for none; never list a code or token. */
   resumeParams?: string[];
-  /** Set when the app takes files shared to the site from the phone's share sheet: the kinds it takes (MIME prefixes) and what it does with them, shown on the Shared with you screen. It reads the share from `?shared=<id>` (`@/lib/sharedFiles`). */
+  /** Set when the app takes files shared to the site from the phone's share sheet: the kinds it takes (MIME prefixes) and what it does with them, shown on the Shared with you screen. The app reads the share from `?shared=<id>`. */
   shareTarget?: { accepts: string[]; does: string };
 };
 
