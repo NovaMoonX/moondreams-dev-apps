@@ -14,6 +14,7 @@ import {
   keepEntryFor,
   leaveEntryToReopen,
   markHistoryStep,
+  pushAddressStep,
 } from '@/hooks/useBackHistory';
 
 import {
@@ -296,8 +297,14 @@ export function useRunwayUrlState() {
     void backLayerSeq;
     markHistoryStep('runwayTabStep', entry);
   };
-  const showTab = async (tab: RunwayTab) => {
-    if (tab === activeTab) return;
+  const showTab = (tab: RunwayTab) => goToTab(tab, null);
+  // What a door opens on the tab is written in the tab's own update: a separate update can render the
+  // old tab between the two and unmount it as it opens.
+  const goToTab = async (tab: RunwayTab, openOnTab: (() => void) | null) => {
+    if (tab === activeTab) {
+      openOnTab?.();
+      return;
+    }
     if (requestedFixes !== null) closeFixes();
     if (requestedAdd !== null) clearAdd();
     if (requestedOpenItem !== null) closeOpenItem();
@@ -311,11 +318,20 @@ export function useRunwayUrlState() {
       await setRequestedTab(null, { history: 'replace' });
       return;
     }
-    if (activeTab === DEFAULT_RUNWAY_TAB) {
-      await setRequestedTab(tab, { history: 'push' });
-      markTabStep();
+    const entryMode = activeTab === DEFAULT_RUNWAY_TAB ? 'push' : 'replace';
+    if (openOnTab === null) {
+      await setRequestedTab(tab, { history: entryMode });
+      if (entryMode === 'push') markTabStep();
       return;
     }
+    // The closes queued above are left off the entry Back returns to.
+    if (entryMode === 'push') {
+      pushAddressStep(
+        { tab, fixes: null, add: null, undatedBills: null, allDue: null },
+        'runwayTabStep',
+      );
+    }
+    openOnTab();
     await setRequestedTab(tab, { history: 'replace' });
   };
 
@@ -378,11 +394,13 @@ export function useRunwayUrlState() {
     // Unconditional: run after a sheet's back steps, this render's `requestedDay` can predate the address.
     await setRequestedDay(null, { history: 'replace' });
     await showPlanSection(section);
-    await showTab('plan');
     if (target === 'undatedBills') {
-      await setRequestedUndatedBills(true, { history: 'replace' });
+      await goToTab('plan', () => {
+        void setRequestedUndatedBills(true, { history: 'replace' });
+      });
       return;
     }
+    await showTab('plan');
     revealItem(target.itemId);
     await openItemAt(
       target.itemId,
@@ -424,11 +442,12 @@ export function useRunwayUrlState() {
     tab: RunwayTab,
     section?: PlanSection,
     spendKind?: (typeof SPEND_KINDS)[number],
+    openOnTab: (() => void) | null = null,
   ) => {
     if (requestedView === null) {
       if (section) showPlanSection(section);
       if (spendKind) showSpendKind(spendKind);
-      return showTab(tab);
+      return goToTab(tab, openOnTab);
     }
     const push = { history: 'push' } as const;
     leaveEntryToReopen('view');
@@ -444,6 +463,7 @@ export function useRunwayUrlState() {
       setRequestedAllDue,
       setRequestedPurchase,
     ].forEach((clear) => void clear(null, push));
+    openOnTab?.();
     if (section) {
       void setRequestedSection(
         section === DEFAULT_PLAN_SECTION ? null : section,
@@ -473,6 +493,11 @@ export function useRunwayUrlState() {
     setStartMethod: (method: (typeof START_METHODS)[number] | null) =>
       setRequestedMethod(method, { history: 'replace' }),
     leaveViewForTab,
+    /** Opens a purchase on Spend from anywhere, in the same update that shows the tab. */
+    showPurchaseOnSpend: (purchaseId: string) =>
+      leaveViewForTab('spend', undefined, undefined, () => {
+        void setRequestedPurchase(purchaseId, { history: 'replace' });
+      }),
     showTab,
     showSpend,
     spendEnvelope: requestedSpendEnvelope,

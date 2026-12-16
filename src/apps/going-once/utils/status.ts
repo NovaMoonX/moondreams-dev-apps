@@ -1,6 +1,7 @@
+import { getLocalToday } from '@/utils/dayRunUtils';
 import {
   formatDateShort,
-  formatDateShortUTC,
+  formatNearDayUTC,
   formatTime,
 } from '@/utils/formatUtils';
 import { formatCentsShort } from '@/utils/moneyUtils';
@@ -63,10 +64,14 @@ export const isUnderFloor = (
 const joinParts = (parts: (string | null)[]) =>
   parts.filter((part) => part !== null).join(' · ');
 
+/** A sold day within a few days as "today" or "2 days ago", else "Oct 31"; read at render, so a row is current the next time it draws. */
+export const formatSoldDay = (soldOn: number) =>
+  formatNearDayUTC(soldOn, getLocalToday(Date.now()));
+
 const getSoldParts = (sale: ItemSaleRecord) => [
   formatCentsShort(sale.priceCents),
   sale.method === null ? null : PAYMENT_METHOD_LABELS[sale.method],
-  formatDateShortUTC(sale.soldOn),
+  formatSoldDay(sale.soldOn),
 ];
 
 /** What follows the status word in a sticker line: "for Nate · pickup Sat, Nov 7", "$170 · Venmo · Oct 31". A row names the pickup day by its weekday. */
