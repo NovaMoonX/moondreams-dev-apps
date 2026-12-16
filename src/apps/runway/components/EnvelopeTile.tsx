@@ -31,7 +31,7 @@ import {
   describeExtras,
 } from '@apps/runway/utils/fundingText';
 import { formatCents, formatCentsShort } from '@/utils/moneyUtils';
-import { formatDateOrdinalUTC } from '@/utils/formatUtils';
+import { formatDateOrdinalUTC, formatNearDayUTC } from '@/utils/formatUtils';
 import { isEnvelopeFull } from '@apps/runway/engine/convertItem';
 import {
   fundingAtLevel,
@@ -192,7 +192,7 @@ function EnvelopeTile({
   };
   const rowDetail =
     startsOn !== null && startsOn > today
-      ? `${BILL_WORDS.startsOn(formatDateOrdinalUTC(startsOn))} · ${getRowDetail()}`
+      ? `${BILL_WORDS.startsOn(formatNearDayUTC(startsOn, today, formatDateOrdinalUTC))} · ${getRowDetail()}`
       : getRowDetail();
   const isOver = word === 'over';
   const open = () => setIsOpen(true);

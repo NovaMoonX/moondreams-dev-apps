@@ -18,6 +18,8 @@ import {
   readHomePins,
   withHiddenPins,
 } from '@apps/runway/utils/homePins';
+import { readHomeSections } from '@apps/runway/utils/homeSections';
+import type { HomeSectionSetting } from '@apps/runway/types';
 import { toDayStamp } from '@apps/runway/engine/dates';
 import {
   getLevel,
@@ -75,6 +77,7 @@ export async function ensurePlan(uid: string, encryption: RunwayEncryption) {
       bankBackedSeenAt: null,
       horizonNudgeDismissed: null,
       homePins: null,
+      homeSections: null,
       timeZone: null,
       moneyRoutes: null,
     } satisfies PlanSealedFields,
@@ -158,6 +161,7 @@ export async function setNotify(
         bankBackedSeenAt: current.bankBackedSeenAt ?? null,
         horizonNudgeDismissed: current.horizonNudgeDismissed ?? null,
         homePins: current.homePins ?? null,
+        homeSections: current.homeSections ?? null,
         timeZone: current.timeZone ?? null,
         moneyRoutes: current.moneyRoutes ?? null,
       } satisfies PlanSealedFields,
@@ -180,6 +184,7 @@ export type SealedPatch = Partial<
     | 'bankBackedSeenAt'
     | 'horizonNudgeDismissed'
     | 'homePins'
+    | 'homeSections'
     | 'timeZone'
     | 'moneyRoutes'
   >
@@ -212,6 +217,7 @@ export async function sealPlanFields(
       bankBackedSeenAt: current.bankBackedSeenAt ?? null,
       horizonNudgeDismissed: current.horizonNudgeDismissed ?? null,
       homePins: current.homePins ?? null,
+      homeSections: current.homeSections ?? null,
       timeZone: current.timeZone ?? null,
       moneyRoutes: current.moneyRoutes ?? null,
       ...patch,
@@ -328,6 +334,7 @@ export async function dismissHorizonNudge(
           [goalId]: targetDate,
         },
         homePins: current.homePins ?? null,
+        homeSections: current.homeSections ?? null,
         timeZone: current.timeZone ?? null,
         moneyRoutes: current.moneyRoutes ?? null,
       } satisfies PlanSealedFields,
@@ -379,6 +386,20 @@ export async function setHomePinOrder(
     return { homePins: written.pins };
   });
   return written.pins;
+}
+
+/** Saves Home's sections after a change applied to what the plan holds now, so another device's change to them is kept; returns what was saved. */
+export async function setHomeSections(
+  uid: string,
+  encryption: RunwayEncryption,
+  change: (current: HomeSectionSetting[]) => HomeSectionSetting[],
+) {
+  const written: { sections: HomeSectionSetting[] } = { sections: [] };
+  await patchSealedFields(uid, encryption, (current) => {
+    written.sections = change(readHomeSections(current.homeSections ?? null));
+    return { homeSections: written.sections };
+  });
+  return written.sections;
 }
 
 /** Adds a route between two of the person's own accounts; reads the plan fresh so another device's routes are kept, and refuses a route to itself or a repeat. */
