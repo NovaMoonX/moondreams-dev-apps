@@ -6833,9 +6833,9 @@ export const SHARED_RECEIPT_WORDS = {
   tryAgain: 'Try again',
   pictureLabel: 'The shared picture',
   pictureNumber: (index: number) => `Shared picture ${index}`,
-  askTitle: 'Are these for one purchase?',
+  askTitle: 'One purchase or several?',
   askOneTitle: 'One purchase',
-  askOneBody: 'Like screenshots of one long order. They all go on it.',
+  askOneBody: 'Screenshots of one order. They all go on it.',
   askEachTitle: 'A purchase each',
   askEachBody: 'Runway asks about each picture in turn.',
   pictureCount: (count: number) => `${count} pictures`,
@@ -6867,6 +6867,11 @@ export const SHARED_RECEIPT_WORDS = {
   undoneItemsKept:
     'Taken off. Its items stayed, since the purchase was changed meanwhile.',
   attachFailed: 'Nothing was added.',
+  noneAdded: 'Nothing was added. Share them again any time.',
+  someUnread: (count: number) =>
+    count > 1
+      ? `${count} pictures couldn’t be read, so their items are left out.`
+      : 'One picture couldn’t be read, so its items are left out.',
   undone: (count: number) =>
     count > 1 ? 'The receipts were taken off.' : 'The receipt was taken off.',
   full: 'It already holds as many receipts as a purchase can.',

@@ -49,7 +49,7 @@ const imagesRef = (uid: string, purchaseId: string) =>
     'receiptImages',
   );
 
-/** How many receipt pictures a purchase holds now, read from the server when it can be reached. */
+/** How many receipt pictures a purchase holds now. */
 export async function countReceiptImages(uid: string, purchaseId: string) {
   return (await getDocs(imagesRef(uid, purchaseId))).size;
 }

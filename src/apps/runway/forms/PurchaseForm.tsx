@@ -331,7 +331,7 @@ const parsePurchaseDraft = (stored: unknown): PurchaseDraft | null => {
 
 interface PurchaseFormProps {
   isOpen: boolean;
-  onClose: () => void;
+  onClose: (savedId?: string) => void;
   /** Where Cancel and Discard go, when that is not where a save goes (back to the sheet the form came from). */
   onCancel?: () => void;
   /** The envelope the form opened from; it starts chosen. */
@@ -350,7 +350,6 @@ interface PurchaseFormProps {
   presetReceipt?: {
     file: File;
     reading: ReceiptReading | null;
-    /** Further pictures of the same purchase, added as receipts after the read one. */
     moreFiles?: File[];
   } | null;
 }
@@ -1409,7 +1408,7 @@ function PurchaseFormBody({
             : 'Purchase added',
       );
       announceMove();
-      onClose();
+      onClose(added.purchase.id);
     } catch (saveError) {
       if (moved) void moved.takeBack();
       if (isMounted.current) {
@@ -2025,11 +2024,11 @@ function PurchaseFormBody({
     files: File[],
     known: ReceiptReading | null = null,
     isBusyAlready = false,
-  ) => {
+  ): Promise<boolean> => {
     const file = files.find((chosen) => chosen.type.startsWith('image/'));
     if (file === undefined) {
       setReading({ isBusy: false, message: SPEND_WORDS.receiptNotImage });
-      return;
+      return false;
     }
     if (!isBusyAlready) setReading({ isBusy: true, message: null });
     try {
@@ -2039,9 +2038,9 @@ function PurchaseFormBody({
         if (isMounted.current) {
           setReading({ isBusy: false, message: SPEND_WORDS.readReceiptEmpty });
         }
-        return;
+        return false;
       }
-      if (!isMounted.current) return;
+      if (!isMounted.current) return false;
       const total = result.totalCents;
       const foreignCurrency = getForeignCurrency(result);
       const hasTotal =
@@ -2106,6 +2105,7 @@ function PurchaseFormBody({
       if (fillsAmount && questions.open?.id === 'amount') {
         questions.moveOnFrom('amount');
       }
+      return true;
     } catch (readError) {
       console.error('Reading the receipt failed', readError);
       if (isMounted.current) {
@@ -2117,6 +2117,7 @@ function PurchaseFormBody({
           }),
         });
       }
+      return false;
     }
   };
   useEffect(() => {
@@ -2127,10 +2128,11 @@ function PurchaseFormBody({
       [presetReceipt.file],
       presetReceipt.reading,
       true,
-    ).then(() => {
-      if (moreFiles.length > 0 && isMounted.current) {
-        addReceiptFiles(moreFiles);
-      }
+    ).then((isPhotoAdded) => {
+      const rest = isPhotoAdded
+        ? moreFiles
+        : [presetReceipt.file, ...moreFiles];
+      if (rest.length > 0 && isMounted.current) addReceiptFiles(rest);
     });
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const keptValue = useMemo(

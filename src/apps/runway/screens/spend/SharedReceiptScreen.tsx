@@ -5,6 +5,7 @@ import {
   ImageOff,
   Loader,
   ReceiptText,
+  SkipForward,
 } from 'lucide-react';
 
 import { Button } from '@moondreamsdev/dreamer-ui/components';
@@ -115,17 +116,24 @@ const readFile = async (file: File): Promise<Read> => {
 const hasTotal = (each: Read) =>
   each.kind === 'read' && toFacts(each.reading).totalCents !== null;
 
+const getMainAt = (reads: Read[]) => {
+  const withTotal = reads.findIndex(hasTotal);
+  if (withTotal >= 0) return withTotal;
+  return Math.max(
+    0,
+    reads.findIndex(({ kind }) => kind === 'read'),
+  );
+};
+
 const combineReads = (reads: Read[]): Read => {
   if (reads.length === 0 || reads.some(({ kind }) => kind === 'reading')) {
     return { kind: 'reading' };
   }
-  return (
-    reads.find(hasTotal) ??
-    reads.find(({ kind }) => kind === 'read') ??
-    reads[0]
-  );
+  return reads[getMainAt(reads)];
 };
 
+// Screenshots of one order overlap at their edges, so a line is dropped only
+// when an earlier picture already had it; repeats inside one picture stay.
 const combineItems = (reads: Read[], main: Read) => {
   const texts = reads
     .map((each) =>
@@ -135,7 +143,18 @@ const combineItems = (reads: Read[], main: Read) => {
   const mainItems =
     main.kind === 'read' ? formatReceiptItems(main.reading) : null;
   if (texts.length < 2) return mainItems;
-  const joined = Array.from(new Set(texts.join('\n').split('\n'))).join('\n');
+  const joined = texts
+    .reduce<{ lines: string[]; seen: Set<string> }>(
+      ({ lines, seen }, text) => {
+        const own = text.split('\n');
+        return {
+          lines: [...lines, ...own.filter((line) => !seen.has(line))],
+          seen: new Set([...seen, ...own]),
+        };
+      },
+      { lines: [], seen: new Set() },
+    )
+    .lines.join('\n');
   return joined.length <= MAX_RECEIPT_TEXT_LENGTH ? joined : mainItems;
 };
 
@@ -311,6 +330,9 @@ function SharedReceiptScreen({
     const finalId = attachedId ?? lastAttachedId;
     if (isLast) {
       if (finalId === null) {
+        if (isMany) {
+          addToast({ title: SHARED_RECEIPT_WORDS.noneAdded, type: 'info' });
+        }
         leave();
         return;
       }
@@ -383,7 +405,7 @@ function SharedReceiptScreen({
       const { filled, note } = await fillItems();
       const undo = async () => {
         try {
-          await Promise.all(
+          const results = await Promise.allSettled(
             imageIds.map((id) =>
               removeReceiptImage(uid, {
                 id,
@@ -392,7 +414,11 @@ function SharedReceiptScreen({
               }),
             ),
           );
-          imageIds.forEach(forgetReceiptImage);
+          imageIds
+            .filter((_, at) => results[at].status === 'fulfilled')
+            .forEach(forgetReceiptImage);
+          const failed = results.filter(({ status }) => status === 'rejected');
+          if (failed.length > 0) throw failed[0];
         } catch (error) {
           console.error('Taking a shared receipt off failed', error);
           addToast({ title: SHARED_RECEIPT_WORDS.undoFailed, type: 'error' });
@@ -522,10 +548,30 @@ function SharedReceiptScreen({
         </div>
       );
     }
+    const failedCount = isEach
+      ? 0
+      : reads.filter(({ kind }) => kind === 'failed').length;
     return (
-      <p className='text-muted-foreground text-sm'>
-        <MaskedText>{describeRead(read.reading)}</MaskedText>
-      </p>
+      <div className='space-y-1'>
+        <p className='text-muted-foreground text-sm'>
+          <MaskedText>{describeRead(read.reading)}</MaskedText>
+        </p>
+        {failedCount > 0 && (
+          <div className='flex flex-wrap items-center gap-2'>
+            <p className='text-sm'>
+              {SHARED_RECEIPT_WORDS.someUnread(failedCount)}
+            </p>
+            <Button
+              type='button'
+              variant='secondary'
+              size='sm'
+              onClick={() => void readAgain()}
+            >
+              {SHARED_RECEIPT_WORDS.tryAgain}
+            </Button>
+          </div>
+        )}
+      </div>
     );
   };
   const tooManyLine =
@@ -543,10 +589,11 @@ function SharedReceiptScreen({
         type='button'
         variant='tertiary'
         size='sm'
-        className='text-muted-foreground min-h-10'
+        className='border-border min-h-10 gap-1.5 rounded-full border'
         disabled={isAttaching}
         onClick={() => nextPicture(null)}
       >
+        <SkipForward className='size-4' aria-hidden='true' />
         {SHARED_RECEIPT_WORDS.skip}
       </Button>
     </div>
@@ -555,14 +602,18 @@ function SharedReceiptScreen({
     loaded.kind !== 'ready' ? null : shown.length > 1 ? (
       <div className='space-y-2'>
         {stepLine}
-        <div className='flex flex-wrap gap-2'>{tiles}</div>
+        <div className='flex gap-2 overflow-x-auto pb-1' data-sensitive=''>
+          {tiles}
+        </div>
         {getReadLine()}
       </div>
     ) : (
       <div className='space-y-2'>
         {stepLine}
         <div className='flex items-start gap-3'>
-          {tiles}
+          <div className='contents' data-sensitive=''>
+            {tiles}
+          </div>
           <div className='min-w-0 flex-1 pt-1'>{getReadLine()}</div>
         </div>
       </div>
@@ -604,7 +655,9 @@ function SharedReceiptScreen({
             <p className='text-muted-foreground text-sm'>
               {SHARED_RECEIPT_WORDS.pictureCount(pictures.length)}
             </p>
-            <div className='flex flex-wrap gap-2'>{tiles}</div>
+            <div className='flex gap-2 overflow-x-auto pb-1' data-sensitive=''>
+              {tiles}
+            </div>
             {tooManyLine}
           </div>
           <h2 className='text-2xl font-semibold'>
@@ -625,6 +678,7 @@ function SharedReceiptScreen({
             ]}
             value={choice}
             onChange={setChoice}
+            isStacked
           />
         </div>
       );
@@ -780,7 +834,7 @@ function SharedReceiptScreen({
   };
 
   const getPreset = () => {
-    const mainAt = isEach ? 0 : Math.max(0, reads.findIndex(hasTotal));
+    const mainAt = isEach ? 0 : getMainAt(reads);
     return {
       file: shown[mainAt].file,
       reading: read.kind === 'read' ? read.reading : null,
@@ -803,7 +857,7 @@ function SharedReceiptScreen({
           isOpen
           presetReceipt={getPreset()}
           onCancel={() => setIsAddingNew(false)}
-          onClose={() => nextPicture(null)}
+          onClose={(savedId) => nextPicture(savedId ?? null)}
         />
       )}
     </>
