@@ -10,6 +10,8 @@ interface LabelChipProps {
   onClick?: () => void;
   /** The full phrase when the chip's own label says less than the tap does; it starts with the visible label. */
   ariaLabel?: string;
+  /** Before the label: a small picture or mark. */
+  leading?: ReactNode;
   /** After the label: a ✕ for a chip that clears something, a chevron for one that opens something. */
   icon?: ReactNode;
   /** A dashed edge, for a chip that asks for an answer where its neighbours only say something. */
@@ -36,12 +38,14 @@ function LabelChip({
   onClick,
   ariaLabel,
   icon,
+  leading,
   isDashed = false,
   keepEnd = 0,
 }: LabelChipProps) {
   const { head, tail } = splitForMiddleCut(children, keepEnd);
   const label = (
     <>
+      {leading}
       <span className='truncate'>{head}</span>
       {tail && <span className='shrink-0 whitespace-pre'>{tail}</span>}
       {icon}
