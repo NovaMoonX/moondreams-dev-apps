@@ -16,7 +16,7 @@ import { useDiscardGuard } from '@/hooks/useDiscardGuard';
 import { useQuestionFlow, type QuestionStep } from '@/hooks/useQuestionFlow';
 import { getCityLabel } from '@/lib/cities/cityApi';
 import type { City } from '@/lib/cities/types';
-import { useAppDispatch } from '@/store';
+import { useAppDispatch, useAppSelector } from '@/store';
 import { fromDateInputValue } from '@/utils/dateInputUtils';
 import { getErrorMessage } from '@/utils/errorUtils';
 import { toWebLink } from '@/utils/urlUtils';
@@ -30,8 +30,15 @@ import { usePeoplePicks } from '@apps/waypoint/hooks/usePeoplePicks';
 import InviteEmailsField from './InviteEmailsField';
 import { usePickerEntries } from '@apps/waypoint/hooks/usePickerEntries';
 import PeoplePicker from './PeoplePicker';
+import TripTagsField from './TripTagsField';
 import TripRangeCalendar from '@apps/waypoint/components/TripRangeCalendar';
 import { getRangeLine, type DayRange } from '@apps/waypoint/utils/dayRange';
+import { selectTrips } from '@apps/waypoint/store/selectors';
+import {
+  addTripTag,
+  formatTripTags,
+  getOtherTripTags,
+} from '@apps/waypoint/utils/tripTags';
 
 interface StartTripFlowProps {
   isOpen: boolean;
@@ -64,17 +71,27 @@ function StartTripFlow({
   const [titleText, setTitleText] = useState<string | null>(null);
   const invites = useInviteEmails(email);
   const { emails, text: emailText } = invites;
-  const { entries: pickerEntries, failure: pickerFailure } = usePickerEntries(uid, null, isOpen);
+  const { entries: pickerEntries, failure: pickerFailure } = usePickerEntries(
+    uid,
+    null,
+    isOpen,
+  );
   const picks = usePeoplePicks(pickerEntries);
-  const invitedCount = new Set([...emails, ...picks.emails]).size + picks.uids.length;
+  const invitedCount =
+    new Set([...emails, ...picks.emails]).size + picks.uids.length;
   const invitedLine =
     invitedCount === 0
       ? null
       : `${invitedCount} ${invitedCount === 1 ? 'person' : 'people'} · invites go when you create the trip`;
   const [albumText, setAlbumText] = useState('');
+  const [tags, setTags] = useState<string[]>([]);
+  const [tagText, setTagText] = useState('');
+  const usedElsewhere = getOtherTripTags(useAppSelector(selectTrips), null, []);
   const tentativeRowRef = useRef<HTMLLabelElement>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const [error, setError] = useState<{ message: string; raw: string } | null>(null);
+  const [error, setError] = useState<{ message: string; raw: string } | null>(
+    null,
+  );
 
   const defaultTitle = getDefaultTitle(city);
   const title = titleText ?? defaultTitle;
@@ -90,12 +107,18 @@ function StartTripFlow({
       titleText !== null ||
       invites.isDirty ||
       picks.isDirty ||
-      albumText.trim() !== '',
+      albumText.trim() !== '' ||
+      tags.length > 0 ||
+      tagText.trim() !== '',
     isBusy: isSubmitting,
     onClose,
   });
 
-  const sendInvites = async (trip: TripSpace, list: string[], uids: string[]) => {
+  const sendInvites = async (
+    trip: TripSpace,
+    list: string[],
+    uids: string[],
+  ) => {
     const results = await Promise.allSettled([
       ...list.map((address) =>
         dispatch(
@@ -154,18 +177,21 @@ function StartTripFlow({
           },
           areDatesTentative: isTentative,
           sharedAlbumUrl: albumLink,
+          tags: addTripTag(tags, tagText, usedElsewhere),
         }),
       ).unwrap();
       onStarted(trip.id);
       onClose();
       addToast({ title: `${trip.title} is ready`, type: 'success' });
       const allEmails = [...new Set([...list, ...picks.emails])];
-      if (allEmails.length + picks.uids.length > 0) await sendInvites(trip, allEmails, picks.uids);
+      if (allEmails.length + picks.uids.length > 0)
+        await sendInvites(trip, allEmails, picks.uids);
     } catch (startError) {
       setIsSubmitting(false);
       setError({
         message: getErrorMessage(startError, "We couldn't start this trip."),
-        raw: startError instanceof Error ? startError.message : String(startError),
+        raw:
+          startError instanceof Error ? startError.message : String(startError),
       });
     }
   };
@@ -200,7 +226,9 @@ function StartTripFlow({
       id: 'when',
       title: 'When are you thinking?',
       summaryLabel: 'When',
-      summaryValue: hasRange ? `${getRangeLine(range)}${isTentative ? ' · might change' : ''}` : '',
+      summaryValue: hasRange
+        ? `${getRangeLine(range)}${isTentative ? ' · might change' : ''}`
+        : '',
       isAnswered: hasRange,
       render: () => (
         <div className='space-y-4'>
@@ -209,7 +237,10 @@ function StartTripFlow({
             onChange={setRange}
             onComplete={() =>
               requestAnimationFrame(() =>
-                tentativeRowRef.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }),
+                tentativeRowRef.current?.scrollIntoView({
+                  block: 'nearest',
+                  behavior: 'smooth',
+                }),
               )
             }
           />
@@ -270,7 +301,11 @@ function StartTripFlow({
       render: ({ moveOn }) => (
         <div className='space-y-4'>
           <InviteEmailsField invites={invites} />
-          <PeoplePicker entries={pickerEntries} failure={pickerFailure} picks={picks} />
+          <PeoplePicker
+            entries={pickerEntries}
+            failure={pickerFailure}
+            picks={picks}
+          />
           <SkipQuestionButton
             label='Just me for now'
             note='Share the invite code or add people any time from Members.'
@@ -316,6 +351,41 @@ function StartTripFlow({
         </div>
       ),
     },
+    {
+      id: 'tags',
+      title: 'What kind of trip?',
+      summaryLabel: 'Tags',
+      summaryValue:
+        formatTripTags(addTripTag(tags, tagText, usedElsewhere)) ?? 'None yet',
+      isAnswered: true,
+      render: ({ moveOn }) => (
+        <div className='space-y-4'>
+          <p className='text-muted-foreground text-sm'>
+            Like &ldquo;For the guys&rdquo; or &ldquo;Birthday&rdquo;. Shows on
+            the trip&apos;s card in My Trips.
+          </p>
+          <TripTagsField
+            tripId={null}
+            tags={tags}
+            text={tagText}
+            onTagsChange={setTags}
+            onTextChange={setTagText}
+            isDisabled={isSubmitting}
+          />
+          {tags.length === 0 && tagText.trim() === '' && (
+            <SkipQuestionButton
+              label='Skip for now'
+              note='An Admin can add tags any time in trip settings.'
+              onSkip={() => {
+                setTags([]);
+                setTagText('');
+                moveOn();
+              }}
+            />
+          )}
+        </div>
+      ),
+    },
   ];
 
   const questions = useQuestionFlow({ steps });
@@ -326,7 +396,7 @@ function StartTripFlow({
   const stepNumber = questions.hasReviewed
     ? stepTotal
     : steps.findIndex((step) => step.id === questions.open?.id) + 1;
-  const isLastStep = questions.hasReviewed || questions.open?.id === 'album';
+  const isLastStep = questions.hasReviewed || questions.open?.id === 'tags';
   const isReady = steps.every((step) => step.isAnswered);
 
   const handleNext = () => {

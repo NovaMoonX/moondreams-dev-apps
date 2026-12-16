@@ -14,6 +14,7 @@ export interface CreateTripValues {
   inviteCode?: string | null;
   areDatesTentative?: boolean;
   sharedAlbumUrl?: string | null;
+  tags?: string[];
 }
 
 export function createTripSpace(values: CreateTripValues): TripSpace {
@@ -44,6 +45,7 @@ export function createTripSpace(values: CreateTripValues): TripSpace {
     stayCriteria: [],
     watchedMeals: null,
     areDatesTentative: values.areDatesTentative ?? false,
+    tags: values.tags ?? [],
     planningStartedAt: null,
     planningStartedBy: null,
     dateShiftStatus: null,
