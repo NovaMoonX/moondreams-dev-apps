@@ -507,6 +507,10 @@ On its Pay on day the bill joins the to-pay card ("Your day to pay it · due Jan
 - **Matching on the server.** With notifications on, Runway's servers open new purchases, your bills and your merchant rules to match them, using the same key that seals bank data. They log counts and ids, never names or amounts.
 - **Figures on the server.** So the app opens on your figures at once, Runway's servers open your plan (income, bills, envelopes, goals, days, purchases with their stores, cards, accounts and your rules) within a minute of any change and again after your midnight, send waiting charges to the envelopes your own rules name (each shows in Done for you, with an Undo), work out the figures the app shows, and store them encrypted with your plan's own key, whether or not notifications are on. They log only a scrambled id and counts, never names or amounts.
 
+### A receipt shared from another app
+
+A store's order page or a receipt photo has what a bank charge doesn't: what was bought. On Android the person shares the picture to the site from any app (Amazon, a shop's site, the photo gallery), picks Runway, and Runway reads it, finds the purchase (same amount, near the day, the same store first) and adds the picture as that purchase's receipt, filling in its items when it has none. It works for any shop, since the reader and the match know nothing about one store. Nothing is added without a tap: one clear purchase is asked as "Is it this purchase?", anything less clear is a pick. iPhone browsers offer no share target for a web app, so there the person adds the screenshot from the purchase's own sheet.
+
 ## How It Feels
 
 - **Accurate.** Every number says what it counts and what it leaves out. "Left" never pretends to be your bank balance.
