@@ -22,6 +22,8 @@ export interface WalletCardLine {
   isPastDue: boolean;
   /** "due in 2 days" while the due day is at most `DUE_SOON_DAYS` away, else null. */
   soonText: string | null;
+  /** "was due yesterday" or "was due 3 days ago" while a missed due day is that recent, else null. */
+  agoText: string | null;
 }
 
 export interface WalletAccountLine {
@@ -48,6 +50,13 @@ export const describeDueSoon = (dueOn: DateOnly, today: DateOnly) => {
   if (days === 0) return 'due today';
   if (days === 1) return 'due tomorrow';
   return `due in ${days} days`;
+};
+
+/** A missed due day within `DUE_SOON_DAYS` as "was due yesterday" or "was due 3 days ago"; null for one further back or not yet past. */
+export const describeDueAgo = (dueOn: DateOnly, today: DateOnly) => {
+  const days = Math.round((today - dueOn) / 86_400_000);
+  if (days < 1 || days > DUE_SOON_DAYS) return null;
+  return days === 1 ? 'was due yesterday' : `was due ${days} days ago`;
 };
 
 /** Each card that owes something, by its own name without its bank, soonest due first (a card with no due day last). From Track up only: below it a card's figure isn't counted. */
@@ -79,6 +88,10 @@ export function getWalletCardLines(args: {
         dueOn,
         isPastDue: dueOn !== null && dueOn < args.today,
         soonText: dueOn === null ? null : describeDueSoon(dueOn, args.today),
+        agoText:
+          dueOn === null || dueOn >= args.today
+            ? null
+            : describeDueAgo(dueOn, args.today),
       };
     })
     .sort(
@@ -115,7 +128,7 @@ export function getWalletAccountLines(
     }));
 }
 
-/** When a need falls, in the card's words: "due today", "due tomorrow", "due in 3 days", "due Fri, Dec 12th", "was due Dec 1st". */
+/** When a need falls, in the card's words: "due today", "due tomorrow", "due in 3 days", "due Fri, Dec 12th", "was due yesterday", "was due 3 days ago", "was due Dec 1st". */
 export const describeNeedWhen = (
   dueOn: DateOnly,
   today: DateOnly,
@@ -123,7 +136,8 @@ export const describeNeedWhen = (
 ) => {
   const date = formatDateOrdinalUTC(dueOn).replace(/\u00a0/g, ' ');
   const days = Math.round((dueOn - today) / 86_400_000);
-  if (isOverdue || days < 0) return `was due ${date}`;
+  if (isOverdue || days < 0)
+    return describeDueAgo(dueOn, today) ?? `was due ${date}`;
   const soon = describeDueSoon(dueOn, today);
   if (soon !== null) return soon;
   const weekday = new Intl.DateTimeFormat('en-US', {
