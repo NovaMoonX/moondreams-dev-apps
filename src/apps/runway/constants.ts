@@ -6784,6 +6784,8 @@ export const ADD_HERE_WORDS = {
   kindCard: 'A card',
   kindCardHelp: 'A credit card',
   methodTitle: 'How do you want to add it?',
-  linkedNone: 'Linked. Pick it from the list when it shows up.',
+  linkedNone: 'Linked. None of them can be picked for this.',
   linkedMany: 'Linked. Pick the one you meant from the list.',
+  notFit: 'Saved. It can’t be picked for this, so it isn’t in the list.',
+  notShown: 'Saved. It will be in the list in a moment.',
 };

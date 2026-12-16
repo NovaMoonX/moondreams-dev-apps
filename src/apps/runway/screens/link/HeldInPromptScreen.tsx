@@ -361,6 +361,7 @@ function HeldInPromptScreen({ onClose }: HeldInPromptScreenProps) {
           />
           <div className='mt-3'>
             <AddHereDoor
+              canLink={false}
               kinds={['account']}
               onAdded={({ id }) => {
                 setPicks((current) => ({ ...current, [pickingFor.id]: id }));

@@ -1022,18 +1022,13 @@ function BillFormBody({
     openAccounts.find((account) => account.id === formData.keptInAccountId) ??
     null;
 
-  const choosePayWay = (
-    value: string,
-    isCard: boolean,
-    isAccount: boolean,
-    accountsAdded = 0,
-  ) =>
+  const choosePayWay = (value: string, isCard: boolean, isAccount: boolean) =>
     set({
       ...(isTracking ? { paidByCardId: isCard ? value : null } : {}),
       ...(shownAccounts.length > 0 || isAccount
         ? { accountId: isAccount ? value : null }
         : {}),
-      ...(asksKeptIn(openAccounts.length + accountsAdded) && !isKeptInChosen
+      ...(asksKeptIn(selectAccounts(store.getState()).length) && !isKeptInChosen
         ? { keptInAccountId: isAccount ? value : null }
         : {}),
     });
@@ -1700,7 +1695,7 @@ function BillFormBody({
                     kinds={isTracking ? ['card', 'account'] : ['account']}
                     fits={fitsPayWay}
                     onAdded={({ kind, id }) => {
-                      choosePayWay(id, kind === 'card', kind === 'account', 1);
+                      choosePayWay(id, kind === 'card', kind === 'account');
                       if (!isTracking) moveOn();
                     }}
                   />

@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { CreditCard, Landmark } from 'lucide-react';
 
 import { useToast } from '@moondreamsdev/dreamer-ui/hooks';
@@ -28,6 +28,8 @@ interface AddHereDoorProps {
   onAdded: (added: AddedRecord) => void;
   /** Whether a new one counts for the pick (a pull account, a live card). */
   fits?: (added: AddedRecord) => boolean;
+  /** Off where the door already sits inside a bank link, so a link never opens inside itself. */
+  canLink?: boolean;
 }
 
 type Step = 'method' | 'kind' | 'link' | AddedKind | null;
@@ -66,34 +68,62 @@ const readNewSince = (before: ReadonlySet<string>) => {
 };
 
 /** Under a pick of the person's own accounts or cards: adds one the way Accounts and Cards do (from the bank or by hand) and hands it back to the pick. */
-function AddHereDoor({ kinds, onAdded, fits = () => true }: AddHereDoorProps) {
-  const canLink = useCanLinkBank();
+function AddHereDoor({
+  kinds,
+  onAdded,
+  fits = () => true,
+  canLink: isLinkOffered = true,
+}: AddHereDoorProps) {
+  const canLinkBank = useCanLinkBank();
+  const canLink = isLinkOffered && canLinkBank;
   const { addToast } = useToast();
   const [step, setStep] = useState<Step>(null);
   const beforeLink = useRef<ReadonlySet<string>>(new Set());
+  const isMounted = useRef(true);
+
+  useEffect(() => {
+    isMounted.current = true;
+    return () => {
+      isMounted.current = false;
+    };
+  }, []);
 
   const takeAdded = async (added: AddedRecord) => {
-    if (!kinds.includes(added.kind)) return;
     const isShown = await waitUntil(() => isInStore(added), {
       timeoutMs: SHOWN_WAIT_MS,
     });
-    if (isShown && fits(added)) onAdded(added);
+    if (!isMounted.current) return;
+    if (!isShown) {
+      addToast({ title: ADD_HERE_WORDS.notShown, type: 'info' });
+      return;
+    }
+    if (!fits(added)) {
+      addToast({ title: ADD_HERE_WORDS.notFit, type: 'info' });
+      return;
+    }
+    onAdded(added);
   };
 
   const toHand = () => setStep(kinds.length > 1 ? 'kind' : kinds[0]);
 
   const open = () => (canLink ? setStep('method') : toHand());
 
-  const endLink = () => {
+  const endLink = async () => {
     setStep(null);
-    const added = readNewSince(beforeLink.current).filter(
+    const before = beforeLink.current;
+    await waitUntil(() => readNewSince(before).length > 0, {
+      timeoutMs: SHOWN_WAIT_MS,
+    });
+    if (!isMounted.current) return;
+    const linked = readNewSince(before);
+    const added = linked.filter(
       (record) => kinds.includes(record.kind) && fits(record),
     );
     if (added.length === 1) {
       onAdded(added[0]);
       return;
     }
-    if (readNewSince(beforeLink.current).length === 0) return;
+    if (linked.length === 0) return;
     addToast({
       title:
         added.length === 0
@@ -141,7 +171,8 @@ function AddHereDoor({ kinds, onAdded, fits = () => true }: AddHereDoorProps) {
         />
       );
     }
-    if (step === 'link') return <LinkBankScreen onClose={endLink} />;
+    if (step === 'link')
+      return <LinkBankScreen onClose={() => void endLink()} />;
     if (step === 'account') {
       return (
         <AccountForm
