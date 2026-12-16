@@ -1,5 +1,6 @@
 import { cancelReminder, scheduleReminder } from '@/lib/notifications/scheduleReminder';
 import type { TimelineEvent, TripSpace } from '@apps/waypoint/types';
+import { hasTripRole } from '@apps/waypoint/utils/roleGuards';
 import { formatClockTime } from '@/utils/formatUtils';
 import { type EventTimeSource, formatEventArriveBy, getEventArriveByMs, getEventTime } from '@apps/waypoint/utils/tripTime';
 
@@ -21,7 +22,12 @@ export type EventReminderSource = EventTimeSource &
     'id' | 'title' | 'reminderMinutesBefore' | 'reminderEnabled' | 'assignedMemberIds'
   >;
 
-function getReminderTargetUids(trip: TripSpace, assignedMemberIds: string[]): string[] {
+// Someone outside the plan's stewards may only schedule a reminder for themselves; the sender
+// re-reads who is in when it goes out, so joiners are reached either way.
+function getReminderTargetUids(trip: TripSpace, uid: string, assignedMemberIds: string[]): string[] {
+  if (!hasTripRole(trip, uid, ['ADMIN', 'EDITOR'])) {
+    return [uid];
+  }
   return assignedMemberIds.length > 0 ? assignedMemberIds : Object.keys(trip.members);
 }
 
@@ -57,7 +63,7 @@ export async function scheduleEventReminder({
       ? `Arrive by ${arriveBy}, in ${formatLead(event.reminderMinutesBefore)}.${startLabel ? ` Starts at ${startLabel}.` : ''}`
       : `Starting in ${formatLead(event.reminderMinutesBefore)}.`;
 
-  const targetUids = getReminderTargetUids(trip, event.assignedMemberIds);
+  const targetUids = getReminderTargetUids(trip, uid, event.assignedMemberIds);
   if (targetUids.length === 0) {
     return null;
   }

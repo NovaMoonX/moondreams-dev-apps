@@ -46,7 +46,7 @@ import TransitDetailsFields from '@apps/waypoint/components/TransitDetailsFields
 import UploadAutofill from '@apps/waypoint/components/UploadAutofill';
 import { flightToPrefill } from '@apps/waypoint/utils/bookingImport';
 import { getLiveLink, isLinkedTo } from '@apps/waypoint/utils/bookingItems';
-import { canChangeExpense, canEditExistingItem, hasTripRole } from '@apps/waypoint/utils/roleGuards';
+import { canChangeExpense, canCreateItem, canEditExistingItem, hasTripRole, OWN_EVENT_TYPES } from '@apps/waypoint/utils/roleGuards';
 import { TODO_TRACKED_EVENT_TYPES } from '@apps/waypoint/constants';
 import {
   ACTIVITY_SETTING_LABELS,
@@ -99,7 +99,7 @@ import { getPillMark, toMark, type MarkRef } from '@apps/waypoint/marks';
 
 export type EventFormValues = Omit<
   TimelineEvent,
-  'id' | 'tripId' | 'createdBy' | 'createdAt' | 'lastEditedAt'
+  'id' | 'tripId' | 'createdBy' | 'createdAt' | 'lastEditedAt' | 'lastJoin'
 >;
 
 export interface NextLegSeed {
@@ -580,6 +580,16 @@ const ATTENDEE_CHOICES: { type: EventAttendeeTargetType | 'ME'; label: string; m
   { type: 'EVERYONE_CURRENT', label: 'Everyone here now', mark: toMark('misc', 'AUDIENCE_HERE') },
 ];
 
+function toOwnDraft(initial: EventDraft, ownerUid: string | null): EventDraft {
+  if (!ownerUid) return initial;
+  return {
+    ...initial,
+    eventType: OWN_EVENT_TYPES.includes(initial.eventType) ? initial.eventType : 'ACTIVITY',
+    attendeeTargetType: 'SPECIFIC_MEMBERS',
+    assignedMemberIds: [ownerUid],
+  };
+}
+
 function EventFormModal({
   isOpen,
   trip,
@@ -601,7 +611,12 @@ function EventFormModal({
   const queryClient = useQueryClient();
   const isPhone = useMediaQuery().isBelow('sm');
   const [error, setError] = useState<string | null>(null);
-  const [draft, setDraft] = useState<EventDraft>(() => getInitialDraft(trip, event, legFrom, prefill, initialDayIndex));
+  // Someone outside the plan's stewards adds or changes only an event that is just theirs.
+  const isJustMine = event ? !canEditExistingItem(trip, currentUserId) : !canCreateItem(trip, currentUserId);
+  const typeChoices = isJustMine ? OWN_EVENT_TYPES : EVENT_TYPES;
+  const [draft, setDraft] = useState<EventDraft>(() =>
+    toOwnDraft(getInitialDraft(trip, event, legFrom, prefill, initialDayIndex), isJustMine && !event ? currentUserId : null),
+  );
   const hasEmoji = useWaypointOwnEmoji();
   const checklistItems = useAppSelector((state) => state.waypoint.checklist.items);
   const bookingEventIds = useMemo(() => new Set(events.map((other) => other.id)), [events]);
@@ -1080,8 +1095,9 @@ function EventFormModal({
       icon: <Clock className='h-4 w-4' />,
       isShown: !isPlaceEvent || draft.hasVenueHours,
     },
-    { key: 'group', label: 'Group', icon: <Route className='h-4 w-4' />, isShown: draft.isGrouped },
-    { key: 'bookings', label: 'To-dos', icon: <ListChecks className='h-4 w-4' />, isShown: !canLinkBookings || bookingItemIds !== null },
+    // Groups and linked to-dos shape the shared plan, which stays with its stewards.
+    { key: 'group', label: 'Group', icon: <Route className='h-4 w-4' />, isShown: isJustMine || draft.isGrouped },
+    { key: 'bookings', label: 'To-dos', icon: <ListChecks className='h-4 w-4' />, isShown: isJustMine || !canLinkBookings || bookingItemIds !== null },
     {
       key: 'reminder',
       label: 'Reminder',
@@ -1243,18 +1259,20 @@ function EventFormModal({
           </p>
         )}
         <div className='space-y-3'>
-          <PillRow label='Event type'>
-            {EVENT_TYPES.map((type) => (
-              <Pill
-                key={type}
-                {...getPillMark(toMark('eventType', type), hasEmoji)}
-                isSelected={draft.eventType === type}
-                onClick={() => selectEventType(type)}
-              >
-                {EVENT_TYPE_LABELS[type]}
-              </Pill>
-            ))}
-          </PillRow>
+          {!(isJustMine && event) && (
+            <PillRow label='Event type'>
+              {typeChoices.map((type) => (
+                <Pill
+                  key={type}
+                  {...getPillMark(toMark('eventType', type), hasEmoji)}
+                  isSelected={draft.eventType === type}
+                  onClick={() => selectEventType(type)}
+                >
+                  {EVENT_TYPE_LABELS[type]}
+                </Pill>
+              ))}
+            </PillRow>
+          )}
           {isTravel && (
             <PillRow label='Transit type'>
               {TRANSIT_TYPES.map((type) => (
@@ -1505,19 +1523,27 @@ function EventFormModal({
 
         <div className='space-y-2'>
           <SectionDivider label={attendeesLabel} />
-          <PillRow label={attendeesLabel}>
-            {ATTENDEE_CHOICES.map((choice) => (
-              <Pill
-                key={choice.type}
-                {...getPillMark(choice.mark, hasEmoji)}
-                isSelected={attendeeChoice === choice.type}
-                onClick={() => chooseAttendees(choice.type)}
-              >
-                {choice.label}
-              </Pill>
-            ))}
-          </PillRow>
-          {draft.attendeeTargetType === 'SPECIFIC_MEMBERS' && attendeeChoice !== 'ME' && (
+          {isJustMine ? (
+            <p className='text-muted-foreground text-sm'>
+              {event
+                ? 'People join or leave it themselves with “I’m in.”'
+                : 'Just you. Anyone on the trip can join with “I’m in.”'}
+            </p>
+          ) : (
+            <PillRow label={attendeesLabel}>
+              {ATTENDEE_CHOICES.map((choice) => (
+                <Pill
+                  key={choice.type}
+                  {...getPillMark(choice.mark, hasEmoji)}
+                  isSelected={attendeeChoice === choice.type}
+                  onClick={() => chooseAttendees(choice.type)}
+                >
+                  {choice.label}
+                </Pill>
+              ))}
+            </PillRow>
+          )}
+          {!isJustMine && draft.attendeeTargetType === 'SPECIFIC_MEMBERS' && attendeeChoice !== 'ME' && (
             <MultiPillGroup
               label='People'
               options={memberOptions.map((member) => ({ value: member.value, label: member.label }))}
@@ -1525,9 +1551,11 @@ function EventFormModal({
               onChange={(assignedMemberIds) => updateDraft({ assignedMemberIds })}
             />
           )}
-          <p className='text-muted-foreground text-xs'>
-            Your Overview shows only the events you&apos;re part of.
-          </p>
+          {!isJustMine && (
+            <p className='text-muted-foreground text-xs'>
+              Your Overview shows only the events you&apos;re part of.
+            </p>
+          )}
         </div>
         <SectionDivider label='More details' />
         {draft.hasTitle && (

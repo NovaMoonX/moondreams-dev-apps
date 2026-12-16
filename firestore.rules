@@ -1046,14 +1046,70 @@ service cloud.firestore {
           && request.resource.data.get('archivedAt', null) == resource.data.get('archivedAt', null);
       }
 
+      function canAddOwnThing() {
+        return isTripMemberOf(tripId) && tripRoleOf(tripId) in ['ADMIN', 'EDITOR', 'COMMENTER'];
+      }
+
+      // An event its author added for themselves: one of the everyday kinds, for named people.
+      function isOwnThing(data) {
+        return data.createdBy == request.auth.uid
+          && data.get('attendeeTargetType', null) == 'SPECIFIC_MEMBERS'
+          && data.eventType in ['ACTIVITY', 'DINING', 'FREE_TIME', 'OTHER'];
+      }
+
+      // "I'm in" or "I'm out": the people change by the member alone, with no duplicates and someone left on it.
+      function changesOnlyMyPlace() {
+        let before = resource.data.assignedMemberIds.toSet();
+        let after = request.resource.data.assignedMemberIds;
+        return after.size() > 0
+          && after.size() == after.toSet().size()
+          && after.toSet().difference(before).union(before.difference(after.toSet())) == [request.auth.uid].toSet();
+      }
+
+      // Joining stamps who joined and when; leaving keeps the stamp, or clears it when it was the member's own.
+      function isJoinStampRight() {
+        let stamp = request.resource.data.get('lastJoin', null);
+        let previous = resource.data.get('lastJoin', null);
+        return request.auth.uid in request.resource.data.assignedMemberIds
+          ? stamp is map && stamp.keys().hasOnly(['uid', 'at']) && stamp.uid == request.auth.uid
+            && stamp.at is int && stamp.at <= request.time.toMillis() + 300000 && stamp.at >= request.time.toMillis() - 300000
+          : stamp == previous || (stamp == null && previous != null && previous.uid == request.auth.uid);
+      }
+
       allow read: if isTripMemberOf(tripId);
-      allow create: if canAddToTrip(tripId) && isCreatedByMe() && hasSafeLinkUrl();
+      allow create: if (canAddToTrip(tripId) && isCreatedByMe() && hasSafeLinkUrl())
+        || (canAddOwnThing()
+          && isOwnThing(request.resource.data)
+          && request.resource.data.assignedMemberIds == [request.auth.uid]
+          && request.resource.data.tripId == tripId
+          && request.resource.data.get('isArchived', false) == false
+          && request.resource.data.get('lastJoin', null) == null
+          && hasSafeLinkUrl());
       allow update: if (canEditTripPlan(tripId) && isTripIdKept() && isCreatedByKept() && hasSafeLinkUrl() && (isArchiveKept() || isTripAdminOf(tripId)))
+        // Its author changes their own thing, but not its kind or who has joined.
+        || (canAddOwnThing()
+          && isOwnThing(resource.data)
+          && resource.data.get('isArchived', false) == false
+          && isOwnThing(request.resource.data)
+          && request.resource.data.eventType == resource.data.eventType
+          && request.resource.data.assignedMemberIds == resource.data.assignedMemberIds
+          && request.resource.data.get('lastJoin', null) == resource.data.get('lastJoin', null)
+          && isTripIdKept() && isCreatedByKept() && isArchiveKept() && hasSafeLinkUrl())
+        || (isTripMemberOf(tripId)
+          && resource.data.get('isArchived', false) == false
+          && resource.data.get('attendeeTargetType', null) == 'SPECIFIC_MEMBERS'
+          && resource.data.eventType != 'TRAVEL'
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['assignedMemberIds', 'lastEditedAt', 'lastJoin'])
+          && request.resource.data.get('lastEditedAt', 0) is int
+          && request.resource.data.get('lastEditedAt', 0) <= request.time.toMillis() + 300000
+          && changesOnlyMyPlace()
+          && isJoinStampRight())
         // Every member marks an event seen for themselves.
         || (isTripMemberOf(tripId)
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['seenBy'])
           && changesOnlyOwnKey('seenBy'));
-      allow delete: if canEditTripPlan(tripId);
+      allow delete: if canEditTripPlan(tripId)
+        || (canAddOwnThing() && isOwnThing(resource.data) && resource.data.get('isArchived', false) == false);
     }
 
     match /apps/waypoint/trips/{tripId}/eventSuggestions/{suggestionId} {

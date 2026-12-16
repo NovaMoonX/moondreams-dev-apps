@@ -67,7 +67,9 @@ import {
   type IndexBucket,
 } from '@/utils/dateRangeUtils';
 import {
+  canAddOwnEvent,
   canArchiveEvent,
+  canChangeEvent,
   canCreateItem,
   canEditExistingItem,
   hasTripStarted,
@@ -159,6 +161,7 @@ export function TimelineSection({
   const activeStays = useAppSelector(selectActiveStaysForDay(activeDayIndex), shallowEqual);
   const canEdit = canEditExistingItem(trip, currentUserId);
   const canAddEvents = canCreateItem(trip, currentUserId);
+  const canAddOwnEvents = canAddEvents || canAddOwnEvent(trip, currentUserId);
   const { openEditor, openNew, editor } = useEventEditor(trip, currentUserId, events);
   const queryClient = useQueryClient();
 
@@ -320,14 +323,16 @@ export function TimelineSection({
       <EventCard
         trip={trip}
         event={event}
+        currentUserId={currentUserId}
         canEdit={canEdit}
+        canChange={canChangeEvent(trip, currentUserId, event)}
         canArchive={canArchiveEvent(trip, currentUserId)}
         showCover={showCovers}
         showAttendees={showAttendees}
         weather={weather.getEvent(event.id)}
         weatherPlace={weather.getEventPlace(event.id)}
         onSuggest={
-          isTripMember(trip, currentUserId) && !event.isArchived
+          isTripMember(trip, currentUserId) && !event.isArchived && (canEdit || !canChangeEvent(trip, currentUserId, event))
             ? (selectedEvent) => suggestionRef.current?.open(selectedEvent)
             : undefined
         }
@@ -659,7 +664,7 @@ export function TimelineSection({
         <SectionHeader
           title='Timeline'
           action={
-            canAddEvents && (
+            canAddOwnEvents && (
               <div className='flex items-center gap-2'>
                 <Button type='button' onClick={() => openNew(selectedDayIndex ?? undefined)}>
                   Add

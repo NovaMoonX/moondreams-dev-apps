@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 
+import { eventReminderTargets } from '../../functions/src/apps/waypoint/reminders/sendHook.ts';
 import {
   WRAP_UP_HOUR,
   getAdminUids,
@@ -326,5 +327,13 @@ assert.equal(
   getMorningPush({ dueTitles: [], openCount: 0 }, 'Lisbon', null, null, 'Rain likely around 2 PM: bring an umbrella').body,
   'Rain likely around 2 PM: bring an umbrella.',
 );
+
+const reminderTrip = { members: { ana: {}, ben: {}, cy: {} } };
+assert.deepEqual(eventReminderTargets(reminderTrip, { attendeeTargetType: 'EVERYONE_INCLUDING_FUTURE', assignedMemberIds: ['ana'] }), ['ana', 'ben', 'cy'], 'an everyone event reaches the whole trip');
+assert.deepEqual(eventReminderTargets(reminderTrip, {}), ['ana', 'ben', 'cy'], 'a legacy event with no target reaches the whole trip');
+assert.deepEqual(eventReminderTargets(reminderTrip, { attendeeTargetType: 'SPECIFIC_MEMBERS', assignedMemberIds: ['ben', 'gone'] }), ['ben'], 'only named people still on the trip');
+assert.deepEqual(eventReminderTargets(reminderTrip, { attendeeTargetType: 'SPECIFIC_MEMBERS', assignedMemberIds: ['gone'] }), [], 'nobody left means nobody, never the whole trip');
+assert.deepEqual(eventReminderTargets(reminderTrip, { attendeeTargetType: 'SPECIFIC_MEMBERS' }), [], 'no list means nobody');
+assert.deepEqual(eventReminderTargets(undefined, { attendeeTargetType: 'SPECIFIC_MEMBERS', assignedMemberIds: ['ana'] }), [], 'a missing trip reaches nobody');
 
 console.log('waypointPushes: ok');
