@@ -456,6 +456,48 @@ export const selectSortedIdeas = createSelector(
         ),
 );
 
+export interface IdeasForMeGroup {
+  /** Not voted on by the viewer, not theirs, not on the itinerary: most votes first, then newest. */
+  waiting: TripIdea[];
+  /** Every idea of the group, whatever its state. */
+  total: number;
+}
+
+export type IdeasForMe = Record<IdeaType, IdeasForMeGroup>;
+
+const NO_IDEAS_FOR_ME: IdeasForMe = {
+  RESTAURANT: { waiting: [], total: 0 },
+  ACTIVITY: { waiting: [], total: 0 },
+};
+
+/** Per idea group, what is waiting on the viewer's vote. */
+export const selectIdeasForMe = createSelector(
+  [
+    selectIdeasState,
+    selectLiveItineraryIds,
+    (_state: RootState, tripId: string) => tripId,
+    (_state: RootState, _tripId: string, uid: string) => uid,
+  ],
+  (ideasState, liveIds, tripId, uid): IdeasForMe => {
+    if (ideasState.tripId !== tripId) return NO_IDEAS_FOR_ME;
+    const forGroup = (ideaType: IdeaType): IdeasForMeGroup => {
+      const inGroup = ideasState.items.filter((idea) => idea.ideaType === ideaType);
+      return {
+        total: inGroup.length,
+        waiting: inGroup
+          .filter(
+            (idea) =>
+              !idea.voterUids.includes(uid) &&
+              idea.addedByUid !== uid &&
+              !isIdeaOnItinerary(idea, liveIds),
+          )
+          .sort((a, b) => b.voterUids.length - a.voterUids.length || b.createdAt - a.createdAt),
+      };
+    };
+    return { RESTAURANT: forGroup('RESTAURANT'), ACTIVITY: forGroup('ACTIVITY') };
+  },
+);
+
 export function filterIdeasByType(ideas: TripIdea[], ideaType: IdeaType | null): TripIdea[] {
   return ideaType === null ? ideas : ideas.filter((idea) => idea.ideaType === ideaType);
 }

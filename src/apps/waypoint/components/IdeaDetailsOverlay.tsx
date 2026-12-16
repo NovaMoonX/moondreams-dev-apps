@@ -6,6 +6,7 @@ import { join } from '@moondreamsdev/dreamer-ui/utils';
 import { CalendarDays } from 'lucide-react';
 
 import Drawer from '@/components/Drawer';
+import { useIsGateOpen } from '@/hooks/useFeatureGates';
 import { useMediaQuery } from '@/hooks/useMediaQuery';
 import { useUserInfo } from '@/hooks/useUserInfo';
 import { useAppDispatch, useAppSelector } from '@/store';
@@ -70,6 +71,7 @@ type IdeaDetailsBodyProps = Pick<IdeaDetailsOverlayProps, 'trip' | 'idea' | 'cur
   onEdit: (() => void) | null;
   onDelete: (() => void) | null;
   onAddToItinerary: (() => void) | null;
+  addLabel: string;
 };
 
 function IdeaDetailsBody({
@@ -80,6 +82,7 @@ function IdeaDetailsBody({
   onEdit,
   onDelete,
   onAddToItinerary,
+  addLabel,
 }: IdeaDetailsBodyProps) {
   const adderInfo = useUserInfo(idea.addedByUid);
   const adderName = adderInfo?.displayName || 'Someone';
@@ -162,7 +165,7 @@ function IdeaDetailsBody({
         <div className='flex flex-wrap items-center justify-end gap-2'>
           {onAddToItinerary && (
             <Button type='button' size='sm' onClick={onAddToItinerary}>
-              Add to itinerary
+              {addLabel}
             </Button>
           )}
           {onEdit && (
@@ -201,6 +204,7 @@ function IdeaDetailsOverlay({ trip, idea, currentUserId, renderTrigger }: IdeaDe
   const adderInfo = useUserInfo(idea.addedByUid);
   const adderName = adderInfo?.displayName || 'Someone';
   const isSmallScreen = useMediaQuery().isBelow('sm');
+  const addLabel = useIsGateOpen('waypoint', 'easier-planning') ? 'Add to the plan' : 'Add to itinerary';
   const isOnItinerary = useAppSelector((state) => selectIsIdeaOnItinerary(state, idea));
   // Keyed per rendered card, not per idea: the same idea can sit on Overview and in the Ideas list.
   const overlayId = useId();
@@ -326,7 +330,7 @@ function IdeaDetailsOverlay({ trip, idea, currentUserId, renderTrigger }: IdeaDe
               <div className='flex flex-col gap-2'>
                 {startConverting && (
                   <Button type='button' size='lg' onClick={startConverting}>
-                    Add to itinerary
+                    {addLabel}
                   </Button>
                 )}
                 {idea.linkUrl && (
@@ -363,6 +367,7 @@ function IdeaDetailsOverlay({ trip, idea, currentUserId, renderTrigger }: IdeaDe
               onEdit={null}
               onDelete={null}
               onAddToItinerary={null}
+              addLabel={addLabel}
             />
           )}
         </Drawer>
@@ -394,6 +399,7 @@ function IdeaDetailsOverlay({ trip, idea, currentUserId, renderTrigger }: IdeaDe
               onEdit={startEditing}
               onDelete={startAdminDelete}
               onAddToItinerary={startConverting}
+              addLabel={addLabel}
             />
           )}
         </Popover>
