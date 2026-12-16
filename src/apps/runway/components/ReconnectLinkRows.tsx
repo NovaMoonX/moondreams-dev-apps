@@ -86,13 +86,8 @@ function ReconnectLinkRows() {
               >
                 <Check className='h-4 w-4' strokeWidth={3} />
               </span>
-              <span className='min-w-0 flex-1'>
-                <span className='block text-sm font-medium'>
-                  {LINK_WORDS.reconnectedTitle(entry.bank)}
-                </span>
-                <span className='text-muted-foreground block text-[13px]'>
-                  {LINK_WORDS.reconnectedNote}
-                </span>
+              <span className='min-w-0 flex-1 text-sm font-medium'>
+                {LINK_WORDS.reconnectedTitle(entry.bank)}
               </span>
             </div>
           </div>
@@ -122,17 +117,10 @@ function ReconnectLinkRows() {
                   <Landmark className='h-4 w-4' />
                 )}
               </span>
-              <span className='min-w-0 flex-1'>
-                <span className='block text-sm font-medium'>
-                  {isBusy
-                    ? LINK_WORDS.reconnectingTitle(link.bank)
-                    : LINK_WORDS.reconnectTitle(link.bank)}
-                </span>
-                <span className='text-muted-foreground block text-[13px]'>
-                  {isBusy
-                    ? LINK_WORDS.reconnectingNote
-                    : LINK_WORDS.reconnectNote}
-                </span>
+              <span className='min-w-0 flex-1 text-sm font-medium'>
+                {isBusy
+                  ? LINK_WORDS.reconnectingTitle(link.bank)
+                  : LINK_WORDS.reconnectTitle(link.bank)}
               </span>
               {!isBusy && (
                 <ChevronRight

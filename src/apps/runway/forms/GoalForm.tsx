@@ -495,7 +495,6 @@ function GoalFormBody({
                 label={HOW_OFTEN_WORDS.current}
                 value={formData.current}
                 onChange={(current) => set({ current })}
-                hint={HOW_OFTEN_WORDS.currentHint}
               />
             ),
           } satisfies QuestionStep,
@@ -527,11 +526,7 @@ function GoalFormBody({
             value={formData.date ?? ''}
             onChange={(event) => set({ date: event.target.value })}
           />
-          {formData.date === null ? (
-            <p className='text-muted-foreground text-sm'>
-              {FORM_FLOW_WORDS.noDateHint}
-            </p>
-          ) : (
+          {formData.date !== null && (
             <div>
               <RevealChip onClick={() => set({ date: null })}>
                 {FORM_FLOW_WORDS.noDate}

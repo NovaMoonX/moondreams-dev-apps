@@ -1687,14 +1687,14 @@ export const selectLostPairs = createSelector(
         ),
 );
 
-/** True while "I'm not sorting yet" is on. */
+/** True while "Sort new charges later" is on. */
 export const selectIsSortingPaused = (state: RootState) =>
   state.runway.plan?.sorting?.isPaused ?? false;
 
 export const selectSorting = (state: RootState) =>
   state.runway.plan?.sorting ?? null;
 
-/** Whether "I'm not sorting yet" keeps a charge out of Needs a home (paused, or made before sorting began); the list adds its own exceptions for pairs and lost links. */
+/** Whether "Sort new charges later" keeps a charge out of Needs a home (paused, or made before sorting began); the list adds its own exceptions for pairs and lost links. */
 export const isQuietBySorting = (
   purchase: Pick<OpenPurchase, 'amountCents' | 'createdAt'>,
   sorting: SortingState | null,

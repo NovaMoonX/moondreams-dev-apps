@@ -337,7 +337,6 @@ function HorizonFromPayView({
               value={amount}
               onChange={setAmount}
               disabled={isSaving}
-              hint={HORIZON_WORDS.putPayOnTop(name)}
             />
           </ClearOfFooter>
           <EffectPreview changeJson={changeJson} isStandingQuiet />
@@ -348,7 +347,6 @@ function HorizonFromPayView({
                 isDestructive
                 icon={<X />}
                 label={HORIZON_WORDS.putPayTakeOff}
-                subtitle={HORIZON_WORDS.putPayTakeOffSub(name)}
                 isDisabled={isSaving}
                 onClick={() => void save(true)}
               />

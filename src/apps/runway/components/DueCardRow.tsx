@@ -7,17 +7,12 @@ import { CARD_WORDS } from '@apps/runway/constants';
 interface DueCardRowProps {
   /** The sentence that says which card is due and what waits on it. */
   sentence: string;
-  /** Why it is still open, shown before "Pay it off". */
-  note: string | null;
   onOpen: () => void;
 }
 
 /** A card that is coming due, as a row of "Things to fix" that opens its Pay off. */
-function DueCardRow({ sentence, note, onOpen }: DueCardRowProps) {
-  const subtext =
-    note === null
-      ? CARD_WORDS.dueWarningOpen
-      : `${note} · ${CARD_WORDS.dueWarningOpen}`;
+function DueCardRow({ sentence, onOpen }: DueCardRowProps) {
+  const subtext = CARD_WORDS.dueWarningOpen;
   return (
     <Button
       type='button'

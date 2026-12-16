@@ -529,7 +529,6 @@ function EnvelopeFormBody({
             label={FORM_FLOW_WORDS.max}
             value={formData.max}
             onChange={(max) => set({ max })}
-            hint={FORM_FLOW_WORDS.maxHint}
           />
           {formData.max !== '' && (
             <RevealChip onClick={() => set({ max: '' })}>

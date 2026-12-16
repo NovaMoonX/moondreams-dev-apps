@@ -22,14 +22,9 @@ function SetupLanding({ isStarted }: { isStarted: boolean }) {
   return (
     <div className='page'>
       <div className='mx-auto max-w-xl space-y-8 pt-10 pb-6'>
-        <div className='space-y-1'>
-          <h1 className='text-3xl font-semibold text-balance'>
-            {isContinuing ? SETUP_WORDS.startedTitle : SETUP_WORDS.newTitle}
-          </h1>
-          <p className='text-muted-foreground text-pretty'>
-            {isContinuing ? SETUP_WORDS.startedBody : SETUP_WORDS.newBody}
-          </p>
-        </div>
+        <h1 className='text-3xl font-semibold text-balance'>
+          {isContinuing ? SETUP_WORDS.startedTitle : SETUP_WORDS.newTitle}
+        </h1>
         <SetupSteps progress={{ income, bill, spending: envelope + goal }} />
         <Button
           size='lg'

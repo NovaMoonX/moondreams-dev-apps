@@ -116,7 +116,7 @@ function ProblemRow({ group }: ProblemRowProps) {
         type='button'
         variant='tertiary'
         className='text-foreground! h-auto min-h-14 w-full items-start justify-start gap-3 rounded-none p-3! text-left font-normal whitespace-normal'
-        aria-label={`${title}, ${detail}. ${getDoorLabel()}`}
+        aria-label={`${title}${detail ? `, ${detail}` : ''}. ${getDoorLabel()}`}
         onClick={open}
       >
         <span

@@ -26,11 +26,7 @@ import {
   groupProblems,
   type ProblemGroup,
 } from '@apps/runway/utils/lookaheadText';
-import {
-  describeDueCard,
-  describeDueNote,
-  getCardName,
-} from '@apps/runway/utils/cardText';
+import { describeDueCard, getCardName } from '@apps/runway/utils/cardText';
 import { todayAsUtcDate } from '@apps/runway/engine/dates';
 import type { PayTransfer } from '@apps/runway/engine/payTransfers';
 import { EmailWarningRow } from '@apps/runway/components/EmailOverdueRow';
@@ -369,7 +365,6 @@ function LookaheadWarnings({
                 {row.kind === 'card' ? (
                   <DueCardRow
                     sentence={describeDue(row.due)}
-                    note={describeDueNote(row.due)}
                     onOpen={() => openPay(row.due)}
                   />
                 ) : row.kind === 'notShared' ? (
@@ -411,9 +406,7 @@ function LookaheadWarnings({
                   isOpen={isAllShown}
                   onClick={() => setIsAllShown((current) => !current)}
                 >
-                  {isAllShown
-                    ? 'Show fewer'
-                    : `Show ${rows.length - FIX_ROWS_SHOWN} more`}
+                  {isAllShown ? 'Show fewer' : `Show all ${rows.length}`}
                 </ShowMoreButton>
               </li>
             )}

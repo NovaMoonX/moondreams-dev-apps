@@ -405,8 +405,6 @@ function ConfirmSheet({ view, stance, onClose }: ConfirmSheetProps) {
         toCents: to,
       }))}
       usedCount={undoInputs === null ? null : loweredCount}
-      isCovered={cover > 0}
-      isOfferingCover={isOfferingCover}
       isDisabled={isSaving}
       onApply={applyCuts}
       onUndo={undoCuts}
@@ -533,9 +531,6 @@ function ConfirmSheet({ view, stance, onClose }: ConfirmSheetProps) {
           <div className='space-y-3'>
             <BackLink onBack={() => setIsChoosing(false)} />
             <div className='space-y-1'>
-              <InlineNotice tone='info'>
-                {CONFIRM_WORDS.adjustIntro}
-              </InlineNotice>
               <div
                 className='flex flex-wrap items-baseline justify-between gap-x-3 pt-1'
                 role='status'

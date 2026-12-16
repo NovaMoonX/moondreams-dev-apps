@@ -144,8 +144,6 @@ interface CutsSectionProps {
   suggested: readonly SuggestedCut[];
   /** How many items got less from the last "Use these", while its Undo stands; null otherwise. */
   usedCount: number | null;
-  isCovered: boolean;
-  isOfferingCover: boolean;
   isDisabled: boolean;
   onApply: () => void;
   onUndo: () => void;
@@ -156,8 +154,6 @@ export function CutsSection({
   id,
   suggested,
   usedCount,
-  isCovered,
-  isOfferingCover,
   isDisabled,
   onApply,
   onUndo,
@@ -180,13 +176,6 @@ export function CutsSection({
       )}
       {suggested.length > 0 && (
         <div className='space-y-3'>
-          <p className='text-muted-foreground text-sm'>
-            {isOfferingCover
-              ? CONFIRM_COVER_WORDS.suggestInstead
-              : isCovered
-                ? CONFIRM_COVER_WORDS.suggestRest
-                : CONFIRM_FLOW_WORDS.suggestIntro}
-          </p>
           <ul className='border-border divide-border divide-y rounded-2xl border'>
             {suggested.slice(0, SUGGESTIONS_SHOWN).map((cut) => (
               <li key={cut.lineId} className='flex items-start gap-3 p-3'>

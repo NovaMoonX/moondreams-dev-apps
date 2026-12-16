@@ -17,7 +17,12 @@ interface ConvertLockRowProps {
 }
 
 /** A convert row that cannot open yet: the same anatomy as its open twin, with the reason as its subtitle and a tap that opens its fix, or the reason when nothing here can fix it. */
-function ConvertLockRow({ label, reason, onFix, isRoomy = false }: ConvertLockRowProps) {
+function ConvertLockRow({
+  label,
+  reason,
+  onFix,
+  isRoomy = false,
+}: ConvertLockRowProps) {
   const [isOpen, setIsOpen] = useState(false);
   const { dialogId, onDialogClose } = useSheetHistory(isOpen, () =>
     setIsOpen(false),

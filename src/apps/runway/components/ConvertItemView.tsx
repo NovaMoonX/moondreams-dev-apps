@@ -228,7 +228,9 @@ function ConvertItemView({
   const getDateBlocker = () => {
     if (!hasDate) return null;
     if (isDateRequired && dateValue === '') {
-      return to === 'bill' ? CONVERT_WORDS.needsDueDate : CONVERT_WORDS.needsDate;
+      return to === 'bill'
+        ? CONVERT_WORDS.needsDueDate
+        : CONVERT_WORDS.needsDate;
     }
     if (isDateBad) return FORM_FLOW_WORDS.pastDay;
     if (targetDate !== null && targetDate > lastDate) {
@@ -518,9 +520,6 @@ function ConvertItemView({
       <SettingsRow
         icon={<Ruler className='size-5' />}
         title={mask(CONVERT_WORDS.stopAt(formatCents(goalTargetCents)))}
-        description={mask(
-          CONVERT_WORDS.stopAtSub(formatCents(goalTargetCents)),
-        )}
         control={
           <AppToggle
             aria-label={mask(
@@ -555,9 +554,7 @@ function ConvertItemView({
           className='text-foreground! relative h-auto min-h-11 w-full justify-between rounded-2xl px-3! py-2 font-normal'
           onClick={showAmounts}
         >
-          <span>
-            {CONVERT_WORDS.showAmounts}
-          </span>
+          <span>{CONVERT_WORDS.showAmounts}</span>
           <Eye className='text-muted-foreground h-5 w-5' aria-hidden='true' />
         </Button>
       )}

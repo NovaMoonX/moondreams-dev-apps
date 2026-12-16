@@ -13,7 +13,7 @@ function NeedsALookRow() {
       type='button'
       variant='tertiary'
       className='text-foreground! h-auto min-h-11 w-full items-center justify-start gap-3 rounded-2xl border border-(--runway-warning-edge) bg-(--runway-warning-soft) px-3! py-1.5 text-left font-normal whitespace-normal'
-      aria-label={`${NEEDS_LOOK_WORDS.title}. ${NEEDS_LOOK_WORDS.door}`}
+      aria-label={NEEDS_LOOK_WORDS.title}
       onClick={toggle}
     >
       <span
@@ -22,13 +22,8 @@ function NeedsALookRow() {
       >
         <TriangleAlert className='h-4 w-4' />
       </span>
-      <span className='min-w-0 flex-1'>
-        <span className='block text-sm font-medium'>
-          {NEEDS_LOOK_WORDS.title}
-        </span>
-        <span className='text-muted-foreground block text-[13px]'>
-          {NEEDS_LOOK_WORDS.door}
-        </span>
+      <span className='min-w-0 flex-1 text-sm font-medium'>
+        {NEEDS_LOOK_WORDS.title}
       </span>
       <ChevronRight
         className='text-muted-foreground h-4 w-4 shrink-0'

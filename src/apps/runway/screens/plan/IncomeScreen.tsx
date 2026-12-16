@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Banknote, ChevronRight } from 'lucide-react';
+import { Banknote, ChevronRight, Loader } from 'lucide-react';
 
 import { Button } from '@moondreamsdev/dreamer-ui/components';
 
@@ -75,7 +75,7 @@ const describeEnding = ({ ending }: PayLineSealed) => {
 const describeFunds = (names: string[]) => {
   const shown = names.slice(0, MAX_SHOWN_NAMES).join(', ');
   const more = names.length - MAX_SHOWN_NAMES;
-  return `Pays first: ${more > 0 ? `${shown} and ${more} more` : shown}`;
+  return `First: ${more > 0 ? `${shown} and ${more} more` : shown}`;
 };
 
 interface SourceRowProps {
@@ -196,7 +196,6 @@ function PayLineRow({
           )}
           quickChange={{
             label: ITEM_SHEET_R2_WORDS.change,
-            subtitle: ITEM_SHEET_R2_WORDS.changeAmountSub,
             step: 'amount',
           }}
           onClose={() => {
@@ -246,14 +245,17 @@ function IncomeScreen() {
   const getBody = () => {
     if (!isLoaded) {
       return (
-        <p className='text-muted-foreground text-sm'>Getting your income.</p>
+        <Loader
+          className='text-muted-foreground h-5 w-5 animate-spin'
+          role='status'
+          aria-label='Loading'
+        />
       );
     }
     if (sources.length === 0) {
       return (
         <EmptyCard icon={<Banknote className='h-5 w-5' />}>
-          Start with where your money comes from. Each pay you add shows up as a
-          coming day on Days.
+          Start with your pay.
         </EmptyCard>
       );
     }

@@ -275,11 +275,9 @@ function HorizonEndView({
   const getFreeLine = (to: HorizonWhere) => {
     const money = formatCents(leftCents);
     if (to.kind === 'free') return HORIZON_END_WORDS.freeUp(money);
-    return `${HORIZON_END_WORDS.freeSame} ${
-      to.kind === 'place'
-        ? HORIZON_END_WORDS.placeGets(to.name, money)
-        : HORIZON_END_WORDS.heldStays(money, horizon.name)
-    }`;
+    return to.kind === 'place'
+      ? HORIZON_END_WORDS.placeGets(to.name, money)
+      : HORIZON_END_WORDS.heldStays(money, horizon.name);
   };
   const changeJson =
     where !== null
@@ -674,15 +672,10 @@ function HorizonEndView({
             {
               value: 'cancel' as const,
               title: HORIZON_END_WORDS.changesCancelTitle(changeRows.length),
-              body: HORIZON_END_WORDS.changesCancelBody(changeRows.length),
             },
             {
               value: 'keep' as const,
-              title: HORIZON_END_WORDS.changesKeepTitle(
-                horizon.name,
-                changeRows.length,
-              ),
-              body: HORIZON_END_WORDS.changesKeepBody(changeRows.length),
+              title: HORIZON_END_WORDS.changesKeepTitle(changeRows.length),
             },
           ]}
           value={changesPick}
@@ -776,7 +769,6 @@ function HorizonEndView({
             {
               value: 'free' as const,
               title: HORIZON_END_WORDS.freeTitle,
-              body: HORIZON_END_WORDS.freeBody,
             },
             {
               value: 'keep' as const,
@@ -790,7 +782,7 @@ function HorizonEndView({
               body:
                 pick === 'place' && place
                   ? HORIZON_END_WORDS.placePicked(place.name)
-                  : HORIZON_END_WORDS.placeRowSub,
+                  : undefined,
             },
           ]}
           value={pick}

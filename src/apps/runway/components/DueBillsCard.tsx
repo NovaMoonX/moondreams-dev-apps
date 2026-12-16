@@ -143,7 +143,7 @@ function DueBillRow({ due, payment, emoji, today, onOpen }: DueBillRowProps) {
         type: isWritten ? 'success' : 'info',
       });
     } catch {
-      addToast({ title: DUE_WORDS.undoFailed(name), type: 'error' });
+      addToast({ title: DUE_WORDS.undoFailed, type: 'error' });
     } finally {
       isUndoing.current = false;
     }
@@ -545,10 +545,6 @@ function DueBillsCard({
     return isAnyLate ? DUE_WORDS.titleLate : DUE_WORDS.title;
   };
   const title = getTitle();
-  const count =
-    due.length > 1
-      ? DUE_WORDS.count(due.length, isAnyLate, costRows.length > 0)
-      : null;
   const firstCheckAt =
     due.length > 0
       ? shown.findIndex(
@@ -629,19 +625,10 @@ function DueBillsCard({
               </ShowMoreButton>
             )
           }
-          subtitle={count ?? undefined}
         />
       ) : (
         <div className='flex min-h-7 items-center justify-between gap-3'>
-          <h3 className='min-w-0 text-sm font-semibold'>
-            {title}
-            {count && (
-              <span className='text-muted-foreground font-normal'>
-                {' · '}
-                {count}
-              </span>
-            )}
-          </h3>
+          <h3 className='min-w-0 text-sm font-semibold'>{title}</h3>
         </div>
       )}
       <ul className='border-border divide-border bg-card divide-y rounded-2xl border'>

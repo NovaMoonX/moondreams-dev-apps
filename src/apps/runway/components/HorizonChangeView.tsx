@@ -140,8 +140,8 @@ function HorizonChangeView({
                 plan={side.plan}
                 costs={side.payload.costs}
                 heldCents={side.heldCents}
-                isSetAsideUsed={side.isSetAsideUsed}
                 stance={stance}
+                isSetAsideUsed={side.isSetAsideUsed}
               />
             )}
           </div>

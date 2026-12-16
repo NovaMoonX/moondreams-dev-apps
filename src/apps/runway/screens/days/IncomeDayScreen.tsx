@@ -5,7 +5,6 @@ import { Button } from '@moondreamsdev/dreamer-ui/components';
 import { useToast } from '@moondreamsdev/dreamer-ui/hooks';
 
 import NeedsALookRow from '@apps/runway/components/NeedsALookRow';
-import InlineNotice from '@/components/InlineNotice';
 import ActionGroup from '@/components/ActionGroup';
 import ActionRow from '@/components/ActionRow';
 import EmptyCard from '@/components/EmptyCard';
@@ -333,8 +332,6 @@ function DraftDay({ dayKey, onClose }: IncomeDayScreenProps) {
   );
   const isFix = (line: DraftLineData) =>
     line.part === null && fixIds.has(line.itemId);
-  const lesserCount =
-    lookahead === null ? 0 : unfunded.filter((line) => !isFix(line)).length;
   const title = day.sourceName ?? day.payLineName;
 
   const undated = lookahead?.undated ?? [];
@@ -472,8 +469,7 @@ function DraftDay({ dayKey, onClose }: IncomeDayScreenProps) {
         )}
         {draft.lines.length === 0 ? (
           <EmptyCard icon={<Mail className='h-5 w-5' />}>
-            Nothing is set to be funded from this day. Add an envelope or a bill
-            in Plan and it will show here.
+            Nothing planned for this day
           </EmptyCard>
         ) : (
           <div className='space-y-4'>
@@ -510,16 +506,11 @@ function DraftDay({ dayKey, onClose }: IncomeDayScreenProps) {
                 <ul className='border-border divide-border bg-card divide-y rounded-2xl border'>
                   {unfunded.map(renderLine)}
                 </ul>
-                {lesserCount > 0 && (
-                  <InlineNotice tone='info'>
-                    {DRAFT_WORDS.lesserLeft(lesserCount, unfunded.length)}
-                  </InlineNotice>
-                )}
               </div>
             )}
           </div>
         )}
-        <ActionGroup isRoomy caption={ITEM_SHEET_WORDS.dayMore}>
+        <ActionGroup isRoomy>
           <ActionRow
             isGrouped
             isRoomy
@@ -528,7 +519,7 @@ function DraftDay({ dayKey, onClose }: IncomeDayScreenProps) {
             label={ITEM_SHEET_WORDS.funds}
             subtitle={
               fundsNames.length === 0
-                ? ITEM_SHEET_WORDS.fundsSub
+                ? undefined
                 : fundsNames.length > 3
                   ? `${fundsNames.slice(0, 3).join(', ')} and ${fundsNames.length - 3} more`
                   : fundsNames.join(', ')

@@ -133,11 +133,6 @@ function CostLineSheet({
                 hasChevron
                 icon={<CalendarClock />}
                 label={PAY_SHARE_WORDS.action}
-                subtitle={
-                  isPickedPay
-                    ? HORIZON_WORDS.costActionSubOnePay
-                    : HORIZON_WORDS.costActionSub(date)
-                }
                 onClick={() => setView('change')}
               />
             )}
@@ -147,7 +142,6 @@ function CostLineSheet({
                 isRoomy
                 icon={<Undo2 />}
                 label={PAY_SHARE_WORDS.backToPlan}
-                subtitle={PAY_SHARE_WORDS.backToPlanSub}
                 onClick={() => {
                   onResetShare(line);
                   onClose();
@@ -161,7 +155,6 @@ function CostLineSheet({
                 hasChevron
                 icon={<DoorOpen />}
                 label={HORIZON_WORDS.openItem(itemName)}
-                subtitle={HORIZON_WORDS.openItemSub}
                 onClick={() => setView('item')}
               />
             )}

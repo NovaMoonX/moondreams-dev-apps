@@ -137,11 +137,10 @@ export function useMergeWithUndo() {
               getPurchaseTitle(merged[0].typed, nameOf),
             )
           : NEEDS_HOME_WORDS.matchedMany(merged.length),
-      description: isEmail
-        ? undefined
-        : merged.length === 1
-          ? NEEDS_HOME_WORDS.matchedOneSub
-          : NEEDS_HOME_WORDS.matchedManySub,
+      description:
+        isEmail || merged.length !== 1
+          ? undefined
+          : NEEDS_HOME_WORDS.matchedOneSub,
       type: 'success',
       duration: UNDO_WINDOW_MS,
       action: {
