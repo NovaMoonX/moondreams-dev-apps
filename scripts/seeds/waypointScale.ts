@@ -36,7 +36,7 @@ async function writeAll(firestore: Firestore, writes: { path: string; data: Reco
   }
 }
 
-/** Seeds a deliberately oversized trip (120 members, a live timeline, 150 expenses) for scale checks; returns the documents written. Emulators only. */
+/** Seeds a deliberately oversized trip (120 members, a live timeline, 150 expenses and 38 more that closed out) for scale checks; returns the documents written. Emulators only. */
 export async function seedWaypointScaleTrip({ context, tripStart, alexUid, taylorUid, jamieUid, timezone }: ScaleInput) {
   const firestore = context.firestore;
   const joinedAt = context.now - DAY_MS;
@@ -316,7 +316,44 @@ export async function seedWaypointScaleTrip({ context, tripStart, alexUid, taylo
       note: null,
       groupLabel: index % 10 === 0 ? `Day ${(index % TRIP_DAYS) + 1} meals` : null,
       linkedTo: index % 4 === 0 ? { kind: 'EVENT', id: `scale-event-${index}` } : null,
+      reopenedAt: null,
       createdBy: alexUid,
+      createdAt: joinedAt,
+      lastEditedAt: context.now,
+    });
+  });
+
+  // Closed ones: days outside the trip that ended before the trip's first midnight, so about 30 are closed across four days and 8 more sit on day 0.
+  const closedCount = 38;
+  const closedMemberStatus = Object.fromEntries(memberUids.map((uid) => [uid, { isPaid: false, paidAt: null, markedByUid: null, log: [] }]));
+  Array.from({ length: closedCount }, (_, index) => index).forEach((index) => {
+    const id = `scale-closed-expense-${index}`;
+    const isRange = index % 3 === 0;
+    add(`${tripPath}/expenses/${id}`, {
+      id,
+      tripId: TRIP_ID,
+      dayIndex: index < 30 ? -3 + (index % 4) : 0,
+      title: `${['Deposit', 'Tour', 'Shuttle', 'Tasting'][index % 4]} (closed) #${index + 1}`,
+      amount: isRange ? null : 60 + (index % 9) * 10,
+      amountMin: isRange ? 100 : null,
+      amountMax: isRange ? 180 : null,
+      paidAmount: null,
+      currency: 'USD',
+      isPerPerson: index % 5 === 0,
+      payerUid: null,
+      status: 'EXPECTED',
+      category: EXPENSE_CATEGORIES[index % EXPENSE_CATEGORIES.length],
+      customCategoryLabel: null,
+      targetType: 'EVERYONE_CURRENT',
+      targetMemberIds: memberUids,
+      splitAmounts: null,
+      paidMemberStatus: closedMemberStatus,
+      earlyPayments: {},
+      note: null,
+      groupLabel: null,
+      linkedTo: null,
+      reopenedAt: null,
+      createdBy: index % 4 === 0 ? taylorUid : alexUid,
       createdAt: joinedAt,
       lastEditedAt: context.now,
     });
@@ -334,6 +371,7 @@ export async function seedWaypointScaleTrip({ context, tripStart, alexUid, taylo
       category: EXPENSE_CATEGORIES[index % EXPENSE_CATEGORIES.length],
       customCategoryLabel: null,
       note: null,
+      reopenedAt: null,
       createdAt: joinedAt,
       lastEditedAt: joinedAt,
     });

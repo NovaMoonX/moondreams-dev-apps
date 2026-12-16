@@ -19,7 +19,7 @@ Built:
 - [x] Trips with roles (Admin, Editor, Commenter, Viewer), invite codes, and adding people by email
 - [x] Day-by-day timeline with transit details, multiple stays and car rentals
 - [x] Before the Road checklist, with private tasks and to-dos linked to events
-- [x] Expense splitting, early payments and a private Just for me list
+- [x] Expense splitting, early payments, a private Just for me list, and expected expenses that close out once their day has passed
 - [x] Live trip mode with the Now pill, arrive-by times and weather by day
 - [x] Filling in a flight, stay or rental from a photo or PDF of the confirmation
 - [x] Ideas board, shared album link, copying the trip as Markdown, and packing suggestions for the weather

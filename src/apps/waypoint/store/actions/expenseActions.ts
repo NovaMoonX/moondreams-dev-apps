@@ -4,6 +4,7 @@ import {
   deleteDoc,
   deleteField,
   doc,
+  runTransaction,
   setDoc,
   updateDoc,
 } from 'firebase/firestore';
@@ -11,6 +12,7 @@ import {
 import { db } from '@/lib/firebase/config';
 import { runHeldTransaction } from '@apps/waypoint/store/actions/heldTransaction';
 import { PLAN_COLLECTIONS } from '@apps/waypoint/constants';
+import { getReopenedAtForUnpaid } from '@apps/waypoint/utils/expenseCloseOut';
 import {
   emptyRepaidStatus,
   flipRepaidStatus,
@@ -164,6 +166,7 @@ export const createExpense = createAsyncThunk<
     note: input.note?.trim() || null,
     groupLabel: input.groupLabel?.trim() || null,
     linkedTo: input.linkedTo,
+    reopenedAt: null,
     createdBy: input.uid,
     createdAt: now,
     lastEditedAt: now,
@@ -229,6 +232,10 @@ export const updateExpense = createAsyncThunk<
     groupLabel: input.groupLabel?.trim() || null,
     isPerPerson: input.isPerPerson,
     linkedTo: input.linkedTo,
+    ...(input.dayIndex !== input.expense.dayIndex ||
+    JSON.stringify(input.linkedTo) !== JSON.stringify(input.expense.linkedTo)
+      ? { reopenedAt: null }
+      : {}),
     // Custom shares add up to the old price, so a new price starts over from an even split.
     ...(input.amount !== input.expense.amount ||
     input.isPerPerson !== input.expense.isPerPerson
@@ -294,6 +301,8 @@ export const linkExpenseToPlan = createAsyncThunk<
       const changes = {
         linkedTo: link,
         dayIndex: current.dayIndex ?? dayIndex,
+        // A link rule on a paid expense allows only these fields, and a paid expense never closes.
+        ...(current.status === 'EXPECTED' ? { reopenedAt: null } : {}),
         lastEditedAt: Date.now(),
       };
       transaction.update(expenseRef, changes);
@@ -415,6 +424,11 @@ export const markExpensePaid = createAsyncThunk<
           amountMax: knownAmount !== null ? null : current.amountMax,
           paidAmount:
             knownAmount === null && current.amount === null ? paidAmount : null,
+          // Custom shares add up to the old price, so a new price splits evenly again.
+          ...(knownAmount !== null && knownAmount !== current.amount && current.splitAmounts !== null
+            ? { splitAmounts: null }
+            : {}),
+          reopenedAt: null,
           lastEditedAt: Date.now(),
         };
         transaction.update(expenseRef, changes);
@@ -428,8 +442,13 @@ export const markExpensePaid = createAsyncThunk<
 /** Puts a paid expense back to expected, clearing everyone's "repaid" marks (their history stays, with one reset entry) so paying it again starts clean. */
 export const markExpenseUnpaid = createAsyncThunk<
   TripExpense,
-  { expense: TripExpense; actorUid: string }
->('waypoint/expenses/markUnpaid', async ({ expense, actorUid }) => {
+  {
+    expense: TripExpense;
+    actorUid: string;
+    /** The expense's close instant, so unpaid after its day reads Expected again, not Closed. */
+    closeInstant: number | null;
+  }
+>('waypoint/expenses/markUnpaid', async ({ expense, actorUid, closeInstant }) => {
   const now = Date.now();
   const expenseRef = getExpenseRef(expense.tripId, expense.id);
   const updatedExpense = await runHeldTransaction(
@@ -447,6 +466,7 @@ export const markExpenseUnpaid = createAsyncThunk<
         status: 'EXPECTED' as const,
         payerUid: null,
         paidAmount: null,
+        reopenedAt: getReopenedAtForUnpaid(closeInstant, now),
         paidMemberStatus: Object.fromEntries(
           Object.keys(current.paidMemberStatus ?? {}).map((uid) => {
             const status = getRepaidStatus(current, uid);
@@ -463,6 +483,36 @@ export const markExpenseUnpaid = createAsyncThunk<
     },
   ).catch(explainDenied);
   return updatedExpense;
+});
+
+/** Writes `reopenedAt` through a held transaction so the row moves at once; returns what it replaced so an Undo can restore it. */
+export const putExpenseBack = createAsyncThunk<
+  { previous: number | null; written: number | null },
+  {
+    expense: TripExpense;
+    /** Omitted to put it back now; a number or `null` restores an earlier value (Undo). */
+    reopenedAt?: number | null;
+    /** Undo only: what the put-back wrote; the restore is refused if the expense has changed since. */
+    expectedReopenedAt?: number | null;
+  }
+>('waypoint/expenses/putBack', async ({ expense, reopenedAt, expectedReopenedAt }) => {
+  const expenseRef = getExpenseRef(expense.tripId, expense.id);
+  return runHeldTransaction(expense.tripId, async (transaction) => {
+    const snapshot = await transaction.get(expenseRef);
+    if (!snapshot.exists()) {
+      throw new Error('This expense no longer exists.');
+    }
+    const current = snapshot.data() as Partial<TripExpense>;
+    if (current.status === 'PAID') {
+      throw new Error('Someone already marked this as paid.');
+    }
+    if (expectedReopenedAt !== undefined && (current.reopenedAt ?? null) !== expectedReopenedAt) {
+      throw new Error('Someone changed this expense since.');
+    }
+    const written = reopenedAt === undefined ? Date.now() : reopenedAt;
+    transaction.update(expenseRef, { reopenedAt: written, lastEditedAt: Date.now() });
+    return { previous: current.reopenedAt ?? null, written };
+  }).catch(explainDenied);
 });
 
 interface ToggleExpenseRepaidInput {
@@ -625,6 +675,7 @@ export const createPersonalExpense = createAsyncThunk<
       id: expenseRef.id,
       tripId,
       currency: 'USD',
+      reopenedAt: null,
       createdAt: now,
       lastEditedAt: now,
     };
@@ -635,21 +686,43 @@ export const createPersonalExpense = createAsyncThunk<
 
 export const setPersonalExpenseStatus = createAsyncThunk<
   void,
-  { uid: string; expenseId: string; status: ExpenseStatus }
->('waypoint/personalExpenses/setStatus', async ({ uid, expenseId, status }) => {
+  { uid: string; expenseId: string; status: ExpenseStatus; closeInstant: number | null }
+>('waypoint/personalExpenses/setStatus', async ({ uid, expenseId, status, closeInstant }) => {
+  const now = Date.now();
   await updateDoc(doc(personalExpensesRef(uid), expenseId), {
     status,
-    lastEditedAt: Date.now(),
+    reopenedAt: status === 'PAID' ? null : getReopenedAtForUnpaid(closeInstant, now),
+    lastEditedAt: now,
+  });
+});
+
+export const putPersonalExpenseBack = createAsyncThunk<
+  { previous: number | null; written: number | null },
+  { uid: string; expenseId: string; reopenedAt?: number | null; expectedReopenedAt?: number | null }
+>('waypoint/personalExpenses/putBack', async ({ uid, expenseId, reopenedAt, expectedReopenedAt }) => {
+  const expenseRef = doc(personalExpensesRef(uid), expenseId);
+  return runTransaction(db, async (transaction) => {
+    const snapshot = await transaction.get(expenseRef);
+    if (!snapshot.exists()) {
+      throw new Error('This expense no longer exists.');
+    }
+    const current = snapshot.data() as Partial<PersonalExpense>;
+    if (expectedReopenedAt !== undefined && (current.reopenedAt ?? null) !== expectedReopenedAt) {
+      throw new Error('Someone changed this expense since.');
+    }
+    const written = reopenedAt === undefined ? Date.now() : reopenedAt;
+    transaction.update(expenseRef, { reopenedAt: written, lastEditedAt: Date.now() });
+    return { previous: current.reopenedAt ?? null, written };
   });
 });
 
 export const updatePersonalExpense = createAsyncThunk<
   void,
-  { uid: string; expenseId: string } & PersonalExpenseFields,
+  { uid: string; expenseId: string; previousDayIndex: number | null } & PersonalExpenseFields,
   { rejectValue: string }
 >(
   'waypoint/personalExpenses/update',
-  async ({ uid, expenseId, ...input }, { rejectWithValue }) => {
+  async ({ uid, expenseId, previousDayIndex, ...input }, { rejectWithValue }) => {
     const fields = getPersonalExpenseFields(input);
     if (typeof fields === 'string') {
       return rejectWithValue(fields);
@@ -657,6 +730,7 @@ export const updatePersonalExpense = createAsyncThunk<
 
     await updateDoc(doc(personalExpensesRef(uid), expenseId), {
       ...fields,
+      ...(fields.dayIndex !== previousDayIndex || fields.status === 'PAID' ? { reopenedAt: null } : {}),
       lastEditedAt: Date.now(),
     });
   },

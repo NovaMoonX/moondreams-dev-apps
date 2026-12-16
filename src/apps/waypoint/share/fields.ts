@@ -215,6 +215,7 @@ const TRIP_EXPENSE_FIELDS = {
   note: 'never',
   groupLabel: 'never',
   linkedTo: 'never',
+  reopenedAt: 'notUseful',
   createdBy: 'notUseful',
   createdAt: 'notUseful',
   lastEditedAt: 'notUseful',
@@ -231,6 +232,7 @@ const PERSONAL_EXPENSE_FIELDS = {
   category: 'never',
   customCategoryLabel: 'never',
   note: 'never',
+  reopenedAt: 'never',
   createdAt: 'never',
   lastEditedAt: 'never',
 } satisfies Record<keyof PersonalExpense, ShareDecision>;
