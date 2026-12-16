@@ -71,7 +71,9 @@ function SettingsScreen({ uid }: SettingsScreenProps) {
         <span className='font-medium'>About the numbers:</span> nutrition values
         are approximate, based on USDA FoodData Central.
       </p>
-      {hasBrandLogos() && <LogoCredit subject='Store logos' className='px-1' />}
+      {hasBrandLogos() && (
+        <LogoCredit subject='Store and website logos' className='px-1' />
+      )}
     </section>
   );
 }
