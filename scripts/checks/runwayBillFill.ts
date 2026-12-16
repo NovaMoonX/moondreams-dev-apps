@@ -180,8 +180,9 @@ const horizon = utc(2027, 10, 1);
     horizon,
   );
   assert.equal(
-    describeBillReadiness(payment, { coveredCents: 0, shortCents: 0 }).line,
-    '$120.00 set aside so far',
+    getBillFill(payment, null, today)?.summary.setAsideCents,
+    12_000,
+    'the door caption counts confirmed money only',
   );
 }
 
@@ -204,8 +205,8 @@ const horizon = utc(2027, 10, 1);
   assert.equal(fill.summary.isOnTrack, false);
   assert.equal(fill.summary.shortCents, 24_000, 'the rest is what is missing');
   assert.equal(
-    describeBillReadiness(payment, null).line,
-    '$120.00 set aside so far',
+    describeBillReadiness(payment, null).lead?.text,
+    '$120.00 set aside',
   );
 
   const scaled = getBillFill(

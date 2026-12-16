@@ -1,4 +1,4 @@
-import { ChevronRight } from 'lucide-react';
+import { AlertTriangle, Check, ChevronRight, Flag } from 'lucide-react';
 
 import { Button } from '@moondreamsdev/dreamer-ui/components';
 import { join } from '@moondreamsdev/dreamer-ui/utils';
@@ -50,14 +50,26 @@ const getTrackClass = (step: BillFillStep | null) => {
   return step.isIn ? 'runway-fill-in' : 'runway-fill-planned';
 };
 
-const getDotClass = (row: Row) => {
-  if (row.type === 'due')
-    return 'border-foreground bg-card rounded-sm border-2';
-  const { step } = row;
-  if (step.isIn) return 'border-primary bg-primary rounded-full border-2';
-  if (step.isWaiting)
-    return 'bg-card rounded-full border-2 border-(--runway-warning-edge) ring-2 ring-(--runway-warning-soft)';
-  return 'border-primary/60 bg-card rounded-full border-2';
+const getDotClass = (step: BillFillStep) => {
+  if (step.isIn) return 'border-primary bg-primary';
+  if (step.isWaiting || step.gapCents > 0)
+    return 'bg-(--color-card) border-(--runway-warning-edge) shadow-[0_0_0_3px_var(--runway-warning-soft)]';
+  return 'border-primary/60 bg-(--color-card)';
+};
+
+type Finish = 'met' | 'short' | 'open';
+
+const FINISH_CLASS: Record<Finish, string> = {
+  met: 'runway-pop bg-success text-white shadow-[0_0_0_4px_color-mix(in_oklab,var(--color-success)_22%,transparent)]',
+  short:
+    'bg-(--runway-warning-soft) text-(--runway-warning-ink) border border-(--runway-warning-edge)',
+  open: 'bg-accent text-primary border border-primary/30',
+};
+
+const FINISH_ICON: Record<Finish, typeof Check> = {
+  met: Check,
+  short: AlertTriangle,
+  open: Flag,
 };
 
 /** A bill's next payment drawn as a timeline: each pay or move that fills it, solid where the money is in and striped where it is only planned, with what it holds after each, ending on its due day. */
@@ -113,6 +125,13 @@ function BillFillView({
     return null;
   };
   const notice = getNotice();
+  const finish: Finish =
+    summary.shortCents > 0
+      ? 'short'
+      : summary.fullOn !== null
+        ? 'met'
+        : 'open';
+  const FinishIcon = FINISH_ICON[finish];
   const getDueLine = () => {
     if (summary.shortCents > 0)
       return BILL_FILL_WORDS.dueShortLine(formatCents(summary.shortCents));
@@ -216,24 +235,36 @@ function BillFillView({
                   {next !== undefined && (
                     <span
                       className={join(
-                        'absolute top-5 -bottom-5 left-[7px] w-1.5 -translate-x-px rounded-full',
+                        'absolute top-[21px] -bottom-[21px] left-[11px] w-1.5 -translate-x-1/2 rounded-full',
                         getTrackClass(trackStep),
                       )}
                       aria-hidden='true'
                     />
                   )}
-                  <span
-                    className={join(
-                      'absolute top-3.5 left-0.5 z-10 size-3.5',
-                      getDotClass(row),
-                    )}
-                    aria-hidden='true'
-                  />
+                  {step === null ? (
+                    <span
+                      className={join(
+                        'absolute top-[9px] left-[11px] z-10 flex size-6 -translate-x-1/2 items-center justify-center rounded-full ring-2 ring-(--color-card)',
+                        FINISH_CLASS[finish],
+                      )}
+                      aria-hidden='true'
+                    >
+                      <FinishIcon className='size-3.5' strokeWidth={3} />
+                    </span>
+                  ) : (
+                    <span
+                      className={join(
+                        'absolute top-3.5 left-[11px] z-10 size-3.5 -translate-x-1/2 rounded-full border-2 ring-2 ring-(--color-card)',
+                        getDotClass(step),
+                      )}
+                      aria-hidden='true'
+                    />
+                  )}
                   {canOpen && dayKey !== null ? (
                     <Button
                       type='button'
                       variant='tertiary'
-                      className='text-foreground! h-auto min-h-11 w-full items-start justify-start gap-3 rounded-none py-2.5 pr-0! pl-8! text-left font-normal whitespace-normal'
+                      className='text-foreground! h-auto min-h-11 w-full items-start justify-start gap-3 rounded-none py-2.5 pr-0! pl-9! text-left font-normal whitespace-normal'
                       aria-label={mask(
                         `${BILL_FILL_WORDS.openPay(formatDateOrdinalUTC(step?.on ?? 0))}. ${amount}`,
                       )}
@@ -244,7 +275,7 @@ function BillFillView({
                       {body}
                     </Button>
                   ) : (
-                    <div className='flex min-h-11 items-start gap-3 py-2.5 pl-8'>
+                    <div className='flex min-h-11 items-start gap-3 py-2.5 pl-9'>
                       {body}
                     </div>
                   )}

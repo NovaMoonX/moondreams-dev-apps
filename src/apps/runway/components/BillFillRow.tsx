@@ -3,6 +3,7 @@ import { CalendarArrowUp, ChevronRight, TriangleAlert } from 'lucide-react';
 import { Button } from '@moondreamsdev/dreamer-ui/components';
 
 import { useValuesHidden } from '@/hooks/useValuesHidden';
+import { formatCents } from '@/utils/moneyUtils';
 import NeedsALookRow from '@apps/runway/components/NeedsALookRow';
 import { BILL_FILL_WORDS } from '@apps/runway/constants';
 import { useMaskedText } from '@apps/runway/hooks/useMaskedText';
@@ -14,7 +15,7 @@ interface BillFillRowProps {
   onOpen: () => void;
 }
 
-/** A bill's next payment as a door to how it fills up: whether it is met by its due date, one line on the pays that fill it and a thin bar of what is in against what is planned. While amounts are hidden it draws no bar, and a shortfall is the neutral "needs a look" row. */
+/** A bill's next payment as a door to how it fills up: whether it is met by its due date, one line on the pays that fill it, a thin bar of what is in against what is planned, and what is set aside of the whole under it. While amounts are hidden it draws no bar, and a shortfall is the neutral "needs a look" row. */
 function BillFillRow({ fill, onOpen }: BillFillRowProps) {
   const mask = useMaskedText();
   const { isHidden } = useValuesHidden();
@@ -44,6 +45,11 @@ function BillFillRow({ fill, onOpen }: BillFillRowProps) {
           isHidden ? null : BILL_FILL_WORDS.rowLabel,
           mask(words.title),
           words.sub === null ? null : mask(words.sub),
+          isHidden
+            ? null
+            : mask(
+                `${BILL_FILL_WORDS.setAsideNow(formatCents(Math.max(0, summary.setAsideCents)))} ${BILL_FILL_WORDS.ofTotal(formatCents(summary.totalCents))}`,
+              ),
         ]
           .filter((part) => part !== null)
           .join('. ')}
@@ -71,7 +77,7 @@ function BillFillRow({ fill, onOpen }: BillFillRowProps) {
           )}
           {!isHidden && (
             <span
-              className='bg-muted mt-1.5 flex h-1.5 w-full overflow-hidden rounded-full'
+              className='bg-muted mt-2 flex h-1.5 w-full overflow-hidden rounded-full'
               aria-hidden='true'
             >
               <span
@@ -82,6 +88,20 @@ function BillFillRow({ fill, onOpen }: BillFillRowProps) {
                 className='runway-fill-planned h-full'
                 style={{ width: `${plannedPercent}%` }}
               />
+            </span>
+          )}
+          {!isHidden && (
+            <span className='text-muted-foreground mt-1 flex justify-between gap-3 text-[13px] tabular-nums'>
+              <span>
+                {mask(
+                  BILL_FILL_WORDS.setAsideNow(
+                    formatCents(Math.max(0, summary.setAsideCents)),
+                  ),
+                )}
+              </span>
+              <span className='whitespace-nowrap'>
+                {mask(BILL_FILL_WORDS.ofTotal(formatCents(summary.totalCents)))}
+              </span>
             </span>
           )}
         </span>

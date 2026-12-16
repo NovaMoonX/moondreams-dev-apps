@@ -132,7 +132,7 @@ const useReadiness = (billId: string, payment: BillPayment | null) => {
         ) ?? null),
   );
   return payment === null
-    ? { lead: null, line: null }
+    ? { lead: null }
     : describeBillReadiness(payment, cover);
 };
 
@@ -277,7 +277,6 @@ export function BillSheet({
       .map((cost) => ({ item: version.payload.name, cost: cost.name })),
   )[0];
   const isSelfPaying = useIsSelfPaying(billId, payment?.dueOn ?? null, today);
-  const readiness = useReadiness(billId, payment);
   const stance = effectiveStance(planStance, bill.stanceOverride);
   const amount = formatCents(
     payment && !payment.paid
@@ -357,14 +356,9 @@ export function BillSheet({
       figure={amount}
       fact={fact}
       secondFact={
-        [
-          readiness.line,
-          isSelfPaying && !hasChargedToRow
-            ? AUTO_PAY_WORDS.paysItselfLine
-            : null,
-        ]
-          .filter(Boolean)
-          .join(' · ') || null
+        isSelfPaying && !hasChargedToRow
+          ? AUTO_PAY_WORDS.paysItselfLine
+          : null
       }
       help={rangeText}
       quickChange={

@@ -254,14 +254,13 @@ export function describeBillFunding(
   return result;
 }
 
-/** What an unpaid payment has set aside: a short lead for its row (the figure set aside, or what it is short) and the sheet's line, which counts only money that is confirmed. Nothing for a paid payment. */
+/** What an unpaid payment has set aside, as a short lead for its row: the figure set aside (confirmed money only), or what it is short. Nothing for a paid payment. */
 export function describeBillReadiness(
   payment: BillPayment,
   cover: { coveredCents: Cents; shortCents: Cents } | null,
 ) {
-  if (payment.paid) return { lead: null, line: null };
+  if (payment.paid) return { lead: null };
   const { fundedCents, totalCents } = payment;
-  const date = formatDateOrdinalUTC(payment.dueOn);
   const shortCents = cover?.shortCents ?? 0;
   const coveredCents = cover?.coveredCents ?? 0;
   const payCount = payment.parts.filter((part) => part.cents > 0).length;
@@ -282,14 +281,7 @@ export function describeBillReadiness(
       return { text: BILL_WORDS.coveredLead, isOver: false };
     return null;
   };
-  const getLine = () => {
-    if (totalCents <= 0) return null;
-    if (fundedCents >= totalCents) return BILL_WORDS.setAsideFull(date);
-    if (fundedCents > 0)
-      return BILL_FILL_WORDS.setAsideSoFar(formatCents(fundedCents));
-    return null;
-  };
-  return { lead: getLead(), line: getLine() };
+  return { lead: getLead() };
 }
 
 /** A bill's "How it fills up" door: whether it reaches its due date and the one short line under that. While `isHidden` the words never depend on an amount: one title, and a line that depends only on the pay count. */

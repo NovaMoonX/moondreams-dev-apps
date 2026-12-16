@@ -4,7 +4,11 @@ import { Button } from '@moondreamsdev/dreamer-ui/components';
 
 import { afterBackLayersClose } from '@/hooks/useBackHistory';
 import { useValuesHidden } from '@/hooks/useValuesHidden';
-import { formatDateOrdinalUTC } from '@/utils/formatUtils';
+import {
+  formatDateOrdinalUTC,
+  formatNearDayUTC,
+  formatRelativeDayUTC,
+} from '@/utils/formatUtils';
 import { formatCents } from '@/utils/moneyUtils';
 import FullStrip from '@apps/runway/components/FullStrip';
 import NeedsALookRow from '@apps/runway/components/NeedsALookRow';
@@ -51,7 +55,9 @@ function NextFillRow({
     !hasDoor || lookahead === null
       ? null
       : getNextFill(
-          lookahead.steps.filter((step) => step.dayKey !== exceptDayKey),
+          lookahead.steps.filter(
+            (step) => step.dayKey !== exceptDayKey || step.on === today,
+          ),
           itemId,
         );
   const isOver = heldCents < 0 && !isHidden;
@@ -60,22 +66,27 @@ function NextFillRow({
   if (fill === null && !hasStrip && !hasFull)
     return heldCents < 0 && isHidden && canCover ? <NeedsALookRow /> : null;
 
+  const isThisDay = fill !== null && fill.dayKey === exceptDayKey;
   const getWords = (on: number, cents: Cents) => {
-    const date = formatDateOrdinalUTC(on);
+    const near = formatNearDayUTC(on, today, () => '');
+    const when =
+      near === '' ? NEXT_FILL_WORDS.onDate(formatDateOrdinalUTC(on)) : near;
     const amount = formatCents(cents);
     if (!isOver)
       return {
-        title: NEXT_FILL_WORDS.row(amount, date),
-        sub: NEXT_FILL_WORDS.sub,
+        title: NEXT_FILL_WORDS.row(amount, when),
+        sub: isThisDay ? NEXT_FILL_WORDS.thisDay : NEXT_FILL_WORDS.sub,
       };
     const afterCents = heldCents + cents;
     if (afterCents < 0)
       return {
-        title: NEXT_FILL_WORDS.row(amount, date),
+        title: NEXT_FILL_WORDS.row(amount, when),
         sub: NEXT_FILL_WORDS.stillOver(formatCents(-afterCents)),
       };
     return {
-      title: NEXT_FILL_WORDS.overUntil(date),
+      title: NEXT_FILL_WORDS.overUntil(
+        formatRelativeDayUTC(on, today, formatDateOrdinalUTC),
+      ),
       sub: NEXT_FILL_WORDS.leaving(amount, formatCents(afterCents)),
     };
   };

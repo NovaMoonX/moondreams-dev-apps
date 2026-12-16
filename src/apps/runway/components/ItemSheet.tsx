@@ -3008,14 +3008,10 @@ function ItemSheet({
       heldCents={billSetAsideCents}
       progressNote={
         payment
-          ? payment.fundedCents > 0
-            ? BILL_SET_ASIDE_WORDS.toGo(
-                formatCents(payment.fundedCents),
-                formatCents(
-                  Math.max(0, payment.totalCents - payment.fundedCents),
-                ),
-              )
-            : BILL_SET_ASIDE_WORDS.nothingYet(formatCents(payment.totalCents))
+          ? BILL_SET_ASIDE_WORDS.dueNote(
+              formatCents(payment.totalCents),
+              formatDateOrdinalUTC(payment.dueOn),
+            )
           : null
       }
       coverNote={

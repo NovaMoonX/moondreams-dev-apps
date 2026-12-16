@@ -89,7 +89,7 @@ const describeAccountIn = (
   };
 };
 
-/** What an envelope or goal holds now, or money put aside for a bill (only ever added: a bill's set-aside is never taken back out here). */
+/** What an envelope or goal holds now, or what is set aside for a bill's next payment: the person sets the total, raising or lowering it. */
 function SetHeldView({
   itemId,
   kind,
@@ -118,7 +118,7 @@ function SetHeldView({
   const [moveId] = useState(newTransferMoveId);
   const isBill = kind === 'bill';
   const [amount, setAmount] = useState(() =>
-    isHidden || isBill || heldCents < 0 ? '' : centsToInputValue(heldCents),
+    isHidden || heldCents < 0 ? '' : centsToInputValue(heldCents),
   );
   const [isSaving, setIsSaving] = useState(false);
   const isSavingRef = useRef(false);
@@ -133,7 +133,7 @@ function SetHeldView({
     parsed !== null && parsed >= 0 && parsed <= MAX_PURCHASE_CENTS
       ? parsed
       : null;
-  const difference = target === null ? 0 : isBill ? target : target - heldCents;
+  const difference = target === null ? 0 : target - heldCents;
   const cents = Math.abs(difference);
   const isRaising = difference > 0;
   const accountIn =
@@ -184,7 +184,7 @@ function SetHeldView({
         ]),
     {
       choice: 'outside' as const,
-      ...(isBill
+      ...(isBill && isRaising
         ? BILL_SET_ASIDE_WORDS.outsideIn
         : isRaising
           ? SET_HELD_WORDS.outsideIn
@@ -208,15 +208,21 @@ function SetHeldView({
         ]),
   ];
   const getSourceQuestion = () => {
-    if (isBill) return BILL_SET_ASIDE_WORDS.sourceQuestion;
+    if (isBill)
+      return isRaising
+        ? BILL_SET_ASIDE_WORDS.sourceQuestion
+        : BILL_SET_ASIDE_WORDS.sourceBack;
     return isRaising ? SET_HELD_WORDS.sourceIn : SET_HELD_WORDS.sourceOut;
   };
   const isSourceLocked =
     options.find((option) => option.choice === source)?.isLocked ?? false;
   const getAmountBlocker = () => {
-    if (isBill) return difference > 0 ? null : BILL_SET_ASIDE_WORDS.needsAmount;
-    if (target === null) return SET_HELD_WORDS.needsAmount;
-    return difference === 0 ? SET_HELD_WORDS.unchanged : null;
+    if (target === null)
+      return isBill
+        ? BILL_SET_ASIDE_WORDS.needsAmount
+        : SET_HELD_WORDS.needsAmount;
+    if (difference !== 0) return null;
+    return isBill ? BILL_SET_ASIDE_WORDS.unchanged : SET_HELD_WORDS.unchanged;
   };
   const amountBlocker = getAmountBlocker();
   const blocker =
@@ -258,7 +264,7 @@ function SetHeldView({
           isBill
             ? {
                 name: BILL_SET_ASIDE_WORDS.setAside(name),
-                text: change(heldCents, heldCents + cents),
+                text: change(heldCents, target),
               }
             : { name, text: change(heldCents, target) },
           ...(before.hasMoney &&
@@ -323,7 +329,9 @@ function SetHeldView({
       });
       addToast({
         title: isBill
-          ? BILL_SET_ASIDE_WORDS.moved(money, name)
+          ? (isRaising
+              ? BILL_SET_ASIDE_WORDS.moved
+              : BILL_SET_ASIDE_WORDS.movedBack)(money, name)
           : SET_HELD_WORDS.moved(name),
         type: 'success',
         duration: UNDO_WINDOW_MS,
