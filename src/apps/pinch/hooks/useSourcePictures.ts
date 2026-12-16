@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 import { useAppDispatch, useAppSelector } from '@/store';
 import { getVideoChannel } from '@/lib/videoSearch/videoChannel';
@@ -36,26 +36,31 @@ export function useSourcePictures(uid: string | null) {
   const lookedUp = useRef(new Set<string>());
   const hasFilled = useRef(false);
 
-  const pending = sources.find(
-    (source) =>
-      source.imagePath === null &&
-      sites.get(source.id)?.videoId != null &&
-      (source.channelCheckedAt === null ||
-        source.channelCheckedAt < source.updatedAt),
-  );
-  const pendingKey = pending
-    ? `${pending.id}:${pending.updatedAt}:${sites.get(pending.id)?.videoId}`
-    : null;
-  const pendingLabel = pending?.label ?? '';
+  const [settledCount, setSettledCount] = useState(0);
+
+  const pendingKeys = sources
+    .filter(
+      (source) =>
+        source.imagePath === null &&
+        sites.get(source.id)?.videoId != null &&
+        (source.channelCheckedAt === null ||
+          source.channelCheckedAt < source.updatedAt),
+    )
+    .map(
+      (source) =>
+        `${source.id}:${source.updatedAt}:${sites.get(source.id)?.videoId}`,
+    )
+    .join('\n');
 
   useEffect(() => {
-    if (!uid || !isLoaded || pendingKey === null) return;
+    if (!uid || !isLoaded || pendingKeys === '') return;
+    if (lookedUp.current.size >= MAX_CHANNEL_LOOKUPS) return;
+    const pendingKey = pendingKeys
+      .split('\n')
+      .find((key) => !lookedUp.current.has(key));
+    if (pendingKey === undefined) return;
     const [id, , videoId] = pendingKey.split(':');
-    if (
-      lookedUp.current.has(pendingKey) ||
-      lookedUp.current.size >= MAX_CHANNEL_LOOKUPS
-    )
-      return;
+    const label = sources.find((source) => source.id === id)?.label ?? '';
 
     lookedUp.current.add(pendingKey);
     void getVideoChannel(videoId)
@@ -65,14 +70,16 @@ export function useSourcePictures(uid: string | null) {
             uid,
             id,
             imageUrl:
-              channel && isSameChannelName(channel.title, pendingLabel)
+              channel && isSameChannelName(channel.title, label)
                 ? channel.imageUrl
                 : null,
           }),
         ),
       )
-      .catch((error) => console.error('Pinch channel lookup failed', error));
-  }, [dispatch, isLoaded, pendingKey, pendingLabel, uid]);
+      .catch((error) => console.error('Pinch channel lookup failed', error))
+      .finally(() => setSettledCount((count) => count + 1));
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- a source's label is read at the lookup, which its key already follows
+  }, [dispatch, isLoaded, pendingKeys, settledCount, uid]);
 
   useEffect(() => {
     if (!uid || !isLoaded || !hasChangesLoaded || isFilled) return;

@@ -134,7 +134,9 @@ export const setSourcePicture = createAsyncThunk<
       });
     } catch (error) {
       if (imageFile && existing.imagePath !== path) {
-        await deleteFile(path).catch(() => undefined);
+        await deleteFile(path).catch((deleteError) =>
+          console.warn('Pinch source picture cleanup failed', deleteError),
+        );
       }
       return rejectWithValue(
         getErrorMessage(error, 'Unable to save this picture.'),
@@ -142,7 +144,9 @@ export const setSourcePicture = createAsyncThunk<
     }
 
     if (!imageFile && existing.imagePath) {
-      await deleteFile(existing.imagePath).catch(() => undefined);
+      await deleteFile(existing.imagePath).catch((deleteError) =>
+        console.warn('Pinch old source picture cleanup failed', deleteError),
+      );
     }
 
     return id;
@@ -214,7 +218,9 @@ export const removeSource = createAsyncThunk<
     }
 
     if (source?.imagePath) {
-      await deleteFile(source.imagePath).catch(() => undefined);
+      await deleteFile(source.imagePath).catch((deleteError) =>
+        console.warn('Pinch source picture cleanup failed', deleteError),
+      );
     }
 
     return id;
@@ -249,7 +255,16 @@ export const saveSourceChannel = createAsyncThunk<
   },
 );
 
-/** Gives each recipe an outside assistant added (within the changes kept) that has no source that assistant as its source, one batch, then records in the person's settings that this ran, so a source they delete later is not made again. */
+const getAssistantSourceId = (name: string) =>
+  `assistant-${
+    name
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-|-$/g, '')
+      .slice(0, 60) || 'unnamed'
+  }`;
+
+/** Gives each recipe an outside assistant added (within the changes kept) that has no source that assistant as its source, one batch, then records in the person's settings that this ran, so a source they delete later is not made again. Ids are fixed by name and recipe, so two devices running it at once write the same documents. */
 export const fillAssistantSources = createAsyncThunk<
   void,
   string,
@@ -270,7 +285,7 @@ export const fillAssistantSources = createAsyncThunk<
       return [
         ...acc,
         {
-          id: generateUuid(),
+          id: getAssistantSourceId(name),
           label: name,
           imagePath: null,
           channelImageUrl: null,
@@ -294,7 +309,7 @@ export const fillAssistantSources = createAsyncThunk<
           batch.update(recipeDoc(uid, recipeId), { sourceId: source.id });
           if (selectTweakTracking(state, recipeId) === 'on') {
             const note = getOutsideTweak({
-              id: generateUuid(),
+              id: `source-fill-${recipeId}`,
               recipeId,
               changes: [getSourceSetLine(source.label)],
               now,

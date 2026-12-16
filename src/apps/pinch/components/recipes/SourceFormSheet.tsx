@@ -1,3 +1,4 @@
+import DebugDetails from '@/components/DebugDetails';
 import { useState } from 'react';
 
 import {
@@ -197,7 +198,10 @@ function SourceFormSheet({
                     />
                   </div>
                   <p className='text-muted-foreground text-xs'>
-                    Pinch fills this in when it can. Pick your own anytime.
+                    {upload.previewUrl ||
+                    (source.imagePath !== null && !isRemoved)
+                      ? 'Your own picture. Remove it to let Pinch fill one in.'
+                      : 'Pinch uses the site’s logo or the channel’s picture when your recipes link to them. Pick your own anytime.'}
                   </p>
                 </div>
               </div>
@@ -246,7 +250,19 @@ function SourceFormSheet({
           />
         }
       />
-      {error && <p className='text-destructive mt-3 text-sm'>{error}</p>}
+      {error && (
+        <>
+          <p className='text-destructive mt-3 text-sm'>{error}</p>
+          <DebugDetails
+            message={error}
+            facts={[
+              `Source: ${source.id}`,
+              `Picture: ${upload.previewUrl ? 'new' : isRemoved ? 'removed' : source.imagePath === null ? 'none' : 'kept'}`,
+            ]}
+            className='mt-2'
+          />
+        </>
+      )}
     </FormSheet>
   );
 }

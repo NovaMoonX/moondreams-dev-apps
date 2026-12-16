@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict';
 
-import { MAX_LINK_URL_LENGTH } from '../../src/apps/pinch/constants.ts';
+import {
+  MAX_LINK_URL_LENGTH,
+  MAX_SOURCE_LABEL_LENGTH,
+} from '../../src/apps/pinch/constants.ts';
 import {
   canAddLink,
   cleanLinks,
@@ -20,9 +23,15 @@ import {
   type LinkDraft,
   type LinksText,
 } from '../../src/apps/pinch/utils/recipeLinks.ts';
-import type { Recipe, RecipeLink, Source } from '../../src/apps/pinch/types.ts';
+import type {
+  PinchOutsideChange,
+  Recipe,
+  RecipeLink,
+  Source,
+} from '../../src/apps/pinch/types.ts';
 import {
   getHostSource,
+  getAssistantRecipes,
   getSourceSites,
   isSameChannelName,
 } from '../../src/apps/pinch/utils/sources.ts';
@@ -433,6 +442,12 @@ const sites = getSourceSites(
     ]),
     linked('nyt', [{ kind: 'ARTICLE', url: 'https://www.bonappetit.com/x' }]),
     linked('tube', [{ kind: 'HOW_TO', url: 'https://youtu.be/aqz-KE-bpKQ' }]),
+    linked('serious', [
+      { kind: 'ORIGINAL', url: 'https://www.seriouseats.com/rice' },
+    ]),
+    linked('grandma', [
+      { kind: 'ORIGINAL', url: 'https://www.allrecipes.com/recipe/1' },
+    ]),
   ],
   [
     siteSource('cards', "Mom's recipe cards"),
@@ -440,6 +455,8 @@ const sites = getSourceSites(
     siteSource('tube', 'youtube.com'),
     siteSource('eats', 'www.SeriousEats.com'),
     siteSource('none', 'Grandma'),
+    siteSource('serious', 'Serious Eats'),
+    siteSource('grandma', 'Grandma'),
   ],
 );
 assert.deepEqual(
@@ -447,10 +464,20 @@ assert.deepEqual(
   { host: null, videoId: 'aqz-KE-bpKQ' },
   'an article link never gives a source its logo; a video only offers its channel',
 );
-assert.deepEqual(sites.get('nyt'), {
-  host: 'cooking.nytimes.com',
+assert.equal(
+  sites.has('nyt'),
+  false,
+  "a linked site whose name is not the source's gives no logo",
+);
+assert.deepEqual(sites.get('serious'), {
+  host: 'seriouseats.com',
   videoId: null,
 });
+assert.equal(
+  sites.has('grandma'),
+  false,
+  'Grandma is never shown as Allrecipes',
+);
 assert.deepEqual(
   sites.get('tube'),
   { host: 'youtube.com', videoId: null },
@@ -468,6 +495,47 @@ assert.equal(
   isSameChannelName('A', 'A'),
   false,
   'a one-letter name matches too much',
+);
+
+// Recipes an assistant added earlier get that assistant as their source: named, not undone, still without one, latest assistant first.
+const added = (
+  id: string,
+  recipeId: string,
+  name: string | null,
+  createdAt: number,
+  undoneAt: number | null = null,
+) =>
+  ({
+    id,
+    kind: 'recipeAdded',
+    by: { kind: 'assistant', name },
+    recipeId,
+    createdAt,
+    undoneAt,
+  }) as unknown as PinchOutsideChange;
+const recipe = (id: string, sourceId: string | null = null) =>
+  ({ id, sourceId }) as unknown as Recipe;
+assert.deepEqual(
+  getAssistantRecipes(
+    [
+      added('a', 'r1', 'Gemini', 1),
+      added('b', 'r1', 'ChatGPT', 2),
+      added('c', 'r2', 'Unnamed assistant', 3),
+      added('d', 'r3', 'Helm', 4),
+      added('e', 'r4', 'Claude', 5, 6),
+      added('f', 'r5', 'Claude', 7),
+      added('g', 'gone', 'Claude', 8),
+      added('h', 'r6', '  ', 9),
+      added('i', 'r7', 'x'.repeat(200), 10),
+    ],
+    ['r1', 'r2', 'r3', 'r4', 'r6', 'r7']
+      .map((id) => recipe(id))
+      .concat(recipe('r5', 'mine')),
+  ),
+  [
+    { recipeId: 'r7', name: 'x'.repeat(MAX_SOURCE_LABEL_LENGTH) },
+    { recipeId: 'r1', name: 'ChatGPT' },
+  ],
 );
 
 console.log('pinch links checks passed');

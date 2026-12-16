@@ -82,8 +82,15 @@ export const isSameChannelName = (channel: string, label: string) => {
   );
 };
 
+const isNamedForHost = (host: string, label: string) => {
+  const parts = host.split('.').slice(0, -1);
+  return [parts.join(''), parts.at(-1) ?? ''].some((part) =>
+    isSameChannelName(part, label),
+  );
+};
+
 /**
- * For each source the website its name is, else the site its recipes' original-recipe links point at most; a source with neither
+ * For each source the website its name is, else the site its recipes' original-recipe links point at most when that site has the source's name; a source with neither
  * gets the first video of its recipes, whose channel stands for it only when the channel has the source's name. An article or
  * other side link never decides, since it is reading beside the recipe rather than where it came from.
  */
@@ -108,7 +115,10 @@ export const getSourceSites = (recipes: Recipe[], sources: Source[]) => {
             links
               .filter((link) => link.kind === 'ORIGINAL')
               .map((link) => getSiteHost(link.url))
-              .filter((linkHost) => linkHost !== 'youtube.com'),
+              .filter(
+                (linkHost) =>
+                  linkHost !== 'youtube.com' && isNamedForHost(linkHost, label),
+              ),
           );
       const videoId =
         host === null

@@ -47,7 +47,7 @@ function SourceMark({ source, size = 40, className }: SourceMarkProps) {
     <span
       aria-hidden='true'
       className='bg-secondary text-secondary-foreground flex h-full w-full items-center justify-center font-semibold'
-      style={{ fontSize: size * 0.42 }}
+      style={{ fontSize: Math.max(10, size * 0.42) }}
     >
       {source.label.trim().charAt(0).toUpperCase() || '?'}
     </span>

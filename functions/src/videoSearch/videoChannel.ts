@@ -16,6 +16,7 @@ import {
 
 const CHANNELS_ENDPOINT = 'https://www.googleapis.com/youtube/v3/channels';
 const DEADLINE_MS = 10_000;
+const PER_PERSON_DAILY_CAP = 20;
 
 export interface VideoChannel {
   title: string;
@@ -47,43 +48,39 @@ const firstItem = (value: unknown) =>
     ? value.items[0]
     : null;
 
-/** A video's channel name and picture, or null when it can't be found. Never throws. */
+/** A video's channel name and picture, or null when YouTube has no such video, channel or picture. A failed request throws, so a caller never mistakes an outage for an answer. */
 export async function readVideoChannel(input: {
   fetch: FetchLike;
   key: string;
   videoId: string;
   signal: AbortSignal;
 }): Promise<VideoChannel | null> {
-  try {
-    const video = firstItem(
-      await request(
-        input.fetch,
-        `${VIDEOS_ENDPOINT}?${new URLSearchParams({ part: 'snippet', id: input.videoId })}`,
-        input.key,
-        input.signal,
-      ),
-    );
-    const snippet = video && isRecord(video.snippet) ? video.snippet : null;
-    const channelId =
-      snippet && typeof snippet.channelId === 'string' ? snippet.channelId : '';
-    const title = snippet ? toText(snippet.channelTitle) : '';
-    if (channelId === '' || title === '') return null;
-    const channel = firstItem(
-      await request(
-        input.fetch,
-        `${CHANNELS_ENDPOINT}?${new URLSearchParams({ part: 'snippet', id: channelId })}`,
-        input.key,
-        input.signal,
-      ),
-    );
-    const imageUrl =
-      channel && isRecord(channel.snippet)
-        ? pickThumbnail(channel.snippet.thumbnails)
-        : null;
-    return imageUrl ? { title, imageUrl } : null;
-  } catch {
-    return null;
-  }
+  const video = firstItem(
+    await request(
+      input.fetch,
+      `${VIDEOS_ENDPOINT}?${new URLSearchParams({ part: 'snippet', id: input.videoId })}`,
+      input.key,
+      input.signal,
+    ),
+  );
+  const snippet = video && isRecord(video.snippet) ? video.snippet : null;
+  const channelId =
+    snippet && typeof snippet.channelId === 'string' ? snippet.channelId : '';
+  const title = snippet ? toText(snippet.channelTitle) : '';
+  if (channelId === '' || title === '') return null;
+  const channel = firstItem(
+    await request(
+      input.fetch,
+      `${CHANNELS_ENDPOINT}?${new URLSearchParams({ part: 'snippet', id: channelId })}`,
+      input.key,
+      input.signal,
+    ),
+  );
+  const imageUrl =
+    channel && isRecord(channel.snippet)
+      ? pickThumbnail(channel.snippet.thumbnails)
+      : null;
+  return imageUrl ? { title, imageUrl } : null;
 }
 
 const fixtureChannel: VideoChannel = {
@@ -93,7 +90,7 @@ const fixtureChannel: VideoChannel = {
 
 let readSecret: ReturnType<typeof createOptionalSecretReader> | null = null;
 
-/** The channel name and picture of one YouTube video for a signed-in person, so any app can show who made it. The key is read at run time; without one the answer is null (a fixture in the emulator). */
+/** The channel name and picture of one YouTube video for a signed-in person, so any app can show who made it. `null` means YouTube has none; no key, a spent budget or a failed request is an `unavailable` or `resource-exhausted` error, so a caller can ask again later. */
 export const getVideoChannel = onCall(
   {
     region: 'us-central1',
@@ -122,13 +119,24 @@ export const getVideoChannel = onCall(
       readSecret ??= createOptionalSecretReader({ fetch: fetchLike });
       const key = await readSecret(YOUTUBE_KEY_NAME, controller.signal);
       if (key === null) {
-        return { channel: isRunningInEmulator() ? fixtureChannel : null };
+        if (isRunningInEmulator()) return { channel: fixtureChannel };
+        throw new HttpsError('unavailable', 'Video lookups are off.');
       }
-      const reserve = createDailyReserve(
-        getFirestore(),
-        'server/videoChannel/days',
-      );
-      if (!(await reserve())) return { channel: null };
+      const firestore = getFirestore();
+      const isWithinBudget =
+        (await createDailyReserve(
+          firestore,
+          `server/videoChannel/people/${call.auth.uid}/days`,
+          Date.now,
+          PER_PERSON_DAILY_CAP,
+        )()) &&
+        (await createDailyReserve(firestore, 'server/videoChannel/days')());
+      if (!isWithinBudget) {
+        throw new HttpsError(
+          'resource-exhausted',
+          'Too many video lookups today.',
+        );
+      }
       return {
         channel: await readVideoChannel({
           fetch: fetchLike,
@@ -137,8 +145,9 @@ export const getVideoChannel = onCall(
           signal: controller.signal,
         }),
       };
-    } catch {
-      return { channel: null };
+    } catch (error) {
+      if (error instanceof HttpsError) throw error;
+      throw new HttpsError('unavailable', 'YouTube could not be reached.');
     } finally {
       clearTimeout(timer);
     }
