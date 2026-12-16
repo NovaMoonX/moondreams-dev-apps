@@ -1,20 +1,35 @@
-import { Button } from '@moondreamsdev/dreamer-ui/components';
+import {
+  Button,
+  DropdownMenuFactories,
+} from '@moondreamsdev/dreamer-ui/components';
 import { join } from '@moondreamsdev/dreamer-ui/utils';
-import { ChevronRight } from 'lucide-react';
+import { ChevronRight, MoreHorizontal, Signpost } from 'lucide-react';
 
+import EllipsisDropdown from '@/components/EllipsisDropdown';
 import SectionHeader from '@/components/SectionHeader';
+import { useNow } from '@/hooks/useNow';
+import { useUserInfo } from '@/hooks/useUserInfo';
 import { useAppSelector } from '@/store';
 import { getDayDateLabel } from '@/utils/dateRangeUtils';
 import {
-  selectTripSoFar,
+  selectPlanningSoFar,
   type TripSoFarDay,
 } from '@apps/waypoint/store/tripSoFarSelectors';
 import type { TripSpace } from '@apps/waypoint/types';
+import { getMemberFirstName } from '@apps/waypoint/utils/memberNames';
+
+const { option } = DropdownMenuFactories;
 
 const LIST_DAYS_MAX = 5;
 const STRIP_ROW_DAYS_MAX = 14;
 const STRIP_WEEK_DAYS = 7;
 const NEEDS_ROWS_MAX = 3;
+const STARTED_META_MS = 3 * 86_400_000;
+
+const startedDateFormatter = new Intl.DateTimeFormat(undefined, {
+  month: 'short',
+  day: 'numeric',
+});
 
 const weekdayFormatter = new Intl.DateTimeFormat(undefined, {
   weekday: 'short',
@@ -30,6 +45,10 @@ interface TripSoFarProps {
   trip: TripSpace;
   onOpenDay: (dayIndex: number) => void;
   onSeeAll: () => void;
+  /** Offered to an Admin while the plan holds fewer than three things; leaves planning for collecting ideas. */
+  onStopPlanning?: () => void;
+  /** True while the start's Undo runs: its ideas aren't on the days yet, so no day is called empty. */
+  isStarting?: boolean;
 }
 
 function getMeta(day: TripSoFarDay) {
@@ -154,12 +173,29 @@ function DayTile({
   );
 }
 
-function TripSoFar({ trip, onOpenDay, onSeeAll }: TripSoFarProps) {
-  const data = useAppSelector((state) => selectTripSoFar(state, trip.id));
+function TripSoFar({
+  trip,
+  onOpenDay,
+  onSeeAll,
+  onStopPlanning,
+  isStarting = false,
+}: TripSoFarProps) {
+  const data = useAppSelector((state) => selectPlanningSoFar(state, trip.id));
+  const now = useNow();
+  const starter = useUserInfo(trip.planningStartedBy);
 
   if (!data) {
     return null;
   }
+
+  const startedAt = trip.planningStartedAt;
+  const startedMeta =
+    startedAt !== null && now < startedAt + STARTED_META_MS
+      ? `${getMemberFirstName(starter?.displayName, 'Someone')} started planning · ${startedDateFormatter.format(startedAt)}`
+      : null;
+  const firstEmpty = isStarting
+    ? null
+    : (data.days.find((day) => day.isEmpty) ?? null);
 
   const needing = data.days
     .filter((day) => day.isEmpty || day.toDecide > 0)
@@ -167,7 +203,54 @@ function TripSoFar({ trip, onOpenDay, onSeeAll }: TripSoFarProps) {
 
   return (
     <section className='flex flex-col gap-1'>
-      <SectionHeader title='The trip so far' />
+      <SectionHeader
+        title='The trip so far'
+        action={
+          onStopPlanning && (
+            <EllipsisDropdown
+              ariaLabel='More for the trip so far'
+              variant='tertiary'
+              className='size-10!'
+              icon={<MoreHorizontal className='h-5 w-5' />}
+              items={[
+                option({
+                  label: 'Back to collecting ideas',
+                  value: 'stop',
+                }),
+              ]}
+              onItemSelect={onStopPlanning}
+            />
+          )
+        }
+      />
+      {startedMeta !== null && (
+        <p className='text-muted-foreground -mt-1 text-sm'>{startedMeta}</p>
+      )}
+      {firstEmpty !== null && (
+        <Button
+          type='button'
+          variant='tertiary'
+          onClick={() => onOpenDay(firstEmpty.dayIndex)}
+          className='min-h-14 min-w-0 justify-start gap-3 px-0! py-2 text-left'
+        >
+          <span className='bg-secondary text-secondary-foreground flex h-10 w-10 shrink-0 items-center justify-center rounded-xl'>
+            <Signpost className='h-5 w-5' aria-hidden='true' />
+          </span>
+          <span className='min-w-0 flex-1'>
+            {`${
+              data.dayCount <= LIST_DAYS_MAX
+                ? weekdayFormatter.format(
+                    trip.startDate + firstEmpty.dayIndex * 86_400_000,
+                  )
+                : getDayDateLabel(trip.startDate, firstEmpty.dayIndex)
+            } is empty: start there`}
+          </span>
+          <ChevronRight
+            className='text-muted-foreground h-4 w-4 shrink-0'
+            aria-hidden='true'
+          />
+        </Button>
+      )}
       {data.dayCount <= LIST_DAYS_MAX ? (
         <ul>
           {data.days.map((day) => (
@@ -225,7 +308,7 @@ function TripSoFar({ trip, onOpenDay, onSeeAll }: TripSoFarProps) {
             variant='tertiary'
             size='sm'
             onClick={onSeeAll}
-            className='self-start gap-1 px-0!'
+            className='gap-1 self-start px-0!'
           >
             {`See all ${data.dayCount} days`}
             <ChevronRight className='h-4 w-4' aria-hidden='true' />

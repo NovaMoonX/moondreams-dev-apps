@@ -90,6 +90,7 @@
     "check:waypoint-undo": "TSX_TSCONFIG_PATH=./tsconfig.app.json tsx scripts/checks/waypointUndo.ts",
     "check:waypoint-quickadd": "TSX_TSCONFIG_PATH=./tsconfig.app.json tsx scripts/checks/waypointQuickAdd.ts",
     "check:waypoint-stay-pick": "TSX_TSCONFIG_PATH=./tsconfig.app.json tsx scripts/checks/waypointStayPick.ts",
+    "check:waypoint-phase": "TSX_TSCONFIG_PATH=./tsconfig.app.json tsx scripts/checks/waypointPhase.ts",
     "check:going-once-finish": "TSX_TSCONFIG_PATH=./tsconfig.app.json tsx scripts/checks/goingOnceFinish.ts",
     "check:going-once-push": "TSX_TSCONFIG_PATH=./tsconfig.app.json tsx scripts/checks/goingOncePush.ts",
     "check:receipts": "TSX_TSCONFIG_PATH=./tsconfig.app.json tsx scripts/checks/receiptSplit.ts && TSX_TSCONFIG_PATH=./tsconfig.app.json tsx scripts/checks/receiptReading.ts",

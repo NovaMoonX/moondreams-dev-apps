@@ -67,6 +67,47 @@ export function getIdeaPush(idea: DocumentData, authorName: string, tripTitle: u
   };
 }
 
+export interface PlacedSpot {
+  title: string;
+  dayIndex: number | null;
+  /** A pencilled-in spot's option titles, one per idea; empty for an idea added as an ordinary event. */
+  optionTitles: string[];
+}
+
+const getDayName = (trip: DocumentData, dayIndex: number | null): string | null =>
+  typeof trip.startDate === 'number' && dayIndex !== null
+    ? new Date(trip.startDate + dayIndex * DAY_MS).toLocaleDateString('en-US', { weekday: 'short', timeZone: 'UTC' })
+    : null;
+
+const onDay = (trip: DocumentData, spot: PlacedSpot) => {
+  const day = getDayName(trip, spot.dayIndex);
+  return day ? ` on ${day}` : '';
+};
+
+function describePlacedIdeas(spots: PlacedSpot[], ideaCount: number, trip: DocumentData): string {
+  const ideaTitles = spots.flatMap((spot) => (spot.optionTitles.length > 0 ? spot.optionTitles : [spot.title]));
+  if (ideaCount >= 3) {
+    return `${ideaCount} of the group's ideas are on the plan`;
+  }
+  if (spots.length === 1 && ideaCount === 2) {
+    return `${clip(spots[0].title, 40)}${onDay(trip, spots[0])}: ${clip(ideaTitles[0], 40)} or ${clip(ideaTitles[1], 40)}`;
+  }
+  if (spots.length === 1) {
+    return `${clip(ideaTitles[0], 60)} is ${onDay(trip, spots[0]).trim() || 'on the plan'}`;
+  }
+  return spots.map((spot, index) => `${clip(ideaTitles[index], 40)}${onDay(trip, spot)}`).join(' and ');
+}
+
+/** Counts ideas, not events: a pencilled-in spot is as many ideas as it has options. */
+export function getPlanningStartedPush(spots: PlacedSpot[], starterName: string, trip: DocumentData) {
+  const ideaCount = spots.reduce((total, spot) => total + Math.max(1, spot.optionTitles.length), 0);
+  const tripName = typeof trip.title === 'string' && trip.title.trim() ? clip(trip.title, 60) : null;
+  return {
+    title: tripName ?? 'Trip planning',
+    body: clip(`${starterName} started planning ${tripName ?? 'the trip'}: ${describePlacedIdeas(spots, ideaCount, trip)}`),
+  };
+}
+
 export interface WrapUpDay {
   /** The trip's local date, which is also the claim stamp so a day is wrapped up once. */
   date: string;
