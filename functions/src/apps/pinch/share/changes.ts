@@ -1275,6 +1275,9 @@ const findAssistantSource = async (
   const created: Source = {
     id: randomUUID(),
     label,
+    imagePath: null,
+    channelImageUrl: null,
+    channelCheckedAt: null,
     createdAt: ctx.now,
     updatedAt: ctx.now,
   };

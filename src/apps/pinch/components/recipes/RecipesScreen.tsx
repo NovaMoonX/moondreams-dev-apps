@@ -41,6 +41,7 @@ import MealDrawer from '@apps/pinch/components/recipes/MealDrawer';
 import MealRow from '@apps/pinch/components/recipes/MealRow';
 import RecipeDrawer from '@apps/pinch/components/recipes/RecipeDrawer';
 import RecipeRow from '@apps/pinch/components/recipes/RecipeRow';
+import SourceMark from '@apps/pinch/components/shared/SourceMark';
 import {
   CATEGORY_FILTER_ANY,
   CATEGORY_FILTER_NONE,
@@ -556,6 +557,7 @@ function RecipesScreen({ uid, openIdeaId }: RecipesScreenProps) {
         .map((source) => ({
           value: source.id,
           label: `${source.label} · ${sourceCounts.bySource.get(source.id) ?? 0}`,
+          icon: <SourceMark source={source} size={20} />,
         })),
       ...(sourceCounts.withoutSource > 0 || sourceFilter === SOURCE_FILTER_NONE
         ? [

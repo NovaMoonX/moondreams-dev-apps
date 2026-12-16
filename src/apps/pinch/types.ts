@@ -185,6 +185,8 @@ export interface PinchSettings {
   updatedAt: number;
   /** The local day (`YYYY-MM-DD`, in `reminders.timeZone`) the morning note last went out; only the scheduled Function writes it. */
   lastDigestDay: string | null;
+  /** When recipes an outside assistant added earlier were given that assistant as their source (once per kitchen, so a source the person removed on purpose is not made again). A document written before this key lacks it, which reads as null. */
+  assistantSourcesFilledAt: number | null;
 }
 
 export type MealType =
@@ -373,6 +375,12 @@ export interface Source {
   id: string;
   /** Trimmed, 1 to 80 characters, and different from every other source's label ignoring case. */
   label: string;
+  /** Storage path of a picture the person set; a document written before this key lacks it, which reads as null. */
+  imagePath: string | null;
+  /** A video channel's https picture, looked up once; a document written before this key lacks it, which reads as null. */
+  channelImageUrl: string | null;
+  /** When the channel lookup ran (null: not yet), so a source with no channel picture is not asked again. A document written before this key lacks it, which reads as null. */
+  channelCheckedAt: number | null;
   createdAt: number;
   updatedAt: number;
 }
