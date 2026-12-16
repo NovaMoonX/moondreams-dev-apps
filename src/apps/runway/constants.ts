@@ -5611,6 +5611,7 @@ export const CARD_MOVE_WORDS = {
     'Home stops asking about this card until its next due day. What is left stays here.',
   allForNowOn: "Home won't ask about this card until its next due day.",
   allForNowToast: 'Home will not ask about this card until its next due day',
+  askAgain: 'Ask me about it again',
   undo: 'Undo',
   cancel: 'Cancel',
   failed: "Runway couldn't save that. Try again.",

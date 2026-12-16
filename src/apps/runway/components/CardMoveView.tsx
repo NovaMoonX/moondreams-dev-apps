@@ -288,9 +288,19 @@ function CardMoveView({
       )}
       {open.length > 0 &&
         (isDone ? (
-          <p className='text-muted-foreground text-center text-xs'>
-            {CARD_MOVE_WORDS.allForNowOn}
-          </p>
+          <div className='space-y-1 text-center'>
+            <p className='text-muted-foreground text-xs'>
+              {CARD_MOVE_WORDS.allForNowOn}
+            </p>
+            <Button
+              type='button'
+              variant='tertiary'
+              className='w-full'
+              onClick={() => writes.setDone(cardId, dueOn, false)}
+            >
+              {CARD_MOVE_WORDS.askAgain}
+            </Button>
+          </div>
         ) : (
           <div className='space-y-1 text-center'>
             <Button
