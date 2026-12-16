@@ -148,7 +148,6 @@ import { useShownTravelInfos } from '@apps/waypoint/hooks/useShownTravelInfos';
 import { useWaypointOwnEmoji } from '@apps/waypoint/hooks/useWaypointOwnEmoji';
 import { buildTimelineMarkdown, buildTripMarkdown } from '@apps/waypoint/utils/itineraryMarkdown';
 import { isRelativeTrip, toTripDayTime } from '@apps/waypoint/utils/tripTime';
-import { getDeviceWallet } from '@apps/waypoint/utils/walletDevice';
 
 const { option, custom } = DropdownMenuFactories;
 
@@ -755,7 +754,7 @@ function TripDetailPage({ trip, events, currentUserId, onBack }: TripDetailPageP
         },
       })
     : null;
-  const walletActionItem = isWalletCardOpen && getDeviceWallet() !== 'GOOGLE' && trip.members[currentUserId] !== undefined
+  const walletActionItem = isWalletCardOpen && trip.members[currentUserId] !== undefined
     ? option({
         label: 'Add to Wallet',
         value: 'wallet',

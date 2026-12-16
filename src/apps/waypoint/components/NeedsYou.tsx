@@ -261,7 +261,7 @@ function NeedsYou({
   const walletDayIndex = toTripDayTime(trip, now).dayIndex;
   const hasWalletOffer =
     isWalletGateOpen &&
-    getDeviceWallet() === 'APPLE' &&
+    getDeviceWallet() !== null &&
     isWalletOfferOpen &&
     !isWalletOfferClosed &&
     !trip.isArchived &&

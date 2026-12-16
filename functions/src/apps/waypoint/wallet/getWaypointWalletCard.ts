@@ -1,5 +1,5 @@
 import { getApps, initializeApp } from 'firebase-admin/app';
-import { getFirestore } from 'firebase-admin/firestore';
+import { getFirestore, type DocumentData } from 'firebase-admin/firestore';
 import { logger } from 'firebase-functions';
 import { HttpsError, onCall } from 'firebase-functions/v2/https';
 
@@ -7,8 +7,17 @@ import { generateToken, generateUuid } from '../../../vendor/idUtils.js';
 import { readAppleSigning } from '../../../wallet/appleSigningSecret.js';
 import { getDownloadUrl } from '../../../wallet/functionUrl.js';
 import {
+  createGoogleWalletClient,
+  getSaveUrl,
+  GoogleWalletError,
+  buildSaveJwtClaims,
+  toGenericObject,
+} from '../../../wallet/googleWallet.js';
+import { loadGoogleWalletConfig } from '../../../wallet/googleWalletConfig.js';
+import {
   DOWNLOAD_LINK_MS,
   hashDownloadToken,
+  markCardAdded,
   WALLET_CARDS_PATH,
 } from '../../../wallet/passDownload.js';
 import type {
@@ -18,11 +27,17 @@ import type {
 import { getMemberUids } from '../tripPushes.js';
 import { buildTripCard } from './buildTripCard.js';
 import { readTripCardInput } from './readTripCardInput.js';
-import { hashCard } from './walletCardRecord.js';
+import {
+  addedCardState,
+  GOOGLE_CLASS_SUFFIX,
+  hashCard,
+} from './walletCardRecord.js';
 
 if (getApps().length === 0) {
   initializeApp();
 }
+
+const hasText = (value: unknown) => typeof value === 'string' && value !== '';
 
 const parseRequest = (data: unknown): WalletCardRequest => {
   const payload = (data ?? {}) as Record<string, unknown>;
@@ -47,10 +62,11 @@ const parseRequest = (data: unknown): WalletCardRequest => {
   };
 };
 
-/** A signed-in trip member's own Wallet card, built from their side of the trip. `ADD` also makes the card's record and a one-use download link and leaves the person's trip prefs alone; a preview writes nothing. */
+/** A signed-in trip member's own Wallet card, built from their side of the trip. `ADD` also makes the card's record and the wallet's link: Apple's one-use download, or Google's save link (which also marks the card added on the person's trip prefs); a preview writes nothing. */
 export const getWaypointWalletCard = onCall(
   {
     region: 'us-central1',
+    timeoutSeconds: 60,
     cors: [
       'https://apps.moondreams.dev',
       /^https:\/\/moondreams-dev-apps.*\.web\.app$/,
@@ -88,8 +104,95 @@ export const getWaypointWalletCard = onCall(
     const now = Date.now();
     const { card, watched } = buildTripCard(input, uid, now);
 
+    const cardRef = db.doc(`${WALLET_CARDS_PATH}/${tripId}_${uid}`);
+    // The parts of a record every wallet's add writes the same way.
+    const baseRecord = (
+      previous: DocumentData | undefined,
+      hasOtherWallet: boolean,
+    ) => {
+      const lastMessage =
+        previous?.lastMessage ?? previous?.apple?.lastMessage ?? null;
+      return {
+        cardId: cardRef.id,
+        tripId,
+        uid,
+        samsung: previous?.samsung ?? null,
+        ...addedCardState({
+          previous,
+          fresh: {
+            cardHash: hashCard({ card, watched, isVoided: false, lastMessage }),
+            watched,
+            lastMessage,
+            nextChangeAt: card.nextChangeAt,
+          },
+          hasOtherWallet,
+          now,
+        }),
+        expiresAt: card.expiresAt,
+        lastEditAt: previous?.lastEditAt ?? null,
+        messageDay: previous?.messageDay ?? null,
+        messagesSent: previous?.messagesSent ?? 0,
+        voidedAt: null,
+        createdAt: previous?.createdAt ?? now,
+        updatedAt: now,
+      };
+    };
+
     if (wallet === 'GOOGLE') {
-      return { card, status: 'NOT_AVAILABLE', downloadUrl: null };
+      const config = await loadGoogleWalletConfig();
+      if (config === null) {
+        return { card, status: 'NOT_SET_UP', downloadUrl: null };
+      }
+      if (intent === 'PREVIEW') {
+        return { card, status: 'READY', downloadUrl: null };
+      }
+      const classId = `${config.issuerId}.${GOOGLE_CLASS_SUFFIX}`;
+      const google = createGoogleWalletClient(config);
+      const known = (await cardRef.get()).data();
+      const objectId: string =
+        known?.google?.objectId ?? `${config.issuerId}.${generateUuid()}`;
+      const makeSaveLink = async () => {
+        try {
+          await google.ensureClass(classId);
+          await google.upsertObject(
+            toGenericObject(card, { objectId, classId, isVoided: false }),
+          );
+          return await google.signSaveJwt(
+            buildSaveJwtClaims({
+              serviceAccountEmail: config.serviceAccountEmail,
+              objectId,
+              classId,
+              now,
+            }),
+          );
+        } catch (error) {
+          logger.error('waypoint.wallet.googleFailed', {
+            status: error instanceof GoogleWalletError ? error.status : null,
+          });
+          throw new HttpsError(
+            'unavailable',
+            "We couldn't reach Google Wallet just now. Try again in a moment.",
+          );
+        }
+      };
+      const signedJwt = await makeSaveLink();
+      await db.runTransaction(async (transaction) => {
+        const previous = (await transaction.get(cardRef)).data();
+        transaction.set(cardRef, {
+          ...baseRecord(previous, hasText(previous?.apple?.serial)),
+          apple: previous?.apple ?? null,
+          google: {
+            objectId,
+            pendingSince: previous?.google?.pendingSince ?? null,
+            pendingMessage: previous?.google?.pendingMessage ?? null,
+          },
+          download: previous?.download ?? null,
+        });
+      });
+      // Google reports nothing about a save, so the tap is the closest moment.
+      await markCardAdded(db, uid, tripId, now);
+      logger.info('waypoint.wallet.cardAdded', { wallet });
+      return { card, status: 'READY', downloadUrl: getSaveUrl(signedJwt) };
     }
     if ((await readAppleSigning()) === null) {
       return { card, status: 'NOT_SET_UP', downloadUrl: null };
@@ -99,41 +202,20 @@ export const getWaypointWalletCard = onCall(
     }
 
     const token = generateToken(40);
-    const cardRef = db.doc(`${WALLET_CARDS_PATH}/${tripId}_${uid}`);
     await db.runTransaction(async (transaction) => {
       const previous = (await transaction.get(cardRef)).data();
       transaction.set(cardRef, {
-        cardId: cardRef.id,
-        tripId,
-        uid,
+        ...baseRecord(previous, hasText(previous?.google?.objectId)),
         apple: {
           serial: previous?.apple?.serial ?? generateUuid(),
           updatedAt: now,
           deviceIds: previous?.apple?.deviceIds ?? [],
-          lastMessage: previous?.apple?.lastMessage ?? null,
         },
         google: previous?.google ?? null,
-        samsung: previous?.samsung ?? null,
-        cardHash: hashCard({
-          card,
-          watched,
-          isVoided: false,
-          lastMessage: previous?.apple?.lastMessage ?? null,
-        }),
-        watched,
-        expiresAt: card.expiresAt,
-        nextChangeAt: card.nextChangeAt,
-        dirtySince: previous?.dirtySince ?? null,
-        lastEditAt: previous?.lastEditAt ?? null,
-        messageDay: previous?.messageDay ?? null,
-        messagesSent: previous?.messagesSent ?? 0,
-        voidedAt: null,
         download: {
           tokenHash: hashDownloadToken(token),
           expiresAt: now + DOWNLOAD_LINK_MS,
         },
-        createdAt: previous?.createdAt ?? now,
-        updatedAt: now,
       });
     });
     logger.info('waypoint.wallet.cardAdded', { wallet });

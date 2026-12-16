@@ -84,8 +84,8 @@ const refuse = (response: {
     .type('text/plain')
     .send('This link has expired. Open Waypoint and tap Add to Wallet again.');
 
-/** The offer row reads this. Written once the signed pass is ready, before it is sent, since an instance may be stopped after its response; a failure here never changes what the person gets. */
-const markCardAdded = async (
+/** The offer row reads this. Written before the response goes out, since an instance may be stopped after it; a failure here never changes what the person gets. */
+export const markCardAdded = async (
   db: Firestore,
   uid: string,
   tripId: string,
