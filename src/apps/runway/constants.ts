@@ -2307,6 +2307,7 @@ export const SPEND_WORDS = {
   receiptAdding: 'Adding the receipt.',
   receiptOpening: 'Opening the receipt.',
   receiptHidden: 'Show amounts to see it',
+  receiptHiddenFullScreen: 'Hidden with your amounts',
   removeReceiptFile: 'Remove photo',
   removeAllReceiptFiles: 'Remove all',
   receiptsHeld: (count: number) =>

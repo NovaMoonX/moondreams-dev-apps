@@ -159,6 +159,12 @@ const innerScrollTop = (page: Page) =>
     );
     return Math.max(...Array.from(scrollers, (element) => element.scrollTop));
   });
+const viewerCount = (page: Page) =>
+  page.evaluate(
+    () =>
+      document.querySelector('[role="dialog"] .tabular-nums')?.textContent ??
+      null,
+  );
 const expect = (label: string, actual: unknown, wanted: unknown) => {
   if (actual !== wanted)
     failures.push(`${label}: got ${String(actual)}, wanted ${String(wanted)}`);
@@ -213,6 +219,44 @@ const expect = (label: string, actual: unknown, wanted: unknown) => {
   );
   if (!isViewerOpen)
     failures.push('a tap on a strip photo did not open it full screen');
+  const centre = { x: 195, y: 422 };
+  expect(
+    'full screen opens on the photo tapped',
+    await viewerCount(page),
+    '2 / 3',
+  );
+  await drag(cdp, page, centre, -220, 0);
+  expect('swipe in full screen', await viewerCount(page), '3 / 3');
+  await drag(cdp, page, centre, 220, 0);
+  expect('swipe back in full screen', await viewerCount(page), '2 / 3');
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(400);
+
+  await page.evaluate(() =>
+    document.querySelector('[data-row="filled"]')?.scrollIntoView(),
+  );
+  const filledAgain = await middleOf(page, 'filled');
+  assert(filledAgain);
+  await page.touchscreen.tap(filledAgain.x, filledAgain.y);
+  await page.waitForTimeout(500);
+  expect(
+    'a carousel picture opens full screen on its own slide',
+    await viewerCount(page),
+    '2 / 3',
+  );
+  await drag(cdp, page, centre, -220, 0);
+  expect(
+    "swipe in the carousel's full screen",
+    await viewerCount(page),
+    '3 / 3',
+  );
+  await page.getByRole('button', { name: 'Close' }).click();
+  await page.waitForTimeout(700);
+  expect(
+    'closing full screen leaves the row on the picture it showed',
+    await positionOf(page, 'filled'),
+    '3 of 3',
+  );
   await context.close();
 }
 
@@ -243,5 +287,5 @@ if (failures.length > 0) {
   process.exit(1);
 }
 console.log(
-  '✓ swipe rows: filled, tall and scrolled slides swipe; strip swipes and opens full screen',
+  '✓ swipe rows: filled, tall and scrolled slides swipe; strip and carousel open full screen and swipe there',
 );

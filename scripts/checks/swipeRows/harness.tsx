@@ -67,11 +67,15 @@ function Row({ name, isTall }: { name: string; isTall: boolean }) {
       />
       {openId !== null && (
         <ImageViewer
-          startIndex={0}
-          slides={[
-            { caption: null, pictures: [{ src: urlOf(openId), label: null }] },
-          ]}
-          onClose={() => setOpenId(null)}
+          startIndex={ids.indexOf(openId)}
+          slides={ids.map((id) => ({
+            caption: null,
+            pictures: [{ src: urlOf(id), label: null }],
+          }))}
+          onClose={(index) => {
+            setOpenId(null);
+            setCurrentId(ids[index] ?? currentId);
+          }}
         />
       )}
     </section>
