@@ -87,6 +87,7 @@ jobs:
       - run: npm run check:waypoint-stay-pick
       - run: npm run check:held-writes
       - run: npm run check:runway-purchase-holds
+      - run: npm run check:runway-quick-picks
       - run: npm run check:project-writes
       - run: npm run check:helm-held-lists
       - run: npm run check:pinch-held-lists
