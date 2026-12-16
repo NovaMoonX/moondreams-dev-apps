@@ -227,6 +227,85 @@ const horizon = utc(2027, 10, 1);
   assert.equal(JSON.stringify(hidden).includes('$'), false);
 }
 
+// A payment due past the days the plan has worked out is not short, only unfinished.
+{
+  const yearly = {
+    ...bill,
+    schedule: {
+      kind: 'everyMonths' as const,
+      anchor: utc(2028, 4, 29),
+      monthDays: [],
+      intervalMonths: 24,
+    },
+  };
+  const [far] = planBillPayments(yearly, days.slice(2), utc(2027, 2, 27));
+  assert.equal(far.isBeyondHorizon, true);
+  assert.equal(far.dueOn, utc(2028, 4, 29));
+  assert.ok(
+    far.parts.reduce((sum, part) => sum + part.cents, 0) < far.totalCents,
+    'the pays carry only their share of it',
+  );
+  const fill = getBillFill(far, null, today);
+  assert.ok(fill);
+  assert.equal(fill.summary.isPartial, true);
+  assert.equal(fill.summary.shortCents, 0);
+  assert.equal(fill.summary.isOnTrack, false);
+  const door = describeBillFillDoor(fill.summary, false);
+  assert.equal(door.title, 'On track so far');
+  assert.equal(door.sub, `${fill.summary.remainingPays} pays planned so far`);
+  assert.equal(
+    getBillFill(far, { coveredCents: 0, shortCents: 5_000 }, today)?.summary
+      .shortCents,
+    5_000,
+    'what the cover says is short still is',
+  );
+  const [near] = planBillPayments(bill, days.slice(2, 3), horizon);
+  assert.equal(near.isBeyondHorizon, false);
+  assert.equal(
+    getBillFill(
+      { ...near, parts: [{ day: days[2], cents: 10_000 }] },
+      null,
+      today,
+    )?.summary.shortCents,
+    26_000,
+    'when its last pay is the last before it is due, the rest is short',
+  );
+}
+
+// A pay the day's own figures cannot fund is not promised.
+{
+  const [payment] = planBillPayments(bill, days.slice(2), horizon);
+  const fill = getBillFill(payment, null, today, { c: 0 });
+  assert.ok(fill);
+  const gapped = fill.steps.find((step) => step.dayKey === 'c');
+  assert.equal(gapped?.cents, 0);
+  assert.equal(gapped?.gapCents, 36_000);
+  assert.equal(fill.summary.shortCents, 36_000);
+  assert.equal(fill.summary.isOnTrack, false);
+}
+
+// Shares a cent apart still read as equal.
+{
+  const payment = {
+    dueOn,
+    payOn: dueOn,
+    totalCents: 13_715,
+    parts: [
+      { day: days[2], cents: 6_858 },
+      { day: days[3], cents: 6_857 },
+    ],
+    ranged: null,
+    isSavingUp: false,
+    fundedCents: 0,
+    fundedDays: 0,
+    funded: [],
+    heldNowCents: 0,
+    heldMostCents: 0,
+    paid: null,
+  };
+  assert.equal(getBillFill(payment, null, today)?.summary.eachCents, 6_858);
+}
+
 // A bill's History carries what a paid mark took from what was set aside.
 {
   const move = (over: Record<string, unknown>) =>

@@ -97,6 +97,7 @@ import ConvertItemView, {
 } from '@apps/runway/components/ConvertItemView';
 import ConvertLockRow from '@apps/runway/components/ConvertLockRow';
 import MoveLeftoverView from '@apps/runway/components/MoveLeftoverView';
+import { useDeferredLookahead } from '@apps/runway/useDeferredLookahead';
 import NextFillRow from '@apps/runway/components/NextFillRow';
 import BillFillRow from '@apps/runway/components/BillFillRow';
 import BillFillView from '@apps/runway/components/BillFillView';
@@ -386,6 +387,8 @@ export interface ItemSheetProps {
   onUndone?: () => void;
   /** The income day whose screen opened it; a change then starts from that day. */
   presetDayKey?: string;
+  /** The income day whose sheet this one was opened over; doors to that same day are left out. */
+  fromDayKey?: string;
   /** False where the item cannot be changed from here (an income day that has passed). */
   canChange?: boolean;
   /** Rows that belong to where the sheet was opened (a held line's choices), first. */
@@ -507,6 +510,7 @@ function ItemSheet({
   onMarked,
   onUndone,
   presetDayKey,
+  fromDayKey,
   canChange = true,
   extra,
   seeAction,
@@ -678,6 +682,7 @@ function ItemSheet({
   const isAutopayBill = useIsSelfPaying(itemId, null, today);
   const billSetAsideCents = payment?.fundedCents ?? Math.max(0, heldCents);
   const billCover = useAppSelector(selectBillCover);
+  const billLookahead = useDeferredLookahead(today, kind === 'bill');
   const billCoveredCents =
     payment === null || payment === undefined
       ? 0
@@ -712,6 +717,16 @@ function ItemSheet({
             (entry) => entry.billId === itemId && entry.dueOn === payment.dueOn,
           ) ?? null,
           today,
+          billLookahead === null
+            ? null
+            : Object.fromEntries(
+                billLookahead.steps.map((step) => [
+                  step.dayKey,
+                  step.lines
+                    .filter((line) => line.itemId === itemId)
+                    .reduce((sum, line) => sum + line.cents, 0),
+                ]),
+              ),
         )
       : null;
   const endedAt = header?.endedAt ?? null;
@@ -1976,6 +1991,7 @@ function ItemSheet({
           today={today}
           heldCents={heldCents}
           hasDoor={presetDayKey === undefined}
+          exceptDayKey={fromDayKey}
           canCover={canChange && hasStarted && isArchivable}
           stopAtCents={
             envelope !== null &&
@@ -2974,7 +2990,7 @@ function ItemSheet({
   );
 
   const billFillView = billFill ? (
-    <BillFillView fill={billFill} onBack={goBack} />
+    <BillFillView fill={billFill} exceptDayKey={fromDayKey} onBack={goBack} />
   ) : null;
   const billSetAsideView = (
     <SetHeldView

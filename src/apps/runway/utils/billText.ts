@@ -302,6 +302,7 @@ export function describeBillFillDoor(
     !isShort && summary.fullOn === null && summary.coveredCents > 0;
   const getTitle = () => {
     if (isHidden) return BILL_FILL_WORDS.rowLabel;
+    if (summary.isPartial) return BILL_FILL_WORDS.onTrackSoFar;
     if (isShort)
       return BILL_FILL_WORDS.shortBy(formatCents(summary.shortCents), date);
     return isCovered ? BILL_FILL_WORDS.covered : BILL_FILL_WORDS.onTrack(date);
@@ -309,6 +310,9 @@ export function describeBillFillDoor(
   const getSub = () => {
     if (summary.waitingPays > 0)
       return BILL_FILL_WORDS.waiting(summary.waitingPays);
+    if (summary.gapPays > 0) return BILL_FILL_WORDS.gapPays(summary.gapPays);
+    if (summary.isPartial && summary.remainingPays > 0)
+      return BILL_FILL_WORDS.paysSoFar(summary.remainingPays);
     if (summary.remainingPays > 1)
       return BILL_FILL_WORDS.morePays(
         summary.remainingPays,

@@ -24,6 +24,8 @@ interface NextFillRowProps {
   heldCents: Cents;
   /** Draws the door to the next income day; off when the sheet was opened from a day. */
   hasDoor: boolean;
+  /** An income day the door never leads to, because the sheet was opened from it. */
+  exceptDayKey?: string;
   /** Offers to bring an envelope below zero back to $0 from Free to Spend. */
   canCover: boolean;
   /** A yearly envelope's exact amount when it has no max; the strip shows once it already holds that much. */
@@ -37,6 +39,7 @@ function NextFillRow({
   today,
   heldCents,
   hasDoor,
+  exceptDayKey,
   canCover,
   stopAtCents,
 }: NextFillRowProps) {
@@ -47,7 +50,10 @@ function NextFillRow({
   const fill =
     !hasDoor || lookahead === null
       ? null
-      : getNextFill(lookahead.steps, itemId);
+      : getNextFill(
+          lookahead.steps.filter((step) => step.dayKey !== exceptDayKey),
+          itemId,
+        );
   const isOver = heldCents < 0 && !isHidden;
   const hasStrip = isOver && canCover;
   const hasFull = stopAtCents !== null && !isHidden && heldCents >= stopAtCents;

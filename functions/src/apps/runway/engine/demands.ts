@@ -654,6 +654,8 @@ export interface BillPayment {
   funded?: FundedDay[];
   /** What the payment before it left over of money moved in or held on the start day. */
   carriedInCents?: Cents;
+  /** The payment is due past the days the plan has worked out, so its pays are only the share of it those days carry; later pays are not known yet. */
+  isBeyondHorizon?: boolean;
   /** What marking it paid today would use from what the bill holds, money set aside after its due date included; `fundedCents` when no day is given. */
   heldNowCents: Cents;
   /** The most marking it paid today could use from what the bill holds, for an amount other than the planned one (a bill that varies). */
@@ -968,6 +970,7 @@ export function planBillPayments(
         fundedDays: countFundedDays(confirmed),
         funded: confirmed,
         carriedInCents: carriedIn[index],
+        isBeyondHorizon: payOn > horizon,
         ...getHeld(dueOn, fundedCents, paid, figures),
         paid,
       };

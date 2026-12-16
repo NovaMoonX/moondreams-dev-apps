@@ -366,6 +366,7 @@ function DraftLine({
             itemId={line.itemId}
             kind={kind}
             today={today}
+            fromDayKey={dayKey}
             onBack={() => setIsSeeingItem(false)}
             onClose={() => setIsSeeingItem(false)}
           />
@@ -411,6 +412,7 @@ interface SeenItemSheetProps {
   itemId: string;
   kind: 'bill' | 'envelope' | 'goal';
   today: number;
+  fromDayKey: string;
   onBack: () => void;
   onClose: () => void;
 }
@@ -420,6 +422,7 @@ function SeenItemSheet({
   itemId,
   kind,
   today,
+  fromDayKey,
   onBack,
   onClose,
 }: SeenItemSheetProps) {
@@ -447,6 +450,7 @@ function SeenItemSheet({
         itemId={itemId}
         kind={kind}
         today={today}
+        fromDayKey={fromDayKey}
         onBack={onBack}
         onClose={onClose}
       />
@@ -459,6 +463,7 @@ function SeenItemSheet({
       payment={payment}
       planStance={stance}
       today={today}
+      fromDayKey={fromDayKey}
       onBack={onBack}
       onClose={onClose}
     />

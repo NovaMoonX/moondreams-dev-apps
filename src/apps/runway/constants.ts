@@ -3829,6 +3829,13 @@ export const BILL_FILL_WORDS = {
   onTrack: (date: string) => `On track for ${date}`,
   shortBy: (amount: string, date: string) => `${amount} short by ${date}`,
   covered: 'Covered by Free to Spend',
+  onTrackSoFar: 'On track so far',
+  paysSoFar: (count: number) =>
+    count === 1 ? '1 pay planned so far' : `${count} pays planned so far`,
+  gapPays: (count: number) =>
+    count === 1
+      ? 'A planned pay falls short of its share'
+      : `${count} planned pays fall short of their share`,
   morePays: (count: number, each: string | null) =>
     `${count} more pays fill it${each === null ? '' : ` · ${each} each`}`,
   onePay: (date: string) => `Fills up ${date}`,
@@ -3848,6 +3855,8 @@ export const BILL_FILL_WORDS = {
   coverTitle: 'From Free to Spend',
   dueTitle: (date: string) => `Due ${date}`,
   inLine: 'Set aside',
+  movedLine: 'A move you made',
+  gapLine: (amount: string) => `${amount} short that day`,
   waitingLine: 'Counts once you confirm it',
   plannedLine: 'Planned',
   coverLine: 'Counts until your pays catch up',
@@ -3857,6 +3866,8 @@ export const BILL_FILL_WORDS = {
   fullEarly: (date: string, days: number) =>
     `Covered in full ${date}, ${days} ${days === 1 ? 'day' : 'days'} before it's due`,
   fullOnDue: (date: string) => `Covered in full ${date}, on its due day`,
+  partialNote:
+    "Pays that come before it is due aren't all worked out yet. They show here as the plan reaches them.",
   coveredNote: 'Free to Spend covers the rest until your pays catch up',
   shortNote: (amount: string, date: string) =>
     `${amount} short by ${date}. Put money aside or move the pay to fix it.`,

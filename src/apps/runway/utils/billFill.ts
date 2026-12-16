@@ -19,6 +19,8 @@ export interface BillFillStep {
   isWaiting: boolean;
   /** The income day a planned or confirmed pay is for. */
   dayKey: string | null;
+  /** What the plan asked of that day and its own figures could not give. */
+  gapCents: Cents;
 }
 
 export interface BillFillSummary {
@@ -34,11 +36,15 @@ export interface BillFillSummary {
   shortCents: Cents;
   coveredCents: Cents;
   isOnTrack: boolean;
+  /** The pays worked out so far fall short of the total only because the payment is due past the days the plan has worked out. */
+  isPartial: boolean;
   /** Pays still to come, counting those waiting to be confirmed. */
   remainingPays: number;
+  /** Planned pays the day's own figures cannot give their full share. */
+  gapPays: number;
   /** Planned pays whose day has passed without being confirmed. */
   waitingPays: number;
-  /** What each remaining pay adds when they are all equal; null when they differ. */
+  /** What each remaining pay adds when they are all equal to the cent; null when they differ. */
   eachCents: Cents | null;
   /** The day of the last remaining pay. */
   lastPayOn: DateOnly | null;
@@ -54,6 +60,7 @@ export function getBillFill(
   payment: BillPayment,
   cover: { coveredCents: Cents; shortCents: Cents } | null,
   today: DateOnly,
+  drafted: Readonly<Record<string, Cents>> | null = null,
 ): BillFill | null {
   if (payment.paid !== null || payment.totalCents <= 0) return null;
   const coveredCents = cover?.coveredCents ?? 0;
@@ -78,6 +85,7 @@ export function getBillFill(
             isWaiting: false,
             isIn: true,
             dayKey: null,
+            gapCents: 0,
           },
         ]
       : []),
@@ -91,18 +99,26 @@ export function getBillFill(
         isWaiting: false,
         isIn: true,
         dayKey: entry.isMoved === true ? null : entry.dayKey,
+        gapCents: 0,
       })),
   ];
   const ahead = [...planned]
     .sort((a, b) => a.day.on - b.day.on)
-    .map((part) => ({
-      kind: 'pay' as const,
-      on: part.day.on,
-      cents: part.cents,
-      isWaiting: part.day.on <= today,
-      isIn: false,
-      dayKey: part.day.dayKey,
-    }));
+    .map((part) => {
+      const given = Math.min(
+        part.cents,
+        drafted?.[part.day.dayKey] ?? part.cents,
+      );
+      return {
+        kind: 'pay' as const,
+        on: part.day.on,
+        cents: given,
+        isWaiting: part.day.on <= today,
+        isIn: false,
+        dayKey: part.day.dayKey,
+        gapCents: part.cents - given,
+      };
+    });
   const free =
     coveredCents > 0
       ? [
@@ -113,6 +129,7 @@ export function getBillFill(
             isWaiting: false,
             isIn: false,
             dayKey: null,
+            gapCents: 0,
           },
         ]
       : [];
@@ -131,12 +148,13 @@ export function getBillFill(
     (step) => step.kind !== 'cover' && step.runningCents >= payment.totalCents,
   );
   const fullOn = reached ? (reached.on ?? today) : null;
+  const remainderCents =
+    payment.totalCents - (steps[steps.length - 1]?.runningCents ?? 0);
+  const gapCents = ahead.reduce((sum, step) => sum + step.gapCents, 0);
+  const isBeyond = payment.isBeyondHorizon === true;
   const shortCents =
     fullOn === null
-      ? Math.max(
-          coverShortCents,
-          payment.totalCents - (steps[steps.length - 1]?.runningCents ?? 0),
-        )
+      ? Math.max(coverShortCents, gapCents, isBeyond ? 0 : remainderCents)
       : coverShortCents;
   const eachAmounts = ahead.map((step) => step.cents);
   const result: BillFill = {
@@ -153,12 +171,15 @@ export function getBillFill(
       shortCents,
       coveredCents,
       isOnTrack: fullOn !== null && shortCents === 0,
+      isPartial:
+        fullOn === null && isBeyond && remainderCents > 0 && shortCents === 0,
       remainingPays: ahead.length,
+      gapPays: ahead.filter((step) => step.gapCents > 0).length,
       waitingPays: ahead.filter((step) => step.isWaiting).length,
       eachCents:
         eachAmounts.length > 0 &&
-        eachAmounts.every((cents) => cents === eachAmounts[0])
-          ? eachAmounts[0]
+        Math.max(...eachAmounts) - Math.min(...eachAmounts) <= 1
+          ? Math.max(...eachAmounts)
           : null,
       lastPayOn: ahead[ahead.length - 1]?.on ?? null,
     },

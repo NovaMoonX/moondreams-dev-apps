@@ -17,6 +17,8 @@ import type { BillFill, BillFillStep } from '@apps/runway/utils/billFill';
 
 interface BillFillViewProps {
   fill: BillFill;
+  /** An income day the pay rows never lead to, because the sheet was opened from it. */
+  exceptDayKey?: string;
   onBack: () => void;
 }
 
@@ -32,7 +34,10 @@ const getTitle = (step: BillFillStep) => {
 };
 
 const getLine = (step: BillFillStep) => {
+  if (step.gapCents > 0)
+    return BILL_FILL_WORDS.gapLine(formatCents(step.gapCents));
   if (step.kind === 'cover') return BILL_FILL_WORDS.coverLine;
+  if (step.kind === 'moved') return BILL_FILL_WORDS.movedLine;
   if (step.isIn) return BILL_FILL_WORDS.inLine;
   if (step.isWaiting) return BILL_FILL_WORDS.waitingLine;
   return BILL_FILL_WORDS.plannedLine;
@@ -54,7 +59,7 @@ const getDotClass = (row: Row) => {
 };
 
 /** A bill's next payment drawn as a timeline: each pay or move that fills it, solid where the money is in and striped where it is only planned, with what it holds after each, ending on its due day. */
-function BillFillView({ fill, onBack }: BillFillViewProps) {
+function BillFillView({ fill, exceptDayKey, onBack }: BillFillViewProps) {
   const mask = useMaskedText();
   const { isHidden, toggle } = useValuesHidden();
   const { openDay } = useRunwayUrlState();
@@ -91,6 +96,8 @@ function BillFillView({ fill, onBack }: BillFillViewProps) {
       };
     if (summary.coveredCents > 0)
       return { tone: 'info' as const, text: BILL_FILL_WORDS.coveredNote };
+    if (summary.isPartial)
+      return { tone: 'info' as const, text: BILL_FILL_WORDS.partialNote };
     return null;
   };
   const notice = getNotice();
@@ -103,126 +110,135 @@ function BillFillView({ fill, onBack }: BillFillViewProps) {
           {BILL_FILL_WORDS.subtitle(formatCents(summary.totalCents), dueDate)}
         </MaskedText>
       </p>
-      {isHidden ? (
-        <Button
-          type='button'
-          variant='tertiary'
-          className='text-foreground! border-border h-auto min-h-11 w-full justify-start rounded-2xl border px-3! py-2 text-left font-normal whitespace-normal'
-          onClick={toggle}
-        >
-          {BILL_FILL_WORDS.showAmounts}
-        </Button>
-      ) : (
-        <ol className='border-border rounded-2xl border px-3 py-1'>
-          {rows.map((row, index) => {
-            const next = rows[index + 1];
-            const trackStep =
-              next === undefined
-                ? null
-                : next.type === 'step'
-                  ? next.step
-                  : row.type === 'step'
-                    ? row.step
-                    : null;
-            const step = row.type === 'step' ? row.step : null;
-            const canOpen = step?.kind === 'pay' && step.dayKey !== null;
-            const dayKey = step?.dayKey ?? null;
-            const title =
-              step === null
-                ? BILL_FILL_WORDS.dueTitle(dueDate)
-                : getTitle(step);
-            const line =
-              step === null ? BILL_FILL_WORDS.dueLine : getLine(step);
-            const amount =
-              step === null
-                ? formatCents(summary.totalCents)
-                : step.cents < 0
-                  ? formatCents(step.cents)
-                  : BILL_FILL_WORDS.amount(formatCents(step.cents));
-            const body = (
-              <>
-                <span className='min-w-0 flex-1'>
-                  <span className='block text-[15px] leading-5 font-medium break-words'>
-                    {title}
-                  </span>
-                  <span
-                    className={join(
-                      'block text-[13px]',
-                      step?.isWaiting
-                        ? 'text-(--runway-warning-ink)'
-                        : 'text-muted-foreground',
-                    )}
-                  >
-                    {line}
-                  </span>
-                </span>
-                <span className='shrink-0 text-right'>
-                  <span className='block text-[15px] leading-5 font-medium whitespace-nowrap tabular-nums'>
-                    <MaskedText>{amount}</MaskedText>
-                  </span>
-                  {step !== null && (
-                    <span className='text-muted-foreground block text-[13px] whitespace-nowrap tabular-nums'>
-                      <MaskedText>
-                        {BILL_FILL_WORDS.runningIn(
-                          formatCents(step.runningCents),
-                        )}
-                      </MaskedText>
+      <div className='max-h-[max(14rem,calc(92dvh-19rem))] space-y-3 overflow-y-auto'>
+        {isHidden ? (
+          <Button
+            type='button'
+            variant='tertiary'
+            className='text-foreground! border-border h-auto min-h-11 w-full justify-start rounded-2xl border px-3! py-2 text-left font-normal whitespace-normal'
+            onClick={toggle}
+          >
+            {BILL_FILL_WORDS.showAmounts}
+          </Button>
+        ) : (
+          <ol className='border-border rounded-2xl border px-3 py-1'>
+            {rows.map((row, index) => {
+              const next = rows[index + 1];
+              const trackStep =
+                next === undefined
+                  ? null
+                  : next.type === 'step'
+                    ? next.step
+                    : row.type === 'step'
+                      ? row.step
+                      : null;
+              const step = row.type === 'step' ? row.step : null;
+              const canOpen =
+                step?.kind === 'pay' &&
+                step.dayKey !== null &&
+                step.dayKey !== exceptDayKey;
+              const dayKey = step?.dayKey ?? null;
+              const title =
+                step === null
+                  ? BILL_FILL_WORDS.dueTitle(dueDate)
+                  : getTitle(step);
+              const line =
+                step === null ? BILL_FILL_WORDS.dueLine : getLine(step);
+              const amount =
+                step === null
+                  ? formatCents(summary.totalCents)
+                  : step.cents < 0
+                    ? formatCents(step.cents)
+                    : BILL_FILL_WORDS.amount(formatCents(step.cents));
+              const body = (
+                <>
+                  <span className='min-w-0 flex-1'>
+                    <span className='block text-[15px] leading-5 font-medium break-words'>
+                      {title}
                     </span>
+                    <span
+                      className={join(
+                        'block text-[13px]',
+                        step?.isWaiting
+                          ? 'text-(--runway-warning-ink)'
+                          : 'text-muted-foreground',
+                      )}
+                    >
+                      {line}
+                    </span>
+                  </span>
+                  <span className='shrink-0 text-right'>
+                    <span className='block text-[15px] leading-5 font-medium whitespace-nowrap tabular-nums'>
+                      <MaskedText>{amount}</MaskedText>
+                    </span>
+                    {step !== null && (
+                      <span className='text-muted-foreground block text-[13px] whitespace-nowrap tabular-nums'>
+                        <MaskedText>
+                          {BILL_FILL_WORDS.runningIn(
+                            formatCents(step.runningCents),
+                          )}
+                        </MaskedText>
+                      </span>
+                    )}
+                  </span>
+                  {canOpen ? (
+                    <ChevronRight
+                      className='text-muted-foreground h-4 w-4 shrink-0'
+                      aria-hidden='true'
+                    />
+                  ) : (
+                    <span className='h-4 w-4 shrink-0' aria-hidden='true' />
                   )}
-                </span>
-                {canOpen && (
-                  <ChevronRight
-                    className='text-muted-foreground h-4 w-4 shrink-0'
-                    aria-hidden='true'
-                  />
-                )}
-              </>
-            );
-            return (
-              <li key={row.key} className='relative'>
-                {next !== undefined && (
+                </>
+              );
+              return (
+                <li key={row.key} className='relative'>
+                  {next !== undefined && (
+                    <span
+                      className={join(
+                        'absolute top-5 -bottom-5 left-[7px] w-1.5 -translate-x-px rounded-full',
+                        getTrackClass(trackStep),
+                      )}
+                      aria-hidden='true'
+                    />
+                  )}
                   <span
                     className={join(
-                      'absolute top-5 -bottom-5 left-[7px] w-1.5 -translate-x-px rounded-full',
-                      getTrackClass(trackStep),
+                      'absolute top-3.5 left-0.5 z-10 size-3.5',
+                      getDotClass(row),
                     )}
                     aria-hidden='true'
                   />
-                )}
-                <span
-                  className={join(
-                    'absolute top-3.5 left-0.5 z-10 size-3.5',
-                    getDotClass(row),
+                  {canOpen && dayKey !== null ? (
+                    <Button
+                      type='button'
+                      variant='tertiary'
+                      className='text-foreground! h-auto min-h-11 w-full items-start justify-start gap-3 rounded-none py-2.5 pr-0! pl-8! text-left font-normal whitespace-normal'
+                      aria-label={mask(
+                        `${BILL_FILL_WORDS.openPay(formatDateOrdinalUTC(step?.on ?? 0))}. ${amount}`,
+                      )}
+                      onClick={() =>
+                        afterBackLayersClose(() => openDay(dayKey))
+                      }
+                    >
+                      {body}
+                    </Button>
+                  ) : (
+                    <div className='flex min-h-11 items-start gap-3 py-2.5 pl-8'>
+                      {body}
+                    </div>
                   )}
-                  aria-hidden='true'
-                />
-                {canOpen && dayKey !== null ? (
-                  <Button
-                    type='button'
-                    variant='tertiary'
-                    className='text-foreground! h-auto min-h-11 w-full items-start justify-start gap-3 rounded-none py-2.5 pr-0! pl-8! text-left font-normal whitespace-normal'
-                    aria-label={mask(
-                      `${BILL_FILL_WORDS.openPay(formatDateOrdinalUTC(step?.on ?? 0))}. ${amount}`,
-                    )}
-                    onClick={() => afterBackLayersClose(() => openDay(dayKey))}
-                  >
-                    {body}
-                  </Button>
-                ) : (
-                  <div className='flex min-h-11 items-start gap-3 py-2.5 pl-8'>
-                    {body}
-                  </div>
-                )}
-              </li>
-            );
-          })}
-        </ol>
-      )}
-      {!isHidden && notice !== null && (
-        <InlineNotice tone={notice.tone}>
-          <MaskedText>{notice.text}</MaskedText>
-        </InlineNotice>
-      )}
+                </li>
+              );
+            })}
+          </ol>
+        )}
+        {!isHidden && notice !== null && (
+          <InlineNotice tone={notice.tone}>
+            <MaskedText>{notice.text}</MaskedText>
+          </InlineNotice>
+        )}
+      </div>
     </div>
   );
 }
