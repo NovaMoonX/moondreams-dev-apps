@@ -735,7 +735,10 @@ function HorizonSheet({
   const isKeptInShown =
     !isDone &&
     !isChangesOnly &&
-    horizon.goalId === null &&
+    (horizon.goalId === null ||
+      holderId !== null ||
+      isHidden ||
+      (balances.assignedByItem[itemId] ?? 0) > 0) &&
     openAccounts.length > 0;
   const getKeptInSubtitle = () => {
     if (keptInAccount === null) return ACCOUNT_WORDS.keptInNoneSub;
