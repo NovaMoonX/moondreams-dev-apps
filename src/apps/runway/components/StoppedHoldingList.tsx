@@ -89,6 +89,7 @@ function StoppedHoldingList({ kind, today }: StoppedHoldingListProps) {
         {rows.map((row) => (
           <ItemRow
             key={row.itemId}
+            logoItemId={row.itemId}
             name={row.name}
             emoji={row.emoji}
             detail={row.fact}
