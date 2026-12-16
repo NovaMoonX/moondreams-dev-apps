@@ -277,14 +277,14 @@ assert.deepEqual(
   'amount differs',
 );
 assert.deepEqual(
-  landedOf([record(10_000)], [bankMove(10_000, utc(22))]),
-  [],
-  'after the window',
+  landedOf([record(10_000)], [bankMove(10_000, utc(28))]),
+  ['10000'],
+  'a bank move paired two weeks late still lands it, so it never subtracts twice',
 );
 assert.deepEqual(
-  landedOf([record(10_000)], [bankMove(10_000, utc(12))]),
+  landedOf([record(10_000)], [bankMove(10_000, utc(13))]),
   [],
-  'before the window',
+  'the same transfer the day before is an earlier one, not this move',
 );
 assert.deepEqual(
   landedOf([record(10_000, utc(20), 'x'), record(10_000, utc(20), 'y')]),

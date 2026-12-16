@@ -60,7 +60,7 @@ const NO_SAVED: CardMovesSealed = { records: [], done: [] };
 
 /** What the person recorded about card moves, read as empty from a plan sealed before it existed. */
 export const selectCardMovesSaved = (state: RootState): CardMovesSealed =>
-  state.runway.plan?.cardMoves ?? NO_SAVED;
+  state.runway.heldCardMoves?.moves ?? state.runway.plan?.cardMoves ?? NO_SAVED;
 
 /** The same transfers worded for a payday's move list; undefined below Link, where a card's whole owed amount moves instead. */
 export const selectCardMoveInputs = createSelector(

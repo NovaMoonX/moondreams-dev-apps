@@ -70,6 +70,50 @@ export const pruneCardMoves = (
   };
 };
 
+/** The saved moves with one record added, or replaced when it is already there. */
+export const withCardMoveRecord = (
+  saved: CardMovesSealed | null,
+  record: CardMoveRecord,
+  today: DateOnly,
+): CardMovesSealed => {
+  const kept = pruneCardMoves(saved, today);
+  return {
+    ...kept,
+    records: [
+      ...kept.records.filter((entry) => entry.id !== record.id),
+      record,
+    ],
+  };
+};
+
+/** The saved moves with one record taken back; one already gone is left as it is. */
+export const withoutCardMoveRecord = (
+  saved: CardMovesSealed | null,
+  recordId: string,
+  today: DateOnly,
+): CardMovesSealed => {
+  const kept = pruneCardMoves(saved, today);
+  return {
+    ...kept,
+    records: kept.records.filter((entry) => entry.id !== recordId),
+  };
+};
+
+/** The saved moves with a card's due day marked as needing no more asking, or asked about again. */
+export const withCardMoveDone = (
+  saved: CardMovesSealed | null,
+  cardId: string,
+  dueOn: DateOnly,
+  isDone: boolean,
+  today: DateOnly,
+): CardMovesSealed => {
+  const kept = pruneCardMoves(saved, today);
+  const others = kept.done.filter(
+    (mark) => mark.cardId !== cardId || mark.dueOn !== dueOn,
+  );
+  return { ...kept, done: isDone ? [...others, { cardId, dueOn }] : others };
+};
+
 /** A move between two of the person's own accounts the plan's purchases hold. */
 export interface OwnAccountMove {
   fromAccountId: string;
@@ -105,7 +149,7 @@ export const getOwnAccountMoves = (
       : [];
   });
 
-/** A record has landed when an own-account move of the same route and cents sits from a day before it was moved to a week after; each move lands at most one record, the oldest first. */
+/** A record has landed once an own-account move of the same route and cents is dated on or after its day, however late the bank pairs it; each move lands at most one record, the oldest first. */
 export const getLandedRecordIds = (
   records: readonly CardMoveRecord[],
   moves: readonly OwnAccountMove[],
@@ -121,8 +165,7 @@ export const getLandedRecordIds = (
             move.fromAccountId === record.fromAccountId &&
             move.toAccountId === record.toAccountId &&
             move.cents === record.cents &&
-            move.on >= record.movedOn - DAY_MS &&
-            move.on <= record.movedOn + 7 * DAY_MS,
+            move.on >= record.movedOn,
         );
         if (index === -1) return [];
         used.add(index);

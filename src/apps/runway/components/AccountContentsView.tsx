@@ -54,7 +54,8 @@ interface AccountContentsViewProps {
   looks: ReadonlyMap<string, { name: string; emoji: string | null }>;
   onOpenPurchase: (purchaseId: string) => void;
   onOpenCard: (cardId: string) => void;
-  onOpenItem: (itemId: string) => void;
+  /** What a tap on a held or counted item does, or null when it has nowhere to open. */
+  getItemOpener: (itemId: string) => (() => void) | null;
   onBack: () => void;
   onChooseHolds: () => void;
 }
@@ -68,7 +69,7 @@ function AccountContentsView({
   looks,
   onOpenPurchase,
   onOpenCard,
-  onOpenItem,
+  getItemOpener,
   onBack,
   onChooseHolds,
 }: AccountContentsViewProps) {
@@ -76,7 +77,8 @@ function AccountContentsView({
   const isUnscaled = isHidden || isScrambled;
   const [search, setSearch] = useState('');
   const [pickedId, setPickedId] = useState<string | null>(null);
-  const [opened, setOpened] = useState<ContentsRow | null>(null);
+  const [openedId, setOpenedId] = useState<string | null>(null);
+  const opened = rows.find((row) => row.id === openedId) ?? null;
   const entries = getContentsParts(rows, isUnscaled);
   const selected = entries.find((entry) => entry.part.id === pickedId) ?? null;
   const searchKey = search.trim().toLocaleLowerCase();
@@ -101,7 +103,7 @@ function AccountContentsView({
     const head = (
       <>
         <BackHeading
-          onBack={() => setOpened(null)}
+          onBack={() => setOpenedId(null)}
           title={ACCOUNT_WORDS.holdsTitle}
         />
         <SheetHead label={opened.name} figure={formatSigned(opened.cents)} />
@@ -182,9 +184,9 @@ function AccountContentsView({
     row.kind === 'card' && row.card !== undefined
       ? () => onOpenCard(row.card?.id ?? '')
       : row.kind === 'pending' || row.kind === 'free'
-        ? () => setOpened(row)
+        ? () => setOpenedId(row.id)
         : row.kind === 'held' || row.kind === 'counted'
-          ? () => onOpenItem(row.id)
+          ? getItemOpener(row.id)
           : null;
 
   return (
@@ -234,74 +236,76 @@ function AccountContentsView({
             <ul className='border-border divide-border bg-card divide-y rounded-2xl border'>
               {shown.map((row) => {
                 const open = getOpener(row);
-                const body = (
-                  <>
-                    {row.kind === 'card' && row.card !== undefined ? (
-                      <BankBadge
-                        name={row.card.issuer}
-                        linkId={row.card.linkId}
-                      />
-                    ) : row.kind === 'free' ||
-                      row.kind === 'unexplained' ||
-                      row.kind === 'card' ||
-                      row.kind === 'pending' ? (
-                      <span
-                        className='border-border bg-accent text-foreground grid size-10 shrink-0 place-items-center rounded-xl border [&_svg]:size-5'
-                        aria-hidden='true'
-                      >
-                        {row.kind === 'free' ? (
-                          <Wallet />
-                        ) : row.kind === 'card' ? (
-                          <CreditCard />
-                        ) : row.kind === 'pending' ? (
-                          <Clock />
-                        ) : (
-                          <CircleHelp />
-                        )}
-                      </span>
-                    ) : (
-                      <ItemBadge
-                        name={row.name}
-                        emoji={row.emoji}
-                        itemId={row.id}
-                      />
-                    )}
+                const body = [
+                  row.kind === 'card' && row.card !== undefined ? (
+                    <BankBadge
+                      key='badge'
+                      name={row.card.issuer}
+                      linkId={row.card.linkId}
+                    />
+                  ) : row.kind === 'free' ||
+                    row.kind === 'unexplained' ||
+                    row.kind === 'card' ||
+                    row.kind === 'pending' ? (
                     <span
-                      className={join(
-                        'min-w-0 flex-1 text-left text-sm break-words',
-                        row.kind === 'unexplained' && 'text-muted-foreground',
-                      )}
+                      key='badge'
+                      className='border-border bg-accent text-foreground grid size-10 shrink-0 place-items-center rounded-xl border [&_svg]:size-5'
+                      aria-hidden='true'
                     >
-                      <span className='line-clamp-2 font-medium'>
-                        {row.name}
-                      </span>
-                      {row.kind === 'counted' && (
-                        <span className='text-muted-foreground block'>
-                          {ACCOUNT_WORDS.countedHere}
-                        </span>
-                      )}
-                      {row.detail && (
-                        <span className='text-muted-foreground line-clamp-2'>
-                          {row.detail}
-                        </span>
+                      {row.kind === 'free' ? (
+                        <Wallet />
+                      ) : row.kind === 'card' ? (
+                        <CreditCard />
+                      ) : row.kind === 'pending' ? (
+                        <Clock />
+                      ) : (
+                        <CircleHelp />
                       )}
                     </span>
-                    <span
-                      className={join(
-                        'shrink-0 text-sm whitespace-nowrap tabular-nums',
-                        !isHidden && row.cents < 0 && 'text-destructive',
-                      )}
-                    >
-                      <SensitiveValue>{formatSigned(row.cents)}</SensitiveValue>
-                    </span>
-                    {open !== null && (
-                      <ChevronRight
-                        className='text-muted-foreground size-4 shrink-0'
-                        aria-hidden='true'
-                      />
+                  ) : (
+                    <ItemBadge
+                      key='badge'
+                      name={row.name}
+                      emoji={row.emoji}
+                      itemId={row.id}
+                    />
+                  ),
+                  <span
+                    key='text'
+                    className={join(
+                      'min-w-0 flex-1 text-left text-sm break-words',
+                      row.kind === 'unexplained' && 'text-muted-foreground',
                     )}
-                  </>
-                );
+                  >
+                    <span className='line-clamp-2 font-medium'>{row.name}</span>
+                    {row.kind === 'counted' && (
+                      <span className='text-muted-foreground block'>
+                        {ACCOUNT_WORDS.countedHere}
+                      </span>
+                    )}
+                    {row.detail && (
+                      <span className='text-muted-foreground line-clamp-2'>
+                        {row.detail}
+                      </span>
+                    )}
+                  </span>,
+                  <span
+                    key='figure'
+                    className={join(
+                      'shrink-0 text-sm whitespace-nowrap tabular-nums',
+                      !isHidden && row.cents < 0 && 'text-destructive',
+                    )}
+                  >
+                    <SensitiveValue>{formatSigned(row.cents)}</SensitiveValue>
+                  </span>,
+                  open !== null && (
+                    <ChevronRight
+                      key='chevron'
+                      className='text-muted-foreground size-4 shrink-0'
+                      aria-hidden='true'
+                    />
+                  ),
+                ];
                 return (
                   <li key={row.id}>
                     {open === null ? (

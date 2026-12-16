@@ -21,7 +21,11 @@ import {
 import { readHomeSections } from '@apps/runway/utils/homeSections';
 import type { CardMoveRecord, HomeSectionSetting } from '@apps/runway/types';
 import { toDayStamp, todayAsUtcDate } from '@apps/runway/engine/dates';
-import { pruneCardMoves } from '@apps/runway/utils/cardMoveRecords';
+import {
+  withCardMoveDone,
+  withCardMoveRecord,
+  withoutCardMoveRecord,
+} from '@apps/runway/utils/cardMoveRecords';
 import {
   getLevel,
   linkTrackingPeriod,
@@ -690,18 +694,13 @@ export async function addCardMoveRecord(
   await patchSealedFields(
     uid,
     encryption,
-    (current) => {
-      const saved = pruneCardMoves(current.cardMoves ?? null, todayAsUtcDate());
-      return {
-        cardMoves: {
-          ...saved,
-          records: [
-            ...saved.records.filter((entry) => entry.id !== record.id),
-            record,
-          ],
-        },
-      };
-    },
+    (current) => ({
+      cardMoves: withCardMoveRecord(
+        current.cardMoves ?? null,
+        record,
+        todayAsUtcDate(),
+      ),
+    }),
     false,
   );
 }
@@ -715,15 +714,13 @@ export async function removeCardMoveRecord(
   await patchSealedFields(
     uid,
     encryption,
-    (current) => {
-      const saved = pruneCardMoves(current.cardMoves ?? null, todayAsUtcDate());
-      return {
-        cardMoves: {
-          ...saved,
-          records: saved.records.filter((entry) => entry.id !== recordId),
-        },
-      };
-    },
+    (current) => ({
+      cardMoves: withoutCardMoveRecord(
+        current.cardMoves ?? null,
+        recordId,
+        todayAsUtcDate(),
+      ),
+    }),
     false,
   );
 }
@@ -739,18 +736,15 @@ export async function setCardMoveDone(
   await patchSealedFields(
     uid,
     encryption,
-    (current) => {
-      const saved = pruneCardMoves(current.cardMoves ?? null, todayAsUtcDate());
-      const others = saved.done.filter(
-        (mark) => mark.cardId !== cardId || mark.dueOn !== dueOn,
-      );
-      return {
-        cardMoves: {
-          ...saved,
-          done: isDone ? [...others, { cardId, dueOn }] : others,
-        },
-      };
-    },
+    (current) => ({
+      cardMoves: withCardMoveDone(
+        current.cardMoves ?? null,
+        cardId,
+        dueOn,
+        isDone,
+        todayAsUtcDate(),
+      ),
+    }),
     false,
   );
 }

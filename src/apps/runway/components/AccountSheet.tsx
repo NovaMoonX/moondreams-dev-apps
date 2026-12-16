@@ -807,9 +807,12 @@ function AccountSheet({
             (share?.pending ?? []).some((entry) => entry.id === purchase.id),
           )}
           looks={looks}
-          onOpenPurchase={(purchaseId) => void showPurchaseOnSpend(purchaseId)}
+          onOpenPurchase={(purchaseId) => {
+            onClose();
+            afterBackLayersClose(() => void showPurchaseOnSpend(purchaseId));
+          }}
           onOpenCard={(cardId) => setOpenCard({ cardId, view: 'menu' })}
-          onOpenItem={(itemId) => {
+          getItemOpener={(itemId) => {
             const section = (
               [
                 ['goals', goals],
@@ -818,9 +821,13 @@ function AccountSheet({
                 ['bills', bills],
               ] as const
             ).find(([, list]) => list.some(({ item }) => item.id === itemId));
-            if (section === undefined) return;
-            onClose();
-            afterBackLayersClose(() => void showOnPlan(section[0], { itemId }));
+            if (section === undefined) return null;
+            return () => {
+              onClose();
+              afterBackLayersClose(
+                () => void showOnPlan(section[0], { itemId }),
+              );
+            };
           }}
           onBack={() => goTo('menu')}
           onChooseHolds={() => openHolds('contents')}

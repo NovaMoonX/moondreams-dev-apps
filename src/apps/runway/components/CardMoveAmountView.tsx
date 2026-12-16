@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useState } from 'react';
 
 import { Button } from '@moondreamsdev/dreamer-ui/components';
 
@@ -48,8 +48,6 @@ function CardMoveAmountView({
   const writes = useCardMoveWrites();
   const [amount, setAmount] = useState(centsToInputValue(row.cents));
   const [day, setDay] = useState(toDateInputValue(today));
-  const [isSaving, setIsSaving] = useState(false);
-  const isSavingRef = useRef(false);
   const cents = parseMoneyToCents(amount);
   const movedOn = fromDateInputValue(day) ?? null;
   const blocker =
@@ -62,11 +60,9 @@ function CardMoveAmountView({
     const account = accounts.find((entry) => entry.id === id);
     return account ? getAccountMoveName(account, accounts) : '';
   };
-  const save = async () => {
-    if (cents === null || movedOn === null || isSavingRef.current) return;
-    isSavingRef.current = true;
-    setIsSaving(true);
-    const isSaved = await writes.record(
+  const save = () => {
+    if (cents === null || movedOn === null) return;
+    const isSaved = writes.record(
       {
         cardId: row.cardId,
         dueOn,
@@ -77,8 +73,6 @@ function CardMoveAmountView({
       },
       mask(formatCents(cents)),
     );
-    isSavingRef.current = false;
-    setIsSaving(false);
     if (isSaved) onBack();
   };
   const picks = [
@@ -110,7 +104,6 @@ function CardMoveAmountView({
         label={CARD_MOVE_WORDS.amountLabel}
         value={amount}
         onChange={setAmount}
-        disabled={isSaving}
         suffix={mask(CARD_MOVE_WORDS.toMove(formatCents(row.cents)))}
       />
       {picks.length > 0 && (
@@ -131,17 +124,11 @@ function CardMoveAmountView({
         onChange={setDay}
         todayValue={toDateInputValue(today)}
         max={toDateInputValue(today)}
-        disabled={isSaving}
       />
       <ModalFooterActions
         note={blocker}
         cancelAction={
-          <Button
-            type='button'
-            variant='secondary'
-            onClick={onBack}
-            disabled={isSaving}
-          >
+          <Button type='button' variant='secondary' onClick={onBack}>
             {CARD_MOVE_WORDS.cancel}
           </Button>
         }
@@ -149,9 +136,8 @@ function CardMoveAmountView({
           <Button
             type='button'
             className='whitespace-nowrap max-sm:px-3'
-            loading={isSaving}
-            disabled={isSaving || blocker !== null}
-            onClick={() => void save()}
+            disabled={blocker !== null}
+            onClick={save}
           >
             {CARD_MOVE_WORDS.recordAction}
           </Button>

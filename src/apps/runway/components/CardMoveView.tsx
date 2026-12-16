@@ -31,7 +31,7 @@ import { describeMoveEnvelopes } from '@apps/runway/utils/cardMoveText';
 
 type Step =
   | { kind: 'list' }
-  | { kind: 'amount'; fromAccountId: string; toAccountId: string }
+  | { kind: 'amount'; row: CardMoveRow }
   | { kind: 'taken'; id: string };
 
 interface CardMoveViewProps {
@@ -89,15 +89,14 @@ function CardMoveView({
   const writes = useCardMoveWrites();
   const [step, setStep] = useState<Step>({ kind: 'list' });
   const [isChoosingKept, setIsChoosingKept] = useState(false);
-  const [isSaving, setIsSaving] = useState(false);
 
   const amountRow =
     step.kind === 'amount'
-      ? open.find(
+      ? (open.find(
           (row) =>
-            row.fromAccountId === step.fromAccountId &&
-            row.toAccountId === step.toAccountId,
-        )
+            row.fromAccountId === step.row.fromAccountId &&
+            row.toAccountId === step.row.toAccountId,
+        ) ?? step.row)
       : undefined;
   const takenRecord =
     step.kind === 'taken'
@@ -140,12 +139,7 @@ function CardMoveView({
         </p>
         <ModalFooterActions
           cancelAction={
-            <Button
-              type='button'
-              variant='secondary'
-              onClick={toList}
-              disabled={isSaving}
-            >
+            <Button type='button' variant='secondary' onClick={toList}>
               {CARD_MOVE_WORDS.cancel}
             </Button>
           }
@@ -153,14 +147,8 @@ function CardMoveView({
             <Button
               type='button'
               className='whitespace-nowrap max-sm:px-3'
-              loading={isSaving}
-              disabled={isSaving}
               onClick={() => {
-                setIsSaving(true);
-                void writes.takeBack(takenRecord, amount).then((isTaken) => {
-                  setIsSaving(false);
-                  if (isTaken) toList();
-                });
+                if (writes.takeBack(takenRecord, amount)) toList();
               }}
             >
               {CARD_MOVE_WORDS.takeBackAction}
@@ -221,8 +209,7 @@ function CardMoveView({
                 onOpen={() =>
                   setStep({
                     kind: 'amount',
-                    fromAccountId: row.fromAccountId,
-                    toAccountId: row.toAccountId,
+                    row,
                   })
                 }
               />
@@ -310,7 +297,7 @@ function CardMoveView({
               type='button'
               variant='tertiary'
               className='w-full'
-              onClick={() => void writes.setDone(cardId, dueOn, true)}
+              onClick={() => writes.setDone(cardId, dueOn, true)}
             >
               {CARD_MOVE_WORDS.allForNow}
             </Button>

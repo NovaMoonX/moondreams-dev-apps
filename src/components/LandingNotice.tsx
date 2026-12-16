@@ -3,14 +3,12 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { Button } from '@moondreamsdev/dreamer-ui/components';
 
 import DetailSheet from '@/components/DetailSheet';
+import { hasDialogOnTop } from '@/utils/dialogUtils';
 import { getErrorMessage } from '@/utils/errorUtils';
 
 const RECHECK_MS = 400;
 
-const isCovered = () =>
-  Array.from(document.querySelectorAll('[role="dialog"]')).some(
-    (dialog) => getComputedStyle(dialog).pointerEvents !== 'none',
-  );
+const shownThisSession = new Set<string>();
 
 interface LandingNoticeProps {
   /** True while the person has not seen the note and the screen has what it needs to show it. */
@@ -24,7 +22,7 @@ interface LandingNoticeProps {
   children: ReactNode;
 }
 
-/** A one-time note that opens by itself the first time the person lands where it is mounted, never over another open sheet. Closing it any other way marks it seen too. */
+/** A one-time note that opens by itself the first time the person lands where it is mounted, never over another open sheet, and at most once a session even when marking it seen fails. Closing it any other way marks it seen too. */
 function LandingNotice({
   isDue,
   onSeen,
@@ -35,7 +33,7 @@ function LandingNotice({
   children,
 }: LandingNoticeProps) {
   const [isOpen, setIsOpen] = useState(false);
-  const [isDone, setIsDone] = useState(false);
+  const [isDone, setIsDone] = useState(() => shownThisSession.has(title));
   const [isSaving, setIsSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const isWaiting = isDue && !isOpen && !isDone;
@@ -43,13 +41,14 @@ function LandingNotice({
   useEffect(() => {
     if (!isWaiting) return;
     const timer = window.setInterval(() => {
-      if (isCovered()) return;
+      if (hasDialogOnTop()) return;
       setIsOpen(true);
     }, RECHECK_MS);
     return () => window.clearInterval(timer);
   }, [isWaiting]);
 
   const finish = () => {
+    shownThisSession.add(title);
     setIsOpen(false);
     setIsDone(true);
   };
