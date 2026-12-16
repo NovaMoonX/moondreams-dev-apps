@@ -5583,6 +5583,8 @@ export const ROUTE_WORDS = {
 export const CARD_MOVE_WORDS = {
   label: (card: string, envelopes: string) => `${card}: ${envelopes}`,
   andMore: (shown: string, count: number) => `${shown} and ${count} more`,
+  andLast: (shown: string, last: string) => `${shown} and ${last}`,
+  otherCharges: 'other charges',
   doorTitle: 'Move money for this card',
   doorLabel: 'Move money',
   doorSub: (amount: string, accounts: number) =>
@@ -5595,6 +5597,7 @@ export const CARD_MOVE_WORDS = {
   nothingLeft: 'Nothing left to move for this due day.',
   movedHeading: 'Moved so far',
   movedLine: (amount: string, day: string) => `${amount} on ${day}`,
+  movedRow: (amount: string, day: string) => `${amount} · ${day}`,
   recordTitle: 'How much did you move?',
   amountLabel: 'Amount',
   dayLabel: 'Day moved',

@@ -88,6 +88,8 @@ export interface CardTransfer {
   toAccountId: string;
   cents: Cents;
   itemIds: string[];
+  /** Part of it is for charges with no envelope or goal. */
+  hasOther: boolean;
 }
 
 export interface CardNeed {
@@ -389,6 +391,9 @@ export function getAccountShares(input: AccountSharesInput): AccountShares {
               itemIds: total.byItem
                 .filter((entry) => entry.itemId !== NO_ITEM && entry.cents > 0)
                 .map((entry) => entry.itemId),
+              hasOther: total.byItem.some(
+                (entry) => entry.itemId === NO_ITEM && entry.cents > 0,
+              ),
             },
           ],
     );

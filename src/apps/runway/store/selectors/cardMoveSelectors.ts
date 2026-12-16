@@ -28,6 +28,8 @@ export interface CardMoveRow {
   envelopes: string[];
   /** The same envelopes and goals with their ids. */
   items: { id: string; name: string }[];
+  /** Part of it is for charges with no envelope or goal. */
+  hasOther: boolean;
 }
 
 const NO_ROWS: CardMoveRow[] = [];
@@ -51,6 +53,7 @@ export const selectCardMoveRows = createSelector(
               cents: transfer.cents,
               envelopes: items.map((item) => item.name),
               items,
+              hasOther: transfer.hasOther,
             };
           }),
         ),
@@ -82,6 +85,7 @@ export const selectCardMoveInputs = createSelector(
               label: getCardMoveLabel(
                 card ? getCardName(card, cards) : '',
                 row.envelopes,
+                row.hasOther,
               ),
               fromAccountId: row.fromAccountId,
               toAccountId: row.toAccountId,

@@ -3,6 +3,7 @@ import { useState, type ReactNode } from 'react';
 import { ChevronRight, TriangleAlert } from 'lucide-react';
 
 import { Button } from '@moondreamsdev/dreamer-ui/components';
+import { join } from '@moondreamsdev/dreamer-ui/utils';
 
 import DetailSheet from '@/components/DetailSheet';
 import { useNow } from '@/hooks/useNow';
@@ -80,9 +81,17 @@ function OverlappedLogos({
   cards: readonly { id: string; issuer: string; linkId: string | null }[];
 }) {
   return (
-    <span className='flex shrink-0 -space-x-4' aria-hidden='true'>
-      {cards.slice(0, 3).map((card) => (
-        <span key={card.id} className='ring-card rounded-xl ring-2'>
+    <span className='relative size-10 shrink-0' aria-hidden='true'>
+      {cards.slice(0, 2).map((card, index) => (
+        <span
+          key={card.id}
+          className={join(
+            'ring-card absolute scale-[0.62] rounded-xl',
+            index === 0
+              ? 'top-0 left-0 origin-top-left'
+              : 'right-0 bottom-0 origin-bottom-right ring-4',
+          )}
+        >
           <BankBadge name={card.issuer} linkId={card.linkId} />
         </span>
       ))}

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { BellRing, Check, Landmark } from 'lucide-react';
+import { ArrowLeftRight, BellRing, Check, Landmark } from 'lucide-react';
 
 import { Button } from '@moondreamsdev/dreamer-ui/components';
 
@@ -47,7 +47,9 @@ interface CardMoveViewProps {
 const describeFor = (row: CardMoveRow) =>
   row.envelopes.length === 0
     ? CARD_MOVE_WORDS.forCard
-    : CARD_MOVE_WORDS.forEnvelopes(describeMoveEnvelopes(row.envelopes));
+    : CARD_MOVE_WORDS.forEnvelopes(
+        describeMoveEnvelopes(row.envelopes, row.hasOther),
+      );
 
 function Route({
   fromId,
@@ -294,7 +296,7 @@ function CardMoveView({
               <ul className='border-border divide-border bg-card divide-y rounded-2xl border'>
                 {group.records.map((record) => {
                   const amount = mask(formatCents(record.cents));
-                  const line = CARD_MOVE_WORDS.movedLine(
+                  const line = CARD_MOVE_WORDS.movedRow(
                     amount,
                     capitalize(
                       formatNearDayUTC(
@@ -308,9 +310,9 @@ function CardMoveView({
                     <ItemRow
                       key={record.id}
                       name={line}
-                      nameNode={
-                        <span className='text-muted-foreground text-sm'>
-                          {line}
+                      leading={
+                        <span className='bg-accent text-accent-foreground flex size-10 shrink-0 items-center justify-center rounded-xl'>
+                          <ArrowLeftRight className='h-4 w-4' />
                         </span>
                       }
                       detail={

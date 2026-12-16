@@ -225,6 +225,7 @@ const cardSetup = (extra: Partial<Setup> = {}): Setup => ({
           toAccountId: 'b',
           cents: 15_000,
           itemIds: ['groceries'],
+          hasOther: false,
         },
       ],
     },
@@ -245,6 +246,27 @@ const cardSetup = (extra: Partial<Setup> = {}): Setup => ({
   ]);
   assert.equal(byId.c.cardMoney[0].cents, 5_000);
   assert.equal(shares.cardNeeds[0].transfers[0].cents, 5_000);
+}
+
+{
+  const { shares } = run(
+    cardSetup({
+      main: 'c',
+      purchases: [
+        charge('p1', day(5), 'card', [['groceries', 5_000]]),
+        charge('p2', day(6), 'card', [[null, 10_000]]),
+      ],
+    }),
+  );
+  assert.deepEqual(
+    shares.cardNeeds[0].transfers.map(({ cents, itemIds, hasOther }) => ({
+      cents,
+      itemIds,
+      hasOther,
+    })),
+    [{ cents: 15_000, itemIds: ['groceries'], hasOther: true }],
+    'a transfer that is partly for charges with no envelope says so',
+  );
 }
 
 {

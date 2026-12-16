@@ -151,7 +151,16 @@ assert.deepEqual(
   'a card due after the window is not moved for yet',
 );
 
-assert.equal(describeMoveEnvelopes(['A', 'B', 'C']), 'A, B, C');
+assert.equal(describeMoveEnvelopes(['A', 'B', 'C']), 'A, B and C');
+assert.equal(describeMoveEnvelopes(['A']), 'A');
+assert.equal(
+  describeMoveEnvelopes(['Gifts', 'Gas'], true),
+  'Gifts, Gas and other charges',
+);
+assert.equal(
+  describeMoveEnvelopes(['A', 'B', 'C'], true),
+  'A, B, C and 1 more',
+);
 assert.equal(
   describeMoveEnvelopes(['A', 'B', 'C', 'D', 'E']),
   'A, B, C and 2 more',
