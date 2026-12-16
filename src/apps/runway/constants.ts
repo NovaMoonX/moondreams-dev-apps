@@ -2102,8 +2102,7 @@ export const TRACK_INVITE_WORDS = {
 
 export const HOME_ACCOUNTS_WORDS = {
   title: 'Accounts',
-  titleWithCards: 'Accounts and cards',
-  seeAll: 'See all',
+  manage: 'Manage accounts',
   offerTitle: 'Add your accounts so paydays can say where your money goes',
   offerLaterFailed: 'Couldn’t put this off',
   offerBody:
@@ -2113,6 +2112,22 @@ export const HOME_ACCOUNTS_WORDS = {
   offerRow: 'Add your accounts',
   offerRowSub: 'So paydays can say where your money goes',
   failed: 'That did not save. Nothing was changed.',
+} as const;
+
+export const HOME_SECTIONS_WORDS = {
+  title: 'Customize Home',
+  subtitle: 'Choose what Home shows, and in what order.',
+  names: {
+    accounts: 'Accounts',
+    cards: 'Cards',
+    envelopes: 'Envelopes',
+    nextIncome: 'Next income day',
+  },
+  dragHandle: 'Drag to rearrange',
+  showOne: (name: string) => `Show ${name} on Home`,
+  failed: 'That didn’t save. Try again.',
+  empty: 'You’ve hidden everything below. Choose what Home shows.',
+  emptyAction: 'Customize Home',
 } as const;
 
 export const HOME_WORDS = {
@@ -3592,7 +3607,10 @@ export const HOME_PIN_WORDS = {
   unpinnedToast: (name: string) => `${name} is no longer pinned`,
   failed: "Your pins weren't saved. Check your connection and try again.",
 } as const;
-export { CARD_DUE_WARN_DAYS } from '@apps/runway/engine/engineConstants';
+export {
+  CARD_DUE_SOON_DAYS,
+  CARD_DUE_WARN_DAYS,
+} from '@apps/runway/engine/engineConstants';
 /** How many days ahead Home's warning row counts a Horizon shortfall. */
 export const HORIZON_WARN_DAYS = 30;
 
@@ -5540,8 +5558,8 @@ export const CARD_WORDS = {
   minimumQuick: (amount: string) => `Minimum ${amount}`,
   everythingQuick: (amount: string) => `Everything waiting ${amount}`,
   quickAmounts: 'Or pay',
-  minimumDueOn: (date: string) => `Due\u00a0${date}`,
-  minimumWasDue: (date: string) => `Was due\u00a0${date}`,
+  minimumDueOn: (when: string) => `Due ${when}`,
+  minimumWasDue: (when: string) => `Was due ${when}`,
   minimumPaid: 'Paid',
   minimumPaidDetail: (amount: string, date: string) =>
     `You paid ${amount} on\u00a0${date}`,
@@ -5573,32 +5591,29 @@ export const CARD_WORDS = {
     `${bank} doesn\u2019t share card minimums with Runway, so this card shows none`,
   homeTitle: 'Cards',
   homeSeeAll: 'See all',
-  homeSeeAllCards: 'See all cards',
   totalOwed: (amount: string) => `${amount} waiting to be paid on your cards`,
   nothingOwed: 'Nothing waiting to be paid on your cards',
-  dueWarning: (name: string, date: string, amount: string) =>
-    `${name} is due\u00a0${date} · ${amount} waiting`,
-  dueTodayWarning: (name: string, amount: string) =>
-    `${name} is due today · ${amount} waiting`,
+  dueWarning: (name: string, when: string, amount: string) =>
+    `${name} is due ${when} · ${amount} waiting`,
   dueWarningMinimum: (
     name: string,
-    date: string,
+    when: string,
     minimum: string,
     amount: string,
-  ) => `${name} is due\u00a0${date} · ${minimum} minimum, ${amount} waiting`,
-  dueTodayWarningMinimum: (name: string, minimum: string, amount: string) =>
-    `${name} is due today · ${minimum} minimum, ${amount} waiting`,
+  ) => `${name} is due ${when} · ${minimum} minimum, ${amount} waiting`,
   dueWarningPastMinimum: (
     name: string,
-    date: string,
+    when: string,
     minimum: string,
     amount: string,
-  ) => `${name} was due\u00a0${date} · ${minimum} minimum, ${amount} waiting`,
+  ) => `${name} was due ${when} · ${minimum} minimum, ${amount} waiting`,
   dueWarningOpen: 'Pay it off',
-  dueWarningPast: (name: string, date: string, amount: string) =>
-    `${name} was due\u00a0${date} · ${amount} waiting`,
+  dueWarningPast: (name: string, when: string, amount: string) =>
+    `${name} was due ${when} · ${amount} waiting`,
   notPaidBy: (date: string) => `Not paid by ${date}`,
-  pastDueSince: (date: string) => `Past due since ${date}`,
+  pastDueSince: (when: string) => `Past due since ${when}`,
+  pastDueNear: (when: string) => `Was due ${when}`,
+  overdue: 'Overdue',
   dueRolled: (due: string, since: string) =>
     `Due\u00a0${due} · not paid by ${since}`,
   changeAdded: (name: string, owed: string | null) =>
