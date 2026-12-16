@@ -190,3 +190,20 @@ html.runway-theme .runway-busy-edge {
     animation: none;
   }
 }
+
+/* A bill's "How it fills up" track: solid where money is in, striped and lighter where it is only planned. */
+html.runway-theme .runway-fill-in {
+  background: var(--color-primary);
+}
+
+html.runway-theme .runway-fill-planned {
+  background: repeating-linear-gradient(
+    135deg,
+    color-mix(in oklab, var(--color-primary) 38%, transparent) 0 4px,
+    color-mix(in oklab, var(--color-primary) 16%, transparent) 4px 8px
+  );
+}
+
+html.runway-theme .runway-fill-empty {
+  background: color-mix(in oklab, var(--color-muted-foreground) 22%, transparent);
+}

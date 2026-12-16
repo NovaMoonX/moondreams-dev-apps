@@ -98,6 +98,9 @@ import ConvertItemView, {
 import ConvertLockRow from '@apps/runway/components/ConvertLockRow';
 import MoveLeftoverView from '@apps/runway/components/MoveLeftoverView';
 import NextFillRow from '@apps/runway/components/NextFillRow';
+import BillFillRow from '@apps/runway/components/BillFillRow';
+import BillFillView from '@apps/runway/components/BillFillView';
+import { getBillFill } from '@apps/runway/utils/billFill';
 import SetHeldView from '@apps/runway/components/SetHeldView';
 import StartingAmountsSheet from '@apps/runway/forms/StartingAmountsSheet';
 import ItemHistoryView from '@apps/runway/components/ItemHistoryView';
@@ -298,6 +301,7 @@ type View =
   | 'convert'
   | 'setHeld'
   | 'setAside'
+  | 'fill'
   | 'heldIn'
   | 'spill'
   | 'charge'
@@ -386,6 +390,10 @@ export interface ItemSheetProps {
   canChange?: boolean;
   /** Rows that belong to where the sheet was opened (a held line's choices), first. */
   extra?: ReactNode;
+  /** A row that opens the whole item from a sheet opened on one of its income days. */
+  seeAction?: { label: string; subtitle?: string; onOpen: () => void };
+  /** Draws a Back chip above the head, for a sheet opened over another one. */
+  onBack?: () => void;
 }
 
 const isScheduled = (
@@ -457,6 +465,7 @@ const VIEW_NOTES: Record<View, string> = {
   convert: '',
   setHeld: '',
   setAside: '',
+  fill: '',
   heldIn: '',
   spill: '',
   alerts: '',
@@ -500,6 +509,8 @@ function ItemSheet({
   presetDayKey,
   canChange = true,
   extra,
+  seeAction,
+  onBack: onBackToCaller,
 }: ItemSheetProps) {
   const { user } = useAuth();
   const level = useAppSelector(selectLevel);
@@ -691,6 +702,18 @@ function ItemSheet({
       ? getBillCardName(versions, allCards, itemId, payment.dueOn)
       : null;
   const itemKind: ItemKind = version.kind ?? kind;
+  const billFill =
+    itemKind === 'bill' &&
+    payment &&
+    (payload as BillSealed).timing.schedule.anchor !== null
+      ? getBillFill(
+          payment,
+          billCover?.payments.find(
+            (entry) => entry.billId === itemId && entry.dueOn === payment.dueOn,
+          ) ?? null,
+          today,
+        )
+      : null;
   const endedAt = header?.endedAt ?? null;
 
   const goal = itemKind === 'goal' ? (payload as GoalSealed) : null;
@@ -1843,10 +1866,13 @@ function ItemSheet({
     const dueCoveredCents = getCoveredCents(billCover, itemId, due.dueOn);
     if (due.fundedCents + dueCoveredCents >= due.totalCents)
       return ITEM_SHEET_WORDS.paidFromCovered;
+    const fromFree = formatCentsShort(
+      due.totalCents - due.fundedCents - dueCoveredCents,
+    );
     return mask(
-      ITEM_SHEET_R2_WORDS.paidFromFreeText(
-        formatCentsShort(due.totalCents - due.fundedCents - dueCoveredCents),
-      ),
+      due.dueOn > today
+        ? ITEM_SHEET_R2_WORDS.paidTodayFromFreeText(fromFree)
+        : ITEM_SHEET_R2_WORDS.paidFromFreeText(fromFree),
     );
   };
   const forget = async () => {
@@ -1933,6 +1959,7 @@ function ItemSheet({
       : null;
   const menu = (
     <div className='space-y-4 [@media(max-height:599px)]:space-y-2.5'>
+      {onBackToCaller && <BackLink onBack={onBackToCaller} />}
       <SheetHead
         label={figureLabel ?? ownHero.label}
         figure={figure ?? ownHero.figure}
@@ -1965,6 +1992,9 @@ function ItemSheet({
               : null
           }
         />
+      )}
+      {billFill !== null && (
+        <BillFillRow fill={billFill} onOpen={() => goTo('fill')} />
       )}
       {isTrackEnvelope && (
         <Button
@@ -2103,6 +2133,16 @@ function ItemSheet({
             icon={<CalendarPlus />}
             label={COMING_WORDS.planChange}
             onClick={() => goTo('planChoice')}
+          />
+        )}
+        {seeAction && (
+          <ActionRow
+            isGrouped
+            hasChevron
+            icon={<FolderOpen />}
+            label={seeAction.label}
+            subtitle={seeAction.subtitle}
+            onClick={seeAction.onOpen}
           />
         )}
         {canChange && linkAction && (
@@ -2939,6 +2979,18 @@ function ItemSheet({
       kind='bill'
       name={payload.name}
       heldCents={billSetAsideCents}
+      progressNote={
+        payment
+          ? payment.fundedCents > 0
+            ? BILL_SET_ASIDE_WORDS.toGo(
+                formatCents(payment.fundedCents),
+                formatCents(
+                  Math.max(0, payment.totalCents - payment.fundedCents),
+                ),
+              )
+            : BILL_SET_ASIDE_WORDS.nothingYet(formatCents(payment.totalCents))
+          : null
+      }
       coverNote={
         payment && billCoveredCents > 0
           ? BILL_SET_ASIDE_WORDS.coverNote(
@@ -3233,53 +3285,55 @@ function ItemSheet({
           view === 'history' ||
           view === 'balance' ||
           view === 'purchases' ||
-          view === 'check'
-            ? browse
-            : view === 'charge' && chargeView
-              ? chargeView
-              : view === 'group'
-                ? groupView
-                : view === 'alerts'
-                  ? alertsView
-                  : view === 'spill'
-                    ? spillView
-                    : view === 'convert' && convertView
-                      ? convertView
-                      : view === 'move'
-                        ? moveView
-                        : view === 'setHeld'
-                          ? setHeldView
-                          : view === 'setAside'
-                            ? billSetAsideView
-                            : view === 'heldIn'
-                              ? heldInView
-                              : view === 'horizonPlan'
-                                ? horizonPlanView
-                                : view === 'planChoice'
-                                  ? planChoiceView
-                                  : view === 'comingList'
-                                    ? comingListView
-                                    : view === 'changeSheet' && changeSheetView
-                                      ? changeSheetView
-                                      : view === 'horizonLink' &&
-                                          horizonLinkView
-                                        ? horizonLinkView
-                                        : view === 'payItems' && payItemsView
-                                          ? payItemsView
-                                          : view === 'pins'
-                                            ? pinsView
-                                            : view === 'more'
-                                              ? moreView
-                                              : view === 'fromSpend'
-                                                ? fromSpendView
-                                                : view === 'dayAction' &&
-                                                    dayAction?.renderView
-                                                  ? dayAction.renderView({
-                                                      onBack: goBack,
-                                                      onClose,
-                                                      openChange,
-                                                    })
-                                                  : action
+          view === 'check' ? (
+            browse
+          ) : view === 'charge' && chargeView ? (
+            chargeView
+          ) : view === 'group' ? (
+            groupView
+          ) : view === 'alerts' ? (
+            alertsView
+          ) : view === 'spill' ? (
+            spillView
+          ) : view === 'convert' && convertView ? (
+            convertView
+          ) : view === 'move' ? (
+            moveView
+          ) : view === 'setHeld' ? (
+            setHeldView
+          ) : view === 'setAside' ? (
+            billSetAsideView
+          ) : view === 'fill' && billFill ? (
+            <BillFillView fill={billFill} onBack={goBack} />
+          ) : view === 'heldIn' ? (
+            heldInView
+          ) : view === 'horizonPlan' ? (
+            horizonPlanView
+          ) : view === 'planChoice' ? (
+            planChoiceView
+          ) : view === 'comingList' ? (
+            comingListView
+          ) : view === 'changeSheet' && changeSheetView ? (
+            changeSheetView
+          ) : view === 'horizonLink' && horizonLinkView ? (
+            horizonLinkView
+          ) : view === 'payItems' && payItemsView ? (
+            payItemsView
+          ) : view === 'pins' ? (
+            pinsView
+          ) : view === 'more' ? (
+            moreView
+          ) : view === 'fromSpend' ? (
+            fromSpendView
+          ) : view === 'dayAction' && dayAction?.renderView ? (
+            dayAction.renderView({
+              onBack: goBack,
+              onClose,
+              openChange,
+            })
+          ) : (
+            action
+          )
         }
       >
         {menu}

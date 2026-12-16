@@ -48,6 +48,8 @@ interface SetHeldViewProps {
   heldCents: Cents;
   /** A bill's next payment that Free to Spend covers, said above the field. */
   coverNote?: string | null;
+  /** What a bill's payment has set aside and what is left, said above the field. */
+  progressNote?: string | null;
   /** The account that holds it, with what in it is not set aside (null when its balance is not known). */
   account: {
     name: string;
@@ -94,6 +96,7 @@ function SetHeldView({
   name,
   heldCents: liveHeldCents,
   coverNote = null,
+  progressNote = null,
   account: liveAccount,
   today,
   onBack,
@@ -361,6 +364,11 @@ function SetHeldView({
       <ActionTitle>
         {isBill ? BILL_SET_ASIDE_WORDS.title(name) : SET_HELD_WORDS.title(name)}
       </ActionTitle>
+      {progressNote !== null && (
+        <p className='text-muted-foreground text-sm'>
+          <MaskedText>{progressNote}</MaskedText>
+        </p>
+      )}
       {coverNote !== null && (
         <p className='text-muted-foreground text-sm'>
           <MaskedText>{coverNote}</MaskedText>

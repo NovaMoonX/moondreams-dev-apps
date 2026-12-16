@@ -1718,14 +1718,6 @@ export const BILL_WORDS = {
   shortLead: (amount: string) => `${amount} short`,
   coveredLead: 'Covered by Free to Spend',
   setAsideFull: (date: string) => `All of it is set aside for ${date}`,
-  setAsideSome: (some: string, total: string) =>
-    `${some} of ${total} set aside`,
-  fromPays: (count: number) =>
-    count === 1 ? 'your next pay' : `your next ${count} pays`,
-  restFrom: (source: string) => `the rest comes from ${source}`,
-  setAsideFrom: (source: string) => `Set aside from ${source}`,
-  freeToSpend: 'Free to Spend',
-  shortBy: (amount: string, date: string) => `${amount} short by ${date}`,
   payOnLine: (payOn: string, dueOn: string) =>
     `Pay\u00a0${payOn} · due\u00a0${dueOn}`,
   payOnFact: (when: string) => `pay\u00a0${when}`,
@@ -3542,6 +3534,9 @@ export const SET_HELD_WORDS = {
 
 /** A bill's "Already put aside": money added to what is set aside for its payments, never taken out. */
 export const BILL_SET_ASIDE_WORDS = {
+  toGo: (set: string, left: string) =>
+    `${set} already set aside · ${left} to go`,
+  nothingYet: (left: string) => `Nothing set aside yet · ${left} to go`,
   coverNote: (covered: string, dueOn: string) =>
     `${covered} is covered from Free to Spend until ${dueOn}, since your pays won't reach it in time. Put money aside yourself to hold it here instead.`,
   title: (name: string) => `Put money aside for ${name}`,
@@ -3824,6 +3819,51 @@ export const FROM_SPEND_WORDS = {
   sendTitle: (name: string) => `Put it in ${name}`,
 } as const;
 
+export const SEE_ITEM_WORDS = {
+  label: (name: string) => `See ${name}`,
+  sub: 'Everything about it, not just this pay',
+} as const;
+
+export const BILL_FILL_WORDS = {
+  setAsideSoFar: (amount: string) => `${amount} set aside so far`,
+  onTrack: (date: string) => `On track for ${date}`,
+  shortBy: (amount: string, date: string) => `${amount} short by ${date}`,
+  covered: 'Covered by Free to Spend',
+  morePays: (count: number, each: string | null) =>
+    `${count} more pays fill it${each === null ? '' : ` · ${each} each`}`,
+  onePay: (date: string) => `Fills up ${date}`,
+  waiting: (count: number) =>
+    count === 1
+      ? '1 pay waiting for you to confirm'
+      : `${count} pays waiting for you to confirm`,
+  allIn: 'All of it is set aside',
+  freeFills: 'Free to Spend fills the rest',
+  noPay: 'No pay comes before it is due',
+  rowLabel: 'How it fills up',
+  title: 'How it fills up',
+  subtitle: (total: string, date: string) => `${total} by ${date}`,
+  payTitle: (date: string) => `${date} pay`,
+  movedTitle: 'You set aside',
+  startTitle: 'Already put aside',
+  coverTitle: 'From Free to Spend',
+  dueTitle: (date: string) => `Due ${date}`,
+  inLine: 'Set aside',
+  waitingLine: 'Counts once you confirm it',
+  plannedLine: 'Planned',
+  coverLine: 'Counts until your pays catch up',
+  dueLine: "Paid from what's set aside",
+  amount: (amount: string) => `+${amount}`,
+  runningIn: (amount: string) => `${amount} in`,
+  fullEarly: (date: string, days: number) =>
+    `Covered in full ${date}, ${days} ${days === 1 ? 'day' : 'days'} before it's due`,
+  fullOnDue: (date: string) => `Covered in full ${date}, on its due day`,
+  coveredNote: 'Free to Spend covers the rest until your pays catch up',
+  shortNote: (amount: string, date: string) =>
+    `${amount} short by ${date}. Put money aside or move the pay to fix it.`,
+  showAmounts: 'Show amounts to see how it fills up',
+  openPay: (date: string) => `Open the ${date} pay`,
+} as const;
+
 export const ITEM_SHEET_R2_WORDS = {
   moreDetails: 'More details',
   showToChange: 'Show amounts to change it',
@@ -3840,6 +3880,8 @@ export const ITEM_SHEET_R2_WORDS = {
   archiveSub: 'Off your lists. Its history stays',
   checkSub: 'Try an amount first. Nothing changes.',
   paidFromFreeText: (amount: string) => `${amount} comes out of Free to Spend`,
+  paidTodayFromFreeText: (amount: string) =>
+    `If you pay it today, ${amount} comes out of Free to Spend`,
   stopsAt: (amount: string) => `Stops filling at ${amount}`,
   fullStopsAt: (amount: string) => `Full · stops at ${amount}`,
   fullAt: (amount: string) => `Full\u00a0at\u00a0${amount}`,
@@ -4336,6 +4378,7 @@ export const ITEM_VIEW_WORDS = {
   moneyEarlierRestDetail: (date: string) => `Everything else before ${date}`,
   moneyLoading: 'Getting what moved in and out.',
   goalFigure: 'saved',
+  billFigure: 'set aside',
   horizonFigure: 'held',
 } as const;
 

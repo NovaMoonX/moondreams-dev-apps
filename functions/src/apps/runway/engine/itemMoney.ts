@@ -3,10 +3,16 @@ import type { Cents, DateOnly, OpenPurchase } from '../runwayTypes.js';
 
 import { getGoalPart, type BalancesInput } from './balances.js';
 import { getEffectiveSplits } from './correct.js';
+import { START_DAY_KEY } from './engineConstants.js';
 import {
   collectCostPaid,
+  collectFunded,
+  collectMovedIn,
+  collectPaid,
   collectStarted,
   collectTransferEntries,
+  settlePaid,
+  type FundedDay,
 } from './progress.js';
 
 /** One thing that moved money into or out of an item; `cents` is what it did to the item, plus in and minus out. */
@@ -59,12 +65,12 @@ export type ItemMoneyRow = ItemMoneyEntry & { heldAfterCents: Cents };
 const newestFirst = (a: ItemMoneyEntry, b: ItemMoneyEntry) =>
   b.on - a.on || (a.id < b.id ? 1 : a.id > b.id ? -1 : 0);
 
-/** What moved one item's money in the loaded ledger, newest first, from the inputs the balances sum; a bill's payments are not in it. */
+/** What moved one item's money in the loaded ledger, newest first, from the inputs the balances sum. A bill's paid payments are `paid` entries for what they took from what it set aside. */
 export function collectItemMoney(
   itemId: string,
   input: Pick<
     BalancesInput,
-    'startDate' | 'moves' | 'records' | 'arrivedOn' | 'purchases'
+    'startDate' | 'moves' | 'records' | 'arrivedOn' | 'purchases' | 'expectedOn'
   > & { payLineByDay?: ReadonlyMap<string, string> },
 ): ItemMoneyEntry[] {
   const { startDate } = input;
@@ -121,36 +127,35 @@ export function collectItemMoney(
           ];
     },
   );
-  const moves = collectTransferEntries(input.moves, startDate).flatMap(
-    (entry): ItemMoneyEntry[] => {
-      if (entry.fromId === entry.toId) return [];
-      if (entry.toId === itemId) {
-        return [
-          {
-            kind: 'move',
-            id: entry.moveId,
-            on: entry.on,
-            cents: entry.cents,
-            otherId: entry.fromId,
-            isOutside: entry.isOutside,
-          },
-        ];
-      }
-      if (entry.fromId === itemId) {
-        return [
-          {
-            kind: 'move',
-            id: entry.moveId,
-            on: entry.on,
-            cents: -entry.cents,
-            otherId: entry.toId,
-            isOutside: entry.isOutside,
-          },
-        ];
-      }
-      return [];
-    },
-  );
+  const transferEntries = collectTransferEntries(input.moves, startDate);
+  const moves = transferEntries.flatMap((entry): ItemMoneyEntry[] => {
+    if (entry.fromId === entry.toId) return [];
+    if (entry.toId === itemId) {
+      return [
+        {
+          kind: 'move',
+          id: entry.moveId,
+          on: entry.on,
+          cents: entry.cents,
+          otherId: entry.fromId,
+          isOutside: entry.isOutside,
+        },
+      ];
+    }
+    if (entry.fromId === itemId) {
+      return [
+        {
+          kind: 'move',
+          id: entry.moveId,
+          on: entry.on,
+          cents: -entry.cents,
+          otherId: entry.toId,
+          isOutside: entry.isOutside,
+        },
+      ];
+    }
+    return [];
+  });
   const paid = Object.entries(collectCostPaid(input.moves)).flatMap(
     ([ownerId, entries]) =>
       entries.flatMap((entry): ItemMoneyEntry[] => {
@@ -180,9 +185,46 @@ export function collectItemMoney(
             ];
       }),
   );
-  const result = [...start, ...pays, ...purchases, ...moves, ...paid].sort(
-    newestFirst,
-  );
+  const billFunded: FundedDay[] = [
+    ...(startCents === undefined
+      ? []
+      : [{ dayKey: START_DAY_KEY, on: startDate, cents: startCents }]),
+    ...(collectFunded(
+      input.records.filter(
+        (record) => (input.arrivedOn.get(record.dayId) ?? 0) >= startDate,
+      ),
+      input.expectedOn ?? input.arrivedOn,
+    )[itemId] ?? []),
+    ...(collectMovedIn(transferEntries)[itemId] ?? []),
+  ];
+  const billPaid = settlePaid(
+    billFunded,
+    (collectPaid(input.moves)[itemId] ?? []).filter(
+      (payment) => payment.paidOn >= startDate,
+    ),
+  ).flatMap((payment): ItemMoneyEntry[] => {
+    const cents = payment.amountCents - payment.fromFreeCents;
+    return cents === 0
+      ? []
+      : [
+          {
+            kind: 'paid',
+            id: `${payment.moveId}_${itemId}`,
+            on: payment.paidOn,
+            cents: -cents,
+            ownerId: itemId,
+            costId: '',
+          },
+        ];
+  });
+  const result = [
+    ...start,
+    ...pays,
+    ...purchases,
+    ...moves,
+    ...paid,
+    ...billPaid,
+  ].sort(newestFirst);
   return result;
 }
 

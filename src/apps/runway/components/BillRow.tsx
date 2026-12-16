@@ -90,6 +90,8 @@ interface BillSheetProps {
   presetEventId?: string;
   /** An action that opens first for a change that belongs to an income day. */
   dayAction?: ItemSheetProps['dayAction'];
+  /** Draws a Back chip when the sheet was opened over another one. */
+  onBack?: () => void;
   onClose: () => void;
 }
 
@@ -246,6 +248,7 @@ export function BillSheet({
   startsAtStep,
   presetEventId,
   dayAction,
+  onBack,
   onClose,
 }: BillSheetProps) {
   const [pickedStep, setPickedStep] = useState<string | null>(null);
@@ -387,6 +390,7 @@ export function BillSheet({
           : undefined
       }
       dayAction={dayAction}
+      onBack={onBack}
       key={pickedStep ?? 'sheet'}
       startsAtStep={pickedStep ?? startsAtStep}
       presetEventId={presetEventId}

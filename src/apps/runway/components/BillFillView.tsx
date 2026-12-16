@@ -1,0 +1,230 @@
+import { ChevronRight } from 'lucide-react';
+
+import { Button } from '@moondreamsdev/dreamer-ui/components';
+import { join } from '@moondreamsdev/dreamer-ui/utils';
+
+import BackHeading from '@/components/BackHeading';
+import InlineNotice from '@/components/InlineNotice';
+import { afterBackLayersClose } from '@/hooks/useBackHistory';
+import { useValuesHidden } from '@/hooks/useValuesHidden';
+import { formatDateOrdinalUTC } from '@/utils/formatUtils';
+import { formatCents } from '@/utils/moneyUtils';
+import { MaskedText } from '@apps/runway/components/MaskedText';
+import { BILL_FILL_WORDS } from '@apps/runway/constants';
+import { useMaskedText } from '@apps/runway/hooks/useMaskedText';
+import { useRunwayUrlState } from '@apps/runway/useRunwayUrlState';
+import type { BillFill, BillFillStep } from '@apps/runway/utils/billFill';
+
+interface BillFillViewProps {
+  fill: BillFill;
+  onBack: () => void;
+}
+
+type Row =
+  | { key: string; type: 'step'; step: BillFillStep }
+  | { key: string; type: 'due' };
+
+const getTitle = (step: BillFillStep) => {
+  if (step.kind === 'start') return BILL_FILL_WORDS.startTitle;
+  if (step.kind === 'moved') return BILL_FILL_WORDS.movedTitle;
+  if (step.kind === 'cover') return BILL_FILL_WORDS.coverTitle;
+  return BILL_FILL_WORDS.payTitle(formatDateOrdinalUTC(step.on ?? 0));
+};
+
+const getLine = (step: BillFillStep) => {
+  if (step.kind === 'cover') return BILL_FILL_WORDS.coverLine;
+  if (step.isIn) return BILL_FILL_WORDS.inLine;
+  if (step.isWaiting) return BILL_FILL_WORDS.waitingLine;
+  return BILL_FILL_WORDS.plannedLine;
+};
+
+const getTrackClass = (step: BillFillStep | null) => {
+  if (step === null) return 'runway-fill-empty';
+  return step.isIn ? 'runway-fill-in' : 'runway-fill-planned';
+};
+
+const getDotClass = (row: Row) => {
+  if (row.type === 'due')
+    return 'border-foreground bg-card rounded-sm border-2';
+  const { step } = row;
+  if (step.isIn) return 'border-primary bg-primary rounded-full border-2';
+  if (step.isWaiting)
+    return 'bg-card rounded-full border-2 border-(--runway-warning-edge) ring-2 ring-(--runway-warning-soft)';
+  return 'border-primary/60 bg-card rounded-full border-2';
+};
+
+/** A bill's next payment drawn as a timeline: each pay or move that fills it, solid where the money is in and striped where it is only planned, with what it holds after each, ending on its due day. */
+function BillFillView({ fill, onBack }: BillFillViewProps) {
+  const mask = useMaskedText();
+  const { isHidden, toggle } = useValuesHidden();
+  const { openDay } = useRunwayUrlState();
+  const { summary, steps } = fill;
+  const dueDate = formatDateOrdinalUTC(summary.dueOn);
+  const rows: Row[] = [
+    ...steps.map((step, index): Row => ({
+      key: `${step.kind}-${step.dayKey ?? index}-${index}`,
+      type: 'step',
+      step,
+    })),
+    { key: 'due', type: 'due' },
+  ];
+
+  const getNotice = () => {
+    if (summary.shortCents > 0)
+      return {
+        tone: 'warning' as const,
+        text: BILL_FILL_WORDS.shortNote(
+          formatCents(summary.shortCents),
+          dueDate,
+        ),
+      };
+    if (summary.fullOn !== null)
+      return {
+        tone: 'success' as const,
+        text:
+          summary.daysEarly !== null && summary.daysEarly > 0
+            ? BILL_FILL_WORDS.fullEarly(
+                formatDateOrdinalUTC(summary.fullOn),
+                summary.daysEarly,
+              )
+            : BILL_FILL_WORDS.fullOnDue(formatDateOrdinalUTC(summary.fullOn)),
+      };
+    if (summary.coveredCents > 0)
+      return { tone: 'info' as const, text: BILL_FILL_WORDS.coveredNote };
+    return null;
+  };
+  const notice = getNotice();
+
+  return (
+    <div className='flex flex-1 flex-col gap-3'>
+      <BackHeading onBack={onBack} title={BILL_FILL_WORDS.title} />
+      <p className='text-muted-foreground text-sm'>
+        <MaskedText>
+          {BILL_FILL_WORDS.subtitle(formatCents(summary.totalCents), dueDate)}
+        </MaskedText>
+      </p>
+      {isHidden ? (
+        <Button
+          type='button'
+          variant='tertiary'
+          className='text-foreground! border-border h-auto min-h-11 w-full justify-start rounded-2xl border px-3! py-2 text-left font-normal whitespace-normal'
+          onClick={toggle}
+        >
+          {BILL_FILL_WORDS.showAmounts}
+        </Button>
+      ) : (
+        <ol className='border-border rounded-2xl border px-3 py-1'>
+          {rows.map((row, index) => {
+            const next = rows[index + 1];
+            const trackStep =
+              next === undefined
+                ? null
+                : next.type === 'step'
+                  ? next.step
+                  : row.type === 'step'
+                    ? row.step
+                    : null;
+            const step = row.type === 'step' ? row.step : null;
+            const canOpen = step?.kind === 'pay' && step.dayKey !== null;
+            const dayKey = step?.dayKey ?? null;
+            const title =
+              step === null
+                ? BILL_FILL_WORDS.dueTitle(dueDate)
+                : getTitle(step);
+            const line =
+              step === null ? BILL_FILL_WORDS.dueLine : getLine(step);
+            const amount =
+              step === null
+                ? formatCents(summary.totalCents)
+                : step.cents < 0
+                  ? formatCents(step.cents)
+                  : BILL_FILL_WORDS.amount(formatCents(step.cents));
+            const body = (
+              <>
+                <span className='min-w-0 flex-1'>
+                  <span className='block text-[15px] leading-5 font-medium break-words'>
+                    {title}
+                  </span>
+                  <span
+                    className={join(
+                      'block text-[13px]',
+                      step?.isWaiting
+                        ? 'text-(--runway-warning-ink)'
+                        : 'text-muted-foreground',
+                    )}
+                  >
+                    {line}
+                  </span>
+                </span>
+                <span className='shrink-0 text-right'>
+                  <span className='block text-[15px] leading-5 font-medium whitespace-nowrap tabular-nums'>
+                    <MaskedText>{amount}</MaskedText>
+                  </span>
+                  {step !== null && (
+                    <span className='text-muted-foreground block text-[13px] whitespace-nowrap tabular-nums'>
+                      <MaskedText>
+                        {BILL_FILL_WORDS.runningIn(
+                          formatCents(step.runningCents),
+                        )}
+                      </MaskedText>
+                    </span>
+                  )}
+                </span>
+                {canOpen && (
+                  <ChevronRight
+                    className='text-muted-foreground h-4 w-4 shrink-0'
+                    aria-hidden='true'
+                  />
+                )}
+              </>
+            );
+            return (
+              <li key={row.key} className='relative'>
+                {next !== undefined && (
+                  <span
+                    className={join(
+                      'absolute top-5 -bottom-5 left-[7px] w-1.5 -translate-x-px rounded-full',
+                      getTrackClass(trackStep),
+                    )}
+                    aria-hidden='true'
+                  />
+                )}
+                <span
+                  className={join(
+                    'absolute top-3.5 left-0.5 z-10 size-3.5',
+                    getDotClass(row),
+                  )}
+                  aria-hidden='true'
+                />
+                {canOpen && dayKey !== null ? (
+                  <Button
+                    type='button'
+                    variant='tertiary'
+                    className='text-foreground! h-auto min-h-11 w-full items-start justify-start gap-3 rounded-none py-2.5 pr-0! pl-8! text-left font-normal whitespace-normal'
+                    aria-label={mask(
+                      `${BILL_FILL_WORDS.openPay(formatDateOrdinalUTC(step?.on ?? 0))}. ${amount}`,
+                    )}
+                    onClick={() => afterBackLayersClose(() => openDay(dayKey))}
+                  >
+                    {body}
+                  </Button>
+                ) : (
+                  <div className='flex min-h-11 items-start gap-3 py-2.5 pl-8'>
+                    {body}
+                  </div>
+                )}
+              </li>
+            );
+          })}
+        </ol>
+      )}
+      {!isHidden && notice !== null && (
+        <InlineNotice tone={notice.tone}>
+          <MaskedText>{notice.text}</MaskedText>
+        </InlineNotice>
+      )}
+    </div>
+  );
+}
+
+export default BillFillView;

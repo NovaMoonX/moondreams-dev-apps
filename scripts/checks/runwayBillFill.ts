@@ -1,0 +1,233 @@
+import assert from 'node:assert/strict';
+
+import { DAY_MS } from '../../src/apps/runway/engine/dates.ts';
+import {
+  planBillPayments,
+  type DraftBillInput,
+} from '../../src/apps/runway/engine/demands.ts';
+import { collectItemMoney } from '../../src/apps/runway/engine/itemMoney.ts';
+import { getBillFill } from '../../src/apps/runway/utils/billFill.ts';
+import {
+  describeBillFillDoor,
+  describeBillReadiness,
+} from '../../src/apps/runway/utils/billText.ts';
+import type { OpenMove } from '../../src/apps/runway/types.ts';
+
+const utc = (year: number, month: number, day: number) =>
+  Date.UTC(year, month - 1, day);
+const today = utc(2026, 12, 16);
+const dueOn = utc(2027, 1, 1);
+const days = [
+  { dayKey: 'a', on: utc(2026, 12, 1) },
+  { dayKey: 'b', on: utc(2026, 12, 15) },
+  { dayKey: 'c', on: utc(2026, 12, 29) },
+  { dayKey: 'd', on: utc(2027, 1, 12) },
+];
+const bill: DraftBillInput = {
+  itemId: 'phone',
+  createdAt: 1,
+  priority: 'must',
+  orderIndex: 1,
+  amount: { lowCents: 36_000, highCents: 36_000 },
+  ending: { onDate: null, afterCount: null },
+  fundedBy: { kind: 'suggested' },
+  schedule: { kind: 'once', anchor: dueOn, monthDays: [] },
+};
+const horizon = utc(2027, 10, 1);
+
+// The engine hands over the confirmed entries its set-aside figure adds up.
+{
+  const [payment] = planBillPayments(
+    {
+      ...bill,
+      progress: {
+        funded: [
+          { dayKey: 'a', on: days[0].on, cents: 12_000 },
+          { dayKey: 'moved_m1', on: days[1].on, cents: 5_000, isMoved: true },
+        ],
+        paid: [],
+      },
+    },
+    days.slice(1),
+    horizon,
+  );
+  assert.equal(payment.fundedCents, 17_000);
+  assert.deepEqual(
+    payment.funded?.map((entry) => entry.cents),
+    [12_000, 5_000],
+    'the payment lists the confirmed entries it counts',
+  );
+  assert.equal(payment.carriedInCents ?? 0, 0);
+
+  const fill = getBillFill(payment, null, today);
+  assert.ok(fill);
+  assert.deepEqual(
+    fill.steps.map((step) => [step.kind, step.isIn, step.runningCents]),
+    [
+      ['pay', true, 12_000],
+      ['moved', true, 17_000],
+      ['pay', false, 26_500],
+      ['pay', false, 36_000],
+    ],
+    'confirmed money first, then each planned pay, with a running total',
+  );
+  assert.equal(fill.summary.setAsideCents, 17_000);
+  assert.equal(fill.summary.fullOn, days[2].on);
+  assert.equal(fill.summary.daysEarly, 3, 'full three days before it is due');
+  assert.equal(fill.summary.shortCents, 0);
+  assert.equal(fill.summary.isOnTrack, true);
+}
+
+// A past pay that is not confirmed waits, and counts only once it is.
+{
+  const [payment] = planBillPayments(bill, days, horizon);
+  const fill = getBillFill(payment, null, today);
+  assert.ok(fill);
+  assert.equal(fill.summary.waitingPays, 2, 'Dec 1st and Dec 15th are past');
+  assert.equal(fill.summary.setAsideCents, 0);
+  assert.deepEqual(
+    fill.steps.map((step) => step.isWaiting),
+    [true, true, false],
+  );
+  assert.equal(fill.summary.remainingPays, 3);
+  assert.equal(fill.summary.eachCents, 12_000, 'equal pays say each amount');
+  const door = describeBillFillDoor(fill.summary, false);
+  assert.equal(door.sub, '2 pays waiting for you to confirm');
+  assert.equal(door.isShort, false);
+}
+
+// Free to Spend closes the gap and a shortfall is said.
+{
+  const payment = {
+    dueOn,
+    payOn: dueOn,
+    totalCents: 36_000,
+    parts: [{ day: days[2], cents: 10_000 }],
+    ranged: null,
+    isSavingUp: false,
+    fundedCents: 20_000,
+    fundedDays: 1,
+    funded: [{ dayKey: 'start', on: today - DAY_MS, cents: 20_000 }],
+    heldNowCents: 20_000,
+    heldMostCents: 20_000,
+    paid: null,
+  };
+  const covered = getBillFill(
+    payment,
+    { coveredCents: 6_000, shortCents: 0 },
+    today,
+  );
+  assert.ok(covered);
+  assert.deepEqual(
+    covered.steps.map((step) => [step.kind, step.runningCents]),
+    [
+      ['start', 20_000],
+      ['pay', 30_000],
+      ['cover', 36_000],
+    ],
+  );
+  assert.equal(covered.summary.fullOn, null, 'pays alone never reach it');
+  assert.equal(
+    describeBillFillDoor(covered.summary, false).title,
+    'Covered by Free to Spend',
+  );
+
+  const short = getBillFill(
+    payment,
+    { coveredCents: 2_000, shortCents: 4_000 },
+    today,
+  );
+  assert.ok(short);
+  assert.equal(short.summary.isOnTrack, false);
+  assert.ok(
+    describeBillFillDoor(short.summary, false)
+      .title.replaceAll('\u00a0', ' ')
+      .startsWith('$40.00 short by Jan 1st'),
+  );
+  assert.equal(
+    describeBillFillDoor(short.summary, true).sub.includes('$'),
+    false,
+    'a hidden line carries no amount',
+  );
+  assert.equal(
+    getBillFill({ ...payment, paid: { moveId: 'x' } as never }, null, today),
+    null,
+    'a paid payment has nothing to fill',
+  );
+  assert.equal(
+    getBillFill(
+      { ...payment, parts: [], fundedCents: 0, funded: [] },
+      null,
+      today,
+    ),
+    null,
+    'nothing in or planned draws no door',
+  );
+}
+
+// The sheet's line counts only money that is confirmed.
+{
+  const [payment] = planBillPayments(
+    {
+      ...bill,
+      progress: {
+        funded: [{ dayKey: 'a', on: days[0].on, cents: 12_000 }],
+        paid: [],
+      },
+    },
+    days,
+    horizon,
+  );
+  assert.equal(
+    describeBillReadiness(payment, { coveredCents: 0, shortCents: 0 }).line,
+    '$120.00 set aside so far',
+  );
+}
+
+// A bill's History carries what a paid mark took from what was set aside.
+{
+  const move = (over: Record<string, unknown>) =>
+    ({
+      createdAt: 1,
+      reversesMoveId: null,
+      refId: null,
+      ...over,
+    }) as unknown as OpenMove;
+  const rows = collectItemMoney('phone', {
+    startDate: utc(2026, 11, 1),
+    moves: [
+      move({
+        id: 'start_phone',
+        kind: 'start',
+        refId: 'phone',
+        date: utc(2026, 11, 1),
+        payload: { amountCents: 36_000 },
+      }),
+      move({
+        id: 'paid_phone_20261201',
+        kind: 'billPaid',
+        refId: 'phone',
+        date: utc(2026, 12, 1),
+        payload: {
+          amountCents: 36_000,
+          paidOn: utc(2026, 12, 1),
+          fromFreeCents: 0,
+          cardId: null,
+        },
+      }),
+    ],
+    records: [],
+    arrivedOn: new Map(),
+    purchases: [],
+  });
+  assert.deepEqual(
+    rows.map((row) => [row.kind, row.cents]),
+    [
+      ['paid', -36_000],
+      ['start', 36_000],
+    ],
+    'a paid mark takes what was set aside out of the bill',
+  );
+}
+
+console.log('runway bill fill: ok');

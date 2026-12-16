@@ -650,6 +650,10 @@ export interface BillPayment {
   fundedCents: Cents;
   /** Confirmed days that set money aside for it. */
   fundedDays: number;
+  /** The confirmed entries in this payment's window, which `fundedCents` adds up with `carriedInCents`. */
+  funded?: FundedDay[];
+  /** What the payment before it left over of money moved in or held on the start day. */
+  carriedInCents?: Cents;
   /** What marking it paid today would use from what the bill holds, money set aside after its due date included; `fundedCents` when no day is given. */
   heldNowCents: Cents;
   /** The most marking it paid today could use from what the bill holds, for an amount other than the planned one (a bill that varies). */
@@ -868,6 +872,8 @@ export function planBillPayments(
             })),
         fundedCents,
         fundedDays: countFundedDays(progress.funded),
+        funded: progress.funded,
+        carriedInCents: 0,
         ...getHeld(dueOn, fundedCents, paid, figures),
         paid,
       };
@@ -960,6 +966,8 @@ export function planBillPayments(
               })),
         fundedCents,
         fundedDays: countFundedDays(confirmed),
+        funded: confirmed,
+        carriedInCents: carriedIn[index],
         ...getHeld(dueOn, fundedCents, paid, figures),
         paid,
       };
