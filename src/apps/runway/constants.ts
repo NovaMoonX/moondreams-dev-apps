@@ -5732,6 +5732,11 @@ export const HOLDS_PROMPT_WORDS = {
       : `For ${names.slice(0, 3).join(', ')} and ${names.length - 3} more`,
   bulkPickNote:
     'What your pays set aside for each waits here, so each payday knows where to move it.',
+  bulkResult: (count: number, accountName: string | null) =>
+    accountName === null
+      ? `${count} set back to not chosen. Not saved yet.`
+      : `${count} set to ${accountName}. Not saved yet.`,
+  bulkUndo: 'Undo',
 } as const;
 
 export const BANK_BACKED_WORDS = {

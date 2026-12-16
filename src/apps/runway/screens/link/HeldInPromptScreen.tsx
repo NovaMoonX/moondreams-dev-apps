@@ -211,11 +211,14 @@ function HeldInPromptScreen({ onClose }: HeldInPromptScreenProps) {
     selection.start();
     selection.toggle([id]);
   };
+  const [lastBulk, setLastBulk] = useState<{
+    before: Record<string, string>;
+    accountName: string | null;
+  } | null>(null);
   const pickedIdOf = (ids: readonly string[]) => {
     const firstId = picks[ids[0] ?? ''] ?? '';
     const isShared = ids.every((id) => (picks[id] ?? '') === firstId);
-    if (!isShared) return '';
-    return firstId === '' ? NO_ACCOUNT : firstId;
+    return isShared ? firstId : '';
   };
   const applyPick = (accountId: string) => {
     if (picking === null) return;
@@ -224,7 +227,17 @@ function HeldInPromptScreen({ onClose }: HeldInPromptScreenProps) {
       ...current,
       ...Object.fromEntries(picking.ids.map((id) => [id, value])),
     }));
-    if (picking.isBulk) selection.exit();
+    if (picking.isBulk) {
+      setLastBulk({
+        before: Object.fromEntries(
+          picking.ids.map((id) => [id, picks[id] ?? '']),
+        ),
+        accountName: accounts.find((entry) => entry.id === value)?.name ?? null,
+      });
+      selection.exit();
+    } else {
+      setLastBulk(null);
+    }
     setPicking(null);
   };
   const [isSaving, setIsSaving] = useState(false);
@@ -421,25 +434,49 @@ function HeldInPromptScreen({ onClose }: HeldInPromptScreenProps) {
             {HOLDS_PROMPT_WORDS.subtitle(mainName)}
           </p>
         </div>
+        {lastBulk !== null && !selection.isActive && (
+          <div className='bg-accent/40 flex items-center justify-between gap-3 rounded-xl px-3 py-2'>
+            <p role='status' className='text-foreground text-sm'>
+              {HOLDS_PROMPT_WORDS.bulkResult(
+                Object.keys(lastBulk.before).length,
+                lastBulk.accountName,
+              )}
+            </p>
+            <Button
+              type='button'
+              variant='tertiary'
+              size='sm'
+              className="relative shrink-0 after:absolute after:-inset-1.5 after:content-['']"
+              onClick={() => {
+                setPicks((current) => ({ ...current, ...lastBulk.before }));
+                setLastBulk(null);
+              }}
+            >
+              {HOLDS_PROMPT_WORDS.bulkUndo}
+            </Button>
+          </div>
+        )}
         {unheld.length > 1 && (
           <div className='flex flex-wrap items-center gap-2'>
-            <Pill
-              isThin
-              isSelected={isOnlyUnchosen}
-              onClick={() =>
-                setOnlyIds((current) =>
-                  current !== null
-                    ? null
-                    : new Set(
-                        unheld
-                          .filter((item) => findPicked(item.id) === null)
-                          .map((item) => item.id),
-                      ),
-                )
-              }
-            >
-              {HOLDS_PROMPT_WORDS.onlyNotChosen(unchosenCount)}
-            </Pill>
+            {(isOnlyUnchosen || unchosenCount > 0) && (
+              <Pill
+                isThin
+                isSelected={isOnlyUnchosen}
+                onClick={() =>
+                  setOnlyIds((current) =>
+                    current !== null
+                      ? null
+                      : new Set(
+                          unheld
+                            .filter((item) => findPicked(item.id) === null)
+                            .map((item) => item.id),
+                        ),
+                  )
+                }
+              >
+                {HOLDS_PROMPT_WORDS.onlyNotChosen(unchosenCount)}
+              </Pill>
+            )}
             {!selection.isActive && (
               <Pill
                 isThin
