@@ -379,6 +379,9 @@ export function StayFormModal({
         linkPreview: revealed.includes('booking') ? draft.linkPreview : null,
         changeHistory: stay?.changeHistory ?? [],
         seenBy: stay?.seenBy ?? {},
+        historyBatchId: null,
+        historyBatchKind: null,
+        historyRelatedId: null,
       });
       setError(null);
     } catch (submitError) {

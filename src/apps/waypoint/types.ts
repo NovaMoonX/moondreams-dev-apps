@@ -176,6 +176,11 @@ export interface Stay {
   /** uid -> ms timestamp of when that member last viewed this stay, used to flag
    * unseen post-start creations/edits in the "What's new" notifications panel. */
   seenBy: Record<string, number>;
+  /** Marks a write that is part of a batch (a shift, a selection, an undo) so History shows it as one row. `null` on a single change; absent on items saved before History. */
+  historyBatchId: string | null;
+  historyBatchKind: HistoryBatchKind | null;
+  /** The entry or batch an undo or redo acts on. */
+  historyRelatedId: string | null;
   createdBy: string;
   createdAt: number;
   lastEditedAt: number;
@@ -210,6 +215,11 @@ export interface Rental {
   notes: string | null;
   linkUrl: string | null;
   linkPreview: LinkPreview | null;
+  /** Marks a write that is part of a batch (a shift, a selection, an undo) so History shows it as one row. `null` on a single change; absent on items saved before History. */
+  historyBatchId: string | null;
+  historyBatchKind: HistoryBatchKind | null;
+  /** The entry or batch an undo or redo acts on. */
+  historyRelatedId: string | null;
   createdBy: string;
   createdAt: number;
   lastEditedAt: number;
@@ -517,6 +527,11 @@ export interface TimelineEvent {
   isPlaceholder: boolean | null;
   /** Where a placeholder's place should be looked for ("downtown"); cleared once it is decided. Absent on events saved before it existed. */
   placeholderArea: PlaceholderArea | null;
+  /** Marks a write that is part of a batch (a shift, a selection, an undo) so History shows it as one row. `null` on a single change; absent on items saved before History. */
+  historyBatchId: string | null;
+  historyBatchKind: HistoryBatchKind | null;
+  /** The entry or batch an undo or redo acts on. */
+  historyRelatedId: string | null;
   createdBy: string;
   createdAt: number;
   lastEditedAt: number;
@@ -647,4 +662,56 @@ export interface TripMemberPrefs {
   /** When they finished or put away the welcome card; null while it is open. */
   welcomeClosedAt: number | null;
   updatedAt: number;
+}
+
+/** Why several writes belong to one History row. */
+export type HistoryBatchKind =
+  | 'SHIFT'
+  | 'SELECTION'
+  | 'IDEAS_TO_PLAN'
+  | 'RESTORE'
+  | 'SHIFT_DATES'
+  | 'UNDO'
+  | 'REDO';
+
+export type HistoryItemKind = 'EVENT' | 'STAY' | 'RENTAL';
+
+export type HistoryChangeKind = 'ADDED' | 'CHANGED' | 'ARCHIVED' | 'UNARCHIVED' | 'DELETED';
+
+/** A tracked field's value as History stores it: what the plan needs to be drawn again. */
+export type TrackedValue = string | number | boolean | string[] | null;
+
+/** One write to an event, stay or rental, kept by the history trigger at `apps/waypoint/trips/{tripId}/history/{cloudEventId}`. */
+export interface TripHistoryEntry {
+  id: string;
+  tripId: string;
+  itemKind: HistoryItemKind;
+  itemId: string;
+  /** The item's name when it was written (the name before, for a delete). */
+  itemTitle: string;
+  change: HistoryChangeKind;
+  /** The tracked fields this write changed; every tracked field for an add or a delete. */
+  changedFields: string[];
+  /** Tracked fields before the write; `null` for an add. */
+  before: Record<string, TrackedValue> | null;
+  /** Tracked fields after the write; `null` for a delete. */
+  after: Record<string, TrackedValue> | null;
+  by: string;
+  at: number;
+  batchId: string | null;
+  batchKind: HistoryBatchKind | null;
+  relatedId: string | null;
+}
+
+export type TripVersionKind = 'NAMED' | 'BEFORE_RESTORE';
+
+/** A moment in History someone named, at `apps/waypoint/trips/{tripId}/versions/{id}`; the plan at `at` is worked out from the entries. */
+export interface TripVersion {
+  id: string;
+  tripId: string;
+  kind: TripVersionKind;
+  name: string;
+  at: number;
+  createdBy: string;
+  createdAt: number;
 }

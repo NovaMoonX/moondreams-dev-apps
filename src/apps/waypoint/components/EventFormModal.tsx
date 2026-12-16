@@ -999,6 +999,9 @@ function EventFormModal({
         seenBy: event?.seenBy ?? {},
         isPlaceholder: event?.isPlaceholder ?? null,
         placeholderArea: event?.placeholderArea ?? null,
+        historyBatchId: null,
+        historyBatchKind: null,
+        historyRelatedId: null,
       }, { addLeg, arrivalPlace, bookings: getBookingPicks() });
       setError(null);
     } catch (submitError) {

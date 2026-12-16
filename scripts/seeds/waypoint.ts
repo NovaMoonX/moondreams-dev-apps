@@ -4,6 +4,7 @@ import {
   type SeedContext,
   type SeedResult,
 } from './types.ts';
+import { buildHistoryEntries, type HistoryStep } from './waypointHistory.ts';
 import { seedWaypointScaleTrip } from './waypointScale.ts';
 
 const TRIP_ID = 'seed-waypoint-trip';
@@ -1004,6 +1005,161 @@ export async function seedWaypoint(context: SeedContext): Promise<SeedResult> {
     createdAt: joinedAt,
     lastEditedAt: context.now,
   });
+
+  // History as the trigger would have written it, worked back from each item's current fields so the newest entry's "after" matches the document.
+  const historyAt = (daysAgo: number) => context.now - Math.round(daysAgo * DAY_MS);
+  const shiftBack = (value: unknown) => {
+    const [hours, minutes] = String(value).split(':').map(Number);
+    return toClock(hours * 60 + minutes - 30);
+  };
+  const shiftBatch = { id: 'seed-waypoint-shift-1', kind: 'SHIFT' as const };
+  const historyStory: ['EVENT' | 'STAY' | 'RENTAL', string, typeof eventsCollection, HistoryStep[]][] = [
+      ['EVENT', 'seed-waypoint-flight', eventsCollection, [{ change: 'ADDED', at: historyAt(3.5), by: alex.uid }]],
+      [
+        'EVENT',
+        'seed-waypoint-flight-2',
+        eventsCollection,
+        [
+          { change: 'ADDED', at: historyAt(3.4), by: alex.uid },
+          { change: 'CHANGED', at: historyAt(2), by: taylor.uid, back: { startTime: '12:00', endTime: '14:00' } },
+        ],
+      ],
+      [
+        'EVENT',
+        'seed-waypoint-dinner',
+        eventsCollection,
+        [
+          { change: 'ADDED', at: historyAt(3.3), by: alex.uid },
+          { change: 'CHANGED', at: historyAt(1.2), by: alex.uid, back: { title: 'Dinner', locationName: null } },
+        ],
+      ],
+      ['EVENT', 'seed-waypoint-dinner-placeholder', eventsCollection, [{ change: 'ADDED', at: historyAt(3), by: taylor.uid }]],
+      [
+        'EVENT',
+        'seed-waypoint-hike',
+        eventsCollection,
+        [
+          { change: 'ADDED', at: historyAt(3.2), by: alex.uid },
+          {
+            change: 'CHANGED',
+            at: historyAt(0.6),
+            by: alex.uid,
+            back: (after) => ({ startTime: shiftBack(after.startTime), endTime: shiftBack(after.endTime) }),
+            batch: shiftBatch,
+          },
+        ],
+      ],
+      [
+        'EVENT',
+        'seed-waypoint-powells',
+        eventsCollection,
+        [
+          { change: 'ADDED', at: historyAt(2.9), by: taylor.uid },
+          { change: 'CHANGED', at: historyAt(0.6), by: alex.uid, back: (after) => ({ startTime: shiftBack(after.startTime) }), batch: shiftBatch },
+        ],
+      ],
+      [
+        'EVENT',
+        'seed-waypoint-family-call',
+        eventsCollection,
+        [
+          { change: 'ADDED', at: historyAt(2.5), by: taylor.uid },
+          {
+            change: 'CHANGED',
+            at: historyAt(0.6),
+            by: alex.uid,
+            back: (after) => ({ startTime: shiftBack(after.startTime), endTime: shiftBack(after.endTime) }),
+            batch: shiftBatch,
+          },
+        ],
+      ],
+      [
+        'EVENT',
+        'seed-waypoint-free-time',
+        eventsCollection,
+        [
+          { change: 'ADDED', at: historyAt(2.2), by: alex.uid },
+          { change: 'ARCHIVED', at: historyAt(1), by: alex.uid, back: { isArchived: false } },
+          { change: 'UNARCHIVED', at: historyAt(0.9), by: alex.uid, back: { isArchived: true } },
+        ],
+      ],
+      [
+        'EVENT',
+        'seed-waypoint-rose-garden',
+        eventsCollection,
+        [
+          { change: 'ADDED', at: historyAt(2.7), by: taylor.uid },
+          { change: 'CHANGED', at: historyAt(0.3), by: taylor.uid, back: { dayIndex: 2, endDayIndex: 2 } },
+        ],
+      ],
+      [
+        'STAY',
+        'seed-waypoint-seattle',
+        staysCollection,
+        [
+          { change: 'ADDED', at: historyAt(3.4), by: alex.uid },
+          { change: 'CHANGED', at: historyAt(1.5), by: taylor.uid, back: { checkInTime: '16:00' } },
+        ],
+      ],
+      ['STAY', 'seed-waypoint-portland', staysCollection, [{ change: 'ADDED', at: historyAt(2.8), by: alex.uid }]],
+      [
+        'RENTAL',
+        'seed-waypoint-rental-sea',
+        tripRef.collection('rentals'),
+        [
+          { change: 'ADDED', at: historyAt(2.6), by: alex.uid },
+          { change: 'CHANGED', at: historyAt(1.8), by: alex.uid, back: { vehicle: 'Compact car' } },
+        ],
+      ],
+  ];
+  const historyItems = await Promise.all(
+    historyStory.map(async ([itemKind, itemId, collection, steps]) => ({
+      itemKind,
+      itemId,
+      current: (await collection.doc(itemId).get()).data() ?? null,
+      steps,
+    })),
+  );
+  const deletedMuseum = {
+    title: 'Museum of Pop Culture',
+    eventType: 'ACTIVITY',
+    dayIndex: 2,
+    endDayIndex: 2,
+    startTime: '11:00',
+    locationName: 'Museum of Pop Culture',
+    address: 'Seattle, WA',
+    isPlaceholder: false,
+    attendeeTargetType: 'EVERYONE_CURRENT',
+    assignedMemberIds: [alex.uid, taylor.uid],
+    isArchived: false,
+  };
+  const historyEntries = buildHistoryEntries(
+    TRIP_ID,
+    [
+      ...historyItems,
+      {
+        itemKind: 'EVENT',
+        itemId: 'seed-waypoint-museum',
+        current: null,
+        steps: [
+          { change: 'ADDED', at: historyAt(3), by: taylor.uid },
+          { change: 'DELETED', at: historyAt(1.4), by: taylor.uid, gone: deletedMuseum },
+        ],
+      },
+    ],
+    (index) => `seed-waypoint-history-${index + 1}`,
+  );
+  await Promise.all(historyEntries.map((entry) => tripRef.collection('history').doc(entry.id).set(entry)));
+  await tripRef.collection('versions').doc('seed-waypoint-version-1').set({
+    id: 'seed-waypoint-version-1',
+    tripId: TRIP_ID,
+    kind: 'NAMED',
+    name: 'Before moving Day 2',
+    at: historyAt(0.7),
+    createdBy: alex.uid,
+    createdAt: historyAt(0.7),
+  });
+  const historyDocuments = historyEntries.length + 1;
 
   await checklistCollection.doc('confirm-passports').set({
     id: 'confirm-passports',
@@ -2449,6 +2605,6 @@ export async function seedWaypoint(context: SeedContext): Promise<SeedResult> {
 
   return {
     ...EMPTY_SEED_RESULT,
-    firestoreDocuments: 83 + activeExpenses.length + personalExpenses.length + scaleDocuments,
+    firestoreDocuments: 83 + historyDocuments + activeExpenses.length + personalExpenses.length + scaleDocuments,
   };
 }

@@ -317,6 +317,9 @@ export const createEvent = createAsyncThunk<
       archivedAt: null,
       seenBy: { [uid]: now },
       lastJoin: null,
+      historyBatchId: null,
+      historyBatchKind: null,
+      historyRelatedId: null,
       createdBy: uid,
       createdAt: now,
       lastEditedAt: now,
@@ -391,6 +394,9 @@ export const updateEvent = createAsyncThunk<
       groupLabel: event.groupLabel?.trim() || null,
       stackLabel: event.stackLabel?.trim() || null,
       reminderId,
+      historyBatchId: null,
+      historyBatchKind: null,
+      historyRelatedId: null,
       lastEditedAt: Date.now(),
     };
     // `seenBy`, the archive fields, and `changeHistory` change independently of this form,
@@ -483,6 +489,9 @@ function getMissingEventFields(event: TimelineEvent): Partial<TimelineEvent> {
     lastJoin: null,
     isPlaceholder: null,
     placeholderArea: null,
+    historyBatchId: null,
+    historyBatchKind: null,
+    historyRelatedId: null,
   };
   const missing = Object.fromEntries(
     Object.entries(defaults).filter(([key]) => !(key in event)),
@@ -623,6 +632,9 @@ export const setEventArchived = createAsyncThunk<
         isArchived,
         archivedBy: isArchived ? uid : null,
         archivedAt: isArchived ? Date.now() : null,
+        historyBatchId: null,
+        historyBatchKind: null,
+        historyRelatedId: null,
         lastEditedAt: Date.now(),
       },
     );
@@ -760,8 +772,15 @@ export const setEventAttendance = createAsyncThunk<
         : previousJoin?.uid === uid
           ? null
           : previousJoin;
+      const isBatchStamped =
+        (current.historyBatchId ?? null) !== null ||
+        (current.historyBatchKind ?? null) !== null ||
+        (current.historyRelatedId ?? null) !== null;
       transaction.update(eventRef, {
         assignedMemberIds: nextIds,
+        ...(isBatchStamped
+          ? { historyBatchId: null, historyBatchKind: null, historyRelatedId: null }
+          : {}),
         lastEditedAt: now,
         lastJoin,
       });

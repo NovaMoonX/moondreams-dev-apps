@@ -1,6 +1,7 @@
 import type { Firestore } from 'firebase-admin/firestore';
 
 import type { SeedContext } from './types.ts';
+import { buildHistoryEntries, type HistoryStep } from './waypointHistory.ts';
 
 const DAY_MS = 86_400_000;
 const TRIP_ID = 'seed-waypoint-trip-scale';
@@ -438,6 +439,48 @@ export async function seedWaypointScaleTrip({ context, tripStart, alexUid, taylo
       lastEditedAt: joinedAt,
     });
   });
+
+  // 2,000 History entries over the last three days, every item's chain worked back from its current fields.
+  const HISTORY_ENTRIES = 2000;
+  const shiftClock = (value: unknown, minutes: number) => {
+    const [hours, mins] = String(value).split(':').map(Number);
+    return `${pad(Math.floor((hours * 60 + mins + minutes) / 60) % 24)}:${pad((hours * 60 + mins + minutes) % 60)}`;
+  };
+  const historyDocs = writes.flatMap(({ path, data }) => {
+    const [, , , , collection] = path.split('/');
+    return path.startsWith(`${tripPath}/`) && ['events', 'stays', 'rentals'].includes(collection) ? [{ collection, data }] : [];
+  });
+  const stepsFor = (collection: string, count: number, itemIndex: number): HistoryStep[] =>
+    Array.from({ length: count }, (_, step): HistoryStep => {
+      const at = context.now - 3 * DAY_MS + Math.floor(((step * historyDocs.length + itemIndex) / HISTORY_ENTRIES) * 3 * DAY_MS);
+      const by = (itemIndex + step) % 2 === 0 ? alexUid : taylorUid;
+      if (step === 0) return { change: 'ADDED', at, by };
+      if (collection === 'events') {
+        return {
+          change: 'CHANGED',
+          at,
+          by,
+          back: (after) => (step % 2 === 1 ? { startTime: shiftClock(after.startTime, -30), endTime: shiftClock(after.endTime, -30) } : { title: `${after.title} (draft)` }),
+        };
+      }
+      return {
+        change: 'CHANGED',
+        at,
+        by,
+        back: (after) => (collection === 'stays' ? { checkInTime: after.checkInTime === '15:00' ? '16:00' : '15:00' } : { pickupTime: shiftClock(after.pickupTime, -30) }),
+      };
+    });
+  const historyEntries = buildHistoryEntries(
+    TRIP_ID,
+    historyDocs.map(({ collection, data }, itemIndex) => ({
+      itemKind: collection === 'events' ? ('EVENT' as const) : collection === 'stays' ? ('STAY' as const) : ('RENTAL' as const),
+      itemId: String(data.id),
+      current: data,
+      steps: stepsFor(collection, Math.floor(HISTORY_ENTRIES / historyDocs.length) + (itemIndex < HISTORY_ENTRIES % historyDocs.length ? 1 : 0), itemIndex),
+    })),
+    (index) => `scale-history-${index}`,
+  );
+  historyEntries.forEach((entry) => add(`${tripPath}/history/${entry.id}`, entry));
 
   await writeAll(firestore, writes);
 

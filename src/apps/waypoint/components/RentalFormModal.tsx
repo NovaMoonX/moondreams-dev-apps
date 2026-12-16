@@ -247,6 +247,9 @@ export function RentalFormModal({
         confirmationCode: draft.confirmationCode,
         linkUrl: draft.linkUrl,
         linkPreview: draft.linkPreview,
+        historyBatchId: null,
+        historyBatchKind: null,
+        historyRelatedId: null,
       });
       setError(null);
     } catch (submitError) {
