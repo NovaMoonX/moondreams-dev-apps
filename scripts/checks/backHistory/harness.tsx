@@ -8,6 +8,7 @@ import {
   keepEntryFor,
   leaveEntryToReopen,
   markHistoryStep,
+  pushAddressStep,
   usePageHistory,
   useSheetHistory,
 } from '@/hooks/useBackHistory';
@@ -109,6 +110,26 @@ function AddForm() {
     </section>
   );
 }
+
+function TabRecord() {
+  const { dialogId, onDialogClose } = useSheetHistory(true, () =>
+    writeParams({ record: null }),
+  );
+  return (
+    <div role='dialog' id={dialogId}>
+      <p>Record open</p>
+      <button type='button' onClick={onDialogClose}>
+        Close record
+      </button>
+    </div>
+  );
+}
+
+// Like an app's door to a record on another tab: the tab's entry first, then the tab and the record in one write.
+const openRecordOnTab = () => {
+  pushAddressStep({ tab: 'spend' }, 'tabStep');
+  writeParams({ tab: 'spend', record: '1' });
+};
 
 // Like an app's door to an add form from a tab: a kept entry carrying the request goes under the form's own.
 const openAdd = () => {
@@ -237,10 +258,14 @@ function Harness() {
       <button type='button' onClick={() => writeParams({ day: '1' })}>
         Open page
       </button>
+      <button type='button' onClick={openRecordOnTab}>
+        Open record on tab
+      </button>
       {params.has('target') && <p>Arrived</p>}
       {params.has('add') && <AddForm />}
       {params.has('sheet') && <Sheet />}
       {params.has('day') && <Day />}
+      {params.get('tab') === 'spend' && params.has('record') && <TabRecord />}
     </main>
   );
 }

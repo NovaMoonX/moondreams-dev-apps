@@ -279,7 +279,8 @@ export function describeWalletCard(input: WalletCardInput): WalletCardText {
     card.dueOn === null
       ? null
       : card.isPastDue
-        ? `was due ${formatDateOrdinalUTCAt(card.dueOn, input.now).replace(/\u00a0/g, ' ')}`
+        ? (card.agoText ??
+          `was due ${formatDateOrdinalUTCAt(card.dueOn, input.now).replace(/\u00a0/g, ' ')}`)
         : (card.soonText ??
           `due ${formatDateOrdinalUTCAt(card.dueOn, input.now).replace(/\u00a0/g, ' ')}`);
   const cardNeeds = needs.filter((need) => need.kind === 'card');
