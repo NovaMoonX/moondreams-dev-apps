@@ -95,11 +95,6 @@ function EmailReading({
   const { name, address } = splitSender(from);
   return (
     <div className='space-y-5'>
-      {isExcerpt && (
-        <InlineNotice tone='info'>
-          {EMAIL_FORWARDING_WORDS.excerptNote}
-        </InlineNotice>
-      )}
       <article className='space-y-5'>
         <h2 className='text-xl leading-snug font-semibold break-words'>
           {renderText(subject || EMAIL_FORWARDING_WORDS.noSubject)}
@@ -141,6 +136,11 @@ function EmailReading({
           )}
         </div>
       </article>
+      {isExcerpt && (
+        <InlineNotice tone='info'>
+          {EMAIL_FORWARDING_WORDS.excerptNote}
+        </InlineNotice>
+      )}
     </div>
   );
 }
