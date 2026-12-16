@@ -1,9 +1,8 @@
 import { useState, type ReactNode } from 'react';
 
-import { ChevronRight, TriangleAlert } from 'lucide-react';
+import { ArrowLeftRight, ChevronRight, TriangleAlert } from 'lucide-react';
 
 import { Button } from '@moondreamsdev/dreamer-ui/components';
-import { join } from '@moondreamsdev/dreamer-ui/utils';
 
 import DetailSheet from '@/components/DetailSheet';
 import { useNow } from '@/hooks/useNow';
@@ -75,26 +74,14 @@ function joinFewNames(names: readonly string[]) {
   );
 }
 
-function OverlappedLogos({
-  cards,
-}: {
-  cards: readonly { id: string; issuer: string; linkId: string | null }[];
-}) {
+/** The move mark every move row wears, so Home's ask reads as the act it is rather than as one card. */
+function MoveMark() {
   return (
-    <span className='relative size-10 shrink-0' aria-hidden='true'>
-      {cards.slice(0, 2).map((card, index) => (
-        <span
-          key={card.id}
-          className={join(
-            'ring-card absolute scale-[0.62] rounded-xl',
-            index === 0
-              ? 'top-0 left-0 origin-top-left'
-              : 'right-0 bottom-0 origin-bottom-right ring-4',
-          )}
-        >
-          <BankBadge name={card.issuer} linkId={card.linkId} />
-        </span>
-      ))}
+    <span
+      className='bg-accent text-accent-foreground flex size-10 shrink-0 items-center justify-center rounded-xl'
+      aria-hidden='true'
+    >
+      <ArrowLeftRight className='h-4 w-4' />
     </span>
   );
 }
@@ -143,9 +130,7 @@ function CardMoveHomeRows({
     <>
       {single && (
         <MoveRow
-          leading={
-            <BankBadge name={single.card.issuer} linkId={single.card.linkId} />
-          }
+          leading={<MoveMark />}
           title={CARD_MOVE_WORDS.homeRow(single.name)}
           subtitle={CARD_MOVE_WORDS.homeRowSub}
           ariaLabel={CARD_MOVE_WORDS.openLabel(single.name)}
@@ -154,7 +139,7 @@ function CardMoveHomeRows({
       )}
       {entries.length > 1 && (
         <MoveRow
-          leading={<OverlappedLogos cards={entries.map((card) => card.card)} />}
+          leading={<MoveMark />}
           title={CARD_MOVE_WORDS.homeRowMany(entries.length)}
           subtitle={joinFewNames(entries.map((card) => card.name))}
           ariaLabel={CARD_MOVE_WORDS.homeRowMany(entries.length)}

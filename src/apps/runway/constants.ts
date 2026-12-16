@@ -5595,9 +5595,11 @@ export const CARD_MOVE_WORDS = {
   forEnvelopes: (envelopes: string) => `For ${envelopes}`,
   forCard: 'For charges with no envelope',
   nothingLeft: 'Nothing left to move for this due day.',
-  movedHeading: 'Moved so far',
   movedLine: (amount: string, day: string) => `${amount} on ${day}`,
-  movedRow: (amount: string, day: string) => `${amount} · ${day}`,
+  movedTitle: (amount: string) => `Moved ${amount}`,
+  movedDetail: (day: string, reached: string) => `${day} · ${reached}`,
+  showMore: (count: number) => `Show ${count} more`,
+  showFewer: 'Show fewer',
   recordTitle: 'How much did you move?',
   amountLabel: 'Amount',
   dayLabel: 'Day moved',
@@ -5620,11 +5622,10 @@ export const CARD_MOVE_WORDS = {
   undo: 'Undo',
   cancel: 'Cancel',
   failed: "Runway couldn't save that. Try again.",
-  unkept: (names: string, count: number, main: string) =>
+  unkeptSub: (count: number) =>
     count === 1
-      ? `${names} isn't kept anywhere yet, so its money is counted in ${main}.`
-      : `${names} aren't kept anywhere yet, so their money is counted in ${main}.`,
-  unkeptMain: 'your main account',
+      ? "1 thing isn't kept anywhere yet"
+      : `${count} things aren't kept anywhere yet`,
   unkeptDoor: (count: number) =>
     count === 1 ? "Choose where it's kept" : "Choose where they're kept",
   homeRow: (card: string) => `Move money for ${card}`,
@@ -5634,6 +5635,7 @@ export const CARD_MOVE_WORDS = {
   namesAndMore: (names: readonly string[], more: number) =>
     `${names.join(', ')} and ${more} more`,
   openLabel: (card: string) => `Open ${card}`,
+  doorNote: 'To do',
 } as const;
 
 export const CARD_WORDS = {

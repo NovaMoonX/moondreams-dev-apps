@@ -1,4 +1,4 @@
-import { ArrowRightLeft } from 'lucide-react';
+import { ArrowLeftRight } from 'lucide-react';
 
 import ActionRow from '@/components/ActionRow';
 import { formatCents } from '@/utils/moneyUtils';
@@ -13,18 +13,25 @@ interface CardMoveDoorProps {
   onOpen: () => void;
 }
 
-/** One row on a card's sheet, only while money still has to move before the due day; the moves themselves are behind it. */
+/** One row on a card's sheet, only while money still has to move before the due day, with the accent dot until the person says that's all for now; the moves themselves are behind it. */
 function CardMoveDoor({ cardId, dueOn, onOpen }: CardMoveDoorProps) {
-  const { open } = useOpenCardMoves(cardId, dueOn);
+  const { open, isDone } = useOpenCardMoves(cardId, dueOn);
   const mask = useMaskedText();
   if (open.length === 0) return null;
   const cents = open.reduce((sum, row) => sum + row.cents, 0);
   const accounts = new Set(open.map((row) => row.fromAccountId)).size;
   return (
     <ActionRow
-      icon={<ArrowRightLeft />}
+      icon={<ArrowLeftRight />}
       label={CARD_MOVE_WORDS.doorLabel}
       subtitle={mask(CARD_MOVE_WORDS.doorSub(formatCents(cents), accounts))}
+      endNote={
+        !isDone && (
+          <span className='bg-primary inline-block size-2 rounded-full'>
+            <span className='sr-only'>{CARD_MOVE_WORDS.doorNote}</span>
+          </span>
+        )
+      }
       hasChevron
       onClick={onOpen}
     />
