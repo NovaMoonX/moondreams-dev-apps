@@ -589,7 +589,8 @@ export interface PinchOutsideChange {
     | 'mealPlanned'
     | 'shoppingAdded'
     | 'ideaSaved'
-    | 'nutritionFilled';
+    | 'nutritionFilled'
+    | 'tipsAdded';
   by: { kind: 'assistant' | 'nomos'; name: string | null };
   /** What it changed: the recipe's, meal's or item's name. */
   title: string;
@@ -618,6 +619,8 @@ export interface PinchOutsideChange {
   createdIngredientIds: string[] | null;
   /** The ingredients a `nutritionFilled` change gave nutrition, and whether it had to write the ingredient's record (a catalog one the person never adjusted). A missing key reads as none. */
   filledNutrition: { ingredientId: string; createdRecord: boolean }[] | null;
+  /** The tips a `tipsAdded` change wrote to the recipe's journal. A missing key reads as none. */
+  tipIds: string[] | null;
   undoneAt: number | null;
   undoneBy: 'pinch' | 'helm' | null;
   createdAt: number;
@@ -649,7 +652,7 @@ export interface RecipeNote {
   resolvedAt: number | null;
   /** The TWEAK that took care of a done CHANGE; null when it was marked done without naming an edit, while it is planned, and for every other kind. A missing key reads as null. */
   resolvedBy: string | null;
-  /** Who made a TWEAK; null for every other kind and for an entry written before this was kept, which reads as the person. Immutable. A missing key reads as null. */
+  /** Who made a TWEAK, or a TIP an outside assistant added; null for every other entry and for an entry written before this was kept, which reads as the person. Immutable. A missing key reads as null. */
   by: RecipeNoteBy | null;
   /** An instant, shown in local time. Immutable, except that applying a CHANGE dates the TWEAK it becomes. */
   createdAt: number;
