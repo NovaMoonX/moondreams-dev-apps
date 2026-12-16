@@ -470,6 +470,7 @@ console.log('runway rework: every case passed');
         dueOn: day(12, 14),
         isPastDue: false,
         soonText: null,
+        agoText: null,
       },
       {
         id: 's',
@@ -478,6 +479,7 @@ console.log('runway rework: every case passed');
         dueOn: null,
         isPastDue: false,
         soonText: null,
+        agoText: null,
       },
     ],
     accounts: [
