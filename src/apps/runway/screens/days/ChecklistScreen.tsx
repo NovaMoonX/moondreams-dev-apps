@@ -387,6 +387,7 @@ function StaysList({ heading, stays }: { heading: string; stays: PayStays }) {
         {shown.map((item) => (
           <ItemRow
             key={item.itemId ?? 'free'}
+            logoItemId={item.itemId}
             name={
               item.itemId === null ? ACCOUNT_MOVE_WORDS.staysFree : item.name
             }
@@ -885,6 +886,7 @@ function ChecklistScreen({ day, lines }: ChecklistScreenProps) {
             {waiting.map(({ line, payment }) => (
               <ItemRow
                 key={line.lineId}
+                logoItemId={line.itemId}
                 name={getLineTitle(line)}
                 emoji={emojiOf(line.emoji, line.itemId)}
                 detail={
