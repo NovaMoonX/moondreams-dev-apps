@@ -91,7 +91,7 @@ export async function pruneSharedFiles(now = Date.now()): Promise<void> {
         console.error('Reading a shared file’s details failed', error);
         return null;
       });
-      if (meta === null || now - meta.createdAt > KEEP_MS) {
+      if (meta !== null && now - meta.createdAt > KEEP_MS) {
         await removeSharedFiles(id);
       }
     }),

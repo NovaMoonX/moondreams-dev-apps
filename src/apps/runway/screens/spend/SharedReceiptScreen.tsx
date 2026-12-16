@@ -108,6 +108,8 @@ const describeRead = (reading: ReceiptReading) => {
     facts.totalCents === null ? null : formatCents(facts.totalCents),
     facts.day === null ? null : formatDateOrdinalUTC(facts.day),
   ].filter((part): part is string => part !== null);
+  const foreign = getForeignCurrency(reading);
+  if (foreign !== null) return SHARED_RECEIPT_WORDS.readForeign(foreign);
   return facts.totalCents === null
     ? SHARED_RECEIPT_WORDS.readNothing
     : SHARED_RECEIPT_WORDS.readAs(parts.join(' · '));
@@ -146,7 +148,7 @@ function SharedReceiptScreen({
   const [attachError, setAttachError] = useState<string | null>(null);
   const [isAddingNew, setIsAddingNew] = useState(false);
   const [isAllRecent, setIsAllRecent] = useState(false);
-  const isMounted = useRef(true);
+  const readToken = useRef(0);
   const today = todayAsUtcDate();
   const nameOf = (id: string) => looks.get(id)?.name ?? '';
 
@@ -178,18 +180,20 @@ function SharedReceiptScreen({
       isCurrent = false;
     };
   }, [sharedId]);
-  useEffect(
-    () => () => {
-      isMounted.current = false;
-    },
-    [],
-  );
+  useEffect(() => {
+    readToken.current += 1;
+    return () => {
+      readToken.current += 1;
+    };
+  }, [sharedId]);
 
   const readAgain = async () => {
     if (loaded.kind !== 'ready') return;
+    readToken.current += 1;
+    const token = readToken.current;
     setRead({ kind: 'reading' });
     const result = await readFile(loaded.file);
-    if (isMounted.current) setRead(result);
+    if (token === readToken.current) setRead(result);
   };
 
   const facts = read.kind === 'read' ? toFacts(read.reading) : null;

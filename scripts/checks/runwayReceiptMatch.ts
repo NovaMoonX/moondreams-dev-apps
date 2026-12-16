@@ -108,4 +108,18 @@ assert.equal(
   'the same store with the bank\'s store number is clear',
 );
 
+const oneWordRead = { totalCents: 1250, merchant: 'Starbucks', day: day(12, 10) };
+assert.equal(
+  isClearMatch(
+    findReceiptMatches(
+      [purchase('sbux', 1250, day(12, 10), 'STARBUCKS COFFEE 0123')],
+      oneWordRead,
+      today,
+    ),
+    oneWordRead,
+  ),
+  true,
+  'a one-word store name matches the bank\'s longer name',
+);
+
 console.log('Runway receipt matching: ok');

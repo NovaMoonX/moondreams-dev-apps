@@ -6787,6 +6787,8 @@ export const SHARED_RECEIPT_WORDS = {
   pickedTitle: 'Add it to this purchase?',
   readAs: (facts: string) => `Read as ${facts}`,
   readNothing: 'Runway couldn’t find a total on it.',
+  readForeign: (currency: string) =>
+    `It’s in ${currency}, so pick the purchase it’s for.`,
   tryAgain: 'Try again',
   pictureLabel: 'The shared picture',
   pickTitle: 'Which purchase is it for?',
