@@ -476,6 +476,7 @@ function PairingsEditor({
                         onClick={() => setEditingKey(row.key)}
                       >
                         <ItemBadge
+                          itemId={row.targetItemId}
                           name={
                             row.targetItemId === null
                               ? '?'
