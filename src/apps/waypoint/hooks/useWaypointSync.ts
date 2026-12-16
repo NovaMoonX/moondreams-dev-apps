@@ -17,6 +17,7 @@ import { startPersonalChecklistListener } from '../store/listeners/personalCheck
 import { startTripPrefsListener } from '../store/listeners/tripPrefsListeners';
 import { startTripEventsListener } from '../store/listeners/eventListeners';
 import { startEventOptionsListener } from '../store/listeners/eventOptionListeners';
+import { startFlightStatusListener } from '../store/listeners/flightStatusListeners';
 import { startTravelInfoListener } from '../store/listeners/travelInfoListeners';
 import { startEventSuggestionsListener } from '../store/listeners/eventSuggestionListeners';
 import { startAnnouncementsListener } from '../store/listeners/announcementListeners';
@@ -45,6 +46,7 @@ import {
   setEventSuggestions,
 } from '../store/slices/eventSuggestionsSlice';
 import { clearEventOptions, setEventOptions } from '../store/slices/eventOptionsSlice';
+import { clearFlightStatuses, setFlightStatuses } from '../store/slices/flightStatusSlice';
 import { clearTravelInfo, setTravelInfo } from '../store/slices/travelInfoSlice';
 import {
   clearAnnouncements,
@@ -234,6 +236,17 @@ export function useWaypointSync(
 
     return startTravelInfoListener(tripId, (items) => {
       dispatch(setTravelInfo({ tripId, items }));
+    });
+  }, [dispatch, tripId]);
+
+  useEffect(() => {
+    if (!tripId) {
+      dispatch(clearFlightStatuses());
+      return;
+    }
+
+    return startFlightStatusListener(tripId, (items) => {
+      dispatch(setFlightStatuses({ tripId, items }));
     });
   }, [dispatch, tripId]);
 

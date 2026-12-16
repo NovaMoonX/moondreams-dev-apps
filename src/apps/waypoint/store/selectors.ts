@@ -26,6 +26,7 @@ import type {
   Stay,
   TimelineEvent,
   TravelInfo,
+  TripFlightStatus,
   PersonalExpense,
   TripExpense,
   TripIdea,
@@ -352,6 +353,12 @@ const NO_OPTIONS: EventOption[] = [];
 const NO_TRAVEL: TravelInfo[] = [];
 export const selectTravelInfos = (state: RootState) =>
   state.waypoint.travelInfo.tripId === state.waypoint.events.tripId ? state.waypoint.travelInfo.items : NO_TRAVEL;
+
+const NO_FLIGHT_STATUSES: TripFlightStatus[] = [];
+export const selectFlightStatuses = (state: RootState) =>
+  state.waypoint.flightStatus.tripId === state.waypoint.events.tripId
+    ? state.waypoint.flightStatus.items
+    : NO_FLIGHT_STATUSES;
 
 const NO_SUGGESTIONS: EventSuggestion[] = [];
 
