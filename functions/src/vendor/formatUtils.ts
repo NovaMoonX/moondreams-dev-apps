@@ -116,6 +116,46 @@ export function formatRelativeDayUTC(
   return result;
 }
 
+/** How many calendar days a near day is said in words for ("in 3 days"); from the fourth it is a date. */
+export const NEAR_DAY_LIMIT = 3;
+
+const describeNearDays = (days: number) => {
+  if (days === 0) return 'today';
+  if (days === 1) return 'tomorrow';
+  if (days === -1) return 'yesterday';
+  if (days > 1 && days <= NEAR_DAY_LIMIT) return `in ${days} days`;
+  if (days < -1 && days >= -NEAR_DAY_LIMIT) return `${-days} days ago`;
+  return null;
+};
+
+/** A date-only day within `NEAR_DAY_LIMIT` days as "today", "tomorrow", "in 3 days", "yesterday" or "3 days ago", otherwise `formatDay`; lower-cased, and never after a preposition ("by in 3 days"), where `formatRelativeDayUTC` fits. */
+export function formatNearDayUTC(
+  timestamp: number,
+  today: number,
+  formatDay: (timestamp: number) => string = formatDateShortUTC,
+) {
+  const near = describeNearDays(Math.round((timestamp - today) / 86_400_000));
+  const result = near ?? formatDay(timestamp);
+  return result;
+}
+
+/** `formatNearDayUTC` for an instant: the days are counted between calendar days in the viewer's time zone. */
+export function formatNearDay(
+  timestamp: number,
+  now: number,
+  formatDay: (timestamp: number) => string = formatDateShort,
+) {
+  const dayStart = (at: number) => {
+    const date = new Date(at);
+    return Date.UTC(date.getFullYear(), date.getMonth(), date.getDate());
+  };
+  const near = describeNearDays(
+    Math.round((dayStart(timestamp) - dayStart(now)) / 86_400_000),
+  );
+  const result = near ?? formatDay(timestamp);
+  return result;
+}
+
 /** A day of the month with its English suffix: 1st, 2nd, 3rd, 4th, 11th, 12th, 13th, 21st, 22nd, 23rd, 31st. */
 export function toDayOrdinal(day: number) {
   const lastTwo = day % 100;

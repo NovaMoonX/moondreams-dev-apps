@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 
 import { join } from '@moondreamsdev/dreamer-ui/utils';
+import { TriangleAlert } from 'lucide-react';
 
 import HelpTip from '@/components/HelpTip';
 import { MaskedText } from '@apps/runway/components/MaskedText';
@@ -14,6 +15,8 @@ interface SheetHeadProps {
   suffix?: string;
   /** The one short fact under the figure. */
   fact?: string | null;
+  /** Draws the fact as a warning (icon and ink on the warning tint), for a deadline that is close. */
+  isFactWarning?: boolean;
   /** A small dot before the fact: the bank updated this figure a moment ago. */
   isFactFresh?: boolean;
   /** A second muted line under the fact, for a detail that only some records carry. */
@@ -34,6 +37,7 @@ function SheetHead({
   suffix,
   fact,
   isFactFresh = false,
+  isFactWarning = false,
   secondFact,
   help,
   helpTitle,
@@ -92,8 +96,21 @@ function SheetHead({
         </p>
       )}
       {fact && (
-        <p className='text-muted-foreground text-sm break-words'>
-          <span className='line-clamp-3'>
+        <p
+          className={join(
+            'text-sm break-words',
+            isFactWarning
+              ? 'mt-1 flex w-fit max-w-full items-start gap-1.5 rounded-lg border border-(--runway-warning-edge) bg-(--runway-warning-soft) px-2 py-1 text-(--runway-warning-ink)'
+              : 'text-muted-foreground',
+          )}
+        >
+          {isFactWarning && (
+            <TriangleAlert
+              className='mt-0.5 h-3.5 w-3.5 shrink-0'
+              aria-hidden='true'
+            />
+          )}
+          <span className='line-clamp-3 min-w-0'>
             {isFactFresh && (
               <span
                 className='bg-success mr-1.5 inline-block size-1.5 rounded-full align-middle'
