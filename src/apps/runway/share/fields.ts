@@ -5,6 +5,9 @@ import type {
   HoldsPromptChoice,
   PlanNotify,
   HomeSectionSetting,
+  CardMoveRecord,
+  CardMoveDone,
+  CardMovesSealed,
   TrackingPeriod,
   SortingState,
   PlanDoc,
@@ -138,6 +141,27 @@ const HOME_SECTION_SETTING_FIELDS = {
   id: 'notUseful',
   isShown: 'notUseful',
 } satisfies Record<keyof HomeSectionSetting, ShareDecision>;
+
+const CARD_MOVE_RECORD_FIELDS = {
+  id: 'notUseful',
+  cardId: 'notUseful',
+  dueOn: 'notUseful',
+  fromAccountId: 'notUseful',
+  toAccountId: 'notUseful',
+  cents: 'notUseful',
+  movedOn: 'notUseful',
+  createdAt: 'notUseful',
+} satisfies Record<keyof CardMoveRecord, ShareDecision>;
+
+const CARD_MOVE_DONE_FIELDS = {
+  cardId: 'notUseful',
+  dueOn: 'notUseful',
+} satisfies Record<keyof CardMoveDone, ShareDecision>;
+
+const CARD_MOVES_SEALED_FIELDS = {
+  records: 'notUseful',
+  done: 'notUseful',
+} satisfies Record<keyof CardMovesSealed, ShareDecision>;
 
 const PLAN_NOTIFY_FIELDS = {
   needsHome: 'notUseful',
@@ -1059,6 +1083,9 @@ export const SHARE_FIELDS = {
   HoldsPromptChoice: HOLDS_PROMPT_CHOICE_FIELDS,
   PlanNotify: PLAN_NOTIFY_FIELDS,
   HomeSectionSetting: HOME_SECTION_SETTING_FIELDS,
+  CardMoveRecord: CARD_MOVE_RECORD_FIELDS,
+  CardMoveDone: CARD_MOVE_DONE_FIELDS,
+  CardMovesSealed: CARD_MOVES_SEALED_FIELDS,
   TrackingPeriod: TRACKING_PERIOD_FIELDS,
   SortingState: SORTING_STATE_FIELDS,
   PlanDoc: PLAN_DOC_FIELDS,
