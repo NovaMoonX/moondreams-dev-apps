@@ -1582,7 +1582,7 @@ const SEED_CHASE_CARD = 'seed-card-chase';
 const SEED_DISCOVER_CARD = 'seed-card-discover';
 const SEED_QUICKSILVER_CARD = 'seed-card-quicksilver';
 
-/** Three cards: a Capital One Venture X that owed $250.00 on the starting day and was paid off in two payments (the $35.00 minimum twelve days ago, the rest ten days ago), an unnamed Chase that the car registration is charged to, marked paid, whose due day passed three days ago unpaid, and a Discover it owing $140.00, due in two days and paid from Checking B, so the last paycheck has money to move. One bank link holds the Venture X and Checking A (a third provider account was skipped), with their balances: the Venture X's $412.00 statement was paid in full eight days after it was made, and $96.84 has posted since. Ten documents. */
+/** Three cards: a Capital One Venture X that owed $250.00 on the starting day and was paid off in two payments (the $35.00 minimum twelve days ago, the rest ten days ago), an unnamed Chase that the car registration is charged to, marked paid, whose due day passed three days ago unpaid, and a Discover it owing $140.00, due in two days and paid from Checking B, so the last paycheck has money to move. One bank link holds the Venture X and Checking A (a third provider account was skipped), with their balances: the Venture X's $412.00 statement was paid in full eight days after it was made, and $96.84 has posted since. The Quicksilver is due in five days and its last statement asks a $25.00 minimum of $48.80, so its money move offers both. */
 async function writeSeedCards(
   context: SeedContext,
   uid: string,
@@ -1637,7 +1637,7 @@ async function writeSeedCards(
       sealed: {
         issuer: 'Capital One',
         name: 'Quicksilver',
-        dueDay: 21,
+        dueDay: new Date(today + 5 * DAY_MS).getUTCDate(),
       },
       createdAt: createdAt + 180_000,
     },
@@ -1863,6 +1863,24 @@ async function writeSeedCards(
       ),
     } satisfies CardStatementDoc,
   );
+  batch.set(
+    context.firestore.doc(`${plan}/cardStatements/${SEED_QUICKSILVER_CARD}`),
+    {
+      id: SEED_QUICKSILVER_CARD,
+      asOf: context.now - 13 * DAY_MS,
+      sealed: await sealJson(
+        {
+          minimumCents: 2_500,
+          statementCents: 4_880,
+          statementOn: today - 25 * DAY_MS,
+          dueOn: today + 5 * DAY_MS,
+          lastPaymentCents: null,
+          lastPaymentOn: null,
+        } satisfies CardStatementSealed,
+        encryption,
+      ),
+    } satisfies CardStatementDoc,
+  );
   const discoverStartId = `start_${SEED_DISCOVER_CARD}_${createdAt + 120_000}`;
   batch.set(context.firestore.doc(`${plan}/moves/${discoverStartId}`), {
     id: discoverStartId,
@@ -1934,7 +1952,7 @@ async function writeSeedCards(
       encryption,
     ),
   } satisfies MoveDoc);
-  return cards.length + 5 + 3 + 1;
+  return cards.length + 5 + 4 + 1;
 }
 
 const SEED_WEALTHFRONT_GOALS = [
@@ -4431,7 +4449,7 @@ async function seedUnlinkedPlan(
 const SEED_BIRTHDAY_EXPENSE = 'seed-expense-birthday';
 
 /**
- * Jamie's spending (twelve rows, one group, an overspent dinner, a split and its refund) plus what waits in Needs a home from the bank link: a pending coffee, debits, deposits, a card refund, two account moves and an unclear pair. One purchase a rule already placed.
+ * Jamie's spending (twelve rows, one group, an overspent dinner, a split and its refund) and gift wrap from Gifts on the overdue Chase, whose Gifts is kept in no account, so its money move asks where it's kept, plus what waits in Needs a home from the bank link: a pending coffee, debits, deposits, a card refund, two account moves and an unclear pair. One purchase a rule already placed.
  * Two Safeway charges wait for the rule: the posted one is placed by the server's next rework or the phone's own pass, whichever runs first; the pending one waits for the bank only on the server, since the phone places it when the app is open. A third the person already placed by hand stays where they put it.
  * The Sweetgreen lunch fits the restaurants rule and waits only because its merge offer (the typed one lacks the tip) is unanswered.
  */
@@ -4576,6 +4594,14 @@ async function writeSeedPurchases(
       note: null,
       lines: [line('seed-envelope-everyday', 4_500)],
       paidByCardId: SEED_VENTURE_CARD,
+    },
+    {
+      id: 'seed-purchase-wrapping-chase',
+      daysAgo: 2,
+      merchant: 'Paper Source',
+      note: null,
+      lines: [line(gifts, 1_200)],
+      paidByCardId: SEED_CHASE_CARD,
     },
     {
       id: 'seed-purchase-sprouts-discover',
