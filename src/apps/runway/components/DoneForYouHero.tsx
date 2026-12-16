@@ -49,7 +49,13 @@ function DoneForYouHero({ kind, subject }: DoneForYouHeroProps) {
   const destination =
     subject.toName === null ? null : (
       <Side
-        mark={<ItemBadge name={subject.toName} emoji={subject.toEmoji} />}
+        mark={
+          <ItemBadge
+            name={subject.toName}
+            emoji={subject.toEmoji}
+            itemId={subject.itemId}
+          />
+        }
         name={subject.toName}
       />
     );
@@ -89,7 +95,13 @@ function DoneForYouHero({ kind, subject }: DoneForYouHeroProps) {
     return frame(
       <>
         <Side
-          mark={<ItemBadge name={subject.toName} emoji={subject.toEmoji} />}
+          mark={
+            <ItemBadge
+              name={subject.toName}
+              emoji={subject.toEmoji}
+              itemId={subject.itemId}
+            />
+          }
           name={subject.toName}
         />
         <CircleCheck
@@ -104,7 +116,13 @@ function DoneForYouHero({ kind, subject }: DoneForYouHeroProps) {
     return frame(
       <>
         <Side
-          mark={<ItemBadge name={subject.toName} emoji={subject.toEmoji} />}
+          mark={
+            <ItemBadge
+              name={subject.toName}
+              emoji={subject.toEmoji}
+              itemId={subject.itemId}
+            />
+          }
           name={subject.toName}
         />
         <Flag
@@ -121,6 +139,7 @@ function DoneForYouHero({ kind, subject }: DoneForYouHeroProps) {
         mark={
           <PurchaseMark
             logo={subject.merchantLogo}
+            domain={subject.merchantDomain ?? null}
             name={subject.merchant}
             emoji={destination === null ? subject.toEmoji : null}
           />

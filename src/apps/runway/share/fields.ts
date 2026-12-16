@@ -444,6 +444,8 @@ const PLAN_ITEM_DOC_FIELDS = {
 const MATCH_SEALED_FIELDS = {
   merchantKeys: 'notUseful',
   sourceKeys: 'notUseful',
+  logo: 'notUseful',
+  domain: 'notUseful',
 } satisfies Record<keyof MatchSealed, ShareDecision>;
 
 const CARD_DOC_FIELDS = {
@@ -810,6 +812,7 @@ const PURCHASE_SEALED_FIELDS = {
   amountCents: 'shared',
   merchant: 'shared',
   merchantLogo: 'notUseful',
+  merchantDomain: 'notUseful',
   bankName: 'notUseful',
   category: 'notUseful',
   ruleId: 'notUseful',
@@ -1007,6 +1010,7 @@ const DONE_FOR_YOU_SUBJECT_FIELDS = {
   purchaseId: 'never',
   merchant: 'never',
   merchantLogo: 'never',
+  merchantDomain: 'never',
   amountCents: 'never',
   ruleId: 'never',
   billId: 'never',

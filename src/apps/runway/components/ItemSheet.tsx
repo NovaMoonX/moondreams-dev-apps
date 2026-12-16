@@ -47,6 +47,8 @@ import { useActionModal, useToast } from '@moondreamsdev/dreamer-ui/hooks';
 import ActionGroup from '@/components/ActionGroup';
 import ActionRow from '@/components/ActionRow';
 import BackHeading from '@/components/BackHeading';
+import BrandLogoTile from '@/components/BrandLogoTile';
+import { brandLogoUrl } from '@/utils/brandLogoUtils';
 import BackLink from '@/components/BackLink';
 import HomePinsList from '@apps/runway/components/HomePinsList';
 import { useHomePins } from '@apps/runway/hooks/useHomePins';
@@ -1994,7 +1996,18 @@ function ItemSheet({
           <ActionRow
             isGrouped
             hasChevron
-            icon={<ReceiptText />}
+            icon={
+              <BrandLogoTile
+                src={
+                  matchedPurchase.merchantLogo ??
+                  (matchedPurchase.merchantDomain
+                    ? brandLogoUrl(matchedPurchase.merchantDomain)
+                    : null)
+                }
+                className='border-border size-5 rounded border p-px'
+                fallback={<ReceiptText />}
+              />
+            }
             label={mask(
               AUTO_PAY_WORDS.paidByCharge(
                 matchedPurchase.label?.trim() ||

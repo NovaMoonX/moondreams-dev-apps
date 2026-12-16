@@ -34,7 +34,8 @@ const KIND_LOOKS = {
 } satisfies Record<DoneForYouKind, { icon: ReactNode; label: string }>;
 
 const hasLogo = (subject: DoneForYouSubject) =>
-  subject.merchantLogo?.startsWith('https://') === true;
+  subject.merchantLogo?.startsWith('https://') === true ||
+  (subject.merchantDomain ?? null) !== null;
 
 /** The leading picture, the corner glyph and the detail card for an entry: the store's logo, else the destination's emoji, else nothing (the sheet then draws the kind's icon). */
 export function getDoneForYouLook(
@@ -48,13 +49,18 @@ export function getDoneForYouLook(
       return (
         <PurchaseMark
           logo={subject.merchantLogo}
+          domain={subject.merchantDomain ?? null}
           name={subject.merchant ?? subject.toName ?? ''}
           emoji={subject.toEmoji}
         />
       );
     }
     return subject.toEmoji === null ? null : (
-      <ItemBadge name={subject.toName ?? ''} emoji={subject.toEmoji} />
+      <ItemBadge
+        name={subject.toName ?? ''}
+        emoji={subject.toEmoji}
+        itemId={subject.itemId}
+      />
     );
   };
   return {

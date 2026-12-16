@@ -674,6 +674,16 @@ export interface MatchSealed {
   merchantKeys: string[];
   /** The card or account a matched charge was on, as `card:<id>` or `account:<id>`, newest first; missing on one written before reads as none. */
   sourceKeys?: string[];
+  /** An https logo a matched charge carried, kept so the bill wears it when its charges are out of the window; missing on one written before reads as none. */
+  logo?: string | null;
+  /** The website of a matched charge's merchant, a logo is found by it when `logo` is none; missing reads as none. */
+  domain?: string | null;
+}
+
+/** The logo and website a bill kept from its matched charges. */
+export interface MatchBrand {
+  logo: string | null;
+  domain: string | null;
 }
 
 /** A credit card: the reserve it shows is what has been charged to it and not yet paid off. `archivedAt` hides it from new charges. */
@@ -1317,7 +1327,7 @@ export interface PurchaseSealed {
   merchant: string | null;
   /** An https link to the merchant's logo the bank sent; null on a purchase typed by hand and on one synced before logos were kept (read as null). */
   merchantLogo?: string | null;
-  /** The merchant's website host ("netflix.com") the provider or the shared merchant list gave, which a logo is looked up by when there is no `merchantLogo`; null on a purchase typed by hand and on one synced before domains were kept (read as null). */
+  /** The merchant's website (a bare hostname) the server worked out for a synced charge, which finds a logo the bank sent none of; null on a purchase typed by hand and on one synced before it was kept (read as null). */
   merchantDomain?: string | null;
   /** The bank's own description of a synced charge when it differs from the merchant ("AMZN Mktp US*2K4"); null or missing otherwise. */
   bankName?: string | null;
@@ -1737,7 +1747,7 @@ export interface DoneForYouSubject {
   purchaseId: string | null;
   merchant: string | null;
   merchantLogo: string | null;
-  /** Read as null on entries sealed before domains were kept. */
+  /** The merchant's website, which finds a logo when the bank sent none; missing on an entry written before it was kept (read as null). */
   merchantDomain?: string | null;
   amountCents: Cents | null;
   ruleId: string | null;

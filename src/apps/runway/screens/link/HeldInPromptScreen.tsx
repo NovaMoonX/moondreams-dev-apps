@@ -161,7 +161,7 @@ function HeldInPromptScreen({ onClose }: HeldInPromptScreenProps) {
         <ul className='border-border divide-border bg-card divide-y rounded-2xl border'>
           {unheld.map((item) => (
             <li key={item.id} className='flex flex-wrap items-center gap-3 p-3'>
-              <ItemBadge name={item.name} emoji={item.emoji} />
+              <ItemBadge name={item.name} emoji={item.emoji} itemId={item.id} />
               <span className='min-w-0 flex-1 text-sm font-medium break-words'>
                 {item.name}
               </span>

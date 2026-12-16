@@ -1,5 +1,10 @@
 import { runHeldTransaction } from '@apps/runway/store/actions/heldTransaction';
-import { doc, updateDoc, type Transaction } from 'firebase/firestore';
+import {
+  doc,
+  runTransaction,
+  updateDoc,
+  type Transaction,
+} from 'firebase/firestore';
 
 import { db } from '@lib/firebase/config';
 
@@ -20,6 +25,7 @@ import {
 } from '@apps/runway/engine/autoPayWrite';
 import { getUndoMoveId } from '@apps/runway/engine/progress';
 import { openJson, sealJson } from '@apps/runway/security';
+import { toMatchBrand } from '@apps/runway/engine/openDocs';
 import { markLedgerWrite } from '@apps/runway/store/actions/closingActions';
 import {
   changeRef,
@@ -32,6 +38,7 @@ import type {
   ChargeMatchResult,
   Cents,
   DateOnly,
+  MatchBrand,
   MatchSealed,
   MoveDoc,
   OpenPurchase,
@@ -201,22 +208,45 @@ export interface MatchChargeInput {
   isPicked: boolean;
 }
 
-const toMatchSealed = (keys: readonly string[], sources: readonly string[]) =>
-  ({ merchantKeys: [...keys], sourceKeys: [...sources] }) satisfies MatchSealed;
+const NO_BRAND: MatchBrand = { logo: null, domain: null };
+
+const toMatchSealed = (
+  keys: readonly string[],
+  sources: readonly string[],
+  brand: MatchBrand,
+) =>
+  ({
+    merchantKeys: [...keys],
+    sourceKeys: [...sources],
+    logo: brand.logo,
+    domain: brand.domain,
+  }) satisfies MatchSealed;
+
+/** What a charge adds to a bill's kept brand: its own logo and website, the kept ones standing where it has none. */
+const mergeBrand = (kept: MatchBrand, purchase: OpenPurchase): MatchBrand => ({
+  logo: purchase.merchantLogo?.startsWith('https://')
+    ? purchase.merchantLogo
+    : kept.logo,
+  domain: purchase.merchantDomain ?? kept.domain,
+});
+
+const isSameBrand = (a: MatchBrand, b: MatchBrand) =>
+  a.logo === b.logo && a.domain === b.domain;
 
 async function readKeys(
   header: Partial<PlanItemDoc> | undefined,
   encryption: RunwayEncryption,
-): Promise<{ keys: string[]; sources: string[] }> {
-  if (!header?.matchSealed) return { keys: [], sources: [] };
+): Promise<{ keys: string[]; sources: string[]; brand: MatchBrand }> {
+  if (!header?.matchSealed) return { keys: [], sources: [], brand: NO_BRAND };
   try {
     const payload = await openJson<MatchSealed>(header.matchSealed, encryption);
     return {
       keys: Array.isArray(payload.merchantKeys) ? payload.merchantKeys : [],
       sources: Array.isArray(payload.sourceKeys) ? payload.sourceKeys : [],
+      brand: toMatchBrand(payload),
     };
   } catch {
-    return { keys: [], sources: [] };
+    return { keys: [], sources: [], brand: NO_BRAND };
   }
 }
 
@@ -250,7 +280,11 @@ export async function matchChargeToBill(
       payment.paid,
       payment.marks,
     );
-    const { keys: before, sources: sourcesBefore } = await readKeys(
+    const {
+      keys: before,
+      sources: sourcesBefore,
+      brand: brandBefore,
+    } = await readKeys(
       header.data() as Partial<PlanItemDoc> | undefined,
       encryption,
     );
@@ -262,8 +296,12 @@ export async function matchChargeToBill(
       input.learn && source !== null
         ? mergeKeys([source], sourcesBefore)
         : sourcesBefore;
+    const learnedBrand = input.learn
+      ? mergeBrand(brandBefore, purchase)
+      : brandBefore;
     const isLearned = !isSame(learned, before);
     const isSourceLearned = !isSame(learnedSources, sourcesBefore);
+    const isBrandLearned = !isSameBrand(learnedBrand, brandBefore);
     markLedgerWrite(transaction, uid, plan.data(), [
       purchase.date,
       payment.dueOn,
@@ -312,10 +350,10 @@ export async function matchChargeToBill(
         encryption,
       ),
     });
-    if (isLearned || isSourceLearned) {
+    if (isLearned || isSourceLearned || isBrandLearned) {
       transaction.update(itemRef(uid, bill.id), {
         matchSealed: await sealJson(
-          toMatchSealed(learned, learnedSources),
+          toMatchSealed(learned, learnedSources, learnedBrand),
           encryption,
         ),
       });
@@ -365,7 +403,11 @@ export async function undoChargeMatch(
           0,
         )
       : null;
-    const { keys: current, sources: currentSources } = await readKeys(
+    const {
+      keys: current,
+      sources: currentSources,
+      brand,
+    } = await readKeys(
       header.data() as Partial<PlanItemDoc> | undefined,
       encryption,
     );
@@ -419,9 +461,47 @@ export async function undoChargeMatch(
         matchSealed:
           keys.length === 0 && sources.length === 0
             ? null
-            : await sealJson(toMatchSealed(keys, sources), encryption),
+            : await sealJson(toMatchSealed(keys, sources, brand), encryption),
       });
     }
+  });
+}
+
+/** Keeps the logo and website a bill's charges carry on its match, for each bill that has kept none yet, so it wears them when its charges have left the window. A quiet write: no change entry, no toast. */
+export async function saveMatchBrands(
+  uid: string,
+  encryption: RunwayEncryption,
+  brands: Readonly<Record<string, MatchBrand>>,
+): Promise<void> {
+  const ids = Object.keys(brands);
+  await runTransaction(db, async (transaction) => {
+    const headers = await Promise.all(
+      ids.map((id) => transaction.get(itemRef(uid, id))),
+    );
+    const writes = await Promise.all(
+      headers.map(async (header, index) => {
+        if (!header.exists()) return null;
+        const kept = await readKeys(
+          header.data() as Partial<PlanItemDoc>,
+          encryption,
+        );
+        if (kept.brand.logo !== null || kept.brand.domain !== null) return null;
+        const id = ids[index];
+        return {
+          id,
+          sealed: await sealJson(
+            toMatchSealed(kept.keys, kept.sources, brands[id]),
+            encryption,
+          ),
+        };
+      }),
+    );
+    writes.forEach((write) => {
+      if (write)
+        transaction.update(itemRef(uid, write.id), {
+          matchSealed: write.sealed,
+        });
+    });
   });
 }
 

@@ -203,6 +203,7 @@ function BillRow({
 
   return (
     <ItemRow
+      logoItemId={billId ?? itemId}
       name={bill.name}
       emoji={emoji}
       detail={shownLine}
