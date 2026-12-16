@@ -16,6 +16,7 @@ import { ActionTitle } from '@apps/runway/components/ActionSection';
 import ItemRow from '@apps/runway/components/ItemRow';
 import { BankChoiceList } from '@apps/runway/components/AccountPicker';
 import BankBadge from '@apps/runway/components/BankBadge';
+import PurchaseMark from '@apps/runway/components/PurchaseMark';
 import {
   ACCOUNT_WORDS,
   AUTO_PAY_WORDS,
@@ -140,6 +141,14 @@ export function ChargeList({
             <ItemRow
               key={purchase.id}
               name={getName(purchase)}
+              leading={
+                <PurchaseMark
+                  logo={purchase.merchantLogo ?? null}
+                  domain={purchase.merchantDomain ?? null}
+                  name={getName(purchase)}
+                  emoji={null}
+                />
+              }
               detail={[
                 AUTO_PAY_WORDS.pickRow(
                   formatDateOrdinalUTC(purchase.date),

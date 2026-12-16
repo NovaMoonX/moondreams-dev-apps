@@ -121,6 +121,7 @@ jobs:
       - run: npm run check:runway-server-parity
       - run: npm run check:runway-rework
       - run: npm run check:runway-alert-engine
+      - run: TSX_TSCONFIG_PATH=./tsconfig.app.json npx tsx scripts/checks/runwayBankLogo.ts && TSX_TSCONFIG_PATH=./tsconfig.app.json npx tsx scripts/checks/runwayItemLogos.ts && TSX_TSCONFIG_PATH=./tsconfig.app.json npx tsx scripts/checks/runwayPurchaseBrands.ts
       - run: npm run check:helm-undo
       - run: npm run check:helm-mcp
       - run: npm run check:batch-jobs
