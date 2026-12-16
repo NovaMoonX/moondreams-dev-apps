@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import type { ReactNode } from 'react';
-import { CircleHelp, Wallet } from 'lucide-react';
+import { CircleHelp, ListChecks, Wallet } from 'lucide-react';
 
+import { Button } from '@moondreamsdev/dreamer-ui/components';
 import { join } from '@moondreamsdev/dreamer-ui/utils';
 
 import BackHeading from '@/components/BackHeading';
@@ -37,6 +38,7 @@ interface AccountContentsViewProps {
   balanceCents: number | null;
   warning: ReactNode;
   onBack: () => void;
+  onChooseHolds: () => void;
 }
 
 /** Everything an account's money is for, as the balance, one bar of its parts and a searchable list under it. */
@@ -45,6 +47,7 @@ function AccountContentsView({
   balanceCents,
   warning,
   onBack,
+  onChooseHolds,
 }: AccountContentsViewProps) {
   const { isHidden, isScrambled } = useValuesHidden();
   const isUnscaled = isHidden || isScrambled;
@@ -158,6 +161,15 @@ function AccountContentsView({
           )}
         </>
       )}
+      <Button
+        type='button'
+        variant='secondary'
+        className='w-full'
+        onClick={onChooseHolds}
+      >
+        <ListChecks aria-hidden='true' />
+        {ACCOUNT_WORDS.chooseHolds}
+      </Button>
     </div>
   );
 }

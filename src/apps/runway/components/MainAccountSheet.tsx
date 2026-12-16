@@ -22,14 +22,20 @@ import {
 const NO_ACCOUNT = '';
 
 interface MainAccountSheetProps {
+  /** An account listed first, such as the one most pays name. */
+  firstId?: string | null;
   onClose: () => void;
 }
 
 /** The small sheet that says which open account the pay comes in to; "Let Runway work it out" clears the saved choice. */
-function MainAccountSheet({ onClose }: MainAccountSheetProps) {
+function MainAccountSheet({ firstId = null, onClose }: MainAccountSheetProps) {
   const { user } = useAuth();
   const { addToast } = useToast();
-  const accounts = useAppSelector(selectAccounts);
+  const openAccounts = useAppSelector(selectAccounts);
+  const accounts = [
+    ...openAccounts.filter((account) => account.id === firstId),
+    ...openAccounts.filter((account) => account.id !== firstId),
+  ];
   const current = useAppSelector(selectMainAccountId) ?? NO_ACCOUNT;
   const [choice, setChoice] = useState(current);
   const [isSaving, setIsSaving] = useState(false);

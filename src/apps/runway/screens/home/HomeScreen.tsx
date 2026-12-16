@@ -45,6 +45,7 @@ import { getDueCards } from '@apps/runway/engine/cards';
 import { todayAsUtcDate } from '@apps/runway/engine/dates';
 import DraftPickUpRow from '@apps/runway/components/DraftPickUpRow';
 import HorizonNudge from '@apps/runway/components/HorizonNudge';
+import MainAccountNudge from '@apps/runway/components/MainAccountNudge';
 import PrioritiesNudge from '@apps/runway/components/PrioritiesNudge';
 import RulesNeedHomeRow from '@apps/runway/components/RulesNeedHomeRow';
 import TrackInviteCard from '@apps/runway/components/TrackInviteCard';
@@ -231,9 +232,14 @@ function HomeScreen() {
             />
           )}
           {hasRulesRow && <RulesNeedHomeRow rules={rulesNeedingHome} />}
-          <PrioritiesNudge
+          <MainAccountNudge
             isHeldBack={isQuietSlotHeld || hasRulesRow}
-            otherwise={<HorizonNudge otherwise={<TrackInviteCard />} />}
+            otherwise={
+              <PrioritiesNudge
+                isHeldBack={isQuietSlotHeld || hasRulesRow}
+                otherwise={<HorizonNudge otherwise={<TrackInviteCard />} />}
+              />
+            }
           />
           <HomeAccountsCard today={today} />
         </>

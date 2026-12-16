@@ -1171,6 +1171,13 @@ export const PRIORITIES_NUDGE_WORDS = {
   dismiss: "Don't ask again",
 } as const;
 
+export const MAIN_NUDGE_WORDS = {
+  title: 'Choose your main account',
+  whySplit: 'Your pays land in more than one account',
+  whyNone: 'So Runway knows where your pay comes in',
+  dismiss: 'Not now',
+} as const;
+
 export const FUNDING_CADENCE_LABELS: Record<
   (typeof FUNDING_CADENCES)[number],
   string
@@ -5153,6 +5160,7 @@ export const ACCOUNT_WORDS = {
   mainEmpty: 'Add an account to choose a main one.',
   makeMain: 'Make this your main account',
   makeMainSub: 'Where your pay comes in',
+  makeMainSubNow: (name: string) => `Now ${name}`,
   changeMainSet: (name: string) => `Your main account is now ${name}`,
   changeMainCleared: 'Cleared the main account choice',
   keptIn: (name: string) => `Kept in · ${name}`,

@@ -47,7 +47,6 @@ import type { ContentsRow } from '@apps/runway/utils/accountContents';
 import ItemBadge from '@apps/runway/components/ItemBadge';
 import MemoriesSheet from '@apps/runway/components/MemoriesSheet';
 import NeedsALookRow from '@apps/runway/components/NeedsALookRow';
-import { ActionSection } from '@apps/runway/components/ActionSection';
 import { useHoldsUndo } from '@apps/runway/hooks/useHoldsUndo';
 import LinkToBankRow from '@apps/runway/components/LinkToBankRow';
 import { useLinkedFact } from '@apps/runway/hooks/useLinkedFact';
@@ -158,6 +157,7 @@ function AccountSheet({
   const [picked, setPicked] = useState<ReadonlySet<string>>(
     () => new Set(account.holds),
   );
+  const [holdsFrom, setHoldsFrom] = useState<'menu' | 'contents'>('menu');
   const [isBusy, setIsBusy] = useState(false);
   const [isLinking, setIsLinking] = useState(false);
   const [isShowingMoves, setIsShowingMoves] = useState(false);
@@ -427,8 +427,30 @@ function AccountSheet({
       return next;
     });
 
-  const viewTitle = (title: string) => (
-    <BackHeading onBack={() => goTo('menu')} title={title} />
+  const openHolds = (from: 'menu' | 'contents') => {
+    setPicked(new Set(account.holds));
+    setSearch('');
+    setHoldsFrom(from);
+    goTo('holds');
+  };
+
+  const mainRow = !isMain && (
+    <ActionRow
+      isGrouped
+      icon={<Landmark />}
+      label={ACCOUNT_WORDS.makeMain}
+      subtitle={
+        mainAccountId === null
+          ? ACCOUNT_WORDS.makeMainSub
+          : ACCOUNT_WORDS.makeMainSubNow(accountNameOf(mainAccountId))
+      }
+      isDisabled={isBusy}
+      onClick={makeMain}
+    />
+  );
+
+  const viewTitle = (title: string, back: typeof view = 'menu') => (
+    <BackHeading onBack={() => goTo(back)} title={title} />
   );
 
   const errorNotice = error && (
@@ -580,7 +602,7 @@ function AccountSheet({
               <Button
                 type='button'
                 variant='secondary'
-                onClick={() => goTo('menu')}
+                onClick={() => goTo(holdsFrom)}
                 disabled={isBusy}
               >
                 Cancel
@@ -663,13 +685,14 @@ function AccountSheet({
           balanceCents={account.balanceCents}
           warning={plannedWarning}
           onBack={() => goTo('menu')}
+          onChooseHolds={() => openHolds('contents')}
         />
       );
     }
     if (view === 'holds') {
       return (
         <div className='space-y-4'>
-          {viewTitle(ACCOUNT_WORDS.chooseHoldsTitle)}
+          {viewTitle(ACCOUNT_WORDS.chooseHoldsTitle, holdsFrom)}
           {holdRowCount > 0 && (
             <p className='flex items-center gap-1.5 text-sm' aria-live='polite'>
               {!isHidden && pickedShortCents > 0 ? (
@@ -843,11 +866,30 @@ function AccountSheet({
           </HelpTip>
         )}
         {allContentsRows.length === 0 ? (
-          <ActionSection caption={ACCOUNT_WORDS.holdsTitle}>
-            <p className='text-muted-foreground text-sm'>
-              {ACCOUNT_WORDS.holdsEmpty}
-            </p>
-          </ActionSection>
+          <div className='border-border bg-muted/50 overflow-hidden rounded-2xl border'>
+            <Button
+              type='button'
+              variant='tertiary'
+              className='text-foreground! h-auto min-h-11 w-full justify-start gap-3 rounded-none py-2 text-left'
+              onClick={() => openHolds('menu')}
+            >
+              <span className='grid w-5 shrink-0 place-items-center [&_svg]:size-4'>
+                <ListChecks aria-hidden='true' />
+              </span>
+              <span className='min-w-0 flex-1 text-left'>
+                <span className='block text-[15px] leading-5'>
+                  {ACCOUNT_WORDS.chooseHolds}
+                </span>
+                <span className='text-muted-foreground block text-[13px] leading-4'>
+                  {ACCOUNT_WORDS.chooseHoldsSub}
+                </span>
+              </span>
+              <ChevronRight
+                className='text-muted-foreground size-4 shrink-0'
+                aria-hidden='true'
+              />
+            </Button>
+          </div>
         ) : (
           <div className='border-border bg-muted/50 overflow-hidden rounded-2xl border'>
             <Button
@@ -883,6 +925,7 @@ function AccountSheet({
         {plannedWarning}
         {errorNotice}
         <ActionGroup>
+          {mainAccountId === null && mainRow}
           {!isBankBalance && (
             <ActionRow
               isGrouped
@@ -891,28 +934,6 @@ function AccountSheet({
               label={ACCOUNT_WORDS.updateBalance}
               subtitle={ACCOUNT_WORDS.updateBalanceSub}
               onClick={() => goTo('balance')}
-            />
-          )}
-          <ActionRow
-            isGrouped
-            hasChevron
-            icon={<ListChecks />}
-            label={ACCOUNT_WORDS.chooseHolds}
-            subtitle={ACCOUNT_WORDS.chooseHoldsSub}
-            onClick={() => {
-              setPicked(new Set(account.holds));
-              setSearch('');
-              goTo('holds');
-            }}
-          />
-          {!isMain && (
-            <ActionRow
-              isGrouped
-              icon={<Landmark />}
-              label={ACCOUNT_WORDS.makeMain}
-              subtitle={ACCOUNT_WORDS.makeMainSub}
-              isDisabled={isBusy}
-              onClick={makeMain}
             />
           )}
           <LinkToBankRow
@@ -948,6 +969,7 @@ function AccountSheet({
               onClick={() => setIsShowingMoves(true)}
             />
           )}
+          {mainAccountId !== null && mainRow}
           <ActionRow
             isGrouped
             icon={<Archive />}
