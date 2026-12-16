@@ -10,6 +10,8 @@ import PurchaseMark from '@apps/runway/components/PurchaseMark';
 import ItemRow from '@apps/runway/components/ItemRow';
 import { useNotSharedWait } from '@apps/runway/hooks/useNotSharedWait';
 import { useWaitingBank } from '@apps/runway/hooks/useEmailPurchases';
+import { borrowPurchaseBrand } from '@apps/runway/engine/purchaseBrands';
+import { selectSyncedBrandsByKey } from '@apps/runway/store/selectors/runwaySelectors';
 import { selectLevel } from '@apps/runway/store/selectors/levelSelectors';
 import type { OpenPurchase } from '@apps/runway/types';
 import {
@@ -57,6 +59,10 @@ function PurchaseRow({
 }: PurchaseRowProps) {
   const { isHidden } = useValuesHidden();
   const bank = useWaitingBank(purchase);
+  const brand = borrowPurchaseBrand(
+    purchase,
+    useAppSelector(selectSyncedBrandsByKey),
+  );
   const notSharedName = useNotSharedWait(purchase);
   const level = useAppSelector(selectLevel);
   const nameOf = (envelopeId: string) =>
@@ -133,8 +139,8 @@ function PurchaseRow({
       }
       leading={
         <PurchaseMark
-          logo={purchase.merchantLogo ?? null}
-          domain={purchase.merchantDomain ?? null}
+          logo={brand?.logo ?? null}
+          domain={brand?.domain ?? null}
           name={lead?.name ?? title}
           emoji={lead?.emoji ?? null}
         />

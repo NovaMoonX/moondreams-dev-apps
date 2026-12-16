@@ -540,6 +540,11 @@ function SpendScreen() {
         <BankDot name={card.issuer} linkId={card.linkId} />
       ) : account ? (
         <BankDot name={account.institution} linkId={account.linkId} />
+      ) : id === CASH_SOURCE ? (
+        <Wallet
+          className='text-muted-foreground size-5 shrink-0'
+          aria-hidden='true'
+        />
       ) : undefined,
       isCard: card !== undefined,
       isCash: id === CASH_SOURCE,
