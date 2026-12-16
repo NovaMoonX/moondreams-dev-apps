@@ -1,4 +1,5 @@
 import type { AmcFormat, MovieSnapshot } from '../types.js';
+import type { CancelCandidate } from './emailMatching.js';
 
 // Copies of the app's own types: this package can't import from the client.
 
@@ -70,5 +71,7 @@ export interface EmailEvent {
   removedViewing: Viewing | null;
   priorViewing: Viewing | null;
   watchlistKey: string | null;
+  /** A cancellation's nearby showings with why each was or wasn't the one; null on other emails. */
+  cancelCandidates: CancelCandidate[] | null;
   undoneAt: number | null;
 }
