@@ -133,7 +133,9 @@ function HomeScreen() {
   const { pins } = useHomePins(today);
   const { sections } = useHomeSections();
   const [isCustomizing, setIsCustomizing] = useState(false);
-  const isAllHidden = sections.every((entry) => !entry.isShown);
+  const isAllHidden = sections.every(
+    (entry) => !entry.isShown || (entry.id === 'cards' && !isTrack),
+  );
   const [isAddingPurchase, setIsAddingPurchase] = useState(false);
   const [isArranging, setIsArranging] = useState(false);
   const { openView, openDay, showTab, showPlanSection } = useRunwayUrlState();
