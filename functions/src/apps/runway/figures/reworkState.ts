@@ -23,6 +23,8 @@ export interface ReworkState {
   nextMidnightAt: number;
   runsDay: number;
   runsToday: number;
+  /** When the brand-keeping pass last read past the recent window for bills with no logo; absent until it first does. */
+  brandLookbackAt?: number;
 }
 
 export const reworkPath = (uid: string) => `apps/runway/reworks/${uid}`;

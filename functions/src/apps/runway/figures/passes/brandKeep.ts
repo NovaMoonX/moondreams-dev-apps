@@ -1,7 +1,7 @@
 import { addUtcDays, DAY_MS } from '../../engine/dates.js';
 import { findBrandKeeps, hasBareBill } from '../../engine/itemLogos.js';
 import type { MatchSealed, OpenPurchase } from '../../runwayTypes.js';
-import { reworkPath } from '../reworkState.js';
+import { reworkPath, type ReworkState } from '../reworkState.js';
 import { readMemory } from './autoPay.js';
 import {
   isPastDeadline,
@@ -52,13 +52,14 @@ async function readLookback(
   if (!isBare) return [];
   const ref = ctx.firestore.doc(reworkPath(ctx.uid));
   const lastAt =
-    ((await ref.get()).get('brandLookbackAt') as number | undefined) ?? 0;
+    ((await ref.get()).data() as ReworkState | undefined)?.brandLookbackAt ?? 0;
   if (ctx.now - lastAt < LOOKBACK_EVERY_MS) return [];
   const older = await ctx.lists.purchasesBetween(
     addUtcDays(ctx.from, -LOOKBACK_DAYS),
     ctx.from,
   );
-  await ref.set({ brandLookbackAt: ctx.now }, { merge: true });
+  // update, never set: a plan deleted mid-run must not get its rework state back.
+  await ref.update({ brandLookbackAt: ctx.now });
   return older;
 }
 
