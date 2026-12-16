@@ -154,6 +154,7 @@ function GoingOnce() {
     openSale,
     closeSale,
     showTab,
+    showBundleOnThings,
     openThing,
     closeThing,
     bundleId,
@@ -332,9 +333,7 @@ function GoingOnce() {
                 openThingId={thingId}
                 onOpenThing={openThing}
                 onCloseThing={closeThing}
-                onOpenBundle={(id) => {
-                  void showTab('things').then(() => openBundle(id));
-                }}
+                onOpenBundle={(id) => void showBundleOnThings(id)}
                 onFinishThing={(id) => {
                   setResumeId(id);
                   void showTab('things');
