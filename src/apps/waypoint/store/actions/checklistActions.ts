@@ -12,6 +12,7 @@ import {
 import { db } from '@/lib/firebase/config';
 import type {
   ChecklistCategory,
+  ChecklistDueRule,
   ChecklistItem,
   ExpenseLink,
   TripSpace,
@@ -47,7 +48,21 @@ interface CreateChecklistItemInput {
   isPrivate: boolean;
   /** The event, stay or rental this is a to-do for; ignored for a private item, which can't be linked. */
   linkedTo?: ExpenseLink | null;
+  /** `BEFORE_EVENT` needs a `linkedTo` event and its day in `completeByDayIndex`; a private item is always a day to-do. */
+  dueRule?: ChecklistDueRule | null;
 }
+
+/** A private to-do never follows an event; anything else keeps the rule it was given. */
+const readDueRule = (
+  completeByDayIndex: number | null,
+  dueRule: ChecklistDueRule | null | undefined,
+  isPrivate: boolean,
+): ChecklistDueRule | null =>
+  completeByDayIndex === null
+    ? null
+    : !isPrivate && dueRule === 'BEFORE_EVENT'
+      ? 'BEFORE_EVENT'
+      : 'DAY';
 
 type NewChecklistItem = Omit<CreateChecklistItemInput, 'tripId' | 'uid'>;
 
@@ -63,6 +78,7 @@ const readNewItem = (
     assignedToUids,
     isPrivate,
     linkedTo = null,
+    dueRule,
   }: NewChecklistItem,
   now: number,
 ): { ref: ReturnType<typeof doc>; item: ChecklistItem } | string => {
@@ -94,6 +110,8 @@ const readNewItem = (
       markedCompletedByUid: null,
       markedCompletedAt: null,
       linkedTo: isPrivate ? null : linkedTo,
+      dueRule: readDueRule(completeByDayIndex, dueRule, isPrivate),
+      eventRemovedAt: null,
       createdBy: uid,
       createdAt: now,
       lastEditedAt: now,
@@ -206,6 +224,9 @@ interface UpdateChecklistItemInput {
   completeByDayIndex: number | null;
   assignedToUids: string[];
   isPrivate: boolean;
+  dueRule?: ChecklistDueRule | null;
+  /** Left as it is when `undefined`; `null` unlinks. */
+  linkedTo?: ExpenseLink | null;
 }
 
 export const updateChecklistItem = createAsyncThunk<
@@ -226,6 +247,8 @@ export const updateChecklistItem = createAsyncThunk<
       completeByDayIndex,
       assignedToUids,
       isPrivate,
+      dueRule,
+      linkedTo,
     },
     { rejectWithValue },
   ) => {
@@ -250,6 +273,10 @@ export const updateChecklistItem = createAsyncThunk<
       customCategoryLabel: category === 'OTHER' ? trimmedCustomLabel : null,
       note: note?.trim() || null,
       completeByDayIndex,
+      dueRule: readDueRule(completeByDayIndex, dueRule, isPrivate),
+      ...(linkedTo === undefined
+        ? {}
+        : { linkedTo: isPrivate ? null : linkedTo, eventRemovedAt: null }),
       assignedToUids: isPrivate ? [] : [...new Set(assignedToUids)],
       lastEditedAt: Date.now(),
     });

@@ -37,6 +37,7 @@ import {
 } from '@apps/waypoint/store/actions/checklistActions';
 import {
   selectPersonalChecklistItems,
+  selectSortedTimelineEvents,
   selectTimelineEvents,
 } from '@apps/waypoint/store/selectors';
 import { WAITING_WINDOW_DAYS } from '@apps/waypoint/store/waitingOnSelectors';
@@ -46,8 +47,9 @@ import type {
   TripSpace,
 } from '@apps/waypoint/types';
 import {
-  compareByDue,
+  createDueComparator,
   getDueInfo,
+  getEventDueLine,
   getShortName,
   getWhoLabel,
   isMineItem,
@@ -119,6 +121,15 @@ export default function ChecklistScreen({
   );
   const allPersonalItems = useAppSelector(selectPersonalChecklistItems);
   const events = useAppSelector(selectTimelineEvents);
+  const sortedEvents = useAppSelector(selectSortedTimelineEvents);
+  const eventsById = useMemo(
+    () => new Map(events.map((event) => [event.id, event])),
+    [events],
+  );
+  const dueEvents = useMemo(
+    () => sortedEvents.filter((event) => !event.isArchived),
+    [sortedEvents],
+  );
   const privateIds = useMemo(
     () =>
       new Set(
@@ -133,8 +144,8 @@ export default function ChecklistScreen({
       [
         ...(sharedItems ?? []),
         ...allPersonalItems.filter((item) => item.tripId === trip.id),
-      ].sort(compareByDue),
-    [sharedItems, allPersonalItems, trip.id],
+      ].sort(createDueComparator(trip, eventsById, now)),
+    [sharedItems, allPersonalItems, trip, eventsById, now],
   );
   const eventTitles = useMemo(
     () => new Map(events.map((event) => [event.id, event.title])),
@@ -398,12 +409,17 @@ export default function ChecklistScreen({
       item.linkedTo?.kind === 'EVENT'
         ? (eventTitles.get(item.linkedTo.id) ?? null)
         : null;
+    const eventLine = getEventDueLine(item, eventsById, trip, now);
     const when =
-      due?.label ?? (linkedTitle === null ? null : `For ${linkedTitle}`);
+      eventLine?.label ??
+      due?.label ??
+      (linkedTitle === null ? null : `For ${linkedTitle}`);
     const isUrgent =
       !item.isCompleted &&
-      due !== null &&
-      (due.isOverdue || due.when === 'today' || due.when === 'tomorrow');
+      (eventLine
+        ? eventLine.isUrgent
+        : due !== null &&
+          (due.isOverdue || due.when === 'today' || due.when === 'tomorrow'));
     const isWhoShown = isPrivate(item) || effectivePick !== 'MINE' || when === null;
     return (
       <>
@@ -438,7 +454,7 @@ export default function ChecklistScreen({
         >
           {item.title}
         </span>
-        <span className='text-muted-foreground block truncate text-sm font-normal'>
+        <span className='text-muted-foreground line-clamp-2 text-sm break-words font-normal'>
           {getMeta(item)}
         </span>
       </span>
@@ -589,6 +605,7 @@ export default function ChecklistScreen({
         isItemPrivate={!isAdding && sheetItem !== null && isPrivate(sheetItem)}
         prefill={isAdding ? addPrefill : undefined}
         savedLabels={savedLabels}
+        events={dueEvents}
         canShare={canShare}
         memberOptions={memberOptions}
         isSubmitting={isSubmitting}

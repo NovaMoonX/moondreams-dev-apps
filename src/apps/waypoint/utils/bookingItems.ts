@@ -1,7 +1,7 @@
 import type { ChecklistItem, ExpenseLink } from '@apps/waypoint/types';
 
 /** A to-do linked to an event that no longer exists reads as unlinked. Only events are linked from the app today. */
-export function getLiveLink(item: ChecklistItem, eventIds: ReadonlySet<string>): ExpenseLink | null {
+export function getLiveLink(item: ChecklistItem, eventIds: { has: (id: string) => boolean }): ExpenseLink | null {
   const link = item.linkedTo ?? null;
   return link && (link.kind !== 'EVENT' || eventIds.has(link.id)) ? link : null;
 }
