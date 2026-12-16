@@ -1176,7 +1176,7 @@ export const MAIN_NUDGE_WORDS = {
   title: 'Choose your main account',
   whySplit: 'Your pays land in more than one account',
   whyNone: 'So Runway knows where your pay comes in',
-  dismiss: 'Not now',
+  dismiss: "Don't ask again",
 } as const;
 
 export const FUNDING_CADENCE_LABELS: Record<
@@ -5151,6 +5151,8 @@ export const ACCOUNT_WORDS = {
     'Nothing chose another account for these, so they are counted in your main account.',
   freeToSpendLine: 'Free to Spend',
   notExplained: 'Not explained by your plan',
+  unplaced: (amount: string, names: string) =>
+    `${amount} for ${names} isn't kept in any account until you choose a main account.`,
   morePlannedThanBalance: (amount: string) =>
     `${amount} more is planned here than the balance shows`,
   gapDoorSub: 'See why, or use this balance',

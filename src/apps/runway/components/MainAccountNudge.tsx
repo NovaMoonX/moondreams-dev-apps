@@ -50,8 +50,20 @@ function MainAccountNudge({
         named.filter((id) => id === a).length,
     )[0] ?? null;
 
-  if (isHeldBack) return null;
-  if (!isAsked) return otherwise;
+  const sheet = isChoosing && (
+    <MainAccountSheet
+      firstId={likelyId}
+      isAskedFromNudge
+      onClose={() => setIsChoosing(false)}
+    />
+  );
+  if (isHeldBack || !isAsked)
+    return (
+      <>
+        {!isHeldBack && otherwise}
+        {sheet}
+      </>
+    );
   return (
     <>
       <section
@@ -95,13 +107,7 @@ function MainAccountNudge({
           </Button>
         </div>
       </section>
-      {isChoosing && (
-        <MainAccountSheet
-          firstId={likelyId}
-          isAskedFromNudge
-          onClose={() => setIsChoosing(false)}
-        />
-      )}
+      {sheet}
     </>
   );
 }

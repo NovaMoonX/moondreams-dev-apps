@@ -58,17 +58,17 @@ export const selectCardMoveInputs = createSelector(
       ? undefined
       : [
           ...rows.map((row) => {
-          const card = cards.find((entry) => entry.id === row.cardId);
-          return {
-            cardId: row.cardId,
-            label: getCardMoveLabel(
-              card ? getCardName(card, cards) : '',
-              row.envelopes,
-            ),
-            fromAccountId: row.fromAccountId,
-            toAccountId: row.toAccountId,
-            cents: row.cents,
-          };
+            const card = cards.find((entry) => entry.id === row.cardId);
+            return {
+              cardId: row.cardId,
+              label: getCardMoveLabel(
+                card ? getCardName(card, cards) : '',
+                row.envelopes,
+              ),
+              fromAccountId: row.fromAccountId,
+              toAccountId: row.toAccountId,
+              cents: row.cents,
+            };
           }),
           ...cards.flatMap((card) => {
             const payFromId = resolvePayFromAccountId(

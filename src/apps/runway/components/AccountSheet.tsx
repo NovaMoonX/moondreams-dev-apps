@@ -630,6 +630,27 @@ function AccountSheet({
       </Button>
     ));
 
+  const unplacedNames = shares.unplaced.itemIds
+    .map(nameOf)
+    .filter((name) => name !== '');
+  const unplacedNotice = share !== null &&
+    mainAccountId === null &&
+    shares.unplaced.cents > 0 && (
+      <div className='space-y-2'>
+        <InlineNotice tone='info'>
+          <MaskedText>
+            {ACCOUNT_WORDS.unplaced(
+              formatCents(shares.unplaced.cents),
+              unplacedNames.length > 0
+                ? joinNames(unplacedNames)
+                : ACCOUNT_WORDS.cardMoneyOther.toLowerCase(),
+            )}
+          </MaskedText>
+        </InlineNotice>
+        {mainRow}
+      </div>
+    );
+
   const acceptBalance = () => {
     if (!user || account.balanceCents === null) return;
     const rowGap = holdings?.unassignedCents ?? null;
@@ -761,7 +782,12 @@ function AccountSheet({
         <AccountContentsView
           rows={allContentsRows}
           balanceCents={account.balanceCents}
-          warning={plannedWarning}
+          warning={
+            <>
+              {plannedWarning}
+              {unplacedNotice}
+            </>
+          }
           onBack={() => goTo('menu')}
           onChooseHolds={() => openHolds('contents')}
         />

@@ -102,6 +102,7 @@ interface Setup {
   horizonGoalIds?: Record<string, string>;
   cards?: { id: string; payFromAccountId: string | null }[];
   purchases?: SharePurchase[];
+  covered?: Record<string, number>;
 }
 
 const sumKind = (setup: Setup, kind: ShareItemInput['kind']) =>
@@ -117,6 +118,8 @@ const sumKind = (setup: Setup, kind: ShareItemInput['kind']) =>
 
 const run = (setup: Setup) => {
   const reserve = setup.reserve ?? {};
+  const covered = setup.covered ?? {};
+  const coveredCents = Object.values(covered).reduce((a, b) => a + b, 0);
   const position = getCashPosition({
     accounts: setup.accounts,
     bankBalances: {},
@@ -142,7 +145,12 @@ const run = (setup: Setup) => {
     accounts: setup.accounts,
     cashAccounts: position.accounts,
     mainAccountId: setup.main,
-    assignedByItem: setup.assigned,
+    assignedByItem: Object.fromEntries(
+      Object.keys({ ...setup.assigned, ...covered }).map((id) => [
+        id,
+        (setup.assigned[id] ?? 0) + (covered[id] ?? 0),
+      ]),
+    ),
     reserveByCard: reserve,
     items: setup.items,
     horizonGoalIds: setup.horizonGoalIds ?? {},
@@ -153,7 +161,10 @@ const run = (setup: Setup) => {
   const free =
     position.cashCents === null
       ? null
-      : position.cashCents - position.committedCents - position.envelopesCents;
+      : position.cashCents -
+        position.committedCents -
+        position.envelopesCents -
+        coveredCents;
   assert.equal(shares.freeCents, free, 'the shares add up to Free to Spend');
   const byId = Object.fromEntries(
     shares.accounts.map((entry) => [entry.accountId, entry]),
@@ -306,6 +317,17 @@ const cardSetup = (extra: Partial<Setup> = {}): Setup => ({
   });
   assert.equal(byId.a.pendingCents, 4_000);
   assert.equal(byId.a.freeCents, 96_000);
+}
+
+{
+  const { byId } = run({
+    accounts: [account('a', 100_000)],
+    main: 'a',
+    assigned: { rent: 10_000 },
+    covered: { rent: 20_000 },
+    items: [item('rent', 'bill')],
+  });
+  assert.equal(byId.a.freeCents, 70_000, 'a bill Free to Spend covers');
 }
 
 {

@@ -174,7 +174,11 @@ const freshB = getAccountMoves({
   cardMoves: [move('b', 10_000, '')],
 });
 assert.deepEqual(
-  freshB.map((entry) => [entry.fromAccountId, entry.accountId, entry.moveCents]),
+  freshB.map((entry) => [
+    entry.fromAccountId,
+    entry.accountId,
+    entry.moveCents,
+  ]),
   [['a', 'b', 3_000]],
   "card money already in the pay-from account still counts against its balance, so the bill's move is not under-asked",
 );

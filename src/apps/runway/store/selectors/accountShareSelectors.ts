@@ -12,6 +12,7 @@ import {
   selectAllPurchases,
   selectTwinnedEmailIds,
 } from '@apps/runway/store/selectors/emailSelectors';
+import { selectBillCover } from '@apps/runway/store/selectors/billCoverSelectors';
 import { selectMainAccountId } from '@apps/runway/store/selectors/runwaySelectors';
 
 /** Where each counted account's balance goes at Link: its held items, the card money waiting in it and its own share of Free to Spend, plus the moves each card still needs. */
@@ -19,6 +20,7 @@ export const selectAccountShares = createSelector(
   [
     selectCashPosition,
     selectLedgerBalances,
+    selectBillCover,
     (state: RootState) => state.runway.accounts,
     selectMainAccountId,
     (state: RootState) => state.runway.items,
@@ -31,6 +33,7 @@ export const selectAccountShares = createSelector(
   (
     position,
     balances,
+    billCover,
     accounts,
     mainAccountId,
     items,
@@ -44,7 +47,16 @@ export const selectAccountShares = createSelector(
       accounts,
       cashAccounts: position.accounts,
       mainAccountId,
-      assignedByItem: balances.assignedByItem,
+      assignedByItem: Object.fromEntries(
+        Object.keys({
+          ...balances.assignedByItem,
+          ...billCover.coveredByBill,
+        }).map((id) => [
+          id,
+          (balances.assignedByItem[id] ?? 0) +
+            (billCover.coveredByBill[id] ?? 0),
+        ]),
+      ),
       reserveByCard: balances.reserveByCard,
       items: items.flatMap((item) =>
         item.kind === 'goal' ||

@@ -49,7 +49,6 @@ export interface AccountMove {
   heldInAccountId?: string | null;
 }
 
-/** One transfer a card's money still needs, from the account it waits in to the card's pay-from account. */
 /** One card's money waiting in an account; when the account is the card's pay-from account it moves nothing but still counts against that account's balance. */
 export interface CardMoveInput {
   cardId: string;
