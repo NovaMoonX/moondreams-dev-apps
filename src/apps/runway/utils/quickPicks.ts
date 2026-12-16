@@ -13,7 +13,7 @@ const LINK_WORDS = new Set(['for', 'at', 'on', 'in', 'to', 'from', 'with']);
 
 const toWords = (text: string) => text.split(' ').filter(Boolean);
 
-// The pick is what the part is about: its last words ("Geico car insurance") or its first before a link word ("Rent for the new place"), never a word that only describes something else ("Wedding gift").
+// A longer name counts only when the pick is what it is about, so "Wedding gift" is not a wedding.
 const isAbout = (partWords: string[], pickWords: string[]) => {
   if (pickWords.length === 0 || pickWords.length > partWords.length)
     return false;

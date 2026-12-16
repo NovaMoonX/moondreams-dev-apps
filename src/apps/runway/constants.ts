@@ -4238,7 +4238,6 @@ export const SPEND_PERIOD_WORDS = {
   loading: 'Getting these purchases.',
 } as const;
 
-// Each list shows its first QUICK_PICK_COUNT picks the plan doesn't already have; the rest wait to fill a spot.
 export const QUICK_PICK_COUNT = { bill: 11, goal: 5, envelope: 5 } as const;
 
 export const BILL_QUICK_PICKS = [
