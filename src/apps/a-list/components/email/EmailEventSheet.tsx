@@ -16,6 +16,8 @@ import EmailMessageSheet from '@/components/emailForwarding/EmailMessageSheet';
 import StatTile from '@/components/StatTile';
 import { useAuth } from '@/hooks/useAuth';
 import { useAppDispatch, useAppSelector } from '@/store';
+import DebugDetails from '@/components/DebugDetails';
+import { describeThrown } from '@/lib/speech/speechDiagnostics';
 import { getErrorMessage } from '@/utils/errorUtils';
 import { formatCents } from '@/utils/moneyUtils';
 import EmailDebugRow from '@apps/a-list/components/email/EmailDebugRow';
@@ -68,6 +70,7 @@ function EmailEventSheet({ event, onClose }: EmailEventSheetProps) {
   const likely = findLikelyShowing(event, viewings);
   const [isBusy, setIsBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [failure, setFailure] = useState<string | null>(null);
   const [isMovedOn, setIsMovedOn] = useState(false);
 
   const title =
@@ -93,6 +96,7 @@ function EmailEventSheet({ event, onClose }: EmailEventSheetProps) {
       addToast({ title: 'Undone', description: UNDO_TOASTS[result](title) });
       onClose();
     } catch (undoError) {
+      setFailure(describeThrown(undoError));
       setError(getErrorMessage(undoError, 'Unable to undo that.'));
       setIsBusy(false);
     }
@@ -121,6 +125,7 @@ function EmailEventSheet({ event, onClose }: EmailEventSheetProps) {
       });
       setIsBusy(false);
     } catch (removeError) {
+      setFailure(describeThrown(removeError));
       setError(getErrorMessage(removeError, 'Unable to remove that showing.'));
       setIsBusy(false);
     }
@@ -153,6 +158,7 @@ function EmailEventSheet({ event, onClose }: EmailEventSheetProps) {
       await deleteEmailEvent(user.uid, event.id);
       onClose();
     } catch (removeError) {
+      setFailure(describeThrown(removeError));
       setError(
         getErrorMessage(removeError, 'Unable to remove this from your list.'),
       );
@@ -242,6 +248,15 @@ function EmailEventSheet({ event, onClose }: EmailEventSheetProps) {
         <p className='text-destructive text-sm' role='alert'>
           {error}
         </p>
+      )}
+      {error && failure !== null && (
+        <DebugDetails
+          message={failure}
+          facts={[
+            `Email: ${event.id}`,
+            `Online: ${navigator.onLine ? 'yes' : 'no'}`,
+          ]}
+        />
       )}
       {isMovedOn && (
         <p className='text-sm' role='status'>
