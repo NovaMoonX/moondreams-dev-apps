@@ -14,10 +14,7 @@ import { useAuth } from '@/hooks/useAuth';
 import { useNow } from '@/hooks/useNow';
 import { store, useAppSelector } from '@/store';
 import { useRecordedEmojiResolver } from '@apps/runway/hooks/useItemEmoji';
-import {
-  formatDateOrdinalUTC,
-  formatRelativeDayUTC,
-} from '@/utils/formatUtils';
+import { formatDateOrdinalUTC, formatNearDayUTC } from '@/utils/formatUtils';
 import { formatCents, formatCentsShort } from '@/utils/moneyUtils';
 import ActionGroup from '@/components/ActionGroup';
 import ActionRow from '@/components/ActionRow';
@@ -220,7 +217,7 @@ function ChecklistBillRow({
           figureLabel='From this day'
           figure={amount}
           fact={[
-            `Due\u00a0${formatRelativeDayUTC(payment.dueOn, today, formatDateOrdinalUTC)}`,
+            `Due\u00a0${formatNearDayUTC(payment.dueOn, today, formatDateOrdinalUTC)}`,
             progress,
           ]
             .filter(Boolean)

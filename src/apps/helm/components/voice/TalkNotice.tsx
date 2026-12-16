@@ -9,7 +9,7 @@ import { HELM_COPY } from '@apps/helm/constants';
 import { useHelmVoiceContext } from '@apps/helm/hooks/useHelmVoice';
 
 // The box with the visible edge scrolls, so its border never runs off the screen with the content.
-const CAPPED_CLASSES = 'max-h-[45dvh] overflow-y-auto overscroll-contain';
+const CAPPED_CLASSES = 'max-h-[45dvh] overflow-y-auto overscroll-y-contain';
 
 interface TalkNoticeProps {
   className?: string;

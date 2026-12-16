@@ -371,6 +371,13 @@ The project's consent screen (Google Cloud console, Google Auth Platform, Audien
 - **How to tell it apart from a data or rules problem:** a rules denial shows an error screen, not an empty one. Compare the SDK against a plain `fetch` to `https://firestore.googleapis.com/v1/projects/<project>/databases/(default)/documents/<path>` with `Authorization: Bearer <ID token>`: if REST finds the doc and the SDK does not, the problem is the device's SDK state, not the account or rules. Check the same account on another device first.
 - **Don't re-run setup to "fix" it.** Setup writes the membership again; the update rule should reject it for an existing doc, but a missing-looking doc invites a second membership.
 
+### A door to a record on another tab shows that tab for a moment, then lands back where it started
+
+- **Symptom:** in Runway, "Open the purchase" in Done for you (and in an emailed purchase's sheet) switched to Spend, showed a spinner and a flash of the chart, and never opened the purchase. It happened on a phone; a desktop browser usually recovered.
+- **Cause:** the door made two URL updates in a row, first the tab, then the purchase. nuqs applies its updates inside a React transition, so a render could land between them that still read the old tab, unmount Spend and the purchase sheet, and leave a dead Back entry that the next update then raced. A slower device hits it more often.
+- **Fix:** the tab and the record are written in one update (`showPurchaseOnSpend` in `useRunwayUrlState`). When the tab needs its own Back entry, it is pushed by hand first, so the record's entry sits above it and Back closes the record before leaving the tab.
+- **How to tell it apart:** log the tab on each render. If a render shows the old tab between the two writes and no code set it back, it is this race, not a closed layer or a missing record.
+
 ## Tech Stack
 
 - [React](https://react.dev/)
