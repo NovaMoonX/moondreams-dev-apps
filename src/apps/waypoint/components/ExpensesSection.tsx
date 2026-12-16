@@ -20,6 +20,7 @@ import DebugDetails from '@/components/DebugDetails';
 import DetailSheet from '@/components/DetailSheet';
 import SegmentedControl from '@/components/SegmentedControl';
 import { UNDO_WINDOW_MS } from '@/lib/undo';
+import { useIsGateOpen } from '@/hooks/useFeatureGates';
 import { useLocalStorageState } from '@/hooks/useLocalStorageState';
 import { useMediaQuery } from '@/hooks/useMediaQuery';
 import { MultiPillGroup, PillGroup } from '@/components/PillGroup';
@@ -45,6 +46,7 @@ import SectionHeader from '@/components/SectionHeader';
 import EarlyPaymentModal from '@apps/waypoint/components/EarlyPaymentModal';
 import DuesSummary from '@apps/waypoint/components/DuesSummary';
 import PaidBackSheet from '@apps/waypoint/components/PaidBackSheet';
+import RemindButton from '@apps/waypoint/components/RemindButton';
 import CloseOutCard from '@apps/waypoint/components/CloseOutCard';
 import SettleClosedSubview from '@apps/waypoint/components/SettleClosedSubview';
 import { usePayerMembers } from '@apps/waypoint/hooks/usePayerMembers';
@@ -126,6 +128,7 @@ import {
 } from '@apps/waypoint/utils/splitCalculators';
 import { formatPersonalRange, readPersonalAmount } from '@apps/waypoint/utils/personalAmount';
 import WaypointMark from '@apps/waypoint/components/WaypointMark';
+import { getMemberFirstName } from '@apps/waypoint/utils/memberNames';
 
 interface ExpensesSectionProps {
   trip: TripSpace;
@@ -338,6 +341,7 @@ function ExpensesSection({ trip, currentUserId }: ExpensesSectionProps) {
   const [isPersonalListOpen, setIsPersonalListOpen] = useState(false);
   const [personalQuery, setPersonalQuery] = useState('');
   const [isDuesOpen, setIsDuesOpen] = useState(true);
+  const isEasierPlanning = useIsGateOpen('waypoint', 'easier-planning');
   const [detailExpenseId, setDetailExpenseId] = useState<string | null>(null);
   const [paidBackExpenseId, setPaidBackExpenseId] = useState<string | null>(null);
   const [paidBackReturnId, setPaidBackReturnId] = useState<string | null>(null);
@@ -1586,6 +1590,21 @@ function ExpensesSection({ trip, currentUserId }: ExpensesSectionProps) {
               }
               canRemoveEarly={(fromUid) => fromUid === currentUserId || canAddExpenses}
               onRemoveEarly={(expenseId, fromUid) => void handleRemoveEarlyFromDues(expenseId, fromUid)}
+              renderRemind={
+                isEasierPlanning
+                  ? (debtorUid) => (
+                      <RemindButton
+                        trip={trip}
+                        currentUserId={currentUserId}
+                        targetUid={debtorUid}
+                        firstName={getMemberFirstName(
+                          memberInfo?.map[debtorUid]?.displayName,
+                        )}
+                        from='DUES'
+                      />
+                    )
+                  : undefined
+              }
             />
           </div>
         )}

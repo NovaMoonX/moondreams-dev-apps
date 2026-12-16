@@ -9,6 +9,9 @@ import {
   Luggage,
   Megaphone,
   PlaneTakeoff,
+  UserPlus,
+  CalendarX,
+  Users,
   Ticket,
   Wallet,
   type LucideIcon,
@@ -28,6 +31,7 @@ import { ANNOUNCEMENT_SEVERITY_LABELS } from '@apps/waypoint/constants';
 import { formatCloseOutRange } from '@apps/waypoint/components/closeOutFormat';
 import { PackingSuggestionsSheet } from '@apps/waypoint/components/PackingSuggestionsEntry';
 import SettleClosedSubview from '@apps/waypoint/components/SettleClosedSubview';
+import WaitingOnSheet from '@apps/waypoint/components/WaitingOnSheet';
 import { usePackingSuggestions } from '@apps/waypoint/hooks/usePackingSuggestions';
 import { usePayerMembers } from '@apps/waypoint/hooks/usePayerMembers';
 import { useTravelAsk } from '@apps/waypoint/hooks/useTravelAsk';
@@ -40,6 +44,7 @@ import {
   type ToDoRow,
 } from '@apps/waypoint/store/needsYouSelectors';
 import { selectExpenseCloseDays } from '@apps/waypoint/store/selectors';
+import { selectWaitingOn } from '@apps/waypoint/store/waitingOnSelectors';
 import type { Announcement, TripSpace } from '@apps/waypoint/types';
 import {
   getDueInfo,
@@ -51,6 +56,7 @@ import {
   canEditExistingItem,
   hasTripRole,
 } from '@apps/waypoint/utils/roleGuards';
+import { getMemberFirstName } from '@apps/waypoint/utils/memberNames';
 
 const FOR_YOU_SHOWN = 4;
 const PAY_SHOWN = 3;
@@ -75,7 +81,7 @@ interface NeedsYouProps {
   trip: TripSpace;
   currentUserId: string;
   /** Opens one of the trip's tabs (the checklist, or Expenses where the Dues summary sits). */
-  onOpenTab: (tab: 'checklist' | 'expenses') => void;
+  onOpenTab: (tab: 'checklist' | 'expenses' | 'members' | 'overview') => void;
   onOpenToDo: (itemId: string) => void;
 }
 
@@ -155,9 +161,13 @@ function NeedsYou({
   const data = useAppSelector((state) =>
     selectNeedsYou(state, currentUserId, trip.id, now),
   );
+  const waiting = useAppSelector((state) =>
+    selectWaitingOn(state, currentUserId, trip.id, now),
+  );
   const closeDays = useAppSelector(selectExpenseCloseDays);
   const memberIds = Object.keys(trip.members);
-  const memberMap = useUserInfo(memberIds)?.map ?? {};
+  const memberMap =
+    useUserInfo([...memberIds, ...(waiting?.requestUids ?? [])])?.map ?? {};
   const payerMembers = usePayerMembers(memberIds, currentUserId);
   const travel = useTravelAsk(trip, currentUserId);
   const packing = usePackingSuggestions(trip, currentUserId);
@@ -172,13 +182,12 @@ function NeedsYou({
   const [isTravelAskOpen, setIsTravelAskOpen] = useState(false);
   const [isSeeAllOpen, setIsSeeAllOpen] = useState(false);
   const [isSettleOpen, setIsSettleOpen] = useState(false);
+  const [isWaitingOpen, setIsWaitingOpen] = useState(false);
 
   const nameOf = (uid: string) =>
     memberMap[uid]?.displayName?.trim() || 'Trip member';
-  const firstNameOf = (uid: string) => {
-    const name = nameOf(uid);
-    return name.includes('@') ? 'Trip member' : name.split(/\s+/)[0];
-  };
+  const firstNameOf = (uid: string, fallback?: string) =>
+    getMemberFirstName(memberMap[uid]?.displayName, fallback);
   const canEditExisting = canEditExistingItem(trip, currentUserId);
   const mayToggle = ({ item, isPrivate }: ToDoRow) =>
     isPrivate || canEditExisting || item.assignedToUids.includes(currentUserId);
@@ -350,7 +359,9 @@ function NeedsYou({
     (expense) => expense.title,
   );
   const closeOutCount = closeOutTitles.length;
-  const owedNames = (data.owedToYou?.fromUids ?? []).map(firstNameOf);
+  const owedNames = (data.owedToYou?.fromUids ?? []).map((uid) =>
+    firstNameOf(uid),
+  );
   const shownPay = data.pay.slice(0, PAY_SHOWN);
 
   const getPayMeta = ({ titles }: PayRow) =>
@@ -403,6 +414,82 @@ function NeedsYou({
   ];
   const morePay = data.pay.length - shownPay.length;
 
+  const isLongTrip = trip.endDate - trip.startDate >= 7 * 86_400_000;
+  const weekdayOf = (dayIndex: number) =>
+    new Intl.DateTimeFormat(
+      undefined,
+      isLongTrip
+        ? { month: 'short', day: 'numeric', timeZone: 'UTC' }
+        : { weekday: 'short', timeZone: 'UTC' },
+    ).format(trip.startDate + dayIndex * 86_400_000);
+  const requestNames = (waiting?.requestUids ?? []).map((uid) =>
+    firstNameOf(uid, 'Someone'),
+  );
+  const emptyDays = waiting?.emptyDays ?? [];
+  const waitingPeople = waiting?.people ?? [];
+  const waitingNames = waitingPeople.map(({ uid }) => firstNameOf(uid));
+  const getWaitingSummary = ({ legs, todos }: (typeof waitingPeople)[number]) =>
+    [
+      ...legs.map((leg) => (leg === 'THERE' ? 'Way there' : 'Way home')),
+      ...(todos.length === 0
+        ? []
+        : [`${todos.length} to-do${todos.length === 1 ? '' : 's'}`]),
+    ].join(', ');
+
+  const waitingRows: ReactNode[] = [
+    ...(requestNames.length === 0
+      ? []
+      : [
+          <NeedsYouRow
+            key='requests'
+            icon={UserPlus}
+            title={
+              requestNames.length === 1
+                ? `${requestNames[0]} wants to join`
+                : `${requestNames.length} people want to join`
+            }
+            meta='Let them in or not'
+            onOpen={() => onOpenTab('members')}
+          />,
+        ]),
+    ...(emptyDays.length === 0
+      ? []
+      : [
+          <NeedsYouRow
+            key='empty-days'
+            icon={CalendarX}
+            title={
+              emptyDays.length <= 3
+                ? `${joinNames(emptyDays.map(weekdayOf))} ${emptyDays.length === 1 ? 'has' : 'have'} nothing planned`
+                : `${emptyDays.length} days have nothing planned`
+            }
+            meta='Open the timeline'
+            onOpen={() => onOpenTab('overview')}
+          />,
+        ]),
+    ...(waitingPeople.length === 0
+      ? []
+      : [
+          <NeedsYouRow
+            key='people'
+            icon={Users}
+            title={
+              waitingPeople.length === 1
+                ? `${waitingNames[0]} has things left`
+                : `${waitingPeople.length} people have things left`
+            }
+            meta={
+              waitingPeople.length === 1
+                ? getWaitingSummary(waitingPeople[0])
+                : waitingNames.length <= 2
+                  ? joinNames(waitingNames)
+                  : `${waitingNames.slice(0, 2).join(', ')} and ${waitingNames.length - 2} more`
+            }
+            onOpen={() => setIsWaitingOpen(true)}
+          />,
+        ]),
+  ];
+
   const seeAll = (count: number, onOpen: () => void) => (
     <Button
       type='button'
@@ -419,7 +506,11 @@ function NeedsYou({
   const closeSettle = () => setIsSettleOpen(false);
   const daysToStart = -getLocalDayIndex(trip.startDate, now);
   const isBeforeTrip = daysToStart > 0;
-  const isEmpty = forYou.length === 0 && money.length === 0 && morePay <= 0;
+  const isEmpty =
+    forYou.length === 0 &&
+    money.length === 0 &&
+    morePay <= 0 &&
+    waitingRows.length === 0;
 
   const overlays = (
     <>
@@ -535,6 +626,14 @@ function NeedsYou({
           />
         </ul>
       </DetailSheet>
+      <WaitingOnSheet
+        isOpen={isWaitingOpen}
+        onClose={() => setIsWaitingOpen(false)}
+        trip={trip}
+        currentUserId={currentUserId}
+        people={waitingPeople}
+        now={now}
+      />
       {isSettleOpen && (
         <SettleClosedSubview
           trip={trip}
@@ -604,6 +703,12 @@ function NeedsYou({
             <ul className='divide-border divide-y'>{money}</ul>
             {morePay > 0 &&
               seeAll(data.pay.length, () => onOpenTab('expenses'))}
+          </section>
+        )}
+        {waitingRows.length > 0 && (
+          <section className='space-y-1'>
+            <SectionHeader title='Waiting on' />
+            <ul className='divide-border divide-y'>{waitingRows}</ul>
           </section>
         )}
       </div>

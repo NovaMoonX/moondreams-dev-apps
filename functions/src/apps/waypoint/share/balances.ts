@@ -177,6 +177,69 @@ const getCounterparts = (
     ),
   ).filter((other) => other !== uid);
 
+const readText = (value: unknown) =>
+  typeof value === 'string' && value.trim() !== '' ? value.trim() : null;
+
+const readNumber = (value: unknown) =>
+  typeof value === 'number' && Number.isFinite(value) ? value : null;
+
+const readIds = (value: unknown) =>
+  Array.isArray(value)
+    ? value.filter((id): id is string => typeof id === 'string')
+    : [];
+
+/** One expense document's money fields, read defensively. */
+export const readExpense = (doc: {
+  get: (field: string) => unknown;
+}): ExpenseShape => {
+  const status = doc.get('status') === 'PAID' ? 'PAID' : 'EXPECTED';
+  const record = (value: unknown): Record<string, unknown> =>
+    typeof value === 'object' && value !== null
+      ? (value as Record<string, unknown>)
+      : {};
+  const splitEntries = Object.entries(record(doc.get('splitAmounts'))).flatMap(
+    ([uid, amount]) => {
+      const value = readNumber(amount);
+      return value === null ? [] : [[uid, value] as const];
+    },
+  );
+  return {
+    status,
+    payerUid: readText(doc.get('payerUid')),
+    amount: readNumber(doc.get('amount')),
+    amountMin: readNumber(doc.get('amountMin')),
+    amountMax: readNumber(doc.get('amountMax')),
+    paidAmount: readNumber(doc.get('paidAmount')),
+    isPerPerson: doc.get('isPerPerson') === true,
+    targetType: readText(doc.get('targetType')) ?? 'SPECIFIC_MEMBERS',
+    targetMemberIds: readIds(doc.get('targetMemberIds')),
+    splitAmounts:
+      doc.get('splitAmounts') == null ? null : Object.fromEntries(splitEntries),
+    repaidUids: Object.entries(record(doc.get('paidMemberStatus'))).flatMap(
+      ([uid, mark]) => (record(mark).isPaid === true ? [uid] : []),
+    ),
+    earlyPayments: Object.fromEntries(
+      Object.entries(record(doc.get('earlyPayments'))).flatMap(
+        ([uid, payment]) => {
+          const { toUid, amount, isReturned } = record(payment);
+          return typeof toUid === 'string' && readNumber(amount) !== null
+            ? [
+                [
+                  uid,
+                  {
+                    toUid,
+                    amount: readNumber(amount) ?? 0,
+                    isReturned: isReturned === true,
+                  },
+                ],
+              ]
+            : [];
+        },
+      ),
+    ),
+  };
+};
+
 /** What `uid` owes and is owed on one trip, as the app's Dues summary nets each pair of people. */
 export function computeBalance(
   expenses: ExpenseShape[],
@@ -199,4 +262,22 @@ export function computeBalance(
     oweCents: toCents(nets.filter((net) => net > EPSILON)),
     owedCents: toCents(nets.filter((net) => net < -EPSILON).map((net) => -net)),
   };
+}
+
+/** What `debtor` owes `creditor` once the pair is netted, as the Dues summary shows it; 0 when it runs the other way or is square. */
+export function computeOwedCents(
+  expenses: ExpenseShape[],
+  memberIds: string[],
+  debtor: string,
+  creditor: string,
+): number {
+  const net =
+    Math.round(
+      (sumRemaining(expenses, memberIds, debtor, creditor) -
+        sumRemaining(expenses, memberIds, creditor, debtor) -
+        sumHeld(expenses, memberIds, debtor, creditor) +
+        sumHeld(expenses, memberIds, creditor, debtor)) *
+        100,
+    ) / 100;
+  return net > EPSILON ? Math.round(net * 100) : 0;
 }

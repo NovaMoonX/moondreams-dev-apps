@@ -1,7 +1,7 @@
 // Run with `npm run check:waypoint-balances`: the server's what-you-owe reading must match the app's Dues summary.
 import assert from 'node:assert/strict';
 
-import { computeBalance } from '../../functions/src/apps/waypoint/share/balances.ts';
+import { computeBalance, computeOwedCents } from '../../functions/src/apps/waypoint/share/balances.ts';
 import type { TripExpense } from '../../src/apps/waypoint/types.ts';
 import { computePairSettlements } from '../../src/apps/waypoint/utils/splitCalculators.ts';
 
@@ -143,6 +143,22 @@ assert.deepEqual(
   computeBalance(asShape(expectedNoEarly), ledgerMembers, 'b'),
   withoutExpected,
   'an expected expense with no early payment leaves every balance as it was',
+);
+
+ledgerMembers.forEach((debtor) =>
+  ledgerMembers
+    .filter((creditor) => creditor !== debtor)
+    .forEach((creditor) => {
+      const pair = computePairSettlements(withExpected, ledgerMembers).find(
+        (one) => [one.personA, one.personB].includes(debtor) && [one.personA, one.personB].includes(creditor),
+      );
+      const net = pair ? (pair.personA === debtor ? pair.netAmount : -pair.netAmount) : 0;
+      assert.equal(
+        computeOwedCents(asShape(withExpected), ledgerMembers, debtor, creditor),
+        net > 0.005 ? Math.round(net * 100) : 0,
+        `${debtor} owes ${creditor} as the Dues pair says`,
+      );
+    }),
 );
 
 console.log('Waypoint balances match the app.');

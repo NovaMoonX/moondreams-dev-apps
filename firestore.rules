@@ -1208,6 +1208,10 @@ service cloud.firestore {
       allow delete: if canChangeExpense() && earlyPaymentsOf(resource.data).size() == 0;
     }
 
+    match /apps/waypoint/remindLog/{logId} {
+      allow read: if request.auth != null && resource != null && resource.data.senderUid == request.auth.uid;
+    }
+
     // Private to its owner: no one else on the trip can read or change it.
     match /apps/waypoint/{collection}/{uid}/{document=**} {
       allow read, write: if collection == 'personalChecklist' && isUser(uid);

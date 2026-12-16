@@ -10,7 +10,7 @@ if (getApps().length === 0) {
 const BATCH_LIMIT = 450;
 
 // The trip and its invite code go in one batch so an invite never outlives its trip;
-// the rest (subcollections, requests, email invitations, members' personal expenses, reminders, cover) is what a client deleteDoc can't reach.
+// the rest (subcollections, requests, email invitations, members' personal expenses, reminders, sent remind logs, cover) is what a client deleteDoc can't reach.
 export const deleteTrip = onCall(
   {
     region: 'us-central1',
@@ -69,6 +69,11 @@ export const deleteTrip = onCall(
         .where('tripId', '==', tripId)
         .get();
 
+      const remindLogSnapshot = await firestore
+        .collection('apps/waypoint/remindLog')
+        .where('tripId', '==', tripId)
+        .get();
+
       const memberIds = Object.keys((trip.members as Record<string, unknown> | undefined) ?? {});
       const personalSnapshots = await Promise.all(
         memberIds.flatMap((uid) =>
@@ -93,6 +98,7 @@ export const deleteTrip = onCall(
         ...requestsSnapshot.docs.map((d) => d.ref),
         ...invitesSnapshot.docs.map((d) => d.ref),
         ...uidInvitesSnapshot.docs.map((d) => d.ref),
+        ...remindLogSnapshot.docs.map((d) => d.ref),
         ...personalSnapshots.flatMap((snapshot) => snapshot.docs.map((d) => d.ref)),
       ];
       for (let i = 0; i < looseRefs.length; i += BATCH_LIMIT) {

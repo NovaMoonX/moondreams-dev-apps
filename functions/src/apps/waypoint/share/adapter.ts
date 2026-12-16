@@ -17,7 +17,7 @@ import {
   SHARED_RECORD_KEYS,
   type SharedRecord,
 } from '../../../vendor/connectionsContract.js';
-import { computeBalance, type ExpenseShape } from './balances.js';
+import { computeBalance, readExpense } from './balances.js';
 import { WAYPOINT_SHARES } from './manifest.js';
 
 const readManifest = () => {
@@ -847,57 +847,6 @@ const syncChecklist = async (
         : [toChecklistRecord(trip, lines[0].group, lines)];
     }),
     isFull: isFull && privateRead.isFull && assigned.every((one) => one.isFull),
-  };
-};
-
-const readExpense = (
-  doc: FirebaseFirestore.QueryDocumentSnapshot,
-): ExpenseShape => {
-  const status = doc.get('status') === 'PAID' ? 'PAID' : 'EXPECTED';
-  const record = (value: unknown): Record<string, unknown> =>
-    typeof value === 'object' && value !== null
-      ? (value as Record<string, unknown>)
-      : {};
-  const splitEntries = Object.entries(record(doc.get('splitAmounts'))).flatMap(
-    ([uid, amount]) => {
-      const value = readNumber(amount);
-      return value === null ? [] : [[uid, value] as const];
-    },
-  );
-  return {
-    status,
-    payerUid: readText(doc.get('payerUid')),
-    amount: readNumber(doc.get('amount')),
-    amountMin: readNumber(doc.get('amountMin')),
-    amountMax: readNumber(doc.get('amountMax')),
-    paidAmount: readNumber(doc.get('paidAmount')),
-    isPerPerson: doc.get('isPerPerson') === true,
-    targetType: readText(doc.get('targetType')) ?? 'SPECIFIC_MEMBERS',
-    targetMemberIds: readIds(doc.get('targetMemberIds')),
-    splitAmounts:
-      doc.get('splitAmounts') == null ? null : Object.fromEntries(splitEntries),
-    repaidUids: Object.entries(record(doc.get('paidMemberStatus'))).flatMap(
-      ([uid, mark]) => (record(mark).isPaid === true ? [uid] : []),
-    ),
-    earlyPayments: Object.fromEntries(
-      Object.entries(record(doc.get('earlyPayments'))).flatMap(
-        ([uid, payment]) => {
-          const { toUid, amount, isReturned } = record(payment);
-          return typeof toUid === 'string' && readNumber(amount) !== null
-            ? [
-                [
-                  uid,
-                  {
-                    toUid,
-                    amount: readNumber(amount) ?? 0,
-                    isReturned: isReturned === true,
-                  },
-                ],
-              ]
-            : [];
-        },
-      ),
-    ),
   };
 };
 
