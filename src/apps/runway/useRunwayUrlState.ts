@@ -296,8 +296,16 @@ export function useRunwayUrlState() {
     void backLayerSeq;
     markHistoryStep('runwayTabStep', entry);
   };
-  const showTab = async (tab: RunwayTab) => {
-    if (tab === activeTab) return;
+  const showTab = (tab: RunwayTab) => goToTab(tab, null);
+  // The purchase rides in the tab's own update: a second update right after it can land before the router
+  // has read the first, which put the tab back to Home and unmounted the purchase as it opened.
+  const goToTab = async (tab: RunwayTab, purchaseId: string | null) => {
+    if (tab === activeTab) {
+      if (purchaseId !== null) {
+        await setRequestedPurchase(purchaseId, { history: 'replace' });
+      }
+      return;
+    }
     if (requestedFixes !== null) closeFixes();
     if (requestedAdd !== null) clearAdd();
     if (requestedOpenItem !== null) closeOpenItem();
@@ -311,11 +319,20 @@ export function useRunwayUrlState() {
       await setRequestedTab(null, { history: 'replace' });
       return;
     }
-    if (activeTab === DEFAULT_RUNWAY_TAB) {
-      await setRequestedTab(tab, { history: 'push' });
-      markTabStep();
+    const history = activeTab === DEFAULT_RUNWAY_TAB ? 'push' : 'replace';
+    if (purchaseId === null) {
+      await setRequestedTab(tab, { history });
+      if (history === 'push') markTabStep();
       return;
     }
+    // The tab's entry is pushed by hand first, so the purchase's own entry lands above it and Back closes it before leaving the tab.
+    if (history === 'push') {
+      const address = new URL(window.location.href);
+      address.searchParams.set('tab', tab);
+      window.history.pushState(window.history.state, '', address);
+      markTabStep();
+    }
+    void setRequestedPurchase(purchaseId, { history: 'replace' });
     await setRequestedTab(tab, { history: 'replace' });
   };
 
@@ -424,11 +441,12 @@ export function useRunwayUrlState() {
     tab: RunwayTab,
     section?: PlanSection,
     spendKind?: (typeof SPEND_KINDS)[number],
+    purchaseId: string | null = null,
   ) => {
     if (requestedView === null) {
       if (section) showPlanSection(section);
       if (spendKind) showSpendKind(spendKind);
-      return showTab(tab);
+      return goToTab(tab, purchaseId);
     }
     const push = { history: 'push' } as const;
     leaveEntryToReopen('view');
@@ -442,8 +460,8 @@ export function useRunwayUrlState() {
       setRequestedAdd,
       setRequestedUndatedBills,
       setRequestedAllDue,
-      setRequestedPurchase,
     ].forEach((clear) => void clear(null, push));
+    void setRequestedPurchase(purchaseId, push);
     if (section) {
       void setRequestedSection(
         section === DEFAULT_PLAN_SECTION ? null : section,
@@ -473,6 +491,9 @@ export function useRunwayUrlState() {
     setStartMethod: (method: (typeof START_METHODS)[number] | null) =>
       setRequestedMethod(method, { history: 'replace' }),
     leaveViewForTab,
+    /** Opens a purchase on Spend from anywhere, in the same update that shows the tab. */
+    showPurchaseOnSpend: (purchaseId: string) =>
+      leaveViewForTab('spend', undefined, undefined, purchaseId),
     showTab,
     showSpend,
     spendEnvelope: requestedSpendEnvelope,
