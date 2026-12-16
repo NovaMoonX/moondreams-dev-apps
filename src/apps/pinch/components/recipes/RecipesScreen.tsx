@@ -225,9 +225,11 @@ interface RecipesScreenProps {
   uid: string;
   /** An idea whose drawer opens over the Ideas view as the screen mounts. */
   openIdeaId?: string;
+  /** Opens this recipe's drawer on the Recipes view, as a link to the recipe does. */
+  openRecipeId?: string;
 }
 
-function RecipesScreen({ uid, openIdeaId }: RecipesScreenProps) {
+function RecipesScreen({ uid, openIdeaId, openRecipeId }: RecipesScreenProps) {
   const { openSubview, setIsStartOpen } = usePinchOverlay();
   const isPhone = useMediaQuery().isBelow('sm');
   const viewOptions = useListViewOptions(uid, 'recipes');
@@ -254,7 +256,11 @@ function RecipesScreen({ uid, openIdeaId }: RecipesScreenProps) {
   const [view, setView] = usePinchSessionState<RecipesView>(
     'recipes:view',
     'recipes',
-    openIdeaId === undefined ? undefined : 'ideas',
+    openIdeaId !== undefined
+      ? 'ideas'
+      : openRecipeId !== undefined
+        ? 'recipes'
+        : undefined,
   );
   const [query, setQuery] = usePinchSessionState('recipes:query', '');
   const [pickedSource, setPickedSource] = usePinchSessionState(
@@ -286,7 +292,7 @@ function RecipesScreen({ uid, openIdeaId }: RecipesScreenProps) {
     [],
   );
   const [putAway, setPutAway] = useState<ContainerSubject | null>(null);
-  const [openId, setOpenId] = useState<string | null>(null);
+  const [openId, setOpenId] = useState<string | null>(openRecipeId ?? null);
   const [openMealId, setOpenMealId] = useState<string | null>(null);
   const [origin, setOrigin] = useState<{
     kind: 'recipe' | 'meal';
