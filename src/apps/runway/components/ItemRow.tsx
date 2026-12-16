@@ -95,6 +95,8 @@ interface ItemRowProps {
   /** The figure is a quiet word, not an amount (a balance not given yet). */
   isFigureMuted?: boolean;
   itemId?: string;
+  /** A bill or horizon cost whose logo replaces the badge's emoji or letter when it has one and no emoji of its own; `itemId` serves when this is missing. */
+  logoItemId?: string | null;
   /** Stands where a ticked row's checkbox does, on a row with nothing to tick; the row's tap opens it. */
   slot?: ReactNode;
   /** Press and hold (right-click on a computer) on a row that opens: starts picking several. */
@@ -134,6 +136,7 @@ function ItemRow({
   isFaded = false,
   isFigureMuted = false,
   itemId,
+  logoItemId = null,
   slot,
   onLongPress,
 }: ItemRowProps) {
@@ -166,7 +169,13 @@ function ItemRow({
     Boolean(warningLine) ||
     Boolean(detailNote) ||
     detailLead !== null;
-  const shownBadge = leading ?? <ItemBadge name={name} emoji={emoji} />;
+  const shownBadge = leading ?? (
+    <ItemBadge
+      name={name}
+      emoji={emoji}
+      itemId={logoItemId ?? itemId ?? null}
+    />
+  );
   const badge = tick ? null : isFaded ? (
     <span className='contents [&>*]:opacity-45'>{shownBadge}</span>
   ) : (

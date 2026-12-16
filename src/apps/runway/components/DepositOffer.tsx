@@ -7,6 +7,7 @@ import { getErrorMessage } from '@/utils/errorUtils';
 import { formatDateOrdinalUTC } from '@/utils/formatUtils';
 import { formatCents, formatCentsShort } from '@/utils/moneyUtils';
 import ItemRow from '@apps/runway/components/ItemRow';
+import PurchaseMark from '@apps/runway/components/PurchaseMark';
 import { DEPOSIT_WORDS, NEEDS_HOME_WORDS } from '@apps/runway/constants';
 import { todayAsUtcDate } from '@apps/runway/engine/dates';
 import { findDepositDays } from '@apps/runway/engine/matching';
@@ -113,6 +114,14 @@ function DepositOffer({ deposit, onDone }: DepositOfferProps) {
               <ItemRow
                 key={day.dayKey}
                 name={name}
+                leading={
+                  <PurchaseMark
+                    logo={deposit.merchantLogo ?? null}
+                    domain={deposit.merchantDomain ?? null}
+                    name={name}
+                    emoji={null}
+                  />
+                }
                 detail={detail}
                 figure={
                   lowCents === highCents
