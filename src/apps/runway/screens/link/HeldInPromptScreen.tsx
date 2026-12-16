@@ -190,7 +190,8 @@ function HeldInPromptScreen({ onClose }: HeldInPromptScreenProps) {
     ids: readonly string[];
     isBulk: boolean;
   } | null>(null);
-  const [isOnlyUnchosen, setIsOnlyUnchosen] = useState(false);
+  const [onlyIds, setOnlyIds] = useState<ReadonlySet<string> | null>(null);
+  const isOnlyUnchosen = onlyIds !== null;
   const selection = useSelection();
   const findPicked = (itemId: string) =>
     accounts.find((entry) => entry.id === picks[itemId]) ?? null;
@@ -200,11 +201,10 @@ function HeldInPromptScreen({ onClose }: HeldInPromptScreenProps) {
   const unchosenCount = unheld.filter(
     (item) => findPicked(item.id) === null,
   ).length;
-  const shown = isOnlyUnchosen
-    ? unheld.filter((item) => findPicked(item.id) === null)
-    : unheld;
+  const shown =
+    onlyIds === null ? unheld : unheld.filter((item) => onlyIds.has(item.id));
   const shownIds = shown.map((item) => item.id);
-  const ticked = unheld.filter((item) => selection.ids.has(item.id));
+  const ticked = shown.filter((item) => selection.ids.has(item.id));
   const isAllShownTicked =
     shownIds.length > 0 && shownIds.every((id) => selection.ids.has(id));
   const beginWith = (id: string) => {
@@ -426,7 +426,17 @@ function HeldInPromptScreen({ onClose }: HeldInPromptScreenProps) {
             <Pill
               isThin
               isSelected={isOnlyUnchosen}
-              onClick={() => setIsOnlyUnchosen((current) => !current)}
+              onClick={() =>
+                setOnlyIds((current) =>
+                  current !== null
+                    ? null
+                    : new Set(
+                        unheld
+                          .filter((item) => findPicked(item.id) === null)
+                          .map((item) => item.id),
+                      ),
+                )
+              }
             >
               {HOLDS_PROMPT_WORDS.onlyNotChosen(unchosenCount)}
             </Pill>
@@ -458,7 +468,9 @@ function HeldInPromptScreen({ onClose }: HeldInPromptScreenProps) {
         )}
         {shown.length === 0 && (
           <p className='text-muted-foreground text-sm'>
-            {HOLDS_PROMPT_WORDS.allChosen}
+            {selection.isActive
+              ? HOLDS_PROMPT_WORDS.allChosenSelecting
+              : HOLDS_PROMPT_WORDS.allChosen}
           </p>
         )}
         {HELD_KINDS.map((kind) => {

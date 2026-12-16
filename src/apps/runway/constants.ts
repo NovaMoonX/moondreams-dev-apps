@@ -5722,6 +5722,7 @@ export const HOLDS_PROMPT_WORDS = {
   groupUntick: (label: string) => `Clear every one in ${label}`,
   onlyNotChosen: (count: number) => `Not chosen yet · ${count}`,
   allChosen: 'Every one has an account chosen. Tap Save to keep them.',
+  allChosenSelecting: 'Every one has an account chosen.',
   nothingTicked: 'Tick the ones that wait in the same account.',
   bulkChoose: 'Choose an account',
   bulkPickTitle: 'Where are they kept?',
