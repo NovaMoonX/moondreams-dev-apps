@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict';
 
-import { MAX_LINK_URL_LENGTH } from '../../src/apps/pinch/constants.ts';
+import {
+  MAX_LINK_URL_LENGTH,
+  MAX_SOURCE_LABEL_LENGTH,
+} from '../../src/apps/pinch/constants.ts';
 import {
   canAddLink,
   cleanLinks,
@@ -20,8 +23,18 @@ import {
   type LinkDraft,
   type LinksText,
 } from '../../src/apps/pinch/utils/recipeLinks.ts';
-import type { RecipeLink } from '../../src/apps/pinch/types.ts';
-import { getHostSource } from '../../src/apps/pinch/utils/sources.ts';
+import type {
+  PinchOutsideChange,
+  Recipe,
+  RecipeLink,
+  Source,
+} from '../../src/apps/pinch/types.ts';
+import {
+  getHostSource,
+  getAssistantRecipes,
+  getSourceSites,
+  isSameChannelName,
+} from '../../src/apps/pinch/utils/sources.ts';
 
 const ID = 'aqz-KE-bpKQ';
 
@@ -406,6 +419,123 @@ assert.equal(
     ]),
   ),
   'How-to video + 1 link',
+);
+
+// A source's picture: its name as a site, else its recipes' original-recipe links, else a video whose channel may carry its name.
+const siteSource = (id: string, label: string) => ({ id, label }) as Source;
+const linked = (sourceId: string, links: Pick<RecipeLink, 'kind' | 'url'>[]) =>
+  ({
+    sourceId,
+    links: links.map((link, i) => ({ id: `l${i}`, label: null, ...link })),
+  }) as unknown as Recipe;
+const sites = getSourceSites(
+  [
+    linked('cards', [
+      { kind: 'HOW_TO', url: 'https://www.youtube.com/watch?v=aqz-KE-bpKQ' },
+      { kind: 'ARTICLE', url: 'https://www.seriouseats.com/' },
+    ]),
+    linked('nyt', [
+      { kind: 'ORIGINAL', url: 'https://cooking.nytimes.com/recipes/1' },
+    ]),
+    linked('nyt', [
+      { kind: 'ORIGINAL', url: 'https://cooking.nytimes.com/recipes/2' },
+    ]),
+    linked('nyt', [{ kind: 'ARTICLE', url: 'https://www.bonappetit.com/x' }]),
+    linked('tube', [{ kind: 'HOW_TO', url: 'https://youtu.be/aqz-KE-bpKQ' }]),
+    linked('serious', [
+      { kind: 'ORIGINAL', url: 'https://www.seriouseats.com/rice' },
+    ]),
+    linked('grandma', [
+      { kind: 'ORIGINAL', url: 'https://www.allrecipes.com/recipe/1' },
+    ]),
+  ],
+  [
+    siteSource('cards', "Mom's recipe cards"),
+    siteSource('nyt', 'NYT Cooking'),
+    siteSource('tube', 'youtube.com'),
+    siteSource('eats', 'www.SeriousEats.com'),
+    siteSource('none', 'Grandma'),
+    siteSource('serious', 'Serious Eats'),
+    siteSource('grandma', 'Grandma'),
+  ],
+);
+assert.deepEqual(
+  sites.get('cards'),
+  { host: null, videoId: 'aqz-KE-bpKQ' },
+  'an article link never gives a source its logo; a video only offers its channel',
+);
+assert.equal(
+  sites.has('nyt'),
+  false,
+  "a linked site whose name is not the source's gives no logo",
+);
+assert.deepEqual(sites.get('serious'), {
+  host: 'seriouseats.com',
+  videoId: null,
+});
+assert.equal(
+  sites.has('grandma'),
+  false,
+  'Grandma is never shown as Allrecipes',
+);
+assert.deepEqual(
+  sites.get('tube'),
+  { host: 'youtube.com', videoId: null },
+  'a source named for YouTube shows YouTube, not one channel',
+);
+assert.deepEqual(sites.get('eats'), { host: 'seriouseats.com', videoId: null });
+assert.equal(sites.has('none'), false);
+assert.equal(isSameChannelName('Joshua Weissman', 'joshua weissman'), true);
+assert.equal(isSameChannelName('Babish Culinary Universe', 'Babish'), true);
+assert.equal(
+  isSameChannelName('Blender Foundation', "Mom's recipe cards"),
+  false,
+);
+assert.equal(
+  isSameChannelName('A', 'A'),
+  false,
+  'a one-letter name matches too much',
+);
+
+// Recipes an assistant added earlier get that assistant as their source: named, not undone, still without one, latest assistant first.
+const added = (
+  id: string,
+  recipeId: string,
+  name: string | null,
+  createdAt: number,
+  undoneAt: number | null = null,
+) =>
+  ({
+    id,
+    kind: 'recipeAdded',
+    by: { kind: 'assistant', name },
+    recipeId,
+    createdAt,
+    undoneAt,
+  }) as unknown as PinchOutsideChange;
+const recipe = (id: string, sourceId: string | null = null) =>
+  ({ id, sourceId }) as unknown as Recipe;
+assert.deepEqual(
+  getAssistantRecipes(
+    [
+      added('a', 'r1', 'Gemini', 1),
+      added('b', 'r1', 'ChatGPT', 2),
+      added('c', 'r2', 'Unnamed assistant', 3),
+      added('d', 'r3', 'Helm', 4),
+      added('e', 'r4', 'Claude', 5, 6),
+      added('f', 'r5', 'Claude', 7),
+      added('g', 'gone', 'Claude', 8),
+      added('h', 'r6', '  ', 9),
+      added('i', 'r7', 'x'.repeat(200), 10),
+    ],
+    ['r1', 'r2', 'r3', 'r4', 'r6', 'r7']
+      .map((id) => recipe(id))
+      .concat(recipe('r5', 'mine')),
+  ),
+  [
+    { recipeId: 'r7', name: 'x'.repeat(MAX_SOURCE_LABEL_LENGTH) },
+    { recipeId: 'r1', name: 'ChatGPT' },
+  ],
 );
 
 console.log('pinch links checks passed');
