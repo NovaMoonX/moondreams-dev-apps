@@ -84,6 +84,17 @@ interface PassBackField {
   value: string;
   attributedValue?: string;
   dataDetectorTypes?: string[];
+  changeMessage?: string;
+}
+
+export interface PassOptions {
+  relevantAt?: number | null;
+  /** Both together make the pass updatable. */
+  webServiceURL?: string | null;
+  authenticationToken?: string | null;
+  voided?: boolean;
+  /** The latest change worth telling the person about; a new value shows on the lock screen, an unchanged one never does. */
+  lastMessage?: string | null;
 }
 
 /** The pass's `pass.json`: one card's fields mapped to Apple's generic layout, nothing else added. */
@@ -91,8 +102,9 @@ export function buildPassJson(
   card: WalletCard,
   signing: Pick<ApplePassSigning, 'passTypeIdentifier' | 'teamIdentifier'>,
   serial: string,
-  relevantAt: number | null = null,
+  options: PassOptions = {},
 ) {
+  const relevantAt = options.relevantAt ?? null;
   const field = (key: string, label: string, value: string) => ({
     key,
     label,
@@ -109,6 +121,13 @@ export function buildPassJson(
     logoText: card.header.title,
     ...PASS_COLORS,
     sharingProhibited: true,
+    ...(options.webServiceURL && options.authenticationToken
+      ? {
+          webServiceURL: options.webServiceURL,
+          authenticationToken: options.authenticationToken,
+        }
+      : {}),
+    ...(options.voided ? { voided: true } : {}),
     expirationDate: new Date(card.expiresAt).toISOString(),
     ...(relevantAt !== null && relevantAt < card.expiresAt
       ? { relevantDate: new Date(relevantAt).toISOString() }
@@ -122,21 +141,33 @@ export function buildPassJson(
         ? [field('line2', second.label, second.value)]
         : [],
       auxiliaryFields: third ? [field('line3', third.label, third.value)] : [],
-      backFields: card.details.map((detail, index): PassBackField => ({
-        key: `detail${index}`,
-        label: detail.label,
-        value: detail.value,
-        ...(detail.url
-          ? {
-              attributedValue: `<a href="${escapeHtml(detail.url)}">${escapeHtml(detail.value)}</a>`,
-            }
-          : {
-              dataDetectorTypes: [
-                'PKDataDetectorTypeLink',
-                'PKDataDetectorTypeAddress',
-              ],
-            }),
-      })),
+      backFields: [
+        ...(typeof options.lastMessage === 'string'
+          ? [
+              {
+                key: 'change',
+                label: 'Latest change',
+                value: options.lastMessage,
+                changeMessage: '%@',
+              } satisfies PassBackField,
+            ]
+          : []),
+        ...card.details.map((detail, index): PassBackField => ({
+          key: `detail${index}`,
+          label: detail.label,
+          value: detail.value,
+          ...(detail.url
+            ? {
+                attributedValue: `<a href="${escapeHtml(detail.url)}">${escapeHtml(detail.value)}</a>`,
+              }
+            : {
+                dataDetectorTypes: [
+                  'PKDataDetectorTypeLink',
+                  'PKDataDetectorTypeAddress',
+                ],
+              }),
+        })),
+      ],
     },
   };
 }
@@ -173,11 +204,11 @@ export function buildPassFiles(
   card: WalletCard,
   signing: ApplePassSigning,
   serial: string,
-  relevantAt: number | null = null,
+  options: PassOptions = {},
 ): Record<string, Buffer> {
   const files: Record<string, Buffer> = {
     'pass.json': Buffer.from(
-      JSON.stringify(buildPassJson(card, signing, serial, relevantAt)),
+      JSON.stringify(buildPassJson(card, signing, serial, options)),
     ),
     ...Object.fromEntries(
       Object.entries(PASS_IMAGES).map(([name, base64]) => [
@@ -205,10 +236,10 @@ export async function buildApplePass(
   card: WalletCard,
   signing: ApplePassSigning,
   serial: string,
-  relevantAt: number | null = null,
+  options: PassOptions = {},
 ): Promise<Buffer> {
   const zip = new ZipFile();
-  Object.entries(buildPassFiles(card, signing, serial, relevantAt)).forEach(
+  Object.entries(buildPassFiles(card, signing, serial, options)).forEach(
     ([name, data]) => zip.addBuffer(data, name),
   );
   zip.end();

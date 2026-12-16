@@ -1,13 +1,11 @@
-import { createHash } from 'node:crypto';
-
 import { getApps, initializeApp } from 'firebase-admin/app';
 import { getFirestore } from 'firebase-admin/firestore';
 import { logger } from 'firebase-functions';
 import { HttpsError, onCall } from 'firebase-functions/v2/https';
 
-import { isRunningInEmulator } from '../../../emulator.js';
 import { generateToken, generateUuid } from '../../../vendor/idUtils.js';
 import { readAppleSigning } from '../../../wallet/appleSigningSecret.js';
+import { getDownloadUrl } from '../../../wallet/functionUrl.js';
 import {
   DOWNLOAD_LINK_MS,
   hashDownloadToken,
@@ -20,6 +18,7 @@ import type {
 import { getMemberUids } from '../tripPushes.js';
 import { buildTripCard } from './buildTripCard.js';
 import { readTripCardInput } from './readTripCardInput.js';
+import { hashCard } from './walletCardRecord.js';
 
 if (getApps().length === 0) {
   initializeApp();
@@ -46,15 +45,6 @@ const parseRequest = (data: unknown): WalletCardRequest => {
     wallet: payload.wallet,
     intent: payload.intent === 'ADD' ? 'ADD' : 'PREVIEW',
   };
-};
-
-/** Where a download link is served: the project's HTTP function, or the emulator's when running there. */
-export const getDownloadUrl = (token: string, emulatorHost: string | null) => {
-  const project = process.env.GCLOUD_PROJECT ?? 'moondreams-dev-apps';
-  const base = isRunningInEmulator()
-    ? `http://${emulatorHost && /^[\w.-]+:\d+$/.test(emulatorHost) ? emulatorHost : '127.0.0.1:5001'}/${project}/us-central1/passDownload`
-    : `https://us-central1-${project}.cloudfunctions.net/passDownload`;
-  return `${base}?token=${token}`;
 };
 
 /** A signed-in trip member's own Wallet card, built from their side of the trip. `ADD` also makes the card's record and a one-use download link and leaves the person's trip prefs alone; a preview writes nothing. */
@@ -96,7 +86,7 @@ export const getWaypointWalletCard = onCall(
       );
     }
     const now = Date.now();
-    const { card } = buildTripCard(input, uid, now);
+    const { card, watched } = buildTripCard(input, uid, now);
 
     if (wallet === 'GOOGLE') {
       return { card, status: 'NOT_AVAILABLE', downloadUrl: null };
@@ -118,15 +108,23 @@ export const getWaypointWalletCard = onCall(
         uid,
         apple: {
           serial: previous?.apple?.serial ?? generateUuid(),
-          authTokenHash: previous?.apple?.authTokenHash ?? null,
+          updatedAt: now,
+          deviceIds: previous?.apple?.deviceIds ?? [],
+          lastMessage: previous?.apple?.lastMessage ?? null,
         },
         google: previous?.google ?? null,
         samsung: previous?.samsung ?? null,
-        cardHash: createHash('sha256')
-          .update(JSON.stringify(card))
-          .digest('hex'),
+        cardHash: hashCard({
+          card,
+          watched,
+          isVoided: false,
+          lastMessage: previous?.apple?.lastMessage ?? null,
+        }),
+        watched,
+        expiresAt: card.expiresAt,
         nextChangeAt: card.nextChangeAt,
-        dirtySince: null,
+        dirtySince: previous?.dirtySince ?? null,
+        lastEditAt: previous?.lastEditAt ?? null,
         messageDay: previous?.messageDay ?? null,
         messagesSent: previous?.messagesSent ?? 0,
         voidedAt: null,
