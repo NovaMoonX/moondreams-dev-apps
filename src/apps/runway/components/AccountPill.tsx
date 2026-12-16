@@ -40,7 +40,7 @@ function AccountPill({
     <BankLogo
       link={link}
       name={account.institution}
-      className='border-border size-9 shrink-0 rounded-full border bg-white object-contain p-1'
+      className='border-border size-9 shrink-0 rounded-full border p-1'
       fallback={
         <span
           className='border-border bg-accent text-foreground grid size-9 shrink-0 place-items-center rounded-full border text-sm leading-none font-semibold'

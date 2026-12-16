@@ -229,6 +229,7 @@ function HeldInPromptScreen({ onClose }: HeldInPromptScreenProps) {
       <ItemBadge
         name={item.name}
         emoji={resolveEmoji(item.emoji, item.groupId)}
+        itemId={item.id}
       />
       <span className='min-w-0 flex-1'>
         <span className='block text-sm font-medium break-words'>
