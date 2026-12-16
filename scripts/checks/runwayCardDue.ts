@@ -329,6 +329,7 @@ assert.deepEqual(
   assert.equal(late[0].dueOn, d(2026, 11, 20), 'the day the front names');
   assert.equal(late[0].isPastDue, true);
   assert.equal(late[0].soonText, null, 'a missed day is never "soon"');
+  assert.equal(late[0].agoText, null, 'a day weeks back stays a date');
   assert.equal(describeDueSoon(today, today), 'due today');
   assert.equal(describeDueSoon(d(2026, 12, 9), today), 'due tomorrow');
   assert.equal(describeDueSoon(d(2026, 12, 11), today), 'due in 3 days');
@@ -570,6 +571,7 @@ assert.deepEqual(
       dueOn: Date.UTC(2027, 8, 30),
       isPastDue: true,
       soonText: null,
+      agoText: null,
     })),
     accounts: Array.from({ length: 12 }, (_, index) => ({
       id: `q${index}`,
@@ -614,7 +616,7 @@ assert.deepEqual(
     dueOn: number,
     isPastDue: boolean,
     soonText: string | null = null,
-  ) => ({ id, name, owedCents, dueOn, isPastDue, soonText });
+  ) => ({ id, name, owedCents, dueOn, isPastDue, soonText, agoText: null });
   const sample = [
     cardLine('c1', 'Card 1', 19175, Date.UTC(2026, 11, 7), true),
     cardLine('c2', 'Card 2', 17299, Date.UTC(2026, 11, 12), false),
@@ -907,6 +909,7 @@ assert.deepEqual(
         dueOn: null,
         isPastDue: false,
         soonText: null,
+        agoText: null,
       },
     ],
     accounts: [{ id: 'a', name: 'Checking', cents: 100000 }],
