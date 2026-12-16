@@ -9,7 +9,6 @@ import ActionRow from '@/components/ActionRow';
 import BackLink from '@/components/BackLink';
 import FallbackImage from '@/components/FallbackImage';
 import FormSheet from '@/components/FormSheet';
-import ImageViewer from '@/components/ImageViewer';
 import MarkdownText from '@/components/MarkdownText';
 import { useAuth } from '@/hooks/useAuth';
 import { forgetSealedObject } from '@/hooks/useSealedObjectUrl';
@@ -17,6 +16,7 @@ import { shareOrDownloadFiles } from '@/utils/fileUtils';
 import { formatDateShort } from '@/utils/formatUtils';
 import { MediaKindIcon } from '@apps/helm/components/media/MediaKindIcon';
 import { HELM_COPY } from '@apps/helm/constants';
+import PhotosFullScreen from '@apps/helm/components/media/PhotosFullScreen';
 import { useMediaUrl } from '@apps/helm/hooks/useMediaUrl';
 import { removeKeptMedia } from '@apps/helm/store/actions/mediaActions';
 import type { MediaAttachment, OpenMedia } from '@apps/helm/types';
@@ -27,11 +27,21 @@ interface KeptMediaViewerProps {
   media: OpenMedia;
   /** The task or fact the photo is kept on; null for one kept on no record. */
   record: MediaAttachment | null;
+  /** The record's other kept photos, in order, so full screen can step through them; just this one when left out. */
+  photos?: OpenMedia[];
+  /** Shows another of those photos (the one full screen closed on). */
+  onMove?: (mediaId: string) => void;
   onClose: () => void;
 }
 
 /** One kept photo, PDF, Markdown file or recording: a photo's picture (a tap opens it full screen, with zoom) and caption; a PDF's name and pages with Open the PDF; a Markdown file's text; a recording's player and what was said. Each shows the day it was sent and Remove, which offers Undo in a toast. */
-function KeptMediaViewer({ media, record, onClose }: KeptMediaViewerProps) {
+function KeptMediaViewer({
+  media,
+  record,
+  photos,
+  onMove,
+  onClose,
+}: KeptMediaViewerProps) {
   const { user } = useAuth();
   const { addToast } = useToast();
   const { url, isFailed } = useMediaUrl(
@@ -218,16 +228,19 @@ function KeptMediaViewer({ media, record, onClose }: KeptMediaViewerProps) {
         </div>
       </FormSheet>
       {isFull && url && (
-        <ImageViewer
-          slides={[
-            {
-              caption: media.caption ?? day,
-              pictures: [{ src: url, label: null }],
-            },
-          ]}
-          startIndex={0}
-          onClose={() => setIsFull(false)}
-          label={HELM_COPY.photoViewerLabel}
+        <PhotosFullScreen
+          photos={
+            photos?.some((photo) => photo.id === media.id) ? photos : [media]
+          }
+          startId={media.id}
+          captionOf={(photo) =>
+            photo.caption ??
+            HELM_COPY.mediaFromTurn(formatDateShort(photo.createdAt))
+          }
+          onClose={(lastId) => {
+            setIsFull(false);
+            if (lastId !== null && lastId !== media.id) onMove?.(lastId);
+          }}
         />
       )}
     </>
