@@ -64,6 +64,12 @@ import WeatherAttribution from '@apps/waypoint/components/WeatherAttribution';
 import DayDetailHost, { type DayDetailHandle } from '@apps/waypoint/components/DayDetailHost';
 import LogisticsDetailHost, { type LogisticsDetailHandle } from '@apps/waypoint/components/LogisticsDetailHost';
 import LogisticsRow from '@apps/waypoint/components/LogisticsRow';
+import ArrivalsSheet from '@apps/waypoint/components/ArrivalsSheet';
+import TravelMarkerRow from '@apps/waypoint/components/TravelMarkerRow';
+import { groupDayMarkers, type TravelRowGroup } from '@apps/waypoint/utils/travelRows';
+import { canWriteTravel } from '@apps/waypoint/store/actions/travelInfoActions';
+import { useMemberNames } from '@apps/waypoint/hooks/useMemberNames';
+import { getMarkerLabel, getTravelMarkers, type TravelMarker } from '@apps/waypoint/utils/travelInfo';
 import { getLogisticsEntries, toMinutes, type LogisticsEntry } from '@apps/waypoint/utils/timelineLogistics';
 import { getWeatherDayIndexes } from '@apps/waypoint/utils/weather';
 import WeatherDayStrip from '@apps/waypoint/components/WeatherDayStrip';
@@ -80,6 +86,7 @@ import {
 } from '@apps/waypoint/store/actions/eventActions';
 import { useMediaQuery } from '@/hooks/useMediaQuery';
 import { getTripStatus } from '@apps/waypoint/store/selectors';
+import { useShownTravelInfos } from '@apps/waypoint/hooks/useShownTravelInfos';
 import { useAppDispatch, useAppSelector, type RootState } from '@/store';
 import { useLocalStoragePreference } from '@/hooks/useLocalStoragePreference';
 import { useNow } from '@/hooks/useNow';
@@ -149,6 +156,8 @@ interface TimelineSectionProps {
   /** Copies the timeline as Markdown; phones have it in the page header instead. */
   onCopyTimeline: () => void;
   onOpenIdeas: () => void;
+  /** Opens one journey in the travel flow; `null` opens it to add one. */
+  onOpenTravel?: (travelInfoId: string | null) => void;
 }
 
 export function TimelineSection({
@@ -159,6 +168,7 @@ export function TimelineSection({
   onActiveDayTabChange,
   onCopyTimeline,
   onOpenIdeas,
+  onOpenTravel,
 }: TimelineSectionProps) {
   const dispatch = useAppDispatch();
   const store = useStore<RootState>();
@@ -180,6 +190,18 @@ export function TimelineSection({
   const isPhone = useMediaQuery().isBelow('sm');
   const stays = useAppSelector(selectStays);
   const rentals = useAppSelector(selectRentals);
+  const travelInfos = useShownTravelInfos();
+  const memberName = useMemberNames(trip);
+  const nameOf = (uid: string) => memberName(uid) ?? 'Someone';
+  const [arrivals, setArrivals] = useState<{ dayIndex: number; direction: TravelMarker['direction'] } | null>(null);
+  const openMarker = (group: TravelRowGroup) => {
+    const [first] = group.markers;
+    if (onOpenTravel && canWriteTravel(trip, currentUserId, first.travellerIds)) {
+      onOpenTravel(first.travelInfoId);
+      return;
+    }
+    setArrivals({ dayIndex: first.dayIndex, direction: group.direction });
+  };
   const logisticsByDay = useMemo(
     () =>
       noExpenseOnly || hideCompact
@@ -193,6 +215,17 @@ export function TimelineSection({
           ),
     [trip, stays, rentals, noExpenseOnly, hideCompact, needle, dayCount],
   );
+  const travelByDay =
+    noExpenseOnly || hideCompact
+      ? new Map<number, TravelMarker[]>()
+      : getTravelMarkers(travelInfos)
+          .filter((marker) => marker.dayIndex >= -MAX_DAYS_OUTSIDE_TRIP && marker.dayIndex < dayCount + MAX_DAYS_OUTSIDE_TRIP)
+          .filter((marker) => needle === '' || getMarkerLabel(marker, nameOf).toLowerCase().includes(needle))
+          .reduce(
+            (byDay, marker) => byDay.set(marker.dayIndex, [...(byDay.get(marker.dayIndex) ?? []), marker]),
+            new Map<number, TravelMarker[]>(),
+          );
+  const hasDayRows = (day: number) => logisticsByDay.has(day) || travelByDay.has(day);
   const hasOutsideEvents = events.some(
     (event) =>
       getIndexBucket(event.dayIndex ?? null, dayCount, MAX_DAYS_OUTSIDE_TRIP) === 'outside' &&
@@ -205,7 +238,7 @@ export function TimelineSection({
   const dayIndexes = Array.from({ length: dayCount + MAX_DAYS_OUTSIDE_TRIP * 2 }, (_, offset) => offset - MAX_DAYS_OUTSIDE_TRIP).filter(
     (day) =>
       (day >= 0 && day < dayCount) ||
-      logisticsByDay.has(day) ||
+      hasDayRows(day) ||
       events.some((event) => event.dayIndex === day && (showArchived || !event.isArchived)),
   );
   const selectedTab = isMissingTab(activeDayTab) ? 'all' : activeDayTab;
@@ -654,7 +687,9 @@ export function TimelineSection({
   };
 
   const getLogisticsHeight = (bucket: IndexBucket) =>
-    typeof bucket === 'number' ? (logisticsByDay.get(bucket)?.length ?? 0) * ESTIMATED_LOGISTICS_HEIGHT : 0;
+    typeof bucket === 'number'
+      ? ((logisticsByDay.get(bucket)?.length ?? 0) + (travelByDay.get(bucket)?.length ?? 0)) * ESTIMATED_LOGISTICS_HEIGHT
+      : 0;
 
   const renderEventItems = (items: TimelineEvent[], dayIndex?: number) => {
     const isUntimedRow = (event: TimelineEvent) => {
@@ -683,9 +718,13 @@ export function TimelineSection({
       const outingMinutes = item.kind === 'outing' ? toMinutes(item.outing.startTime) : null;
       return { minutes: outingMinutes ?? toMinutes(getEventSortTime(trip, first)) ?? 0, node: renderTimelineItem(item) };
     });
-    const logisticsRows = (dayIndex === undefined ? [] : (logisticsByDay.get(dayIndex) ?? []))
-      .map((entry) => ({ minutes: toMinutes(entry.time) ?? -1, node: <LogisticsRow key={entry.key} entry={entry} onOpen={(opened) => logisticsDetailRef.current?.open(opened)} /> }))
-      .sort((first, second) => first.minutes - second.minutes);
+    const stayRows = (dayIndex === undefined ? [] : (logisticsByDay.get(dayIndex) ?? []))
+      .map((entry) => ({ minutes: toMinutes(entry.time) ?? -1, node: <LogisticsRow key={entry.key} entry={entry} onOpen={(opened) => logisticsDetailRef.current?.open(opened)} /> }));
+    const travelRows = groupDayMarkers(dayIndex === undefined ? [] : (travelByDay.get(dayIndex) ?? [])).map((group) => ({
+      minutes: group.minutes,
+      node: <TravelMarkerRow key={group.key} group={group} nameOf={nameOf} onOpen={openMarker} />,
+    }));
+    const logisticsRows = [...stayRows, ...travelRows].sort((first, second) => first.minutes - second.minutes);
     const merged = timelineNodes.reduce<{ nodes: ReactNode[]; rest: typeof logisticsRows }>(
       (acc, timelineNode) => {
         const before = acc.rest.filter((row) => row.minutes <= timelineNode.minutes);
@@ -838,7 +877,7 @@ export function TimelineSection({
       return event.dayIndex === scope;
     });
 
-    const hasLogistics = scope === 'all' ? logisticsByDay.size > 0 : typeof scope === 'number' && logisticsByDay.has(scope);
+    const hasLogistics = scope === 'all' ? logisticsByDay.size > 0 || travelByDay.size > 0 : typeof scope === 'number' && hasDayRows(scope);
     if (typeof scope === 'number' && visibleEvents.length === 0 && !hasLogistics && isEmptyDay(scope)) {
       return <div className='py-2'>{renderEmptyDay(scope)}</div>;
     }
@@ -893,12 +932,12 @@ export function TimelineSection({
       MAX_DAYS_OUTSIDE_TRIP,
     );
     const weatherOnlyDays = dayIndexes
-      .filter((day) => ((needle === '' && (weather.getDay(day) || getDayMissingMeals(day).length > 0 || isEmptyDay(day))) || logisticsByDay.has(day)) && !eventDays.some(({ bucket }) => bucket === day))
+      .filter((day) => ((needle === '' && (weather.getDay(day) || getDayMissingMeals(day).length > 0 || isEmptyDay(day))) || hasDayRows(day)) && !eventDays.some(({ bucket }) => bucket === day))
       .map((day) => ({ bucket: day as IndexBucket, items: [] as TimelineEvent[] }));
     const getBucketOrder = (bucket: IndexBucket) =>
       typeof bucket === 'number' ? bucket : bucket === 'outside' ? dayCount + MAX_DAYS_OUTSIDE_TRIP : dayCount + MAX_DAYS_OUTSIDE_TRIP + 1;
     const isFoldable = (bucket: IndexBucket, items: TimelineEvent[]) =>
-      typeof bucket === 'number' && items.length === 0 && isEmptyDay(bucket) && !logisticsByDay.has(bucket) && !weather.getDay(bucket);
+      typeof bucket === 'number' && items.length === 0 && isEmptyDay(bucket) && !hasDayRows(bucket) && !weather.getDay(bucket);
     const days = [...eventDays, ...weatherOnlyDays]
       .sort((first, second) => getBucketOrder(first.bucket) - getBucketOrder(second.bucket))
       .reduce<{ bucket: IndexBucket; items: TimelineEvent[]; lastDay: number | null }[]>((runs, day) => {
@@ -1223,6 +1262,18 @@ export function TimelineSection({
         {weather.hasWeather && <WeatherAttribution />}
       </section>
       <LogisticsDetailHost trip={trip} handleRef={logisticsDetailRef} />
+      {arrivals !== null && (
+        <ArrivalsSheet
+          key={`${arrivals.dayIndex}-${arrivals.direction}`}
+          trip={trip}
+          dayIndex={arrivals.dayIndex}
+          initialDirection={arrivals.direction}
+          isOpen
+          onClose={() => setArrivals(null)}
+          onOpenTravel={onOpenTravel}
+          currentUserId={currentUserId}
+        />
+      )}
       {canPencilIn && isPencilOpen && (
         <PencilInFlow
           isOpen

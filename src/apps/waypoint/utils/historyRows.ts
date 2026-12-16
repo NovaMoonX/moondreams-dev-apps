@@ -4,6 +4,7 @@ import { TIME_BLOCK_LABELS } from '@apps/waypoint/constants';
 import type {
   HistoryBatchKind,
   TimeBlock,
+  TravelLeg,
   TrackedValue,
   TripHistoryEntry,
   TripSpace,
@@ -383,8 +384,18 @@ export function describeChange(row: HistoryRow, trip: TripSpace): string {
   return describeEntry(row.entries[0], trip);
 }
 
+const toWayName = (entry: TripHistoryEntry) =>
+  (entry.after ?? entry.before)?.direction === 'HOME'
+    ? 'the way home'
+    : 'the way there';
+
 function describeEntry(entry: TripHistoryEntry, trip: TripSpace): string {
   const title = entry.itemTitle;
+  if (entry.itemKind === 'TRAVEL') {
+    if (entry.change === 'ADDED') return `added ${toWayName(entry)}`;
+    if (entry.change === 'DELETED') return `removed ${toWayName(entry)}`;
+    return `changed ${toWayName(entry)}`;
+  }
   if (entry.change === 'ADDED') return `added ${title}`;
   if (entry.change === 'DELETED') return `deleted ${title}`;
   if (entry.change === 'ARCHIVED') return `archived ${title}`;
@@ -552,11 +563,76 @@ function describeAspect(
   return 'Details changed';
 }
 
+const WAY_WORDS: Record<string, string> = {
+  FLYING: 'Flying',
+  DRIVING: 'Driving',
+  TRAIN_OR_BUS: 'Train or bus',
+  BOAT: 'Boat',
+  LIVES_THERE: 'Lives there',
+  NOT_SURE: 'Not sure yet',
+};
+
+const toWayWords = (fields: Fields | null) =>
+  WAY_WORDS[asText(fields?.way ?? null) ?? ''] ?? null;
+
+const readLegs = (value: TrackedValue | undefined): TravelLeg[] => {
+  if (typeof value !== 'string') return [];
+  try {
+    const parsed: unknown = JSON.parse(value);
+    return Array.isArray(parsed) ? (parsed as TravelLeg[]) : [];
+  } catch {
+    return [];
+  }
+};
+
+function toTravelWhen(fields: Fields | null, trip: TripSpace): string | null {
+  const legs = readLegs(fields?.legs);
+  if (legs.length === 0) return null;
+  const isHome = fields?.direction === 'HOME';
+  const leg = isHome ? legs[0] : legs[legs.length - 1];
+  const day = isHome ? leg.departDayIndex : leg.arriveDayIndex;
+  const time = isHome ? leg.departTime : leg.arriveTime;
+  if (typeof day !== 'number') return null;
+  const when = [
+    getDayDateLabel(trip.startDate, day),
+    typeof time === 'string' ? formatClockTime(time) : null,
+  ]
+    .filter(Boolean)
+    .join(' at ');
+  return `${isHome ? 'Leaves' : 'Arrives'} ${when}`;
+}
+
+function describeTravelChanges(
+  entry: TripHistoryEntry,
+  trip: TripSpace,
+): string[] {
+  const way = toWayWords(entry.after);
+  const when = toTravelWhen(entry.after, trip);
+  if (entry.change === 'ADDED') {
+    return [[way, when].filter(Boolean).join(' · ') || 'Added'];
+  }
+  if (entry.change === 'DELETED') return ['Taken off the trip'];
+  const was = toWayWords(entry.before);
+  const lines = [
+    entry.changedFields.includes('way') && was !== null && way !== null
+      ? `From ${was} to ${way}`
+      : null,
+    entry.changedFields.includes('legs')
+      ? (when ?? 'Times or places changed')
+      : null,
+    entry.changedFields.includes('travellerIds')
+      ? 'Who is travelling changed'
+      : null,
+  ].filter((line): line is string => line !== null);
+  return lines.length > 0 ? lines : ['Details changed'];
+}
+
 /** What a write changed, in plain words, for a row's sheet. */
 export function describeFieldChanges(
   entry: TripHistoryEntry,
   trip: TripSpace,
 ): string[] {
+  if (entry.itemKind === 'TRAVEL') return describeTravelChanges(entry, trip);
   if (entry.change === 'ADDED') {
     const when = toWhenText(entry.itemKind, entry.after ?? {}, trip);
     return [

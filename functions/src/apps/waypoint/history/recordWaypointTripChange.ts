@@ -13,12 +13,24 @@ if (getApps().length === 0) {
   initializeApp();
 }
 
-type ItemKind = 'EVENT' | 'STAY' | 'RENTAL';
+type ItemKind = 'EVENT' | 'STAY' | 'RENTAL' | 'TRAVEL';
+
+const TRAVEL_TITLES: Record<string, string> = {
+  THERE: 'Way there',
+  HOME: 'Way home',
+};
 
 const SERVER_AUTH_TYPES = new Set(['service_account', 'system', 'admin']);
 
 const text = (value: unknown) =>
   typeof value === 'string' && value ? value : null;
+
+const getTitle = (itemKind: ItemKind, data: Record<string, unknown> | undefined) => {
+  if (itemKind === 'TRAVEL') {
+    return TRAVEL_TITLES[text(data?.direction) ?? ''] ?? 'Travel';
+  }
+  return text(itemKind === 'EVENT' ? data?.title : data?.name) ?? '';
+};
 
 const recordChange = async (
   itemKind: ItemKind,
@@ -84,8 +96,7 @@ const recordChange = async (
       tripId,
       itemKind,
       itemId,
-      itemTitle:
-        text(itemKind === 'EVENT' ? titled?.title : titled?.name) ?? '',
+      itemTitle: getTitle(itemKind, titled),
       change,
       changedFields,
       before: before ? pickTracked(itemKind, before) : null,
@@ -106,7 +117,7 @@ const options = (collection: string) => ({
   region: 'us-central1',
 });
 
-/** Keeps the trip's History: one entry per person's write to an event, stay or rental, keyed by the CloudEvent id so a retry writes once. */
+/** Keeps the trip's History: one entry per person's write to an event, stay, rental or journey, keyed by the CloudEvent id so a retry writes once. */
 export const recordWaypointEventChange = onDocumentWrittenWithAuthContext(
   options('events'),
   (event) => recordChange('EVENT', event),
@@ -120,4 +131,9 @@ export const recordWaypointStayChange = onDocumentWrittenWithAuthContext(
 export const recordWaypointRentalChange = onDocumentWrittenWithAuthContext(
   options('rentals'),
   (event) => recordChange('RENTAL', event),
+);
+
+export const recordWaypointTravelChange = onDocumentWrittenWithAuthContext(
+  options('travelInfo'),
+  (event) => recordChange('TRAVEL', event),
 );

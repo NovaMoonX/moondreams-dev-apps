@@ -62,7 +62,7 @@ import {
   TIME_BLOCKS,
 } from '@apps/waypoint/constants';
 import { FitWarnings } from '@apps/waypoint/components/WhereItFits';
-import { useTravelAsk } from '@apps/waypoint/hooks/useTravelAsk';
+import TravelInfoFlow from '@apps/waypoint/components/TravelInfoFlow';
 import { EVENT_TYPE_ICONS } from '@apps/waypoint/marks';
 import {
   createEvent,
@@ -413,7 +413,7 @@ function FlightDoor({
   currentUserId: string;
   isHome: boolean;
 }) {
-  const { openLeg, modals } = useTravelAsk(trip, currentUserId);
+  const [isOpen, setIsOpen] = useState(false);
   return (
     <>
       <Button
@@ -421,12 +421,20 @@ function FlightDoor({
         variant='outline'
         size='sm'
         className={CHIP_CLASS}
-        onClick={() => openLeg(isHome ? 'departure' : 'arrival')}
+        onClick={() => setIsOpen(true)}
       >
         <Plane className='h-3 w-3' aria-hidden='true' />
         {isHome ? 'Add my trip home' : 'Add my arrival'}
       </Button>
-      {modals}
+      {isOpen && (
+        <TravelInfoFlow
+          isOpen
+          trip={trip}
+          currentUserId={currentUserId}
+          direction={isHome ? 'HOME' : 'THERE'}
+          onClose={() => setIsOpen(false)}
+        />
+      )}
     </>
   );
 }

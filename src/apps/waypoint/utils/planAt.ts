@@ -1,4 +1,4 @@
-type ItemKind = 'EVENT' | 'STAY' | 'RENTAL';
+type ItemKind = 'EVENT' | 'STAY' | 'RENTAL' | 'TRAVEL';
 type ChangeKind = 'ADDED' | 'CHANGED' | 'ARCHIVED' | 'UNARCHIVED' | 'DELETED';
 type Value = string | number | boolean | string[] | null;
 type Fields = Record<string, Value>;
@@ -77,6 +77,18 @@ export const TRACKED_FIELDS: Record<ItemKind, readonly string[]> = {
     'returnTime',
     'timezone',
   ],
+  TRAVEL: ['direction', 'way', 'travellerIds', 'legs'],
+};
+
+// Keys are sorted so the same record read back from the server in another key order never reads as a change.
+const sortKeys = (raw: unknown): unknown => {
+  if (Array.isArray(raw)) return raw.map(sortKeys);
+  if (typeof raw !== 'object' || raw === null) return raw;
+  return Object.fromEntries(
+    Object.keys(raw)
+      .sort()
+      .map((key) => [key, sortKeys((raw as Doc)[key])]),
+  );
 };
 
 const toValue = (raw: unknown): Value => {
@@ -85,7 +97,7 @@ const toValue = (raw: unknown): Value => {
   if (Array.isArray(raw)) {
     return raw.every((item) => typeof item === 'string')
       ? (raw as string[])
-      : null;
+      : JSON.stringify(sortKeys(raw));
   }
   if (
     typeof raw === 'object' &&
