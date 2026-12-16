@@ -76,6 +76,38 @@ assert.equal(
   withLogo('https://plaid-merchant-logos.plaid.com/cafe.png'),
   'https://plaid-merchant-logos.plaid.com/cafe.png',
 );
+const withSite = (extra: Record<string, unknown>) =>
+  normalizeTransaction({
+    id: 'w',
+    pendingId: null,
+    accountId: 'x',
+    date: '2026-02-03',
+    amount: 4,
+    merchantName: 'Google Cloud',
+    name: null,
+    isPending: false,
+    ...extra,
+  });
+assert.equal(
+  withSite({ website: 'cloud.google.com' })?.merchantDomain,
+  'cloud.google.com',
+  'a website with no logo still gives a domain',
+);
+assert.equal(
+  withSite({
+    counterparties: [
+      { type: 'payment_processor', website: 'stripe.com' },
+      { type: 'merchant', website: 'https://www.cloud.google.com/' },
+    ],
+  })?.merchantDomain,
+  'cloud.google.com',
+  'the merchant counterparty, never the processor',
+);
+assert.equal(
+  withSite({ counterparties: [{ type: 'payment_app', website: 'venmo.com' }] })
+    ?.merchantDomain,
+  null,
+);
 assert.equal(
   withLogo('http://example.com/cafe.png'),
   null,
@@ -177,6 +209,8 @@ const tx = (
   amountCents: cents,
   merchant: 'Cafe',
   merchantLogo: null,
+  merchantDomain: null,
+  merchantEntityId: null,
   bankName: null,
   category: null,
   isKnownBusiness: false,
@@ -937,6 +971,8 @@ assert.deepEqual(
     amountCents: 4_321,
     merchant: 'Food Lion',
     merchantLogo: null,
+    merchantDomain: null,
+    merchantEntityId: null,
     bankName: null,
     category: null,
     isKnownBusiness: false,
