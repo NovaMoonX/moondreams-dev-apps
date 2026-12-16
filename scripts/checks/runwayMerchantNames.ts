@@ -11,11 +11,17 @@ import {
 } from '../../functions/src/apps/runway/institutionLogos.ts';
 import { planEmailPurchaseFill } from '../../functions/src/apps/runway/email/fillEmailPurchasesPlan.ts';
 import { toShopName } from '../../functions/src/apps/runway/email/parseAlert.ts';
-import { normalizeTransaction } from '../../functions/src/apps/runway/link/normalize.ts';
 import {
+  normalizeTransaction,
+  toDomain,
+  toRegistrableDomain,
+} from '../../functions/src/apps/runway/link/normalize.ts';
+import {
+  fillFromMerchantList,
   findMerchant,
   isKnownBusiness,
   merchantDocId,
+  merchantEntityDocId,
   MERCHANT_NAMES_PATH,
   toMerchantEntries,
   toMerchantKey,
@@ -112,30 +118,29 @@ const entries = toMerchantEntries(
     tx({ categoryPrimary: 'BANK_FEES', merchantName: 'Overdraft' }),
   ].flatMap((entry) => (entry ? [entry] : [])),
 );
-assert.equal(entries.length, 2);
+assert.equal(entries.length, 3, 'the name, the descriptor and the entity');
 assert.deepEqual(
   entries.map(({ name, logo, category }) => ({ name, logo, category })),
-  [
-    {
-      name: 'Amazon',
-      logo: 'https://logos.example/amazon.png',
-      category: 'GENERAL_MERCHANDISE_ONLINE_MARKETPLACES',
-    },
-    {
-      name: 'Amazon',
-      logo: 'https://logos.example/amazon.png',
-      category: 'GENERAL_MERCHANDISE_ONLINE_MARKETPLACES',
-    },
-  ],
+  Array.from({ length: 3 }, () => ({
+    name: 'Amazon',
+    logo: 'https://logos.example/amazon.png',
+    category: 'GENERAL_MERCHANDISE_ONLINE_MARKETPLACES',
+  })),
 );
 assert.deepEqual(
   new Set(entries.map(({ id }) => id)),
-  new Set([merchantDocId('amazon'), merchantDocId('amzn mktp us')]),
+  new Set([
+    merchantDocId('amazon'),
+    merchantDocId('amzn mktp us'),
+    merchantEntityDocId('eyg8o8'),
+  ]),
 );
 // A generic or one-word descriptor that doesn't hold the name never becomes an alias for everyone.
 const aliasCount = (merchantName: string, name: string) => {
-  const one = tx({ merchantName, name });
-  return toMerchantEntries(one ? [one] : []).length;
+  const one = tx({ merchantName, name, merchantEntityId: null });
+  return one
+    ? toMerchantEntries([{ ...one, isKnownBusiness: true }]).length
+    : 0;
 };
 assert.equal(
   aliasCount('Blue Bottle', 'SQ *COFFEE 1234'),
@@ -154,16 +159,26 @@ assert.equal(
   'a named descriptor',
 );
 // A name that equals the descriptor makes one entry; a charge with a logo wins over one without.
-const plain = tx({ merchantName: 'Shell', name: 'Shell', logoUrl: null });
-assert.equal(toMerchantEntries(plain ? [plain] : []).length, 1);
-const shell = tx({ merchantName: 'Shell', name: 'Shell', logoUrl: null });
-const shellLogo = tx({
-  merchantName: 'Shell',
-  name: 'Shell',
-  logoUrl: 'https://logos.example/shell.png',
-});
+const shellTx = (extra: Record<string, unknown>) =>
+  tx({
+    merchantName: 'Shell',
+    name: 'Shell',
+    merchantEntityId: null,
+    ...extra,
+  });
+const plain = shellTx({ logoUrl: null });
 assert.equal(
-  toMerchantEntries([shell, shellLogo].flatMap((e) => (e ? [e] : [])))[0].logo,
+  toMerchantEntries(plain ? [{ ...plain, isKnownBusiness: true }] : []).length,
+  1,
+);
+const shell = shellTx({ logoUrl: null });
+const shellLogo = shellTx({ logoUrl: 'https://logos.example/shell.png' });
+assert.equal(
+  toMerchantEntries(
+    [shell, shellLogo].flatMap((e) =>
+      e ? [{ ...e, isKnownBusiness: true }] : [],
+    ),
+  )[0].logo,
   'https://logos.example/shell.png',
 );
 
@@ -174,11 +189,21 @@ const entry = {
   id: 'x',
   name: 'Shell',
   logo: 'https://logos.example/shell.png',
+  domain: null as string | null,
   category: 'TRANSPORTATION_GAS',
+  isEntity: false,
+  domains: [] as string[],
 };
-const stored = { name: 'Shell', logo: entry.logo, category: entry.category };
+const stored = {
+  name: 'Shell',
+  logo: entry.logo,
+  domain: null,
+  isDomainUnclear: false,
+  category: entry.category,
+};
 assert.deepEqual(toMerchantWrite(entry, undefined, NOW), {
   ...stored,
+  domainVotes: {},
   seenAt: NOW,
 });
 assert.equal(
@@ -210,9 +235,282 @@ assert.equal(
   Object.keys(toMerchantWrite(entry, undefined, NOW) ?? {})
     .sort()
     .join(),
-  'category,logo,name,seenAt',
+  'category,domain,domainVotes,isDomainUnclear,logo,name,seenAt',
   'a document holds nothing about a person',
 );
+
+// Websites: from the charge's own, else the merchant counterparty's; a processor's is never taken; a bare host counts.
+const mark = (extra: Record<string, unknown>) =>
+  tx({ logoUrl: null, ...extra });
+assert.equal(
+  mark({ website: 'https://www.netflix.com/browse' })?.merchantDomain,
+  'netflix.com',
+);
+assert.equal(mark({ website: 'netflix.com' })?.merchantDomain, 'netflix.com');
+assert.equal(mark({ website: 'not a site' })?.merchantDomain, null);
+assert.equal(mark({ website: 'localhost' })?.merchantDomain, null);
+assert.equal(mark({ website: 'javascript:alert(1)' })?.merchantDomain, null);
+const counterparties = [
+  {
+    name: 'Square',
+    type: 'payment_processor',
+    website: 'squareup.com',
+    logo_url: 'https://logos.example/sq.png',
+  },
+  {
+    name: 'Google Cloud',
+    type: 'merchant',
+    website: 'cloud.google.com',
+    logo_url: 'https://logos.example/gc.png',
+  },
+];
+const viaParty = mark({ counterparties });
+assert.equal(viaParty?.merchantDomain, 'cloud.google.com');
+assert.equal(viaParty?.merchantLogo, 'https://logos.example/gc.png');
+assert.equal(
+  mark({ counterparties: [counterparties[0]] })?.merchantDomain,
+  null,
+  'a processor lends no website',
+);
+assert.equal(
+  mark({ counterparties: [counterparties[0]] })?.merchantLogo,
+  null,
+  'a processor lends no logo',
+);
+assert.equal(
+  mark({ website: 'netflix.com', counterparties })?.merchantDomain,
+  'netflix.com',
+  'the charge own website wins',
+);
+assert.equal(
+  mark({ counterparties: [{ name: 'X', website: 'x.example' }] })
+    ?.merchantDomain,
+  'x.example',
+  'a counterparty with no type counts',
+);
+assert.equal(mark({ merchantEntityId: 'abc' })?.merchantEntityId, 'abc');
+
+// The shared list learns the website by votes on a name; an entity document never votes.
+const learned = (
+  merchantDomain: string | null,
+  merchantEntityId: string | null = 'e1',
+) => {
+  const one = tx({
+    merchantName: 'Delta',
+    name: 'Delta',
+    logoUrl: null,
+    website: merchantDomain,
+    merchantEntityId,
+  });
+  return one ? toMerchantEntries([one]) : [];
+};
+const byName = (list: ReturnType<typeof learned>) =>
+  list.find(({ isEntity }) => !isEntity);
+const teach = (
+  site: string | null,
+  stored: Parameters<typeof toMerchantWrite>[1],
+  at = NOW,
+) => toMerchantWrite(byName(learned(site)) as never, stored, at);
+assert.equal(byName(learned('delta.com'))?.domain, 'delta.com');
+assert.equal(
+  byName(learned('help.delta.com'))?.domain,
+  'delta.com',
+  'a subdomain is the same site',
+);
+assert.equal(
+  toRegistrableDomain('https://shop.example.co.uk/x'),
+  'example.co.uk',
+);
+assert.equal(toRegistrableDomain('www.netflix.com'), 'netflix.com');
+assert.equal(toDomain('http://10.0.0.1/'), null, 'an IP address is no website');
+assert.equal(toDomain('shop.example.123'), null, 'a numeric TLD is no website');
+assert.equal(
+  learned('delta.com').find(({ isEntity }) => isEntity)?.id,
+  merchantEntityDocId('e1'),
+);
+const one = teach('delta.com', undefined);
+assert.deepEqual(one?.domainVotes, { 'delta.com': 1 });
+assert.equal(one?.domain, null, 'one sighting is not yet a winner');
+assert.equal(one?.isDomainUnclear, true);
+const two = teach('help.delta.com', { ...one, seenAt: NOW - DAY });
+assert.equal(two?.domain, 'delta.com', 'two sightings of one site win');
+assert.equal(two?.isDomainUnclear, false);
+assert.equal(
+  teach('delta.com', { ...two, seenAt: NOW - DAY }),
+  null,
+  'the winner seen again writes nothing',
+);
+const stray = teach('deltafaucet.com', { ...two, seenAt: NOW - DAY });
+assert.equal(stray?.domain, 'delta.com', 'one stray vote does not unseat it');
+const rivals = toMerchantWrite(
+  byName(learned('deltafaucet.com', 'e2')) as never,
+  {
+    ...two,
+    domainVotes: { 'delta.com': 2, 'deltafaucet.com': 1 },
+    seenAt: NOW - DAY,
+  },
+  NOW,
+);
+assert.equal(rivals?.domain, null, 'under twice the runner-up is unclear');
+assert.equal(rivals?.isDomainUnclear, true);
+const recovered = [1, 2].reduce(
+  (doc) => teach('delta.com', { ...doc, seenAt: NOW - DAY }) ?? doc,
+  rivals,
+);
+assert.equal(recovered?.domain, 'delta.com', 'votes recover after a stray');
+assert.equal(recovered?.isDomainUnclear, false);
+assert.equal(
+  teach(null, { ...two, seenAt: NOW - DAY }),
+  null,
+  'a missing website never erases one',
+);
+const legacy = teach(null, {
+  name: 'Delta',
+  logo: null,
+  domain: 'delta.com',
+  isDomainUnclear: false,
+  category: null,
+  seenAt: NOW - DAY,
+});
+assert.equal(
+  legacy?.domain,
+  'delta.com',
+  'a document written before votes keeps its website',
+);
+const sixSites = teach('f.com', {
+  ...two,
+  domainVotes: Object.fromEntries(
+    ['a', 'b', 'c', 'd', 'e'].map((site, at) => [`${site}.com`, at + 1]),
+  ),
+  seenAt: NOW - DAY,
+});
+assert.equal(Object.keys(sixSites?.domainVotes ?? {}).length, 5);
+assert.equal(
+  sixSites?.domainVotes?.['f.com'],
+  undefined,
+  'the least seen is dropped',
+);
+const twoInOnePage = toMerchantEntries(
+  ['delta.com', 'deltafaucet.com'].flatMap((site, index) => {
+    const one = tx({
+      merchantName: 'Delta',
+      name: 'Delta',
+      logoUrl: null,
+      website: site,
+      merchantEntityId: `e${index}`,
+    });
+    return one ? [one] : [];
+  }),
+);
+assert.deepEqual(byName(twoInOnePage)?.domains, [
+  'delta.com',
+  'deltafaucet.com',
+]);
+assert.equal(
+  twoInOnePage.filter(({ isEntity }) => isEntity).length,
+  2,
+  'each entity keeps its own',
+);
+const entityWrite = toMerchantWrite(
+  twoInOnePage.find(({ isEntity }) => isEntity) as never,
+  {
+    name: 'Delta',
+    logo: null,
+    domain: 'other.com',
+    isDomainUnclear: false,
+    category: null,
+    seenAt: NOW - DAY,
+  },
+  NOW,
+);
+assert.equal(entityWrite?.isDomainUnclear, false, 'an entity is never unclear');
+assert.equal(entityWrite?.domainVotes, undefined, 'an entity never votes');
+
+// Readers: an unclear name has no website and, when rivals share it, no logo; the entity document is read first.
+const listDocs = new Map<string, unknown>([
+  [
+    `${MERCHANT_NAMES_PATH}/${merchantDocId('delta')}`,
+    {
+      name: 'Delta',
+      logo: 'https://logos.example/delta.png',
+      domain: null,
+      domainVotes: { 'delta.com': 2, 'deltafaucet.com': 1 },
+      isDomainUnclear: true,
+      category: null,
+      seenAt: 1,
+    },
+  ],
+  [
+    `${MERCHANT_NAMES_PATH}/${merchantEntityDocId('e9')}`,
+    {
+      name: 'Delta Air Lines',
+      logo: 'https://logos.example/delta.png',
+      domain: 'delta.com',
+      isDomainUnclear: false,
+      category: null,
+      seenAt: 2,
+    },
+  ],
+]);
+const listStore = {
+  doc: (path: string) => ({
+    path,
+    get: async () => ({ data: () => listDocs.get(path) }),
+  }),
+  getAll: async (...refs: { path: string }[]) =>
+    refs.map((ref) => ({ data: () => listDocs.get(ref.path) })),
+} as unknown as Firestore;
+assert.equal((await findMerchant(listStore, 'Delta'))?.domain, null);
+assert.equal(
+  (await findMerchant(listStore, 'Delta'))?.logo,
+  null,
+  'rival companies share no logo by name',
+);
+assert.equal(
+  (await findMerchant(listStore, 'Delta', 'e9'))?.domain,
+  'delta.com',
+);
+assert.equal(
+  (await findMerchant(listStore, 'Delta', 'e9'))?.logo,
+  'https://logos.example/delta.png',
+  'an entity keeps its logo',
+);
+assert.equal(
+  (await findMerchant(listStore, 'Delta', 'e9'))?.name,
+  'Delta Air Lines',
+);
+assert.equal((await findMerchant(listStore, 'Delta', 'nope'))?.domain, null);
+
+// A bank charge missing its website and logo is filled from the entity document; only charges missing something are read.
+const bare = tx({
+  merchantName: 'Delta Air Lines',
+  name: 'DELTA AIR 0062',
+  logoUrl: null,
+  website: null,
+  merchantEntityId: 'e9',
+});
+assert.ok(bare);
+const [filledBare] = await fillFromMerchantList(listStore, [bare]);
+assert.equal(filledBare.merchantDomain, 'delta.com');
+assert.equal(filledBare.merchantLogo, 'https://logos.example/delta.png');
+const complete = {
+  ...bare,
+  merchantLogo: 'https://x.test/l.png',
+  merchantDomain: 'x.test',
+};
+let reads = 0;
+const countingStore = {
+  doc: listStore.doc.bind(listStore),
+  getAll: async (...refs: { path: string }[]) => {
+    reads += 1;
+    return refs.map((ref) => ({ data: () => listDocs.get(ref.path) }));
+  },
+} as unknown as Firestore;
+const [kept] = await fillFromMerchantList(countingStore, [complete]);
+assert.equal(reads, 0, 'a charge with both reads nothing');
+assert.equal(kept.merchantDomain, 'x.test');
+await fillFromMerchantList(countingStore, [bare, { ...bare }]);
+assert.equal(reads, 1, 'one read for the page');
 
 // Email fill-in: a hit gives the clean name, logo and category; a miss or a failing read gives nothing.
 const docs = new Map<string, unknown>([
@@ -221,6 +519,8 @@ const docs = new Map<string, unknown>([
     {
       name: 'Amazon',
       logo: 'https://logos.example/amazon.png',
+      domain: 'amazon.com',
+      isDomainUnclear: false,
       category: null,
       seenAt: 1,
     },
@@ -238,6 +538,7 @@ const fake = (fail: boolean) =>
 assert.deepEqual(await findMerchant(fake(false), 'AMZN Mktp US*9X8Y7Z'), {
   name: 'Amazon',
   logo: 'https://logos.example/amazon.png',
+  domain: 'amazon.com',
   category: null,
   seenAt: 1,
 });
@@ -307,6 +608,26 @@ assert.deepEqual(
     needsHome: null,
     patch: { merchantLogo: known.logo, category: known.category },
   },
+);
+// A website the list knows is filled even when the logo is already there; one already stored is never replaced.
+assert.deepEqual(
+  planEmailPurchaseFill(
+    emailed({ merchantLogo: known.logo }, { needsHome: true }),
+    { ...known, domain: 'amazon.com' },
+    NOW,
+  )?.patch,
+  { merchantDomain: 'amazon.com' },
+);
+assert.equal(
+  planEmailPurchaseFill(
+    emailed(
+      { merchantLogo: known.logo, merchantDomain: 'a.com' },
+      { needsHome: true },
+    ),
+    { ...known, domain: 'amazon.com' },
+    NOW,
+  ),
+  null,
 );
 // A category the person set stays.
 assert.deepEqual(

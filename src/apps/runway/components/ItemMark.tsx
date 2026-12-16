@@ -1,4 +1,6 @@
+import BrandLogoTile from '@/components/BrandLogoTile';
 import { useAppSelector } from '@/store';
+import { useItemLogo } from '@apps/runway/hooks/useItemLogo';
 import { selectItemLooks } from '@apps/runway/store/selectors/runwaySelectors';
 
 interface ItemMarkProps {
@@ -6,16 +8,23 @@ interface ItemMarkProps {
   name: string;
 }
 
-/** An item's emoji at an action row's icon size, or the first letter of its name when it has none. */
+/** An item's logo, else its emoji, at an action row's icon size, or the first letter of its name when it has neither. */
 function ItemMark({ itemId, name }: ItemMarkProps) {
+  const logo = useItemLogo(itemId);
   const emoji = useAppSelector(
     (state) => selectItemLooks(state).get(itemId)?.emoji ?? null,
   );
 
   return (
-    <span className='text-sm leading-none font-semibold'>
-      {emoji ?? Array.from(name.trim())[0]?.toUpperCase() ?? ''}
-    </span>
+    <BrandLogoTile
+      src={logo}
+      className='border-border size-5 shrink-0 rounded border p-px'
+      fallback={
+        <span className='text-sm leading-none font-semibold'>
+          {emoji ?? Array.from(name.trim())[0]?.toUpperCase() ?? ''}
+        </span>
+      }
+    />
   );
 }
 
