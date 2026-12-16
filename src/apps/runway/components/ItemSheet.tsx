@@ -38,6 +38,7 @@ import {
 
 import ActionTiles, { type ActionTile } from '@/components/ActionTiles';
 import ChoiceTilesSheet from '@/components/ChoiceTilesSheet';
+import BankDot from '@apps/runway/components/BankDot';
 import FromSpendView from '@apps/runway/components/FromSpendView';
 import { useFromSpendCandidates } from '@apps/runway/hooks/useFromSpendCandidates';
 
@@ -1619,7 +1620,16 @@ function ItemSheet({
           <ActionRow
             isGrouped
             hasChevron
-            icon={keptInAccount && !isKeptInAsked ? <Landmark /> : <Wallet />}
+            icon={
+              keptInAccount && !isKeptInAsked ? (
+                <BankDot
+                  name={keptInAccount.institution}
+                  linkId={keptInAccount.linkId}
+                />
+              ) : (
+                <Wallet />
+              )
+            }
             label={
               keptInAccount && !isKeptInAsked
                 ? ACCOUNT_WORDS.keptIn(keptInAccount.name)
