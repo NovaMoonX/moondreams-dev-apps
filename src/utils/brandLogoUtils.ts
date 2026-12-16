@@ -6,7 +6,7 @@ export function brandLogoUrl(domain: string): string | null {
     return null;
   }
 
-  return `https://img.logo.dev/${encodeURIComponent(domain)}?token=${encodeURIComponent(LOGO_TOKEN)}&size=96&format=png&fallback=404`;
+  return `https://img.logo.dev/${encodeURIComponent(domain)}?token=${encodeURIComponent(LOGO_TOKEN)}&size=96&format=png&theme=light&fallback=404`;
 }
 
 /** Whether a logo from the logo service can be drawn on this build, so a screen shows its credit only when it may show one. */
