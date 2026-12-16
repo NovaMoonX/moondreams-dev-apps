@@ -1,7 +1,4 @@
-import {
-  formatDateOrdinalUTC,
-  formatRelativeDayUTC,
-} from '@/utils/formatUtils';
+import { formatDateOrdinalUTC, formatNearDayUTC } from '@/utils/formatUtils';
 import { formatCents, formatCentsShort } from '@/utils/moneyUtils';
 import {
   COVERAGE_WORDS,
@@ -19,11 +16,11 @@ import {
 
 export { isSameLookahead, sortProblems };
 
-/** "today", "tomorrow" or "on Nov 18": the day a problem falls on, counted from `today`. */
+/** "today", "tomorrow", "in 3 days" or "on Nov 18": the day a problem falls on, counted from `today`. */
 const onDay = (on: number, today: number) => {
   if (on <= today) return 'today';
-  const relative = formatRelativeDayUTC(on, today, formatDateOrdinalUTC);
-  return relative === 'tomorrow' ? relative : `on ${relative}`;
+  const near = formatNearDayUTC(on, today, formatDateOrdinalUTC);
+  return near === formatDateOrdinalUTC(on) ? `on ${near}` : near;
 };
 
 /** How far the plan covers every bill, counted from today in words that need no year to read: "Your plan covers every bill for the next 12 months", "Your plan comes up short tomorrow". */
@@ -187,7 +184,7 @@ export function describeGroupRow(
     return {
       title: FIX_WORDS.noIncomeMany(group.names),
       detail: FIX_WORDS.firstDueOn(
-        formatRelativeDayUTC(group.on, today, formatDateOrdinalUTC),
+        formatNearDayUTC(group.on, today, formatDateOrdinalUTC),
       ),
     };
   }
@@ -519,7 +516,7 @@ export function describeProblemRow(problem: LookaheadProblem, today: number) {
           ? FIX_WORDS.noPick(name)
           : FIX_WORDS.noIncome(name),
       detail: FIX_WORDS.dueOn(
-        formatRelativeDayUTC(problem.on, today, formatDateOrdinalUTC),
+        formatNearDayUTC(problem.on, today, formatDateOrdinalUTC),
       ),
     };
   }

@@ -113,6 +113,7 @@ export { registerAppUsage } from './appUsage/registerAppUsage.js';
 export { getFirebaseUsage } from './firebaseUsage/getFirebaseUsage.js';
 export { fetchLinkMetadata } from './linkMetadata/fetchLinkMetadata.js';
 export { fetchPageContent } from './linkMetadata/fetchPageContent.js';
+export { getVideoChannel } from './videoSearch/videoChannel.js';
 export { answerPipelineQuestions } from './pipeline/answerPipelineQuestions.js';
 export { mergePipelinePr } from './pipeline/answerPipelineQuestions.js';
 export { settlePipelineAsk } from './pipeline/answerPipelineQuestions.js';
