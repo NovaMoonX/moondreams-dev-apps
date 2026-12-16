@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 
 import {
+  findBrandKeeps,
   getItemLogos,
   getPurchaseBrands,
 } from '../../src/apps/runway/engine/itemLogos.ts';
@@ -59,8 +60,8 @@ const logosOf = ({
 }: {
   versions: OpenVersion[];
   matchBrands?: Record<string, MatchBrand>;
-  byRef?: Map<string, MatchBrand>;
-  byKey?: Map<string, MatchBrand>;
+  byRef?: ReadonlyMap<string, MatchBrand>;
+  byKey?: ReadonlyMap<string, MatchBrand>;
   cardLogos?: Map<string, string>;
 }) =>
   getItemLogos({
@@ -174,5 +175,39 @@ assert.equal(isDrawableLogoSrc('https://x.test/a.png'), true);
 assert.equal(isDrawableLogoSrc('data:image/png;base64,AAAA'), true);
 assert.equal(isDrawableLogoSrc('http://x.test/a.png'), false);
 assert.equal(isDrawableLogoSrc('javascript:alert(1)'), false);
+
+// The server keeps a bill's newest matched charge's brand; a bill that already has it, a fee bill and a charge-less bill are left alone.
+const keeps = (matchBrands: Record<string, MatchBrand>) =>
+  findBrandKeeps({
+    versions: [
+      bill('k1'),
+      bill('k2'),
+      bill('k3', { cardFeeOf: 'card1' }),
+      bill('k4'),
+    ],
+    purchases: [
+      charge('kp1', {
+        billRef: { billId: 'k1' },
+        merchantDomain: 'netflix.com',
+      }),
+      charge('kp2', {
+        billRef: { billId: 'k2' },
+        merchantDomain: 'spotify.com',
+      }),
+      charge('kp3', { billRef: { billId: 'k3' }, merchantDomain: 'bank.com' }),
+    ],
+    matchKeys: {},
+    matchBrands,
+  });
+assert.deepEqual(keeps({ k2: { logo: null, domain: 'spotify.com' } }), [
+  { itemId: 'k1', brand: { logo: null, domain: 'netflix.com' } },
+]);
+assert.deepEqual(
+  keeps({ k1: { logo: 'https://kept.test/a.png', domain: 'old.com' } })[0],
+  {
+    itemId: 'k1',
+    brand: { logo: 'https://kept.test/a.png', domain: 'netflix.com' },
+  },
+);
 
 console.log('runway item logos: ok');

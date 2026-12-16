@@ -1,7 +1,6 @@
 import { runHeldTransaction } from '@apps/runway/store/actions/heldTransaction';
 import {
   doc,
-  runTransaction,
   updateDoc,
   type Transaction,
 } from 'firebase/firestore';
@@ -467,44 +466,6 @@ export async function undoChargeMatch(
             : await sealJson(toMatchSealed(keys, sources, brand), encryption),
       });
     }
-  });
-}
-
-/** Keeps the logo and website a bill's charges carry on its match, for each bill that has kept none yet, so it wears them when its charges have left the window. A quiet write: no change entry, no toast. */
-export async function saveMatchBrands(
-  uid: string,
-  encryption: RunwayEncryption,
-  brands: Readonly<Record<string, MatchBrand>>,
-): Promise<void> {
-  const ids = Object.keys(brands);
-  await runTransaction(db, async (transaction) => {
-    const headers = await Promise.all(
-      ids.map((id) => transaction.get(itemRef(uid, id))),
-    );
-    const writes = await Promise.all(
-      headers.map(async (header, index) => {
-        if (!header.exists()) return null;
-        const kept = await readKeys(
-          header.data() as Partial<PlanItemDoc>,
-          encryption,
-        );
-        if (kept.brand.logo !== null || kept.brand.domain !== null) return null;
-        const id = ids[index];
-        return {
-          id,
-          sealed: await sealJson(
-            toMatchSealed(kept.keys, kept.sources, brands[id]),
-            encryption,
-          ),
-        };
-      }),
-    );
-    writes.forEach((write) => {
-      if (write)
-        transaction.update(itemRef(uid, write.id), {
-          matchSealed: write.sealed,
-        });
-    });
   });
 }
 

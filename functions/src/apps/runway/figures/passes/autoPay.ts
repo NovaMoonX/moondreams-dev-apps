@@ -257,7 +257,7 @@ export async function runAutoMarks(
   }, Promise.resolve(0));
 }
 
-const readMemory = (
+export const readMemory = (
   ctx: PassContext,
   sealed: unknown,
 ): {

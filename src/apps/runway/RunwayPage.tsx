@@ -23,7 +23,6 @@ import ValuesHiddenProvider from '@/components/ValuesHiddenProvider';
 import Loading from '@/ui/Loading';
 import { MaskedText } from '@apps/runway/components/MaskedText';
 import { useDoneForYou } from '@apps/runway/hooks/useDoneForYou';
-import { useMatchBrandBackfill } from '@apps/runway/hooks/useMatchBrandBackfill';
 import {
   pruneDoneForYou,
   setDoneForYouSeen,
@@ -395,7 +394,6 @@ function RunwayContent() {
   useLoadFeatureGates('runway', user?.uid ?? null);
   useRunwaySync(user?.uid ?? null, attempt);
   useSyncOnReturn();
-  useMatchBrandBackfill(today);
   useFreshListenersOnReturn(useIsGateOpen('runway', EMAIL_PURCHASES_GATE_ID));
   const doneForYou = useDoneForYou();
   const [isDoneForYouOpen, setIsDoneForYouOpen] = useState(false);

@@ -128,3 +128,37 @@ export function getItemLogos(input: ItemLogoInput): Map<string, string> {
     }),
   );
 }
+
+export interface BrandKeep {
+  itemId: string;
+  brand: MatchBrand;
+}
+
+/** The brand each bill should keep: its newest ref-matched charge's logo and website, the kept ones standing where that charge has none. A bill whose kept brand already is that, and a card's annual fee, are absent. */
+export function findBrandKeeps(input: {
+  versions: readonly OpenVersion[];
+  purchases: readonly OpenPurchase[];
+  matchKeys: Readonly<Record<string, string[]>>;
+  matchBrands: Readonly<Record<string, MatchBrand>>;
+}): BrandKeep[] {
+  const { byRef } = getPurchaseBrands(
+    input.versions,
+    input.purchases,
+    input.matchKeys,
+  );
+  return [...newestVersions(input.versions).values()].flatMap((version) => {
+    const found = byRef.get(version.itemId);
+    if (version.kind !== 'bill' || version.payload.cardFeeOf || !found) {
+      return [];
+    }
+    const kept = input.matchBrands[version.itemId];
+    const brand = {
+      logo: found.logo ?? kept?.logo ?? null,
+      domain: found.domain ?? kept?.domain ?? null,
+    };
+    return brand.logo === (kept?.logo ?? null) &&
+      brand.domain === (kept?.domain ?? null)
+      ? []
+      : [{ itemId: version.itemId, brand }];
+  });
+}
