@@ -1216,6 +1216,7 @@ function GroupSheet({ groupId, today, dial, onClose }: GroupSheetProps) {
                     return (
                       <ItemRow
                         key={item.id}
+                        logoItemId={item.id}
                         name={version.payload.name}
                         emoji={resolveItemEmoji(
                           version.payload.emoji,
