@@ -229,6 +229,7 @@ export const describeNoticeMark = (
 export const toNoticeSealed = (
   mark: { billId: string; billName: string; dueOn: DateOnly; eventId: string },
   emoji: string | null,
+  senderLogo: string | null = null,
 ): DoneForYouSealed => ({
   title: DONE_FOR_YOU_ENGINE_WORDS.emailPaid(mark.billName),
   detail: null,
@@ -243,6 +244,7 @@ export const toNoticeSealed = (
     billId: mark.billId,
     toName: mark.billName,
     toEmoji: emoji,
+    merchantLogo: senderLogo,
   }),
 });
 

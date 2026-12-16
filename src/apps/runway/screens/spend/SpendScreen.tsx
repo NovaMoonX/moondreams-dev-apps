@@ -42,6 +42,7 @@ import {
 import PurchaseForm from '@apps/runway/forms/PurchaseForm';
 import GroupsScreen from '@apps/runway/screens/spend/GroupsScreen';
 import PurchaseScreen from '@apps/runway/screens/spend/PurchaseScreen';
+import BankDot from '@apps/runway/components/BankDot';
 import MoneyInSheet from '@apps/runway/components/MoneyInSheet';
 import { selectRecentFrom } from '@apps/runway/store/selectors/historySelectors';
 import {
@@ -524,14 +525,43 @@ function SpendScreen() {
       ariaLabel: `${SPEND_FILTER_WORDS.kinds[kind]}, ${kindCounts[kind]}`,
     })),
   ];
-  const sourceOptions = [...sources.entries()]
-    .map(([id, { name, count }]) => ({
+  const toSourceOption = ([id, { name, count }]: [
+    string,
+    { name: string; count: number },
+  ]) => {
+    const card = cards.find((entry) => entry.id === id);
+    const account = accounts.find((entry) => entry.id === id);
+    return {
       value: id,
       label: name,
       detail: String(count),
       ariaLabel: `${name}, ${count}`,
-    }))
-    .sort((a, b) => a.label.localeCompare(b.label));
+      icon: card ? (
+        <BankDot name={card.issuer} linkId={card.linkId} />
+      ) : account ? (
+        <BankDot name={account.institution} linkId={account.linkId} />
+      ) : id === CASH_SOURCE ? (
+        <Wallet
+          className='text-muted-foreground size-5 shrink-0'
+          aria-hidden='true'
+        />
+      ) : undefined,
+      isCard: card !== undefined,
+      isCash: id === CASH_SOURCE,
+    };
+  };
+  const allSourceOptions = [...sources.entries()]
+    .map(toSourceOption)
+    .sort(
+      (a, b) =>
+        Number(a.isCash) - Number(b.isCash) || a.label.localeCompare(b.label),
+    );
+  const cardOptions = allSourceOptions.filter((option) => option.isCard);
+  const accountOptions = allSourceOptions.filter((option) => !option.isCard);
+  const sourceSections = [
+    { title: SPEND_FILTER_WORDS.cards, options: cardOptions },
+    { title: SPEND_FILTER_WORDS.accounts, options: accountOptions },
+  ].filter((section) => section.options.length > 0);
   const formatDollars = (cents: number) =>
     formatCents(cents).replace(/\.00$/, '');
   const activeFilters = [
@@ -545,9 +575,8 @@ function SpendScreen() {
             key: 'from',
             label:
               sourceIds.length === 1
-                ? (sources.get(sourceIds[0])?.name ??
-                  SPEND_FILTER_WORDS.paidWith)
-                : `${sources.get(sourceIds[0])?.name ?? SPEND_FILTER_WORDS.paidWith} and ${sourceIds.length - 1} more`,
+                ? (sources.get(sourceIds[0])?.name ?? SPEND_WORDS.cashOrTyped)
+                : `${sources.get(sourceIds[0])?.name ?? SPEND_WORDS.cashOrTyped} and ${sourceIds.length - 1} more`,
           },
         ]),
     ...(filterId === null
@@ -718,16 +747,25 @@ function SpendScreen() {
                 )}
               </FilterSection>
             )}
-            {sources.size >= 2 && (
-              <FilterSection title={SPEND_FILTER_WORDS.paidWith}>
-                <MultiPillGroup
-                  label={SPEND_FILTER_WORDS.paidWith}
-                  options={sourceOptions}
-                  values={sourceIds}
-                  onChange={showSources}
-                />
-              </FilterSection>
-            )}
+            {sources.size >= 2 &&
+              sourceSections.map((section) => {
+                const own = new Set(section.options.map((o) => o.value));
+                return (
+                  <FilterSection key={section.title} title={section.title}>
+                    <MultiPillGroup
+                      label={section.title}
+                      options={section.options}
+                      values={sourceIds.filter((id) => own.has(id))}
+                      onChange={(ids) =>
+                        showSources([
+                          ...sourceIds.filter((id) => !own.has(id)),
+                          ...ids,
+                        ])
+                      }
+                    />
+                  </FilterSection>
+                );
+              })}
             {isAmountShown && ofKind.length >= 2 && (
               <FilterSection title={SPEND_FILTER_WORDS.amount}>
                 <div className='flex justify-between text-sm tabular-nums'>
