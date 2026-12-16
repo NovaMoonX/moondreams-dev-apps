@@ -5,6 +5,7 @@ import {
   CalendarDays,
   Flame,
   Lightbulb,
+  MessageSquarePlus,
   Pencil,
   ShoppingBasket,
 } from 'lucide-react';
@@ -96,6 +97,12 @@ const getLook = (change: PinchOutsideChange) => {
         title: WORDS.nutritionFilled(change.title),
         undoLabel: WORDS.undoNutritionFilled,
         icon: <Flame />,
+      };
+    case 'tipsAdded':
+      return {
+        title: WORDS.tipsAdded(change.title),
+        undoLabel: WORDS.undoTipsAdded(change.tipIds?.length ?? 0),
+        icon: <MessageSquarePlus />,
       };
   }
 };
@@ -208,7 +215,23 @@ export function useOutsideChanges({
         ({ ingredientId }) => records.get(ingredientId)?.nutritionBy != null,
       );
 
+    const areTipsUndoable = (change: PinchOutsideChange) => {
+      const notes = new Map(
+        (notesByRecipe.get(change.recipeId ?? '') ?? []).map((note) => [
+          note.id,
+          note,
+        ]),
+      );
+      return (change.tipIds ?? []).every((id) => {
+        const note = notes.get(id);
+        return note === undefined || note.updatedAt === change.createdAt;
+      });
+    };
+
     const getStaleNote = (change: PinchOutsideChange) => {
+      if (change.kind === 'tipsAdded' && !areTipsUndoable(change)) {
+        return WORDS.tipsChangedAfter;
+      }
       if (change.kind === 'recipeUpdated' && !isRecipeUndoable(change)) {
         return WORDS.recipeChangedAfter;
       }
@@ -226,15 +249,18 @@ export function useOutsideChanges({
       const isUndone = change.undoneAt !== null;
       const staleNote = getStaleNote(change);
       const isStale = staleNote !== null;
+      const isTips = change.kind === 'tipsAdded';
       const isCounted =
-        change.lines.length > 1 && change.kind.startsWith('recipe');
+        change.lines.length > 1 && (isTips || change.kind.startsWith('recipe'));
       const heroLines = isCounted ? change.lines : change.lines.slice(1);
       return {
         id: change.id,
         createdAt: change.createdAt,
         title: look.title,
         detail: isCounted
-          ? `${change.lines.length} changes`
+          ? isTips
+            ? WORDS.tipCount(change.lines.length)
+            : `${change.lines.length} changes`
           : (change.lines[0] ?? null),
         whyLine: getWho(change.by),
         rowLead: getRowWho(change.by),
