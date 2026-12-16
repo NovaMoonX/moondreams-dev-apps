@@ -250,7 +250,7 @@ Inside Replan today, "Ask Plan with me" proposes the rest of today from now, kee
 - `src/lib/compare/assist.ts` (new, wordless)
 - `functions/src/apps/waypoint/findWaypointStays.ts` (new), `readWaypointListing.ts` (new), `listingPolicy.ts` (new; `LISTING_READ_POLICY`)
 - `functions/src/index.ts`
-- `src/apps/waypoint/components/FindStaysSheet.tsx` (new), `StayIdeaForm.tsx`
+- `src/apps/waypoint/components/FindStaysSheet.tsx` (new), `StayIdeaFields.tsx`
 - `src/apps/waypoint/PRODUCT.md`, `TECHNICAL.md`, `UX.md`
 
 **Context:** PRODUCT "Find stays that fit"; TECHNICAL "Ideas, stays and the compare module" (listing verdict table), "Plan with me price and caps"; board I.7 "Find stays that fit".

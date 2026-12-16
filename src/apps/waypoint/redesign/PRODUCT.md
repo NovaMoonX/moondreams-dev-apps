@@ -1483,7 +1483,7 @@ Each item names what it serves (a, b, c). Gates as in "Who sees the redesign". S
 - [ ] Close-out at scale: "Settle what closed" with its batches, "Who paid these?" with the batch's payer (unset until picked) and any row's own, estimates taking amount and payer in one row, "Just yours" for the person's own, each amount labelled "each" or "total", select to put back or delete, "Leave the rest closed"; asked of Admins and the expense's creator (a)
 - [x] The group expense form as a question flow: what it's for, who, how it's priced (total or each), exact or roughly, how much with worked rows, paid yet (one payer), chips; a draft kept (a, b)
 - [ ] The personal expense flow: the same steps, estimates allowed, fill from a receipt, its row opens details (a, b)
-- [ ] The other forms restyled as audited (no behaviour change except the dates switch, split's running line and Mark paid asking an estimate's amount first) (none on its own)
+- [ ] The other forms restyled as audited (no behaviour change except the dates switch, split's running line and Mark paid asking an estimate's amount first) (none on its own). The Idea form is done: one sheet with Stay as a kind ([#1323](https://github.com/NovaMoonX/moondreams-dev-apps/issues/1323))
 
 **Step 2: Starting a trip, Needs you, a real checklist, the live Overview (Easier planning)**
 - [x] Waypoint's own emoji become icons (kinds, meals, transit, categories, roles, tones, weather, packing, badges), Copy as Markdown in words; today's emoji with the gate closed (Issue 102) (none on its own)
