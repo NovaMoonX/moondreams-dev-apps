@@ -19,8 +19,9 @@ import {
   withHiddenPins,
 } from '@apps/runway/utils/homePins';
 import { readHomeSections } from '@apps/runway/utils/homeSections';
-import type { HomeSectionSetting } from '@apps/runway/types';
-import { toDayStamp } from '@apps/runway/engine/dates';
+import type { CardMoveRecord, HomeSectionSetting } from '@apps/runway/types';
+import { toDayStamp, todayAsUtcDate } from '@apps/runway/engine/dates';
+import { pruneCardMoves } from '@apps/runway/utils/cardMoveRecords';
 import {
   getLevel,
   linkTrackingPeriod,
@@ -80,6 +81,7 @@ export async function ensurePlan(uid: string, encryption: RunwayEncryption) {
       homeSections: null,
       timeZone: null,
       moneyRoutes: null,
+      cardMoves: null,
     } satisfies PlanSealedFields,
     encryption,
   );
@@ -164,6 +166,7 @@ export async function setNotify(
         homeSections: current.homeSections ?? null,
         timeZone: current.timeZone ?? null,
         moneyRoutes: current.moneyRoutes ?? null,
+        cardMoves: current.cardMoves ?? null,
       } satisfies PlanSealedFields,
       encryption,
     );
@@ -187,6 +190,7 @@ export type SealedPatch = Partial<
     | 'homeSections'
     | 'timeZone'
     | 'moneyRoutes'
+    | 'cardMoves'
   >
 >;
 
@@ -220,6 +224,7 @@ export async function sealPlanFields(
       homeSections: current.homeSections ?? null,
       timeZone: current.timeZone ?? null,
       moneyRoutes: current.moneyRoutes ?? null,
+      cardMoves: current.cardMoves ?? null,
       ...patch,
     } satisfies PlanSealedFields,
     encryption,
@@ -337,6 +342,7 @@ export async function dismissHorizonNudge(
         homeSections: current.homeSections ?? null,
         timeZone: current.timeZone ?? null,
         moneyRoutes: current.moneyRoutes ?? null,
+        cardMoves: current.cardMoves ?? null,
       } satisfies PlanSealedFields,
       encryption,
     );
@@ -673,4 +679,78 @@ export async function recordUnlink(
       sealed: changeSealed,
     } satisfies ChangeDoc);
   });
+}
+
+/** Records money the person moved toward a card's due day; reads the plan fresh so another device's records are kept. Unstamped: no figure reads it. */
+export async function addCardMoveRecord(
+  uid: string,
+  encryption: RunwayEncryption,
+  record: CardMoveRecord,
+) {
+  await patchSealedFields(
+    uid,
+    encryption,
+    (current) => {
+      const saved = pruneCardMoves(current.cardMoves ?? null, todayAsUtcDate());
+      return {
+        cardMoves: {
+          ...saved,
+          records: [
+            ...saved.records.filter((entry) => entry.id !== record.id),
+            record,
+          ],
+        },
+      };
+    },
+    false,
+  );
+}
+
+/** Takes one recorded move back; one already gone is left as it is. */
+export async function removeCardMoveRecord(
+  uid: string,
+  encryption: RunwayEncryption,
+  recordId: string,
+) {
+  await patchSealedFields(
+    uid,
+    encryption,
+    (current) => {
+      const saved = pruneCardMoves(current.cardMoves ?? null, todayAsUtcDate());
+      return {
+        cardMoves: {
+          ...saved,
+          records: saved.records.filter((entry) => entry.id !== recordId),
+        },
+      };
+    },
+    false,
+  );
+}
+
+/** Marks a card's due day as needing no more asking about on Home, or asks again. */
+export async function setCardMoveDone(
+  uid: string,
+  encryption: RunwayEncryption,
+  cardId: string,
+  dueOn: number,
+  isDone: boolean,
+) {
+  await patchSealedFields(
+    uid,
+    encryption,
+    (current) => {
+      const saved = pruneCardMoves(current.cardMoves ?? null, todayAsUtcDate());
+      const others = saved.done.filter(
+        (mark) => mark.cardId !== cardId || mark.dueOn !== dueOn,
+      );
+      return {
+        cardMoves: {
+          ...saved,
+          done: isDone ? [...others, { cardId, dueOn }] : others,
+        },
+      };
+    },
+    false,
+  );
 }

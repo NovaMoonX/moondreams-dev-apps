@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 
 import { ArrowRightLeft, ChevronRight } from 'lucide-react';
 
@@ -8,26 +8,26 @@ import DetailSheet from '@/components/DetailSheet';
 import { useNow } from '@/hooks/useNow';
 import { useAppSelector } from '@/store';
 import { formatCents } from '@/utils/moneyUtils';
+import BankBadge from '@apps/runway/components/BankBadge';
 import CardSheets, {
   type OpenedCard,
 } from '@apps/runway/components/CardSheets';
 import { CARD_MOVE_WORDS, joinNames } from '@apps/runway/constants';
 import { getCardName } from '@apps/runway/engine/cardNames';
 import { todayAsUtcDate } from '@apps/runway/engine/dates';
-import type { DueCard } from '@apps/runway/engine/cards';
-import { useCardMoveTicks } from '@apps/runway/hooks/useCardMoveTicks';
 import { useMaskedText } from '@apps/runway/hooks/useMaskedText';
-import { getOpenCardMoves } from '@apps/runway/hooks/useOpenCardMoves';
-import { selectCardMoveRows } from '@apps/runway/store/selectors/cardMoveSelectors';
+import type { getWaitingCardMoves } from '@apps/runway/hooks/useOpenCardMoves';
 import { selectAllCards } from '@apps/runway/store/selectors/runwaySelectors';
 import { describeCardDue } from '@apps/runway/utils/cardText';
 
 function MoveRow({
+  leading,
   title,
   subtitle,
   ariaLabel,
   onClick,
 }: {
+  leading: ReactNode;
   title: string;
   subtitle: string;
   ariaLabel: string;
@@ -41,10 +41,7 @@ function MoveRow({
       onClick={onClick}
       aria-label={ariaLabel}
     >
-      <ArrowRightLeft
-        className='text-muted-foreground h-5 w-5 shrink-0'
-        aria-hidden='true'
-      />
+      {leading}
       <span className='min-w-0 flex-1'>
         <span className='text-foreground block text-sm font-medium'>
           {title}
@@ -67,78 +64,84 @@ function joinFewNames(names: readonly string[]) {
 }
 
 interface CardMoveHomeRowsProps {
-  dueCards: readonly DueCard[];
+  /** The cards with something still to move and not marked "That's all for now". */
+  waiting: ReturnType<typeof getWaitingCardMoves>;
   openedCard: OpenedCard | null;
   onOpenedChange: (open: OpenedCard | null) => void;
 }
 
+/** Home's ask to move money for a card: one row for one card, a list led by each card's bank logo for several; a tap lands on that card's moves. */
 function CardMoveHomeRows({
-  dueCards,
+  waiting,
   openedCard,
   onOpenedChange,
 }: CardMoveHomeRowsProps) {
   const cards = useAppSelector(selectAllCards);
-  const rows = useAppSelector(selectCardMoveRows);
-  const { isTicked } = useCardMoveTicks();
   const [isListOpen, setIsListOpen] = useState(false);
   const mask = useMaskedText();
   const today = todayAsUtcDate(useNow(60_000));
-  const waiting = dueCards
-    .map((due) => ({
-      due,
-      cents: getOpenCardMoves(rows, isTicked, due.card.id, due.dueOn).reduce(
-        (sum, row) => sum + row.cents,
-        0,
-      ),
-      count: getOpenCardMoves(rows, isTicked, due.card.id, due.dueOn).length,
-    }))
-    .filter(({ count }) => count > 0)
-    .map(({ due, cents }) => ({
-      id: due.card.id,
-      name: getCardName(due.card, cards),
-      detail: [
-        mask(formatCents(cents)),
-        describeCardDue(due.card, today, due, true),
-      ]
-        .filter(Boolean)
-        .join(' · '),
-    }));
+  const entries = waiting.map(({ due, cents }) => ({
+    id: due.card.id,
+    card: due.card,
+    name: getCardName(due.card, cards),
+    detail: [
+      mask(formatCents(cents)),
+      describeCardDue(due.card, today, due, true),
+    ]
+      .filter(Boolean)
+      .join(' · '),
+  }));
   const openCard = (cardId: string) => {
     setIsListOpen(false);
-    onOpenedChange({ cardId, view: 'menu' });
+    onOpenedChange({ cardId, view: 'moves' });
   };
-  const single = waiting.length === 1 ? waiting[0] : null;
+  const single = entries.length === 1 ? entries[0] : null;
   return (
     <>
       {single && (
         <MoveRow
+          leading={
+            <BankBadge name={single.card.issuer} linkId={single.card.linkId} />
+          }
           title={CARD_MOVE_WORDS.homeRow(single.name)}
           subtitle={CARD_MOVE_WORDS.homeRowSub}
           ariaLabel={CARD_MOVE_WORDS.openLabel(single.name)}
           onClick={() => openCard(single.id)}
         />
       )}
-      {waiting.length > 1 && (
+      {entries.length > 1 && (
         <MoveRow
-          title={CARD_MOVE_WORDS.homeRowMany(waiting.length)}
-          subtitle={joinFewNames(waiting.map((card) => card.name))}
-          ariaLabel={CARD_MOVE_WORDS.homeRowMany(waiting.length)}
+          leading={
+            <ArrowRightLeft
+              className='text-muted-foreground h-5 w-5 shrink-0'
+              aria-hidden='true'
+            />
+          }
+          title={CARD_MOVE_WORDS.homeRowMany(entries.length)}
+          subtitle={joinFewNames(entries.map((card) => card.name))}
+          ariaLabel={CARD_MOVE_WORDS.homeRowMany(entries.length)}
           onClick={() => setIsListOpen(true)}
         />
       )}
       <DetailSheet
-        isOpen={isListOpen && waiting.length > 1}
+        isOpen={isListOpen && entries.length > 1}
         onClose={() => setIsListOpen(false)}
         title={CARD_MOVE_WORDS.listTitle}
       >
         <div className='flex flex-col gap-2'>
-          {waiting.map((card) => (
+          {entries.map((entry) => (
             <MoveRow
-              key={card.id}
-              title={card.name}
-              subtitle={card.detail}
-              ariaLabel={CARD_MOVE_WORDS.openLabel(card.name)}
-              onClick={() => openCard(card.id)}
+              key={entry.id}
+              leading={
+                <BankBadge
+                  name={entry.card.issuer}
+                  linkId={entry.card.linkId}
+                />
+              }
+              title={entry.name}
+              subtitle={entry.detail}
+              ariaLabel={CARD_MOVE_WORDS.openLabel(entry.name)}
+              onClick={() => openCard(entry.id)}
             />
           ))}
         </div>

@@ -21,6 +21,12 @@ import ReconnectLinkRows from '@apps/runway/components/ReconnectLinkRows';
 import HomeCards from '@apps/runway/screens/home/HomeCards';
 import { useHomeSections } from '@apps/runway/hooks/useHomeSections';
 import HomeAccountsCard from '@apps/runway/components/HomeAccountsCard';
+import { getWaitingCardMoves } from '@apps/runway/hooks/useOpenCardMoves';
+import {
+  selectCardMoveRows,
+  selectCardMovesSaved,
+  selectLandedMoveIds,
+} from '@apps/runway/store/selectors/cardMoveSelectors';
 import HoldsPromptRow from '@apps/runway/components/HoldsPromptRow';
 import BankBackedRow from '@apps/runway/components/BankBackedRow';
 import EmailOverdueRow from '@apps/runway/components/EmailOverdueRow';
@@ -144,6 +150,9 @@ function HomeScreen() {
   const [isAddingPurchase, setIsAddingPurchase] = useState(false);
   const [isArranging, setIsArranging] = useState(false);
   const [movedCard, setMovedCard] = useState<OpenedCard | null>(null);
+  const moveRows = useAppSelector(selectCardMoveRows);
+  const savedMoves = useAppSelector(selectCardMovesSaved);
+  const landedMoves = useAppSelector(selectLandedMoveIds);
   const { openView, openDay, showTab, showPlanSection } = useRunwayUrlState();
 
   if (!isLoaded) {
@@ -185,6 +194,12 @@ function HomeScreen() {
           bankDue,
         )
       : [];
+  const waitingMoves = getWaitingCardMoves(
+    moveRows,
+    savedMoves,
+    landedMoves,
+    dueCards,
+  );
   const hasRanges = rangeSides.income || rangeSides.expense;
   const isSettled = isLedgerReady && lookahead !== null;
   const hasWarnings =
@@ -298,16 +313,18 @@ function HomeScreen() {
       {isLedgerReady && (
         <>
           <ReconnectLinkRows />
-          <HoldsPromptRow isHeldBack={isMainAskShown} />
+          <CardMoveHomeRows
+            waiting={waitingMoves}
+            openedCard={movedCard}
+            onOpenedChange={setMovedCard}
+          />
+          <HoldsPromptRow
+            isHeldBack={isMainAskShown || waitingMoves.length > 0}
+          />
           {!hasWarnings && <EmailOverdueRow />}
           <LevelGate level='track'>
             <NeedsHomeDoor />
           </LevelGate>
-          <CardMoveHomeRows
-            dueCards={dueCards}
-            openedCard={movedCard}
-            onOpenedChange={setMovedCard}
-          />
           <DueBillsCard lookahead={lookahead} today={today} overflow='door' />
           {!isAddingPurchase && (
             <DraftPickUpRow

@@ -120,6 +120,7 @@ const PLAN_SEALED_FIELDS_FIELDS = {
   homeSections: 'notUseful',
   timeZone: 'notUseful',
   moneyRoutes: 'notUseful',
+  cardMoves: 'notUseful',
 } satisfies Record<keyof PlanSealedFields, ShareDecision>;
 
 const MONEY_ROUTE_FIELDS = {
