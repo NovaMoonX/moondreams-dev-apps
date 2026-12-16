@@ -30,6 +30,10 @@ interface PlaceDetailsDrawerProps {
   onMoveToDay?: (() => void) | null;
   /** Offers to link or add an expense while this item has none and nobody marked it as needing none. */
   expenseTarget?: { link: ExpenseLink; getSubject: () => RelatedSubject } | null;
+  /** Sits first in the body, above the photo. */
+  lead?: ReactNode;
+  /** The to-dos have their own block, so the row that links or adds one is left out. */
+  isTodoRowHidden?: boolean;
   children: ReactNode;
 }
 
@@ -50,13 +54,15 @@ export function PlaceDetailsDrawer({
   onChangeTime,
   onMoveToDay,
   expenseTarget = null,
+  lead = null,
+  isTodoRowHidden = false,
   children,
 }: PlaceDetailsDrawerProps) {
   const { startLinkExpense, startLinkChecklist, canAddExpenses, canManageChecklist } = useRelatedFlow();
   const hasExpense = useHasExpense(expenseTarget?.link.kind ?? 'EVENT', expenseTarget?.link.id ?? '');
   const isNoExpense = useIsNoExpense(expenseTarget?.link.kind ?? 'EVENT', expenseTarget?.link.id ?? '');
   const canLinkExpense = expenseTarget !== null && canAddExpenses && !hasExpense && !isNoExpense;
-  const canLinkTodo = expenseTarget !== null && canManageChecklist && expenseTarget.getSubject().tracksTodos;
+  const canLinkTodo = expenseTarget !== null && !isTodoRowHidden && canManageChecklist && expenseTarget.getSubject().tracksTodos;
   const canNavigate = getMapNavigationUrl(location) !== null;
   const hasMoreActions = Boolean(onStack || onArchive || onSuggest || onChangeTime || onMoveToDay || canLinkExpense || canLinkTodo);
   const primaryLabel = canNavigate ? 'Navigate' : linkUrl ? 'Visit site' : onEdit ? 'Modify' : null;
@@ -112,6 +118,7 @@ export function PlaceDetailsDrawer({
   return (
     <Drawer isOpen={isOpen} onClose={onClose} title={title} showCloseButton={true} footer={getFooter()}>
       <div className='space-y-4'>
+        {lead}
         {imageUrl && (
           <FallbackImage src={imageUrl} alt='' className='aspect-video max-h-36 w-full rounded-lg object-cover' />
         )}

@@ -43,7 +43,9 @@ import DetailSheet from '@/components/DetailSheet';
 import { useLocalStoragePreference } from '@/hooks/useLocalStoragePreference';
 import { usePageHistory } from '@/hooks/useBackHistory';
 import { useKeyboardShortcuts } from '@/hooks/useKeyboardShortcuts';
-import { useAppDispatch, type RootState } from '@/store';
+import { useAppDispatch, useAppSelector, type RootState } from '@/store';
+import { selectOpenDueBeforeEvent } from '@apps/waypoint/store/dueBeforeEventSelectors';
+import { countOverdue } from '@apps/waypoint/utils/eventTodoBlock';
 import EditTripMealsModal from '@apps/waypoint/components/EditTripMealsModal';
 import { useMediaQuery } from '@/hooks/useMediaQuery';
 import { useNow } from '@/hooks/useNow';
@@ -165,6 +167,17 @@ function TripDetailPage({ trip, events, currentUserId, onBack }: TripDetailPageP
   const showHeaderExtras = !hasAppNav || sectionTab === '';
   const isNestedScreen = hasAppNav && sectionTab !== '';
   const isEasierPlanning = useIsGateOpen('waypoint', 'easier-planning');
+  const overdueCount = useAppSelector((state) =>
+    isEasierPlanning
+      ? countOverdue(
+          selectOpenDueBeforeEvent(state, currentUserId, trip.id, now).map((row) => ({
+            dayIndex: row.eventDue.event.dayIndex,
+            dueAt: row.eventDue.dueAt,
+          })),
+          now,
+        )
+      : 0,
+  );
   const getSubviewTitle = () => {
     if (!hasAppNav) return undefined;
     if (sectionTab === 'checklist' && isEasierPlanning) return 'Checklist';
@@ -1143,6 +1156,7 @@ function TripDetailPage({ trip, events, currentUserId, onBack }: TripDetailPageP
           now={now}
           value={navTab}
           showProgress={showProgress}
+          overdueCount={overdueCount}
           onChange={setSectionTab}
         />
       ) : (
