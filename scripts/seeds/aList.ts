@@ -713,8 +713,17 @@ async function writeSeedEmail(
     removedViewing: null,
     priorViewing: null,
     watchlistKey: null,
+    cancelCandidates: null,
     undoneAt: null,
   };
+  const missedCancel = viewings.find(
+    (viewing) =>
+      viewing.status === 'PLANNED' &&
+      viewing.amcConfirmation === null &&
+      (viewing.theatre ?? null) !== null &&
+      viewing.id !== matrix.id &&
+      viewing.showtimeAt > context.now,
+  );
   const events: SeedEmailEvent[] = [
     {
       ...base,
@@ -768,11 +777,29 @@ async function writeSeedEmail(
       id: 'seed-email-cancel-not-found',
       receivedAt: at(40),
       outcome: 'cancelNotFound',
-      subject: 'Your AMC Theatres reservation was cancelled',
+      subject: 'Your A-List Reservation Cancelation',
       snippet:
-        'We’ve cancelled your reservation. Quiet Coast. Confirmation 0195443388.',
-      movieTitle: quietCoast.movie.title,
-      showtimeAt: getShowtime(context.now, 3, 20, 15),
+        'AMC Theatres body, p{margin:0; padding:0;} img{height:auto;}\nWe’ve canceled your reservation as requested.\nConfirmation #: 0195443388\nRefund Date: 11/13/2026',
+      ...(missedCancel === undefined
+        ? {
+            movieTitle: quietCoast.movie.title,
+            showtimeAt: getShowtime(context.now, 3, 20, 15),
+          }
+        : {
+            movieTitle: missedCancel.movie.title,
+            showtimeAt: missedCancel.showtimeAt,
+            theatreName: 'AMC Town Center 20',
+            cancelCandidates: [
+              {
+                viewingId: missedCancel.id,
+                title: missedCancel.movie.title,
+                showtimeAt: missedCancel.showtimeAt,
+                theatreName: missedCancel.theatre?.name ?? null,
+                verdict: `Another theater (${missedCancel.theatre?.name ?? ''})`,
+                isChosen: false,
+              },
+            ],
+          }),
       confirmation: '0195443388',
     },
     {
