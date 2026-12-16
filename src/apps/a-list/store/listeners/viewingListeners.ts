@@ -20,10 +20,17 @@ export function startViewingsListener(
   return onSnapshot(
     viewingsRef,
     (snapshot) => {
-      const viewings = snapshot.docs.map((viewingSnapshot) => ({
-        ...(viewingSnapshot.data() as Viewing),
-        id: viewingSnapshot.id,
-      }));
+      const viewings = snapshot.docs.map((viewingSnapshot) => {
+        const data = viewingSnapshot.data() as Partial<Viewing>;
+        return {
+          ...(data as Viewing),
+          id: viewingSnapshot.id,
+          amcConfirmation: data.amcConfirmation ?? null,
+          amcTicketCount: data.amcTicketCount ?? null,
+          amcRefundedOrders: data.amcRefundedOrders ?? null,
+          emailEventId: data.emailEventId ?? null,
+        };
+      });
       onChange(viewings);
     },
     onError,
