@@ -107,7 +107,7 @@ function EmailReading({
         <div className='flex items-center gap-3'>
           <span
             aria-hidden
-            className='bg-primary/15 text-primary flex size-10 shrink-0 items-center justify-center rounded-full text-base font-semibold'
+            className='bg-primary/15 text-primary dark:text-foreground flex size-10 shrink-0 items-center justify-center rounded-full text-base font-semibold'
           >
             {senderInitial(name, address)}
           </span>
