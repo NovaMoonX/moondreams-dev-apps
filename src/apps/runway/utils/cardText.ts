@@ -124,17 +124,21 @@ export const getCardDueNow = (
 export const dayOf = (date: DateOnly) =>
   formatDateOrdinalUTC(date).replace(/ /g, '\u00a0');
 
+/** When the card is due, in words; `isShort` is a list row's one-line form ("Overdue", the date alone), the sheet keeps the full line. */
 export function describeCardDue(
   card: OpenCard,
   today: DateOnly,
   due: DueCard | null,
+  isShort = false,
 ): string | null {
   if (due?.isPastDue) {
+    if (isShort) return CARD_WORDS.overdue;
     return Math.round((today - due.dueOn) / 86_400_000) <= NEAR_DAY_LIMIT
       ? CARD_WORDS.pastDueNear(formatNearDayUTC(due.dueOn, today, dayOf))
       : CARD_WORDS.pastDueSince(dayOf(due.dueOn));
   }
   if (due?.rolledFrom) {
+    if (isShort) return CARD_WORDS.dueOn(dayOf(due.dueOn));
     return CARD_WORDS.dueRolled(dayOf(due.dueOn), dayOf(due.rolledFrom));
   }
   const dueOn = due?.dueOn ?? getNextDueOn(card.dueDay, today);

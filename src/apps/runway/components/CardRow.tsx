@@ -20,7 +20,6 @@ import {
 import { getMinimumDue } from '@apps/runway/engine/cards';
 import type { DateOnly, OpenCard } from '@apps/runway/types';
 import {
-  dayOf,
   describeCardDue,
   describeMinimumShort,
   getCardDueNow,
@@ -90,11 +89,7 @@ function CardRow({
           link.cardDetails === 'needsConsent',
       ),
   );
-  // Beside a minimum a "not paid by" tail would run the line to three rows at 320px, so only the date stays.
-  const dueText =
-    isMinimumShown && due?.rolledFrom
-      ? CARD_WORDS.dueOn(dayOf(due.dueOn))
-      : describeCardDue(card, today, due);
+  const dueText = describeCardDue(card, today, due, true);
   const detail =
     dueText ??
     (reserveCents > 0

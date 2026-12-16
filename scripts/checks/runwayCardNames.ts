@@ -99,19 +99,22 @@ assert.equal(
 
 console.log('Runway card names: ok');
 
-const pastDue = (daysAgo: number) =>
-  describeCardDue(dueCard(10), today, {
-    card: dueCard(10),
-    dueOn: today - daysAgo * 86_400_000,
-    inDays: -daysAgo,
-    isPastDue: true,
-    rolledFrom: null,
-    waitingCents: 100,
-  });
+const pastDue = (daysAgo: number, isShort = false) =>
+  describeCardDue(
+    dueCard(10),
+    today,
+    {
+      card: dueCard(10),
+      dueOn: today - daysAgo * 86_400_000,
+      inDays: -daysAgo,
+      isPastDue: true,
+      rolledFrom: null,
+      waitingCents: 100,
+    },
+    isShort,
+  );
+assert.equal(pastDue(2, true), 'Overdue', 'a row says overdue in one word');
+assert.equal(pastDue(9, true), 'Overdue', 'a row says overdue at any age');
 assert.equal(pastDue(1), 'Was due yesterday', 'past due yesterday in words');
 assert.equal(pastDue(3), 'Was due 3 days ago', 'three days back in words');
-assert.equal(
-  pastDue(4),
-  'Past due since Dec 6th',
-  'four days back is a date',
-);
+assert.equal(pastDue(4), 'Past due since Dec 6th', 'four days back is a date');

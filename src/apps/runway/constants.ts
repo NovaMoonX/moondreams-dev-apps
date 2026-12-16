@@ -5612,6 +5612,7 @@ export const CARD_WORDS = {
   notPaidBy: (date: string) => `Not paid by ${date}`,
   pastDueSince: (when: string) => `Past due since ${when}`,
   pastDueNear: (when: string) => `Was due ${when}`,
+  overdue: 'Overdue',
   dueRolled: (due: string, since: string) =>
     `Due\u00a0${due} · not paid by ${since}`,
   changeAdded: (name: string, owed: string | null) =>
