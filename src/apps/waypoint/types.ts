@@ -19,7 +19,8 @@ export type ExpenseCategory =
   | 'ACTIVITIES'
   | 'SHOPPING'
   | 'OTHER';
-export type ChecklistPick = ChecklistCategory | 'ALL' | 'MINE';
+/** A list's pick: a category, everything, the person's own, or a saved label (`LABEL:Gifts`). */
+export type ChecklistPick = ChecklistCategory | 'ALL' | 'MINE' | `LABEL:${string}`;
 
 export type ChecklistCategory =
   | 'DOCUMENTS'
@@ -76,6 +77,8 @@ export interface TripSpace {
   noExpenseKeys: string[];
   /** Meals the Timeline points out when a day has none; `null` means the default (lunch and dinner), `[]` means off. Older documents lack it. */
   watchedMeals: MealType[] | null;
+  /** Labels typed on shared to-dos, offered as pills to everyone. Older documents lack it. */
+  checklistLabels: string[];
   /** The dates are a guess for now ('Mar 11 to 14 · dates not final'); `null` and older documents read as false. */
   areDatesTentative: boolean | null;
   /**

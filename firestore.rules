@@ -902,13 +902,19 @@ service cloud.firestore {
 
       // Editors change what the trip is about; members, ownership, archiving, the invite code and the album are not theirs.
       function isContentUpdate() {
-        return changedKeys().hasOnly(['title', 'coverImageUrl', 'startDate', 'endDate', 'timezone', 'city', 'defaultCurrency', 'noExpenseKeys', 'watchedMeals', 'areDatesTentative', 'lastEditedAt'])
-          && isTentativeFlagValid();
+        return changedKeys().hasOnly(['title', 'coverImageUrl', 'startDate', 'endDate', 'timezone', 'city', 'defaultCurrency', 'noExpenseKeys', 'checklistLabels', 'watchedMeals', 'areDatesTentative', 'lastEditedAt'])
+          && isTentativeFlagValid()
+          && isChecklistLabelsValid();
       }
 
       function isTentativeFlagValid() {
         let flag = request.resource.data.get('areDatesTentative', null);
         return flag == null || flag is bool;
+      }
+
+      function isChecklistLabelsValid() {
+        let labels = request.resource.data.get('checklistLabels', []);
+        return labels is list && labels.size() <= 30;
       }
 
       // Any member sets the album once; changing or clearing it is an editor's, and the setter is always the caller.
