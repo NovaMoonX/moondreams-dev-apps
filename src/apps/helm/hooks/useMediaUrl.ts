@@ -1,5 +1,9 @@
 import { useAuth } from '@/hooks/useAuth';
-import { useSealedObjectUrl } from '@/hooks/useSealedObjectUrl';
+import {
+  type SealedObject,
+  useSealedObjectUrl,
+  useSealedObjectUrls,
+} from '@/hooks/useSealedObjectUrl';
 import { getHelmEncryption } from '@apps/helm/queries/helmKeyQueries';
 import { openBytes } from '@apps/helm/security';
 import type { OpenMedia } from '@apps/helm/types';
@@ -29,4 +33,28 @@ export function useMediaUrl(
     },
     isEnabled: uid !== null && media !== null && !media.isUnreadable,
   });
+}
+
+/** Object URLs for several photos' full pictures, keyed by media id, opened in the order given, for the full-screen viewer that steps through a record's photos. */
+export function useMediaUrls(media: OpenMedia[]) {
+  const { user } = useAuth();
+  const uid = user?.uid ?? null;
+  const objects: SealedObject[] = uid
+    ? media
+        .filter((entry) => !entry.isUnreadable)
+        .map((entry) => ({
+          id: entry.id,
+          path: getMediaObjectPath(uid, entry.id, false),
+          nonce: entry.bytesNonce ?? '',
+          contentType: entry.mimeType ?? 'image/webp',
+          open: async (bytes, nonce) => {
+            const encryption = await getHelmEncryption(uid);
+            if (encryption.keyId !== entry.keyId) {
+              throw new Error('A photo was sealed with another key.');
+            }
+            return openBytes(bytes, nonce, encryption);
+          },
+        }))
+    : [];
+  return useSealedObjectUrls(objects, uid !== null);
 }
