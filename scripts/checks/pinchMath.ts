@@ -7182,7 +7182,18 @@ const r2Ingredients = new Map(
   ].map((entry) => [entry.id, entry]),
 );
 const r2Sources = new Map([
-  ['se', { id: 'se', label: 'Serious Eats', createdAt: 0, updatedAt: 0 }],
+  [
+    'se',
+    {
+      id: 'se',
+      label: 'Serious Eats',
+      imagePath: null,
+      channelImageUrl: null,
+      channelCheckedAt: null,
+      createdAt: 0,
+      updatedAt: 0,
+    },
+  ],
 ]);
 const r2Recipe = (
   id: string,
@@ -10906,6 +10917,7 @@ assert.equal(
       },
       updatedAt: 1000,
       lastDigestDay: null,
+      assistantSourcesFilledAt: null,
     },
     'a first change writes the whole document, the defaults under it',
   );
