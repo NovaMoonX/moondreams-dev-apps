@@ -9,6 +9,7 @@ import {
 import { useActionModal } from '@moondreamsdev/dreamer-ui/hooks';
 import { X } from 'lucide-react';
 
+import { useIsGateOpen } from '@/hooks/useFeatureGates';
 import DeleteIconButton from '@/components/DeleteIconButton';
 import FormSheet from '@/components/FormSheet';
 import LinkPreviewCard from '@/components/LinkPreviewCard';
@@ -18,7 +19,8 @@ import { PillGroup } from '@/components/PillGroup';
 import SegmentedControl from '@/components/SegmentedControl';
 import { useDiscardGuard } from '@/hooks/useDiscardGuard';
 import { useLinkPreview } from '@/hooks/useLinkPreview';
-import type { ComparePricePeriod } from '@/lib/compare/types';
+import PlaceAutocompleteInput from '@/components/forms/PlaceAutocompleteInput';
+import type { ComparePlace, ComparePricePeriod } from '@/lib/compare/types';
 import { pageContentQueryOptions } from '@/lib/pageContent/pageContentQueries';
 import { getErrorMessage } from '@/utils/errorUtils';
 import { centsToInputValue, parseMoneyToCents } from '@/utils/moneyUtils';
@@ -62,6 +64,8 @@ interface StayFormValues {
   lastNight: number;
   price: string;
   period: ComparePricePeriod;
+  area: string;
+  location: ComparePlace | null;
   facts: Record<StayFactKey, string>;
   notes: string;
 }
@@ -86,6 +90,8 @@ const getInitialValues = (
     lastNight: Math.min(Math.max(last, first), nightCount - 1),
     price: centsToInputValue(stay?.candidate.priceMinor ?? null),
     period: stay?.candidate.pricePeriod ?? 'TOTAL',
+    area: stay?.candidate.location?.label ?? '',
+    location: stay?.candidate.location ?? null,
     facts: Object.fromEntries(
       STAY_FACT_KEYS.map((key) => [
         key,
@@ -126,6 +132,7 @@ function StayIdeaForm({
   onDelete,
   onClose,
 }: StayIdeaFormProps) {
+  const isEasierPlanning = useIsGateOpen('waypoint', 'easier-planning');
   const { confirm } = useActionModal();
   const [initial] = useState(() => getInitialValues(trip, idea));
   const [values, setValues] = useState(initial);
@@ -168,6 +175,7 @@ function StayIdeaForm({
       priceMinor,
       pricePeriod: priceMinor === null ? null : values.period,
       currency: base.candidate.currency ?? trip.defaultCurrency ?? 'USD',
+      location: values.location,
     },
     firstNightIndex: isSome ? values.firstNight : null,
     lastNightIndex: isSome ? values.lastNight : null,
@@ -351,6 +359,39 @@ function StayIdeaForm({
             <p className='text-muted-foreground text-sm'>{workedLine}</p>
           )}
         </div>
+        {isEasierPlanning && (
+          <PlaceAutocompleteInput
+            label='Area'
+            placeholder='Neighbourhood or address'
+            value={values.area}
+            bias={
+              trip.city === null
+                ? undefined
+                : {
+                    latitude: trip.city.latitude,
+                    longitude: trip.city.longitude,
+                  }
+            }
+            onChange={(area) =>
+              patch({
+                area,
+                location:
+                  area === values.location?.label ? values.location : null,
+              })
+            }
+            onSelect={(result) =>
+              patch({
+                area: result.name,
+                location: {
+                  label: result.name,
+                  placeId: result.place.placeId,
+                  latitude: result.latitude,
+                  longitude: result.longitude,
+                },
+              })
+            }
+          />
+        )}
         <div className='space-y-2'>
           <Label>What the listing says (all optional)</Label>
           <div className='grid grid-cols-2 gap-3'>
