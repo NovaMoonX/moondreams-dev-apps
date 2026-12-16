@@ -1574,6 +1574,7 @@ async function writeSeedHistory(
 }
 
 const SEED_FEE_BILL = 'seed-bill-venture-fee';
+const SEED_SAPPHIRE_FEE_BILL = 'seed-bill-sapphire-fee';
 const SEED_VENTURE_CARD = 'seed-card-venture';
 const SEED_LINK = 'seed-link-capital-one';
 const SEED_WEALTHFRONT_LINK = 'seed-link-wealthfront';
@@ -1610,9 +1611,14 @@ async function writeSeedCards(
     {
       id: SEED_CHASE_CARD,
       sealed: {
-        issuer: 'Chase',
+        issuer: 'Chase Sapphire Preferred',
         name: null,
         dueDay: new Date(today - 3 * DAY_MS).getUTCDate(),
+        annualFee: {
+          cents: 9_500,
+          firstDueOn: today + 40 * DAY_MS,
+          billId: SEED_SAPPHIRE_FEE_BILL,
+        },
       },
       createdAt: createdAt + 60_000,
     },
@@ -1659,6 +1665,14 @@ async function writeSeedCards(
     priority: 'should',
     orderIndex: 6,
   });
+  const sapphireFeeBill = buildFeeBill({
+    cardId: SEED_CHASE_CARD,
+    name: CARD_FEE_WORDS.billName('Chase Sapphire Preferred'),
+    cents: 9_500,
+    firstDueOn: today + 40 * DAY_MS,
+    priority: 'should',
+    orderIndex: 7,
+  });
   const feeGroup: GroupSealed = {
     name: CARD_FEE_WORDS.groupName,
     startingPriority: null,
@@ -1681,6 +1695,16 @@ async function writeSeedCards(
         feeBill.name,
         formatCents(39_500),
         formatDateOrdinalUTC(today + 120 * DAY_MS),
+      ),
+    },
+    {
+      id: SEED_SAPPHIRE_FEE_BILL,
+      kind: 'bill' as const,
+      payload: sapphireFeeBill,
+      summary: CARD_FEE_WORDS.billAdded(
+        sapphireFeeBill.name,
+        formatCents(9_500),
+        formatDateOrdinalUTC(today + 40 * DAY_MS),
       ),
     },
   ];
@@ -3190,7 +3214,7 @@ async function writeSeedBills(
     ),
     monthly(
       'seed-bill-streaming',
-      'Streaming',
+      'Netflix',
       null,
       'want',
       1,
@@ -4582,7 +4606,20 @@ async function writeSeedPurchases(
     accountId: string | null;
     cardId: string | null;
     category?: string;
+    merchantLogo?: string;
+    merchantDomain?: string;
   }[] = [
+    {
+      id: 'seed-link-purchase-google-cloud',
+      daysAgo: 1,
+      merchant: 'Google Cloud',
+      amountCents: 1_842,
+      status: 'posted',
+      accountId: null,
+      cardId: SEED_VENTURE_CARD,
+      category: 'GENERAL_SERVICES_OTHER_GENERAL_SERVICES',
+      merchantDomain: 'cloud.google.com',
+    },
     {
       id: 'seed-link-purchase-coffee',
       daysAgo: 1,
@@ -4608,7 +4645,7 @@ async function writeSeedPurchases(
       merchant: 'CVS Pharmacy',
       amountCents: 2_350,
       status: 'posted',
-      accountId: 'seed-account-checking-a',
+      accountId: 'seed-account-checking-b',
       cardId: null,
     },
     {
@@ -4650,6 +4687,8 @@ async function writeSeedPurchases(
       accountId: null,
       cardId: SEED_DISCOVER_CARD,
       category: 'GENERAL_MERCHANDISE_ONLINE_MARKETPLACES',
+      merchantLogo: 'https://plaid-merchant-logos.plaid.com/amazon_68.png',
+      merchantDomain: 'amazon.com',
     },
     {
       id: 'seed-link-card-refund',
@@ -4876,6 +4915,8 @@ async function writeSeedPurchases(
             tickedDayKey: null,
             category: entry.category ?? null,
             ruleId: null,
+            merchantLogo: entry.merchantLogo ?? null,
+            merchantDomain: entry.merchantDomain ?? null,
           } satisfies PurchaseSealed,
           encryption,
         ),
@@ -4884,6 +4925,64 @@ async function writeSeedPurchases(
         emailWaitUntil: null,
       } satisfies PurchaseDoc);
     }),
+  );
+  // The bank's Netflix charge last month, already matched to the Netflix bill, carrying the logo the bank sent.
+  const netflixDueOn = Date.UTC(
+    new Date(today).getUTCFullYear(),
+    new Date(today).getUTCMonth() -
+      (new Date(today).getUTCDate() >= 20 ? 0 : 1),
+    20,
+  );
+  const netflixCreatedAt = netflixDueOn + 12 * 3_600_000;
+  batch.set(
+    context.firestore.doc(`${plan}/purchases/seed-link-purchase-netflix`),
+    {
+      id: 'seed-link-purchase-netflix',
+      date: netflixDueOn,
+      source: 'link',
+      status: 'posted',
+      wasPending: false,
+      needsHome: false,
+      accountId: null,
+      expenseId: null,
+      dedupeKey: 'seed-link-purchase-netflix-dedupe',
+      createdAt: netflixCreatedAt,
+      updatedAt: netflixCreatedAt,
+      sealed: await sealJson(
+        {
+          amountCents: 1_599,
+          merchant: 'Netflix',
+          label: null,
+          note: null,
+          lines: [],
+          refundOfId: null,
+          paidByCardId: SEED_VENTURE_CARD,
+          link: null,
+          receiptText: null,
+          costRef: null,
+          billRef: {
+            billId: 'seed-bill-streaming',
+            dueOn: netflixDueOn,
+            moveId: '',
+          },
+          notSameAs: null,
+          incomeDayId: null,
+          assignedBy: 'auto',
+          pairedWithId: null,
+          pairKind: null,
+          cardPaymentMoveId: null,
+          tickedDayKey: null,
+          category: 'ENTERTAINMENT_TV_AND_MOVIES',
+          ruleId: null,
+          merchantLogo: 'https://plaid-merchant-logos.plaid.com/netflix_29.png',
+          merchantDomain: 'netflix.com',
+        } satisfies PurchaseSealed,
+        encryption,
+      ),
+      emailEventId: null,
+      emailWaiting: null,
+      emailWaitUntil: null,
+    } satisfies PurchaseDoc,
   );
   const ruled = await seedRules(context, plan, encryption, today);
   const done = await seedDoneForYou(context, plan, encryption, today);
@@ -4959,7 +5058,7 @@ async function writeSeedPurchases(
     purchases.length +
     waiting.length +
     changes.length +
-    1 +
+    2 +
     ruled +
     done +
     alerted +
