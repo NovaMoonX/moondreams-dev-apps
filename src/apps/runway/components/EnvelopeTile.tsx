@@ -19,6 +19,7 @@ import {
   PLAN_SELECT_WORDS,
   PRIORITY_DIAL_WORDS,
   PRIORITY_LABELS,
+  HOLDS_PROMPT_WORDS,
 } from '@apps/runway/constants';
 import { useIncomeDaysPerMonth } from '@apps/runway/hooks/useGroupFigures';
 import { describeEnvelopeMonthly } from '@apps/runway/utils/billText';
@@ -39,8 +40,12 @@ import {
 } from '@apps/runway/engine/parts';
 import { isCountedAt } from '@apps/runway/hooks/usePriorityDial';
 import { describeEnvelopeFigure } from '@apps/runway/utils/purchaseText';
+import KeptInMark from '@apps/runway/components/KeptInMark';
+import { useIsKeptInAsked } from '@apps/runway/hooks/useHoldsPrompt';
 
 interface EnvelopeTileProps {
+  /** On Plan's own list: a dot after the name while no account is chosen for its money. */
+  hasKeptInMark?: boolean;
   itemId: string;
   envelope: EnvelopeSealed;
   /** What it holds now: assigned at Plan, left or over at Track. */
@@ -90,7 +95,9 @@ function EnvelopeTile({
   isPinned = false,
   select,
   onHold,
+  hasKeptInMark = false,
 }: EnvelopeTileProps) {
+  const isMarked = useIsKeptInAsked(itemId) && hasKeptInMark;
   const [isOpen, setIsOpen] = useState(false);
   const { openItem, closeOpenItem, showPlanSection } = useRunwayUrlState();
   const request =
@@ -237,6 +244,7 @@ function EnvelopeTile({
       ) : (
         <ItemRow
           name={envelope.name}
+          nameMark={isMarked && <KeptInMark />}
           emoji={emoji}
           detail={rowDetail}
           detailLead={detailLead}
@@ -244,7 +252,7 @@ function EnvelopeTile({
           figureWord={
             monthly || (isFullMonth && isPlanRow) ? BILL_WORDS.aMonth : null
           }
-          ariaLabel={`${envelope.name}, ${isPlanRow ? `${monthly ? `${monthly.figure} ${BILL_WORDS.aMonth}, ` : rowFigure ? `${rowFigure}, ` : ''}${detailLead ? `${detailLead.text}, ` : ''}${rowDetail}` : `${value} ${word}. ${funding}`}. Open`}
+          ariaLabel={`${envelope.name}, ${isPlanRow ? `${monthly ? `${monthly.figure} ${BILL_WORDS.aMonth}, ` : rowFigure ? `${rowFigure}, ` : ''}${detailLead ? `${detailLead.text}, ` : ''}${rowDetail}` : `${value} ${word}. ${funding}`}. ${isMarked ? `${HOLDS_PROMPT_WORDS.unchosenMark}. ` : ''}Open`}
           onOpen={reorder ? undefined : open}
           reorder={reorder}
           isHighlighted={isHighlighted}
