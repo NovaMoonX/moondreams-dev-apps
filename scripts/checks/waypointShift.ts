@@ -7,6 +7,7 @@ import type {
 import {
   canShiftWithinDay,
   formatShift,
+  moveEventFieldsToDay,
   selectShiftFollowers,
   shiftEventFields,
   startingNow,
@@ -238,6 +239,26 @@ assert.deepEqual(
   startingNow(live, atv, at(7, 32), [atv, after]),
   { startTime: '07:30', minutes: -30 },
   'the next event',
+);
+
+// Moving to another day keeps the clock and the span.
+const dinner = event('dinner', { dayIndex: 1, endDayIndex: 2, startTime: '22:00', endTime: '01:00' });
+assert.deepEqual(
+  moveEventFieldsToDay(trip, dinner, 3),
+  { dayIndex: 3, endDayIndex: 4 },
+  'a relative event moved two days keeps its clock and its span',
+);
+assert.deepEqual(
+  moveEventFieldsToDay(trip, event('loose', { dayIndex: null, endDayIndex: null, startTime: null }), 2),
+  { dayIndex: 2, endDayIndex: 2 },
+  'an event with no day lands on the chosen day',
+);
+const absolute = { ...trip, timeModel: 'ABSOLUTE' } as unknown as TripSpace;
+const walk = event('walk', { dayIndex: null, endDayIndex: null, startTime: null, startAt: new Date(2026, 9, 19, 9, 30).getTime(), endAt: new Date(2026, 9, 19, 11).getTime() });
+assert.deepEqual(
+  moveEventFieldsToDay(absolute, walk, 4),
+  { startAt: new Date(2026, 9, 21, 9, 30).getTime(), endAt: new Date(2026, 9, 21, 11).getTime() },
+  'an absolute event moved two days keeps its local clock',
 );
 
 console.log('waypoint shift checks passed');

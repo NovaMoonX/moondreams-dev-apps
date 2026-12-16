@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 
 import { Button } from '@moondreamsdev/dreamer-ui/components';
-import { Archive, Clock, Layers, ListChecks, MessageSquarePlus, Pencil, Receipt } from 'lucide-react';
+import { Archive, CalendarDays, Clock, Layers, ListChecks, MessageSquarePlus, Pencil, Receipt } from 'lucide-react';
 
 import Drawer from '@/components/Drawer';
 import FallbackImage from '@/components/FallbackImage';
@@ -27,6 +27,7 @@ interface PlaceDetailsDrawerProps {
   onStack?: (() => void) | null;
   onSuggest?: (() => void) | null;
   onChangeTime?: (() => void) | null;
+  onMoveToDay?: (() => void) | null;
   /** Offers to link or add an expense while this item has none and nobody marked it as needing none. */
   expenseTarget?: { link: ExpenseLink; getSubject: () => RelatedSubject } | null;
   children: ReactNode;
@@ -47,6 +48,7 @@ export function PlaceDetailsDrawer({
   onStack,
   onSuggest,
   onChangeTime,
+  onMoveToDay,
   expenseTarget = null,
   children,
 }: PlaceDetailsDrawerProps) {
@@ -56,7 +58,7 @@ export function PlaceDetailsDrawer({
   const canLinkExpense = expenseTarget !== null && canAddExpenses && !hasExpense && !isNoExpense;
   const canLinkTodo = expenseTarget !== null && canManageChecklist && expenseTarget.getSubject().tracksTodos;
   const canNavigate = getMapNavigationUrl(location) !== null;
-  const hasMoreActions = Boolean(onStack || onArchive || onSuggest || onChangeTime || canLinkExpense || canLinkTodo);
+  const hasMoreActions = Boolean(onStack || onArchive || onSuggest || onChangeTime || onMoveToDay || canLinkExpense || canLinkTodo);
   const primaryLabel = canNavigate ? 'Navigate' : linkUrl ? 'Visit site' : onEdit ? 'Modify' : null;
 
   const getFooter = () => {
@@ -153,6 +155,17 @@ export function PlaceDetailsDrawer({
               >
                 <Clock className='text-muted-foreground h-4 w-4' />
                 Change time
+              </Button>
+            )}
+            {onMoveToDay && (
+              <Button
+                type='button'
+                variant='tertiary'
+                className='h-10 w-full justify-start gap-3 px-3 text-sm font-normal'
+                onClick={() => onMoveToDay()}
+              >
+                <CalendarDays className='text-muted-foreground h-4 w-4' />
+                Move to another day
               </Button>
             )}
             {onSuggest && (

@@ -15,6 +15,7 @@ import {
 import { db } from '@/lib/firebase/config';
 import type { RootState } from '@/store';
 import { generateUuid } from '@/utils';
+import { getDayCount, getLocalDayIndex } from '@/utils/dateRangeUtils';
 import type {
   EventChangeSnapshot,
   EventDetails,
@@ -34,7 +35,12 @@ import {
   scheduleEventReminder,
 } from '@apps/waypoint/utils/reminders';
 import { settlePlaceholder } from '@apps/waypoint/utils/placeholders';
-import { canShiftWithinDay, shiftEventFields } from '@apps/waypoint/utils/shift';
+import {
+  canShiftWithinDay,
+  getEventDayIndex,
+  moveEventFieldsToDay,
+  shiftEventFields,
+} from '@apps/waypoint/utils/shift';
 import { getEventTime, isRelativeTrip } from '@apps/waypoint/utils/tripTime';
 import {
   canAddOwnEvent,
@@ -463,12 +469,92 @@ interface ShiftEventsInput {
   /** The event the person is changing first, then the later events that move with it. */
   events: TimelineEvent[];
   minutes: number;
+  /** Events the person picked by hand, rather than one event and the ones after it. */
+  isSelection?: boolean;
 }
 
 export interface ShiftEventsResult {
   batchId: string;
   previous: TimelineEvent[];
   next: TimelineEvent[];
+}
+
+interface BatchStamp {
+  kind: 'SHIFT' | 'SELECTION';
+  /** A write to one event is a single change and carries no stamp. */
+  isStamped: boolean;
+}
+
+/**
+ * Writes each event's changed fields in one batch with replacement reminders: the new ones are scheduled first and
+ * the old ones cancelled only once the batch lands.
+ */
+async function commitRescheduledEvents({
+  uid,
+  trip,
+  events,
+  next,
+  getFields,
+  stamp,
+}: {
+  uid: string;
+  trip: TripSpace;
+  events: TimelineEvent[];
+  next: TimelineEvent[];
+  getFields: (event: TimelineEvent) => Partial<TimelineEvent>;
+  stamp: BatchStamp;
+}): Promise<ShiftEventsResult> {
+  const batchId = generateUuid();
+  const stampFields = stamp.isStamped
+    ? { historyBatchId: batchId, historyBatchKind: stamp.kind, historyRelatedId: null }
+    : { historyBatchId: null, historyBatchKind: null, historyRelatedId: null };
+  const isLive = isTripActive(trip);
+  const scheduled = await Promise.allSettled(
+    next.map((event) =>
+      event.reminderEnabled && !event.isPlaceholder
+        ? scheduleEventReminder({ trip, uid, event })
+        : Promise.resolve(null),
+    ),
+  );
+  const reminderIds = scheduled.map((outcome) =>
+    outcome.status === 'fulfilled' ? outcome.value : null,
+  );
+  const cancelNew = () =>
+    Promise.allSettled(
+      reminderIds.flatMap((reminderId) =>
+        reminderId ? [cancelEventReminder(reminderId)] : [],
+      ),
+    );
+  const failedSchedule = scheduled.find(
+    (outcome): outcome is PromiseRejectedResult =>
+      outcome.status === 'rejected',
+  );
+  if (failedSchedule) {
+    await cancelNew();
+    throw failedSchedule.reason;
+  }
+  const batch = writeBatch(db);
+  const written = events.map((event, index) => {
+    const snapshot = isLive ? buildChangeSnapshot(trip, event, next[index], uid) : null;
+    const changes = {
+      ...getMissingEventFields(event),
+      ...getFields(event),
+      reminderId: reminderIds[index],
+      ...(snapshot ? { changeHistory: arrayUnion(snapshot) } : {}),
+      ...stampFields,
+      lastEditedAt: Date.now(),
+    };
+    batch.update(doc(db, 'apps', 'waypoint', 'trips', trip.id, 'events', event.id), changes);
+    return { ...next[index], reminderId: reminderIds[index], ...stampFields };
+  });
+  await batch.commit().catch(async (error: unknown) => {
+    await cancelNew();
+    throw error;
+  });
+  await Promise.allSettled(
+    events.flatMap((event) => (event.reminderId ? [cancelEventReminder(event.reminderId)] : [])),
+  );
+  return { batchId, previous: events, next: written };
 }
 
 /** Moves each event by the same minutes in one batch, so History shows one row and Undo moves them all back. */
@@ -478,7 +564,7 @@ export const shiftEvents = createAsyncThunk<
   { rejectValue: string }
 >(
   'waypoint/events/shift',
-  async ({ uid, trip, events, minutes }, { rejectWithValue }) => {
+  async ({ uid, trip, events, minutes, isSelection = false }, { rejectWithValue }) => {
     const blocked = events.find((event) => !canChangeEvent(trip, uid, event));
     if (blocked) {
       return rejectWithValue(`You can't change ${blocked.title}.`);
@@ -492,59 +578,68 @@ export const shiftEvents = createAsyncThunk<
     if (timeError) {
       return rejectWithValue(timeError);
     }
+    // A shift always moves the start, so every reminder is replaced.
+    return commitRescheduledEvents({
+      uid,
+      trip,
+      events,
+      next,
+      getFields: (event) => shiftEventFields(event, minutes),
+      stamp: { kind: isSelection ? 'SELECTION' : 'SHIFT', isStamped: true },
+    });
+  },
+);
 
-    const batchId = generateUuid();
-    const isLive = isTripActive(trip);
-    // A shift always moves the start, so every reminder is replaced: the new ones are
-    // scheduled first and the old ones cancelled only once the batch lands.
-    const scheduled = await Promise.allSettled(
-      next.map((event) =>
-        event.reminderEnabled && !event.isPlaceholder
-          ? scheduleEventReminder({ trip, uid, event })
-          : Promise.resolve(null),
-      ),
-    );
-    const reminderIds = scheduled.map((outcome) =>
-      outcome.status === 'fulfilled' ? outcome.value : null,
-    );
-    const cancelNew = () =>
-      Promise.allSettled(
-        reminderIds.flatMap((reminderId) =>
-          reminderId ? [cancelEventReminder(reminderId)] : [],
-        ),
-      );
-    const failedSchedule = scheduled.find(
-      (outcome): outcome is PromiseRejectedResult =>
-        outcome.status === 'rejected',
-    );
-    if (failedSchedule) {
-      await cancelNew();
-      throw failedSchedule.reason;
+interface MoveEventsToDayInput {
+  uid: string;
+  trip: TripSpace;
+  events: TimelineEvent[];
+  dayIndex: number;
+}
+
+/** Moves each event to a trip day and keeps its clock time, in one batch: a selection is one History row and one Undo. Events already on that day stay out of the batch. */
+export const moveEventsToDay = createAsyncThunk<
+  ShiftEventsResult,
+  MoveEventsToDayInput,
+  { rejectValue: string }
+>(
+  'waypoint/events/moveToDay',
+  async ({ uid, trip, events, dayIndex }, { rejectWithValue }) => {
+    if (dayIndex < 0 || dayIndex >= getDayCount(trip.startDate, trip.endDate)) {
+      return rejectWithValue('Choose a day within the trip.');
     }
-    const batch = writeBatch(db);
-    const written = events.map((event, index) => {
-      const snapshot = isLive ? buildChangeSnapshot(trip, event, next[index], uid) : null;
-      const changes = {
-        ...getMissingEventFields(event),
-        ...shiftEventFields(event, minutes),
-        reminderId: reminderIds[index],
-        ...(snapshot ? { changeHistory: arrayUnion(snapshot) } : {}),
-        historyBatchId: batchId,
-        historyBatchKind: 'SHIFT' as const,
-        historyRelatedId: null,
-        lastEditedAt: Date.now(),
-      };
-      batch.update(doc(db, 'apps', 'waypoint', 'trips', trip.id, 'events', event.id), changes);
-      return { ...next[index], reminderId: reminderIds[index], historyBatchId: batchId, historyBatchKind: 'SHIFT' as const };
+    const blocked = events.find((event) => !canChangeEvent(trip, uid, event));
+    if (blocked) {
+      return rejectWithValue(`You can't change ${blocked.title}.`);
+    }
+    const moving = events.filter((event) => getEventDayIndex(trip, event) !== dayIndex);
+    if (moving.length === 0) {
+      return rejectWithValue('That is already on that day.');
+    }
+    const next = moving.map((event) => ({ ...event, ...moveEventFieldsToDay(trip, event, dayIndex) }));
+    const dayCount = getDayCount(trip.startDate, trip.endDate);
+    const endDayOf = (event: TimelineEvent) =>
+      isRelativeTrip(trip)
+        ? (event.endDayIndex ?? event.dayIndex ?? 0)
+        : event.endAt === null
+          ? 0
+          : getLocalDayIndex(trip.startDate, event.endAt);
+    const overrun = next.find((event) => endDayOf(event) >= dayCount);
+    if (overrun) {
+      return rejectWithValue(`${overrun.title} would end after the trip's last day.`);
+    }
+    const timeError = next.map((event) => validateEventTime(trip, event)).find((message) => message !== null);
+    if (timeError) {
+      return rejectWithValue(timeError);
+    }
+    return commitRescheduledEvents({
+      uid,
+      trip,
+      events: moving,
+      next,
+      getFields: (event) => moveEventFieldsToDay(trip, event, dayIndex),
+      stamp: { kind: 'SELECTION', isStamped: moving.length > 1 },
     });
-    await batch.commit().catch(async (error: unknown) => {
-      await cancelNew();
-      throw error;
-    });
-    await Promise.allSettled(
-      events.flatMap((event) => (event.reminderId ? [cancelEventReminder(event.reminderId)] : [])),
-    );
-    return { batchId, previous: events, next: written };
   },
 );
 
@@ -737,6 +832,57 @@ export const setEventArchived = createAsyncThunk<
   },
 );
 
+interface SetEventsArchivedInput {
+  uid: string;
+  trip: TripSpace;
+  events: TimelineEvent[];
+  isArchived: boolean;
+}
+
+/** Archives or restores several events in one batch: one History row (a stamp only when more than one) and one Undo. */
+export const setEventsArchived = createAsyncThunk<
+  ShiftEventsResult,
+  SetEventsArchivedInput,
+  { rejectValue: string }
+>(
+  'waypoint/events/setManyArchived',
+  async ({ uid, trip, events, isArchived }, { rejectWithValue }) => {
+    if (!canArchiveEvent(trip, uid)) {
+      return rejectWithValue('You do not have permission to archive events.');
+    }
+    const blocked = events.find((event) => !canChangeEvent(trip, uid, event));
+    if (blocked) {
+      return rejectWithValue(`You can't change ${blocked.title}.`);
+    }
+    const changing = events.filter((event) => event.isArchived !== isArchived);
+    const batchId = generateUuid();
+    const stampFields =
+      changing.length > 1
+        ? { historyBatchId: batchId, historyBatchKind: 'SELECTION' as const, historyRelatedId: null }
+        : { historyBatchId: null, historyBatchKind: null, historyRelatedId: null };
+    const archiveFields = {
+      isArchived,
+      archivedBy: isArchived ? uid : null,
+      archivedAt: isArchived ? Date.now() : null,
+    };
+    const batch = writeBatch(db);
+    changing.forEach((event) =>
+      batch.update(doc(db, 'apps', 'waypoint', 'trips', trip.id, 'events', event.id), {
+        ...getMissingEventFields(event),
+        ...archiveFields,
+        ...stampFields,
+        lastEditedAt: Date.now(),
+      }),
+    );
+    await batch.commit();
+    return {
+      batchId,
+      previous: changing,
+      next: changing.map((event) => ({ ...event, ...archiveFields, ...stampFields })),
+    };
+  },
+);
+
 interface MarkEventSeenInput {
   uid: string;
   trip: TripSpace;
@@ -818,6 +964,44 @@ export const deleteEvent = createAsyncThunk<
       .catch(() => undefined);
     await cancelEventReminder(current?.reminderId ?? null);
     return eventId;
+  },
+);
+
+interface DeleteEventsInput {
+  uid: string;
+  trip: TripSpace;
+  events: TimelineEvent[];
+}
+
+/** Deletes several events in one batch, with what a single delete does for each: its ideas go back to undecided and its reminder is cancelled. */
+export const deleteEvents = createAsyncThunk<
+  string[],
+  DeleteEventsInput,
+  { rejectValue: string }
+>(
+  'waypoint/events/deleteMany',
+  async ({ uid, trip, events }, { rejectWithValue }) => {
+    if (events.some((event) => !canChangeEvent(trip, uid, event))) {
+      return rejectWithValue('You do not have permission to delete timeline events.');
+    }
+    const batch = writeBatch(db);
+    events.forEach((event) =>
+      batch.delete(doc(db, 'apps', 'waypoint', 'trips', trip.id, 'events', event.id)),
+    );
+    await batch.commit();
+    const ideasRef = collection(db, 'apps', 'waypoint', 'trips', trip.id, 'ideas');
+    // The events are gone either way; an idea that can't be cleared still reads as off the itinerary.
+    await Promise.allSettled(
+      events.map((event) =>
+        getDocs(query(ideasRef, where('convertedToEntityId', '==', event.id))).then((snapshot) =>
+          Promise.allSettled(
+            snapshot.docs.map((ideaDoc) => updateDoc(ideaDoc.ref, { convertedToEntityId: null })),
+          ),
+        ),
+      ),
+    );
+    await Promise.allSettled(events.map((event) => cancelEventReminder(event.reminderId ?? null)));
+    return events.map((event) => event.id);
   },
 );
 
