@@ -191,22 +191,21 @@ export function collectItemMoney(
             ];
       }),
   );
-  const billFunded: FundedDay[] = [
-    ...(startCents === undefined
-      ? []
-      : [{ dayKey: START_DAY_KEY, on: startDate, cents: startCents }]),
-    ...(input.closing?.billFunded[itemId] ?? []),
-    ...(collectFunded(
-      input.records.filter(
-        (record) => (input.arrivedOn.get(record.dayId) ?? 0) >= startDate,
-      ),
-      input.expectedOn ?? input.arrivedOn,
-    )[itemId] ?? []),
-    ...(collectMovedIn([
-      ...(input.closing?.transfers ?? []),
-      ...transferEntries,
-    ])[itemId] ?? []),
-  ];
+  const billFunded: FundedDay[] =
+    collectMovedIn([...(input.closing?.transfers ?? []), ...transferEntries], {
+      [itemId]: [
+        ...(startCents === undefined
+          ? []
+          : [{ dayKey: START_DAY_KEY, on: startDate, cents: startCents }]),
+        ...(input.closing?.billFunded[itemId] ?? []),
+        ...(collectFunded(
+          input.records.filter(
+            (record) => (input.arrivedOn.get(record.dayId) ?? 0) >= startDate,
+          ),
+          input.expectedOn ?? input.arrivedOn,
+        )[itemId] ?? []),
+      ],
+    })[itemId] ?? [];
   const billPaid = settlePaid(
     billFunded,
     (

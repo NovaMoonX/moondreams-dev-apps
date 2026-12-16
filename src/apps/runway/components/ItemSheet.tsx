@@ -3006,6 +3006,7 @@ function ItemSheet({
       kind='bill'
       name={payload.name}
       heldCents={billSetAsideCents}
+      paymentCents={payment?.totalCents ?? null}
       progressNote={
         payment
           ? BILL_SET_ASIDE_WORDS.dueNote(

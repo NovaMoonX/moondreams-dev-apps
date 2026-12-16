@@ -50,6 +50,8 @@ interface SetHeldViewProps {
   coverNote?: string | null;
   /** What a bill's payment has set aside and what is left, said above the field. */
   progressNote?: string | null;
+  /** A bill's next payment, so a figure above it is said. */
+  paymentCents?: Cents | null;
   /** The account that holds it, with what in it is not set aside (null when its balance is not known). */
   account: {
     name: string;
@@ -97,6 +99,7 @@ function SetHeldView({
   heldCents: liveHeldCents,
   coverNote = null,
   progressNote = null,
+  paymentCents = null,
   account: liveAccount,
   today,
   onBack,
@@ -328,11 +331,12 @@ function SetHeldView({
         undoText,
       });
       addToast({
-        title: isBill
-          ? (isRaising
-              ? BILL_SET_ASIDE_WORDS.moved
-              : BILL_SET_ASIDE_WORDS.movedBack)(money, name)
-          : SET_HELD_WORDS.moved(name),
+        title:
+          isBill && !isHidden
+            ? (isRaising
+                ? BILL_SET_ASIDE_WORDS.moved
+                : BILL_SET_ASIDE_WORDS.movedBack)(money, name)
+            : SET_HELD_WORDS.moved(name),
         type: 'success',
         duration: UNDO_WINDOW_MS,
         action: {
@@ -388,6 +392,17 @@ function SetHeldView({
         onChange={setAmount}
         disabled={isSaving}
       />
+      {isBill &&
+        !isHidden &&
+        paymentCents !== null &&
+        target !== null &&
+        target > paymentCents && (
+          <p className='text-muted-foreground text-center text-sm'>
+            {BILL_SET_ASIDE_WORDS.overPayment(
+              formatCents(target - paymentCents),
+            )}
+          </p>
+        )}
       {!isBill && heldCents < 0 && target !== 0 && (
         <div className='flex justify-center'>
           <RevealChip

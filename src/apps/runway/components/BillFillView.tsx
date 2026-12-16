@@ -40,6 +40,7 @@ const getLine = (step: BillFillStep) => {
     return BILL_FILL_WORDS.gapLine(formatCents(step.gapCents));
   if (step.kind === 'cover') return BILL_FILL_WORDS.coverLine;
   if (step.kind === 'moved') return BILL_FILL_WORDS.movedLine;
+  if (step.kind === 'start') return null;
   if (step.isIn) return BILL_FILL_WORDS.inLine;
   if (step.isWaiting) return BILL_FILL_WORDS.waitingLine;
   return BILL_FILL_WORDS.plannedLine;
@@ -126,11 +127,7 @@ function BillFillView({
   };
   const notice = getNotice();
   const finish: Finish =
-    summary.shortCents > 0
-      ? 'short'
-      : summary.fullOn !== null
-        ? 'met'
-        : 'open';
+    summary.shortCents > 0 ? 'short' : summary.fullOn !== null ? 'met' : 'open';
   const FinishIcon = FINISH_ICON[finish];
   const getDueLine = () => {
     if (summary.shortCents > 0)
@@ -195,16 +192,18 @@ function BillFillView({
                     <span className='block text-[15px] leading-5 font-medium'>
                       {title}
                     </span>
-                    <span
-                      className={join(
-                        'block text-[13px]',
-                        step !== null && (step.isWaiting || step.gapCents > 0)
-                          ? 'text-(--runway-warning-ink)'
-                          : 'text-muted-foreground',
-                      )}
-                    >
-                      <MaskedText>{line}</MaskedText>
-                    </span>
+                    {line !== null && (
+                      <span
+                        className={join(
+                          'block text-[13px]',
+                          step !== null && (step.isWaiting || step.gapCents > 0)
+                            ? 'text-(--runway-warning-ink)'
+                            : 'text-muted-foreground',
+                        )}
+                      >
+                        <MaskedText>{line}</MaskedText>
+                      </span>
+                    )}
                   </span>
                   <span className='shrink-0 text-right'>
                     <span className='block text-[15px] leading-5 font-medium whitespace-nowrap tabular-nums'>
@@ -264,7 +263,7 @@ function BillFillView({
                     <Button
                       type='button'
                       variant='tertiary'
-                      className='text-foreground! h-auto min-h-11 w-full items-start justify-start gap-3 rounded-none py-2.5 pr-0! pl-9! text-left font-normal whitespace-normal'
+                      className='text-foreground! h-auto min-h-11 w-full items-start justify-start gap-2 rounded-none py-2.5 pr-0! pl-9! text-left font-normal whitespace-normal'
                       aria-label={mask(
                         `${BILL_FILL_WORDS.openPay(formatDateOrdinalUTC(step?.on ?? 0))}. ${amount}`,
                       )}
@@ -275,7 +274,7 @@ function BillFillView({
                       {body}
                     </Button>
                   ) : (
-                    <div className='flex min-h-11 items-start gap-3 py-2.5 pl-9'>
+                    <div className='flex min-h-11 items-start gap-2 py-2.5 pl-9'>
                       {body}
                     </div>
                   )}

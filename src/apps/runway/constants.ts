@@ -3561,6 +3561,8 @@ export const BILL_SET_ASIDE_WORDS = {
   amount: 'Set aside',
   needsAmount: 'Enter how much is set aside.',
   unchanged: 'That is what is set aside already.',
+  overPayment: (amount: string) =>
+    `That is ${amount} more than its next payment.`,
   action: 'Save',
   moved: (amount: string, name: string) => `Put ${amount} aside for ${name}`,
   movedBack: (amount: string, name: string) =>
@@ -3863,9 +3865,7 @@ export const BILL_FILL_WORDS = {
   paysSoFar: (count: number) =>
     count === 1 ? '1 pay planned so far' : `${count} pays planned so far`,
   gapPays: (count: number) =>
-    count === 1
-      ? '1 pay comes up short'
-      : `${count} pays come up short`,
+    count === 1 ? '1 pay comes up short' : `${count} pays come up short`,
   morePays: (count: number, each: string | null) =>
     `${count} more pays fill it${each === null ? '' : ` · ${each} each`}`,
   onePay: (date: string) => `Fills up ${date}`,
@@ -3890,7 +3890,7 @@ export const BILL_FILL_WORDS = {
   waitingLine: 'Counts once you confirm it',
   plannedLine: 'Planned',
   coverLine: 'Counts until your pays catch up',
-  dueLine: "Paid from what's set aside",
+  dueLine: "Paid from what's set aside by then",
   dueShortLine: (amount: string) => `${amount} short`,
   dueCoveredLine: 'Free to Spend covers the rest',
   duePartialLine: 'Later pays not worked out yet',

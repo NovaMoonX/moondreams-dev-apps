@@ -91,15 +91,15 @@ function BillFillRow({ fill, onOpen }: BillFillRowProps) {
             </span>
           )}
           {!isHidden && (
-            <span className='text-muted-foreground mt-1 flex justify-between gap-3 text-[13px] tabular-nums'>
-              <span>
+            <span className='text-muted-foreground mt-1 flex flex-wrap justify-between gap-x-3 text-[13px] tabular-nums'>
+              <span className='whitespace-nowrap'>
                 {mask(
                   BILL_FILL_WORDS.setAsideNow(
                     formatCents(Math.max(0, summary.setAsideCents)),
                   ),
                 )}
               </span>
-              <span className='whitespace-nowrap'>
+              <span className='ml-auto whitespace-nowrap'>
                 {mask(BILL_FILL_WORDS.ofTotal(formatCents(summary.totalCents)))}
               </span>
             </span>

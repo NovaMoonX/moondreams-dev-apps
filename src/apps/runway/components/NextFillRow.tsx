@@ -36,6 +36,19 @@ interface NextFillRowProps {
   stopAtCents: Cents | null;
 }
 
+const getFillMark = (isOver: boolean) =>
+  isOver ? (
+    <TriangleAlert
+      className='text-warning h-4 w-4 shrink-0'
+      aria-hidden='true'
+    />
+  ) : (
+    <CalendarArrowUp
+      className='text-muted-foreground h-4 w-4 shrink-0'
+      aria-hidden='true'
+    />
+  );
+
 /** An envelope's next income day as a door to it, said as when the envelope stops being over when it is below zero, with covering it now as a quiet choice under it. */
 function NextFillRow({
   itemId,
@@ -91,44 +104,44 @@ function NextFillRow({
     };
   };
   const words = fill === null ? null : getWords(fill.on, fill.cents);
+  const getFillText = (text: { title: string; sub: string }) => (
+    <span className='min-w-0 flex-1'>
+      <span className='block text-[15px] leading-5 font-medium break-words'>
+        {mask(text.title)}
+      </span>
+      <span className='text-muted-foreground block text-[13px]'>
+        {mask(text.sub)}
+      </span>
+    </span>
+  );
 
   return (
     <div className='space-y-2'>
       {heldCents < 0 && isHidden && canCover && <NeedsALookRow />}
       <div className='border-border overflow-hidden rounded-2xl border'>
-        {fill !== null && words !== null && (
-          <Button
-            type='button'
-            variant='tertiary'
-            className='text-foreground! h-auto min-h-11 w-full items-center justify-start gap-3 rounded-none px-3! py-2 text-left font-normal whitespace-normal'
-            aria-label={`${mask(words.title)}. ${mask(words.sub)}`}
-            onClick={() => afterBackLayersClose(() => openDay(fill.dayKey))}
-          >
-            {isOver ? (
-              <TriangleAlert
-                className='text-warning h-4 w-4 shrink-0'
-                aria-hidden='true'
-              />
-            ) : (
-              <CalendarArrowUp
+        {fill !== null &&
+          words !== null &&
+          (isThisDay ? (
+            <div className='flex min-h-11 items-center gap-3 px-3 py-2'>
+              {getFillMark(isOver)}
+              {getFillText(words)}
+            </div>
+          ) : (
+            <Button
+              type='button'
+              variant='tertiary'
+              className='text-foreground! h-auto min-h-11 w-full items-center justify-start gap-3 rounded-none px-3! py-2 text-left font-normal whitespace-normal'
+              aria-label={`${mask(words.title)}. ${mask(words.sub)}`}
+              onClick={() => afterBackLayersClose(() => openDay(fill.dayKey))}
+            >
+              {getFillMark(isOver)}
+              {getFillText(words)}
+              <ChevronRight
                 className='text-muted-foreground h-4 w-4 shrink-0'
                 aria-hidden='true'
               />
-            )}
-            <span className='min-w-0 flex-1'>
-              <span className='block text-[15px] leading-5 font-medium break-words'>
-                {mask(words.title)}
-              </span>
-              <span className='text-muted-foreground block text-[13px]'>
-                {mask(words.sub)}
-              </span>
-            </span>
-            <ChevronRight
-              className='text-muted-foreground h-4 w-4 shrink-0'
-              aria-hidden='true'
-            />
-          </Button>
-        )}
+            </Button>
+          ))}
         {hasStrip && (
           <OverCoverStrip
             itemId={itemId}

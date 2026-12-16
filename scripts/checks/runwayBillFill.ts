@@ -6,6 +6,12 @@ import {
   type DraftBillInput,
 } from '../../src/apps/runway/engine/demands.ts';
 import { collectItemMoney } from '../../src/apps/runway/engine/itemMoney.ts';
+import {
+  collectMovedIn,
+  sumFunded,
+  sumTransfers,
+  type TransferEntry,
+} from '../../src/apps/runway/engine/progress.ts';
 import { getBillFill } from '../../src/apps/runway/utils/billFill.ts';
 import {
   describeBillFillDoor,
@@ -401,6 +407,56 @@ const horizon = utc(2027, 10, 1);
       ['start', 36_000],
     ],
     'a paid mark takes what was set aside out of the bill',
+  );
+}
+
+{
+  const held = {
+    phone: [
+      { dayKey: 'pay_a', on: utc(2026, 12, 5), cents: 12_000 },
+      { dayKey: 'pay_b', on: utc(2026, 12, 12), cents: 12_000 },
+    ],
+  };
+  const lower: TransferEntry = {
+    moveId: 'lower',
+    on: utc(2026, 12, 14),
+    fromId: 'phone',
+    toId: null,
+    cents: 10_000,
+    isOutside: false,
+  };
+  const funded = collectMovedIn([lower], held).phone;
+  assert.equal(
+    sumFunded(funded),
+    24_000 + (sumTransfers([lower]).phone ?? 0),
+    'lowering a bill its pays filled takes the money out of what it holds, as the balances do',
+  );
+  assert.deepEqual(
+    funded.map((day) => [day.dayKey, day.cents]),
+    [
+      ['pay_a', 12_000],
+      ['pay_b', 2_000],
+    ],
+    'the latest money in goes first',
+  );
+  const early = collectMovedIn(
+    [{ ...lower, on: utc(2026, 12, 1), cents: 5_000 }],
+    held,
+  ).phone;
+  assert.equal(
+    sumFunded(early),
+    24_000,
+    'a transfer out never takes money that came in after it',
+  );
+  const [payment] = planBillPayments(
+    { ...bill, progress: { funded, paid: [] } },
+    days,
+    horizon,
+  );
+  assert.equal(
+    payment.fundedCents,
+    14_000,
+    'the payment counts what is left after the lowering',
   );
 }
 
