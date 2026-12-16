@@ -1556,7 +1556,14 @@ export const DAY_CHANGES_WORDS = {
     count === 1
       ? 'Undo the change to this pay'
       : `Undo ${count} changes to this pay`,
-  actionSub: (names: readonly string[]) => joinNames(names),
+  actionSub: (names: readonly string[]) => {
+    const fits = (count: number) =>
+      count === 1 || names.slice(0, count).join(', ').length <= 34;
+    const shown = [1, 2].filter(fits).length;
+    return names.length <= shown
+      ? joinNames(names)
+      : `${names.slice(0, shown).join(', ')} and ${names.length - shown} more`;
+  },
   title: 'Undo the changes to this pay?',
   intro: 'Each goes back to what the plan gives it.',
   amount: (now: string, plan: string) =>
