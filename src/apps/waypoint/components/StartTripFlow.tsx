@@ -27,9 +27,13 @@ import { toWebLink } from '@/utils/urlUtils';
 import DebugDetails from '@/components/DebugDetails';
 import { addMemberByEmail } from '@apps/waypoint/store/actions/emailInviteActions';
 import { createTrip } from '@apps/waypoint/store/actions/tripActions';
+import { addMemberByUid } from '@apps/waypoint/store/actions/uidInviteActions';
 import type { TripSpace } from '@apps/waypoint/types';
 import { useInviteEmails } from '@apps/waypoint/hooks/useInviteEmails';
+import { usePeoplePicks } from '@apps/waypoint/hooks/usePeoplePicks';
 import InviteEmailsField from './InviteEmailsField';
+import { usePickerEntries } from '@apps/waypoint/hooks/usePickerEntries';
+import PeoplePicker from './PeoplePicker';
 
 interface DayRange {
   startKey: string;
@@ -108,6 +112,13 @@ function StartTripFlow({
   const [titleText, setTitleText] = useState<string | null>(null);
   const invites = useInviteEmails(email);
   const { emails, text: emailText } = invites;
+  const { entries: pickerEntries, failure: pickerFailure } = usePickerEntries(uid, null, isOpen);
+  const picks = usePeoplePicks(pickerEntries);
+  const invitedCount = new Set([...emails, ...picks.emails]).size + picks.uids.length;
+  const invitedLine =
+    invitedCount === 0
+      ? null
+      : `${invitedCount} ${invitedCount === 1 ? 'person' : 'people'} · invites go when you create the trip`;
   const [albumText, setAlbumText] = useState('');
   const tentativeRowRef = useRef<HTMLLabelElement>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -126,30 +137,38 @@ function StartTripFlow({
       isTentative ||
       titleText !== null ||
       invites.isDirty ||
+      picks.isDirty ||
       albumText.trim() !== '',
     isBusy: isSubmitting,
     onClose,
   });
 
-  const sendInvites = async (trip: TripSpace, list: string[]) => {
-    const results = await Promise.allSettled(
-      list.map((address) =>
+  const sendInvites = async (trip: TripSpace, list: string[], uids: string[]) => {
+    const results = await Promise.allSettled([
+      ...list.map((address) =>
         dispatch(
           addMemberByEmail({ trip, uid, email: address, role: 'EDITOR' }),
         ).unwrap(),
       ),
-    );
-    const failed = list.filter(
+      ...uids.map((inviteeUid) =>
+        dispatch(addMemberByUid({ trip, uid, inviteeUid })).unwrap(),
+      ),
+    ]);
+    const failedList = list.filter(
       (_, index) => results[index].status === 'rejected',
     );
-    if (failed.length === 0) return;
+    const failedUids = uids.filter(
+      (_, index) => results[list.length + index].status === 'rejected',
+    );
+    const failedCount = failedList.length + failedUids.length;
+    if (failedCount === 0) return;
     addToast({
-      title: getInviteLine(failed.length),
+      title: getInviteLine(failedCount),
       description: `${trip.title} is started. Members can add them again.`,
       type: 'error',
       action: {
         label: 'Try again',
-        onClick: () => void sendInvites(trip, failed),
+        onClick: () => void sendInvites(trip, failedList, failedUids),
       },
     });
   };
@@ -188,7 +207,8 @@ function StartTripFlow({
       onStarted(trip.id);
       onClose();
       addToast({ title: `${trip.title} is ready`, type: 'success' });
-      if (list.length > 0) await sendInvites(trip, list);
+      const allEmails = [...new Set([...list, ...picks.emails])];
+      if (allEmails.length + picks.uids.length > 0) await sendInvites(trip, allEmails, picks.uids);
     } catch (startError) {
       setIsSubmitting(false);
       setError({
@@ -340,19 +360,18 @@ function StartTripFlow({
       id: 'who',
       title: "Who's coming?",
       summaryLabel: 'Who',
-      summaryValue:
-        emails.length === 0
-          ? 'Just me for now'
-          : `${emails.length} invited by email`,
+      summaryValue: invitedLine ?? 'Just me for now',
       isAnswered: true,
       render: ({ moveOn }) => (
         <div className='space-y-4'>
           <InviteEmailsField invites={invites} />
+          <PeoplePicker entries={pickerEntries} failure={pickerFailure} picks={picks} />
           <SkipQuestionButton
             label='Just me for now'
             note='Share the invite code or add people any time from Members.'
             onSkip={() => {
               invites.clear();
+              picks.clear();
               moveOn();
             }}
           />
@@ -440,6 +459,7 @@ function StartTripFlow({
         <div className='flex-1 space-y-5'>
           <div
             role='progressbar'
+            data-sticky-cover
             aria-label={`Step ${stepNumber} of ${stepTotal}`}
             aria-valuemin={1}
             aria-valuemax={stepTotal}
@@ -467,7 +487,10 @@ function StartTripFlow({
           )}
         </div>
         <ModalFooterActions
-          note={questions.blocker}
+          note={
+            questions.blocker ??
+            (questions.open?.id === 'who' ? invitedLine : null)
+          }
           cancelAction={
             goBack !== null ? (
               <Button

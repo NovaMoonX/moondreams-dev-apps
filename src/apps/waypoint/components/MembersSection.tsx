@@ -16,6 +16,7 @@ import { useAppDispatch, useAppSelector } from '@/store';
 import { shallowEqual } from 'react-redux';
 import UserAvatar from '@/ui/UserAvatar';
 import { getErrorMessage } from '@/utils';
+import { formatDateShort } from '@/utils/formatUtils';
 import {
   MEMBER_ROLE_DESCRIPTIONS,
   MEMBER_ROLE_LABELS,
@@ -49,13 +50,17 @@ function MembersSection({ trip, currentUserId }: MembersSectionProps) {
   const [activeMemberId, setActiveMemberId] = useState<string | null>(null);
   const [isAddingByEmail, setIsAddingByEmail] = useState(false);
   const [query, setQuery] = useState('');
-  const addedInvites = useAppSelector(
+  const tripInvites = useAppSelector(
     (state) =>
       state.waypoint.emailInvites.forTrip
         .filter((invite) => invite.tripId === trip.id)
         .sort((first, second) => first.email.localeCompare(second.email)),
     shallowEqual,
   );
+  const addedInvites = tripInvites.filter((invite) => invite.declinedAt === null);
+  const declinedEmails = tripInvites
+    .filter((invite) => invite.declinedAt !== null)
+    .map((invite) => invite.email.toLowerCase());
   const isSmallScreen = useMediaQuery().isBelow('sm');
   const allMemberIds = Object.keys(trip.members);
   const userInfo = useUserInfo(allMemberIds);
@@ -77,14 +82,14 @@ function MembersSection({ trip, currentUserId }: MembersSectionProps) {
   const roleOptions = Object.entries(MEMBER_ROLE_LABELS).map(
     ([value, text]) => ({ value, text }),
   );
-  const showSearch = memberIds.length + addedInvites.length >= LIST_SEARCH_THRESHOLD;
+  const showSearch = memberIds.length + tripInvites.length >= LIST_SEARCH_THRESHOLD;
   const needle = showSearch ? query.trim().toLowerCase() : '';
   const matchesNeedle = (...texts: (string | undefined)[]) =>
     needle === '' || texts.some((text) => text?.toLowerCase().includes(needle));
   const shownMemberIds = memberIds.filter((memberId) =>
     matchesNeedle(getDisplayName(memberId)),
   );
-  const shownWaitingEmails = addedInvites.filter((invite) => matchesNeedle(invite.email));
+  const shownWaitingEmails = tripInvites.filter((invite) => matchesNeedle(invite.email));
 
   const handleRoleChange = async (
     memberId: string,
@@ -167,10 +172,12 @@ function MembersSection({ trip, currentUserId }: MembersSectionProps) {
     }
   };
 
-  const handleRemoveWaiting = async (email: string) => {
+  const handleRemoveWaiting = async (email: string, isDeclined: boolean) => {
     const confirmed = await confirm({
-      title: 'Remove from trip',
-      message: `Take ${email} off the trip? They'll need to ask to join instead.`,
+      title: isDeclined ? 'Remove invitation' : 'Remove from trip',
+      message: isDeclined
+        ? `Remove ${email}'s invitation? Once it's gone, you can add them again.`
+        : `Take ${email} off the trip? They'll need to ask to join instead.`,
       confirmText: 'Remove',
       destructive: true,
     });
@@ -331,7 +338,9 @@ function MembersSection({ trip, currentUserId }: MembersSectionProps) {
                 <span className='min-w-0'>
                   <span className='block truncate font-medium'>{invite.email}</span>
                   <span className='text-muted-foreground block text-xs'>
-                    {MEMBER_ROLE_LABELS[invite.role]} · yet to join
+                    {invite.declinedAt !== null
+                      ? `Said not for me · ${formatDateShort(invite.declinedAt)}`
+                      : `${MEMBER_ROLE_LABELS[invite.role]} · yet to join`}
                   </span>
                 </span>
               </span>
@@ -341,7 +350,7 @@ function MembersSection({ trip, currentUserId }: MembersSectionProps) {
                   variant='tertiary'
                   size='icon'
                   aria-label={`Remove ${invite.email}`}
-                  onClick={() => void handleRemoveWaiting(invite.email)}
+                  onClick={() => void handleRemoveWaiting(invite.email, invite.declinedAt !== null)}
                 >
                   <X className='h-4 w-4' />
                 </Button>
@@ -358,6 +367,7 @@ function MembersSection({ trip, currentUserId }: MembersSectionProps) {
           isOpen={isAddingByEmail}
           trip={trip}
           currentUserId={currentUserId}
+          declinedEmails={declinedEmails}
           onClose={() => setIsAddingByEmail(false)}
         />
       )}
