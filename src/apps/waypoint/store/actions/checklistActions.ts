@@ -5,6 +5,7 @@ import {
   doc,
   setDoc,
   updateDoc,
+  writeBatch,
 } from 'firebase/firestore';
 
 import { db } from '@/lib/firebase/config';
@@ -47,45 +48,40 @@ interface CreateChecklistItemInput {
   linkedTo?: ExpenseLink | null;
 }
 
-export const createChecklistItem = createAsyncThunk<
-  ChecklistItem,
-  CreateChecklistItemInput,
-  { rejectValue: string }
->(
-  'waypoint/checklist/create',
-  async (
-    {
-      tripId,
-      uid,
-      title,
-      category,
-      customCategoryLabel,
-      note,
-      completeByDayIndex,
-      assignedToUids,
-      isPrivate,
-      linkedTo = null,
-    },
-    { rejectWithValue },
-  ) => {
-    const trimmedTitle = title.trim();
-    const trimmedCustomLabel = customCategoryLabel?.trim() || null;
+type NewChecklistItem = Omit<CreateChecklistItemInput, 'tripId' | 'uid'>;
 
-    if (!trimmedTitle) {
-      return rejectWithValue('Checklist title is required.');
-    }
-    if (category === 'OTHER' && !trimmedCustomLabel) {
-      return rejectWithValue('Enter a label for the custom category.');
-    }
+const readNewItem = (
+  tripId: string,
+  uid: string,
+  {
+    title,
+    category,
+    customCategoryLabel,
+    note,
+    completeByDayIndex,
+    assignedToUids,
+    isPrivate,
+    linkedTo = null,
+  }: NewChecklistItem,
+  now: number,
+): { ref: ReturnType<typeof doc>; item: ChecklistItem } | string => {
+  const trimmedTitle = title.trim();
+  const trimmedCustomLabel = customCategoryLabel?.trim() || null;
 
-    const now = Date.now();
-    const itemRef = isPrivate
-      ? doc(
-          collection(db, 'apps', 'waypoint', 'personalChecklist', uid, 'items'),
-        )
-      : doc(CHECKLIST_COLLECTION(tripId));
-    const item: ChecklistItem = {
-      id: itemRef.id,
+  if (!trimmedTitle) {
+    return 'Checklist title is required.';
+  }
+  if (category === 'OTHER' && !trimmedCustomLabel) {
+    return 'Enter a label for the custom category.';
+  }
+
+  const ref = isPrivate
+    ? doc(collection(db, 'apps', 'waypoint', 'personalChecklist', uid, 'items'))
+    : doc(CHECKLIST_COLLECTION(tripId));
+  return {
+    ref,
+    item: {
+      id: ref.id,
       tripId,
       title: trimmedTitle,
       category,
@@ -100,10 +96,63 @@ export const createChecklistItem = createAsyncThunk<
       createdBy: uid,
       createdAt: now,
       lastEditedAt: now,
-    };
+    },
+  };
+};
 
-    await setDoc(itemRef, item);
-    return item;
+export const createChecklistItem = createAsyncThunk<
+  ChecklistItem,
+  CreateChecklistItemInput,
+  { rejectValue: string }
+>(
+  'waypoint/checklist/create',
+  async ({ tripId, uid, ...values }, { rejectWithValue }) => {
+    const read = readNewItem(tripId, uid, values, Date.now());
+    if (typeof read === 'string') {
+      return rejectWithValue(read);
+    }
+    await setDoc(read.ref, read.item);
+    return read.item;
+  },
+);
+
+/** Several to-dos in one write, so a pasted list lands whole or not at all. */
+export const createChecklistItems = createAsyncThunk<
+  ChecklistItem[],
+  { tripId: string; uid: string; items: NewChecklistItem[] },
+  { rejectValue: string }
+>(
+  'waypoint/checklist/createMany',
+  async ({ tripId, uid, items }, { rejectWithValue }) => {
+    const now = Date.now();
+    const reads = items.map((values, index) =>
+      readNewItem(tripId, uid, values, now + index),
+    );
+    const failure = reads.find((read) => typeof read === 'string');
+    if (failure !== undefined) {
+      return rejectWithValue(failure);
+    }
+    const ready = reads.filter((read) => typeof read !== 'string');
+    const batch = writeBatch(db);
+    ready.forEach(({ ref, item }) => batch.set(ref, item));
+    await batch.commit();
+    return ready.map(({ item }) => item);
+  },
+);
+
+/** Takes back what was just added (an Undo), private or shared, in one write. */
+export const deleteChecklistItems = createAsyncThunk<
+  void,
+  { tripId: string; uid: string; itemIds: string[]; isPrivate: boolean },
+  { rejectValue: string }
+>(
+  'waypoint/checklist/deleteMany',
+  async ({ tripId, uid, itemIds, isPrivate }) => {
+    const batch = writeBatch(db);
+    itemIds.forEach((itemId) =>
+      batch.delete(getItemRef(tripId, uid, itemId, isPrivate)),
+    );
+    await batch.commit();
   },
 );
 
