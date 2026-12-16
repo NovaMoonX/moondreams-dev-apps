@@ -5355,7 +5355,7 @@ export const ACCOUNT_WORDS = {
   eventsHeading: 'Events',
   cardMoney: (card: string) => `For ${card}`,
   cardMoneyOther: 'Charges with no envelope',
-  pendingCharges: 'Pending charges',
+  pendingCharges: 'Pending',
   whyCardMoney: 'Set aside here to pay what this card owes.',
   whyPending: "Charges the bank hasn't settled yet.",
   holdsNothingToPick:

@@ -2031,7 +2031,7 @@ async function writeSeedAccounts(
       sealed: await sealJson(
         {
           cents: 721_450,
-          availableCents: 521_450,
+          availableCents: 516_330,
           limitCents: null,
           hasInstantBalance: true,
         },
