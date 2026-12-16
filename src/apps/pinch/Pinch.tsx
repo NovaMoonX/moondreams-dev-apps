@@ -78,6 +78,11 @@ const getLinkedSubview = (): PinchSubview | null => {
   return open === 'pantry' ? { kind: 'pantry' } : null;
 };
 
+const getLinkedRecipe = () => {
+  const id = new URLSearchParams(window.location.search).get('recipe');
+  return id ? { kind: 'recipe' as const, id, nonce: 0 } : null;
+};
+
 const getHistoryIndex = () => {
   const index: unknown = window.history.state?.idx;
   return typeof index === 'number' ? index : null;
@@ -106,10 +111,10 @@ function Pinch() {
   >({});
   const homeTab = toStartTab(useAppSelector(selectPinchSettings).defaultTab);
   const [openTarget, setOpenTarget] = useState<{
-    kind: 'idea' | 'ingredient';
+    kind: 'idea' | 'ingredient' | 'recipe';
     id: string;
     nonce: number;
-  } | null>(null);
+  } | null>(getLinkedRecipe);
   const showTab = useCallback(
     (tab: PinchTab) => {
       setOpenTarget(null);
@@ -258,9 +263,10 @@ function Pinch() {
   }, [subview]);
 
   useEffect(() => {
-    if (!searchParams.has('open')) return;
+    if (!searchParams.has('open') && !searchParams.has('recipe')) return;
     const next = new URLSearchParams(searchParams);
     next.delete('open');
+    next.delete('recipe');
     setSearchParams(next, { replace: true });
   }, [searchParams, setSearchParams]);
 
@@ -383,6 +389,9 @@ function Pinch() {
           key={`${resetCount}-${openTarget?.nonce ?? 0}`}
           uid={user.uid}
           openIdeaId={openTarget?.kind === 'idea' ? openTarget.id : undefined}
+          openRecipeId={
+            openTarget?.kind === 'recipe' ? openTarget.id : undefined
+          }
         />
       );
     }
