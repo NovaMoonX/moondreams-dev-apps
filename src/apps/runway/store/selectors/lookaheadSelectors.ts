@@ -20,6 +20,7 @@ import {
 } from '@apps/runway/store/selectors/billCoverSelectors';
 import { selectRecentFrom } from '@apps/runway/store/selectors/historySelectors';
 import { getDayPairingMap } from '@apps/runway/engine/comingDays';
+import { getEffectiveRest } from '@apps/runway/engine/horizonGoal';
 import {
   computeDraftView,
   getEventGoalCover,
@@ -123,7 +124,7 @@ export function computeLookahead(
     horizonItems: (inputs.horizonItems ?? []).map(({ item, version }) => ({
       id: item.id,
       name: version.payload.name,
-      rest: version.payload.rest,
+      rest: getEffectiveRest(version.payload),
       costs: version.payload.costs,
       state: version.payload.state,
       heldCents: heldByItem[item.id] ?? 0,

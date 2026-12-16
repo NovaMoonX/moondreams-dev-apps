@@ -348,7 +348,10 @@ function HorizonChangeForm({
     },
   ];
   const questions = useQuestionFlow({
-    steps: maskSummaries(steps, isHidden),
+    steps: maskSummaries(
+      steps.filter(({ id }) => horizon.goalId === null || id !== 'rest'),
+      isHidden,
+    ),
     startFolded: true,
   });
 

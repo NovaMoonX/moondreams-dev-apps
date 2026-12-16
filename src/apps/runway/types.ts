@@ -745,7 +745,7 @@ export interface AccountSealed {
   balanceCents: Cents | null;
   /** The day that balance was given (date-only). */
   balanceOn: DateOnly | null;
-  /** The goals, envelopes and bills whose set-aside money sits in it; an id is held by one account at most. */
+  /** The goals, envelopes, bills and Horizon events (not tied to a goal) whose set-aside money sits in it; an id is held by one account at most. */
   holds: string[];
   /** The yearly rate the account earns, in basis points; null for none, and always null off a checking, savings or cash management account. A version written before it reads as null. */
   apyBps: number | null;
