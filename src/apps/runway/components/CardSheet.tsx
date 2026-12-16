@@ -17,7 +17,7 @@ import { getErrorMessage } from '@/utils/errorUtils';
 import {
   formatDateOrdinal,
   formatDateOrdinalUTC,
-  formatRelativeDayUTC,
+  formatNearDayUTC,
 } from '@/utils/formatUtils';
 import { formatCents } from '@/utils/moneyUtils';
 import {
@@ -79,6 +79,7 @@ import { todayAsUtcDate } from '@apps/runway/engine/dates';
 import PurchaseScreen from '@apps/runway/screens/spend/PurchaseScreen';
 import {
   describeCardDue,
+  isCardDueSoon,
   getCardDueNow,
   getCardName,
 } from '@apps/runway/utils/cardText';
@@ -124,11 +125,7 @@ function CardBills({ cardId, today, onClose }: CardBillsProps) {
             payment === null
               ? AUTO_PAY_WORDS.cardBillNoDue
               : AUTO_PAY_WORDS.cardBillLine(
-                  formatRelativeDayUTC(
-                    payment.dueOn,
-                    today,
-                    formatDateOrdinalUTC,
-                  ),
+                  formatNearDayUTC(payment.dueOn, today, formatDateOrdinalUTC),
                 );
           return (
             <ItemRow
@@ -401,6 +398,9 @@ function CardSheet({
               .filter(Boolean)
               .join(' \u00b7 ')}
             isFactFresh={bankUpdated?.isFresh ?? false}
+            isFactWarning={
+              isDueShown && isCardDueSoon(card, reserveCents, today, due)
+            }
             secondFact={
               isDueFromBank && isDueShown
                 ? CARD_WORDS.dueFromBank(bankName || LINK_WORDS.fallbackBank)

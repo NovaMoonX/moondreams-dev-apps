@@ -8,7 +8,7 @@ import DebugDetails from '@/components/DebugDetails';
 import FeatureOffer from '@/components/FeatureOffer';
 import { useLocalStorageState } from '@/hooks/useLocalStorageState';
 import { useAppSelector, type RootState } from '@/store';
-import { formatList } from '@/utils/formatUtils';
+import { formatList, formatNearDayUTC } from '@/utils/formatUtils';
 import { formatCents } from '@/utils/moneyUtils';
 import { getErrorMessage } from '@/utils/errorUtils';
 import { waitUntil } from '@/utils/waitUntil';
@@ -105,8 +105,8 @@ function MinimumRow({
         dueOn === null
           ? null
           : dueOn < today
-            ? CARD_WORDS.minimumWasDue(dayOf(dueOn))
-            : CARD_WORDS.minimumDueOn(dayOf(dueOn))
+            ? CARD_WORDS.minimumWasDue(formatNearDayUTC(dueOn, today, dayOf))
+            : CARD_WORDS.minimumDueOn(formatNearDayUTC(dueOn, today, dayOf))
       }
       figure={formatCents(minimum.cents)}
     />

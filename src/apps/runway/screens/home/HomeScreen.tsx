@@ -1,5 +1,5 @@
-import { useState } from 'react';
-import { ChevronRight, Home, ShoppingBag } from 'lucide-react';
+import { Fragment, useState, type ReactNode } from 'react';
+import { ChevronRight, Home, ShoppingBag, SlidersHorizontal } from 'lucide-react';
 
 import { Button } from '@moondreamsdev/dreamer-ui/components';
 
@@ -18,6 +18,8 @@ import CardMoveHomeRows from '@apps/runway/components/CardMoveHomeRows';
 import type { OpenedCard } from '@apps/runway/components/CardSheets';
 import DueBillsCard from '@apps/runway/components/DueBillsCard';
 import ReconnectLinkRows from '@apps/runway/components/ReconnectLinkRows';
+import HomeCards from '@apps/runway/screens/home/HomeCards';
+import { useHomeSections } from '@apps/runway/hooks/useHomeSections';
 import HomeAccountsCard from '@apps/runway/components/HomeAccountsCard';
 import HoldsPromptRow from '@apps/runway/components/HoldsPromptRow';
 import BankBackedRow from '@apps/runway/components/BankBackedRow';
@@ -26,6 +28,8 @@ import NeedsHomeDoor from '@apps/runway/components/NeedsHomeDoor';
 import LevelGate from '@apps/runway/components/LevelGate';
 import EnvelopeTile from '@apps/runway/components/EnvelopeTile';
 import HomePinsList from '@apps/runway/components/HomePinsList';
+import CustomizeHomeSheet from '@apps/runway/components/CustomizeHomeSheet';
+import type { HomeSectionId } from '@apps/runway/types';
 import { useNotSharedFixes } from '@apps/runway/hooks/useNotSharedFixes';
 import { useHomePins } from '@apps/runway/hooks/useHomePins';
 import { orderHomeTiles } from '@apps/runway/utils/homePins';
@@ -35,6 +39,7 @@ import MoneyCard from '@apps/runway/components/MoneyCard';
 import {
   CARD_DUE_WARN_DAYS,
   HOME_PIN_WORDS,
+  HOME_SECTIONS_WORDS,
   HOME_TILE_COUNT,
   HOME_WORDS,
   SPEND_WORDS,
@@ -129,6 +134,11 @@ function HomeScreen() {
     (state) => state.runway.plan?.startDate ?? 0,
   );
   const { pins } = useHomePins(today);
+  const { sections } = useHomeSections();
+  const [isCustomizing, setIsCustomizing] = useState(false);
+  const isAllHidden = sections.every(
+    (entry) => !entry.isShown || (entry.id === 'cards' && !isTrack),
+  );
   const [isAddingPurchase, setIsAddingPurchase] = useState(false);
   const [isArranging, setIsArranging] = useState(false);
   const [movedCard, setMovedCard] = useState<OpenedCard | null>(null);
@@ -195,6 +205,69 @@ function HomeScreen() {
     subscriptionTasks.length > 0;
   const hasRulesRow = isLink && rulesNeedingHome.length > 0 && !isQuietSlotHeld;
 
+  const sectionNodes: Record<HomeSectionId, ReactNode> = {
+    accounts: isLedgerReady ? <HomeAccountsCard today={today} /> : null,
+    cards: isLedgerReady && isTrack ? <HomeCards today={today} /> : null,
+    envelopes:
+      isSettled && envelopes.length > 0 ? (
+        <div className='space-y-2'>
+          <SectionHeader
+            title={HOME_WORDS.envelopes}
+            action={
+              envelopes.length > shown.length && (
+                <ShowMoreButton
+                  isHeaderAction
+                  onClick={() => {
+                    showPlanSection('envelopes');
+                    showTab('plan');
+                  }}
+                >
+                  See all
+                </ShowMoreButton>
+              )
+            }
+          />
+          <ul className='grid grid-cols-2 gap-2'>
+            {shown.map(({ item, version }) => (
+              <EnvelopeTile
+                key={item.id}
+                itemId={item.id}
+                envelope={version.payload}
+                cents={balances.assignedByItem[item.id] ?? 0}
+                pairedNote={describePairedBy(pairedBy[item.id] ?? [])}
+                today={today}
+                look='tile'
+                isPinned={pins.includes(item.id)}
+              />
+            ))}
+          </ul>
+          {pins.length >= 2 && (
+            <Button
+              type='button'
+              variant='tertiary'
+              className="text-muted-foreground! relative h-7 justify-start gap-0.5 px-0! text-sm font-normal after:absolute after:inset-x-0 after:-inset-y-1.5 after:content-['']"
+              onClick={() => setIsArranging(true)}
+            >
+              {HOME_PIN_WORDS.arrange}
+              <ChevronRight className='h-4 w-4' aria-hidden='true' />
+            </Button>
+          )}
+        </div>
+      ) : null,
+    nextIncome:
+      isSettled && nextDay ? (
+        <div className='space-y-2'>
+          <SectionHeader title={HOME_WORDS.nextIncome} />
+          <ul className='border-border divide-border bg-card divide-y rounded-2xl border'>
+            <IncomeDayCard
+              day={nextDay}
+              onOpen={() => openDay(nextDay.dayKey)}
+            />
+          </ul>
+        </div>
+      ) : null,
+  };
+
   return (
     <div className='space-y-6'>
       <div className='space-y-2'>
@@ -249,53 +322,31 @@ function HomeScreen() {
               />
             }
           />
-          <HomeAccountsCard today={today} />
         </>
       )}
-      {isSettled && envelopes.length > 0 && (
-        <div className='space-y-2'>
-          <SectionHeader
-            title={HOME_WORDS.envelopes}
-            action={
-              envelopes.length > shown.length && (
-                <ShowMoreButton
-                  isHeaderAction
-                  onClick={() => {
-                    showPlanSection('envelopes');
-                    showTab('plan');
-                  }}
-                >
-                  See all
-                </ShowMoreButton>
-              )
-            }
-          />
-          <ul className='grid grid-cols-2 gap-2'>
-            {shown.map(({ item, version }) => (
-              <EnvelopeTile
-                key={item.id}
-                itemId={item.id}
-                envelope={version.payload}
-                cents={balances.assignedByItem[item.id] ?? 0}
-                pairedNote={describePairedBy(pairedBy[item.id] ?? [])}
-                today={today}
-                look='tile'
-                isPinned={pins.includes(item.id)}
-              />
-            ))}
-          </ul>
-          {pins.length >= 2 && (
+      {sections.map((entry) =>
+        entry.isShown ? (
+          <Fragment key={entry.id}>{sectionNodes[entry.id]}</Fragment>
+        ) : null,
+      )}
+      {isAllHidden && (
+        <EmptyCard
+          icon={<SlidersHorizontal className='h-5 w-5' />}
+          action={
             <Button
-              type='button'
-              variant='tertiary'
-              className="text-muted-foreground! relative h-7 justify-start gap-0.5 px-0! text-sm font-normal after:absolute after:inset-x-0 after:-inset-y-1.5 after:content-['']"
-              onClick={() => setIsArranging(true)}
+              variant='secondary'
+              size='sm'
+              onClick={() => setIsCustomizing(true)}
             >
-              {HOME_PIN_WORDS.arrange}
-              <ChevronRight className='h-4 w-4' aria-hidden='true' />
+              {HOME_SECTIONS_WORDS.emptyAction}
             </Button>
-          )}
-        </div>
+          }
+        >
+          {HOME_SECTIONS_WORDS.empty}
+        </EmptyCard>
+      )}
+      {isCustomizing && (
+        <CustomizeHomeSheet onClose={() => setIsCustomizing(false)} />
       )}
       {isArranging && (
         <FormSheet
@@ -311,17 +362,6 @@ function HomeScreen() {
             <HomePinsList today={today} />
           </div>
         </FormSheet>
-      )}
-      {isSettled && nextDay && (
-        <div className='space-y-2'>
-          <SectionHeader title={HOME_WORDS.nextIncome} />
-          <ul className='border-border divide-border bg-card divide-y rounded-2xl border'>
-            <IncomeDayCard
-              day={nextDay}
-              onOpen={() => openDay(nextDay.dayKey)}
-            />
-          </ul>
-        </div>
       )}
       {isSettled && envelopes.length > 0 && (
         <LevelGate level='track'>

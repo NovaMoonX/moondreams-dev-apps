@@ -23,6 +23,20 @@ import type {
   STANCES,
 } from './engine/engineConstants.js';
 
+export const HOME_SECTION_IDS = [
+  'accounts',
+  'cards',
+  'envelopes',
+  'nextIncome',
+] as const;
+
+export type HomeSectionId = (typeof HOME_SECTION_IDS)[number];
+
+export interface HomeSectionSetting {
+  id: HomeSectionId;
+  isShown: boolean;
+}
+
 export type RunwayTab = 'home' | 'days' | 'spend' | 'plan';
 
 export type PlanSection = (typeof PLAN_SECTIONS)[number];
@@ -58,6 +72,8 @@ export interface PlanSealedFields {
   horizonNudgeDismissed: Record<string, number> | null;
   /** Envelope ids pinned to Home's first tiles, in the person's order. Null until one is pinned; a plan sealed before it existed lacks the key. */
   homePins: string[] | null;
+  /** Home's sections in the person's order, each shown or hidden. Null until they customize Home (the default order, all shown); a plan sealed before it existed lacks the key. */
+  homeSections: HomeSectionSetting[] | null;
   /** IANA zone of the person's device, which the server reads a day's start in; the phone writes it when it differs. Null until then; a plan sealed before it existed lacks the key. */
   timeZone: string | null;
   /** How the person moves money between their own accounts, one entry per route; used only to write a payday's transfer list, never to move money. Null until one is added; a plan sealed before it existed lacks the key. */
