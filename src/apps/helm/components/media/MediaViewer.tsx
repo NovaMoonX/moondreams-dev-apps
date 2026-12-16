@@ -8,10 +8,10 @@ import ActionGroup from '@/components/ActionGroup';
 import ActionRow from '@/components/ActionRow';
 import FallbackImage from '@/components/FallbackImage';
 import FormSheet from '@/components/FormSheet';
-import ImageViewer from '@/components/ImageViewer';
 import { useAuth } from '@/hooks/useAuth';
 import { forgetSealedObject } from '@/hooks/useSealedObjectUrl';
 import { HELM_COPY } from '@apps/helm/constants';
+import PhotosFullScreen from '@apps/helm/components/media/PhotosFullScreen';
 import { useMediaUrl } from '@apps/helm/hooks/useMediaUrl';
 import {
   makeMainPhoto,
@@ -27,9 +27,10 @@ interface MediaViewerProps {
   ownerName: string;
   media: OpenMedia;
   isMain: boolean;
-  /** Where the photo sits among the record's photos, from 1. */
-  position: number;
-  total: number;
+  /** Every photo of the record, in order, so full screen can step through them. */
+  photos: OpenMedia[];
+  /** Shows another of the record's photos (the one full screen closed on). */
+  onMove: (mediaId: string) => void;
   onClose: () => void;
 }
 
@@ -39,14 +40,17 @@ function MediaViewer({
   ownerName,
   media,
   isMain,
-  position,
-  total,
+  photos,
+  onMove,
   onClose,
 }: MediaViewerProps) {
   const { user } = useAuth();
   const { addToast } = useToast();
   const { url, isFailed } = useMediaUrl(media, 'full');
   const [isFull, setIsFull] = useState(false);
+  const set = photos.some((photo) => photo.id === media.id) ? photos : [media];
+  const position = set.findIndex((photo) => photo.id === media.id) + 1;
+  const total = set.length;
   const [isBusy, setIsBusy] = useState(false);
 
   const makeMain = async () => {
@@ -194,16 +198,16 @@ function MediaViewer({
         </div>
       </FormSheet>
       {isFull && url && (
-        <ImageViewer
-          slides={[
-            {
-              caption: HELM_COPY.photoOfTotal(ownerName, position, total),
-              pictures: [{ src: url, label: null }],
-            },
-          ]}
-          startIndex={0}
-          onClose={() => setIsFull(false)}
-          label={HELM_COPY.photoViewerLabel}
+        <PhotosFullScreen
+          photos={set}
+          startId={media.id}
+          captionOf={(_photo, index) =>
+            HELM_COPY.photoOfTotal(ownerName, index + 1, total)
+          }
+          onClose={(lastId) => {
+            setIsFull(false);
+            if (lastId !== null && lastId !== media.id) onMove(lastId);
+          }}
         />
       )}
     </>
