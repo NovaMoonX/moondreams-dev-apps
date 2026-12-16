@@ -9,7 +9,13 @@ import { onSchedule } from 'firebase-functions/v2/scheduler';
 import { isGateOpenForUid } from '../../gates/assertGateOpen.js';
 import { sendPushReport, toAppUrl } from '../../notifications/sendPush.js';
 import { loadKeyring, RUNWAY_MASTER_KEYS } from './getRunwayKey.js';
+import { markRework } from './figures/markRunwayRework.js';
+import {
+  needsHomeCountPath,
+  type NeedsHomeCountDoc,
+} from './figures/needsHomeCount.js';
 import { reworkPath, type ReworkState } from './figures/reworkState.js';
+import { ENGINE_VERSION } from './engine/engineConstants.js';
 import { LINK_SECRETS } from './link/linkShared.js';
 import { refreshLinkTransactions } from './link/syncRunwayLink.js';
 import {
@@ -17,13 +23,10 @@ import {
   getDigestWindowDay,
   isLastDigestTick,
   isReworkSettled,
-  listWaiting,
   readDigestSettings,
-  readSorting,
   getRefreshDay,
   refreshClaimPath,
-  withoutEmailTwins,
-  type SortingState,
+  readStoredCount,
 } from './needsHomeDigestPlan.js';
 import {
   NEEDS_HOME_PATH,
@@ -49,46 +52,6 @@ const isSealed = (value: unknown): value is SealedPayload =>
 
 const hashUid = (uid: string) =>
   createHash('sha256').update(uid).digest('hex').slice(0, 12);
-
-const readName = (value: unknown) =>
-  typeof value === 'string' && value.trim() !== '' ? value.trim() : null;
-
-/** A purchase's sealed fields the digest needs; 0 cents when it can't be opened, so a bad document counts as waiting instead of sinking the plan's digest. */
-const readPurchase = (key: Buffer, payload: unknown) => {
-  const none = {
-    amountCents: 0,
-    paidByCardId: null,
-    notSameAs: [] as string[],
-    pairedWithId: null,
-    name: null as string | null,
-    isOrder: false,
-    isStoreEmail: false,
-  };
-  if (!isSealed(payload)) return none;
-  try {
-    const opened = openWithKey(key, payload);
-    return {
-      amountCents:
-        typeof opened.amountCents === 'number' ? opened.amountCents : 0,
-      paidByCardId:
-        typeof opened.paidByCardId === 'string' ? opened.paidByCardId : null,
-      notSameAs: Array.isArray(opened.notSameAs)
-        ? opened.notSameAs.filter((id): id is string => typeof id === 'string')
-        : [],
-      pairedWithId:
-        typeof opened.pairedWithId === 'string' ? opened.pairedWithId : null,
-      name: readName(opened.merchant) ?? readName(opened.label),
-      isOrder:
-        typeof opened.storeEmail === 'object' &&
-        opened.storeEmail !== null &&
-        (opened.storeEmail as { kind?: unknown }).kind === 'order',
-      isStoreEmail:
-        typeof opened.storeEmail === 'object' && opened.storeEmail !== null,
-    };
-  } catch {
-    return none;
-  }
-};
 
 /** Creates the day's claim; false when it already exists, so a rerun never sends twice. */
 const claimDay = (
@@ -116,6 +79,7 @@ type Outcome =
   | 'claimed'
   | 'closed'
   | 'deferred'
+  | 'unknown'
   | 'dropped'
   | 'failed'
   | 'refreshed'
@@ -152,56 +116,11 @@ async function refreshBeforeDigest(
   return askedCount === 0 ? 'refreshFailed' : 'refreshed';
 }
 
-/** What the digest counts for a plan: the purchases still waiting after the emailed twins are dropped and the sorting switch is applied, with their ids. */
-export async function countPlanWaiting(
-  firestore: Firestore,
-  planKey: Awaited<ReturnType<typeof unwrapPlanKey>>,
-  uid: string,
-  now: number,
-  sorting: SortingState | null,
-) {
-  const waitingPurchases = firestore
-    .collection(`apps/runway/plans/${uid}/purchases`)
-    .where('needsHome', '==', true);
-  const rows = (
-    await waitingPurchases
-      .select(
-        'createdAt',
-        'date',
-        'status',
-        'source',
-        'accountId',
-        'emailWaiting',
-        'emailWaitUntil',
-        'sealed',
-      )
-      .get()
-  ).docs.map((purchase) => {
-    const data = purchase.data();
-    const created = typeof data.createdAt === 'number' ? data.createdAt : now;
-    return {
-      id: purchase.id,
-      createdAt: created,
-      date: typeof data.date === 'number' ? data.date : created,
-      isPending: data.status === 'pending',
-      source: typeof data.source === 'string' ? data.source : null,
-      accountId: typeof data.accountId === 'string' ? data.accountId : null,
-      emailWaiting: data.emailWaiting === true,
-      emailWaitUntil:
-        typeof data.emailWaitUntil === 'number' ? data.emailWaitUntil : null,
-      ...readPurchase(planKey.key, data.sealed),
-    };
-  });
-  const waiting = listWaiting(withoutEmailTwins(rows), sorting);
-  return { count: waiting.length, ids: waiting.map(({ id }) => id) };
-}
-
 async function digestForPlan(
   firestore: Firestore,
   keyring: Keyring,
   uid: string,
   sealed: unknown,
-  sorting: SortingState | null,
   now: number,
 ): Promise<Outcome> {
   const planKey = await unwrapPlanKey(firestore, keyring, uid);
@@ -225,13 +144,17 @@ async function digestForPlan(
     logger.info('runway.digest.deferred', { uid: hashUid(uid) });
     return 'deferred';
   }
-  const { count: waiting } = await countPlanWaiting(
-    firestore,
-    planKey,
-    uid,
-    now,
-    sorting,
+  const stored = await firestore.doc(needsHomeCountPath(uid)).get();
+  const waiting = readStoredCount(
+    stored.exists ? (stored.data() as Partial<NeedsHomeCountDoc>) : null,
+    ENGINE_VERSION,
   );
+  if (waiting === null) {
+    // No count from this engine yet: ask for a run so a later tick reads one, rather than guess a number the screen may not show.
+    if (isLastDigestTick(now, settings)) return 'unknown';
+    await markRework(uid);
+    return 'deferred';
+  }
   if (waiting === 0) return 'empty';
   if (!(await isGateOpenForUid(uid, 'runway', 'link-banks', 'off'))) {
     return 'closed';
@@ -270,7 +193,7 @@ export const sendRunwayNeedsHomeDigest = onSchedule(
     const plans = await firestore
       .collection('apps/runway/plans')
       .where('notify.needsHome', '==', true)
-      .select('sealed', 'sorting')
+      .select('sealed')
       .get();
     const batches = Array.from(
       { length: Math.ceil(plans.size / BATCH_SIZE) },
@@ -287,7 +210,6 @@ export const sendRunwayNeedsHomeDigest = onSchedule(
               keyring,
               plan.id,
               plan.data().sealed,
-              readSorting(plan.data().sorting),
               now,
             ).catch((error: { code?: unknown }): Outcome => {
               logger.warn('runway.needsHomeDigest.failed', {

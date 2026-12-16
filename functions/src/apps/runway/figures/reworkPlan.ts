@@ -4,6 +4,8 @@ import type {
   QuerySnapshot,
 } from 'firebase-admin/firestore';
 
+import { logger } from 'firebase-functions';
+
 import { getFreeToSpendFigure } from '../engine/balances.js';
 import { dayInZone } from '../engine/dates.js';
 import { isTrackingLevel } from '../engine/level.js';
@@ -13,6 +15,7 @@ import {
   computeFigures,
   toFiguresInput,
   type Figures,
+  type FiguresInput,
   type FiguresSnapshotSealed,
 } from '../engine/figures.js';
 import { getPlanMainAccountId } from '../engine/moveTick.js';
@@ -67,6 +70,7 @@ import {
   type PassContext,
 } from './passes/passKit.js';
 import { runPasses } from './passes/runPasses.js';
+import { countNeedsHome, writeNeedsHomeCount } from './needsHomeCount.js';
 import { readNeedsYou } from './reworkNeeds.js';
 import { readClosing, rebuildClosingsOnServer } from './rebuildClosings.js';
 import { HOUR_MS, MINUTE_MS, pickZone } from './reworkState.js';
@@ -115,16 +119,17 @@ const toDocs = <T>(snapshot: QuerySnapshot) =>
 async function sortThenCompute(
   context: SortContext,
   shared: Parameters<typeof sortPurchases>[1],
-): Promise<Figures> {
+): Promise<{ figures: Figures; input: FiguresInput }> {
+  const unsorted = { figures: context.figures, input: context.input };
   try {
     const placed = await sortPurchases(context, shared);
-    return placed.length === 0
-      ? context.figures
-      : computeFigures(applyPlaced(context.input, placed, context.from));
+    if (placed.length === 0) return unsorted;
+    const input = applyPlaced(context.input, placed, context.from);
+    return { figures: computeFigures(input), input };
   } catch (error) {
     // A throw after some writes heals itself: the writes marked the rework again, so the next run reads them.
     logSortFailure(error);
-    return context.figures;
+    return unsorted;
   }
 }
 
@@ -396,7 +401,7 @@ export async function reworkPlan(
       hadPassFailure: passContext.failed.size > 0,
     });
   }
-  const figures = await sortThenCompute(
+  const { figures, input: sortedInput } = await sortThenCompute(
     {
       input,
       figures: firstFigures,
@@ -428,6 +433,20 @@ export async function reworkPlan(
     return true;
   });
   if (!isWritten) return { kind: 'gone' };
+  // The evening push reads this count, so it says what Needs a home will list; a failure leaves the last count and the push waits.
+  await countNeedsHome({
+    input: sortedInput,
+    lists,
+    sorting: plan.sorting ?? null,
+    from,
+    today,
+  })
+    .then((count) => writeNeedsHomeCount(firestore, uid, count, now))
+    .catch((error: unknown) => {
+      logger.warn('runway.needsHomeCount.failed', {
+        message: error instanceof Error ? error.message : String(error),
+      });
+    });
 
   await writeShareSummary(
     firestore,
