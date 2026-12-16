@@ -55,8 +55,10 @@ import { BankDataDebug } from '@apps/runway/components/BankDebugSheets';
 import NotSharedNotice from '@apps/runway/components/NotSharedNotice';
 import SheetHead from '@apps/runway/components/SheetHead';
 import LinkBankScreen from '@apps/runway/screens/link/LinkBankScreen';
+import type { AccountShare } from '@apps/runway/engine/accountShares';
 import {
   ACCOUNT_WORDS,
+  joinNames,
   LINK_WORDS,
   MAX_PURCHASE_CENTS,
   MEMORY_WORDS,
@@ -81,6 +83,8 @@ import {
   setAccountHolds,
   setMainAccount,
 } from '@apps/runway/store/actions/accountActions';
+import { selectAccountShares } from '@apps/runway/store/selectors/accountShareSelectors';
+import { selectBankBacking } from '@apps/runway/store/selectors/balanceSelectors';
 import { selectBalances } from '@apps/runway/store/selectors/billCoverSelectors';
 import {
   selectAccountHoldings,
@@ -92,6 +96,7 @@ import {
   selectIsLedgerReady,
   selectItemLooks,
   selectItemNames,
+  selectOpenHorizonItems,
   selectOpenRoutes,
   selectMainAccountId,
   selectRouteMemories,
@@ -136,6 +141,11 @@ function AccountSheet({
   const goals = useAppSelector((state) => selectGoals(state, today));
   const envelopes = useAppSelector((state) => selectEnvelopes(state, today));
   const bills = useAppSelector((state) => selectBills(state, today));
+  const events = useAppSelector((state) =>
+    selectOpenHorizonItems(state, today),
+  );
+  const isBacked = useAppSelector(selectBankBacking).isBacked;
+  const shares = useAppSelector(selectAccountShares);
   const balances = useAppSelector(selectBalances);
   const assignedByItem = balances.assignedByItem;
   const mainAccountId = useAppSelector(selectMainAccountId);
@@ -358,6 +368,7 @@ function AccountSheet({
   });
   const allHoldGroups = [
     { heading: ACCOUNT_WORDS.goalsHeading, rows: goals.map(toHoldRow) },
+    { heading: ACCOUNT_WORDS.eventsHeading, rows: events.map(toHoldRow) },
     { heading: ACCOUNT_WORDS.envelopesHeading, rows: envelopes.map(toHoldRow) },
     { heading: ACCOUNT_WORDS.billsHeading, rows: bills.map(toHoldRow) },
   ];
@@ -457,6 +468,9 @@ function AccountSheet({
     <InlineNotice tone='warning'>{error}</InlineNotice>
   );
 
+  const share = isBacked
+    ? (shares.accounts.find((entry) => entry.accountId === account.id) ?? null)
+    : null;
   const holdLines = (holdings?.items ?? []).filter(
     (line) => nameOf(line.id) !== '',
   );
@@ -468,6 +482,59 @@ function AccountSheet({
     holderById: getHolderById(openAccounts),
     freeToSpendCents: balances.freeToSpendCents,
   });
+  const toNamedRow = (
+    line: { id: string; cents: number },
+    kind: 'held' | 'counted',
+  ): ContentsRow[] =>
+    nameOf(line.id) === ''
+      ? []
+      : [
+          {
+            id: line.id,
+            name: nameOf(line.id),
+            emoji: looks.get(line.id)?.emoji ?? null,
+            cents: line.cents,
+            kind,
+          },
+        ];
+  const getShareRows = (own: AccountShare): ContentsRow[] => [
+    ...own.held.flatMap((line) => toNamedRow(line, 'held')),
+    ...own.counted.flatMap((line) => toNamedRow(line, 'counted')),
+    ...own.cardMoney.map((entry): ContentsRow => {
+      const names = entry.itemIds.map(nameOf).filter((name) => name !== '');
+      return {
+        id: `card-${entry.cardId}`,
+        name: ACCOUNT_WORDS.cardMoney(cardNameOf(entry.cardId)),
+        emoji: null,
+        cents: entry.cents,
+        kind: 'card',
+        detail:
+          names.length > 0 ? joinNames(names) : ACCOUNT_WORDS.cardMoneyOther,
+      };
+    }),
+    ...(own.pendingCents > 0
+      ? [
+          {
+            id: 'pending-charges',
+            name: ACCOUNT_WORDS.pendingCharges,
+            emoji: null,
+            cents: own.pendingCents,
+            kind: 'pending' as const,
+          },
+        ]
+      : []),
+    ...(own.freeCents !== null && (own.freeCents >= 0 || isUnscaled)
+      ? [
+          {
+            id: 'free-to-spend',
+            name: ACCOUNT_WORDS.freeToSpendLine,
+            emoji: null,
+            cents: Math.max(0, own.freeCents),
+            kind: 'free' as const,
+          },
+        ]
+      : []),
+  ];
   const notExplained = breakdown.notExplainedCents;
   const contentsRows: ContentsRow[] = [
     ...holdLines.map((line) => ({ ...line, kind: 'held' as const })),
@@ -505,9 +572,18 @@ function AccountSheet({
           },
         ]
       : [];
-  const allContentsRows = [...contentsRows, ...freeRow, ...notExplainedRow];
+  const allContentsRows =
+    share !== null
+      ? getShareRows(share)
+      : [...contentsRows, ...freeRow, ...notExplainedRow];
   const gapCents =
-    notExplained !== null && notExplained < 0 ? -notExplained : 0;
+    share !== null
+      ? share.freeCents !== null && share.freeCents < 0
+        ? -share.freeCents
+        : 0
+      : notExplained !== null && notExplained < 0
+        ? -notExplained
+        : 0;
   const isGapAccepted = useIsBalanceAccepted(
     user?.uid ?? null,
     account.id,

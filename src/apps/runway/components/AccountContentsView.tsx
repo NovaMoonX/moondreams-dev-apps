@@ -1,6 +1,12 @@
 import { useState } from 'react';
 import type { ReactNode } from 'react';
-import { CircleHelp, ListChecks, Wallet } from 'lucide-react';
+import {
+  CircleHelp,
+  Clock,
+  CreditCard,
+  ListChecks,
+  Wallet,
+} from 'lucide-react';
 
 import { Button } from '@moondreamsdev/dreamer-ui/components';
 import { join } from '@moondreamsdev/dreamer-ui/utils';
@@ -31,6 +37,8 @@ const WHY: Record<ContentsKind, string> = {
   counted: ACCOUNT_WORDS.whyCounted,
   free: ACCOUNT_WORDS.whyFree,
   unexplained: ACCOUNT_WORDS.whyNotExplained,
+  card: ACCOUNT_WORDS.whyCardMoney,
+  pending: ACCOUNT_WORDS.whyPending,
 };
 
 interface AccountContentsViewProps {
@@ -120,12 +128,23 @@ function AccountContentsView({
                   key={row.id}
                   className='flex min-h-14 items-center gap-3 px-3 py-2'
                 >
-                  {row.kind === 'free' || row.kind === 'unexplained' ? (
+                  {row.kind === 'free' ||
+                  row.kind === 'unexplained' ||
+                  row.kind === 'card' ||
+                  row.kind === 'pending' ? (
                     <span
                       className='border-border bg-accent text-foreground grid size-10 shrink-0 place-items-center rounded-xl border [&_svg]:size-5'
                       aria-hidden='true'
                     >
-                      {row.kind === 'free' ? <Wallet /> : <CircleHelp />}
+                      {row.kind === 'free' ? (
+                        <Wallet />
+                      ) : row.kind === 'card' ? (
+                        <CreditCard />
+                      ) : row.kind === 'pending' ? (
+                        <Clock />
+                      ) : (
+                        <CircleHelp />
+                      )}
                     </span>
                   ) : (
                     <ItemBadge
@@ -144,6 +163,11 @@ function AccountContentsView({
                     {row.kind === 'counted' && (
                       <span className='text-muted-foreground block'>
                         {ACCOUNT_WORDS.countedHere}
+                      </span>
+                    )}
+                    {row.detail && (
+                      <span className='text-muted-foreground line-clamp-2'>
+                        {row.detail}
                       </span>
                     )}
                   </span>

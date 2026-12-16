@@ -6,7 +6,8 @@ const MAX_PARTS = 6;
 export const SMALLER_ID = 'smaller';
 export const BELOW_ID = 'below';
 
-export type ContentsKind = 'held' | 'counted' | 'free' | 'unexplained';
+export type ContentsKind =
+  'held' | 'counted' | 'free' | 'unexplained' | 'card' | 'pending';
 
 export interface ContentsRow {
   id: string;
@@ -14,6 +15,8 @@ export interface ContentsRow {
   emoji: string | null;
   cents: number;
   kind: ContentsKind;
+  /** A line under the name, for rows that say what their money is for. */
+  detail?: string | null;
 }
 
 export const formatSigned = (cents: number) =>

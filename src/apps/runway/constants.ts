@@ -5331,6 +5331,12 @@ export const ACCOUNT_WORDS = {
   goalsHeading: 'Goals',
   envelopesHeading: 'Envelopes',
   billsHeading: 'Bills',
+  eventsHeading: 'Events',
+  cardMoney: (card: string) => `For ${card}`,
+  cardMoneyOther: 'Charges with no envelope',
+  pendingCharges: 'Pending charges',
+  whyCardMoney: 'Set aside here to pay what this card owes.',
+  whyPending: "Charges the bank hasn't settled yet.",
   holdsNothingToPick:
     'Add a bill, goal or envelope first, then say where it sits.',
   holdsSave: 'Save',

@@ -2046,11 +2046,18 @@ export const selectChargedToAskedIds = createSelector(
 
 /** Each open account with what its open goals, envelopes and bills hold on `on`, keyed by account id. An archived or ended item holds nothing. */
 export const selectAccountHoldings = createSelector(
-  [selectAccounts, selectBalances, selectGoals, selectEnvelopes, selectBills],
-  (accounts, balances, goals, envelopes, bills) => {
+  [
+    selectAccounts,
+    selectBalances,
+    selectGoals,
+    selectEnvelopes,
+    selectBills,
+    selectOpenHorizonItems,
+  ],
+  (accounts, balances, goals, envelopes, bills, events) => {
     const holderById = getHolderById(accounts);
     const openIds = new Set(
-      [...goals, ...envelopes, ...bills].map(({ item }) => item.id),
+      [...goals, ...envelopes, ...bills, ...events].map(({ item }) => item.id),
     );
     return Object.fromEntries(
       accounts.map((account) => [
