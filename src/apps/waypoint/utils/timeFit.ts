@@ -28,11 +28,18 @@ export interface FitStop {
   endLabel: string | null;
 }
 
-export type FitLineKind = 'OVERLAP' | 'SHORT' | 'PAST' | 'CLOSED';
+export type FitLineKind = 'OVERLAP' | 'SHORT' | 'TRAVEL' | 'PAST' | 'CLOSED';
 
 export interface FitLine {
   kind: FitLineKind;
   text: string;
+}
+
+/** The trip into a stop from the stop before it, in words ("a 25 min drive") and minutes. */
+export interface FitTravel {
+  fromId: string;
+  minutes: number;
+  phrase: string;
 }
 
 export const getCountedEndMs = (stop: Pick<FitStop, 'startMs' | 'endMs' | 'eventType'>) =>
@@ -58,10 +65,12 @@ export function checkTimeFit({
   stop,
   others,
   now,
+  travel = null,
 }: {
   stop: FitStop;
   others: FitStop[];
   now: number | null;
+  travel?: FitTravel | null;
 }): FitLine[] {
   const countedEnd = getCountedEndMs(stop);
   const shared = others
@@ -73,7 +82,14 @@ export function checkTimeFit({
       : stop.endMs !== null && other.startMs < stop.endMs,
   );
   const next = stop.endMs === null ? shared.find((other) => other.startMs > stop.startMs) : undefined;
+  const before = shared.filter((other) => other.startMs < stop.startMs).at(-1);
+  const gapMs = before === undefined ? null : stop.startMs - getCountedEndMs(before);
+  const travelLines: FitLine[] =
+    travel !== null && before?.id === travel.fromId && gapMs !== null && gapMs >= 0 && gapMs < travel.minutes * MINUTE_MS
+      ? [{ kind: 'TRAVEL', text: `${gapMs < MINUTE_MS ? 'No time' : `Only ${formatGap(gapMs)}`} after ${before.title} for ${travel.phrase}` }]
+      : [];
   const extraLines: FitLine[] = [
+    ...travelLines,
     ...(next !== undefined && next.startMs < countedEnd
       ? [{ kind: 'SHORT' as const, text: `Only ${formatGap(next.startMs - stop.startMs)} at ${stop.title} before ${next.title}` }]
       : []),

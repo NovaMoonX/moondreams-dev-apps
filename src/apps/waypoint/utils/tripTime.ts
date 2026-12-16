@@ -530,6 +530,21 @@ export function formatEventArriveBy(trip: TripSpace, event: ArriveBySource) {
   return `${formatClockTime(event.arriveByTime)}${zone}`;
 }
 
+/** When to set out for an event: its arrive-by time, else its start, less the trip's minutes, as a clock time with the zone when it isn't the trip's; `null` without a clock time. */
+export function formatEventLeaveBy(trip: TripSpace, event: ArriveBySource, minutes: number) {
+  const { timezone, startMs, startTime } = getEventTime(trip, event);
+  const arrival = event.arriveByTime ?? startTime;
+  if (!arrival) {
+    return null;
+  }
+  const [hours, rest] = arrival.split(':').map(Number);
+  const raw = hours * 60 + rest - Math.round(minutes);
+  const total = ((raw % 1440) + 1440) % 1440;
+  const clock = `${String(Math.floor(total / 60)).padStart(2, '0')}:${String(total % 60).padStart(2, '0')}`;
+  const zone = timezone && timezone !== trip.timezone ? ` ${formatTimezoneAbbreviation(timezone, startMs ?? undefined)}` : '';
+  return `${formatClockTime(clock)}${zone}${raw < 0 ? ' the night before' : ''}`;
+}
+
 /** For "now" comparisons only, like `toTripMoment`. */
 export function getEventArriveByMs(trip: TripSpace, event: ArriveBySource) {
   const { dayIndex, timezone } = getEventTime(trip, event);

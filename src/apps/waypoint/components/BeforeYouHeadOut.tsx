@@ -3,7 +3,7 @@ import { useEffect, useRef, useState, type Dispatch, type SetStateAction } from 
 import { Button } from '@moondreamsdev/dreamer-ui/components';
 import { useToast } from '@moondreamsdev/dreamer-ui/hooks';
 import { join } from '@moondreamsdev/dreamer-ui/utils';
-import { Backpack, CloudLightning, CloudRain, Shirt, Sun, ThermometerSnowflake, Umbrella, type LucideIcon } from 'lucide-react';
+import { Backpack, CloudLightning, CloudRain, House, Shirt, Sun, ThermometerSnowflake, Umbrella, type LucideIcon } from 'lucide-react';
 
 import AppCheckbox from '@/components/AppCheckbox';
 import DetailSheet from '@/components/DetailSheet';
@@ -22,6 +22,7 @@ const STRUCK_MS = 900;
 const WARNING_INK = 'dark:text-warning text-amber-800';
 
 const KIND_ICONS: Record<Exclude<HeadsUpKind, 'TODO_BEFORE_EVENT'>, LucideIcon> = {
+  NOT_BACK_AT_STAY: House,
   STORM: CloudLightning,
   RAIN: Umbrella,
   SHOWER: CloudRain,
@@ -118,7 +119,7 @@ function BeforeYouHeadOut({
       onOpenToDo(line.todoId);
       return;
     }
-    if (line.kind === 'COLD' || line.kind === 'HOT' || line.kind === 'ATTIRE') {
+    if (line.kind === 'COLD' || line.kind === 'HOT' || line.kind === 'ATTIRE' || line.kind === 'NOT_BACK_AT_STAY') {
       if (line.eventId !== null) {
         onOpenEvent(line.eventId);
       }

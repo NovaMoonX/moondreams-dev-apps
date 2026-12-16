@@ -203,7 +203,7 @@ function NeedsYou({
   );
   const headsUpBase = useHeadsUpBase(trip, currentUserId, now);
   const inHeadsUp = new Set(
-    buildHeadsUp({ ...headsUpBase, now, hours: [] }).flatMap((line) => line.todoId ?? []),
+    buildHeadsUp({ ...headsUpBase, now, hours: [], route: null }).flatMap((line) => line.todoId ?? []),
   );
   const closeDays = useAppSelector(selectExpenseCloseDays);
   const optionVotes = useAppSelector((state) =>
