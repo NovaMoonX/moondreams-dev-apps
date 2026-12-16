@@ -134,6 +134,8 @@ function KeptMediaSection({ record, part = 'all' }: KeptMediaSectionProps) {
         <KeptMediaViewer
           media={viewed}
           record={record}
+          photos={viewed.kind === 'photo' ? photos : undefined}
+          onMove={setViewedId}
           onClose={() => setViewedId(null)}
         />
       )}

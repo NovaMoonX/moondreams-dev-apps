@@ -25,7 +25,7 @@ import {
   toLocalDateInputValue,
 } from '@/utils/dateInputUtils';
 import { getErrorMessage } from '@/utils/errorUtils';
-import { formatDate, formatDuration } from '@/utils/formatUtils';
+import { formatDate, formatDuration, formatNearDay } from '@/utils/formatUtils';
 import Pill from '@/components/Pill';
 import { AddFlow } from '@apps/a-list/components/add/AddFlow';
 import FormatBadge from '@apps/a-list/components/shared/FormatBadge';
@@ -413,7 +413,9 @@ function WatchlistItemDrawer({ movieKey, onClose }: WatchlistItemDrawerProps) {
         : [
             {
               emoji: '📅',
-              parts: [`Planned for ${formatDate(row.nextPlannedAt)}`],
+              parts: [
+                `Planned ${formatNearDay(row.nextPlannedAt, now, formatDate)}`,
+              ],
             },
           ]),
       ...(row.lastWatchedAt === null

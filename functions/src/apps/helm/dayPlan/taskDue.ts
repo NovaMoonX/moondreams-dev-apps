@@ -1,4 +1,5 @@
 // The due-date reading the vendored planner uses; keep in step with src/apps/helm/utils/taskDue.ts.
+import { formatNearDayUTC } from '../../../vendor/formatUtils.js';
 import type { TaskDue } from './plannerTypes.js';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -18,27 +19,29 @@ const getDueDay = (due: TaskDue, timeZone: string) => {
   return Date.UTC(read('year'), read('month') - 1, read('day'));
 };
 
-const getRelativeWord = (days: number) => {
-  if (days === 0) return 'Today';
-  if (days === 1) return 'Tomorrow';
-  if (days === -1) return 'Yesterday';
-  return null;
-};
+const formatWeekdayDayUTC = (day: number, year: number) =>
+  new Intl.DateTimeFormat('en-US', {
+    timeZone: 'UTC',
+    weekday: 'short',
+    month: 'short',
+    day: 'numeric',
+    ...(new Date(day).getUTCFullYear() === year ? {} : { year: 'numeric' }),
+  }).format(new Date(day));
 
-export function formatTaskDue(due: TaskDue, timeZone: string, now: number) {
+export function formatTaskDue(
+  due: TaskDue,
+  timeZone: string,
+  now: number,
+  isMidLine = false,
+) {
   const today = getDueDay({ kind: 'moment', at: now }, timeZone);
   const day = getDueDay(due, timeZone);
-  const dayLabel =
-    getRelativeWord(Math.round((day - today) / DAY_MS)) ??
-    new Intl.DateTimeFormat('en-US', {
-      timeZone: 'UTC',
-      weekday: 'short',
-      month: 'short',
-      day: 'numeric',
-      ...(new Date(day).getUTCFullYear() === new Date(today).getUTCFullYear()
-        ? {}
-        : { year: 'numeric' }),
-    }).format(new Date(day));
+  const near = formatNearDayUTC(day, today, (at) =>
+    formatWeekdayDayUTC(at, new Date(today).getUTCFullYear()),
+  );
+  const dayLabel = isMidLine
+    ? near
+    : near.charAt(0).toUpperCase() + near.slice(1);
   if (due.kind === 'day') return dayLabel;
   const time = new Intl.DateTimeFormat('en-US', {
     timeZone,
