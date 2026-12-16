@@ -114,9 +114,10 @@ function BillFillView({
   };
   const notice = getNotice();
   const getDueLine = () => {
-    if (summary.fullOn !== null) return BILL_FILL_WORDS.dueLine;
     if (summary.shortCents > 0)
       return BILL_FILL_WORDS.dueShortLine(formatCents(summary.shortCents));
+    if (summary.fullOn !== null) return BILL_FILL_WORDS.dueLine;
+    if (summary.behindCents > 0) return BILL_FILL_WORDS.duePartialLine;
     if (summary.coveredCents > 0) return BILL_FILL_WORDS.dueCoveredLine;
     if (summary.isPartial) return BILL_FILL_WORDS.duePartialLine;
     return BILL_FILL_WORDS.dueLine;
