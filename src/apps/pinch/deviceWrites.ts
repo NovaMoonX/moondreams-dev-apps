@@ -37,4 +37,17 @@ export const DEVICE_WRITES: {
     write: 'ensurePinchSettings',
     reason: 'first open',
   },
+  {
+    file: 'hooks/useSourcePictures.ts',
+    hook: 'useSourcePictures',
+    write: 'saveSourceChannel',
+    reason:
+      'device fact: a video channel is looked up the first time its source is shown, and the answer is kept on the source',
+  },
+  {
+    file: 'hooks/useSourcePictures.ts',
+    hook: 'useSourcePictures',
+    write: 'fillAssistantSources',
+    reason: 'first open',
+  },
 ];

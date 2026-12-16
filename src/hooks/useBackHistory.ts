@@ -256,6 +256,26 @@ export function markHistoryStep(
   window.history.replaceState({ ...state, [flag]: LOAD_ID }, '');
 }
 
+/** Pushes a step entry whose address carries `changes` (null removes a param), marked as `flag`, before a door writes what it opens with one replace, so that lands above the entry Back returns to. */
+export function pushAddressStep(
+  changes: Record<string, string | null>,
+  flag: string,
+) {
+  const address = new URL(window.location.href);
+  Object.entries(changes).forEach(([key, value]) => {
+    if (value === null) {
+      address.searchParams.delete(key);
+      return;
+    }
+    address.searchParams.set(key, value);
+  });
+  const { backLayerKey, backLayerSeq, ...entry } = window.history.state ?? {};
+  void backLayerKey;
+  void backLayerSeq;
+  window.history.pushState(entry, '', address);
+  markHistoryStep(flag, entry);
+}
+
 /** Whether the current entry is a step this page load marked with `markHistoryStep`. */
 export function isHistoryStep(flag: string) {
   const state: unknown = window.history.state;

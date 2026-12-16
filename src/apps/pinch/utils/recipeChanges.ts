@@ -710,6 +710,10 @@ export const getSourceRemovedLine = (label: string | null) =>
     ? 'Source removed'
     : `Source “${clip(label, GROUP_QUOTE_LENGTH)}” removed`;
 
+/** A source put on a recipe that had none, by something other than its form. */
+export const getSourceSetLine = (label: string) =>
+  `Source set to “${clip(label, GROUP_QUOTE_LENGTH)}”`;
+
 const getCollectionChanges = (extras: ChangeExtras) => [
   ...getCollectionLines('ADDED', extras.addedCollections),
   ...getCollectionLines('REMOVED', extras.removedCollections),
@@ -718,7 +722,7 @@ const getCollectionChanges = (extras: ChangeExtras) => [
 const PHOTO_LINE = /^Photo (added|changed|removed)$/;
 const COLLECTION_LINE =
   /^(Added to|Taken out of) (the “.*” collection|a collection|\d+ collections)(, which was deleted)?$/;
-const SOURCE_REMOVED_LINE = /^Source “.*” removed$/;
+const SOURCE_RECORD_LINE = /^Source (“.*” removed|set to “.*”)$/;
 
 /** The lines Put the recipe back doesn't put back, because the photo and the collections aren't in a snapshot. */
 export const isUnrestoredLine = (line: string) =>
@@ -734,7 +738,7 @@ export const isContentTweak = (note: {
   (note.changes ?? []).some(
     (line) =>
       !isUnrestoredLine(line) &&
-      !(note.previous == null && SOURCE_REMOVED_LINE.test(line)),
+      !(note.previous == null && SOURCE_RECORD_LINE.test(line)),
   );
 
 export const capLines = (lines: string[]) => {
