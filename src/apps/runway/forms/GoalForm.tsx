@@ -26,7 +26,10 @@ import { useAuth } from '@/hooks/useAuth';
 import { clearFormDraft } from '@lib/app/formDrafts';
 import { store, useAppSelector } from '@/store';
 import { getEventLink } from '@apps/runway/utils/eventLink';
+import AccountPicker from '@apps/runway/components/AccountPicker';
+import { setAccountHolds } from '@apps/runway/store/actions/accountActions';
 import {
+  selectAccounts,
   selectAllHorizonItems,
   selectResolvedPlan,
 } from '@apps/runway/store/selectors/runwaySelectors';
@@ -39,8 +42,10 @@ import {
   parseMoneyToCents,
 } from '@/utils/moneyUtils';
 import {
+  ACCOUNT_WORDS,
   CHANGE_WORDS,
   FORM_DRAFT_PREFIX,
+  HOLDS_PROMPT_WORDS,
   FORM_FLOW_WORDS,
   CALENDAR_PERIOD_UNITS,
   HOW_OFTEN_WORDS,
@@ -117,6 +122,8 @@ import { useMaskedText } from '@apps/runway/hooks/useMaskedText';
 import { useValuesHidden } from '@/hooks/useValuesHidden';
 import DateInput from '@/components/DateInput';
 
+const NO_ACCOUNT_VALUE = 'none';
+
 interface GoalFormData extends FundingFormData, ExtrasFormData {
   name: string;
   priority: Priority | null;
@@ -129,11 +136,16 @@ interface GoalFormData extends FundingFormData, ExtrasFormData {
   emoji: string | null;
   /** An existing group's id, `NEW_CHOICE` while naming one, or '' for none. */
   group: { choice: string; newText: string };
+  /** The open account whose money waits here, asked only when a goal is added; null is not chosen. */
+  keptInAccountId: string | null;
 }
 
 const parseGoalDraftFields = (stored: unknown) =>
   readDraftFields<GoalFormData>(
-    withDraftDefaults(withExtrasDefault(stored), { pay: null }),
+    withDraftDefaults(withExtrasDefault(stored), {
+      pay: null,
+      keptInAccountId: null,
+    }),
     {
       ...fundingFieldChecks,
       name: isText,
@@ -143,6 +155,7 @@ const parseGoalDraftFields = (stored: unknown) =>
       current: isText,
       emoji: isNullableText,
       group: isPickOrCreate,
+      keptInAccountId: isNullableText,
       extras: isExtrasAnswer,
     },
   );
@@ -187,6 +200,7 @@ export type GoalStepId =
   | 'group'
   | 'priority'
   | 'extras'
+  | 'keptIn'
   | 'emoji';
 
 const priorityOptions = PRIORITIES.map((value) => ({
@@ -219,6 +233,7 @@ const getEditingData = (payload: GoalSealed): GoalFormData => ({
   current: '',
   emoji: payload.emoji,
   group: { choice: payload.groupId ?? '', newText: '' },
+  keptInAccountId: null,
   ...toExtrasForm(payload),
 });
 
@@ -231,6 +246,7 @@ const INITIAL_DATA: GoalFormData = {
   current: '',
   emoji: null,
   group: { choice: '', newText: '' },
+  keptInAccountId: null,
   ...INITIAL_EXTRAS_FORM,
 };
 
@@ -296,6 +312,7 @@ function GoalFormBody({
     label: name,
   }));
   const plan = useAppSelector((state) => state.runway.plan);
+  const openAccounts = useAppSelector(selectAccounts);
   const [startData] = useState<GoalFormData>(() =>
     editing
       ? getEditingData(editing.payload)
@@ -343,6 +360,12 @@ function GoalFormBody({
       .payload.goalPriority;
     return startsWith ?? data.priority;
   };
+
+  const isKeptInAsked =
+    editing === undefined && !draft && openAccounts.length >= 2;
+  const keptInAccount =
+    openAccounts.find((account) => account.id === formData.keptInAccountId) ??
+    null;
 
   const targetCents = parseMoneyToCents(formData.target);
   const hasDays = comingDays.length > 0 || !!draft;
@@ -585,6 +608,43 @@ function GoalFormBody({
       priority: getPriority(formData),
       set,
     }),
+    ...(isKeptInAsked
+      ? [
+          {
+            id: 'keptIn',
+            title: HOLDS_PROMPT_WORDS.formTitle,
+            summaryLabel: ACCOUNT_WORDS.keptInLabel,
+            summaryValue: keptInAccount?.name ?? HOLDS_PROMPT_WORDS.notSure,
+            isAnswered: true,
+            render: ({ moveOn }: QuestionControls) => (
+              <div className='space-y-3'>
+                <p className='text-muted-foreground text-sm'>
+                  {HOLDS_PROMPT_WORDS.pickerNote.goal}
+                </p>
+                <AccountPicker
+                  label={ACCOUNT_WORDS.keptInLabel}
+                  accounts={openAccounts}
+                  none={{
+                    value: NO_ACCOUNT_VALUE,
+                    label: HOLDS_PROMPT_WORDS.notSure,
+                  }}
+                  value={keptInAccount?.id ?? NO_ACCOUNT_VALUE}
+                  onChange={(value) => {
+                    set({
+                      keptInAccountId: openAccounts.some(
+                        (account) => account.id === value,
+                      )
+                        ? value
+                        : null,
+                    });
+                    moveOn();
+                  }}
+                />
+              </div>
+            ),
+          } satisfies QuestionStep,
+        ]
+      : []),
     {
       id: 'emoji',
       title: FORM_FLOW_WORDS.emojiTitle,
@@ -778,6 +838,26 @@ function GoalFormBody({
         if (!isRecorded)
           addToast({
             title: HOW_OFTEN_WORDS.holdingNotRecorded(goal.name),
+            type: 'warning',
+          });
+      }
+      if (isKeptInAsked && keptInAccount !== null) {
+        const isKeptSaved = await setAccountHolds(
+          user.uid,
+          encryption,
+          keptInAccount.id,
+          (current) => [...current, goalId],
+          openAccounts,
+          (id) => (id === goalId ? goal.name : ''),
+        )
+          .then(() => true)
+          .catch((keptError) => {
+            console.error(keptError);
+            return false;
+          });
+        if (!isKeptSaved)
+          addToast({
+            title: HOLDS_PROMPT_WORDS.formNotSaved(goal.name),
             type: 'warning',
           });
       }
