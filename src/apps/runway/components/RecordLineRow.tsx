@@ -49,7 +49,7 @@ function RecordLineRow({
     return (
       <BeforeAfterRow
         title={name}
-        leading={<ItemBadge name={name} emoji={emoji} />}
+        leading={<ItemBadge name={name} emoji={emoji} itemId={line.itemId} />}
         before={mask(formatCents(plannedCents))}
         after={mask(formatCents(line.cents))}
         beforeLabel={CONFIRM_WORDS.planned}
@@ -67,6 +67,7 @@ function RecordLineRow({
 
   return (
     <ItemRow
+      logoItemId={line.itemId}
       name={name}
       emoji={emoji}
       detail={
