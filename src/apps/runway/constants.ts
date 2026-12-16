@@ -1547,8 +1547,39 @@ export const DRAFT_WORDS = {
   toppedUp: 'Topped up as far as the money allowed',
   holdsBlock:
     'This day cannot be confirmed until you choose for each item that is short.',
-  useThePlan: 'Undo my choices for this day',
   undoChoice: 'Undo my choice',
+} as const;
+
+/** Reviewing and undoing everything the person changed for one income day. */
+export const DAY_CHANGES_WORDS = {
+  action: (count: number) =>
+    count === 1
+      ? 'Undo the change to this pay'
+      : `Undo ${count} changes to this pay`,
+  actionSub: (names: readonly string[]) => joinNames(names),
+  title: 'Undo the changes to this pay?',
+  intro: 'Each one goes back to the plan for this pay only.',
+  amount: (now: string, plan: string) =>
+    `${now}\u00a0now\u00a0→ ${plan} in the plan`,
+  amountSame: 'Set for this pay → back to the plan',
+  amountHidden: 'Set for this pay → back to the plan',
+  hold: (choice: string) => `You chose ${choice}\u00a0→ asks you again`,
+  pairingsName: 'Pay these first',
+  pairings: (now: string, plan: string) => `${now}\u00a0→ ${plan}`,
+  pairingsNone: 'Nothing',
+  confirm: (count: number) => (count === 1 ? 'Undo it' : `Undo all ${count}`),
+  cancel: 'Keep them',
+  undone: (count: number) =>
+    count === 1
+      ? 'This pay is back to the plan'
+      : `${count} changes undone. This pay is back to the plan`,
+  undo: 'Undo',
+  undoFailed: 'Your changes were not put back. Nothing was changed.',
+  changedSince:
+    'This pay changed while you were looking, so nothing was undone. Look over the list again.',
+  undoChangedSince:
+    'This pay changed again since, so your changes were not put back.',
+  saveFailed: 'This did not save. Nothing was changed.',
 } as const;
 
 export const PACE_WORDS = {
