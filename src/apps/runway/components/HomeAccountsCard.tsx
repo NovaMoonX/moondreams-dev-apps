@@ -13,16 +13,11 @@ import AccountSheets, {
   type OpenedAccount,
 } from '@apps/runway/components/AccountSheets';
 import { HOME_ACCOUNTS_WORDS } from '@apps/runway/constants';
-import { getListedCards } from '@apps/runway/engine/moveTick';
-import HomeCards from '@apps/runway/screens/home/HomeCards';
-import { selectBalances } from '@apps/runway/store/selectors/billCoverSelectors';
-import { selectLevel } from '@apps/runway/store/selectors/levelSelectors';
 import { getRunwayEncryption } from '@apps/runway/queries/runwayKeyQueries';
 import { setAccountsPrompt } from '@apps/runway/store/actions/planActions';
 import {
   selectAccountHoldings,
   selectAccounts,
-  selectAllCards,
   selectIsAccountsLoaded,
   selectMainAccountId,
 } from '@apps/runway/store/selectors/runwaySelectors';
@@ -33,7 +28,7 @@ interface HomeAccountsCardProps {
   today: DateOnly;
 }
 
-/** Home's money places: one row per open account with its balance and how fresh it is, then, from Track, the cards under a divider in the same section; with no accounts, the cards on their own and an offer to add accounts that folds to one line once put off. */
+/** Home's accounts: one row per open account with its balance and how fresh it is, and a door to manage them; with none, an offer to add accounts that folds to one line once put off. */
 function HomeAccountsCard({ today }: HomeAccountsCardProps) {
   const { user } = useAuth();
   const { addToast } = useToast();
@@ -47,11 +42,6 @@ function HomeAccountsCard({ today }: HomeAccountsCardProps) {
   const choice = useAppSelector((state) => state.runway.plan?.accountsPrompt);
   const [open, setOpen] = useState<OpenedAccount | null>(null);
   const [isBusy, setIsBusy] = useState(false);
-  const isTrack = useAppSelector(selectLevel) !== 'plan';
-  const allCards = useAppSelector(selectAllCards);
-  const { reserveByCard } = useAppSelector(selectBalances);
-  const hasCards =
-    isTrack && getListedCards(allCards, reserveByCard).length > 0;
 
   if (!isLoaded) return null;
 
@@ -77,41 +67,34 @@ function HomeAccountsCard({ today }: HomeAccountsCardProps) {
       }
     };
     return (
-      <>
-        {hasCards && <HomeCards today={today} />}
-        <FeatureOffer
-          title={HOME_ACCOUNTS_WORDS.offerTitle}
-          body={HOME_ACCOUNTS_WORDS.offerBody}
-          actionLabel={HOME_ACCOUNTS_WORDS.offerAction}
-          laterLabel={HOME_ACCOUNTS_WORDS.offerLater}
-          isBusy={isBusy}
-          onAction={() => openMoreEntry('accounts')}
-          onLater={() => void putOff()}
-          folded={{
-            isFolded: choice != null,
-            icon: <Landmark />,
-            label: HOME_ACCOUNTS_WORDS.offerRow,
-            subtitle: HOME_ACCOUNTS_WORDS.offerRowSub,
-          }}
-        />
-      </>
+      <FeatureOffer
+        title={HOME_ACCOUNTS_WORDS.offerTitle}
+        body={HOME_ACCOUNTS_WORDS.offerBody}
+        actionLabel={HOME_ACCOUNTS_WORDS.offerAction}
+        laterLabel={HOME_ACCOUNTS_WORDS.offerLater}
+        isBusy={isBusy}
+        onAction={() => openMoreEntry('accounts')}
+        onLater={() => void putOff()}
+        folded={{
+          isFolded: choice != null,
+          icon: <Landmark />,
+          label: HOME_ACCOUNTS_WORDS.offerRow,
+          subtitle: HOME_ACCOUNTS_WORDS.offerRowSub,
+        }}
+      />
     );
   }
 
   return (
     <div className='space-y-2'>
       <SectionHeader
-        title={
-          hasCards
-            ? HOME_ACCOUNTS_WORDS.titleWithCards
-            : HOME_ACCOUNTS_WORDS.title
-        }
+        title={HOME_ACCOUNTS_WORDS.title}
         action={
           <ShowMoreButton
             isHeaderAction
             onClick={() => openMoreEntry('accounts')}
           >
-            {HOME_ACCOUNTS_WORDS.seeAll}
+            {HOME_ACCOUNTS_WORDS.manage}
           </ShowMoreButton>
         }
       />
@@ -126,7 +109,6 @@ function HomeAccountsCard({ today }: HomeAccountsCardProps) {
           />
         ))}
       </ul>
-      {hasCards && <HomeCards today={today} isInline />}
       <AccountSheets accounts={accounts} open={open} onChange={setOpen} />
     </div>
   );
