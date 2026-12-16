@@ -222,9 +222,10 @@ export function useOutsideChanges({
           note,
         ]),
       );
-      return (change.tipIds ?? []).every(
-        (id) => notes.get(id)?.updatedAt === change.createdAt,
-      );
+      return (change.tipIds ?? []).every((id) => {
+        const note = notes.get(id);
+        return note === undefined || note.updatedAt === change.createdAt;
+      });
     };
 
     const getStaleNote = (change: PinchOutsideChange) => {
