@@ -45,11 +45,14 @@ import {
   selectEmailLoadError,
   selectEmailProgress,
   selectIsEmailLoaded,
+  selectViewingItems,
 } from '@apps/a-list/store/selectors';
 import {
   describeEmailEvent,
   EMAIL_OUTCOME_EMOJIS,
   getUnseenChanges,
+  getUnseenProblems,
+  needsALook,
 } from '@apps/a-list/utils/emailEvents';
 import type { AListEmailEvent } from '@apps/a-list/types';
 
@@ -136,6 +139,7 @@ function EmailTicketsBody({ uid, onClose }: BodyProps) {
   const intake = useAppSelector(selectEmailIntake);
   const progress = useAppSelector(selectEmailProgress);
   const events = useAppSelector(selectEmailEvents);
+  const viewings = useAppSelector(selectViewingItems);
   const loadError = useAppSelector(selectEmailLoadError);
   const { confirm } = useActionModal();
   const now = useNow(60_000);
@@ -149,10 +153,17 @@ function EmailTicketsBody({ uid, onClose }: BodyProps) {
 
   const isSetupShown = isReopened || hasStarted || intake === null;
   const openEvent = events.find((entry) => entry.id === openEventId) ?? null;
-  const shownEvents = events.slice(0, EVENTS_SHOWN);
-  const newestUnseen =
-    getUnseenChanges(events, progress?.noticeSeenThrough ?? null)[0]
-      ?.receivedAt ?? null;
+  const flagged = events.filter((event) => needsALook(event, viewings));
+  const shownEvents = events
+    .filter((event) => !flagged.includes(event))
+    .slice(0, EVENTS_SHOWN);
+  const newestUnseen = [
+    ...getUnseenChanges(events, progress?.noticeSeenThrough ?? null),
+    ...getUnseenProblems(events, viewings, progress?.noticeSeenThrough ?? null),
+  ].reduce<number | null>(
+    (newest, event) => Math.max(newest ?? 0, event.receivedAt),
+    null,
+  );
   const pendingConfirm: EmailConfirm | null =
     intake?.confirmAt == null
       ? null
@@ -270,10 +281,16 @@ function EmailTicketsBody({ uid, onClose }: BodyProps) {
               </p>
             ) : (
               <div className='space-y-3'>
+                {flagged.length > 0 && (
+                  <>
+                    <SectionDivider label='🔍 Needs a look' />
+                    <EmailRows events={flagged} onOpen={setOpenEventId} />
+                  </>
+                )}
                 <SectionDivider
                   label='📨 Recent emails'
                   trailing={
-                    events.length > EVENTS_SHOWN ? (
+                    events.length - flagged.length > EVENTS_SHOWN ? (
                       <ShowMoreButton
                         isHeaderAction
                         onClick={() => setIsAllOpen(true)}
@@ -283,9 +300,9 @@ function EmailTicketsBody({ uid, onClose }: BodyProps) {
                     ) : undefined
                   }
                 />
-                {events.length === 0 ? (
+                {shownEvents.length === 0 ? (
                   <p className='text-muted-foreground text-sm'>
-                    {`Nothing in the last ${EMAIL_EVENT_KEEP_DAYS} days.`}
+                    {`Nothing${events.length === 0 ? '' : ' else'} in the last ${EMAIL_EVENT_KEEP_DAYS} days.`}
                   </p>
                 ) : (
                   <>
