@@ -14,6 +14,7 @@ import {
   keepEntryFor,
   leaveEntryToReopen,
   markHistoryStep,
+  pushAddressStep,
 } from '@/hooks/useBackHistory';
 
 import {
@@ -297,13 +298,11 @@ export function useRunwayUrlState() {
     markHistoryStep('runwayTabStep', entry);
   };
   const showTab = (tab: RunwayTab) => goToTab(tab, null);
-  // The purchase is written in the same update as the tab: a separate update can render the old tab
-  // between the two and unmount the purchase as it opens.
-  const goToTab = async (tab: RunwayTab, purchaseId: string | null) => {
+  // What a door opens on the tab is written in the tab's own update: a separate update can render the
+  // old tab between the two and unmount it as it opens.
+  const goToTab = async (tab: RunwayTab, openOnTab: (() => void) | null) => {
     if (tab === activeTab) {
-      if (purchaseId !== null) {
-        await setRequestedPurchase(purchaseId, { history: 'replace' });
-      }
+      openOnTab?.();
       return;
     }
     if (requestedFixes !== null) closeFixes();
@@ -320,23 +319,19 @@ export function useRunwayUrlState() {
       return;
     }
     const entryMode = activeTab === DEFAULT_RUNWAY_TAB ? 'push' : 'replace';
-    if (purchaseId === null) {
+    if (openOnTab === null) {
       await setRequestedTab(tab, { history: entryMode });
       if (entryMode === 'push') markTabStep();
       return;
     }
-    // The tab's entry is pushed by hand so the purchase's own entry lands above it. The address drops what the
-    // closes above have queued, or it would stay on the entry Back returns to.
+    // The closes queued above are left off the entry Back returns to.
     if (entryMode === 'push') {
-      const address = new URL(window.location.href);
-      ['fixes', 'add', 'undatedBills', 'allDue'].forEach((key) =>
-        address.searchParams.delete(key),
+      pushAddressStep(
+        { tab, fixes: null, add: null, undatedBills: null, allDue: null },
+        'runwayTabStep',
       );
-      address.searchParams.set('tab', tab);
-      window.history.pushState(window.history.state, '', address);
-      markTabStep();
     }
-    void setRequestedPurchase(purchaseId, { history: 'replace' });
+    openOnTab();
     await setRequestedTab(tab, { history: 'replace' });
   };
 
@@ -399,11 +394,13 @@ export function useRunwayUrlState() {
     // Unconditional: run after a sheet's back steps, this render's `requestedDay` can predate the address.
     await setRequestedDay(null, { history: 'replace' });
     await showPlanSection(section);
-    await showTab('plan');
     if (target === 'undatedBills') {
-      await setRequestedUndatedBills(true, { history: 'replace' });
+      await goToTab('plan', () => {
+        void setRequestedUndatedBills(true, { history: 'replace' });
+      });
       return;
     }
+    await showTab('plan');
     revealItem(target.itemId);
     await openItemAt(
       target.itemId,
@@ -445,12 +442,12 @@ export function useRunwayUrlState() {
     tab: RunwayTab,
     section?: PlanSection,
     spendKind?: (typeof SPEND_KINDS)[number],
-    purchaseId: string | null = null,
+    openOnTab: (() => void) | null = null,
   ) => {
     if (requestedView === null) {
       if (section) showPlanSection(section);
       if (spendKind) showSpendKind(spendKind);
-      return goToTab(tab, purchaseId);
+      return goToTab(tab, openOnTab);
     }
     const push = { history: 'push' } as const;
     leaveEntryToReopen('view');
@@ -464,8 +461,9 @@ export function useRunwayUrlState() {
       setRequestedAdd,
       setRequestedUndatedBills,
       setRequestedAllDue,
+      setRequestedPurchase,
     ].forEach((clear) => void clear(null, push));
-    void setRequestedPurchase(purchaseId, push);
+    openOnTab?.();
     if (section) {
       void setRequestedSection(
         section === DEFAULT_PLAN_SECTION ? null : section,
@@ -497,7 +495,9 @@ export function useRunwayUrlState() {
     leaveViewForTab,
     /** Opens a purchase on Spend from anywhere, in the same update that shows the tab. */
     showPurchaseOnSpend: (purchaseId: string) =>
-      leaveViewForTab('spend', undefined, undefined, purchaseId),
+      leaveViewForTab('spend', undefined, undefined, () => {
+        void setRequestedPurchase(purchaseId, { history: 'replace' });
+      }),
     showTab,
     showSpend,
     spendEnvelope: requestedSpendEnvelope,

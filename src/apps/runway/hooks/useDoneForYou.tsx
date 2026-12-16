@@ -506,7 +506,8 @@ export function useDoneForYou() {
                   : undefined,
               onSelect: () => {
                 const { ruleId } = subject;
-                void openView('rules').then(() => setOpenRuleRequest(ruleId));
+                setOpenRuleRequest(ruleId);
+                void openView('rules');
               },
             },
           ];
