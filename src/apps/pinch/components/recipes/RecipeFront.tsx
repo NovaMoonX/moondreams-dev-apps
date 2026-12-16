@@ -8,6 +8,7 @@ import { useCanSeeDebugDetails } from '@lib/debugProfiles/useCanSeeDebugDetails'
 import FactsLine, { type Fact } from '@/components/FactsLine';
 import FormSection from '@/components/FormSection';
 import LabelChip from '@/components/LabelChip';
+import SourceMark from '@apps/pinch/components/shared/SourceMark';
 import MacroStats from '@/components/MacroStats';
 import SectionDivider from '@/components/SectionDivider';
 import StatTile from '@/components/StatTile';
@@ -169,6 +170,9 @@ function RecipeFront({
   const care = getRecipeCare(recipe);
   const links = getRecipeLinks(recipe);
   const source = getRecipeSource(recipe, sourcesById);
+  const sourceMark = source && (
+    <SourceMark source={source} size={16} className='-ml-1.5' />
+  );
   const hasMoreFromSource =
     source !== null &&
     onShowSource !== undefined &&
@@ -327,6 +331,7 @@ function RecipeFront({
                     <LabelChip
                       ariaLabel={`From ${source.label}: show its recipes`}
                       keepEnd={SOURCE_LABEL_KEEP_END}
+                      leading={sourceMark}
                       icon={
                         <ChevronRight
                           className='h-3 w-3 shrink-0'
@@ -338,7 +343,10 @@ function RecipeFront({
                       {`From ${source.label}`}
                     </LabelChip>
                   ) : (
-                    <LabelChip keepEnd={SOURCE_LABEL_KEEP_END}>
+                    <LabelChip
+                      keepEnd={SOURCE_LABEL_KEEP_END}
+                      leading={sourceMark}
+                    >
                       {`From ${source.label}`}
                     </LabelChip>
                   )}
