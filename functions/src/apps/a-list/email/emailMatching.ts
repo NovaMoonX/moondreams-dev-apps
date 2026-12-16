@@ -141,11 +141,9 @@ function ruleOut<T extends MatchableViewing>(
   cancellation: CancelReading,
 ): string | null {
   if (viewing.status !== 'PLANNED') return 'Already watched';
-  if (
-    viewing.amcConfirmation !== null &&
-    viewing.amcConfirmation !== cancellation.confirmation
-  ) {
-    return `Holds another confirmation (#${viewing.amcConfirmation})`;
+  const held = viewing.amcConfirmation ?? null;
+  if (held !== null && held !== cancellation.confirmation) {
+    return `Holds another confirmation (#${held})`;
   }
   if (viewing.theatre === null) return 'No theater set';
   if (!isSameTheatre(viewing, cancellation.theatre)) {

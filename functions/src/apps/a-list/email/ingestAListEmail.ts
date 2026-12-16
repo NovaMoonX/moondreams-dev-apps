@@ -196,8 +196,18 @@ async function readEmail(mail: EmailMail): Promise<{
     : { reading: byAi.reading, readBy: 'ai', outcome: null };
 }
 
-const toViewing = (entry: QueryDocumentSnapshot): Viewing =>
-  ({ ...entry.data(), id: entry.id }) as Viewing;
+// Showings saved before the email fields existed lack their keys; read as undefined, a missing confirmation looked like another one.
+const toViewing = (entry: QueryDocumentSnapshot): Viewing => {
+  const data = entry.data() as Partial<Viewing>;
+  return {
+    ...data,
+    id: entry.id,
+    amcConfirmation: data.amcConfirmation ?? null,
+    amcTicketCount: data.amcTicketCount ?? null,
+    amcRefundedOrders: data.amcRefundedOrders ?? null,
+    emailEventId: data.emailEventId ?? null,
+  } as Viewing;
+};
 
 const uniqueById = (viewings: Viewing[]) =>
   Array.from(

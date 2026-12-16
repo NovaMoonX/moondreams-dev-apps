@@ -213,6 +213,20 @@ assert.deepEqual(parseAmcEmail(cancellation.text), {
   refundedCount: 1,
 });
 
+// AMC's A-List cancellation: a paragraph above the order, a rating on its own line and a 24-hour time.
+const refundDetails = readFixture('cancellation-refund-details');
+assert.ok(isFromAmc(refundDetails.from, refundDetails.text));
+assert.deepEqual(parseAmcEmail(refundDetails.text), {
+  kind: 'cancellation',
+  confirmation: '0172635494',
+  orderNumber: '1277311477',
+  refundDate: '12/14/2026',
+  title: 'Avengers: Doomsday',
+  showtimeLocal: local(2026, 12, 20, 12, 45),
+  theatreName: 'AMC Southpoint 17',
+  refundedCount: 1,
+});
+
 // Gmail writes each picture as "[image: …]" when it forwards; the intake drops those marks before reading.
 const gmailForwarded = readFixture('cancellation-gmail-forwarded');
 assert.ok(isFromAmc(gmailForwarded.from, gmailForwarded.text));
@@ -734,6 +748,16 @@ assert.equal(
   null,
   'nor is a subtitle',
 );
+{
+  const saved = Object.fromEntries(
+    Object.entries(paid).filter(([key]) => key !== 'amcConfirmation'),
+  ) as typeof paid;
+  assert.equal(
+    findCancelTarget([saved], cancel)?.id,
+    'v1',
+    'a showing saved before confirmation numbers were kept lacks the key, and still matches',
+  );
+}
 assert.equal(
   findCancelTarget([{ ...paid, movie: { title: 'Wicked' } }], cancel),
   null,
@@ -902,5 +926,5 @@ assert.equal(
 }
 
 console.log(
-  `a-list email parse: ${reservations.length + 7} fixtures and the pricing and matching rules ok`,
+  `a-list email parse: ${reservations.length + 8} fixtures and the pricing and matching rules ok`,
 );

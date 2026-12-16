@@ -174,7 +174,7 @@ export function findLikelyShowing(
     weighedShowings(event, viewings).find(
       (viewing) =>
         viewing.status === 'PLANNED' &&
-        (viewing.amcConfirmation === null ||
+        (viewing.amcConfirmation == null ||
           viewing.amcConfirmation === event.confirmation) &&
         isSameMovie(viewing.movie.title, title),
     ) ?? null
