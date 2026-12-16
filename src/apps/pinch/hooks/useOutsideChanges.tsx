@@ -5,6 +5,7 @@ import {
   CalendarDays,
   Flame,
   Lightbulb,
+  MessageSquarePlus,
   Pencil,
   ShoppingBasket,
 } from 'lucide-react';
@@ -96,6 +97,12 @@ const getLook = (change: PinchOutsideChange) => {
         title: WORDS.nutritionFilled(change.title),
         undoLabel: WORDS.undoNutritionFilled,
         icon: <Flame />,
+      };
+    case 'tipsAdded':
+      return {
+        title: WORDS.tipsAdded(change.title),
+        undoLabel: WORDS.undoTipsAdded,
+        icon: <MessageSquarePlus />,
       };
   }
 };
@@ -208,7 +215,22 @@ export function useOutsideChanges({
         ({ ingredientId }) => records.get(ingredientId)?.nutritionBy != null,
       );
 
+    const areTipsUndoable = (change: PinchOutsideChange) => {
+      const notes = new Map(
+        (notesByRecipe.get(change.recipeId ?? '') ?? []).map((note) => [
+          note.id,
+          note,
+        ]),
+      );
+      return (change.tipIds ?? []).every(
+        (id) => notes.get(id)?.updatedAt === change.createdAt,
+      );
+    };
+
     const getStaleNote = (change: PinchOutsideChange) => {
+      if (change.kind === 'tipsAdded' && !areTipsUndoable(change)) {
+        return WORDS.tipsChangedAfter;
+      }
       if (change.kind === 'recipeUpdated' && !isRecipeUndoable(change)) {
         return WORDS.recipeChangedAfter;
       }
