@@ -68,7 +68,7 @@ function HomePinsList({ today }: HomePinsListProps) {
       }
       renderRow={(row) => (
         <span className='flex min-h-14 items-center gap-3 pl-2'>
-          <ItemBadge name={row.name} emoji={row.emoji} />
+          <ItemBadge name={row.name} emoji={row.emoji} itemId={row.id} />
           <span className='line-clamp-2 min-w-0 flex-1 font-medium break-words'>
             {row.name}
           </span>
