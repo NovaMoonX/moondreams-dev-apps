@@ -8,6 +8,8 @@ export type AppRegistryEntry = {
   createdAt?: string; // YYYY-MM-DD
   /** Query params that say where you were in the app (a tab, an open trip); leaving and coming back restores them. Omit for none; never list a code or token. */
   resumeParams?: string[];
+  /** Set when the app takes files shared to the site from the phone's share sheet: the kinds it takes (MIME prefixes) and what it does with them, shown on the Shared with you screen. It reads the share from `?shared=<id>` (`@/lib/sharedFiles`). */
+  shareTarget?: { accepts: string[]; does: string };
 };
 
 /* IMPORTANT: A new app is more than an entry here: follow the New app checklist in
@@ -69,6 +71,10 @@ export const APP_REGISTRY: AppRegistryEntry[] = [
       'An income-first budget planner for money that does not arrive or leave on a tidy schedule: draft where each income day should go, look ahead to see how far the plan holds, and change it when life changes.',
     createdAt: '2026-10-23',
     resumeParams: ['tab', 'section', 'day', 'more'],
+    shareTarget: {
+      accepts: ['image/'],
+      does: 'Add it to a purchase as its receipt',
+    },
   },
   {
     id: 'going-once',

@@ -479,6 +479,17 @@ Where it lives: Settings, an "Email" section beside "Your bank" (only when the s
 - **Waiting purchase:** the form's toast says "waiting for your bank's charge", the cost sheet's paid row ends "waiting for your bank" and a Spend row carries "Waiting for bank". The purchase form calls the Horizon item "From", not "Envelope".
 - **Take it back:** a charge's History line says it goes back to Needs a home.
 
+## A receipt shared from another app
+
+Where it lives: the phone's share sheet. On Android, sharing a picture (a store's order page, a receipt photo, a screenshot from any shop) to "Moondreams Dev Apps" opens the site's "Shared with you" screen, which always asks which app it goes to; Runway's row reads "Add it to a purchase as its receipt".
+
+- **The screen:** "Add a receipt", with the values eye. The picture sits at the top, 160px tall (a neutral tile while amounts are hidden or made up, like every receipt), and "Reading your receipt…" with a spinner under it while Runway reads it.
+- **One clear purchase** (the same amount, the same store, near the receipt's day, and no other purchase like it): "Is it this purchase?" over that purchase's row, one primary "Add the receipt" and a quiet "Pick another purchase".
+- **Otherwise** "Which purchase is it for?": purchases of the same amount first under "Same amount", the same store ahead of any other, then "Recent purchases" (the last 60 days, newest first, 10 shown with a quiet "Show N more" row under them); search from 5 rows, which searches all of them. Money in, card payments and moves between the person's own accounts are never offered (`canTakeReceipt`). A tap shows the same confirm with a Back chip. A picture Runway couldn't read says so in one line (with debug details) and still lists the purchases.
+- **Not there yet:** "Not here? Add it as a new purchase" opens the purchase form with the picture read into it, as if picked under Read a receipt.
+- **After adding:** a toast "Receipt added to Amazon" ("Its items were filled in too." when the purchase had no items yet) with Undo, which takes the picture off and empties the items it filled; Runway then opens Spend on that purchase's sheet. The shared picture is deleted from the phone's cache once used, and after a day if never used.
+- **Below Track** the screen says receipts go on purchases, which Runway keeps once you track your spending.
+
 ## Done for you
 
 Where it lives: a clock (`DoneForYouButton`) on Home's title line before the eye, with a 6px primary dot while an entry is newer than the plan's `doneForYouSeenAt`; the sheet (`DoneForYouSheet`) is mounted once for the whole app, so the summary toast's View opens it from any screen.

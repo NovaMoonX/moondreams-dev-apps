@@ -344,6 +344,8 @@ interface PurchaseFormProps {
   isCountedAlready?: boolean;
   /** On a refund being placed: the purchase it starts as a refund of, which the person can still change. */
   presetOriginalId?: string | null;
+  /** A picture shared to the app: it is read on open, as if the person had picked it under Read a receipt. */
+  presetReceiptFile?: File | null;
 }
 
 const toHttpsLink = (text: string) => {
@@ -367,6 +369,7 @@ function PurchaseFormBody({
   heldReceiptCount = 0,
   isCountedAlready: isCountedProp = false,
   presetOriginalId = null,
+  presetReceiptFile = null,
 }: PurchaseFormProps & StartOverProps) {
   const { user } = useAuth();
   const { addToast } = useToast();
@@ -649,7 +652,8 @@ function PurchaseFormBody({
   const [reading, setReading] = useState<{
     isBusy: boolean;
     message: string | null;
-  }>({ isBusy: false, message: null });
+  }>({ isBusy: presetReceiptFile !== null, message: null });
+  const presetReadStarted = useRef(false);
   const [readNotice, setReadNotice] = useState<string | null>(null);
   const [readFile, setReadFile] = useState<File | null>(null);
   const readApplied = useRef<{
@@ -2001,13 +2005,13 @@ function PurchaseFormBody({
     setReopenAfter(null);
   };
 
-  const readReceiptFiles = async (files: File[]) => {
+  const readReceiptFiles = async (files: File[], isBusyAlready = false) => {
     const file = files.find((chosen) => chosen.type.startsWith('image/'));
     if (file === undefined) {
       setReading({ isBusy: false, message: SPEND_WORDS.receiptNotImage });
       return;
     }
-    setReading({ isBusy: true, message: null });
+    if (!isBusyAlready) setReading({ isBusy: true, message: null });
     try {
       const result = await extractReceiptFromFile(file);
       const receiptText = formatReceiptItems(result);
@@ -2095,6 +2099,11 @@ function PurchaseFormBody({
       }
     }
   };
+  useEffect(() => {
+    if (presetReceiptFile === null || presetReadStarted.current) return;
+    presetReadStarted.current = true;
+    void readReceiptFiles([presetReceiptFile], true);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const keptValue = useMemo(
     () => ({
       formData,

@@ -49,13 +49,13 @@ const imagesRef = (uid: string, purchaseId: string) =>
     'receiptImages',
   );
 
-/** Shrinks a photo, seals it on this device and uploads the sealed bytes, then writes the document that names them; an upload whose document did not write is deleted again. */
+/** Shrinks a photo, seals it on this device and uploads the sealed bytes, then writes the document that names them, answering its id; an upload whose document did not write is deleted again. */
 export async function addReceiptImage(
   uid: string,
   encryption: RunwayEncryption,
   purchaseId: string,
   file: File,
-): Promise<void> {
+): Promise<string> {
   if (!file.type.startsWith('image/')) {
     throw new Error(SPEND_WORDS.receiptNotImage);
   }
@@ -94,6 +94,7 @@ export async function addReceiptImage(
     await deleteFile(path).catch(() => undefined);
     throw error;
   }
+  return id;
 }
 
 /** Adds each photo one after another, so a phone shrinks one at a time; answers how many did not upload. */
