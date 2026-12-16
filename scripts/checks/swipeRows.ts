@@ -21,7 +21,12 @@ interface Page {
   getByRole: (
     role: string,
     options: { name: string },
-  ) => { first: () => { click: () => Promise<void> } };
+  ) => {
+    first: () => { click: () => Promise<void> };
+    click: () => Promise<void>;
+  };
+  keyboard: { press: (key: string) => Promise<void> };
+  touchscreen: { tap: (x: number, y: number) => Promise<void> };
 }
 interface Context {
   newPage: () => Promise<Page>;
