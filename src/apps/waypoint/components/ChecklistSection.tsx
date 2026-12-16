@@ -67,6 +67,8 @@ interface ChecklistSectionProps {
   /** Held by the page, so the overview can open the list already filtered. */
   categoryPick: ChecklistCategory | 'ALL';
   onCategoryPickChange: (category: ChecklistCategory | 'ALL') => void;
+  /** A to-do to open on arrival, when another screen sent the person to it. */
+  initialItemId?: string | null;
 }
 
 function getChecklistCategoryLabel(item: ChecklistItem): string {
@@ -81,13 +83,16 @@ export default function ChecklistSection({
   currentUserId,
   categoryPick,
   onCategoryPickChange,
+  initialItemId = null,
 }: ChecklistSectionProps) {
   const hasEmoji = useWaypointOwnEmoji();
   const dispatch = useAppDispatch();
   const { addToast } = useToast();
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingItem, setEditingItem] = useState<ChecklistItem | null>(null);
-  const [detailItemId, setDetailItemId] = useState<string | null>(null);
+  const [detailItemId, setDetailItemId] = useState<string | null>(
+    initialItemId,
+  );
   const isPhone = useMediaQuery().isBelow('sm');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [assignedToMeOnly, setAssignedToMeOnly] = useState(false);
