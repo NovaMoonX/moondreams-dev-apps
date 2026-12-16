@@ -27,6 +27,7 @@ import { clearFormDraft } from '@lib/app/formDrafts';
 import { store, useAppSelector } from '@/store';
 import { getEventLink } from '@apps/runway/utils/eventLink';
 import { getOpenQuickPicks } from '@apps/runway/utils/quickPicks';
+import AddHereDoor from '@apps/runway/components/AddHereDoor';
 import AccountPicker from '@apps/runway/components/AccountPicker';
 import { setAccountHolds } from '@apps/runway/store/actions/accountActions';
 import {
@@ -654,6 +655,13 @@ function GoalFormBody({
                         ? value
                         : null,
                     });
+                    moveOn();
+                  }}
+                />
+                <AddHereDoor
+                  kinds={['account']}
+                  onAdded={({ id }) => {
+                    set({ keptInAccountId: id });
                     moveOn();
                   }}
                 />
