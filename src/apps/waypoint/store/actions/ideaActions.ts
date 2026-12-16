@@ -24,6 +24,7 @@ import type {
   IdeaDetails,
   IdeaType,
   MealType,
+  StayIdeaDetails,
   TimeBlock,
   TimelineEvent,
   TripIdea,
@@ -49,6 +50,7 @@ interface CreateIdeaInput {
   linkUrl: string | null;
   notes: string | null;
   ideaDetails: IdeaDetails | null;
+  stay?: StayIdeaDetails | null;
 }
 
 export const createIdea = createAsyncThunk<
@@ -83,6 +85,7 @@ export const createIdea = createAsyncThunk<
       notes: fields.notes?.trim() || null,
       linkUrl: fields.linkUrl?.trim() || null,
       ideaDetails: fields.ideaDetails ?? null,
+      stay: fields.ideaType === 'STAY' ? (fields.stay ?? null) : null,
       addedByUid: uid,
       voterUids: [uid],
       convertedToEntityId: null,
@@ -161,6 +164,7 @@ export const updateIdea = createAsyncThunk<
         notes: fields.notes?.trim() || null,
         linkUrl: fields.linkUrl?.trim() || null,
         ideaDetails: fields.ideaDetails ?? null,
+        stay: fields.ideaType === 'STAY' ? (fields.stay ?? null) : null,
         lastEditedAt: Date.now(),
       },
     );

@@ -39,6 +39,7 @@ import type {
   SingleOccasionIdeaDetails,
   RestaurantIdeaDetails,
   ActivityIdeaDetails,
+  StayIdeaDetails,
   TripIdea,
   ChecklistItem,
   TripMemberPrefs,
@@ -495,6 +496,12 @@ const ACTIVITY_IDEA_DETAILS_FIELDS = {
   settings: 'notUseful',
 } satisfies Record<keyof ActivityIdeaDetails, ShareDecision>;
 
+const STAY_IDEA_DETAILS_FIELDS = {
+  candidate: 'never',
+  firstNightIndex: 'never',
+  lastNightIndex: 'never',
+} satisfies Record<keyof StayIdeaDetails, ShareDecision>;
+
 const TRIP_IDEA_FIELDS = {
   id: 'notUseful',
   tripId: 'notUseful',
@@ -503,6 +510,7 @@ const TRIP_IDEA_FIELDS = {
   notes: 'shared',
   linkUrl: 'shared',
   ideaDetails: 'notUseful',
+  stay: 'never',
   addedByUid: 'notUseful',
   voterUids: 'notUseful',
   convertedToEntityId: 'notUseful',
@@ -615,6 +623,7 @@ export const SHARE_FIELDS = {
   SingleOccasionIdeaDetails: SINGLE_OCCASION_IDEA_DETAILS_FIELDS,
   RestaurantIdeaDetails: RESTAURANT_IDEA_DETAILS_FIELDS,
   ActivityIdeaDetails: ACTIVITY_IDEA_DETAILS_FIELDS,
+  StayIdeaDetails: STAY_IDEA_DETAILS_FIELDS,
   TripIdea: TRIP_IDEA_FIELDS,
   ChecklistItem: CHECKLIST_ITEM_FIELDS,
   TripMemberPrefs: TRIP_MEMBER_PREFS_FIELDS,

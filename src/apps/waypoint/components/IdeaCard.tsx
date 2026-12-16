@@ -22,6 +22,11 @@ import {
 } from '@apps/waypoint/utils/ideaLabels';
 import WaypointMark from '@apps/waypoint/components/WaypointMark';
 import { toMark } from '@apps/waypoint/marks';
+import {
+  getListingSite,
+  getStayNightsLabel,
+  getStayPriceMeta,
+} from '@apps/waypoint/utils/stayCandidate';
 
 interface IdeaCardProps {
   trip: TripSpace;
@@ -50,6 +55,13 @@ function IdeaCard({
   const adderName = adderInfo?.displayName || 'Someone';
   const timing = getIdeaTimingSummary(trip, idea);
   const tags = getIdeaTags(idea);
+  const { stay } = idea;
+  const stayNightsLine =
+    stay === null
+      ? null
+      : [getStayNightsLabel(trip, stay), getListingSite(idea.linkUrl)]
+          .filter(Boolean)
+          .join(' · ');
 
   const isSelecting = selection?.isActive === true;
   const isPicked = selection?.isSelected === true;
@@ -119,6 +131,16 @@ function IdeaCard({
           {anchor(
             <div className='min-w-0'>
               <p className='font-medium'>{idea.title}</p>
+              {stay !== null && (
+                <>
+                  <p className='mt-0.5 text-sm font-medium'>
+                    {getStayPriceMeta(trip, stay)}
+                  </p>
+                  <p className='text-muted-foreground text-xs'>
+                    {stayNightsLine}
+                  </p>
+                </>
+              )}
               {timing && (
                 <p className='mt-0.5 flex items-center gap-1.5 text-sm font-medium'>
                   <CalendarDays className='text-primary h-3.5 w-3.5 shrink-0' />

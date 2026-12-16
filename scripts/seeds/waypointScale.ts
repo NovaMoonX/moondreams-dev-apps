@@ -383,6 +383,7 @@ export async function seedWaypointScaleTrip({ context, tripStart, alexUid, taylo
       title: isRestaurant ? `${CUISINES[index % CUISINES.length]} at ${PLACES[index % PLACES.length]}` : `${PLACES[index % PLACES.length]} walk`,
       linkUrl: null,
       notes: null,
+      stay: null,
       ideaDetails: isRestaurant
         ? { cuisines: [CUISINES[index % CUISINES.length]], suggestedDays: [index % TRIP_DAYS], suggestedTimeBlocks: ['EVENING'] }
         : { settings: ['OUTDOOR'], suggestedDays: [index % TRIP_DAYS], suggestedTimeBlocks: ['MORNING'] },

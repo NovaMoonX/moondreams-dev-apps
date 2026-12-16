@@ -468,6 +468,7 @@ export type IdeasForMe = Record<IdeaType, IdeasForMeGroup>;
 const NO_IDEAS_FOR_ME: IdeasForMe = {
   RESTAURANT: { waiting: [], total: 0 },
   ACTIVITY: { waiting: [], total: 0 },
+  STAY: { waiting: [], total: 0 },
 };
 
 /** Per idea group, what is waiting on the viewer's vote. */
@@ -489,12 +490,17 @@ export const selectIdeasForMe = createSelector(
             (idea) =>
               !idea.voterUids.includes(uid) &&
               idea.addedByUid !== uid &&
+              idea.stay?.candidate.pickedAt == null &&
               !isIdeaOnItinerary(idea, liveIds),
           )
           .sort((a, b) => b.voterUids.length - a.voterUids.length || b.createdAt - a.createdAt),
       };
     };
-    return { RESTAURANT: forGroup('RESTAURANT'), ACTIVITY: forGroup('ACTIVITY') };
+    return {
+      RESTAURANT: forGroup('RESTAURANT'),
+      ACTIVITY: forGroup('ACTIVITY'),
+      STAY: forGroup('STAY'),
+    };
   },
 );
 

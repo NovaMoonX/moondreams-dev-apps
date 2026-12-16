@@ -9,6 +9,7 @@ Part of the repo conventions (see `CLAUDE.md` "Read before you touch"). These fi
 - A user or member avatar is the shared `UserAvatar` (`src/ui/UserAvatar.tsx`), not a raw `Avatar`.
 - Press and hold (with right-click and the context-menu key on a computer) is `@/hooks/useLongPress`, never a timer in a component. A sheet or menu opened from inside an element that carries its handlers (or a row's selection click) is portalled but still bubbles through React to them, so a tap or drag inside it would pick up or select the row: render it outside that element, or wrap its opener in one that stops the pointer, click and context-menu events.
 - Debounce with `@/hooks/useDebounce` (`useDebouncedValue` / `useDebouncedCallback`) and its shared `DEBOUNCE_MS` presets, never a hand-rolled `setTimeout` debounce or a per-file delay constant.
+- Comparing candidates against criteria (a price per unit now; marks, ranking and the side-by-side later) is `src/lib/compare/`, shared and wordless: it names no stay, trip, night or member, an app supplies its own words and units (Waypoint's `utils/stayCandidate.ts`), and `npm run check:compare-words` (in CI) fails on any of those words in the folder.
 - Component syntax is `export function ComponentName` (or `function ComponentName` + `export default ComponentName`).
 
 ## File structure and imports

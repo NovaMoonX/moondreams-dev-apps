@@ -14,6 +14,7 @@ import { getDayLabel } from '@/utils/dateRangeUtils';
 import { getErrorMessage } from '@/utils/errorUtils';
 import IdeaToEventModal from '@apps/waypoint/components/IdeaToEventModal';
 import IdeaFormModal, { type IdeaFormFields } from '@apps/waypoint/components/IdeaFormModal';
+import StayIdeaForm from '@apps/waypoint/components/StayIdeaForm';
 import IdeaVoteButton from '@apps/waypoint/components/IdeaVoteButton';
 import {
   IDEA_TYPE_CHIP_CLASSES,
@@ -24,6 +25,13 @@ import { selectIsIdeaOnItinerary } from '@apps/waypoint/store/selectors';
 import type { TripIdea, TripSpace } from '@apps/waypoint/types';
 import { getIdeaTags, getIdeaTiming } from '@apps/waypoint/utils/ideaLabels';
 import { canCreateItem, canDeleteIdea, canEditIdea } from '@apps/waypoint/utils/roleGuards';
+import {
+  getFactsTypedBy,
+  getStayFactsLine,
+  getStayNightsLabel,
+  getListingSite,
+  getStaySheetPrice,
+} from '@apps/waypoint/utils/stayCandidate';
 import WaypointMark from '@apps/waypoint/components/WaypointMark';
 import { toMark } from '@apps/waypoint/marks';
 
@@ -74,6 +82,11 @@ type IdeaDetailsBodyProps = Pick<IdeaDetailsOverlayProps, 'trip' | 'idea' | 'cur
   addLabel: string;
 };
 
+const getVisitLabel = (idea: TripIdea) => {
+  const site = idea.ideaType === 'STAY' ? getListingSite(idea.linkUrl) : null;
+  return site === null ? 'Visit site' : `Visit on ${site}`;
+};
+
 function IdeaDetailsBody({
   trip,
   idea,
@@ -88,6 +101,11 @@ function IdeaDetailsBody({
   const adderName = adderInfo?.displayName || 'Someone';
   const isOnItinerary = useAppSelector((state) => selectIsIdeaOnItinerary(state, idea));
   const tags = getIdeaTags(idea);
+  const { stay } = idea;
+  const factsTyper = useUserInfo(stay === null ? null : getFactsTypedBy(stay.candidate));
+  const factsLine = stay === null ? null : getStayFactsLine(stay.candidate);
+  const stayPrice = stay === null ? null : getStaySheetPrice(trip, stay);
+  const visitLabel = getVisitLabel(idea);
   const { days, blocks } = getIdeaTiming(trip, idea);
   const timingText = [days.map((day) => getDayLabel(trip.startDate, day)).join(', '), blocks.join(' / ')]
     .filter(Boolean)
@@ -111,6 +129,33 @@ function IdeaDetailsBody({
   );
   const details = (
     <>
+      {stay !== null && (
+        <div className='space-y-1.5'>
+          <p className='text-sm'>
+            {stayPrice === null ? (
+              'No price yet'
+            ) : (
+              <>
+                {stayPrice.total} · <span className='font-semibold'>{stayPrice.each}</span>
+              </>
+            )}
+          </p>
+          <p className='flex items-center gap-2 text-sm'>
+            <CalendarDays className='text-primary h-4 w-4 shrink-0' />
+            {getStayNightsLabel(trip, stay)}
+          </p>
+          {factsLine && (
+            <p className='text-sm'>
+              {factsLine}
+              {factsTyper && (
+                <span className='text-muted-foreground block text-xs'>
+                  Typed by {factsTyper.displayName || 'Someone'}
+                </span>
+              )}
+            </p>
+          )}
+        </div>
+      )}
       {timingText && (
         <p className='flex items-center gap-2 text-sm font-medium'>
           <CalendarDays className='text-primary h-4 w-4 shrink-0' />
@@ -186,7 +231,7 @@ function IdeaDetailsBody({
           )}
           {idea.linkUrl && (
             <Button href={idea.linkUrl} target='_blank' rel='noreferrer' size='sm' variant='secondary'>
-              Visit site
+              {visitLabel}
             </Button>
           )}
         </div>
@@ -215,6 +260,7 @@ function IdeaDetailsOverlay({ trip, idea, currentUserId, renderTrigger }: IdeaDe
   const [isSubmitting, setIsSubmitting] = useState(false);
   const canEdit = canEditIdea(trip, currentUserId, idea);
   const canDelete = canDeleteIdea(trip, currentUserId, idea);
+  const visitLabel = getVisitLabel(idea);
   const openProps: IdeaOpenProps = {
     role: 'button',
     tabIndex: 0,
@@ -228,7 +274,7 @@ function IdeaDetailsOverlay({ trip, idea, currentUserId, renderTrigger }: IdeaDe
     },
   };
   const startConverting =
-    !isOnItinerary && canCreateItem(trip, currentUserId)
+    idea.ideaType !== 'STAY' && !isOnItinerary && canCreateItem(trip, currentUserId)
       ? () => {
           setIsOpen(false);
           setIsConverting(true);
@@ -291,7 +337,20 @@ function IdeaDetailsOverlay({ trip, idea, currentUserId, renderTrigger }: IdeaDe
   };
   const startAdminDelete = canDelete && !canEdit ? () => void deleteAsAdmin() : null;
 
-  const editModal = isEditing && (
+  const editModal = isEditing && (idea.ideaType === 'STAY' ? (
+    <StayIdeaForm
+      key={idea.id}
+      isOpen
+      trip={trip}
+      currentUserId={currentUserId}
+      canPost
+      idea={idea}
+      isSubmitting={isSubmitting}
+      onSubmit={handleSave}
+      onDelete={handleDelete}
+      onClose={() => setIsEditing(false)}
+    />
+  ) : (
     <IdeaFormModal
       key={idea.id}
       isOpen
@@ -304,7 +363,7 @@ function IdeaDetailsOverlay({ trip, idea, currentUserId, renderTrigger }: IdeaDe
       onDelete={handleDelete}
       onClose={() => setIsEditing(false)}
     />
-  );
+  ));
 
   const convertModal = isConverting && (
     <IdeaToEventModal
@@ -335,7 +394,7 @@ function IdeaDetailsOverlay({ trip, idea, currentUserId, renderTrigger }: IdeaDe
                 )}
                 {idea.linkUrl && (
                   <Button href={idea.linkUrl} target='_blank' rel='noreferrer' size='lg' variant='secondary'>
-                    Visit site
+                    {visitLabel}
                   </Button>
                 )}
                 {startEditing && (
