@@ -12,9 +12,10 @@ import { afterBackLayersClose } from '@/hooks/useBackHistory';
 import { useNow } from '@/hooks/useNow';
 import { useUndoRemoval } from '@/hooks/useUndoRemoval';
 import { useAppSelector } from '@/store';
+import { getLocalToday } from '@/utils/dayRunUtils';
 import {
-  formatDateShort,
-  formatDateShortUTC,
+  formatNearDay,
+  formatNearDayUTC,
   formatTime,
 } from '@/utils/formatUtils';
 import { getDeviceTimeZone } from '@/utils/timezoneUtils';
@@ -185,13 +186,15 @@ const isDateOnly = (startAt: number) => startAt % DAY_MS === 0;
 const toSyncedDay = (
   source: SyncedSource,
   record: SyncedRecord | null,
+  now: number,
 ): string | null => {
   const startAt = record ? record.startAt : source.startAt;
   if (startAt === null) return null;
   const isAllDay = record ? record.isAllDay : isDateOnly(startAt);
-  return isAllDay
-    ? formatDateShortUTC(startAt)
-    : `${formatDateShort(startAt)}, ${formatTime(startAt)}`;
+  const day = isAllDay
+    ? formatNearDayUTC(startAt, getLocalToday(now))
+    : `${formatNearDay(startAt, now)}, ${formatTime(startAt)}`;
+  return day.charAt(0).toUpperCase() + day.slice(1);
 };
 
 function SyncedSourceRow({
@@ -209,7 +212,7 @@ function SyncedSourceRow({
     ? (record.sealed.title ?? HELM_COPY.unreadable)
     : (source.title ?? HELM_COPY.answerSyncedGone);
   const detail = [
-    toSyncedDay(source, record),
+    toSyncedDay(source, record, now),
     record
       ? formatMeetingWhere(findMeetingFormat(record), record.sealed.placeLabel)
       : null,
