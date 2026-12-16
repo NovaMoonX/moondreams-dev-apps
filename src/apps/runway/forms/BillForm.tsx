@@ -1,3 +1,4 @@
+import { UNDO_WINDOW_MS } from '@/lib/undo';
 import { useEffect, useMemo, useState } from 'react';
 
 import { getFirstMoneyDay } from '@apps/runway/engine/horizonLinks';
@@ -825,7 +826,9 @@ function BillFormBody({
   const [isPriorityChosen, setIsPriorityChosen] = useState(
     kept.restored?.isPriorityChosen ?? startsChosen,
   );
-  const [isKeptInChosen, setIsKeptInChosen] = useState(false);
+  const [isKeptInChosen, setIsKeptInChosen] = useState(
+    (kept.restored?.formData.keptInAccountId ?? null) !== null,
+  );
   const [error, setError] = useState<string | null>(null);
   const [changesEl, setChangesEl] = useState<HTMLDivElement | null>(null);
   const [isChangesHidden, setIsChangesHidden] = useState(false);
@@ -1982,6 +1985,7 @@ function BillFormBody({
       addToast({
         title: HOLDS_PROMPT_WORDS.keptWithCharge(candidate.name, account.name),
         type: 'success',
+        duration: UNDO_WINDOW_MS,
         action: {
           label: HOLDS_PROMPT_WORDS.undo,
           onClick: () =>
