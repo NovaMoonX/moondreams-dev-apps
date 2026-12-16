@@ -6,8 +6,9 @@ import { Archive, CalendarDays, Clock, Layers, ListChecks, MessageSquarePlus, Pe
 import Drawer from '@/components/Drawer';
 import { useIsGateOpen } from '@/hooks/useFeatureGates';
 import FallbackImage from '@/components/FallbackImage';
-import { getMapNavigationUrl, openMapNavigation } from '@/utils/mapUrlUtils';
+import { getMapNavigationUrl } from '@/utils/mapUrlUtils';
 import { useHasExpense, useIsNoExpense } from '@apps/waypoint/hooks/useHasExpense';
+import { useOpenInMaps } from '@apps/waypoint/hooks/useOpenInMaps';
 import { useRelatedFlow } from '@apps/waypoint/hooks/useRelatedFlow';
 import type { ExpenseLink, TimelineEvent } from '@apps/waypoint/types';
 import type { RelatedSubject } from '@apps/waypoint/utils/relatedSubjects';
@@ -75,6 +76,7 @@ export function PlaceDetailsDrawer({
   children,
 }: PlaceDetailsDrawerProps) {
   const isEasierPlanning = useIsGateOpen('waypoint', 'easier-planning');
+  const { navigate } = useOpenInMaps();
   const { startLinkExpense, startLinkChecklist, canAddExpenses, canManageChecklist } = useRelatedFlow();
   const hasExpense = useHasExpense(expenseTarget?.link.kind ?? 'EVENT', expenseTarget?.link.id ?? '');
   const isNoExpense = useIsNoExpense(expenseTarget?.link.kind ?? 'EVENT', expenseTarget?.link.id ?? '');
@@ -96,7 +98,7 @@ export function PlaceDetailsDrawer({
           </Button>
         )}
         {primaryLabel === 'Navigate' && (
-          <Button type='button' size='lg' className='min-w-0 flex-1' onClick={() => openMapNavigation(location)}>
+          <Button type='button' size='lg' className='min-w-0 flex-1' onClick={() => navigate(location)}>
             Navigate
           </Button>
         )}

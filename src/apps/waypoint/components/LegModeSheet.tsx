@@ -12,12 +12,9 @@ import InlineNotice from '@/components/InlineNotice';
 import { PillGroup, type PillOption } from '@/components/PillGroup';
 import { useAppDispatch } from '@/store';
 import { getErrorMessage } from '@/utils/errorUtils';
-import {
-  openMapDirections,
-  openMapNavigation,
-  type MapTravelMode,
-} from '@/utils/mapUrlUtils';
+import type { MapTravelMode } from '@/utils/mapUrlUtils';
 import { LEG_MODE_ICONS } from '@apps/waypoint/components/legModeIcons';
+import { useOpenInMaps } from '@apps/waypoint/hooks/useOpenInMaps';
 import { useLegRoutes } from '@apps/waypoint/queries/legRouteQueries';
 import { setEventLeg } from '@apps/waypoint/store/actions/eventActions';
 import type { LegMode, Stay, TripSpace } from '@apps/waypoint/types';
@@ -87,6 +84,7 @@ function LegModeSheet({
   onChangeTime,
 }: LegModeSheetProps) {
   const dispatch = useAppDispatch();
+  const { navigate, directions } = useOpenInMaps();
   const { addToast } = useToast();
   const canChange = canChangeEvent(trip, currentUserId, leg.toEvent);
   const [isCustomOpen, setIsCustomOpen] = useState(false);
@@ -301,13 +299,13 @@ function LegModeSheet({
   const directionsMode = DIRECTIONS_MODES[leg.mode];
   const handleNavigate = () =>
     directionsMode === null
-      ? openMapNavigation({
+      ? navigate({
           locationName: leg.to.name,
           address: null,
           latitude: leg.to.point.latitude,
           longitude: leg.to.point.longitude,
         })
-      : openMapDirections(leg.from.point, leg.to.point, directionsMode);
+      : directions(leg.from.point, leg.to.point, directionsMode);
 
   const isTight = isTightLeg(current.minutes, leg.gapMinutes);
   const gap = Math.max(0, leg.gapMinutes ?? 0);

@@ -9,6 +9,7 @@ import AppCheckbox from '@/components/AppCheckbox';
 import ExternalLinkText from '@/components/ExternalLinkText';
 import { useIsGateOpen } from '@/hooks/useFeatureGates';
 import { useMediaQuery } from '@/hooks/useMediaQuery';
+import { useNow } from '@/hooks/useNow';
 import type { HourForecast } from '@/lib/weather/types';
 import { formatClockTime } from '@/utils/formatUtils';
 import { getMapNavigationUrl } from '@/utils/mapUrlUtils';
@@ -18,6 +19,7 @@ import { AddEventLink, EventLinksRow } from '@apps/waypoint/components/EventLink
 import EventWeatherChip from '@apps/waypoint/components/EventWeatherChip';
 import LinkedExpensesBadge from '@apps/waypoint/components/LinkedExpensesBadge';
 import LinkedTodosBadge from '@apps/waypoint/components/LinkedTodosBadge';
+import HowFarFromMe from '@apps/waypoint/components/HowFarFromMe';
 import LocationLink from '@apps/waypoint/components/LocationLink';
 import NoExpenseBadge from '@apps/waypoint/components/NoExpenseBadge';
 import NotesField from '@apps/waypoint/components/NotesField';
@@ -31,6 +33,7 @@ import {
   MEAL_TYPE_LABELS,
   TRANSIT_TYPE_LABELS,
 } from '@apps/waypoint/constants';
+import { getTripStatus } from '@apps/waypoint/store/selectors';
 import { useEventLeg } from '@apps/waypoint/hooks/useEventLeg';
 import { useMemberNames } from '@apps/waypoint/hooks/useMemberNames';
 import { useTickTodo } from '@apps/waypoint/hooks/useTickTodo';
@@ -127,6 +130,8 @@ export function EventDetailLines({
   const locationLabel = [event.locationName, event.address].filter(Boolean).join(' · ');
   const { startMs, endMs, dayIndex, startTime, endTime } = getEventTime(trip, event);
   const isEasierPlanning = useIsGateOpen('waypoint', 'easier-planning');
+  const now = useNow();
+  const isTripOver = getTripStatus(trip, now) === 'PAST';
   const { leg, minutes: legMinutes } = useEventLeg(trip, isEasierPlanning ? event.id : null, dayIndex);
   const leaveByLabel = legMinutes === null ? null : formatEventLeaveBy(trip, event, legMinutes);
   const isLegTight = leg !== null && isTightLeg(legMinutes, leg.gapMinutes);
@@ -251,6 +256,9 @@ export function EventDetailLines({
         </p>
       )}
       {locationLabel && <LocationLink {...getEventNavigationLocation(event)} label={locationLabel} showCopy={!showTitle} />}
+      {isEasierPlanning && !showTitle && showNotes && !event.isArchived && !isTripOver && event.latitude !== null && event.longitude !== null && (
+        <HowFarFromMe trip={trip} event={event} />
+      )}
       {(event.venueOpenTime || event.venueCloseTime) && (
         <div className='space-y-0.5 text-sm'>
           <p className='text-muted-foreground'>

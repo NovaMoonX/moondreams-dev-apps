@@ -6,13 +6,13 @@ import { getDayDateLabel } from '@/utils/dateRangeUtils';
 import { formatClockTime } from '@/utils/formatUtils';
 import CarPhoto from '@apps/waypoint/components/CarPhoto';
 import LocationLink from '@apps/waypoint/components/LocationLink';
-import { openMapNavigation } from '@/utils/mapUrlUtils';
 import NoExpenseBadge from '@apps/waypoint/components/NoExpenseBadge';
 import { getRentalSubject, getStaySubject } from '@apps/waypoint/utils/relatedSubjects';
 import { RENTAL_TYPE_LABELS, STAY_TYPE_LABELS } from '@apps/waypoint/constants';
 import type { Rental, Stay, TripSpace } from '@apps/waypoint/types';
 import { FUEL_POLICY_LABELS, formatCarLine, formatMileage } from '@apps/waypoint/utils/rentalCar';
 import { getRentalTimezoneLabel, getStayTime, getStayTimezoneLabel } from '@apps/waypoint/utils/tripTime';
+import { useOpenInMaps } from '@apps/waypoint/hooks/useOpenInMaps';
 import { useWaypointOwnEmoji } from '@apps/waypoint/hooks/useWaypointOwnEmoji';
 import { getMarkParts, toMark } from '@apps/waypoint/marks';
 
@@ -62,6 +62,7 @@ function getRentalLines(trip: TripSpace, rental: Rental): Line[] {
 }
 
 function LogisticsDetailSheet({ trip, subject, onClose }: LogisticsDetailSheetProps) {
+  const { navigate } = useOpenInMaps();
   const hasEmoji = useWaypointOwnEmoji();
   const stay = subject && 'stay' in subject ? subject.stay : null;
   const rental = subject && 'rental' in subject ? subject.rental : null;
@@ -118,7 +119,7 @@ function LogisticsDetailSheet({ trip, subject, onClose }: LogisticsDetailSheetPr
                 size='lg'
                 className='w-full'
                 onClick={() =>
-                  openMapNavigation({
+                  navigate({
                     locationName: place.name,
                     address: place.address,
                     latitude: place.latitude,

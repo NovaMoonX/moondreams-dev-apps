@@ -1,6 +1,6 @@
 import { Button, type ButtonProps } from '@moondreamsdev/dreamer-ui/components';
 
-import { openMapNavigation } from '@/utils/mapUrlUtils';
+import { useOpenInMaps } from '@apps/waypoint/hooks/useOpenInMaps';
 import type { TimelineEvent } from '@apps/waypoint/types';
 
 type MapNavigationButtonProps = Pick<
@@ -17,6 +17,7 @@ export function MapNavigationButton({
   longitude,
   variant = 'secondary',
 }: MapNavigationButtonProps) {
+  const { navigate } = useOpenInMaps();
   const canNavigate =
     Boolean(locationName || address) || (latitude !== null && longitude !== null);
 
@@ -29,7 +30,7 @@ export function MapNavigationButton({
       type='button'
       size='sm'
       variant={variant}
-      onClick={() => openMapNavigation({ locationName, address, latitude, longitude })}
+      onClick={() => navigate({ locationName, address, latitude, longitude })}
     >
       Navigate
     </Button>
