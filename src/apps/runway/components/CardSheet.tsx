@@ -132,6 +132,7 @@ function CardBills({ cardId, today, onClose }: CardBillsProps) {
           return (
             <ItemRow
               key={item.id}
+              logoItemId={item.id}
               name={version.payload.name}
               emoji={emojiOf(version.payload.emoji, version.payload.groupId)}
               detail={due}
