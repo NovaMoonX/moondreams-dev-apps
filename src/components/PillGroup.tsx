@@ -44,6 +44,13 @@ interface Fit {
   limit: number;
 }
 
+/** The chosen options that lead a folded pick-several list, kept from before the person's taps so a tap moves nothing. */
+interface Held<T extends string> {
+  key: string;
+  values: readonly T[];
+  tapped: readonly T[];
+}
+
 interface Trim {
   key: string;
   count: number;
@@ -195,6 +202,7 @@ export function PillOptions<T extends string>({
   const isScrolling = isThin && options.some((option) => option.detail);
   const [query, setQuery] = useState('');
   const [isExpanded, setIsExpanded] = useState(false);
+  const [held, setHeld] = useState<Held<T> | null>(null);
   const [fit, setFit] = useState<Fit | null>(null);
   const [trim, setTrim] = useState<Trim | null>(null);
   const contentRef = useRef<HTMLDivElement>(null);
@@ -207,7 +215,12 @@ export function PillOptions<T extends string>({
       : options.filter((option) =>
           option.label.toLowerCase().includes(trimmedQuery),
         );
-  const optionsKey = options.map((option) => option.value).join('\u0000');
+  const optionsKey = options
+    .map(
+      (option) =>
+        `${option.value}\u0001${option.label}\u0001${option.detail ?? ''}`,
+    )
+    .join('\u0000');
   const isFitCurrent = fit !== null && fit.key === optionsKey;
   const isHidingRows = isFitCurrent && fit.overflows;
   const isClamped =
@@ -226,7 +239,36 @@ export function PillOptions<T extends string>({
   );
   const floats =
     isClamped && isSingle && selectedIndex >= (isFitCurrent ? fit.visible : 0);
-  const visible = floats ? moveTo(filtered, selectedIndex, slot) : filtered;
+  // Several answers: the ones chosen when the list opened, and any chosen elsewhere since, lead it while one would sit behind "Show all"; a pill the person tapped stays put until the list folds again.
+  const chosen = options
+    .filter((option) => isSelected(option.value))
+    .map((option) => option.value);
+  const heldNow = held?.key === optionsKey ? held : null;
+  const leadingChoices = heldNow
+    ? [
+        ...heldNow.values,
+        ...chosen.filter(
+          (value) =>
+            !heldNow.values.includes(value) && !heldNow.tapped.includes(value),
+        ),
+      ]
+    : chosen;
+  const leadsWithChoices =
+    isClamped &&
+    !isSingle &&
+    filtered.some(
+      (option, index) =>
+        index >= fit.visible && leadingChoices.includes(option.value),
+    );
+  const getVisible = () => {
+    if (floats) return moveTo(filtered, selectedIndex, slot);
+    if (!leadsWithChoices) return filtered;
+    return [
+      ...filtered.filter((option) => leadingChoices.includes(option.value)),
+      ...filtered.filter((option) => !leadingChoices.includes(option.value)),
+    ];
+  };
+  const visible = getVisible();
 
   // Measured after every render, before paint. The natural order is what tells how many pills fit; a floated order is only checked for the chosen pill wrapping out of view.
   const measure = () => {
@@ -252,7 +294,7 @@ export function PillOptions<T extends string>({
         return;
       }
       const chosen = pills[leadingCount + slot];
-      if (chosen && slot > 0 && isClipped(chosen)) {
+      if (floats && chosen && slot > 0 && isClipped(chosen)) {
         setTrim({
           key: trimKey,
           count: (trim?.key === trimKey ? trim.count : 0) + 1,
@@ -360,6 +402,13 @@ export function PillOptions<T extends string>({
                     'max-[359px]:[&_[data-pill-emoji]]:hidden',
                 )}
                 onClick={() => {
+                  if (!isSingle && trimmedQuery === '') {
+                    setHeld({
+                      key: optionsKey,
+                      values: heldNow?.values ?? leadingChoices,
+                      tapped: [...(heldNow?.tapped ?? []), option.value],
+                    });
+                  }
                   onToggle(option.value);
                   if (isSingle) {
                     setIsExpanded(false);
@@ -416,7 +465,10 @@ export function PillOptions<T extends string>({
         <div className='flex items-center justify-between gap-3'>
           <ShowMoreButton
             isOpen={isExpanded}
-            onClick={() => setIsExpanded((current) => !current)}
+            onClick={() => {
+              if (isExpanded) setHeld(null);
+              setIsExpanded((current) => !current);
+            }}
           >
             {isExpanded ? 'Show fewer' : `Show all ${options.length}`}
           </ShowMoreButton>
