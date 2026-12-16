@@ -13,10 +13,11 @@ import {
   selectSources,
   selectSourceSites,
 } from '@apps/pinch/store/selectors';
+import { isSameChannelName } from '@apps/pinch/utils/sources';
 
 const MAX_CHANNEL_LOOKUPS = 5;
 
-/** Background work on the person's sources once Pinch has loaded: a video channel's picture is looked up once for each source that is a channel (a few a visit, one at a time), and recipes an outside assistant added earlier are given that assistant as their source once per kitchen. */
+/** Background work on the person's sources once Pinch has loaded: a video channel's picture is looked up once for each source named after the channel of its recipes' video, and again after a rename (a few a visit, one at a time), and recipes an outside assistant added earlier are given that assistant as their source once per kitchen. */
 export function useSourcePictures(uid: string | null) {
   const dispatch = useAppDispatch();
   const isReady = useAppSelector(selectIsPinchLoaded);
@@ -38,32 +39,40 @@ export function useSourcePictures(uid: string | null) {
   const pending = sources.find(
     (source) =>
       source.imagePath === null &&
-      source.channelImageUrl === null &&
-      source.channelCheckedAt === null &&
-      sites.get(source.id)?.videoId != null,
+      sites.get(source.id)?.videoId != null &&
+      (source.channelCheckedAt === null ||
+        source.channelCheckedAt < source.updatedAt),
   );
   const pendingKey = pending
-    ? `${pending.id}:${sites.get(pending.id)?.videoId}`
+    ? `${pending.id}:${pending.updatedAt}:${sites.get(pending.id)?.videoId}`
     : null;
+  const pendingLabel = pending?.label ?? '';
 
   useEffect(() => {
     if (!uid || !isLoaded || pendingKey === null) return;
-    const [id, videoId] = pendingKey.split(':');
+    const [id, , videoId] = pendingKey.split(':');
     if (
-      lookedUp.current.has(id) ||
+      lookedUp.current.has(pendingKey) ||
       lookedUp.current.size >= MAX_CHANNEL_LOOKUPS
     )
       return;
 
-    lookedUp.current.add(id);
+    lookedUp.current.add(pendingKey);
     void getVideoChannel(videoId)
       .then((channel) =>
         dispatch(
-          saveSourceChannel({ uid, id, imageUrl: channel?.imageUrl ?? null }),
+          saveSourceChannel({
+            uid,
+            id,
+            imageUrl:
+              channel && isSameChannelName(channel.title, pendingLabel)
+                ? channel.imageUrl
+                : null,
+          }),
         ),
       )
       .catch((error) => console.error('Pinch channel lookup failed', error));
-  }, [dispatch, isLoaded, pendingKey, uid]);
+  }, [dispatch, isLoaded, pendingKey, pendingLabel, uid]);
 
   useEffect(() => {
     if (!uid || !isLoaded || !hasChangesLoaded || isFilled) return;

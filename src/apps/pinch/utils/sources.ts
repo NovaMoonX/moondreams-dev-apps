@@ -46,9 +46,9 @@ export const getHostSource = (host: string, sources: Source[]) => {
   return { existing, label };
 };
 
-/** The website a source stands for, and the first video of it when it is a video channel. */
+/** The website a source stands for, or a video of it when its name may be a channel's. */
 export interface SourceSite {
-  host: string;
+  host: string | null;
   videoId: string | null;
 }
 
@@ -68,7 +68,25 @@ const mostCommon = (hosts: string[]) =>
 
 const LOOKS_LIKE_HOST = /^[a-z0-9-]+(\.[a-z0-9-]+)+$/i;
 
-/** For each source the site its recipes' links point at most (a how-to video counts only when nothing else does), else the site its label names. */
+const toNameKey = (name: string) =>
+  name.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
+
+/** Whether a video channel's name is the source's own name, so its picture stands for the source and not for one video on one of its recipes. */
+export const isSameChannelName = (channel: string, label: string) => {
+  const a = toNameKey(channel);
+  const b = toNameKey(label);
+  return (
+    a.length >= 3 &&
+    b.length >= 3 &&
+    (a === b || a.includes(b) || b.includes(a))
+  );
+};
+
+/**
+ * For each source the website its name is, else the site its recipes' original-recipe links point at most; a source with neither
+ * gets the first video of its recipes, whose channel stands for it only when the channel has the source's name. An article or
+ * other side link never decides, since it is reading beside the recipe rather than where it came from.
+ */
 export const getSourceSites = (recipes: Recipe[], sources: Source[]) => {
   const linksBySource = recipes.reduce((acc, recipe) => {
     const sourceId = recipe.sourceId ?? '';
@@ -83,25 +101,27 @@ export const getSourceSites = (recipes: Recipe[], sources: Source[]) => {
   return new Map(
     sources.flatMap((source) => {
       const links = linksBySource.get(source.id) ?? [];
-      const others = links.filter((link) => link.kind !== 'HOW_TO');
-      const host =
-        mostCommon(
-          (others.length > 0 ? others : links).map((link) =>
-            getSiteHost(link.url),
-          ),
-        ) ??
-        (LOOKS_LIKE_HOST.test(stripWww(source.label.trim()))
-          ? getSiteHost(`https://${source.label.trim()}`)
-          : null);
+      const label = stripWww(source.label.trim());
+      const host = LOOKS_LIKE_HOST.test(label)
+        ? getSiteHost(`https://${label}`)
+        : mostCommon(
+            links
+              .filter((link) => link.kind === 'ORIGINAL')
+              .map((link) => getSiteHost(link.url))
+              .filter((linkHost) => linkHost !== 'youtube.com'),
+          );
       const videoId =
-        host === 'youtube.com'
+        host === null
           ? (links
+              .filter(
+                (link) => link.kind === 'HOW_TO' || link.kind === 'ORIGINAL',
+              )
               .map((link) => getYouTubeId(link.url))
               .find((id) => id !== null) ?? null)
           : null;
-      return host === null || host === ''
+      return (host === null || host === '') && videoId === null
         ? []
-        : [[source.id, { host, videoId }] as const];
+        : [[source.id, { host: host || null, videoId }] as const];
     }),
   );
 };

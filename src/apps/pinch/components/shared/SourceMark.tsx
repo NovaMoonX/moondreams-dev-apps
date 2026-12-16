@@ -23,20 +23,23 @@ interface SourceMarkProps {
   className?: string;
 }
 
-/** A round picture for a source: the person's own, else the assistant's mark, a video channel's picture, its website's logo, or the first letter of its name. */
+/** A round picture for a source: the person's own, else the assistant's mark, the picture of the video channel it is named after, its website's logo, or the first letter of its name. */
 function SourceMark({ source, size = 40, className }: SourceMarkProps) {
   const site = useAppSelector(selectSourceSites).get(source.id) ?? null;
   const ownUrl = useStorageImageUrl(source.imagePath, source.updatedAt);
   const isAssistant = getAssistantKey(source.label) !== null;
   const isWaitingForChannel =
-    site !== null && site.videoId !== null && source.channelCheckedAt === null;
+    site?.videoId != null &&
+    (source.channelCheckedAt === null ||
+      source.channelCheckedAt < source.updatedAt);
+
+  const channelUrl = site?.videoId != null ? source.channelImageUrl : null;
 
   const getUrl = () => {
     if (source.imagePath !== null) return ownUrl;
-    if (isAssistant) return null;
-    if (source.channelImageUrl) return source.channelImageUrl;
-    if (site === null || isWaitingForChannel) return null;
-    return brandLogoUrl(site.host);
+    if (isAssistant || isWaitingForChannel) return null;
+    if (channelUrl) return channelUrl;
+    return site?.host ? brandLogoUrl(site.host) : null;
   };
   const url = getUrl();
 
@@ -65,7 +68,7 @@ function SourceMark({ source, size = 40, className }: SourceMarkProps) {
         alt=''
         className={join(
           'h-full w-full',
-          source.imagePath !== null || source.channelImageUrl
+          source.imagePath !== null || channelUrl
             ? 'object-cover'
             : 'object-contain',
         )}

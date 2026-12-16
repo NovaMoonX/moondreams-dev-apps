@@ -20,8 +20,12 @@ import {
   type LinkDraft,
   type LinksText,
 } from '../../src/apps/pinch/utils/recipeLinks.ts';
-import type { RecipeLink } from '../../src/apps/pinch/types.ts';
-import { getHostSource } from '../../src/apps/pinch/utils/sources.ts';
+import type { Recipe, RecipeLink, Source } from '../../src/apps/pinch/types.ts';
+import {
+  getHostSource,
+  getSourceSites,
+  isSameChannelName,
+} from '../../src/apps/pinch/utils/sources.ts';
 
 const ID = 'aqz-KE-bpKQ';
 
@@ -406,6 +410,64 @@ assert.equal(
     ]),
   ),
   'How-to video + 1 link',
+);
+
+// A source's picture: its name as a site, else its recipes' original-recipe links, else a video whose channel may carry its name.
+const siteSource = (id: string, label: string) => ({ id, label }) as Source;
+const linked = (sourceId: string, links: Pick<RecipeLink, 'kind' | 'url'>[]) =>
+  ({
+    sourceId,
+    links: links.map((link, i) => ({ id: `l${i}`, label: null, ...link })),
+  }) as unknown as Recipe;
+const sites = getSourceSites(
+  [
+    linked('cards', [
+      { kind: 'HOW_TO', url: 'https://www.youtube.com/watch?v=aqz-KE-bpKQ' },
+      { kind: 'ARTICLE', url: 'https://www.seriouseats.com/' },
+    ]),
+    linked('nyt', [
+      { kind: 'ORIGINAL', url: 'https://cooking.nytimes.com/recipes/1' },
+    ]),
+    linked('nyt', [
+      { kind: 'ORIGINAL', url: 'https://cooking.nytimes.com/recipes/2' },
+    ]),
+    linked('nyt', [{ kind: 'ARTICLE', url: 'https://www.bonappetit.com/x' }]),
+    linked('tube', [{ kind: 'HOW_TO', url: 'https://youtu.be/aqz-KE-bpKQ' }]),
+  ],
+  [
+    siteSource('cards', "Mom's recipe cards"),
+    siteSource('nyt', 'NYT Cooking'),
+    siteSource('tube', 'youtube.com'),
+    siteSource('eats', 'www.SeriousEats.com'),
+    siteSource('none', 'Grandma'),
+  ],
+);
+assert.deepEqual(
+  sites.get('cards'),
+  { host: null, videoId: 'aqz-KE-bpKQ' },
+  'an article link never gives a source its logo; a video only offers its channel',
+);
+assert.deepEqual(sites.get('nyt'), {
+  host: 'cooking.nytimes.com',
+  videoId: null,
+});
+assert.deepEqual(
+  sites.get('tube'),
+  { host: 'youtube.com', videoId: null },
+  'a source named for YouTube shows YouTube, not one channel',
+);
+assert.deepEqual(sites.get('eats'), { host: 'seriouseats.com', videoId: null });
+assert.equal(sites.has('none'), false);
+assert.equal(isSameChannelName('Joshua Weissman', 'joshua weissman'), true);
+assert.equal(isSameChannelName('Babish Culinary Universe', 'Babish'), true);
+assert.equal(
+  isSameChannelName('Blender Foundation', "Mom's recipe cards"),
+  false,
+);
+assert.equal(
+  isSameChannelName('A', 'A'),
+  false,
+  'a one-letter name matches too much',
 );
 
 console.log('pinch links checks passed');
