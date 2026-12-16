@@ -1,5 +1,5 @@
 import { getLocalDayIndex } from '@/utils/dateRangeUtils';
-import { formatClockTime } from '@/utils/formatUtils';
+import { formatClockTime, formatNearDayUTC } from '@/utils/formatUtils';
 import { TIME_BLOCK_LABELS } from '@apps/waypoint/constants';
 import type { ChecklistItem, TimelineEvent, TripSpace } from '@apps/waypoint/types';
 import { getLiveLink } from '@apps/waypoint/utils/bookingItems';
@@ -15,6 +15,7 @@ const weekdayFormatter = new Intl.DateTimeFormat(undefined, {
   weekday: 'short',
   timeZone: 'UTC',
 });
+
 const dateFormatter = new Intl.DateTimeFormat(undefined, {
   month: 'short',
   day: 'numeric',
@@ -41,9 +42,9 @@ export function getShortName(
 
 export interface DueInfo {
   isOverdue: boolean;
-  /** "today", "tomorrow", "Fri", "Oct 12" or "2 days ago"; reads after "Due" or "first due". */
+  /** "today", "tomorrow", "in 3 days", "Oct 12" or "2 days ago"; reads after "Due" or "first due". */
   when: string;
-  /** "Due today", "Due Fri", "Overdue 2 days". */
+  /** "Due today", "Due in 3 days", "Overdue 2 days". */
   label: string;
 }
 
@@ -60,19 +61,20 @@ export function getDueInfo(
   if (daysAway < 0) {
     return {
       isOverdue: true,
-      when: `${plural(-daysAway, 'day')} ago`,
+      when: formatNearDayUTC(
+        tripStartDate + dueDayIndex * 86_400_000,
+        tripStartDate + (dueDayIndex - daysAway) * 86_400_000,
+        (day) => dateFormatter.format(day),
+      ),
       label: `Overdue ${plural(-daysAway, 'day')}`,
     };
   }
   const dueMs = tripStartDate + dueDayIndex * 86_400_000;
-  const when =
-    daysAway === 0
-      ? 'today'
-      : daysAway === 1
-        ? 'tomorrow'
-        : daysAway < 7
-          ? weekdayFormatter.format(dueMs)
-          : dateFormatter.format(dueMs);
+  const when = formatNearDayUTC(
+    dueMs,
+    tripStartDate + (dueDayIndex - daysAway) * 86_400_000,
+    (day) => dateFormatter.format(day),
+  );
   return { isOverdue: false, when, label: `Due ${when}` };
 }
 
