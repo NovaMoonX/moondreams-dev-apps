@@ -291,7 +291,7 @@ export function describeBillReadiness(
   return { lead: getLead(), line: getLine() };
 }
 
-/** A bill's "How it fills up" door: whether it reaches its due date and the one short line under that. `sub` carries no amount while `isHidden`. */
+/** A bill's "How it fills up" door: whether it reaches its due date and the one short line under that. While `isHidden` the words never depend on an amount: one title, and a line that depends only on the pay count. */
 export function describeBillFillDoor(
   summary: BillFillSummary,
   isHidden: boolean,
@@ -300,11 +300,12 @@ export function describeBillFillDoor(
   const isShort = summary.shortCents > 0;
   const isCovered =
     !isShort && summary.fullOn === null && summary.coveredCents > 0;
-  const title = isShort
-    ? BILL_FILL_WORDS.shortBy(formatCents(summary.shortCents), date)
-    : isCovered
-      ? BILL_FILL_WORDS.covered
-      : BILL_FILL_WORDS.onTrack(date);
+  const getTitle = () => {
+    if (isHidden) return BILL_FILL_WORDS.rowLabel;
+    if (isShort)
+      return BILL_FILL_WORDS.shortBy(formatCents(summary.shortCents), date);
+    return isCovered ? BILL_FILL_WORDS.covered : BILL_FILL_WORDS.onTrack(date);
+  };
   const getSub = () => {
     if (summary.waitingPays > 0)
       return BILL_FILL_WORDS.waiting(summary.waitingPays);
@@ -317,11 +318,12 @@ export function describeBillFillDoor(
       );
     if (summary.remainingPays === 1 && summary.lastPayOn !== null)
       return BILL_FILL_WORDS.onePay(formatDateOrdinalUTC(summary.lastPayOn));
+    if (isHidden) return null;
     if (isCovered) return BILL_FILL_WORDS.freeFills;
     if (isShort) return BILL_FILL_WORDS.noPay;
     return BILL_FILL_WORDS.allIn;
   };
-  return { title, sub: getSub(), isShort, isCovered };
+  return { title: getTitle(), sub: getSub(), isShort, isCovered };
 }
 
 /** The one total on a Plan view's header line: a usual month's figure, or what goals hold against what they aim for. `amount` and `whole` are the private parts. */

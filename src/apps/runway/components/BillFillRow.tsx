@@ -40,7 +40,13 @@ function BillFillRow({ fill, onOpen }: BillFillRowProps) {
         type='button'
         variant='tertiary'
         className='text-foreground! h-auto min-h-11 w-full items-center justify-start gap-3 rounded-none px-3! py-2 text-left font-normal whitespace-normal'
-        aria-label={`${BILL_FILL_WORDS.rowLabel}: ${mask(words.title)}. ${mask(words.sub)}`}
+        aria-label={[
+          isHidden ? null : BILL_FILL_WORDS.rowLabel,
+          mask(words.title),
+          words.sub === null ? null : mask(words.sub),
+        ]
+          .filter((part) => part !== null)
+          .join('. ')}
         onClick={onOpen}
       >
         {words.isShort ? (
@@ -58,9 +64,11 @@ function BillFillRow({ fill, onOpen }: BillFillRowProps) {
           <span className='block text-[15px] leading-5 font-medium break-words'>
             {mask(words.title)}
           </span>
-          <span className='text-muted-foreground block text-[13px]'>
-            {mask(words.sub)}
-          </span>
+          {words.sub !== null && (
+            <span className='text-muted-foreground block text-[13px]'>
+              {mask(words.sub)}
+            </span>
+          )}
           {!isHidden && (
             <span
               className='bg-muted mt-1.5 flex h-1.5 w-full overflow-hidden rounded-full'

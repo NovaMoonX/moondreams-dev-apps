@@ -2973,6 +2973,9 @@ function ItemSheet({
     />
   );
 
+  const billFillView = billFill ? (
+    <BillFillView fill={billFill} onBack={goBack} />
+  ) : null;
   const billSetAsideView = (
     <SetHeldView
       itemId={itemId}
@@ -3285,55 +3288,56 @@ function ItemSheet({
           view === 'history' ||
           view === 'balance' ||
           view === 'purchases' ||
-          view === 'check' ? (
-            browse
-          ) : view === 'charge' && chargeView ? (
-            chargeView
-          ) : view === 'group' ? (
-            groupView
-          ) : view === 'alerts' ? (
-            alertsView
-          ) : view === 'spill' ? (
-            spillView
-          ) : view === 'convert' && convertView ? (
-            convertView
-          ) : view === 'move' ? (
-            moveView
-          ) : view === 'setHeld' ? (
-            setHeldView
-          ) : view === 'setAside' ? (
-            billSetAsideView
-          ) : view === 'fill' && billFill ? (
-            <BillFillView fill={billFill} onBack={goBack} />
-          ) : view === 'heldIn' ? (
-            heldInView
-          ) : view === 'horizonPlan' ? (
-            horizonPlanView
-          ) : view === 'planChoice' ? (
-            planChoiceView
-          ) : view === 'comingList' ? (
-            comingListView
-          ) : view === 'changeSheet' && changeSheetView ? (
-            changeSheetView
-          ) : view === 'horizonLink' && horizonLinkView ? (
-            horizonLinkView
-          ) : view === 'payItems' && payItemsView ? (
-            payItemsView
-          ) : view === 'pins' ? (
-            pinsView
-          ) : view === 'more' ? (
-            moreView
-          ) : view === 'fromSpend' ? (
-            fromSpendView
-          ) : view === 'dayAction' && dayAction?.renderView ? (
-            dayAction.renderView({
-              onBack: goBack,
-              onClose,
-              openChange,
-            })
-          ) : (
-            action
-          )
+          view === 'check'
+            ? browse
+            : view === 'charge' && chargeView
+              ? chargeView
+              : view === 'group'
+                ? groupView
+                : view === 'alerts'
+                  ? alertsView
+                  : view === 'spill'
+                    ? spillView
+                    : view === 'convert' && convertView
+                      ? convertView
+                      : view === 'move'
+                        ? moveView
+                        : view === 'setHeld'
+                          ? setHeldView
+                          : view === 'setAside'
+                            ? billSetAsideView
+                            : view === 'fill' && billFillView
+                              ? billFillView
+                              : view === 'heldIn'
+                                ? heldInView
+                                : view === 'horizonPlan'
+                                  ? horizonPlanView
+                                  : view === 'planChoice'
+                                    ? planChoiceView
+                                    : view === 'comingList'
+                                      ? comingListView
+                                      : view === 'changeSheet' &&
+                                          changeSheetView
+                                        ? changeSheetView
+                                        : view === 'horizonLink' &&
+                                            horizonLinkView
+                                          ? horizonLinkView
+                                          : view === 'payItems' && payItemsView
+                                            ? payItemsView
+                                            : view === 'pins'
+                                              ? pinsView
+                                              : view === 'more'
+                                                ? moreView
+                                                : view === 'fromSpend'
+                                                  ? fromSpendView
+                                                  : view === 'dayAction' &&
+                                                      dayAction?.renderView
+                                                    ? dayAction.renderView({
+                                                        onBack: goBack,
+                                                        onClose,
+                                                        openChange,
+                                                      })
+                                                    : action
         }
       >
         {menu}

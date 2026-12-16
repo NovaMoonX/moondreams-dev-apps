@@ -1,6 +1,7 @@
 import type { Cents, DateOnly, OpenPurchase } from '@apps/runway/types';
 
 import { getGoalPart, type BalancesInput } from './balances';
+import { joinPaid } from './closings';
 import { getEffectiveSplits } from './correct';
 import { START_DAY_KEY } from './engineConstants';
 import {
@@ -69,7 +70,13 @@ export function collectItemMoney(
   itemId: string,
   input: Pick<
     BalancesInput,
-    'startDate' | 'moves' | 'records' | 'arrivedOn' | 'purchases' | 'expectedOn'
+    | 'startDate'
+    | 'moves'
+    | 'records'
+    | 'arrivedOn'
+    | 'purchases'
+    | 'expectedOn'
+    | 'closing'
   > & { payLineByDay?: ReadonlyMap<string, string> },
 ): ItemMoneyEntry[] {
   const { startDate } = input;
@@ -188,19 +195,23 @@ export function collectItemMoney(
     ...(startCents === undefined
       ? []
       : [{ dayKey: START_DAY_KEY, on: startDate, cents: startCents }]),
+    ...(input.closing?.billFunded[itemId] ?? []),
     ...(collectFunded(
       input.records.filter(
         (record) => (input.arrivedOn.get(record.dayId) ?? 0) >= startDate,
       ),
       input.expectedOn ?? input.arrivedOn,
     )[itemId] ?? []),
-    ...(collectMovedIn(transferEntries)[itemId] ?? []),
+    ...(collectMovedIn([
+      ...(input.closing?.transfers ?? []),
+      ...transferEntries,
+    ])[itemId] ?? []),
   ];
   const billPaid = settlePaid(
     billFunded,
-    (collectPaid(input.moves)[itemId] ?? []).filter(
-      (payment) => payment.paidOn >= startDate,
-    ),
+    (
+      joinPaid(input.closing ?? null, collectPaid(input.moves))[itemId] ?? []
+    ).filter((payment) => payment.paidOn >= startDate),
   ).flatMap((payment): ItemMoneyEntry[] => {
     const cents = payment.amountCents - payment.fromFreeCents;
     return cents === 0

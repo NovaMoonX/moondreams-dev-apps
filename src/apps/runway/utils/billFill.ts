@@ -57,7 +57,7 @@ export function getBillFill(
 ): BillFill | null {
   if (payment.paid !== null || payment.totalCents <= 0) return null;
   const coveredCents = cover?.coveredCents ?? 0;
-  const shortCents = cover?.shortCents ?? 0;
+  const coverShortCents = cover?.shortCents ?? 0;
   const funded = payment.funded ?? [];
   const planned = payment.parts.filter((part) => part.cents > 0);
   if (payment.fundedCents <= 0 && planned.length === 0 && coveredCents <= 0)
@@ -131,6 +131,13 @@ export function getBillFill(
     (step) => step.kind !== 'cover' && step.runningCents >= payment.totalCents,
   );
   const fullOn = reached ? (reached.on ?? today) : null;
+  const shortCents =
+    fullOn === null
+      ? Math.max(
+          coverShortCents,
+          payment.totalCents - (steps[steps.length - 1]?.runningCents ?? 0),
+        )
+      : coverShortCents;
   const eachAmounts = ahead.map((step) => step.cents);
   const result: BillFill = {
     steps,
@@ -145,7 +152,7 @@ export function getBillFill(
           : Math.max(0, Math.round((payment.dueOn - fullOn) / DAY_MS)),
       shortCents,
       coveredCents,
-      isOnTrack: shortCents === 0,
+      isOnTrack: fullOn !== null && shortCents === 0,
       remainingPays: ahead.length,
       waitingPays: ahead.filter((step) => step.isWaiting).length,
       eachCents:

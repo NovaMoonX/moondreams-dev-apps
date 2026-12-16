@@ -145,7 +145,7 @@ const horizon = utc(2027, 10, 1);
       .startsWith('$40.00 short by Jan 1st'),
   );
   assert.equal(
-    describeBillFillDoor(short.summary, true).sub.includes('$'),
+    (describeBillFillDoor(short.summary, true).sub ?? '').includes('$'),
     false,
     'a hidden line carries no amount',
   );
@@ -182,6 +182,49 @@ const horizon = utc(2027, 10, 1);
     describeBillReadiness(payment, { coveredCents: 0, shortCents: 0 }).line,
     '$120.00 set aside so far',
   );
+}
+
+// Pays that never reach the total are a shortfall, not "on track".
+{
+  const [payment] = planBillPayments(
+    {
+      ...bill,
+      progress: {
+        funded: [{ dayKey: 'a', on: days[0].on, cents: 12_000 }],
+        paid: [],
+      },
+    },
+    [],
+    horizon,
+  );
+  const fill = getBillFill(payment, null, today);
+  assert.ok(fill);
+  assert.equal(fill.summary.fullOn, null);
+  assert.equal(fill.summary.isOnTrack, false);
+  assert.equal(fill.summary.shortCents, 24_000, 'the rest is what is missing');
+  assert.equal(
+    describeBillReadiness(payment, null).line,
+    '$120.00 set aside so far',
+  );
+
+  const scaled = getBillFill(
+    {
+      ...payment,
+      parts: [{ day: days[2], cents: 5_000 }],
+    },
+    null,
+    today,
+  );
+  assert.ok(scaled);
+  assert.equal(
+    scaled.summary.shortCents,
+    19_000,
+    'parts that fall short leave the rest',
+  );
+  assert.equal(scaled.summary.isOnTrack, false);
+  const hidden = describeBillFillDoor(scaled.summary, true);
+  assert.equal(hidden.title, 'How it fills up');
+  assert.equal(JSON.stringify(hidden).includes('$'), false);
 }
 
 // A bill's History carries what a paid mark took from what was set aside.

@@ -1,10 +1,10 @@
 import { useState, type ReactNode } from 'react';
-import { useAppSelector } from '@/store';
 import { ArrowUpToLine, CalendarDays, Hourglass, Undo2 } from 'lucide-react';
 
 import ActionGroup from '@/components/ActionGroup';
 import ActionRow from '@/components/ActionRow';
 import { useValuesHidden } from '@/hooks/useValuesHidden';
+import { useAppSelector } from '@/store';
 import {
   formatDateOrdinalUTC,
   formatRelativeDayUTC,
@@ -367,10 +367,7 @@ function DraftLine({
             kind={kind}
             today={today}
             onBack={() => setIsSeeingItem(false)}
-            onClose={() => {
-              setIsSeeingItem(false);
-              setIsOpen(false);
-            }}
+            onClose={() => setIsSeeingItem(false)}
           />
         )}
       {isOpen &&
