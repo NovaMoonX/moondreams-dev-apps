@@ -18,6 +18,10 @@ import {
 } from '../../functions/src/apps/pinch/share/changes.ts';
 import { CATALOG_NUTRITION_IDS } from '../../functions/src/apps/pinch/share/catalogNutrition.ts';
 import { runSiteAction } from '../../functions/src/connections/liveRouter.ts';
+import {
+  FALLBACK_NAME,
+  SITE_ASSISTANT_NAME,
+} from '../../functions/src/mcp/clientName.ts';
 import type { AppActionResult } from '../../functions/src/connections/registry.ts';
 import { toGrantId } from '../../functions/src/vendor/connectionsContract.ts';
 import {
@@ -683,6 +687,51 @@ for (const { existing, add } of mergeCases) {
       'notFound',
     );
   }
+}
+
+// An outside assistant's recipe names it under "Where it's from": a source matched ignoring case, or one made with the recipe; a fallback name or Nomos names none.
+{
+  const store = createStore();
+  const sourceOf = (data: ChangeData) =>
+    store.docs.get(`${K}/recipes/${data.recipeId}`)?.sourceId;
+  const first = dataOf(
+    await addRecipe(store.firestore, ctx(NOW), { title: 'Lemon pasta' }),
+  );
+  const sourceId = sourceOf(first);
+  assert.equal(typeof sourceId, 'string');
+  assert.equal(store.docs.get(`${K}/sources/${sourceId}`)?.label, 'Gemini');
+  assert.ok(first.reply.lines.includes('Where it’s from: Gemini'));
+  store.docs.set(`${K}/sources/${sourceId}`, {
+    ...store.docs.get(`${K}/sources/${sourceId}`),
+    label: ' gemini ',
+  });
+  const second = dataOf(
+    await addRecipe(store.firestore, ctx(NOW + 1), { title: 'Fish pie' }),
+  );
+  assert.equal(sourceOf(second), sourceId);
+  const actors = [
+    { kind: 'outside', name: FALLBACK_NAME },
+    { kind: 'outside', name: SITE_ASSISTANT_NAME },
+    { kind: 'nomos', name: 'Nomos' },
+  ] as const;
+  // One at a time: the store's transactions share one write list.
+  await actors.reduce(async (previous, actor, index) => {
+    await previous;
+    const data = dataOf(
+      await addRecipe(
+        store.firestore,
+        { ...ctx(NOW + 2 + index), actor },
+        { title: `Soup ${index}` },
+      ),
+    );
+    assert.equal(sourceOf(data), null, actor.name);
+    assert.ok(!data.reply.lines.some((line) => line.startsWith('Where')));
+  }, Promise.resolve());
+  assert.equal(
+    [...store.docs.keys()].filter((key) => key.startsWith(`${K}/sources/`))
+      .length,
+    1,
+  );
 }
 
 // A new recipe is recorded; Undo archives it unless it was edited since.
