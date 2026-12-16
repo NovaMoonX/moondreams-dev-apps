@@ -115,6 +115,13 @@ export function startRecipesListener(
   );
 }
 
+const readSource = (source: Source): Source => ({
+  ...source,
+  imagePath: source.imagePath ?? null,
+  channelImageUrl: source.channelImageUrl ?? null,
+  channelCheckedAt: source.channelCheckedAt ?? null,
+});
+
 export function startSourcesListener(
   uid: string,
   onChange: (sources: Source[]) => void,
@@ -123,7 +130,9 @@ export function startSourcesListener(
   return onSnapshot(
     kitchenCollection(uid, 'sources'),
     (snapshot) =>
-      onChange(snapshot.docs.map((document) => document.data() as Source)),
+      onChange(
+        snapshot.docs.map((document) => readSource(document.data() as Source)),
+      ),
     onError,
   );
 }

@@ -9,6 +9,7 @@ import type {
 import { z } from 'zod';
 
 import type { AppActionResult } from '../../../connections/registry.js';
+import { FALLBACK_NAME, SITE_ASSISTANT_NAME } from '../../../mcp/clientName.js';
 import {
   createOptionMatcher,
   toDisplayCase,
@@ -49,6 +50,7 @@ import {
   MAX_SERVING_AMOUNT,
   MAX_SHOPPING_AMOUNT,
   MAX_SHOPPING_NOTE_LENGTH,
+  MAX_SOURCE_LABEL_LENGTH,
   MAX_STEP_LENGTH,
   MEAL_TYPE_LABELS,
   MEAL_TYPES,
@@ -74,6 +76,7 @@ import type {
   RecipeNote,
   ResolvedIngredient,
   ShoppingItem,
+  Source,
   Unit,
 } from './pinchTypes.js';
 import {
@@ -1269,6 +1272,35 @@ export const updateRecipe = async (
   });
 };
 
+/** The person's source named for the assistant, or a new one to create with the recipe, so "Where it's from" names who added it. */
+const findAssistantSource = async (
+  firestore: Firestore,
+  transaction: Transaction,
+  ctx: ChangeContext,
+  label: string,
+): Promise<{ id: string; created: Source | null }> => {
+  const sources = await transaction.get(
+    firestore.collection(kitchenPath(ctx.uid, 'sources')),
+  );
+  const found = sources.docs.find(
+    (doc) =>
+      String(doc.get('label') ?? '')
+        .trim()
+        .toLowerCase() === label.toLowerCase(),
+  );
+  if (found) return { id: found.id, created: null };
+  const created: Source = {
+    id: randomUUID(),
+    label,
+    imagePath: null,
+    channelImageUrl: null,
+    channelCheckedAt: null,
+    createdAt: ctx.now,
+    updatedAt: ctx.now,
+  };
+  return { id: created.id, created };
+};
+
 const MAX_TIPS_PER_CALL = 10;
 
 export const ADD_TIPS_SHAPE = {
@@ -1414,6 +1446,14 @@ export const addRecipe = async (
     ctx.uid,
     input.collections,
   );
+  const assistantName = clipText(ctx.actor.name, MAX_SOURCE_LABEL_LENGTH);
+  // A fallback name stands for no one the person would recognise as a source.
+  const sourceLabel =
+    ctx.actor.kind === 'outside' &&
+    assistantName !== FALLBACK_NAME &&
+    assistantName !== SITE_ASSISTANT_NAME
+      ? assistantName
+      : '';
   const recipe: Recipe = {
     id,
     title,
@@ -1451,6 +1491,7 @@ export const addRecipe = async (
     collections.labels.length > 0
       ? `In ${collections.labels.map((label) => `“${label}”`).join(', ')}`
       : null,
+    sourceLabel === '' ? null : `Where it’s from: ${sourceLabel}`,
   ].filter((line): line is string => line !== null);
   const missedCategories = readMissedCategories(input.categories);
   const missedLine = [
@@ -1485,7 +1526,20 @@ export const addRecipe = async (
       firestore.collection(kitchenPath(ctx.uid, 'recipes')).count(),
     );
     if (count.data().count >= SOFT_MAX_RECIPES) return true;
-    transaction.create(ref(firestore, ctx.uid, 'recipes', id), recipe);
+    const source =
+      sourceLabel === ''
+        ? null
+        : await findAssistantSource(firestore, transaction, ctx, sourceLabel);
+    if (source?.created) {
+      transaction.create(
+        ref(firestore, ctx.uid, 'sources', source.id),
+        source.created,
+      );
+    }
+    transaction.create(ref(firestore, ctx.uid, 'recipes', id), {
+      ...recipe,
+      sourceId: source?.id ?? null,
+    });
     lines.value.created.forEach((entry) =>
       transaction.create(
         ref(firestore, ctx.uid, 'ingredients', entry.id),

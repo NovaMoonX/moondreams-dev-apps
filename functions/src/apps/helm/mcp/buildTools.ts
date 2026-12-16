@@ -28,6 +28,7 @@ import { openForHelm, type HelmKey } from '../helmKey.js';
 import { openLiveTopic } from '../topicVersionStore.js';
 import { blocksOf, openLiveProcedure } from '../procedureStore.js';
 import type { SealedPayload } from '../../../appKeys/seal.js';
+import { SITE_ASSISTANT_NAME } from '../../../mcp/clientName.js';
 import {
   SITE_ACCOUNT_ID,
   readConnectorAppId,
@@ -1267,7 +1268,7 @@ export function buildHelmTools(scope: HelmToolScope) {
       input,
       actor: {
         kind: scope.outsideReadScopes ? 'outside' : 'nomos',
-        name: scope.assistantName ?? 'Helm',
+        name: scope.assistantName ?? SITE_ASSISTANT_NAME,
       },
       timeZone,
     }).catch((): AppActionResult => ({
@@ -1318,7 +1319,7 @@ export function buildHelmTools(scope: HelmToolScope) {
       connectorId: app.connectorId,
       actionId: option.id,
       input,
-      actor: { kind: 'outside', name: scope.assistantName ?? 'Helm' },
+      actor: { kind: 'outside', name: scope.assistantName ?? SITE_ASSISTANT_NAME },
       timeZone,
       canRead: scope.outsideReadScopes?.includes('apps') ?? false,
     }).catch((): AppActionResult => ({
