@@ -151,6 +151,7 @@ function EnvelopesScreen() {
       {rows.map(({ item, version }) => (
         <EnvelopeTile
           key={item.id}
+          hasKeptInMark
           itemId={item.id}
           envelope={version.payload}
           cents={balances.assignedByItem[item.id] ?? 0}
