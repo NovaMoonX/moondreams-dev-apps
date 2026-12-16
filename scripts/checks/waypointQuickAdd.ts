@@ -1,8 +1,10 @@
 import assert from 'node:assert/strict';
 
 import {
+  type IdeaDraft,
   type QuickAddContext,
   type QuickAddLine,
+  readIdeaDrop,
   readQuickAdd,
 } from '../../src/apps/waypoint/utils/quickAddReader.ts';
 
@@ -103,7 +105,14 @@ const cases: Case[] = [
   },
   {
     text: 'wander Roosevelt Row sat 2 to 4',
-    expect: [{ isOuting: true, placeQuery: null, startTime: '14:00', endTime: '16:00' }],
+    expect: [
+      {
+        isOuting: true,
+        placeQuery: null,
+        startTime: '14:00',
+        endTime: '16:00',
+      },
+    ],
   },
   {
     text: 'exploring downtown sat afternoon',
@@ -338,7 +347,14 @@ const cases: Case[] = [
   },
   {
     text: 'dinner fri',
-    expect: [{ title: 'Dinner', isPlaceholder: true, placeholderArea: null, placeQuery: null }],
+    expect: [
+      {
+        title: 'Dinner',
+        isPlaceholder: true,
+        placeholderArea: null,
+        placeQuery: null,
+      },
+    ],
   },
   {
     text: 'hike sat morning',
@@ -346,7 +362,14 @@ const cases: Case[] = [
   },
   {
     text: 'something fun sat afternoon',
-    expect: [{ title: 'Something fun', isPlaceholder: true, partOfDay: 'AFTERNOON', dayIndex: 1 }],
+    expect: [
+      {
+        title: 'Something fun',
+        isPlaceholder: true,
+        partOfDay: 'AFTERNOON',
+        dayIndex: 1,
+      },
+    ],
   },
   {
     text: 'dinner somewhere downtown fri 7',
@@ -363,7 +386,14 @@ const cases: Case[] = [
   },
   {
     text: 'drinks near the stay fri night',
-    expect: [{ title: 'Drinks', isPlaceholder: true, placeholderArea: 'the stay', partOfDay: 'EVENING' }],
+    expect: [
+      {
+        title: 'Drinks',
+        isPlaceholder: true,
+        placeholderArea: 'the stay',
+        partOfDay: 'EVENING',
+      },
+    ],
   },
   {
     text: 'dinner tbd fri 7',
@@ -371,7 +401,14 @@ const cases: Case[] = [
   },
   {
     text: '? sat evening',
-    expect: [{ title: 'Something to do', isPlaceholder: true, partOfDay: 'EVENING', dayIndex: 1 }],
+    expect: [
+      {
+        title: 'Something to do',
+        isPlaceholder: true,
+        partOfDay: 'EVENING',
+        dayIndex: 1,
+      },
+    ],
   },
   {
     text: 'dinner at Canlis fri 7',
@@ -423,8 +460,110 @@ const failures = cases.flatMap(({ text, context = trip, expect }) => {
   }
 });
 
-failures.forEach((message) => console.error(`FAIL ${message}\n`));
-console.log(
-  `${cases.length - failures.length}/${cases.length} quick add cases passed`,
+const drop = {
+  ...trip,
+  existingTitles: ['Ramen at Tsujita'],
+  isSeparate: false,
+};
+const ideaCases: {
+  text: string;
+  isSeparate?: boolean;
+  expect: Partial<IdeaDraft>[];
+}[] = [
+  {
+    text: 'hole in the rock\ntacos at Taqueria el Sol sat evening',
+    expect: [
+      { title: 'Hole in the rock', ideaType: 'ACTIVITY', suggestedDays: [] },
+      {
+        title: 'Tacos at Taqueria el Sol',
+        ideaType: 'RESTAURANT',
+        suggestedDays: [1],
+        suggestedTimeBlocks: ['EVENING'],
+      },
+    ],
+  },
+  {
+    text: 'https://example.com/aquarium\nGreat on a rainy morning',
+    expect: [
+      {
+        link: 'https://example.com/aquarium',
+        notes: 'Great on a rainy morning',
+        hasNote: true,
+        needsTitle: true,
+      },
+    ],
+  },
+  {
+    text: 'https://example.com/aquarium\nGreat on a rainy morning',
+    isSeparate: true,
+    expect: [
+      { link: 'https://example.com/aquarium', notes: null },
+      {
+        title: 'Great on a rainy',
+        link: null,
+        suggestedTimeBlocks: ['MORNING'],
+      },
+    ],
+  },
+  {
+    text: 'ramen at tsujita; museum of flight',
+    expect: [{ isDuplicate: true }, { isDuplicate: false }],
+  },
+  {
+    text: 'https://example.com/a;b=1; Bar Harbor whale watch',
+    isSeparate: true,
+    expect: [
+      {
+        link: 'https://example.com/a;b=1',
+        key: 'link:https://example.com/a;b=1',
+      },
+      { title: 'Bar Harbor whale watch', ideaType: 'ACTIVITY' },
+    ],
+  },
+  {
+    text: 'museum\nmuseum',
+    expect: [{ key: 'line:museum' }, { key: 'line:museum#1' }],
+  },
+  {
+    text: Array.from({ length: 40 }, (_, index) => `Spot ${index}`).join('\n'),
+    expect: Array.from({ length: 30 }, (_, index) => ({
+      title: `Spot ${index}`,
+    })),
+  },
+  {
+    text: 'https://www.airbnb.com/rooms/12345',
+    expect: [{ isStay: true }],
+  },
+  {
+    text: 'https://www.google.com/maps/place/Frye+Art+Museum/@47.6,-122.3',
+    expect: [{ title: 'Frye Art Museum', needsTitle: false }],
+  },
+];
+const ideaFailures = ideaCases.flatMap(
+  ({ text, isSeparate = false, expect }) => {
+    try {
+      const drafts = readIdeaDrop(text, { ...drop, isSeparate });
+      assert.equal(drafts.length, expect.length, `"${text}": count`);
+      expect.forEach((want, index) =>
+        Object.entries(want).forEach(([key, value]) =>
+          assert.deepEqual(
+            drafts[index][key as keyof IdeaDraft],
+            value,
+            `"${text}" #${index} ${key}`,
+          ),
+        ),
+      );
+      return [];
+    } catch (error) {
+      return [error instanceof Error ? error.message : String(error)];
+    }
+  },
 );
-if (failures.length > 0) process.exit(1);
+
+const allFailures = [...failures, ...ideaFailures];
+const total = cases.length + ideaCases.length;
+allFailures.forEach((message) => console.error(`FAIL ${message}\n`));
+console.log(
+  `${total - allFailures.length}/${total} quick add and idea drop cases passed`,
+);
+if (allFailures.length > 0) process.exit(1);
