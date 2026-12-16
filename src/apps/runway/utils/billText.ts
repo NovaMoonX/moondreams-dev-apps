@@ -32,7 +32,9 @@ import type {
 import { describeCadenceLine } from '@apps/runway/utils/fundingText';
 import {
   formatDateOrdinalUTC,
+  formatNearDayUTC,
   formatRelativeDayUTC,
+  NEAR_DAY_LIMIT,
   toDayOrdinal,
 } from '@/utils/formatUtils';
 import { LAST_DAY } from '@apps/runway/utils/monthDays';
@@ -170,7 +172,6 @@ const WEEKDAYS = [
   'Friday',
   'Saturday',
 ];
-const CLOSE_DAYS = 7;
 
 /** The day a repeating schedule lands on, in its own terms ("the 10th", "the last day", "Fridays"); null when only the full date says it. */
 function describeRepeatDay(schedule: Schedule, on: number) {
@@ -185,17 +186,17 @@ function describeRepeatDay(schedule: Schedule, on: number) {
   return null;
 }
 
-/** When a payment falls due, as a row says it: "today", "tomorrow" or "Fri" inside a week, the full date once it has passed, otherwise its repeat's day ("the 10th"); with no schedule (a one-off pay date) or no repeat day, the full date. */
+/** When a payment falls due, as a row says it: "today", "tomorrow" or "in 3 days" inside `NEAR_DAY_LIMIT`, "yesterday" or the full date once it has passed, otherwise its repeat's day ("the 10th"); with no schedule (a one-off pay date) or no repeat day, the full date. */
 export function describeDueDay(
   schedule: Schedule | null,
   on: number,
   today: number,
 ) {
   const days = Math.round((on - today) / 86_400_000);
-  if (days <= 1) {
-    return formatRelativeDayUTC(on, today, formatDateOrdinalUTC);
+  if (days < 0) return formatRelativeDayUTC(on, today, formatDateOrdinalUTC);
+  if (days <= NEAR_DAY_LIMIT) {
+    return formatNearDayUTC(on, today, formatDateOrdinalUTC);
   }
-  if (days < CLOSE_DAYS) return WEEKDAYS[new Date(on).getUTCDay()].slice(0, 3);
   const day = schedule === null ? null : describeRepeatDay(schedule, on);
   return day ?? formatDateOrdinalUTC(on);
 }

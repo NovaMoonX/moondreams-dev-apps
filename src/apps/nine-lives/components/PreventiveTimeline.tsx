@@ -5,7 +5,13 @@ import {
 import { join } from '@moondreamsdev/dreamer-ui/utils';
 
 import EllipsisDropdown from '@/components/EllipsisDropdown';
-import { formatDateTime } from '@/utils/formatUtils';
+import { useNow } from '@/hooks/useNow';
+import { getLocalToday } from '@/utils/dayRunUtils';
+import {
+  formatDateTime,
+  formatDateUTC,
+  formatNearDayUTC,
+} from '@/utils/formatUtils';
 import type {
   Cat,
   CustomPreventiveType,
@@ -65,6 +71,7 @@ function PreventiveTimeline({
   onLogDose,
   onViewHistory,
 }: PreventiveTimelineProps) {
+  const now = useNow();
   const sortedPreventives = [...preventives].sort(
     (left, right) => right.lastAdministeredAt - left.lastAdministeredAt,
   );
@@ -115,7 +122,12 @@ function PreventiveTimeline({
                 </div>
                 {preventive.expiresAt ? (
                   <div className='text-primary text-sm font-medium'>
-                    Next due: {formatDateTime(preventive.expiresAt)}
+                    Next due:{' '}
+                    {formatNearDayUTC(
+                      preventive.expiresAt,
+                      getLocalToday(now),
+                      formatDateUTC,
+                    )}
                   </div>
                 ) : null}
                 {latestDose?.dosage ? (
