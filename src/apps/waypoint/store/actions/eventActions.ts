@@ -139,8 +139,12 @@ export function validateEventTime(trip: TripSpace, event: EventFields) {
     return isValid ? null : message;
   }
 
+  const isDayOnly = event.startTime === null && event.dayIndex !== null && event.endTime === null;
   const hasValidStart =
-    event.startTime !== null && TIME_PATTERN.test(event.startTime);
+    isDayOnly || (event.startTime !== null && TIME_PATTERN.test(event.startTime));
+  if (event.startTime !== null && (event.partOfDay ?? null) !== null) {
+    return 'A part of day only stands in for a missing time.';
+  }
   const hasValidEnd =
     event.endTime === null || TIME_PATTERN.test(event.endTime);
   const isRangeOrdered =
@@ -423,6 +427,7 @@ function getMissingEventFields(event: TimelineEvent): Partial<TimelineEvent> {
     startAt: null,
     endAt: null,
     startTime: null,
+    partOfDay: null,
     endTime: null,
     timezone: null,
     endTimezone: null,

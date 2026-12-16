@@ -87,9 +87,8 @@ function formatLegacyStackSpan(trip: TripSpace, events: TimelineEvent[]) {
     endAt: last.event.endAt ?? last.event.startAt,
     endTimezone: last.event.endTime ? (last.event.endTimezone ?? last.event.timezone) : last.event.timezone,
   };
-  const day = first.event.dayIndex === null ? '' : `${getDayDateLabel(trip.startDate, first.event.dayIndex)} · `;
-  const result = `${day}${formatEventTimeRange(trip, span)}`;
-  return result;
+  const day = first.event.dayIndex === null ? '' : getDayDateLabel(trip.startDate, first.event.dayIndex);
+  return [day, formatEventTimeRange(trip, span)].filter(Boolean).join(' · ');
 }
 
 interface ItineraryLegsProps {

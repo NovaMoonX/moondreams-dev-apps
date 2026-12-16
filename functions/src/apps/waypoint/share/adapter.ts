@@ -411,7 +411,13 @@ const readEventDetail = (doc: FirebaseFirestore.QueryDocumentSnapshot) => {
   ]);
 };
 
-const readEventSubtitle = (doc: FirebaseFirestore.QueryDocumentSnapshot) => {
+const PART_OF_DAY_LABELS: Record<string, string> = {
+  MORNING: 'Morning',
+  AFTERNOON: 'Afternoon',
+  EVENING: 'Evening',
+};
+
+const readEventKind = (doc: FirebaseFirestore.QueryDocumentSnapshot) => {
   const type = readText(doc.get('eventType'));
   if (type === 'TRAVEL')
     return (
@@ -422,6 +428,13 @@ const readEventSubtitle = (doc: FirebaseFirestore.QueryDocumentSnapshot) => {
   if (type === 'ACTIVITY') return 'Activity';
   if (type === 'ERRAND') return 'Errand';
   return readText(doc.get('customTypeLabel')) ?? 'Plan';
+};
+
+/** The kind of plan, with its part of day after it when it has no clock time ("Errand · Evening"). */
+const readEventSubtitle = (doc: FirebaseFirestore.QueryDocumentSnapshot) => {
+  const kind = readEventKind(doc);
+  const partOfDay = PART_OF_DAY_LABELS[readText(doc.get('partOfDay')) ?? ''];
+  return partOfDay && readText(doc.get('startTime')) === null ? `${kind} · ${partOfDay}` : kind;
 };
 
 async function readEvents(trip: Trip, uid: string) {
@@ -444,6 +457,7 @@ async function readEvents(trip: Trip, uid: string) {
         'startAt',
         'endAt',
         'startTime',
+        'partOfDay',
         'endTime',
         'timezone',
         'endTimezone',

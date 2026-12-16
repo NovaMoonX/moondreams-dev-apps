@@ -79,6 +79,7 @@
     "check:gate-rules": "firebase emulators:exec --only auth,firestore --project demo-gate-rules \"python3 scripts/checks/gateRules.py\"",
     "check:waypoint-pushes": "TSX_TSCONFIG_PATH=./tsconfig.app.json tsx scripts/checks/waypointPushes.ts",
     "check:waypoint-live": "TSX_TSCONFIG_PATH=./tsconfig.app.json tsx scripts/checks/waypointLive.ts",
+    "check:waypoint-quickadd": "TSX_TSCONFIG_PATH=./tsconfig.app.json tsx scripts/checks/waypointQuickAdd.ts",
     "check:going-once-finish": "TSX_TSCONFIG_PATH=./tsconfig.app.json tsx scripts/checks/goingOnceFinish.ts",
     "check:going-once-push": "TSX_TSCONFIG_PATH=./tsconfig.app.json tsx scripts/checks/goingOncePush.ts",
     "check:receipts": "TSX_TSCONFIG_PATH=./tsconfig.app.json tsx scripts/checks/receiptSplit.ts && TSX_TSCONFIG_PATH=./tsconfig.app.json tsx scripts/checks/receiptReading.ts",

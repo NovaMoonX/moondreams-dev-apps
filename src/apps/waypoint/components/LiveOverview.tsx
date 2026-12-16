@@ -14,7 +14,7 @@ import type { HeadsUp } from '@apps/waypoint/hooks/useHeadsUp';
 import type { TimelineEvent, TripSpace } from '@apps/waypoint/types';
 import { getEventBadge } from '@apps/waypoint/utils/eventBadge';
 import { getHeadsUpWeight, type HeadsUpLine } from '@apps/waypoint/utils/headsUp';
-import { getEventTime } from '@apps/waypoint/utils/tripTime';
+import { formatEventStartTime, getEventTime } from '@apps/waypoint/utils/tripTime';
 
 interface LiveOverviewProps {
   trip: TripSpace;
@@ -56,7 +56,7 @@ function LiveOverview({
       onOpenWeather={onOpenWeather}
     />
   );
-  const startOf = (event: TimelineEvent) => formatClockTime(getEventTime(trip, event).startTime ?? '00:00');
+  const startOf = (event: TimelineEvent) => formatEventStartTime(trip, event);
   const nextTime = upNextEvent ? getEventTime(trip, upNextEvent) : null;
   const isNextToday = nextTime?.dayIndex === todayIndex;
   const imageUrl = upNextEvent ? getDisplayImage(upNextEvent) : null;

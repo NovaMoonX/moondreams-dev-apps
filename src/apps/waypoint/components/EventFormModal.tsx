@@ -479,6 +479,12 @@ function getInitialDraft(
   return { ...withLocation, hasTitle, title: hasTitle ? (event?.title ?? '') : '' };
 }
 
+// A relative trip's untimed or part-of-day event opens with no time, so saving another edit never invents one.
+function getDraftStartTime(trip: TripSpace, event: TimelineEvent | undefined, time: ReturnType<typeof getEventTime> | null) {
+  if (time?.startTime) return time.startTime;
+  return event && isRelativeTrip(trip) && time?.dayIndex !== null ? '' : '09:00';
+}
+
 function getBaseDraft(trip: TripSpace, event: TimelineEvent | undefined, initialDayIndex?: number): EventDraft {
   const time = event ? getEventTime(trip, event) : null;
   const newDayIndex = initialDayIndex ?? getDefaultDayIndex(trip);
@@ -490,7 +496,7 @@ function getBaseDraft(trip: TripSpace, event: TimelineEvent | undefined, initial
     dayIndex: event ? (time?.dayIndex ?? null) : newDayIndex,
     endDayIndex: event ? (time?.endDayIndex ?? null) : newDayIndex,
     hasEndTime: Boolean(time?.endTime),
-    time: time?.startTime || '09:00',
+    time: getDraftStartTime(trip, event, time),
     endTime: time?.endTime ?? '',
     timezone: event?.timezone ?? null,
     endTimezone: event?.endTimezone ?? null,
@@ -809,7 +815,7 @@ function EventFormModal({
   const handleArrivalAirport = (airport: AirportOption) => {
     if (isRelative && airport.timezone) {
       setDraft((current) => {
-        const suggested = fromDayMinutes(toDayMinutes(current.dayIndex ?? 0, current.time) + 60);
+        const suggested = fromDayMinutes(toDayMinutes(current.dayIndex ?? 0, current.time || '09:00') + 60);
         return {
           ...current,
           hasEndTime: true,
@@ -824,15 +830,19 @@ function EventFormModal({
   const timeFields = buildEventTimeFields(trip, {
     dayIndex: draft.dayIndex,
     endDayIndex: draft.endDayIndex,
-    startTime: draft.time,
+    startTime: draft.time || null,
+    partOfDay: draft.time ? null : (event?.partOfDay ?? null),
     endTime: draft.hasEndTime ? draft.endTime : null,
     timezone: draft.timezone,
     endTimezone: draft.endTimezone,
   });
 
   const getTimeError = () => {
-    if (!draft.time || (draft.dayIndex === null && !isRelative)) {
+    if (draft.dayIndex === null && !isRelative) {
       return 'Pick a day and a start time.';
+    }
+    if (!draft.time) {
+      return isRelative && draft.dayIndex !== null && !draft.hasEndTime ? null : 'Pick a day and a start time.';
     }
     if (canArriveEarly && draft.hasArriveBy) {
       if (!draft.arriveByTime) {
@@ -1057,7 +1067,7 @@ function EventFormModal({
   };
 
   const getReminderText = () => {
-    if (!draft.reminderEnabled || !timeFields || timeFields.dayIndex === null) {
+    if (!draft.reminderEnabled || !timeFields || timeFields.dayIndex === null || !draft.time) {
       return null;
     }
     if (isRelative) {
@@ -1218,7 +1228,7 @@ function EventFormModal({
 
   // Turning an end on starts it an hour after the start (a quick default, never left blank).
   const startEndTime = () => {
-    const suggested = fromDayMinutes(toDayMinutes(draft.dayIndex ?? 0, draft.time) + 60);
+    const suggested = fromDayMinutes(toDayMinutes(draft.dayIndex ?? 0, draft.time || '09:00') + 60);
     updateDraft({
       hasEndTime: true,
       endDayIndex: suggested.day,
