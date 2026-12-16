@@ -370,6 +370,10 @@ function LookaheadWarnings({
                   <DueCardRow
                     sentence={describeDue(row.due)}
                     note={describeDueNote(row.due)}
+                    bank={{
+                      name: row.due.card.issuer,
+                      linkId: row.due.card.linkId,
+                    }}
                     onOpen={() => openPay(row.due)}
                   />
                 ) : row.kind === 'notShared' ? (

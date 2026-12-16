@@ -15,6 +15,7 @@ import type { TransferPlan } from '../../engine/moveTick.js';
 import { makeIsLinkHistory } from '../../engine/linkHistory.js';
 import { getLinkHistoryRanges } from '../../engine/mergeMatch.js';
 import {
+  openMatchBrands,
   openMatchKeys,
   openMatchSources,
   openPurchase,
@@ -34,6 +35,7 @@ import type {
   EmailEventDoc,
   EmailEventSealed,
   MemoryDoc,
+  MatchBrand,
   MemorySealed,
   OpenMemory,
   OpenPurchase,
@@ -67,6 +69,8 @@ export interface PassEmailEvent extends EmailEventSealed {
 export interface PassLists {
   sort: () => Promise<SortLists>;
   isLinkHistory: () => Promise<ReturnType<typeof makeIsLinkHistory>>;
+  /** The logo and website each bill kept from its matched charges. */
+  matchBrands: () => Promise<Record<string, MatchBrand>>;
   /** Purchases dated around the days banks were linked, before the recent window: the history the phone reads at the Link level. */
   linkHistory: () => Promise<readonly OpenPurchase[]>;
   memories: () => Promise<readonly OpenMemory[]>;
@@ -176,6 +180,7 @@ export function makeLists(
         matchSources,
       };
     }),
+    matchBrands: once(() => openMatchBrands(itemDocs, read)),
     isLinkHistory: once(async () =>
       makeIsLinkHistory(await links(), input.accounts, input.cards, input.zone),
     ),

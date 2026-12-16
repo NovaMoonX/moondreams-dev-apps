@@ -73,6 +73,8 @@ export interface RawTransaction {
   amount: number;
   merchantName: string | null;
   logoUrl?: string | null;
+  website?: string | null;
+  counterparties?: readonly RawCounterparty[] | null;
   name: string | null;
   category?: string | null;
   /** Plaid's id for the business behind the charge; present only for a business it recognised. */
@@ -121,6 +123,63 @@ export const toHttpsUrl = (value: string | null | undefined) => {
   }
 };
 
+/** A website's host without "www.", for a well-formed http(s) address; a bare "netflix.com" counts. Null for anything with spaces, no dot, an IP address or a TLD with a digit. */
+export const toDomain = (value: string | null | undefined) => {
+  if (typeof value !== 'string') return null;
+  const text = value.trim();
+  if (text === '' || text.length > 2048 || /\s/.test(text)) return null;
+  try {
+    const parsed = new URL(
+      /^[a-z][a-z0-9+.-]*:\/\//i.test(text) ? text : `https://${text}`,
+    );
+    const host = parsed.hostname.toLowerCase().replace(/^www\./, '');
+    return /^https?:$/.test(parsed.protocol) &&
+      /^[a-z0-9-]+(\.[a-z0-9-]+)*\.[a-z]+$/.test(host)
+      ? host
+      : null;
+  } catch {
+    return null;
+  }
+};
+
+const COMMON_SECOND_LEVELS = new Set(['co', 'com', 'org', 'net', 'gov', 'ac']);
+
+/** The site a host belongs to ("help.netflix.com" is "netflix.com", "shop.example.co.uk" is "example.co.uk"), so two charges of one company agree. Null for no usable host. */
+export const toRegistrableDomain = (value: string | null | undefined) => {
+  const host = toDomain(value);
+  if (host === null) return null;
+  const labels = host.split('.');
+  const isCountrySecond =
+    labels.length >= 3 &&
+    labels[labels.length - 1].length === 2 &&
+    COMMON_SECOND_LEVELS.has(labels[labels.length - 2]);
+  return labels.slice(isCountrySecond ? -3 : -2).join('.');
+};
+
+export interface RawCounterparty {
+  name?: string | null;
+  type?: string | null;
+  website?: string | null;
+  logo_url?: string | null;
+  entity_id?: string | null;
+  confidence_level?: string | null;
+}
+
+/** The logo and website of a charge: the transaction's own, else the merchant counterparty's. A processor, marketplace or payment app counterparty never lends its mark. */
+export function toMerchantMark(raw: {
+  logoUrl?: string | null;
+  website?: string | null;
+  counterparties?: readonly RawCounterparty[] | null;
+}) {
+  const merchant = (raw.counterparties ?? []).find(
+    (party) => !party.type || party.type === 'merchant',
+  );
+  return {
+    logo: toHttpsUrl(raw.logoUrl) ?? toHttpsUrl(merchant?.logo_url),
+    domain: toDomain(raw.website) ?? toDomain(merchant?.website),
+  };
+}
+
 /** The bank's description, only when a merchant name stands in front of it and says something else. */
 export const toBankName = (
   merchantName: string | null | undefined,
@@ -141,6 +200,7 @@ export function normalizeTransaction(
   const date = toDateOnly(raw.date);
   if (date === null || !Number.isFinite(raw.amount)) return null;
   if (toTransactionCents(raw.amount) === 0) return null;
+  const mark = toMerchantMark(raw);
   const result: NormalizedTransaction = {
     providerTransactionId: raw.id,
     pendingTransactionId: raw.pendingId || null,
@@ -148,7 +208,9 @@ export function normalizeTransaction(
     date,
     amountCents: toTransactionCents(raw.amount),
     merchant: raw.merchantName?.trim() || raw.name?.trim() || null,
-    merchantLogo: toHttpsUrl(raw.logoUrl),
+    merchantLogo: mark.logo,
+    merchantDomain: mark.domain,
+    merchantEntityId: raw.merchantEntityId?.trim() || null,
     bankName: toBankName(raw.merchantName, raw.name),
     category: raw.category?.trim().toUpperCase() || null,
     isKnownBusiness: isKnownBusiness(raw),
