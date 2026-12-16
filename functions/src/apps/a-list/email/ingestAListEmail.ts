@@ -16,6 +16,7 @@ import {
   type EmailMail,
 } from '../../../email/createEmailIngest.js';
 import {
+  excerptOf,
   snippetOf,
   toAddress,
   withoutEmailAddresses,
@@ -25,12 +26,12 @@ import { AMC_API_KEY } from '../amc.js';
 import { OMDB_API_KEY, TMDB_API_KEY } from '../movieProvider.js';
 import {
   ATTACH_WINDOW_MS,
-  CANCEL_WINDOW_MS,
   computeEndsAt,
   findAttachTarget,
-  findCancelTarget,
+  weighCancelCandidates,
   ticketsLeftAfterRefund,
   refundKey,
+  type CancelCandidate,
 } from './emailMatching.js';
 import {
   EMAIL_EVENT_KEEP_DAYS,
@@ -49,6 +50,7 @@ import {
   isFromAmc,
   looksLikeAmcOrder,
   parseAmcEmail,
+  withoutPaymentLines,
   withoutMemberDetails,
   type AmcCancellation,
   type AmcReading,
@@ -67,6 +69,8 @@ if (getApps().length === 0) {
 }
 
 const DAY_MS = 86_400_000;
+// The showings a cancellation's debug view lists beside the one it looked for; matching itself stays within minutes.
+const CANCEL_LOOK_AROUND_MS = 12 * 3_600_000;
 const DEFAULT_WATCH_PRIORITY = 'WANT_TO_SEE';
 
 interface Result {
@@ -87,6 +91,7 @@ interface Written {
   removedViewing: Viewing | null;
   priorViewing: Viewing | null;
   watchlistKey: string | null;
+  cancelCandidates: CancelCandidate[] | null;
 }
 
 const NOTHING_WRITTEN = {
@@ -99,14 +104,17 @@ const NOTHING_WRITTEN = {
   removedViewing: null,
   priorViewing: null,
   watchlistKey: null,
+  cancelCandidates: null,
 } satisfies Omit<Written, 'outcome' | 'readBy'>;
 
 const SKIPPED_EXCERPT_MAX = 200;
-const READ_EXCERPT_MAX = 300;
+const READ_EXCERPT_MAX = 1200;
 
 const keptText = (text: string, max: number, subject: string, context = '') =>
-  snippetOf(
-    withoutEmailAddresses(withoutMemberDetails(text, subject, context)),
+  excerptOf(
+    withoutPaymentLines(
+      withoutEmailAddresses(withoutMemberDetails(text, subject, context)),
+    ),
     max,
   );
 
@@ -126,8 +134,7 @@ function toEvent(
 ) {
   const written: Written = { ...NOTHING_WRITTEN, ...given };
   const isConfirmation = written.outcome === 'confirm';
-  const isSkipped =
-    written.outcome === 'notTicket' || written.outcome === 'unread';
+  const isSkipped = written.outcome === 'notTicket';
   const event: EmailEvent = {
     id: eventId,
     receivedAt: mail.receivedAt,
@@ -135,7 +142,12 @@ function toEvent(
     from: keptSender(mail.from),
     subject: isConfirmation
       ? ''
-      : keptText(mail.subject, 300, mail.subject, mail.text),
+      : snippetOf(
+          withoutEmailAddresses(
+            withoutMemberDetails(mail.subject, mail.subject, mail.text),
+          ),
+          300,
+        ),
     snippet: isConfirmation
       ? ''
       : keptText(
@@ -153,6 +165,7 @@ function toEvent(
     removedViewing: written.removedViewing,
     priorViewing: written.priorViewing,
     watchlistKey: written.watchlistKey,
+    cancelCandidates: written.cancelCandidates,
     undoneAt: null,
   };
   return {
@@ -183,8 +196,20 @@ async function readEmail(mail: EmailMail): Promise<{
     : { reading: byAi.reading, readBy: 'ai', outcome: null };
 }
 
-const toViewing = (entry: QueryDocumentSnapshot): Viewing =>
-  ({ ...entry.data(), id: entry.id }) as Viewing;
+// Older showings lack keys added later; read as undefined, a missing confirmation looked like another one.
+const toViewing = (entry: QueryDocumentSnapshot): Viewing => {
+  const data = entry.data() as Partial<Viewing>;
+  return {
+    ...data,
+    id: entry.id,
+    ticket: data.ticket ?? null,
+    theatre: data.theatre ?? null,
+    amcConfirmation: data.amcConfirmation ?? null,
+    amcTicketCount: data.amcTicketCount ?? null,
+    amcRefundedOrders: data.amcRefundedOrders ?? null,
+    emailEventId: data.emailEventId ?? null,
+  } as Viewing;
+};
 
 const uniqueById = (viewings: Viewing[]) =>
   Array.from(
@@ -365,7 +390,7 @@ async function handleCancellation(
   const viewings = firestore.collection(viewingsPath(uid));
   const events = firestore.collection(emailEventsPath(uid));
   const eventRef = firestore.doc(`${emailEventsPath(uid)}/${input.eventId}`);
-  const base = {
+  const fields = {
     readBy,
     movieTitle: reading.title,
     showtimeAt: place.showtimeAt,
@@ -381,8 +406,12 @@ async function handleCancellation(
         ),
         transaction.get(
           viewings
-            .where('showtimeAt', '>=', place.showtimeAt - CANCEL_WINDOW_MS)
-            .where('showtimeAt', '<=', place.showtimeAt + CANCEL_WINDOW_MS),
+            .where('showtimeAt', '>=', place.showtimeAt - CANCEL_LOOK_AROUND_MS)
+            .where(
+              'showtimeAt',
+              '<=',
+              place.showtimeAt + CANCEL_LOOK_AROUND_MS,
+            ),
         ),
         transaction.get(
           events.where('confirmation', '==', reading.confirmation).limit(50),
@@ -391,15 +420,16 @@ async function handleCancellation(
       const isCanceledBefore = confirmed.docs.some(
         (entry) => entry.get('outcome') === 'canceled',
       );
-      const target = findCancelTarget(
+      const { target, candidates } = weighCancelCandidates(
         uniqueById([...held.docs, ...nearby.docs].map(toViewing)),
         {
           confirmation: reading.confirmation,
           title: reading.title,
-          theatreName: place.theatre.name,
+          theatre: place.theatre,
           showtimeAt: place.showtimeAt,
         },
       );
+      const base = { ...fields, cancelCandidates: candidates };
       const key = refundKey(reading);
       const counted = target?.amcRefundedOrders ?? [];
       if (target !== null && counted.includes(key)) {
