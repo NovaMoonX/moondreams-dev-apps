@@ -1,4 +1,5 @@
 import { ArrowRight } from 'lucide-react';
+import { join } from '@moondreamsdev/dreamer-ui/utils';
 
 import { useAppSelector } from '@/store';
 import BankLogo from '@apps/runway/components/BankLogo';
@@ -67,7 +68,10 @@ function HopRoute({
   if (isStacked) {
     return (
       <span
-        className={`flex min-w-0 flex-col gap-1 text-[15px] ${isQuiet ? 'text-muted-foreground' : 'text-foreground'}`}
+        className={join(
+          'flex min-w-0 flex-col gap-1 text-[15px]',
+          isQuiet ? 'text-muted-foreground' : 'text-foreground',
+        )}
         aria-hidden='true'
       >
         {fromName !== null && (
