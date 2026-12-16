@@ -86,4 +86,6 @@ export const EMAIL_FORWARDING_WORDS = {
   noSubject: 'No subject',
   showWholeEmail: 'View the email',
   showWholeEmailSubtitle: 'The part of it that was kept',
+  excerptNote:
+    'We kept only the start of this email and took out your personal details.',
 } as const;
