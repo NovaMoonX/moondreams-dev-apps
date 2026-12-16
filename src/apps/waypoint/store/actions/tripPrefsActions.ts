@@ -59,6 +59,28 @@ export const dismissTimeToPlan = createAsyncThunk<void, DismissTimeToPlanInput>(
   },
 );
 
+interface CloseWalletOfferInput {
+  uid: string;
+  tripId: string;
+}
+
+/** "Not now" on the Wallet offer: the row stays away for this trip. */
+export const closeWalletOffer = createAsyncThunk<void, CloseWalletOfferInput>(
+  'waypoint/tripPrefs/closeWalletOffer',
+  async ({ uid, tripId }) => {
+    const now = Date.now();
+    const prefs: Pick<
+      TripMemberPrefs,
+      'tripId' | 'walletOfferClosedAt' | 'updatedAt'
+    > = { tripId, walletOfferClosedAt: now, updatedAt: now };
+    await setDoc(
+      doc(db, 'apps', 'waypoint', 'tripPrefs', uid, 'trips', tripId),
+      prefs,
+      { merge: true },
+    );
+  },
+);
+
 interface SetMapsAppInput {
   uid: string;
   mapsApp: MapsApp;

@@ -1710,6 +1710,11 @@ service cloud.firestore {
       allow read: if request.auth != null && resource != null && resource.data.senderUid == request.auth.uid;
     }
 
+    // Wallet cards (a download link's hash, a pass's serial) are for the Admin SDK alone.
+    match /apps/waypoint/walletCards/{document=**} {
+      allow read, write: if false;
+    }
+
     // Private to its owner: no one else on the trip can read or change it.
     match /apps/waypoint/personalChecklist/{uid}/{document=**} {
       allow read, write: if isUser(uid);
