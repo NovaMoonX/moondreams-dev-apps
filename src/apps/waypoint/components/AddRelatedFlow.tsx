@@ -17,10 +17,10 @@ import ChecklistItemFormModal, {
   type ChecklistPrefill,
   type ChecklistSubmitValues,
 } from '@apps/waypoint/components/ChecklistItemFormModal';
-import ExpenseFormModal, {
+import ExpenseFlow, {
   type ExpensePrefill,
   type ExpenseSubmitValues,
-} from '@apps/waypoint/components/ExpenseFormModal';
+} from '@apps/waypoint/components/ExpenseFlow';
 import { createChecklistItem, deleteChecklistItem } from '@apps/waypoint/store/actions/checklistActions';
 import { createExpense } from '@apps/waypoint/store/actions/expenseActions';
 import { selectTripExpenses } from '@apps/waypoint/store/selectors';
@@ -316,7 +316,7 @@ function AddRelatedFlow({ trip, currentUserId, subject, initialStep = 'menu', ha
         </div>
       </DetailSheet>
       {step === 'expense' && (
-        <ExpenseFormModal
+        <ExpenseFlow
           key={`expense-${added.expense}`}
           isOpen
           trip={trip}
