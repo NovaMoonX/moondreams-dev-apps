@@ -21,6 +21,7 @@ Built:
 - [x] Before the Road checklist, with private tasks and to-dos linked to events
 - [x] Expense splitting, early payments, a private Just for me list, and expected expenses that close out once their day has passed
 - [x] Adding an expense as a short run of questions (what it's for, who, one price or each, how much, paid yet), with one payer per expense
+- [x] The same questions for a personal expense, with a rough amount, a receipt that fills it in, and details that open from its row
 - [x] Live trip mode with the Now pill, arrive-by times and weather by day
 - [x] Filling in a flight, stay or rental from a photo or PDF of the confirmation
 - [x] Ideas board, shared album link, copying the trip as Markdown, and packing suggestions for the weather
