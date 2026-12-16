@@ -230,6 +230,10 @@ function HeldInPromptScreen({ onClose }: HeldInPromptScreenProps) {
     isBulk: boolean,
   ) => {
     const value = accountId === NO_ACCOUNT ? '' : accountId;
+    const isNowAllChosen =
+      value !== '' &&
+      unheld.every((item) => ids.includes(item.id) || findPicked(item.id));
+    if (isNowAllChosen) setOnlyIds(null);
     setPicks((current) => ({
       ...current,
       ...Object.fromEntries(ids.map((id) => [id, value])),
@@ -251,10 +255,9 @@ function HeldInPromptScreen({ onClose }: HeldInPromptScreenProps) {
     setPicking(null);
   };
   const mainAccount = accounts.find((entry) => entry.id === mainId) ?? null;
-  const canKeepAllInMain =
-    mainAccount !== null &&
-    unheld.length > 1 &&
-    unheld.some((item) => picks[item.id] !== mainAccount.id);
+  const unchosenIds = unheld
+    .filter((item) => findPicked(item.id) === null)
+    .map((item) => item.id);
   const [isSaving, setIsSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -451,29 +454,30 @@ function HeldInPromptScreen({ onClose }: HeldInPromptScreenProps) {
             </span>
           </HelpTip>
         </div>
-        {canKeepAllInMain && !selection.isActive && (
-          <Button
-            type='button'
-            variant='secondary'
-            className='h-auto min-h-12 w-full justify-start gap-2.5 rounded-xl px-2! py-1.5! text-left font-normal whitespace-normal'
-            disabled={isSaving}
-            onClick={() =>
-              stagePick(
-                unheld.map((item) => item.id),
-                mainAccount.id,
-                true,
-              )
-            }
-          >
-            <BankBadge
-              name={mainAccount.institution}
-              linkId={mainAccount.linkId}
-            />
-            <span className='min-w-0 flex-1 text-sm font-medium'>
-              {HOLDS_PROMPT_WORDS.allInMain(mainAccount.name)}
-            </span>
-          </Button>
-        )}
+        {mainAccount !== null &&
+          unheld.length > 1 &&
+          unchosenIds.length > 0 &&
+          !selection.isActive && (
+            <Button
+              type='button'
+              variant='secondary'
+              className='h-auto min-h-12 w-full justify-start gap-2.5 rounded-xl px-2! py-1.5! text-left font-normal whitespace-normal'
+              disabled={isSaving}
+              onClick={() => stagePick(unchosenIds, mainAccount.id, true)}
+            >
+              <BankBadge
+                name={mainAccount.institution}
+                linkId={mainAccount.linkId}
+              />
+              <span className='min-w-0 flex-1 text-sm font-medium'>
+                {HOLDS_PROMPT_WORDS.allInMain(
+                  mainAccount.name,
+                  unchosenIds.length,
+                  unchosenIds.length < unheld.length,
+                )}
+              </span>
+            </Button>
+          )}
         {unheld.length > 1 && (
           <div className='flex flex-wrap items-center gap-2'>
             {canFilterUnchosen && (

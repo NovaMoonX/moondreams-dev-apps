@@ -5887,7 +5887,10 @@ export const HOLDS_PROMPT_WORDS = {
       ? `${count} set back to not chosen`
       : `${count} set to ${accountName}`,
   bulkUndo: 'Undo',
-  allInMain: (accountName: string) => `Keep them all in ${accountName}`,
+  allInMain: (accountName: string, count: number, isRest: boolean) =>
+    isRest
+      ? `Keep the other ${count} in ${accountName}`
+      : `Keep them all in ${accountName}`,
 } as const;
 
 export const BANK_BACKED_WORDS = {
