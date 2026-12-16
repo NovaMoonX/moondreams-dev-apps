@@ -49,7 +49,15 @@ const catalog = [
 ];
 const byId = new Map(catalog.map((entry) => [entry.id, entry]));
 const sources: Source[] = [
-  { id: 'src-mom', label: "Mom's cards", createdAt: 1, updatedAt: 1 },
+  {
+    id: 'src-mom',
+    label: "Mom's cards",
+    imagePath: null,
+    channelImageUrl: null,
+    channelCheckedAt: null,
+    createdAt: 1,
+    updatedAt: 1,
+  },
 ];
 const collections: Collection[] = [
   { id: 'col-weeknight', label: 'Weeknight', createdAt: 1, updatedAt: 1 },
