@@ -284,6 +284,41 @@ const horizon = utc(2027, 10, 1);
   assert.equal(fill.summary.isOnTrack, false);
 }
 
+// A later pay that catches up an early shortfall is not short.
+{
+  const payment = {
+    dueOn,
+    payOn: dueOn,
+    totalCents: 36_000,
+    parts: [
+      { day: days[1], cents: 18_000 },
+      { day: days[2], cents: 18_000 },
+    ],
+    ranged: null,
+    isSavingUp: false,
+    fundedCents: 0,
+    fundedDays: 0,
+    funded: [],
+    heldNowCents: 0,
+    heldMostCents: 0,
+    paid: null,
+  };
+  const fill = getBillFill(payment, null, today, { b: 0, c: 36_000 });
+  assert.ok(fill);
+  assert.deepEqual(
+    fill.steps.map((step) => [step.cents, step.gapCents, step.runningCents]),
+    [
+      [0, 18_000, 0],
+      [36_000, 0, 36_000],
+    ],
+    'the later day gives double its share and is not capped',
+  );
+  assert.equal(fill.summary.shortCents, 0);
+  assert.equal(fill.summary.gapPays, 0);
+  assert.equal(fill.summary.fullOn, days[2].on);
+  assert.equal(fill.summary.isOnTrack, true);
+}
+
 // Shares a cent apart still read as equal.
 {
   const payment = {

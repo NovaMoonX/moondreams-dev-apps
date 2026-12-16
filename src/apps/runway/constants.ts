@@ -3852,8 +3852,8 @@ export const BILL_FILL_WORDS = {
     count === 1 ? '1 pay planned so far' : `${count} pays planned so far`,
   gapPays: (count: number) =>
     count === 1
-      ? 'A planned pay falls short of its share'
-      : `${count} planned pays fall short of their share`,
+      ? '1 pay comes up short'
+      : `${count} pays come up short`,
   morePays: (count: number, each: string | null) =>
     `${count} more pays fill it${each === null ? '' : ` · ${each} each`}`,
   onePay: (date: string) => `Fills up ${date}`,
@@ -3879,6 +3879,10 @@ export const BILL_FILL_WORDS = {
   plannedLine: 'Planned',
   coverLine: 'Counts until your pays catch up',
   dueLine: "Paid from what's set aside",
+  dueShortLine: (amount: string) => `${amount} short`,
+  dueCoveredLine: 'Free to Spend covers the rest',
+  duePartialLine: 'Later pays not worked out yet',
+  putAside: 'Put money aside',
   amount: (amount: string) => `+${amount}`,
   runningIn: (amount: string) => `${amount} in`,
   fullEarly: (date: string, days: number) =>

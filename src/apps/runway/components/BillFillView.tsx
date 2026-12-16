@@ -20,6 +20,8 @@ interface BillFillViewProps {
   /** An income day the pay rows never lead to, because the sheet was opened from it. */
   exceptDayKey?: string;
   onBack: () => void;
+  /** Absent where the person cannot set money aside from here. */
+  onSetAside?: () => void;
 }
 
 type Row =
@@ -59,7 +61,12 @@ const getDotClass = (row: Row) => {
 };
 
 /** A bill's next payment drawn as a timeline: each pay or move that fills it, solid where the money is in and striped where it is only planned, with what it holds after each, ending on its due day. */
-function BillFillView({ fill, exceptDayKey, onBack }: BillFillViewProps) {
+function BillFillView({
+  fill,
+  exceptDayKey,
+  onBack,
+  onSetAside,
+}: BillFillViewProps) {
   const mask = useMaskedText();
   const { isHidden, toggle } = useValuesHidden();
   const { openDay } = useRunwayUrlState();
@@ -101,6 +108,14 @@ function BillFillView({ fill, exceptDayKey, onBack }: BillFillViewProps) {
     return null;
   };
   const notice = getNotice();
+  const getDueLine = () => {
+    if (summary.fullOn !== null) return BILL_FILL_WORDS.dueLine;
+    if (summary.shortCents > 0)
+      return BILL_FILL_WORDS.dueShortLine(formatCents(summary.shortCents));
+    if (summary.coveredCents > 0) return BILL_FILL_WORDS.dueCoveredLine;
+    if (summary.isPartial) return BILL_FILL_WORDS.duePartialLine;
+    return BILL_FILL_WORDS.dueLine;
+  };
 
   return (
     <div className='flex flex-1 flex-col gap-3'>
@@ -110,7 +125,7 @@ function BillFillView({ fill, exceptDayKey, onBack }: BillFillViewProps) {
           {BILL_FILL_WORDS.subtitle(formatCents(summary.totalCents), dueDate)}
         </MaskedText>
       </p>
-      <div className='max-h-[max(14rem,calc(92dvh-19rem))] space-y-3 overflow-y-auto'>
+      <div className='space-y-3'>
         {isHidden ? (
           <Button
             type='button'
@@ -142,8 +157,7 @@ function BillFillView({ fill, exceptDayKey, onBack }: BillFillViewProps) {
                 step === null
                   ? BILL_FILL_WORDS.dueTitle(dueDate)
                   : getTitle(step);
-              const line =
-                step === null ? BILL_FILL_WORDS.dueLine : getLine(step);
+              const line = step === null ? getDueLine() : getLine(step);
               const amount =
                 step === null
                   ? formatCents(summary.totalCents)
@@ -159,12 +173,12 @@ function BillFillView({ fill, exceptDayKey, onBack }: BillFillViewProps) {
                     <span
                       className={join(
                         'block text-[13px]',
-                        step?.isWaiting
+                        step !== null && (step.isWaiting || step.gapCents > 0)
                           ? 'text-(--runway-warning-ink)'
                           : 'text-muted-foreground',
                       )}
                     >
-                      {line}
+                      <MaskedText>{line}</MaskedText>
                     </span>
                   </span>
                   <span className='shrink-0 text-right'>
@@ -237,6 +251,16 @@ function BillFillView({ fill, exceptDayKey, onBack }: BillFillViewProps) {
           <InlineNotice tone={notice.tone}>
             <MaskedText>{notice.text}</MaskedText>
           </InlineNotice>
+        )}
+        {!isHidden && notice?.tone === 'warning' && onSetAside && (
+          <Button
+            type='button'
+            variant='secondary'
+            className='w-full'
+            onClick={onSetAside}
+          >
+            {BILL_FILL_WORDS.putAside}
+          </Button>
         )}
       </div>
     </div>

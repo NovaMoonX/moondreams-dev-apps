@@ -710,6 +710,7 @@ function ItemSheet({
   const billFill =
     itemKind === 'bill' &&
     payment &&
+    billLookahead !== null &&
     (payload as BillSealed).timing.schedule.anchor !== null
       ? getBillFill(
           payment,
@@ -717,16 +718,14 @@ function ItemSheet({
             (entry) => entry.billId === itemId && entry.dueOn === payment.dueOn,
           ) ?? null,
           today,
-          billLookahead === null
-            ? null
-            : Object.fromEntries(
-                billLookahead.steps.map((step) => [
-                  step.dayKey,
-                  step.lines
-                    .filter((line) => line.itemId === itemId)
-                    .reduce((sum, line) => sum + line.cents, 0),
-                ]),
-              ),
+          Object.fromEntries(
+            billLookahead.steps.map((step) => [
+              step.dayKey,
+              step.lines
+                .filter((line) => line.itemId === itemId)
+                .reduce((sum, line) => sum + line.cents, 0),
+            ]),
+          ),
         )
       : null;
   const endedAt = header?.endedAt ?? null;
@@ -2990,7 +2989,16 @@ function ItemSheet({
   );
 
   const billFillView = billFill ? (
-    <BillFillView fill={billFill} exceptDayKey={fromDayKey} onBack={goBack} />
+    <BillFillView
+      fill={billFill}
+      exceptDayKey={fromDayKey}
+      onBack={goBack}
+      onSetAside={
+        canChange && payment?.paid === null
+          ? () => (hasStarted ? goTo('setAside') : setIsStartOpen(true))
+          : undefined
+      }
+    />
   ) : null;
   const billSetAsideView = (
     <SetHeldView

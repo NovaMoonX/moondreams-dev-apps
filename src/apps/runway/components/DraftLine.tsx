@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { ArrowUpToLine, CalendarDays, Hourglass, Undo2 } from 'lucide-react';
 
 import ActionGroup from '@/components/ActionGroup';
@@ -106,6 +106,10 @@ function DraftLine({
   const emoji = useRecordedEmoji(null, line.itemId);
   const isOpen = isOpenProp ?? isOwnOpen;
   const setIsOpen = onOpenChange ?? setIsOwnOpen;
+  useEffect(() => {
+    if (!isOpen) return undefined;
+    return () => setIsSeeingItem(false);
+  }, [isOpen]);
   const reason = describeLineReason(line, sourceNames, name, daySourceId);
   const tieNote = describeTieBreak(line);
   const isShort = line.shortBy > 0;
@@ -355,8 +359,8 @@ function DraftLine({
         />
       )}
       {isOpen &&
-        !line.cost &&
         isSeeingItem &&
+        !line.cost &&
         sheetProps !== null &&
         (kind === 'bill' || kind === 'envelope' || kind === 'goal') && (
           <SeenItemSheet

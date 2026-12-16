@@ -19,7 +19,7 @@ export interface BillFillStep {
   isWaiting: boolean;
   /** The income day a planned or confirmed pay is for. */
   dayKey: string | null;
-  /** What the plan asked of that day and its own figures could not give. */
+  /** What the plan asked of that day and its own figures could not give; for display, never taken off the running total. */
   gapCents: Cents;
 }
 
@@ -105,10 +105,7 @@ export function getBillFill(
   const ahead = [...planned]
     .sort((a, b) => a.day.on - b.day.on)
     .map((part) => {
-      const given = Math.min(
-        part.cents,
-        drafted?.[part.day.dayKey] ?? part.cents,
-      );
+      const given = drafted?.[part.day.dayKey] ?? part.cents;
       return {
         kind: 'pay' as const,
         on: part.day.on,
@@ -116,7 +113,7 @@ export function getBillFill(
         isWaiting: part.day.on <= today,
         isIn: false,
         dayKey: part.day.dayKey,
-        gapCents: part.cents - given,
+        gapCents: Math.max(0, part.cents - given),
       };
     });
   const free =
@@ -150,7 +147,11 @@ export function getBillFill(
   const fullOn = reached ? (reached.on ?? today) : null;
   const remainderCents =
     payment.totalCents - (steps[steps.length - 1]?.runningCents ?? 0);
-  const gapCents = ahead.reduce((sum, step) => sum + step.gapCents, 0);
+  const gapCents = Math.max(
+    0,
+    planned.reduce((sum, part) => sum + part.cents, 0) -
+      ahead.reduce((sum, step) => sum + step.cents, 0),
+  );
   const isBeyond = payment.isBeyondHorizon === true;
   const shortCents =
     fullOn === null
@@ -174,7 +175,8 @@ export function getBillFill(
       isPartial:
         fullOn === null && isBeyond && remainderCents > 0 && shortCents === 0,
       remainingPays: ahead.length,
-      gapPays: ahead.filter((step) => step.gapCents > 0).length,
+      gapPays:
+        gapCents > 0 ? ahead.filter((step) => step.gapCents > 0).length : 0,
       waitingPays: ahead.filter((step) => step.isWaiting).length,
       eachCents:
         eachAmounts.length > 0 &&
