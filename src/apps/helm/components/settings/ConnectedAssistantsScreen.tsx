@@ -12,7 +12,7 @@ import SectionHeader from '@/components/SectionHeader';
 import { useAppSelector } from '@/store';
 import { useNow } from '@/hooks/useNow';
 import { shareOrDownloadFiles } from '@/utils/fileUtils';
-import { formatDateShort } from '@/utils/formatUtils';
+import { formatNearDay } from '@/utils/formatUtils';
 import AssistantSheet from '@apps/helm/components/settings/AssistantSheet';
 import HelmHeader from '@apps/helm/components/shell/HelmHeader';
 import { HELM_COPY } from '@apps/helm/constants';
@@ -23,7 +23,6 @@ interface ConnectedAssistantsScreenProps {
   onOpenConnectedApps: () => void;
 }
 
-const DAY_MS = 24 * 60 * 60 * 1000;
 const ICON_PATH = '/logos/helm-assistant-icon.png';
 
 // Fetched before the tap: a phone refuses a share sheet opened after a slow await.
@@ -33,13 +32,6 @@ const fetchIconFile = async () => {
   return new File([await response.blob()], `${helmAppName}.png`, {
     type: 'image/png',
   });
-};
-
-const startOfDay = (at: number) => new Date(at).setHours(0, 0, 0, 0);
-
-const formatLastUsed = (at: number, now: number) => {
-  const days = Math.round((startOfDay(now) - startOfDay(at)) / DAY_MS);
-  return days <= 0 ? 'today' : days === 1 ? 'yesterday' : formatDateShort(at);
 };
 
 /** A utility screen: the outside assistants the person connected, and how to connect another. */
@@ -117,7 +109,7 @@ function ConnectedAssistantsScreen({
                       </span>
                       <span className='text-muted-foreground block text-[13px]'>
                         {HELM_COPY.assistantLastUsed(
-                          formatLastUsed(assistant.lastUsedAt, now),
+                          formatNearDay(assistant.lastUsedAt, now),
                         )}
                       </span>
                     </span>

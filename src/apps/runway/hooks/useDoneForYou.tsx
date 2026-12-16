@@ -419,7 +419,7 @@ export function useDoneForYou() {
     purchaseId: string;
     entryId: string;
   } | null>(null);
-  const { leaveViewForTab, openPurchase, openView, closeView, showOnPlan } =
+  const { showPurchaseOnSpend, openView, closeView, showOnPlan } =
     useRunwayUrlState();
   const known = toKnown({
     purchases,
@@ -449,11 +449,7 @@ export function useDoneForYou() {
               unavailable: hasPurchase
                 ? undefined
                 : DONE_FOR_YOU_WORDS.purchaseGone,
-              onSelect: () => {
-                void leaveViewForTab('spend').then(() =>
-                  openPurchase(purchaseId),
-                );
-              },
+              onSelect: () => void showPurchaseOnSpend(purchaseId),
             },
           ];
     const getItemDoor = (
@@ -510,7 +506,8 @@ export function useDoneForYou() {
                   : undefined,
               onSelect: () => {
                 const { ruleId } = subject;
-                void openView('rules').then(() => setOpenRuleRequest(ruleId));
+                setOpenRuleRequest(ruleId);
+                void openView('rules');
               },
             },
           ];
