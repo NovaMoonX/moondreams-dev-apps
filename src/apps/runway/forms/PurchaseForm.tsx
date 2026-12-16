@@ -14,6 +14,7 @@ import DraftRestoredNotice from '@/components/DraftRestoredNotice';
 import FormSheet from '@/components/FormSheet';
 import LockedButton from '@/components/LockedButton';
 import ModalFooterActions from '@/components/ModalFooterActions';
+import AddHereDoor from '@apps/runway/components/AddHereDoor';
 import { PillGroup } from '@/components/PillGroup';
 import { BankChoiceList } from '@apps/runway/components/AccountPicker';
 import { toCardChoice } from '@apps/runway/utils/accountText';
@@ -1917,39 +1918,48 @@ function PurchaseFormBody({
             blocker: PURCHASE_COST_WORDS.needsPaidBy,
             isPreAnswered: isUsualCard,
             render: ({ moveOn }: QuestionControls) => (
-              <BankChoiceList
-                label={CARD_WORDS.paidBy}
-                choices={[
-                  {
-                    id: CASH_VALUE,
-                    name: CARD_WORDS.cashOrDebit,
-                    line: null,
-                    bank: null,
-                    icon: <Banknote />,
-                  },
-                  ...cardOptions.map((card) =>
-                    toCardChoice(
-                      card,
-                      getCardName(card, allCards),
-                      card.lastFour
-                        ? ACCOUNT_WORDS.withLastFour(
-                            BILL_PAY_WORDS.cardDetail,
-                            card.lastFour,
-                          )
-                        : BILL_PAY_WORDS.cardDetail,
+              <div className='space-y-3'>
+                <BankChoiceList
+                  label={CARD_WORDS.paidBy}
+                  choices={[
+                    {
+                      id: CASH_VALUE,
+                      name: CARD_WORDS.cashOrDebit,
+                      line: null,
+                      bank: null,
+                      icon: <Banknote />,
+                    },
+                    ...cardOptions.map((card) =>
+                      toCardChoice(
+                        card,
+                        getCardName(card, allCards),
+                        card.lastFour
+                          ? ACCOUNT_WORDS.withLastFour(
+                              BILL_PAY_WORDS.cardDetail,
+                              card.lastFour,
+                            )
+                          : BILL_PAY_WORDS.cardDetail,
+                      ),
                     ),
-                  ),
-                ]}
-                value={
-                  paidByChoice === undefined && !isUsualCard
-                    ? ''
-                    : (paidByCardId ?? CASH_VALUE)
-                }
-                onChange={(value) => {
-                  setPaidByChoice(value === CASH_VALUE ? null : value);
-                  moveOn();
-                }}
-              />
+                  ]}
+                  value={
+                    paidByChoice === undefined && !isUsualCard
+                      ? ''
+                      : (paidByCardId ?? CASH_VALUE)
+                  }
+                  onChange={(value) => {
+                    setPaidByChoice(value === CASH_VALUE ? null : value);
+                    moveOn();
+                  }}
+                />
+                <AddHereDoor
+                  kinds={['card']}
+                  onAdded={({ id }) => {
+                    setPaidByChoice(id);
+                    moveOn();
+                  }}
+                />
+              </div>
             ),
           },
         ]
