@@ -63,6 +63,8 @@ const transaction = (
   amountCents,
   merchant,
   merchantLogo: null,
+  merchantDomain: null,
+  merchantEntityId: null,
   bankName: null,
   category,
   isKnownBusiness: false,

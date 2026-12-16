@@ -22,7 +22,9 @@ import CoverShortfallSheet, {
   type CoverChoice,
 } from '@apps/runway/components/CoverShortfallSheet';
 import EnvelopePickSheet from '@apps/runway/components/EnvelopePickSheet';
+import BankBadge from '@apps/runway/components/BankBadge';
 import ItemBadge from '@apps/runway/components/ItemBadge';
+import PurchaseMark from '@apps/runway/components/PurchaseMark';
 import MoneyInSheet from '@apps/runway/components/MoneyInSheet';
 import ItemRow from '@apps/runway/components/ItemRow';
 import {
@@ -50,6 +52,7 @@ import {
   selectNeedsHomeSections,
   selectIsNeedsHomeSettled,
   type NeedsHomeMove,
+  selectSyncedBrandsByKey,
 } from '@apps/runway/store/selectors/runwaySelectors';
 import {
   getPickEffect,
@@ -62,7 +65,9 @@ import {
   describePurchaseReturned,
 } from '@apps/runway/utils/purchaseText';
 import { UNDO_WINDOW_MS } from '@/lib/undo';
+import { borrowPurchaseBrand } from '@apps/runway/engine/purchaseBrands';
 import { getCardNamer, getPairSideName } from '@apps/runway/engine/pairing';
+import { isBankMove } from '@apps/runway/engine/matching';
 
 interface NeedsHomeScreenProps {
   onClose: () => void;
@@ -101,6 +106,13 @@ function NeedsHomeRow({
   onOpen: () => void;
 }) {
   const { isHidden } = useValuesHidden();
+  const brand = borrowPurchaseBrand(
+    purchase,
+    useAppSelector(selectSyncedBrandsByKey),
+  );
+  const fromAccount = useAppSelector((state) =>
+    state.runway.accounts.find((entry) => entry.id === purchase.accountId),
+  );
   const isIn = purchase.amountCents < 0;
   const title =
     name ??
@@ -137,7 +149,25 @@ function NeedsHomeRow({
           </>
         )
       }
-      leading={<ItemBadge name={title} emoji={null} />}
+      leading={
+        name === null &&
+        kind === null &&
+        (brand !== null || !isBankMove(purchase)) ? (
+          <PurchaseMark
+            logo={brand?.logo ?? null}
+            domain={brand?.domain ?? null}
+            name={title}
+            emoji={null}
+          />
+        ) : fromAccount ? (
+          <BankBadge
+            name={fromAccount.institution}
+            linkId={fromAccount.linkId}
+          />
+        ) : (
+          <ItemBadge name={title} emoji={null} />
+        )
+      }
       detail={detail}
       figure={amount}
       ariaLabel={`${isHidden ? title : `${title}, ${amount}`}, ${detail}${tick ? '' : '. Open'}`}
