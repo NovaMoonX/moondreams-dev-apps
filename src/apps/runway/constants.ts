@@ -5184,6 +5184,8 @@ export const BILL_PAY_WORDS = {
   title: 'What is it charged to?',
   label: 'Charged to',
   cardDetail: 'Credit card',
+  linkNote: 'Pick an account and its money waits there too. Skip it and it stays marked.',
+  linkNoteNoKeep: 'Skip it and the bill stays marked until you choose.',
   fromBank: 'Your bank account',
 } as const;
 
@@ -5245,7 +5247,8 @@ export const ACCOUNT_WORDS = {
   changeMainSet: (name: string) => `Your main account is now ${name}`,
   changeMainCleared: 'Cleared the main account choice',
   keptIn: (name: string) => `Kept in · ${name}`,
-  keptInNone: 'Kept in · No account yet',
+  keptInLabel: 'Kept in',
+  keptInChooseNote: 'Choose',
   keptInSetAside: (amount: string) => `${amount} set aside`,
   keptInMain: 'Your main account',
   keptInForNow: (name: string) => `Counted in ${name} for now · Choose`,
@@ -5736,7 +5739,57 @@ export const HOLDS_PROMPT_WORDS = {
       ? 'Choose where each is kept so every dollar has a home.'
       : `Until you choose, they count in ${main}.`,
   next: 'Choose where they are kept',
+  intro:
+    'Money set aside from your pays waits in an account until it is paid or spent. Choose which one for each of these.',
+  whyLabel: 'Why it matters',
+  whyTitle: 'Why choose an account',
+  why: "Some money builds up over more than one paycheck: a yearly bill, a card's annual fee, or a car payment split across two pays. Choosing where it waits tells each payday which account to move it to, and explains what every account holds.",
+  sections: {
+    bill: {
+      title: 'Bills',
+      note: 'Set aside from your pays, waiting until each is due',
+    },
+    goal: {
+      title: 'Goals',
+      note: 'What you save toward each waits until you use it',
+    },
+    envelope: {
+      title: 'Envelopes',
+      note: 'What goes in each waits until you spend it',
+    },
+  },
+  builds: {
+    savedUp: 'saved up over several pays',
+    spread: 'spread across your pays',
+    payBefore: 'from the pay right before it is due',
+    pickedPay: 'from the pay you picked',
+    goal: 'Saved up each pay',
+    goalIdle: 'Not saving for it yet',
+    envelopeIdle: 'Nothing goes in for now',
+  },
+  unchosenMark: 'An account to choose',
+  sheetSub: {
+    bill: 'Where it waits until due',
+    goal: 'Where its savings wait',
+    envelope: 'Where it waits until spent',
+  },
+  pickerNote: {
+    bill: 'What your pays set aside for it waits here until it is due, so each payday knows where to move it.',
+    goal: 'What you save toward it waits here, so each payday knows where to move it.',
+    envelope:
+      'What goes in it waits here until you spend it, so each payday knows where to move it.',
+  },
   accountLabel: (name: string) => `Account for ${name}`,
+  formTitle: 'Where will its money wait?',
+  formNotSaved: (name: string) =>
+    `${name} was added, but where it is kept did not save. Open it and choose Kept in.`,
+  keptWithCharge: (name: string, account: string) =>
+    `${name} is now kept in ${account}, the account it is charged to`,
+  keptWithChargeFailed: (name: string) =>
+    `${name} is saved, but it couldn't be kept in its account. Choose Kept in on its sheet.`,
+  keptUndoFailed: "That couldn't be undone. Choose Kept in on its sheet.",
+  undo: 'Undo',
+  pickerTitle: 'Where is it kept?',
   notSure: 'Not chosen yet',
   screenTitle: 'Where things are kept',
   save: 'Save',

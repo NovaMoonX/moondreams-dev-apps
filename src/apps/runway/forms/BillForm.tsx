@@ -1,3 +1,4 @@
+import { UNDO_WINDOW_MS } from '@/lib/undo';
 import { useEffect, useMemo, useState } from 'react';
 
 import { getFirstMoneyDay } from '@apps/runway/engine/horizonLinks';
@@ -48,6 +49,7 @@ import {
   QUICK_PICK_COUNT,
   QUICK_PICK_FILLER_WORDS,
   ACCOUNT_WORDS,
+  HOLDS_PROMPT_WORDS,
   AUTO_PAY_WORDS,
   BILL_PAY_WORDS,
   BILL_SET_ASIDE_WORDS,
@@ -148,7 +150,10 @@ import {
 } from '@apps/runway/utils/rangeInput';
 import { getCardName } from '@apps/runway/utils/cardText';
 import { Landmark } from 'lucide-react';
-import { BankChoiceList } from '@apps/runway/components/AccountPicker';
+import AccountPicker, {
+  BankChoiceList,
+} from '@apps/runway/components/AccountPicker';
+import { setAccountHolds } from '@apps/runway/store/actions/accountActions';
 import { toAccountChoice, toCardChoice } from '@apps/runway/utils/accountText';
 import {
   getPullAccounts,
@@ -157,6 +162,7 @@ import {
 import { selectLevel } from '@apps/runway/store/selectors/levelSelectors';
 import {
   selectAccounts,
+  selectHolderById,
   selectIsAccountsLoaded,
   selectAllCards,
   selectBills,
@@ -243,6 +249,8 @@ interface BillFormData {
   setAside: string;
   /** The day of the month the person pays it; null pays on the due date. */
   payOnDay: number | null;
+  /** The open account whose money waits here, asked only when a bill is added; null is not chosen. */
+  keptInAccountId: string | null;
 }
 
 interface BillDraft extends KeptChange {
@@ -267,6 +275,7 @@ const parseBillDraft = (stored: unknown): BillDraft | null => {
           paysItself: false,
           setAside: '',
           payOnDay: null,
+          keptInAccountId: null,
         }),
         {
           name: isText,
@@ -290,6 +299,7 @@ const parseBillDraft = (stored: unknown): BillDraft | null => {
           paysItself: isFlag,
           setAside: isText,
           payOnDay: isNullableDay,
+          keptInAccountId: isNullableText,
           isLater: isFlag,
         },
       )
@@ -355,6 +365,7 @@ export type BillStepId =
   | 'priority'
   | 'group'
   | 'paidWith'
+  | 'keptIn'
   | 'emoji';
 
 const EMPTY_BILL: BillSealed = {
@@ -620,6 +631,7 @@ const getEditingData = (
     paysItself: payload.paysItself === true,
     setAside: '',
     payOnDay: payload.payOnDay ?? null,
+    keptInAccountId: null,
   };
 };
 
@@ -730,7 +742,9 @@ function BillFormBody({
   const allCards = useAppSelector(selectAllCards);
   const openAccounts = useAppSelector(selectAccounts);
   const isAccountsLoaded = useAppSelector(selectIsAccountsLoaded);
-  const isTracking = isTrackingLevel(useAppSelector(selectLevel));
+  const level = useAppSelector(selectLevel);
+  const isTracking = isTrackingLevel(level);
+  const isLink = level === 'link';
   const [nextDue] = useState(() =>
     editing ? getNextDue(editing.payload, today) : null,
   );
@@ -807,6 +821,7 @@ function BillFormBody({
           paysItself: false,
           setAside: '',
           payOnDay: null,
+          keptInAccountId: null,
         },
   );
   const startsChosen =
@@ -827,6 +842,9 @@ function BillFormBody({
   );
   const [isPriorityChosen, setIsPriorityChosen] = useState(
     kept.restored?.isPriorityChosen ?? startsChosen,
+  );
+  const [isKeptInChosen, setIsKeptInChosen] = useState(
+    (kept.restored?.formData.keptInAccountId ?? null) !== null,
   );
   const [error, setError] = useState<string | null>(null);
   const [changesEl, setChangesEl] = useState<HTMLDivElement | null>(null);
@@ -990,9 +1008,10 @@ function BillFormBody({
     isAccountsLoaded,
   );
   const shownCards = isTracking ? cardOptions : [];
-  const shownAccounts = accountOptions.length >= 2 ? accountOptions : [];
+  const shownAccounts =
+    accountOptions.length >= 2 || isLink ? accountOptions : [];
   const noPayWayLabel =
-    shownAccounts.length > 0
+    shownAccounts.length > 0 || isLink
       ? ACCOUNT_WORDS.payFromNone
       : BILL_PAY_WORDS.fromBank;
   const payWay =
@@ -1006,6 +1025,15 @@ function BillFormBody({
         ? nameOfCard(id)
         : (shownAccounts.find((account) => account.id === id)?.name ??
           noPayWayLabel);
+
+  const isKeptInAsked =
+    editing === undefined &&
+    draft === undefined &&
+    fromCost === undefined &&
+    openAccounts.length >= 2;
+  const keptInAccount =
+    openAccounts.find((account) => account.id === formData.keptInAccountId) ??
+    null;
 
   const startMin = editing ? undefined : toDateInputValue(today);
   const dayOptions = dueDays.map((day) => ({
@@ -1614,9 +1642,16 @@ function BillFormBody({
             summaryLabel: BILL_PAY_WORDS.label,
             summaryValue: `${nameOfPayWay(payWay)}${isTracking && formData.paysItself ? ` · ${AUTO_PAY_WORDS.formSummary}` : ''}`,
             isAnswered: true,
-            isPreAnswered: true,
+            isPreAnswered: !(isLink && editing === undefined),
             render: ({ moveOn }: QuestionControls) => (
               <div className='space-y-4'>
+                {isLink && editing === undefined && (
+                  <p className='text-muted-foreground text-sm'>
+                    {isKeptInAsked && shownAccounts.length > 0
+                      ? BILL_PAY_WORDS.linkNote
+                      : BILL_PAY_WORDS.linkNoteNoKeep}
+                  </p>
+                )}
                 {(shownCards.length > 0 || shownAccounts.length > 0) && (
                   <BankChoiceList
                     label={BILL_PAY_WORDS.label}
@@ -1627,7 +1662,9 @@ function BillFormBody({
                         line: null,
                         bank: null,
                         icon:
-                          shownAccounts.length > 0 ? undefined : <Landmark />,
+                          shownAccounts.length > 0 || isLink ? undefined : (
+                            <Landmark />
+                          ),
                       },
                       ...shownCards.map((card) =>
                         toCardChoice(
@@ -1658,6 +1695,17 @@ function BillFormBody({
                         ...(shownAccounts.length > 0
                           ? { accountId: isAccount ? value : null }
                           : {}),
+                        ...(isKeptInAsked && !isKeptInChosen
+                          ? {
+                              keptInAccountId:
+                                isAccount &&
+                                openAccounts.some(
+                                  (account) => account.id === value,
+                                )
+                                  ? value
+                                  : null,
+                            }
+                          : {}),
                       });
                       if (!isTracking) moveOn();
                     }}
@@ -1678,6 +1726,45 @@ function BillFormBody({
                     />
                   </div>
                 )}
+              </div>
+            ),
+          },
+        ]
+      : []),
+    ...(isKeptInAsked
+      ? [
+          {
+            id: 'keptIn',
+            title: HOLDS_PROMPT_WORDS.formTitle,
+            summaryLabel: ACCOUNT_WORDS.keptInLabel,
+            summaryValue: keptInAccount?.name ?? HOLDS_PROMPT_WORDS.notSure,
+            isAnswered: true,
+            isPreAnswered: keptInAccount !== null && !isKeptInChosen,
+            render: ({ moveOn }: QuestionControls) => (
+              <div className='space-y-3'>
+                <p className='text-muted-foreground text-sm'>
+                  {HOLDS_PROMPT_WORDS.pickerNote.bill}
+                </p>
+                <AccountPicker
+                  label={ACCOUNT_WORDS.keptInLabel}
+                  accounts={openAccounts}
+                  none={{
+                    value: NO_PAY_WAY_VALUE,
+                    label: HOLDS_PROMPT_WORDS.notSure,
+                  }}
+                  value={keptInAccount?.id ?? NO_PAY_WAY_VALUE}
+                  onChange={(value) => {
+                    setIsKeptInChosen(true);
+                    set({
+                      keptInAccountId: openAccounts.some(
+                        (account) => account.id === value,
+                      )
+                        ? value
+                        : null,
+                    });
+                    moveOn();
+                  }}
+                />
               </div>
             ),
           },
@@ -1891,6 +1978,62 @@ function BillFormBody({
       billName: editing.payload.name,
     };
   };
+  const keepWithChargedAccount = async () => {
+    if (!user || !editing || !candidate) return;
+    const state = store.getState();
+    const accounts = selectAccounts(state);
+    const accountId = candidate.accountId ?? null;
+    const account = accounts.find(({ id }) => id === accountId) ?? null;
+    const billId = editing.itemId;
+    if (
+      account === null ||
+      accounts.length < 2 ||
+      account.id === keepPullAccountId(editing.payload.accountId, accounts) ||
+      selectHolderById(state)[billId] !== undefined
+    )
+      return;
+    const nameOf = (id: string) => (id === billId ? candidate.name : '');
+    try {
+      const encryption = await getRunwayEncryption(user.uid);
+      await setAccountHolds(
+        user.uid,
+        encryption,
+        account.id,
+        (current) => [...current, billId],
+        accounts,
+        nameOf,
+      );
+      addToast({
+        title: HOLDS_PROMPT_WORDS.keptWithCharge(candidate.name, account.name),
+        type: 'success',
+        duration: UNDO_WINDOW_MS,
+        action: {
+          label: HOLDS_PROMPT_WORDS.undo,
+          onClick: () =>
+            void setAccountHolds(
+              user.uid,
+              encryption,
+              account.id,
+              (current) => current.filter((id) => id !== billId),
+              selectAccounts(store.getState()),
+              nameOf,
+            ).catch((undoError: unknown) => {
+              console.error(undoError);
+              addToast({
+                title: HOLDS_PROMPT_WORDS.keptUndoFailed,
+                type: 'error',
+              });
+            }),
+        },
+      });
+    } catch (keptError) {
+      console.error(keptError);
+      addToast({
+        title: HOLDS_PROMPT_WORDS.keptWithChargeFailed(candidate.name),
+        type: 'warning',
+      });
+    }
+  };
   const flow = useChangeFlow({
     itemId: editing?.itemId ?? '',
     kind: 'bill',
@@ -1912,7 +2055,10 @@ function BillFormBody({
     presetEventId,
     planAhead,
     newGroup: resolveGroup(formData).newGroup,
-    onDone: onClose,
+    onDone: () => {
+      void keepWithChargedAccount();
+      onClose();
+    },
     afterSave: isFundingChanged ? clearStalePins : undefined,
     clearsPins: isFundingChanged,
     initialNote: kept.restored?.note,
@@ -2086,6 +2232,26 @@ function BillFormBody({
         if (!isRecorded)
           addToast({
             title: BILL_SET_ASIDE_WORDS.notRecorded(bill.name),
+            type: 'warning',
+          });
+      }
+      if (isKeptInAsked && keptInAccount !== null) {
+        const isKeptSaved = await setAccountHolds(
+          user.uid,
+          encryption,
+          keptInAccount.id,
+          (current) => [...current, billId],
+          openAccounts,
+          (id) => (id === billId ? bill.name : ''),
+        )
+          .then(() => true)
+          .catch((keptError) => {
+            console.error(keptError);
+            return false;
+          });
+        if (!isKeptSaved)
+          addToast({
+            title: HOLDS_PROMPT_WORDS.formNotSaved(bill.name),
             type: 'warning',
           });
       }
