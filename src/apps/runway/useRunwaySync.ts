@@ -118,6 +118,7 @@ import {
   setDays,
   setItems,
   setKeyStatus,
+  setMatchBrands,
   setMatchKeys,
   setMatchSources,
   setLoadDay,
@@ -339,9 +340,10 @@ export function useRunwaySync(uid: string | null, attempt: number) {
           uid,
           encryption,
           (items) => dispatch(setItems(items)),
-          (keys, sources) => {
+          (keys, sources, brands) => {
             // The names mark both lists loaded, so the sources land first.
             dispatch(setMatchSources(sources));
+            dispatch(setMatchBrands(brands));
             dispatch(setMatchKeys(keys));
           },
           fail,
