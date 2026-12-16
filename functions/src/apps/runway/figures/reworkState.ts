@@ -27,7 +27,7 @@ export interface ReworkState {
 
 export const reworkPath = (uid: string) => `apps/runway/reworks/${uid}`;
 
-/** The plan fields a rework reads; a write to any other (the share summary, what the person has seen, notify, sorting) never starts one. */
+/** The plan fields a rework reads (sorting decides what the stored Needs a home count lists); a write to any other (the share summary, what the person has seen, notify) never starts one. */
 export const COUNTED_PLAN_FIELDS = [
   'startDate',
   'trackingPeriods',
@@ -36,6 +36,7 @@ export const COUNTED_PLAN_FIELDS = [
   'updatedAt',
   'dirtyFrom',
   'keyId',
+  'sorting',
 ] as const;
 
 /** A plan's first state: due as soon as a change gives it a time. */
