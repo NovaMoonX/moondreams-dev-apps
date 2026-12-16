@@ -51,6 +51,7 @@ interface TripSpace {
   sharedAlbumUrl: string | null; // e.g. a Google Photos/Drive folder link — Waypoint never stores photos itself
   sharedAlbumSetByUid: string | null;
   sharedAlbumSetAt: number | null;
+  photosAddedBy: Record<string, number>; // uid -> when they last said "I've added my photos"; `{}` by default
   timeModel: 'RELATIVE' | 'ABSOLUTE'; // absent on trips created before relative times — read as 'ABSOLUTE'. See "Relative vs. absolute times" below
   timezone: string | null; // IANA default zone for the trip's wall-clock times; null on ABSOLUTE trips
   city: { name: string; region: string | null; country: string | null; latitude: number; longitude: number } | null; // where the trip is based, for the weather; chosen from a city search (Open-Meteo's geocoder, `src/lib/cities/`); absent on older trips (read as null)
@@ -903,6 +904,7 @@ Every `*Section.tsx` below owns its create/edit forms via DreamerUI's `Form`/`Fo
 - **Viewer Write Boundaries**: read trip data and toggle their own expense-paid status only.
 - **Social vs. planning actions**: live travel-status updates, and adding a Trip Idea and voting on one (any time), are open to every trip member regardless of role.
 - **Shared Album Link**: any member can set it if unset; changing an existing link requires `EDITOR`/`ADMIN`.
+- **Photos added**: any member writes `photosAddedBy.<their uid>` (an integer, or removes it) and nothing else in the same update (`isPhotosAddedUpdate`, over `changesOnlyOwnKey`); no `lastEditedAt`, so it is not a trip edit. `setPhotosAdded` patches the store at once and rolls back on a failed write. `utils/albumAsk.ts` decides who is still asked: a mark counts from today's trip-day start during the trip and from the last day's start after it (`getPhotosSince`), and the planner's count (`getPhotosAddedCount`) is the current members marked since the last day began. `photosAddedBy` is `never` in `share/fields.ts`.
 - **Role Mutability Guard**: an `ADMIN` can change any *other* member's role, including promoting to `ADMIN` — never their own.
 - **Member Removal**: revokes access immediately; historical assignments, expense shares, and authored comments stay intact.
 - **Live Status Privacy**: visible only to trip members, writable only by the UID it belongs to; `status` capped at 50 characters.

@@ -25,6 +25,8 @@ import {
   getDecideLine,
   getMorningDay,
   getMorningPush,
+  getPhotoAskUids,
+  PHOTO_ASK_LINE,
   getMorningRecipients,
   getWeatherNudge,
 } from '../../functions/src/apps/waypoint/morningPushes.ts';
@@ -392,5 +394,32 @@ assert.deepEqual(getMorningPush({ dueTitles: [], openCount: 0 }, 'Lisbon', null,
   body: 'Still to decide today: Dinner.',
 });
 assert.equal(readDueEvent('p', { title: 'Dinner', dayIndex: 1, isPlaceholder: true }).isPlaceholder, true);
+
+const photoAsk = { memberUids: ['ana', 'ben', 'cy'], lastDayStart: 1000, dayCount: 4, hasAlbum: true };
+assert.deepEqual(getPhotoAskUids({ ...photoAsk, photosAddedBy: {}, dayIndex: 4, hasAlbum: false }), [], 'no album, no ask');
+assert.deepEqual(getPhotoAskUids({ ...photoAsk, photosAddedBy: {}, dayIndex: 4 }), ['ana', 'ben', 'cy'], 'the morning after asks the unmarked');
+assert.deepEqual(getPhotoAskUids({ ...photoAsk, photosAddedBy: { ana: 500, ben: 'x' }, dayIndex: 4 }), ['ana', 'ben', 'cy'], 'marked before the last day, or not a number, is still asked');
+assert.deepEqual(getPhotoAskUids({ ...photoAsk, photosAddedBy: { ana: 1000, ben: 2000 }, dayIndex: 4 }), ['cy'], 'marked on the last day is not asked');
+assert.deepEqual(getPhotoAskUids({ ...photoAsk, photosAddedBy: { ana: 2000 }, dayIndex: 7 }), ['ben', 'cy'], 'three days later asks again');
+assert.deepEqual(getPhotoAskUids({ ...photoAsk, photosAddedBy: {}, dayIndex: 5 }), [], 'the day after the morning after asks nobody');
+assert.deepEqual(getPhotoAskUids({ ...photoAsk, photosAddedBy: {}, dayIndex: 3 }), [], 'the last day itself asks nobody');
+assert.deepEqual(getMorningPush({ dueTitles: [], openCount: 0 }, 'Lisbon', null, null, null, null, PHOTO_ASK_LINE), {
+  title: 'Add your photos from Lisbon',
+  body: 'Everyone’s trip photos in one place. Tap “I’ve added my photos” once yours are in.',
+});
+assert.deepEqual(getMorningPush({ dueTitles: ['Pay Sam'], openCount: 1 }, 'Lisbon', null, null, null, null, PHOTO_ASK_LINE), {
+  title: '1 thing to do today for Lisbon',
+  body: 'Pay Sam. Add your photos to the shared album.',
+});
+assert.equal(
+  getMorningPush({ dueTitles: [], openCount: 0 }, 'Lisbon', null, 'Closed 1 expected expense from yesterday: enter what it cost').title,
+  'Expenses closed for Lisbon',
+  'the close-out line alone keeps its title',
+);
+assert.equal(
+  getMorningPush({ dueTitles: [], openCount: 0 }, 'Lisbon', null, 'Closed 1 expected expense from yesterday: enter what it cost', null, null, PHOTO_ASK_LINE).title,
+  'Coming up on Lisbon',
+  'the close-out line with the photo ask reads as a joined note',
+);
 
 console.log('waypointPushes: ok');

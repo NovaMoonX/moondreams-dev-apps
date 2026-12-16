@@ -959,6 +959,15 @@ service cloud.firestore {
         return labels is list && labels.size() <= 30;
       }
 
+      // Any member marks that they added their photos, under their own key only.
+      function isPhotosAddedUpdate() {
+        let after = request.resource.data.get('photosAddedBy', {});
+        return changedKeys().hasOnly(['photosAddedBy'])
+          && after is map
+          && changesOnlyOwnKey('photosAddedBy')
+          && (!(request.auth.uid in after) || after[request.auth.uid] is int);
+      }
+
       // Any member sets the album once; changing or clearing it is an editor's, and the setter is always the caller.
       function isAlbumUpdate() {
         let url = request.resource.data.get('sharedAlbumUrl', null);
@@ -1123,6 +1132,7 @@ service cloud.firestore {
         isStayCriteriaUpdate()
           || (isTripEditorOrAdmin() && isContentUpdate())
           || isAlbumUpdate()
+          || isPhotosAddedUpdate()
           || (isTripAdmin() && isArchiveUpdate())
           || (isTripAdmin() && isAdminTripUpdate())
           || isMembershipApprovalValid()
