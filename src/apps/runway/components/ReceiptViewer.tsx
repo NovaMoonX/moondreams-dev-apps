@@ -10,6 +10,7 @@ import ActionRow from '@/components/ActionRow';
 import BackLink from '@/components/BackLink';
 import DebugDetails from '@/components/DebugDetails';
 import FallbackImage from '@/components/FallbackImage';
+import ImageViewer from '@/components/ImageViewer';
 import SnapCarousel from '@/components/SnapCarousel';
 import { useAuth } from '@/hooks/useAuth';
 import { useValuesHidden } from '@/hooks/useValuesHidden';
@@ -18,6 +19,7 @@ import { MADE_UP_WORDS, SPEND_WORDS } from '@apps/runway/constants';
 import {
   forgetReceiptImage,
   useReceiptImageUrl,
+  useReceiptImageUrls,
 } from '@apps/runway/hooks/useReceiptImageUrl';
 import { removeReceiptImage } from '@apps/runway/store/actions/receiptActions';
 import type { OpenReceiptImage } from '@apps/runway/types';
@@ -42,10 +44,11 @@ interface ReceiptSlideProps {
   image: OpenReceiptImage;
   /** False until the person comes near it, so a purchase's other receipts open only as they are reached. */
   isNear: boolean;
+  onOpenFullScreen: () => void;
 }
 
-/** One receipt's picture in the row. It holds a tile of the same place until its picture is drawn, so nothing blanks or jumps while it opens. */
-function ReceiptSlide({ image, isNear }: ReceiptSlideProps) {
+/** One receipt's picture in the row; a tap opens it full screen. It holds a tile of the same place until its picture is drawn, so nothing blanks or jumps while it opens. */
+function ReceiptSlide({ image, isNear, onOpenFullScreen }: ReceiptSlideProps) {
   const { isHidden, isScrambled, toggle } = useValuesHidden();
   const isPictureHidden = isHidden || isScrambled;
   const { url, isFailed } = useReceiptImageUrl(
@@ -55,6 +58,7 @@ function ReceiptSlide({ image, isNear }: ReceiptSlideProps) {
   const [drawn, setDrawn] = useState<{ url: string; isTall: boolean } | null>(
     null,
   );
+  const [brokenUrl, setBrokenUrl] = useState<string | null>(null);
   const isDrawn = url !== null && drawn?.url === url;
   const isTall = isDrawn && drawn.isTall;
   const failed = (
@@ -85,7 +89,7 @@ function ReceiptSlide({ image, isNear }: ReceiptSlideProps) {
       </Button>
     );
   }
-  if (isFailed) return failed;
+  if (isFailed || (url !== null && brokenUrl === url)) return failed;
   return (
     <div className='border-border bg-muted relative size-full overflow-hidden rounded-2xl border'>
       {!isDrawn && (
@@ -99,29 +103,89 @@ function ReceiptSlide({ image, isNear }: ReceiptSlideProps) {
           className={join(
             'size-full',
             !isDrawn && 'opacity-0',
-            isTall && 'overflow-y-auto overscroll-contain',
+            isTall && 'overflow-x-hidden overflow-y-auto overscroll-y-contain',
           )}
         >
-          <FallbackImage
-            src={url}
-            alt={SPEND_WORDS.receipt}
-            loading='eager'
-            fallback={failed}
-            onLoad={(event) =>
-              setDrawn({
-                url,
-                isTall:
-                  event.currentTarget.naturalHeight >
-                  event.currentTarget.naturalWidth * TALL_RATIO,
-              })
-            }
-            className={
-              isTall ? 'block h-auto w-full' : 'size-full object-contain'
-            }
-          />
+          <Button
+            type='button'
+            variant='tertiary'
+            aria-label={SPEND_WORDS.openReceiptFullScreen}
+            className={join(
+              'block w-full rounded-none p-0!',
+              isTall ? 'h-auto' : 'h-full',
+            )}
+            onClick={() => {
+              if (isDrawn) onOpenFullScreen();
+            }}
+          >
+            <FallbackImage
+              src={url}
+              alt={SPEND_WORDS.receipt}
+              loading='eager'
+              onError={() => setBrokenUrl(url)}
+              onLoad={(event) =>
+                setDrawn({
+                  url,
+                  isTall:
+                    event.currentTarget.naturalHeight >
+                    event.currentTarget.naturalWidth * TALL_RATIO,
+                })
+              }
+              draggable={false}
+              className={
+                isTall ? 'block h-auto w-full' : 'size-full object-contain'
+              }
+            />
+          </Button>
         </div>
       )}
     </div>
+  );
+}
+
+interface ReceiptFullScreenProps {
+  images: OpenReceiptImage[];
+  startId: string;
+  /** While true each receipt is a note in place of its picture, and nothing is opened. */
+  isHidden: boolean;
+  heldNote: string;
+  onClose: (imageId: string | null) => void;
+}
+
+/** Every receipt on the purchase full screen, starting at the one tapped; a swipe or the arrows step between them, the tapped one opening first and then its neighbours outward. */
+function ReceiptFullScreen({
+  images,
+  startId,
+  isHidden,
+  heldNote,
+  onClose,
+}: ReceiptFullScreenProps) {
+  const start = Math.max(
+    0,
+    images.findIndex((entry) => entry.id === startId),
+  );
+  const byNearness = images
+    .map((entry, index) => ({ entry, distance: Math.abs(index - start) }))
+    .sort((a, b) => a.distance - b.distance)
+    .map(({ entry }) => entry);
+  const urls = useReceiptImageUrls(byNearness, !isHidden);
+  return (
+    <ImageViewer
+      startIndex={start}
+      label={SPEND_WORDS.receipts}
+      slides={images.map((entry) => ({
+        caption: SPEND_WORDS.receipt,
+        pictures: [
+          {
+            src: urls[entry.id]?.url ?? null,
+            isFailed: urls[entry.id]?.isFailed ?? false,
+            heldNote: isHidden ? heldNote : undefined,
+            label: null,
+          },
+        ],
+      }))}
+      onClose={(index) => onClose(images[index]?.id ?? null)}
+    />
   );
 }
 
@@ -135,6 +199,7 @@ function ReceiptViewer({ image, images, onMove, onBack }: ReceiptViewerProps) {
   const { url } = useReceiptImageUrl(image, !isPictureHidden);
   const root = useRef<HTMLDivElement>(null);
   const [isBusy, setIsBusy] = useState(false);
+  const [fullScreenId, setFullScreenId] = useState<string | null>(null);
   const [error, setError] = useState<{ text: string; raw: string } | null>(
     null,
   );
@@ -199,11 +264,31 @@ function ReceiptViewer({ image, images, onMove, onBack }: ReceiptViewerProps) {
           renderSlide={(id, isNear) => {
             const entry = byId.get(id);
             return entry ? (
-              <ReceiptSlide image={entry} isNear={isNear} />
+              <ReceiptSlide
+                image={entry}
+                isNear={isNear}
+                onOpenFullScreen={() => setFullScreenId(entry.id)}
+              />
             ) : null;
           }}
         />
       </div>
+      {fullScreenId !== null && (
+        <ReceiptFullScreen
+          images={images}
+          startId={fullScreenId}
+          isHidden={isPictureHidden}
+          heldNote={
+            isScrambled
+              ? MADE_UP_WORDS.receiptHidden
+              : SPEND_WORDS.receiptHiddenFullScreen
+          }
+          onClose={(lastId) => {
+            setFullScreenId(null);
+            if (lastId !== null && lastId !== image.id) move(lastId);
+          }}
+        />
+      )}
       {!isPictureHidden && (
         <ActionGroup isRoomy>
           <ActionRow
