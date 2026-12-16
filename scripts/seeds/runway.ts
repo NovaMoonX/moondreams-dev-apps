@@ -706,8 +706,8 @@ async function writeSeedHorizon(
       },
     },
   ];
-  // Track's plan holds only Moving, whose Movers are paid by a purchase.
-  const items = isTrack ? allItems.slice(0, 1) : allItems;
+  // Track's plan holds Moving, whose Movers are paid by a purchase, and the wedding, tied to its goal.
+  const items = isTrack ? [allItems[0], allItems[2]] : allItems;
   const movedOn = today - 7 * DAY_MS;
   const toward: { itemId: string; cents: number; summary: string }[] = [
     {
@@ -1792,7 +1792,7 @@ async function writeSeedCards(
             name: '360 Checking',
             kind: 'depository',
             mask: '4821',
-            balanceCents: 221_450,
+            balanceCents: 721_450,
             accountId: 'seed-account-checking-a',
             cardId: null,
             isSkipped: false,
@@ -1995,7 +1995,11 @@ async function writeSeedAccounts(
         institution: 'Wealthfront',
         kind: 'cashManagement',
         balanceCents: 80_000,
-        holds: SEED_WEALTHFRONT_GOALS,
+        holds: [
+          ...SEED_WEALTHFRONT_GOALS,
+          'seed-envelope-groceries',
+          'seed-horizon-moving',
+        ],
         apyBps: 410,
         interestDay: null,
       },
@@ -2026,8 +2030,8 @@ async function writeSeedAccounts(
       asOf: context.now - 2 * 60_000,
       sealed: await sealJson(
         {
-          cents: 221_450,
-          availableCents: 21_450,
+          cents: 721_450,
+          availableCents: 521_450,
           limitCents: null,
           hasInstantBalance: true,
         },
@@ -2058,7 +2062,7 @@ async function writeSeedAccounts(
             name: 'Cash Account',
             kind: 'depository',
             mask: '6205',
-            balanceCents: 82_400,
+            balanceCents: 342_400,
             accountId: 'seed-account-wealthfront',
             cardId: null,
             isSkipped: false,
@@ -2075,8 +2079,8 @@ async function writeSeedAccounts(
       asOf: context.now - 3 * 60 * 60_000,
       sealed: await sealJson(
         {
-          cents: 82_400,
-          availableCents: 82_400,
+          cents: 342_400,
+          availableCents: 342_400,
           limitCents: null,
           hasInstantBalance: true,
         },
@@ -2197,6 +2201,8 @@ async function writeSeedIncome(
   payAccountId: string | null = null,
   /** A bill the latest confirmed payday also set money aside for, in full. */
   extraBillLine: ExtraBillLine | null = null,
+  /** Where the freelance payment lands, so pay can land in two accounts. */
+  freelanceAccountId: string | null = null,
 ) {
   const plan = `apps/runway/plans/${uid}`;
   const today = startOfUtcDay(context.now);
@@ -2250,7 +2256,7 @@ async function writeSeedIncome(
     ending: { onDate: null, afterCount: null },
     stanceOverride: null,
     isKeptFree: null,
-    accountId: null,
+    accountId: freelanceAccountId,
     pairings: [
       {
         targetItemId: 'seed-bill-rent',
@@ -4154,6 +4160,7 @@ async function seedUnlinkedPlan(
   const plan = `apps/runway/plans/${owner.uid}`;
   const linkId = 'seed-link-taylor-capital-one';
   const accountId = 'seed-account-taylor-checking';
+  const savingsAccountId = 'seed-account-taylor-savings';
 
   const batch = context.firestore.batch();
   batch.set(
@@ -4255,6 +4262,29 @@ async function seedUnlinkedPlan(
         isPullAccount: false,
         lastFour: '4821',
         balanceCents: 182_500,
+        balanceOn: startOfUtcDay(unlinkedAt),
+        holds: [],
+        apyBps: null,
+        interestDay: null,
+      } satisfies AccountSealed,
+      encryption,
+    ),
+  } satisfies AccountDoc);
+  batch.set(context.firestore.doc(`${plan}/accounts/${savingsAccountId}`), {
+    id: savingsAccountId,
+    createdAt: linkedAt,
+    updatedAt: linkedAt,
+    archivedAt: null,
+    linkId: null,
+    sealed: await sealJson(
+      {
+        name: 'Savings',
+        institution: 'Ally',
+        kind: 'savings',
+        countedTowardTotal: true,
+        isPullAccount: false,
+        lastFour: '7730',
+        balanceCents: 64_000,
         balanceOn: startOfUtcDay(unlinkedAt),
         holds: [],
         apyBps: null,
@@ -4377,7 +4407,14 @@ async function seedUnlinkedPlan(
   await batch.commit();
 
   const itemDocuments =
-    (await writeSeedIncome(context, owner.uid, encryption, accountId)) +
+    (await writeSeedIncome(
+      context,
+      owner.uid,
+      encryption,
+      accountId,
+      null,
+      savingsAccountId,
+    )) +
     (await writeSeedEnvelopes(context, owner.uid, encryption, true)) +
     (await writeSeedSelfPaying(context, owner.uid, encryption, 'track'));
   return (
@@ -4385,7 +4422,7 @@ async function seedUnlinkedPlan(
     envelopeStarts.length +
     changes.length +
     1 +
-    1 +
+    2 +
     kept.length +
     itemDocuments
   );
@@ -4541,6 +4578,14 @@ async function writeSeedPurchases(
       paidByCardId: SEED_VENTURE_CARD,
     },
     {
+      id: 'seed-purchase-sprouts-discover',
+      daysAgo: 2,
+      merchant: 'Sprouts',
+      note: null,
+      lines: [line(groceries, 5_640)],
+      paidByCardId: SEED_DISCOVER_CARD,
+    },
+    {
       id: 'seed-purchase-market',
       daysAgo: 24,
       merchant: 'Farmers market',
@@ -4638,6 +4683,16 @@ async function writeSeedPurchases(
       status: 'posted',
       accountId: 'seed-account-checking-a',
       cardId: null,
+    },
+    {
+      id: 'seed-link-purchase-chevron-pending',
+      daysAgo: 0,
+      merchant: 'Chevron',
+      amountCents: 5_120,
+      status: 'pending',
+      accountId: 'seed-account-checking-a',
+      cardId: null,
+      category: 'TRANSPORTATION_GAS',
     },
     {
       id: 'seed-link-purchase-pharmacy',
