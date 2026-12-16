@@ -132,6 +132,8 @@ interface AppChangeAnswer extends Pick<
 > {
   reply: { summary: string; lines: string[] };
   recipeId: string | null;
+  /** A web address that opens what changed; an app that has none leaves it out. */
+  link?: string | null;
 }
 
 export interface HelmToolScope {
@@ -1359,6 +1361,7 @@ export function buildHelmTools(scope: HelmToolScope) {
       summary: done.reply.summary,
       lines: done.reply.lines,
       ...(done.recipeId !== null && { recipeId: done.recipeId }),
+      ...(typeof done.link === 'string' && { link: done.link }),
       ...(!isFiled && {
         note: `The change is made and can be undone in ${appLabel}, but it could not be added to the person's list in Helm yet, so it can't be undone from there.`,
       }),
