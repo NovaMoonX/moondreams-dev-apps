@@ -68,15 +68,22 @@ const dropTrailing = (words: readonly string[]): readonly string[] =>
     ? dropTrailing(words.slice(0, -1))
     : words;
 
-/** A well-known bank's website from the name the person or the bank gave ("Chase", "Capital One, N.A."); null for any other name. */
+// A bank's or card's name often runs on past the bank ("Capital One Quicksilver", "Citibank Online"), so the longest known run of leading words wins.
+const findByLeadingWords = (words: readonly string[]): string | null =>
+  words.length === 0
+    ? null
+    : (KNOWN_BANK_SITES[words.join('')] ??
+      KNOWN_BANK_SITES[dropTrailing(words).join('')] ??
+      findByLeadingWords(words.slice(0, -1)));
+
+/** A well-known bank's website from the name the person or the bank gave ("Chase", "Capital One, N.A.", "Citi Double Cash"); null for any other name. */
 export const findKnownBankSite = (name: string): string | null => {
   const words = name
     .toLowerCase()
+    .replace(/[.']/g, '')
     .split(/[^a-z0-9]+/)
     .filter(Boolean);
-  const whole = words.join('');
-  const trimmed = dropTrailing(words).join('');
-  return KNOWN_BANK_SITES[whole] ?? KNOWN_BANK_SITES[trimmed] ?? null;
+  return findByLeadingWords(words[0] === 'the' ? words.slice(1) : words);
 };
 
 /** The bank's own logo, else one found by the bank's website or, for a well-known bank, by its name; null when none of them is there. */
