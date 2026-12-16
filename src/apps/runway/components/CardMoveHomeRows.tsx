@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react';
 
-import { ArrowRightLeft, ChevronRight } from 'lucide-react';
+import { ChevronRight, TriangleAlert } from 'lucide-react';
 
 import { Button } from '@moondreamsdev/dreamer-ui/components';
 
@@ -29,7 +29,7 @@ function MoveRow({
 }: {
   leading: ReactNode;
   title: string;
-  subtitle: string;
+  subtitle: ReactNode;
   ariaLabel: string;
   onClick: () => void;
 }) {
@@ -47,7 +47,7 @@ function MoveRow({
           {title}
         </span>
         <span className='text-muted-foreground block text-[13px]'>
-          {subtitle}
+          <span className='line-clamp-2'>{subtitle}</span>
         </span>
       </span>
       <ChevronRight
@@ -58,9 +58,36 @@ function MoveRow({
   );
 }
 
+/** Up to three names, fewer when they would run past two short lines on a phone. */
 function joinFewNames(names: readonly string[]) {
-  if (names.length <= 2) return joinNames(names);
-  return CARD_MOVE_WORDS.namesAndMore(names.slice(0, 2), names.length - 2);
+  if (names.length <= 3 && joinNames(names).length <= 40) {
+    return joinNames(names);
+  }
+  const shown =
+    [3, 2].find(
+      (count) =>
+        count < names.length && names.slice(0, count).join(', ').length <= 32,
+    ) ?? 1;
+  return CARD_MOVE_WORDS.namesAndMore(
+    names.slice(0, shown),
+    names.length - shown,
+  );
+}
+
+function OverlappedLogos({
+  cards,
+}: {
+  cards: readonly { id: string; issuer: string; linkId: string | null }[];
+}) {
+  return (
+    <span className='flex shrink-0 -space-x-4' aria-hidden='true'>
+      {cards.slice(0, 3).map((card) => (
+        <span key={card.id} className='ring-card rounded-xl ring-2'>
+          <BankBadge name={card.issuer} linkId={card.linkId} />
+        </span>
+      ))}
+    </span>
+  );
 }
 
 interface CardMoveHomeRowsProps {
@@ -78,22 +105,29 @@ function CardMoveHomeRows({
 }: CardMoveHomeRowsProps) {
   const cards = useAppSelector(selectAllCards);
   const [isListOpen, setIsListOpen] = useState(false);
+  const [returnsToList, setReturnsToList] = useState(false);
   const mask = useMaskedText();
   const today = todayAsUtcDate(useNow(60_000));
   const entries = waiting.map(({ due, cents }) => ({
     id: due.card.id,
     card: due.card,
     name: getCardName(due.card, cards),
-    detail: [
-      mask(formatCents(cents)),
-      describeCardDue(due.card, today, due, true),
-    ]
-      .filter(Boolean)
-      .join(' · '),
+    isOverdue: due.isPastDue,
+    amount: mask(formatCents(cents)),
+    due: describeCardDue(due.card, today, due, true),
   }));
   const openCard = (cardId: string) => {
     setIsListOpen(false);
+    setReturnsToList(isListOpen);
     onOpenedChange({ cardId, view: 'moves' });
+  };
+  // A card opened from the list hands back to it when its sheet closes.
+  const changeOpened = (next: OpenedCard | null) => {
+    if (next === null && returnsToList) {
+      setReturnsToList(false);
+      setIsListOpen(true);
+    }
+    onOpenedChange(next);
   };
   const single = entries.length === 1 ? entries[0] : null;
   return (
@@ -111,12 +145,7 @@ function CardMoveHomeRows({
       )}
       {entries.length > 1 && (
         <MoveRow
-          leading={
-            <ArrowRightLeft
-              className='text-muted-foreground h-5 w-5 shrink-0'
-              aria-hidden='true'
-            />
-          }
+          leading={<OverlappedLogos cards={entries.map((card) => card.card)} />}
           title={CARD_MOVE_WORDS.homeRowMany(entries.length)}
           subtitle={joinFewNames(entries.map((card) => card.name))}
           ariaLabel={CARD_MOVE_WORDS.homeRowMany(entries.length)}
@@ -139,14 +168,30 @@ function CardMoveHomeRows({
                 />
               }
               title={entry.name}
-              subtitle={entry.detail}
+              subtitle={
+                <>
+                  {entry.amount}
+                  {entry.due !== null && ' · '}
+                  {entry.isOverdue ? (
+                    <span className='inline-flex items-center gap-1 align-bottom text-(--runway-warning-ink)'>
+                      <TriangleAlert
+                        className='size-3.5 shrink-0'
+                        aria-hidden='true'
+                      />
+                      {entry.due}
+                    </span>
+                  ) : (
+                    entry.due
+                  )}
+                </>
+              }
               ariaLabel={CARD_MOVE_WORDS.openLabel(entry.name)}
               onClick={() => openCard(entry.id)}
             />
           ))}
         </div>
       </DetailSheet>
-      <CardSheets cards={cards} open={openedCard} onChange={onOpenedChange} />
+      <CardSheets cards={cards} open={openedCard} onChange={changeOpened} />
     </>
   );
 }

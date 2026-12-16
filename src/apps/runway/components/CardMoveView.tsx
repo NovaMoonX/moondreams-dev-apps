@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Landmark, ArrowRightLeft } from 'lucide-react';
+import { BellRing, Check, Landmark } from 'lucide-react';
 
 import { Button } from '@moondreamsdev/dreamer-ui/components';
 
@@ -8,8 +8,9 @@ import BackHeading from '@/components/BackHeading';
 import BackLink from '@/components/BackLink';
 import ModalFooterActions from '@/components/ModalFooterActions';
 import { useAppSelector } from '@/store';
-import { formatDateOrdinalUTC } from '@/utils/formatUtils';
+import { formatDateOrdinalUTC, formatNearDayUTC } from '@/utils/formatUtils';
 import { formatCents } from '@/utils/moneyUtils';
+import BankBadge from '@apps/runway/components/BankBadge';
 import { ActionTitle } from '@apps/runway/components/ActionSection';
 import CardMoveAmountView from '@apps/runway/components/CardMoveAmountView';
 import HopRoute from '@apps/runway/components/HopRoute';
@@ -52,10 +53,14 @@ function Route({
   fromId,
   toId,
   accounts,
+  isStacked = false,
+  isQuiet = false,
 }: {
   fromId: string;
   toId: string;
   accounts: readonly OpenAccount[];
+  isStacked?: boolean;
+  isQuiet?: boolean;
 }) {
   const nameOf = (id: string) => {
     const account = accounts.find((entry) => entry.id === id);
@@ -68,9 +73,30 @@ function Route({
       toAccountId={toId}
       toName={nameOf(toId)}
       accounts={accounts}
+      isStacked={isStacked}
+      isQuiet={isQuiet}
     />
   );
 }
+
+function FromLogo({
+  accountId,
+  accounts,
+}: {
+  accountId: string;
+  accounts: readonly OpenAccount[];
+}) {
+  const account = accounts.find((entry) => entry.id === accountId);
+  return (
+    <BankBadge
+      name={account?.institution ?? ''}
+      linkId={account?.linkId ?? null}
+    />
+  );
+}
+
+const capitalize = (text: string) =>
+  text.charAt(0).toUpperCase() + text.slice(1);
 
 /** A card's payment moves, swapped into its sheet: each move still open, what was recorded so far, and the way to say that is enough for now. Runway moves nothing: the person moves the money and records it here, in as many goes as they like. */
 function CardMoveView({
@@ -167,6 +193,25 @@ function CardMoveView({
         .map((item) => [item.id, item.name]),
     ).values(),
   ];
+  const nameOf = (id: string) => {
+    const account = accounts.find((entry) => entry.id === id);
+    return account ? getAccountMoveName(account, accounts) : '';
+  };
+  const movedByRoute = [
+    ...moved
+      .reduce((groups, record) => {
+        const key = `${record.fromAccountId}>${record.toAccountId}`;
+        const group = groups.get(key) ?? {
+          key,
+          fromAccountId: record.fromAccountId,
+          toAccountId: record.toAccountId,
+          records: [],
+        };
+        groups.set(key, { ...group, records: [...group.records, record] });
+        return groups;
+      }, new Map<string, { key: string; fromAccountId: string; toAccountId: string; records: typeof moved }>())
+      .values(),
+  ];
   const hasKeptChoice = unkept.length > 0 && accounts.length >= 2;
   return (
     <div className='space-y-4'>
@@ -185,12 +230,7 @@ function CardMoveView({
                 key={row.fromAccountId + row.toAccountId}
                 name={mask(CARD_MOVE_WORDS.toMove(formatCents(row.cents)))}
                 leading={
-                  <span
-                    className='bg-accent text-accent-foreground grid size-10 shrink-0 place-items-center rounded-xl [&_svg]:size-5'
-                    aria-hidden='true'
-                  >
-                    <ArrowRightLeft />
-                  </span>
+                  <FromLogo accountId={row.fromAccountId} accounts={accounts} />
                 }
                 detailNode={
                   <span className='block min-w-0 space-y-0.5'>
@@ -198,9 +238,12 @@ function CardMoveView({
                       fromId={row.fromAccountId}
                       toId={row.toAccountId}
                       accounts={accounts}
+                      isStacked
                     />
-                    <span className='text-muted-foreground block truncate text-xs'>
-                      {mask(describeFor(row))}
+                    <span className='text-muted-foreground block text-xs'>
+                      <span className='line-clamp-2'>
+                        {mask(describeFor(row))}
+                      </span>
                     </span>
                   </span>
                 }
@@ -235,86 +278,76 @@ function CardMoveView({
         </div>
       )}
       {moved.length > 0 && (
-        <div className='space-y-2'>
+        <div className='space-y-3'>
           <h3 className='text-muted-foreground text-sm font-medium'>
             {CARD_MOVE_WORDS.movedHeading}
           </h3>
-          <ul className='border-border divide-border bg-card divide-y rounded-2xl border'>
-            {moved.map((record) => {
-              const amount = mask(formatCents(record.cents));
-              const day = formatDateOrdinalUTC(record.movedOn);
-              return (
-                <ItemRow
-                  key={record.id}
-                  name={CARD_MOVE_WORDS.movedLine(amount, day)}
-                  detailNode={
-                    <span className='block min-w-0 space-y-0.5'>
-                      <Route
-                        fromId={record.fromAccountId}
-                        toId={record.toAccountId}
-                        accounts={accounts}
-                      />
-                      {landed.has(record.id) && (
-                        <span className='text-muted-foreground block truncate text-xs'>
-                          {CARD_MOVE_WORDS.reached(
-                            accounts.find(
-                              (account) => account.id === record.toAccountId,
-                            )
-                              ? getAccountMoveName(
-                                  accounts.find(
-                                    (account) =>
-                                      account.id === record.toAccountId,
-                                  )!,
-                                  accounts,
-                                )
-                              : '',
-                          )}
+          {movedByRoute.map((group) => (
+            <div key={group.key} className='space-y-1.5'>
+              <Route
+                fromId={group.fromAccountId}
+                toId={group.toAccountId}
+                accounts={accounts}
+                isStacked
+                isQuiet
+              />
+              <ul className='border-border divide-border bg-card divide-y rounded-2xl border'>
+                {group.records.map((record) => {
+                  const amount = mask(formatCents(record.cents));
+                  const line = CARD_MOVE_WORDS.movedLine(
+                    amount,
+                    capitalize(
+                      formatNearDayUTC(
+                        record.movedOn,
+                        today,
+                        formatDateOrdinalUTC,
+                      ),
+                    ),
+                  );
+                  return (
+                    <ItemRow
+                      key={record.id}
+                      name={line}
+                      nameNode={
+                        <span className='text-muted-foreground text-sm'>
+                          {line}
                         </span>
-                      )}
-                    </span>
-                  }
-                  ariaLabel={CARD_MOVE_WORDS.movedLine(amount, day)}
-                  hiddenAriaLabel={CARD_MOVE_WORDS.movedHeading}
-                  onOpen={
-                    landed.has(record.id)
-                      ? undefined
-                      : () => setStep({ kind: 'taken', id: record.id })
-                  }
-                />
-              );
-            })}
-          </ul>
+                      }
+                      detail={
+                        landed.has(record.id)
+                          ? CARD_MOVE_WORDS.reached(nameOf(record.toAccountId))
+                          : null
+                      }
+                      ariaLabel={line}
+                      hiddenAriaLabel={CARD_MOVE_WORDS.movedHeading}
+                      onOpen={
+                        landed.has(record.id)
+                          ? undefined
+                          : () => setStep({ kind: 'taken', id: record.id })
+                      }
+                    />
+                  );
+                })}
+              </ul>
+            </div>
+          ))}
         </div>
       )}
       {open.length > 0 &&
         (isDone ? (
-          <div className='space-y-1 text-center'>
-            <p className='text-muted-foreground text-xs'>
-              {CARD_MOVE_WORDS.allForNowOn}
-            </p>
-            <Button
-              type='button'
-              variant='tertiary'
-              className='w-full'
-              onClick={() => writes.setDone(cardId, dueOn, false)}
-            >
-              {CARD_MOVE_WORDS.askAgain}
-            </Button>
-          </div>
+          <ActionRow
+            icon={<BellRing />}
+            label={CARD_MOVE_WORDS.askAgain}
+            subtitle={CARD_MOVE_WORDS.allForNowOn}
+            onClick={() => writes.setDone(cardId, dueOn, false)}
+          />
         ) : (
-          <div className='space-y-1 text-center'>
-            <Button
-              type='button'
-              variant='tertiary'
-              className='w-full'
-              onClick={() => writes.setDone(cardId, dueOn, true)}
-            >
-              {CARD_MOVE_WORDS.allForNow}
-            </Button>
-            <p className='text-muted-foreground text-xs'>
-              {CARD_MOVE_WORDS.allForNowHelp}
-            </p>
-          </div>
+          <ActionRow
+            icon={<Check />}
+            label={CARD_MOVE_WORDS.allForNow}
+            subtitle={CARD_MOVE_WORDS.allForNowHelp}
+            onClick={() => writes.setDone(cardId, dueOn, true)}
+          />
         ))}
       {isChoosingKept && (
         <HeldInPromptScreen onClose={() => setIsChoosingKept(false)} />

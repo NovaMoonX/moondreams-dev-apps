@@ -7,6 +7,7 @@ import BackLink from '@/components/BackLink';
 import FoldedDateField from '@/components/FoldedDateField';
 import ModalFooterActions from '@/components/ModalFooterActions';
 import RevealChip from '@/components/RevealChip';
+import { useValuesHidden } from '@/hooks/useValuesHidden';
 import { fromDateInputValue, toDateInputValue } from '@/utils/dateInputUtils';
 import {
   centsToInputValue,
@@ -46,7 +47,11 @@ function CardMoveAmountView({
 }: CardMoveAmountViewProps) {
   const mask = useMaskedText();
   const writes = useCardMoveWrites();
-  const [amount, setAmount] = useState(centsToInputValue(row.cents));
+  const { isHidden } = useValuesHidden();
+  // Null until the person types or picks, so the open figure shows only while amounts are shown.
+  const [typed, setTyped] = useState<string | null>(null);
+  const amount = typed ?? (isHidden ? '' : centsToInputValue(row.cents));
+  const setAmount = setTyped;
   const [day, setDay] = useState(toDateInputValue(today));
   const cents = parseMoneyToCents(amount);
   const movedOn = fromDateInputValue(day) ?? null;

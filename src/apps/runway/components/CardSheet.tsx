@@ -361,7 +361,7 @@ function CardSheet({
               ? statement.statementCents
               : null
           }
-          onBack={() => setView('menu')}
+          onBack={startView === 'moves' ? onClose : () => setView('menu')}
         />
       ) : view === 'archive' ? (
         <div className='space-y-4'>

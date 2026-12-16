@@ -23,7 +23,7 @@ function CardMoveDoor({ cardId, dueOn, onOpen }: CardMoveDoorProps) {
   return (
     <ActionRow
       icon={<ArrowRightLeft />}
-      label={CARD_MOVE_WORDS.doorTitle}
+      label={CARD_MOVE_WORDS.doorLabel}
       subtitle={mask(CARD_MOVE_WORDS.doorSub(formatCents(cents), accounts))}
       hasChevron
       onClick={onOpen}

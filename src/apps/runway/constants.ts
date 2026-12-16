@@ -5283,6 +5283,7 @@ export const ACCOUNT_WORDS = {
   holdsTitle: "What's in here",
   holdsEmpty: 'Nothing is held here yet.',
   countedHere: 'Counted here',
+  countedCaption: 'Plan items no account was chosen for are counted here.',
   countedHereHelp:
     'Nothing chose another account for these, so they are counted in your main account.',
   freeToSpendLine: 'Free to Spend',
@@ -5499,8 +5500,8 @@ export const ACCOUNT_WORDS = {
   pendingNone: 'No pending charges here right now.',
   sumHow: 'How this share is worked out',
   sumBalance: 'Balance',
-  sumTakeOut: (name: string) => `Take out ${name}`,
-  sumOther: 'Take out everything else',
+  sumTakeOut: 'Take out',
+  sumOther: 'Everything else',
   sumResult: 'Free to Spend here',
   holdsNothingToPick:
     'Add a bill, goal or envelope first, then say where it sits.',
@@ -5582,6 +5583,7 @@ export const CARD_MOVE_WORDS = {
   label: (card: string, envelopes: string) => `${card}: ${envelopes}`,
   andMore: (shown: string, count: number) => `${shown} and ${count} more`,
   doorTitle: 'Move money for this card',
+  doorLabel: 'Move money',
   doorSub: (amount: string, accounts: number) =>
     `${amount} waiting in ${accounts} ${accounts === 1 ? 'account' : 'accounts'}`,
   viewIntro:
@@ -5607,9 +5609,8 @@ export const CARD_MOVE_WORDS = {
   takeBackAction: 'Take back this move',
   takenBackToast: (amount: string) => `Took back ${amount}`,
   allForNow: "That's all for now",
-  allForNowHelp:
-    'Home stops asking about this card until its next due day. What is left stays here.',
-  allForNowOn: "Home won't ask about this card until its next due day.",
+  allForNowHelp: 'Home waits until its next due day',
+  allForNowOn: 'Home stays quiet till its due day',
   allForNowToast: 'Home will not ask about this card until its next due day',
   askAgain: 'Ask me about it again',
   undo: 'Undo',
