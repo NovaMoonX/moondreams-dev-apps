@@ -19,7 +19,9 @@ import ItemRow from '@apps/runway/components/ItemRow';
 import ItemSheet from '@apps/runway/components/ItemSheet';
 import { ITEM_SHEET_R2_WORDS, SCHEDULE_LABELS } from '@apps/runway/constants';
 import { describeRange } from '@apps/runway/utils/rangeText';
-import { todayAsUtcDate } from '@apps/runway/engine/dates';
+import { payLineIdOfDayKey, todayAsUtcDate } from '@apps/runway/engine/dates';
+import { toMerchantKey } from '@apps/runway/engine/rules';
+import PurchaseMark from '@apps/runway/components/PurchaseMark';
 import { effectiveStance, pick } from '@apps/runway/engine/stance';
 import IncomeForm from '@apps/runway/forms/IncomeForm';
 import {
@@ -142,6 +144,38 @@ interface PayLineRowProps {
   nextCents: number | null;
 }
 
+/** The logo or website of the newest deposit that landed on this pay, whether linked to a day of it or by a payer the person linked to it; null when none carries one. */
+function useDepositBrand(payLineId: string) {
+  return useAppSelector(
+    (state) => {
+      const payerKeys = new Set(
+        state.runway.memories.flatMap((memory) =>
+          memory.kind === 'payer' && memory.payLineId === payLineId
+            ? [memory.merchantKey]
+            : [],
+        ),
+      );
+      const newest = state.runway.purchases
+        .filter(
+          (purchase) =>
+            purchase.amountCents < 0 &&
+            Boolean(purchase.merchantLogo || purchase.merchantDomain) &&
+            ((purchase.incomeDayId !== null &&
+              payLineIdOfDayKey(purchase.incomeDayId) === payLineId) ||
+              payerKeys.has(toMerchantKey(purchase.merchant) ?? '')),
+        )
+        .sort((a, b) => b.date - a.date)[0];
+      return newest
+        ? {
+            logo: newest.merchantLogo ?? null,
+            domain: newest.merchantDomain ?? null,
+          }
+        : null;
+    },
+    (a, b) => a?.logo === b?.logo && a?.domain === b?.domain,
+  );
+}
+
 /** One pay: its name, when it arrives and its amount; it opens the pay's sheet. */
 function PayLineRow({
   itemId,
@@ -157,6 +191,7 @@ function PayLineRow({
   const cents = pick(stance, payLine.amount, 'income');
   const amount = formatCents(cents);
   const timing = describeTiming(payLine);
+  const depositBrand = useDepositBrand(itemId);
   const { isHidden } = useValuesHidden();
   const nextWord =
     isHidden || nextCents === null || nextCents === cents
@@ -173,6 +208,16 @@ function PayLineRow({
         ariaLabel={`${payLine.name}, ${amount}${nextWord ? `, ${nextWord}` : ''}. ${timing}. Open`}
         onOpen={() => setIsOpen(true)}
         itemId={itemId}
+        leading={
+          depositBrand === null ? undefined : (
+            <PurchaseMark
+              logo={depositBrand.logo}
+              domain={depositBrand.domain}
+              name={payLine.name}
+              emoji={null}
+            />
+          )
+        }
       />
       {(isOpen || request !== null) && (
         <ItemSheet
