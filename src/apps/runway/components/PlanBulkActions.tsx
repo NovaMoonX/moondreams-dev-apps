@@ -47,6 +47,7 @@ import {
   PRIORITIES,
   PRIORITY_LABELS,
 } from '@apps/runway/constants';
+import AddHereDoor from '@apps/runway/components/AddHereDoor';
 import { getPullAccounts } from '@apps/runway/engine/accounts';
 import { getBillPins } from '@apps/runway/engine/billShare';
 import { todayAsUtcDate } from '@apps/runway/engine/dates';
@@ -788,6 +789,16 @@ function PaidWithBody({
           onChange={setPayWay}
         />
       )}
+      <AddHereDoor
+        kinds={isTracking ? ['card', 'account'] : ['account']}
+        fits={({ kind, id }) =>
+          kind === 'card' ||
+          getPullAccounts(selectAccounts(store.getState())).some(
+            (account) => account.id === id,
+          )
+        }
+        onAdded={({ id }) => setPayWay(id)}
+      />
       {isTracking && (
         <PillGroup
           label={AUTO_PAY_WORDS.formToggle}
