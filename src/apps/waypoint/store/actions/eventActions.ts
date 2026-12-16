@@ -16,6 +16,7 @@ import type { RootState } from '@/store';
 import { generateUuid } from '@/utils';
 import { getDayCount, getLocalDayIndex } from '@/utils/dateRangeUtils';
 import type {
+  StoredLeg,
   EventChangeSnapshot,
   EventDetails,
   EventFieldChange,
@@ -107,6 +108,8 @@ const CONCURRENTLY_WRITTEN_EVENT_FIELDS = [
   'changeHistory',
   'lastJoin',
   'keepVotes',
+  'travelFromPrevious',
+  'viaStayMinutes',
 ];
 
 const ABSOLUTE_TRACKED_FIELDS = [
@@ -883,6 +886,26 @@ export const setEventMark = createAsyncThunk<
   },
 );
 
+interface SetEventLegInput {
+  tripId: string;
+  eventId: string;
+  travelFromPrevious: StoredLeg | null;
+  viaStayMinutes: number | null;
+}
+
+/** Saves how the group gets to an event. Not a change to the plan: no edit stamp and no History entry. */
+export const setEventLeg = createAsyncThunk<void, SetEventLegInput, { rejectValue: string }>(
+  'waypoint/events/setLeg',
+  async ({ tripId, eventId, travelFromPrevious, viaStayMinutes }, { rejectWithValue }) => {
+    try {
+      await updateDoc(doc(db, 'apps', 'waypoint', 'trips', tripId, 'events', eventId), { travelFromPrevious, viaStayMinutes });
+    } catch (error) {
+      console.error('Saving how you get there failed', { tripId, eventId, error });
+      return rejectWithValue('Couldn’t save how you get there. Try again.');
+    }
+  },
+);
+
 const OUTINGS_UNAVAILABLE = 'Outings work on trips planned by day.';
 const EVENTS_CHANGED = 'Something changed in those events. Try again.';
 
@@ -1055,6 +1078,8 @@ function buildEventFields(
     placeholderArea: null,
     markEmoji: null,
     showPhotoOnRoute: null,
+    travelFromPrevious: null,
+    viaStayMinutes: null,
     historyBatchId: null,
     historyBatchKind: null,
     historyRelatedId: null,

@@ -19,6 +19,7 @@ import { isIdeaOnItinerary, selectLiveItineraryIds } from '@apps/waypoint/store/
 import type {
   EventOption,
   MealType,
+  RouteSettings,
   TimeBlock,
   TimelineEvent,
   TripCity,
@@ -462,6 +463,31 @@ export const setTripTags = createAsyncThunk<
   const updatedTrip: TripSpace = { ...trip, tags: kept, lastEditedAt };
   dispatch(upsertTrip(updatedTrip));
   return updatedTrip;
+});
+
+const DEFAULT_ROUTE_SETTINGS: RouteSettings = { usualMode: 'DRIVE', avoidTolls: false, avoidHighways: false };
+
+/** Merges one change into how the group gets around, read at tap time, shown at once and rolled back if the write fails. Not a change to the plan, so no edit stamp. */
+export const setTripRouteSettings = createAsyncThunk<
+  void,
+  { tripId: string; change: Partial<RouteSettings> },
+  { rejectValue: string }
+>('waypoint/trips/setRouteSettings', async ({ tripId, change }, { dispatch, getState, rejectWithValue }) => {
+  const readTrip = () => (getState() as RootState).waypoint.trip.items.find((item) => item.id === tripId);
+  const before = readTrip();
+  if (!before) return rejectWithValue("We couldn't save how you get around.");
+  const routeSettings = { ...DEFAULT_ROUTE_SETTINGS, ...before.routeSettings, ...change };
+  dispatch(upsertTrip({ ...before, routeSettings }));
+  try {
+    await updateDoc(doc(db, ...TRIP_COLLECTION_PATH, tripId), { routeSettings });
+  } catch (error) {
+    console.error('Saving how the group gets around failed', { tripId, error });
+    const now = readTrip();
+    if (now && now.routeSettings === routeSettings) {
+      dispatch(upsertTrip({ ...now, routeSettings: before.routeSettings ?? null }));
+    }
+    return rejectWithValue(getErrorMessage(error, "We couldn't save how you get around."));
+  }
 });
 
 /** One thing the screen staged: an idea on a day, or two food ideas pencilled in as options for one meal. */

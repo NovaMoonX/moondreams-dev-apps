@@ -308,6 +308,8 @@ const buildEvent = (
         : null,
     markEmoji: null,
     showPhotoOnRoute: null,
+    travelFromPrevious: null,
+    viaStayMinutes: null,
     eventType: line.eventType,
     customTypeLabel: null,
     dayIndex: line.dayIndex,

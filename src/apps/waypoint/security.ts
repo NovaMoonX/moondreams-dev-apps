@@ -46,6 +46,7 @@ export function createTripSpace(values: CreateTripValues): TripSpace {
     watchedMeals: null,
     areDatesTentative: values.areDatesTentative ?? false,
     tags: values.tags ?? [],
+    routeSettings: null,
     planningStartedAt: null,
     planningStartedBy: null,
     dateShiftStatus: null,

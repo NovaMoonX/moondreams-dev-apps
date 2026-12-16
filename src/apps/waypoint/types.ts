@@ -59,6 +59,22 @@ export interface TripCity {
 
 export type StayCriterion = CompareCriterion;
 
+export type LegMode = 'WALK' | 'DRIVE' | 'BIKE' | 'SCOOTER' | 'TRANSIT' | 'BOAT' | 'FLIGHT';
+
+/** The way between two stops someone chose. `fromEventId` is the stop before (`stay:<id>` when the leg starts at the stay). */
+export interface StoredLeg {
+  mode: LegMode;
+  fromEventId: string;
+  /** The person's own minutes for this leg, any mode; `null` uses Google's or the estimate. */
+  typedMinutes: number | null;
+}
+
+export interface RouteSettings {
+  usualMode: 'DRIVE' | 'TRANSIT';
+  avoidTolls: boolean;
+  avoidHighways: boolean;
+}
+
 export interface TripSpace {
   id: string;
   title: string;
@@ -91,6 +107,8 @@ export interface TripSpace {
   areDatesTentative: boolean | null;
   /** What kind of trip it is ('For the guys', 'Birthday'), set by Admins: at most 3, each at most 24 characters. Older documents lack it. */
   tags: string[];
+  /** How the group usually gets around and what the drives avoid; `null` reads as driving with nothing avoided. Older documents lack it. */
+  routeSettings: RouteSettings | null;
   /** When an Admin tapped "Start planning"; set and cleared together with `planningStartedBy`. */
   planningStartedAt: number | null;
   planningStartedBy: string | null;
@@ -606,6 +624,10 @@ export interface TimelineEvent {
   markEmoji: string | null;
   /** `false` keeps the event's photo off the route so its emoji or icon shows; `null` reads as true. Absent on events saved before it existed. */
   showPhotoOnRoute: boolean | null;
+  /** How the group gets here from the stop before it (or from the stay, for a day's first stop). It holds only while `fromEventId` is still that stop; otherwise the distance default applies. `null` uses the default. Absent on events saved before it existed. */
+  travelFromPrevious: StoredLeg | null;
+  /** "Stop at the stay first" on the way here: the minutes spent there, `0` for a quick stop; `null` goes straight. Absent on events saved before it existed. */
+  viaStayMinutes: number | null;
   /** Marks a write that is part of a batch (a shift, a selection, an undo) so History shows it as one row. `null` on a single change; absent on items saved before History. */
   historyBatchId: string | null;
   historyBatchKind: HistoryBatchKind | null;

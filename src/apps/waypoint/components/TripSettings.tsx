@@ -2,23 +2,33 @@ import { useState } from 'react';
 
 import {
   Calendar,
+  CircleDollarSign,
   Image,
   Images,
   MapPin,
+  Milestone,
   Pencil,
+  Route,
   Tag,
   Utensils,
 } from 'lucide-react';
 
+import { useToast } from '@moondreamsdev/dreamer-ui/hooks';
+
+import AppToggle from '@/components/AppToggle';
 import FallbackImage from '@/components/FallbackImage';
+import SegmentedControl from '@/components/SegmentedControl';
 import SettingsGroup from '@/components/SettingsGroup';
 import SettingsRow from '@/components/SettingsRow';
 import Subview from '@/components/Subview';
+import { useAppDispatch } from '@/store';
+import { getErrorMessage } from '@/utils/errorUtils';
 import { formatDateShortUTC } from '@/utils/formatUtils';
 import AlbumSheet from '@apps/waypoint/components/AlbumSheet';
 import TripTagsSheet from '@apps/waypoint/components/TripTagsSheet';
 import { MEAL_TYPE_LABELS, WATCHABLE_MEALS } from '@apps/waypoint/constants';
-import type { TripSpace } from '@apps/waypoint/types';
+import { setTripRouteSettings } from '@apps/waypoint/store/actions/tripActions';
+import type { RouteSettings, TripSpace } from '@apps/waypoint/types';
 import { getWatchedMeals } from '@apps/waypoint/utils/missingMeals';
 import { isTripAdmin } from '@apps/waypoint/utils/roleGuards';
 
@@ -31,6 +41,17 @@ interface TripSettingsProps {
   onEdit: (field: TripSettingsField) => void;
   onClose: () => void;
 }
+
+const USUAL_MODE_OPTIONS = [
+  { value: 'DRIVE', label: 'Drive' },
+  { value: 'TRANSIT', label: 'Transit' },
+] as const;
+
+const DEFAULT_ROUTE_SETTINGS: RouteSettings = {
+  usualMode: 'DRIVE',
+  avoidTolls: false,
+  avoidHighways: false,
+};
 
 const formatMeals = (trip: TripSpace) => {
   const watched = getWatchedMeals(trip);
@@ -62,6 +83,24 @@ function TripSettings({
   const [isAlbumOpen, setIsAlbumOpen] = useState(false);
   const [isTagsOpen, setIsTagsOpen] = useState(false);
   const isAdmin = isTripAdmin(trip, currentUserId);
+  const dispatch = useAppDispatch();
+  const { addToast } = useToast();
+  const routeSettings = trip.routeSettings ?? DEFAULT_ROUTE_SETTINGS;
+  const saveRouteSettings = (change: Partial<RouteSettings>) => {
+    dispatch(
+      setTripRouteSettings({
+        tripId: trip.id,
+        change,
+      }),
+    )
+      .unwrap()
+      .catch((error: unknown) =>
+        addToast({
+          title: getErrorMessage(error, "We couldn't save that."),
+          type: 'error',
+        }),
+      );
+  };
   const coverIcon = trip.coverImageUrl ? (
     <FallbackImage
       src={trip.coverImageUrl}
@@ -106,7 +145,9 @@ function TripSettings({
             <SettingsRow
               icon={<Tag className='size-5' />}
               title='Tags'
-              description={trip.tags.length > 0 ? trip.tags.join(', ') : 'None yet'}
+              description={
+                trip.tags.length > 0 ? trip.tags.join(', ') : 'None yet'
+              }
               onClick={() => setIsTagsOpen(true)}
               hasChevron
             />
@@ -135,6 +176,48 @@ function TripSettings({
             description={trip.sharedAlbumUrl ? 'Linked' : 'Not set up yet'}
             onClick={() => setIsAlbumOpen(true)}
             hasChevron
+          />
+        </SettingsGroup>
+        <SettingsGroup title='Getting around'>
+          <SettingsRow
+            icon={<Route className='size-5' />}
+            title='Usually we'
+            description='Used for stops farther than a short walk'
+          >
+            <SegmentedControl
+              label='Usually we'
+              options={USUAL_MODE_OPTIONS}
+              value={routeSettings.usualMode}
+              onChange={(usualMode) => saveRouteSettings({ usualMode })}
+            />
+          </SettingsRow>
+          <SettingsRow
+            icon={<CircleDollarSign className='size-5' />}
+            title='Avoid tolls'
+            description='Drive times steer clear of toll roads'
+            control={
+              <AppToggle
+                aria-label='Avoid tolls'
+                checked={routeSettings.avoidTolls}
+                onCheckedChange={(avoidTolls) =>
+                  saveRouteSettings({ avoidTolls })
+                }
+              />
+            }
+          />
+          <SettingsRow
+            icon={<Milestone className='size-5' />}
+            title='Avoid highways'
+            description='Drive times keep to local roads'
+            control={
+              <AppToggle
+                aria-label='Avoid highways'
+                checked={routeSettings.avoidHighways}
+                onCheckedChange={(avoidHighways) =>
+                  saveRouteSettings({ avoidHighways })
+                }
+              />
+            }
           />
         </SettingsGroup>
       </div>
