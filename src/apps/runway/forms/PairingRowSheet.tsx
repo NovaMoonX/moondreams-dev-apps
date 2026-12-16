@@ -237,7 +237,11 @@ function PairingRowSheet({
                             setView(isNew ? 'how' : 'main');
                           }}
                         >
-                          <ItemBadge name={choice.text} emoji={choice.emoji} />
+                          <ItemBadge
+                            name={choice.text}
+                            emoji={choice.emoji}
+                            itemId={choice.value}
+                          />
                           <span className='min-w-0 flex-1 text-left'>
                             <span className='block break-words'>
                               {choice.text}

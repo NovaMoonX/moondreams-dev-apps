@@ -250,6 +250,7 @@ export const toSubject = (
   purchaseId: null,
   merchant: null,
   merchantLogo: null,
+  merchantDomain: null,
   amountCents: null,
   ruleId: null,
   billId: null,
@@ -269,6 +270,7 @@ export const toPurchaseSubject = (
     purchaseId: purchase.id,
     merchant: purchase.merchant ?? purchase.label ?? null,
     merchantLogo: purchase.merchantLogo ?? null,
+    merchantDomain: purchase.merchantDomain ?? null,
     amountCents: purchase.amountCents,
     ...known,
   });

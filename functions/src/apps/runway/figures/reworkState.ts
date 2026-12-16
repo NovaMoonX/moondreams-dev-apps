@@ -23,11 +23,13 @@ export interface ReworkState {
   nextMidnightAt: number;
   runsDay: number;
   runsToday: number;
+  /** When the brand-keeping pass last read past the recent window for bills with no logo; null until it first does, and missing on a state written before it was kept. */
+  brandLookbackAt: number | null;
 }
 
 export const reworkPath = (uid: string) => `apps/runway/reworks/${uid}`;
 
-/** The plan fields a rework reads; a write to any other (the share summary, what the person has seen, notify, sorting) never starts one. */
+/** The plan fields a rework reads (sorting decides what the stored Needs a home count lists); a write to any other (the share summary, what the person has seen, notify) never starts one. */
 export const COUNTED_PLAN_FIELDS = [
   'startDate',
   'trackingPeriods',
@@ -36,6 +38,7 @@ export const COUNTED_PLAN_FIELDS = [
   'updatedAt',
   'dirtyFrom',
   'keyId',
+  'sorting',
 ] as const;
 
 /** A plan's first state: due as soon as a change gives it a time. */
@@ -50,6 +53,7 @@ export const newReworkState = (uid: string): ReworkState => ({
   nextMidnightAt: 0,
   runsDay: 0,
   runsToday: 0,
+  brandLookbackAt: null,
 });
 
 /** True when the plan was created or deleted, or one of the fields the figures read changed; the wallet card turning on or off counts, and what the person has seen in Spend counts only while the card is on. */
