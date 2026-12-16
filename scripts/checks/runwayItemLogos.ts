@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 
 import {
   findBrandKeeps,
+  hasBareBill,
   getItemLogos,
   getPurchaseBrands,
 } from '../../src/apps/runway/engine/itemLogos.ts';
@@ -208,6 +209,28 @@ assert.deepEqual(
     itemId: 'k1',
     brand: { logo: 'https://kept.test/a.png', domain: 'netflix.com' },
   },
+);
+
+// A live bill with no kept logo sends the server looking back; a card fee, a kept logo or a skipped bill does not.
+assert.equal(
+  hasBareBill({ versions: [bill('h1')], matchBrands: {}, skip: new Set() }),
+  true,
+);
+assert.equal(
+  hasBareBill({
+    versions: [bill('h1'), bill('h2', { cardFeeOf: 'card1' })],
+    matchBrands: { h1: { logo: 'https://kept.test/h.png', domain: null } },
+    skip: new Set(),
+  }),
+  false,
+);
+assert.equal(
+  hasBareBill({
+    versions: [bill('h1')],
+    matchBrands: {},
+    skip: new Set(['h1']),
+  }),
+  false,
 );
 
 console.log('runway item logos: ok');

@@ -1,5 +1,7 @@
-import { findBrandKeeps } from '../../engine/itemLogos.js';
-import type { MatchSealed } from '../../runwayTypes.js';
+import { addUtcDays, DAY_MS } from '../../engine/dates.js';
+import { findBrandKeeps, hasBareBill } from '../../engine/itemLogos.js';
+import type { MatchSealed, OpenPurchase } from '../../runwayTypes.js';
+import { reworkPath } from '../reworkState.js';
 import { readMemory } from './autoPay.js';
 import {
   isPastDeadline,
@@ -38,7 +40,29 @@ async function keepOne(
   });
 }
 
-/** Every level: a bill wears the logo and website of its newest matched charge for good, so it still does once the charge leaves the window. A quiet write: no change entry, no Done for you entry. */
+/** How far back a bill with no logo looks for the charge that paid it, past the recent window: a quarterly bill's last charge included. */
+const LOOKBACK_DAYS = 100;
+const LOOKBACK_EVERY_MS = 7 * DAY_MS;
+
+/** The older charges, read at most once a week and only while a live bill has no logo; the stamp sits on the plan's server-only rework state. */
+async function readLookback(
+  ctx: PassContext,
+  isBare: boolean,
+): Promise<readonly OpenPurchase[]> {
+  if (!isBare) return [];
+  const ref = ctx.firestore.doc(reworkPath(ctx.uid));
+  const lastAt =
+    ((await ref.get()).get('brandLookbackAt') as number | undefined) ?? 0;
+  if (ctx.now - lastAt < LOOKBACK_EVERY_MS) return [];
+  const older = await ctx.lists.purchasesBetween(
+    addUtcDays(ctx.from, -LOOKBACK_DAYS),
+    ctx.from,
+  );
+  await ref.set({ brandLookbackAt: ctx.now }, { merge: true });
+  return older;
+}
+
+/** Every level: a bill wears the logo and website of its newest matched charge for good, so it still does once the charge leaves the window; a bill still bare looks back past the window once a week. A quiet write: no change entry, no Done for you entry. */
 export async function runBrandKeeps(
   ctx: PassContext,
   limit: number,
@@ -51,12 +75,24 @@ export async function runBrandKeeps(
   const archived = new Set(
     items.filter((item) => item.archivedAt !== null).map((item) => item.id),
   );
-  const keeps = findBrandKeeps({
+  const find = (read: readonly OpenPurchase[]) =>
+    findBrandKeeps({
+      versions,
+      purchases: read,
+      matchKeys,
+      matchBrands,
+    }).filter(({ itemId }) => !archived.has(itemId));
+  const recent = find(purchases);
+  const isBare = hasBareBill({
     versions,
-    purchases,
-    matchKeys,
     matchBrands,
-  }).filter(({ itemId }) => !archived.has(itemId));
+    skip: new Set([...archived, ...recent.map(({ itemId }) => itemId)]),
+  });
+  const older = await readLookback(ctx, isBare).catch((error: unknown) => {
+    logPassFailure('brandKeep', ctx, error);
+    return [];
+  });
+  const keeps = older.length === 0 ? recent : find([...older, ...purchases]);
   return keeps.reduce<Promise<number>>(async (previous, keep) => {
     const count = await previous;
     if (count >= limit || isPastDeadline(ctx)) return count;

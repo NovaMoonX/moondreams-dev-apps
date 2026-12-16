@@ -67,6 +67,7 @@ import {
 import { UNDO_WINDOW_MS } from '@/lib/undo';
 import { borrowPurchaseBrand } from '@apps/runway/engine/purchaseBrands';
 import { getCardNamer, getPairSideName } from '@apps/runway/engine/pairing';
+import { isBankMove } from '@apps/runway/engine/matching';
 
 interface NeedsHomeScreenProps {
   onClose: () => void;
@@ -149,7 +150,9 @@ function NeedsHomeRow({
         )
       }
       leading={
-        name === null ? (
+        name === null &&
+        kind === null &&
+        (brand !== null || !isBankMove(purchase)) ? (
           <PurchaseMark
             logo={brand?.logo ?? null}
             domain={brand?.domain ?? null}

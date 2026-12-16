@@ -162,3 +162,18 @@ export function findBrandKeeps(input: {
       : [{ itemId: version.itemId, brand }];
   });
 }
+
+/** Whether a live bill (not a card fee, not in `skip`) has no kept logo yet: what makes the server look past its recent window. */
+export function hasBareBill(input: {
+  versions: readonly OpenVersion[];
+  matchBrands: Readonly<Record<string, MatchBrand>>;
+  skip: ReadonlySet<string>;
+}): boolean {
+  return [...newestVersions(input.versions).values()].some(
+    (version) =>
+      version.kind === 'bill' &&
+      !version.payload.cardFeeOf &&
+      !input.skip.has(version.itemId) &&
+      (input.matchBrands[version.itemId]?.logo ?? null) === null,
+  );
+}
