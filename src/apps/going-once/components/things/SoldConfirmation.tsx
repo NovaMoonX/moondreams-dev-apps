@@ -8,7 +8,7 @@ import {
   fromDateInputValue,
   toLocalDateInputValue,
 } from '@/utils/dateInputUtils';
-import { formatDateShort, formatRelativeDayUTC } from '@/utils/formatUtils';
+import { formatDateShort, formatNearDayUTC } from '@/utils/formatUtils';
 import { formatCentsShort } from '@/utils/moneyUtils';
 import StatusDot from '@apps/going-once/components/things/StatusDot';
 import StatusViewFooter from '@apps/going-once/components/things/StatusViewFooter';
@@ -67,7 +67,7 @@ function SoldConfirmation({
           <p className='text-muted-foreground'>
             {[
               sale.method === null ? null : PAYMENT_METHOD_LABELS[sale.method],
-              formatRelativeDayUTC(sale.soldOn, today),
+              formatNearDayUTC(sale.soldOn, today),
               `by ${markedBy}`,
             ]
               .filter((part) => part !== null)
