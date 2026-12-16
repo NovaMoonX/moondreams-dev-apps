@@ -347,7 +347,6 @@ export type AListEmailOutcome =
   /** An AMC email that couldn't be read. */
   | 'unread';
 
-/** One email that reached the address, written only by Functions at `emailEvents/{id}` and removed on its own after `EMAIL_EVENT_KEEP_DAYS` (Firestore TTL on `expiresAt`). */
 /** One showing a cancellation weighed, written by the server. */
 export interface AListCancelCandidate {
   viewingId: string;
@@ -359,6 +358,7 @@ export interface AListCancelCandidate {
   isChosen: boolean;
 }
 
+/** One email that reached the address, written only by Functions at `emailEvents/{id}` and removed on its own after `EMAIL_EVENT_KEEP_DAYS` (Firestore TTL on `expiresAt`). */
 export interface AListEmailEvent {
   id: string;
   /** Instant the email arrived. */

@@ -72,9 +72,8 @@ function EmailEventSheet({ event, onClose }: EmailEventSheetProps) {
   const likely = findLikelyShowing(event, viewings);
   const isOtherTheater = (showing: NonNullable<typeof likely>) =>
     event.theatreName !== null &&
-    showing.theatre !== null &&
-    showing.theatre !== undefined &&
-    showing.theatre.name.toLowerCase() !== event.theatreName.toLowerCase();
+    (showing.theatre?.name ?? null) !== null &&
+    showing.theatre?.name.toLowerCase() !== event.theatreName.toLowerCase();
   const [isBusy, setIsBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
