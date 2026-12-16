@@ -297,8 +297,8 @@ export function useRunwayUrlState() {
     markHistoryStep('runwayTabStep', entry);
   };
   const showTab = (tab: RunwayTab) => goToTab(tab, null);
-  // The purchase rides in the tab's own update: a second update right after it can land before the router
-  // has read the first, which put the tab back to Home and unmounted the purchase as it opened.
+  // The purchase is written in the same update as the tab: a separate update can render the old tab
+  // between the two and unmount the purchase as it opens.
   const goToTab = async (tab: RunwayTab, purchaseId: string | null) => {
     if (tab === activeTab) {
       if (purchaseId !== null) {
@@ -319,15 +319,19 @@ export function useRunwayUrlState() {
       await setRequestedTab(null, { history: 'replace' });
       return;
     }
-    const history = activeTab === DEFAULT_RUNWAY_TAB ? 'push' : 'replace';
+    const entryMode = activeTab === DEFAULT_RUNWAY_TAB ? 'push' : 'replace';
     if (purchaseId === null) {
-      await setRequestedTab(tab, { history });
-      if (history === 'push') markTabStep();
+      await setRequestedTab(tab, { history: entryMode });
+      if (entryMode === 'push') markTabStep();
       return;
     }
-    // The tab's entry is pushed by hand first, so the purchase's own entry lands above it and Back closes it before leaving the tab.
-    if (history === 'push') {
+    // The tab's entry is pushed by hand so the purchase's own entry lands above it. The address drops what the
+    // closes above have queued, or it would stay on the entry Back returns to.
+    if (entryMode === 'push') {
       const address = new URL(window.location.href);
+      ['fixes', 'add', 'undatedBills', 'allDue'].forEach((key) =>
+        address.searchParams.delete(key),
+      );
       address.searchParams.set('tab', tab);
       window.history.pushState(window.history.state, '', address);
       markTabStep();
