@@ -5439,7 +5439,7 @@ export const CARD_MOVE_WORDS = {
   andMore: (shown: string, count: number) => `${shown} and ${count} more`,
   heading: 'Move money for this card',
   forEnvelopes: (envelopes: string) => `For ${envelopes}`,
-  forCard: 'For what you charged',
+  forCard: 'For charges with no envelope',
   tickAria: (amount: string) => `Moved ${amount}`,
   ticked: (amount: string) => `Marked ${amount} as moved`,
   undo: 'Undo',
@@ -5447,7 +5447,6 @@ export const CARD_MOVE_WORDS = {
   homeRowSub: 'Some of what you charged is waiting in another account.',
   homeRowMany: (count: number) => `Move money for ${count} cards`,
   listTitle: 'Move money for your cards',
-  listRowSub: 'Open the card to see each move',
   openLabel: (card: string) => `Open ${card}`,
 } as const;
 
