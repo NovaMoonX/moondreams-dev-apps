@@ -7,6 +7,7 @@ import ActionRow from '@/components/ActionRow';
 import EmailAddressText from '@/components/emailForwarding/EmailAddressText';
 import { EMAIL_FORWARDING_WORDS } from '@/components/emailForwarding/emailForwardingWords';
 import FormSheet from '@/components/FormSheet';
+import InlineNotice from '@/components/InlineNotice';
 import LinkedText from '@/components/LinkedText';
 import Subview from '@/components/Subview';
 import { withoutStyleRules } from '@/utils/emailUtils';
@@ -51,11 +52,7 @@ function EmailHeader({
     <dl className='border-border bg-card grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-2 rounded-2xl border p-4 text-sm'>
       <dt className='text-muted-foreground'>{EMAIL_FORWARDING_WORDS.from}</dt>
       <dd className='min-w-0 break-words'>
-        {/^[^\s<>@]+@[^\s<>@]+$/.test(from) ? (
-          <EmailAddressText address={from} />
-        ) : (
-          from
-        )}
+        {ADDRESS.test(from) ? <EmailAddressText address={from} /> : from}
       </dd>
       <dt className='text-muted-foreground'>
         {EMAIL_FORWARDING_WORDS.subject}
@@ -68,6 +65,83 @@ function EmailHeader({
       </dt>
       <dd className='min-w-0 break-words'>{formatDateTime(receivedAt)}</dd>
     </dl>
+  );
+}
+
+const ADDRESS = /^[^\s<>@]+@[^\s<>@]+$/;
+
+const splitSender = (from: string) => {
+  const named = /^(.*?)\s*<([^<>\s]+@[^<>\s]+)>$/.exec(from.trim());
+  const name = named?.[1].replace(/^"|"$/g, '').trim() ?? '';
+  return { name, address: named?.[2] ?? from.trim() };
+};
+
+// A company's name is its domain's first word, not the mailbox ("receipts@amctheatres.com" is A).
+const senderInitial = (name: string, address: string) =>
+  (name || (address.split('@')[1] ?? address)).charAt(0).toUpperCase() || '?';
+
+function EmailReading({
+  from,
+  subject,
+  receivedAt,
+  text,
+  isExcerpt,
+  renderText,
+}: Omit<EmailHeaderProps, 'from'> & {
+  from: string;
+  text: string;
+  isExcerpt: boolean;
+}) {
+  const { name, address } = splitSender(from);
+  return (
+    <div className='space-y-5'>
+      {isExcerpt && (
+        <InlineNotice tone='info'>
+          {EMAIL_FORWARDING_WORDS.excerptNote}
+        </InlineNotice>
+      )}
+      <article className='space-y-5'>
+        <h2 className='text-xl leading-snug font-semibold break-words'>
+          {renderText(subject || EMAIL_FORWARDING_WORDS.noSubject)}
+        </h2>
+        <div className='flex items-center gap-3'>
+          <span
+            aria-hidden
+            className='bg-primary/15 text-primary flex size-10 shrink-0 items-center justify-center rounded-full text-base font-semibold'
+          >
+            {senderInitial(name, address)}
+          </span>
+          <div className='min-w-0 text-sm'>
+            <p className='font-medium break-words'>
+              {name ||
+                (ADDRESS.test(address) ? (
+                  <EmailAddressText address={address} />
+                ) : (
+                  address
+                ))}
+            </p>
+            <p className='text-muted-foreground break-words'>
+              {name !== '' && ADDRESS.test(address) && (
+                <>
+                  <EmailAddressText address={address} />
+                  {' · '}
+                </>
+              )}
+              {formatDateTime(receivedAt)}
+            </p>
+          </div>
+        </div>
+        <div className='border-border border-t pt-5'>
+          {renderText === identity ? (
+            <LinkedText text={text} className='text-[15px] leading-relaxed' />
+          ) : (
+            <div className='text-[15px] leading-relaxed break-words whitespace-pre-line'>
+              {renderText(text)}
+            </div>
+          )}
+        </div>
+      </article>
+    </div>
   );
 }
 
@@ -99,31 +173,14 @@ function EmailMessageSheet({
         onClose={() => setIsEmailShown(false)}
         headerAction={headerActions}
       >
-        <div className='space-y-4'>
-          <EmailHeader
-            from={from}
-            subject={subject}
-            receivedAt={receivedAt}
-            renderText={renderText}
-          />
-          <article className='border-border bg-card space-y-3 rounded-2xl border p-4'>
-            {renderText === identity ? (
-              <LinkedText
-                text={shownText}
-                className='text-[15px] leading-relaxed'
-              />
-            ) : (
-              <div className='text-[15px] leading-relaxed break-words whitespace-pre-line'>
-                {renderText(shownText)}
-              </div>
-            )}
-            {isExcerpt && (
-              <p className='text-muted-foreground border-border border-t pt-3 text-xs'>
-                {EMAIL_FORWARDING_WORDS.excerptNote}
-              </p>
-            )}
-          </article>
-        </div>
+        <EmailReading
+          from={from}
+          subject={subject}
+          receivedAt={receivedAt}
+          text={shownText}
+          isExcerpt={isExcerpt}
+          renderText={renderText}
+        />
       </Subview>
     );
   }
