@@ -12,6 +12,7 @@ import type {
   AddedCalendar,
   ShareFeed,
   PurchasePlan,
+  AListCancelCandidate,
   AListEmailEvent,
   AListEmailProgress,
 } from '@apps/a-list/types';
@@ -177,9 +178,19 @@ const EMAIL_EVENT_FIELDS = {
   removedViewing: 'never',
   priorViewing: 'never',
   watchlistKey: 'never',
+  cancelCandidates: 'never',
   undoneAt: 'never',
   expiresAt: 'never',
 } satisfies Record<keyof AListEmailEvent, ShareDecision>;
+
+const CANCEL_CANDIDATE_FIELDS = {
+  viewingId: 'never',
+  title: 'never',
+  showtimeAt: 'never',
+  theatreName: 'never',
+  verdict: 'never',
+  isChosen: 'never',
+} satisfies Record<keyof AListCancelCandidate, ShareDecision>;
 
 const EMAIL_PROGRESS_FIELDS = {
   id: 'never',
@@ -203,6 +214,7 @@ export const SHARE_FIELDS = {
   AddedCalendar: ADDED_CALENDAR_FIELDS,
   PurchasePlan: PURCHASE_PLAN_FIELDS,
   AListEmailEvent: EMAIL_EVENT_FIELDS,
+  AListCancelCandidate: CANCEL_CANDIDATE_FIELDS,
   AListEmailProgress: EMAIL_PROGRESS_FIELDS,
 };
 
