@@ -5729,6 +5729,30 @@ export const HOLDS_PROMPT_WORDS = {
   skipFailed: 'That did not save. Nothing was changed.',
   discardTitle: 'Discard your picks?',
   discardMessage: 'Nothing is saved until you tap Save.',
+  select: 'Select',
+  selectRow: (name: string) => `Select ${name}`,
+  selectedCount: (count: number) => `${count} selected`,
+  done: 'Done',
+  selectAll: 'Select all',
+  clearAll: 'Clear all',
+  groupTick: (label: string) => `Select every one in ${label}`,
+  groupUntick: (label: string) => `Clear every one in ${label}`,
+  onlyNotChosen: (count: number) => `Not chosen yet · ${count}`,
+  allChosen: 'Every one has an account chosen. Tap Save to keep them.',
+  allChosenSelecting: 'Every one has an account chosen.',
+  nothingTicked: 'Tick the ones that wait in the same account.',
+  bulkChoose: 'Choose an account',
+  bulkPickTitle: 'Where are they kept?',
+  bulkPickFor: (names: readonly string[]) =>
+    names.length <= 2
+      ? `For ${joinNames(names)}`
+      : `For ${names[0]} and ${names.length - 1} more`,
+  bulkPickNote: 'Each payday moves their money here.',
+  bulkResult: (count: number, accountName: string | null) =>
+    accountName === null
+      ? `${count} set back to not chosen`
+      : `${count} set to ${accountName}`,
+  bulkUndo: 'Undo',
 } as const;
 
 export const BANK_BACKED_WORDS = {
