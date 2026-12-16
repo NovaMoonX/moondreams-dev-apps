@@ -108,6 +108,9 @@ if has "$delta_files" "$code_re" || has "$delta_files" "$rules_re" || has "$delt
   steps+=("Run the validator agent over the PR.")
   if has "$delta_files" "$ui_re"; then
     steps+=("Re-take and re-publish the screenshots of every screen this push changed (pr-wrap-up §1), then run check-screenshots.sh on the saved body.")
+    tap_opened=$(git diff -U0 "$since" HEAD -- $code_delta | grep -E '^\+[^+]' \
+      | grep -oE '<(HelpTip|Popover|DetailSheet|DropdownMenu)\b|\b(help|infoLabel|badgeLabel)=' | sort -u | tr '\n' ' ' || true)
+    [[ -n "$tap_opened" ]] && steps+=("This push adds something that opens on a tap ($tap_opened): open each one and shoot what it shows, on a phone and, where it differs, on a computer (pr-wrap-up §1 'What an info icon … opens gets its own shot').")
   fi
   if has "$delta_files" "$rules_re"; then
     steps+=("Re-run the rules rows of the Regression check against the emulator, against the base rules too (pr-wrap-up §2).")
