@@ -1,0 +1,21 @@
+From: AMC Theatres <receipts@amctheatres.com>
+Subject: Your A-List Reservation Cancelation
+
+We've canceled your reservation as requested.
+Alex, below are the details of the reservation cancelation and/or refund you recently requested from AMC Theatres. If you refunded a paid ticket, your refund will be processed by AMC within 24 hours, but it may take your financial institution 3-10 days to process and apply on their end. Check here for more instructions if you paid with BitPay or a voucher.
+Order Number: 1277311477
+Original Order Date: 11/14/2026
+Refund Date: 12/14/2026
+Ticket Refund Details
+Confirmation #: 0172635494
+Refund Date: 12/14/2026
+Avengers: Doomsday
+PG-13
+12/20/2026 12:45
+AMC Southpoint 17
+Refunded Tickets: 1 Adult; $0.00
+Refund Summary
+Reason for Refund: OrderGroupOrganizerSelfServiceRefund
+Total Amount Refunded: $0.00
+Contact Us
+More Movies to Love
