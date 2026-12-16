@@ -2,10 +2,11 @@ import { Landmark, Pencil } from 'lucide-react';
 
 import FormSheet from '@/components/FormSheet';
 import MethodPicker from '@/components/MethodPicker';
-import { LINK_WORDS } from '@apps/runway/constants';
+import { ADD_HERE_WORDS, LINK_WORDS } from '@apps/runway/constants';
 
 interface AddMethodSheetProps {
-  kind: 'card' | 'account';
+  /** Null when the person is adding either one. */
+  kind: 'card' | 'account' | null;
   onLink: () => void;
   onManual: () => void;
   onClose: () => void;
@@ -25,7 +26,9 @@ function AddMethodSheet({
       title={
         kind === 'card'
           ? LINK_WORDS.methodCardTitle
-          : LINK_WORDS.methodAccountTitle
+          : kind === 'account'
+            ? LINK_WORDS.methodAccountTitle
+            : ADD_HERE_WORDS.methodTitle
       }
       actions={<></>}
     >
