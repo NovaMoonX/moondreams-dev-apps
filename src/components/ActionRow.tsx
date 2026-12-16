@@ -7,6 +7,8 @@ import { ChevronRight } from 'lucide-react';
 interface ActionRowProps {
   icon: ReactNode;
   label: string;
+  /** A short status just before the chevron, in the accent colour (a step still waiting on the person). */
+  endNote?: ReactNode;
   /** A consequence the label can't carry; leave it out when there is none. */
   subtitle?: string;
   onClick: () => void;
@@ -27,6 +29,7 @@ interface ActionRowProps {
 function ActionRow({
   icon,
   label,
+  endNote,
   subtitle,
   onClick,
   isDisabled = false,
@@ -102,6 +105,16 @@ function ActionRow({
           </span>
         )}
       </span>
+      {endNote && (
+        <span
+          className={join(
+            'text-primary flex shrink-0 items-center gap-1.5 font-medium',
+            isRoomy ? 'mt-2.5 text-sm' : 'text-[13px]',
+          )}
+        >
+          {endNote}
+        </span>
+      )}
       {hasChevron && (
         <ChevronRight
           className={join(
