@@ -35,6 +35,8 @@ interface CreateTripInput {
   endDate: number;
   timezone: string;
   city: TripCity | null;
+  areDatesTentative?: boolean;
+  sharedAlbumUrl?: string | null;
 }
 
 export interface EditTripValues {
@@ -77,7 +79,7 @@ export const createTrip = createAsyncThunk<
 >(
   'waypoint/trips/create',
   async (
-    { uid, title, startDate, endDate, timezone, city },
+    { uid, title, startDate, endDate, timezone, city, areDatesTentative, sharedAlbumUrl },
     { dispatch, rejectWithValue },
   ) => {
     const trimmedTitle = title.trim();
@@ -91,6 +93,11 @@ export const createTrip = createAsyncThunk<
       return rejectWithValue(dateError);
     }
 
+    const albumUrl = sharedAlbumUrl?.trim() || null;
+    if (albumUrl !== null && !isValidHttpUrl(albumUrl)) {
+      return rejectWithValue('Enter a valid album link.');
+    }
+
     const tripId = doc(collection(db, ...TRIP_COLLECTION_PATH)).id;
     const inviteCode = await getUniqueInviteCode(INVITE_CODE_COLLECTION, {
       length: WAYPOINT_CODE_LENGTH,
@@ -102,6 +109,8 @@ export const createTrip = createAsyncThunk<
       endDate,
       timezone,
       city,
+      areDatesTentative,
+      sharedAlbumUrl: albumUrl,
       createdBy: uid,
       createdAt: Date.now(),
       inviteCode,
@@ -385,6 +394,29 @@ export const setSharedAlbumLink = createAsyncThunk<
     await batch.commit();
     dispatch(upsertTrip(updatedTrip));
     return updatedTrip;
+  },
+);
+
+interface SetDatesTentativeInput {
+  trip: TripSpace;
+  areDatesTentative: boolean;
+}
+
+export const setDatesTentative = createAsyncThunk<
+  void,
+  SetDatesTentativeInput,
+  { rejectValue: string }
+>(
+  'waypoint/trips/setDatesTentative',
+  async ({ trip, areDatesTentative }, { rejectWithValue }) => {
+    try {
+      await updateDoc(doc(db, ...TRIP_COLLECTION_PATH, trip.id), {
+        areDatesTentative,
+        lastEditedAt: Date.now(),
+      });
+    } catch (error) {
+      return rejectWithValue(getErrorMessage(error, "We couldn't save that."));
+    }
   },
 );
 
