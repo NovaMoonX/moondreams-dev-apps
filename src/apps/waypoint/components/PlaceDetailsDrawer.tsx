@@ -4,6 +4,7 @@ import { Button } from '@moondreamsdev/dreamer-ui/components';
 import { Archive, CalendarDays, Clock, Layers, ListChecks, MessageSquarePlus, Pencil, Receipt, SmilePlus } from 'lucide-react';
 
 import Drawer from '@/components/Drawer';
+import { useIsGateOpen } from '@/hooks/useFeatureGates';
 import FallbackImage from '@/components/FallbackImage';
 import { getMapNavigationUrl, openMapNavigation } from '@/utils/mapUrlUtils';
 import { useHasExpense, useIsNoExpense } from '@apps/waypoint/hooks/useHasExpense';
@@ -70,6 +71,7 @@ export function PlaceDetailsDrawer({
   onChooseMark = null,
   children,
 }: PlaceDetailsDrawerProps) {
+  const isEasierPlanning = useIsGateOpen('waypoint', 'easier-planning');
   const { startLinkExpense, startLinkChecklist, canAddExpenses, canManageChecklist } = useRelatedFlow();
   const hasExpense = useHasExpense(expenseTarget?.link.kind ?? 'EVENT', expenseTarget?.link.id ?? '');
   const isNoExpense = useIsNoExpense(expenseTarget?.link.kind ?? 'EVENT', expenseTarget?.link.id ?? '');
@@ -131,6 +133,7 @@ export function PlaceDetailsDrawer({
     <Drawer
       isOpen={isOpen}
       onClose={onClose}
+      className={isEasierPlanning ? 'md:mx-auto md:max-w-xl md:rounded-t-2xl' : undefined}
       title={
         titleMark ? (
           <div className='flex items-center gap-3'>
