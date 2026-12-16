@@ -9,8 +9,6 @@ import type { DayChange } from '@apps/runway/utils/dayChanges';
 
 const describe = (change: DayChange) => {
   if (change.cents === null) return change.text ?? '';
-  if (change.cents.now === change.cents.plan)
-    return DAY_CHANGES_WORDS.amountSame;
   return DAY_CHANGES_WORDS.amount(
     formatCents(change.cents.now),
     formatCents(change.cents.plan),
@@ -60,7 +58,7 @@ export function DayChangesView({
           );
         })}
       </ul>
-      <div className='bg-background border-border sticky bottom-0 z-10 -mx-(--subview-pad) -mb-(--subview-pad) border-t px-(--subview-pad) pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))]'>
+      <div className='form-footer'>
         <ModalFooterActions
           note={error ?? undefined}
           cancelAction={
