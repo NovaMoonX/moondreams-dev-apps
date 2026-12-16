@@ -39,6 +39,7 @@ import {
 import AppToggle from '@/components/AppToggle';
 import DetailSheet from '@/components/DetailSheet';
 import { useLocalStoragePreference } from '@/hooks/useLocalStoragePreference';
+import { usePageHistory } from '@/hooks/useBackHistory';
 import { useKeyboardShortcuts } from '@/hooks/useKeyboardShortcuts';
 import { useAppDispatch, type RootState } from '@/store';
 import EditTripMealsModal from '@apps/waypoint/components/EditTripMealsModal';
@@ -84,6 +85,7 @@ import StaysEntry from '@apps/waypoint/components/StaysEntry';
 import RentalsSection from '@apps/waypoint/components/RentalsSection';
 import RentalsEntry from '@apps/waypoint/components/RentalsEntry';
 import TripEntryPoints from '@apps/waypoint/components/TripEntryPoints';
+import TripSoFar from '@apps/waypoint/components/TripSoFar';
 import TripProgressBar from '@apps/waypoint/components/TripProgressBar';
 import {
   OTHER_SHORTCUTS,
@@ -715,7 +717,7 @@ function TripDetailPage({ trip, events, currentUserId, onBack }: TripDetailPageP
   const phoneActions = (
     <div className='flex shrink-0 items-center gap-1.5 pl-2'>
       {isActive && <NotificationsIndicator trip={trip} currentUserId={currentUserId} isSmallScreen />}
-      {isActive && <SharedAlbumSection trip={trip} currentUserId={currentUserId} variant='icon' />}
+      {isActive && !isEasierPlanning && <SharedAlbumSection trip={trip} currentUserId={currentUserId} variant='icon' />}
       {sectionTab === 'overview' && (
         <Button
           type='button'
@@ -747,6 +749,9 @@ function TripDetailPage({ trip, events, currentUserId, onBack }: TripDetailPageP
   return (
     <RelatedFlowProvider trip={trip} currentUserId={currentUserId}>
       <MemberNamesProbe memberIds={memberIds} />
+      {hasAppNav && subviewTitle === undefined && sectionTab !== '' && (
+        <TabBackStep onBack={() => setSectionTab('')} />
+      )}
       {subviewTitle !== undefined && (
         <Subview title={subviewTitle} onClose={() => setSectionTab('')}>
           {renderSubviewSection()}
@@ -875,7 +880,7 @@ function TripDetailPage({ trip, events, currentUserId, onBack }: TripDetailPageP
               </div>
             )}
           </div>
-          {showHeaderExtras && (
+          {showHeaderExtras && !isEasierPlanning && (
             <div className={join('mt-3', isActive && 'hidden sm:block')}>
               <SharedAlbumSection trip={trip} currentUserId={currentUserId} />
             </div>
@@ -888,6 +893,7 @@ function TripDetailPage({ trip, events, currentUserId, onBack }: TripDetailPageP
               currentUserId={currentUserId}
               onOpen={setSectionTab}
               includeLogistics={isActive}
+              hasAlbumDoor={isEasierPlanning}
             />
           </div>
         )}
@@ -906,6 +912,18 @@ function TripDetailPage({ trip, events, currentUserId, onBack }: TripDetailPageP
               onOpenToDo={(itemId) => {
                 setSectionTab('checklist');
                 setSentToDo({ itemId, at: Date.now() });
+              }}
+            />
+          </div>
+        )}
+        {(hasAppNav ? sectionTab === '' : true) && isEasierPlanning && !showProgress && (
+          <div className='mt-6'>
+            <TripSoFar
+              trip={trip}
+              onOpenDay={handleViewDay}
+              onSeeAll={() => {
+                setSectionTab('overview');
+                setDayTab('all');
               }}
             />
           </div>
@@ -1147,6 +1165,12 @@ function TripDetailPage({ trip, events, currentUserId, onBack }: TripDetailPageP
 }
 
 /** Keeps member names where the copy action can read them without re-rendering the page on every profile update. */
+// A phone's tab is its own screen over Overview, so the back gesture returns there before leaving the trip.
+function TabBackStep({ onBack }: { onBack: () => void }) {
+  usePageHistory(onBack);
+  return null;
+}
+
 function MemberNamesProbe({ memberIds }: { memberIds: string[] }) {
   const profiles = useUserInfo(memberIds)?.map;
   useEffect(() => {
