@@ -19,7 +19,7 @@ export function forgetSealedObject(id: string) {
     .forEach((key) => remembered.delete(key));
 }
 
-interface SealedObject {
+export interface SealedObject {
   id: string;
   path: string;
   nonce: string;
@@ -124,4 +124,71 @@ export function useSealedObjectUrl({
     url: isCurrent ? (state?.url ?? null) : null,
     isFailed: isCurrent && state?.url === null,
   };
+}
+
+type SealedObjectUrls = Record<
+  string,
+  { url: string | null; isFailed: boolean }
+>;
+
+interface UrlsRun {
+  isCurrent: boolean;
+  urls: string[];
+}
+
+/** Object URLs for several sealed Storage objects (a full-screen viewer stepping through a record's pictures), keyed by id: `url` null while one opens or when it can't. They open one after another in the order given, so a caller puts the one shown first and its neighbours next. Shares the session's memory with `useSealedObjectUrl`, so a picture already shown opens at once. */
+export function useSealedObjectUrls(
+  objects: SealedObject[],
+  isEnabled: boolean,
+): SealedObjectUrls {
+  const { user } = useAuth();
+  const uid = user?.uid ?? null;
+  const [state, setState] = useState<{
+    run: UrlsRun | null;
+    urls: SealedObjectUrls;
+  }>({ run: null, urls: {} });
+  const objectsRef = useRef(objects);
+  const key = objects
+    .map((object) => `${object.id}|${object.path}|${object.nonce}`)
+    .join(',');
+
+  useEffect(() => {
+    objectsRef.current = objects;
+  });
+
+  useEffect(() => {
+    if (!uid || !isEnabled) return;
+    const run: UrlsRun = { isCurrent: true, urls: [] };
+    const record = (id: string, url: string | null) =>
+      setState((current) => ({
+        run,
+        urls: {
+          ...(current.run === run ? current.urls : {}),
+          [id]: { url, isFailed: url === null },
+        },
+      }));
+    void objectsRef.current.reduce(
+      (previous, object) =>
+        previous.then(async () => {
+          if (!run.isCurrent) return;
+          try {
+            const blob = await openObject(uid, object);
+            if (!run.isCurrent) return;
+            const url = URL.createObjectURL(blob);
+            run.urls.push(url);
+            record(object.id, url);
+          } catch (error) {
+            console.error('A sealed object did not open', error);
+            if (run.isCurrent) record(object.id, null);
+          }
+        }),
+      Promise.resolve(),
+    );
+    return () => {
+      run.isCurrent = false;
+      run.urls.forEach((url) => URL.revokeObjectURL(url));
+    };
+  }, [uid, isEnabled, key]);
+
+  return isEnabled && state.run?.isCurrent ? state.urls : {};
 }

@@ -117,6 +117,7 @@ const PINCH_SETTINGS_FIELDS = {
   reminders: 'shared',
   updatedAt: 'notUseful',
   lastDigestDay: 'notUseful',
+  assistantSourcesFilledAt: 'notUseful',
 } satisfies Record<keyof PinchSettings, ShareDecision>;
 
 const MEAL_ITEM_FIELDS = {
@@ -190,6 +191,9 @@ const PRODUCT_FIELDS = {
 const SOURCE_FIELDS = {
   id: 'notUseful',
   label: 'notUseful',
+  imagePath: 'notUseful',
+  channelImageUrl: 'notUseful',
+  channelCheckedAt: 'notUseful',
   createdAt: 'notUseful',
   updatedAt: 'notUseful',
 } satisfies Record<keyof Source, ShareDecision>;
