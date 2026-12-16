@@ -4,6 +4,8 @@ interface QuickPick {
   name: string;
   emoji: string;
   aliases: readonly string[];
+  /** Picks whose presence makes this one unlikely (a renter rarely has a mortgage). */
+  ruledOutBy?: readonly string[];
 }
 
 const JOINS = /\s*(?:&|\+|,|\/|\band\b|\bplus\b)\s*/i;
@@ -55,5 +57,13 @@ export const getOpenQuickPicks = <T extends QuickPick>(
       }),
   );
 
-  return picks.filter((pick) => !had.has(pick)).slice(0, count);
+  const hadNames = new Set([...had].map((pick) => pick.name));
+
+  return picks
+    .filter(
+      (pick) =>
+        !had.has(pick) &&
+        !(pick.ruledOutBy ?? []).some((name) => hadNames.has(name)),
+    )
+    .slice(0, count);
 };

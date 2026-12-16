@@ -3648,6 +3648,9 @@ export const FORM_FLOW_WORDS = {
   commonBills: 'Common bills',
   commonEnvelopes: 'Common envelopes',
   commonGoals: 'Common goals',
+  quickPicksHelp:
+    'Anything your plan already has, or something close to it, is left out, and the next suggestion takes its place.',
+  quickPicksEmpty: 'Your plan already has all of these.',
   cadenceTitle: 'Which pays does it get money from?',
   cadence: 'Pays',
   targetTitle: 'How much do you want to save?',
@@ -4239,12 +4242,19 @@ export const SPEND_PERIOD_WORDS = {
 export const QUICK_PICK_COUNT = { bill: 11, goal: 5, envelope: 5 } as const;
 
 export const BILL_QUICK_PICKS = [
-  { name: 'Rent', emoji: '🏠', priority: 'must', aliases: ['Apartment'] },
+  {
+    name: 'Rent',
+    emoji: '🏠',
+    priority: 'must',
+    aliases: ['Apartment'],
+    ruledOutBy: ['Mortgage'],
+  },
   {
     name: 'Mortgage',
     emoji: '🏡',
     priority: 'must',
     aliases: ['Home loan', 'House payment'],
+    ruledOutBy: ['Rent'],
   },
   { name: 'Electricity', emoji: '💡', aliases: ['Electric', 'Power'] },
   { name: 'Water', emoji: '🚰', aliases: ['Sewer'] },
@@ -4272,7 +4282,7 @@ export const BILL_QUICK_PICKS = [
     emoji: '📺',
     aliases: ['Netflix', 'Hulu', 'Disney+', 'HBO', 'Peacock', 'Paramount+'],
   },
-  { name: 'Gym', emoji: '🏋️', aliases: ['Fitness'] },
+  { name: 'Gym', emoji: '🏋️', aliases: ['Fitness', 'Health club'] },
   { name: 'Trash', emoji: '🗑️', aliases: ['Garbage', 'Waste'] },
   {
     name: 'Student loan',
@@ -4285,15 +4295,17 @@ export const BILL_QUICK_PICKS = [
     emoji: '🔑',
     priority: 'must',
     aliases: ['Renters insurance'],
+    ruledOutBy: ['Home insurance'],
   },
   {
     name: 'Home insurance',
     emoji: '🏘️',
     priority: 'must',
     aliases: ['Homeowners insurance', 'House insurance'],
+    ruledOutBy: ["Renter's insurance"],
   },
   { name: 'Childcare', emoji: '🧸', aliases: ['Daycare', 'Child care'] },
-  { name: 'Life insurance', emoji: '🌿', aliases: [] },
+  { name: 'Life insurance', emoji: '📜', aliases: [] },
   { name: 'Music', emoji: '🎵', aliases: ['Spotify', 'Apple Music'] },
   {
     name: 'Cloud storage',
@@ -4353,7 +4365,7 @@ export const ENVELOPE_QUICK_PICKS = [
     emoji: '🍽️',
     aliases: ['Eating out', 'Restaurants', 'Takeout', 'Dining'],
   },
-  { name: 'Gas', emoji: '⛽', aliases: ['Fuel', 'Gasoline'] },
+  { name: 'Gas', emoji: '⛽', aliases: ['Fuel', 'Gasoline', 'Gas station'] },
   { name: 'Household', emoji: '🧺', aliases: ['Home supplies'] },
   { name: 'Fun money', emoji: '🎟️', aliases: ['Entertainment'] },
   {
@@ -4362,8 +4374,12 @@ export const ENVELOPE_QUICK_PICKS = [
     aliases: ['Self care', 'Toiletries', 'Haircuts'],
   },
   { name: 'Clothes', emoji: '👕', aliases: ['Clothing'] },
-  { name: 'Pets', emoji: '🐾', aliases: ['Pet care', 'Pet supplies'] },
-  { name: 'Coffee', emoji: '☕', aliases: ['Cafe'] },
+  {
+    name: 'Pets',
+    emoji: '🐾',
+    aliases: ['Pet care', 'Pet supplies', 'Pet food', 'Dog', 'Cat'],
+  },
+  { name: 'Coffee', emoji: '☕', aliases: ['Cafe', 'Coffee shop'] },
   { name: 'Gifts', emoji: '🎁', aliases: ['Presents'] },
   {
     name: 'Health',

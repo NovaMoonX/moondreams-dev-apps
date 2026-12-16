@@ -263,11 +263,14 @@ function EnvelopeFormBody({
     () =>
       getOpenQuickPicks(
         ENVELOPE_QUICK_PICKS,
-        envelopes.map(({ version }) => version.payload.name),
+        [
+          ...envelopes.map(({ version }) => version.payload.name),
+          ...(draft?.takenNames ?? []),
+        ],
         QUICK_PICK_FILLER_WORDS.envelope,
         QUICK_PICK_COUNT.envelope,
       ),
-    [envelopes],
+    [envelopes, draft?.takenNames],
   );
   const groupChoices = getGroupChoices(
     groups.map(({ item, version }) => ({
@@ -366,6 +369,8 @@ function EnvelopeFormBody({
           {!editing && (
             <SuggestionChips
               label={FORM_FLOW_WORDS.commonEnvelopes}
+              help={FORM_FLOW_WORDS.quickPicksHelp}
+              emptyNote={FORM_FLOW_WORDS.quickPicksEmpty}
               suggestions={quickPicks.map(
                 (pick) => `${pick.emoji} ${pick.name}`,
               )}

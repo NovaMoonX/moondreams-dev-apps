@@ -75,7 +75,18 @@ assert.ok(
   withUtilities.includes('Car payment'),
   'car insurance is not a car payment',
 );
-assert.ok(withUtilities.includes('Mortgage'), 'rent is not a mortgage');
+assert.ok(
+  !withUtilities.includes('Mortgage'),
+  'someone who rents is not offered a mortgage',
+);
+assert.ok(
+  !bills(['Mortgage']).includes('Rent'),
+  'someone with a mortgage is not offered rent',
+);
+assert.ok(
+  !bills(['Renters insurance']).includes('Home insurance'),
+  "renter's insurance rules out home insurance",
+);
 assert.equal(withUtilities.length, 11, 'spots left open are backfilled');
 
 assert.ok(
@@ -91,6 +102,12 @@ assert.ok(
 assert.ok(
   envelopes(['Car wash']).includes('Gas'),
   'an unrelated name hides nothing',
+);
+assert.ok(
+  !envelopes(['Gas station', 'Pet food', 'Coffee shop']).some((name) =>
+    ['Gas', 'Pets', 'Coffee'].includes(name),
+  ),
+  'a place or a thing bought there counts as its envelope',
 );
 
 assert.ok(

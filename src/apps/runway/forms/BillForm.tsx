@@ -706,11 +706,14 @@ function BillFormBody({
     () =>
       getOpenQuickPicks(
         BILL_QUICK_PICKS,
-        bills.map(({ version }) => version.payload.name),
+        [
+          ...bills.map(({ version }) => version.payload.name),
+          ...(draft?.takenNames ?? []),
+        ],
         QUICK_PICK_FILLER_WORDS.bill,
         QUICK_PICK_COUNT.bill,
       ),
-    [bills],
+    [bills, draft?.takenNames],
   );
   const groupChoices = getGroupChoices(
     groups.map(({ item, version }) => ({
@@ -1139,6 +1142,8 @@ function BillFormBody({
           {noun === 'bill' && !editing && (
             <SuggestionChips
               label={FORM_FLOW_WORDS.commonBills}
+              help={FORM_FLOW_WORDS.quickPicksHelp}
+              emptyNote={FORM_FLOW_WORDS.quickPicksEmpty}
               suggestions={quickPicks.map(toPickLabel)}
               onPick={(pick) => {
                 const found = quickPicks.find(

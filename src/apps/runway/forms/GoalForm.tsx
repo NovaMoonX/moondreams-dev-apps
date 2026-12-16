@@ -292,11 +292,14 @@ function GoalFormBody({
     () =>
       getOpenQuickPicks(
         GOAL_QUICK_PICKS,
-        goals.map(({ version }) => version.payload.name),
+        [
+          ...goals.map(({ version }) => version.payload.name),
+          ...(draft?.takenNames ?? []),
+        ],
         QUICK_PICK_FILLER_WORDS.goal,
         QUICK_PICK_COUNT.goal,
       ),
-    [goals],
+    [goals, draft?.takenNames],
   );
   const groupChoices = getGroupChoices(
     groups.map(({ item, version }) => ({
@@ -437,6 +440,8 @@ function GoalFormBody({
           />
           <SuggestionChips
             label={FORM_FLOW_WORDS.commonGoals}
+            help={FORM_FLOW_WORDS.quickPicksHelp}
+            emptyNote={FORM_FLOW_WORDS.quickPicksEmpty}
             suggestions={quickPicks.map((pick) => `${pick.emoji} ${pick.name}`)}
             onPick={(label) => {
               const found = quickPicks.find(
