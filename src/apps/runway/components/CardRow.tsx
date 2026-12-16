@@ -20,11 +20,11 @@ import {
 import { getMinimumDue } from '@apps/runway/engine/cards';
 import type { DateOnly, OpenCard } from '@apps/runway/types';
 import {
-  dayOf,
   describeCardDue,
   describeMinimumShort,
   getCardDueNow,
   getMinimumDueOn,
+  isCardDueSoon,
   getCardNameWithLastFour,
 } from '@apps/runway/utils/cardText';
 import { getLinkedStatement } from '@apps/runway/engine/moveTick';
@@ -89,11 +89,7 @@ function CardRow({
           link.cardDetails === 'needsConsent',
       ),
   );
-  // Beside a minimum a "not paid by" tail would run the line to three rows at 320px, so only the date stays.
-  const dueText =
-    isMinimumShown && due?.rolledFrom
-      ? CARD_WORDS.dueOn(dayOf(due.dueOn))
-      : describeCardDue(card, today, due);
+  const dueText = describeCardDue(card, today, due, true);
   const detail =
     dueText ??
     (reserveCents > 0
@@ -120,6 +116,8 @@ function CardRow({
       name={name}
       leading={<BankBadge name={card.issuer} linkId={card.linkId} />}
       detail={parts.join(' ·\u00a0')}
+      isDetailWarning={isCardDueSoon(card, reserveCents, today, due)}
+      isDetailInked
       detailNote={isNotShared ? LINK_WORDS.notSharedShort : null}
       figure={formatCents(Math.max(0, reserveCents - pendingCents))}
       ariaLabel={`${name}${isNotShared ? `. ${LINK_WORDS.notSharedShort}` : ''}. Open`}
