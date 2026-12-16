@@ -551,6 +551,8 @@ export interface Announcement {
   title: string;
   body: string;
   expiresAt: number | null;
+  /** Whether posting it pushed the trip. `null` on announcements from before the choice existed, which all pushed. */
+  sendPush: boolean | null;
   /** uid -> ms timestamp of when that member dismissed this announcement for themselves —
    * it stays live for everyone else until it expires or an admin deletes it. */
   dismissedBy: Record<string, number>;

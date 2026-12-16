@@ -340,7 +340,7 @@ function NeedsYou({
         key={`announcement-${announcement.id}`}
         icon={Megaphone}
         title={announcement.title}
-        meta={announcement.body.split('\n')[0]}
+        meta={announcement.body.split('\n')[0] || undefined}
         onOpen={fromSheet(() => setOpenAnnouncementId(announcement.id))}
       />
     )),
@@ -850,7 +850,9 @@ function AnnouncementSheet({
           <p className='text-muted-foreground text-xs'>
             {ANNOUNCEMENT_SEVERITY_LABELS[announcement.severity]}
           </p>
-          <p className='text-sm whitespace-pre-line'>{announcement.body}</p>
+          {announcement.body && (
+            <p className='text-sm whitespace-pre-line'>{announcement.body}</p>
+          )}
           <p className='text-muted-foreground text-right text-xs'>
             - {authorName}
           </p>
