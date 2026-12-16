@@ -50,6 +50,7 @@ import { PinchOverlayContext } from '@apps/pinch/hooks/usePinchOverlay';
 import { PinchSessionContext } from '@apps/pinch/hooks/usePinchSession';
 import { useOutsideChanges } from '@apps/pinch/hooks/useOutsideChanges';
 import { useFreezePastDays } from '@apps/pinch/hooks/useFreezePastDays';
+import { useSourcePictures } from '@apps/pinch/hooks/useSourcePictures';
 import { usePinchSync } from '@apps/pinch/hooks/usePinchSync';
 import { usePinchTheme } from '@apps/pinch/hooks/usePinchTheme';
 import {
@@ -76,6 +77,11 @@ const getLinkedSubview = (): PinchSubview | null => {
   const open = new URLSearchParams(window.location.search).get('open');
   if (open === 'fridge') return { kind: 'containers' };
   return open === 'pantry' ? { kind: 'pantry' } : null;
+};
+
+const getLinkedRecipe = () => {
+  const id = new URLSearchParams(window.location.search).get('recipe');
+  return id ? { kind: 'recipe' as const, id, nonce: 0 } : null;
 };
 
 const getHistoryIndex = () => {
@@ -106,10 +112,10 @@ function Pinch() {
   >({});
   const homeTab = toStartTab(useAppSelector(selectPinchSettings).defaultTab);
   const [openTarget, setOpenTarget] = useState<{
-    kind: 'idea' | 'ingredient';
+    kind: 'idea' | 'ingredient' | 'recipe';
     id: string;
     nonce: number;
-  } | null>(null);
+  } | null>(getLinkedRecipe);
   const showTab = useCallback(
     (tab: PinchTab) => {
       setOpenTarget(null);
@@ -258,9 +264,10 @@ function Pinch() {
   }, [subview]);
 
   useEffect(() => {
-    if (!searchParams.has('open')) return;
+    if (!searchParams.has('open') && !searchParams.has('recipe')) return;
     const next = new URLSearchParams(searchParams);
     next.delete('open');
+    next.delete('recipe');
     setSearchParams(next, { replace: true });
   }, [searchParams, setSearchParams]);
 
@@ -269,6 +276,7 @@ function Pinch() {
   useLoadFeatureGates('pinch', user?.uid ?? null);
   usePinchSync(user?.uid ?? null, shownMonth);
   useFreezePastDays(user?.uid ?? null);
+  useSourcePictures(user?.uid ?? null);
 
   const requestedTab = searchParams.get('tab');
   const activeTab: PinchTab =
@@ -383,6 +391,9 @@ function Pinch() {
           key={`${resetCount}-${openTarget?.nonce ?? 0}`}
           uid={user.uid}
           openIdeaId={openTarget?.kind === 'idea' ? openTarget.id : undefined}
+          openRecipeId={
+            openTarget?.kind === 'recipe' ? openTarget.id : undefined
+          }
         />
       );
     }

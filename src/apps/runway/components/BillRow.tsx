@@ -9,7 +9,7 @@ import { selectLevel } from '@apps/runway/store/selectors/levelSelectors';
 import { selectBillCover } from '@apps/runway/store/selectors/billCoverSelectors';
 import { selectAllCards } from '@apps/runway/store/selectors/runwaySelectors';
 import { getCardName } from '@apps/runway/utils/cardText';
-import { formatDateOrdinalUTC } from '@/utils/formatUtils';
+import { formatDateOrdinalUTC, formatNearDayUTC } from '@/utils/formatUtils';
 import { formatCents } from '@/utils/moneyUtils';
 import ItemRow, { type ItemRowReorder } from '@apps/runway/components/ItemRow';
 import { useItemEmoji } from '@apps/runway/hooks/useItemEmoji';
@@ -26,6 +26,7 @@ import {
   ITEM_SHEET_R2_WORDS,
   PLAN_SELECT_WORDS,
   PRIORITY_LABELS,
+  HOLDS_PROMPT_WORDS,
 } from '@apps/runway/constants';
 import type { BillPayment } from '@apps/runway/engine/demands';
 import { effectiveStance, pick } from '@apps/runway/engine/stance';
@@ -45,8 +46,12 @@ import { useIsSelfPaying } from '@apps/runway/hooks/useSelfPaying';
 import { usePaidFromAction } from '@apps/runway/hooks/usePaidFromAction';
 import { usePaidWithAction } from '@apps/runway/hooks/usePaidWithAction';
 import { describeRange } from '@apps/runway/utils/rangeText';
+import KeptInMark from '@apps/runway/components/KeptInMark';
+import { useNeedsAccountChoice } from '@apps/runway/hooks/useHoldsPrompt';
 
 interface BillRowProps {
+  /** On Plan's own list: a dot after the name while no account is chosen for its money. */
+  hasKeptInMark?: boolean;
   bill: BillSealed;
   /** The next payment and what each income day sets aside for it; null once the bill has no payment left. */
   payment: BillPayment | null;
@@ -98,7 +103,9 @@ const getDueLine = (
 ) => {
   if (isUndated) return BILL_WORDS.needsDueDate;
   if (startsOn !== null && startsOn > today)
-    return BILL_WORDS.startsOn(formatDateOrdinalUTC(startsOn));
+    return BILL_WORDS.startsOn(
+      formatNearDayUTC(startsOn, today, formatDateOrdinalUTC),
+    );
   if (!payment) return 'No payment left';
   const date = describeDueDay(schedule, payment.dueOn, today);
   if (payment.paid)
@@ -144,7 +151,10 @@ function BillRow({
   billId,
   select,
   onHold,
+  hasKeptInMark = false,
 }: BillRowProps) {
+  const isChoiceAsked = useNeedsAccountChoice(itemId ?? '');
+  const isMarked = hasKeptInMark && isChoiceAsked;
   const stance = effectiveStance(planStance, bill.stanceOverride);
   const cents = pick(stance, bill.amount, 'expense');
   const paymentCents = payment && !payment.paid ? payment.totalCents : cents;
@@ -203,14 +213,16 @@ function BillRow({
 
   return (
     <ItemRow
+      logoItemId={billId ?? itemId}
       name={bill.name}
+      nameMark={isMarked && <KeptInMark />}
       emoji={emoji}
       detail={shownLine}
       isDetailWarning={isUndated && detailOverride === null}
       detailLead={detailLead}
       figure={amount}
       figureWord={figureWord}
-      ariaLabel={`${bill.name}, ${amount}${figureWord ? ` ${figureWord}` : ''}. ${detailLead ? `${detailLead.text}. ` : ''}${shownLine}. Open`}
+      ariaLabel={`${bill.name}, ${amount}${figureWord ? ` ${figureWord}` : ''}. ${detailLead ? `${detailLead.text}. ` : ''}${shownLine}. ${isMarked ? `${HOLDS_PROMPT_WORDS.unchosenMark}. ` : ''}Open`}
       onOpen={reorder ? undefined : onOpen}
       reorder={reorder}
       isHighlighted={isHighlighted}
@@ -273,7 +285,9 @@ export function BillSheet({
   const getDueFact = () => {
     if (isUndated) return null;
     if (payment?.paid)
-      return `${payment.paid.paidOn < payment.payOn ? 'paid ahead' : 'paid'}\u00a0${formatDateOrdinalUTC(payment.paid.paidOn)}`;
+      return payment.paid.paidOn < payment.payOn
+        ? `paid ahead\u00a0${formatDateOrdinalUTC(payment.paid.paidOn)}`
+        : `paid\u00a0${formatNearDayUTC(payment.paid.paidOn, today, formatDateOrdinalUTC)}`;
     if (payment)
       return `due\u00a0${describeDueDay(schedule, payment.dueOn, today)}`;
     return 'No payment left';

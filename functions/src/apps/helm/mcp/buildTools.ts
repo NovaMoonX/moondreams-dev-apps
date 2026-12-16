@@ -28,6 +28,7 @@ import { openForHelm, type HelmKey } from '../helmKey.js';
 import { openLiveTopic } from '../topicVersionStore.js';
 import { blocksOf, openLiveProcedure } from '../procedureStore.js';
 import type { SealedPayload } from '../../../appKeys/seal.js';
+import { SITE_ASSISTANT_NAME } from '../../../mcp/clientName.js';
 import {
   SITE_ACCOUNT_ID,
   readConnectorAppId,
@@ -132,6 +133,8 @@ interface AppChangeAnswer extends Pick<
 > {
   reply: { summary: string; lines: string[] };
   recipeId: string | null;
+  /** A web address that opens what changed; an app that has none leaves it out. */
+  link?: string | null;
 }
 
 export interface HelmToolScope {
@@ -1265,7 +1268,7 @@ export function buildHelmTools(scope: HelmToolScope) {
       input,
       actor: {
         kind: scope.outsideReadScopes ? 'outside' : 'nomos',
-        name: scope.assistantName ?? 'Helm',
+        name: scope.assistantName ?? SITE_ASSISTANT_NAME,
       },
       timeZone,
     }).catch((): AppActionResult => ({
@@ -1316,7 +1319,7 @@ export function buildHelmTools(scope: HelmToolScope) {
       connectorId: app.connectorId,
       actionId: option.id,
       input,
-      actor: { kind: 'outside', name: scope.assistantName ?? 'Helm' },
+      actor: { kind: 'outside', name: scope.assistantName ?? SITE_ASSISTANT_NAME },
       timeZone,
       canRead: scope.outsideReadScopes?.includes('apps') ?? false,
     }).catch((): AppActionResult => ({
@@ -1359,6 +1362,7 @@ export function buildHelmTools(scope: HelmToolScope) {
       summary: done.reply.summary,
       lines: done.reply.lines,
       ...(done.recipeId !== null && { recipeId: done.recipeId }),
+      ...(typeof done.link === 'string' && { link: done.link }),
       ...(!isFiled && {
         note: `The change is made and can be undone in ${appLabel}, but it could not be added to the person's list in Helm yet, so it can't be undone from there.`,
       }),

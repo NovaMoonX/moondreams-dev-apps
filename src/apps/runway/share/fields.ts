@@ -4,6 +4,7 @@ import type {
   MoneyRoute,
   HoldsPromptChoice,
   PlanNotify,
+  HomeSectionSetting,
   TrackingPeriod,
   SortingState,
   PlanDoc,
@@ -116,6 +117,7 @@ const PLAN_SEALED_FIELDS_FIELDS = {
   bankBackedSeenAt: 'notUseful',
   horizonNudgeDismissed: 'notUseful',
   homePins: 'notUseful',
+  homeSections: 'notUseful',
   timeZone: 'notUseful',
   moneyRoutes: 'notUseful',
 } satisfies Record<keyof PlanSealedFields, ShareDecision>;
@@ -130,6 +132,11 @@ const HOLDS_PROMPT_CHOICE_FIELDS = {
   isOff: 'notUseful',
   seenIds: 'notUseful',
 } satisfies Record<keyof HoldsPromptChoice, ShareDecision>;
+
+const HOME_SECTION_SETTING_FIELDS = {
+  id: 'notUseful',
+  isShown: 'notUseful',
+} satisfies Record<keyof HomeSectionSetting, ShareDecision>;
 
 const PLAN_NOTIFY_FIELDS = {
   needsHome: 'notUseful',
@@ -444,6 +451,8 @@ const PLAN_ITEM_DOC_FIELDS = {
 const MATCH_SEALED_FIELDS = {
   merchantKeys: 'notUseful',
   sourceKeys: 'notUseful',
+  logo: 'notUseful',
+  domain: 'notUseful',
 } satisfies Record<keyof MatchSealed, ShareDecision>;
 
 const CARD_DOC_FIELDS = {
@@ -810,6 +819,7 @@ const PURCHASE_SEALED_FIELDS = {
   amountCents: 'shared',
   merchant: 'shared',
   merchantLogo: 'notUseful',
+  merchantDomain: 'notUseful',
   bankName: 'notUseful',
   category: 'notUseful',
   ruleId: 'notUseful',
@@ -1007,6 +1017,7 @@ const DONE_FOR_YOU_SUBJECT_FIELDS = {
   purchaseId: 'never',
   merchant: 'never',
   merchantLogo: 'never',
+  merchantDomain: 'never',
   amountCents: 'never',
   ruleId: 'never',
   billId: 'never',
@@ -1046,6 +1057,7 @@ export const SHARE_FIELDS = {
   MoneyRoute: MONEY_ROUTE_FIELDS,
   HoldsPromptChoice: HOLDS_PROMPT_CHOICE_FIELDS,
   PlanNotify: PLAN_NOTIFY_FIELDS,
+  HomeSectionSetting: HOME_SECTION_SETTING_FIELDS,
   TrackingPeriod: TRACKING_PERIOD_FIELDS,
   SortingState: SORTING_STATE_FIELDS,
   PlanDoc: PLAN_DOC_FIELDS,
@@ -1150,6 +1162,7 @@ export const SHARE_FIELDS = {
 
 /** Exported types that are not stored, so have no fields to decide. */
 export const NOT_STORED: Record<string, string> = {
+  MatchBrand: 'opened view of the logo and website kept in MatchSealed',
   OpenPlan: 'decrypted view of PlanDoc',
   OpenAccount: 'decrypted view of AccountDoc',
   OpenCard: 'decrypted view of CardDoc',

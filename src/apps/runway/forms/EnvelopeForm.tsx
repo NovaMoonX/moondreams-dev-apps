@@ -5,6 +5,7 @@ import SuggestionChips from '@/components/SuggestionChips';
 import AmountField from '@/components/AmountField';
 import RevealChip from '@/components/RevealChip';
 import { Button, Input } from '@moondreamsdev/dreamer-ui/components';
+import { useToast } from '@moondreamsdev/dreamer-ui/hooks';
 
 import DraftRestoredNotice from '@/components/DraftRestoredNotice';
 import FormSheet from '@/components/FormSheet';
@@ -25,7 +26,12 @@ import { useAuth } from '@/hooks/useAuth';
 import { clearFormDraft } from '@lib/app/formDrafts';
 import { store, useAppSelector } from '@/store';
 import { getEventLink } from '@apps/runway/utils/eventLink';
+import { getOpenQuickPicks } from '@apps/runway/utils/quickPicks';
+import AddHereDoor from '@apps/runway/components/AddHereDoor';
+import AccountPicker from '@apps/runway/components/AccountPicker';
+import { setAccountHolds } from '@apps/runway/store/actions/accountActions';
 import {
+  selectAccounts,
   selectAllHorizonItems,
   selectResolvedPlan,
 } from '@apps/runway/store/selectors/runwaySelectors';
@@ -36,10 +42,14 @@ import {
   parseMoneyToCents,
 } from '@/utils/moneyUtils';
 import {
+  ACCOUNT_WORDS,
   CHANGE_WORDS,
   ENVELOPE_QUICK_PICKS,
+  QUICK_PICK_COUNT,
+  QUICK_PICK_FILLER_WORDS,
   FORM_DRAFT_PREFIX,
   FORM_FLOW_WORDS,
+  HOLDS_PROMPT_WORDS,
   MAX_EMOJI_LENGTH,
   MAX_NAME_LENGTH,
   PRIORITIES,
@@ -113,6 +123,8 @@ import { maskSummaries } from '@apps/runway/utils/maskSummaries';
 import { useMaskedText } from '@apps/runway/hooks/useMaskedText';
 import { useValuesHidden } from '@/hooks/useValuesHidden';
 
+const NO_ACCOUNT_VALUE = 'none';
+
 interface EnvelopeFormData extends FundingFormData, ExtrasFormData {
   name: string;
   priority: Priority | null;
@@ -122,11 +134,16 @@ interface EnvelopeFormData extends FundingFormData, ExtrasFormData {
   group: { choice: string; newText: string };
   /** Dollars as typed; empty for no limit. */
   max: string;
+  /** The open account whose money waits here, asked only when an envelope is added; null is not chosen. */
+  keptInAccountId: string | null;
 }
 
 const parseEnvelopeDraftFields = (stored: unknown) =>
   readDraftFields<EnvelopeFormData>(
-    withDraftDefaults(withExtrasDefault(stored), { pay: null }),
+    withDraftDefaults(withExtrasDefault(stored), {
+      pay: null,
+      keptInAccountId: null,
+    }),
     {
       ...fundingFieldChecks,
       name: isText,
@@ -134,6 +151,7 @@ const parseEnvelopeDraftFields = (stored: unknown) =>
       emoji: isNullableText,
       group: isPickOrCreate,
       max: isText,
+      keptInAccountId: isNullableText,
       extras: isExtrasAnswer,
     },
   );
@@ -177,6 +195,7 @@ export type EnvelopeStepId =
   | 'group'
   | 'priority'
   | 'extras'
+  | 'keptIn'
   | 'emoji'
   | 'max';
 
@@ -206,6 +225,7 @@ const getEditingData = (payload: EnvelopeSealed): EnvelopeFormData => ({
   emoji: payload.emoji,
   group: { choice: payload.groupId ?? '', newText: '' },
   max: centsToInputValue(payload.maxCents),
+  keptInAccountId: null,
   ...toExtrasForm(payload),
 });
 
@@ -216,6 +236,7 @@ const INITIAL_DATA: EnvelopeFormData = {
   emoji: null,
   group: { choice: '', newText: '' },
   max: '',
+  keptInAccountId: null,
   ...INITIAL_EXTRAS_FORM,
 };
 
@@ -256,6 +277,20 @@ function EnvelopeFormBody({
   const bills = useAppSelector((state) => selectBills(state, today));
   const goals = useAppSelector((state) => selectGoals(state, today));
   const groups = useAppSelector((state) => selectGroups(state, today));
+  const takenNames = draft?.takenNames?.join('\n') ?? '';
+  const quickPicks = useMemo(
+    () =>
+      getOpenQuickPicks(
+        ENVELOPE_QUICK_PICKS,
+        [
+          ...envelopes.map(({ version }) => version.payload.name),
+          ...(takenNames ? takenNames.split('\n') : []),
+        ],
+        QUICK_PICK_FILLER_WORDS.envelope,
+        QUICK_PICK_COUNT.envelope,
+      ),
+    [envelopes, takenNames],
+  );
   const groupChoices = getGroupChoices(
     groups.map(({ item, version }) => ({
       id: item.id,
@@ -267,6 +302,7 @@ function EnvelopeFormBody({
     value: id,
     label: name,
   }));
+  const openAccounts = useAppSelector(selectAccounts);
   const [startData] = useState<EnvelopeFormData>(() =>
     editing
       ? {
@@ -303,6 +339,7 @@ function EnvelopeFormBody({
   );
   const [error, setError] = useState<string | null>(null);
   const [isSaving, setIsSaving] = useState(false);
+  const { addToast } = useToast();
   const set = (patch: Partial<EnvelopeFormData>) =>
     setFormData((current) => ({ ...current, ...patch }));
 
@@ -316,6 +353,12 @@ function EnvelopeFormBody({
       .payload.envelopePriority;
     return startsWith ?? data.priority;
   };
+
+  const isKeptInAsked =
+    editing === undefined && !draft && openAccounts.length >= 2;
+  const keptInAccount =
+    openAccounts.find((account) => account.id === formData.keptInAccountId) ??
+    null;
 
   const hasDays = comingDays.length > 0 || !!draft;
   const blocker =
@@ -345,7 +388,7 @@ function EnvelopeFormBody({
           <Input
             variant='outline'
             aria-label={FORM_FLOW_WORDS.name}
-            placeholder='Groceries'
+            placeholder={quickPicks[0]?.name ?? 'Groceries'}
             maxLength={MAX_NAME_LENGTH}
             value={formData.name}
             onChange={(event) => set({ name: event.target.value })}
@@ -353,11 +396,13 @@ function EnvelopeFormBody({
           {!editing && (
             <SuggestionChips
               label={FORM_FLOW_WORDS.commonEnvelopes}
-              suggestions={ENVELOPE_QUICK_PICKS.map(
+              help={FORM_FLOW_WORDS.quickPicksHelp}
+              emptyNote={FORM_FLOW_WORDS.quickPicksEmpty}
+              suggestions={quickPicks.map(
                 (pick) => `${pick.emoji} ${pick.name}`,
               )}
               onPick={(label) => {
-                const found = ENVELOPE_QUICK_PICKS.find(
+                const found = quickPicks.find(
                   (pick) => `${pick.emoji} ${pick.name}` === label,
                 );
                 if (found) set({ name: found.name, emoji: found.emoji });
@@ -434,6 +479,50 @@ function EnvelopeFormBody({
       priority: getPriority(formData),
       set,
     }),
+    ...(isKeptInAsked
+      ? [
+          {
+            id: 'keptIn',
+            title: HOLDS_PROMPT_WORDS.formTitle,
+            summaryLabel: ACCOUNT_WORDS.keptInLabel,
+            summaryValue: keptInAccount?.name ?? HOLDS_PROMPT_WORDS.notSure,
+            isAnswered: true,
+            render: ({ moveOn }: QuestionControls) => (
+              <div className='space-y-3'>
+                <p className='text-muted-foreground text-sm'>
+                  {HOLDS_PROMPT_WORDS.pickerNote.envelope}
+                </p>
+                <AccountPicker
+                  label={ACCOUNT_WORDS.keptInLabel}
+                  accounts={openAccounts}
+                  none={{
+                    value: NO_ACCOUNT_VALUE,
+                    label: HOLDS_PROMPT_WORDS.notSure,
+                  }}
+                  value={keptInAccount?.id ?? NO_ACCOUNT_VALUE}
+                  onChange={(value) => {
+                    set({
+                      keptInAccountId: openAccounts.some(
+                        (account) => account.id === value,
+                      )
+                        ? value
+                        : null,
+                    });
+                    moveOn();
+                  }}
+                />
+                <AddHereDoor
+                  kinds={['account']}
+                  onAdded={({ id }) => {
+                    set({ keptInAccountId: id });
+                    moveOn();
+                  }}
+                />
+              </div>
+            ),
+          } satisfies QuestionStep,
+        ]
+      : []),
     {
       id: 'emoji',
       title: FORM_FLOW_WORDS.emojiTitle,
@@ -593,7 +682,7 @@ function EnvelopeFormBody({
     setIsSaving(true);
     try {
       const encryption = await getRunwayEncryption(user.uid);
-      await createEnvelope(user.uid, encryption, {
+      const { envelopeId } = await createEnvelope(user.uid, encryption, {
         startDate: today,
         startsOn: startsOn ?? null,
         envelope,
@@ -609,6 +698,26 @@ function EnvelopeFormBody({
           },
         ),
       });
+      if (isKeptInAsked && keptInAccount !== null) {
+        const isKeptSaved = await setAccountHolds(
+          user.uid,
+          encryption,
+          keptInAccount.id,
+          (current) => [...current, envelopeId],
+          openAccounts,
+          (id) => (id === envelopeId ? envelope.name : ''),
+        )
+          .then(() => true)
+          .catch((keptError) => {
+            console.error(keptError);
+            return false;
+          });
+        if (!isKeptSaved)
+          addToast({
+            title: HOLDS_PROMPT_WORDS.formNotSaved(envelope.name),
+            type: 'warning',
+          });
+      }
       onClose();
     } catch (saveError) {
       setError(

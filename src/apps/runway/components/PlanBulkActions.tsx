@@ -47,6 +47,7 @@ import {
   PRIORITIES,
   PRIORITY_LABELS,
 } from '@apps/runway/constants';
+import AddHereDoor from '@apps/runway/components/AddHereDoor';
 import { getPullAccounts } from '@apps/runway/engine/accounts';
 import { getBillPins } from '@apps/runway/engine/billShare';
 import { todayAsUtcDate } from '@apps/runway/engine/dates';
@@ -164,7 +165,8 @@ function PlanBulkActions({ view, ticked, onSaved }: PlanBulkActionsProps) {
   const [sheet, setSheet] = useState<Sheet | null>(null);
   const [isArchiving, setIsArchiving] = useState(false);
   const archivingRef = useRef(false);
-  const isTracking = isTrackingLevel(useAppSelector(selectLevel));
+  const level = useAppSelector(selectLevel);
+  const isTracking = isTrackingLevel(level);
   const allCards = useAppSelector(selectAllCards);
   const accounts = useAppSelector(selectAccounts);
   const heldByItem = useAppSelector(selectHeldByItem);
@@ -176,7 +178,8 @@ function PlanBulkActions({ view, ticked, onSaved }: PlanBulkActionsProps) {
     ? allCards.filter((card) => card.archivedAt === null)
     : [];
   const pullAccounts = getPullAccounts(accounts);
-  const shownAccounts = pullAccounts.length >= 2 ? pullAccounts : [];
+  const shownAccounts =
+    pullAccounts.length >= 2 || level === 'link' ? pullAccounts : [];
   const hasPaidWith = isTracking || shownAccounts.length > 0;
 
   const { dial } = usePriorityDial();
@@ -786,6 +789,16 @@ function PaidWithBody({
           onChange={setPayWay}
         />
       )}
+      <AddHereDoor
+        kinds={isTracking ? ['card', 'account'] : ['account']}
+        fits={({ kind, id }) =>
+          kind === 'card' ||
+          getPullAccounts(selectAccounts(store.getState())).some(
+            (account) => account.id === id,
+          )
+        }
+        onAdded={({ id }) => setPayWay(id)}
+      />
       {isTracking && (
         <PillGroup
           label={AUTO_PAY_WORDS.formToggle}

@@ -1547,8 +1547,45 @@ export const DRAFT_WORDS = {
   toppedUp: 'Topped up as far as the money allowed',
   holdsBlock:
     'This day cannot be confirmed until you choose for each item that is short.',
-  useThePlan: 'Undo my choices for this day',
   undoChoice: 'Undo my choice',
+} as const;
+
+/** Reviewing and undoing everything the person changed for one income day. */
+export const DAY_CHANGES_WORDS = {
+  action: (count: number) =>
+    count === 1
+      ? 'Undo the change to this pay'
+      : `Undo ${count} changes to this pay`,
+  actionSub: (names: readonly string[]) => {
+    const fits = (count: number) =>
+      count === 1 || names.slice(0, count).join(', ').length <= 34;
+    const shown = [1, 2].filter(fits).length;
+    return names.length <= shown
+      ? joinNames(names)
+      : `${names.slice(0, shown).join(', ')} and ${names.length - shown} more`;
+  },
+  title: 'Undo the changes to this pay?',
+  intro: 'Each goes back to what the plan gives it.',
+  amount: (now: string, plan: string) =>
+    `Set to ${now} for this pay\u00a0→ back to ${plan}`,
+  amountHidden: 'Set for this pay\u00a0→ back to the plan',
+  hold: (choice: string) => `You chose ${choice}\u00a0→ asks you again`,
+  pairingsName: 'Pay these first',
+  pairings: (now: string, plan: string) => `${now}\u00a0→ ${plan}`,
+  pairingsNone: 'Nothing',
+  confirm: (count: number) => (count === 1 ? 'Undo it' : `Undo all ${count}`),
+  cancel: 'Keep them',
+  undone: (count: number) =>
+    count === 1
+      ? 'This pay is back to the plan'
+      : `${count} changes undone. This pay is back to the plan`,
+  undo: 'Undo',
+  undoFailed: 'Your changes were not put back. Nothing was changed.',
+  changedSince:
+    'This pay changed while you were looking, so nothing was undone. Look over the list again.',
+  undoChangedSince:
+    'This pay changed again since, so your changes were not put back.',
+  saveFailed: 'This did not save. Nothing was changed.',
 } as const;
 
 export const PACE_WORDS = {
@@ -2065,8 +2102,7 @@ export const TRACK_INVITE_WORDS = {
 
 export const HOME_ACCOUNTS_WORDS = {
   title: 'Accounts',
-  titleWithCards: 'Accounts and cards',
-  seeAll: 'See all',
+  manage: 'Manage accounts',
   offerTitle: 'Add your accounts so paydays can say where your money goes',
   offerLaterFailed: 'Couldn’t put this off',
   offerBody:
@@ -2076,6 +2112,22 @@ export const HOME_ACCOUNTS_WORDS = {
   offerRow: 'Add your accounts',
   offerRowSub: 'So paydays can say where your money goes',
   failed: 'That did not save. Nothing was changed.',
+} as const;
+
+export const HOME_SECTIONS_WORDS = {
+  title: 'Customize Home',
+  subtitle: 'Choose what Home shows, and in what order.',
+  names: {
+    accounts: 'Accounts',
+    cards: 'Cards',
+    envelopes: 'Envelopes',
+    nextIncome: 'Next income day',
+  },
+  dragHandle: 'Drag to rearrange',
+  showOne: (name: string) => `Show ${name} on Home`,
+  failed: 'That didn’t save. Try again.',
+  empty: 'You’ve hidden everything below. Choose what Home shows.',
+  emptyAction: 'Customize Home',
 } as const;
 
 export const HOME_WORDS = {
@@ -2270,6 +2322,7 @@ export const SPEND_WORDS = {
   receiptAdding: 'Adding the receipt.',
   receiptOpening: 'Opening the receipt.',
   receiptHidden: 'Show amounts to see it',
+  receiptHiddenFullScreen: 'Hidden with your amounts',
   removeReceiptFile: 'Remove photo',
   removeAllReceiptFiles: 'Remove all',
   receiptsHeld: (count: number) =>
@@ -2291,6 +2344,7 @@ export const SPEND_WORDS = {
     count === 1 ? 'Receipt added' : 'Receipts added',
   receiptAddFailed: 'The receipt did not upload. Nothing was changed.',
   viewReceipt: 'View this receipt',
+  openReceiptFullScreen: 'Open the receipt full screen',
   previousReceipt: 'Previous receipt',
   nextReceipt: 'Next receipt',
   receiptPosition: (at: number, total: number) => `${at} of ${total}`,
@@ -3555,7 +3609,10 @@ export const HOME_PIN_WORDS = {
   unpinnedToast: (name: string) => `${name} is no longer pinned`,
   failed: "Your pins weren't saved. Check your connection and try again.",
 } as const;
-export { CARD_DUE_WARN_DAYS } from '@apps/runway/engine/engineConstants';
+export {
+  CARD_DUE_SOON_DAYS,
+  CARD_DUE_WARN_DAYS,
+} from '@apps/runway/engine/engineConstants';
 /** How many days ahead Home's warning row counts a Horizon shortfall. */
 export const HORIZON_WARN_DAYS = 30;
 
@@ -3648,6 +3705,9 @@ export const FORM_FLOW_WORDS = {
   commonBills: 'Common bills',
   commonEnvelopes: 'Common envelopes',
   commonGoals: 'Common goals',
+  quickPicksHelp:
+    'Leaves out what you already have, anything close to it, and anything that rarely goes with it, such as Mortgage beside Rent. The next suggestion takes its place.',
+  quickPicksEmpty: 'Nothing left to suggest.',
   cadenceTitle: 'Which pays does it get money from?',
   cadence: 'Pays',
   targetTitle: 'How much do you want to save?',
@@ -4180,6 +4240,12 @@ export const SPEND_KINDS = [
   'notCounted',
 ] as const;
 
+/** The headings over a list of the person's cards and accounts when it holds both. */
+export const BANK_CHOICE_WORDS = {
+  cards: 'Cards',
+  accounts: 'Accounts',
+} as const;
+
 export const SPEND_FILTER_WORDS = {
   label: 'Filter purchases',
   kind: 'Kind',
@@ -4189,7 +4255,8 @@ export const SPEND_FILTER_WORDS = {
     refunds: 'Refunds',
     notCounted: 'Not counted',
   },
-  paidWith: 'Card or account',
+  cards: 'Cards',
+  accounts: 'Accounts',
   where: 'Where it went',
   needsHome: 'Needs a home',
   freeToSpend: 'Free to Spend',
@@ -4235,35 +4302,168 @@ export const SPEND_PERIOD_WORDS = {
   loading: 'Getting these purchases.',
 } as const;
 
+export const QUICK_PICK_COUNT = { bill: 11, goal: 5, envelope: 5 } as const;
+
 export const BILL_QUICK_PICKS = [
-  { name: 'Rent', emoji: '🏠', priority: 'must' },
-  { name: 'Mortgage', emoji: '🏡', priority: 'must' },
-  { name: 'Electricity', emoji: '💡' },
-  { name: 'Water', emoji: '🚰' },
-  { name: 'Internet', emoji: '🌐' },
-  { name: 'Phone', emoji: '📱' },
-  { name: 'Car payment', emoji: '🚗' },
-  { name: 'Car insurance', emoji: '🛡️', priority: 'must' },
-  { name: 'Health insurance', emoji: '🩺', priority: 'must' },
-  { name: 'Streaming', emoji: '📺' },
-  { name: 'Gym', emoji: '🏋️' },
+  {
+    name: 'Rent',
+    emoji: '🏠',
+    priority: 'must',
+    aliases: ['Apartment'],
+    ruledOutBy: ['Mortgage'],
+  },
+  {
+    name: 'Mortgage',
+    emoji: '🏡',
+    priority: 'must',
+    aliases: ['Home loan', 'House payment'],
+    ruledOutBy: ['Rent'],
+  },
+  { name: 'Electricity', emoji: '💡', aliases: ['Electric', 'Power'] },
+  { name: 'Water', emoji: '🚰', aliases: ['Sewer'] },
+  { name: 'Internet', emoji: '🌐', aliases: ['Wifi', 'Wi-Fi', 'Broadband'] },
+  { name: 'Phone', emoji: '📱', aliases: ['Cell', 'Mobile'] },
+  {
+    name: 'Car payment',
+    emoji: '🚗',
+    aliases: ['Car loan', 'Auto loan', 'Car note', 'Auto payment'],
+  },
+  {
+    name: 'Car insurance',
+    emoji: '🛡️',
+    priority: 'must',
+    aliases: ['Auto insurance'],
+  },
+  {
+    name: 'Health insurance',
+    emoji: '🩺',
+    priority: 'must',
+    aliases: ['Medical insurance'],
+  },
+  {
+    name: 'Streaming',
+    emoji: '📺',
+    aliases: ['Netflix', 'Hulu', 'Disney+', 'HBO', 'Peacock', 'Paramount+'],
+  },
+  { name: 'Gym', emoji: '🏋️', aliases: ['Fitness', 'Health club'] },
+  { name: 'Trash', emoji: '🗑️', aliases: ['Garbage', 'Waste'] },
+  {
+    name: 'Student loan',
+    emoji: '🎓',
+    priority: 'must',
+    aliases: ['Student loans'],
+  },
+  {
+    name: "Renter's insurance",
+    emoji: '🔑',
+    priority: 'must',
+    aliases: ['Renters insurance'],
+    ruledOutBy: ['Home insurance'],
+  },
+  {
+    name: 'Home insurance',
+    emoji: '🏘️',
+    priority: 'must',
+    aliases: ['Homeowners insurance', 'House insurance'],
+    ruledOutBy: ["Renter's insurance"],
+  },
+  { name: 'Childcare', emoji: '🧸', aliases: ['Daycare', 'Child care'] },
+  { name: 'Life insurance', emoji: '📜', aliases: [] },
+  { name: 'Music', emoji: '🎵', aliases: ['Spotify', 'Apple Music'] },
+  {
+    name: 'Cloud storage',
+    emoji: '☁️',
+    aliases: ['iCloud', 'Google One', 'Dropbox'],
+  },
+  { name: 'Pet insurance', emoji: '🐾', aliases: [] },
 ] as const;
 
 export const GOAL_QUICK_PICKS = [
-  { name: 'Emergency fund', emoji: '🛟' },
-  { name: 'Vacation', emoji: '🏖️' },
-  { name: 'New car', emoji: '🚗' },
-  { name: 'Home repairs', emoji: '🛠️' },
-  { name: 'Holiday gifts', emoji: '🎁' },
+  {
+    name: 'Emergency fund',
+    emoji: '🛟',
+    aliases: ['Emergency', 'Emergency cushion', 'Rainy day'],
+  },
+  { name: 'Vacation', emoji: '🏖️', aliases: ['Travel', 'Trip', 'Getaway'] },
+  { name: 'New car', emoji: '🚗', aliases: ['Car', 'Next car'] },
+  {
+    name: 'Home repairs',
+    emoji: '🛠️',
+    aliases: ['House repairs', 'Home maintenance'],
+  },
+  {
+    name: 'Holiday gifts',
+    emoji: '🎁',
+    aliases: ['Christmas', 'Holidays'],
+  },
+  {
+    name: 'Down payment',
+    emoji: '🔑',
+    aliases: ['New home', 'New house'],
+  },
+  {
+    name: 'Pay off debt',
+    emoji: '💳',
+    aliases: ['Debt', 'Debt payoff'],
+  },
+  { name: 'Wedding', emoji: '💍', aliases: [] },
+  {
+    name: 'New laptop',
+    emoji: '💻',
+    aliases: ['Laptop', 'Computer', 'New computer'],
+  },
+  { name: 'Moving', emoji: '📦', aliases: ['Move'] },
+  { name: 'Education', emoji: '📚', aliases: ['School', 'Tuition', 'College'] },
+  { name: 'New phone', emoji: '📱', aliases: ['Phone'] },
+  { name: 'Furniture', emoji: '🛋️', aliases: ['New furniture', 'Couch'] },
+  { name: 'Medical', emoji: '🩹', aliases: ['Medical bills', 'Health'] },
+  { name: 'Baby', emoji: '👶', aliases: ['New baby'] },
+  { name: 'Retirement', emoji: '🌅', aliases: ['IRA', '401k'] },
 ] as const;
 
 export const ENVELOPE_QUICK_PICKS = [
-  { name: 'Groceries', emoji: '🛒' },
-  { name: 'Dining out', emoji: '🍽️' },
-  { name: 'Gas', emoji: '⛽' },
-  { name: 'Household', emoji: '🧺' },
-  { name: 'Fun money', emoji: '🎟️' },
+  { name: 'Groceries', emoji: '🛒', aliases: ['Supermarket'] },
+  {
+    name: 'Dining out',
+    emoji: '🍽️',
+    aliases: ['Eating out', 'Restaurants', 'Takeout', 'Dining'],
+  },
+  { name: 'Gas', emoji: '⛽', aliases: ['Fuel', 'Gasoline', 'Gas station'] },
+  { name: 'Household', emoji: '🧺', aliases: ['Home supplies'] },
+  { name: 'Fun money', emoji: '🎟️', aliases: ['Entertainment'] },
+  {
+    name: 'Personal care',
+    emoji: '🧴',
+    aliases: ['Self care', 'Toiletries', 'Haircuts'],
+  },
+  { name: 'Clothes', emoji: '👕', aliases: ['Clothing'] },
+  {
+    name: 'Pets',
+    emoji: '🐾',
+    aliases: ['Pet care', 'Pet supplies', 'Pet food', 'Dog', 'Cat'],
+  },
+  { name: 'Coffee', emoji: '☕', aliases: ['Cafe', 'Coffee shop'] },
+  { name: 'Gifts', emoji: '🎁', aliases: ['Presents'] },
+  {
+    name: 'Health',
+    emoji: '💊',
+    aliases: ['Medical', 'Pharmacy', 'Medicine'],
+  },
+  {
+    name: 'Transit',
+    emoji: '🚌',
+    aliases: ['Transportation', 'Rideshare'],
+  },
+  { name: 'Kids', emoji: '🧒', aliases: ['Children'] },
+  { name: 'Hobbies', emoji: '🎨', aliases: [] },
 ] as const;
+
+/** Words a person adds to a name that don't change which common item it is ("Electric bill", "Vacation fund", "Grocery budget"). */
+export const QUICK_PICK_FILLER_WORDS = {
+  bill: ['bill', 'bills', 'monthly'],
+  goal: ['fund', 'savings', 'saving', 'for'],
+  envelope: ['budget', 'spending', 'money'],
+} as const;
 
 // Round 4, package F: views an item sheet swaps in, and one wording for the action views.
 export const ITEM_VIEW_WORDS = {
@@ -5048,6 +5248,9 @@ export const BILL_PAY_WORDS = {
   title: 'What is it charged to?',
   label: 'Charged to',
   cardDetail: 'Credit card',
+  linkNote:
+    'Pick an account and its money waits there too. Skip it and it stays marked.',
+  linkNoteNoKeep: 'Skip it and the bill stays marked until you choose.',
   fromBank: 'Your bank account',
 } as const;
 
@@ -5109,7 +5312,8 @@ export const ACCOUNT_WORDS = {
   changeMainSet: (name: string) => `Your main account is now ${name}`,
   changeMainCleared: 'Cleared the main account choice',
   keptIn: (name: string) => `Kept in · ${name}`,
-  keptInNone: 'Kept in · No account yet',
+  keptInLabel: 'Kept in',
+  keptInChooseNote: 'Choose',
   keptInSetAside: (amount: string) => `${amount} set aside`,
   keptInMain: 'Your main account',
   keptInForNow: (name: string) => `Counted in ${name} for now · Choose`,
@@ -5492,8 +5696,8 @@ export const CARD_WORDS = {
   minimumQuick: (amount: string) => `Minimum ${amount}`,
   everythingQuick: (amount: string) => `Everything waiting ${amount}`,
   quickAmounts: 'Or pay',
-  minimumDueOn: (date: string) => `Due\u00a0${date}`,
-  minimumWasDue: (date: string) => `Was due\u00a0${date}`,
+  minimumDueOn: (when: string) => `Due ${when}`,
+  minimumWasDue: (when: string) => `Was due ${when}`,
   minimumPaid: 'Paid',
   minimumPaidDetail: (amount: string, date: string) =>
     `You paid ${amount} on\u00a0${date}`,
@@ -5525,32 +5729,29 @@ export const CARD_WORDS = {
     `${bank} doesn\u2019t share card minimums with Runway, so this card shows none`,
   homeTitle: 'Cards',
   homeSeeAll: 'See all',
-  homeSeeAllCards: 'See all cards',
   totalOwed: (amount: string) => `${amount} waiting to be paid on your cards`,
   nothingOwed: 'Nothing waiting to be paid on your cards',
-  dueWarning: (name: string, date: string, amount: string) =>
-    `${name} is due\u00a0${date} · ${amount} waiting`,
-  dueTodayWarning: (name: string, amount: string) =>
-    `${name} is due today · ${amount} waiting`,
+  dueWarning: (name: string, when: string, amount: string) =>
+    `${name} is due ${when} · ${amount} waiting`,
   dueWarningMinimum: (
     name: string,
-    date: string,
+    when: string,
     minimum: string,
     amount: string,
-  ) => `${name} is due\u00a0${date} · ${minimum} minimum, ${amount} waiting`,
-  dueTodayWarningMinimum: (name: string, minimum: string, amount: string) =>
-    `${name} is due today · ${minimum} minimum, ${amount} waiting`,
+  ) => `${name} is due ${when} · ${minimum} minimum, ${amount} waiting`,
   dueWarningPastMinimum: (
     name: string,
-    date: string,
+    when: string,
     minimum: string,
     amount: string,
-  ) => `${name} was due\u00a0${date} · ${minimum} minimum, ${amount} waiting`,
+  ) => `${name} was due ${when} · ${minimum} minimum, ${amount} waiting`,
   dueWarningOpen: 'Pay it off',
-  dueWarningPast: (name: string, date: string, amount: string) =>
-    `${name} was due\u00a0${date} · ${amount} waiting`,
+  dueWarningPast: (name: string, when: string, amount: string) =>
+    `${name} was due ${when} · ${amount} waiting`,
   notPaidBy: (date: string) => `Not paid by ${date}`,
-  pastDueSince: (date: string) => `Past due since ${date}`,
+  pastDueSince: (when: string) => `Past due since ${when}`,
+  pastDueNear: (when: string) => `Was due ${when}`,
+  overdue: 'Overdue',
   dueRolled: (due: string, since: string) =>
     `Due\u00a0${due} · not paid by ${since}`,
   changeAdded: (name: string, owed: string | null) =>
@@ -5600,7 +5801,57 @@ export const HOLDS_PROMPT_WORDS = {
       ? 'Choose where each is kept so every dollar has a home.'
       : `Until you choose, they count in ${main}.`,
   next: 'Choose where they are kept',
+  intro:
+    'Money set aside from your pays waits in an account until it is paid or spent. Choose which one for each of these.',
+  whyLabel: 'Why it matters',
+  whyTitle: 'Why choose an account',
+  why: "Some money builds up over more than one paycheck: a yearly bill, a card's annual fee, or a car payment split across two pays. Choosing where it waits tells each payday which account to move it to, and explains what every account holds.",
+  sections: {
+    bill: {
+      title: 'Bills',
+      note: 'Set aside from your pays, waiting until each is due',
+    },
+    goal: {
+      title: 'Goals',
+      note: 'What you save toward each waits until you use it',
+    },
+    envelope: {
+      title: 'Envelopes',
+      note: 'What goes in each waits until you spend it',
+    },
+  },
+  builds: {
+    savedUp: 'saved up over several pays',
+    spread: 'spread across your pays',
+    payBefore: 'from the pay right before it is due',
+    pickedPay: 'from the pay you picked',
+    goal: 'Saved up each pay',
+    goalIdle: 'Not saving for it yet',
+    envelopeIdle: 'Nothing goes in for now',
+  },
+  unchosenMark: 'An account to choose',
+  sheetSub: {
+    bill: 'Where it waits until due',
+    goal: 'Where its savings wait',
+    envelope: 'Where it waits until spent',
+  },
+  pickerNote: {
+    bill: 'What your pays set aside for it waits here until it is due, so each payday knows where to move it.',
+    goal: 'What you save toward it waits here, so each payday knows where to move it.',
+    envelope:
+      'What goes in it waits here until you spend it, so each payday knows where to move it.',
+  },
   accountLabel: (name: string) => `Account for ${name}`,
+  formTitle: 'Where will its money wait?',
+  formNotSaved: (name: string) =>
+    `${name} was added, but where it is kept did not save. Open it and choose Kept in.`,
+  keptWithCharge: (name: string, account: string) =>
+    `${name} is now kept in ${account}, the account it is charged to`,
+  keptWithChargeFailed: (name: string) =>
+    `${name} is saved, but it couldn't be kept in its account. Choose Kept in on its sheet.`,
+  keptUndoFailed: "That couldn't be undone. Choose Kept in on its sheet.",
+  undo: 'Undo',
+  pickerTitle: 'Where is it kept?',
   notSure: 'Not chosen yet',
   screenTitle: 'Where things are kept',
   save: 'Save',
@@ -5614,6 +5865,30 @@ export const HOLDS_PROMPT_WORDS = {
   skipFailed: 'That did not save. Nothing was changed.',
   discardTitle: 'Discard your picks?',
   discardMessage: 'Nothing is saved until you tap Save.',
+  select: 'Select',
+  selectRow: (name: string) => `Select ${name}`,
+  selectedCount: (count: number) => `${count} selected`,
+  done: 'Done',
+  selectAll: 'Select all',
+  clearAll: 'Clear all',
+  groupTick: (label: string) => `Select every one in ${label}`,
+  groupUntick: (label: string) => `Clear every one in ${label}`,
+  onlyNotChosen: (count: number) => `Not chosen yet · ${count}`,
+  allChosen: 'Every one has an account chosen. Tap Save to keep them.',
+  allChosenSelecting: 'Every one has an account chosen.',
+  nothingTicked: 'Tick the ones that wait in the same account.',
+  bulkChoose: 'Choose an account',
+  bulkPickTitle: 'Where are they kept?',
+  bulkPickFor: (names: readonly string[]) =>
+    names.length <= 2
+      ? `For ${joinNames(names)}`
+      : `For ${names[0]} and ${names.length - 1} more`,
+  bulkPickNote: 'Each payday moves their money here.',
+  bulkResult: (count: number, accountName: string | null) =>
+    accountName === null
+      ? `${count} set back to not chosen`
+      : `${count} set to ${accountName}`,
+  bulkUndo: 'Undo',
 } as const;
 
 export const BANK_BACKED_WORDS = {
@@ -6678,3 +6953,23 @@ export const STORE_ORDER_WORDS = {
   outcomeCancelDetail: 'A cancelled order',
   undoneFailed: 'That was not undone. Nothing was changed.',
 } as const;
+
+/** The way out of a pick of the person's accounts or cards that lacks the one they mean. */
+export const ADD_HERE_WORDS = {
+  door: (kinds: readonly ('account' | 'card')[]) =>
+    kinds.length > 1
+      ? 'Not here? Add an account or card'
+      : kinds[0] === 'card'
+        ? 'Not here? Add a card'
+        : 'Not here? Add an account',
+  kindTitle: 'What do you want to add?',
+  kindAccount: 'An account',
+  kindAccountHelp: 'Checking or savings',
+  kindCard: 'A card',
+  kindCardHelp: 'A credit card',
+  methodTitle: 'How do you want to add it?',
+  linkedNone: 'Linked. None of them can be picked for this.',
+  linkedMany: 'Linked. Pick the one you meant from the list.',
+  notFit: 'Saved. It can’t be picked for this, so it isn’t in the list.',
+  notShown: 'Saved. It will be in the list in a moment.',
+};

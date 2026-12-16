@@ -9,6 +9,7 @@ import type {
 import { z } from 'zod';
 
 import type { AppActionResult } from '../../../connections/registry.js';
+import { FALLBACK_NAME, SITE_ASSISTANT_NAME } from '../../../mcp/clientName.js';
 import {
   createOptionMatcher,
   toDisplayCase,
@@ -26,7 +27,7 @@ import {
   matchIngredientWithNote,
   suggestIngredients,
 } from './ingredientMatch.js';
-import { planTweakUndo } from './notes.js';
+import { getStepAnchor, planTweakUndo } from './notes.js';
 import { DISH_CATEGORIES } from './pinchConstants.js';
 import {
   MAX_IDEA_NOTE_LENGTH,
@@ -43,11 +44,13 @@ import {
   MAX_RECIPE_DESCRIPTION_LENGTH,
   MAX_RECIPE_INGREDIENTS,
   MAX_RECIPE_LINKS,
+  MAX_RECIPE_NOTE_LENGTH,
   MAX_RECIPE_STEPS,
   MAX_RECIPE_TITLE_LENGTH,
   MAX_SERVING_AMOUNT,
   MAX_SHOPPING_AMOUNT,
   MAX_SHOPPING_NOTE_LENGTH,
+  MAX_SOURCE_LABEL_LENGTH,
   MAX_STEP_LENGTH,
   MEAL_TYPE_LABELS,
   MEAL_TYPES,
@@ -73,6 +76,7 @@ import type {
   RecipeNote,
   ResolvedIngredient,
   ShoppingItem,
+  Source,
   Unit,
 } from './pinchTypes.js';
 import {
@@ -94,7 +98,8 @@ export type OutsideChangeKind =
   | 'mealPlanned'
   | 'shoppingAdded'
   | 'ideaSaved'
-  | 'nutritionFilled';
+  | 'nutritionFilled'
+  | 'tipsAdded';
 
 export type ChangeUndoFrom = 'pinch' | 'helm';
 
@@ -126,6 +131,8 @@ export interface OutsideChange {
   createdIngredientIds: string[] | null;
   /** The ingredients a fill gave nutrition, and whether it had to write a catalog ingredient's record. */
   filledNutrition: { ingredientId: string; createdRecord: boolean }[] | null;
+  /** The tips a `tipsAdded` change wrote, which its Undo deletes while each is unedited. */
+  tipIds: string[] | null;
   undoneAt: number | null;
   undoneBy: ChangeUndoFrom | null;
   createdAt: number;
@@ -159,7 +166,13 @@ export interface ChangeData {
   changes: { id: string; title: string; lines: string[] }[];
   /** The recipe a change made or edited, to pass on to the recipe tools. */
   recipeId: string | null;
+  /** The web address that opens that recipe in Pinch, for the assistant to hand the person. */
+  link: string | null;
 }
+
+/** The address that opens one recipe in Pinch: its drawer over the Recipes tab. */
+export const toRecipeLink = (recipeId: string) =>
+  `https://apps.moondreams.dev/pinch?tab=recipes&recipe=${encodeURIComponent(recipeId)}`;
 
 /** The ingredients a change reads to match names; a kitchen at the limit may hold more than it saw, so a new one is refused there rather than risk a copy. */
 const INGREDIENT_LIMIT = 2000;
@@ -224,6 +237,7 @@ const changeRecord = (
         | 'ideaId'
         | 'createdIngredientIds'
         | 'filledNutrition'
+        | 'tipIds'
       >
     >,
 ): OutsideChange => ({
@@ -239,6 +253,7 @@ const changeRecord = (
   ideaId: null,
   createdIngredientIds: null,
   filledNutrition: null,
+  tipIds: null,
   undoneAt: null,
   undoneBy: null,
   createdAt: ctx.now,
@@ -256,6 +271,7 @@ const toData = (
   lines: records.flatMap((record) => record.lines),
   changes: records.map(({ id, title, lines }) => ({ id, title, lines })),
   recipeId: records[0]?.recipeId ?? null,
+  link: records[0]?.recipeId ? toRecipeLink(records[0].recipeId) : null,
 });
 
 const UNIT_WORDS: Record<string, Unit> = {
@@ -1093,7 +1109,10 @@ export const updateRecipe = async (
     const [found, notes] = await Promise.all([
       readLiveRecipe(transaction, recipeRef),
       transaction.get(
-        firestore.collection(kitchenPath(ctx.uid, 'notes')).count(),
+        firestore
+          .collection(kitchenPath(ctx.uid, 'notes'))
+          .where('recipeId', '==', recipeId)
+          .count(),
       ),
     ]);
     if (!found) return { status: 'notFound', message: NOT_FOUND_RECIPE };
@@ -1182,6 +1201,7 @@ export const updateRecipe = async (
         lines: [],
         changes: [],
         recipeId,
+        link: toRecipeLink(recipeId),
       });
     }
     const noteId = randomUUID();
@@ -1252,6 +1272,161 @@ export const updateRecipe = async (
   });
 };
 
+/** The person's source named for the assistant, or a new one to create with the recipe, so "Where it's from" names who added it. */
+const findAssistantSource = async (
+  firestore: Firestore,
+  transaction: Transaction,
+  ctx: ChangeContext,
+  label: string,
+): Promise<{ id: string; created: Source | null }> => {
+  const sources = await transaction.get(
+    firestore.collection(kitchenPath(ctx.uid, 'sources')),
+  );
+  const found = sources.docs.find(
+    (doc) =>
+      String(doc.get('label') ?? '')
+        .trim()
+        .toLowerCase() === label.toLowerCase(),
+  );
+  if (found) return { id: found.id, created: null };
+  const created: Source = {
+    id: randomUUID(),
+    label,
+    imagePath: null,
+    channelImageUrl: null,
+    channelCheckedAt: null,
+    createdAt: ctx.now,
+    updatedAt: ctx.now,
+  };
+  return { id: created.id, created };
+};
+
+const MAX_TIPS_PER_CALL = 10;
+
+export const ADD_TIPS_SHAPE = {
+  recipeId: z
+    .string()
+    .max(128)
+    .nullish()
+    .describe('A recipe id from pinch_read (action search_recipes).'),
+  tips: z
+    .array(
+      z.object({
+        text: z
+          .string()
+          .min(1)
+          .max(MAX_RECIPE_NOTE_LENGTH)
+          .describe(
+            'One piece of advice for anyone cooking it, in plain words: "Rest the dough 10 minutes so it rolls thin".',
+          ),
+        step: z
+          .number()
+          .int()
+          .min(1)
+          .max(MAX_RECIPE_STEPS)
+          .optional()
+          .describe(
+            "The step it is about, counted from 1 as pinch_read (action get_recipe) lists them, so cooking shows it with that step. Leave out for the whole recipe; a number past the recipe's last step reads as the whole recipe.",
+          ),
+      }),
+    )
+    .min(1)
+    .max(MAX_TIPS_PER_CALL)
+    .describe(
+      `Up to ${MAX_TIPS_PER_CALL} tips to add after the ones the recipe has. It only adds: it never changes or removes a tip or note.`,
+    ),
+};
+
+/** Adds tips to a recipe as the person's own TIP entries, each saying which assistant wrote it, in one transaction with the change record. */
+export const addTips = async (
+  firestore: Firestore,
+  ctx: ChangeContext,
+  input: Record<string, unknown>,
+): Promise<AppActionResult> => {
+  const recipeId = typeof input.recipeId === 'string' ? input.recipeId : '';
+  if (recipeId === '' || recipeId.includes('/')) {
+    return { status: 'notFound', message: NOT_FOUND_RECIPE };
+  }
+  const asked = (
+    (Array.isArray(input.tips) ? input.tips : []) as {
+      text?: unknown;
+      step?: unknown;
+    }[]
+  )
+    .map((entry) => ({
+      text: clipText(String(entry?.text ?? ''), MAX_RECIPE_NOTE_LENGTH),
+      step: readNumber(entry?.step),
+    }))
+    .filter((entry) => entry.text !== '')
+    .slice(0, MAX_TIPS_PER_CALL);
+  if (asked.length === 0) return refused('Send at least one tip with words.');
+  const recipeRef = ref(firestore, ctx.uid, 'recipes', recipeId);
+  return firestore.runTransaction(async (transaction) => {
+    const [found, notes] = await Promise.all([
+      readLiveRecipe(transaction, recipeRef),
+      transaction.get(
+        firestore
+          .collection(kitchenPath(ctx.uid, 'notes'))
+          .where('recipeId', '==', recipeId)
+          .count(),
+      ),
+    ]);
+    if (!found) return { status: 'notFound', message: NOT_FOUND_RECIPE };
+    if (notes.data().count + asked.length > SOFT_MAX_RECIPE_NOTES) {
+      return refused(
+        `Pinch keeps up to ${SOFT_MAX_RECIPE_NOTES} entries in its recipe notes and tips, and there is no room for ${asked.length === 1 ? 'another' : 'that many more'}, so nothing was added. The person can clear old notes in Pinch first.`,
+      );
+    }
+    const tips = asked.map((entry): RecipeNote => ({
+      id: randomUUID(),
+      recipeId,
+      kind: 'TIP',
+      text: entry.text,
+      changes: [],
+      cookId: null,
+      ...getStepAnchor(
+        found.recipe.steps,
+        entry.step === null ? null : entry.step - 1,
+      ),
+      reason: null,
+      previous: null,
+      resolvedAt: null,
+      resolvedBy: null,
+      by: toBy(ctx.actor),
+      createdAt: ctx.now,
+      updatedAt: ctx.now,
+    }));
+    const toLine = (tip: RecipeNote) =>
+      `${tip.stepIndex === null ? 'Tip' : `Tip for step ${tip.stepIndex + 1}`}: ${clipText(tip.text ?? '', 80)}`;
+    const record = changeRecord(ctx, {
+      kind: 'tipsAdded',
+      title: found.recipe.title,
+      lines: tips.map(toLine),
+      recipeId,
+      tipIds: tips.map((tip) => tip.id),
+    });
+    tips.forEach((tip) =>
+      transaction.create(ref(firestore, ctx.uid, 'notes', tip.id), tip),
+    );
+    transaction.create(
+      ref(firestore, ctx.uid, 'outsideChanges', record.id),
+      record,
+    );
+    const isTitleShown = ctx.allowedCategories.has('recipes');
+    const added = countOf(tips.length, 'tip');
+    return ok(
+      toData(`Added ${added} to ${found.recipe.title} in Pinch.`, [record], {
+        summary: `Added ${added} to ${isTitleShown ? found.recipe.title : 'the recipe'} in Pinch.`,
+        lines: tips.map((tip) =>
+          tip.stepIndex === null
+            ? 'Added a tip for the whole recipe'
+            : `Added a tip for step ${tip.stepIndex + 1}`,
+        ),
+      }),
+    );
+  });
+};
+
 export const addRecipe = async (
   firestore: Firestore,
   ctx: ChangeContext,
@@ -1271,6 +1446,14 @@ export const addRecipe = async (
     ctx.uid,
     input.collections,
   );
+  const assistantName = clipText(ctx.actor.name, MAX_SOURCE_LABEL_LENGTH);
+  // A fallback name stands for no one the person would recognise as a source.
+  const sourceLabel =
+    ctx.actor.kind === 'outside' &&
+    assistantName !== FALLBACK_NAME &&
+    assistantName !== SITE_ASSISTANT_NAME
+      ? assistantName
+      : '';
   const recipe: Recipe = {
     id,
     title,
@@ -1308,6 +1491,7 @@ export const addRecipe = async (
     collections.labels.length > 0
       ? `In ${collections.labels.map((label) => `“${label}”`).join(', ')}`
       : null,
+    sourceLabel === '' ? null : `Where it’s from: ${sourceLabel}`,
   ].filter((line): line is string => line !== null);
   const missedCategories = readMissedCategories(input.categories);
   const missedLine = [
@@ -1342,7 +1526,20 @@ export const addRecipe = async (
       firestore.collection(kitchenPath(ctx.uid, 'recipes')).count(),
     );
     if (count.data().count >= SOFT_MAX_RECIPES) return true;
-    transaction.create(ref(firestore, ctx.uid, 'recipes', id), recipe);
+    const source =
+      sourceLabel === ''
+        ? null
+        : await findAssistantSource(firestore, transaction, ctx, sourceLabel);
+    if (source?.created) {
+      transaction.create(
+        ref(firestore, ctx.uid, 'sources', source.id),
+        source.created,
+      );
+    }
+    transaction.create(ref(firestore, ctx.uid, 'recipes', id), {
+      ...recipe,
+      sourceId: source?.id ?? null,
+    });
     lines.value.created.forEach((entry) =>
       transaction.create(
         ref(firestore, ctx.uid, 'ingredients', entry.id),
@@ -1898,6 +2095,7 @@ export const addToShoppingList = async (
       lines: changeLines,
     })),
     recipeId: null,
+    link: null,
   });
 };
 
@@ -2525,6 +2723,32 @@ export const undoPinchOutsideChange = async (
       if (plan.kind === 'REFUSE') return refuse(plan.message);
       transaction.update(recipeRef, { ...plan.fields, updatedAt: now });
       transaction.delete(noteRef);
+      return finish();
+    }
+    if (record.kind === 'tipsAdded') {
+      const tipIds = Array.isArray(record.tipIds)
+        ? record.tipIds.filter(
+            (id): id is string => typeof id === 'string' && !id.includes('/'),
+          )
+        : [];
+      const tips = (
+        await Promise.all(
+          tipIds.map((id) => transaction.get(ref(firestore, uid, 'notes', id))),
+        )
+      ).filter((tip) => tip.exists);
+      if (tips.length === 0) {
+        return alreadyGone(
+          tipIds.length === 1
+            ? 'That tip is already gone.'
+            : 'Those tips are already gone.',
+        );
+      }
+      if (tips.some((tip) => tip.get('updatedAt') !== record.createdAt)) {
+        return refuse(
+          'A tip was edited since it was added, so the tips were left as they are. Delete them in Pinch if you want them gone.',
+        );
+      }
+      tips.forEach((tip) => transaction.delete(tip.ref));
       return finish();
     }
     if (record.kind === 'recipeAdded') {

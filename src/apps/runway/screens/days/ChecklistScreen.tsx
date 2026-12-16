@@ -14,10 +14,7 @@ import { useAuth } from '@/hooks/useAuth';
 import { useNow } from '@/hooks/useNow';
 import { store, useAppSelector } from '@/store';
 import { useRecordedEmojiResolver } from '@apps/runway/hooks/useItemEmoji';
-import {
-  formatDateOrdinalUTC,
-  formatRelativeDayUTC,
-} from '@/utils/formatUtils';
+import { formatDateOrdinalUTC, formatNearDayUTC } from '@/utils/formatUtils';
 import { formatCents, formatCentsShort } from '@/utils/moneyUtils';
 import ActionGroup from '@/components/ActionGroup';
 import ActionRow from '@/components/ActionRow';
@@ -220,7 +217,7 @@ function ChecklistBillRow({
           figureLabel='From this day'
           figure={amount}
           fact={[
-            `Due\u00a0${formatRelativeDayUTC(payment.dueOn, today, formatDateOrdinalUTC)}`,
+            `Due\u00a0${formatNearDayUTC(payment.dueOn, today, formatDateOrdinalUTC)}`,
             progress,
           ]
             .filter(Boolean)
@@ -387,6 +384,7 @@ function StaysList({ heading, stays }: { heading: string; stays: PayStays }) {
         {shown.map((item) => (
           <ItemRow
             key={item.itemId ?? 'free'}
+            logoItemId={item.itemId}
             name={
               item.itemId === null ? ACCOUNT_MOVE_WORDS.staysFree : item.name
             }
@@ -885,6 +883,7 @@ function ChecklistScreen({ day, lines }: ChecklistScreenProps) {
             {waiting.map(({ line, payment }) => (
               <ItemRow
                 key={line.lineId}
+                logoItemId={line.itemId}
                 name={getLineTitle(line)}
                 emoji={emojiOf(line.emoji, line.itemId)}
                 detail={

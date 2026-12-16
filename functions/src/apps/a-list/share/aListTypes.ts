@@ -348,6 +348,17 @@ export type AListEmailOutcome =
   | 'unread';
 
 /** One email that reached the address, written only by Functions at `emailEvents/{id}` and removed on its own after `EMAIL_EVENT_KEEP_DAYS` (Firestore TTL on `expiresAt`). */
+/** One showing a cancellation weighed, written by the server. */
+export interface AListCancelCandidate {
+  viewingId: string;
+  title: string;
+  showtimeAt: number;
+  theatreName: string | null;
+  /** Why it was taken, or the first test it failed ("Another theater (AMC Park Place 16)"). */
+  verdict: string;
+  isChosen: boolean;
+}
+
 export interface AListEmailEvent {
   id: string;
   /** Instant the email arrived. */
@@ -356,7 +367,7 @@ export interface AListEmailEvent {
   /** The sender's address, lowercase, when it is AMC's (amctheatres.com or a subdomain); otherwise only its domain, so a forwarder's own address is never kept. */
   from: string;
   subject: string;
-  /** The start of the email's text with email addresses and member details removed, at most 300 characters (200 for an email that was skipped); empty for a forwarding confirmation. */
+  /** The start of the email's text with email addresses and member details removed, its line breaks kept, at most 1,200 characters (200 for an email that wasn't a ticket; 300 on one quite old); empty for a forwarding confirmation. */
   snippet: string;
   /** How it was read: AMC's known layout, or Gemini when the layout didn't match; null when nothing was read. */
   readBy: 'pattern' | 'ai' | null;
@@ -375,6 +386,8 @@ export interface AListEmailEvent {
   priorViewing: Viewing | null;
   /** The watchlist entry this email created for the movie, so Undo of an added showing can remove it; null otherwise. */
   watchlistKey: string | null;
+  /** A cancellation's nearby showings, nearest first, with why each was or wasn't the one; null on other emails and on events written before it was kept. */
+  cancelCandidates: AListCancelCandidate[] | null;
   /** When the member undid what this email did; null otherwise. */
   undoneAt: number | null;
   /** A Firestore Timestamp in the document (the TTL field); read as epoch ms. */

@@ -2,12 +2,14 @@ import assert from 'node:assert/strict';
 
 import {
   addRecipe,
+  addTips,
   addToShoppingList,
   fillNutrition,
   findIngredients,
   planAddedLinks,
   planMeal,
   saveIdea,
+  toRecipeLink,
   undoPinchOutsideChange,
   updateRecipe,
   type ChangeContext,
@@ -16,6 +18,10 @@ import {
 } from '../../functions/src/apps/pinch/share/changes.ts';
 import { CATALOG_NUTRITION_IDS } from '../../functions/src/apps/pinch/share/catalogNutrition.ts';
 import { runSiteAction } from '../../functions/src/connections/liveRouter.ts';
+import {
+  FALLBACK_NAME,
+  SITE_ASSISTANT_NAME,
+} from '../../functions/src/mcp/clientName.ts';
 import type { AppActionResult } from '../../functions/src/connections/registry.ts';
 import { toGrantId } from '../../functions/src/vendor/connectionsContract.ts';
 import {
@@ -75,7 +81,7 @@ const createStore = (seed: Record<string, Fields> = {}) => {
               : Array.isArray(data?.[field]) &&
                 (data[field] as unknown[]).includes(value),
         ]),
-      count: () => ({ kind: 'count', path }),
+      count: () => ({ kind: 'count', path, rows }),
       get: async () => ({ docs: rows().map(snapshotOf) }),
     };
     return self;
@@ -106,7 +112,13 @@ const createStore = (seed: Record<string, Fields> = {}) => {
           target.kind === 'doc'
             ? snapshotOf(target.path)
             : target.kind === 'count'
-              ? { data: () => ({ count: inCollection(target.path).length }) }
+              ? {
+                  data: () => ({
+                    count: (
+                      target as unknown as { rows: () => string[] }
+                    ).rows().length,
+                  }),
+                }
               : {
                   docs: (target as unknown as { rows: () => string[] })
                     .rows()
@@ -675,6 +687,51 @@ for (const { existing, add } of mergeCases) {
       'notFound',
     );
   }
+}
+
+// An outside assistant's recipe names it under "Where it's from": a source matched ignoring case, or one made with the recipe; a fallback name or Nomos names none.
+{
+  const store = createStore();
+  const sourceOf = (data: ChangeData) =>
+    store.docs.get(`${K}/recipes/${data.recipeId}`)?.sourceId;
+  const first = dataOf(
+    await addRecipe(store.firestore, ctx(NOW), { title: 'Lemon pasta' }),
+  );
+  const sourceId = sourceOf(first);
+  assert.equal(typeof sourceId, 'string');
+  assert.equal(store.docs.get(`${K}/sources/${sourceId}`)?.label, 'Gemini');
+  assert.ok(first.reply.lines.includes('Where it’s from: Gemini'));
+  store.docs.set(`${K}/sources/${sourceId}`, {
+    ...store.docs.get(`${K}/sources/${sourceId}`),
+    label: ' gemini ',
+  });
+  const second = dataOf(
+    await addRecipe(store.firestore, ctx(NOW + 1), { title: 'Fish pie' }),
+  );
+  assert.equal(sourceOf(second), sourceId);
+  const actors = [
+    { kind: 'outside', name: FALLBACK_NAME },
+    { kind: 'outside', name: SITE_ASSISTANT_NAME },
+    { kind: 'nomos', name: 'Nomos' },
+  ] as const;
+  // One at a time: the store's transactions share one write list.
+  await actors.reduce(async (previous, actor, index) => {
+    await previous;
+    const data = dataOf(
+      await addRecipe(
+        store.firestore,
+        { ...ctx(NOW + 2 + index), actor },
+        { title: `Soup ${index}` },
+      ),
+    );
+    assert.equal(sourceOf(data), null, actor.name);
+    assert.ok(!data.reply.lines.some((line) => line.startsWith('Where')));
+  }, Promise.resolve());
+  assert.equal(
+    [...store.docs.keys()].filter((key) => key.startsWith(`${K}/sources/`))
+      .length,
+    1,
+  );
 }
 
 // A new recipe is recorded; Undo archives it unless it was edited since.
@@ -1683,6 +1740,99 @@ const line = (name: string, extra: Fields = {}) => ({
   );
   assert.equal(!settled.ok && settled.isSettled, true);
   assert.equal(recordOf(store, 'c1').undoneBy, 'helm');
+}
+
+// Tips: written as the assistant's TIPs on their steps, answered with the recipe's link, capped per recipe, and undone while untouched.
+{
+  const store = createStore({ [`${K}/recipes/r1`]: recipe() });
+  const data = dataOf(
+    await addTips(store.firestore, ctx(NOW), {
+      recipeId: 'r1',
+      tips: [
+        { text: 'Skim the foam.', step: 1 },
+        { text: 'Salt at the end.' },
+        { text: '   ' },
+      ],
+    }),
+  );
+  assert.equal(data.link, toRecipeLink('r1'));
+  assert.equal(
+    data.link,
+    'https://apps.moondreams.dev/pinch?tab=recipes&recipe=r1',
+  );
+  const record = recordOf(store, data.changes[0].id);
+  assert.equal(record.kind, 'tipsAdded');
+  assert.equal(record.tipIds?.length, 2);
+  const tips = (record.tipIds ?? []).map(
+    (id) => store.docs.get(`${K}/notes/${id}`) as Fields,
+  );
+  assert.deepEqual(
+    tips.map((tip) => [tip.kind, tip.recipeId, tip.stepIndex, tip.text]),
+    [
+      ['TIP', 'r1', 0, 'Skim the foam.'],
+      ['TIP', 'r1', null, 'Salt at the end.'],
+    ],
+  );
+  assert.equal(tips[0].stepText, 'Boil.');
+  assert.deepEqual(tips[0].by, { kind: 'assistant', name: 'Gemini' });
+  assert.equal(tips[0].updatedAt, record.createdAt);
+
+  const edited = record.tipIds?.[0] ?? '';
+  store.docs.set(`${K}/notes/${edited}`, { ...tips[0], updatedAt: NOW + 5 });
+  const refused = await undo(store, record.id);
+  assert.equal(refused.ok, false);
+  assert.ok(store.docs.has(`${K}/notes/${record.tipIds?.[1]}`));
+  store.docs.set(`${K}/notes/${edited}`, tips[0]);
+  assert.equal((await undo(store, record.id)).ok, true);
+  assert.equal(
+    (record.tipIds ?? []).some((id) => store.docs.has(`${K}/notes/${id}`)),
+    false,
+  );
+}
+{
+  const full = Object.fromEntries(
+    Array.from({ length: 299 }, (_, index) => [
+      `${K}/notes/n${index}`,
+      { id: `n${index}`, recipeId: 'r1', kind: 'NOTE' },
+    ]),
+  );
+  const store = createStore({
+    [`${K}/recipes/r1`]: recipe(),
+    [`${K}/recipes/r2`]: recipe({ id: 'r2' }),
+    ...full,
+  });
+  const tooMany = await addTips(store.firestore, ctx(NOW), {
+    recipeId: 'r1',
+    tips: [{ text: 'One.' }, { text: 'Two.' }],
+  });
+  assert.equal(tooMany.status, 'refused');
+  dataOf(
+    await addTips(store.firestore, ctx(NOW), {
+      recipeId: 'r2',
+      tips: [{ text: 'Another recipe has room.' }],
+    }),
+  );
+  assert.equal(
+    (
+      await addTips(store.firestore, ctx(NOW), {
+        recipeId: 'gone',
+        tips: [{ text: 'x' }],
+      })
+    ).status,
+    'notFound',
+  );
+}
+
+// A recipe edit and a new recipe answer with the recipe's link.
+{
+  const store = createStore({ [`${K}/recipes/r1`]: recipe() });
+  const data = dataOf(
+    await updateRecipe(store.firestore, ctx(NOW), {
+      recipeId: 'r1',
+      servings: 6,
+    }),
+  );
+  assert.equal(data.link, toRecipeLink('r1'));
 }
 
 console.log('check:pinch-outside passed');

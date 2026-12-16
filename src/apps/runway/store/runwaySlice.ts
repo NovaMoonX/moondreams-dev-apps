@@ -27,12 +27,17 @@ import type {
   OpenEmailIntake,
 } from '@apps/runway/store/listeners/emailListeners';
 import type { ClosingState } from '@apps/runway/engine/closings';
+import {
+  isSameHomeSections,
+  readHomeSections,
+} from '@apps/runway/utils/homeSections';
 import { readHistory } from '@apps/runway/store/historyView';
 import type { OpenFiguresSnapshot } from '@apps/runway/utils/figuresSnapshot';
 import type {
   AlertStateDoc,
   BillReminderDoc,
   DateOnly,
+  MatchBrand,
   OpenAccount,
   OpenAccountBalance,
   OpenCardStatement,
@@ -50,6 +55,7 @@ import type {
   OpenMove,
   OpenPurchase,
   OpenRecord,
+  HomeSectionSetting,
   OpenPlan,
   OpenVersion,
   PlanItemDoc,
@@ -62,6 +68,7 @@ export interface RunwayState {
   plan: OpenPlan | null;
   /** The pin order this device just saved, shown over the plan until the plan shows it; `seq` names the save that laid it. */
   heldHomePins: { pins: string[]; seq: number } | null;
+  heldHomeSections: { sections: HomeSectionSetting[]; seq: number } | null;
   isLoaded: boolean;
   /** The server's stored figures, a head start for Home until the ledger is read; null when there are none. */
   figuresSnapshot: OpenFiguresSnapshot | null;
@@ -80,6 +87,7 @@ export interface RunwayState {
   /** The comparable merchant names each bill that pays itself has learned, by bill id, opened from its header. */
   matchKeys: Record<string, string[]>;
   matchSources: Record<string, string[]>;
+  matchBrands: Record<string, MatchBrand>;
   /** The learned names have been opened once, so a bill that has some is never read as having none. */
   isMatchKeysLoaded: boolean;
   days: OpenDay[];
@@ -354,6 +362,7 @@ const initialState: RunwayState = {
   keyStatus: 'idle',
   plan: null,
   heldHomePins: null,
+  heldHomeSections: null,
   isLoaded: false,
   figuresSnapshot: null,
   serverRanAt: null,
@@ -366,6 +375,7 @@ const initialState: RunwayState = {
   isVersionsLoaded: false,
   matchKeys: {},
   matchSources: {},
+  matchBrands: {},
   isMatchKeysLoaded: false,
   days: [],
   records: [],
@@ -472,6 +482,20 @@ export const runwaySlice = createSlice({
         state.heldHomePins = null;
       }
     },
+    holdHomeSections: (
+      state,
+      action: PayloadAction<{ sections: HomeSectionSetting[]; seq: number }>,
+    ) => {
+      state.heldHomeSections = action.payload;
+    },
+    releaseHomeSections: (state, action: PayloadAction<number | null>) => {
+      if (
+        action.payload === null ||
+        state.heldHomeSections?.seq === action.payload
+      ) {
+        state.heldHomeSections = null;
+      }
+    },
     setPlan: (state, action: PayloadAction<OpenPlan | null>) => {
       state.plan = action.payload;
       const held = state.heldHomePins;
@@ -482,6 +506,16 @@ export const runwaySlice = createSlice({
         held.pins.every((id, index) => shown[index] === id)
       ) {
         state.heldHomePins = null;
+      }
+      const heldSections = state.heldHomeSections;
+      if (
+        heldSections &&
+        isSameHomeSections(
+          heldSections.sections,
+          readHomeSections(action.payload?.homeSections ?? null),
+        )
+      ) {
+        state.heldHomeSections = null;
       }
       state.isLoaded = true;
       syncShown(state);
@@ -523,6 +557,12 @@ export const runwaySlice = createSlice({
     setMatchKeys: (state, action: PayloadAction<Record<string, string[]>>) => {
       state.matchKeys = action.payload;
       state.isMatchKeysLoaded = true;
+    },
+    setMatchBrands: (
+      state,
+      action: PayloadAction<Record<string, MatchBrand>>,
+    ) => {
+      state.matchBrands = action.payload;
     },
     setMatchSources: (
       state,
@@ -800,6 +840,8 @@ export const {
   clearRunway,
   holdHomePins,
   releaseHomePins,
+  holdHomeSections,
+  releaseHomeSections,
   endHeadStart,
   startHeadStart,
   setPlan,
@@ -809,6 +851,7 @@ export const {
   forgetServerRun,
   setItems,
   setMatchKeys,
+  setMatchBrands,
   setMatchSources,
   setVersions,
   setDays,

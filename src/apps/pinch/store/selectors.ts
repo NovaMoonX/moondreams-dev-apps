@@ -45,7 +45,7 @@ import {
 import { getCollectionCounts } from '@apps/pinch/utils/collections';
 import { sortFavoritesFirst } from '@apps/pinch/utils/favorites';
 import { getShareKey, getShareStatus } from '@apps/pinch/utils/sharing';
-import { getRecipeSource } from '@apps/pinch/utils/sources';
+import { getRecipeSource, getSourceSites } from '@apps/pinch/utils/sources';
 
 const selectRecords = (state: RootState) => state.pinch.ingredients.records;
 const selectFamilyItems = (state: RootState) => state.pinch.families.items;
@@ -220,6 +220,11 @@ export const selectSources = createSelector([selectSourceItems], (sources) =>
 export const selectSourcesById = createSelector(
   [selectSources],
   (sources) => new Map(sources.map((source) => [source.id, source])),
+);
+
+export const selectSourceSites = createSelector(
+  [selectRecipes, selectSources],
+  getSourceSites,
 );
 
 export const selectSourcesLoadError = (state: RootState) =>

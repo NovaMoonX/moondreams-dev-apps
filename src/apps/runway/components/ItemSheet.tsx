@@ -38,6 +38,7 @@ import {
 
 import ActionTiles, { type ActionTile } from '@/components/ActionTiles';
 import ChoiceTilesSheet from '@/components/ChoiceTilesSheet';
+import BankDot from '@apps/runway/components/BankDot';
 import FromSpendView from '@apps/runway/components/FromSpendView';
 import { useFromSpendCandidates } from '@apps/runway/hooks/useFromSpendCandidates';
 
@@ -74,6 +75,7 @@ import { fromDateInputValue } from '@/utils/dateInputUtils';
 import { getErrorMessage } from '@/utils/errorUtils';
 import { formatDateOrdinalUTC } from '@/utils/formatUtils';
 import { formatCentsShort } from '@/utils/moneyUtils';
+import AddHereDoor from '@apps/runway/components/AddHereDoor';
 import AccountPicker from '@apps/runway/components/AccountPicker';
 import ChangeSteps from '@apps/runway/components/ChangeSteps';
 import HorizonPlanView from '@apps/runway/components/HorizonPlanView';
@@ -104,6 +106,11 @@ import { CheckAmountBody } from '@apps/runway/screens/home/CheckAmountScreen';
 import ItemPurchasesView from '@apps/runway/components/ItemPurchasesView';
 import PurchaseScreen from '@apps/runway/screens/spend/PurchaseScreen';
 import { useMaskedText } from '@apps/runway/hooks/useMaskedText';
+import {
+  useIsChargedToAsked,
+  useIsKeptInAsked,
+} from '@apps/runway/hooks/useHoldsPrompt';
+import KeptInMark from '@apps/runway/components/KeptInMark';
 import SheetHead from '@apps/runway/components/SheetHead';
 import EffectPreview from '@apps/runway/components/EffectPreview';
 import {
@@ -143,6 +150,7 @@ import {
   HORIZON_PLAN_WORDS,
   HORIZON_WORDS,
   PRIORITY_LABELS,
+  HOLDS_PROMPT_WORDS,
 } from '@apps/runway/constants';
 import { effectiveStance, pick } from '@apps/runway/engine/stance';
 import { getChangeFigure } from '@apps/runway/utils/planChangeText';
@@ -603,6 +611,8 @@ function ItemSheet({
   const [isFromMore, setIsFromMore] = useState(false);
   const [isChoosingAdd, setIsChoosingAdd] = useState(false);
   const [isChoosingKept, setIsChoosingKept] = useState(false);
+  const isKeptInAsked = useIsKeptInAsked(itemId);
+  const isChargedToAsked = useIsChargedToAsked(itemId);
   const [openedAccount, setOpenedAccount] = useState<OpenedAccount | null>(
     null,
   );
@@ -1183,6 +1193,11 @@ function ItemSheet({
         account.id === getKeptInAccountId(itemId, openAccounts, mainAccountId),
     ) ?? null;
   const getKeptInSubtitle = () => {
+    if (
+      isKeptInAsked &&
+      (itemKind === 'bill' || itemKind === 'goal' || itemKind === 'envelope')
+    )
+      return HOLDS_PROMPT_WORDS.sheetSub[itemKind];
     if (keptInAccount === null) return ACCOUNT_WORDS.keptInNoneSub;
     if (holder !== null)
       return ACCOUNT_WORDS.keptInSetAside(mask(formatCents(heldCents)));
@@ -1595,6 +1610,52 @@ function ItemSheet({
   const blocker = getBlocker();
   const isArchivable =
     itemKind !== 'source' && header?.archivedAt == null && !isFeeBill;
+  const keptInRow = (
+    <>
+      {canChange &&
+        (itemKind === 'envelope' ||
+          itemKind === 'goal' ||
+          itemKind === 'bill') &&
+        isArchivable &&
+        openAccounts.length > 0 && (
+          <ActionRow
+            isGrouped
+            hasChevron
+            icon={
+              keptInAccount && !isKeptInAsked ? (
+                <BankDot
+                  name={keptInAccount.institution}
+                  linkId={keptInAccount.linkId}
+                />
+              ) : (
+                <Wallet />
+              )
+            }
+            label={
+              keptInAccount && !isKeptInAsked
+                ? ACCOUNT_WORDS.keptIn(keptInAccount.name)
+                : ACCOUNT_WORDS.keptInLabel
+            }
+            endNote={
+              isKeptInAsked && (
+                <>
+                  <KeptInMark />
+                  {ACCOUNT_WORDS.keptInChooseNote}
+                </>
+              )
+            }
+            subtitle={getKeptInSubtitle()}
+            onClick={
+              keptInAccount === null || isKeptInAsked
+                ? openHeldIn
+                : () => setIsChoosingKept(true)
+            }
+          />
+        )}
+    </>
+  );
+  const isKeptInFirst = isKeptInAsked && canChange && isArchivable;
+
   const isPinned = homePins.pins.includes(itemId);
   const isStoppable = isArchivable && (endedAt === null || endedAt >= today);
   const isTrackEnvelope = itemKind === 'envelope' && isTrackingLevel(level);
@@ -1956,6 +2017,7 @@ function ItemSheet({
       )}
       <ActionTiles tiles={tiles} />
       <ActionGroup>
+        {isKeptInFirst && keptInRow}
         {hasBillRow && payment && !paid.isPaid && canPutOff(payment, today) && (
           <PutOffRow
             billId={itemId}
@@ -2060,6 +2122,14 @@ function ItemSheet({
             icon={payAction.icon}
             label={payAction.label}
             subtitle={payAction.subtitle}
+            endNote={
+              isChargedToAsked && (
+                <>
+                  <KeptInMark />
+                  {ACCOUNT_WORDS.keptInChooseNote}
+                </>
+              )
+            }
             onClick={() => openChange(payAction.step)}
           />
         )}
@@ -2110,29 +2180,7 @@ function ItemSheet({
             onClick={() => goTo('resume')}
           />
         )}
-        {canChange &&
-          (itemKind === 'envelope' ||
-            itemKind === 'goal' ||
-            itemKind === 'bill') &&
-          isArchivable &&
-          openAccounts.length > 0 && (
-            <ActionRow
-              isGrouped
-              hasChevron
-              icon={keptInAccount ? <Landmark /> : <Wallet />}
-              label={
-                keptInAccount
-                  ? ACCOUNT_WORDS.keptIn(keptInAccount.name)
-                  : ACCOUNT_WORDS.keptInNone
-              }
-              subtitle={getKeptInSubtitle()}
-              onClick={
-                keptInAccount === null
-                  ? openHeldIn
-                  : () => setIsChoosingKept(true)
-              }
-            />
-          )}
+        {!isKeptInFirst && keptInRow}
         {isChoosingKept && keptInAccount && (
           <ChoiceTilesSheet
             title={ACCOUNT_WORDS.keptInChoiceTitle(payload.name)}
@@ -2944,13 +2992,26 @@ function ItemSheet({
   const heldInView = (
     <div className='flex flex-1 flex-col gap-4 [&_.form-footer]:mt-auto'>
       <BackLink onBack={goBack} />
-      <ActionTitle>{ACCOUNT_WORDS.whichAccountTitle}</ActionTitle>
+      <div className='space-y-1'>
+        <ActionTitle>{ACCOUNT_WORDS.whichAccountTitle}</ActionTitle>
+        {(itemKind === 'bill' ||
+          itemKind === 'goal' ||
+          itemKind === 'envelope') && (
+          <p className='text-muted-foreground text-sm'>
+            {HOLDS_PROMPT_WORDS.pickerNote[itemKind]}
+          </p>
+        )}
+      </div>
       <AccountPicker
         label={ACCOUNT_WORDS.whichAccountLabel}
         accounts={openAccounts}
         none={{ value: NO_ACCOUNT, label: ACCOUNT_WORDS.notInAccount }}
         value={accountChoice}
         onChange={setAccountChoice}
+      />
+      <AddHereDoor
+        kinds={['account']}
+        onAdded={({ id }) => setAccountChoice(id)}
       />
       <ModalFooterActions
         note={error}

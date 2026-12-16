@@ -28,6 +28,7 @@ import type {
   GroupSealed,
   HorizonStored,
   IncomeDayDoc,
+  MatchBrand,
   MatchSealed,
   MoveDoc,
   OpenAccount,
@@ -83,6 +84,21 @@ const MASKED_NUMBER =
   /\s*(?:[([]\s*)?(?<![A-Za-z0-9])(?:[Xx*•.…]{2,}\s*-?\s*|[Xx*•…])\d{2,6}(?![\d.])(?:\s*[)\]])?/g;
 const HOLDER_PART =
   /\s+[-–—]\s+[^-–—]*\b(?:holder|user|member|owner)\b[^-–—]*$/i;
+
+const HOSTNAME =
+  /^(?=.{3,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,24}$/;
+
+/** A bare, lower-case hostname ("netflix.com"), or null for anything else, so nothing but a website ever reaches the logo service. */
+export const toPlainHostname = (value: string | null | undefined) => {
+  const host = value?.trim().toLowerCase() ?? '';
+  return HOSTNAME.test(host) ? host : null;
+};
+
+/** What a sealed match kept of its charges' brand: an https logo and a plain hostname, each null when missing or not that shape. */
+export const toMatchBrand = (payload: Partial<MatchSealed>): MatchBrand => ({
+  logo: payload.logo?.startsWith('https://') ? payload.logo : null,
+  domain: toPlainHostname(payload.domain),
+});
 
 /** An account or card name as a person would say it: "Venture X - Credit Holder XXXXXXX3153" reads "Venture X". */
 export const cleanBankName = (name: string) => {
@@ -186,6 +202,7 @@ export async function openPurchase(
     merchantLogo: payload.merchantLogo?.startsWith('https://')
       ? payload.merchantLogo
       : null,
+    merchantDomain: toPlainHostname(payload.merchantDomain),
     category: payload.category ?? null,
     ruleId: payload.ruleId ?? null,
     label: isNoteName ? (payload.note ?? null) : (payload.label ?? null),
@@ -400,6 +417,7 @@ export function openPlan(
     bankBackedSeenAt: null,
     horizonNudgeDismissed: null,
     homePins: null,
+    homeSections: null,
     moneyRoutes: null,
   };
   const result: OpenPlan = {
@@ -429,6 +447,7 @@ export function openPlan(
     bankBackedSeenAt: fields.bankBackedSeenAt ?? null,
     horizonNudgeDismissed: fields.horizonNudgeDismissed ?? null,
     homePins: fields.homePins ?? null,
+    homeSections: fields.homeSections ?? null,
     moneyRoutes: fields.moneyRoutes ?? null,
   };
   return result;
@@ -588,4 +607,31 @@ export async function openMatchSources(
     ),
   );
   return Object.fromEntries(opened.filter(([, keys]) => keys.length > 0));
+}
+
+/** The logo and website each bill kept from its matched charges, opened from its header; a bill that kept none is absent. */
+export async function openMatchBrands(
+  headers: readonly Partial<PlanItemDoc>[],
+  read: ReadSealed,
+): Promise<Record<string, MatchBrand>> {
+  const opened = await Promise.all(
+    headers.flatMap((header) =>
+      header.id && header.matchSealed
+        ? [
+            read<MatchSealed>(header.matchSealed)
+              .then((payload): [string, MatchBrand] => [
+                header.id as string,
+                toMatchBrand(payload),
+              ])
+              .catch((): [string, MatchBrand] => [
+                header.id as string,
+                { logo: null, domain: null },
+              ]),
+          ]
+        : [],
+    ),
+  );
+  return Object.fromEntries(
+    opened.filter(([, brand]) => brand.logo !== null || brand.domain !== null),
+  );
 }

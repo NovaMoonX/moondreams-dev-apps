@@ -186,6 +186,8 @@ export interface PinchSettings {
   updatedAt: number;
   /** The local day (`YYYY-MM-DD`, in `reminders.timeZone`) the morning note last went out; only the scheduled Function writes it. */
   lastDigestDay: string | null;
+  /** When recipes an outside assistant added earlier were given that assistant as their source (once per kitchen, so a source the person removed on purpose is not made again). A document written before this key lacks it, which reads as null. */
+  assistantSourcesFilledAt: number | null;
 }
 
 export type MealType =
@@ -374,6 +376,12 @@ export interface Source {
   id: string;
   /** Trimmed, 1 to 80 characters, and different from every other source's label ignoring case. */
   label: string;
+  /** Storage path of a picture the person set; a document written before this key lacks it, which reads as null. */
+  imagePath: string | null;
+  /** A video channel's https picture, looked up once; a document written before this key lacks it, which reads as null. */
+  channelImageUrl: string | null;
+  /** When the channel lookup ran (null: not yet), so a source with no channel picture is not asked again. A document written before this key lacks it, which reads as null. */
+  channelCheckedAt: number | null;
   createdAt: number;
   updatedAt: number;
 }
@@ -582,7 +590,8 @@ export interface PinchOutsideChange {
     | 'mealPlanned'
     | 'shoppingAdded'
     | 'ideaSaved'
-    | 'nutritionFilled';
+    | 'nutritionFilled'
+    | 'tipsAdded';
   by: { kind: 'assistant' | 'nomos'; name: string | null };
   /** What it changed: the recipe's, meal's or item's name. */
   title: string;
@@ -611,6 +620,8 @@ export interface PinchOutsideChange {
   createdIngredientIds: string[] | null;
   /** The ingredients a `nutritionFilled` change gave nutrition, and whether it had to write the ingredient's record (a catalog one the person never adjusted). A missing key reads as none. */
   filledNutrition: { ingredientId: string; createdRecord: boolean }[] | null;
+  /** The tips a `tipsAdded` change wrote to the recipe's journal. A missing key reads as none. */
+  tipIds: string[] | null;
   undoneAt: number | null;
   undoneBy: 'pinch' | 'helm' | null;
   createdAt: number;
@@ -642,7 +653,7 @@ export interface RecipeNote {
   resolvedAt: number | null;
   /** The TWEAK that took care of a done CHANGE; null when it was marked done without naming an edit, while it is planned, and for every other kind. A missing key reads as null. */
   resolvedBy: string | null;
-  /** Who made a TWEAK; null for every other kind and for an entry written before this was kept, which reads as the person. Immutable. A missing key reads as null. */
+  /** Who made a TWEAK, or a TIP an outside assistant added; null for every other entry and for an entry written before this was kept, which reads as the person. Immutable. A missing key reads as null. */
   by: RecipeNoteBy | null;
   /** An instant, shown in local time. Immutable, except that applying a CHANGE dates the TWEAK it becomes. */
   createdAt: number;
