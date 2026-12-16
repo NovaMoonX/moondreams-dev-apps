@@ -393,6 +393,48 @@ await [1, 6].reduce(
   Promise.resolve(),
 );
 await runLeaveToReopen(1, true);
+
+// A door to a record on another tab opens it on that tab, and Back closes it, then leaves the tab, then the app.
+const runRecordOnTab = async (cpuRate: number) => {
+  const page = await browser.newPage();
+  if (cpuRate > 1) {
+    const cdp = await page.context().newCDPSession(page);
+    await cdp.send('Emulation.setCPUThrottlingRate', { rate: cpuRate });
+  }
+  await page.goto(`${origin}/home`);
+  await tap('Enter app')(page);
+  await tap('Open record on tab')(page);
+  await page.waitForTimeout(100);
+  const isOpen = await page.evaluate(() =>
+    document.body.textContent?.includes('Record open'),
+  );
+  const where = () => {
+    const url = new URL(page.url());
+    return `${url.pathname}${url.search}`;
+  };
+  await back(page);
+  const first = where();
+  await back(page);
+  const second = where();
+  await back(page);
+  const third = where();
+  const label = `door to a record on another tab, Back ×3${cpuRate > 1 ? ` (CPU ×${cpuRate})` : ''}`;
+  const isRight =
+    isOpen === true &&
+    first === '/app?tab=spend' &&
+    second === '/app' &&
+    third === '/home';
+  if (!isRight)
+    failures.push(`${label}: open ${isOpen}, ${first}, ${second}, ${third}`);
+  console.log(
+    `${isRight ? 'ok  ' : 'FAIL'} ${label} → open ${isOpen}, ${first}, ${second}, ${third}`,
+  );
+  await page.close();
+};
+await [1, 6].reduce(
+  (done, cpuRate) => done.then(() => runRecordOnTab(cpuRate)),
+  Promise.resolve(),
+);
 await browser.close();
 server.close();
 assert.deepEqual(
