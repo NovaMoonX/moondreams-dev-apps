@@ -89,6 +89,9 @@ async function markOne(ctx: PassContext, mark: NoticeMark): Promise<boolean> {
     mark.dueOn,
     countMarks(ctx.input.moves, mark.billId, mark.dueOn),
   );
+  const senderLogo =
+    (await ctx.lists.emailEvents()).find((event) => event.id === mark.eventId)
+      ?.senderLogo ?? null;
   return ctx.firestore.runTransaction(async (transaction) => {
     const [planSnap, slot] = await Promise.all([
       transaction.get(planDoc(ctx, '')),
@@ -124,7 +127,11 @@ async function markOne(ctx: PassContext, mark: NoticeMark): Promise<boolean> {
       ctx,
       getNoticeEntryId(id),
       'emailPaid',
-      toNoticeSealed(mark, ctx.looks.get(mark.billId)?.emoji ?? null),
+      toNoticeSealed(
+        mark,
+        ctx.looks.get(mark.billId)?.emoji ?? null,
+        senderLogo,
+      ),
     );
     return true;
   });
