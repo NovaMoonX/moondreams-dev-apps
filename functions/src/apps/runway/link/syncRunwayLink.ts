@@ -11,7 +11,7 @@ import { logger } from 'firebase-functions';
 
 import { isGateOpenForUid } from '../../../gates/assertGateOpen.js';
 import { learnInstitutionLogo } from '../institutionLogos.js';
-import { learnMerchants } from '../merchantNames.js';
+import { fillFromMerchantList, learnMerchants } from '../merchantNames.js';
 import {
   openWithKey,
   sealWithKey,
@@ -427,6 +427,9 @@ async function syncPurchases(
   ): Promise<void> => {
     const page = await provider.syncTransactions(grant, cursor);
     const changed = [...page.added, ...page.modified];
+    const filled = await fillFromMerchantList(firestore, changed);
+    const added = filled.slice(0, page.added.length);
+    const modified = filled.slice(page.added.length);
     const { existing, unreadable, updateTimes } = await readExisting(
       firestore,
       uid,
@@ -436,8 +439,8 @@ async function syncPurchases(
     const outcome = applyTransactions(
       keyOf,
       targets,
-      page.added,
-      page.modified,
+      added,
+      modified,
       page.removed,
       existing,
     );
@@ -933,10 +936,12 @@ async function shareLogo(
 }
 
 const DETAILS_HISTORY_DAYS = 90;
+/** Raised when the fill learns a new field, so links filled before it fill once more (1: logo and bank name; 2: website). */
+const DETAILS_VERSION = 2;
 
 /**
- * Adds the merchant's logo and the bank's own name to purchases this link brought in before they were kept. Only
- * existing purchases missing one change, and only those fields; nothing is created. True once every page was written.
+ * Adds the merchant's logo, website and the bank's own name to purchases this link brought in before they were kept. Only
+ * existing purchases missing one change, and only those fields; nothing is created. True once every page was written; false when the provider listed nothing.
  */
 async function fillTransactionDetails(
   firestore: Firestore,
@@ -952,6 +957,8 @@ async function fillTransactionDetails(
     toDay(now - DETAILS_HISTORY_DAYS * 86_400_000),
     toDay(now),
   );
+  // An empty answer may be the provider not being ready: stamp nothing so the next sync asks again.
+  if (details.length === 0) return false;
   const subkey = dedupeSubkey(planKey.key);
   const idOf = (providerTransactionId: string) =>
     purchaseIdFor(makeDedupeKey(subkey, linkId, providerTransactionId));
@@ -975,9 +982,11 @@ async function fillTransactionDetails(
     const entry = byId.get(docId);
     if (!entry) return [];
     const merchantLogo = state.payload.merchantLogo || entry.merchantLogo;
+    const merchantDomain = state.payload.merchantDomain || entry.merchantDomain;
     const bankName = state.payload.bankName || entry.bankName;
     if (
       merchantLogo === (state.payload.merchantLogo ?? null) &&
+      merchantDomain === (state.payload.merchantDomain ?? null) &&
       bankName === (state.payload.bankName ?? null)
     ) {
       return [];
@@ -990,7 +999,7 @@ async function fillTransactionDetails(
         data: {
           sealed: sealWithKey(
             planKey,
-            { ...state.payload, merchantLogo, bankName },
+            { ...state.payload, merchantLogo, merchantDomain, bankName },
             SEALED_SCHEMA_VERSION,
           ),
         },
@@ -1089,10 +1098,11 @@ async function checkMissedCharges(
     waitingEmails,
   });
   if (picked.length > 0 && (await isLinkLive(linkRef))) {
+    const filledPicked = await fillFromMerchantList(firestore, picked);
     const outcome = applyTransactions(
       keyOf,
       targets,
-      picked,
+      filledPicked,
       [],
       [],
       new Map(),
@@ -1327,7 +1337,8 @@ async function runSync(
       });
     }
     const wereDetailsFilled =
-      typeof linkSnapshot.data()?.detailsFilledAt === 'number';
+      typeof linkSnapshot.data()?.detailsFilledAt === 'number' &&
+      Number(linkSnapshot.data()?.detailsVersion ?? 1) >= DETAILS_VERSION;
     const detailsFilledNow =
       !wereDetailsFilled &&
       (await fillTransactionDetails(
@@ -1371,7 +1382,9 @@ async function runSync(
       transaction.update(linkRef, {
         lastSyncAt: Date.now(),
         status: 'active',
-        ...(detailsFilledNow ? { detailsFilledAt: Date.now() } : {}),
+        ...(detailsFilledNow
+          ? { detailsFilledAt: Date.now(), detailsVersion: DETAILS_VERSION }
+          : {}),
         ...(missedCheckedNow ? { missedChecksAt: Date.now() } : {}),
       }),
     );
