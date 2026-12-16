@@ -1,4 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react';
+import DebugDetails from '@/components/DebugDetails';
 
 import { Button } from '@moondreamsdev/dreamer-ui/components';
 
@@ -35,7 +36,9 @@ function LandingNotice({
   const [isOpen, setIsOpen] = useState(false);
   const [isDone, setIsDone] = useState(() => shownThisSession.has(title));
   const [isSaving, setIsSaving] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<{ line: string; raw: string } | null>(
+    null,
+  );
   const isWaiting = isDue && !isOpen && !isDone;
 
   useEffect(() => {
@@ -55,7 +58,9 @@ function LandingNotice({
 
   const dismiss = () => {
     finish();
-    onSeen().catch(() => undefined);
+    onSeen().catch((seenError: unknown) =>
+      console.error('A landing notice was not marked seen', seenError),
+    );
   };
 
   const confirm = async () => {
@@ -66,7 +71,10 @@ function LandingNotice({
       await onSeen();
       finish();
     } catch (saveError) {
-      setError(getErrorMessage(saveError, failedMessage));
+      setError({
+        line: getErrorMessage(saveError, failedMessage),
+        raw: saveError instanceof Error ? saveError.message : String(saveError),
+      });
     } finally {
       setIsSaving(false);
     }
@@ -93,9 +101,12 @@ function LandingNotice({
     >
       {children}
       {error !== null && (
-        <p className='text-destructive mt-4 text-sm' role='alert'>
-          {error}
-        </p>
+        <>
+          <p className='text-destructive mt-4 text-sm' role='alert'>
+            {error.line}
+          </p>
+          <DebugDetails message={error.raw} className='mt-2' />
+        </>
       )}
     </DetailSheet>
   );

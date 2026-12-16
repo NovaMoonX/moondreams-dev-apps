@@ -58,7 +58,7 @@ export function useCardMoveWrites() {
     );
     const isStillHeld = () =>
       store.getState().runway.heldCardMoves?.seq === seq;
-    void (async () => {
+    const writeInBackground = async () => {
       try {
         await write(uid, await getRunwayEncryption(uid));
         await waitUntil(() => !isStillHeld(), { timeoutMs: HOLD_TIMEOUT_MS });
@@ -70,8 +70,10 @@ export function useCardMoveWrites() {
           title: getErrorMessage(error, CARD_MOVE_WORDS.failed),
           type: 'error',
         });
+        console.error('A card move was not saved', error);
       }
-    })();
+    };
+    void writeInBackground();
     return true;
   };
 
