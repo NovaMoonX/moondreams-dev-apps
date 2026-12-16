@@ -119,6 +119,8 @@ export interface BankChoice {
   bank: { name: string; linkId: string | null } | null;
   /** The mark for a row with no bank (no account, cash); a crossed circle when left out. */
   icon?: ReactNode;
+  /** True for a card, so a list holding cards and accounts can head each group. */
+  isCard?: boolean;
 }
 
 /** An account as a choice: its bank's logo, its name, and the bank with the last four digits under it. */
@@ -139,4 +141,5 @@ export const toCardChoice = (
   name,
   line,
   bank: { name: card.issuer, linkId: card.linkId },
+  isCard: true,
 });
