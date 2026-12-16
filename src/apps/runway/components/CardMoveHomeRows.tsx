@@ -67,7 +67,6 @@ interface CardMoveHomeRowsProps {
   onOpenedChange: (open: OpenedCard | null) => void;
 }
 
-/** On Home, the cards whose money still has to be moved before their due day: one row for one card, opening its sheet, or one row for several that lists them. */
 function CardMoveHomeRows({
   dueCards,
   openedCard,
