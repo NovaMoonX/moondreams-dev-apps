@@ -83,6 +83,7 @@ import RecipeSteps from '@apps/pinch/components/recipes/RecipeSteps';
 import StepSectionsReview from '@apps/pinch/components/recipes/StepSectionsReview';
 import ActionRow from '@/components/ActionRow';
 import RecipeWhyStep from '@apps/pinch/components/recipes/RecipeWhyStep';
+import SourceMark from '@apps/pinch/components/shared/SourceMark';
 import {
   MAX_RECIPE_NOTE_LENGTH,
   MAX_RECIPE_DESCRIPTION_LENGTH,
@@ -784,7 +785,11 @@ function RecipeForm({
             sourceCounts.bySource.has(source.id) ||
             source.id === initialData.sourceChoice.choice,
         )
-        .map((source) => ({ value: source.id, label: source.label })),
+        .map((source) => ({
+          value: source.id,
+          label: source.label,
+          icon: <SourceMark source={source} size={20} />,
+        })),
     [sources, sourceCounts, initialData.sourceChoice.choice],
   );
 
