@@ -34,10 +34,12 @@ import AddRuleSheet, {
   type AddRuleView,
   type RuleSeed,
 } from '@apps/runway/components/AddRuleSheet';
+import BankBadge from '@apps/runway/components/BankBadge';
 import ItemRow from '@apps/runway/components/ItemRow';
+import PurchaseMark from '@apps/runway/components/PurchaseMark';
 import { RULE_WORDS, RUNWAY_SEARCH_THRESHOLD } from '@apps/runway/constants';
 import { todayAsUtcDate } from '@apps/runway/engine/dates';
-import { RULE_VARIES } from '@apps/runway/engine/rules';
+import { RULE_VARIES, toMerchantKey } from '@apps/runway/engine/rules';
 import { isTrackingLevel } from '@apps/runway/engine/level';
 import RuleSheet from '@apps/runway/forms/RuleSheet';
 import { useRuleNames } from '@apps/runway/hooks/useRuleNames';
@@ -220,6 +222,7 @@ function RulesScreen({ onClose }: RulesScreenProps) {
   );
   const looks = useAppSelector(selectItemLooks);
   const cards = useAppSelector(selectAllCards);
+  const purchases = useAppSelector((state) => state.runway.purchases);
   const isLoaded = useAppSelector(selectIsRulesLoaded);
   const {
     describe,
@@ -346,6 +349,43 @@ function RulesScreen({ onClose }: RulesScreenProps) {
     selection.toggle(ids);
   };
 
+  const brands = purchases.reduce((byKey, purchase) => {
+    const key = toMerchantKey(purchase.merchant);
+    const logo = purchase.merchantLogo ?? null;
+    const domain = purchase.merchantDomain ?? null;
+    const known = key === null ? undefined : byKey.get(key);
+    if (key === null || (logo === null && domain === null)) return byKey;
+    if (known !== undefined && known.date >= purchase.date) return byKey;
+    return byKey.set(key, { logo, domain, date: purchase.date });
+  }, new Map<string, { logo: string | null; domain: string | null; date: number }>());
+  const getRuleMark = (rule: OpenRule) => {
+    const brand =
+      rule.merchantKey === null ? undefined : brands.get(rule.merchantKey);
+    const card =
+      rule.merchantKey === null
+        ? cards.find((entry) => entry.id === rule.cardId)
+        : undefined;
+    if (brand !== undefined)
+      return (
+        <PurchaseMark
+          logo={brand.logo}
+          domain={brand.domain}
+          name={rule.merchantName ?? rule.merchantKey ?? ''}
+          emoji={null}
+        />
+      );
+    if (card !== undefined)
+      return <BankBadge name={card.issuer} linkId={card.linkId} />;
+    return (
+      <span
+        className='border-border bg-accent text-muted-foreground grid size-10 shrink-0 place-items-center rounded-xl border'
+        aria-hidden='true'
+      >
+        <Repeat className='h-4 w-4' />
+      </span>
+    );
+  };
+
   const renderRow = (rule: OpenRule, isCardLeftOut: boolean) => {
     const sentence = describe(rule, isCardLeftOut);
     const { subject, outcome } = describeParts(rule, isCardLeftOut);
@@ -356,14 +396,7 @@ function RulesScreen({ onClose }: RulesScreenProps) {
         key={rule.id}
         name={subject}
         nameLines={3}
-        leading={
-          <span
-            className='border-border bg-accent text-muted-foreground grid size-10 shrink-0 place-items-center rounded-xl border'
-            aria-hidden='true'
-          >
-            <Repeat className='h-4 w-4' />
-          </span>
-        }
+        leading={getRuleMark(rule)}
         detail={detail}
         isPrivate={false}
         ariaLabel={`${sentence}${isHomeless ? `, ${detail}` : ''}${selection.isActive ? '' : '. Open'}`}
