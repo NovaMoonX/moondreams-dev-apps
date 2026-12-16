@@ -7,8 +7,10 @@ import {
   normalizeCardStatement,
   normalizeTransaction,
   toBankName,
-  toHttpsUrl,
+  toDomain,
+  toMerchantMark,
   type RawAccount,
+  type RawCounterparty,
 } from './normalize.js';
 import {
   asProviderCode,
@@ -244,6 +246,8 @@ interface PlaidTransaction {
   merchant_name: string | null;
   merchant_entity_id?: string | null;
   logo_url?: string | null;
+  website?: string | null;
+  counterparties?: RawCounterparty[] | null;
   name: string | null;
   personal_finance_category?: {
     primary?: string | null;
@@ -270,6 +274,8 @@ const toTransactions = (list: PlaidTransaction[]) =>
       amount: entry.amount,
       merchantName: entry.merchant_name,
       logoUrl: entry.logo_url ?? null,
+      website: entry.website ?? null,
+      counterparties: entry.counterparties ?? null,
       name: entry.name,
       category: entry.personal_finance_category?.detailed ?? null,
       merchantEntityId: entry.merchant_entity_id ?? null,
@@ -287,21 +293,6 @@ const toLogoUrl = (logo: string | null | undefined) =>
   logo.length < 200_000
     ? `data:image/png;base64,${logo}`
     : null;
-
-/** A website's host without "www.", only for a well-formed http(s) address. */
-const toDomain = (url: string | null | undefined) => {
-  if (typeof url !== 'string' || url.length > 2048) return null;
-  try {
-    const parsed = new URL(url);
-    const host = parsed.hostname.toLowerCase().replace(/^www\./, '');
-    return /^https?:$/.test(parsed.protocol) &&
-      /^[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(host)
-      ? host
-      : null;
-  } catch {
-    return null;
-  }
-};
 
 interface PlaidCreditLiability {
   account_id: string;
@@ -533,14 +524,19 @@ export const plaidProvider: BankDataProvider = {
         options: { count: SYNC_PAGE_SIZE, offset },
       });
       const logos = page.transactions.flatMap((entry): TransactionDetails[] => {
-        const merchantLogo = toHttpsUrl(entry.logo_url);
+        const mark = toMerchantMark({
+          logoUrl: entry.logo_url,
+          website: entry.website,
+          counterparties: entry.counterparties,
+        });
         const bankName = toBankName(entry.merchant_name, entry.name);
-        return merchantLogo || bankName
+        return mark.logo || mark.domain || bankName
           ? [
               {
                 providerTransactionId: entry.transaction_id,
                 pendingTransactionId: entry.pending_transaction_id || null,
-                merchantLogo,
+                merchantLogo: mark.logo,
+                merchantDomain: mark.domain,
                 bankName,
               },
             ]
