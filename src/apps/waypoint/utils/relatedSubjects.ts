@@ -35,6 +35,7 @@ const EVENT_EXPENSE_CATEGORIES: Record<EventType, ExpenseCategory | null> = {
   TRAVEL: 'TRANSPORT',
   ACTIVITY: 'ACTIVITIES',
   FREE_TIME: null,
+  ERRAND: 'SHOPPING',
   OTHER: 'OTHER',
 };
 

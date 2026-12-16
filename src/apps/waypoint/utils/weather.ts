@@ -105,7 +105,10 @@ function getDayPlaces(trip: TripSpace, dayIndex: number, events: TimelineEvent[]
   const located = events
     .filter(
       (event) =>
-        !event.isArchived && event.eventType !== 'TRAVEL' && getEventTime(trip, event).dayIndex === dayIndex,
+        !event.isArchived &&
+        event.eventType !== 'TRAVEL' &&
+        event.eventType !== 'ERRAND' &&
+        getEventTime(trip, event).dayIndex === dayIndex,
     )
     .map((event) => ({
       minutes: toMinutes(getEventTime(trip, event).startTime) ?? -1,
@@ -172,7 +175,7 @@ export function buildWeatherPlan(
     ? events.flatMap((event) => {
         const { dayIndex, startTime, timezone } = getEventTime(trip, event);
         const location = toLocated(event.latitude, event.longitude, timezone);
-        if (event.isArchived || !location || startTime === null || dayIndex === null || !visibleDays.has(dayIndex)) {
+        if (event.isArchived || event.eventType === 'ERRAND' || !location || startTime === null || dayIndex === null || !visibleDays.has(dayIndex)) {
           return [];
         }
         const date = getDayInputValue(trip.startDate, dayIndex);

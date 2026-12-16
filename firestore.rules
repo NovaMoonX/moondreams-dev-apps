@@ -1054,7 +1054,7 @@ service cloud.firestore {
       function isOwnThing(data) {
         return data.createdBy == request.auth.uid
           && data.get('attendeeTargetType', null) == 'SPECIFIC_MEMBERS'
-          && data.eventType in ['ACTIVITY', 'DINING', 'FREE_TIME', 'OTHER'];
+          && data.eventType in ['ACTIVITY', 'DINING', 'FREE_TIME', 'ERRAND', 'OTHER'];
       }
 
       // "I'm in" or "I'm out": the people change by the member alone, with no duplicates and someone left on it.

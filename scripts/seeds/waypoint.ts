@@ -1243,6 +1243,41 @@ export async function seedWaypoint(context: SeedContext): Promise<SeedResult> {
     lastEditedAt: context.now - 20 * 60_000,
   });
 
+  await activeEventsCollection.doc('active-trip-jamie-groceries').set({
+    id: 'active-trip-jamie-groceries',
+    tripId: ACTIVE_TRIP_ID,
+    eventType: 'ERRAND',
+    ...relativeEventTime({ day: 1, start: '17:30' }),
+    title: 'Pick up groceries in Port Angeles',
+    locationName: null,
+    address: null,
+    latitude: null,
+    longitude: null,
+    eventDetails: null,
+    notes: null,
+    attendeeTargetType: 'SPECIFIC_MEMBERS',
+    assignedMemberIds: [jamie.uid],
+    venueOpenTime: null,
+    venueCloseTime: null,
+    arriveByTime: null,
+    arriveByNote: null,
+    changeHistory: [],
+    place: null,
+    linkUrl: null,
+    linkPreview: null,
+    reminderMinutesBefore: null,
+    reminderEnabled: false,
+    reminderId: null,
+    isArchived: false,
+    archivedBy: null,
+    archivedAt: null,
+    seenBy: {},
+    lastJoin: null,
+    createdBy: jamie.uid,
+    createdAt: joinedAt,
+    lastEditedAt: joinedAt,
+  });
+
   // Straddles seed time (not activeTripStart-relative like its siblings) so a
   // fresh seed always has one event genuinely ACTIVE right now, matching what
   // the Overview HUD's Active Now card needs to demonstrate.

@@ -30,6 +30,7 @@ import type {
   PlaceSelectionBias,
   PlaceSelectionResult,
 } from '@/lib/places/types';
+import { useIsGateOpen } from '@/hooks/useFeatureGates';
 import { useMediaQuery } from '@/hooks/useMediaQuery';
 import { store, useAppSelector } from '@/store';
 import { getDayCount, getDayOptions } from '@/utils/dateRangeUtils';
@@ -168,7 +169,17 @@ interface EventFormModalProps {
   onClose: () => void;
 }
 
-const EVENT_TYPES = Object.keys(EVENT_TYPE_LABELS) as EventType[];
+const EVENT_TYPES: EventType[] = ['ACTIVITY', 'DINING', 'ERRAND', 'FREE_TIME', 'TRAVEL'];
+const OWN_TYPE_CHOICES = EVENT_TYPES.filter((type) => OWN_EVENT_TYPES.includes(type));
+const CLASSIC_EVENT_TYPES: EventType[] = ['TRAVEL', 'DINING', 'ACTIVITY', 'FREE_TIME', 'OTHER'];
+const CLASSIC_OWN_TYPE_CHOICES = CLASSIC_EVENT_TYPES.filter((type) => OWN_EVENT_TYPES.includes(type));
+
+const getTypeChoices = (isEasierPlanning: boolean, isJustMine: boolean, current: EventType) => {
+  const choices = isEasierPlanning
+    ? isJustMine ? OWN_TYPE_CHOICES : EVENT_TYPES
+    : isJustMine ? CLASSIC_OWN_TYPE_CHOICES : CLASSIC_EVENT_TYPES;
+  return choices.includes(current) ? choices : [...choices, current];
+};
 const TRANSIT_TYPES = Object.keys(TRANSIT_TYPE_LABELS) as TransitType[];
 const MEAL_TYPES = Object.keys(MEAL_TYPE_LABELS) as MealType[];
 const reminderHourOptions = Array.from(
@@ -246,6 +257,7 @@ interface EventDraft {
 const LINK_ATTACHABLE_EVENT_TYPES: readonly EventType[] = [
   'DINING',
   'ACTIVITY',
+  'ERRAND',
   'TRAVEL',
   'OTHER',
 ];
@@ -613,7 +625,7 @@ function EventFormModal({
   const [error, setError] = useState<string | null>(null);
   // Someone outside the plan's stewards adds or changes only an event that is just theirs.
   const isJustMine = event ? !canEditExistingItem(trip, currentUserId) : !canCreateItem(trip, currentUserId);
-  const typeChoices = isJustMine ? OWN_EVENT_TYPES : EVENT_TYPES;
+  const isEasierPlanning = useIsGateOpen('waypoint', 'easier-planning');
   const [draft, setDraft] = useState<EventDraft>(() =>
     toOwnDraft(getInitialDraft(trip, event, legFrom, prefill, initialDayIndex), isJustMine && !event ? currentUserId : null),
   );
@@ -727,6 +739,8 @@ function EventFormModal({
     const becomesTravel =
       eventType === 'TRAVEL' && isNewEvent && draft.attendeeTargetType === 'EVERYONE_INCLUDING_FUTURE';
     const leavesTravel = eventType !== 'TRAVEL' && draft.isAttendeeAuto;
+    const becomesErrand =
+      eventType === 'ERRAND' && (draft.attendeeTargetType === 'EVERYONE_INCLUDING_FUTURE' || draft.isAttendeeAuto);
     updateDraft({
       eventType,
       quickField: getDefaultSubtype(eventType, draft.time),
@@ -745,6 +759,13 @@ function EventFormModal({
             isAttendeeAuto: false,
             attendeeTargetType: 'EVERYONE_INCLUDING_FUTURE' as const,
             assignedMemberIds: [],
+          }
+        : {}),
+      ...(becomesErrand
+        ? {
+            isAttendeeAuto: true,
+            attendeeTargetType: 'SPECIFIC_MEMBERS' as const,
+            assignedMemberIds: [currentUserId],
           }
         : {}),
     });
@@ -1053,7 +1074,7 @@ function EventFormModal({
   const reminderText = getReminderText();
 
   const isLinkable = LINK_ATTACHABLE_EVENT_TYPES.includes(draft.eventType);
-  const isPlaceEvent = draft.eventType === 'DINING' || draft.eventType === 'ACTIVITY' || draft.eventType === 'OTHER';
+  const isPlaceEvent = ['DINING', 'ACTIVITY', 'ERRAND', 'OTHER'].includes(draft.eventType);
   const attendeesLabel = isTravel ? "Who's traveling" : "Who's coming";
   const transitType = draft.quickField as TransitType;
   const isLocationVisible = isTravel
@@ -1261,7 +1282,7 @@ function EventFormModal({
         <div className='space-y-3'>
           {!(isJustMine && event) && (
             <PillRow label='Event type'>
-              {typeChoices.map((type) => (
+              {getTypeChoices(isEasierPlanning, isJustMine, draft.eventType).map((type) => (
                 <Pill
                   key={type}
                   {...getPillMark(toMark('eventType', type), hasEmoji)}
