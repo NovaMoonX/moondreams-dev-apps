@@ -269,7 +269,10 @@ function DraftDay({ dayKey, onClose }: IncomeDayScreenProps) {
     } catch (resetError) {
       setUndoError({
         text: getErrorMessage(resetError, DAY_CHANGES_WORDS.saveFailed),
-        raw: String(resetError),
+        raw:
+          resetError instanceof Error
+            ? `${resetError.name}: ${resetError.message}`
+            : String(resetError),
       });
     } finally {
       setIsSaving(false);

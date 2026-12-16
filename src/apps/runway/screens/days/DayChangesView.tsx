@@ -59,39 +59,31 @@ export function DayChangesView({
           );
         })}
       </ul>
-      <div className='form-footer'>
-        <ModalFooterActions
-          note={
-            error === null ? undefined : (
-              <span className='block space-y-1'>
-                <span className='block'>{error.text}</span>
-                <DebugDetails message={error.raw} />
-              </span>
-            )
-          }
-          cancelAction={
-            <Button
-              type='button'
-              variant='secondary'
-              disabled={isSaving}
-              onClick={onBack}
-            >
-              {DAY_CHANGES_WORDS.cancel}
-            </Button>
-          }
-          rightActions={
-            <Button
-              type='button'
-              variant='destructive'
-              loading={isSaving}
-              disabled={isSaving}
-              onClick={onConfirm}
-            >
-              {DAY_CHANGES_WORDS.confirm(changes.length)}
-            </Button>
-          }
-        />
-      </div>
+      <ModalFooterActions
+        top={error === null ? undefined : <DebugDetails message={error.raw} />}
+        note={error?.text}
+        cancelAction={
+          <Button
+            type='button'
+            variant='secondary'
+            disabled={isSaving}
+            onClick={onBack}
+          >
+            {DAY_CHANGES_WORDS.cancel}
+          </Button>
+        }
+        rightActions={
+          <Button
+            type='button'
+            variant='destructive'
+            loading={isSaving}
+            disabled={isSaving}
+            onClick={onConfirm}
+          >
+            {DAY_CHANGES_WORDS.confirm(changes.length)}
+          </Button>
+        }
+      />
     </div>
   );
 }
