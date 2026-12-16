@@ -255,14 +255,22 @@ export const saveSourceChannel = createAsyncThunk<
   },
 );
 
-const getAssistantSourceId = (name: string) =>
-  `assistant-${
-    name
-      .toLowerCase()
-      .replace(/[^a-z0-9]+/g, '-')
-      .replace(/^-|-$/g, '')
-      .slice(0, 60) || 'unnamed'
-  }`;
+const toShortHash = (text: string) =>
+  Array.from(text)
+    .reduce(
+      (hash, char) => Math.imul(hash ^ char.codePointAt(0)!, 16777619) >>> 0,
+      2166136261,
+    )
+    .toString(36);
+
+const getAssistantSourceId = (name: string) => {
+  const key = name.trim().toLowerCase();
+  const slug = key
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-|-$/g, '')
+    .slice(0, 40);
+  return `assistant-${slug === '' ? '' : `${slug}-`}${toShortHash(key)}`;
+};
 
 /** Gives each recipe an outside assistant added (within the changes kept) that has no source that assistant as its source, one batch, then records in the person's settings that this ran, so a source they delete later is not made again. Ids are fixed by name and recipe, so two devices running it at once write the same documents. */
 export const fillAssistantSources = createAsyncThunk<

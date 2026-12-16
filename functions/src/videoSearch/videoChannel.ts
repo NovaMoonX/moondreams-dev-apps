@@ -124,13 +124,13 @@ export const getVideoChannel = onCall(
       }
       const firestore = getFirestore();
       const isWithinBudget =
+        (await createDailyReserve(firestore, 'server/videoChannel/days')()) &&
         (await createDailyReserve(
           firestore,
           `server/videoChannel/people/${call.auth.uid}/days`,
           Date.now,
           PER_PERSON_DAILY_CAP,
-        )()) &&
-        (await createDailyReserve(firestore, 'server/videoChannel/days')());
+        )());
       if (!isWithinBudget) {
         throw new HttpsError(
           'resource-exhausted',

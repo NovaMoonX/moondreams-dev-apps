@@ -8,7 +8,7 @@ export interface VideoChannel {
   imageUrl: string;
 }
 
-/** A YouTube video's channel name and picture, or null when they can't be found. */
+/** A YouTube video's channel name and picture, or null when YouTube has none. A failed or refused lookup throws, so the caller can try again later. */
 export async function getVideoChannel(
   videoId: string,
 ): Promise<VideoChannel | null> {

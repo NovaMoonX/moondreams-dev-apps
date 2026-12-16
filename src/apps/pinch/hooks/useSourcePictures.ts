@@ -35,6 +35,7 @@ export function useSourcePictures(uid: string | null) {
     useAppSelector(selectPinchSettings).assistantSourcesFilledAt !== null;
   const lookedUp = useRef(new Set<string>());
   const hasFilled = useRef(false);
+  const isLooking = useRef(false);
 
   const [settledCount, setSettledCount] = useState(0);
 
@@ -53,7 +54,7 @@ export function useSourcePictures(uid: string | null) {
     .join('\n');
 
   useEffect(() => {
-    if (!uid || !isLoaded || pendingKeys === '') return;
+    if (!uid || !isLoaded || pendingKeys === '' || isLooking.current) return;
     if (lookedUp.current.size >= MAX_CHANNEL_LOOKUPS) return;
     const pendingKey = pendingKeys
       .split('\n')
@@ -63,6 +64,7 @@ export function useSourcePictures(uid: string | null) {
     const label = sources.find((source) => source.id === id)?.label ?? '';
 
     lookedUp.current.add(pendingKey);
+    isLooking.current = true;
     void getVideoChannel(videoId)
       .then((channel) =>
         dispatch(
@@ -77,7 +79,10 @@ export function useSourcePictures(uid: string | null) {
         ),
       )
       .catch((error) => console.error('Pinch channel lookup failed', error))
-      .finally(() => setSettledCount((count) => count + 1));
+      .finally(() => {
+        isLooking.current = false;
+        setSettledCount((count) => count + 1);
+      });
     // eslint-disable-next-line react-hooks/exhaustive-deps -- a source's label is read at the lookup, which its key already follows
   }, [dispatch, isLoaded, pendingKeys, settledCount, uid]);
 
