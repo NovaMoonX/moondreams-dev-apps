@@ -10,6 +10,7 @@ import ActionRow from '@/components/ActionRow';
 import BackLink from '@/components/BackLink';
 import DebugDetails from '@/components/DebugDetails';
 import FallbackImage from '@/components/FallbackImage';
+import ImageViewer from '@/components/ImageViewer';
 import SnapCarousel from '@/components/SnapCarousel';
 import { useAuth } from '@/hooks/useAuth';
 import { useValuesHidden } from '@/hooks/useValuesHidden';
@@ -44,7 +45,7 @@ interface ReceiptSlideProps {
   isNear: boolean;
 }
 
-/** One receipt's picture in the row. It holds a tile of the same place until its picture is drawn, so nothing blanks or jumps while it opens. */
+/** One receipt's picture in the row; a tap opens it full screen. It holds a tile of the same place until its picture is drawn, so nothing blanks or jumps while it opens. */
 function ReceiptSlide({ image, isNear }: ReceiptSlideProps) {
   const { isHidden, isScrambled, toggle } = useValuesHidden();
   const isPictureHidden = isHidden || isScrambled;
@@ -55,6 +56,7 @@ function ReceiptSlide({ image, isNear }: ReceiptSlideProps) {
   const [drawn, setDrawn] = useState<{ url: string; isTall: boolean } | null>(
     null,
   );
+  const [isFullScreen, setIsFullScreen] = useState(false);
   const isDrawn = url !== null && drawn?.url === url;
   const isTall = isDrawn && drawn.isTall;
   const failed = (
@@ -99,27 +101,52 @@ function ReceiptSlide({ image, isNear }: ReceiptSlideProps) {
           className={join(
             'size-full',
             !isDrawn && 'opacity-0',
-            isTall && 'overflow-y-auto overscroll-contain',
+            isTall && 'overflow-x-hidden overflow-y-auto overscroll-y-contain',
           )}
         >
-          <FallbackImage
-            src={url}
-            alt={SPEND_WORDS.receipt}
-            loading='eager'
-            fallback={failed}
-            onLoad={(event) =>
-              setDrawn({
-                url,
-                isTall:
-                  event.currentTarget.naturalHeight >
-                  event.currentTarget.naturalWidth * TALL_RATIO,
-              })
-            }
-            className={
-              isTall ? 'block h-auto w-full' : 'size-full object-contain'
-            }
-          />
+          <Button
+            type='button'
+            variant='tertiary'
+            aria-label={SPEND_WORDS.openReceiptFullScreen}
+            className={join(
+              'block w-full rounded-none p-0!',
+              isTall ? 'h-auto' : 'h-full',
+            )}
+            onClick={() => setIsFullScreen(true)}
+          >
+            <FallbackImage
+              src={url}
+              alt={SPEND_WORDS.receipt}
+              loading='eager'
+              fallback={failed}
+              onLoad={(event) =>
+                setDrawn({
+                  url,
+                  isTall:
+                    event.currentTarget.naturalHeight >
+                    event.currentTarget.naturalWidth * TALL_RATIO,
+                })
+              }
+              draggable={false}
+              className={
+                isTall ? 'block h-auto w-full' : 'size-full object-contain'
+              }
+            />
+          </Button>
         </div>
+      )}
+      {isFullScreen && isDrawn && (
+        <ImageViewer
+          startIndex={0}
+          label={SPEND_WORDS.receipts}
+          slides={[
+            {
+              caption: SPEND_WORDS.receipt,
+              pictures: [{ src: url, label: null }],
+            },
+          ]}
+          onClose={() => setIsFullScreen(false)}
+        />
       )}
     </div>
   );

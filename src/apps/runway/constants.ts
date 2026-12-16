@@ -2328,6 +2328,7 @@ export const SPEND_WORDS = {
     count === 1 ? 'Receipt added' : 'Receipts added',
   receiptAddFailed: 'The receipt did not upload. Nothing was changed.',
   viewReceipt: 'View this receipt',
+  openReceiptFullScreen: 'Open the receipt full screen',
   previousReceipt: 'Previous receipt',
   nextReceipt: 'Next receipt',
   receiptPosition: (at: number, total: number) => `${at} of ${total}`,
