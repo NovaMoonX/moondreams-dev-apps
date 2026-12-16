@@ -86,6 +86,7 @@ function BillPickView({ purchase, onBack, onDone }: BillPickViewProps) {
         {shown.map((choice) => (
           <ItemRow
             key={choice.billId}
+            logoItemId={choice.billId}
             name={choice.billName}
             emoji={looks.get(choice.billId)?.emoji ?? null}
             detail={AUTO_PAY_WORDS.billPickRow(

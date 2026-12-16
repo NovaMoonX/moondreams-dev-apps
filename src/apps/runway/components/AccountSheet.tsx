@@ -729,7 +729,11 @@ function AccountSheet({
                               toggle(row.id, Boolean(next))
                             }
                           />
-                          <ItemBadge name={row.name} emoji={row.emoji} />
+                          <ItemBadge
+                            name={row.name}
+                            emoji={row.emoji}
+                            itemId={row.id}
+                          />
                           <span className='block min-w-0 flex-1 text-sm'>
                             <span className='line-clamp-2 font-medium break-words'>
                               {row.name}
