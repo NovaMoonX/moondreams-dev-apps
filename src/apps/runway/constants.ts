@@ -3649,8 +3649,8 @@ export const FORM_FLOW_WORDS = {
   commonEnvelopes: 'Common envelopes',
   commonGoals: 'Common goals',
   quickPicksHelp:
-    'Anything your plan already has, or something close to it, is left out, and the next suggestion takes its place.',
-  quickPicksEmpty: 'Your plan already has all of these.',
+    'Leaves out what you already have, anything close to it, and anything that rarely goes with it, such as Mortgage beside Rent. The next suggestion takes its place.',
+  quickPicksEmpty: 'Nothing left to suggest.',
   cadenceTitle: 'Which pays does it get money from?',
   cadence: 'Pays',
   targetTitle: 'How much do you want to save?',

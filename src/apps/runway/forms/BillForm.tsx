@@ -702,18 +702,19 @@ function BillFormBody({
   const envelopes = useAppSelector((state) => selectEnvelopes(state, today));
   const goals = useAppSelector((state) => selectGoals(state, today));
   const groups = useAppSelector((state) => selectGroups(state, today));
+  const takenNames = draft?.takenNames?.join('\n') ?? '';
   const quickPicks = useMemo(
     () =>
       getOpenQuickPicks(
         BILL_QUICK_PICKS,
         [
           ...bills.map(({ version }) => version.payload.name),
-          ...(draft?.takenNames ?? []),
+          ...(takenNames ? takenNames.split('\n') : []),
         ],
         QUICK_PICK_FILLER_WORDS.bill,
         QUICK_PICK_COUNT.bill,
       ),
-    [bills, draft?.takenNames],
+    [bills, takenNames],
   );
   const groupChoices = getGroupChoices(
     groups.map(({ item, version }) => ({

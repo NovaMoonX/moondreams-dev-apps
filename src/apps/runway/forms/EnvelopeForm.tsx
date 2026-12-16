@@ -259,18 +259,19 @@ function EnvelopeFormBody({
   const bills = useAppSelector((state) => selectBills(state, today));
   const goals = useAppSelector((state) => selectGoals(state, today));
   const groups = useAppSelector((state) => selectGroups(state, today));
+  const takenNames = draft?.takenNames?.join('\n') ?? '';
   const quickPicks = useMemo(
     () =>
       getOpenQuickPicks(
         ENVELOPE_QUICK_PICKS,
         [
           ...envelopes.map(({ version }) => version.payload.name),
-          ...(draft?.takenNames ?? []),
+          ...(takenNames ? takenNames.split('\n') : []),
         ],
         QUICK_PICK_FILLER_WORDS.envelope,
         QUICK_PICK_COUNT.envelope,
       ),
-    [envelopes, draft?.takenNames],
+    [envelopes, takenNames],
   );
   const groupChoices = getGroupChoices(
     groups.map(({ item, version }) => ({

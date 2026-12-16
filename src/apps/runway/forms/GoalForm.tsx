@@ -288,18 +288,19 @@ function GoalFormBody({
   const bills = useAppSelector((state) => selectBills(state, today));
   const envelopes = useAppSelector((state) => selectEnvelopes(state, today));
   const groups = useAppSelector((state) => selectGroups(state, today));
+  const takenNames = draft?.takenNames?.join('\n') ?? '';
   const quickPicks = useMemo(
     () =>
       getOpenQuickPicks(
         GOAL_QUICK_PICKS,
         [
           ...goals.map(({ version }) => version.payload.name),
-          ...(draft?.takenNames ?? []),
+          ...(takenNames ? takenNames.split('\n') : []),
         ],
         QUICK_PICK_FILLER_WORDS.goal,
         QUICK_PICK_COUNT.goal,
       ),
-    [goals, draft?.takenNames],
+    [goals, takenNames],
   );
   const groupChoices = getGroupChoices(
     groups.map(({ item, version }) => ({

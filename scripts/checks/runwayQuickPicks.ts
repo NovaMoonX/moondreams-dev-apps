@@ -133,4 +133,16 @@ assert.ok(
 const everyBill = bills(names(BILL_QUICK_PICKS));
 assert.deepEqual(everyBill, [], 'a plan with every pick shows none');
 
+for (const list of [BILL_QUICK_PICKS, ENVELOPE_QUICK_PICKS, GOAL_QUICK_PICKS]) {
+  const pickNames = new Set(list.map((pick) => pick.name));
+  list.forEach((pick) =>
+    ('ruledOutBy' in pick ? pick.ruledOutBy : []).forEach((name) =>
+      assert.ok(
+        pickNames.has(name),
+        `${pick.name} is ruled out by a real pick`,
+      ),
+    ),
+  );
+}
+
 console.log('Runway quick picks: ok');
