@@ -153,7 +153,10 @@ function EmailTicketsBody({ uid, onClose }: BodyProps) {
 
   const isSetupShown = isReopened || hasStarted || intake === null;
   const openEvent = events.find((entry) => entry.id === openEventId) ?? null;
-  const shownEvents = events.slice(0, EVENTS_SHOWN);
+  const flagged = events.filter((event) => needsALook(event, viewings));
+  const shownEvents = events
+    .filter((event) => !flagged.includes(event))
+    .slice(0, EVENTS_SHOWN);
   const newestUnseen = [
     ...getUnseenChanges(events, progress?.noticeSeenThrough ?? null),
     ...getUnseenProblems(events, viewings, progress?.noticeSeenThrough ?? null),
@@ -161,9 +164,6 @@ function EmailTicketsBody({ uid, onClose }: BodyProps) {
     (newest, event) => Math.max(newest ?? 0, event.receivedAt),
     null,
   );
-  const needsALookCount = events.filter((event) =>
-    needsALook(event, viewings),
-  ).length;
   const pendingConfirm: EmailConfirm | null =
     intake?.confirmAt == null
       ? null
@@ -274,20 +274,23 @@ function EmailTicketsBody({ uid, onClose }: BodyProps) {
                 }}
               />
             )}
-            <EmailForwardingStatusLine
-              lastReceivedAt={intake.lastReceivedAt}
-              needsALookCount={needsALookCount}
-            />
+            <EmailForwardingStatusLine lastReceivedAt={intake.lastReceivedAt} />
             {events.length === 0 && intake.lastReceivedAt === null ? (
               <p className='text-muted-foreground -mt-3 text-sm'>
                 Forward your latest AMC booking to see it land here.
               </p>
             ) : (
               <div className='space-y-3'>
+                {flagged.length > 0 && (
+                  <>
+                    <SectionDivider label='🔍 Needs a look' />
+                    <EmailRows events={flagged} onOpen={setOpenEventId} />
+                  </>
+                )}
                 <SectionDivider
                   label='📨 Recent emails'
                   trailing={
-                    events.length > EVENTS_SHOWN ? (
+                    events.length - flagged.length > EVENTS_SHOWN ? (
                       <ShowMoreButton
                         isHeaderAction
                         onClick={() => setIsAllOpen(true)}
@@ -297,9 +300,9 @@ function EmailTicketsBody({ uid, onClose }: BodyProps) {
                     ) : undefined
                   }
                 />
-                {events.length === 0 ? (
+                {shownEvents.length === 0 ? (
                   <p className='text-muted-foreground text-sm'>
-                    {`Nothing in the last ${EMAIL_EVENT_KEEP_DAYS} days.`}
+                    {`Nothing${events.length === 0 ? '' : ' else'} in the last ${EMAIL_EVENT_KEEP_DAYS} days.`}
                   </p>
                 ) : (
                   <>

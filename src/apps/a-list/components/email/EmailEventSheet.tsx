@@ -1,6 +1,7 @@
 import { useState } from 'react';
 
 import { useActionModal, useToast } from '@moondreamsdev/dreamer-ui/hooks';
+import { join } from '@moondreamsdev/dreamer-ui/utils';
 import {
   CalendarX2,
   Clapperboard,
@@ -37,6 +38,7 @@ import {
   canUndoEmailEvent,
   describeEmailOutcome,
   findLikelyShowing,
+  needsALook,
   formatShowtimeLine,
   MOVED_ON_MESSAGE,
   UNDO_SUBTITLES,
@@ -68,6 +70,11 @@ function EmailEventSheet({ event, onClose }: EmailEventSheetProps) {
   );
   const viewings = useAppSelector(selectViewingItems);
   const likely = findLikelyShowing(event, viewings);
+  const isOtherTheater = (showing: NonNullable<typeof likely>) =>
+    event.theatreName !== null &&
+    showing.theatre !== null &&
+    showing.theatre !== undefined &&
+    showing.theatre.name.toLowerCase() !== event.theatreName.toLowerCase();
   const [isBusy, setIsBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
@@ -174,7 +181,14 @@ function EmailEventSheet({ event, onClose }: EmailEventSheetProps) {
       text={event.snippet}
       onClose={onClose}
       outcome={
-        <div className='bg-secondary/60 space-y-3 rounded-2xl p-4 text-sm'>
+        <div
+          className={join(
+            'space-y-3 rounded-2xl p-4 text-sm',
+            needsALook(event, viewings)
+              ? 'border-warning/50 bg-warning/15 border'
+              : 'bg-secondary/60',
+          )}
+        >
           <div className='flex items-start gap-3'>
             <span
               aria-hidden='true'
@@ -195,16 +209,16 @@ function EmailEventSheet({ event, onClose }: EmailEventSheetProps) {
           {(readFacts.length > 0 || event.confirmation !== null) && (
             <dl className='bg-background/70 space-y-1.5 rounded-xl px-3 py-2.5'>
               {readFacts.map((fact) => (
-                <div key={fact.label} className='flex gap-3'>
-                  <dt className='text-muted-foreground w-20 shrink-0'>
+                <div key={fact.label} className='sm:flex sm:gap-3'>
+                  <dt className='text-muted-foreground text-xs sm:w-24 sm:shrink-0 sm:text-sm'>
                     {fact.label}
                   </dt>
                   <dd className='min-w-0 flex-1 break-words'>{fact.value}</dd>
                 </div>
               ))}
               {event.confirmation !== null && (
-                <div className='flex items-center gap-3'>
-                  <dt className='text-muted-foreground w-20 shrink-0'>
+                <div className='sm:flex sm:items-center sm:gap-3'>
+                  <dt className='text-muted-foreground text-xs sm:w-24 sm:shrink-0 sm:text-sm'>
                     Confirmation
                   </dt>
                   <dd className='min-w-0 flex-1'>
@@ -269,7 +283,7 @@ function EmailEventSheet({ event, onClose }: EmailEventSheetProps) {
             isGrouped
             icon={<CalendarX2 />}
             label={`Take ${likely.movie.title} off your calendar`}
-            subtitle={`Is it this one? ${formatShowtimeLine(likely.showtimeAt, likely.theatre?.timeZone ?? null)}${likely.theatre ? ` · ${likely.theatre.name}` : ''}`}
+            subtitle={`Is it this one? ${formatShowtimeLine(likely.showtimeAt, likely.theatre?.timeZone ?? null)}${likely.theatre ? ` · ${likely.theatre.name}` : ''}${isOtherTheater(likely) ? ', not the theater in the email' : ''}`}
             isDisabled={isBusy}
             onClick={() => void takeOffLikely(likely)}
           />

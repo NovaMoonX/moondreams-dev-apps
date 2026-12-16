@@ -15,10 +15,7 @@ import {
 } from '@apps/a-list/store/selectors';
 import { join } from '@moondreamsdev/dreamer-ui/utils';
 
-import {
-  getUnseenChanges,
-  getUnseenProblems,
-} from '@apps/a-list/utils/emailEvents';
+import { getUnseenChanges, needsALook } from '@apps/a-list/utils/emailEvents';
 
 /** A small card on the calendar when AMC emails changed showings, or couldn't be acted on, since the member last looked; nothing while the switch is closed or there is no address yet. */
 function EmailChangesNotice() {
@@ -34,7 +31,7 @@ function EmailChangesNotice() {
   if (!isOpen || !isLoaded || !user || intake === null) return null;
   const seenThrough = progress?.noticeSeenThrough ?? null;
   const unseen = getUnseenChanges(events, seenThrough);
-  const problems = getUnseenProblems(events, viewings, seenThrough);
+  const problems = events.filter((event) => needsALook(event, viewings));
   if (unseen.length === 0 && problems.length === 0) return null;
   const isProblem = problems.length > 0;
   const changedLine =
