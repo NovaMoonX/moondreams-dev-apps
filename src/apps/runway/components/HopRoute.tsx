@@ -36,7 +36,7 @@ function HopEnd({
       <BankLogo
         link={link}
         name={account?.institution ?? name}
-        className='border-border size-5 shrink-0 rounded-full border bg-white object-contain p-px'
+        className='border-border size-5 shrink-0 rounded-full border p-px'
         fallback={letter}
       />
       <span className='min-w-0 truncate'>{name}</span>
