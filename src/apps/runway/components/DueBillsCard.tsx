@@ -10,10 +10,7 @@ import SensitiveValue from '@/components/SensitiveValue';
 import ShowMoreButton from '@/components/ShowMoreButton';
 import { useAuth } from '@/hooks/useAuth';
 import { store, useAppSelector } from '@/store';
-import {
-  formatDateOrdinalUTC,
-  formatRelativeDayUTC,
-} from '@/utils/formatUtils';
+import { formatDateOrdinalUTC, formatNearDayUTC } from '@/utils/formatUtils';
 import { formatCents } from '@/utils/moneyUtils';
 import ItemBadge from '@apps/runway/components/ItemBadge';
 import AutoAmountSheet from '@apps/runway/components/AutoAmountSheet';
@@ -97,7 +94,7 @@ const getDueLine = (
     return DUE_WORDS.dueLater(describeDueDay(null, due.dueOn, today));
   }
   if (!due.isOverdue) return DUE_WORDS.today;
-  const when = formatRelativeDayUTC(due.dueOn, today, formatDateOrdinalUTC);
+  const when = formatNearDayUTC(due.dueOn, today, formatDateOrdinalUTC);
   if (due.laterDueOn.length === 0) return DUE_WORDS.wasDue(when);
   return DUE_WORDS.missed(
     when,

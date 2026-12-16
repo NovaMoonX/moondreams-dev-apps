@@ -1,4 +1,5 @@
-import { ClaudeMark, GeminiMark } from '@/components/BrandMarks';
+import AssistantLogo from '@/components/AssistantLogo';
+import { getAssistantKey } from '@/utils/assistantNameUtils';
 import AssistantMark from '@apps/helm/components/activity/AssistantMark';
 
 /** The mark of the outside assistant a turn came from: its product's mark when known, else its first letter. */
@@ -10,8 +11,8 @@ function OutsideMark({
   isSmall?: boolean;
 }) {
   const size = isSmall ? 'size-4 shrink-0' : 'size-[22px] shrink-0';
-  if (via === 'Claude') return <ClaudeMark className={size} />;
-  if (via === 'Gemini') return <GeminiMark className={size} />;
+  if (getAssistantKey(via))
+    return <AssistantLogo name={via} className={size} />;
   return (
     <AssistantMark
       name={via}
