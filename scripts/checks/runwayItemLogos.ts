@@ -4,6 +4,7 @@ import {
   getItemLogos,
   getPurchaseBrands,
 } from '../../src/apps/runway/engine/itemLogos.ts';
+import { isDrawableLogoSrc } from '../../src/utils/brandLogoUtils.ts';
 import type {
   MatchBrand,
   OpenPurchase,
@@ -51,15 +52,20 @@ const charge = (id: string, extra: Record<string, unknown>): OpenPurchase =>
   }) as unknown as OpenPurchase;
 
 const getDomainLogo = (domain: string) => `https://logo.test/${domain}`;
-const logosOf = (input: {
+const logosOf = ({
+  byRef = new Map(),
+  byKey = new Map(),
+  ...input
+}: {
   versions: OpenVersion[];
   matchBrands?: Record<string, MatchBrand>;
-  purchaseBrands?: Map<string, MatchBrand>;
+  byRef?: Map<string, MatchBrand>;
+  byKey?: Map<string, MatchBrand>;
   cardLogos?: Map<string, string>;
 }) =>
   getItemLogos({
     matchBrands: {},
-    purchaseBrands: new Map(),
+    purchaseBrands: { byRef, byKey },
     cardLogos: new Map(),
     getDomainLogo,
     ...input,
@@ -84,16 +90,29 @@ assert.equal(
   'https://bank.test/logo.png',
 );
 
-// What a bill kept from its matched charges comes before the newest charge's.
+// The newest ref-matched charge comes before what the bill kept, and a key-matched one comes last.
 assert.equal(
   logosOf({
     versions: [bill('b2')],
     matchBrands: { b2: { logo: 'https://kept.test/a.png', domain: null } },
-    purchaseBrands: new Map([
-      ['b2', { logo: 'https://new.test/b.png', domain: null }],
-    ]),
+    byRef: new Map([['b2', { logo: 'https://new.test/b.png', domain: null }]]),
+  }).get('b2'),
+  'https://new.test/b.png',
+);
+assert.equal(
+  logosOf({
+    versions: [bill('b2')],
+    matchBrands: { b2: { logo: 'https://kept.test/a.png', domain: null } },
+    byKey: new Map([['b2', { logo: 'https://key.test/b.png', domain: null }]]),
   }).get('b2'),
   'https://kept.test/a.png',
+);
+assert.equal(
+  logosOf({
+    versions: [bill('b2')],
+    byKey: new Map([['b2', { logo: 'https://key.test/b.png', domain: null }]]),
+  }).get('b2'),
+  'https://key.test/b.png',
 );
 assert.equal(
   logosOf({
@@ -118,7 +137,7 @@ const byRef = getPurchaseBrands(
 );
 const fromCharges = logosOf({
   versions: [bill('b4'), bill('b5')],
-  purchaseBrands: byRef,
+  byRef: byRef.byRef,
 });
 assert.equal(fromCharges.get('b4'), 'https://charge.test/n.png');
 assert.equal(fromCharges.get('b5'), 'https://logo.test/spotify.com');
@@ -129,18 +148,31 @@ assert.equal(
     [bill('b6')],
     [charge('p3', { billRef: { billId: 'b6' } })],
     {},
-  ).size,
+  ).byRef.size,
   0,
 );
+
+// A charge matched only by a learned name is key-only: the backfill reads byRef, so it never keeps it.
+const learned = getPurchaseBrands(
+  [bill('b7')],
+  [charge('p4', { merchant: 'Netflix', merchantDomain: 'netflix.com' })],
+  { b7: ['netflix'] },
+);
+assert.equal(learned.byRef.has('b7'), false);
+assert.equal(learned.byKey.has('b7'), true);
 assert.equal(
   logosOf({
     versions: [envelope('e1')],
     matchBrands: { e1: { logo: 'https://x.test/a.png', domain: null } },
-    purchaseBrands: new Map([
-      ['e1', { logo: 'https://x.test/a.png', domain: null }],
-    ]),
+    byRef: new Map([['e1', { logo: 'https://x.test/a.png', domain: null }]]),
   }).has('e1'),
   false,
 );
+
+// The tile draws an https address and an inline image, and nothing else.
+assert.equal(isDrawableLogoSrc('https://x.test/a.png'), true);
+assert.equal(isDrawableLogoSrc('data:image/png;base64,AAAA'), true);
+assert.equal(isDrawableLogoSrc('http://x.test/a.png'), false);
+assert.equal(isDrawableLogoSrc('javascript:alert(1)'), false);
 
 console.log('runway item logos: ok');

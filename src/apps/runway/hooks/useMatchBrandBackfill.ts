@@ -12,7 +12,7 @@ import type { DateOnly, MatchBrand } from '@apps/runway/types';
 
 const MAX_PER_WRITE = 20;
 
-/** Once the plan is open, keeps on each bill the logo or website its charges carry when it has kept none, so a bill whose charges are out of the window still wears it. One try per bill per visit; a failure is quiet. */
+/** Once the plan is open, keeps on each bill the logo or website its matched charges carry when it has kept none, so a bill whose charges are out of the window still wears it. One try per bill per visit; a failure is quiet. */
 export function useMatchBrandBackfill(today: DateOnly) {
   const { user } = useAuth();
   const uid = user?.uid ?? null;
@@ -23,7 +23,7 @@ export function useMatchBrandBackfill(today: DateOnly) {
       state.runway.isLoaded,
   );
   const matchBrands = useAppSelector((state) => state.runway.matchBrands);
-  const purchaseBrands = useAppSelector(selectItemPurchaseBrands);
+  const { byRef: purchaseBrands } = useAppSelector(selectItemPurchaseBrands);
   const bills = useAppSelector((state) => selectBills(state, today));
   const tried = useRef(new Set<string>());
 

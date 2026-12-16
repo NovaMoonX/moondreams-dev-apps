@@ -260,16 +260,24 @@ export async function runAutoMarks(
 const readMemory = (
   ctx: PassContext,
   sealed: unknown,
-): { keys: string[]; sources: string[] } => {
-  if (!sealed) return { keys: [], sources: [] };
+): {
+  keys: string[];
+  sources: string[];
+  logo: string | null;
+  domain: string | null;
+} => {
+  const none = { keys: [], sources: [], logo: null, domain: null };
+  if (!sealed) return none;
   try {
     const payload = openFor<Partial<MatchSealed>>(ctx, sealed);
     return {
       keys: Array.isArray(payload.merchantKeys) ? payload.merchantKeys : [],
       sources: Array.isArray(payload.sourceKeys) ? payload.sourceKeys : [],
+      logo: payload.logo ?? null,
+      domain: payload.domain ?? null,
     };
   } catch {
-    return { keys: [], sources: [] };
+    return none;
   }
 };
 
@@ -326,7 +334,7 @@ async function matchOne(
       startIndex,
     );
     if (nextId === null) return null;
-    const { keys: before, sources } = readMemory(
+    const { keys: before, sources, logo, domain } = readMemory(
       ctx,
       header.get('matchSealed'),
     );
@@ -381,6 +389,8 @@ async function matchOne(
         matchSealed: sealFor(ctx, {
           merchantKeys: [...learned],
           sourceKeys: [...sources],
+          logo,
+          domain,
         } satisfies MatchSealed),
       });
     }

@@ -34,20 +34,27 @@ const newestVersions = (versions: readonly OpenVersion[]) =>
       : acc.set(version.itemId, version);
   }, new Map());
 
-/** The logo or website a bill or horizon cost's own charges carry: the newest charge matched to it (a bill's `billRef`, a cost's `costRef`), else, for a bill, the newest one named like what it has learned. Envelopes and goals never have one. */
+export interface ItemPurchaseBrands {
+  /** From the newest charge matched to the item by its `billRef` or `costRef`. */
+  byRef: ItemBrands;
+  /** From the newest charge named like what a bill has learned; a guess, never kept. */
+  byKey: ItemBrands;
+}
+
+/** The logo or website a bill or horizon cost's own charges carry: `byRef` from the newest charge matched to it (a bill's `billRef`, a cost's `costRef`), `byKey`, for a bill, from the newest one named like what it has learned. Envelopes and goals never have one. */
 export function getPurchaseBrands(
   versions: readonly OpenVersion[],
   purchases: readonly OpenPurchase[],
   matchKeys: Readonly<Record<string, string[]>>,
-): Map<string, MatchBrand> {
+): ItemPurchaseBrands {
   const branded = purchases.filter((purchase) =>
     hasBrand(toPurchaseBrand(purchase)),
   );
-  const byRef = branded.reduce((acc, purchase) => {
+  const refs = branded.reduce((acc, purchase) => {
     const itemId = purchase.billRef?.billId ?? purchase.costRef?.itemId ?? null;
     return itemId === null ? acc : keepNewest(acc, itemId, purchase);
   }, new Map<string, OpenPurchase>());
-  const byKey = branded.reduce(
+  const keyed = branded.reduce(
     (acc, purchase) =>
       getMerchantKeys(purchase).reduce(
         (inner, key) => keepNewest(inner, key, purchase),
@@ -55,40 +62,50 @@ export function getPurchaseBrands(
       ),
     new Map<string, OpenPurchase>(),
   );
-  const found = [...newestVersions(versions).values()].flatMap((version) => {
-    if (version.kind !== 'bill' && version.kind !== 'horizon') return [];
-    const matched =
-      byRef.get(version.itemId) ??
-      (version.kind === 'bill'
-        ? (matchKeys[version.itemId] ?? []).reduce<OpenPurchase | null>(
-            (best, key) => {
-              const candidate = byKey.get(key);
-              return candidate &&
-                (best === null || isNewer(candidate, best) > 0)
-                ? candidate
-                : best;
-            },
-            null,
-          )
-        : null);
-    return matched === undefined || matched === null
-      ? []
-      : [[version.itemId, toPurchaseBrand(matched)] as const];
-  });
-  return new Map(found);
+  const items = [...newestVersions(versions).values()].filter(
+    (version) => version.kind === 'bill' || version.kind === 'horizon',
+  );
+  const toBrands = (
+    found: ReadonlyArray<readonly [string, OpenPurchase | null]>,
+  ) =>
+    new Map(
+      found.flatMap(([itemId, purchase]) =>
+        purchase ? [[itemId, toPurchaseBrand(purchase)] as const] : [],
+      ),
+    );
+  return {
+    byRef: toBrands(items.map((v) => [v.itemId, refs.get(v.itemId) ?? null])),
+    byKey: toBrands(
+      items.map((version) => [
+        version.itemId,
+        version.kind === 'bill'
+          ? (matchKeys[version.itemId] ?? []).reduce<OpenPurchase | null>(
+              (best, key) => {
+                const candidate = keyed.get(key);
+                return candidate &&
+                  (best === null || isNewer(candidate, best) > 0)
+                  ? candidate
+                  : best;
+              },
+              null,
+            )
+          : null,
+      ]),
+    ),
+  };
 }
 
 export interface ItemLogoInput {
   versions: readonly OpenVersion[];
   /** What each bill kept from its matched charges. */
   matchBrands: Readonly<Record<string, MatchBrand>>;
-  purchaseBrands: ItemBrands;
+  purchaseBrands: ItemPurchaseBrands;
   /** The bank logo of each card, by card id. */
   cardLogos: ReadonlyMap<string, string>;
   getDomainLogo: (domain: string) => string | null;
 }
 
-/** The logo each bill or horizon cost wears, by item id. A card's annual fee wears its bank's, then come the logo the bill kept from its matched charges and the newest charge's; an item with an emoji of its own wears that instead, so it never appears here. */
+/** The logo each bill or horizon cost wears, by item id. A card's annual fee wears its bank's, then the newest matched charge's, the logo the bill kept and last a charge named like it; an item with an emoji of its own wears that instead, so it never appears here. */
 export function getItemLogos(input: ItemLogoInput): Map<string, string> {
   const src = (brand: MatchBrand | undefined) =>
     brand?.logo ??
@@ -102,8 +119,9 @@ export function getItemLogos(input: ItemLogoInput): Map<string, string> {
         (version.kind === 'bill' && version.payload.cardFeeOf
           ? input.cardLogos.get(version.payload.cardFeeOf)
           : undefined) ??
+        src(input.purchaseBrands.byRef.get(version.itemId)) ??
         src(input.matchBrands[version.itemId]) ??
-        src(input.purchaseBrands.get(version.itemId));
+        src(input.purchaseBrands.byKey.get(version.itemId));
       return logo === undefined || logo === null
         ? []
         : [[version.itemId, logo] as const];

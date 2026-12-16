@@ -11,3 +11,7 @@ export function brandLogoUrl(domain: string): string | null {
 
 /** Whether a logo from the logo service can be drawn on this build, so a screen shows its credit only when it may show one. */
 export const hasBrandLogos = () => Boolean(LOGO_TOKEN);
+
+/** Whether a logo address can be drawn: an https address or an inline image. */
+export const isDrawableLogoSrc = (src: string) =>
+  src.startsWith('https://') || src.startsWith('data:image/');

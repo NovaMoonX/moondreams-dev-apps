@@ -459,7 +459,10 @@ export async function undoChargeMatch(
         : currentSources;
       transaction.update(itemRef(uid, match.billId), {
         matchSealed:
-          keys.length === 0 && sources.length === 0
+          keys.length === 0 &&
+          sources.length === 0 &&
+          brand.logo === null &&
+          brand.domain === null
             ? null
             : await sealJson(toMatchSealed(keys, sources, brand), encryption),
       });
