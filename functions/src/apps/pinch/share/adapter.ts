@@ -30,6 +30,7 @@ import {
 import { CATALOG_NAMES } from './catalogNames.js';
 import {
   ADD_RECIPE_SHAPE,
+  ADD_TIPS_SHAPE,
   ADD_TO_SHOPPING_LIST_SHAPE,
   FILL_NUTRITION_SHAPE,
   FIND_INGREDIENTS_SHAPE,
@@ -37,11 +38,13 @@ import {
   SAVE_IDEA_SHAPE,
   UPDATE_RECIPE_SHAPE,
   addRecipe,
+  addTips,
   addToShoppingList,
   fillNutrition,
   findIngredients,
   planMeal,
   saveIdea,
+  toRecipeLink,
   undoPinchOutsideChange,
   updateRecipe,
 } from './changes.js';
@@ -1243,6 +1246,7 @@ const searchRecipes = async (
               servings: readTime(doc.get('servings')),
               dishes,
               favorite: isFavorite,
+              link: toRecipeLink(doc.id),
             },
           ];
         });
@@ -1342,6 +1346,7 @@ const getRecipe = async (
   return toActionResult('get_recipe', ctx, {
     id: doc.id,
     name: title,
+    link: toRecipeLink(doc.id),
     version: readTime(doc.get('updatedAt')) ?? 0,
     servings: readTime(doc.get('servings')),
     prepMinutes: readTime(doc.get('prepMinutes')),
@@ -1534,12 +1539,12 @@ export function createPinchAdapter(
         (ctx, input) => getMealPlan(deps.firestore(), ctx, input),
       ),
       search_recipes: toAppAction(
-        "Finds the person's recipes, saved meals and recipe ideas by name or kind of dish, up to 15, newest first, archived ones left out. Each result has an id: pass a recipe's id to get_recipe.",
+        "Finds the person's recipes, saved meals and recipe ideas by name or kind of dish, up to 15, newest first, archived ones left out. Each result has an id: pass a recipe's id to get_recipe. A recipe also has its link, the web address that opens it in Pinch, to give the person when they ask for it.",
         SEARCH_RECIPES_SHAPE,
         (ctx, input) => searchRecipes(deps.firestore(), ctx, input),
       ),
       get_recipe: toAppAction(
-        'Opens one recipe: its version (pass it as basedOn to pinch_save (action update_recipe)), servings, times, kinds of dish, ingredients under their headings, and the description and steps when the person shares full recipes. heldBack names what a switched-off category kept out. recipeId comes from search_recipes or get_meal_plan.',
+        'Opens one recipe: its link (the web address that opens it in Pinch, to give the person), its version (pass it as basedOn to pinch_save (action update_recipe)), servings, times, kinds of dish, ingredients under their headings, and the description and steps when the person shares full recipes. heldBack names what a switched-off category kept out. recipeId comes from search_recipes or get_meal_plan.',
         GET_RECIPE_SHAPE,
         (ctx, input) => getRecipe(deps.firestore(), ctx, input),
       ),
@@ -1559,12 +1564,17 @@ export function createPinchAdapter(
         (ctx, input) => findKitchenIngredients(deps.firestore(), ctx, input),
       ),
       update_recipe: toAppAction(
-        "Edits one of the person's recipes: send only what should change (title, servings, prepMinutes, cookMinutes, description, ingredients, steps, addLinks). addLinks puts links on the recipe, such as a how-to video or the article it came from; it only adds, never removes or changes a link, and needs no read first. ingredients and steps replace the whole list, so read the recipe with pinch_read (action get_recipe) first, send every line you want kept and pass its version as basedOn (required with ingredients or steps; if the recipe changed in Pinch since you read it, nothing is written and you are told to read it again). recipeId comes from pinch_read (action search_recipes) or pinch_read (action get_meal_plan). It applies at once; it shows in the recipe's Changes in Pinch with an Undo, and in Helm. Confirm with the person what you will change before you call it.",
+        "Edits one of the person's recipes: send only what should change (title, servings, prepMinutes, cookMinutes, description, ingredients, steps, addLinks). addLinks puts links on the recipe, such as a how-to video or the article it came from; it only adds, never removes or changes a link, and needs no read first. ingredients and steps replace the whole list, so read the recipe with pinch_read (action get_recipe) first, send every line you want kept and pass its version as basedOn (required with ingredients or steps; if the recipe changed in Pinch since you read it, nothing is written and you are told to read it again). recipeId comes from pinch_read (action search_recipes) or pinch_read (action get_meal_plan). It applies at once; it shows in the recipe's Changes in Pinch with an Undo, and in Helm. It answers with the recipe's link, the web address that opens it in Pinch: give it to the person. Confirm with the person what you will change before you call it.",
         UPDATE_RECIPE_SHAPE,
         (ctx, input) => updateRecipe(deps.firestore(), ctx, input),
       ),
+      add_tips: toAppAction(
+        "Adds tips to one of the person's recipes, shown under its Tips in Pinch and, when a tip names a step, beside that step while cooking: advice for anyone cooking it, never a change to the recipe itself (send that through update_recipe). It only adds, never changes or removes a tip or note, and needs no read first unless a tip is about a step. recipeId comes from pinch_read (action search_recipes) or add_recipe. It applies at once, shows in Pinch's Done for you with an Undo and in Helm, and answers with the recipe's link to give the person. Confirm the tips with the person before you call it.",
+        ADD_TIPS_SHAPE,
+        (ctx, input) => addTips(deps.firestore(), ctx, input),
+      ),
       add_recipe: toAppAction(
-        "Saves a new recipe in the person's Recipes: a title, and optionally servings, prepMinutes, cookMinutes, description, ingredients and steps, plus its categories (always send at least one) and any of the person's collections it fits (8 or more servings suits a Bulk-style collection). It applies at once and returns the new recipeId; Pinch and Helm show it with an Undo (which archives it). Confirm with the person what you will add before you call it.",
+        "Saves a new recipe in the person's Recipes: a title, and optionally servings, prepMinutes, cookMinutes, description, ingredients and steps, plus its categories (always send at least one) and any of the person's collections it fits (8 or more servings suits a Bulk-style collection). It applies at once and returns the new recipeId and its link, the web address that opens it in Pinch: give the link to the person. Pinch and Helm show it with an Undo (which archives it). To give it tips, call pinch_add (action add_tips) with that recipeId. Confirm with the person what you will add before you call it.",
         ADD_RECIPE_SHAPE,
         (ctx, input) => addRecipe(deps.firestore(), ctx, input),
       ),
