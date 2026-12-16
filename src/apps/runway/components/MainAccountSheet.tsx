@@ -24,11 +24,17 @@ const NO_ACCOUNT = '';
 interface MainAccountSheetProps {
   /** An account listed first, such as the one most pays name. */
   firstId?: string | null;
+  /** Opened because no main account could be worked out, so letting Runway work it out is no answer. */
+  isAskedFromNudge?: boolean;
   onClose: () => void;
 }
 
 /** The small sheet that says which open account the pay comes in to; "Let Runway work it out" clears the saved choice. */
-function MainAccountSheet({ firstId = null, onClose }: MainAccountSheetProps) {
+function MainAccountSheet({
+  firstId = null,
+  isAskedFromNudge = false,
+  onClose,
+}: MainAccountSheetProps) {
   const { user } = useAuth();
   const { addToast } = useToast();
   const openAccounts = useAppSelector(selectAccounts);
@@ -37,7 +43,8 @@ function MainAccountSheet({ firstId = null, onClose }: MainAccountSheetProps) {
     ...openAccounts.filter((account) => account.id !== firstId),
   ];
   const current = useAppSelector(selectMainAccountId) ?? NO_ACCOUNT;
-  const [choice, setChoice] = useState(current);
+  const isAsking = isAskedFromNudge && current === NO_ACCOUNT;
+  const [choice, setChoice] = useState(isAsking ? '' : current);
   const [isSaving, setIsSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [rawError, setRawError] = useState<string | null>(null);
@@ -88,7 +95,11 @@ function MainAccountSheet({ firstId = null, onClose }: MainAccountSheetProps) {
         <AccountPicker
           label={ACCOUNT_WORDS.mainLabel}
           accounts={accounts}
-          none={{ value: NO_ACCOUNT, label: ACCOUNT_WORDS.mainNone }}
+          none={
+            isAsking
+              ? null
+              : { value: NO_ACCOUNT, label: ACCOUNT_WORDS.mainNone }
+          }
           value={choice}
           onChange={setChoice}
         />
@@ -114,7 +125,7 @@ function MainAccountSheet({ firstId = null, onClose }: MainAccountSheetProps) {
             <Button
               type='button'
               loading={isSaving}
-              disabled={isSaving || choice === current}
+              disabled={isSaving || choice === current || choice === ''}
               onClick={() => void save()}
             >
               {ACCOUNT_WORDS.mainSave}

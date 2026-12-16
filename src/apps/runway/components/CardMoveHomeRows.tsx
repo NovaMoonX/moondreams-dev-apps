@@ -1,35 +1,40 @@
+import { useState } from 'react';
+
 import { ArrowRightLeft, ChevronRight } from 'lucide-react';
 
 import { Button } from '@moondreamsdev/dreamer-ui/components';
 
+import DetailSheet from '@/components/DetailSheet';
 import { useAppSelector } from '@/store';
 import CardSheets, {
   type OpenedCard,
 } from '@apps/runway/components/CardSheets';
-import { CARD_MOVE_WORDS } from '@apps/runway/constants';
+import { CARD_MOVE_WORDS, joinNames } from '@apps/runway/constants';
 import { getCardName } from '@apps/runway/engine/cardNames';
 import type { DueCard } from '@apps/runway/engine/cards';
-import { useOpenCardMoves } from '@apps/runway/hooks/useOpenCardMoves';
+import { useCardMoveTicks } from '@apps/runway/hooks/useCardMoveTicks';
+import { getOpenCardMoves } from '@apps/runway/hooks/useOpenCardMoves';
+import { selectCardMoveRows } from '@apps/runway/store/selectors/cardMoveSelectors';
 import { selectAllCards } from '@apps/runway/store/selectors/runwaySelectors';
 
-function CardMoveHomeRow({
-  due,
-  onOpen,
+function MoveRow({
+  title,
+  subtitle,
+  ariaLabel,
+  onClick,
 }: {
-  due: DueCard;
-  onOpen: (open: OpenedCard) => void;
+  title: string;
+  subtitle: string;
+  ariaLabel: string;
+  onClick: () => void;
 }) {
-  const cards = useAppSelector(selectAllCards);
-  const { open } = useOpenCardMoves(due.card.id, due.dueOn);
-  if (open.length === 0) return null;
-  const name = getCardName(due.card, cards);
   return (
     <Button
       type='button'
       variant='tertiary'
       className='bg-card border-border hover:bg-muted/60 h-auto min-h-0 w-full min-w-0 justify-start gap-3 rounded-2xl border px-4! py-3! text-left'
-      onClick={() => onOpen({ cardId: due.card.id, view: 'menu' })}
-      aria-label={CARD_MOVE_WORDS.openLabel(name)}
+      onClick={onClick}
+      aria-label={ariaLabel}
     >
       <ArrowRightLeft
         className='text-muted-foreground h-5 w-5 shrink-0'
@@ -37,10 +42,10 @@ function CardMoveHomeRow({
       />
       <span className='min-w-0 flex-1'>
         <span className='text-foreground block text-sm leading-5 font-medium'>
-          {CARD_MOVE_WORDS.homeRow(name)}
+          {title}
         </span>
         <span className='text-muted-foreground block text-xs leading-4'>
-          {CARD_MOVE_WORDS.homeRowSub}
+          {subtitle}
         </span>
       </span>
       <ChevronRight
@@ -57,18 +62,62 @@ interface CardMoveHomeRowsProps {
   onOpenedChange: (open: OpenedCard | null) => void;
 }
 
-/** On Home, one row per card whose money still has to be moved before its due day; it opens the card's sheet, where each move is listed. */
+/** On Home, the cards whose money still has to be moved before their due day: one row for one card, opening its sheet, or one row for several that lists them. */
 function CardMoveHomeRows({
   dueCards,
   openedCard,
   onOpenedChange,
 }: CardMoveHomeRowsProps) {
   const cards = useAppSelector(selectAllCards);
+  const rows = useAppSelector(selectCardMoveRows);
+  const { isTicked } = useCardMoveTicks();
+  const [isListOpen, setIsListOpen] = useState(false);
+  const waiting = dueCards
+    .filter(
+      (due) =>
+        getOpenCardMoves(rows, isTicked, due.card.id, due.dueOn).length > 0,
+    )
+    .map((due) => ({ id: due.card.id, name: getCardName(due.card, cards) }));
+  const openCard = (cardId: string) => {
+    setIsListOpen(false);
+    onOpenedChange({ cardId, view: 'menu' });
+  };
+  const single = waiting.length === 1 ? waiting[0] : null;
   return (
     <>
-      {dueCards.map((due) => (
-        <CardMoveHomeRow key={due.card.id} due={due} onOpen={onOpenedChange} />
-      ))}
+      {single && (
+        <MoveRow
+          title={CARD_MOVE_WORDS.homeRow(single.name)}
+          subtitle={CARD_MOVE_WORDS.homeRowSub}
+          ariaLabel={CARD_MOVE_WORDS.openLabel(single.name)}
+          onClick={() => openCard(single.id)}
+        />
+      )}
+      {waiting.length > 1 && (
+        <MoveRow
+          title={CARD_MOVE_WORDS.homeRowMany(waiting.length)}
+          subtitle={joinNames(waiting.map((card) => card.name))}
+          ariaLabel={CARD_MOVE_WORDS.homeRowMany(waiting.length)}
+          onClick={() => setIsListOpen(true)}
+        />
+      )}
+      <DetailSheet
+        isOpen={isListOpen && waiting.length > 1}
+        onClose={() => setIsListOpen(false)}
+        title={CARD_MOVE_WORDS.listTitle}
+      >
+        <div className='flex flex-col gap-2'>
+          {waiting.map((card) => (
+            <MoveRow
+              key={card.id}
+              title={card.name}
+              subtitle={CARD_MOVE_WORDS.listRowSub}
+              ariaLabel={CARD_MOVE_WORDS.openLabel(card.name)}
+              onClick={() => openCard(card.id)}
+            />
+          ))}
+        </div>
+      </DetailSheet>
       <CardSheets cards={cards} open={openedCard} onChange={onOpenedChange} />
     </>
   );

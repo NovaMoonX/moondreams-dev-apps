@@ -680,6 +680,7 @@ export const HORIZON_WORDS = {
     `${date} pay no longer puts extra toward ${item}`,
   changeItem: 'Change it',
   changeItemSub: 'Name, emoji, date, how the rest is paid and priority',
+  changeItemSubGoal: 'Name, emoji, date and priority',
   costDue: (date: string) => `Due\u00A0${date}`,
   costDueLower: (date: string) => `due\u00A0${date}`,
   costFact: (
@@ -5442,6 +5443,9 @@ export const CARD_MOVE_WORDS = {
   undo: 'Undo',
   homeRow: (card: string) => `Move money for ${card}`,
   homeRowSub: 'Some of what you charged is waiting in another account.',
+  homeRowMany: (count: number) => `Move money for ${count} cards`,
+  listTitle: 'Move money for your cards',
+  listRowSub: 'Open the card to see each move',
   openLabel: (card: string) => `Open ${card}`,
 } as const;
 

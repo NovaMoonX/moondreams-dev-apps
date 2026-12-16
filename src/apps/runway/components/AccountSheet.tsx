@@ -943,7 +943,7 @@ function AccountSheet({
             </p>
           </HelpTip>
         )}
-        {allContentsRows.length === 0 ? (
+        {account.holds.length === 0 ? (
           <div className='border-border bg-muted/50 overflow-hidden rounded-2xl border'>
             <Button
               type='button'

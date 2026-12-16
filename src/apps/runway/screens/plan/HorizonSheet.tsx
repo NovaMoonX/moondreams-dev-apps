@@ -1376,7 +1376,11 @@ function HorizonSheet({
               hasChevron
               icon={<Pencil />}
               label={HORIZON_WORDS.changeItem}
-              subtitle={HORIZON_WORDS.changeItemSub}
+              subtitle={
+                horizon.goalId === null
+                  ? HORIZON_WORDS.changeItemSub
+                  : HORIZON_WORDS.changeItemSubGoal
+              }
               onClick={() => setView('change')}
             />
             {convertBlock === null ? (

@@ -121,6 +121,7 @@ function MainAccountNudgeRow({
       {isChoosing && (
         <MainAccountSheet
           firstId={likelyId}
+          isAskedFromNudge
           onClose={() => setIsChoosing(false)}
         />
       )}
