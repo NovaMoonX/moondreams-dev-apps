@@ -2,7 +2,7 @@ import { useState } from 'react';
 
 import { useValuesHidden } from '@/hooks/useValuesHidden';
 import { useAppSelector } from '@/store';
-import { formatDateOrdinalUTC } from '@/utils/formatUtils';
+import { formatDateOrdinalUTC, formatNearDayUTC } from '@/utils/formatUtils';
 import { formatCentsShort } from '@/utils/moneyUtils';
 import {
   getChangesOnlyDoneOn,
@@ -100,7 +100,10 @@ function HorizonRow({
           );
     }
     return next
-      ? HORIZON_WORDS.due(next.name, formatDateOrdinalUTC(next.dueOn))
+      ? HORIZON_WORDS.due(
+          next.name,
+          formatNearDayUTC(next.dueOn, today, formatDateOrdinalUTC),
+        )
       : HORIZON_WORDS.nothingDue;
   };
   const detail = getDetail();

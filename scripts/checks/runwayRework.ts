@@ -359,6 +359,8 @@ console.log('runway rework: every case passed');
   assert.equal(describeNeedWhen(day(12, 9), today, false), 'due tomorrow');
   assert.equal(describeNeedWhen(day(12, 10), today, false), 'due in 2 days');
   assert.equal(describeNeedWhen(day(12, 11), today, false), 'due in 3 days');
+  assert.equal(describeNeedWhen(day(12, 7), today, true), 'was due yesterday');
+  assert.equal(describeNeedWhen(day(12, 5), today, true), 'was due 3 days ago');
   assert.equal(describeNeedWhen(day(12, 1), today, true), 'was due Dec 1st');
   assert.equal(
     describeNeedWhen(day(12, 12), today, false),
@@ -468,6 +470,7 @@ console.log('runway rework: every case passed');
         dueOn: day(12, 14),
         isPastDue: false,
         soonText: null,
+        agoText: null,
       },
       {
         id: 's',
@@ -476,6 +479,7 @@ console.log('runway rework: every case passed');
         dueOn: null,
         isPastDue: false,
         soonText: null,
+        agoText: null,
       },
     ],
     accounts: [
