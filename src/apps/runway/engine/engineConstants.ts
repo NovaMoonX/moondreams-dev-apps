@@ -511,3 +511,6 @@ export const PAIR_ENGINE_WORDS = {
 
 /** How many days ahead Home warns that a card with money waiting is due. */
 export const CARD_DUE_WARN_DAYS = 7;
+
+/** How many days ahead a card with money owed reads in warning ink on its row and sheet. */
+export const CARD_DUE_SOON_DAYS = 3;

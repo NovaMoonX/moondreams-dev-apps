@@ -1,7 +1,12 @@
 import { toOrdinal } from '@apps/runway/utils/monthDays';
-import { formatDateOrdinalUTC } from '@/utils/formatUtils';
+import {
+  formatDateOrdinalUTC,
+  formatNearDayUTC,
+  NEAR_DAY_LIMIT,
+} from '@/utils/formatUtils';
 import { formatCents, formatCentsShort } from '@/utils/moneyUtils';
 import {
+  CARD_DUE_SOON_DAYS,
   CARD_DUE_WARN_DAYS,
   CARD_FEE_WORDS,
   CARD_ISSUERS,
@@ -115,29 +120,48 @@ export const getCardDueNow = (
   );
 };
 
-/** The one due fact a card shows: "Due Nov 14", "Due in 3 days" / "Due today" inside the warning window when money waits, "Past due since Oct 14", or "Due Nov 3 · not paid by Oct 14"; null with no due day. `due` is what `getCardDueNow` found. */
+/** The one due fact a card shows: "Due Nov 14", "Due today", "Due tomorrow" or "Due in 3 days" within three days, "Was due 2 days ago" within three days, else "Past due since Oct 14", or "Due Nov 3 · not paid by Oct 14"; null with no due day. `due` is what `getCardDueNow` found. */
 export const dayOf = (date: DateOnly) =>
   formatDateOrdinalUTC(date).replace(/ /g, '\u00a0');
 
+/** When the card is due, in words; `isShort` is a list row's one-line form ("Overdue", the date alone), the sheet keeps the full line. */
 export function describeCardDue(
   card: OpenCard,
   today: DateOnly,
   due: DueCard | null,
+  isShort = false,
 ): string | null {
   if (due?.isPastDue) {
-    return CARD_WORDS.pastDueSince(dayOf(due.dueOn));
+    if (isShort) return CARD_WORDS.overdue;
+    return Math.round((today - due.dueOn) / 86_400_000) <= NEAR_DAY_LIMIT
+      ? CARD_WORDS.pastDueNear(formatNearDayUTC(due.dueOn, today, dayOf))
+      : CARD_WORDS.pastDueSince(dayOf(due.dueOn));
   }
   if (due?.rolledFrom) {
+    if (isShort) return CARD_WORDS.dueOn(dayOf(due.dueOn));
     return CARD_WORDS.dueRolled(dayOf(due.dueOn), dayOf(due.rolledFrom));
   }
-  // Counting down only while the warning is up, so a card already paid for reads as a plain date.
-  if (due !== null) {
-    return due.inDays === 0
-      ? CARD_WORDS.dueToday
-      : CARD_WORDS.dueInDays(due.inDays);
-  }
-  const dueOn = getNextDueOn(card.dueDay, today);
-  return dueOn === null ? null : CARD_WORDS.dueOn(dayOf(dueOn));
+  const dueOn = due?.dueOn ?? getNextDueOn(card.dueDay, today);
+  if (dueOn === null) return null;
+  const inDays = Math.round((dueOn - today) / 86_400_000);
+  if (inDays > NEAR_DAY_LIMIT) return CARD_WORDS.dueOn(dayOf(dueOn));
+  return inDays <= 0 ? CARD_WORDS.dueToday : CARD_WORDS.dueInDays(inDays);
+}
+
+/** Whether something is owed on the card and it is past due or due within `CARD_DUE_SOON_DAYS` (today included): the row and sheet then read in warning ink. `due` is what `getCardDueNow` found. */
+export function isCardDueSoon(
+  card: OpenCard,
+  reserveCents: Cents,
+  today: DateOnly,
+  due: DueCard | null,
+): boolean {
+  if (reserveCents <= 0 && due === null) return false;
+  if (due?.isPastDue) return true;
+  const dueOn = due?.dueOn ?? getNextDueOn(card.dueDay, today);
+  return (
+    dueOn !== null &&
+    Math.round((dueOn - today) / 86_400_000) <= CARD_DUE_SOON_DAYS
+  );
 }
 
 /** What the listed cards owe together, as Home and Plan's Cards header say it; a card paid ahead counts as nothing, as its row shows. While amounts are hidden it always names a figure, so "nothing owed" never gives the total away. */
@@ -162,27 +186,27 @@ export const getMinimumDueOn = (
   today: DateOnly,
 ): DateOnly | null => due?.dueOn ?? getNextDueOn(card.dueDay, today);
 
-/** A card coming due as one sentence: "Chase is due Nov 3 · $120.00 waiting", "is due today", or "was due Oct 14" when past due; a known minimum comes before what waits: "· $35 minimum, $120.00 waiting". */
+/** A card coming due as one sentence: "Chase is due Nov 3rd · $120.00 waiting", "is due tomorrow", "was due 2 days ago" or "was due Oct 14th" further back; a known minimum comes before what waits: "· $35 minimum, $120.00 waiting". */
 export const describeDueCard = (
   name: string,
   due: DueCard,
   minimumCents: Cents | null = null,
 ) => {
   const amount = formatCents(due.waitingCents);
-  const date = dayOf(due.dueOn);
+  const when = formatNearDayUTC(
+    due.dueOn,
+    due.dueOn - due.inDays * 86_400_000,
+    dayOf,
+  );
   if (minimumCents !== null) {
     const minimum = formatCents(minimumCents);
-    if (due.isPastDue) {
-      return CARD_WORDS.dueWarningPastMinimum(name, date, minimum, amount);
-    }
-    return due.inDays === 0
-      ? CARD_WORDS.dueTodayWarningMinimum(name, minimum, amount)
-      : CARD_WORDS.dueWarningMinimum(name, date, minimum, amount);
+    return due.isPastDue
+      ? CARD_WORDS.dueWarningPastMinimum(name, when, minimum, amount)
+      : CARD_WORDS.dueWarningMinimum(name, when, minimum, amount);
   }
-  if (due.isPastDue) return CARD_WORDS.dueWarningPast(name, date, amount);
-  return due.inDays === 0
-    ? CARD_WORDS.dueTodayWarning(name, amount)
-    : CARD_WORDS.dueWarning(name, date, amount);
+  return due.isPastDue
+    ? CARD_WORDS.dueWarningPast(name, when, amount)
+    : CARD_WORDS.dueWarning(name, when, amount);
 };
 
 /** "Issued Oct 24th" for the day a statement was made. */
