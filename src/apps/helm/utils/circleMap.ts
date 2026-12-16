@@ -1,6 +1,6 @@
 import type { ElementDefinition } from 'cytoscape';
 
-import { formatDate, formatRelativeDayUTC } from '@/utils/formatUtils';
+import { formatDate, formatNearDayUTC } from '@/utils/formatUtils';
 import { daysUntil, nextYearlyOccurrence } from '@/utils/yearlyDateUtils';
 import { HELM_COPY } from '@apps/helm/constants';
 import {
@@ -496,7 +496,7 @@ export const toCircleSummary = (
         HELM_COPY.mapCardNext(
           next.title,
           next.due.kind === 'day'
-            ? formatRelativeDayUTC(next.due.date, todayAt)
+            ? formatNearDayUTC(next.due.date, todayAt)
             : formatDate(next.due.at),
         ),
       ]
