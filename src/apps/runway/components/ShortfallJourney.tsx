@@ -131,6 +131,7 @@ export function CoverCard({
 
 export interface SuggestedCut {
   lineId: string;
+  itemId?: string | null;
   name: string;
   emoji: string | null;
   fromCents: Cents;
@@ -190,7 +191,11 @@ export function CutsSection({
           <ul className='border-border divide-border divide-y rounded-2xl border'>
             {suggested.slice(0, SUGGESTIONS_SHOWN).map((cut) => (
               <li key={cut.lineId} className='flex items-start gap-3 p-3'>
-                <ItemBadge name={cut.name} emoji={cut.emoji} />
+                <ItemBadge
+                  name={cut.name}
+                  emoji={cut.emoji}
+                  itemId={cut.itemId}
+                />
                 <span className='min-w-0 flex-1'>
                   <span className='block text-base font-medium break-words'>
                     <span className='line-clamp-2'>{cut.name}</span>
