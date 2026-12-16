@@ -53,6 +53,15 @@ const FORMAT_WORDS: [RegExp, AmcFormat][] = [
   [/\bprime at amc/gi, 'PRIME'],
   [/\breal ?d 3d\b|\b3d\b/gi, 'REALD_3D'],
 ];
+// Printed beside the title of an ordinary showing at some theaters and priced as Standard, so it is taken out of the title without naming a format.
+const TITLE_ONLY_WORDS = [/\blaser at amc\b/gi];
+
+/** The segment with every format word AMC prints beside a title taken out, so the title is the movie's own. */
+const withoutFormatWords = (segment: string) =>
+  [...FORMAT_WORDS.map(([pattern]) => pattern), ...TITLE_ONLY_WORDS].reduce(
+    (kept, pattern) => kept.replace(pattern, ' '),
+    segment,
+  );
 
 const collapse = (value: string) => value.replace(/\s+/g, ' ').trim();
 
@@ -160,12 +169,7 @@ function readReservation(text: string): AmcReservation | null {
       pattern.lastIndex = 0;
       return pattern.test(rawSegment);
     })?.[1] ?? null;
-  const segment = toLines(
-    FORMAT_WORDS.reduce(
-      (kept, [pattern]) => kept.replace(pattern, ' '),
-      rawSegment,
-    ),
-  );
+  const segment = toLines(withoutFormatWords(rawSegment));
   const showing = readShowing(segment);
   if (showing === null) return null;
   const lines = Array.from(
@@ -205,10 +209,12 @@ function readCancellation(text: string): AmcCancellation | null {
   if (found === null) return null;
   const endIndex = found.after.search(/Refunded Tickets:/i);
   const segment = toLines(
-    (endIndex === -1
-      ? found.after.slice(0, 300)
-      : found.after.slice(0, endIndex)
-    ).replace(/Refund Date:\s*\d{1,2}\/\d{1,2}\/\d{4}/gi, ' '),
+    withoutFormatWords(
+      (endIndex === -1
+        ? found.after.slice(0, 300)
+        : found.after.slice(0, endIndex)
+      ).replace(/Refund Date:\s*\d{1,2}\/\d{1,2}\/\d{4}/gi, ' '),
+    ),
   );
   const showing = readShowing(segment);
   if (showing === null) return null;
@@ -300,6 +306,13 @@ const GROUPED_DIGITS = /\b\d{3,}(?:[ -]\d{3,})+\b/g;
 const isNameLine = (line: string, found: string[], subject: string) =>
   line.split(' ').some((word) => found.includes(word)) ||
   (!line.startsWith('amc ') && !subject.includes(line));
+
+const PAYMENT_LINE =
+  /^[^\n]*\b(?:visa|master ?card|amex|american express|discover|apple pay|google pay|paypal|card|payment|paid with|billing|billed|ending in)\b[^\n]*$/gim;
+
+/** The text without lines about how the order was paid (a card's last digits, a billing line). Only for the kept copy: a reader may still need the total on such a line. */
+export const withoutPaymentLines = (text: string) =>
+  text.replace(PAYMENT_LINE, ' ');
 
 /**
  * The email's text without the membership block, the member's name or any long number, for the short excerpt an event keeps and the prompt the AI gets.
