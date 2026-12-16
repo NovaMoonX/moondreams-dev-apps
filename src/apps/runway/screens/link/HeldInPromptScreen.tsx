@@ -12,6 +12,7 @@ import Subview from '@/components/Subview';
 import { useAuth } from '@/hooks/useAuth';
 import { useDiscardGuard } from '@/hooks/useDiscardGuard';
 import { getErrorMessage } from '@/utils/errorUtils';
+import AddHereDoor from '@apps/runway/components/AddHereDoor';
 import AccountPicker from '@apps/runway/components/AccountPicker';
 import BankBadge from '@apps/runway/components/BankBadge';
 import ItemBadge from '@apps/runway/components/ItemBadge';
@@ -359,6 +360,16 @@ function HeldInPromptScreen({ onClose }: HeldInPromptScreenProps) {
               setPickingForId(null);
             }}
           />
+          <div className='mt-3'>
+            <AddHereDoor
+              canLink={false}
+              kinds={['account']}
+              onAdded={({ id }) => {
+                setPicks((current) => ({ ...current, [pickingFor.id]: id }));
+                setPickingForId(null);
+              }}
+            />
+          </div>
         </FormSheet>
       )}
     </Subview>
