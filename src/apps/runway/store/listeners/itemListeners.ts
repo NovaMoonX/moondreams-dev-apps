@@ -5,6 +5,7 @@ import { db } from '@lib/firebase/config';
 import { createSealedReader } from '@lib/security';
 import { openJson } from '@apps/runway/security';
 import type {
+  MatchBrand,
   OpenVersion,
   PlanItemDoc,
   PlanVersionDoc,
@@ -12,6 +13,7 @@ import type {
 } from '@apps/runway/types';
 import {
   openItem,
+  openMatchBrands,
   openMatchKeys,
   openMatchSources,
   openVersion,
@@ -31,6 +33,7 @@ export function startItemsListener(
   onMatchKeys: (
     keys: Record<string, string[]>,
     sources: Record<string, string[]>,
+    brands: Record<string, MatchBrand>,
   ) => void,
   onError: (error: Error) => void,
 ): Unsubscribe {
@@ -49,8 +52,9 @@ export function startItemsListener(
       void Promise.all([
         openMatchKeys(headers, (sealed) => openJson(sealed, encryption)),
         openMatchSources(headers, (sealed) => openJson(sealed, encryption)),
-      ]).then(([keys, sources]) => {
-        if (mine === sequence.latest) onMatchKeys(keys, sources);
+        openMatchBrands(headers, (sealed) => openJson(sealed, encryption)),
+      ]).then(([keys, sources, brands]) => {
+        if (mine === sequence.latest) onMatchKeys(keys, sources, brands);
       });
     },
     (error) => onError(toError(error)),
