@@ -26,6 +26,7 @@ import { useAuth } from '@/hooks/useAuth';
 import { clearFormDraft } from '@lib/app/formDrafts';
 import { store, useAppSelector } from '@/store';
 import { getEventLink } from '@apps/runway/utils/eventLink';
+import { getOpenQuickPicks } from '@apps/runway/utils/quickPicks';
 import AddHereDoor from '@apps/runway/components/AddHereDoor';
 import AccountPicker from '@apps/runway/components/AccountPicker';
 import { setAccountHolds } from '@apps/runway/store/actions/accountActions';
@@ -44,6 +45,8 @@ import {
   ACCOUNT_WORDS,
   CHANGE_WORDS,
   ENVELOPE_QUICK_PICKS,
+  QUICK_PICK_COUNT,
+  QUICK_PICK_FILLER_WORDS,
   FORM_DRAFT_PREFIX,
   FORM_FLOW_WORDS,
   HOLDS_PROMPT_WORDS,
@@ -274,6 +277,20 @@ function EnvelopeFormBody({
   const bills = useAppSelector((state) => selectBills(state, today));
   const goals = useAppSelector((state) => selectGoals(state, today));
   const groups = useAppSelector((state) => selectGroups(state, today));
+  const takenNames = draft?.takenNames?.join('\n') ?? '';
+  const quickPicks = useMemo(
+    () =>
+      getOpenQuickPicks(
+        ENVELOPE_QUICK_PICKS,
+        [
+          ...envelopes.map(({ version }) => version.payload.name),
+          ...(takenNames ? takenNames.split('\n') : []),
+        ],
+        QUICK_PICK_FILLER_WORDS.envelope,
+        QUICK_PICK_COUNT.envelope,
+      ),
+    [envelopes, takenNames],
+  );
   const groupChoices = getGroupChoices(
     groups.map(({ item, version }) => ({
       id: item.id,
@@ -371,7 +388,7 @@ function EnvelopeFormBody({
           <Input
             variant='outline'
             aria-label={FORM_FLOW_WORDS.name}
-            placeholder='Groceries'
+            placeholder={quickPicks[0]?.name ?? 'Groceries'}
             maxLength={MAX_NAME_LENGTH}
             value={formData.name}
             onChange={(event) => set({ name: event.target.value })}
@@ -379,11 +396,13 @@ function EnvelopeFormBody({
           {!editing && (
             <SuggestionChips
               label={FORM_FLOW_WORDS.commonEnvelopes}
-              suggestions={ENVELOPE_QUICK_PICKS.map(
+              help={FORM_FLOW_WORDS.quickPicksHelp}
+              emptyNote={FORM_FLOW_WORDS.quickPicksEmpty}
+              suggestions={quickPicks.map(
                 (pick) => `${pick.emoji} ${pick.name}`,
               )}
               onPick={(label) => {
-                const found = ENVELOPE_QUICK_PICKS.find(
+                const found = quickPicks.find(
                   (pick) => `${pick.emoji} ${pick.name}` === label,
                 );
                 if (found) set({ name: found.name, emoji: found.emoji });
