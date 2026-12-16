@@ -32,6 +32,10 @@ export interface NormalizedTransaction {
   merchant: string | null;
   /** An https link to the merchant's logo; null when the provider has none. */
   merchantLogo: string | null;
+  /** The merchant's website host ("netflix.com") when the provider names one, which a logo can be looked up by; never a payment processor's. */
+  merchantDomain: string | null;
+  /** The provider's id for the business behind the charge, which names one company whatever its name; null when it recognised none. */
+  merchantEntityId: string | null;
   /** The bank's own description of the charge, when it differs from `merchant`; null otherwise. */
   bankName: string | null;
   /** The provider's detailed kind of place (`FOOD_AND_DRINK_RESTAURANT`); null when it gives none. */
@@ -124,6 +128,7 @@ export interface TransactionDetails {
   providerTransactionId: string;
   pendingTransactionId: string | null;
   merchantLogo: string | null;
+  merchantDomain: string | null;
   bankName: string | null;
 }
 

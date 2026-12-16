@@ -4,6 +4,9 @@ import type {
   QuerySnapshot,
 } from 'firebase-admin/firestore';
 
+import { createHash } from 'node:crypto';
+import { logger } from 'firebase-functions';
+
 import { getFreeToSpendFigure } from '../engine/balances.js';
 import { dayInZone } from '../engine/dates.js';
 import { isTrackingLevel } from '../engine/level.js';
@@ -13,6 +16,7 @@ import {
   computeFigures,
   toFiguresInput,
   type Figures,
+  type FiguresInput,
   type FiguresSnapshotSealed,
 } from '../engine/figures.js';
 import { getPlanMainAccountId } from '../engine/moveTick.js';
@@ -67,6 +71,7 @@ import {
   type PassContext,
 } from './passes/passKit.js';
 import { runPasses } from './passes/runPasses.js';
+import { countNeedsHome, writeNeedsHomeCount } from './needsHomeCount.js';
 import { readNeedsYou } from './reworkNeeds.js';
 import { readClosing, rebuildClosingsOnServer } from './rebuildClosings.js';
 import { HOUR_MS, MINUTE_MS, pickZone } from './reworkState.js';
@@ -115,16 +120,17 @@ const toDocs = <T>(snapshot: QuerySnapshot) =>
 async function sortThenCompute(
   context: SortContext,
   shared: Parameters<typeof sortPurchases>[1],
-): Promise<Figures> {
+): Promise<{ figures: Figures; input: FiguresInput }> {
+  const unsorted = { figures: context.figures, input: context.input };
   try {
     const placed = await sortPurchases(context, shared);
-    return placed.length === 0
-      ? context.figures
-      : computeFigures(applyPlaced(context.input, placed, context.from));
+    if (placed.length === 0) return unsorted;
+    const input = applyPlaced(context.input, placed, context.from);
+    return { figures: computeFigures(input), input };
   } catch (error) {
     // A throw after some writes heals itself: the writes marked the rework again, so the next run reads them.
     logSortFailure(error);
-    return context.figures;
+    return unsorted;
   }
 }
 
@@ -175,6 +181,9 @@ async function writeShareSummary(
  * with the share summary. Stale closings are rebuilt first; a pass that writes into a closed month runs once more with
  * the rebuild allowed again, so that closing is rebuilt in the same run, and the sort's in the run its write schedules.
  */
+const hashOf = (uid: string) =>
+  createHash('sha256').update(uid).digest('hex').slice(0, 12);
+
 export async function reworkPlan(
   firestore: Firestore,
   keyring: Keyring,
@@ -396,7 +405,7 @@ export async function reworkPlan(
       hadPassFailure: passContext.failed.size > 0,
     });
   }
-  const figures = await sortThenCompute(
+  const { figures, input: sortedInput } = await sortThenCompute(
     {
       input,
       figures: firstFigures,
@@ -428,6 +437,21 @@ export async function reworkPlan(
     return true;
   });
   if (!isWritten) return { kind: 'gone' };
+  // The evening push sends only a count stamped with this run, so a failure here leaves it waiting for the next run.
+  await countNeedsHome({
+    input: sortedInput,
+    lists,
+    sorting: plan.sorting ?? null,
+    from,
+    today,
+  })
+    .then((count) => writeNeedsHomeCount(firestore, uid, count, now))
+    .catch((error: unknown) => {
+      logger.warn('runway.needsHomeCount.failed', {
+        uidHash: hashOf(uid),
+        message: error instanceof Error ? error.message : String(error),
+      });
+    });
 
   await writeShareSummary(
     firestore,

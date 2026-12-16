@@ -61,6 +61,7 @@ export interface PurchasePayload {
   amountCents: number;
   merchant: string | null;
   merchantLogo?: string | null;
+  merchantDomain?: string | null;
   bankName?: string | null;
   lines: PurchaseLine[];
   paidByCardId: string | null;
@@ -172,6 +173,7 @@ function upsert(
         amountCents: tx.amountCents,
         merchant: tx.merchant,
         merchantLogo: tx.merchantLogo,
+        merchantDomain: tx.merchantDomain,
         bankName: tx.bankName,
         category: tx.category,
         ruleId: null,
@@ -205,6 +207,8 @@ function upsert(
       amountCents: tx.amountCents,
       merchant: current.needsHome ? tx.merchant : current.payload.merchant,
       merchantLogo: tx.merchantLogo ?? current.payload.merchantLogo ?? null,
+      merchantDomain:
+        tx.merchantDomain ?? current.payload.merchantDomain ?? null,
       bankName: tx.bankName ?? current.payload.bankName ?? null,
       category: tx.category ?? current.payload.category ?? null,
       lines: current.needsHome
@@ -224,6 +228,8 @@ function upsert(
     next.payload.merchant !== current.payload.merchant ||
     (next.payload.merchantLogo ?? null) !==
       (current.payload.merchantLogo ?? null) ||
+    (next.payload.merchantDomain ?? null) !==
+      (current.payload.merchantDomain ?? null) ||
     (next.payload.bankName ?? null) !== (current.payload.bankName ?? null) ||
     next.payload.category !== current.payload.category ||
     JSON.stringify(next.payload.lines) !==
@@ -290,6 +296,8 @@ const takeOver = (
     amountCents: posted.payload.amountCents,
     merchantLogo:
       posted.payload.merchantLogo ?? dropped.payload.merchantLogo ?? null,
+    merchantDomain:
+      posted.payload.merchantDomain ?? dropped.payload.merchantDomain ?? null,
     bankName: posted.payload.bankName ?? dropped.payload.bankName ?? null,
     category: posted.payload.category ?? dropped.payload.category ?? null,
     lines: repriceLines(
