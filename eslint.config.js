@@ -69,18 +69,20 @@ export default defineConfig([
             "Mark a Back step with markHistoryStep/isHistoryStep ('@/hooks/useBackHistory'): history.state outlives a reload, so a `true` mark from an earlier load pops onto the old page and loads the app again.",
         },
         {
-          selector: 'Literal[value=/(^|\\s)overscroll-contain(\\s|$)/]',
+          selector:
+            'Literal[value=/(^|[\\s:!])overscroll-(contain|none)(\\s|$)/]',
           message:
             'Contain overscroll on the axis the box scrolls (`overscroll-y-contain`): `overscroll-contain` also stops a sideways swipe from reaching a carousel, swipe row or sheet around it, so swiping over a picture or scroller that fills it does nothing.',
         },
         {
           selector:
-            'TemplateElement[value.raw=/(^|\\s)overscroll-contain(\\s|$)/]',
+            'TemplateElement[value.raw=/(^|[\\s:!])overscroll-(contain|none)(\\s|$)/]',
           message:
             'Contain overscroll on the axis the box scrolls (`overscroll-y-contain`): `overscroll-contain` also stops a sideways swipe from reaching a carousel, swipe row or sheet around it, so swiping over a picture or scroller that fills it does nothing.',
         },
         {
-          selector: "Property[key.name='overscrollBehavior']",
+          selector:
+            ':matches(Property[key.name=/^overscrollBehavior$/], Property[key.value=/^overscrollBehavior$/], AssignmentExpression[left.property.name=/^overscrollBehavior$/]) Literal[value=/contain|none/]',
           message:
             'Contain overscroll on the axis the box scrolls (`overscroll-y-contain`): `overscroll-contain` also stops a sideways swipe from reaching a carousel, swipe row or sheet around it, so swiping over a picture or scroller that fills it does nothing.',
         },

@@ -57,6 +57,7 @@ function ReceiptSlide({ image, isNear }: ReceiptSlideProps) {
     null,
   );
   const [isFullScreen, setIsFullScreen] = useState(false);
+  const [brokenUrl, setBrokenUrl] = useState<string | null>(null);
   const isDrawn = url !== null && drawn?.url === url;
   const isTall = isDrawn && drawn.isTall;
   const failed = (
@@ -87,7 +88,7 @@ function ReceiptSlide({ image, isNear }: ReceiptSlideProps) {
       </Button>
     );
   }
-  if (isFailed) return failed;
+  if (isFailed || (url !== null && brokenUrl === url)) return failed;
   return (
     <div className='border-border bg-muted relative size-full overflow-hidden rounded-2xl border'>
       {!isDrawn && (
@@ -118,7 +119,7 @@ function ReceiptSlide({ image, isNear }: ReceiptSlideProps) {
               src={url}
               alt={SPEND_WORDS.receipt}
               loading='eager'
-              fallback={failed}
+              onError={() => setBrokenUrl(url)}
               onLoad={(event) =>
                 setDrawn({
                   url,
