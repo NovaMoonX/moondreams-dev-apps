@@ -29,6 +29,7 @@ import { clearFormDraft } from '@lib/app/formDrafts';
 import { useStore } from 'react-redux';
 import { useAppSelector, type RootState } from '@/store';
 import { getEventLink } from '@apps/runway/utils/eventLink';
+import { getOpenQuickPicks } from '@apps/runway/utils/quickPicks';
 import { selectAllHorizonItems } from '@apps/runway/store/selectors/runwaySelectors';
 import { generateUuid } from '@/utils/idUtils';
 import { fromDateInputValue, toDateInputValue } from '@/utils/dateInputUtils';
@@ -45,6 +46,8 @@ import {
   BILL_PAID_FROMS,
   CHANGE_WORDS,
   BILL_QUICK_PICKS,
+  QUICK_PICK_COUNT,
+  QUICK_PICK_FILLER_WORDS,
   ACCOUNT_WORDS,
   HOLDS_PROMPT_WORDS,
   AUTO_PAY_WORDS,
@@ -714,6 +717,20 @@ function BillFormBody({
   const envelopes = useAppSelector((state) => selectEnvelopes(state, today));
   const goals = useAppSelector((state) => selectGoals(state, today));
   const groups = useAppSelector((state) => selectGroups(state, today));
+  const takenNames = draft?.takenNames?.join('\n') ?? '';
+  const quickPicks = useMemo(
+    () =>
+      getOpenQuickPicks(
+        BILL_QUICK_PICKS,
+        [
+          ...bills.map(({ version }) => version.payload.name),
+          ...(takenNames ? takenNames.split('\n') : []),
+        ],
+        QUICK_PICK_FILLER_WORDS.bill,
+        QUICK_PICK_COUNT.bill,
+      ),
+    [bills, takenNames],
+  );
   const groupChoices = getGroupChoices(
     groups.map(({ item, version }) => ({
       id: item.id,
@@ -1164,7 +1181,9 @@ function BillFormBody({
           <Input
             variant='outline'
             aria-label={FORM_FLOW_WORDS.name}
-            placeholder={noun === 'bill' ? 'Rent' : 'Vet visit'}
+            placeholder={
+              noun === 'bill' ? (quickPicks[0]?.name ?? 'Rent') : 'Vet visit'
+            }
             maxLength={MAX_NAME_LENGTH}
             value={formData.name}
             onChange={(event) => set({ name: event.target.value })}
@@ -1172,9 +1191,11 @@ function BillFormBody({
           {noun === 'bill' && !editing && (
             <SuggestionChips
               label={FORM_FLOW_WORDS.commonBills}
-              suggestions={BILL_QUICK_PICKS.map(toPickLabel)}
+              help={FORM_FLOW_WORDS.quickPicksHelp}
+              emptyNote={FORM_FLOW_WORDS.quickPicksEmpty}
+              suggestions={quickPicks.map(toPickLabel)}
               onPick={(pick) => {
-                const found = BILL_QUICK_PICKS.find(
+                const found = quickPicks.find(
                   (entry) => toPickLabel(entry) === pick,
                 );
                 if (!found) return;
