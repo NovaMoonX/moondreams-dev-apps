@@ -156,7 +156,7 @@ function EmailEventSheet({ event, onClose }: EmailEventSheetProps) {
   const [addFailure, setAddFailure] = useState<AddFailure | null>(null);
   const [isAnswering, setIsAnswering] = useState(false);
   const actions = useEmailActions();
-  const { closeMoreEntry, showTab, openPurchase, showAddOnTab, showOnPlan } =
+  const { closeMoreEntry, showPurchaseOnSpend, showAddOnTab, showOnPlan } =
     useRunwayUrlState();
   const match = useNoticeMatch(event.id);
   const billNotice = useBillNotices(match?.billId ?? '').find(
@@ -404,8 +404,7 @@ function EmailEventSheet({ event, onClose }: EmailEventSheetProps) {
                   if (purchaseId === null) return;
                   onClose();
                   closeMoreEntry();
-                  await showTab('spend');
-                  openPurchase(purchaseId);
+                  await showPurchaseOnSpend(purchaseId);
                 }}
               />
             )}
