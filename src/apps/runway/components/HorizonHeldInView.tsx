@@ -3,6 +3,7 @@ import { useRef, useState } from 'react';
 import { Button } from '@moondreamsdev/dreamer-ui/components';
 
 import BackLink from '@/components/BackLink';
+import DebugDetails from '@/components/DebugDetails';
 import ModalFooterActions from '@/components/ModalFooterActions';
 import { useAuth } from '@/hooks/useAuth';
 import { useAppSelector } from '@/store';
@@ -33,6 +34,7 @@ function HorizonHeldInView({ itemId, name, onBack }: HorizonHeldInViewProps) {
   const holderId = getHolderById(accounts)[itemId] ?? null;
   const [choice, setChoice] = useState(holderId ?? NO_ACCOUNT);
   const [error, setError] = useState<string | null>(null);
+  const [rawError, setRawError] = useState<unknown>(null);
   const [isSaving, setIsSaving] = useState(false);
   const isSavingRef = useRef(false);
   const chosen = accounts.find((account) => account.id === choice) ?? null;
@@ -60,6 +62,7 @@ function HorizonHeldInView({ itemId, name, onBack }: HorizonHeldInViewProps) {
       toastHoldsSaved(ACCOUNT_WORDS.holdsSaved(target.name), written);
       onBack();
     } catch (saveError) {
+      setRawError(saveError);
       setError(
         `${ACCOUNT_WORDS.holdsFailed}. ${getErrorMessage(saveError, ACCOUNT_WORDS.failed)}`,
       );
@@ -81,6 +84,9 @@ function HorizonHeldInView({ itemId, name, onBack }: HorizonHeldInViewProps) {
         onChange={setChoice}
       />
       <AddHereDoor kinds={['account']} onAdded={({ id }) => setChoice(id)} />
+      {error !== null && rawError !== null && (
+        <DebugDetails message={getErrorMessage(rawError, '')} />
+      )}
       <ModalFooterActions
         note={error}
         cancelAction={
