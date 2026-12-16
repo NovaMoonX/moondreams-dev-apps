@@ -527,6 +527,10 @@ export interface TimelineEvent {
   isPlaceholder: boolean | null;
   /** Where a placeholder's place should be looked for ("downtown"); cleared once it is decided. Absent on events saved before it existed. */
   placeholderArea: PlaceholderArea | null;
+  /** An emoji from `EVENT_MARK_EMOJI` the person chose as this event's mark; `null` uses the default icon. Absent on events saved before it existed. */
+  markEmoji: string | null;
+  /** `false` keeps the event's photo off the route so its emoji or icon shows; `null` reads as true. Absent on events saved before it existed. */
+  showPhotoOnRoute: boolean | null;
   /** Marks a write that is part of a batch (a shift, a selection, an undo) so History shows it as one row. `null` on a single change; absent on items saved before History. */
   historyBatchId: string | null;
   historyBatchKind: HistoryBatchKind | null;

@@ -1028,6 +1028,8 @@ function EventFormModal({
         seenBy: event?.seenBy ?? {},
         isPlaceholder: event?.isPlaceholder ?? null,
         placeholderArea: event?.placeholderArea ?? null,
+        markEmoji: event?.markEmoji ?? null,
+        showPhotoOnRoute: event?.showPhotoOnRoute ?? null,
         historyBatchId: null,
         historyBatchKind: null,
         historyRelatedId: null,

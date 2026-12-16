@@ -410,6 +410,8 @@ const TIMELINE_EVENT_FIELDS = {
   historyBatchKind: 'notUseful',
   historyRelatedId: 'notUseful',
   placeholderArea: 'notUseful',
+  markEmoji: 'notUseful',
+  showPhotoOnRoute: 'notUseful',
   createdBy: 'notUseful',
   createdAt: 'notUseful',
   lastEditedAt: 'shared',

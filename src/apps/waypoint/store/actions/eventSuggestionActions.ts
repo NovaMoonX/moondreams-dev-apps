@@ -401,6 +401,8 @@ export const approveEventSuggestion = createAsyncThunk<
           latitude: currentSuggestion.suggestedLatitude,
           longitude: currentSuggestion.suggestedLongitude,
           place: currentSuggestion.suggestedPlace,
+          markEmoji: sourceEvent.markEmoji ?? null,
+          showPhotoOnRoute: sourceEvent.showPhotoOnRoute ?? null,
           ...getKeptArriveBy(
             sourceSnapshot.data() as TimelineEvent,
             timeFields.startTime,
