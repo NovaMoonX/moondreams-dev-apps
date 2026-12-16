@@ -334,10 +334,12 @@ async function matchOne(
       startIndex,
     );
     if (nextId === null) return null;
-    const { keys: before, sources, logo, domain } = readMemory(
-      ctx,
-      header.get('matchSealed'),
-    );
+    const {
+      keys: before,
+      sources,
+      logo,
+      domain,
+    } = readMemory(ctx, header.get('matchSealed'));
     const learned = mergeKeys(getMerchantKeys(purchase), before);
     const isLearned = learned.join('|') !== before.join('|');
     const next = replace
