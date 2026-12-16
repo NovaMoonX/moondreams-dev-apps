@@ -3,20 +3,20 @@ import { ChevronRight } from 'lucide-react';
 
 import PrivateTitle from '@apps/helm/components/privacy/PrivateTitle';
 import { HELM_COPY } from '@apps/helm/constants';
-import { formatDayLabel } from '@apps/helm/utils/keyDateText';
-import type { UpcomingKeyDate } from '@apps/helm/utils/keyDateUpcoming';
+import {
+  formatNearKeyDate,
+  type UpcomingKeyDate,
+} from '@apps/helm/utils/keyDateUpcoming';
 
 interface ComingUpRowProps {
   date: UpcomingKeyDate;
   onOpen: (whoId: string) => void;
 }
 
-const toDayWord = (date: UpcomingKeyDate) =>
-  date.days === 0
-    ? HELM_COPY.comingUpToday
-    : date.days === 1
-      ? HELM_COPY.comingUpTomorrow
-      : formatDayLabel(date.date);
+const toDayWord = (date: UpcomingKeyDate) => {
+  const word = formatNearKeyDate(date);
+  return word.charAt(0).toUpperCase() + word.slice(1);
+};
 
 const toCountWord = (date: UpcomingKeyDate) =>
   date.count === null
