@@ -3,7 +3,7 @@ import { useRef, useState } from 'react';
 import { Button, Calendar, Input } from '@moondreamsdev/dreamer-ui/components';
 import { useToast } from '@moondreamsdev/dreamer-ui/hooks';
 import { join } from '@moondreamsdev/dreamer-ui/utils';
-import { ChevronLeft, X } from 'lucide-react';
+import { ChevronLeft } from 'lucide-react';
 
 import AppToggle from '@/components/AppToggle';
 import FormSheet from '@/components/FormSheet';
@@ -22,13 +22,14 @@ import {
   toLocalDateInputValue,
 } from '@/utils/dateInputUtils';
 import { getDayCount } from '@/utils/dateRangeUtils';
-import { isValidEmail, normalizeEmail } from '@/utils/emailUtils';
 import { getErrorMessage } from '@/utils/errorUtils';
 import { toWebLink } from '@/utils/urlUtils';
 import DebugDetails from '@/components/DebugDetails';
 import { addMemberByEmail } from '@apps/waypoint/store/actions/emailInviteActions';
 import { createTrip } from '@apps/waypoint/store/actions/tripActions';
 import type { TripSpace } from '@apps/waypoint/types';
+import { useInviteEmails } from '@apps/waypoint/hooks/useInviteEmails';
+import InviteEmailsField from './InviteEmailsField';
 
 interface DayRange {
   startKey: string;
@@ -89,12 +90,6 @@ const getRangeLine = ({ startKey, endKey }: DayRange) => {
 const getDefaultTitle = (city: City | null) =>
   city ? `${city.name} trip` : 'My trip';
 
-const splitEmails = (text: string) =>
-  text
-    .split(/[\s,;]+/)
-    .map((part) => part.trim())
-    .filter((part) => part !== '');
-
 const getInviteLine = (count: number) =>
   `Couldn't send ${count} ${count === 1 ? 'invitation' : 'invitations'}`;
 
@@ -111,9 +106,8 @@ function StartTripFlow({
   const [range, setRange] = useState<DayRange>({ startKey: '', endKey: '' });
   const [isTentative, setIsTentative] = useState(false);
   const [titleText, setTitleText] = useState<string | null>(null);
-  const [emails, setEmails] = useState<string[]>([]);
-  const [emailText, setEmailText] = useState('');
-  const [emailError, setEmailError] = useState<string | null>(null);
+  const invites = useInviteEmails(email);
+  const { emails, text: emailText } = invites;
   const [albumText, setAlbumText] = useState('');
   const tentativeRowRef = useRef<HTMLLabelElement>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -124,7 +118,6 @@ function StartTripFlow({
   const hasRange = range.startKey !== '' && range.endKey !== '';
   const albumLink = albumText.trim() === '' ? null : toWebLink(albumText);
   const isAlbumValid = albumText.trim() === '' || albumLink !== null;
-  const myEmail = email ? normalizeEmail(email) : null;
 
   const requestClose = useDiscardGuard({
     isDirty:
@@ -132,39 +125,11 @@ function StartTripFlow({
       range.startKey !== '' ||
       isTentative ||
       titleText !== null ||
-      emails.length > 0 ||
-      emailText.trim() !== '' ||
+      invites.isDirty ||
       albumText.trim() !== '',
     isBusy: isSubmitting,
     onClose,
   });
-
-  const readEmails = (text: string) => {
-    const typed = splitEmails(text);
-    const bad = typed.find((part) => !isValidEmail(part));
-    if (bad !== undefined) {
-      return {
-        error: `"${bad}" doesn't look like an email address.`,
-        list: emails,
-      };
-    }
-    if (typed.some((part) => normalizeEmail(part) === myEmail)) {
-      return { error: "That's you: you're already on the trip.", list: emails };
-    }
-    const list = [
-      ...new Set([...emails, ...typed.map((part) => normalizeEmail(part))]),
-    ];
-    return { error: null, list };
-  };
-
-  const addEmails = () => {
-    const { error: problem, list } = readEmails(emailText);
-    setEmailError(problem);
-    if (problem !== null) return false;
-    setEmails(list);
-    setEmailText('');
-    return true;
-  };
 
   const sendInvites = async (trip: TripSpace, list: string[]) => {
     const results = await Promise.allSettled(
@@ -190,9 +155,9 @@ function StartTripFlow({
   };
 
   const handleStart = async () => {
-    const { error: problem, list } = readEmails(emailText);
+    const { error: problem, list } = invites.read();
     if (problem !== null) {
-      setEmailError(problem);
+      invites.setError(problem);
       questions.reopen('who');
       return;
     }
@@ -382,79 +347,12 @@ function StartTripFlow({
       isAnswered: true,
       render: ({ moveOn }) => (
         <div className='space-y-4'>
-          <div className='space-y-2'>
-            <div className='flex items-start gap-2'>
-              <div className='min-w-0 flex-1'>
-                <Input
-                  type='email'
-                  variant='outline'
-                  aria-label='Add by email'
-                  placeholder='name@example.com'
-                  value={emailText}
-                  onChange={(event) => {
-                    setEmailText(event.target.value);
-                    setEmailError(null);
-                  }}
-                  onKeyDown={(event) => {
-                    if (event.key !== 'Enter') return;
-                    event.preventDefault();
-                    event.stopPropagation();
-                    if (emailText.trim() !== '') addEmails();
-                  }}
-                />
-              </div>
-              <Button
-                type='button'
-                variant='secondary'
-                disabled={emailText.trim() === ''}
-                onClick={addEmails}
-              >
-                Add
-              </Button>
-            </div>
-            {emailError && (
-              <p className='text-destructive text-sm' role='alert'>
-                {emailError}
-              </p>
-            )}
-          </div>
-          {emails.length > 0 && (
-            <ul className='space-y-2'>
-              {emails.map((address) => (
-                <li
-                  key={address}
-                  className='border-border flex min-h-12 items-center gap-2 rounded-2xl border py-1 pr-1 pl-3'
-                >
-                  <span className='min-w-0 flex-1 break-all'>{address}</span>
-                  <Button
-                    type='button'
-                    variant='tertiary'
-                    size='icon'
-                    className='size-10 shrink-0'
-                    aria-label={`Remove ${address}`}
-                    onClick={() =>
-                      setEmails((current) =>
-                        current.filter((entry) => entry !== address),
-                      )
-                    }
-                  >
-                    <X className='size-4' aria-hidden='true' />
-                  </Button>
-                </li>
-              ))}
-            </ul>
-          )}
-          <p className='text-muted-foreground text-xs'>
-            They&apos;ll see an invitation next time they open Waypoint, and
-            join as Editors. Nothing is emailed.
-          </p>
+          <InviteEmailsField invites={invites} />
           <SkipQuestionButton
             label='Just me for now'
             note='Share the invite code or add people any time from Members.'
             onSkip={() => {
-              setEmails([]);
-              setEmailText('');
-              setEmailError(null);
+              invites.clear();
               moveOn();
             }}
           />
@@ -508,7 +406,11 @@ function StartTripFlow({
   const isReady = steps.every((step) => step.isAnswered);
 
   const handleNext = () => {
-    if (questions.open?.id === 'who' && emailText.trim() !== '' && !addEmails())
+    if (
+      questions.open?.id === 'who' &&
+      emailText.trim() !== '' &&
+      !invites.add()
+    )
       return;
     questions.advance();
   };
