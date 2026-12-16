@@ -535,6 +535,7 @@ function PayItemsView({
                         {rows.map((candidate) => (
                           <ItemRow
                             key={candidate.itemId}
+                            logoItemId={candidate.itemId}
                             name={candidate.name}
                             emoji={candidate.emoji}
                             detail={KIND_WORDS[candidate.kind]}
@@ -556,6 +557,7 @@ function PayItemsView({
   const renderMember = (member: PayMember) => (
     <ItemRow
       key={member.itemId}
+      logoItemId={member.itemId}
       name={member.payload.name}
       emoji={emojiOf(member.payload.emoji, member.payload.groupId)}
       detail={getMemberLine(member)}
@@ -598,6 +600,7 @@ function PayItemsView({
               shownPairings.map((pairing) => (
                 <ItemRow
                   key={pairing.targetItemId}
+                  logoItemId={pairing.targetItemId}
                   name={nameOf(pairing.targetItemId)}
                   emoji={emojiById(pairing.targetItemId)}
                   detail={getPairingLine(pairing)}
@@ -614,6 +617,7 @@ function PayItemsView({
               shownHorizonPuts.map((put) => (
                 <ItemRow
                   key={`${put.day.dayKey}:${put.itemId}`}
+                  logoItemId={put.itemId}
                   name={put.name}
                   emoji={put.emoji}
                   detail={PAY_ITEMS_WORDS.horizonRowDetail(

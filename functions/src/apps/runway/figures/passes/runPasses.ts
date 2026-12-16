@@ -3,6 +3,7 @@ import { logger } from 'firebase-functions';
 import { runEndedItems } from './endedItems.js';
 import { runEmailJoins, runEmailTwins } from './emailPurchases.js';
 import { runAutoMarks, runChargeMatches } from './autoPay.js';
+import { runBrandKeeps } from './brandKeep.js';
 import { runNoticePaid } from './noticePaid.js';
 import { runAccountPairs } from './accountPairs.js';
 import { runDepositDays } from './depositDays.js';
@@ -31,6 +32,7 @@ const PASSES: readonly { name: string; run: Pass }[] = [
   { name: 'autoMark', run: runAutoMarks },
   { name: 'noticePaid', run: runNoticePaid },
   { name: 'chargeMatch', run: runChargeMatches },
+  { name: 'brandKeep', run: runBrandKeeps },
   { name: 'endedItem', run: runEndedItems },
 ];
 
