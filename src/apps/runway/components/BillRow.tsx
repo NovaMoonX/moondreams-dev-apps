@@ -25,6 +25,7 @@ import {
   ITEM_SHEET_R2_WORDS,
   PLAN_SELECT_WORDS,
   PRIORITY_LABELS,
+  HOLDS_PROMPT_WORDS,
 } from '@apps/runway/constants';
 import type { BillPayment } from '@apps/runway/engine/demands';
 import { effectiveStance, pick } from '@apps/runway/engine/stance';
@@ -43,8 +44,12 @@ import { useIsSelfPaying } from '@apps/runway/hooks/useSelfPaying';
 import { usePaidFromAction } from '@apps/runway/hooks/usePaidFromAction';
 import { usePaidWithAction } from '@apps/runway/hooks/usePaidWithAction';
 import { describeRange } from '@apps/runway/utils/rangeText';
+import KeptInMark from '@apps/runway/components/KeptInMark';
+import { useNeedsAccountChoice } from '@apps/runway/hooks/useHoldsPrompt';
 
 interface BillRowProps {
+  /** On Plan's own list: a dot after the name while no account is chosen for its money. */
+  hasKeptInMark?: boolean;
   bill: BillSealed;
   /** The next payment and what each income day sets aside for it; null once the bill has no payment left. */
   payment: BillPayment | null;
@@ -133,7 +138,10 @@ function BillRow({
   billId,
   select,
   onHold,
+  hasKeptInMark = false,
 }: BillRowProps) {
+  const isChoiceAsked = useNeedsAccountChoice(itemId ?? '');
+  const isMarked = hasKeptInMark && isChoiceAsked;
   const stance = effectiveStance(planStance, bill.stanceOverride);
   const cents = pick(stance, bill.amount, 'expense');
   const paymentCents = payment && !payment.paid ? payment.totalCents : cents;
@@ -184,13 +192,14 @@ function BillRow({
   return (
     <ItemRow
       name={bill.name}
+      nameMark={isMarked && <KeptInMark />}
       emoji={emoji}
       detail={shownLine}
       isDetailWarning={isUndated && detailOverride === null}
       detailLead={detailLead}
       figure={amount}
       figureWord={figureWord}
-      ariaLabel={`${bill.name}, ${amount}${figureWord ? ` ${figureWord}` : ''}. ${detailLead ? `${detailLead.text}. ` : ''}${shownLine}. Open`}
+      ariaLabel={`${bill.name}, ${amount}${figureWord ? ` ${figureWord}` : ''}. ${detailLead ? `${detailLead.text}. ` : ''}${shownLine}. ${isMarked ? `${HOLDS_PROMPT_WORDS.unchosenMark}. ` : ''}Open`}
       onOpen={reorder ? undefined : onOpen}
       reorder={reorder}
       isHighlighted={isHighlighted}

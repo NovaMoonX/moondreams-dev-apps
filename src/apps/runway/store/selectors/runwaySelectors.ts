@@ -15,6 +15,7 @@ import {
   getLinkHistoryRanges,
   toHistoryPurchases,
 } from '@apps/runway/engine/mergeMatch';
+import { isCardFeeBill } from '@apps/runway/engine/cardFees';
 import { toItemLooks } from '@apps/runway/engine/itemLooks';
 import { getTwinMergingIds } from '@apps/runway/engine/emailTwins';
 import {
@@ -45,7 +46,10 @@ import {
   getAccountHoldings,
   getHolderById,
   getMainAccountId,
+  getPullAccounts,
+  keepPullAccountId,
 } from '@apps/runway/engine/accounts';
+import { selectLevel } from '@apps/runway/store/selectors/levelSelectors';
 import { selectLedgerOnlyBalances as selectBalances } from '@apps/runway/store/selectors/balanceSelectors';
 import { deriveHeldByItem } from '@apps/runway/engine/closings';
 import {
@@ -2088,8 +2092,70 @@ export const selectMainAccountId = (state: RootState): string | null =>
     ),
   );
 
+/** Which open account holds each item, by item id (the most recently changed account wins a tie). */
+export const selectHolderById = createSelector([selectAccounts], getHolderById);
+
 export const selectIsAccountsLoaded = (state: RootState) =>
   state.runway.isAccountsLoaded;
+
+/** The listed bills, goals and envelopes on `on` that no open account holds: what the "where it is kept" question lists. */
+export const selectUnheldIds = createSelector(
+  [selectHolderById, selectBills, selectGoals, selectEnvelopes],
+  (holderById, bills, goals, envelopes) =>
+    new Set(
+      [...bills, ...goals, ...envelopes]
+        .map(({ item }) => item.id)
+        .filter((id) => holderById[id] === undefined),
+    ),
+);
+
+const selectIsHoldsPromptOff = (state: RootState) =>
+  state.runway.plan?.holdsPrompt?.isOff === true;
+
+/** The items to mark where they live while their account is not chosen: those the question lists, with two or more accounts, the question not turned off, and a card's annual fee left out since only its card changes it. A "Not now" on Home's row hides the row, never these marks. */
+export const selectKeptInAskedIds = createSelector(
+  [
+    selectIsAccountsLoaded,
+    selectAccounts,
+    selectIsHoldsPromptOff,
+    selectUnheldIds,
+    selectBills,
+  ],
+  (isLoaded, accounts, isOff, unheldIds, bills) => {
+    if (!isLoaded || accounts.length < 2 || isOff) return new Set<string>();
+    const feeIds = new Set(
+      bills
+        .filter(({ version }) => isCardFeeBill(version.payload))
+        .map(({ item }) => item.id),
+    );
+    return new Set([...unheldIds].filter((id) => !feeIds.has(id)));
+  },
+);
+
+/** At Link, the live bills whose "What is it charged to?" is unanswered while the person has a card or an account to choose from: marked like the kept-in nudge until they choose. A card's annual fee is left out since only its card changes it. */
+export const selectChargedToAskedIds = createSelector(
+  [
+    selectLevel,
+    selectIsAccountsLoaded,
+    selectAccounts,
+    selectCards,
+    selectBills,
+  ],
+  (level, isLoaded, accounts, cards, bills) => {
+    const hasWays = getPullAccounts(accounts).length > 0 || cards.length > 0;
+    if (level !== 'link' || !isLoaded || !hasWays) return new Set<string>();
+    return new Set(
+      bills
+        .filter(
+          ({ version: { payload } }) =>
+            !isCardFeeBill(payload) &&
+            !cards.some(({ id }) => id === payload.paidByCardId) &&
+            keepPullAccountId(payload.accountId, accounts) === null,
+        )
+        .map(({ item }) => item.id),
+    );
+  },
+);
 
 /** Each open account with what its open goals, envelopes and bills hold on `on`, keyed by account id. An archived or ended item holds nothing. */
 export const selectAccountHoldings = createSelector(

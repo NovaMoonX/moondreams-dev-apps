@@ -132,7 +132,8 @@ function PlanBulkActions({ view, ticked, onSaved }: PlanBulkActionsProps) {
   const [sheet, setSheet] = useState<Sheet | null>(null);
   const [isArchiving, setIsArchiving] = useState(false);
   const archivingRef = useRef(false);
-  const isTracking = isTrackingLevel(useAppSelector(selectLevel));
+  const level = useAppSelector(selectLevel);
+  const isTracking = isTrackingLevel(level);
   const allCards = useAppSelector(selectAllCards);
   const accounts = useAppSelector(selectAccounts);
   const heldByItem = useAppSelector(selectHeldByItem);
@@ -144,7 +145,8 @@ function PlanBulkActions({ view, ticked, onSaved }: PlanBulkActionsProps) {
     ? allCards.filter((card) => card.archivedAt === null)
     : [];
   const pullAccounts = getPullAccounts(accounts);
-  const shownAccounts = pullAccounts.length >= 2 ? pullAccounts : [];
+  const shownAccounts =
+    pullAccounts.length >= 2 || level === 'link' ? pullAccounts : [];
   const hasPaidWith = isTracking || shownAccounts.length > 0;
 
   const { dial } = usePriorityDial();

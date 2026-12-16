@@ -273,6 +273,7 @@ function BillsScreen() {
               {chunk.map(({ item, payload, payment, startsOn, comingLine }) => (
                 <BillRow
                   key={item.id}
+                  hasKeptInMark
                   itemId={item.id}
                   bill={payload}
                   payment={payment}
