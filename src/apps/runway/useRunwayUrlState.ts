@@ -6,6 +6,7 @@ import {
   parseAsStringLiteral,
   useQueryState,
 } from 'nuqs';
+import { SHARED_PARAM } from '@/lib/sharedFiles';
 import { createContext, useContext } from 'react';
 import { useNavigate } from 'react-router-dom';
 
@@ -142,6 +143,12 @@ export function useRunwayUrlState() {
     setRequestedPurchase(purchaseId, { history: 'replace' });
   const closePurchase = () =>
     setRequestedPurchase(null, { history: 'replace' });
+
+  const [requestedShared, setRequestedShared] = useQueryState(
+    SHARED_PARAM,
+    parseAsString,
+  );
+  const closeShared = () => setRequestedShared(null, { history: 'replace' });
 
   const [requestedCheckEnvelope, setRequestedCheckEnvelope] = useQueryState(
     'checkEnvelope',
@@ -520,6 +527,8 @@ export function useRunwayUrlState() {
     closeHeldView,
     openPurchase,
     closePurchase,
+    sharedId: requestedShared,
+    closeShared,
     showSpendEnvelope,
     showSpendKind,
     showSpendFrom,

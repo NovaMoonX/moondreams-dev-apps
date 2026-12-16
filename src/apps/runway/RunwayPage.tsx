@@ -46,6 +46,7 @@ import FreeToSpendScreen from '@apps/runway/screens/home/FreeToSpendScreen';
 import DraftHandoff from '@apps/runway/screens/start/DraftHandoff';
 import SignedOutLanding from '@apps/runway/screens/start/SignedOutLanding';
 import SetupLanding from '@apps/runway/screens/start/SetupLanding';
+import SharedReceiptScreen from '@apps/runway/screens/spend/SharedReceiptScreen';
 import StartingOutScreen from '@apps/runway/screens/start/StartingOutScreen';
 import { useStartDraft } from '@apps/runway/utils/startDraft';
 import HomeScreen from '@apps/runway/screens/home/HomeScreen';
@@ -264,6 +265,9 @@ function RunwayContent() {
     openBillId,
     clearOpenBill,
     showPlanSection,
+    sharedId,
+    closeShared,
+    showPurchaseOnSpend,
   } = useRunwayUrlState();
   const today = todayAsUtcDate(useNow(60_000));
   const isPlanItemsLoaded = useAppSelector(selectIsPlanItemsLoaded);
@@ -719,6 +723,19 @@ function RunwayContent() {
 
     if (setupState !== 'ready') {
       return <SetupLanding isStarted={setupState === 'started'} />;
+    }
+
+    if (sharedId !== null) {
+      return (
+        <SharedReceiptScreen
+          sharedId={sharedId}
+          onClose={closeShared}
+          onAttached={async (purchaseId) => {
+            await closeShared();
+            await showPurchaseOnSpend(purchaseId);
+          }}
+        />
+      );
     }
 
     return (

@@ -2240,6 +2240,7 @@ export const SPEND_WORDS = {
   loading: 'Getting your purchases.',
   search: 'Search purchases',
   noMatch: 'No purchase matches that.',
+  showMore: (count: number) => `Show ${count} more`,
   windowFrom: 'Showing purchases from',
   all: 'All',
   amount: 'Amount',
@@ -6951,6 +6952,70 @@ export const STORE_ORDER_WORDS = {
   outcomeRefundDetail: 'A store refund',
   outcomeCancelDetail: 'A cancelled order',
   undoneFailed: 'That was not undone. Nothing was changed.',
+} as const;
+
+export const SHARED_RECEIPT_WORDS = {
+  title: 'Add a receipt',
+  reading: 'Reading your receipt…',
+  readFallback: 'pick the purchase yourself',
+  readFailed: 'Runway couldn’t read this picture.',
+  clearTitle: 'Is it this purchase?',
+  pickedTitle: 'Add it to this purchase?',
+  readAs: (facts: string) => `Read as ${facts}`,
+  readNothing: 'Runway couldn’t find a total on it.',
+  readForeign: (currency: string) =>
+    `It’s in ${currency}, so pick the purchase it’s for.`,
+  tryAgain: 'Try again',
+  pictureLabel: 'The shared picture',
+  pictureNumber: (index: number) => `Shared picture ${index}`,
+  askTitle: 'One purchase or several?',
+  askOneTitle: 'One purchase',
+  askOneBody: 'Screenshots of one order. They all go on it.',
+  askEachTitle: 'A purchase each',
+  askEachBody: 'Runway asks about each picture in turn.',
+  pictureCount: (count: number) => `${count} pictures`,
+  tooMany: (max: number) =>
+    `Runway takes ${max} pictures at a time, so the first ${max} are here.`,
+  step: (index: number, count: number) => `Receipt ${index} of ${count}`,
+  skip: 'Skip this picture',
+  pickTitle: 'Which purchase is it for?',
+  likely: 'Same amount',
+  recent: 'Recent purchases',
+  search: 'Search purchases',
+  noMatch: 'No purchase matches that.',
+  empty: 'No purchases in the last 60 days.',
+  showMore: (count: number) => `Show ${count} more`,
+  showFewer: 'Show fewer',
+  attach: 'Add the receipt',
+  attachAll: (count: number) => `Add the ${count} receipts`,
+  attaching: 'Adding…',
+  pickAnother: 'Pick another purchase',
+  addNew: 'Not here? Add a purchase',
+  attached: (title: string, count: number) =>
+    count > 1
+      ? `${count} receipts added to ${title}`
+      : `Receipt added to ${title}`,
+  itemsAdded: 'Its items were filled in too.',
+  itemsKept: 'It already had items, so they were left as they were.',
+  itemsFailed:
+    'Its items couldn’t be filled in. Add them from Change this purchase.',
+  undoneItemsKept:
+    'Taken off. Its items stayed, since the purchase was changed meanwhile.',
+  attachFailed: 'Nothing was added.',
+  noneAdded: 'Nothing was added. Share them again any time.',
+  someUnread: (count: number) =>
+    count > 1
+      ? `${count} pictures couldn’t be read, so their items are left out.`
+      : 'One picture couldn’t be read, so its items are left out.',
+  undone: (count: number) =>
+    count > 1 ? 'The receipts were taken off.' : 'The receipt was taken off.',
+  full: 'It already holds as many receipts as a purchase can.',
+  undoFailed: 'It couldn’t be taken off. Remove it from the purchase.',
+  notTracking:
+    'Receipts go on purchases, which Runway keeps once you track your spending.',
+  gone: 'This picture isn’t here anymore. Share it again from your photos.',
+  notPicture: 'Runway takes pictures only.',
+  done: 'Done',
 } as const;
 
 /** The way out of a pick of the person's accounts or cards that lacks the one they mean. */
