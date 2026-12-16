@@ -1,6 +1,15 @@
 import type { DayForecast } from '@/lib/weather/types';
 import type { PackingReasonId } from '@apps/waypoint/marks';
 import { getWeatherCondition, type WeatherConditionId } from '@/lib/weather/weatherCodes';
+import {
+  BIG_SWING,
+  CHILLY_LOW,
+  COLD_LOW,
+  HOT_HIGH,
+  LIKELY_RAIN_CHANCE,
+  POSSIBLE_SHOWER_CHANCE,
+  SUNNY_HIGH,
+} from '@apps/waypoint/utils/weatherThresholds';
 
 export interface PackingSuggestion {
   id: PackingReasonId;
@@ -15,14 +24,6 @@ export interface PackingDay {
   forecast: DayForecast;
 }
 
-// Forecasts are in °F.
-const COLD_LOW = 40;
-const CHILLY_LOW = 50;
-const HOT_HIGH = 85;
-const SUNNY_HIGH = 75;
-const POSSIBLE_SHOWER_CHANCE = 30;
-const BIG_SWING = 25;
-const LIKELY_RAIN_CHANCE = 50;
 
 const WET: WeatherConditionId[] = ['drizzle', 'rain', 'heavy-rain', 'thunderstorms'];
 const SOAKING: WeatherConditionId[] = ['heavy-rain', 'thunderstorms'];

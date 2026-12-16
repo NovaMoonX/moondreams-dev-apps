@@ -1557,6 +1557,41 @@ export async function seedWaypoint(context: SeedContext): Promise<SeedResult> {
     lastEditedAt: context.now,
   });
 
+  // Tomorrow afternoon outdoors, so a wet forecast gives "Before you head out" its rain line.
+  await activeEventsCollection.doc('active-trip-hoh-hike').set({
+    id: 'active-trip-hoh-hike',
+    tripId: ACTIVE_TRIP_ID,
+    eventType: 'ACTIVITY',
+    ...relativeEventTime({ day: 2, start: '13:00', end: '16:00' }),
+    title: 'Hoh Rain Forest hike',
+    locationName: 'Hall of Mosses Trail',
+    address: null,
+    latitude: 47.8606,
+    longitude: -123.9348,
+    eventDetails: { settings: ['OUTDOOR'] },
+    notes: null,
+    attendeeTargetType: 'SPECIFIC_MEMBERS',
+    assignedMemberIds: [alex.uid, taylor.uid],
+    venueOpenTime: null,
+    venueCloseTime: null,
+    arriveByTime: null,
+    arriveByNote: null,
+    changeHistory: [],
+    place: null,
+    linkUrl: null,
+    linkPreview: null,
+    reminderMinutesBefore: 20,
+    reminderEnabled: true,
+    reminderId: null,
+    isArchived: false,
+    archivedBy: null,
+    archivedAt: null,
+    seenBy: {},
+    createdBy: alex.uid,
+    createdAt: joinedAt,
+    lastEditedAt: context.now,
+  });
+
   await activeChecklistCollection.doc('active-trip-atv-waiver').set({
     id: 'active-trip-atv-waiver',
     tripId: ACTIVE_TRIP_ID,

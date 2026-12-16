@@ -103,3 +103,14 @@ html.waypoint-theme [data-pill][aria-pressed='true'] {
 html.waypoint-theme button.text-primary:not(:disabled):not([class*='bg-']):not([class*='border-primary']):not([class*='underline-offset']) {
   color: var(--color-foreground);
 }
+
+/* Light has no edge: the tint carries it. Dark adds an edge, since a tint alone sinks into the page. */
+html.waypoint-theme {
+  --waypoint-warning-tint: #fdf1e1;
+  --waypoint-warning-edge: transparent;
+}
+
+html.waypoint-theme.dark {
+  --waypoint-warning-tint: #2e2213;
+  --waypoint-warning-edge: color-mix(in oklab, var(--color-warning) 30%, transparent);
+}

@@ -12,6 +12,7 @@ import {
   getDayHours,
   getDayTimezone,
   getEventForecast,
+  getEventHours,
   getRemainingHours,
   type WeatherForecasts,
 } from '@apps/waypoint/utils/weather';
@@ -61,6 +62,7 @@ export function useTripWeather(trip: TripSpace, events: TimelineEvent[], now: nu
     getTimezone: (dayIndex: number) => getDayTimezone(plan, forecasts, dayIndex),
     getRemainingHoursToday,
     getEvent: (eventId: string) => getEventForecast(plan, forecasts, eventId),
+    getEventHours: (eventId: string) => getEventHours(plan, forecasts, eventId),
     getEventPlace: (eventId: string) => plan.events[eventId]?.placeName ?? null,
     getAlso: (dayIndex: number) => getDayAlso(plan, forecasts, dayIndex),
     getPlaceName: (dayIndex: number) => plan.days[dayIndex]?.placeName ?? null,

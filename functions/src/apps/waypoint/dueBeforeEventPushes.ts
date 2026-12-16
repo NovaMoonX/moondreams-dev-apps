@@ -110,6 +110,19 @@ export function getEventStartsAt(event: DueEventRead & { dayIndex: number }, tri
   return event.startAt ?? toInstant(date, '00:00', zone, trip.timezone);
 }
 
+/** When an event ends, from its end day and clock in its end zone; null without a clean end time or when that is not after its start. */
+export function getEventEndsAt(
+  event: { dayIndex: number; endDayIndex: number | null; endTime: string | null; endTimezone: string | null; timezone: string | null },
+  trip: DueTrip,
+  startsAt: number,
+): number | null {
+  if (!event.endTime || !CLOCK_PATTERN.test(event.endTime)) {
+    return null;
+  }
+  const endsAt = toInstant(toTripDate(trip, event.endDayIndex ?? event.dayIndex), event.endTime, event.endTimezone ?? event.timezone ?? trip.timezone, trip.timezone);
+  return endsAt > startsAt ? endsAt : null;
+}
+
 /** Who hears about a to-do due before an event: the people it is assigned to, else the people the event is for. Only current members. */
 export function getDueRecipients(item: DueItemRead, event: DueEventRead, memberUids: string[]): string[] {
   const eventPeople = event.attendeeTargetType === 'EVERYONE_INCLUDING_FUTURE' ? memberUids : event.assignedMemberIds;

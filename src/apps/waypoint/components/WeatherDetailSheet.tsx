@@ -21,11 +21,13 @@ interface WeatherDetailSheetProps {
   onClose: () => void;
   title: string;
   details: WeatherDayDetails | null;
+  /** "13" to open the hour-by-hour strip at 1 PM and mark it. */
+  focusHour?: string | null;
 }
 
 const formatTemp = (value: number | null) => (value === null ? '–' : `${Math.round(value)}°`);
 
-function WeatherDetailSheet({ isOpen, onClose, title, details }: WeatherDetailSheetProps) {
+function WeatherDetailSheet({ isOpen, onClose, title, details, focusHour = null }: WeatherDetailSheetProps) {
   if (!details) {
     return null;
   }
@@ -84,7 +86,7 @@ function WeatherDetailSheet({ isOpen, onClose, title, details }: WeatherDetailSh
         {hours.length > 0 && (
           <div className='space-y-1.5'>
             <p className='text-muted-foreground text-xs font-semibold tracking-wide uppercase'>Hour by hour</p>
-            <HourlyWeatherStrip hours={hours} showNow={false} />
+            <HourlyWeatherStrip hours={hours} showNow={false} focusHour={focusHour} />
           </div>
         )}
         {also.length > 0 && (
