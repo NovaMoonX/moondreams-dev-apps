@@ -13,14 +13,19 @@ import {
   PLAN_SELECT_WORDS,
   PRIORITY_DIAL_WORDS,
   PRIORITY_LABELS,
+  HOLDS_PROMPT_WORDS,
 } from '@apps/runway/constants';
 import { isSavingFor, type Pace } from '@apps/runway/engine/pace';
 import type { GoalSealed, Priority } from '@apps/runway/types';
 import { getExtras } from '@apps/runway/engine/parts';
 import { useItemEmoji } from '@apps/runway/hooks/useItemEmoji';
 import { describeFundingShort } from '@apps/runway/utils/fundingText';
+import KeptInMark from '@apps/runway/components/KeptInMark';
+import { useIsKeptInAsked } from '@apps/runway/hooks/useHoldsPrompt';
 
 interface GoalRowProps {
+  /** On Plan's own list: a dot after the name while no account is chosen for its money. */
+  hasKeptInMark?: boolean;
   goalId: string;
   goal: GoalSealed;
   pace: Pace;
@@ -87,7 +92,9 @@ function GoalRow({
   onRequestDone,
   select,
   onHold,
+  hasKeptInMark = false,
 }: GoalRowProps) {
+  const isMarked = useIsKeptInAsked(goalId) && hasKeptInMark;
   const [isOpen, setIsOpen] = useState(false);
   const emoji = useItemEmoji(goal.emoji, goal.groupId);
   const savedCents = Math.min(heldCents, goal.targetCents);
@@ -105,6 +112,7 @@ function GoalRow({
     <>
       <ItemRow
         name={goal.name}
+        nameMark={isMarked && <KeptInMark />}
         emoji={emoji}
         detail={isPart ? funding : paceLine}
         figure={
@@ -113,7 +121,7 @@ function GoalRow({
             : formatCentsShort(savedCents)
         }
         figureWord={isPart ? null : `of ${formatCentsShort(goal.targetCents)}`}
-        ariaLabel={`${goal.name}, ${progress} saved. ${paceLine}. Open`}
+        ariaLabel={`${goal.name}, ${progress} saved. ${paceLine}. ${isMarked ? `${HOLDS_PROMPT_WORDS.unchosenMark}. ` : ''}Open`}
         onOpen={reorder ? undefined : () => setIsOpen(true)}
         reorder={reorder}
         isHighlighted={isHighlighted}
