@@ -416,6 +416,7 @@ export function openPlan(
     bankBackedSeenAt: null,
     horizonNudgeDismissed: null,
     homePins: null,
+    homeSections: null,
     moneyRoutes: null,
   };
   const result: OpenPlan = {
@@ -445,6 +446,7 @@ export function openPlan(
     bankBackedSeenAt: fields.bankBackedSeenAt ?? null,
     horizonNudgeDismissed: fields.horizonNudgeDismissed ?? null,
     homePins: fields.homePins ?? null,
+    homeSections: fields.homeSections ?? null,
     moneyRoutes: fields.moneyRoutes ?? null,
   };
   return result;
