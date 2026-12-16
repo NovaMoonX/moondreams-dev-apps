@@ -307,6 +307,13 @@ const isNameLine = (line: string, found: string[], subject: string) =>
   line.split(' ').some((word) => found.includes(word)) ||
   (!line.startsWith('amc ') && !subject.includes(line));
 
+const PAYMENT_LINE =
+  /^[^\n]*\b(?:visa|master ?card|amex|american express|discover|apple pay|google pay|paypal|card|payment|paid with|billing|billed|ending in)\b[^\n]*$/gim;
+
+/** The text without lines about how the order was paid (a card's last digits, a billing line). Only for the kept copy: a reader may still need the total on such a line. */
+export const withoutPaymentLines = (text: string) =>
+  text.replace(PAYMENT_LINE, ' ');
+
 /**
  * The email's text without the membership block, the member's name or any long number, for the short excerpt an event keeps and the prompt the AI gets.
  * Names come from `text` and `context` (the subject and body read together), so a name in either is removed from both; a line of two to four capitalised words goes unless the subject holds it (a title) and holds no found name.

@@ -45,6 +45,7 @@ import {
   selectEmailLoadError,
   selectEmailProgress,
   selectIsEmailLoaded,
+  selectViewingItems,
 } from '@apps/a-list/store/selectors';
 import {
   describeEmailEvent,
@@ -138,6 +139,7 @@ function EmailTicketsBody({ uid, onClose }: BodyProps) {
   const intake = useAppSelector(selectEmailIntake);
   const progress = useAppSelector(selectEmailProgress);
   const events = useAppSelector(selectEmailEvents);
+  const viewings = useAppSelector(selectViewingItems);
   const loadError = useAppSelector(selectEmailLoadError);
   const { confirm } = useActionModal();
   const now = useNow(60_000);
@@ -154,12 +156,14 @@ function EmailTicketsBody({ uid, onClose }: BodyProps) {
   const shownEvents = events.slice(0, EVENTS_SHOWN);
   const newestUnseen = [
     ...getUnseenChanges(events, progress?.noticeSeenThrough ?? null),
-    ...getUnseenProblems(events, progress?.noticeSeenThrough ?? null),
+    ...getUnseenProblems(events, viewings, progress?.noticeSeenThrough ?? null),
   ].reduce<number | null>(
     (newest, event) => Math.max(newest ?? 0, event.receivedAt),
     null,
   );
-  const needsALookCount = events.filter(needsALook).length;
+  const needsALookCount = events.filter((event) =>
+    needsALook(event, viewings),
+  ).length;
   const pendingConfirm: EmailConfirm | null =
     intake?.confirmAt == null
       ? null

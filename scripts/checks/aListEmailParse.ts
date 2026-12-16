@@ -32,6 +32,7 @@ import {
   looksLikeAmcOrder,
   parseAmcEmail,
   withoutMemberDetails,
+  withoutPaymentLines,
   type AmcCancellation,
 } from '../../functions/src/apps/a-list/email/parseAmcEmail.ts';
 
@@ -389,6 +390,13 @@ assert.ok(
   ),
   'a forwarded subject still gives the name',
 );
+assert.equal(
+  withoutPaymentLines(
+    'Total $16.76\nVisa ending in 4242\nBilling ZIP 10023\nSeat F7',
+  ).replace(/\s+/g, ' '),
+  'Total $16.76 Seat F7',
+  'how the order was paid is not kept',
+);
 assert.ok(
   withoutMemberDetails('Hello, your tickets for Hello Dolly', '').includes(
     'Hello Dolly',
@@ -700,12 +708,31 @@ assert.equal(
   "the one showing at that theater and time, its title inside the email's",
 );
 assert.equal(
-  findCancelTarget([paid, { ...paid, id: 'v2', movie: { title: 'Focker' } }], {
-    ...cancel,
-    title: 'Focker In-Law Fan Event',
-  }),
+  findCancelTarget(
+    [paid, { ...paid, id: 'v2', movie: { title: 'Focker In-Law Fan' } }],
+    {
+      ...cancel,
+      title: 'Focker In-Law Fan Event',
+    },
+  ),
   null,
   'two loose fits: neither is taken',
+);
+assert.equal(
+  findCancelTarget([{ ...paid, movie: { title: 'Focker In-Law' } }], {
+    ...cancel,
+    title: 'Focker In-Law 2',
+  }),
+  null,
+  'a sequel is never a loose fit',
+);
+assert.equal(
+  findCancelTarget([{ ...paid, movie: { title: 'Avengers' } }], {
+    ...cancel,
+    title: 'Avengers Doomsday',
+  }),
+  null,
+  'nor is a subtitle',
 );
 assert.equal(
   findCancelTarget([{ ...paid, movie: { title: 'Wicked' } }], cancel),
@@ -835,7 +862,7 @@ assert.equal(
 
 {
   const styled =
-    'AMC Theatres body, p{margin:0; padding:0;} img{height:auto;} @media only screen and (max-width:480px){ .wrap{width:100% !important;} }\nWe\'ve canceled your reservation.\nConfirmation #: 0134540696';
+    "AMC Theatres body, p{margin:0; padding:0;} img{height:auto;} @media only screen and (max-width:480px){ .wrap{width:100% !important;} }\nWe've canceled your reservation.\nConfirmation #: 0134540696";
   assert.equal(
     serverWithoutStyleRules(styled).replace(/\s+/g, ' ').trim(),
     "We've canceled your reservation. Confirmation #: 0134540696",
@@ -864,6 +891,14 @@ assert.equal(
     'an excerpt keeps its lines',
   );
   assert.equal(excerptOf('word '.repeat(50), 20), 'word word word word…');
+  for (const unclosed of ['@media x '.repeat(60000), 'a{'.repeat(250000)]) {
+    const startedAt = Date.now();
+    serverWithoutStyleRules(unclosed);
+    assert.ok(
+      Date.now() - startedAt < 3000,
+      'half a megabyte of unclosed style text is cleaned in time',
+    );
+  }
 }
 
 console.log(

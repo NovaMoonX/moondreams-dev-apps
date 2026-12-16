@@ -11,6 +11,7 @@ import {
   selectEmailIntake,
   selectEmailProgress,
   selectIsEmailLoaded,
+  selectViewingItems,
 } from '@apps/a-list/store/selectors';
 import { join } from '@moondreamsdev/dreamer-ui/utils';
 
@@ -25,6 +26,7 @@ function EmailChangesNotice() {
   const isOpen = useIsGateOpen('a-list', EMAIL_TICKETS_GATE_ID);
   const { openOverlay } = useAListOverlay();
   const events = useAppSelector(selectEmailEvents);
+  const viewings = useAppSelector(selectViewingItems);
   const intake = useAppSelector(selectEmailIntake);
   const progress = useAppSelector(selectEmailProgress);
   const isLoaded = useAppSelector(selectIsEmailLoaded);
@@ -32,7 +34,7 @@ function EmailChangesNotice() {
   if (!isOpen || !isLoaded || !user || intake === null) return null;
   const seenThrough = progress?.noticeSeenThrough ?? null;
   const unseen = getUnseenChanges(events, seenThrough);
-  const problems = getUnseenProblems(events, seenThrough);
+  const problems = getUnseenProblems(events, viewings, seenThrough);
   if (unseen.length === 0 && problems.length === 0) return null;
   const isProblem = problems.length > 0;
   const changedLine =

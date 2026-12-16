@@ -39,11 +39,12 @@ export const withoutImageMarks = (text: string) =>
   text.replace(/\[image:[^\]\n]{0,300}\]/gi, ' ');
 
 const CSS_AT_BLOCK =
-  /@(?:media|supports|font-face|page|(?:-[a-z]+-)?keyframes)[^{};]*\{(?:[^{}]*\{[^{}]*\})*[^{}]*\}|@(?:import|charset)[^;\n]*;/gi;
-const CSS_RULE = /[\w\s.#,:>*+~[\]="'()%-]{0,400}\{[^{}]*:[^{}]*\}/g;
+  /@(?:media|supports|font-face|page|(?:-[a-z]+-)?keyframes)[^{};]{0,200}\{(?:[^{}]{0,2000}\{[^{}]{0,2000}\}){0,100}[^{}]{0,2000}\}|@(?:import|charset)[^;\n]{0,200};/gi;
+const CSS_RULE =
+  /[\w\s.#,:>*+~[\]="'()%-]{0,400}\{[^{}]{0,2000}:[^{}]{0,2000}\}/g;
 const CSS_COMMENT = /\/\*[\s\S]*?\*\/|<!--|-->/g;
 
-/** The text without the style sheet some senders write into their plain-text copy ("body, p{margin:0}"), which reads as noise. Keep in step with the app's copy in `src/utils/emailUtils.ts`. */
+/** The text without the style sheet some senders write into their plain-text copy ("body, p{margin:0}"), which reads as noise. Same patterns as the app's copy, each scan capped so unclosed text stays quick; `check:a-list-email` runs both. */
 export const withoutStyleRules = (text: string) =>
   text
     .replace(CSS_COMMENT, ' ')

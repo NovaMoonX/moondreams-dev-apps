@@ -112,11 +112,25 @@ interface CancelReading {
 
 const MAX_CANDIDATES = 10;
 
-/** Whether one title holds the other as whole words ("Avengers Doomsday" in "Avengers Doomsday Fan Event"). */
-const isTitleWithin = (left: string, right: string) =>
-  left !== '' &&
-  right !== '' &&
-  (` ${left} `.includes(` ${right} `) || ` ${right} `.includes(` ${left} `));
+// Words an event or format adds to a title. Anything else (a number, a subtitle) can be a sequel, which a guess must never take off.
+const EVENT_WORDS = new Set(
+  'fan event early access opening night screening sneak peek preview advance special first look premiere marathon double feature anniversary re release edition experience live q a with the at amc imax dolby cinema laser prime reald 3d 2d xl 70mm 35mm open caption captioned sensory friendly'.split(
+    ' ',
+  ),
+);
+
+/** Whether one title is the other plus only event or format words ("Avengers Doomsday" in "Avengers Doomsday Fan Event"); never a sequel or a subtitle. */
+const isTitleWithin = (left: string, right: string) => {
+  if (left === '' || right === '') return false;
+  const [short, long] =
+    left.length <= right.length ? [left, right] : [right, left];
+  if (!` ${long} `.includes(` ${short} `)) return false;
+  return ` ${long} `
+    .replace(` ${short} `, ' ')
+    .trim()
+    .split(' ')
+    .every((word) => word === '' || EVENT_WORDS.has(word));
+};
 
 const minutesApart = (left: number, right: number) =>
   Math.round(Math.abs(left - right) / MINUTE_MS);
@@ -151,7 +165,7 @@ function ruleOut<T extends MatchableViewing>(
 }
 
 /**
- * The planned showing a cancellation is for, with every nearby showing's verdict: by confirmation number, else the same title, theater and start within 5 minutes, else the one showing at that theater and start whose title holds the email's or is held by it. Never a seen showing or one holding another confirmation.
+ * The planned showing a cancellation is for, with every nearby showing's verdict: by confirmation number, else the same title, theater and start within 5 minutes, else the one showing at that theater and start whose title is the email's plus only event or format words, or the other way round. Never a seen showing or one holding another confirmation.
  */
 export function weighCancelCandidates<T extends MatchableViewing>(
   viewings: T[],

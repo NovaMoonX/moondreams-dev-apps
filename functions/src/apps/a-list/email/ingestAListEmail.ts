@@ -50,6 +50,7 @@ import {
   isFromAmc,
   looksLikeAmcOrder,
   parseAmcEmail,
+  withoutPaymentLines,
   withoutMemberDetails,
   type AmcCancellation,
   type AmcReading,
@@ -111,7 +112,9 @@ const READ_EXCERPT_MAX = 1200;
 
 const keptText = (text: string, max: number, subject: string, context = '') =>
   excerptOf(
-    withoutEmailAddresses(withoutMemberDetails(text, subject, context)),
+    withoutPaymentLines(
+      withoutEmailAddresses(withoutMemberDetails(text, subject, context)),
+    ),
     max,
   );
 

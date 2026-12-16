@@ -126,20 +126,7 @@ const DAY_MS = 86_400_000;
 export const getEmailHandledAt = (event: AListEmailEvent) =>
   event.expiresAt - EMAIL_EVENT_KEEP_DAYS * DAY_MS;
 
-const NEEDS_A_LOOK: AListEmailOutcome[] = ['unread', 'cancelNotFound'];
-
-/** An email the app couldn't act on that may have left the calendar wrong: one it couldn't read, or a cancellation it couldn't match. */
-export const needsALook = (event: AListEmailEvent) =>
-  NEEDS_A_LOOK.includes(event.outcome) && event.undoneAt === null;
-
-/** The emails that need a look and haven't been told about yet. */
-export const getUnseenProblems = (
-  events: AListEmailEvent[],
-  seenThrough: number | null,
-) =>
-  events.filter(
-    (event) => needsALook(event) && event.receivedAt > (seenThrough ?? 0),
-  );
+const LOOK_AROUND_MS = 12 * 60 * 60 * 1000;
 
 const toWords = (title: string) =>
   ` ${title
@@ -153,7 +140,28 @@ const isSameMovie = (left: string, right: string) => {
   return a.trim() !== '' && b.trim() !== '' && (a.includes(b) || b.includes(a));
 };
 
-/** For a cancellation that matched nothing, the planned showing of the movie it names that it most likely meant: one the server weighed (nearest first), still planned and holding no other confirmation; null when none fits. */
+const weighedShowings = (event: AListEmailEvent, viewings: Viewing[]) => {
+  if (event.cancelCandidates !== null) {
+    return event.cancelCandidates
+      .map((candidate) =>
+        viewings.find((viewing) => viewing.id === candidate.viewingId),
+      )
+      .filter((viewing): viewing is Viewing => viewing !== undefined);
+  }
+  const showtimeAt = event.showtimeAt;
+  if (showtimeAt === null) return [];
+  return viewings
+    .filter(
+      (viewing) => Math.abs(viewing.showtimeAt - showtimeAt) <= LOOK_AROUND_MS,
+    )
+    .sort(
+      (left, right) =>
+        Math.abs(left.showtimeAt - showtimeAt) -
+        Math.abs(right.showtimeAt - showtimeAt),
+    );
+};
+
+/** For a cancellation that matched nothing, the planned showing of the movie it names that it most likely meant: one the server weighed (nearest first; for an email kept before it did, any within 12 hours), still planned and holding no other confirmation; null when none fits. */
 export function findLikelyShowing(
   event: AListEmailEvent,
   viewings: Viewing[],
@@ -163,17 +171,28 @@ export function findLikelyShowing(
   }
   const title = event.movieTitle;
   return (
-    (event.cancelCandidates ?? [])
-      .map((candidate) =>
-        viewings.find((viewing) => viewing.id === candidate.viewingId),
-      )
-      .find(
-        (viewing): viewing is Viewing =>
-          viewing !== undefined &&
-          viewing.status === 'PLANNED' &&
-          (viewing.amcConfirmation === null ||
-            viewing.amcConfirmation === event.confirmation) &&
-          isSameMovie(viewing.movie.title, title),
-      ) ?? null
+    weighedShowings(event, viewings).find(
+      (viewing) =>
+        viewing.status === 'PLANNED' &&
+        (viewing.amcConfirmation === null ||
+          viewing.amcConfirmation === event.confirmation) &&
+        isSameMovie(viewing.movie.title, title),
+    ) ?? null
   );
 }
+
+/** An email the app couldn't act on that may have left the calendar wrong: one it couldn't read, or a cancellation it couldn't match while the showing it likely meant is still planned. Taking that showing off, or Undo, clears it. */
+export const needsALook = (event: AListEmailEvent, viewings: Viewing[]) =>
+  event.undoneAt === null &&
+  (event.outcome === 'unread' || findLikelyShowing(event, viewings) !== null);
+
+/** The emails that need a look and haven't been told about yet. */
+export const getUnseenProblems = (
+  events: AListEmailEvent[],
+  viewings: Viewing[],
+  seenThrough: number | null,
+) =>
+  events.filter(
+    (event) =>
+      event.receivedAt > (seenThrough ?? 0) && needsALook(event, viewings),
+  );
