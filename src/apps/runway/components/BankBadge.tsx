@@ -20,7 +20,7 @@ function BankBadge({ name, linkId }: BankBadgeProps) {
     <BankLogo
       link={link}
       name={name}
-      className='border-border size-10 shrink-0 rounded-xl border bg-white object-contain p-1'
+      className='border-border size-10 shrink-0 rounded-xl border p-1'
       fallback={letter}
     />
   );
