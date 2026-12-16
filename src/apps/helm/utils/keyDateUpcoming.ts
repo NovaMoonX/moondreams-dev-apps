@@ -1,3 +1,4 @@
+import { formatNearDayUTC } from '@/utils/formatUtils';
 import { daysUntil, nextYearlyOccurrence } from '@/utils/yearlyDateUtils';
 import type { KeyDateKind, OpenWho, WhoKind, WhoTier } from '@apps/helm/types';
 import { HELM_COPY } from '@apps/helm/constants';
@@ -141,14 +142,17 @@ export function formatMonthHeading(key: string, todayKey: string) {
   return year === Number(todayKey.slice(0, 4)) ? name : `${name} ${year}`;
 }
 
+/** The day a date next falls on in words within a week ("today", "in 3 days"), otherwise "Thu, Nov 12". */
+export const formatNearKeyDate = (date: UpcomingKeyDate) => {
+  const at = Date.parse(date.date);
+  return formatNearDayUTC(at, at - date.days * 86_400_000, () =>
+    formatDayLabel(date.date),
+  );
+};
+
 /** One quiet line on Today: "Maya turns 32 · Thu, Nov 12", "Grandpa's birthday · tomorrow", "Your anniversary with Maya · Fri, Nov 20 · 5 years". */
 export function formatTodayLine(date: UpcomingKeyDate) {
-  const day =
-    date.days === 0
-      ? HELM_COPY.keyDateTodayWord
-      : date.days === 1
-        ? HELM_COPY.keyDateTomorrowWord
-        : formatDayLabel(date.date);
+  const day = formatNearKeyDate(date);
   const isTurning =
     date.kind === 'birthday' && date.count !== null && !date.isSelf;
   const lead =
