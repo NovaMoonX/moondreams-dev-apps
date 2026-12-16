@@ -93,37 +93,122 @@ export function findAttachTarget<T extends MatchableViewing>(
   );
 }
 
-/** The planned showing a cancellation is for, by confirmation number, else by exact title, theater and start; never a seen one. */
-export function findCancelTarget<T extends MatchableViewing>(
-  viewings: T[],
-  cancellation: {
-    confirmation: string;
-    title: string;
-    theatreName: string;
-    showtimeAt: number;
-  },
-): T | null {
-  const planned = viewings.filter((viewing) => viewing.status === 'PLANNED');
-  const byConfirmation = planned.find(
-    (viewing) => viewing.amcConfirmation === cancellation.confirmation,
-  );
-  if (byConfirmation !== undefined) return byConfirmation;
-  const title = normalizeTitle(cancellation.title);
-  const theatre = normalizeTheatreName(cancellation.theatreName);
-  return nearest(
-    planned.filter(
-      (viewing) =>
-        (viewing.amcConfirmation === null ||
-          viewing.amcConfirmation === cancellation.confirmation) &&
-        normalizeTitle(viewing.movie.title) === title &&
-        viewing.theatre !== null &&
-        normalizeTheatreName(viewing.theatre.name) === theatre &&
-        Math.abs(viewing.showtimeAt - cancellation.showtimeAt) <=
-          CANCEL_WINDOW_MS,
-    ),
-    cancellation.showtimeAt,
-  );
+export interface CancelCandidate {
+  viewingId: string;
+  title: string;
+  showtimeAt: number;
+  theatreName: string | null;
+  /** Why it was taken, or the first test it failed. */
+  verdict: string;
+  isChosen: boolean;
 }
+
+interface CancelReading {
+  confirmation: string;
+  title: string;
+  theatre: { theatreId: string; name: string };
+  showtimeAt: number;
+}
+
+const MAX_CANDIDATES = 10;
+
+/** Whether one title holds the other as whole words ("Avengers Doomsday" in "Avengers Doomsday Fan Event"). */
+const isTitleWithin = (left: string, right: string) =>
+  left !== '' &&
+  right !== '' &&
+  (` ${left} `.includes(` ${right} `) || ` ${right} `.includes(` ${left} `));
+
+const minutesApart = (left: number, right: number) =>
+  Math.round(Math.abs(left - right) / MINUTE_MS);
+
+/** The first test a showing fails against a cancellation, or null when it could be the one. */
+function ruleOut<T extends MatchableViewing>(
+  viewing: T,
+  cancellation: CancelReading,
+): string | null {
+  if (viewing.status !== 'PLANNED') return 'Already watched';
+  if (
+    viewing.amcConfirmation !== null &&
+    viewing.amcConfirmation !== cancellation.confirmation
+  ) {
+    return `Holds another confirmation (#${viewing.amcConfirmation})`;
+  }
+  if (viewing.theatre === null) return 'No theater set';
+  if (!isSameTheatre(viewing, cancellation.theatre)) {
+    return `Another theater (${viewing.theatre.name})`;
+  }
+  const apart = minutesApart(viewing.showtimeAt, cancellation.showtimeAt);
+  if (apart * MINUTE_MS > CANCEL_WINDOW_MS) return `Starts ${apart} min apart`;
+  if (
+    !isTitleWithin(
+      normalizeTitle(viewing.movie.title),
+      normalizeTitle(cancellation.title),
+    )
+  ) {
+    return 'Another movie';
+  }
+  return null;
+}
+
+/**
+ * The planned showing a cancellation is for, with every nearby showing's verdict: by confirmation number, else the same title, theater and start within 5 minutes, else the one showing at that theater and start whose title holds the email's or is held by it. Never a seen showing or one holding another confirmation.
+ */
+export function weighCancelCandidates<T extends MatchableViewing>(
+  viewings: T[],
+  cancellation: CancelReading,
+): { target: T | null; candidates: CancelCandidate[] } {
+  const byConfirmation =
+    viewings.find(
+      (viewing) =>
+        viewing.status === 'PLANNED' &&
+        viewing.amcConfirmation === cancellation.confirmation,
+    ) ?? null;
+  const fits = viewings.filter(
+    (viewing) => ruleOut(viewing, cancellation) === null,
+  );
+  const title = normalizeTitle(cancellation.title);
+  const exact = fits.filter(
+    (viewing) => normalizeTitle(viewing.movie.title) === title,
+  );
+  const target =
+    byConfirmation ??
+    nearest(exact, cancellation.showtimeAt) ??
+    (fits.length === 1 ? fits[0] : null);
+  const chosenWhy =
+    target === null
+      ? ''
+      : target === byConfirmation
+        ? 'Same confirmation number'
+        : exact.includes(target)
+          ? 'Same movie, theater and time'
+          : 'The one showing at that theater and time';
+  const candidates = [...viewings]
+    .sort(
+      (left, right) =>
+        Math.abs(left.showtimeAt - cancellation.showtimeAt) -
+        Math.abs(right.showtimeAt - cancellation.showtimeAt),
+    )
+    .slice(0, MAX_CANDIDATES)
+    .map((viewing) => ({
+      viewingId: viewing.id,
+      title: viewing.movie.title,
+      showtimeAt: viewing.showtimeAt,
+      theatreName: viewing.theatre?.name ?? null,
+      verdict:
+        viewing === target
+          ? chosenWhy
+          : (ruleOut(viewing, cancellation) ??
+            (fits.length > 1 ? 'More than one showing fits' : 'Not chosen')),
+      isChosen: viewing === target,
+    }));
+  return { target, candidates };
+}
+
+/** The planned showing a cancellation is for (`weighCancelCandidates` without the verdicts). */
+export const findCancelTarget = <T extends MatchableViewing>(
+  viewings: T[],
+  cancellation: CancelReading,
+): T | null => weighCancelCandidates(viewings, cancellation).target;
 
 interface AmountInput {
   /** One ticket's price as the email lists it; null when it lists none. */

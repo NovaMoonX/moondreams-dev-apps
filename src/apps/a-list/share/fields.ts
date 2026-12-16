@@ -177,6 +177,7 @@ const EMAIL_EVENT_FIELDS = {
   removedViewing: 'never',
   priorViewing: 'never',
   watchlistKey: 'never',
+  cancelCandidates: 'never',
   undoneAt: 'never',
   expiresAt: 'never',
 } satisfies Record<keyof AListEmailEvent, ShareDecision>;

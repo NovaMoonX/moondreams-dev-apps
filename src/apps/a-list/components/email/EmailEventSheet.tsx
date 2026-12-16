@@ -1,27 +1,41 @@
 import { useState } from 'react';
 
-import { useToast } from '@moondreamsdev/dreamer-ui/hooks';
-import { Clapperboard, Sparkles, Trash2, Undo2 } from 'lucide-react';
+import { useActionModal, useToast } from '@moondreamsdev/dreamer-ui/hooks';
+import {
+  CalendarX2,
+  Clapperboard,
+  Sparkles,
+  Trash2,
+  Undo2,
+} from 'lucide-react';
 
 import ActionGroup from '@/components/ActionGroup';
 import ActionRow from '@/components/ActionRow';
+import CodeChip from '@/components/CodeChip';
 import EmailMessageSheet from '@/components/emailForwarding/EmailMessageSheet';
 import StatTile from '@/components/StatTile';
 import { useAuth } from '@/hooks/useAuth';
 import { useAppDispatch, useAppSelector } from '@/store';
 import { getErrorMessage } from '@/utils/errorUtils';
 import { formatCents } from '@/utils/moneyUtils';
+import EmailDebugRow from '@apps/a-list/components/email/EmailDebugRow';
 import { useAListOverlay } from '@apps/a-list/hooks/useAListOverlay';
 import {
   deleteEmailEvent,
   undoEmailEvent,
   type UndoResult,
 } from '@apps/a-list/store/actions/emailActions';
-import { selectViewingById } from '@apps/a-list/store/selectors';
+import { removeViewing } from '@apps/a-list/store/actions/viewingActions';
+import {
+  selectViewingById,
+  selectViewingItems,
+} from '@apps/a-list/store/selectors';
 import type { AListEmailEvent } from '@apps/a-list/types';
 import {
   canUndoEmailEvent,
   describeEmailOutcome,
+  findLikelyShowing,
+  formatShowtimeLine,
   MOVED_ON_MESSAGE,
   UNDO_SUBTITLES,
 } from '@apps/a-list/utils/emailEvents';
@@ -45,10 +59,13 @@ function EmailEventSheet({ event, onClose }: EmailEventSheetProps) {
   const { user } = useAuth();
   const dispatch = useAppDispatch();
   const { addToast } = useToast();
+  const { confirm } = useActionModal();
   const { openOverlay } = useAListOverlay();
   const viewing = useAppSelector((state) =>
     event.viewingId === null ? null : selectViewingById(state, event.viewingId),
   );
+  const viewings = useAppSelector(selectViewingItems);
+  const likely = findLikelyShowing(event, viewings);
   const [isBusy, setIsBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [isMovedOn, setIsMovedOn] = useState(false);
@@ -80,6 +97,53 @@ function EmailEventSheet({ event, onClose }: EmailEventSheetProps) {
       setIsBusy(false);
     }
   };
+
+  const takeOffLikely = async (showing: NonNullable<typeof likely>) => {
+    if (!user) return;
+    const when = formatShowtimeLine(
+      showing.showtimeAt,
+      showing.theatre?.timeZone ?? null,
+    );
+    const isConfirmed = await confirm({
+      title: `Take ${showing.movie.title} off your calendar?`,
+      message: `The showing on ${when} comes off, as the cancellation meant.`,
+      confirmText: 'Take it off',
+      destructive: true,
+    });
+    if (!isConfirmed) return;
+    setIsBusy(true);
+    setError(null);
+    try {
+      await dispatch(removeViewing({ uid: user.uid, id: showing.id })).unwrap();
+      addToast({
+        title: 'Showing removed',
+        description: `${showing.movie.title} is off your calendar.`,
+      });
+      setIsBusy(false);
+    } catch (removeError) {
+      setError(getErrorMessage(removeError, 'Unable to remove that showing.'));
+      setIsBusy(false);
+    }
+  };
+
+  const shownZone =
+    viewing?.theatre?.timeZone ??
+    likely?.theatre?.timeZone ??
+    event.removedViewing?.theatre?.timeZone ??
+    null;
+  const readFacts = [
+    { label: 'Movie', value: event.movieTitle },
+    {
+      label: 'Showtime',
+      value:
+        event.showtimeAt === null
+          ? null
+          : formatShowtimeLine(event.showtimeAt, shownZone),
+    },
+    { label: 'Theater', value: event.theatreName },
+  ].filter((fact): fact is { label: string; value: string } =>
+    Boolean(fact.value),
+  );
 
   const remove = async () => {
     if (!user) return;
@@ -122,6 +186,28 @@ function EmailEventSheet({ event, onClose }: EmailEventSheetProps) {
               )}
             </div>
           </div>
+          {(readFacts.length > 0 || event.confirmation !== null) && (
+            <dl className='bg-background/70 space-y-1.5 rounded-xl px-3 py-2.5'>
+              {readFacts.map((fact) => (
+                <div key={fact.label} className='flex gap-3'>
+                  <dt className='text-muted-foreground w-20 shrink-0'>
+                    {fact.label}
+                  </dt>
+                  <dd className='min-w-0 flex-1 break-words'>{fact.value}</dd>
+                </div>
+              ))}
+              {event.confirmation !== null && (
+                <div className='flex items-center gap-3'>
+                  <dt className='text-muted-foreground w-20 shrink-0'>
+                    Confirmation
+                  </dt>
+                  <dd className='min-w-0 flex-1'>
+                    <CodeChip code={event.confirmation} />
+                  </dd>
+                </div>
+              )}
+            </dl>
+          )}
           {ticket && (
             <div className='grid grid-cols-3 gap-2'>
               <StatTile
@@ -163,6 +249,16 @@ function EmailEventSheet({ event, onClose }: EmailEventSheetProps) {
         </p>
       )}
       <ActionGroup>
+        {likely !== null && (
+          <ActionRow
+            isGrouped
+            icon={<CalendarX2 />}
+            label={`Take ${likely.movie.title} off your calendar`}
+            subtitle={`Is it this one? ${formatShowtimeLine(likely.showtimeAt, likely.theatre?.timeZone ?? null)}${likely.theatre ? ` · ${likely.theatre.name}` : ''}`}
+            isDisabled={isBusy}
+            onClick={() => void takeOffLikely(likely)}
+          />
+        )}
         {viewing !== null && (
           <ActionRow
             isGrouped
@@ -193,6 +289,7 @@ function EmailEventSheet({ event, onClose }: EmailEventSheetProps) {
           onClick={() => void remove()}
         />
       </ActionGroup>
+      <EmailDebugRow event={event} />
     </EmailMessageSheet>
   );
 }

@@ -7,7 +7,9 @@ import ActionRow from '@/components/ActionRow';
 import EmailAddressText from '@/components/emailForwarding/EmailAddressText';
 import { EMAIL_FORWARDING_WORDS } from '@/components/emailForwarding/emailForwardingWords';
 import FormSheet from '@/components/FormSheet';
+import LinkedText from '@/components/LinkedText';
 import Subview from '@/components/Subview';
+import { withoutStyleRules } from '@/utils/emailUtils';
 import { formatDateTime } from '@/utils/formatUtils';
 
 interface EmailMessageSheetProps {
@@ -15,7 +17,7 @@ interface EmailMessageSheetProps {
   subject: string;
   /** When it reached the address, an instant shown in local time. */
   receivedAt: number;
-  /** The few lines the server kept as an excerpt, shown behind "View the email"; the row is left out when empty and no whole text was kept. */
+  /** The lines the server kept as an excerpt, shown behind "View the email" with any style sheet a sender wrote into its text taken out; the row is left out when nothing readable is left and no whole text was kept. */
   text: string;
   /** The whole email's readable text when the server kept it, shown in place of the excerpt; null or omitted when none was kept. */
   wholeText?: string | null;
@@ -69,6 +71,8 @@ function EmailHeader({
   );
 }
 
+const identity = (value: string): ReactNode => value;
+
 /** A drawer that looks like an email: From, Subject and Received, what the app did with it, then "View the email" (the kept text on its own screen) and the app's actions. */
 function EmailMessageSheet({
   from,
@@ -80,11 +84,12 @@ function EmailMessageSheet({
   outcome,
   children,
   headerActions,
-  renderText = (value) => value,
+  renderText = identity,
   title = EMAIL_FORWARDING_WORDS.emailTitle,
 }: EmailMessageSheetProps) {
   const [isEmailShown, setIsEmailShown] = useState(false);
-  const shownText = (wholeText ?? text).trim();
+  const shownText = withoutStyleRules(wholeText ?? text);
+  const isExcerpt = wholeText === null;
 
   if (isEmailShown && shownText !== '') {
     return (
@@ -101,9 +106,23 @@ function EmailMessageSheet({
             receivedAt={receivedAt}
             renderText={renderText}
           />
-          <p className='text-sm break-words whitespace-pre-line'>
-            {renderText(shownText)}
-          </p>
+          <article className='border-border bg-card space-y-3 rounded-2xl border p-4'>
+            {renderText === identity ? (
+              <LinkedText
+                text={shownText}
+                className='text-[15px] leading-relaxed'
+              />
+            ) : (
+              <div className='text-[15px] leading-relaxed break-words whitespace-pre-line'>
+                {renderText(shownText)}
+              </div>
+            )}
+            {isExcerpt && (
+              <p className='text-muted-foreground border-border border-t pt-3 text-xs'>
+                {EMAIL_FORWARDING_WORDS.excerptNote}
+              </p>
+            )}
+          </article>
         </div>
       </Subview>
     );

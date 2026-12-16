@@ -53,6 +53,15 @@ const FORMAT_WORDS: [RegExp, AmcFormat][] = [
   [/\bprime at amc/gi, 'PRIME'],
   [/\breal ?d 3d\b|\b3d\b/gi, 'REALD_3D'],
 ];
+// Printed beside the title of an ordinary showing at some theaters and priced as Standard, so it is taken out of the title without naming a format.
+const TITLE_ONLY_WORDS = [/\blaser at amc\b/gi];
+
+/** The segment with every format word AMC prints beside a title taken out, so the title is the movie's own. */
+const withoutFormatWords = (segment: string) =>
+  [...FORMAT_WORDS.map(([pattern]) => pattern), ...TITLE_ONLY_WORDS].reduce(
+    (kept, pattern) => kept.replace(pattern, ' '),
+    segment,
+  );
 
 const collapse = (value: string) => value.replace(/\s+/g, ' ').trim();
 
@@ -160,12 +169,7 @@ function readReservation(text: string): AmcReservation | null {
       pattern.lastIndex = 0;
       return pattern.test(rawSegment);
     })?.[1] ?? null;
-  const segment = toLines(
-    FORMAT_WORDS.reduce(
-      (kept, [pattern]) => kept.replace(pattern, ' '),
-      rawSegment,
-    ),
-  );
+  const segment = toLines(withoutFormatWords(rawSegment));
   const showing = readShowing(segment);
   if (showing === null) return null;
   const lines = Array.from(
@@ -205,10 +209,12 @@ function readCancellation(text: string): AmcCancellation | null {
   if (found === null) return null;
   const endIndex = found.after.search(/Refunded Tickets:/i);
   const segment = toLines(
-    (endIndex === -1
-      ? found.after.slice(0, 300)
-      : found.after.slice(0, endIndex)
-    ).replace(/Refund Date:\s*\d{1,2}\/\d{1,2}\/\d{4}/gi, ' '),
+    withoutFormatWords(
+      (endIndex === -1
+        ? found.after.slice(0, 300)
+        : found.after.slice(0, endIndex)
+      ).replace(/Refund Date:\s*\d{1,2}\/\d{1,2}\/\d{4}/gi, ' '),
+    ),
   );
   const showing = readShowing(segment);
   if (showing === null) return null;

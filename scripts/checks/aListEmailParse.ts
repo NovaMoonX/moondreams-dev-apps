@@ -1,9 +1,12 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
+import { withoutStyleRules as appWithoutStyleRules } from '../../src/utils/emailUtils.ts';
 import {
+  excerptOf,
   htmlToText,
   snippetOf,
+  withoutStyleRules as serverWithoutStyleRules,
   withoutEmailAddresses,
   withoutImageMarks,
 } from '../../functions/src/email/emailUtils.ts';
@@ -15,6 +18,7 @@ import {
   buildTicket,
   findAttachTarget,
   findCancelTarget,
+  weighCancelCandidates,
   findUsualTaxRate,
   refundKey,
   ticketsLeftAfterRefund,
@@ -639,7 +643,7 @@ assert.equal(
 const cancel = {
   confirmation: '0195443676',
   title: 'Focker In-Law',
-  theatreName: 'AMC Park Place 16',
+  theatre: { theatreId: '2087', name: 'Park Place 16' },
   showtimeAt: at,
 };
 const paid = { ...base, ticket: {} as never };
@@ -685,6 +689,77 @@ assert.equal(
   ),
   null,
   'a seen showing is left alone',
+);
+
+assert.equal(
+  findCancelTarget([{ ...paid, movie: { title: 'Focker In-Law' } }], {
+    ...cancel,
+    title: 'Focker In-Law Fan Event',
+  })?.id,
+  'v1',
+  "the one showing at that theater and time, its title inside the email's",
+);
+assert.equal(
+  findCancelTarget([paid, { ...paid, id: 'v2', movie: { title: 'Focker' } }], {
+    ...cancel,
+    title: 'Focker In-Law Fan Event',
+  }),
+  null,
+  'two loose fits: neither is taken',
+);
+assert.equal(
+  findCancelTarget([{ ...paid, movie: { title: 'Wicked' } }], cancel),
+  null,
+  'another movie at the same time is left alone',
+);
+{
+  const weighed = weighCancelCandidates(
+    [
+      paid,
+      { ...paid, id: 'v2', amcConfirmation: '0999999999' },
+      { ...paid, id: 'v3', theatre: null },
+      { ...paid, id: 'v4', showtimeAt: at + 3 * 3_600_000 },
+    ],
+    cancel,
+  );
+  assert.equal(weighed.target?.id, 'v1');
+  assert.deepEqual(
+    weighed.candidates.map(({ viewingId, verdict, isChosen }) => [
+      viewingId,
+      verdict,
+      isChosen,
+    ]),
+    [
+      ['v1', 'Same movie, theater and time', true],
+      ['v2', 'Holds another confirmation (#0999999999)', false],
+      ['v3', 'No theater set', false],
+      ['v4', 'Starts 180 min apart', false],
+    ],
+    'every showing weighed says why',
+  );
+}
+const laserCancel = parseAmcEmail(
+  cancellation.text.replace(
+    'How to Rob a Bank R',
+    'How to Rob a Bank R\nLaser at AMC',
+  ),
+) as AmcCancellation;
+assert.equal(
+  laserCancel.title,
+  'How to Rob a Bank',
+  'Laser at AMC is not part of the title',
+);
+assert.equal(
+  (
+    parseAmcEmail(
+      cancellation.text.replace(
+        'How to Rob a Bank R',
+        'How to Rob a Bank R\nIMAX with Laser at AMC',
+      ),
+    ) as AmcCancellation
+  ).title,
+  'How to Rob a Bank',
+  "a premium format is not part of a cancellation's title",
 );
 
 const tax = (rate: number | null, showtimeAt: number, theatre = park) => ({
@@ -757,6 +832,39 @@ assert.equal(
   'To: Dear x; ok',
   'addresses are not kept',
 );
+
+{
+  const styled =
+    'AMC Theatres body, p{margin:0; padding:0;} img{height:auto;} @media only screen and (max-width:480px){ .wrap{width:100% !important;} }\nWe\'ve canceled your reservation.\nConfirmation #: 0134540696';
+  assert.equal(
+    serverWithoutStyleRules(styled).replace(/\s+/g, ' ').trim(),
+    "We've canceled your reservation. Confirmation #: 0134540696",
+    'a style sheet in the text is not kept',
+  );
+  assert.equal(
+    appWithoutStyleRules(styled),
+    "We've canceled your reservation.\nConfirmation #: 0134540696",
+    'the app cleans the same way',
+  );
+  assert.equal(
+    appWithoutStyleRules(
+      'AMC Theatres body, p{margin:0;} #backgroundTable {margin:0; width:100% !impor',
+    ),
+    '',
+    'a rule cut off by the excerpt goes too',
+  );
+  assert.equal(
+    serverWithoutStyleRules('Total {for you}: $4'),
+    'Total {for you}: $4',
+    'braces in ordinary text stay',
+  );
+  assert.equal(
+    excerptOf('One  line\n\n\n\nTwo\t line', 99),
+    'One line\n\nTwo line',
+    'an excerpt keeps its lines',
+  );
+  assert.equal(excerptOf('word '.repeat(50), 20), 'word word word word…');
+}
 
 console.log(
   `a-list email parse: ${reservations.length + 7} fixtures and the pricing and matching rules ok`,

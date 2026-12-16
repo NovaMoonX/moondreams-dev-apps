@@ -12,9 +12,14 @@ import {
   selectEmailProgress,
   selectIsEmailLoaded,
 } from '@apps/a-list/store/selectors';
-import { getUnseenChanges } from '@apps/a-list/utils/emailEvents';
+import { join } from '@moondreamsdev/dreamer-ui/utils';
 
-/** A small card on the calendar when AMC emails changed showings since the member last looked; nothing while the switch is closed or there is no address yet. */
+import {
+  getUnseenChanges,
+  getUnseenProblems,
+} from '@apps/a-list/utils/emailEvents';
+
+/** A small card on the calendar when AMC emails changed showings, or couldn't be acted on, since the member last looked; nothing while the switch is closed or there is no address yet. */
 function EmailChangesNotice() {
   const { user } = useAuth();
   const isOpen = useIsGateOpen('a-list', EMAIL_TICKETS_GATE_ID);
@@ -25,11 +30,25 @@ function EmailChangesNotice() {
   const isLoaded = useAppSelector(selectIsEmailLoaded);
 
   if (!isOpen || !isLoaded || !user || intake === null) return null;
-  const unseen = getUnseenChanges(events, progress?.noticeSeenThrough ?? null);
-  if (unseen.length === 0) return null;
+  const seenThrough = progress?.noticeSeenThrough ?? null;
+  const unseen = getUnseenChanges(events, seenThrough);
+  const problems = getUnseenProblems(events, seenThrough);
+  if (unseen.length === 0 && problems.length === 0) return null;
+  const isProblem = problems.length > 0;
+  const changedLine =
+    unseen.length === 1
+      ? '1 showing changed'
+      : `${unseen.length} showings changed`;
 
   return (
-    <div className='bg-secondary/60 rounded-2xl'>
+    <div
+      className={join(
+        'rounded-2xl',
+        isProblem
+          ? 'border-warning/50 bg-warning/15 border'
+          : 'bg-secondary/60',
+      )}
+    >
       <Button
         type='button'
         variant='base'
@@ -40,16 +59,16 @@ function EmailChangesNotice() {
           aria-hidden='true'
           className='bg-background grid size-10 shrink-0 place-items-center rounded-full text-xl leading-none shadow-sm'
         >
-          📬
+          {isProblem ? '🔍' : '📬'}
         </span>
         <span className='min-w-0 flex-1'>
           <span className='block text-sm font-medium'>
-            {unseen.length === 1
-              ? '1 showing changed'
-              : `${unseen.length} showings changed`}
+            {isProblem
+              ? `${problems.length === 1 ? '1 AMC email needs' : `${problems.length} AMC emails need`} a look`
+              : changedLine}
           </span>
           <span className='text-muted-foreground block text-xs'>
-            From your AMC emails
+            {isProblem ? 'Your calendar may be off' : 'From your AMC emails'}
           </span>
         </span>
         <ChevronRight

@@ -50,6 +50,8 @@ import {
   describeEmailEvent,
   EMAIL_OUTCOME_EMOJIS,
   getUnseenChanges,
+  getUnseenProblems,
+  needsALook,
 } from '@apps/a-list/utils/emailEvents';
 import type { AListEmailEvent } from '@apps/a-list/types';
 
@@ -150,9 +152,14 @@ function EmailTicketsBody({ uid, onClose }: BodyProps) {
   const isSetupShown = isReopened || hasStarted || intake === null;
   const openEvent = events.find((entry) => entry.id === openEventId) ?? null;
   const shownEvents = events.slice(0, EVENTS_SHOWN);
-  const newestUnseen =
-    getUnseenChanges(events, progress?.noticeSeenThrough ?? null)[0]
-      ?.receivedAt ?? null;
+  const newestUnseen = [
+    ...getUnseenChanges(events, progress?.noticeSeenThrough ?? null),
+    ...getUnseenProblems(events, progress?.noticeSeenThrough ?? null),
+  ].reduce<number | null>(
+    (newest, event) => Math.max(newest ?? 0, event.receivedAt),
+    null,
+  );
+  const needsALookCount = events.filter(needsALook).length;
   const pendingConfirm: EmailConfirm | null =
     intake?.confirmAt == null
       ? null
@@ -263,7 +270,10 @@ function EmailTicketsBody({ uid, onClose }: BodyProps) {
                 }}
               />
             )}
-            <EmailForwardingStatusLine lastReceivedAt={intake.lastReceivedAt} />
+            <EmailForwardingStatusLine
+              lastReceivedAt={intake.lastReceivedAt}
+              needsALookCount={needsALookCount}
+            />
             {events.length === 0 && intake.lastReceivedAt === null ? (
               <p className='text-muted-foreground -mt-3 text-sm'>
                 Forward your latest AMC booking to see it land here.

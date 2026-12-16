@@ -59,6 +59,8 @@ export const EMAIL_FORWARDING_WORDS = {
   noEmailsYet: 'No emails yet',
   waitingForFirst: 'Waiting for it. This updates on its own once one arrives.',
   workingSince: (when: string) => `Working · last email ${when}`,
+  needsALook: (count: number) =>
+    count === 1 ? '1 needs a look' : `${count} need a look`,
   addressRow: 'Your address',
   newAddress: 'Get a new address',
   newAddressSub: 'Your old address stops working',
@@ -86,4 +88,6 @@ export const EMAIL_FORWARDING_WORDS = {
   noSubject: 'No subject',
   showWholeEmail: 'View the email',
   showWholeEmailSubtitle: 'The part of it that was kept',
+  excerptNote:
+    'Only the start of the email is kept, with personal details taken out.',
 } as const;
