@@ -35,6 +35,7 @@ import {
   BILL_WORDS,
   CONFIRM_WORDS,
   CHECKLIST_R3_WORDS,
+  DAY_CHANGES_WORDS,
   DAYS_WORDS,
   DEPOSIT_WORDS,
   DRAFT_WORDS,
@@ -56,6 +57,8 @@ import {
 import ConfirmedDayView from '@apps/runway/screens/days/ConfirmedDayView';
 import ConfirmSheet from '@apps/runway/screens/days/ConfirmSheet';
 import NotArrivedView from '@apps/runway/screens/days/NotArrivedView';
+import { DayChangesView } from '@apps/runway/screens/days/DayChangesView';
+import { listDayChanges } from '@apps/runway/utils/dayChanges';
 import { getErrorMessage } from '@/utils/errorUtils';
 import type { DraftLine as DraftLineData } from '@apps/runway/engine/draft';
 import {
@@ -64,16 +67,25 @@ import {
   getPartName,
 } from '@apps/runway/engine/parts';
 import { effectiveStance } from '@apps/runway/engine/stance';
-import type { HoldChoice, ItemKind } from '@apps/runway/types';
+import type {
+  DayOverrideSealed,
+  HoldChoice,
+  ItemKind,
+} from '@apps/runway/types';
 import { todayAsUtcDate } from '@apps/runway/engine/dates';
 import { listChangesBetweenIncomeDays } from '@apps/runway/engine/planChanges';
 import {
   PlanChangeNotice,
   PlanChangesView,
 } from '@apps/runway/screens/days/PlanChangeNotice';
+import { hashOverride } from '@apps/runway/engine/fingerprint';
 import {
+  computeDraftView,
+  selectBillProgress,
   selectChangeableKey,
   selectDraft,
+  selectDraftHeldByItem,
+  selectSettledKey,
   selectLinkedDeposit,
   selectHistoryListedDays,
   selectIsDayOlderThanRecent,
@@ -111,6 +123,9 @@ const getKind = (line: DraftLineData, isKnown: boolean): ItemKind | null => {
   return line.bill ? 'bill' : 'envelope';
 };
 
+const isSameOverride = (a: DayOverrideSealed, b: DayOverrideSealed) =>
+  hashOverride(a) === hashOverride(b);
+
 /** What one coming income day does with its money, worked out each time and never stored. */
 function DraftDay({ dayKey, onClose }: IncomeDayScreenProps) {
   const { user } = useAuth();
@@ -122,10 +137,19 @@ function DraftDay({ dayKey, onClose }: IncomeDayScreenProps) {
   const [fundsFromLineId, setFundsFromLineId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [isShowingChanges, setIsShowingChanges] = useState(false);
+  const [isReviewingUndo, setIsReviewingUndo] = useState(false);
+  const [undoError, setUndoError] = useState<{
+    text: string;
+    raw: string;
+  } | null>(null);
   const { isHidden } = useValuesHidden();
   const today = todayAsUtcDate(useNow(60_000));
   const planItems = useAppSelector((state) => state.runway.items);
   const planVersions = useAppSelector((state) => state.runway.versions);
+  const openDays = useAppSelector((state) => state.runway.days);
+  const heldByItem = useAppSelector(selectDraftHeldByItem);
+  const settledKey = useAppSelector(selectSettledKey);
+  const billProgress = useAppSelector(selectBillProgress);
   const listedDays = useAppSelector((state) => selectListedDays(state, today));
   const isPlanLoaded = useAppSelector(selectIsPlanItemsLoaded);
   const isDaysLoaded = useAppSelector(selectIsDaysLoaded);
@@ -184,6 +208,77 @@ function DraftDay({ dayKey, onClose }: IncomeDayScreenProps) {
       Object.keys(override.payloads).length > 0 ||
       Object.keys(override.billCents).length > 0 ||
       Object.keys(override.horizonCents ?? {}).length > 0);
+  const dayChanges =
+    override === null
+      ? []
+      : listDayChanges(override, view, null, inheritedPairings);
+  const getPlanView = () =>
+    computeDraftView(
+      planItems,
+      planVersions,
+      planStance,
+      openDays.map((entry) =>
+        entry.id === dayKey ? { ...entry, override: EMPTY_OVERRIDE } : entry,
+      ),
+      dayKey,
+      today,
+      heldByItem,
+      settledKey,
+      billProgress,
+      { isCached: false },
+    );
+  const dayRef = {
+    payLineId: day.payLineId,
+    sourceId: day.sourceId,
+    expectedOn: day.on,
+  };
+  const undoAll = async () => {
+    if (!user || override === null) return;
+    const reviewed = override;
+    const count = dayChanges.length;
+    setUndoError(null);
+    setIsSaving(true);
+    try {
+      const encryption = await getRunwayEncryption(user.uid);
+      await saveDayOverride(user.uid, encryption, dayRef, (current) => {
+        if (!isSameOverride(current, reviewed))
+          throw new Error(DAY_CHANGES_WORDS.changedSince);
+        return EMPTY_OVERRIDE;
+      });
+      setIsReviewingUndo(false);
+      addToast({
+        title: DAY_CHANGES_WORDS.undone(count),
+        type: 'success',
+        duration: UNDO_WINDOW_MS,
+        action: {
+          label: DAY_CHANGES_WORDS.undo,
+          onClick: () =>
+            void saveDayOverride(user.uid, encryption, dayRef, (current) => {
+              if (!isSameOverride(current, EMPTY_OVERRIDE))
+                throw new Error(DAY_CHANGES_WORDS.undoChangedSince);
+              return reviewed;
+            }).catch((restoreError: unknown) => {
+              console.error(restoreError);
+              addToast({
+                title: DAY_CHANGES_WORDS.undoFailed,
+                description: getErrorMessage(restoreError, ''),
+                type: 'error',
+              });
+            }),
+        },
+      });
+    } catch (resetError) {
+      setUndoError({
+        text: getErrorMessage(resetError, DAY_CHANGES_WORDS.saveFailed),
+        raw:
+          resetError instanceof Error
+            ? `${resetError.name}: ${resetError.message}`
+            : String(resetError),
+      });
+    } finally {
+      setIsSaving(false);
+    }
+  };
 
   const persist = async (
     change: (current: typeof EMPTY_OVERRIDE) => typeof EMPTY_OVERRIDE,
@@ -262,11 +357,6 @@ function DraftDay({ dayKey, onClose }: IncomeDayScreenProps) {
     const name = Object.hasOwn(items, nameKey)
       ? items[nameKey].name
       : DRAFT_WORDS.billFallback;
-    const dayRef = {
-      payLineId: day.payLineId,
-      sourceId: day.sourceId,
-      expectedOn: day.on,
-    };
     const date = formatDateOrdinalUTC(day.on);
     try {
       const encryption = await getRunwayEncryption(user.uid);
@@ -379,7 +469,9 @@ function DraftDay({ dayKey, onClose }: IncomeDayScreenProps) {
         isChoosing={isSaving}
         isDayOnly={
           Object.hasOwn(override?.payloads ?? {}, line.itemId) ||
-          Object.hasOwn(override?.billCents ?? {}, getShareKey(line))
+          Object.hasOwn(override?.billCents ?? {}, getShareKey(line)) ||
+          (line.reason.cadence === 'horizonExtra' &&
+            Object.hasOwn(override?.horizonCents ?? {}, line.itemId))
         }
         onResetShare={resetShare}
         canChange={
@@ -409,6 +501,32 @@ function DraftDay({ dayKey, onClose }: IncomeDayScreenProps) {
       ? [items[pairing.targetItemId].name]
       : [],
   );
+
+  if (isReviewingUndo && override !== null && dayChanges.length > 0) {
+    return (
+      <Subview
+        title={formatDayTitle(day.on)}
+        onClose={onClose}
+        headerAction={<ValuesEyeButton />}
+      >
+        <DayChangesView
+          changes={listDayChanges(
+            override,
+            view,
+            getPlanView(),
+            inheritedPairings,
+          )}
+          isSaving={isSaving}
+          error={undoError}
+          onBack={() => {
+            setUndoError(null);
+            setIsReviewingUndo(false);
+          }}
+          onConfirm={() => void undoAll()}
+        />
+      </Subview>
+    );
+  }
 
   if (isShowingChanges && planChanges.length > 0) {
     return (
@@ -535,14 +653,18 @@ function DraftDay({ dayKey, onClose }: IncomeDayScreenProps) {
             }
             onClick={() => setIsEditingFunds(true)}
           />
-          {hasChanges && (
+          {hasChanges && dayChanges.length > 0 && (
             <ActionRow
               isGrouped
               isRoomy
+              hasChevron
               icon={<Undo2 />}
-              label={DRAFT_WORDS.useThePlan}
+              label={DAY_CHANGES_WORDS.action(dayChanges.length)}
+              subtitle={DAY_CHANGES_WORDS.actionSub(
+                dayChanges.map(({ name }) => name),
+              )}
               isDisabled={isSaving}
-              onClick={() => void save(() => EMPTY_OVERRIDE)}
+              onClick={() => setIsReviewingUndo(true)}
             />
           )}
           <UnlinkDepositRow dayKey={dayKey} dayOn={day.on} />
