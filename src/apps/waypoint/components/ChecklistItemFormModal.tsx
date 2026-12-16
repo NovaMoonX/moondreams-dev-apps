@@ -18,7 +18,6 @@ import { fromDateInputValue } from '@/utils/dateInputUtils';
 import { getDayCount, getDayInputValue } from '@/utils/dateRangeUtils';
 import {
   CHECKLIST_CATEGORIES,
-  CHECKLIST_CATEGORY_EMOJIS,
   CHECKLIST_CATEGORY_LABELS,
 } from '@apps/waypoint/constants';
 import DeleteIconButton from '@/components/DeleteIconButton';
@@ -26,6 +25,8 @@ import FormSheet from '@/components/FormSheet';
 import ModalFooterActions from '@/components/ModalFooterActions';
 import type { ChecklistCategory, ChecklistItem, TripSpace } from '@apps/waypoint/types';
 import DateInput from '@/components/DateInput';
+import { useWaypointOwnEmoji } from '@apps/waypoint/hooks/useWaypointOwnEmoji';
+import { getPillMark, toMark } from '@apps/waypoint/marks';
 
 interface ChecklistFormData {
   title: string;
@@ -130,6 +131,7 @@ export default function ChecklistItemFormModal({
   onDelete,
   onClose,
 }: ChecklistItemFormModalProps) {
+  const hasEmoji = useWaypointOwnEmoji();
   const { confirm } = useActionModal();
   const initialData = useMemo(() => getInitialFormData(trip, item, prefill), [trip, item, prefill]);
   const [formData, setFormData] = useState<ChecklistFormData>(initialData);
@@ -173,7 +175,7 @@ export default function ChecklistItemFormModal({
             options={CHECKLIST_CATEGORIES.map((category) => ({
               value: category,
               label: CHECKLIST_CATEGORY_LABELS[category],
-              emoji: CHECKLIST_CATEGORY_EMOJIS[category],
+              ...getPillMark(toMark('checklist', category), hasEmoji),
             }))}
             value={props.value as ChecklistCategory}
             onChange={(value) => props.onValueChange(value)}
@@ -205,9 +207,9 @@ export default function ChecklistItemFormModal({
                 <PillGroup
                   label="Who's on it"
                   options={[
-                    { value: 'everyone', label: 'Everyone', emoji: '👥' },
-                    { value: 'pick', label: 'Pick people', emoji: '🎯' },
-                    { value: 'me', label: 'Just me', emoji: '🙋' },
+                    { value: 'everyone', label: 'Everyone', ...getPillMark(toMark('misc', 'AUDIENCE_EVERYONE'), hasEmoji) },
+                    { value: 'pick', label: 'Pick people', ...getPillMark(toMark('misc', 'AUDIENCE_PICK'), hasEmoji) },
+                    { value: 'me', label: 'Just me', ...getPillMark(toMark('misc', 'AUDIENCE_ME'), hasEmoji) },
                   ]}
                   value={audience}
                   onChange={(value) => {
@@ -304,7 +306,7 @@ export default function ChecklistItemFormModal({
     }
 
     return nextFields;
-  }, [trip, formData.category, formData.dueDate.enabled, audience, keepPrivate, isAudienceAsked, allowPrivate, canShare, item, memberOptions, showNoteField]);
+  }, [trip, formData.category, formData.dueDate.enabled, audience, keepPrivate, isAudienceAsked, allowPrivate, canShare, item, memberOptions, showNoteField, hasEmoji]);
 
   const getAssignedUids = (data: ChecklistFormData) => {
     if (isPrivate) return [];

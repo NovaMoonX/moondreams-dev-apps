@@ -78,7 +78,7 @@ function WeatherDayStrip({ days, startDate, todayIndex, selectedDayIndex, onSele
                 {isToday ? 'Today' : weekday}
               </span>
               <span className='text-muted-foreground text-[10px] leading-3'>{dateLabel}</span>
-              <WeatherEmoji condition={condition} className='h-5 text-base leading-5' />
+              <WeatherEmoji condition={condition} className='h-5 text-base leading-5' iconClassName='h-5 w-5' />
               <span className='leading-4 font-medium whitespace-nowrap'>
                 {formatTemp(forecast.tempMax)}
                 <span className='text-muted-foreground font-normal'> / {formatTemp(forecast.tempMin)}</span>

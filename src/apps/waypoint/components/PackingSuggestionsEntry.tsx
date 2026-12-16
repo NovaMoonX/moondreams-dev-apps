@@ -16,6 +16,9 @@ import { createChecklistItem } from '@apps/waypoint/store/actions/checklistActio
 import { selectPersonalChecklistItems, selectSortedTimelineEvents } from '@apps/waypoint/store/selectors';
 import type { TripSpace } from '@apps/waypoint/types';
 import { getPackingSuggestions, type PackingDay } from '@apps/waypoint/utils/packingSuggestions';
+import WaypointMark from '@apps/waypoint/components/WaypointMark';
+import { useWaypointOwnEmoji } from '@apps/waypoint/hooks/useWaypointOwnEmoji';
+import { getMarkParts, toMark } from '@apps/waypoint/marks';
 
 interface PackingSuggestionsEntryProps {
   trip: TripSpace;
@@ -46,6 +49,7 @@ const readChoices = (key: string): PackingChoices => {
 };
 
 function PackingSuggestionsEntry({ trip, currentUserId }: PackingSuggestionsEntryProps) {
+  const hasEmoji = useWaypointOwnEmoji();
   const now = useNow();
   const dispatch = useAppDispatch();
   const { addToast } = useToast();
@@ -123,7 +127,7 @@ function PackingSuggestionsEntry({ trip, currentUserId }: PackingSuggestionsEntr
   const firstReason = groups.find(({ active }) => active.some((title) => !isListed(title)))?.reason ?? '';
   const kinds = groups
     .filter(({ active }) => active.some((title) => !isListed(title)))
-    .map(({ emoji, title }) => `${emoji} ${title}`)
+    .map(({ id, title }) => (hasEmoji ? `${getMarkParts(toMark('packing', id)).emoji} ${title}` : title))
     .join(' · ');
 
   const add = async (requested: { title: string; kind: string }[]) => {
@@ -250,9 +254,9 @@ function PackingSuggestionsEntry({ trip, currentUserId }: PackingSuggestionsEntr
           </p>
           {groups
             .filter(({ active }) => active.length > 0)
-            .map(({ id, emoji, title, reason, active }) => (
+            .map(({ id, title, reason, active }) => (
               <div key={id} className='space-y-1'>
-                <SectionDivider label={`${emoji} ${title}`} />
+                <SectionDivider label={<WaypointMark mark={toMark('packing', id)}>{title}</WaypointMark>} />
                 <p className='text-muted-foreground text-xs'>{reason}</p>
                 <ul className='divide-border divide-y'>
                   {active.map((item) => (

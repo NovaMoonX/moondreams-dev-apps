@@ -28,7 +28,7 @@ function EventWeatherChip({ weather, placeName = null }: EventWeatherChipProps) 
       title={placeName ? `${label} in ${placeName}` : label}
       className='text-muted-foreground inline-flex min-w-0 items-center gap-1 text-xs'
     >
-      <WeatherEmoji condition={condition} className='text-sm leading-none' />
+      <WeatherEmoji condition={condition} className='text-sm leading-none' iconClassName='h-3.5 w-3.5' />
       {weather.temp === null ? label : `${Math.round(weather.temp)}°`}
       {hasRain && ` · ${weather.precipChance}%`}
       {placeName && <span className='min-w-0 max-w-28 truncate'> · {placeName}</span>}

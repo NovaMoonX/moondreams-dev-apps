@@ -16,7 +16,6 @@ import IdeaFormModal, { type IdeaFormFields } from '@apps/waypoint/components/Id
 import IdeaVoteButton from '@apps/waypoint/components/IdeaVoteButton';
 import {
   IDEA_TYPE_CHIP_CLASSES,
-  IDEA_TYPE_EMOJIS,
   IDEA_TYPE_LABELS,
 } from '@apps/waypoint/constants';
 import { deleteIdea, updateIdea } from '@apps/waypoint/store/actions/ideaActions';
@@ -24,6 +23,8 @@ import { selectIsIdeaOnItinerary } from '@apps/waypoint/store/selectors';
 import type { TripIdea, TripSpace } from '@apps/waypoint/types';
 import { getIdeaTags, getIdeaTiming } from '@apps/waypoint/utils/ideaLabels';
 import { canCreateItem, canDeleteIdea, canEditIdea } from '@apps/waypoint/utils/roleGuards';
+import WaypointMark from '@apps/waypoint/components/WaypointMark';
+import { toMark } from '@apps/waypoint/marks';
 
 let openOverlayId: string | null = null;
 const openIdeaListeners = new Set<() => void>();
@@ -97,7 +98,7 @@ function IdeaDetailsBody({
         IDEA_TYPE_CHIP_CLASSES[idea.ideaType],
       )}
     >
-      {IDEA_TYPE_EMOJIS[idea.ideaType]}
+      <WaypointMark mark={toMark('idea', idea.ideaType)} className='h-3.5 w-3.5' />
     </span>
   );
   const itineraryBadge = isOnItinerary && (

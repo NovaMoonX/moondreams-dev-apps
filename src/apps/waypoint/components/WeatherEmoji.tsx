@@ -1,13 +1,24 @@
 import { join } from '@moondreamsdev/dreamer-ui/utils';
 
+import WeatherIcon from '@/components/WeatherIcon';
 import type { WeatherCondition } from '@/lib/weather/weatherCodes';
+import { useWaypointOwnEmoji } from '@apps/waypoint/hooks/useWaypointOwnEmoji';
 
 interface WeatherEmojiProps {
   condition: WeatherCondition;
+  /** Sizes the emoji through its font size. */
   className?: string;
+  /** Sizes the icon that replaces it inside `easier-planning`. */
+  iconClassName?: string;
 }
 
-function WeatherEmoji({ condition, className }: WeatherEmojiProps) {
+function WeatherEmoji({ condition, className, iconClassName }: WeatherEmojiProps) {
+  const hasEmoji = useWaypointOwnEmoji();
+
+  if (!hasEmoji) {
+    return <WeatherIcon conditionId={condition.id} className={iconClassName} />;
+  }
+
   if (!condition.hasMist) {
     return (
       <span className={className} aria-hidden='true'>

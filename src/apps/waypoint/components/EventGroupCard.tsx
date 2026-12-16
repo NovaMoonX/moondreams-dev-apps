@@ -9,6 +9,7 @@ import { getGroupBadge } from '@apps/waypoint/utils/eventBadge';
 import type { TimelineEvent, TripSpace } from '@apps/waypoint/types';
 import type { EventGroup } from '@apps/waypoint/utils/eventGroups';
 import { formatEventStartTime, getEventTime } from '@apps/waypoint/utils/tripTime';
+import WaypointMark from '@apps/waypoint/components/WaypointMark';
 
 const MINUTE_MS = 60_000;
 
@@ -56,7 +57,7 @@ function EventGroupCard({ trip, group, showAttendees, canEdit, onManage, onStack
         <div className='min-w-0 flex-1 space-y-1'>
           <div className='flex flex-wrap items-center gap-2'>
             <Badge variant='base' className={badge.className}>
-              {badge.emoji} {badge.label}
+              <WaypointMark mark={badge.mark} className='h-3.5 w-3.5'>{badge.label}</WaypointMark>
             </Badge>
             <span className='text-muted-foreground text-sm'>
               {group.events.length} events

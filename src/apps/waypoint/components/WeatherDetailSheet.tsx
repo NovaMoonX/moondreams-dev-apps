@@ -61,7 +61,7 @@ function WeatherDetailSheet({ isOpen, onClose, title, details }: WeatherDetailSh
           )}
           <div className='flex min-h-40 flex-col justify-end gap-2 bg-linear-to-t from-black/75 via-black/40 to-black/10 p-4 text-white [text-shadow:0_1px_2px_rgb(0_0_0/0.45)]'>
             <div className='flex items-center gap-3'>
-              <WeatherEmoji condition={condition} className='text-4xl leading-none' />
+              <WeatherEmoji condition={condition} className='text-4xl leading-none' iconClassName='h-9 w-9' />
               <div className='min-w-0'>
                 <p className='text-lg leading-tight font-semibold'>{condition.label}</p>
                 <p className='text-sm text-white/85'>
@@ -95,7 +95,7 @@ function WeatherDetailSheet({ isOpen, onClose, title, details }: WeatherDetailSh
                 const alsoCondition = getWeatherCondition(alsoForecast.weatherCode);
                 return (
                   <li key={key} className='flex items-center gap-3 py-2'>
-                    <WeatherEmoji condition={alsoCondition} className='text-2xl leading-none' />
+                    <WeatherEmoji condition={alsoCondition} className='text-2xl leading-none' iconClassName='h-6 w-6' />
                     <span className='min-w-0 flex-1'>
                       <span className='block truncate text-sm font-medium'>{alsoPlace ?? 'Another place'}</span>
                       <span className='text-muted-foreground block text-xs'>{alsoCondition.label}</span>

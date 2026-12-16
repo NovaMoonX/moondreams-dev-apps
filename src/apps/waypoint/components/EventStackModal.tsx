@@ -6,6 +6,8 @@ import { getStackKey, normalizeLabel } from '@apps/waypoint/utils/eventGroups';
 import PickOrCreate, { NEW_CHOICE } from '@/components/forms/PickOrCreate';
 import ModalFooterActions from '@/components/ModalFooterActions';
 import type { TimelineEvent } from '@apps/waypoint/types';
+import WaypointMark from '@apps/waypoint/components/WaypointMark';
+import { toMark } from '@apps/waypoint/marks';
 
 interface EventStackModalProps {
   isOpen: boolean;
@@ -56,8 +58,10 @@ function EventStackModal({
   const trimmedName = name.trim();
   const groupNote = group && group.size > 1 && (
     <p className='bg-muted/50 rounded-lg p-3 text-sm'>
-      🧳 This event is part of <span className='font-medium'>{group.label}</span>, so the whole group of{' '}
-      {group.size} events stacks together.
+      <WaypointMark mark={toMark('misc', 'LUGGAGE')}>
+        This event is part of <span className='font-medium'>{group.label}</span>, so the whole group of {group.size}{' '}
+        events stacks together.
+      </WaypointMark>
     </p>
   );
 

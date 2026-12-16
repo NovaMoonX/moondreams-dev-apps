@@ -24,10 +24,8 @@ import FormSheet from '@/components/FormSheet';
 import ModalFooterActions from '@/components/ModalFooterActions';
 import {
   ACTIVITY_SETTING_LABELS,
-  IDEA_TYPE_EMOJIS,
   IDEA_TYPE_LABELS,
   IDEA_TYPES,
-  TIME_BLOCK_EMOJIS,
   TIME_BLOCK_LABELS,
   TIME_BLOCKS,
 } from '@apps/waypoint/constants';
@@ -39,6 +37,8 @@ import type {
   TripIdea,
   TripSpace,
 } from '@apps/waypoint/types';
+import { useWaypointOwnEmoji } from '@apps/waypoint/hooks/useWaypointOwnEmoji';
+import { getPillMark, toMark } from '@apps/waypoint/marks';
 
 interface Reveal<T> {
   enabled: boolean;
@@ -80,11 +80,12 @@ interface IdeaFormModalProps {
 
 const { custom, input } = FormFactories;
 
-const typeOptions = IDEA_TYPES.map((value) => ({
-  value,
-  label: IDEA_TYPE_LABELS[value],
-  emoji: IDEA_TYPE_EMOJIS[value],
-}));
+const getTypeOptions = (hasEmoji: boolean) =>
+  IDEA_TYPES.map((value) => ({
+    value,
+    label: IDEA_TYPE_LABELS[value],
+    ...getPillMark(toMark('idea', value), hasEmoji),
+  }));
 
 const EMPTY_EXTRAS: IdeaExtras = {
   link: { enabled: false, value: '', draft: '' },
@@ -149,6 +150,7 @@ interface IdeaExtrasFieldsProps {
 }
 
 function IdeaExtrasFields({ extras, isRestaurant, trip, onChange }: IdeaExtrasFieldsProps) {
+  const hasEmoji = useWaypointOwnEmoji();
   const isPhone = useMediaQuery().isBelow('sm');
   const detailsLabel = isRestaurant ? 'Cuisine' : isPhone ? 'Setting' : 'Indoor / outdoor';
   const whenLabel = isPhone ? 'Window' : 'Best day or time';
@@ -211,7 +213,7 @@ function IdeaExtrasFields({ extras, isRestaurant, trip, onChange }: IdeaExtrasFi
               options={(Object.keys(ACTIVITY_SETTING_LABELS) as ActivitySetting[]).map((setting) => ({
                 value: setting,
                 label: ACTIVITY_SETTING_LABELS[setting],
-                emoji: setting === 'INDOOR' ? '🏛️' : '🌲',
+                ...getPillMark(toMark('misc', setting === 'INDOOR' ? 'INDOOR' : 'OUTDOOR'), hasEmoji),
               }))}
               values={extras.details.value.settings}
               onChange={(settings) =>
@@ -250,7 +252,7 @@ function IdeaExtrasFields({ extras, isRestaurant, trip, onChange }: IdeaExtrasFi
               options={TIME_BLOCKS.map((block) => ({
                 value: block,
                 label: TIME_BLOCK_LABELS[block],
-                emoji: TIME_BLOCK_EMOJIS[block],
+                ...getPillMark(toMark('timeBlock', block), hasEmoji),
               }))}
               values={extras.when.value.blocks}
               onChange={(blocks) =>
@@ -288,6 +290,7 @@ function IdeaFormModal({
   onDelete,
   onClose,
 }: IdeaFormModalProps) {
+  const hasEmoji = useWaypointOwnEmoji();
   const { confirm } = useActionModal();
   const isOnItinerary = useAppSelector((state) => idea !== null && selectIsIdeaOnItinerary(state, idea));
   const initialData = useMemo(() => getInitialData(defaultType, idea), [defaultType, idea]);
@@ -307,7 +310,7 @@ function IdeaFormModal({
         renderComponent: (props) => (
           <PillGroup
             label='Idea type'
-            options={typeOptions}
+            options={getTypeOptions(hasEmoji)}
             value={props.value as IdeaType}
             onChange={(value) => props.onValueChange(value)}
           />
@@ -332,7 +335,7 @@ function IdeaFormModal({
         ),
       }),
     ],
-    [isRestaurant, trip],
+    [isRestaurant, trip, hasEmoji],
   );
 
   const handleDelete = async () => {

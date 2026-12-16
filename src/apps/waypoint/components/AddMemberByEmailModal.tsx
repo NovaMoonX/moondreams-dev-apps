@@ -11,11 +11,12 @@ import { getErrorMessage } from '@/utils/errorUtils';
 import {
   ASSIGNABLE_MEMBER_ROLES,
   MEMBER_ROLE_DESCRIPTIONS,
-  MEMBER_ROLE_EMOJIS,
   MEMBER_ROLE_LABELS,
 } from '@apps/waypoint/constants';
 import { addMemberByEmail } from '@apps/waypoint/store/actions/emailInviteActions';
 import type { TripEmailInvite, TripSpace } from '@apps/waypoint/types';
+import { useWaypointOwnEmoji } from '@apps/waypoint/hooks/useWaypointOwnEmoji';
+import { getPillMark, toMark } from '@apps/waypoint/marks';
 
 interface AddMemberByEmailModalProps {
   isOpen: boolean;
@@ -24,14 +25,16 @@ interface AddMemberByEmailModalProps {
   onClose: () => void;
 }
 
-const ROLE_OPTIONS = ASSIGNABLE_MEMBER_ROLES.map((role) => ({
-  value: role as TripEmailInvite['role'],
-  label: MEMBER_ROLE_LABELS[role],
-  emoji: MEMBER_ROLE_EMOJIS[role],
-}));
+const getRoleOptions = (hasEmoji: boolean) =>
+  ASSIGNABLE_MEMBER_ROLES.map((role) => ({
+    value: role as TripEmailInvite['role'],
+    label: MEMBER_ROLE_LABELS[role],
+    ...getPillMark(toMark('role', role), hasEmoji),
+  }));
 
 /** Sets someone up ahead of time: no email goes out, and when they sign in with this address and open the trip they are in. */
 function AddMemberByEmailModal({ isOpen, trip, currentUserId, onClose }: AddMemberByEmailModalProps) {
+  const hasEmoji = useWaypointOwnEmoji();
   const dispatch = useAppDispatch();
   const { addToast } = useToast();
   const [email, setEmail] = useState('');
@@ -88,7 +91,7 @@ function AddMemberByEmailModal({ isOpen, trip, currentUserId, onClose }: AddMemb
           }}
         />
         <div className='space-y-2'>
-          <PillGroup label='Role' options={ROLE_OPTIONS} value={role} onChange={setRole} />
+          <PillGroup label='Role' options={getRoleOptions(hasEmoji)} value={role} onChange={setRole} />
           <p className='text-muted-foreground text-xs'>{MEMBER_ROLE_DESCRIPTIONS[role]}</p>
         </div>
         {error && <p className='text-destructive text-sm'>{error}</p>}

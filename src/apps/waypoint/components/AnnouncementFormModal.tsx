@@ -19,6 +19,8 @@ import { PillGroup } from '@/components/PillGroup';
 import { ANNOUNCEMENT_SEVERITY_LABELS } from '@apps/waypoint/constants';
 import type { AnnouncementSeverity } from '@apps/waypoint/types';
 import DateInput from '@/components/DateInput';
+import { useWaypointOwnEmoji } from '@apps/waypoint/hooks/useWaypointOwnEmoji';
+import { getPillMark, toMark } from '@apps/waypoint/marks';
 
 interface AnnouncementExpiry {
   enabled: boolean;
@@ -47,13 +49,12 @@ interface AnnouncementFormModalProps {
 
 const { custom, input, textarea } = FormFactories;
 
-const SEVERITY_EMOJIS: Record<AnnouncementSeverity, string> = { INFO: '💬', HEADS_UP: '👀', URGENT: '🚨' };
-
-const severityOptions = (Object.keys(ANNOUNCEMENT_SEVERITY_LABELS) as AnnouncementSeverity[]).map((value) => ({
-  value,
-  label: ANNOUNCEMENT_SEVERITY_LABELS[value],
-  emoji: SEVERITY_EMOJIS[value],
-}));
+const getSeverityOptions = (hasEmoji: boolean) =>
+  (Object.keys(ANNOUNCEMENT_SEVERITY_LABELS) as AnnouncementSeverity[]).map((value) => ({
+    value,
+    label: ANNOUNCEMENT_SEVERITY_LABELS[value],
+    ...getPillMark(toMark('severity', value), hasEmoji),
+  }));
 
 const INITIAL_DATA: AnnouncementFormData = {
   severity: 'INFO',
@@ -72,6 +73,7 @@ function AnnouncementFormModal({
   onSubmit,
   onClose,
 }: AnnouncementFormModalProps) {
+  const hasEmoji = useWaypointOwnEmoji();
   const [formData, setFormData] = useState<AnnouncementFormData>(INITIAL_DATA);
   const [error, setError] = useState<string | null>(null);
 
@@ -88,7 +90,7 @@ function AnnouncementFormModal({
         renderComponent: (props) => (
           <PillGroup
             label='Announcement type'
-            options={severityOptions}
+            options={getSeverityOptions(hasEmoji)}
             value={props.value as AnnouncementSeverity}
             onChange={(value) => props.onValueChange(value)}
           />
@@ -156,7 +158,7 @@ function AnnouncementFormModal({
         },
       }),
     ],
-    [],
+    [hasEmoji],
   );
 
   const handleSubmit = async (data: AnnouncementFormData) => {

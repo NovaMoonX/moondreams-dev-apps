@@ -12,6 +12,7 @@ import { getEventAttendeeIds } from '@apps/waypoint/utils/attendeeCalculators';
 import type { EventStack } from '@apps/waypoint/utils/eventGroups';
 import { formatTimezoneAbbreviation } from '@/utils/timezoneUtils';
 import { formatEventTimeRange, getEventTime, isRelativeTrip, toTripDayTime } from '@apps/waypoint/utils/tripTime';
+import WaypointMark from '@apps/waypoint/components/WaypointMark';
 
 const MINUTE_MS = 60_000;
 
@@ -161,7 +162,7 @@ function EventStackCard({ trip, stack, currentUserId, showAttendees, canEdit, on
           </div>
           <div className='flex flex-wrap items-center gap-2'>
             <Badge variant='base' className={badge.className}>
-              {badge.emoji} {badge.label}
+              <WaypointMark mark={badge.mark} className='h-3.5 w-3.5'>{badge.label}</WaypointMark>
             </Badge>
             <span className='text-muted-foreground text-sm'>
               {stack.members.length} {stack.members.length === 1 ? 'trip' : 'trips'} · {formatStackSpan(trip, stack.events)}

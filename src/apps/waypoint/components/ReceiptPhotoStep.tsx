@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react';
 
 import { Input } from '@moondreamsdev/dreamer-ui/components';
-import { Plus } from 'lucide-react';
+import { Plus, Receipt } from 'lucide-react';
 
 import FilePickCard from '@/components/FilePickCard';
 import RevealChip from '@/components/RevealChip';
@@ -11,6 +11,8 @@ import type { ReceiptReading } from '@/lib/receipts/receiptTypes';
 import { openFileChooser } from '@/utils/fileUtils';
 import { fitsReadLimit } from '@/utils/imageCompression';
 import { isReadableReceiptFile, MAX_RECEIPT_FILE_BYTES } from '@apps/waypoint/utils/receiptReading';
+import { useWaypointOwnEmoji } from '@apps/waypoint/hooks/useWaypointOwnEmoji';
+import { MISC_MARK_EMOJIS } from '@apps/waypoint/constants';
 
 type State =
   | { status: 'idle' }
@@ -27,6 +29,7 @@ interface ReceiptPhotoStepProps {
 
 /** Where a receipt photo, screenshot or PDF is chosen and read. It says what the AI does before the picker opens, and a failed or skipped reading still has the by-hand way forward. */
 function ReceiptPhotoStep({ noun = 'receipt', onRead, onManual }: ReceiptPhotoStepProps) {
+  const hasEmoji = useWaypointOwnEmoji();
   const [state, setState] = useState<State>({ status: 'idle' });
   const [pickerKey, setPickerKey] = useState(0);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -90,7 +93,7 @@ function ReceiptPhotoStep({ noun = 'receipt', onRead, onManual }: ReceiptPhotoSt
         title={`Choose a photo of the ${noun}`}
         accepts='Photo, screenshot or PDF'
         limit='PDF up to 10 MB'
-        picked={state.status === 'reading' ? { name: state.name, size: state.size, emoji: '🧾' } : null}
+        picked={state.status === 'reading' ? { name: state.name, size: state.size, mark: hasEmoji ? MISC_MARK_EMOJIS.RECEIPT : <Receipt className='h-5 w-5' aria-hidden='true' /> } : null}
         status={status}
         isDisabled={isReading}
         onPick={() => openFileChooser(inputRef.current)}

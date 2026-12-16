@@ -104,7 +104,7 @@ import {
 } from '@apps/waypoint/utils/expenseCloseOut';
 import {
   getExpenseCategoryKey,
-  getExpenseCategoryKeyEmoji,
+  getExpenseCategoryKeyMark,
   getExpenseCategoryKeyLabel,
   getExpenseCategoryKeys,
 } from '@apps/waypoint/utils/expenseCategories';
@@ -125,6 +125,7 @@ import {
   type MoneyRange,
 } from '@apps/waypoint/utils/splitCalculators';
 import { formatPersonalRange, readPersonalAmount } from '@apps/waypoint/utils/personalAmount';
+import WaypointMark from '@apps/waypoint/components/WaypointMark';
 
 interface ExpensesSectionProps {
   trip: TripSpace;
@@ -785,7 +786,7 @@ function ExpensesSection({ trip, currentUserId }: ExpensesSectionProps) {
           <Clickable className='w-full' onButtonClick={() => onOpen(expense)} buttonProps={{ 'aria-label': `Open ${expense.title}` }}>
             <div className='flex w-full items-center gap-3 py-3 text-left'>
               <span className='bg-secondary flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-base' aria-hidden='true'>
-                {getExpenseCategoryKeyEmoji(getExpenseCategoryKey(expense))}
+                <WaypointMark mark={getExpenseCategoryKeyMark(getExpenseCategoryKey(expense))} />
               </span>
               <span className='min-w-0 flex-1'>
                 <span className={join('block truncate font-medium', isPersonalClosed(expense) && 'text-muted-foreground')}>
@@ -1119,7 +1120,7 @@ function ExpensesSection({ trip, currentUserId }: ExpensesSectionProps) {
       <>
         <div className='flex min-w-0 gap-3'>
           <span className='bg-secondary flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-base' aria-hidden='true'>
-            {getExpenseCategoryKeyEmoji(getExpenseCategoryKey(expense))}
+            <WaypointMark mark={getExpenseCategoryKeyMark(getExpenseCategoryKey(expense))} />
           </span>
           <div className='min-w-0'>
           <p className={join('font-medium', isExpenseClosed && 'text-muted-foreground')}>
@@ -1181,7 +1182,7 @@ function ExpensesSection({ trip, currentUserId }: ExpensesSectionProps) {
             className='h-auto w-full justify-between gap-3 rounded-none px-0! py-3 text-left font-normal'
           >
             <span className='bg-secondary flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-base' aria-hidden='true'>
-              {getExpenseCategoryKeyEmoji(getExpenseCategoryKey(expense))}
+              <WaypointMark mark={getExpenseCategoryKeyMark(getExpenseCategoryKey(expense))} />
             </span>
             <span className='min-w-0 flex-1'>
               <span className={join('block truncate font-medium', isRowClosed && 'text-muted-foreground')}>
