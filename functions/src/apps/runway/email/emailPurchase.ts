@@ -203,6 +203,7 @@ export async function buildEmailPurchase({
         amountCents: cents,
         merchant: known?.name ?? name,
         merchantLogo: known?.logo ?? null,
+        merchantDomain: known?.domain ?? null,
         bankName: alert.institution,
         category: known?.category ?? null,
         ruleId: null,

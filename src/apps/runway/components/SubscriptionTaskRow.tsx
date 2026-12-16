@@ -45,6 +45,7 @@ function SubscriptionTaskRow({ task, emoji }: SubscriptionTaskRowProps) {
   return (
     <>
       <ItemRow
+        logoItemId={task.billId}
         name={title}
         emoji={emoji}
         detail={NOTICE_WORDS.subscriptionSub}
