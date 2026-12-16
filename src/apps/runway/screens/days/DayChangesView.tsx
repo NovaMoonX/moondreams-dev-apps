@@ -1,6 +1,7 @@
 import { Button } from '@moondreamsdev/dreamer-ui/components';
 
 import BackLink from '@/components/BackLink';
+import DebugDetails from '@/components/DebugDetails';
 import ModalFooterActions from '@/components/ModalFooterActions';
 import { formatCents } from '@/utils/moneyUtils';
 import ItemRow from '@apps/runway/components/ItemRow';
@@ -18,7 +19,7 @@ const describe = (change: DayChange) => {
 interface DayChangesViewProps {
   changes: readonly DayChange[];
   isSaving: boolean;
-  error: string | null;
+  error: { text: string; raw: string } | null;
   onBack: () => void;
   onConfirm: () => void;
 }
@@ -60,7 +61,14 @@ export function DayChangesView({
       </ul>
       <div className='form-footer'>
         <ModalFooterActions
-          note={error ?? undefined}
+          note={
+            error === null ? undefined : (
+              <span className='block space-y-1'>
+                <span className='block'>{error.text}</span>
+                <DebugDetails message={error.raw} />
+              </span>
+            )
+          }
           cancelAction={
             <Button
               type='button'

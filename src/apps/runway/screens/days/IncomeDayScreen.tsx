@@ -78,11 +78,11 @@ import {
   PlanChangeNotice,
   PlanChangesView,
 } from '@apps/runway/screens/days/PlanChangeNotice';
+import { hashOverride } from '@apps/runway/engine/fingerprint';
 import {
   computeDraftView,
   selectBillProgress,
   selectChangeableKey,
-  selectComingDays,
   selectDraft,
   selectDraftHeldByItem,
   selectSettledKey,
@@ -123,24 +123,8 @@ const getKind = (line: DraftLineData, isKnown: boolean): ItemKind | null => {
   return line.bill ? 'bill' : 'envelope';
 };
 
-const sortKeys = (value: unknown): unknown =>
-  Array.isArray(value)
-    ? value.map(sortKeys)
-    : value !== null && typeof value === 'object'
-      ? Object.fromEntries(
-          Object.entries(value)
-            .sort(([a], [b]) => a.localeCompare(b))
-            .map(([key, entry]) => [key, sortKeys(entry)]),
-        )
-      : value;
-
-const isSameOverride = (a: DayOverrideSealed, b: DayOverrideSealed) => {
-  const normal = (entry: DayOverrideSealed) =>
-    JSON.stringify(
-      sortKeys({ ...entry, horizonCents: entry.horizonCents ?? {} }),
-    );
-  return normal(a) === normal(b);
-};
+const isSameOverride = (a: DayOverrideSealed, b: DayOverrideSealed) =>
+  hashOverride(a) === hashOverride(b);
 
 /** What one coming income day does with its money, worked out each time and never stored. */
 function DraftDay({ dayKey, onClose }: IncomeDayScreenProps) {
@@ -154,7 +138,10 @@ function DraftDay({ dayKey, onClose }: IncomeDayScreenProps) {
   const [error, setError] = useState<string | null>(null);
   const [isShowingChanges, setIsShowingChanges] = useState(false);
   const [isReviewingUndo, setIsReviewingUndo] = useState(false);
-  const [undoError, setUndoError] = useState<string | null>(null);
+  const [undoError, setUndoError] = useState<{
+    text: string;
+    raw: string;
+  } | null>(null);
   const { isHidden } = useValuesHidden();
   const today = todayAsUtcDate(useNow(60_000));
   const planItems = useAppSelector((state) => state.runway.items);
@@ -163,7 +150,6 @@ function DraftDay({ dayKey, onClose }: IncomeDayScreenProps) {
   const heldByItem = useAppSelector(selectDraftHeldByItem);
   const settledKey = useAppSelector(selectSettledKey);
   const billProgress = useAppSelector(selectBillProgress);
-  const comingDays = useAppSelector((state) => selectComingDays(state, today));
   const listedDays = useAppSelector((state) => selectListedDays(state, today));
   const isPlanLoaded = useAppSelector(selectIsPlanItemsLoaded);
   const isDaysLoaded = useAppSelector(selectIsDaysLoaded);
@@ -239,7 +225,7 @@ function DraftDay({ dayKey, onClose }: IncomeDayScreenProps) {
       heldByItem,
       settledKey,
       billProgress,
-      { isCached: false, coming: comingDays },
+      { isCached: false },
     );
   const dayRef = {
     payLineId: day.payLineId,
@@ -271,17 +257,20 @@ function DraftDay({ dayKey, onClose }: IncomeDayScreenProps) {
               if (!isSameOverride(current, EMPTY_OVERRIDE))
                 throw new Error(DAY_CHANGES_WORDS.undoChangedSince);
               return reviewed;
-            }).catch((undoError: unknown) =>
+            }).catch((restoreError: unknown) =>
               addToast({
                 title: DAY_CHANGES_WORDS.undoFailed,
-                description: getErrorMessage(undoError, ''),
+                description: getErrorMessage(restoreError, ''),
                 type: 'error',
               }),
             ),
         },
       });
     } catch (resetError) {
-      setUndoError(getErrorMessage(resetError, DAY_CHANGES_WORDS.saveFailed));
+      setUndoError({
+        text: getErrorMessage(resetError, DAY_CHANGES_WORDS.saveFailed),
+        raw: String(resetError),
+      });
     } finally {
       setIsSaving(false);
     }

@@ -78,7 +78,7 @@ export function listDayChanges(
       [...(now.draft.lines ?? [])].find(
         (entry) => getShareKey(entry) === shareKey,
       ) ?? null;
-    const itemId = line?.itemId ?? shareKey;
+    const itemId = line?.itemId ?? shareKey.split(':')[0];
     const nameKey =
       line?.costId != null ? getCostNameKey(line.itemId, line.costId) : itemId;
     return amountChange(
@@ -114,7 +114,8 @@ export function listDayChanges(
           ),
         );
   const pairings: DayChange[] =
-    override.pairings === null
+    override.pairings === null ||
+    JSON.stringify(override.pairings) === JSON.stringify(inheritedPairings)
       ? []
       : [
           {
