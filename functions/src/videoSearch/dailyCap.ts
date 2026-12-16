@@ -5,18 +5,18 @@ import { getQuotaDay, readCap, stepBudget } from '../imageSearch/usage.js';
 export const VIDEO_SEARCH_DAILY_CAP = 90;
 const QUOTA_ZONE = 'America/Los_Angeles';
 
-/** Takes one search from today's budget, counted by Pacific day in a document of the server's own (never readable by a client). The cap is `VIDEO_SEARCH_DAILY_CAP` in the environment, 90 when unset. */
+/** Takes one search from today's budget, counted by Pacific day in a document of the server's own (never readable by a client). The cap is the one passed, else `VIDEO_SEARCH_DAILY_CAP` in the environment, 90 when unset. */
 export const createDailyReserve =
   (
     firestore: Firestore,
     collectionPath: string,
     now: () => number = Date.now,
+    fixedCap: number | null = null,
   ) =>
   async () => {
-    const cap = readCap(
-      process.env.VIDEO_SEARCH_DAILY_CAP,
-      VIDEO_SEARCH_DAILY_CAP,
-    );
+    const cap =
+      fixedCap ??
+      readCap(process.env.VIDEO_SEARCH_DAILY_CAP, VIDEO_SEARCH_DAILY_CAP);
     const ref = firestore.doc(
       `${collectionPath}/${getQuotaDay(now(), QUOTA_ZONE)}`,
     );
