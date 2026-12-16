@@ -4,8 +4,6 @@ import type { ReactNode } from 'react';
 import { Button } from '@moondreamsdev/dreamer-ui/components';
 import { ChevronRight, Landmark } from 'lucide-react';
 
-import { useAuth } from '@/hooks/useAuth';
-import { useLocalStoragePreference } from '@/hooks/useLocalStoragePreference';
 import { useNow } from '@/hooks/useNow';
 import { useAppSelector } from '@/store';
 import MainAccountSheet from '@apps/runway/components/MainAccountSheet';
@@ -13,13 +11,13 @@ import { MAIN_NUDGE_WORDS } from '@apps/runway/constants';
 import { todayAsUtcDate } from '@apps/runway/engine/dates';
 import {
   selectAccounts,
-  selectMainAccountId,
   selectResolvedPlan,
 } from '@apps/runway/store/selectors/runwaySelectors';
 
-const DISMISSED_KEY_PREFIX = 'runway.mainAccountNudgeDismissed.';
-
 interface MainAccountNudgeProps {
+  /** From `useMainAccountAsk` (`hooks/useMainAccountAsk`). */
+  isAsked: boolean;
+  onDismiss: () => void;
   /** True while something more pressing asks on the same screen: then neither it nor what stands in for it draws. */
   isHeldBack: boolean;
   /** Drawn in its place when it doesn't apply, so a screen asks one thing at a time. */
@@ -27,35 +25,14 @@ interface MainAccountNudgeProps {
 }
 
 /** Asks which account the pay comes in to while two or more are open and Runway can't tell; gone once one is chosen, or hidden on this device. */
-function MainAccountNudge({ isHeldBack, otherwise }: MainAccountNudgeProps) {
-  const { user } = useAuth();
-  return user ? (
-    <MainAccountNudgeRow
-      key={user.uid}
-      uid={user.uid}
-      isHeldBack={isHeldBack}
-      otherwise={otherwise}
-    />
-  ) : (
-    otherwise
-  );
-}
-
-function MainAccountNudgeRow({
-  uid,
+function MainAccountNudge({
+  isAsked,
+  onDismiss,
   isHeldBack,
   otherwise,
-}: MainAccountNudgeProps & { uid: string }) {
+}: MainAccountNudgeProps) {
   const today = todayAsUtcDate(useNow(60_000));
-  const [isDismissed, setIsDismissed] = useLocalStoragePreference(
-    `${DISMISSED_KEY_PREFIX}${uid}`,
-    false,
-  );
   const [isChoosing, setIsChoosing] = useState(false);
-  const openCount = useAppSelector((state) => selectAccounts(state).length);
-  const hasMain = useAppSelector(
-    (state) => selectMainAccountId(state) !== null,
-  );
   const namedIds = useAppSelector((state) => {
     const open = new Set(selectAccounts(state).map((account) => account.id));
     return selectResolvedPlan(state, today)
@@ -74,7 +51,7 @@ function MainAccountNudgeRow({
     )[0] ?? null;
 
   if (isHeldBack) return null;
-  if (isDismissed || hasMain || openCount < 2) return otherwise;
+  if (!isAsked) return otherwise;
   return (
     <>
       <section
@@ -112,7 +89,7 @@ function MainAccountNudgeRow({
             variant='tertiary'
             size='sm'
             className='text-muted-foreground! relative text-xs after:absolute after:inset-x-0 after:-inset-y-1.5 after:content-[""]'
-            onClick={() => setIsDismissed(true)}
+            onClick={onDismiss}
           >
             {MAIN_NUDGE_WORDS.dismiss}
           </Button>

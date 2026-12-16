@@ -37,7 +37,7 @@ function MoveRow({
     <Button
       type='button'
       variant='tertiary'
-      className='bg-card border-border hover:bg-muted/60 h-auto min-h-0 w-full min-w-0 justify-start gap-3 rounded-2xl border px-4! py-3! text-left'
+      className='bg-card border-border hover:bg-muted/60 h-auto min-h-11 w-full min-w-0 items-center justify-start gap-3 rounded-2xl border px-3! py-1.5 text-left font-normal whitespace-normal'
       onClick={onClick}
       aria-label={ariaLabel}
     >
@@ -46,10 +46,10 @@ function MoveRow({
         aria-hidden='true'
       />
       <span className='min-w-0 flex-1'>
-        <span className='text-foreground block text-sm leading-5 font-medium'>
+        <span className='text-foreground block text-sm font-medium'>
           {title}
         </span>
-        <span className='text-muted-foreground block text-xs leading-4'>
+        <span className='text-muted-foreground block text-[13px]'>
           {subtitle}
         </span>
       </span>
@@ -59,6 +59,11 @@ function MoveRow({
       />
     </Button>
   );
+}
+
+function joinFewNames(names: readonly string[]) {
+  if (names.length <= 2) return joinNames(names);
+  return CARD_MOVE_WORDS.namesAndMore(names.slice(0, 2), names.length - 2);
 }
 
 interface CardMoveHomeRowsProps {
@@ -116,7 +121,7 @@ function CardMoveHomeRows({
       {waiting.length > 1 && (
         <MoveRow
           title={CARD_MOVE_WORDS.homeRowMany(waiting.length)}
-          subtitle={joinNames(waiting.map((card) => card.name))}
+          subtitle={joinFewNames(waiting.map((card) => card.name))}
           ariaLabel={CARD_MOVE_WORDS.homeRowMany(waiting.length)}
           onClick={() => setIsListOpen(true)}
         />

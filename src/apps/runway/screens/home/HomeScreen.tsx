@@ -53,6 +53,7 @@ import { todayAsUtcDate } from '@apps/runway/engine/dates';
 import DraftPickUpRow from '@apps/runway/components/DraftPickUpRow';
 import HorizonNudge from '@apps/runway/components/HorizonNudge';
 import MainAccountNudge from '@apps/runway/components/MainAccountNudge';
+import { useMainAccountAsk } from '@apps/runway/hooks/useMainAccountAsk';
 import PrioritiesNudge from '@apps/runway/components/PrioritiesNudge';
 import RulesNeedHomeRow from '@apps/runway/components/RulesNeedHomeRow';
 import TrackInviteCard from '@apps/runway/components/TrackInviteCard';
@@ -92,6 +93,7 @@ import { getListedCards } from '@apps/runway/engine/moveTick';
 function HomeScreen() {
   const today = todayAsUtcDate(useNow(60_000));
   const uid = useAuth().user?.uid ?? null;
+  const mainAsk = useMainAccountAsk();
   const isItemsLoaded = useAppSelector(selectIsPlanItemsLoaded);
   const isDaysLoaded = useAppSelector(selectIsDaysLoaded);
   const isLedgerReady = useAppSelector(selectIsLedgerReady);
@@ -204,6 +206,7 @@ function HomeScreen() {
     checks.length > 0 ||
     subscriptionTasks.length > 0;
   const hasRulesRow = isLink && rulesNeedingHome.length > 0 && !isQuietSlotHeld;
+  const isMainAskShown = mainAsk.isAsked && !isQuietSlotHeld && !hasRulesRow;
 
   const sectionNodes: Record<HomeSectionId, ReactNode> = {
     accounts: isLedgerReady ? <HomeAccountsCard today={today} /> : null,
@@ -295,7 +298,7 @@ function HomeScreen() {
       {isLedgerReady && (
         <>
           <ReconnectLinkRows />
-          <HoldsPromptRow />
+          <HoldsPromptRow isHeldBack={isMainAskShown} />
           {!hasWarnings && <EmailOverdueRow />}
           <LevelGate level='track'>
             <NeedsHomeDoor />
@@ -314,6 +317,8 @@ function HomeScreen() {
           )}
           {hasRulesRow && <RulesNeedHomeRow rules={rulesNeedingHome} />}
           <MainAccountNudge
+            isAsked={mainAsk.isAsked}
+            onDismiss={mainAsk.dismiss}
             isHeldBack={isQuietSlotHeld || hasRulesRow}
             otherwise={
               <PrioritiesNudge

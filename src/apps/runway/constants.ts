@@ -5447,6 +5447,8 @@ export const CARD_MOVE_WORDS = {
   homeRowSub: 'Some of what you charged is waiting in another account.',
   homeRowMany: (count: number) => `Move money for ${count} cards`,
   listTitle: 'Move money for your cards',
+  namesAndMore: (names: readonly string[], more: number) =>
+    `${names.join(', ')} and ${more} more`,
   openLabel: (card: string) => `Open ${card}`,
 } as const;
 
