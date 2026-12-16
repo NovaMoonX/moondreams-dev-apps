@@ -5547,7 +5547,6 @@ export const CARD_WORDS = {
   dueInDays: (days: number) =>
     days === 1 ? 'Due tomorrow' : `Due in ${days} days`,
   dueToday: 'Due today',
-  dueFromBank: (bank: string) => `Due date from ${bank}`,
   dueFromBankTitle: 'Due date',
   dueFromBankSummary: (date: string, bank: string) => `${date}, from ${bank}`,
   dueFromBankBody: (bank: string) =>

@@ -238,6 +238,21 @@ function CardSheet({
       ? null
       : describeBankUpdated(bank.asOf, now);
   const fromAt = bank?.asOf ?? sharing.sharing?.seenAt ?? null;
+  const isDueWarning =
+    reserveCents >= 0 &&
+    isDueShown &&
+    isCardDueSoon(card, reserveCents, today, due);
+  const dueSourceHelp =
+    isDueFromBank && isDueShown && reserveCents >= 0
+      ? {
+          title: CARD_WORDS.dueFromBankTitle,
+          body: (
+            <p>
+              {CARD_WORDS.dueFromBankBody(bankName || LINK_WORDS.fallbackBank)}
+            </p>
+          ),
+        }
+      : null;
   const notSharedFact =
     sharing.isNotShared && fromAt !== null
       ? LINK_WORDS.lastUpdated(formatDateOrdinal(fromAt))
@@ -386,7 +401,7 @@ function CardSheet({
             fact={[
               reserveCents < 0
                 ? mask(CARD_WORDS.paidAhead(formatCents(-reserveCents)))
-                : isDueShown
+                : isDueShown && !isDueWarning
                   ? describeCardDue(card, today, due)
                   : null,
               pendingCents > 0
@@ -397,14 +412,9 @@ function CardSheet({
               .filter(Boolean)
               .join(' \u00b7 ')}
             isFactFresh={bankUpdated?.isFresh ?? false}
-            isFactWarning={
-              isDueShown && isCardDueSoon(card, reserveCents, today, due)
-            }
-            secondFact={
-              isDueFromBank && isDueShown
-                ? CARD_WORDS.dueFromBank(bankName || LINK_WORDS.fallbackBank)
-                : null
-            }
+            factHelp={isDueWarning ? null : dueSourceHelp}
+            warning={isDueWarning ? describeCardDue(card, today, due) : null}
+            warningHelp={dueSourceHelp}
           />
           {card.linkId !== null && sharing.isNotShared && (
             <NotSharedNotice
