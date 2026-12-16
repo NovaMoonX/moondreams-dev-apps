@@ -5420,6 +5420,8 @@ export const CARD_MOVE_WORDS = {
   forEnvelopes: (envelopes: string) => `For ${envelopes}`,
   forCard: 'For what you charged',
   tickAria: (amount: string) => `Moved ${amount}`,
+  ticked: (amount: string) => `Marked ${amount} as moved`,
+  undo: 'Undo',
   homeRow: (card: string) => `Move money for ${card}`,
   homeRowSub: 'Some of what you charged is waiting in another account.',
   openLabel: (card: string) => `Open ${card}`,

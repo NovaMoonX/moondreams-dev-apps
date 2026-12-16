@@ -27,9 +27,11 @@ export const getCardMoveTickKey = (
   cardId: string,
   dueOn: DateOnly,
   fromAccountId: string,
-) => [cardId, dueOn, fromAccountId].join('|');
+  toAccountId: string,
+  cents: number,
+) => [cardId, dueOn, fromAccountId, toAccountId, cents].join('|');
 
-/** The card moves this device has ticked, by card, due day and the account the money leaves; a tick hides the move only where the bank's own paired transfer has not already dropped it. */
+/** The card moves this device has ticked, by card, due day, both accounts and the amount, so a changed need asks again; a tick hides the move only where the bank's own paired transfer has not already dropped it. */
 export function useCardMoveTicks() {
   const stored = useSyncExternalStore(subscribe, readStored, () => '');
   const keys = stored === '' ? [] : stored.split('\n');

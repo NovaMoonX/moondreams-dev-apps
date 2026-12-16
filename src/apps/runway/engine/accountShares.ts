@@ -299,7 +299,7 @@ export function getAccountShares(input: AccountSharesInput): AccountShares {
     );
     const walked = walkCharges(owedCents, charges);
     const walkedRows = walked.lines.map((line): Row => ({
-      accountId: keptIn(line.itemId),
+      accountId: toShareAccount(keptIn(line.itemId)),
       itemId: line.itemId,
       cents: line.cents,
     }));
@@ -307,7 +307,7 @@ export function getAccountShares(input: AccountSharesInput): AccountShares {
       walked.leftCents > 0
         ? [
             {
-              accountId: input.mainAccountId,
+              accountId: toShareAccount(input.mainAccountId),
               itemId: NO_ITEM,
               cents: walked.leftCents,
             },

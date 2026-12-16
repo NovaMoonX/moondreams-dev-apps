@@ -1,3 +1,6 @@
+import { useToast } from '@moondreamsdev/dreamer-ui/hooks';
+
+import { UNDO_WINDOW_MS } from '@/lib/undo';
 import { formatCents } from '@/utils/moneyUtils';
 import { useAppSelector } from '@/store';
 import HopRoute from '@apps/runway/components/HopRoute';
@@ -22,7 +25,27 @@ function CardMoveRows({ cardId, dueOn }: CardMoveRowsProps) {
   const { open, setTick } = useOpenCardMoves(cardId, dueOn);
   const accounts = useAppSelector(selectAccounts);
   const mask = useMaskedText();
+  const { addToast } = useToast();
   if (open.length === 0) return null;
+  const tickMove = (row: CardMoveRow, amount: string) => {
+    const key = getCardMoveTickKey(
+      cardId,
+      dueOn,
+      row.fromAccountId,
+      row.toAccountId,
+      row.cents,
+    );
+    setTick(key, true);
+    addToast({
+      title: CARD_MOVE_WORDS.ticked(amount),
+      type: 'success',
+      duration: UNDO_WINDOW_MS,
+      action: {
+        label: CARD_MOVE_WORDS.undo,
+        onClick: () => setTick(key, false),
+      },
+    });
+  };
   const nameOf = (id: string) => {
     const account = accounts.find((entry) => entry.id === id);
     return account ? getAccountMoveName(account, accounts) : '';
@@ -61,11 +84,7 @@ function CardMoveRows({ cardId, dueOn }: CardMoveRowsProps) {
               hiddenAriaLabel={describe(row)}
               tick={{
                 checked: false,
-                onChange: () =>
-                  setTick(
-                    getCardMoveTickKey(cardId, dueOn, row.fromAccountId),
-                    true,
-                  ),
+                onChange: () => tickMove(row, amount),
                 label: CARD_MOVE_WORDS.tickAria(amount),
               }}
             />

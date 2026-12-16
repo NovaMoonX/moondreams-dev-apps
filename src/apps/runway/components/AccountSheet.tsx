@@ -291,6 +291,7 @@ function AccountSheet({
     work: (uid: string) => Promise<void>,
     failure: string,
     success: string | null,
+    next: 'menu' | 'contents' = 'menu',
   ) => {
     if (!user || isBusy) return;
     setError(null);
@@ -299,7 +300,7 @@ function AccountSheet({
       await work(user.uid);
       if (success) addToast({ title: success, type: 'success' });
       setIsBusy(false);
-      setView('menu');
+      setView(next);
     } catch (saveError) {
       setError(
         `${failure}. ${getErrorMessage(saveError, ACCOUNT_WORDS.failed)}`,
@@ -415,6 +416,7 @@ function AccountSheet({
       },
       ACCOUNT_WORDS.holdsFailed,
       null,
+      holdsFrom,
     );
 
   const makeMain = () =>

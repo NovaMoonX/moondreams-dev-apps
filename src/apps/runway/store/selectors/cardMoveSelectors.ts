@@ -1,10 +1,12 @@
 import { createSelector } from '@reduxjs/toolkit';
 
+import { resolvePayFromAccountId } from '@apps/runway/engine/accounts';
 import { getCardName } from '@apps/runway/engine/cardNames';
 import type { CardMoveInput } from '@apps/runway/engine/moves';
 import { selectAccountShares } from '@apps/runway/store/selectors/accountShareSelectors';
 import { selectLevel } from '@apps/runway/store/selectors/levelSelectors';
 import {
+  selectAccounts,
   selectAllCards,
   selectItemNames,
 } from '@apps/runway/store/selectors/runwaySelectors';
@@ -44,11 +46,18 @@ export const selectCardMoveRows = createSelector(
 
 /** The same transfers worded for a payday's move list; undefined below Link, where a card's whole owed amount moves instead. */
 export const selectCardMoveInputs = createSelector(
-  [selectLevel, selectCardMoveRows, selectAllCards],
-  (level, rows, cards): CardMoveInput[] | undefined =>
+  [
+    selectLevel,
+    selectCardMoveRows,
+    selectAllCards,
+    selectAccountShares,
+    selectAccounts,
+  ],
+  (level, rows, cards, shares, accounts): CardMoveInput[] | undefined =>
     level !== 'link'
       ? undefined
-      : rows.map((row) => {
+      : [
+          ...rows.map((row) => {
           const card = cards.find((entry) => entry.id === row.cardId);
           return {
             cardId: row.cardId,
@@ -60,5 +69,23 @@ export const selectCardMoveInputs = createSelector(
             toAccountId: row.toAccountId,
             cents: row.cents,
           };
-        }),
+          }),
+          ...cards.flatMap((card) => {
+            const payFromId = resolvePayFromAccountId(
+              card.payFromAccountId,
+              accounts,
+            );
+            return (
+              shares.accounts
+                .find((share) => share.accountId === payFromId)
+                ?.cardMoney.filter((money) => money.cardId === card.id) ?? []
+            ).map((money) => ({
+              cardId: card.id,
+              label: '',
+              fromAccountId: payFromId ?? '',
+              toAccountId: payFromId ?? '',
+              cents: money.cents,
+            }));
+          }),
+        ],
 );

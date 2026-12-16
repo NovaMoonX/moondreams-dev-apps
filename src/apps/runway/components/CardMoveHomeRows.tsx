@@ -1,4 +1,4 @@
-import { ArrowRightLeft } from 'lucide-react';
+import { ArrowRightLeft, ChevronRight } from 'lucide-react';
 
 import { Button } from '@moondreamsdev/dreamer-ui/components';
 
@@ -43,6 +43,10 @@ function CardMoveHomeRow({
           {CARD_MOVE_WORDS.homeRowSub}
         </span>
       </span>
+      <ChevronRight
+        className='text-muted-foreground h-4 w-4 shrink-0'
+        aria-hidden='true'
+      />
     </Button>
   );
 }

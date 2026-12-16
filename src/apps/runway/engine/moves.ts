@@ -49,6 +49,7 @@ export interface AccountMove {
 }
 
 /** One transfer a card's money still needs, from the account it waits in to the card's pay-from account. */
+/** One card's money waiting in an account; when the account is the card's pay-from account it moves nothing but still counts against that account's balance. */
 export interface CardMoveInput {
   cardId: string;
   /** What the transfer is for, as its line reads. */
@@ -107,26 +108,34 @@ export function getAccountMoves(input: AccountMovesInput): AccountMove[] {
       cents: bill.cents,
       pullAccountId: resolvePayFromAccountId(bill.accountId, accounts),
     }));
-  const cardItems = input.cards.flatMap((card) =>
-    input.cardMoves === undefined &&
-    card.dueOn !== null &&
-    card.cents > 0 &&
-    isInWindow(card.dueOn)
-      ? [
-          {
-            kind: 'card' as const,
-            id: card.id,
-            name: card.name,
-            dueOn: card.dueOn,
-            cents: card.cents,
-            pullAccountId: resolvePayFromAccountId(
-              card.payFromAccountId,
-              accounts,
-            ),
-          },
-        ]
-      : [],
-  );
+  const cardItems = input.cards.flatMap((card) => {
+    if (card.dueOn === null || card.cents <= 0 || !isInWindow(card.dueOn))
+      return [];
+    const dueOn = card.dueOn;
+    const toItem = (cents: Cents, pullAccountId: string | null) => ({
+      kind: 'card' as const,
+      id: card.id,
+      name: card.name,
+      dueOn,
+      cents,
+      pullAccountId,
+    });
+    if (input.cardMoves === undefined)
+      return [
+        toItem(
+          card.cents,
+          resolvePayFromAccountId(card.payFromAccountId, accounts),
+        ),
+      ];
+    return input.cardMoves
+      .filter(
+        (move) =>
+          move.cardId === card.id &&
+          move.fromAccountId === move.toAccountId &&
+          move.cents > 0,
+      )
+      .map((move) => toItem(move.cents, move.toAccountId));
+  });
   const cardMoveResults = (input.cardMoves ?? []).flatMap(
     (move): AccountMove[] => {
       const card = input.cards.find((entry) => entry.id === move.cardId);
@@ -134,6 +143,7 @@ export function getAccountMoves(input: AccountMovesInput): AccountMove[] {
         card.dueOn === null ||
         card.cents <= 0 ||
         move.cents <= 0 ||
+        move.fromAccountId === move.toAccountId ||
         !isInWindow(card.dueOn)
         ? []
         : [

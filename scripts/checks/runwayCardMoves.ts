@@ -158,3 +158,24 @@ assert.equal(
 );
 
 console.log('runwayCardMoves: ok');
+
+const freshB = getAccountMoves({
+  accounts: accounts.map((entry) =>
+    entry.id === 'b'
+      ? ({ ...entry, balanceCents: 15_000, balanceOn: dayOn } as typeof entry)
+      : entry,
+  ),
+  dayOn,
+  nextIncomeOn: utc(30),
+  payAccountId: 'a',
+  today: dayOn,
+  bills: [bill],
+  cards: [card],
+  cardMoves: [move('b', 10_000, '')],
+});
+assert.deepEqual(
+  freshB.map((entry) => [entry.fromAccountId, entry.accountId, entry.moveCents]),
+  [['a', 'b', 3_000]],
+  "card money already in the pay-from account still counts against its balance, so the bill's move is not under-asked",
+);
+console.log('runway card moves: pay-from card money ok');

@@ -375,4 +375,30 @@ const cardSetup = (extra: Partial<Setup> = {}): Setup => ({
   assert.equal(shares.freeCents, null, 'an unknown balance is unknown');
 }
 
+{
+  const { byId, shares } = run({
+    accounts: [
+      account('a', 100_000),
+      account('b', 20_000),
+      account('u', 50_000, { holds: ['food'], countedTowardTotal: false }),
+    ],
+    main: 'a',
+    assigned: { food: 10_000 },
+    items: [item('food', 'envelope')],
+    reserve: { card: 4_000 },
+    cards: [{ id: 'card', payFromAccountId: 'b' }],
+    purchases: [charge('p1', day(3), 'card', [['food', 4_000]])],
+  });
+  assert.equal(
+    byId.a.cardMoney[0]?.cents,
+    4_000,
+    'card money for an envelope kept outside the counted accounts waits in main',
+  );
+  assert.deepEqual(
+    shares.cardNeeds[0].transfers.map((t) => [t.fromAccountId, t.cents]),
+    [['a', 4_000]],
+    'and its move leaves main, as the shares say',
+  );
+}
+
 console.log('runwayAccountShares: ok');

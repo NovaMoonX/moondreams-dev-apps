@@ -16,7 +16,13 @@ export function useOpenCardMoves(cardId: string, dueOn: DateOnly | null) {
       : rows.filter(
           (row) =>
             row.cardId === cardId &&
-            !isTicked(getCardMoveTickKey(cardId, dueOn, row.fromAccountId)),
+            !isTicked(getCardMoveTickKey(
+                cardId,
+                dueOn,
+                row.fromAccountId,
+                row.toAccountId,
+                row.cents,
+              ),),
         );
   return { open, setTick };
 }
