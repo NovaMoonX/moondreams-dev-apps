@@ -278,6 +278,7 @@ const counts = (patch: Record<string, unknown>) =>
   { dirtyFrom: '2026-01' },
   { keyId: 'k2' },
   { walletCardAt: 7 },
+  { sorting: { x: 1 } },
 ].forEach((patch) =>
   assert.equal(counts(patch), true, `${Object.keys(patch)[0]} counts`),
 );
@@ -286,7 +287,6 @@ const counts = (patch: Record<string, unknown>) =>
   { shareSummary: null },
   { doneForYouSeenAt: 2 },
   { notify: { needsHome: false } },
-  { sorting: { x: 1 } },
   { somethingElse: true },
   { spendSeenAt: 9 },
 ].forEach((patch) =>
