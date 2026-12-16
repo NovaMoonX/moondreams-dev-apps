@@ -23,8 +23,8 @@ export interface ReworkState {
   nextMidnightAt: number;
   runsDay: number;
   runsToday: number;
-  /** When the brand-keeping pass last read past the recent window for bills with no logo; absent until it first does. */
-  brandLookbackAt?: number;
+  /** When the brand-keeping pass last read past the recent window for bills with no logo; null until it first does, and missing on a state written before it was kept. */
+  brandLookbackAt: number | null;
 }
 
 export const reworkPath = (uid: string) => `apps/runway/reworks/${uid}`;
@@ -53,6 +53,7 @@ export const newReworkState = (uid: string): ReworkState => ({
   nextMidnightAt: 0,
   runsDay: 0,
   runsToday: 0,
+  brandLookbackAt: null,
 });
 
 /** True when the plan was created or deleted, or one of the fields the figures read changed; the wallet card turning on or off counts, and what the person has seen in Spend counts only while the card is on. */

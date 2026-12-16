@@ -217,13 +217,20 @@ const toMatchSealed = (
     domain: brand.domain,
   }) satisfies MatchSealed;
 
-/** What a charge adds to a bill's kept brand: its own logo and website, the kept ones standing where it has none. */
-const mergeBrand = (kept: MatchBrand, purchase: OpenPurchase): MatchBrand => ({
-  logo: purchase.merchantLogo?.startsWith('https://')
-    ? purchase.merchantLogo
-    : kept.logo,
-  domain: purchase.merchantDomain ?? kept.domain,
-});
+/** What a charge adds to a bill's kept brand: its own logo and website, the kept ones standing where it has none (a kept logo only while the charge names no other website than the kept one). */
+const mergeBrand = (kept: MatchBrand, purchase: OpenPurchase): MatchBrand => {
+  const domain = purchase.merchantDomain ?? null;
+  const isSameSite =
+    domain === null || kept.domain === null || domain === kept.domain;
+  return {
+    logo: purchase.merchantLogo?.startsWith('https://')
+      ? purchase.merchantLogo
+      : isSameSite
+        ? kept.logo
+        : null,
+    domain: domain ?? kept.domain,
+  };
+};
 
 const isSameBrand = (a: MatchBrand, b: MatchBrand) =>
   a.logo === b.logo && a.domain === b.domain;
@@ -365,6 +372,8 @@ export async function matchChargeToBill(
       keysAfter: isLearned ? learned : null,
       sourcesBefore: sourcesBefore.length > 0 ? sourcesBefore : null,
       sourcesAfter: isSourceLearned ? learnedSources : null,
+      brandBefore,
+      brandAfter: isBrandLearned ? learnedBrand : null,
     } satisfies ChargeMatchResult;
   });
   return result;
@@ -447,19 +456,25 @@ export async function undoChargeMatch(
       match.keysAfter !== null && isSame(current, match.keysAfter);
     const restoresSources =
       match.sourcesAfter != null && isSame(currentSources, match.sourcesAfter);
-    if (restoresKeys || restoresSources) {
+    const restoresBrand =
+      match.brandAfter != null &&
+      match.brandBefore != null &&
+      isSameBrand(brand, match.brandAfter);
+    if (restoresKeys || restoresSources || restoresBrand) {
       const keys = restoresKeys ? (match.keysBefore ?? []) : current;
       const sources = restoresSources
         ? (match.sourcesBefore ?? [])
         : currentSources;
+      const kept =
+        restoresBrand && match.brandBefore ? match.brandBefore : brand;
       transaction.update(itemRef(uid, match.billId), {
         matchSealed:
           keys.length === 0 &&
           sources.length === 0 &&
-          brand.logo === null &&
-          brand.domain === null
+          kept.logo === null &&
+          kept.domain === null
             ? null
-            : await sealJson(toMatchSealed(keys, sources, brand), encryption),
+            : await sealJson(toMatchSealed(keys, sources, kept), encryption),
       });
     }
   });

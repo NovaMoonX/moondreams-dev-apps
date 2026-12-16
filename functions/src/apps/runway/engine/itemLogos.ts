@@ -134,7 +134,7 @@ export interface BrandKeep {
   brand: MatchBrand;
 }
 
-/** The brand each bill should keep: its newest ref-matched charge's logo and website, the kept ones standing where that charge has none. A bill whose kept brand already is that, and a card's annual fee, are absent. */
+/** The brand each bill should keep: its newest ref-matched charge's logo and website, the kept ones standing where that charge has none (a kept logo only while the charge names no other website than the kept one). A bill whose kept brand already is that, and a card's annual fee, are absent. */
 export function findBrandKeeps(input: {
   versions: readonly OpenVersion[];
   purchases: readonly OpenPurchase[];
@@ -152,8 +152,11 @@ export function findBrandKeeps(input: {
       return [];
     }
     const kept = input.matchBrands[version.itemId];
+    const keptSite = kept?.domain ?? null;
+    const isSameSite =
+      found.domain === null || keptSite === null || found.domain === keptSite;
     const brand = {
-      logo: found.logo ?? kept?.logo ?? null,
+      logo: found.logo ?? (isSameSite ? (kept?.logo ?? null) : null),
       domain: found.domain ?? kept?.domain ?? null,
     };
     return brand.logo === (kept?.logo ?? null) &&

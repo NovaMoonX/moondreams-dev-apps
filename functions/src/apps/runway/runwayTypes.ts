@@ -1862,6 +1862,9 @@ export interface ChargeMatchResult {
   /** The bill's remembered cards and accounts before and after; missing on a result written before they were learned. */
   sourcesBefore?: string[] | null;
   sourcesAfter?: string[] | null;
+  /** The bill's kept logo and website before and after, so an Undo takes back a logo the match taught; missing on a result written before they were kept. */
+  brandBefore?: MatchBrand | null;
+  brandAfter?: MatchBrand | null;
 }
 
 export interface MergedPurchase {

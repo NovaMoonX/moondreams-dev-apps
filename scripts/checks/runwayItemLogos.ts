@@ -203,8 +203,13 @@ const keeps = (matchBrands: Record<string, MatchBrand>) =>
 assert.deepEqual(keeps({ k2: { logo: null, domain: 'spotify.com' } }), [
   { itemId: 'k1', brand: { logo: null, domain: 'netflix.com' } },
 ]);
+// A kept logo stands only while the charge names no other website, so a bill that moved to another company drops the old one's logo.
 assert.deepEqual(
   keeps({ k1: { logo: 'https://kept.test/a.png', domain: 'old.com' } })[0],
+  { itemId: 'k1', brand: { logo: null, domain: 'netflix.com' } },
+);
+assert.deepEqual(
+  keeps({ k1: { logo: 'https://kept.test/a.png', domain: null } })[0],
   {
     itemId: 'k1',
     brand: { logo: 'https://kept.test/a.png', domain: 'netflix.com' },
