@@ -267,7 +267,7 @@ function RunwayContent() {
     showPlanSection,
     sharedId,
     closeShared,
-    openPurchase,
+    showPurchaseOnSpend,
   } = useRunwayUrlState();
   const today = todayAsUtcDate(useNow(60_000));
   const isPlanItemsLoaded = useAppSelector(selectIsPlanItemsLoaded);
@@ -732,8 +732,7 @@ function RunwayContent() {
           onClose={closeShared}
           onAttached={async (purchaseId) => {
             await closeShared();
-            await showTab('spend');
-            openPurchase(purchaseId);
+            await showPurchaseOnSpend(purchaseId);
           }}
         />
       );
