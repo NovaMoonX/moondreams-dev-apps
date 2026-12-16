@@ -278,6 +278,7 @@ function BillsScreen() {
                 ({ item, payload, payment, groupId, startsOn, comingLine }) => (
                   <BillRow
                     key={item.id}
+                    hasKeptInMark
                     itemId={item.id}
                     bill={payload}
                     payment={payment}
