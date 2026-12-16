@@ -90,6 +90,7 @@ import StickyAppBar from '@/components/StickyAppBar';
 import RelatedFlowProvider from '@apps/waypoint/components/RelatedFlowProvider';
 import Subview from '@/components/Subview';
 import StaysSection from '@apps/waypoint/components/StaysSection';
+import { BetweenBookingSheet } from '@apps/waypoint/components/BetweenTravelFlow';
 import TimelineSection from '@apps/waypoint/components/TimelineSection';
 import NeedsYou from '@apps/waypoint/components/NeedsYou';
 import TravelInfoFlow from '@apps/waypoint/components/TravelInfoFlow';
@@ -141,6 +142,7 @@ import {
   selectLiveItineraryIds,
 } from '@apps/waypoint/store/selectors';
 import { canAddIdea, hasTripRole, hasTripStarted, isTripAdmin } from '@apps/waypoint/utils/roleGuards';
+import { useShownTravelInfos } from '@apps/waypoint/hooks/useShownTravelInfos';
 import { useWaypointOwnEmoji } from '@apps/waypoint/hooks/useWaypointOwnEmoji';
 import { buildTimelineMarkdown, buildTripMarkdown } from '@apps/waypoint/utils/itineraryMarkdown';
 import { isRelativeTrip, toTripDayTime } from '@apps/waypoint/utils/tripTime';
@@ -305,6 +307,9 @@ function TripDetailPage({ trip, events, currentUserId, onBack }: TripDetailPageP
     setIsMobileActionsOpen(false);
     setTravelFlow(options ?? {});
   };
+  const travelInfos = useShownTravelInfos();
+  const betweenBookingId =
+    travelInfos.find((info) => info.id === travelFlow?.travelInfoId && info.direction === 'BETWEEN')?.id ?? null;
   const openTravelById = (travelInfoId: string | null) =>
     openTravelFlow(travelInfoId === null ? undefined : { travelInfoId });
   const openTravelFor = (forUid: string, direction: 'THERE' | 'HOME') =>
@@ -1393,7 +1398,15 @@ function TripDetailPage({ trip, events, currentUserId, onBack }: TripDetailPageP
           onStart={handleStartPlanning}
         />
       )}
-      {travelFlow !== null && (
+      {betweenBookingId !== null && (
+        <BetweenBookingSheet
+          trip={trip}
+          currentUserId={currentUserId}
+          travelInfoId={betweenBookingId}
+          onClose={() => setTravelFlow(null)}
+        />
+      )}
+      {travelFlow !== null && betweenBookingId === null && (
         <TravelInfoFlow
           isOpen
           trip={trip}

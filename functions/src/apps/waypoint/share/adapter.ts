@@ -717,6 +717,52 @@ async function readRentals(trip: Trip) {
   return { items, isFull };
 }
 
+/** A flight or boat booked between two stops: the carrier and its ends, never the confirmation code. */
+async function readBookings(trip: Trip, uid: string) {
+  const { docs, isFull } = await readDocs(
+    trip.ref
+      .collection('travelInfo')
+      .select('direction', 'way', 'travellerIds', 'legs', 'lastEditedAt'),
+  );
+  const items = docs.flatMap((doc): Item[] => {
+    const [leg] = Array.isArray(doc.get('legs')) ? (doc.get('legs') as Record<string, unknown>[]) : [];
+    if (
+      doc.get('direction') !== 'BETWEEN' ||
+      !readIds(doc.get('travellerIds')).includes(uid) ||
+      leg === undefined
+    )
+      return [];
+    const flight = leg.flight as Record<string, unknown> | null;
+    const operator = readText(leg.operator);
+    const isFlight = doc.get('way') === 'FLYING';
+    const carrier = isFlight
+      ? flight
+        ? `Flight ${readText(flight.airlineIata) ?? ''} ${readText(flight.flightNumber) ?? ''}`.replace(/\s+/g, ' ').trim()
+        : 'Flight'
+      : (operator ?? 'Boat');
+    const endLabel = (end: unknown) => {
+      const found = end as Record<string, unknown> | null;
+      return found ? (readText(found.code) ?? readText(found.label)) : null;
+    };
+    const from = endLabel(leg.from);
+    const to = endLabel(leg.to);
+    const zoneOf = (key: string) => readText(leg[key]);
+    return [
+      {
+        sourceRef: `trips/${trip.id}/travelInfo/${doc.id}`,
+        title: from !== null && to !== null ? `${carrier}: ${from} to ${to}` : carrier,
+        subtitle: isFlight ? 'Flight' : 'Boat',
+        detail: null,
+        start: toMoment(trip, readNumber(leg.departDayIndex), readText(leg.departTime), zoneOf('departZone')),
+        end: toMoment(trip, readNumber(leg.arriveDayIndex), readText(leg.arriveTime), zoneOf('arriveZone')),
+        placeLabel: from,
+        updatedAt: readNumber(doc.get('lastEditedAt')),
+      },
+    ];
+  });
+  return { items, isFull };
+}
+
 /** Tags arrived in the category's second scope, so a grant whose person hasn't seen that read yet gets none. */
 const syncTrips = async (
   firestore: Firestore,
@@ -750,16 +796,17 @@ const syncItinerary = (
   windowStart: number,
 ) =>
   inEveryTrip(firestore, uid, windowStart, async (trip) => {
-    const [events, stays, rentals] = await Promise.all([
+    const [events, stays, rentals, bookings] = await Promise.all([
       readEvents(trip, uid),
       readStays(trip),
       readRentals(trip),
+      readBookings(trip, uid),
     ]);
     return {
-      records: [...events.items, ...stays.items, ...rentals.items].flatMap(
+      records: [...events.items, ...stays.items, ...rentals.items, ...bookings.items].flatMap(
         (item) => toItemRecords(item, windowStart),
       ),
-      isFull: events.isFull && stays.isFull && rentals.isFull,
+      isFull: events.isFull && stays.isFull && rentals.isFull && bookings.isFull,
     };
   });
 

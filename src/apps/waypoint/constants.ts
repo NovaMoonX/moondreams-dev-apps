@@ -678,3 +678,8 @@ export const MAPS_APP_LABELS: Record<MapsApp, string> = {
   APPLE: 'Apple Maps',
   WAZE: 'Waze',
 };
+
+/** How long before a booked flight or boat leaves the stop before it should end (minutes). */
+export const BOOKED_LEG_LEAD_MINUTES = { FLIGHT: 90, BOAT: 30 } as const;
+/** How long after a booked flight or boat arrives the stop after it should start (minutes). */
+export const BOOKED_LEG_AFTER_MINUTES = 30;
