@@ -392,13 +392,22 @@ export const PINCH_SHARES: SourceShares = {
           tool: 'add',
           changesExisting: false,
         },
+        {
+          id: 'add_tips',
+          kind: 'change',
+          categories: [],
+          permission: 'editRecipes',
+          label: 'Add tips to a recipe',
+          tool: 'add',
+          changesExisting: false,
+        },
       ],
       tools: [
         { id: 'read', title: 'Read Pinch' },
         { id: 'save', title: 'Add or edit a recipe' },
         {
           id: 'add',
-          title: 'Plan a meal, or add groceries, ideas or nutrition',
+          title: 'Plan a meal, or add groceries, ideas, tips or nutrition',
         },
       ],
       askedAbout: [
@@ -421,7 +430,7 @@ export const PINCH_SHARES: SourceShares = {
           id: 'editRecipes',
           label: 'Edit recipes',
           meaning:
-            "Change a recipe's name, servings, times, description, ingredients or steps, adding an ingredient it needs that you don't have, and add links such as a how-to video. It never removes a link.",
+            "Change a recipe's name, servings, times, description, ingredients or steps, adding an ingredient it needs that you don't have, and add links such as a how-to video and tips. It never removes a link or a tip.",
         },
         {
           id: 'addRecipes',
