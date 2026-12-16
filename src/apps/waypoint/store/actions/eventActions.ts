@@ -1080,6 +1080,7 @@ function buildEventFields(
     showPhotoOnRoute: null,
     travelFromPrevious: null,
     viaStayMinutes: null,
+    attire: null,
     historyBatchId: null,
     historyBatchKind: null,
     historyRelatedId: null,

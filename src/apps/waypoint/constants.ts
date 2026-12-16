@@ -228,6 +228,12 @@ export const TRANSIT_LOCATION_LABELS: Record<TransitType, string | null> = {
 // Event types that can ask for an earlier arrival than their start.
 export const ARRIVE_BY_EVENT_TYPES: readonly EventType[] = ['DINING', 'ACTIVITY'];
 
+/** Kinds of event that can say what to wear. */
+export const ATTIRE_EVENT_TYPES: readonly EventType[] = ['DINING', 'ACTIVITY'];
+export const ATTIRE_MAX_LENGTH = 60;
+/** Offered under the "What to wear" box; the person may type anything else. */
+export const ATTIRE_SUGGESTIONS = ['Casual', 'Smart casual', 'Dressy', 'Formal', 'Active'] as const;
+
 // Event types whose cost belongs on an expense: one without an attached expense reads "No expense yet".
 export const EXPENSE_TRACKED_EVENT_TYPES: readonly EventType[] = ['ACTIVITY', 'DINING', 'OTHER'];
 

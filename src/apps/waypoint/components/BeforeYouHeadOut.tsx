@@ -3,7 +3,7 @@ import { useEffect, useRef, useState, type Dispatch, type SetStateAction } from 
 import { Button } from '@moondreamsdev/dreamer-ui/components';
 import { useToast } from '@moondreamsdev/dreamer-ui/hooks';
 import { join } from '@moondreamsdev/dreamer-ui/utils';
-import { Backpack, CloudLightning, CloudRain, Sun, ThermometerSnowflake, Umbrella, type LucideIcon } from 'lucide-react';
+import { Backpack, CloudLightning, CloudRain, Shirt, Sun, ThermometerSnowflake, Umbrella, type LucideIcon } from 'lucide-react';
 
 import AppCheckbox from '@/components/AppCheckbox';
 import DetailSheet from '@/components/DetailSheet';
@@ -27,6 +27,7 @@ const KIND_ICONS: Record<Exclude<HeadsUpKind, 'TODO_BEFORE_EVENT'>, LucideIcon> 
   SHOWER: CloudRain,
   COLD: ThermometerSnowflake,
   HOT: Sun,
+  ATTIRE: Shirt,
 };
 
 interface BeforeYouHeadOutProps {
@@ -117,7 +118,7 @@ function BeforeYouHeadOut({
       onOpenToDo(line.todoId);
       return;
     }
-    if (line.kind === 'COLD' || line.kind === 'HOT') {
+    if (line.kind === 'COLD' || line.kind === 'HOT' || line.kind === 'ATTIRE') {
       if (line.eventId !== null) {
         onOpenEvent(line.eventId);
       }
@@ -214,7 +215,7 @@ function BeforeYouHeadOut({
   const title = span.isTomorrow ? 'For tomorrow' : 'Before you head out';
   const help = (
     <HelpTip title={title}>
-      Your own plans, the to-dos due before them and the hourly forecast while you&apos;re out. Other to-dos stay in For
+      Your own plans, the to-dos due before them, what to wear to them and the hourly forecast while you&apos;re out. Other to-dos stay in For
       you. Worked out on your phone, no AI.
     </HelpTip>
   );

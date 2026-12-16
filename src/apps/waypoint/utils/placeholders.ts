@@ -51,6 +51,7 @@ export function buildPlaceholderEvent(
     showPhotoOnRoute: null,
     travelFromPrevious: null,
     viaStayMinutes: null,
+    attire: null,
     eventType: draft.eventType,
     customTypeLabel: null,
     dayIndex: draft.dayIndex,

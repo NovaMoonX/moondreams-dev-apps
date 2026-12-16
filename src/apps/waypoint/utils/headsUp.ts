@@ -21,6 +21,8 @@ export interface HeadsUpEvent {
   endsAt: number | null;
   isIndoor: boolean;
   zone: string | null;
+  /** What to wear, as typed; `null` when not set. */
+  attire: string | null;
 }
 
 /** One of the viewer's open to-dos due before an event; `dueAt` is the arrive-by time, else the start. */
@@ -39,7 +41,7 @@ export interface HeadsUpHour {
   weatherCode: number | null;
 }
 
-export type HeadsUpKind = 'TODO_BEFORE_EVENT' | 'STORM' | 'RAIN' | 'SHOWER' | 'COLD' | 'HOT';
+export type HeadsUpKind = 'TODO_BEFORE_EVENT' | 'STORM' | 'RAIN' | 'SHOWER' | 'COLD' | 'HOT' | 'ATTIRE';
 
 export interface HeadsUpLine {
   key: string;
@@ -116,7 +118,7 @@ const toLine = (line: Omit<HeadsUpLine, 'text'>): HeadsUpLine => ({
   text: line.detail ? `${line.title}: ${line.detail.charAt(0).toLowerCase()}${line.detail.slice(1)}` : line.title,
 });
 
-/** The block's lines in order: to-dos due before an event (soonest event first), storms, rain, cold, heat. */
+/** The block's lines in order: to-dos due before an event (soonest event first), storms, rain, cold, heat, then what to wear. */
 export function buildHeadsUp(input: {
   now: number;
   zone: string;
@@ -255,7 +257,27 @@ export function buildHeadsUp(input: {
       })
     : null;
 
-  return [...todoLines, stormLine, getRainLine(), coldLine, hotLine].filter((line): line is HeadsUpLine => line !== null);
+  const attireLines = ahead.flatMap((event) => {
+    const attire = event.attire?.trim() ?? '';
+    return attire === '' || attire.toLowerCase() === 'casual'
+      ? []
+      : [
+          toLine({
+            key: `attire:${event.id}`,
+            kind: 'ATTIRE',
+            isUrgent: false,
+            title: `${attire.charAt(0).toUpperCase()}${attire.slice(1)} for ${event.title}, ${formatClock(event.startsAt, event.zone ?? zone)}`,
+            detail: null,
+            todoId: null,
+            eventId: event.id,
+            hourAt: null,
+          }),
+        ];
+  });
+
+  return [...todoLines, stormLine, getRainLine(), coldLine, hotLine, ...attireLines].filter(
+    (line): line is HeadsUpLine => line !== null,
+  );
 }
 
 /** Leads until today's first event starts, then muted below; urgent lines make it warning, and "For tomorrow" leads only with one. */

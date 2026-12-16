@@ -40,7 +40,7 @@ export const WAYPOINT_SHARES: SourceShares = {
           detail:
             'Activities, flights, drives, stays and rentals, at their local times',
           meaning:
-            "The plans on the person's trips, such as flights, stays and activities, each with its day, time and place (none yet for one still to decide), plus each journey's number and stops, an activity's hours and a rental's return place.",
+            "The plans on the person's trips, such as flights, stays and activities, each with its day, time and place (none yet if undecided), plus a journey's number and stops, an activity's hours and what to wear, and a rental's return place.",
           mode: 'sync',
           isOnAtConnect: true,
           addedInVersion: 1,
@@ -92,8 +92,13 @@ export const WAYPOINT_SHARES: SourceShares = {
               sinceVersion: 5,
               addedOn: '2026-12-10',
             },
+            {
+              label: 'What to wear to a dinner or an activity',
+              sinceVersion: 6,
+              addedOn: '2026-12-10',
+            },
           ],
-          scopeVersion: 5,
+          scopeVersion: 6,
         },
         {
           id: 'myTasks',

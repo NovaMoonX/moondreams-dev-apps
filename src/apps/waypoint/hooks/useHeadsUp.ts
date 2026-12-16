@@ -6,6 +6,7 @@ import { useAppSelector } from '@/store';
 import { getDayCount } from '@/utils/dateRangeUtils';
 import { zonedDateTimeToEpoch } from '@/utils/timezoneUtils';
 
+import { ATTIRE_EVENT_TYPES } from '@apps/waypoint/constants';
 import { selectOpenDueBeforeEvent } from '@apps/waypoint/store/dueBeforeEventSelectors';
 import { selectSortedTimelineEvents } from '@apps/waypoint/store/selectors';
 import type { TimelineEvent, TripSpace } from '@apps/waypoint/types';
@@ -34,6 +35,7 @@ const toHeadsUpEvent = (trip: TripSpace, event: TimelineEvent): HeadsUpEvent | n
         endsAt: time.endMs !== null && time.endMs > time.startMs ? time.endMs : null,
         isIndoor: settings.includes('INDOOR') && !settings.includes('OUTDOOR'),
         zone: event.timezone,
+        attire: ATTIRE_EVENT_TYPES.includes(event.eventType) ? event.attire ?? null : null,
       };
 };
 

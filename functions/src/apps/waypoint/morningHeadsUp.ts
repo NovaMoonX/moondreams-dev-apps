@@ -85,6 +85,8 @@ export function getMorningWeatherLines(input: {
       endsAt: getEventEndsAt(located, trip, startsAt),
       isIndoor: event.isIndoor,
       zone: event.timezone,
+      // The push carries one line, and what to wear never takes it from a to-do or the weather.
+      attire: null,
     };
     return [{ event, heads }];
   });

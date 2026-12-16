@@ -628,6 +628,8 @@ export interface TimelineEvent {
   travelFromPrevious: StoredLeg | null;
   /** "Stop at the stay first" on the way here: the minutes spent there, `0` for a quick stop; `null` goes straight. Absent on events saved before it existed. */
   viaStayMinutes: number | null;
+  /** What to wear, in the person's words ("Smart casual"), at most `ATTIRE_MAX_LENGTH` characters; Food & drink and Activity only, `null` otherwise. Absent on events saved before it existed. */
+  attire: string | null;
   /** Marks a write that is part of a batch (a shift, a selection, an undo) so History shows it as one row. `null` on a single change; absent on items saved before History. */
   historyBatchId: string | null;
   historyBatchKind: HistoryBatchKind | null;

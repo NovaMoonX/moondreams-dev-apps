@@ -310,6 +310,7 @@ const buildEvent = (
     showPhotoOnRoute: null,
     travelFromPrevious: null,
     viaStayMinutes: null,
+    attire: null,
     eventType: line.eventType,
     customTypeLabel: null,
     dayIndex: line.dayIndex,
