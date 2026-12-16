@@ -5110,7 +5110,8 @@ export const BILL_PAY_WORDS = {
   title: 'What is it charged to?',
   label: 'Charged to',
   cardDetail: 'Credit card',
-  linkNote: 'Pick an account and its money waits there too. Skip it and it stays marked.',
+  linkNote:
+    'Pick an account and its money waits there too. Skip it and it stays marked.',
   linkNoteNoKeep: 'Skip it and the bill stays marked until you choose.',
   fromBank: 'Your bank account',
 } as const;
@@ -6790,3 +6791,23 @@ export const STORE_ORDER_WORDS = {
   outcomeCancelDetail: 'A cancelled order',
   undoneFailed: 'That was not undone. Nothing was changed.',
 } as const;
+
+/** The way out of a pick of the person's accounts or cards that lacks the one they mean. */
+export const ADD_HERE_WORDS = {
+  door: (kinds: readonly ('account' | 'card')[]) =>
+    kinds.length > 1
+      ? 'Not here? Add an account or card'
+      : kinds[0] === 'card'
+        ? 'Not here? Add a card'
+        : 'Not here? Add an account',
+  kindTitle: 'What do you want to add?',
+  kindAccount: 'An account',
+  kindAccountHelp: 'Checking or savings',
+  kindCard: 'A card',
+  kindCardHelp: 'A credit card',
+  methodTitle: 'How do you want to add it?',
+  linkedNone: 'Linked. None of them can be picked for this.',
+  linkedMany: 'Linked. Pick the one you meant from the list.',
+  notFit: 'Saved. It can’t be picked for this, so it isn’t in the list.',
+  notShown: 'Saved. It will be in the list in a moment.',
+};
