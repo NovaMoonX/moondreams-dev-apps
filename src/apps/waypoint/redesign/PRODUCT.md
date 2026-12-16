@@ -1535,7 +1535,7 @@ Each item names what it serves (a, b, c). Gates as in "Who sees the redesign". S
 - [ ] Travel info and its flow, with flight lookup and the typed fallback (a)
 - [ ] Arrival and departure markers, "N arriving", arrivals card with status, "Going home" (b)
 - [x] Same flight / same car, change just mine, Admin adds for someone (a) (Issue 81, with "Going home")
-- [ ] Stay and rental forms as question flows; the event form trimmed (a)
+- [ ] Stay and rental forms as question flows; the event form trimmed (a) (stays and rentals done in Issue 82; the event form trim is still to do)
 
 **Step 5: Places, links and travel between stops (Easier planning)**
 - [ ] Place details fill hours and website on pick, saved on the item with "From Google Maps"; closed warning; cover from the website preview (a, b)
