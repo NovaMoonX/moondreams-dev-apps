@@ -150,6 +150,9 @@ import { Landmark } from 'lucide-react';
 import AccountPicker, {
   BankChoiceList,
 } from '@apps/runway/components/AccountPicker';
+import AddHereDoor, {
+  type AddedRecord,
+} from '@apps/runway/components/AddHereDoor';
 import { setAccountHolds } from '@apps/runway/store/actions/accountActions';
 import { toAccountChoice, toCardChoice } from '@apps/runway/utils/accountText';
 import {
@@ -1009,14 +1012,36 @@ function BillFormBody({
         : (shownAccounts.find((account) => account.id === id)?.name ??
           noPayWayLabel);
 
-  const isKeptInAsked =
+  const asksKeptIn = (accountCount: number) =>
     editing === undefined &&
     draft === undefined &&
     fromCost === undefined &&
-    openAccounts.length >= 2;
+    accountCount >= 2;
+  const isKeptInAsked = asksKeptIn(openAccounts.length);
   const keptInAccount =
     openAccounts.find((account) => account.id === formData.keptInAccountId) ??
     null;
+
+  const choosePayWay = (
+    value: string,
+    isCard: boolean,
+    isAccount: boolean,
+    accountsAdded = 0,
+  ) =>
+    set({
+      ...(isTracking ? { paidByCardId: isCard ? value : null } : {}),
+      ...(shownAccounts.length > 0 || isAccount
+        ? { accountId: isAccount ? value : null }
+        : {}),
+      ...(asksKeptIn(openAccounts.length + accountsAdded) && !isKeptInChosen
+        ? { keptInAccountId: isAccount ? value : null }
+        : {}),
+    });
+  const fitsPayWay = ({ kind, id }: AddedRecord) =>
+    kind === 'card' ||
+    getPullAccounts(selectAccounts(store.getState())).some(
+      (account) => account.id === id,
+    );
 
   const startMin = editing ? undefined : toDateInputValue(today);
   const dayOptions = dueDays.map((day) => ({
@@ -1661,31 +1686,21 @@ function BillFormBody({
                     ]}
                     value={payWay}
                     onChange={(value) => {
-                      const isCard = shownCards.some(
-                        (card) => card.id === value,
+                      choosePayWay(
+                        value,
+                        shownCards.some((card) => card.id === value),
+                        shownAccounts.some((account) => account.id === value),
                       );
-                      const isAccount = shownAccounts.some(
-                        (account) => account.id === value,
-                      );
-                      set({
-                        ...(isTracking
-                          ? { paidByCardId: isCard ? value : null }
-                          : {}),
-                        ...(shownAccounts.length > 0
-                          ? { accountId: isAccount ? value : null }
-                          : {}),
-                        ...(isKeptInAsked && !isKeptInChosen
-                          ? {
-                              keptInAccountId:
-                                isAccount &&
-                                openAccounts.some(
-                                  (account) => account.id === value,
-                                )
-                                  ? value
-                                  : null,
-                            }
-                          : {}),
-                      });
+                      if (!isTracking) moveOn();
+                    }}
+                  />
+                )}
+                {!isFeeBill && (
+                  <AddHereDoor
+                    kinds={isTracking ? ['card', 'account'] : ['account']}
+                    fits={fitsPayWay}
+                    onAdded={({ kind, id }) => {
+                      choosePayWay(id, kind === 'card', kind === 'account', 1);
                       if (!isTracking) moveOn();
                     }}
                   />
@@ -1741,6 +1756,14 @@ function BillFormBody({
                         ? value
                         : null,
                     });
+                    moveOn();
+                  }}
+                />
+                <AddHereDoor
+                  kinds={['account']}
+                  onAdded={({ id }) => {
+                    setIsKeptInChosen(true);
+                    set({ keptInAccountId: id });
                     moveOn();
                   }}
                 />

@@ -74,6 +74,7 @@ import { fromDateInputValue } from '@/utils/dateInputUtils';
 import { getErrorMessage } from '@/utils/errorUtils';
 import { formatDateOrdinalUTC } from '@/utils/formatUtils';
 import { formatCentsShort } from '@/utils/moneyUtils';
+import AddHereDoor from '@apps/runway/components/AddHereDoor';
 import AccountPicker from '@apps/runway/components/AccountPicker';
 import ChangeSteps from '@apps/runway/components/ChangeSteps';
 import HorizonPlanView from '@apps/runway/components/HorizonPlanView';
@@ -2997,6 +2998,10 @@ function ItemSheet({
         none={{ value: NO_ACCOUNT, label: ACCOUNT_WORDS.notInAccount }}
         value={accountChoice}
         onChange={setAccountChoice}
+      />
+      <AddHereDoor
+        kinds={['account']}
+        onAdded={({ id }) => setAccountChoice(id)}
       />
       <ModalFooterActions
         note={error}
