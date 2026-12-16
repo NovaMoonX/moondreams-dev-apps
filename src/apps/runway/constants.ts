@@ -5496,6 +5496,12 @@ export const ACCOUNT_WORDS = {
   pendingCharges: 'Pending',
   whyCardMoney: 'Set aside here to pay what this card owes.',
   whyPending: "Charges the bank hasn't settled yet.",
+  pendingNone: 'No pending charges here right now.',
+  sumHow: 'How this share is worked out',
+  sumBalance: 'Balance',
+  sumTakeOut: (name: string) => `Take out ${name}`,
+  sumOther: 'Take out everything else',
+  sumResult: 'Free to Spend here',
   holdsNothingToPick:
     'Add a bill, goal or envelope first, then say where it sits.',
   holdsSave: 'Save',

@@ -316,6 +316,7 @@ const cardSetup = (extra: Partial<Setup> = {}): Setup => ({
     ],
   });
   assert.equal(byId.a.pendingCents, 4_000);
+  assert.deepEqual(byId.a.pending, [{ id: 'd', cents: 4_000 }]);
   assert.equal(byId.a.freeCents, 96_000);
 }
 

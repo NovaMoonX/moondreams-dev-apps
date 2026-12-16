@@ -83,6 +83,10 @@ import {
   setAccountHolds,
   setMainAccount,
 } from '@apps/runway/store/actions/accountActions';
+import CardSheets from '@apps/runway/components/CardSheets';
+import type { OpenedCard } from '@apps/runway/components/CardSheets';
+import { selectAllPurchases } from '@apps/runway/store/selectors/emailSelectors';
+import { afterBackLayersClose } from '@/hooks/useBackHistory';
 import { selectAccountShares } from '@apps/runway/store/selectors/accountShareSelectors';
 import { selectBankBacking } from '@apps/runway/store/selectors/balanceSelectors';
 import { selectBalances } from '@apps/runway/store/selectors/billCoverSelectors';
@@ -173,11 +177,15 @@ function AccountSheet({
   const [isShowingMoves, setIsShowingMoves] = useState(false);
   const routes = useAppSelector(selectRouteMemories);
   const moneyRoutes = useAppSelector(selectOpenRoutes);
-  const { openRoutes, openDay } = useRunwayUrlState();
+  const { openRoutes, openDay, showPurchaseOnSpend, showOnPlan } =
+    useRunwayUrlState();
   const movesIn = useAppSelector((state) =>
     selectIsLedgerReady(state) ? selectHomeMoves(state, today) : null,
   );
-  const cardNameOf = getCardNamer(useAppSelector(selectAllCards));
+  const allCards = useAppSelector(selectAllCards);
+  const cardNameOf = getCardNamer(allCards);
+  const allPurchases = useAppSelector(selectAllPurchases);
+  const [openCard, setOpenCard] = useState<OpenedCard | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const nameOf = (id: string) =>
@@ -499,6 +507,12 @@ function AccountSheet({
             kind,
           },
         ];
+  const cardOf = (cardId: string) => {
+    const card = allCards.find((entry) => entry.id === cardId);
+    return card === undefined
+      ? undefined
+      : { id: card.id, issuer: card.issuer, linkId: card.linkId };
+  };
   const getShareRows = (own: AccountShare): ContentsRow[] => [
     ...own.held.flatMap((line) => toNamedRow(line, 'held')),
     ...own.counted.flatMap((line) => toNamedRow(line, 'counted')),
@@ -510,6 +524,7 @@ function AccountSheet({
         emoji: null,
         cents: entry.cents,
         kind: 'card',
+        card: cardOf(entry.cardId),
         detail:
           names.length > 0 ? joinNames(names) : ACCOUNT_WORDS.cardMoneyOther,
       };
@@ -788,6 +803,25 @@ function AccountSheet({
               {unplacedNotice}
             </>
           }
+          pendingPurchases={allPurchases.filter((purchase) =>
+            (share?.pending ?? []).some((entry) => entry.id === purchase.id),
+          )}
+          looks={looks}
+          onOpenPurchase={(purchaseId) => void showPurchaseOnSpend(purchaseId)}
+          onOpenCard={(cardId) => setOpenCard({ cardId, view: 'menu' })}
+          onOpenItem={(itemId) => {
+            const section = (
+              [
+                ['goals', goals],
+                ['horizon', events],
+                ['envelopes', envelopes],
+                ['bills', bills],
+              ] as const
+            ).find(([, list]) => list.some(({ item }) => item.id === itemId));
+            if (section === undefined) return;
+            onClose();
+            afterBackLayersClose(() => void showOnPlan(section[0], { itemId }));
+          }}
           onBack={() => goTo('menu')}
           onChooseHolds={() => openHolds('contents')}
         />
@@ -1116,6 +1150,7 @@ function AccountSheet({
           onClose={() => setIsShowingMoves(false)}
         />
       )}
+      <CardSheets cards={allCards} open={openCard} onChange={setOpenCard} />
     </FormSheet>
   );
 }

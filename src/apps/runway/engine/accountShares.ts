@@ -77,6 +77,8 @@ export interface AccountShare {
   cardMoney: CardMoneyHere[];
   /** A pending charge on this account. */
   pendingCents: Cents;
+  /** The charges that make up `pendingCents`, one per purchase. */
+  pending: ShareItem[];
   /** Its own share of Free to Spend; negative when more is placed here than it holds; null while the balance is unknown. */
   freeCents: Cents | null;
 }
@@ -245,11 +247,11 @@ export function getAccountShares(input: AccountSharesInput): AccountShares {
     )
     .reduce(
       (byId, purchase) =>
-        byId.set(
-          purchase.accountId ?? '',
-          (byId.get(purchase.accountId ?? '') ?? 0) + purchase.amountCents,
-        ),
-      new Map<string, Cents>(),
+        byId.set(purchase.accountId ?? '', [
+          ...(byId.get(purchase.accountId ?? '') ?? []),
+          { id: purchase.id, cents: purchase.amountCents },
+        ]),
+      new Map<string, ShareItem[]>(),
     );
 
   const pairedMoves = input.purchases.flatMap((into) => {
@@ -426,7 +428,8 @@ export function getAccountShares(input: AccountSharesInput): AccountShares {
       cents: sum(list.map((row) => row.cents)),
       itemIds: [...new Set(list.flatMap((row) => row.itemIds))],
     }));
-    const pendingCents = pendingByAccount.get(cash.id) ?? 0;
+    const pending = pendingByAccount.get(cash.id) ?? [];
+    const pendingCents = sum(pending.map((entry) => entry.cents));
     const heldItems = mine
       .filter((item) => item.isHeld)
       .map(({ id, cents }) => ({ id, cents }));
@@ -444,6 +447,7 @@ export function getAccountShares(input: AccountSharesInput): AccountShares {
       counted: countedItems,
       cardMoney,
       pendingCents,
+      pending,
       freeCents: cash.cents === null ? null : cash.cents - placedCents,
     };
   });

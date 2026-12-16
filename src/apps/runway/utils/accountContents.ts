@@ -17,6 +17,8 @@ export interface ContentsRow {
   kind: ContentsKind;
   /** A line under the name, for rows that say what their money is for. */
   detail?: string | null;
+  /** The card a 'card' row stands for, so it leads with its bank's logo and opens its sheet. */
+  card?: { id: string; issuer: string; linkId: string | null };
 }
 
 export const formatSigned = (cents: number) =>
