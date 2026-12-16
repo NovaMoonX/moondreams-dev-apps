@@ -10,8 +10,13 @@ import { useSheetHistory } from '@/hooks/useBackHistory';
 import { useMediaQuery } from '@/hooks/useMediaQuery';
 
 export interface ViewerPicture {
-  src: string;
+  /** Null while the picture is still opening (a sealed one fetched as the person steps to it). */
+  src: string | null;
   label: string | null;
+  /** True when it could not be opened at all. */
+  isFailed?: boolean;
+  /** Said in place of "Opening…" when the caller holds the picture back (amounts hidden). */
+  heldNote?: string;
 }
 
 export interface ViewerSlide {
@@ -24,7 +29,8 @@ export interface ViewerSlide {
 interface ImageViewerProps {
   slides: ViewerSlide[];
   startIndex: number;
-  onClose: () => void;
+  /** Called with the slide that was showing, so a row behind the viewer can land on it. */
+  onClose: (index: number) => void;
   /** What the pictures are, for screen readers; defaults to screenshots. */
   label?: string;
 }
@@ -131,7 +137,10 @@ function ImageViewer({
   const lastTap = useRef<{ at: number; x: number; y: number } | null>(null);
   const area = useRef<HTMLDivElement | null>(null);
   const root = useRef<HTMLDivElement | null>(null);
-  const { dialogId, onDialogClose } = useSheetHistory(true, onClose);
+  const shownIndex = useRef(startIndex);
+  const { dialogId, onDialogClose } = useSheetHistory(true, () =>
+    onClose(shownIndex.current),
+  );
   const slide = slides[index] ?? slides[0];
   const hasSlide = slide !== undefined;
   const count = slides.length;
@@ -156,6 +165,10 @@ function ImageViewer({
           ),
     );
   }, []);
+
+  useEffect(() => {
+    shownIndex.current = index;
+  }, [index]);
 
   useEffect(() => {
     const opener = document.activeElement;
@@ -542,9 +555,9 @@ function ImageViewer({
             transform: `translate(${dragX + zoom.x}px, ${zoom.y}px) scale(${zoom.scale})`,
           }}
         >
-          {shown.map((picture) => (
+          {shown.map((picture, pictureIndex) => (
             <figure
-              key={picture.src}
+              key={`${index}-${pictureIndex}`}
               className='flex h-full min-w-0 flex-1 flex-col items-center justify-center gap-2'
             >
               {picture.label ? (
@@ -552,17 +565,25 @@ function ImageViewer({
                   {picture.label}
                 </figcaption>
               ) : null}
-              <FallbackImage
-                src={picture.src}
-                alt={picture.label ?? slide.caption ?? 'Screenshot'}
-                draggable={false}
-                className='min-h-0 max-w-full flex-1 rounded-lg object-contain select-none'
-                fallback={
-                  <p className='text-sm text-white/70'>
-                    Couldn&apos;t load this picture.
-                  </p>
-                }
-              />
+              {picture.src === null ? (
+                <p className='text-sm text-white/70' role='status'>
+                  {picture.isFailed
+                    ? 'Couldn’t load this picture.'
+                    : (picture.heldNote ?? 'Opening…')}
+                </p>
+              ) : (
+                <FallbackImage
+                  src={picture.src}
+                  alt={picture.label ?? slide.caption ?? 'Screenshot'}
+                  draggable={false}
+                  className='min-h-0 max-w-full flex-1 rounded-lg object-contain select-none'
+                  fallback={
+                    <p className='text-sm text-white/70'>
+                      Couldn&apos;t load this picture.
+                    </p>
+                  }
+                />
+              )}
             </figure>
           ))}
         </div>
@@ -621,7 +642,7 @@ function ImageViewer({
         >
           {slide.pictures.map((picture, pictureIndex) => (
             <Button
-              key={picture.src}
+              key={pictureIndex}
               type='button'
               size='sm'
               rounded='full'

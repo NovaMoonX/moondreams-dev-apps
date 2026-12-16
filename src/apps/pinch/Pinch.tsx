@@ -50,6 +50,7 @@ import { PinchOverlayContext } from '@apps/pinch/hooks/usePinchOverlay';
 import { PinchSessionContext } from '@apps/pinch/hooks/usePinchSession';
 import { useOutsideChanges } from '@apps/pinch/hooks/useOutsideChanges';
 import { useFreezePastDays } from '@apps/pinch/hooks/useFreezePastDays';
+import { useSourcePictures } from '@apps/pinch/hooks/useSourcePictures';
 import { usePinchSync } from '@apps/pinch/hooks/usePinchSync';
 import { usePinchTheme } from '@apps/pinch/hooks/usePinchTheme';
 import {
@@ -275,6 +276,7 @@ function Pinch() {
   useLoadFeatureGates('pinch', user?.uid ?? null);
   usePinchSync(user?.uid ?? null, shownMonth);
   useFreezePastDays(user?.uid ?? null);
+  useSourcePictures(user?.uid ?? null);
 
   const requestedTab = searchParams.get('tab');
   const activeTab: PinchTab =
