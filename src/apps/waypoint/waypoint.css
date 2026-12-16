@@ -114,3 +114,99 @@ html.waypoint-theme.dark {
   --waypoint-warning-tint: #2e2213;
   --waypoint-warning-edge: color-mix(in oklab, var(--color-warning) 30%, transparent);
 }
+
+/* The printed plan: with the preview open, everything but its overlay leaves the paper, and the overlay stops being a fixed, scrolling card. */
+@media print {
+  @page {
+    size: letter portrait;
+    margin: 0.5in;
+  }
+
+  html:has(.print-plan),
+  body:has(.print-plan) {
+    height: auto !important;
+    overflow: visible !important;
+    background: #fff !important;
+  }
+
+  body:has(.print-plan) > *:not(:has(.print-plan)) {
+    display: none !important;
+  }
+
+  body:has(.print-plan) .subview-backdrop {
+    position: static !important;
+    display: block !important;
+    height: auto !important;
+    overflow: visible !important;
+    padding: 0 !important;
+    background: none !important;
+  }
+
+  .print-plan-view {
+    max-width: none !important;
+    overflow: visible !important;
+    border-radius: 0 !important;
+    box-shadow: none !important;
+    background: #fff !important;
+  }
+
+  .print-plan-view::after,
+  .print-plan-view > div > .sticky,
+  .print-plan-view .form-footer,
+  .print-hide {
+    display: none !important;
+  }
+
+  .print-plan-view > div {
+    padding: 0 !important;
+  }
+
+  .print-plan {
+    color: #000;
+    font-size: 11pt;
+  }
+
+  .print-paper {
+    padding: 0 !important;
+    border: 0 !important;
+    border-radius: 0 !important;
+    box-shadow: none !important;
+    margin: 0 !important;
+  }
+
+  .print-plan * {
+    color: #000 !important;
+    background: none !important;
+  }
+
+  .print-title {
+    font-size: 24pt;
+  }
+
+  .print-day-heading {
+    font-size: 18pt;
+  }
+
+  .print-plan .text-sm {
+    font-size: 10pt;
+  }
+
+  .print-plan .text-xs,
+  .print-notes {
+    font-size: 9.5pt;
+  }
+
+  .print-day,
+  .print-bookings {
+    break-before: page;
+  }
+
+  .print-day {
+    break-inside: avoid;
+  }
+
+  .print-row,
+  .print-booking {
+    break-inside: avoid;
+  }
+}
