@@ -91,9 +91,10 @@ def load_rules(text):
     urllib.request.urlopen(req).read()
 
 
-PERSONAL = dict(id='p1', tripId='t1', dayIndex=1, title='Snacks', amount=1250, currency='USD', status='EXPECTED',
-                category='FOOD', customCategoryLabel=None, note=None, reopenedAt=None, createdAt=NOW, lastEditedAt=NOW)
-LEGACY = {k: v for k, v in PERSONAL.items() if k != 'reopenedAt'}
+PERSONAL = dict(id='p1', tripId='t1', dayIndex=1, title='Snacks', amount=1250, amountMin=None, amountMax=None, currency='USD',
+                status='EXPECTED', category='FOOD', customCategoryLabel=None, note=None, reopenedAt=None, createdAt=NOW, lastEditedAt=NOW)
+LEGACY = {k: v for k, v in PERSONAL.items() if k not in ('reopenedAt', 'amountMin', 'amountMax')}
+RANGE = dict(PERSONAL, amount=None, amountMin=4000, amountMax=6000)
 
 
 def shared_expense(payer, status):
@@ -119,6 +120,13 @@ def run_matrix(t):
         check(f'personal read [{a}]', get(item, tok))
         check(f'personal list [{a}]', get(base, tok))
         check(f'personal create [{a}]', commit(tok, [put_new(f'{base}/p2', dict(PERSONAL, id='p2'))]))
+        check(f'personal create range [{a}]', commit(tok, [put_new(f'{base}/p3', dict(RANGE, id='p3'))]))
+        admin([put(f'{base}/p3', dict(RANGE, id='p3'))])
+        check(f'personal read range [{a}]', get(f'{base}/p3', tok))
+        check(f'personal exact to range [{a}]', commit(tok, [patch(item, {'amount': None, 'amountMin': 4000, 'amountMax': 6000, 'lastEditedAt': NOW + 1})]))
+        admin([rm(f'{base}/p3'), put(item, RANGE)])
+        check(f'personal mark paid range without amount [{a}]', commit(tok, [patch(item, {'status': 'PAID', 'reopenedAt': None, 'lastEditedAt': NOW + 1})]))
+        admin([put(item, PERSONAL)])
         check(f'personal mark paid [{a}]', commit(tok, [patch(item, {'status': 'PAID', 'reopenedAt': None, 'lastEditedAt': NOW + 1})]))
         check(f'personal put back [{a}]', commit(tok, [patch(item, {'reopenedAt': NOW + 2, 'lastEditedAt': NOW + 2})]))
         check(f'personal delete [{a}]', commit(tok, [rm(item)]))
@@ -132,6 +140,7 @@ def run_matrix(t):
         'id not its own': [put_new(f'{base}/x2', dict(PERSONAL, id='other'))],
         'no title': [put_new(f'{base}/x3', dict(PERSONAL, id='x3', title=''))],
         'negative amount': [put_new(f'{base}/x4', dict(PERSONAL, id='x4', amount=-5))],
+        'negative amountMin': [put_new(f'{base}/x7', dict(RANGE, id='x7', amountMin=-1))],
         'unknown status': [put_new(f'{base}/x5', dict(PERSONAL, id='x5', status='CLOSED'))],
         'reopenedAt text': [put_new(f'{base}/x6', dict(PERSONAL, id='x6', reopenedAt='yesterday'))],
         'update adds field': [patch(item, {'sharedWith': ['someone']})],
@@ -141,7 +150,7 @@ def run_matrix(t):
     for label, writes in shaped.items():
         admin([put(item, PERSONAL)])
         check(f'personal {label} [owner]', commit(own, writes))
-        admin([rm(f'{base}/x{i}') for i in range(1, 7)])
+        admin([rm(f'{base}/x{i}') for i in range(1, 8)])
     check('personal other folder [owner]', commit(own, [put_new(f'apps/waypoint/personalExpenses/{owner_uid}/other/o1', {'a': 1})]))
 
     todos = f'apps/waypoint/personalChecklist/{owner_uid}/items'
@@ -170,7 +179,7 @@ def run_matrix(t):
 
 SHARED_ALLOW = {'shared expected put back [admin]', 'shared expected put back [editor]', 'shared expected put back [payer]',
                 'shared paid mark unpaid [payer]', 'shared paid link [admin]', 'shared paid link [editor]', 'shared paid link [payer]'}
-EXPECT_ALLOW = {f'personal {x} [owner]' for x in ('read', 'list', 'create', 'mark paid', 'put back', 'delete')} \
+EXPECT_ALLOW = {f'personal {x} [owner]' for x in ('read', 'list', 'create', 'create range', 'read range', 'exact to range', 'mark paid', 'put back', 'delete')} \
     | {'legacy personal update [owner]'} | SHARED_ALLOW \
     | {f'private to-do {x} [owner]' for x in ('read', 'create', 'delete')}
 

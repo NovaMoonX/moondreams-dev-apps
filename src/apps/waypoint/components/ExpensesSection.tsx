@@ -57,13 +57,14 @@ import MarkExpensePaidModal, {
 import {
   createExpense,
   createPersonalExpense,
+  markPersonalExpensePaid,
+  markPersonalExpenseUnpaid,
   deleteExpense,
   deletePersonalExpense,
   markExpensePaid,
   markExpenseUnpaid,
   putExpenseBack,
   putPersonalExpenseBack,
-  setPersonalExpenseStatus,
   removeEarlyPayment,
   setEarlyPayment,
   setEarlyPaymentReturned,
@@ -116,7 +117,9 @@ import {
   getResolvedExpenseAmount,
   getSplitMemberIds,
   scaleAmount,
+  type MoneyRange,
 } from '@apps/waypoint/utils/splitCalculators';
+import { formatPersonalRange, readPersonalAmount } from '@apps/waypoint/utils/personalAmount';
 
 interface ExpensesSectionProps {
   trip: TripSpace;
@@ -198,14 +201,15 @@ const parseDayTotalKind = (stored: unknown): DayTotalKind | null =>
 
 const currencyFormatters = new Map<string, Intl.NumberFormat>();
 
-// An en dash, not a hyphen: it lets a long range wrap there instead of overflowing its box.
+// A long range wraps before its en dash, never after it, so a second line reads as the upper end, not another figure.
 function formatTotal(min: number, max: number, currency: string) {
   const formatter =
     currencyFormatters.get(currency) ?? new Intl.NumberFormat(undefined, { style: 'currency', currency });
   currencyFormatters.set(currency, formatter);
   const minimum = formatter.format(min);
-  return min === max ? minimum : `${minimum}\u2013${formatter.format(max)}`;
+  return min === max ? minimum : `${minimum}\u200B\u2013\u2060${formatter.format(max)}`;
 }
+
 
 interface SplitShare {
   uid: string;
@@ -486,7 +490,7 @@ function ExpensesSection({ trip, currentUserId }: ExpensesSectionProps) {
     totalsView === 'me'
       ? computeMemberTotals(countedFiltered, memberIds, currentUserId).myTotal
       : toTotalsView(computeExpenseTotals(countedFiltered, memberIds).total);
-  const totalCards: { label: string; total: TripExpenseTotals['total']; personal: number }[] =
+  const totalCards: { label: string; total: TripExpenseTotals['total']; personal: MoneyRange }[] =
     totalsView === 'me'
       ? [
           { label: 'Paid by me', total: myTotals.paidByMe, personal: personalTotals.paid },
@@ -598,15 +602,24 @@ function ExpensesSection({ trip, currentUserId }: ExpensesSectionProps) {
     }
   };
 
-  const handleTogglePersonalStatus = async () => {
+  const handleMarkPersonalPaid = async (amount?: number) => {
     if (!personalFormExpense) {
       return;
     }
     await dispatch(
-      setPersonalExpenseStatus({
+      markPersonalExpensePaid({ uid: currentUserId, expenseId: personalFormExpense.id, amount }),
+    ).unwrap();
+    setPersonalFormExpense(null);
+  };
+
+  const handleMarkPersonalUnpaid = async () => {
+    if (!personalFormExpense) {
+      return;
+    }
+    await dispatch(
+      markPersonalExpenseUnpaid({
         uid: currentUserId,
         expenseId: personalFormExpense.id,
-        status: personalFormExpense.status === 'PAID' ? 'EXPECTED' : 'PAID',
         closeInstant: getCloseInstantOf(personalFormExpense.dayIndex, null),
       }),
     ).unwrap();
@@ -759,7 +772,7 @@ function ExpensesSection({ trip, currentUserId }: ExpensesSectionProps) {
                 </span>
               </span>
               <span className='shrink-0 font-semibold whitespace-nowrap'>
-                {formatTotal(expense.amount, expense.amount, currency)}
+                {formatPersonalRange(readPersonalAmount(expense), currency)}
               </span>
               <ChevronRight className='text-muted-foreground h-4 w-4 shrink-0' aria-hidden='true' />
             </div>
@@ -1308,7 +1321,7 @@ function ExpensesSection({ trip, currentUserId }: ExpensesSectionProps) {
     const singleRange = askedShared.length === 1 ? getDisplayRange(askedShared[0]) : null;
     const singleAmount = singleRange
       ? formatTotal(singleRange.min, singleRange.max, currency)
-      : formatTotal(askedPersonal[0]?.amount ?? 0, askedPersonal[0]?.amount ?? 0, currency);
+      : formatPersonalRange(askedPersonal[0] ? readPersonalAmount(askedPersonal[0]) : { min: 0, max: 0 }, currency);
     return (
       <div className='border-border bg-card space-y-4 rounded-2xl border p-5'>
         <div className='flex items-start gap-3'>
@@ -1429,7 +1442,7 @@ function ExpensesSection({ trip, currentUserId }: ExpensesSectionProps) {
             </>
           )}
         </p>
-        {personalTotals.total > 0 && (
+        {personalTotals.total.max > 0 && (
           <p className='text-muted-foreground flex items-start gap-1.5 text-xs'>
             <Lock className='mt-0.5 h-3 w-3 shrink-0' aria-hidden='true' />
             <span>The orange amount is what you&apos;re covering yourself. Only you see it, and it isn&apos;t in anyone else&apos;s totals.</span>
@@ -1448,13 +1461,13 @@ function ExpensesSection({ trip, currentUserId }: ExpensesSectionProps) {
               <p className='mt-1 text-base font-semibold text-balance sm:text-lg'>
                 {formatTotal(total.min, total.max, currency)}
               </p>
-              {personal > 0 && (
+              {personal.max > 0 && (
                 <>
                   <p className='bg-accent text-accent-foreground mt-1.5 inline-block max-w-full rounded-2xl px-2 py-0.5 text-xs font-medium text-balance'>
-                    + {formatTotal(personal, personal, currency)} personal
+                    + {formatPersonalRange(personal, currency)} personal
                   </p>
                   <p className='mt-1 text-sm font-semibold text-balance'>
-                    = {formatTotal(total.min + personal, total.max + personal, currency)}
+                    = {formatPersonalRange({ min: total.min + personal.min, max: total.max + personal.max }, currency)}
                   </p>
                 </>
               )}
@@ -1477,7 +1490,7 @@ function ExpensesSection({ trip, currentUserId }: ExpensesSectionProps) {
             </h3>
             <p className='text-muted-foreground -mt-1 text-sm'>
               Only you can see these
-              {personalExpenses.length > 0 && ` · ${formatTotal(personalTotals.total, personalTotals.total, currency)}`}
+              {personalTotals.total.max > 0 && ` · ${formatPersonalRange(personalTotals.total, currency)}`}
               {personalClosedPool.length > 0 && personalMatches === null && ` · ${personalClosedPool.length} closed`}
             </p>
           </div>
@@ -1824,7 +1837,8 @@ function ExpensesSection({ trip, currentUserId }: ExpensesSectionProps) {
           isSubmitting={isPersonalSubmitting}
           onSubmit={handlePersonalSubmit}
           onDelete={() => handlePersonalDelete(personalFormExpense)}
-          onToggleStatus={handleTogglePersonalStatus}
+          onMarkPaid={handleMarkPersonalPaid}
+          onMarkUnpaid={handleMarkPersonalUnpaid}
           isClosed={isPersonalClosed(personalFormExpense)}
           onPutBack={() => handlePutPersonalBack(personalFormExpense)}
           onClose={() => setPersonalFormExpense(null)}
