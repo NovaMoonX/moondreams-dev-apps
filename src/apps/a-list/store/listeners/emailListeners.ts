@@ -76,6 +76,7 @@ export function startEmailEventsListener(
           return {
             ...data,
             id: entry.id,
+            cancelCandidates: data.cancelCandidates ?? null,
             expiresAt: toMillis(data.expiresAt),
           } as AListEmailEvent;
         }),
