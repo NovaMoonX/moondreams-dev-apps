@@ -12,6 +12,7 @@ import { useAppSelector } from '@/store';
 import { getErrorMessage } from '@/utils/errorUtils';
 import { formatDateOrdinalUTC } from '@/utils/formatUtils';
 import { formatCents } from '@/utils/moneyUtils';
+import BankBadge from '@apps/runway/components/BankBadge';
 import ItemRow from '@apps/runway/components/ItemRow';
 import LeaveOutRow from '@apps/runway/components/LeaveOutRow';
 import PairOffer from '@apps/runway/components/PairOffer';
@@ -123,6 +124,39 @@ const useSideName = () => {
     getPairSideName(purchase, accounts, cardNameOf);
 };
 
+/** A move's mark: the card it pays (a card payment) or the account it leaves, as that bank's logo; an icon when neither is known. */
+function MoveMark({
+  purchases,
+  isCardPayment,
+}: {
+  purchases: readonly OpenPurchase[];
+  isCardPayment: boolean;
+}) {
+  const cards = useAppSelector((state) => state.runway.cards);
+  const accounts = useAppSelector((state) => state.runway.accounts);
+  const card = isCardPayment
+    ? cards.find((entry) =>
+        purchases.some((purchase) => purchase.paidByCardId === entry.id),
+      )
+    : undefined;
+  const account = accounts.find((entry) => entry.id === purchases[0].accountId);
+  if (card) return <BankBadge name={card.issuer} linkId={card.linkId} />;
+  if (account)
+    return <BankBadge name={account.institution} linkId={account.linkId} />;
+  return (
+    <span
+      className='border-border bg-accent text-muted-foreground grid size-10 shrink-0 place-items-center rounded-xl border'
+      aria-hidden='true'
+    >
+      {isCardPayment ? (
+        <CreditCard className='h-4 w-4' />
+      ) : (
+        <ArrowLeftRight className='h-4 w-4' />
+      )}
+    </span>
+  );
+}
+
 const getMoveTitle = (purchase: OpenPurchase) =>
   purchase.label?.trim() ||
   purchase.merchant?.trim() ||
@@ -215,16 +249,10 @@ function AccountMovesScreen({ onClose }: AccountMovesScreenProps) {
                     key={purchase.id}
                     name={title}
                     leading={
-                      <span
-                        className='border-border bg-accent text-muted-foreground grid size-10 shrink-0 place-items-center rounded-xl border'
-                        aria-hidden='true'
-                      >
-                        {isCardPaymentKind(purchase) ? (
-                          <CreditCard className='h-4 w-4' />
-                        ) : (
-                          <ArrowLeftRight className='h-4 w-4' />
-                        )}
-                      </span>
+                      <MoveMark
+                        purchases={[purchase]}
+                        isCardPayment={isCardPaymentKind(purchase)}
+                      />
                     }
                     detail={detail}
                     figure={figure}
@@ -261,16 +289,10 @@ function AccountMovesScreen({ onClose }: AccountMovesScreenProps) {
                     key={pair.out.id}
                     name={title}
                     leading={
-                      <span
-                        className='border-border bg-accent text-muted-foreground grid size-10 shrink-0 place-items-center rounded-xl border'
-                        aria-hidden='true'
-                      >
-                        {pair.kind === 'cardPayment' ? (
-                          <CreditCard className='h-4 w-4' />
-                        ) : (
-                          <ArrowLeftRight className='h-4 w-4' />
-                        )}
-                      </span>
+                      <MoveMark
+                        purchases={[pair.out, pair.into]}
+                        isCardPayment={pair.kind === 'cardPayment'}
+                      />
                     }
                     detail={detail}
                     figure={figure}

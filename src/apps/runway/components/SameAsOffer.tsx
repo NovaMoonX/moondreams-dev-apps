@@ -9,6 +9,7 @@ import { getErrorMessage } from '@/utils/errorUtils';
 import { formatDateOrdinalUTC } from '@/utils/formatUtils';
 import { formatCents } from '@/utils/moneyUtils';
 import ItemRow from '@apps/runway/components/ItemRow';
+import PurchaseMark from '@apps/runway/components/PurchaseMark';
 import { NEEDS_HOME_WORDS } from '@apps/runway/constants';
 import { findPurchaseMatches } from '@apps/runway/engine/matching';
 import { useMergeWithUndo } from '@apps/runway/hooks/useBankMatch';
@@ -87,6 +88,14 @@ export function SameAsChoices({
             <ItemRow
               key={typed.id}
               name={name}
+              leading={
+                <PurchaseMark
+                  logo={purchase.merchantLogo ?? null}
+                  domain={purchase.merchantDomain ?? null}
+                  name={name}
+                  emoji={null}
+                />
+              }
               detail={detail}
               figure={formatCents(typed.amountCents)}
               ariaLabel={`${name}, ${detail}`}

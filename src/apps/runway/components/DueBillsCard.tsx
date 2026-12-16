@@ -213,7 +213,7 @@ function DueBillRow({ due, payment, emoji, today, onOpen }: DueBillRowProps) {
         aria-label={DUE_WORDS.openBills(name)}
         onClick={onOpen}
       >
-        <ItemBadge name={name} emoji={emoji} />
+        <ItemBadge name={name} emoji={emoji} itemId={due.billId} />
         <span className='block min-w-0 flex-1'>
           <span className='line-clamp-2 font-medium break-words'>{name}</span>
           <span
@@ -310,7 +310,7 @@ function DueCostRow({
         aria-label={DUE_WORDS.openBills(name)}
         onClick={() => setIsOpen(true)}
       >
-        <ItemBadge name={name} emoji={emoji} />
+        <ItemBadge name={name} emoji={emoji} itemId={due.itemId} />
         <span className='block min-w-0 flex-1'>
           <span className='line-clamp-2 font-medium break-words'>{name}</span>
           <span
@@ -426,6 +426,7 @@ function AutoCheckRow({ check, emoji }: AutoCheckRowProps) {
   return (
     <>
       <ItemRow
+        logoItemId={check.billId}
         name={name}
         emoji={emoji}
         detail={

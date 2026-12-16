@@ -17,6 +17,10 @@ import {
 } from '@apps/runway/engine/mergeMatch';
 import { isCardFeeBill } from '@apps/runway/engine/cardFees';
 import { toItemLooks } from '@apps/runway/engine/itemLooks';
+import { getItemLogos, getPurchaseBrands } from '@apps/runway/engine/itemLogos';
+import { brandLogoUrl } from '@/utils/brandLogoUtils';
+import { getSyncedBrandsByKey } from '@apps/runway/engine/purchaseBrands';
+import { getBankLogoSrc } from '@apps/runway/utils/bankLogo';
 import { getTwinMergingIds } from '@apps/runway/engine/emailTwins';
 import {
   selectAllPurchases,
@@ -1380,6 +1384,12 @@ const selectKnownPurchases = createSelector(
   },
 );
 
+/** The newest synced charge with a logo or website, by merchant key, for a purchase read from email to borrow from. */
+export const selectSyncedBrandsByKey = createSelector(
+  [selectKnownPurchases],
+  (purchases) => getSyncedBrandsByKey(purchases),
+);
+
 /** The recent window's purchases and those of the period Spend is showing, newest day first and, within a day, the last one added first. A card payment or move the bank flagged waits under Account moves instead. */
 export const selectSpendPurchases = createSelector(
   [selectKnownPurchases],
@@ -1894,6 +1904,49 @@ export const selectPayerMemories = createSelector(
 /** The cards that can take a new charge, oldest first. */
 export const selectCards = createSelector([selectAllCards], (cards) =>
   cards.filter((card) => card.archivedAt === null),
+);
+
+/** The logo or website each bill and horizon cost's charges carry, by item id. */
+export const selectItemPurchaseBrands = createSelector(
+  [
+    selectVersions,
+    selectKnownPurchases,
+    (state: RootState) => state.runway.matchKeys,
+  ],
+  (versions, purchases, matchKeys) =>
+    getPurchaseBrands(versions, purchases, matchKeys),
+);
+
+const selectCardBankLogos = createSelector(
+  [selectAllCards, (state: RootState) => state.runway.links],
+  (cards, links) =>
+    new Map(
+      cards.flatMap((card) => {
+        const src = getBankLogoSrc(
+          links.find((link) => link.id === card.linkId) ?? null,
+          card.issuer,
+        );
+        return src === null ? [] : [[card.id, src] as const];
+      }),
+    ),
+);
+
+/** The logo a bill or horizon cost wears in place of its first letter, by item id; an item with an emoji of its own, an envelope and a goal are absent. */
+export const selectItemLogos = createSelector(
+  [
+    selectVersions,
+    (state: RootState) => state.runway.matchBrands,
+    selectItemPurchaseBrands,
+    selectCardBankLogos,
+  ],
+  (versions, matchBrands, purchaseBrands, cardLogos) =>
+    getItemLogos({
+      versions,
+      matchBrands,
+      purchaseBrands,
+      cardLogos,
+      getDomainLogo: brandLogoUrl,
+    }),
 );
 
 const selectAccountList = (state: RootState) => state.runway.accounts;

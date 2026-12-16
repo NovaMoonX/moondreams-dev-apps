@@ -313,6 +313,7 @@ function DraftLine({
   return (
     <>
       <ItemRow
+        logoItemId={line.itemId}
         name={name}
         emoji={emoji}
         detail={detail.text}

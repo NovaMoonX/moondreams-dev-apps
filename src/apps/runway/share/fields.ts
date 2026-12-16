@@ -451,6 +451,8 @@ const PLAN_ITEM_DOC_FIELDS = {
 const MATCH_SEALED_FIELDS = {
   merchantKeys: 'notUseful',
   sourceKeys: 'notUseful',
+  logo: 'notUseful',
+  domain: 'notUseful',
 } satisfies Record<keyof MatchSealed, ShareDecision>;
 
 const CARD_DOC_FIELDS = {
@@ -817,6 +819,7 @@ const PURCHASE_SEALED_FIELDS = {
   amountCents: 'shared',
   merchant: 'shared',
   merchantLogo: 'notUseful',
+  merchantDomain: 'notUseful',
   bankName: 'notUseful',
   category: 'notUseful',
   ruleId: 'notUseful',
@@ -1014,6 +1017,7 @@ const DONE_FOR_YOU_SUBJECT_FIELDS = {
   purchaseId: 'never',
   merchant: 'never',
   merchantLogo: 'never',
+  merchantDomain: 'never',
   amountCents: 'never',
   ruleId: 'never',
   billId: 'never',
@@ -1158,6 +1162,7 @@ export const SHARE_FIELDS = {
 
 /** Exported types that are not stored, so have no fields to decide. */
 export const NOT_STORED: Record<string, string> = {
+  MatchBrand: 'opened view of the logo and website kept in MatchSealed',
   OpenPlan: 'decrypted view of PlanDoc',
   OpenAccount: 'decrypted view of AccountDoc',
   OpenCard: 'decrypted view of CardDoc',
