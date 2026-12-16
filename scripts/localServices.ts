@@ -70,12 +70,12 @@ const SERVICES: Record<FixtureService, ServiceInfo> = {
     caution: 'Real Gemini speech is billed per request.',
   },
   youtube: {
-    apps: 'Helm (videos for things saved to learn later)',
-    appIds: ['helm'],
+    apps: "Helm (videos for things saved to learn later) and Pinch (a video channel's picture for a recipe source)",
+    appIds: ['helm', 'pinch'],
     keys: ['YOUTUBE_API_KEY'],
     isBound: false,
     setup:
-      'add YOUTUBE_API_KEY=... to functions/.env.local (read at run time; without it the emulator shows two sample videos)',
+      'add YOUTUBE_API_KEY=... to functions/.env.local (read at run time; without it the emulator shows two sample videos and a sample channel)',
     caution: 'Each search counts against the YouTube Data API daily quota.',
   },
   omdb: {

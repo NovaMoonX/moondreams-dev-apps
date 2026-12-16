@@ -175,7 +175,7 @@ function SideSheetPanel({ onClose, title, children, footer }: Omit<SideSheetProp
         aria-modal='true'
         aria-label={title}
         className={join(
-          'side-sheet-panel bg-background border-border absolute inset-y-0 left-0 flex w-[min(20rem,85vw)] touch-pan-y flex-col overscroll-contain border-r shadow-xl',
+          'side-sheet-panel bg-background border-border absolute inset-y-0 left-0 flex w-[min(20rem,85vw)] touch-pan-y flex-col overscroll-y-contain border-r shadow-xl',
           !isDragging && 'transition-transform duration-200 motion-reduce:transition-none',
         )}
         style={{ transform: `translateX(${translate})` }}
@@ -194,7 +194,7 @@ function SideSheetPanel({ onClose, title, children, footer }: Omit<SideSheetProp
             <X className='h-5 w-5' />
           </Button>
         </div>
-        <div className='min-h-0 flex-1 touch-pan-y overflow-y-auto overscroll-contain px-4 pb-4 pl-[max(1rem,env(safe-area-inset-left))]'>
+        <div className='min-h-0 flex-1 touch-pan-y overflow-y-auto overscroll-y-contain px-4 pb-4 pl-[max(1rem,env(safe-area-inset-left))]'>
           {typeof children === 'function' ? children(close) : children}
         </div>
         {footer && (
