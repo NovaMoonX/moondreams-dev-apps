@@ -43,6 +43,7 @@ import {
 } from '@apps/waypoint/hooks/useShownTravelInfos';
 import {
   deleteTravelInfo,
+  joinTravelInfo,
   leaveTravelInfo,
   saveTravelInfo,
   type TravelDraft,
@@ -66,7 +67,10 @@ import type {
 import {
   TRAVEL_WAY_LABELS,
   formatTravellerNames,
+  formatMarkerTime,
+  getJoinableJourneys,
   getJourneyFor,
+  getTravelMarkers,
   getTripLeg,
   isTimedWay,
 } from '@apps/waypoint/utils/travelInfo';
@@ -93,6 +97,8 @@ interface TravelInfoFlowProps {
   direction?: Dir;
   /** Opened from the ask, so it offers a way to stop asking. */
   isAsked?: boolean;
+  /** An Admin adding travel for this member, who hasn't added theirs. */
+  forUid?: string | null;
 }
 
 interface Side {
@@ -106,6 +112,8 @@ interface Side {
   /** The day the flight leaves, asked before the lookup. */
   flightDayIndex: number;
   found: FoundLeg | null;
+  /** The journey joined instead of one's own: `null` for one's own, `undefined` until asked. */
+  joinId: string | null | undefined;
 }
 
 interface FoundLeg {
@@ -132,7 +140,14 @@ interface Lookup {
 
 const WAYS = Object.keys(TRAVEL_WAY_LABELS) as Way[];
 const MAX_DAY_PILLS = 6;
+const MAX_JOIN_PILLS = 6;
 const OTHER_DAY = 'OTHER';
+const OWN_JOURNEY = 'OWN';
+
+const JOIN_DAY_FORMAT = new Intl.DateTimeFormat(undefined, {
+  weekday: 'short',
+  timeZone: 'UTC',
+});
 const FLIGHT_RE = /^([A-Z][A-Z0-9]|[A-Z0-9][A-Z])\s*(\d{1,4})$/;
 const AIRPORT_RE = /^[A-Z]{3}$/;
 const WEEKDAY_FORMAT = new Intl.DateTimeFormat(undefined, {
@@ -245,10 +260,11 @@ function toSide(dir: Dir, info: TravelInfo | null, lastDay: number): Side {
     isJustMe: false,
     flightDayIndex: dir === 'THERE' ? 0 : lastDay,
     found: null,
+    joinId: undefined,
   };
   if (info === null) return fresh;
   const leg = getTripLeg(info);
-  if (leg === null) return { ...fresh, way: info.way as Way };
+  if (leg === null) return { ...fresh, way: info.way as Way, joinId: null };
   const isHome = dir === 'HOME';
   const day = isHome ? leg.departDayIndex : leg.arriveDayIndex;
   const end = isHome || info.way !== 'FLYING' ? leg.from : leg.to;
@@ -262,6 +278,7 @@ function toSide(dir: Dir, info: TravelInfo | null, lastDay: number): Side {
     isJustMe: false,
     flightDayIndex: leg.departDayIndex ?? day ?? fresh.flightDayIndex,
     found: null,
+    joinId: null,
   };
 }
 
@@ -505,6 +522,7 @@ function TravelInfoFlowBody({
   travelInfoId = null,
   direction,
   isAsked = false,
+  forUid = null,
 }: TravelInfoFlowProps) {
   const dispatch = useAppDispatch();
   const { addToast } = useToast();
@@ -530,23 +548,41 @@ function TravelInfoFlowBody({
       : direction !== undefined
         ? [direction]
         : ['THERE', 'HOME'];
-  const existingOf = (dir: Dir) =>
-    target ?? getJourneyFor(infos, currentUserId, dir);
+  const selfId = forUid ?? currentUserId;
+  const existingOf = (dir: Dir) => target ?? getJourneyFor(infos, selfId, dir);
+  const nameOf = (uid: string) => memberName(uid) ?? 'Someone';
   const who: Who =
-    target === null || target.travellerIds.includes(currentUserId)
-      ? null
-      : {
-          name: formatTravellerNames(
-            target.travellerIds,
-            (uid) => memberName(uid) ?? 'Someone',
-          ),
-          isOne: target.travellerIds.length === 1,
-        };
+    forUid !== null
+      ? { name: nameOf(forUid), isOne: true }
+      : target === null || target.travellerIds.includes(currentUserId)
+        ? null
+        : {
+            name: formatTravellerNames(target.travellerIds, nameOf),
+            isOne: target.travellerIds.length === 1,
+          };
 
   const othersOn = (info: TravelInfo | null) =>
-    info === null || !info.travellerIds.includes(currentUserId)
+    forUid !== null ||
+    info === null ||
+    !info.travellerIds.includes(currentUserId)
       ? []
       : info.travellerIds.filter((uid) => uid !== currentUserId);
+  const canJoin = (dir: Dir) => {
+    const existing = existingOf(dir);
+    return (
+      existing === null ||
+      (existing.travellerIds.length === 1 &&
+        existing.travellerIds[0] === selfId)
+    );
+  };
+  const joinableOf = (dir: Dir) => {
+    const way = sides[dir].way;
+    return way === null || !canJoin(dir)
+      ? []
+      : getJoinableJourneys(infos, selfId, dir, way).slice(0, MAX_JOIN_PILLS);
+  };
+  const joinedOf = (dir: Dir) =>
+    joinableOf(dir).find((info) => info.id === sides[dir].joinId) ?? null;
   const othersLine = (info: TravelInfo | null) =>
     formatTravellerNames(othersOn(info), (uid) => memberName(uid) ?? 'Someone');
 
@@ -594,6 +630,19 @@ function TravelInfoFlowBody({
           await previous;
           const side = sides[dir];
           const existing = existingOf(dir);
+          const joined = joinedOf(dir);
+          if (joined !== null) {
+            await dispatch(
+              joinTravelInfo({
+                uid: currentUserId,
+                trip,
+                travelInfo: joined,
+                travellerId: selfId,
+                own: existing,
+              }),
+            ).unwrap();
+            return;
+          }
           const isLeaving =
             existing !== null && side.isJustMe && othersOn(existing).length > 0;
           const draft: TravelDraft = {
@@ -602,7 +651,7 @@ function TravelInfoFlowBody({
             way: side.way as Way,
             travellerIds: isLeaving
               ? [currentUserId]
-              : (existing?.travellerIds ?? [currentUserId]),
+              : (existing?.travellerIds ?? [selfId]),
             legs: patchLegs(dir, side, existing, lastDay),
           };
           await (isLeaving
@@ -696,17 +745,20 @@ function TravelInfoFlowBody({
     const others = othersLine(existingOf(dir));
     return {
       id: `${dir}-with`,
-      title: `Who are you travelling ${dir === 'THERE' ? 'there' : 'home'} with?`,
-      summaryLabel: dir === 'THERE' ? 'Going with' : 'Heading home with',
-      summaryValue: side.isJustMe ? 'Just me' : others,
+      title: `Change it for ${others} too?`,
+      summaryLabel:
+        dir === 'THERE'
+          ? 'Changes to the way there'
+          : 'Changes to the way home',
+      summaryValue: side.isJustMe ? 'Just mine' : `For you and ${others}`,
       isAnswered: true,
       render: ({ moveOn }) => (
         <PillGroup
-          label='Who you travel with'
+          label='Who the change is for'
           wrapsNarrow
           options={[
-            { value: 'ALL', label: `Me and ${others}` },
-            { value: 'ME', label: 'Just me' },
+            { value: 'ALL', label: 'Change for everyone on it' },
+            { value: 'ME', label: 'Change just mine' },
           ]}
           value={side.isJustMe ? 'ME' : 'ALL'}
           onChange={(value) => {
@@ -754,6 +806,71 @@ function TravelInfoFlowBody({
             />
           )}
         </div>
+      ),
+    };
+  };
+
+  const joinStep = (dir: Dir, way: Way): QuestionStep => {
+    const side = sides[dir];
+    const joined = joinedOf(dir);
+    const noun =
+      way === 'FLYING' ? 'flight' : way === 'DRIVING' ? 'car' : 'train or bus';
+    const detailOf = (info: TravelInfo) => {
+      const [marker] = getTravelMarkers([info]);
+      if (marker === undefined) return null;
+      const when = [
+        JOIN_DAY_FORMAT.format(
+          new Date(trip.startDate + marker.dayIndex * 86_400_000),
+        ),
+        formatMarkerTime(marker),
+      ]
+        .filter(Boolean)
+        .join(' ');
+      return [marker.flightLabel, when].filter(Boolean).join(' · ') || null;
+    };
+    const pillOf = (info: TravelInfo) =>
+      [formatTravellerNames(info.travellerIds, nameOf), detailOf(info)]
+        .filter(Boolean)
+        .join(' · ');
+    const joinedValue = (info: TravelInfo) =>
+      [
+        `With ${formatTravellerNames(info.travellerIds, nameOf)}`,
+        detailOf(info),
+      ]
+        .filter(Boolean)
+        .join(' · ');
+    return {
+      id: `${dir}-join`,
+      title: `Same ${noun} as someone?`,
+      summaryLabel: `Same ${noun}`,
+      summaryValue:
+        joined !== null
+          ? joinedValue(joined)
+          : side.joinId === null
+            ? 'No'
+            : 'Not answered yet',
+      isAnswered: side.joinId === null || joined !== null,
+      blocker: 'Pick one.',
+      render: ({ moveOn }) => (
+        <PillGroup
+          label={`Same ${noun} as someone`}
+          wrapsNarrow
+          options={[
+            ...joinableOf(dir).map((info) => ({
+              value: info.id,
+              label: pillOf(info),
+            })),
+            {
+              value: OWN_JOURNEY,
+              label: who === null ? 'No, my own' : 'No, their own',
+            },
+          ]}
+          value={side.joinId === null ? OWN_JOURNEY : (joined?.id ?? null)}
+          onChange={(value) => {
+            update(dir, { joinId: value === OWN_JOURNEY ? null : value });
+            moveOn();
+          }}
+        />
       ),
     };
   };
@@ -1131,11 +1248,19 @@ function TravelInfoFlowBody({
 
   const steps: QuestionStep[] = dirs.flatMap((dir) => {
     const way = sides[dir].way;
+    const isJoining = joinedOf(dir) !== null;
     return [
       ...(othersOn(existingOf(dir)).length > 0 ? [withStep(dir)] : []),
       wayStep(dir),
-      ...(way === 'FLYING' && isEasierPlanning ? [flightStep(dir)] : []),
-      ...(way !== null && isTimedWay(way) ? [detailsStep(dir, way)] : []),
+      ...(way !== null && joinableOf(dir).length > 0
+        ? [joinStep(dir, way)]
+        : []),
+      ...(way === 'FLYING' && isEasierPlanning && !isJoining
+        ? [flightStep(dir)]
+        : []),
+      ...(way !== null && isTimedWay(way) && !isJoining
+        ? [detailsStep(dir, way)]
+        : []),
     ];
   });
 

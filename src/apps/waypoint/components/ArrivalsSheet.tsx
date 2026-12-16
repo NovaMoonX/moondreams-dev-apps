@@ -1,10 +1,14 @@
 import { useState } from 'react';
 
 import { Button } from '@moondreamsdev/dreamer-ui/components';
-import { ChevronRight, House } from 'lucide-react';
+import { ChevronRight, House, Plus } from 'lucide-react';
 
+import ActionRow from '@/components/ActionRow';
+import BackHeading from '@/components/BackHeading';
 import DetailSheet from '@/components/DetailSheet';
 import SegmentedControl from '@/components/SegmentedControl';
+import { useUserInfo } from '@/hooks/useUserInfo';
+import UserAvatar from '@/ui/UserAvatar';
 import { getDayDateLabel } from '@/utils/dateRangeUtils';
 import { formatClockTime } from '@/utils/formatUtils';
 
@@ -14,9 +18,11 @@ import { useMemberNames } from '@apps/waypoint/hooks/useMemberNames';
 import { useShownTravelInfos } from '@apps/waypoint/hooks/useShownTravelInfos';
 import { canWriteTravel } from '@apps/waypoint/store/actions/travelInfoActions';
 import type { TravelInfo, TripSpace } from '@apps/waypoint/types';
+import { isTripAdmin } from '@apps/waypoint/utils/roleGuards';
 import {
   countTravellers,
   formatTravellerNames,
+  getMissingTravellers,
   getTravelMarkers,
   getTripLeg,
   type TravelMarker,
@@ -30,6 +36,8 @@ interface ArrivalsSheetProps {
   isOpen: boolean;
   onClose: () => void;
   onOpenTravel?: (travelInfoId: string | null) => void;
+  /** An Admin adding travel for a member who hasn't added theirs. */
+  onAddTravelFor?: (uid: string, direction: TravelDirectionKey) => void;
   currentUserId: string;
 }
 
@@ -72,9 +80,11 @@ function ArrivalsSheet({
   isOpen,
   onClose,
   onOpenTravel,
+  onAddTravelFor,
   currentUserId,
 }: ArrivalsSheetProps) {
   const [chosen, setChosen] = useState(initialDirection);
+  const [isPicking, setIsPicking] = useState(false);
   const infos = useShownTravelInfos();
   const memberName = useMemberNames(trip);
   const nameOf = (uid: string) => memberName(uid) ?? 'Someone';
@@ -107,6 +117,45 @@ function ArrivalsSheet({
     .filter(Boolean)
     .join(' · ');
   const date = getDayDateLabel(trip.startDate, dayIndex);
+  const missing =
+    onAddTravelFor !== undefined && isTripAdmin(trip, currentUserId)
+      ? getMissingTravellers(infos, Object.keys(trip.members), direction)
+      : [];
+  const users = useUserInfo(missing)?.map ?? {};
+  const picker = (
+    <div className='space-y-3'>
+      <BackHeading onBack={() => setIsPicking(false)} title='Who is it for?' />
+      <p className='text-muted-foreground text-sm'>
+        {isArriving
+          ? 'They haven’t said how they’re getting there.'
+          : 'They haven’t said how they’re getting home.'}
+      </p>
+      <ul className='divide-border border-border divide-y rounded-xl border'>
+        {missing.map((uid) => (
+          <li key={uid}>
+            <Button
+              type='button'
+              variant='tertiary'
+              onClick={() => {
+                onClose();
+                onAddTravelFor?.(uid, direction);
+              }}
+              className='h-14 w-full justify-start gap-3 rounded-none px-3 text-left'
+            >
+              <UserAvatar user={users[uid] ?? null} size='sm' />
+              <span className='min-w-0 flex-1 truncate text-sm font-medium'>
+                {nameOf(uid)}
+              </span>
+              <ChevronRight
+                className='text-muted-foreground h-4 w-4 shrink-0'
+                aria-hidden='true'
+              />
+            </Button>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
 
   return (
     <DetailSheet
@@ -114,104 +163,135 @@ function ArrivalsSheet({
       onClose={onClose}
       title={`${isArriving ? 'Arriving' : 'Leaving'} ${date}`}
     >
-      <div className='space-y-3'>
-        <p className='text-muted-foreground text-sm'>{countLine}</p>
-        {hasBoth && (
-          <SegmentedControl
-            label='Arriving or leaving'
-            options={DIRECTION_OPTIONS}
-            value={direction}
-            onChange={setChosen}
-          />
-        )}
-        <ul className='divide-border border-border divide-y rounded-xl border'>
-          {markers.map((marker) => {
-            const info = infos.find(
-              (candidate) => candidate.id === marker.travelInfoId,
-            );
-            const canOpen = canWriteTravel(
-              trip,
-              currentUserId,
-              marker.travellerIds,
-            );
-            const icon = (
-              <span
-                className='bg-muted flex h-10 w-10 shrink-0 items-center justify-center rounded-lg'
-                aria-hidden='true'
-              >
-                <TravelMarkerIcon marker={marker} className='h-5 w-5' />
-              </span>
-            );
-            const words = (
-              <span className='min-w-0 flex-1'>
-                <span className='line-clamp-2 text-sm font-medium'>
-                  {formatTravellerNames(marker.travellerIds, nameOf)}
+      {isPicking && missing.length > 0 ? (
+        picker
+      ) : (
+        <div className='space-y-3'>
+          <p className='text-muted-foreground text-sm'>{countLine}</p>
+          {hasBoth && (
+            <SegmentedControl
+              label='Arriving or leaving'
+              options={DIRECTION_OPTIONS}
+              value={direction}
+              onChange={setChosen}
+            />
+          )}
+          <ul className='divide-border border-border divide-y rounded-xl border'>
+            {markers.map((marker) => {
+              const info = infos.find(
+                (candidate) => candidate.id === marker.travelInfoId,
+              );
+              const canOpen = canWriteTravel(
+                trip,
+                currentUserId,
+                marker.travellerIds,
+              );
+              const icon = (
+                <span
+                  className='bg-muted flex h-10 w-10 shrink-0 items-center justify-center rounded-lg'
+                  aria-hidden='true'
+                >
+                  <TravelMarkerIcon marker={marker} className='h-5 w-5' />
                 </span>
-                <span className='text-muted-foreground line-clamp-2 text-xs'>
-                  {getMeta(marker, info)}
+              );
+              const words = (
+                <span className='min-w-0 flex-1'>
+                  <span className='line-clamp-2 text-sm font-medium'>
+                    {formatTravellerNames(marker.travellerIds, nameOf)}
+                  </span>
+                  <span className='text-muted-foreground line-clamp-2 text-xs'>
+                    {getMeta(marker, info)}
+                  </span>
+                  <FlightStatusText
+                    trip={trip}
+                    marker={marker}
+                    hasCheckedAt
+                    className='block'
+                  />
                 </span>
-                <FlightStatusText
-                  trip={trip}
-                  marker={marker}
-                  hasCheckedAt
-                  className='block'
+              );
+              const chevron = canOpen && (
+                <ChevronRight
+                  className='text-muted-foreground h-4 w-4 shrink-0'
+                  aria-hidden='true'
                 />
-              </span>
-            );
-            const chevron = canOpen && (
-              <ChevronRight
-                className='text-muted-foreground h-4 w-4 shrink-0'
-                aria-hidden='true'
-              />
-            );
-            return (
-              <li key={marker.key}>
-                {canOpen ? (
-                  <Button
-                    type='button'
-                    variant='tertiary'
-                    onClick={() => {
-                      onClose();
-                      onOpenTravel?.(marker.travelInfoId);
-                    }}
-                    className='h-auto min-h-16 w-full justify-start gap-3 rounded-none px-3 py-2 text-left'
-                  >
-                    {icon}
-                    {words}
-                    {chevron}
-                  </Button>
-                ) : (
-                  <div className='flex min-h-16 w-full items-center gap-3 px-4 py-2'>
-                    {icon}
-                    {words}
-                  </div>
-                )}
-              </li>
-            );
-          })}
-          {livesHere.map((uid) => (
-            <li
-              key={`lives-${uid}`}
-              className='flex h-16 items-center gap-3 px-4'
-            >
-              <span
-                className='bg-muted flex h-10 w-10 shrink-0 items-center justify-center rounded-lg'
-                aria-hidden='true'
+              );
+              return (
+                <li key={marker.key}>
+                  {canOpen ? (
+                    <Button
+                      type='button'
+                      variant='tertiary'
+                      onClick={() => {
+                        onClose();
+                        onOpenTravel?.(marker.travelInfoId);
+                      }}
+                      className='h-auto min-h-16 w-full justify-start gap-3 rounded-none px-3 py-2 text-left'
+                    >
+                      {icon}
+                      {words}
+                      {chevron}
+                    </Button>
+                  ) : (
+                    <div className='flex min-h-16 w-full items-center gap-3 px-4 py-2'>
+                      {icon}
+                      {words}
+                    </div>
+                  )}
+                </li>
+              );
+            })}
+            {livesHere.map((uid) => (
+              <li
+                key={`lives-${uid}`}
+                className='flex h-16 items-center gap-3 px-4'
               >
-                <House className='h-5 w-5' />
-              </span>
-              <span className='min-w-0 flex-1'>
-                <span className='block truncate text-sm font-medium'>
-                  {nameOf(uid)}
+                <span
+                  className='bg-muted flex h-10 w-10 shrink-0 items-center justify-center rounded-lg'
+                  aria-hidden='true'
+                >
+                  <House className='h-5 w-5' />
                 </span>
-                <span className='text-muted-foreground block truncate text-xs'>
-                  Lives here
+                <span className='min-w-0 flex-1'>
+                  <span className='block truncate text-sm font-medium'>
+                    {nameOf(uid)}
+                  </span>
+                  <span className='text-muted-foreground block truncate text-xs'>
+                    Lives here
+                  </span>
                 </span>
-              </span>
-            </li>
-          ))}
-        </ul>
-      </div>
+              </li>
+            ))}
+          </ul>
+          {missing.length > 0 && (
+            <div className='mt-3'>
+              <ActionRow
+                icon={<Plus />}
+                label={
+                  missing.length === 1
+                    ? `Add travel for ${nameOf(missing[0] ?? '')}`
+                    : 'Add travel for someone'
+                }
+                subtitle={
+                  missing.length === 1
+                    ? 'Not added yet'
+                    : `${missing.length} people haven’t added it yet`
+                }
+                hasChevron
+                onClick={() => {
+                  const [only, ...rest] = missing;
+                  if (only === undefined || rest.length > 0) {
+                    setIsPicking(true);
+                    return;
+                  }
+                  onClose();
+                  onAddTravelFor?.(only, direction);
+                }}
+              />
+            </div>
+          )}
+        </div>
+      )}
     </DetailSheet>
   );
 }

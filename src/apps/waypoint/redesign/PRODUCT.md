@@ -1534,7 +1534,7 @@ Each item names what it serves (a, b, c). Gates as in "Who sees the redesign". S
 **Step 4: Travel (Easier planning for lookups; entry for everyone)**
 - [ ] Travel info and its flow, with flight lookup and the typed fallback (a)
 - [ ] Arrival and departure markers, "N arriving", arrivals card with status, "Going home" (b)
-- [ ] Same flight / same car, change just mine, Admin adds for someone (a)
+- [x] Same flight / same car, change just mine, Admin adds for someone (a) (Issue 81, with "Going home")
 - [ ] Stay and rental forms as question flows; the event form trimmed (a)
 
 **Step 5: Places, links and travel between stops (Easier planning)**
