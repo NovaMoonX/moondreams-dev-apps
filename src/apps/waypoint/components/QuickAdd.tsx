@@ -33,6 +33,7 @@ import MicrophoneAccess from '@/components/MicrophoneAccess';
 import { appendDictated, useDictation } from '@/hooks/useDictation';
 import { useGrowingTextarea } from '@/hooks/useGrowingTextarea';
 import { useMediaQuery } from '@/hooks/useMediaQuery';
+import { useNow } from '@/hooks/useNow';
 import { reportFallback } from '@/lib/fallbacks/fallbacks';
 import { buildNameHints } from '@/lib/speech/nameHints';
 import type { VoiceIdentity } from '@/lib/speech/voice/types';
@@ -55,6 +56,7 @@ import {
   TIME_BLOCK_LABELS,
   TIME_BLOCKS,
 } from '@apps/waypoint/constants';
+import { FitWarnings } from '@apps/waypoint/components/WhereItFits';
 import { useTravelAsk } from '@apps/waypoint/hooks/useTravelAsk';
 import { EVENT_TYPE_ICONS } from '@apps/waypoint/marks';
 import {
@@ -76,6 +78,8 @@ import type {
   TripSpace,
 } from '@apps/waypoint/types';
 import { formatPencilledIn } from '@apps/waypoint/utils/placeholders';
+import { checkTimeFit, getDayFitStops, getPastCheckNow, toFitStop } from '@apps/waypoint/utils/timeFit';
+import { getEventTime } from '@apps/waypoint/utils/tripTime';
 import {
   readQuickAdd,
   type QuickAddLine,
@@ -308,6 +312,18 @@ function Chip({
   );
 }
 
+/** The amber lines for one previewed line at its read time, against what is already on that day. */
+function getLineFit(trip: TripSpace, events: TimelineEvent[], event: ReturnType<typeof buildEvent>, id: string, now: number) {
+  const stop = toFitStop(trip, { ...event, id }, Object.keys(trip.members));
+  if (stop === null) return [];
+  const zone = getEventTime(trip, event).timezone;
+  return checkTimeFit({
+    stop,
+    others: getDayFitStops(trip, events, stop.startMs, zone, []),
+    now: getPastCheckNow(trip, stop.startMs, zone, now),
+  });
+}
+
 /** Typed lines read into events on the device ("dinner Fri 7 Pizzeria Bianco"), previewed before anything is saved. */
 const HOME_WORDS_RE = /\b(home|back|return|returning|leaving|leave)\b/i;
 
@@ -370,6 +386,7 @@ export default function QuickAdd({
 }: QuickAddProps) {
   const dispatch = useAppDispatch();
   const queryClient = useQueryClient();
+  const now = useNow(60_000);
   const { addToast } = useToast();
   const fieldRef = useRef<HTMLTextAreaElement>(null);
   const [text, setText] = useState('');
@@ -899,6 +916,12 @@ export default function QuickAdd({
                   )}
                   {view.note && (
                     <p className='text-muted-foreground text-xs'>{view.note}</p>
+                  )}
+                  {!view.isIdea && !line.isFlight && (
+                    <FitWarnings
+                      lines={getLineFit(trip, events, buildEvent(view, currentUserId), view.key, now)}
+                      isCompact
+                    />
                   )}
                   {line.isFlight && (
                     <FlightDoor
