@@ -583,7 +583,7 @@ interface CompareCandidate {
   - Choices: `scope: 'TRIP' | 'MINE'` and `includeCodes` are component state, never stored.
   - Reads through `readEventLinks` (each link written out), `formatDateUTC` for date-only values, and first names only. Money, emails, private to-dos, ideas, votes, history and marks are never printed.
   - Product's ~15 pages for 14 days is a layout check on the scale seed.
-- **Rentals, maps app, attire, `photosAddedBy`:** unchanged ("Data shapes: places, drive times, attire, links, rentals, trip settings"). The rental photo uses the shared image search callable; its Google Custom Search fallback ends Jan 1, 2027.
+- **Rentals, maps app, attire, `photosAddedBy`:** unchanged ("Data shapes: places, drive times, attire, links, rentals, trip settings"). The rental photo is one of six CC0 photos vendored with their `NOTICE.md`, picked by the rental's `carSize`, so no image search is called.
 
 ## Waypoint's own emoji leave, behind the gate
 

@@ -70,6 +70,11 @@ export const TRACKED_FIELDS: Record<ItemKind, readonly string[]> = {
   RENTAL: [
     'name',
     'vehicle',
+    'carSize',
+    'mileageAllowance',
+    'mileageLimit',
+    'mileageUnit',
+    'fuelPolicy',
     'pickupAddress',
     'returnAddress',
     'pickupDayIndex',
