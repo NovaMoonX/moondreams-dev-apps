@@ -757,6 +757,14 @@ assert.equal(
     'v1',
     'a showing saved before confirmation numbers were kept lacks the key, and still matches',
   );
+  const withoutTheatre = Object.fromEntries(
+    Object.entries(paid).filter(([key]) => key !== 'theatre'),
+  ) as typeof paid;
+  assert.equal(
+    weighCancelCandidates([withoutTheatre], cancel).candidates[0]?.verdict,
+    'No theater set',
+    'a showing saved before theaters existed is weighed, not a crash',
+  );
 }
 assert.equal(
   findCancelTarget([{ ...paid, movie: { title: 'Wicked' } }], cancel),

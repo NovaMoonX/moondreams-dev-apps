@@ -51,7 +51,7 @@ const isSameTheatre = (
   viewing: Pick<Viewing, 'theatre'>,
   theatre: { theatreId: string; name: string },
 ) =>
-  viewing.theatre !== null &&
+  viewing.theatre != null &&
   (viewing.theatre.theatreId === theatre.theatreId ||
     normalizeTheatreName(viewing.theatre.name) ===
       normalizeTheatreName(theatre.name));
@@ -145,7 +145,7 @@ function ruleOut<T extends MatchableViewing>(
   if (held !== null && held !== cancellation.confirmation) {
     return `Holds another confirmation (#${held})`;
   }
-  if (viewing.theatre === null) return 'No theater set';
+  if (viewing.theatre == null) return 'No theater set';
   if (!isSameTheatre(viewing, cancellation.theatre)) {
     return `Another theater (${viewing.theatre.name})`;
   }
