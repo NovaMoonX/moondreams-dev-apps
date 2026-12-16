@@ -193,6 +193,7 @@ function GoalsScreen() {
       {rows.map(({ item, payload, pace, paceDial }) => (
         <GoalRow
           key={item.id}
+          hasKeptInMark
           goalId={item.id}
           goal={payload}
           pace={pace}
