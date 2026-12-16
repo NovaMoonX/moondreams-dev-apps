@@ -5727,15 +5727,14 @@ export const HOLDS_PROMPT_WORDS = {
   bulkChoose: 'Choose an account',
   bulkPickTitle: 'Where are they kept?',
   bulkPickFor: (names: readonly string[]) =>
-    names.length <= 3
+    names.length <= 2
       ? `For ${joinNames(names)}`
-      : `For ${names.slice(0, 3).join(', ')} and ${names.length - 3} more`,
-  bulkPickNote:
-    'What your pays set aside for each waits here, so each payday knows where to move it.',
+      : `For ${names[0]} and ${names.length - 1} more`,
+  bulkPickNote: 'Each payday moves their money here.',
   bulkResult: (count: number, accountName: string | null) =>
     accountName === null
-      ? `${count} set back to not chosen. Not saved yet.`
-      : `${count} set to ${accountName}. Not saved yet.`,
+      ? `${count} set back to not chosen`
+      : `${count} set to ${accountName}`,
   bulkUndo: 'Undo',
 } as const;
 

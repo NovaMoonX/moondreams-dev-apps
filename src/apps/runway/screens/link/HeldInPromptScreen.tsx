@@ -371,7 +371,7 @@ function HeldInPromptScreen({ onClose }: HeldInPromptScreenProps) {
           aria-label={`${item.name}, ${account?.name ?? HOLDS_PROMPT_WORDS.notSure}. Tick it`}
           onClick={() => selection.toggle([item.id])}
         >
-          {renderRowText(item, account?.name ?? HOLDS_PROMPT_WORDS.notSure)}
+          {renderRowText(item, account?.name ?? item.howItBuilds)}
         </Button>
       </li>
     );
@@ -434,28 +434,6 @@ function HeldInPromptScreen({ onClose }: HeldInPromptScreenProps) {
             {HOLDS_PROMPT_WORDS.subtitle(mainName)}
           </p>
         </div>
-        {lastBulk !== null && !selection.isActive && (
-          <div className='bg-accent/40 flex items-center justify-between gap-3 rounded-xl px-3 py-2'>
-            <p role='status' className='text-foreground text-sm'>
-              {HOLDS_PROMPT_WORDS.bulkResult(
-                Object.keys(lastBulk.before).length,
-                lastBulk.accountName,
-              )}
-            </p>
-            <Button
-              type='button'
-              variant='tertiary'
-              size='sm'
-              className="relative shrink-0 after:absolute after:-inset-1.5 after:content-['']"
-              onClick={() => {
-                setPicks((current) => ({ ...current, ...lastBulk.before }));
-                setLastBulk(null);
-              }}
-            >
-              {HOLDS_PROMPT_WORDS.bulkUndo}
-            </Button>
-          </div>
-        )}
         {unheld.length > 1 && (
           <div className='flex flex-wrap items-center gap-2'>
             {(isOnlyUnchosen || unchosenCount > 0) && (
@@ -482,6 +460,7 @@ function HeldInPromptScreen({ onClose }: HeldInPromptScreenProps) {
                 isThin
                 isSelected={false}
                 isDisabled={isSaving}
+                className='ml-auto'
                 onClick={selection.start}
               >
                 <span className='inline-flex items-center gap-1'>
@@ -494,6 +473,7 @@ function HeldInPromptScreen({ onClose }: HeldInPromptScreenProps) {
               <Pill
                 isThin
                 isSelected={false}
+                className='ml-auto'
                 onClick={() => selection.toggle(shownIds)}
               >
                 {isAllShownTicked
@@ -559,11 +539,7 @@ function HeldInPromptScreen({ onClose }: HeldInPromptScreenProps) {
         )}
         {selection.isActive ? (
           <ModalFooterActions
-            note={
-              ticked.length === 0
-                ? HOLDS_PROMPT_WORDS.nothingTicked
-                : HOLDS_PROMPT_WORDS.selectedCount(ticked.length)
-            }
+            note={ticked.length === 0 ? HOLDS_PROMPT_WORDS.nothingTicked : null}
             rightActions={
               <Button
                 type='button'
@@ -581,6 +557,33 @@ function HeldInPromptScreen({ onClose }: HeldInPromptScreenProps) {
           />
         ) : (
           <ModalFooterActions
+            note={
+              lastBulk !== null && (
+                <span role='status' className='flex items-center gap-2'>
+                  <span className='min-w-0 truncate'>
+                    {HOLDS_PROMPT_WORDS.bulkResult(
+                      Object.keys(lastBulk.before).length,
+                      lastBulk.accountName,
+                    )}
+                  </span>
+                  <Button
+                    type='button'
+                    variant='link'
+                    size='stripped'
+                    className="relative shrink-0 before:absolute before:-inset-x-2 before:-inset-y-[12px] before:content-['']"
+                    onClick={() => {
+                      setPicks((current) => ({
+                        ...current,
+                        ...lastBulk.before,
+                      }));
+                      setLastBulk(null);
+                    }}
+                  >
+                    {HOLDS_PROMPT_WORDS.bulkUndo}
+                  </Button>
+                </span>
+              )
+            }
             cancelAction={
               <Button
                 type='button'
