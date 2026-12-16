@@ -19,6 +19,7 @@ import {
   type PayTransfersPlan,
 } from '@apps/runway/engine/payTransfers';
 import { selectLedgerOnlyBalances as selectBalances } from '@apps/runway/store/selectors/balanceSelectors';
+import { selectCardMoveInputs } from '@apps/runway/store/selectors/cardMoveSelectors';
 import { selectBankOwedByCard } from '@apps/runway/store/selectors/cardBankSelectors';
 import { selectCardsWithBankDue } from '@apps/runway/store/selectors/cardStatementSelectors';
 import { selectLevel } from '@apps/runway/store/selectors/levelSelectors';
@@ -72,6 +73,7 @@ const selectDayMovesInput = createSelector(
     selectMoves,
     selectStartDate,
     selectBankDueInputs,
+    selectCardMoveInputs,
     (_state: RootState, today: number) => today,
   ],
   (
@@ -85,6 +87,7 @@ const selectDayMovesInput = createSelector(
     moves,
     startDate,
     bankDue,
+    cardMoves,
     today,
   ): DayMovesInput => ({
     listed,
@@ -97,6 +100,7 @@ const selectDayMovesInput = createSelector(
     moves,
     startDate,
     bankDue,
+    cardMoves,
     today,
   }),
 );
@@ -120,6 +124,7 @@ export const selectAccountMoves = createSelector(
           today: context.today,
           bills: context.bills,
           cards: context.cards,
+          cardMoves: context.cardMoves,
         }),
 );
 const selectSplitOfDay = (state: RootState, _today: number, dayKey: string) =>

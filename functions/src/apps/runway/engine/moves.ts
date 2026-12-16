@@ -45,6 +45,18 @@ export interface AccountMove {
   balanceCents: Cents | null;
   moveCents: Cents;
   items: MoveItem[];
+  /** For a card's money waiting in an account other than the pay's, the account it waits in; it moves from there, not from the pay's account. */
+  heldInAccountId?: string | null;
+}
+
+/** One transfer a card's money still needs, from the account it waits in to the card's pay-from account. */
+export interface CardMoveInput {
+  cardId: string;
+  /** What the transfer is for, as its line reads. */
+  label: string;
+  fromAccountId: string;
+  toAccountId: string;
+  cents: Cents;
 }
 
 export interface AccountMovesInput {
@@ -59,6 +71,8 @@ export interface AccountMovesInput {
   today: DateOnly;
   bills: readonly MoveBillInput[];
   cards: readonly MoveCardInput[];
+  /** At Link, what each card's money still needs moved (`getAccountShares`' `cardNeeds`); given, a card's money is moved from where it waits and never from the pay's account as a whole. */
+  cardMoves?: readonly CardMoveInput[];
 }
 
 /** The window a confirmed day's moves cover: its date up to, not including, the next income day. */
@@ -95,7 +109,10 @@ export function getAccountMoves(input: AccountMovesInput): AccountMove[] {
       pullAccountId: resolvePayFromAccountId(bill.accountId, accounts),
     }));
   const cardItems = input.cards.flatMap((card) =>
-    card.dueOn !== null && card.cents > 0 && isInWindow(card.dueOn)
+    input.cardMoves === undefined &&
+    card.dueOn !== null &&
+    card.cents > 0 &&
+    isInWindow(card.dueOn)
       ? [
           {
             kind: 'card' as const,
@@ -110,6 +127,37 @@ export function getAccountMoves(input: AccountMovesInput): AccountMove[] {
           },
         ]
       : [],
+  );
+  const cardMoveResults = (input.cardMoves ?? []).flatMap(
+    (move): AccountMove[] => {
+      const card = input.cards.find((entry) => entry.id === move.cardId);
+      return card === undefined ||
+        card.dueOn === null ||
+        card.cents <= 0 ||
+        move.cents <= 0 ||
+        !isInWindow(card.dueOn)
+        ? []
+        : [
+            {
+              accountId: move.toAccountId,
+              fromAccountId: move.fromAccountId,
+              heldInAccountId: move.fromAccountId,
+              byOn: card.dueOn,
+              pullsCents: move.cents,
+              balanceCents: null,
+              moveCents: move.cents,
+              items: [
+                {
+                  kind: 'card',
+                  id: card.id,
+                  name: move.label,
+                  dueOn: card.dueOn,
+                  cents: move.cents,
+                },
+              ],
+            },
+          ];
+    },
   );
   const result = accounts
     .filter(
@@ -152,7 +200,12 @@ export function getAccountMoves(input: AccountMovesInput): AccountMove[] {
               items,
             },
           ];
-    })
-    .sort((a, b) => a.byOn - b.byOn || a.accountId.localeCompare(b.accountId));
-  return result;
+    });
+  const sorted = [...result, ...cardMoveResults].sort(
+    (a, b) =>
+      a.byOn - b.byOn ||
+      a.accountId.localeCompare(b.accountId) ||
+      (a.heldInAccountId ?? '').localeCompare(b.heldInAccountId ?? ''),
+  );
+  return sorted;
 }

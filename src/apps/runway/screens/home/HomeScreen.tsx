@@ -14,6 +14,8 @@ import { useNow } from '@/hooks/useNow';
 import { useAppSelector } from '@/store';
 import { HoldsThroughLine } from '@apps/runway/components/CoverageHeadline';
 import { useAutoChecks } from '@apps/runway/hooks/useAutoPay';
+import CardMoveHomeRows from '@apps/runway/components/CardMoveHomeRows';
+import type { OpenedCard } from '@apps/runway/components/CardSheets';
 import DueBillsCard from '@apps/runway/components/DueBillsCard';
 import ReconnectLinkRows from '@apps/runway/components/ReconnectLinkRows';
 import HomeAccountsCard from '@apps/runway/components/HomeAccountsCard';
@@ -129,6 +131,7 @@ function HomeScreen() {
   const { pins } = useHomePins(today);
   const [isAddingPurchase, setIsAddingPurchase] = useState(false);
   const [isArranging, setIsArranging] = useState(false);
+  const [movedCard, setMovedCard] = useState<OpenedCard | null>(null);
   const { openView, openDay, showTab, showPlanSection } = useRunwayUrlState();
 
   if (!isLoaded) {
@@ -224,6 +227,11 @@ function HomeScreen() {
           <LevelGate level='track'>
             <NeedsHomeDoor />
           </LevelGate>
+          <CardMoveHomeRows
+            dueCards={dueCards}
+            openedCard={movedCard}
+            onOpenedChange={setMovedCard}
+          />
           <DueBillsCard lookahead={lookahead} today={today} overflow='door' />
           {!isAddingPurchase && (
             <DraftPickUpRow

@@ -5413,6 +5413,18 @@ export const ROUTE_WORDS = {
   },
 } as const;
 
+export const CARD_MOVE_WORDS = {
+  label: (card: string, envelopes: string) => `${card}: ${envelopes}`,
+  andMore: (shown: string, count: number) => `${shown} and ${count} more`,
+  heading: 'Move money for this card',
+  forEnvelopes: (envelopes: string) => `For ${envelopes}`,
+  forCard: 'For what you charged',
+  tickAria: (amount: string) => `Moved ${amount}`,
+  homeRow: (card: string) => `Move money for ${card}`,
+  homeRowSub: 'Some of what you charged is waiting in another account.',
+  openLabel: (card: string) => `Open ${card}`,
+} as const;
+
 export const CARD_WORDS = {
   sectionTitle: 'Cards',
   add: 'Add a card',

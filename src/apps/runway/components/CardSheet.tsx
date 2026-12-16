@@ -71,6 +71,7 @@ import type { OpenCard } from '@apps/runway/types';
 import HelpTip from '@/components/HelpTip';
 import { useNow } from '@/hooks/useNow';
 import CardHistoryView from '@apps/runway/components/CardHistoryView';
+import CardMoveRows from '@apps/runway/components/CardMoveRows';
 import StartedPaymentRows from '@apps/runway/components/StartedPaymentRows';
 import { selectBankOwedByCard } from '@apps/runway/store/selectors/cardBankSelectors';
 import { selectBankDueByCard } from '@apps/runway/store/selectors/cardStatementSelectors';
@@ -406,6 +407,7 @@ function CardSheet({
                 : null
             }
           />
+          {due !== null && <CardMoveRows cardId={card.id} dueOn={due.dueOn} />}
           {card.linkId !== null && sharing.isNotShared && (
             <NotSharedNotice
               kind='card'
