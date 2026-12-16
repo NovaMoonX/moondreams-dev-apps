@@ -1,6 +1,12 @@
 import { useQuery } from '@tanstack/react-query';
 import { Fragment, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { History, Loader, LockKeyhole, WifiOff } from 'lucide-react';
+import {
+  History,
+  Loader,
+  LockKeyhole,
+  SlidersHorizontal,
+  WifiOff,
+} from 'lucide-react';
 
 import { Button } from '@moondreamsdev/dreamer-ui/components';
 import { useToast } from '@moondreamsdev/dreamer-ui/hooks';
@@ -18,6 +24,8 @@ import { useLoadFeatureGates } from '@/hooks/useFeatureGates';
 import { useTrackAppUsage } from '@/hooks/useTrackAppUsage';
 import DoneForYouButton from '@/components/DoneForYouButton';
 import DoneForYouSheet from '@/components/DoneForYouSheet';
+import HeaderIconButton from '@/components/HeaderIconButton';
+import CustomizeHomeSheet from '@apps/runway/components/CustomizeHomeSheet';
 import ValuesEyeButton from '@/components/ValuesEyeButton';
 import ValuesHiddenProvider from '@/components/ValuesHiddenProvider';
 import Loading from '@/ui/Loading';
@@ -61,6 +69,7 @@ import {
   ALERT_WORDS,
   DONE_FOR_YOU_WORDS,
   HISTORY_WORDS,
+  HOME_SECTIONS_WORDS,
   RUNWAY_TAB_LABELS,
   TRUSTED_BROWSER_WORDS,
   EMAIL_PURCHASES_GATE_ID,
@@ -82,6 +91,7 @@ import {
   selectAllCards,
   selectBills,
   selectEnvelopes,
+  selectHasIncome,
 } from '@apps/runway/store/selectors/runwaySelectors';
 import { setKeyStatus } from '@apps/runway/store/runwaySlice';
 import { useClosings } from '@apps/runway/hooks/useClosings';
@@ -136,6 +146,9 @@ function RunwayTabs({
   const hasPurchases = useAppSelector(
     (state) => selectSpendPurchases(state).length > 0,
   );
+  const today = todayAsUtcDate(useNow(60_000));
+  const hasIncome = useAppSelector((state) => selectHasIncome(state, today));
+  const [isCustomizing, setIsCustomizing] = useState(false);
   const hasFigures = activeTab === 'spend' ? hasPurchases : hasItems;
 
   useLayoutEffect(() => {
@@ -191,6 +204,15 @@ function RunwayTabs({
           </h1>
           <div className='flex shrink-0 items-center gap-3'>
             {activeTab === 'plan' && <PriorityDial />}
+            {activeTab === 'home' && hasIncome && (
+              <HeaderIconButton
+                label={HOME_SECTIONS_WORDS.title}
+                onClick={() => setIsCustomizing(true)}
+                icon={
+                  <SlidersHorizontal className='size-4' aria-hidden='true' />
+                }
+              />
+            )}
             {activeTab === 'home' && (
               <DoneForYouButton
                 hasUnseen={hasUnseenDoneForYou}
@@ -203,6 +225,9 @@ function RunwayTabs({
         </div>
         {getScreen(activeTab)}
       </div>
+      {isCustomizing && (
+        <CustomizeHomeSheet onClose={() => setIsCustomizing(false)} />
+      )}
       <RunwayBottomNav value={activeTab} onChange={handleChange} />
     </div>
   );
