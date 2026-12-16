@@ -23,6 +23,7 @@ import AppNavPanel from '@ui/AppNavPanel';
 import AuthAvatar from '@ui/AuthAvatar';
 import OfflineBanner from '@ui/OfflineBanner';
 import { useSiteNotice } from '@hooks/useSiteNotice';
+import { pruneSharedFiles } from '@/lib/sharedFiles';
 
 /** Pages a visitor opens from a link: the site's menu and account button have no use there, so the header is left off. */
 const PUBLIC_SHARE_PREFIXES = ['/pinch/shared/', '/going-once/s/'];
@@ -41,6 +42,12 @@ function LocationSync() {
   const navigate = useNavigate();
   const location = useLocation();
   const { user, setCurrentLocation } = useAuth();
+
+  useEffect(() => {
+    pruneSharedFiles().catch((error: unknown) =>
+      console.error('Old shares were not cleared', error),
+    );
+  }, []);
 
   // Sync the user's current location with their status in the Realtime
   // Database. `setCurrentLocation` no-ops if auth hasn't resolved yet, so
