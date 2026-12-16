@@ -106,8 +106,8 @@ function PhotosSection({ owner, name, photoIds, mainId }: PhotosSectionProps) {
           ownerName={name}
           media={viewed}
           isMain={viewed.id === mainId}
-          position={shown.indexOf(viewed) + 1}
-          total={shown.length}
+          photos={shown}
+          onMove={setViewedId}
           onClose={() => setViewedId(null)}
         />
       )}

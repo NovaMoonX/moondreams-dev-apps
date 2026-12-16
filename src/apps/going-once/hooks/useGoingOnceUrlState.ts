@@ -98,6 +98,16 @@ export function useGoingOnceUrlState() {
     });
   };
 
+  const showBundleOnThings = (id: string) => {
+    void closeThing();
+    void setBundleId(id, { history: 'replace' });
+    clearInbox();
+    return setRequestedTab(
+      DEFAULT_GOING_ONCE_TAB === 'things' ? null : 'things',
+      { history: 'replace' },
+    );
+  };
+
   const showInboxView = (view: InboxView) => {
     void setInquiryId(null, { history: 'replace' });
     return setRequestedInboxView(view === 'new' ? null : view, {
@@ -131,6 +141,7 @@ export function useGoingOnceUrlState() {
     openSale,
     closeSale,
     showTab,
+    showBundleOnThings,
     openThing,
     closeThing,
     openBundle,

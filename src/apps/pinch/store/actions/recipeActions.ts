@@ -318,6 +318,9 @@ export const saveRecipe = createAsyncThunk<
         const source: Source = {
           id: draft.newSource.id,
           label: draft.newSource.label,
+          imagePath: null,
+          channelImageUrl: null,
+          channelCheckedAt: null,
           createdAt: now,
           updatedAt: now,
         };
