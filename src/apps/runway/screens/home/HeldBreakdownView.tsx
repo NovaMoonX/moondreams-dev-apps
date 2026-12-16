@@ -251,6 +251,7 @@ function HeldBreakdownView({ kind, name, totalCents }: HeldBreakdownViewProps) {
                   return (
                     <ItemRow
                       key={`${payment.billId}:${payment.dueOn}`}
+                      logoItemId={payment.billId}
                       name={payment.name}
                       emoji={newestPayload.get(payment.billId)?.emoji ?? null}
                       detail={detail}
