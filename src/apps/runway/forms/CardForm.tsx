@@ -132,7 +132,6 @@ interface CardFormProps {
   onClose: () => void;
   /** Where Cancel and Discard go, when that is not where a save goes. */
   onCancel?: () => void;
-  /** Told the new record's id once an add saves, before the form closes. */
   onAdded?: (id: string) => void;
   /** The card being changed. */
   editing?: OpenCard;
