@@ -32,6 +32,7 @@ import type {
   EventJoin,
   PlaceholderArea,
   EventChangeSnapshot,
+  EventLink,
   TimelineEvent,
   EventSuggestion,
   EventOption,
@@ -380,6 +381,15 @@ const EVENT_CHANGE_SNAPSHOT_FIELDS = {
   latestChangedAt: 'notUseful',
 } satisfies Record<keyof EventChangeSnapshot, ShareDecision>;
 
+const EVENT_LINK_FIELDS = {
+  id: 'notUseful',
+  url: 'shared',
+  label: 'shared',
+  kind: 'shared',
+  preview: 'notUseful',
+  isFromGoogleMaps: 'notUseful',
+} satisfies Record<keyof EventLink, ShareDecision>;
+
 const TIMELINE_EVENT_FIELDS = {
   id: 'notUseful',
   tripId: 'notUseful',
@@ -409,9 +419,10 @@ const TIMELINE_EVENT_FIELDS = {
   arriveByNote: 'shared',
   changeHistory: 'notUseful',
   place: 'notUseful',
-  linkUrl: 'notUseful',
+  links: 'shared',
+  linkUrl: 'shared',
   linkPreview: 'notUseful',
-  linkKind: 'notUseful',
+  linkKind: 'shared',
   groupLabel: 'notUseful',
   stackLabel: 'notUseful',
   outingId: 'shared',
@@ -705,6 +716,7 @@ export const SHARE_FIELDS = {
   ActivityEventDetails: ACTIVITY_EVENT_DETAILS_FIELDS,
   EventFieldChange: EVENT_FIELD_CHANGE_FIELDS,
   EventChangeSnapshot: EVENT_CHANGE_SNAPSHOT_FIELDS,
+  EventLink: EVENT_LINK_FIELDS,
   TimelineEvent: TIMELINE_EVENT_FIELDS,
   EventJoin: EVENT_JOIN_FIELDS,
   PlaceholderArea: PLACEHOLDER_AREA_FIELDS,

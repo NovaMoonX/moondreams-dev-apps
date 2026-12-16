@@ -77,6 +77,7 @@ export function buildPlaceholderEvent(
     arriveByNote: null,
     changeHistory: [],
     place: null,
+    links: [],
     linkUrl: null,
     linkPreview: null,
     linkKind: null,

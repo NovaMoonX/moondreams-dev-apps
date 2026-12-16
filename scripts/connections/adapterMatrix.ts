@@ -2712,6 +2712,21 @@ await Promise.all([
         dayIndex: 3,
         endDayIndex: 3,
         startTime: '19:00',
+        links: [
+          {
+            id: 'l1',
+            url: 'https://www.opentable.com/r/place?token=SECRETLINK',
+            label: 'Reservation',
+            kind: 'RESERVATION',
+          },
+          {
+            id: 'l2',
+            url: 'https://dinner.test/menu?id=SECRET',
+            label: 'https://leak.test',
+            kind: 'MENU',
+          },
+          { id: 'l3', url: 'javascript:alert(1)', label: 'Bad', kind: 'OTHER' },
+        ],
       }),
     ),
   nyc
@@ -2724,6 +2739,8 @@ await Promise.all([
         endDayIndex: 2,
         startTime: '01:30',
         endTime: '02:30',
+        linkUrl: 'https://night.test/walk?token=SECRETLINK',
+        linkKind: 'TICKETS',
       }),
     ),
   nyc
@@ -3272,7 +3289,13 @@ assert.equal(
   planBy('trips/nyc/events/dinner-after')?.startAt,
   utc(2026, 10, 3, 0, 0),
 );
+assert.equal(
+  planBy('trips/nyc/events/dinner-after')?.detail,
+  'Links: Reservation (opentable.com), Menu (dinner.test)',
+  'links come as a name and a site, never the address',
+);
 const clocksBack = planBy('trips/nyc/events/clocks-back');
+assert.equal(clocksBack?.detail, 'Links: Tickets (night.test)', 'an older single link reads the same');
 assert.equal(clocksBack?.startAt, utc(2026, 10, 1, 5, 30));
 assert.equal(clocksBack?.endAt, utc(2026, 10, 1, 7, 30));
 assert.equal(

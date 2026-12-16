@@ -299,11 +299,60 @@ const toAspect = (field: string): Aspect => {
   if (PLACE_FIELDS.includes(field)) return 'place';
   if (field === 'attendeeTargetType' || field === 'assignedMemberIds')
     return 'people';
-  if (field === 'linkUrl') return 'link';
+  if (field === 'linkUrl' || field === 'links') return 'link';
   if (field === 'markEmoji' || field === 'showPhotoOnRoute') return 'mark';
   if (field === 'eventType' || field === 'customTypeLabel') return 'kind';
   if (field === 'isPlaceholder') return 'decided';
   return 'details';
+};
+
+const asText = (value: TrackedValue | undefined) =>
+  typeof value === 'string' && value.trim() !== '' ? value : null;
+
+interface TrackedLink {
+  url: string;
+  label: string;
+}
+
+// `links` is tracked as JSON text; an older version only has the single `linkUrl`.
+const parseSavedLinks = (raw: string | null): TrackedLink[] => {
+  if (raw === null) return [];
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    return Array.isArray(parsed)
+      ? parsed.filter(
+          (link): link is TrackedLink =>
+            typeof link?.url === 'string' && typeof link?.label === 'string',
+        )
+      : [];
+  } catch {
+    return [];
+  }
+};
+
+const toTrackedLinks = (fields: Fields | null): TrackedLink[] => {
+  const saved = parseSavedLinks(asText(fields?.links ?? null));
+  const legacyUrl = asText(fields?.linkUrl ?? null);
+  return saved.length > 0 || legacyUrl === null
+    ? saved
+    : [{ url: legacyUrl, label: 'Website' }];
+};
+
+const hasSavedLinks = (fields: Fields | null) =>
+  asText(fields?.links ?? null) !== null;
+
+// Moving an old single link into `links` changes both fields without changing the link.
+const isLinkUnchanged = (entry: TripHistoryEntry) => {
+  const was = toTrackedLinks(entry.before);
+  const now = toTrackedLinks(entry.after);
+  const isSameUrls =
+    was.length === now.length && was.every((link, i) => link.url === now[i].url);
+  if (!isSameUrls) return false;
+  return !(
+    hasSavedLinks(entry.before) &&
+    hasSavedLinks(entry.after) &&
+    was.some((link, i) => link.label !== now[i].label)
+  );
 };
 
 const toAspects = (entry: TripHistoryEntry) =>
@@ -311,12 +360,29 @@ const toAspects = (entry: TripHistoryEntry) =>
     new Set(
       entry.changedFields
         .filter((field) => field !== 'isArchived')
-        .map(toAspect),
+        .map(toAspect)
+        .filter((aspect) => aspect !== 'link' || !isLinkUnchanged(entry)),
     ),
   );
 
-const asText = (value: TrackedValue | undefined) =>
-  typeof value === 'string' && value.trim() !== '' ? value : null;
+const describeLinks = (entry: TripHistoryEntry) => {
+  const was = toTrackedLinks(entry.before);
+  const now = toTrackedLinks(entry.after);
+  const wasUrls = new Set(was.map((link) => link.url));
+  const nowUrls = new Set(now.map((link) => link.url));
+  const added = now.filter((link) => !wasUrls.has(link.url));
+  const removed = was.filter((link) => !nowUrls.has(link.url));
+  const names = (links: TrackedLink[]) => links.map((link) => link.label).join(', ');
+  if (was.length === 1 && now.length === 1) {
+    return added.length > 0 ? 'Link changed' : 'Link renamed';
+  }
+  if (was.length === 0) return now.length === 1 ? 'Link added' : `Links added: ${names(now)}`;
+  if (now.length === 0) return was.length === 1 ? 'Link removed' : 'Links removed';
+  if (added.length > 0 && removed.length === 0) return `Link added: ${names(added)}`;
+  if (removed.length > 0 && added.length === 0) return `Link removed: ${names(removed)}`;
+  if (added.length === 0 && removed.length === 0) return 'Link names changed';
+  return `Links: ${names(now)}`;
+};
 
 const asNumber = (value: TrackedValue | undefined) =>
   typeof value === 'number' ? value : null;
@@ -552,10 +618,7 @@ function describeAspect(
   }
   if (aspect === 'people') return 'Who it is for changed';
   if (aspect === 'link') {
-    const was = asText(before.linkUrl);
-    const now = asText(after.linkUrl);
-    if (was !== null && now !== null) return 'Link changed';
-    return now !== null ? 'Link added' : 'Link removed';
+    return describeLinks(entry);
   }
   if (aspect === 'mark') return 'The mark changed';
   if (aspect === 'kind') return 'The kind of plan changed';

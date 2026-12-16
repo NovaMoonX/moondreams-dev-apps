@@ -80,7 +80,7 @@ function ChooseMarkSheet({ isOpen, onClose, trip, event, currentUserId }: Choose
           className='h-16 w-full justify-start gap-3 px-3 text-left font-normal'
           onClick={() => choose(null)}
         >
-          <EventMark event={{ ...event, markEmoji: null, linkPreview: null, place: null, isPlaceholder: null }} />
+          <EventMark event={{ ...event, markEmoji: null, links: [], linkPreview: null, place: null, isPlaceholder: null }} />
           <span className='min-w-0 flex-1'>
             <span className='block font-medium'>Use the default</span>
             <span className='text-muted-foreground block text-sm'>Picked from the title</span>

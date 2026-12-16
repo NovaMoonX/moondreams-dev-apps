@@ -11,8 +11,10 @@ import { useIsGateOpen } from '@/hooks/useFeatureGates';
 import { useMediaQuery } from '@/hooks/useMediaQuery';
 import type { HourForecast } from '@/lib/weather/types';
 import { formatClockTime } from '@/utils/formatUtils';
+import { getMapNavigationUrl } from '@/utils/mapUrlUtils';
 import ChangeBadge from '@apps/waypoint/components/ChangeBadge';
 import EventAttendeeAvatars from '@apps/waypoint/components/EventAttendeeAvatars';
+import { AddEventLink, EventLinksRow } from '@apps/waypoint/components/EventLinks';
 import EventWeatherChip from '@apps/waypoint/components/EventWeatherChip';
 import LinkedExpensesBadge from '@apps/waypoint/components/LinkedExpensesBadge';
 import LinkedTodosBadge from '@apps/waypoint/components/LinkedTodosBadge';
@@ -23,6 +25,7 @@ import WaypointMark from '@apps/waypoint/components/WaypointMark';
 import {
   ACTIVITY_SETTING_LABELS,
   EVENT_LINK_KIND_LABELS,
+  EVENT_LINK_KINDS_BY_TYPE,
   EXPENSE_TRACKED_EVENT_TYPES,
   MEAL_TYPE_LABELS,
   TRANSIT_TYPE_LABELS,
@@ -32,6 +35,7 @@ import { useTickTodo } from '@apps/waypoint/hooks/useTickTodo';
 import type { TimelineEvent, TripSpace } from '@apps/waypoint/types';
 import { describeEventDue, getWhoLabel } from '@apps/waypoint/utils/checklistDue';
 import { getEventBadge } from '@apps/waypoint/utils/eventBadge';
+import { getPrimaryEventLink, readEventLinks } from '@apps/waypoint/utils/eventLinks';
 import type { EventTodoBlock, EventTodoRow } from '@apps/waypoint/utils/eventTodoBlock';
 import { formatEventTitle } from '@apps/waypoint/utils/eventTitle';
 import { getEventNavigationLocation } from '@apps/waypoint/utils/navigationLocation';
@@ -119,6 +123,10 @@ export function EventDetailLines({
   const locationLabel = [event.locationName, event.address].filter(Boolean).join(' · ');
   const { startMs, endMs, dayIndex, startTime, endTime } = getEventTime(trip, event);
   const isEasierPlanning = useIsGateOpen('waypoint', 'easier-planning');
+  const links = readEventLinks(event);
+  const firstLink = links[0] ?? null;
+  const hasFooterLink = getMapNavigationUrl(getEventNavigationLocation(event)) === null && getPrimaryEventLink(links, { isAnyKind: !isEasierPlanning }) !== null;
+  const isLinkable = EVENT_LINK_KINDS_BY_TYPE[event.eventType].length > 0;
   const hoursWeekday = event.hoursSource === 'GOOGLE_MAPS' ? (event.hoursWeekday ?? null) : null;
   const hoursDayLabel =
     hoursWeekday !== null && dayIndex !== null && getTripWeekday(trip, dayIndex).day !== hoursWeekday
@@ -239,15 +247,18 @@ export function EventDetailLines({
           {closedLine && <p className='dark:text-warning text-amber-800'>{closedLine.text}</p>}
         </div>
       )}
-      {event.linkUrl && (
-        <div className='flex min-w-0 items-center gap-1.5' onClick={(clickEvent) => clickEvent.stopPropagation()}>
-          {event.linkKind && (
-            <span className='text-muted-foreground shrink-0 text-sm'>
-              {EVENT_LINK_KIND_LABELS[event.linkKind]}:
-            </span>
-          )}
-          <ExternalLinkText href={event.linkUrl} />
-        </div>
+      {isEasierPlanning && showNotes ? (
+        <>
+          <EventLinksRow links={links} hasFooterLink={hasFooterLink} />
+          {links.length === 0 && canEdit && isLinkable && <AddEventLink trip={trip} event={event} links={links} />}
+        </>
+      ) : (
+        firstLink && (
+          <div className='flex min-w-0 items-center gap-1.5' onClick={(clickEvent) => clickEvent.stopPropagation()}>
+            <span className='text-muted-foreground shrink-0 text-sm'>{EVENT_LINK_KIND_LABELS[firstLink.kind]}:</span>
+            <ExternalLinkText href={firstLink.url} />
+          </div>
+        )
       )}
       {showNotes && (
         <NotesField

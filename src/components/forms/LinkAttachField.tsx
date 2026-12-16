@@ -30,6 +30,8 @@ interface LinkAttachFieldProps {
   onDraftChange?: (draft: string) => void;
   /** Looks up the preview of a link that arrives without one (a prefilled or older record). On by default. */
   shouldFetchOnMount?: boolean;
+  /** The host saves with its own button, so a preview that can't load yet says nothing about leaving the field. */
+  hasSaveButton?: boolean;
 }
 
 // A link whose page couldn't be read isn't looked up again on every open, until the page reloads.
@@ -50,6 +52,7 @@ function LinkAttachField({
   startRevealed = false,
   onDraftChange,
   shouldFetchOnMount = true,
+  hasSaveButton = false,
 }: LinkAttachFieldProps) {
   const queryClient = useQueryClient();
   const [draftUrl, setDraftUrl] = useState(url);
@@ -126,7 +129,7 @@ function LinkAttachField({
       if (commit) {
         onChange(trimmed, null);
         setError(getErrorMessage(fetchError, "Couldn't load a preview — link saved anyway."));
-      } else {
+      } else if (!hasSaveButton) {
         setError("Couldn't load a preview yet — keep typing, or leave the field to save the link.");
       }
     } finally {

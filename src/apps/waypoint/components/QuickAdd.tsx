@@ -86,6 +86,7 @@ import type {
   TripIdea,
   TripSpace,
 } from '@apps/waypoint/types';
+import { createEventLink } from '@apps/waypoint/utils/eventLinks';
 import { canUseOutings } from '@apps/waypoint/utils/eventGroups';
 import { getIdeaTiming } from '@apps/waypoint/utils/ideaLabels';
 import { formatPencilledIn } from '@apps/waypoint/utils/placeholders';
@@ -337,11 +338,16 @@ const buildEvent = (
     arriveByNote: null,
     changeHistory: [],
     place: place?.place ?? null,
-    linkUrl,
+    links: linkUrl
+      ? [
+          createEventLink(linkUrl, [], {
+            kind: EVENT_LINK_KINDS_BY_TYPE[line.eventType][0] ?? null,
+          }),
+        ]
+      : [],
+    linkUrl: null,
     linkPreview: null,
-    linkKind: linkUrl
-      ? (EVENT_LINK_KINDS_BY_TYPE[line.eventType][0] ?? null)
-      : null,
+    linkKind: null,
     groupLabel: null,
     stackLabel: null,
     outingId: null,
@@ -649,7 +655,7 @@ export default function QuickAdd({
               uid: currentUserId,
               trip,
               idea: preset.idea,
-              event: { ...fields, title: getHeldTitle(view.line), linkUrl: null, linkKind: null, notes: null },
+              event: { ...fields, title: getHeldTitle(view.line), links: [], linkUrl: null, linkKind: null, notes: null },
             }),
           ).unwrap()
         : await dispatch(
