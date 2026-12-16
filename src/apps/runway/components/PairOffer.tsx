@@ -7,6 +7,7 @@ import { getErrorMessage } from '@/utils/errorUtils';
 import { formatDateOrdinalUTC } from '@/utils/formatUtils';
 import { formatCents } from '@/utils/moneyUtils';
 import ItemRow from '@apps/runway/components/ItemRow';
+import PurchaseMark from '@apps/runway/components/PurchaseMark';
 import { NEEDS_HOME_WORDS, PAIR_WORDS } from '@apps/runway/constants';
 import { findAccountPairs } from '@apps/runway/engine/matching';
 import { usePairAccountsWithUndo } from '@apps/runway/hooks/useBankMatch';
@@ -118,6 +119,14 @@ function PairOffer({ purchase, onDone, children }: PairOfferProps) {
             <ItemRow
               key={other.id}
               name={name}
+              leading={
+                <PurchaseMark
+                  logo={other.merchantLogo ?? null}
+                  domain={other.merchantDomain ?? null}
+                  name={name}
+                  emoji={null}
+                />
+              }
               detail={detail}
               figure={formatCents(Math.abs(other.amountCents))}
               ariaLabel={`${name}, ${detail}`}

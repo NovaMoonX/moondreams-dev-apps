@@ -23,6 +23,7 @@ import CoverShortfallSheet, {
 } from '@apps/runway/components/CoverShortfallSheet';
 import EnvelopePickSheet from '@apps/runway/components/EnvelopePickSheet';
 import ItemBadge from '@apps/runway/components/ItemBadge';
+import PurchaseMark from '@apps/runway/components/PurchaseMark';
 import MoneyInSheet from '@apps/runway/components/MoneyInSheet';
 import ItemRow from '@apps/runway/components/ItemRow';
 import {
@@ -137,7 +138,18 @@ function NeedsHomeRow({
           </>
         )
       }
-      leading={<ItemBadge name={title} emoji={null} />}
+      leading={
+        name === null ? (
+          <PurchaseMark
+            logo={purchase.merchantLogo ?? null}
+            domain={purchase.merchantDomain ?? null}
+            name={title}
+            emoji={null}
+          />
+        ) : (
+          <ItemBadge name={title} emoji={null} />
+        )
+      }
       detail={detail}
       figure={amount}
       ariaLabel={`${isHidden ? title : `${title}, ${amount}`}, ${detail}${tick ? '' : '. Open'}`}

@@ -16,6 +16,7 @@ import { useAppSelector } from '@/store';
 import { getErrorMessage } from '@/utils/errorUtils';
 import { formatDateOrdinalUTC } from '@/utils/formatUtils';
 import { formatCents } from '@/utils/moneyUtils';
+import BankBadge from '@apps/runway/components/BankBadge';
 import PurchaseMark from '@apps/runway/components/PurchaseMark';
 import ItemRow from '@apps/runway/components/ItemRow';
 import SheetHead from '@apps/runway/components/SheetHead';
@@ -74,6 +75,9 @@ function CardHistoryView({
   const purchases = useAppSelector((state) => state.runway.purchases);
   const moves = useAppSelector((state) => state.runway.moves);
   const looks = useAppSelector(selectItemLooks);
+  const card = useAppSelector(
+    (state) => state.runway.cards.find((entry) => entry.id === cardId) ?? null,
+  );
   const isLoaded = useAppSelector(selectIsMovesLoaded);
   const recentFrom = useAppSelector(selectRecentFrom);
   const startDate = useAppSelector(
@@ -224,12 +228,16 @@ function CardHistoryView({
         key={entry.id}
         name={PAID_WORDS[entry.covers]}
         leading={
-          <span
-            className='border-border bg-accent text-muted-foreground grid size-10 shrink-0 place-items-center rounded-xl border'
-            aria-hidden='true'
-          >
-            <CreditCard className='h-4 w-4' />
-          </span>
+          card === null ? (
+            <span
+              className='border-border bg-accent text-muted-foreground grid size-10 shrink-0 place-items-center rounded-xl border'
+              aria-hidden='true'
+            >
+              <CreditCard className='h-4 w-4' />
+            </span>
+          ) : (
+            <BankBadge name={card.issuer} linkId={card.linkId} />
+          )
         }
         detail={
           entry.isTakenBack ? `${day} · ${CARD_WORDS.historyTakenBack}` : day

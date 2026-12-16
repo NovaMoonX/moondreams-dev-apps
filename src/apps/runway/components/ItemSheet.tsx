@@ -76,6 +76,7 @@ import { fromDateInputValue } from '@/utils/dateInputUtils';
 import { getErrorMessage } from '@/utils/errorUtils';
 import { formatDateOrdinalUTC } from '@/utils/formatUtils';
 import { formatCentsShort } from '@/utils/moneyUtils';
+import BankDot from '@apps/runway/components/BankDot';
 import AccountPicker from '@apps/runway/components/AccountPicker';
 import ChangeSteps from '@apps/runway/components/ChangeSteps';
 import HorizonPlanView from '@apps/runway/components/HorizonPlanView';
@@ -2132,7 +2133,16 @@ function ItemSheet({
             <ActionRow
               isGrouped
               hasChevron
-              icon={keptInAccount ? <Landmark /> : <Wallet />}
+              icon={
+                keptInAccount ? (
+                  <BankDot
+                    name={keptInAccount.institution}
+                    linkId={keptInAccount.linkId}
+                  />
+                ) : (
+                  <Wallet />
+                )
+              }
               label={
                 keptInAccount
                   ? ACCOUNT_WORDS.keptIn(keptInAccount.name)

@@ -4180,6 +4180,12 @@ export const SPEND_KINDS = [
   'notCounted',
 ] as const;
 
+/** The headings over a list of the person's cards and accounts when it holds both. */
+export const BANK_CHOICE_WORDS = {
+  cards: 'Cards',
+  accounts: 'Accounts',
+} as const;
+
 export const SPEND_FILTER_WORDS = {
   label: 'Filter purchases',
   kind: 'Kind',
@@ -4189,7 +4195,8 @@ export const SPEND_FILTER_WORDS = {
     refunds: 'Refunds',
     notCounted: 'Not counted',
   },
-  paidWith: 'Card or account',
+  cards: 'Cards',
+  accounts: 'Accounts',
   where: 'Where it went',
   needsHome: 'Needs a home',
   freeToSpend: 'Free to Spend',

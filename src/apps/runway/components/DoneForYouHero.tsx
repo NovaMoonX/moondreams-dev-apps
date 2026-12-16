@@ -99,7 +99,7 @@ function DoneForYouHero({ kind, subject }: DoneForYouHeroProps) {
             <ItemBadge
               name={subject.toName}
               emoji={subject.toEmoji}
-              itemId={subject.itemId}
+              itemId={subject.itemId ?? subject.billId}
             />
           }
           name={subject.toName}
@@ -120,7 +120,7 @@ function DoneForYouHero({ kind, subject }: DoneForYouHeroProps) {
             <ItemBadge
               name={subject.toName}
               emoji={subject.toEmoji}
-              itemId={subject.itemId}
+              itemId={subject.itemId ?? subject.billId}
             />
           }
           name={subject.toName}
