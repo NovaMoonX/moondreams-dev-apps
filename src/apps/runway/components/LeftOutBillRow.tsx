@@ -67,6 +67,7 @@ function LeftOutBillRow({
   return (
     <>
       <ItemRow
+        logoItemId={billId}
         name={bill.name}
         emoji={emoji}
         detail={detail}
