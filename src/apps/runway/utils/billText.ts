@@ -298,13 +298,15 @@ export function describeBillFillDoor(
   isHidden: boolean,
 ) {
   const date = formatDateOrdinalUTC(summary.dueOn);
-  const isShort = summary.shortCents > 0;
+  const isShort = summary.shortCents > 0 || summary.behindCents > 0;
   const isCovered =
     !isShort && summary.fullOn === null && summary.coveredCents > 0;
   const getTitle = () => {
     if (isHidden) return BILL_FILL_WORDS.rowLabel;
+    if (summary.behindCents > 0)
+      return BILL_FILL_WORDS.behindSoFar(formatCents(summary.behindCents));
     if (summary.isPartial) return BILL_FILL_WORDS.onTrackSoFar;
-    if (isShort)
+    if (summary.shortCents > 0)
       return BILL_FILL_WORDS.shortBy(formatCents(summary.shortCents), date);
     return isCovered ? BILL_FILL_WORDS.covered : BILL_FILL_WORDS.onTrack(date);
   };

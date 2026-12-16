@@ -3848,6 +3848,7 @@ export const BILL_FILL_WORDS = {
   shortBy: (amount: string, date: string) => `${amount} short by ${date}`,
   covered: 'Covered by Free to Spend',
   onTrackSoFar: 'On track so far',
+  behindSoFar: (amount: string) => `${amount} behind so far`,
   paysSoFar: (count: number) =>
     count === 1 ? '1 pay planned so far' : `${count} pays planned so far`,
   gapPays: (count: number) =>
@@ -3890,6 +3891,8 @@ export const BILL_FILL_WORDS = {
   fullOnDue: (date: string) => `Covered in full ${date}, on its due day`,
   partialNote:
     "Pays that come before it is due aren't all worked out yet. They show here as the plan reaches them.",
+  behindNote: (amount: string) =>
+    `The pays worked out so far leave it ${amount} behind. Later pays may make it up.`,
   coveredNote: 'Free to Spend covers the rest until your pays catch up',
   shortNote: (amount: string, date: string) =>
     `${amount} short by ${date}. Put money aside or move the pay to fix it.`,

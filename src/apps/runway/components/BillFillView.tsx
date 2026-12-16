@@ -90,6 +90,11 @@ function BillFillView({
           dueDate,
         ),
       };
+    if (summary.behindCents > 0)
+      return {
+        tone: 'warning' as const,
+        text: BILL_FILL_WORDS.behindNote(formatCents(summary.behindCents)),
+      };
     if (summary.fullOn !== null)
       return {
         tone: 'success' as const,
@@ -167,7 +172,7 @@ function BillFillView({
               const body = (
                 <>
                   <span className='min-w-0 flex-1'>
-                    <span className='block text-[15px] leading-5 font-medium break-words'>
+                    <span className='block text-[15px] leading-5 font-medium'>
                       {title}
                     </span>
                     <span

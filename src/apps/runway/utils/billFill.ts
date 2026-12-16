@@ -38,6 +38,8 @@ export interface BillFillSummary {
   isOnTrack: boolean;
   /** The pays worked out so far fall short of the total only because the payment is due past the days the plan has worked out. */
   isPartial: boolean;
+  /** A payment due past the days worked out whose planned pays give less than their shares so far; later pays may still make it up, so it is never short. */
+  behindCents: Cents;
   /** Pays still to come, counting those waiting to be confirmed. */
   remainingPays: number;
   /** Planned pays the day's own figures cannot give their full share. */
@@ -155,7 +157,11 @@ export function getBillFill(
   const isBeyond = payment.isBeyondHorizon === true;
   const shortCents =
     fullOn === null
-      ? Math.max(coverShortCents, gapCents, isBeyond ? 0 : remainderCents)
+      ? Math.max(
+          coverShortCents,
+          isBeyond ? 0 : gapCents,
+          isBeyond ? 0 : remainderCents,
+        )
       : coverShortCents;
   const eachAmounts = ahead.map((step) => step.cents);
   const result: BillFill = {
@@ -172,6 +178,8 @@ export function getBillFill(
       shortCents,
       coveredCents,
       isOnTrack: fullOn !== null && shortCents === 0,
+      behindCents:
+        fullOn === null && isBeyond && coverShortCents === 0 ? gapCents : 0,
       isPartial:
         fullOn === null && isBeyond && remainderCents > 0 && shortCents === 0,
       remainingPays: ahead.length,

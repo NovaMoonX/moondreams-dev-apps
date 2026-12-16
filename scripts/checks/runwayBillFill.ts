@@ -12,6 +12,7 @@ import {
   describeBillReadiness,
 } from '../../src/apps/runway/utils/billText.ts';
 import type { OpenMove } from '../../src/apps/runway/types.ts';
+import { formatCents } from '../../src/utils/moneyUtils.ts';
 
 const utc = (year: number, month: number, day: number) =>
   Date.UTC(year, month - 1, day);
@@ -258,6 +259,21 @@ const horizon = utc(2027, 10, 1);
       .shortCents,
     5_000,
     'what the cover says is short still is',
+  );
+  const firstPart = far.parts[0];
+  const behind = getBillFill(far, null, today, {
+    [firstPart.day.dayKey]: 0,
+  });
+  assert.ok(behind);
+  assert.equal(
+    behind.summary.shortCents,
+    0,
+    'a far-off payment is never short',
+  );
+  assert.equal(behind.summary.behindCents, firstPart.cents);
+  assert.equal(
+    describeBillFillDoor(behind.summary, false).title,
+    `${formatCents(firstPart.cents)} behind so far`,
   );
   const [near] = planBillPayments(bill, days.slice(2, 3), horizon);
   assert.equal(near.isBeyondHorizon, false);
