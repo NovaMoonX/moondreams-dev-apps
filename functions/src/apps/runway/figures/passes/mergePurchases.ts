@@ -136,6 +136,7 @@ export async function mergeOne(
     amountCents: bank.amountCents,
     merchant: bank.merchant ?? typedMerchant,
     merchantLogo: bank.merchantLogo ?? null,
+    merchantDomain: bank.merchantDomain ?? typed.merchantDomain ?? null,
     bankName: bank.bankName ?? null,
     category: bank.category,
     label:

@@ -125,7 +125,11 @@ function AccountContentsView({
                       {row.kind === 'free' ? <Wallet /> : <CircleHelp />}
                     </span>
                   ) : (
-                    <ItemBadge name={row.name} emoji={row.emoji} />
+                    <ItemBadge
+                      name={row.name}
+                      emoji={row.emoji}
+                      itemId={row.id}
+                    />
                   )}
                   <span
                     className={join(

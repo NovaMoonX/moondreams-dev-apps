@@ -5,6 +5,7 @@ import { Button } from '@moondreamsdev/dreamer-ui/components';
 import { join } from '@moondreamsdev/dreamer-ui/utils';
 
 import { useAppSelector } from '@/store';
+import BankDot from '@apps/runway/components/BankDot';
 import { LINK_WORDS } from '@apps/runway/constants';
 import { useReconnectLink } from '@apps/runway/hooks/useReconnectLink';
 
@@ -119,7 +120,11 @@ function ReconnectLinkRows() {
                 {isBusy ? (
                   <LoaderCircle className='h-4 w-4 animate-spin' />
                 ) : (
-                  <Landmark className='h-4 w-4' />
+                  <BankDot
+                    name={link.bank}
+                    linkId={link.id}
+                    fallback={<Landmark className='h-4 w-4' />}
+                  />
                 )}
               </span>
               <span className='min-w-0 flex-1'>
