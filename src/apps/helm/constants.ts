@@ -3229,8 +3229,6 @@ export const HELM_COPY = {
   keyDateYours: 'Your',
   keyDateOwn: (name: string) => `${name}'s`,
   keyDateWith: (name: string) => ` with ${name}`,
-  keyDateTodayWord: 'today',
-  keyDateTomorrowWord: 'tomorrow',
   keyDateTurnsLine: (name: string, age: number) => `${name} turns ${age}`,
   keyDatesMoreThisWeek: (count: number) => `+${count} more this week`,
   keyDatesWeekLabel: 'Dates this week',
@@ -3243,8 +3241,6 @@ export const HELM_COPY = {
   comingUpPassingHint: (count: number) =>
     `${count} more ${count === 1 ? 'date' : 'dates'} from people you only mention in passing. Turn on Show everyone to see ${count === 1 ? 'it' : 'them'}.`,
   comingUpFailed: "Your dates didn't open. Close this page and open it again.",
-  comingUpToday: 'Today',
-  comingUpTomorrow: 'Tomorrow',
   comingUpShowMore: (count: number, month: string) =>
     `Show ${count} more in ${month}`,
   comingUpSearchLabel: 'Search dates',
