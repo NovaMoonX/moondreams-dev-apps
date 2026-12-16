@@ -7,6 +7,7 @@ import { checkTimeFit, getDayFitStops, getPastCheckNow, type FitLine, type FitSt
 
 const DAY_MS = 86_400_000;
 const MAX_BETWEEN = 2;
+const MAX_FIT_LINES = 3;
 const WARNING_INK = 'dark:text-warning text-amber-800';
 const WEEKDAY_FORMAT = new Intl.DateTimeFormat('en-US', { weekday: 'short', timeZone: 'UTC' });
 
@@ -162,6 +163,7 @@ export function WhereItFits({
   dayIndex,
   was,
   now,
+  extraLines = [],
 }: {
   trip: TripSpace;
   events: TimelineEvent[];
@@ -171,6 +173,8 @@ export function WhereItFits({
   dayIndex: number;
   was: WhereItWas | null;
   now: number;
+  /** Lines the caller worked out itself (a closed venue), shown first. */
+  extraLines?: FitLine[];
 }) {
   const wasStartMs = was?.startMs ?? null;
   const wasZone = was?.zone ?? null;
@@ -183,11 +187,14 @@ export function WhereItFits({
     [trip, events, wasStartMs, wasZone, ownId],
   );
   const isChanged = was === null || was.startMs !== stop.startMs;
-  const lines = checkTimeFit({
-    stop,
-    others: stops,
-    now: isChanged ? getPastCheckNow(trip, stop.startMs, zone, now) : null,
-  });
+  const lines = [
+    ...extraLines,
+    ...checkTimeFit({
+      stop,
+      others: stops,
+      now: isChanged ? getPastCheckNow(trip, stop.startMs, zone, now) : null,
+    }),
+  ].slice(0, MAX_FIT_LINES);
   const weekdayOf = (day: number) => WEEKDAY_FORMAT.format(new Date(trip.startDate + day * DAY_MS));
   const slices = buildSlices({ stop, stops, was, wasStops, dayIndex, weekdayOf });
   return (

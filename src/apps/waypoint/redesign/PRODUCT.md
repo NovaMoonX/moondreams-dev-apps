@@ -1538,8 +1538,8 @@ Each item names what it serves (a, b, c). Gates as in "Who sees the redesign". S
 - [ ] Stay and rental forms as question flows; the event form trimmed (a) (stays and rentals done in Issue 82; the event form trim is still to do)
 
 **Step 5: Places, links and travel between stops (Easier planning)**
-- [ ] Place details fill hours and website on pick, saved on the item with "From Google Maps"; closed warning; cover from the website preview (a, b)
-- [ ] The event's photo on its stop, the mark as fallback (b)
+- [x] Place details fill hours and website on pick, saved on the item with "From Google Maps"; closed warning; cover from the website preview (a, b) (Issue 83, in the event form; quick add, options, ideas and Find a place still to do)
+- [x] The event's photo on its stop, the mark as fallback (b) (Issue 67, and the filled website's preview in Issue 83)
 - [ ] Links on an event, labelled from their address, the most useful one as the footer button; old website and second link read as the first two (a, c)
 - [ ] Travel between stops with a mode per leg (walk, drive, bike, scooter, transit, boat, flight), defaults from distance and the trip's Getting around, from the stay, stop at the stay, tight gaps (b, c)
 - [ ] Flight legs between stops as real flights (lookup, who's on it, airports joined by drive legs); boat and ferry legs with departure and arrival (a, b, c)
