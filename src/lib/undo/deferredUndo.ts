@@ -11,6 +11,7 @@ export interface DeferredAction {
 interface Entry extends DeferredAction {
   /** Resolves to a sentence for the person when the write fails, or null. */
   commit: () => Promise<string | null>;
+  onUndo: (() => void) | null;
   timer: number;
 }
 
@@ -82,6 +83,7 @@ export function deferAction(
   key: string,
   message: string,
   commit: () => Promise<string | null>,
+  onUndo: (() => void) | null = null,
 ) {
   if (entries.some((entry) => entry.key === key)) void commitNow(key);
   const expiresAt = Date.now() + UNDO_WINDOW_MS;
@@ -90,14 +92,17 @@ export function deferAction(
       window.clearTimeout(entry.timer);
       return { ...entry, expiresAt, timer: startTimer(entry.key, expiresAt) };
     }),
-    { key, message, commit, expiresAt, timer: startTimer(key, expiresAt) },
+    { key, message, commit, onUndo, expiresAt, timer: startTimer(key, expiresAt) },
   ];
   emit();
 }
 
 /** Drops a deferred action before it is written; nothing reaches the server. */
 export function undoDeferred(key: string) {
-  if (take(key) !== null) emit();
+  const entry = take(key);
+  if (entry === null) return;
+  entry.onUndo?.();
+  emit();
 }
 
 /** Writes one deferred action now and resolves once its write has settled, for a step that needs the server to agree first. */

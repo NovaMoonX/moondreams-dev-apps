@@ -22,6 +22,10 @@ export interface HistoryStep {
   /** A delete's item as it stood when it went. */
   gone?: Doc;
   batch?: { id: string; kind: HistoryBatchKind };
+  /** A fixed entry id, for a later undo or put-back to name. */
+  entryId?: string;
+  /** The row an undo or put-back takes back. */
+  relatedId?: string;
 }
 
 interface HistoryItem {
@@ -77,7 +81,8 @@ export function buildHistoryEntries(
             at: step.at,
             batchId: step.batch?.id ?? null,
             batchKind: step.batch?.kind ?? null,
-            relatedId: null,
+            relatedId: step.relatedId ?? null,
+            fixedId: step.entryId ?? null,
           };
           return { state: before ?? state, rows: [...rows, row] };
         },
@@ -86,5 +91,11 @@ export function buildHistoryEntries(
   );
   return entries
     .sort((a, b) => (a.at as number) - (b.at as number))
-    .map((entry, index) => ({ ...entry, id: idOf(index) }));
+    .reduce<{ rows: (Doc & { id: string })[]; next: number }>(
+      ({ rows, next }, { fixedId, ...entry }) =>
+        typeof fixedId === 'string'
+          ? { rows: [...rows, { ...entry, id: fixedId }], next }
+          : { rows: [...rows, { ...entry, id: idOf(next) }], next: next + 1 },
+      { rows: [], next: 0 },
+    ).rows;
 }

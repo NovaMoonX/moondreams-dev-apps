@@ -9,8 +9,10 @@ import StayFormModal from '@apps/waypoint/components/StayFormModal';
 import { useRelatedFlow } from '@apps/waypoint/hooks/useRelatedFlow';
 import { createStay, deleteStay, updateStay } from '@apps/waypoint/store/actions/stayActions';
 import { selectSortedStays, selectTimelineEvents } from '@apps/waypoint/store/selectors';
+import { deferTripRemoval } from '@apps/waypoint/store/actions/undoActions';
 import type { Stay, TripSpace } from '@apps/waypoint/types';
 import { getStaySubject } from '@apps/waypoint/utils/relatedSubjects';
+import { canEditExistingItem } from '@apps/waypoint/utils/roleGuards';
 
 type StayValues = Omit<Stay, 'id' | 'tripId' | 'createdBy' | 'createdAt' | 'lastEditedAt'>;
 
@@ -67,22 +69,26 @@ export function useStayEditor(trip: TripSpace, currentUserId: string) {
   const handleDelete = async (stay: Stay) => {
     const confirmed = await confirm({
       title: 'Delete stay',
-      message: `Delete "${stay.name}"? This action cannot be undone.`,
+      message: `Delete "${stay.name}"?`,
       destructive: true,
     });
     if (!confirmed) {
       return;
     }
-    try {
-      await dispatch(deleteStay({ uid: currentUserId, trip, stayId: stay.id })).unwrap();
-      finish();
-    } catch (deleteError) {
-      addToast({
-        title: 'Unable to delete stay',
-        description: getErrorMessage(deleteError, 'Please try again.'),
-        type: 'error',
-      });
+    if (!canEditExistingItem(trip, currentUserId)) {
+      addToast({ title: 'Unable to delete stay', description: 'You do not have permission to delete stays.', type: 'error' });
+      return;
     }
+    finish();
+    deferTripRemoval({
+      tripId: trip.id,
+      message: `Deleted ${stay.name}`,
+      removals: [{ kind: 'stays', id: stay.id }],
+      commit: async () => {
+        await dispatch(deleteStay({ uid: currentUserId, trip, stayId: stay.id })).unwrap();
+        return null;
+      },
+    });
   };
 
   const openEditor = (stay: Stay, onSuccess?: () => void) => {

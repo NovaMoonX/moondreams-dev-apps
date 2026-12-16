@@ -1055,7 +1055,7 @@ function EventFormModal({
             onChange={(choice) => (deleteChoiceRef.current = choice)}
           />
         ) : (
-          `Delete "${event?.title}"? This action cannot be undone.`
+          `Delete "${event?.title}"?`
         ),
       confirmText: 'Delete',
       destructive: true,
