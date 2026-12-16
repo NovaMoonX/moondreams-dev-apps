@@ -1547,8 +1547,45 @@ export const DRAFT_WORDS = {
   toppedUp: 'Topped up as far as the money allowed',
   holdsBlock:
     'This day cannot be confirmed until you choose for each item that is short.',
-  useThePlan: 'Undo my choices for this day',
   undoChoice: 'Undo my choice',
+} as const;
+
+/** Reviewing and undoing everything the person changed for one income day. */
+export const DAY_CHANGES_WORDS = {
+  action: (count: number) =>
+    count === 1
+      ? 'Undo the change to this pay'
+      : `Undo ${count} changes to this pay`,
+  actionSub: (names: readonly string[]) => {
+    const fits = (count: number) =>
+      count === 1 || names.slice(0, count).join(', ').length <= 34;
+    const shown = [1, 2].filter(fits).length;
+    return names.length <= shown
+      ? joinNames(names)
+      : `${names.slice(0, shown).join(', ')} and ${names.length - shown} more`;
+  },
+  title: 'Undo the changes to this pay?',
+  intro: 'Each goes back to what the plan gives it.',
+  amount: (now: string, plan: string) =>
+    `Set to ${now} for this pay\u00a0→ back to ${plan}`,
+  amountHidden: 'Set for this pay\u00a0→ back to the plan',
+  hold: (choice: string) => `You chose ${choice}\u00a0→ asks you again`,
+  pairingsName: 'Pay these first',
+  pairings: (now: string, plan: string) => `${now}\u00a0→ ${plan}`,
+  pairingsNone: 'Nothing',
+  confirm: (count: number) => (count === 1 ? 'Undo it' : `Undo all ${count}`),
+  cancel: 'Keep them',
+  undone: (count: number) =>
+    count === 1
+      ? 'This pay is back to the plan'
+      : `${count} changes undone. This pay is back to the plan`,
+  undo: 'Undo',
+  undoFailed: 'Your changes were not put back. Nothing was changed.',
+  changedSince:
+    'This pay changed while you were looking, so nothing was undone. Look over the list again.',
+  undoChangedSince:
+    'This pay changed again since, so your changes were not put back.',
+  saveFailed: 'This did not save. Nothing was changed.',
 } as const;
 
 export const PACE_WORDS = {
@@ -4180,6 +4217,12 @@ export const SPEND_KINDS = [
   'notCounted',
 ] as const;
 
+/** The headings over a list of the person's cards and accounts when it holds both. */
+export const BANK_CHOICE_WORDS = {
+  cards: 'Cards',
+  accounts: 'Accounts',
+} as const;
+
 export const SPEND_FILTER_WORDS = {
   label: 'Filter purchases',
   kind: 'Kind',
@@ -4189,7 +4232,8 @@ export const SPEND_FILTER_WORDS = {
     refunds: 'Refunds',
     notCounted: 'Not counted',
   },
-  paidWith: 'Card or account',
+  cards: 'Cards',
+  accounts: 'Accounts',
   where: 'Where it went',
   needsHome: 'Needs a home',
   freeToSpend: 'Free to Spend',

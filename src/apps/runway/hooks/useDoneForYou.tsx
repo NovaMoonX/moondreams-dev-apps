@@ -57,6 +57,7 @@ import { getPlacedOver } from '@apps/runway/store/selectors/spillSelectors';
 import {
   selectBillPayments,
   selectIsRulesLoaded,
+  selectItemLogos,
   selectItemLooks,
   selectRules,
   selectSorting,
@@ -411,6 +412,7 @@ export function useDoneForYou() {
   const isRulesLoaded = useAppSelector(selectIsRulesLoaded);
   const planItems = useAppSelector((state) => state.runway.items);
   const looks = useAppSelector(selectItemLooks);
+  const itemLogos = useAppSelector(selectItemLogos);
   useAppSelector(selectLedgerOnlyBalances);
   const { isHidden, toggle: toggleHidden } = useValuesHidden();
   const [cover, setCover] = useState<{
@@ -604,7 +606,7 @@ export function useDoneForYou() {
       undoLabel: entry.undo === null ? null : getUndoLabel(entry.undo, sorting),
       undoneAt: entry.undoneAt,
       doors: getDoors(entry),
-      ...getDoneForYouLook(entry.kind, entry.subject),
+      ...getDoneForYouLook(entry.kind, entry.subject, itemLogos),
     };
   });
   const hasUnseen = live.some(
