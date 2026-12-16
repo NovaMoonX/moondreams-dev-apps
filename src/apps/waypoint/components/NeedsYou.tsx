@@ -34,9 +34,11 @@ import AlbumSheet from '@apps/waypoint/components/AlbumSheet';
 import { PackingSuggestionsSheet } from '@apps/waypoint/components/PackingSuggestionsEntry';
 import SettleClosedSubview from '@apps/waypoint/components/SettleClosedSubview';
 import WaitingOnSheet from '@apps/waypoint/components/WaitingOnSheet';
+import WelcomeBlock from '@apps/waypoint/components/WelcomeBlock';
 import { usePackingSuggestions } from '@apps/waypoint/hooks/usePackingSuggestions';
 import { usePayerMembers } from '@apps/waypoint/hooks/usePayerMembers';
 import { useTravelAsk } from '@apps/waypoint/hooks/useTravelAsk';
+import { useWelcome } from '@apps/waypoint/hooks/useWelcome';
 import { dismissAnnouncement } from '@apps/waypoint/store/actions/announcementActions';
 import { toggleChecklistItem } from '@apps/waypoint/store/actions/checklistActions';
 import {
@@ -82,9 +84,18 @@ const joinNames = (names: string[]) =>
     : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
 
 const ALBUM_ROW_WORDS: Record<AlbumAsk, { title: string; meta: string }> = {
-  SET_UP: { title: 'Set up a shared album', meta: 'One link for everyone’s photos' },
-  TODAY: { title: 'Add today’s photos', meta: 'To the shared album, while the day is fresh' },
-  AFTER: { title: 'Add your photos', meta: 'Everyone’s trip photos in one place' },
+  SET_UP: {
+    title: 'Set up a shared album',
+    meta: 'One link for everyone’s photos',
+  },
+  TODAY: {
+    title: 'Add today’s photos',
+    meta: 'To the shared album, while the day is fresh',
+  },
+  AFTER: {
+    title: 'Add your photos',
+    meta: 'Everyone’s trip photos in one place',
+  },
 };
 
 interface NeedsYouProps {
@@ -93,6 +104,7 @@ interface NeedsYouProps {
   /** Opens one of the trip's tabs (the checklist, or Expenses where the Dues summary sits). */
   onOpenTab: (tab: 'checklist' | 'expenses' | 'members' | 'overview') => void;
   onOpenToDo: (itemId: string) => void;
+  onAddIdea: () => void;
 }
 
 interface NeedsYouRowProps {
@@ -164,6 +176,7 @@ function NeedsYou({
   currentUserId,
   onOpenTab,
   onOpenToDo,
+  onAddIdea,
 }: NeedsYouProps) {
   const now = useNow();
   const dispatch = useAppDispatch();
@@ -185,6 +198,7 @@ function NeedsYou({
   const payerMembers = usePayerMembers(memberIds, currentUserId);
   const travel = useTravelAsk(trip, currentUserId);
   const packing = usePackingSuggestions(trip, currentUserId);
+  const welcome = useWelcome(trip, currentUserId, travel);
   const [leftIds, setLeftIds] = useLocalStorageState<string[]>(
     `waypoint:${currentUserId}:closeOutLeft:${trip.id}`,
     NO_LEFT_IDS,
@@ -269,7 +283,9 @@ function NeedsYou({
             {' · '}
             <span
               className={join(
-                row.eventTitle === null && due?.isOverdue && 'dark:text-warning text-amber-800',
+                row.eventTitle === null &&
+                  due?.isOverdue &&
+                  'dark:text-warning text-amber-800',
               )}
             >
               {when}
@@ -318,7 +334,7 @@ function NeedsYou({
         onOpen={fromSheet(() => setOpenAnnouncementId(announcement.id))}
       />
     )),
-    ...(missingLeg === null || travelRow === null
+    ...(missingLeg === null || travelRow === null || welcome?.isTravelOpen
       ? []
       : [
           <NeedsYouRow
@@ -539,6 +555,20 @@ function NeedsYou({
     morePay <= 0 &&
     waitingRows.length === 0;
 
+  const welcomeBlock = welcome && (
+    <WelcomeBlock
+      tripId={trip.id}
+      currentUserId={currentUserId}
+      steps={welcome.steps}
+      doneCount={welcome.doneCount}
+      isAllDone={welcome.isAllDone}
+      onClose={welcome.close}
+      onStart={(key) =>
+        key === 'travel' ? setIsTravelAskOpen(true) : onAddIdea()
+      }
+    />
+  );
+
   const overlays = (
     <>
       {travel.modals}
@@ -699,7 +729,8 @@ function NeedsYou({
   if (isEmpty) {
     return (
       <>
-        {isBeforeTrip && (
+        {welcomeBlock}
+        {isBeforeTrip && !welcome && (
           <section className='space-y-1'>
             <SectionHeader title='Needs you' />
             <p className='font-medium'>You&apos;re all set</p>
@@ -720,6 +751,7 @@ function NeedsYou({
   return (
     <>
       <div className='space-y-6'>
+        {welcomeBlock}
         {forYou.length > 0 && (
           <section className='space-y-1'>
             <SectionHeader title='For you' />

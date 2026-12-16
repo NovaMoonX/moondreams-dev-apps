@@ -2,9 +2,10 @@
 """Waypoint expense rules matrix.
 
 A personal expense (apps/waypoint/personalExpenses/{uid}/items/{id}) is its owner's alone and keeps the shape the app
-writes; a shared expense's close-out field (reopenedAt) is written only by whoever may change the expense. Each case
-runs as the owner, a second signed-in user and a signed-out visitor (and the trip's roles for shared expenses), then
-again against the base branch's rules so only the intended outcomes differ.
+writes, and a member's private to-dos and trip preferences are theirs alone; a shared expense's close-out field
+(reopenedAt) is written only by whoever may change the expense. Each case runs as the owner, a second signed-in user
+and a signed-out visitor (and the trip's roles for shared expenses), then again against the base branch's rules so
+only the intended outcomes differ.
 
   npm run check:waypoint-expense-rules
 """
@@ -161,6 +162,14 @@ def run_matrix(t):
         check(f'private to-do delete [{a}]', commit(tok, [rm(f'{todos}/c1')]))
         admin([rm(f'{todos}/c2')])
 
+    prefs = f'apps/waypoint/tripPrefs/{owner_uid}/trips'
+    for a, tok in actors.items():
+        admin([put(f'{prefs}/t1', {'tripId': 't1', 'welcomeClosedAt': None, 'updatedAt': NOW}), rm(f'{prefs}/t2')])
+        check(f'trip prefs read [{a}]', get(f'{prefs}/t1', tok))
+        check(f'trip prefs create [{a}]', commit(tok, [put_new(f'{prefs}/t2', {'tripId': 't2', 'welcomeClosedAt': NOW, 'updatedAt': NOW})]))
+        check(f'trip prefs close welcome [{a}]', commit(tok, [patch(f'{prefs}/t1', {'welcomeClosedAt': NOW, 'updatedAt': NOW})]))
+        check(f'trip prefs delete [{a}]', commit(tok, [rm(f'{prefs}/t1')]))
+
     admin([put('apps/waypoint/trips/t1', {'members': {
         t['owner'][1]: {'role': 'ADMIN'}, t['editor'][1]: {'role': 'EDITOR'},
         t['viewer'][1]: {'role': 'VIEWER'}, t['payer'][1]: {'role': 'EDITOR'}}})])
@@ -189,7 +198,8 @@ SHARED_ALLOW = {'shared expected put back [admin]', 'shared expected put back [e
                 'settle closed expected, each paid their own [payer]', 'settle over one already paid by someone else [payer]'}
 EXPECT_ALLOW = {f'personal {x} [owner]' for x in ('read', 'list', 'create', 'create range', 'read range', 'exact to range', 'mark paid', 'put back', 'delete')} \
     | {'legacy personal update [owner]'} | SHARED_ALLOW \
-    | {f'private to-do {x} [owner]' for x in ('read', 'create', 'delete')}
+    | {f'private to-do {x} [owner]' for x in ('read', 'create', 'delete')} \
+    | {f'trip prefs {x} [owner]' for x in ('read', 'create', 'close welcome', 'delete')}
 
 
 def main():
