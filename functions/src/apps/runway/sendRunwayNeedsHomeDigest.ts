@@ -136,10 +136,8 @@ async function digestForPlan(
   const claim = firestore.doc(claimPath(uid, date));
   if ((await claim.get()).exists) return 'claimed';
   const rework = await firestore.doc(reworkPath(uid)).get();
-  const isSettled = isReworkSettled(
-    rework.exists ? (rework.data() as ReworkState) : null,
-    now,
-  );
+  const run = rework.exists ? (rework.data() as ReworkState) : null;
+  const isSettled = isReworkSettled(run, now);
   if (!isSettled && !isLastDigestTick(now, settings)) {
     logger.info('runway.digest.deferred', { uid: hashUid(uid) });
     return 'deferred';
@@ -148,9 +146,11 @@ async function digestForPlan(
   const waiting = readStoredCount(
     stored.exists ? (stored.data() as Partial<NeedsHomeCountDoc>) : null,
     ENGINE_VERSION,
+    run,
+    now,
   );
   if (waiting === null) {
-    // No count from this engine yet: ask for a run so a later tick reads one, rather than guess a number the screen may not show.
+    // No count from the latest run today: ask for one so a later tick reads it, rather than send a number the screen may not show.
     if (isLastDigestTick(now, settings)) return 'unknown';
     await markRework(uid);
     return 'deferred';

@@ -243,12 +243,29 @@ assert.equal(
   'apps/runway/server/u1/notified/needsHome_2026-03-10',
 );
 
-// The push sends only a count the server stored with this engine, so it never sends a figure the screen would not show.
-assert.equal(readStoredCount(null, 3), null);
-assert.equal(readStoredCount({ count: 6, engineVersion: 2 }, 3), null);
-assert.equal(readStoredCount({ count: -1, engineVersion: 3 }, 3), null);
-assert.equal(readStoredCount({ count: 1.5, engineVersion: 3 }, 3), null);
-assert.equal(readStoredCount({ count: 0, engineVersion: 3 }, 3), 0);
-assert.equal(readStoredCount({ count: 6, engineVersion: 3 }, 3), 6);
+// The push sends only a count the latest run stored today, with this engine, so it never sends a figure the screen would not show.
+const run = { lastRunAt: 100, nextMidnightAt: 1_000 };
+const stamped = (count: unknown, engineVersion = 3, computedAt = 100) => ({
+  count,
+  engineVersion,
+  computedAt,
+});
+assert.equal(readStoredCount(null, 3, run, 500), null);
+assert.equal(readStoredCount(stamped(6, 2), 3, run, 500), null);
+assert.equal(readStoredCount(stamped(-1), 3, run, 500), null);
+assert.equal(readStoredCount(stamped(1.5), 3, run, 500), null);
+assert.equal(readStoredCount(stamped(0), 3, run, 500), 0);
+assert.equal(readStoredCount(stamped(6), 3, run, 500), 6);
+assert.equal(
+  readStoredCount(stamped(6, 3, 50), 3, run, 500),
+  null,
+  'a later run that failed to store its count',
+);
+assert.equal(
+  readStoredCount(stamped(6), 3, run, 1_000),
+  null,
+  "a count from before the plan's midnight",
+);
+assert.equal(readStoredCount(stamped(6, 3, 50), 3, null, 500), 6);
 
 console.log('runwayNotifyText: ok');

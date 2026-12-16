@@ -81,12 +81,24 @@ export const getRefreshDay = (now: number, settings: DigestSettings) =>
 export const refreshClaimPath = (uid: string, date: string) =>
   `apps/runway/server/${uid}/notified/refresh_${date}`;
 
-/** The count the server's last run stored, or null when there is none or another engine version wrote it, so the push never sends a figure the screen would not show. */
+/** The count the latest run stored, or null when there is none for this engine, a later run failed to store one, or it was worked out before the plan's last midnight (a run with no state settles nothing, so any count stands). */
 export function readStoredCount(
-  stored: { count?: unknown; engineVersion?: unknown } | null,
+  stored: {
+    count?: unknown;
+    engineVersion?: unknown;
+    computedAt?: unknown;
+  } | null,
   engineVersion: number,
+  run: { lastRunAt: number; nextMidnightAt: number } | null,
+  now: number,
 ): number | null {
   if (stored === null || stored.engineVersion !== engineVersion) return null;
+  if (
+    run !== null &&
+    (stored.computedAt !== run.lastRunAt || now >= run.nextMidnightAt)
+  ) {
+    return null;
+  }
   const { count } = stored;
   return typeof count === 'number' && Number.isInteger(count) && count >= 0
     ? count

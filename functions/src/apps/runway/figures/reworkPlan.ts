@@ -4,6 +4,7 @@ import type {
   QuerySnapshot,
 } from 'firebase-admin/firestore';
 
+import { createHash } from 'node:crypto';
 import { logger } from 'firebase-functions';
 
 import { getFreeToSpendFigure } from '../engine/balances.js';
@@ -180,6 +181,9 @@ async function writeShareSummary(
  * with the share summary. Stale closings are rebuilt first; a pass that writes into a closed month runs once more with
  * the rebuild allowed again, so that closing is rebuilt in the same run, and the sort's in the run its write schedules.
  */
+const hashOf = (uid: string) =>
+  createHash('sha256').update(uid).digest('hex').slice(0, 12);
+
 export async function reworkPlan(
   firestore: Firestore,
   keyring: Keyring,
@@ -433,7 +437,7 @@ export async function reworkPlan(
     return true;
   });
   if (!isWritten) return { kind: 'gone' };
-  // The evening push reads this count, so it says what Needs a home will list; a failure leaves the last count and the push waits.
+  // The evening push sends only a count stamped with this run, so a failure here leaves it waiting for the next run.
   await countNeedsHome({
     input: sortedInput,
     lists,
@@ -444,6 +448,7 @@ export async function reworkPlan(
     .then((count) => writeNeedsHomeCount(firestore, uid, count, now))
     .catch((error: unknown) => {
       logger.warn('runway.needsHomeCount.failed', {
+        uidHash: hashOf(uid),
         message: error instanceof Error ? error.message : String(error),
       });
     });
