@@ -11,7 +11,7 @@ import { logger } from 'firebase-functions';
 
 import { isGateOpenForUid } from '../../../gates/assertGateOpen.js';
 import { learnInstitutionLogo } from '../institutionLogos.js';
-import { learnMerchants } from '../merchantNames.js';
+import { fillFromMerchantList, learnMerchants } from '../merchantNames.js';
 import {
   openWithKey,
   sealWithKey,
@@ -427,6 +427,9 @@ async function syncPurchases(
   ): Promise<void> => {
     const page = await provider.syncTransactions(grant, cursor);
     const changed = [...page.added, ...page.modified];
+    const filled = await fillFromMerchantList(firestore, changed);
+    const added = filled.slice(0, page.added.length);
+    const modified = filled.slice(page.added.length);
     const { existing, unreadable, updateTimes } = await readExisting(
       firestore,
       uid,
@@ -436,8 +439,8 @@ async function syncPurchases(
     const outcome = applyTransactions(
       keyOf,
       targets,
-      page.added,
-      page.modified,
+      added,
+      modified,
       page.removed,
       existing,
     );
@@ -938,7 +941,7 @@ const DETAILS_VERSION = 2;
 
 /**
  * Adds the merchant's logo, website and the bank's own name to purchases this link brought in before they were kept. Only
- * existing purchases missing one change, and only those fields; nothing is created. True once every page was written.
+ * existing purchases missing one change, and only those fields; nothing is created. True once every page was written; false when the provider listed nothing.
  */
 async function fillTransactionDetails(
   firestore: Firestore,
@@ -954,6 +957,8 @@ async function fillTransactionDetails(
     toDay(now - DETAILS_HISTORY_DAYS * 86_400_000),
     toDay(now),
   );
+  // An empty answer may be the provider not being ready: stamp nothing so the next sync asks again.
+  if (details.length === 0) return false;
   const subkey = dedupeSubkey(planKey.key);
   const idOf = (providerTransactionId: string) =>
     purchaseIdFor(makeDedupeKey(subkey, linkId, providerTransactionId));
@@ -1093,10 +1098,11 @@ async function checkMissedCharges(
     waitingEmails,
   });
   if (picked.length > 0 && (await isLinkLive(linkRef))) {
+    const filledPicked = await fillFromMerchantList(firestore, picked);
     const outcome = applyTransactions(
       keyOf,
       targets,
-      picked,
+      filledPicked,
       [],
       [],
       new Map(),

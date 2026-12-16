@@ -4,13 +4,15 @@ import type { Firestore } from 'firebase-admin/firestore';
 import { logger } from 'firebase-functions';
 
 import { toComparable } from '../../vendor/optionMatchUtils.js';
+import { toRegistrableDomain } from './link/normalize.js';
 import type { NormalizedTransaction } from './link/provider.js';
 
 /**
  * The one merchant list every Runway plan shares, readable only by Functions (no rule matches this path). A document
- * holds a shop's name, https logo, website host and Plaid category and when it was last seen, never a person, amount, date,
- * account or count of people. A second document per Plaid entity id (`entity:<id>`) names one company whatever it is
- * called, so its website is never unclear.
+ * holds a shop's name, https logo, registrable website and Plaid category and when it was last seen, never a person, amount,
+ * date or account. A name document also keeps a few website votes (counts of how often each was sent under that name, never
+ * of people). A second document per Plaid entity id (`entity:<id>`) names one company whatever it is called, so its website
+ * is never unclear and it never votes.
  */
 export const MERCHANT_NAMES_PATH = 'apps/runway/merchantNames';
 
@@ -19,13 +21,17 @@ const KEEP_FOR_MS = 365 * 24 * 60 * 60 * 1000;
 const PRUNE_LIMIT = 200;
 const BATCH_LIMIT = 400;
 const MIN_KEY_LENGTH = 3;
+const MAX_VOTED_DOMAINS = 5;
+const MIN_WINNER_VOTES = 2;
 
 export interface MerchantNameDoc {
   name: string;
   logo: string | null;
-  /** The shop's website host, learned only from the bank provider's answer; null when none was sent or the name is unclear. */
+  /** The shop's registrable website, learned only from the bank provider's answer; null when none was sent or the name has no clear winner. */
   domain: string | null;
-  /** Two different websites were sent under this name (two companies sharing it): the domain stays null for good. Missing reads as false. */
+  /** How often each registrable website was sent under this name (at most 5 kept); missing on an entity document and on one written before votes. */
+  domainVotes?: Record<string, number>;
+  /** Votes exist but none wins clearly (two companies sharing the name, or too few sightings); derived from the votes and recoverable. Missing reads as false. */
   isDomainUnclear: boolean;
   category: string | null;
   seenAt: number;
@@ -76,9 +82,29 @@ export interface MerchantEntry {
   category: string | null;
   /** The entry is keyed by an entity id, so its domain can never be unclear. */
   isEntity: boolean;
-  /** Two charges of this name in one page brought different websites. */
-  isConflict: boolean;
+  /** Every distinct website this page sent under the name, each worth one vote. */
+  domains: readonly string[];
 }
+
+/** The website with a clear lead: at least 2 votes and twice the runner-up's, else null. */
+export function pickDomain(votes: Readonly<Record<string, number>>) {
+  const [top, next] = Object.entries(votes).sort((a, b) => b[1] - a[1]);
+  return top !== undefined &&
+    top[1] >= MIN_WINNER_VOTES &&
+    top[1] >= 2 * (next?.[1] ?? 0)
+    ? top[0]
+    : null;
+}
+
+const toVotes = (value: unknown) =>
+  typeof value === 'object' && value !== null
+    ? Object.fromEntries(
+        Object.entries(value).filter(
+          (pair): pair is [string, number] =>
+            typeof pair[1] === 'number' && pair[1] > 0,
+        ),
+      )
+    : {};
 
 const GENERIC_WORDS = new Set([
   'pos',
@@ -130,12 +156,13 @@ export function toMerchantEntries(
         category,
       }) => {
         const name = (merchant as string).slice(0, 100);
+        const domain = toRegistrableDomain(merchantDomain);
         const shared = {
           name,
           logo: merchantLogo,
-          domain: merchantDomain,
+          domain,
           category,
-          isConflict: false,
+          domains: domain === null ? [] : [domain],
         };
         return [
           ...(merchantEntityId
@@ -169,24 +196,42 @@ export function toMerchantEntries(
   ];
 }
 
-/** Two entries of one key: the first keeps its place unless it has no logo; different websites under a name make it unclear. */
+/** Two entries of one key: the first keeps its place unless it has no logo; the websites of both are kept, one vote each. */
 const mergeEntries = (first: MerchantEntry, next: MerchantEntry) => {
   const winner = first.logo ? first : next;
-  const isConflict =
-    !first.isEntity &&
-    (first.isConflict ||
-      next.isConflict ||
-      (first.domain !== null &&
-        next.domain !== null &&
-        first.domain !== next.domain));
+  const domains = [...new Set([...first.domains, ...next.domains])];
   return {
     ...winner,
-    domain: isConflict ? null : (first.domain ?? next.domain),
-    isConflict,
+    domain: first.domain ?? next.domain,
+    domains: first.isEntity ? first.domains : domains,
   };
 };
 
-/** What to write for an entry, or null when the stored document already says it and was seen within the week. A field Plaid sends empty keeps the stored value, so a missing logo never erases one. */
+/** Adds this page's votes to the stored ones, keeping the five most seen. A website that already wins clearly and is the only one sent adds nothing, so a busy shop doesn't write on every page. */
+const addVotes = (
+  stored: Record<string, number>,
+  domains: readonly string[],
+  isDue: boolean,
+) => {
+  const winner = pickDomain(stored);
+  if (!isDue && winner !== null && domains.every((domain) => domain === winner))
+    return stored;
+  const added = domains.reduce(
+    (votes, domain) => ({ ...votes, [domain]: (votes[domain] ?? 0) + 1 }),
+    stored,
+  );
+  return Object.fromEntries(
+    Object.entries(added)
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, MAX_VOTED_DOMAINS),
+  );
+};
+
+const isSameVotes = (a: Record<string, number>, b: Record<string, number>) =>
+  JSON.stringify(Object.entries(a).sort()) ===
+  JSON.stringify(Object.entries(b).sort());
+
+/** What to write for an entry, or null when the stored document already says it and was seen within the week. A field Plaid sends empty keeps the stored value, so a missing logo never erases one. A name's website is decided by votes, so a stray one is outvoted over later syncs. */
 export function toMerchantWrite(
   entry: MerchantEntry,
   stored: Partial<MerchantNameDoc> | undefined,
@@ -194,18 +239,27 @@ export function toMerchantWrite(
 ): MerchantNameDoc | null {
   const storedDomain =
     typeof stored?.domain === 'string' ? stored.domain : null;
-  const isUnclear =
-    !entry.isEntity &&
-    (stored?.isDomainUnclear === true ||
-      entry.isConflict ||
-      (entry.domain !== null &&
-        storedDomain !== null &&
-        entry.domain !== storedDomain));
+  const isDue =
+    typeof stored?.seenAt !== 'number' ||
+    now - stored.seenAt >= REFRESH_AFTER_MS;
+  const storedVotes =
+    stored?.domainVotes !== undefined
+      ? toVotes(stored.domainVotes)
+      : storedDomain !== null
+        ? { [storedDomain]: MIN_WINNER_VOTES }
+        : {};
+  const votes = entry.isEntity
+    ? null
+    : addVotes(storedVotes, entry.domains, isDue);
+  const domain =
+    votes === null ? (entry.domain ?? storedDomain) : pickDomain(votes);
   const next = {
     name: entry.name,
     logo: entry.logo ?? stored?.logo ?? null,
-    domain: isUnclear ? null : (entry.domain ?? storedDomain),
-    isDomainUnclear: isUnclear,
+    domain,
+    ...(votes === null ? {} : { domainVotes: votes }),
+    isDomainUnclear:
+      votes !== null && Object.keys(votes).length > 0 && domain === null,
     category: entry.category ?? stored?.category ?? null,
   };
   const isSame =
@@ -214,9 +268,9 @@ export function toMerchantWrite(
     (stored.logo ?? null) === next.logo &&
     storedDomain === next.domain &&
     (stored.isDomainUnclear ?? false) === next.isDomainUnclear &&
+    (votes === null || isSameVotes(toVotes(stored.domainVotes), votes)) &&
     (stored.category ?? null) === next.category &&
-    typeof stored.seenAt === 'number' &&
-    now - stored.seenAt < REFRESH_AFTER_MS;
+    !isDue;
   return isSame ? null : { ...next, seenAt: now };
 }
 
@@ -252,8 +306,11 @@ export async function learnMerchants(
       await write.commit();
     }, Promise.resolve());
     return writes.filter(({ data }) => data.logo !== null).length;
-  } catch {
-    logger.warn('runway.merchantNames.learnFailed');
+  } catch (error) {
+    logger.warn('runway.merchantNames.learnFailed', {
+      code: (error as { code?: unknown })?.code ?? null,
+      message: error instanceof Error ? error.message : String(error),
+    });
     return 0;
   }
 }
@@ -265,17 +322,22 @@ export type Known = Pick<
   seenAt: number | null;
 };
 
-/** The domain is null whenever the name is unclear, so no reader can take a guess for a fact. */
-const toKnown = (found: Partial<MerchantNameDoc>, name: string): Known => ({
-  name,
-  logo: typeof found.logo === 'string' ? found.logo : null,
-  domain:
-    typeof found.domain === 'string' && found.isDomainUnclear !== true
-      ? found.domain
-      : null,
-  category: typeof found.category === 'string' ? found.category : null,
-  seenAt: typeof found.seenAt === 'number' ? found.seenAt : null,
-});
+/** A name with no clear website reads as none; and when its votes name two or more different sites (two companies sharing it) it lends no logo either. An entity document keeps both. */
+const toKnown = (found: Partial<MerchantNameDoc>, name: string): Known => {
+  const isRival =
+    found.isDomainUnclear === true &&
+    Object.keys(toVotes(found.domainVotes)).length !== 1;
+  return {
+    name,
+    logo: typeof found.logo === 'string' && !isRival ? found.logo : null,
+    domain:
+      typeof found.domain === 'string' && found.isDomainUnclear !== true
+        ? found.domain
+        : null,
+    category: typeof found.category === 'string' ? found.category : null,
+    seenAt: typeof found.seenAt === 'number' ? found.seenAt : null,
+  };
+};
 
 /** The list's entry for text read from an email, or null when there is none or the list can't be read. A caller that has Plaid's entity id gets the entity's entry first, since it names one company. */
 export async function findMerchant(
@@ -340,6 +402,76 @@ export async function findMerchants(
   } catch {
     logger.warn('runway.merchantNames.lookupFailed');
     return null;
+  }
+}
+
+/**
+ * Fills the logo and website a bank charge arrived without from the list: its entity document when Plaid sent an id and
+ * the document exists, else its name's. One read for the page, and only for charges missing something. Never throws; on a
+ * failed read the charges come back as they were.
+ */
+export async function fillFromMerchantList<
+  T extends Pick<
+    NormalizedTransaction,
+    | 'merchant'
+    | 'merchantLogo'
+    | 'merchantDomain'
+    | 'merchantEntityId'
+    | 'isKnownBusiness'
+  >,
+>(firestore: Firestore, transactions: readonly T[]): Promise<T[]> {
+  const wanted = transactions.filter(
+    (tx) =>
+      tx.isKnownBusiness &&
+      (tx.merchantLogo === null || tx.merchantDomain === null),
+  );
+  const ids = [
+    ...new Set(
+      wanted.flatMap((tx) => {
+        const key = toMerchantKey(tx.merchant);
+        return [
+          ...(tx.merchantEntityId
+            ? [merchantEntityDocId(tx.merchantEntityId)]
+            : []),
+          ...(key === null ? [] : [merchantDocId(key)]),
+        ];
+      }),
+    ),
+  ];
+  if (ids.length === 0) return [...transactions];
+  try {
+    const snapshots = await firestore.getAll(
+      ...ids.map((id) => firestore.doc(`${MERCHANT_NAMES_PATH}/${id}`)),
+    );
+    const docs = new Map(
+      snapshots.flatMap((snapshot, index): [string, Known][] => {
+        const found = snapshot.data() as Partial<MerchantNameDoc> | undefined;
+        return found && typeof found.name === 'string' && found.name !== ''
+          ? [[ids[index], toKnown(found, found.name)]]
+          : [];
+      }),
+    );
+    return transactions.map((tx) => {
+      if (!wanted.includes(tx)) return tx;
+      const key = toMerchantKey(tx.merchant);
+      const known =
+        (tx.merchantEntityId
+          ? docs.get(merchantEntityDocId(tx.merchantEntityId))
+          : undefined) ??
+        (key === null ? undefined : docs.get(merchantDocId(key)));
+      return known === undefined
+        ? tx
+        : {
+            ...tx,
+            merchantLogo: tx.merchantLogo ?? known.logo,
+            merchantDomain: tx.merchantDomain ?? known.domain,
+          };
+    });
+  } catch (error) {
+    logger.warn('runway.merchantNames.fillFailed', {
+      code: (error as { code?: unknown })?.code ?? null,
+    });
+    return [...transactions];
   }
 }
 

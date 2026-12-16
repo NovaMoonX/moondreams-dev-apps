@@ -123,7 +123,7 @@ export const toHttpsUrl = (value: string | null | undefined) => {
   }
 };
 
-/** A website's host without "www.", for a well-formed http(s) address; a bare "netflix.com" counts. Null for anything with spaces or no dot. */
+/** A website's host without "www.", for a well-formed http(s) address; a bare "netflix.com" counts. Null for anything with spaces, no dot, an IP address or a TLD with a digit. */
 export const toDomain = (value: string | null | undefined) => {
   if (typeof value !== 'string') return null;
   const text = value.trim();
@@ -134,12 +134,26 @@ export const toDomain = (value: string | null | undefined) => {
     );
     const host = parsed.hostname.toLowerCase().replace(/^www\./, '');
     return /^https?:$/.test(parsed.protocol) &&
-      /^[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(host)
+      /^[a-z0-9-]+(\.[a-z0-9-]+)*\.[a-z]+$/.test(host)
       ? host
       : null;
   } catch {
     return null;
   }
+};
+
+const COMMON_SECOND_LEVELS = new Set(['co', 'com', 'org', 'net', 'gov', 'ac']);
+
+/** The site a host belongs to ("help.netflix.com" is "netflix.com", "shop.example.co.uk" is "example.co.uk"), so two charges of one company agree. Null for no usable host. */
+export const toRegistrableDomain = (value: string | null | undefined) => {
+  const host = toDomain(value);
+  if (host === null) return null;
+  const labels = host.split('.');
+  const isCountrySecond =
+    labels.length >= 3 &&
+    labels[labels.length - 1].length === 2 &&
+    COMMON_SECOND_LEVELS.has(labels[labels.length - 2]);
+  return labels.slice(isCountrySecond ? -3 : -2).join('.');
 };
 
 export interface RawCounterparty {
