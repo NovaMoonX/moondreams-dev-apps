@@ -158,6 +158,7 @@ import {
 import { selectLevel } from '@apps/runway/store/selectors/levelSelectors';
 import {
   selectAccounts,
+  selectHolderById,
   selectIsAccountsLoaded,
   selectAllCards,
   selectBills,
@@ -824,6 +825,7 @@ function BillFormBody({
   const [isPriorityChosen, setIsPriorityChosen] = useState(
     kept.restored?.isPriorityChosen ?? startsChosen,
   );
+  const [isKeptInChosen, setIsKeptInChosen] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [changesEl, setChangesEl] = useState<HTMLDivElement | null>(null);
   const [isChangesHidden, setIsChangesHidden] = useState(false);
@@ -1619,6 +1621,13 @@ function BillFormBody({
             isPreAnswered: !(isLink && editing === undefined),
             render: ({ moveOn }: QuestionControls) => (
               <div className='space-y-4'>
+                {isLink && editing === undefined && (
+                  <p className='text-muted-foreground text-sm'>
+                    {isKeptInAsked && shownAccounts.length > 0
+                      ? BILL_PAY_WORDS.linkNote
+                      : BILL_PAY_WORDS.linkNoteNoKeep}
+                  </p>
+                )}
                 {(shownCards.length > 0 || shownAccounts.length > 0) && (
                   <BankChoiceList
                     label={BILL_PAY_WORDS.label}
@@ -1662,6 +1671,17 @@ function BillFormBody({
                         ...(shownAccounts.length > 0
                           ? { accountId: isAccount ? value : null }
                           : {}),
+                        ...(isKeptInAsked && !isKeptInChosen
+                          ? {
+                              keptInAccountId:
+                                isAccount &&
+                                openAccounts.some(
+                                  (account) => account.id === value,
+                                )
+                                  ? value
+                                  : null,
+                            }
+                          : {}),
                       });
                       if (!isTracking) moveOn();
                     }}
@@ -1695,6 +1715,7 @@ function BillFormBody({
             summaryLabel: ACCOUNT_WORDS.keptInLabel,
             summaryValue: keptInAccount?.name ?? HOLDS_PROMPT_WORDS.notSure,
             isAnswered: true,
+            isPreAnswered: keptInAccount !== null && !isKeptInChosen,
             render: ({ moveOn }: QuestionControls) => (
               <div className='space-y-3'>
                 <p className='text-muted-foreground text-sm'>
@@ -1709,6 +1730,7 @@ function BillFormBody({
                   }}
                   value={keptInAccount?.id ?? NO_PAY_WAY_VALUE}
                   onChange={(value) => {
+                    setIsKeptInChosen(true);
                     set({
                       keptInAccountId: openAccounts.some(
                         (account) => account.id === value,
@@ -1932,6 +1954,61 @@ function BillFormBody({
       billName: editing.payload.name,
     };
   };
+  const keepWithChargedAccount = async () => {
+    if (!user || !editing || !candidate) return;
+    const state = store.getState();
+    const accounts = selectAccounts(state);
+    const accountId = candidate.accountId ?? null;
+    const account = accounts.find(({ id }) => id === accountId) ?? null;
+    const billId = editing.itemId;
+    if (
+      account === null ||
+      accounts.length < 2 ||
+      account.id === keepPullAccountId(editing.payload.accountId, accounts) ||
+      selectHolderById(state)[billId] !== undefined
+    )
+      return;
+    const nameOf = (id: string) => (id === billId ? candidate.name : '');
+    try {
+      const encryption = await getRunwayEncryption(user.uid);
+      await setAccountHolds(
+        user.uid,
+        encryption,
+        account.id,
+        (current) => [...current, billId],
+        accounts,
+        nameOf,
+      );
+      addToast({
+        title: HOLDS_PROMPT_WORDS.keptWithCharge(candidate.name, account.name),
+        type: 'success',
+        action: {
+          label: HOLDS_PROMPT_WORDS.undo,
+          onClick: () =>
+            void setAccountHolds(
+              user.uid,
+              encryption,
+              account.id,
+              (current) => current.filter((id) => id !== billId),
+              selectAccounts(store.getState()),
+              nameOf,
+            ).catch((undoError: unknown) => {
+              console.error(undoError);
+              addToast({
+                title: HOLDS_PROMPT_WORDS.keptUndoFailed,
+                type: 'error',
+              });
+            }),
+        },
+      });
+    } catch (keptError) {
+      console.error(keptError);
+      addToast({
+        title: HOLDS_PROMPT_WORDS.keptWithChargeFailed(candidate.name),
+        type: 'warning',
+      });
+    }
+  };
   const flow = useChangeFlow({
     itemId: editing?.itemId ?? '',
     kind: 'bill',
@@ -1953,7 +2030,10 @@ function BillFormBody({
     presetEventId,
     planAhead,
     newGroup: resolveGroup(formData).newGroup,
-    onDone: onClose,
+    onDone: () => {
+      void keepWithChargedAccount();
+      onClose();
+    },
     afterSave: isFundingChanged ? clearStalePins : undefined,
     clearsPins: isFundingChanged,
     initialNote: kept.restored?.note,

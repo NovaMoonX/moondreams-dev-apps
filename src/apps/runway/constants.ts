@@ -5048,6 +5048,8 @@ export const BILL_PAY_WORDS = {
   title: 'What is it charged to?',
   label: 'Charged to',
   cardDetail: 'Credit card',
+  linkNote: 'Pick an account and its money waits there too. Skip it and it stays marked.',
+  linkNoteNoKeep: 'Skip it and the bill stays marked until you choose.',
   fromBank: 'Your bank account',
 } as const;
 
@@ -5645,6 +5647,12 @@ export const HOLDS_PROMPT_WORDS = {
   formTitle: 'Where will its money wait?',
   formNotSaved: (name: string) =>
     `${name} was added, but where it is kept did not save. Open it and choose Kept in.`,
+  keptWithCharge: (name: string, account: string) =>
+    `${name} is now kept in ${account}, the account it is charged to`,
+  keptWithChargeFailed: (name: string) =>
+    `${name} is saved, but it couldn't be kept in its account. Choose Kept in on its sheet.`,
+  keptUndoFailed: "That couldn't be undone. Choose Kept in on its sheet.",
+  undo: 'Undo',
   pickerTitle: 'Where is it kept?',
   notSure: 'Not chosen yet',
   screenTitle: 'Where things are kept',
