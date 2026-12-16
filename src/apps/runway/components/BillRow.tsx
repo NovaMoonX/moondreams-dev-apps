@@ -211,6 +211,7 @@ function BillRow({
 
   return (
     <ItemRow
+      logoItemId={billId ?? itemId}
       name={bill.name}
       nameMark={isMarked && <KeptInMark />}
       emoji={emoji}
