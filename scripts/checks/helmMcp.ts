@@ -1152,6 +1152,7 @@ const PINCH_CHANGES = PINCH_ACTIONS.filter(
 );
 assert.deepEqual(PINCH_CHANGES.map((action) => action.id).sort(), [
   'add_recipe',
+  'add_tips',
   'add_to_shopping_list',
   'fill_nutrition',
   'plan_meal',
