@@ -9,7 +9,7 @@ import { selectLevel } from '@apps/runway/store/selectors/levelSelectors';
 import { selectBillCover } from '@apps/runway/store/selectors/billCoverSelectors';
 import { selectAllCards } from '@apps/runway/store/selectors/runwaySelectors';
 import { getCardName } from '@apps/runway/utils/cardText';
-import { formatDateOrdinalUTC } from '@/utils/formatUtils';
+import { formatDateOrdinalUTC, formatNearDayUTC } from '@/utils/formatUtils';
 import { formatCents } from '@/utils/moneyUtils';
 import ItemRow, { type ItemRowReorder } from '@apps/runway/components/ItemRow';
 import { useItemEmoji } from '@apps/runway/hooks/useItemEmoji';
@@ -107,7 +107,9 @@ const getDueLine = (
 ) => {
   if (isUndated) return BILL_WORDS.needsDueDate;
   if (startsOn !== null && startsOn > today)
-    return BILL_WORDS.startsOn(formatDateOrdinalUTC(startsOn));
+    return BILL_WORDS.startsOn(
+      formatNearDayUTC(startsOn, today, formatDateOrdinalUTC),
+    );
   if (!payment) return 'No payment left';
   const date = describeDueDay(schedule, payment.dueOn, today);
   if (payment.paid)
@@ -289,7 +291,9 @@ export function BillSheet({
   const getDueFact = () => {
     if (isUndated) return null;
     if (payment?.paid)
-      return `${payment.paid.paidOn < payment.payOn ? 'paid ahead' : 'paid'}\u00a0${formatDateOrdinalUTC(payment.paid.paidOn)}`;
+      return payment.paid.paidOn < payment.payOn
+        ? `paid ahead\u00a0${formatDateOrdinalUTC(payment.paid.paidOn)}`
+        : `paid\u00a0${formatNearDayUTC(payment.paid.paidOn, today, formatDateOrdinalUTC)}`;
     if (payment)
       return `due\u00a0${describeDueDay(schedule, payment.dueOn, today)}`;
     return 'No payment left';

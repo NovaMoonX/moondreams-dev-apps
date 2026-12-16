@@ -259,7 +259,9 @@ const getDuePhrase = (task: PlannerTask, input: PlannerInput) => {
     const away = getDueDaysAway(task.due, input.timeZone, input.now);
     if (away <= 0) return PLANNER_COPY.dueToday;
     if (away === 1) return PLANNER_COPY.dueTomorrow;
-    return PLANNER_COPY.due(formatTaskDue(task.due, input.timeZone, input.now));
+    return PLANNER_COPY.due(
+      formatTaskDue(task.due, input.timeZone, input.now, true),
+    );
   }
   if (task.importance === 'must') return PLANNER_COPY.must;
   if (task.importance === 'should') return PLANNER_COPY.should;
