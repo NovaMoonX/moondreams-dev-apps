@@ -533,6 +533,7 @@ export async function editPurchase(
         amountCents: input.amountCents,
         merchant: input.merchant,
         merchantLogo: previous.merchantLogo ?? null,
+        merchantDomain: previous.merchantDomain ?? null,
         bankName: previous.bankName ?? null,
         category: previous.category,
         ruleId: isSameHome ? previous.ruleId : null,
@@ -1737,6 +1738,7 @@ export async function mergeBankPurchase(
         amountCents: bank.amountCents,
         merchant: bank.merchant ?? typedMerchant,
         merchantLogo: bank.merchantLogo ?? null,
+        merchantDomain: bank.merchantDomain ?? typed.merchantDomain ?? null,
         bankName: bank.bankName ?? null,
         category: bank.category,
         label:
