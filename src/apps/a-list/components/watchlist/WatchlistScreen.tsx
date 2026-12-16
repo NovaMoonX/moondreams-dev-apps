@@ -183,6 +183,7 @@ function WatchlistScreen() {
             <WatchlistRow
               row={row}
               todayDay={todayDay}
+              daysUntil={daysByMovie[row.item.movieKey]}
             />
           </Button>
         </li>

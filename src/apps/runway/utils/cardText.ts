@@ -2,7 +2,6 @@ import { toOrdinal } from '@apps/runway/utils/monthDays';
 import {
   formatDateOrdinalUTC,
   formatNearDayUTC,
-  formatRelativeDayUTC,
   NEAR_DAY_LIMIT,
 } from '@/utils/formatUtils';
 import { formatCents, formatCentsShort } from '@/utils/moneyUtils';
@@ -121,7 +120,7 @@ export const getCardDueNow = (
   );
 };
 
-/** The one due fact a card shows: "Due Nov 14", "Due today", "Due tomorrow" or "Due in 3 days" within three days, "Past due since Oct 14", or "Due Nov 3 · not paid by Oct 14"; null with no due day. `due` is what `getCardDueNow` found. */
+/** The one due fact a card shows: "Due Nov 14", "Due today", "Due tomorrow" or "Due in 3 days" within three days, "Was due 2 days ago" within three days, else "Past due since Oct 14", or "Due Nov 3 · not paid by Oct 14"; null with no due day. `due` is what `getCardDueNow` found. */
 export const dayOf = (date: DateOnly) =>
   formatDateOrdinalUTC(date).replace(/ /g, '\u00a0');
 
@@ -131,9 +130,9 @@ export function describeCardDue(
   due: DueCard | null,
 ): string | null {
   if (due?.isPastDue) {
-    return CARD_WORDS.pastDueSince(
-      formatRelativeDayUTC(due.dueOn, today, dayOf),
-    );
+    return Math.round((today - due.dueOn) / 86_400_000) <= NEAR_DAY_LIMIT
+      ? CARD_WORDS.pastDueNear(formatNearDayUTC(due.dueOn, today, dayOf))
+      : CARD_WORDS.pastDueSince(dayOf(due.dueOn));
   }
   if (due?.rolledFrom) {
     return CARD_WORDS.dueRolled(dayOf(due.dueOn), dayOf(due.rolledFrom));

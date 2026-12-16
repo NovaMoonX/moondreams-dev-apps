@@ -2089,6 +2089,8 @@ export const HOME_SECTIONS_WORDS = {
   dragHandle: 'Drag to rearrange',
   showOne: (name: string) => `Show ${name} on Home`,
   failed: 'That didn’t save. Try again.',
+  empty: 'You’ve hidden everything below. Choose what Home shows.',
+  emptyAction: 'Customize Home',
 } as const;
 
 export const HOME_WORDS = {
@@ -5562,6 +5564,7 @@ export const CARD_WORDS = {
     `${name} was due ${when} · ${amount} waiting`,
   notPaidBy: (date: string) => `Not paid by ${date}`,
   pastDueSince: (when: string) => `Past due since ${when}`,
+  pastDueNear: (when: string) => `Was due ${when}`,
   dueRolled: (due: string, since: string) =>
     `Due\u00a0${due} · not paid by ${since}`,
   changeAdded: (name: string, owed: string | null) =>

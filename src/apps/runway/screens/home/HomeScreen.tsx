@@ -1,5 +1,5 @@
 import { Fragment, useState, type ReactNode } from 'react';
-import { ChevronRight, Home, ShoppingBag } from 'lucide-react';
+import { ChevronRight, Home, ShoppingBag, SlidersHorizontal } from 'lucide-react';
 
 import { Button } from '@moondreamsdev/dreamer-ui/components';
 
@@ -26,6 +26,7 @@ import NeedsHomeDoor from '@apps/runway/components/NeedsHomeDoor';
 import LevelGate from '@apps/runway/components/LevelGate';
 import EnvelopeTile from '@apps/runway/components/EnvelopeTile';
 import HomePinsList from '@apps/runway/components/HomePinsList';
+import CustomizeHomeSheet from '@apps/runway/components/CustomizeHomeSheet';
 import type { HomeSectionId } from '@apps/runway/types';
 import { useNotSharedFixes } from '@apps/runway/hooks/useNotSharedFixes';
 import { useHomePins } from '@apps/runway/hooks/useHomePins';
@@ -36,6 +37,7 @@ import MoneyCard from '@apps/runway/components/MoneyCard';
 import {
   CARD_DUE_WARN_DAYS,
   HOME_PIN_WORDS,
+  HOME_SECTIONS_WORDS,
   HOME_TILE_COUNT,
   HOME_WORDS,
   SPEND_WORDS,
@@ -130,6 +132,8 @@ function HomeScreen() {
   );
   const { pins } = useHomePins(today);
   const { sections } = useHomeSections();
+  const [isCustomizing, setIsCustomizing] = useState(false);
+  const isAllHidden = sections.every((entry) => !entry.isShown);
   const [isAddingPurchase, setIsAddingPurchase] = useState(false);
   const [isArranging, setIsArranging] = useState(false);
   const { openView, openDay, showTab, showPlanSection } = useRunwayUrlState();
@@ -308,6 +312,25 @@ function HomeScreen() {
         entry.isShown ? (
           <Fragment key={entry.id}>{sectionNodes[entry.id]}</Fragment>
         ) : null,
+      )}
+      {isAllHidden && (
+        <EmptyCard
+          icon={<SlidersHorizontal className='h-5 w-5' />}
+          action={
+            <Button
+              variant='secondary'
+              size='sm'
+              onClick={() => setIsCustomizing(true)}
+            >
+              {HOME_SECTIONS_WORDS.emptyAction}
+            </Button>
+          }
+        >
+          {HOME_SECTIONS_WORDS.empty}
+        </EmptyCard>
+      )}
+      {isCustomizing && (
+        <CustomizeHomeSheet onClose={() => setIsCustomizing(false)} />
       )}
       {isArranging && (
         <FormSheet

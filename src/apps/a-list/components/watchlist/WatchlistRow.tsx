@@ -3,6 +3,7 @@ import { Badge } from '@moondreamsdev/dreamer-ui/components';
 import {
   formatDate,
   formatDateShort,
+  formatDateUTC,
 } from '@/utils/formatUtils';
 import DateChip from '@/components/DateChip';
 import FormatBadge from '@apps/a-list/components/shared/FormatBadge';
@@ -15,12 +16,26 @@ interface WatchlistRowProps {
   row: WatchlistRowData;
   /** The viewer's local today as UTC midnight, the same kind of value as a release date. */
   todayDay: number;
+  /** Set when the Opening filter is on: days until the release. */
+  daysUntil?: number;
 }
 
-function WatchlistRow({ row, todayDay }: WatchlistRowProps) {
+function WatchlistRow({ row, todayDay, daysUntil }: WatchlistRowProps) {
   const { item, isSeen, seenCount, nextPlannedAt, lastWatchedAt } = row;
   const { movie } = item;
   const hasTopBadge = !isSeen && !row.isArchived && item.priority !== 'IF_I_HAVE_TIME';
+
+  const getReleaseText = () => {
+    if (movie.releaseDate === null || daysUntil === undefined)
+      return getReleaseLabel(movie.releaseDate, todayDay);
+    const when =
+      daysUntil === 0
+        ? 'today'
+        : daysUntil === 1
+          ? 'tomorrow'
+          : `in ${daysUntil} days`;
+    return `Opens ${formatDateUTC(movie.releaseDate)} · ${when}`;
+  };
 
 
   return (
@@ -39,7 +54,7 @@ function WatchlistRow({ row, todayDay }: WatchlistRowProps) {
         <p className='text-muted-foreground line-clamp-2 text-xs break-words'>
           {row.isArchived
             ? ['Archived', item.archiveReason].filter(Boolean).join(' · ')
-            : getReleaseLabel(movie.releaseDate, todayDay)}
+            : getReleaseText()}
         </p>
         {(item.preferredFormat !== null || lastWatchedAt !== null) && (
           <div className='flex flex-wrap items-center gap-1.5'>

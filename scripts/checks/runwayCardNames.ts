@@ -98,3 +98,20 @@ assert.equal(
 );
 
 console.log('Runway card names: ok');
+
+const pastDue = (daysAgo: number) =>
+  describeCardDue(dueCard(10), today, {
+    card: dueCard(10),
+    dueOn: today - daysAgo * 86_400_000,
+    inDays: -daysAgo,
+    isPastDue: true,
+    rolledFrom: null,
+    waitingCents: 100,
+  });
+assert.equal(pastDue(1), 'Was due yesterday', 'past due yesterday in words');
+assert.equal(pastDue(3), 'Was due 3 days ago', 'three days back in words');
+assert.equal(
+  pastDue(4),
+  'Past due since Dec 6th',
+  'four days back is a date',
+);
