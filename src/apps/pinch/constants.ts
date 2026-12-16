@@ -1030,6 +1030,12 @@ export const OUTSIDE_CHANGES_WORDS = {
   shoppingAdded: (title: string) => `Added ${title} to your list`,
   ideaSaved: (title: string) => `Saved ${title} as an idea`,
   nutritionFilled: (title: string) => `Filled in nutrition for ${title}`,
+  tipsAdded: (title: string) => `Added tips to ${title}`,
+  undoTipsAdded: (count: number) =>
+    count === 1 ? 'Undo and remove the tip' : 'Undo and remove the tips',
+  tipCount: (count: number) => `${count} tips`,
+  tipsChangedAfter:
+    "A tip was changed or removed after this, so it can't be taken back here.",
   undoIdeaSaved: 'Undo and remove the idea',
   undoNutritionFilled: 'Undo and take the nutrition off',
   ideaChangedAfter:
