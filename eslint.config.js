@@ -70,7 +70,7 @@ export default defineConfig([
         },
         {
           selector:
-            "CallExpression[callee.property.name='then'][callee.object.callee.name=/^(showTab|openView|openSubview|goToTab|setTab|setView|setRequestedTab|leaveView\\w*|show\\w+On[A-Z]\\w*)$/] CallExpression[callee.name=/^(show|open|set)[A-Z]/]",
+            "CallExpression[callee.property.name='then']:matches([callee.object.callee.name=/^(showTab|openView|openSubview|goToTab|setTab|setView|setRequestedTab|leaveView\\w*|show\\w+On[A-Z]\\w*)$/], [callee.object.callee.property.name=/^(showTab|openView|openSubview|goToTab|setTab|setView|setRequestedTab|leaveView\\w*|show\\w+On[A-Z]\\w*)$/]) > :function CallExpression:matches([callee.name=/^(show|open|set)[A-Z]/], [callee.property.name=/^(show|open|set)[A-Z]/])",
           message:
             "Open what a door shows on another screen in that screen's own URL update (one action in the URL-state hook, with pushAddressStep from '@/hooks/useBackHistory' when the screen needs its own Back entry): a second update after it can render the old screen in between and unmount what is opening.",
         },
