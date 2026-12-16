@@ -23,6 +23,7 @@ import { getCityLabel } from '@/lib/cities/cityApi';
 import { getDayCount, getDayDateLabel, getDayLabel } from '@/utils/dateRangeUtils';
 import { formatClockTime, formatDateUTC } from '@/utils/formatUtils';
 import { formatTimezoneLabel } from '@/utils/timezoneUtils';
+import { formatEventTitle } from '@apps/waypoint/utils/eventTitle';
 
 export interface TimelineMarkdownSource {
   trip: TripSpace;
@@ -95,7 +96,7 @@ function getEventRow({ trip, memberNames, withEmoji }: TimelineMarkdownSource, e
           .filter(({ label, value }) => !(label === 'Route' && value.includes('…')))
           .map(({ label, value }) => `${label}: ${esc(value)}`)
       : [];
-  const title = esc(event.title.trim() || event.locationName || (event.eventType === 'OTHER' && event.customTypeLabel?.trim()) || EVENT_TYPE_LABELS[event.eventType]);
+  const title = esc((event.isPlaceholder === true && event.title.trim() ? formatEventTitle(event) : event.title.trim()) || event.locationName || (event.eventType === 'OTHER' && event.customTypeLabel?.trim()) || EVENT_TYPE_LABELS[event.eventType]);
   const mark = transitType && transitType in TRANSIT_TYPE_EMOJIS ? toMark('transit', transitType) : toMark('eventType', event.eventType);
   const detailLines = compact([
     kind,

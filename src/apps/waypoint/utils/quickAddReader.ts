@@ -21,6 +21,10 @@ export interface QuickAddLine {
   partOfDay: TimeBlock | null;
   people: 'JUST_ME' | 'EVERYONE';
   isFlight: boolean;
+  /** A time for something not chosen yet: a meal or kind word alone, "something", "tbd", "?", or "somewhere …". */
+  isPlaceholder: boolean;
+  /** The words after "somewhere" or "near": where a pencilled-in spot's place should be looked for. */
+  placeholderArea: string | null;
 }
 
 interface Taken {
@@ -72,6 +76,10 @@ const EVERYONE_RE = /\b(with everyone|everyone)\b/i;
 const FLIGHT_RE = /\b(fly|flying|flight|flights)\b/i;
 const PART_OF_DAY_RE = /\b(morning|afternoon|evening|tonight|night|late)\b/i;
 const TONIGHT_RE = /\btonight\b/i;
+const UNDECIDED_RE = /\btbd\b|(?:^|\s)\?(?=\s|$)/i;
+const SOMETHING_RE = /\bsomething\b/i;
+const AREA_RE = /\b(?:somewhere|near)\b\s*(.*)$/i;
+const NO_PLACE_KINDS: EventType[] = ['FREE_TIME'];
 
 const KINDS: { eventType: EventType; re: RegExp }[] = [
   {
@@ -326,7 +334,18 @@ const readLine = (
   const partWord = time.rest.match(PART_OF_DAY_RE);
   const partOfDay =
     time.startTime === null && partWord ? toPartOfDay(partWord[1]) : null;
-  const words = strip(time.rest, PART_OF_DAY_RE);
+  const area = strip(time.rest, PART_OF_DAY_RE).match(AREA_RE);
+  const placeholderArea = area
+    ? area[1]
+        .replace(/\s+/g, ' ')
+        .replace(EDGE_RE, '')
+        .replace(new RegExp(`(?:^|\\s+)${FILLER}$`, 'i'), '') || null
+    : null;
+  const isUndecided = UNDECIDED_RE.test(time.rest) || area !== null;
+  const words = strip(
+    area ? cut(strip(time.rest, PART_OF_DAY_RE), area) : strip(time.rest, PART_OF_DAY_RE),
+    UNDECIDED_RE,
+  );
   const isFlight = FLIGHT_RE.test(words);
   const kind = KINDS.map((entry) => ({
     entry,
@@ -352,10 +371,20 @@ const readLine = (
       : linkUrl
         ? 'Link'
         : null;
+  const isPlaceholder =
+    !isFlight &&
+    linkUrl === null &&
+    !NO_PLACE_KINDS.includes(eventType) &&
+    (isUndecided || SOMETHING_RE.test(words) || isKindAlone || (kindWord !== null && !leftover));
   const title = capitalize(
-    leftover || mapsName || kindWord || linkTitle || source.trim(),
+    leftover ||
+      mapsName ||
+      kindWord ||
+      linkTitle ||
+      (isPlaceholder ? 'Something to do' : source.trim()),
   );
-  const placeQuery = !leftover || isKindAlone || isFlight ? mapsName : leftover;
+  const placeQuery =
+    isPlaceholder || !leftover || isKindAlone || isFlight ? (isPlaceholder ? null : mapsName) : leftover;
   return {
     source,
     title,
@@ -376,6 +405,8 @@ const readLine = (
           ? 'JUST_ME'
           : 'EVERYONE',
     isFlight,
+    isPlaceholder,
+    placeholderArea: isPlaceholder ? placeholderArea : null,
   };
 };
 

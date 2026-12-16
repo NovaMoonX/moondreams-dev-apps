@@ -21,6 +21,7 @@ import {
 import {
   getCloseOutLines,
   getCloseOutWindowStart,
+  getDecideLine,
   getMorningDay,
   getMorningPush,
   getMorningRecipients,
@@ -335,5 +336,16 @@ assert.deepEqual(eventReminderTargets(reminderTrip, { attendeeTargetType: 'SPECI
 assert.deepEqual(eventReminderTargets(reminderTrip, { attendeeTargetType: 'SPECIFIC_MEMBERS', assignedMemberIds: ['gone'] }), [], 'nobody left means nobody, never the whole trip');
 assert.deepEqual(eventReminderTargets(reminderTrip, { attendeeTargetType: 'SPECIFIC_MEMBERS' }), [], 'no list means nobody');
 assert.deepEqual(eventReminderTargets(undefined, { attendeeTargetType: 'SPECIFIC_MEMBERS', assignedMemberIds: ['ana'] }), [], 'a missing trip reaches nobody');
+
+assert.equal(getDecideLine([]), null);
+assert.equal(getDecideLine(['Dinner']), 'Still to decide today: Dinner');
+assert.equal(getDecideLine(['Dinner', 'Drinks']), 'Still to decide today: Dinner and Drinks');
+assert.equal(getDecideLine(['Dinner', 'Drinks', 'Lunch']), 'Still to decide today: Dinner, Drinks and Lunch');
+assert.equal(getDecideLine(['A', 'B', 'C', 'D', 'E']), 'Still to decide today: A, B, C and 2 more');
+assert.deepEqual(getMorningPush({ dueTitles: [], openCount: 0 }, 'Lisbon', null, null, null, 'Still to decide today: Dinner'), {
+  title: 'Coming up on Lisbon',
+  body: 'Still to decide today: Dinner.',
+});
+assert.equal(readDueEvent('p', { title: 'Dinner', dayIndex: 1, isPlaceholder: true }).isPlaceholder, true);
 
 console.log('waypointPushes: ok');
