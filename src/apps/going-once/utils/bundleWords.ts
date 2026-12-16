@@ -1,4 +1,3 @@
-import { formatDateShortUTC } from '@/utils/formatUtils';
 import { formatCentsShort } from '@/utils/moneyUtils';
 import { PAYMENT_METHOD_LABELS } from '@apps/going-once/constants';
 import type { Bundle, BundleChange, Item } from '@apps/going-once/types';
@@ -8,7 +7,7 @@ import {
   splitPaid,
   type BundleParts,
 } from '@apps/going-once/utils/bundles';
-import { formatChangeTime } from '@apps/going-once/utils/status';
+import { formatChangeTime, formatSoldDay } from '@apps/going-once/utils/status';
 
 /** What buyers save by buying the deal as a bundle; never below 0. */
 export const getSaving = (priceCents: number, separateCents: number) =>
@@ -148,7 +147,7 @@ export function formatBundleSold(bundle: Bundle): string | null {
   return [
     `Sold ${formatCentsShort(sale.priceCents)}`,
     sale.method === null ? null : PAYMENT_METHOD_LABELS[sale.method],
-    formatDateShortUTC(sale.soldOn),
+    formatSoldDay(sale.soldOn),
   ]
     .filter((part) => part !== null)
     .join(' · ');

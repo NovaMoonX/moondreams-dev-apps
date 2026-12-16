@@ -1,6 +1,5 @@
 import { Button } from '@moondreamsdev/dreamer-ui/components';
 
-import { formatDateShortUTC } from '@/utils/formatUtils';
 import { formatCentsShort } from '@/utils/moneyUtils';
 import PriceTag from '@apps/going-once/components/things/PriceTag';
 import StatusDot from '@apps/going-once/components/things/StatusDot';
@@ -17,7 +16,7 @@ import {
   type BundleParts,
   shouldSuggestUnbundle,
 } from '@apps/going-once/utils/bundles';
-import { getStatusFacts } from '@apps/going-once/utils/status';
+import { formatSoldDay, getStatusFacts } from '@apps/going-once/utils/status';
 import {
   formatBundleFacts,
   formatThingCount,
@@ -42,7 +41,7 @@ const getSoldFacts = (bundle: Bundle) => {
   return [
     formatCentsShort(sale.priceCents),
     sale.method === null ? null : PAYMENT_METHOD_LABELS[sale.method],
-    formatDateShortUTC(sale.soldOn),
+    formatSoldDay(sale.soldOn),
     formatThingCount(bundle.dealItemIds?.length ?? 0),
   ]
     .filter((part) => part !== null)
