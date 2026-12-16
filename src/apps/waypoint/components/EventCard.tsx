@@ -1,4 +1,4 @@
-import { useState, type KeyboardEvent, type MouseEvent } from 'react';
+import { useState, type KeyboardEvent, type MouseEvent, type SyntheticEvent } from 'react';
 
 import { Button, Modal } from '@moondreamsdev/dreamer-ui/components';
 import { useToast } from '@moondreamsdev/dreamer-ui/hooks';
@@ -7,6 +7,7 @@ import { Archive, ArchiveRestore, Layers, ListChecks, UserMinus, UserPlus } from
 
 import { EVENT_NOTES_PLACEHOLDER, EventDetailLines, EventToDoBlock } from '@apps/waypoint/components/EventDetails';
 import EventPeopleLine from '@apps/waypoint/components/EventPeopleLine';
+import OtherOptions from '@apps/waypoint/components/OtherOptions';
 import SlimTimelineRow from '@apps/waypoint/components/SlimTimelineRow';
 import StopTodosSheet from '@apps/waypoint/components/StopTodosSheet';
 import DragTimeHandle from '@apps/waypoint/components/DragTimeHandle';
@@ -25,6 +26,7 @@ import FallbackImage from '@/components/FallbackImage';
 import { useAppDispatch, useAppSelector } from '@/store';
 import { getErrorMessage } from '@/utils/errorUtils';
 import { setEventAttendance } from '@apps/waypoint/store/actions/eventActions';
+import { selectOptionCountByEvent } from '@apps/waypoint/store/selectors';
 import { selectOpenDueBeforeEvent, type DueBeforeEventRow } from '@apps/waypoint/store/dueBeforeEventSelectors';
 import { useRelatedFlow } from '@apps/waypoint/hooks/useRelatedFlow';
 import { canEditExistingItem, canJoinEvent } from '@apps/waypoint/utils/roleGuards';
@@ -86,6 +88,10 @@ interface EventCardProps {
   /** To-dos ride on the stop and lead the details only with the easier-planning gate on. */
   isEasierPlanning?: boolean;
   now?: number;
+}
+
+function stopRowEvent(rowEvent: SyntheticEvent) {
+  rowEvent.stopPropagation();
 }
 
 function getTravelRowTime(trip: TripSpace, event: TimelineEvent) {
@@ -179,6 +185,8 @@ export function EventCard({
     isInEvent: !event.isArchived && isEventForMember(event, Object.keys(trip.members), currentUserId),
     now,
   });
+  const optionCount = useAppSelector(selectOptionCountByEvent)[event.id] ?? 0;
+  const hasOtherOptions = isEasierPlanning && event.eventType !== 'TRAVEL' && !event.isArchived;
   const hasTodoRows = todoBlock.open.length + todoBlock.done.length > 0;
   const canAddTodo = canManageChecklist && !event.isArchived && getEventSubject(trip, event).tracksTodos;
   const addTodo = isEasierPlanning && canAddTodo
@@ -261,6 +269,15 @@ export function EventCard({
     }
   };
   const rowPress = selection === undefined ? undefined : { ...press, onClick: handleRowClick };
+  // Sheets opened from inside the card are portalled, but their events still bubble to the card's press handlers.
+  const keepPressInside = {
+    onPointerDown: stopRowEvent,
+    onPointerUp: stopRowEvent,
+    onPointerMove: stopRowEvent,
+    onPointerCancel: stopRowEvent,
+    onClick: stopRowEvent,
+    onContextMenu: stopRowEvent,
+  };
   const drawerTriggerProps =
     isSmallScreen || isSelecting
       ? {
@@ -426,6 +443,11 @@ export function EventCard({
                 trailing={isSmallScreen ? null : stopPill}
                 hasTodoBadge={!isEasierPlanning}
               />
+              {hasOtherOptions && optionCount > 0 && (
+                <p className='text-muted-foreground truncate text-xs'>
+                  {optionCount} other {optionCount === 1 ? 'option' : 'options'}
+                </p>
+              )}
             </div>
             {!isSmallScreen && (
               <div className='flex shrink-0 gap-2'>
@@ -501,6 +523,11 @@ export function EventCard({
           {!isSmallScreen && isEasierPlanning && hasTodoRows && stopRows.length === 0 && !event.isArchived && (
             <div className='px-4 pb-3'>{getTodoBlock(true)}</div>
           )}
+          {!isSmallScreen && hasOtherOptions && (
+            <div className={join('px-4 pb-3', optionCount === 0 && '-mt-2')} {...keepPressInside}>
+              <OtherOptions trip={trip} event={event} currentUserId={currentUserId} isQuietWhenEmpty />
+            </div>
+          )}
         </div>
       </article>
       {isSmallScreen && EXPENSE_TRACKED_EVENT_TYPES.includes(event.eventType) && !event.isArchived && (
@@ -572,6 +599,7 @@ export function EventCard({
             hasTodoBadge={!isEasierPlanning}
           />
           {isEasierPlanning && !todoBlock.leads && !event.isArchived && getTodoBlock(false)}
+          {hasOtherOptions && <OtherOptions trip={trip} event={event} currentUserId={currentUserId} />}
         </PlaceDetailsDrawer>
       )}
       {canChooseMark && (

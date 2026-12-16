@@ -1,15 +1,11 @@
 import { useImperativeHandle, useState, type Ref } from 'react';
 
-import { useToast } from '@moondreamsdev/dreamer-ui/hooks';
-
-import { useAppDispatch } from '@/store';
-import { getErrorMessage } from '@/utils/errorUtils';
-import EventSuggestionFormModal from '@apps/waypoint/components/EventSuggestionFormModal';
-import { createEventSuggestion, updateEventSuggestion } from '@apps/waypoint/store/actions/eventSuggestionActions';
-import type { EventSuggestion, TimelineEvent, TripSpace } from '@apps/waypoint/types';
+import OptionFormSheet from '@apps/waypoint/components/OptionFormSheet';
+import type { TimelineEvent, TripSpace } from '@apps/waypoint/types';
+import type { OptionView } from '@apps/waypoint/utils/suggestionToOption';
 
 export interface EventSuggestionHandle {
-  open: (event: TimelineEvent, suggestion?: EventSuggestion) => void;
+  open: (event: TimelineEvent, option?: OptionView) => void;
 }
 
 interface EventSuggestionHostProps {
@@ -18,50 +14,18 @@ interface EventSuggestionHostProps {
   handleRef: Ref<EventSuggestionHandle>;
 }
 
-type SuggestionFields = Omit<Parameters<typeof createEventSuggestion>[0], 'uid' | 'trip' | 'eventId'>;
-
-// Owns the suggestion form so it can open from a details sheet that has already closed, or from a row on the page.
+// Owns the option form so it can open from a details sheet that has already closed, or from a row on the page.
 function EventSuggestionHost({ trip, currentUserId, handleRef }: EventSuggestionHostProps) {
-  const dispatch = useAppDispatch();
-  const { addToast } = useToast();
-  const [target, setTarget] = useState<{ event: TimelineEvent; suggestion?: EventSuggestion } | null>(null);
-  const [isSubmitting, setIsSubmitting] = useState(false);
-  useImperativeHandle(handleRef, () => ({ open: (event, suggestion) => setTarget({ event, suggestion }) }), []);
-
-  const handleSubmit = async (fields: SuggestionFields) => {
-    if (!target) {
-      return;
-    }
-    setIsSubmitting(true);
-    try {
-      if (target.suggestion) {
-        await dispatch(
-          updateEventSuggestion({ uid: currentUserId, trip, suggestion: target.suggestion, ...fields }),
-        ).unwrap();
-      } else {
-        await dispatch(createEventSuggestion({ uid: currentUserId, trip, eventId: target.event.id, ...fields })).unwrap();
-      }
-      setTarget(null);
-    } catch (suggestError) {
-      addToast({
-        title: 'Unable to send this suggestion',
-        description: getErrorMessage(suggestError, 'Please try again.'),
-        type: 'error',
-      });
-    } finally {
-      setIsSubmitting(false);
-    }
-  };
+  const [target, setTarget] = useState<{ event: TimelineEvent; option?: OptionView } | null>(null);
+  useImperativeHandle(handleRef, () => ({ open: (event, option) => setTarget({ event, option }) }), []);
 
   return target ? (
-    <EventSuggestionFormModal
-      key={`${target.event.id}-${target.suggestion?.id ?? 'new'}`}
-      isOpen
+    <OptionFormSheet
+      key={`${target.event.id}-${target.option?.id ?? 'new'}`}
       trip={trip}
       event={target.event}
-      suggestion={target.suggestion}
-      isSubmitting={isSubmitting}
-      onSubmit={handleSubmit}
+      currentUserId={currentUserId}
+      option={target.option ?? null}
       onClose={() => setTarget(null)}
     />
   ) : null;

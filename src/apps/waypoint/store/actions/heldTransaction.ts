@@ -15,6 +15,7 @@ const isLanded = (token: string) => {
     waypoint.expenses,
     waypoint.checklist,
     waypoint.eventSuggestions,
+    waypoint.eventOptions,
     waypoint.ideas,
     waypoint.announcements,
     waypoint.trip,

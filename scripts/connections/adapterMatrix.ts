@@ -2950,6 +2950,7 @@ await Promise.all([
       createdAt: NOW - 5 * DAY,
     }),
   nyc.collection('eventSuggestions').doc('s').set({ title: TRIP_SECRET }),
+  nyc.collection('eventOptions').doc('o').set({ title: TRIP_SECRET }),
   nyc.collection('announcements').doc('a').set({ message: TRIP_SECRET }),
   nyc.collection('contacts').doc('c').set({
     name: TRIP_SECRET,

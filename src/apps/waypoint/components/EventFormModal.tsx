@@ -103,7 +103,7 @@ import { getPillMark, toMark, type MarkRef } from '@apps/waypoint/marks';
 
 export type EventFormValues = Omit<
   TimelineEvent,
-  'id' | 'tripId' | 'createdBy' | 'createdAt' | 'lastEditedAt' | 'lastJoin'
+  'id' | 'tripId' | 'createdBy' | 'createdAt' | 'lastEditedAt' | 'lastJoin' | 'keepVotes'
 >;
 
 export interface NextLegSeed {
