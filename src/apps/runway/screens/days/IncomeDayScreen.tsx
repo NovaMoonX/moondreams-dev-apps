@@ -257,13 +257,14 @@ function DraftDay({ dayKey, onClose }: IncomeDayScreenProps) {
               if (!isSameOverride(current, EMPTY_OVERRIDE))
                 throw new Error(DAY_CHANGES_WORDS.undoChangedSince);
               return reviewed;
-            }).catch((restoreError: unknown) =>
+            }).catch((restoreError: unknown) => {
+              console.error(restoreError);
               addToast({
                 title: DAY_CHANGES_WORDS.undoFailed,
                 description: getErrorMessage(restoreError, ''),
                 type: 'error',
-              }),
-            ),
+              });
+            }),
         },
       });
     } catch (resetError) {
