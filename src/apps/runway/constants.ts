@@ -3700,6 +3700,9 @@ export const FORM_FLOW_WORDS = {
   commonBills: 'Common bills',
   commonEnvelopes: 'Common envelopes',
   commonGoals: 'Common goals',
+  quickPicksHelp:
+    'Leaves out what you already have, anything close to it, and anything that rarely goes with it, such as Mortgage beside Rent. The next suggestion takes its place.',
+  quickPicksEmpty: 'Nothing left to suggest.',
   cadenceTitle: 'Which pays does it get money from?',
   cadence: 'Pays',
   targetTitle: 'How much do you want to save?',
@@ -4359,35 +4362,168 @@ export const SPEND_PERIOD_WORDS = {
   loading: 'Getting these purchases.',
 } as const;
 
+export const QUICK_PICK_COUNT = { bill: 11, goal: 5, envelope: 5 } as const;
+
 export const BILL_QUICK_PICKS = [
-  { name: 'Rent', emoji: '🏠', priority: 'must' },
-  { name: 'Mortgage', emoji: '🏡', priority: 'must' },
-  { name: 'Electricity', emoji: '💡' },
-  { name: 'Water', emoji: '🚰' },
-  { name: 'Internet', emoji: '🌐' },
-  { name: 'Phone', emoji: '📱' },
-  { name: 'Car payment', emoji: '🚗' },
-  { name: 'Car insurance', emoji: '🛡️', priority: 'must' },
-  { name: 'Health insurance', emoji: '🩺', priority: 'must' },
-  { name: 'Streaming', emoji: '📺' },
-  { name: 'Gym', emoji: '🏋️' },
+  {
+    name: 'Rent',
+    emoji: '🏠',
+    priority: 'must',
+    aliases: ['Apartment'],
+    ruledOutBy: ['Mortgage'],
+  },
+  {
+    name: 'Mortgage',
+    emoji: '🏡',
+    priority: 'must',
+    aliases: ['Home loan', 'House payment'],
+    ruledOutBy: ['Rent'],
+  },
+  { name: 'Electricity', emoji: '💡', aliases: ['Electric', 'Power'] },
+  { name: 'Water', emoji: '🚰', aliases: ['Sewer'] },
+  { name: 'Internet', emoji: '🌐', aliases: ['Wifi', 'Wi-Fi', 'Broadband'] },
+  { name: 'Phone', emoji: '📱', aliases: ['Cell', 'Mobile'] },
+  {
+    name: 'Car payment',
+    emoji: '🚗',
+    aliases: ['Car loan', 'Auto loan', 'Car note', 'Auto payment'],
+  },
+  {
+    name: 'Car insurance',
+    emoji: '🛡️',
+    priority: 'must',
+    aliases: ['Auto insurance'],
+  },
+  {
+    name: 'Health insurance',
+    emoji: '🩺',
+    priority: 'must',
+    aliases: ['Medical insurance'],
+  },
+  {
+    name: 'Streaming',
+    emoji: '📺',
+    aliases: ['Netflix', 'Hulu', 'Disney+', 'HBO', 'Peacock', 'Paramount+'],
+  },
+  { name: 'Gym', emoji: '🏋️', aliases: ['Fitness', 'Health club'] },
+  { name: 'Trash', emoji: '🗑️', aliases: ['Garbage', 'Waste'] },
+  {
+    name: 'Student loan',
+    emoji: '🎓',
+    priority: 'must',
+    aliases: ['Student loans'],
+  },
+  {
+    name: "Renter's insurance",
+    emoji: '🔑',
+    priority: 'must',
+    aliases: ['Renters insurance'],
+    ruledOutBy: ['Home insurance'],
+  },
+  {
+    name: 'Home insurance',
+    emoji: '🏘️',
+    priority: 'must',
+    aliases: ['Homeowners insurance', 'House insurance'],
+    ruledOutBy: ["Renter's insurance"],
+  },
+  { name: 'Childcare', emoji: '🧸', aliases: ['Daycare', 'Child care'] },
+  { name: 'Life insurance', emoji: '📜', aliases: [] },
+  { name: 'Music', emoji: '🎵', aliases: ['Spotify', 'Apple Music'] },
+  {
+    name: 'Cloud storage',
+    emoji: '☁️',
+    aliases: ['iCloud', 'Google One', 'Dropbox'],
+  },
+  { name: 'Pet insurance', emoji: '🐾', aliases: [] },
 ] as const;
 
 export const GOAL_QUICK_PICKS = [
-  { name: 'Emergency fund', emoji: '🛟' },
-  { name: 'Vacation', emoji: '🏖️' },
-  { name: 'New car', emoji: '🚗' },
-  { name: 'Home repairs', emoji: '🛠️' },
-  { name: 'Holiday gifts', emoji: '🎁' },
+  {
+    name: 'Emergency fund',
+    emoji: '🛟',
+    aliases: ['Emergency', 'Emergency cushion', 'Rainy day'],
+  },
+  { name: 'Vacation', emoji: '🏖️', aliases: ['Travel', 'Trip', 'Getaway'] },
+  { name: 'New car', emoji: '🚗', aliases: ['Car', 'Next car'] },
+  {
+    name: 'Home repairs',
+    emoji: '🛠️',
+    aliases: ['House repairs', 'Home maintenance'],
+  },
+  {
+    name: 'Holiday gifts',
+    emoji: '🎁',
+    aliases: ['Christmas', 'Holidays'],
+  },
+  {
+    name: 'Down payment',
+    emoji: '🔑',
+    aliases: ['New home', 'New house'],
+  },
+  {
+    name: 'Pay off debt',
+    emoji: '💳',
+    aliases: ['Debt', 'Debt payoff'],
+  },
+  { name: 'Wedding', emoji: '💍', aliases: [] },
+  {
+    name: 'New laptop',
+    emoji: '💻',
+    aliases: ['Laptop', 'Computer', 'New computer'],
+  },
+  { name: 'Moving', emoji: '📦', aliases: ['Move'] },
+  { name: 'Education', emoji: '📚', aliases: ['School', 'Tuition', 'College'] },
+  { name: 'New phone', emoji: '📱', aliases: ['Phone'] },
+  { name: 'Furniture', emoji: '🛋️', aliases: ['New furniture', 'Couch'] },
+  { name: 'Medical', emoji: '🩹', aliases: ['Medical bills', 'Health'] },
+  { name: 'Baby', emoji: '👶', aliases: ['New baby'] },
+  { name: 'Retirement', emoji: '🌅', aliases: ['IRA', '401k'] },
 ] as const;
 
 export const ENVELOPE_QUICK_PICKS = [
-  { name: 'Groceries', emoji: '🛒' },
-  { name: 'Dining out', emoji: '🍽️' },
-  { name: 'Gas', emoji: '⛽' },
-  { name: 'Household', emoji: '🧺' },
-  { name: 'Fun money', emoji: '🎟️' },
+  { name: 'Groceries', emoji: '🛒', aliases: ['Supermarket'] },
+  {
+    name: 'Dining out',
+    emoji: '🍽️',
+    aliases: ['Eating out', 'Restaurants', 'Takeout', 'Dining'],
+  },
+  { name: 'Gas', emoji: '⛽', aliases: ['Fuel', 'Gasoline', 'Gas station'] },
+  { name: 'Household', emoji: '🧺', aliases: ['Home supplies'] },
+  { name: 'Fun money', emoji: '🎟️', aliases: ['Entertainment'] },
+  {
+    name: 'Personal care',
+    emoji: '🧴',
+    aliases: ['Self care', 'Toiletries', 'Haircuts'],
+  },
+  { name: 'Clothes', emoji: '👕', aliases: ['Clothing'] },
+  {
+    name: 'Pets',
+    emoji: '🐾',
+    aliases: ['Pet care', 'Pet supplies', 'Pet food', 'Dog', 'Cat'],
+  },
+  { name: 'Coffee', emoji: '☕', aliases: ['Cafe', 'Coffee shop'] },
+  { name: 'Gifts', emoji: '🎁', aliases: ['Presents'] },
+  {
+    name: 'Health',
+    emoji: '💊',
+    aliases: ['Medical', 'Pharmacy', 'Medicine'],
+  },
+  {
+    name: 'Transit',
+    emoji: '🚌',
+    aliases: ['Transportation', 'Rideshare'],
+  },
+  { name: 'Kids', emoji: '🧒', aliases: ['Children'] },
+  { name: 'Hobbies', emoji: '🎨', aliases: [] },
 ] as const;
+
+/** Words a person adds to a name that don't change which common item it is ("Electric bill", "Vacation fund", "Grocery budget"). */
+export const QUICK_PICK_FILLER_WORDS = {
+  bill: ['bill', 'bills', 'monthly'],
+  goal: ['fund', 'savings', 'saving', 'for'],
+  envelope: ['budget', 'spending', 'money'],
+} as const;
 
 // Round 4, package F: views an item sheet swaps in, and one wording for the action views.
 export const ITEM_VIEW_WORDS = {
@@ -5608,7 +5744,6 @@ export const CARD_WORDS = {
   dueInDays: (days: number) =>
     days === 1 ? 'Due tomorrow' : `Due in ${days} days`,
   dueToday: 'Due today',
-  dueFromBank: (bank: string) => `Due date from ${bank}`,
   dueFromBankTitle: 'Due date',
   dueFromBankSummary: (date: string, bank: string) => `${date}, from ${bank}`,
   dueFromBankBody: (bank: string) =>
