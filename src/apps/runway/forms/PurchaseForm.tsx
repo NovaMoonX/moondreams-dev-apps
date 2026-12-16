@@ -347,7 +347,12 @@ interface PurchaseFormProps {
   /** On a refund being placed: the purchase it starts as a refund of, which the person can still change. */
   presetOriginalId?: string | null;
   /** A picture shared to the app, with what was already read from it: applied on open as if the person had picked it under Read a receipt, read again only when no reading came with it. */
-  presetReceipt?: { file: File; reading: ReceiptReading | null } | null;
+  presetReceipt?: {
+    file: File;
+    reading: ReceiptReading | null;
+    /** Further pictures of the same purchase, added as receipts after the read one. */
+    moreFiles?: File[];
+  } | null;
 }
 
 const toHttpsLink = (text: string) => {
@@ -2117,7 +2122,16 @@ function PurchaseFormBody({
   useEffect(() => {
     if (presetReceipt === null || presetReadStarted.current) return;
     presetReadStarted.current = true;
-    void readReceiptFiles([presetReceipt.file], presetReceipt.reading, true);
+    const moreFiles = presetReceipt.moreFiles ?? [];
+    void readReceiptFiles(
+      [presetReceipt.file],
+      presetReceipt.reading,
+      true,
+    ).then(() => {
+      if (moreFiles.length > 0 && isMounted.current) {
+        addReceiptFiles(moreFiles);
+      }
+    });
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const keptValue = useMemo(
     () => ({

@@ -49,6 +49,11 @@ const imagesRef = (uid: string, purchaseId: string) =>
     'receiptImages',
   );
 
+/** How many receipt pictures a purchase holds now, read from the server when it can be reached. */
+export async function countReceiptImages(uid: string, purchaseId: string) {
+  return (await getDocs(imagesRef(uid, purchaseId))).size;
+}
+
 /** Shrinks a photo, seals it on this device and uploads the sealed bytes, then writes the document that names them, answering its id; an upload whose document did not write is deleted again. */
 export async function addReceiptImage(
   uid: string,

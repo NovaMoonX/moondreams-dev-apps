@@ -6832,6 +6832,17 @@ export const SHARED_RECEIPT_WORDS = {
     `It’s in ${currency}, so pick the purchase it’s for.`,
   tryAgain: 'Try again',
   pictureLabel: 'The shared picture',
+  pictureNumber: (index: number) => `Shared picture ${index}`,
+  askTitle: 'Are these for one purchase?',
+  askOneTitle: 'One purchase',
+  askOneBody: 'Like screenshots of one long order. They all go on it.',
+  askEachTitle: 'A purchase each',
+  askEachBody: 'Runway asks about each picture in turn.',
+  pictureCount: (count: number) => `${count} pictures`,
+  tooMany: (max: number) =>
+    `Runway takes ${max} pictures at a time, so the first ${max} are here.`,
+  step: (index: number, count: number) => `Receipt ${index} of ${count}`,
+  skip: 'Skip this picture',
   pickTitle: 'Which purchase is it for?',
   likely: 'Same amount',
   recent: 'Recent purchases',
@@ -6841,17 +6852,25 @@ export const SHARED_RECEIPT_WORDS = {
   showMore: (count: number) => `Show ${count} more`,
   showFewer: 'Show fewer',
   attach: 'Add the receipt',
+  attachAll: (count: number) => `Add the ${count} receipts`,
   attaching: 'Adding…',
   pickAnother: 'Pick another purchase',
   addNew: 'Not here? Add a purchase',
-  attached: (title: string) => `Receipt added to ${title}`,
+  attached: (title: string, count: number) =>
+    count > 1
+      ? `${count} receipts added to ${title}`
+      : `Receipt added to ${title}`,
   itemsAdded: 'Its items were filled in too.',
   itemsKept: 'It already had items, so they were left as they were.',
-  itemsFailed: 'Its items couldn’t be filled in. Add them from Change this purchase.',
-  undoneItemsKept: 'The receipt was taken off. Its items stayed, since the purchase was changed meanwhile.',
-  attachFailed: 'The receipt wasn’t added.',
-  undone: 'The receipt was taken off.',
-  undoFailed: 'The receipt couldn’t be taken off. Remove it from the purchase.',
+  itemsFailed:
+    'Its items couldn’t be filled in. Add them from Change this purchase.',
+  undoneItemsKept:
+    'Taken off. Its items stayed, since the purchase was changed meanwhile.',
+  attachFailed: 'Nothing was added.',
+  undone: (count: number) =>
+    count > 1 ? 'The receipts were taken off.' : 'The receipt was taken off.',
+  full: 'It already holds as many receipts as a purchase can.',
+  undoFailed: 'It couldn’t be taken off. Remove it from the purchase.',
   notTracking:
     'Receipts go on purchases, which Runway keeps once you track your spending.',
   gone: 'This picture isn’t here anymore. Share it again from your photos.',

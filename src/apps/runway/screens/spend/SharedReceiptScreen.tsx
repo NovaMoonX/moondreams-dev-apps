@@ -34,6 +34,8 @@ import { MaskedText } from '@apps/runway/components/MaskedText';
 import PurchaseRow from '@apps/runway/components/PurchaseRow';
 import {
   MADE_UP_WORDS,
+  MAX_RECEIPT_TEXT_LENGTH,
+  MAX_RECEIPTS_PER_PURCHASE,
   RUNWAY_SEARCH_THRESHOLD,
   SHARED_RECEIPT_WORDS,
   SPEND_WORDS,
@@ -48,16 +50,19 @@ import {
 } from '@apps/runway/engine/receiptMatch';
 import PurchaseForm from '@apps/runway/forms/PurchaseForm';
 import { getRunwayEncryption } from '@apps/runway/queries/runwayKeyQueries';
+import ChoiceCards from '@apps/runway/components/ChoiceCards';
 import { setPurchaseReceiptText } from '@apps/runway/store/actions/purchaseActions';
 import { forgetReceiptImage } from '@apps/runway/hooks/useReceiptImageUrl';
 import {
   addReceiptImage,
+  countReceiptImages,
   removeReceiptImage,
 } from '@apps/runway/store/actions/receiptActions';
 import { selectLevel } from '@apps/runway/store/selectors/levelSelectors';
 import { selectItemLooks } from '@apps/runway/store/selectors/runwaySelectors';
 import type { OpenPurchase } from '@apps/runway/types';
 import { getPurchaseTitle } from '@apps/runway/utils/purchaseText';
+import { pickReceiptFiles } from '@apps/runway/utils/receiptFiles';
 import {
   formatReceiptItems,
   getForeignCurrency,
@@ -70,7 +75,13 @@ type Loaded =
   | { kind: 'loading' }
   | { kind: 'gone' }
   | { kind: 'notPicture' }
-  | { kind: 'ready'; file: File; preview: string };
+  | {
+      kind: 'ready';
+      pictures: { file: File; preview: string }[];
+      leftOut: number;
+    };
+
+type Choice = 'one' | 'each';
 
 type Read =
   | { kind: 'reading' }
@@ -101,6 +112,33 @@ const readFile = async (file: File): Promise<Read> => {
   }
 };
 
+const hasTotal = (each: Read) =>
+  each.kind === 'read' && toFacts(each.reading).totalCents !== null;
+
+const combineReads = (reads: Read[]): Read => {
+  if (reads.length === 0 || reads.some(({ kind }) => kind === 'reading')) {
+    return { kind: 'reading' };
+  }
+  return (
+    reads.find(hasTotal) ??
+    reads.find(({ kind }) => kind === 'read') ??
+    reads[0]
+  );
+};
+
+const combineItems = (reads: Read[], main: Read) => {
+  const texts = reads
+    .map((each) =>
+      each.kind === 'read' ? formatReceiptItems(each.reading) : null,
+    )
+    .filter((text): text is string => text !== null);
+  const mainItems =
+    main.kind === 'read' ? formatReceiptItems(main.reading) : null;
+  if (texts.length < 2) return mainItems;
+  const joined = Array.from(new Set(texts.join('\n').split('\n'))).join('\n');
+  return joined.length <= MAX_RECEIPT_TEXT_LENGTH ? joined : mainItems;
+};
+
 const describeRead = (reading: ReceiptReading) => {
   const facts = toFacts(reading);
   const parts = [
@@ -118,7 +156,8 @@ const describeRead = (reading: ReceiptReading) => {
 const toFacts = (reading: ReceiptReading): ReceiptFacts => ({
   totalCents: getForeignCurrency(reading) === null ? reading.totalCents : null,
   merchant: reading.merchant,
-  day: reading.date === null ? null : (fromDateInputValue(reading.date) ?? null),
+  day:
+    reading.date === null ? null : (fromDateInputValue(reading.date) ?? null),
 });
 
 interface SharedReceiptScreenProps {
@@ -140,12 +179,18 @@ function SharedReceiptScreen({
   const purchases = useAppSelector((state) => state.runway.purchases);
   const looks = useAppSelector(selectItemLooks);
   const [loaded, setLoaded] = useState<Loaded>({ kind: 'loading' });
-  const [read, setRead] = useState<Read>({ kind: 'reading' });
+  const [reads, setReads] = useState<Read[]>([]);
+  const [choice, setChoice] = useState<Choice | null>(null);
+  const [index, setIndex] = useState(0);
+  const [lastAttachedId, setLastAttachedId] = useState<string | null>(null);
   const [picked, setPicked] = useState<OpenPurchase | null>(null);
   const [isPicking, setIsPicking] = useState(false);
   const [query, setQuery] = useState('');
   const [isAttaching, setIsAttaching] = useState(false);
-  const [attachError, setAttachError] = useState<string | null>(null);
+  const [attachProblem, setAttachProblem] = useState<{
+    message: string;
+    detail: string | null;
+  } | null>(null);
   const [isAddingNew, setIsAddingNew] = useState(false);
   const [isAllRecent, setIsAllRecent] = useState(false);
   const readToken = useRef(0);
@@ -156,21 +201,37 @@ function SharedReceiptScreen({
     let isCurrent = true;
     const load = async () => {
       const shared = await readSharedFiles(sharedId);
-      const file = shared?.files.find((each) => each.type.startsWith('image/'));
       if (!isCurrent) return;
       if (!shared) {
         setLoaded({ kind: 'gone' });
         return;
       }
-      if (!file) {
+      const files = shared.files.filter((each) =>
+        each.type.startsWith('image/'),
+      );
+      if (files.length === 0 || files.length < shared.files.length) {
         setLoaded({ kind: 'notPicture' });
         return;
       }
-      const preview = await readPreview(file);
+      const kept = files.slice(0, MAX_RECEIPTS_PER_PURCHASE);
+      const previews = await Promise.all(kept.map(readPreview));
       if (!isCurrent) return;
-      setLoaded({ kind: 'ready', file, preview });
-      const result = await readFile(file);
-      if (isCurrent) setRead(result);
+      setLoaded({
+        kind: 'ready',
+        pictures: kept.map((file, at) => ({ file, preview: previews[at] })),
+        leftOut: files.length - kept.length,
+      });
+      setReads(kept.map(() => ({ kind: 'reading' })));
+      await Promise.all(
+        kept.map(async (file, at) => {
+          const result = await readFile(file);
+          if (isCurrent) {
+            setReads((current) =>
+              current.map((each, place) => (place === at ? result : each)),
+            );
+          }
+        }),
+      );
     };
     load().catch((error: unknown) => {
       console.error('Opening a shared picture failed', error);
@@ -187,13 +248,37 @@ function SharedReceiptScreen({
     };
   }, [sharedId]);
 
+  const pictures = loaded.kind === 'ready' ? loaded.pictures : [];
+  const isMany = pictures.length > 1;
+  const isEach = choice === 'each';
+  const isLast = !isEach || index >= pictures.length - 1;
+  const shown = isEach ? pictures.slice(index, index + 1) : pictures;
+  const read = useMemo<Read>(
+    () =>
+      isEach ? (reads[index] ?? { kind: 'reading' }) : combineReads(reads),
+    [isEach, reads, index],
+  );
+
   const readAgain = async () => {
-    if (loaded.kind !== 'ready') return;
-    readToken.current += 1;
     const token = readToken.current;
-    setRead({ kind: 'reading' });
-    const result = await readFile(loaded.file);
-    if (token === readToken.current) setRead(result);
+    const places = isEach
+      ? [index]
+      : reads.flatMap((each, at) => (each.kind === 'failed' ? [at] : []));
+    setReads((current) =>
+      current.map((each, at) =>
+        places.includes(at) ? { kind: 'reading' } : each,
+      ),
+    );
+    await Promise.all(
+      places.map(async (at) => {
+        const result = await readFile(pictures[at].file);
+        if (token === readToken.current) {
+          setReads((current) =>
+            current.map((each, place) => (place === at ? result : each)),
+          );
+        }
+      }),
+    );
   };
 
   const facts = read.kind === 'read' ? toFacts(read.reading) : null;
@@ -222,21 +307,62 @@ function SharedReceiptScreen({
     onClose();
   };
 
+  const nextPicture = (attachedId: string | null) => {
+    const finalId = attachedId ?? lastAttachedId;
+    if (isLast) {
+      if (finalId === null) {
+        leave();
+        return;
+      }
+      void removeSharedFiles(sharedId);
+      onAttached(finalId);
+      return;
+    }
+    setLastAttachedId(finalId);
+    setIndex(index + 1);
+    setPicked(null);
+    setIsPicking(false);
+    setQuery('');
+    setIsAllRecent(false);
+    setAttachProblem(null);
+    setIsAttaching(false);
+    setIsAddingNew(false);
+  };
+
   const attach = async (purchase: OpenPurchase) => {
-    if (!user || loaded.kind !== 'ready' || isAttaching) return;
+    if (!user || shown.length === 0 || isAttaching) return;
     const uid = user.uid;
     setIsAttaching(true);
-    setAttachError(null);
+    setAttachProblem(null);
+    const added = { ids: [] as string[] };
     try {
       const encryption = await getRunwayEncryption(uid);
-      const imageId = await addReceiptImage(
-        uid,
-        encryption,
-        purchase.id,
-        loaded.file,
+      const held = await countReceiptImages(uid, purchase.id);
+      const fitting = pickReceiptFiles(
+        shown.map(({ file }) => file),
+        held,
       );
-      const items =
-        read.kind === 'read' ? formatReceiptItems(read.reading) : null;
+      if (fitting.files.length === 0) {
+        setAttachProblem({ message: SHARED_RECEIPT_WORDS.full, detail: null });
+        setIsAttaching(false);
+        return;
+      }
+      await fitting.files.reduce(async (before, file) => {
+        await before;
+        const imageId = await addReceiptImage(
+          uid,
+          encryption,
+          purchase.id,
+          file,
+        );
+        added.ids = [...added.ids, imageId];
+      }, Promise.resolve());
+      const imageIds = added.ids;
+      const items = isEach
+        ? read.kind === 'read'
+          ? formatReceiptItems(read.reading)
+          : null
+        : combineItems(reads, read);
       const fresh =
         store
           .getState()
@@ -257,12 +383,16 @@ function SharedReceiptScreen({
       const { filled, note } = await fillItems();
       const undo = async () => {
         try {
-          await removeReceiptImage(uid, {
-            id: imageId,
-            purchaseId: purchase.id,
-            ownerId: purchase.id,
-          });
-          forgetReceiptImage(imageId);
+          await Promise.all(
+            imageIds.map((id) =>
+              removeReceiptImage(uid, {
+                id,
+                purchaseId: purchase.id,
+                ownerId: purchase.id,
+              }),
+            ),
+          );
+          imageIds.forEach(forgetReceiptImage);
         } catch (error) {
           console.error('Taking a shared receipt off failed', error);
           addToast({ title: SHARED_RECEIPT_WORDS.undoFailed, type: 'error' });
@@ -285,34 +415,61 @@ function SharedReceiptScreen({
         addToast({
           title:
             filled === null || (isOurs && emptied)
-              ? SHARED_RECEIPT_WORDS.undone
+              ? SHARED_RECEIPT_WORDS.undone(imageIds.length)
               : SHARED_RECEIPT_WORDS.undoneItemsKept,
           type: 'success',
         });
       };
       addToast({
-        title: SHARED_RECEIPT_WORDS.attached(getPurchaseTitle(purchase, nameOf)),
-        description: note,
+        title: SHARED_RECEIPT_WORDS.attached(
+          getPurchaseTitle(purchase, nameOf),
+          imageIds.length,
+        ),
+        description:
+          [fitting.note, note].filter((part) => part).join(' ') || undefined,
         type: 'success',
         duration: UNDO_WINDOW_MS,
         action: { label: 'Undo', onClick: () => void undo() },
       });
-      void removeSharedFiles(sharedId);
-      onAttached(purchase.id);
+      nextPicture(purchase.id);
     } catch (error) {
       console.error('Adding a shared receipt failed', error);
-      setAttachError(getErrorMessage(error, String(error)));
+      await Promise.all(
+        added.ids.map((id) =>
+          removeReceiptImage(uid, {
+            id,
+            purchaseId: purchase.id,
+            ownerId: purchase.id,
+          }).catch((cleanupError: unknown) => {
+            console.error(
+              'Taking back a partly added receipt failed',
+              cleanupError,
+            );
+          }),
+        ),
+      );
+      setAttachProblem({
+        message: SHARED_RECEIPT_WORDS.attachFailed,
+        detail: getErrorMessage(error, String(error)),
+      });
       setIsAttaching(false);
     }
   };
 
-  const thumbnail =
-    loaded.kind !== 'ready' ? null : isScrambled ? (
-      <div className='bg-muted text-muted-foreground flex size-14 shrink-0 items-center justify-center rounded-xl'>
-        <ReceiptText className='size-6' aria-label={MADE_UP_WORDS.receiptHidden} />
+  const toTile = (preview: string, label: string, key: string) =>
+    isScrambled ? (
+      <div
+        key={key}
+        className='bg-muted text-muted-foreground flex size-14 shrink-0 items-center justify-center rounded-xl'
+      >
+        <ReceiptText
+          className='size-6'
+          aria-label={MADE_UP_WORDS.receiptHidden}
+        />
       </div>
     ) : isHidden ? (
       <Button
+        key={key}
         type='button'
         variant='tertiary'
         className='bg-muted text-muted-foreground size-14 shrink-0 rounded-xl p-0'
@@ -323,11 +480,21 @@ function SharedReceiptScreen({
       </Button>
     ) : (
       <img
-        src={loaded.preview}
-        alt={SHARED_RECEIPT_WORDS.pictureLabel}
+        key={key}
+        src={preview}
+        alt={label}
         className='border-border bg-muted size-14 shrink-0 rounded-xl border object-cover object-top'
       />
     );
+  const tiles = shown.map(({ preview }, at) =>
+    toTile(
+      preview,
+      isMany
+        ? SHARED_RECEIPT_WORDS.pictureNumber((isEach ? index : at) + 1)
+        : SHARED_RECEIPT_WORDS.pictureLabel,
+      String(at),
+    ),
+  );
   const getReadLine = () => {
     if (read.kind === 'reading') {
       return (
@@ -361,11 +528,43 @@ function SharedReceiptScreen({
       </p>
     );
   };
+  const tooManyLine =
+    loaded.kind === 'ready' && loaded.leftOut > 0 ? (
+      <p className='text-muted-foreground text-sm'>
+        {SHARED_RECEIPT_WORDS.tooMany(MAX_RECEIPTS_PER_PURCHASE)}
+      </p>
+    ) : null;
+  const stepLine = isEach ? (
+    <div className='flex items-center justify-between gap-2'>
+      <p className='text-muted-foreground text-sm font-medium'>
+        {SHARED_RECEIPT_WORDS.step(index + 1, pictures.length)}
+      </p>
+      <Button
+        type='button'
+        variant='tertiary'
+        size='sm'
+        className='text-muted-foreground min-h-10'
+        disabled={isAttaching}
+        onClick={() => nextPicture(null)}
+      >
+        {SHARED_RECEIPT_WORDS.skip}
+      </Button>
+    </div>
+  ) : null;
   const picture =
-    loaded.kind !== 'ready' ? null : (
-      <div className='flex items-start gap-3'>
-        {thumbnail}
-        <div className='min-w-0 flex-1 pt-1'>{getReadLine()}</div>
+    loaded.kind !== 'ready' ? null : shown.length > 1 ? (
+      <div className='space-y-2'>
+        {stepLine}
+        <div className='flex flex-wrap gap-2'>{tiles}</div>
+        {getReadLine()}
+      </div>
+    ) : (
+      <div className='space-y-2'>
+        {stepLine}
+        <div className='flex items-start gap-3'>
+          {tiles}
+          <div className='min-w-0 flex-1 pt-1'>{getReadLine()}</div>
+        </div>
       </div>
     );
 
@@ -398,6 +597,38 @@ function SharedReceiptScreen({
         </EmptyCard>
       );
     }
+    if (isMany && choice === null) {
+      return (
+        <div className='space-y-4'>
+          <div className='space-y-2'>
+            <p className='text-muted-foreground text-sm'>
+              {SHARED_RECEIPT_WORDS.pictureCount(pictures.length)}
+            </p>
+            <div className='flex flex-wrap gap-2'>{tiles}</div>
+            {tooManyLine}
+          </div>
+          <h2 className='text-2xl font-semibold'>
+            {SHARED_RECEIPT_WORDS.askTitle}
+          </h2>
+          <ChoiceCards
+            options={[
+              {
+                value: 'one',
+                title: SHARED_RECEIPT_WORDS.askOneTitle,
+                body: SHARED_RECEIPT_WORDS.askOneBody,
+              },
+              {
+                value: 'each',
+                title: SHARED_RECEIPT_WORDS.askEachTitle,
+                body: SHARED_RECEIPT_WORDS.askEachBody,
+              },
+            ]}
+            value={choice}
+            onChange={setChoice}
+          />
+        </div>
+      );
+    }
     if (read.kind === 'reading') return picture;
     if (chosen !== null) {
       return (
@@ -420,12 +651,14 @@ function SharedReceiptScreen({
           <ul className='border-border divide-border bg-card divide-y rounded-2xl border'>
             <PurchaseRow purchase={chosen} looks={looks} />
           </ul>
-          {attachError !== null && (
+          {attachProblem !== null && (
             <div className='space-y-1'>
               <p className='text-destructive text-sm'>
-                {SHARED_RECEIPT_WORDS.attachFailed}
+                {attachProblem.message}
               </p>
-              <DebugDetails message={attachError} />
+              {attachProblem.detail !== null && (
+                <DebugDetails message={attachProblem.detail} />
+              )}
             </div>
           )}
           <div className='flex flex-col gap-2'>
@@ -437,7 +670,9 @@ function SharedReceiptScreen({
             >
               {isAttaching
                 ? SHARED_RECEIPT_WORDS.attaching
-                : SHARED_RECEIPT_WORDS.attach}
+                : shown.length > 1
+                  ? SHARED_RECEIPT_WORDS.attachAll(shown.length)
+                  : SHARED_RECEIPT_WORDS.attach}
             </Button>
             {picked === null && (
               <Button
@@ -544,6 +779,15 @@ function SharedReceiptScreen({
     );
   };
 
+  const getPreset = () => {
+    const mainAt = isEach ? 0 : Math.max(0, reads.findIndex(hasTotal));
+    return {
+      file: shown[mainAt].file,
+      reading: read.kind === 'read' ? read.reading : null,
+      moreFiles: shown.filter((_, at) => at !== mainAt).map(({ file }) => file),
+    };
+  };
+
   return (
     <>
       <Subview
@@ -553,15 +797,13 @@ function SharedReceiptScreen({
       >
         {getBody()}
       </Subview>
-      {isAddingNew && loaded.kind === 'ready' && (
+      {isAddingNew && shown.length > 0 && (
         <PurchaseForm
+          key={index}
           isOpen
-          presetReceipt={{
-            file: loaded.file,
-            reading: read.kind === 'read' ? read.reading : null,
-          }}
+          presetReceipt={getPreset()}
           onCancel={() => setIsAddingNew(false)}
-          onClose={leave}
+          onClose={() => nextPicture(null)}
         />
       )}
     </>
