@@ -1291,6 +1291,12 @@ export interface CardPaymentSealed {
   covers?: CardPaymentCovers;
 }
 
+// STUB: replaced by the engine chunk.
+export interface MoveRoute {
+  fromAccountId: string;
+  toAccountId: string;
+}
+
 /** Money moved between buckets: `refId` is `fromId`, or `toId` when `fromId` is null; `toId` null is Free to Spend. A move that names it in `reversesMoveId` takes it back. */
 export interface TransferSealed {
   /** Null is Free to Spend, so `toId` is then an item. */
@@ -1300,6 +1306,8 @@ export interface TransferSealed {
   note: string | null;
   /** Money from outside the plan into an item, or out of it: money on hand changes by `cents` too. Missing on a move written before it existed, which reads as false. */
   isOutside: boolean;
+  // STUB: replaced by the engine chunk.
+  route?: MoveRoute | null;
 }
 
 export type CardPaymentCovers = 'full' | 'minimum' | 'part';

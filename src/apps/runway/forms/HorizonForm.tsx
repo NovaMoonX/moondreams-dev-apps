@@ -745,6 +745,7 @@ function HorizonForm({
               formatCents(envelopeSeed.heldCents),
               name,
             ),
+            route: null,
           }
         : null;
     const toward =
@@ -770,6 +771,7 @@ function HorizonForm({
                 name,
                 putFromName,
               ),
+              route: null,
             };
     if (toward !== null && !navigator.onLine) {
       setError(MOVE_WORDS.offline);

@@ -92,6 +92,7 @@ function OverCoverStrip({
         note: null,
         summary: MOVE_WORDS.summary(over, MOVE_WORDS.freeToSpend, name),
         undoText,
+        route: null,
       });
       addToast({
         title: OVER_FIX_WORDS.done(name),

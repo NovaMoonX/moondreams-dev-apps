@@ -329,6 +329,7 @@ function SetHeldView({
         note: null,
         summary,
         undoText,
+        route: null,
       });
       addToast({
         title:

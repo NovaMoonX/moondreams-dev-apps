@@ -32,6 +32,7 @@ export function useShortfallMove() {
         note: null,
         summary: MOVE_WORDS.summary(money, FREE_NAME, name),
         undoText,
+        route: null,
       },
     );
     return () =>

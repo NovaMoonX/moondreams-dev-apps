@@ -190,6 +190,7 @@ function PutTowardView({
         note: null,
         summary: HORIZON_WORDS.putAdded(money, fromName, name),
         undoText,
+        route: null,
       });
       addToast({
         title: mask(HORIZON_WORDS.putMoreDone(money, name)),

@@ -15,6 +15,7 @@ import type {
   Cents,
   DateOnly,
   MoveDoc,
+  MoveRoute,
   PlanDoc,
   PlanItemDoc,
   RunwayEncryption,
@@ -72,6 +73,8 @@ export interface MoveLeftoverInput {
   summary: string;
   /** What taking it back restores, kept on the log entry so History can offer the Undo. */
   undoText: string;
+  // STUB: replaced by the engine chunk.
+  route: MoveRoute | null;
 }
 
 const getItemIds = (fromId: string | null, toId: string | null) =>
@@ -104,6 +107,7 @@ export async function sealMoveLeftover(
         cents: input.cents,
         note: noteText,
         isOutside: input.isOutside,
+        route: input.route,
       } satisfies TransferSealed,
       encryption,
     ),

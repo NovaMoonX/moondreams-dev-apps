@@ -257,6 +257,7 @@ function MoveLeftoverView({
         note: why,
         summary: MOVE_WORDS.summary(money, name, toName),
         undoText: MOVE_WORDS.undone(money, name, toName),
+        route: null,
       });
       addToast({
         title: mask(MOVE_WORDS.moved(money, toName)),

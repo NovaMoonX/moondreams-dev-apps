@@ -7191,3 +7191,52 @@ export const ADD_HERE_WORDS = {
   notFit: 'Saved. It can’t be picked for this, so it isn’t in the list.',
   notShown: 'Saved. It will be in the list in a moment.',
 };
+
+/** The Move money flow: money moved between Free to Spend and what the plan sets aside, in one account or from one account to another, and the bank transfers a move between accounts leaves to do. */
+export const MOVE_MONEY_WORDS = {
+  title: 'Move money',
+  tile: 'Move money',
+  fromTitle: 'Move money from',
+  fromLabel: 'From',
+  toTitle: 'Move money to',
+  toLabel: 'To',
+  amountTitle: 'How much?',
+  amountLabel: 'Amount to move',
+  amountSummary: 'Amount',
+  freeIn: (account: string) => `Free to Spend in ${account}`,
+  setAsideFor: (bill: string) => `Set aside for ${bill}`,
+  left: (amount: string) => `${amount} left`,
+  spare: (amount: string) => `${amount} spare`,
+  nothingSpare: 'Nothing spare to move',
+  nothingLeft: 'Nothing left in it',
+  balanceUnknown: 'Update this account’s balance first',
+  needFrom: 'Pick where the money comes from.',
+  needTo: 'Pick where it goes.',
+  needAmount: 'Enter how much to move.',
+  tooMuch: (name: string) => `That is more than ${name} has.`,
+  canMove: (name: string, amount: string) => `${name} has ${amount} to move.`,
+  showToCheck: (name: string) => `Show amounts to check what ${name} has.`,
+  reviewHeading: 'What changes',
+  change: (before: string, after: string) => `${before} → ${after}`,
+  codeHelp: (code: string) =>
+    `Put ${code} in your bank transfer’s memo so Runway can match it`,
+  sameAccount: 'Both are in the same account, so no bank transfer is needed.',
+  action: (amount: string) => `Move ${amount}`,
+  actionEmpty: 'Move money',
+  next: 'Next',
+  cancel: 'Cancel',
+  discardTitle: 'Leave without moving it?',
+  discardMessage: 'Nothing has been moved yet.',
+  moved: (amount: string, to: string) => `Moved ${amount} to ${to}`,
+  todoTitle: 'To move in your bank',
+  todoIntro:
+    'Your plan already counts these. Move the money in your bank with the code in its memo.',
+  todoRowAria: (amount: string, route: string, code: string) =>
+    `${amount}, ${route}, ${code}. Open`,
+  reached: (account: string) => `Reached ${account}`,
+  todoSheetTitle: (amount: string) => `Move ${amount} in your bank`,
+  todoCodeHelp: 'Put this code in your bank transfer’s memo.',
+  todoUndo: 'Undo this move',
+  todoUndoSub:
+    'Takes it back in your plan, and the bank transfer is no longer needed',
+} as const;

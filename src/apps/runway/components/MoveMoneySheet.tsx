@@ -1,0 +1,627 @@
+import { useRef, useState } from 'react';
+
+import { Lock, Wallet } from 'lucide-react';
+
+import { Button } from '@moondreamsdev/dreamer-ui/components';
+import { useToast } from '@moondreamsdev/dreamer-ui/hooks';
+import { join } from '@moondreamsdev/dreamer-ui/utils';
+
+import AmountHero from '@/components/AmountHero';
+import CodeChip from '@/components/CodeChip';
+import FormSheet from '@/components/FormSheet';
+import ModalFooterActions from '@/components/ModalFooterActions';
+import QuestionFlow from '@/components/QuestionFlow';
+import ValuesEyeButton from '@/components/ValuesEyeButton';
+import { useAuth } from '@/hooks/useAuth';
+import { useDiscardGuard } from '@/hooks/useDiscardGuard';
+import { useNow } from '@/hooks/useNow';
+import { useQuestionFlow, type QuestionStep } from '@/hooks/useQuestionFlow';
+import { useValuesHidden } from '@/hooks/useValuesHidden';
+import { UNDO_WINDOW_MS } from '@/lib/undo';
+import { useAppSelector } from '@/store';
+import { getErrorMessage } from '@/utils/errorUtils';
+import { formatCents, parseMoneyToCents } from '@/utils/moneyUtils';
+import BankBadge from '@apps/runway/components/BankBadge';
+import ItemBadge from '@apps/runway/components/ItemBadge';
+import { MaskedText } from '@apps/runway/components/MaskedText';
+import {
+  MAX_PURCHASE_CENTS,
+  MOVE_MONEY_WORDS,
+  MOVE_WORDS,
+} from '@apps/runway/constants';
+import { getKeptInAccountId } from '@apps/runway/engine/accounts';
+import { deriveBalances } from '@apps/runway/engine/balances';
+import { todayAsUtcDate } from '@apps/runway/engine/dates';
+import { getHolderMoveCode } from '@apps/runway/engine/holderMoves';
+import { useLiveEmojiResolver } from '@apps/runway/hooks/useItemEmoji';
+import { useMaskedText } from '@apps/runway/hooks/useMaskedText';
+import { useUndoTransfer } from '@apps/runway/hooks/useUndoTransfer';
+import { getRunwayEncryption } from '@apps/runway/queries/runwayKeyQueries';
+import {
+  moveLeftover,
+  newTransferMoveId,
+} from '@apps/runway/store/actions/transferActions';
+import { selectAccountShares } from '@apps/runway/store/selectors/accountShareSelectors';
+import { selectBalanceInputs } from '@apps/runway/store/selectors/balanceSelectors';
+import { selectBalances } from '@apps/runway/store/selectors/billCoverSelectors';
+import {
+  selectAccounts,
+  selectBills,
+  selectEnvelopes,
+  selectGoals,
+  selectMainAccountId,
+} from '@apps/runway/store/selectors/runwaySelectors';
+import type {
+  Cents,
+  MoveRoute,
+  OpenAccount,
+  OpenMove,
+} from '@apps/runway/types';
+import { describeAccountLine } from '@apps/runway/utils/accountText';
+import { isOfflineFailure } from '@apps/runway/utils/offlineText';
+
+interface Place {
+  key: string;
+  /** Null is an account's own share of Free to Spend. */
+  itemId: string | null;
+  accountId: string;
+  /** What a sentence calls it. */
+  name: string;
+  /** What its row calls it. */
+  rowName: string;
+  emoji: string | null;
+  kind: 'free' | 'envelope' | 'goal' | 'bill';
+  /** What can leave it; null when its account's balance is not known. */
+  spareCents: Cents | null;
+}
+
+const freeKey = (accountId: string) => `free:${accountId}`;
+
+const getLock = (place: Place) => {
+  if (place.spareCents === null) return MOVE_MONEY_WORDS.balanceUnknown;
+  if (place.spareCents > 0) return null;
+  return place.kind === 'free'
+    ? MOVE_MONEY_WORDS.nothingSpare
+    : MOVE_MONEY_WORDS.nothingLeft;
+};
+
+interface PlaceListProps {
+  label: string;
+  accounts: readonly OpenAccount[];
+  places: readonly Place[];
+  value: string;
+  /** A row with nothing to move says why in itself and cannot be picked. */
+  hasLocks: boolean;
+  onChange: (key: string) => void;
+}
+
+/** The places money can sit, grouped under the account that holds them, each account led by its bank's logo. */
+function PlaceList({
+  label,
+  accounts,
+  places,
+  value,
+  hasLocks,
+  onChange,
+}: PlaceListProps) {
+  return (
+    <div role='group' aria-label={label} className='space-y-4'>
+      {accounts.map((account) => {
+        const rows = places.filter((place) => place.accountId === account.id);
+        if (rows.length === 0) return null;
+        return (
+          <div key={account.id} className='space-y-2'>
+            <div className='flex items-center gap-3'>
+              <BankBadge name={account.institution} linkId={account.linkId} />
+              <span className='min-w-0'>
+                <span className='block truncate text-[15px] leading-5 font-medium'>
+                  {account.name}
+                </span>
+                <span className='text-muted-foreground block truncate text-sm leading-5'>
+                  {describeAccountLine(account)}
+                </span>
+              </span>
+            </div>
+            {rows.map((place) => {
+              const lock = hasLocks ? getLock(place) : null;
+              const isChosen = value === place.key;
+              const detail =
+                place.kind === 'bill' || place.spareCents === null
+                  ? null
+                  : place.kind === 'free'
+                    ? MOVE_MONEY_WORDS.spare(formatCents(place.spareCents))
+                    : MOVE_MONEY_WORDS.left(formatCents(place.spareCents));
+              return (
+                <Button
+                  key={place.key}
+                  type='button'
+                  variant='tertiary'
+                  aria-pressed={lock === null ? isChosen : undefined}
+                  aria-disabled={lock !== null}
+                  className={join(
+                    'text-foreground! border-border h-auto min-h-14 w-full items-center justify-start gap-3 rounded-2xl border px-3! py-2! text-left font-normal whitespace-normal transition-none',
+                    isChosen &&
+                      'bg-accent! shadow-[inset_0_0_0_1.5px_var(--color-primary)]',
+                    lock !== null && 'border-dashed',
+                  )}
+                  onClick={() => {
+                    if (lock === null) onChange(place.key);
+                  }}
+                >
+                  {place.kind === 'free' ? (
+                    <span
+                      className='bg-muted text-muted-foreground grid size-10 shrink-0 place-items-center rounded-xl [&_svg]:size-4'
+                      aria-hidden='true'
+                    >
+                      <Wallet />
+                    </span>
+                  ) : (
+                    <ItemBadge
+                      name={place.name}
+                      emoji={place.emoji}
+                      itemId={place.itemId}
+                    />
+                  )}
+                  <span className='min-w-0 flex-1'>
+                    <span
+                      className={join(
+                        'block text-[15px] leading-5 font-medium break-words',
+                        lock !== null && 'text-muted-foreground',
+                      )}
+                    >
+                      {place.rowName}
+                    </span>
+                    {(lock !== null || detail !== null) && (
+                      <span className='text-muted-foreground block text-sm leading-5'>
+                        {lock ?? <MaskedText>{detail ?? ''}</MaskedText>}
+                      </span>
+                    )}
+                  </span>
+                  {lock !== null && (
+                    <Lock
+                      className='text-muted-foreground size-4 shrink-0'
+                      aria-hidden='true'
+                    />
+                  )}
+                </Button>
+              );
+            })}
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+interface MoveMoneySheetProps {
+  /** Starts with that account's Free to Spend as where it comes from, and opens on where it goes. */
+  fromAccountId?: string | null;
+  onClose: () => void;
+}
+
+/** Moves money between Free to Spend and what the plan sets aside, in one account or from one account to another; a move between two accounts leaves a coded bank transfer to make. */
+function MoveMoneySheet({
+  fromAccountId = null,
+  onClose,
+}: MoveMoneySheetProps) {
+  const { user } = useAuth();
+  const { addToast } = useToast();
+  const mask = useMaskedText();
+  const { isHidden } = useValuesHidden();
+  const undoMove = useUndoTransfer();
+  const emojiOf = useLiveEmojiResolver();
+  const today = todayAsUtcDate(useNow(60_000));
+  const accounts = useAppSelector(selectAccounts);
+  const mainAccountId = useAppSelector(selectMainAccountId);
+  const shares = useAppSelector(selectAccountShares);
+  const balances = useAppSelector(selectBalances);
+  const inputs = useAppSelector(selectBalanceInputs);
+  const envelopes = useAppSelector((state) => selectEnvelopes(state, today));
+  const goals = useAppSelector((state) => selectGoals(state, today));
+  const bills = useAppSelector((state) => selectBills(state, today));
+  const [moveId] = useState(newTransferMoveId);
+  const initialFrom = fromAccountId === null ? '' : freeKey(fromAccountId);
+  const [from, setFrom] = useState(initialFrom);
+  const [to, setTo] = useState('');
+  const [amount, setAmount] = useState('');
+  const [isSaving, setIsSaving] = useState(false);
+  const isSavingRef = useRef(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const keptIn = (itemId: string) =>
+    getKeptInAccountId(itemId, accounts, mainAccountId);
+  const spareOf = (itemId: string) =>
+    Math.max(0, balances.assignedByItem[itemId] ?? 0);
+  const freePlaces = accounts.flatMap((account): Place[] => {
+    const share = shares.accounts.find(
+      (entry) => entry.accountId === account.id,
+    );
+    if (share === undefined) return [];
+    const name = MOVE_MONEY_WORDS.freeIn(account.name);
+    return [
+      {
+        key: freeKey(account.id),
+        itemId: null,
+        accountId: account.id,
+        name,
+        rowName: name,
+        emoji: null,
+        kind: 'free',
+        spareCents: share.freeCents,
+      },
+    ];
+  });
+  const heldPlaces = [
+    ...envelopes.map(({ item, version }) => ({
+      id: item.id,
+      kind: 'envelope' as const,
+      name: version.payload.name,
+      emoji: emojiOf(version.payload.emoji, version.payload.groupId),
+    })),
+    ...goals
+      .filter(({ version }) => version.payload.state !== 'paused')
+      .map(({ item, version }) => ({
+        id: item.id,
+        kind: 'goal' as const,
+        name: version.payload.name,
+        emoji: version.payload.emoji,
+      })),
+  ].flatMap((entry): Place[] => {
+    const accountId = keptIn(entry.id);
+    return accountId === null
+      ? []
+      : [
+          {
+            key: entry.id,
+            itemId: entry.id,
+            accountId,
+            name: entry.name,
+            rowName: entry.name,
+            emoji: entry.emoji,
+            kind: entry.kind,
+            spareCents: spareOf(entry.id),
+          },
+        ];
+  });
+  const billPlaces = bills.flatMap(({ item, version }): Place[] => {
+    const accountId = keptIn(item.id);
+    return accountId === null
+      ? []
+      : [
+          {
+            key: item.id,
+            itemId: item.id,
+            accountId,
+            name: version.payload.name,
+            rowName: MOVE_MONEY_WORDS.setAsideFor(version.payload.name),
+            emoji: version.payload.emoji,
+            kind: 'bill',
+            spareCents: spareOf(item.id),
+          },
+        ];
+  });
+  const sources = [...freePlaces, ...heldPlaces];
+  const destinations = [...freePlaces, ...heldPlaces, ...billPlaces].filter(
+    (place) => place.key !== from,
+  );
+  const fromPlace = sources.find((place) => place.key === from) ?? null;
+  const toPlace = destinations.find((place) => place.key === to) ?? null;
+
+  const parsed = parseMoneyToCents(amount);
+  const cents =
+    parsed !== null && parsed > 0 && parsed <= MAX_PURCHASE_CENTS
+      ? parsed
+      : null;
+  const cap = Math.max(0, fromPlace?.spareCents ?? 0);
+  const getAmountBlocker = () => {
+    if (cents === null) return MOVE_MONEY_WORDS.needAmount;
+    if (fromPlace === null || cents <= cap) return null;
+    return isHidden
+      ? MOVE_MONEY_WORDS.showToCheck(fromPlace.name)
+      : MOVE_MONEY_WORDS.tooMuch(fromPlace.name);
+  };
+  const amountBlocker = getAmountBlocker();
+
+  const steps: QuestionStep[] = [
+    {
+      id: 'from',
+      title: MOVE_MONEY_WORDS.fromTitle,
+      summaryLabel: MOVE_MONEY_WORDS.fromLabel,
+      summaryValue: fromPlace?.name ?? '',
+      isAnswered: fromPlace !== null,
+      isPreAnswered: initialFrom !== '' && fromPlace !== null,
+      blocker: MOVE_MONEY_WORDS.needFrom,
+      render: ({ moveOn }) => (
+        <PlaceList
+          label={MOVE_MONEY_WORDS.fromTitle}
+          accounts={accounts}
+          places={sources}
+          value={from}
+          hasLocks
+          onChange={(key) => {
+            setFrom(key);
+            if (key === to) setTo('');
+            moveOn();
+          }}
+        />
+      ),
+    },
+    {
+      id: 'to',
+      title: MOVE_MONEY_WORDS.toTitle,
+      summaryLabel: MOVE_MONEY_WORDS.toLabel,
+      summaryValue: toPlace?.rowName ?? '',
+      isAnswered: toPlace !== null,
+      blocker: MOVE_MONEY_WORDS.needTo,
+      render: ({ moveOn }) => (
+        <PlaceList
+          label={MOVE_MONEY_WORDS.toTitle}
+          accounts={accounts}
+          places={destinations}
+          value={to}
+          hasLocks={false}
+          onChange={(key) => {
+            setTo(key);
+            moveOn();
+          }}
+        />
+      ),
+    },
+    {
+      id: 'amount',
+      title: MOVE_MONEY_WORDS.amountTitle,
+      summaryLabel: MOVE_MONEY_WORDS.amountSummary,
+      summaryValue: cents === null ? '' : mask(formatCents(cents)),
+      summaryText: cents === null ? '' : mask(formatCents(cents)),
+      isAnswered: cents !== null && amountBlocker === null,
+      blocker: amountBlocker,
+      render: () => (
+        <div className='space-y-3'>
+          <AmountHero
+            label={MOVE_MONEY_WORDS.amountLabel}
+            value={amount}
+            onChange={setAmount}
+            disabled={isSaving}
+          />
+          {fromPlace !== null && (
+            <p className='text-muted-foreground text-center text-sm'>
+              <MaskedText>
+                {MOVE_MONEY_WORDS.canMove(fromPlace.name, formatCents(cap))}
+              </MaskedText>
+            </p>
+          )}
+        </div>
+      ),
+    },
+  ];
+  const questions = useQuestionFlow({
+    steps,
+    foldAnswered: initialFrom !== '',
+  });
+  const isAsking = !questions.hasReviewed;
+  const isDirty = from !== initialFrom || to !== '' || amount !== '';
+  const requestClose = useDiscardGuard({
+    isDirty,
+    onClose,
+    isBusy: isSaving,
+    title: MOVE_MONEY_WORDS.discardTitle,
+    message: MOVE_MONEY_WORDS.discardMessage,
+  });
+  const blocker =
+    fromPlace === null
+      ? MOVE_MONEY_WORDS.needFrom
+      : toPlace === null
+        ? MOVE_MONEY_WORDS.needTo
+        : amountBlocker;
+
+  const route: MoveRoute | null =
+    fromPlace !== null &&
+    toPlace !== null &&
+    fromPlace.accountId !== toPlace.accountId
+      ? { fromAccountId: fromPlace.accountId, toAccountId: toPlace.accountId }
+      : null;
+  const fromId = fromPlace?.itemId ?? null;
+  const toId = toPlace?.itemId ?? null;
+  const isReady = blocker === null && cents !== null;
+
+  const before = deriveBalances(inputs);
+  const after =
+    isReady && (fromId !== null || toId !== null)
+      ? deriveBalances({
+          ...inputs,
+          moves: [
+            ...inputs.moves,
+            {
+              id: moveId,
+              kind: 'transfer',
+              date: today,
+              refId: fromId ?? toId ?? '',
+              reversesMoveId: null,
+              createdAt: today,
+              payload: {
+                fromId,
+                toId,
+                cents,
+                note: null,
+                isOutside: false,
+              },
+            } satisfies OpenMove,
+          ],
+        })
+      : before;
+  const figures = (place: Place, change: Cents) => {
+    if (place.itemId === null) {
+      return place.spareCents === null
+        ? null
+        : MOVE_MONEY_WORDS.change(
+            formatCents(place.spareCents),
+            formatCents(place.spareCents + change),
+          );
+    }
+    return MOVE_MONEY_WORDS.change(
+      formatCents(before.assignedByItem[place.itemId] ?? 0),
+      formatCents(after.assignedByItem[place.itemId] ?? 0),
+    );
+  };
+  const review =
+    isReady && fromPlace !== null && toPlace !== null
+      ? [
+          { place: fromPlace, text: figures(fromPlace, -cents) },
+          { place: toPlace, text: figures(toPlace, cents) },
+        ]
+      : [];
+  const code =
+    isReady && route !== null ? getHolderMoveCode(moveId, route) : null;
+
+  const save = async () => {
+    if (
+      isSavingRef.current ||
+      !user ||
+      !isReady ||
+      fromPlace === null ||
+      toPlace === null
+    ) {
+      return;
+    }
+    if (!navigator.onLine) {
+      setError(MOVE_WORDS.offline);
+      return;
+    }
+    const money = formatCents(cents);
+    const undoText = MOVE_WORDS.undone(money, fromPlace.name, toPlace.name);
+    isSavingRef.current = true;
+    setError(null);
+    setIsSaving(true);
+    try {
+      const encryption = await getRunwayEncryption(user.uid);
+      const date = await moveLeftover(user.uid, encryption, {
+        moveId,
+        fromId,
+        toId,
+        cents,
+        isOutside: false,
+        leftCents: fromPlace.itemId === null ? 0 : cap,
+        note: null,
+        summary: MOVE_WORDS.summary(money, fromPlace.name, toPlace.name),
+        undoText,
+        route,
+      });
+      addToast({
+        title: mask(MOVE_MONEY_WORDS.moved(money, toPlace.name)),
+        type: 'success',
+        duration: UNDO_WINDOW_MS,
+        action: {
+          label: MOVE_WORDS.undo,
+          onClick: () =>
+            void undoMove({
+              moveId,
+              bill: null,
+              cost: null,
+              date,
+              fromId,
+              toId,
+              cents,
+              note: null,
+              isOutside: false,
+              undoText,
+            }),
+        },
+      });
+      onClose();
+    } catch (saveError) {
+      setError(
+        isOfflineFailure(saveError)
+          ? MOVE_WORDS.offline
+          : getErrorMessage(saveError, MOVE_WORDS.failed),
+      );
+      isSavingRef.current = false;
+      setIsSaving(false);
+    }
+  };
+
+  const note = error ?? (isAsking ? questions.blocker : blocker);
+
+  return (
+    <FormSheet
+      isOpen
+      onClose={requestClose}
+      title={MOVE_MONEY_WORDS.title}
+      actions={<ValuesEyeButton />}
+    >
+      <div className='space-y-5'>
+        <QuestionFlow flow={questions} />
+        {!isAsking && review.length > 0 && (
+          <div className='space-y-2'>
+            <h3 className='text-muted-foreground text-sm font-medium'>
+              {MOVE_MONEY_WORDS.reviewHeading}
+            </h3>
+            <ul className='border-border divide-border bg-card divide-y rounded-2xl border'>
+              {review.map(({ place, text }) => (
+                <li key={place.key} className='space-y-0.5 p-3'>
+                  <span className='block font-medium break-words'>
+                    {place.name}
+                  </span>
+                  {text !== null && (
+                    <span className='text-muted-foreground block text-sm tabular-nums'>
+                      <MaskedText>{text}</MaskedText>
+                    </span>
+                  )}
+                </li>
+              ))}
+            </ul>
+            {code === null ? (
+              <p className='text-muted-foreground text-sm'>
+                {MOVE_MONEY_WORDS.sameAccount}
+              </p>
+            ) : (
+              <div className='border-border bg-card space-y-2 rounded-2xl border p-3'>
+                <span className='text-muted-foreground block text-sm'>
+                  {MOVE_MONEY_WORDS.codeHelp(code)}
+                </span>
+                <CodeChip code={code} isLarge />
+              </div>
+            )}
+          </div>
+        )}
+        <ModalFooterActions
+          note={note}
+          cancelAction={
+            <Button
+              type='button'
+              variant='secondary'
+              onClick={requestClose}
+              disabled={isSaving}
+            >
+              {MOVE_MONEY_WORDS.cancel}
+            </Button>
+          }
+          rightActions={
+            isAsking ? (
+              <Button
+                type='button'
+                disabled={!questions.open?.isAnswered}
+                onClick={questions.advance}
+              >
+                {MOVE_MONEY_WORDS.next}
+              </Button>
+            ) : (
+              <Button
+                type='button'
+                className='whitespace-nowrap max-sm:px-3'
+                loading={isSaving}
+                disabled={isSaving || !isReady}
+                onClick={() => void save()}
+              >
+                {cents === null
+                  ? MOVE_MONEY_WORDS.actionEmpty
+                  : mask(MOVE_MONEY_WORDS.action(formatCents(cents)))}
+              </Button>
+            )
+          }
+        />
+      </div>
+    </FormSheet>
+  );
+}
+
+export default MoveMoneySheet;

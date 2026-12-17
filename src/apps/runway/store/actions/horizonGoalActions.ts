@@ -205,6 +205,7 @@ export async function putEnvelopeIntoHorizon(
     note: null,
     summary: `${summary}.`,
     undoText,
+    route: null,
   });
   const archiveId = `${input.moveId}_closed`;
   const archiveSealed = await sealJson(

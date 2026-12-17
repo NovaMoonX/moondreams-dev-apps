@@ -17,6 +17,8 @@ import AppCheckbox from '@/components/AppCheckbox';
 import { useActionModal, useToast } from '@moondreamsdev/dreamer-ui/hooks';
 
 import ActionGroup from '@/components/ActionGroup';
+import ActionTiles from '@/components/ActionTiles';
+import MoveMoneySheet from '@apps/runway/components/MoveMoneySheet';
 import ActionRow from '@/components/ActionRow';
 import AmountHero from '@/components/AmountHero';
 import BackHeading from '@/components/BackHeading';
@@ -62,6 +64,7 @@ import {
   LINK_WORDS,
   MAX_PURCHASE_CENTS,
   MEMORY_WORDS,
+  MOVE_MONEY_WORDS,
   ROUTE_WORDS,
   RUNWAY_SEARCH_THRESHOLD,
 } from '@apps/runway/constants';
@@ -175,6 +178,7 @@ function AccountSheet({
   const [isBusy, setIsBusy] = useState(false);
   const [isLinking, setIsLinking] = useState(false);
   const [isShowingMoves, setIsShowingMoves] = useState(false);
+  const [isMovingMoney, setIsMovingMoney] = useState(false);
   const routes = useAppSelector(selectRouteMemories);
   const moneyRoutes = useAppSelector(selectOpenRoutes);
   const { openRoutes, openDay, showPurchaseOnSpend, showOnPlan } =
@@ -1069,6 +1073,18 @@ function AccountSheet({
         )}
         {plannedWarning}
         {errorNotice}
+        {openAccounts.length >= 2 && (
+          <ActionTiles
+            tiles={[
+              {
+                key: 'move',
+                icon: <ArrowLeftRight />,
+                label: MOVE_MONEY_WORDS.tile,
+                onClick: () => setIsMovingMoney(true),
+              },
+            ]}
+          />
+        )}
         <ActionGroup>
           {mainAccountId === null && mainRow}
           {!isBankBalance && (
@@ -1150,6 +1166,12 @@ function AccountSheet({
       actions={<ValuesEyeButton />}
     >
       {getBody()}
+      {isMovingMoney && (
+        <MoveMoneySheet
+          fromAccountId={account.id}
+          onClose={() => setIsMovingMoney(false)}
+        />
+      )}
       {isShowingMoves && moveRows.length > 0 && (
         <MemoriesSheet
           title={MEMORY_WORDS.movesTitle}
