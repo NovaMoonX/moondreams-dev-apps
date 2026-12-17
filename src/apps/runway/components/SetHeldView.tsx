@@ -50,6 +50,7 @@ import {
   selectAccounts,
   selectEnvelopes,
   selectGoals,
+  selectItemLooks,
   selectMainAccountId,
 } from '@apps/runway/store/selectors/runwaySelectors';
 import type { Cents, MoveRoute, OpenMove } from '@apps/runway/types';
@@ -93,6 +94,7 @@ interface Option {
   /** The account whose logo leads the row, and the line under its title. */
   accountId?: string | null;
   line?: string | null;
+  itemId?: string | null;
 }
 
 interface OtherPlace {
@@ -144,6 +146,7 @@ function SetHeldView({
   const level = useAppSelector(selectLevel);
   const isLink = level === 'link';
   const accounts = useAppSelector(selectAccounts);
+  const itemLooks = useAppSelector(selectItemLooks);
   const mainAccountId = useAppSelector(selectMainAccountId);
   const shares = useAppSelector((state) =>
     selectAccountSharesWaiting(state, today),
@@ -343,6 +346,7 @@ function SetHeldView({
                   key: `item:${place.id}`,
                   title: place.name,
                   accountId: other.id,
+                  itemId: place.id,
                   line: SET_HELD_WORDS.keptIn(other.name),
                   ...describeOther(
                     spareCents,
@@ -577,7 +581,8 @@ function SetHeldView({
   const matches = (option: Option) =>
     needle === '' ||
     option.title.toLowerCase().includes(needle) ||
-    option.name.toLowerCase().includes(needle);
+    option.name.toLowerCase().includes(needle) ||
+    (option.line ?? '').toLowerCase().includes(needle);
   const ownOrdered = isBill
     ? [
         ...ownOptions.filter((option) => option.key === 'free'),
@@ -607,6 +612,14 @@ function SetHeldView({
     return bank === undefined ? null : toAccountChoice(bank).line;
   };
   const renderMark = (option: Option) => {
+    if (option.itemId != null) {
+      const emoji = itemLooks.get(option.itemId)?.emoji ?? null;
+      return (
+        <span className='bg-muted flex size-8 shrink-0 items-center justify-center rounded-lg text-base leading-none font-semibold'>
+          {emoji ?? Array.from(option.title.trim())[0]?.toUpperCase() ?? ''}
+        </span>
+      );
+    }
     const bank =
       option.accountId == null
         ? null
@@ -628,6 +641,7 @@ function SetHeldView({
 
   const renderOption = (option: Option) => {
     const isChosen = source === option.key;
+    const line = getLine(option);
     return (
       <Button
         key={option.key}
@@ -647,9 +661,9 @@ function SetHeldView({
           <span className='block text-[15px] leading-[1.125rem] font-medium break-words'>
             {option.title}
           </span>
-          {getLine(option) !== null && (
+          {line !== null && (
             <span className='text-muted-foreground block text-[13px] leading-[1.125rem] break-words'>
-              {getLine(option)}
+              {line}
             </span>
           )}
         </span>
@@ -794,7 +808,11 @@ function SetHeldView({
                         {option.title}
                       </span>
                       <span className='block text-[13px] leading-[1.125rem]'>
-                        <MaskedText>{option.lock ?? ''}</MaskedText>
+                        <MaskedText>
+                          {[getLine(option), option.lock]
+                            .filter((part) => part !== null)
+                            .join(' · ')}
+                        </MaskedText>
                       </span>
                     </span>
                     <Lock className='size-4 shrink-0' aria-hidden='true' />

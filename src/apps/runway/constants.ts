@@ -3562,11 +3562,9 @@ export const SET_HELD_WORDS = {
     `Took ${amount} back out of ${name}`,
   undoneOutsideOut: (amount: string, name: string) =>
     `Put ${amount} back in ${name}`,
-  otherAccounts: 'In your other accounts',
   freeInAccount: (account: string) => `Free to Spend in ${account}`,
   keptIn: (account: string) => `Kept in ${account}`,
   otherFree: {
-    title: 'Free to Spend',
     from: (amount: string, free: string) =>
       `Takes ${amount} of the ${free} free in it.`,
     to: (amount: string) => `Adds ${amount} to its Free to Spend.`,
