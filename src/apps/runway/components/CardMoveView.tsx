@@ -9,7 +9,12 @@ import BackHeading from '@/components/BackHeading';
 import BackLink from '@/components/BackLink';
 import ModalFooterActions from '@/components/ModalFooterActions';
 import { useAppSelector } from '@/store';
-import { formatDateOrdinalUTC, formatNearDayUTC } from '@/utils/formatUtils';
+import useNow from '@/hooks/useNow';
+import {
+  formatDateOrdinalUTC,
+  formatNearDayUTC,
+  formatTimeAgo,
+} from '@/utils/formatUtils';
 import { formatCents } from '@/utils/moneyUtils';
 import { ActionTitle } from '@apps/runway/components/ActionSection';
 import CardMoveAmountView from '@apps/runway/components/CardMoveAmountView';
@@ -139,6 +144,7 @@ function CardMoveView({
   const { open, moved, isDone, landed } = useOpenCardMoves(cardId, dueOn);
   const accounts = useAppSelector(selectAccounts);
   const unheldIds = useAppSelector((state) => selectUnheldIds(state, today));
+  const now = useNow();
   const mask = useMaskedText();
   const writes = useCardMoveWrites();
   const [step, setStep] = useState<Step>({ kind: 'list' });
@@ -298,9 +304,16 @@ function CardMoveView({
                 </li>
               )}
               {shownRecords.map((record) => {
-                const day = capitalize(
-                  formatNearDayUTC(record.movedOn, today, formatDateOrdinalUTC),
-                );
+                const day =
+                  record.movedOn === today
+                    ? formatTimeAgo(record.createdAt, now)
+                    : capitalize(
+                        formatNearDayUTC(
+                          record.movedOn,
+                          today,
+                          formatDateOrdinalUTC,
+                        ),
+                      );
                 const isLanded = landed.has(record.id);
                 return (
                   <li key={record.id}>

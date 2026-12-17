@@ -5588,7 +5588,7 @@ export const CARD_MOVE_WORDS = {
   doorTitle: 'Move money for this card',
   doorLabel: 'Move money',
   doorSub: (amount: string, accounts: number) =>
-    `${amount} waiting in ${accounts} ${accounts === 1 ? 'account' : 'accounts'}`,
+    accounts === 1 ? `${amount} waiting` : `${amount} in ${accounts} accounts`,
   viewIntro:
     'Runway moves nothing. Move it in your bank, then record what you moved. You can do it in more than one go.',
   toMove: (amount: string) => `${amount} to move`,
@@ -5624,8 +5624,8 @@ export const CARD_MOVE_WORDS = {
   failed: "Runway couldn't save that. Try again.",
   unkeptSub: (count: number) =>
     count === 1
-      ? "1 thing isn't kept anywhere yet"
-      : `${count} things aren't kept anywhere yet`,
+      ? '1 thing kept nowhere yet'
+      : `${count} things kept nowhere yet`,
   unkeptDoor: (count: number) =>
     count === 1 ? "Choose where it's kept" : "Choose where they're kept",
   homeRow: (card: string) => `Move money for ${card}`,
