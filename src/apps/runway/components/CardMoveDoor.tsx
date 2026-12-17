@@ -13,20 +13,26 @@ interface CardMoveDoorProps {
   onOpen: () => void;
 }
 
-/** One row on a card's sheet, only while money still has to move before the due day, with the accent dot until the person says that's all for now; the moves themselves are behind it. */
+/** One row on a card's sheet, while money still has to move before the due day or a recorded move can be taken back, with the accent dot while something is left and the person hasn't said that's all for now; the moves themselves are behind it. */
 function CardMoveDoor({ cardId, dueOn, onOpen }: CardMoveDoorProps) {
-  const { open, isDone } = useOpenCardMoves(cardId, dueOn);
+  const { open, moved, isDone } = useOpenCardMoves(cardId, dueOn);
   const mask = useMaskedText();
-  if (open.length === 0) return null;
+  if (open.length === 0 && moved.length === 0) return null;
   const cents = open.reduce((sum, row) => sum + row.cents, 0);
   const accounts = new Set(open.map((row) => row.fromAccountId)).size;
+  const movedCents = moved.reduce((sum, record) => sum + record.cents, 0);
+  const subtitle =
+    open.length > 0
+      ? CARD_MOVE_WORDS.doorSub(formatCents(cents), accounts)
+      : CARD_MOVE_WORDS.doorAllMoved(formatCents(movedCents));
   return (
     <ActionRow
       icon={<ArrowLeftRight />}
       label={CARD_MOVE_WORDS.doorLabel}
-      subtitle={mask(CARD_MOVE_WORDS.doorSub(formatCents(cents), accounts))}
+      subtitle={mask(subtitle)}
       endNote={
-        !isDone && (
+        !isDone &&
+        open.length > 0 && (
           <span className='bg-primary inline-block size-2 rounded-full'>
             <span className='sr-only'>{CARD_MOVE_WORDS.doorNote}</span>
           </span>

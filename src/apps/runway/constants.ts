@@ -5636,6 +5636,7 @@ export const CARD_MOVE_WORDS = {
     `${names.join(', ')} and ${more} more`,
   openLabel: (card: string) => `Open ${card}`,
   doorNote: 'To do',
+  doorAllMoved: (amount: string) => `Moved ${amount} · nothing left`,
 } as const;
 
 export const CARD_WORDS = {
