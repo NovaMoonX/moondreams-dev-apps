@@ -5412,19 +5412,18 @@ export const ACCOUNT_WORDS = {
   unplaced: (amount: string, names: string) =>
     `${amount} for ${names} isn't kept in any account until you choose a main account.`,
   morePlannedThanBalance: (amount: string) =>
-    `${amount} more is planned here than the balance shows`,
-  gapDoorSub: 'See why, or use this balance',
-  gapTitle: 'Less here than planned',
-  gapLead: (amount: string) =>
-    `Your plan counts ${amount} more in here than the balance shows. It usually comes down to one of these.`,
+    `${amount} short of what's planned here`,
+  gapTitle: 'Why it’s short',
+  gapResult: 'Short',
+  gapFixes: 'Ways to close it',
+  gapHoldsSub: 'If something here is kept elsewhere',
+  gapMoveSub: 'Keep some of it in another account',
   gapMoves: 'Finish your moves',
   gapMovesSub: 'From your last pay',
   gapBalanceFrom: (day: string) => `The balance is from ${day}`,
   gapBalanceNone: 'No balance typed yet',
-  gapUnseen: "Or money left it that your plan doesn't know about yet.",
   gapUse: 'Use this balance for now',
-  gapUseNote:
-    'Your plan stays as it is. Only this notice goes, on this device, until the balance or the gap changes.',
+  gapUseNote: 'Hides this notice until the balance changes. Your plan stays.',
   gapUsed: 'Using this balance for now',
   mainRow: (name: string | null) =>
     name === null ? 'Main account' : `Main account · ${name}`,

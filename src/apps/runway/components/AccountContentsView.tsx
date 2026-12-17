@@ -173,7 +173,7 @@ function RowFrame({
       variant='tertiary'
       data-row-frame
       className={join(
-        'h-auto min-h-14 w-full items-center justify-start gap-3 rounded-none px-3! py-2 font-normal whitespace-normal',
+        'text-foreground! h-auto min-h-14 w-full items-center justify-start gap-3 rounded-none px-3! py-2 font-normal whitespace-normal',
         !isTintedByParent && 'hover:bg-muted/60',
       )}
       onClick={open}
@@ -192,6 +192,97 @@ const CHEVRON = (
     aria-hidden='true'
   />
 );
+
+/** A balance, what each part takes from it and what is left, one operand per row; a remainder no row explains is its own line. */
+export function WorkedSum({
+  rows,
+  balanceCents,
+  resultLabel,
+  resultCents,
+  getOpener,
+}: {
+  rows: readonly ContentsRow[];
+  balanceCents: number | null;
+  resultLabel: string;
+  resultCents: number;
+  getOpener: (row: ContentsRow) => (() => void) | null;
+}) {
+  const operands = rows.filter(
+    (row) =>
+      row.kind !== 'unexplained' &&
+      row.kind !== 'arriving' &&
+      row.kind !== 'passing' &&
+      getBarCents(row) !== 0,
+  );
+  const otherCents =
+    (balanceCents ?? 0) -
+    operands.reduce((total, row) => total + getBarCents(row), 0) -
+    resultCents;
+  const frame =
+    'border-border divide-border bg-card divide-y rounded-2xl border';
+  const line =
+    'flex min-h-12 items-center justify-between gap-3 px-3 py-2 text-sm';
+  return (
+    <>
+      <ul className={frame}>
+        <li className={line}>
+          <span className='min-w-0 flex-1 break-words'>
+            {ACCOUNT_WORDS.sumBalance}
+          </span>
+          <span className='shrink-0 whitespace-nowrap tabular-nums'>
+            <SensitiveValue>{formatSigned(balanceCents ?? 0)}</SensitiveValue>
+          </span>
+        </li>
+      </ul>
+      <div className='space-y-1.5'>
+        <h3 className='text-muted-foreground text-xs font-medium'>
+          {ACCOUNT_WORDS.sumTakeOut}
+        </h3>
+        <ul className={frame}>
+          {operands.map((row) => {
+            const open = getOpener(row);
+            return (
+              <li key={row.id}>
+                <RowFrame open={open}>
+                  <RowMark row={row} />
+                  <span className='min-w-0 flex-1 text-left text-sm font-medium break-words'>
+                    {row.kind === 'card' && row.card !== undefined
+                      ? row.name.replace(/^For /, '')
+                      : row.name}
+                  </span>
+                  <span className='shrink-0 text-sm whitespace-nowrap tabular-nums'>
+                    <SensitiveValue>
+                      {formatSigned(-getBarCents(row))}
+                    </SensitiveValue>
+                  </span>
+                  {open !== null && CHEVRON}
+                </RowFrame>
+              </li>
+            );
+          })}
+          {otherCents !== 0 && (
+            <li className={line}>
+              <span className='min-w-0 flex-1 break-words'>
+                {ACCOUNT_WORDS.sumOther}
+              </span>
+              <span className='shrink-0 whitespace-nowrap tabular-nums'>
+                <SensitiveValue>{formatSigned(-otherCents)}</SensitiveValue>
+              </span>
+            </li>
+          )}
+        </ul>
+      </div>
+      <ul className={frame}>
+        <li className={join(line, 'font-medium')}>
+          <span className='min-w-0 flex-1 break-words'>{resultLabel}</span>
+          <span className='shrink-0 whitespace-nowrap tabular-nums'>
+            <SensitiveValue>{formatSigned(resultCents)}</SensitiveValue>
+          </span>
+        </li>
+      </ul>
+    </>
+  );
+}
 
 interface AccountContentsViewProps {
   rows: ContentsRow[];
@@ -305,83 +396,16 @@ function AccountContentsView({
         </div>
       );
     }
-    const operands = rows.filter(
-      (row) =>
-        row.kind !== 'free' &&
-        row.kind !== 'unexplained' &&
-        row.kind !== 'arriving' &&
-        row.kind !== 'passing' &&
-        getBarCents(row) !== 0,
-    );
-    const otherCents =
-      (balanceCents ?? 0) -
-      operands.reduce((total, row) => total + getBarCents(row), 0) -
-      opened.cents;
-    const frame =
-      'border-border divide-border bg-card divide-y rounded-2xl border';
-    const line =
-      'flex min-h-12 items-center justify-between gap-3 px-3 py-2 text-sm';
     return (
       <div className='space-y-4'>
         {head}
-        <ul className={frame}>
-          <li className={line}>
-            <span className='min-w-0 flex-1 break-words'>
-              {ACCOUNT_WORDS.sumBalance}
-            </span>
-            <span className='shrink-0 whitespace-nowrap tabular-nums'>
-              <SensitiveValue>{formatSigned(balanceCents ?? 0)}</SensitiveValue>
-            </span>
-          </li>
-        </ul>
-        <div className='space-y-1.5'>
-          <h3 className='text-muted-foreground text-xs font-medium'>
-            {ACCOUNT_WORDS.sumTakeOut}
-          </h3>
-          <ul className={frame}>
-            {operands.map((row) => {
-              const open = getOpener(row);
-              return (
-                <li key={row.id}>
-                  <RowFrame open={open}>
-                    <RowMark row={row} />
-                    <span className='min-w-0 flex-1 text-left text-sm font-medium break-words'>
-                      {row.kind === 'card' && row.card !== undefined
-                        ? row.name.replace(/^For /, '')
-                        : row.name}
-                    </span>
-                    <span className='shrink-0 text-sm whitespace-nowrap tabular-nums'>
-                      <SensitiveValue>
-                        {formatSigned(-getBarCents(row))}
-                      </SensitiveValue>
-                    </span>
-                    {open !== null && CHEVRON}
-                  </RowFrame>
-                </li>
-              );
-            })}
-            {otherCents !== 0 && (
-              <li className={line}>
-                <span className='min-w-0 flex-1 break-words'>
-                  {ACCOUNT_WORDS.sumOther}
-                </span>
-                <span className='shrink-0 whitespace-nowrap tabular-nums'>
-                  <SensitiveValue>{formatSigned(-otherCents)}</SensitiveValue>
-                </span>
-              </li>
-            )}
-          </ul>
-        </div>
-        <ul className={frame}>
-          <li className={join(line, 'font-medium')}>
-            <span className='min-w-0 flex-1 break-words'>
-              {ACCOUNT_WORDS.sumResult}
-            </span>
-            <span className='shrink-0 whitespace-nowrap tabular-nums'>
-              <SensitiveValue>{formatSigned(opened.cents)}</SensitiveValue>
-            </span>
-          </li>
-        </ul>
+        <WorkedSum
+          rows={rows.filter((row) => row.kind !== 'free')}
+          balanceCents={balanceCents}
+          resultLabel={ACCOUNT_WORDS.sumResult}
+          resultCents={opened.cents}
+          getOpener={getOpener}
+        />
       </div>
     );
   }

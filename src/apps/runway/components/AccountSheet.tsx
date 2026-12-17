@@ -44,7 +44,9 @@ import {
   formatCents,
   parseMoneyToCents,
 } from '@/utils/moneyUtils';
-import AccountContentsView from '@apps/runway/components/AccountContentsView';
+import AccountContentsView, {
+  WorkedSum,
+} from '@apps/runway/components/AccountContentsView';
 import {
   getContentsParts,
   splitPassing,
@@ -186,7 +188,9 @@ function AccountSheet({
   const [picked, setPicked] = useState<ReadonlySet<string>>(
     () => new Set(account.holds),
   );
-  const [holdsFrom, setHoldsFrom] = useState<'menu' | 'contents'>('menu');
+  const [holdsFrom, setHoldsFrom] = useState<'menu' | 'contents' | 'gap'>(
+    'menu',
+  );
   const [isBusy, setIsBusy] = useState(false);
   const [isLinking, setIsLinking] = useState(false);
   const [isShowingMoves, setIsShowingMoves] = useState(false);
@@ -316,7 +320,7 @@ function AccountSheet({
     work: (uid: string) => Promise<void>,
     failure: string,
     success: string | null,
-    next: 'menu' | 'contents' = 'menu',
+    next: 'menu' | 'contents' | 'gap' = 'menu',
   ) => {
     if (!user || isBusy) return;
     setError(null);
@@ -465,7 +469,7 @@ function AccountSheet({
       return next;
     });
 
-  const openHolds = (from: 'menu' | 'contents') => {
+  const openHolds = (from: 'menu' | 'contents' | 'gap') => {
     setPicked(new Set(account.holds));
     setSearch('');
     setHoldsFrom(from);
@@ -794,25 +798,22 @@ function AccountSheet({
       <Button
         type='button'
         variant='tertiary'
-        className='text-foreground! h-auto min-h-14 w-full items-start justify-start gap-3 rounded-2xl border border-(--runway-warning-edge) bg-(--runway-warning-soft) p-3! text-left font-normal whitespace-normal'
+        className='text-foreground! h-auto min-h-11 w-full items-center justify-start gap-3 rounded-2xl border border-(--runway-warning-edge) bg-(--runway-warning-soft) px-3! py-1.5 text-left font-normal whitespace-normal'
         onClick={() => goTo('gap')}
       >
-        <TriangleAlert
-          className='mt-0.5 h-4 w-4 shrink-0 text-(--runway-warning-ink)'
+        <span
+          className='grid size-8 shrink-0 place-items-center rounded-full bg-(--runway-warning-edge)/40 text-(--runway-warning-ink)'
           aria-hidden='true'
-        />
-        <span className='min-w-0 flex-1'>
-          <span className='block text-sm font-medium text-(--runway-warning-ink)'>
-            <MaskedText>
-              {ACCOUNT_WORDS.morePlannedThanBalance(formatCents(gapCents))}
-            </MaskedText>
-          </span>
-          <span className='text-muted-foreground block text-sm'>
-            {ACCOUNT_WORDS.gapDoorSub}
-          </span>
+        >
+          <TriangleAlert className='h-4 w-4' />
+        </span>
+        <span className='min-w-0 flex-1 text-sm font-medium'>
+          <MaskedText>
+            {ACCOUNT_WORDS.morePlannedThanBalance(formatCents(gapCents))}
+          </MaskedText>
         </span>
         <ChevronRight
-          className='text-muted-foreground mt-0.5 h-4 w-4 shrink-0'
+          className='text-muted-foreground h-4 w-4 shrink-0'
           aria-hidden='true'
         />
       </Button>
@@ -865,6 +866,33 @@ function AccountSheet({
     });
   };
 
+  const getItemOpener = (itemId: string) => {
+    const section = (
+      [
+        ['goals', goals],
+        ['horizon', events],
+        ['envelopes', envelopes],
+        ['bills', bills],
+      ] as const
+    ).find(([, list]) => list.some(({ item }) => item.id === itemId));
+    if (section === undefined) return null;
+    return () => {
+      onClose();
+      afterBackLayersClose(() => void showOnPlan(section[0], { itemId }));
+    };
+  };
+  const getRowOpener = (row: ContentsRow): (() => void) | null => {
+    if (row.kind === 'card' && row.card !== undefined) {
+      const cardId = row.card.id;
+      return () => setOpenCard({ cardId, view: 'menu' });
+    }
+    if (row.kind === 'held' || row.kind === 'counted') {
+      return getItemOpener(row.id);
+    }
+    if (row.kind === 'pending') return () => goTo('contents');
+    return row.open ?? null;
+  };
+
   const getBody = () => {
     if (view === 'balance' && !isBankBalance) {
       return (
@@ -913,12 +941,17 @@ function AccountSheet({
       return (
         <div className='space-y-4'>
           {viewTitle(ACCOUNT_WORDS.gapTitle)}
-          <p className='text-muted-foreground text-sm'>
-            <MaskedText>
-              {ACCOUNT_WORDS.gapLead(formatCents(gapCents))}
-            </MaskedText>
-          </p>
-          {(gapMoveDay !== null || !isBankBalance) && (
+          <WorkedSum
+            rows={allContentsRows}
+            balanceCents={account.balanceCents}
+            resultLabel={ACCOUNT_WORDS.gapResult}
+            resultCents={-gapCents}
+            getOpener={getRowOpener}
+          />
+          <div className='space-y-1.5'>
+            <h3 className='text-muted-foreground text-xs font-medium'>
+              {ACCOUNT_WORDS.gapFixes}
+            </h3>
             <ActionGroup>
               {gapMoveDay !== null && (
                 <ActionRow
@@ -949,11 +982,26 @@ function AccountSheet({
                   onClick={() => goTo('balance')}
                 />
               )}
+              <ActionRow
+                isGrouped
+                hasChevron
+                icon={<ListChecks />}
+                label={ACCOUNT_WORDS.chooseHolds}
+                subtitle={ACCOUNT_WORDS.gapHoldsSub}
+                onClick={() => openHolds('gap')}
+              />
+              {openAccounts.length >= 2 && (
+                <ActionRow
+                  isGrouped
+                  hasChevron
+                  icon={<ArrowLeftRight />}
+                  label={MOVE_MONEY_WORDS.title}
+                  subtitle={ACCOUNT_WORDS.gapMoveSub}
+                  onClick={() => setIsMovingMoney(true)}
+                />
+              )}
             </ActionGroup>
-          )}
-          <p className='text-muted-foreground text-sm'>
-            {ACCOUNT_WORDS.gapUnseen}
-          </p>
+          </div>
           <ModalFooterActions
             note={ACCOUNT_WORDS.gapUseNote}
             rightActions={
@@ -985,23 +1033,7 @@ function AccountSheet({
             afterBackLayersClose(() => void showPurchaseOnSpend(purchaseId));
           }}
           onOpenCard={(cardId) => setOpenCard({ cardId, view: 'menu' })}
-          getItemOpener={(itemId) => {
-            const section = (
-              [
-                ['goals', goals],
-                ['horizon', events],
-                ['envelopes', envelopes],
-                ['bills', bills],
-              ] as const
-            ).find(([, list]) => list.some(({ item }) => item.id === itemId));
-            if (section === undefined) return null;
-            return () => {
-              onClose();
-              afterBackLayersClose(
-                () => void showOnPlan(section[0], { itemId }),
-              );
-            };
-          }}
+          getItemOpener={getItemOpener}
           onBack={() => goTo('menu')}
           onChooseHolds={() => openHolds('contents')}
         />
