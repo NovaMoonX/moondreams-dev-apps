@@ -3564,6 +3564,7 @@ export const SET_HELD_WORDS = {
     `Put ${amount} back in ${name}`,
   otherAccounts: 'In your other accounts',
   freeInAccount: (account: string) => `Free to Spend in ${account}`,
+  keptIn: (account: string) => `Kept in ${account}`,
   otherFree: {
     title: 'Free to Spend',
     from: (amount: string, free: string) =>
