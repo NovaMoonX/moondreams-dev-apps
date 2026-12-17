@@ -7,7 +7,14 @@ export const SMALLER_ID = 'smaller';
 export const BELOW_ID = 'below';
 
 export type ContentsKind =
-  'held' | 'counted' | 'free' | 'unexplained' | 'card' | 'pending';
+  | 'held'
+  | 'counted'
+  | 'free'
+  | 'unexplained'
+  | 'card'
+  | 'pending'
+  | 'waiting'
+  | 'arriving';
 
 export interface ContentsRow {
   id: string;
@@ -19,7 +26,15 @@ export interface ContentsRow {
   detail?: string | null;
   /** The card a 'card' row stands for, so it leads with its bank's logo and opens its sheet. */
   card?: { id: string; issuer: string; linkId: string | null };
+  /** The transfer a 'waiting' or 'arriving' row stands for, drawn as two logos with an arrow, and its memo code when it has one. */
+  route?: { fromAccountId: string; toAccountId: string; code: string | null };
+  /** What of `cents` is money in the balance, when less: money that has not arrived is a row of the list but no part of the bar. */
+  barCents?: number;
+  /** Opens where the transfer is listed, or null when nothing opens it. */
+  open?: (() => void) | null;
 }
+
+const getBarCents = (row: ContentsRow) => row.barCents ?? row.cents;
 
 export const formatSigned = (cents: number) =>
   cents < 0 ? `−${formatCents(-cents)}` : formatCents(cents);
@@ -34,7 +49,9 @@ const getPartLabel = (row: ContentsRow) =>
 export const getContentsParts = (rows: ContentsRow[], isHidden: boolean) => {
   const ordered = isHidden
     ? rows
-    : byBiggest(rows.filter((row) => row.cents > 0));
+    : [...rows.filter((row) => getBarCents(row) > 0)].sort(
+        (a, b) => getBarCents(b) - getBarCents(a),
+      );
   const isFolded = !isHidden && ordered.length > MAX_PARTS;
   const kept = isFolded ? ordered.slice(0, MAX_PARTS) : ordered;
   const folded = isFolded ? ordered.slice(MAX_PARTS) : [];
@@ -42,7 +59,7 @@ export const getContentsParts = (rows: ContentsRow[], isHidden: boolean) => {
     part: {
       id: row.id,
       label: getPartLabel(row),
-      value: row.cents,
+      value: getBarCents(row),
       colourIndex: row.kind === 'unexplained' ? null : index,
       isFaint: row.kind === 'unexplained',
     } satisfies SegmentedBarPart,
@@ -56,7 +73,7 @@ export const getContentsParts = (rows: ContentsRow[], isHidden: boolean) => {
             part: {
               id: SMALLER_ID,
               label: ACCOUNT_WORDS.smaller(folded.length),
-              value: folded.reduce((sum, row) => sum + row.cents, 0),
+              value: folded.reduce((sum, row) => sum + getBarCents(row), 0),
               colourIndex: null,
             } satisfies SegmentedBarPart,
             rows: folded,

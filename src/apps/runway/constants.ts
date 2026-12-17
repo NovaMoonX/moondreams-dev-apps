@@ -5394,6 +5394,13 @@ export const ACCOUNT_WORDS = {
   countedHereHelp:
     'Nothing chose another account for these, so they are counted in your main account.',
   freeToSpendLine: 'Free to Spend',
+  waitingTo: (name: string) => `Waiting to move to ${name}`,
+  comingFrom: (name: string) => `Coming from ${name}`,
+  waitingMovesTo: (name: string) => `Moves to ${name}`,
+  whyWaiting:
+    'Money here that is for something kept in another account, until you make the transfer.',
+  whyComing:
+    'Money for something kept here that has not arrived yet. It is not in the balance, so it takes nothing from what is free.',
   notExplained: 'Not explained by your plan',
   unplaced: (amount: string, names: string) =>
     `${amount} for ${names} isn't kept in any account until you choose a main account.`,

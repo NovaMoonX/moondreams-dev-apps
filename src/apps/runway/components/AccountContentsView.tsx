@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import type { ReactNode } from 'react';
 import {
+  ArrowRight,
   ChevronRight,
   CircleHelp,
   ArrowLeftRight,
@@ -16,15 +17,22 @@ import { join } from '@moondreamsdev/dreamer-ui/utils';
 import BackHeading from '@/components/BackHeading';
 import SearchInput from '@/components/SearchInput';
 import SegmentedBar from '@/components/SegmentedBar';
+import CodeChip from '@/components/CodeChip';
 import SensitiveValue from '@/components/SensitiveValue';
 import { useValuesHidden } from '@/hooks/useValuesHidden';
+import { useAppSelector } from '@/store';
 import { formatCents } from '@/utils/moneyUtils';
 import BankBadge from '@apps/runway/components/BankBadge';
+import BankLogo from '@apps/runway/components/BankLogo';
 import ItemBadge from '@apps/runway/components/ItemBadge';
 import { isOwnMoveKind } from '@apps/runway/engine/matching';
 import PurchaseRow from '@apps/runway/components/PurchaseRow';
 import SheetHead from '@apps/runway/components/SheetHead';
-import { ACCOUNT_WORDS, RUNWAY_SEARCH_THRESHOLD } from '@apps/runway/constants';
+import {
+  ACCOUNT_MOVE_WORDS,
+  ACCOUNT_WORDS,
+  RUNWAY_SEARCH_THRESHOLD,
+} from '@apps/runway/constants';
 import {
   byBiggest,
   formatSigned,
@@ -45,7 +53,54 @@ const WHY: Record<ContentsKind, string> = {
   unexplained: ACCOUNT_WORDS.whyNotExplained,
   card: ACCOUNT_WORDS.whyCardMoney,
   pending: ACCOUNT_WORDS.whyPending,
+  waiting: ACCOUNT_WORDS.whyWaiting,
+  arriving: ACCOUNT_WORDS.whyComing,
 };
+
+const getBarCents = (row: ContentsRow) => row.barCents ?? row.cents;
+
+function WaitingEnd({ accountId }: { accountId: string }) {
+  const account = useAppSelector((state) =>
+    state.runway.accounts.find((entry) => entry.id === accountId),
+  );
+  const link = useAppSelector((state) =>
+    account?.linkId == null
+      ? null
+      : (state.runway.links.find((entry) => entry.id === account.linkId) ??
+        null),
+  );
+  const name = account?.institution ?? account?.name ?? '';
+  return (
+    <BankLogo
+      link={link}
+      name={name}
+      className='border-border size-6 shrink-0 rounded-full border p-px'
+      fallback={
+        <span className='bg-muted text-muted-foreground grid size-6 shrink-0 place-items-center rounded-full text-[10px] font-semibold'>
+          {name.charAt(0).toUpperCase()}
+        </span>
+      }
+    />
+  );
+}
+
+/** A transfer still to make: the two banks' logos with an arrow between them. */
+function WaitingMark({
+  route,
+}: {
+  route: { fromAccountId: string; toAccountId: string };
+}) {
+  return (
+    <span
+      className='flex h-10 w-16 shrink-0 items-center justify-center gap-0.5'
+      aria-hidden='true'
+    >
+      <WaitingEnd accountId={route.fromAccountId} />
+      <ArrowRight className='text-muted-foreground size-3 shrink-0' />
+      <WaitingEnd accountId={route.toAccountId} />
+    </span>
+  );
+}
 
 function IconTile({ children }: { children: ReactNode }) {
   return (
@@ -60,6 +115,7 @@ function IconTile({ children }: { children: ReactNode }) {
 
 /** The mark a row leads with, the same in the list and in a worked sum. */
 function RowMark({ row }: { row: ContentsRow }) {
+  if (row.route !== undefined) return <WaitingMark route={row.route} />;
   if (row.kind === 'card' && row.card !== undefined) {
     return <BankBadge name={row.card.issuer} linkId={row.card.linkId} />;
   }
@@ -188,7 +244,9 @@ function AccountContentsView({
         ? () => setOpenedId(row.id)
         : row.kind === 'held' || row.kind === 'counted'
           ? getItemOpener(row.id)
-          : null;
+          : row.kind === 'waiting' || row.kind === 'arriving'
+            ? (row.open ?? null)
+            : null;
 
   if (
     opened !== null &&
@@ -235,11 +293,15 @@ function AccountContentsView({
       );
     }
     const operands = rows.filter(
-      (row) => row.kind !== 'free' && row.kind !== 'unexplained',
+      (row) =>
+        row.kind !== 'free' &&
+        row.kind !== 'unexplained' &&
+        row.kind !== 'arriving' &&
+        getBarCents(row) !== 0,
     );
     const otherCents =
       (balanceCents ?? 0) -
-      operands.reduce((total, row) => total + row.cents, 0) -
+      operands.reduce((total, row) => total + getBarCents(row), 0) -
       opened.cents;
     const frame =
       'border-border divide-border bg-card divide-y rounded-2xl border';
@@ -276,7 +338,7 @@ function AccountContentsView({
                     </span>
                     <span className='shrink-0 text-sm whitespace-nowrap tabular-nums'>
                       <SensitiveValue>
-                        {formatSigned(-row.cents)}
+                        {formatSigned(-getBarCents(row))}
                       </SensitiveValue>
                     </span>
                     {open !== null && CHEVRON}
@@ -393,6 +455,14 @@ function AccountContentsView({
                       </span>
                       {open !== null && CHEVRON}
                     </RowFrame>
+                    {row.route?.code != null && (
+                      <div className='pr-3 pb-2.5 pl-[5.5rem]'>
+                        <CodeChip
+                          code={row.route.code}
+                          label={ACCOUNT_MOVE_WORDS.copyCode}
+                        />
+                      </div>
+                    )}
                   </li>
                 );
               })}

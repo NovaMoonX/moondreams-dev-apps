@@ -54,6 +54,37 @@ export interface AccountSharesInput {
   twinnedEmailIds?: ReadonlySet<string>;
   /** Purchases a move between two accounts already holds as its bank transfer; such a pair is not counted as moving a card's money. */
   claimedPurchaseIds?: ReadonlySet<string>;
+  /** Transfers between two accounts the person has not yet made, at Link only. */
+  waitingMoves?: readonly WaitingMoveInput[];
+}
+
+/** Where a waiting move is listed: a payday's checklist, or Account moves. */
+export type WaitingDoor =
+  { kind: 'payday'; dayKey: string } | { kind: 'todo'; moveId: string };
+
+export interface WaitingMoveInput {
+  door: WaitingDoor;
+  fromAccountId: string;
+  toAccountId: string;
+  /** The memo code of a transfer between two accounts at one bank; null between banks. */
+  code: string | null;
+  /** What the money is for; a part with no item (Free to Spend) is shown nowhere, since a balance already holds it. */
+  parts: {
+    itemId: string | null;
+    name: string;
+    cents: Cents;
+    /** Where the money ends up, which a hop only passes on. */
+    finalAccountId: string;
+  }[];
+}
+
+/** One transfer still to make, as the account on one side sees it. */
+export interface WaitingMove {
+  otherAccountId: string;
+  cents: Cents;
+  items: { id: string; name: string; cents: Cents }[];
+  code: string | null;
+  door: WaitingDoor;
 }
 
 export interface ShareItem {
@@ -81,8 +112,12 @@ export interface AccountShare {
   pendingCents: Cents;
   /** The charges that make up `pendingCents`, one per purchase. */
   pending: ShareItem[];
-  /** Its own share of Free to Spend; negative when more is placed here than it holds; null while the balance is unknown. */
+  /** Its own share of Free to Spend; negative when more is placed here than it holds; null while the balance is unknown. It counts what waits to leave as taken and what is on its way in as already here. */
   freeCents: Cents | null;
+  /** Money in this account that is for an item kept elsewhere, until the transfer to there is made; it is held, not free. */
+  waitingOut: WaitingMove[];
+  /** Money for an item kept here that the transfer has not brought yet: the item is here, the money is not. */
+  waitingIn: WaitingMove[];
 }
 
 export interface CardTransfer {
@@ -458,6 +493,8 @@ export function getAccountShares(input: AccountSharesInput): AccountShares {
       pendingCents,
       pending,
       freeCents: cash.cents === null ? null : cash.cents - placedCents,
+      waitingOut: [],
+      waitingIn: [],
     };
   });
 
@@ -475,7 +512,7 @@ export function getAccountShares(input: AccountSharesInput): AccountShares {
     ],
   };
   const hasUnknown = accounts.some((account) => account.freeCents === null);
-  return {
+  const shares: AccountShares = {
     accounts,
     unplaced,
     freeCents: hasUnknown
@@ -492,5 +529,90 @@ export function getAccountShares(input: AccountSharesInput): AccountShares {
             },
           ],
     ),
+  };
+  return applyWaitingMoves(shares, input.waitingMoves ?? []);
+}
+
+/**
+ * Lays the transfers not yet made over the shares. Only money for an item kept in the account it ends in counts: the
+ * source holds it (not free), the destination has the item but not the money yet (its free share is not taken from), so
+ * a hop through a middle account nets to nothing there and the shares still add up to Free to Spend. A move with an
+ * account that does not count on either side, or for no item an account keeps, changes nothing.
+ */
+export function applyWaitingMoves(
+  shares: AccountShares,
+  moves: readonly WaitingMoveInput[],
+): AccountShares {
+  if (moves.length === 0) return shares;
+  const byId = new Map(
+    shares.accounts.map((entry) => [entry.accountId, entry]),
+  );
+  const resolved = moves.flatMap((move) => {
+    if (!byId.has(move.fromAccountId) || !byId.has(move.toAccountId)) return [];
+    const items = move.parts
+      .flatMap((part) => {
+        const owner = byId.get(part.finalAccountId);
+        const owned =
+          part.itemId === null || owner === undefined
+            ? 0
+            : sum(
+                [...owner.held, ...owner.counted]
+                  .filter((entry) => entry.id === part.itemId)
+                  .map((entry) => entry.cents),
+              );
+        const cents = Math.min(part.cents, owned);
+        return part.itemId === null || cents <= 0
+          ? []
+          : [{ id: part.itemId, name: part.name, cents }];
+      })
+      .reduce<WaitingMove['items']>(
+        (merged, item) =>
+          merged.some((entry) => entry.id === item.id)
+            ? merged.map((entry) =>
+                entry.id === item.id
+                  ? { ...entry, cents: entry.cents + item.cents }
+                  : entry,
+              )
+            : [...merged, item],
+        [],
+      );
+    const cents = sum(items.map((item) => item.cents));
+    return cents > 0 ? [{ move, items, cents }] : [];
+  });
+  const accounts = shares.accounts.map((entry): AccountShare => {
+    const toWaiting =
+      (otherOf: (move: WaitingMoveInput) => string) =>
+      ({ move, items, cents }: (typeof resolved)[number]): WaitingMove => ({
+        otherAccountId: otherOf(move),
+        cents,
+        items,
+        code: move.code,
+        door: move.door,
+      });
+    const waitingOut = resolved
+      .filter(({ move }) => move.fromAccountId === entry.accountId)
+      .map(toWaiting((move) => move.toAccountId));
+    const waitingIn = resolved
+      .filter(({ move }) => move.toAccountId === entry.accountId)
+      .map(toWaiting((move) => move.fromAccountId));
+    return {
+      ...entry,
+      waitingOut,
+      waitingIn,
+      freeCents:
+        entry.freeCents === null
+          ? null
+          : entry.freeCents -
+            sum(waitingOut.map((move) => move.cents)) +
+            sum(waitingIn.map((move) => move.cents)),
+    };
+  });
+  return {
+    ...shares,
+    accounts,
+    freeCents: accounts.some((entry) => entry.freeCents === null)
+      ? null
+      : sum(accounts.map((entry) => entry.freeCents ?? 0)) -
+        shares.unplaced.cents,
   };
 }

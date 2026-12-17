@@ -5,6 +5,7 @@ import {
   type AccountSharesInput,
   type SharePurchase,
   type ShareItemInput,
+  type WaitingMoveInput,
 } from '../../src/apps/runway/engine/accountShares.ts';
 import { getCashPosition } from '../../src/apps/runway/engine/cash.ts';
 import type { OpenAccount } from '../../src/apps/runway/types.ts';
@@ -103,6 +104,7 @@ interface Setup {
   cards?: { id: string; payFromAccountId: string | null }[];
   purchases?: SharePurchase[];
   covered?: Record<string, number>;
+  waiting?: WaitingMoveInput[];
 }
 
 const sumKind = (setup: Setup, kind: ShareItemInput['kind']) =>
@@ -156,6 +158,7 @@ const run = (setup: Setup) => {
     horizonGoalIds: setup.horizonGoalIds ?? {},
     cards: setup.cards ?? [],
     purchases: setup.purchases ?? [],
+    waitingMoves: setup.waiting,
   };
   const shares = getAccountShares(input);
   const free =
@@ -444,6 +447,165 @@ const cardSetup = (extra: Partial<Setup> = {}): Setup => ({
     [['a', 4_000]],
     'and its move leaves main, as the shares say',
   );
+}
+
+const hop = (
+  from: string,
+  to: string,
+  cents: number,
+  finalAccountId: string,
+  code: string | null,
+): WaitingMoveInput => ({
+  door: { kind: 'payday', dayKey: 'd1' },
+  fromAccountId: from,
+  toAccountId: to,
+  code,
+  parts: [{ itemId: 'goal', name: 'Trip', cents, finalAccountId }],
+});
+
+// A pay lands in a, goes a -> b (one bank, a code) -> w (another bank); the goal is kept in w.
+{
+  const setup: Setup = {
+    accounts: [
+      account('a', 100_000),
+      account('b', 10_000),
+      account('w', 50_000, { holds: ['goal'], institution: 'Other' }),
+    ],
+    main: 'a',
+    assigned: { goal: 30_000 },
+    items: [item('goal', 'goal')],
+  };
+  const none = run(setup);
+  assert.equal(
+    none.byId.w.freeCents,
+    20_000,
+    'w holds the goal before anything is laid over it',
+  );
+  assert.equal(
+    none.byId.a.freeCents,
+    100_000,
+    'and a looks as free as the pay that has not left',
+  );
+
+  const both = run({
+    ...setup,
+    waiting: [
+      hop('a', 'b', 30_000, 'w', 'RW-AB'),
+      hop('b', 'w', 30_000, 'w', null),
+    ],
+  });
+  assert.equal(both.byId.a.freeCents, 70_000, 'a holds what leaves it');
+  assert.equal(
+    both.byId.b.freeCents,
+    10_000,
+    'b passes it on and is neither richer nor poorer',
+  );
+  assert.equal(
+    both.byId.w.freeCents,
+    50_000,
+    'w has the goal but not the money yet',
+  );
+  assert.deepEqual(
+    both.byId.b.waitingIn.map((m) => [m.otherAccountId, m.cents, m.code]),
+    [['a', 30_000, 'RW-AB']],
+  );
+  assert.deepEqual(
+    both.byId.b.waitingOut.map((m) => [m.otherAccountId, m.cents, m.code]),
+    [['w', 30_000, null]],
+    'a hop between banks has no code',
+  );
+  assert.deepEqual(both.byId.w.waitingIn[0].items, [
+    { id: 'goal', name: 'Trip', cents: 30_000 },
+  ]);
+
+  const second = run({ ...setup, waiting: [hop('b', 'w', 30_000, 'w', null)] });
+  assert.equal(
+    second.byId.a.freeCents,
+    100_000,
+    'once a -> b is ticked a is back to its balance',
+  );
+  assert.equal(
+    second.byId.b.freeCents,
+    10_000 - 30_000,
+    'b holds what it passes on',
+  );
+  assert.equal(second.byId.b.waitingIn.length, 0);
+  assert.equal(second.byId.w.freeCents, 50_000);
+}
+
+// A holder to-do: the goal in w was topped up from a's free, no bank transfer yet.
+{
+  const { byId } = run({
+    accounts: [
+      account('a', 100_000),
+      account('w', 50_000, { holds: ['goal'], institution: 'Other' }),
+    ],
+    main: 'a',
+    assigned: { goal: 20_000 },
+    items: [item('goal', 'goal')],
+    waiting: [
+      {
+        door: { kind: 'todo', moveId: 'm1' },
+        fromAccountId: 'a',
+        toAccountId: 'w',
+        code: null,
+        parts: [
+          { itemId: 'goal', name: 'Trip', cents: 5_000, finalAccountId: 'w' },
+        ],
+      },
+    ],
+  });
+  assert.equal(byId.a.freeCents, 95_000);
+  assert.equal(byId.w.freeCents, 35_000);
+  assert.equal(byId.a.waitingOut[0].door.kind, 'todo');
+}
+
+// Money for an item kept in the source, a bill pulled from another account, or Free to Spend, is not laid over: the source already holds it.
+{
+  const base: Setup = {
+    accounts: [account('a', 100_000), account('b', 10_000)],
+    main: 'a',
+    assigned: { rent: 30_000 },
+    items: [item('rent', 'bill')],
+  };
+  const { byId } = run({
+    ...base,
+    waiting: [
+      {
+        door: { kind: 'payday', dayKey: 'd1' },
+        fromAccountId: 'a',
+        toAccountId: 'b',
+        code: 'RW-AB',
+        parts: [
+          { itemId: 'rent', name: 'Rent', cents: 30_000, finalAccountId: 'b' },
+          {
+            itemId: null,
+            name: 'Free to Spend',
+            cents: 9_000,
+            finalAccountId: 'b',
+          },
+        ],
+      },
+    ],
+  });
+  assert.equal(byId.a.freeCents, 70_000);
+  assert.equal(byId.b.freeCents, 10_000);
+  assert.equal(byId.a.waitingOut.length, 0);
+}
+
+// Below Link no moves are passed in, and an empty list changes nothing.
+{
+  const setup: Setup = {
+    accounts: [
+      account('a', 100_000),
+      account('w', 50_000, { holds: ['goal'] }),
+    ],
+    main: 'a',
+    assigned: { goal: 30_000 },
+    items: [item('goal', 'goal')],
+  };
+  assert.deepEqual(run({ ...setup, waiting: [] }).shares, run(setup).shares);
+  assert.equal(run(setup).byId.a.waitingOut.length, 0);
 }
 
 console.log('runwayAccountShares: ok');
