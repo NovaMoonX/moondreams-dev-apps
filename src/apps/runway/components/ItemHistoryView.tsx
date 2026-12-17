@@ -77,7 +77,7 @@ const STORE_REFUND = new RegExp(
 const signed = (cents: number) =>
   cents > 0 ? `+${formatCents(cents)}` : formatCents(-cents);
 
-/** Every change to one item over the past year, newest first; for an envelope, goal or Horizon item each row that moved its money also shows what it held after, as a bank shows a balance. */
+/** Every change to one item over the past year, newest first; for an envelope, goal, bill or Horizon item each row that moved its money also shows what it held after, as a bank shows a balance. */
 function ItemHistoryView({
   itemId,
   onOpenPurchase,
@@ -217,7 +217,12 @@ function ItemHistoryView({
     ),
   );
   const moneyKind =
-    kind === 'envelope' || kind === 'goal' || kind === 'horizon' ? kind : null;
+    kind === 'envelope' ||
+    kind === 'goal' ||
+    kind === 'horizon' ||
+    kind === 'bill'
+      ? kind
+      : null;
 
   const renderMoney = (
     row: ItemMoneyRow,

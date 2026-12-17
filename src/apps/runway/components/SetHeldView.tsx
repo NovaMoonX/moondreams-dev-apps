@@ -48,6 +48,10 @@ interface SetHeldViewProps {
   heldCents: Cents;
   /** A bill's next payment that Free to Spend covers, said above the field. */
   coverNote?: string | null;
+  /** What a bill's payment has set aside and what is left, said above the field. */
+  progressNote?: string | null;
+  /** A bill's next payment, so a figure above it is said. */
+  paymentCents?: Cents | null;
   /** The account that holds it, with what in it is not set aside (null when its balance is not known). */
   account: {
     name: string;
@@ -87,13 +91,15 @@ const describeAccountIn = (
   };
 };
 
-/** What an envelope or goal holds now, or money put aside for a bill (only ever added: a bill's set-aside is never taken back out here). */
+/** What an envelope or goal holds now, or what is set aside for a bill's next payment: the person sets the total, raising or lowering it. */
 function SetHeldView({
   itemId,
   kind,
   name,
   heldCents: liveHeldCents,
   coverNote = null,
+  progressNote = null,
+  paymentCents = null,
   account: liveAccount,
   today,
   onBack,
@@ -115,7 +121,7 @@ function SetHeldView({
   const [moveId] = useState(newTransferMoveId);
   const isBill = kind === 'bill';
   const [amount, setAmount] = useState(() =>
-    isHidden || isBill || heldCents < 0 ? '' : centsToInputValue(heldCents),
+    isHidden || heldCents < 0 ? '' : centsToInputValue(heldCents),
   );
   const [isSaving, setIsSaving] = useState(false);
   const isSavingRef = useRef(false);
@@ -130,7 +136,7 @@ function SetHeldView({
     parsed !== null && parsed >= 0 && parsed <= MAX_PURCHASE_CENTS
       ? parsed
       : null;
-  const difference = target === null ? 0 : isBill ? target : target - heldCents;
+  const difference = target === null ? 0 : target - heldCents;
   const cents = Math.abs(difference);
   const isRaising = difference > 0;
   const accountIn =
@@ -181,7 +187,7 @@ function SetHeldView({
         ]),
     {
       choice: 'outside' as const,
-      ...(isBill
+      ...(isBill && isRaising
         ? BILL_SET_ASIDE_WORDS.outsideIn
         : isRaising
           ? SET_HELD_WORDS.outsideIn
@@ -205,15 +211,21 @@ function SetHeldView({
         ]),
   ];
   const getSourceQuestion = () => {
-    if (isBill) return BILL_SET_ASIDE_WORDS.sourceQuestion;
+    if (isBill)
+      return isRaising
+        ? BILL_SET_ASIDE_WORDS.sourceQuestion
+        : BILL_SET_ASIDE_WORDS.sourceBack;
     return isRaising ? SET_HELD_WORDS.sourceIn : SET_HELD_WORDS.sourceOut;
   };
   const isSourceLocked =
     options.find((option) => option.choice === source)?.isLocked ?? false;
   const getAmountBlocker = () => {
-    if (isBill) return difference > 0 ? null : BILL_SET_ASIDE_WORDS.needsAmount;
-    if (target === null) return SET_HELD_WORDS.needsAmount;
-    return difference === 0 ? SET_HELD_WORDS.unchanged : null;
+    if (target === null)
+      return isBill
+        ? BILL_SET_ASIDE_WORDS.needsAmount
+        : SET_HELD_WORDS.needsAmount;
+    if (difference !== 0) return null;
+    return isBill ? BILL_SET_ASIDE_WORDS.unchanged : SET_HELD_WORDS.unchanged;
   };
   const amountBlocker = getAmountBlocker();
   const blocker =
@@ -255,7 +267,7 @@ function SetHeldView({
           isBill
             ? {
                 name: BILL_SET_ASIDE_WORDS.setAside(name),
-                text: change(heldCents, heldCents + cents),
+                text: change(heldCents, target),
               }
             : { name, text: change(heldCents, target) },
           ...(before.hasMoney &&
@@ -319,9 +331,12 @@ function SetHeldView({
         undoText,
       });
       addToast({
-        title: isBill
-          ? BILL_SET_ASIDE_WORDS.moved(money, name)
-          : SET_HELD_WORDS.moved(name),
+        title:
+          isBill && !isHidden
+            ? (isRaising
+                ? BILL_SET_ASIDE_WORDS.moved
+                : BILL_SET_ASIDE_WORDS.movedBack)(money, name)
+            : SET_HELD_WORDS.moved(name),
         type: 'success',
         duration: UNDO_WINDOW_MS,
         action: {
@@ -361,6 +376,11 @@ function SetHeldView({
       <ActionTitle>
         {isBill ? BILL_SET_ASIDE_WORDS.title(name) : SET_HELD_WORDS.title(name)}
       </ActionTitle>
+      {progressNote !== null && (
+        <p className='text-muted-foreground text-sm'>
+          <MaskedText>{progressNote}</MaskedText>
+        </p>
+      )}
       {coverNote !== null && (
         <p className='text-muted-foreground text-sm'>
           <MaskedText>{coverNote}</MaskedText>
@@ -372,6 +392,17 @@ function SetHeldView({
         onChange={setAmount}
         disabled={isSaving}
       />
+      {isBill &&
+        !isHidden &&
+        paymentCents !== null &&
+        target !== null &&
+        target > paymentCents && (
+          <p className='text-muted-foreground text-center text-sm'>
+            {BILL_SET_ASIDE_WORDS.overPayment(
+              formatCents(target - paymentCents),
+            )}
+          </p>
+        )}
       {!isBill && heldCents < 0 && target !== 0 && (
         <div className='flex justify-center'>
           <RevealChip
