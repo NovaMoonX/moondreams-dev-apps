@@ -146,7 +146,7 @@ function ChecklistBillRow({
   const progress = getProgress();
   const getDetail = () => {
     if (isAuto) return AUTO_PAY_WORDS.paysItselfLine;
-    if (isAhead && payment)
+    if (isAhead && payment && payment.paid === null)
       return CHECKLIST_WORDS.setAsideDue(
         formatNearDayUTC(payment.dueOn, today, formatDateOrdinalUTC),
       );
@@ -322,7 +322,7 @@ function ChecklistCostRow({
       return COST_PAID_WORDS.paidHead(
         formatDateOrdinalUTC(payment.paid.paidOn),
       );
-    if (isAhead)
+    if (isAhead && !payment.paid)
       return CHECKLIST_WORDS.setAsideDue(
         formatNearDayUTC(payment.dueOn, today, formatDateOrdinalUTC),
       );
@@ -522,11 +522,7 @@ function ChecklistScreen({ day, lines }: ChecklistScreenProps) {
         selfPaying[line.itemId] !== undefined &&
         isSelfPaying(selfPaying[line.itemId], payment.dueOn, today);
       const isAhead =
-        payment !== null &&
-        payment.paid === null &&
-        !isWaiting &&
-        !isAuto &&
-        payment.dueOn > today;
+        payment !== null && !isWaiting && !isAuto && payment.dueOn > today;
       return { line, payment, isWaiting, isAuto, isAhead };
     });
   const accounts = useAppSelector(selectAccounts);
@@ -590,9 +586,7 @@ function ChecklistScreen({ day, lines }: ChecklistScreenProps) {
       ? [{ line, horizon: horizon.version.payload, cost, payment }]
       : [];
   });
-  const aheadCostRows = costRows.filter(
-    ({ payment }) => payment.paid === null && payment.dueOn > today,
-  );
+  const aheadCostRows = costRows.filter(({ payment }) => payment.dueOn > today);
   const dueCostRows = costRows.filter((row) => !aheadCostRows.includes(row));
   const costDoneCount = dueCostRows.filter(
     ({ payment }) => payment.paid,
@@ -963,23 +957,21 @@ function ChecklistScreen({ day, lines }: ChecklistScreenProps) {
           )}
           {aheadRows.length + autoRows.length > 0 && (
             <ul className='border-border divide-border bg-card divide-y rounded-2xl border'>
-              {[...aheadRows, ...autoRows].map(({ line, payment }) => (
-                <ChecklistBillRow
-                  key={line.lineId}
-                  line={line}
-                  payment={payment}
-                  today={today}
-                  isDone={false}
-                  isAuto={autoRows.some(
-                    (row) => row.line.lineId === line.lineId,
-                  )}
-                  isAhead={aheadRows.some(
-                    (row) => row.line.lineId === line.lineId,
-                  )}
-                  dayKey={day.dayKey}
-                  onDone={(isDone) => setDone([line.lineId], isDone)}
-                />
-              ))}
+              {[...aheadRows, ...autoRows].map(
+                ({ line, payment, isAuto, isAhead }) => (
+                  <ChecklistBillRow
+                    key={line.lineId}
+                    line={line}
+                    payment={payment}
+                    today={today}
+                    isDone={false}
+                    isAuto={isAuto}
+                    isAhead={isAhead}
+                    dayKey={day.dayKey}
+                    onDone={(isDone) => setDone([line.lineId], isDone)}
+                  />
+                ),
+              )}
             </ul>
           )}
           {waiting.length > 0 && (
