@@ -413,13 +413,13 @@ interface SeenItemSheetProps {
   itemId: string;
   kind: 'bill' | 'envelope' | 'goal';
   today: number;
-  fromDayKey: string;
+  fromDayKey?: string;
   onBack: () => void;
   onClose: () => void;
 }
 
 /** The item's own sheet, as Plan opens it, over the income day's sheet; Back returns to that sheet. */
-function SeenItemSheet({
+export function SeenItemSheet({
   itemId,
   kind,
   today,

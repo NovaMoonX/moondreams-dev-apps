@@ -1628,6 +1628,7 @@ export const CHECKLIST_WORDS = {
   everything: 'Mark everything done',
   everythingShort: 'Mark all done',
   billsGroup: 'Bills to pay',
+  setAsideDue: (when: string) => `Set aside · due\u00a0${when}`,
   costsGroup: 'Costs to pay',
   allBillsPaid: 'All bills paid',
   allBillsPaidAction: 'Mark all bills paid',

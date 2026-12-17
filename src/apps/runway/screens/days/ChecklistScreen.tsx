@@ -42,7 +42,9 @@ import {
   HORIZON_WORDS,
   ITEM_SHEET_R2_WORDS,
   PAID_AMOUNT_WORDS,
+  SEE_ITEM_WORDS,
 } from '@apps/runway/constants';
+import { SeenItemSheet } from '@apps/runway/components/DraftLine';
 import { todayAsUtcDate } from '@apps/runway/engine/dates';
 import { getLineTitle } from '@apps/runway/engine/differences';
 import type { CostPayment } from '@apps/runway/engine/horizon';
@@ -101,6 +103,8 @@ interface ChecklistBillRowProps {
   isDone: boolean;
   /** The app pays it on its due day, so there is nothing to tick. */
   isAuto: boolean;
+  /** Its money is set aside but it isn't due yet, so a tick would read as paying it now. */
+  isAhead: boolean;
   onDone: (isDone: boolean) => void;
 }
 
@@ -111,9 +115,11 @@ function ChecklistBillRow({
   today,
   isDone,
   isAuto,
+  isAhead,
   onDone,
 }: ChecklistBillRowProps) {
   const [isOpen, setIsOpen] = useState(false);
+  const [isSeeingItem, setIsSeeingItem] = useState(false);
   const { addToast } = useToast();
   const paid = useBillPaid({
     billId: line.itemId,
@@ -135,6 +141,15 @@ function ChecklistBillRow({
     return getChecklistProgress(payment) ?? BILL_WORDS.readyToPay;
   };
   const progress = getProgress();
+  const getDetail = () => {
+    if (isAuto) return AUTO_PAY_WORDS.paysItselfLine;
+    if (isAhead && payment)
+      return CHECKLIST_WORDS.setAsideDue(
+        formatNearDayUTC(payment.dueOn, today, formatDateOrdinalUTC),
+      );
+    return progress;
+  };
+  const isUnticked = isAuto || isAhead;
   const amount = formatCents(line.cents);
   const settled = payment ? paid.isPaid : isDone;
   const isChecked = pending ?? settled;
@@ -189,10 +204,10 @@ function ChecklistBillRow({
     <>
       <ItemRow
         name={getLineTitle(line)}
-        detail={isAuto ? AUTO_PAY_WORDS.paysItselfLine : progress}
+        detail={getDetail()}
         figure={amount}
         slot={
-          isAuto ? (
+          isUnticked ? (
             <span
               className='grid size-5 shrink-0 place-items-center text-lg leading-none'
               aria-hidden='true'
@@ -203,13 +218,25 @@ function ChecklistBillRow({
         }
         ariaLabel={`${getLineTitle(line)}, ${amount}`}
         tick={
-          isAuto
+          isUnticked
             ? undefined
             : { checked: isChecked, onChange: (next) => void toggle(next) }
         }
         onOpen={payment ? () => setIsOpen(true) : undefined}
       />
-      {isOpen && payment && (
+      {isOpen && payment && isSeeingItem && (
+        <SeenItemSheet
+          itemId={line.itemId}
+          kind='bill'
+          today={today}
+          onBack={() => setIsSeeingItem(false)}
+          onClose={() => {
+            setIsSeeingItem(false);
+            setIsOpen(false);
+          }}
+        />
+      )}
+      {isOpen && payment && !isSeeingItem && (
         <ItemSheet
           itemId={line.itemId}
           kind='bill'
@@ -224,6 +251,11 @@ function ChecklistBillRow({
             .join(' · ')}
           payment={payment}
           canChange={false}
+          seeAction={{
+            label: SEE_ITEM_WORDS.label(getLineTitle(line)),
+            subtitle: SEE_ITEM_WORDS.sub,
+            onOpen: () => setIsSeeingItem(true),
+          }}
           onMarked={() => onDone(true)}
           onUndone={() => onDone(false)}
           onClose={() => setIsOpen(false)}
@@ -463,7 +495,13 @@ function ChecklistScreen({ day, lines }: ChecklistScreenProps) {
         !isWaiting &&
         selfPaying[line.itemId] !== undefined &&
         isSelfPaying(selfPaying[line.itemId], payment.dueOn, today);
-      return { line, payment, isWaiting, isAuto };
+      const isAhead =
+        payment !== null &&
+        payment.paid === null &&
+        !isWaiting &&
+        !isAuto &&
+        payment.dueOn > today;
+      return { line, payment, isWaiting, isAuto, isAhead };
     });
   const accounts = useAppSelector(selectAccounts);
   const accountMoves = useAppSelector((state) =>
@@ -527,7 +565,10 @@ function ChecklistScreen({ day, lines }: ChecklistScreenProps) {
       : [];
   });
   const costDoneCount = costRows.filter(({ payment }) => payment.paid).length;
-  const ready = rows.filter((row) => !row.isWaiting && !row.isAuto);
+  const ready = rows.filter(
+    (row) => !row.isWaiting && !row.isAuto && !row.isAhead,
+  );
+  const aheadRows = rows.filter((row) => row.isAhead);
   const autoRows = rows.filter((row) => row.isAuto);
   const waiting = rows.filter((row) => row.isWaiting);
   const isSettled = (row: (typeof ready)[number]) =>
@@ -755,7 +796,7 @@ function ChecklistScreen({ day, lines }: ChecklistScreenProps) {
           </span>
         </div>
       )}
-      {ready.length + autoRows.length > 0 && (
+      {ready.length + aheadRows.length + autoRows.length > 0 && (
         <ChecklistGroup
           label={CHECKLIST_WORDS.billsGroup}
           doneCount={doneCount}
@@ -769,6 +810,19 @@ function ChecklistScreen({ day, lines }: ChecklistScreenProps) {
               today={today}
               isDone={done.has(line.lineId)}
               isAuto={false}
+              isAhead={false}
+              onDone={(isDone) => setDone([line.lineId], isDone)}
+            />
+          ))}
+          {aheadRows.map(({ line, payment }) => (
+            <ChecklistBillRow
+              key={line.lineId}
+              line={line}
+              payment={payment}
+              today={today}
+              isDone={false}
+              isAuto={false}
+              isAhead
               onDone={(isDone) => setDone([line.lineId], isDone)}
             />
           ))}
@@ -780,6 +834,7 @@ function ChecklistScreen({ day, lines }: ChecklistScreenProps) {
               today={today}
               isDone={false}
               isAuto
+              isAhead={false}
               onDone={(isDone) => setDone([line.lineId], isDone)}
             />
           ))}
