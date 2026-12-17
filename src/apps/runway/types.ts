@@ -77,6 +77,33 @@ export interface PlanSealedFields {
   timeZone: string | null;
   /** How the person moves money between their own accounts, one entry per route; used only to write a payday's transfer list, never to move money. Null until one is added; a plan sealed before it existed lacks the key. */
   moneyRoutes: MoneyRoute[] | null;
+  /** The card payment moves the person recorded, and the due days they said were enough for now; kept with the plan so every device agrees. Null until one is recorded; a plan sealed before it existed lacks the key. */
+  cardMoves: CardMovesSealed | null;
+}
+
+/** Money the person moved from one account to a card's pay-from account for one due day; recorded by them, never made by Runway. */
+export interface CardMoveRecord {
+  id: string;
+  cardId: string;
+  /** The card's due day the move was for. */
+  dueOn: DateOnly;
+  fromAccountId: string;
+  toAccountId: string;
+  cents: Cents;
+  /** The day it was moved, date-only. */
+  movedOn: DateOnly;
+  createdAt: number;
+}
+
+/** A card's due day the person said needs no more asking about on Home. */
+export interface CardMoveDone {
+  cardId: string;
+  dueOn: DateOnly;
+}
+
+export interface CardMovesSealed {
+  records: CardMoveRecord[];
+  done: CardMoveDone[];
 }
 
 /** Money moves from one of the person's accounts to another. */
@@ -761,7 +788,7 @@ export interface AccountSealed {
   balanceCents: Cents | null;
   /** The day that balance was given (date-only). */
   balanceOn: DateOnly | null;
-  /** The goals, envelopes and bills whose set-aside money sits in it; an id is held by one account at most. */
+  /** The goals, envelopes, bills and Horizon events (not tied to a goal) whose set-aside money sits in it; an id is held by one account at most. */
   holds: string[];
   /** The yearly rate the account earns, in basis points; null for none, and always null off a checking, savings or cash management account. A version written before it reads as null. */
   apyBps: number | null;

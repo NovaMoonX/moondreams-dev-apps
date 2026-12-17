@@ -706,8 +706,8 @@ async function writeSeedHorizon(
       },
     },
   ];
-  // Track's plan holds only Moving, whose Movers are paid by a purchase.
-  const items = isTrack ? allItems.slice(0, 1) : allItems;
+  // Track's plan holds Moving, whose Movers are paid by a purchase, and the wedding, tied to its goal.
+  const items = isTrack ? [allItems[0], allItems[2]] : allItems;
   const movedOn = today - 7 * DAY_MS;
   const toward: { itemId: string; cents: number; summary: string }[] = [
     {
@@ -1582,7 +1582,7 @@ const SEED_CHASE_CARD = 'seed-card-chase';
 const SEED_DISCOVER_CARD = 'seed-card-discover';
 const SEED_QUICKSILVER_CARD = 'seed-card-quicksilver';
 
-/** Three cards: a Capital One Venture X that owed $250.00 on the starting day and was paid off in two payments (the $35.00 minimum twelve days ago, the rest ten days ago), an unnamed Chase that the car registration is charged to, marked paid, whose due day passed three days ago unpaid, and a Discover it owing $140.00, due in two days and paid from Checking B, so the last paycheck has money to move. One bank link holds the Venture X and Checking A (a third provider account was skipped), with their balances: the Venture X's $412.00 statement was paid in full eight days after it was made, and $96.84 has posted since. Ten documents. */
+/** Three cards: a Capital One Venture X that owed $250.00 on the starting day and was paid off in two payments (the $35.00 minimum twelve days ago, the rest ten days ago), an unnamed Chase that the car registration is charged to, marked paid, whose due day passed three days ago unpaid, and a Discover it owing $140.00, due in two days and paid from Checking B, so the last paycheck has money to move. One bank link holds the Venture X and Checking A (a third provider account was skipped), with their balances: the Venture X's $412.00 statement was paid in full eight days after it was made, and $96.84 has posted since. The Quicksilver is due in five days and its last statement asks a $25.00 minimum of $48.80, so its money move offers both. */
 async function writeSeedCards(
   context: SeedContext,
   uid: string,
@@ -1637,7 +1637,7 @@ async function writeSeedCards(
       sealed: {
         issuer: 'Capital One',
         name: 'Quicksilver',
-        dueDay: 21,
+        dueDay: new Date(today + 5 * DAY_MS).getUTCDate(),
       },
       createdAt: createdAt + 180_000,
     },
@@ -1792,7 +1792,7 @@ async function writeSeedCards(
             name: '360 Checking',
             kind: 'depository',
             mask: '4821',
-            balanceCents: 221_450,
+            balanceCents: 721_450,
             accountId: 'seed-account-checking-a',
             cardId: null,
             isSkipped: false,
@@ -1858,6 +1858,24 @@ async function writeSeedCards(
           dueOn: today + 9 * DAY_MS,
           lastPaymentCents: 41_200,
           lastPaymentOn: statementOn + 8 * DAY_MS,
+        } satisfies CardStatementSealed,
+        encryption,
+      ),
+    } satisfies CardStatementDoc,
+  );
+  batch.set(
+    context.firestore.doc(`${plan}/cardStatements/${SEED_QUICKSILVER_CARD}`),
+    {
+      id: SEED_QUICKSILVER_CARD,
+      asOf: context.now - 13 * DAY_MS,
+      sealed: await sealJson(
+        {
+          minimumCents: 2_500,
+          statementCents: 4_880,
+          statementOn: today - 25 * DAY_MS,
+          dueOn: today + 5 * DAY_MS,
+          lastPaymentCents: null,
+          lastPaymentOn: null,
         } satisfies CardStatementSealed,
         encryption,
       ),
@@ -1934,7 +1952,7 @@ async function writeSeedCards(
       encryption,
     ),
   } satisfies MoveDoc);
-  return cards.length + 5 + 3 + 1;
+  return cards.length + 5 + 4 + 1;
 }
 
 const SEED_WEALTHFRONT_GOALS = [
@@ -1995,7 +2013,11 @@ async function writeSeedAccounts(
         institution: 'Wealthfront',
         kind: 'cashManagement',
         balanceCents: 80_000,
-        holds: SEED_WEALTHFRONT_GOALS,
+        holds: [
+          ...SEED_WEALTHFRONT_GOALS,
+          'seed-envelope-groceries',
+          'seed-horizon-moving',
+        ],
         apyBps: 410,
         interestDay: null,
       },
@@ -2026,8 +2048,8 @@ async function writeSeedAccounts(
       asOf: context.now - 2 * 60_000,
       sealed: await sealJson(
         {
-          cents: 221_450,
-          availableCents: 21_450,
+          cents: 721_450,
+          availableCents: 516_330,
           limitCents: null,
           hasInstantBalance: true,
         },
@@ -2058,7 +2080,7 @@ async function writeSeedAccounts(
             name: 'Cash Account',
             kind: 'depository',
             mask: '6205',
-            balanceCents: 82_400,
+            balanceCents: 342_400,
             accountId: 'seed-account-wealthfront',
             cardId: null,
             isSkipped: false,
@@ -2075,8 +2097,8 @@ async function writeSeedAccounts(
       asOf: context.now - 3 * 60 * 60_000,
       sealed: await sealJson(
         {
-          cents: 82_400,
-          availableCents: 82_400,
+          cents: 342_400,
+          availableCents: 342_400,
           limitCents: null,
           hasInstantBalance: true,
         },
@@ -2197,6 +2219,8 @@ async function writeSeedIncome(
   payAccountId: string | null = null,
   /** A bill the latest confirmed payday also set money aside for, in full. */
   extraBillLine: ExtraBillLine | null = null,
+  /** Where the freelance payment lands, so pay can land in two accounts. */
+  freelanceAccountId: string | null = null,
 ) {
   const plan = `apps/runway/plans/${uid}`;
   const today = startOfUtcDay(context.now);
@@ -2250,7 +2274,7 @@ async function writeSeedIncome(
     ending: { onDate: null, afterCount: null },
     stanceOverride: null,
     isKeptFree: null,
-    accountId: null,
+    accountId: freelanceAccountId,
     pairings: [
       {
         targetItemId: 'seed-bill-rent',
@@ -4154,6 +4178,7 @@ async function seedUnlinkedPlan(
   const plan = `apps/runway/plans/${owner.uid}`;
   const linkId = 'seed-link-taylor-capital-one';
   const accountId = 'seed-account-taylor-checking';
+  const savingsAccountId = 'seed-account-taylor-savings';
 
   const batch = context.firestore.batch();
   batch.set(
@@ -4255,6 +4280,29 @@ async function seedUnlinkedPlan(
         isPullAccount: false,
         lastFour: '4821',
         balanceCents: 182_500,
+        balanceOn: startOfUtcDay(unlinkedAt),
+        holds: [],
+        apyBps: null,
+        interestDay: null,
+      } satisfies AccountSealed,
+      encryption,
+    ),
+  } satisfies AccountDoc);
+  batch.set(context.firestore.doc(`${plan}/accounts/${savingsAccountId}`), {
+    id: savingsAccountId,
+    createdAt: linkedAt,
+    updatedAt: linkedAt,
+    archivedAt: null,
+    linkId: null,
+    sealed: await sealJson(
+      {
+        name: 'Savings',
+        institution: 'Ally',
+        kind: 'savings',
+        countedTowardTotal: true,
+        isPullAccount: false,
+        lastFour: '7730',
+        balanceCents: 64_000,
         balanceOn: startOfUtcDay(unlinkedAt),
         holds: [],
         apyBps: null,
@@ -4377,7 +4425,14 @@ async function seedUnlinkedPlan(
   await batch.commit();
 
   const itemDocuments =
-    (await writeSeedIncome(context, owner.uid, encryption, accountId)) +
+    (await writeSeedIncome(
+      context,
+      owner.uid,
+      encryption,
+      accountId,
+      null,
+      savingsAccountId,
+    )) +
     (await writeSeedEnvelopes(context, owner.uid, encryption, true)) +
     (await writeSeedSelfPaying(context, owner.uid, encryption, 'track'));
   return (
@@ -4385,7 +4440,7 @@ async function seedUnlinkedPlan(
     envelopeStarts.length +
     changes.length +
     1 +
-    1 +
+    2 +
     kept.length +
     itemDocuments
   );
@@ -4394,7 +4449,7 @@ async function seedUnlinkedPlan(
 const SEED_BIRTHDAY_EXPENSE = 'seed-expense-birthday';
 
 /**
- * Jamie's spending (twelve rows, one group, an overspent dinner, a split and its refund) plus what waits in Needs a home from the bank link: a pending coffee, debits, deposits, a card refund, two account moves and an unclear pair. One purchase a rule already placed.
+ * Jamie's spending (twelve rows, one group, an overspent dinner, a split and its refund) and gift wrap from Gifts on the overdue Chase, whose Gifts is kept in no account, so its money move asks where it's kept, plus what waits in Needs a home from the bank link: a pending coffee, debits, deposits, a card refund, two account moves and an unclear pair. One purchase a rule already placed.
  * Two Safeway charges wait for the rule: the posted one is placed by the server's next rework or the phone's own pass, whichever runs first; the pending one waits for the bank only on the server, since the phone places it when the app is open. A third the person already placed by hand stays where they put it.
  * The Sweetgreen lunch fits the restaurants rule and waits only because its merge offer (the typed one lacks the tip) is unanswered.
  */
@@ -4541,6 +4596,22 @@ async function writeSeedPurchases(
       paidByCardId: SEED_VENTURE_CARD,
     },
     {
+      id: 'seed-purchase-wrapping-chase',
+      daysAgo: 2,
+      merchant: 'Paper Source',
+      note: null,
+      lines: [line(gifts, 1_200)],
+      paidByCardId: SEED_CHASE_CARD,
+    },
+    {
+      id: 'seed-purchase-sprouts-discover',
+      daysAgo: 2,
+      merchant: 'Sprouts',
+      note: null,
+      lines: [line(groceries, 5_640)],
+      paidByCardId: SEED_DISCOVER_CARD,
+    },
+    {
       id: 'seed-purchase-market',
       daysAgo: 24,
       merchant: 'Farmers market',
@@ -4638,6 +4709,16 @@ async function writeSeedPurchases(
       status: 'posted',
       accountId: 'seed-account-checking-a',
       cardId: null,
+    },
+    {
+      id: 'seed-link-purchase-chevron-pending',
+      daysAgo: 0,
+      merchant: 'Chevron',
+      amountCents: 5_120,
+      status: 'pending',
+      accountId: 'seed-account-checking-a',
+      cardId: null,
+      category: 'TRANSPORTATION_GAS',
     },
     {
       id: 'seed-link-purchase-pharmacy',

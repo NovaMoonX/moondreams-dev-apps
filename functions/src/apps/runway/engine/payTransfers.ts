@@ -167,6 +167,19 @@ const mergeParts = (parts: readonly TransferPart[]): TransferPart[] =>
       : [...merged, part];
   }, []);
 
+const joinTransfers = (a: PayTransfer, b: PayTransfer): PayTransfer => {
+  const parts = mergeParts([...a.parts, ...b.parts]);
+  return {
+    ...a,
+    cents: parts.reduce((sum, part) => sum + part.cents, 0),
+    parts,
+    byOn:
+      a.byOn === null || b.byOn === null
+        ? (a.byOn ?? b.byOn)
+        : Math.min(a.byOn, b.byOn),
+  };
+};
+
 /**
  * The transfers a confirmed pay asks for, one per hop between the person's accounts: the money each pull account
  * needs for what it pays before the next pay, and the money of each funded line kept in another account than the one
@@ -178,9 +191,17 @@ export function getPayTransfers(input: PayTransfersInput): PayTransfersPlan {
   if (landingAccountId === null) {
     return {
       transfers: input.moves.map((move): PayTransfer => ({
-        lineId: getHopLineId(null, null, move.accountId),
-        code: getTransferCode(dayKey, null, move.accountId),
-        fromAccountId: null,
+        lineId: getHopLineId(
+          null,
+          move.heldInAccountId ?? null,
+          move.accountId,
+        ),
+        code: getTransferCode(
+          dayKey,
+          move.heldInAccountId ?? null,
+          move.accountId,
+        ),
+        fromAccountId: move.heldInAccountId ?? null,
         toAccountId: move.accountId,
         cents: move.moveCents,
         parts: getMoveParts(move).map((part) => ({
@@ -193,8 +214,12 @@ export function getPayTransfers(input: PayTransfersInput): PayTransfersPlan {
       stays: null,
     };
   }
+  const isHeldElsewhere = (move: AccountMove) =>
+    move.heldInAccountId != null && move.heldInAccountId !== landingAccountId;
   const moveDestinations = input.moves
-    .filter((move) => move.accountId !== landingAccountId)
+    .filter(
+      (move) => move.accountId !== landingAccountId && !isHeldElsewhere(move),
+    )
     .map((move): Destination => ({
       accountId: move.accountId,
       byOn: move.byOn,
@@ -333,6 +358,42 @@ export function getPayTransfers(input: PayTransfersInput): PayTransfersPlan {
         isUnrouted: hop.isUnrouted,
       };
     });
+  const heldTransfers = input.moves
+    .filter(isHeldElsewhere)
+    .map((move): PayTransfer => {
+      const fromAccountId = move.heldInAccountId as string;
+      return {
+        lineId: getHopLineId(landingAccountId, fromAccountId, move.accountId),
+        code: getTransferCode(dayKey, fromAccountId, move.accountId),
+        fromAccountId,
+        toAccountId: move.accountId,
+        cents: move.moveCents,
+        parts: getMoveParts(move).map((part) => ({
+          ...part,
+          finalAccountId: move.accountId,
+        })),
+        byOn: move.byOn,
+        isUnrouted: false,
+      };
+    })
+    .reduce<PayTransfer[]>(
+      (merged, next) =>
+        merged.some((entry) => entry.lineId === next.lineId)
+          ? merged.map((entry) =>
+              entry.lineId === next.lineId ? joinTransfers(entry, next) : entry,
+            )
+          : [...merged, next],
+      [],
+    );
+  const allTransfers = heldTransfers.reduce(
+    (list, held) =>
+      list.some((entry) => entry.lineId === held.lineId)
+        ? list.map((entry) =>
+            entry.lineId === held.lineId ? joinTransfers(entry, held) : entry,
+          )
+        : [...list, held],
+    transfers,
+  );
   const stayItems: PayStayItem[] = [
     ...placed
       .filter(
@@ -358,7 +419,7 @@ export function getPayTransfers(input: PayTransfersInput): PayTransfersPlan {
       : []),
   ];
   return {
-    transfers,
+    transfers: allTransfers,
     stays: {
       accountId: landingAccountId,
       items: stayItems,
