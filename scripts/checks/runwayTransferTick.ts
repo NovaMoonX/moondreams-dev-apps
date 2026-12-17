@@ -161,7 +161,7 @@ assert.equal(
   'a move outside every payday window ticks nothing',
 );
 
-const coded = firstHops[1].code;
+const coded = firstHops[1].code as string;
 const byCode = getTransferTick(input, plan, openDays, {
   codes: [coded],
   toAccountId: 'zzz',

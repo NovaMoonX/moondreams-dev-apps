@@ -356,9 +356,10 @@ function MoveMoneySheet({
   const [error, setError] = useState<string | null>(null);
   const [rawError, setRawError] = useState<string | null>(null);
   const [isBillsOpen, setIsBillsOpen] = useState(false);
-  const [saved, setSaved] = useState<{ code: string; money: string } | null>(
-    null,
-  );
+  const [saved, setSaved] = useState<{
+    code: string | null;
+    money: string;
+  } | null>(null);
 
   const keptIn = (itemId: string) =>
     getKeptInAccountId(itemId, accounts, mainAccountId);
@@ -620,7 +621,9 @@ function MoveMoneySheet({
         ]
       : [];
   const code =
-    isReady && route !== null ? getHolderMoveCode(moveId, route) : null;
+    isReady && route !== null
+      ? getHolderMoveCode(moveId, route, accounts)
+      : null;
 
   const save = async () => {
     if (
@@ -681,7 +684,7 @@ function MoveMoneySheet({
       if (route === null) {
         onClose();
       } else {
-        setSaved({ code: getHolderMoveCode(moveId, route), money });
+        setSaved({ code: getHolderMoveCode(moveId, route, accounts), money });
         setIsSaving(false);
       }
     } catch (saveError) {

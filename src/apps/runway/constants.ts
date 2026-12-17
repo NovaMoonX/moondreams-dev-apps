@@ -1665,18 +1665,24 @@ export const ACCOUNT_MOVE_WORDS = {
     `${account}'s balance from your bank is from ${date}, before this pay, so the move counts all of it. It updates the next time the bank syncs.`,
   updateBalance: (account: string) => `Update ${account}'s balance`,
   updateBalanceSub: 'What it holds today',
-  hint: "Put each code in the transfer's memo, so you can always tell what the money was for.",
+  hint: "Put each code in the transfer's memo, so you can always tell what the money was for. Transfers between banks take none.",
   title: (amount: string, to: string, from: string | null) =>
     from === null
       ? `Move ${amount} to ${to}`
       : `Move ${amount} from ${from} to ${to}`,
-  homeNote: (date: string | null, code: string) =>
-    date === null ? code : `By ${date} · ${code}`,
+  homeNote: (date: string | null, code: string | null) =>
+    date === null
+      ? code
+      : code === null
+        ? `By ${date}`
+        : `By ${date} · ${code}`,
   sheetTitle: (to: string) => `Move to ${to}`,
   partsHeading: 'What it is for',
   endsIn: (account: string) => `Ends in ${account}`,
   copyCode: 'Copy code',
   codeHelp: "Type this in the transfer's memo.",
+  noCodeHelp:
+    'Between two banks a transfer takes no memo. Just move the amount.',
   tickLabel: 'Done',
   tickAria: (title: string) => `${title} done`,
   routesDoor: 'Tell Runway how you move money',
@@ -7265,12 +7271,16 @@ export const MOVE_MONEY_WORDS = {
   moved: (amount: string, to: string) => `Moved ${amount} to ${to}`,
   todoTitle: 'To move in your bank',
   todoIntro:
-    'Your plan already counts these. Move the money in your bank with the code in its memo.',
-  todoRowAria: (amount: string, route: string, code: string) =>
-    `${amount}, ${route}, ${code}. Open`,
+    'Your plan already counts these. Move the money in your bank, with the code in its memo where there is one.',
+  todoRowAria: (amount: string, route: string, code: string | null) =>
+    code === null
+      ? `${amount}, ${route}. Open`
+      : `${amount}, ${route}, ${code}. Open`,
   reached: (account: string) => `Reached ${account}`,
   todoSheetTitle: (amount: string) => `Move ${amount} in your bank`,
   todoCodeHelp: 'Put this code in your bank transfer’s memo.',
+  todoNoCodeHelp:
+    'Between two banks a transfer takes no memo. Just move the amount.',
   todoUndo: 'Undo this move',
   todoUndoSub:
     'Takes it back in your plan, and the bank transfer is no longer needed',

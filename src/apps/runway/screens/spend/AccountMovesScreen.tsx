@@ -208,9 +208,11 @@ function TodoSheet({
         </p>
         <div className='border-border bg-card space-y-2 rounded-2xl border p-3'>
           <span className='text-muted-foreground block text-sm'>
-            {MOVE_MONEY_WORDS.todoCodeHelp}
+            {todo.code === null
+              ? MOVE_MONEY_WORDS.todoNoCodeHelp
+              : MOVE_MONEY_WORDS.todoCodeHelp}
           </span>
-          <CodeChip code={todo.code} isLarge />
+          {todo.code !== null && <CodeChip code={todo.code} isLarge />}
         </div>
         <p className='text-muted-foreground text-sm'>
           {isLink ? MOVE_TODO_WORDS.todoClearsLink : MOVE_TODO_WORDS.todoClears}
@@ -293,9 +295,11 @@ function TodoList({ todos }: { todos: readonly HolderMoveTodo[] }) {
                   )}
                   onOpen={() => setOpenId(todo.moveId)}
                 />
-                <li className='pt-2 pr-3 pb-2.5 pl-15'>
-                  <CodeChip code={todo.code} />
-                </li>
+                {todo.code !== null && (
+                  <li className='pt-2 pr-3 pb-2.5 pl-15'>
+                    <CodeChip code={todo.code} />
+                  </li>
+                )}
               </ul>
             </li>
           );

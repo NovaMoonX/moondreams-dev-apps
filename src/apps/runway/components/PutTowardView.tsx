@@ -214,15 +214,13 @@ function PutTowardView({
         summary: HORIZON_WORDS.putAdded(money, fromName, name),
         undoText,
       });
+      const code =
+        route === null ? null : getHolderMoveCode(moveId, route, accounts);
       addToast({
         title: mask(
-          route === null
+          code === null
             ? HORIZON_WORDS.putMoreDone(money, name)
-            : MOVE_TODO_WORDS.putMoreDoneWithCode(
-                money,
-                name,
-                getHolderMoveCode(moveId, route),
-              ),
+            : MOVE_TODO_WORDS.putMoreDoneWithCode(money, name, code),
         ),
         type: 'success',
         duration: UNDO_WINDOW_MS,

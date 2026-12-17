@@ -878,9 +878,11 @@ function ChecklistScreen({ day, lines }: ChecklistScreenProps) {
               />
             ))}
           </ChecklistGroup>
-          <p className='text-muted-foreground px-1 text-sm'>
-            {ACCOUNT_MOVE_WORDS.hint}
-          </p>
+          {hopRows.some((row) => row.view.code !== null) && (
+            <p className='text-muted-foreground px-1 text-sm'>
+              {ACCOUNT_MOVE_WORDS.hint}
+            </p>
+          )}
           {isLandingUnknown && (
             <ActionGroup>
               <ActionRow

@@ -14,7 +14,8 @@ import type { MoveRoute } from '@apps/runway/types';
 
 interface MoveSavedViewProps {
   route: MoveRoute;
-  code: string;
+  /** Null for a move between two banks, which takes no memo. */
+  code: string | null;
   /** The amount, formatted. */
   money: string;
   /** Opens the list of bank transfers still to make; the door is left out without it. It is called before `onDone`. */
@@ -22,7 +23,7 @@ interface MoveSavedViewProps {
   onDone: () => void;
 }
 
-/** What a saved move between two accounts leaves to do: the route as two bank logos, the code for the transfer's memo and the way to the list of transfers waiting. */
+/** What a saved move between two accounts leaves to do: the route as two bank logos, the code for the transfer's memo (none between two banks) and the way to the list of transfers waiting. */
 function MoveSavedView({
   route,
   code,
@@ -51,12 +52,16 @@ function MoveSavedView({
           </p>
         </>
       )}
-      <p className='text-foreground text-[15px] font-medium'>
-        {SET_HELD_WORDS.savedMemo(code)}
-      </p>
-      <div>
-        <CodeChip code={code} label={SET_HELD_WORDS.copyCode} isLarge />
-      </div>
+      {code !== null && (
+        <>
+          <p className='text-foreground text-[15px] font-medium'>
+            {SET_HELD_WORDS.savedMemo(code)}
+          </p>
+          <div>
+            <CodeChip code={code} label={SET_HELD_WORDS.copyCode} isLarge />
+          </div>
+        </>
+      )}
       {onSeeToMove !== undefined && (
         <div>
           <Button

@@ -429,12 +429,14 @@ export const getTransferTick = (
       : listed.confirmed
           .flatMap((entry) =>
             getDayTransfers(input, plan, entry.dayKey)
-              .filter((hop) => transfer.codes.includes(hop.code))
+              .filter(
+                (hop) => hop.code !== null && transfer.codes.includes(hop.code),
+              )
               .map((hop) => toTick(entry.dayKey, hop)),
           )
           .at(0);
   if (coded) return coded;
-  const holderCodes = getHolderMoveCodes(input.moves);
+  const holderCodes = getHolderMoveCodes(input.moves, input.accounts);
   if (transfer.codes.some((code) => holderCodes.has(code))) return null;
   const found = listed.confirmed.flatMap((entry) => {
     const { start, end } = getMoveWindow(

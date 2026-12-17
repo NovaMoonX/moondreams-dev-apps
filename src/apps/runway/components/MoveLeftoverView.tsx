@@ -279,15 +279,13 @@ function MoveLeftoverView({
         summary: MOVE_WORDS.summary(money, name, toName),
         undoText: MOVE_WORDS.undone(money, name, toName),
       });
+      const code =
+        route === null ? null : getHolderMoveCode(moveId, route, accounts);
       addToast({
         title: mask(
-          route === null
+          code === null
             ? MOVE_WORDS.moved(money, toName)
-            : MOVE_TODO_WORDS.movedWithCode(
-                money,
-                toName,
-                getHolderMoveCode(moveId, route),
-              ),
+            : MOVE_TODO_WORDS.movedWithCode(money, toName, code),
         ),
         type: 'success',
         duration: UNDO_WINDOW_MS,

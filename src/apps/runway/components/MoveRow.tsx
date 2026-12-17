@@ -53,6 +53,8 @@ function MoveRow({
   const [account, setAccount] = useState<OpenedAccount | null>(null);
   const mask = useMaskedText();
   const title = describeHopTitle(view);
+  const join = (name: string, code: string | null) =>
+    code === null ? name : `${name}. ${code}`;
   const amount = mask(formatCents(view.cents));
   const to = view.toName;
   const target = accounts.find((entry) => entry.id === toAccountId);
@@ -77,8 +79,8 @@ function MoveRow({
               accounts={accounts}
             />
           }
-          ariaLabel={`${mask(title)}. ${view.code}`}
-          hiddenAriaLabel={`${mask(title)}. ${view.code}`}
+          ariaLabel={join(mask(title), view.code)}
+          hiddenAriaLabel={join(mask(title), view.code)}
           openLabel={mask(title)}
           tick={{
             checked: isDone,
@@ -87,9 +89,11 @@ function MoveRow({
           }}
           onOpen={() => setIsOpen(true)}
         />
-        <li className='pt-2 pr-3 pb-2.5 pl-11'>
-          <CodeChip code={view.code} label={ACCOUNT_MOVE_WORDS.copyCode} />
-        </li>
+        {view.code !== null && (
+          <li className='pt-2 pr-3 pb-2.5 pl-11'>
+            <CodeChip code={view.code} label={ACCOUNT_MOVE_WORDS.copyCode} />
+          </li>
+        )}
       </ul>
       <DetailSheet
         isOpen={isOpen && account === null}
@@ -130,13 +134,17 @@ function MoveRow({
           </div>
           <div className='border-border bg-card space-y-2 rounded-2xl border p-3'>
             <span className='text-muted-foreground block text-sm'>
-              {ACCOUNT_MOVE_WORDS.codeHelp}
+              {view.code === null
+                ? ACCOUNT_MOVE_WORDS.noCodeHelp
+                : ACCOUNT_MOVE_WORDS.codeHelp}
             </span>
-            <CodeChip
-              code={view.code}
-              label={ACCOUNT_MOVE_WORDS.copyCode}
-              isLarge
-            />
+            {view.code !== null && (
+              <CodeChip
+                code={view.code}
+                label={ACCOUNT_MOVE_WORDS.copyCode}
+                isLarge
+              />
+            )}
           </div>
           <label className='flex min-h-10 items-center gap-3 text-sm font-medium'>
             <AppCheckbox

@@ -335,7 +335,8 @@ export interface MoveNotesSealed {
 
 /** What a transfer on a pay's checklist was when it was ticked, so its code still explains itself after the plan changes. */
 export interface MoveNote {
-  code: string;
+  /** Null for a transfer between two banks, which takes no memo. */
+  code: string | null;
   fromAccountId: string | null;
   toAccountId: string;
   fromName: string | null;

@@ -72,6 +72,13 @@ const bank = (
   text,
 });
 
+const sameBank = [
+  { id: 'a', institution: 'Capital One' },
+  { id: 'b', institution: 'capital one ' },
+  { id: 'c', institution: 'Capital One' },
+  { id: 'w', institution: 'Wealthfront' },
+];
+
 const run = (
   moves: OpenMove[],
   bankMoves: HolderBankMove[] = [],
@@ -83,21 +90,25 @@ const run = (
     today,
     bankMoves,
     usedBankMoveIds: new Set(),
-    accounts: [],
+    accounts: sameBank.map((entry) => ({ ...entry, balanceOn: null })),
     zone: 'UTC',
     ...extra,
   });
 
 const move = transfer('t1', day(5), route);
-const code = getHolderMoveCode('t1', route);
+const code = getHolderMoveCode('t1', route, sameBank) as string;
 assert.match(
   code,
   /^RW-[2-9A-HJKMNP-Z]{4}$/,
   'a code looks like a payday code',
 );
-assert.equal(getHolderMoveCode('t1', route), code, 'the code is stable');
+assert.equal(
+  getHolderMoveCode('t1', route, sameBank),
+  code,
+  'the code is stable',
+);
 assert.notEqual(
-  getHolderMoveCode('t1', { fromAccountId: 'b', toAccountId: 'a' }),
+  getHolderMoveCode('t1', { fromAccountId: 'b', toAccountId: 'a' }, sameBank),
   code,
   'the route is part of the code',
 );
@@ -221,7 +232,11 @@ assert.equal(
   0,
   'then drops',
 );
-const account = (id: string, balanceOn: number | null) => ({ id, balanceOn });
+const account = (id: string, balanceOn: number | null) => ({
+  id,
+  balanceOn,
+  institution: 'Capital One',
+});
 assert.equal(
   run([move], [], {
     level: 'track',
@@ -396,4 +411,39 @@ assert.deepEqual(getAccountMoveRoute('track', 'a', 'b'), route, 'two accounts');
 assert.equal(getAccountMoveRoute('track', 'a', 'a'), null, 'one account');
 assert.equal(getAccountMoveRoute('plan', 'a', 'b'), null, 'no route at Plan');
 assert.equal(getAccountMoveRoute('link', null, 'b'), null, 'no account known');
+const crossRoute: MoveRoute = { fromAccountId: 'a', toAccountId: 'w' };
+assert.equal(
+  getHolderMoveCode('t9', crossRoute, sameBank),
+  null,
+  'a move between two banks carries no code',
+);
+assert.equal(
+  getHolderMoveCode('t9', { fromAccountId: 'a', toAccountId: 'z' }, sameBank),
+  null,
+  'an unknown account is not the same bank',
+);
+const crossMove = transfer('t9', day(5), crossRoute);
+assert.deepEqual(
+  run([crossMove]).map((todo) => [todo.moveId, todo.code, todo.reached]),
+  [['t9', null, null]],
+  'a cross-bank move is still a to-do, with no code',
+);
+assert.deepEqual(
+  run([crossMove], [bank('y', day(6), crossRoute, 'RW-AAAA')]).map(
+    (todo) => todo.reached,
+  ),
+  [{ purchaseIds: ['y', 'y_in'], date: day(6) }],
+  'with no code it is matched by route and exact amount',
+);
+assert.equal(
+  run([crossMove], [bank('y', day(6), crossRoute, '', 4_000)])[0].reached,
+  null,
+  'a different amount is not it',
+);
+assert.equal(
+  run([crossMove], [bank('y', day(14), crossRoute)])[0].reached,
+  null,
+  'nor a transfer more than 7 days later',
+);
+
 console.log('runway holder moves: ok');

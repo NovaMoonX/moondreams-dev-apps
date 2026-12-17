@@ -1,4 +1,4 @@
-import { getKeptInAccountId } from '@apps/runway/engine/accounts';
+import { areSameBank, getKeptInAccountId } from '@apps/runway/engine/accounts';
 import { DAY_MS, dayInZone } from '@apps/runway/engine/dates';
 import { isTrackingLevel } from '@apps/runway/engine/level';
 import {
@@ -21,9 +21,17 @@ const REACHED_DAYS = 7;
 /** How far after the move's day a bank transfer of the same route and amount can still be it. */
 const MATCH_DAYS = 7;
 
-/** The memo code ("RW-K7P2") a bank transfer carries to say which move between two accounts it is; worked out from the move and its route, so it is the same on every device. */
-export const getHolderMoveCode = (moveId: string, route: MoveRoute): string =>
-  getTransferCode(moveId, route.fromAccountId, route.toAccountId);
+type BankedAccount = Pick<OpenAccount, 'id' | 'institution'>;
+
+/** The memo code ("RW-K7P2") a bank transfer carries to say which move between two accounts it is; worked out from the move and its route, so it is the same on every device. Null between two banks, where a transfer takes no memo. */
+export const getHolderMoveCode = (
+  moveId: string,
+  route: MoveRoute,
+  accounts: readonly BankedAccount[],
+): string | null =>
+  areSameBank(accounts, route.fromAccountId, route.toAccountId)
+    ? getTransferCode(moveId, route.fromAccountId, route.toAccountId)
+    : null;
 
 /** The route of a move between two accounts: null when they are one account, either is unknown, or the level is below Track, where a move is only a plan with no bank transfer to make. */
 export const getAccountMoveRoute = (
@@ -79,7 +87,7 @@ export interface HolderMoveTodo {
   date: DateOnly;
   route: MoveRoute;
   cents: Cents;
-  code: string;
+  code: string | null;
   /** The bank transfer that carried it, once seen (Link only); `purchaseIds` is that transfer's id. */
   reached: { purchaseIds: string[]; date: DateOnly } | null;
 }
@@ -92,7 +100,7 @@ export interface HolderMoveInput {
   bankMoves: readonly HolderBankMove[];
   /** The `id` of each bank transfer a payday tick or a card move already holds. */
   usedBankMoveIds: ReadonlySet<string>;
-  accounts: readonly Pick<OpenAccount, 'id' | 'balanceOn'>[];
+  accounts: readonly Pick<OpenAccount, 'id' | 'balanceOn' | 'institution'>[];
   /** The person's time zone, for the day a move was taken back; null reads the device's. */
   zone: string | null;
 }
@@ -102,7 +110,7 @@ interface Candidate {
   date: DateOnly;
   route: MoveRoute;
   cents: Cents;
-  code: string;
+  code: string | null;
   /** The day the move was taken back; a bank transfer after it is not this move. */
   until: DateOnly | null;
 }
@@ -111,6 +119,7 @@ type Reach = { bank: HolderBankMove; on: DateOnly };
 
 const toCandidate = (
   move: OpenMove,
+  accounts: readonly BankedAccount[],
   until: DateOnly | null,
   date: DateOnly = move.date,
 ): Candidate | null =>
@@ -121,16 +130,23 @@ const toCandidate = (
         date,
         route: move.payload.route as MoveRoute,
         cents: move.payload.cents,
-        code: getHolderMoveCode(move.id, move.payload.route as MoveRoute),
+        code: getHolderMoveCode(
+          move.id,
+          move.payload.route as MoveRoute,
+          accounts,
+        ),
         until,
       };
 
 /** The codes of every move between two accounts, a taken-back one and its reversal included. */
-export const getHolderMoveCodes = (moves: readonly OpenMove[]): Set<string> =>
+export const getHolderMoveCodes = (
+  moves: readonly OpenMove[],
+  accounts: readonly BankedAccount[],
+): Set<string> =>
   new Set(
     moves.flatMap((move) => {
-      const found = toCandidate(move, null);
-      return found === null ? [] : [found.code];
+      const found = toCandidate(move, accounts, null);
+      return found?.code == null ? [] : [found.code];
     }),
   );
 
@@ -158,6 +174,7 @@ const reachAll = (
         (entry) =>
           !state.taken.has(entry.id) &&
           isInTime(candidate, entry) &&
+          candidate.code !== null &&
           findCodesIn(entry.text).includes(candidate.code),
       );
       if (bank === undefined) return state;
@@ -216,11 +233,12 @@ export function getHolderMoveTodos(input: HolderMoveInput): HolderMoveTodo[] {
     const reversal = reversals.get(move.id);
     const found = toCandidate(
       move,
+      input.accounts,
       reversal === undefined ? null : takenBackOn(reversal),
     );
     return found === null ? [] : [found];
   });
-  const allCodes = getHolderMoveCodes(input.moves);
+  const allCodes = getHolderMoveCodes(input.moves, input.accounts);
   const banks =
     input.level === 'link'
       ? input.bankMoves.filter((bank) => !input.usedBankMoveIds.has(bank.id))
@@ -230,7 +248,12 @@ export function getHolderMoveTodos(input: HolderMoveInput): HolderMoveTodo[] {
   const reversalCandidates = originals.flatMap((original) => {
     const reversal = reversals.get(original.moveId);
     if (reversal === undefined || !reached.has(original.moveId)) return [];
-    const found = toCandidate(reversal, null, takenBackOn(reversal));
+    const found = toCandidate(
+      reversal,
+      input.accounts,
+      null,
+      takenBackOn(reversal),
+    );
     return found === null ? [] : [found];
   });
   const reversalReached = reachAll(

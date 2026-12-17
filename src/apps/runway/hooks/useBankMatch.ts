@@ -292,7 +292,10 @@ async function tickMove(
   const codes = [out, into].flatMap((side) =>
     findCodesIn(`${side.merchant ?? ''} ${side.bankName ?? ''}`),
   );
-  const holderCodes = getHolderMoveCodes(state.runway.moves);
+  const holderCodes = getHolderMoveCodes(
+    state.runway.moves,
+    state.runway.accounts,
+  );
   const isHolderMove = codes.some((code) => holderCodes.has(code));
   const tick =
     (codes.length > 0 ? selectCodeTick(state, today, codes) : null) ??

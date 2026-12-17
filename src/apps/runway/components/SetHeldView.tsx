@@ -187,7 +187,7 @@ function SetHeldView({
   const [isFoldOpen, setIsFoldOpen] = useState(false);
   const [query, setQuery] = useState('');
   const [saved, setSaved] = useState<{
-    code: string;
+    code: string | null;
     route: MoveRoute;
     money: string;
   } | null>(null);
@@ -555,7 +555,12 @@ function SetHeldView({
         },
       });
       if (route === null) onBack();
-      else setSaved({ code: getHolderMoveCode(moveId, route), route, money });
+      else
+        setSaved({
+          code: getHolderMoveCode(moveId, route, accounts),
+          route,
+          money,
+        });
     } catch (saveError) {
       setRawError(
         saveError instanceof Error ? saveError.message : String(saveError),
