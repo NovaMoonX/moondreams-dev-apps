@@ -88,6 +88,7 @@ function OverCoverStrip({
         toId: itemId,
         cents: overCents,
         isOutside: false,
+        route: null,
         leftCents: heldCents,
         note: null,
         summary: MOVE_WORDS.summary(over, MOVE_WORDS.freeToSpend, name),

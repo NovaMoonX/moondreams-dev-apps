@@ -19,6 +19,7 @@ import type {
   PlanItemDoc,
   RunwayEncryption,
   TransferSealed,
+  MoveRoute,
 } from '@apps/runway/types';
 
 const planRef = (uid: string) => doc(db, 'apps', 'runway', 'plans', uid);
@@ -65,6 +66,8 @@ export interface MoveLeftoverInput {
   cents: Cents;
   /** From, or to, outside the plan rather than Free to Spend. */
   isOutside: boolean;
+  // STUB
+  route: MoveRoute | null;
   /** What the source envelope has left as this device reads it; ignored when `fromId` is null. */
   leftCents: Cents;
   note: string | null;
@@ -104,6 +107,7 @@ export async function sealMoveLeftover(
         cents: input.cents,
         note: noteText,
         isOutside: input.isOutside,
+        route: input.route,
       } satisfies TransferSealed,
       encryption,
     ),

@@ -2983,6 +2983,7 @@ function ItemSheet({
               spareCents: holderSpareCents,
             }
       }
+      accountId={keptInAccount?.id ?? null}
       today={today}
       onBack={goBack}
     />
@@ -3023,7 +3024,16 @@ function ItemSheet({
             )
           : null
       }
-      account={null}
+      account={
+        holder === null
+          ? null
+          : {
+              name: holder.name,
+              isCounted: holder.countedTowardTotal,
+              spareCents: holderSpareCents,
+            }
+      }
+      accountId={keptInAccount?.id ?? null}
       today={today}
       onBack={goBack}
     />

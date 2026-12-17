@@ -35,6 +35,7 @@ import {
   moveLeftover,
   newTransferMoveId,
 } from '@apps/runway/store/actions/transferActions';
+import { selectLevel } from '@apps/runway/store/selectors/levelSelectors';
 import { selectBalances } from '@apps/runway/store/selectors/billCoverSelectors';
 import {
   selectComingDays,
@@ -70,6 +71,7 @@ function PutTowardView({
   const mask = useMaskedText();
   const { isHidden } = useValuesHidden();
   const undoMove = useUndoTransfer();
+  const isLink = useAppSelector(selectLevel) === 'link';
   const balances = useAppSelector(selectBalances);
   const envelopes = useAppSelector((state) => selectEnvelopes(state, today));
   const goals = useAppSelector((state) => selectGoals(state, today));
@@ -100,7 +102,9 @@ function PutTowardView({
   ];
   const options: PillOption<string>[] = [
     { value: FREE, label: MOVE_WORDS.freeToSpend },
-    { value: OUTSIDE, label: HORIZON_WORDS.putMoreOutside },
+    ...(isLink
+      ? []
+      : [{ value: OUTSIDE, label: HORIZON_WORDS.putMoreOutside }]),
     ...(comingDays.length > 0
       ? [{ value: PAY, label: HORIZON_WORDS.putMoreFromPay }]
       : []),
@@ -186,6 +190,7 @@ function PutTowardView({
         toId: itemId,
         cents,
         isOutside,
+        route: null,
         leftCents: leftCents === Infinity ? 0 : leftCents,
         note: null,
         summary: HORIZON_WORDS.putAdded(money, fromName, name),

@@ -201,6 +201,7 @@ export async function putEnvelopeIntoHorizon(
     toId: input.eventId,
     cents: input.cents,
     isOutside: false,
+    route: null,
     leftCents: input.leftCents,
     note: null,
     summary: `${summary}.`,
