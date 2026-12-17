@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import type { ReactNode } from 'react';
 import {
-  ArrowRight,
+  ArrowDown,
   ChevronRight,
   CircleHelp,
   ArrowLeftRight,
@@ -96,27 +96,14 @@ function WaitingMark({
   route: { fromAccountId: string; toAccountId: string };
 }) {
   return (
-    <>
-      <span
-        className='relative size-10 shrink-0 min-[360px]:hidden'
-        aria-hidden='true'
-      >
-        <span className='absolute top-0 left-0'>
-          <WaitingEnd accountId={route.fromAccountId} />
-        </span>
-        <span className='bg-card absolute right-0 bottom-0 rounded-full'>
-          <WaitingEnd accountId={route.toAccountId} />
-        </span>
-      </span>
-      <span
-        className='hidden h-10 w-16 shrink-0 items-center justify-center gap-0.5 min-[360px]:flex'
-        aria-hidden='true'
-      >
-        <WaitingEnd accountId={route.fromAccountId} />
-        <ArrowRight className='text-muted-foreground size-3 shrink-0' />
-        <WaitingEnd accountId={route.toAccountId} />
-      </span>
-    </>
+    <span
+      className='flex w-10 shrink-0 flex-col items-center gap-0.5'
+      aria-hidden='true'
+    >
+      <WaitingEnd accountId={route.fromAccountId} />
+      <ArrowDown className='text-muted-foreground size-3 shrink-0' />
+      <WaitingEnd accountId={route.toAccountId} />
+    </span>
   );
 }
 
@@ -487,12 +474,7 @@ function AccountContentsView({
                       {open !== null && CHEVRON}
                     </RowFrame>
                     {codesOf(row).length > 0 && (
-                      <div
-                        className={join(
-                          'flex flex-wrap gap-2 pr-3 pb-2.5 pl-16',
-                          row.route !== undefined && 'min-[360px]:pl-[5.5rem]',
-                        )}
-                      >
+                      <div className='flex flex-wrap gap-2 pr-3 pb-2.5 pl-16'>
                         {codesOf(row).map((code) => (
                           <CodeChip
                             key={code}

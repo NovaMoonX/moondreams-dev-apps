@@ -8,6 +8,7 @@ import {
   ListChecks,
   Pencil,
   Route,
+  Signpost,
   TriangleAlert,
   Wallet,
 } from 'lucide-react';
@@ -1289,7 +1290,7 @@ function AccountSheet({
             <ActionRow
               isGrouped
               hasChevron
-              icon={<ArrowLeftRight />}
+              icon={<Signpost />}
               label={MOVE_TODO_WORDS.paydayRoute}
               subtitle={routeSummary}
               onClick={openRoutes}
