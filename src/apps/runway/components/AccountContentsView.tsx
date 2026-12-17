@@ -158,9 +158,11 @@ function RowMark({ row }: { row: ContentsRow }) {
 /** A row's frame: a button when it opens something, else a plain line. */
 function RowFrame({
   open,
+  isTintedByParent = false,
   children,
 }: {
   open: (() => void) | null;
+  isTintedByParent?: boolean;
   children: ReactNode;
 }) {
   return open === null ? (
@@ -169,7 +171,11 @@ function RowFrame({
     <Button
       type='button'
       variant='tertiary'
-      className='hover:bg-muted/60 h-auto min-h-14 w-full items-center justify-start gap-3 rounded-none px-3! py-2 font-normal whitespace-normal'
+      data-row-frame
+      className={join(
+        'h-auto min-h-14 w-full items-center justify-start gap-3 rounded-none px-3! py-2 font-normal whitespace-normal',
+        !isTintedByParent && 'hover:bg-muted/60',
+      )}
       onClick={open}
     >
       {children}
@@ -424,12 +430,18 @@ function AccountContentsView({
               {ACCOUNT_WORDS.contentsNoMatch}
             </p>
           ) : (
-            <ul className='border-border divide-border bg-card divide-y rounded-2xl border'>
+            <ul className='border-border divide-border bg-card divide-y overflow-hidden rounded-2xl border'>
               {shown.map((row) => {
                 const open = getOpener(row);
                 return (
-                  <li key={row.id}>
-                    <RowFrame open={open}>
+                  <li
+                    key={row.id}
+                    className={join(
+                      open !== null &&
+                        'hover:bg-muted/60 has-[[data-row-frame]:active]:bg-muted/60',
+                    )}
+                  >
+                    <RowFrame open={open} isTintedByParent>
                       <RowMark row={row} />
                       <span
                         className={join(

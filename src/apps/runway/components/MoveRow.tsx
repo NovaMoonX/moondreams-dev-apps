@@ -18,7 +18,7 @@ import AccountSheets, {
 import HopRoute from '@apps/runway/components/HopRoute';
 import ItemRow from '@apps/runway/components/ItemRow';
 import { MaskedText } from '@apps/runway/components/MaskedText';
-import { ACCOUNT_MOVE_WORDS } from '@apps/runway/constants';
+import { ACCOUNT_MOVE_WORDS, MOVE_MONEY_WORDS } from '@apps/runway/constants';
 import { useMaskedText } from '@apps/runway/hooks/useMaskedText';
 import { hasBankBalance } from '@apps/runway/engine/accounts';
 import type { AccountMove } from '@apps/runway/engine/moves';
@@ -135,8 +135,8 @@ function MoveRow({
           <div className='border-border bg-card space-y-2 rounded-2xl border p-3'>
             <span className='text-muted-foreground block text-sm'>
               {view.code === null
-                ? ACCOUNT_MOVE_WORDS.noCodeHelp
-                : ACCOUNT_MOVE_WORDS.codeHelp}
+                ? MOVE_MONEY_WORDS.noCode
+                : MOVE_MONEY_WORDS.codeHelp}
             </span>
             {view.code !== null && (
               <CodeChip

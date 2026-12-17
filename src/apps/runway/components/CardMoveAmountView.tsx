@@ -115,13 +115,13 @@ function CardMoveAmountView({
       />
       {code === null ? (
         <p className='text-muted-foreground text-sm'>
-          {MOVE_MONEY_WORDS.todoNoCodeHelp}
+          {MOVE_MONEY_WORDS.noCode}
         </p>
       ) : (
         <div className='space-y-1.5'>
           <CodeChip code={code} label={ACCOUNT_MOVE_WORDS.copyCode} />
           <p className='text-muted-foreground text-sm'>
-            {MOVE_MONEY_WORDS.codeHelp(code)}
+            {MOVE_MONEY_WORDS.codeHelp}
           </p>
         </div>
       )}

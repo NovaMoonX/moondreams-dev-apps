@@ -294,14 +294,20 @@ function CardMoveView({
                 accounts={accounts}
                 isStrong
               />
-              {code !== null && (
-                <div className='mt-2 space-y-1.5'>
-                  <CodeChip code={code} label={ACCOUNT_MOVE_WORDS.copyCode} />
+              <div className='mt-2 space-y-1.5'>
+                {code === null ? (
                   <p className='text-muted-foreground text-[13px] leading-4'>
-                    {MOVE_MONEY_WORDS.codeHelp(code)}
+                    {MOVE_MONEY_WORDS.noCode}
                   </p>
-                </div>
-              )}
+                ) : (
+                  <>
+                    <CodeChip code={code} label={ACCOUNT_MOVE_WORDS.copyCode} />
+                    <p className='text-muted-foreground text-[13px] leading-4'>
+                      {MOVE_MONEY_WORDS.codeHelp}
+                    </p>
+                  </>
+                )}
+              </div>
             </div>
             <ul className='divide-border border-border divide-y border-t'>
               {route.row && (

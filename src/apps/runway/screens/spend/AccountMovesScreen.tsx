@@ -208,13 +208,13 @@ function TodoSheet({
         </p>
         {todo.code === null ? (
           <p className='text-muted-foreground text-sm'>
-            {MOVE_MONEY_WORDS.todoNoCodeHelp}
+            {MOVE_MONEY_WORDS.noCode}
           </p>
         ) : (
           <>
             <div className='border-border bg-card space-y-2 rounded-2xl border p-3'>
               <span className='text-muted-foreground block text-sm'>
-                {MOVE_MONEY_WORDS.todoCodeHelp}
+                {MOVE_MONEY_WORDS.codeHelp}
               </span>
               <CodeChip code={todo.code} isLarge />
             </div>
@@ -281,7 +281,6 @@ function TodoList({ todos }: { todos: readonly HolderMoveTodo[] }) {
                   detailNode={
                     <span className='block space-y-0.5'>
                       <HopRoute
-                        isOneLine
                         fromAccountId={todo.route.fromAccountId}
                         fromName={from}
                         toAccountId={todo.route.toAccountId}
@@ -307,7 +306,7 @@ function TodoList({ todos }: { todos: readonly HolderMoveTodo[] }) {
                 <li className='pr-3 pb-2.5 pl-15'>
                   {todo.code === null ? (
                     <span className='text-muted-foreground block text-[13px] leading-4'>
-                      {MOVE_MONEY_WORDS.todoNoCodeRow}
+                      {MOVE_MONEY_WORDS.noCode}
                     </span>
                   ) : (
                     <CodeChip code={todo.code} />

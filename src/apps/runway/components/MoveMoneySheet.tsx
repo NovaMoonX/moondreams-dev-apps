@@ -757,7 +757,7 @@ function MoveMoneySheet({
             <span className='text-muted-foreground flex items-center gap-1 text-sm font-medium'>
               {MOVE_MONEY_WORDS.codeHeading}
               <HelpTip title={MOVE_MONEY_WORDS.codeHeading}>
-                {MOVE_MONEY_WORDS.codeHelp(code)}
+                {MOVE_MONEY_WORDS.codeHelp}
               </HelpTip>
             </span>
             <CodeChip code={code} />
@@ -792,7 +792,7 @@ function MoveMoneySheet({
             </ul>
             {code === null && route !== null && (
               <p className='text-muted-foreground text-sm'>
-                {MOVE_MONEY_WORDS.todoNoCodeHelp}
+                {MOVE_MONEY_WORDS.noCode}
               </p>
             )}
             {route === null &&

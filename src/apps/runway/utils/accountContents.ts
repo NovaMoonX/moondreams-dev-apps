@@ -145,20 +145,20 @@ export const splitPassing = (
   };
 };
 
-/** The bar's parts and the rows each stands for: biggest first with the small ones folded into one and the ones below zero gathered into one part the bar leaves out, or every row in plan order with nothing folded while amounts are hidden, since leaving one out would say it is empty or below zero. */
+/** The bar's parts and the rows each stands for: biggest first with the small ones folded into one and the ones below zero gathered into one part the bar leaves out, and the rows the bar cannot draw never folded, or every row in plan order with nothing folded while amounts are hidden, since leaving one out would say it is empty or below zero. */
 export const getContentsParts = (rows: ContentsRow[], isHidden: boolean) => {
   const slotOf = new Map(rows.map((row, index) => [row.id, index]));
-  const ordered = isHidden
+  const onBar = rows
+    .filter((row) => getBarCents(row) > 0)
+    .sort((a, b) => getBarCents(b) - getBarCents(a));
+  const isFolded = !isHidden && onBar.length > MAX_PARTS;
+  const folded = isFolded ? onBar.slice(MAX_PARTS) : [];
+  const kept = isHidden
     ? rows
     : [
-        ...[...rows.filter((row) => getBarCents(row) > 0)].sort(
-          (a, b) => getBarCents(b) - getBarCents(a),
-        ),
+        ...(isFolded ? onBar.slice(0, MAX_PARTS) : onBar),
         ...rows.filter(isOffBar),
       ];
-  const isFolded = !isHidden && ordered.length > MAX_PARTS;
-  const kept = isFolded ? ordered.slice(0, MAX_PARTS) : ordered;
-  const folded = isFolded ? ordered.slice(MAX_PARTS) : [];
   const keptParts = kept.map((row) => ({
     part: {
       id: row.id,

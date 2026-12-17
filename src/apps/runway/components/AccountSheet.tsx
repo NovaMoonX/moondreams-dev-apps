@@ -549,7 +549,12 @@ function AccountSheet({
       move.door.kind === 'card'
         ? `${move.otherAccountId}-card-${move.door.cardId}`
         : move.otherAccountId;
-    return [...new Set(list.map(keyOf))].map((key) => {
+    const keys = [...new Set(list.map(keyOf))];
+    const cardChipOf = (cardId: string, otherName: string) =>
+      keys.filter((key) => key.endsWith(`-card-${cardId}`)).length > 1
+        ? ACCOUNT_WORDS.chipCardFrom(cardNameOf(cardId), otherName)
+        : cardNameOf(cardId);
+    return keys.map((key) => {
       const moves = list.filter((move) => keyOf(move) === key);
       const otherId = moves[0].otherAccountId;
       const names = [
@@ -567,9 +572,11 @@ function AccountSheet({
             ? ACCOUNT_WORDS.waitingTo(otherName)
             : ACCOUNT_WORDS.comingFrom(otherName),
         chip:
-          kind === 'waiting'
-            ? ACCOUNT_WORDS.chipToMove
-            : ACCOUNT_WORDS.chipComing,
+          moves[0].door.kind === 'card'
+            ? cardChipOf(moves[0].door.cardId, otherName)
+            : kind === 'waiting'
+              ? ACCOUNT_WORDS.chipToMove(otherName)
+              : ACCOUNT_WORDS.chipComing(otherName),
         emoji: null,
         cents: moves.reduce((sum, move) => sum + move.cents, 0),
         kind,
@@ -630,17 +637,11 @@ function AccountSheet({
     const passingRows = split.passing.map((entry): ContentsRow => ({
       id: `passing-${entry.fromAccountId}-${entry.toAccountId}`,
       name: ACCOUNT_WORDS.passingThrough,
-      chip: ACCOUNT_WORDS.passingThrough,
+      chip: ACCOUNT_WORDS.chipPassing(accountNameOf(entry.toAccountId)),
       emoji: null,
       cents: entry.cents,
       kind: 'passing',
-      detail: [
-        ACCOUNT_WORDS.passingRoute(
-          accountNameOf(entry.fromAccountId),
-          accountNameOf(entry.toAccountId),
-        ),
-        ...(entry.names.length > 0 ? [joinNames(entry.names)] : []),
-      ].join(' · '),
+      detail: ACCOUNT_WORDS.passingOnTo(accountNameOf(entry.toAccountId)),
       route: {
         fromAccountId: entry.fromAccountId,
         toAccountId: entry.toAccountId,
