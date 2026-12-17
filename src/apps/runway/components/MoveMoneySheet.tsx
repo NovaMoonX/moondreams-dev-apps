@@ -790,11 +790,18 @@ function MoveMoneySheet({
                 );
               })}
             </ul>
-            {code === null && (
+            {code === null && route !== null && (
               <p className='text-muted-foreground text-sm'>
-                {MOVE_MONEY_WORDS.sameAccount}
+                {MOVE_MONEY_WORDS.todoNoCodeHelp}
               </p>
             )}
+            {route === null &&
+              fromPlace?.accountId != null &&
+              fromPlace.accountId === toPlace?.accountId && (
+                <p className='text-muted-foreground text-sm'>
+                  {MOVE_MONEY_WORDS.sameAccount}
+                </p>
+              )}
           </div>
         )}
         {rawError !== null && <DebugDetails message={rawError} />}
