@@ -84,7 +84,6 @@ function WaitingEnd({ accountId }: { accountId: string }) {
   );
 }
 
-/** A transfer still to make: the two banks' logos with an arrow between them. */
 function WaitingMark({
   route,
 }: {

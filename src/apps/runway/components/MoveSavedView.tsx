@@ -16,14 +16,11 @@ interface MoveSavedViewProps {
   route: MoveRoute;
   /** Null for a move between two banks, which takes no memo. */
   code: string | null;
-  /** The amount, formatted. */
   money: string;
-  /** Opens the list of bank transfers still to make; the door is left out without it. It is called before `onDone`. */
   onSeeToMove?: () => void;
   onDone: () => void;
 }
 
-/** What a saved move between two accounts leaves to do: the route as two bank logos, the code for the transfer's memo (none between two banks) and the way to the list of transfers waiting. */
 function MoveSavedView({
   route,
   code,

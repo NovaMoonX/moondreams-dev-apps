@@ -529,7 +529,6 @@ function AccountSheet({
     if (door.kind === 'payday') openDay(door.dayKey);
     else afterBackLayersClose(() => void openView('accountMoves'));
   };
-  /** One row per other account: what it is for, its code when there is one, and the door that lists it. */
   const toWaitingRows = (
     list: readonly WaitingMove[],
     own: AccountShare,

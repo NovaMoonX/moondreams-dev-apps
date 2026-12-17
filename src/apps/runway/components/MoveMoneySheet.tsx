@@ -71,9 +71,7 @@ interface Place {
   /** Null is an account's own share of Free to Spend. */
   itemId: string | null;
   accountId: string;
-  /** What a sentence calls it. */
   name: string;
-  /** What its row calls it. */
   rowName: string;
   emoji: string | null;
   kind: 'free' | 'envelope' | 'goal' | 'bill';
@@ -95,10 +93,8 @@ interface PlaceListProps {
   accounts: readonly OpenAccount[];
   places: readonly Place[];
   value: string;
-  /** A row with nothing to move cannot be picked and folds away. */
   hasLocks: boolean;
   isHidden: boolean;
-  /** Bills sit behind one door row; a search still finds them. */
   hasBillDoor?: boolean;
   isBillsOpen?: boolean;
   onOpenBills?: () => void;
@@ -113,7 +109,6 @@ const getDetail = (place: Place, hasLocks: boolean) => {
     : MOVE_MONEY_WORDS.left(formatCents(place.spareCents));
 };
 
-/** The places money can sit, grouped under the account that holds them, each account led by its bank's logo. */
 function PlaceList({
   label,
   isHidden,
@@ -317,14 +312,11 @@ function PlaceList({
 }
 
 interface MoveMoneySheetProps {
-  /** Starts with that account's Free to Spend as where it comes from, and opens on where it goes. */
   fromAccountId?: string | null;
-  /** Opens the list of bank transfers still to make; the saved view's door to it is left out without this. The sheet closes after it. */
   onSeeToMove?: () => void;
   onClose: () => void;
 }
 
-/** Moves money between Free to Spend and what the plan sets aside, in one account or from one account to another; a move between two accounts leaves a coded bank transfer to make. */
 function MoveMoneySheet({
   fromAccountId = null,
   onSeeToMove,

@@ -76,10 +76,8 @@ interface SetHeldViewProps {
     isCounted: boolean;
     spareCents: Cents | null;
   } | null;
-  /** The account its money is kept in, so a source or destination in another account is a transfer between the two; null when none is known. */
   accountId: string | null;
   today: number;
-  /** Opens the list of bank transfers still to make; the saved view's door to it is left out without this. The view goes back after it. */
   onSeeToMove?: () => void;
   onBack: () => void;
 }
@@ -87,27 +85,18 @@ interface SetHeldViewProps {
 interface Option {
   key: string;
   title: string;
-  /** What choosing it does, said on the chosen row only. */
   body: string;
-  /** What it has, led on the row's right. */
   figure: string | null;
-  /** Why it can't be picked; null when it can. */
   lock: string | null;
-  /** What it can give, to check a pick made while amounts are hidden. */
   spareCents: Cents | null;
-  /** Names it in a footer note. */
   name: string;
   isOwnAccount?: boolean;
 }
 
-/** A source or destination in another account than the item's own. */
 interface OtherPlace {
   accountId: string;
-  /** Null is that account's Free to Spend. */
   itemId: string | null;
-  /** What it can give now. */
   spareCents: Cents | null;
-  /** How it reads in a summary or an Undo. */
   name: string;
 }
 

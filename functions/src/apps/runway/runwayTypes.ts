@@ -1133,7 +1133,7 @@ export interface ChangeMove {
   note: string | null;
   /** The money came from, or went to, outside the plan: money on hand changed by the same amount. */
   isOutside: boolean;
-  /** The accounts a move between two of them leaves and arrives at; null is a move inside one account, or any move below Track. Missing on an older entry, which reads as null. */
+  /** Missing on an older entry, which reads as null. */
   route: MoveRoute | null;
   /** The sentence that says what taking it back restores, for the confirm, the toast and the log. */
   undoText: string;
@@ -1303,11 +1303,10 @@ export interface TransferSealed {
   note: string | null;
   /** Money from outside the plan into an item, or out of it: money on hand changes by `cents` too. Missing on a move written before it existed, which reads as false. */
   isOutside: boolean;
-  /** The two accounts the money changes between, set only when they differ; null is a move inside one account, or any move below Track. Missing on an older move, which reads as null. */
+  /** Missing on an older move, which reads as null. */
   route: MoveRoute | null;
 }
 
-/** The accounts a move of money leaves and arrives at. */
 export interface MoveRoute {
   fromAccountId: string;
   toAccountId: string;

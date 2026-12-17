@@ -16,14 +16,13 @@ import type {
 
 /** How long a move that has not reached the bank is listed below Link, from its day; at Link it stays until a transfer reaches it or it is taken back. */
 const LISTED_DAYS = 30;
-/** How long a move that reached the bank is listed after it did. */
 const REACHED_DAYS = 7;
 /** How far after the move's day a bank transfer of the same route and amount can still be it. */
 const MATCH_DAYS = 7;
 
 type BankedAccount = Pick<OpenAccount, 'id' | 'institution'>;
 
-/** The memo code ("RW-K7P2") a bank transfer carries to say which move between two accounts it is; worked out from the move and its route, so it is the same on every device. Null between two banks, where a transfer takes no memo. */
+/** The memo code ("RW-K7P2") a bank transfer carries to identify a move; null between two banks. */
 export const getHolderMoveCode = (
   moveId: string,
   route: MoveRoute,
@@ -33,7 +32,7 @@ export const getHolderMoveCode = (
     ? getTransferCode(moveId, route.fromAccountId, route.toAccountId)
     : null;
 
-/** The route of a move between two accounts: null when they are one account, either is unknown, or the level is below Track, where a move is only a plan with no bank transfer to make. */
+/** Null when one account, either is unknown, or below Track, where a move has no bank transfer to make. */
 export const getAccountMoveRoute = (
   level: Level,
   fromAccountId: string | null,
@@ -68,11 +67,8 @@ export const getHolderMoveRoute = (input: {
       );
 };
 
-/** One paired transfer between the person's own accounts the bank showed, both sides' bank text joined. */
 export interface HolderBankMove {
-  /** The money-out side's purchase id, which names the transfer. */
   id: string;
-  /** Both sides' purchase ids. */
   purchaseIds: readonly string[];
   fromAccountId: string;
   toAccountId: string;
@@ -83,7 +79,6 @@ export interface HolderBankMove {
 
 export interface HolderMoveTodo {
   moveId: string;
-  /** The move's day. */
   date: DateOnly;
   route: MoveRoute;
   cents: Cents;
@@ -96,9 +91,7 @@ export interface HolderMoveInput {
   moves: readonly OpenMove[];
   level: Level;
   today: DateOnly;
-  /** The transfers between own accounts that the bank paired; used only at Link. */
   bankMoves: readonly HolderBankMove[];
-  /** The `id` of each bank transfer a payday tick or a card move already holds. */
   usedBankMoveIds: ReadonlySet<string>;
   accounts: readonly Pick<OpenAccount, 'id' | 'balanceOn' | 'institution'>[];
   /** The person's time zone, for the day a move was taken back; null reads the device's. */
@@ -138,7 +131,6 @@ const toCandidate = (
         until,
       };
 
-/** The codes of every move between two accounts, a taken-back one and its reversal included. */
 export const getHolderMoveCodes = (
   moves: readonly OpenMove[],
   accounts: readonly BankedAccount[],
@@ -154,7 +146,7 @@ const isSameRoute = (bank: HolderBankMove, route: MoveRoute) =>
   bank.fromAccountId === route.fromAccountId &&
   bank.toAccountId === route.toAccountId;
 
-/** Matches each candidate to at most one bank transfer: a transfer whose text carries the code first, then the same route and exact amount dated from the move's day within a week, oldest move first; a transfer carrying any move's code is never matched by route. */
+/** Matches each candidate to at most one transfer: by code first, then same route and exact amount within a week of the move's day; a transfer carrying any move's code is never matched by route. */
 const reachAll = (
   candidates: readonly Candidate[],
   banks: readonly HolderBankMove[],
@@ -236,7 +228,7 @@ export const isAwaitedByTodo = (
       bank.on - todo.date <= MATCH_DAYS * DAY_MS,
   );
 
-/** The bank transfers still to make for moves between two accounts, newest first: each is listed from its day until a transfer reaches it (30 days below Link), a reached one for a week after it did. Only Link sees a transfer arrive; below it a move drops once both accounts' typed balances are dated on or after it. A move taken back before it reached drops with its reversal; after, the reversal is a transfer of its own, the route swapped, dated the day it was taken back. */
+/** Newest first. Only Link sees a transfer arrive; below it a move drops once both accounts' typed balances are dated on or after it. */
 export function getHolderMoveTodos(input: HolderMoveInput): HolderMoveTodo[] {
   const reversals = new Map(
     input.moves.flatMap((move) =>
@@ -309,7 +301,6 @@ export function getHolderMoveTodos(input: HolderMoveInput): HolderMoveTodo[] {
     .sort((a, b) => b.date - a.date || a.moveId.localeCompare(b.moveId));
 }
 
-/** The ids of every purchase a bank transfer that these to-dos reached is made of, for what must not count such a transfer a second time. */
 export const getReachedBankIds = (
   todos: readonly HolderMoveTodo[],
 ): Set<string> =>

@@ -54,11 +54,9 @@ export interface AccountSharesInput {
   twinnedEmailIds?: ReadonlySet<string>;
   /** Purchases a move between two accounts already holds as its bank transfer; such a pair is not counted as moving a card's money. */
   claimedPurchaseIds?: ReadonlySet<string>;
-  /** Transfers between two accounts the person has not yet made, at Link only. */
   waitingMoves?: readonly WaitingMoveInput[];
 }
 
-/** Where a waiting move is listed: a payday's checklist, or Account moves. */
 export type WaitingDoor =
   { kind: 'payday'; dayKey: string } | { kind: 'todo'; moveId: string };
 
@@ -66,19 +64,16 @@ export interface WaitingMoveInput {
   door: WaitingDoor;
   fromAccountId: string;
   toAccountId: string;
-  /** The memo code of a transfer between two accounts at one bank; null between banks. */
   code: string | null;
   /** What the money is for; a part with no item (Free to Spend) is shown nowhere, since a balance already holds it. */
   parts: {
     itemId: string | null;
     name: string;
     cents: Cents;
-    /** Where the money ends up, which a hop only passes on. */
     finalAccountId: string;
   }[];
 }
 
-/** One transfer still to make, as the account on one side sees it. */
 export interface WaitingMove {
   otherAccountId: string;
   cents: Cents;
@@ -112,11 +107,9 @@ export interface AccountShare {
   pendingCents: Cents;
   /** The charges that make up `pendingCents`, one per purchase. */
   pending: ShareItem[];
-  /** Its own share of Free to Spend; negative when more is placed here than it holds; null while the balance is unknown. It counts what waits to leave as taken and what is on its way in as already here. */
+  /** Negative when more is placed here than it holds. Counts what waits to leave as taken and what is on its way in as already here. */
   freeCents: Cents | null;
-  /** Money in this account that is for an item kept elsewhere, until the transfer to there is made; it is held, not free. */
   waitingOut: WaitingMove[];
-  /** Money for an item kept here that the transfer has not brought yet: the item is here, the money is not. */
   waitingIn: WaitingMove[];
 }
 
@@ -533,12 +526,7 @@ export function getAccountShares(input: AccountSharesInput): AccountShares {
   return applyWaitingMoves(shares, input.waitingMoves ?? []);
 }
 
-/**
- * Lays the transfers not yet made over the shares. Only money for an item kept in the account it ends in counts: the
- * source holds it (not free), the destination has the item but not the money yet (its free share is not taken from), so
- * a hop through a middle account nets to nothing there and the shares still add up to Free to Spend. A move with an
- * account that does not count on either side, or for no item an account keeps, changes nothing.
- */
+/** Lays the transfers not yet made over the shares. Only money for an item kept in the account it ends in counts, so a hop through a middle account nets to nothing there. */
 export function applyWaitingMoves(
   shares: AccountShares,
   moves: readonly WaitingMoveInput[],
