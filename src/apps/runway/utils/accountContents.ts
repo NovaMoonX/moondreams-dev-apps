@@ -145,7 +145,7 @@ export const splitPassing = (
   };
 };
 
-/** The bar's parts and the rows each stands for: biggest first with the small ones folded into one and the ones below zero gathered into one part the bar leaves out, and the rows the bar cannot draw never folded, or every row in plan order with nothing folded while amounts are hidden, since leaving one out would say it is empty or below zero. */
+/** The bar's parts and the rows each stands for; while amounts are hidden every row shows, unfolded, so none reads as empty. */
 export const getContentsParts = (rows: ContentsRow[], isHidden: boolean) => {
   const slotOf = new Map(rows.map((row, index) => [row.id, index]));
   const onBar = rows

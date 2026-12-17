@@ -96,14 +96,27 @@ function WaitingMark({
   route: { fromAccountId: string; toAccountId: string };
 }) {
   return (
-    <span
-      className='flex h-10 w-16 shrink-0 items-center justify-center gap-0.5'
-      aria-hidden='true'
-    >
-      <WaitingEnd accountId={route.fromAccountId} />
-      <ArrowRight className='text-muted-foreground size-3 shrink-0' />
-      <WaitingEnd accountId={route.toAccountId} />
-    </span>
+    <>
+      <span
+        className='relative size-10 shrink-0 min-[360px]:hidden'
+        aria-hidden='true'
+      >
+        <span className='absolute top-0 left-0'>
+          <WaitingEnd accountId={route.fromAccountId} />
+        </span>
+        <span className='bg-card absolute right-0 bottom-0 rounded-full'>
+          <WaitingEnd accountId={route.toAccountId} />
+        </span>
+      </span>
+      <span
+        className='hidden h-10 w-16 shrink-0 items-center justify-center gap-0.5 min-[360px]:flex'
+        aria-hidden='true'
+      >
+        <WaitingEnd accountId={route.fromAccountId} />
+        <ArrowRight className='text-muted-foreground size-3 shrink-0' />
+        <WaitingEnd accountId={route.toAccountId} />
+      </span>
+    </>
   );
 }
 
@@ -345,7 +358,7 @@ function AccountContentsView({
                 <li key={row.id}>
                   <RowFrame open={open}>
                     <RowMark row={row} />
-                    <span className='line-clamp-2 min-w-0 flex-1 text-left text-sm font-medium break-words'>
+                    <span className='min-w-0 flex-1 text-left text-sm font-medium break-words'>
                       {row.kind === 'card' && row.card !== undefined
                         ? row.name.replace(/^For /, '')
                         : row.name}
@@ -449,16 +462,14 @@ function AccountContentsView({
                           row.kind === 'unexplained' && 'text-muted-foreground',
                         )}
                       >
-                        <span className='line-clamp-2 font-medium'>
-                          {row.name}
-                        </span>
+                        <span className='block font-medium'>{row.name}</span>
                         {row.kind === 'counted' && isCountedMixed && (
                           <span className='text-muted-foreground block'>
                             {ACCOUNT_WORDS.countedHere}
                           </span>
                         )}
                         {row.detail && (
-                          <span className='text-muted-foreground line-clamp-2'>
+                          <span className='text-muted-foreground line-clamp-3 min-[360px]:line-clamp-2'>
                             {row.detail}
                           </span>
                         )}
@@ -476,7 +487,12 @@ function AccountContentsView({
                       {open !== null && CHEVRON}
                     </RowFrame>
                     {codesOf(row).length > 0 && (
-                      <div className='flex flex-wrap gap-2 pr-3 pb-2.5 pl-[5.5rem]'>
+                      <div
+                        className={join(
+                          'flex flex-wrap gap-2 pr-3 pb-2.5 pl-16',
+                          row.route !== undefined && 'min-[360px]:pl-[5.5rem]',
+                        )}
+                      >
                         {codesOf(row).map((code) => (
                           <CodeChip
                             key={code}

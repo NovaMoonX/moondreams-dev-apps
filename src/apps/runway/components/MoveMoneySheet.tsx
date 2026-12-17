@@ -52,7 +52,7 @@ import {
   moveLeftover,
   newTransferMoveId,
 } from '@apps/runway/store/actions/transferActions';
-import { selectAccountShares } from '@apps/runway/store/selectors/accountShareSelectors';
+import { selectAccountSharesWaiting } from '@apps/runway/store/selectors/waitingMoveSelectors';
 import { selectBalanceInputs } from '@apps/runway/store/selectors/balanceSelectors';
 import { selectBalances } from '@apps/runway/store/selectors/billCoverSelectors';
 import {
@@ -332,7 +332,9 @@ function MoveMoneySheet({
   const today = todayAsUtcDate(useNow(60_000));
   const accounts = useAppSelector(selectAccounts);
   const mainAccountId = useAppSelector(selectMainAccountId);
-  const shares = useAppSelector(selectAccountShares);
+  const shares = useAppSelector((state) =>
+    selectAccountSharesWaiting(state, today),
+  );
   const balances = useAppSelector(selectBalances);
   const inputs = useAppSelector(selectBalanceInputs);
   const envelopes = useAppSelector((state) => selectEnvelopes(state, today));

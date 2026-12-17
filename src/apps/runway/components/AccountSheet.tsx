@@ -679,7 +679,7 @@ function AccountSheet({
           detail:
             movesTo === undefined
               ? what
-              : `${what} · ${ACCOUNT_WORDS.waitingMovesTo(accountNameOf(movesTo))}`,
+              : `${ACCOUNT_WORDS.waitingMovesTo(accountNameOf(movesTo))} · ${what}`,
         };
       }),
       ...waitingWithBar,

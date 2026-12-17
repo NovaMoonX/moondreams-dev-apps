@@ -43,7 +43,7 @@ import {
   moveLeftover,
   newTransferMoveId,
 } from '@apps/runway/store/actions/transferActions';
-import { selectAccountShares } from '@apps/runway/store/selectors/accountShareSelectors';
+import { selectAccountSharesWaiting } from '@apps/runway/store/selectors/waitingMoveSelectors';
 import { selectBalanceInputs } from '@apps/runway/store/selectors/balanceSelectors';
 import { selectLevel } from '@apps/runway/store/selectors/levelSelectors';
 import {
@@ -143,7 +143,9 @@ function SetHeldView({
   const isLink = level === 'link';
   const accounts = useAppSelector(selectAccounts);
   const mainAccountId = useAppSelector(selectMainAccountId);
-  const shares = useAppSelector(selectAccountShares);
+  const shares = useAppSelector((state) =>
+    selectAccountSharesWaiting(state, today),
+  );
   const envelopes = useAppSelector((state) => selectEnvelopes(state, today));
   const goals = useAppSelector((state) => selectGoals(state, today));
   // The account's own share of Free to Spend is what in it can still be moved, the same figure Move money reads.
