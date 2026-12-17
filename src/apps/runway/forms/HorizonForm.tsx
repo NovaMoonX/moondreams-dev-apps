@@ -817,6 +817,7 @@ function HorizonForm({
               cents: toward.cents,
               note: null,
               isOutside: false,
+              route: null,
               undoText: toward.undoText,
             },
           },

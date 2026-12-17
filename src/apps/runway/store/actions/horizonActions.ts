@@ -317,6 +317,7 @@ export async function getCostPaidChange(
           cents: paid.amountCents,
           note: null,
           isOutside: false,
+          route: null,
           undoText,
           isUndo,
           bill: null,
@@ -710,6 +711,7 @@ export async function makeCostABill(
               cents: movedCents,
               note: null,
               isOutside: false,
+              route: null,
             } satisfies TransferSealed,
             encryption,
           )
@@ -885,6 +887,7 @@ export async function setHorizonStateWith(
               cents: move.cents,
               note: null,
               isOutside: false,
+              route: null,
             } satisfies TransferSealed,
             encryption,
           )

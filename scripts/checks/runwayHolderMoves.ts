@@ -6,6 +6,7 @@ import {
 } from '../../src/apps/runway/engine/progress.ts';
 import type { ListedDays } from '../../src/apps/runway/engine/depositDays.ts';
 import {
+  getAccountMoveRoute,
   getHolderMoveCode,
   getHolderMoveTodos,
   type HolderBankMove,
@@ -391,4 +392,8 @@ assert.equal(
   null,
   'a holder move code never ticks a payday hop by route',
 );
+assert.deepEqual(getAccountMoveRoute('track', 'a', 'b'), route, 'two accounts');
+assert.equal(getAccountMoveRoute('track', 'a', 'a'), null, 'one account');
+assert.equal(getAccountMoveRoute('plan', 'a', 'b'), null, 'no route at Plan');
+assert.equal(getAccountMoveRoute('link', null, 'b'), null, 'no account known');
 console.log('runway holder moves: ok');

@@ -111,6 +111,7 @@ function OverCoverStrip({
               cents: overCents,
               note: null,
               isOutside: false,
+              route: null,
               undoText,
             }),
         },

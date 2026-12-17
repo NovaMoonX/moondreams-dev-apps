@@ -46,6 +46,7 @@ export function useShortfallMove() {
         cents,
         note: null,
         isOutside: false,
+        route: null,
         undoText,
       });
   };

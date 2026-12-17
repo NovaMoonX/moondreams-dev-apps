@@ -65,6 +65,7 @@ import {
   MAX_PURCHASE_CENTS,
   MEMORY_WORDS,
   MOVE_MONEY_WORDS,
+  MOVE_TODO_WORDS,
   ROUTE_WORDS,
   RUNWAY_SEARCH_THRESHOLD,
 } from '@apps/runway/constants';
@@ -202,11 +203,11 @@ function AccountSheet({
   const goesOnTo = moneyRoutes.find(
     (route) => route.fromAccountId === account.id,
   );
-  const routeDoor = comesInFrom
+  const routeSummary = comesInFrom
     ? ROUTE_WORDS.doorComesIn(accountNameOf(comesInFrom.fromAccountId))
     : goesOnTo
       ? ROUTE_WORDS.doorGoesOn(accountNameOf(goesOnTo.toAccountId))
-      : ROUTE_WORDS.doorRow;
+      : MOVE_TODO_WORDS.paydayRouteNotSet;
   const balanceCents = parseMoneyToCents(balanceText);
   const isBalanceValid =
     balanceCents !== null &&
@@ -1115,8 +1116,8 @@ function AccountSheet({
               isGrouped
               hasChevron
               icon={<ArrowLeftRight />}
-              label={routeDoor}
-              subtitle={ROUTE_WORDS.doorSheetSub}
+              label={MOVE_TODO_WORDS.paydayRoute}
+              subtitle={routeSummary}
               onClick={openRoutes}
             />
           )}

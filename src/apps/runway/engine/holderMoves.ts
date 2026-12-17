@@ -1,4 +1,6 @@
+import { getKeptInAccountId } from '@apps/runway/engine/accounts';
 import { DAY_MS, dayInZone } from '@apps/runway/engine/dates';
+import { isTrackingLevel } from '@apps/runway/engine/level';
 import {
   findCodesIn,
   getTransferCode,
@@ -22,6 +24,41 @@ const MATCH_DAYS = 7;
 /** The memo code ("RW-K7P2") a bank transfer carries to say which move between two accounts it is; worked out from the move and its route, so it is the same on every device. */
 export const getHolderMoveCode = (moveId: string, route: MoveRoute): string =>
   getTransferCode(moveId, route.fromAccountId, route.toAccountId);
+
+/** The route of a move between two accounts: null when they are one account, either is unknown, or the level is below Track, where a move is only a plan with no bank transfer to make. */
+export const getAccountMoveRoute = (
+  level: Level,
+  fromAccountId: string | null,
+  toAccountId: string | null,
+): MoveRoute | null =>
+  !isTrackingLevel(level) ||
+  fromAccountId === null ||
+  toAccountId === null ||
+  fromAccountId === toAccountId
+    ? null
+    : { fromAccountId, toAccountId };
+
+/** The route of money moving between two holders (null is Free to Spend, which sits in the main account); no route when either side is outside the plan. */
+export const getHolderMoveRoute = (input: {
+  level: Level;
+  fromId: string | null;
+  toId: string | null;
+  isOutside: boolean;
+  accounts: readonly Pick<OpenAccount, 'id' | 'holds' | 'updatedAt'>[];
+  mainAccountId: string | null;
+}): MoveRoute | null => {
+  const keptIn = (itemId: string | null) =>
+    itemId === null
+      ? input.mainAccountId
+      : getKeptInAccountId(itemId, input.accounts, input.mainAccountId);
+  return input.isOutside
+    ? null
+    : getAccountMoveRoute(
+        input.level,
+        keptIn(input.fromId),
+        keptIn(input.toId),
+      );
+};
 
 /** One paired transfer between the person's own accounts the bank showed, both sides' bank text joined. */
 export interface HolderBankMove {

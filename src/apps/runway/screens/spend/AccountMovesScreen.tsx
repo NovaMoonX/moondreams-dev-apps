@@ -23,6 +23,7 @@ import PairOffer from '@apps/runway/components/PairOffer';
 import SheetHead from '@apps/runway/components/SheetHead';
 import {
   MOVE_MONEY_WORDS,
+  MOVE_TODO_WORDS,
   NEEDS_HOME_WORDS,
   PAIR_WORDS,
 } from '@apps/runway/constants';
@@ -30,6 +31,7 @@ import type { HolderMoveTodo } from '@apps/runway/engine/holderMoves';
 import { useMaskedText } from '@apps/runway/hooks/useMaskedText';
 import { useUndoTransfer } from '@apps/runway/hooks/useUndoTransfer';
 import { getAccountMoveName } from '@apps/runway/utils/accountText';
+import { selectLevel } from '@apps/runway/store/selectors/levelSelectors';
 import { selectHolderMoveTodos } from '@apps/runway/store/selectors/holderMoveSelectors';
 import { useUnpairAccounts } from '@apps/runway/hooks/useBankMatch';
 import {
@@ -144,6 +146,7 @@ function TodoSheet({
   const { accounts, nameOf } = useTodoNames();
   const undoMove = useUndoTransfer();
   const mask = useMaskedText();
+  const isLink = useAppSelector(selectLevel) === 'link';
   const [isBusy, setIsBusy] = useState(false);
   // Built from the move itself: the change log is read only while it is open, and only for its window.
   const undoInput = useAppSelector((state) => {
@@ -209,6 +212,9 @@ function TodoSheet({
           </span>
           <CodeChip code={todo.code} isLarge />
         </div>
+        <p className='text-muted-foreground text-sm'>
+          {isLink ? MOVE_TODO_WORDS.todoClearsLink : MOVE_TODO_WORDS.todoClears}
+        </p>
         {undoInput !== null && (
           <ActionGroup isRoomy>
             <ActionRow

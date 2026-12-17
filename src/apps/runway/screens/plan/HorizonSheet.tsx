@@ -126,6 +126,7 @@ import {
   selectBalances,
   selectHeldBy,
 } from '@apps/runway/store/selectors/billCoverSelectors';
+import { selectLevel } from '@apps/runway/store/selectors/levelSelectors';
 import { selectGoalCovers } from '@apps/runway/store/selectors/overviewSelectors';
 import {
   selectAccounts,
@@ -231,6 +232,7 @@ function HorizonSheet({
   );
   const openAccounts = useAppSelector(selectAccounts);
   const mainAccountId = useAppSelector(selectMainAccountId);
+  const isLink = useAppSelector(selectLevel) === 'link';
   const [unlinkId, setUnlinkId] = useState<string | null>(null);
   const [creating, setCreating] = useState<{
     kind: NewKind;
@@ -1341,7 +1343,11 @@ function HorizonSheet({
                 hasChevron
                 icon={<HandCoins />}
                 label={HORIZON_WORDS.putMore}
-                subtitle={HORIZON_WORDS.putMoreSub}
+                subtitle={
+                  isLink
+                    ? HORIZON_WORDS.putMoreSubLink
+                    : HORIZON_WORDS.putMoreSub
+                }
                 onClick={() => setPutting({ initialCents: null })}
               />
             )}
