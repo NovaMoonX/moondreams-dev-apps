@@ -105,6 +105,7 @@ interface ChecklistBillRowProps {
   isAuto: boolean;
   /** Its money is set aside but it isn't due yet, so a tick would read as paying it now. */
   isAhead: boolean;
+  dayKey: string;
   onDone: (isDone: boolean) => void;
 }
 
@@ -116,6 +117,7 @@ function ChecklistBillRow({
   isDone,
   isAuto,
   isAhead,
+  dayKey,
   onDone,
 }: ChecklistBillRowProps) {
   const [isOpen, setIsOpen] = useState(false);
@@ -229,6 +231,8 @@ function ChecklistBillRow({
           itemId={line.itemId}
           kind='bill'
           today={today}
+          fromDayKey={dayKey}
+          payment={payment}
           onBack={() => setIsSeeingItem(false)}
           onClose={() => {
             setIsSeeingItem(false);
@@ -811,6 +815,7 @@ function ChecklistScreen({ day, lines }: ChecklistScreenProps) {
               isDone={done.has(line.lineId)}
               isAuto={false}
               isAhead={false}
+              dayKey={day.dayKey}
               onDone={(isDone) => setDone([line.lineId], isDone)}
             />
           ))}
@@ -823,6 +828,7 @@ function ChecklistScreen({ day, lines }: ChecklistScreenProps) {
               isDone={false}
               isAuto={false}
               isAhead
+              dayKey={day.dayKey}
               onDone={(isDone) => setDone([line.lineId], isDone)}
             />
           ))}
@@ -835,6 +841,7 @@ function ChecklistScreen({ day, lines }: ChecklistScreenProps) {
               isDone={false}
               isAuto
               isAhead={false}
+              dayKey={day.dayKey}
               onDone={(isDone) => setDone([line.lineId], isDone)}
             />
           ))}
