@@ -1,4 +1,5 @@
 import { ArrowRight } from 'lucide-react';
+import { join } from '@moondreamsdev/dreamer-ui/utils';
 
 import { useAppSelector } from '@/store';
 import BankLogo from '@apps/runway/components/BankLogo';
@@ -10,6 +11,8 @@ interface HopRouteProps {
   toAccountId: string;
   toName: string;
   accounts: readonly OpenAccount[];
+  /** The route is what the view is about: body-size text in the normal colour, still wrapping after the arrow only when both names don't fit on one line. */
+  isStrong?: boolean;
 }
 
 function HopEnd({
@@ -51,12 +54,18 @@ function HopRoute({
   toAccountId,
   toName,
   accounts,
+  isStrong = false,
 }: HopRouteProps) {
   const find = (id: string | null) =>
     accounts.find((account) => account.id === id);
   return (
     <span
-      className='text-muted-foreground flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5 text-sm'
+      className={join(
+        'flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5',
+        isStrong
+          ? 'text-foreground text-[15px] font-medium'
+          : 'text-muted-foreground text-sm',
+      )}
       aria-hidden='true'
     >
       <span className='flex max-w-full min-w-0 items-center gap-1.5'>

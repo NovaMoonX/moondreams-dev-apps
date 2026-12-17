@@ -1,7 +1,16 @@
 import { useState } from 'react';
 import type { ReactNode } from 'react';
-import { CircleHelp, Wallet } from 'lucide-react';
+import {
+  ChevronRight,
+  CircleHelp,
+  ArrowLeftRight,
+  Clock,
+  CreditCard,
+  ListChecks,
+  Wallet,
+} from 'lucide-react';
 
+import { Button } from '@moondreamsdev/dreamer-ui/components';
 import { join } from '@moondreamsdev/dreamer-ui/utils';
 
 import BackHeading from '@/components/BackHeading';
@@ -10,7 +19,10 @@ import SegmentedBar from '@/components/SegmentedBar';
 import SensitiveValue from '@/components/SensitiveValue';
 import { useValuesHidden } from '@/hooks/useValuesHidden';
 import { formatCents } from '@/utils/moneyUtils';
+import BankBadge from '@apps/runway/components/BankBadge';
 import ItemBadge from '@apps/runway/components/ItemBadge';
+import { isOwnMoveKind } from '@apps/runway/engine/matching';
+import PurchaseRow from '@apps/runway/components/PurchaseRow';
 import SheetHead from '@apps/runway/components/SheetHead';
 import { ACCOUNT_WORDS, RUNWAY_SEARCH_THRESHOLD } from '@apps/runway/constants';
 import {
@@ -20,6 +32,7 @@ import {
   BELOW_ID,
   SMALLER_ID,
 } from '@apps/runway/utils/accountContents';
+import type { OpenPurchase } from '@apps/runway/types';
 import type {
   ContentsKind,
   ContentsRow,
@@ -30,13 +43,102 @@ const WHY: Record<ContentsKind, string> = {
   counted: ACCOUNT_WORDS.whyCounted,
   free: ACCOUNT_WORDS.whyFree,
   unexplained: ACCOUNT_WORDS.whyNotExplained,
+  card: ACCOUNT_WORDS.whyCardMoney,
+  pending: ACCOUNT_WORDS.whyPending,
 };
+
+function IconTile({ children }: { children: ReactNode }) {
+  return (
+    <span
+      className='border-border bg-accent text-foreground grid size-10 shrink-0 place-items-center rounded-xl border [&_svg]:size-5'
+      aria-hidden='true'
+    >
+      {children}
+    </span>
+  );
+}
+
+/** The mark a row leads with, the same in the list and in a worked sum. */
+function RowMark({ row }: { row: ContentsRow }) {
+  if (row.kind === 'card' && row.card !== undefined) {
+    return <BankBadge name={row.card.issuer} linkId={row.card.linkId} />;
+  }
+  if (row.kind === 'free') {
+    return (
+      <IconTile>
+        <Wallet />
+      </IconTile>
+    );
+  }
+  if (row.kind === 'card') {
+    return (
+      <IconTile>
+        <CreditCard />
+      </IconTile>
+    );
+  }
+  if (row.kind === 'pending') {
+    return (
+      <IconTile>
+        <Clock />
+      </IconTile>
+    );
+  }
+  if (row.kind === 'unexplained') {
+    return (
+      <IconTile>
+        <CircleHelp />
+      </IconTile>
+    );
+  }
+  return <ItemBadge name={row.name} emoji={row.emoji} itemId={row.id} />;
+}
+
+/** A row's frame: a button when it opens something, else a plain line. */
+function RowFrame({
+  open,
+  children,
+}: {
+  open: (() => void) | null;
+  children: ReactNode;
+}) {
+  return open === null ? (
+    <div className='flex min-h-14 items-center gap-3 px-3 py-2'>{children}</div>
+  ) : (
+    <Button
+      type='button'
+      variant='tertiary'
+      className='hover:bg-muted/60 h-auto min-h-14 w-full items-center justify-start gap-3 rounded-none px-3! py-2 font-normal whitespace-normal'
+      onClick={open}
+    >
+      {children}
+    </Button>
+  );
+}
+
+const isTransfer = (purchase: OpenPurchase) =>
+  isOwnMoveKind(purchase) || purchase.pairedWithId !== null;
+
+const CHEVRON = (
+  <ChevronRight
+    className='text-muted-foreground size-4 shrink-0'
+    aria-hidden='true'
+  />
+);
 
 interface AccountContentsViewProps {
   rows: ContentsRow[];
   balanceCents: number | null;
   warning: ReactNode;
+  /** The pending charges behind the Pending row. */
+  pendingPurchases: OpenPurchase[];
+  looks: ReadonlyMap<string, { name: string; emoji: string | null }>;
+  onOpenPurchase: (purchaseId: string) => void;
+  onOpenCard: (cardId: string) => void;
+  /** What a tap on a held or counted item does, or null when it has nowhere to open. */
+  getItemOpener: (itemId: string) => (() => void) | null;
   onBack: () => void;
+  onChooseHolds: () => void;
 }
 
 /** Everything an account's money is for, as the balance, one bar of its parts and a searchable list under it. */
@@ -44,12 +146,20 @@ function AccountContentsView({
   rows,
   balanceCents,
   warning,
+  pendingPurchases,
+  looks,
+  onOpenPurchase,
+  onOpenCard,
+  getItemOpener,
   onBack,
+  onChooseHolds,
 }: AccountContentsViewProps) {
   const { isHidden, isScrambled } = useValuesHidden();
   const isUnscaled = isHidden || isScrambled;
   const [search, setSearch] = useState('');
   const [pickedId, setPickedId] = useState<string | null>(null);
+  const [openedId, setOpenedId] = useState<string | null>(null);
+  const opened = rows.find((row) => row.id === openedId) ?? null;
   const entries = getContentsParts(rows, isUnscaled);
   const selected = entries.find((entry) => entry.part.id === pickedId) ?? null;
   const searchKey = search.trim().toLocaleLowerCase();
@@ -58,6 +168,10 @@ function AccountContentsView({
     .slice()
     .sort((a, b) => ordered.indexOf(a) - ordered.indexOf(b))
     .filter((row) => row.name.toLocaleLowerCase().includes(searchKey));
+  // "Counted here" names the exception: per row where some items did choose this account, once under the list when none did.
+  const hasCounted = rows.some((row) => row.kind === 'counted');
+  const isCountedMixed = hasCounted && rows.some((row) => row.kind === 'held');
+  const isCountedAll = hasCounted && !isCountedMixed;
   const why =
     selected === null
       ? null
@@ -66,6 +180,135 @@ function AccountContentsView({
         : selected.part.id === BELOW_ID
           ? ACCOUNT_WORDS.whyBelowZero
           : WHY[selected.rows[0].kind];
+
+  const getOpener = (row: ContentsRow) =>
+    row.kind === 'card' && row.card !== undefined
+      ? () => onOpenCard(row.card?.id ?? '')
+      : row.kind === 'pending' || row.kind === 'free'
+        ? () => setOpenedId(row.id)
+        : row.kind === 'held' || row.kind === 'counted'
+          ? getItemOpener(row.id)
+          : null;
+
+  if (
+    opened !== null &&
+    (opened.kind === 'pending' || opened.kind === 'free')
+  ) {
+    const head = (
+      <>
+        <BackHeading
+          onBack={() => setOpenedId(null)}
+          title={ACCOUNT_WORDS.holdsTitle}
+        />
+        <SheetHead label={opened.name} figure={formatSigned(opened.cents)} />
+      </>
+    );
+    if (opened.kind === 'pending') {
+      return (
+        <div className='space-y-4'>
+          {head}
+          {pendingPurchases.length === 0 ? (
+            <p className='text-muted-foreground text-sm'>
+              {ACCOUNT_WORDS.pendingNone}
+            </p>
+          ) : (
+            <ul className='border-border divide-border bg-card divide-y rounded-2xl border'>
+              {pendingPurchases.map((purchase) => (
+                <PurchaseRow
+                  key={purchase.id}
+                  purchase={purchase}
+                  looks={looks}
+                  isBrief
+                  leading={
+                    isTransfer(purchase) ? (
+                      <IconTile>
+                        <ArrowLeftRight />
+                      </IconTile>
+                    ) : undefined
+                  }
+                  onOpen={() => onOpenPurchase(purchase.id)}
+                />
+              ))}
+            </ul>
+          )}
+        </div>
+      );
+    }
+    const operands = rows.filter(
+      (row) => row.kind !== 'free' && row.kind !== 'unexplained',
+    );
+    const otherCents =
+      (balanceCents ?? 0) -
+      operands.reduce((total, row) => total + row.cents, 0) -
+      opened.cents;
+    const frame =
+      'border-border divide-border bg-card divide-y rounded-2xl border';
+    const line =
+      'flex min-h-12 items-center justify-between gap-3 px-3 py-2 text-sm';
+    return (
+      <div className='space-y-4'>
+        {head}
+        <ul className={frame}>
+          <li className={line}>
+            <span className='min-w-0 flex-1 break-words'>
+              {ACCOUNT_WORDS.sumBalance}
+            </span>
+            <span className='shrink-0 whitespace-nowrap tabular-nums'>
+              <SensitiveValue>{formatSigned(balanceCents ?? 0)}</SensitiveValue>
+            </span>
+          </li>
+        </ul>
+        <div className='space-y-1.5'>
+          <h3 className='text-muted-foreground text-xs font-medium'>
+            {ACCOUNT_WORDS.sumTakeOut}
+          </h3>
+          <ul className={frame}>
+            {operands.map((row) => {
+              const open = getOpener(row);
+              return (
+                <li key={row.id}>
+                  <RowFrame open={open}>
+                    <RowMark row={row} />
+                    <span className='line-clamp-2 min-w-0 flex-1 text-left text-sm font-medium break-words'>
+                      {row.kind === 'card' && row.card !== undefined
+                        ? row.name.replace(/^For /, '')
+                        : row.name}
+                    </span>
+                    <span className='shrink-0 text-sm whitespace-nowrap tabular-nums'>
+                      <SensitiveValue>
+                        {formatSigned(-row.cents)}
+                      </SensitiveValue>
+                    </span>
+                    {open !== null && CHEVRON}
+                  </RowFrame>
+                </li>
+              );
+            })}
+            {otherCents !== 0 && (
+              <li className={line}>
+                <span className='min-w-0 flex-1 break-words'>
+                  {ACCOUNT_WORDS.sumOther}
+                </span>
+                <span className='shrink-0 whitespace-nowrap tabular-nums'>
+                  <SensitiveValue>{formatSigned(-otherCents)}</SensitiveValue>
+                </span>
+              </li>
+            )}
+          </ul>
+        </div>
+        <ul className={frame}>
+          <li className={join(line, 'font-medium')}>
+            <span className='min-w-0 flex-1 break-words'>
+              {ACCOUNT_WORDS.sumResult}
+            </span>
+            <span className='shrink-0 whitespace-nowrap tabular-nums'>
+              <SensitiveValue>{formatSigned(opened.cents)}</SensitiveValue>
+            </span>
+          </li>
+        </ul>
+      </div>
+    );
+  }
 
   return (
     <div className='space-y-4'>
@@ -112,52 +355,65 @@ function AccountContentsView({
             </p>
           ) : (
             <ul className='border-border divide-border bg-card divide-y rounded-2xl border'>
-              {shown.map((row) => (
-                <li
-                  key={row.id}
-                  className='flex min-h-14 items-center gap-3 px-3 py-2'
-                >
-                  {row.kind === 'free' || row.kind === 'unexplained' ? (
-                    <span
-                      className='border-border bg-accent text-foreground grid size-10 shrink-0 place-items-center rounded-xl border [&_svg]:size-5'
-                      aria-hidden='true'
-                    >
-                      {row.kind === 'free' ? <Wallet /> : <CircleHelp />}
-                    </span>
-                  ) : (
-                    <ItemBadge
-                      name={row.name}
-                      emoji={row.emoji}
-                      itemId={row.id}
-                    />
-                  )}
-                  <span
-                    className={join(
-                      'min-w-0 flex-1 text-sm break-words',
-                      row.kind === 'unexplained' && 'text-muted-foreground',
-                    )}
-                  >
-                    <span className='line-clamp-2 font-medium'>{row.name}</span>
-                    {row.kind === 'counted' && (
-                      <span className='text-muted-foreground block'>
-                        {ACCOUNT_WORDS.countedHere}
+              {shown.map((row) => {
+                const open = getOpener(row);
+                return (
+                  <li key={row.id}>
+                    <RowFrame open={open}>
+                      <RowMark row={row} />
+                      <span
+                        className={join(
+                          'min-w-0 flex-1 text-left text-sm break-words',
+                          row.kind === 'unexplained' && 'text-muted-foreground',
+                        )}
+                      >
+                        <span className='line-clamp-2 font-medium'>
+                          {row.name}
+                        </span>
+                        {row.kind === 'counted' && isCountedMixed && (
+                          <span className='text-muted-foreground block'>
+                            {ACCOUNT_WORDS.countedHere}
+                          </span>
+                        )}
+                        {row.detail && (
+                          <span className='text-muted-foreground line-clamp-2'>
+                            {row.detail}
+                          </span>
+                        )}
                       </span>
-                    )}
-                  </span>
-                  <span
-                    className={join(
-                      'shrink-0 text-sm whitespace-nowrap tabular-nums',
-                      !isHidden && row.cents < 0 && 'text-destructive',
-                    )}
-                  >
-                    <SensitiveValue>{formatSigned(row.cents)}</SensitiveValue>
-                  </span>
-                </li>
-              ))}
+                      <span
+                        className={join(
+                          'shrink-0 text-sm whitespace-nowrap tabular-nums',
+                          !isHidden && row.cents < 0 && 'text-destructive',
+                        )}
+                      >
+                        <SensitiveValue>
+                          {formatSigned(row.cents)}
+                        </SensitiveValue>
+                      </span>
+                      {open !== null && CHEVRON}
+                    </RowFrame>
+                  </li>
+                );
+              })}
             </ul>
+          )}
+          {isCountedAll && (
+            <p className='text-muted-foreground text-xs'>
+              {ACCOUNT_WORDS.countedCaption}
+            </p>
           )}
         </>
       )}
+      <Button
+        type='button'
+        variant='secondary'
+        className='w-full'
+        onClick={onChooseHolds}
+      >
+        <ListChecks aria-hidden='true' />
+        {ACCOUNT_WORDS.chooseHolds}
+      </Button>
     </div>
   );
 }

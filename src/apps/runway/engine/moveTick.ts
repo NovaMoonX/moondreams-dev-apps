@@ -14,7 +14,7 @@ import { dayInZone, DAY_MS } from './dates';
 import type { ListedDay, ListedDays } from './depositDays';
 import { isTrackingLevel } from './level';
 import { getAccountMoves, getMoveWindow } from './moves';
-import type { MoveBillInput, MoveCardInput } from './moves';
+import type { CardMoveInput, MoveBillInput, MoveCardInput } from './moves';
 import { resolveCurrentOrNext, resolveVersion } from './resolve';
 import type { BillPayment } from './demands';
 import { MAX_DONE_LINE_IDS } from './engineConstants';
@@ -176,6 +176,8 @@ export interface DayMovesInput {
   };
   today: DateOnly;
   zone?: string | null;
+  /** At Link, the transfers each card's money still needs. */
+  cardMoves?: readonly CardMoveInput[];
 }
 
 export interface DayMoveContext {
@@ -188,6 +190,7 @@ export interface DayMoveContext {
   cards: MoveCardInput[];
   /** Each bill due inside the day's window and not paid by a card, with the account it says it is paid from. */
   windowBillPayFrom: ReadonlyMap<string, string | null>;
+  cardMoves?: readonly CardMoveInput[];
 }
 
 /** What one confirmed day's moves are worked out from; null when the day is not confirmed. */
@@ -269,6 +272,7 @@ export function getDayMoveContext(
     today,
     bills,
     cards,
+    cardMoves: input.cardMoves,
     windowBillPayFrom: new Map(
       bills
         .filter(
@@ -380,6 +384,7 @@ export function getDayTransfers(
       today: context.today,
       bills: context.bills,
       cards: context.cards,
+      cardMoves: context.cardMoves,
     }),
     windowBillPayFrom: context.windowBillPayFrom,
     lines: (split?.lines ?? [])

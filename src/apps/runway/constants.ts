@@ -680,6 +680,7 @@ export const HORIZON_WORDS = {
     `${date} pay no longer puts extra toward ${item}`,
   changeItem: 'Change it',
   changeItemSub: 'Name, emoji, date, how the rest is paid and priority',
+  changeItemSubGoal: 'Name, emoji, date and priority',
   costDue: (date: string) => `Due\u00A0${date}`,
   costDueLower: (date: string) => `due\u00A0${date}`,
   costFact: (
@@ -1168,6 +1169,13 @@ export const PRIORITY_DIAL_WORDS = {
 export const PRIORITIES_NUDGE_WORDS = {
   title: 'Mark what you must pay',
   subtitle: 'Everything starts as Should. Move yours into Must and Want.',
+  dismiss: "Don't ask again",
+} as const;
+
+export const MAIN_NUDGE_WORDS = {
+  title: 'Choose your main account',
+  whySplit: 'Your pays land in more than one account',
+  whyNone: 'So Runway knows where your pay comes in',
   dismiss: "Don't ask again",
 } as const;
 
@@ -5276,10 +5284,13 @@ export const ACCOUNT_WORDS = {
   holdsTitle: "What's in here",
   holdsEmpty: 'Nothing is held here yet.',
   countedHere: 'Counted here',
+  countedCaption: 'Plan items no account was chosen for are counted here.',
   countedHereHelp:
     'Nothing chose another account for these, so they are counted in your main account.',
   freeToSpendLine: 'Free to Spend',
   notExplained: 'Not explained by your plan',
+  unplaced: (amount: string, names: string) =>
+    `${amount} for ${names} isn't kept in any account until you choose a main account.`,
   morePlannedThanBalance: (amount: string) =>
     `${amount} more is planned here than the balance shows`,
   gapDoorSub: 'See why, or use this balance',
@@ -5310,6 +5321,7 @@ export const ACCOUNT_WORDS = {
   mainEmpty: 'Add an account to choose a main one.',
   makeMain: 'Make this your main account',
   makeMainSub: 'Where your pay comes in',
+  makeMainSubNow: (name: string) => `Now ${name}`,
   changeMainSet: (name: string) => `Your main account is now ${name}`,
   changeMainCleared: 'Cleared the main account choice',
   keptIn: (name: string) => `Kept in · ${name}`,
@@ -5480,6 +5492,18 @@ export const ACCOUNT_WORDS = {
   goalsHeading: 'Goals',
   envelopesHeading: 'Envelopes',
   billsHeading: 'Bills',
+  eventsHeading: 'Events',
+  cardMoney: (card: string) => `For ${card}`,
+  cardMoneyOther: 'Charges with no envelope',
+  pendingCharges: 'Pending',
+  whyCardMoney: 'Set aside here to pay what this card owes.',
+  whyPending: "Charges the bank hasn't settled yet.",
+  pendingNone: 'No pending charges here right now.',
+  sumHow: 'How this share is worked out',
+  sumBalance: 'Balance',
+  sumTakeOut: 'Take out',
+  sumOther: 'Everything else',
+  sumResult: 'Free to Spend here',
   holdsNothingToPick:
     'Add a bill, goal or envelope first, then say where it sits.',
   holdsSave: 'Save',
@@ -5554,6 +5578,65 @@ export const ROUTE_WORDS = {
     same: 'A route needs two different accounts.',
     duplicate: 'That route is already there.',
   },
+} as const;
+
+export const CARD_MOVE_WORDS = {
+  label: (card: string, envelopes: string) => `${card}: ${envelopes}`,
+  andMore: (shown: string, count: number) => `${shown} and ${count} more`,
+  andLast: (shown: string, last: string) => `${shown} and ${last}`,
+  otherCharges: 'other charges',
+  doorTitle: 'Move money for this card',
+  doorLabel: 'Move money',
+  doorSub: (amount: string, accounts: number) =>
+    accounts === 1 ? `${amount} waiting` : `${amount} in ${accounts} accounts`,
+  viewIntro:
+    'Runway moves nothing. Move it in your bank, then record what you moved. You can do it in more than one go.',
+  toMove: (amount: string) => `${amount} to move`,
+  forEnvelopes: (envelopes: string) => `For ${envelopes}`,
+  forCard: 'For charges with no envelope',
+  nothingLeft: 'Nothing left to move for this due day.',
+  movedLine: (amount: string, day: string) => `${amount} on ${day}`,
+  movedTitle: (amount: string) => `Moved ${amount}`,
+  movedDetail: (day: string, reached: string) => `${day} · ${reached}`,
+  showMore: (count: number) => `Show ${count} more`,
+  showFewer: 'Show fewer',
+  recordTitle: 'How much did you move?',
+  amountLabel: 'Amount',
+  dayLabel: 'Day moved',
+  quickMinimum: (amount: string) => `The minimum, ${amount}`,
+  quickStatement: (amount: string) => `Statement balance, ${amount}`,
+  reached: (account: string) => `Reached ${account}`,
+  recordAction: 'Record this move',
+  amountNeeded: 'Enter how much you moved.',
+  dayNeeded: 'Pick the day you moved it.',
+  recordedToast: (amount: string) => `Recorded ${amount} as moved`,
+  takeBackTitle: 'Take back this move',
+  takeBackBody: 'Its amount goes back to what is left to move.',
+  takeBackAction: 'Take back this move',
+  takenBackToast: (amount: string) => `Took back ${amount}`,
+  allForNow: "That's all for now",
+  allForNowHelp: 'Home waits until its next due day',
+  allForNowOn: 'Home stays quiet till its due day',
+  allForNowToast: 'Home will not ask about this card until its next due day',
+  askAgain: 'Ask me about it again',
+  undo: 'Undo',
+  cancel: 'Cancel',
+  failed: "Runway couldn't save that. Try again.",
+  unkeptSub: (count: number) =>
+    count === 1
+      ? '1 thing kept nowhere yet'
+      : `${count} things kept nowhere yet`,
+  unkeptDoor: (count: number) =>
+    count === 1 ? "Choose where it's kept" : "Choose where they're kept",
+  homeRow: (card: string) => `Move money for ${card}`,
+  homeRowSub: 'Some of what you charged is waiting in another account.',
+  homeRowMany: (count: number) => `Move money for ${count} cards`,
+  listTitle: 'Move money for your cards',
+  namesAndMore: (names: readonly string[], more: number) =>
+    `${names.join(', ')} and ${more} more`,
+  openLabel: (card: string) => `Open ${card}`,
+  doorNote: 'To do',
+  doorAllMoved: (amount: string) => `Moved ${amount} · nothing left`,
 } as const;
 
 export const CARD_WORDS = {

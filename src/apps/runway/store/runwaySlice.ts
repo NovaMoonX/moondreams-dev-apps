@@ -36,6 +36,7 @@ import type { OpenFiguresSnapshot } from '@apps/runway/utils/figuresSnapshot';
 import type {
   AlertStateDoc,
   BillReminderDoc,
+  CardMovesSealed,
   DateOnly,
   MatchBrand,
   OpenAccount,
@@ -69,6 +70,8 @@ export interface RunwayState {
   /** The pin order this device just saved, shown over the plan until the plan shows it; `seq` names the save that laid it. */
   heldHomePins: { pins: string[]; seq: number } | null;
   heldHomeSections: { sections: HomeSectionSetting[]; seq: number } | null;
+  /** The card moves this device just wrote, shown over the plan until the plan shows them. */
+  heldCardMoves: { moves: CardMovesSealed; seq: number } | null;
   isLoaded: boolean;
   /** The server's stored figures, a head start for Home until the ledger is read; null when there are none. */
   figuresSnapshot: OpenFiguresSnapshot | null;
@@ -362,6 +365,7 @@ const initialState: RunwayState = {
   keyStatus: 'idle',
   plan: null,
   heldHomePins: null,
+  heldCardMoves: null,
   heldHomeSections: null,
   isLoaded: false,
   figuresSnapshot: null,
@@ -496,8 +500,30 @@ export const runwaySlice = createSlice({
         state.heldHomeSections = null;
       }
     },
+    holdCardMoves: (
+      state,
+      action: PayloadAction<{ moves: CardMovesSealed; seq: number }>,
+    ) => {
+      state.heldCardMoves = action.payload;
+    },
+    /** Lets go of the hold a write laid, or of any hold when `seq` is null (a failed write, since a later hold was built on it). */
+    releaseCardMoves: (state, action: PayloadAction<number | null>) => {
+      if (
+        action.payload === null ||
+        state.heldCardMoves?.seq === action.payload
+      ) {
+        state.heldCardMoves = null;
+      }
+    },
     setPlan: (state, action: PayloadAction<OpenPlan | null>) => {
       state.plan = action.payload;
+      if (
+        state.heldCardMoves &&
+        JSON.stringify(state.heldCardMoves.moves) ===
+          JSON.stringify(action.payload?.cardMoves ?? null)
+      ) {
+        state.heldCardMoves = null;
+      }
       const held = state.heldHomePins;
       const shown = action.payload?.homePins ?? [];
       if (
@@ -842,6 +868,8 @@ export const {
   releaseHomePins,
   holdHomeSections,
   releaseHomeSections,
+  holdCardMoves,
+  releaseCardMoves,
   endHeadStart,
   startHeadStart,
   setPlan,
