@@ -7,6 +7,7 @@ import {
   type ShareItemInput,
   type WaitingMoveInput,
 } from '../../src/apps/runway/engine/accountShares.ts';
+import { splitPassing } from '../../src/apps/runway/utils/accountContents.ts';
 import { getCashPosition } from '../../src/apps/runway/engine/cash.ts';
 import type { OpenAccount } from '../../src/apps/runway/types.ts';
 
@@ -639,6 +640,107 @@ const hop = (
   };
   assert.deepEqual(run({ ...setup, waiting: [] }).shares, run(setup).shares);
   assert.equal(run(setup).byId.a.waitingOut.length, 0);
+}
+
+// A card's money held in c that moves to b shows as coming into b, and no share changes.
+{
+  const setup = cardSetup();
+  const base = run(setup);
+  const cardMove: WaitingMoveInput = {
+    door: { kind: 'card', cardId: 'card' },
+    fromAccountId: 'c',
+    toAccountId: 'b',
+    code: 'RW-CARD',
+    parts: [
+      {
+        itemId: 'card:card',
+        name: 'For Venture X',
+        cents: 15_000,
+        finalAccountId: 'b',
+      },
+    ],
+  };
+  const withCard = run({ ...setup, waiting: [cardMove] });
+  assert.deepEqual(
+    withCard.byId.b.waitingIn.map((m) => [m.otherAccountId, m.cents, m.code]),
+    [['c', 15_000, 'RW-CARD']],
+    'the pay-from account is told what is coming',
+  );
+  assert.equal(
+    withCard.byId.c.waitingOut.length,
+    0,
+    'c already shows it as card money',
+  );
+  assert.deepEqual(
+    withCard.shares.accounts.map((entry) => [entry.accountId, entry.freeCents]),
+    base.shares.accounts.map((entry) => [entry.accountId, entry.freeCents]),
+    'no account share changes',
+  );
+  assert.equal(
+    withCard.shares.freeCents,
+    base.shares.freeCents,
+    'the sum is intact',
+  );
+}
+
+// What arrives from one account and leaves to another for the same thing is one passing row.
+{
+  const waiting = (
+    other: string,
+    cents: number,
+    code: string | null,
+    id = 'goal',
+  ) => ({
+    otherAccountId: other,
+    cents,
+    code,
+    door: { kind: 'payday', dayKey: 'd1' } as const,
+    items: [{ id, name: 'Trip', cents }],
+  });
+  const split = splitPassing(
+    [waiting('a', 30_000, 'RW-AB')],
+    [waiting('w', 30_000, null)],
+    'b',
+  );
+  assert.deepEqual(
+    split.passing.map((p) => [
+      p.fromAccountId,
+      p.viaAccountId,
+      p.toAccountId,
+      p.cents,
+      p.codes,
+    ]),
+    [['a', 'b', 'w', 30_000, ['RW-AB']]],
+  );
+  assert.deepEqual(
+    [split.arriving, split.leaving],
+    [[], []],
+    'nothing is also coming or waiting',
+  );
+  const partial = splitPassing(
+    [waiting('a', 30_000, 'RW-AB')],
+    [waiting('w', 50_000, null), waiting('x', 5_000, null, 'other')],
+    'b',
+  );
+  assert.deepEqual(
+    [
+      partial.passing[0].cents,
+      partial.leaving.map((m) => [m.otherAccountId, m.cents]),
+    ],
+    [
+      30_000,
+      [
+        ['w', 20_000],
+        ['x', 5_000],
+      ],
+    ],
+    'only the overlap passes; the rest still waits to move',
+  );
+  assert.equal(
+    splitPassing([], [waiting('w', 10_000, null)], 'b').passing.length,
+    0,
+    'a hop already done is the plain waiting row',
+  );
 }
 
 console.log('runwayAccountShares: ok');

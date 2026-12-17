@@ -55,9 +55,15 @@ const WHY: Record<ContentsKind, string> = {
   pending: ACCOUNT_WORDS.whyPending,
   waiting: ACCOUNT_WORDS.whyWaiting,
   arriving: ACCOUNT_WORDS.whyComing,
+  passing: ACCOUNT_WORDS.whyPassing,
 };
 
 const getBarCents = (row: ContentsRow) => row.barCents ?? row.cents;
+
+const codesOf = (row: ContentsRow) => [
+  ...(row.route?.codes ?? []),
+  ...(row.code == null ? [] : [row.code]),
+];
 
 function WaitingEnd({ accountId }: { accountId: string }) {
   const account = useAppSelector((state) =>
@@ -243,7 +249,9 @@ function AccountContentsView({
         ? () => setOpenedId(row.id)
         : row.kind === 'held' || row.kind === 'counted'
           ? getItemOpener(row.id)
-          : row.kind === 'waiting' || row.kind === 'arriving'
+          : row.kind === 'waiting' ||
+              row.kind === 'arriving' ||
+              row.kind === 'passing'
             ? (row.open ?? null)
             : null;
 
@@ -296,6 +304,7 @@ function AccountContentsView({
         row.kind !== 'free' &&
         row.kind !== 'unexplained' &&
         row.kind !== 'arriving' &&
+        row.kind !== 'passing' &&
         getBarCents(row) !== 0,
     );
     const otherCents =
@@ -454,12 +463,15 @@ function AccountContentsView({
                       </span>
                       {open !== null && CHEVRON}
                     </RowFrame>
-                    {row.route?.code != null && (
-                      <div className='pr-3 pb-2.5 pl-[5.5rem]'>
-                        <CodeChip
-                          code={row.route.code}
-                          label={ACCOUNT_MOVE_WORDS.copyCode}
-                        />
+                    {codesOf(row).length > 0 && (
+                      <div className='flex flex-wrap gap-2 pr-3 pb-2.5 pl-[5.5rem]'>
+                        {codesOf(row).map((code) => (
+                          <CodeChip
+                            key={code}
+                            code={code}
+                            label={ACCOUNT_MOVE_WORDS.copyCode}
+                          />
+                        ))}
                       </div>
                     )}
                   </li>

@@ -44,7 +44,10 @@ import {
   parseMoneyToCents,
 } from '@/utils/moneyUtils';
 import AccountContentsView from '@apps/runway/components/AccountContentsView';
-import { getContentsParts } from '@apps/runway/utils/accountContents';
+import {
+  getContentsParts,
+  splitPassing,
+} from '@apps/runway/utils/accountContents';
 import type { ContentsRow } from '@apps/runway/utils/accountContents';
 import ItemBadge from '@apps/runway/components/ItemBadge';
 import MemoriesSheet from '@apps/runway/components/MemoriesSheet';
@@ -95,6 +98,7 @@ import CardSheets from '@apps/runway/components/CardSheets';
 import type { OpenedCard } from '@apps/runway/components/CardSheets';
 import { selectAllPurchases } from '@apps/runway/store/selectors/emailSelectors';
 import { afterBackLayersClose } from '@/hooks/useBackHistory';
+import { selectCardMoveRows } from '@apps/runway/store/selectors/cardMoveSelectors';
 import { selectAccountSharesWaiting } from '@apps/runway/store/selectors/waitingMoveSelectors';
 import { selectBankBacking } from '@apps/runway/store/selectors/balanceSelectors';
 import { selectBalances } from '@apps/runway/store/selectors/billCoverSelectors';
@@ -194,6 +198,7 @@ function AccountSheet({
     selectIsLedgerReady(state) ? selectHomeMoves(state, today) : null,
   );
   const allCards = useAppSelector(selectAllCards);
+  const cardMoveRows = useAppSelector(selectCardMoveRows);
   const cardNameOf = getCardNamer(allCards);
   const allPurchases = useAppSelector(selectAllPurchases);
   const [openCard, setOpenCard] = useState<OpenedCard | null>(null);
@@ -525,17 +530,28 @@ function AccountSheet({
       : { id: card.id, issuer: card.issuer, linkId: card.linkId };
   };
   const openWaiting = (door: WaitingDoor) => () => {
-    onClose();
-    if (door.kind === 'payday') openDay(door.dayKey);
-    else afterBackLayersClose(() => void openView('accountMoves'));
+    if (door.kind === 'card')
+      setOpenCard({ cardId: door.cardId, view: 'moves' });
+    else if (door.kind === 'payday') {
+      onClose();
+      openDay(door.dayKey);
+    } else {
+      onClose();
+      afterBackLayersClose(() => void openView('accountMoves'));
+    }
   };
   const toWaitingRows = (
     list: readonly WaitingMove[],
     own: AccountShare,
     kind: 'waiting' | 'arriving',
-  ): ContentsRow[] =>
-    [...new Set(list.map((move) => move.otherAccountId))].map((otherId) => {
-      const moves = list.filter((move) => move.otherAccountId === otherId);
+  ): ContentsRow[] => {
+    const keyOf = (move: WaitingMove) =>
+      move.door.kind === 'card'
+        ? `${move.otherAccountId}-card-${move.door.cardId}`
+        : move.otherAccountId;
+    return [...new Set(list.map(keyOf))].map((key) => {
+      const moves = list.filter((move) => keyOf(move) === key);
+      const otherId = moves[0].otherAccountId;
       const names = [
         ...new Set(
           moves.flatMap((move) =>
@@ -543,14 +559,17 @@ function AccountSheet({
           ),
         ),
       ];
-      const codes = [...new Set(moves.flatMap((move) => move.code ?? []))];
       const otherName = accountNameOf(otherId);
       return {
-        id: `${kind}-${otherId}`,
+        id: `${kind}-${key}`,
         name:
           kind === 'waiting'
             ? ACCOUNT_WORDS.waitingTo(otherName)
             : ACCOUNT_WORDS.comingFrom(otherName),
+        chip:
+          kind === 'waiting'
+            ? ACCOUNT_WORDS.chipToMove
+            : ACCOUNT_WORDS.chipComing,
         emoji: null,
         cents: moves.reduce((sum, move) => sum + move.cents, 0),
         kind,
@@ -558,16 +577,25 @@ function AccountSheet({
         route: {
           fromAccountId: kind === 'waiting' ? own.accountId : otherId,
           toAccountId: kind === 'waiting' ? otherId : own.accountId,
-          code: codes.length === 1 ? codes[0] : null,
+          codes: [...new Set(moves.flatMap((move) => move.code ?? []))],
         },
         open: openWaiting(moves[0].door),
       };
     });
+  };
   const getShareRows = (own: AccountShare): ContentsRow[] => {
+    const cardArrivals = own.waitingIn.filter(
+      (move) => move.door.kind === 'card',
+    );
+    const split = splitPassing(
+      own.waitingIn.filter((move) => move.door.kind !== 'card'),
+      own.waitingOut,
+      own.accountId,
+    );
     const keptCents = new Map(
       [...own.held, ...own.counted].map((line) => [line.id, line.cents]),
     );
-    const arrivingByItem = own.waitingIn
+    const arrivingByItem = split.arriving
       .flatMap((move) => move.items)
       .reduce(
         (byId, item) =>
@@ -582,13 +610,13 @@ function AccountSheet({
     );
     const passingCents = Math.max(
       0,
-      own.waitingIn.reduce((sum, move) => sum + move.cents, 0) - absorbedCents,
+      split.arriving.reduce((sum, move) => sum + move.cents, 0) - absorbedCents,
     );
     const withArriving = (row: ContentsRow): ContentsRow => ({
       ...row,
       barCents: Math.max(0, row.cents - (arrivingByItem.get(row.id) ?? 0)),
     });
-    const waitingRows = toWaitingRows(own.waitingOut, own, 'waiting');
+    const waitingRows = toWaitingRows(split.leaving, own, 'waiting');
     const waitingBarLeft = Math.max(
       0,
       waitingRows.reduce((sum, row) => sum + row.cents, 0) - passingCents,
@@ -599,6 +627,32 @@ function AccountSheet({
         rows.reduce((sum, done) => sum + (done.barCents ?? 0), 0);
       return [...rows, { ...row, barCents: Math.min(row.cents, left) }];
     }, []);
+    const passingRows = split.passing.map((entry): ContentsRow => ({
+      id: `passing-${entry.fromAccountId}-${entry.toAccountId}`,
+      name: ACCOUNT_WORDS.passingThrough,
+      chip: ACCOUNT_WORDS.passingThrough,
+      emoji: null,
+      cents: entry.cents,
+      kind: 'passing',
+      detail: [
+        ACCOUNT_WORDS.passingRoute(
+          accountNameOf(entry.fromAccountId),
+          accountNameOf(entry.toAccountId),
+        ),
+        ...(entry.names.length > 0 ? [joinNames(entry.names)] : []),
+      ].join(' · '),
+      route: {
+        fromAccountId: entry.fromAccountId,
+        toAccountId: entry.toAccountId,
+        codes: entry.codes,
+      },
+      barCents: 0,
+      open: openWaiting(entry.door),
+    }));
+    const cardCodeOf = (cardId: string) =>
+      cardMoveRows.find(
+        (row) => row.cardId === cardId && row.fromAccountId === own.accountId,
+      )?.code ?? null;
     return [
       ...own.held.flatMap((line) => toNamedRow(line, 'held').map(withArriving)),
       ...own.counted.flatMap((line) =>
@@ -620,6 +674,7 @@ function AccountSheet({
           cents: entry.cents,
           kind: 'card',
           card: cardOf(entry.cardId),
+          code: movesTo === undefined ? null : cardCodeOf(entry.cardId),
           detail:
             movesTo === undefined
               ? what
@@ -649,10 +704,11 @@ function AccountSheet({
             },
           ]
         : []),
-      ...toWaitingRows(own.waitingIn, own, 'arriving').map((row) => ({
-        ...row,
-        barCents: 0,
-      })),
+      ...passingRows,
+      ...[
+        ...toWaitingRows(split.arriving, own, 'arriving'),
+        ...toWaitingRows(cardArrivals, own, 'arriving'),
+      ].map((row) => ({ ...row, barCents: 0 })),
     ];
   };
   const notExplained = breakdown.notExplainedCents;
@@ -696,6 +752,18 @@ function AccountSheet({
     share !== null
       ? getShareRows(share)
       : [...contentsRows, ...freeRow, ...notExplainedRow];
+  const sumOf = (kind: ContentsRow['kind']) =>
+    allContentsRows
+      .filter((row) => row.kind === kind)
+      .reduce((total, row) => total + row.cents, 0);
+  const frontLine =
+    sumOf('passing') > 0
+      ? ACCOUNT_WORDS.frontPassing(formatCents(sumOf('passing')))
+      : sumOf('waiting') > 0
+        ? ACCOUNT_WORDS.frontToMove(formatCents(sumOf('waiting')))
+        : sumOf('arriving') > 0
+          ? ACCOUNT_WORDS.frontComing(formatCents(sumOf('arriving')))
+          : null;
   const gapCents =
     share !== null
       ? share.freeCents !== null && share.freeCents < 0
@@ -1155,6 +1223,11 @@ function AccountSheet({
                 <span className='block text-[15px] leading-5'>
                   {ACCOUNT_WORDS.holdsTitle}
                 </span>
+                {frontLine !== null && (
+                  <span className='text-muted-foreground block text-[13px] leading-4'>
+                    {mask(frontLine)}
+                  </span>
+                )}
                 {!isUnscaled && (
                   <SegmentedBar
                     isCompact

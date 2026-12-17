@@ -1,10 +1,13 @@
+import { getCardMoveCode } from '@apps/runway/engine/cardMoveCodes';
 import { DAY_MS } from '@apps/runway/engine/dates';
+import { findCodesIn } from '@apps/runway/engine/transferCodes';
 import type {
   Cents,
   CardMoveDone,
   CardMoveRecord,
   CardMovesSealed,
   DateOnly,
+  OpenAccount,
   OpenPurchase,
 } from '@apps/runway/types';
 
@@ -120,6 +123,8 @@ export interface OwnAccountMove {
   toAccountId: string;
   cents: Cents;
   on: DateOnly;
+  /** What the bank's two sides say, where a memo code may be. */
+  text?: string;
 }
 
 /** An own-account move with what names it: the money-out purchase's id, both sides' ids and their bank text. */
@@ -171,37 +176,61 @@ export const getOwnAccountMoves = (
 const matchLanded = (
   records: readonly CardMoveRecord[],
   moves: readonly OwnAccountMove[],
+  accounts: readonly Pick<OpenAccount, 'id' | 'institution'>[],
 ): { recordId: string; moveIndex: number }[] => {
-  const used = new Set<number>();
-  return [...records]
-    .sort((a, b) => a.movedOn - b.movedOn || a.createdAt - b.createdAt)
-    .flatMap((record) => {
-      const index = moves.findIndex(
-        (move, at) =>
-          !used.has(at) &&
-          move.fromAccountId === record.fromAccountId &&
-          move.toAccountId === record.toAccountId &&
-          move.cents === record.cents &&
-          move.on >= record.movedOn,
-      );
-      if (index === -1) return [];
-      used.add(index);
-      return [{ recordId: record.id, moveIndex: index }];
-    });
+  const sorted = [...records].sort(
+    (a, b) => a.movedOn - b.movedOn || a.createdAt - b.createdAt,
+  );
+  const isLate = (move: OwnAccountMove, record: CardMoveRecord) =>
+    move.on >= record.movedOn;
+  const byCode = sorted.reduce<Map<string, number>>((found, record) => {
+    const code = getCardMoveCode(record.cardId, record.dueOn, record, accounts);
+    const taken = new Set(found.values());
+    const index =
+      code === null
+        ? -1
+        : moves.findIndex(
+            (move, at) =>
+              !taken.has(at) &&
+              isLate(move, record) &&
+              findCodesIn(move.text ?? '').includes(code),
+          );
+    return index === -1 ? found : found.set(record.id, index);
+  }, new Map());
+  // A transfer that carries any code belongs to what that code names, so it is never matched by route alone.
+  const byRoute = sorted.reduce((found, record) => {
+    if (found.has(record.id)) return found;
+    const taken = new Set(found.values());
+    const index = moves.findIndex(
+      (move, at) =>
+        !taken.has(at) &&
+        move.fromAccountId === record.fromAccountId &&
+        move.toAccountId === record.toAccountId &&
+        move.cents === record.cents &&
+        isLate(move, record) &&
+        findCodesIn(move.text ?? '').length === 0,
+    );
+    return index === -1 ? found : found.set(record.id, index);
+  }, byCode);
+  return [...byRoute].map(([recordId, moveIndex]) => ({ recordId, moveIndex }));
 };
 
-/** A record has landed once an own-account move of the same route and cents is dated on or after its day, however late the bank pairs it; each move lands at most one record, the oldest first. */
+/** A record has landed once an own-account move carrying its route's memo code, or else one of the same route and cents with no code, is dated on or after its day, however late the bank pairs it; each move lands at most one record, the oldest first. */
 export const getLandedRecordIds = (
   records: readonly CardMoveRecord[],
   moves: readonly OwnAccountMove[],
+  accounts: readonly Pick<OpenAccount, 'id' | 'institution'>[] = [],
 ): Set<string> =>
-  new Set(matchLanded(records, moves).map((match) => match.recordId));
+  new Set(matchLanded(records, moves, accounts).map((match) => match.recordId));
 
 /** The own-account moves the recorded card moves have landed on, by the money-out purchase's id. */
 export const getLandedMoveIds = (
   records: readonly CardMoveRecord[],
   moves: readonly NamedOwnAccountMove[],
+  accounts: readonly Pick<OpenAccount, 'id' | 'institution'>[] = [],
 ): Set<string> =>
   new Set(
-    matchLanded(records, moves).map((match) => moves[match.moveIndex].id),
+    matchLanded(records, moves, accounts).map(
+      (match) => moves[match.moveIndex].id,
+    ),
   );

@@ -4,6 +4,7 @@ import { Button } from '@moondreamsdev/dreamer-ui/components';
 
 import AmountHero from '@/components/AmountHero';
 import BackLink from '@/components/BackLink';
+import CodeChip from '@/components/CodeChip';
 import FoldedDateField from '@/components/FoldedDateField';
 import ModalFooterActions from '@/components/ModalFooterActions';
 import RevealChip from '@/components/RevealChip';
@@ -16,7 +17,13 @@ import {
 } from '@/utils/moneyUtils';
 import { ActionTitle } from '@apps/runway/components/ActionSection';
 import HopRoute from '@apps/runway/components/HopRoute';
-import { CARD_MOVE_WORDS, MAX_PURCHASE_CENTS } from '@apps/runway/constants';
+import { getCardMoveCode } from '@apps/runway/engine/cardMoveCodes';
+import {
+  ACCOUNT_MOVE_WORDS,
+  CARD_MOVE_WORDS,
+  MAX_PURCHASE_CENTS,
+  MOVE_MONEY_WORDS,
+} from '@apps/runway/constants';
 import { useCardMoveWrites } from '@apps/runway/hooks/useCardMoveWrites';
 import { useMaskedText } from '@apps/runway/hooks/useMaskedText';
 import type { CardMoveRow } from '@apps/runway/store/selectors/cardMoveSelectors';
@@ -65,6 +72,7 @@ function CardMoveAmountView({
     const account = accounts.find((entry) => entry.id === id);
     return account ? getAccountMoveName(account, accounts) : '';
   };
+  const code = getCardMoveCode(row.cardId, dueOn, row, accounts);
   const save = () => {
     if (cents === null || movedOn === null) return;
     const isSaved = writes.record(
@@ -105,6 +113,18 @@ function CardMoveAmountView({
         toName={nameOf(row.toAccountId)}
         accounts={accounts}
       />
+      {code === null ? (
+        <p className='text-muted-foreground text-sm'>
+          {MOVE_MONEY_WORDS.todoNoCodeHelp}
+        </p>
+      ) : (
+        <div className='space-y-1.5'>
+          <CodeChip code={code} label={ACCOUNT_MOVE_WORDS.copyCode} />
+          <p className='text-muted-foreground text-sm'>
+            {MOVE_MONEY_WORDS.codeHelp(code)}
+          </p>
+        </div>
+      )}
       <AmountHero
         label={CARD_MOVE_WORDS.amountLabel}
         value={amount}

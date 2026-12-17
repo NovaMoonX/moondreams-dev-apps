@@ -5396,6 +5396,15 @@ export const ACCOUNT_WORDS = {
   freeToSpendLine: 'Free to Spend',
   waitingTo: (name: string) => `Waiting to move to ${name}`,
   comingFrom: (name: string) => `Coming from ${name}`,
+  passingThrough: 'Passing through',
+  passingRoute: (from: string, to: string) => `From ${from}, on to ${to}`,
+  whyPassing:
+    'Money for something kept in another account that is on its way through here. It is not in the balance yet, so it takes nothing from what is free.',
+  chipToMove: 'To move',
+  chipComing: 'Coming',
+  frontPassing: (amount: string) => `${amount} passing through`,
+  frontToMove: (amount: string) => `${amount} to move`,
+  frontComing: (amount: string) => `${amount} coming`,
   waitingMovesTo: (name: string) => `Moves to ${name}`,
   whyWaiting:
     'Money here that is for something kept in another account, until you make the transfer.',
@@ -7277,8 +7286,7 @@ export const MOVE_MONEY_WORDS = {
   discardMessage: 'Nothing has been moved yet.',
   moved: (amount: string, to: string) => `Moved ${amount} to ${to}`,
   todoTitle: 'To move in your bank',
-  todoIntro:
-    'Your plan already counts these. Move the money in your bank, with the code in its memo where there is one.',
+  todoIntro: 'Counted in your plan. Move each in your bank.',
   todoRowAria: (amount: string, route: string, code: string | null) =>
     code === null
       ? `${amount}, ${route}. Open`
@@ -7286,8 +7294,8 @@ export const MOVE_MONEY_WORDS = {
   reached: (account: string) => `Reached ${account}`,
   todoSheetTitle: (amount: string) => `Move ${amount} in your bank`,
   todoCodeHelp: 'Put this code in your bank transfer’s memo.',
-  todoNoCodeHelp:
-    'Between two banks a transfer takes no memo. Just move the amount.',
+  todoNoCodeHelp: 'Different banks: move it without a memo code.',
+  todoNoCodeRow: 'No memo between banks',
   todoUndo: 'Undo this move',
   todoUndoSub:
     'Takes it back in your plan, and the bank transfer is no longer needed',

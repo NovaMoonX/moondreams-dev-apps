@@ -206,17 +206,25 @@ function TodoSheet({
           {todo.reached !== null &&
             ` · ${MOVE_MONEY_WORDS.reached(nameOf(todo.route.toAccountId))}`}
         </p>
-        <div className='border-border bg-card space-y-2 rounded-2xl border p-3'>
-          <span className='text-muted-foreground block text-sm'>
-            {todo.code === null
-              ? MOVE_MONEY_WORDS.todoNoCodeHelp
-              : MOVE_MONEY_WORDS.todoCodeHelp}
-          </span>
-          {todo.code !== null && <CodeChip code={todo.code} isLarge />}
-        </div>
-        <p className='text-muted-foreground text-sm'>
-          {isLink ? MOVE_TODO_WORDS.todoClearsLink : MOVE_TODO_WORDS.todoClears}
-        </p>
+        {todo.code === null ? (
+          <p className='text-muted-foreground text-sm'>
+            {MOVE_MONEY_WORDS.todoNoCodeHelp}
+          </p>
+        ) : (
+          <>
+            <div className='border-border bg-card space-y-2 rounded-2xl border p-3'>
+              <span className='text-muted-foreground block text-sm'>
+                {MOVE_MONEY_WORDS.todoCodeHelp}
+              </span>
+              <CodeChip code={todo.code} isLarge />
+            </div>
+            <p className='text-muted-foreground text-sm'>
+              {isLink
+                ? MOVE_TODO_WORDS.todoClearsLink
+                : MOVE_TODO_WORDS.todoClears}
+            </p>
+          </>
+        )}
         {undoInput !== null && (
           <ActionGroup isRoomy>
             <ActionRow
@@ -273,6 +281,7 @@ function TodoList({ todos }: { todos: readonly HolderMoveTodo[] }) {
                   detailNode={
                     <span className='block space-y-0.5'>
                       <HopRoute
+                        isOneLine
                         fromAccountId={todo.route.fromAccountId}
                         fromName={from}
                         toAccountId={todo.route.toAccountId}
@@ -295,11 +304,15 @@ function TodoList({ todos }: { todos: readonly HolderMoveTodo[] }) {
                   )}
                   onOpen={() => setOpenId(todo.moveId)}
                 />
-                {todo.code !== null && (
-                  <li className='pt-2 pr-3 pb-2.5 pl-15'>
+                <li className='pr-3 pb-2.5 pl-15'>
+                  {todo.code === null ? (
+                    <span className='text-muted-foreground block text-[13px] leading-4'>
+                      {MOVE_MONEY_WORDS.todoNoCodeRow}
+                    </span>
+                  ) : (
                     <CodeChip code={todo.code} />
-                  </li>
-                )}
+                  )}
+                </li>
               </ul>
             </li>
           );

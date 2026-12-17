@@ -46,7 +46,7 @@ const selectHolderTodoState = createSelector(
       zone: null,
       bankMoves,
       usedBankMoveIds: new Set([
-        ...getLandedMoveIds(records, bankMoves),
+        ...getLandedMoveIds(records, bankMoves, accounts),
         ...bankMoves.flatMap((move) =>
           move.purchaseIds.some((id) => ticked.has(id)) ? [move.id] : [],
         ),
