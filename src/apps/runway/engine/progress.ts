@@ -193,7 +193,7 @@ export function collectCardPaid(
   return result;
 }
 
-/** One transfer that no later move reverses and that is not dated before the starting day. */
+/** One transfer that no later move reverses and that is not dated before the starting day; a move of Free to Spend between two accounts changes no item and is left out. */
 export interface TransferEntry {
   moveId: string;
   on: DateOnly;
@@ -218,7 +218,8 @@ export function collectTransferEntries(
     move.reversesMoveId ||
     reversed.has(move.id) ||
     startDate === null ||
-    move.date < startDate
+    move.date < startDate ||
+    (move.payload.fromId === null && move.payload.toId === null)
       ? []
       : [
           {

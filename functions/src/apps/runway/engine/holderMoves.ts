@@ -1,0 +1,227 @@
+// Generated from src/apps/runway/engine/holderMoves.ts by scripts/checks/serverCopies.ts. Do not edit; run npm run connections:vendor.
+import { DAY_MS } from './dates.js';
+import {
+  findCodesIn,
+  getTransferCode,
+} from './transferCodes.js';
+import type {
+  Cents,
+  DateOnly,
+  Level,
+  MoveRoute,
+  OpenAccount,
+  OpenMove,
+} from '../runwayTypes.js';
+
+/** How long a move that has not reached the bank is listed, from its day. */
+const LISTED_DAYS = 30;
+/** How long a move that reached the bank is listed after it did. */
+const REACHED_DAYS = 7;
+/** How far after the move's day a bank transfer of the same route and amount can still be it. */
+const MATCH_DAYS = 7;
+
+/** The memo code ("RW-K7P2") a bank transfer carries to say which move between two accounts it is; worked out from the move and its route, so it is the same on every device. */
+export const getHolderMoveCode = (moveId: string, route: MoveRoute): string =>
+  getTransferCode(moveId, route.fromAccountId, route.toAccountId);
+
+/** One paired transfer between the person's own accounts the bank showed, both sides' bank text joined. */
+export interface HolderBankMove {
+  /** The money-out side's purchase id, which names the transfer. */
+  id: string;
+  /** Both sides' purchase ids. */
+  purchaseIds: readonly string[];
+  fromAccountId: string;
+  toAccountId: string;
+  cents: Cents;
+  on: DateOnly;
+  text: string;
+}
+
+export interface HolderMoveTodo {
+  moveId: string;
+  /** The move's day. */
+  date: DateOnly;
+  route: MoveRoute;
+  cents: Cents;
+  code: string;
+  /** The bank transfer that carried it, once seen (Link only); `purchaseIds` is that transfer's id. */
+  reached: { purchaseIds: string[]; date: DateOnly } | null;
+}
+
+export interface HolderMoveInput {
+  moves: readonly OpenMove[];
+  level: Level;
+  today: DateOnly;
+  /** The transfers between own accounts that the bank paired; used only at Link. */
+  bankMoves: readonly HolderBankMove[];
+  /** The `id` of each bank transfer a payday tick or a card move already holds. */
+  usedBankMoveIds: ReadonlySet<string>;
+  accounts: readonly Pick<OpenAccount, 'id' | 'balanceOn'>[];
+}
+
+interface Candidate {
+  moveId: string;
+  date: DateOnly;
+  route: MoveRoute;
+  cents: Cents;
+  code: string;
+  /** The day the move was taken back; a bank transfer after it is not this move. */
+  until: DateOnly | null;
+}
+
+type Reach = { bank: HolderBankMove; on: DateOnly };
+
+const toCandidate = (
+  move: OpenMove,
+  until: DateOnly | null,
+): Candidate | null =>
+  move.kind !== 'transfer' || (move.payload.route ?? null) === null
+    ? null
+    : {
+        moveId: move.id,
+        date: move.date,
+        route: move.payload.route as MoveRoute,
+        cents: move.payload.cents,
+        code: getHolderMoveCode(move.id, move.payload.route as MoveRoute),
+        until,
+      };
+
+/** The codes of every move between two accounts, a taken-back one and its reversal included. */
+export const getHolderMoveCodes = (moves: readonly OpenMove[]): Set<string> =>
+  new Set(
+    moves.flatMap((move) => {
+      const found = toCandidate(move, null);
+      return found === null ? [] : [found.code];
+    }),
+  );
+
+const isSameRoute = (bank: HolderBankMove, route: MoveRoute) =>
+  bank.fromAccountId === route.fromAccountId &&
+  bank.toAccountId === route.toAccountId;
+
+/** Matches each candidate to at most one bank transfer: a transfer whose text carries the code first, then the same route and exact amount dated from the move's day within a week, oldest move first; a transfer carrying any move's code is never matched by route. */
+const reachAll = (
+  candidates: readonly Candidate[],
+  banks: readonly HolderBankMove[],
+  allCodes: ReadonlySet<string>,
+): Map<string, Reach> => {
+  const sorted = [...candidates].sort(
+    (a, b) => a.date - b.date || a.moveId.localeCompare(b.moveId),
+  );
+  const isInTime = (candidate: Candidate, bank: HolderBankMove) =>
+    candidate.until === null || bank.on <= candidate.until;
+  const byCode = sorted.reduce<{
+    taken: Set<string>;
+    found: Map<string, Reach>;
+  }>(
+    (state, candidate) => {
+      const bank = banks.find(
+        (entry) =>
+          !state.taken.has(entry.id) &&
+          isInTime(candidate, entry) &&
+          findCodesIn(entry.text).includes(candidate.code),
+      );
+      if (bank === undefined) return state;
+      state.taken.add(bank.id);
+      state.found.set(candidate.moveId, { bank, on: bank.on });
+      return state;
+    },
+    { taken: new Set(), found: new Map() },
+  );
+  return sorted.reduce((state, candidate) => {
+    if (state.found.has(candidate.moveId)) return state;
+    const bank = banks.find(
+      (entry) =>
+        !byCode.taken.has(entry.id) &&
+        isInTime(candidate, entry) &&
+        isSameRoute(entry, candidate.route) &&
+        entry.cents === candidate.cents &&
+        entry.on >= candidate.date &&
+        entry.on - candidate.date <= MATCH_DAYS * DAY_MS &&
+        !findCodesIn(entry.text).some((code) => allCodes.has(code)),
+    );
+    if (bank === undefined) return state;
+    byCode.taken.add(bank.id);
+    state.found.set(candidate.moveId, { bank, on: bank.on });
+    return state;
+  }, byCode).found;
+};
+
+const toTodo = (candidate: Candidate, reach: Reach | undefined) =>
+  ({
+    moveId: candidate.moveId,
+    date: candidate.date,
+    route: candidate.route,
+    cents: candidate.cents,
+    code: candidate.code,
+    reached:
+      reach === undefined
+        ? null
+        : { purchaseIds: [...reach.bank.purchaseIds], date: reach.on },
+  }) satisfies HolderMoveTodo;
+
+/** The bank transfers still to make for moves between two accounts, newest first: each is listed from its day for 30 days, a reached one for a week after it did. Only Link sees a transfer arrive; below it a move drops once both accounts' typed balances are dated on or after it. A move taken back before it reached drops with its reversal; after, the reversal is a transfer of its own, the route swapped. */
+export function getHolderMoveTodos(input: HolderMoveInput): HolderMoveTodo[] {
+  const reversals = new Map(
+    input.moves.flatMap((move) =>
+      move.kind === 'transfer' && move.reversesMoveId
+        ? [[move.reversesMoveId, move] as const]
+        : [],
+    ),
+  );
+  const originals = input.moves.flatMap((move) => {
+    if (move.kind !== 'transfer' || move.reversesMoveId) return [];
+    const found = toCandidate(move, reversals.get(move.id)?.date ?? null);
+    return found === null ? [] : [found];
+  });
+  const allCodes = getHolderMoveCodes(input.moves);
+  const banks =
+    input.level === 'link'
+      ? input.bankMoves.filter((bank) => !input.usedBankMoveIds.has(bank.id))
+      : [];
+  const reached = reachAll(originals, banks, allCodes);
+  const taken = new Set(Array.from(reached.values(), (hit) => hit.bank.id));
+  const reversalCandidates = originals.flatMap((original) => {
+    const reversal = reversals.get(original.moveId);
+    if (reversal === undefined || !reached.has(original.moveId)) return [];
+    const found = toCandidate(reversal, null);
+    return found === null ? [] : [found];
+  });
+  const reversalReached = reachAll(
+    reversalCandidates,
+    banks.filter((bank) => !taken.has(bank.id)),
+    allCodes,
+  );
+  const todos = [
+    ...originals.flatMap((candidate) =>
+      reversals.has(candidate.moveId) && !reached.has(candidate.moveId)
+        ? []
+        : [toTodo(candidate, reached.get(candidate.moveId))],
+    ),
+    ...reversalCandidates.map((candidate) =>
+      toTodo(candidate, reversalReached.get(candidate.moveId)),
+    ),
+  ];
+  const typedOn = (accountId: string) =>
+    input.accounts.find((account) => account.id === accountId)?.balanceOn ??
+    null;
+  const isCovered = (todo: HolderMoveTodo) => {
+    const from = typedOn(todo.route.fromAccountId);
+    const to = typedOn(todo.route.toAccountId);
+    return from !== null && to !== null && from >= todo.date && to >= todo.date;
+  };
+  return todos
+    .filter((todo) =>
+      todo.reached !== null
+        ? input.today - todo.reached.date <= REACHED_DAYS * DAY_MS
+        : input.today - todo.date < LISTED_DAYS * DAY_MS &&
+          (input.level === 'link' || !isCovered(todo)),
+    )
+    .sort((a, b) => b.date - a.date || a.moveId.localeCompare(b.moveId));
+}
+
+/** The ids of every purchase a bank transfer that these to-dos reached is made of, for what must not count such a transfer a second time. */
+export const getReachedBankIds = (
+  todos: readonly HolderMoveTodo[],
+): Set<string> =>
+  new Set(todos.flatMap((todo) => todo.reached?.purchaseIds ?? []));

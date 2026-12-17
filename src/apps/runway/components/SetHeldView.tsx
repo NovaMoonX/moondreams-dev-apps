@@ -325,6 +325,7 @@ function SetHeldView({
         toId,
         cents,
         isOutside,
+        route: null,
         leftCents: heldCents,
         note: null,
         summary,

@@ -28,6 +28,7 @@ export function useShortfallMove() {
         toId: envelopeId,
         cents,
         isOutside: false,
+        route: null,
         leftCents: 0,
         note: null,
         summary: MOVE_WORDS.summary(money, FREE_NAME, name),

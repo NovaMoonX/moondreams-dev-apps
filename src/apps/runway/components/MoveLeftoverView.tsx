@@ -253,6 +253,7 @@ function MoveLeftoverView({
         toId,
         cents,
         isOutside: false,
+        route: null,
         leftCents,
         note: why,
         summary: MOVE_WORDS.summary(money, name, toName),

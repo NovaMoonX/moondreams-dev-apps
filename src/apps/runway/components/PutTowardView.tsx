@@ -186,6 +186,7 @@ function PutTowardView({
         toId: itemId,
         cents,
         isOutside,
+        route: null,
         leftCents: leftCents === Infinity ? 0 : leftCents,
         note: null,
         summary: HORIZON_WORDS.putAdded(money, fromName, name),

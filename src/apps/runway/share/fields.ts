@@ -716,6 +716,7 @@ const CHANGE_MOVE_FIELDS = {
   cents: 'never',
   note: 'never',
   isOutside: 'notUseful',
+  route: 'notUseful',
   undoText: 'notUseful',
   isUndo: 'notUseful',
   bill: 'notUseful',
@@ -785,6 +786,7 @@ const TRANSFER_SEALED_FIELDS = {
   cents: 'never',
   note: 'never',
   isOutside: 'notUseful',
+  route: 'notUseful',
 } satisfies Record<keyof TransferSealed, ShareDecision>;
 
 const START_SEALED_FIELDS = {

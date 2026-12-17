@@ -9,6 +9,7 @@ import {
   PAIR_WORDS,
 } from '@apps/runway/constants';
 import { todayAsUtcDate } from '@apps/runway/engine/dates';
+import { getHolderMoveCodes } from '@apps/runway/engine/holderMoves';
 import { toMerchantKey } from '@apps/runway/engine/rules';
 import {
   describePurchaseMatch,
@@ -291,9 +292,11 @@ async function tickMove(
   const codes = [out, into].flatMap((side) =>
     findCodesIn(`${side.merchant ?? ''} ${side.bankName ?? ''}`),
   );
+  const holderCodes = getHolderMoveCodes(state.runway.moves);
+  const isHolderMove = codes.some((code) => holderCodes.has(code));
   const tick =
     (codes.length > 0 ? selectCodeTick(state, today, codes) : null) ??
-    (into.accountId === null
+    (into.accountId === null || isHolderMove
       ? null
       : selectMoveTick(state, today, into.accountId, into.date, out.accountId));
   const unticked =

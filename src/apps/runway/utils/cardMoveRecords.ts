@@ -122,13 +122,27 @@ export interface OwnAccountMove {
   on: DateOnly;
 }
 
+/** An own-account move with what names it: the money-out purchase's id, both sides' ids and their bank text. */
+export interface NamedOwnAccountMove extends OwnAccountMove {
+  id: string;
+  purchaseIds: readonly string[];
+  text: string;
+}
+
 /** The paired transfers between the person's own accounts, as the account shares read them: the money-out side names the from account, its partner the to account. */
 export const getOwnAccountMoves = (
   purchases: readonly Pick<
     OpenPurchase,
-    'id' | 'pairedWithId' | 'pairKind' | 'amountCents' | 'accountId' | 'date'
+    | 'id'
+    | 'pairedWithId'
+    | 'pairKind'
+    | 'amountCents'
+    | 'accountId'
+    | 'date'
+    | 'merchant'
+    | 'bankName'
   >[],
-): OwnAccountMove[] =>
+): NamedOwnAccountMove[] =>
   purchases.flatMap((into) => {
     const out = purchases.find((purchase) => purchase.id === into.pairedWithId);
     return into.pairKind === 'transfer' &&
@@ -140,6 +154,11 @@ export const getOwnAccountMoves = (
       into.accountId !== null
       ? [
           {
+            id: out.id,
+            purchaseIds: [out.id, into.id],
+            text: [out, into]
+              .map((side) => `${side.merchant ?? ''} ${side.bankName ?? ''}`)
+              .join(' '),
             fromAccountId: out.accountId,
             toAccountId: into.accountId,
             cents: out.amountCents,
@@ -149,27 +168,40 @@ export const getOwnAccountMoves = (
       : [];
   });
 
+const matchLanded = (
+  records: readonly CardMoveRecord[],
+  moves: readonly OwnAccountMove[],
+): { recordId: string; moveIndex: number }[] => {
+  const used = new Set<number>();
+  return [...records]
+    .sort((a, b) => a.movedOn - b.movedOn || a.createdAt - b.createdAt)
+    .flatMap((record) => {
+      const index = moves.findIndex(
+        (move, at) =>
+          !used.has(at) &&
+          move.fromAccountId === record.fromAccountId &&
+          move.toAccountId === record.toAccountId &&
+          move.cents === record.cents &&
+          move.on >= record.movedOn,
+      );
+      if (index === -1) return [];
+      used.add(index);
+      return [{ recordId: record.id, moveIndex: index }];
+    });
+};
+
 /** A record has landed once an own-account move of the same route and cents is dated on or after its day, however late the bank pairs it; each move lands at most one record, the oldest first. */
 export const getLandedRecordIds = (
   records: readonly CardMoveRecord[],
   moves: readonly OwnAccountMove[],
-): Set<string> => {
-  const used = new Set<number>();
-  return new Set(
-    [...records]
-      .sort((a, b) => a.movedOn - b.movedOn || a.createdAt - b.createdAt)
-      .flatMap((record) => {
-        const index = moves.findIndex(
-          (move, at) =>
-            !used.has(at) &&
-            move.fromAccountId === record.fromAccountId &&
-            move.toAccountId === record.toAccountId &&
-            move.cents === record.cents &&
-            move.on >= record.movedOn,
-        );
-        if (index === -1) return [];
-        used.add(index);
-        return [record.id];
-      }),
+): Set<string> =>
+  new Set(matchLanded(records, moves).map((match) => match.recordId));
+
+/** The own-account moves the recorded card moves have landed on, by the money-out purchase's id. */
+export const getLandedMoveIds = (
+  records: readonly CardMoveRecord[],
+  moves: readonly NamedOwnAccountMove[],
+): Set<string> =>
+  new Set(
+    matchLanded(records, moves).map((match) => moves[match.moveIndex].id),
   );
-};

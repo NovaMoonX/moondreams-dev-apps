@@ -52,6 +52,8 @@ export interface AccountSharesInput {
   /** The window and Needs a home together. */
   purchases: readonly SharePurchase[];
   twinnedEmailIds?: ReadonlySet<string>;
+  /** Purchases a move between two accounts already holds as its bank transfer; such a pair is not counted as moving a card's money. */
+  claimedPurchaseIds?: ReadonlySet<string>;
 }
 
 export interface ShareItem {
@@ -263,6 +265,8 @@ export function getAccountShares(input: AccountSharesInput): AccountShares {
     return into.pairKind === 'transfer' &&
       into.amountCents < 0 &&
       out !== undefined &&
+      !input.claimedPurchaseIds?.has(out.id) &&
+      !input.claimedPurchaseIds?.has(into.id) &&
       out.pairedWithId === into.id &&
       out.amountCents === -into.amountCents &&
       out.accountId !== null &&
