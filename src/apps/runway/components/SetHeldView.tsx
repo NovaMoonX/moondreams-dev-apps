@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react';
 
-import { Check, ChevronDown, Lock } from 'lucide-react';
+import { Check, ChevronDown, LogIn, Lock, Wallet } from 'lucide-react';
 
 import { Button } from '@moondreamsdev/dreamer-ui/components';
 import { useToast } from '@moondreamsdev/dreamer-ui/hooks';
@@ -50,6 +50,7 @@ import {
   selectAccounts,
   selectEnvelopes,
   selectGoals,
+  selectItemLooks,
   selectMainAccountId,
 } from '@apps/runway/store/selectors/runwaySelectors';
 import type { Cents, MoveRoute, OpenMove } from '@apps/runway/types';
@@ -90,7 +91,10 @@ interface Option {
   lock: string | null;
   spareCents: Cents | null;
   name: string;
-  isOwnAccount?: boolean;
+  /** The account whose logo leads the row, and the line under its title. */
+  accountId?: string | null;
+  line?: string | null;
+  itemId?: string | null;
 }
 
 interface OtherPlace {
@@ -142,6 +146,7 @@ function SetHeldView({
   const level = useAppSelector(selectLevel);
   const isLink = level === 'link';
   const accounts = useAppSelector(selectAccounts);
+  const itemLooks = useAppSelector(selectItemLooks);
   const mainAccountId = useAppSelector(selectMainAccountId);
   const shares = useAppSelector((state) =>
     selectAccountSharesWaiting(state, today),
@@ -230,7 +235,7 @@ function SetHeldView({
             lock: isRaising ? accountLock : null,
             spareCents: account.spareCents,
             name: account.name,
-            isOwnAccount: true,
+            accountId,
           },
         ]),
     ...(isLink
@@ -309,7 +314,8 @@ function SetHeldView({
                 : [
                     {
                       key: `free:${other.id}`,
-                      title: SET_HELD_WORDS.otherFree.title,
+                      title: other.name,
+                      accountId: other.id,
                       ...describeOther(
                         share.freeCents,
                         SET_HELD_WORDS.otherFree,
@@ -339,6 +345,9 @@ function SetHeldView({
                 return {
                   key: `item:${place.id}`,
                   title: place.name,
+                  accountId: other.id,
+                  itemId: place.id,
+                  line: SET_HELD_WORDS.keptIn(other.name),
                   ...describeOther(
                     spareCents,
                     SET_HELD_WORDS.otherItem,
@@ -572,7 +581,8 @@ function SetHeldView({
   const matches = (option: Option) =>
     needle === '' ||
     option.title.toLowerCase().includes(needle) ||
-    option.name.toLowerCase().includes(needle);
+    option.name.toLowerCase().includes(needle) ||
+    (option.line ?? '').toLowerCase().includes(needle);
   const ownOrdered = isBill
     ? [
         ...ownOptions.filter((option) => option.key === 'free'),
@@ -596,10 +606,42 @@ function SetHeldView({
   const isSearchShown =
     options.filter((option) => option.lock === null).length >=
     RUNWAY_SEARCH_THRESHOLD;
-  const ownBank = accounts.find((entry) => entry.id === accountId) ?? null;
+  const getLine = (option: Option) => {
+    if (option.line != null) return option.line;
+    const bank = accounts.find((entry) => entry.id === option.accountId);
+    return bank === undefined ? null : toAccountChoice(bank).line;
+  };
+  const renderMark = (option: Option) => {
+    if (option.itemId != null) {
+      const emoji = itemLooks.get(option.itemId)?.emoji ?? null;
+      return (
+        <span className='bg-muted flex size-8 shrink-0 items-center justify-center rounded-lg text-base leading-none font-semibold'>
+          {emoji ?? Array.from(option.title.trim())[0]?.toUpperCase() ?? ''}
+        </span>
+      );
+    }
+    const bank =
+      option.accountId == null
+        ? null
+        : (accounts.find((entry) => entry.id === option.accountId) ?? null);
+    if (bank !== null) {
+      return (
+        <span className='flex size-8 shrink-0 items-center justify-center [&>*]:size-8!'>
+          <BankBadge name={bank.institution} linkId={bank.linkId} />
+        </span>
+      );
+    }
+    const Icon = option.key === 'outside' ? LogIn : Wallet;
+    return (
+      <span className='bg-accent text-accent-foreground flex size-8 shrink-0 items-center justify-center rounded-lg'>
+        <Icon className='size-4' aria-hidden='true' />
+      </span>
+    );
+  };
 
   const renderOption = (option: Option) => {
     const isChosen = source === option.key;
+    const line = getLine(option);
     return (
       <Button
         key={option.key}
@@ -614,15 +656,16 @@ function SetHeldView({
         )}
         onClick={() => setPicked({ choice: option.key, isRaising })}
       >
-        {option.isOwnAccount && ownBank !== null && (
-          <span className='contents [&>*]:size-8!'>
-            <BankBadge name={ownBank.institution} linkId={ownBank.linkId} />
-          </span>
-        )}
+        {renderMark(option)}
         <span className='min-w-0 flex-1'>
           <span className='block text-[15px] leading-[1.125rem] font-medium break-words'>
             {option.title}
           </span>
+          {line !== null && (
+            <span className='text-muted-foreground block text-[13px] leading-[1.125rem] break-words'>
+              {line}
+            </span>
+          )}
         </span>
         {option.figure !== null && (
           <span className='shrink-0 text-sm font-medium whitespace-nowrap tabular-nums'>
@@ -633,7 +676,7 @@ function SetHeldView({
           <Check className='text-primary size-4 shrink-0' aria-hidden='true' />
         )}
         {isChosen && (
-          <span className='text-muted-foreground order-last block w-full basis-full pb-0.5 text-[13px] leading-[1.125rem]'>
+          <span className='text-muted-foreground order-last block w-full basis-full pb-0.5 pl-11 text-[13px] leading-[1.125rem]'>
             <MaskedText>{option.body}</MaskedText>
           </span>
         )}
@@ -714,40 +757,22 @@ function SetHeldView({
           <div className='flex flex-col gap-2'>
             {usableOwn.map(renderOption)}
           </div>
-          {usableGroups.map((group) => {
-            const other = accounts.find(
-              (entry) => entry.id === group.accountId,
-            );
-            if (other === undefined) return null;
-            const choice = toAccountChoice(other);
-            return (
-              <div
-                key={group.accountId}
-                role='group'
-                aria-label={other.name}
-                className='flex flex-col gap-2'
-              >
-                <div className='flex items-center gap-3'>
-                  <span className='contents [&>*]:size-8!'>
-                    <BankBadge name={other.institution} linkId={other.linkId} />
-                  </span>
-                  <span className='min-w-0 flex-1'>
-                    <span className='block truncate text-[15px] leading-4 font-medium'>
-                      {choice.name}
-                    </span>
-                    {choice.line !== null && (
-                      <span className='text-muted-foreground block truncate text-[13px] leading-4'>
-                        {choice.line}
-                      </span>
-                    )}
-                  </span>
-                </div>
-                <div className='flex flex-col gap-2'>
-                  {group.options.map(renderOption)}
-                </div>
-              </div>
-            );
-          })}
+          {usableGroups.length > 0 && (
+            <div className='flex flex-col gap-2'>
+              {[
+                ...usableGroups.flatMap((group) =>
+                  group.options.filter(
+                    (option) => option.place.itemId === null,
+                  ),
+                ),
+                ...usableGroups.flatMap((group) =>
+                  group.options.filter(
+                    (option) => option.place.itemId !== null,
+                  ),
+                ),
+              ].map(renderOption)}
+            </div>
+          )}
           {needle !== '' &&
             usableOwn.length + usableGroups.length + lockedOptions.length ===
               0 && (
@@ -777,12 +802,17 @@ function SetHeldView({
                     key={option.key}
                     className='border-border text-muted-foreground flex min-h-12 items-center gap-3 rounded-2xl border border-dashed px-3 py-2'
                   >
+                    <span className='opacity-60'>{renderMark(option)}</span>
                     <span className='min-w-0 flex-1'>
                       <span className='block text-[15px] leading-[1.125rem] font-medium break-words'>
                         {option.title}
                       </span>
                       <span className='block text-[13px] leading-[1.125rem]'>
-                        <MaskedText>{option.lock ?? ''}</MaskedText>
+                        <MaskedText>
+                          {[getLine(option), option.lock]
+                            .filter((part) => part !== null)
+                            .join(' · ')}
+                        </MaskedText>
                       </span>
                     </span>
                     <Lock className='size-4 shrink-0' aria-hidden='true' />
