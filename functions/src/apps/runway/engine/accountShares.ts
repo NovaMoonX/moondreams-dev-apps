@@ -59,14 +59,16 @@ export interface AccountSharesInput {
 }
 
 export type WaitingDoor =
-  { kind: 'payday'; dayKey: string } | { kind: 'todo'; moveId: string };
+  | { kind: 'payday'; dayKey: string }
+  | { kind: 'todo'; moveId: string }
+  | { kind: 'card'; cardId: string };
 
 export interface WaitingMoveInput {
   door: WaitingDoor;
   fromAccountId: string;
   toAccountId: string;
   code: string | null;
-  /** What the money is for; a part with no item (Free to Spend) is shown nowhere, since a balance already holds it. */
+  /** What the money is for; a part with no item (Free to Spend) is shown nowhere, since a balance already holds it. A card's money (door `card`) is taken as given: it is still held where it waits and only shows as coming into the account it moves to, with no share changed. */
   parts: {
     itemId: string | null;
     name: string;
@@ -559,6 +561,32 @@ export function applyWaitingMoves(
       if (!byId.has(move.fromAccountId) || !byId.has(move.toAccountId)) {
         return state;
       }
+      if (move.door.kind === 'card') {
+        const cents = sum(move.parts.map((part) => part.cents));
+        return cents > 0
+          ? {
+              ...state,
+              list: [
+                ...state.list,
+                {
+                  move,
+                  cents,
+                  items: move.parts.flatMap((part) =>
+                    part.itemId === null
+                      ? []
+                      : [
+                          {
+                            id: part.itemId,
+                            name: part.name,
+                            cents: part.cents,
+                          },
+                        ],
+                  ),
+                },
+              ],
+            }
+          : state;
+      }
       const items = move.parts.reduce<WaitingMove['items']>((merged, part) => {
         if (part.itemId === null) return merged;
         const key = `${part.itemId}|${move.fromAccountId}`;
@@ -595,7 +623,10 @@ export function applyWaitingMoves(
         door: move.door,
       });
     const waitingOut = resolved
-      .filter(({ move }) => move.fromAccountId === entry.accountId)
+      .filter(
+        ({ move }) =>
+          move.fromAccountId === entry.accountId && move.door.kind !== 'card',
+      )
       .map(toWaiting((move) => move.toAccountId));
     const waitingIn = resolved
       .filter(({ move }) => move.toAccountId === entry.accountId)
@@ -609,7 +640,11 @@ export function applyWaitingMoves(
           ? null
           : entry.freeCents -
             sum(waitingOut.map((move) => move.cents)) +
-            sum(waitingIn.map((move) => move.cents)),
+            sum(
+              waitingIn
+                .filter((move) => move.door.kind !== 'card')
+                .map((move) => move.cents),
+            ),
     };
   });
   return {

@@ -6,11 +6,15 @@ import {
   type AccountShares,
   type WaitingMoveInput,
 } from '@apps/runway/engine/accountShares';
+import { getCardName } from '@apps/runway/engine/cardNames';
+import { ACCOUNT_WORDS } from '@apps/runway/constants';
 import { selectAccountShares } from '@apps/runway/store/selectors/accountShareSelectors';
+import { selectCardMoveRows } from '@apps/runway/store/selectors/cardMoveSelectors';
 import { selectHolderMoveTodos } from '@apps/runway/store/selectors/holderMoveSelectors';
 import { selectLevel } from '@apps/runway/store/selectors/levelSelectors';
 import { selectHomeMoves } from '@apps/runway/store/selectors/moveSelectors';
 import {
+  selectAllCards,
   selectIsLedgerReady,
   selectItemNames,
 } from '@apps/runway/store/selectors/runwaySelectors';
@@ -28,8 +32,18 @@ const selectWaitingMoveInputs = createSelector(
     selectHolderMoveTodos,
     (state: RootState) => state.runway.moves,
     selectItemNames,
+    selectCardMoveRows,
+    selectAllCards,
   ],
-  (level, payday, todos, moves, itemNames): WaitingMoveInput[] => {
+  (
+    level,
+    payday,
+    todos,
+    moves,
+    itemNames,
+    cardRows,
+    cards,
+  ): WaitingMoveInput[] => {
     if (level !== 'link') return NO_WAITING;
     const paydayMoves = (payday?.moves ?? []).flatMap(
       (hop): WaitingMoveInput[] =>
@@ -75,7 +89,24 @@ const selectWaitingMoveInputs = createSelector(
             },
           ];
     });
-    return [...paydayMoves, ...todoMoves];
+    const cardMoves = cardRows.map((row): WaitingMoveInput => {
+      const card = cards.find((entry) => entry.id === row.cardId);
+      return {
+        door: { kind: 'card', cardId: row.cardId },
+        fromAccountId: row.fromAccountId,
+        toAccountId: row.toAccountId,
+        code: row.code,
+        parts: [
+          {
+            itemId: `card:${row.cardId}`,
+            name: ACCOUNT_WORDS.cardMoney(card ? getCardName(card, cards) : ''),
+            cents: row.cents,
+            finalAccountId: row.toAccountId,
+          },
+        ],
+      };
+    });
+    return [...paydayMoves, ...todoMoves, ...cardMoves];
   },
 );
 

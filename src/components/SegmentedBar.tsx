@@ -13,6 +13,8 @@ export interface SegmentedBarPart {
   colourIndex: number | null;
   /** A part the whole can't account for: fainter than "the rest", so the two never look alike. */
   isFaint?: boolean;
+  /** Not in the bar yet (money that has not arrived): a chip with no segment, listed after the parts that are drawn. */
+  isOffBar?: boolean;
 }
 
 interface SegmentedBarProps {
@@ -88,6 +90,7 @@ function SegmentedBar({
   isCompact = false,
 }: SegmentedBarProps) {
   const drawn = parts.filter((part) => part.value > 0);
+  const offBar = parts.filter((part) => part.value === 0 && part.isOffBar);
   const below = parts.filter((part) => part.value < 0);
   const toggle = (id: string) => onSelect?.(selectedId === id ? null : id);
   const fold = useChipFold();
@@ -127,7 +130,7 @@ function SegmentedBar({
               : 'max-h-20 overflow-hidden'),
         )}
       >
-        {(isEqual ? parts : [...drawn, ...below]).map((part) => {
+        {(isEqual ? parts : [...drawn, ...offBar, ...below]).map((part) => {
           const isSelected = selectedId === part.id;
           const isBelow = !isEqual && part.value < 0;
           return (

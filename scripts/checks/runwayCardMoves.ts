@@ -7,6 +7,7 @@ import {
   type CardMoveInput,
 } from '../../src/apps/runway/engine/moves.ts';
 import { getPayTransfers } from '../../src/apps/runway/engine/payTransfers.ts';
+import { getCardMoveCode } from '../../src/apps/runway/engine/cardMoveCodes.ts';
 import {
   getLandedRecordIds,
   getOpenMoveCents,
@@ -307,3 +308,89 @@ assert.equal(
   'a landed record no longer subtracts',
 );
 console.log('runway card moves: landed records ok');
+
+const banked = (id: string, institution: string) => ({ id, institution });
+const sameBank = [banked('c', 'Chase'), banked('b', 'chase')];
+const otherBanks = [banked('c', 'Chase'), banked('b', 'Ally')];
+const route = { fromAccountId: 'c', toAccountId: 'b' };
+const code = getCardMoveCode('venture', utc(20), route, sameBank);
+assert.match(
+  code ?? '',
+  /^RW-[2-9A-Z]{4}$/,
+  'a code between two accounts at one bank',
+);
+assert.equal(
+  getCardMoveCode('venture', utc(20), route, sameBank),
+  code,
+  'the same on every device',
+);
+assert.notEqual(
+  getCardMoveCode('venture', utc(21), route, sameBank),
+  code,
+  'a new due day, a new code',
+);
+assert.notEqual(
+  getCardMoveCode('other', utc(20), route, sameBank),
+  code,
+  'another card, another code',
+);
+assert.equal(
+  getCardMoveCode('venture', utc(20), route, otherBanks),
+  null,
+  'no code between banks',
+);
+
+const textMove = (text: string, cents = 10_000, on = utc(15)) => ({
+  ...bankMove(cents, on),
+  text,
+});
+assert.deepEqual(
+  [
+    ...getLandedRecordIds(
+      [record(10_000)],
+      [textMove(`Transfer ${code}`, 7_700)],
+      sameBank,
+    ),
+  ],
+  ['10000'],
+  'a transfer carrying the code lands it, whatever the amount',
+);
+assert.deepEqual(
+  [
+    ...getLandedRecordIds(
+      [record(10_000)],
+      [textMove('Transfer RW-ZZZZ')],
+      sameBank,
+    ),
+  ],
+  [],
+  "a transfer carrying another move's code is never matched by route",
+);
+assert.deepEqual(
+  [...getLandedRecordIds([record(10_000)], [textMove('Transfer')], sameBank)],
+  ['10000'],
+  'with no code, route and amount still land it',
+);
+assert.deepEqual(
+  [
+    ...getLandedRecordIds(
+      [record(10_000, utc(20), 'x'), record(10_000, utc(20), 'y')],
+      [textMove('plain'), textMove(`pay ${code}`)],
+      sameBank,
+    ),
+  ],
+  ['x', 'y'],
+  'the code finds its transfer first; the plain one lands the other',
+);
+assert.deepEqual(
+  [
+    ...getLandedRecordIds(
+      [record(10_000)],
+      [textMove(`Transfer ${code}`)],
+      otherBanks,
+    ),
+  ],
+  [],
+  'between banks the code means nothing, and a coded transfer is not matched by route',
+);
+console.log('runway card moves: codes ok');
