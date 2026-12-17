@@ -215,7 +215,7 @@ const matchLanded = (
   return [...byRoute].map(([recordId, moveIndex]) => ({ recordId, moveIndex }));
 };
 
-/** A record has landed once an own-account move carrying its route's memo code, or else one of the same route and cents with no code, is dated on or after its day, however late the bank pairs it; each move lands at most one record, the oldest first. */
+/** Records land on a transfer by code, or with no code by route and cents, dated on or after the record; one transfer lands one record. */
 export const getLandedRecordIds = (
   records: readonly CardMoveRecord[],
   moves: readonly OwnAccountMove[],

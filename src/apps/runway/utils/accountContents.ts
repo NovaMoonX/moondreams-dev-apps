@@ -30,7 +30,6 @@ export interface ContentsRow {
   card?: { id: string; issuer: string; linkId: string | null };
   chip?: string;
   code?: string | null;
-  /** The transfer a 'waiting', 'arriving' or 'passing' row stands for, drawn as two logos with an arrow (a passing one from where it came to where it ends), and its memo codes. */
   route?: {
     fromAccountId: string;
     toAccountId: string;
@@ -71,7 +70,7 @@ export interface PassingThrough {
   door: WaitingMove['door'];
 }
 
-/** Money that arrives in an account and leaves it again for the same thing, taken out of both lists: what comes from one account and goes on to another is one thing passing through, not a "coming from" row and a "waiting" row that add to more than the account holds. What is left of each list is what really arrives or leaves. */
+/** Money that arrives and leaves again for the same thing, taken out of both lists as one passing row, so the two never add to more than the account holds. */
 export const splitPassing = (
   arriving: readonly WaitingMove[],
   leaving: readonly WaitingMove[],
