@@ -3559,6 +3559,35 @@ export const SET_HELD_WORDS = {
     `Took ${amount} back out of ${name}`,
   undoneOutsideOut: (amount: string, name: string) =>
     `Put ${amount} back in ${name}`,
+  otherAccounts: 'In your other accounts',
+  freeInAccount: (account: string) => `Free to Spend in ${account}`,
+  otherFree: {
+    title: 'Free to Spend',
+    from: (amount: string, free: string) =>
+      `Takes ${amount} of the ${free} free in it. You move that money between the accounts.`,
+    to: (amount: string) =>
+      `Adds ${amount} to its Free to Spend. You move that money between the accounts.`,
+    short: (free: string) => `Only ${free} of Free to Spend in it.`,
+    none: 'It has no Free to Spend now.',
+    unknown: 'Its balance is not known yet.',
+    hidden: 'Show amounts to see what is free in it.',
+  },
+  otherItem: {
+    from: (amount: string, held: string) =>
+      `Takes ${amount} of the ${held} it holds. You move that money between the accounts.`,
+    to: (amount: string) =>
+      `Adds ${amount} to it. You move that money between the accounts.`,
+    short: (held: string) => `It holds only ${held}.`,
+    unknown: 'What it holds is not known yet.',
+    none: 'It holds nothing now.',
+    hidden: 'Show amounts to see what it holds.',
+  },
+  savedTitle: 'Now move it at your bank',
+  savedBody: (amount: string, from: string, to: string) =>
+    `Runway has counted it. Move ${amount} from ${from} to ${to}.`,
+  savedMemo: (code: string) => `Put ${code} in your bank transfer's memo`,
+  copyCode: 'Copy code',
+  done: 'Done',
 } as const;
 
 /** A bill's "Already put aside": the person sets what is set aside for its next payment, raising or lowering it. */

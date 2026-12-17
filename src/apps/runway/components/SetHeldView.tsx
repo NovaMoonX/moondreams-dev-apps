@@ -8,8 +8,10 @@ import { join } from '@moondreamsdev/dreamer-ui/utils';
 
 import AmountHero from '@/components/AmountHero';
 import BackLink from '@/components/BackLink';
+import CodeChip from '@/components/CodeChip';
 import ModalFooterActions from '@/components/ModalFooterActions';
 import RevealChip from '@/components/RevealChip';
+import SectionDivider from '@/components/SectionDivider';
 import { useAuth } from '@/hooks/useAuth';
 import { useValuesHidden } from '@/hooks/useValuesHidden';
 import { useAppSelector } from '@/store';
@@ -20,6 +22,7 @@ import {
   parseMoneyToCents,
 } from '@/utils/moneyUtils';
 import { ActionTitle } from '@apps/runway/components/ActionSection';
+import BankBadge from '@apps/runway/components/BankBadge';
 import { MaskedText } from '@apps/runway/components/MaskedText';
 import {
   BILL_SET_ASIDE_WORDS,
@@ -27,15 +30,26 @@ import {
   MOVE_WORDS,
   SET_HELD_WORDS,
 } from '@apps/runway/constants';
+import { getKeptInAccountId } from '@apps/runway/engine/accounts';
 import { deriveBalances } from '@apps/runway/engine/balances';
+import { getHolderMoveCode } from '@apps/runway/engine/holderMoves';
 import { useUndoTransfer } from '@apps/runway/hooks/useUndoTransfer';
 import { getRunwayEncryption } from '@apps/runway/queries/runwayKeyQueries';
 import {
   moveLeftover,
   newTransferMoveId,
 } from '@apps/runway/store/actions/transferActions';
+import { selectAccountShares } from '@apps/runway/store/selectors/accountShareSelectors';
 import { selectBalanceInputs } from '@apps/runway/store/selectors/balanceSelectors';
-import type { Cents, OpenMove } from '@apps/runway/types';
+import { selectLevel } from '@apps/runway/store/selectors/levelSelectors';
+import {
+  selectAccounts,
+  selectEnvelopes,
+  selectGoals,
+  selectMainAccountId,
+} from '@apps/runway/store/selectors/runwaySelectors';
+import type { Cents, MoveRoute, OpenMove } from '@apps/runway/types';
+import { toAccountChoice } from '@apps/runway/utils/accountText';
 import { describeEnvelopeFigure } from '@apps/runway/utils/purchaseText';
 import { isOfflineFailure } from '@apps/runway/utils/offlineText';
 import { UNDO_WINDOW_MS } from '@/lib/undo';
@@ -58,11 +72,34 @@ interface SetHeldViewProps {
     isCounted: boolean;
     spareCents: Cents | null;
   } | null;
+  /** The account its money is kept in, so a source or destination in another account is a transfer between the two; null when none is known. */
+  accountId: string | null;
   today: number;
   onBack: () => void;
 }
 
-type Source = 'account' | 'outside' | 'free';
+interface Option {
+  key: string;
+  title: string;
+  body: string;
+  isLocked: boolean;
+}
+
+/** A source or destination in another account than the item's own. */
+interface OtherPlace {
+  accountId: string;
+  /** Null is that account's Free to Spend. */
+  itemId: string | null;
+  /** What it can give now. */
+  spareCents: Cents | null;
+  /** How it reads in a summary or an Undo. */
+  name: string;
+}
+
+interface OtherGroup {
+  accountId: string;
+  options: (Option & { place: OtherPlace })[];
+}
 
 const describeAccountIn = (
   spareCents: Cents | null,
@@ -101,6 +138,7 @@ function SetHeldView({
   progressNote = null,
   paymentCents = null,
   account: liveAccount,
+  accountId,
   today,
   onBack,
 }: SetHeldViewProps) {
@@ -109,6 +147,12 @@ function SetHeldView({
   const { isHidden, toggle: showAmounts } = useValuesHidden();
   const undoMove = useUndoTransfer();
   const liveInputs = useAppSelector(selectBalanceInputs);
+  const isLink = useAppSelector(selectLevel) === 'link';
+  const accounts = useAppSelector(selectAccounts);
+  const mainAccountId = useAppSelector(selectMainAccountId);
+  const shares = useAppSelector(selectAccountShares);
+  const envelopes = useAppSelector((state) => selectEnvelopes(state, today));
+  const goals = useAppSelector((state) => selectGoals(state, today));
   // The save shows its result in the store at once; the form keeps the figures it asked about until the save ends.
   const [frozen, setFrozen] = useState<{
     heldCents: Cents;
@@ -126,8 +170,11 @@ function SetHeldView({
   const [isSaving, setIsSaving] = useState(false);
   const isSavingRef = useRef(false);
   const [error, setError] = useState<string | null>(null);
+  const [saved, setSaved] = useState<{ code: string; body: string } | null>(
+    null,
+  );
   const [picked, setPicked] = useState<{
-    choice: Source;
+    choice: string;
     isRaising: boolean;
   } | null>(null);
 
@@ -151,54 +198,44 @@ function SetHeldView({
   // A counted account's own spare cash is the same money as Free to Spend, so Free to Spend is offered only once the account can't cover it.
   const isFreeShown =
     !account?.isCounted || (isRaising && accountIn?.isLocked === true);
-  const source =
-    picked?.isRaising === isRaising &&
-    (picked.choice !== 'account' || account !== null) &&
-    (picked.choice !== 'free' || isFreeShown)
-      ? picked.choice
-      : null;
-  const fromId = isRaising ? null : itemId;
-  const toId = isRaising ? itemId : null;
-  const isOutside =
-    source === 'outside' || (source === 'account' && !account?.isCounted);
   const money = formatCents(cents);
-  const options: {
-    choice: Source;
-    title: string;
-    body: string;
-    isLocked: boolean;
-  }[] = [
+  const before = deriveBalances(inputs);
+  const ownOptions: Option[] = [
     ...(account === null
       ? []
       : [
           isRaising
             ? {
-                choice: 'account' as const,
+                key: 'account',
                 title: SET_HELD_WORDS.accountIn.title(account.name),
                 body: accountIn?.body ?? '',
                 isLocked: accountIn?.isLocked ?? true,
               }
             : {
-                choice: 'account' as const,
+                key: 'account',
                 title: SET_HELD_WORDS.accountOut.title(account.name),
                 body: SET_HELD_WORDS.accountOut.body(money, account.isCounted),
                 isLocked: false,
               },
         ]),
-    {
-      choice: 'outside' as const,
-      ...(isBill && isRaising
-        ? BILL_SET_ASIDE_WORDS.outsideIn
-        : isRaising
-          ? SET_HELD_WORDS.outsideIn
-          : SET_HELD_WORDS.outsideOut),
-      isLocked: false,
-    },
+    ...(isLink
+      ? []
+      : [
+          {
+            key: 'outside',
+            ...(isBill && isRaising
+              ? BILL_SET_ASIDE_WORDS.outsideIn
+              : isRaising
+                ? SET_HELD_WORDS.outsideIn
+                : SET_HELD_WORDS.outsideOut),
+            isLocked: false,
+          },
+        ]),
     ...(!isFreeShown
       ? []
       : [
           {
-            choice: 'free' as const,
+            key: 'free',
             title: isRaising
               ? SET_HELD_WORDS.freeOut.title
               : SET_HELD_WORDS.freeIn.title,
@@ -210,6 +247,123 @@ function SetHeldView({
           },
         ]),
   ];
+  const describeOther = (
+    spareCents: Cents | null,
+    words: typeof SET_HELD_WORDS.otherFree | typeof SET_HELD_WORDS.otherItem,
+    amount: (spare: string) => string,
+  ) => {
+    if (!isRaising) return { body: words.to(money), isLocked: false };
+    if (isHidden) return { body: words.hidden, isLocked: true };
+    if (spareCents === null) return { body: words.unknown, isLocked: true };
+    if (spareCents <= 0) return { body: words.none, isLocked: true };
+    if (spareCents < cents)
+      return { body: words.short(formatCents(spareCents)), isLocked: true };
+    return { body: amount(formatCents(spareCents)), isLocked: false };
+  };
+  const places = [
+    ...envelopes.map(({ item, version }) => ({
+      id: item.id,
+      name: version.payload.name,
+    })),
+    ...goals
+      .filter(({ version }) => version.payload.state !== 'paused')
+      .map(({ item, version }) => ({
+        id: item.id,
+        name: version.payload.name,
+      })),
+  ].filter((place) => place.id !== itemId);
+  const groups: OtherGroup[] =
+    accountId === null
+      ? []
+      : accounts
+          .filter((other) => other.id !== accountId)
+          .map((other) => {
+            const share = shares.accounts.find(
+              (entry) => entry.accountId === other.id,
+            );
+            const freeOptions =
+              share === undefined
+                ? []
+                : [
+                    {
+                      key: `free:${other.id}`,
+                      title: SET_HELD_WORDS.otherFree.title,
+                      ...describeOther(
+                        share.freeCents,
+                        SET_HELD_WORDS.otherFree,
+                        (free) => SET_HELD_WORDS.otherFree.from(money, free),
+                      ),
+                      place: {
+                        accountId: other.id,
+                        itemId: null,
+                        name: SET_HELD_WORDS.freeInAccount(other.name),
+                        spareCents: share.freeCents,
+                      },
+                    },
+                  ];
+            const itemOptions = places
+              .filter(
+                (place) =>
+                  getKeptInAccountId(place.id, accounts, mainAccountId) ===
+                  other.id,
+              )
+              .filter(
+                (place) =>
+                  !isRaising ||
+                  isHidden ||
+                  (before.assignedByItem[place.id] ?? 0) > 0,
+              )
+              .map((place) => {
+                const spareCents = Math.max(
+                  0,
+                  before.assignedByItem[place.id] ?? 0,
+                );
+                return {
+                  key: `item:${place.id}`,
+                  title: place.name,
+                  ...describeOther(
+                    spareCents,
+                    SET_HELD_WORDS.otherItem,
+                    (held) => SET_HELD_WORDS.otherItem.from(money, held),
+                  ),
+                  place: {
+                    accountId: other.id,
+                    itemId: place.id,
+                    name: place.name,
+                    spareCents,
+                  },
+                };
+              });
+            return {
+              accountId: other.id,
+              options: [...freeOptions, ...itemOptions],
+            };
+          })
+          .filter((group) => group.options.length > 0);
+  const options: Option[] = [
+    ...ownOptions,
+    ...groups.flatMap((group) => group.options),
+  ];
+  const source =
+    picked?.isRaising === isRaising &&
+    options.some((option) => option.key === picked.choice)
+      ? picked.choice
+      : null;
+  const place =
+    groups
+      .flatMap((group) => group.options)
+      .find((option) => option.key === source)?.place ?? null;
+  const fromId = isRaising ? (place?.itemId ?? null) : itemId;
+  const toId = isRaising ? itemId : (place?.itemId ?? null);
+  const route: MoveRoute | null =
+    place === null || accountId === null
+      ? null
+      : isRaising
+        ? { fromAccountId: place.accountId, toAccountId: accountId }
+        : { fromAccountId: accountId, toAccountId: place.accountId };
+  const isOutside =
+    place === null &&
+    (source === 'outside' || (source === 'account' && !account?.isCounted));
   const getSourceQuestion = () => {
     if (isBill)
       return isRaising
@@ -218,7 +372,7 @@ function SetHeldView({
     return isRaising ? SET_HELD_WORDS.sourceIn : SET_HELD_WORDS.sourceOut;
   };
   const isSourceLocked =
-    options.find((option) => option.choice === source)?.isLocked ?? false;
+    options.find((option) => option.key === source)?.isLocked ?? false;
   const getAmountBlocker = () => {
     if (target === null)
       return isBill
@@ -236,7 +390,6 @@ function SetHeldView({
         : SET_HELD_WORDS.needsSourceLower
       : null);
 
-  const before = deriveBalances(inputs);
   const after =
     blocker === null
       ? deriveBalances({
@@ -290,16 +443,22 @@ function SetHeldView({
             : []),
         ];
 
+  const getFreeName = () => {
+    if (place !== null) return place.name;
+    return source === 'account' && account !== null
+      ? account.name
+      : MOVE_WORDS.freeToSpend;
+  };
+  const getAccountName = (id: string) =>
+    accounts.find((entry) => entry.id === id)?.name ?? '';
+
   const save = async () => {
     if (isSavingRef.current || !user || blocker !== null) return;
     if (!navigator.onLine) {
       setError(MOVE_WORDS.offline);
       return;
     }
-    const free =
-      source === 'account' && account !== null
-        ? account.name
-        : MOVE_WORDS.freeToSpend;
+    const free = getFreeName();
     const isNamed = source !== 'outside';
     const fromName = isRaising ? free : name;
     const toName = isRaising ? name : free;
@@ -325,8 +484,8 @@ function SetHeldView({
         toId,
         cents,
         isOutside,
-        route: null,
-        leftCents: heldCents,
+        route,
+        leftCents: isRaising ? (place?.spareCents ?? heldCents) : heldCents,
         note: null,
         summary,
         undoText,
@@ -353,11 +512,21 @@ function SetHeldView({
               cents,
               note: null,
               isOutside,
+              route,
               undoText,
             }),
         },
       });
-      onBack();
+      if (route === null) onBack();
+      else
+        setSaved({
+          code: getHolderMoveCode(moveId, route),
+          body: SET_HELD_WORDS.savedBody(
+            money,
+            getAccountName(route.fromAccountId),
+            getAccountName(route.toAccountId),
+          ),
+        });
     } catch (saveError) {
       setError(
         isOfflineFailure(saveError)
@@ -370,6 +539,95 @@ function SetHeldView({
       setFrozen(null);
     }
   };
+
+  const renderOption = (option: Option) => {
+    const isChosen = source === option.key && !option.isLocked;
+    return (
+      <Button
+        key={option.key}
+        type='button'
+        variant='tertiary'
+        aria-pressed={option.isLocked ? undefined : isChosen}
+        aria-label={
+          option.isLocked
+            ? `${option.title}${isHidden ? '' : ', not available'}. ${option.body}`
+            : undefined
+        }
+        disabled={isSaving}
+        className={join(
+          'text-foreground! border-border h-auto w-full flex-col items-start justify-start gap-0 rounded-2xl border px-4! py-3! text-left font-normal whitespace-normal',
+          isChosen &&
+            'bg-accent! shadow-[inset_0_0_0_1.5px_var(--color-primary)]',
+          option.isLocked && 'border-dashed',
+        )}
+        onClick={() => {
+          if (!option.isLocked) {
+            setPicked({ choice: option.key, isRaising });
+          } else if (isHidden) {
+            showAmounts();
+          }
+        }}
+      >
+        <span className='flex w-full items-start justify-between gap-2'>
+          <span
+            className={join(
+              'text-[15px] leading-[1.125rem] font-medium',
+              option.isLocked && 'text-muted-foreground',
+            )}
+          >
+            {option.title}
+          </span>
+          {option.isLocked ? (
+            <span
+              aria-hidden='true'
+              className='text-muted-foreground grid size-5 shrink-0 place-items-center'
+            >
+              <Lock className='size-4' />
+            </span>
+          ) : (
+            <span
+              aria-hidden='true'
+              className={join(
+                'grid size-5 shrink-0 place-items-center rounded-full border',
+                isChosen
+                  ? 'border-primary bg-primary text-primary-foreground'
+                  : 'border-border',
+              )}
+            >
+              {isChosen && <Check className='size-3.5' />}
+            </span>
+          )}
+        </span>
+        <span className='text-muted-foreground mt-1 block text-[13px] leading-[1.125rem]'>
+          <MaskedText>{option.body}</MaskedText>
+        </span>
+      </Button>
+    );
+  };
+
+  if (saved !== null) {
+    return (
+      <div className='flex flex-1 flex-col gap-3 [&_.form-footer]:mt-auto'>
+        <ActionTitle>{SET_HELD_WORDS.savedTitle}</ActionTitle>
+        <p className='text-muted-foreground text-sm'>
+          <MaskedText>{saved.body}</MaskedText>
+        </p>
+        <p className='text-foreground text-[15px] font-medium'>
+          {SET_HELD_WORDS.savedMemo(saved.code)}
+        </p>
+        <div>
+          <CodeChip code={saved.code} label={SET_HELD_WORDS.copyCode} isLarge />
+        </div>
+        <ModalFooterActions
+          rightActions={
+            <Button type='button' onClick={onBack}>
+              {SET_HELD_WORDS.done}
+            </Button>
+          }
+        />
+      </div>
+    );
+  }
 
   return (
     <div className='flex flex-1 flex-col gap-3 [&_.form-footer]:mt-auto'>
@@ -425,76 +683,47 @@ function SetHeldView({
         <div className='grid grid-cols-1 gap-3 sm:grid-cols-2'>
           {(isBill
             ? [
-                ...options.filter((option) => option.choice === 'free'),
-                ...options.filter((option) => option.choice !== 'free'),
+                ...ownOptions.filter((option) => option.key === 'free'),
+                ...ownOptions.filter((option) => option.key !== 'free'),
               ]
-            : options
-          ).map((option) => {
-            const isChosen = source === option.choice && !option.isLocked;
-            return (
-              <Button
-                key={option.choice}
-                type='button'
-                variant='tertiary'
-                aria-pressed={option.isLocked ? undefined : isChosen}
-                aria-label={
-                  option.isLocked
-                    ? `${option.title}${isHidden ? '' : ', not available'}. ${option.body}`
-                    : undefined
-                }
-                disabled={isSaving}
-                className={join(
-                  'text-foreground! border-border h-auto w-full flex-col items-start justify-start gap-0 rounded-2xl border px-4! py-3! text-left font-normal whitespace-normal',
-                  isChosen &&
-                    'bg-accent! shadow-[inset_0_0_0_1.5px_var(--color-primary)]',
-                  option.isLocked && 'border-dashed',
-                )}
-                onClick={() => {
-                  if (!option.isLocked) {
-                    setPicked({ choice: option.choice, isRaising });
-                  } else if (isHidden) {
-                    showAmounts();
-                  }
-                }}
-              >
-                <span className='flex w-full items-start justify-between gap-2'>
-                  <span
-                    className={join(
-                      'text-[15px] leading-[1.125rem] font-medium',
-                      option.isLocked && 'text-muted-foreground',
-                    )}
-                  >
-                    {option.title}
+            : ownOptions
+          ).map(renderOption)}
+        </div>
+      )}
+      {amountBlocker === null && groups.length > 0 && (
+        <SectionDivider label={SET_HELD_WORDS.otherAccounts} />
+      )}
+      {amountBlocker === null &&
+        groups.map((group) => {
+          const other = accounts.find((entry) => entry.id === group.accountId);
+          if (other === undefined) return null;
+          const choice = toAccountChoice(other);
+          return (
+            <div
+              key={group.accountId}
+              role='group'
+              aria-label={other.name}
+              className='flex flex-col gap-2'
+            >
+              <div className='flex items-center gap-3'>
+                <BankBadge name={other.institution} linkId={other.linkId} />
+                <span className='min-w-0 flex-1'>
+                  <span className='block truncate text-[15px] leading-5 font-medium'>
+                    {choice.name}
                   </span>
-                  {option.isLocked ? (
-                    <span
-                      aria-hidden='true'
-                      className='text-muted-foreground grid size-5 shrink-0 place-items-center'
-                    >
-                      <Lock className='size-4' />
-                    </span>
-                  ) : (
-                    <span
-                      aria-hidden='true'
-                      className={join(
-                        'grid size-5 shrink-0 place-items-center rounded-full border',
-                        isChosen
-                          ? 'border-primary bg-primary text-primary-foreground'
-                          : 'border-border',
-                      )}
-                    >
-                      {isChosen && <Check className='size-3.5' />}
+                  {choice.line !== null && (
+                    <span className='text-muted-foreground block truncate text-[13px] leading-[1.125rem]'>
+                      {choice.line}
                     </span>
                   )}
                 </span>
-                <span className='text-muted-foreground mt-1 block text-[13px] leading-[1.125rem]'>
-                  <MaskedText>{option.body}</MaskedText>
-                </span>
-              </Button>
-            );
-          })}
-        </div>
-      )}
+              </div>
+              <div className='flex flex-col gap-2'>
+                {group.options.map(renderOption)}
+              </div>
+            </div>
+          );
+        })}
       {rows.length > 0 && (
         <ul
           aria-label='What changes'
