@@ -67,7 +67,7 @@ export interface WaitingMoveInput {
   fromAccountId: string;
   toAccountId: string;
   code: string | null;
-  /** What the money is for; a part with no item (Free to Spend) is shown nowhere, since a balance already holds it. A card's money (door `card`) is taken as given: it is still held where it waits and only shows as coming into the account it moves to, with no share changed. */
+  /** What the money is for; a part with no item (Free to Spend) is shown nowhere, since a balance already holds it. Card money is still held where it waits, so it changes no share. */
   parts: {
     itemId: string | null;
     name: string;

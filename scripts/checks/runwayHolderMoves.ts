@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { getCardMoveCode } from '../../src/apps/runway/engine/cardMoveCodes.ts';
 
 import {
   collectTransferEntries,
@@ -162,6 +163,13 @@ assert.equal(
   'a week after the move is too late for a match by amount',
 );
 
+const cardCode = getCardMoveCode('venture', day(20), route, sameBank) as string;
+assert.equal(
+  run([move], [bank('x', day(7), route, `Transfer ${cardCode}`)])[0].reached,
+  null,
+  "a transfer carrying a card payment's code is that card's, never this move's by route",
+);
+
 const second = transfer('t2', day(6), route);
 const one = run([move, second], [bank('x', day(8))]);
 assert.deepEqual(
@@ -279,6 +287,7 @@ assert.deepEqual(
         } as never,
       ],
       [{ ...bank('x', day(6)) }],
+      [],
     ),
   ],
   ['x'],
@@ -300,13 +309,14 @@ assert.deepEqual(
         } as never,
       ],
       [bank('x', day(6))],
+      [],
     ),
   })[0].reached,
   null,
   'a transfer a card move landed on is not the holder move',
 );
 assert.deepEqual(
-  [...getLandedRecordIds([], [bank('x', day(6))])],
+  [...getLandedRecordIds([], [bank('x', day(6))], [])],
   [],
   'no records land nothing',
 );
@@ -433,6 +443,11 @@ assert.deepEqual(
   run([crossMove], [bank('y', day(6), crossRoute, 'RW-AAAA')]).map(
     (todo) => todo.reached,
   ),
+  [null],
+  'a transfer carrying some other code is never matched by route',
+);
+assert.deepEqual(
+  run([crossMove], [bank('y', day(6), crossRoute)]).map((todo) => todo.reached),
   [{ purchaseIds: ['y', 'y_in'], date: day(6) }],
   'with no code it is matched by route and exact amount',
 );

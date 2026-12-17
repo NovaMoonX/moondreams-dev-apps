@@ -174,6 +174,17 @@ assert.deepEqual(
   'a code in the bank text wins over the date and the accounts',
 );
 
+assert.equal(
+  getTransferTick(input, plan, openDays, {
+    codes: ['RW-ZZZZ'],
+    toAccountId: 'b',
+    fromAccountId: 'c',
+    on: payOn + 1 * DAY,
+  }),
+  null,
+  'a transfer coded for something else (a card payment) never ticks a hop by its route',
+);
+
 const record = (
   dayId: string,
   lines: { itemId: string; cents: number }[],

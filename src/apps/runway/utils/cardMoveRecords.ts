@@ -219,7 +219,7 @@ const matchLanded = (
 export const getLandedRecordIds = (
   records: readonly CardMoveRecord[],
   moves: readonly OwnAccountMove[],
-  accounts: readonly Pick<OpenAccount, 'id' | 'institution'>[] = [],
+  accounts: readonly Pick<OpenAccount, 'id' | 'institution'>[],
 ): Set<string> =>
   new Set(matchLanded(records, moves, accounts).map((match) => match.recordId));
 
@@ -227,7 +227,7 @@ export const getLandedRecordIds = (
 export const getLandedMoveIds = (
   records: readonly CardMoveRecord[],
   moves: readonly NamedOwnAccountMove[],
-  accounts: readonly Pick<OpenAccount, 'id' | 'institution'>[] = [],
+  accounts: readonly Pick<OpenAccount, 'id' | 'institution'>[],
 ): Set<string> =>
   new Set(
     matchLanded(records, moves, accounts).map(

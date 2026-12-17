@@ -132,26 +132,14 @@ const toCandidate = (
         until,
       };
 
-export const getHolderMoveCodes = (
-  moves: readonly OpenMove[],
-  accounts: readonly BankedAccount[],
-): Set<string> =>
-  new Set(
-    moves.flatMap((move) => {
-      const found = toCandidate(move, accounts, null);
-      return found?.code == null ? [] : [found.code];
-    }),
-  );
-
 const isSameRoute = (bank: HolderBankMove, route: MoveRoute) =>
   bank.fromAccountId === route.fromAccountId &&
   bank.toAccountId === route.toAccountId;
 
-/** Matches each candidate to at most one transfer: by code first, then same route and exact amount within a week of the move's day; a transfer carrying any move's code is never matched by route. */
+/** Matches each candidate to at most one transfer: by code first, then same route and exact amount within a week of the move's day; a transfer carrying any code (a card's or a payday's included) is never matched by route. */
 const reachAll = (
   candidates: readonly Candidate[],
   banks: readonly HolderBankMove[],
-  allCodes: ReadonlySet<string>,
 ): Map<string, Reach> => {
   const sorted = [...candidates].sort(
     (a, b) => a.date - b.date || a.moveId.localeCompare(b.moveId),
@@ -187,7 +175,7 @@ const reachAll = (
         entry.cents === candidate.cents &&
         entry.on >= candidate.date &&
         entry.on - candidate.date <= MATCH_DAYS * DAY_MS &&
-        !findCodesIn(entry.text).some((code) => allCodes.has(code)),
+        findCodesIn(entry.text).length === 0,
     );
     if (bank === undefined) return state;
     byCode.taken.add(bank.id);
@@ -251,12 +239,11 @@ export function getHolderMoveTodos(input: HolderMoveInput): HolderMoveTodo[] {
     );
     return found === null ? [] : [found];
   });
-  const allCodes = getHolderMoveCodes(input.moves, input.accounts);
   const banks =
     input.level === 'link'
       ? input.bankMoves.filter((bank) => !input.usedBankMoveIds.has(bank.id))
       : [];
-  const reached = reachAll(originals, banks, allCodes);
+  const reached = reachAll(originals, banks);
   const taken = new Set(Array.from(reached.values(), (hit) => hit.bank.id));
   const reversalCandidates = originals.flatMap((original) => {
     const reversal = reversals.get(original.moveId);
@@ -272,7 +259,6 @@ export function getHolderMoveTodos(input: HolderMoveInput): HolderMoveTodo[] {
   const reversalReached = reachAll(
     reversalCandidates,
     banks.filter((bank) => !taken.has(bank.id)),
-    allCodes,
   );
   const todos = [
     ...originals.flatMap((candidate) =>

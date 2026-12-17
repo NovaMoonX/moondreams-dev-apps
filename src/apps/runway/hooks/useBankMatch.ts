@@ -9,10 +9,7 @@ import {
   PAIR_WORDS,
 } from '@apps/runway/constants';
 import { todayAsUtcDate } from '@apps/runway/engine/dates';
-import {
-  getHolderMoveCodes,
-  isAwaitedByTodo,
-} from '@apps/runway/engine/holderMoves';
+import { isAwaitedByTodo } from '@apps/runway/engine/holderMoves';
 import { selectHolderMoveTodos } from '@apps/runway/store/selectors/holderMoveSelectors';
 import { toMerchantKey } from '@apps/runway/engine/rules';
 import {
@@ -282,7 +279,7 @@ interface DonePair extends AccountPairInput {
   names: { from: string; to: string };
 }
 
-/** Ticks the income day's transfer that a move between two accounts is, unless it was ticked already, and records the tick on the money in so every way out of the pair unticks it; a code in either side's bank text names the transfer, else it is the hop into the receiving account that the day's window holds. Resolves with the money in as it now stands. A tick that does not save never fails the pairing. */
+/** Ticks the income day's transfer that a move between two accounts is, unless it was ticked already, and records the tick on the money in so every way out of the pair unticks it; a code in either side's bank text names the transfer (a code no payday names ticks nothing), else it is the hop into the receiving account that the day's window holds. Resolves with the money in as it now stands. A tick that does not save never fails the pairing. */
 async function tickMove(
   uid: string,
   encryption: RunwayEncryption,
@@ -296,26 +293,27 @@ async function tickMove(
   const codes = [out, into].flatMap((side) =>
     findCodesIn(`${side.merchant ?? ''} ${side.bankName ?? ''}`),
   );
-  const holderCodes = getHolderMoveCodes(
-    state.runway.moves,
-    state.runway.accounts,
-  );
   const isHolderMove =
-    codes.some((code) => holderCodes.has(code)) ||
-    (codes.length === 0 &&
-      out.accountId !== null &&
-      into.accountId !== null &&
-      isAwaitedByTodo(selectHolderMoveTodos(state), {
-        fromAccountId: out.accountId,
-        toAccountId: into.accountId,
-        cents: Math.abs(out.amountCents),
-        on: into.date,
-      }));
+    out.accountId !== null &&
+    into.accountId !== null &&
+    isAwaitedByTodo(selectHolderMoveTodos(state), {
+      fromAccountId: out.accountId,
+      toAccountId: into.accountId,
+      cents: Math.abs(out.amountCents),
+      on: into.date,
+    });
   const tick =
-    (codes.length > 0 ? selectCodeTick(state, today, codes) : null) ??
-    (into.accountId === null || isHolderMove
-      ? null
-      : selectMoveTick(state, today, into.accountId, into.date, out.accountId));
+    codes.length > 0
+      ? selectCodeTick(state, today, codes)
+      : into.accountId === null || isHolderMove
+        ? null
+        : selectMoveTick(
+            state,
+            today,
+            into.accountId,
+            into.date,
+            out.accountId,
+          );
   const unticked =
     untickedRef === null ? null : readTickRef(untickedRef, into.accountId);
   if (

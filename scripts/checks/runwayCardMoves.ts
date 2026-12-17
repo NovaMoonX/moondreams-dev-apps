@@ -271,7 +271,7 @@ const bankMove = (cents: number, on: number, fromAccountId = 'c') => ({
 const landedOf = (
   records: ReturnType<typeof record>[],
   moves = [bankMove(10_000, utc(15))],
-) => [...getLandedRecordIds(records, moves)];
+) => [...getLandedRecordIds(records, moves, [])];
 assert.deepEqual(
   landedOf([record(10_000)]),
   ['10000'],

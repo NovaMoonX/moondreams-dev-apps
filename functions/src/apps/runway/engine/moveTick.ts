@@ -10,7 +10,6 @@ import {
 } from './cards.js';
 import { getMainAccountId, keepOpenAccountId } from './accounts.js';
 import { getEffectiveSplit } from './correct.js';
-import { getHolderMoveCodes } from './holderMoves.js';
 import { getCardName } from './cardNames.js';
 import { dayInZone, DAY_MS } from './dates.js';
 import type { ListedDay, ListedDays } from './depositDays.js';
@@ -437,8 +436,7 @@ export const getTransferTick = (
           )
           .at(0);
   if (coded) return coded;
-  const holderCodes = getHolderMoveCodes(input.moves, input.accounts);
-  if (transfer.codes.some((code) => holderCodes.has(code))) return null;
+  if (transfer.codes.length > 0) return null;
   const found = listed.confirmed.flatMap((entry) => {
     const { start, end } = getMoveWindow(
       entry.arrivedOn ?? entry.on,
