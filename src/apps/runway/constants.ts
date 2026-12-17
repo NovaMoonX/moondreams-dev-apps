@@ -1633,6 +1633,7 @@ export const CHECKLIST_WORDS = {
   allBillsPaid: 'All bills paid',
   allBillsPaidAction: 'Mark all bills paid',
   waitingGroup: 'Waiting for more money',
+  nothingToDo: 'Nothing to do now',
   markPaid: 'Mark paid',
   undoPaid: 'Undo',
   tickFailed: 'That tick did not save. Try again.',
