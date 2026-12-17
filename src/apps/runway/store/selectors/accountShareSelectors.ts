@@ -13,6 +13,7 @@ import {
   selectTwinnedEmailIds,
 } from '@apps/runway/store/selectors/emailSelectors';
 import { selectBillCover } from '@apps/runway/store/selectors/billCoverSelectors';
+import { selectHolderClaimedPurchaseIds } from '@apps/runway/store/selectors/holderMoveSelectors';
 import { selectMainAccountId } from '@apps/runway/store/selectors/runwaySelectors';
 
 /** Where each counted account's balance goes at Link: its held items, the card money waiting in it and its own share of Free to Spend, plus the moves each card still needs. */
@@ -28,6 +29,7 @@ export const selectAccountShares = createSelector(
     (state: RootState) => state.runway.cards,
     selectAllPurchases,
     selectTwinnedEmailIds,
+    selectHolderClaimedPurchaseIds,
     () => todayAsUtcDate(),
   ],
   (
@@ -41,6 +43,7 @@ export const selectAccountShares = createSelector(
     cards,
     purchases,
     twinnedEmailIds,
+    claimedPurchaseIds,
     today,
   ) =>
     getAccountShares({
@@ -84,5 +87,6 @@ export const selectAccountShares = createSelector(
       cards,
       purchases,
       twinnedEmailIds,
+      claimedPurchaseIds,
     }),
 );

@@ -631,6 +631,8 @@ export const HORIZON_WORDS = {
   putMore: 'Put more toward it',
   putMoreSub:
     'Add money from Free to Spend, an envelope or goal, a coming pay, or outside.',
+  putMoreSubLink:
+    'Add money from Free to Spend, an envelope or goal, or a coming pay.',
   putMoreTitle: 'Put more toward it',
   putMorePlaces: 'Places',
   putMoreEmpty: 'Add money',
@@ -1663,18 +1665,21 @@ export const ACCOUNT_MOVE_WORDS = {
     `${account}'s balance from your bank is from ${date}, before this pay, so the move counts all of it. It updates the next time the bank syncs.`,
   updateBalance: (account: string) => `Update ${account}'s balance`,
   updateBalanceSub: 'What it holds today',
-  hint: "Put each code in the transfer's memo, so you can always tell what the money was for.",
+  hint: "Put each code in the transfer's memo, so you can always tell what the money was for. Transfers between banks take none.",
   title: (amount: string, to: string, from: string | null) =>
     from === null
       ? `Move ${amount} to ${to}`
       : `Move ${amount} from ${from} to ${to}`,
-  homeNote: (date: string | null, code: string) =>
-    date === null ? code : `By ${date} · ${code}`,
+  homeNote: (date: string | null, code: string | null) =>
+    date === null
+      ? code
+      : code === null
+        ? `By ${date}`
+        : `By ${date} · ${code}`,
   sheetTitle: (to: string) => `Move to ${to}`,
   partsHeading: 'What it is for',
   endsIn: (account: string) => `Ends in ${account}`,
   copyCode: 'Copy code',
-  codeHelp: "Type this in the transfer's memo.",
   tickLabel: 'Done',
   tickAria: (title: string) => `${title} done`,
   routesDoor: 'Tell Runway how you move money',
@@ -3537,17 +3542,15 @@ export const SET_HELD_WORDS = {
     body: (amount: string) => `Your spare cash goes up by ${amount}.`,
   },
   accountIn: {
-    title: (account: string) => `From ${account}`,
+    title: (account: string) => account,
     body: (amount: string, spare: string, isCounted: boolean) =>
-      `Uses ${amount} of the ${spare} in it not set aside. ${isCounted ? `Your spare cash goes down by ${amount}.` : 'Free to Spend stays the same.'}`,
-    short: (spare: string) =>
-      `Only ${spare} in it is free. Pick another way below.`,
-    none: 'All of it is set aside. Pick another way below.',
-    unknown: 'Its balance is not known yet. Pick another way below.',
-    hidden: 'Show amounts to see what is free in it.',
+      `Takes ${amount} of the ${spare} free in it. ${isCounted ? `Your spare cash goes down by ${amount}.` : 'Free to Spend stays the same.'}`,
+    short: (spare: string) => `Only ${spare} in it is free.`,
+    none: 'None of it is free.',
+    unknown: 'Its balance is not known yet.',
   },
   accountOut: {
-    title: (account: string) => `Back to ${account}`,
+    title: (account: string) => account,
     body: (amount: string, isCounted: boolean) =>
       `It stays in the account, not set aside. ${isCounted ? `Your spare cash goes up by ${amount}.` : 'Free to Spend stays the same.'}`,
   },
@@ -3559,6 +3562,38 @@ export const SET_HELD_WORDS = {
     `Took ${amount} back out of ${name}`,
   undoneOutsideOut: (amount: string, name: string) =>
     `Put ${amount} back in ${name}`,
+  otherAccounts: 'In your other accounts',
+  freeInAccount: (account: string) => `Free to Spend in ${account}`,
+  otherFree: {
+    title: 'Free to Spend',
+    from: (amount: string, free: string) =>
+      `Takes ${amount} of the ${free} free in it.`,
+    to: (amount: string) => `Adds ${amount} to its Free to Spend.`,
+    short: (free: string) => `Only ${free} of Free to Spend in it.`,
+    none: 'It has no Free to Spend now.',
+    unknown: 'Its balance is not known yet.',
+  },
+  otherItem: {
+    from: (amount: string, held: string) =>
+      `Takes ${amount} of the ${held} it holds.`,
+    to: (amount: string) => `Adds ${amount} to it.`,
+    short: (held: string) => `It holds only ${held}.`,
+    unknown: 'What it holds is not known yet.',
+    none: 'It holds nothing now.',
+  },
+  savedTitle: 'Now move it at your bank',
+  savedBody: (amount: string, from: string, to: string) =>
+    `Runway has counted it. Move ${amount} from ${from} to ${to}.`,
+  savedMemo: (code: string) => `Put ${code} in your bank transfer's memo`,
+  copyCode: 'Copy code',
+  seeToMove: 'See what’s left to move in your bank',
+  done: 'Done',
+  figureFree: (amount: string) => `${amount} free`,
+  figureHeld: (amount: string) => `${amount} held`,
+  cantCover: (count: number) => `${count} can’t cover this`,
+  searchSources: 'Search places',
+  noMatch: 'Nothing matches that.',
+  showToCheck: (name: string) => `Show amounts to check what ${name} has.`,
 } as const;
 
 /** A bill's "Already put aside": the person sets what is set aside for its next payment, raising or lowering it. */
@@ -5356,6 +5391,24 @@ export const ACCOUNT_WORDS = {
   countedHereHelp:
     'Nothing chose another account for these, so they are counted in your main account.',
   freeToSpendLine: 'Free to Spend',
+  waitingTo: (name: string) => `Waiting to move to ${name}`,
+  comingFrom: (name: string) => `Coming from ${name}`,
+  passingThrough: 'Passing through',
+  passingOnTo: (to: string) => `On to ${to}`,
+  whyPassing:
+    'Money for something kept in another account that is on its way through here. It is not in the balance yet, so it takes nothing from what is free.',
+  chipToMove: (name: string) => `To ${name}`,
+  chipComing: (name: string) => `From ${name}`,
+  chipPassing: (to: string) => `On to ${to}`,
+  chipCardFrom: (card: string, from: string) => `${card}, from ${from}`,
+  frontPassing: (amount: string) => `${amount} passing through`,
+  frontToMove: (amount: string) => `${amount} to move`,
+  frontComing: (amount: string) => `${amount} coming`,
+  waitingMovesTo: (name: string) => `Moves to ${name}`,
+  whyWaiting:
+    'Money here that is for something kept in another account, until you make the transfer.',
+  whyComing:
+    'Money for something kept here that has not arrived yet. It is not in the balance, so it takes nothing from what is free.',
   notExplained: 'Not explained by your plan',
   unplaced: (amount: string, names: string) =>
     `${amount} for ${names} isn't kept in any account until you choose a main account.`,
@@ -7191,3 +7244,71 @@ export const ADD_HERE_WORDS = {
   notFit: 'Saved. It can’t be picked for this, so it isn’t in the list.',
   notShown: 'Saved. It will be in the list in a moment.',
 };
+
+/** The Move money flow: money moved between Free to Spend and what the plan sets aside, in one account or from one account to another, and the bank transfers a move between accounts leaves to do. */
+export const MOVE_MONEY_WORDS = {
+  title: 'Move money',
+  tile: 'Move money',
+  fromTitle: 'Where from?',
+  fromLabel: 'From',
+  toTitle: 'Where to?',
+  toLabel: 'To',
+  amountTitle: 'How much?',
+  amountLabel: 'Amount to move',
+  amountSummary: 'Amount',
+  freeIn: (account: string) => `Free to Spend in ${account}`,
+  setAsideFor: (bill: string) => `Set aside for ${bill}`,
+  left: (amount: string) => `${amount} left`,
+  spare: (amount: string) => `${amount} spare`,
+  emptyPlaces: (count: number) => `${count} with nothing left`,
+  billsDoor: (count: number) => `Set aside for a bill · ${count}`,
+  searchPlaces: 'Search places',
+  noMatch: 'Nothing matches that.',
+  balanceUnknown: 'Update this account’s balance first',
+  needFrom: 'Pick where the money comes from.',
+  needTo: 'Pick where it goes.',
+  needAmount: 'Enter how much to move.',
+  tooMuch: (name: string) => `That is more than ${name} has.`,
+  canMove: (name: string, amount: string) => `${name} has ${amount} to move.`,
+  showToCheck: (name: string) => `Show amounts to check what ${name} has.`,
+  reviewHeading: 'What changes',
+  codeHeading: 'Memo code',
+  change: (before: string, after: string) => `${before} → ${after}`,
+  codeHelp: 'Add this code to the transfer’s memo.',
+  sameAccount: 'Both are in the same account, so no bank transfer is needed.',
+  action: (amount: string) => `Move ${amount}`,
+  actionEmpty: 'Move money',
+  next: 'Next',
+  cancel: 'Cancel',
+  discardTitle: 'Leave without moving it?',
+  discardMessage: 'Nothing has been moved yet.',
+  moved: (amount: string, to: string) => `Moved ${amount} to ${to}`,
+  todoTitle: 'To move in your bank',
+  todoIntro: 'Counted in your plan. Move each in your bank.',
+  todoRowAria: (amount: string, route: string, code: string | null) =>
+    code === null
+      ? `${amount}, ${route}. Open`
+      : `${amount}, ${route}, ${code}. Open`,
+  reached: (account: string) => `Reached ${account}`,
+  todoSheetTitle: (amount: string) => `Move ${amount} in your bank`,
+  noCode: 'No memo code between banks',
+  todoUndo: 'Undo this move',
+  todoUndoSub:
+    'Takes it back in your plan, and the bank transfer is no longer needed',
+  todoUndoReachedSub:
+    'Takes it back in your plan, then move it back in your bank',
+  takenBack: (amount: string, from: string, to: string) =>
+    `Took back moving ${amount} from ${from} to ${to}`,
+} as const;
+
+/** What a move between two accounts says once it needs a bank transfer, and where the account sheet's payday door is told apart from Move money. */
+export const MOVE_TODO_WORDS = {
+  movedWithCode: (amount: string, to: string, code: string) =>
+    `Moved ${amount} to ${to}. Move it in your bank with ${code}`,
+  putMoreDoneWithCode: (amount: string, name: string, code: string) =>
+    `Put ${amount} toward ${name}. Move it in your bank with ${code}`,
+  todoClearsLink: 'Runway marks it reached when your bank shows the transfer',
+  todoClears: 'It clears once both balances are updated after this day',
+  paydayRoute: 'Payday route',
+  paydayRouteNotSet: 'Set how money moves on payday',
+} as const;

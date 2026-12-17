@@ -634,6 +634,7 @@ export function previewLookahead(
                 cents: previewMove.cents,
                 note: null,
                 isOutside: false,
+                route: null,
               },
             },
           ]

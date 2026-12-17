@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 
-import { ArrowLeftRight, ChevronDown, Landmark, Wallet } from 'lucide-react';
+import { ChevronDown, Landmark, Signpost, Wallet } from 'lucide-react';
 import { Button } from '@moondreamsdev/dreamer-ui/components';
 import { join } from '@moondreamsdev/dreamer-ui/utils';
 
@@ -878,9 +878,11 @@ function ChecklistScreen({ day, lines }: ChecklistScreenProps) {
               />
             ))}
           </ChecklistGroup>
-          <p className='text-muted-foreground px-1 text-sm'>
-            {ACCOUNT_MOVE_WORDS.hint}
-          </p>
+          {hopRows.some((row) => row.view.code !== null) && (
+            <p className='text-muted-foreground px-1 text-sm'>
+              {ACCOUNT_MOVE_WORDS.hint}
+            </p>
+          )}
           {isLandingUnknown && (
             <ActionGroup>
               <ActionRow
@@ -902,7 +904,7 @@ function ChecklistScreen({ day, lines }: ChecklistScreenProps) {
                 <ActionRow
                   isGrouped
                   hasChevron
-                  icon={<ArrowLeftRight />}
+                  icon={<Signpost />}
                   label={ACCOUNT_MOVE_WORDS.routesDoor}
                   subtitle={ACCOUNT_MOVE_WORDS.routesDoorSub}
                   onClick={openRoutes}

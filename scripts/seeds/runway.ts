@@ -762,6 +762,7 @@ async function writeSeedHorizon(
         cents,
         note: null,
         isOutside: false,
+        route: null,
       };
       return {
         itemId,
@@ -789,6 +790,7 @@ async function writeSeedHorizon(
           cents,
           note: null,
           isOutside: false,
+          route: null,
         } satisfies TransferSealed,
         encryption,
       ),
@@ -941,6 +943,7 @@ async function writeSeedHorizon(
               cents: paid.amountCents,
               note: null,
               isOutside: false,
+              route: null,
               undoText,
               isUndo: false,
               bill: null,
@@ -2171,6 +2174,7 @@ async function writeSeedStart(
     cents: 4_200,
     note: null,
     isOutside: false,
+    route: null,
   };
   batch.set(context.firestore.doc(`${plan}/moves/${transferId}`), {
     id: transferId,
@@ -2201,6 +2205,7 @@ async function writeSeedStart(
           cents: transfer.cents,
           note: null,
           isOutside: false,
+          route: null,
           undoText: 'Put $42.00 back in Groceries from Vacation fund',
           isUndo: false,
         },
@@ -3711,6 +3716,7 @@ async function writeSeedSelfPaying(
                 cents: mark.amountCents,
                 note: null,
                 isOutside: false,
+                route: null,
                 undoText,
                 isUndo: false,
                 bill: {

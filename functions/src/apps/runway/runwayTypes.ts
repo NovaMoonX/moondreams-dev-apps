@@ -336,7 +336,8 @@ export interface MoveNotesSealed {
 
 /** What a transfer on a pay's checklist was when it was ticked, so its code still explains itself after the plan changes. */
 export interface MoveNote {
-  code: string;
+  /** Null for a transfer between two banks, which takes no memo. */
+  code: string | null;
   fromAccountId: string | null;
   toAccountId: string;
   fromName: string | null;
@@ -1132,6 +1133,8 @@ export interface ChangeMove {
   note: string | null;
   /** The money came from, or went to, outside the plan: money on hand changed by the same amount. */
   isOutside: boolean;
+  /** Missing on an older entry, which reads as null. */
+  route: MoveRoute | null;
   /** The sentence that says what taking it back restores, for the confirm, the toast and the log. */
   undoText: string;
   isUndo: boolean;
@@ -1300,6 +1303,13 @@ export interface TransferSealed {
   note: string | null;
   /** Money from outside the plan into an item, or out of it: money on hand changes by `cents` too. Missing on a move written before it existed, which reads as false. */
   isOutside: boolean;
+  /** Missing on an older move, which reads as null. */
+  route: MoveRoute | null;
+}
+
+export interface MoveRoute {
+  fromAccountId: string;
+  toAccountId: string;
 }
 
 export type CardPaymentCovers = 'full' | 'minimum' | 'part';

@@ -7,6 +7,7 @@ import { join } from '@moondreamsdev/dreamer-ui/utils';
 import ActionRow from '@/components/ActionRow';
 import BackHeading from '@/components/BackHeading';
 import BackLink from '@/components/BackLink';
+import CodeChip from '@/components/CodeChip';
 import ModalFooterActions from '@/components/ModalFooterActions';
 import { useAppSelector } from '@/store';
 import useNow from '@/hooks/useNow';
@@ -19,7 +20,12 @@ import { formatCents } from '@/utils/moneyUtils';
 import { ActionTitle } from '@apps/runway/components/ActionSection';
 import CardMoveAmountView from '@apps/runway/components/CardMoveAmountView';
 import HopRoute from '@apps/runway/components/HopRoute';
-import { CARD_MOVE_WORDS } from '@apps/runway/constants';
+import { getCardMoveCode } from '@apps/runway/engine/cardMoveCodes';
+import {
+  ACCOUNT_MOVE_WORDS,
+  CARD_MOVE_WORDS,
+  MOVE_MONEY_WORDS,
+} from '@apps/runway/constants';
 import { useCardMoveWrites } from '@apps/runway/hooks/useCardMoveWrites';
 import { useMaskedText } from '@apps/runway/hooks/useMaskedText';
 import { useOpenCardMoves } from '@apps/runway/hooks/useOpenCardMoves';
@@ -274,6 +280,7 @@ function CardMoveView({
           : route.records.slice(0, MOVED_SHOWN);
         const hiddenCount = route.records.length - shownRecords.length;
         const routeName = `${nameOf(route.fromAccountId)} to ${nameOf(route.toAccountId)}`;
+        const code = getCardMoveCode(cardId, dueOn, route, accounts);
         return (
           <section
             key={route.key}
@@ -287,6 +294,20 @@ function CardMoveView({
                 accounts={accounts}
                 isStrong
               />
+              <div className='mt-2 space-y-1.5'>
+                {code === null ? (
+                  <p className='text-muted-foreground text-[13px] leading-4'>
+                    {MOVE_MONEY_WORDS.noCode}
+                  </p>
+                ) : (
+                  <>
+                    <CodeChip code={code} label={ACCOUNT_MOVE_WORDS.copyCode} />
+                    <p className='text-muted-foreground text-[13px] leading-4'>
+                      {MOVE_MONEY_WORDS.codeHelp}
+                    </p>
+                  </>
+                )}
+              </div>
             </div>
             <ul className='divide-border border-border divide-y border-t'>
               {route.row && (

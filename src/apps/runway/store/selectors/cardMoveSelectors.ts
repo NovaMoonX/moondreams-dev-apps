@@ -1,9 +1,13 @@
 import { createSelector } from '@reduxjs/toolkit';
 
 import { resolvePayFromAccountId } from '@apps/runway/engine/accounts';
+import { getCardMoveCode } from '@apps/runway/engine/cardMoveCodes';
 import { getCardName } from '@apps/runway/engine/cardNames';
+import { todayAsUtcDate } from '@apps/runway/engine/dates';
 import type { CardMoveInput } from '@apps/runway/engine/moves';
 import { selectAccountShares } from '@apps/runway/store/selectors/accountShareSelectors';
+import { selectBalances } from '@apps/runway/store/selectors/billCoverSelectors';
+import { selectBankDueByCard } from '@apps/runway/store/selectors/cardStatementSelectors';
 import { selectAllPurchases } from '@apps/runway/store/selectors/emailSelectors';
 import {
   getLandedRecordIds,
@@ -16,8 +20,9 @@ import {
   selectItemNames,
 } from '@apps/runway/store/selectors/runwaySelectors';
 import { getCardMoveLabel } from '@apps/runway/utils/cardMoveText';
+import { getCardDueNow } from '@apps/runway/utils/cardText';
 import type { RootState } from '@/store';
-import type { Cents, CardMovesSealed } from '@apps/runway/types';
+import type { Cents, CardMovesSealed, DateOnly } from '@apps/runway/types';
 
 export interface CardMoveRow {
   cardId: string;
@@ -30,14 +35,47 @@ export interface CardMoveRow {
   items: { id: string; name: string }[];
   /** Part of it is for charges with no envelope or goal. */
   hasOther: boolean;
+  code: string | null;
 }
 
 const NO_ROWS: CardMoveRow[] = [];
 
+/** The due day each card still owes for, as its sheet reads it; a card with none is left out. */
+export const selectCardDueOnByCard = createSelector(
+  [
+    selectAllCards,
+    selectBalances,
+    (state: RootState) => state.runway.moves,
+    (state: RootState) => state.runway.plan?.startDate ?? 0,
+    selectBankDueByCard,
+    () => todayAsUtcDate(),
+  ],
+  (cards, balances, moves, startDate, bankDue, today) =>
+    Object.fromEntries(
+      cards.flatMap((card): [string, DateOnly][] => {
+        const due = getCardDueNow(
+          card,
+          { [card.id]: balances.reserveByCard[card.id] ?? 0 },
+          moves,
+          today,
+          startDate,
+          bankDue,
+        );
+        return due === null ? [] : [[card.id, due.dueOn]];
+      }),
+    ),
+);
+
 /** At Link, the transfers each card's money still needs from where it waits to the card's pay-from account (already less the moves the bank shows); empty below Link. */
 export const selectCardMoveRows = createSelector(
-  [selectLevel, selectAccountShares, selectItemNames],
-  (level, shares, names): CardMoveRow[] =>
+  [
+    selectLevel,
+    selectAccountShares,
+    selectItemNames,
+    selectAccounts,
+    selectCardDueOnByCard,
+  ],
+  (level, shares, names, accounts, dueOnByCard): CardMoveRow[] =>
     level !== 'link'
       ? NO_ROWS
       : shares.cardNeeds.flatMap((need) =>
@@ -54,6 +92,15 @@ export const selectCardMoveRows = createSelector(
               envelopes: items.map((item) => item.name),
               items,
               hasOther: transfer.hasOther,
+              code:
+                dueOnByCard[need.cardId] === undefined
+                  ? null
+                  : getCardMoveCode(
+                      need.cardId,
+                      dueOnByCard[need.cardId],
+                      transfer,
+                      accounts,
+                    ),
             };
           }),
         ),
@@ -114,7 +161,7 @@ export const selectCardMoveInputs = createSelector(
 
 /** The recorded moves the bank's own transfer has since shown; they no longer count against what is left. */
 export const selectLandedMoveIds = createSelector(
-  [selectCardMovesSaved, selectAllPurchases],
-  (saved, purchases) =>
-    getLandedRecordIds(saved.records, getOwnAccountMoves(purchases)),
+  [selectCardMovesSaved, selectAllPurchases, selectAccounts],
+  (saved, purchases, accounts) =>
+    getLandedRecordIds(saved.records, getOwnAccountMoves(purchases), accounts),
 );

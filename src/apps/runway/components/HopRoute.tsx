@@ -42,7 +42,7 @@ function HopEnd({
         className='border-border size-5 shrink-0 rounded-full border p-px'
         fallback={letter}
       />
-      <span className='min-w-0 truncate'>{name}</span>
+      <span className='min-w-0 break-words'>{name}</span>
     </span>
   );
 }

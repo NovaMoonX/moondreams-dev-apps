@@ -25,6 +25,7 @@ import {
 import {
   HORIZON_WORDS,
   MAX_PURCHASE_CENTS,
+  MOVE_TODO_WORDS,
   MOVE_WORDS,
 } from '@apps/runway/constants';
 import { useLiveEmojiResolver } from '@apps/runway/hooks/useItemEmoji';
@@ -35,11 +36,18 @@ import {
   moveLeftover,
   newTransferMoveId,
 } from '@apps/runway/store/actions/transferActions';
+import {
+  getHolderMoveCode,
+  getHolderMoveRoute,
+} from '@apps/runway/engine/holderMoves';
+import { selectLevel } from '@apps/runway/store/selectors/levelSelectors';
 import { selectBalances } from '@apps/runway/store/selectors/billCoverSelectors';
 import {
+  selectAccounts,
   selectComingDays,
   selectEnvelopes,
   selectGoals,
+  selectMainAccountId,
 } from '@apps/runway/store/selectors/runwaySelectors';
 import { isOfflineFailure } from '@apps/runway/utils/offlineText';
 import { UNDO_WINDOW_MS } from '@/lib/undo';
@@ -70,6 +78,10 @@ function PutTowardView({
   const mask = useMaskedText();
   const { isHidden } = useValuesHidden();
   const undoMove = useUndoTransfer();
+  const level = useAppSelector(selectLevel);
+  const isLink = level === 'link';
+  const accounts = useAppSelector(selectAccounts);
+  const mainAccountId = useAppSelector(selectMainAccountId);
   const balances = useAppSelector(selectBalances);
   const envelopes = useAppSelector((state) => selectEnvelopes(state, today));
   const goals = useAppSelector((state) => selectGoals(state, today));
@@ -100,7 +112,9 @@ function PutTowardView({
   ];
   const options: PillOption<string>[] = [
     { value: FREE, label: MOVE_WORDS.freeToSpend },
-    { value: OUTSIDE, label: HORIZON_WORDS.putMoreOutside },
+    ...(isLink
+      ? []
+      : [{ value: OUTSIDE, label: HORIZON_WORDS.putMoreOutside }]),
     ...(comingDays.length > 0
       ? [{ value: PAY, label: HORIZON_WORDS.putMoreFromPay }]
       : []),
@@ -174,6 +188,14 @@ function PutTowardView({
     const money = formatCents(cents);
     const fromId = pick === FREE || pick === OUTSIDE ? null : pick;
     const isOutside = pick === OUTSIDE;
+    const route = getHolderMoveRoute({
+      level,
+      fromId,
+      toId: itemId,
+      isOutside,
+      accounts,
+      mainAccountId,
+    });
     const undoText = HORIZON_WORDS.putUndone(money, name, fromName);
     isSavingRef.current = true;
     setError(null);
@@ -186,13 +208,20 @@ function PutTowardView({
         toId: itemId,
         cents,
         isOutside,
+        route,
         leftCents: leftCents === Infinity ? 0 : leftCents,
         note: null,
         summary: HORIZON_WORDS.putAdded(money, fromName, name),
         undoText,
       });
+      const code =
+        route === null ? null : getHolderMoveCode(moveId, route, accounts);
       addToast({
-        title: mask(HORIZON_WORDS.putMoreDone(money, name)),
+        title: mask(
+          code === null
+            ? HORIZON_WORDS.putMoreDone(money, name)
+            : MOVE_TODO_WORDS.putMoreDoneWithCode(money, name, code),
+        ),
         type: 'success',
         duration: UNDO_WINDOW_MS,
         action: {
@@ -208,6 +237,7 @@ function PutTowardView({
               cents,
               note: null,
               isOutside,
+              route,
               undoText,
             }),
         },

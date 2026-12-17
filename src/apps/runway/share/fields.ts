@@ -69,6 +69,7 @@ import type {
   ReceiptImageSealed,
   PlanVersionDoc,
   ChangeMove,
+  MoveRoute,
   ChangeSealed,
   ChangeDoc,
   MoveDoc,
@@ -708,6 +709,11 @@ const PLAN_VERSION_DOC_FIELDS = {
   sealed: 'shared',
 } satisfies Record<keyof PlanVersionDoc, ShareDecision>;
 
+const MOVE_ROUTE_FIELDS = {
+  fromAccountId: 'notUseful',
+  toAccountId: 'notUseful',
+} satisfies Record<keyof MoveRoute, ShareDecision>;
+
 const CHANGE_MOVE_FIELDS = {
   moveId: 'notUseful',
   date: 'notUseful',
@@ -716,6 +722,7 @@ const CHANGE_MOVE_FIELDS = {
   cents: 'never',
   note: 'never',
   isOutside: 'notUseful',
+  route: 'notUseful',
   undoText: 'notUseful',
   isUndo: 'notUseful',
   bill: 'notUseful',
@@ -785,6 +792,7 @@ const TRANSFER_SEALED_FIELDS = {
   cents: 'never',
   note: 'never',
   isOutside: 'notUseful',
+  route: 'notUseful',
 } satisfies Record<keyof TransferSealed, ShareDecision>;
 
 const START_SEALED_FIELDS = {
@@ -1147,6 +1155,7 @@ export const SHARE_FIELDS = {
   ReceiptImageSealed: RECEIPT_IMAGE_SEALED_FIELDS,
   PlanVersionDoc: PLAN_VERSION_DOC_FIELDS,
   ChangeMove: CHANGE_MOVE_FIELDS,
+  MoveRoute: MOVE_ROUTE_FIELDS,
   ChangeSealed: CHANGE_SEALED_FIELDS,
   ChangeDoc: CHANGE_DOC_FIELDS,
   MoveDoc: MOVE_DOC_FIELDS,

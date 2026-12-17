@@ -400,7 +400,7 @@ export function getDayTransfers(
   }).transfers;
 }
 
-/** The hop a transfer between two accounts ticks, picked as the payday list's own pairing picks it: a code in the bank text first, newest day first, else the confirmed day whose window holds the date and that has a hop into the account, from `fromAccountId` when one fits. */
+/** The hop a transfer between two accounts ticks, picked as the payday list's own pairing picks it: a code in the bank text first, newest day first (a code that names a move between two accounts ticks nothing), else the confirmed day whose window holds the date and that has a hop into the account, from `fromAccountId` when one fits. */
 export const getTransferTick = (
   input: DayMovesInput,
   plan: TransferPlan,
@@ -429,11 +429,14 @@ export const getTransferTick = (
       : listed.confirmed
           .flatMap((entry) =>
             getDayTransfers(input, plan, entry.dayKey)
-              .filter((hop) => transfer.codes.includes(hop.code))
+              .filter(
+                (hop) => hop.code !== null && transfer.codes.includes(hop.code),
+              )
               .map((hop) => toTick(entry.dayKey, hop)),
           )
           .at(0);
   if (coded) return coded;
+  if (transfer.codes.length > 0) return null;
   const found = listed.confirmed.flatMap((entry) => {
     const { start, end } = getMoveWindow(
       entry.arrivedOn ?? entry.on,

@@ -30,10 +30,15 @@ import {
   LIFECYCLE_WORDS,
   MAX_NOTE_LENGTH,
   MAX_PURCHASE_CENTS,
+  MOVE_TODO_WORDS,
   MOVE_WORDS,
   RUNWAY_SEARCH_THRESHOLD,
 } from '@apps/runway/constants';
 import { deriveBalances } from '@apps/runway/engine/balances';
+import {
+  getHolderMoveCode,
+  getHolderMoveRoute,
+} from '@apps/runway/engine/holderMoves';
 import { useMaskedText } from '@apps/runway/hooks/useMaskedText';
 import { useUndoTransfer } from '@apps/runway/hooks/useUndoTransfer';
 import { getRunwayEncryption } from '@apps/runway/queries/runwayKeyQueries';
@@ -42,9 +47,12 @@ import {
   newTransferMoveId,
 } from '@apps/runway/store/actions/transferActions';
 import { selectBalanceInputs } from '@apps/runway/store/selectors/balanceSelectors';
+import { selectLevel } from '@apps/runway/store/selectors/levelSelectors';
 import {
+  selectAccounts,
   selectEnvelopes,
   selectGoals,
+  selectMainAccountId,
 } from '@apps/runway/store/selectors/runwaySelectors';
 import type { Cents, OpenMove } from '@apps/runway/types';
 import { describeEnvelopeFigure } from '@apps/runway/utils/purchaseText';
@@ -87,6 +95,9 @@ function MoveLeftoverView({
   const { isHidden } = useValuesHidden();
   const undoMove = useUndoTransfer();
   const inputs = useAppSelector(selectBalanceInputs);
+  const level = useAppSelector(selectLevel);
+  const accounts = useAppSelector(selectAccounts);
+  const mainAccountId = useAppSelector(selectMainAccountId);
   const envelopes = useAppSelector((state) => selectEnvelopes(state, today));
   const goals = useAppSelector((state) => selectGoals(state, today));
   const emojiOf = useLiveEmojiResolver();
@@ -171,6 +182,14 @@ function MoveLeftoverView({
   const blocker = getBlocker();
 
   const toId = pick === FREE ? null : pick;
+  const route = getHolderMoveRoute({
+    level,
+    fromId: envelopeId,
+    toId,
+    isOutside: false,
+    accounts,
+    mainAccountId,
+  });
   const isReady = cents !== null && cents <= leftCents && toName !== null;
   const before = deriveBalances(inputs);
   const after = isReady
@@ -191,6 +210,7 @@ function MoveLeftoverView({
               cents,
               note: null,
               isOutside: false,
+              route,
             },
           } satisfies OpenMove,
         ],
@@ -253,13 +273,20 @@ function MoveLeftoverView({
         toId,
         cents,
         isOutside: false,
+        route,
         leftCents,
         note: why,
         summary: MOVE_WORDS.summary(money, name, toName),
         undoText: MOVE_WORDS.undone(money, name, toName),
       });
+      const code =
+        route === null ? null : getHolderMoveCode(moveId, route, accounts);
       addToast({
-        title: mask(MOVE_WORDS.moved(money, toName)),
+        title: mask(
+          code === null
+            ? MOVE_WORDS.moved(money, toName)
+            : MOVE_TODO_WORDS.movedWithCode(money, toName, code),
+        ),
         type: 'success',
         duration: UNDO_WINDOW_MS,
         action: {
@@ -275,6 +302,7 @@ function MoveLeftoverView({
               cents,
               note: why,
               isOutside: false,
+              route,
               undoText: MOVE_WORDS.undone(money, name, toName),
             }),
         },

@@ -201,6 +201,7 @@ export async function putEnvelopeIntoHorizon(
     toId: input.eventId,
     cents: input.cents,
     isOutside: false,
+    route: null,
     leftCents: input.leftCents,
     note: null,
     summary: `${summary}.`,
@@ -258,6 +259,7 @@ export async function putEnvelopeIntoHorizon(
       cents: input.cents,
       note: null,
       isOutside: false,
+      route: null,
       undoText,
     },
   };
@@ -290,6 +292,7 @@ export async function undoEnvelopeIntoHorizon(
         cents: move.cents,
         note: null,
         isOutside: false,
+        route: null,
       } satisfies TransferSealed,
       encryption,
     ),

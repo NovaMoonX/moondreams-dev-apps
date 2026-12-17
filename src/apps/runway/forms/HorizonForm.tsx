@@ -735,6 +735,7 @@ function HorizonForm({
             fromId: envelopeSeed.envelopeId,
             cents: envelopeSeed.heldCents,
             leftCents: envelopeSeed.heldCents,
+            route: null,
             summary: `${HORIZON_PLAN_WORDS.envelopeMoved(
               envelopeSeed.name,
               formatCents(envelopeSeed.heldCents),
@@ -760,6 +761,7 @@ function HorizonForm({
               fromId: formData.putFrom === 'place' ? (place?.id ?? null) : null,
               cents: putCents,
               leftCents: putLeftCents === Infinity ? 0 : putLeftCents,
+              route: null,
               summary: HORIZON_WORDS.putAdded(
                 formatCents(putCents),
                 putFromName,
@@ -815,6 +817,7 @@ function HorizonForm({
               cents: toward.cents,
               note: null,
               isOutside: false,
+              route: null,
               undoText: toward.undoText,
             },
           },

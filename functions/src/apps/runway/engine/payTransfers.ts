@@ -6,7 +6,7 @@ import type {
   OpenAccount,
 } from '../runwayTypes.js';
 
-import { getKeptInAccountId } from './accounts.js';
+import { areSameBank, getKeptInAccountId } from './accounts.js';
 import type { AccountMove } from './moves.js';
 import { findRoute } from './routes.js';
 import { getTransferCode } from './transferCodes.js';
@@ -21,7 +21,7 @@ export interface PayTransfersInput {
   dayKey: string;
   accounts: readonly Pick<
     OpenAccount,
-    'id' | 'holds' | 'updatedAt' | 'isPullAccount'
+    'id' | 'holds' | 'updatedAt' | 'isPullAccount' | 'institution'
   >[];
   routes: readonly MoneyRoute[];
   /** The account the day's pay landed in, else the main account; null when neither is known. */
@@ -50,7 +50,8 @@ export interface TransferPart {
 export interface PayTransfer {
   /** What ticks it in the day's `doneLineIds`. */
   lineId: string;
-  code: string;
+  /** The memo code of a hop between two accounts at one bank; null between banks, where a transfer takes no memo. */
+  code: string | null;
   fromAccountId: string | null;
   toAccountId: string;
   cents: Cents;
@@ -188,6 +189,10 @@ const joinTransfers = (a: PayTransfer, b: PayTransfer): PayTransfer => {
  */
 export function getPayTransfers(input: PayTransfersInput): PayTransfersPlan {
   const { dayKey, landingAccountId } = input;
+  const getCode = (fromAccountId: string | null, toAccountId: string) =>
+    areSameBank(input.accounts, fromAccountId, toAccountId)
+      ? getTransferCode(dayKey, fromAccountId, toAccountId)
+      : null;
   if (landingAccountId === null) {
     return {
       transfers: input.moves.map((move): PayTransfer => ({
@@ -196,11 +201,7 @@ export function getPayTransfers(input: PayTransfersInput): PayTransfersPlan {
           move.heldInAccountId ?? null,
           move.accountId,
         ),
-        code: getTransferCode(
-          dayKey,
-          move.heldInAccountId ?? null,
-          move.accountId,
-        ),
+        code: getCode(move.heldInAccountId ?? null, move.accountId),
         fromAccountId: move.heldInAccountId ?? null,
         toAccountId: move.accountId,
         cents: move.moveCents,
@@ -349,7 +350,7 @@ export function getPayTransfers(input: PayTransfersInput): PayTransfersPlan {
           hop.fromAccountId,
           hop.toAccountId,
         ),
-        code: getTransferCode(dayKey, hop.fromAccountId, hop.toAccountId),
+        code: getCode(hop.fromAccountId, hop.toAccountId),
         fromAccountId: hop.fromAccountId,
         toAccountId: hop.toAccountId,
         cents: parts.reduce((sum, part) => sum + part.cents, 0),
@@ -364,7 +365,7 @@ export function getPayTransfers(input: PayTransfersInput): PayTransfersPlan {
       const fromAccountId = move.heldInAccountId as string;
       return {
         lineId: getHopLineId(landingAccountId, fromAccountId, move.accountId),
-        code: getTransferCode(dayKey, fromAccountId, move.accountId),
+        code: getCode(fromAccountId, move.accountId),
         fromAccountId,
         toAccountId: move.accountId,
         cents: move.moveCents,

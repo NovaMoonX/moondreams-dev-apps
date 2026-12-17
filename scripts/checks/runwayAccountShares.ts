@@ -5,7 +5,9 @@ import {
   type AccountSharesInput,
   type SharePurchase,
   type ShareItemInput,
+  type WaitingMoveInput,
 } from '../../src/apps/runway/engine/accountShares.ts';
+import { splitPassing } from '../../src/apps/runway/utils/accountContents.ts';
 import { getCashPosition } from '../../src/apps/runway/engine/cash.ts';
 import type { OpenAccount } from '../../src/apps/runway/types.ts';
 
@@ -103,6 +105,7 @@ interface Setup {
   cards?: { id: string; payFromAccountId: string | null }[];
   purchases?: SharePurchase[];
   covered?: Record<string, number>;
+  waiting?: WaitingMoveInput[];
 }
 
 const sumKind = (setup: Setup, kind: ShareItemInput['kind']) =>
@@ -156,6 +159,7 @@ const run = (setup: Setup) => {
     horizonGoalIds: setup.horizonGoalIds ?? {},
     cards: setup.cards ?? [],
     purchases: setup.purchases ?? [],
+    waitingMoves: setup.waiting,
   };
   const shares = getAccountShares(input);
   const free =
@@ -443,6 +447,299 @@ const cardSetup = (extra: Partial<Setup> = {}): Setup => ({
     shares.cardNeeds[0].transfers.map((t) => [t.fromAccountId, t.cents]),
     [['a', 4_000]],
     'and its move leaves main, as the shares say',
+  );
+}
+
+const hop = (
+  from: string,
+  to: string,
+  cents: number,
+  finalAccountId: string,
+  code: string | null,
+): WaitingMoveInput => ({
+  door: { kind: 'payday', dayKey: 'd1' },
+  fromAccountId: from,
+  toAccountId: to,
+  code,
+  parts: [{ itemId: 'goal', name: 'Trip', cents, finalAccountId }],
+});
+
+// A pay lands in a, goes a -> b (one bank, a code) -> w (another bank); the goal is kept in w.
+{
+  const setup: Setup = {
+    accounts: [
+      account('a', 100_000),
+      account('b', 10_000),
+      account('w', 50_000, { holds: ['goal'], institution: 'Other' }),
+    ],
+    main: 'a',
+    assigned: { goal: 30_000 },
+    items: [item('goal', 'goal')],
+  };
+  const none = run(setup);
+  assert.equal(
+    none.byId.w.freeCents,
+    20_000,
+    'w holds the goal before anything is laid over it',
+  );
+  assert.equal(
+    none.byId.a.freeCents,
+    100_000,
+    'and a looks as free as the pay that has not left',
+  );
+
+  const both = run({
+    ...setup,
+    waiting: [
+      hop('a', 'b', 30_000, 'w', 'RW-AB'),
+      hop('b', 'w', 30_000, 'w', null),
+    ],
+  });
+  assert.equal(both.byId.a.freeCents, 70_000, 'a holds what leaves it');
+  assert.equal(
+    both.byId.b.freeCents,
+    10_000,
+    'b passes it on and is neither richer nor poorer',
+  );
+  assert.equal(
+    both.byId.w.freeCents,
+    50_000,
+    'w has the goal but not the money yet',
+  );
+  assert.deepEqual(
+    both.byId.b.waitingIn.map((m) => [m.otherAccountId, m.cents, m.code]),
+    [['a', 30_000, 'RW-AB']],
+  );
+  assert.deepEqual(
+    both.byId.b.waitingOut.map((m) => [m.otherAccountId, m.cents, m.code]),
+    [['w', 30_000, null]],
+    'a hop between banks has no code',
+  );
+  assert.deepEqual(both.byId.w.waitingIn[0].items, [
+    { id: 'goal', name: 'Trip', cents: 30_000 },
+  ]);
+
+  const second = run({ ...setup, waiting: [hop('b', 'w', 30_000, 'w', null)] });
+  assert.equal(
+    second.byId.a.freeCents,
+    100_000,
+    'once a -> b is ticked a is back to its balance',
+  );
+  assert.equal(
+    second.byId.b.freeCents,
+    10_000 - 30_000,
+    'b holds what it passes on',
+  );
+  assert.equal(second.byId.b.waitingIn.length, 0);
+  assert.equal(second.byId.w.freeCents, 50_000);
+}
+
+// A holder to-do: the goal in w was topped up from a's free, no bank transfer yet.
+{
+  const { byId } = run({
+    accounts: [
+      account('a', 100_000),
+      account('w', 50_000, { holds: ['goal'], institution: 'Other' }),
+    ],
+    main: 'a',
+    assigned: { goal: 20_000 },
+    items: [item('goal', 'goal')],
+    waiting: [
+      {
+        door: { kind: 'todo', moveId: 'm1' },
+        fromAccountId: 'a',
+        toAccountId: 'w',
+        code: null,
+        parts: [
+          { itemId: 'goal', name: 'Trip', cents: 5_000, finalAccountId: 'w' },
+        ],
+      },
+    ],
+  });
+  assert.equal(byId.a.freeCents, 95_000);
+  assert.equal(byId.w.freeCents, 35_000);
+  assert.equal(byId.a.waitingOut[0].door.kind, 'todo');
+}
+
+// Money for an item kept in the source, a bill pulled from another account, or Free to Spend, is not laid over: the source already holds it.
+{
+  const base: Setup = {
+    accounts: [account('a', 100_000), account('b', 10_000)],
+    main: 'a',
+    assigned: { rent: 30_000 },
+    items: [item('rent', 'bill')],
+  };
+  const { byId } = run({
+    ...base,
+    waiting: [
+      {
+        door: { kind: 'payday', dayKey: 'd1' },
+        fromAccountId: 'a',
+        toAccountId: 'b',
+        code: 'RW-AB',
+        parts: [
+          { itemId: 'rent', name: 'Rent', cents: 30_000, finalAccountId: 'b' },
+          {
+            itemId: null,
+            name: 'Free to Spend',
+            cents: 9_000,
+            finalAccountId: 'b',
+          },
+        ],
+      },
+    ],
+  });
+  assert.equal(byId.a.freeCents, 70_000);
+  assert.equal(byId.b.freeCents, 10_000);
+  assert.equal(byId.a.waitingOut.length, 0);
+}
+
+// A hop and a to-do naming the same goal never claim more than the goal holds.
+{
+  const { byId, shares } = run({
+    accounts: [
+      account('a', 100_000),
+      account('w', 50_000, { holds: ['goal'], institution: 'Other' }),
+    ],
+    main: 'a',
+    assigned: { goal: 20_000 },
+    items: [item('goal', 'goal')],
+    waiting: [
+      hop('a', 'w', 15_000, 'w', null),
+      {
+        door: { kind: 'todo', moveId: 'm1' },
+        fromAccountId: 'a',
+        toAccountId: 'w',
+        code: null,
+        parts: [
+          { itemId: 'goal', name: 'Trip', cents: 15_000, finalAccountId: 'w' },
+        ],
+      },
+    ],
+  });
+  assert.equal(
+    byId.a.waitingOut.reduce((total, move) => total + move.cents, 0),
+    20_000,
+    'the second move takes only what the goal still holds',
+  );
+  assert.equal(byId.a.freeCents, 80_000);
+  assert.equal(byId.w.freeCents, 50_000);
+  assert.equal(shares.freeCents, 130_000, 'and the shares still add up');
+}
+
+// Below Link no moves are passed in, and an empty list changes nothing.
+{
+  const setup: Setup = {
+    accounts: [
+      account('a', 100_000),
+      account('w', 50_000, { holds: ['goal'] }),
+    ],
+    main: 'a',
+    assigned: { goal: 30_000 },
+    items: [item('goal', 'goal')],
+  };
+  assert.deepEqual(run({ ...setup, waiting: [] }).shares, run(setup).shares);
+  assert.equal(run(setup).byId.a.waitingOut.length, 0);
+}
+
+// A card's money held in c that moves to b shows as coming into b, and no share changes.
+{
+  const setup = cardSetup();
+  const base = run(setup);
+  const cardMove: WaitingMoveInput = {
+    door: { kind: 'card', cardId: 'card' },
+    fromAccountId: 'c',
+    toAccountId: 'b',
+    code: 'RW-CARD',
+    parts: [
+      {
+        itemId: 'card:card',
+        name: 'For Venture X',
+        cents: 15_000,
+        finalAccountId: 'b',
+      },
+    ],
+  };
+  const withCard = run({ ...setup, waiting: [cardMove] });
+  assert.deepEqual(
+    withCard.byId.b.waitingIn.map((m) => [m.otherAccountId, m.cents, m.code]),
+    [['c', 15_000, 'RW-CARD']],
+    'the pay-from account is told what is coming',
+  );
+  assert.equal(
+    withCard.byId.c.waitingOut.length,
+    0,
+    'c already shows it as card money',
+  );
+  assert.deepEqual(
+    withCard.shares.accounts.map((entry) => [entry.accountId, entry.freeCents]),
+    base.shares.accounts.map((entry) => [entry.accountId, entry.freeCents]),
+    'no account share changes',
+  );
+  assert.equal(
+    withCard.shares.freeCents,
+    base.shares.freeCents,
+    'the sum is intact',
+  );
+}
+
+// What arrives from one account and leaves to another for the same thing is one passing row.
+{
+  const waiting = (
+    other: string,
+    cents: number,
+    code: string | null,
+    id = 'goal',
+  ) => ({
+    otherAccountId: other,
+    cents,
+    code,
+    door: { kind: 'payday', dayKey: 'd1' } as const,
+    items: [{ id, name: 'Trip', cents }],
+  });
+  const split = splitPassing(
+    [waiting('a', 30_000, 'RW-AB')],
+    [waiting('w', 30_000, null)],
+    'b',
+  );
+  assert.deepEqual(
+    split.passing.map((p) => [
+      p.fromAccountId,
+      p.viaAccountId,
+      p.toAccountId,
+      p.cents,
+      p.codes,
+    ]),
+    [['a', 'b', 'w', 30_000, ['RW-AB']]],
+  );
+  assert.deepEqual(
+    [split.arriving, split.leaving],
+    [[], []],
+    'nothing is also coming or waiting',
+  );
+  const partial = splitPassing(
+    [waiting('a', 30_000, 'RW-AB')],
+    [waiting('w', 50_000, null), waiting('x', 5_000, null, 'other')],
+    'b',
+  );
+  assert.deepEqual(
+    [
+      partial.passing[0].cents,
+      partial.leaving.map((m) => [m.otherAccountId, m.cents]),
+    ],
+    [
+      30_000,
+      [
+        ['w', 20_000],
+        ['x', 5_000],
+      ],
+    ],
+    'only the overlap passes; the rest still waits to move',
+  );
+  assert.equal(
+    splitPassing([], [waiting('w', 10_000, null)], 'b').passing.length,
+    0,
+    'a hop already done is the plain waiting row',
   );
 }
 

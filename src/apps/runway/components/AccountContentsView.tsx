@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import type { ReactNode } from 'react';
 import {
+  ArrowDown,
   ChevronRight,
   CircleHelp,
   ArrowLeftRight,
@@ -16,15 +17,22 @@ import { join } from '@moondreamsdev/dreamer-ui/utils';
 import BackHeading from '@/components/BackHeading';
 import SearchInput from '@/components/SearchInput';
 import SegmentedBar from '@/components/SegmentedBar';
+import CodeChip from '@/components/CodeChip';
 import SensitiveValue from '@/components/SensitiveValue';
 import { useValuesHidden } from '@/hooks/useValuesHidden';
+import { useAppSelector } from '@/store';
 import { formatCents } from '@/utils/moneyUtils';
 import BankBadge from '@apps/runway/components/BankBadge';
+import BankLogo from '@apps/runway/components/BankLogo';
 import ItemBadge from '@apps/runway/components/ItemBadge';
 import { isOwnMoveKind } from '@apps/runway/engine/matching';
 import PurchaseRow from '@apps/runway/components/PurchaseRow';
 import SheetHead from '@apps/runway/components/SheetHead';
-import { ACCOUNT_WORDS, RUNWAY_SEARCH_THRESHOLD } from '@apps/runway/constants';
+import {
+  ACCOUNT_MOVE_WORDS,
+  ACCOUNT_WORDS,
+  RUNWAY_SEARCH_THRESHOLD,
+} from '@apps/runway/constants';
 import {
   byBiggest,
   formatSigned,
@@ -45,7 +53,59 @@ const WHY: Record<ContentsKind, string> = {
   unexplained: ACCOUNT_WORDS.whyNotExplained,
   card: ACCOUNT_WORDS.whyCardMoney,
   pending: ACCOUNT_WORDS.whyPending,
+  waiting: ACCOUNT_WORDS.whyWaiting,
+  arriving: ACCOUNT_WORDS.whyComing,
+  passing: ACCOUNT_WORDS.whyPassing,
 };
+
+const getBarCents = (row: ContentsRow) => row.barCents ?? row.cents;
+
+const codesOf = (row: ContentsRow) => [
+  ...(row.route?.codes ?? []),
+  ...(row.code == null ? [] : [row.code]),
+];
+
+function WaitingEnd({ accountId }: { accountId: string }) {
+  const account = useAppSelector((state) =>
+    state.runway.accounts.find((entry) => entry.id === accountId),
+  );
+  const link = useAppSelector((state) =>
+    account?.linkId == null
+      ? null
+      : (state.runway.links.find((entry) => entry.id === account.linkId) ??
+        null),
+  );
+  const name = account?.institution ?? account?.name ?? '';
+  return (
+    <BankLogo
+      link={link}
+      name={name}
+      className='border-border size-6 shrink-0 rounded-full border p-px'
+      fallback={
+        <span className='bg-muted text-muted-foreground grid size-6 shrink-0 place-items-center rounded-full text-[10px] font-semibold'>
+          {name.charAt(0).toUpperCase()}
+        </span>
+      }
+    />
+  );
+}
+
+function WaitingMark({
+  route,
+}: {
+  route: { fromAccountId: string; toAccountId: string };
+}) {
+  return (
+    <span
+      className='flex w-10 shrink-0 flex-col items-center gap-0.5'
+      aria-hidden='true'
+    >
+      <WaitingEnd accountId={route.fromAccountId} />
+      <ArrowDown className='text-muted-foreground size-3 shrink-0' />
+      <WaitingEnd accountId={route.toAccountId} />
+    </span>
+  );
+}
 
 function IconTile({ children }: { children: ReactNode }) {
   return (
@@ -60,6 +120,7 @@ function IconTile({ children }: { children: ReactNode }) {
 
 /** The mark a row leads with, the same in the list and in a worked sum. */
 function RowMark({ row }: { row: ContentsRow }) {
+  if (row.route !== undefined) return <WaitingMark route={row.route} />;
   if (row.kind === 'card' && row.card !== undefined) {
     return <BankBadge name={row.card.issuer} linkId={row.card.linkId} />;
   }
@@ -97,9 +158,11 @@ function RowMark({ row }: { row: ContentsRow }) {
 /** A row's frame: a button when it opens something, else a plain line. */
 function RowFrame({
   open,
+  isTintedByParent = false,
   children,
 }: {
   open: (() => void) | null;
+  isTintedByParent?: boolean;
   children: ReactNode;
 }) {
   return open === null ? (
@@ -108,7 +171,11 @@ function RowFrame({
     <Button
       type='button'
       variant='tertiary'
-      className='hover:bg-muted/60 h-auto min-h-14 w-full items-center justify-start gap-3 rounded-none px-3! py-2 font-normal whitespace-normal'
+      data-row-frame
+      className={join(
+        'h-auto min-h-14 w-full items-center justify-start gap-3 rounded-none px-3! py-2 font-normal whitespace-normal',
+        !isTintedByParent && 'hover:bg-muted/60',
+      )}
       onClick={open}
     >
       {children}
@@ -188,7 +255,11 @@ function AccountContentsView({
         ? () => setOpenedId(row.id)
         : row.kind === 'held' || row.kind === 'counted'
           ? getItemOpener(row.id)
-          : null;
+          : row.kind === 'waiting' ||
+              row.kind === 'arriving' ||
+              row.kind === 'passing'
+            ? (row.open ?? null)
+            : null;
 
   if (
     opened !== null &&
@@ -235,11 +306,16 @@ function AccountContentsView({
       );
     }
     const operands = rows.filter(
-      (row) => row.kind !== 'free' && row.kind !== 'unexplained',
+      (row) =>
+        row.kind !== 'free' &&
+        row.kind !== 'unexplained' &&
+        row.kind !== 'arriving' &&
+        row.kind !== 'passing' &&
+        getBarCents(row) !== 0,
     );
     const otherCents =
       (balanceCents ?? 0) -
-      operands.reduce((total, row) => total + row.cents, 0) -
+      operands.reduce((total, row) => total + getBarCents(row), 0) -
       opened.cents;
     const frame =
       'border-border divide-border bg-card divide-y rounded-2xl border';
@@ -269,14 +345,14 @@ function AccountContentsView({
                 <li key={row.id}>
                   <RowFrame open={open}>
                     <RowMark row={row} />
-                    <span className='line-clamp-2 min-w-0 flex-1 text-left text-sm font-medium break-words'>
+                    <span className='min-w-0 flex-1 text-left text-sm font-medium break-words'>
                       {row.kind === 'card' && row.card !== undefined
                         ? row.name.replace(/^For /, '')
                         : row.name}
                     </span>
                     <span className='shrink-0 text-sm whitespace-nowrap tabular-nums'>
                       <SensitiveValue>
-                        {formatSigned(-row.cents)}
+                        {formatSigned(-getBarCents(row))}
                       </SensitiveValue>
                     </span>
                     {open !== null && CHEVRON}
@@ -354,12 +430,18 @@ function AccountContentsView({
               {ACCOUNT_WORDS.contentsNoMatch}
             </p>
           ) : (
-            <ul className='border-border divide-border bg-card divide-y rounded-2xl border'>
+            <ul className='border-border divide-border bg-card divide-y overflow-hidden rounded-2xl border'>
               {shown.map((row) => {
                 const open = getOpener(row);
                 return (
-                  <li key={row.id}>
-                    <RowFrame open={open}>
+                  <li
+                    key={row.id}
+                    className={join(
+                      open !== null &&
+                        'hover:bg-muted/60 has-[[data-row-frame]:active]:bg-muted/60',
+                    )}
+                  >
+                    <RowFrame open={open} isTintedByParent>
                       <RowMark row={row} />
                       <span
                         className={join(
@@ -367,16 +449,14 @@ function AccountContentsView({
                           row.kind === 'unexplained' && 'text-muted-foreground',
                         )}
                       >
-                        <span className='line-clamp-2 font-medium'>
-                          {row.name}
-                        </span>
+                        <span className='block font-medium'>{row.name}</span>
                         {row.kind === 'counted' && isCountedMixed && (
                           <span className='text-muted-foreground block'>
                             {ACCOUNT_WORDS.countedHere}
                           </span>
                         )}
                         {row.detail && (
-                          <span className='text-muted-foreground line-clamp-2'>
+                          <span className='text-muted-foreground line-clamp-3 min-[360px]:line-clamp-2'>
                             {row.detail}
                           </span>
                         )}
@@ -393,6 +473,17 @@ function AccountContentsView({
                       </span>
                       {open !== null && CHEVRON}
                     </RowFrame>
+                    {codesOf(row).length > 0 && (
+                      <div className='flex flex-wrap gap-2 pr-3 pb-2.5 pl-16'>
+                        {codesOf(row).map((code) => (
+                          <CodeChip
+                            key={code}
+                            code={code}
+                            label={ACCOUNT_MOVE_WORDS.copyCode}
+                          />
+                        ))}
+                      </div>
+                    )}
                   </li>
                 );
               })}
