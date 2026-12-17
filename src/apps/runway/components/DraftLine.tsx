@@ -33,6 +33,7 @@ import {
   selectBillPayments,
   selectStance,
 } from '@apps/runway/store/selectors/runwaySelectors';
+import type { BillPayment } from '@apps/runway/engine/demands';
 import type { BillVersion } from '@apps/runway/types';
 import { useMaskedText } from '@apps/runway/hooks/useMaskedText';
 import { usePaidFromAction } from '@apps/runway/hooks/usePaidFromAction';
@@ -413,22 +414,25 @@ interface SeenItemSheetProps {
   itemId: string;
   kind: 'bill' | 'envelope' | 'goal';
   today: number;
-  fromDayKey: string;
+  fromDayKey?: string;
+  /** The bill payment the opener was showing; else the next one from today. */
+  payment?: BillPayment | null;
   onBack: () => void;
   onClose: () => void;
 }
 
-/** The item's own sheet, as Plan opens it, over the income day's sheet; Back returns to that sheet. */
-function SeenItemSheet({
+/** The item's own sheet, as Plan opens it, over the sheet that opened it; Back returns to that sheet. */
+export function SeenItemSheet({
   itemId,
   kind,
   today,
   fromDayKey,
+  payment: openerPayment,
   onBack,
   onClose,
 }: SeenItemSheetProps) {
   const stance = useAppSelector(selectStance);
-  const payment = useAppSelector(
+  const nextPayment = useAppSelector(
     (state) =>
       selectBillPayments(state, today)[itemId]?.find(
         (entry) => entry.dueOn >= today,
@@ -461,7 +465,7 @@ function SeenItemSheet({
     <BillSheet
       billId={itemId}
       bill={bill}
-      payment={payment}
+      payment={openerPayment ?? nextPayment}
       planStance={stance}
       today={today}
       fromDayKey={fromDayKey}
