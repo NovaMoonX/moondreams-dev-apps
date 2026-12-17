@@ -1,4 +1,4 @@
-import { DAY_MS } from '@apps/runway/engine/dates';
+import { DAY_MS, dayInZone } from '@apps/runway/engine/dates';
 import {
   findCodesIn,
   getTransferCode,
@@ -12,7 +12,7 @@ import type {
   OpenMove,
 } from '@apps/runway/types';
 
-/** How long a move that has not reached the bank is listed, from its day. */
+/** How long a move that has not reached the bank is listed below Link, from its day; at Link it stays until a transfer reaches it or it is taken back. */
 const LISTED_DAYS = 30;
 /** How long a move that reached the bank is listed after it did. */
 const REACHED_DAYS = 7;
@@ -56,6 +56,8 @@ export interface HolderMoveInput {
   /** The `id` of each bank transfer a payday tick or a card move already holds. */
   usedBankMoveIds: ReadonlySet<string>;
   accounts: readonly Pick<OpenAccount, 'id' | 'balanceOn'>[];
+  /** The person's time zone, for the day a move was taken back; null reads the device's. */
+  zone: string | null;
 }
 
 interface Candidate {
@@ -73,12 +75,13 @@ type Reach = { bank: HolderBankMove; on: DateOnly };
 const toCandidate = (
   move: OpenMove,
   until: DateOnly | null,
+  date: DateOnly = move.date,
 ): Candidate | null =>
   move.kind !== 'transfer' || (move.payload.route ?? null) === null
     ? null
     : {
         moveId: move.id,
-        date: move.date,
+        date,
         route: move.payload.route as MoveRoute,
         cents: move.payload.cents,
         code: getHolderMoveCode(move.id, move.payload.route as MoveRoute),
@@ -159,7 +162,7 @@ const toTodo = (candidate: Candidate, reach: Reach | undefined) =>
         : { purchaseIds: [...reach.bank.purchaseIds], date: reach.on },
   }) satisfies HolderMoveTodo;
 
-/** The bank transfers still to make for moves between two accounts, newest first: each is listed from its day for 30 days, a reached one for a week after it did. Only Link sees a transfer arrive; below it a move drops once both accounts' typed balances are dated on or after it. A move taken back before it reached drops with its reversal; after, the reversal is a transfer of its own, the route swapped. */
+/** The bank transfers still to make for moves between two accounts, newest first: each is listed from its day until a transfer reaches it (30 days below Link), a reached one for a week after it did. Only Link sees a transfer arrive; below it a move drops once both accounts' typed balances are dated on or after it. A move taken back before it reached drops with its reversal; after, the reversal is a transfer of its own, the route swapped, dated the day it was taken back. */
 export function getHolderMoveTodos(input: HolderMoveInput): HolderMoveTodo[] {
   const reversals = new Map(
     input.moves.flatMap((move) =>
@@ -168,9 +171,16 @@ export function getHolderMoveTodos(input: HolderMoveInput): HolderMoveTodo[] {
         : [],
     ),
   );
+  // A reversal is dated on the original's day so the ledger nets out; the bank sees the take-back on the day it was made.
+  const takenBackOn = (reversal: OpenMove) =>
+    Math.max(reversal.date, dayInZone(reversal.createdAt, input.zone));
   const originals = input.moves.flatMap((move) => {
     if (move.kind !== 'transfer' || move.reversesMoveId) return [];
-    const found = toCandidate(move, reversals.get(move.id)?.date ?? null);
+    const reversal = reversals.get(move.id);
+    const found = toCandidate(
+      move,
+      reversal === undefined ? null : takenBackOn(reversal),
+    );
     return found === null ? [] : [found];
   });
   const allCodes = getHolderMoveCodes(input.moves);
@@ -183,7 +193,7 @@ export function getHolderMoveTodos(input: HolderMoveInput): HolderMoveTodo[] {
   const reversalCandidates = originals.flatMap((original) => {
     const reversal = reversals.get(original.moveId);
     if (reversal === undefined || !reached.has(original.moveId)) return [];
-    const found = toCandidate(reversal, null);
+    const found = toCandidate(reversal, null, takenBackOn(reversal));
     return found === null ? [] : [found];
   });
   const reversalReached = reachAll(
@@ -213,8 +223,8 @@ export function getHolderMoveTodos(input: HolderMoveInput): HolderMoveTodo[] {
     .filter((todo) =>
       todo.reached !== null
         ? input.today - todo.reached.date <= REACHED_DAYS * DAY_MS
-        : input.today - todo.date < LISTED_DAYS * DAY_MS &&
-          (input.level === 'link' || !isCovered(todo)),
+        : input.level === 'link' ||
+          (input.today - todo.date < LISTED_DAYS * DAY_MS && !isCovered(todo)),
     )
     .sort((a, b) => b.date - a.date || a.moveId.localeCompare(b.moveId));
 }

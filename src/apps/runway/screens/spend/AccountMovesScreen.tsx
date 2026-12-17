@@ -143,20 +143,41 @@ function TodoSheet({
 }) {
   const { accounts, nameOf } = useTodoNames();
   const undoMove = useUndoTransfer();
+  const mask = useMaskedText();
   const [isBusy, setIsBusy] = useState(false);
-  const change = useAppSelector(
-    (state) =>
-      state.runway.changes.find(
-        (entry) =>
-          entry.move !== null &&
-          !entry.move.isUndo &&
-          entry.move.moveId === todo.moveId,
-      ) ?? null,
-  );
+  // Built from the move itself: the change log is read only while it is open, and only for its window.
+  const undoInput = useAppSelector((state) => {
+    const move = state.runway.moves.find((entry) => entry.id === todo.moveId);
+    const isTakenBack = state.runway.moves.some(
+      (entry) => entry.reversesMoveId === todo.moveId,
+    );
+    if (move?.kind !== 'transfer' || move.reversesMoveId || isTakenBack) {
+      return null;
+    }
+    return move;
+  });
+  const amount = formatCents(todo.cents);
   const undo = async () => {
-    if (change?.move == null || isBusy) return;
+    if (undoInput === null || isBusy) return;
     setIsBusy(true);
-    const isUndone = await undoMove(change.move);
+    const { payload } = undoInput;
+    const isUndone = await undoMove({
+      moveId: undoInput.id,
+      date: undoInput.date,
+      fromId: payload.fromId,
+      toId: payload.toId,
+      cents: payload.cents,
+      note: payload.note,
+      isOutside: payload.isOutside,
+      route: payload.route ?? null,
+      undoText: MOVE_MONEY_WORDS.takenBack(
+        amount,
+        nameOf(todo.route.fromAccountId),
+        nameOf(todo.route.toAccountId),
+      ),
+      bill: null,
+      cost: null,
+    });
     if (isUndone) onClose();
     else setIsBusy(false);
   };
@@ -165,7 +186,7 @@ function TodoSheet({
       isOpen
       isDrawerWhenShort
       onClose={onClose}
-      title={MOVE_MONEY_WORDS.todoSheetTitle(formatCents(todo.cents))}
+      title={mask(MOVE_MONEY_WORDS.todoSheetTitle(amount))}
       actions={<ValuesEyeButton />}
     >
       <div className='space-y-4 pb-4'>
@@ -188,14 +209,18 @@ function TodoSheet({
           </span>
           <CodeChip code={todo.code} isLarge />
         </div>
-        {change !== null && (
+        {undoInput !== null && (
           <ActionGroup isRoomy>
             <ActionRow
               isGrouped
               isRoomy
               icon={<Undo2 />}
               label={MOVE_MONEY_WORDS.todoUndo}
-              subtitle={MOVE_MONEY_WORDS.todoUndoSub}
+              subtitle={
+                todo.reached === null
+                  ? MOVE_MONEY_WORDS.todoUndoSub
+                  : MOVE_MONEY_WORDS.todoUndoReachedSub
+              }
               isDisabled={isBusy}
               onClick={() => void undo()}
             />
@@ -228,7 +253,7 @@ function TodoList({ todos }: { todos: readonly HolderMoveTodo[] }) {
             <li key={todo.moveId}>
               <ul>
                 <ItemRow
-                  name={amount}
+                  name={mask(amount)}
                   leading={
                     <span
                       className='border-border bg-accent text-muted-foreground grid size-10 shrink-0 place-items-center rounded-xl border'

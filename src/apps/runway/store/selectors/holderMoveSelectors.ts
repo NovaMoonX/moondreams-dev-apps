@@ -43,6 +43,7 @@ const selectHolderTodoState = createSelector(
       level,
       today,
       accounts,
+      zone: null,
       bankMoves,
       usedBankMoveIds: new Set([
         ...getLandedMoveIds(records, bankMoves),

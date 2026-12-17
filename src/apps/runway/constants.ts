@@ -3564,9 +3564,8 @@ export const SET_HELD_WORDS = {
   otherFree: {
     title: 'Free to Spend',
     from: (amount: string, free: string) =>
-      `Takes ${amount} of the ${free} free in it. You move that money between the accounts.`,
-    to: (amount: string) =>
-      `Adds ${amount} to its Free to Spend. You move that money between the accounts.`,
+      `Takes ${amount} of the ${free} free in it.`,
+    to: (amount: string) => `Adds ${amount} to its Free to Spend.`,
     short: (free: string) => `Only ${free} of Free to Spend in it.`,
     none: 'It has no Free to Spend now.',
     unknown: 'Its balance is not known yet.',
@@ -3574,9 +3573,8 @@ export const SET_HELD_WORDS = {
   },
   otherItem: {
     from: (amount: string, held: string) =>
-      `Takes ${amount} of the ${held} it holds. You move that money between the accounts.`,
-    to: (amount: string) =>
-      `Adds ${amount} to it. You move that money between the accounts.`,
+      `Takes ${amount} of the ${held} it holds.`,
+    to: (amount: string) => `Adds ${amount} to it.`,
     short: (held: string) => `It holds only ${held}.`,
     unknown: 'What it holds is not known yet.',
     none: 'It holds nothing now.',
@@ -7268,4 +7266,8 @@ export const MOVE_MONEY_WORDS = {
   todoUndo: 'Undo this move',
   todoUndoSub:
     'Takes it back in your plan, and the bank transfer is no longer needed',
+  todoUndoReachedSub:
+    'Takes it back in your plan, then move it back in your bank',
+  takenBack: (amount: string, from: string, to: string) =>
+    `Took back moving ${amount} from ${from} to ${to}`,
 } as const;

@@ -83,6 +83,7 @@ const run = (
     bankMoves,
     usedBankMoveIds: new Set(),
     accounts: [],
+    zone: 'UTC',
     ...extra,
   });
 
@@ -165,12 +166,14 @@ assert.deepEqual(
   'a transfer a payday tick or a card move holds is skipped',
 );
 
+// As undoTransfer writes it: dated on the original's day, made on the day of the Undo.
 const reversal = transfer(
   'u1',
-  day(7),
+  day(5),
   { fromAccountId: 'b', toAccountId: 'a' },
   {
     reversesMoveId: 't1',
+    createdAt: day(7) + 3_600_000,
   },
 );
 assert.deepEqual(
@@ -198,9 +201,14 @@ assert.deepEqual(
 );
 
 assert.deepEqual(
-  run([move], [], { today: day(5) + 31 * DAY }),
+  run([move], [], { today: day(5) + 31 * DAY, level: 'track' }),
   [],
-  'an unreached move drops after 30 days',
+  'below Link, an unreached move drops after 30 days',
+);
+assert.equal(
+  run([move], [], { today: day(5) + 90 * DAY }).length,
+  1,
+  'at Link, an unreached move stays until the bank shows it',
 );
 assert.equal(
   run([move], [bank('x', day(6))], { today: day(6) + 7 * DAY }).length,

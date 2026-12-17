@@ -77,9 +77,10 @@ interface Place {
 
 const freeKey = (accountId: string) => `free:${accountId}`;
 
-const getLock = (place: Place) => {
+// While amounts are hidden only an unknown balance locks: a lock on an empty one would say which are empty.
+const getLock = (place: Place, isHidden: boolean) => {
   if (place.spareCents === null) return MOVE_MONEY_WORDS.balanceUnknown;
-  if (place.spareCents > 0) return null;
+  if (isHidden || place.spareCents > 0) return null;
   return place.kind === 'free'
     ? MOVE_MONEY_WORDS.nothingSpare
     : MOVE_MONEY_WORDS.nothingLeft;
@@ -92,12 +93,14 @@ interface PlaceListProps {
   value: string;
   /** A row with nothing to move says why in itself and cannot be picked. */
   hasLocks: boolean;
+  isHidden: boolean;
   onChange: (key: string) => void;
 }
 
 /** The places money can sit, grouped under the account that holds them, each account led by its bank's logo. */
 function PlaceList({
   label,
+  isHidden,
   accounts,
   places,
   value,
@@ -123,7 +126,7 @@ function PlaceList({
               </span>
             </div>
             {rows.map((place) => {
-              const lock = hasLocks ? getLock(place) : null;
+              const lock = hasLocks ? getLock(place, isHidden) : null;
               const isChosen = value === place.key;
               const detail =
                 place.kind === 'bill' || place.spareCents === null
@@ -334,6 +337,7 @@ function MoveMoneySheet({
       render: ({ moveOn }) => (
         <PlaceList
           label={MOVE_MONEY_WORDS.fromTitle}
+          isHidden={isHidden}
           accounts={accounts}
           places={sources}
           value={from}
@@ -356,6 +360,7 @@ function MoveMoneySheet({
       render: ({ moveOn }) => (
         <PlaceList
           label={MOVE_MONEY_WORDS.toTitle}
+          isHidden={isHidden}
           accounts={accounts}
           places={destinations}
           value={to}
