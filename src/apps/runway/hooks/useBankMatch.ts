@@ -9,7 +9,11 @@ import {
   PAIR_WORDS,
 } from '@apps/runway/constants';
 import { todayAsUtcDate } from '@apps/runway/engine/dates';
-import { getHolderMoveCodes } from '@apps/runway/engine/holderMoves';
+import {
+  getHolderMoveCodes,
+  isAwaitedByTodo,
+} from '@apps/runway/engine/holderMoves';
+import { selectHolderMoveTodos } from '@apps/runway/store/selectors/holderMoveSelectors';
 import { toMerchantKey } from '@apps/runway/engine/rules';
 import {
   describePurchaseMatch,
@@ -296,7 +300,17 @@ async function tickMove(
     state.runway.moves,
     state.runway.accounts,
   );
-  const isHolderMove = codes.some((code) => holderCodes.has(code));
+  const isHolderMove =
+    codes.some((code) => holderCodes.has(code)) ||
+    (codes.length === 0 &&
+      out.accountId !== null &&
+      into.accountId !== null &&
+      isAwaitedByTodo(selectHolderMoveTodos(state), {
+        fromAccountId: out.accountId,
+        toAccountId: into.accountId,
+        cents: Math.abs(out.amountCents),
+        on: into.date,
+      }));
   const tick =
     (codes.length > 0 ? selectCodeTick(state, today, codes) : null) ??
     (into.accountId === null || isHolderMove

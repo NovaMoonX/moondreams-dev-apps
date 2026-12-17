@@ -593,6 +593,39 @@ const hop = (
   assert.equal(byId.a.waitingOut.length, 0);
 }
 
+// A hop and a to-do naming the same goal never claim more than the goal holds.
+{
+  const { byId, shares } = run({
+    accounts: [
+      account('a', 100_000),
+      account('w', 50_000, { holds: ['goal'], institution: 'Other' }),
+    ],
+    main: 'a',
+    assigned: { goal: 20_000 },
+    items: [item('goal', 'goal')],
+    waiting: [
+      hop('a', 'w', 15_000, 'w', null),
+      {
+        door: { kind: 'todo', moveId: 'm1' },
+        fromAccountId: 'a',
+        toAccountId: 'w',
+        code: null,
+        parts: [
+          { itemId: 'goal', name: 'Trip', cents: 15_000, finalAccountId: 'w' },
+        ],
+      },
+    ],
+  });
+  assert.equal(
+    byId.a.waitingOut.reduce((total, move) => total + move.cents, 0),
+    20_000,
+    'the second move takes only what the goal still holds',
+  );
+  assert.equal(byId.a.freeCents, 80_000);
+  assert.equal(byId.w.freeCents, 50_000);
+  assert.equal(shares.freeCents, 130_000, 'and the shares still add up');
+}
+
 // Below Link no moves are passed in, and an empty list changes nothing.
 {
   const setup: Setup = {

@@ -9,6 +9,7 @@ import {
   getAccountMoveRoute,
   getHolderMoveCode,
   getHolderMoveTodos,
+  isAwaitedByTodo,
   type HolderBankMove,
 } from '../../src/apps/runway/engine/holderMoves.ts';
 import {
@@ -445,5 +446,31 @@ assert.equal(
   null,
   'nor a transfer more than 7 days later',
 );
+
+{
+  const [todo] = run([crossMove], []);
+  const awaited = (cents: number, on: number) =>
+    isAwaitedByTodo([todo], {
+      fromAccountId: crossRoute.fromAccountId,
+      toAccountId: crossRoute.toAccountId,
+      cents,
+      on,
+    });
+  assert.equal(
+    awaited(todo.cents, todo.date + DAY),
+    true,
+    'an uncoded transfer a move waits for is kept from a payday hop',
+  );
+  assert.equal(
+    awaited(todo.cents + 1, todo.date + DAY),
+    false,
+    'not another amount',
+  );
+  assert.equal(
+    awaited(todo.cents, todo.date + 8 * DAY),
+    false,
+    'nor after a week',
+  );
+}
 
 console.log('runway holder moves: ok');

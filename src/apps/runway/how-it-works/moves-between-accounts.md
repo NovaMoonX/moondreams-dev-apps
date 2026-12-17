@@ -1,0 +1,28 @@
+# How Runway handles moving money between your accounts
+
+When money for something changes accounts (an envelope topped up from another account, a payday hop, a card's money going to the account that pays it), Runway counts it in the plan at the tap and gives you the bank transfer to make. This page says when a move needs a transfer, when it gets a memo code, and how Runway knows the transfer happened.
+
+## In order
+
+1. **You move money.** From Move money (an account's sheet, or floating on Account moves), Set amount, Set aside or Put toward. The plan changes at once: Free to Spend and the item's figure move as soon as you save.
+2. **Runway works out the route.** A move needs a bank transfer only when the money leaves one account and the thing it is for is kept in another. A move inside one account (from Free to Spend to an envelope kept in the same account) is only in the plan: nothing to do at the bank.
+3. **A code, only within one bank.** When both accounts are at the same bank, the transfer gets its own memo code (`RW-` and four letters), shown when you save and on the to-do. Put it in the transfer's memo. A transfer between two different banks can't carry a memo, so it gets no code. An account with no bank name counts as another bank.
+4. **It waits on Account moves.** Under "To move in your bank", with its two accounts, the amount and the code when it has one. Each account's What's in here shows it too: "Waiting to move to Wealthfront Cash" on the account it leaves (that money is held there, not free) and "Coming from Checking A" on the account it reaches (not in that balance yet).
+5. **Runway sees the transfer.** At Link, a bank transfer reaches the to-do by its code when it has one. Without a code, it reaches the to-do when it is on the same route for the exact amount, on or after the move's day and within 7 days. When two moves share a route and amount, the older one is reached first. A transfer a move is still waiting for is never also counted as a payday transfer or a card's move.
+
+## Paydays and cards
+
+- **Payday transfers** follow the same rule: a hop between two accounts at one bank has a code; a hop to another bank has none and is ticked by its route and the day's window. When a payday sends money A → B → another bank, B shows both: "Coming from A" and "Waiting to move to" the last account, so you can see what the money passing through B is for.
+- **Card payments.** Money owed on a card waits where each charge's envelope is kept, then moves to the account the card is paid from. Those moves are on the card's sheet ("Move money for this card") and the payday checklist, never with a code, and the money's row in What's in here says where it moves to.
+
+## Per level
+
+- **Plan.** A move is plan-only: no route, no code, no to-do, since Plan has no Account moves.
+- **Track.** Moves between accounts are listed as to-dos. Runway can't see the bank, so a to-do drops once both accounts' typed balances are dated after it, or after 30 days.
+- **Link.** The bank's own transfer reaches the to-do as above. "Outside the plan" isn't offered, since Free to Spend follows the bank.
+
+## Examples
+
+- You top up Vacation ($200), kept in Checking B, from Checking A's Free to Spend. Both are at Capital One: Free to Spend falls by $200 at once, and Account moves lists "Checking A → Checking B, $200, RW-K4TQ". The transfer with that memo ticks it.
+- You top up Emergency cushion ($500), kept at Wealthfront, from Checking A. No code: the to-do reads "Checking A → Wealthfront Cash, $500". A $500 transfer on that route within a week ticks it; a $450 one doesn't.
+- Payday puts $600 for Groceries and Emergency cushion through Checking B on its way to Wealthfront. Checking B reads "Coming from Checking A $600 · RW-Y3U4" and "Waiting to move to Wealthfront Cash $600", and its own Free to Spend doesn't change.

@@ -547,38 +547,54 @@ export function applyWaitingMoves(
   const byId = new Map(
     shares.accounts.map((entry) => [entry.accountId, entry]),
   );
-  const resolved = moves.flatMap((move) => {
-    if (!byId.has(move.fromAccountId) || !byId.has(move.toAccountId)) return [];
-    const items = move.parts
-      .flatMap((part) => {
-        const owner = byId.get(part.finalAccountId);
-        const owned =
-          part.itemId === null || owner === undefined
-            ? 0
-            : sum(
-                [...owner.held, ...owner.counted]
-                  .filter((entry) => entry.id === part.itemId)
-                  .map((entry) => entry.cents),
-              );
-        const cents = Math.min(part.cents, owned);
-        return part.itemId === null || cents <= 0
-          ? []
-          : [{ id: part.itemId, name: part.name, cents }];
-      })
-      .reduce<WaitingMove['items']>(
-        (merged, item) =>
-          merged.some((entry) => entry.id === item.id)
-            ? merged.map((entry) =>
-                entry.id === item.id
-                  ? { ...entry, cents: entry.cents + item.cents }
-                  : entry,
-              )
-            : [...merged, item],
-        [],
-      );
-    const cents = sum(items.map((item) => item.cents));
-    return cents > 0 ? [{ move, items, cents }] : [];
-  });
+  const ownedOf = (itemId: string, accountId: string) => {
+    const owner = byId.get(accountId);
+    return owner === undefined
+      ? 0
+      : sum(
+          [...owner.held, ...owner.counted]
+            .filter((entry) => entry.id === itemId)
+            .map((entry) => entry.cents),
+        );
+  };
+  // An item's money leaves its source once: two moves naming it never claim more than its account keeps, per hop leg.
+  const resolved = moves.reduce<{
+    used: Map<string, Cents>;
+    list: {
+      move: WaitingMoveInput;
+      items: WaitingMove['items'];
+      cents: Cents;
+    }[];
+  }>(
+    (state, move) => {
+      if (!byId.has(move.fromAccountId) || !byId.has(move.toAccountId)) {
+        return state;
+      }
+      const items = move.parts.reduce<WaitingMove['items']>((merged, part) => {
+        if (part.itemId === null) return merged;
+        const key = `${part.itemId}|${move.fromAccountId}`;
+        const taken = state.used.get(key) ?? 0;
+        const cents = Math.min(
+          part.cents,
+          ownedOf(part.itemId, part.finalAccountId) - taken,
+        );
+        if (cents <= 0) return merged;
+        state.used.set(key, taken + cents);
+        return merged.some((entry) => entry.id === part.itemId)
+          ? merged.map((entry) =>
+              entry.id === part.itemId
+                ? { ...entry, cents: entry.cents + cents }
+                : entry,
+            )
+          : [...merged, { id: part.itemId, name: part.name, cents }];
+      }, []);
+      const cents = sum(items.map((item) => item.cents));
+      return cents > 0
+        ? { ...state, list: [...state.list, { move, items, cents }] }
+        : state;
+    },
+    { used: new Map(), list: [] },
+  ).list;
   const accounts = shares.accounts.map((entry): AccountShare => {
     const toWaiting =
       (otherOf: (move: WaitingMoveInput) => string) =>
