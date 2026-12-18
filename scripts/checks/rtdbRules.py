@@ -64,7 +64,11 @@ def main():
         ('member reads /anythingElse', 'GET', 'anythingElse', None, me_tok, 'deny'),
         ('member reads the status list', 'GET', 'status', None, me_tok, 'deny'),
         ('member writes own status', 'PUT', f'status/{me}', presence, me_tok, 'allow'),
-        ('member clears own status on disconnect', 'DELETE', f'status/{me}', None, me_tok, 'allow'),
+        # The site's onDisconnect writes this offline entry; REST can't register an onDisconnect, but the server
+        # checks that write against the same `.write` rule when the client registers it.
+        ('member writes own offline entry (the onDisconnect payload)', 'PUT', f'status/{me}',
+         {'state': 'offline', 'currentLocation': None, 'lastChanges': NOW}, me_tok, 'allow'),
+        ('member deletes own status', 'DELETE', f'status/{me}', None, me_tok, 'allow'),
         ('member writes another member\'s status', 'PUT', f'status/{other}', presence, me_tok, 'deny'),
         ('member writes appVersion', 'PUT', 'appVersion', {'version': '9.9.9'}, me_tok, 'deny'),
         ('member writes /anythingElse', 'PUT', 'anythingElse', {'x': 1}, me_tok, 'deny'),
