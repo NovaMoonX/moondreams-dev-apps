@@ -2,50 +2,38 @@ import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 
 // Back closes the top layer in every app (docs/conventions/design-ux.md "Back closes the top layer").
-// Three mistakes broke it before, and each is read from the source here, for every app, new ones included:
-// 1. a Dreamer UI Modal or Drawer drawn with no history layer (no `id` from useSheetHistory), so Back leaves the page under it;
-// 2. a close followed by a navigation or another opener, so the new screen lands on the closing layer's entry (use afterBackLayersClose);
-// 3. a sheet that swaps its view by state with no back step anywhere in it or the parts it draws, so Back closes the whole sheet.
-const ROOTS = ['src/apps', 'src/components', 'src/ui', 'src/screens'];
+// Four mistakes broke it before. The first three are read from the source here, for every file under src, new apps included;
+// the fourth (an address write that pushes, or a replace that wipes the layer marks) only shows in a browser, so check:back-history drives it.
+// 1. a dialog drawn with no history layer: a Dreamer UI Modal, Drawer, Panel or ActionModal (aliases included) with no `id` from
+//    useSheetHistory, or a hand-made role="dialog" in a file with no layer hook, so Back leaves the page under it;
+// 2. a close followed by an address push in the same tap, so the new address lands on the closing layer's entry and Back skips
+//    the page (use afterBackLayersClose): a navigate or search-params write, or a parent's onOpen/onView door, which opens a
+//    record's address; swapping one sheet for another by state is fine, as check:back-history shows;
+// 3. a sheet that swaps its view by state with no back step in it or in the app's own parts it draws, so Back closes the whole sheet.
+const ROOTS = ['src'];
 
-// Each entry is a file and the rule it may break, with why it is right there.
-const ALLOWED: Record<string, { rule: 1 | 2 | 3; reason: string }> = {
-  'src/apps/pinch/components/calendar/DayDrawer.tsx': {
+// Each entry is one finding that is right where it is: the file, the rule, a word of the finding's line (the tag or the call) and why.
+// An entry that matches nothing fails the check, so a fixed site can't stay excused.
+const ALLOWED: {
+  path: string;
+  rule: 1 | 2 | 3;
+  match: string;
+  reason: string;
+}[] = [
+  {
+    path: 'src/apps/runway/components/ChangeRow.tsx',
     rule: 2,
+    match: 'onOpenPurchase',
     reason:
-      "cooking hands the drawer's entry to the cook screen, so Back lands on the page (TECHNICAL.md); reopening the drawer is an open product question",
+      'the purchase opens in place of the change list; whether Back should reopen the list is an open product question (TECHNICAL.md)',
   },
-  'src/apps/pinch/components/recipes/RecipeDrawer.tsx': {
-    rule: 2,
-    reason:
-      'the same hand-over as DayDrawer: Back from the cook screen lands on the page',
-  },
-  'src/apps/runway/components/AccountSheet.tsx': {
-    rule: 2,
-    reason:
-      'a payday door replaces the address with the day on purpose; whether Back should reopen the account is an open product question',
-  },
-  'src/apps/runway/components/ChangeRow.tsx': {
-    rule: 2,
-    reason:
-      'the purchase opens in place of the change list, the same open question as AccountSheet',
-  },
-  'src/apps/nine-lives/components/ExpenseFormModal.tsx': {
-    rule: 3,
-    reason:
-      'its mode is a simple or itemized toggle inside one form, not a view',
-  },
-  'src/apps/pinch/components/shopping/ShoppingAddSheet.tsx': {
-    rule: 3,
-    reason: 'its mode is a one-or-many toggle inside one form, not a view',
-  },
-};
+];
 
 const listFiles = (dir: string): string[] =>
   readdirSync(dir).flatMap((name) => {
     const path = join(dir, name);
     if (statSync(path).isDirectory()) return listFiles(path);
-    return /\.tsx$/.test(name) ? [path] : [];
+    return /\.tsx$/.test(name) && !/\.test\.tsx$/.test(name) ? [path] : [];
   });
 
 const stripComments = (source: string) =>
@@ -68,7 +56,29 @@ const readTag = (source: string, start: number) => {
 
 const BACK_STEP =
   /useBackStep|<BackLink\b|<BackHeading\b|<SubviewHeader\b|<Subview\b/;
-const SHEET = /<(Modal|Drawer|FormSheet|DetailSheet|SideSheet|FormScreen)\b/;
+const SHEET =
+  /<(Modal|Drawer|Panel|FormSheet|DetailSheet|SideSheet|FormScreen)\b/;
+const DIALOG_TAGS = ['Modal', 'Drawer', 'Panel', 'ActionModal'];
+const LAYER_HOOK =
+  /useSheetHistory\(|usePageHistory\(|useBackStep\(|useSubviewHistory\(/;
+
+/** The names this file draws Dreamer UI's dialogs under, aliases included. */
+const dialogNames = (source: string) => {
+  const imported = Array.from(
+    source.matchAll(
+      /import\s*\{([^}]*)\}\s*from\s*'@moondreamsdev\/dreamer-ui\/components'/g,
+    ),
+  ).flatMap(([, names]) => names.split(','));
+  const fromDreamer = imported.flatMap((entry) => {
+    const [name, alias] = entry.trim().split(/\s+as\s+/);
+    return DIALOG_TAGS.includes(name) ? [alias ?? name] : [];
+  });
+  const wrapper = Array.from(
+    source.matchAll(/import\s+(\w+)\s+from\s*'@\/components\/Drawer'/g),
+  ).map(([, name]) => name);
+  const result = [...fromDreamer, ...wrapper];
+  return result;
+};
 const VIEW_SWAP = /\bset(View|Step|Mode|Screen)\(\s*['"]/;
 
 const resolveImport = (from: string, spec: string): string | null => {
@@ -84,30 +94,46 @@ const resolveImport = (from: string, spec: string): string | null => {
   return candidates.find((path) => existsSync(path)) ?? null;
 };
 
-/** Whether a part this file draws (a local import) holds a back step or a dialog of its own. */
+/** Whether one of the app's own parts this file draws holds a back step or is a dialog with its own layer (a swap between two sheets). A shared wrapper (FormSheet, DetailSheet) never counts: it steps back only where its caller gives it a view. */
 const isDelegated = (path: string, source: string) =>
   Array.from(source.matchAll(/from\s+'([^']+)'/g)).some(([, spec]) => {
     const target = resolveImport(path, spec);
-    if (target === null || target.endsWith('useBackHistory.ts')) return false;
-    const imported = readFileSync(target, 'utf8');
-    return BACK_STEP.test(imported) || /useSheetHistory\(/.test(imported);
+    if (target === null || !target.startsWith('src/apps/')) return false;
+    const imported = stripComments(readFileSync(target, 'utf8'));
+    return (
+      BACK_STEP.test(imported) ||
+      /useSheetHistory\(/.test(imported) ||
+      SHEET.test(imported)
+    );
   });
 
 const findOffenders = (path: string): string[] => {
   const source = stripComments(readFileSync(path, 'utf8'));
   const found: string[] = [];
 
-  Array.from(source.matchAll(/<(Modal|Drawer)\b/g)).forEach((match) => {
-    const tag = readTag(source, match.index ?? 0);
-    if (/\bid=|\{\.\.\./.test(tag)) return;
+  const names = dialogNames(source);
+  if (names.length > 0) {
+    const tags = new RegExp(`<(${names.join('|')})\\b`, 'g');
+    Array.from(source.matchAll(tags)).forEach((match) => {
+      const tag = readTag(source, match.index ?? 0);
+      if (/\bid=|\{\.\.\./.test(tag)) return;
+      found.push(
+        `${path}:${lineOf(source, match.index ?? 0)} [1] <${match[1]}> has no history layer: give it id and onClose from useSheetHistory`,
+      );
+    });
+  }
+  Array.from(
+    source.matchAll(/\srole=(?:'dialog'|"dialog"|\{'dialog'\})/g),
+  ).forEach((match) => {
+    if (LAYER_HOOK.test(source)) return;
     found.push(
-      `${path}:${lineOf(source, match.index ?? 0)} [1] <${match[1]}> has no history layer: give it id and onClose from useSheetHistory`,
+      `${path}:${lineOf(source, match.index ?? 0)} [1] role="dialog" with no history layer: give it usePageHistory or useSheetHistory`,
     );
   });
 
   Array.from(
     source.matchAll(
-      /\b(?:onClose|close|closeSheet|handleClose)\(\);\s*\n\s*(navigate|setSearchParams|open[A-Z]\w*|onOpen\w*|onView\w*)\(/g,
+      /\b(?:on[A-Z]\w*Close|onClose|onDone|close[A-Z]?\w*|handleClose|set[A-Z]\w*Open)\??\.?\((?:false|null)?\);?\s*(navigate|setSearchParams|pushState|go|onOpen\w*|onView\w*|onNavigate\w*|onGo[A-Z]\w*|onLeave\w*)\??\.?\(/g,
     ),
   ).forEach((match) => {
     const before = source.slice(
@@ -131,20 +157,32 @@ const findOffenders = (path: string): string[] => {
     );
   }
 
-  const allowed = ALLOWED[path];
-  return found.filter(
-    (line) => !allowed || !line.includes(`[${allowed.rule}]`),
-  );
+  return found;
 };
 
-const offenders = ROOTS.flatMap(listFiles).flatMap(findOffenders);
-const staleAllowed = Object.keys(ALLOWED).filter((path) => !existsSync(path));
+const used = new Set<(typeof ALLOWED)[number]>();
+const isAllowed = (line: string) => {
+  const entry = ALLOWED.find(
+    (other) =>
+      line.startsWith(`${other.path}`) &&
+      line.includes(`[${other.rule}]`) &&
+      line.includes(other.match),
+  );
+  if (entry) used.add(entry);
+  return entry !== undefined;
+};
+const offenders = ROOTS.flatMap(listFiles)
+  .flatMap(findOffenders)
+  .filter((line) => !isAllowed(line));
+const staleAllowed = ALLOWED.filter((entry) => !used.has(entry)).map(
+  (entry) => `${entry.path} [${entry.rule}] ${entry.match}`,
+);
 
 if (offenders.length > 0 || staleAllowed.length > 0) {
   console.error(offenders.join('\n'));
   if (staleAllowed.length > 0)
     console.error(
-      `Allowed files that no longer exist: ${staleAllowed.join(', ')}`,
+      `Allowed findings that no longer happen (take them out of ALLOWED): ${staleAllowed.join(', ')}`,
     );
   console.error(
     '\nBack must close the top layer. See docs/conventions/design-ux.md "Back closes the top layer".',

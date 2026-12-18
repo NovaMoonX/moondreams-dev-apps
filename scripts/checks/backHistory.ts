@@ -535,6 +535,38 @@ const overlayJourneys: {
       !text.includes('Head out?'),
   },
   {
+    name: 'sheet swapped for another in one tap, Back returns to the page',
+    steps: [tap('Open sheet that swaps'), tap('Swap sheets'), back],
+    isRight: ({ path, text }) =>
+      path === '/o/overlays' &&
+      text.includes('Overlay page') &&
+      !text.includes('Second body'),
+  },
+  {
+    name: 'sheet swapped for another, Back twice leaves the page',
+    steps: [tap('Open sheet that swaps'), tap('Swap sheets'), back, back],
+    isRight: ({ path }) => path === '/o/home',
+  },
+  {
+    name: 'guarded sheet, Escape asks first',
+    steps: [tap('Open guarded sheet'), escape],
+    isRight: ({ text }) =>
+      text.includes('Keep editing') && text.includes('Typed work'),
+  },
+  {
+    name: 'two asks in a row, Back cancels the second',
+    steps: [tap('Ask twice'), tap('Next'), back],
+    isRight: ({ path, text }) =>
+      path === '/o/overlays' &&
+      text.includes('Answer chained no') &&
+      !text.includes('Second ask?'),
+  },
+  {
+    name: 'two asks in a row, then Back leaves the page',
+    steps: [tap('Ask twice'), tap('Next'), back, back],
+    isRight: ({ path }) => path === '/o/home',
+  },
+  {
     name: 'sheet door, Back returns to the page with the sheet closed',
     steps: [tap('Open sheet with door'), tap('Go elsewhere'), back],
     isRight: ({ path, text }) =>

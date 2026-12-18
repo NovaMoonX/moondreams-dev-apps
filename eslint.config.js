@@ -52,6 +52,12 @@ export default defineConfig([
               message:
                 "Use '@/components/Drawer': it closes with a swipe down anywhere on the sheet, the same way its close control does.",
             },
+            {
+              name: '@moondreamsdev/dreamer-ui/providers',
+              importNames: ['ActionModalProvider'],
+              message:
+                "Use '@contexts/ActionModalContext': its confirm and alert are back layers, so Back answers them as Cancel instead of leaving the page under them.",
+            },
           ],
         },
       ],

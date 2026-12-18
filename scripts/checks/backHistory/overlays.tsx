@@ -56,12 +56,44 @@ function SheetWithDoor({ onClose }: { onClose: () => void }) {
   );
 }
 
+function SheetThatSwaps({
+  onClose,
+  onSwap,
+}: {
+  onClose: () => void;
+  onSwap: () => void;
+}) {
+  const { dialogId, onDialogClose } = useSheetHistory(true, onClose);
+  return (
+    <Modal id={dialogId} isOpen onClose={onDialogClose} title='First sheet'>
+      <button
+        type='button'
+        onClick={() => {
+          onClose();
+          onSwap();
+        }}
+      >
+        Swap sheets
+      </button>
+    </Modal>
+  );
+}
+
+function SecondSheet({ onClose }: { onClose: () => void }) {
+  const { dialogId, onDialogClose } = useSheetHistory(true, onClose);
+  return (
+    <Modal id={dialogId} isOpen onClose={onDialogClose} title='Second sheet'>
+      <p>Second body</p>
+    </Modal>
+  );
+}
+
 function Page() {
   const { confirm } = useActionModal();
   const [answer, setAnswer] = useState('none');
-  const [overlay, setOverlay] = useState<'guarded' | 'form' | 'door' | null>(
-    null,
-  );
+  const [overlay, setOverlay] = useState<
+    'guarded' | 'form' | 'door' | 'swaps' | 'second' | null
+  >(null);
   const close = () => setOverlay(null);
   return (
     <main>
@@ -98,7 +130,29 @@ function Page() {
       <button type='button' onClick={() => setOverlay('door')}>
         Open sheet with door
       </button>
+      <button type='button' onClick={() => setOverlay('swaps')}>
+        Open sheet that swaps
+      </button>
+      <button
+        type='button'
+        onClick={() =>
+          void confirm({ message: 'First ask?', confirmText: 'Next' }).then(
+            (isYes) => {
+              if (!isYes) return;
+              void confirm({ message: 'Second ask?', confirmText: 'Yes' }).then(
+                (isSure) => setAnswer(isSure ? 'chained yes' : 'chained no'),
+              );
+            },
+          )
+        }
+      >
+        Ask twice
+      </button>
       {overlay === 'guarded' && <GuardedSheet onClose={close} />}
+      {overlay === 'swaps' && (
+        <SheetThatSwaps onClose={close} onSwap={() => setOverlay('second')} />
+      )}
+      {overlay === 'second' && <SecondSheet onClose={close} />}
       {overlay === 'door' && <SheetWithDoor onClose={close} />}
       <FormScreen isOpen={overlay === 'form'} onClose={close} title='Thing'>
         <p>Form body</p>
