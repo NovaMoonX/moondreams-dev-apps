@@ -1,0 +1,34 @@
+import { existsSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+
+// What a phone app (a registry entry with 'mobile' in `platforms`) must have, checked by `npm run check:apps`.
+// The steps behind each piece are docs/conventions/new-app.md "A mobile app"; the release pieces are
+// docs/conventions/mobile-release.md. `root` is the repo root, or a fixture folder in scripts/checks/fixtures/appWiring.
+export function mobileWiringProblems(id: string, root = '.'): string[] {
+  const appDir = join(root, 'native', id);
+  if (!existsSync(appDir)) return [`${id}: no app folder at native/${id}/ (a mobile app lives there)`];
+
+  const has = (file: string) => existsSync(join(appDir, file));
+  const rulesPath = join(root, '.claude', 'rules', `${id}.md`);
+  const rules = existsSync(rulesPath) ? readFileSync(rulesPath, 'utf8') : null;
+  const appConfig = has('app.config.js') ? readFileSync(join(appDir, 'app.config.js'), 'utf8') : '';
+
+  return [
+    has('package.json') ? null : `${id}: missing native/${id}/package.json (each mobile app installs on its own)`,
+    has('package-lock.json') ? null : `${id}: missing native/${id}/package-lock.json`,
+    rules === null
+      ? `${id}: missing .claude/rules/${id}.md (paths: native/${id}/**)`
+      : rules.includes(`native/${id}/`)
+        ? null
+        : `${id}: .claude/rules/${id}.md does not load for native/${id}/** (add it to its paths)`,
+    has('app.config.js') ? null : `${id}: missing release config native/${id}/app.config.js`,
+    has('eas.json') ? null : `${id}: missing release config native/${id}/eas.json (build and submit profiles)`,
+    has('fingerprint.config.js') ? null : `${id}: missing release config native/${id}/fingerprint.config.js`,
+    !has('app.config.js') || /runtimeVersion[\s\S]{0,40}fingerprint/.test(appConfig)
+      ? null
+      : `${id}: native/${id}/app.config.js does not set runtimeVersion { policy: 'fingerprint' } (mobile-release.md)`,
+    ['google-services.json', 'GoogleService-Info.plist'].some(has)
+      ? `${id}: a Firebase config file is committed under native/${id}/; it comes from an EAS file variable`
+      : null,
+  ].filter((problem): problem is string => problem !== null);
+}
