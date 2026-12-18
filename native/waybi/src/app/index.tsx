@@ -1,4 +1,4 @@
-import { Button, Screen, useActionModal } from '@moondreams/native-ui';
+import { Button, Screen, useActionModal, useToast } from '@moondreams/native-ui';
 import { getApp } from '@react-native-firebase/app';
 import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
@@ -16,6 +16,7 @@ type SiteVersion = { kind: 'reading' } | { kind: 'read'; version: string | null 
 export default function Home() {
   const { user } = useAuth();
   const { confirm } = useActionModal();
+  const { addToast } = useToast();
   const [siteVersion, setSiteVersion] = useState<SiteVersion>({ kind: 'reading' });
 
   useEffect(
@@ -55,7 +56,11 @@ export default function Home() {
             size='full'
             variant='outline'
             onPress={async () => {
-              if (await confirm({ title: 'Sign out?', message: 'You can sign in again with Apple or Google.', confirmText: 'Sign out' })) await signOut();
+              if (!(await confirm({ title: 'Sign out?', message: 'You can sign in again with Apple or Google.', confirmText: 'Sign out' }))) return;
+              await signOut().catch((error) => {
+                console.error('Sign out failed', error);
+                addToast({ title: "Couldn't sign out. Try again.", type: 'error' });
+              });
             }}
           >
             Sign out

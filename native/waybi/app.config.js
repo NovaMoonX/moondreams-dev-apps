@@ -46,6 +46,9 @@ module.exports = {
       googleServicesFile: googleServiceInfoPlist,
       infoPlist: { ITSAppUsesNonExemptEncryption: false },
       usesAppleSignIn: true,
+      // App Check's App Attest needs this entitlement (and App Attest on the app id in Apple's developer portal),
+      // or release iPhones get no token once enforcement is on.
+      entitlements: { 'com.apple.developer.devicecheck.appattest-environment': 'production' },
     },
     android: {
       package: APP_ID,

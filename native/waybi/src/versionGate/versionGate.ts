@@ -38,7 +38,11 @@ export function useVersionGate(): Gate {
         const storeUrl = (Platform.OS === 'ios' ? data.iosStoreUrl : data.androidStoreUrl) ?? null;
         setGate(minimum && isOlder(installed, minimum) ? { updateRequired: true, minimum, storeUrl } : { updateRequired: false });
       },
-      () => setGate({ updateRequired: false }),
+      (error) => {
+        // Unreadable (offline, or no read rule yet): the app opens, and the error is kept for the log.
+        console.error('Version gate unreadable', error);
+        setGate({ updateRequired: false });
+      },
     );
   }, []);
   return gate;

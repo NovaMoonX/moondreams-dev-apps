@@ -51,6 +51,7 @@ export async function signInWithGoogle(): Promise<SignInResult> {
     if (isErrorWithCode(error) && error.code === statusCodes.PLAY_SERVICES_NOT_AVAILABLE) {
       return failed('Google sign-in needs Google Play services on this phone.');
     }
+    console.error('Google sign-in failed', error);
     return failed("Couldn't sign in with Google. Try again.");
   }
 }
@@ -66,7 +67,8 @@ export async function signInWithApple(): Promise<SignInResult> {
         nonce: hashedNonce,
       });
       if (!apple.identityToken) return failed("Apple didn't send back a sign-in token. Try again.");
-      await signInWithCredential(getAuth(getApp()), AppleAuthProvider.credential(apple.identityToken, rawNonce));
+      // Apple sends the name only on the first sign-in, so it goes to Firebase now or never.
+      await signInWithCredential(getAuth(getApp()), AppleAuthProvider.credential(apple.identityToken, rawNonce, apple.fullName ?? undefined));
       return { ok: true };
     }
     // Android has no Sign in with Apple of its own: Firebase opens Apple's page in a browser tab.
@@ -75,13 +77,20 @@ export async function signInWithApple(): Promise<SignInResult> {
     return { ok: true };
   } catch (error) {
     const code = (error as { code?: string }).code;
-    if (code === 'ERR_REQUEST_CANCELED' || code === 'auth/web-context-cancelled' || code === 'auth/canceled') return CANCELLED;
+    // React Native Firebase spells Android's cancel with one L.
+    if (code === 'ERR_REQUEST_CANCELED' || code === 'auth/web-context-canceled' || code === 'auth/web-context-cancelled' || code === 'auth/canceled') {
+      return CANCELLED;
+    }
+    console.error('Apple sign-in failed', error);
     return failed("Couldn't sign in with Apple. Try again.");
   }
 }
 
 /** Signs out of Firebase and of Google, so the next Google sign-in offers the account picker again. */
 export async function signOut(): Promise<void> {
-  if (configureGoogle()) await GoogleSignin.signOut().catch(() => undefined);
+  if (configureGoogle()) {
+    // Firebase's sign-out still runs if Google's fails; the next Google sign-in may then skip the account picker.
+    await GoogleSignin.signOut().catch((error) => console.error('Google sign-out failed', error));
+  }
   await firebaseSignOut(getAuth(getApp()));
 }
