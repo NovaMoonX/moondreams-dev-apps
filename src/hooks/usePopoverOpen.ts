@@ -9,10 +9,7 @@ import type { PopoverProps } from '@moondreamsdev/dreamer-ui/components';
 
 import { useSheetHistory } from '@/hooks/useBackHistory';
 
-const canHover = () =>
-  typeof window !== 'undefined' && window.matchMedia('(hover: hover)').matches;
-
-/** Open state that Back closes, kept by the caller (`isOpen`) or here. A hover preview opened by a pointer takes no history entry, since hovering would pile them up. */
+/** Open state that Back closes, kept by the caller (`isOpen`) or here. A hover preview takes no history entry, since hovering would pile them up; on a phone a preview is drawn as a sheet with its own layer. */
 export function usePopoverOpen({
   isOpen,
   onOpenChange,
@@ -29,9 +26,10 @@ export function usePopoverOpen({
     if (!isControlled) setOwnOpen(next);
     onOpenChange?.(next);
   };
-  const { dialogId } = useSheetHistory(
-    shown && (!hoverable || !canHover()),
-    () => setShown(false),
+  // A hover preview and a popover held open with no way to close it (a tooltip) take no entry: Back could not close them.
+  const canClose = !isControlled || onOpenChange !== undefined;
+  const { dialogId } = useSheetHistory(shown && canClose && !hoverable, () =>
+    setShown(false),
   );
   // Dreamer UI leaves a held-open popover's trigger to its caller, so a trigger this wrapper owns toggles it here.
   const withToggle = (trigger: ReactElement) => {

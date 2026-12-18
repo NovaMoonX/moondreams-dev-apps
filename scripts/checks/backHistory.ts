@@ -616,6 +616,36 @@ const overlayJourneys: {
       !expanded.includes('Open menu'),
   },
   {
+    name: 'menu pick runs inside the tap',
+    steps: [tap('Open menu'), tapItem('Menu check tap')],
+    isRight: ({ text }) => text.includes('Answer tap kept'),
+  },
+  {
+    name: 'menu in a sheet, Back closes only the menu',
+    steps: [tap('Open the menu sheet'), tap('Open sheet menu'), back],
+    isRight: ({ path, text, expanded }) =>
+      path === '/o/overlays' &&
+      text.includes('Menu sheet') &&
+      !expanded.includes('Open sheet menu'),
+  },
+  {
+    name: 'menu in a sheet, Back twice closes the sheet',
+    steps: [tap('Open the menu sheet'), tap('Open sheet menu'), back, back],
+    isRight: ({ path, text }) =>
+      path === '/o/overlays' && !text.includes('Menu sheet'),
+  },
+  {
+    name: 'menu pick in a sheet, Back closes the sheet',
+    steps: [
+      tap('Open the menu sheet'),
+      tap('Open sheet menu'),
+      tapItem('Sheet menu pick'),
+      back,
+    ],
+    isRight: ({ path, text }) =>
+      path === '/o/overlays' && !text.includes('Menu sheet'),
+  },
+  {
     name: 'popover, Back closes only the popover',
     steps: [tap('Open popover'), back],
     isRight: ({ path, expanded }) =>

@@ -121,8 +121,8 @@ const leaveDeadEntry = (isClosing = false) => {
 const findDialog = (dialogId: string) => {
   const node = document.getElementById(dialogId);
   const dialog =
-    node?.closest('[role="dialog"]') ??
     node?.querySelector(':scope > [role="dialog"]') ??
+    node?.closest('[role="dialog"]') ??
     null;
   return dialog;
 };
@@ -274,6 +274,24 @@ const useHistoryLayer = (
     return () => close(layer);
   }, [isOpen, kind, dialogId]);
 };
+
+const PUSH_SETTLE_MS = [0, 100];
+
+/** A pick that closes a layer and pushes an address in one tap: the push (React Router's or nuqs's, which may copy the entry's state) must not carry the closing layer's mark, or the new page would read as that layer's dead entry and be stepped off. Pass the layer entry's key and the history length from before the pick. */
+export function keepPushOffClosedLayer(key: unknown, lengthBefore: number) {
+  if (typeof key !== 'string') return;
+  const clean = () => {
+    const state = window.history.state as Record<string, unknown> | null;
+    if (state?.backLayerKey !== key) return;
+    if (window.history.length <= lengthBefore) return;
+    const { backLayerKey, backLayerSeq, ...entry } = state;
+    void backLayerKey;
+    void backLayerSeq;
+    window.history.replaceState(entry, '');
+  };
+  clean();
+  PUSH_SETTLE_MS.forEach((ms) => window.setTimeout(clean, ms));
+}
 
 /** Marks the current entry as a step this page load pushed, so Back may pop it; a mark an earlier load left never counts. */
 export function markHistoryStep(

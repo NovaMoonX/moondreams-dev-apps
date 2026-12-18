@@ -83,6 +83,21 @@ function SheetThatSwaps({
   );
 }
 
+function MenuSheet({ onClose }: { onClose: () => void }) {
+  const { dialogId, onDialogClose } = useSheetHistory(true, onClose);
+  const [picked, setPicked] = useState('nothing');
+  return (
+    <Modal id={dialogId} isOpen onClose={onDialogClose} title='Menu sheet'>
+      <p>Sheet picked {picked}</p>
+      <DropdownMenu
+        trigger={<button type='button'>Open sheet menu</button>}
+        items={[{ __type: 'option', label: 'Sheet menu pick', value: 'x' }]}
+        onItemSelect={() => setPicked('x')}
+      />
+    </Modal>
+  );
+}
+
 function SecondSheet({ onClose }: { onClose: () => void }) {
   const { dialogId, onDialogClose } = useSheetHistory(true, onClose);
   return (
@@ -147,6 +162,7 @@ function Page() {
     | 'second'
     | 'questions'
     | 'browse'
+    | 'menuSheet'
     | null
   >(null);
   const close = () => setOverlay(null);
@@ -190,9 +206,14 @@ function Page() {
         items={[
           { __type: 'option', label: 'Menu go elsewhere', value: 'go' },
           { __type: 'option', label: 'Menu open sheet', value: 'sheet' },
+          { __type: 'option', label: 'Menu check tap', value: 'tap' },
         ]}
         onItemSelect={(value) => {
           if (value === 'go') go('/o/elsewhere');
+          else if (value === 'tap')
+            setAnswer(
+              navigator.userActivation?.isActive ? 'tap kept' : 'tap lost',
+            );
           else setOverlay('second');
         }}
       />
@@ -207,6 +228,9 @@ function Page() {
         }}
       >
         Open browse
+      </button>
+      <button type='button' onClick={() => setOverlay('menuSheet')}>
+        Open the menu sheet
       </button>
       <button type='button' onClick={() => setOverlay('questions')}>
         Open questions
@@ -235,6 +259,7 @@ function Page() {
       )}
       {overlay === 'second' && <SecondSheet onClose={close} />}
       {overlay === 'questions' && <QuestionsSheet onClose={close} />}
+      {overlay === 'menuSheet' && <MenuSheet onClose={close} />}
       {overlay === 'browse' && (
         <BrowseSheet
           onPick={() => {

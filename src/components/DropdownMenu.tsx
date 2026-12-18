@@ -1,5 +1,3 @@
-import { useRef } from 'react';
-
 import {
   DropdownMenu as LibraryDropdownMenu,
   type DropdownMenuItem,
@@ -7,9 +5,9 @@ import {
 } from '@moondreamsdev/dreamer-ui/components';
 
 import { usePopoverOpen } from '@/hooks/usePopoverOpen';
-import { STEP_TIMEOUT_MS } from '@/hooks/useBackHistory';
+import { keepPushOffClosedLayer } from '@/hooks/useBackHistory';
 
-/** Dreamer UI's DropdownMenu with a history layer. A pick steps back over the menu's own entry first and runs once it is gone, so a pick that opens a page or a record lands above the page, never on the menu's entry. */
+/** Dreamer UI's DropdownMenu with a history layer. A pick runs in the tap and the menu closes; an address it pushes on top of the menu's entry is cleared of the menu's mark, so Back from the new page steps over the menu's closed entry to the page. */
 function DropdownMenu({
   items,
   onItemSelect,
@@ -18,32 +16,21 @@ function DropdownMenu({
   trigger,
   ...props
 }: DropdownMenuProps) {
-  const pendingRef = useRef<(() => void) | null>(null);
-  const timerRef = useRef<number | null>(null);
   const { shown, setShown, withToggle, dialogId } = usePopoverOpen({
     isOpen,
     onOpenChange,
   });
 
-  const runPending = () => {
-    const action = pendingRef.current;
-    pendingRef.current = null;
-    if (timerRef.current !== null) window.clearTimeout(timerRef.current);
-    timerRef.current = null;
-    setShown(false);
-    if (action) window.setTimeout(action, 0);
-  };
-
+  // Runs inside the tap, so a pick that opens a file picker or copies keeps the browser's go-ahead.
   const pick = (action: () => void) => {
-    if (pendingRef.current !== null) return;
-    pendingRef.current = action;
-    const onPop = () => runPending();
-    window.addEventListener('popstate', onPop, { once: true });
-    timerRef.current = window.setTimeout(() => {
-      window.removeEventListener('popstate', onPop);
-      runPending();
-    }, STEP_TIMEOUT_MS);
-    window.history.back();
+    const before = {
+      key: (window.history.state as { backLayerKey?: unknown } | null)
+        ?.backLayerKey,
+      length: window.history.length,
+    };
+    action();
+    setShown(false);
+    keepPushOffClosedLayer(before.key, before.length);
   };
 
   const wrap = (list: DropdownMenuItem[]): DropdownMenuItem[] =>
@@ -65,10 +52,7 @@ function DropdownMenu({
       trigger={withToggle(trigger)}
       items={wrap(items)}
       isOpen={shown}
-      onOpenChange={(next) => {
-        if (!next && pendingRef.current !== null) return;
-        setShown(next);
-      }}
+      onOpenChange={setShown}
       onItemSelect={
         onItemSelect ? (value) => pick(() => onItemSelect(value)) : undefined
       }
